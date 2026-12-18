@@ -18,9 +18,9 @@ Lift off near the West Entrance and fly toward Hidden Lake Overlook. The suggest
 
 *Course connections only. The diagram omits terrain and distances.*
 
-Approaching from the west, the player might see the name **Hidden Lake** on the water or **Logan Pass** beyond the ridge. The double ring identifies the recommended landing site. A pilot who prefers another course can fly to its numbered marker instead. Reaching the lake, flying over the pass, or opening the course profile cannot start 01. Once the pilot lands for 01, the skier faces downhill toward the pass.
+Approaching from the west, the player might see the name **Hidden Lake** on the water or **Logan Pass** beyond the ridge. The double ring identifies the active landing site. A pilot who prefers another course can fly to its numbered marker instead. Reaching the lake, flying over the pass, or opening the course profile cannot start 01. Once the pilot lands and chooses 01, the skier faces downhill toward the pass.
 
-## Proposed navigation display
+## Navigation display
 
 | View | What the player sees | What the player can do |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ The nose points at the marker, but the helicopter is drifting right. The pilot s
                  SLOW DOWN · DRIFTING RIGHT
 ```
 
-Read the speeds from the same state used for [touchdown](design.md#proposed-landing-rules-for-playtesting). On a narrow screen, keep both speeds and the current correction above the controls. Hide optional place labels first.
+Read the speeds from the same state used for [touchdown](design.md#landing-rules-for-playtesting). On a narrow screen, keep both speeds and the current correction above the controls. Hide optional place labels first.
 
 ## Exploring the park
 
@@ -52,9 +52,9 @@ Keep the flight objective visible after the pilot turns away. Let the player ins
 
 - Give peaks a summit symbol, name and elevation, such as **Clements Mountain**. Use the visible ridge as the anchor and hide names behind intervening terrain.
 - Label **Hidden Lake** on the water and **Hidden Lake Overlook** at the viewpoint. Distinguish places from similarly named ski runs with symbols as well as colour. Use the existing [atlas places](../../../src/atlas.js) across the park.
-- Keep the landing cue and warnings readable before optional labels. On a phone, reserve room for both thumbs and let the pilot hide place names without hiding guidance. The existing N shortcut can serve the same purpose in flight.
+- Keep the landing cue and warnings readable before optional labels. On a phone, reserve room for both thumbs and let the pilot hide place names without hiding guidance. The N shortcut does the same in flight.
 
-## Proposed flight controls
+## Flight controls
 
 Both sticks stay live at once. Push the right stick forward to lower the nose and accelerate, pull back to slow or reverse, and move sideways to bank. On the left stick, push up for more lift and move sideways to yaw. Releasing the sticks lets the helicopter level gently while it keeps drifting. Introduce the axes at West Glacier with one cue at a time.
 
