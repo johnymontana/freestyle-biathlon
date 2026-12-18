@@ -5,6 +5,7 @@ import { MAIN_ROTOR, TAIL_ROTOR } from './airframe.js'
 import { RING_RADIUS } from './flight-sites.js'
 import { canvasMap, snowPoint } from './canvas-map.js'
 import { releaseObjects } from './scene.js'
+import { W, H, clamp, mix } from './terrain.js'
 
 const { smoothstep, radToDeg, euclideanModulo } = T.MathUtils
 
@@ -213,17 +214,22 @@ function frameCamera(camera, view, eye, flight, ground) {
     camera.fov = 2 * radToDeg(Math.atan(0.55 / Math.min(1, aspect)))
   } else {
     const yaw = heading - 0.22 // Look past the tail to see the cabin bank.
-    const dx = -17 * Math.sin(yaw),
-      dz = 17 * Math.cos(yaw)
+    const chaseDistance = 17
+    const cameraX = clamp(x - chaseDistance * Math.sin(yaw), 0, W)
+    const cameraZ = clamp(z + chaseDistance * Math.cos(yaw), 0, H)
+    const dx = cameraX - x,
+      dz = cameraZ - z
+    const distance = Math.hypot(dx, dz)
     let rise = 6.5
     for (const u of [0.33, 0.67, 1]) {
-      const floor = ground.height(x + u * dx, z + u * dz)
+      const floor = ground.height(mix(x, cameraX, u), mix(z, cameraZ, u))
       rise = Math.max(rise, (floor - y) / u)
     }
-    camera.position.set(x + dx, y + 1.6 + rise, z + dz)
-    // Track yaw without inheriting bank, pitch or the direction of drift.
-    camera.rotation.set(0.05 - Math.atan2(rise, 17), -yaw, 0, 'YXZ')
-    camera.fov = 2 * radToDeg(Math.atan(Math.max(0.54, 0.4 / aspect)))
+    camera.position.set(cameraX, y + 1.6 + rise, cameraZ)
+    // Face the aircraft from the actual offset without inheriting its attitude.
+    camera.rotation.set(0.05 - Math.atan2(rise, distance), Math.atan2(dx, dz), 0, 'YXZ')
+    const framing = chaseDistance / Math.max(1, distance)
+    camera.fov = 2 * radToDeg(Math.atan(framing * Math.max(0.54, 0.4 / aspect)))
   }
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
