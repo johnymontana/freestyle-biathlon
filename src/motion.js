@@ -54,7 +54,8 @@ export function joint(start, end, pole, upper, lower) {
     .addScaledVector(pole.normalize(), Math.sqrt(Math.max(0, upper * upper - x * x)))
 }
 
-export const bones = { thigh: 0.456, shin: 0.433, upper: 0.332, fore: 0.307 }
+// Metres from the joint centres in scripts/skier.py. The forearm ends at the pole grip.
+export const bones = { thigh: 0.456, shin: 0.433, upper: 0.332, fore: 0.336 }
 export function motion(r, t, slopeUp = null) {
   const flight = r.air
   const remaining = flight ? flight.duration - flight.t : 0
@@ -297,7 +298,7 @@ export function motion(r, t, slopeUp = null) {
   }
   const limbs = legs.map((leg) => {
     const { s } = leg
-    const shoulder = atTorso(s * 0.214, 0.474, -0.015)
+    const shoulder = atTorso(s * 0.198, 0.5, -0.02)
     const inside = s * carve
     const spread =
       0.437 +
@@ -393,12 +394,16 @@ export function motion(r, t, slopeUp = null) {
         0.23 * Math.max(0, plant) +
         0.1 * stroke +
         0.24 * open -
+        0.34 * (split + spin) -
         0.09 * s * drift +
         0.27 * compact +
         0.37 * reach +
         0.081 * Math.sin(3.4 * t + s),
       0.82 + 0.17 * tuck - 0.27 * inside - 0.23 * change * s - 0.35 * plant - 0.17 * rough,
     )
+    // Sweep the free pole away from the forearm as the hand reaches over
+    // the shoulder. Keep the shaft clear of the jacket through the release.
+    if (s === -1 && grab) trail.lerp(vec(-1, -0.23, -0.28), grab)
     trail.normalize()
     if (ground > 0) {
       // The pole basket may skim the snow, never pass through the ground.

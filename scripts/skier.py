@@ -1,0 +1,1180 @@
+"""Build Glacier Rush's skier in Blender 4.5, or export an edited .blend.
+
+The construction coordinates below are in metres, relative to the pelvis.
+X points right, Y up and -Z downhill. Only the Blender boundary swaps axes.
+"""
+
+import argparse
+import itertools
+import sys
+from functools import lru_cache
+from math import cos, exp, pi, sin, tau
+from pathlib import Path
+
+import bpy
+from mathutils import Matrix, Vector
+
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT / "src/assets/models/skier.glb"
+SOURCE = ROOT / ".cache-assets/skier.blend"
+X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
+ZERO = Vector()
+SIDES = [(-1, "L"), (1, "R")]
+HIP = 0.104
+SHOULDER = Vector((0.198, 0.50, -0.02))
+HEAD = Vector((0, 0.692, -0.069))
+HELMET_FIT = Vector((0.785, 0.848, 0.804))
+THIGH, SHIN, UPPER, FORE = 0.456, 0.433, 0.332, 0.336
+ANKLE = Vector((0, 0.191, -0.014))
+POLE = Matrix.Rotation(-1.05, 3, "X")
+INK, MID, SLATE, NAVY = 0x0B1321, 0x35495F, 0x516780, 0x192A40
+RED, ORANGE, FLAME, DARK = 0xCB3813, 0xF75B1E, 0xFF842D, 0x8E2816
+ICE, LIME, STEEL = 0xEEF6FF, 0xD8FF1F, 0x96AABF
+
+
+def xyz(p):
+    return (p.x, -p.z, p.y + THIGH + SHIN + ANKLE.y)
+
+
+def arm_frame(side):
+    return Vector((side * SHOULDER.x, SHOULDER.y, SHOULDER.z)), Matrix.Rotation(side * 0.65, 3, "Z")
+
+
+def skeleton():
+    data = bpy.data.armatures.new("Skier")
+    rig = bpy.data.objects.new("Skier", data)
+    bpy.context.collection.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+
+    def bone(name, start, end, parent=None):
+        b = data.edit_bones.new(name)
+        b.head, b.tail = xyz(start), xyz(end)
+        if parent:
+            b.parent = data.edit_bones[parent]
+
+    bone("Pelvis", ZERO, Y * 0.12)
+    bone("Torso", ZERO, Y * 0.54, "Pelvis")
+    bone("Head", HEAD, HEAD + Y * 0.16, "Torso")
+    for s, suffix in SIDES:
+        hip = s * HIP * X
+        shoulder, rot = arm_frame(s)
+        knee, ankle = hip - Y * THIGH, hip - Y * (THIGH + SHIN)
+        elbow, palm = shoulder - rot @ Y * UPPER, shoulder - rot @ Y * (UPPER + FORE)
+        # The two short helper bones bisect each bend to preserve fabric volume.
+        bone("Thigh" + suffix, hip, knee, "Pelvis")
+        bone("Knee" + suffix, knee, knee - Z * 0.07, "Thigh" + suffix)
+        bone("Shin" + suffix, knee, ankle, "Thigh" + suffix)
+        bone("Boot" + suffix, ankle, ankle - Z * 0.15, "Shin" + suffix)
+        bone("Cuff" + suffix, ankle, ankle + Y * 0.14, "Boot" + suffix)
+        bone("Arm" + suffix, shoulder, elbow, "Torso")
+        bone("Elbow" + suffix, elbow, elbow + Z * 0.07, "Arm" + suffix)
+        bone("Forearm" + suffix, elbow, palm, "Arm" + suffix)
+        bone("Grip" + suffix, palm, palm - POLE @ Y * 0.1, "Forearm" + suffix)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    data.display_type = "STICK"
+    return rig
+
+
+@lru_cache(None)
+def paint(rgb):
+    return tuple(
+        ((c / 255 + 0.055) / 1.055) ** 2.4 if c > 10 else c / 3294.6
+        for c in [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255]
+    )
+
+
+def material(name, roughness, metal=0):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    mat.use_backface_culling = True
+    tree = mat.node_tree
+    bsdf = tree.nodes["Principled BSDF"]
+    colors = tree.nodes.new("ShaderNodeVertexColor")
+    colors.layer_name = "Pigment"
+    colors.location = (-500, 320)
+    tree.links.new(colors.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = metal
+    return mat
+
+
+def textile(name, roughness, scale):
+    # Cycles uses procedural nodes. Three.js supplies its own filtered weave
+    # after export, so the GLB needs only the UVs, base colour and roughness.
+    mat = material(name, roughness)
+    tree = mat.node_tree
+    bsdf = tree.nodes.get("Principled BSDF")
+    uv = tree.nodes.new("ShaderNodeTexCoord")
+    uv.location = (-1040, -60)
+    grain = tree.nodes.new("ShaderNodeTexNoise")
+    grain.location = (-810, -70)
+    grain.noise_dimensions = "2D"
+    grain.inputs["Scale"].default_value = scale
+    grain.inputs["Detail"].default_value = 2
+    grain.inputs["Distortion"].default_value = 0.13
+    tree.links.new(uv.outputs["UV"], grain.inputs["Vector"])
+    bump = tree.nodes.new("ShaderNodeBump")
+    bump.location = (-535, -65)
+    bump.inputs["Strength"].default_value = 0.27
+    bump.inputs["Distance"].default_value = 0.0028
+    tree.links.new(grain.outputs["Fac"], bump.inputs["Height"])
+    tree.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    return mat
+
+
+class Panel:
+    """A set of sewn panels or rigid parts sharing one material and armature."""
+
+    def __init__(self, name, material):
+        self.name, self.material = name, material
+        self.points, self.weights, self.shade = [], [], []
+        self.faces, self.pigment, self.uv = [], [], []
+        self.keys = {}
+
+    def vertex(self, p, weights, shade=1):
+        # Fit the shell, lens, mask and elastic together about the head pivot.
+        if weights == "Head":
+            p = HEAD + HELMET_FIT * (p - HEAD)
+        self.points.append(xyz(p))
+        self.weights.append({weights: 1} if isinstance(weights, str) else weights)
+        self.shade.append(shade)
+        return len(self.points) - 1
+
+    def face(self, indices, color, uv=None):
+        self.faces.append(indices)
+        self.uv.extend(uv or [(0, 0)] * len(indices))
+        for index in indices:
+            self.pigment.extend([min(1, c * self.shade[index]) for c in paint(color)] + [1])
+
+    def rings(self, rows, color, width=0.5, height=0.5, closed=True):
+        n = len(rows[0])
+        for j, (a, b) in enumerate(itertools.pairwise(rows)):
+            v, w = j * height / (len(rows) - 1), (j + 1) * height / (len(rows) - 1)
+            for i in range(n):
+                k = (i + 1) % n
+                u, r = i * width / n, (i + 1) * width / n
+                tint = color(i, j) if callable(color) else color
+                self.face((a[i], b[i], b[k], a[k]), tint, [(u, v), (u, w), (r, w), (r, v)])
+        if closed:
+            self.face(rows[0], color(0, 0) if callable(color) else color)
+            self.face(rows[-1][::-1], color(0, len(rows) - 2) if callable(color) else color)
+
+    def loft(self, bone, tint, profile, origin=ZERO, rot=None, n=24, square=1):
+        rows = []
+        for y, rx, rz, *shift in profile:
+            row = []
+            for i in range(n):
+                a = tau * i / n
+                x = sin(a) * abs(sin(a)) ** (square - 1) if sin(a) else 0
+                z = -cos(a) * abs(cos(a)) ** (square - 1) if cos(a) else 0
+                p = Vector((x * rx, y, z * rz + (shift[0] if shift else 0)))
+                row.append(self.vertex(origin + (rot @ p if rot else p), bone))
+            rows.append(row)
+        self.rings(rows, tint, max(r[1] for r in profile) * tau, profile[-1][0] - profile[0][0])
+
+    def pad(self, bone, tint, center, size, rot=None):
+        x, y, z = (v / 2 for v in size)
+        self.loft(
+            bone,
+            tint,
+            [(-y, x * 0.82, z * 0.82), (-y * 0.78, x, z), (y * 0.78, x, z), (y, x * 0.82, z * 0.82)],
+            center,
+            rot,
+            12,
+            0.29,
+        )
+
+    def cord(self, bone, tint, points, radius, n=7):
+        rows = []
+        x = None
+        for j, center in enumerate(points):
+            axis = (points[min(j + 1, len(points) - 1)] - points[max(0, j - 1)]).normalized()
+            x = (axis.orthogonal() if x is None else x - axis * x.dot(axis)).normalized()
+            z = x.cross(axis)
+            rows.append(
+                [
+                    self.vertex(center + radius * (x * sin(tau * i / n) - z * cos(tau * i / n)), bone)
+                    for i in range(n)
+                ]
+            )
+        self.rings(rows, tint, radius * tau, (points[-1] - points[0]).length)
+
+    def band(self, path, width, thickness):
+        """Flat webbing with raised woven edges, guided by surface normals."""
+        rows = []
+        section = [
+            (-1, -0.7),
+            (-0.91, -1),
+            (0.91, -1),
+            (1, -0.7),
+            (1, 0.7),
+            (0.91, 1),
+            (0.79, 1),
+            (0.74, 0.8),
+            (-0.74, 0.8),
+            (-0.79, 1),
+            (-0.91, 1),
+            (-1, 0.7),
+        ]
+        for j, (p, normal) in enumerate(path):
+            tangent = (path[min(len(path) - 1, j + 1)][0] - path[max(0, j - 1)][0]).normalized()
+            across = tangent.cross(normal).normalized()
+            up = across.cross(tangent)
+            rows.append(
+                [
+                    self.vertex(p + across * (width * x / 2) + up * (thickness * y / 2), "Torso")
+                    for x, y in section
+                ]
+            )
+        length = sum((b[0] - a[0]).length for a, b in itertools.pairwise(path))
+        self.rings(rows, lambda i, j: MID if i in (5, 9) else INK, 2 * (width + thickness), length)
+
+    def build(self, rig):
+        mesh = bpy.data.meshes.new(self.name)
+        mesh.from_pydata(self.points, [], self.faces)
+        mesh.update()
+        mesh.uv_layers.new(name="Weave").data.foreach_set("uv", [v for pair in self.uv for v in pair])
+        col = mesh.color_attributes.new(name="Pigment", type="BYTE_COLOR", domain="CORNER")
+        col.data.foreach_set("color", self.pigment)
+        for face in mesh.polygons:
+            face.use_smooth = len(face.vertices) == 4
+        obj = bpy.data.objects.new(self.name, mesh)
+        bpy.context.collection.objects.link(obj)
+        obj.data.materials.append(self.material)
+        obj.parent = rig
+        groups = {}
+        for i, weights in enumerate(self.weights):
+            for name, value in weights.items():
+                if value <= 0:
+                    continue
+                if name not in groups:
+                    groups[name] = obj.vertex_groups.new(name=name)
+                groups[name].add([i], value, "REPLACE")
+        if self.keys:
+            obj.shape_key_add(name="Basis")
+            for name, positions in self.keys.items():
+                key = obj.shape_key_add(name=name)
+                key.slider_min, key.slider_max = -2, 2
+                for i, pos in positions.items():
+                    key.data[i].co = xyz(pos)
+        obj.modifiers.new("Ski stance", "ARMATURE").object = rig
+
+
+def smooth(a, b, x):
+    t = min(1, max(0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def profile_at(rows, t):
+    for a, b in itertools.pairwise(rows):
+        if t <= b[0]:
+            k = (t - a[0]) / (b[0] - a[0])
+            return [u + (v - u) * k for u, v in zip(a[1:], b[1:])]
+    return rows[-1][1:]
+
+
+def fold(distance, width):
+    """Cross section of a ridge with a shallow valley under the lip."""
+    t = distance / width
+    return exp(-t * t) - 0.62 * exp(-((t - 1.38) ** 2))
+
+
+def jacket(cloth, trim):
+    # Pelvis, tapered waist, ribcage and the slope from deltoid to collar.
+    profile = [
+        (-0.10, 0.204, 0.149, 0.016),
+        (-0.081, 0.216, 0.16, 0.015),
+        (-0.042, 0.215, 0.163, 0.014),
+        (0.021, 0.215, 0.163, 0.012),
+        (0.071, 0.201, 0.148, 0.007),
+        (0.15, 0.183, 0.132, 0.002),
+        (0.216, 0.185, 0.133, -0.003),
+        (0.295, 0.204, 0.145, -0.008),
+        (0.365, 0.219, 0.152, -0.012),
+        (0.422, 0.225, 0.144, -0.012),
+        (0.467, 0.219, 0.13, -0.011),
+        (0.5, 0.209, 0.118, -0.008),
+        (0.532, 0.181, 0.101, -0.004),
+        (0.557, 0.119, 0.091, -0.002),
+        (0.57, 0.087, 0.078, 0),
+    ]
+    n, count = 80, 70
+    rows = []
+    crouch, turn = {}, {}
+    cloth.keys = {"Crouch": crouch, "Turn": turn}
+    for j in range(count + 1):
+        y = -0.1 + 0.67 * j / count
+        width, depth, shift = profile_at(profile, y)
+        t = 0.08 + 0.92 * smooth(-0.029, 0.209, y)
+        waist = exp(-(((y - 0.084) / 0.129) ** 2))
+        row = []
+        for i in range(n):
+            # Zipper tapes are part of the surface. Their two edge loops
+            # follow both the skin weights and the folded shape.
+            k = min(i, n - i)
+            a = tau * k / n
+            if k == 1:
+                a = 0.029
+            if k == 6:
+                a -= 0.044
+            if k == 12:
+                a -= 0.034
+            a += (0.085 - 0.185 * smooth(0.048, 0.217, y)) * exp(-(((k - 11) / 3.5) ** 2))
+            if i > n / 2:
+                a = -a
+            x, z = sin(a), -cos(a)
+            front, rear = max(0, -z), max(0, z)
+            side = abs(x)
+            tape = k <= 1 or (k in (11, 12) and 14 <= j <= 34) or (i in (5, 6) and 39 <= j <= 57)
+            # Straps press into the shell over the ribs and shoulder blades.
+            strap = exp(-(((side - 0.62) / 0.11) ** 2)) * smooth(0.15, 0.31, y)
+            slack = smooth(-0.086, -0.045, y) * (1 - smooth(0.43, 0.55, y))
+            drape = 0.0042 * sin(7 * a + 6 * y) + 0.0029 * cos(13 * a - 11 * y)
+            ripples = (
+                0.011 * fold(y - 0.014 - 0.068 * x + 0.023 * z, 0.019)
+                + 0.012 * fold(y - 0.084 + 0.038 * x + 0.03 * x * x, 0.018)
+                + 0.006 * fold(y - 0.17 - 0.087 * side + 0.024 * x, 0.031)
+                + 0.007 * fold(y - 0.338 + 0.086 * side - 0.009 * x, 0.024) * side
+                + 0.004 * fold(y - 0.403 + 0.12 * side - 0.018 * x, 0.015) * front
+                + 0.007 * fold(y + 0.027 + 0.038 * x - 0.04 * side, 0.016) * rear
+            )
+            f = slack * (drape + ripples) - 0.005 * strap
+            if tape:
+                f = 0.55 * f + 0.002
+            if j in (1, 3):
+                f += 0.003
+            drop = (0.035 * z - 0.018 * x * x + 0.006 * sin(6 * a)) * (1 - smooth(-0.10, 0.105, y))
+            p = Vector((x * (width + f), y - drop, z * (depth + f) + shift))
+            shade = 0.99 + 11 * f - 0.195 * side**8 - 0.19 * strap - 0.14 * rear**3
+            index = cloth.vertex(p, {"Torso": t, "Pelvis": 1 - t}, shade)
+            row.append(index)
+
+            # The front hem rides up over the thighs. The back stretches flat
+            # below the pack. Independent left/right loading pulls a diagonal
+            # crease from the leading hip up toward the opposite shoulder.
+            gather = (
+                0.021 * fold(y - 0.028 - 0.035 * side + 0.021 * x, 0.019)
+                + 0.017 * fold(y - 0.115 + 0.041 * side - 0.013 * x, 0.017)
+                + 0.013 * fold(y - 0.170 + 0.052 * x, 0.024)
+            ) * slack
+            swell = (0.011 * waist + gather) * front + 0.43 * gather * side - 0.53 * rear * slack * ripples
+            lift = (0.073 * front**2 + 0.025 * rear) * (1 - smooth(-0.08, 0.13, y)) + 0.015 * waist * front
+            crouch[index] = p + Vector((x * swell, lift, z * swell))
+            pull = (
+                side
+                * (0.017 * fold(y - 0.049 - 0.056 * z, 0.021) - 0.015 * fold(y - 0.139 + 0.042 * z, 0.02))
+                * slack
+            )
+            turn[index] = p + Vector((x * x * pull, 0.026 * x * waist, x * z * pull))
+        rows.append(row)
+
+    def panels(i, j):
+        k = min(i, n - 1 - i)
+        if j == 0 or (k == 0 and j > 1):
+            return INK
+        if i == 5 and j == 53:
+            return LIME
+        if (k == 11 and 14 <= j < 34) or (i == 5 and 39 <= j < 57):
+            return INK if j in (31, 32, 33, 54, 55, 56) else DARK
+        if j == 2 or 16 <= k <= 22 and j < 51:
+            return RED
+        if k >= 28 and j > 35:
+            return DARK
+        if j > 54 + 7 * cos(tau * (i + 0.5) / n):
+            return RED
+        return ORANGE
+
+    cloth.rings(rows, panels, 1.16, 0.67)
+    # Neck tube under a folded hood. The higher back edge sits up behind
+    # the neck, leaving clearance for the chin when the head tracks a turn.
+    cloth.loft(
+        "Torso", INK, [(0.485, 0.092, 0.085), (0.57, 0.087, 0.087, -0.016), (0.66, 0.074, 0.075, -0.051)]
+    )
+    hood = []
+    for y, w, d in [
+        (0.421, 0.088, 0.048),
+        (0.449, 0.138, 0.096),
+        (0.466, 0.15, 0.092),
+        (0.482, 0.147, 0.065),
+        (0.496, 0.16, 0.094),
+        (0.517, 0.155, 0.101),
+        (0.529, 0.149, 0.085),
+        (0.534, 0.146, 0.086),
+        (0.538, 0.142, 0.076),
+        (0.529, 0.133, 0.054),
+        (0.49, 0.105, 0.044),
+    ]:
+        row = []
+        for i in range(56):
+            a = tau * i / 56
+            x, z = sin(a), -cos(a)
+            roll = 0.007 * sin(7 * a + 14 * y) + 0.005 * cos(4 * a - 15 * y)
+            p = Vector((x * (w + roll), y + 0.06 * x * x + 0.012 * x + roll, 0.098 + z * (d + roll)))
+            row.append(cloth.vertex(p, "Torso", 0.92 + roll * 8))
+        hood.append(row)
+    cloth.rings(hood, lambda i, j: DARK if j in (2, 7) else RED if j < 3 or j > 7 else ORANGE)
+    collar = []
+    for j, (y, w, d) in enumerate(
+        [
+            (0.49, 0.123, 0.124),
+            (0.536, 0.136, 0.138),
+            (0.570, 0.131, 0.134),
+            (0.597, 0.12, 0.127),
+            (0.602, 0.12, 0.127),
+        ]
+    ):
+        row = []
+        for i in range(48):
+            a = tau * i / 48
+            height = y + j * (0.006 * sin(a) ** 2 - 0.004 * cos(a))
+            row.append(cloth.vertex(Vector((w * sin(a), height, -d * cos(a) - 0.013)), "Torso"))
+        collar.append(row)
+    cloth.rings(collar, lambda i, j: DARK if j == 3 else ORANGE)
+    trim.cord(
+        "Torso",
+        INK,
+        [Vector((0, 0.467, -0.143)), Vector((0, 0.533, -0.154)), Vector((0, 0.588, -0.145))],
+        0.006,
+    )
+    trim.pad("Torso", STEEL, Vector((0, 0.569, -0.15)), (0.011, 0.036, 0.006))
+    trim.cord(
+        "Torso",
+        INK,
+        [Vector((0.001, 0.57, -0.155)), Vector((0.008, 0.537, -0.162)), Vector((0.016, 0.514, -0.16))],
+        0.003,
+        6,
+    )
+    trim.pad("Torso", DARK, Vector((0.016, 0.511, -0.16)), (0.012, 0.019, 0.005))
+
+
+def seat(panel):
+    panel.loft(
+        "Pelvis",
+        NAVY,
+        [
+            (-0.138, 0.078, 0.074, 0.018),
+            (-0.111, 0.148, 0.112, 0.021),
+            (-0.084, 0.174, 0.133, 0.021),
+            (-0.048, 0.191, 0.137, 0.019),
+            (0.017, 0.179, 0.12, 0.007),
+            (0.065, 0.159, 0.096, 0),
+        ],
+        n=40,
+    )
+
+
+def limb(panel, s, suffix, sleeve):
+    # Axial distance, half width, half depth and fore/aft shift in the
+    # straight limb. The gloved hand encloses the grip beyond the wrist.
+    if sleeve:
+        start, rotation = arm_frame(s)
+        first, middle, last = ["Arm" + suffix, "Elbow" + suffix, "Forearm" + suffix]
+        joint, parent = UPPER, "Torso"
+        profile = [
+            (-0.076, 0.019, 0.031, 0.004),
+            (-0.062, 0.052, 0.061, 0.003),
+            (-0.029, 0.077, 0.085, 0),
+            (0.016, 0.084, 0.091, 0),
+            (0.064, 0.082, 0.091, 0.003),
+            (0.133, 0.071, 0.084, 0.007),
+            (0.186, 0.068, 0.082, 0.004),
+            (0.254, 0.063, 0.076, 0.002),
+            (0.302, 0.062, 0.069, 0.004),
+            (0.339, 0.064, 0.071, 0.006),
+            (0.377, 0.065, 0.069, 0.002),
+            (0.418, 0.069, 0.074, -0.005),
+            (0.475, 0.063, 0.068, -0.005),
+            (0.531, 0.057, 0.059, -0.002),
+            (0.564, 0.061, 0.063, 0),
+            (0.578, 0.053, 0.057, 0),
+            (0.595, 0.051, 0.055, 0),
+            (0.61, 0.049, 0.052, 0),
+            (0.622, 0.042, 0.045, 0),
+        ]
+    else:
+        start, rotation = X * s * HIP, Matrix.Identity(3)
+        first, middle, last = ["Thigh" + suffix, "Knee" + suffix, "Shin" + suffix]
+        joint, parent = THIGH, "Pelvis"
+        profile = [
+            (-0.043, 0.078, 0.082, 0.005),
+            (0.032, 0.096, 0.113, 0.008),
+            (0.115, 0.103, 0.124, 0.004),
+            (0.193, 0.100, 0.119, -0.006),
+            (0.242, 0.096, 0.112, -0.009),
+            (0.314, 0.086, 0.098, -0.008),
+            (0.385, 0.079, 0.089, -0.006),
+            (0.434, 0.077, 0.088, -0.008),
+            (0.469, 0.077, 0.086, -0.008),
+            (0.505, 0.074, 0.082, -0.002),
+            (0.566, 0.081, 0.091, 0.009),
+            (0.607, 0.083, 0.095, 0.012),
+            (0.66, 0.084, 0.092, 0.012),
+            (0.696, 0.086, 0.091, 0.006),
+            (0.721, 0.092, 0.098, 0.004),
+            (0.739, 0.088, 0.094, 0.002),
+            (0.756, 0.094, 0.101, 0.001),
+            (0.778, 0.093, 0.100, 0),
+        ]
+    n, count = 44, 72 if sleeve else 82
+    rows = []
+    bend = panel.keys["Compress"] = {}
+    end = profile[-1][0]
+    for j in range(count + 1):
+        d = end + (profile[0][0] - end) * j / count
+        width, depth, shift = profile_at(profile, d)
+        delta = d - joint
+        crook = exp(-((delta / (0.087 if sleeve else 0.104)) ** 2))
+        row = []
+        for i in range(n):
+            # Concentrate two columns on the flat-felled outseam.
+            seam = i - (11 if s == 1 else 33)
+            a = tau * (i - 0.77 if seam == 1 else i) / n
+            x, z = sin(a), -cos(a)
+            side = x * s
+            outside = z if sleeve else -z
+            inner = max(0, -outside)
+            # The inside needs a longer transition to keep the two halves
+            # apart when tightly folded. Preserve the point of the knee/elbow.
+            reach = (0.121 if sleeve else 0.149) + 0.068 * inner
+            t = smooth(0.009, reach, abs(delta))
+            anchor = (0.32 if sleeve else 0.9) * (1 - smooth(-0.028, 0.115, d))
+            weights = {first if d < joint else last: t - anchor, middle: 1 - t, parent: anchor}
+            if not sleeve and d >= joint:
+                # The gaiter rests over the top of the moving boot buckle.
+                cuff = smooth(0.65, 0.768, d)
+                weights[last] = t - cuff
+                weights["Cuff" + suffix] = cuff
+
+            # Cloth hangs in long valleys over the upper limb. A few shorter
+            # overlapping folds gather where the cuff constrains the fabric.
+            bias = 0.004 * s + 0.009 * side
+            drape = (0.003 * sin(5 * a + 10 * d) + 0.0021 * cos(9 * a - 7 * d)) * (1 - 0.7 * crook)
+            # Diagonal pulls emanate from the underarm or the top of the thigh.
+            tension = (
+                0.006 * fold(d - 0.069 + 0.036 * x - 0.032 * z, 0.015)
+                - 0.005 * fold(d - 0.112 - 0.024 * x + 0.046 * z, 0.014)
+                + 0.005 * fold(d - 0.21 - 0.049 * z - 0.034 * x, 0.019)
+            ) * (1 - 0.75 * max(0, side))
+            cuff_d = end - d
+            stack = (
+                0.008 * fold(cuff_d - 0.058 + 0.016 * z + bias, 0.012)
+                + 0.009 * fold(cuff_d - 0.099 - 0.031 * x + 0.012 * z, 0.016)
+                + 0.005 * fold(cuff_d - 0.156 + 0.041 * x + 0.018 * z, 0.019)
+            ) * smooth(0.028, 0.057, cuff_d)
+            pocket = smooth(0.53, 0.77, side) * smooth(0.081, 0.106, d) * (1 - smooth(0.241, 0.27, d))
+            seam_ridge = 0.0018 if seam in (0, 1) else 0
+            # Slanting darts on either side of the hinge hold a smooth
+            # convex panel over the kneecap, with slack on the inner surface.
+            dart = (
+                0.0038 * fold(delta + 0.085 - 0.026 * outside + bias, 0.016)
+                + 0.0045 * fold(delta - 0.074 + 0.032 * outside + bias, 0.014)
+            ) * side**2
+            loose = drape + stack + dart + tension
+            r = loose + pocket * (0.003 if sleeve else 0.009) + seam_ridge
+            y = -d + 0.006 * side + 0.004 * sin(3 * a + s) * crook
+            if sleeve:
+                y -= 0.009 * z * exp(-(((d - 0.16) / 0.09) ** 2))
+            else:
+                y += 0.022 * outside * crook + 0.014 * z * pocket
+            p = Vector((x * (width + r), y, z * (depth + r) + shift))
+            shade = 0.97 + loose * 14 - 0.18 * max(0, -side) - 0.19 * crook * inner
+            index = panel.vertex(start + rotation @ p, weights, shade)
+            row.append(index)
+            if abs(delta) < 0.205:
+                # Bend correction in rest space, before skinning. The outside
+                # stretches smooth and the inside buckles into diagonal folds.
+                pleats = (
+                    0.012 * fold(delta + 0.047 - 0.035 * x, 0.014)
+                    - 0.014 * fold(delta - 0.007 + 0.013 * x, 0.016)
+                    + 0.011 * fold(delta - 0.056 + 0.041 * x, 0.014)
+                    + 0.006 * fold(delta + 0.104 + 0.047 * x, 0.017)
+                )
+                taut = max(0, outside)
+                press = (0.010 * taut - 0.012 * inner - loose * taut) * crook
+                press += pleats * (0.67 + 0.5 * inner) * (1 - taut)
+                expand = (0.009 if sleeve else 0.012) * crook * side**2
+                correction = Vector(
+                    (x * (press + expand), delta * crook * (0.25 * inner - 0.14 * taut), z * press)
+                )
+                bend[index] = start + rotation @ (p + correction)
+        rows.append(row)
+
+    def fabric(i, j):
+        a = tau * (i + 0.5) / n
+        d = count - j
+        outside, back = s * sin(a), -cos(a)
+        outseam = i == (11 if s == 1 else 33)
+        if sleeve:
+            if j < 5:
+                return MID if j == 3 else INK
+            if j == 5:
+                return DARK
+            if outside < -0.62 or d < 10:
+                return RED
+            if d in (21, 26):
+                return ICE if outside > -0.32 else RED
+            if 21 < d < 26:
+                return NAVY
+            if d == 27 and outside > 0.42:
+                return LIME
+            if back > 0.46 and 33 < d < 50:
+                return DARK if back < 0.58 else RED
+            if outseam or (outside > 0.94 and 28 < d < 33):
+                return DARK
+            return ORANGE
+        if j < 3 or (j < 16 and outside < -0.43):
+            return INK
+        if j == 3 and outside > 0.48:
+            return SLATE
+        if 12 < d < 31 and outside > 0.6:
+            if d in (13, 30):
+                return INK
+            if d in (14, 15) and outside > 0.94:
+                return ORANGE
+            return 0x324359
+        if outseam:
+            return INK
+        if 41 < d < 57 and back < -0.27:
+            return 0x1A2A3E
+        return NAVY if outside < -0.58 else 0x25374C
+
+    panel.rings(rows, fabric, 0.44 if sleeve else 0.59, end - profile[0][0])
+
+
+def helmet(hard, trim, visor):
+    # Under-helmet mask, shaped chin and embossed cheek seams.
+    trim.loft(
+        "Head",
+        INK,
+        [
+            (-0.158, 0.062, 0.069, -0.038),
+            (-0.135, 0.085, 0.108, -0.043),
+            (-0.09, 0.104, 0.133, -0.036),
+            (-0.041, 0.111, 0.127, -0.026),
+            (0.036, 0.124, 0.135),
+            (0.105, 0.104, 0.107),
+        ],
+        HEAD,
+        n=36,
+        square=0.84,
+    )
+    for s in [-1, 1]:
+        trim.loft(
+            "Head",
+            NAVY,
+            [(-0.119, 0.014, 0.024), (-0.087, 0.028, 0.059), (-0.024, 0.033, 0.074), (0.035, 0.02, 0.058)],
+            HEAD + X * s * 0.112,
+            n=16,
+        )
+        trim.cord(
+            "Head",
+            MID,
+            [
+                HEAD + Vector((s * x, y, z))
+                for x, y, z in [(0.12, -0.074, -0.042), (0.077, -0.128, -0.102), (0.03, -0.15, -0.126)]
+            ],
+            0.004,
+        )
+    for i in range(-3, 4):
+        trim.pad(
+            "Head",
+            0x304155,
+            HEAD + Vector((0.012 * i, -0.092, -0.169 + 0.0009 * i * i)),
+            (0.005, 0.022 - 0.002 * abs(i), 0.005),
+        )
+    # Vented hard shell with a low rear sweep and raised front brim.
+    n = 64
+    rows = []
+    profile = [
+        (-0.046, 0.143, 0.165),
+        (-0.036, 0.15, 0.17),
+        (-0.025, 0.151, 0.17),
+        (0.032, 0.15, 0.176),
+        (0.053, 0.148, 0.18),
+        (0.064, 0.147, 0.185),
+        (0.079, 0.144, 0.181),
+        (0.097, 0.138, 0.164),
+        (0.117, 0.128, 0.143),
+        (0.14, 0.107, 0.121),
+        (0.158, 0.08, 0.096),
+        (0.171, 0.053, 0.068),
+        (0.177, 0.027, 0.035),
+        (0.179, 0.009, 0.012),
+    ]
+    for j, (y, w, d) in enumerate(profile):
+        row = []
+        for i in range(n):
+            a = tau * i / n
+            z = -cos(a)
+            relief = 0.049 * (max(0, -z) - 0.57 * z) * (1 - smooth(0, 0.105, y))
+            vent = j in (8, 9, 10) and i in (4, 5, 9, 10, 54, 55, 59, 60, 26, 27, 37, 38)
+            p = Vector((w * sin(a), y + relief - (0.006 if vent else 0), z * d - 0.005))
+            row.append(hard.vertex(HEAD + p, "Head", 0.36 if vent else 1))
+        rows.append(row)
+
+    def shell(i, j):
+        if j == 1:
+            return 0x070F19
+        if j in (8, 9) and i in (4, 9, 54, 59, 26, 37):
+            return 0x020509
+        if j >= 7 and (i < 2 or i >= 62):
+            return 0x233246
+        return 0x172334
+
+    hard.rings(rows, shell)
+    # Elastic strap follows the shell. Contrasting woven selvedge and rear keeper.
+    trim.loft(
+        "Head",
+        lambda i, j: RED if j != 1 else INK,
+        [(y, 0.154, 0.177) for y in (-0.022, -0.016, 0.016, 0.022)],
+        HEAD,
+        n=48,
+    )
+    trim.pad("Head", MID, HEAD + Z * 0.178, (0.038, 0.075, 0.012))
+    trim.pad("Head", LIME, HEAD + Z * 0.185, (0.022, 0.007, 0.003))
+    for s in [-1, 1]:
+        trim.cord(
+            "Head",
+            ICE,
+            [
+                HEAD + Vector((s * x, y, z))
+                for x, y, z in [(0.042, 0.072, 0.164), (0.023, 0.09, 0.163), (0, 0.111, 0.151)]
+            ],
+            0.004,
+        )
+        trim.pad("Head", NAVY, HEAD + Vector((s * 0.148, 0.002, -0.044)), (0.027, 0.076, 0.053))
+        trim.pad("Head", STEEL, HEAD + Vector((s * 0.162, 0.002, -0.053)), (0.004, 0.03, 0.008))
+    # A curved, rimmed visor with a nose bridge, separate from the face mask.
+    for panel, tint, offset, h in [
+        (trim, INK, 0, 0.069),
+        (hard, STEEL, 0.005, 0.061),
+        (visor, 0x16BAE4, 0.009, 0.058),
+    ]:
+        grid = []
+        for j in range(11):
+            v = j / 10
+            row = []
+            for i in range(41):
+                u = (i - 20) / 20
+                a = u * (1.32 - offset * 5 - 0.056 * (2 * v - 1) ** 4)
+                height = h * (1 - 0.24 * u * u - 0.20 * u**10)
+                y = 0.001 + height * (2 * v - 1) + 0.027 * exp(-((u / 0.18) ** 2)) * (1 - v) - 0.011 * u * u
+                bulge = 0.009 * sin(pi * v) + offset
+                p = Vector(((0.152 + bulge) * sin(a), y, -0.017 - (0.166 + bulge) * cos(a)))
+                row.append(p)
+            grid.append(row)
+        surface = [[panel.vertex(HEAD + p, "Head") for p in row] for row in grid]
+        for a, b in itertools.pairwise(surface):
+            for i in range(40):
+                panel.face([a[i], b[i], b[i + 1], a[i + 1]], tint)
+        if panel is trim:
+            # Fit the foam to the exact perimeter, tapering it into the mask.
+            rim = [r[0] for r in grid[:-1]] + grid[-1][:-1] + [r[-1] for r in grid[:0:-1]] + grid[0][:0:-1]
+            front = [panel.vertex(HEAD + p, "Head") for p in rim]
+            back = [panel.vertex(HEAD + Vector((x * 0.78, y, z * 0.48)), "Head") for x, y, z in rim]
+            panel.rings([front, back], INK, closed=False)
+
+
+def pack(cloth, trim, hard):
+    # Two nested, compression-molded panels, taped seams and side cinches.
+    cloth.loft(
+        "Torso",
+        NAVY,
+        [
+            (0.043, 0.098, 0.033, 0.173),
+            (0.076, 0.15, 0.067, 0.174),
+            (0.16, 0.154, 0.078, 0.17),
+            (0.28, 0.137, 0.074, 0.164),
+            (0.397, 0.147, 0.067, 0.154),
+            (0.443, 0.102, 0.043, 0.152),
+        ],
+        square=0.72,
+    )
+    trim.loft(
+        "Torso",
+        MID,
+        [
+            (0.09, 0.104, 0.028, 0.216),
+            (0.125, 0.132, 0.041, 0.21),
+            (0.23, 0.116, 0.05, 0.209),
+            (0.36, 0.121, 0.042, 0.204),
+            (0.4, 0.075, 0.025, 0.2),
+        ],
+        square=0.72,
+    )
+    for s in [-1, 1]:
+        path = [
+            (0.12, 0.14, 0.16, 0.42, 0, 1),
+            (0.161, 0.165, 0.098, 0.71, 0, 0.65),
+            (0.183, 0.177, 0.052, 1, 0, 0.29),
+            (0.19, 0.185, 0, 1, 0, 0),
+            (0.186, 0.195, -0.046, 0.9, 0, -0.32),
+            (0.169, 0.22, -0.084, 0.75, 0, -0.63),
+            (0.144, 0.261, -0.11, 0.57, 0, -0.84),
+            (0.135, 0.316, -0.128, 0.41, 0, -1),
+            (0.126, 0.368, -0.142, 0.4, 0, -1),
+            (0.126, 0.422, -0.135, 0.4, 0.22, -1),
+            (0.131, 0.484, -0.113, 0.4, 0.4, -1),
+            (0.144, 0.536, -0.076, 0.42, 0.89, -0.57),
+            (0.15, 0.557, -0.018, 0.35, 1, -0.1),
+            (0.148, 0.56, 0.045, 0.35, 1, 0.29),
+            (0.14, 0.533, 0.102, 0.45, 0.68, 0.83),
+            (0.127, 0.476, 0.165, 0.39, 0.25, 1),
+            (0.107, 0.379, 0.194, 0.15, 0.2, 1),
+        ]
+        cloth.band(
+            [(Vector((s * x, y, z)), Vector((s * nx, ny, nz))) for x, y, z, nx, ny, nz in path], 0.051, 0.016
+        )
+        trim.cord(
+            "Torso",
+            INK,
+            [
+                Vector((s * x, y, z))
+                for x, y, z in [
+                    (0, 0.072, 0.233),
+                    (0.11, 0.092, 0.241),
+                    (0.145, 0.147, 0.213),
+                    (0.128, 0.266, 0.216),
+                    (0.141, 0.356, 0.21),
+                    (0.086, 0.422, 0.197),
+                ]
+            ],
+            0.008,
+        )
+        trim.cord(
+            "Torso",
+            ORANGE,
+            [
+                Vector((s * x, y, z))
+                for x, y, z in [
+                    (0.124, 0.287, 0.232),
+                    (0.113, 0.249, 0.248),
+                    (0.129, 0.256, 0.242),
+                    (0.124, 0.287, 0.23),
+                ]
+            ],
+            0.0035,
+        )
+        hard.pad("Torso", STEEL, Vector((s * 0.126, 0.293, 0.229)), (0.018, 0.03, 0.012))
+        hard.pad("Torso", SLATE, Vector((s * 0.138, 0.305, -0.141)), (0.047, 0.048, 0.013))
+        hard.pad("Torso", INK, Vector((s * 0.138, 0.305, -0.149)), (0.034, 0.028, 0.009))
+        hard.pad("Torso", LIME, Vector((s * 0.138, 0.308, -0.154)), (0.021, 0.005, 0.004))
+    cloth.band(
+        [
+            (Vector((x, 0.342, -0.171 + 0.03 * (x / 0.138) ** 2)), -Z)
+            for x in (-0.142, -0.094, 0, 0.094, 0.142)
+        ],
+        0.021,
+        0.008,
+    )
+    hard.pad("Torso", MID, Vector((-0.033, 0.342, -0.178)), (0.052, 0.032, 0.012))
+    for y in (0.126, 0.328):
+        cloth.band(
+            [
+                (Vector((x, y, z)), Vector((x * 5, 0, 1)))
+                for x, z in [
+                    (-0.148, 0.146),
+                    (-0.135, 0.211),
+                    (-0.112, 0.236),
+                    (-0.075, 0.25),
+                    (0, 0.256),
+                    (0.075, 0.25),
+                    (0.112, 0.236),
+                    (0.135, 0.211),
+                    (0.148, 0.146),
+                ]
+            ],
+            0.026,
+            0.008,
+        )
+    for tint, shift in [(ORANGE, 0), (ICE, 0.029)]:
+        trim.cord(
+            "Torso",
+            tint,
+            [Vector((x + shift, y, 0.26)) for x, y in [(0.015, 0.175), (0.049, 0.207), (0.082, 0.175)]],
+            0.004,
+        )
+    # Backpack-mounted biathlon prop, with a padded butt and a binding strap.
+    rotation = Matrix.Rotation(-0.525, 3, "Z")
+
+    def place(x, y, z):
+        return Vector((-0.204, 0.02, 0.278)) + rotation @ Vector((x, y, z))
+
+    for tint, x, y, z, w, h, d in [
+        (INK, 0, 0.021, 0, 0.124, 0.042, 0.06),
+        (0x674331, 0, 0.12, 0, 0.09, 0.171, 0.052),
+        (NAVY, -0.012, 0.13, 0.023, 0.072, 0.15, 0.024),
+        (INK, -0.026, 0.312, 0, 0.04, 0.322, 0.053),
+        (SLATE, -0.026, 0.364, 0.031, 0.033, 0.198, 0.014),
+        (NAVY, 0.008, 0.459, 0, 0.07, 0.16, 0.047),
+        (INK, 0.061, 0.445, 0, 0.058, 0.066, 0.042),
+        (INK, 0.031, 0.234, 0, 0.047, 0.124, 0.047),
+        (MID, -0.053, 0.99, 0, 0.046, 0.041, 0.036),
+    ]:
+        hard.pad("Torso", tint, place(x, y, z), (w, h, d), rotation)
+    for start, end, tint, r in [
+        (0.46, 1.029, INK, 0.014),
+        (0.966, 1.034, INK, 0.02),
+        (0.976, 0.986, ORANGE, 0.021),
+    ]:
+        hard.cord("Torso", tint, [place(-0.026, start, 0), place(-0.026, end, 0)], r, 12)
+    for y in (0.138, 0.468):
+        trim.pad("Torso", INK, place(0, y, 0.033), (0.122, 0.035, 0.018), rotation)
+        hard.pad("Torso", STEEL, place(0.038, y, 0.046), (0.026, 0.027, 0.009), rotation)
+
+
+def hands(trim, hard, s, suffix):
+    bone = "Grip" + suffix
+    shoulder, rot = arm_frame(s)
+    palm = shoulder - rot @ Y * (UPPER + FORE)
+    tilt = POLE
+
+    def at(x, y, z):
+        return palm + tilt @ Vector((s * x, y, z))
+
+    trim.loft(
+        bone,
+        INK,
+        [
+            (-0.056, 0.022, 0.031),
+            (-0.039, 0.044, 0.046),
+            (0.009, 0.05, 0.051),
+            (0.041, 0.046, 0.045),
+            (0.057, 0.030, 0.027),
+        ],
+        palm,
+        tilt,
+        16,
+        0.75,
+    )
+    # Curl the four padded fingers around the pole, then cross the thumb.
+    for j in range(4):
+        y = 0.039 - 0.024 * j
+        trim.cord(
+            bone,
+            NAVY,
+            [
+                at(0.041 - 0.003 * j, y, -0.013),
+                at(0.027, y, -0.042),
+                at(0.003, y, -0.046),
+                at(-0.019, y - 0.005, -0.034),
+                at(-0.023, y - 0.008, -0.012),
+            ],
+            0.014 - 0.0009 * j,
+            10,
+        )
+    trim.cord(
+        bone,
+        MID,
+        [
+            at(-0.019, -0.01, 0.029),
+            at(-0.038, 0.016, 0.01),
+            at(-0.041, 0.026, -0.023),
+            at(-0.027, 0.022, -0.047),
+        ],
+        0.018,
+        12,
+    )
+    trim.pad(bone, NAVY, at(0.042, 0.003, 0.002), (0.023, 0.075, 0.07), tilt)
+    trim.pad(bone, LIME, at(0.054, 0.014, 0.006), (0.002, 0.006, 0.037), tilt)
+    trim.cord(
+        bone,
+        INK,
+        [
+            at(0, 0.088, 0),
+            at(0.046, 0.06, 0.041),
+            at(0.048, 0.018, 0.079),
+            at(0, -0.032, 0.065),
+            at(0, -0.049, 0),
+        ],
+        0.008,
+    )
+    for top, bottom, r, tint in [
+        (0.098, -0.137, 0.019, INK),
+        (-0.137, -0.275, 0.012, INK),
+        (-0.275, -0.489, 0.012, LIME),
+        (-0.489, -0.88, 0.011, NAVY),
+        (-0.88, -1.31, 0.008, STEEL),
+        (-1.235, -1.296, 0.014, INK),
+    ]:
+        hard.cord(bone, tint, [at(0, top, 0), at(0, bottom, 0)], r, 10)
+    rim = [at(0.049 * sin(i * tau / 24), -1.2, 0.049 * cos(i * tau / 24)) for i in range(25)]
+    hard.cord(bone, INK, rim, 0.006, 6)
+    for j in (0, 4, 8):
+        hard.cord(bone, INK, [rim[j], rim[j + 12]], 0.005, 5)
+
+
+def boots(hard, s, suffix):
+    bone, hinge = "Boot" + suffix, "Cuff" + suffix
+    ankle = s * HIP * X - Y * (THIGH + SHIN)
+    base = ankle - ANKLE
+    hard.pad(bone, INK, base + Vector((0, 0.043, -0.035)), (0.11, 0.031, 0.454))
+    for end in [-1, 1]:
+        z = 0.194 * end - 0.048
+        hard.pad(bone, NAVY, base + Vector((0, 0.067, z)), (0.102, 0.049, 0.106))
+        hard.pad(bone, STEEL, base + Vector((0, 0.101, z)), (0.081, 0.05, 0.073))
+        hard.pad(bone, INK, base + Vector((0, 0.121, z - 0.018 * end)), (0.096, 0.029, 0.053))
+    hard.pad(bone, INK, base + Vector((0, 0.093, -0.048)), (0.118, 0.043, 0.32))
+    hard.loft(
+        bone,
+        ICE,
+        [
+            (0.105, 0.06, 0.148, -0.051),
+            (0.137, 0.067, 0.14, -0.05),
+            (0.162, 0.067, 0.116, -0.037),
+            (0.202, 0.064, 0.082, -0.012),
+            (0.238, 0.06, 0.069, -0.006),
+        ],
+        base,
+        n=20,
+        square=0.78,
+    )
+    for j in range(2):
+        spot = base + Vector((0, 0.163 + j * 0.033, -0.142 + j * 0.063))
+        hard.pad(bone, NAVY, spot, (0.125, 0.021, 0.033), Matrix.Rotation(-0.5, 3, "X"))
+        hard.pad(bone, STEEL, spot + X * 0.052 * s, (0.047, 0.024, 0.034))
+    hard.loft(hinge, NAVY, [(0, 0.061, 0.069), (0.07, 0.072, 0.078), (0.151, 0.077, 0.083)], ankle, n=20)
+    hard.pad(hinge, ORANGE, ankle + Vector((0, 0.067, 0.079)), (0.061, 0.136, 0.022))
+    for j in range(3):
+        y = 0.036 + 0.045 * j
+        hard.loft(
+            hinge, INK if j == 2 else MID, [(y - 0.01, 0.078, 0.088), (y + 0.01, 0.078, 0.088)], ankle, n=20
+        )
+        hard.pad(hinge, LIME if j == 2 else ICE, ankle + Vector((0.076 * s, y, 0)), (0.021, 0.026, 0.066))
+        hard.pad(hinge, STEEL, ankle + Vector((0.089 * s, y, 0)), (0.009, 0.016, 0.032))
+
+
+def blade(panel, s, suffix):
+    # Longitudinal stations (z, half width, camber) from the original twin-tip.
+    stations = [
+        (-1.025, 0.005, 0.142),
+        (-1.011, 0.041, 0.119),
+        (-0.976, 0.061, 0.082),
+        (-0.904, 0.067, 0.042),
+        (-0.758, 0.066, 0.016),
+        (-0.57, 0.059, 0.006),
+        (-0.2, 0.051, 0.009),
+        (0, 0.049, 0.012),
+        (0.34, 0.054, 0.007),
+        (0.56, 0.059, 0.006),
+        (0.7, 0.063, 0.017),
+        (0.812, 0.062, 0.047),
+        (0.867, 0.052, 0.082),
+        (0.892, 0.021, 0.102),
+        (0.893, 0.003, 0.103),
+    ]
+    section = [
+        (-1, 0),
+        (1, 0),
+        (1, 0.3),
+        (1, 0.8),
+        (0.91, 1),
+        (0.71, 1),
+        (0, 1),
+        (-0.71, 1),
+        (-0.91, 1),
+        (-1, 0.8),
+        (-1, 0.3),
+    ]
+    base = s * HIP * X - Y * (THIGH + SHIN) - ANKLE
+    rows, colors = [], []
+    panel.keys = {"Edge": {}, "Flex": {}}
+    for j in range(129):
+        z = -1.025 + 1.918 * j / 128
+        width, h = profile_at(stations, z)
+        row, paints = [], []
+        for x, y in reversed(section):
+            thickness = 0.021 - 0.012 * min(1, abs(z) * 1.1)
+            p = base + Vector((x * width, h + y * thickness, z))
+            index = panel.vertex(p, "Boot" + suffix)
+            k = max(0, abs(z) - 0.22) ** 2
+            panel.keys["Edge"][index] = p + X * (0.075 * k)
+            panel.keys["Flex"][index] = p + Y * (0.047 * k)
+            row.append(index)
+            d = abs(z + 0.05) + s * x * 0.04
+            logo = 0.465 < d < 0.583 and int((d - 0.465) * 87) % 3 != 0
+            if y == 0.3:
+                tint = STEEL
+            elif logo:
+                tint = ICE
+            elif d > 0.83:
+                tint = LIME
+            elif d > 0.79 or y < 1:
+                tint = INK
+            elif d > 0.753:
+                tint = ORANGE
+            else:
+                tint = STEEL if abs(x) > 0.72 else NAVY
+            paints.append(tint)
+        rows.append(row)
+        colors.append(paints)
+    # Cross sections wind from the base to the topsheet along +Z.
+    panel.rings(rows, lambda i, j: colors[j][i], 0.27, 1.92)
+
+
+def construct():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    rig = skeleton()
+    fabric = textile("Shell", 0.61, 480)
+    canvas = textile("Canvas", 0.82, 305)
+    hardware = material("Hardware", 0.32, 0.23)
+    cloth = Panel("Anorak", fabric)
+    bib = Panel("Bib", canvas)
+    trim = Panel("Webbing", material("Trim", 0.62))
+    hard = Panel("Equipment", hardware)
+    visor = Panel("Goggles", material("Visor", 0.14, 0.64))
+    jacket(cloth, trim)
+    helmet(hard, trim, visor)
+    seat(bib)
+    pack(bib, trim, hard)
+    for s, suffix in SIDES:
+        hands(trim, hard, s, suffix)
+        boots(hard, s, suffix)
+        for sleeve in (False, True):
+            panel = Panel(("Sleeve" if sleeve else "Trouser") + suffix, fabric if sleeve else canvas)
+            limb(panel, s, suffix, sleeve)
+            panel.build(rig)
+        ski = Panel("Ski" + suffix, hardware)
+        blade(ski, s, suffix)
+        ski.build(rig)
+    for panel in (cloth, bib, trim, hard, visor):
+        panel.build(rig)
+    for area in bpy.context.screen.areas:
+        if area.type == "VIEW_3D":
+            view = area.spaces.active
+            view.shading.color_type = "VERTEX"
+            view.overlay.show_overlays = False
+            view.region_3d.view_location = (0, 0, 1)
+            view.region_3d.view_distance = 3.6
+    SOURCE.parent.mkdir(exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE), compress=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, help="Re-export an edited Blender scene")
+    argv = sys.argv[1:] if not bpy.app.binary_path else []
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else argv)
+    if args.source:
+        bpy.ops.wm.open_mainfile(filepath=str(args.source.resolve()))
+    else:
+        construct()
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    result = bpy.ops.export_scene.gltf(
+        filepath=str(OUTPUT),
+        export_format="GLB",
+        export_vertex_color="ACTIVE",
+        export_animations=False,
+        export_yup=True,
+        export_skins=True,
+        export_morph=True,
+        export_morph_normal=True,
+        export_rest_position_armature=True,
+    )
+    if "FINISHED" not in result:
+        raise RuntimeError("GLB export failed")
+
+
+if __name__ == "__main__":
+    main()

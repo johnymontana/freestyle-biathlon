@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'vite'
 import * as T from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { randomFrom } from '../src/botany.js'
 import { makeCourse, places } from '../src/geo.js'
 import { profiles } from '../src/graphics.js'
@@ -34,6 +35,11 @@ async function setup(t) {
   const { World } = await vite.ssrLoadModule('/src/world.js')
   const { materials } = await vite.ssrLoadModule('/src/materials.js')
   t.mock.method(T.TextureLoader.prototype, 'loadAsync', async () => new T.Texture())
+  // Three's FileLoader needs a browser base URL. Parse the actual GLBs from disk.
+  t.mock.method(GLTFLoader.prototype, 'loadAsync', async function (url) {
+    const response = await fetchAsset(url)
+    return this.parseAsync(await response.arrayBuffer(), '')
+  })
   t.mock.method(globalThis, 'fetch', fetchAsset)
   const gradient = () => ({ addColorStop() {} })
   const ctx = new Proxy(

@@ -9,6 +9,8 @@ import { regions } from '../src/surface-regions.js'
 import { cellIndex, decodeLayer, local } from '../src/scenery-data.js'
 import { canopyMask, distantStands, forestGap, forestTypes, population } from '../src/botany.js'
 import { forest } from '../src/forest.js'
+import { plantLibrary } from '../src/flora.js'
+import { library } from './nature.js'
 
 const inflate = (path) => gunzipSync(readFileSync(new URL('../src/assets/' + path, import.meta.url))).buffer
 const grid = unpack(inflate('geo/glacier.bin'))
@@ -105,7 +107,7 @@ test('empty samples leave both seed streams untouched', () => {
   assert.deepEqual(distantStands(course, empty), distantStands(course))
 })
 
-test('only distant stands tilt with the mountain, corridor roots stay on prepared ground', () => {
+test('only distant stands tilt with the mountain, corridor roots stay on prepared ground', async () => {
   const course = makeCourse(grid, 'rising-wolf')
   const canopy = layers[course.region]
   const scene = new Scene()
@@ -125,7 +127,7 @@ test('only distant stands tilt with the mountain, corridor roots stay on prepare
     const normal = tree === stands[0] ? new Vector3(0.8, 0.6, 0) : new Vector3(0.6, 0.8, 0)
     return { y: 1500, normal }
   }
-  const textures = { needles: null, stands: null }
+  const textures = { needles: null, stands: null, plantGeometry: plantLibrary(await library('forest')) }
   const trees = forest(scene, course, textures, { footprint() {} }, ground, [], { canopy, distantGround })
   assert.equal(samples, stands.length)
   const groves = scene.children.filter((mesh) => mesh.userData.stand)

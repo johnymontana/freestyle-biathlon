@@ -41,6 +41,9 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
     ['two-winter-', /two-winter.bin/],
     ['logan-pass-', /logan-pass.bin/],
     ['drift-', /drift.webp/],
+    ['skier-', /skier.glb/],
+    ['wildlife-', /wildlife.glb/],
+    ['forest-', /forest.glb/],
     ['many-stone-', /many-stone.bin/],
   ]) {
     const file = asset(prefix)

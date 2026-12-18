@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wildlife and forest · Glacier Rush</title>
+  <link rel="stylesheet" href="./studio.css" />
+  <style>
+    footer {
+      justify-content: center;
+    }
+    select {
+      min-width: unset;
+      max-width: 68vw;
+    }
+    button:disabled {
+      opacity: 0.55;
+    }
+    #variant[hidden] {
+      display: none;
+    }
+    @media (max-width: 600px) {
+      footer {
+        bottom: 12px;
+        gap: 8px;
+      }
+      #subject {
+        max-width: 62vw;
+      }
+      header span {
+        display: none;
+      }
+    }
+  </style>
+  <canvas aria-label="Drag to orbit, pinch or scroll to zoom"></canvas>
+  <header>
+    <b>Glacier Rush</b><span>Wildlife &amp; forest · Drag to orbit · Scroll to zoom</span>
+    <button id="reverse">Reset view</button>
+  </header>
+  <footer>
+    <button id="previous" aria-label="Previous model">←</button>
+    <select id="subject" aria-label="Model"></select>
+    <button id="next" aria-label="Next model">→</button>
+    <select id="variant" aria-label="Variant"></select>
+    <select id="mode" aria-label="Motion or detail"></select>
+    <button id="play" disabled>Loading…</button>
+  </footer>
+  <script type="module">
+    import '@fontsource/anton/latin-400.css'
+    import * as T from 'three'
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+    import { natureLoader, wildlifeLibrary } from '../src/nature.js'
+    import { plantLibrary } from '../src/flora.js'
+    import { species, raptors, animals, goat } from '../src/wildlife.js'
+    import { species as plants } from '../src/botany.js'
+    import { branches } from '../src/woodland-material.js'
+    import wildlifeUrl from '../src/assets/models/wildlife.glb?url'
+    import forestUrl from '../src/assets/models/forest.glb?url'
+    import textureUrl from '../src/assets/art/boughs.webp'
+
+    const $ = (id) => document.getElementById(id)
+    const subject = $('subject'),
+      variant = $('variant'),
+      mode = $('mode'),
+      play = $('play')
+    const canvas = document.querySelector('canvas')
+    const renderer = new T.WebGLRenderer({ canvas, antialias: true })
+    const scene = new T.Scene()
+    scene.background = new T.Color(0xe2ebf4)
+    const camera = new T.PerspectiveCamera(30, 1, 0.01, 60)
+    const controls = new OrbitControls(camera, canvas)
+    controls.minDistance = 0.17
+    controls.maxDistance = 15
+    const light = new T.DirectionalLight(0xfff3d9, 2.1)
+    light.position.set(3, 5, 2)
+    light.castShadow = renderer.shadowMap.enabled = true
+    Object.assign(light.shadow.camera, { left: -2.4, right: 2.4, top: 3, bottom: -1.8, far: 15 })
+    light.shadow.camera.updateProjectionMatrix()
+    light.shadow.mapSize.set(1536, 1536)
+    light.shadow.normalBias = 0.003
+    const rim = new T.DirectionalLight(0xc2dcff, 1.8)
+    rim.position.set(-2, 2, -2)
+    const floor = new T.Mesh(
+      new T.PlaneGeometry(20, 20),
+      new T.ShadowMaterial({ color: 0x617a9d, opacity: 0.31 }),
+    )
+    floor.rotation.x = -Math.PI / 2
+    floor.position.y = -0.012
+    floor.receiveShadow = true
+    scene.add(floor, light, rim, new T.HemisphereLight(0xe6efff, 0xc2d2ed, 1.6))
+
+    const loader = natureLoader()
+    const [fauna, flora, texture] = await Promise.all([
+      loader.loadAsync(wildlifeUrl),
+      loader.loadAsync(forestUrl),
+      new T.TextureLoader().loadAsync(textureUrl),
+    ])
+    const animal = wildlifeLibrary(fauna.scene)
+    const plant = plantLibrary(flora.scene)
+    texture.colorSpace = T.SRGBColorSpace
+    const time = { value: 0 }
+    const { material, depth } = branches(texture, time, { value: 1.6 })
+    for (const [label, names] of [
+      ['Wildlife', ['Gray wolf', 'Mountain goat', ...species.filter((n) => n !== 'Gray wolf'), ...raptors]],
+      ['Forest', Object.keys(plants)],
+    ]) {
+      const group = document.createElement('optgroup')
+      group.label = label
+      for (const id of names) group.append(new Option(plants[id] ?? id, id))
+      subject.append(group)
+    }
+    let model,
+      root,
+      bird,
+      span,
+      playing = false
+    function pose() {
+      const t = time.value
+      if (!model) return
+      if (bird) model.pose({ clock: t, flap: mode.selectedIndex, look: 0.24 * Math.sin(t) })
+      else {
+        const kind = animals[subject.value] ?? goat
+        const speed = mode.selectedIndex ? kind.walk : 0
+        const travel = t * speed
+        model.pose({
+          clock: t,
+          cycle: travel / kind.stride,
+          travel,
+          flight: 0,
+          alert: 0.5,
+          gaze: 0.6 * Math.sin(1.4 * t),
+          rest: !speed,
+        })
+      }
+    }
+    function draw() {
+      renderer.render(scene, camera)
+    }
+    function resize() {
+      camera.aspect = innerWidth / innerHeight
+      camera.fov = T.MathUtils.radToDeg(
+        2 * Math.atan(span / (controls.target.distanceTo(camera.position) * Math.min(1, camera.aspect))),
+      )
+      camera.updateProjectionMatrix()
+      renderer.setPixelRatio(Math.min(2, devicePixelRatio))
+      renderer.setSize(innerWidth, innerHeight, false)
+      draw()
+    }
+    function change(reset = true) {
+      if (root) {
+        scene.remove(root)
+        if (model) {
+          const resources = new Set()
+          root.traverse((o) => {
+            if (o.isMesh) {
+              resources.add(o.material)
+              resources.add(o.geometry)
+            }
+          })
+          resources.forEach((r) => r.dispose())
+        } else root.dispose()
+      }
+      const name = subject.value,
+        tree = !!plants[name]
+      bird = raptors.includes(name)
+      if (reset) {
+        const count = tree ? 2 : name === 'Gray wolf' ? 4 : 1
+        variant.hidden = count === 1
+        variant.replaceChildren(
+          ...Array.from({ length: count }, (_, i) => new Option('Variant ' + (i + 1), i)),
+        )
+        mode.replaceChildren(
+          ...(tree ? ['Near', 'Middle'] : bird ? ['Glide', 'Flap'] : ['Rest', 'Walk']).map(
+            (n) => new Option(n),
+          ),
+        )
+      }
+      model = null
+      time.value = 0
+      floor.visible = !bird
+      if (tree) {
+        root = new T.InstancedMesh(plant(name, +variant.value, mode.selectedIndex === 0), material, 1)
+        root.setMatrixAt(0, new T.Matrix4())
+        root.setColorAt(0, new T.Color(1, 1, 0))
+        root.customDepthMaterial = depth
+        root.castShadow = root.receiveShadow = true
+      } else {
+        model = animal(name, +variant.value)
+        root = model.root
+        pose()
+      }
+      scene.add(root)
+      if (reset) {
+        const bounds = new T.Box3().setFromObject(root, true)
+        const size = bounds.getSize(new T.Vector3())
+        span = Math.max(size.x, size.y, size.z) * 0.69
+        bounds.getCenter(controls.target)
+        camera.position
+          .set(...(bird ? [0.85, 0.9, 0.38] : [0.62, 0.18, 1]))
+          .normalize()
+          .multiplyScalar(span * 4.7)
+          .add(controls.target)
+        controls.update()
+        controls.saveState()
+        resize()
+      }
+      draw()
+    }
+    function step(by) {
+      subject.selectedIndex = (subject.selectedIndex + by + subject.length) % subject.length
+      change()
+    }
+    $('reverse').onclick = () => controls.reset()
+    $('previous').onclick = () => step(-1)
+    $('next').onclick = () => step(1)
+    subject.onchange = () => change()
+    mode.onchange = variant.onchange = () => change(false)
+    controls.addEventListener('change', draw)
+    window.addEventListener('resize', resize)
+    const clock = new T.Clock()
+    play.disabled = false
+    play.textContent = 'Play'
+    play.onclick = () => {
+      playing = !playing
+      play.textContent = playing ? 'Pause' : 'Play'
+      if (playing) {
+        if (model && !mode.selectedIndex) {
+          mode.selectedIndex = 1
+          change(false)
+        }
+        clock.start()
+      }
+      renderer.setAnimationLoop(
+        playing
+          ? () => {
+              time.value += Math.min(0.06, clock.getDelta())
+              pose()
+              draw()
+            }
+          : null,
+      )
+    }
+    change()
+  </script>
+</html>

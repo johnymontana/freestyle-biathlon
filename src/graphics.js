@@ -78,10 +78,13 @@ export class Graphics {
     this.pressure = 0
     return true
   }
+  get fpsCap() {
+    return !this.adaptive && this.level === 2 ? null : profiles[this.level].fps
+  }
   due(now) {
-    if (!this.adaptive && this.level === 2) return true
+    if (!this.fpsCap) return true
     if (now + 1 < this.next) return false
-    const period = 1000 / profiles[this.level].fps
+    const period = 1000 / this.fpsCap
     this.next = Math.max(now + period * 0.5, (this.next || now) + period)
     return true
   }

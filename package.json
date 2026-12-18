@@ -23,7 +23,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test tests/*.test.js",
     "offline": "node scripts/offline.mjs",
-    "format:check": "prettier --check \"src/**/*.{js,css}\" \"scripts/**/*.{js,mjs}\" \"tests/**/*.js\" index.html vite.config.js package.json"
+    "format:check": "prettier --check \"src/**/*.{js,css}\" \"scripts/**/*.{js,mjs,html,css}\" \"tests/**/*.js\" index.html vite.config.js package.json"
   },
   "dependencies": {
     "@fontsource/anton": "^5.2.5",

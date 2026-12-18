@@ -1,10 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { skier } from '../src/rider.js'
-import { wildlife } from '../src/models.js'
+import { wildlifeLibrary } from '../src/nature.js'
+import { library } from './nature.js'
 import { species, raptors } from '../src/wildlife.js'
-import { Vector3 } from 'three'
+import { Vector3, Vector4 } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { readFile } from 'node:fs/promises'
 import { moves, flight } from '../src/freestyle.js'
+
+const wildlife = wildlifeLibrary(await library('wildlife'))
 
 function checkModel(root) {
   root.updateMatrixWorld(true)
@@ -20,33 +25,187 @@ function checkModel(root) {
     }
   })
 }
-test('all trick poses and transitions have finite transforms and garment geometry', () => {
-  const rider = skier(null)
-  const state = { speed: 30, turn: -0.9, tuck: 1, landing: 0, air: null }
-  rider.pose(state, 0)
+async function loadSkier() {
+  const bytes = await readFile(new URL('../src/assets/models/skier.glb', import.meta.url))
+  const { scene, animations } = await new GLTFLoader().parseAsync(
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    '',
+  )
+  assert.equal(animations.length, 0, 'the live pose solver drives the exported rig')
+  return skier(null, scene)
+}
+
+test('the skier export preserves the material names, vertex paint and skin weights', async () => {
+  const { root } = await loadSkier()
+  const materials = new Set()
+  const weights = new Vector4()
+  root.traverse((obj) => {
+    if (!obj.isMesh) return
+    assert.ok(obj.isSkinnedMesh, obj.name)
+    const { material, geometry } = obj
+    materials.add(material.name)
+    const { position, color, uv, skinWeight } = geometry.attributes
+    assert.ok(material.vertexColors && color.count === position.count, obj.name)
+    if (material.name === 'Shell' || material.name === 'Canvas') {
+      assert.equal(uv.count, position.count)
+      assert.ok(material.bumpMap && material.roughnessMap)
+    }
+    for (let i = 0; i < position.count; i++) {
+      weights.fromBufferAttribute(skinWeight, i)
+      assert.ok(Math.abs(weights.manhattanLength() - 1) < 1e-5, obj.name)
+    }
+  })
+  assert.deepEqual(materials, new Set(['Shell', 'Canvas', 'Hardware', 'Visor', 'Trim']))
+  const shell = root.getObjectByName('Anorak').material
+  const canvas = root.getObjectByName('TrouserL').material
+  assert.ok(canvas.roughness > shell.roughness)
+  assert.notEqual(shell.bumpMap, canvas.bumpMap)
+})
+
+test('clothing responds to tuck, turn and landing and returns to the same folds after a seek', async () => {
+  const rider = await loadSkier()
+  function sample(state) {
+    rider.pose({ speed: 30, turn: 0, tuck: 0, ...state }, 0)
+    rider.root.updateMatrixWorld(true)
+    const weight = (name, key) => {
+      const mesh = rider.root.getObjectByName(name)
+      return mesh.morphTargetInfluences[mesh.morphTargetDictionary[key]]
+    }
+    const hem = rider.root.getObjectByName('Anorak')
+    return {
+      fold: weight('Anorak', 'Crouch'),
+      turn: weight('Anorak', 'Turn'),
+      elbow: weight('SleeveL', 'Compress'),
+      knee: weight('TrouserL', 'Compress'),
+      surface: hem.getVertexPosition(0, new Vector3()),
+    }
+  }
+  const glide = sample({})
+  const tuck = sample({ tuck: 1 })
+  const left = sample({ turn: -1 })
+  const right = sample({ turn: 1 })
+  const landing = sample({ impact: { t: 0.14, speed: 19, stomp: true } })
+  assert.ok(tuck.fold > glide.fold + 0.5)
+  assert.ok(tuck.elbow > glide.elbow + 0.2)
+  assert.ok(landing.knee > glide.knee + 0.2)
+  assert.ok(left.turn < 0 && right.turn > 0 && left.knee > right.knee)
+  assert.deepEqual(sample({ tuck: 1 }), tuck)
+})
+
+// A valid glTF can still have the wrong rest lengths, bone roll or axis conversion.
+function checkPose(rider, state, t) {
+  const frame = rider.pose(state, t)
   checkModel(rider.root)
+  for (const [i, suffix] of ['L', 'R'].entries()) {
+    const p = frame.limbs[i]
+    const foot = rider.sides[i].foot
+    const body = foot.parent
+    const bone = (name) => rider.root.getObjectByName(name + suffix)
+    const targets = {
+      Thigh: p.hip,
+      Knee: p.knee,
+      Shin: p.knee,
+      Boot: p.ankle,
+      Arm: p.shoulder,
+      Elbow: p.elbow,
+      Forearm: p.elbow,
+      Grip: p.palm,
+    }
+    for (const [name, target] of Object.entries(targets)) {
+      const point = body.worldToLocal(bone(name).getWorldPosition(new Vector3()))
+      assert.ok(point.distanceTo(target) < 1e-5, name + suffix)
+    }
+    const pole = body.worldToLocal(bone('Grip').localToWorld(new Vector3(0, 1, 0))).sub(p.palm)
+    assert.ok(pole.distanceTo(new Vector3(0, -1, 0).applyQuaternion(p.grip)) < 1e-5)
+    assert.deepEqual(foot.position, p.ski)
+    assert.ok(foot.quaternion.equals(p.tip))
+  }
+}
+
+test('Blender joints follow the solver through carves, tricks and landings', async () => {
+  const rider = await loadSkier()
+  const state = { speed: 30, turn: -0.9, tuck: 1, landing: 0, air: null }
+  checkPose(rider, state, 0)
   for (const [type, m] of Object.entries(moves)) {
-    const a = (state.air = flight(30, { large: true }, true, 4.5, 180))
-    a.rot.push({ type, t: 1, end: 1 + m.duration, side: -1 })
-    for (const f of [0, 0.25, 0.5, 0.75, 1]) {
-      a.t = 1 + f * m.duration
-      rider.pose(state, a.t)
-      checkModel(rider.root)
+    for (const side of [-1, 1]) {
+      const a = (state.air = flight(30, { large: true }, true, 4.5, 180))
+      a.rot.push({ type, t: 1, end: 1 + m.duration, side })
+      for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+        a.t = 1 + f * m.duration
+        checkPose(rider, state, a.t)
+      }
     }
   }
   state.air = null
   state.landing = 1
-  rider.pose(state, 6)
-  checkModel(rider.root)
+  state.impact = { speed: 17, t: 0.14, stomp: true }
+  checkPose(rider, state, 6)
 })
-test('each winter species has a valid animated gait in world space', () => {
-  for (const name of species) {
+
+test('skinned skis stay on the bindings, bend under pressure and reset on seek', async () => {
+  const rider = await loadSkier()
+  const ski = rider.root.getObjectByName('SkiL')
+  const foot = rider.sides[0].foot
+  const positions = ski.geometry.attributes.position
+  const sample = (turn) => {
+    rider.pose({ speed: 30, turn, tuck: 0, landing: 0, air: null }, 1)
+    rider.root.updateMatrixWorld(true)
+    const points = []
+    for (let i = 0; i < positions.count; i++) {
+      points.push(foot.worldToLocal(ski.localToWorld(ski.getVertexPosition(i, new Vector3()))))
+    }
+    return points
+  }
+  const left = sample(-1)
+  const right = sample(1)
+  const center = left.findIndex((v) => Math.abs(v.z) < 0.01)
+  const tip = left.findIndex((v) => v.z < -1)
+  assert.ok(center >= 0 && tip >= 0)
+  assert.ok(left[center].distanceTo(right[center]) < 1e-5)
+  assert.ok(Math.abs(left[tip].x - right[tip].x) > 0.02)
+  assert.ok(Math.abs(left[tip].y - right[tip].y) > 0.001)
+  assert.deepEqual(sample(-1), left)
+})
+
+test('the visible Blender legs reach their moving paws and hooves', () => {
+  for (const name of [...species, 'Mountain goat']) {
     const animal = wildlife(name)
     for (const time of [0, 0.25, 0.5, 0.75]) {
       animal.walk(time)
       checkModel(animal.root)
+      for (const { front, side, foot } of animal.legs) {
+        const part = 'leg' + (front ? 'Front' : 'Back') + (side === -1 ? 'L' : 'R')
+        const skin = animal.root.getObjectByProperty('name', animal.root.name + '_' + part)
+        const { position } = skin.geometry.attributes
+        const n = skin.userData.segments
+        // Average the last ring, leaving out the duplicate seam vertex.
+        const center = new Vector3()
+        for (let i = position.count - n - 1; i < position.count - 1; i++) {
+          center.add(new Vector3().fromBufferAttribute(position, i))
+        }
+        center.divideScalar(n)
+        assert.ok(center.distanceTo(foot.position) < 0.06, skin.name + ' detached from foot')
+      }
     }
   }
+})
+
+test('pack coats vary and posing a guide actor leaves the race mesh untouched', () => {
+  const colors = new Set()
+  for (let variant = 0; variant < 4; variant++) {
+    const wolf = wildlife('Gray wolf', variant)
+    const flank = wolf.root.getObjectByName(wolf.root.name + '_flank')
+    colors.add(flank.geometry.attributes.color.getX(0))
+    assert.ok(flank.material.bumpMap)
+  }
+  assert.equal(colors.size, 4)
+  const live = wildlife('Gray wolf'),
+    guide = wildlife('Gray wolf')
+  const skin = (actor) => actor.root.getObjectByName('Graywolf_legFrontR').geometry.attributes.position.array
+  const before = skin(live).slice()
+  guide.walk(0.4)
+  assert.notDeepEqual(skin(guide), before)
+  assert.deepEqual(skin(live), before)
 })
 
 test('flight feathers follow articulated shoulders and wrists through a full wingbeat', () => {

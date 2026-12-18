@@ -87,11 +87,12 @@ https://doi.org/10.5066/F7P26WB1
 Historical masks guide simulated ice shading. No present ice extent or snow depth inferred.
 No agency endorsement is implied.
 
-three
+three and the bundled meshoptimizer decoder
 
 The MIT License
 
 Copyright © 2010-2025 three.js authors
+Copyright (C) 2016-2024, by Arseny Kapoulkine (arseny.kapoulkine@gmail.com)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

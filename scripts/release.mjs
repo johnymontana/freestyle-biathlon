@@ -8,6 +8,9 @@ import { regions } from '../src/surface-regions.js'
 export const gameAssets = [
   'geo/glacier.bin',
   'geo/trails.json',
+  'models/skier.glb',
+  'models/forest.glb',
+  'models/wildlife.glb',
   ...lines.map(({ id }) => 'geo/crests/' + id + '.bin'),
   ...['snow', 'drift', 'cliff', 'slate'].map((name) => 'surfaces/' + name + '.webp'),
   ...['rush', 'divide', 'boughs', 'stands'].map((name) => 'art/' + name + '.webp'),

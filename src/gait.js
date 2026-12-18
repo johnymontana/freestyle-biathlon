@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mix, clamp } from './terrain.js'
-import { vec, group, loft, oval, finish, smoothSeam, blend } from './pelt.js'
+import { vec, smoothSeam } from './pelt.js'
 
 // Sample the flank at the current shoulder or haunch position. Blend the
 // shading and colour across the overlap as the leg passes under the skin.
@@ -40,80 +40,16 @@ export function shoulder(geometry, flank, side, low = 0.59, high = 0.805) {
   }
 }
 
-// Each leg has one continuous, deforming sleeve from shoulder/hip to pastern.
-// The front carpus folds back, while the rear hock projects behind the stifle.
-function limb(root, hide, colors, front, side, ram, moose) {
-  const foot = group(root)
+function limb(rig, front, side, ram, moose) {
+  const { foot, sleeve } = rig.leg(front, side)
   const ankle = moose ? 0.109 : 0.096
-  const mass = colors.elk ? 1.1 : ram ? 1.14 : moose ? 1.02 : 1
-  for (const digit of [-1, 1]) {
-    const z = digit * 0.016 * mass
-    const hoof = loft(
-      foot,
-      colors.horn,
-      [
-        [-0.047, 0.039, 0.006, 0.004],
-        [-0.033, 0.037, 0.033, 0.015],
-        [-0.007, 0.036, 0.039, 0.018],
-        [0.04, 0.025, 0.025, 0.016],
-        [0.063, 0.015, 0.014, 0.011],
-        [0.072, 0.01, 0.004, 0.002],
-      ],
-      (p) => blend(0x201b18, 0x66584b, p.y * 11),
-      { n: 14, sub: 3, vertical: true },
-    )
-    hoof.geometry.scale(mass, 1, mass).translate(0, 0, z)
-    hoof.rotation.y = -digit * 0.05
-    oval(foot, colors.horn, 0x3d302a, -0.05, 0.098, z, 0.009, 0.017, 0.008, -0.42)
-  }
-  finish(foot)
-  const radii = [
-    [0.036, 0.034],
-    [front ? 0.127 : 0.156, 0.088],
-    [front ? 0.109 : 0.137, 0.086],
-    [0.078, 0.061],
-    [0.058, 0.046],
-    [0.041, 0.032],
-    [front ? 0.036 : 0.049, 0.034],
-    [0.032, 0.028],
-    [0.025, 0.021],
-    [0.023, 0.021],
-    [0.031, 0.027],
-    [0.023, 0.023],
-    [0.028, 0.029],
-  ]
-  const n = 20,
-    sub = 3,
-    rows = (radii.length - 1) * sub
-  const sleeve = loft(
-    root,
-    hide,
-    radii.map(([w, h], i) => [0, -i / 12, w, h]),
-    (p, u, v, f) => {
-      const sock = colors.elk ? 0.24 : moose ? 0.3 : ram ? 0.299 : 0.73
-      const outside = side * v
-      const dark = outside < 0 ? 0.6 : 1
-      const col = blend(colors.base, colors.sock, (f - sock) * 4 - 0.36 * u)
-      if (ram && !front) col.lerp(colors.cream, clamp((-u - 0.08) * 2.5, 0, 1) * clamp((0.39 - f) * 7, 0, 1))
-      if (!ram && !moose) col.lerp(colors.light, 0.16 * Math.max(0, u))
-      col.lerp(
-        colors.dark,
-        (0.42 * Math.exp(-((f - 0.5) ** 2) / 0.007) + 0.28 * Math.exp(-((f - 0.825) ** 2) / 0.002)) *
-          (0.5 + u * 0.5),
-      )
-      if (f > 0.7) col.lerp(colors.foot, clamp((f - 0.7) * 3.25, 0, 1))
-      return col.multiplyScalar(dark * (0.95 + 0.16 * Math.sin(f * 22 + u * 3) + 0.08 * u))
-    },
-    { n, sub },
-  )
-  const deform = limbSkin(sleeve, n, sub, rows, mass)
-  const blendShoulder = shoulder(sleeve.geometry, colors.flank, side)
-  sleeve.frustumCulled = false
+  const deform = rig.bend(sleeve, 20, 3, 36)
+  const blendShoulder = shoulder(sleeve.geometry, rig.flank, side)
   const s = front ? 1 : -1
   const z = side * (front ? 0.122 : 0.128) * (ram ? 1.06 : 1)
   // Lock each loaded foot in course space until takeoff. Remember the
   // actual release point when changing from a walk into a bound.
-  const anchors = radii.map(() => vec())
+  const anchors = Array.from({ length: 13 }, () => vec())
   const rootX = front ? 0.373 : -0.41
   const stepAt = footfall()
   function pose(a, bodyY, pitch, ground) {
@@ -162,16 +98,15 @@ function limb(root, hide, colors, front, side, ram, moose) {
     b[12].set(px - 0.009, py + 0.049, pz)
     b[11].lerpVectors(b[10], b[12], 0.58)
     deform(b)
-    blendShoulder(4 * sub * (n + 1), bodyY, pitch)
+    blendShoulder(4 * 3 * 21, bodyY, pitch)
     return { x: px, y: py, z: pz, planted, step: stepId }
   }
   return { foot, pose, side, front }
 }
 
-export function gait(root, hide, palette, ram, moose) {
+export function gait(rig, ram, moose) {
   const legs = []
-  for (const side of [-1, 1])
-    for (const front of [true, false]) legs.push(limb(root, hide, palette, front, side, ram, moose))
+  for (const side of [-1, 1]) for (const front of [true, false]) legs.push(limb(rig, front, side, ram, moose))
   return legs
 }
 
@@ -209,16 +144,19 @@ export function footfall() {
   }
 }
 
-// Orient each ring of the skin perpendicular to a moving Hermite spline.
-export function limbSkin(sleeve, n, sub, rows, mass = 1) {
+// The editable mesh stands on its feet in Blender. Express each sculpted
+// vertex in its original ring frame so it follows the live gait on a slope.
+export function limbSkin(sleeve, n, sub, rows) {
   const buf = sleeve.geometry.attributes.position
+  sleeve.frustumCulled = false
   buf.setUsage(T.DynamicDrawUsage)
   const profile = buf.clone()
+  const bind = sleeve.userData.bind
   const center = vec(),
     dir = vec(),
     m1 = vec(),
     m2 = vec()
-  return (b) => {
+  function sweep(b, inverse) {
     for (let row = 0; row <= rows; row++) {
       const k = Math.min(Math.floor(row / sub), b.length - 2),
         t = row / sub - k
@@ -234,17 +172,35 @@ export function limbSkin(sleeve, n, sub, rows, mass = 1) {
         .addScaledVector(m1, 1 - 4 * t + 3 * t * t)
         .addScaledVector(m2, 3 * t * t - 2 * t)
         .normalize()
+      const lateral = Math.hypot(dir.x, dir.y) || 1
+      const dx = dir.x / lateral,
+        dy = dir.y / lateral
       for (let i = 0; i <= n; i++) {
         const index = row * (n + 1) + i
-        const width = profile.getX(index) * mass
-        buf.setXYZ(
-          index,
-          center.x - dir.y * width,
-          center.y + dir.x * width,
-          center.z + profile.getZ(index) * mass,
-        )
+        if (inverse) {
+          const x = buf.getX(index) - center.x,
+            y = buf.getY(index) - center.y
+          profile.setXYZ(index, y * dx - x * dy, x * dx + y * dy, buf.getZ(index) - center.z)
+        } else {
+          const width = profile.getX(index),
+            along = profile.getY(index)
+          buf.setXYZ(
+            index,
+            center.x - dy * width + dx * along,
+            center.y + dx * width + dy * along,
+            center.z + profile.getZ(index),
+          )
+        }
       }
     }
+  }
+  if (bind) {
+    const rest = []
+    for (let i = 0; i < bind.length; i += 3) rest.push(vec().fromArray(bind, i))
+    sweep(rest, true)
+  }
+  return (knots) => {
+    sweep(knots, false)
     buf.needsUpdate = true
     sleeve.geometry.computeVertexNormals()
     smoothSeam(sleeve.geometry, n)
