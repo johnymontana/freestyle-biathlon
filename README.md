@@ -81,6 +81,10 @@ For [offline play](docs/gameplay.md#play-offline), open the production site over
 | `pnpm build` | Build a static site in `dist/` |
 | `pnpm preview` | Serve the most recent web build locally |
 | `pnpm offline` | Create `Glacier-Rush.html` in the project root |
+| `pnpm size` | Check the web build and offline file against the [size budgets](scripts/size-budget.json) (after `build` and `offline`) |
+| `pnpm perf` | Time terrain decoding, course building and two full races; fail above 3× the [baseline](scripts/perf-baseline.json) |
+| `pnpm test:e2e` | Ski Logan Pass, Rising Wolf and the offline file in headless Chromium (after `build` and `offline`; run `pnpm exec playwright install chromium` once) |
+| `pnpm test:coverage` | Run the suite with coverage and list weakly covered files |
 
 Serve the complete `dist/` directory from a static host, including under a subdirectory. For a disconnected test, run `pnpm preview` after `pnpm build`. On localhost choose **Game settings → Offline → Save for offline play**, wait for **Ready offline**, then close the tab and reopen the same URL offline. Separately, run `pnpm offline` and open `Glacier-Rush.html` directly with the network disabled. The file needs no installation. In both versions try a flight, the full map and a ski start. Return to the main menu and check that another title scene loads offline. Both include [LICENSE](LICENSE) and [credits.txt](public/credits.txt). The [scenery layers](docs/assets.md#regional-scenery) are already packed in the repository. Node and pnpm suffice for both builds.
 
