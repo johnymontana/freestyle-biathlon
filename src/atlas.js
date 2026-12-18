@@ -370,15 +370,19 @@ export class Atlas {
     $('mapHeading').textContent = 'Nose ' + compass(flight.heading)
     $('mapTrack').textContent = flight.speed ? 'Track ' + compass(flight.track) : 'Stationary'
     $('mapNames').setAttribute('aria-pressed', names)
-    this.open(null, onClose, 0, { flight, target, completed: new Set(completed), onGuide, names, onNames })
+    this.open({
+      course: line,
+      onClose,
+      air: { flight, target, completed: new Set(completed), onGuide, names, onNames },
+    })
   }
-  open(distance = null, closeFn, lateral = 0, air = null) {
+  open({ course = this.selected, distance = null, lateral = 0, onClose, air = null } = {}) {
     this.air = air
     $('atlas').classList.toggle('byAir', !!air)
     $('landmarks').hidden = $('airNav').hidden = !air
     this.lateral = lateral
     this.distance = distance
-    this.closeFn = closeFn
+    this.closeFn = onClose
     $('atlas').hidden = false
     $('choice').textContent = distance === null ? 'Select course' : 'Back to run'
     $('lineList').replaceChildren(
@@ -413,7 +417,7 @@ export class Atlas {
       this.explore()
     }
     $('lineList').append(orbit)
-    this.choose(air ? this.courses.find((l) => l.id === air.target) : this.selected, distance === null)
+    this.choose(course, distance === null)
     $('closeMap').focus({ preventScroll: true })
   }
   close() {
@@ -751,9 +755,8 @@ export class Atlas {
     label(c, 'N', 10, 15)
     coursePins(c, xy, { w, h, k, courses, air }, true)
   }
-  follow(distance, lateral = 0, grade = 0) {
-    const l = this.selected,
-      p = location(l, distance, lateral)
+  follow(l, distance, lateral = 0, grade = 0) {
+    const p = location(l, distance, lateral)
     const { c, xy } = mapContext($('mini'), { ...bounds(l, 380, 266), relief: this.relief })
     forks(c, xy, l, 3)
     route(c, xy, l, 5, l.length, '#deebf7')

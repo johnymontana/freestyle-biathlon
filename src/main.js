@@ -61,7 +61,6 @@ import {
 import { Scene } from 'three'
 import { Atlas, flightGuide, runNumber } from './atlas.js'
 import { Tour } from './tour-records.js'
-import { sites } from './flight-sites.js'
 import { flightGround } from './flight-ground.js'
 import { flightMaterials } from './flight-assets.js'
 import { flightLandscape } from './flight-landscape.js'
@@ -449,7 +448,7 @@ $('how').onclick = () => {
         .join(''),
     [
       ['Heli-Ski Tour', tourMenu],
-      ['Quick Run', start],
+      ['Quick Run', quickRun],
 
       ['Game settings', settings.open],
     ],
@@ -468,8 +467,7 @@ function notify(msg, fx) {
   noticeUntil = clock + 1.1
   $('event').classList.toggle('bad', fx === 'miss')
 }
-// Keep the title's Quick Run selection while the atlas follows a tour descent.
-let quickCourse, air
+let air
 const tour = new Tour()
 const pilot = createFlightControls()
 const nav = document.querySelector('#game > nav')
@@ -513,15 +511,18 @@ function newTour() {
 }
 $('tour').onclick = tourMenu
 function titleAction() {
-  if (new URLSearchParams(location.search).has('run')) start()
+  if (new URLSearchParams(location.search).has('run')) quickRun()
   else tourMenu()
 }
 
 function board() {
   return loadScene('resume')
 }
-function start() {
+function quickRun() {
   return loadScene('ski')
+}
+function restart() {
+  return loadScene('ski', race.course)
 }
 function releaseFlight() {
   if (!air) return
@@ -534,7 +535,7 @@ function releaseFlight() {
   nav.hidden = false
 }
 
-async function loadScene(mode) {
+async function loadScene(mode, course) {
   if (loading) return
   loading = true
   resetInput()
@@ -555,7 +556,7 @@ async function loadScene(mode) {
     if (!world) world = new World($('view'), atlas.places, graphics.detail)
     else world.setQuality(graphics.detail)
     show('view')
-    if (mode === 'ski') await startSki()
+    if (mode === 'ski') await startSki(course ?? atlas.selected)
     else await startFlight(mode === 'new')
     show('titleScene', false)
     resume()
@@ -574,7 +575,6 @@ async function loadScene(mode) {
 async function startFlight(fresh) {
   world.dispose()
   const ground = flightGround(grid)
-  const stops = sites.map(({ x, z }) => ({ x, z, y: ground.height(x, z) }))
   const scene = new Scene()
   air = { scene, camera: world.camera.clone(), names: true, elapsed: 0 }
   const assets = await flightMaterials()
@@ -587,18 +587,15 @@ async function startFlight(fresh) {
   air.views = await loadHelicopter(scene, { height: air.park.height, land: ground.land })
   air.hud = flightGuidance($('flight'), atlas, air.park)
   pilot.mount($('flight'), options, air.hud)
-  quickCourse ??= atlas.selected
   const site = fresh ? tour.start() : tour.resume()
   const { x, z } = site
-  air.flight = new Flight(
-    {
-      ground: ground.height,
-      clearance: (x, y, z) => y - ground.obstacle(x, z),
-      sites: () => stops,
-    },
-    { x, z, y: ground.height(x, z), heading: flightGuide(site, tour.objective).bearing },
-  )
-  air.contact = new Touchdown(ground, air.flight)
+  air.flight = new Flight(ground, {
+    x,
+    z,
+    y: ground.height(x, z),
+    heading: flightGuide(site, tour.objective).bearing,
+  })
+  air.contact = new Touchdown(air.flight)
   air.lesson = site.role === 'base' ? 0 : null
   nav.hidden = true
   show('flight')
@@ -673,13 +670,7 @@ function offerRuns(arrival) {
     .sort((a, b) => Number(b.id === tour.objective) - Number(a.id === tour.objective))
   const choices = courses.map((l) => {
     const level = l.level + (l.difficulty ? ' · ' + l.difficulty + '/6' : '')
-    return [
-      `Ski ${runNumber(l)} ${l.name}<small>${level} · ${l.drop} m ↓</small>`,
-      () => {
-        atlas.selected = l
-        start()
-      },
-    ]
+    return [`Ski ${runNumber(l)} ${l.name}<small>${level} · ${l.drop} m ↓</small>`, () => loadScene('ski', l)]
   })
   panel(
     arrival ? 'Landing · ' + arrival.grade + ' · ' + arrival.points + ' / 100' : 'Tour resumed',
@@ -706,9 +697,9 @@ function offerRuns(arrival) {
   drawFlight()
 }
 
-async function startSki() {
-  race = new Race(atlas.selected, notify)
-  if (quickCourse && !tour.ski(race)) throw new Error('No landing for this descent')
+async function startSki(course) {
+  race = new Race(course, notify)
+  if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
   tape = new ReplayTape(race)
   await world.load(race)
   sound.begin()
@@ -730,14 +721,10 @@ async function startSki() {
   frame = 0
   hudDelta = 0
 }
-$('start').onclick = start
+$('start').onclick = quickRun
 function menu() {
   releaseFlight()
-  if (quickCourse) {
-    tour.exit()
-    atlas.selected = quickCourse
-    quickCourse = null
-  }
+  if (tour.active) tour.exit()
   paused = false
   race = tape = null
   show('watchReplay', false)
@@ -813,7 +800,7 @@ function pause() {
   panel(
     race.course.name,
     'Paused',
-    quickCourse ? checkpoint() : '',
+    tour.active ? checkpoint() : '',
     [
       ['Resume', resume],
       ...(tape?.duration ? [['Instant replay', openReplay]] : []),
@@ -823,7 +810,7 @@ function pause() {
       ['Wildlife guide', () => browseGuide(0, true)],
       ['Forest guide', () => browseGuide(0)],
       ['Sound mix', openMixer],
-      ['Restart run', start],
+      ['Restart run', restart],
       ['Main menu', menu],
     ],
     resume,
@@ -989,7 +976,7 @@ function openMap() {
       names: air.names,
       onNames: (value) => (air.names = value),
     })
-  else atlas.open(race.d, onClose, race.lateral)
+  else atlas.open({ course: race.course, distance: race.d, lateral: race.lateral, onClose })
 }
 $('pause').onclick = pause
 $('navmap').onclick = openMap
@@ -1017,9 +1004,9 @@ function results() {
   function nextRun() {
     atlas.selected = nextCourse(atlas.courses, race.course)
     atlas.preview()
-    start()
+    quickRun()
   }
-  const complete = quickCourse && tour.complete
+  const complete = tour.active && tour.complete
   const summary = complete
     ? '<div class="tourSummary">' +
       lines
@@ -1036,17 +1023,17 @@ function results() {
     '<div class="result">' +
       items.map(([label, n]) => '<div><small>' + label + '</small><b>' + n + '</b></div>').join('') +
       '</div>' +
-      (quickCourse ? checkpoint() : '') +
+      (tour.active ? checkpoint() : '') +
       summary,
     [
       ['Watch replay', openReplay],
-      ['Run again', start],
+      ['Run again', restart],
       ...(complete
         ? [
             ['Keep flying', board],
             ['New tour', newTour],
           ]
-        : quickCourse
+        : tour.active
           ? [['Fly to next run', board]]
           : [['Next course', nextRun]]),
       ['Main menu', menu],
@@ -1337,7 +1324,7 @@ function drawHUD(dt) {
     set('speed', String(Math.round((r.air?.forward ?? r.speed) * 3.6)))
     styleHUD(r)
     if (frame % 6 === 0) {
-      atlas.follow(r.d, r.lateral, r.grade)
+      atlas.follow(r.course, r.d, r.lateral, r.grade)
       if (mobile()) set('nextFeature', nextFeature(r))
     }
   }
@@ -1465,7 +1452,7 @@ function tick(ts) {
       frame++
     }
     if (race.phase === 'done') {
-      if (quickCourse) tour.finish(race)
+      if (tour.active) tour.finish(race)
       results()
     }
   }

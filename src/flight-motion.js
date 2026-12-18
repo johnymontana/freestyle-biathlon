@@ -37,13 +37,8 @@ function outward(position, velocity, extent) {
 // track turn clockwise from north. Positive pitch raises the nose and bank
 // lowers the right side, all in radians (YXZ: pitch, -heading, -bank).
 export class Flight {
-  // ground(x,z) is terrain elevation. clearance(x,y,z) returns the signed
-  // vertical gap below the projected position, including obstacles. sites()
-  // yields every landing site {x,y,z}, independently of the selected course.
-  constructor({ ground, clearance, sites }, pose) {
+  constructor(ground, pose) {
     this.ground = ground
-    this.clearance = clearance
-    this.sites = sites
     this.restore(pose)
   }
   restore({
@@ -75,7 +70,7 @@ export class Flight {
     return this.speed ? Math.atan2(this.vx, -this.vz) : this.heading
   }
   get height() {
-    return this.y - this.ground(this.x, this.z)
+    return this.y - this.ground.height(this.x, this.z)
   }
   get altitude() {
     return this.y
@@ -150,7 +145,8 @@ export class Flight {
   }
 
   #checkPath(speed, fx, fz, steering, lift, toggle) {
-    const gap = this.clearance(this.x, this.y, this.z)
+    const { ground } = this
+    const gap = ground.clearance(this.x, this.y, this.z)
     const descending = lift < 0 || this.vy < -0.1
     const entering = !this.cruising && !this.slowing && !descending && gap >= 220
     const ramp = entering ? (FAST ** 2 - speed ** 2) / (2 * BOOST) : 0
@@ -163,12 +159,13 @@ export class Flight {
     this.edgeWarning = Math.min(this.x, W - this.x, this.z, H - this.z) < 4000
     this.terrainWarning = gap < 160 && (this.cruising || this.slowing)
     let blocked = this.edgeWarning || descending || gap < 160
-    for (const site of this.sites()) {
+    for (const site of ground.sites) {
       const dx = site.x - this.x,
         dz = site.z - this.z
       const along = dx * fx + dz * fz
       if (along < 0 || Math.abs(dx * fz - dz * fx) > 300) continue
-      if (along < Math.max(look, ramp + excess + approachRoom(this.y - site.y))) blocked = true
+      const height = this.y - ground.height(site.x, site.z)
+      if (along < Math.max(look, ramp + excess + approachRoom(height))) blocked = true
     }
 
     // Test both drift and a sustained steering input. Do not count on the
@@ -183,7 +180,7 @@ export class Flight {
           z = this.z + fz * d
         const y = this.y + Math.min(0, this.vy) * t
         const low = (side) =>
-          this.clearance(clamp(x - fz * side, 0, W), y, clamp(z + fx * side, 0, H)) < floor
+          ground.clearance(clamp(x - fz * side, 0, W), y, clamp(z + fx * side, 0, H)) < floor
         if (low(0) || low(40) || low(-40) || (Math.abs(bend) > 10 && low(bend))) {
           this.terrainWarning ||= d <= room + 20
           blocked = true

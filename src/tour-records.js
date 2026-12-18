@@ -162,6 +162,10 @@ export class Tour {
     return true
   }
 
+  get active() {
+    return this.#active
+  }
+
   get complete() {
     return this.completed.size === this.catalog.length
   }

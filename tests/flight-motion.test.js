@@ -10,9 +10,9 @@ const toggle = { ...forward, commands: ['cruise'] }
 const level = { x: 50000, y: 1800, z: 50000, rotor: 1 }
 const moving = { ...level, vz: -70, pitch: -Math.PI / 9 }
 const flat = {
-  ground: () => 1000,
+  height: () => 1000,
   clearance: (x, y, z) => y - 1000,
-  sites: () => [],
+  sites: [],
 }
 function advance(flight, seconds, axes, hz = 60) {
   for (let i = 0; i < seconds * hz; i++) flight.update(1 / hz, axes)
@@ -96,10 +96,10 @@ function fastFlight(world = flat) {
 }
 
 test('fast cruise needs both clearance and room to accelerate and stop', () => {
-  const nearby = { x: level.x, y: 1000, z: level.z - 1827 }
+  const nearby = { x: level.x, z: level.z - 1827 }
   for (const flight of [
     new Flight(flat, { ...moving, y: 1219 }),
-    new Flight({ ...flat, sites: () => [nearby] }, moving),
+    new Flight({ ...flat, sites: [nearby] }, moving),
     new Flight({ ...flat, clearance: (x, y, z) => (z < 46500 ? 150 : 800) }, moving),
   ]) {
     flight.update(0.1, toggle)
@@ -113,13 +113,13 @@ test('fast cruise needs both clearance and room to accelerate and stop', () => {
 })
 
 test('any approach tapers to ordinary speed with descent room, independently of retargeting', () => {
-  const ahead = { x: level.x + 50, y: 1000, z: level.z - 7000 }
-  const other = { x: level.x + 700, y: 1000, z: level.z - 2500 }
+  const ahead = { x: level.x + 50, z: level.z - 7000 }
+  const other = { x: level.x + 700, z: level.z - 2500 }
   // Reordering the sites puts the newly selected one first. Motion
   // must keep checking the one we're still flying toward.
   const sites = [ahead, other]
-  const flight = fastFlight({ ...flat, sites: () => sites })
-  const untouched = fastFlight({ ...flat, sites: () => [ahead, other] })
+  const flight = fastFlight({ ...flat, sites })
+  const untouched = fastFlight({ ...flat, sites: [ahead, other] })
   sites.reverse()
   advance(flight, 12, forward)
   advance(untouched, 12, forward)

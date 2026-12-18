@@ -101,11 +101,8 @@ async function mount(t, pose, w = 1280, h = 720) {
   }
   const views = helicopterViews(new Scene(), await library('helicopter'), ground)
   const camera = new PerspectiveCamera(58, w / h, 0.16, 35000)
-  const flight = new Flight(
-    { ground: ground.height, clearance: (x, y, z) => y - ground.obstacle(x, z), sites: () => [] },
-    pose,
-  )
-  const contact = new Touchdown(ground, flight)
+  const flight = new Flight(ground, pose)
+  const contact = new Touchdown(flight)
   const hud = flightGuidance(host, atlas, park)
   assert.ok(nodes.has(hud.map) && nodes.has(hud.pause) && hud.names === names)
   t.after(() => {

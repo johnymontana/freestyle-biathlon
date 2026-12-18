@@ -4,7 +4,7 @@ import { flightGuide } from '../src/atlas.js'
 import { courseFromSearch, personalBest } from '../src/course-identity.js'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
-import { dropFor, pickupFor, sites } from '../src/flight-sites.js'
+import { dropFor, pickupFor } from '../src/flight-sites.js'
 import { clamp, lines, makeCourse } from '../src/geo.js'
 import { Race } from '../src/race.js'
 import { Playback, ReplayTape } from '../src/replay.js'
@@ -18,16 +18,10 @@ const hidden = 'hidden-lake'
 const wolf = 'rising-wolf'
 const reynolds = 'reynolds-creek'
 const ground = flightGround(grid)
-const stops = sites.map(({ x, z }) => ({ x, z, y: ground.height(x, z) }))
-const terrain = {
-  ground: ground.height,
-  clearance: (x, y, z) => y - ground.obstacle(x, z),
-  sites: () => stops,
-}
 
 function board(tour, { x, z } = tour.resume()) {
   const heading = flightGuide({ x, z }, tour.objective).bearing
-  return new Touchdown(ground, new Flight(terrain, { x, z, y: ground.height(x, z), heading }))
+  return new Touchdown(new Flight(ground, { x, z, y: ground.height(x, z), heading }))
 }
 
 // Script the sticks along one straight track. Keep the nose where it was on
@@ -219,7 +213,7 @@ for (const hz of [30, 60]) {
         assert.equal(tour.ski(new Race(makeCourse(grid, id), undefined, () => 0.52)), false)
         contact = board(tour, pickup)
       } else {
-        contact = new Touchdown(ground, new Flight(terrain, { ...ground.approach(site), rotor: 1 }))
+        contact = new Touchdown(new Flight(ground, { ...ground.approach(site), rotor: 1 }))
       }
       const { seconds, points, grade, previous } = fly(tour, contact, hz)
       if (id === reynolds) t.diagnostic(`Logan pickup to Reynolds Creek in ${seconds.toFixed(2)} s`)
@@ -249,8 +243,8 @@ for (const hz of [30, 60]) {
     const base = tour.start()
     assert.ok(tour.sessionOnly)
     const { x, z } = dropFor(logan)
-    const flight = new Flight(terrain, { x, z, y: ground.height(x, z) + 0.01, vy: -3, rotor: 1 })
-    const contact = new Touchdown(ground, flight)
+    const flight = new Flight(ground, { x, z, y: ground.height(x, z) + 0.01, vy: -3, rotor: 1 })
+    const contact = new Touchdown(flight)
     const impact = contact.update(1 / hz, {})
     assert.equal(impact.type, 'impact')
     assert.equal(impact.reason, 'Ease descent')

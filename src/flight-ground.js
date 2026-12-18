@@ -1,6 +1,6 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from 'three'
 import { MAIN_ROTOR, SKID_POINTS, TAIL_ROTOR } from './airframe.js'
-import { RING_RADIUS, siteAt } from './flight-sites.js'
+import { RING_RADIUS, siteAt, sites } from './flight-sites.js'
 import { cover, elevation, mix, tileAt } from './terrain.js'
 
 const SHELF = 22,
@@ -75,6 +75,10 @@ export function flightGround(grid) {
     return height(x, z) + (kind === 1 ? 34 : kind === 2 ? 3 : 0)
   }
 
+  function clearance(x, y, z) {
+    return y - obstacle(x, z)
+  }
+
   function hazard(x, z) {
     if (siteAt(x, z, SHELF - SWEEP)) return null
     if (siteAt(x, z, JOIN + RING_RADIUS)) return 'shelf edge'
@@ -128,7 +132,7 @@ export function flightGround(grid) {
     const point = new Vector3()
     function gap(local) {
       point.copy(local).applyQuaternion(rotation)
-      return y + point.y - obstacle(x + point.x, z + point.z)
+      return clearance(x + point.x, y + point.y, z + point.z)
     }
 
     const skids = SKID_POINTS.map((p) => {
@@ -152,5 +156,5 @@ export function flightGround(grid) {
     return { x: x - 160 * Math.sin(heading), y: height(x, z) + 144, z: z + 160 * Math.cos(heading), heading }
   }
 
-  return { height, normal, land, obstacle, hazard, footprint, approach }
+  return { height, normal, land, obstacle, clearance, sites, hazard, footprint, approach }
 }

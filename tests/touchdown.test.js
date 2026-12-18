@@ -14,15 +14,7 @@ const degree = Math.PI / 180
 const near = (a, b, tolerance = 1e-8) => assert.ok(Math.abs(a - b) < tolerance, a + ' vs ' + b)
 
 function start(pose, surface = ground) {
-  const flight = new Flight(
-    {
-      ground: surface.height,
-      clearance: (x, y, z) => y - surface.obstacle(x, z),
-      sites: () => [],
-    },
-    { x, y, z, rotor: 1, ...pose },
-  )
-  return new Touchdown(surface, flight)
+  return new Touchdown(new Flight(surface, { x, y, z, rotor: 1, ...pose }))
 }
 
 // End the motion step with the lowest part of the aircraft just touching,
