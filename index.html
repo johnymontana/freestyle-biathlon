@@ -320,6 +320,7 @@
               <option value="line">Race course</option>
               <option value="area">Glacier · All courses</option>
               <option value="3d">3D course preview</option>
+              <optgroup id="landmarks" label="Lakes, passes and viewpoints" hidden></optgroup>
               <optgroup label="NPS trail profiles · mapped sections">
                 <option value="427">Hidden Lake Overlook</option>
                 <option value="428">Overlook to Hidden Lake</option>
@@ -345,6 +346,14 @@
           <div class="mapInfo">
             <small class="eyebrow">Glacier National Park</small>
             <h2>Course map</h2>
+            <div id="airNav" hidden>
+              <div>
+                <b id="destination"></b>
+                <small id="bearing"></small>
+                <small><span id="mapHeading"></span> · <span id="mapTrack"></span></small>
+              </div>
+              <button id="mapNames" aria-pressed="true">Names</button>
+            </div>
             <div id="lineList"></div>
             <p id="description"></p>
             <div class="legend"><span>Race line</span><span>Range</span><span>NPS trail</span></div>

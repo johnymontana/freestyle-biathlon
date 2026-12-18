@@ -1712,6 +1712,65 @@ kbd + kbd {
 #orbit span {
   color: #5ceaff;
 }
+#airNav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+#airNav b {
+  color: var(--acid);
+  font: 700 18px var(--head);
+}
+#airNav small {
+  display: block;
+  color: #d4eeff;
+}
+#mapHeading {
+  color: #ffab72;
+}
+#mapTrack {
+  color: #65efff;
+}
+#mapNames {
+  border: 1px solid #ffffff55;
+  border-radius: 8px;
+  padding-inline: 12px;
+}
+#mapNames[aria-pressed='true'] {
+  color: #8eeaff;
+  background: #094060;
+}
+#atlas.byAir :is(.line, .round, #mapNames, #explore, #select) {
+  min-width: 44px;
+  min-height: 44px;
+}
+#atlas.byAir .line[aria-pressed='true'] {
+  border-color: #8eeaff;
+  background: #094060;
+}
+#atlas.byAir .line[aria-pressed='true'] :is(span, b) {
+  color: #8eeaff;
+}
+#atlas.byAir .mapTools {
+  gap: 2px;
+  bottom: 2px;
+  right: 4px;
+}
+#atlas.byAir #readout {
+  left: 4px;
+  bottom: 4px;
+  padding: 4px 6px;
+  font: 10px/1.25 monospace;
+}
+#atlas.byAir #explore {
+  top: 10px;
+}
+@media (max-width: 700px) and (orientation: portrait), (max-aspect-ratio: 4/5) {
+  #atlas.byAir .mapInfo {
+    max-height: 46%;
+  }
+}
 @media (max-height: 580px) and (orientation: landscape) {
   .mapInfo .primary {
     position: sticky;
