@@ -1,6 +1,4 @@
 import * as T from 'three'
-import helicopterUrl from './assets/models/helicopter.glb?url'
-import { natureLoader } from './nature.js'
 import { MAIN_ROTOR, TAIL_ROTOR } from './airframe.js'
 import { RING_RADIUS } from './flight-sites.js'
 import { canvasMap, snowPoint } from './canvas-map.js'
@@ -8,12 +6,6 @@ import { releaseObjects } from './scene.js'
 import { W, H, clamp, mix } from './terrain.js'
 
 const { smoothstep, radToDeg, euclideanModulo } = T.MathUtils
-
-// Pass { height: park.height, land: ground.land } to sample the visible terrain.
-export async function loadHelicopter(scene, ground) {
-  const model = await natureLoader().loadAsync(helicopterUrl)
-  return helicopterViews(scene, model.scene, ground)
-}
 
 function rotor(model, name, radius, axis, ratio) {
   const hub = model.getObjectByName(name)
@@ -239,6 +231,7 @@ function frameCamera(camera, view, eye, flight, ground) {
 
 // One aircraft and one camera throughout a transfer. Flight owns time,
 // attitude and contact. A camera command never advances or restores it.
+// Pass { height: park.height, land: ground.land } to sample the visible terrain.
 export function helicopterViews(scene, model, ground) {
   const group = new T.Group()
   const main = rotor(model, 'MainRotor', MAIN_ROTOR.radius, 'y', 1)

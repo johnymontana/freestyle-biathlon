@@ -18,7 +18,7 @@ function vegetation(group, ground, terrain, assets, air) {
   const wind = { value: 0.38 },
     clock = air.weatherTime
   const { material } = branches(assets.needles, clock, wind, air)
-  const nearest = batch(group, assets.lodgepole, material, 400)
+  const nearest = batch(group, assets.plantGeometry('lodgepole', 0, false), material, 400)
   const far = batch(group, silhouette(), distant(assets.stands, clock, wind, air), 74 ** 2)
   const rocks = batch(
     group,
@@ -179,7 +179,6 @@ export function flightLandscape(scene, ground, assets) {
     material.dispose()
     releaseObjects(group)
     group.clear()
-    assets.release()
   }
   return {
     sky,

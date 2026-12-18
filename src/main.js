@@ -62,11 +62,11 @@ import { Scene } from 'three'
 import { Atlas, flightGuide, runNumber } from './atlas.js'
 import { Tour } from './tour-records.js'
 import { flightGround } from './flight-ground.js'
-import { flightMaterials } from './flight-assets.js'
+import { flightAssets } from './scene-assets.js'
 import { flightLandscape } from './flight-landscape.js'
 import { Flight } from './flight-motion.js'
 import { Touchdown } from './touchdown.js'
-import { loadHelicopter } from './helicopter-views.js'
+import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
 import { flightGuidance } from './flight-guidance.js'
 import { Race, time } from './race.js'
@@ -578,14 +578,9 @@ async function startFlight(fresh) {
   const ground = flightGround(grid)
   const scene = new Scene()
   air = { scene, camera: world.camera.clone(), names: true, elapsed: 0 }
-  const assets = await flightMaterials()
-  try {
-    air.park = flightLandscape(scene, ground, assets)
-  } catch (e) {
-    assets.release()
-    throw e
-  }
-  air.views = await loadHelicopter(scene, { height: air.park.height, land: ground.land })
+  const assets = await flightAssets()
+  air.park = flightLandscape(scene, ground, assets)
+  air.views = helicopterViews(scene, assets.helicopter, { height: air.park.height, land: ground.land })
   air.hud = flightGuidance($('flight'), atlas, air.park)
   pilot.mount($('flight'), options, air.hud)
   const site = fresh ? tour.start() : tour.resume()

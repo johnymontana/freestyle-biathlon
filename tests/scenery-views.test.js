@@ -76,7 +76,6 @@ async function setup(t) {
     quality: profiles[2],
     camera: new T.PerspectiveCamera(58, 16 / 9, 0.16, 35000),
     sun: new T.DirectionalLight(),
-    textures: Promise.resolve([new T.Texture(), new T.Texture(), new T.Texture()]),
   })
   const survey = Object.assign(Object.create(Survey.prototype), {
     renderer,
@@ -100,6 +99,26 @@ async function setup(t) {
   }
   return { world, survey, scout, vite }
 }
+
+test('boarding and ski loads share the forest but each flight gets its own aircraft', async (t) => {
+  const { world, vite } = await setup(t)
+  const { flightAssets } = await vite.ssrLoadModule('/src/scene-assets.js')
+  const first = await flightAssets()
+  // The low-elevation McDonald corridor includes lodgepole pines.
+  await world.load(new Race(makeCourse(grid, 'lake-mcdonald')))
+  const lodgepole = first.plantGeometry('lodgepole', 0, false)
+  assert.ok(world.scene.children.some((m) => m.geometry === lodgepole))
+  world.dispose()
+  const second = await flightAssets()
+  assert.equal(second.plantGeometry, first.plantGeometry)
+  assert.equal(second.stands, first.stands)
+  assert.equal(second.needles, first.needles)
+  assert.notEqual(second.helicopter, first.helicopter)
+  const calls = (loader) => loader.prototype.loadAsync.mock.calls.map((c) => c.arguments[0])
+  assert.equal(calls(GLTFLoader).filter((url) => url.endsWith('/forest.glb')).length, 1)
+  for (const file of ['boughs.webp', 'stands.webp'])
+    assert.equal(calls(T.TextureLoader).filter((url) => url.endsWith('/' + file)).length, 1)
+})
 
 test('replacing World and closing Atlas discard late scenery without disturbing the current race', async (t) => {
   const { world, survey, vite } = await setup(t)

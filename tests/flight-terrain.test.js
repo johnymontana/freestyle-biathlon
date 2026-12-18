@@ -216,16 +216,13 @@ test('regional imagery fades through base cover and discards stale and failed re
 
 test('one scene owns prepared rings, tree batches, water, skyline and site sight lines', async () => {
   const scene = new T.Scene(),
-    lodgepole = plantLibrary(await library('forest'))('lodgepole', 0, false)
-  let released = 0
+    plantGeometry = plantLibrary(await library('forest')),
+    lodgepole = plantGeometry('lodgepole', 0, false)
   const landscape = flightLandscape(scene, ground, {
-    lodgepole,
+    plantGeometry,
     needles: new T.Texture(),
     stands: new T.Texture(),
     loadRegion: () => Promise.reject(new Error('base cover only')),
-    release() {
-      released++
-    },
   })
   const group = scene.children[0]
   const terrainMaterial = group.children.find((m) => m.userData.dem).material
@@ -280,7 +277,6 @@ test('one scene owns prepared rings, tree batches, water, skyline and site sight
   landscape.dispose()
   landscape.dispose()
   assert.equal(scene.children.length, 0)
-  assert.equal(released, 1)
   assert.equal(disposed.length, resources.length)
   assert.equal(new Set(disposed).size, resources.length)
 })

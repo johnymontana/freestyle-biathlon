@@ -11,8 +11,7 @@ import { cover } from './terrain.js'
 import * as T from 'three'
 import { canvasMap, snowPoint } from './canvas-map.js'
 import divide from './assets/art/divide.webp'
-import boughs from './assets/art/boughs.webp'
-import standsAtlas from './assets/art/stands.webp'
+import { artTexture, forestAssets } from './scene-assets.js'
 import { forest } from './forest.js'
 import { canopyMask, forestGap, randomFrom } from './botany.js'
 import { frameReplay } from './replay-camera.js'
@@ -21,9 +20,7 @@ import { rampRise } from './freestyle.js'
 import { ledge, nearCrag, poseClimber } from './outcrops.js'
 import { demonstration, showBehavior } from './wildlife-view.js'
 import { natureLoader, wildlifeLibrary } from './nature.js'
-import { plantLibrary } from './flora.js'
 import wildlifeUrl from './assets/models/wildlife.glb?url'
-import forestUrl from './assets/models/forest.glb?url'
 import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
 import { targetX } from './race.js'
@@ -981,19 +978,11 @@ export class World {
     this.dispose()
     const request = (this.request = new AbortController())
     const loader = natureLoader()
-    // The renderer and camera also host a tour flight before the first race.
-    this.textures ??= Promise.all(
-      [divide, boughs, standsAtlas].map(async (url) => {
-        const tex = await new T.TextureLoader().loadAsync(url)
-        tex.colorSpace = T.SRGBColorSpace
-        return tex
-      }),
-    )
-    const [[sky, needles, stands], assets, model, plants, animals] = await Promise.all([
-      this.textures,
+    const [sky, trees, assets, model, animals] = await Promise.all([
+      (this.skyMap ??= artTexture(divide)),
+      forestAssets(),
       materials(race.course, this.quality, request.signal),
       loader.loadAsync(skierUrl),
-      loader.loadAsync(forestUrl),
       loader.loadAsync(wildlifeUrl),
     ])
     if (request.signal.aborted) {
@@ -1025,7 +1014,7 @@ export class World {
       scene,
       race.course,
       randomFrom(11 + race.course.seed),
-      { needles, stands, air: assets.air, plantGeometry: plantLibrary(plants.scene) },
+      { ...trees, air: assets.air },
       assets,
       raceObjects,
       race.items,
