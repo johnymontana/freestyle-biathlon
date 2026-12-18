@@ -938,14 +938,6 @@ export class World {
     this.sun.shadow.mapSize.set(quality.shadows, quality.shadows)
     this.sun.shadow.normalBias = 0.028
     this.sun.shadow.bias = -0.00032
-    const loader = new T.TextureLoader()
-    this.textures = Promise.all(
-      [divide, boughs, standsAtlas].map(async (url) => {
-        const tex = await loader.loadAsync(url)
-        tex.colorSpace = T.SRGBColorSpace
-        return tex
-      }),
-    )
     this.resize()
   }
   setQuality(quality) {
@@ -970,6 +962,14 @@ export class World {
   }
   async load(race) {
     const loader = natureLoader()
+    // The renderer and camera also host a tour flight before the first race.
+    this.textures ??= Promise.all(
+      [divide, boughs, standsAtlas].map(async (url) => {
+        const tex = await new T.TextureLoader().loadAsync(url)
+        tex.colorSpace = T.SRGBColorSpace
+        return tex
+      }),
+    )
     const [[sky, needles, stands], assets, model, plants, animals] = await Promise.all([
       this.textures,
       materials(race.course.region),
@@ -1024,6 +1024,8 @@ export class World {
   dispose() {
     if (!this.scene) return
     releaseObjects(this.scene)
+    this.scene.clear() // Detach the reused sun and its target from this course.
+    this.skyline.hide()
     this.specimen = null
     this.assets = this.detail = this.scene = this.woodland = this.contact = this.raceObjects = null
     this.wildlife = this.player = this.props = this.powder = this.sky = this.race = null
