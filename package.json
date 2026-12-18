@@ -33,6 +33,7 @@
     "three": "^0.180.0"
   },
   "devDependencies": {
+    "@relate/relate-wasm": "1.7.0",
     "prettier": "^3.6.2",
     "vite": "^7.1.7",
     "yaml": "^2.9.1"
