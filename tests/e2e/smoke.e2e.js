@@ -1,5 +1,5 @@
 // Browser smoke test: loads the built game in headless Chromium, starts a Quick Run on
-// two courses, skis a few seconds and fails on any page error. Also opens the offline
+// two courses, skis until the skier is moving and fails on any page error. Also opens the offline
 // file with every network request blocked. Run after `pnpm build` and `pnpm offline`.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -14,6 +14,8 @@ const offline = new URL('../../Glacier-Rush.html', import.meta.url).href
 const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 // Settings key from src/settings.js.
 const STORAGE = 'glacier.controls.v1'
+// Longest wait for any one game state on a slow runner.
+const WAIT = 180_000
 const frames = []
 
 let server, browser
@@ -57,7 +59,7 @@ after(async () => {
 
 // Opens the page, collects page errors and console errors, and returns a handle.
 async function open(url, { blockNetwork = false } = {}) {
-  const context = await browser.newContext({ viewport: { width: 640, height: 360 } })
+  const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
   // Lowest graphics preset with adaptive quality off, so software WebGL keeps up.
   await context.addInitScript(
     ([key]) => localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false })),
@@ -72,12 +74,15 @@ async function open(url, { blockNetwork = false } = {}) {
   return { page, errors, close: () => context.close() }
 }
 
-// Starts a Quick Run, waits out the countdown and skis with tuck held.
-async function ski(page, seconds) {
+// Starts a Quick Run, waits out the countdown, then holds tuck until the skier is moving
+// and the game has drawn ten more frames. Waits are on game state, not wall time: the
+// race clock advances at most 0.12 s per drawn frame, and software WebGL on a CI runner
+// can draw as slowly as one frame a second.
+async function ski(page) {
   await page.locator('#start').click()
-  await page.locator('#hud').waitFor({ state: 'visible', timeout: 60_000 })
+  await page.locator('#hud').waitFor({ state: 'visible', timeout: WAIT })
   await page.waitForFunction(() => document.getElementById('count').textContent === '', null, {
-    timeout: 30_000,
+    timeout: WAIT,
   })
   await page.evaluate(() => {
     window.__frames = []
@@ -88,7 +93,11 @@ async function ski(page, seconds) {
     requestAnimationFrame(step)
   })
   await page.keyboard.down('ArrowUp')
-  await page.waitForTimeout(seconds * 1000)
+  await page.waitForFunction(
+    () => Number(document.getElementById('speed').textContent) > 0 && window.__frames.length > 10,
+    null,
+    { timeout: WAIT },
+  )
   await page.keyboard.up('ArrowUp')
   return page.evaluate(() => {
     const ts = window.__frames
@@ -113,11 +122,11 @@ for (const [name, query] of [
   test(`${name} starts a Quick Run and skis without page errors`, async () => {
     const { page, errors, close } = await open(origin + query)
     try {
-      const run = await ski(page, 5)
+      const run = await ski(page)
       frames.push({ name, ...run })
       assert.ok(run.speed > 0, `skier should be moving, speed ${run.speed}`)
       assert.notEqual(run.timer, '0:00.0', 'race clock should advance')
-      assert.ok(run.frames >= 5, `expected the game to keep drawing, got ${run.frames} frames`)
+      assert.ok(run.frames >= 10, `expected the game to keep drawing, got ${run.frames} frames`)
       assert.deepEqual(errors, [])
     } finally {
       await close()
@@ -128,7 +137,7 @@ for (const [name, query] of [
 test('the offline file starts a Quick Run with the network blocked', async () => {
   const { page, errors, close } = await open(offline + '?run=1', { blockNetwork: true })
   try {
-    const run = await ski(page, 3)
+    const run = await ski(page)
     assert.ok(run.speed > 0, `skier should be moving, speed ${run.speed}`)
     assert.deepEqual(errors, [])
   } finally {
