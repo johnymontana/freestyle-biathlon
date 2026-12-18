@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { createHash } from 'node:crypto'
+import { workerSource } from './scripts/release.mjs'
 import { join, relative, sep } from 'node:path'
 import { defineConfig } from 'vite'
 
@@ -25,16 +25,7 @@ export default defineConfig({
           .filter((f) => f.isFile() && f.name !== 'sw.js')
           .map((f) => relative(dir, join(f.parentPath, f.name)).split(sep).join('/'))
           .sort()
-        const worker = readFileSync(new URL('./src/offline-worker.js', import.meta.url), 'utf8')
-        const hash = createHash('sha256').update(worker)
-        for (const file of files) hash.update(file).update(readFileSync(join(dir, file)))
-        const prelude =
-          'const BUILD_ID=' +
-          JSON.stringify(hash.digest('hex').slice(0, 16)) +
-          ', FILES=' +
-          JSON.stringify(files) +
-          ';\n'
-        writeFileSync(join(dir, 'sw.js'), prelude + worker)
+        writeFileSync(join(dir, 'sw.js'), workerSource(dir, files))
       },
     },
     {

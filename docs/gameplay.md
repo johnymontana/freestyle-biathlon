@@ -111,7 +111,7 @@ Start a run, press **P** or tap pause, and choose **Forest guide**. Use the arro
 
 Try **Hidden Lake** to see the change from low, wind-shaped growth to taller fir and spruce in one descent. **Bowman Lake** and **Lake McDonald** also feature western redcedar, lodgepole pine and the bare branches of western larch. Look for mountain maple and juniper along the forest margins and clumps of winter sedge above the tree line.
 
-The park elevation model and WorldCover land classes guide plant placement. Forest density, tree height and species are simulated using elevation, slope, exposure and the side of the Continental Divide. The guide shows trees in the game. Individual trees and gusts are fictional.
+Near parts of Bowman Lake and Lake McDonald, 2021 lidar returns help estimate tree height and cover. The game fills gaps with regional stand estimates, aerial openings and the park land cover map. Historical plant communities, elevation, slope, exposure and the side of the Continental Divide influence the mix of trees. The guide shows trees in the game. Individual trees and gusts are fictional.
 
 ### Wildlife crossings
 
@@ -170,6 +170,10 @@ Summit labels follow the projected terrain in the chase camera and the rotatable
 
 ### Winter surfaces
 
-The racer and the orbit view share five 10.24 km square regions. Each uses the local brightness and contrast from a 2021 aerial survey at 4 m per pixel to place detail in forests and rock. The summer colors are discarded. A second map at 10 m per pixel stores sky visibility, direct sunlight and slope computed from the elevation grid. These control simulated snow, shaded gullies and exposed cliffs. Outside these regions, the park elevation model and land cover continue to the horizon.
+Scout **02 Hidden Lake** to find the island in the lake, then follow the shore toward the finish. The scout shows the natural slopes. On a run, the game shapes the banks and finish area for skiing. The 2D map and course statistics use the original elevation and land cover grids, so fine shorelines and tree gaps can look different in 3D.
 
-At ski level, normal maps from snow and rock scans add fine relief. Groomer ridges, paired ski marks, ice and powder are simulated. The web version loads only the selected region and the common materials. The offline edition includes all five regions.
+The race and scout views share five 10.24 km squares. Inside them the game uses mapped shores at 5 m, forest estimates at 8 m and aerial contrast at 4 m. Near the courses, 4 m relief and shadows pick out steep ribs and sheltered gullies. The mountains beyond use the park grid with extra detail on visible ridges. Try **03 Reynolds Creek** under Bluebird skies, then switch to Valley mist to see how fog settles below the peaks.
+
+Spring satellite observations from 2024 and 2025 influence where snow clings to rock. The game simulates winter depth, glacier shading, frozen lakes, wind lips, ski tracks and individual trees. These views cannot tell you about current snow or ice conditions.
+
+The web game loads the shared materials, one ridge plan and the selected region. Battery saver keeps a compact mountain mesh. Balanced adds texture from 2025 aerial imagery. Ultra adds finer ridges and small windows of extra texture and light. Reopen the scout or start a new run after increasing quality to load all the extra detail. The installed download and standalone HTML include all five regions.
