@@ -1,0 +1,30 @@
+// Keep this independent of glob results. A missing source must fail both builds.
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { lines } from '../src/geo.js'
+import { regions } from '../src/surface-regions.js'
+
+export const gameAssets = [
+  'geo/glacier.bin',
+  'geo/trails.json',
+  ...lines.map(({ id }) => 'geo/crests/' + id + '.bin'),
+  ...['snow', 'drift', 'cliff', 'slate'].map((name) => 'surfaces/' + name + '.webp'),
+  ...['rush', 'divide', 'boughs', 'stands'].map((name) => 'art/' + name + '.webp'),
+  ...['booth', 'cold-snap', 'lift-off', 'night-line', 'slope'].map((name) => 'audio/' + name + '.mp3'),
+]
+for (const region of Object.keys(regions)) {
+  gameAssets.push('surfaces/' + region + '.webp', 'surfaces/' + region + '-light.webp')
+  const layers = ['relief', 'canopy', 'lakes', 'winter', 'stone', 'texture', 'texture-fine']
+  if (region === 'divide' || region === 'two') layers.push('relief-light')
+  if (region === 'divide') layers.push('texture-reynolds')
+  for (const layer of layers) gameAssets.push('scenery/' + region + '-' + layer + '.bin')
+}
+
+export function workerSource(dir, files) {
+  const worker = readFileSync(new URL('../src/offline-worker.js', import.meta.url), 'utf8')
+  const hash = createHash('sha256').update(worker)
+  for (const file of files) hash.update(file).update(readFileSync(join(dir, file)))
+  const id = hash.digest('hex').slice(0, 16)
+  return `const BUILD_ID="${id}", FILES=${JSON.stringify(files)};\n` + worker
+}
