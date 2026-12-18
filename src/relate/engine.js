@@ -1,6 +1,6 @@
 // The only gateway browser code uses to reach Relate. __RELATE__ is false in
 // the offline build, so the dynamic import below and boot.js compile away.
-import { execute } from './execute.js'
+import { execute, now, RelateError } from './execute.js'
 
 const boot = __RELATE__ ? () => import('./boot.js') : null
 
@@ -19,7 +19,7 @@ export function createEngine({ RelateDb, isWasmTrap }) {
 
   function guard(fn) {
     if (failed) return null
-    const start = performance.now()
+    const start = now()
     try {
       return fn()
     } catch (error) {
@@ -29,7 +29,7 @@ export function createEngine({ RelateDb, isWasmTrap }) {
       listeners.clear()
       return null
     } finally {
-      ms += performance.now() - start
+      ms += now() - start
     }
   }
   function raced(open) {
@@ -70,7 +70,14 @@ export function createEngine({ RelateDb, isWasmTrap }) {
     async warm(statements) {
       guard(() => {
         const db = new RelateDb()
-        for (const statement of statements) db.execute(statement.text, null)
+        for (const statement of statements) {
+          try {
+            execute(db, statement)
+          } catch (error) {
+            // A statement that needs parameters still compiled; anything else is a real fault.
+            if (!(error instanceof RelateError && error.message.includes('ParameterMissing'))) throw error
+          }
+        }
         db.free()
       })
     },

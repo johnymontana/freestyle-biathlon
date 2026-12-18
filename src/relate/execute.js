@@ -18,14 +18,17 @@ export function execute(db, statement, params) {
   return envelope
 }
 
+// The one clock for timing Relate work.
+export const now = () => performance.now()
+
 // `warm` untimed calls, then `n` timed ones; fn gets the call index. Returns the n durations in ms.
 export function sample(fn, n, warm) {
   for (let i = 0; i < warm; i++) fn(i)
   const out = new Float64Array(n)
   for (let i = 0; i < n; i++) {
-    const t = performance.now()
+    const t = now()
     fn(i + warm)
-    out[i] = performance.now() - t
+    out[i] = now() - t
   }
   return out
 }

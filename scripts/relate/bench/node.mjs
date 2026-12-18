@@ -3,13 +3,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { unpack } from '../../../src/terrain.js'
+import { now } from '../../../src/relate/execute.js'
 import { loadEngine } from '../engine.mjs'
 import { runAll } from './workloads.mjs'
 
 const quick = process.argv.includes('--quick')
-const started = performance.now()
+const started = now()
 const { RelateDb, memory } = await loadEngine()
-const initMs = performance.now() - started
+const initMs = now() - started
 const data = gunzipSync(readFileSync(new URL('../../../src/assets/geo/glacier.bin', import.meta.url)))
 const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength))
 
@@ -19,7 +20,7 @@ const result = await runAll({
   quick,
   grid,
   initMs,
-  log: (message) => console.error(`[${((performance.now() - started) / 1000).toFixed(1)} s] ${message}`),
+  log: (message) => console.error(`[${((now() - started) / 1000).toFixed(1)} s] ${message}`),
 })
 result.engine = `node ${process.version}`
 
