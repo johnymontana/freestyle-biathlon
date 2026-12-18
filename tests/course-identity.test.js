@@ -3,6 +3,7 @@ import test from 'node:test'
 import { courseFromSearch, nextCourse, personalBest, validateCourses } from '../src/course-identity.js'
 import { lines, makeCourse } from '../src/geo.js'
 import { grid } from './grid.js'
+import { store } from './storage.js'
 
 // This fixture preserves the original numeric links and storage slots independently
 // of menu order and future courses. Its order is part of the compatibility test.
@@ -22,14 +23,6 @@ const published = [
   ['rising-wolf', 'two', false],
 ]
 const reordered = [{ id: 'new-course', run: 99 }, ...lines.toReversed()]
-
-function store(values = {}) {
-  const data = new Map(Object.entries(values))
-  return {
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => data.set(key, String(value)),
-  }
-}
 
 test('published course links, old score slots and landscape seeds survive a new menu order', () => {
   const storage = store()
