@@ -2,10 +2,10 @@ import { W, H, clamp, mix } from './terrain.js'
 
 const DEG = Math.PI / 180
 const TILT = 20 * DEG
-const ORDINARY = 70
+export const ORDINARY = 70
 const FAST = 600
-const THRUST = 7
-const BOOST = 45
+export const THRUST = 7
+export const BOOST = 45
 const BRAKE = 6
 const MARGIN = 12
 
