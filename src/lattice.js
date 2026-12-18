@@ -1,4 +1,6 @@
-import { createHash } from 'node:crypto'
+// A namespace import keeps this module loadable on the dev bench page, where
+// Vite stubs node:crypto; lattices built there carry no hash.
+import * as crypto from 'node:crypto'
 import { courseFeatures } from './freestyle.js'
 import { clamp } from './terrain.js'
 import { species } from './wildlife.js'
@@ -141,6 +143,6 @@ export function courseLattice(course) {
     features,
     trees,
   }
-  lattice.hash = createHash('sha256').update(canonical(lattice)).digest('hex')
+  if (crypto.createHash) lattice.hash = crypto.createHash('sha256').update(canonical(lattice)).digest('hex')
   return lattice
 }
