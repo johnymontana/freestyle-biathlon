@@ -1,0 +1,146 @@
+import { createHash } from 'node:crypto'
+import { courseFeatures } from './freestyle.js'
+import { clamp } from './terrain.js'
+import { species } from './wildlife.js'
+
+// A course as a graph: cells every STEP metres along the line at fixed lateral
+// offsets, joined by forward edges with fast, safe and show costs.
+export const STEP = 10 // metres between stations
+export const LANES = [-10, -7.5, -5, -2.5, 0, 2.5, 5, 7.5, 10]
+export const GLADE_LANES = [-4, -2, 0, 2, 4]
+export const cellId = (station, lane) => station * 9 + lane // piste cells only
+
+const r3 = (v) => Math.round(v * 1000) / 1000
+const lineIndex = (line) => (line ? line.i : -1)
+const bare = { ice: 0, powder: 0, moguls: 0, well: 0 }
+// Animals are dropped, so their draws need not vary.
+const still = () => 0
+
+// Sort object keys so the hash does not depend on construction order.
+const canonical = (value) =>
+  JSON.stringify(value, (_, v) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v,
+  )
+
+export function courseLattice(course) {
+  const { run, glades, snow } = course
+  const stations = Math.floor(course.length / STEP) + 1
+  const cells = []
+  const index = new Map()
+  const addCell = (station, lane, x, g) => {
+    const d = station * STEP
+    const p = course.at(d)
+    const s = snow ? snow.sample(d, x) : bare
+    const cell = {
+      id: cells.length,
+      key: 'r' + run + ':s' + station + ':l' + lane,
+      station,
+      lane,
+      d,
+      x: r3(x),
+      wx: r3(p.x - p.dz * x),
+      wz: r3(p.z + p.dx * x),
+      alt: r3(p.alt),
+      grade: r3(g ? g.grade(d) : p.grade),
+      ice: r3(s.ice),
+      powder: r3(s.powder),
+      moguls: r3(s.moguls),
+      well: r3(s.well),
+      line: lineIndex(g),
+    }
+    index.set(station + ':' + lane, cell)
+    cells.push(cell)
+  }
+  for (let st = 0; st < stations; st++) LANES.forEach((x, lane) => addCell(st, lane, x, null))
+  for (const g of glades)
+    for (let st = Math.ceil(g.enter / STEP); st <= Math.floor(g.exit / STEP); st++)
+      GLADE_LANES.forEach((dx, j) => addCell(st, 9 + g.i * 5 + j, g.offset(st * STEP) + dx, g))
+
+  const features = courseFeatures(course, still, species)
+    .filter((it) => it.kind !== 'animal')
+    .map((it) => ({
+      kind: it.kind,
+      d: r3(it.d),
+      x: r3(it.x),
+      ax: r3(it.x + (it.line ? it.line.offset(it.d) : 0)),
+      line: lineIndex(it.line),
+      width: it.width ?? null,
+    }))
+  const trees = (snow?.trees ?? []).map((t) => ({
+    d: t.d,
+    x: r3(t.x),
+    radius: r3(t.radius),
+    trunk: r3(t.trunk),
+    line: lineIndex(t.line),
+  }))
+
+  // Reward from gates, crystals and jumps near the cell; hazard from trees.
+  const reward = new Float64Array(cells.length)
+  const hazard = new Float64Array(cells.length)
+  for (const c of cells) {
+    const cx = c.line >= 0 ? c.x - glades[c.line].offset(c.d) : c.x
+    for (const f of features) {
+      if (f.line !== c.line || Math.abs(f.d - c.d) > STEP / 2) continue
+      const off = Math.abs(f.x - cx)
+      if (f.kind === 'gate' && off <= f.width) reward[c.id] += 1
+      if (f.kind === 'gem' && off < 2.45) reward[c.id] += 1.5
+      if (f.kind === 'jump' && off <= f.width) reward[c.id] += 0.8
+    }
+    for (const t of trees)
+      if (t.line === c.line && Math.hypot(t.d - c.d, t.x - c.x) < t.radius + 1.5) hazard[c.id] += 1
+  }
+
+  const edges = []
+  const link = (a, b) => {
+    if (!a || !b) return
+    const dist = Math.hypot(b.d - a.d, b.x - a.x)
+    const v = clamp(21 + clamp(a.grade, -0.25, 0.6) * 24, 8, 40) * (1 - 0.35 * clamp(b.powder * 2, 0, 1))
+    const time = dist / v + (0.12 * Math.abs(b.x - a.x)) / 2.5
+    const risk = clamp(0.5 * b.ice + 0.3 * b.moguls + b.well + hazard[b.id], 0, 3)
+    const show = time * clamp(1 - 0.45 * reward[b.id], 0.1, 1) * (1 + risk)
+    edges.push([a.id, b.id, r3(time), r3(time * (1 + 3 * risk)), r3(show), r3(risk)])
+  }
+  const at = (station, lane) => index.get(station + ':' + lane)
+  for (let st = 0; st < stations - 1; st++)
+    for (let lane = 0; lane < LANES.length; lane++)
+      for (const dl of [-1, 0, 1])
+        if (lane + dl >= 0 && lane + dl < LANES.length)
+          link(cells[cellId(st, lane)], cells[cellId(st + 1, lane + dl)])
+  for (const g of glades) {
+    const first = Math.ceil(g.enter / STEP),
+      last = Math.floor(g.exit / STEP),
+      base = 9 + g.i * 5
+    for (let st = first; st < last; st++)
+      for (let j = 0; j < 5; j++)
+        for (const dj of [-1, 0, 1])
+          if (j + dj >= 0 && j + dj < 5) link(at(st, base + j), at(st + 1, base + j + dj))
+    // Fork in from the outer piste lanes on the fork's side; merge back to the centre lanes.
+    for (const lane of g.side === 1 ? [6, 7, 8] : [0, 1, 2])
+      for (let j = 0; j < 5; j++) link(at(first - 1, lane), at(first, base + j))
+    for (let j = 0; j < 5; j++) for (const lane of [3, 4, 5]) link(at(last, base + j), at(last + 1, lane))
+  }
+
+  const lattice = {
+    format: 1,
+    meta: {
+      id: course.id,
+      run,
+      name: course.name,
+      level: course.level,
+      region: course.region,
+      west: course.west,
+      difficulty: course.difficulty ?? 0,
+      length: r3(course.length),
+      drop: r3(course.drop),
+      ranges: course.ranges,
+      stations,
+    },
+    glades: glades.map((g) => ({ i: g.i, name: g.name, side: g.side, enter: r3(g.enter), exit: r3(g.exit) })),
+    cells,
+    edges,
+    features,
+    trees,
+  }
+  lattice.hash = createHash('sha256').update(canonical(lattice)).digest('hex')
+  return lattice
+}
