@@ -699,7 +699,7 @@
   }
 }
 
-/* The centre buttons stay clear of both stick circles when hands swap. */
+/* Only the two sticks change sides when hands swap. */
 .grips.flightGrips {
   display: none;
   height: auto;
@@ -736,5 +736,17 @@
 @media (pointer: coarse), (max-width: 680px) {
   .grips.flightGrips {
     display: flex;
+  }
+}
+/* Dock the actions beside Pause, above the cockpit instrument panel. */
+@media (orientation: landscape) {
+  .flightGrips > div {
+    position: fixed;
+    top: max(8px, var(--safeTop));
+    right: calc(max(8px, var(--safeX)) + 50px);
+    grid-auto-flow: column;
+  }
+  .flightGrips > div button {
+    width: clamp(58px, 12vw, 84px);
   }
 }
