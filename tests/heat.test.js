@@ -5,6 +5,7 @@ import { makeCourse } from '../src/geo.js'
 import { Race } from '../src/race.js'
 import { Heat } from '../src/heat.js'
 import { randomFrom } from '../src/botany.js'
+import { baseline } from '../src/rivals/policy.js'
 import { grid } from './grid.js'
 
 const logan = makeCourse(grid, 'logan-pass')
@@ -12,16 +13,22 @@ const risingWolf = makeCourse(grid, 'rising-wolf')
 const dt = 1 / 60
 
 const hold = ({ race, input }) => (input.steer = Math.max(-1, Math.min(1, -race.x * 0.4)))
-// Stands in for the baseline policy (#33): hold the centre line and fire at
-// each range with a rider-specific delay, so riders separate after a range.
+// The two-rider tests below need riders that separate after a range, so they keep the centre line.
 function centreLine(rider, heat, dt) {
   const { race } = rider
   hold(rider)
   if (race.phase === 'range' && !race.cooldown && rider.random() < dt * 2)
     race.shoot(race.targets.indexOf(false), rider.random() * 0.3, 0)
 }
-const field = (n, drive = centreLine) =>
-  Array.from({ length: n }, (_, i) => ({ id: 'r' + i, name: 'Rider ' + i, persona: 'baseline', drive }))
+const persona = (i) => ({
+  skill: 0.5 + i * 0.06,
+  risk: 0.5,
+  aggression: 0.3 + i * 0.08,
+  accuracy: 0.9,
+  flair: 0.6,
+})
+const entry = (i, drive) => ({ id: 'r' + i, name: 'Rider ' + i, persona: persona(i), drive })
+const field = (n, drive) => Array.from({ length: n }, (_, i) => entry(i, drive ?? baseline(persona(i))))
 
 function run(heat, limit = 900) {
   for (let k = 0; k < limit / dt && !heat.done; k++) heat.update(dt, new Set(), 0)
@@ -55,13 +62,13 @@ for (const [name, course] of [
   })
 
 test('the same seed repeats events and splits; another seed rolls different wildlife', () => {
-  const a = run(new Heat(risingWolf, field(4), { seed: 9 }))
-  const b = run(new Heat(risingWolf, field(4), { seed: 9 }))
+  const a = run(new Heat(risingWolf, field(4, centreLine), { seed: 9 }))
+  const b = run(new Heat(risingWolf, field(4, centreLine), { seed: 9 }))
   assert.deepEqual(a.events, b.events)
   assert.deepEqual(a.splits, b.splits)
   const animals = (heat) =>
     heat.riders[0].race.items.filter((i) => i.kind === 'animal').map((i) => [i.species, i.d])
-  const c = new Heat(risingWolf, field(4), { seed: 10 })
+  const c = new Heat(risingWolf, field(4, centreLine), { seed: 10 })
   assert.notDeepEqual(animals(c), animals(a))
   // Every rider in one heat gets the same wildlife roll.
   for (const r of a.riders) assert.deepEqual(animals({ riders: [r] }), animals(a))
