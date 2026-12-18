@@ -27,6 +27,28 @@ After a run, the pilot takes off from a pickup site near the finish. Suggest the
 | Aim for 3–5 minutes on a typical direct leg. | Leave time to read terrain, change heading and set up an approach. A 1–2 minute sprint would shorten that experience. Nearby starts can take less time and sightseeing has no time limit. |
 | Author the helicopter in Blender and ship a local GLB. | The player needs a three-dimensional aircraft that can bank and turn through the landscape. Follow the [Blender workflow](../../blender.md) with a reproducible recipe, editable local scene and tracked export. |
 
+## Flying the helicopter
+
+| Decision | Reason and alternatives |
+| --- | --- |
+| Give the pilot pitch, bank, yaw and lift. | Pitch and bank change acceleration. Releasing them gently levels the airframe while horizontal momentum persists. Yaw turns the nose independently of travel. Direct steering would hide the drift the pilot needs to learn to correct. |
+| Offer fast cruise at altitude. | Crossing a valley can take several minutes. A pilot who wants to linger can stay at ordinary speed. Changing speed automatically with destination distance would make the same route feel different every time the pilot retargets. |
+| Provide chase, cockpit and downward landing views. | Chase shows the whole aircraft, cockpit makes instruments useful, and looking down reveals the ground under the cabin on final approach. An external camera alone obscures that contact. |
+| Permit go-arounds and safe landings away from courses. Recover locally after an impact. | Exploring includes stopping along the way. Replaying a long transfer after a mistake on final approach would discourage landing practice. |
+| Save tour progress and separate landing grades and personal bests. | A good approach deserves feedback even on a familiar run. Adding its points to the ski score would change the meaning of existing records. |
+
+### Cruise and approach
+
+At altitude, offer **Fast cruise** when the path ahead has enough clearance and braking room. The pilot opts in and keeps steering. Show the active mode and an early **Slowing for approach** cue. Ease out on pilot request, descent, rising terrain, shrinking stopping distance or an approach to any landing site. Release the extra speed smoothly without erasing sideways drift. Return to ordinary flight well before final alignment. Do not turn toward the marker, skip scenery or land for the player.
+
+Short hops need never enter fast cruise. For the first flight, leave time to lift off, spot Lake McDonald, cross the rising ground and settle at the overlook. Calibrate typical direct journeys to 3–5 minutes with fast cruise available. This goal places no limit on exploration.
+
+### Views and instruments
+
+Start in chase view with a stable horizon and room to look ahead in a bank. In the playable cockpit, use the actual Blender cabin, window frames and panel. Make attitude, heading, speed over ground, height above terrain, altitude above sea level, vertical speed and destination bearing readable from the seat. Clearly distinguish **Height** from **Altitude**. The forward view should still expose the next ridge.
+
+In the downward view, keep the nose at the top, the skid footprint in the centre, and the drift arrow over the ground. Keep the landing circle, height, speed limits and corrections visible. All views support the entire flight. Changing the camera preserves inputs, position, velocity, target and approach state. Instruments and external overlays read the same values.
+
 ## Landing and starting a run
 
 A course recommendation, a landing site and a ski run have different jobs. The recommendation drives the compass. The site fixes where the skids must touch down. Its list of course IDs determines which lines the skier can take. This lets a pilot who spots a better run on approach change plans without opening the atlas.
@@ -45,15 +67,25 @@ Use two separate checks. First judge the contact, then decide which services the
 
 These are proposed tuning values for fictional flight. Assess speed just before impact, before applying any ground constraint. Apply the same tests to every start, even when the map points elsewhere. Keep the prompts and the landing decision in agreement at the thresholds.
 
+### Going around, stopping and recovering
+
+- Pull up at any time before settling to try again. A go-around clears the settling timer and leaves the target intact.
+- On clear, sufficiently level ground away from a marked zone, a gentle landing parks the helicopter. The pilot may look around, use the map and take off again. No ski prompt, grade or course completion follows. Apply the same rule to a soft touchdown just outside the ring. Taxiing into it cannot count.
+- Water, cliffs, canopy and obstructed ground cannot support a stop. Warn while there is room to climb. After an impact or an unsafe touchdown, explain the cause and restore the pilot airborne nearby. Use a recent clear position with adequate braking distance, modest speed and the same destination. If needed, use a verified approach near the attempted site. Never spawn moving into terrain or award a landing on recovery.
+
 ### Proposed handoff
 
 After a successful landing, frame the helicopter and the downhill line together. Show the place name, eligible courses, difficulty and drop. At the overlook, highlight **Ski 01 Logan Pass** if that was the active target and also offer **Ski 02 Hidden Lake**. Keep **Take off** available. At a single-course site, show just that run and **Take off**. This moment gives the player a chance to check the line before the ski clock starts.
 
 A ski selection starts the existing countdown at the authored gate. The landing pad can sit on a nearby shelf without changing the race geometry. At results, **Fly to next run** boards the helicopter near the finish. Keep **Watch replay** and **Run again** for the completed descent. A pickup near another start requires a fresh takeoff and touchdown before offering a new line. This matters at Logan Pass, where 01 ends near the start of 03.
 
+## Flight records and tour progress
+
+A settled landing at a course site earns a **landing grade** and a chance to improve a **flying personal best**. Present these separately from ski score, race time and replay. Track completed descents and the last tour stop locally. Quick Run leaves tour progress alone. If storage is unavailable the tour remains playable for the session.
+
 ## Helicopter concept for review
 
-A compact mountain utility helicopter in rescue orange and ivory stands out over snow and dark forest. Give it a glazed cabin, dark anti-glare nose, skid gear, a side basket carrying skis, a tail boom with a high-contrast stripe and small navigation lights.
+A compact mountain utility helicopter in rescue orange and ivory stands out over snow and dark forest. Give it a glazed cabin with a modeled pilot seat, controls and instrument panel, dark anti-glare nose, skid gear, a side basket carrying skis, a tail boom with a high-contrast stripe and small navigation lights.
 
 - Model the airframe to scale in Blender. Export main and tail rotors with separate pivots and identify the skid contact points. The visible gear, shadow and ground test should meet at the same height.
 - Let the player see the blades gather speed before lifting. At cruise speed use a softened rotor disc to avoid backward strobing. Close to snow, throw loose powder outward under the disc while keeping the landing ring legible.
@@ -82,15 +114,13 @@ Keep the existing thirteen ski routes, shooting ranges, scores, permanent links 
 
 ## Open design questions
 
-The handoff, aircraft styling and numerical limits above are proposals for review. The handling and pacing goals in [Decisions](#decisions) are settled.
-
-- How should the longest transfers fit the desired pace while keeping the pilot in control?
-- What should a player see from the helicopter, and how should precision flying feel on each device?
-- How should the game handle a missed approach, a hard landing or a touchdown away from a course?
-- How should the player choose a descent after landing, and what carries over between sessions?
+- Are the aircraft styling, landing limits, guidance and handoff right for the first release?
+- How should grades, repeat attempts, tour completion and resuming a flight work?
 
 ## Research for planning
 
 - How can the moving terrain maintain continuous ridges, visible landmarks and ground clearance when crossing inset edges on each graphics profile? The separate `realistic-mountain-scenery` work also touches these surfaces. Recheck the integration base before choosing a rendering technique.
 - Where can each start and finish accommodate the aircraft on steep or forested terrain? Check the skid footprint, rotor clearance and sight lines against the ground before fixing pad positions. Keep the prepared race surface unchanged.
 - Which acceleration, braking, drift and touchdown limits let a practiced player make repeatable landings with keyboard, gamepad and touch? Verify both sides of each limit at different frame rates. Use the same speed and position readings for the display and the landing decision.
+- How much look-ahead and deceleration does fast cruise require at each speed? Test the short 01–02 hop, the initial West Glacier approach and the long 05–06 transfer, including a turn toward a ridge and a change of target during cruise.
+- Can the game show stable contact and believable clearance away from prepared pads on the 40 m grid? Compare visible terrain, tree cover, water and obstacles with the landing rules on each graphics profile.

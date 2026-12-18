@@ -54,6 +54,22 @@ Keep the flight objective visible after the pilot turns away. Let the player ins
 - Label **Hidden Lake** on the water and **Hidden Lake Overlook** at the viewpoint. Distinguish places from similarly named ski runs with symbols as well as colour. Use the existing [atlas places](../../../src/atlas.js) across the park.
 - Keep the landing cue and warnings readable before optional labels. On a phone, reserve room for both thumbs and let the pilot hide place names without hiding guidance. The existing N shortcut can serve the same purpose in flight.
 
+## Proposed flight controls
+
+Both sticks stay live at once. Push the right stick forward to lower the nose and accelerate, pull back to slow or reverse, and move sideways to bank. On the left stick, push up for more lift and move sideways to yaw. Releasing the sticks lets the helicopter level gently while it keeps drifting. Introduce the axes at West Glacier with one cue at a time.
+
+| Action | Keyboard | Gamepad | Touch |
+| --- | --- | --- | --- |
+| Pitch and bank | Arrow keys | Right stick | Right stick |
+| Lift and yaw | W/S and A/D | Left stick | Left stick |
+| Toggle fast cruise | Shift | B / Circle | Cruise |
+| Cycle chase, cockpit and downward views | C | Y / Triangle | Camera |
+| Open map | M | View | Mini-map |
+| Toggle place names | N | D-pad up | Names on map |
+| Pause | P or Escape | Menu | Pause |
+
+Match the game’s existing touch size and handedness options. Keep the camera and cruise controls outside the stick travel. Show flight controls only while piloting. Clear held keys and touches on pause, focus loss and handoff to skis. Closing the map restores velocity and attitude. Releasing a single touch leaves the other stick active.
+
 ## Scale of the transfers
 
 The [course endpoints](../../../src/geo.js) put the finish of 01 about **2 km** from the start of 02. From the finish of **05 Two Medicine** to **06 Bowman Lake** the direct distance is about **72 km**. These are approximate horizontal distances between race endpoints, before pad offsets, climbs or detours. For illustration, at a constant 60 m/s the same two transfers take about 33 seconds and 20 minutes. The target is **3–5 minutes for a typical direct flight**, including takeoff and approach. A short hop can end early. Keep the full geographic scale and give the pilot time to brake and judge the final descent.
