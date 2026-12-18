@@ -4,7 +4,7 @@
 
 ## Destination
 
-A pilot reaches the next ski start in 60–90 s of hand-flying on a typical 27 km leg, or hands the trip to an autopilot at any moment, which brings them to a hover ready to land.
+A pilot reaches the next ski start in about 2 minutes of hand-flying on a typical 27 km leg (down from ~6.5), or hands the trip to an autopilot at any moment, which brings them to a hover ready to land.
 
 ## Scope
 
@@ -30,7 +30,7 @@ A pilot reaches the next ski start in 60–90 s of hand-flying on a typical 27 k
 
 | Decision | Reason and alternatives |
 | --- | --- |
-| Target 60–90 s for a typical ~27 km hand-flown leg (West Glacier → Hidden Lake Overlook). | Replaces the heli-ski-tour goal of 3–5 min, which playtesting found too slow. About 2 min was too small a gain. Under 45 s turns the trip into a sprint and pushes terrain and texture streaming past what the moving mesh was built for. |
+| Target about 2 minutes (≤130 s) for a typical ~27 km hand-flown leg (West Glacier → Hidden Lake Overlook). *Revised from 60–90 s during the run:* even at 600 m/s, the ceiling streaming allows, climbing clear (~28 s) and descending 650–1000 m (~30 s+) at the unchanged vertical rates leave a ~110 s floor. Raising the climb and descent rates was rejected to keep the approach handling. | Replaces the heli-ski-tour goal of 3–5 min, which playtesting found too slow. About 2 min was too small a gain. Under 45 s turns the trip into a sprint and pushes terrain and texture streaming past what the moving mesh was built for. |
 | Raise the fast-cruise ceiling and acceleration. Leave ordinary speed at 70 m/s. | A ~27 km leg in 60–90 s needs cruise to average roughly 300–450 m/s, so the ceiling rises to about 400–450 m/s (exact values set in playtest). Ordinary speed and braking stay as they are, so approaches, landing limits and grades in `src/touchdown.js` keep their current feel. A faster ordinary speed was rejected because it would make final approaches harder. |
 | Keep cruise engaged more of the time. | Today cruise needs ≥220 m clearance, no descent and a clear 300 m corridor, so it drops out often and real legs run far past the ideal. Relax those gates (a lower clearance floor, gentle descents allowed) while keeping the stopping-distance guarantee before landing sites and the park edge. The higher ceiling raises braking room, so the site look-ahead and edge-warning distances must grow with it. |
 | Autopilot ends in a stable hover short of the start, aligned with the site's approach heading, and hands back control. | The landing grade, landing bests and the "only a controlled touchdown earns the run" rule from ADR 0024 stay intact. The pilot skips the transit but still flies the part that is a skill. Auto-landing with no grade or a fixed grade was rejected because it would empty out landing records. |
