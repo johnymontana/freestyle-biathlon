@@ -123,3 +123,44 @@ test('Relate is compiled into the web build and out of the offline file', async 
   assert.ok(!output.some((o) => o.fileName.endsWith('.wasm')))
   assert.ok(!output.some((o) => o.type === 'chunk' && o.code.includes('RelateDb')))
 })
+
+test('the Relate bench page is built only with RELATE_BENCH=1 or in a Vercel preview', async (t) => {
+  const bench = 'scripts/relate/bench.html'
+  const inputs = async (env) => {
+    const saved = { RELATE_BENCH: process.env.RELATE_BENCH, VERCEL_ENV: process.env.VERCEL_ENV }
+    for (const key of Object.keys(saved)) delete process.env[key]
+    Object.assign(process.env, env)
+    try {
+      return (await import('../vite.config.js?' + JSON.stringify(env))).default.build.rollupOptions.input
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    }
+  }
+  const names = (list) => list.map((file) => file.replace(/^.*\/(?=index\.html$|scripts\/)/, ''))
+  assert.deepEqual(names(await inputs({})), ['index.html'])
+  assert.deepEqual(names(await inputs({ VERCEL_ENV: 'production' })), ['index.html'])
+  assert.deepEqual(names(await inputs({ VERCEL_ENV: 'preview' })), ['index.html', bench])
+
+  const dir = mkdtempSync(join(tmpdir(), 'glacier-bench-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const rules = readFileSync('.vercelignore', 'utf8').split('\n')
+  assert.ok(rules.includes('!' + bench) && rules.includes('!scripts/relate/bench/'))
+  const input = await inputs({ RELATE_BENCH: '1' })
+  assert.deepEqual(names(input), ['index.html', bench])
+  await build({
+    ...config,
+    logLevel: 'error',
+    build: { ...config.build, outDir: dir, rollupOptions: { input } },
+  })
+  assert.equal(checkDist(dir), readdirSync(join(dir, 'assets')).length)
+  const files = readdirSync(dir, { recursive: true })
+  assert.ok(files.includes(join('scripts', 'relate', 'bench.html')))
+  const assets = readdirSync(join(dir, 'assets'))
+  assert.ok(assets.some((name) => name.startsWith('worker-')))
+  const precached = readFileSync(join(dir, 'sw.js'), 'utf8')
+  assert.ok(!precached.includes('bench') && !precached.includes('worker-'))
+  assert.match(readFileSync(join(dir, bench), 'utf8'), /src="\.\.\/\.\.\/assets\/bench-/)
+})

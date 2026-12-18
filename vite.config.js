@@ -1,7 +1,14 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { lazyAsset, workerSource } from './scripts/release.mjs'
+import { fileURLToPath } from 'node:url'
 import { join, relative, sep } from 'node:path'
 import { defineConfig } from 'vite'
+
+// The Relate bench page ships only in preview deployments or when RELATE_BENCH=1.
+const bench = process.env.RELATE_BENCH === '1' || process.env.VERCEL_ENV === 'preview'
+const input = ['index.html', ...(bench ? ['scripts/relate/bench.html'] : [])].map((f) =>
+  fileURLToPath(new URL(f, import.meta.url)),
+)
 
 export default defineConfig({
   base: './',
@@ -39,8 +46,10 @@ export default defineConfig({
       },
     },
   ],
+  worker: { format: 'es' },
   build: {
     rollupOptions: {
+      input,
       output: {
         manualChunks(id) {
           if (id.includes('/three/')) return 'three'
