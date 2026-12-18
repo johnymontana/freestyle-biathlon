@@ -22,6 +22,30 @@ export function cellIndex(tile, x, z) {
 }
 
 export const channelTypes = { u8: Uint8Array, i8: Int8Array, u16: Uint16Array, i16: Int16Array }
+// The shader packs square maps by index. Relief extents vary with the course
+// corridors, but all windows snap to the regional grid's northwest corner.
+const texture = { roughness: 'u8', vegetation: 'u8' }
+const fineTexture = { step: 2, size: 300, channels: texture }
+const light = { nx: 'i8', nz: 'i8', slope: 'u8', curvature: 'i8', sky: 'u8', direct: 'u8' }
+const layouts = {
+  canopy: {
+    step: 8,
+    size: 1280,
+    channels: { heightQ: 'u8', occupancy: 'u8', community: 'u8', openings: 'u8' },
+  },
+  lakes: { step: 5, size: 2048, channels: { shore: 'i8', level: 'u16' } },
+  stone: { step: 160, size: 64, channels: { family: 'u8', east: 'i16', south: 'i16' } },
+  winter: {
+    step: 20,
+    size: 512,
+    channels: { count: 'u8', retention: 'u8', confidence: 'u8', glacier: 'u8' },
+  },
+  texture: { step: 10, size: 1024, channels: texture },
+  'texture-fine': fineTexture,
+  'texture-reynolds': fineTexture,
+  relief: { step: 4, channels: { deltaDm: 'i16', ...light } },
+  'relief-light': { step: 1, channels: light },
+}
 const key = /^[a-z][a-z0-9-]*$/
 export function validateLayer(header, region, layer) {
   const { x, z, w, h, step, channels } = header
@@ -58,6 +82,19 @@ export function validateLayer(header, region, layer) {
     )
   )
     throw Error('Invalid scenery channels')
+
+  // Preparation samples use the generic SCN1 checks above.
+  if (!Object.hasOwn(layouts, layer)) return
+  const layout = layouts[layer]
+  if (
+    step !== layout.step ||
+    (layout.size && (w !== layout.size || h !== layout.size)) ||
+    (x - u + 5120) % step !== 0 ||
+    (z - v + 5120) % step !== 0
+  )
+    throw Error('Incompatible scenery grid')
+  if (Object.entries(layout.channels).some(([name, type]) => channels[name] !== type))
+    throw Error('Incompatible scenery channels')
 }
 
 // Gzip wraps magic, LE header length, UTF-8 JSON and planar little-endian
@@ -96,41 +133,30 @@ const assets = import.meta.env
     })
   : {}
 
-export function sceneryStore(files = assets, request = fetch) {
-  let controller
-  let layers = {}
-  function dispose() {
-    controller?.abort()
-    for (const tile of Object.values(layers)) {
-      tile.bands = tile.valid = null
-    }
-    layers = {}
-  }
-  async function load(region, profile) {
-    dispose()
-    controller = new AbortController()
-    const { signal } = controller
-    const current = layers
-    const prefix = './assets/scenery/' + region + '-'
-    await Promise.all(
-      Object.entries(files).map(async ([path, url]) => {
-        if (!path.startsWith(prefix)) return
-        const layer = path.slice(prefix.length, -4)
-        if (layer === 'texture' && profile?.scenery === 0) return
-        if (profile?.scenery < 2 && (layer === 'relief-light' || layer.startsWith('texture-'))) return
-        try {
-          const href = await url()
-          if (signal.aborted) return
-          const response = await request(href, { signal })
-          if (signal.aborted) return
-          const tile = await readLayer(response, region, layer)
-          if (!signal.aborted) current[layer] = tile
-        } catch {
-          // Each detail layer is optional. Other layers and GLA1 still work.
-        }
-      }),
-    )
-    return current
-  }
-  return { load, dispose }
+export async function loadLayers(region, profile, signal, files = assets, request = fetch) {
+  const layers = {}
+  const prefix = './assets/scenery/' + region + '-'
+  await Promise.all(
+    Object.entries(files).map(async ([path, url]) => {
+      if (!path.startsWith(prefix)) return
+      const layer = path.slice(prefix.length, -4)
+      if (layer === 'texture' && profile?.scenery === 0) return
+      if (profile?.scenery < 2 && (layer === 'relief-light' || layer.startsWith('texture-'))) return
+      try {
+        const href = await url()
+        if (signal?.aborted) return
+        const response = await request(href, { signal })
+        if (signal?.aborted) return
+        const tile = await readLayer(response, region, layer)
+        if (!signal?.aborted) layers[layer] = tile
+      } catch {
+        // Each detail layer is optional. Other layers and GLA1 still work.
+      }
+    }),
+  )
+  return layers
+}
+
+export function releaseLayers(layers) {
+  for (const tile of Object.values(layers)) tile.bands = tile.valid = null
 }

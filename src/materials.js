@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { airGLSL } from './atmosphere.js'
 import { regions } from './surface-regions.js'
-import { sceneryStore } from './scenery-data.js'
+import { loadLayers, releaseLayers } from './scenery-data.js'
 import { winterGLSL, rockGLSL } from './winter-shader.js'
 import { unpackCrests } from './crests.js'
 
@@ -36,23 +36,22 @@ async function texture(name, tile = false) {
 }
 let scans
 export async function materials(course, profile, signal) {
+  signal?.throwIfAborted()
   const name = course.region
   scans ??= Promise.all(['snow', 'drift', 'cliff', 'slate'].map((k) => texture(k, true))).catch((e) => {
     scans = null
     throw e
   })
-  const store = sceneryStore()
-  signal?.throwIfAborted()
-  signal?.addEventListener('abort', store.dispose, { once: true })
   const fine = profile.scenery === 2
   const [[snow, drift, cliff, slate], photo, light, crests, layers] = await Promise.all([
     scans,
     texture(name),
     texture(name + '-light'),
     loadCrests(course.id, !fine, signal),
-    store.load(name, profile),
+    loadLayers(name, profile, signal),
   ])
   const [u, v] = regions[name]
+  let released = false
   return {
     crests,
     profile,
@@ -65,9 +64,11 @@ export async function materials(course, profile, signal) {
     photo,
     light,
     origin: new T.Vector2(u - 5120, v - 5120),
-    releaseLayers: store.dispose,
+    releaseLayers: () => releaseLayers(layers),
     release() {
-      store.dispose()
+      if (released) return
+      released = true
+      releaseLayers(layers)
       photo.dispose()
       light.dispose()
     },

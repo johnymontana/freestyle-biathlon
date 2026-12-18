@@ -17,6 +17,7 @@ import { shootNextTarget } from './race-input.js'
 import { inflate } from './scenery-assets.js'
 
 const grid = unpack(inflate('geo/glacier'))
+const fetchAsset = async (url) => new Response(readFileSync(new URL('..' + url, import.meta.url)))
 // Use the fixed side camera and viewport from scripts/scenery.mjs.
 const side = { angle: 1.41, pitch: 0.18, distance: 4.45, zoom: 1, top: 0, bottom: 0, cut: true }
 
@@ -33,11 +34,7 @@ async function setup(t) {
   const { World } = await vite.ssrLoadModule('/src/world.js')
   const { materials } = await vite.ssrLoadModule('/src/materials.js')
   t.mock.method(T.TextureLoader.prototype, 'loadAsync', async () => new T.Texture())
-  t.mock.method(
-    globalThis,
-    'fetch',
-    async (url) => new Response(readFileSync(new URL('..' + url, import.meta.url))),
-  )
+  t.mock.method(globalThis, 'fetch', fetchAsset)
   const gradient = () => ({ addColorStop() {} })
   const ctx = new Proxy(
     { measureText: () => ({ width: 1 }), createLinearGradient: gradient, createRadialGradient: gradient },
@@ -95,8 +92,66 @@ async function setup(t) {
     survey.scale = 0.65
     survey.draw()
   }
-  return { world, survey, scout }
+  return { world, survey, scout, vite }
 }
+
+test('replacing World and closing Atlas discard late scenery without disturbing the current race', async (t) => {
+  const { world, survey, vite } = await setup(t)
+  const { Atlas } = await vite.ssrLoadModule('/src/atlas.js')
+  document.getElementById = () => ({ value: '3d', setAttribute() {}, querySelector: () => ({}) })
+  const atlas = Object.assign(Object.create(Atlas.prototype), {
+    line: makeCourse(grid, 'many-glacier'),
+    graphics: { detail: profiles[0] },
+    survey,
+    profile() {},
+  })
+  const divide = Promise.withResolvers()
+  const many = Promise.withResolvers()
+  const pending = Promise.withResolvers()
+  globalThis.fetch.mock.mockImplementation(async (url, { signal }) => {
+    const file = url.split('/').at(-1)
+    if (file === 'divide-canopy.bin' || file === 'many-canopy.bin') {
+      const started = file === 'divide-canopy.bin' ? divide : many
+      started.resolve(signal)
+      await pending.promise // This transport ignores abort.
+    }
+    return fetchAsset(url)
+  })
+  const disposed = []
+  const surveyReleased = Promise.withResolvers()
+  T.TextureLoader.prototype.loadAsync.mock.mockImplementation(async (url) => {
+    const map = new T.Texture()
+    const file = url.split('/').at(-1)
+    map.addEventListener('dispose', () => {
+      disposed.push(file)
+      if (file === 'many-light.webp') surveyReleased.resolve()
+    })
+    return map
+  })
+
+  const old = world.load(new Race(makeCourse(grid, 'logan-pass')))
+  atlas.explore()
+  const [raceSignal, scoutSignal] = await Promise.all([divide.promise, many.promise])
+  assert.equal(raceSignal, world.request.signal)
+  assert.equal(scoutSignal, atlas.request.signal)
+  atlas.close()
+  assert.ok(scoutSignal.aborted && !raceSignal.aborted)
+  const current = new Race(makeCourse(grid, 'rising-wolf'))
+  await world.load(current)
+  assert.ok(raceSignal.aborted)
+  const { scene, assets } = world
+  assert.ok(Object.values(assets.layers).every((tile) => !tile.valid && !tile.bands))
+  pending.resolve()
+  await Promise.all([old, surveyReleased.promise])
+  assert.deepEqual(disposed.sort(), ['divide-light.webp', 'divide.webp', 'many-light.webp', 'many.webp'])
+  assert.equal(survey.scene, null)
+  assert.equal(world.scene, scene)
+  assert.equal(world.race, current)
+  world.render(1)
+  world.dispose()
+  assets.release()
+  assert.deepEqual(disposed.slice(4).sort(), ['two-light.webp', 'two.webp'])
+})
 
 test('changing scout regions leaves the Logan Pass chase, panorama and replay attached to the same ridges', async (t) => {
   const { world, survey, scout } = await setup(t)
