@@ -71,7 +71,7 @@ import { Autopilot } from './autopilot.js'
 import { dropFor } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
-import { flightGuidance, plannedRoute } from './flight-guidance.js'
+import { flightGuidance, flightLesson } from './flight-guidance.js'
 import { Race, time } from './race.js'
 import { Sound, tracks } from './audio.js'
 import { forecasts } from './weather.js'
@@ -612,26 +612,10 @@ $('setup').addEventListener('close', () => {
 })
 
 function lesson(dt) {
-  const { flight, contact } = air
+  const { contact, autopilot } = air
+  const time = contact.parked || autopilot.isActive || air.lesson === null ? null : (air.lesson += dt)
   const touch = mobile()
-  const sticks = touch || readPad()
-  if (contact.parked)
-    return touch
-      ? 'Push Lift up or tap Auto'
-      : sticks
-        ? 'Left stick up · Lift off · X · Autopilot'
-        : 'Hold W to lift off · T · Autopilot'
-  if (air.lesson === null || air.autopilot.isActive) return
-  air.lesson += dt
-  const left = touch && options.swap ? 'Right' : 'Left'
-  const right = left === 'Left' ? 'Right' : 'Left'
-  if (air.lesson < 5) return sticks ? left + ' stick sideways · Turn' : 'A / D · Turn the nose'
-  if (air.lesson < 10) return sticks ? right + ' stick forward · Speed up' : '↑ / ↓ · Speed up or brake'
-  if (air.lesson < 15) return sticks ? right + ' stick sideways · Bank' : '← / → · Bank'
-  if (air.lesson < 20) return sticks ? left + ' stick down · Descend' : 'S · Descend'
-  if (air.lesson < 25) return touch ? 'Tap the map to pick a run' : sticks ? 'View · Map' : 'M · Map'
-  if (air.lesson < 30 && !touch) return sticks ? 'Y · Change view' : 'C · Change view'
-  if (flight.canCruise) return touch ? 'Tap Cruise' : sticks ? 'B · Cruise' : 'Shift · Cruise'
+  return flightLesson(contact, time, { touch, sticks: touch || readPad(), swap: options.swap })
 }
 
 function drawFlight(event) {
@@ -651,37 +635,26 @@ function drawFlight(event) {
     notice: air.notice,
   })
   air.notice = null
-  pilot.autopilotReady(autopilot.available(tour).ok)
+  pilot.autopilotReady(!autopilot.availability(dropFor(tour.objective)))
   park.sky.position.copy(camera.position)
   world.renderer.render(scene, camera)
   air.elapsed = 0
 }
 
 function updateFlight(ts, dt, delta) {
-  const { autopilot } = air
-  let controls = pilot.frame()
-  const { commands } = controls
-  // Autopilot holds still while paused or on the map, then follows any new
-  // objective picked there. Leaving flight discards it with the rest of `air`.
+  const input = pilot.frame()
+  const { commands } = input
+  // Leaving flight discards the autopilot with the rest of `air`.
   if (commands.includes('pause')) return pause()
   if (commands.includes('map')) return openMap()
   if (commands.includes('camera')) air.views.cycle()
   if (commands.includes('names')) air.names = !air.names
-  if (autopilot.isActive && autopilot.shouldYield(controls)) autopilot.disengage()
-  else if (commands.includes('autopilot')) {
-    const { ok, reason } = autopilot.available(tour)
-    if (ok) autopilot.engage(dropFor(tour.objective))
-    else air.notice = reason
-  }
-  if (autopilot.isActive) {
-    const site = dropFor(tour.objective)
-    if (site !== autopilot.site) autopilot.retarget(site)
-    controls = autopilot.frame(dt)
-  }
+  const { controls, notice } = air.autopilot.control(input, dropFor(tour.objective), dt)
+  air.notice = notice ?? air.notice
   const event = air.contact.update(dt, controls)
   const arrival = tour.contact(event)
   if (event?.type === 'impact') resetInput()
-  if (event?.type === 'impact' || arrival || autopilot.state === 'arrived') autopilot.disengage()
+  if (event?.type === 'impact' || arrival) air.autopilot.disengage()
   air.elapsed += dt
   if (graphics.sample(delta)) world.setQuality(graphics.detail)
   if (arrival) return offerRuns(arrival)
@@ -1004,9 +977,7 @@ function openMap() {
       onClose,
       names: air.names,
       onNames: (value) => (air.names = value),
-      overlay: air.autopilot.isActive
-        ? (c, xy) => plannedRoute(c, xy, air.autopilot.route.points)
-        : undefined,
+      path: air.autopilot.isActive ? air.autopilot.route.points : null,
     })
   else atlas.open({ course: race.course, distance: race.d, lateral: race.lateral, onClose })
 }

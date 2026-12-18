@@ -20,7 +20,7 @@ const vite = await createServer({
   server: { middlewareMode: true, ws: false, watch: null },
   optimizeDeps: { noDiscovery: true },
 })
-const { flightGuidance, autopilotStatus, plannedRoute } = await vite.ssrLoadModule('/src/flight-guidance.js')
+const { flightGuidance, autopilotStatus, flightLesson } = await vite.ssrLoadModule('/src/flight-guidance.js')
 const { helicopterViews, compass } = await vite.ssrLoadModule('/src/helicopter-views.js')
 await vite.close()
 const ground = flightGround(grid)
@@ -265,33 +265,27 @@ test('the autopilot banner names the drop and the time left as m:ss', () => {
   assert.equal(autopilotStatus({ site, eta: 4 }), 'Autopilot → Hidden Lake Overlook · 0:04')
 })
 
-test('the planned route is one polyline through every point, under a dark outline', () => {
-  const strokes = [],
-    path = []
-  const c = {
-    beginPath: () => (path.length = 0),
-    lineTo: (x, y) => path.push([x, y]),
-    stroke() {
-      strokes.push({ color: this.strokeStyle, width: this.lineWidth, path: [...path] })
-    },
-  }
-  const points = [
-    { x: 0, z: 0 },
-    { x: 100, z: -50 },
-    { x: 300, z: -80 },
-  ]
-  plannedRoute(c, (x, z) => [x / 10 + 5, z / 10 + 5], points)
-  const expected = [
-    [5, 5],
-    [15, 0],
-    [35, -3],
-  ]
-  assert.deepEqual(
-    strokes.map((s) => s.path),
-    [expected, expected],
+test('flight lessons prompt takeoff and autopilot on the pad, then teach by elapsed time', () => {
+  const contact = { parked: true, flight: { canCruise: false } }
+  const keys = { touch: false, sticks: false, swap: false }
+  assert.equal(flightLesson(contact, null, keys), 'Hold W to lift off · T · Autopilot')
+  assert.equal(
+    flightLesson(contact, null, { ...keys, sticks: true }),
+    'Left stick up · Lift off · X · Autopilot',
   )
-  assert.ok(strokes[0].width > strokes[1].width)
-  assert.equal(strokes[1].color, '#ddff31')
+  assert.equal(
+    flightLesson(contact, null, { touch: true, sticks: true, swap: false }),
+    'Push Lift up or tap Auto',
+  )
+  contact.parked = false
+  assert.equal(flightLesson(contact, null, keys), undefined)
+  assert.equal(flightLesson(contact, 2, keys), 'A / D · Turn the nose')
+  assert.equal(
+    flightLesson(contact, 2, { touch: true, sticks: true, swap: true }),
+    'Right stick sideways · Turn',
+  )
+  contact.flight.canCruise = true
+  assert.equal(flightLesson(contact, 40, keys), 'Shift · Cruise')
 })
 
 test('autopilot shows its banner and route while engaged, and says why when it cannot engage', async (t) => {
@@ -301,12 +295,14 @@ test('autopilot shows its banner and route while engaged, and says why when it c
     y: y + 400,
     heading: 0,
   })
-  const overlays = []
-  atlas.followFlight = (canvas, flight, target, completed, overlay) => overlays.push(overlay)
+  const paths = []
+  atlas.followFlight = (canvas, flight, target, completed, path) => paths.push(path)
   const autopilot = new Autopilot(flight)
-  draw({ autopilot, notice: 'Pick a run on the map' })
+  draw({ autopilot, notice: 'at-objective' })
+  assert.match(read(), /ALREADY HERE/)
+  draw({ autopilot, notice: 'no-objective' })
   assert.match(read(), /PICK A RUN ON THE MAP/)
-  assert.ok(!overlays.at(-1))
+  assert.equal(paths.at(-1), null)
   draw({ autopilot, dt: 1 })
   assert.match(read(), /PICK A RUN ON THE MAP/)
   draw({ autopilot, dt: 2 })
@@ -317,27 +313,19 @@ test('autopilot shows its banner and route while engaged, and says why when it c
   const status = autopilotStatus(autopilot)
   assert.match(status, /^Autopilot → Hidden Lake Overlook · \d+:\d\d$/)
   assert.ok(read().includes(status.toUpperCase()))
-  const path = []
-  overlays.at(-1)({ beginPath() {}, lineTo: (x, y) => path.push([x, y]), stroke() {} }, (x, z) => [x, z])
-  assert.deepEqual(
-    path,
-    autopilot.route.points.map((p) => [p.x, p.z]),
-  )
+  assert.equal(paths.at(-1), autopilot.route.points)
 
   autopilot.disengage()
   draw({ autopilot, dt: 0.1 })
   assert.doesNotMatch(read(), /AUTOPILOT/)
-  assert.ok(!overlays.at(-1))
+  assert.equal(paths.at(-1), null)
 })
 
 test('the full flight map draws the planned route only while autopilot is engaged', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
   const atlas = readFileSync(new URL('../src/atlas.js', import.meta.url), 'utf8')
-  assert.match(
-    main,
-    /overlay: air\.autopilot\.isActive\s*\? \(c, xy\) => plannedRoute\(c, xy, air\.autopilot\.route\.points\)/,
-  )
-  assert.match(atlas, /this\.air\?\.overlay\?\.\(c, xy\)/)
+  assert.match(main, /path: air\.autopilot\.isActive \? air\.autopilot\.route\.points : null/)
+  assert.match(atlas, /if \(this\.air\?\.path\) plannedRoute\(c, xy, this\.air\.path\)/)
 })
 
 test('the live Clements summit is suppressed behind terrain, then visible with elevation', async (t) => {

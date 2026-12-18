@@ -1,4 +1,4 @@
-import { dropFor, siteAt } from './flight-sites.js'
+import { siteAt } from './flight-sites.js'
 import { BOOST, ORDINARY, THRUST } from './flight-motion.js'
 import { planRoute } from './flight-route.js'
 import { clamp } from './terrain.js'
@@ -33,6 +33,10 @@ function stopping(d) {
 export class Autopilot {
   state = 'off'
   route = null
+  site = null
+  along = null
+  index = 0
+  held = 0
 
   constructor(flight, plan = planRoute) {
     this.flight = flight
@@ -40,15 +44,34 @@ export class Autopilot {
   }
 
   get isActive() {
-    return this.state !== 'off' && this.state !== 'arrived'
+    return this.state !== 'off'
   }
 
-  available(tour) {
-    const site = tour.objective && dropFor(tour.objective)
+  // Why it cannot fly to `site` now ('no-objective' or 'at-objective'), or null.
+  availability(site) {
+    if (!site) return 'no-objective'
     const { flight } = this
-    if (!site || (flight.height < 1 && siteAt(flight.x, flight.z) === site))
-      return { ok: false, reason: 'Pick a run on the map' }
-    return { ok: true, reason: null }
+    if (flight.height < 1 && siteAt(flight.x, flight.z) === site) return 'at-objective'
+    return null
+  }
+
+  // One game-loop frame: the pilot's raw controls and the objective's drop site
+  // in, the controls to fly and any refusal reason out. The loop skips it while
+  // paused or on the map, so it holds still there, then follows any new
+  // objective picked there.
+  control(pilot, site, dt) {
+    let notice = null
+    if (this.isActive && this.shouldYield(pilot)) this.disengage()
+    else if (this.isActive && !site) {
+      this.disengage()
+      notice = 'no-objective'
+    } else if (!this.isActive && pilot.commands.includes('autopilot')) {
+      notice = this.availability(site)
+      if (!notice) this.engage(site)
+    }
+    if (!this.isActive) return { controls: pilot, notice }
+    if (site !== this.site) this.retarget(site)
+    return { controls: this.frame(dt), notice }
   }
 
   engage(site) {
@@ -86,38 +109,50 @@ export class Autopilot {
     return this.remaining / Math.max(flight.speed, ORDINARY) + Math.abs(route.hover.y - flight.y) / CLIMB
   }
 
-  shouldYield({ pitch = 0, bank = 0, yaw = 0, lift = 0, commands = [] }) {
+  shouldYield({ pitch, bank, yaw, lift, commands }) {
     return !!(pitch || bank || yaw || lift) || commands.includes('autopilot')
   }
 
   frame(elapsed) {
     if (!this.isActive) return neutral()
-    const { flight, route, along } = this
-    const { ground } = flight
-    const { points, hover } = route
+    const { flight } = this
     const controls = neutral()
 
     // Spool up and climb straight off the pad, so the gear clears the ring.
     if (this.state === 'takeoff') {
-      if (ground.clearance(flight.x, flight.y, flight.z) < TAKEOFF) {
+      if (flight.ground.clearance(flight.x, flight.y, flight.z) < TAKEOFF) {
         controls.lift = 1
         return controls
       }
       this.state = 'flying'
     }
 
-    // Track progress along the route.
+    const leg = this.#track()
+    const aim = this.#steer(leg, controls)
+    controls.lift = this.#lift(leg, aim)
+    this.#cruise(aim, controls.commands)
+    return this.#settle(leg, elapsed) ? neutral() : controls
+  }
+
+  // Track progress along the route.
+  #track() {
+    const { flight, along } = this
+    const { points, hover } = this.route
     const last = points.length - 1
     let best = Infinity
     for (let k = this.index; k <= Math.min(last, this.index + 80); k++) {
       const d = Math.hypot(points[k].x - flight.x, points[k].z - flight.z)
       if (d < best) [best, this.index] = [d, k]
     }
-    const here = along[this.index]
-    const speed = flight.speed
-    const toHover = Math.hypot(hover.x - flight.x, hover.z - flight.z)
+    return { last, here: along[this.index], toHover: Math.hypot(hover.x - flight.x, hover.z - flight.z) }
+  }
 
-    // Steer for a point well ahead on the route, which smooths its bends.
+  // Steer for a point well ahead on the route, which smooths its bends, and
+  // set pitch, bank and yaw toward the speed that point allows.
+  #steer({ last, here, toHover }, controls) {
+    const { flight, along } = this
+    const { points, hover } = this.route
+    const speed = flight.speed
     const carrot = points[this.#offset(this.index, clamp(speed * AHEAD, 150, REACH))]
     const aim = toHover < 300 || carrot === points[last] ? hover : carrot
     const dx = aim.x - flight.x,
@@ -158,36 +193,48 @@ export class Autopilot {
     // Face the travel, then the pad on the final.
     const facing = toHover < 400 || target < 10 ? hover.heading : Math.atan2(dx, -dz)
     controls.yaw = clamp(turn(flight.heading, facing) * 1.5, -1, 1)
+    return { ux: dx / d, uz: dz / d, stop, target }
+  }
 
-    // Climb ahead of rising route and hold enough height over the stretch
-    // ahead for cruise, then descend to the hover. Never sink onto terrain.
+  // Climb ahead of rising route and hold enough height over the stretch ahead
+  // for cruise, then descend to the hover. Never sink onto terrain.
+  #lift({ last, here, toHover }, { ux, uz, stop }) {
+    const { flight, along } = this
+    const { ground, speed } = flight
+    const { points, hover } = this.route
     let height = points[this.index].y
     for (let k = this.index; k <= last && along[k] - here < 8000; k++)
       height = Math.max(height, points[k].y - ((along[k] - here) / Math.max(speed, ORDINARY)) * CLIMB)
     height += CRUISE_GAP * clamp((along[last] - here - 3000) / 2000, 0, 1)
     let floor = -Infinity
     for (let r = 0; r <= LOOK; r += 100)
-      floor = Math.max(floor, ground.obstacle(flight.x + (dx / d) * r, flight.z + (dz / d) * r) + CRUISE_GAP)
+      floor = Math.max(floor, ground.obstacle(flight.x + ux * r, flight.z + uz * r) + CRUISE_GAP)
     height = Math.max(height, Math.min(floor, hover.y + (along[last] - here) * DESCENT))
     if (toHover < 300) height = hover.y
     for (let t = 0; t <= 5; t++)
       height = Math.max(height, ground.obstacle(flight.x + flight.vx * t, flight.z + flight.vz * t) + CLEAR)
     let climb = clamp((height - flight.y) * 0.5, -30, 40)
     if (flight.cruising || stop > ORDINARY + 30) climb = Math.max(climb, -4)
-    controls.lift = clamp((climb - flight.vy) / 4, -1, 1)
+    return clamp((climb - flight.vy) / 4, -1, 1)
+  }
 
-    // Cruise wherever Flight offers it. Drop out to shed speed for the stop or
-    // for a bend cruise's gentle braking cannot make.
-    if (!flight.cruising && flight.canCruise && target > ORDINARY + 30) controls.commands.push('cruise')
-    if (flight.cruising && (stop < ORDINARY + 10 || speed > 2 * target)) controls.commands.push('cruise')
+  // Cruise wherever Flight offers it. Drop out to shed speed for the stop or
+  // for a bend cruise's gentle braking cannot make.
+  #cruise({ stop, target }, commands) {
+    const { flight } = this
+    if (!flight.cruising && flight.canCruise && target > ORDINARY + 30) commands.push('cruise')
+    if (flight.cruising && (stop < ORDINARY + 10 || flight.speed > 2 * target)) commands.push('cruise')
+  }
 
-    // Settle in the hover before handing back.
-    const stable = toHover < 15 && Math.abs(flight.y - hover.y) < 5 && speed < 2 && Math.abs(flight.vy) < 1
+  // Settle in the hover, then hand back control.
+  #settle({ toHover }, elapsed) {
+    const { flight } = this
+    const { hover } = this.route
+    const stable =
+      toHover < 15 && Math.abs(flight.y - hover.y) < 5 && flight.speed < 2 && Math.abs(flight.vy) < 1
     this.held = stable ? this.held + elapsed : 0
-    if (this.held >= HOLD) {
-      this.state = 'arrived'
-      return neutral()
-    }
-    return controls
+    if (this.held < HOLD) return false
+    this.disengage()
+    return true
   }
 }
