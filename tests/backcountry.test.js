@@ -1,18 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 import { Vector3, BufferGeometry, Float32BufferAttribute } from 'three'
 import { lines, makeCourse } from '../src/geo.js'
-import { unpack, cover } from '../src/terrain.js'
+import { cover } from '../src/terrain.js'
 import { suspension, ride } from '../src/ski-contact.js'
 import { Race } from '../src/race.js'
 import { motion, bones } from '../src/motion.js'
 import { rampRise } from '../src/freestyle.js'
 import { summits, sightline } from '../src/summits.js'
+import { grid } from './grid.js'
 
-const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
-const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
 const courses = lines
   .filter((l) => l.difficulty)
   .toSorted((a, b) => a.difficulty - b.difficulty)
