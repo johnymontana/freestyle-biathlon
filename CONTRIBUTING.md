@@ -20,6 +20,8 @@ pnpm offline
 
 For changes to the skier or equipment, follow the [Blender editing guide](docs/blender.md). Include the generator changes and regenerated GLB together. Keep working `.blend` files local. Use `/scripts/skier.html` on the dev server to compare the same pose and camera angle before and after the change.
 
+For wildlife and vegetation, see [editing Blender libraries](docs/blender.md#wildlife-and-forest). Use `/scripts/nature.html` to check variants, motion and both tree detail levels. Check the pause menu’s wildlife and forest guides in a real run.
+
 ## Playtest a change
 
 Try the affected feature on the relevant courses. A short regression pass covers these cases.
