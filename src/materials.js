@@ -15,22 +15,31 @@ async function texture(name, tile = false) {
   return map
 }
 let scans
-export async function materials(name) {
+export async function surfaceScans() {
   scans ??= Promise.all(['snow', 'drift', 'cliff', 'slate'].map((k) => texture(k, true))).catch((e) => {
     scans = null
     throw e
   })
-  const [[snow, drift, cliff, slate], photo, light] = await Promise.all([
-    scans,
+  const [snow, drift, cliff, slate] = await scans
+  return { snow, drift, cliff, slate }
+}
+export async function materials(name) {
+  const [shared, image, shade] = await Promise.allSettled([
+    surfaceScans(),
     texture(name),
     texture(name + '-light'),
   ])
+  const failed = [shared, image, shade].find((r) => r.status === 'rejected')
+  if (failed) {
+    image.value?.dispose()
+    shade.value?.dispose()
+    throw failed.reason
+  }
+  const photo = image.value,
+    light = shade.value
   const [u, v] = regions[name]
   return {
-    snow,
-    drift,
-    cliff,
-    slate,
+    ...shared.value,
     photo,
     light,
     origin: new T.Vector2(u - 5120, v - 5120),

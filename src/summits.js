@@ -4,6 +4,28 @@ import { elevation } from './terrain.js'
 // Snap the map location to the local high vertex on the *rendered* DEM.
 // Distant patches have wider samples so the full-resolution height can
 // otherwise leave an annotation floating above a decimated ridge.
+export function summit(tiles, east, south) {
+  let best = -Infinity,
+    point
+  for (const m of tiles) {
+    const { x, z, step, n, cols = n, rows = n, vertex } = m.userData.dem
+    const col = (east - x) / step,
+      row = (south - z) / step
+    if (col < -1 || row < -1 || col > n + 1 || row > n + 1) continue
+    const attr = m.geometry.attributes.position
+    for (let j = Math.max(0, Math.round(row) - 1); j <= Math.min(rows, Math.round(row) + 1); j++)
+      for (let i = Math.max(0, Math.round(col) - 1); i <= Math.min(cols, Math.round(col) + 1); i++) {
+        const k = j * (n + 1) + i
+        if (vertex && vertex(i, j) !== k) continue
+        const s = attr.getY(k) - 0.28 * step * Math.hypot(i - col, j - row)
+        if (s <= best) continue
+        best = s
+        point = new Vector3().fromBufferAttribute(attr, k)
+      }
+  }
+  return point
+}
+
 export function summits(scene, places) {
   const tiles = scene.children.filter((m) => m.userData.dem)
   const points = []
@@ -14,23 +36,7 @@ export function summits(scene, places) {
     feet,
   } of places) {
     if (type !== 'peak') continue
-    let best = -Infinity,
-      point
-    for (const m of tiles) {
-      const { x, z, step, n } = m.userData.dem
-      const col = (east - x) / step,
-        row = (south - z) / step
-      if (col < -1 || row < -1 || col > n + 1 || row > n + 1) continue
-      const attr = m.geometry.attributes.position
-      for (let j = Math.max(0, Math.round(row) - 1); j <= Math.min(n, Math.round(row) + 1); j++)
-        for (let i = Math.max(0, Math.round(col) - 1); i <= Math.min(n, Math.round(col) + 1); i++) {
-          const k = j * (n + 1) + i
-          const s = attr.getY(k) - 0.28 * step * Math.hypot(i - col, j - row)
-          if (s <= best) continue
-          best = s
-          point = new Vector3().fromBufferAttribute(attr, k)
-        }
-    }
+    const point = summit(tiles, east, south)
     if (point)
       points.push({
         point,

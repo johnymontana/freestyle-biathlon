@@ -1,3 +1,4 @@
+import { releaseObjects } from './scene.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import skierUrl from './assets/models/skier.glb?url'
 import { materials, stoneMaterial, snowMaterial, contactMap } from './materials.js'
@@ -899,19 +900,6 @@ function powder(scene, player) {
     state.needsUpdate = positions.needsUpdate = true
   }
 }
-function releaseObjects(root) {
-  const dispose = new Set()
-  root.traverse((m) => {
-    if (!m.geometry) return
-    dispose.add(m.geometry)
-    if (m.isSkinnedMesh) dispose.add(m.skeleton)
-    if (m.isInstancedMesh) dispose.add(m)
-    if (m.material.map?.isCanvasTexture) dispose.add(m.material.map)
-    dispose.add(m.material)
-  })
-  dispose.forEach((m) => m.dispose())
-}
-
 export class World {
   // Portrait framing in metres. A separate rig keeps the gait, prints and
   // progress of a paused crossing intact even while inspecting that species.
