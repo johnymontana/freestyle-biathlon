@@ -4,7 +4,7 @@ import { bindings, moves, landingWindow } from './freestyle.js'
 import './style.css'
 import { Graphics } from './graphics.js'
 import { createMonitor } from './performance.js'
-import { Controls, padState, readPad, nextFeature } from './controls.js'
+import { Controls, padState, panelControls, readPad, nextFeature } from './controls.js'
 import { createTouch } from './touch.js'
 import { preferences, setup, mobile } from './settings.js'
 import './performance.css'
@@ -1342,7 +1342,8 @@ function controller(dt) {
     return
   }
   const range = !replay && race?.phase === 'range'
-  const state = padState(pad, range)
+  const menuOpen = !$('overlay').hidden
+  const state = padState(pad, range, menuOpen)
   const old = previous
   previous = state.held
   const pressed = (code) => state.held.has(code) && !old.has(code)
@@ -1359,27 +1360,21 @@ function controller(dt) {
     else if (pressed('KeyF')) replay.step(-1)
     return
   }
-  if (!race) {
-    if (air && !air.drop && pressed('KeyP')) resume()
-    else if (pressed('Space')) {
-      if ($('overlay').hidden) titleAction()
-      else $('panel').querySelector('.primary')?.click()
-    }
-    return
-  }
-  if (pressed('KeyP') && race.phase !== 'done') {
+  if (pressed('KeyP') && (race ? race.phase !== 'done' : air && !air.drop)) {
     if (paused) resume()
     else pause()
     return
   }
-  if (pressed('KeyI')) {
+  if (race && pressed('KeyI')) {
     openReplay()
     return
   }
-  if (paused) {
-    if (pressed('Space')) $('panel').querySelector('.primary')?.click()
+  if (menuOpen) return panelControls($('panel'), pressed)
+  if (!race) {
+    if (pressed('Space')) titleAction()
     return
   }
+  if (paused) return
   if (range && (state.x || state.y)) {
     aim.touch = false
     aim.x = clamp(aim.x + state.x * innerWidth * dt * 0.64, 0, innerWidth)

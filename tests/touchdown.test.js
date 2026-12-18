@@ -212,6 +212,28 @@ test('lift interrupts settling, hover cannot score, and only a fresh approach ca
   }
 })
 
+test('both full skid segments must leave a drop before another grade can be earned', () => {
+  for (const hz of [30, 60, 120]) {
+    for (const [offset, type] of [
+      [12.96, 'parked'],
+      [13, 'parked'],
+      [13.01, 'arrival'],
+    ]) {
+      const contact = start({})
+      fly(contact, 0.25, { lift: 1 }, hz)
+      // At 12.96 m the two ends of the inner skid are out, but its middle still crosses the ring.
+      contact.flight.restore({ x: x + offset, y: y + 4, z, rotor: 1 })
+      fly(contact, 0.1, {}, hz)
+      assert.ok(contact.reading.skids.every((p) => Math.hypot(p.x - x, p.z - z) > landingLimits.radius))
+      contact.flight.restore({ x, y: y + 0.15, z, vy: -0.4, rotor: 1 })
+      const events = fly(contact, 2, {}, hz)
+      assert.equal(events.length, 1)
+      assert.equal(events[0].type, type)
+      if (type === 'parked') noGrade(events[0])
+    }
+  }
+})
+
 test('losing either skid during settling clears the timer and cancels the attempt', () => {
   const { contact } = touch({})
   fly(contact, 0.5)

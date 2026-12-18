@@ -13,6 +13,18 @@ export const landingLimits = {
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const gap = (foot) => Math.min(foot.skidGap, foot.mainGap, foot.tailGap, foot.bellyGap)
 
+// Endpoints suffice for containment in a circle. Departure needs the
+// closest point of each runner, since the middle can still cross the rim.
+function outsideRing(site, a, b) {
+  const dx = b.x - a.x,
+    dz = b.z - a.z
+  const x = site.x - a.x,
+    z = site.z - a.z
+  const length2 = dx * dx + dz * dz
+  const t = length2 ? clamp((x * dx + z * dz) / length2, 0, 1) : 0
+  return Math.hypot(x - t * dx, z - t * dz) > RING_RADIUS
+}
+
 function readings(ground, pose, foot = ground.footprint(pose)) {
   const { x, z, heading, vx, vy, vz } = pose
   const c = Math.cos(heading),
@@ -178,7 +190,11 @@ export class Touchdown {
     if (gap(foot) > 0) {
       this.reading = first
       if (gap(foot) >= 40) this.recent = { x: pose.x, y: pose.y, z: pose.z, heading: pose.heading }
-      if (this.locked && foot.skids.every((p) => distance(p, this.locked) > RING_RADIUS)) this.locked = null
+      if (this.locked) {
+        const [leftFront, leftRear, rightFront, rightRear] = foot.skids
+        if (outsideRing(this.locked, leftFront, leftRear) && outsideRing(this.locked, rightFront, rightRear))
+          this.locked = null
+      }
       return
     }
     if (first.unsafe) return this.#recover(first, first.unsafe)

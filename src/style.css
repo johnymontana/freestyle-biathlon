@@ -46,7 +46,8 @@ button {
     border-color 0.16s,
     transform 0.16s;
 }
-button:focus-visible {
+button:focus-visible,
+.panel > button:focus {
   outline: 3px solid white;
   outline-offset: 4px;
 }

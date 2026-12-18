@@ -9,6 +9,7 @@ import {
   position,
   bank,
   padState,
+  panelControls,
   nextFeature,
 } from '../src/controls.js'
 import { moves } from '../src/freestyle.js'
@@ -67,6 +68,42 @@ test('held keys are independent and standard gamepad controls follow the current
   input.buttons = range.held
   input.clear()
   assert.ok(!input.has('Space') && !input.has('ShiftLeft'))
+})
+
+test('gamepad selects focused landing and finish actions once per press, including a held stick', () => {
+  for (const names of [
+    ['Ski 01', 'Ski 02', 'Take off'],
+    ['Watch replay', 'Run again', 'Fly to next run', 'Main menu'],
+  ]) {
+    const actions = []
+    const buttons = names.map((name) => ({
+      focus() {
+        panel.ownerDocument.activeElement = this
+      },
+      click() {
+        actions.push(name)
+      },
+    }))
+    const panel = { ownerDocument: { activeElement: buttons[0] }, querySelectorAll: () => buttons }
+    let last = new Set()
+    function frame(button, y = 0) {
+      const pad = { axes: [0, y], buttons: [] }
+      if (button != null) pad.buttons[button] = { pressed: true }
+      const { held } = padState(pad, false, true)
+      panelControls(panel, (code) => held.has(code) && !last.has(code))
+      last = held
+    }
+    frame(13)
+    frame(13)
+    frame(0)
+    frame(0)
+    frame(null, 1)
+    frame(null, 1)
+    frame(0)
+    frame(12)
+    frame(0)
+    assert.deepEqual(actions, [names[1], names[2], names[1]])
+  }
 })
 
 test('tactical map follows current branch to the next jump and range', () => {
