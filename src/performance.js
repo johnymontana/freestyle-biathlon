@@ -80,10 +80,11 @@ export function createMonitor(root) {
   const times = new FrameTimes()
   const fields = {}
   for (const el of root.querySelectorAll('[data-stat]')) fields[el.dataset.stat] = el
+  const rows = {}
+  for (const el of root.querySelectorAll('[data-cost]')) rows[el.dataset.cost] = el
   const graph = root.querySelector('canvas')
   let refreshAt = 0,
-    relateMs = 0,
-    relateFrames = 0
+    costs = {}
   function set(field, value) {
     if (fields[field].textContent !== value) fields[field].textContent = value
   }
@@ -92,14 +93,16 @@ export function createMonitor(root) {
       if (root.hidden) return
       root.hidden = true
       times.reset()
-      relateMs = relateFrames = 0
+      costs = {}
     },
-    // relate is the ms this frame spent in Relate, or undefined when Relate is off.
-    frame(now, graphics, world, relate) {
+    // costs maps a cost name to the ms this frame spent on it, for example { relate: 0.4 }.
+    frame(now, graphics, world, frameCosts = {}) {
       times.record(now)
-      if (relate !== undefined) {
-        relateMs += relate
-        relateFrames++
+      for (const [key, ms] of Object.entries(frameCosts)) {
+        if (ms === undefined) continue
+        const sum = (costs[key] ??= { ms: 0, frames: 0 })
+        sum.ms += ms
+        sum.frames++
       }
       if (!root.hidden && now < refreshAt) return
       root.hidden = false
@@ -115,9 +118,12 @@ export function createMonitor(root) {
       set('shadows', quality.shadows)
       set('clouds', quality.clouds)
       set('density', quality.density)
-      fields.relate.parentElement.hidden = !relateFrames
-      if (relateFrames) set('relate', (relateMs / relateFrames).toFixed(2))
-      relateMs = relateFrames = 0
+      for (const [key, row] of Object.entries(rows)) {
+        const sum = costs[key]
+        row.hidden = !sum
+        if (sum) row.querySelector('b').textContent = (sum.ms / sum.frames).toFixed(2)
+      }
+      costs = {}
       drawGraph(graph, times.peaks, quality.budget)
     },
   }
