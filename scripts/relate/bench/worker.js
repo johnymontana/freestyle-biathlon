@@ -1,6 +1,7 @@
 // Dedicated worker for the storage workload: durable OPFS stores open only in a worker.
 import { start } from '../../../src/relate/boot.js'
-import { execute, now, sample } from '../../../src/relate/execute.js'
+import { execute, now } from '../../../src/relate/execute.js'
+import { sample } from '../measure.mjs'
 
 const { RelateDb } = await start()
 let db = null

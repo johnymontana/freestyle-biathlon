@@ -4,7 +4,8 @@
 // Statements stay here until the catalog holds them.
 import { lines, makeCourse } from '../../../src/geo.js'
 import { cellId, courseLattice } from '../../../src/lattice.js'
-import { execute, sample, sampleStats } from '../../../src/relate/execute.js'
+import { execute } from '../../../src/relate/execute.js'
+import { sample, sampleStats } from '../measure.mjs'
 
 const r4 = (v) => Math.round(v * 10000) / 10000
 const r1 = (v) => Math.round(v * 10) / 10

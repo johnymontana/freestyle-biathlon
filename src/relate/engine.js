@@ -1,6 +1,6 @@
 // The only gateway browser code uses to reach Relate. __RELATE__ is false in
 // the offline build, so the dynamic import below and boot.js compile away.
-import { execute, now, RelateError } from './execute.js'
+import { execute, now } from './execute.js'
 
 const boot = __RELATE__ ? () => import('./boot.js') : null
 
@@ -16,6 +16,8 @@ export function createEngine({ RelateDb, isWasmTrap }) {
   let failed = false
   let ms = 0
   const listeners = new Set()
+  // Handle -> promise that settles when its open transaction ends.
+  const open = new Map()
 
   function guard(fn) {
     if (failed) return null
@@ -40,45 +42,56 @@ export function createEngine({ RelateDb, isWasmTrap }) {
     })
   }
 
+  const rows = (handle, statement, params) => guard(() => execute(handle, statement, params).rows)
+  async function idle(handle) {
+    while (open.has(handle)) await open.get(handle)
+  }
+
   return {
     create: (options) => raced(() => new RelateDb(false, null, options ?? null)),
     openBundle: (bytes) => raced(() => RelateDb.openBundle(bytes)),
     // Asynchronous so a worker can take over without changing callers.
+    // Waits for an open transaction on the handle to end, so its write stays outside it.
     async call(handle, statement, params) {
-      return guard(() => execute(handle, statement, params).rows)
+      await idle(handle)
+      return rows(handle, statement, params)
     },
-    // Begins, awaits fn, commits; rolls back if fn throws.
+    // Begins, awaits fn(tx), commits; rolls back if fn throws. Only tx.call runs inside it.
     async transaction(handle, fn) {
-      const begun = guard(() => {
-        handle.setStatementTimeout(0)
-        handle.begin()
-        return true
-      })
-      if (!begun) return null
+      await idle(handle)
+      let end
+      open.set(handle, new Promise((resolve) => (end = resolve)))
       try {
-        const result = await fn()
-        return guard(() => (handle.commit(), result))
-      } catch (error) {
-        guard(() => handle.rollback())
-        throw error
+        const begun = guard(() => {
+          handle.setStatementTimeout(0)
+          handle.begin()
+          return true
+        })
+        if (!begun) return null
+        try {
+          const result = await fn({ call: async (statement, params) => rows(handle, statement, params) })
+          return guard(() => (handle.commit(), result))
+        } catch (error) {
+          guard(() => handle.rollback())
+          throw error
+        } finally {
+          guard(() => handle.setStatementTimeout(raceTimeoutMs))
+        }
       } finally {
-        guard(() => handle.setStatementTimeout(raceTimeoutMs))
+        open.delete(handle)
+        end()
       }
     },
     free: (handle) => guard(() => handle.free()),
-    // Runs each statement shape once on a scratch store so the browser compiles its code paths.
-    async warm(statements) {
+    // Runs each [statement, params] pair once on a scratch store so the browser compiles its code paths.
+    async warm(entries) {
       guard(() => {
         const db = new RelateDb()
-        for (const statement of statements) {
-          try {
-            execute(db, statement)
-          } catch (error) {
-            // A statement that needs parameters still compiled; anything else is a real fault.
-            if (!(error instanceof RelateError && error.message.includes('ParameterMissing'))) throw error
-          }
+        try {
+          for (const [statement, params] of entries) execute(db, statement, params)
+        } finally {
+          db.free()
         }
-        db.free()
       })
     },
     spent() {
