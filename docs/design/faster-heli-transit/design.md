@@ -1,6 +1,6 @@
 # Faster Heli Transit
 
-*Design in progress. Nothing below is approved for planning yet.*
+*Approved for planning. Open questions below are research for `/gbuild:plan`; speed and hover values are tuned in playtest.*
 
 ## Destination
 
@@ -43,9 +43,18 @@ A pilot reaches the next ski start in 60–90 s of hand-flying on a typical 27 k
 | Hand back control in a hover on the site's approach line, ~150 m from the ring and ~30 m above the shelf. | The pilot still flies a short, gradable final, the part ADR 0024 scores. Directly overhead leaves too little skill to grade. 400 m out hands back too much of the trip. The exact values are tuned in playtest against `landingLimits`. |
 | Autopilot is unavailable when there is no next start, and the HUD says why. | Covers a tour with every course done, or being parked at the objective's drop. A hint such as "Pick a run on the map" points to the fix. Silently picking the nearest unskied drop was rejected because it would fly somewhere the pilot didn't choose. |
 | Record the change as ADR 0026 (`REFINES` ADR 0024), and update the heli-ski-tour design and `docs/gameplay.md`. | The earlier design rejected both a sprint and automatic flight, so the reversal needs a durable record. ADR 0024's contact and tour-record contract is unchanged, which makes this a refinement. |
+| While engaged, the HUD shows "Autopilot → <site> · <time remaining>", and the planned valley route is drawn on the map and minimap. | The pilot can see where they're being taken and why the route bends, which makes the valley route readable rather than baffling. Draw it through `src/flight-guidance.js` and the existing map canvas. A banner with no route was rejected because a winding path would look like a fault. |
+| Autopilot use isn't recorded. | It's a convenience. Tour records, landing grades, landing bests and ski scores stay unchanged. Because the pilot always flies the final, landing grades stay comparable without a flag. |
 
-## Open questions
+## Open questions (research for planning)
 
 1. **Research for plan:** a valley-following route planner over the flight ground sampler. Options include a coarse cost grid (say 250 m cells) with A* weighting height above valley floor and climb, smoothed into a spline and flown with a clearance floor. Sub-questions: how long it takes to plan a 40 km leg on a phone, whether to plan once or replan, how to fall back when no valley route exists (climb straight over), and how the hover point joins the site's approach heading.
 2. **Research for plan:** whether terrain mesh refinement and regional texture streaming (`src/flight-terrain.js`, `src/flight-regions.js`) keep up at ~450 m/s, and on low-end graphics profiles.
 3. **Research for plan:** the autopilot controller. It needs to track a valley spline at up to cruise speed through `Flight`'s pitch, bank, yaw and lift inputs. It needs a turn-speed schedule from path curvature, a clean capture of the 150 m / 30 m hover point on the approach heading, and auto take-off from a parked state.
+
+## Verification expectations
+
+- Unit tests for the cruise envelope (`tests/flight-controls.test.js` and a motion test): the new ceiling, relaxed gates, and braking that still stops before landing sites and the park edge at full speed.
+- Route planner tests: a valley route exists between every pickup/base and every drop, keeps the clearance floor, and falls back when needed. Hover capture is checked against each site's approach heading.
+- Run the AGENTS.md tour checks (`helicopter-model`, `helicopter-views`, `flight-controls`, `touchdown`, `heli-ski-tour` tests), plus `tests/adr.test.js` for ADR 0026.
+- Manual checks: time the first leg by hand (aim for 60–90 s) and by autopilot from the parked base. Disengage with each input type, retarget mid-flight, cover the no-target state, and check touch Auto in portrait and landscape on all three views.
