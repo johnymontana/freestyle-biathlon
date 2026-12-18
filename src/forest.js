@@ -3,7 +3,7 @@ import * as T from 'three'
 import { population, forestTypes, distantStands, species } from './botany.js'
 import { branches, distant } from './woodland-material.js'
 
-function silhouette() {
+export function silhouette() {
   const geometry = new T.PlaneGeometry(1, 1, 1, 4)
   const { uv } = geometry.attributes
   const flex = []
@@ -14,7 +14,7 @@ function silhouette() {
 
 // Pack only the current slice of the corridor into the GPU buffers.
 // Each form can be used at most once per plant in this race.
-function batch(scene, geo, mat, capacity, depth) {
+export function batch(scene, geo, mat, capacity, depth) {
   const mesh = new T.InstancedMesh(geo, mat, Math.max(1, capacity))
   mesh.setColorAt(0, new T.Color())
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)

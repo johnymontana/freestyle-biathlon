@@ -31,27 +31,37 @@ float fbm(vec2 p){
  return .53*valueNoise(p)+.27*valueNoise(p*2.11)+.14*valueNoise(p*4.39)+.06*valueNoise(p*8.17);
 }
 `
-function terrainMaterial(course, assets) {
+export function classMap(origin, land) {
   const size = 1024
-  const { origin } = assets
   const pixels = new Uint8Array(size * size * 2)
-  for (let r = 0; r < size; r++)
-    for (let c = 0; c < size; c++) {
-      const type = cover(course.grid, origin.x + c * 10 + 5, origin.y + r * 10 + 5)
-      const i = (r * size + c) * 2
-      pixels[i] = type === 1 ? 255 : 0
-      pixels[i + 1] = type === 3 ? 255 : 0
-    }
+  let row = 0
   const classes = texture(pixels, size, T.RGFormat)
-  const material = new T.ShaderMaterial({
+  function fill(rows = size) {
+    const end = Math.min(row + rows, size)
+    for (let r = row; r < end; r++)
+      for (let c = 0; c < size; c++) {
+        const type = land(origin.x + c * 10 + 5, origin.y + r * 10 + 5)
+        const i = (r * size + c) * 2
+        pixels[i] = type === 1 ? 255 : 0
+        pixels[i + 1] = type === 3 ? 255 : 0
+      }
+    row = end
+    return row === size
+  }
+  return { classes, fill }
+}
+
+export function terrainMaterial(assets) {
+  return new T.ShaderMaterial({
     uniforms: {
       ...assets.air,
       sun: { value: sunVector },
       pattern: { value: pattern },
-      classes: { value: classes },
-      origin: { value: origin },
-      ortho: { value: assets.photo },
-      irradiance: { value: assets.light },
+      coverage: { value: assets.photo ? 1 : 0 },
+      classes: { value: assets.classes ?? null },
+      origin: { value: assets.origin ?? new T.Vector2() },
+      ortho: { value: assets.photo ?? null },
+      irradiance: { value: assets.light ?? null },
       cliffMap: { value: assets.cliff },
       slateMap: { value: assets.slate },
       driftMap: { value: assets.drift },
@@ -68,6 +78,7 @@ function terrainMaterial(course, assets) {
     varying vec3 pos, norm;
     varying vec4 land;
     uniform vec3 sun;
+    uniform float coverage;
     uniform vec2 origin;
     uniform sampler2D classes, ortho, irradiance, cliffMap, driftMap, slateMap;
     ${noise}
@@ -85,7 +96,7 @@ function terrainMaterial(course, assets) {
       view/=dist;
       vec2 mapping=(pos.xz-origin)/10240.;
       vec2 edge=abs(mapping-.5);
-      float local=1.-smoothstep(.394,.499,max(edge.x,edge.y));
+      float local=coverage*(1.-smoothstep(.394,.499,max(edge.x,edge.y)));
       vec3 relief=texture2D(irradiance,mapping).rgb;
       float aspect=clamp(n.y,0.,1.);
       float level=mix(aspect,relief.b,local*.83);
@@ -153,11 +164,6 @@ function terrainMaterial(course, assets) {
     }
 `,
   })
-  material.addEventListener('dispose', () => {
-    classes.dispose()
-    assets.release()
-  })
-  return material
 }
 
 // Carve only a narrow seam under the race mesh. Rendering both unmodified
@@ -198,8 +204,14 @@ export function landscape(scene, course, assets, survey = false) {
   assets.air = airUniforms(course, survey)
   const sky = skyDome(assets.air)
   scene.add(sky)
-  const mat = terrainMaterial(course, assets),
-    carve = clearance(course),
+  const mask = classMap(assets.origin, (x, z) => cover(course.grid, x, z))
+  mask.fill()
+  const mat = terrainMaterial({ ...assets, classes: mask.classes })
+  mat.addEventListener('dispose', () => {
+    mask.classes.dispose()
+    assets.release()
+  })
+  const carve = clearance(course),
     grid = course.grid
   const xs = course.pts.map((p) => p.x),
     zs = course.pts.map((p) => p.z)
