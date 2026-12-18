@@ -4,6 +4,7 @@ import { join, relative, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { RelateError, isWasmTrap, loadEngine, rows, run, script } from '../scripts/relate/engine.mjs'
+import { sample } from '../src/relate/execute.js'
 import { KINDS, statement } from '../src/relate/statements/index.js'
 
 const { RelateDb } = await loadEngine()
@@ -146,4 +147,11 @@ test('a trapped engine resolves later calls with null and the caller continues',
   assert.equal(await heat(), 'fallback')
   assert.equal(failures, 1)
   assert.equal(engine.create(), null)
+})
+
+test('sample returns n samples and calls fn n + warm times with the index', () => {
+  const calls = []
+  const samples = sample((i) => calls.push(i), 5, 3)
+  assert.equal(samples.length, 5)
+  assert.deepEqual(calls, [0, 1, 2, 3, 4, 5, 6, 7])
 })
