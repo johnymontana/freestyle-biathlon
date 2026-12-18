@@ -38,9 +38,12 @@ test('a route from every base and pickup reaches every drop above the clearance 
         const a = route.points[k - 1],
           b = route.points[k]
         assert.ok(flat(a, b) <= 50 + 1e-6)
-        length += Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)
+        length += flat(a, b)
+        assert.ok(route.along[k] >= route.along[k - 1])
       }
-      near(route.length, length)
+      assert.equal(route.along[0], 0)
+      assert.equal(route.along.length, route.points.length)
+      near(route.along.at(-1), length)
       cruiseFloor(route)
     }
   }

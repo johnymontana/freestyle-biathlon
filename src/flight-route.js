@@ -28,27 +28,70 @@ function hoverFor(ground, { x, z, heading }) {
   }
 }
 
-// Minimum over a (2r + 1)² window, one axis at a time.
-function valleyFloor(heights, w, h) {
-  const rows = new Float64Array(w * h),
-    out = new Float64Array(w * h)
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
+// Minimum over a window of FLOOR_RADIUS cells either side along one axis.
+// `step` strides along the axis; `lines` runs of `span` cells start `lineStep` apart.
+function minAlong(src, w, h, step, span, lines, lineStep) {
+  const out = new Float64Array(w * h)
+  for (let line = 0; line < lines; line++) {
+    for (let i = 0; i < span; i++) {
       let low = Infinity
-      for (let k = Math.max(0, i - FLOOR_RADIUS); k <= Math.min(w - 1, i + FLOOR_RADIUS); k++)
-        low = Math.min(low, heights[j * w + k])
-      rows[j * w + i] = low
-    }
-  }
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
-      let low = Infinity
-      for (let k = Math.max(0, j - FLOOR_RADIUS); k <= Math.min(h - 1, j + FLOOR_RADIUS); k++)
-        low = Math.min(low, rows[k * w + i])
-      out[j * w + i] = low
+      for (let k = Math.max(0, i - FLOOR_RADIUS); k <= Math.min(span - 1, i + FLOOR_RADIUS); k++)
+        low = Math.min(low, src[line * lineStep + k * step])
+      out[line * lineStep + i * step] = low
     }
   }
   return out
+}
+
+// Minimum over a (2r + 1)² window, one axis at a time.
+function valleyFloor(heights, w, h) {
+  return minAlong(minAlong(heights, w, h, 1, w, h, w), w, h, w, h, w, 1)
+}
+
+// Ground heights at the centres of a CELL grid covering [x0, x0 + w*CELL) by [z0, z0 + h*CELL).
+function sampleGrid(ground, x0, z0, w, h) {
+  const heights = new Float64Array(w * h)
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++)
+      heights[j * w + i] = ground.height(x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL)
+  return heights
+}
+
+// Binary min-heap of cells keyed on f.
+function minHeap() {
+  const heap = []
+  return {
+    get size() {
+      return heap.length
+    },
+    push(f, n) {
+      let k = heap.push([f, n]) - 1
+      while (k > 0) {
+        const up = (k - 1) >> 1
+        if (heap[up][0] <= f) break
+        ;[heap[k], heap[up]] = [heap[up], heap[k]]
+        k = up
+      }
+    },
+    pop() {
+      const top = heap[0],
+        last = heap.pop()
+      if (heap.length) {
+        heap[0] = last
+        for (let k = 0; ;) {
+          const l = 2 * k + 1,
+            r = l + 1
+          let m = k
+          if (l < heap.length && heap[l][0] < heap[m][0]) m = l
+          if (r < heap.length && heap[r][0] < heap[m][0]) m = r
+          if (m === k) break
+          ;[heap[k], heap[m]] = [heap[m], heap[k]]
+          k = m
+        }
+      }
+      return top[1]
+    },
+  }
 }
 
 // A* over a coarse grid that prefers low ground. Returns cell centres from
@@ -58,10 +101,7 @@ function search(ground, start, goal) {
     z0 = Math.min(start.z, goal.z) - MARGIN
   const w = Math.ceil((Math.max(start.x, goal.x) + MARGIN - x0) / CELL),
     h = Math.ceil((Math.max(start.z, goal.z) + MARGIN - z0) / CELL)
-  const heights = new Float64Array(w * h)
-  for (let j = 0; j < h; j++)
-    for (let i = 0; i < w; i++)
-      heights[j * w + i] = ground.height(x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL)
+  const heights = sampleGrid(ground, x0, z0, w, h)
   const floor = valleyFloor(heights, w, h)
   const cell = (p) => Math.floor((p.z - z0) / CELL) * w + Math.floor((p.x - x0) / CELL)
   const from = cell(start),
@@ -72,38 +112,11 @@ function search(ground, start, goal) {
   const cost = new Float64Array(w * h).fill(Infinity),
     parent = new Int32Array(w * h).fill(-1),
     closed = new Uint8Array(w * h)
-  const heap = [] // [f, cell] pairs, a binary min-heap on f
-  const push = (f, n) => {
-    let k = heap.push([f, n]) - 1
-    while (k > 0) {
-      const up = (k - 1) >> 1
-      if (heap[up][0] <= f) break
-      ;[heap[k], heap[up]] = [heap[up], heap[k]]
-      k = up
-    }
-  }
-  const pop = () => {
-    const top = heap[0],
-      last = heap.pop()
-    if (heap.length) {
-      heap[0] = last
-      for (let k = 0; ;) {
-        const l = 2 * k + 1,
-          r = l + 1
-        let m = k
-        if (l < heap.length && heap[l][0] < heap[m][0]) m = l
-        if (r < heap.length && heap[r][0] < heap[m][0]) m = r
-        if (m === k) break
-        ;[heap[k], heap[m]] = [heap[m], heap[k]]
-        k = m
-      }
-    }
-    return top[1]
-  }
+  const heap = minHeap()
   cost[from] = 0
-  push(0, from)
-  while (heap.length) {
-    const n = pop()
+  heap.push(0, from)
+  while (heap.size) {
+    const n = heap.pop()
     if (closed[n]) continue
     if (n === to) {
       const path = []
@@ -128,7 +141,7 @@ function search(ground, start, goal) {
       if (g >= cost[m] || f > limit) continue
       cost[m] = g
       parent[m] = n
-      push(f, m)
+      heap.push(f, m)
     }
   }
   return null
@@ -199,11 +212,8 @@ export function planRoute(ground, from, site) {
   const cells = search(ground, from, entry)
   const path = cells ? smooth([from, ...cells.slice(1, -1), entry]) : [from, entry]
   const points = profile(ground, [...path, hover], hover)
-  let length = 0
-  for (let k = 1; k < points.length; k++) {
-    const a = points[k - 1],
-      b = points[k]
-    length += Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)
-  }
-  return { points, hover, length }
+  const along = [0]
+  for (let k = 1; k < points.length; k++)
+    along.push(along[k - 1] + Math.hypot(points[k].x - points[k - 1].x, points[k].z - points[k - 1].z))
+  return { points, hover, along }
 }
