@@ -13,6 +13,10 @@ const y = ground.height(x, z)
 const degree = Math.PI / 180
 const near = (a, b, tolerance = 1e-8) => assert.ok(Math.abs(a - b) < tolerance, a + ' vs ' + b)
 
+function minimumGap({ skidGap, mainGap, tailGap, bellyGap }) {
+  return Math.min(skidGap, mainGap, tailGap, bellyGap)
+}
+
 function start(pose, surface = ground) {
   const flight = new Flight(
     {
@@ -29,8 +33,7 @@ function start(pose, surface = ground) {
 // without changing the velocity or attitude being tested.
 function touch(pose, surface = ground, target) {
   const point = { x, y, z, vy: -0.3, ...pose }
-  const foot = surface.footprint(point)
-  point.y -= Math.min(foot.skidGap, foot.mainGap, foot.tailGap, foot.bellyGap)
+  point.y -= minimumGap(surface.footprint(point))
   const contact = start({ ...point, y: point.y + 0.01 }, surface)
   contact.flight.target = target
   const before = contact.flight.pose()
@@ -357,7 +360,7 @@ test('a remote rotor strike recovers above the impact with clearance over the ri
     assert.equal(fix.vy, 0)
     for (let d = 0; d <= 60; d += 4) {
       const foot = ground.footprint({ ...fix, z: fix.z - d })
-      assert.ok(Math.min(foot.skidGap, foot.bellyGap, foot.mainGap, foot.tailGap) >= 20)
+      assert.ok(minimumGap(foot) >= 20)
     }
     assert.deepEqual(fly(contact, 1, {}, hz), [])
   }
