@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { arrow, flightGuide, runNumber } from './atlas.js'
 import { sites } from './flight-sites.js'
-import { compass } from './helicopter-views.js'
+import { compass } from './compass.js'
 import { clamp, lines } from './geo.js'
 import { landingLimits } from './touchdown.js'
 import './flight-guidance.css'
@@ -206,14 +206,14 @@ function overlay(c, camera, view, contact, guide, display) {
     )
     arrow(c, middle - navWidth / 2 + 15, top + row * 1.5 + 3, turn, lime, 9)
     text(
-      distance(guide.distance) + '  ·  Bearing ' + compass(bearing),
+      distance(guide.distance) + '  ·  Bearing ' + compass(bearing, 3),
       middle + 11,
       top + row * 1.5 + 3,
       navWidth - 25,
     )
   }
   text(
-    'Nose ' + compass(flight.heading) + '  ·  Track ' + (r.speed ? compass(flight.track) : '—'),
+    'Nose ' + compass(flight.heading, 3) + '  ·  Track ' + (r.speed ? compass(flight.track, 3) : '—'),
     middle,
     top + row * 2.5 + 3,
     navWidth,

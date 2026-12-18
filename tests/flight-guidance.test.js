@@ -21,7 +21,8 @@ const vite = await createServer({
   optimizeDeps: { noDiscovery: true },
 })
 const { flightGuidance, autopilotStatus, flightLesson } = await vite.ssrLoadModule('/src/flight-guidance.js')
-const { helicopterViews, compass } = await vite.ssrLoadModule('/src/helicopter-views.js')
+const { helicopterViews } = await vite.ssrLoadModule('/src/helicopter-views.js')
+const { compass } = await vite.ssrLoadModule('/src/compass.js')
 await vite.close()
 const ground = flightGround(grid)
 const target = 'logan-pass'
@@ -194,7 +195,7 @@ test('bearing and warnings survive a turn away, an obstructed marker and retarge
   assert.equal(next.bearing, flightGuide(flight, 'rising-wolf').bearing)
   assert.equal(maps.at(-1).bearing, next.bearing)
   assert.match(read(), /◎ 13 Rising Wolf/)
-  assert.ok(read().includes(compass(next.bearing)))
+  assert.ok(read().includes(compass(next.bearing, 3)))
   park.visible = () => true
   draw({ target: 'rising-wolf', completed: new Set(['hidden-lake']) })
   assert.match(read(), /○ 01 \/ 02✓  Hidden Lake Overlook/)

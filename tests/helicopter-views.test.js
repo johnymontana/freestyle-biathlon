@@ -15,7 +15,8 @@ const vite = await createServer({
   server: { middlewareMode: true, ws: false, watch: null },
   optimizeDeps: { noDiscovery: true },
 })
-const { helicopterViews, compass } = await vite.ssrLoadModule('/src/helicopter-views.js')
+const { helicopterViews } = await vite.ssrLoadModule('/src/helicopter-views.js')
+const { compass } = await vite.ssrLoadModule('/src/compass.js')
 await vite.close()
 
 const ground = flightGround(grid)
@@ -155,7 +156,7 @@ test('cockpit attitude, compass, ground speed and vertical readings use the supp
     'ALTITUDE',
     Math.round(flight.altitude) + ' m',
   ])
-  assert.equal(compass(-0.0001), '000°')
+  assert.equal(compass(-0.0001, 3), '000°')
 })
 
 for (const [name, pose] of [
