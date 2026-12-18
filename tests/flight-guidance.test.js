@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Group, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { Box2, Group, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { createServer } from 'vite'
 import { Atlas, flightGuide } from '../src/atlas.js'
 import { flightGround } from '../src/flight-ground.js'
@@ -27,7 +27,7 @@ const target = 'logan-pass'
 const drop = dropFor(target)
 const y = ground.height(drop.x, drop.z)
 
-async function mount(t, pose, w = 1280, h = 720) {
+async function mount(t, pose, w = 1280, h = 720, coarse = false) {
   const labels = [],
     arrows = [],
     panels = [],
@@ -36,9 +36,16 @@ async function mount(t, pose, w = 1280, h = 720) {
     miniLabels = [],
     nodes = new Set()
   const mapWidth = Math.min(180, Math.max(76, Math.min(w * 0.17, h * 0.3)))
-  const grips =
-    w > 680 ? 0 : Math.max(94, Math.min(w * 0.29, Math.min(142, Math.max(90, Math.min(w, h) * 0.24)) * 1.16))
+  // Match touch.css at the largest stick setting, including wide touch screens.
+  const touch = coarse || w <= 680
+  const pad = Math.min(w * 0.29, Math.min(142, Math.max(90, Math.min(w, h) * 0.24)) * 1.16)
+  const grips = touch ? Math.max(w > h ? 0 : 94, pad) : 0
   const bottom = h * 0.96 - grips
+  const width = 2 * Math.max(58, Math.min(w * 0.12, 84)) + 6
+  const actions =
+    w > h
+      ? { left: w - 58 - width, right: w - 58, top: 8, bottom: 52, width }
+      : { left: w / 2 - 42, right: w / 2 + 42, top: bottom, bottom: bottom + grips, width: 84 }
   function element() {
     const canvas = {
       clientWidth: w,
@@ -91,7 +98,13 @@ async function mount(t, pose, w = 1280, h = 720) {
     append(...items) {
       items.forEach((item) => nodes.add(item))
     },
-    querySelector: () => ({ getBoundingClientRect: () => ({ top: bottom, height: grips }) }),
+    querySelector(selector) {
+      if (!touch) return null
+      return {
+        getBoundingClientRect: () =>
+          selector === '.flightGrips > div' ? actions : { top: bottom, height: grips },
+      }
+    },
   }
   const atlas = {
     places: [],
@@ -102,7 +115,8 @@ async function mount(t, pose, w = 1280, h = 720) {
     anchor: ({ xy: [x, z] }) => new Vector3(x, ground.height(x, z), z),
     visible: () => true,
   }
-  const views = helicopterViews(new Scene(), await library('helicopter'), ground)
+  const model = await library('helicopter')
+  const views = helicopterViews(new Scene(), model, ground)
   const camera = new PerspectiveCamera(58, w / h, 0.16, 35000)
   const flight = new Flight(ground, pose)
   const contact = new Touchdown(flight)
@@ -118,6 +132,7 @@ async function mount(t, pose, w = 1280, h = 720) {
     return hud.draw(camera, views, contact, { target, ...options })
   }
   const read = () => labels.map((l) => l.text).join('\n')
+  const layout = touch ? { bottom, actions, pad, screen: model.getObjectByName('InstrumentPanel') } : null
   return {
     draw,
     read,
@@ -132,7 +147,7 @@ async function mount(t, pose, w = 1280, h = 720) {
     panels,
     arrows,
     arcs,
-    bottom,
+    layout,
   }
 }
 
@@ -249,20 +264,19 @@ test('water, viewpoints and passes have separate anchors, symbols and collision 
   assert.doesNotMatch(read(), /≈|●|◇/)
 })
 
-for (const [w, h] of [
-  [320, 568],
-  [480, 320],
-  [568, 320],
+for (const [w, h, coarse] of [
+  [320, 568, true],
+  [480, 320, false],
+  [568, 320, false],
+  [844, 390, true],
 ]) {
   test(
     'all three cameras keep sideways drift and touchdown cues clear of both thumbs at ' + w + '×' + h,
     async (t) => {
-      const { draw, read, contact, flight, views, arrows, panels, arcs, bottom } = await mount(
-        t,
-        { x: drop.x, z: drop.z + 2.4, y: y + 6, heading: 0, vx: 3.1, vy: -0.8 },
-        w,
-        h,
-      )
+      const pose = { x: drop.x, z: drop.z + 2.4, y: y + 6, heading: 0, vx: 3.1, vy: -0.8 }
+      const fixture = await mount(t, pose, w, h, coarse)
+      const { draw, read, contact, flight, views, arrows, panels, arcs, camera } = fixture
+      const { bottom, actions, pad, screen } = fixture.layout
       flight.terrainWarning = true
       const before = flight.pose()
       for (const view of ['chase', 'cockpit', 'downward']) {
@@ -281,16 +295,34 @@ for (const [w, h] of [
         assert.match(read(), /Edge 8.0 m/)
         assert.ok(arcs.length)
         assert.ok(arrows.some((a) => a.angle === Math.PI / 2))
+        if (view === 'cockpit') {
+          // The 154 px horizon radius on the 1020 px display spans 0.154 m.
+          const horizon = new Box2()
+          for (const x of [-0.154, 0.154])
+            for (const y of [-0.154, 0.154]) {
+              const p = screen.localToWorld(new Vector3(x, y, 0)).project(camera)
+              horizon.expandByPoint({ x: (w * (1 + p.x)) / 2, y: (h * (1 - p.y)) / 2 })
+            }
+          if (w === 568) assert.ok(horizon.containsPoint({ x: 284, y: 244 }))
+          if (w === 844) assert.ok(horizon.containsPoint({ x: 422, y: 297 }))
+          assert.ok(horizon.min.x > w * 0.04 + pad && horizon.max.x < w * 0.96 - pad)
+          // Both actions occupy this strip beside Pause, or the portrait stack below the panel.
+          assert.ok(horizon.min.y > actions.bottom || horizon.max.y < actions.top)
+        }
         if (view === 'downward')
           assert.ok(arrows.some((a) => a.x > w / 2 && a.y === h / 2 && a.angle === Math.PI / 2))
+        const occupied = [
+          { x: actions.left, y: actions.top, width: actions.width, height: actions.bottom - actions.top },
+        ]
         for (const p of panels) {
           assert.ok(p.x >= 0 && p.x + p.width <= w)
           assert.ok(p.y + p.height < bottom, JSON.stringify(p))
-          for (const q of panels.slice(0, panels.indexOf(p)))
+          for (const q of occupied)
             assert.ok(
               p.x + p.width <= q.x || p.x >= q.x + q.width || p.y + p.height <= q.y || p.y >= q.y + q.height,
               JSON.stringify([p, q]),
             )
+          occupied.push(p)
         }
         views.cycle()
       }

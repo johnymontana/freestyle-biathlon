@@ -153,8 +153,14 @@ function overlay(c, camera, view, contact, guide, display) {
   c.textAlign = 'center'
   c.textBaseline = 'middle'
   c.lineCap = 'round'
-  const navWidth = Math.min(16 * font, pause.left - map.right - 12)
-  const middle = clamp(w / 2, map.right + navWidth / 2 + 6, pause.left - navWidth / 2 - 6)
+  let navEnd = pause.left
+  const actions = display.actions
+  if (actions?.width && actions.top < pause.bottom) {
+    occupied.push(actions)
+    navEnd = actions.left
+  }
+  const navWidth = Math.min(16 * font, navEnd - map.right - 12)
+  const middle = clamp(w / 2, map.right + navWidth / 2 + 6, navEnd - navWidth / 2 - 6)
   panel(middle, top, navWidth, row * 3 + 6)
   text(
     '◎ ' + run(target) + ' ' + courses.get(target).name,
@@ -431,6 +437,7 @@ export function flightGuidance(host, atlas, park) {
         places: atlas.places,
         map: map.getBoundingClientRect(),
         pause: pause.getBoundingClientRect(),
+        actions: host.querySelector('.flightGrips > div')?.getBoundingClientRect(),
         bottom,
       })
       return panel
