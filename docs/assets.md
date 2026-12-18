@@ -38,6 +38,7 @@ From the project root, with Bash, GDAL 3, curl, gzip, cwebp and Node installed, 
 
 ```sh
 bash scripts/terrain.sh
+node scripts/crests.mjs
 node scripts/surfaces.mjs
 pnpm test
 pnpm build
@@ -47,6 +48,21 @@ pnpm offline
 GDAL projects to NAD83 / UTM zone 12N (EPSG 26912), with eastings 224000–344000 and northings 5332000–5444000. Bilinear resampling and rounding to metres produce a 12000 × 11200 grid at 10 m spacing. The build rejects missing data and checks all boundary vertices against this footprint. The web archive stores five 10 m insets covering the centerlines of all 13 runs, plus an area-averaged 40 m grid everywhere. Inset edges blend over 120 m. The terrain atlas shades the DEM locally and draws 20 m contours in high-detail areas and 100 m index contours. The game uses a 2 m sampling interval along each line, a triangular smoothing window extending 40 m on either side, and separately sampled forest paths. The archive contains no live snow-depth measurements.
 
 To rebuild the winter surfaces alone, run `node scripts/surfaces.mjs` with `terrain/Glacier-10m.tif` in place. An optional first argument sets the source cache directory. With a cache directory specified, pass `scans` or `regions` as a second argument to limit the work. Region centers and the sunlight direction are shared with the renderer in `src/surface-regions.js`. Regular web and offline builds reuse the processed files in `src/assets/surfaces`.
+
+### Rebuild the ridge detail
+
+Run `node scripts/crests.mjs` with GDAL 3 and Node from the repository root. The optional first argument overrides `terrain/Glacier-10m.tif`. The shipped inputs have these SHA-256 digests.
+
+| Input | SHA-256 |
+| --- | --- |
+| 10 m EPSG 26912 mosaic from `scripts/terrain.sh` | `e7c4e9c3d6389ceafe24f3a5f160c18ac9b05d3bae2df886144031c3dd6bc6b6` |
+| `src/assets/geo/glacier.bin` | `8982f3bcf8b724d4db2609ab1879c426fdaf69c14819d223df5b8993a71b9ac8` |
+
+The [selector](../scripts/crests.mjs) samples the same USGS and Mapzen mosaic described above, including the Canadian margin. It looks 1–16 km in every half-degree direction from five equally spaced stations along each course, 2 m above the line. It halves cell widths along visible ridges and their immediate neighbors when the projected vertical error exceeds 2 or 5 pixels respectively. The two budgets assume a 60° vertical field of view at 1080 or 720 pixels high. They allow up to 20,000 or 12,000 extra triangles per course before edge stitching.
+
+Each gzip file in [src/assets/geo/crests](../src/assets/geo/crests/) contains both plans for one permanent course ID. The `CRS1` header gives two little-endian 16-bit counts. Each cell uses two 16-bit coordinates in 10 m units and three bytes for the parent, full and compact steps in metres. Zero skips that cell at that detail level. Each height override uses a 32-bit lattice address (`x/10 + 16384 × z/10`) and a 16-bit elevation in quarter metres. Unchanged heights come from the original archive. The renderer selects a plan when opening the scene and keeps it through camera changes and replay seeks. These files do not affect the playable surface or the atlas.
+
+Regenerate after changing the raster, routes or patch layout. Run `node --test tests/scenery-skyline.test.js tests/scenery-parity.test.js` to check triangle budgets, skyline error against the 10 m reference, summit projection, edge continuity and gameplay fingerprints.
 
 ## Verify the course search
 

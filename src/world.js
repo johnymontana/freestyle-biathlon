@@ -994,7 +994,10 @@ export class World {
     this.camera.updateProjectionMatrix()
   }
   async load(race) {
-    const [[sky, needles, stands], assets] = await Promise.all([this.textures, materials(race.course.region)])
+    const [[sky, needles, stands], assets] = await Promise.all([
+      this.textures,
+      materials(race.course, this.quality),
+    ])
     this.dispose()
     this.assets = assets
     const scene = (this.scene = new T.Scene())
@@ -1041,6 +1044,7 @@ export class World {
   dispose() {
     if (!this.scene) return
     releaseObjects(this.scene)
+    this.skyline.clear()
     this.specimen = null
     this.assets = this.detail = this.scene = this.woodland = this.contact = this.raceObjects = null
     this.player = this.props = this.powder = this.sky = this.race = null

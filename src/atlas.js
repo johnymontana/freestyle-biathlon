@@ -81,7 +81,8 @@ function forks(c, xy, course, width) {
   }
 }
 export class Atlas {
-  constructor(courses, trails, relief) {
+  constructor(courses, trails, relief, graphics) {
+    this.graphics = graphics
     this.courses = courses
     this.boundary = trails.boundary
     const peaks = trails.peaks
@@ -284,7 +285,7 @@ export class Atlas {
       this.profile()
       Promise.all([
         import('./survey.js'),
-        import('./materials.js').then((m) => m.materials(this.line.region)),
+        import('./materials.js').then((m) => m.materials(this.line, this.graphics.detail)),
       ])
         .then(([{ Survey }, assets]) => {
           if (!this.is3D || request !== this.request) {

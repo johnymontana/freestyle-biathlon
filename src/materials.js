@@ -1,10 +1,28 @@
 import * as T from 'three'
 import { airGLSL } from './atmosphere.js'
 import { regions } from './surface-regions.js'
+import { unpackCrests } from './crests.js'
 
 // URL imports also let the standalone build embed all of the materials.
 // The served version fetches only the current region's two data textures.
 const urls = import.meta.glob('./assets/surfaces/*.webp', { eager: true, query: '?url', import: 'default' })
+const ridges = import.meta.glob('./assets/geo/crests/*.bin', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
+async function loadCrests(id, profile) {
+  const url = ridges['./assets/geo/crests/' + id + '.bin']
+  if (!url) return null
+  try {
+    const response = await fetch(url)
+    const body = response.body.pipeThrough(new DecompressionStream('gzip'))
+    return unpackCrests(await new Response(body).arrayBuffer(), profile.pixels < 1920 * 1080)
+  } catch (error) {
+    console.warn('Using the base mountain grid', error)
+    return null
+  }
+}
 const loader = new T.TextureLoader()
 async function texture(name, tile = false) {
   const map = await loader.loadAsync(urls['./assets/surfaces/' + name + '.webp'])
@@ -15,18 +33,21 @@ async function texture(name, tile = false) {
   return map
 }
 let scans
-export async function materials(name) {
+export async function materials(course, profile) {
+  const name = course.region
   scans ??= Promise.all(['snow', 'drift', 'cliff', 'slate'].map((k) => texture(k, true))).catch((e) => {
     scans = null
     throw e
   })
-  const [[snow, drift, cliff, slate], photo, light] = await Promise.all([
+  const [[snow, drift, cliff, slate], photo, light, crests] = await Promise.all([
     scans,
     texture(name),
     texture(name + '-light'),
+    loadCrests(course.id, profile),
   ])
   const [u, v] = regions[name]
   return {
+    crests,
     snow,
     drift,
     cliff,
