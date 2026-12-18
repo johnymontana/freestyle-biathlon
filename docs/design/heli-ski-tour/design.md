@@ -6,6 +6,8 @@ Pilot a helicopter across Glacier National Park, follow the map and on-screen gu
 
 ## Player experience
 
+See [Finding a ski start by air](navigation.md) for the first approach, proposed navigation cues and transfer distances.
+
 The pilot can turn away from the route to explore the entire park. The map shows the aircraft, the skiable lines, the current destination, peaks and points of interest. On-screen guidance must still work when the destination lies behind a ridge or outside the camera view. A flight ends with a landing at the intended drop zone. Crossing a marker at altitude cannot start a race.
 
 The first destination is **01 Logan Pass**. Its starting gate is at **Hidden Lake Overlook**. A pilot following the place name “Logan Pass” alone would arrive at the finish. **02 Hidden Lake** also starts at the overlook and descends toward the lake. Always show the course number and name next to its landing point. Bind the arrival to the active course ID so a shared location cannot choose the wrong descent.
