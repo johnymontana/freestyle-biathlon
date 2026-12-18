@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { checkFlightCues, gameAssets, workerSource } from './release.mjs'
+import { checkFlightCues, gameAssets, lazyAsset, workerSource } from './release.mjs'
 
 const hash = /-[\w-]{8}(?=\.[a-z0-9]+$)/i
 
@@ -54,7 +54,9 @@ export function checkDist(dir) {
     'credits.txt',
     'LICENSE',
     ...manifest.icons.map((icon) => icon.src.slice(2)),
-  ].sort()
+  ]
+    .filter((file) => !lazyAsset(file))
+    .sort()
   assert.ok(read('sw.js') === workerSource(dir, files), 'Incomplete worker manifest or stale release hash')
   assert.equal(read('LICENSE'), readFileSync('LICENSE', 'utf8'))
   assert.equal(read('credits.txt'), readFileSync('public/credits.txt', 'utf8'))

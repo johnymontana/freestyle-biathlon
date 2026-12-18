@@ -105,3 +105,51 @@ test('only scripts/relate/engine.mjs imports @relate/relate-wasm', () => {
   for (const dir of ['src', 'scripts', 'tests']) walk(join(root, dir))
   assert.deepEqual(offenders, [])
 })
+
+globalThis.__RELATE__ = false
+const { createEngine, enabled, loadRelate } = await import('../src/relate/engine.js')
+
+test('the browser engine stays off without __RELATE__', async () => {
+  assert.equal(enabled, false)
+  assert.equal(await loadRelate(), null)
+})
+
+test('the browser engine runs statements, transactions and timing', async () => {
+  const { isWasmTrap } = await import('@relate/relate-wasm/trap.js')
+  const engine = createEngine({ RelateDb, isWasmTrap })
+  const db = engine.create()
+  await engine.transaction(db, () => engine.call(db, q('CREATE (:Thing {n: $n})'), { n: 3 }))
+  await assert.rejects(
+    engine.transaction(db, () => Promise.reject(new Error('stop'))),
+    /stop/,
+  )
+  assert.deepEqual(await engine.call(db, q('MATCH (t:Thing) RETURN t.n AS n')), [{ n: 3 }])
+  await assert.rejects(engine.call(db, q('NOT CYPHER')), /^Error: test: /)
+  await engine.warm([q('MATCH (t:Thing) RETURN t.n AS n')])
+  assert.ok(engine.spent() > 0)
+  assert.equal(engine.spent(), 0)
+  engine.free(db)
+})
+
+test('a trapped engine resolves later calls with null and the caller continues', async () => {
+  const { isWasmTrap } = await import('@relate/relate-wasm/trap.js')
+  class TrappingDb {
+    setStatementTimeout() {}
+    execute() {
+      throw new WebAssembly.RuntimeError('unreachable')
+    }
+  }
+  const engine = createEngine({ RelateDb: TrappingDb, isWasmTrap })
+  let failures = 0
+  engine.onFailure(() => failures++)
+  const db = engine.create()
+  // Stands in for game code: a missing answer falls back and the heat goes on.
+  async function heat() {
+    const rows = await engine.call(db, q('RETURN 1 AS n'))
+    return rows ?? 'fallback'
+  }
+  assert.equal(await heat(), 'fallback')
+  assert.equal(await heat(), 'fallback')
+  assert.equal(failures, 1)
+  assert.equal(engine.create(), null)
+})

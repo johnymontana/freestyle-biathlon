@@ -27,6 +27,9 @@ for (const region of Object.keys(regions)) {
   for (const layer of layers) gameAssets.push('scenery/' + region + '-' + layer + '.bin')
 }
 
+// Relate loads on demand with ?relate=1, so the service worker leaves it out of the precache.
+export const lazyAsset = (file) => /^assets\/(?:boot|relate_bg)-[\w-]{8}\.(?:js|wasm)$/.test(file)
+
 export function workerSource(dir, files) {
   const worker = readFileSync(new URL('../src/offline-worker.js', import.meta.url), 'utf8')
   const hash = createHash('sha256').update(worker)

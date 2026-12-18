@@ -1,10 +1,11 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { workerSource } from './scripts/release.mjs'
+import { lazyAsset, workerSource } from './scripts/release.mjs'
 import { join, relative, sep } from 'node:path'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
   base: './',
+  define: { __RELATE__: 'true' },
   plugins: [
     {
       name: 'glacier-offline',
@@ -24,6 +25,7 @@ export default defineConfig({
         const files = readdirSync(dir, { recursive: true, withFileTypes: true })
           .filter((f) => f.isFile() && f.name !== 'sw.js')
           .map((f) => relative(dir, join(f.parentPath, f.name)).split(sep).join('/'))
+          .filter((file) => !lazyAsset(file))
           .sort()
         writeFileSync(join(dir, 'sw.js'), workerSource(dir, files))
       },
