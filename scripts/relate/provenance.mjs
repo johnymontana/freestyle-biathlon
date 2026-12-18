@@ -1,12 +1,20 @@
 // Builds the shipped-asset provenance graph in memory and runs the credit checks over it.
 import { readFileSync } from 'node:fs'
 import { gameAssets } from '../release.mjs'
-import { loadEngine, rows, script } from './engine.mjs'
-import { assetsWithoutSource, missingCredits, unusedSources } from '../../src/relate/statements/provenance.js'
+import { loadEngine, rows, run } from './engine.mjs'
+import {
+  assetsWithoutSource,
+  loadAssets,
+  loadAssetSources,
+  loadBuilds,
+  loadCredits,
+  loadSources,
+  missingCredits,
+  unusedSources,
+} from '../../src/relate/statements/provenance.js'
 
 const provenance = JSON.parse(readFileSync(new URL('./provenance.json', import.meta.url), 'utf8'))
 const credits = readFileSync(new URL('../../public/credits.txt', import.meta.url), 'utf8')
-const q = (name, text) => ({ name, text })
 
 const matcher = (pattern) =>
   new RegExp(
@@ -27,42 +35,19 @@ export async function checkProvenance({
   const { RelateDb } = await loadEngine()
   const db = new RelateDb()
   try {
-    script(db, [q('build', "CREATE (:Build {name: 'release'})")])
-    for (const path of assets)
-      script(db, [q('asset', 'MATCH (b:Build) CREATE (:Asset {path: $path})-[:IN_BUILD]->(b)')], { path })
-    for (const { name, licence, thirdParty, credit } of entries.sources) {
-      script(
-        db,
-        [q('source', 'CREATE (:Source {name: $name, licence: $licence, thirdParty: $thirdParty})')],
-        { name, licence, thirdParty },
-      )
-      for (const text of credit)
-        script(
-          db,
-          [
-            q(
-              'credit',
-              'MATCH (s:Source) WHERE s.name = $name CREATE (s)-[:CREDITED_BY]->(:Credit {text: $text})',
-            ),
-          ],
-          { name, text },
-        )
-    }
-    for (const { match, sources } of entries.assets) {
+    run(db, loadBuilds, { builds: [{ name: 'release' }] })
+    run(db, loadAssets, { assets: assets.map((path) => ({ path, build: 'release' })) })
+    run(db, loadSources, { sources: entries.sources })
+    run(db, loadCredits, {
+      credits: entries.sources.flatMap(({ name, credit }) => credit.map((text) => ({ name, text }))),
+    })
+    const pairs = entries.assets.flatMap(({ match, sources }) => {
       const tests = match.map(matcher)
-      for (const path of assets.filter((path) => tests.some((test) => test.test(path))))
-        for (const name of sources)
-          script(
-            db,
-            [
-              q(
-                'from',
-                'MATCH (a:Asset) WHERE a.path = $path MATCH (s:Source) WHERE s.name = $name CREATE (a)-[:FROM]->(s)',
-              ),
-            ],
-            { path, name },
-          )
-    }
+      return assets
+        .filter((path) => tests.some((test) => test.test(path)))
+        .flatMap((path) => sources.map((name) => ({ path, name })))
+    })
+    run(db, loadAssetSources, { pairs })
     return {
       noSource: rows(db, assetsWithoutSource),
       missingCredit: rows(db, missingCredits, { credits: creditsText }),
