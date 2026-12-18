@@ -27,7 +27,7 @@ const target = 'logan-pass'
 const drop = dropFor(target)
 const y = ground.height(drop.x, drop.z)
 
-async function mount(t, pose, w = 1280, h = 720, coarse = false) {
+async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
   const labels = [],
     arrows = [],
     panels = [],
@@ -35,21 +35,34 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false) {
     maps = [],
     miniLabels = [],
     nodes = new Set()
-  const mapWidth = Math.min(180, Math.max(76, Math.min(w * 0.17, h * 0.3)))
-  // Match touch.css at the largest stick setting, including wide touch screens.
-  const touch = coarse || w <= 680
-  const pad = Math.min(w * 0.29, Math.min(142, Math.max(90, Math.min(w, h) * 0.24)) * 1.16)
-  const grips = touch ? Math.max(w > h ? 0 : 94, pad) : 0
-  const bottom = h * 0.96 - grips
-  const width = 2 * Math.max(58, Math.min(w * 0.12, 84)) + 6
-  const actions =
-    w > h
-      ? { left: w - 58 - width, right: w - 58, top: 8, bottom: 52, width }
-      : { left: w / 2 - 42, right: w / 2 + 42, top: bottom, bottom: bottom + grips, width: 84 }
+  let layout, mapWidth
+  function resize(width, height, scale = size) {
+    w = width
+    h = height
+    camera.aspect = w / h
+    mapWidth = Math.min(180, Math.max(76, Math.min(w * 0.17, h * 0.3)))
+    // Match touch.css, including the selected stick scale and centred portrait actions.
+    layout = null
+    if (!coarse && w > 680) return
+    const pad = Math.min(w * 0.29, Math.min(142, Math.max(90, Math.min(w, h) * 0.24)) * scale)
+    const grips = Math.max(w > h ? 0 : 94, pad)
+    const bottom = h * 0.96 - grips
+    const actionWidth = 2 * Math.max(58, Math.min(w * 0.12, 84)) + 6
+    const top = bottom + (grips - 94) / 2
+    const actions =
+      w > h
+        ? { left: w - 58 - actionWidth, right: w - 58, top: 8, bottom: 52, width: actionWidth }
+        : { left: w / 2 - 42, right: w / 2 + 42, top, bottom: top + 94, width: 84 }
+    layout = { bottom, actions, pad, grips }
+  }
   function element() {
     const canvas = {
-      clientWidth: w,
-      clientHeight: h,
+      get clientWidth() {
+        return w
+      },
+      get clientHeight() {
+        return h
+      },
       append() {},
       setAttribute() {},
       remove() {
@@ -99,10 +112,10 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false) {
       items.forEach((item) => nodes.add(item))
     },
     querySelector(selector) {
-      if (!touch) return null
+      if (!layout) return null
       return {
         getBoundingClientRect: () =>
-          selector === '.flightGrips > div' ? actions : { top: bottom, height: grips },
+          selector === '.flightGrips > div' ? layout.actions : { top: layout.bottom, height: layout.grips },
       }
     },
   }
@@ -132,7 +145,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false) {
     return hud.draw(camera, views, contact, { target, ...options })
   }
   const read = () => labels.map((l) => l.text).join('\n')
-  const layout = touch ? { bottom, actions, pad, screen: model.getObjectByName('InstrumentPanel') } : null
+  resize(w, h)
   return {
     draw,
     read,
@@ -147,7 +160,11 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false) {
     panels,
     arrows,
     arcs,
-    layout,
+    get layout() {
+      return layout
+    },
+    resize,
+    screen: model.getObjectByName('InstrumentPanel'),
   }
 }
 
@@ -264,19 +281,21 @@ test('water, viewpoints and passes have separate anchors, symbols and collision 
   assert.doesNotMatch(read(), /≈|●|◇/)
 })
 
-for (const [w, h, coarse] of [
-  [320, 568, true],
-  [480, 320, false],
-  [568, 320, false],
-  [844, 390, true],
+for (const [w, h, coarse, size] of [
+  [320, 568, true, 1.16],
+  [600, 800, true, 1],
+  [768, 1024, true, 1.16],
+  [480, 320, false, 1],
+  [568, 320, false, 1.16],
+  [844, 390, true, 1.16],
 ]) {
   test(
     'all three cameras keep sideways drift and touchdown cues clear of both thumbs at ' + w + '×' + h,
     async (t) => {
       const pose = { x: drop.x, z: drop.z + 2.4, y: y + 6, heading: 0, vx: 3.1, vy: -0.8 }
-      const fixture = await mount(t, pose, w, h, coarse)
-      const { draw, read, contact, flight, views, arrows, panels, arcs, camera } = fixture
-      const { bottom, actions, pad, screen } = fixture.layout
+      const fixture = await mount(t, pose, w, h, coarse, size)
+      const { draw, read, contact, flight, views, arrows, panels, arcs, camera, screen } = fixture
+      const { bottom, actions, pad, grips } = fixture.layout
       flight.terrainWarning = true
       const before = flight.pose()
       for (const view of ['chase', 'cockpit', 'downward']) {
@@ -296,19 +315,32 @@ for (const [w, h, coarse] of [
         assert.ok(arcs.length)
         assert.ok(arrows.some((a) => a.angle === Math.PI / 2))
         if (view === 'cockpit') {
-          // The 154 px horizon radius on the 1020 px display spans 0.154 m.
-          const horizon = new Box2()
-          for (const x of [-0.154, 0.154])
-            for (const y of [-0.154, 0.154]) {
-              const p = screen.localToWorld(new Vector3(x, y, 0)).project(camera)
-              horizon.expandByPoint({ x: (w * (1 + p.x)) / 2, y: (h * (1 - p.y)) / 2 })
-            }
+          // Canvas pixels on the 1.02 × 0.36 m screen, including the full 314 px value width.
+          function bounds(left, top, right, base) {
+            const box = new Box2()
+            for (const x of [left, right])
+              for (const y of [top, base]) {
+                const point = new Vector3((x - 510) / 1000, (180 - y) / 1000, 0)
+                const p = screen.localToWorld(point).project(camera)
+                assert.ok(Math.abs(p.z) <= 1)
+                box.expandByPoint({ x: (w * (1 + p.x)) / 2, y: (h * (1 - p.y)) / 2 })
+              }
+            return box
+          }
+          const horizon = bounds(356, 26, 664, 334)
+          const vertical = bounds(10, 240, 324, 360)
+          const altitude = bounds(696, 240, 1010, 360)
           if (w === 568) assert.ok(horizon.containsPoint({ x: 284, y: 244 }))
           if (w === 844) assert.ok(horizon.containsPoint({ x: 422, y: 297 }))
-          assert.ok(horizon.min.x > w * 0.04 + pad && horizon.max.x < w * 0.96 - pad)
-          // Both actions occupy this strip beside Pause, or the portrait stack below the panel.
-          assert.ok(horizon.min.y > actions.bottom || horizon.max.y < actions.top)
-        }
+          const sticksTop = bottom + (grips - pad) / 2
+          for (const { min, max } of [horizon, vertical, altitude]) {
+            assert.ok(min.x >= 0 && max.x <= w && min.y >= 0 && max.y <= h)
+            assert.ok(max.y < sticksTop || (min.x > w * 0.04 + pad && max.x < w * 0.96 - pad))
+            // Cruise and Camera share this strip above the panel or this stack below it.
+            assert.ok(min.y > actions.bottom || max.y < actions.top)
+          }
+          if (w <= h) assert.ok(bounds(0, 0, 1020, 360).max.y < bottom)
+        } else assert.ok(!camera.view?.enabled)
         if (view === 'downward')
           assert.ok(arrows.some((a) => a.x > w / 2 && a.y === h / 2 && a.angle === Math.PI / 2))
         const occupied = [
@@ -329,6 +361,27 @@ for (const [w, h, coarse] of [
     },
   )
 }
+
+test('cockpit framing follows stick size and clears on rotation or with hidden controls', async (t) => {
+  const { draw, views, camera, resize } = await mount(t, { ...drop, y }, 600, 800, true)
+  views.cycle()
+  draw()
+  assert.ok(camera.view?.enabled)
+  const regular = camera.view.offsetY
+  resize(600, 800, 1.16)
+  draw()
+  assert.ok(camera.view.offsetY > regular)
+  resize(800, 600)
+  draw()
+  assert.ok(!camera.view?.enabled)
+  resize(600, 800)
+  draw()
+  assert.equal(camera.view.offsetY, regular)
+  const desktop = await mount(t, { ...drop, y }, 768, 1024)
+  desktop.views.cycle()
+  desktop.draw()
+  assert.ok(!desktop.camera.view?.enabled)
+})
 
 test('a drop preview frames the aircraft and ski line, then returns to the live camera', async (t) => {
   const catalog = lines.map((l) => makeCourse(grid, l.id))

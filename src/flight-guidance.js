@@ -400,9 +400,11 @@ export function flightGuidance(host, atlas, park) {
     draw(camera, views, contact, { target, completed, names = true, event, dt = 1 / 60, lesson, drop }) {
       const flight = contact.flight
       const guide = flightGuide(flight, target)
-      const panel = views.frame(camera, flight, guide.bearing)
       const w = canvas.clientWidth,
         h = canvas.clientHeight
+      const grips = host.querySelector('.flightGrips')?.getBoundingClientRect()
+      const bottom = grips?.height ? grips.top - 8 : h - 8
+      const panel = views.frame(camera, flight, guide.bearing, grips?.height && w <= h ? bottom / h : 1)
       if (!w || !h) return panel
       const scale = Math.min(2, window.devicePixelRatio || 1)
       if (canvas.width !== Math.round(w * scale)) canvas.width = Math.round(w * scale)
@@ -413,8 +415,6 @@ export function flightGuidance(host, atlas, park) {
         previewDrop(c, camera, park, flight, drop)
         return panel
       }
-      const grips = host.querySelector('.flightGrips')?.getBoundingClientRect()
-      const bottom = grips?.height ? grips.top - 8 : h - 8
       if (event?.type === 'impact') {
         impact = 'Impact · ' + event.reason
         remaining = 3
