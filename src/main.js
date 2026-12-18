@@ -3,9 +3,11 @@ import { ReplayView } from './replay-ui.js'
 import { bindings, moves, landingWindow } from './freestyle.js'
 import './style.css'
 import { Graphics } from './graphics.js'
+import { createMonitor } from './performance.js'
 import { Controls, padState, readPad, nextFeature } from './controls.js'
 import { createTouch } from './touch.js'
 import { preferences, setup, mobile } from './settings.js'
+import './performance.css'
 import { relief } from './relief.js'
 import { unpack } from './terrain.js'
 import heightUrl from './assets/geo/glacier.bin?url'
@@ -132,6 +134,15 @@ let world,
   noticeUntil = 0
 const options = preferences()
 const graphics = new Graphics(options.quality, options.adaptive)
+const monitorRoot = $('performance')
+const monitor = createMonitor(monitorRoot)
+// Reserve the overlay's footprint for summit labels without reading layout on every frame.
+function reserveMonitorSpace() {
+  if (world) world.skyline.exclusion = monitorRoot.hidden ? null : monitorRoot.getBoundingClientRect()
+}
+new ResizeObserver(reserveMonitorSpace).observe(monitorRoot)
+window.addEventListener('resize', reserveMonitorSpace)
+$('timer').onclick = () => $('monitor').click()
 const aim = { x: 0, y: 0, touch: false }
 const touch = createTouch(keys, options, aim, {
   live: () => race && !paused && !loading,
@@ -522,8 +533,10 @@ function openReplay() {
   show('hud', false)
   const nav = document.querySelector('#game > nav')
   nav.hidden = true
+  monitor.hide()
   replayDelta = 0
   replay = new ReplayView(tape, finished, () => {
+    monitor.hide()
     replay.close()
     replay = null
     nav.hidden = false
@@ -790,6 +803,17 @@ function press(code) {
 }
 window.addEventListener('keydown', (e) => {
   if ($('setup').open) return
+  if (
+    e.code === 'KeyG' &&
+    !e.repeat &&
+    !e.altKey &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    (replay || (race && !paused && !loading))
+  ) {
+    $('monitor').click()
+    return
+  }
   if (replay) {
     replay.key(e)
     return
@@ -856,6 +880,7 @@ window.addEventListener('blur', () => {
 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    monitor.hide()
     if (replay) replay.playing = false
     if (!paused) pause()
     sound.ctx?.suspend()
@@ -1100,10 +1125,14 @@ function tick(ts) {
   const dt = clamp(delta, 0, 0.12)
   last = ts
   controller(dt)
+  const measuring =
+    options.monitor && !document.hidden && (replay ? replay.playing : race && !paused && !loading)
+  if (!measuring) monitor.hide()
   if (replay) {
     replayDelta += dt
     if (graphics.due(ts)) {
       replay.draw(replayDelta, world, sound)
+      if (measuring) monitor.frame(ts, graphics, world)
       replayDelta = 0
     }
     requestAnimationFrame(tick)
@@ -1139,6 +1168,7 @@ function tick(ts) {
     if (graphics.due(ts) || phase !== race.phase) {
       world.render(clock)
       drawHUD(hudDelta)
+      if (measuring) monitor.frame(ts, graphics, world)
       hudDelta = 0
       frame++
     }

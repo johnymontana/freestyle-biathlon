@@ -1,0 +1,113 @@
+import { profiles } from './graphics.js'
+
+// Sample only submitted game frames. Keep real intervals, including stalls
+// that the simulation's 120 ms cap deliberately excludes from race time.
+const windowMs = 2000
+export class FrameTimes {
+  intervals = new Float64Array(512)
+  peaks = new Float32Array(48)
+  constructor() {
+    this.reset()
+  }
+  reset() {
+    this.last = null
+    this.count = 0
+    this.next = 0
+  }
+  record(now) {
+    if (this.last !== null) {
+      if (now <= this.last) return
+      this.intervals[this.next] = now - this.last
+      this.next = (this.next + 1) % this.intervals.length
+      this.count = Math.min(this.count + 1, this.intervals.length)
+    }
+    this.last = now
+  }
+  snapshot() {
+    const durations = []
+    this.peaks.fill(0)
+    let total = 0
+    for (let n = 0; n < this.count && total < windowMs - 0.001; n++) {
+      const ms = this.intervals[(this.next - 1 - n + this.intervals.length) % this.intervals.length]
+      const bar = this.peaks.length - 1 - Math.floor((total * this.peaks.length) / windowMs)
+      this.peaks[bar] = Math.max(ms, this.peaks[bar])
+      total += ms
+      durations.push(ms)
+    }
+    if (!durations.length) return null
+    durations.sort((a, b) => a - b)
+    const mean = total / durations.length
+    return { fps: 1000 / mean, mean, p95: durations[Math.ceil(durations.length * 0.95) - 1] }
+  }
+}
+
+export function qualityReadout(graphics, active, renderer) {
+  const selected = profiles[graphics.level]
+  const budget = graphics.fpsCap
+  const mode = graphics.adaptive ? 'Auto' : 'Fixed'
+  const name = (p) => (p.name === 'Battery saver' ? 'Saver' : p.name)
+  const change = selected.name === active.name ? name(active) : name(selected) + ' → ' + name(active)
+  const { width, height } = renderer.domElement
+  return {
+    budget,
+    mode: mode + ' · ' + change,
+    resolution: width + '×' + height + ' · ' + renderer.getPixelRatio().toFixed(2) + '×',
+    shadows: active.shadows + ' px shadows',
+    clouds: active.clouds + ' cloud steps',
+    density: Math.round(100 * active.trees) + '% trees · ' + Math.round(100 * active.flakes) + '% snow',
+  }
+}
+
+function drawGraph(canvas, peaks, budget) {
+  const ctx = canvas.getContext('2d')
+  const { width, height } = canvas
+  const target = 1000 / (budget || 60)
+  const scale = height / (target * 2.5)
+  const stride = width / peaks.length
+  ctx.clearRect(0, 0, width, height)
+  for (let i = 0; i < peaks.length; i++) {
+    const ms = peaks[i]
+    if (!ms) continue
+    const h = Math.max(1, Math.min(height, Math.round(ms * scale)))
+    ctx.fillStyle = ms > target * 1.15 ? '#ffb663' : '#9cddff'
+    ctx.fillRect(i * stride, height - h, stride - 1, h)
+  }
+  ctx.fillStyle = '#ddff31'
+  ctx.fillRect(0, height - Math.round(target * scale), width, 1)
+}
+
+export function createMonitor(root) {
+  const times = new FrameTimes()
+  const fields = {}
+  for (const el of root.querySelectorAll('[data-stat]')) fields[el.dataset.stat] = el
+  const graph = root.querySelector('canvas')
+  let refreshAt = 0
+  function set(field, value) {
+    if (fields[field].textContent !== value) fields[field].textContent = value
+  }
+  return {
+    hide() {
+      if (root.hidden) return
+      root.hidden = true
+      times.reset()
+    },
+    frame(now, graphics, world) {
+      times.record(now)
+      if (!root.hidden && now < refreshAt) return
+      root.hidden = false
+      refreshAt = now + 250
+      const stats = times.snapshot()
+      const quality = qualityReadout(graphics, world.quality, world.renderer)
+      set('fps', stats ? String(Math.round(stats.fps)) : '–')
+      set('mean', stats ? stats.mean.toFixed(1) : '–')
+      set('p95', stats ? stats.p95.toFixed(1) : '–')
+      set('mode', quality.mode)
+      set('limit', quality.budget ? quality.budget + ' cap' : 'Uncapped')
+      set('resolution', quality.resolution)
+      set('shadows', quality.shadows)
+      set('clouds', quality.clouds)
+      set('density', quality.density)
+      drawGraph(graph, times.peaks, quality.budget)
+    },
+  }
+}

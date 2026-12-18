@@ -99,6 +99,16 @@ export class Skyline {
       const width = Math.max(100, p.name.length * 6.6 + 20)
       if (x < width * 0.5 || x > w - width * 0.5 || y < 67 || y > h * (panorama ? 0.71 : 0.49)) continue
       if (!panorama && y < 145 && (x < 195 || x > w - 190 || Math.abs(x - w * 0.5) < w * 0.16 + 50)) continue
+      const panel = this.exclusion
+      if (
+        !panorama &&
+        panel &&
+        x + width / 2 > panel.left - 8 &&
+        x - width / 2 < panel.right + 8 &&
+        y > panel.top &&
+        y - 80 < panel.bottom
+      )
+        continue
       if (panorama && y < 134 && (x < 185 || x > w - 245)) continue
       if (used.some((a) => Math.abs(a.x - x) < (width + a.width) * 0.5 + 12 && Math.abs(a.y - y) < 76))
         continue

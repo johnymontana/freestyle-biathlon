@@ -19,6 +19,7 @@ Choose the map thumbnail to compare 13 courses. Try **01 Logan Pass** for a firs
 | Map | M or click the mini-map | Tap the mini-map |
 | Mountain names | N | Pause → Weather → mountain icon |
 | Instant replay | I | Replay arrow or Pause → Instant replay |
+| Performance monitor | G | Tap the race timer |
 | Pause | Escape or P | Pause button |
 
 ### Touch and controller setup
@@ -40,6 +41,17 @@ Open **Game settings** from the title screen or pause menu.
 - **Graphics** offers Battery saver (30 FPS target), Balanced (60) and Ultra (60). Desktop defaults to full detail at the display rate. Phones start on Balanced and larger tablets on Ultra, with adaptive quality enabled on touch devices. Frame rates depend on hardware. Rotate to landscape to see more terrain. Choose full screen where supported.
 - **Controller** lists the standard gamepad bindings. Pair your controller, press a button and use the left stick to steer. A / Cross starts, jumps and lands. B / Circle boosts. LT brakes and RT tucks. At the range, aim with the right stick, hold LT for Steady and fire with RT. Use X, Y, RB, LB and the four D-pad directions for tricks. Menu pauses and View opens replay.
 - **Offline** saves the production game on HTTPS or localhost. Open the installed app online once and wait for **Ready offline**. Close all game windows to let a downloaded update activate. The separate standalone HTML file already contains all courses.
+
+### Performance monitor
+
+Tap the race timer or press **G** during a run. You can also use **Game settings → Graphics → Performance monitor** from the title or pause screen. It starts off and remembers your choice in this browser. The overlay lets taps and swipes pass through to the course.
+
+- **FPS** counts drawn game frames per second. **Avg** is the average interval between frames in milliseconds. **P95** is the time within which 95% of frame intervals fall. If the average is 16.7 ms but P95 is 33 ms, some frames are taking about twice as long.
+- **Graph** shows the last two seconds. Each bar is the longest interval in that slice of time. The lime line marks the budget for the FPS cap, or a 60 FPS reference on uncapped displays. Amber indicates an interval more than 15% above budget.
+- **Auto · Ultra → Balanced** means you selected Ultra and the game reduced detail to Balanced. A single name means the active profile matches your selection. **Fixed** means adaptive quality is off. The cap follows your selection, even when adaptive detail changes.
+- **Resolution** gives the drawing buffer size and scale relative to the page. Adaptive quality can reduce this further after reaching Saver. Other readings show the shadow map size, cloud sampling steps, tree draw distance and snow particle density as space allows. Turn a phone upright for the expanded view.
+
+The display refreshes about four times a second. Pauses and static replay frames are excluded. Replay measurements use real time even in slow motion. These are frame intervals, including any wait for the next frame. The game does not measure GPU execution time or device temperature.
 
 ### Instant replay
 

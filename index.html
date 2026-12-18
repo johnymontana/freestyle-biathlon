@@ -60,9 +60,27 @@
         </footer>
       </div>
       <div id="view" hidden></div>
+      <aside id="performance" aria-label="Performance monitor" hidden>
+        <div class="frameStats">
+          <span><b data-stat="fps"></b> FPS</span>
+          <span><b data-stat="mean"></b> ms avg</span>
+          <span><b data-stat="p95"></b> ms P95</span>
+        </div>
+        <canvas width="192" height="32" aria-label="Frame times over the past two seconds"></canvas>
+        <div class="frameProfile"><b data-stat="mode"></b><span data-stat="limit"></span></div>
+        <div class="frameSize"><span data-stat="resolution"></span><span data-stat="shadows"></span></div>
+        <div class="frameDetail"><span data-stat="clouds"></span><span data-stat="density"></span></div>
+      </aside>
       <div id="hud" hidden>
         <div class="timing">
-          <div id="timer">00:00.00</div>
+          <button
+            id="timer"
+            aria-label="Toggle performance monitor"
+            aria-pressed="false"
+            title="Performance monitor (G)"
+          >
+            00:00.00
+          </button>
           <div id="progress">
             <div id="fill"></div>
             <b></b><b></b>
@@ -398,6 +416,11 @@
           <section id="display" hidden>
             <label>Graphics<select id="quality"></select></label>
             <label>Adaptive quality<input type="checkbox" id="adaptive" /></label>
+            <label>Performance monitor<input type="checkbox" id="monitor" /></label>
+            <p>
+              Tap the race timer or press G to toggle. Watch FPS, average and 95th percentile frame times over
+              two seconds. Amber bars mark slow frames. Auto shows the selected and current graphics profiles.
+            </p>
             <p id="budget"></p>
             <p>
               Adaptive quality reduces fine detail if frames slow down, then restores it when performance

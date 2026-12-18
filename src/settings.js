@@ -9,6 +9,7 @@ const storage = 'glacier.controls.v1'
 export const mobile = () => matchMedia('(pointer:coarse), (max-width:680px)').matches
 const tablet = () => mobile() && Math.min(innerWidth, innerHeight) >= 680
 const defaults = {
+  monitor: false,
   swap: false,
   size: 1,
   aim: 'release',
@@ -90,25 +91,26 @@ export function setup(options, touch, graphics, onQuality) {
   }
   for (const [i, p] of profiles.entries()) $('quality').add(new Option(p.name, i))
   function apply() {
-    for (const key of ['swap', 'size', 'tilt', 'aim', 'scope', 'assist', 'quality', 'adaptive']) {
+    for (const key of ['swap', 'size', 'tilt', 'aim', 'scope', 'assist', 'quality', 'adaptive', 'monitor']) {
       const el = $(key === 'scope' ? 'scopeEnabled' : key)
       if (el.type === 'checkbox') el.checked = options[key]
       else el.value = String(options[key])
     }
+    $('timer').setAttribute('aria-pressed', String(options.monitor))
     $('scopeEnabled').disabled = options.aim === 'tap'
     $('calibrate').hidden = !options.tilt
     $('hold').classList.toggle('lefty', options.swap)
     const p = profiles[options.quality]
     $('budget').textContent =
-      p.fps +
-      ' FPS target · ' +
+      (graphics.fpsCap ? graphics.fpsCap + ' FPS target' : 'Display rate') +
+      ' · ' +
       p.shadows +
       ' px shadows · ' +
       ['Light', 'Medium', 'Full'][options.quality] +
       ' cloud detail'
     layout()
   }
-  for (const key of ['swap', 'size', 'aim', 'scope', 'assist', 'quality', 'adaptive']) {
+  for (const key of ['swap', 'size', 'aim', 'scope', 'assist', 'quality', 'adaptive', 'monitor']) {
     const el = $(key === 'scope' ? 'scopeEnabled' : key)
     el.onchange = () => {
       options[key] =

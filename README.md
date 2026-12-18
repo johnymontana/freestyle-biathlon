@@ -25,6 +25,8 @@ Open the URL Vite prints, usually [127.0.0.1:5173](http://127.0.0.1:5173/). Choo
 
 Choose **How to play → Practice moves** for a short drill. Drag the stick to carve, tuck or brake. Hold Jump on a ramp, swipe up for a backflip, then tap Land when it turns lime. At the range, drag to aim and lift to fire. Open **Game settings** from the sliders icon or pause menu for [hand placement, tilt, shooting, graphics and controller mappings](docs/gameplay.md#touch-and-controller-setup).
 
+**Check performance during a run.** Tap the race timer or press **G** to show or hide FPS, frame times and the active graphics profile. The same switch lives under **Game settings → Graphics**. See [reading the monitor](docs/gameplay.md#performance-monitor) for the graph and adaptive settings.
+
 For an installed game, open the production site over HTTPS in Safari and choose [Share → Add to Home Screen](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). Launch from the icon while connected. Check **Game settings → Offline** for **Ready offline** before leaving coverage. In a regular browser tab, use **Save for offline play** to opt in. The download includes the whole park, radio and all 13 courses. Storage is local to this site and app. Browsers may free it when space runs low.
 
 ## On the mountain
