@@ -6,7 +6,7 @@ import { W, H, places, project, coords, clamp, elevation, samplePath } from './g
 const $ = (id) => document.getElementById(id)
 const acid = '#ddff31',
   ink = '#04172b'
-const runNumber = (line) => String(line.run).padStart(2, '0')
+export const runNumber = (line) => String(line.run).padStart(2, '0')
 const compass = (radians) => (((Math.round((radians * 180) / Math.PI) % 360) + 360) % 360) + '°'
 
 // Grid north is -Z. Never use displaced map labels or ski gates as flight fixes.
@@ -102,7 +102,7 @@ function forks(c, xy, course, width) {
   }
 }
 
-function arrow(c, x, y, angle, color, size) {
+export function arrow(c, x, y, angle, color, size) {
   c.save()
   c.translate(x, y)
   c.rotate(angle)
