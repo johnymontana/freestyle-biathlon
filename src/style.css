@@ -1195,34 +1195,14 @@ kbd + kbd {
   }
 }
 @media (pointer: coarse), (max-width: 680px) {
-  #touch {
-    display: flex;
-    justify-content: space-between;
-    bottom: 3%;
-    width: 100%;
-    padding: 0 3%;
-  }
-  #touch > div {
-    display: flex;
-    gap: 4px;
-    align-items: center;
-  }
-  #touch button,
   #hold {
-    width: clamp(46px, 13.6vw, 70px);
-    height: clamp(46px, 13.6vw, 70px);
-    background: #031932c4;
+    width: clamp(52px, 13.6vw, 70px);
+    height: clamp(52px, 13.6vw, 70px);
     border: 1px solid #d1e6ff8c;
     border-radius: 50%;
-    text-transform: uppercase;
+    background: #031932c4;
     font: 700 14px var(--head);
-  }
-  #touch button:active,
-  #hold:active {
-    background: #406184;
-  }
-  #touch > div:first-child button:nth-child(-n + 2) {
-    font: 500 38px/1 Barlow;
+    text-transform: uppercase;
   }
   #hold {
     display: block;
@@ -1269,7 +1249,6 @@ kbd + kbd {
   .music small {
     font-size: 8px;
   }
-  #touch button,
   #hold {
     width: 48px;
     height: 48px;
@@ -1499,13 +1478,9 @@ kbd + kbd {
 #combo.ready #pressLand {
   color: var(--acid);
 }
-.keys kbd.on,
-#touch #leap.ready {
+.keys kbd.on {
   color: #05162b;
   background: var(--acid);
-}
-#touchTricks {
-  display: none;
 }
 #trickKeys {
   font-size: 14px;
@@ -1516,19 +1491,6 @@ kbd + kbd {
 }
 #trickKeys kbd {
   margin-left: 4px;
-}
-#touchTricks button {
-  border-radius: 6px;
-  border: 1px solid #a7d2f5ab;
-  background: #06172bdc;
-  color: white;
-  text-transform: uppercase;
-  font: 700 15px var(--head);
-  min-height: 35px;
-}
-#touchTricks button:active {
-  background: var(--acid);
-  color: #04162b;
 }
 #event {
   max-width: 85vw;
@@ -1545,16 +1507,6 @@ kbd + kbd {
 @media (pointer: coarse), (max-width: 680px) {
   #trickKeys {
     display: none;
-  }
-  #touchTricks {
-    position: absolute;
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 5px;
-    bottom: calc(4% + clamp(46px, 13.6vw, 70px));
-    width: min(94%, 500px);
-    left: 50%;
-    transform: translateX(-50%);
   }
   #ski:has(#combo:not([hidden])) .navmap,
   #ski:has(#combo:not([hidden])) .speed {
@@ -1588,15 +1540,6 @@ kbd + kbd {
     left: var(--edge);
     transform: none;
     top: 30%;
-  }
-  #touchTricks {
-    grid-template-columns: repeat(8, 1fr);
-    bottom: 3%;
-    width: calc(100% - 360px);
-  }
-  #touchTricks button {
-    font-size: 12px;
-    min-width: 35px;
   }
 }
 @media (max-width: 680px), (max-height: 580px) {
@@ -1663,24 +1606,6 @@ kbd + kbd {
     font-size: 15px;
   }
 }
-@media (max-height: 580px) and (orientation: landscape) and (max-width: 820px) {
-  #touchTricks {
-    grid-template-columns: repeat(4, 1fr);
-    width: calc(100% - 356px);
-  }
-  #touchTricks button {
-    padding: 0 2px;
-    min-height: 30px;
-  }
-}
-@media (max-height: 580px) and (orientation: landscape) and (max-width: 600px) {
-  #touchTricks {
-    grid-template-columns: repeat(8, 1fr);
-    width: 94%;
-    bottom: calc(4% + 48px);
-  }
-}
-
 /* Compact numbered key for the park-wide atlas. */
 .mapInfo #lineList {
   display: grid;

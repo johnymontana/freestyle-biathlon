@@ -91,27 +91,35 @@
             <small><i data-lucide="zap"></i><span id="boostLabel">Boost</span></small>
           </div>
           <button class="navmap" id="navmap" aria-label="Open course map">
-            <canvas width="380" height="266" id="mini"></canvas><small id="alt"></small>
+            <strong id="nextFeature"></strong><canvas width="380" height="266" id="mini"></canvas
+            ><small id="alt"></small>
           </button>
           <div class="keys">
             <kbd>←</kbd><kbd>→</kbd> Carve <kbd>↑</kbd> Tuck <kbd>↓</kbd> Brake <kbd>Space</kbd> Jump
             <kbd>Q</kbd><kbd>E</kbd><kbd>R</kbd> Tricks <kbd>Shift</kbd> Boost
           </div>
           <div class="keys" id="trickKeys" hidden></div>
-          <div id="touch">
-            <div>
-              <button data-key="ArrowLeft">‹</button><button data-key="ArrowRight">›</button
-              ><button data-key="ArrowDown">Brake</button>
+          <div id="flick" hidden></div>
+          <div id="touch" class="grips">
+            <div class="steerGrip">
+              <button
+                id="carve"
+                class="stick"
+                aria-label="Drag sideways to steer, up to tuck or down to brake"
+              >
+                <span>Tuck</span><b>‹</b><i id="stickKnob"></i><b>›</b><span>Brake</span>
+              </button>
             </div>
-            <div>
-              <button data-key="ShiftLeft"><i data-lucide="zap"></i></button
-              ><button data-key="Space" id="leap">Jump</button><button data-key="ArrowUp">Tuck</button>
+            <div class="jumpGrip">
+              <button class="bolt" id="boost" aria-label="Hold to boost"><i data-lucide="zap"></i></button>
+              <button class="jump" id="leap">Jump</button>
             </div>
           </div>
-          <div id="touchTricks" hidden></div>
+          <div id="airHint" hidden>Swipe for tricks</div>
         </div>
         <div id="range" hidden>
           <div id="aimArea"></div>
+          <canvas id="scope" width="216" height="216" hidden></canvas>
           <div class="rangeTitle"><small id="rangeNum"></small><strong id="rangeTime"></strong></div>
           <div class="ammo">
             <strong id="hits"></strong>
@@ -126,6 +134,9 @@
         <div id="count"></div>
       </div>
       <nav>
+        <button class="round" id="settings" aria-label="Game settings" title="Game settings">
+          <i data-lucide="settings-2"></i>
+        </button>
         <button class="round" id="sound" aria-label="Mute sound">
           <i data-lucide="volume-2"></i><i data-lucide="volume-x" hidden></i>
         </button>
@@ -345,5 +356,107 @@
       </div>
     </main>
     <script type="module" src="/src/main.js"></script>
+    <dialog id="setup" aria-label="Game settings">
+      <div id="preferences">
+        <div class="setupTitle">
+          <h2>Game settings</h2>
+          <button id="setupClose" class="round" aria-label="Done"><i data-lucide="x"></i></button>
+        </div>
+        <div class="tabs">
+          <button data-page="thumbs">Touch</button>
+          <button data-page="display">Graphics</button>
+          <button data-page="pad">Controller</button>
+          <button data-page="install">Offline</button>
+        </div>
+        <div id="setupPages">
+          <section id="thumbs">
+            <div class="setupActions">
+              <button id="practice">Practice moves</button><button id="adjust">Move controls</button>
+            </div>
+            <label>Swap hands<input id="swap" type="checkbox" /></label>
+            <label
+              >Thumb size<select id="size">
+                <option value="0.88">Small</option>
+                <option value="1">Regular</option>
+                <option value="1.16">Large</option>
+              </select></label
+            >
+            <label>Tilt to steer<input id="tilt" type="checkbox" /></label>
+            <div id="tiltInfo" role="status"></div>
+            <button id="calibrate" hidden>Center tilt</button>
+            <label
+              >Shooting<select id="aim">
+                <option value="release">Release to fire</option>
+                <option value="tap">Tap to fire</option>
+              </select></label
+            >
+            <label>Magnifying scope<input type="checkbox" id="scopeEnabled" /></label>
+            <label>Aim assist<input type="checkbox" id="assist" /></label>
+            <small>Air tricks · Swipe on open snow or Jump</small>
+            <div id="moves"></div>
+          </section>
+          <section id="display" hidden>
+            <label>Graphics<select id="quality"></select></label>
+            <label>Adaptive quality<input type="checkbox" id="adaptive" /></label>
+            <p id="budget"></p>
+            <p>
+              Adaptive quality reduces fine detail if frames slow down, then restores it when performance
+              recovers. Snow contact, obstacles and scoring stay the same.
+            </p>
+            <button id="expand">Full screen</button>
+          </section>
+          <section id="pad" hidden>
+            <small id="padStatus">Press a button to connect</small>
+            <p>
+              Pair a standard Bluetooth or USB controller with your device. Use the left stick to carve and
+              the right stick to aim.
+            </p>
+            <dl>
+              <dt>A / Cross</dt>
+              <dd>Start, jump, land or fire</dd>
+              <dt>B / Circle</dt>
+              <dd>Boost</dd>
+              <dt>LT / RT</dt>
+              <dd>Brake / tuck · Steady / shoot</dd>
+              <dt>X / Y</dt>
+              <dd>360 / backflip</dd>
+              <dt>RB / LB</dt>
+              <dd>Cork 720 / tail grab</dd>
+              <dt>D-pad ↑ → ↓ ←</dt>
+              <dd>Front flip, daffy, rodeo, cross mute</dd>
+              <dt>Menu / View</dt>
+              <dd>Pause / replay</dd>
+            </dl>
+            <p>In replay, use A to pause, the bumpers to step, Y to switch angles and B to return.</p>
+          </section>
+          <section id="install" hidden>
+            <small>All 13 courses · Music · Wildlife</small>
+            <p id="installGuide">
+              On iPhone or iPad, choose Share → Add to Home Screen in Safari. Open the game from its icon
+              while online, then save the courses here. Rotate to landscape for a wider view.
+            </p>
+            <button id="download">Save for offline play</button>
+            <p role="status" id="offlineStatus"></p>
+          </section>
+        </div>
+      </div>
+      <div id="editor" hidden>
+        <div class="editorBar">
+          <h2>Drag the controls</h2>
+          <button id="resetGrips">Reset</button><button id="finishGrips">Done</button>
+        </div>
+        <div class="grips" id="previewGrips"></div>
+      </div>
+      <div id="lesson" hidden>
+        <div class="setupTitle">
+          <h2 id="lessonTitle">Practice</h2>
+          <button class="round" id="endPractice" aria-label="Exit practice"><i data-lucide="x"></i></button>
+        </div>
+        <p id="lessonTip"></p>
+        <div id="drill"><div id="marker"></div></div>
+        <div class="lessonTrack"><i></i></div>
+        <button id="lessonDone" hidden>Done</button>
+      </div>
+    </dialog>
   </body>
 </html>

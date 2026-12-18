@@ -1,13 +1,18 @@
 import { ReplayTape } from './replay.js'
 import { ReplayView } from './replay-ui.js'
-import { bindings, moves } from './freestyle.js'
+import { bindings, moves, landingWindow } from './freestyle.js'
 import './style.css'
+import { Graphics } from './graphics.js'
+import { Controls, padState, readPad, nextFeature } from './controls.js'
+import { createTouch } from './touch.js'
+import { preferences, setup, mobile } from './settings.js'
 import { relief } from './relief.js'
 import { unpack } from './terrain.js'
 import heightUrl from './assets/geo/glacier.bin?url'
 import trailsUrl from './assets/geo/trails.json?url'
 import {
   createIcons,
+  Settings2,
   Crosshair,
   ChevronsRight,
   Gamepad2,
@@ -59,6 +64,7 @@ import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
 
 const icons = {
+  Settings2,
   Crosshair,
   ChevronsRight,
   Gamepad2,
@@ -111,7 +117,7 @@ const set = (id, str) => {
 const hideMenu = () => show('overlay', false)
 refreshIcons()
 const sound = new Sound(),
-  keys = new Set()
+  keys = new Controls()
 let tape, replay
 let world,
   race,
@@ -124,7 +130,21 @@ let world,
   frame = 0,
   clock = 0,
   noticeUntil = 0
-const mobile = () => matchMedia('(pointer:coarse)').matches || innerWidth < 680
+const options = preferences()
+const graphics = new Graphics(options.quality, options.adaptive)
+const aim = { x: 0, y: 0, touch: false }
+const touch = createTouch(keys, options, aim, {
+  live: () => race && !paused && !loading,
+  air: () => race?.air,
+  jump: () => race.jump(),
+  trick: (type) => race.trick(type),
+  fire,
+})
+const settings = setup(options, touch, graphics, (detail) => world?.setQuality(detail))
+function resetInput() {
+  keys.clear()
+  touch.clear()
+}
 
 const worldModule = import('./world.js')
 const ready = Promise.all([
@@ -225,9 +245,18 @@ $('skip').onclick = () => {
 $('fullscreen').onclick = async () => {
   try {
     if (document.fullscreenElement) await document.exitFullscreen()
-    else await document.documentElement.requestFullscreen()
+    else {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      if (mobile())
+        try {
+          await screen.orientation?.lock?.('landscape')
+        } catch {
+          /* Rotation stays manual. */
+        }
+    }
   } catch {
     show('fullscreen', false)
+    show('expand', false)
   }
 }
 if (!document.fullscreenEnabled) show('fullscreen', false)
@@ -341,14 +370,14 @@ $('how').onclick = () => {
       'mountain-snow',
       'Carve through gates',
       touch
-        ? 'Steer with the arrows. Hold Tuck for speed or the bolt for boost. Aim for blue forest arches to collect crystals.'
+        ? 'Slide the stick sideways to carve, up to tuck or down to brake. Hold the bolt to boost. Blue forest arches lead to crystals.'
         : 'Steer with ← → or A / D. ↑ tucks, ↓ brakes and Shift boosts. Choose blue forest arches for crystals and bigger jumps.',
     ],
     [
       'rotate-3d',
       'Land tricks',
       touch
-        ? 'Hold Jump on ramps. Tap tricks in flight and tap Land in the green zone for 1.5× points. Three different tricks earn a free boost.'
+        ? 'Hold Jump on ramps. Swipe up to flip, left to spin or diagonally for a cork or rodeo. Tap Land in green for 1.5× points. Chain three different tricks for Rush.'
         : 'Hold Space on a ramp for extra height. Chain Q, E, R, F, Z, X, C or V in flight. Three different tricks trigger Rush. Tap Space again in the green zone for 1.5× points.',
     ],
     [
@@ -371,7 +400,8 @@ $('how').onclick = () => {
       'target',
       'Clear two ranges',
       (touch
-        ? 'Tap targets and hold Steady to settle your aim.'
+        ? (options.aim === 'tap' ? 'Tap a target.' : 'Drag to aim and lift to shoot.') +
+          ' Hold Steady to settle your aim.'
         : 'Aim and click, or use arrows and Space. Hold Shift to steady your aim.') +
         ' Hit five targets in 16 seconds with eight shots. Bullseyes earn 200 extra points.',
     ],
@@ -379,15 +409,21 @@ $('how').onclick = () => {
   panel(
     'Freestyle biathlon',
     'How to play',
-    tips
-      .map(
-        ([i, title, p]) =>
-          '<div class="tip"><i data-lucide="' + i + '"></i><div><b>' + title + '</b>' + p + '</div></div>',
-      )
-      .join(''),
-    [['Start run', start]],
+    (touch ? '<button id="quickPractice" class="secondary">Practice moves</button>' : '') +
+      tips
+        .map(
+          ([i, title, p]) =>
+            '<div class="tip"><i data-lucide="' + i + '"></i><div><b>' + title + '</b>' + p + '</div></div>',
+        )
+        .join(''),
+    [
+      ['Start run', start],
+
+      ['Game settings', settings.open],
+    ],
     hideMenu,
   )
+  if (touch) $('quickPractice').onclick = settings.practice
 }
 $('course').onclick = async () => {
   await ready
@@ -403,7 +439,7 @@ function notify(msg, fx) {
 async function start() {
   if (loading) return
   loading = true
-  keys.clear()
+  resetInput()
   sound.mix('menu')
   sound.play()
   panel('Glacier National Park', 'Loading terrain', '', [])
@@ -412,7 +448,9 @@ async function start() {
     if (!atlas) return
     const { World } = await worldModule
     await document.fonts.ready
-    world ??= new World($('view'), atlas.places)
+    graphics.configure(options.quality, options.adaptive)
+    if (!world) world = new World($('view'), atlas.places, graphics.detail)
+    else world.setQuality(graphics.detail)
     race = new Race(atlas.selected, notify)
     tape = new ReplayTape(race)
     show('watchReplay', false)
@@ -431,11 +469,14 @@ async function start() {
     show('titleScene', false)
     show('hud')
     show('pause')
+    settings.layout()
+    touch.calibrate()
     hideMenu()
     show('fullscreen', !mobile() && document.fullscreenEnabled)
     aim.x = innerWidth / 2
     aim.y = innerHeight / 2
     frame = 0
+    hudDelta = 0
     last = performance.now()
   } catch (e) {
     console.error(e)
@@ -452,7 +493,7 @@ function menu() {
   paused = false
   race = tape = null
   show('watchReplay', false)
-  keys.clear()
+  resetInput()
   world?.dispose()
   sound.mix('menu')
   show('view', false)
@@ -464,8 +505,9 @@ function menu() {
 }
 function resume() {
   paused = false
+  graphics.reset()
   hideMenu()
-  keys.clear()
+  resetInput()
   last = performance.now()
 }
 function openReplay() {
@@ -474,12 +516,13 @@ function openReplay() {
   const finished = race.phase === 'done'
   tape.record(race, 0, world, true)
   paused = true
-  keys.clear()
+  resetInput()
   sound.mix('pause')
   hideMenu()
   show('hud', false)
   const nav = document.querySelector('#game > nav')
   nav.hidden = true
+  replayDelta = 0
   replay = new ReplayView(tape, finished, () => {
     replay.close()
     replay = null
@@ -500,7 +543,7 @@ $('watchReplay').onclick = openReplay
 function pause() {
   if (!race || race.phase === 'done' || loading) return
   paused = true
-  keys.clear()
+  resetInput()
   sound.mix('pause')
   panel(
     race.course.name,
@@ -509,6 +552,7 @@ function pause() {
     [
       ['Resume', resume],
       ...(tape?.duration ? [['Instant replay', openReplay]] : []),
+      ['Game settings', settings.open],
       ['Course map', openMap],
       ['Weather', openWeather],
       ['Wildlife guide', () => browseGuide(0, true)],
@@ -670,7 +714,7 @@ function openMap() {
   if (!race || !$('atlas').hidden) return
   const was = paused
   paused = true
-  keys.clear()
+  resetInput()
   sound.mix('pause')
   atlas.open(race.d, was ? pause : resume, race.lateral)
 }
@@ -678,7 +722,7 @@ $('pause').onclick = pause
 $('navmap').onclick = openMap
 function results() {
   paused = true
-  keys.clear()
+  resetInput()
   sound.mix('results')
   const prev = personalBest(race.course, race.score)
   sound.speak(race.score > prev ? 'best' : 'finish')
@@ -718,13 +762,13 @@ function results() {
     ],
   )
 }
-const aim = { x: 0, y: 0 }
 function point() {
   const scale = world.discs[0].r * (race.bpm - 60) * 0.011 * (race.steady ? 0.13 : 1)
   const x = aim.x + scale * Math.sin(clock * 2.6),
     y = aim.y + scale * 0.58 * Math.sin(clock * 3.42)
-  $('cross').style.transform = 'translate(' + x + 'px,' + y + 'px)'
-  return { x, y }
+  const p = touch.point({ x, y }, world, race)
+  $('cross').style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)'
+  return p
 }
 function fire() {
   if (paused || race?.phase !== 'range' || race.cooldown > 0 || !world.discs) return
@@ -735,18 +779,9 @@ function fire() {
   if (d) race.shoot(i, (x - d.x) / d.r, (d.y - y) / d.r)
   else race.shoot(-1)
 }
-$('aimArea').onpointermove = (e) => {
-  aim.x = e.clientX
-  aim.y = e.clientY
-}
-$('aimArea').onpointerdown = (e) => {
-  aim.x = e.clientX
-  aim.y = e.clientY
-  fire()
-}
 function press(code) {
   if (paused || !race || loading) return
-  keys.add(code)
+  keys.keyboard.add(code)
   if (code === 'Space') {
     if (race.phase === 'range') fire()
     else race.jump()
@@ -754,6 +789,7 @@ function press(code) {
   if (bindings[code]) race.trick(bindings[code])
 }
 window.addEventListener('keydown', (e) => {
+  if ($('setup').open) return
   if (replay) {
     replay.key(e)
     return
@@ -812,9 +848,9 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyP') pause()
   else press(e.code)
 })
-window.addEventListener('keyup', (e) => keys.delete(e.code))
+window.addEventListener('keyup', (e) => keys.keyboard.delete(e.code))
 window.addEventListener('blur', () => {
-  keys.clear()
+  resetInput()
   if (replay) replay.playing = false
   if (!paused) pause()
 })
@@ -825,26 +861,15 @@ document.addEventListener('visibilitychange', () => {
     sound.ctx?.suspend()
   } else sound.ctx?.resume()
 })
-$('hold').dataset.key = 'ShiftLeft'
 for (const [type, move] of Object.entries(moves)) {
   const key = document.createElement('kbd')
   key.textContent = move.key.slice(-1)
   key.id = 'key-' + type
   $('trickKeys').append(key, move.name)
-  const button = document.createElement('button')
-  button.textContent = move.name
-  button.dataset.key = move.key
-  $('touchTricks').append(button)
 }
-document.querySelectorAll('[data-key]').forEach((b) => {
-  b.onpointerdown = (e) => {
-    e.preventDefault()
-    b.setPointerCapture(e.pointerId)
-    press(b.dataset.key)
-  }
-  b.onlostpointercapture = () => keys.delete(b.dataset.key)
-})
 window.addEventListener('resize', () => {
+  touch.clear()
+  touch.calibrate()
   world?.resize()
   if (replay) return replay.resize()
   if (race && !loading && guideIndex === null && !weatherView) {
@@ -879,7 +904,8 @@ function styleHUD(r) {
   }
   show('combo', flight)
   show('trickKeys', flight)
-  show('touchTricks', flight)
+  show('flick', flight)
+  show('airHint', flight)
   groundKeys.hidden = flight
   $('wind').style.opacity = r.boostFlash * 0.8
   const rush = r.rush > 0
@@ -888,7 +914,7 @@ function styleHUD(r) {
   set('boostLabel', rush ? 'Rush  ' + r.rush.toFixed(1) + 's' : 'Boost')
   set('routeName', r.line ? r.line.name + ' · ' + r.gems + ' ◆' : r.course.name)
   set('leap', flight ? 'Land' : 'Jump')
-  $('leap').classList.toggle('ready', false)
+  if (!flight) $('leap').classList.remove('ready', 'inFlight', 'early')
   const fork = r.warning.includes('Forest fork')
   $('notice').classList.toggle('forest', fork)
   const jumpKey = mobile() ? 'Jump' : 'Space'
@@ -907,7 +933,24 @@ function styleHUD(r) {
   if (!flight) return
   const last = a.rot.at(-1)
   const remain = a.duration - a.t,
-    timing = remain < 0.4
+    timing = remain <= landingWindow
+  if (mobile()) {
+    $('leap').classList.add('inFlight')
+    $('leap').classList.toggle('early', !!a.attempt && !a.stomp)
+    $('leap').style.setProperty('--progress', Math.min(1, a.t / (a.duration - landingWindow)) * 360 + 'deg')
+  }
+  set(
+    'airHint',
+    a.attempt
+      ? a.stomp
+        ? 'Perfect ×1.5'
+        : 'Early'
+      : timing && last
+        ? 'Tap Land now'
+        : last
+          ? 'Swipe to chain'
+          : '↑ Flip   ·   ← Spin   ·   ↗ Cork',
+  )
   const queued = a.queue.map((k) => moves[k].name).join(' + ')
   const title = last ? moves[last.type].name : a.large ? 'XL air' : a.ramp ? 'Big air' : 'Freestyle'
   set('airStats', (a.preload ? 'Loaded  /  ' : '') + r.lift.toFixed(1) + ' m  ·  ' + remain.toFixed(1) + 's')
@@ -921,10 +964,10 @@ function styleHUD(r) {
           ' pts' +
           (queued ? '   ›  ' + queued : '')
       : mobile()
-        ? 'Tap a trick'
+        ? 'Swipe to trick'
         : 'Try Q + E + R',
   )
-  landingZone.style.width = 40 / a.duration + '%'
+  landingZone.style.width = (100 * landingWindow) / a.duration + '%'
   landingCursor.style.left = (100 * a.t) / a.duration + '%'
   const cue = mobile() ? 'Tap Land' : 'Space'
   set(
@@ -940,7 +983,7 @@ function styleHUD(r) {
             : 'Chain tricks',
   )
   $('combo').classList.toggle('ready', a.stomp || (!a.attempt && timing && !!last))
-  $('leap').classList.toggle('ready', timing && !!last)
+  $('leap').classList.toggle('ready', a.stomp || (!a.attempt && timing && !!last))
   for (const k in moves) $('key-' + k).classList.toggle('on', last?.type === k)
 }
 function drawHUD(dt) {
@@ -960,55 +1003,145 @@ function drawHUD(dt) {
       Number(keys.has('ArrowDown') || keys.has('KeyS')) - Number(keys.has('ArrowUp') || keys.has('KeyW'))
     aim.x = clamp(aim.x + dx * innerWidth * 0.48 * dt, 0, innerWidth)
     aim.y = clamp(aim.y + dy * innerHeight * 0.55 * dt, 0, innerHeight)
-    point()
+    if (dx || dy) aim.touch = false
+    touch.scope(point(), world.renderer.domElement)
     set('rangeNum', 'Range 0' + (r.next + Number(r.phase === 'range')) + ' · ' + Math.round(r.bpm) + ' bpm')
     set('rangeTime', r.phase === 'range' ? r.clock.toFixed(1) + 's' : '')
     set('hits', r.targets.filter(Boolean).length + ' / 5 targets')
     set('rounds', '▮ '.repeat(r.ammo) + '· '.repeat(8 - r.ammo))
     document.querySelector('.steady b').style.width = clamp(r.focus * 20, 0, 100) + '%'
-    set('fireHint', mobile() ? 'Tap to shoot' : 'Click or Space to fire · Hold Shift to steady')
+    set(
+      'fireHint',
+      mobile()
+        ? options.aim === 'tap'
+          ? 'Tap to shoot'
+          : 'Lift to fire'
+        : 'Click or Space to fire · Hold Shift to steady',
+    )
   } else {
     set('speed', String(Math.round((r.air?.forward ?? r.speed) * 3.6)))
     styleHUD(r)
-    if (frame % 6 === 0) atlas.follow(r.d, r.lateral, r.grade)
+    if (frame % 6 === 0) {
+      atlas.follow(r.d, r.lateral, r.grade)
+      if (mobile()) set('nextFeature', nextFeature(r))
+    }
   }
   if (frame % 2 === 0) sound.mix(r.phase, r, world.conditions.gusts)
 }
+let padTurn = 0,
+  previous = new Set()
+function controller(dt) {
+  padTurn = 0
+  const pad = readPad()
+  if (!pad) {
+    keys.buttons.clear()
+    previous.clear()
+    return
+  }
+  const range = !replay && race?.phase === 'range'
+  const state = padState(pad, range)
+  const old = previous
+  previous = state.held
+  const pressed = (code) => state.held.has(code) && !old.has(code)
+  if (
+    loading ||
+    document.hidden ||
+    $('setup').open ||
+    !$('atlas').hidden ||
+    weatherView ||
+    guideIndex !== null
+  )
+    return
+  if (replay) {
+    if (pressed('KeyI') || pressed('ShiftLeft')) $('replayExit').click()
+    else if (pressed('Space')) replay.toggle()
+    else if (pressed('KeyE')) replay.choose((replay.camera + 1) % 5)
+    else if (pressed('KeyR')) replay.step(1)
+    else if (pressed('KeyF')) replay.step(-1)
+    return
+  }
+  if (!race) {
+    if (pressed('Space') && $('overlay').hidden) start()
+    return
+  }
+  if (pressed('KeyP') && race.phase !== 'done') {
+    if (paused) resume()
+    else pause()
+    return
+  }
+  if (pressed('KeyI')) {
+    openReplay()
+    return
+  }
+  if (paused) {
+    if (pressed('Space')) $('panel').querySelector('.primary')?.click()
+    return
+  }
+  if (range && (state.x || state.y)) {
+    aim.touch = false
+    aim.x = clamp(aim.x + state.x * innerWidth * dt * 0.64, 0, innerWidth)
+    aim.y = clamp(aim.y + state.y * innerHeight * dt * 0.64, 0, innerHeight)
+  }
+  if (pressed('Space')) {
+    // A trigger held for tuck across the range boundary must not spend a round.
+    if (range && old.has('ArrowUp')) return
+    if (range) fire()
+    else race.jump()
+  }
+  for (const [code, type] of Object.entries(bindings)) if (pressed(code)) race.trick(type)
+  padTurn = state.steer
+  keys.buttons = new Set([...state.held].filter((code) => !bindings[code]))
+}
+let hudDelta = 0,
+  replayDelta = 0
 let last = performance.now()
 function tick(ts) {
-  const dt = clamp((ts - last) * 0.001, 0, 0.12)
+  const delta = (ts - last) * 0.001
+  const dt = clamp(delta, 0, 0.12)
   last = ts
+  controller(dt)
   if (replay) {
-    replay.draw(dt, world, sound)
+    replayDelta += dt
+    if (graphics.due(ts)) {
+      replay.draw(replayDelta, world, sound)
+      replayDelta = 0
+    }
     requestAnimationFrame(tick)
     return
   }
   clock += dt
-  if (!race) flurry()
-  else if (weatherView) world.showWeather(clock, weatherView)
+  if (!race) {
+    if (graphics.due(ts)) flurry()
+  } else if (weatherView) world.showWeather(clock, weatherView)
   else if (animalView) {
     if (animalView.playing && clock - animalView.start > 6.6) toggleBehavior()
     world.showAnimal(animalView, clock, $('guideZoom').getAttribute('aria-pressed') === 'true')
   } else if (guideIndex !== null)
     world.showTree(guideIndex, clock, $('guideZoom').getAttribute('aria-pressed') === 'true')
   else if (!paused && !loading) {
+    if (race.phase === 'ski' && graphics.sample(delta)) world.setQuality(graphics.detail)
     const phase = race.phase
+    hudDelta += dt
     const n = Math.ceil(dt * 90)
     for (let i = 0; i < n && race.phase !== 'done'; i++) {
-      race.update(dt / n, keys)
+      race.update(dt / n, keys, padTurn || touch.turn)
       tape.record(race, dt / n, world)
     }
     if ($('watchReplay').hidden && tape.duration > 0) show('watchReplay')
     if (phase !== race.phase) {
-      if (phase !== 'count') keys.clear()
+      if (phase !== 'count') resetInput()
       if (race.phase === 'range') {
+        aim.touch = false
         aim.x = innerWidth / 2
         aim.y = innerHeight / 2
       }
     }
-    world.render(clock)
-    drawHUD(dt)
-    frame++
+    if (graphics.due(ts) || phase !== race.phase) {
+      world.render(clock)
+      drawHUD(hudDelta)
+      hudDelta = 0
+      frame++
+    }
     if (race.phase === 'done') results()
   }
   requestAnimationFrame(tick)

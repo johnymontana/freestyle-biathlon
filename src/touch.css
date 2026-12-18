@@ -1,0 +1,700 @@
+/* Keep the mountain full bleed. Only interactive elements move inside the safe area. */
+:root {
+  --safeX: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --safeY: env(safe-area-inset-bottom, 0px);
+  --safeTop: env(safe-area-inset-top, 0px);
+}
+#titleScene header,
+.score,
+.speed {
+  left: max(var(--edge), var(--safeX));
+}
+.navmap,
+#game nav {
+  right: max(var(--edge), var(--safeX));
+}
+#game nav,
+#titleScene header,
+.score,
+.timing {
+  top: max(var(--top), var(--safeTop));
+}
+#titleScene footer {
+  left: max(var(--edge), var(--safeX));
+  right: max(var(--edge), var(--safeX));
+  bottom: max(var(--top), var(--safeY));
+}
+#hold.lefty {
+  left: max(5%, var(--safeX));
+  right: auto;
+}
+#hold {
+  right: max(5%, var(--safeX));
+  bottom: max(6%, var(--safeY));
+}
+#game nav:has(#pause:not([hidden])) #settings {
+  display: none;
+}
+#scope {
+  position: absolute;
+  width: 108px;
+  height: 108px;
+  left: -54px;
+  top: -54px;
+  border: 3px solid white;
+  border-radius: 50%;
+  pointer-events: none;
+  background: #0d253a;
+  box-shadow:
+    0 0 0 3px #091c33,
+    0 5px 20px #0008;
+  z-index: 2;
+}
+#airHint,
+#nextFeature,
+#flick {
+  display: none;
+}
+.grips {
+  --pad: min(calc(clamp(90px, 24vmin, 142px) * var(--scale)), 29vw);
+  --button: min(calc(clamp(74px, 19vmin, 110px) * var(--scale)), 23vw);
+  position: absolute;
+  inset: auto max(4vw, var(--safeX)) max(var(--safeY), 4vh);
+  height: max(var(--pad), min(31vh, 260px));
+  pointer-events: none;
+}
+.steerGrip,
+.jumpGrip {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  touch-action: none;
+  pointer-events: auto;
+}
+.swapped .jumpGrip {
+  flex-direction: row-reverse;
+}
+.grips button {
+  display: grid;
+  place-items: center;
+  position: relative;
+  font: 700 15px/1 var(--head);
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  background: #051a30be;
+  color: white;
+  border: 1px solid #d1e6ff9c;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 1px 5px #c6eaff2e,
+    0 3px 14px #001e383d;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.grips button:active {
+  scale: 1;
+}
+.grips .stick {
+  width: var(--pad);
+  height: var(--pad);
+  font-size: clamp(11px, 2vmin, 15px);
+}
+.stick b,
+.stick span,
+.stick i {
+  position: absolute;
+  pointer-events: none;
+}
+.stick b {
+  font: 500 28px/1 Barlow;
+  top: calc(50% - 17px);
+}
+.stick b:first-of-type {
+  left: 7%;
+}
+.stick b:last-of-type {
+  right: 7%;
+}
+.stick span:first-child {
+  top: 6%;
+}
+.stick span:last-child {
+  bottom: 6%;
+}
+.stick i {
+  width: 45%;
+  height: 45%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 45% 20%, #ffffff, #bcd9ee);
+  border: 3px solid #ffffffab;
+  box-shadow: 0 2px 6px #02132699;
+}
+.stick[data-speed] i {
+  background: var(--acid);
+}
+.stick[data-speed='brake'] i {
+  background: #ff915c;
+}
+.stick[data-speed='tuck'] span:first-child,
+.stick[data-speed='brake'] span:last-child {
+  color: #07182b;
+  z-index: 1;
+}
+.grips .jump {
+  width: var(--button);
+  height: var(--button);
+  font: clamp(18px, 4vmin, 25px) var(--display);
+  background: #071f36dd;
+  color: var(--acid);
+  border: 2px solid var(--acid);
+  outline: 1px solid #ddff3170;
+  outline-offset: 4px;
+}
+.grips .bolt {
+  height: clamp(44px, 12vmin, 68px);
+  aspect-ratio: 1;
+  top: calc(-0.26 * var(--button));
+  font-size: 21px;
+}
+.grips .jump.inFlight::before,
+#drill[data-step='3'] #marker::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  pointer-events: none;
+  border-radius: 50%;
+  background: conic-gradient(white var(--progress), #02142790 var(--progress));
+  mask: radial-gradient(closest-side, transparent calc(100% - 5px), black calc(100% - 4px));
+}
+.grips .jump.early {
+  color: #ffbe95;
+  border-color: #ff9056;
+}
+#marker {
+  position: relative;
+}
+#quickPractice {
+  margin-bottom: 14px;
+  color: var(--acid);
+}
+.grips .jump.ready,
+.grips .jump:active,
+.grips .bolt.held,
+#hold.held {
+  background: var(--acid);
+  color: var(--navy);
+  box-shadow: 0 0 18px #ddff3180;
+}
+@media (pointer: coarse), (max-width: 680px) {
+  #touch {
+    display: block;
+  }
+  #flick {
+    display: block;
+    position: absolute;
+    inset: 0;
+    touch-action: none;
+    pointer-events: auto;
+  }
+  #airHint {
+    display: block;
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: max(5%, var(--safeY));
+    color: white;
+    text-transform: uppercase;
+    font: 700 14px var(--head);
+    letter-spacing: 0.08em;
+  }
+  #touch ~ #airHint {
+    white-space: nowrap;
+  }
+  .speed,
+  .navmap {
+    bottom: calc(max(var(--safeY), 4vh) + min(31vh, 260px) + 12px);
+  }
+  #game nav {
+    gap: 6px;
+  }
+  #hold {
+    min-width: 52px;
+    min-height: 52px;
+  }
+  #range .ammo {
+    bottom: max(var(--safeY), 4%);
+    padding-inline: 14px;
+  }
+  #replayDock {
+    bottom: max(var(--safeY), 2.5vh);
+    max-width: calc(100% - 2 * var(--safeX) - 12px);
+  }
+  #replayExit,
+  .replayHeader,
+  .replayCaption {
+    top: max(var(--safeTop), var(--inset));
+  }
+  .replayHeader {
+    left: max(var(--safeX), var(--inset));
+  }
+  #replayExit {
+    right: max(var(--safeX), var(--inset));
+    min-height: 44px;
+  }
+  #replayDock button,
+  .replaySelect {
+    min-height: 44px;
+  }
+  #replayDock .transport button {
+    width: 44px;
+  }
+  #momentRows button {
+    min-height: 46px;
+  }
+  #replayDock #replayPlay {
+    width: 44px;
+  }
+  #replaySeek {
+    height: 36px;
+  }
+}
+@media (pointer: coarse) and (min-width: 680px) and (min-height: 630px) {
+  #mini {
+    width: clamp(170px, 21vw, 254px);
+  }
+  .navmap small {
+    font-size: 13px;
+  }
+  #replayDock {
+    width: min(1040px, 95vw);
+    padding: 10px;
+  }
+  #replayDock .replayTools {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  #replayAngles {
+    display: flex;
+    order: 2;
+  }
+  #replayAngles button {
+    padding: 0 13px;
+    font-size: 17px;
+  }
+  #compactAngle {
+    display: none;
+  }
+  #replayMoments {
+    margin-left: auto;
+  }
+  #replayList {
+    max-height: 48vh;
+    overflow: auto;
+  }
+  #navmap #nextFeature {
+    display: block;
+    color: var(--acid);
+    padding: 8px 4px;
+    text-transform: uppercase;
+    background: #04182ed9;
+    font: 700 16px var(--head);
+  }
+  #airHint {
+    font-size: 18px;
+  }
+}
+@media (pointer: coarse) and (min-width: 680px) and (max-width: 1000px) and (min-height: 630px) {
+  #replayAngles {
+    width: 100%;
+  }
+  #replayAngles button {
+    flex: 1;
+  }
+}
+@media (max-width: 680px) {
+  .grips {
+    height: max(var(--pad), min(24vh, 175px));
+  }
+  .speed,
+  .navmap {
+    bottom: calc(max(var(--safeY), 4vh) + min(24vh, 175px) + 10px);
+  }
+  #airHint {
+    bottom: calc(max(var(--safeY), 4vh) + min(24vh, 175px) + 15px);
+  }
+  #replayDock .transport button,
+  #replayDock #replayPlay {
+    width: 38px;
+  }
+
+  #replayDock .transport {
+    gap: 0;
+  }
+  #game nav .round {
+    width: 37px;
+    height: 37px;
+  }
+  #game nav:has(#watchReplay:not([hidden])) {
+    width: 80px;
+  }
+  #titleScene .brand {
+    font-size: 13px;
+  }
+}
+@media (max-width: 405px) {
+  #replayDock .transport #replayStart {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  #replayDock .transport button {
+    width: 32px;
+  }
+  #game nav {
+    gap: 3px;
+  }
+  #titleScene .titleBlock {
+    bottom: max(23%, 127px);
+  }
+  #game nav .round {
+    width: 34px;
+    height: 34px;
+  }
+}
+@media (max-height: 580px) and (orientation: landscape) {
+  #game:has(#touch) #airHint {
+    bottom: max(var(--safeY), 6vh);
+  }
+  .grips {
+    height: max(var(--pad), 32vh);
+  }
+  #game nav:has(#watchReplay:not([hidden])) {
+    width: auto;
+  }
+  #game .speed,
+  #game .navmap {
+    bottom: calc(max(var(--safeY), 4vh) + 32vh + 9px);
+  }
+  #game .speed {
+    font-size: 11px;
+  }
+  #game .speed #speed {
+    font-size: 28px;
+  }
+  #game #charge {
+    margin: 4px 0;
+    height: 6px;
+    width: 92px;
+  }
+  #game #combo {
+    top: max(24%, 70px);
+    max-width: 34%;
+    min-width: 164px;
+  }
+  #game #mini {
+    width: 86px;
+  }
+  #game #alt {
+    padding: 4px 1px;
+  }
+  #game #notice {
+    top: max(23%, 62px);
+    font-size: 13px;
+    padding: 5px 10px;
+  }
+  #game .ammo {
+    bottom: max(2%, var(--safeY));
+    padding: 4px 14px;
+  }
+  #game #surface {
+    font-size: 10px;
+  }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  #alt,
+  .speed small,
+  #routeName,
+  #airHint {
+    display: none;
+  }
+  #game .speed,
+  #game .navmap {
+    bottom: calc(max(var(--safeY), 4vh) + 107px);
+  }
+  #game .rangeTitle {
+    top: 16%;
+    padding: 4px;
+  }
+  #game #rounds {
+    font-size: 16px;
+  }
+  #game #fireHint {
+    display: none;
+  }
+}
+@media (max-width: 660px) {
+  .replayCaption {
+    top: auto;
+    bottom: calc(max(var(--safeY), 2.5vh) + 113px);
+  }
+  #game #hud:has(#combo:not([hidden])) #event {
+    display: none;
+  }
+  #titleScene footer {
+    bottom: max(2vh, var(--safeY));
+  }
+}
+@media (max-height: 580px) and (orientation: landscape) and (pointer: coarse) {
+  #game #hud:has(#notice:not(:empty)) #event {
+    top: calc(max(23%, 62px) + 33px);
+    font-size: clamp(20px, 5vh, 28px);
+  }
+  #game .speed small {
+    font-size: 10px;
+  }
+  #game #airHint {
+    font-size: 13px;
+  }
+}
+#setup {
+  width: min(94vw, 520px);
+  padding: 0;
+  height: min(660px, calc(95dvh - var(--safeY) - var(--safeTop)));
+  max-height: 100%;
+  max-width: 100%;
+  border: 1px solid #b6dfff5e;
+  background: linear-gradient(145deg, #123559, #07182b 60%);
+  color: white;
+  border-radius: 22px;
+  box-shadow: 0 20px 70px #04162977;
+}
+#setup::backdrop {
+  background: #02152ac4;
+  backdrop-filter: blur(9px);
+}
+#preferences,
+#lesson {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.setupTitle,
+.editorBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 22px 12px;
+  gap: 8px;
+}
+#setup h2 {
+  font: italic clamp(23px, 5vh, 34px)/1.2 var(--display);
+  text-transform: uppercase;
+  margin: 0;
+}
+.tabs {
+  display: flex;
+  border-bottom: 1px solid #8bc4f152;
+  padding: 0 14px;
+}
+#setup button,
+#setup label,
+#setup select,
+#setup dt {
+  font: 700 17px var(--head);
+  min-height: 44px;
+}
+#setup button {
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+}
+.tabs button {
+  flex: 1;
+  color: #c8d9ec;
+}
+.tabs button[aria-pressed='true'] {
+  color: var(--acid);
+  box-shadow: inset 0 -3px var(--acid);
+}
+#setupPages {
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 12px 22px 24px;
+}
+#setupPages label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #b0d9ff25;
+  min-height: 55px;
+}
+#setup input {
+  accent-color: var(--acid);
+  width: 26px;
+  height: 26px;
+  cursor: pointer;
+}
+#setup select {
+  border: 0;
+  color: var(--acid);
+  background: transparent;
+  text-align: right;
+  min-width: 120px;
+}
+#setup option {
+  color: #081e37;
+}
+#setup section button,
+.editorBar button,
+#lessonDone {
+  padding: 8px 15px;
+  background: var(--acid);
+  color: var(--navy);
+  border-radius: 9px;
+}
+#setup .setupActions {
+  display: flex;
+  gap: 8px;
+}
+#setup .setupActions button {
+  flex: 1;
+  padding: 6px;
+}
+#setup #adjust,
+#setup #calibrate,
+#resetGrips {
+  background: #b3dfff1c;
+  color: white;
+}
+#moves {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  font: 600 17px var(--head);
+}
+#moves b {
+  display: inline-block;
+  color: var(--acid);
+  width: 33px;
+}
+#setup section small {
+  display: block;
+  letter-spacing: 0.1em;
+  color: var(--acid);
+  margin: 20px 0 12px;
+  font-size: 12px;
+}
+#setup p,
+#tiltInfo {
+  font: 500 15px/1.45 Barlow;
+  color: #d0e4f5;
+  margin: 14px 0;
+}
+#setup #tiltInfo:empty {
+  display: none;
+}
+#setup dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 18px;
+}
+#setup dd {
+  margin: 0;
+}
+#setup.editing {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #06213b70;
+}
+#editor {
+  position: absolute;
+  inset: 0;
+}
+.editorBar {
+  justify-content: center;
+  margin-top: var(--safeTop);
+}
+#editor .grips {
+  outline: 1px dashed #ffffff60;
+  border-radius: 20px;
+}
+#editor .grips button {
+  pointer-events: none;
+}
+#editor .grips > div {
+  cursor: grab;
+}
+#setup #lessonTip {
+  margin: 0 20px 12px;
+}
+#drill {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 1;
+  margin: 0 20px;
+  min-height: 82px;
+  background: linear-gradient(150deg, #529fc6, #daf7ff);
+  border-radius: 12px;
+  touch-action: none;
+  overflow: hidden;
+}
+#marker {
+  display: grid;
+  place-items: center;
+  border-radius: 100%;
+  width: 78px;
+  aspect-ratio: 1;
+  background: #071e36;
+  color: white;
+  white-space: pre;
+  font: 24px var(--display);
+  text-transform: uppercase;
+  border: 3px solid #fff;
+}
+#marker.go {
+  background: var(--acid);
+  color: var(--navy);
+}
+#drill[data-step='4'] #marker {
+  background: radial-gradient(circle, #ff6c29 15%, #081b2f 17% 44%, white 45% 50%, #081b2f 51%);
+}
+.lessonTrack {
+  height: 5px;
+  background: #ffffff35;
+  margin: 14px 20px;
+  border-radius: 6px;
+}
+.lessonTrack i {
+  display: block;
+  height: 100%;
+  background: var(--acid);
+}
+#lessonDone {
+  margin: 0 20px 12px;
+}
+@media (max-height: 460px) {
+  .setupTitle {
+    padding: 5px 16px;
+  }
+  #setupPages label {
+    min-height: 46px;
+  }
+  #setup #lessonTip {
+    margin-bottom: 6px;
+  }
+}
+@media (max-width: 435px) {
+  #setup button {
+    font-size: 14px;
+  }
+  #setupPages {
+    padding: 10px 14px;
+  }
+  #setup h2 {
+    font-size: 23px;
+  }
+}

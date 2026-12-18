@@ -1,5 +1,5 @@
 import { goatRoutes, ascend } from './outcrops.js'
-import { courseFeatures, comboScore, moves, bindings, rampRise, flight } from './freestyle.js'
+import { landingWindow, courseFeatures, comboScore, moves, bindings, rampRise, flight } from './freestyle.js'
 import { clamp } from './geo.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
@@ -90,7 +90,7 @@ export class Race {
       const a = this.air
       if (!a.attempt && a.rot.length) {
         a.attempt = true
-        a.stomp = a.duration - a.t <= 0.4
+        a.stomp = a.duration - a.t <= landingWindow
         this.notify('', a.stomp ? 'lock' : 'miss')
       }
       return
@@ -241,7 +241,7 @@ export class Race {
     this.add(h === 5 ? 750 : 0, h === 5 ? 'Clean sweep' : h + ' / 5 targets', h === 5 ? 'sweep' : 'exit')
     this.next++
   }
-  update(dt, keys) {
+  update(dt, keys, steer = 0) {
     if (this.phase === 'done') return
     if (this.phase === 'count') {
       this.count -= dt
@@ -270,7 +270,9 @@ export class Race {
       if (this.clock <= 0) this.clearRange()
       return
     }
-    const dir = Number(held(keys, 'ArrowRight', 'KeyD')) - Number(held(keys, 'ArrowLeft', 'KeyA'))
+    const dir =
+      Number(held(keys, 'ArrowRight', 'KeyD')) - Number(held(keys, 'ArrowLeft', 'KeyA')) ||
+      clamp(steer, -1, 1)
     const brake = held(keys, 'ArrowDown', 'KeyS'),
       tuck = held(keys, 'ArrowUp', 'KeyW')
     const stop = this.stop

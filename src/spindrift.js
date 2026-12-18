@@ -169,7 +169,8 @@ export function spindrift(scene, course, ground, air) {
   const flakes = flurries(scene, uniforms, random)
   const wisps = streamers(scene, course, ground, uniforms, random)
   let drift = 0
-  return (renderer, dt, p, speed, range, recordedDrift) => {
+  return (renderer, dt, p, speed, range, recordedDrift, density = 1) => {
+    flakes.geometry.setDrawRange(0, Math.round(flakes.geometry.attributes.position.count * density))
     drift += dt * (2 + air.breezeLevel.value * 9)
     uniforms.driftDistance.value = recordedDrift ?? drift
     uniforms.screenHeight.value = renderer.domElement.height

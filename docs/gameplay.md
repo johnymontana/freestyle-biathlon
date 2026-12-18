@@ -8,18 +8,38 @@ Choose the map thumbnail to compare 13 courses. Try **01 Logan Pass** for a firs
 
 | Action | Keyboard and mouse | Touch |
 | --- | --- | --- |
-| Carve | A/D or left/right | Left/right buttons |
-| Tuck / brake | W/S or up/down | Tuck / Brake buttons |
+| Carve | A/D or left/right | Slide the stick sideways or enable tilt |
+| Tuck / brake | W/S or up/down | Slide the stick up / down |
 | Hop / load a ramp | Space on the ground, hold Space on approach | Tap Jump or hold it on approach |
-| Air tricks | Q 360, E backflip, R cork 720, F tail grab, Z front flip, X daffy, C rodeo, V cross mute | Tap the named tricks |
+| Air tricks | Q 360, E backflip, R cork 720, F tail grab, Z front flip, X daffy, C rodeo, V cross mute | Swipe on open snow or the Jump / Land button |
 | Perfect landing | Release and tap Space again in green | Tap Land in green |
 | Boost | Hold Shift | Hold lightning |
-| Aim and shoot | Move and click, or arrows and Space | Tap the targets |
+| Aim and shoot | Move and click, or arrows and Space | Drag and lift to fire, or enable tap shooting |
 | Steady aim | Hold Shift | Hold Steady |
 | Map | M or click the mini-map | Tap the mini-map |
 | Mountain names | N | Pause → Weather → mountain icon |
 | Instant replay | I | Replay arrow or Pause → Instant replay |
 | Pause | Escape or P | Pause button |
+
+### Touch and controller setup
+
+Choose **How to play → Practice moves** to learn the five actions away from the clock. For a first combo, hold Jump on the first Logan Pass ramp and release on takeoff. Swipe left, up, then diagonally up and right. Wait for the ring around Land to fill and tap when it turns lime. The landing window lasts 0.4 seconds.
+
+| Swipe | Trick | Swipe | Trick |
+| --- | --- | --- | --- |
+| ← | 360 | → | Tail grab |
+| ↑ | Backflip | ↓ | Front flip |
+| ↖ | Rodeo | ↗ | Cork 720 |
+| ↙ | Daffy | ↘ | Cross mute |
+
+Open **Game settings** from the title screen or pause menu.
+
+- **Touch** lets you swap hands, choose a thumb size and drag each group into place under **Move controls**. Each group stays on its own half when you rotate. Hold the bolt to boost. On tablets, watch the map for the next jump, forest fork, range or finish.
+- **Tilt to steer** asks for motion access on supported devices. Hold the device in your playing position. Use **Center tilt** to recalibrate. Moving the stick takes priority. Tilt is opt-in each session. Other control settings persist when browser storage is available.
+- **Shooting** defaults to release-to-fire. The scope magnifies the reticle. Hold Steady with your other thumb to reduce sway. Aim assist gently draws the reticle toward nearby unhit targets. You can disable both aids or switch to immediate tap shooting.
+- **Graphics** offers Battery saver (30 FPS target), Balanced (60) and Ultra (60). Desktop defaults to full detail at the display rate. Phones start on Balanced and larger tablets on Ultra, with adaptive quality enabled on touch devices. Frame rates depend on hardware. Rotate to landscape to see more terrain. Choose full screen where supported.
+- **Controller** lists the standard gamepad bindings. Pair your controller, press a button and use the left stick to steer. A / Cross starts, jumps and lands. B / Circle boosts. LT brakes and RT tucks. At the range, aim with the right stick, hold LT for Steady and fire with RT. Use X, Y, RB, LB and the four D-pad directions for tricks. Menu pauses and View opens replay.
+- **Offline** saves the production game on HTTPS or localhost. Open the installed app online once and wait for **Ready offline**. Close all game windows to let a downloaded update activate. The separate standalone HTML file already contains all courses.
 
 ### Instant replay
 

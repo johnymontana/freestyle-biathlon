@@ -1,0 +1,16 @@
+{
+  "name": "Glacier Rush · Freestyle Biathlon",
+  "short_name": "Glacier Rush",
+  "description": "Carve 13 alpine runs, chain freestyle tricks and clear both target ranges.",
+  "id": "./",
+  "scope": "./",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#061628",
+  "theme_color": "#071b31",
+  "icons": [
+    { "src": "./glacier-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./glacier-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

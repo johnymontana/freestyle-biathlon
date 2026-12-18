@@ -3,6 +3,7 @@ import { materials, stoneMaterial, snowMaterial, contactMap } from './materials.
 import { landscape } from './mountains.js'
 import { sunVector, applyWeather } from './atmosphere.js'
 import { conditions } from './weather.js'
+import { pixelRatio, profiles } from './graphics.js'
 import { spindrift } from './spindrift.js'
 import { cover } from './terrain.js'
 import * as T from 'three'
@@ -947,7 +948,8 @@ export class World {
     { name: 'Bighorn sheep', center: 0.74, distance: 3.26, portrait: 1.25 },
     { name: 'Moose', center: 1.44, distance: 6.06, portrait: 2.02 },
   ]
-  constructor(el, places = []) {
+  constructor(el, places = [], quality = profiles[2]) {
+    this.quality = quality
     this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = T.PCFSoftShadowMap
@@ -958,7 +960,7 @@ export class World {
     this.sun = new T.DirectionalLight(0xfff2da, 2.06)
     this.sun.castShadow = true
     Object.assign(this.sun.shadow.camera, { left: -25, right: 25, top: 29, bottom: -28, near: 1, far: 142 })
-    this.sun.shadow.mapSize.set(2048, 2048)
+    this.sun.shadow.mapSize.set(quality.shadows, quality.shadows)
     this.sun.shadow.normalBias = 0.028
     this.sun.shadow.bias = -0.00032
     const loader = new T.TextureLoader()
@@ -971,10 +973,21 @@ export class World {
     )
     this.resize()
   }
+  setQuality(quality) {
+    this.quality = quality
+    const shadow = this.sun.shadow
+    if (shadow.mapSize.x !== quality.shadows) {
+      shadow.map?.dispose()
+      shadow.map = null
+      shadow.mapSize.set(quality.shadows, quality.shadows)
+    }
+    if (this.sky) this.sky.material.uniforms.cloudSteps.value = quality.clouds
+    this.resize()
+  }
   resize() {
     const w = innerWidth,
       h = innerHeight
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6, Math.sqrt(2600000 / (w * h))))
+    this.renderer.setPixelRatio(pixelRatio(this.quality, w, h, devicePixelRatio))
     this.renderer.setSize(w, h)
 
     this.camera.aspect = w / h
@@ -987,6 +1000,7 @@ export class World {
     const scene = (this.scene = new T.Scene())
     scene.fog = new T.FogExp2(0xb6d5ef, 0.00066)
     this.sky = landscape(scene, race.course, assets)
+    this.sky.material.uniforms.cloudSteps.value = this.quality.clouds
     this.skyline.load(scene, race.course)
     this.air = assets.air
     this.seconds = 0
@@ -1052,7 +1066,7 @@ export class World {
       this.scene.fog,
       seconds,
     )
-    this.drift = this.flurry(this.renderer, dt, track, speed, ranging, recorded?.drift)
+    this.drift = this.flurry(this.renderer, dt, track, speed, ranging, recorded?.drift, this.quality.flakes)
     this.detail(d)
     this.woodland.update(
       p,
@@ -1062,11 +1076,12 @@ export class World {
       this.conditions.gusts,
       speed > 0 && !blocked ? track : null,
       blocked,
+      this.quality.trees,
     )
     for (const m of this.rocks) m.visible = Math.abs(m.userData.station - d) < 240
     for (const grove of this.stands) {
       const v = grove.userData.stand
-      grove.visible = (p.x - v.x) ** 2 + (p.z - v.z) ** 2 < 970 ** 2
+      grove.visible = (p.x - v.x) ** 2 + (p.z - v.z) ** 2 < (970 * this.quality.trees) ** 2
     }
   }
   showWeather(t, view) {

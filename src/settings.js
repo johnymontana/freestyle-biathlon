@@ -1,0 +1,298 @@
+import { arrows, swipes, swipe, position, readPad } from './controls.js'
+import { moves, landingWindow } from './freestyle.js'
+import { profiles } from './graphics.js'
+import { offlineSetup } from './install.js'
+import './touch.css'
+
+const $ = (id) => document.getElementById(id)
+const storage = 'glacier.controls.v1'
+export const mobile = () => matchMedia('(pointer:coarse), (max-width:680px)').matches
+const tablet = () => mobile() && Math.min(innerWidth, innerHeight) >= 680
+const defaults = {
+  swap: false,
+  size: 1,
+  aim: 'release',
+  scope: true,
+  assist: true,
+  steerX: 0.06,
+  steerY: 0.08,
+  jumpX: 0.06,
+  jumpY: 0.08,
+}
+
+export function preferences() {
+  const p = { ...defaults, quality: mobile() && !tablet() ? 1 : 2, adaptive: mobile() }
+  try {
+    const saved = JSON.parse(localStorage.getItem(storage))
+    for (const key of Object.keys(p)) if (typeof saved?.[key] === typeof p[key]) p[key] = saved[key]
+  } catch {
+    /* Private browsing can disable storage. */
+  }
+  for (const key of ['jumpX', 'jumpY', 'steerX', 'steerY']) p[key] = Math.max(0, Math.min(1, p[key]))
+  if (![0, 1, 2].includes(p.quality)) p.quality = 1
+  if (![0.88, 1, 1.16].includes(p.size)) p.size = 1
+  if (p.aim !== 'tap') p.aim = 'release'
+  return { ...p, tilt: false }
+}
+
+export function setup(options, touch, graphics, onQuality) {
+  const dialog = $('setup')
+  const preview = $('previewGrips')
+  const grips = [$('touch'), preview]
+  const tabs = [...dialog.querySelectorAll('[data-page]')]
+  function tab(id) {
+    for (const b of tabs) {
+      const selected = b.dataset.page === id
+      b.setAttribute('aria-pressed', String(selected))
+      $(b.dataset.page).hidden = !selected
+    }
+    $('setupPages').scrollTop = 0
+  }
+  tabs.forEach((b) => (b.onclick = () => tab(b.dataset.page)))
+  function show(id) {
+    for (const page of ['preferences', 'editor', 'lesson']) $(page).hidden = id !== page
+    dialog.classList.toggle('editing', id === 'editor')
+  }
+  function open() {
+    show('preferences')
+    tab(mobile() ? 'thumbs' : 'display')
+    dialog.showModal()
+    $('padStatus').textContent = readPad() ? 'Controller connected' : 'Press a button to connect'
+  }
+  $('settings').onclick = open
+  $('setupClose').onclick = () => dialog.close()
+  dialog.oncancel = (e) => {
+    if (!$('preferences').hidden) return
+    e.preventDefault()
+    show('preferences')
+  }
+  window.addEventListener('gamepadconnected', () => {
+    $('padStatus').textContent = readPad() ? 'Controller connected' : 'Standard mapping required'
+  })
+  window.addEventListener('gamepaddisconnected', () => {
+    $('padStatus').textContent = readPad() ? 'Controller connected' : 'Controller disconnected'
+  })
+  $('expand').hidden = !document.fullscreenEnabled
+  $('expand').onclick = () => $('fullscreen').click()
+  function fullLabel() {
+    $('expand').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'
+  }
+  document.addEventListener('fullscreenchange', fullLabel)
+  fullLabel()
+  offlineSetup()
+
+  function save() {
+    try {
+      localStorage.setItem(storage, JSON.stringify(options))
+    } catch {
+      /* Session only. */
+    }
+  }
+  for (const [i, p] of profiles.entries()) $('quality').add(new Option(p.name, i))
+  function apply() {
+    for (const key of ['swap', 'size', 'tilt', 'aim', 'scope', 'assist', 'quality', 'adaptive']) {
+      const el = $(key === 'scope' ? 'scopeEnabled' : key)
+      if (el.type === 'checkbox') el.checked = options[key]
+      else el.value = String(options[key])
+    }
+    $('scopeEnabled').disabled = options.aim === 'tap'
+    $('calibrate').hidden = !options.tilt
+    $('hold').classList.toggle('lefty', options.swap)
+    const p = profiles[options.quality]
+    $('budget').textContent =
+      p.fps +
+      ' FPS target · ' +
+      p.shadows +
+      ' px shadows · ' +
+      ['Light', 'Medium', 'Full'][options.quality] +
+      ' cloud detail'
+    layout()
+  }
+  for (const key of ['swap', 'size', 'aim', 'scope', 'assist', 'quality', 'adaptive']) {
+    const el = $(key === 'scope' ? 'scopeEnabled' : key)
+    el.onchange = () => {
+      options[key] =
+        el.type === 'checkbox' ? el.checked : typeof options[key] === 'number' ? Number(el.value) : el.value
+      if (key === 'quality' || key === 'adaptive') {
+        graphics.configure(options.quality, options.adaptive)
+        onQuality(graphics.detail)
+      }
+      apply()
+      save()
+    }
+  }
+  $('tilt').onchange = async (e) => {
+    const enabled = e.target.checked
+    options.tilt = await touch.enableTilt(enabled)
+    $('tiltInfo').textContent = options.tilt
+      ? 'Hold level, then center tilt. The stick always takes priority.'
+      : enabled
+        ? 'Motion unavailable. Use the stick or allow motion on HTTPS.'
+        : ''
+    apply()
+    if (options.tilt)
+      setTimeout(() => {
+        if (options.tilt && !touch.reading)
+          $('tiltInfo').textContent = 'Waiting for a motion sensor. The stick is still active.'
+      }, 1800)
+  }
+  $('calibrate').onclick = () => {
+    touch.calibrate()
+    $('tiltInfo').textContent = 'Hold your playing position to set the center.'
+  }
+  $('moves').innerHTML = swipes
+    .map((m, i) => '<span><b>' + arrows[i] + '</b>' + moves[m].name + '</span>')
+    .join('')
+  for (const child of $('touch').children) {
+    const clone = child.cloneNode(true)
+    for (const element of clone.querySelectorAll('[id]')) element.removeAttribute('id')
+    for (const b of clone.querySelectorAll('button')) b.tabIndex = -1
+    preview.append(clone)
+  }
+  function layout() {
+    for (const el of grips) {
+      el.classList.toggle('swapped', options.swap)
+      el.style.setProperty('--scale', options.size)
+      if (!el.offsetWidth) continue
+      for (const [i, group] of [...el.children].entries()) {
+        const key = i ? 'jump' : 'steer',
+          left = !!i === options.swap
+        const x = position(options[key + 'X'], el.clientWidth, group.offsetWidth)
+        const y = options[key + 'Y'] * Math.max(0, el.clientHeight - group.offsetHeight)
+        group.style.left = left ? x + 'px' : 'auto'
+        group.style.right = left ? 'auto' : x + 'px'
+        group.style.bottom = y + 'px'
+      }
+    }
+  }
+  const observer = new ResizeObserver(layout)
+  for (const el of grips) observer.observe(el)
+  window.addEventListener('resize', layout)
+  $('adjust').onclick = () => {
+    show('editor')
+    layout()
+  }
+  $('resetGrips').onclick = () => {
+    for (const key of ['steerX', 'steerY', 'jumpX', 'jumpY']) options[key] = defaults[key]
+    layout()
+    save()
+  }
+  $('finishGrips').onclick = () => show('preferences')
+  for (const [i, group] of [...preview.children].entries()) {
+    const key = i ? 'jump' : 'steer'
+    group.onpointerdown = (e) => {
+      e.preventDefault()
+      group.setPointerCapture(e.pointerId)
+      const x = options[key + 'X'],
+        y = options[key + 'Y']
+      group.onpointermove = (p) => {
+        if (!group.hasPointerCapture(p.pointerId)) return
+        const step = (delta, extent) => delta / Math.max(1, extent)
+        const clamp = (u) => Math.max(0, Math.min(1, u))
+        options[key + 'X'] = clamp(
+          x +
+            (!!i === options.swap ? 1 : -1) *
+              step(p.clientX - e.clientX, preview.clientWidth / 2 - group.offsetWidth),
+        )
+        options[key + 'Y'] = clamp(y - step(p.clientY - e.clientY, preview.clientHeight - group.offsetHeight))
+        layout()
+      }
+    }
+    group.onlostpointercapture = () => {
+      group.onpointermove = null
+      save()
+    }
+  }
+  apply()
+  const practice = lesson(show, options)
+  $('practice').onclick = practice
+  return {
+    open,
+    practice: () => {
+      open()
+      practice()
+    },
+    layout,
+  }
+}
+
+// A short interactive drill with no live race, sound or score side effects.
+function lesson(show, options) {
+  const drill = $('drill'),
+    marker = $('marker'),
+    title = $('lessonTitle'),
+    tip = $('lessonTip')
+  let step, start, time
+  const cues = [
+    ['01 · Carve', 'Drag the dot sideways to turn. Slide up to tuck or down to brake.'],
+    ['02 · Take off', 'Tap Jump. On a ramp, hold it to load a bigger jump.'],
+    ['03 · Backflip', 'Swipe up across the snow. Try a diagonal for a different trick.'],
+    ['04 · Land', 'Tap Land as the ring turns lime. Missed it? Try the next pass.'],
+    ['05 · Range', 'Aim at the orange center. '],
+    ['Ready to ride', 'Link three different tricks for Rush. Follow the blue arches for bigger air.'],
+  ]
+  function set(n) {
+    step = n
+    title.textContent = cues[n][0]
+    tip.textContent = cues[n][1]
+    if (n === 4) tip.textContent += options.aim === 'tap' ? 'Tap to fire.' : 'Drag to aim, then lift to fire.'
+    marker.textContent = ['‹   ›', 'Jump', '↑', 'Land', '', '✓'][n]
+    marker.style.transform = ''
+    drill.dataset.step = n
+    $('lessonDone').hidden = n !== 5
+    document.querySelector('.lessonTrack i').style.width = 20 * Math.min(n + 1, 5) + '%'
+    if (n === 3) {
+      time = performance.now()
+      const ring = (now) => {
+        if (step !== 3 || $('lesson').hidden || !$('setup').open) return
+        const t = (now - time) % 1800
+        const wait = 1800 - 1000 * landingWindow
+        marker.style.setProperty('--progress', Math.min(1, t / wait) * 360 + 'deg')
+        marker.classList.toggle('go', t >= wait)
+        requestAnimationFrame(ring)
+      }
+      requestAnimationFrame(ring)
+    } else marker.classList.remove('go')
+  }
+  drill.onpointerdown = (e) => {
+    drill.setPointerCapture(e.pointerId)
+    start = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      on: e.target === marker,
+      ready: marker.classList.contains('go'),
+    }
+  }
+  drill.onpointermove = (e) => {
+    if (start?.id !== e.pointerId) return
+    if (step === 0)
+      marker.style.transform = 'translateX(' + Math.max(-86, Math.min(86, e.clientX - start.x)) + 'px)'
+  }
+  drill.onpointerup = (e) => {
+    if (start?.id !== e.pointerId) return
+    const dx = e.clientX - start.x,
+      dy = e.clientY - start.y
+    const m = swipe(dx, dy)
+    const r = marker.getBoundingClientRect()
+    const hit = (x, y) => Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) < r.width / 2
+    if (
+      (step === 0 && Math.abs(dx) > 30) ||
+      (step === 1 && start.on) ||
+      (step === 2 && m === 'flip') ||
+      (step === 3 && start.on && start.ready) ||
+      (step === 4 && (options.aim === 'tap' ? hit(start.x, start.y) : hit(e.clientX, e.clientY)))
+    )
+      set(step + 1)
+    else if (step === 2 && m) tip.textContent = moves[m].name + '! Now swipe straight up for a backflip.'
+    else if (step === 3) tip.textContent = 'Wait for lime, then tap Land. The window lasts 0.4 seconds.'
+    else if (step === 4) tip.textContent = 'Try again. Aim for the middle of the disc.'
+    start = null
+    marker.style.transform = ''
+  }
+  $('endPractice').onclick = $('lessonDone').onclick = () => show('preferences')
+  return () => {
+    show('lesson')
+    set(0)
+  }
+}

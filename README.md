@@ -1,6 +1,6 @@
 # Glacier Rush
 
-A single-player freestyle skiing and biathlon game set in Montana’s Glacier National Park. Link tricks on the way down, pick a line through the trees, then steady your aim at two five-target ranges. Play in a browser with a keyboard and mouse or touch controls.
+A single-player freestyle skiing and biathlon game set in Montana’s Glacier National Park. Link tricks on the way down, pick a line through the trees, then steady your aim at two five-target ranges. Play in a browser with touch controls, a keyboard and mouse, or a standard gamepad.
 
 [Quick start](#quick-start) · [Player guide](docs/gameplay.md) · [Course profiles](docs/gameplay.md#explore-the-terrain) · [Deploy to Vercel](#deploy-to-vercel) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
 
@@ -18,6 +18,14 @@ pnpm dev
 ```
 
 Open the URL Vite prints, usually [127.0.0.1:5173](http://127.0.0.1:5173/). Choose **Start run** for Logan Pass. Choose another course from the map or use its [permanent link](docs/gameplay.md#explore-the-terrain). Both `?run=13` and `?run=rising-wolf` open Rising Wolf.
+
+## Play on a phone or tablet
+
+![Airtime and landing ring with the touch controls on Logan Pass](docs/screenshots/logan-touch.jpg)
+
+Choose **How to play → Practice moves** for a short drill. Drag the stick to carve, tuck or brake. Hold Jump on a ramp, swipe up for a backflip, then tap Land when it turns lime. At the range, drag to aim and lift to fire. Open **Game settings** from the sliders icon or pause menu for [hand placement, tilt, shooting, graphics and controller mappings](docs/gameplay.md#touch-and-controller-setup).
+
+For an installed game, open the production site over HTTPS in Safari and choose [Share → Add to Home Screen](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). Launch from the icon while connected. Check **Game settings → Offline** for **Ready offline** before leaving coverage. In a regular browser tab, use **Save for offline play** to opt in. The download includes the whole park, radio and all 13 courses. Storage is local to this site and app. Browsers may free it when space runs low.
 
 ## On the mountain
 
@@ -88,6 +96,8 @@ flowchart LR
 | Area | Where to start |
 | --- | --- |
 | Browser | [main.js](src/main.js) handles input, menus, the HUD and animation frames. It splits elapsed time into steps of at most 1/90 s. |
+| Controls and graphics | [controls.js](src/controls.js) maps devices into race inputs. [touch.js](src/touch.js) owns gestures, tilt and the scope. [graphics.js](src/graphics.js) budgets drawing separately from race updates. |
+| Installed app | [Vite](vite.config.js) builds a versioned file list for the [offline worker](src/offline-worker.js). Test installation on HTTPS or with `pnpm preview` on localhost. |
 | Geography | [terrain.js](src/terrain.js) decodes the elevation grid. [geo.js](src/geo.js) samples each route. The [atlas](src/atlas.js) and [survey](src/survey.js) share this geography. |
 | Simulation | [race.js](src/race.js) owns progression, scoring and shooting. [snowpack.js](src/snowpack.js) and [ski-contact.js](src/ski-contact.js) model the backcountry surface and its effect on the skier. |
 | Rendering | [world.js](src/world.js) draws the course, terrain, [weather](src/weather.js) and wildlife. [motion.js](src/motion.js) solves the skier’s pose for the [rider model](src/rider.js). |

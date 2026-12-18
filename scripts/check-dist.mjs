@@ -31,3 +31,29 @@ for (const file of required) {
 console.log(
   'Verified ' + assets.length + ' versioned assets and ' + Object.keys(regions).length + ' terrain regions.',
 )
+
+// A release cache must include deferred regions and radio tracks as well as the entry shell.
+const read = (file) => readFileSync('dist/' + file, 'utf8')
+const manifest = JSON.parse(read('manifest.webmanifest'))
+assert.equal(manifest.start_url, './')
+assert.equal(manifest.scope, './')
+assert.match(html, /rel="manifest" href="\.\/manifest.webmanifest"/)
+const files = JSON.parse(
+  read('sw.js')
+    .split('\n', 1)[0]
+    .match(/FILES=(\[.+\]);/)[1],
+)
+assert.deepEqual(
+  files,
+  [
+    ...assets.map((name) => 'assets/' + name),
+    'index.html',
+    'manifest.webmanifest',
+    'glacier-180.png',
+    'credits.txt',
+    'LICENSE',
+    ...manifest.icons.map((icon) => icon.src.replace(/^\.\//, '')),
+  ].sort(),
+)
+assert.equal(read('LICENSE'), readFileSync('LICENSE', 'utf8'))
+assert.equal(read('credits.txt'), readFileSync('public/credits.txt', 'utf8'))

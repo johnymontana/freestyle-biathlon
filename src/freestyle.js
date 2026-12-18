@@ -1,6 +1,8 @@
 import { cover } from './terrain.js'
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
 
+export const landingWindow = 0.4
+
 // Named rotations use model coordinates (+Y up, nose along -Z).
 export const moves = {
   spin: { name: '360', key: 'KeyQ', duration: 0.55, score: 250 },

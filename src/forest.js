@@ -114,17 +114,20 @@ export function forest(scene, course, textures, contact, ground, climbs = []) {
     mesh.setColorAt(index, data.setRGB(p.tint, p.wind, far ? p.tile + fade * 0.5 : fade))
   }
 
-  let lastChase = false
+  let lastChase = false,
+    lastDetail
   const last = new T.Vector3(Infinity, 0, 0)
   return {
     guide: guideStops(course, plants),
-    update(pos, d, clock, beam, gusts, chase, blocked) {
+    update(pos, d, clock, beam, gusts, chase, blocked, detail = 1) {
       force.value = 0.55 + 1.13 * gusts
       horizon.color.setRGB(0.57 + 0.45 * beam, 0.65 + 0.35 * beam, 0.75 + 0.24 * beam)
       time.value = clock
-      if (!blocked && last.distanceToSquared(pos) < 0.09 && !!chase === lastChase) return
+      if (!blocked && detail === lastDetail && last.distanceToSquared(pos) < 0.09 && !!chase === lastChase)
+        return
       lastChase = blocked ? null : !!chase
       last.copy(pos)
+      lastDetail = detail
       for (const m of meshes) m.count = 0
       for (const p of plants) {
         if (p.d < d - (p.hazard ? 1 : 46) || p.d > d + 490) continue
@@ -137,7 +140,10 @@ export function forest(scene, course, textures, contact, ground, climbs = []) {
           if (forward < -14) continue
           if (forward < 30 && dist2 > 80 ** 2) continue
         }
-        const dist = Math.sqrt(dist2)
+        // Keep every course obstacle. Thin the distant background and reduce
+        // the distance at which decorative branches switch to silhouettes.
+        if (!p.hazard && dist2 > (490 * detail) ** 2) continue
+        const dist = Math.sqrt(dist2) / (p.hazard || !chase ? 1 : detail)
         const nearBand = p.low ? 3 : 5
         const midBand = p.low ? 6 : 14
         if (dist < p.near - nearBand) add(p, p.form.near)

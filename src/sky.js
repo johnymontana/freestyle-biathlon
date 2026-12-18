@@ -58,7 +58,7 @@ export function skyDome(air) {
   const material = new T.ShaderMaterial({
     depthWrite: false,
     side: T.BackSide,
-    uniforms: { ...air, erosion: { value: erosion } },
+    uniforms: { ...air, cloudSteps: { value: 28 }, erosion: { value: erosion } },
     vertexShader: `varying vec3 vDir;
     void main(){
       vDir=position;
@@ -67,6 +67,7 @@ export function skyDome(air) {
     fragmentShader: `
     precision highp sampler3D;
     uniform sampler3D erosion;
+ uniform int cloudSteps;
     varying vec3 vDir;
     ${airGLSL}
     float turbulent(vec3 p){
@@ -91,13 +92,14 @@ export function skyDome(air) {
       if(d.y<.005||cameraPosition.y>=cloudBase)return sky;
       float distanceToBase=(cloudBase-cameraPosition.y)/d.y;
       if(distanceToBase>=20500.)return sky;
-      float stepSize=560./(28.*d.y);
+      float stepSize=560./(float(cloudSteps)*d.y);
       float jitter=.07+.86*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
       vec3 p=cameraPosition+d*(distanceToBase+stepSize*jitter);
       vec3 scatter=vec3(0.);
       float through=1.;
       float phase=.28+.43*pow(facing,4.)+.85*pow(facing,23.);
       for(int i=0;i<28;i++){
+ if(i>=cloudSteps)break;
         float a=waterContent(p);
         if(a>.002){
           float sunPath=waterContent(p+solar*58.)+.77*waterContent(p+solar*147.)+.5*waterContent(p+solar*295.);

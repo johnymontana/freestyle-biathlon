@@ -279,3 +279,24 @@ test('manual jumps, landings and target results issue distinct audio events', ()
   r.clearRange()
   assert.equal(events.at(-1), 'exit')
 })
+
+test('partial stick pressure reaches ski contact and full pressure matches keyboard steering', () => {
+  for (const course of [courses[0], courses.at(-1)]) {
+    const carve = (axis, keys = empty) => {
+      const r = new Race(
+        course,
+        () => {},
+        () => 0.42,
+      )
+      advance(r, 3.2)
+      for (let i = 0; i < 36; i++) r.update(1 / 120, keys, axis)
+      return [r.turn, r.x, r.v]
+    }
+    const [turn, x] = carve(0.5)
+    const full = carve(1)
+    assert.ok(turn > 0 && turn < full[0])
+    assert.ok(x > carve(0)[1] && x < full[1])
+    assert.deepEqual(full, carve(0, new Set(['ArrowRight'])))
+    assert.deepEqual(full, carve(-1, new Set(['KeyD'])))
+  }
+})

@@ -24,6 +24,9 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0014](ADR/0014.md) | Simulation | Projected target hit testing and independent shooting rules |
 | [0015](ADR/0015.md) | Simulation | Stable course IDs, numeric links and personal bests |
 | [0016](ADR/0016.md) | Distribution | Publish the static Vite build and cache versioned assets on Vercel |
+| [0017](ADR/0017.md) | Simulation | Combine keyboard, analog and gesture input before the race step |
+| [0018](ADR/0018.md) | Rendering | Adapt rendering detail within a selected graphics profile |
+| [0019](ADR/0019.md) | Distribution | Save complete static releases for installed and offline play |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). The initial records document existing implementations and remain proposals pending review. Use current source and tests to establish behavior.
 
