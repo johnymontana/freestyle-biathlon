@@ -2,11 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { Color, Vector3 } from 'three'
+import { Color, Scene, Vector3 } from 'three'
 import { unpack } from '../src/terrain.js'
 import { makeCourse, lines } from '../src/geo.js'
 import { conditions, transmission, water, span, forecasts } from '../src/weather.js'
-import { applyWeather, airUniforms } from '../src/atmosphere.js'
+import { applyWeather, airUniforms, mistTransmission } from '../src/atmosphere.js'
+import { spindrift } from '../src/spindrift.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
 const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength))
@@ -66,10 +67,24 @@ test('weather presets keep the approach and five targets visible and give lower 
       for (let i = 0; i < forecasts.length; i++) {
         for (const range of c.ranges) {
           const sky = conditions(c, range, t, c.at(range).y, i)
-          const through = (distance) => Math.exp(-((distance * sky.density) ** 2))
-          assert.ok(through(10) > 0.99 && through(55) > 0.85)
+          assert.ok(mistTransmission(sky.density, 10) > 0.99 && mistTransmission(sky.density, 55) > 0.85)
         }
       }
+    }
+  }
+})
+
+test('local mist attenuates monotonically, saturating before the distant ridges', () => {
+  for (const course of courses) {
+    for (const d of [0, course.ranges[0], course.length]) {
+      const density = (mode) => conditions(course, d, 12, course.at(d).y, mode).density
+      for (const mode of forecasts.keys()) {
+        const through = [0, 10, 55, 450, 840, 4000, 25000].map((m) => mistTransmission(density(mode), m))
+        assert.equal(through[0], 1)
+        assert.ok(through.every((v, i) => Number.isFinite(v) && v >= 0 && v <= (through[i - 1] ?? 1)))
+        assert.equal(through[4], through.at(-1))
+      }
+      assert.ok(mistTransmission(density(3)) < mistTransmission(density(1)))
     }
   }
 })
@@ -88,10 +103,34 @@ test('the renderer and lighting use the same moving field even while stopped', (
     applyWeather(uniforms, sky, p, sun, fill, rim, fog, t)
     assert.equal(uniforms.beam.value, transmission(sky, p))
     assert.equal(uniforms.fogBank.value.z, fog.density)
+    assert.equal(uniforms.mistLimit.value, 1 - mistTransmission(fog.density))
     assert.equal(uniforms.weatherTime.value, t)
     assert.deepEqual(uniforms.advection.value.toArray(), [sky.flowX, sky.flowZ])
     assert.ok(fill.intensity > 1 && rim.intensity > 0 && sun.intensity > 0)
     history.push(sun.intensity)
   }
   assert.ok(Math.max(...history) - Math.min(...history) > 0.6)
+})
+
+test('range gusts respect the aiming area and replay leaves live snow drift untouched', () => {
+  const course = courses.at(-1)
+  const p = course.at(course.ranges[0])
+  const scene = new Scene()
+  const air = airUniforms(course)
+  air.breezeLevel.value = 1
+  air.fogBank.value.w = 1
+  const update = spindrift(scene, course, ({ d }) => course.at(d), air)
+  const [flakes, wisps] = scene.children
+  const { driftDistance, ranging } = flakes.material.uniforms
+  const renderer = { domElement: { height: 720 } }
+  const live = update(renderer, 0.1, p, 20, false)
+  assert.ok(wisps.visible)
+  for (const drift of [75, 0, 75]) {
+    update(renderer, 0, p, 0, true, drift)
+    assert.equal(driftDistance.value, drift)
+    assert.ok(ranging.value && !wisps.visible)
+  }
+  update(renderer, 0, p, 20, false)
+  assert.equal(driftDistance.value, live)
+  assert.ok(!ranging.value && wisps.visible)
 })

@@ -8,6 +8,13 @@ deck.wrapS = deck.wrapT = T.RepeatWrapping
 deck.magFilter = deck.minFilter = T.LinearFilter
 deck.needsUpdate = true
 
+// Local flurries have a finite reach. Use the same maximum veil on the sky
+// and the terrain, with distance-dependent mountain haze beyond it.
+const mistReach = 840
+export function mistTransmission(density, distance = mistReach) {
+  return Math.exp(-((Math.min(distance, mistReach) * density) ** 2))
+}
+
 // Uniforms are shared by the sky, snow, rocks and mountains, including
 // the cut through the DEM where the bank becomes the natural hillside.
 export function airUniforms(course, survey = false) {
@@ -20,6 +27,7 @@ export function airUniforms(course, survey = false) {
     vapor: { value: 0.64 },
     overcast: { value: 0.19 },
     beam: { value: 1 },
+    mistLimit: { value: 0 },
     vaporColor: { value: new T.Color(0.61, 0.76, 0.91) },
     fogBank: { value: new T.Vector4(course.finish + 70, 0, 0, 0) },
     breezeLevel: { value: 0 },
@@ -30,7 +38,7 @@ export const airGLSL = `
   uniform sampler2D skyMap;
   uniform vec3 solar,vaporColor;
   uniform vec2 advection;
-  uniform float weatherTime,cloudBase,vapor,overcast,beam,breezeLevel;
+  uniform float weatherTime,cloudBase,vapor,overcast,beam,breezeLevel,mistLimit;
   // Inversion height, bank opacity, local density and snowfall.
   uniform vec4 fogBank;
   vec2 weatherMap(vec2 p){
@@ -43,33 +51,46 @@ export const airGLSL = `
     return 1.-smoothstep(vapor-.132,vapor+.11,moisture);
   }
   float sqAir(float a){return a*a;}
+  vec3 horizonLight(float forward){
+    return mix(vec3(.626,.812,.977),vec3(.912,.907,.886),forward);
+  }
+
+  // Mean of .5*(1+h/sqrt(h*h+90*90)) along a straight ray, with h
+  // measured down from the fog top. Rationalizing the integral keeps it
+  // continuous even for a level sightline exactly in the inversion.
+  float bankFraction(float top,float height){
+    vec2 h=top-vec2(cameraPosition.y,height);
+    vec2 r=sqrt(h*h+8100.);
+    return .5+.5*(h.x+h.y)/(r.x+r.y);
+  }
+  float mistWeight(float under){
+    return min(.99,.14+.84*under+.76*fogBank.w);
+  }
   vec3 aerial(vec3 color,vec3 site){
     vec3 sight=site-cameraPosition;
-    float dist=max(1.,length(sight));
-    float forward=pow(max(0.,dot(sight/dist,solar)),5.);
-    float density=exp(-max(site.y-1480.,0.)*.00068);
-    float haze=1.-exp(-dist*(.000021+density*.000034+forward*.000031)-sqAir(dist)*.0000000025);
-    vec3 farTint=mix(vec3(.315,.553,.85),vec3(.96,.912,.81),forward*.68);
-    color=mix(color,farTint,haze);
+    float dist=length(sight);
+    vec3 dir=sight/max(.001,dist);
+    float forward=pow(clamp(dot(dir,solar),0.,1.),5.);
+    float altitude=.5*(site.y+cameraPosition.y);
+    float density=exp(-max(altitude-1450.,0.)*.00086);
+    // Clear alpine paths retain blue shadows. Successive ranges soften
+    // toward the same sunlit horizon as the sky.
+    float depth=dist*(.000016+.00005*density+.000027*forward+.00005*fogBank.w)+sqAir(dist)*.0000000055;
+    vec3 tint=mix(vec3(.146,.307,.588),vec3(.831,.754,.623),forward);
+    vec3 haze=mix(tint,horizonLight(forward),smoothstep(2000.,16000.,dist));
+    color=mix(color,haze,1.-exp(-depth));
 
-    // A low, broken inversion follows the valley floor. Sample the path
-    // through it, so the ridges can be clear above a submerged lake.
-    vec2 flow=site.xz-advection*.36;
-    vec2 eddy=weatherMap(flow*1.38);
+    vec2 eddy=weatherMap((site.xz-advection*.36)*1.38);
     float top=fogBank.x+(eddy.r-.5)*211.+(eddy.g-.5)*97.;
-    float under=1.-smoothstep(top-156.,top+95.,site.y);
-    float bank=under*(.13+fogBank.y*.72)*smoothstep(150.,1750.,dist);
-    float pathFog=1.-exp(-sqAir(min(dist,840.)*fogBank.z));
-    float cloudBreak=(eddy.r-.5)*.181+(eddy.g-.5)*.071;
-    float fog=pathFog*clamp(.838+.18*fogBank.y+cloudBreak,.72,.995);
-    float cover=1.-(1.-bank)*(1.-fog);
+    float under=bankFraction(top,site.y);
+    float bankDepth=dist*under*(.000045+.00054*fogBank.y);
+    float localFog=min(mistLimit,1.-exp(-sqAir(dist*fogBank.z)));
+    float fog=localFog*mistWeight(under);
+    float cover=1.-(1.-fog)*exp(-bankDepth);
     // Diffuse shafts in suspended ice under gaps in the cloud.
-    vec3 ray=normalize(sight)*min(dist,720.);
+    vec3 ray=dir*min(dist,720.);
     float shafts=.55*cloudSun(cameraPosition+.36*ray)+.45*cloudSun(cameraPosition+.77*ray);
     vec3 inScatter=vaporColor*(.868+.19*shafts)+vec3(.22,.181,.117)*forward*(.34+.66*shafts);
-    // Some light always penetrates the top of the bank.
-    float high= smoothstep(fogBank.x+98.,fogBank.x+540.,site.y);
-    cover*=1.-high*.24*(1.-fogBank.y);
     // Veil the part of a peak that rises into the passing cloud base.
     float deckHeight=cloudBase-site.y;
     if(deckHeight<80. && cameraPosition.y<cloudBase){
@@ -96,6 +117,7 @@ export function applyWeather(uniforms, state, point, sun, fill, rim, fog, second
   uniforms.beam.value = beam
   uniforms.fogBank.value.set(ceiling, storm, density, snowfall)
   uniforms.breezeLevel.value = gusts
+  uniforms.mistLimit.value = 1 - mistTransmission(density)
   fog.density = density
   fog.color.setRGB(
     0.53 + 0.118 * beam - 0.135 * cloud,

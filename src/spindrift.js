@@ -22,7 +22,8 @@ function flurries(scene, uniforms, random) {
       depthWrite: false,
       uniforms,
       vertexShader: `
-      uniform float weatherTime,driftDistance,breezeLevel,screenHeight,beam,visibility;
+      uniform float weatherTime,driftDistance,breezeLevel,screenHeight,beam;
+      uniform bool ranging;
       uniform vec3 travel;
       uniform vec4 fogBank;
       attribute vec3 sizeSeed;
@@ -52,7 +53,9 @@ function flurries(scene, uniforms, random) {
         streak=vec4(normalize(blur+vec2(.0001)),l/extent,radius/extent);
         float focus=smoothstep(1.1,3.2,depth)*(1.-smoothstep(14.,23.8,length(rel)));
         float rain=smoothstep(sizeSeed.y-.017,sizeSeed.y+.017,fogBank.w);
-        opacity=focus*visibility*rain*(.52+.31*size)*(.94+.06*sin(phase*4.));
+        opacity=focus*rain*(.52+.31*size)*(.94+.06*sin(phase*4.));
+        // Leave the entire 2 m target bank at 10 m clear on any aspect ratio.
+        if(ranging)opacity*=.12*smoothstep(.12,.18,abs(eye.y)/depth);
         energy=.88+beam*.4+.12*sin(wobble);
       }`,
       fragmentShader: `
@@ -108,7 +111,7 @@ function streamers(scene, course, ground, uniforms, random) {
       side: T.DoubleSide,
       forceSinglePass: true,
       vertexShader: `
-      uniform float weatherTime,breezeLevel,visibility;
+      uniform float weatherTime,breezeLevel;
       attribute vec3 foot,gustSeed;
       varying vec2 part;
       varying float weight,phase;
@@ -127,7 +130,7 @@ function streamers(scene, course, ground, uniforms, random) {
         float wave=sin(.108*dot(foot.xz,wind.xz)-weatherTime*1.27+.62*sin(.164*dot(foot,across)-weatherTime*.41));
         float strength=smoothstep(.27,.9,breezeLevel)*(.24+.76*smoothstep(-.4,.84,wave));
         float dist=distance(foot,cameraPosition);
-        weight=.52*visibility*strength*sin(age*3.14159)*smoothstep(3.,12.,dist)*(1.-smoothstep(46.,91.,dist));
+        weight=.52*strength*sin(age*3.14159)*smoothstep(3.,12.,dist)*(1.-smoothstep(46.,91.,dist));
         part=position.xy;
         phase=gustSeed.x+weatherTime*.36;
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -163,7 +166,7 @@ export function spindrift(scene, course, ground, air) {
     ...air,
     travel: { value: new T.Vector3() },
     driftDistance: { value: 0 },
-    visibility: { value: 1 },
+    ranging: { value: false },
     screenHeight: { value: 1 },
   }
   const flakes = flurries(scene, uniforms, random)
@@ -175,7 +178,7 @@ export function spindrift(scene, course, ground, air) {
     uniforms.driftDistance.value = recordedDrift ?? drift
     uniforms.screenHeight.value = renderer.domElement.height
     uniforms.travel.value.set(p.dx, -p.grade, p.dz).multiplyScalar(speed)
-    uniforms.visibility.value = range ? 0.12 : 1
+    uniforms.ranging.value = range
     flakes.visible = air.fogBank.value.w > 0.001
     wisps.visible = !range && air.breezeLevel.value > 0.27
     return drift

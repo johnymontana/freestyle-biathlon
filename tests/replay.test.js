@@ -57,6 +57,16 @@ test('scrubbing interpolates ski travel and wildlife without mutating the record
   assert.equal(tape.sample(0).actors.size, 0)
 })
 
+test('seeking across a weather change keeps the clock and snow drift on the same preset', () => {
+  const { r, tape } = setup()
+  tape.record(r, 0.02, { mode: 3, seconds: 75, drift: 184 })
+  tape.record(r, 0.02, { mode: 3, seconds: 77, drift: 196 })
+  for (const t of [0.01, 0.03, 0.01, 0.03]) {
+    const { mode, seconds, drift } = tape.sample(t)
+    assert.deepEqual({ mode, seconds, drift }, t < 0.02 ? env : { mode: 3, seconds: 76, drift: 190 })
+  }
+})
+
 test('branch changes and scored targets are discrete cuts, including leaving the shooting range', () => {
   const { r, tape } = setup()
   r.x = 8

@@ -195,6 +195,7 @@ export class ReplayTape {
     // A fork changes the coordinate origin. Never lerp across origins or
     // through a shooting stop, even when scrubbing in reverse.
     const f = a === b || a.line !== b.line || a.phase !== b.phase ? 0 : (t - a.t) / (b.t - a.t)
+    const weather = a.mode === b.mode ? f : 0
     const state = {
       ...unpack(skierFields, a.skier, b.skier, f),
       course: this.course,
@@ -214,9 +215,9 @@ export class ReplayTape {
       impacts: a.impacts,
       actors: readActors(a.actors, b.actors, f),
       collected: a.collected,
-      seconds: a.mode === b.mode ? mix(a.seconds, b.seconds, f) : a.seconds,
+      seconds: mix(a.seconds, b.seconds, weather),
       mode: a.mode,
-      drift: mix(a.drift, b.drift, f),
+      drift: mix(a.drift, b.drift, weather),
     }
     return state
   }
