@@ -4,7 +4,7 @@
 
 ## Helicopter
 
-The game loads the tracked [helicopter.glb](../src/assets/models/helicopter.glb). To inspect it, run `pnpm dev`, choose **Heli-Ski Tour → New tour** and press **C** to cycle the views. The [Blender recipe](../scripts/helicopter.py) builds the editable scene, using the geometry and material helpers from [skier.py](../scripts/skier.py).
+Flight uses the tracked [helicopter.glb](../src/assets/models/helicopter.glb). The [title illustrations](../ART.md#title-screen) are separate WebP files. To inspect the model, run `pnpm dev`, choose **Heli-Ski Tour → New tour** and press **C** to cycle the views. The [Blender recipe](../scripts/helicopter.py) builds the editable scene, using the geometry and material helpers from [skier.py](../scripts/skier.py).
 
 Run from the repository root with Blender 4.5.4. **Both export paths replace the game GLB.** The first creates `.cache-assets/helicopter.blend` and stops if that scene already exists. Back up hand edits outside the cache and move the scene aside before a fresh rebuild.
 

@@ -2,6 +2,7 @@ import { ReplayTape } from './replay.js'
 import { ReplayView } from './replay-ui.js'
 import { bindings, moves, landingWindow } from './freestyle.js'
 import './style.css'
+import { nextTitleArt } from './title-art.js'
 import { Graphics } from './graphics.js'
 import { createMonitor } from './performance.js'
 import { Controls, padState, panelControls, readPad, nextFeature } from './controls.js'
@@ -127,6 +128,12 @@ const set = (id, str) => {
   if ($(id).textContent !== str) $(id).textContent = str
 }
 const hideMenu = () => show('overlay', false)
+function showTitle() {
+  const title = $('titleScene')
+  title.dataset.art = nextTitleArt(title.dataset.art)
+  title.hidden = false
+}
+showTitle()
 refreshIcons()
 const sound = new Sound(),
   keys = new Controls()
@@ -731,7 +738,7 @@ function menu() {
   show('hud', false)
   show('pause', false)
   show('fullscreen', document.fullscreenEnabled)
-  show('titleScene')
+  showTitle()
   hideMenu()
 }
 function freeze() {

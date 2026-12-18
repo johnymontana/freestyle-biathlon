@@ -4,7 +4,9 @@ Fly a helicopter from West Glacier to a ski start, then race down one of 13 cour
 
 [Quick start](#quick-start) · [Player guide](docs/gameplay.md) · [Course profiles](docs/gameplay.md#explore-the-terrain) · [3D models](#3d-models) · [Deploy to Vercel](#deploy-to-vercel) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
 
-![Glacier Rush title screen with Many Glacier selected](docs/screenshots/title.jpg)
+![Skier and helicopter in front of Bearhat Mountain with Heli-Ski Tour and Quick Run on the title screen](docs/screenshots/title.jpg)
+
+The title screen opens on a random view of [Bearhat Mountain](src/assets/art/bearhat.webp), [Grinnell Point](src/assets/art/grinnell.webp) or [Wild Goose Island](src/assets/art/wild-goose.webp). Each return to the main menu shows a different view. Your course selection and tour checkpoint stay independent of the artwork.
 
 ## Quick start
 
@@ -69,7 +71,7 @@ See the [player guide](docs/gameplay.md) for touch controls, scoring, Glacier Ra
 | `pnpm preview` | Serve the most recent web build locally |
 | `pnpm offline` | Create `Glacier-Rush.html` in the project root |
 
-Serve the complete `dist/` directory from a static host, including under a subdirectory. For a disconnected test, run `pnpm preview` after `pnpm build`. On localhost choose **Game settings → Offline → Save for offline play**, wait for **Ready offline**, then close the tab and reopen the same URL offline. Separately, run `pnpm offline` and open `Glacier-Rush.html` directly with the network disabled. The file needs no installation. In both versions try a flight, the full map and a ski start. Both include [LICENSE](LICENSE) and [credits.txt](public/credits.txt). The [scenery layers](docs/assets.md#regional-scenery) are already packed in the repository. Node and pnpm suffice for both builds.
+Serve the complete `dist/` directory from a static host, including under a subdirectory. For a disconnected test, run `pnpm preview` after `pnpm build`. On localhost choose **Game settings → Offline → Save for offline play**, wait for **Ready offline**, then close the tab and reopen the same URL offline. Separately, run `pnpm offline` and open `Glacier-Rush.html` directly with the network disabled. The file needs no installation. In both versions try a flight, the full map and a ski start. Return to the main menu and check that another title scene loads offline. Both include [LICENSE](LICENSE) and [credits.txt](public/credits.txt). The [scenery layers](docs/assets.md#regional-scenery) are already packed in the repository. Node and pnpm suffice for both builds.
 
 ## 3D models
 
@@ -128,14 +130,14 @@ flowchart LR
 
 | Area | Where to start |
 | --- | --- |
-| Browser | [main.js](src/main.js) handles input, menus, the HUD and animation frames. It splits elapsed time into steps of at most 1/90 s. |
-| Controls and graphics | [controls.js](src/controls.js) maps devices into race inputs. [touch.js](src/touch.js) owns gestures, tilt and the scope. [graphics.js](src/graphics.js) budgets drawing separately from race updates. |
+| Browser | [main.js](src/main.js) handles input, menus, the HUD and animation frames. It splits elapsed time into steps of at most 1/90 s. [title-art.js](src/title-art.js) chooses the [title illustration](ART.md#title-screen) on entry. See [ADR 0025](docs/adr/ADR/0025.md). |
+| Controls and graphics | [controls.js](src/controls.js) and [flight-controls.js](src/flight-controls.js) map devices to ski and flight inputs. [touch.js](src/touch.js) owns gestures, tilt and the scope. [graphics.js](src/graphics.js) budgets drawing separately from race updates. |
 | Installed app | [Vite](vite.config.js) builds a versioned file list for the [offline worker](src/offline-worker.js). Test installation on HTTPS or with `pnpm preview` on localhost. |
 | Geography | [terrain.js](src/terrain.js) decodes the elevation grid. [geo.js](src/geo.js) samples each route. The [atlas](src/atlas.js) and [survey](src/survey.js) share this geography. |
 | Tour | [flight-motion.js](src/flight-motion.js) and [touchdown.js](src/touchdown.js) sample [flight ground](src/flight-ground.js) independently of the [moving terrain mesh](src/flight-terrain.js). [tour-records.js](src/tour-records.js) saves stops, grades and finished lines. See [ADR 0024](docs/adr/ADR/0024.md). |
 | Simulation | [race.js](src/race.js) owns progression, scoring and shooting. [snowpack.js](src/snowpack.js) and [ski-contact.js](src/ski-contact.js) model the backcountry surface and its effect on the skier. |
 | Rendering | [world.js](src/world.js) draws the course, terrain, [weather](src/weather.js) and wildlife. [Regional data](src/scenery-data.js) adds visual detail to the race and scout views. [motion.js](src/motion.js) solves the skier’s pose. [rider.js](src/rider.js) applies it to the [Blender rig](docs/blender.md) and [tailoring.js](src/tailoring.js) adds fabric detail and reflections. |
-| Wildlife and forest | [nature.js](src/nature.js) creates independent animals from the Blender library. [gait.js](src/gait.js) bends legs and tails. [flora.js](src/flora.js) supplies shared plant meshes to [forest.js](src/forest.js) for instancing. See [ADR 0021](docs/adr/ADR/0021.md). |
+| Wildlife and forest | [nature.js](src/nature.js) creates independent animals from the Blender library. [gait.js](src/gait.js) bends legs and tails. [scene-assets.js](src/scene-assets.js) shares the tree textures and [plant meshes](src/flora.js) between flight and [ski forests](src/forest.js). See [ADR 0021](docs/adr/ADR/0021.md). |
 | Replay and sound | [replay.js](src/replay.js) samples the run for playback with [independent cameras](src/replay-camera.js). [audio.js](src/audio.js) mixes music, flight and ski sounds and announcer cues. |
 
 The [architecture decision records](docs/adr/) explain these choices. Read them on GitHub or follow [AGENTS.md](AGENTS.md) to query the Markdown vault with Relate.

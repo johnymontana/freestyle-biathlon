@@ -78,11 +78,31 @@ svg {
 #game {
   overflow: hidden;
 }
+#titleScene[data-art='bearhat'] {
+  --title-art: url(./assets/art/bearhat.webp);
+}
+#titleScene[data-art='grinnell'] {
+  --title-art: url(./assets/art/grinnell.webp);
+  --title-shade: #06152ec9;
+}
+#titleScene[data-art='wild-goose'] {
+  --title-art: url(./assets/art/wild-goose.webp);
+}
 #titleScene {
   background:
-    linear-gradient(90deg, #03162b91, transparent 58%),
-    linear-gradient(0deg, #02112393, transparent 24%),
-    url(./assets/art/rush.webp) 57% center / cover;
+    linear-gradient(90deg, var(--title-shade, #02142ba6), transparent 57%),
+    linear-gradient(0deg, #02112385, transparent 21%),
+    var(--title-art) 53% center / cover;
+}
+/* Keep the helicopter and ski tips in frame on wide landscape displays. */
+@media (min-aspect-ratio: 19/10) {
+  #titleScene {
+    background:
+      linear-gradient(to right, var(--navy) 0 calc(100% - 176dvh), transparent calc(100% - 120dvh)),
+      linear-gradient(0deg, #02112378, transparent 22%),
+      var(--title-art) right center / auto 100% no-repeat,
+      var(--navy);
+  }
 }
 #snow {
   width: 100%;
@@ -993,7 +1013,7 @@ kbd + kbd {
 }
 @media (max-aspect-ratio: 5/4) {
   #titleScene {
-    background-position: 67% center;
+    background-position: 63% center;
   }
   .titleBlock {
     font-size: 13.2vw;
@@ -1006,11 +1026,19 @@ kbd + kbd {
     --top: 3.7vh;
   }
   #titleScene {
+    --art-height: min(81dvh, 108vw);
+    --art-top: clamp(0px, calc(24vh - 36vw), 50px);
     background:
-      linear-gradient(0deg, #031529e6, transparent 60%, #00234240),
-      linear-gradient(70deg, #001329b0, transparent 58%),
-      url(./assets/art/rush.webp) 82% top / auto 90% no-repeat,
-      #061628;
+      linear-gradient(
+        to bottom,
+        var(--navy) 0 var(--art-top),
+        transparent calc(var(--art-top) + 8vh),
+        transparent calc(var(--art-height) * 0.68 + var(--art-top)),
+        var(--navy) calc(var(--art-height) + var(--art-top))
+      ),
+      linear-gradient(60deg, #00142bcb, transparent 60%),
+      var(--title-art) 71% var(--art-top) / auto var(--art-height) no-repeat,
+      var(--navy);
   }
   .brand {
     font-size: clamp(14px, 3.3vw, 22px);

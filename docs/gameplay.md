@@ -2,6 +2,8 @@
 
 [Run the game](../README.md#quick-start) · [Heli-Ski Tour](#heli-ski-tour) · [Ski controls](#controls) · [Replay](#instant-replay) · [Scoring](#scoring) · [Course table](#explore-the-terrain)
 
+At launch the title screen picks one of [three Glacier views](../ART.md#title-screen) at random. Returning to **Main menu** from a flight or a race picks one of the other two. Opening settings or browsing the map keeps the same view. Check the course card for your **Quick Run** selection and the flight map for your tour destination.
+
 ## Heli-Ski Tour
 
 Choose **Heli-Ski Tour → New tour** to start on the ground at West Glacier. The first suggestion is **01 Logan Pass**. You can fly to any of the 13 runs from the start or explore as long as you like. **Quick Run** on the title screen goes straight to skis and keeps your tour separate.
@@ -32,7 +34,7 @@ Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both
 
 Use the downward view to line up the two skid marks. The nose points up the screen and the cyan arrow shows drift. The landing instrument follows the nearest site, so you can divert without changing the destination. For a qualifying first contact, keep **both ends of both skids** inside a **12 m radius** start ring. Keep horizontal speed at or below **2.0 m/s**, descent at or below **1.5 m/s**, and pitch and bank each within **8°** of the ground. Hold the skids there for **one second** as the ring fills.
 
-Lift off before settling to go around. Sliding into the ring or flying through it earns nothing. A gentle stop on clear, level ground away from a start lets you take off again. A hard landing or collision returns you to clear air nearby with the same destination. Watch for the correction before retrying.
+Lift off before settling to go around. After earning a grade, fly both skids completely outside the ring before trying for another grade there. Sliding into the ring or flying through it earns nothing. A gentle stop on clear, level ground away from a start lets you take off again. A hard landing or collision returns you to clear air nearby with the same destination. Watch for the correction before retrying.
 
 **Hidden Lake Overlook** serves both **01 Logan Pass** and **02 Hidden Lake**. Choose either ski button, or **Take off** to keep flying. All other starts serve one course. The countdown, ski clock and replay begin with the chosen descent. A pickup only lets you board or depart. Even at the end of 01, lift off and land at the separate **03 Reynolds Creek** start to ski it.
 

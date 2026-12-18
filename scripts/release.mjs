@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { lines } from '../src/geo.js'
+import { titleArt } from '../src/title-art.js'
 import { regions } from '../src/surface-regions.js'
 
 export const gameAssets = [
@@ -15,7 +16,7 @@ export const gameAssets = [
   'models/wildlife.glb',
   ...lines.map(({ id }) => 'geo/crests/' + id + '.bin'),
   ...['snow', 'drift', 'cliff', 'slate'].map((name) => 'surfaces/' + name + '.webp'),
-  ...['rush', 'divide', 'boughs', 'stands'].map((name) => 'art/' + name + '.webp'),
+  ...[...titleArt, 'divide', 'boughs', 'stands'].map((name) => 'art/' + name + '.webp'),
   ...['booth', 'cold-snap', 'lift-off', 'night-line', 'slope'].map((name) => 'audio/' + name + '.mp3'),
 ]
 for (const region of Object.keys(regions)) {

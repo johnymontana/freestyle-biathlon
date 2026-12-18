@@ -6,6 +6,24 @@ import test from 'node:test'
 import { build } from 'vite'
 import { checkDist } from '../scripts/check-dist.mjs'
 import { gameAssets } from '../scripts/release.mjs'
+import { nextTitleArt } from '../src/title-art.js'
+
+test('all three title scenes are equally available and returning excludes the current one', () => {
+  const scenes = ['bearhat', 'grinnell', 'wild-goose']
+  const sample = (previous, fraction) => nextTitleArt(previous, () => fraction)
+  assert.deepEqual(
+    [0, 1 / 3, 2 / 3].map((n) => sample(undefined, n)),
+    scenes,
+  )
+  for (const current of scenes) {
+    const [first, second] = scenes.filter((name) => name !== current)
+    assert.deepEqual(
+      [0, 0.499, 0.5, 0.999].map((n) => sample(current, n)),
+      [first, first, second, second],
+    )
+    assert.ok(gameAssets.includes('art/' + current + '.webp'))
+  }
+})
 
 test('the web upload includes the release checks and all 38 playable layers', () => {
   const rules = readFileSync('.vercelignore', 'utf8').split('\n')
@@ -45,6 +63,9 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
     ['wildlife-', /wildlife.glb/],
     ['forest-', /forest.glb/],
     ['helicopter-', /helicopter.glb/],
+    ['bearhat-', /bearhat.webp/],
+    ['grinnell-', /grinnell.webp/],
+    ['wild-goose-', /wild-goose.webp/],
     ['slope-', /slope.mp3/],
     ['many-stone-', /many-stone.bin/],
   ]) {

@@ -9,6 +9,15 @@ Blender recipe and audio generators distributed with the game source under Apach
 https://github.com/johnymontana/freestyle-biathlon/blob/main/scripts/helicopter.py
 https://github.com/johnymontana/freestyle-biathlon/blob/main/scripts/audio/slope.py
 
+Title illustrations • Glacier Rush
+Created with ImageGen. The winter scenes use these landscape references.
+Bearhat Mountain and Hidden Lake • US EPA, Region 8
+https://www.epa.gov/aboutepa/epa-region-8-mountains-and-plains
+Grinnell Point and Swiftcurrent Lake • National Park Service / Frank
+https://www.nps.gov/places/swiftcurrent-lake-trail.htm
+Wild Goose Island and St. Mary Lake • National Park Service
+https://www.nps.gov/places/wild-goose-island-overlook.htm
+
 Glacier Radio • Cold Snap, Lift Off, Night Line
 Original instrumental arrangements, synthesized effects and commentary script for Glacier Rush.
 Synthetic announcer rendered with Kokoro-82M using the am_michael voice and kokoro-onnx.

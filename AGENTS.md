@@ -19,6 +19,17 @@ Use Node.js 22.12+ and pnpm 10. Run `pnpm install --frozen-lockfile`, then `pnpm
 - `src/world.js` renders the scene. Preserve the ability to seek in `src/replay.js` without mutating race state, repeating scoring or re-rolling wildlife. Capture new pose inputs if replay needs them.
 - Keep game assets local. Import them through Vite so both builds work. Track the processed assets in `src/assets/`, including `geo/glacier.bin`, the GLBs in `models/`, audio and cue sheets. See [asset regeneration](docs/assets.md) and [art provenance](ART.md). Keep source rasters, editable scenes, captures, caches and generated distributions out of Git. Update credits when adding third-party material.
 
+## Edit the tour and helicopter
+
+- Read [ADR 0024](docs/adr/ADR/0024.md) and the [flight controls and landing rules](docs/gameplay.md#heli-ski-tour). Keep physical clearance in `src/flight-ground.js` independent of the moving mesh in `src/flight-terrain.js`. Use `src/scene-assets.js` to share the tree atlases and decoded forest geometry across modes.
+- Keep site IDs in `src/flight-sites.js` stable for `src/tour-records.js`. A drop may serve several courses. Check the shared Hidden Lake Overlook, the separate pickup after each finish and resume from a marked stop. Quick Run and replay must leave the tour intact.
+- Follow the [Blender helicopter guide](docs/blender.md#helicopter). Commit `scripts/helicopter.py` and the exported GLB together. Keep camera and panel anchors aligned with `src/helicopter-views.js`. Match rotor pivots and skid endpoints to `src/airframe.js` for the contact checks in `src/touchdown.js`.
+- Run `node --test tests/helicopter-model.test.js tests/helicopter-views.test.js tests/flight-controls.test.js tests/touchdown.test.js tests/heli-ski-tour.test.js`. Inspect all three views and touch controls in portrait and landscape. Check controller selection at landing and results.
+
+## Edit the title screen
+
+Keep the [artwork](ART.md#title-screen), `src/title-art.js` and the CSS selectors in `src/style.css` in sync. The [release inventory](scripts/release.mjs) uses the same names. Run `node --test tests/distribution.test.js` and check every crop on desktop and phone. Verify one scene downloads on a fresh web visit, dialogs keep it stable and returning from flight or skiing picks a different scene even offline. See [ADR 0025](docs/adr/ADR/0025.md).
+
 ## Edit the skier
 
 - Read the [Blender guide](docs/blender.md) and [ADR 0020](docs/adr/ADR/0020.md). Normal builds use the tracked GLB. Running `scripts/skier.py` without `--source` replaces both the local `.cache-assets/skier.blend` and the GLB. Save manual work under a separate name first.

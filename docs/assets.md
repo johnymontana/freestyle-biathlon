@@ -19,6 +19,12 @@
 * [Audio sources](../scripts/audio/). The original tracks, helicopter and ski effects are synthesized offline. Web Audio mixes them with live scoring cues and 46 original announcer lines rendered using [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) and the am_michael voice.
 * Fonts are Anton, Barlow and Barlow Condensed from Fontsource. Icons are from Lucide.
 
+## Title artwork
+
+The three [Glacier illustrations](../ART.md#title-screen) are 1672 × 941 WebP files in [src/assets/art](../src/assets/art/). To encode a replacement from the original PNG, use `cwebp -q 92 -m 6 -sharp_yuv scene.png -o scene.webp`. Keep the source image local. Check the landmark, helicopter, ski tips and space for menu controls at desktop, portrait and wide landscape sizes.
+
+Register each basename in [title-art.js](../src/title-art.js) and its matching `data-art` rule in [style.css](../src/style.css). Vite resolves the CSS URLs. A fresh online visit requests only the selected scene. The [release inventory](../scripts/release.mjs) includes all three for the installed cache and standalone page. Run [distribution tests](../tests/distribution.test.js) and check a return to the menu offline. See [ADR 0025](adr/ADR/0025.md).
+
 ## Heli-Ski Tour assets
 
 Follow the [Blender helicopter workflow](blender.md#helicopter) for a fresh build or a saved scene export. The aircraft and its synthesized audio are original to Glacier Rush. Their source recipes use the project’s [Apache 2.0 license](../LICENSE). Flight reuses the elevation, cover, park GIS, aerial imagery and CC0 surface scans credited above. [Landing sites](../src/flight-sites.js) are fictional game coordinates in the park grid. The [flight sampler](../src/flight-ground.js) levels the sites at runtime. Reuse the existing packed terrain and keep raw rasters and editable scenes out of Git.
@@ -152,23 +158,23 @@ The [build inventory](../scripts/release.mjs) follows permanent IDs independentl
 
 The profile columns are `SCN1` bytes before Vite packaging. Inflated bytes include headers and integer planes, which the game releases after scene construction. Each course adds 26,970–60,848 bytes for its ridge plan. Together the 38 layers and 13 plans add 11,369,571 bytes, exceeding the 8 MB target by 3,369,571. Keeping the full 4 m corridors and the 10 m texture masks also takes some regions past 2 MB. Battery saver skips those texture masks and all fine windows, keeping the addition below 1.7 MB per course.
 
-The transfer and delivery measurements in these tables predate the Blender models. With the skier, wildlife, forest and helicopter included, the build contains about 55 MB of web files and a 74 MB standalone page.
+The cold visit measurements above predate the Blender models and Heli-Ski Tour. The last column measures the complete visit's resource transfer through two animation frames after the countdown appears. It includes common code, art, terrain and streamed audio, excluding document navigation. The amount of audio received can vary. These were cold Chromium contexts on localhost at 1280 × 720, using Node 24.24.0 and pnpm 10.24.0 for the production build.
 
-The last column measures the complete visit's resource transfer through two animation frames after the countdown appears. It includes common code, art, terrain and streamed audio, excluding document navigation. The amount of audio received can vary. These were cold Chromium contexts on localhost at 1280 × 720, using Node 24.24.0 and pnpm 10.24.0 for the production build.
+The following build includes all four Blender models, flight audio and three title illustrations. Web downloads vary with the selected scene and course. The installed game stores a complete release.
 
 | Delivery measurement | Bytes |
 | --- | ---: |
-| Static site including worker | 45,509,289 |
-| Installed cache, 135 response bodies | 45,502,214 |
-| Old and new caches together during a worker-only update | 91,004,428 |
-| Standalone HTML | 61,162,785 |
-| Embedded Base64 text | 60,213,032 |
-| Same payloads decoded | 45,159,679 |
-| Base64 expansion | 15,053,353 |
+| Static site including worker | 56,313,913 |
+| Installed cache, 138 response bodies | 56,306,745 |
+| Two caches of this size during an update (estimate) | 112,613,490 |
+| Standalone HTML | 74,291,609 |
+| Embedded Base64 text | 73,233,780 |
+| Same payloads decoded | 54,925,240 |
+| Base64 expansion | 18,308,540 |
 
-These are release-specific byte counts, excluding filesystem allocation and browser metadata. The storage check summed the response bodies in each Cache Storage entry. A second worker version used identical game files with the previous window open. Compressed HTTP transfer and physical disk use can differ.
+These are release-specific byte counts. Sum the files in `dist/` for the site and the response bodies in Cache Storage for the installed game. A previous release can stay cached while another window uses it. Compressed HTTP transfer, browser metadata and physical disk use can differ.
 
-To repeat, run `pnpm build`, `pnpm offline` and `pnpm preview --base /games/rush/`. In a fresh profile check the hashed requests under that subdirectory for each run above. Save the release from the Logan Pass title, wait for **Ready offline**, close the tab, disable networking and open `?run=13` before visiting other courses. Start each of the five runs again from `Glacier-Rush.html` directly while offline. Check the console, relative URLs and network log. All five ran through the first drawn race frames in all three modes without external or failed requests. Both builds contain the exact license and credits.
+To repeat, run `pnpm build`, `pnpm offline` and `pnpm preview --base /games/rush/`. In a fresh profile check the hashed requests under that subdirectory for each run above. Save the release from the Logan Pass title, wait for **Ready offline**, close the tab, disable networking and open `?run=13` before visiting other courses. Start each of the five runs again from `Glacier-Rush.html` directly while offline. Check the console, relative URLs and network log. Return to the title from a flight and a ski run, then check that the new image appears. Verify the license and credits in both builds.
 
 ## Rendering measurements
 
