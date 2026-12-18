@@ -16,6 +16,7 @@ scripts/*
 scripts/relate/*
 !scripts/relate/bench.html
 !scripts/relate/bench/
+!scripts/relate/measure.mjs
 
 # Local prototype assets excluded from Git as well.
 src/assets/art/firs.webp
