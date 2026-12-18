@@ -1,11 +1,12 @@
 import * as T from 'three'
 import { MAIN_ROTOR, TAIL_ROTOR } from './airframe.js'
 import { RING_RADIUS } from './flight-sites.js'
+import { compass } from './compass.js'
 import { canvasMap, snowPoint } from './canvas-map.js'
 import { releaseObjects } from './scene.js'
 import { W, H, clamp, mix } from './terrain.js'
 
-const { smoothstep, radToDeg, euclideanModulo } = T.MathUtils
+const { smoothstep, radToDeg } = T.MathUtils
 
 function rotor(model, name, radius, axis, ratio) {
   const hub = model.getObjectByName(name)
@@ -132,10 +133,6 @@ function downwash(group, ground) {
   }
 }
 
-export function compass(angle) {
-  return String(euclideanModulo(Math.round(radToDeg(angle)), 360)).padStart(3, '0') + '°'
-}
-
 const panelHeight = 0.36
 
 function panel(instrument) {
@@ -159,10 +156,10 @@ function panel(instrument) {
     c.fillStyle = '#07172b'
     c.fillRect(0, 0, 1020, 360)
     c.textAlign = 'center'
-    reading(167, 0, 'HEADING', compass(heading))
+    reading(167, 0, 'HEADING', compass(heading, 3))
     reading(167, 120, 'GROUND', speed.toFixed(1) + ' m/s')
     reading(167, 240, 'VERTICAL', (vy > 0 ? '+' : '') + vy.toFixed(1) + ' m/s')
-    reading(853, 0, 'BEARING', bearing == null ? '—' : compass(bearing), '#ddff31')
+    reading(853, 0, 'BEARING', bearing == null ? '—' : compass(bearing, 3), '#ddff31')
     reading(853, 120, 'HEIGHT', (height < 10 ? height.toFixed(1) : Math.round(height)) + ' m')
     reading(853, 240, 'ALTITUDE', Math.round(altitude) + ' m')
     // The horizon moves opposite the cabin. A fixed wing reference
