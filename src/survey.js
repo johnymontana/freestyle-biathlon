@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { landscape } from './mountains.js'
 import { elevation, clamp } from './terrain.js'
+import { mountainHeight } from './crests.js'
 
 // An on-demand orbit view. The underlying landscape is shown before the ski
 // corridor is cut. A projected overlay keeps route details visible over ridges.
@@ -48,7 +49,7 @@ export class Survey {
       if (obj.material) materials.add(obj.material)
     })
     materials.forEach((m) => m.dispose())
-    this.scene = null
+    this.height = this.scene = null
     this.renderer.renderLists.dispose()
   }
   open(line, places, distance, assets) {
@@ -59,6 +60,7 @@ export class Survey {
     this.places = places
     this.scene = new T.Scene()
     this.sky = landscape(this.scene, line, assets, true)
+    this.height = mountainHeight(this.scene, line.grid)
     const a = line.at(0),
       b = line.at(line.length)
     this.center = new T.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)
@@ -161,7 +163,7 @@ export class Survey {
     for (const p of this.places) {
       if (!['peak', 'water'].includes(p.type)) continue
       const [x, z] = p.xy,
-        alt = elevation(line.grid, x, z)
+        alt = this.height(x, z)
       if (Math.hypot(x - center.x, z - center.z) > 10000) continue
       const v = project(x, alt + 16, z)
       if (v[2] > 1 || v[2] < 0) continue
@@ -169,7 +171,7 @@ export class Survey {
       let hidden = false
       for (let i = 0.025; i < 0.98; i += 0.025) {
         if (
-          elevation(line.grid, x + (camera.position.x - x) * i, z + (camera.position.z - z) * i) >
+          this.height(x + (camera.position.x - x) * i, z + (camera.position.z - z) * i) >
           alt + 18 + (camera.position.y - alt) * i
         ) {
           hidden = true

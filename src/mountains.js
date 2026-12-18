@@ -1,7 +1,8 @@
 import { airGLSL, airUniforms, sunVector } from './atmosphere.js'
 import { skyDome } from './sky.js'
 import * as T from 'three'
-import { elevation, cover, clamp, W, H } from './terrain.js'
+import { elevation, cover, clamp } from './terrain.js'
+import { mountainPatches, crestKey } from './crests.js'
 
 // Use the same geographic frame for the skier and everything out to the skyline.
 // World space noise adds small-scale texture without displacing measured ridges.
@@ -201,74 +202,147 @@ export function landscape(scene, course, assets, survey = false) {
   const mat = terrainMaterial(course, assets),
     carve = clearance(course),
     grid = course.grid
-  const xs = course.pts.map((p) => p.x),
-    zs = course.pts.map((p) => p.z)
-  const xmin = Math.min(...xs),
-    xmax = Math.max(...xs),
-    zmin = Math.min(...zs),
-    zmax = Math.max(...zs)
-  const N = 32
-  function patch(x, z, step) {
-    const span = N * step
-    if (x >= W || z >= H || x + span <= 0 || z + span <= 0) return
-    const dist = Math.hypot(Math.max(0, xmin - x - span, x - xmax), Math.max(0, zmin - z - span, z - zmax))
-    if (dist > 21500) return
-    if (step > 10 && dist < { 20: 295, 40: 1340, 80: 3490, 160: 8400 }[step]) {
-      for (const dx of [0, span / 2]) for (const dz of [0, span / 2]) patch(x + dx, z + dz, step / 2)
-      return
+  const patches = mountainPatches(course)
+  const { cells, vertices, heights } = assets.crests ?? {
+    cells: new Map(),
+    vertices: new Set(),
+    heights: new Map(),
+  }
+  assets.crests = null
+  // Every incident face must include the same dyadic edge samples, even
+  // where an unrefined patch borders a finer patch or a single crest cell.
+  const splits = new Set(vertices)
+  for (const { x, z, step, n } of patches) {
+    const span = n * step
+    for (let i = 0; i <= span; i += step) {
+      splits.add(crestKey(x + i, z))
+      splits.add(crestKey(x + i, z + span))
+      splits.add(crestKey(x, z + i))
+      splits.add(crestKey(x + span, z + i))
     }
+  }
+  const normals = new Map(),
+    seams = []
+  for (const patch of patches) {
+    const { x, z, step, dist, n } = patch
     const pts = [],
       indices = [],
       attr = []
-    const stride = N + 1
-    for (let row = 0; row <= N; row++)
-      for (let col = 0; col <= N; col++) {
+    const extras = new Map()
+    const stride = n + 1
+    function add(a, b) {
+      const id = pts.length / 3
+      const h = heights.get(crestKey(a, b)) ?? elevation(grid, a, b),
+        kind = cover(grid, a, b)
+      const depth = !survey && dist < 180 ? carve(a, b, h) : h
+      pts.push(a, depth - 0.45, b)
+      // A coarse sun visibility test brings out shaded bowls on the DEM.
+      let sun = 1
+      for (const len of [90, 310, 840]) {
+        const block = elevation(grid, a + sunVector.x * len, b + sunVector.z * len) - h - sunVector.y * len
+        if (block > 0) sun = Math.min(sun, clamp(1 - block / (len * 0.26), 0, 1))
+      }
+      attr.push(Number(kind === 1), Number(kind === 3), Number(kind === 4), sun)
+      return id
+    }
+    for (let row = 0; row <= n; row++) for (let col = 0; col <= n; col++) add(x + col * step, z + row * step)
+    function vertex(a, b) {
+      if (!(a % step || b % step)) return ((b - z) / step) * stride + (a - x) / step
+      const key = crestKey(a, b)
+      if (!extras.has(key)) extras.set(key, add(a, b))
+      return extras.get(key)
+    }
+    function midpoint(i, j) {
+      const a = pts[i * 3],
+        b = pts[i * 3 + 2],
+        c = pts[j * 3],
+        d = pts[j * 3 + 2]
+      if (a !== c && b !== d) return -1
+      if (Math.abs(a - c) + Math.abs(b - d) <= 10) return -1
+      const u = (a + c) / 2,
+        v = (b + d) / 2
+      return splits.has(crestKey(u, v)) ? vertex(u, v) : -1
+    }
+    // Only the first two legs can lie on a cell boundary. The NW-SE
+    // diagonal and the new interior fan edges never need a split.
+    function triangle(a, b, c) {
+      const left = midpoint(a, b)
+      if (left >= 0) {
+        triangle(a, left, c)
+        triangle(left, b, c)
+        return
+      }
+      const right = midpoint(b, c)
+      if (right >= 0) {
+        triangle(a, b, right)
+        triangle(a, right, c)
+        return
+      }
+      indices.push(a, b, c)
+    }
+    const offsets = new Uint32Array(n * n + 1)
+    for (let row = 0; row < n; row++)
+      for (let col = 0; col < n; col++) {
         const a = x + col * step,
           b = z + row * step,
-          h = elevation(grid, a, b),
-          kind = cover(grid, a, b)
-        const depth = !survey && dist < 180 ? carve(a, b, h) : h
-        pts.push(a, depth - 0.45, b)
-        // A coarse sun visibility test brings out shaded bowls on the DEM.
-        let sun = 1
-        for (const len of [90, 310, 840]) {
-          const block = elevation(grid, a + sunVector.x * len, b + sunVector.z * len) - h - sunVector.y * len
-          if (block > 0) sun = Math.min(sun, clamp(1 - block / (len * 0.26), 0, 1))
-        }
-        attr.push(Number(kind === 1), Number(kind === 3), Number(kind === 4), sun)
-        const i = row * stride + col
-        if (row && col) indices.push(i - stride - 1, i - 1, i, i - stride - 1, i, i - stride)
+          size = cells.get(crestKey(a, b)) ?? step
+        offsets[row * n + col] = indices.length
+        for (let u = a; u < a + step; u += size)
+          for (let v = b; v < b + step; v += size) {
+            const nw = vertex(u, v),
+              se = vertex(u + size, v + size)
+            triangle(nw, vertex(u, v + size), se)
+            triangle(se, vertex(u + size, v), nw)
+          }
       }
+    offsets[n * n] = indices.length
+    const top = pts.length / 3
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.Float32BufferAttribute(pts, 3))
     geo.setIndex(indices)
     geo.computeVertexNormals()
-    const normals = Array.from(geo.attributes.normal.array)
-    // Downward skirts mask T-junctions at level changes without moving the surface.
-    for (const [start, inc] of [
-      [0, 1],
-      [N, stride],
-      [stride * stride - 1, -1],
-      [N * stride, -stride],
+    const normal = Array.from(geo.attributes.normal.array)
+    // Match both lighting and skirts at the shared top vertices. Exclude
+    // skirts from the normal calculation and all ground and summit probes.
+    const span = n * step
+    for (const [a, b, dx, dz] of [
+      [x, z, 10, 0],
+      [x + span, z, 0, 10],
+      [x + span, z + span, -10, 0],
+      [x, z + span, 0, -10],
     ]) {
-      for (let i = 0; i <= N; i++) {
-        const j = start + i * inc,
+      let previous
+      for (let i = 0; i <= span / 10; i++) {
+        const u = a + i * dx,
+          v = b + i * dz,
+          key = crestKey(u, v)
+        if (!splits.has(key)) continue
+        const j = vertex(u, v),
           k = pts.length / 3
-        pts.push(pts[j * 3], pts[j * 3 + 1] - step * 1.9, pts[j * 3 + 2])
-        normals.push(...normals.slice(j * 3, j * 3 + 3))
+        if (!normals.has(key)) normals.set(key, new T.Vector3())
+        const sum = normals.get(key)
+        if (i) sum.add(new T.Vector3().fromArray(normal, j * 3))
+        seams.push({ sum, geo, j, k })
+        pts.push(u, pts[j * 3 + 1] - step * 1.9, v)
+        normal.push(0, 0, 0)
         attr.push(...attr.slice(j * 4, j * 4 + 4))
-        if (i) indices.push(j - inc, j, k, k, k - 1, j - inc)
+        if (i) indices.push(previous, j, k, k, k - 1, previous)
+        previous = j
       }
     }
     geo.setAttribute('position', new T.Float32BufferAttribute(pts, 3))
-    geo.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
+    geo.setAttribute('normal', new T.Float32BufferAttribute(normal, 3))
     geo.setAttribute('biome', new T.Float32BufferAttribute(attr, 4))
     geo.setIndex(indices)
     const part = new T.Mesh(geo, mat)
-    part.userData.dem = { x, z, step, n: N }
+    part.userData.dem = { x, z, step, n, top, offsets }
     part.renderOrder = 3
     scene.add(part)
   }
-  for (let x = 0; x < W; x += 160 * N) for (let z = 0; z < H; z += 160 * N) patch(x, z, 160)
+  for (const normal of normals.values()) normal.normalize()
+  for (const { sum, geo, j, k } of seams) {
+    sum.toArray(geo.attributes.normal.array, j * 3)
+    sum.toArray(geo.attributes.normal.array, k * 3)
+  }
   return sky
 }
