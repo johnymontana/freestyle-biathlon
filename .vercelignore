@@ -12,6 +12,10 @@
 scripts/*
 !scripts/check-dist.mjs
 !scripts/release.mjs
+!scripts/relate
+scripts/relate/*
+!scripts/relate/bench.html
+!scripts/relate/bench/
 
 # Local prototype assets excluded from Git as well.
 src/assets/art/firs.webp

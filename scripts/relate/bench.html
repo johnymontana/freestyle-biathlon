@@ -65,7 +65,7 @@
       const pending = new Map()
       const spawn = () =>
         new Promise((resolve, reject) => {
-          worker = new Worker('./bench/worker.js', { type: 'module' })
+          worker = new Worker(new URL('./bench/worker.js', import.meta.url), { type: 'module' })
           worker.onerror = (event) => reject(new Error(event.message))
           worker.onmessage = ({ data }) => {
             if (data.ready) return resolve()

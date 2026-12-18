@@ -199,7 +199,7 @@ The [Relate benchmark suite](../scripts/relate/bench/workloads.mjs) repeats the 
 
 Run `pnpm relate:bench` in Node, or `pnpm relate:bench -- --quick` for a shorter pass that finishes in seconds. It prints one table and writes the full result to `.cache-assets/relate-bench.json`. Node has no durable store, so it skips the storage workload.
 
-For browsers, run `pnpm dev` and open `/scripts/relate/bench.html`, adding `?quick=1` for the shorter pass. The page loads Relate through [boot.js](../src/relate/boot.js), runs the suite on the page thread and repeats the storage workload in a dedicated worker with an OPFS store. It shows the table and a **Copy JSON** button for saving results from a phone. The page is not part of `pnpm build` output. Record the device, browser and engine version with any result.
+For browsers, run `pnpm dev` and open `/scripts/relate/bench.html`, adding `?quick=1` for the shorter pass. The page loads Relate through [boot.js](../src/relate/boot.js), runs the suite on the page thread and repeats the storage workload in a dedicated worker with an OPFS store. It shows the table and a **Copy JSON** button for saving results from a phone. The page is not part of the production build. `RELATE_BENCH=1 pnpm build` adds it to `dist/`, and Vercel preview deployments (`VERCEL_ENV=preview`) include it automatically, kept out of the service worker precache. To measure on a phone, open the preview deployment's URL followed by `/scripts/relate/bench.html` (add `?quick=1` for the short pass) in the phone's browser, wait for **Done**, then tap **Copy JSON**. Record the device, browser and engine version with any result.
 
 ## Verify the course search
 
