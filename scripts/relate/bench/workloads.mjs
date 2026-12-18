@@ -613,38 +613,39 @@ export async function runAll(env) {
     const frames = quick ? 1200 : 3600
     // Staggered: one rider thinks per frame. Bunched: all eight think every eighth frame.
     const pass = (stagger, base) => {
-      const per = new Float64Array(frames)
       let ev = 0
-      for (let f = 0; f < frames; f++) {
-        const t = f / 60
-        const thinkers = stagger ? [f % 8] : f % 8 === 0 ? [0, 1, 2, 3, 4, 5, 6, 7] : []
-        const t0 = performance.now()
-        for (const r of thinkers) {
-          const s = Math.min(lastStation - 22, Math.floor(t * 2.6) + r)
-          for (const c of q(lattice, SEE, { s, l: 2 + (r % 5) }).rows)
-            q(minds[r], OBSERVE, {
-              spot: c.key,
-              run: 13,
-              st: c.st,
-              lane: c.lane,
-              key: 'ice@' + c.key,
-              kind: 'ice',
-              conf: c.ice,
-              t: 41,
-            })
-          q(minds[r], DECIDE, { s, run: 13, near: ['r1', 'r2'] })
-          if (f % 60 === r * 7 || (!stagger && f % 64 === 0))
-            q(lattice, DJ, { a: cellId(s, 4), b: cellId(s + 20, 4), w: 'safe' })
-        }
-        while (ev < events.length && events[ev].t <= t) {
-          const e = { ...events[ev++] }
-          e.seq += base
-          q(hdb, INSERT, e)
-          if (e.kind === 'overtake') q(hdb, PASSED, e)
-        }
-        if (f % 30 === 0) q(hdb, POLL, { t })
-        per[f] = performance.now() - t0
-      }
+      const per = sample(
+        (f) => {
+          const t = f / 60
+          const thinkers = stagger ? [f % 8] : f % 8 === 0 ? [0, 1, 2, 3, 4, 5, 6, 7] : []
+          for (const r of thinkers) {
+            const s = Math.min(lastStation - 22, Math.floor(t * 2.6) + r)
+            for (const c of q(lattice, SEE, { s, l: 2 + (r % 5) }).rows)
+              q(minds[r], OBSERVE, {
+                spot: c.key,
+                run: 13,
+                st: c.st,
+                lane: c.lane,
+                key: 'ice@' + c.key,
+                kind: 'ice',
+                conf: c.ice,
+                t: 41,
+              })
+            q(minds[r], DECIDE, { s, run: 13, near: ['r1', 'r2'] })
+            if (f % 60 === r * 7 || (!stagger && f % 64 === 0))
+              q(lattice, DJ, { a: cellId(s, 4), b: cellId(s + 20, 4), w: 'safe' })
+          }
+          while (ev < events.length && events[ev].t <= t) {
+            const e = { ...events[ev++] }
+            e.seq += base
+            q(hdb, INSERT, e)
+            if (e.kind === 'overtake') q(hdb, PASSED, e)
+          }
+          if (f % 30 === 0) q(hdb, POLL, { t })
+        },
+        frames,
+        0,
+      )
       const share = (ms) => Math.round((per.filter((v) => v > ms).length / frames) * 1000) / 10
       const over = { 1: share(1), 2: share(2), 4: share(4), 8: share(8) }
       const note = `over 1/2/4/8 ms: ${over[1]}% / ${over[2]}% / ${over[4]}% / ${over[8]}%`
