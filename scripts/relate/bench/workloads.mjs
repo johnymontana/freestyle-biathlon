@@ -1,10 +1,10 @@
 // The Relate benchmark suite from the feasibility study (#26), shared by
 // node.mjs and bench.html. No Node imports, so it runs on a page too.
-// env: { RelateDb, memory, now, quick, grid, initMs, log }
+// env: { RelateDb, memory, quick, grid, initMs, log }
 // Statements stay here until the catalog holds them.
 import { lines, makeCourse } from '../../../src/geo.js'
 import { cellId, courseLattice } from '../../../src/lattice.js'
-import { execute, sampleStats } from '../../../src/relate/execute.js'
+import { execute, sample, sampleStats } from '../../../src/relate/execute.js'
 
 const r4 = (v) => Math.round(v * 10000) / 10000
 const r1 = (v) => Math.round(v * 10) / 10
@@ -132,7 +132,7 @@ function makeHeat(length, rnd) {
 }
 
 export async function runAll(env) {
-  const { RelateDb, memory, now, grid, initMs, log = () => {}, quick = false } = env
+  const { RelateDb, memory, grid, initMs, log = () => {}, quick = false } = env
   const K = quick ? 0.25 : 1
   const rows = []
   const row = (workload, measure, s, note) => rows.push({ workload, measure, ...s, note })
@@ -142,19 +142,12 @@ export async function runAll(env) {
   const bench = (fn, n = 1000, warm = 100) => {
     n = Math.max(20, Math.round(n * K))
     warm = Math.max(5, Math.round(warm * K))
-    for (let i = 0; i < warm; i++) fn(i)
-    const out = new Float64Array(n)
-    for (let i = 0; i < n; i++) {
-      const t = now()
-      fn(i + warm)
-      out[i] = now() - t
-    }
-    return stats(out)
+    return stats(sample(fn, n, warm))
   }
   const timed = (fn) => {
-    const t = now()
+    const t = performance.now()
     fn()
-    return now() - t
+    return performance.now() - t
   }
 
   // ---------- Start-up: first use of each statement shape, then again ----------
@@ -625,7 +618,7 @@ export async function runAll(env) {
       for (let f = 0; f < frames; f++) {
         const t = f / 60
         const thinkers = stagger ? [f % 8] : f % 8 === 0 ? [0, 1, 2, 3, 4, 5, 6, 7] : []
-        const t0 = now()
+        const t0 = performance.now()
         for (const r of thinkers) {
           const s = Math.min(lastStation - 22, Math.floor(t * 2.6) + r)
           for (const c of q(lattice, SEE, { s, l: 2 + (r % 5) }).rows)
@@ -650,7 +643,7 @@ export async function runAll(env) {
           if (e.kind === 'overtake') q(hdb, PASSED, e)
         }
         if (f % 30 === 0) q(hdb, POLL, { t })
-        per[f] = now() - t0
+        per[f] = performance.now() - t0
       }
       const share = (ms) => Math.round((per.filter((v) => v > ms).length / frames) * 1000) / 10
       const over = { 1: share(1), 2: share(2), 4: share(4), 8: share(8) }

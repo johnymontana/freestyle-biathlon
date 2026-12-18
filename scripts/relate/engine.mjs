@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { RelateError, execute, sampleStats } from '../../src/relate/execute.js'
+import { RelateError, execute, sample, sampleStats } from '../../src/relate/execute.js'
 
 export { RelateError }
 export { isWasmTrap } from '@relate/relate-wasm/trap.js'
@@ -38,14 +38,7 @@ export function script(db, statements, params) {
 
 // Median of `n` timed calls after `warm` warm-ups, in ms.
 export function measure(fn, n = 200, warm = 20) {
-  for (let i = 0; i < warm; i++) fn()
-  const times = []
-  for (let i = 0; i < n; i++) {
-    const start = performance.now()
-    fn()
-    times.push(performance.now() - start)
-  }
-  return sampleStats(times).median
+  return sampleStats(sample(fn, n, warm)).median
 }
 
 // Fails a test when the median exceeds budgetMs * factor.

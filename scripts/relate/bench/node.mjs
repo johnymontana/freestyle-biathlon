@@ -16,7 +16,6 @@ const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.by
 const result = await runAll({
   RelateDb,
   memory,
-  now: () => performance.now(),
   quick,
   grid,
   initMs,
