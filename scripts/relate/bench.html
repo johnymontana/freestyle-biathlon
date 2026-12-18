@@ -50,6 +50,7 @@
   <textarea id="json" readonly aria-label="Result JSON"></textarea>
   <script type="module">
     import heightUrl from '../../src/assets/geo/glacier.bin?url'
+    import { now } from '../../src/relate/execute.js'
     import { unpack } from '../../src/terrain.js'
     import { runAll, stats } from './bench/workloads.mjs'
 
@@ -97,10 +98,10 @@
       const nodes = await call('fill', { total: 10300 })
       await call('close')
       worker.terminate()
-      const started = performance.now()
+      const started = now()
       await spawn()
       const openMs = await call('open', { uri })
-      const note = `${Math.round(performance.now() - started)} ms with worker start`
+      const note = `${Math.round(now() - started)} ms with worker start`
       rows.push({
         workload: 'Storage (worker)',
         measure: `reopen at ${nodes.toLocaleString('en')} nodes`,
@@ -119,10 +120,10 @@
       return td
     }
     try {
-      const started = performance.now()
+      const started = now()
       const { start } = await import('../../src/relate/boot.js')
       const { RelateDb, memory } = await start()
-      const initMs = performance.now() - started
+      const initMs = now() - started
       const terrain = await fetch(heightUrl)
       const grid = unpack(
         await new Response(terrain.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),

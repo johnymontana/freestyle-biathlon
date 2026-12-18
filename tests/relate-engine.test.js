@@ -155,3 +155,9 @@ test('sample returns n samples and calls fn n + warm times with the index', () =
   assert.equal(samples.length, 5)
   assert.deepEqual(calls, [0, 1, 2, 3, 4, 5, 6, 7])
 })
+
+test('warm() reports a syntax error but accepts a statement that only needs parameters', async () => {
+  const engine = createEngine({ RelateDb, isWasmTrap })
+  await engine.warm([q('RETURN $x AS x')])
+  await assert.rejects(engine.warm([q('NOT CYPHER')]), /^RelateError: test: /)
+})

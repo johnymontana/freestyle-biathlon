@@ -1,6 +1,6 @@
 // Dedicated worker for the storage workload: durable OPFS stores open only in a worker.
 import { start } from '../../../src/relate/boot.js'
-import { execute, sample } from '../../../src/relate/execute.js'
+import { execute, now, sample } from '../../../src/relate/execute.js'
 
 const { RelateDb } = await start()
 let db = null
@@ -18,9 +18,9 @@ const ops = {
     await root.removeEntry('relate', { recursive: true }).catch(() => {})
   },
   async open({ uri }) {
-    const t = performance.now()
+    const t = now()
     db = await RelateDb.open(uri)
-    return performance.now() - t
+    return now() - t
   },
   // Commit latency: one small autocommitted write per call.
   commits({ n }) {

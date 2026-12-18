@@ -144,20 +144,19 @@ export async function runAll(env) {
     warm = Math.max(5, Math.round(warm * K))
     return stats(sample(fn, n, warm))
   }
-  const timed = (fn) => {
-    const t = performance.now()
-    fn()
-    return performance.now() - t
-  }
 
   // ---------- Start-up: first use of each statement shape, then again ----------
   {
     const script = () =>
-      timed(() => {
-        const db = new RelateDb()
-        for (const [text, params] of WARMUP) q(db, text, params)
-        db.free()
-      })
+      sample(
+        () => {
+          const db = new RelateDb()
+          for (const [text, params] of WARMUP) q(db, text, params)
+          db.free()
+        },
+        1,
+        0,
+      )[0]
     if (initMs != null) row('Start-up', 'compile and instantiate', single(initMs))
     row('Start-up', 'first warm-up', single(script()))
     row('Start-up', 'later warm-ups', stats([script(), script(), script()]))
@@ -198,47 +197,51 @@ export async function runAll(env) {
   const lattice = new RelateDb()
   {
     let m0 = mib()
-    const buildMs = timed(() => {
-      q(lattice, 'CREATE CONSTRAINT cell_id FOR (c:Cell) REQUIRE c.id IS UNIQUE')
-      q(lattice, 'CREATE INDEX cell_station FOR (c:Cell) ON (c.station)')
-      q(lattice, 'CREATE POINT INDEX cell_pos FOR (c:Cell) ON (c.pos)')
-      q(lattice, 'CREATE INDEX feat_d FOR (f:Feature) ON (f.d)')
-      q(
-        lattice,
-        'CREATE (:Course {id: $id, run: $run, name: $name, level: $level, region: $region, difficulty: $difficulty, length: $length, drop: $drop, stations: $stations})',
-        rw.meta,
-      )
-      for (let i = 0; i < rw.cells.length; i += 1000)
+    const buildMs = sample(
+      () => {
+        q(lattice, 'CREATE CONSTRAINT cell_id FOR (c:Cell) REQUIRE c.id IS UNIQUE')
+        q(lattice, 'CREATE INDEX cell_station FOR (c:Cell) ON (c.station)')
+        q(lattice, 'CREATE POINT INDEX cell_pos FOR (c:Cell) ON (c.pos)')
+        q(lattice, 'CREATE INDEX feat_d FOR (f:Feature) ON (f.d)')
         q(
           lattice,
-          'UNWIND $cells AS c CREATE (:Cell {id: c.id, key: c.key, run: $run, station: c.station, lane: c.lane, d: c.d, x: c.x, grade: c.grade, ice: c.ice, powder: c.powder, moguls: c.moguls, well: c.well, line: c.line, pos: point({x: c.wx, y: c.wz})})',
-          { cells: rw.cells.slice(i, i + 1000), run },
+          'CREATE (:Course {id: $id, run: $run, name: $name, level: $level, region: $region, difficulty: $difficulty, length: $length, drop: $drop, stations: $stations})',
+          rw.meta,
         )
-      for (let i = 0; i < rw.edges.length; i += 2000)
+        for (let i = 0; i < rw.cells.length; i += 1000)
+          q(
+            lattice,
+            'UNWIND $cells AS c CREATE (:Cell {id: c.id, key: c.key, run: $run, station: c.station, lane: c.lane, d: c.d, x: c.x, grade: c.grade, ice: c.ice, powder: c.powder, moguls: c.moguls, well: c.well, line: c.line, pos: point({x: c.wx, y: c.wz})})',
+            { cells: rw.cells.slice(i, i + 1000), run },
+          )
+        for (let i = 0; i < rw.edges.length; i += 2000)
+          q(
+            lattice,
+            'UNWIND $edges AS e MATCH (a:Cell), (b:Cell) WHERE a.id = e[0] AND b.id = e[1] CREATE (a)-[:GLIDE {fast: e[2], safe: e[3], show: e[4], risk: e[5]}]->(b)',
+            { edges: rw.edges.slice(i, i + 2000) },
+          )
         q(
           lattice,
-          'UNWIND $edges AS e MATCH (a:Cell), (b:Cell) WHERE a.id = e[0] AND b.id = e[1] CREATE (a)-[:GLIDE {fast: e[2], safe: e[3], show: e[4], risk: e[5]}]->(b)',
-          { edges: rw.edges.slice(i, i + 2000) },
+          'UNWIND $fs AS f CREATE (:Feature {run: $run, kind: f.kind, d: f.d, x: f.x, line: f.line, width: f.width})',
+          { fs: rw.features, run },
         )
-      q(
-        lattice,
-        'UNWIND $fs AS f CREATE (:Feature {run: $run, kind: f.kind, d: f.d, x: f.x, line: f.line, width: f.width})',
-        { fs: rw.features, run },
-      )
-      q(
-        lattice,
-        'UNWIND $ts AS t CREATE (:Tree {run: $run, d: t.d, x: t.x, radius: t.radius, line: t.line})',
-        {
-          ts: rw.trees,
-          run,
-        },
-      )
-      q(
-        lattice,
-        'UNWIND $gs AS g CREATE (:Glade {run: $run, i: g.i, name: g.name, side: g.side, enter: g.enter, exit: g.exit})',
-        { gs: rw.glades, run },
-      )
-    })
+        q(
+          lattice,
+          'UNWIND $ts AS t CREATE (:Tree {run: $run, d: t.d, x: t.x, radius: t.radius, line: t.line})',
+          {
+            ts: rw.trees,
+            run,
+          },
+        )
+        q(
+          lattice,
+          'UNWIND $gs AS g CREATE (:Glade {run: $run, i: g.i, name: g.name, side: g.side, enter: g.enter, exit: g.exit})',
+          { gs: rw.glades, run },
+        )
+      },
+      1,
+      0,
+    )[0]
     row('Lattice', `build Rising Wolf (${rw.cells.length} cells, ${rw.edges.length} edges)`, single(buildMs))
     row('Memory', 'one lattice', {}, `${r1(mib() - m0)} MiB`)
     const start = cellId(0, 4)
@@ -386,12 +389,11 @@ export async function runAll(env) {
   const minds = []
   {
     const m0 = mib()
-    const seedMs = heat.riders.map((_, i) => {
-      const db = new RelateDb()
-      minds.push(db)
-      return timed(() => seedMind(db, mindData(i)))
+    const data = heat.riders.map((_, i) => {
+      minds.push(new RelateDb())
+      return mindData(i)
     })
-    row('Minds', 'seed a mind', stats(seedMs))
+    row('Minds', 'seed a mind', stats(sample((i) => seedMind(minds[i], data[i]), data.length, 0)))
     row('Memory', 'eight minds', {}, `${r1(mib() - m0)} MiB`)
     const db = minds[0]
     row(
@@ -463,11 +465,14 @@ export async function runAll(env) {
     q(hdb, 'CREATE INDEX event_seq FOR (e:Event) ON (e.seq)')
     q(hdb, 'CREATE INDEX split_mark FOR (s:Split) ON (s.mark)')
     q(hdb, 'UNWIND $rs AS r CREATE (:Rider {id: r.id, name: r.name})', { rs: heat.riders })
-    const insert = heat.events.map((e) =>
-      timed(() => {
+    const insert = sample(
+      (i) => {
+        const e = heat.events[i]
         q(hdb, INSERT, e)
         if (e.kind === 'overtake') q(hdb, PASSED, e)
-      }),
+      },
+      heat.events.length,
+      0,
     )
     q(
       hdb,
@@ -538,28 +543,32 @@ export async function runAll(env) {
     q(career, 'UNWIND $rs AS r CREATE (:Rider {id: r.id, name: r.name})', { rs: heat.riders })
     const heats = quick ? 50 : 200
     const rnd = lcg(4242)
-    const buildMs = timed(() => {
-      for (let n = 0; n < heats; n++) {
-        const order = heat.riders
-          .map((r) => ({
-            id: r.id,
-            time: r.time * (0.9 + rnd() * 0.2),
-            score: Math.round(r.score * (0.8 + rnd() * 0.4)),
-          }))
-          .sort((a, b) => a.time - b.time)
-          .map((o, i) => ({ ...o, pos: i + 1 }))
-        q(
-          career,
-          'CREATE (h:Heat {n: $n, run: $run}) WITH h UNWIND $order AS o MATCH (r:Rider) WHERE r.id = o.id CREATE (r)-[:RODE {pos: o.pos, time: o.time, score: o.score}]->(h)',
-          { n, run: 1 + (n % 13), order },
-        )
-        q(
-          career,
-          'MATCH (h:Heat {n: $n})<-[a:RODE]-(w:Rider), (h)<-[b:RODE]-(l:Rider) WHERE a.pos < b.pos MERGE (w)-[x:BEAT]->(l) ON CREATE SET x.n = 1 ON MATCH SET x.n = x.n + 1',
-          { n },
-        )
-      }
-    })
+    const buildMs = sample(
+      () => {
+        for (let n = 0; n < heats; n++) {
+          const order = heat.riders
+            .map((r) => ({
+              id: r.id,
+              time: r.time * (0.9 + rnd() * 0.2),
+              score: Math.round(r.score * (0.8 + rnd() * 0.4)),
+            }))
+            .sort((a, b) => a.time - b.time)
+            .map((o, i) => ({ ...o, pos: i + 1 }))
+          q(
+            career,
+            'CREATE (h:Heat {n: $n, run: $run}) WITH h UNWIND $order AS o MATCH (r:Rider) WHERE r.id = o.id CREATE (r)-[:RODE {pos: o.pos, time: o.time, score: o.score}]->(h)',
+            { n, run: 1 + (n % 13), order },
+          )
+          q(
+            career,
+            'MATCH (h:Heat {n: $n})<-[a:RODE]-(w:Rider), (h)<-[b:RODE]-(l:Rider) WHERE a.pos < b.pos MERGE (w)-[x:BEAT]->(l) ON CREATE SET x.n = 1 ON MATCH SET x.n = x.n + 1',
+            { n },
+          )
+        }
+      },
+      1,
+      0,
+    )[0]
     row('Career', `${heats} heats`, single(buildMs))
     row(
       'Career',
