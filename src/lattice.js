@@ -1,6 +1,3 @@
-// A namespace import keeps this module loadable on the dev bench page, where
-// Vite stubs node:crypto; lattices built there carry no hash.
-import * as crypto from 'node:crypto'
 import { courseFeatures } from './freestyle.js'
 import { clamp } from './terrain.js'
 import { species } from './wildlife.js'
@@ -17,12 +14,6 @@ const lineIndex = (line) => (line ? line.i : -1)
 const bare = { ice: 0, powder: 0, moguls: 0, well: 0 }
 // Animals are dropped, so their draws need not vary.
 const still = () => 0
-
-// Sort object keys so the hash does not depend on construction order.
-const canonical = (value) =>
-  JSON.stringify(value, (_, v) =>
-    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v,
-  )
 
 export function courseLattice(course) {
   const { run, glades, snow } = course
@@ -143,6 +134,5 @@ export function courseLattice(course) {
     features,
     trees,
   }
-  if (crypto.createHash) lattice.hash = crypto.createHash('sha256').update(canonical(lattice)).digest('hex')
   return lattice
 }
