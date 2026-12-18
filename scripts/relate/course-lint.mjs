@@ -2,7 +2,7 @@
 import { flight } from '../../src/freestyle.js'
 import { STEP } from '../../src/lattice.js'
 import * as course from '../../src/relate/statements/course.js'
-import { clamp } from '../../src/terrain.js'
+import { steadySpeed } from '../../src/terrain.js'
 import { rows } from './engine.mjs'
 
 // Where each jump can touch down: from flight() at the steady speed Race carries on that
@@ -12,7 +12,7 @@ export function landings(lattice) {
     .filter((f) => f.kind === 'jump')
     .map((f) => {
       const { grade } = lattice.cells.find((c) => c.line === f.line && c.station === Math.round(f.d / STEP))
-      const speed = 21 + clamp(grade, -0.25, 0.6) * 24 + (f.line >= 0 ? 2 : 0)
+      const speed = steadySpeed(grade) + (f.line >= 0 ? 2 : 0)
       const touchdown = (preload) => {
         const a = flight(speed, f, preload, 0, f.limit - f.d)
         return f.d + a.forward * a.duration
