@@ -1397,6 +1397,10 @@ function controller(dt) {
 let hudDelta = 0,
   replayDelta = 0
 let last = performance.now()
+function measureFrame(ts) {
+  monitor.frame(ts, graphics, world, { relate: relate?.spent() })
+}
+
 function tick(ts) {
   const delta = (ts - last) * 0.001
   const dt = clamp(delta, 0, 0.12)
@@ -1409,8 +1413,7 @@ function tick(ts) {
     replayDelta += dt
     if (graphics.due(ts)) {
       replay.draw(replayDelta, world, sound)
-      const relateMs = relate?.spent()
-      if (measuring) monitor.frame(ts, graphics, world, relateMs)
+      if (measuring) measureFrame(ts)
       replayDelta = 0
     }
     requestAnimationFrame(tick)
@@ -1448,8 +1451,7 @@ function tick(ts) {
     if (graphics.due(ts) || phase !== race.phase) {
       world.render(clock)
       drawHUD(hudDelta)
-      const relateMs = relate?.spent()
-      if (measuring) monitor.frame(ts, graphics, world, relateMs)
+      if (measuring) measureFrame(ts)
       hudDelta = 0
       frame++
     }

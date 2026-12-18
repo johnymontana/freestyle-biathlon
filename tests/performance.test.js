@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Graphics } from '../src/graphics.js'
-import { FrameTimes, qualityReadout } from '../src/performance.js'
+import { FrameTimes, createMonitor, qualityReadout } from '../src/performance.js'
 
 test('a 120 Hz display reports the actual drawing cadence including the 30 FPS cap', () => {
   for (const [level, adaptive, fps] of [
@@ -62,4 +62,38 @@ test('the active renderer and the requested profile have separate readouts', () 
   const fixed = qualityReadout(graphics, graphics.detail, renderer)
   assert.equal(fixed.mode, 'Fixed · Ultra')
   assert.equal(fixed.budget, null)
+})
+
+test('the monitor shows a cost row only for keys it has seen and averages them', () => {
+  const row = { dataset: { cost: 'relate' }, hidden: true, label: { textContent: '' } }
+  row.querySelector = () => row.label
+  const root = {
+    hidden: true,
+    querySelectorAll: (selector) =>
+      selector === '[data-cost]'
+        ? [row]
+        : ['fps', 'mean', 'p95', 'mode', 'limit', 'resolution', 'shadows', 'clouds', 'density'].map(
+            (stat) => ({ dataset: { stat }, textContent: '' }),
+          ),
+    querySelector: () => ({
+      width: 1,
+      height: 1,
+      getContext: () => new Proxy({}, { set: () => true, get: () => () => {} }),
+    }),
+  }
+  const graphics = new Graphics(2, false)
+  const world = {
+    quality: graphics.detail,
+    renderer: { domElement: { width: 1, height: 1 }, getPixelRatio: () => 1 },
+  }
+  const monitor = createMonitor(root)
+  monitor.frame(0, graphics, world, { relate: 1 })
+  assert.equal(row.hidden, false)
+  assert.equal(row.label.textContent, '1.00')
+  monitor.frame(10, graphics, world, { relate: 1 })
+  monitor.frame(20, graphics, world, { relate: 3 })
+  monitor.frame(300, graphics, world, { relate: undefined })
+  assert.equal(row.label.textContent, '2.00')
+  monitor.frame(600, graphics, world)
+  assert.equal(row.hidden, true)
 })
