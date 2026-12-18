@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { gunzipSync } from 'node:zlib'
 import { Scene, Vector2 } from 'three'
 import { mountainHeight, unpackCrests } from '../src/crests.js'
 import { lines, makeCourse } from '../src/geo.js'
@@ -13,12 +11,9 @@ import { lakeSample } from '../src/scenery-lakes.js'
 import { reliefLight } from '../src/scenery-relief.js'
 import { regions } from '../src/surface-regions.js'
 import { cover, elevation, unpack } from '../src/terrain.js'
+import { inflate } from './scenery-assets.js'
 import { checkEdges } from './scenery-edges.js'
 
-function inflate(path) {
-  const data = gunzipSync(readFileSync(new URL('../src/assets/' + path + '.bin', import.meta.url)))
-  return data.buffer.slice(data.byteOffset, data.byteOffset + data.length)
-}
 const grid = unpack(inflate('geo/glacier'))
 function load(region) {
   const layers = {}
