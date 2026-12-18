@@ -584,10 +584,16 @@ h2 {
   border-radius: 7px;
 }
 .mapInfo {
-  overflow: auto;
-  touch-action: pan-y;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   padding: clamp(24px, 2.2vw, 38px);
   border-left: 1px solid #ffffff38;
+}
+.mapDetails {
+  overflow: auto;
+  touch-action: pan-y;
 }
 .mapInfo h2 {
   font-size: 36px;
@@ -1665,10 +1671,6 @@ kbd + kbd {
   .mapInfo #lineList .line b {
     font-size: 15px;
   }
-  .mapInfo .primary {
-    position: sticky;
-    bottom: 0;
-  }
 }
 #survey,
 #survey canvas {
@@ -1769,12 +1771,6 @@ kbd + kbd {
 @media (max-width: 700px) and (orientation: portrait), (max-aspect-ratio: 4/5) {
   #atlas.byAir .mapInfo {
     max-height: 46%;
-  }
-}
-@media (max-height: 580px) and (orientation: landscape) {
-  .mapInfo .primary {
-    position: sticky;
-    bottom: 0;
   }
 }
 
@@ -2169,8 +2165,7 @@ kbd + kbd {
   flex-shrink: 0;
 }
 .mapInfo .primary {
-  position: sticky;
-  bottom: 0;
+  flex-shrink: 0;
   box-shadow: 0 6px 18px #06172f80;
 }
 @media (min-width: 701px) and (min-aspect-ratio: 4/5) {

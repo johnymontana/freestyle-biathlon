@@ -344,43 +344,45 @@
               </button>
             </div>
             <div id="readout"></div>
+            <button id="closeMap" class="round close" aria-label="Close map"><i data-lucide="x"></i></button>
           </div>
           <div class="mapInfo">
-            <small class="eyebrow">Glacier National Park</small>
-            <h2>Course map</h2>
-            <div id="airNav" hidden>
-              <div>
-                <b id="destination"></b>
-                <small id="bearing"></small>
-                <small><span id="mapHeading"></span> · <span id="mapTrack"></span></small>
+            <div class="mapDetails">
+              <small class="eyebrow">Glacier National Park</small>
+              <h2>Course map</h2>
+              <div id="airNav" hidden>
+                <div>
+                  <b id="destination"></b>
+                  <small id="bearing"></small>
+                  <small><span id="mapHeading"></span> · <span id="mapTrack"></span></small>
+                </div>
+                <button id="mapNames" aria-pressed="true">Names</button>
               </div>
-              <button id="mapNames" aria-pressed="true">Names</button>
+              <div id="lineList"></div>
+              <p id="description"></p>
+              <div class="legend"><span>Race line</span><span>Range</span><span>NPS trail</span></div>
+              <small id="profileHeading"></small>
+              <div id="profileLabel"></div>
+              <canvas id="profile"></canvas>
+              <div class="credit">
+                USGS 3DEP · NPS · ESA WorldCover 2021<br />Fictional races · For gameplay only.
+                <details>
+                  <summary>Terrain credits</summary>
+                  Elevation from USGS 3DEP and Mapzen Terrain Tiles. Canada terrain data contains information
+                  licensed under the Open Government Licence – Canada. Cartography uses Glacier National Park
+                  boundary, peaks, lakes and trails from NPS. © ESA WorldCover project 2021 / Contains
+                  modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Land cover
+                  resampled and simplified.
+                  <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener"
+                    >CC BY 4.0</a
+                  >
+                  Aerial detail from USDA NAIP 2021 via Montana State Library. Snow and rock scans by Rob
+                  Tuytel and Amal Kumar from Poly Haven (CC0). Winter cover is simulated.
+                </details>
+              </div>
             </div>
-            <div id="lineList"></div>
-            <p id="description"></p>
-            <div class="legend"><span>Race line</span><span>Range</span><span>NPS trail</span></div>
-            <small id="profileHeading"></small>
-            <div id="profileLabel"></div>
-            <canvas id="profile"></canvas>
             <button class="primary" id="select"><span id="choice">Select course</span></button>
-            <div class="credit">
-              USGS 3DEP · NPS · ESA WorldCover 2021<br />Fictional races · For gameplay only.
-              <details>
-                <summary>Terrain credits</summary>
-                Elevation from USGS 3DEP and Mapzen Terrain Tiles. Canada terrain data contains information
-                licensed under the Open Government Licence – Canada. Cartography uses Glacier National Park
-                boundary, peaks, lakes and trails from NPS. © ESA WorldCover project 2021 / Contains modified
-                Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Land cover resampled
-                and simplified.
-                <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener"
-                  >CC BY 4.0</a
-                >
-                Aerial detail from USDA NAIP 2021 via Montana State Library. Snow and rock scans by Rob Tuytel
-                and Amal Kumar from Poly Haven (CC0). Winter cover is simulated.
-              </details>
-            </div>
           </div>
-          <button id="closeMap" class="round close" aria-label="Close map"><i data-lucide="x"></i></button>
         </section>
       </div>
     </main>
