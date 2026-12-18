@@ -4,6 +4,6 @@ import { isWasmTrap } from '@relate/relate-wasm/trap.js'
 import wasmUrl from '@relate/relate-wasm/relate_bg.wasm?url'
 
 export async function start() {
-  await init({ module_or_path: wasmUrl })
-  return { RelateDb, isWasmTrap }
+  const { memory } = await init({ module_or_path: wasmUrl })
+  return { RelateDb, isWasmTrap, memory }
 }

@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Relate benchmarks · Glacier Rush</title>
+  <link rel="icon" href="data:," />
+  <style>
+    body {
+      margin: 16px;
+      background: #e2ebf4;
+      color: #1a2b41;
+      font:
+        500 13px system-ui,
+        sans-serif;
+    }
+    table {
+      border-collapse: collapse;
+    }
+    th,
+    td {
+      padding: 3px 8px;
+      text-align: left;
+      border-bottom: 1px solid #c3d0de;
+    }
+    td:nth-child(n + 3):nth-child(-n + 5) {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    textarea {
+      width: 100%;
+      height: 8em;
+      margin-top: 12px;
+    }
+  </style>
+  <h1>Relate benchmarks</h1>
+  <p><span id="status">Running…</span> <button id="copy" disabled>Copy JSON</button></p>
+  <table>
+    <thead>
+      <tr>
+        <th>Workload</th>
+        <th>Measure</th>
+        <th>Median ms</th>
+        <th>P95 ms</th>
+        <th>Worst ms</th>
+        <th>Note</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+  <textarea id="json" readonly aria-label="Result JSON"></textarea>
+  <script type="module">
+    import heightUrl from '../../src/assets/geo/glacier.bin?url'
+    import { unpack } from '../../src/terrain.js'
+    import { runAll, stats } from './bench/workloads.mjs'
+
+    const quick = new URLSearchParams(location.search).get('quick') === '1'
+    const status = document.getElementById('status')
+    const copy = document.getElementById('copy')
+    const json = document.getElementById('json')
+
+    // Times opening a durable store, single commits and a reopen at 10,300 nodes in a dedicated worker.
+    async function storage() {
+      let worker
+      let seq = 0
+      const pending = new Map()
+      const spawn = () =>
+        new Promise((resolve, reject) => {
+          worker = new Worker('./bench/worker.js', { type: 'module' })
+          worker.onerror = (event) => reject(new Error(event.message))
+          worker.onmessage = ({ data }) => {
+            if (data.ready) return resolve()
+            const { resolve: done, reject: fail } = pending.get(data.id)
+            pending.delete(data.id)
+            if (data.error) fail(new Error(data.error))
+            else done(data.result)
+          }
+        })
+      const call = (op, args) =>
+        new Promise((resolve, reject) => {
+          pending.set(++seq, { resolve, reject })
+          worker.postMessage({ id: seq, op, args })
+        })
+      const uri = 'opfs://bench'
+      const rows = []
+      await spawn()
+      await call('wipe')
+      rows.push({
+        workload: 'Storage (worker)',
+        measure: 'open a durable store',
+        ...stats([await call('open', { uri })]),
+      })
+      rows.push({
+        workload: 'Storage (worker)',
+        measure: 'one commit',
+        ...stats(await call('commits', { n: quick ? 50 : 200 })),
+      })
+      const nodes = await call('fill', { total: 10300 })
+      await call('close')
+      worker.terminate()
+      const started = performance.now()
+      await spawn()
+      const openMs = await call('open', { uri })
+      const note = `${Math.round(performance.now() - started)} ms with worker start`
+      rows.push({
+        workload: 'Storage (worker)',
+        measure: `reopen at ${nodes.toLocaleString('en')} nodes`,
+        ...stats([openMs]),
+        note,
+      })
+      await call('close')
+      await call('wipe')
+      worker.terminate()
+      return rows
+    }
+
+    const cell = (v) => {
+      const td = document.createElement('td')
+      td.textContent = typeof v === 'number' ? v.toFixed(3) : (v ?? '')
+      return td
+    }
+    try {
+      const started = performance.now()
+      const { start } = await import('../../src/relate/boot.js')
+      const { RelateDb, memory } = await start()
+      const initMs = performance.now() - started
+      const terrain = await fetch(heightUrl)
+      const grid = unpack(
+        await new Response(terrain.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
+      )
+      const log = (message) => (status.textContent = `Running… ${message}`)
+      const result = await runAll({
+        RelateDb,
+        memory,
+        now: () => performance.now(),
+        quick,
+        grid,
+        initMs,
+        log,
+      })
+      log('storage')
+      result.rows.push(...(await storage()))
+      result.engine = navigator.userAgent
+      for (const r of result.rows) {
+        const tr = document.createElement('tr')
+        tr.append(...[r.workload, r.measure, r.median, r.p95, r.worst, r.note].map(cell))
+        document.querySelector('tbody').append(tr)
+      }
+      json.value = JSON.stringify(result, null, 1)
+      copy.disabled = false
+      status.textContent = quick ? 'Done (quick).' : 'Done.'
+    } catch (error) {
+      status.textContent = `Failed: ${error.message}`
+      throw error
+    }
+    copy.onclick = async () => {
+      json.select()
+      try {
+        await navigator.clipboard.writeText(json.value)
+      } catch {
+        document.execCommand('copy')
+      }
+    }
+  </script>
+</html>
