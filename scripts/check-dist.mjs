@@ -1,7 +1,7 @@
 // Vercel caches everything under /assets for a year. Mutable files belong outside it.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { checkFlightCues, gameAssets, lazyAsset, workerSource } from './release.mjs'
 
@@ -9,7 +9,9 @@ const hash = /-[\w-]{8}(?=\.[a-z0-9]+$)/i
 
 export function checkDist(dir) {
   const read = (file) => readFileSync(join(dir, file), 'utf8')
-  const assets = readdirSync(join(dir, 'assets'))
+  const assets = readdirSync(join(dir, 'assets'), { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile())
+    .map((f) => relative(join(dir, 'assets'), join(f.parentPath, f.name)).split(sep).join('/'))
   for (const name of assets) assert.match(name, hash, 'Expected a content hash in assets/' + name)
 
   const html = read('index.html')

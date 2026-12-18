@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { extname, join, relative, sep } from 'node:path'
 import test from 'node:test'
 import { build } from 'vite'
 import { checkDist } from '../scripts/check-dist.mjs'
@@ -47,13 +47,18 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   const dir = mkdtempSync(join(tmpdir(), 'glacier-release-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   await build({ logLevel: 'error', build: { outDir: dir } })
-  const files = readdirSync(join(dir, 'assets'))
+  const files = readdirSync(join(dir, 'assets'), { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile())
+    .map((f) => relative(join(dir, 'assets'), join(f.parentPath, f.name)).split(sep).join('/'))
   assert.equal(checkDist(dir), files.length)
   const lazy = files.map((name) => 'assets/' + name).filter(lazyAsset)
-  assert.equal(lazy.length, 2)
-  assert.ok(lazy.some((file) => file.endsWith('.wasm')))
+  assert.deepEqual(lazy.map((file) => file.replace(/-[\w-]{8}(?=\.)/, '')).sort(), [
+    'assets/relate/boot.js',
+    'assets/relate/relate_bg.wasm',
+  ])
   const precached = readFileSync(join(dir, 'sw.js'), 'utf8')
   for (const file of lazy) assert.ok(!precached.includes(file), file)
+  for (const file of files) if (!lazy.includes('assets/' + file)) assert.ok(precached.includes(file), file)
   assert.ok(!files.some((name) => name.includes('relief-close')))
   const asset = (prefix) =>
     join(
@@ -105,9 +110,9 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
 })
 
 test('only the Relate boot chunk and module are lazy', () => {
-  for (const file of ['assets/relate_bg-wOaSh6HY.wasm', 'assets/boot-C218xKNF.js'])
+  for (const file of ['assets/relate/relate_bg-wOaSh6HY.wasm', 'assets/relate/boot-C218xKNF.js'])
     assert.ok(lazyAsset(file), file)
-  for (const file of ['assets/booth-D8f7e5N9.mp3', 'assets/index-Bx1v2c3d.js', 'relate_bg-wOaSh6HY.wasm'])
+  for (const file of ['assets/booth-D8f7e5N9.mp3', 'assets/index-Bx1v2c3d.js', 'relate/boot-C218xKNF.js'])
     assert.ok(!lazyAsset(file), file)
 })
 
@@ -153,14 +158,16 @@ test('the Relate bench page is built only with RELATE_BENCH=1 or in a Vercel pre
   await build({
     ...config,
     logLevel: 'error',
-    build: { ...config.build, outDir: dir, rollupOptions: { input } },
+    build: { ...config.build, outDir: dir, rollupOptions: { ...config.build.rollupOptions, input } },
   })
-  assert.equal(checkDist(dir), readdirSync(join(dir, 'assets')).length)
   const files = readdirSync(dir, { recursive: true })
+  assert.equal(
+    checkDist(dir),
+    files.filter((file) => file.startsWith('assets' + sep) && extname(file)).length,
+  )
   assert.ok(files.includes(join('scripts', 'relate', 'bench.html')))
-  const assets = readdirSync(join(dir, 'assets'))
-  assert.ok(assets.some((name) => name.startsWith('worker-')))
+  assert.ok(files.some((file) => file.startsWith(join('assets', 'relate', 'worker-'))))
   const precached = readFileSync(join(dir, 'sw.js'), 'utf8')
   assert.ok(!precached.includes('bench') && !precached.includes('worker-'))
-  assert.match(readFileSync(join(dir, bench), 'utf8'), /src="\.\.\/\.\.\/assets\/bench-/)
+  assert.match(readFileSync(join(dir, bench), 'utf8'), /src="\.\.\/\.\.\/assets\/relate\/bench-/)
 })
