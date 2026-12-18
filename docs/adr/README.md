@@ -33,7 +33,7 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0023](ADR/0023.md) | Distribution | Compress the skier with the shared Blender export tools |
 | [0024](ADR/0024.md) | Simulation | Separate flight contact and tour progress from the ski race |
 | [0025](ADR/0025.md) | Rendering | Choose a local illustration when the title opens |
-| [0026](ADR/0026.md) | Distribution | Adopt Relate in stages behind one gateway |
+| [0027](ADR/0027.md) | Distribution | Adopt Relate in stages behind one gateway |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). The initial records document existing implementations and remain proposals pending review. Use current source and tests to establish behavior.
 
