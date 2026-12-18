@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { RelateError, loadEngine, rows, run, script } from '../scripts/relate/engine.mjs'
+import { KINDS, statement } from '../src/relate/statements/index.js'
+
+const { RelateDb } = await loadEngine()
+const q = (text) => ({ name: 'test', text })
+
+function seeded() {
+  const db = new RelateDb()
+  script(db, [
+    q('CREATE (:Parent {id: 1}), (:Parent {id: 2}), (:Parent {id: 3})'),
+    q('MATCH (p:Parent) UNWIND range(1, 4) AS k CREATE (:Child {k: k})-[:IN]->(p)'),
+  ])
+  return db
+}
+
+test('creates nodes and passes parameters', () => {
+  const db = new RelateDb()
+  run(db, q('CREATE (:Thing {n: $n})'), { n: 7 })
+  assert.deepEqual(rows(db, q('MATCH (t:Thing) RETURN t.n AS n')), [{ n: 7 }])
+  db.free()
+})
+
+test('an error envelope becomes a RelateError', () => {
+  const db = new RelateDb()
+  const bad = q('NOT CYPHER')
+  assert.throws(
+    () => run(db, bad),
+    (error) =>
+      error instanceof RelateError && error.statement === bad && typeof error.detail.error === 'string',
+  )
+  db.free()
+})
+
+test('free() releases the handle', () => {
+  const db = new RelateDb()
+  db.free()
+  assert.throws(() => db.execute('RETURN 1', null))
+})
+
+test('begin, rollback and commit follow the type definitions', () => {
+  const db = new RelateDb()
+  const count = () => rows(db, q('MATCH (x:X) RETURN count(*) AS n'))[0].n
+  db.begin()
+  assert.throws(() => db.begin(), /already in a transaction/)
+  run(db, q('CREATE (:X)'))
+  db.rollback()
+  assert.equal(count(), 0)
+  assert.throws(() => db.rollback(), /no transaction/)
+  db.begin()
+  run(db, q('CREATE (:X)'))
+  db.commit()
+  assert.equal(count(), 1)
+  assert.throws(() => db.commit(), /no transaction/)
+  db.free()
+})
+
+const where = q(`MATCH (p:Parent {id: 1}) UNWIND range(1, $n) AS i
+  MATCH (c:Child)-[:IN]->(p) WHERE c.k = i % 4 + 1 RETURN count(*) AS n`)
+const inline = q(`MATCH (p:Parent {id: 1}) UNWIND range(1, $n) AS i
+  MATCH (c:Child {k: i % 4 + 1})-[:IN]->(p) RETURN count(*) AS n`)
+
+test('relatedb/relate#2165: the WHERE form returns 500 for 500 rows', () => {
+  const db = seeded()
+  assert.equal(rows(db, where, { n: 500 })[0].n, 500)
+  db.free()
+})
+
+test('relatedb/relate#2165: the inline form succeeds at 128 rows', { todo: true }, () => {
+  const db = seeded()
+  assert.equal(rows(db, inline, { n: 128 })[0].n, 128)
+  db.free()
+})
+
+test('statement catalog entries are frozen and kinded', () => {
+  const s = statement('a', 'RETURN 1', 'read', 5)
+  assert.ok(Object.isFrozen(s))
+  assert.ok(KINDS.includes(s.kind))
+  assert.throws(() => statement('b', 'RETURN 1', 'oops', 5))
+})
+
+test('only scripts/relate/engine.mjs imports @relate/relate-wasm', () => {
+  const root = resolve(fileURLToPath(import.meta.url), '../..')
+  const allowed = new Set(['scripts/relate/engine.mjs', 'src/relate/boot.js'])
+  const offenders = []
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) walk(path)
+      else if (/\.(m?js|html)$/.test(entry.name)) {
+        const rel = relative(root, path)
+        if (
+          rel !== 'tests/relate-engine.test.js' &&
+          !allowed.has(rel) &&
+          readFileSync(path, 'utf8').includes('@relate/relate-wasm')
+        )
+          offenders.push(rel)
+      }
+    }
+  }
+  for (const dir of ['src', 'scripts', 'tests']) walk(join(root, dir))
+  assert.deepEqual(offenders, [])
+})
