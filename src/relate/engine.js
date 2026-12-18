@@ -1,5 +1,7 @@
 // The only gateway browser code uses to reach Relate. __RELATE__ is false in
 // the offline build, so the dynamic import below and boot.js compile away.
+import { execute } from './execute.js'
+
 const boot = __RELATE__ ? () => import('./boot.js') : null
 
 // Opt in with ?relate=1 until the adoption gate.
@@ -37,18 +39,13 @@ export function createEngine({ RelateDb, isWasmTrap }) {
       return db
     })
   }
-  function execute(db, statement, params) {
-    const envelope = JSON.parse(db.execute(statement.text, params == null ? null : JSON.stringify(params)))
-    if (envelope.error) throw new Error(statement.name + ': ' + envelope.error)
-    return envelope.rows
-  }
 
   return {
     create: (options) => raced(() => new RelateDb(false, null, options ?? null)),
     openBundle: (bytes) => raced(() => RelateDb.openBundle(bytes)),
     // Asynchronous so a worker can take over without changing callers.
     async call(handle, statement, params) {
-      return guard(() => execute(handle, statement, params))
+      return guard(() => execute(handle, statement, params).rows)
     },
     // Begins, awaits fn, commits; rolls back if fn throws.
     async transaction(handle, fn) {

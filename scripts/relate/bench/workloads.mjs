@@ -4,6 +4,7 @@
 // Statements stay here until the catalog holds them.
 import { lines, makeCourse } from '../../../src/geo.js'
 import { cellId, courseLattice } from '../../../src/lattice.js'
+import { execute, sampleStats } from '../../../src/relate/execute.js'
 
 const r4 = (v) => Math.round(v * 10000) / 10000
 const r1 = (v) => Math.round(v * 10) / 10
@@ -12,11 +13,10 @@ const lcg = (seed) => {
   return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296
 }
 
-// Median, 95th percentile and worst case of samples in ms.
+// Median, 95th percentile and worst case of samples in ms, rounded for the table.
 export function stats(samples) {
-  const s = Float64Array.from(samples).sort()
-  const at = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))]
-  return { median: r4(at(0.5)), p95: r4(at(0.95)), worst: r4(s[s.length - 1]) }
+  const { median, p95, worst } = sampleStats(samples)
+  return { median: r4(median), p95: r4(p95), worst: r4(worst) }
 }
 
 const WARMUP = [
@@ -138,11 +138,7 @@ export async function runAll(env) {
   const row = (workload, measure, s, note) => rows.push({ workload, measure, ...s, note })
   const single = (ms) => stats([ms])
   const mib = () => r1(memory.buffer.byteLength / 1048576)
-  const q = (db, text, params) => {
-    const envelope = JSON.parse(db.execute(text, params == null ? null : JSON.stringify(params)))
-    if (envelope.error) throw new Error(`${envelope.error} :: ${text.slice(0, 200)}`)
-    return envelope
-  }
+  const q = (db, text, params) => execute(db, { name: text.slice(0, 200), text }, params)
   const bench = (fn, n = 1000, warm = 100) => {
     n = Math.max(20, Math.round(n * K))
     warm = Math.max(5, Math.round(warm * K))

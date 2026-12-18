@@ -2,17 +2,12 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { RelateError, execute, sampleStats } from '../../src/relate/execute.js'
+
+export { RelateError }
+export { isWasmTrap } from '@relate/relate-wasm/trap.js'
 
 const require = createRequire(import.meta.url)
-
-export class RelateError extends Error {
-  constructor(message, statement, detail) {
-    super(message)
-    this.name = 'RelateError'
-    this.statement = statement
-    this.detail = detail
-  }
-}
 
 let loading
 
@@ -27,17 +22,9 @@ export function loadEngine() {
   return loading
 }
 
-const encode = (params) => (params == null ? null : JSON.stringify(params))
-
-function parse(statement, json) {
-  const envelope = JSON.parse(json)
-  if (envelope.error) throw new RelateError(envelope.error, statement, envelope)
-  return envelope
-}
-
 // Runs one statement. `statement` is { name, text } from the catalog.
 export function run(db, statement, params) {
-  return parse(statement, db.execute(statement.text, encode(params)))
+  return execute(db, statement, params)
 }
 
 export function rows(db, statement, params) {
@@ -58,8 +45,7 @@ export function measure(fn, n = 200, warm = 20) {
     fn()
     times.push(performance.now() - start)
   }
-  times.sort((a, b) => a - b)
-  return times[Math.floor(n / 2)]
+  return sampleStats(times).median
 }
 
 // Fails a test when the median exceeds budgetMs * factor.
