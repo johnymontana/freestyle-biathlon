@@ -1,6 +1,7 @@
 // Vercel caches everything under /assets for a year. Mutable files belong outside it.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
+import { required, checkFlightCues } from './release-assets.mjs'
 import { regions } from '../src/surface-regions.js'
 
 const assets = readdirSync('dist/assets')
@@ -10,22 +11,15 @@ for (const name of assets) {
 
 const html = readFileSync('dist/index.html', 'utf8')
 assert.ok(html.includes('type="module"'), 'Missing game entry module')
+assert.doesNotMatch(
+  html,
+  /<(?:script|link|img)[^>]+(?:href|src)="(?!data:|\.\/)/,
+  'Expected relative asset URLs',
+)
 for (const [, name] of html.matchAll(/(?:href|src)="\.\/assets\/([^"]+)"/g)) {
   assert.ok(assets.includes(name), 'Missing entry asset: ' + name)
 }
 
-// Vite can expand a texture glob successfully even if a region is missing.
-// Verify the files required by every course, including the original gzip bytes.
-const required = [
-  'geo/glacier.bin',
-  'geo/trails.json',
-  'models/skier.glb',
-  'models/forest.glb',
-  'models/wildlife.glb',
-]
-for (const region of Object.keys(regions)) {
-  required.push('surfaces/' + region + '.webp', 'surfaces/' + region + '-light.webp')
-}
 for (const file of required) {
   const source = readFileSync('src/assets/' + file)
   const base = file.split('/').pop()
@@ -40,6 +34,12 @@ console.log(
 
 // A release cache must include deferred regions and radio tracks as well as the entry shell.
 const read = (file) => readFileSync('dist/' + file, 'utf8')
+checkFlightCues(
+  assets
+    .filter((name) => name.endsWith('.js'))
+    .map((name) => read('assets/' + name))
+    .join('\n'),
+)
 const manifest = JSON.parse(read('manifest.webmanifest'))
 assert.equal(manifest.start_url, './')
 assert.equal(manifest.scope, './')

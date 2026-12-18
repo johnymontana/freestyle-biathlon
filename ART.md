@@ -18,6 +18,14 @@ Use case: photorealistic-natural. Photoreal panoramic landscape background plate
 
 Use case: photorealistic-natural. Photoreal game asset texture atlas of THREE individual snow laden tall narrow evergreen trees, standing upright in a row side by side, clearly separated by wide gaps, each tree same tall height filling 90% of the canvas height and centered exactly in its own third of the canvas. Landscape 3:2. Transparent alpha background. Full entire trees including pointed treetops and base of trunk, no ground, no shadow or scenery. Mature alpine firs in Montana heavily frosted with snow, naturally varied silhouettes. One airy green spruce with irregular layers of dark alpine green branches dusted in snow, one dense subalpine fir heavily laden with pristine white snow, one tall and elegant natural slightly scraggly pine with clumps of white snow on green-black needles. Strong direct winter morning sunlight from upper right with rich blue shadows within the foliage, realistic, crisp high contrast, great detail. Each tree is completely isolated, no overlapping branches, nothing cut off, no text.
 
+## Mountain helicopter
+
+The orange and ivory [helicopter](src/assets/models/helicopter.glb) is original game art. The [Blender recipe](scripts/helicopter.py) shapes the glazed cabin, seat and controls, anti-glare nose, striped tail, skid gear and ski basket. It uses vertex colours and exports separate main and tail rotors. Follow the [editing guide](docs/blender.md#helicopter) to reproduce the scene and export.
+
+[Three.js](src/helicopter-views.js) turns the blades around the exported pivots and fades them into translucent discs at speed. It draws the moving instruments on a canvas at the panel anchor and places the cockpit camera at the pilot’s eye. Looking down hides the cabin to reveal the actual skid runners. A contact shadow follows the local ground and rotor wash scatters snow near the surface. The [rotor and turbine loops](docs/assets.md#rebuild-the-audio) are original synthesis.
+
+[Flight scenery](src/flight-landscape.js) uses the park elevation grid, winter imagery, lodgepole mesh and tree atlas. The landing shelves, rings and approach guidance are fictional.
+
 ## Skier model and animation
 
 The skier and equipment are original Blender geometry built with [scripts/skier.py](scripts/skier.py). The vermilion shell, dark bibs, mirrored goggles and lime ski tips follow the title artwork. The [exported GLB](src/assets/models/skier.glb) carries the painted panels, seams, folds, helmet, carrier, poles, boots, bindings and twin-tip skis on one armature. The lens and hardware use the mountain reflection above. See [editing and export](docs/blender.md).

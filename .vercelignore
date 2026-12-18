@@ -11,6 +11,7 @@
 !scripts
 scripts/*
 !scripts/check-dist.mjs
+!scripts/release-assets.mjs
 
 # Local prototype assets excluded from Git as well.
 src/assets/art/firs.webp

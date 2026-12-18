@@ -1,6 +1,6 @@
 # Glacier Rush
 
-A single-player freestyle skiing and biathlon game set in Montana’s Glacier National Park. Link tricks on the way down, pick a line through the trees, then steady your aim at two five-target ranges. Play in a browser with touch controls, a keyboard and mouse, or a standard gamepad.
+Fly a helicopter from West Glacier to a ski start, then race down one of 13 courses in Montana’s Glacier National Park. Link tricks on the way down, pick a line through the trees, then steady your aim at two five-target ranges. Play in a browser with touch controls, a keyboard and mouse, or a standard gamepad.
 
 [Quick start](#quick-start) · [Player guide](docs/gameplay.md) · [Course profiles](docs/gameplay.md#explore-the-terrain) · [3D models](#3d-models) · [Deploy to Vercel](#deploy-to-vercel) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
 
@@ -17,7 +17,9 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the URL Vite prints, usually [127.0.0.1:5173](http://127.0.0.1:5173/). Choose **Start run** for Logan Pass. Choose another course from the map or use its [permanent link](docs/gameplay.md#explore-the-terrain). Both `?run=13` and `?run=rising-wolf` open Rising Wolf.
+Open the URL Vite prints, usually [127.0.0.1:5173](http://127.0.0.1:5173/). Choose **Heli-Ski Tour → New tour**. Wait for the rotors to spin up, then hold **W** or push the left stick up to lift off. Use the arrow keys or right stick to accelerate and bank. Follow the double ring to Hidden Lake Overlook for **01 Logan Pass** or **02 Hidden Lake**. [Learn to fly, land and resume a tour](docs/gameplay.md#heli-ski-tour).
+
+Choose **Quick Run** to ski immediately. Select another course from the title map or use its [permanent link](docs/gameplay.md#explore-the-terrain). Both `?run=13` and `?run=rising-wolf` select Rising Wolf and default to Quick Run on Enter or gamepad A. Quick Run leaves your tour intact.
 
 ## Play on a phone or tablet
 
@@ -27,7 +29,7 @@ Choose **How to play → Practice moves** for a short drill. Drag the stick to c
 
 **Check performance during a run.** Tap the race timer or press **G** to show or hide FPS, frame times and the active graphics profile. The same switch lives under **Game settings → Graphics**. See [reading the monitor](docs/gameplay.md#performance-monitor) for the graph and adaptive settings.
 
-For an installed game, open the production site over HTTPS in Safari and choose [Share → Add to Home Screen](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). Launch from the icon while connected. Check **Game settings → Offline** for **Ready offline** before leaving coverage. In a regular browser tab, use **Save for offline play** to opt in. The download includes the whole park, radio and all 13 courses. Storage is local to this site and app. Browsers may free it when space runs low.
+For an installed game, open the production site over HTTPS in Safari and choose [Share → Add to Home Screen](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). Launch from the icon while connected. Check **Game settings → Offline** for **Ready offline** before leaving coverage. In a regular browser tab, use **Save for offline play** to opt in. The download includes the helicopter, whole park, radio and all 13 courses. Storage is local to this site and app. Browsers may free it when space runs low.
 
 ## On the mountain
 
@@ -37,6 +39,7 @@ For an installed game, open the production site over HTTPS in Safari and choose 
 | **Many Glacier · Shoot at the first range** | **Rising Wolf · Review a mogul section** |
 | ![Two targets hit and a bullseye bonus on the live range](docs/screenshots/target-range.jpg) | ![Side camera and highlight list in instant replay](docs/screenshots/rising-wolf-replay.jpg) |
 
+- **Fly between runs.** Use **M** or tap the mini-map to pause and choose a destination. Land softly and hold both skids inside a start ring for one second. The landing grade has its own personal best. Finish the race, then choose **Fly to next run** to depart from the pickup. **Continue tour** returns to the last marked stop.
 - **Scout 13 courses.** Explore a shaded relief map and 3D previews built from real elevation data. Runs 8–13 progress from short mogul fields to steep descents with powder, ice and tree wells.
 - **Build a combo.** Hold Space on approach to a jump, release at takeoff and tap Q, E and R in sequence. Tap Space again in the green landing window. Land three distinct tricks to trigger Rush.
 - **Watch the tree line.** Eleven species include gray wolves that cross in packs, mountain goats on rock ledges and eagles overhead. Give crossing animals room for a bonus.
@@ -52,9 +55,9 @@ For an installed game, open the production site over HTTPS in Safari and choose 
 | Map, summit names, pause | M for map, N for names, P or Escape to pause |
 | Replay | I to enter or exit, H for highlights, 1–5 for cameras |
 
-See the [player guide](docs/gameplay.md) for touch controls, scoring, Glacier Radio, weather, wildlife and replay shortcuts. Personal bests and sound levels use browser storage when available. Existing scores carry over automatically in the same browser and site.
+See the [player guide](docs/gameplay.md) for touch controls, scoring, Glacier Radio, weather, wildlife and replay shortcuts. Tour progress, personal bests and sound levels use browser storage when available. Existing scores carry over automatically in the same browser and site.
 
-**For gameplay only.** The park elevation and mapped landmarks are real. Courses, jumps, ranges, wildlife encounters and snow conditions are fictional. Never use the game for navigation.
+**For gameplay only.** The park elevation and mapped landmarks are real. Flight guidance, landing sites, courses, jumps, ranges, wildlife encounters and snow conditions are fictional. Never use the game for navigation.
 
 ## Build and test
 
@@ -66,9 +69,13 @@ See the [player guide](docs/gameplay.md) for touch controls, scoring, Glacier Ra
 | `pnpm preview` | Serve the most recent web build locally |
 | `pnpm offline` | Create `Glacier-Rush.html` in the project root |
 
-Serve the complete `dist/` directory from a static host, including under a subdirectory. For offline play, open the standalone HTML file directly. Both builds include the license and third-party credits.
+Serve the complete `dist/` directory from a static host, including under a subdirectory. For a disconnected test, run `pnpm preview` after `pnpm build`. On localhost choose **Game settings → Offline → Save for offline play**, wait for **Ready offline**, then close the tab and reopen the same URL offline. Separately, run `pnpm offline` and open `Glacier-Rush.html` directly with the network disabled. The file needs no installation. In both versions try a flight, the full map and a ski start. Both include [LICENSE](LICENSE) and [credits.txt](public/credits.txt).
 
 ## 3D models
+
+### Helicopter
+
+The [helicopter GLB](src/assets/models/helicopter.glb) includes the cockpit, rotors and landing gear. Press **C** in flight to cycle through chase, cockpit and downward views. See the [Blender guide](docs/blender.md#helicopter) to rebuild the model and check the skid contacts.
 
 ### Skier model
 
@@ -94,7 +101,7 @@ The [wildlife](src/assets/models/wildlife.glb) and [forest](src/assets/models/fo
 
 For a CLI preview, run `pnpm dlx vercel` from the project root and select the existing project if prompted. Run `pnpm dlx vercel --prod` when ready to publish. The [upload rules](.vercelignore) exclude local builds, recordings, source rasters and caches.
 
-Course links use the root page with a query parameter. Keep missing assets as 404s. Only content-hashed files in `/assets/` receive the one-year cache policy. [The build check](scripts/check-dist.mjs) verifies the asset names, packaged terrain and all three model files. Personal bests and audio preferences stay in browser storage on each origin, so localhost, preview URLs and the production domain have separate records.
+Course links use the root page with a query parameter. Keep missing assets as 404s. Only content-hashed files in `/assets/` receive the one-year cache policy. [The build check](scripts/check-dist.mjs) verifies the versioned asset names, packaged terrain, all four models, flight audio and offline file list. Personal bests and audio preferences stay in browser storage on each origin, so localhost, preview URLs and the production domain have separate records.
 
 ## Architecture
 
@@ -104,12 +111,17 @@ The browser runs the simulation, draws the mountain with Three.js and mixes soun
 flowchart LR
   Data[Elevation and land cover] --> Course[Terrain and courses]
   Course --> Map[Atlas and 3D scout]
-  Course --> Race[Race simulation]
-  Input[Keyboard, mouse and touch] --> Race
+  Data --> Flight[Flight and touchdown]
+  Flight -->|Choose a run after landing| Race[Race simulation]
+  Course --> Race
+  Input[Keyboard, mouse, touch and gamepad] --> Flight
+  Input --> Race
   Course --> World[Three.js world]
-  Blender[Blender authoring] --> GLB[Skier, wildlife and forest GLBs] --> World
+  Blender[Blender authoring] --> GLB[Skier, wildlife, forest and helicopter GLBs] --> World
+  Flight --> World
+  Flight --> Audio[Web Audio]
   Race --> World
-  Race --> Audio[Web Audio]
+  Race --> Audio
   Race --> Tape[Replay tape]
   Tape --> World
 ```
@@ -120,10 +132,11 @@ flowchart LR
 | Controls and graphics | [controls.js](src/controls.js) maps devices into race inputs. [touch.js](src/touch.js) owns gestures, tilt and the scope. [graphics.js](src/graphics.js) budgets drawing separately from race updates. |
 | Installed app | [Vite](vite.config.js) builds a versioned file list for the [offline worker](src/offline-worker.js). Test installation on HTTPS or with `pnpm preview` on localhost. |
 | Geography | [terrain.js](src/terrain.js) decodes the elevation grid. [geo.js](src/geo.js) samples each route. The [atlas](src/atlas.js) and [survey](src/survey.js) share this geography. |
+| Tour | [flight-motion.js](src/flight-motion.js) and [touchdown.js](src/touchdown.js) sample [flight ground](src/flight-ground.js) independently of the [moving terrain mesh](src/flight-terrain.js). [tour-records.js](src/tour-records.js) saves stops, grades and finished lines. See [ADR 0022](docs/adr/ADR/0022.md). |
 | Simulation | [race.js](src/race.js) owns progression, scoring and shooting. [snowpack.js](src/snowpack.js) and [ski-contact.js](src/ski-contact.js) model the backcountry surface and its effect on the skier. |
 | Rendering | [world.js](src/world.js) draws the course, terrain, [weather](src/weather.js) and wildlife. [motion.js](src/motion.js) solves the skier’s pose. [rider.js](src/rider.js) applies it to the [Blender rig](docs/blender.md) and [tailoring.js](src/tailoring.js) adds fabric detail and reflections. |
 | Wildlife and forest | [nature.js](src/nature.js) creates independent animals from the Blender library. [gait.js](src/gait.js) bends legs and tails. [flora.js](src/flora.js) supplies shared plant meshes to [forest.js](src/forest.js) for instancing. See [ADR 0021](docs/adr/ADR/0021.md). |
-| Replay and sound | [replay.js](src/replay.js) samples the run for playback with [independent cameras](src/replay-camera.js). [audio.js](src/audio.js) mixes music, ski sounds and announcer cues. |
+| Replay and sound | [replay.js](src/replay.js) samples the run for playback with [independent cameras](src/replay-camera.js). [audio.js](src/audio.js) mixes music, flight and ski sounds and announcer cues. |
 
 The [architecture decision records](docs/adr/) explain these choices. Read them on GitHub or follow [AGENTS.md](AGENTS.md) to query the Markdown vault with Relate.
 
