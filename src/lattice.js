@@ -58,6 +58,9 @@ export function courseLattice(course) {
       ax: r3(it.x + (it.line ? it.line.offset(it.d) : 0)),
       line: lineIndex(it.line),
       width: it.width ?? null,
+      // Jumps: the ramp size and the d the flight must land by, for the course lint (#35).
+      large: it.large ?? null,
+      limit: it.limit ?? null,
     }))
   const trees = (snow?.trees ?? []).map((t) => ({
     d: t.d,

@@ -1,0 +1,140 @@
+[
+  {
+    "course": "piegan-shoulder",
+    "run": 8,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 778 lands on ice at d 880 to 880"
+  },
+  {
+    "course": "piegan-shoulder",
+    "run": 8,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 1437 lands on ice at d 1500 to 1500"
+  },
+  {
+    "course": "piegan-shoulder",
+    "run": 8,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 1687 lands on ice at d 1760 to 1760"
+  },
+  {
+    "course": "numa-woods",
+    "run": 9,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 760 lands on ice at d 850 to 850"
+  },
+  {
+    "course": "numa-woods",
+    "run": 9,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 1378 lands on ice at d 1460 to 1460"
+  },
+  {
+    "course": "numa-woods",
+    "run": 9,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 1655 lands on ice at d 1750 to 1760"
+  },
+  {
+    "course": "numa-woods",
+    "run": 9,
+    "rule": "gate-tree",
+    "position": "line 1 gate d 914 x 23.633 tree d 904 x 23.144"
+  },
+  {
+    "course": "josephine-bowl",
+    "run": 10,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 748 lands on ice at d 840 to 840"
+  },
+  {
+    "course": "josephine-bowl",
+    "run": 10,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 1017 lands on ice at d 1120 to 1120"
+  },
+  {
+    "course": "josephine-bowl",
+    "run": 10,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 1630 lands on ice at d 1710 to 1710"
+  },
+  {
+    "course": "garden-wall",
+    "run": 11,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 89 lands on ice at d 200 to 200"
+  },
+  {
+    "course": "garden-wall",
+    "run": 11,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 393 lands on ice at d 490 to 500"
+  },
+  {
+    "course": "garden-wall",
+    "run": 11,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 1275 lands on ice at d 1380 to 1390"
+  },
+  {
+    "course": "mount-brown",
+    "run": 12,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 86 lands on ice at d 160 to 160"
+  },
+  {
+    "course": "mount-brown",
+    "run": 12,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 380 lands on ice at d 480 to 490"
+  },
+  {
+    "course": "mount-brown",
+    "run": 12,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 855 lands on ice at d 930 to 930"
+  },
+  {
+    "course": "mount-brown",
+    "run": 12,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 1227 lands on ice at d 1340 to 1340"
+  },
+  {
+    "course": "mount-brown",
+    "run": 12,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 2052 lands on ice at d 2160 to 2160"
+  },
+  {
+    "course": "rising-wolf",
+    "run": 13,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 321 lands on ice at d 430 to 430"
+  },
+  {
+    "course": "rising-wolf",
+    "run": 13,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 934 lands on ice at d 1030 to 1050"
+  },
+  {
+    "course": "rising-wolf",
+    "run": 13,
+    "rule": "jump-ice",
+    "position": "line -1 jump d 1293 lands on ice at d 1370 to 1370"
+  },
+  {
+    "course": "rising-wolf",
+    "run": 13,
+    "rule": "gate-tree",
+    "position": "line -1 gate d 1137 x 3.5 tree d 1129 x 4.924"
+  },
+  {
+    "course": "rising-wolf",
+    "run": 13,
+    "rule": "gate-tree",
+    "position": "line -1 gate d 1712 x -3.5 tree d 1704 x -3.418"
+  }
+]
