@@ -23,7 +23,7 @@ function parked(site = base) {
 
 // Feed the autopilot's controls through Touchdown, as the game loop does,
 // and fail on any contact event on the way.
-function fly(contact, autopilot, seconds, until = () => autopilot.state === 'arrived') {
+function fly(contact, autopilot, seconds, until = () => !autopilot.isActive) {
   const seen = { cruise: false, commanded: false, seconds: 0 }
   for (let frame = 1; frame <= seconds * hz; frame++) {
     const controls = autopilot.frame(1 / hz)
@@ -53,7 +53,7 @@ test('lifts off the parked West Glacier base and hovers short of Hidden Lake Ove
   const { flight } = contact
   assert.equal(contact.parked, true)
   const autopilot = new Autopilot(flight, planRoute)
-  assert.deepEqual(autopilot.available(tour), { ok: true, reason: null })
+  assert.equal(autopilot.availability(dropFor(tour.objective)), null)
   assert.equal(autopilot.isActive, false)
   assert.deepEqual(autopilot.frame(1 / hz), neutral)
 
@@ -71,8 +71,7 @@ test('lifts off the parked West Glacier base and hovers short of Hidden Lake Ove
   const seconds = liftoff.seconds + seen.seconds
   assert.equal(contact.locked, null)
   t.diagnostic(`West Glacier to the Hidden Lake Overlook hover in ${seconds.toFixed(2)} s`)
-  assert.equal(autopilot.state, 'arrived')
-  assert.equal(autopilot.isActive, false)
+  assert.equal(autopilot.state, 'off')
   assert.ok(seconds <= 160, `${seconds.toFixed(2)} s`)
   assert.ok(seen.commanded && seen.cruise)
   assertHover(flight, hover)
@@ -95,7 +94,7 @@ test('retargeting mid-flight replans from the current position to another drop',
   assert.ok(Math.hypot(start.x - flight.x, start.z - flight.z) < 1e-6)
   assert.deepEqual(autopilot.route.hover, planRoute(ground, flight, brown).hover)
   fly(contact, autopilot, 240)
-  assert.equal(autopilot.state, 'arrived')
+  assert.equal(autopilot.state, 'off')
   assertHover(flight, autopilot.route.hover)
 })
 
@@ -123,16 +122,51 @@ test('any stick input or the autopilot command yields, and disengaging keeps the
   assert.deepEqual(pilot.frame(1 / hz), neutral)
 })
 
-test('is unavailable with no objective or when parked at the objective drop', () => {
-  const tour = new Tour(store())
-  tour.start()
-  const pick = { ok: false, reason: 'Pick a run on the map' }
-  tour.objective = null
-  assert.deepEqual(new Autopilot(parked().flight).available(tour), pick)
-  tour.objective = 'hidden-lake'
-  assert.deepEqual(new Autopilot(parked(overlook).flight).available(tour), pick)
-  assert.deepEqual(new Autopilot(parked(dropFor('mount-brown')).flight).available(tour), {
-    ok: true,
-    reason: null,
-  })
+test('is unavailable with no objective or when parked at the objective drop, with distinct reasons', () => {
+  assert.equal(new Autopilot(parked().flight).availability(undefined), 'no-objective')
+  assert.equal(new Autopilot(parked(overlook).flight).availability(overlook), 'at-objective')
+  assert.equal(new Autopilot(parked(dropFor('mount-brown')).flight).availability(overlook), null)
+})
+
+test('control engages on the command, follows a new site, yields to the pilot and refuses with a reason', () => {
+  const contact = parked()
+  const { flight } = contact
+  const plans = []
+  const autopilot = new Autopilot(flight, (...args) => (plans.push(args[2]), planRoute(...args)))
+  const press = { ...neutral, commands: ['autopilot'] }
+
+  // Off, it passes the pilot's controls through and refuses a press with nowhere to go.
+  assert.deepEqual(autopilot.control(neutral, overlook, 1 / hz), { controls: neutral, notice: null })
+  assert.deepEqual(autopilot.control(press, undefined, 1 / hz), { controls: press, notice: 'no-objective' })
+  assert.deepEqual(plans, [])
+
+  // A press engages and flies from the same frame.
+  let { controls, notice } = autopilot.control(press, overlook, 1 / hz)
+  assert.equal(notice, null)
+  assert.equal(autopilot.isActive, true)
+  assert.equal(controls.lift, 1)
+  assert.deepEqual(plans, [overlook])
+  for (let k = 0; k < 10 * hz; k++)
+    contact.update(1 / hz, autopilot.control(neutral, overlook, 1 / hz).controls)
+  assert.deepEqual(plans, [overlook])
+
+  // A new objective replans once, from where the helicopter is.
+  const brown = dropFor('mount-brown')
+  autopilot.control(neutral, brown, 1 / hz)
+  autopilot.control(neutral, brown, 1 / hz)
+  assert.deepEqual(plans, [overlook, brown])
+
+  // Losing the objective disengages with a reason instead of planning to nowhere.
+  ;({ controls, notice } = autopilot.control(neutral, undefined, 1 / hz))
+  assert.deepEqual([controls, notice, autopilot.isActive], [neutral, 'no-objective', false])
+  assert.deepEqual(plans, [overlook, brown])
+
+  // Stick input or a second press hands the controls straight back.
+  autopilot.control(press, brown, 1 / hz)
+  const stick = { ...neutral, bank: 0.5 }
+  assert.deepEqual(autopilot.control(stick, brown, 1 / hz), { controls: stick, notice: null })
+  assert.equal(autopilot.isActive, false)
+  autopilot.control(press, brown, 1 / hz)
+  assert.deepEqual(autopilot.control(press, brown, 1 / hz), { controls: press, notice: null })
+  assert.equal(autopilot.isActive, false)
 })

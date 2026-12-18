@@ -24,19 +24,31 @@ export function autopilotStatus({ site, eta }) {
   return 'Autopilot → ' + site.name + ' · ' + Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')
 }
 
-// The autopilot's planned valley route, drawn on the flight map and minimap.
-export function plannedRoute(c, xy, points) {
-  c.beginPath()
-  for (const p of points) c.lineTo(...xy(p.x, p.z))
-  c.lineJoin = c.lineCap = 'round'
-  for (const [color, width] of [
-    [navy, 5],
-    [lime, 2.5],
-  ]) {
-    c.strokeStyle = color
-    c.lineWidth = width
-    c.stroke()
-  }
+// Why an autopilot press went nowhere, by Autopilot.availability reason.
+const refusals = {
+  'no-objective': 'Pick a run on the map',
+  'at-objective': 'Already here · Pick another run on the map',
+}
+
+// Takeoff prompts on the pad, then a timed lesson after a first takeoff from
+// base. `time` is null when no lesson runs.
+export function flightLesson(contact, time, { touch, sticks, swap }) {
+  if (contact.parked)
+    return touch
+      ? 'Push Lift up or tap Auto'
+      : sticks
+        ? 'Left stick up · Lift off · X · Autopilot'
+        : 'Hold W to lift off · T · Autopilot'
+  if (time === null) return
+  const left = touch && swap ? 'Right' : 'Left'
+  const right = left === 'Left' ? 'Right' : 'Left'
+  if (time < 5) return sticks ? left + ' stick sideways · Turn' : 'A / D · Turn the nose'
+  if (time < 10) return sticks ? right + ' stick forward · Speed up' : '↑ / ↓ · Speed up or brake'
+  if (time < 15) return sticks ? right + ' stick sideways · Bank' : '← / → · Bank'
+  if (time < 20) return sticks ? left + ' stick down · Descend' : 'S · Descend'
+  if (time < 25) return touch ? 'Tap the map to pick a run' : sticks ? 'View · Map' : 'M · Map'
+  if (time < 30 && !touch) return sticks ? 'Y · Change view' : 'C · Change view'
+  if (contact.flight.canCruise) return touch ? 'Tap Cruise' : sticks ? 'B · Cruise' : 'Shift · Cruise'
 }
 
 function line(c, [x, y], [u, v], color, width = 2) {
@@ -231,7 +243,7 @@ function overlay(c, camera, view, contact, guide, display) {
   }
   banner(cue, impact || (!contact.parked && r.correction) ? amber : lime)
   banner(status, warnings.length ? amber : cyan)
-  banner(...display.autopilot)
+  banner(display.autopilot.label, display.autopilot.color)
   if (!impact && !warnings.length && (!cue || contact.parked)) banner(display.lesson, 'white')
 
   const x = left + side / 2
@@ -454,7 +466,7 @@ export function flightGuidance(host, atlas, park) {
       if (remaining <= 0) impact = null
       // An autopilot press with nowhere to go says why for a few seconds.
       if (notice) {
-        refusal = notice
+        refusal = refusals[notice]
         refusing = 3
       }
       refusing -= dt
@@ -462,8 +474,7 @@ export function flightGuidance(host, atlas, park) {
       const active = autopilot?.isActive
       refresh -= dt
       if (refresh <= 0 || target !== previous) {
-        const route = active ? (c, xy) => plannedRoute(c, xy, autopilot.route.points) : undefined
-        atlas.followFlight(mini, flight, target, completed, route)
+        atlas.followFlight(mini, flight, target, completed, active ? autopilot.route.points : null)
         refresh = 0.1
         previous = target
       }
@@ -473,7 +484,9 @@ export function flightGuidance(host, atlas, park) {
         names,
         impact,
         lesson,
-        autopilot: active ? [autopilotStatus(autopilot), lime] : [refusal, amber],
+        autopilot: active
+          ? { label: autopilotStatus(autopilot), color: lime }
+          : { label: refusal, color: amber },
         park,
         places: atlas.places,
         map: map.getBoundingClientRect(),
