@@ -18,6 +18,27 @@ function distance(m) {
   return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : (m < 10 ? m.toFixed(1) : Math.round(m)) + ' m'
 }
 
+// Shown while engaged, for example "Autopilot → Hidden Lake Overlook · 1:05".
+export function autopilotStatus({ site, eta }) {
+  const t = Math.round(eta)
+  return 'Autopilot → ' + site.name + ' · ' + Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')
+}
+
+// The autopilot's planned valley route, drawn on the flight map and minimap.
+export function plannedRoute(c, xy, points) {
+  c.beginPath()
+  for (const p of points) c.lineTo(...xy(p.x, p.z))
+  c.lineJoin = c.lineCap = 'round'
+  for (const [color, width] of [
+    [navy, 5],
+    [lime, 2.5],
+  ]) {
+    c.strokeStyle = color
+    c.lineWidth = width
+    c.stroke()
+  }
+}
+
 function line(c, [x, y], [u, v], color, width = 2) {
   c.beginPath()
   c.moveTo(x, y)
@@ -208,6 +229,7 @@ function overlay(c, camera, view, contact, guide, display) {
   }
   banner(cue, impact || (!contact.parked && r.correction) ? amber : lime)
   banner(status, warnings.length ? amber : cyan)
+  banner(...display.autopilot)
   if (!impact && !warnings.length && (!cue || contact.parked)) banner(display.lesson, 'white')
 
   const x = left + side / 2
@@ -390,6 +412,8 @@ export function flightGuidance(host, atlas, park) {
   const pause = button('flightPause', 'Pause flight')
   host.append(canvas, map, pause)
   let impact,
+    refusal,
+    refusing = 0,
     remaining = 0,
     refresh = 0,
     previous
@@ -397,7 +421,12 @@ export function flightGuidance(host, atlas, park) {
     map,
     pause,
     names: document.getElementById('mapNames'),
-    draw(camera, views, contact, { target, completed, names = true, event, dt = 1 / 60, lesson, drop }) {
+    draw(
+      camera,
+      views,
+      contact,
+      { target, completed, names = true, event, dt = 1 / 60, lesson, drop, autopilot, notice },
+    ) {
       const flight = contact.flight
       const guide = flightGuide(flight, target)
       const w = canvas.clientWidth,
@@ -421,9 +450,18 @@ export function flightGuidance(host, atlas, park) {
       }
       remaining -= dt
       if (remaining <= 0) impact = null
+      // An autopilot press with nowhere to go says why for a few seconds.
+      if (notice) {
+        refusal = notice
+        refusing = 3
+      }
+      refusing -= dt
+      if (refusing <= 0) refusal = null
+      const active = autopilot?.isActive
       refresh -= dt
       if (refresh <= 0 || target !== previous) {
-        atlas.followFlight(mini, flight, target, completed)
+        const route = active && ((c, xy) => plannedRoute(c, xy, autopilot.route.points))
+        atlas.followFlight(mini, flight, target, completed, route)
         refresh = 0.1
         previous = target
       }
@@ -433,6 +471,7 @@ export function flightGuidance(host, atlas, park) {
         names,
         impact,
         lesson,
+        autopilot: active ? [autopilotStatus(autopilot), lime] : [refusal, amber],
         park,
         places: atlas.places,
         map: map.getBoundingClientRect(),
