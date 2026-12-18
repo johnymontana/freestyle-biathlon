@@ -13,15 +13,39 @@ import bpy
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from model_export import pack_model, shade_contacts
+
 CACHE = ROOT / ".cache-assets"
 MODELS = ROOT / "src/assets/models"
-PACK = CACHE / "tools/node_modules/gltfpack/cli.js"
 
 
 def array(items, key, width, dtype=np.float32):
     data = np.empty(len(items) * width, dtype=dtype)
     items.foreach_get(key, data)
     return data.reshape(-1, width)
+
+
+def canopy_light(mesh, pos, sprays):
+    """Accumulate overhanging spray area in horizontal layers of the crown."""
+    # Broad cards only cover a fraction of their area with needles. Spread
+    # their projected cover laterally as light filters down through the tree.
+    cells = 24
+    layer = np.floor((pos - pos.min(axis=0)) * cells).astype(int)
+    x, y, z = (layer + 1).T
+    cover = np.zeros(tuple(layer.max(axis=0) + 3), dtype=np.float32)
+    tri = array(mesh.loop_triangles, "vertices", 3, np.int32)
+    tri = tri[sprays[tri[:, 0]]]
+    a, b, c = pos[tri].transpose(1, 0, 2)
+    area = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
+    for corners in tri.T:
+        np.add.at(cover, (x[corners], y[corners], z[corners]), area * cells**2 / 3)
+    for k in range(cover.shape[2] - 2, 0, -1):
+        above = cover[:, :, k + 1]
+        cover[1:-1, 1:-1, k] += 0.17 * (
+            above[1:-1, 1:-1] + above[2:, 1:-1] + above[:-2, 1:-1] + above[1:-1, 2:] + above[1:-1, :-2]
+        )
+    return 0.48 + 0.52 * np.exp(-0.22 * cover[x, y, z + 1])
 
 
 def sculpt(obj, forest):
@@ -50,6 +74,8 @@ def sculpt(obj, forest):
         grain = np.sin(541 * x + 319 * y + 2 * np.sin(19 * z)) * np.cos(271 * y + 9 * z)
         gain[wood] = (0.92 + 0.22 * grain)[wood]
         gain[v < 1] = (0.92 + 0.12 * edge + 0.08 * z)[v < 1]
+        if np.any(v < 1):
+            gain *= canopy_light(mesh, pos, v < 1)
         for label, mask in [("Snow", snow), ("Wood", wood), ("Sprays", v < 1)]:
             if mask.any():
                 obj.vertex_groups.new(name=label).add(np.flatnonzero(mask).tolist(), 1, "REPLACE")
@@ -58,15 +84,18 @@ def sculpt(obj, forest):
         # existing rib cage. Use the local half-width to preserve the spine.
         u = (x - x.min()) / np.ptp(x)
         h = (z - z.min()) / np.ptp(z)
-        blade = np.exp(-((u + 0.16 * h - 0.85) / 0.084) ** 2)
-        haunch = np.exp(-((u - 0.16) / 0.115) ** 2)
-        tuck = np.exp(-((u - 0.32) / 0.1) ** 2)
-        y *= 1 + 0.092 * blade + 0.064 * haunch - 0.085 * tuck * (1 - h)
-        z += np.ptp(z) * (0.043 * tuck * (1 - h) ** 2 + 0.024 * blade * h)
-        gain *= 0.94 + 0.09 * blade + 0.08 * haunch - 0.08 * tuck
+        blade = np.exp(-(((u + 0.16 * h - 0.85) / 0.084) ** 2))
+        haunch = np.exp(-(((u - 0.16) / 0.115) ** 2))
+        tuck = np.exp(-(((u - 0.32) / 0.1) ** 2))
+        # A shallow groove behind the shoulder separates it from the ribs.
+        groove = np.exp(-(((u + 0.13 * h - 0.734) / 0.035) ** 2)) * np.sin(np.pi * h)
+        y *= 1 + 0.12 * blade + 0.093 * haunch - 0.112 * tuck * (1 - h) - 0.051 * groove
+        z += np.ptp(z) * (0.058 * tuck * (1 - h) ** 2 + 0.033 * blade * h)
+        gain *= 0.76 + 0.21 * h + 0.12 * blade + 0.11 * haunch - 0.09 * tuck - 0.16 * groove
     if "groom" in obj:
         # Mottling follows the grain of the coat, including around the UV seam.
-        gain *= 1 + 0.065 * np.sin(72 * z - 38 * x + np.sin(49 * y)) * np.cos(116 * y + 14 * x)
+        grain = np.sin(72 * z - 38 * x + np.sin(49 * y)) * np.cos(116 * y + 14 * x)
+        gain *= 1 + 0.12 * grain + 0.09 * np.sin(97 * z - 66 * x + np.cos(53 * y) + grain)
     # A split colour at a face corner would duplicate one of the moving
     # grid vertices during glTF export. Keep these editable as point colours.
     if obj.get("segments") and pigment.domain == "CORNER":
@@ -130,6 +159,15 @@ def build(name):
     for obj in scene.objects:
         if obj.type == "MESH":
             sculpt(obj, forest)
+    if not forest:
+        # Only meshes that share a pivot can occlude each other permanently.
+        # Leave moving legs, tails and the flanks they slide over independent.
+        bpy.context.view_layer.update()
+        for pivot in scene.objects:
+            if pivot.type == "EMPTY":
+                parts = [o for o in pivot.children if o.type == "MESH" and not o.get("segments")]
+                if parts:
+                    shade_contacts(parts, radius=0.038, strength=0.57)
     for mat in bpy.data.materials:
         if not mat.use_nodes:
             continue
@@ -188,10 +226,7 @@ def export():
     )
     if "FINISHED" not in result:
         raise RuntimeError("Blender export failed")
-    # Floating point UVs preserve out-of-range snow tags and the ring grid.
-    # Named pivots and metadata remain addressable after mesh compression.
-    subprocess.run(["node", str(PACK), "-i", str(raw), "-o", str(MODELS / (name + ".glb")),
-                    "-cc", "-kn", "-km", "-ke", "-kv", "-vpf", "-vtf", "-vp", "16"], check=True)
+    pack_model(raw, MODELS / (name + ".glb"))
 
 
 if __name__ == "__main__":

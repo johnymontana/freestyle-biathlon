@@ -26,6 +26,8 @@ The [comparison illustration](docs/images/skier-comparison.jpg) is a Blender Cyc
 
 The shell has a fine ripstop grid. The bib trousers, pack and straps use a rougher diagonal twill. Each fabric has a local texture carrying height, roughness and colour variation. The weave fades with distance as the texture is filtered.
 
+Raised pocket welts and zipper tapes inherit the skin weights and shape keys of the fabric underneath. The boot hinges, toe wings and heel levers follow the binding. The goggle shader reflects the mountains in world space so the horizon stays level through a turn.
+
 The animation in `src/motion.js` uses the race state, terrain and elapsed simulation time. Edge pressure, takeoff extension, trick trajectories, grip points and impact recovery are authored mathematically. `src/rider.js` uses the bend between the pelvis and torso to raise the front hem, shifts the folds across the waist in a turn, gathers cloth inside bent knees and elbows, and bends the skis with Blender shape keys. `src/world.js` places the contact shadows and snow spray on the course.
 
 ## Winter wildlife
@@ -34,7 +36,7 @@ The [wildlife library](src/assets/models/wildlife.glb) is original game art. The
 
 The [before](docs/images/wildlife-before.jpg) and [after](docs/images/wildlife-after.jpg) illustrations are Blender Cycles renders for the documentation. The first uses the Three.js wolves and vegetation from revision `8d60c14`. The second uses the exported wildlife and editable forest scene. Both use the same pose inputs, tree placement, `boughs.webp` needle sheet, camera and studio lights.
 
-The white-tailed doe, bighorn ram, bull elk and antlered bull moose are original 3D models built from shaped cross sections in `scripts/nature/models.js`. Each species has its own proportions and coat markings. `src/pelt.js` generates the directional fibre texture and geometry for guard hairs. `scripts/nature/antlers.js` sweeps ridged horns along curved paths and forms each moose palm and its tines as a continuous surface.
+The white-tailed doe, bighorn ram, bull elk and antlered bull moose are original 3D models built from shaped cross sections in `scripts/nature/models.js`. Each species has its own proportions and coat markings. `src/pelt.js` generates the directional fibre texture and samples the painted colour at each guard hair’s root. `scripts/nature/antlers.js` sweeps ridged horns along curved paths and grows individual curved tines from the scalloped edge of each moose palm.
 
 The elk has a neck mane, a contrasting rump patch and tapered beams with individual tines. The Canada lynx and wolverine in `scripts/nature/predators.js` have separate head, body, ear and paw profiles. Guard hairs follow the deforming skin on their legs at close range. The coat materials share a procedural fibre texture.
 
@@ -49,6 +51,8 @@ The mountain goat, gray wolf and mountain lion in `scripts/nature/alpine-fauna.j
 ## Winter vegetation
 
 `src/botany.js` uses seeded habitat sampling across each course and its surrounding slopes. `scripts/nature/flora.js` builds tapered trunks, forked branches, needle sprays, lobes of intercepted snow and winter ground cover. Blender shapes the snow caps, varies bark and needle colour, and exports [forest.glb](src/assets/models/forest.glb). `src/flora.js` supplies one shared geometry per variant and detail level. The wind shader in `src/woodland-material.js` uses a shared phase in park coordinates. Root vertices stay fixed as the stems flex, with additional motion at the tips. The shadow pass uses the same deformation and cutouts.
+
+Snow load bends each bough and leaves smaller drifts on lateral forks. During generation, Blender estimates the area of needle sprays above each vertex in layers down the crown. This darkens sheltered branches while the outer tips stay bright. Both detail levels carry the shading in their vertex colours.
 
 `src/assets/art/stands.webp` contains distant views of the tree models. `scripts/tree-atlas.js` renders the seven silhouettes in the order defined by `forestTypes`. To regenerate it, run `pnpm dev` and evaluate the following in the local page's developer console. Save the PNG as `stands.png` and run `cwebp -q 91 -alpha_q 95 -m 6 stands.png -o src/assets/art/stands.webp` from the project root.
 

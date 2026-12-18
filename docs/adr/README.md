@@ -30,6 +30,7 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0020](ADR/0020.md) | Animation | Drive a Blender skier rig from the live pose solver |
 | [0021](ADR/0021.md) | Rendering | Load editable wildlife and forest libraries from Blender |
 | [0022](ADR/0022.md) | Rendering | Layer regional scenery over the shared course grid |
+| [0023](ADR/0023.md) | Distribution | Compress the skier with the shared Blender export tools |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). The initial records document existing implementations and remain proposals pending review. Use current source and tests to establish behavior.
 

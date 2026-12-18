@@ -82,6 +82,14 @@ export function smoothSeam(geo, n) {
   }
 }
 
+function sampleTriangle(out, attribute, a, b, c, u, v, temp) {
+  return out
+    .fromBufferAttribute(attribute, a)
+    .multiplyScalar(1 - u - v)
+    .addScaledVector(temp.fromBufferAttribute(attribute, b), u)
+    .addScaledVector(temp.fromBufferAttribute(attribute, c), v)
+}
+
 // Tapered guard hairs are scattered by triangle area over the actual surface.
 // Their root normals follow the hide so the silhouette catches the same light.
 export function guardHairs(obj, material, direction, density, length, rand) {
@@ -94,6 +102,7 @@ export function guardHairs(obj, material, direction, density, length, rand) {
   const p = vec(),
     q = vec(),
     r = vec(),
+    dye = vec(),
     root = vec(),
     N = vec(),
     dir = vec(),
@@ -114,16 +123,16 @@ export function guardHairs(obj, material, direction, density, length, rand) {
         v = 1 - v
       }
       root.copy(p).addScaledVector(q, u).addScaledVector(r, v)
-      N.fromBufferAttribute(normal, a).multiplyScalar(1 - u - v)
-      N.addScaledVector(w.fromBufferAttribute(normal, b), u)
-        .addScaledVector(w.fromBufferAttribute(normal, c), v)
-        .normalize()
+      sampleTriangle(N, normal, a, b, c, u, v, w).normalize()
       dir.copy(direction).projectOnPlane(N).normalize()
-      const l = length * (0.35 + 0.74 * rand())
+      // Neighbouring tufts part together, especially on the long neck
+      // ruff. Use rest-space coordinates to continue across UV seams.
+      const part = Math.sin(48 * root.z + 39 * root.y + 2 * Math.sin(34 * root.x - 22 * root.y))
+      const l = length * (0.34 + 0.64 * rand()) * (1 + 0.19 * part)
       w.crossVectors(dir, N).normalize()
       dir
-        .addScaledVector(w, (rand() - 0.5) * 0.55)
-        .addScaledVector(N, 0.14 + 0.36 * rand())
+        .addScaledVector(w, (rand() - 0.5) * 0.36 + 0.21 * part)
+        .addScaledVector(N, 0.14 + 0.29 * rand())
         .multiplyScalar(l)
       if (rand() < 0.5) w.copy(N)
       w.multiplyScalar(0.00055 + rand() * 0.0017)
@@ -138,10 +147,11 @@ export function guardHairs(obj, material, direction, density, length, rand) {
         root.y + dir.y,
         root.z + dir.z,
       )
-      const shade = 0.6 + rand() * 0.72
-      for (const f of [shade, shade, shade * 1.44]) {
+      sampleTriangle(dye, tint, a, b, c, u, v, w)
+      const shade = (0.57 + rand() * 0.68) * (1 + 0.1 * part)
+      for (const f of [shade, shade, shade * 1.36]) {
         ns.push(N.x, N.y, N.z)
-        colors.push(tint.getX(a) * f, tint.getY(a) * f, tint.getZ(a) * f)
+        colors.push(dye.x * f, dye.y * f, dye.z * f)
         uv.push(0, 0)
       }
     }
@@ -157,7 +167,6 @@ export function guardHairs(obj, material, direction, density, length, rand) {
   const hairs = mesh(obj.parent, geo, material)
   hairs.castShadow = false
   return hairs
-  return hairs
 }
 
 // Fur on a moving leg has to stay attached when the joints fold. Sample
@@ -167,25 +176,29 @@ export function limbFur(sleeve, material, n, rows, long, lengthScale = 1, random
   const geo = new T.BufferGeometry()
   const p = new T.BufferAttribute(new Float32Array(count * 9), 3).setUsage(T.DynamicDrawUsage)
   const normals = new T.BufferAttribute(new Float32Array(count * 9), 3).setUsage(T.DynamicDrawUsage)
-  const tint = new T.BufferAttribute(new Float32Array(count * 9), 3)
+  const tint = new T.BufferAttribute(new Float32Array(count * 9), 3).setUsage(T.DynamicDrawUsage)
   geo.setAttribute('position', p)
   geo.setAttribute('normal', normals)
   geo.setAttribute('color', tint)
   const { color, position, normal } = sleeve.geometry.attributes
-  const roots = Array.from({ length: count }, (_, i) => {
-    const v = 0.04 + 0.94 * random() ** 1.28
-    const k = Math.floor(rows * v) * (n + 1) + Math.floor(n * random())
-    const l = lengthScale * (0.6 + random() * 0.7) * (long ? 0.028 : 0.021) * (1 - 0.48 * v)
+  const roots = Array.from({ length: count }, () => {
+    const height = 0.04 + 0.94 * random() ** 1.28
+    const k = Math.floor(rows * height) * (n + 1) + Math.floor(n * random())
+    const l = lengthScale * (0.6 + random() * 0.7) * (long ? 0.028 : 0.021) * (1 - 0.48 * height)
     const shade = 0.67 + 0.63 * random()
-    for (let j = 0; j < 3; j++) {
-      const gain = shade * (j === 2 ? 1.43 : 1)
-      tint.setXYZ(i * 3 + j, color.getX(k) * gain, color.getY(k) * gain, color.getZ(k) * gain)
-    }
+    // Each ring cell splits along the edge from k + 1 to k + n + 1.
+    // Anchor to a triangle so a bent cell cannot lift the root off the skin.
+    const along = random(),
+      across = random()
+    const flip = along + across > 1
     return {
-      k,
+      a: flip ? k + n + 2 : k,
+      b: flip ? k + 1 : k + n + 1,
+      c: flip ? k + n + 1 : k + 1,
+      u: flip ? 1 - along : along,
+      v: flip ? 1 - across : across,
+      shade,
       l,
-      along: random(),
-      across: random(),
       slant: 0.14 + 0.32 * random(),
       half: 0.0006 + random() * 0.001,
     }
@@ -196,27 +209,37 @@ export function limbFur(sleeve, material, n, rows, long, lengthScale = 1, random
     N = vec(),
     axis = vec(),
     edge = vec(),
-    other = vec()
+    dye = vec(),
+    temp = vec()
+  let paintVersion = -1
   return (visible = true) => {
     hairs.visible = visible
     if (!visible) return
+    // Only the shoulder blend changes paint during a stride.
+    const repaint = paintVersion !== color.version
     for (let i = 0; i < count; i++) {
-      const { k, l, along, across, slant, half } = roots[i]
-      const below = k + n + 1
-      N.fromBufferAttribute(normal, k)
-      origin.fromBufferAttribute(position, k)
-      axis.fromBufferAttribute(position, below).sub(origin)
-      origin.addScaledVector(axis, along)
-      other.fromBufferAttribute(position, k + 1).lerp(edge.fromBufferAttribute(position, below + 1), along)
-      origin.lerp(other, across)
-      axis.normalize()
+      const { a, b, c, u, v, shade, l, slant, half } = roots[i]
+      sampleTriangle(origin, position, a, b, c, u, v, temp)
+      sampleTriangle(N, normal, a, b, c, u, v, temp).normalize()
+      axis.fromBufferAttribute(position, b).sub(temp.fromBufferAttribute(position, a)).normalize()
+      if (b < a) axis.negate()
       edge.crossVectors(axis, N).normalize().multiplyScalar(half)
       const j = i * 3
+      if (repaint) {
+        sampleTriangle(dye, color, a, b, c, u, v, temp).multiplyScalar(shade)
+        tint.setXYZ(j, dye.x, dye.y, dye.z)
+        tint.setXYZ(j + 1, dye.x, dye.y, dye.z)
+        tint.setXYZ(j + 2, dye.x * 1.43, dye.y * 1.43, dye.z * 1.43)
+      }
       p.setXYZ(j, origin.x - edge.x, origin.y - edge.y, origin.z - edge.z)
       p.setXYZ(j + 1, origin.x + edge.x, origin.y + edge.y, origin.z + edge.z)
       origin.addScaledVector(axis, l).addScaledVector(N, l * slant)
       p.setXYZ(j + 2, origin.x, origin.y, origin.z)
       for (let t = j; t < j + 3; t++) normals.setXYZ(t, N.x, N.y, N.z)
+    }
+    if (repaint) {
+      paintVersion = color.version
+      tint.needsUpdate = true
     }
     normals.needsUpdate = p.needsUpdate = true
   }

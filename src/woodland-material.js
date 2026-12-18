@@ -136,7 +136,7 @@ export function branches(texture, time, force = { value: 1 }, air) {
           float elev=fract(vMapUv.y*2.);
           float needles=smoothstep(.019,.24,spray.g+.063*elev);
           float rim=smoothstep(.29,.91,elev+.114*sin(localP.y*145.+localP.z*61.));
-          float coat=needles*rim*(vMapUv.y>.5?.73:.43);
+          float coat=needles*rim*(vMapUv.y>.5?.57:.31);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.79,.97)*vColor.rgb,coat);
         } else if(vMapUv.y> -1.5) {
           // Fissured bark with long irregular furrows and short scales.
@@ -144,7 +144,9 @@ export function branches(texture, time, force = { value: 1 }, air) {
           float ridges=sin(p.x+sin(p.y+localP.y*39.)*2.)*sin(p.y+.51*sin(44.*localP.y));
           diffuseColor.rgb*=1.+.34*ridges+.094*sin(343.*localP.y+p.y);
         } else {
-          diffuseColor.rgb*=.987+.044*sin(dot(localP,vec3(281.,134.,213.)));
+          // Keep small variations in the snow without striping the drifts.
+          vec3 grain=localP*vec3(309.,367.,253.);
+          diffuseColor.rgb*=.99+.031*sin(grain.x+sin(grain.z))*cos(grain.y-grain.z);
         }
       `,
       )

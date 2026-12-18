@@ -55,21 +55,24 @@ export function curl(head, mat, side) {
     head,
     mat,
     path,
-    (t) => 0.007 + 0.075 * (1 - t) ** 0.67,
-    (t, a) => blend(0x5a4331, 0xc8ac84, 0.09 + t * 0.87 + 0.14 * Math.cos(a)),
-    { n: 26, rings: 176, flute: 0.74 },
+    (t) => {
+      const annulus = Math.exp(-((Math.sin(24 * t + 0.61 * Math.sin(t * 13)) / 0.24) ** 2))
+      return (0.007 + 0.075 * (1 - t) ** 0.67) * (1 - 0.063 * annulus)
+    },
+    (t, a) => blend(0x483326, 0xc8ac84, 0.09 + t * 0.87 + 0.18 * Math.cos(a)),
+    { n: 26, rings: 176, flute: 1.16 },
   )
 }
 
 export function palm(head, mat, s) {
   const mirror = (points) => points.map(([x, y, z]) => [x, y, z * s])
-  const beam = (path, r) =>
+  const beam = (path, r, palm = false) =>
     taper(
       head,
       mat,
       mirror(path),
-      (t) => r * (1 - t * 0.98) ** 0.7,
-      (t) => blend(0x68452b, 0xe2c598, 0.15 + 0.85 * t),
+      (t) => r * (1 - t * 0.98) ** 0.7 * (palm ? 0.22 + 0.78 * T.MathUtils.smoothstep(t, 0, 0.23) : 1),
+      (t) => blend(0x68452b, 0xe2c598, (palm ? 0.57 : 0.15) + 0.76 * t),
       { n: 14, flute: 0.35 },
     )
   taper(
@@ -82,37 +85,29 @@ export function palm(head, mat, s) {
       [-0.067, 0.219, 0.318],
       [-0.162, 0.281, 0.39],
     ]),
-    (t) => 0.026 + 0.021 * Math.sin(t * 2.7),
+    (t) => (0.026 + 0.021 * Math.sin(t * 2.7)) * (1 - 0.93 * T.MathUtils.smoothstep(t, 0.76, 1)),
     (t) => blend(0x4f3627, 0xad8253, t),
     { n: 20, flute: 0.37 },
   )
-  // Two ridged faces and a closed rim form the cupped, flattened palm.
+  // A broad cupped palm with scallops between the tines. Grow each
+  // tine separately so it rounds over and sweeps away from the palm.
   const points = [],
     colors = [],
     uv = [],
     indices = [],
-    N = 168,
-    M = 19
+    N = 98,
+    M = 12
+  const tines = [0.054, 0.164, 0.327, 0.47, 0.612, 0.802, 0.944]
+  const crown = (u) => tines.reduce((h, k) => h + Math.exp(-(((u - k) / 0.042) ** 2)), 0)
   function edge(u, t, face) {
     const broad = Math.sin(u * Math.PI) ** 0.62
-    // Flute the palm itself into tapered tines with a common curved base.
-    const ridge = 0.008 * Math.sin(39 * u + 0.44 * t)
-    const a = Math.min(6, Math.floor(u * 7))
-    const local = (7 * u - a - 0.5) * 2
-    const tine = (1 - Math.abs(local)) ** 1.76
-    const h = 0.054 + 0.086 * broad + 0.026 * Math.cos(15 * a + s)
-    const extension = t ** 4 * (tine * h)
-    const half = 0.022 * (1 - 0.67 * t) * (1 - 0.83 * tine * t ** 4)
+    const ridge = 0.009 * Math.sin(39 * u + 0.44 * t)
+    const scallop = 0.031 * crown(u) * t ** 3
+    const half = 0.021 - 0.013 * t + 0.39 * scallop
     return [
-      -0.31 + 0.439 * u + (u - 0.5) * (0.047 * t + 0.94 * extension),
-      0.324 - 0.164 * u + (0.123 * broad + ridge) * t + extension + face * half,
-      s *
-        (0.308 +
-          0.078 * (1 - u) -
-          0.049 * broad +
-          (0.142 * broad + 0.049) * t +
-          0.043 * tine * t ** 3 -
-          face * half),
+      -0.29 + 0.419 * u + (u - 0.5) * 0.08 * t,
+      0.309 - 0.153 * u + (0.139 * broad + ridge) * t + scallop + face * half,
+      s * (0.32 + 0.068 * (1 - u) - 0.059 * broad + (0.19 * broad + 0.04) * t + scallop - face * half),
     ]
   }
   const stride = N + 1,
@@ -130,13 +125,45 @@ export function palm(head, mat, s) {
         ).toArray(colors, colors.length)
         uv.push(u, t)
         const k = f * count + j * stride + i
-        if (j < M && i < N) indices.push(k, k + 1, k + stride, k + stride, k + 1, k + stride + 1)
-        if (!f && (i === 0 || i === N || j === 0 || j === M)) {
-          const d = (j === 0 || j === M) && i < N ? 1 : j < M ? stride : 0
-          if (d) indices.push(k, k + count, k + d, k + d, k + count, k + count + d)
+        if (j < M && i < N) {
+          const b = k + 1,
+            c = k + stride
+          if (f) indices.push(k, c, b, b, c, c + 1)
+          else indices.push(k, b, c, b, c + 1, c)
         }
       }
+  function rim(a, b) {
+    indices.push(a, a + count, b, b, a + count, b + count)
+  }
+  for (let i = 0; i < N; i++) {
+    rim(i, i + 1)
+    rim(M * stride + i + 1, M * stride + i)
+  }
+  for (let j = 0; j < M; j++) {
+    rim((j + 1) * stride, j * stride)
+    rim(j * stride + N, (j + 1) * stride + N)
+  }
+  if (s < 0) indices.reverse()
   mesh(head, geometry(points, indices, colors, uv), mat)
+  for (const [i, u] of tines.entries()) {
+    const joint = (t) => {
+      const [x, y, z] = edge(u, t, 0)
+      return [x, y, s * z]
+    }
+    const [x, y, z] = joint(1)
+    const h = 0.054 + 0.091 * Math.sin(Math.PI * u) + 0.027 * Math.cos(i * 9 + s)
+    const sweep = (u - 0.5) * 0.15 + 0.022 * Math.sin(i * 4 + s)
+    beam(
+      [
+        joint(0.8),
+        joint(0.97),
+        [x + sweep * 0.35, y + h * 0.38, z + 0.028],
+        [x + sweep, y + h, z + 0.041 + 0.02 * Math.sin(15 * u)],
+      ],
+      0.021,
+      true,
+    )
+  }
   for (let i = 0; i < 3; i++) {
     const x = 0.19 + 0.03 * i
     beam(

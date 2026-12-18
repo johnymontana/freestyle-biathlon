@@ -23,7 +23,7 @@
 
 The [Blender guide](blender.md) walks through creating a working copy, painting the shell, adjusting folds and weights, exporting a saved scene and checking the result in Three.js. Use `pnpm dev` and open `/scripts/skier.html` to inspect the current [game model](../src/assets/models/skier.glb) without installing Blender.
 
-To rebuild from the [generator](../scripts/skier.py), run the following at the repository root with Blender 4.5. **Save any edits separately first.** This replaces both `.cache-assets/skier.blend` and `src/assets/models/skier.glb`. To keep edits from a working scene, [export it with `--source`](blender.md#export-a-saved-scene) instead.
+To rebuild from the [generator](../scripts/skier.py), install the [Blender and gltfpack export tools](blender.md#export-tools) and run the following at the repository root. **Save any edits separately first.** This replaces both `.cache-assets/skier.blend` and `src/assets/models/skier.glb`. To keep edits from a working scene, [export it with `--source`](blender.md#export-a-saved-scene) instead.
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python scripts/skier.py --

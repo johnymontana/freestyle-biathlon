@@ -31,23 +31,30 @@ function feather(parent, mat, from, to, width, shade, bend = 0, primary = false)
   const length = Math.hypot(dx, dz)
   const sections = [-1, -0.68, -0.26, -0.045, 0, 0.045, 0.36, 0.7, 1]
   const rows = primary ? 20 : 11
+  const phase = 173 * z + 71 * to[0] + 96 * to[2]
   for (let j = 0; j <= rows; j++) {
     const f = j / rows
     const arc = sin(f * PI),
-      tapered = primary ? 1 - 0.45 * T.MathUtils.smoothstep(f, 0.48, 0.86) : 1
+      tapered = primary ? 1 - 0.58 * T.MathUtils.smoothstep(f, 0.42, 0.79) : 1
     const vane = width * tapered * (0.032 + pow(Math.max(0, sin(PI * f ** 1.35)), primary ? 0.42 : 0.28))
     for (const t of sections) {
-      const lateral = vane * t * (t < 0 ? 0.82 : 1.14) * (1 + 0.017 * sin(f * 39 + z * 127))
+      const edge = Math.abs(t)
+      const split = edge ** 6 * pow(Math.max(0, sin(45 * f + phase + t)), 10)
+      const lateral = vane * t * (t < 0 ? 0.82 : 1.14) * (1 - 0.21 * split)
       const across = lateral + bend * arc
       const u = x + f * dx - (dz * across) / length,
         v = z + f * dz + (dx * across) / length
-      const h = mix(y, to[1], f) + arc * width * 0.22 + vane * (0.155 - 0.28 * t * t + 0.07 * t)
+      const twist = primary ? f * t * 0.42 : 0.08 * t
+      const h = mix(y, to[1], f) + arc * width * 0.22 + vane * (0.155 - 0.32 * t * t + twist)
       points.push(u, h, v)
       const c = new T.Color(shade)
-      const stripe = t === 0 ? 1.54 : Math.abs(t) === 1 ? 1.38 : 1
-      c.multiplyScalar(stripe * (0.63 + 0.59 * f + 0.116 * sin(f * 31 + z * 138 + t * 4)))
+      // Pale shaft, worn margins and darker bands under each overlapping vane.
+      const stripe = t === 0 ? 1.9 : 1 - 0.41 * edge + 0.49 * edge ** 6
+      c.multiplyScalar(stripe * (0.46 + 0.64 * f + 0.16 * cos(phase) + 0.13 * sin(f * 31 + phase - edge * 6)))
+      c.lerp(new T.Color(0xd5b187), (primary ? 0.021 : 0.085) * f ** 6)
       c.toArray(colors, colors.length)
-      uv.push(f * 0.68 - Math.abs(t) * 0.15, t * 0.27 + z)
+      // The fibre texture runs along U. Sweep the barbs out from the shaft.
+      uv.push(edge * 0.27, f * 0.92 - edge * 0.18 + z)
     }
   }
   for (let i = 0; i < rows; i++)
@@ -98,7 +105,7 @@ function wing(body, p, s) {
       arm,
       p.feather,
       [0.017 + 0.026 * t, 0, a],
-      [-0.267 - 0.067 * sin(PI * t) + 0.018 * t, -0.033 + 0.026 * t, a + 0.024],
+      [-0.267 - 0.067 * sin(PI * t) + 0.018 * t + 0.007 * sin(i * 5), -0.033 + 0.026 * t, a + 0.024],
       0.034 + 0.006 * sin(t * PI),
       p.flight,
       0.017,
@@ -111,12 +118,12 @@ function wing(body, p, s) {
     [-0.31, 0.136],
     [-0.308, 0.208],
     [-0.292, 0.291],
-    [-0.264, 0.39],
-    [-0.21, 0.477],
-    [-0.142, 0.526],
-    [-0.065, 0.558],
-    [0.019, 0.532],
-    [0.088, 0.464],
+    [-0.282, 0.394],
+    [-0.228, 0.494],
+    [-0.156, 0.555],
+    [-0.065, 0.582],
+    [0.032, 0.546],
+    [0.112, 0.464],
   ]
   for (let i = 0; i < tips.length; i++) {
     const [x, z] = tips[i],
@@ -125,7 +132,7 @@ function wing(body, p, s) {
       hand,
       p.feather,
       [-0.029 + 0.049 * t, -0.009, 0.028 + 0.163 * t],
-      [x, -0.029 + 0.044 * t + 0.039 * t * t, z],
+      [x, -0.029 + 0.044 * t + 0.072 * t * t + 0.013 * sin(i * 4.3), z],
       0.045 + 0.012 * sin(PI * t),
       p.primary,
       0.012 - 0.036 * t,
@@ -143,9 +150,9 @@ function wing(body, p, s) {
           arm,
           p.feather,
           [0.072, 0.012 * face, z],
-          [-0.195 + 0.113 * row + 0.049 * f, y - 0.009, z + 0.026],
+          [-0.195 + 0.093 * row + 0.049 * f + 0.009 * cos(j * 7), y - 0.006, z + 0.026],
           0.023,
-          p.covert,
+          blend(p.covert, p.dark, 0.68 - 0.55 * row + 0.22 * sin(j * 4)),
           0.004,
         )
       }
@@ -157,7 +164,7 @@ function wing(body, p, s) {
           [0.054, 0.012 * face, 0.176 * f],
           [-0.164 + 0.185 * f + row * 0.034, 0.023 * face, 0.015 + (0.305 - 0.064 * row) * f],
           0.033,
-          p.covert,
+          blend(p.covert, p.dark, 0.66 - 0.53 * row + 0.21 * cos(j * 5)),
           -0.007,
         )
       }
