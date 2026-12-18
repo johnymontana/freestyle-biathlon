@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { RelateError, loadEngine, rows, run, script } from '../scripts/relate/engine.mjs'
+import { RelateError, isWasmTrap, loadEngine, rows, run, script } from '../scripts/relate/engine.mjs'
 import { KINDS, statement } from '../src/relate/statements/index.js'
 
 const { RelateDb } = await loadEngine()
@@ -93,11 +93,7 @@ test('only scripts/relate/engine.mjs imports @relate/relate-wasm', () => {
       if (entry.isDirectory()) walk(path)
       else if (/\.(m?js|html)$/.test(entry.name)) {
         const rel = relative(root, path)
-        if (
-          rel !== 'tests/relate-engine.test.js' &&
-          !allowed.has(rel) &&
-          readFileSync(path, 'utf8').includes('@relate/relate-wasm')
-        )
+        if (!allowed.has(rel) && /['"]@relate\/relate-wasm/.test(readFileSync(path, 'utf8')))
           offenders.push(rel)
       }
     }
@@ -115,7 +111,6 @@ test('the browser engine stays off without __RELATE__', async () => {
 })
 
 test('the browser engine runs statements, transactions and timing', async () => {
-  const { isWasmTrap } = await import('@relate/relate-wasm/trap.js')
   const engine = createEngine({ RelateDb, isWasmTrap })
   const db = engine.create()
   await engine.transaction(db, () => engine.call(db, q('CREATE (:Thing {n: $n})'), { n: 3 }))
@@ -124,7 +119,7 @@ test('the browser engine runs statements, transactions and timing', async () => 
     /stop/,
   )
   assert.deepEqual(await engine.call(db, q('MATCH (t:Thing) RETURN t.n AS n')), [{ n: 3 }])
-  await assert.rejects(engine.call(db, q('NOT CYPHER')), /^Error: test: /)
+  await assert.rejects(engine.call(db, q('NOT CYPHER')), /^RelateError: test: /)
   await engine.warm([q('MATCH (t:Thing) RETURN t.n AS n')])
   assert.ok(engine.spent() > 0)
   assert.equal(engine.spent(), 0)
@@ -132,7 +127,6 @@ test('the browser engine runs statements, transactions and timing', async () => 
 })
 
 test('a trapped engine resolves later calls with null and the caller continues', async () => {
-  const { isWasmTrap } = await import('@relate/relate-wasm/trap.js')
   class TrappingDb {
     setStatementTimeout() {}
     execute() {

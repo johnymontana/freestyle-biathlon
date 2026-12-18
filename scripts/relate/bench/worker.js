@@ -1,8 +1,16 @@
 // Dedicated worker for the storage workload: durable OPFS stores open only in a worker.
 import { start } from '../../../src/relate/boot.js'
+import { execute } from '../../../src/relate/execute.js'
 
 const { RelateDb } = await start()
 let db = null
+
+const commit = { name: 'commit', text: 'CREATE (:Event {seq: $i, t: $t, kind: "gate", score: 100})' }
+const nodes = { name: 'count', text: 'MATCH (n) RETURN count(n) AS n' }
+const grow = {
+  name: 'grow',
+  text: 'UNWIND range(1, $n) AS i CREATE (:Event {seq: i, kind: "gate", score: 100})',
+}
 
 const ops = {
   async wipe() {
@@ -19,24 +27,18 @@ const ops = {
     const out = []
     for (let i = 0; i < n; i++) {
       const t = performance.now()
-      db.execute(
-        'CREATE (:Event {seq: $i, t: $t, kind: "gate", score: 100})',
-        JSON.stringify({ i, t: i * 0.1 }),
-      )
+      execute(db, commit, { i, t: i * 0.1 })
       out.push(performance.now() - t)
     }
     return out
   },
   // Grows the store to `total` nodes in transactions of 1,000.
   fill({ total }) {
-    let count = JSON.parse(db.execute('MATCH (n) RETURN count(n) AS n')).rows[0].n
+    let count = execute(db, nodes).rows[0].n
     while (count < total) {
       const n = Math.min(1000, total - count)
       db.begin()
-      db.execute(
-        'UNWIND range(1, $n) AS i CREATE (:Event {seq: i, kind: "gate", score: 100})',
-        JSON.stringify({ n }),
-      )
+      execute(db, grow, { n })
       db.commit()
       count += n
     }
