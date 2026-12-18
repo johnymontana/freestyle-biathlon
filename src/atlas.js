@@ -12,6 +12,7 @@ const compass = (radians) => (((Math.round((radians * 180) / Math.PI) % 360) + 3
 // Grid north is -Z. Never use displaced map labels or ski gates as flight fixes.
 export function flightGuide(flight, target) {
   const site = dropFor(target)
+  if (!site) return { site, distance: 0, bearing: 0 }
   const dx = site.x - flight.x,
     dz = site.z - flight.z
   const distance = Math.hypot(dx, dz)
@@ -144,7 +145,7 @@ function drops(c, xy, { w, h, k, air }, sites, mini) {
     const r = distance * k < 12 ? Math.max(radius, 12) : radius
     dot(c, a, b, r + 4, '#04172b88', acid)
     dot(c, a, b, r, '#04172b88', acid)
-  } else if (mini) {
+  } else if (mini && site) {
     const dx = Math.sin(bearing),
       dy = -Math.cos(bearing)
     const d = Math.min((w / 2 - 11) / Math.abs(dx), (h / 2 - 11) / Math.abs(dy))
@@ -162,7 +163,7 @@ function coursePins(c, xy, map, mini = false) {
   const chart = air && !mini
   const radius = mini ? 10 : air ? 22 : 15
   const clearance = mini ? 18 : Math.max(24, RING_RADIUS * map.k + 18)
-  const active = air?.target ?? line.id
+  const active = air ? air.target : line.id
   const sites = new Set()
   const anchors = courses.map((line) => {
     const p = air ? dropFor(line.id) : line.at(0.5 * line.length)

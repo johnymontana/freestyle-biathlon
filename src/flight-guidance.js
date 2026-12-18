@@ -137,7 +137,7 @@ function overlay(c, camera, view, contact, guide, display) {
   const turn = bearing - flight.heading,
     drift = flight.track - flight.heading
   const near = r.distance < 160 && flight.height < 160
-  const approachColor = r.nearest.id === site.id ? lime : r.nearest.role === 'pickup' ? cyan : 'white'
+  const approachColor = r.nearest.id === site?.id ? lime : r.nearest.role === 'pickup' ? cyan : 'white'
   const run = (id) => runNumber(courses.get(id)) + (completed?.has(id) ? '✓' : '')
   const occupied = [map, pause]
   function panel(x, y, width, height) {
@@ -182,22 +182,24 @@ function overlay(c, camera, view, contact, guide, display) {
   }
   const navWidth = Math.min(16 * font, navEnd - map.right - 12)
   const middle = clamp(w / 2, map.right + navWidth / 2 + 6, navEnd - navWidth / 2 - 6)
-  panel(middle, top, navWidth, row * 3 + 6)
-  text(
-    '◎ ' + run(target) + ' ' + courses.get(target).name,
-    middle,
-    top + row * 0.5 + 3,
-    navWidth,
-    lime,
-    font + 3,
-  )
-  arrow(c, middle - navWidth / 2 + 15, top + row * 1.5 + 3, turn, lime, 9)
-  text(
-    distance(guide.distance) + '  ·  Bearing ' + compass(bearing),
-    middle + 11,
-    top + row * 1.5 + 3,
-    navWidth - 25,
-  )
+  if (site) {
+    panel(middle, top, navWidth, row * 3 + 6)
+    text(
+      '◎ ' + run(target) + ' ' + courses.get(target).name,
+      middle,
+      top + row * 0.5 + 3,
+      navWidth,
+      lime,
+      font + 3,
+    )
+    arrow(c, middle - navWidth / 2 + 15, top + row * 1.5 + 3, turn, lime, 9)
+    text(
+      distance(guide.distance) + '  ·  Bearing ' + compass(bearing),
+      middle + 11,
+      top + row * 1.5 + 3,
+      navWidth - 25,
+    )
+  }
   text(
     'Nose ' + compass(flight.heading) + '  ·  Track ' + (r.speed ? compass(flight.track) : '—'),
     middle,
@@ -318,7 +320,7 @@ function overlay(c, camera, view, contact, guide, display) {
     const label = (active ? '◎ ' : '○ ') + number + (names ? '  ' + p.name : '')
     return tag({ type: 'drop', xy: [p.x, p.z] }, label, active ? lime : 'white')
   }
-  if (!marker(site) && guide.distance > landingLimits.radius) {
+  if (site && !marker(site) && guide.distance > landingLimits.radius) {
     // Outside the frustum, behind a ridge or hidden by instruments. An aft
     // bearing keeps pointing aft even when the projected point is mirrored.
     const sign = Math.sin(turn) < 0 ? -1 : 1
@@ -460,7 +462,7 @@ export function flightGuidance(host, atlas, park) {
       const active = autopilot?.isActive
       refresh -= dt
       if (refresh <= 0 || target !== previous) {
-        const route = active && ((c, xy) => plannedRoute(c, xy, autopilot.route.points))
+        const route = active ? (c, xy) => plannedRoute(c, xy, autopilot.route.points) : undefined
         atlas.followFlight(mini, flight, target, completed, route)
         refresh = 0.1
         previous = target
