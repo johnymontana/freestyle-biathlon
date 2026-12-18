@@ -198,7 +198,9 @@ export function flightTerrain(group, ground, material) {
   function update({ x, z }, quality) {
     const cx = Math.floor(x / 40) * 40 + 20,
       cz = Math.floor(z / 40) * 40 + 20
-    const scale = 1 + profiles.findIndex((q) => q.name === quality.name) * 0.5
+    const tier = profiles.findIndex((q) => q.name === quality.name)
+    if (tier < 0) throw new Error(`unknown quality profile: ${quality.name}`)
+    const scale = 1 + tier * 0.5
     const changed = fx !== cx || fz !== cz || k !== scale || pending
     if (!changed && Math.max(Math.abs(previousX - x), Math.abs(previousZ - z)) < 2) return
     previousX = x
@@ -235,7 +237,7 @@ export function flightTerrain(group, ground, material) {
       for (const root of roots) refine(root)
       queue.sort((a, b) => distance(a, fx, fz) - distance(b, fx, fz))
       pending = queue.length > 0
-      for (const p of queue.slice(0, 2)) split(p)
+      for (const p of queue.slice(0, 4)) split(p)
       leaves.length = 0
     }
     function visit(p) {

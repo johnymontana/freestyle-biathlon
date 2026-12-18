@@ -62,7 +62,7 @@ export function flightRegions(uniforms, ground, load) {
       return
     }
     if (!uniforms.classes.value) {
-      if (!slot.mask.fill(24)) return
+      if (!slot.mask.fill(64)) return
       const { photo, light, origin } = slot.assets
       uniforms.origin.value.copy(origin)
       uniforms.ortho.value = photo

@@ -718,12 +718,16 @@
   color: var(--navy);
   font-style: normal;
 }
+/* Cruise and Auto share a row above Camera. */
 .flightGrips > div {
   display: grid;
+  grid-template-columns: repeat(2, min(60px, 19vw));
   gap: 6px;
 }
+.flightGrips > div button:last-child {
+  grid-column: span 2;
+}
 .flightGrips > div button {
-  width: min(84px, 28vw);
   min-height: 44px;
   border-radius: 12px;
   font-size: clamp(13px, 2vmin, 16px);
@@ -732,6 +736,9 @@
 .flightGrips .stick:active i {
   background: var(--acid);
   color: var(--navy);
+}
+.flightGrips > div button[aria-disabled='true'] {
+  opacity: 0.38;
 }
 @media (pointer: coarse), (max-width: 680px) {
   .grips.flightGrips {
@@ -744,9 +751,13 @@
     position: fixed;
     top: max(8px, var(--safeTop));
     right: calc(max(8px, var(--safeX)) + 50px);
+    grid-template-columns: none;
     grid-auto-flow: column;
   }
   .flightGrips > div button {
     width: clamp(58px, 12vw, 84px);
+  }
+  .flightGrips > div button:last-child {
+    grid-column: auto;
   }
 }

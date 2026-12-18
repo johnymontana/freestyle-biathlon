@@ -25,8 +25,8 @@ After a run, the pilot takes off from a pickup site near the finish. Suggest the
 | Lead with the tour and keep Quick Run. | Flying becomes part of the main game while a short ski session or course bookmark stays useful. Requiring a transfer for every direct start would remove that choice. |
 | Start at West Glacier and fly continuously. | The chosen entrance and first destination both fit the park grid. A departure from West Yellowstone would require another landscape or a travel cut. |
 | Recommend courses and leave all 13 open. | A suggested destination helps a new pilot get oriented. Locked courses or mandatory checkpoints would prevent choosing a ski line spotted during a detour. |
-| Let the player pilot every transfer and require a precise touchdown. | Carry momentum through turns and allow lateral drift. The pilot must slow down and settle the skids. An auto-hover or automatic landing would remove the intended challenge. |
-| Aim for 3–5 minutes on a typical direct leg. | Leave time to read terrain, change heading and set up an approach. A 1–2 minute sprint would shorten that experience. Nearby starts can take less time and sightseeing has no time limit. |
+| Let the player pilot every transfer and require a precise touchdown. | Carry momentum through turns and allow lateral drift. The pilot must slow down and settle the skids. An auto-hover or automatic landing would remove the intended challenge. *Superseded for autopilot to a hover by [faster heli transit](../faster-heli-transit/design.md); automatic landing remains out.* |
+| Aim for 3–5 minutes on a typical direct leg. | Leave time to read terrain, change heading and set up an approach. A 1–2 minute sprint would shorten that experience. Nearby starts can take less time and sightseeing has no time limit. *Superseded: the goal is now about 2 minutes, see [faster heli transit](../faster-heli-transit/design.md).* |
 | Author the helicopter in Blender and ship a local GLB. | The player needs a three-dimensional aircraft that can bank and turn through the landscape. Follow the [Blender workflow](../../blender.md) with a reproducible recipe, editable local scene and tracked export. |
 
 ## Flying the helicopter
@@ -41,9 +41,9 @@ After a run, the pilot takes off from a pickup site near the finish. Suggest the
 
 ### Cruise and approach
 
-At altitude, offer **Fast cruise** when the path ahead has enough clearance and braking room. The pilot opts in and keeps steering. Show the active mode and an early **Slowing for approach** cue. Ease out on pilot request, descent, rising terrain, shrinking stopping distance or an approach to any landing site. Release the extra speed smoothly without erasing sideways drift. Return to ordinary flight well before final alignment. Do not turn toward the marker, skip scenery or land for the player.
+At altitude, offer **Fast cruise** when the path ahead has enough clearance and braking room. The pilot opts in and keeps steering. Show the active mode and an early **Slowing for approach** cue. Ease out on pilot request, descent, rising terrain, shrinking stopping distance or an approach to any landing site. Release the extra speed smoothly without erasing sideways drift. Return to ordinary flight well before final alignment. Do not turn toward the marker, skip scenery or land for the player. *(Superseded for the autopilot, see [faster heli transit](../faster-heli-transit/design.md).)*
 
-Short hops need never enter fast cruise. For the first flight, leave time to lift off, spot Lake McDonald, cross the rising ground and settle at the overlook. Calibrate typical direct journeys to 3–5 minutes with fast cruise available. This goal places no limit on exploration.
+Short hops need never enter fast cruise. For the first flight, leave time to lift off, spot Lake McDonald, cross the rising ground and settle at the overlook. Calibrate typical direct journeys to 3–5 minutes with fast cruise available. This goal places no limit on exploration. *(The 3–5 minute goal is superseded, see [faster heli transit](../faster-heli-transit/design.md).)*
 
 ### Views and instruments
 

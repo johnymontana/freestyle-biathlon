@@ -1,12 +1,12 @@
 # Glacier Rush
 
-Fly a helicopter from West Glacier to a ski start, then race down one of 13 courses in Montana’s Glacier National Park. Link tricks on the way down, pick a line through the trees, then steady your aim at two five-target ranges. Play in a browser with touch controls, a keyboard and mouse, or a standard gamepad.
+Pilot a helicopter from West Glacier to a mountaintop, then race down one of 13 courses in Montana’s Glacier National Park. Link tricks, take a fork through the trees and steady your aim at two five-target ranges. Play in a browser with touch controls, a keyboard and mouse, or a standard gamepad.
 
-[Quick start](#quick-start) · [Player guide](docs/gameplay.md) · [Course profiles](docs/gameplay.md#explore-the-terrain) · [3D models](#3d-models) · [Deploy to Vercel](#deploy-to-vercel) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [Heli-Ski Tour](#heli-ski-tour) · [Player guide](docs/gameplay.md) · [13 courses](docs/gameplay.md#explore-the-terrain) · [3D models](#3d-models) · [Deploy to Vercel](#deploy-to-vercel) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
 
-![Skier and helicopter in front of Bearhat Mountain with Heli-Ski Tour and Quick Run on the title screen](docs/screenshots/title.jpg)
+![The skier grabs a ski tail above frozen Hidden Lake with Bearhat Mountain beyond](docs/screenshots/hidden-lake-grab.jpg)
 
-The title screen opens on a random view of [Bearhat Mountain](src/assets/art/bearhat.webp), [Grinnell Point](src/assets/art/grinnell.webp) or [Wild Goose Island](src/assets/art/wild-goose.webp). Each return to the main menu shows a different view. Your course selection and tour checkpoint stay independent of the artwork.
+*02 Hidden Lake · A tail grab on the first jump. Captured from the in-game [replay camera](docs/gameplay.md#instant-replay) on Ultra, with the controls out of frame.*
 
 ## Quick start
 
@@ -19,36 +19,39 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the URL Vite prints, usually [127.0.0.1:5173](http://127.0.0.1:5173/). Choose **Heli-Ski Tour → New tour**. Wait for the rotors to spin up, then hold **W** or push the left stick up to lift off. Use the arrow keys or right stick to accelerate and bank. Follow the double ring to Hidden Lake Overlook for **01 Logan Pass** or **02 Hidden Lake**. [Learn to fly, land and resume a tour](docs/gameplay.md#heli-ski-tour).
+Open the URL Vite prints, usually [127.0.0.1:5173](http://127.0.0.1:5173/). The [title screen](docs/gameplay.md#choose-how-to-play) offers two ways onto the mountain.
 
-Choose **Quick Run** to ski immediately. Select another course from the title map or use its [permanent link](docs/gameplay.md#explore-the-terrain). Both `?run=13` and `?run=rising-wolf` select Rising Wolf and default to Quick Run on Enter or gamepad A. Quick Run leaves your tour intact.
+- **Heli-Ski Tour → New tour** starts at West Glacier. Fly to any ski start, earn a landing grade and ski down. **Continue tour** returns to your last marked stop.
+- **Quick Run** starts on skis. Choose a course on the title map or bookmark its [permanent link](docs/gameplay.md#explore-the-terrain). Both `?run=13` and `?run=rising-wolf` select Rising Wolf and make Quick Run the default for Enter or gamepad A. Your tour stays saved.
 
-## Play on a phone or tablet
+## Heli-Ski Tour
 
-![Airtime and landing ring with the touch controls on Logan Pass](docs/screenshots/logan-touch.jpg)
+![Banking toward Lake McDonald with Bearhat Mountain, Mount Brown and Stanton Mountain labeled in chase view](docs/screenshots/bearhat-flight.webp)
 
-Choose **How to play → Practice moves** for a short drill. Drag the stick to carve, tuck or brake. Hold Jump on a ramp, swipe up for a backflip, then tap Land when it turns lime. At the range, drag to aim and lift to fire. Open **Game settings** from the sliders icon or pause menu for [hand placement, tilt, shooting, graphics and controller mappings](docs/gameplay.md#touch-and-controller-setup).
+*Heading for 07 Lake McDonald. The orange arrow on the mini-map shows where the nose points. The cyan arrow shows where the helicopter is moving.*
 
-**Check performance during a run.** Tap the race timer or press **G** to show or hide FPS, frame times and the active graphics profile. The same switch lives under **Game settings → Graphics**. See [reading the monitor](docs/gameplay.md#performance-monitor) for the graph and adaptive settings.
+Wait for the rotors to spin up. Hold **W** or push the left stick up to climb. Use **A / D** to turn the nose and the arrow keys or right stick to pitch and bank. **M** opens the flight map. Follow the lime double ring to **Hidden Lake Overlook**, the shared start for **01 Logan Pass** and **02 Hidden Lake**.
 
-For an installed game, open the production site over HTTPS in Safari and choose [Share → Add to Home Screen](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). Launch from the icon while connected. Check **Game settings → Offline** for **Ready offline** before leaving coverage. In a regular browser tab, use **Save for offline play** to opt in. The download includes the helicopter, the whole park, radio and all 13 courses. Allow room for [two copies of the game](docs/assets.md#download-and-storage) during updates. Storage is local to this site and app. Browsers may free it when space runs low.
+| Check the approach in the cockpit | Look down to place both skids |
+| --- | --- |
+| ![Cockpit instruments show heading, bearing, speed and height as Hidden Lake Overlook comes into view](docs/screenshots/cockpit.webp) | ![Downward camera showing both skid marks inside the lime ring with the touchdown timer at 77 percent](docs/screenshots/settling.webp) |
+
+Press **C** to cycle cameras. Brake against drift, lower the helicopter gently and hold both skids inside the ring for one second. Pick a descent or take off again. After the finish, choose **Fly to next run** to board at the pickup. [Fly your first leg](docs/gameplay.md#heli-ski-tour) · [Check the touchdown limits](docs/gameplay.md#land-and-choose-a-run) · [Improve your grade](docs/gameplay.md#landing-grade-and-progress)
 
 ## On the mountain
 
-| Many Glacier · Carve through the gates | Hidden Lake · Scout a line in 3D |
+| 04 Many Glacier · Carve toward Swiftcurrent Lake | 02 Hidden Lake · Scout the route in 3D |
 | --- | --- |
-| ![Chase camera following the skier into the first gate above Many Glacier](docs/screenshots/many-glacier.jpg) | ![Course, elevation profile and shooting ranges over Hidden Lake](docs/screenshots/hidden-lake.jpg) |
-| **Many Glacier · Shoot at the first range** | **Rising Wolf · Review a mogul section** |
-| ![Two targets hit and a bullseye bonus on the live range](docs/screenshots/target-range.jpg) | ![Side camera and highlight list in instant replay](docs/screenshots/rising-wolf-replay.jpg) |
+| ![Chase view of the skier leaning into a turn above the first gate and the lake](docs/screenshots/many-glacier.jpg) | ![Hidden Lake route, two shooting ranges and a matching point on the elevation profile](docs/screenshots/hidden-lake.jpg) |
+| **04 Many Glacier · Find the bullseye** | **13 Rising Wolf · Replay a mogul field** |
+| ![Two targets hit and a 600-point bullseye at the first Many Glacier range](docs/screenshots/target-range.jpg) | ![Side view of the skier absorbing a mogul beside a list of replay highlights](docs/screenshots/rising-wolf-replay.jpg) |
 
-- **Fly between runs.** Use **M** or tap the mini-map to pause and choose a destination. Land softly and hold both skids inside a start ring for one second. The landing grade has its own personal best. Finish the race, then choose **Fly to next run** to depart from the pickup. **Continue tour** returns to the last marked stop.
-- **Scout 13 courses.** Compare a shaded relief map with 3D previews of the same terrain. Look for the island in Hidden Lake, exposed rock at Reynolds Creek and forest openings above Bowman Lake. The [winter scenery](docs/gameplay.md#winter-surfaces) combines elevation surveys, aerial imagery and historical snow observations. Runs 8–13 progress from short mogul fields to steep descents with powder, ice and tree wells.
-- **Build a combo.** Hold Space on approach to a jump, release at takeoff and tap Q, E and R in sequence. Tap Space again in the green landing window. Land three distinct tricks to trigger Rush.
-- **Watch the tree line.** Eleven species include gray wolves that cross in packs, mountain goats on rock ledges and eagles overhead. Give crossing animals room for a bonus.
-- **Settle in at the range.** Hit five targets with eight shots in 16 seconds. Hold Shift to steady your aim. A clean sweep earns 750 extra points.
-- **Watch it back.** Press I to review the last eight seconds at half speed or choose **Watch replay** at the finish. Loop a highlight, switch between five cameras and slow playback to ⅛×. The recording lives in memory for the current run.
+- **Try the [first jump](docs/gameplay.md#try-the-first-jump).** Hold Space on approach, release at takeoff and tap Q, E and R. Tap Space again in the green window. A perfect landing earns 3,750 points for that combination and triggers Rush.
+- **[Pick a line](docs/gameplay.md#off-piste-progression).** Go through a cyan arch for crystals and an XL jump. On runs 08–13, read the snow above the speedometer. Turn early on ice and carry speed through powder.
+- **[Clear both ranges](docs/gameplay.md#shooting-ranges).** Each gives you five targets, eight shots and 16 seconds. Hold Shift to steady your aim. Clearing all five earns 750 extra points.
+- **[Watch it back](docs/gameplay.md#instant-replay).** Press I for the last eight seconds or choose **Watch replay** at the finish. Loop a highlight, switch between five cameras and slow playback to ⅛×.
 
-| Action | Keyboard and mouse |
+| Action | Keyboard and mouse on skis |
 | --- | --- |
 | Carve, tuck, brake | A/D, W, S or arrow keys |
 | Jump, time a landing, boost | Space, Space again, hold Shift |
@@ -57,7 +60,15 @@ For an installed game, open the production site over HTTPS in Safari and choose 
 | Map, summit names, pause | M for map, N for names, P or Escape to pause |
 | Replay | I to enter or exit, H for highlights, 1–5 for cameras |
 
-See the [player guide](docs/gameplay.md) for touch controls, scoring, Glacier Radio, weather, wildlife and replay shortcuts. Tour progress, personal bests and sound levels use browser storage when available. Existing scores carry over automatically in the same browser and site.
+## Play on a phone or tablet
+
+![Logan Pass in landscape with three tricks completed and the Land button lit for a timed landing](docs/screenshots/logan-touch.jpg)
+
+Choose **How to play → Practice moves** for a five-step drill. Drag the stick to carve, tuck or brake. Hold Jump on a ramp, swipe up for a backflip, then tap Land when it turns lime. At the range, drag to aim and lift to fire. See [touch and controller setup](docs/gameplay.md#touch-and-controller-setup) for hand placement, tilt and the two flight sticks.
+
+For the finest terrain detail, choose **Game settings → Graphics → Ultra** before starting a run or opening the scout. Tap the race timer or press **G** to check the [performance monitor](docs/gameplay.md#performance-monitor). The [winter scenery guide](docs/gameplay.md#winter-surfaces) explains what changes with each setting.
+
+For [offline play](docs/gameplay.md#play-offline), open the production site over HTTPS and choose **Game settings → Offline → Save for offline play**. On iPhone, you can also [add the game to your Home Screen](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). Launch from the icon online and check for **Ready offline** before leaving coverage. Allow room for [two copies](docs/assets.md#download-and-storage) during updates. Progress, personal bests and settings stay in local storage when available.
 
 **For gameplay only.** The park elevation and mapped landmarks are real. Flight guidance, landing sites, courses, jumps, ranges, wildlife encounters and snow conditions are fictional. Never use the game for navigation.
 
@@ -81,15 +92,21 @@ The [helicopter GLB](src/assets/models/helicopter.glb) includes the cockpit, rot
 
 ### Skier model
 
+![Side view of a left carve above Many Glacier showing the skier’s harness, poles and ski edges](docs/screenshots/quick-turn.webp)
+
+*04 Many Glacier · [Inspect a turn](docs/gameplay.md#watching-the-skier) with the replay camera.*
+
 Run `pnpm dev` and open [the skier viewer](http://127.0.0.1:5173/scripts/skier.html) on Vite’s port. Drag to orbit and scrub a turn, trick or landing. Watch the jacket fold at the waist, the trousers gather at the knees and the skis flex under load. The viewer uses the same model, materials and pose solver as the game.
 
 Both builds use the checked-in [skier.glb](src/assets/models/skier.glb). Blender is only needed for authoring. The [Blender guide](docs/blender.md) shows how to generate the editable scene, change the skier and equipment, then export and test the result in Three.js.
 
 ### Wildlife and forest
 
-![Two gray wolves among snow-covered conifers](docs/images/wildlife-after.jpg)
+| Bowman Lake · Wildlife guide | Bowman Lake · Forest guide |
+| --- | --- |
+| ![Three gray wolves in the Watch pack preview with the lake and forest behind them](docs/screenshots/wolf-pack.webp) | ![A snow-covered subalpine fir in the in-game forest guide](docs/screenshots/forest.webp) |
 
-*Blender render of the wolf pack and winter vegetation. [Compare the models before and after conversion](docs/blender.md#wildlife-and-forest).*
+Pause a run to [watch a wolf pack](docs/gameplay.md#wildlife-crossings) or [inspect the trees](docs/gameplay.md#winter-forests) along that course. Eleven animal species share the mountain. Wait for the last wolf to cross before turning back in.
 
 Open the [wildlife and forest viewer](http://127.0.0.1:5173/scripts/nature.html) on the same dev server. Choose any of the 11 animal species or 10 plants. Press **Play** to watch a stride, wingbeat or gust of wind. Try all four wolf coats, or compare the near and middle versions of a tree.
 
