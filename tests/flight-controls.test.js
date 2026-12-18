@@ -53,6 +53,7 @@ test('each shortcut and gamepad button sends one command per press', () => {
   for (const [action, code, button] of [
     ['cruise', 'ShiftLeft', 1],
     ['cruise', 'ShiftRight', 1],
+    ['autopilot', 'KeyT', 2],
     ['camera', 'KeyC', 3],
     ['map', 'KeyM', 8],
     ['names', 'KeyN', 12],
@@ -77,14 +78,14 @@ test('each shortcut and gamepad button sends one command per press', () => {
 
 test('mode handoff suppresses held buttons and axes until each returns to neutral', () => {
   const pilot = createFlightControls()
-  const held = pad([1, 0, 0, -1], [0, 1, 3, 8, 9, 12])
+  const held = pad([1, 0, 0, -1], [0, 1, 2, 3, 8, 9, 12])
   pilot.frame(held)
   pilot.keydown(key('KeyC'))
   pilot.keydown(key('KeyW'))
   pilot.dispose(held)
   const ski = padState(pilot.filterPad(held), false)
   assert.deepEqual(ski, { held: new Set(), steer: 0, x: 0, y: 0 })
-  pilot.filterPad(pad([0, 0, 0, -1], [3, 8]))
+  pilot.filterPad(pad([0, 0, 0, -1], [2, 3, 8]))
   const pressed = padState(pilot.filterPad(held), false)
   assert.equal(pressed.steer, 1)
   assert.equal(pressed.y, 0)
@@ -94,7 +95,7 @@ test('mode handoff suppresses held buttons and axes until each returns to neutra
   pilot.keydown(key('KeyC', true))
   assert.deepEqual(pilot.frame(held), neutral)
   pilot.frame(pad())
-  assert.deepEqual(pilot.frame(held).commands, ['cruise', 'camera', 'map', 'names', 'pause'])
+  assert.deepEqual(pilot.frame(held).commands, ['cruise', 'autopilot', 'camera', 'map', 'names', 'pause'])
 })
 
 function stick(x) {
@@ -119,7 +120,9 @@ function mount(t) {
     names = new EventTarget(),
     pause = new EventTarget()
   const cruise = new EventTarget(),
+    autopilot = new EventTarget(),
     camera = new EventTarget()
+  autopilot.setAttribute = (name, value) => (autopilot[name] = String(value))
   const row = {
     style: {
       setProperty(name, value) {
@@ -131,7 +134,7 @@ function mount(t) {
         this[name] = value
       },
     },
-    querySelectorAll: () => [left, cruise, camera, right],
+    querySelectorAll: () => [left, cruise, autopilot, camera, right],
     remove() {
       this.removed = true
     },
@@ -146,7 +149,7 @@ function mount(t) {
     delete globalThis.document
   })
   pilot.mount({ append() {} }, { swap: true, size: 1.16 }, { map, names, pause })
-  return { pilot, row, left, right, buttons: { cruise, camera, map, names, pause } }
+  return { pilot, row, left, right, buttons: { cruise, autopilot, camera, map, names, pause } }
 }
 
 test('touch settings swap the sticks and scale the layout, and all touch commands detach', (t) => {
@@ -162,6 +165,20 @@ test('touch settings swap the sticks and scale the layout, and all touch command
   assert.ok(row.removed)
   for (const button of Object.values(buttons)) button.dispatchEvent(new Event('click'))
   assert.deepEqual(pilot.frame(null), neutral)
+})
+
+test('the touch Auto button sits beside Cruise and dims while autopilot is unavailable', (t) => {
+  const { pilot, row, buttons } = mount(t)
+  assert.match(row.innerHTML, /<button>Cruise<\/button><button>Auto<\/button>/)
+  pilot.autopilotReady(false)
+  assert.equal(buttons.autopilot['aria-disabled'], 'true')
+  buttons.autopilot.dispatchEvent(new Event('click'))
+  assert.deepEqual(pilot.frame(null).commands, ['autopilot'])
+  pilot.autopilotReady(true)
+  assert.equal(buttons.autopilot['aria-disabled'], 'false')
+  pilot.dispose()
+  pilot.autopilotReady(false)
+  assert.equal(buttons.autopilot['aria-disabled'], 'false')
 })
 
 test('two touches work together and releasing, losing or cancelling one pointer leaves the other live', (t) => {

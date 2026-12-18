@@ -67,9 +67,11 @@ import { flightAssets } from './scene-assets.js'
 import { flightLandscape } from './flight-landscape.js'
 import { Flight } from './flight-motion.js'
 import { Touchdown } from './touchdown.js'
+import { Autopilot } from './autopilot.js'
+import { dropFor } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
-import { flightGuidance } from './flight-guidance.js'
+import { flightGuidance, flightLesson } from './flight-guidance.js'
 import { Race, time } from './race.js'
 import { Sound, tracks } from './audio.js'
 import { forecasts } from './weather.js'
@@ -401,8 +403,8 @@ $('how').onclick = () => {
       'navigation-2',
       'Heli-Ski Tour',
       touch
-        ? 'Lift and turn with one stick. Pitch and bank with the other. Tap the map to pick a run. Use Camera to look down and settle inside a ring.'
-        : 'W / S change lift, A / D turn, arrows pitch and bank. Use M to choose a run, Shift for cruise and C to change views. Settle inside a start ring to ski.',
+        ? 'Lift and turn with one stick. Pitch and bank with the other. Tap the map to pick a run and Auto to fly there. Use Camera to look down and settle inside a ring.'
+        : 'W / S change lift, A / D turn, arrows pitch and bank. Use M to choose a run, Shift for cruise, T (pad X) for autopilot and C to change views. Settle inside a start ring to ski.',
     ],
     [
       'mountain-snow',
@@ -599,6 +601,7 @@ async function startFlight(fresh) {
     heading: flightGuide(site, tour.objective).bearing,
   })
   air.contact = new Touchdown(air.flight)
+  air.autopilot = new Autopilot(air.flight)
   air.lesson = site.role === 'base' ? 0 : null
   nav.hidden = true
   show('flight')
@@ -609,26 +612,14 @@ $('setup').addEventListener('close', () => {
 })
 
 function lesson(dt) {
-  const { flight, contact } = air
+  const { contact, autopilot } = air
+  const time = contact.parked || autopilot.isActive || air.lesson === null ? null : (air.lesson += dt)
   const touch = mobile()
-  const sticks = touch || readPad()
-  if (contact.parked)
-    return touch ? 'Push Lift up to take off' : sticks ? 'Left stick up · Lift off' : 'Hold W to lift off'
-  if (air.lesson === null) return
-  air.lesson += dt
-  const left = touch && options.swap ? 'Right' : 'Left'
-  const right = left === 'Left' ? 'Right' : 'Left'
-  if (air.lesson < 5) return sticks ? left + ' stick sideways · Turn' : 'A / D · Turn the nose'
-  if (air.lesson < 10) return sticks ? right + ' stick forward · Speed up' : '↑ / ↓ · Speed up or brake'
-  if (air.lesson < 15) return sticks ? right + ' stick sideways · Bank' : '← / → · Bank'
-  if (air.lesson < 20) return sticks ? left + ' stick down · Descend' : 'S · Descend'
-  if (air.lesson < 25) return touch ? 'Tap the map to pick a run' : sticks ? 'View · Map' : 'M · Map'
-  if (air.lesson < 30 && !touch) return sticks ? 'Y · Change view' : 'C · Change view'
-  if (flight.canCruise) return touch ? 'Tap Cruise' : sticks ? 'B · Cruise' : 'Shift · Cruise'
+  return flightLesson(contact, time, { touch, sticks: touch || readPad(), swap: options.swap })
 }
 
 function drawFlight(event) {
-  const { flight, contact, scene, views, park, hud, names, elapsed, drop } = air
+  const { flight, contact, scene, views, park, hud, names, elapsed, drop, autopilot } = air
   const { camera } = air
   camera.aspect = world.camera.aspect
   park.update(flight, graphics.detail, tour.objective, elapsed)
@@ -640,22 +631,30 @@ function drawFlight(event) {
     dt: elapsed,
     lesson: lesson(elapsed),
     drop,
+    autopilot,
+    notice: air.notice,
   })
+  air.notice = null
+  pilot.autopilotReady(!autopilot.availability(dropFor(tour.objective)))
   park.sky.position.copy(camera.position)
   world.renderer.render(scene, camera)
   air.elapsed = 0
 }
 
 function updateFlight(ts, dt, delta) {
-  const controls = pilot.frame()
-  const { commands } = controls
+  const input = pilot.frame()
+  const { commands } = input
+  // Leaving flight discards the autopilot with the rest of `air`.
   if (commands.includes('pause')) return pause()
   if (commands.includes('map')) return openMap()
   if (commands.includes('camera')) air.views.cycle()
   if (commands.includes('names')) air.names = !air.names
+  const { controls, notice } = air.autopilot.control(input, dropFor(tour.objective), dt)
+  air.notice = notice ?? air.notice
   const event = air.contact.update(dt, controls)
   const arrival = tour.contact(event)
   if (event?.type === 'impact') resetInput()
+  if (event?.type === 'impact' || arrival) air.autopilot.disengage()
   air.elapsed += dt
   if (graphics.sample(delta)) world.setQuality(graphics.detail)
   if (arrival) return offerRuns(arrival)
@@ -978,6 +977,7 @@ function openMap() {
       onClose,
       names: air.names,
       onNames: (value) => (air.names = value),
+      path: air.autopilot.isActive ? air.autopilot.route.points : null,
     })
   else atlas.open({ course: race.course, distance: race.d, lateral: race.lateral, onClose })
 }

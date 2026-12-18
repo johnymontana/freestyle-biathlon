@@ -1,3 +1,4 @@
+import { compass } from './compass.js'
 import { courseFromSearch } from './course-identity.js'
 import { dropFor, RING_RADIUS } from './flight-sites.js'
 import { tileAt, cover, west, north } from './terrain.js'
@@ -7,11 +8,11 @@ const $ = (id) => document.getElementById(id)
 const acid = '#ddff31',
   ink = '#04172b'
 export const runNumber = (line) => String(line.run).padStart(2, '0')
-const compass = (radians) => (((Math.round((radians * 180) / Math.PI) % 360) + 360) % 360) + '°'
 
 // Grid north is -Z. Never use displaced map labels or ski gates as flight fixes.
 export function flightGuide(flight, target) {
   const site = dropFor(target)
+  if (!site) return { site, distance: 0, bearing: 0 }
   const dx = site.x - flight.x,
     dz = site.z - flight.z
   const distance = Math.hypot(dx, dz)
@@ -85,6 +86,13 @@ function route(c, xy, course, size = 4, end = course.length, color = acid, marke
       dot(c, ...xy(p.x, p.z), size * 1.48, ink, color, Math.max(2, size * 0.55))
     }
 }
+// The autopilot's planned valley route: a polyline of {x, z} points.
+function plannedRoute(c, xy, points) {
+  c.beginPath()
+  for (const p of points) c.lineTo(...xy(p.x, p.z))
+  stroke(c, ink, 5)
+  stroke(c, acid, 2.5)
+}
 
 function location(l, d, x) {
   const p = l.at(d)
@@ -144,7 +152,7 @@ function drops(c, xy, { w, h, k, air }, sites, mini) {
     const r = distance * k < 12 ? Math.max(radius, 12) : radius
     dot(c, a, b, r + 4, '#04172b88', acid)
     dot(c, a, b, r, '#04172b88', acid)
-  } else if (mini) {
+  } else if (mini && site) {
     const dx = Math.sin(bearing),
       dy = -Math.cos(bearing)
     const d = Math.min((w / 2 - 11) / Math.abs(dx), (h / 2 - 11) / Math.abs(dy))
@@ -155,14 +163,31 @@ function drops(c, xy, { w, h, k, air }, sites, mini) {
 
 // Only the numbered labels move. Both 01 and 02 have leaders to a single
 // physical ring, even while the pilot is previewing a different line.
+// Placement and styling per map: the course picker, the flight chart and the minimap.
+const PIN_MODES = {
+  course: { radius: 15, steps: 12, rings: 5, first: 22, gap: 21, space: 2, dot: 13, font: 14, check: 14 },
+  chart: { radius: 22, steps: 24, rings: 20, first: 28, gap: 16, space: 0, dot: 13, font: 14, check: 14 },
+  mini: {
+    radius: 10,
+    steps: 12,
+    rings: 5,
+    first: 17,
+    gap: 16,
+    space: 2,
+    dot: 9,
+    font: 11,
+    check: 10,
+    clearance: 18,
+  },
+}
 function coursePins(c, xy, map, mini = false) {
   const { w, h, courses, line, air } = map
   const pins = [],
     tagged = []
-  const chart = air && !mini
-  const radius = mini ? 10 : air ? 22 : 15
-  const clearance = mini ? 18 : Math.max(24, RING_RADIUS * map.k + 18)
-  const active = air?.target ?? line.id
+  const mode = PIN_MODES[air ? (mini ? 'mini' : 'chart') : 'course']
+  const { radius, steps } = mode
+  const clearance = mode.clearance ?? Math.max(24, RING_RADIUS * map.k + 18)
+  const active = air ? air.target : line.id
   const sites = new Set()
   const anchors = courses.map((line) => {
     const p = air ? dropFor(line.id) : line.at(0.5 * line.length)
@@ -185,16 +210,15 @@ function coursePins(c, xy, map, mini = false) {
     if (air && !visible(anchor)) continue
     const { line, a, b } = anchor
     // Try concentric rings around the anchor after each pan or zoom.
-    const steps = chart ? 24 : 12
-    for (let j = 0; j < steps * (chart ? 20 : 5); j++) {
+    for (let j = 0; j < steps * mode.rings; j++) {
       const angle = line.seed * 2.4 + (j * 2 * Math.PI) / steps,
-        r = (chart ? 28 : mini ? 17 : 22) + Math.floor(j / steps) * (air ? 16 : 21)
+        r = mode.first + Math.floor(j / steps) * mode.gap
       const x = a + Math.cos(angle) * r,
         y = b + Math.sin(angle) * r
       if (x < radius || x > w - radius || y < radius || y > h - radius) continue
       // Leave the place menu, zoom tools and survey readout tappable.
-      if (chart && (y < 78 || (x > w - 70 && y > h - 206) || (x < 190 && y > h - 82))) continue
-      if (pins.some((p) => Math.hypot(x - p.x, y - p.y) < 2 * radius + (chart ? 0 : 2))) continue
+      if (air && !mini && (y < 78 || (x > w - 70 && y > h - 206) || (x < 190 && y > h - 82))) continue
+      if (pins.some((p) => Math.hypot(x - p.x, y - p.y) < 2 * radius + mode.space)) continue
       if (tagged.some(([u, v]) => Math.hypot(x - u, y - v) < clearance)) continue
       c.beginPath()
       c.moveTo(a, b)
@@ -206,11 +230,11 @@ function coursePins(c, xy, map, mini = false) {
   }
   for (const { x, y, line } of pins) {
     const selected = line.id === active
-    dot(c, x, y, mini ? 9 : 13, selected ? acid : '#0e243c', selected ? '#172d40' : '#d2edff', 2)
+    dot(c, x, y, mode.dot, selected ? acid : '#0e243c', selected ? '#172d40' : '#d2edff', 2)
     c.fillStyle = selected ? ink : 'white'
-    c.font = mini ? '700 11px Barlow' : '700 14px Barlow'
+    c.font = '700 ' + mode.font + 'px Barlow'
     c.fillText(runNumber(line), x, y + (mini ? 4 : 5))
-    if (air?.completed?.has(line.id)) label(c, '✓', x + radius * 0.6, y - radius * 0.4, acid, mini ? 10 : 14)
+    if (air?.completed?.has(line.id)) label(c, '✓', x + radius * 0.6, y - radius * 0.4, acid, mode.check)
     tagged.push([x, y])
   }
   if (air) drops(c, xy, map, sites, mini)
@@ -261,6 +285,7 @@ export class Atlas {
     this.selected = courseFromSearch(courses, window.location.search)
     this.showTrails = true
     this.distance = null
+    this.mode = 'course'
     const canvas = $('topo'),
       pointers = new Map()
     let tap
@@ -279,11 +304,11 @@ export class Atlas {
     canvas.onpointerdown = (e) => {
       const [x, z] = local(e)
       const pin = this.pins.find((p) => Math.hypot(p.x - x, p.y - z) <= p.radius)
-      if (pin && !this.air && this.distance === null) {
+      if (pin && this.mode === 'course') {
         this.choose(pin.line)
         return
       }
-      tap = this.air && !pointers.size && pin ? { x, z, line: pin.line } : null
+      tap = this.mode === 'flight' && !pointers.size && pin ? { x, z, line: pin.line } : null
       pointers.set(e.pointerId, local(e))
       canvas.setPointerCapture(e.pointerId)
       this.inspect(...local(e))
@@ -331,9 +356,9 @@ export class Atlas {
       this.paint()
     }
     $('select').onclick = () => {
-      if (this.air) {
+      if (this.mode === 'flight') {
         if (this.previewingCourse) this.air.onGuide(this.line.id)
-      } else if (this.distance === null) {
+      } else if (this.mode === 'course') {
         this.selected = this.line
         this.preview()
       }
@@ -363,7 +388,7 @@ export class Atlas {
     const { c, xy } = mapContext(v, { ...bounds(l, v.width, v.height), relief: this.relief })
     route(c, xy, l, 6)
   }
-  openFlight({ flight, target, completed, onGuide, onClose, names = true, onNames }) {
+  openFlight({ flight, target, completed, onGuide, onClose, names = true, onNames, path = null }) {
     const line = this.courses.find((l) => l.id === target)
     const { distance, bearing } = flightGuide(flight, target)
     $('destination').textContent = '◎ ' + runNumber(line) + ' ' + line.name
@@ -374,11 +399,12 @@ export class Atlas {
     this.open({
       course: line,
       onClose,
-      air: { flight, target, completed, onGuide, names, onNames },
+      air: { flight, target, completed, onGuide, names, onNames, path },
     })
   }
   open({ course = this.selected, distance = null, lateral = 0, onClose, air = null } = {}) {
     this.air = air
+    this.mode = air ? 'flight' : distance === null ? 'course' : 'run'
     $('atlas').classList.toggle('byAir', !!air)
     $('landmarks').hidden = $('airNav').hidden = !air
     this.lateral = lateral
@@ -637,6 +663,7 @@ export class Atlas {
       }
     }
     if (this.trail) route(c, xy, this.trail, 3.5, this.trail.length, '#63eaff')
+    if (this.air?.path) plannedRoute(c, xy, this.air.path)
     if (wide || this.air) ({ pins: this.pins, tagged } = coursePins(c, xy, this))
     for (const place of this.places) {
       if (this.air && !this.air.names && place.name !== $('explore').value) continue
@@ -736,7 +763,7 @@ export class Atlas {
     label(c, m >= 1000 ? m / 1000 + ' km' : m + ' m', 20 + (m * k) / 2, y - 10, 'white', 11)
     this.profile()
   }
-  followFlight(canvas, flight, target, completed) {
+  followFlight(canvas, flight, target, completed, path = null) {
     // Draw in CSS-sized units independently of the canvas backing resolution.
     const w = 180,
       h = (w * canvas.height) / canvas.width
@@ -754,6 +781,7 @@ export class Atlas {
     })
     for (const line of courses)
       route(c, xy, line, 2, line.length, line.id === target ? acid : '#dcf4ff', false)
+    if (path) plannedRoute(c, xy, path)
     const air = { flight, target, completed }
     label(c, 'N', 10, 15)
     coursePins(c, xy, { w, h, k, courses, air }, true)

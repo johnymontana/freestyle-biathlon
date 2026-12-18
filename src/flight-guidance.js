@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { arrow, flightGuide, runNumber } from './atlas.js'
 import { sites } from './flight-sites.js'
-import { compass } from './helicopter-views.js'
+import { compass } from './compass.js'
 import { clamp, lines } from './geo.js'
 import { landingLimits } from './touchdown.js'
 import './flight-guidance.css'
@@ -16,6 +16,39 @@ const drops = sites.filter((p) => p.role === 'drop')
 
 function distance(m) {
   return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : (m < 10 ? m.toFixed(1) : Math.round(m)) + ' m'
+}
+
+// Shown while engaged, for example "Autopilot → Hidden Lake Overlook · 1:05".
+export function autopilotStatus({ site, eta }) {
+  const t = Math.round(eta)
+  return 'Autopilot → ' + site.name + ' · ' + Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')
+}
+
+// Why an autopilot press went nowhere, by Autopilot.availability reason.
+const refusals = {
+  'no-objective': 'Pick a run on the map',
+  'at-objective': 'Already here · Pick another run on the map',
+}
+
+// Takeoff prompts on the pad, then a timed lesson after a first takeoff from
+// base. `time` is null when no lesson runs.
+export function flightLesson(contact, time, { touch, sticks, swap }) {
+  if (contact.parked)
+    return touch
+      ? 'Push Lift up or tap Auto'
+      : sticks
+        ? 'Left stick up · Lift off · X · Autopilot'
+        : 'Hold W to lift off · T · Autopilot'
+  if (time === null) return
+  const left = touch && swap ? 'Right' : 'Left'
+  const right = left === 'Left' ? 'Right' : 'Left'
+  if (time < 5) return sticks ? left + ' stick sideways · Turn' : 'A / D · Turn the nose'
+  if (time < 10) return sticks ? right + ' stick forward · Speed up' : '↑ / ↓ · Speed up or brake'
+  if (time < 15) return sticks ? right + ' stick sideways · Bank' : '← / → · Bank'
+  if (time < 20) return sticks ? left + ' stick down · Descend' : 'S · Descend'
+  if (time < 25) return touch ? 'Tap the map to pick a run' : sticks ? 'View · Map' : 'M · Map'
+  if (time < 30 && !touch) return sticks ? 'Y · Change view' : 'C · Change view'
+  if (contact.flight.canCruise) return touch ? 'Tap Cruise' : sticks ? 'B · Cruise' : 'Shift · Cruise'
 }
 
 function line(c, [x, y], [u, v], color, width = 2) {
@@ -116,7 +149,7 @@ function overlay(c, camera, view, contact, guide, display) {
   const turn = bearing - flight.heading,
     drift = flight.track - flight.heading
   const near = r.distance < 160 && flight.height < 160
-  const approachColor = r.nearest.id === site.id ? lime : r.nearest.role === 'pickup' ? cyan : 'white'
+  const approachColor = r.nearest.id === site?.id ? lime : r.nearest.role === 'pickup' ? cyan : 'white'
   const run = (id) => runNumber(courses.get(id)) + (completed?.has(id) ? '✓' : '')
   const occupied = [map, pause]
   function panel(x, y, width, height) {
@@ -161,24 +194,26 @@ function overlay(c, camera, view, contact, guide, display) {
   }
   const navWidth = Math.min(16 * font, navEnd - map.right - 12)
   const middle = clamp(w / 2, map.right + navWidth / 2 + 6, navEnd - navWidth / 2 - 6)
-  panel(middle, top, navWidth, row * 3 + 6)
+  if (site) {
+    panel(middle, top, navWidth, row * 3 + 6)
+    text(
+      '◎ ' + run(target) + ' ' + courses.get(target).name,
+      middle,
+      top + row * 0.5 + 3,
+      navWidth,
+      lime,
+      font + 3,
+    )
+    arrow(c, middle - navWidth / 2 + 15, top + row * 1.5 + 3, turn, lime, 9)
+    text(
+      distance(guide.distance) + '  ·  Bearing ' + compass(bearing, 3),
+      middle + 11,
+      top + row * 1.5 + 3,
+      navWidth - 25,
+    )
+  }
   text(
-    '◎ ' + run(target) + ' ' + courses.get(target).name,
-    middle,
-    top + row * 0.5 + 3,
-    navWidth,
-    lime,
-    font + 3,
-  )
-  arrow(c, middle - navWidth / 2 + 15, top + row * 1.5 + 3, turn, lime, 9)
-  text(
-    distance(guide.distance) + '  ·  Bearing ' + compass(bearing),
-    middle + 11,
-    top + row * 1.5 + 3,
-    navWidth - 25,
-  )
-  text(
-    'Nose ' + compass(flight.heading) + '  ·  Track ' + (r.speed ? compass(flight.track) : '—'),
+    'Nose ' + compass(flight.heading, 3) + '  ·  Track ' + (r.speed ? compass(flight.track, 3) : '—'),
     middle,
     top + row * 2.5 + 3,
     navWidth,
@@ -208,6 +243,7 @@ function overlay(c, camera, view, contact, guide, display) {
   }
   banner(cue, impact || (!contact.parked && r.correction) ? amber : lime)
   banner(status, warnings.length ? amber : cyan)
+  banner(display.autopilot.label, display.autopilot.color)
   if (!impact && !warnings.length && (!cue || contact.parked)) banner(display.lesson, 'white')
 
   const x = left + side / 2
@@ -296,7 +332,7 @@ function overlay(c, camera, view, contact, guide, display) {
     const label = (active ? '◎ ' : '○ ') + number + (names ? '  ' + p.name : '')
     return tag({ type: 'drop', xy: [p.x, p.z] }, label, active ? lime : 'white')
   }
-  if (!marker(site) && guide.distance > landingLimits.radius) {
+  if (site && !marker(site) && guide.distance > landingLimits.radius) {
     // Outside the frustum, behind a ridge or hidden by instruments. An aft
     // bearing keeps pointing aft even when the projected point is mirrored.
     const sign = Math.sin(turn) < 0 ? -1 : 1
@@ -390,6 +426,8 @@ export function flightGuidance(host, atlas, park) {
   const pause = button('flightPause', 'Pause flight')
   host.append(canvas, map, pause)
   let impact,
+    refusal,
+    refusing = 0,
     remaining = 0,
     refresh = 0,
     previous
@@ -397,7 +435,12 @@ export function flightGuidance(host, atlas, park) {
     map,
     pause,
     names: document.getElementById('mapNames'),
-    draw(camera, views, contact, { target, completed, names = true, event, dt = 1 / 60, lesson, drop }) {
+    draw(
+      camera,
+      views,
+      contact,
+      { target, completed, names = true, event, dt = 1 / 60, lesson, drop, autopilot, notice },
+    ) {
       const flight = contact.flight
       const guide = flightGuide(flight, target)
       const w = canvas.clientWidth,
@@ -421,9 +464,17 @@ export function flightGuidance(host, atlas, park) {
       }
       remaining -= dt
       if (remaining <= 0) impact = null
+      // An autopilot press with nowhere to go says why for a few seconds.
+      if (notice) {
+        refusal = refusals[notice]
+        refusing = 3
+      }
+      refusing -= dt
+      if (refusing <= 0) refusal = null
+      const active = autopilot?.isActive
       refresh -= dt
       if (refresh <= 0 || target !== previous) {
-        atlas.followFlight(mini, flight, target, completed)
+        atlas.followFlight(mini, flight, target, completed, active ? autopilot.route.points : null)
         refresh = 0.1
         previous = target
       }
@@ -433,6 +484,9 @@ export function flightGuidance(host, atlas, park) {
         names,
         impact,
         lesson,
+        autopilot: active
+          ? { label: autopilotStatus(autopilot), color: lime }
+          : { label: refusal, color: amber },
         park,
         places: atlas.places,
         map: map.getBoundingClientRect(),

@@ -16,15 +16,23 @@ function mount(t, width = 760, height = 640) {
   const arrows = [],
     circles = [],
     labels = [],
-    segments = []
-  let start, origin, project
+    segments = [],
+    strokes = []
+  let start, origin, project, path
   const pen = {
+    beginPath() {
+      path = []
+    },
     moveTo(x, y) {
       start = [x, y]
     },
     lineTo(x, y) {
       if (start) segments.push([...start, x, y])
       start = null
+      path?.push([x, y])
+    },
+    stroke() {
+      strokes.push({ color: this.strokeStyle, width: this.lineWidth, path: [...path] })
     },
     translate(x, y) {
       origin = [x, y]
@@ -82,7 +90,7 @@ function mount(t, width = 760, height = 640) {
   })
   const flight = new Flight({}, { ...base, heading: 0, vx: 5, y: 1500 })
   const xy = (point) => project(point.x, point.z)
-  return { atlas, flight, arrows, circles, labels, segments, xy, $ }
+  return { atlas, flight, arrows, circles, labels, segments, strokes, xy, $ }
 }
 
 test('compass uses the physical site in horizontal metres after any detour', () => {
@@ -239,6 +247,30 @@ test('live mini-map distinguishes heading, sideways track and an off-screen dest
   atlas.followFlight(canvas, flight, target)
   assert.deepEqual(arrows, [[90, 60, 0]])
   assert.ok(labels.includes('01') && labels.includes('02'))
+})
+
+test('the flight map and mini-map draw a planned route from points, over a dark outline', (t) => {
+  const { atlas, flight, strokes, xy, $ } = mount(t)
+  const points = [
+    { x: base.x, z: base.z },
+    { x: base.x + 1000, z: base.z - 500 },
+    { x: base.x + 3000, z: base.z - 800 },
+  ]
+  const planned = () => strokes.filter((s) => s.width === 2.5)
+  function assertDrawn() {
+    const k = strokes.indexOf(planned().at(-1))
+    const expected = points.map(xy)
+    assert.deepEqual(strokes[k], { color: '#ddff31', width: 2.5, path: expected })
+    assert.deepEqual(strokes[k - 1], { color: '#04172b', width: 5, path: expected })
+  }
+  atlas.openFlight({ flight, target })
+  atlas.followFlight($('mini'), flight, target)
+  assert.deepEqual(planned(), [])
+  atlas.openFlight({ flight, target, path: points })
+  assertDrawn()
+  atlas.close()
+  atlas.followFlight($('mini'), flight, target, undefined, points)
+  assertDrawn()
 })
 
 test('tour maps follow the earned descent without changing the Quick Run selection', (t) => {
