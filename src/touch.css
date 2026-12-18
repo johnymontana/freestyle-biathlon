@@ -698,3 +698,43 @@
     font-size: 23px;
   }
 }
+
+/* The centre buttons stay clear of both stick circles when hands swap. */
+.grips.flightGrips {
+  display: none;
+  height: auto;
+  align-items: center;
+  justify-content: space-between;
+}
+.flightGrips.swapped {
+  flex-direction: row-reverse;
+}
+.flightGrips button {
+  pointer-events: auto;
+}
+.flightGrips .stick i {
+  display: grid;
+  place-items: center;
+  color: var(--navy);
+  font-style: normal;
+}
+.flightGrips > div {
+  display: grid;
+  gap: 6px;
+}
+.flightGrips > div button {
+  width: min(84px, 28vw);
+  min-height: 44px;
+  border-radius: 12px;
+  font-size: clamp(13px, 2vmin, 16px);
+}
+.flightGrips > div button:active,
+.flightGrips .stick:active i {
+  background: var(--acid);
+  color: var(--navy);
+}
+@media (pointer: coarse), (max-width: 680px) {
+  .grips.flightGrips {
+    display: flex;
+  }
+}
