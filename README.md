@@ -2,7 +2,7 @@
 
 A single-player freestyle skiing and biathlon game set in Montana’s Glacier National Park. Link tricks on the way down, pick a line through the trees, then steady your aim at two five-target ranges. Play in a browser with touch controls, a keyboard and mouse, or a standard gamepad.
 
-[Quick start](#quick-start) · [Player guide](docs/gameplay.md) · [Course profiles](docs/gameplay.md#explore-the-terrain) · [Skier model](#skier-model) · [Deploy to Vercel](#deploy-to-vercel) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [Player guide](docs/gameplay.md) · [Course profiles](docs/gameplay.md#explore-the-terrain) · [3D models](#3d-models) · [Deploy to Vercel](#deploy-to-vercel) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
 
 ![Glacier Rush title screen with Many Glacier selected](docs/screenshots/title.jpg)
 
@@ -68,11 +68,23 @@ See the [player guide](docs/gameplay.md) for touch controls, scoring, Glacier Ra
 
 Serve the complete `dist/` directory from a static host, including under a subdirectory. For offline play, open the standalone HTML file directly. Both builds include the license and third-party credits.
 
-## Skier model
+## 3D models
+
+### Skier model
 
 Run `pnpm dev` and open [the skier viewer](http://127.0.0.1:5173/scripts/skier.html) on Vite’s port. Drag to orbit and scrub a turn, trick or landing. Watch the jacket fold at the waist, the trousers gather at the knees and the skis flex under load. The viewer uses the same model, materials and pose solver as the game.
 
 Both builds use the checked-in [skier.glb](src/assets/models/skier.glb). Blender is only needed for authoring. The [Blender guide](docs/blender.md) shows how to generate the editable scene, change the skier and equipment, then export and test the result in Three.js.
+
+### Wildlife and forest
+
+![Two gray wolves among snow-covered conifers](docs/images/wildlife-after.jpg)
+
+*Blender render of the wolf pack and winter vegetation. [Compare the models before and after conversion](docs/blender.md#wildlife-and-forest).*
+
+Open the [wildlife and forest viewer](http://127.0.0.1:5173/scripts/nature.html) on the same dev server. Choose any of the 11 animal species or 10 plants. Press **Play** to watch a stride, wingbeat or gust of wind. Try all four wolf coats, or compare the near and middle versions of a tree.
+
+The [wildlife](src/assets/models/wildlife.glb) and [forest](src/assets/models/forest.glb) libraries are compressed Blender exports. Three.js places each foot on the terrain and animates branches across thousands of instances. See [editing animals and trees](docs/blender.md#wildlife-and-forest) to make changes.
 
 ## Deploy to Vercel
 
@@ -82,7 +94,7 @@ Both builds use the checked-in [skier.glb](src/assets/models/skier.glb). Blender
 
 For a CLI preview, run `pnpm dlx vercel` from the project root and select the existing project if prompted. Run `pnpm dlx vercel --prod` when ready to publish. The [upload rules](.vercelignore) exclude local builds, recordings, source rasters and caches.
 
-Course links use the root page with a query parameter. Keep missing assets as 404s. Only content-hashed files in `/assets/` receive the one-year cache policy. [The build check](scripts/check-dist.mjs) verifies the asset names, packaged terrain and skier model. Personal bests and audio preferences stay in browser storage on each origin, so localhost, preview URLs and the production domain have separate records.
+Course links use the root page with a query parameter. Keep missing assets as 404s. Only content-hashed files in `/assets/` receive the one-year cache policy. [The build check](scripts/check-dist.mjs) verifies the asset names, packaged terrain and all three model files. Personal bests and audio preferences stay in browser storage on each origin, so localhost, preview URLs and the production domain have separate records.
 
 ## Architecture
 
@@ -95,7 +107,7 @@ flowchart LR
   Course --> Race[Race simulation]
   Input[Keyboard, mouse and touch] --> Race
   Course --> World[Three.js world]
-  Blender[Blender authoring] --> GLB[skier.glb] --> World
+  Blender[Blender authoring] --> GLB[Skier, wildlife and forest GLBs] --> World
   Race --> World
   Race --> Audio[Web Audio]
   Race --> Tape[Replay tape]
@@ -110,6 +122,7 @@ flowchart LR
 | Geography | [terrain.js](src/terrain.js) decodes the elevation grid. [geo.js](src/geo.js) samples each route. The [atlas](src/atlas.js) and [survey](src/survey.js) share this geography. |
 | Simulation | [race.js](src/race.js) owns progression, scoring and shooting. [snowpack.js](src/snowpack.js) and [ski-contact.js](src/ski-contact.js) model the backcountry surface and its effect on the skier. |
 | Rendering | [world.js](src/world.js) draws the course, terrain, [weather](src/weather.js) and wildlife. [motion.js](src/motion.js) solves the skier’s pose. [rider.js](src/rider.js) applies it to the [Blender rig](docs/blender.md) and [tailoring.js](src/tailoring.js) adds fabric detail and reflections. |
+| Wildlife and forest | [nature.js](src/nature.js) creates independent animals from the Blender library. [gait.js](src/gait.js) bends legs and tails. [flora.js](src/flora.js) supplies shared plant meshes to [forest.js](src/forest.js) for instancing. See [ADR 0021](docs/adr/ADR/0021.md). |
 | Replay and sound | [replay.js](src/replay.js) samples the run for playback with [independent cameras](src/replay-camera.js). [audio.js](src/audio.js) mixes music, ski sounds and announcer cues. |
 
 The [architecture decision records](docs/adr/) explain these choices. Read them on GitHub or follow [AGENTS.md](AGENTS.md) to query the Markdown vault with Relate.

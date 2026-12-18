@@ -5,7 +5,10 @@ import { readFileSync } from 'node:fs'
 import { unpack, cover } from '../src/terrain.js'
 import { lines, makeCourse } from '../src/geo.js'
 import { population, distantStands, forestGap, species, habitat, forestTypes } from '../src/botany.js'
-import { plantGeometry } from '../src/flora.js'
+import { plantLibrary } from '../src/flora.js'
+import { library } from './nature.js'
+
+const plantGeometry = plantLibrary(await library('forest'))
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
 const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength))
@@ -60,32 +63,35 @@ test('the DEM selects open alpine scrub and taller valley forests with repeatabl
 
 test('plant meshes have stationary roots, flexible tips and intact branch and snow surfaces', () => {
   for (const type of Object.keys(species)) {
-    for (const detail of [true, false]) {
-      const geo = plantGeometry(type, 1, detail)
-      const { position, uv, flex } = geo.attributes
-      for (const attr of Object.values(geo.attributes)) {
-        assert.equal(attr.count, position.count)
-        assert.ok(attr.array.every(Number.isFinite))
-      }
-      assert.ok(geo.index.array.every((i) => i < position.count))
-      let root = false,
-        tip = false,
-        snow = false,
-        needles = false
-      for (let i = 0; i < position.count; i++) {
-        if (position.getY(i) <= 0) {
-          root = true
-          assert.equal(flex.getX(i), 0)
-          assert.equal(flex.getY(i), 0)
+    for (const variant of [0, 1])
+      for (const detail of [true, false]) {
+        const geo = plantGeometry(type, variant, detail)
+        assert.equal(geo, plantGeometry(type, variant, detail))
+        assert.notEqual(geo, plantGeometry(type, 1 - variant, detail))
+        const { position, uv, flex } = geo.attributes
+        for (const attr of Object.values(geo.attributes)) {
+          assert.equal(attr.count, position.count)
+          assert.ok(attr.array.every(Number.isFinite))
         }
-        if (flex.getX(i) > 0.3) tip = true
-        if (uv.getY(i) < -1.5) snow = true
-        if (uv.getY(i) > 0) needles = true
+        assert.ok(geo.index.array.every((i) => i < position.count))
+        let root = false,
+          tip = false,
+          snow = false,
+          needles = false
+        for (let i = 0; i < position.count; i++) {
+          if (position.getY(i) <= 0) {
+            root = true
+            assert.equal(flex.getX(i), 0)
+            assert.equal(flex.getY(i), 0)
+          }
+          if (flex.getX(i) > 0.3) tip = true
+          if (uv.getY(i) < -1.5) snow = true
+          if (uv.getY(i) > 0) needles = true
+        }
+        assert.ok(root && tip, type)
+        assert.equal(needles, !['larch', 'maple', 'sedge'].includes(type))
+        if (detail && (needles || type === 'larch')) assert.ok(snow, type)
+        geo.dispose()
       }
-      assert.ok(root && tip, type)
-      assert.equal(needles, !['larch', 'maple', 'sedge'].includes(type))
-      if (detail && (needles || type === 'larch')) assert.ok(snow, type)
-      geo.dispose()
-    }
   }
 })

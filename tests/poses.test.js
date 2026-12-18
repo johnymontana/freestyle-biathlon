@@ -1,12 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { skier } from '../src/rider.js'
-import { wildlife } from '../src/models.js'
+import { wildlifeLibrary } from '../src/nature.js'
+import { library } from './nature.js'
 import { species, raptors } from '../src/wildlife.js'
 import { Vector3, Vector4 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { readFile } from 'node:fs/promises'
 import { moves, flight } from '../src/freestyle.js'
+
+const wildlife = wildlifeLibrary(await library('wildlife'))
 
 function checkModel(root) {
   root.updateMatrixWorld(true)
@@ -163,14 +166,46 @@ test('skinned skis stay on the bindings, bend under pressure and reset on seek',
   assert.ok(Math.abs(left[tip].y - right[tip].y) > 0.001)
   assert.deepEqual(sample(-1), left)
 })
-test('each winter species has a valid animated gait in world space', () => {
-  for (const name of species) {
+
+test('the visible Blender legs reach their moving paws and hooves', () => {
+  for (const name of [...species, 'Mountain goat']) {
     const animal = wildlife(name)
     for (const time of [0, 0.25, 0.5, 0.75]) {
       animal.walk(time)
       checkModel(animal.root)
+      for (const { front, side, foot } of animal.legs) {
+        const part = 'leg' + (front ? 'Front' : 'Back') + (side === -1 ? 'L' : 'R')
+        const skin = animal.root.getObjectByProperty('name', animal.root.name + '_' + part)
+        const { position } = skin.geometry.attributes
+        const n = skin.userData.segments
+        // Average the last ring, leaving out the duplicate seam vertex.
+        const center = new Vector3()
+        for (let i = position.count - n - 1; i < position.count - 1; i++) {
+          center.add(new Vector3().fromBufferAttribute(position, i))
+        }
+        center.divideScalar(n)
+        assert.ok(center.distanceTo(foot.position) < 0.06, skin.name + ' detached from foot')
+      }
     }
   }
+})
+
+test('pack coats vary and posing a guide actor leaves the race mesh untouched', () => {
+  const colors = new Set()
+  for (let variant = 0; variant < 4; variant++) {
+    const wolf = wildlife('Gray wolf', variant)
+    const flank = wolf.root.getObjectByName(wolf.root.name + '_flank')
+    colors.add(flank.geometry.attributes.color.getX(0))
+    assert.ok(flank.material.bumpMap)
+  }
+  assert.equal(colors.size, 4)
+  const live = wildlife('Gray wolf'),
+    guide = wildlife('Gray wolf')
+  const skin = (actor) => actor.root.getObjectByName('Graywolf_legFrontR').geometry.attributes.position.array
+  const before = skin(live).slice()
+  guide.walk(0.4)
+  assert.notDeepEqual(skin(guide), before)
+  assert.deepEqual(skin(live), before)
 })
 
 test('flight feathers follow articulated shoulders and wrists through a full wingbeat', () => {

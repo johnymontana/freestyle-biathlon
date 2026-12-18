@@ -3,7 +3,10 @@ import { ledge, poseClimber, climbLength } from '../src/outcrops.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { species, crossing, animals, flybys, soar, raptors, formPack, packDistance } from '../src/wildlife.js'
-import { wildlife } from '../src/models.js'
+import { wildlifeLibrary } from '../src/nature.js'
+import { library } from './nature.js'
+
+const wildlife = wildlifeLibrary(await library('wildlife'))
 
 const visitor = (name, side = 1) => ({ species: name, side, offset: 0, clock: 0, walk: 1 })
 const skier = (speed, x = 0) => ({ speed, x, lateral: x, v: 0 })

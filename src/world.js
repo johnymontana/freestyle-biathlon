@@ -1,5 +1,4 @@
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import skierUrl from './assets/models/skier.glb?url'
 import { materials, stoneMaterial, snowMaterial, contactMap } from './materials.js'
 import { landscape } from './mountains.js'
@@ -19,7 +18,10 @@ import { skier } from './rider.js'
 import { rampRise } from './freestyle.js'
 import { ledge, nearCrag, poseClimber } from './outcrops.js'
 import { demonstration, showBehavior } from './wildlife-view.js'
-import { wildlife } from './models.js'
+import { natureLoader, wildlifeLibrary } from './nature.js'
+import { plantLibrary } from './flora.js'
+import wildlifeUrl from './assets/models/wildlife.glb?url'
+import forestUrl from './assets/models/forest.glb?url'
 import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
 import { targetX } from './race.js'
@@ -500,7 +502,7 @@ function jumpPaint(woods, assets) {
   return snowMaterial(assets, map)
 }
 
-function props(scene, race, contact, assets) {
+function props(scene, race, contact, assets, wildlife) {
   const frame = surface(navy),
     glow = new T.MeshBasicMaterial({ color: lime }),
     tangerine = new T.MeshBasicMaterial({ color: orange })
@@ -997,10 +999,13 @@ export class World {
     this.camera.updateProjectionMatrix()
   }
   async load(race) {
-    const [[sky, needles, stands], assets, model] = await Promise.all([
+    const loader = natureLoader()
+    const [[sky, needles, stands], assets, model, plants, animals] = await Promise.all([
       this.textures,
       materials(race.course.region),
-      new GLTFLoader().loadAsync(skierUrl),
+      loader.loadAsync(skierUrl),
+      loader.loadAsync(forestUrl),
+      loader.loadAsync(wildlifeUrl),
     ])
     this.dispose()
     this.assets = assets
@@ -1027,7 +1032,7 @@ export class World {
       scene,
       race.course,
       randomFrom(11 + race.course.seed),
-      { needles, stands, air: assets.air },
+      { needles, stands, air: assets.air, plantGeometry: plantLibrary(plants.scene) },
       assets,
       raceObjects,
       race.items,
@@ -1038,7 +1043,8 @@ export class World {
     this.detail = terrain.detail
     this.contact = terrain.contact
     this.woodland = terrain.woodland
-    this.props = props(raceObjects, race, this.contact, assets)
+    this.wildlife = wildlifeLibrary(animals.scene)
+    this.props = props(raceObjects, race, this.contact, assets, this.wildlife)
     this.powder = powder(raceObjects, this.player)
     this.stands = scene.children.filter((m) => m.userData.stand)
     this.rocks = scene.children.filter((m) => m.userData.station != null)
@@ -1050,7 +1056,7 @@ export class World {
     releaseObjects(this.scene)
     this.specimen = null
     this.assets = this.detail = this.scene = this.woodland = this.contact = this.raceObjects = null
-    this.player = this.props = this.powder = this.sky = this.race = null
+    this.wildlife = this.player = this.props = this.powder = this.sky = this.race = null
     this.air = this.flurry = this.fill = this.rim = null
     this.rocks = this.stands = []
   }
@@ -1124,7 +1130,7 @@ export class World {
     if (this.specimen?.name !== name || this.specimen.playing !== playing) {
       this.clearAnimal()
       const anchor = group(scene, p)
-      const model = wildlife(name)
+      const model = this.wildlife(name)
       anchor.add(model.root)
       const hit = this.contact(d, anchor.position)
       const n = hit?.normal?.normalize() ?? hit?.face.normal ?? up
@@ -1164,7 +1170,9 @@ export class World {
         model,
         ground,
         playing,
-        demo: playing ? demonstration(view, anchor, model, this.assets, canvasMap, snowPoint) : null,
+        demo: playing
+          ? demonstration(view, anchor, model, this.assets, canvasMap, snowPoint, this.wildlife)
+          : null,
       }
     }
     const { anchor, model, ground } = this.specimen

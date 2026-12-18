@@ -1,7 +1,6 @@
 import { nearCrag } from './outcrops.js'
 import * as T from 'three'
 import { population, forestTypes, distantStands, species } from './botany.js'
-import { plantGeometry } from './flora.js'
 import { branches, distant } from './woodland-material.js'
 
 function silhouette() {
@@ -99,7 +98,7 @@ export function forest(scene, course, textures, contact, ground, climbs = []) {
   }
   for (const form of forms.values()) {
     for (const level of ['near', 'middle']) {
-      const geo = plantGeometry(form.type, form.variant, level === 'near')
+      const geo = textures.plantGeometry(form.type, form.variant, level === 'near')
       form[level] = batch(scene, geo, material, form.count, depth)
       meshes.push(form[level])
     }

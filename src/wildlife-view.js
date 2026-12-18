@@ -2,12 +2,11 @@
 // separate actors. No changes to race time, encounters or the player's line.
 import * as T from 'three'
 import { tracks } from './tracks.js'
-import { wildlife } from './models.js'
 import { formPack, crossing } from './wildlife.js'
 import { stoneMaterial } from './materials.js'
 import { ledge, poseClimber, ascend } from './outcrops.js'
 
-export function demonstration(view, anchor, model, assets, canvasMap, snowPoint) {
+export function demonstration(view, anchor, model, assets, canvasMap, snowPoint, wildlife) {
   if (view.name === 'Mountain goat') {
     const route = { grade: 0.689, seed: 3.6, clock: 0, travel: 0, side: 1, alert: 0, d: 96, leg: 0 }
     const { surface, height } = ledge(route)

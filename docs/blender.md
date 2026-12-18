@@ -1,4 +1,8 @@
-# Edit the skier in Blender
+# Edit game models in Blender
+
+[Skier](#skier) · [Wildlife and forest](#wildlife-and-forest) · [Asset sources](assets.md)
+
+## Skier
 
 The skier, clothing, pack, rifle, poles, boots, bindings and skis share one Blender scene. The game reads [skier.glb](../src/assets/models/skier.glb) through Three.js. To see it without Blender, follow the [quick start](../README.md#quick-start) and open `/scripts/skier.html` on the Vite dev server.
 
@@ -102,6 +106,65 @@ pnpm dev
 3. For a repeatable change, transfer the final edits to [skier.py](../scripts/skier.py). Start with the colour constants and `construct()` for finishes, `jacket()` and `limb()` for tailoring, or `helmet()`, `pack()`, `hands()`, `boots()` and `blade()` for equipment. Regenerate without `--source` and compare the same pose. A hand-edited export alone cannot restore your changes on the next rebuild.
 4. Run the [full checks](../CONTRIBUTING.md#develop-locally). The web build checks the hashed GLB against the source file. The standalone build checks the embedded bytes. Include the generator, regenerated GLB and any matching runtime or test changes in the PR.
 
-## Other models
+## Wildlife and forest
 
-Trees and animals are still procedural. Edit tree geometry in [flora.js](../src/flora.js) and see [winter vegetation](../ART.md#winter-vegetation) for the distant tree atlas. Start with [models.js](../src/models.js) and [winter wildlife](../ART.md#winter-wildlife) for animals. A future Blender asset needs its own export and tests for its existing behaviour, such as planted paws or wind moving the tips of branches.
+| Previous Three.js geometry | Blender models |
+| --- | --- |
+| ![Original gray wolves and winter trees](images/wildlife-before.jpg) | ![Gray wolves and winter trees after Blender sculpting and painting](images/wildlife-after.jpg) |
+
+*Both Blender renders use the same poses, camera and lighting. Compare the front wolf’s shoulders, back and coat. Use the Three.js viewer to check motion and in-game shading.*
+
+Open `/scripts/nature.html` on the `pnpm dev` server to inspect the game assets. Select a species, drag to orbit, scroll to zoom and press **Play**. Try the four wolf coats, the eagle wingbeat and the two detail levels of a tree. The [viewer](../scripts/nature.html) uses the game’s pose code, fur, needle textures and wind.
+
+### Generate the editable libraries
+
+Use Node.js and pnpm from the [quick start](../README.md#quick-start) and Blender 4.5.4. Install the optional mesh compressor once from the project root. It lives in the ignored asset cache. Normal builds already have the decoder through Three.js.
+
+```sh
+npm install --prefix .cache-assets/tools --no-audit --no-fund --ignore-scripts gltfpack@0.25.0
+```
+
+**Back up any working scenes and exports before regenerating.** This command replaces both rows in the table below. Use [the saved scene workflow](#export-one-library) when you already have an edited copy.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python scripts/nature.py --
+```
+
+If you installed [Blender’s Python module](#optional-python-workflow), the equivalent is `.cache-assets/blender/bin/python scripts/nature.py`. Both commands invoke Node. Make sure `node` is on your shell’s search path.
+
+| Open in Blender | Contents | Used by the game |
+| --- | --- | --- |
+| `.cache-assets/wildlife.blend` | Eleven species, including both eagles and four individual gray wolves | [wildlife.glb](../src/assets/models/wildlife.glb) |
+| `.cache-assets/forest.blend` | Seven tree forms and three ground-cover plants, each with two variants and two detail levels | [forest.glb](../src/assets/models/forest.glb) |
+
+Open a scene and use **File → Save As** to create `.cache-assets/wildlife-work.blend` or `.cache-assets/forest-work.blend`. Keep a backup outside the cache. The Outliner groups the specimens into collections. Select a mesh and use **View → Frame Selected** to inspect it. Enable **Show Overlays** for editing. The specimens are laid out side by side for convenience. The exporter centres their roots for the game.
+
+### Edit an animal
+
+1. Expand `Graywolf` and select `Graywolf_flank`. In **Object Data Properties → Color Attributes**, select `Pigment` and use **Vertex Paint** to lighten the shoulder. The surface colour also feeds the guard hairs generated in Three.js. A custom `groom` property stores the growth direction, density, length and roughness. The full coat appears in the game viewer.
+2. To change the shape of a leg, select `Graywolf_legFrontL`. In **Edit Mode**, use proportional editing to move the existing vertices. Keep the last ring aligned with the paw. Check both **Rest** and **Walk** after exporting.
+3. Keep the named pivots and their parenting. The body, neck, ears, jaws, feet and wings use object transforms. The leg and long tail meshes bend along the game’s joint paths. Preserve `part`, `species`, `variant`, `bind` and `segments` custom properties where present. The `Rings` UV layer identifies each column and row after compression. On meshes with this layer, keep topology, UVs and smooth shading intact. Remeshing, splitting vertices or unwrapping the grid breaks the gait.
+4. For rigid details such as antlers, edit the mesh in the appropriate head hierarchy. Use a `Pelt` material for surfaces that receive coat shading. Check eyes and hooves under both direct light and shadow.
+
+### Edit a tree
+
+1. Select `fir_0_near` under `fir` and switch to **Material Preview** for the packed needle sheet. Use the **Wood**, **Snow** and **Sprays** vertex groups to select surfaces where present. Move a branch together with its needles and snow in **Edit Mode**. Keep the trunk base at the origin and the model at its original scale. Height and width come from the habitat system.
+2. Paint `Pigment` for local colour. Keep the `Surface` UVs intact. They distinguish solid bark and snow from textured sprays. The second UV layer, `Wind`, encodes bend and flutter. In the exported file both components are zero at the roots. Blender displays the second component as one minus the exported value.
+3. Make corresponding silhouette changes on `fir_0_middle`. Repeat on variant `1` if appropriate. Keep each form a single mesh with the `Winter` material so nearby trees share one instanced draw per form and detail level. If the outline changes, [rebuild the distant atlas](../ART.md#winter-vegetation) after export.
+
+### Export one library
+
+Save the working scene in **Object Mode**. Keep its scene-level `library` property and remove extra reference meshes. Run the command matching the file you edited. The script reads the saved scene and replaces only the corresponding compressed GLB.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python scripts/nature.py -- --source .cache-assets/wildlife-work.blend
+blender --background --factory-startup --python-exit-code 1 --python scripts/nature.py -- --source .cache-assets/forest-work.blend
+```
+
+With the Python module, use `.cache-assets/blender/bin/python scripts/nature.py --source .cache-assets/wildlife-work.blend` or substitute the forest path. Reload the viewer. Check paws against the ground, both wings, and stationary tree roots when the crown moves. Then check **Pause → Wildlife guide** and **Pause → Forest guide** in a run.
+
+```sh
+node --test tests/forest.test.js tests/wildlife.test.js tests/poses.test.js tests/replay.test.js
+```
+
+For a reproducible change, update the [original profiles](../scripts/nature/), [Blender sculpt and export steps](../scripts/nature.py) or both. The generator uses the game’s stance to prepare the initial meshes, then Blender shapes and paints them. The raw intermediate GLBs in `.cache-assets/nature/` are temporary. Regenerate, compare against the hand edit and include the recipes and compressed files in the PR. See [ADR 0021](adr/ADR/0021.md) for the runtime design.

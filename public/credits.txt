@@ -42,11 +42,12 @@ GLAC_Trails_2019, GLAC_Boundary_2019, GlacierLakes and GlacierPeaks
 https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/
 These race courses and ranges are fictional. For gameplay only.
 
-three
+three and the bundled meshoptimizer decoder
 
 The MIT License
 
 Copyright © 2010-2025 three.js authors
+Copyright (C) 2016-2024, by Arseny Kapoulkine (arseny.kapoulkine@gmail.com)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

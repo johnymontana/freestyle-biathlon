@@ -2,11 +2,14 @@
 // then encode its PNG canvas with cwebp -q 91 -alpha_q 95.
 import * as T from 'three'
 import { forestTypes } from '../src/botany.js'
-import { plantGeometry } from '../src/flora.js'
+import { plantLibrary } from '../src/flora.js'
+import { natureLoader } from '../src/nature.js'
+import forestUrl from '../src/assets/models/forest.glb?url'
 import { branches } from '../src/woodland-material.js'
 import boughs from '../src/assets/art/boughs.webp'
 
 export async function bakeTrees() {
+  const plantGeometry = plantLibrary((await natureLoader().loadAsync(forestUrl)).scene)
   const texture = await new T.TextureLoader().loadAsync(boughs)
   texture.colorSpace = T.SRGBColorSpace
   const { material } = branches(texture, { value: 0 })

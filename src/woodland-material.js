@@ -67,9 +67,16 @@ function patch(shader, time, force) {
   shader.uniforms.breeze = time
   shader.vertexShader =
     wind +
-    shader.vertexShader
-      .replace('#include <begin_vertex>', deform)
-      .replace('#include <color_vertex>', `vColor=color*instanceColor.rrr;`)
+    shader.vertexShader.replace('#include <begin_vertex>', deform).replace(
+      '#include <color_vertex>',
+      `
+      #ifdef USE_COLOR_ALPHA
+        vColor = vec4(color.rgb * instanceColor.rrr, 1.);
+      #else
+        vColor = color * instanceColor.rrr;
+      #endif
+    `,
+    )
   shader.fragmentShader =
     'varying vec3 localP;\n' + shader.fragmentShader.replace('#include <map_fragment>', sampleSpray)
 }
@@ -130,7 +137,7 @@ export function branches(texture, time, force = { value: 1 }, air) {
           float needles=smoothstep(.019,.24,spray.g+.063*elev);
           float rim=smoothstep(.29,.91,elev+.114*sin(localP.y*145.+localP.z*61.));
           float coat=needles*rim*(vMapUv.y>.5?.73:.43);
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.79,.97)*vColor,coat);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.79,.97)*vColor.rgb,coat);
         } else if(vMapUv.y> -1.5) {
           // Fissured bark with long irregular furrows and short scales.
           vec2 p=localP.xz*vec2(937.,1163.)+localP.y*vec2(16.,-21.);
