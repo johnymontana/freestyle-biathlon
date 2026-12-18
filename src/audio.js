@@ -1,0 +1,298 @@
+import { Announcer, snowMix } from './radio.js'
+import cold from './assets/audio/cold-snap.mp3?url'
+import lift from './assets/audio/lift-off.mp3?url'
+import night from './assets/audio/night-line.mp3?url'
+import booth from './assets/audio/booth.mp3?url'
+import slope from './assets/audio/slope.mp3?url'
+import calls from './assets/audio/booth.json'
+import effects from './assets/audio/slope.json'
+
+export const tracks = [
+  { title: 'Cold Snap', style: 'Hip-hop', bpm: 104, url: cold },
+  { title: 'Lift Off', style: 'Bass house', bpm: 128, url: lift },
+  { title: 'Night Line', style: 'Trap', bpm: 146, url: night },
+]
+
+const defaults = { music: 68, effects: 82, voice: 88 }
+const storageKey = 'glacier-rush-mix'
+const notes = {
+  tick: [69],
+  go: [81],
+  score: [76, 83],
+  pass: [72, 79],
+  gem: [90, 93, 100],
+  lock: [84, 91],
+  fork: [64, 71, 78],
+  miss: [43],
+  range: [64, 71],
+  rush: [69, 76, 81, 83, 88],
+  sweep: [72, 76, 79, 84],
+  finish: [64, 67, 71, 76, 79, 83, 88],
+}
+
+export class Sound {
+  index = 0
+  muted = false
+  playing = false
+  mode = 'menu'
+  levels = { ...defaults }
+  announcer = new Announcer()
+  loops = {}
+  constructor() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey))
+      for (const key in defaults) {
+        const level = saved?.[key]
+        if (Number.isFinite(level) && level >= 0 && level <= 100) this.levels[key] = level
+      }
+    } catch {
+      /* Storage can be unavailable on file URLs. */
+    }
+  }
+  get name() {
+    return tracks[this.index].title
+  }
+  gain(to, value = 1) {
+    const node = this.ctx.createGain()
+    node.gain.value = value
+    node.connect(to)
+    return node
+  }
+  fade(param, value, seconds = 0.045) {
+    param.setTargetAtTime(value, this.ctx.currentTime, seconds)
+  }
+  init() {
+    if (!window.AudioContext) return
+    if (this.ctx) {
+      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {})
+      return
+    }
+    const c = (this.ctx = new AudioContext())
+    const compressor = c.createDynamicsCompressor()
+    compressor.threshold.value = -6
+    compressor.knee.value = 7
+    compressor.ratio.value = 10
+    compressor.attack.value = 0.003
+    compressor.release.value = 0.15
+    compressor.connect(c.destination)
+    this.master = this.gain(compressor, this.muted ? 0 : 0.94)
+    this.bus = {}
+    for (const key in defaults) this.bus[key] = this.gain(this.master, this.levels[key] / 100)
+    // Stream one song at a time. The small effect and voice banks stay in memory.
+    this.duck = this.gain(this.bus.music)
+    this.ambience = this.gain(this.duck)
+    this.filter = c.createBiquadFilter()
+    this.filter.type = 'lowpass'
+    this.filter.frequency.value = 18500
+    this.filter.Q.value = -0.5
+    this.filter.connect(this.ambience)
+    this.player = new Audio()
+    c.createMediaElementSource(this.player).connect(this.filter)
+    this.player.onended = () => {
+      if (this.playing) this.skip()
+    }
+    this.ready = Promise.all([this.load('slope', slope), this.load('booth', booth)])
+  }
+  async load(key, url) {
+    try {
+      const response = await fetch(url)
+      if (!response.ok) throw new Error(response.status)
+      this[key] = await this.ctx.decodeAudioData(await response.arrayBuffer())
+      if (key === 'slope') {
+        for (const name of ['wind', 'snow', 'edge', 'powder']) {
+          this.loops[name] = this.sample(name, 0, { loop: true })
+        }
+      }
+    } catch (error) {
+      console.warn('Could not load audio bank', key, error)
+    }
+  }
+  level(key, value) {
+    this.levels[key] = value
+    if (this.ctx) this.fade(this.bus[key].gain, value / 100, 0.015)
+    if (key === 'voice' && !value) this.stopVoice()
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(this.levels))
+    } catch {
+      /* Session only */
+    }
+  }
+  play(value = true, index = this.index) {
+    this.init()
+    if (!this.ctx) return
+    this.playing = value
+    if (index !== this.index || !this.player.src) {
+      this.index = index
+      this.player.src = tracks[index].url
+    }
+    if (value) {
+      this.player.play().catch((error) => {
+        if (error.name === 'AbortError' || this.index !== index) return
+        this.playing = false
+        this.onChange?.()
+        console.warn('Music playback unavailable', error)
+      })
+    } else this.player.pause()
+    this.onChange?.()
+  }
+  skip() {
+    this.play(true, (this.index + 1) % tracks.length)
+  }
+  mute() {
+    this.init()
+    this.muted = !this.muted
+    if (this.muted) this.stopVoice()
+    if (this.ctx) this.fade(this.master.gain, this.muted ? 0 : 0.94, 0.01)
+    this.onChange?.()
+  }
+  sample(name, volume, { pan = 0, rate = 1, delay = 0, loop = false, voice = false } = {}) {
+    const c = this.ctx
+    const buffer = voice ? this.booth : this.slope
+    if (!buffer) return
+    const [offset, length] = (voice ? calls : effects)[name]
+    const source = c.createBufferSource()
+    source.buffer = buffer
+    source.playbackRate.value = rate
+    const gain = this.gain(voice ? this.bus.voice : this.bus.effects, volume)
+    const stereo = c.createStereoPanner()
+    stereo.pan.value = pan
+    source.connect(stereo).connect(gain)
+    const t = c.currentTime + delay
+    if (loop) {
+      source.loop = true
+      source.loopStart = offset
+      source.loopEnd = offset + length
+      source.start(t, offset)
+    } else source.start(t, offset, length)
+    return { source, gain: gain.gain, pan: stereo.pan }
+  }
+  stopVoice() {
+    if (this.voice) {
+      this.fade(this.voice.gain, 0, 0.015)
+      this.voice.source.stop(this.ctx.currentTime + 0.09)
+      this.voice = null
+      this.fade(this.duck.gain, 1)
+    }
+    this.announcer.busy = 0
+  }
+  speak(event, race = {}) {
+    if (!this.booth || this.muted || !this.levels.voice) return
+    const key = this.announcer.cue(event, race, this.ctx.currentTime, calls)
+    if (!key) return
+    this.fade(this.duck.gain, 0.55, 0.028)
+    const voice = (this.voice = this.sample(key, 0.95, { voice: true, delay: 0.035 }))
+    voice.source.onended = () => {
+      if (this.voice !== voice) return
+      this.voice = null
+      this.fade(this.duck.gain, 1, 0.13)
+    }
+  }
+  begin() {
+    if (!this.ctx) return
+    this.stopVoice()
+    this.announcer.reset()
+    this.count = 0
+    this.edgeTime = this.pulse = 0
+    this.bigAir = null
+    this.mix('count')
+    const started = this.ctx.currentTime
+    this.ready.then(() => {
+      if (this.mode === 'count' && this.ctx.currentTime - started < 0.85) this.speak('start')
+    })
+  }
+  mix(mode, race, gusts = 0) {
+    if (!this.ctx) return
+    if (this.mode !== mode && ['pause', 'menu', 'mixer'].includes(mode)) this.stopVoice()
+    this.mode = mode
+    const now = this.ctx.currentTime
+    const range = mode === 'range'
+    const ski = mode === 'ski' || mode === 'replay' ? snowMix(race) : null
+    if (ski) ski.wind += 0.19 * gusts * gusts
+    const quiet = mode === 'pause' || range
+    const gain = range ? (race.steady ? 0.22 : 0.43) : mode === 'pause' ? 0.25 : 1
+    this.fade(this.ambience.gain, gain, 0.12)
+    const arc = ski?.arc ?? 0
+    this.fade(this.filter.frequency, quiet ? (race?.steady ? 470 : 1200) : 18500 * 0.2 ** arc, 0.07)
+    for (const [name, loop] of Object.entries(this.loops)) {
+      this.fade(loop.gain, ski?.[name] ?? 0, 0.052)
+      if (!ski) continue
+      const pitch =
+        name === 'wind'
+          ? 0.78 + ski.pace * 0.45 + arc * 0.15 + gusts * 0.13
+          : 0.65 + 0.63 * ski.pace + ski.pressure * 0.16
+      this.fade(loop.source.playbackRate, pitch, 0.1)
+      this.fade(loop.pan, ski.carve * (name === 'wind' ? -0.19 : 0.46))
+    }
+    if (this.muted || !race || mode === 'replay') return
+    if (mode === 'count' && this.count !== Math.ceil(race.count)) {
+      this.count = Math.ceil(race.count)
+      this.chime('tick')
+    }
+    if (range && race.steady && now > this.pulse) {
+      this.sample('pulse', 0.41)
+      this.pulse = now + 60 / race.bpm
+    }
+    if (!ski) return
+    if (race.air) {
+      // Give a queued lip trick first dibs on the microphone.
+      if (race.air.ramp && race.air.t > 0.38 && !race.air.rot.length && this.bigAir !== race.air) {
+        this.bigAir = race.air
+        this.speak('bigAir', race)
+      }
+    } else if (race.launchReady && race.approach && this.charged !== race.approach) {
+      this.charged = race.approach
+      this.sample('load', 0.31, { rate: 0.9 + ski.pace * 0.3 })
+    } else if (Math.abs(race.edgeChange) > 0.36 && now > this.edgeTime && ski.pace > 0.05) {
+      this.sample('cut', 0.19 + 0.29 * ski.pace, {
+        pan: 0.5 * Math.sign(race.edgeChange),
+        rate: 0.88 + ski.pace * 0.29,
+      })
+      this.edgeTime = now + 0.4
+    }
+  }
+  chime(type) {
+    notes[type]?.forEach((n, i) => {
+      const c = this.ctx
+      const t = c.currentTime + i * 0.064
+      const osc = c.createOscillator()
+      const amp = this.gain(this.bus.effects, 0)
+      osc.frequency.value = 440 * 2 ** ((n - 69) / 12)
+      amp.gain.setValueAtTime(0, t)
+      amp.gain.linearRampToValueAtTime(type === 'go' ? 0.32 : 0.165, t + 0.006)
+      amp.gain.exponentialRampToValueAtTime(0.0001, t + (type === 'tick' ? 0.21 : 0.51))
+      osc.connect(amp)
+      osc.start(t)
+      osc.stop(t + 0.52)
+    })
+  }
+  fx(type, race) {
+    if (!this.ctx || this.muted) return
+    this.chime(type)
+    if (type === 'jump') {
+      this.sample('pop', race.air.ramp ? 0.66 : 0.45, { rate: race.air.preload ? 0.84 : 1.09 })
+    } else if (type === 'trick') {
+      const { side, type: move } = race.air.rot.at(-1)
+      const sweep = this.sample('spin', move === 'grab' ? 0.24 : 0.47, {
+        rate: move === 'cork' ? 0.76 : 1.12,
+        pan: -0.7 * side,
+      })
+      sweep?.pan.linearRampToValueAtTime(0.7 * side, this.ctx.currentTime + 0.42)
+    } else if (type === 'land' || type === 'rush') {
+      const weight = Math.min(1, race.impact.speed / 18)
+      this.sample('land', 0.38 + weight * 0.44, { rate: 1.23 - 0.41 * weight, pan: race.impact.side * 0.27 })
+      if (race.impact.stomp && type !== 'rush') this.chime('lock')
+    } else if (type === 'boost') {
+      this.sample('boost', race.rush ? 0.61 : 0.48, { rate: race.rush ? 0.82 : 1 })
+    } else if (type === 'lock') this.sample('lock', 0.45)
+    else if (type === 'range') this.sample('cut', 0.6, { rate: 0.77 })
+    else if (type === 'shot' || type === 'hit') {
+      this.sample('shot', 0.61, { rate: 0.96 + Math.random() * 0.08 })
+      if (type === 'hit') {
+        const { i } = race.lastHit
+        this.sample('steel', 0.44, { delay: 0.077, pan: (i - 2) * 0.21, rate: 1 + i * 0.039 })
+        if (race.lastHit.bull && !race.targets.every(Boolean)) this.speak('bull', race)
+      }
+    }
+    if (type !== 'finish') this.speak(type, race)
+  }
+}

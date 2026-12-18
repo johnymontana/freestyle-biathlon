@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.bin binary
+*.jpg binary
+*.png binary
+*.webp binary
+*.mp3 binary
+*.woff2 binary
+src/assets/geo/trails.json -diff linguist-generated=true
+src/assets/audio/*.json linguist-generated=true

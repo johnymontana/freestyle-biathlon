@@ -1,0 +1,497 @@
+/* The world stays full bleed behind a two-row transport. */
+#replay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: linear-gradient(#03162d88, transparent 19%, transparent 70%, #021426a6);
+  --inset: clamp(14px, 3vw, 48px);
+  font: 700 16px/1 var(--head);
+}
+#replayOrbit {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+#replayOrbit:active {
+  cursor: grabbing;
+}
+.replayHeader,
+.replayCaption,
+#replayExit {
+  position: absolute;
+  top: var(--inset);
+}
+.replayHeader,
+.replayCaption {
+  pointer-events: none;
+  text-shadow: 0 2px 5px #04162dcc;
+}
+.replayHeader {
+  left: var(--inset);
+  text-transform: uppercase;
+}
+.replayBrand,
+#replayExit,
+#replayDock button,
+.replaySelect,
+.replayTimeline,
+.replayTools,
+.transport,
+#replayAngles,
+.momentHeading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.replayBrand {
+  gap: 8px;
+  font: 400 24px/1 var(--display);
+  transform: skew(-6deg);
+  letter-spacing: 0.02em;
+}
+.replayBrand svg {
+  color: var(--acid);
+  stroke-width: 2.55;
+}
+#replayCourse {
+  margin: 9px 0 0 2px;
+  color: var(--acid);
+  letter-spacing: 0.15em;
+  font-size: 14px;
+}
+#replayExit,
+#replayDock,
+#replayList,
+.replayCaption {
+  background: rgba(4, 22, 42, 0.91);
+  border: 1px solid #c8e6ff47;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 4px 24px #04183042;
+  border-radius: 14px;
+}
+#replayExit {
+  right: var(--inset);
+  gap: 12px;
+  font-size: 16px;
+  border-radius: 24px;
+  padding: 11px 17px;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+}
+#replayExit:hover {
+  background: #163856;
+}
+.replayCaption {
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 20px;
+  border-radius: 10px;
+  text-align: center;
+  text-transform: uppercase;
+}
+.replayCaption strong {
+  display: block;
+  font: 400 24px/1.1 var(--display);
+  transform: skew(-5deg);
+  letter-spacing: 0.025em;
+}
+.replayCaption span {
+  display: block;
+  color: var(--acid);
+  font-size: 14px;
+  letter-spacing: 0.09em;
+  margin-top: 7px;
+}
+#replayDock {
+  position: absolute;
+  width: min(962px, calc(100% - 2 * var(--inset)));
+  bottom: clamp(12px, 3vh, 42px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 20px 14px;
+}
+.replayTimeline {
+  gap: 16px;
+  font: 700 15px/1 var(--head);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.045em;
+}
+#replayTime {
+  color: var(--acid);
+}
+#replayEnd {
+  color: #b4d1e7;
+}
+.replayRail {
+  flex: 1;
+  position: relative;
+  height: 28px;
+  margin: 0 6px;
+}
+#replaySeek {
+  display: block;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  position: absolute;
+  inset: 0 -7px;
+  height: 100%;
+  width: calc(100% + 14px);
+  margin: 0;
+  background: linear-gradient(90deg, var(--acid) var(--played), #bbdaf559 var(--played)) no-repeat center/100%
+    4px;
+  touch-action: none;
+}
+#replaySeek::-webkit-slider-thumb {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  background: white;
+  border: 2px solid var(--navy);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #ffffffba;
+}
+#replaySeek::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  background: white;
+  border: 2px solid var(--navy);
+  border-radius: 50%;
+}
+#replayWindow {
+  position: absolute;
+  top: 6px;
+  height: 16px;
+  background: #ddff3129;
+  border-inline: 2px solid var(--acid);
+}
+
+#replayCues i {
+  position: absolute;
+  top: 1px;
+  transform: translateX(-50%);
+  width: 3px;
+  height: 6px;
+  border-radius: 2px;
+}
+#replay [data-kind='trick'],
+#replay [data-kind='trick'] i {
+  --cue: var(--acid);
+}
+#replay [data-kind='landing'],
+#replay [data-kind='landing'] i {
+  --cue: #ff8753;
+}
+#replay [data-kind='moguls'],
+#replay [data-kind='moguls'] i {
+  --cue: #52d9fe;
+}
+#replay [data-kind='range'],
+#replay [data-kind='range'] i {
+  --cue: #fff;
+}
+#replayCues i,
+#momentRows i {
+  background: var(--cue, #7da5bd);
+}
+.replayTools {
+  margin-top: 6px;
+  justify-content: space-between;
+  gap: 10px;
+}
+#replayDock button,
+.replaySelect {
+  height: 38px;
+  border-radius: 8px;
+  gap: 7px;
+  white-space: nowrap;
+}
+#replayDock button:hover,
+#replayDock button[aria-pressed='true'],
+#replayMoments[aria-expanded='true'],
+.replaySelect:hover {
+  background: #294766;
+}
+#replayDock button[aria-pressed='true'] {
+  color: var(--acid);
+}
+#replayDock button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+#replayDock button:focus-visible {
+  outline-offset: 0;
+}
+.transport {
+  gap: 4px;
+}
+.transport button,
+.momentHeading button {
+  width: 36px;
+  font-size: 17px;
+}
+#replayDock #replayPlay {
+  background: var(--acid);
+  color: #06182a;
+  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  margin: 0 4px;
+}
+#replayPlay svg {
+  fill: currentColor;
+}
+#replayMoments,
+.replaySelect,
+#replayAngles {
+  background: #829bb52b;
+}
+#replayMoments {
+  padding: 0 13px;
+}
+#replayAngles {
+  gap: 2px;
+  border-radius: 8px;
+}
+#replayAngles button {
+  padding: 0 clamp(10px, 1.1vw, 19px);
+}
+.replaySelect {
+  position: relative;
+}
+.replaySelect svg {
+  position: absolute;
+  right: 9px;
+  width: 15px;
+  pointer-events: none;
+}
+.replaySelect svg:first-child {
+  left: 11px;
+  width: 18px;
+}
+.replaySelect select {
+  appearance: none;
+  font: inherit;
+  color: inherit;
+  height: 100%;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 0 29px 0 14px;
+  min-width: 72px;
+}
+.replaySelect option {
+  background: var(--navy);
+  color: white;
+}
+#compactAngle {
+  display: none;
+}
+#compactAngle select {
+  padding-left: 38px;
+}
+#replayList {
+  position: absolute;
+  bottom: calc(100% + 9px);
+  left: 0;
+  width: min(325px, 100%);
+  overflow: hidden;
+  padding: 8px;
+}
+.momentHeading {
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--acid);
+  letter-spacing: 0.12em;
+  padding: 0 0 4px 10px;
+  justify-content: space-between;
+}
+#skipRange {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  margin-top: 7px;
+}
+#skipRange:hover {
+  color: var(--acid);
+}
+#momentKinds {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 6px;
+  background: #829bb52b;
+  border-radius: 7px;
+}
+#momentKinds button {
+  flex: 1;
+  font-size: 14px;
+  height: 34px;
+  padding: 0 5px;
+}
+#momentRows {
+  max-height: min(41vh, 340px);
+  overflow: auto;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+#momentRows button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0 12px;
+  border-bottom: 1px solid #d4ebff19;
+  gap: 10px;
+  height: 43px;
+}
+#momentRows i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+#momentRows time {
+  margin-left: auto;
+  color: #b5cce3;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+@media (max-width: 900px) {
+  #replayAngles {
+    display: none;
+  }
+  #compactAngle {
+    display: flex;
+  }
+  #replayDock {
+    padding: 9px 12px 11px;
+  }
+  .replayTools {
+    gap: 6px;
+  }
+}
+@media (max-width: 660px) {
+  #replayMoments span {
+    display: none;
+  }
+  #replayMoments {
+    padding: 0;
+    width: 37px;
+  }
+  .transport {
+    gap: 0;
+  }
+  .transport button {
+    width: 31px;
+    font-size: 15px;
+  }
+  #replayDock #replayPlay {
+    width: 35px;
+    height: 35px;
+    margin: 0 1px;
+  }
+  .replayBrand {
+    font-size: 19px;
+    gap: 5px;
+  }
+  #replayCourse {
+    font-size: 11px;
+  }
+  #replayExit {
+    padding: 9px 11px;
+    font-size: 14px;
+    gap: 5px;
+  }
+  .replayCaption {
+    top: auto;
+    bottom: calc(clamp(12px, 3vh, 42px) + 105px);
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 9px 12px;
+    white-space: nowrap;
+  }
+  .replayCaption strong {
+    font-size: 18px;
+  }
+  .replayCaption span {
+    margin: 0;
+    font-size: 12px;
+  }
+  .replayTimeline {
+    gap: 8px;
+    font-size: 13px;
+  }
+  #replayList {
+    width: 100%;
+  }
+  #replayDock {
+    width: calc(100% - 16px);
+    padding: 7px 9px 9px;
+  }
+  #compactAngle svg:first-child {
+    display: none;
+  }
+  .replaySelect select,
+  #compactAngle select {
+    font-size: 15px;
+    padding: 0 18px 0 7px;
+    min-width: 46px;
+  }
+  .replaySelect svg {
+    right: 4px;
+    width: 13px;
+  }
+  .replayTools {
+    gap: 3px;
+  }
+}
+@media (max-width: 380px) {
+  #replayStart {
+    display: none !important;
+  }
+  #replayExit span {
+    display: none;
+  }
+}
+@media (max-height: 540px) {
+  #replayDock {
+    bottom: 5px;
+    padding: 3px 10px 6px;
+  }
+  .replayTools {
+    margin-top: 0;
+  }
+  .replayCaption,
+  .replayHeader,
+  #replayExit {
+    top: 9px;
+    bottom: auto;
+  }
+  .replayCaption {
+    padding: 6px 11px;
+  }
+  .replayCaption strong,
+  .replayBrand {
+    font-size: 17px;
+  }
+  .replayCaption span,
+  #replayCourse {
+    font-size: 11px;
+    margin-top: 3px;
+  }
+  #momentRows {
+    max-height: min(41vh, 100vh - 205px);
+  }
+  #replayExit {
+    font-size: 14px;
+    padding: 7px 10px;
+  }
+}
+@media (max-width: 550px) {
+  #game nav:has(#watchReplay:not([hidden])) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    width: 86px;
+  }
+}

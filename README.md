@@ -1,0 +1,102 @@
+# Glacier Rush
+
+A single-player freestyle skiing and biathlon game set in Montana’s Glacier National Park. Link tricks on the way down, pick a line through the trees, then steady your aim at two five-target ranges. Play in a browser with a keyboard and mouse or touch controls.
+
+[Quick start](#quick-start) · [Player guide](docs/gameplay.md) · [Course profiles](docs/gameplay.md#explore-the-terrain) · [Deploy to Vercel](#deploy-to-vercel) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
+
+![Glacier Rush title screen with Many Glacier selected](docs/screenshots/title.jpg)
+
+## Quick start
+
+Use Node.js 22.12 or later, pnpm 10 and a browser with WebGL 2, Web Audio and `DecompressionStream`. All game assets ship in the repository. You can play without an account, API key or map service.
+
+```sh
+git clone https://github.com/johnymontana/freestyle-biathlon.git
+cd freestyle-biathlon
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open the URL Vite prints, usually [127.0.0.1:5173](http://127.0.0.1:5173/). Choose **Start run** for Logan Pass. Choose another course from the map or use its [permanent link](docs/gameplay.md#explore-the-terrain). Both `?run=13` and `?run=rising-wolf` open Rising Wolf.
+
+## On the mountain
+
+| Many Glacier · Carve through the gates | Hidden Lake · Scout a line in 3D |
+| --- | --- |
+| ![Chase camera following the skier into the first gate above Many Glacier](docs/screenshots/many-glacier.jpg) | ![Course, elevation profile and shooting ranges over Hidden Lake](docs/screenshots/hidden-lake.jpg) |
+| **Many Glacier · Shoot at the first range** | **Rising Wolf · Review a mogul section** |
+| ![Two targets hit and a bullseye bonus on the live range](docs/screenshots/target-range.jpg) | ![Side camera and highlight list in instant replay](docs/screenshots/rising-wolf-replay.jpg) |
+
+- **Scout 13 courses.** Explore a shaded relief map and 3D previews built from real elevation data. Runs 8–13 progress from short mogul fields to steep descents with powder, ice and tree wells.
+- **Build a combo.** Hold Space on approach to a jump, release at takeoff and tap Q, E and R in sequence. Tap Space again in the green landing window. Land three distinct tricks to trigger Rush.
+- **Watch the tree line.** Eleven species include gray wolves that cross in packs, mountain goats on rock ledges and eagles overhead. Give crossing animals room for a bonus.
+- **Settle in at the range.** Hit five targets with eight shots in 16 seconds. Hold Shift to steady your aim. A clean sweep earns 750 extra points.
+- **Watch it back.** Press I to review the last eight seconds at half speed or choose **Watch replay** at the finish. Loop a highlight, switch between five cameras and slow playback to ⅛×. The recording lives in memory for the current run.
+
+| Action | Keyboard and mouse |
+| --- | --- |
+| Carve, tuck, brake | A/D, W, S or arrow keys |
+| Jump, time a landing, boost | Space, Space again, hold Shift |
+| Air tricks | Q, E, R, F, Z, X, C, V |
+| Aim and shoot | Mouse and click, or arrows and Space |
+| Map, summit names, pause | M for map, N for names, P or Escape to pause |
+| Replay | I to enter or exit, H for highlights, 1–5 for cameras |
+
+See the [player guide](docs/gameplay.md) for touch controls, scoring, Glacier Radio, weather, wildlife and replay shortcuts. Personal bests and sound levels use browser storage when available. Existing scores carry over automatically in the same browser and site.
+
+**For gameplay only.** The park elevation and mapped landmarks are real. Courses, jumps, ranges, wildlife encounters and snow conditions are fictional. Never use the game for navigation.
+
+## Build and test
+
+| Command | Result |
+| --- | --- |
+| `pnpm test` | Run the Node.js test suite |
+| `pnpm format:check` | Check source formatting with Prettier |
+| `pnpm build` | Build a static site in `dist/` |
+| `pnpm preview` | Serve the most recent web build locally |
+| `pnpm offline` | Create `Glacier-Rush.html` in the project root |
+
+Serve the complete `dist/` directory from a static host, including under a subdirectory. For offline play, open the standalone HTML file directly. Both builds include the license and third-party credits.
+
+## Deploy to Vercel
+
+1. Push the project to GitHub. In [Vercel’s import screen](https://vercel.com/new), import [johnymontana/freestyle-biathlon](https://github.com/johnymontana/freestyle-biathlon) or your fork.
+2. Use the repository root and the **Vite** preset. [vercel.json](vercel.json) installs dependencies with `pnpm install --frozen-lockfile`, runs `pnpm build` and publishes `dist/`. The game needs no environment variables or external services.
+3. Deploy and open `/?run=13` and `/?run=rising-wolf` on the deployed domain. Both should select Rising Wolf. Open **Scout course**, start a run and check the terrain and sound. Confirm `/credits.txt` and `/LICENSE` are available.
+
+For a CLI preview, run `pnpm dlx vercel` from the project root and select the existing project if prompted. Run `pnpm dlx vercel --prod` when ready to publish. The [upload rules](.vercelignore) exclude local builds, recordings, source rasters and caches.
+
+Course links use the root page with a query parameter. Keep missing assets as 404s. Only content-hashed files in `/assets/` receive the one-year cache policy. [The build check](scripts/check-dist.mjs) verifies the asset names and packaged terrain. Personal bests and audio preferences stay in browser storage on each origin, so localhost, preview URLs and the production domain have separate records.
+
+## Architecture
+
+The browser runs the simulation, draws the mountain with Three.js and mixes sound with Web Audio. Vite bundles the game. The only server needed for development is Vite’s local server.
+
+```mermaid
+flowchart LR
+  Data[Elevation and land cover] --> Course[Terrain and courses]
+  Course --> Map[Atlas and 3D scout]
+  Course --> Race[Race simulation]
+  Input[Keyboard, mouse and touch] --> Race
+  Course --> World[Three.js world]
+  Race --> World
+  Race --> Audio[Web Audio]
+  Race --> Tape[Replay tape]
+  Tape --> World
+```
+
+| Area | Where to start |
+| --- | --- |
+| Browser | [main.js](src/main.js) handles input, menus, the HUD and animation frames. It splits elapsed time into steps of at most 1/90 s. |
+| Geography | [terrain.js](src/terrain.js) decodes the elevation grid. [geo.js](src/geo.js) samples each route. The [atlas](src/atlas.js) and [survey](src/survey.js) share this geography. |
+| Simulation | [race.js](src/race.js) owns progression, scoring and shooting. [snowpack.js](src/snowpack.js) and [ski-contact.js](src/ski-contact.js) model the backcountry surface and its effect on the skier. |
+| Rendering | [world.js](src/world.js) draws the course, terrain, [weather](src/weather.js) and wildlife. [motion.js](src/motion.js) solves the skier’s pose for the [rider model](src/rider.js). |
+| Replay and sound | [replay.js](src/replay.js) samples the run for playback with [independent cameras](src/replay-camera.js). [audio.js](src/audio.js) mixes music, ski sounds and announcer cues. |
+
+The [architecture decision records](docs/adr/) explain these choices. Read them on GitHub or follow [AGENTS.md](AGENTS.md) to query the Markdown vault with Relate.
+
+## Contributing and licensing
+
+Start with [Contributing](CONTRIBUTING.md) for checks and playtesting. See [Security](SECURITY.md) for private reporting.
+
+The original game code is licensed under [Apache 2.0](LICENSE). Third-party code, fonts, imagery and geographic data retain their respective terms. See the [credits and license texts](public/credits.txt), [data sources and rebuild instructions](docs/assets.md) and [art provenance](ART.md).

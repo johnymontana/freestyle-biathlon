@@ -1,0 +1,47 @@
+# Working on Glacier Rush
+
+This guide applies throughout [johnymontana/freestyle-biathlon](https://github.com/johnymontana/freestyle-biathlon). Start with the [README](README.md), [player guide](docs/gameplay.md) and [contribution guide](CONTRIBUTING.md).
+
+## Set up and verify
+
+Use Node.js 22.12+ and pnpm 10. Run `pnpm install --frozen-lockfile`, then `pnpm dev`. The Vite URL accepts permanent numbers (`?run=13`) and IDs (`?run=rising-wolf`). No API keys, Python, GIS tools or database are needed for normal builds.
+
+- Run `pnpm format:check`, `pnpm test`, `pnpm build` and `pnpm offline` before handing off changes. Use `node --test tests/replay.test.js` or another focused file while iterating.
+- For visible changes, try Logan Pass (`?run=1`) and Rising Wolf (`?run=13`). Check a carve, a jump, a landing, a range and replay. Verify the affected touch controls on a narrow viewport. Report what you tested and any gaps.
+- For packaging changes, preview `dist/` with `pnpm preview`. Open `Glacier-Rush.html` directly with the network disabled. Both builds must carry `LICENSE` and `public/credits.txt`.
+- For [Vercel](README.md#deploy-to-vercel), keep web build inputs in `.vercelignore`’s allowlist. The build checks the hashed assets and regional maps. Keep mutable files outside `dist/assets/` and local `.vercel/` settings out of Git. See [ADR 0016](docs/adr/ADR/0016.md).
+
+## Code boundaries
+
+- `src/main.js` owns browser events, modes and the render loop. Keep scoring, phase transitions and timing in `src/race.js`. Inject randomness for repeatable race tests.
+- `src/terrain.js` projects into local metres. East increases x and south increases z. `src/geo.js` and `src/descents.js` define routes. Each course has a permanent `id` and a permanent one-based `run` number. Never reuse either or derive them from list order. Keep `region` and `west` with the route. See [ADR 0015](docs/adr/ADR/0015.md) and extend [the compatibility tests](tests/course-identity.test.js) when adding courses.
+- `src/snowpack.js` supplies the surface to rendering and `src/ski-contact.js`. Check contact, joint reach and landing recovery in `src/motion.js` when changing snow or skier geometry.
+- `src/world.js` renders the scene. Preserve the ability to seek in `src/replay.js` without mutating race state, repeating scoring or re-rolling wildlife. Capture new pose inputs if replay needs them.
+- Keep game assets local. Import them through Vite so both builds work. Track the processed assets in `src/assets/`, including `geo/glacier.bin`, audio and cue sheets. See [asset regeneration](docs/assets.md) and [art provenance](ART.md). Keep source rasters, models, captures, caches and generated distributions out of Git. Update credits when adding third-party material.
+
+## Use the Relate ADR vault
+
+Read relevant [architecture decision records](docs/adr/README.md) before changing a shared contract, format, data pipeline or cross-cutting design. The Markdown is the source of truth for the decisions. Inspect the current implementation and tests for actual behavior. `status` records review, `availability` records implementation.
+
+Browse [the notes](docs/adr/ADR/) directly or install the [Relate CLI](https://github.com/relatedb/relate) 1.6+. Run `relate --version` from the repository root. No database setup is needed. Read [ontology.yaml](docs/adr/ontology.yaml) or inspect it with the CLI.
+
+```sh
+RELATE_PREVIEW=ontology relate query --database docs/adr --snapshot-format markdown --read-only --mode jsonl 'CALL db.ontology.get()'
+```
+
+Find implemented terrain decisions, read the replay decision by its string ID, then find records that depend on or refine the terrain grid.
+
+```sh
+relate query --database docs/adr --snapshot-format markdown --read-only --mode jsonl \
+  'MATCH (a:ADR {area: "terrain", availability: "implemented"}) RETURN a.name, a.title ORDER BY a.name LIMIT 20'
+
+relate query --database docs/adr --snapshot-format markdown --read-only --mode jsonl \
+  --param 'id="0006"' 'MATCH (a:ADR {name: $id}) RETURN a.title, a.status, a.availability, a.body'
+
+relate query --database docs/adr --snapshot-format markdown --read-only --mode jsonl \
+  'MATCH (a:ADR)-[r]->(b:ADR {name: "0002"}) RETURN a.name, a.title, type(r) ORDER BY a.name LIMIT 20'
+```
+
+For a lasting design change, follow the [template and review procedure](docs/adr/README.md#add-a-record). Choose the next unused ID above the highest `docs/adr/ADR/NNNN.md`. Use a quoted four-digit `name`, `status: proposed` and the appropriate `availability`. Link evidence, add a row to the index and point typed links at existing records, for example `DEPENDS_ON: ["[[ADR/0002]]"]`.
+
+Use `REFINES` for compatible changes and `SUPERSEDES` for replacements. Preserve earlier notes and only update their decision status after maintainer review. Edit Markdown directly, run `node --test tests/adr.test.js` and verify the links with read-only queries. Keep generated Relate state, logs and locks out of Git.

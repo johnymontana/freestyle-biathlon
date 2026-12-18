@@ -1,0 +1,155 @@
+# Glacier Rush player guide
+
+[Run the game](../README.md#quick-start) · [Controls](#controls) · [Replay](#instant-replay) · [Scoring](#scoring) · [Course table](#explore-the-terrain)
+
+## Controls
+
+Choose the map thumbnail to compare 13 courses. Try **01 Logan Pass** for a first run. Start with **08 Piegan Shoulder** for the off-piste progression or skip to **13 Rising Wolf** for the steepest of the six off-piste lines. Use a course number or ID in your bookmark. For example, `?run=8` and `?run=piegan-shoulder` open the same line. Start a run to hear the music. The equalizer previews the soundtrack and the next button skips to the next song.
+
+| Action | Keyboard and mouse | Touch |
+| --- | --- | --- |
+| Carve | A/D or left/right | Left/right buttons |
+| Tuck / brake | W/S or up/down | Tuck / Brake buttons |
+| Hop / load a ramp | Space on the ground, hold Space on approach | Tap Jump or hold it on approach |
+| Air tricks | Q 360, E backflip, R cork 720, F tail grab, Z front flip, X daffy, C rodeo, V cross mute | Tap the named tricks |
+| Perfect landing | Release and tap Space again in green | Tap Land in green |
+| Boost | Hold Shift | Hold lightning |
+| Aim and shoot | Move and click, or arrows and Space | Tap the targets |
+| Steady aim | Hold Shift | Hold Steady |
+| Map | M or click the mini-map | Tap the mini-map |
+| Mountain names | N | Pause → Weather → mountain icon |
+| Instant replay | I | Replay arrow or Pause → Instant replay |
+| Pause | Escape or P | Pause button |
+
+### Instant replay
+
+![Rising Wolf replay with moguls, turns, tricks and landings on the timeline](screenshots/rising-wolf-replay.jpg)
+
+Press **I** or tap the replay arrow during a run to rewind eight seconds and play at half speed. The live race waits at your current position. **Pause → Instant replay** returns to the pause menu when you exit. At the finish, **Watch replay** plays the whole run from the start at normal speed. The recording lives in this tab until you start another run, return to the main menu or reload.
+
+Choose **Highlights** to find a turn, mogul field, trick or landing. Pick a row to loop that section. Switch cameras while it repeats or pause and drag the view to inspect the skier’s position. The timeline includes both shooting stops in the original target view. **Skip range** jumps to the next recorded ski leg.
+
+| In replay | Control |
+| --- | --- |
+| Play or pause | Space or the play button |
+| Seek | Drag the timeline, or Shift + ← / → for one second |
+| Step one frame | ← / → or the frame buttons |
+| Speed | ↑ / ↓ or the speed selector, from ⅛× through 2× |
+| Camera | 1 Side, 2 Chase, 3 Front, 4 Aerial, 5 Orbit, or C to cycle |
+| Adjust camera | Drag to orbit, scroll to zoom, reselect the angle to reset |
+| Highlights | H or the list button |
+| Loop | L or the repeat button. Seeking outside the highlighted interval clears the loop. |
+| Start or end | Home / End |
+| Exit | I or the top-right button. Escape closes the highlights list first. |
+
+### Off-piste progression
+
+Each of the six off-piste courses has two target ranges and three forest forks. Choose **Next course** at the finish to move up a level. The last three courses replace painted decks with rounded snow lips between poles. Aim for the middle and hold Jump before the lip.
+
+* **08 Piegan Shoulder** introduces short mogul fields. Let the knees absorb the crests. A diagonal line through the troughs gives you more control.
+* **09 Numa Woods** brings the trees closer. Start turning before you reach blue ice. Your edges take longer to grip and braking needs more space.
+* **10 Josephine Bowl** drops toward Lake Josephine. Carry speed into powder to reduce how deeply your skis sink.
+* **11 Garden Wall** has a 1,079 m vertical drop. Look for the raised snow rims around tree trunks. Entering a well slows you down, and hitting the trunk breaks your gate streak.
+* **12 Mount Brown** has 27 obstacle trees, deeper drifts and eight wildlife crossings.
+* **13 Rising Wolf** combines a 44° pitch, 32 obstacle trees and nine crossings. Pause at the start, choose **Weather** and look for Sinopah Mountain and Mount Rockwell across the valley.
+
+On **Rising Wolf**, try a straight line over the first few bumps, then link short turns. The legs draw up over crests, reach down the backs and take more weight in the troughs. Listen for the change in edge sound as the skis load up. A turn or brake input has less bite when the skis are light. The skier absorbs bumps automatically, even in a tuck. Space still triggers a hop or prepares a ramp jump.
+
+The readout above the speedometer reports local ski conditions. Powder depth is simulated. Explore a course in the map, run a pointer along its elevation profile for a snow sample, or zoom in on the hollow circles to see tree wells. The number of obstacle trees rises by five per course. The surrounding forest follows mapped cover, so it thins out on exposed upper slopes.
+
+### Glacier Radio
+
+Open the sliders beside the song title or choose **Sound mix** while paused. Preview the sounds and adjust music, ski effects and commentary independently. The browser saves the levels locally. Set the announcer to zero for an instrumental run. Songs advance automatically.
+
+| Song | Style | BPM |
+| --- | --- | ---: |
+| Cold Snap | Hip-hop breaks | 104 |
+| Lift Off | Bass house | 128 |
+| Night Line | Halftime trap | 146 |
+
+Try headphones for the ski edges and spinning tricks. The sound of the snow cuts out in the air, and the landing depends on how hard the skis hit. Hold Steady at the range to hear your skier's heartbeat as the music fades back.
+
+### Try the first jump
+
+On Logan Pass, ride down the center. Hold Space when the ramp prompt appears, then release at takeoff. Tap Q, E and R in sequence. When the forest cue appears, steer left toward the cyan arch. Tap Space in the green zone and let go of the turn as you enter Spruce Hollow. A perfect landing on that combination scores 3,750 and gives you 3.6 seconds of free Rush speed.
+
+### Watching the skier
+
+On Many Glacier, make a short right turn, then roll left and straighten up before the first gate. The skier shifts weight to the outside ski, flexes the inside knee and brings the shoulders back toward the fall line. Center up for the jump. Hold Space while approaching the ramp, then try R, F and Q for a cork 720, a tail grab and a 360. Tap Space again in the landing zone. A timed landing recovers sooner from compression. These animations leave the scoring rules and controls unchanged.
+
+### Mountain weather
+
+Each run starts with **Changing skies**. Wind carries clouds across the ridges and their shadows over the course. Flurries, drifting powder, sunlight and fog change with elapsed time and the descent. Watch the snow lift from the banks in an exposed glade, then look for the trees flexing in the same gusts. At the shooting ranges, blowing snow thins out in front of the targets.
+
+Press **P** or tap pause, then choose **Weather**. Drag or use the arrow keys to look around. The **6×** button speeds up the weather while the race stays paused. Choose **Bluebird** for a clear run, **Snow squall** for sustained blowing snow or **Valley mist** for thicker fog near the lake. Close the view and choose **Resume** to ski with the selected conditions. The weather speed returns to normal. A fresh run restores Changing skies.
+
+Weather and lighting are simulated locally. The game uses a fixed sun direction aligned with the terrain lighting map. Clouds modulate the sunlight, its color and the contrast of the shadows. Conditions are fictional and independent of current weather in the park.
+
+### Winter forests
+
+Start a run, press **P** or tap pause, and choose **Forest guide**. Use the arrows to move through trees along that course, ordered from high to low elevation. The magnifier brings the individual boughs into view. Watch how gusts reach neighbouring crowns at different times. Press Escape or tap the close button to return to the pause menu. The guide keeps the race clock stopped.
+
+Try **Hidden Lake** to see the change from low, wind-shaped growth to taller fir and spruce in one descent. **Bowman Lake** and **Lake McDonald** also feature western redcedar, lodgepole pine and the bare branches of western larch. Look for mountain maple and juniper along the forest margins and clumps of winter sedge above the tree line.
+
+The park elevation model and WorldCover land classes guide plant placement. Forest density, tree height and species are simulated using elevation, slope, exposure and the side of the Continental Divide. The guide shows trees in the game. Individual trees and gusts are fictional.
+
+### Wildlife crossings
+
+Start a run, press **P** or tap **Pause**, then choose **Wildlife guide**. Use the arrows to browse all eleven species. Choose **Watch climb**, **Watch pack** or **Watch stride** on the first three entries for a replayable sequence. Drag to orbit, use the magnifier for a portrait and press **Escape** or tap the close button to return to the pause menu. Your race stays paused while you explore.
+
+Choose **12 Mount Brown** or **13 Rising Wolf** for a run with all eight crossing species, climbing goats and both eagles. Shorter runs draw a subset of the crossing species. Elevation and mapped forest cover influence which species you see first. Look for the lynx's black ear tufts and short tail, the wolverine's pale flank stripes and the elk's dark mane and branching antlers. A bald eagle and a golden eagle fly past on the first and last ski legs, in varying order. Their passes do not affect scoring.
+
+Watch for the animal's ears and head turning toward the skier. The response depends on closing speed and where your current turn would take you. Leave space ahead of an animal to let it cross at a walk. A close approach can send the white-tailed deer bounding away with its tail raised, the bighorn into a short gallop, or the moose into a long-striding trot. The game still brakes automatically if the crossing is blocked.
+
+Gray wolves cross in groups of three or four. Look for the trailing wolf before turning back in. A whole pack counts as one crossing. Mountain lions travel alone, using their long tails for balance as they accelerate. Watch the rocky banks for mountain goats. They pause to look toward the skier and climb uphill as you approach. The game places one climb on courses 1–9 and two on courses 10–13. Goats stay outside the ski line and do not affect your score.
+
+The animal locations, ledges, response times and distances are simulated.
+
+### Scoring
+
+![Two hits at the first Many Glacier range](screenshots/target-range.jpg)
+
+* Each run has seven ramps. Faster approaches and charging the takeoff give you more airtime. Queue up to two more tricks during a move or hold a trick to repeat it. Each move needs enough time to finish.
+* Tricks earn 250–650 points each. Start at 1× and add 0.5× for every additional distinct move in a jump. Land three different moves together for Rush. Tap once in the final 0.4 seconds for 1.5× landing points. An early tap costs the bonus.
+* Gates start at 100 points and build to a 5× streak. Each of the three forest arches earns 400 points and leads to a narrower, guided line with three ice crystals worth 300 points and 18% boost each. Steer between the trees to line up the gates, crystals and XL jump. The paths rejoin before the animal crossings.
+* Give crossing mammals room for a 250-point bonus. The skier automatically yields if a crossing is blocked. Animals only appear on the ski legs.
+* Each of two ranges has five targets, eight shots, 16 seconds and five seconds of steady aim. A hit earns 400 points, a bullseye earns 600 and a sweep earns an extra 750. The skier's pulse influences sway.
+* Finish quickly for a time bonus. Personal bests are saved in this browser when local storage is available. Start the course on the same site to carry over your old record. If both record formats exist, the higher score wins.
+
+## Explore the terrain
+
+Open the course map on the title screen. The overview shows all 13 numbered race locations inside the Glacier National Park boundary. Select a pin or course, then choose **Scout course** to orbit the terrain. Drag to rotate, scroll or pinch to zoom, and move along the elevation profile to find a point in 3D. The line is drawn over the terrain so it stays visible behind ridges. Choose **Select course**, then **Start run**.
+
+![Three-dimensional Hidden Lake course preview](screenshots/hidden-lake.jpg)
+
+For the 2D map, choose **Back to map**. Green marks the race, cyan branches indicate alternate lines, orange circles mark shooting stops, and dashed white paths are NPS trail features. Pan and zoom to inspect coordinates, ground elevation, slope, downhill compass direction and land cover. The menu at upper left jumps to the whole park, a summit, or a trail profile. NPS paths are mapped sections. For multi-part features the profile uses the part with the most sampled vertices. The in-run mini-map shows ground elevation, grade of your line and progress.
+
+Append the **Run** or **ID** to `?run=` in the game URL. These values stay with the course if the menu changes.
+
+| Run | Race | ID | Distance | Drop | Mean descent | Steepest pitch | Tree cover |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 01 | Logan Pass | `logan-pass` | 2.00 km | 143 m | 4.1° | 14° | 0% |
+| 02 | Hidden Lake | `hidden-lake` | 1.58 km | 228 m | 8.2° | 30° | 19% |
+| 03 | Reynolds Creek | `reynolds-creek` | 2.57 km | 447 m | 9.9° | 53° | 46% |
+| 04 | Many Glacier | `many-glacier` | 2.06 km | 484 m | 13.2° | 28° | 52% |
+| 05 | Two Medicine | `two-medicine` | 2.61 km | 456 m | 9.9° | 32° | 72% |
+| 06 | Bowman Lake | `bowman-lake` | 2.93 km | 354 m | 6.9° | 25° | 100% |
+| 07 | Lake McDonald | `lake-mcdonald` | 3.50 km | 613 m | 9.9° | 29° | 100% |
+| 08 | Piegan Shoulder | `piegan-shoulder` | 2.00 km | 474 m | 13.3° | 33° | 82% |
+| 09 | Numa Woods | `numa-woods` | 2.00 km | 587 m | 16.4° | 32° | 94% |
+| 10 | Josephine Bowl | `josephine-bowl` | 1.90 km | 720 m | 20.8° | 37° | 62% |
+| 11 | Garden Wall | `garden-wall` | 2.50 km | 1,079 m | 23.4° | 42° | 61% |
+| 12 | Mount Brown | `mount-brown` | 2.40 km | 1,084 m | 24.3° | 41° | 79% |
+| 13 | Rising Wolf | `rising-wolf` | 1.80 km | 901 m | 26.6° | 44° | 56% |
+
+Distances follow the horizontal centerline. Mean descent is the angle of net drop divided by horizontal length. Steepest pitch is the maximum downhill angle of the smoothed course. Tree cover is the fraction of centerline samples classified as forest before grooming. At any point, the slope in the map readout is the terrain's steepest local descent. The racing line can traverse that slope at a different angle.
+
+The 120 × 112 km elevation mosaic contains the full NPS boundary. Race locations were selected using the elevation model and shoreline data. The grade is smoothed for skiing, and a prepared lane with jumps and ranges is superimposed on the terrain. The winter surface, tree instances, wildlife, race paths and shooting stops are fictional. **This is a game, unsuitable for trip planning.** See [Glacier's current conditions](https://www.nps.gov/glac/planyourvisit/conditions.htm) and [winter visitor information](https://www.nps.gov/glac/planyourvisit/winter.htm) for park information.
+
+Summit labels follow the projected terrain in the chase camera and the rotatable **Weather** panorama. They use the atlas place data and snap to nearby high vertices at the current mesh resolution. The game checks for intervening ridges and suppresses labels during tricks, target shooting and poor visibility. The panorama also gives the approximate distance from the camera.
+
+### Winter surfaces
+
+The racer and the orbit view share five 10.24 km square regions. Each uses the local brightness and contrast from a 2021 aerial survey at 4 m per pixel to place detail in forests and rock. The summer colors are discarded. A second map at 10 m per pixel stores sky visibility, direct sunlight and slope computed from the elevation grid. These control simulated snow, shaded gullies and exposed cliffs. Outside these regions, the park elevation model and land cover continue to the horizon.
+
+At ski level, normal maps from snow and rock scans add fine relief. Groomer ridges, paired ski marks, ice and powder are simulated. The web version loads only the selected region and the common materials. The offline edition includes all five regions.

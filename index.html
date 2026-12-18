@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#071b31" />
+    <link rel="icon" href="/src/assets/mountain.svg" />
+    <link rel="preload" as="image" href="/src/assets/art/rush.webp" />
+    <title>Glacier Rush · Freestyle Biathlon</title>
+  </head>
+  <body>
+    <main id="game">
+      <div id="titleScene">
+        <canvas id="snow"></canvas>
+        <header>
+          <div class="brand">
+            <img src="/src/assets/mountain.svg" alt="" width="71" height="47" />
+            <div>Glacier National Park<small>Montana, USA</small></div>
+          </div>
+        </header>
+        <section class="titleBlock">
+          <div class="kicker"><i data-lucide="crosshair"></i>Freestyle Biathlon<span></span></div>
+          <h1 aria-label="Glacier Rush">
+            <span>Glacier</span><span>Rush<b></b></span>
+          </h1>
+          <div class="actions">
+            <button class="primary" id="start">
+              <span>Start run <i data-lucide="chevrons-right"></i></span>
+            </button>
+            <button class="secondary" id="how">
+              <span><i data-lucide="gamepad-2"></i> How to play</span>
+            </button>
+          </div>
+        </section>
+        <footer>
+          <button class="course" id="course" aria-label="Select course on the park map">
+            <canvas id="preview" width="340" height="176"></canvas>
+            <div>
+              <small id="courseCount">Selected course</small>
+              <strong id="courseName">Logan Pass</strong>
+              <div class="stats">
+                <i data-lucide="route"></i><span id="distance">2.00 km</span><em></em
+                ><i data-lucide="trending-down"></i><span id="drop">143 m</span>
+              </div>
+            </div>
+            <span class="next"><i data-lucide="chevron-right"></i></span>
+          </button>
+          <div class="music">
+            <button id="playSong" aria-label="Play or pause music">
+              <div class="bars"><b></b><b></b><b></b><b></b><b></b></div>
+              <div><small id="playing">Soundtrack</small><strong id="track">Cold Snap</strong></div>
+            </button>
+            <button class="round" id="skip" aria-label="Next track">
+              <i data-lucide="skip-forward"></i>
+            </button>
+            <button class="round" id="mixer" aria-label="Sound mix" title="Sound mix">
+              <i data-lucide="sliders-horizontal"></i>
+            </button>
+          </div>
+        </footer>
+      </div>
+      <div id="view" hidden></div>
+      <div id="hud" hidden>
+        <div class="timing">
+          <div id="timer">00:00.00</div>
+          <div id="progress">
+            <div id="fill"></div>
+            <b></b><b></b>
+          </div>
+          <small id="routeName"></small>
+        </div>
+        <div class="score">
+          <small>Score</small>
+          <div id="points">0</div>
+          <small id="best"></small>
+        </div>
+        <div id="ski">
+          <div id="wind"></div>
+          <div id="notice"></div>
+          <div id="combo" hidden>
+            <small id="airStats"></small>
+            <strong id="trickName"></strong>
+            <div id="tally"></div>
+            <div id="landingBar"><i></i><b></b></div>
+            <small id="pressLand"></small>
+          </div>
+          <div class="speed">
+            <div id="surface" hidden></div>
+            <span id="speed">0</span> KM/H
+            <div id="charge"><b></b></div>
+            <small><i data-lucide="zap"></i><span id="boostLabel">Boost</span></small>
+          </div>
+          <button class="navmap" id="navmap" aria-label="Open course map">
+            <canvas width="380" height="266" id="mini"></canvas><small id="alt"></small>
+          </button>
+          <div class="keys">
+            <kbd>←</kbd><kbd>→</kbd> Carve <kbd>↑</kbd> Tuck <kbd>↓</kbd> Brake <kbd>Space</kbd> Jump
+            <kbd>Q</kbd><kbd>E</kbd><kbd>R</kbd> Tricks <kbd>Shift</kbd> Boost
+          </div>
+          <div class="keys" id="trickKeys" hidden></div>
+          <div id="touch">
+            <div>
+              <button data-key="ArrowLeft">‹</button><button data-key="ArrowRight">›</button
+              ><button data-key="ArrowDown">Brake</button>
+            </div>
+            <div>
+              <button data-key="ShiftLeft"><i data-lucide="zap"></i></button
+              ><button data-key="Space" id="leap">Jump</button><button data-key="ArrowUp">Tuck</button>
+            </div>
+          </div>
+          <div id="touchTricks" hidden></div>
+        </div>
+        <div id="range" hidden>
+          <div id="aimArea"></div>
+          <div class="rangeTitle"><small id="rangeNum"></small><strong id="rangeTime"></strong></div>
+          <div class="ammo">
+            <strong id="hits"></strong>
+            <div id="rounds"></div>
+            <div class="steady"><b></b></div>
+            <small id="fireHint"></small>
+          </div>
+          <button id="hold">Steady</button>
+          <div id="cross"><b></b></div>
+        </div>
+        <div id="event" role="status"></div>
+        <div id="count"></div>
+      </div>
+      <nav>
+        <button class="round" id="sound" aria-label="Mute sound">
+          <i data-lucide="volume-2"></i><i data-lucide="volume-x" hidden></i>
+        </button>
+        <button class="round" id="fullscreen" aria-label="Toggle fullscreen">
+          <i data-lucide="maximize"></i>
+        </button>
+        <button class="round" id="watchReplay" aria-label="Instant replay" title="Instant replay (I)" hidden>
+          <i data-lucide="history"></i>
+        </button>
+        <button class="round" id="pause" aria-label="Pause game" hidden><i data-lucide="pause"></i></button>
+      </nav>
+      <section id="replay" aria-label="Instant replay" hidden>
+        <div id="replayOrbit" aria-hidden="true"></div>
+        <div class="replayHeader">
+          <div class="replayBrand"><i data-lucide="history"></i>Instant replay</div>
+          <div id="replayCourse"></div>
+        </div>
+        <button id="replayExit" title="Exit replay (Esc)">
+          <span>Back to run</span><i data-lucide="x"></i>
+        </button>
+        <div class="replayCaption">
+          <strong id="replayMove"></strong><span id="replayStats"></span>
+          <button id="skipRange" hidden>Skip range <i data-lucide="skip-forward"></i></button>
+        </div>
+        <div id="replayDock">
+          <div id="replayList" hidden>
+            <div class="momentHeading">
+              Run highlights<button aria-label="Close highlights" id="hideMoments">
+                <i data-lucide="x"></i>
+              </button>
+            </div>
+            <div id="momentKinds" role="group" aria-label="Filter highlights"></div>
+            <div id="momentRows"></div>
+          </div>
+          <div class="replayTimeline">
+            <output id="replayTime" for="replaySeek">00:00.00</output>
+            <div class="replayRail">
+              <div id="replayWindow" hidden></div>
+              <div id="replayCues"></div>
+              <input aria-label="Replay position" id="replaySeek" type="range" min="0" step="any" />
+            </div>
+            <span id="replayEnd"></span>
+          </div>
+          <div class="replayTools">
+            <div class="transport">
+              <button id="replayStart" aria-label="From start" title="From start (Home)">
+                <i data-lucide="skip-back"></i>
+              </button>
+              <button id="replayBack" aria-label="Previous frame" title="Previous frame (←)">
+                <i data-lucide="step-back"></i>
+              </button>
+              <button id="replayPlay" aria-label="Pause replay" title="Play or pause (Space)">
+                <i data-lucide="play"></i><i data-lucide="pause"></i>
+              </button>
+              <button id="replayNext" aria-label="Next frame" title="Next frame (→)">
+                <i data-lucide="step-forward"></i>
+              </button>
+              <button
+                id="replayLoop"
+                aria-label="Loop clip"
+                title="Loop this highlight or the current section (L)"
+                aria-pressed="false"
+              >
+                <i data-lucide="repeat"></i>
+              </button>
+            </div>
+            <button
+              id="replayMoments"
+              aria-expanded="false"
+              aria-controls="replayList"
+              aria-label="Run highlights"
+              title="Run highlights (H)"
+            >
+              <i data-lucide="list-video"></i><span>Highlights</span>
+            </button>
+            <div id="replayAngles" role="group" aria-label="Camera angles"></div>
+            <label class="replaySelect" id="compactAngle"
+              ><i data-lucide="video"></i
+              ><select aria-label="Camera angle" id="replayCamera"></select
+              ><i data-lucide="chevron-down"></i
+            ></label>
+            <label class="replaySelect" title="Playback speed (↑ ↓)">
+              <select aria-label="Playback speed" id="replayRate">
+                <option value="0.125">⅛×</option>
+                <option value="0.25">¼×</option>
+                <option value="0.5">½×</option>
+                <option value="1">1×</option>
+                <option value="2">2×</option></select
+              ><i data-lucide="chevron-down"></i>
+            </label>
+          </div>
+        </div>
+      </section>
+      <section id="weatherView" aria-label="Mountain weather" hidden>
+        <div id="weatherPan" aria-hidden="true"></div>
+        <div class="guideTitle"><i data-lucide="wind"></i>Weather</div>
+        <div class="guideTools">
+          <button
+            id="peakToggle"
+            aria-pressed="true"
+            aria-label="Show mountain names"
+            title="Mountain names (N)"
+          >
+            <i data-lucide="mountain-snow"></i>Peaks
+          </button>
+          <button id="timeLapse" aria-pressed="false" aria-label="Six times weather speed">
+            <i data-lucide="fast-forward"></i>6×
+          </button>
+          <button class="round" id="weatherExit" aria-label="Return to pause menu">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+        <div class="conditionsBar">
+          <small id="weatherPlace" class="eyebrow"></small>
+          <h2 id="weatherName"></h2>
+          <p>Drag to look around · Race paused</p>
+          <div id="forecasts" role="group" aria-label="Weather for this run"></div>
+        </div>
+      </section>
+      <section id="forestGuide" aria-label="Forest guide" hidden>
+        <div id="guideOrbit" hidden></div>
+        <div class="guideTitle" id="treeTitle"><i data-lucide="trees"></i>Forest guide</div>
+        <div class="guideTitle" id="animalTitle" hidden><i data-lucide="paw-print"></i>Wildlife guide</div>
+        <div class="guideTools">
+          <button class="round" id="guideZoom" aria-label="Branch close-up" aria-pressed="false">
+            <i data-lucide="zoom-in"></i><i data-lucide="zoom-out" hidden></i>
+          </button>
+          <button class="round" id="guideExit" aria-label="Return to pause menu">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+        <div id="guideLabel" aria-live="polite">
+          <small class="eyebrow" id="guidePlace"></small>
+          <h2 id="guideName"></h2>
+        </div>
+        <button id="behavior" aria-pressed="false" hidden>
+          <i data-lucide="play"></i><i data-lucide="pause" hidden></i>
+          <span id="behaviorLabel"></span>
+        </button>
+        <div class="guideSteps">
+          <button class="round" id="previousTree" aria-label="Previous tree">
+            <i data-lucide="chevron-left"></i>
+          </button>
+          <span id="guideIndex"></span>
+          <button class="round" id="nextTree" aria-label="Next tree">
+            <i data-lucide="chevron-right"></i>
+          </button>
+        </div>
+      </section>
+      <div class="layer" id="overlay" hidden>
+        <section class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Game menu"></section>
+      </div>
+      <div class="layer" id="atlas" hidden>
+        <section class="mapPanel" role="dialog" aria-modal="true" aria-label="Course map">
+          <div class="mapBox">
+            <canvas id="topo"></canvas>
+            <div id="survey" hidden>
+              <canvas id="landscape"></canvas><canvas id="markers"></canvas>
+              <span>Drag to orbit · Scroll or pinch to zoom</span>
+            </div>
+            <div class="north"><span>N</span><i data-lucide="navigation-2"></i></div>
+            <select id="explore" aria-label="Explore the park and view trail profiles">
+              <option value="line">Race course</option>
+              <option value="area">Glacier · All courses</option>
+              <option value="3d">3D course preview</option>
+              <optgroup label="NPS trail profiles · mapped sections">
+                <option value="427">Hidden Lake Overlook</option>
+                <option value="428">Overlook to Hidden Lake</option>
+                <option value="93">Highline</option>
+                <option value="23">Avalanche Lake</option>
+                <option value="410">Siyeh Bend</option>
+                <option value="361">Florence Falls</option>
+              </optgroup>
+              <optgroup id="peaks" label="Summits"></optgroup>
+            </select>
+            <div class="mapTools">
+              <button class="round" aria-label="Zoom in" id="zoomIn"><i data-lucide="plus"></i></button>
+              <button class="round" aria-label="Zoom out" id="zoomOut"><i data-lucide="minus"></i></button>
+              <button class="round" aria-label="Recenter course" id="fit">
+                <i data-lucide="locate-fixed"></i>
+              </button>
+              <button class="round" aria-label="Toggle mapped trails" id="trails" aria-pressed="true">
+                <i data-lucide="footprints"></i>
+              </button>
+            </div>
+            <div id="readout"></div>
+          </div>
+          <div class="mapInfo">
+            <small class="eyebrow">Glacier National Park</small>
+            <h2>Course map</h2>
+            <div id="lineList"></div>
+            <p id="description"></p>
+            <div class="legend"><span>Race line</span><span>Range</span><span>NPS trail</span></div>
+            <small id="profileHeading"></small>
+            <div id="profileLabel"></div>
+            <canvas id="profile"></canvas>
+            <button class="primary" id="select"><span id="choice">Select course</span></button>
+            <div class="credit">
+              USGS 3DEP · NPS · ESA WorldCover 2021<br />Fictional races · For gameplay only.
+              <details>
+                <summary>Terrain credits</summary>
+                Elevation from USGS 3DEP and Mapzen Terrain Tiles. Canada terrain data contains information
+                licensed under the Open Government Licence – Canada. Cartography uses Glacier National Park
+                boundary, peaks, lakes and trails from NPS. © ESA WorldCover project 2021 / Contains modified
+                Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Land cover resampled
+                and simplified.
+                <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener"
+                  >CC BY 4.0</a
+                >
+                Aerial detail from USDA NAIP 2021 via Montana State Library. Snow and rock scans by Rob Tuytel
+                and Amal Kumar from Poly Haven (CC0). Winter cover is simulated.
+              </details>
+            </div>
+          </div>
+          <button id="closeMap" class="round close" aria-label="Close map"><i data-lucide="x"></i></button>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

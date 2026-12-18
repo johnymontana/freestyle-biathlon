@@ -1,0 +1,22 @@
+# Only upload the inputs to the Vite web build.
+/*
+!vercel.json
+!package.json
+!pnpm-lock.yaml
+!vite.config.js
+!index.html
+!LICENSE
+!public
+!src
+!scripts
+scripts/*
+!scripts/check-dist.mjs
+
+# Local prototype assets excluded from Git as well.
+src/assets/art/firs.webp
+src/assets/geo/logan.bin
+src/assets/geo/logan.hdr
+src/assets/geo/relief.webp
+**/*.aux.xml
+**/.DS_Store
+**/.env*

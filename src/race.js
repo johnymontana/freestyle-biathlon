@@ -1,0 +1,448 @@
+import { goatRoutes, ascend } from './outcrops.js'
+import { courseFeatures, comboScore, moves, bindings, rampRise, flight } from './freestyle.js'
+import { clamp } from './geo.js'
+import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
+
+import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
+export { species }
+export const time = (t) =>
+  String(Math.floor(t / 60)).padStart(2, '0') + ':' + (t % 60).toFixed(2).padStart(5, '0')
+const held = (keys, ...codes) => codes.some((key) => keys.has(key))
+export const targetX = (i) => (i - 2) * 1.72
+
+export class Race {
+  constructor(course, notify = () => {}, random = Math.random) {
+    Object.assign(this, {
+      course,
+      notify,
+      phase: 'count',
+      count: 3,
+      d: 0,
+      x: 0,
+      v: 0,
+      speed: 0,
+      elapsed: 0,
+      score: 0,
+      gates: 0,
+      streak: 0,
+      boost: 35,
+      boosting: false,
+      tricks: 0,
+      air: null,
+      lift: 0,
+
+      next: 0,
+      hits: 0,
+      bulls: 0,
+      fired: 0,
+      passes: 0,
+      bpm: 94,
+      warning: '',
+      cooldown: 0,
+      landing: 0,
+      impact: null,
+      braking: 0,
+      edgeChange: 0,
+      bend: 0,
+    })
+    this.items = courseFeatures(course, random, species)
+    this.flybys = flybys(course, random)
+    this.climbs = goatRoutes(course, random)
+    for (const a of this.items) if (a.species === 'Gray wolf') formPack(a, random)
+    this.weight = spring()
+    this.stanceSpeed = null
+    this.contact = course.snow ? suspension() : null
+    this.treeHits = 0
+    this.line = null
+    this.woods = 0
+    this.gems = 0
+    this.stomps = 0
+    this.bestCombo = 0
+    this.rush = 0
+    this.launchReady = false
+    this.ramp = null
+    this.approach = null
+    this.grade = course.at(0).grade
+    this.tuck = 0
+    this.turn = 0
+    this.lipTrick = null
+    this.boostFlash = 0
+  }
+  get airborne() {
+    return this.air !== null
+  }
+  get lateral() {
+    return this.x + (this.line?.offset(this.d) ?? 0)
+  }
+  get stop() {
+    return this.course.ranges[this.next] ?? this.course.length
+  }
+  get airScore() {
+    return this.air ? comboScore(this.air) : 0
+  }
+  add(n, msg, sound = 'score') {
+    this.score += n
+    this.notify(msg + (n ? '  +' + n : ''), sound)
+  }
+  jump(ramp = null) {
+    if (this.phase !== 'ski') return
+    if (this.air) {
+      const a = this.air
+      if (!a.attempt && a.rot.length) {
+        a.attempt = true
+        a.stomp = a.duration - a.t <= 0.4
+        this.notify('', a.stomp ? 'lock' : 'miss')
+      }
+      return
+    }
+    if (!ramp && this.approach) {
+      this.launchReady = true
+      return
+    }
+    if (this.d + 15 >= this.stop) return
+    const g = this.course.glades[this.next]
+    const limit = ramp?.limit ?? (this.d < g.enter ? g.enter : this.stop - 4)
+    if (limit - this.d < 8) return
+    this.air = flight(this.speed, ramp, this.launchReady, this.lift, limit - this.d)
+    if (this.contact) {
+      const a = this.air
+      const c = this.course
+      const y = (d) => c.at(d).y + (this.line?.height(d) ?? 0)
+      // Keep a parabolic arc in world elevation between measured takeoff
+      // and landing sites, including breakovers and concave runouts.
+      a.forward = Math.min(a.forward, this.speed / Math.hypot(1, this.grade))
+      a.floorStart = y(this.d)
+      const touchdown = this.d + a.forward * a.duration
+      a.floorEnd = y(touchdown)
+      a.distance = touchdown - this.d
+      a.origin = this.d
+      if (!ramp) a.launch = c.snow.sample(this.d, this.lateral).height - this.contact.sink
+    }
+    this.air.exitPitch = ramp ? Math.atan((2 * this.lift) / ramp.length - this.grade) : -Math.atan(this.grade)
+    this.approach = null
+    this.launchReady = false
+    this.ramp = null
+    this.notify('', 'jump')
+    if (this.lipTrick) this.trick(this.lipTrick)
+    this.lipTrick = null
+  }
+  trick(type) {
+    if (!moves[type]) return
+    const a = this.air
+    if (!a) {
+      if (this.approach) this.lipTrick = type
+      return
+    }
+    const last = a.rot.at(-1)
+    const remaining = Math.max(0, (last?.end ?? 0) - a.t) + a.queue.reduce((n, k) => n + moves[k].duration, 0)
+    if (a.t + remaining + moves[type].duration > a.duration + 0.001 || a.queue.length >= 2) return
+    if (last && last.end > a.t) a.queue.push(type)
+    else this.startMove(type)
+  }
+  startMove(type) {
+    const a = this.air
+    a.rot.push({ type, t: a.t, end: a.t + moves[type].duration, side: this.v > 1 ? -1 : 1 })
+    this.notify('', 'trick')
+  }
+  updateAir(dt, keys) {
+    this.landing = Math.max(0, this.landing - dt * 3.5)
+    if (this.impact) {
+      this.impact.t += dt
+      if (this.impact.t >= 0.64) this.impact = null
+    }
+    const a = this.air
+    if (!a) return
+    a.t += dt
+    const f = a.t / a.duration
+    this.lift = Math.max(0, 4 * f * (1 - f) * a.height + (1 - f) * a.launch)
+    const move = a.rot.at(-1)
+    if (!move || a.t >= move.end) {
+      if (a.queue.length) this.startMove(a.queue.shift())
+      else
+        for (const [key, type] of Object.entries(bindings)) {
+          if (keys.has(key)) {
+            this.trick(type)
+            break
+          }
+        }
+    }
+    if (f < 1) return
+    // Velocity normal to the landing, from the derivative of the flight arc.
+    const vertical = (4 * a.height + a.launch) / a.duration
+    const landingGrade = this.grade + (this.contact?.slope ?? 0)
+    const down = this.contact
+      ? Math.max(1, vertical + (a.floorStart - a.floorEnd) / a.duration - landingGrade * a.forward)
+      : vertical
+    this.impact = {
+      t: Math.max(0, a.t - a.duration),
+      speed:
+        (down / Math.hypot(1, landingGrade)) *
+        (this.contact ? 1 - 0.35 * this.course.snow.sample(this.d, this.lateral).powder : 1),
+      side: this.turn,
+      stomp: a.stomp,
+      tricks: a.rot.length,
+    }
+    this.landing = 1
+    this.air = null
+    const n = a.rot.length
+    if (n) {
+      this.tricks += n
+      if (a.stomp) this.stomps++
+      this.boost = Math.min(100, this.boost + 12 * n)
+      const points = comboScore(a)
+      this.bestCombo = Math.max(this.bestCombo, points)
+      const surge = new Set(a.rot.map((m) => m.type)).size >= 3
+      if (surge) this.rush = 3.6
+      this.add(
+        points,
+        (a.stomp ? 'Stomped! ' : '') +
+          (surge ? 'Rush!' : n === 1 ? moves[a.rot[0].type].name : n + ' tricks'),
+        surge ? 'rush' : 'land',
+      )
+    } else if (a.ramp) this.add(100, 'Clean landing', 'land')
+    else this.notify('', 'land')
+  }
+  enterRange() {
+    this.phase = 'range'
+    this.speed = this.x = this.v = this.rush = this.boostFlash = 0
+    this.air = this.line = null
+    this.boosting = false
+    this.targets = [false, false, false, false, false]
+    this.impacts = []
+    this.lastHit = null
+    this.clock = 16
+    this.ammo = 8
+    this.focus = 5
+    this.cooldown = 0
+    this.steady = false
+    this.notify('', 'range')
+  }
+  shoot(i, dx = 0, dy = 0) {
+    if (this.phase !== 'range' || this.cooldown > 0) return
+    this.cooldown = 0.23
+    this.ammo--
+    this.fired++
+    if (i >= 0 && i < 5 && !this.targets[i]) {
+      this.impacts[i] = { dx, dy }
+      const bull = Math.hypot(dx, dy) < 0.19
+      this.lastHit = { i, bull }
+      if (bull) this.bulls++
+      this.targets[i] = true
+      this.hits++
+      this.add(bull ? 600 : 400, bull ? 'Bullseye' : 'Hit', 'hit')
+      this.boost = Math.min(100, this.boost + 6)
+    } else this.notify('Miss', 'miss')
+    if (!this.ammo || this.targets.every(Boolean)) this.clearRange()
+  }
+  clearRange() {
+    this.phase = 'leaving'
+    this.clock = 1.65
+    const h = this.targets.filter(Boolean).length
+    this.add(h === 5 ? 750 : 0, h === 5 ? 'Clean sweep' : h + ' / 5 targets', h === 5 ? 'sweep' : 'exit')
+    this.next++
+  }
+  update(dt, keys) {
+    if (this.phase === 'done') return
+    if (this.phase === 'count') {
+      this.count -= dt
+      if (this.count <= 0) {
+        this.phase = 'ski'
+        this.speed = 9
+        this.notify('Go!', 'go')
+      }
+      return
+    }
+    if (this.phase === 'leaving') {
+      this.clock -= dt
+      if (this.clock <= 0) {
+        this.phase = 'ski'
+        this.speed = 12
+      }
+      return
+    }
+    this.elapsed += dt
+    if (this.phase === 'range') {
+      this.clock -= dt
+      this.cooldown = Math.max(0, this.cooldown - dt)
+      this.steady = this.focus > 0 && held(keys, 'ShiftLeft', 'ShiftRight')
+      if (this.steady) this.focus -= dt
+      this.bpm = Math.max(85, this.bpm - dt * 4)
+      if (this.clock <= 0) this.clearRange()
+      return
+    }
+    const dir = Number(held(keys, 'ArrowRight', 'KeyD')) - Number(held(keys, 'ArrowLeft', 'KeyA'))
+    const brake = held(keys, 'ArrowDown', 'KeyS'),
+      tuck = held(keys, 'ArrowUp', 'KeyW')
+    const stop = this.stop
+    const glade = this.course.glades[this.next]
+    this.rush = Math.max(0, this.rush - dt)
+    const free = this.rush > 0
+    const boosting =
+      !brake && !this.air && (free || (this.boost > 0 && held(keys, 'ShiftLeft', 'ShiftRight')))
+    if (boosting && !this.boosting) this.notify('', 'boost')
+    this.boosting = boosting
+    for (const bird of this.flybys) soar(bird, this, dt)
+    this.boostFlash += (Number(boosting) - this.boostFlash) * dt * 5
+    this.boost = Math.max(0, this.boost - (boosting && !free ? 25 : 0) * dt)
+    const p = this.course.at(this.d)
+    this.grade = this.line ? this.line.grade(this.d) : p.grade
+    const base =
+      21 + clamp(this.grade, -0.25, 0.6) * 24 + (boosting ? 15 : tuck ? 6 : 0) + (this.line ? 2 : 0)
+    this.tuck += (Number(tuck || boosting) - this.tuck) * dt * 6
+    this.turn += (dir - this.turn) * dt * 6
+    this.braking += (Number(brake) - this.braking) * dt * 7
+    this.edgeChange += (dir - this.turn - this.edgeChange) * dt * 11
+    // Sample the line ahead so the skier also sets an edge in guided bends.
+    const ahead = this.course.at(this.d + 8)
+    let curve = p.dx * ahead.dz - p.dz * ahead.dx
+    if (this.line) {
+      const g = this.line
+      const sideAt = (d) => g.offset(clamp(d, g.enter, g.exit))
+      curve += (sideAt(this.d + 8) - 2 * sideAt(this.d) + sideAt(this.d - 8)) / 8
+    }
+    this.bend += (clamp(curve * this.speed * 0.19, -0.63, 0.63) - this.bend) * dt * 6
+    // A yield or tree strike can take most of the speed off in one tick.
+    // Let the stance unwind over the following fraction of a second.
+    this.stanceSpeed ??= this.speed
+    this.stanceSpeed += (this.speed - this.stanceSpeed) * (1 - Math.exp(-11 * dt))
+    // The skier moves across the boots as the old edges release and
+    // settles over the new outside ski. Applies on groomed runs too.
+    const target = clamp(this.turn + this.bend, -1, 1)
+    stepSpring(this.weight, target, 4.1, 0.72, dt)
+    const previousX = this.lateral
+    if (this.contact) ride(this, dt, dir, brake, tuck)
+    else {
+      if (!this.air)
+        this.speed += ((brake ? 7 : base - Math.abs(this.v) * 0.14) - this.speed) * dt * (brake ? 4 : 1.75)
+      const turnSpeed = this.line ? 9 : 13
+      this.v += (dir * turnSpeed * (this.air ? 0.58 : 1) - this.v) * dt * (this.air ? 4 : 8.5)
+    }
+    const limit = this.line ? 5.6 : 10
+    this.x = clamp(this.x + this.v * dt, -limit, limit)
+    if (Math.abs(this.x) > limit - 0.4 && !this.air) this.speed *= 1 - dt * 1.5
+    this.bpm += (92 + this.speed * 2.1 + Math.abs(this.v) * 1.8 - this.bpm) * dt * 0.8
+    this.updateAir(dt, keys)
+    if (!this.air) this.lift = 0
+    this.warning = ''
+    if (glade.enter > this.d && glade.enter - this.d < 78) {
+      this.warning =
+        (glade.side === 1 ? 'Forest fork →' : '← Forest fork') +
+        ' · ' +
+        Math.ceil(glade.enter - this.d) +
+        ' m'
+    }
+    if (stop - this.d < 74) {
+      this.warning =
+        (this.next === 2 ? 'Finish' : 'Range 0' + (this.next + 1)) + ' · ' + Math.ceil(stop - this.d) + ' m'
+      if (this.next < 2 && stop - this.d < 28 && !this.air) {
+        this.x *= 1 - dt * 3.6
+        this.speed = Math.min(this.speed, 5 + (stop - this.d) * 0.82)
+      }
+    }
+    for (const climb of this.climbs) {
+      ascend(climb, this, dt)
+      const dist = climb.d - this.d
+      if (!this.warning && !this.line && dist > 5 && dist < 62)
+        this.warning = 'Mountain goat ' + (climb.side === 1 ? '→' : '←') + ' · ' + Math.ceil(dist) + ' m'
+    }
+    this.ramp = null
+    this.approach = null
+    for (const item of this.items) {
+      const ahead = item.d - this.d
+      if (
+        item.kind === 'jump' &&
+        item.line === this.line &&
+        !this.air &&
+        !item.done &&
+        ahead >= 0 &&
+        ahead <= item.length + Math.max(15, this.speed * 0.91) &&
+        Math.abs(item.x - this.x) <= item.width
+      ) {
+        this.approach = item
+        if (ahead <= item.length) {
+          this.ramp = item
+          this.lift = rampRise(item, this.d, this.x)
+        }
+        if (keys.has('Space')) this.launchReady = true
+      }
+      if (item.kind === 'animal' && ahead < 132 && ahead > -20) {
+        const yieldNow = crossing(item, this, ahead, dt)
+        if (!item.done && !this.line && packDistance(item, 0) < 12 && ahead < 82) {
+          const label = item.pack ? 'Wolf pack ×' + item.pack.length : item.species
+          this.warning = yieldNow
+            ? 'Yielding · ' + label
+            : label + ' ' + (item.side === 1 ? '→' : '←') + ' · ' + Math.ceil(ahead) + ' m'
+        }
+      }
+    }
+    if (!this.approach) {
+      this.launchReady = false
+      this.lipTrick = null
+    }
+    const prior = this.d
+    const speed = this.air?.forward ?? (this.contact ? this.speed / Math.hypot(1, this.grade) : this.speed)
+    this.d = Math.min(stop, this.d + speed * dt)
+    collide(this, prior, previousX)
+    if (this.ramp) this.lift = rampRise(this.ramp, this.d, this.x)
+    if (prior < glade.enter && this.d >= glade.enter && this.x * glade.side >= 4.7) {
+      this.line = glade
+      this.x -= glade.offset(this.d)
+      this.v *= 0.32
+      this.woods++
+      this.add(400, glade.name, 'fork')
+    }
+    if (this.line && this.d >= this.line.exit) this.line = null
+    if (this.air && this.contact) {
+      const a = this.air,
+        f = a.t / a.duration
+      const ground = this.course.at(this.d).y + (this.line?.height(this.d) ?? 0)
+      const landing = this.course.snow.sample(this.d, this.lateral).height
+      const progress = a.distance ? (this.d - a.origin) / a.distance : f
+      const rise = (a.floorStart + (a.floorEnd - a.floorStart) * progress - ground) * clamp((1 - f) * 6, 0, 1)
+      this.lift = Math.max(landing, this.lift + rise + landing * f ** 6)
+    }
+    for (const item of this.items) {
+      if (item.done || this.d < item.d) continue
+      item.done = true
+      if ((item.line ?? null) !== this.line) continue
+      const delta = Math.abs(this.x - item.x)
+      if (item.kind === 'gem') {
+        if (delta < 2.45 && this.lift < 2.6) {
+          item.collected = true
+          this.gems++
+          this.boost = Math.min(100, this.boost + 18)
+          this.add(300, 'Ice crystal', 'gem')
+        }
+        continue
+      }
+      if (item.kind === 'gate') {
+        if (delta <= item.width) {
+          this.gates++
+          this.streak++
+          this.boost = Math.min(100, this.boost + 12)
+          this.add(100 * Math.min(5, this.streak), 'Gate ×' + Math.min(5, this.streak))
+        } else {
+          this.streak = 0
+          this.notify('Gate missed', 'miss')
+        }
+      } else if (item.kind === 'jump') {
+        if (delta <= item.width * (item.natural ? 0.91 : 1) && !this.air) {
+          this.lift = rampRise(item, this.d, this.x)
+          this.jump(item)
+        }
+      } else if (!item.yielded && packDistance(item, this.x) >= 3.4) {
+        this.passes++
+        this.add(250, 'Clear pass', 'pass')
+      }
+    }
+    if (this.d >= stop) {
+      if (this.next < 2) this.enterRange()
+      else {
+        this.phase = 'done'
+        this.bonus = Math.max(0, Math.round((this.course.length / 14 + 35 - this.elapsed) * 45))
+        this.score += this.bonus
+        this.notify('Finish', 'finish')
+      }
+    }
+  }
+}

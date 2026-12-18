@@ -1,0 +1,281 @@
+import test from 'node:test'
+import { gunzipSync } from 'node:zlib'
+import { unpack, cover, tileAt, W, H, west, north } from '../src/terrain.js'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
+import { Race, species } from '../src/race.js'
+
+const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
+const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
+const map = JSON.parse(readFileSync(new URL('../src/assets/geo/trails.json', import.meta.url)))
+const courses = lines.toSorted((a, b) => a.run - b.run).map(({ id }) => makeCourse(grid, id))
+const empty = new Set()
+function advance(race, duration, keys = empty) {
+  for (let i = 0; i < Math.round(duration * 120); i++) race.update(1 / 120, keys)
+}
+test('3DEP footprint, geographic conversion and sampled course endpoints', () => {
+  const base = grid.at(-1)
+  assert.deepEqual([base.w * base.step, base.h * base.step], [W, H])
+  for (const tile of grid) assert.ok(tile.heights.every((v) => v > 800 && v < 3250))
+  for (const ring of map.boundary) for (const [x, z] of ring) assert.ok(x > 0 && z > 0 && x < W && z < H)
+  const [x, z] = project(-113.73, 48.69)
+  assert.ok(Math.hypot(x + west - 299094.33, north - z - 5396592.006) < 0.01)
+  assert.equal(map.features.length, 430)
+  assert.equal(map.peaks.length, 185)
+  for (const [i, c] of courses.entries()) {
+    assert.deepEqual(
+      [c.length, c.drop],
+      [
+        [2002, 143],
+        [1576, 228],
+        [2568, 447],
+        [2062, 484],
+        [2608, 456],
+        [2928, 354],
+        [3504, 613],
+        [1998, 474],
+        [1998, 587],
+        [1898, 720],
+        [2498, 1079],
+        [2398, 1084],
+        [1798, 901],
+      ][i],
+    )
+    const [lon, lat] = c.points[0]
+    const a = project(lon, lat)
+    const [lng, phi] = degrees(...a)
+    assert.ok(Math.hypot(lng - lon, phi - lat) < 1e-9)
+    assert.ok(c.pts.every((p) => tileAt(grid, p.x, p.z).step === 10 && cover(grid, p.x, p.z) !== 3))
+    for (const g of c.glades) {
+      assert.ok(Math.abs(g.height(g.enter)) + Math.abs(g.height(g.exit)) < 0.001)
+      for (let d = g.enter; d <= g.exit; d += 2) {
+        const p = c.at(d),
+          offset = g.offset(d)
+        assert.ok(Number.isFinite(g.grade(d)))
+        assert.equal(cover(grid, p.x - p.dz * offset, p.z + p.dx * offset) === 3, false)
+      }
+    }
+    assert.equal(c.start, Math.round(elevation(grid, ...a)))
+    assert.ok(
+      Math.hypot(...project(...c.points.at(-1)).map((v, j) => v - [c.at(c.length).x, c.at(c.length).z][j])) <
+        2.01,
+    )
+    for (const p of c.pts) assert.ok(Math.abs(Math.hypot(p.dx, p.dz) - 1) < 0.00001)
+  }
+})
+test('goat routes stay clear of tree obstacles and wolf encounters always include the whole pack', () => {
+  for (const c of courses)
+    for (const seed of [0.08, 0.66]) {
+      const r = new Race(
+        c,
+        () => {},
+        () => seed,
+      )
+      assert.equal(r.climbs.length, c.difficulty >= 3 ? 2 : 1)
+      for (const site of r.climbs) {
+        assert.ok(!c.snow?.trees.some((t) => t.x * site.side > 3 && Math.abs(t.d - site.d) < 12))
+        const g = c.glades[site.leg]
+        assert.ok(site.d < g.enter || site.side !== g.side)
+        assert.ok(site.grade >= 0.56 && site.grade <= 0.79)
+      }
+      const ground = r.items.filter((a) => a.kind === 'animal')
+      if (c.difficulty >= 5) {
+        for (const name of ['Gray wolf', 'Mountain lion']) assert.ok(ground.some((a) => a.species === name))
+      }
+      for (const a of ground)
+        if (a.species === 'Gray wolf') {
+          assert.equal(a.pack.length, seed < 0.58 ? 3 : 4)
+          assert.equal(new Set(a.pack.map((m) => m.variant)).size, a.pack.length)
+          assert.ok(a.pack.every((m) => m.side === a.side && m.d <= a.d))
+        }
+    }
+})
+
+test('all courses finish when hands off, braking or boosting, even with timeouts', () => {
+  for (const c of courses)
+    for (const [i, keys] of [empty, new Set(['ArrowDown']), new Set(['ArrowUp', 'ShiftLeft'])].entries()) {
+      const r = new Race(
+        c,
+        () => {},
+        () => [0, 0.5, 0.999][i],
+      )
+      const animals = r.items.filter((o) => o.kind === 'animal')
+      const flybys = new Set()
+      assert.deepEqual(r.flybys.map((b) => b.species).sort(), ['Bald eagle', 'Golden eagle'])
+      // Short runs draw a subset. Longer ones exhaust the pool before repeating.
+      assert.equal(animals.length, 3 + (c.difficulty ?? 0))
+      for (let k = 0; k < animals.length; k += species.length) {
+        const group = animals.slice(k, k + species.length).map((a) => a.species)
+        assert.ok(group.every((name) => species.includes(name)))
+        assert.equal(new Set(group).size, group.length)
+      }
+      for (let k = 0; k < 550 * 60 && r.phase !== 'done'; k++) {
+        r.update(1 / 60, keys)
+        if (r.phase === 'range') assert.equal(r.d, c.ranges[r.next])
+        for (const a of animals) if (a.done) assert.ok(a.active)
+        for (const bird of r.flybys)
+          if (bird.active) {
+            assert.equal(r.phase, 'ski')
+            assert.equal(bird.leg, r.next)
+            flybys.add(bird.species)
+          }
+        assert.ok(r.speed >= 0 && r.boost >= 0 && r.boost <= 100)
+      }
+      assert.equal(r.d, c.length)
+      assert.equal(r.next, 2)
+      assert.equal(flybys.size, 2)
+      assert.equal(r.phase, 'done')
+      assert.equal(r.hits, 0)
+      assert.ok(r.score > 0)
+    }
+})
+test('charging a lip and timing a varied trick combo earns a free Rush', () => {
+  const r = new Race(courses[0])
+  advance(r, 3.1)
+  assert.equal(r.phase, 'ski')
+  const lip = r.items.find((item) => item.kind === 'jump')
+  r.d = lip.d - 0.15
+  r.speed = 24
+  advance(r, 0.02, new Set(['Space']))
+  assert.equal(r.air.preload, true)
+  assert.ok(r.air.duration > 3 && r.air.height > 12)
+  const start = r.score
+  r.trick('spin')
+  r.trick('flip')
+  r.trick('cork')
+  r.trick('grab')
+  assert.deepEqual(r.air.queue, ['flip', 'cork'])
+  advance(r, r.air.duration - 0.25)
+  assert.equal(r.air.rot.length, 3)
+  r.trick('rodeo')
+  assert.equal(r.air.rot.length, 3)
+  r.jump()
+  advance(r, 0.35)
+  assert.equal(r.tricks, 3)
+  assert.equal(r.stomps, 1)
+  assert.equal(r.bestCombo, 3750)
+  assert.equal(r.score - start, 3750)
+  assert.equal(r.lift, 0)
+  assert.ok(r.rush > 3)
+  const charge = r.boost
+  advance(r, 1, new Set(['KeyD', 'ShiftLeft']))
+  assert.equal(r.x, 10)
+  assert.equal(r.boost, charge)
+  assert.equal(r.woods, 0)
+})
+test('an early landing tap uses the attempt and repeated tricks give no variety multiplier', () => {
+  const r = new Race(courses[0])
+  advance(r, 3.1)
+  r.jump()
+  r.trick('spin')
+  r.trick('spin')
+  r.jump()
+  advance(r, 1.12)
+  r.jump()
+  advance(r, 0.25)
+  assert.equal(r.stomps, 0)
+  assert.equal(r.tricks, 2)
+  assert.equal(r.bestCombo, 500)
+  assert.equal(r.rush, 0)
+})
+test('all forest lines are reachable at speed and rejoin for wildlife, ranges and the finish', () => {
+  for (const course of courses) {
+    const r = new Race(
+      course,
+      () => {},
+      () => 0.5,
+    )
+    let jumps = 0,
+      notices = 0
+    const keys = new Set(['ArrowUp', 'ShiftLeft', 'Space', 'KeyQ'])
+    for (let i = 0; i < 20000 && r.phase !== 'done'; i++) {
+      keys.delete('ArrowLeft')
+      keys.delete('ArrowRight')
+      const g = course.glades[r.next]
+      if (r.phase === 'range') {
+        assert.equal(r.line, null)
+        r.shoot(r.targets.indexOf(false))
+      }
+      if (r.d < g.enter && g.enter - r.d < 34) keys.add(g.side < 0 ? 'ArrowLeft' : 'ArrowRight')
+      if (r.line && Math.abs(r.x) > 2) keys.add(r.x > 0 ? 'ArrowLeft' : 'ArrowRight')
+      const flying = r.airborne
+      r.update(1 / 120, keys)
+      if (!flying && r.airborne) {
+        jumps++
+        assert.ok(r.air.preload)
+        if (r.line) assert.ok(r.air.large && r.air.height > 16)
+      }
+      if (r.warning.includes('fork') && r.airborne) notices++
+    }
+    assert.ok(notices > 0)
+    assert.equal(jumps, 7)
+    assert.equal(r.woods, 3)
+    assert.equal(r.line, null)
+    assert.ok(r.gems >= 6)
+    assert.equal(r.hits, 10)
+    assert.equal(r.phase, 'done')
+  }
+})
+test('yield protects wildlife and allows skier to continue', () => {
+  const r = new Race(
+      courses[0],
+      () => {},
+      () => 0.5,
+    ),
+    animal = r.items.find((o) => o.kind === 'animal')
+  Object.assign(r, { d: animal.d - 10, phase: 'ski', speed: 25 })
+  Object.assign(animal, { x: 0, active: true })
+  advance(r, 1)
+  assert.ok(r.d < animal.d)
+  assert.equal(animal.yielded, true)
+  advance(r, 4)
+  assert.equal(animal.done, true)
+  assert.equal(r.passes, 0)
+})
+test('firing limited to ranges, cooldown, repeat hits, empty magazine and sweep', () => {
+  const r = new Race(courses[0])
+  r.shoot(0)
+  assert.equal(r.fired, 0)
+  r.enterRange()
+  r.shoot(0)
+  r.shoot(1)
+  assert.equal(r.hits, 1)
+  for (let i = 0; i < 7; i++) {
+    advance(r, 0.3)
+    r.shoot(i % 2 === 0 ? 0 : -1)
+  }
+  assert.equal(r.hits, 1)
+  assert.equal(r.ammo, 0)
+  assert.equal(r.phase, 'leaving')
+  r.enterRange()
+  advance(r, 6, new Set(['ShiftLeft']))
+  assert.ok(!r.steady)
+  for (let i = 0; i < 5; i++) {
+    r.shoot(i)
+    advance(r, 0.3)
+  }
+  assert.equal(r.bulls, 6)
+  assert.equal(r.score, 600 * 6 + 750)
+  assert.equal(r.next, 2)
+})
+
+test('manual jumps, landings and target results issue distinct audio events', () => {
+  const events = []
+  const r = new Race(courses[0], (_, fx) => events.push(fx))
+  advance(r, 3.1)
+  r.jump()
+  advance(r, r.air.duration + 0.03)
+  assert.equal(events.filter((e) => e === 'land').length, 1)
+  assert.equal(r.impact.tricks, 0)
+  r.enterRange()
+  for (let i = 0; i < 5; i++) {
+    r.shoot(i, i === 2 ? 0.4 : 0.02)
+    assert.deepEqual(r.lastHit, { i, bull: i !== 2 })
+    advance(r, 0.25)
+  }
+  assert.deepEqual(events.slice(-7), ['range', 'hit', 'hit', 'hit', 'hit', 'hit', 'sweep'])
+  r.enterRange()
+  r.clearRange()
+  assert.equal(events.at(-1), 'exit')
+})

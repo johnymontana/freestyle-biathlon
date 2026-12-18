@@ -1,0 +1,89 @@
+# Dependencies and JS tooling
+node_modules/
+.pnpm-store/
+.vite/
+.vite-temp/
+.cache/
+*.tsbuildinfo
+*.log
+*.log.*
+*.pid
+*.cpuprofile
+*.heapsnapshot
+
+# Web, offline and local comparison builds
+/dist/
+/.vercel/
+/Glacier-Rush*.html
+/Glacier-Rush*.zip
+
+# Test and browser output
+coverage/
+.nyc_output/
+.playwright/
+playwright-report/
+test-results/
+blob-report/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.local
+*.key
+*.pem
+*.p12
+*.pfx
+.npmrc
+.npmrc.local
+.netrc
+.direnv/
+
+# Editors and OS metadata
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Optional asset tools, source rasters and voice models
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+/terrain/
+/.cache-assets/
+*.aux.xml
+*.tif.ovr
+*.part
+*.onnx
+voices-*.bin
+
+# Obsolete prototype atlas (the active pack is glacier.bin)
+/scripts/relief.mjs
+/src/assets/geo/logan.bin
+/src/assets/geo/logan.hdr
+/src/assets/geo/relief.webp
+/src/assets/art/firs.webp
+
+# Development captures. README images live in docs/screenshots.
+/docs/*.mp4
+/docs/*.mp3
+/docs/carve.jpg
+/docs/hidden-lake-preview.png
+/docs/many-glacier.png
+
+# Relate vault runtime files and generated views
+/docs/adr/.relate/
+/docs/adr/.relate.lock
+/docs/adr/.relate.writer
+/docs/adr/index.md
+/docs/adr/log.md
+/docs/adr/ADR/index.md
+/docs/adr/.obsidian/

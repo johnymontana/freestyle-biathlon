@@ -1,0 +1,34 @@
+# Contributing to Glacier Rush
+
+For bugs, open an [issue](https://github.com/johnymontana/freestyle-biathlon/issues) with the course number, steps, expected and actual result, browser, device and input method. Include a screenshot or a short clip when it clarifies a visual problem. Follow [Security](SECURITY.md) for sensitive reports.
+
+## Develop locally
+
+Follow the [quick start](README.md#quick-start). Use Node.js 22.12+ and pnpm 10. The package is private to prevent accidental npm publishing. Vite uses the WebAssembly build of Rollup. The checked-in assets are ready to use.
+
+1. Make a branch for a focused change. Review the [architecture overview](README.md#architecture) and relevant [decision records](docs/adr/).
+2. Add regression coverage under [tests](tests/). The tests use Node’s built-in runner. For example, `node --test tests/motion.test.js` exercises skier poses without a browser.
+3. Use the existing Prettier configuration. Run `pnpm exec prettier --write` with the paths you changed. Avoid reformatting generated terrain and cue files.
+4. Run the same checks as [CI](.github/workflows/ci.yml).
+
+```sh
+pnpm format:check
+pnpm test
+pnpm build
+pnpm offline
+```
+
+## Playtest a change
+
+Try the affected feature on the relevant courses. A short regression pass covers these cases.
+
+- On Logan Pass, charge the first ramp, link tricks, land and take a forest fork. Reach a target range and check hits and misses.
+- On Rising Wolf, carve across the moguls. Press I, loop a highlight, switch cameras and return to the same point in the race.
+- Open the map, scout a course and check the elevation profile. For UI changes, check touch controls and a narrow screen.
+- For asset or packaging changes, try `pnpm preview` and open `Glacier-Rush.html` directly offline. Check the browser console for asset failures.
+
+## Open a pull request
+
+Explain the change, link any issue and list the checks you ran. Include before and after captures for visible changes. For performance work, include course, hardware, browser, viewport and measurements. Record substantial new architecture choices in the [Relate vault](docs/adr/README.md#add-a-record).
+
+Keep the lockfile in sync with dependencies. Include the origin, license and transformation steps for new data, art or sounds. Update [credits](public/credits.txt), [art notes](ART.md) and [asset instructions](docs/assets.md) where relevant. Keep local caches, raw source downloads, video captures and generated builds out of the pull request.

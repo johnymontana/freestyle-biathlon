@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { gunzipSync } from 'node:zlib'
+import { courseFromSearch, nextCourse, personalBest, validateCourses } from '../src/course-identity.js'
+import { lines, makeCourse } from '../src/geo.js'
+import { unpack } from '../src/terrain.js'
+
+// This fixture preserves the original numeric links and storage slots independently
+// of menu order and future courses. Its order is part of the compatibility test.
+const published = [
+  ['logan-pass', 'divide', true],
+  ['hidden-lake', 'divide', true],
+  ['reynolds-creek', 'divide', false],
+  ['many-glacier', 'many', false],
+  ['two-medicine', 'two', false],
+  ['bowman-lake', 'bowman', true],
+  ['lake-mcdonald', 'mcdonald', true],
+  ['piegan-shoulder', 'divide', false],
+  ['numa-woods', 'bowman', true],
+  ['josephine-bowl', 'many', false],
+  ['garden-wall', 'divide', true],
+  ['mount-brown', 'mcdonald', true],
+  ['rising-wolf', 'two', false],
+]
+const reordered = [{ id: 'new-course', run: 99 }, ...lines.toReversed()]
+
+function store(values = {}) {
+  const data = new Map(Object.entries(values))
+  return {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, String(value)),
+  }
+}
+
+test('published course links, old score slots and landscape seeds survive a new menu order', () => {
+  const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
+  const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
+  const storage = store()
+  for (const [slot] of published.entries()) storage.setItem('rush.best.' + slot, 1000 + slot)
+  for (const [slot, [id, region, west]] of published.entries()) {
+    const run = slot + 1
+    const line = courseFromSearch(reordered, '?run=' + run)
+    assert.equal(line.id, id)
+    assert.equal(line.run, run)
+    assert.equal(courseFromSearch(reordered, '?run=' + id), line)
+    const c = makeCourse(grid, line.id)
+    assert.equal(makeCourse(grid, slot).id, id)
+    assert.deepEqual([c.seed, c.region, c.west], [slot, region, west])
+    assert.equal(c.glades[0].side, slot % 2 === 0 ? -1 : 1)
+    assert.equal(personalBest(c, 0, storage), 1000 + slot)
+    assert.equal(storage.getItem('rush.best.' + id), String(1000 + slot))
+    assert.equal(storage.getItem('rush.best.' + slot), String(1000 + slot))
+  }
+})
+
+test('unknown runs open Logan Pass and progression follows the menu, including wraparound', () => {
+  for (const search of ['', '?run=', '?run=-1', '?run=0', '?run=2.5', '?run=unknown']) {
+    assert.equal(courseFromSearch(reordered, search).id, 'logan-pass')
+  }
+  assert.equal(courseFromSearch(reordered, '?other=1&run=08').id, 'piegan-shoulder')
+  const menu = [reordered[0], courseFromSearch(lines, '?run=1'), courseFromSearch(lines, '?run=13')]
+  assert.equal(nextCourse(menu, menu[0]), menu[1])
+  assert.equal(nextCourse(menu, menu[1]), menu[2])
+  assert.equal(nextCourse(menu, menu[2]), menu[0])
+})
+
+test('IDs and permanent run numbers must be unique and cannot be confused with each other', () => {
+  validateCourses(reordered)
+  const first = lines[0]
+  for (const id of [first.id, '17', '', undefined]) {
+    assert.throws(() => validateCourses([first, { id, run: 100 }]), /course ID/)
+  }
+  for (const run of [first.run, 0, 1.1, undefined]) {
+    assert.throws(() => validateCourses([first, { id: 'valid-id', run }]), /run number/)
+  }
+})
+
+test('migration keeps the highest score across versions and returns the previous best on finish', () => {
+  const course = courseFromSearch(reordered, '?run=13')
+  const legacy = 'rush.best.12'
+  const key = 'rush.best.rising-wolf'
+  const storage = store({ [legacy]: '1400', [key]: '2000' })
+  assert.equal(personalBest(course, 1000, storage), 2000)
+  assert.equal(storage.getItem(key), '2000')
+  assert.equal(personalBest(course, 3200, storage), 2000)
+  assert.equal(storage.getItem(key), '3200')
+  assert.equal(storage.getItem(legacy), '1400')
+  storage.setItem(legacy, '3500')
+  assert.equal(personalBest(course, 2500, storage), 3500)
+  assert.equal(storage.getItem(key), '3500')
+  assert.equal(storage.getItem('rush.best.logan-pass'), null)
+})
+
+test('missing, invalid or read-only storage cannot block a race or erase a readable best', () => {
+  const course = courseFromSearch(lines, '?run=logan-pass')
+  const storage = store({ 'rush.best.0': '5100', 'rush.best.logan-pass': 'Infinity' })
+  storage.setItem = () => {
+    throw new Error('quota exceeded')
+  }
+  assert.equal(personalBest(course, 6200, storage), 5100)
+  storage.getItem = () => {
+    throw new Error('storage disabled')
+  }
+  assert.equal(personalBest(course, 0, storage), 0)
+})
