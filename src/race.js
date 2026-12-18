@@ -1,7 +1,16 @@
 import { goatRoutes, ascend } from './outcrops.js'
-import { landingWindow, courseFeatures, comboScore, moves, bindings, rampRise, flight } from './freestyle.js'
+import {
+  landingWindow,
+  courseFeatures,
+  comboScore,
+  moves,
+  bindings,
+  rampRise,
+  flight,
+  touchdown,
+  cruiseSpeed,
+} from './freestyle.js'
 import { clamp } from './geo.js'
-import { steadySpeed } from './terrain.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
@@ -111,11 +120,10 @@ export class Race {
       const y = (d) => c.at(d).y + (this.line?.height(d) ?? 0)
       // Keep a parabolic arc in world elevation between measured takeoff
       // and landing sites, including breakovers and concave runouts.
-      a.forward = Math.min(a.forward, this.speed / Math.hypot(1, this.grade))
+      const land = touchdown(a, this.d, this.speed, this.grade)
       a.floorStart = y(this.d)
-      const touchdown = this.d + a.forward * a.duration
-      a.floorEnd = y(touchdown)
-      a.distance = touchdown - this.d
+      a.floorEnd = y(land)
+      a.distance = land - this.d
       a.origin = this.d
       if (!ramp) a.launch = c.snow.sample(this.d, this.lateral).height - this.contact.sink
     }
@@ -289,7 +297,7 @@ export class Race {
     this.boost = Math.max(0, this.boost - (boosting && !free ? 25 : 0) * dt)
     const p = this.course.at(this.d)
     this.grade = this.line ? this.line.grade(this.d) : p.grade
-    const base = steadySpeed(this.grade) + (boosting ? 15 : tuck ? 6 : 0) + (this.line ? 2 : 0)
+    const base = cruiseSpeed(this.grade, this.line) + (boosting ? 15 : tuck ? 6 : 0)
     this.tuck += (Number(tuck || boosting) - this.tuck) * dt * 6
     this.turn += (dir - this.turn) * dt * 6
     this.braking += (Number(brake) - this.braking) * dt * 7
