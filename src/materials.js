@@ -13,15 +13,15 @@ const ridges = import.meta.glob('./assets/geo/crests/*.bin', {
   query: '?url',
   import: 'default',
 })
-async function loadCrests(id, compact) {
+async function loadCrests(id, compact, signal) {
   const url = ridges['./assets/geo/crests/' + id + '.bin']
   if (!url) return null
   try {
-    const response = await fetch(url)
+    const response = await fetch(url, { signal })
     const body = response.body.pipeThrough(new DecompressionStream('gzip'))
     return unpackCrests(await new Response(body).arrayBuffer(), compact)
   } catch (error) {
-    console.warn('Using the base mountain grid', error)
+    if (!signal?.aborted) console.warn('Using the base mountain grid', error)
     return null
   }
 }
@@ -35,20 +35,22 @@ async function texture(name, tile = false) {
   return map
 }
 let scans
-export async function materials(course, profile) {
+export async function materials(course, profile, signal) {
   const name = course.region
   scans ??= Promise.all(['snow', 'drift', 'cliff', 'slate'].map((k) => texture(k, true))).catch((e) => {
     scans = null
     throw e
   })
   const store = sceneryStore()
-  const fine = profile.pixels >= 1920 * 1080
+  signal?.throwIfAborted()
+  signal?.addEventListener('abort', store.dispose, { once: true })
+  const fine = profile.scenery === 2
   const [[snow, drift, cliff, slate], photo, light, crests, layers] = await Promise.all([
     scans,
     texture(name),
     texture(name + '-light'),
-    loadCrests(course.id, !fine),
-    store.load(name),
+    loadCrests(course.id, !fine, signal),
+    store.load(name, profile),
   ])
   const [u, v] = regions[name]
   return {
@@ -63,6 +65,7 @@ export async function materials(course, profile) {
     photo,
     light,
     origin: new T.Vector2(u - 5120, v - 5120),
+    releaseLayers: store.dispose,
     release() {
       store.dispose()
       photo.dispose()

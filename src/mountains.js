@@ -12,6 +12,7 @@ function terrainMaterial(course, assets) {
   assets.terrain = {
     ...assets.air,
     ...maps,
+    fineDetail: { value: !!assets.fine },
     origin: { value: assets.origin },
     ortho: { value: assets.photo },
     irradiance: { value: assets.light },
@@ -62,7 +63,7 @@ export function landscape(scene, course, assets, survey = false) {
   const sky = skyDome(assets.air)
   scene.add(sky)
   const mat = terrainMaterial(course, assets),
-    surface = courseSurface(course, assets.layers, survey, assets.profile?.pixels < 1920 * 1080),
+    surface = courseSurface(course, assets.layers, survey, assets.profile?.scenery < 2),
     grid = course.grid
   const patches = mountainPatches(course)
   const { cells, vertices, heights } = assets.crests ?? {
@@ -115,11 +116,11 @@ export function landscape(scene, course, assets, survey = false) {
     function add(a, b) {
       const id = pts.length / 3
       const h = heights.get(vertexKey(a, b)) ?? elevation(grid, a, b)
-      const { height, kind, weight } = local
+      const { height, kind, prepared } = local
         ? surface.sample(a, b, h)
-        : { height: h, kind: cover(grid, a, b), weight: 1 }
+        : { height: h, kind: cover(grid, a, b) }
       pts.push(a, height - 0.45, b)
-      if (step <= 20) ledge.push(0, 1 - weight)
+      if (step <= 20) ledge.push(0, prepared ?? 0)
       // A coarse sun visibility test brings out shaded bowls on the DEM.
       let sun = 1
       for (const len of [90, 310, 840]) {

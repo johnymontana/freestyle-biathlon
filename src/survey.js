@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { landscape } from './mountains.js'
-import { elevation, clamp } from './terrain.js'
+import { clamp } from './terrain.js'
+import { pixelRatio } from './graphics.js'
 import { mountainHeight } from './crests.js'
 
 // An on-demand orbit view. The underlying landscape is shown before the ski
@@ -49,7 +50,7 @@ export class Survey {
       if (obj.material) materials.add(obj.material)
     })
     materials.forEach((m) => m.dispose())
-    this.height = this.scene = null
+    this.sky = this.height = this.scene = null
     this.renderer.renderLists.dispose()
   }
   open(line, places, distance, assets) {
@@ -59,7 +60,10 @@ export class Survey {
     this.cursor = null
     this.places = places
     this.scene = new T.Scene()
+    this.profile = assets.profile
     this.sky = landscape(this.scene, line, assets, true)
+    assets.releaseLayers()
+    this.sky.material.uniforms.cloudSteps.value = this.profile.clouds
     this.height = mountainHeight(this.scene, line.grid)
     const a = line.at(0),
       b = line.at(line.length)
@@ -75,7 +79,7 @@ export class Survey {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     if (!w || !h) return
-    const ratio = Math.min(devicePixelRatio, 1.6)
+    const ratio = pixelRatio(this.profile, w, h, devicePixelRatio)
     if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
       canvas.width = Math.round(w * ratio)
       canvas.height = Math.round(h * ratio)
@@ -92,10 +96,7 @@ export class Survey {
       center.y + radius * Math.sin(this.tilt),
       center.z + Math.cos(this.bearing) * d,
     )
-    camera.position.y = Math.max(
-      camera.position.y,
-      elevation(line.grid, camera.position.x, camera.position.z) + 265,
-    )
+    camera.position.y = Math.max(camera.position.y, this.height(camera.position.x, camera.position.z) + 265)
     camera.lookAt(center)
     this.sky.position.copy(camera.position)
     renderer.render(this.scene, camera)

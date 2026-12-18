@@ -46,14 +46,17 @@ export function courseSurface(course, layers, survey = false, compact = false) {
     return {
       level,
       cut: Math.min(1, (80 - Math.sqrt(best)) / 23),
+      // Match the shader transition at the outer banks. Displacement
+      // needs the wider guard below, even where the runout is buried.
+      prepared: 1 - smoothstep(Math.sqrt(best), 43, 76),
       weight: smoothstep(Math.min(Math.sqrt(bank) - 116, Math.sqrt(tail) - 132), 0, 22),
     }
   }
 
   function sample(x, z, base = elevation(course.grid, x, z)) {
-    const { level, cut, weight } = survey ? { weight: 1 } : corridor(x, z)
+    const { level, cut, weight, prepared } = survey ? { weight: 1 } : corridor(x, z)
     const kind = cover(course.grid, x, z)
-    if (!weight) return { height: base - cut * (Math.max(0, base - level) + 39), kind, weight }
+    if (!weight) return { height: base - cut * (Math.max(0, base - level) + 39), kind, weight, prepared }
     let height = broad.relief ? reliefHeight(broad, x, z, base) : base
     const lake = lakeSurface(layers, x, z, height, kind, false)
     if (lake.shore > 0) {

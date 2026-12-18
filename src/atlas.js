@@ -252,6 +252,7 @@ export class Atlas {
     $('closeMap').focus({ preventScroll: true })
   }
   close() {
+    this.request?.abort()
     this.is3D = false
     this.survey?.clear()
     $('atlas').hidden = true
@@ -273,7 +274,9 @@ export class Atlas {
       el.height = el.clientHeight * 2
     }
     const value = $('explore').value
-    const request = (this.request = Symbol())
+    this.request?.abort()
+    this.survey?.clear()
+    const request = (this.request = new AbortController())
     this.is3D = value === '3d'
     $('survey').hidden = !this.is3D
     $('orbit').setAttribute('aria-pressed', this.is3D)
@@ -285,10 +288,10 @@ export class Atlas {
       this.profile()
       Promise.all([
         import('./survey.js'),
-        import('./materials.js').then((m) => m.materials(this.line, this.graphics.detail)),
+        import('./materials.js').then((m) => m.materials(this.line, this.graphics.detail, request.signal)),
       ])
         .then(([{ Survey }, assets]) => {
-          if (!this.is3D || request !== this.request) {
+          if (request.signal.aborted) {
             assets.release()
             return
           }
@@ -296,14 +299,13 @@ export class Atlas {
           this.survey.open(this.line, this.places, this.distance, assets)
         })
         .catch((e) => {
-          if (request !== this.request || !this.is3D) return
+          if (request.signal.aborted) return
           console.error(e)
           $('explore').value = 'line'
           this.explore()
         })
       return
     }
-    this.survey?.clear()
     const trail = this.tracks.find((t) => t.id === Number(value))
     const summit = this.places.find((p) => p.name === value)
     this.trail = null

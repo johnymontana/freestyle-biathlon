@@ -1,6 +1,6 @@
 import { nearCrag } from './outcrops.js'
 import * as T from 'three'
-import { population, forestTypes, distantStands, species } from './botany.js'
+import { population, forestTypes, distantStands, maxTreeSlope, species } from './botany.js'
 import { plantGeometry } from './flora.js'
 import { branches, distant } from './woodland-material.js'
 
@@ -81,16 +81,20 @@ export function forest(scene, course, textures, contact, ground, climbs = [], { 
   const data = new T.Color()
   for (const { x, z, trees } of distantStands(course, canopy)) {
     const grove = new T.InstancedMesh(card, horizon, trees.length)
+    grove.count = 0
     for (const [i, t] of trees.entries()) {
       const width = t.h * (0.95 + 0.14 * Math.sin(i))
       const sample = visualGround?.(t.x, t.z, t)
+      // A habitable 32 m average can conceal a nearly vertical cliff face.
+      if (sample?.normal?.y < 1 / Math.hypot(1, maxTreeSlope)) continue
       const y = sample?.y ?? sample
       const base = Number.isFinite(y) ? y - 0.013 * t.h : t.y
-      grove.setMatrixAt(i, orient(matrix.makeScale(width, t.h, width), sample).setPosition(t.x, base, t.z))
-      grove.setColorAt(i, data.setRGB(0.93 + 0.15 * Math.cos(i * 9), t.wind, forestTypes.indexOf(t.type)))
+      const slot = grove.count++
+      grove.setMatrixAt(slot, orient(matrix.makeScale(width, t.h, width), sample).setPosition(t.x, base, t.z))
+      grove.setColorAt(slot, data.setRGB(0.93 + 0.15 * Math.cos(i * 9), t.wind, forestTypes.indexOf(t.type)))
     }
     grove.userData.stand = new T.Vector3(x + 100, 0, z + 100)
-    scene.add(grove)
+    if (grove.count) scene.add(grove)
   }
   const plants = population(course, canopy).filter((p) => !nearCrag(climbs, p.d, p.x))
   if (course.snow) for (const t of course.snow.trees) plants.push({ ...t })
