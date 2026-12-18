@@ -1,3 +1,4 @@
+import { releaseObjects } from './scene.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import skierUrl from './assets/models/skier.glb?url'
 import { materials, stoneMaterial, snowMaterial, contactMap } from './materials.js'
@@ -8,6 +9,7 @@ import { pixelRatio, profiles } from './graphics.js'
 import { spindrift } from './spindrift.js'
 import { cover } from './terrain.js'
 import * as T from 'three'
+import { canvasMap, snowPoint } from './canvas-map.js'
 import divide from './assets/art/divide.webp'
 import boughs from './assets/art/boughs.webp'
 import standsAtlas from './assets/art/stands.webp'
@@ -46,16 +48,6 @@ function mesh(parent, geo, mat, x = 0, y = 0, z = 0) {
 function block(g, mat, x, y, z, w, h, d) {
   return mesh(g, new T.BoxGeometry(w, h, d), mat, x, y, z)
 }
-function canvasMap(w, h, paint) {
-  const can = document.createElement('canvas')
-  can.width = w
-  can.height = h
-  paint(can.getContext('2d'), w, h)
-  const tex = new T.CanvasTexture(can)
-  tex.colorSpace = T.SRGBColorSpace
-  tex.anisotropy = 4
-  return tex
-}
 function flagMap(text, bg = '#0c2240', fg = '#ddff31') {
   return canvasMap(768, 128, (c, w, h) => {
     c.fillStyle = bg
@@ -80,15 +72,6 @@ function plane(g, map, x, y, z, w, h) {
   const m = mesh(g, new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map, side: T.DoubleSide }), x, y, z)
   m.castShadow = false
   return m
-}
-function snowPoint() {
-  return canvasMap(64, 64, (c) => {
-    const gr = c.createRadialGradient(32, 32, 3, 32, 32, 31)
-    gr.addColorStop(0, 'white')
-    gr.addColorStop(1, 'rgba(255,255,255,0)')
-    c.fillStyle = gr
-    c.fillRect(0, 0, 64, 64)
-  })
 }
 const offset = (p, x = 0, y = 0) => vec(p.x - p.dz * x, p.y + y, p.z + p.dx * x)
 function locate(g, p, x = 0, h = 0) {
@@ -899,19 +882,6 @@ function powder(scene, player) {
     state.needsUpdate = positions.needsUpdate = true
   }
 }
-function releaseObjects(root) {
-  const dispose = new Set()
-  root.traverse((m) => {
-    if (!m.geometry) return
-    dispose.add(m.geometry)
-    if (m.isSkinnedMesh) dispose.add(m.skeleton)
-    if (m.isInstancedMesh) dispose.add(m)
-    if (m.material.map?.isCanvasTexture) dispose.add(m.material.map)
-    dispose.add(m.material)
-  })
-  dispose.forEach((m) => m.dispose())
-}
-
 export class World {
   // Portrait framing in metres. A separate rig keeps the gait, prints and
   // progress of a paused crossing intact even while inspecting that species.
