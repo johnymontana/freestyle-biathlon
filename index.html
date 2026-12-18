@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#071b31" />
     <link rel="icon" href="/src/assets/mountain.svg" />
     <link rel="preload" as="image" href="/src/assets/art/rush.webp" />
-    <title>Glacier Rush · Freestyle Biathlon</title>
+    <title>Glacier Rush · Heli-Ski Tour &amp; Freestyle Biathlon</title>
   </head>
   <body>
     <main id="game">
@@ -24,11 +24,12 @@
             <span>Glacier</span><span>Rush<b></b></span>
           </h1>
           <div class="actions">
-            <button class="primary" id="start">
-              <span>Start run <i data-lucide="chevrons-right"></i></span>
+            <button class="primary" id="tour">
+              <span>Heli-Ski Tour <i data-lucide="chevrons-right"></i></span>
             </button>
-            <button class="secondary" id="how">
-              <span><i data-lucide="gamepad-2"></i> How to play</span>
+            <button class="secondary" id="start"><span>Quick Run</span></button>
+            <button class="secondary" id="how" title="How to play" aria-label="How to play">
+              <span><i data-lucide="gamepad-2"></i><b>How to play</b></span>
             </button>
           </div>
         </section>
@@ -60,6 +61,7 @@
         </footer>
       </div>
       <div id="view" hidden></div>
+      <div id="flight" hidden></div>
       <aside id="performance" aria-label="Performance monitor" hidden>
         <div class="frameStats">
           <span><b data-stat="fps"></b> FPS</span>

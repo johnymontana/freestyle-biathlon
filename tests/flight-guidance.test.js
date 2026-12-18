@@ -7,7 +7,7 @@ import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
 import { dropFor } from '../src/flight-sites.js'
 import { flightTerrain } from '../src/flight-terrain.js'
-import { places } from '../src/geo.js'
+import { lines, makeCourse, places } from '../src/geo.js'
 import { profiles } from '../src/graphics.js'
 import { Touchdown } from '../src/touchdown.js'
 import { grid } from './grid.js'
@@ -95,6 +95,7 @@ async function mount(t, pose, w = 1280, h = 720) {
     followFlight: (canvas, flight, target) => maps.push(flightGuide(flight, target)),
   }
   const park = {
+    height: ground.height,
     anchor: ({ xy: [x, z] }) => new Vector3(x, ground.height(x, z), z),
     visible: () => true,
   }
@@ -250,6 +251,42 @@ for (const [w, h] of [
     },
   )
 }
+
+test('a drop preview frames the aircraft and ski line, then returns to the live camera', async (t) => {
+  const catalog = lines.map((l) => makeCourse(grid, l.id))
+  for (const [w, h] of [
+    [320, 568],
+    [568, 320],
+    [1280, 720],
+  ]) {
+    const { draw, read, flight, camera, arcs } = await mount(t, { ...drop, y }, w, h)
+    draw({ lesson: 'Hold W to lift off' })
+    assert.match(read(), /HOLD W TO LIFT OFF/)
+    for (const course of catalog) {
+      const site = dropFor(course.id)
+      flight.restore({ ...site, y: ground.height(site.x, site.z) })
+      const before = flight.pose()
+      draw({ drop: course })
+      const p = new Vector3(flight.x, flight.y + 1, flight.z).project(camera)
+      const [pin] = arcs
+      assert.ok(pin, course.id + ' has no route label at ' + w + '×' + h)
+      const bodyX = ((1 + p.x) * w) / 2,
+        bodyY = ((1 - p.y) * h) / 2
+      for (const [x, y] of [
+        [bodyX, bodyY],
+        [pin.x, pin.y],
+      ]) {
+        assert.ok(
+          x > (w > h ? Math.min(w * 0.46, 430) + 12 : 0) && x < w && y > 0 && y < (w > h ? h : h * 0.48),
+          course.id + ' ' + [w, h, x, y],
+        )
+      }
+      assert.deepEqual(flight.pose(), before)
+      draw()
+      assert.equal(camera.view.enabled, false)
+    }
+  }
+})
 
 test('cruise and slowdown cues follow the current flight mode', async (t) => {
   const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })

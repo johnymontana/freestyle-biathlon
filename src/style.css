@@ -2204,3 +2204,104 @@ kbd + kbd {
     font-size: clamp(7.5px, 2.28vw, 10px);
   }
 }
+
+#flight {
+  position: absolute;
+  inset: 0;
+}
+.actions #start {
+  min-width: 7em;
+}
+#how b {
+  font-weight: inherit;
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .actions #how {
+    min-width: max(44px, 2.78em);
+  }
+  #how b {
+    display: none;
+  }
+  .actions {
+    gap: 2vw;
+  }
+  .actions button {
+    font-size: min(3.9vw, 5vh, 20px);
+    min-height: 44px;
+  }
+}
+.checkpoint,
+.tourSummary {
+  grid-column: 1/-1;
+  margin-top: 12px;
+  line-height: 1.4;
+  font-size: 15px;
+  color: #c4dcf8;
+}
+.tourSummary div {
+  display: flex;
+  justify-content: space-between;
+  padding-block: 5px;
+  border-top: 1px solid #ffffff29;
+}
+.tourSummary b,
+.landing b {
+  color: var(--acid);
+}
+
+#game:has(#overlay:not([hidden]) .landing) #flight button {
+  display: none;
+}
+#overlay:has(.landing) {
+  place-items: center start;
+  padding: max(12px, var(--safeTop)) max(12px, var(--safeX)) max(12px, var(--safeY));
+  background: none;
+  backdrop-filter: none;
+}
+.panel:has(.landing) {
+  width: min(46vw, 430px);
+  padding: clamp(16px, 3vw, 30px);
+}
+.panel:has(.landing) .eyebrow {
+  font-size: 14px;
+}
+.panel:has(.landing) h2 {
+  font-size: clamp(23px, 3.2vw, 39px);
+  margin-bottom: 10px;
+}
+.panel:has(.landing) button:not(.round) {
+  height: auto;
+  min-height: 46px;
+  padding: 9px;
+  font-size: clamp(17px, 2.1vw, 21px);
+}
+.panel:has(.landing) button span {
+  display: block;
+  font-size: inherit;
+}
+.panel:has(.landing) button small {
+  margin-top: 4px;
+  letter-spacing: 0.08em;
+}
+.panel:has(.landing) button svg {
+  display: none;
+}
+@media (orientation: portrait) {
+  #overlay:has(.landing) {
+    place-items: end center;
+  }
+  .panel:has(.landing) {
+    width: min(100%, 430px);
+    max-height: 52dvh;
+  }
+}
+@media (max-height: 680px) {
+  .panel:has(.landing) button:not(.round) {
+    margin-top: 8px;
+    padding-block: 6px;
+  }
+  .panel:has(.landing) {
+    padding: 12px;
+    font-size: 14px;
+  }
+}

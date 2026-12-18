@@ -202,6 +202,7 @@ function overlay(c, camera, view, contact, guide, display) {
   }
   banner(cue, impact || (!contact.parked && r.correction) ? amber : lime)
   banner(status, warnings.length ? amber : cyan)
+  if (!impact && !warnings.length && (!cue || contact.parked)) banner(display.lesson, 'white')
 
   const x = left + side / 2
   const sy = Math.max(map.bottom + 7, narrow ? y : 0)
@@ -314,6 +315,56 @@ function overlay(c, camera, view, contact, guide, display) {
   }
 }
 
+// A pad can sit well to the side of the ski gate. Look past the cabin to
+// the actual line and project its first section on the visible snow.
+function previewDrop(c, camera, park, flight, course) {
+  const { clientWidth: w, clientHeight: h } = c.canvas
+  const { x, y, z } = flight
+  const start = course.at(60)
+  const yaw = Math.atan2(start.x - x, z - start.z)
+  camera.position.set(x - 22 * Math.sin(yaw), y + 32, z + 22 * Math.cos(yaw))
+  const slope = Math.atan2(y + 32 - start.y, 22 + Math.hypot(start.x - x, start.z - z))
+  camera.rotation.set(-0.47 - slope / 2, -yaw, 0, 'YXZ')
+  // Centre the shot in the visible area beside or above the menu.
+  const side = w > h ? Math.min(w * 0.23, 228) : 0
+  // From above the shelf a longer near plane keeps the paint clear of the snow.
+  camera.near = 5
+  if (!side) camera.fov = 88
+  camera.setViewOffset(w, h, -side, side ? 0 : h * 0.25, w, h)
+  camera.updateMatrixWorld()
+  c.beginPath()
+  let first
+  for (let d = 0; d <= 360; d += 4) {
+    const { x, z } = course.at(d)
+    const v = new Vector3(x, park.height(x, z), z).project(camera)
+    if (v.z > 1) break
+    const a = ((1 + v.x) * w) / 2,
+      b = ((1 - v.y) * h) / 2
+    if (!first && a > side * 2 + 24 && a < w - 20 && b > 20 && b < (side ? h : h / 2) - 20) first = [a, b]
+    c.lineTo(a, b)
+  }
+  for (const [color, width] of [
+    [navy, 6],
+    [lime, 3],
+  ]) {
+    c.strokeStyle = color
+    c.lineWidth = width
+    c.stroke()
+  }
+  if (first) {
+    const [a, b] = first
+    c.beginPath()
+    c.arc(a, b, 15, 0, 2 * Math.PI)
+    c.fillStyle = navy
+    c.fill()
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.fillStyle = lime
+    c.font = '700 18px "Barlow Condensed", sans-serif'
+    c.fillText(runNumber(course), a, b)
+  }
+}
+
 // Mount beside the pilot controls in a full-viewport flight layer.
 export function flightGuidance(host, atlas, park) {
   const canvas = document.createElement('canvas')
@@ -340,7 +391,7 @@ export function flightGuidance(host, atlas, park) {
     map,
     pause,
     names: document.getElementById('mapNames'),
-    draw(camera, views, contact, { target, completed = [], names = true, event, dt = 1 / 60 }) {
+    draw(camera, views, contact, { target, completed = [], names = true, event, dt = 1 / 60, lesson, drop }) {
       const flight = contact.flight
       const guide = flightGuide(flight, target)
       const panel = views.frame(camera, flight, guide.bearing)
@@ -352,6 +403,10 @@ export function flightGuidance(host, atlas, park) {
       if (canvas.height !== Math.round(h * scale)) canvas.height = Math.round(h * scale)
       c.setTransform(scale, 0, 0, scale, 0, 0)
       c.clearRect(0, 0, w, h)
+      if (drop) {
+        previewDrop(c, camera, park, flight, drop)
+        return panel
+      }
       const grips = host.querySelector('.flightGrips')?.getBoundingClientRect()
       const bottom = grips?.height ? grips.top - 8 : h - 8
       if (event?.type === 'impact') {
@@ -371,6 +426,7 @@ export function flightGuidance(host, atlas, park) {
         completed: new Set(completed),
         names,
         impact,
+        lesson,
         park,
         places: atlas.places,
         map: map.getBoundingClientRect(),
