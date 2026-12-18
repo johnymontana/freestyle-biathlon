@@ -8,7 +8,9 @@ A pilot reaches the next ski start in 60–90 s of hand-flying on a typical 27 k
 
 ## Scope
 
-*To be settled.* In scope so far: helicopter transit speed, and an autopilot that can be engaged at any time during flight and takes the aircraft to the next starting point.
+**In:** higher fast-cruise ceiling and acceleration, and relaxed cruise gates with a speed-scaled safety look-ahead. Autopilot, engageable parked or airborne: it follows a valley route at cruise to a hover on the objective drop's approach line, disengages on input, and replans on retarget. Also its bindings (keyboard, pad, touch), HUD status, lesson and help text, the player guide, and ADR 0026.
+
+**Out:** automatic landing. Any change to ordinary speed, braking, landing limits or grades. Changes to tour records, site IDs or ski scoring. Autopilot on Quick Run or replay (neither has flight). New helicopter model or animation work.
 
 ## What the analysis found
 
@@ -37,9 +39,13 @@ A pilot reaches the next ski start in 60–90 s of hand-flying on a typical 27 k
 | Bind autopilot to keyboard **T**, gamepad **X (button 2)** and a touch **Auto** button next to *Cruise*. | Button 2 is free in `src/flight-controls.js`. A dedicated input is easier to discover than holding Cruise. Add it to the lesson prompts and the help line in `src/main.js`. |
 | Autopilot can be engaged while parked; it spools up, lifts off and flies the whole leg. | Gives a fully hands-off trip from a base or pickup. The take-off must still go through `Touchdown`, so the skids clear the ring the normal way, and a drop does not regrade (ADR 0024). |
 | Retargeting on the map while autopilot is engaged replans from the current position to the new objective's drop. | The map is the one place to choose a destination, and autopilot follows it. Disengaging on retarget was rejected as needless friction. |
+| Autopilot flies at cruise where the route allows. It slows for tight valley bends and for the approach, under the same speed and braking limits as a pilot. | Autopilot legs stay in the 60–90 s range. Using the same flight envelope (it feeds pitch, bank, yaw and lift into `Flight`, not positions) keeps contact sweeps, warnings and the HUD honest. Normal-speed-only was too slow. An autopilot-only speed ceiling was rejected because it would make hand-flying pointless. |
+| Hand back control in a hover on the site's approach line, ~150 m from the ring and ~30 m above the shelf. | The pilot still flies a short, gradable final, the part ADR 0024 scores. Directly overhead leaves too little skill to grade. 400 m out hands back too much of the trip. The exact values are tuned in playtest against `landingLimits`. |
+| Autopilot is unavailable when there is no next start, and the HUD says why. | Covers a tour with every course done, or being parked at the objective's drop. A hint such as "Pick a run on the map" points to the fix. Silently picking the nearest unskied drop was rejected because it would fly somewhere the pilot didn't choose. |
+| Record the change as ADR 0026 (`REFINES` ADR 0024), and update the heli-ski-tour design and `docs/gameplay.md`. | The earlier design rejected both a sprint and automatic flight, so the reversal needs a durable record. ADR 0024's contact and tour-record contract is unchanged, which makes this a refinement. |
 
 ## Open questions
 
 1. **Research for plan:** a valley-following route planner over the flight ground sampler. Options include a coarse cost grid (say 250 m cells) with A* weighting height above valley floor and climb, smoothed into a spline and flown with a clearance floor. Sub-questions: how long it takes to plan a 40 km leg on a phone, whether to plan once or replan, how to fall back when no valley route exists (climb straight over), and how the hover point joins the site's approach heading.
 2. **Research for plan:** whether terrain mesh refinement and regional texture streaming (`src/flight-terrain.js`, `src/flight-regions.js`) keep up at ~450 m/s, and on low-end graphics profiles.
-3. Whether autopilot runs at cruise speed along the valley route, and how it handles turns at that speed (bank limits, slowing in tight valleys).
+3. **Research for plan:** the autopilot controller. It needs to track a valley spline at up to cruise speed through `Flight`'s pitch, bank, yaw and lift inputs. It needs a turn-speed schedule from path curvature, a clean capture of the 150 m / 30 m hover point on the approach heading, and auto take-off from a parked state.
