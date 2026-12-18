@@ -235,7 +235,7 @@ export function flightTerrain(group, ground, material) {
       for (const root of roots) refine(root)
       queue.sort((a, b) => distance(a, fx, fz) - distance(b, fx, fz))
       pending = queue.length > 0
-      for (const p of queue.slice(0, 2)) split(p)
+      for (const p of queue.slice(0, 4)) split(p)
       leaves.length = 0
     }
     function visit(p) {

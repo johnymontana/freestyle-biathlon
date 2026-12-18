@@ -3,9 +3,9 @@ import { W, H, clamp, mix } from './terrain.js'
 const DEG = Math.PI / 180
 const TILT = 20 * DEG
 const ORDINARY = 70
-const FAST = 200
+const FAST = 600
 const THRUST = 7
-const BOOST = 13
+const BOOST = 45
 const BRAKE = 6
 const MARGIN = 12
 
@@ -20,6 +20,10 @@ function brakingRoom(speed) {
   return fastRamp(speed) + 2 * speed + ordinary ** 2 / (2 * BRAKE) + 150
 }
 
+// Full speed needs 5.7 km to stop. Every park boundary vertex has more
+// than 9 km of grid beyond it.
+const EDGE = brakingRoom(FAST)
+
 // Allow a 30 m/s descent, eased in and out at 8 m/s². Fly the last
 // 407 m of braking from 70 to 4 m/s, then leave 40 m for alignment.
 function approachRoom(height) {
@@ -27,9 +31,15 @@ function approachRoom(height) {
   return (Math.max(11, descent) + 2 - 11) * ORDINARY + 407 + 40
 }
 
+// Shed excess speed at BOOST, as the cruise exit does, then brake.
+const STOP = ORDINARY ** 2 / (2 * BRAKE)
+
 function outward(position, velocity, extent) {
   const room = (velocity > 0 ? extent - position : position) - MARGIN
-  const limit = Math.sqrt(2 * BRAKE * Math.max(0, room))
+  const limit =
+    room > STOP
+      ? Math.sqrt(ORDINARY ** 2 + 2 * BOOST * (room - STOP))
+      : Math.sqrt(2 * BRAKE * Math.max(0, room))
   return clamp(velocity, -limit, limit)
 }
 
@@ -123,7 +133,7 @@ export class Flight {
     const fx = speed ? this.vx / speed : s,
       fz = speed ? this.vz / speed : -c
     const steering = ((s * pitch + c * bank) * -fz + (-c * pitch + s * bank) * fx) / Math.max(1, inputTilt)
-    this.#checkPath(speed, fx, fz, steering, lift, toggle)
+    this.#checkPath(speed, fx, fz, steering, toggle)
 
     // Extra thrust is along travel only. On exit bleed off excess speed
     // without snapping sideways motion to the nose or braking to a hover.
@@ -144,19 +154,18 @@ export class Flight {
     this.vz = nextZ
   }
 
-  #checkPath(speed, fx, fz, steering, lift, toggle) {
+  #checkPath(speed, fx, fz, steering, toggle) {
     const { ground } = this
     const gap = ground.clearance(this.x, this.y, this.z)
-    const descending = lift < 0 || this.vy < -0.1
-    const entering = !this.cruising && !this.slowing && !descending && gap >= 220
+    // Gentle descents keep cruise. The sweep below still projects them.
+    const descending = this.vy < -5
+    const entering = !this.cruising && !this.slowing && !descending && gap >= 180
     const ramp = entering ? (FAST ** 2 - speed ** 2) / (2 * BOOST) : 0
     const peak = entering ? FAST : speed
     const room = brakingRoom(speed)
     const look = ramp + brakingRoom(peak)
     const excess = fastRamp(peak)
-    // Full speed needs 3.34 km to stop at BRAKE. Every park boundary
-    // vertex has more than 9 km of grid beyond it.
-    this.edgeWarning = Math.min(this.x, W - this.x, this.z, H - this.z) < 4000
+    this.edgeWarning = Math.min(this.x, W - this.x, this.z, H - this.z) < EDGE
     this.terrainWarning = gap < 160 && (this.cruising || this.slowing)
     let blocked = this.edgeWarning || descending || gap < 160
     for (const site of ground.sites) {
@@ -165,7 +174,8 @@ export class Flight {
       const along = dx * fx + dz * fz
       if (along < 0 || Math.abs(dx * fz - dz * fx) > 300) continue
       const height = this.y - ground.height(site.x, site.z)
-      if (along < Math.max(look, ramp + excess + approachRoom(height))) blocked = true
+      // Cruise drops itself, so shed boost straight into the approach.
+      if (along < ramp + excess + approachRoom(height)) blocked = true
     }
 
     // Test both drift and a sustained steering input. Do not count on the
