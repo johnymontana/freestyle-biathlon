@@ -48,10 +48,11 @@ python scripts/audio/booth.py /path/to/model-directory
 
 The packaged elevation and land-cover archive is `src/assets/geo/glacier.bin`. The map and renderer decode it locally using the browser's gzip DecompressionStream. Both the playable landscape and the 3D course preview generate their ridgelines from this archive. Geometry resolution decreases with distance.
 
-From the project root, with Bash, GDAL 3, curl, gzip, cwebp and Node installed, run the following to repack all terrain and map data. Downloads and intermediate grids use about 1.6 GB in a temporary directory. Pass an optional directory to each script to reuse source files, for example `.cache-assets/terrain` and `.cache-assets/surfaces`. Keep those caches separate. Source services can change with time.
+From the project root, with Bash, GDAL 3, curl, gzip, cwebp and Node installed, run the following to repack the base terrain, ridge plans and surface WebPs. Rebuild the [regional layers](#rebuild-the-regional-layers) separately from their pinned inputs. Downloads and intermediate grids use about 1.6 GB in a temporary directory. Pass an optional directory to each script to reuse source files, for example `.cache-assets/terrain` and `.cache-assets/surfaces`. Keep those caches separate. Source services can change with time.
 
 ```sh
 bash scripts/terrain.sh
+node scripts/crests.mjs
 node scripts/surfaces.mjs
 pnpm test
 pnpm build
@@ -61,6 +62,114 @@ pnpm offline
 GDAL projects to NAD83 / UTM zone 12N (EPSG 26912), with eastings 224000–344000 and northings 5332000–5444000. Bilinear resampling and rounding to metres produce a 12000 × 11200 grid at 10 m spacing. The build rejects missing data and checks all boundary vertices against this footprint. The web archive stores five 10 m insets covering the centerlines of all 13 runs, plus an area-averaged 40 m grid everywhere. Inset edges blend over 120 m. The terrain atlas shades the DEM locally and draws 20 m contours in high-detail areas and 100 m index contours. The game uses a 2 m sampling interval along each line, a triangular smoothing window extending 40 m on either side, and separately sampled forest paths. The archive contains no live snow-depth measurements.
 
 To rebuild the winter surfaces alone, run `node scripts/surfaces.mjs` with `terrain/Glacier-10m.tif` in place. An optional first argument sets the source cache directory. With a cache directory specified, pass `scans` or `regions` as a second argument to limit the work. Region centers and the sunlight direction are shared with the renderer in `src/surface-regions.js`. Regular web and offline builds reuse the processed files in `src/assets/surfaces`.
+
+### Rebuild the ridge detail
+
+Run `node scripts/crests.mjs` with GDAL 3 and Node from the repository root. The optional first argument overrides `terrain/Glacier-10m.tif`. The shipped inputs have these SHA-256 digests.
+
+| Input | SHA-256 |
+| --- | --- |
+| 10 m EPSG 26912 mosaic from `scripts/terrain.sh` | `e7c4e9c3d6389ceafe24f3a5f160c18ac9b05d3bae2df886144031c3dd6bc6b6` |
+| `src/assets/geo/glacier.bin` | `8982f3bcf8b724d4db2609ab1879c426fdaf69c14819d223df5b8993a71b9ac8` |
+
+The [selector](../scripts/crests.mjs) samples the same USGS and Mapzen mosaic described above, including the Canadian margin. It looks 1–16 km in every half-degree direction from five equally spaced stations along each course, 2 m above the line. It halves cell widths along visible ridges and their immediate neighbors when the projected vertical error exceeds 2 or 5 pixels respectively. The two budgets assume a 60° vertical field of view at 1080 or 720 pixels high. They allow up to 20,000 or 12,000 extra triangles per course before edge stitching.
+
+Each gzip file in [src/assets/geo/crests](../src/assets/geo/crests/) contains both plans for one permanent course ID. The `CRS1` header gives two little-endian 16-bit counts. Each cell uses two 16-bit coordinates in 10 m units and three bytes for the parent, full and compact steps in metres. Zero skips that cell at that detail level. Each height override uses a 32-bit lattice address (`x/10 + 16384 × z/10`) and a 16-bit elevation in quarter metres. Unchanged heights come from the original archive. The renderer selects a plan when opening the scene and keeps it through camera changes and replay seeks. These files do not affect the playable surface or the atlas.
+
+Regenerate after changing the raster, routes or patch layout. Run `node --test tests/scenery-skyline.test.js tests/scenery-parity.test.js` to check triangle budgets, skyline error against the 10 m reference, summit projection, edge continuity and gameplay fingerprints.
+
+## Regional scenery
+
+All five [regions](../src/surface-regions.js) span 10,240 m per side. Local x increases east and z increases south from (224000, 5444000) in EPSG:26912. A pixel at column i and row j samples the northwest corner plus `(i + 0.5, j + 0.5) × step` in local metres. The scout shows uncut slopes. The race retains the original snow, banks, obstacles and finish area. The atlas, race profiles and ski contact continue to use `GLA1`. See [ADR 0022](adr/ADR/0022.md).
+
+The [source manifest](../scripts/scenery-sources.json) records the exact download URLs, project and scene IDs, dates, byte counts, SHA-256 digests, projections, bounds, pixel sizes and validity rules. Its SHA-256 is `ae5d2a93ea50d7a042f1c699ba4ecc5ea5af1b21191e93501ae77a7d829eb139` for the 18 December 2026 snapshot. Each source has its own digest in `sources`. For ScienceBase ZIPs marked `hashContents`, hash the output of `unzip -p` because the server changes archive timestamps. Keep the [notices](../public/credits.txt) with any redistribution.
+
+### What the data represents
+
+* **Relief and light.** [USGS 3DEP](https://www.usgs.gov/3d-elevation-program) projects `MT_Statewide_Phase2_2020_B20` and `MT_Statewide_Phase3_2021_B21` supply eleven 1 m DEM tiles in NAVD88 metres. The [packer](../scripts/scenery-relief.mjs) removes six-pixel collars and keeps acquisitions separate. Hidden Lake fills Phase 2 gaps from Phase 3. Garden Wall uses a continuous cut where the surveys differ by at most 25 cm. The 4 m cells within about 180 m of course stations store signed decimetre offsets from the base, normals, slope, curvature, sky exposure and direct sun visibility. Missing coverage and the outer 32 m taper back to the base. Select steep faces and shores get finer triangles. The shader also uses two 240 m square lighting windows at 1 m near Reynolds Creek and Rising Wolf. Native Phase 2 0.5 m OPR tiles in EPSG:6514 provide comparison data. The two 2 m `relief-close` trials stay as test fixtures because the protected slopes saw little benefit from the finer displacement.
+* **Lake edges.** [NPS GlacierLakes layer 2](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierLakes/FeatureServer/2), edited 2 March 2020, supplies 716 water features and 11 islands. The [5 m mask](../scripts/scenery-lakes.mjs) keeps polygon holes and subtracts islands. It encodes signed shore distance in half-metres out to 63.5 m. Each lake gets one rounded median elevation from interior 10 m samples classified as water before clipping. For 31 of the 109 regional lakes no such sample existed, so the median used all interior samples. No interior height means no override. Levels are estimates. Snow rims and ice are simulated.
+* **Forest structure.** Two [USGS Phase 3 lidar](https://www.usgs.gov/3d-elevation-program) tiles, 257523 at Bowman and 278493 at McDonald, pair 2021 LAS returns with the matching native 1 m ground elevations. [Canopy processing](../scripts/scenery-canopy.mjs) uses filtered first returns, at least 64 per 8 m cell across 48 or more distinct 1 m bins. Non-ground hits at least 3 m high supply a 95th percentile height and occupancy from bins with two or more hits. A measured opening stays open. The 12,011 Bowman and 15,542 McDonald supported cells are local samples. Elsewhere, paired 30 m [LANDFIRE 2025](https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025) Existing Vegetation Height and Cover tree classes estimate stands. The 2007 [USGS/NPS vegetation map](https://irma.nps.gov/DataStore/Reference/Profile/2233299), based on August 1999 photography, biases compatible tree forms. Bright, sparsely vegetated 4 m aerial cells and mapped lakes limit placement. Unknown cells retain procedural forest placement.
+* **Rock.** The 24 April 2020 [NPS Geologic Resources Inventory](https://irma.nps.gov/DataStore/Reference/Profile/1038956) adapts Whipple's 1992 USGS I-1508-F map. [Map unit descriptions](https://irma.nps.gov/DataStore/FileSource/Get/2273827?filename=glac_geology.pdf) guide broad 160 m palette groups at 1:100,000 source scale. Ygl suggests red, Yap/Ye green, Yh/Ya/Ywt pale carbonate and Yapp/Zd/Ypb dark mixed rock. Unassigned units use the common rock material. A median slope from inclined beds suggests one illustrative bedding plane per region. Individual faces, wind lips and undercuts are artistic.
+* **Aerial texture.** Existing 4 m contrast and 10 m lighting WebPs remain the base. [USDA provisional 2025 NAIP via Montana State Library](https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/msdi_naip2025_provisional_image_v1/ImageServer) supplies RGB and near-infrared windows from July and August. The [winter packer](../scripts/scenery-winter.mjs) turns 4 m input into 10 m roughness and vegetation masks. Six 600 m squares use 0.30 m input to produce 2 m detail, one per region plus Reynolds. Shade, saturation and water are masked. Fine spacing does not imply survey precision. The estimated horizontal accuracy is about 5 m. Paired 156 m probes compare the 2021 and 2025 flights without shifting them.
+* **Snow and ice.** [Copernicus Sentinel-2 Collection 1 Level-2A](https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a) supplies green B03 (10 m), SWIR B11 (20 m) and scene classes (20 m). Four spring observations per region cover May 10 or 12 and June 6 or 24 in 2024, then May 2 and June 9 in 2025. See `regions.*.scenes` for the selected acquisitions. Tile 11UQQ fills missing pixels on the same date for Divide and Many. Two Medicine excludes the May 25 trial and masks gaps on June 9. At 20 m, positive reflectances use scale 0.0001 and offset −0.1. Snow requires agreement between class 11 and a normalized difference snow index of at least 0.4. Clouds, shadows, water, lake margins and dense crowns are excluded. A valid zero means observed melt. Confidence requires both years and scales with observation count and open fraction. The [USGS nominal 2015 glacier margins](https://doi.org/10.5066/F7P26WB1) use a separate tint weighted by snow/ice detections on 30 August 2024 and 25 August 2025. The older 1966–68, 1998 and 2005 outlines are comparisons only. Neither source establishes today's glacier extent or winter snow depth.
+
+The [decoder](../src/scenery-data.js) reads gzip-compressed `SCN1` with a little-endian 32-bit JSON header length, UTF-8 header, 2-byte aligned integer planes in channel order and one validity byte per cell. Zero validity skips the cell. Missing or incompatible layers fall back individually to coarser terrain, land cover or the simulated material. Both builds use the browser's gzip decoder. The runtime needs no external decoder, GIS software, map server, trained model or credentials.
+
+### Rebuild the regional layers
+
+Start with the tracked `glacier.bin` and the verified 10 m master above if rebuilding ridge plans. The optional preparation tools are Node 22.12+, pnpm 10, curl with `--max-filesize`, unzip, and Python 3 with GDAL/OGR/OSR bindings (tested with GDAL 3.13.3). To cache the complete manifest including comparison data, run this once with network access from the repository root. The 129 downloads total 6,979,922,549 bytes. The master is a local input.
+
+```sh
+export SCENERY_CACHE="$PWD/.cache-assets/scenery"
+mkdir -p "$SCENERY_CACHE"
+pnpm --dir .cache-assets add --ignore-scripts laz-perf@0.0.7
+node -e 'const {sources}=require("./scripts/scenery-sources.json")
+  for (const [name,record] of Object.entries(sources)) if (record.url) console.log(name)' |
+  xargs node scripts/scenery-data.mjs fetch
+```
+
+The fetch command verifies cached files and refuses changed inputs. If a service replaces its export, restore the matching cached copy. Treat a change to the pinned source, base archive or alignment as a new data revision. From a populated cache these commands run offline. The first command needs the local master and GDAL command-line tools. The others use the tracked base archive.
+
+```sh
+node scripts/crests.mjs terrain/Glacier-10m.tif
+node scripts/scenery-relief.mjs
+node scripts/scenery-lakes.mjs
+node scripts/scenery-canopy.mjs
+node scripts/scenery-winter.mjs
+node --test tests/scenery-*.test.js
+git diff --stat -- src/assets/scenery src/assets/geo/crests tests/fixtures
+```
+
+`SCENERY_CACHE` enables additional raw-data checks in the winter tests. Unset it for the ordinary test suite. Keep original rasters, points, caches, the preparation-only LAZ decoder, browser captures and generated distributions outside Git. Commit the processed layers, ridge plans and test fixtures with their recipes.
+
+## Download and storage
+
+The [build inventory](../scripts/release.mjs) follows permanent IDs independently of the Vite globs. A normal visit needs one course's ridge plan and only the selected region's layers. All profiles load relief, canopy, lakes, winter and stone. Balanced adds regional texture. Ultra adds fine texture, the Reynolds texture in Divide and the two local lighting windows where available. The ridge plan and the mesh stay fixed until the next load. The [distribution check](../scripts/check-dist.mjs) verifies the versioned files and the worker against the actual release bytes. The [standalone build](../scripts/offline.mjs) checks the embedded bytes.
+
+| Region · run tested | Battery saver | Balanced | Ultra | Ultra inflated | Cold visit, Ultra |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Divide · 01 | 1,640,887 | 2,404,341 | 2,708,248 | 47,763,842 | 21,230,624 |
+| Many · 04 | 1,085,135 | 1,854,115 | 1,936,076 | 34,643,354 | 20,286,596 |
+| Two · 13 | 1,127,311 | 1,967,645 | 2,228,602 | 34,535,532 | 20,472,450 |
+| Bowman · 06 | 1,116,067 | 1,969,413 | 2,047,970 | 34,216,336 | 20,606,801 |
+| McDonald · 07 | 1,116,098 | 1,845,892 | 1,930,646 | 35,241,324 | 20,228,678 |
+
+The profile columns are `SCN1` bytes before Vite packaging. Inflated bytes include headers and integer planes, which the game releases after scene construction. Each course adds 26,970–60,848 bytes for its ridge plan. Together the 38 layers and 13 plans add 11,369,571 bytes, exceeding the 8 MB target by 3,369,571. Keeping the full 4 m corridors and the 10 m texture masks also takes some regions past 2 MB. Battery saver skips those texture masks and all fine windows, keeping the addition below 1.7 MB per course.
+
+The transfer and delivery measurements in these tables predate the three Blender models. With the models included, the merged build contains about 57 MB of web files and a 76 MB standalone page.
+
+The last column measures the complete visit's resource transfer through two animation frames after the countdown appears. It includes common code, art, terrain and streamed audio, excluding document navigation. The amount of audio received can vary. These were cold Chromium contexts on localhost at 1280 × 720, using Node 24.24.0 and pnpm 10.24.0 for the production build.
+
+| Delivery measurement | Bytes |
+| --- | ---: |
+| Static site including worker | 45,509,289 |
+| Installed cache, 135 response bodies | 45,502,214 |
+| Old and new caches together during a worker-only update | 91,004,428 |
+| Standalone HTML | 61,162,785 |
+| Embedded Base64 text | 60,213,032 |
+| Same payloads decoded | 45,159,679 |
+| Base64 expansion | 15,053,353 |
+
+These are release-specific byte counts, excluding filesystem allocation and browser metadata. The storage check summed the response bodies in each Cache Storage entry. A second worker version used identical game files with the previous window open. Compressed HTTP transfer and physical disk use can differ.
+
+To repeat, run `pnpm build`, `pnpm offline` and `pnpm preview --base /games/rush/`. In a fresh profile check the hashed requests under that subdirectory for each run above. Save the release from the Logan Pass title, wait for **Ready offline**, close the tab, disable networking and open `?run=13` before visiting other courses. Start each of the five runs again from `Glacier-Rush.html` directly while offline. Check the console, relative URLs and network log. All five ran through the first drawn race frames in all three modes without external or failed requests. Both builds contain the exact license and credits.
+
+## Rendering measurements
+
+The [comparison harness](../scripts/scenery.mjs) uses seed 4869 and fixed profiles. Compare the prior terrain (`07c5f5d`) with the integrated scenery (`f1723a7`) on an Apple M4 Max, Darwin 25.6.0, Chromium 156.0.8078.4 with ANGLE Metal. The desktop viewport was 1280 × 720 at DPR 1. The narrow test used 390 × 844 at DPR 3 on the same Mac. For frame comparisons, follow the Playwright setup in the harness and run `SCENERY_SUSTAINED=1 SCENERY_TIER=2 SCENERY_NARROW=0 node scripts/scenery.mjs ultra 1 13`. Repeat for tiers 1 and 0 and narrow mode 1, choosing a new output label each time.
+
+| Desktop | First play ms | Decode / terrain ms | Draws | Triangles | CPU MB | GPU MB | Frame median / P95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Logan · Ultra | 1571 → 1838 | 33.7 / 287.9 | 943 → 938 | 649,592 → 676,981 | 186.3 → 265.9 | 276.7 → 316.8 | 16.7 / 16.7 |
+| Rising · Ultra | 1685 → 1890 | 31.3 / 270.7 | 398 → 399 | 624,692 → 659,116 | 263.3 → 317.5 | 353.3 → 377.3 | 16.7 / 16.7 |
+| Logan · Balanced | 1425 → 1606 | 38.4 / 273.4 | 937 → 933 | 644,352 → 656,960 | 186.3 → 263.1 | 251.6 → 289.3 | 16.7 / 16.7 |
+| Rising · Balanced | 1849 → 1804 | 26.7 / 236.2 | 394 → 394 | 620,300 → 641,083 | 263.3 → 315 | 328.1 → 350 | 16.7 / 16.7 |
+| Logan · Battery saver | 1694 → 1701 | 26.1 / 304.2 | 932 → 929 | 635,768 → 648,608 | 186.3 → 260 | 240.1 → 277.8 | 33.3 / 33.4 |
+| Rising · Battery saver | 1769 → 1809 | 22.9 / 258.7 | 390 → 390 | 614,612 → 635,395 | 263.3 → 311.9 | 316.6 → 338.5 | 33.3 / 33.4 |
+
+Arrows compare earlier and current measurements. First play includes navigation through two animation frames at countdown. Decode spans overlapping requests and inflation. Terrain includes building maps and indexed patches before forest construction. Draws and triangles use the starting race camera. A separate instrumented pass recorded these startup phases and buffer sizes. CPU estimates count typed geometry, indices, instances, texture sources and inflated layers together. GPU estimates include geometry, maps, mipmaps, shadows, color and depth buffers. These are decimal MB estimates for one scene, excluding scratch space, browser and driver overhead, JavaScript objects and a separate scout context. Do not sum the two on unified memory.
+
+Frame times cover 120 drawn intervals after 24 warmup draws, then another 120 after 12 seconds of simulated play. Across both runs and viewports the medians stayed at 16.7 ms for Ultra and Balanced and 33.3 ms for Battery saver. Late P95 was 16.7 ms for Ultra and Balanced except narrow Ultra Rising Wolf at 16.8 ms. Battery saver P95 stayed at 33.4 ms. The largest startup increase was on narrow Ultra Rising Wolf, from 1,642 to 2,779 ms. Startup has one sample per configuration and some tests overlapped. These measurements do not establish physical phone performance, sustained thermal behavior or battery life.
 
 ## Verify the course search
 

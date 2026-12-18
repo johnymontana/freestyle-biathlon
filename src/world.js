@@ -12,7 +12,7 @@ import divide from './assets/art/divide.webp'
 import boughs from './assets/art/boughs.webp'
 import standsAtlas from './assets/art/stands.webp'
 import { forest } from './forest.js'
-import { forestGap, randomFrom } from './botany.js'
+import { canopyMask, forestGap, randomFrom } from './botany.js'
 import { frameReplay } from './replay-camera.js'
 import { skier } from './rider.js'
 import { rampRise } from './freestyle.js'
@@ -146,7 +146,7 @@ function snowHeight(course, p, x, d) {
     (0.56 + 0.3 * Math.cos(d * 0.15 + x * 0.73) + 0.08 * Math.sin(d * 0.84 - x * 0.1))
   return mix(surface + bank, natural, weight * weight * (3 - 2 * weight))
 }
-function slope(scene, course, rand, textures, assets, raceObjects, items, climbs) {
+function slope(scene, course, rand, textures, assets, raceObjects, items, climbs, mountain) {
   const lips = items.filter((item) => item.kind === 'jump' && item.natural)
   const chunks = []
   const contact = contactMap(course.length)
@@ -274,8 +274,11 @@ function slope(scene, course, rand, textures, assets, raceObjects, items, climbs
                   ? 0xf6fbff
                   : 0xdceaff,
         )
-        const type = cover(course.grid, p.x - p.dz * x, p.z + p.dx * x)
-        canopy.push(type === 1 ? clamp(Math.max(runout - 8, Math.min(ax - 10, gap - 7)) / 11, 0, 1) : 0)
+        const wx = p.x - p.dz * x,
+          wz = p.z + p.dx * x
+        const type = cover(course.grid, wx, wz)
+        const mask = canopyMask(assets.layers.canopy, wx, wz, Number(type === 1))
+        canopy.push(mask * clamp(Math.max(runout - 8, Math.min(ax - 10, gap - 7)) / 11, 0, 1))
         if (ax > 52) {
           const edgeColor = type === 3 ? 0x68bddf : type === 2 ? 0xb0c0d3 : 0xe2edff
           col.lerp(new T.Color(edgeColor), clamp((ax - 52) / 36, 0, 1))
@@ -352,7 +355,7 @@ function slope(scene, course, rand, textures, assets, raceObjects, items, climbs
   }
   // Match the exact triangle in the bank mesh, including the glade and
   // runout blends. A DEM sample alone can leave the roots in midair.
-  function ground({ start, d, x }) {
+  function ground({ start, d, x, hazard }) {
     const position = chunks[(start + 80) / 100].geometry.attributes.position
     const row = (d - start) / step
     const j = xs.findIndex((edge) => edge >= x) - 1
@@ -360,21 +363,33 @@ function slope(scene, course, rand, textures, assets, raceObjects, items, climbs
     const across = (x - xs[j]) / (xs[j + 1] - xs[j])
     const k = Math.floor(row) * xs.length + j
     const vertex = (i) => vec().fromBufferAttribute(position, i)
-    return vertex(k)
+    const root = vertex(k)
       .multiplyScalar(1 - Math.max(along, across))
       .addScaledVector(vertex(k + (along > across ? xs.length : 1)), Math.abs(along - across))
       .addScaledVector(vertex(k + xs.length + 1), Math.min(along, across))
+    // The snow mesh sinks below the mountain after the finish. Keep
+    // obstacles on their original prepared triangle in every view.
+    if (!hazard) root.y = Math.max(root.y, mountain(root.x, root.z))
+    return root
   }
-  function detail(d) {
+  function detail(d, quality) {
+    assets.terrain.fineDetail.value = assets.fine && quality.scenery === 2
     if (!course.snow) return
     for (let i = 0; i < chunks.length; i++) {
       const g = chunks[i].geometry,
         n = g.userData.nearCount
-      const close = Math.abs(i * 100 - 30 - d) < 170
+      const close = Math.abs(i * 100 - 30 - d) < 90 + 40 * quality.scenery
       g.setDrawRange(close ? 0 : n, close ? n : g.index.count - n)
     }
   }
-  const woodland = forest(scene, course, textures, contact, ground, climbs)
+  const woodland = forest(scene, course, textures, contact, ground, climbs, {
+    canopy: assets.layers.canopy,
+    distantGround(x, z) {
+      const y = mountain(x, z)
+      const normal = vec(y - mountain(x + 1, z), 1, y - mountain(x, z + 1)).normalize()
+      return { y, normal }
+    },
+  })
   // Probe only the current 100 m patch and its immediate seam. On a glade
   // the skier can cross the main grade at an angle, even when holding a line.
   const probe = new T.Raycaster(vec(), vec(0, -1, 0), 0, 12)
@@ -665,6 +680,8 @@ function props(scene, race, contact, assets, wildlife) {
   const climber = race.climbs.length ? wildlife('Mountain goat') : null
   const cliffs = race.climbs.map((a) => {
     const anchor = group(scene, race.course.at(a.d), 12.6 * a.side)
+    const bank = contact(a.d, anchor.position)
+    if (bank) anchor.position.y = bank.point.y
     anchor.rotation.y += Math.atan2(-0.62, 0.785 * a.side)
     const { surface, height } = ledge(a)
     const rock = new T.Mesh(surface, stoneMaterial(assets))
@@ -999,21 +1016,27 @@ export class World {
     this.camera.updateProjectionMatrix()
   }
   async load(race) {
+    this.dispose()
+    const request = (this.request = new AbortController())
     const loader = natureLoader()
     const [[sky, needles, stands], assets, model, plants, animals] = await Promise.all([
       this.textures,
-      materials(race.course.region),
+      materials(race.course, this.quality, request.signal),
       loader.loadAsync(skierUrl),
       loader.loadAsync(forestUrl),
       loader.loadAsync(wildlifeUrl),
     ])
-    this.dispose()
+    if (request.signal.aborted) {
+      assets.release()
+      return
+    }
     this.assets = assets
     const scene = (this.scene = new T.Scene())
     scene.fog = new T.FogExp2(0xb6d5ef, 0.00066)
-    this.sky = landscape(scene, race.course, assets)
+    const mountains = landscape(scene, race.course, assets)
+    this.sky = mountains.sky
     this.sky.material.uniforms.cloudSteps.value = this.quality.clouds
-    this.skyline.load(scene, race.course)
+    this.skyline.load(scene, race.course, mountains.height)
     this.air = assets.air
     this.seconds = 0
     this.lastTime = 0
@@ -1037,7 +1060,9 @@ export class World {
       raceObjects,
       race.items,
       race.climbs,
+      mountains.height,
     )
+    assets.releaseLayers()
     this.flurry = spindrift(scene, race.course, terrain.ground, this.air)
     this.smoothedNormal = null
     this.detail = terrain.detail
@@ -1052,8 +1077,12 @@ export class World {
     this.render(0)
   }
   dispose() {
+    this.request?.abort()
     if (!this.scene) return
     releaseObjects(this.scene)
+    this.scene.remove(this.sun, this.sun.target)
+    this.renderer.renderLists.dispose()
+    this.skyline.clear()
     this.specimen = null
     this.assets = this.detail = this.scene = this.woodland = this.contact = this.raceObjects = null
     this.wildlife = this.player = this.props = this.powder = this.sky = this.race = null
@@ -1080,7 +1109,7 @@ export class World {
       seconds,
     )
     this.drift = this.flurry(this.renderer, dt, track, speed, ranging, recorded?.drift, this.quality.flakes)
-    this.detail(d)
+    this.detail(d, this.quality)
     this.woodland.update(
       p,
       d,

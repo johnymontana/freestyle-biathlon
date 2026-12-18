@@ -170,6 +170,7 @@ const ready = Promise.all([
       lines.map(({ id }) => makeCourse(grid, id)),
       trails,
       relief(grid),
+      graphics,
     )
   })
   .catch((e) => {

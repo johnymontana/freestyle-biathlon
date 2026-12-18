@@ -1,6 +1,7 @@
 // Plant communities for the fictional ski corridors. WorldCover supplies
 // land class, not species. The NPS life zones guide the population weights.
 import { clamp, cover, elevation, mix } from './terrain.js'
+import { cellIndex } from './scenery-data.js'
 
 export const species = {
   cedar: 'Western redcedar',
@@ -44,9 +45,10 @@ export function habitat(course, x, z) {
   return { altitude, land, west, slope, patch, shelter, alpine, montane, wind, limit }
 }
 
+export const maxTreeSlope = 1.15
 export function canopy(site, random, corridor = false) {
   const { altitude, land, west, slope, shelter, patch, alpine, montane, limit } = site
-  if (land >= 2 || slope > 1.15 || altitude > limit + 165) return null
+  if (land >= 2 || slope > maxTreeSlope || altitude > limit + 165) return null
   // Small sheltered islands along open benches, with space between them.
   const chance =
     land === 1
@@ -111,7 +113,49 @@ function lanes(course) {
     byCell.get(cell(x, z, 40))?.some(([px, pz, r]) => (x - px) ** 2 + (z - pz) ** 2 < (r + w) ** 2)
 }
 
-export function population(course) {
+// The distant terrain and both tree populations use the same fractional
+// mask. A missing sample keeps the old WorldCover/procedural fallback.
+// SCN1 valid: 0 missing, 1 low-confidence stand, 2 lidar, 3 mapped lake.
+// Each 8 m cell holds four 4 m opening bits in NW, NE, SW, SE order.
+export function canopyMask(tile, x, z, fallback = 0) {
+  const i = cellIndex(tile, x, z)
+  if (i < 0) return fallback
+  const east = (x - tile.x) % tile.step >= tile.step / 2
+  const south = (z - tile.z) % tile.step >= tile.step / 2
+  const bit = 1 << (Number(east) + 2 * Number(south))
+  return tile.bands.openings[i] & bit ? 0 : tile.bands.occupancy[i] / 100
+}
+
+// Apply only after consuming all the original candidate's seed stream.
+// Changing one opening leaves the other trees, ground cover and hazards alone.
+function decorate(tree, tile, x, z, site) {
+  const occupancy = canopyMask(tile, x, z, null)
+  if (occupancy === null) return true
+  const i = cellIndex(tile, x, z)
+  if (tree.low) return tile.valid[i] !== 3
+  const roll = randomFrom(Math.imul(Math.round(x * 100), 65537) + Math.round(z * 100))
+  if (roll() >= occupancy * 1.45) return false
+  const height = tile.bands.heightQ[i] / 4
+  const form = forestTypes[tile.bands.community[i] - 1]
+  if (tree.type === 'krummholz') return true
+  // The older community map biases compatible forms only. Retain the
+  // elevation, exposure and side-of-divide filters from the life zones.
+  if (
+    form &&
+    roll() < 0.65 &&
+    (!['cedar', 'larch'].includes(form) || (site.west && site.montane > 0)) &&
+    (form !== 'krummholz' || (height <= 4 && site.alpine > 0.5))
+  )
+    tree.type = form
+  // Vary individual tops below the local P95, or blend the coarser
+  // stand estimate into the original shelter-dependent growth model.
+  const top = height * (0.68 + 0.32 * roll())
+  tree.h = tile.valid[i] === 2 ? top : mix(tree.h, top, 0.6)
+  if (tree.type === 'krummholz') tree.h = Math.min(tree.h, 3.12)
+  return true
+}
+
+export function population(course, tile) {
   const plants = []
   const blocked = lanes(course)
   const random = randomFrom(8501 + course.seed)
@@ -133,8 +177,12 @@ export function population(course) {
             ? 0.42 + random() * 0.65
             : treeHeight(type, site, random())
     const width = (0.84 + 0.31 * random()) * (h > 13 ? 0.87 : 1)
-    const spread = low ? (type === 'juniper' ? 1.4 : 0.66) : type === 'krummholz' ? 1.05 : 0.226
-    if (blocked(wx, wz, h * width * spread)) return
+    function reach(form, height) {
+      const spread = low ? (form === 'juniper' ? 1.4 : 0.66) : form === 'krummholz' ? 1.05 : 0.226
+      return height * width * spread
+    }
+    const initial = reach(type, h)
+    if (blocked(wx, wz, initial)) return
     if (!low) {
       // Give neighbouring crowns room to overlap without coincident trunks.
       const k = cell(wx, wz, 5)
@@ -148,7 +196,7 @@ export function population(course) {
       occupied.get(k).push([wx, wz, radius])
     }
     const yaw = type === 'krummholz' ? -0.58 + (random() - 0.5) * 0.78 : random() * Math.PI * 2
-    plants.push({
+    const candidate = {
       start,
       d,
       x,
@@ -162,7 +210,11 @@ export function population(course) {
       wind: site.wind,
       tint: 0.87 + 0.22 * random(),
       variant: Math.floor(random() * 2),
-    })
+    }
+    if (!decorate(candidate, tile, wx, wz, site)) return
+    const grown = reach(candidate.type, candidate.h)
+    if (grown > initial && blocked(wx, wz, grown)) return
+    plants.push(candidate)
   }
   for (let start = -80; start <= course.length + 120; start += 100) {
     for (let i = 0; i < 192; i++) {
@@ -192,14 +244,16 @@ export function population(course) {
 }
 
 // The far canopy is sampled on the DEM, beyond the edge of the lane mesh.
-export function distantStands(course) {
+export function distantStands(course, tile) {
   const stands = new Map(),
     lane = new Map()
-  for (let d = -120; d < course.length + 240; d += 15) {
+  // Keep the atlas roots beyond the ±94 m bank mesh, including the runout.
+  const margin = 96
+  for (let d = -120; d < course.length + 270; d += 15) {
     const p = course.at(d)
-    for (const dx of [-90, 0, 90])
-      for (const dz of [-90, 0, 90]) {
-        const k = cell(p.x + dx, p.z + dz, 90)
+    for (const dx of [-margin, 0, margin])
+      for (const dz of [-margin, 0, margin]) {
+        const k = cell(p.x + dx, p.z + dz, margin)
         if (!lane.has(k)) lane.set(k, [])
         lane.get(k).push(p)
       }
@@ -218,14 +272,17 @@ export function distantStands(course) {
         z = stand.z + r() * 200
       if (
         cover(course.grid, x, z) !== 1 ||
-        lane.get(cell(x, z, 90))?.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 77 ** 2)
+        lane.get(cell(x, z, margin))?.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < margin ** 2)
       )
         continue
       const site = habitat(course, x, z)
       const type = canopy(site, r)
       if (!type) continue
       const h = treeHeight(type, site, mix(0.26, 1, r()))
-      stand.trees.push({ x, y: site.altitude - Math.min(2.7, h * 0.23), z, h, type, wind: site.wind })
+      const tree = { x, z, h, type, wind: site.wind }
+      if (!decorate(tree, tile, x, z, site)) continue
+      tree.y = site.altitude - Math.min(2.7, tree.h * 0.23)
+      stand.trees.push(tree)
     }
   }
   return [...stands.values()].filter((s) => s.trees.length)

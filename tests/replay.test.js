@@ -7,6 +7,7 @@ import { makeCourse } from '../src/geo.js'
 import { Race } from '../src/race.js'
 import { motion } from '../src/motion.js'
 import { Playback, ReplayTape, frameTime } from '../src/replay.js'
+import { shootNextTarget } from './race-input.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
 const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
@@ -57,6 +58,16 @@ test('scrubbing interpolates ski travel and wildlife without mutating the record
   assert.equal(tape.sample(0).actors.size, 0)
 })
 
+test('seeking across a weather change keeps the clock and snow drift on the same preset', () => {
+  const { r, tape } = setup()
+  tape.record(r, 0.02, { mode: 3, seconds: 75, drift: 184 })
+  tape.record(r, 0.02, { mode: 3, seconds: 77, drift: 196 })
+  for (const t of [0.01, 0.03, 0.01, 0.03]) {
+    const { mode, seconds, drift } = tape.sample(t)
+    assert.deepEqual({ mode, seconds, drift }, t < 0.02 ? env : { mode: 3, seconds: 76, drift: 190 })
+  }
+})
+
 test('branch changes and scored targets are discrete cuts, including leaving the shooting range', () => {
   const { r, tape } = setup()
   r.x = 8
@@ -89,7 +100,7 @@ test('full runs preserve trick poses, landing events and results through repeate
     const keys = new Set(['KeyW', 'KeyQ', 'Space'])
     let ticks = 0
     while (r.phase !== 'done' && ticks++ < 60000) {
-      if (r.phase === 'range' && !r.cooldown) r.shoot(r.targets.indexOf(false))
+      shootNextTarget(r)
       r.update(1 / 120, keys)
       tape.record(r, 1 / 120, env)
     }
