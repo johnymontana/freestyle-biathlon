@@ -1,6 +1,7 @@
 import { goatRoutes, ascend } from './outcrops.js'
 import { landingWindow, courseFeatures, comboScore, moves, bindings, rampRise, flight } from './freestyle.js'
 import { clamp } from './geo.js'
+import { steadySpeed } from './terrain.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
@@ -288,8 +289,7 @@ export class Race {
     this.boost = Math.max(0, this.boost - (boosting && !free ? 25 : 0) * dt)
     const p = this.course.at(this.d)
     this.grade = this.line ? this.line.grade(this.d) : p.grade
-    const base =
-      21 + clamp(this.grade, -0.25, 0.6) * 24 + (boosting ? 15 : tuck ? 6 : 0) + (this.line ? 2 : 0)
+    const base = steadySpeed(this.grade) + (boosting ? 15 : tuck ? 6 : 0) + (this.line ? 2 : 0)
     this.tuck += (Number(tuck || boosting) - this.tuck) * dt * 6
     this.turn += (dir - this.turn) * dt * 6
     this.braking += (Number(brake) - this.braking) * dt * 7

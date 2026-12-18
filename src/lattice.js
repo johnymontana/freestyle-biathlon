@@ -1,5 +1,5 @@
 import { courseFeatures } from './freestyle.js'
-import { clamp } from './terrain.js'
+import { clamp, steadySpeed } from './terrain.js'
 import { species } from './wildlife.js'
 
 // A course as a graph: cells every STEP metres along the line at fixed lateral
@@ -58,6 +58,9 @@ export function courseLattice(course) {
       ax: r3(it.x + (it.line ? it.line.offset(it.d) : 0)),
       line: lineIndex(it.line),
       width: it.width ?? null,
+      // Jumps: the ramp size and the d the flight must land by, for the course lint (#35).
+      large: it.large ?? null,
+      limit: it.limit ?? null,
     }))
   const trees = (snow?.trees ?? []).map((t) => ({
     d: t.d,
@@ -87,7 +90,7 @@ export function courseLattice(course) {
   const link = (a, b) => {
     if (!a || !b) return
     const dist = Math.hypot(b.d - a.d, b.x - a.x)
-    const v = clamp(21 + clamp(a.grade, -0.25, 0.6) * 24, 8, 40) * (1 - 0.35 * clamp(b.powder * 2, 0, 1))
+    const v = clamp(steadySpeed(a.grade), 8, 40) * (1 - 0.35 * clamp(b.powder * 2, 0, 1))
     const time = dist / v + (0.12 * Math.abs(b.x - a.x)) / 2.5
     const risk = clamp(0.5 * b.ice + 0.3 * b.moguls + b.well + hazard[b.id], 0, 3)
     const show = time * clamp(1 - 0.45 * reward[b.id], 0.1, 1) * (1 + risk)
