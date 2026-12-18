@@ -1,6 +1,5 @@
 import { Vector3 } from 'three'
 import { elevation } from './terrain.js'
-import { mountainHeight } from './crests.js'
 
 // Snap the map location to the local high vertex on the *rendered* DEM.
 // Distant patches have wider samples so the full-resolution height can
@@ -75,9 +74,9 @@ export class Skyline {
       return tag
     })
   }
-  load(scene, course) {
+  load(scene, course, height) {
     this.grid = course.grid
-    this.height = mountainHeight(scene, course.grid)
+    this.height = height
     this.peaks = summits(scene, this.places)
     this.previous = new Vector3(Infinity, 0, 0)
   }

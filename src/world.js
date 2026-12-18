@@ -1033,9 +1033,10 @@ export class World {
     this.assets = assets
     const scene = (this.scene = new T.Scene())
     scene.fog = new T.FogExp2(0xb6d5ef, 0.00066)
-    this.sky = landscape(scene, race.course, assets)
+    const mountains = landscape(scene, race.course, assets)
+    this.sky = mountains.sky
     this.sky.material.uniforms.cloudSteps.value = this.quality.clouds
-    this.skyline.load(scene, race.course)
+    this.skyline.load(scene, race.course, mountains.height)
     this.air = assets.air
     this.seconds = 0
     this.lastTime = 0
@@ -1059,7 +1060,7 @@ export class World {
       raceObjects,
       race.items,
       race.climbs,
-      this.skyline.height,
+      mountains.height,
     )
     assets.releaseLayers()
     this.flurry = spindrift(scene, race.course, terrain.ground, this.air)

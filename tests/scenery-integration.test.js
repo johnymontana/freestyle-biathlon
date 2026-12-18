@@ -134,7 +134,7 @@ for (const { id, region } of lines) {
       origin: new Vector2(...regions[region]).subScalar(5120),
       release: () => releaseLayers(layers),
     }
-    const sky = landscape(scene, course, assets, true)
+    const { sky, height } = landscape(scene, course, assets, true)
     const patches = scene.children.filter((m) => m.userData.dem)
     assert.equal(patches[0].material.uniforms, assets.terrain)
     assert.equal(assets.terrain.reliefMap.value.image.width, layers.relief.w)
@@ -157,10 +157,12 @@ for (const { id, region } of lines) {
     const survey = Object.assign(Object.create(Survey.prototype), {
       scene,
       sky,
+      height,
       renderer: { renderLists: { dispose() {} } },
     })
     survey.clear()
     assert.equal(survey.sky, null)
+    assert.equal(survey.height, null)
     assert.equal(survey.scene, null)
     assert.equal(released.size, owned.length)
     assert.ok(Object.values(layers).every((tile) => !tile.valid && !tile.bands))

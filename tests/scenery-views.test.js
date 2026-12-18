@@ -159,6 +159,17 @@ test('replacing World and closing Atlas discard late scenery without disturbing 
   assert.deepEqual(disposed.slice(4).sort(), ['two-light.webp', 'two.webp'])
 })
 
+test('terrain and Blender trees load independently of summit labels', async (t) => {
+  const { world } = await setup(t)
+  world.skyline.enabled = false
+  world.skyline.load = () => {}
+  const course = makeCourse(grid, 'rising-wolf')
+  await world.load(new Race(course, undefined, randomFrom(4869)))
+  assert.ok(world.woodland.guide.length)
+  assert.ok(world.stands.some((grove) => grove.count > 0))
+  assert.ok(world.rocks.some((batch) => batch.count > 0))
+})
+
 test('changing scout regions leaves the Logan Pass chase, panorama and replay attached to the same ridges', async (t) => {
   const { world, survey, scout } = await setup(t)
   const course = makeCourse(grid, 'logan-pass')

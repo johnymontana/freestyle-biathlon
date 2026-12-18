@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { PerspectiveCamera, Scene, Vector2, Vector3 } from 'three'
-import { contains, mountainHeight, unpackCrests } from '../src/crests.js'
+import { contains, unpackCrests } from '../src/crests.js'
 import { lines, makeCourse, places } from '../src/geo.js'
 import { landscape } from '../src/mountains.js'
 import { Race } from '../src/race.js'
@@ -28,10 +28,10 @@ const baseline = {
   'bowman-lake': 0.23851,
 }
 
-function checkLabels(scene, course) {
-  const height = mountainHeight(scene)
+function checkLabels(scene, course, height) {
   const labels = Object.assign(Object.create(Skyline.prototype), { places, nodes: [], enabled: true })
-  labels.load(scene, course)
+  labels.load(scene, course, height)
+  assert.equal(labels.height, height)
   const { x, y, z } = course.at(0)
   const camera = new PerspectiveCamera(58, 16 / 9, 0.16, 35000)
   camera.position.set(x, y + 2, z)
@@ -84,7 +84,7 @@ for (const { id } of lines) {
       const file = readFileSync(new URL('../src/assets/geo/crests/' + id + '.bin', import.meta.url))
       const start = performance.now()
       const crests = unpackCrests(inflate(file), compact)
-      landscape(scene, course, { origin, crests }, true)
+      const { height } = landscape(scene, course, { origin, crests }, true)
       const ms = Math.round(performance.now() - start)
       const patches = scene.children.filter((m) => m.userData.dem)
       const triangles = patches.reduce((sum, m) => sum + m.geometry.index.count / 3, 0)
@@ -101,7 +101,7 @@ for (const { id } of lines) {
       }
       if (id === 'logan-pass') {
         checkEdges(patches)
-        checkLabels(scene, course)
+        checkLabels(scene, course, height)
       }
     })
   }

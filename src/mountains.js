@@ -232,6 +232,7 @@ export function landscape(scene, course, assets, survey = false) {
     sum.toArray(geo.attributes.normal.array, j * 3)
     sum.toArray(geo.attributes.normal.array, k * 3)
   }
-  if (surface.breaks.length) cornices(scene, mat, mountainHeight(scene, grid), surface.breaks)
-  return sky
+  const height = mountainHeight(scene, grid)
+  if (surface.breaks.length) cornices(scene, mat, height, surface.breaks)
+  return { sky, height }
 }

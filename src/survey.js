@@ -2,7 +2,6 @@ import * as T from 'three'
 import { landscape } from './mountains.js'
 import { clamp } from './terrain.js'
 import { pixelRatio } from './graphics.js'
-import { mountainHeight } from './crests.js'
 
 // An on-demand orbit view. The underlying landscape is shown before the ski
 // corridor is cut. A projected overlay keeps route details visible over ridges.
@@ -61,10 +60,11 @@ export class Survey {
     this.places = places
     this.scene = new T.Scene()
     this.profile = assets.profile
-    this.sky = landscape(this.scene, line, assets, true)
+    const { sky, height } = landscape(this.scene, line, assets, true)
+    this.sky = sky
+    this.height = height
     assets.releaseLayers()
     this.sky.material.uniforms.cloudSteps.value = this.profile.clouds
-    this.height = mountainHeight(this.scene, line.grid)
     const a = line.at(0),
       b = line.at(line.length)
     this.center = new T.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)
