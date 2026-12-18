@@ -4,6 +4,7 @@ import { bindStick } from './touch.js'
 // Action, standard gamepad button, then keyboard codes.
 const bindings = [
   ['cruise', 1, 'ShiftLeft', 'ShiftRight'],
+  ['autopilot', 2, 'KeyT'],
   ['camera', 3, 'KeyC'],
   ['map', 8, 'KeyM'],
   ['names', 12, 'KeyN'],
@@ -16,7 +17,7 @@ export function createFlightControls() {
   const fingers = [0, 0, 0, 0]
   const blockedAxes = new Set()
   const blockedButtons = new Set()
-  let padIndex, unmount
+  let padIndex, unmount, auto
   let sticks = []
 
   function keydown(e) {
@@ -109,12 +110,13 @@ export function createFlightControls() {
       <button class="stick" aria-label="Lift and yaw">
         <span>Lift</span><b>‹</b><i>Yaw</i><b>›</b><span>Lower</span>
       </button>
-      <div><button>Cruise</button><button>Camera</button></div>
+      <div><button>Cruise</button><button>Auto</button><button>Camera</button></div>
       <button class="stick" aria-label="Pitch and bank">
         <span>Forward</span><b>‹</b><i>Bank</i><b>›</b><span>Back</span>
       </button>`
     host.append(row)
-    const [left, cruise, camera, right] = row.querySelectorAll('button')
+    const [left, cruise, autopilot, camera, right] = row.querySelectorAll('button')
+    auto = autopilot
     function stick(pad, i) {
       function move(x, y) {
         fingers[i] = axis(x)
@@ -123,7 +125,7 @@ export function createFlightControls() {
       return bindStick(pad, move, () => move(0, 0), signal)
     }
     sticks = [stick(left, 0), stick(right, 2)]
-    for (const [name, button] of Object.entries({ cruise, camera, map, names, pause }))
+    for (const [name, button] of Object.entries({ cruise, autopilot, camera, map, names, pause }))
       button.addEventListener('click', () => pending.add(name), { signal })
     window.addEventListener('resize', clearSticks, { signal })
     window.addEventListener('orientationchange', clearSticks, { signal })
@@ -139,12 +141,17 @@ export function createFlightControls() {
       events.abort()
       row.remove()
       sticks = []
+      auto = null
     }
+  }
+  // Auto stays tappable while unavailable, so the HUD can say why.
+  function autopilotReady(ok) {
+    auto?.setAttribute('aria-disabled', !ok)
   }
   function dispose(pad = readPad()) {
     reset(pad)
     unmount?.()
     unmount = null
   }
-  return { keydown, keyup, frame, filterPad, reset, mount, dispose }
+  return { keydown, keyup, frame, filterPad, reset, mount, dispose, autopilotReady }
 }

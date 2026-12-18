@@ -363,7 +363,7 @@ export class Atlas {
     const { c, xy } = mapContext(v, { ...bounds(l, v.width, v.height), relief: this.relief })
     route(c, xy, l, 6)
   }
-  openFlight({ flight, target, completed, onGuide, onClose, names = true, onNames }) {
+  openFlight({ flight, target, completed, onGuide, onClose, names = true, onNames, overlay }) {
     const line = this.courses.find((l) => l.id === target)
     const { distance, bearing } = flightGuide(flight, target)
     $('destination').textContent = '◎ ' + runNumber(line) + ' ' + line.name
@@ -374,7 +374,7 @@ export class Atlas {
     this.open({
       course: line,
       onClose,
-      air: { flight, target, completed, onGuide, names, onNames },
+      air: { flight, target, completed, onGuide, names, onNames, overlay },
     })
   }
   open({ course = this.selected, distance = null, lateral = 0, onClose, air = null } = {}) {
@@ -637,6 +637,7 @@ export class Atlas {
       }
     }
     if (this.trail) route(c, xy, this.trail, 3.5, this.trail.length, '#63eaff')
+    this.air?.overlay?.(c, xy)
     if (wide || this.air) ({ pins: this.pins, tagged } = coursePins(c, xy, this))
     for (const place of this.places) {
       if (this.air && !this.air.names && place.name !== $('explore').value) continue
@@ -736,7 +737,7 @@ export class Atlas {
     label(c, m >= 1000 ? m / 1000 + ' km' : m + ' m', 20 + (m * k) / 2, y - 10, 'white', 11)
     this.profile()
   }
-  followFlight(canvas, flight, target, completed) {
+  followFlight(canvas, flight, target, completed, overlay) {
     // Draw in CSS-sized units independently of the canvas backing resolution.
     const w = 180,
       h = (w * canvas.height) / canvas.width
@@ -754,6 +755,7 @@ export class Atlas {
     })
     for (const line of courses)
       route(c, xy, line, 2, line.length, line.id === target ? acid : '#dcf4ff', false)
+    overlay?.(c, xy)
     const air = { flight, target, completed }
     label(c, 'N', 10, 15)
     coursePins(c, xy, { w, h, k, courses, air }, true)

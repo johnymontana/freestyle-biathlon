@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { Box2, Group, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { createServer } from 'vite'
 import { Atlas, flightGuide } from '../src/atlas.js'
+import { Autopilot } from '../src/autopilot.js'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
 import { dropFor } from '../src/flight-sites.js'
@@ -19,7 +20,7 @@ const vite = await createServer({
   server: { middlewareMode: true, ws: false, watch: null },
   optimizeDeps: { noDiscovery: true },
 })
-const { flightGuidance } = await vite.ssrLoadModule('/src/flight-guidance.js')
+const { flightGuidance, autopilotStatus, plannedRoute } = await vite.ssrLoadModule('/src/flight-guidance.js')
 const { helicopterViews, compass } = await vite.ssrLoadModule('/src/helicopter-views.js')
 await vite.close()
 const ground = flightGround(grid)
@@ -47,12 +48,13 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
     const pad = Math.min(w * 0.29, Math.min(142, Math.max(90, Math.min(w, h) * 0.24)) * scale)
     const grips = Math.max(w > h ? 0 : 94, pad)
     const bottom = h * 0.96 - grips
-    const actionWidth = 2 * Math.max(58, Math.min(w * 0.12, 84)) + 6
+    const actionWidth = 3 * Math.max(58, Math.min(w * 0.12, 84)) + 12
+    const columns = 2 * Math.min(60, w * 0.19) + 6
     const top = bottom + (grips - 94) / 2
     const actions =
       w > h
         ? { left: w - 58 - actionWidth, right: w - 58, top: 8, bottom: 52, width: actionWidth }
-        : { left: w / 2 - 42, right: w / 2 + 42, top, bottom: top + 94, width: 84 }
+        : { left: w / 2 - columns / 2, right: w / 2 + columns / 2, top, bottom: top + 94, width: columns }
     layout = { bottom, actions, pad, grips }
   }
   function element() {
@@ -230,6 +232,88 @@ test('the browser passes the tour completion map to guidance and the full map', 
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
   assert.match(main, /hud\.draw\(camera, views, contact, \{[^}]*completed: tour\.completed,/)
   assert.match(main, /atlas\.openFlight\(\{[^}]*completed: tour\.completed,/)
+})
+
+test('the autopilot banner names the drop and the time left as m:ss', () => {
+  const site = { name: 'Hidden Lake Overlook' }
+  assert.equal(autopilotStatus({ site, eta: 65.4 }), 'Autopilot → Hidden Lake Overlook · 1:05')
+  assert.equal(autopilotStatus({ site, eta: 59.6 }), 'Autopilot → Hidden Lake Overlook · 1:00')
+  assert.equal(autopilotStatus({ site, eta: 4 }), 'Autopilot → Hidden Lake Overlook · 0:04')
+})
+
+test('the planned route is one polyline through every point, under a dark outline', () => {
+  const strokes = [],
+    path = []
+  const c = {
+    beginPath: () => (path.length = 0),
+    lineTo: (x, y) => path.push([x, y]),
+    stroke() {
+      strokes.push({ color: this.strokeStyle, width: this.lineWidth, path: [...path] })
+    },
+  }
+  const points = [
+    { x: 0, z: 0 },
+    { x: 100, z: -50 },
+    { x: 300, z: -80 },
+  ]
+  plannedRoute(c, (x, z) => [x / 10 + 5, z / 10 + 5], points)
+  const expected = [
+    [5, 5],
+    [15, 0],
+    [35, -3],
+  ]
+  assert.deepEqual(
+    strokes.map((s) => s.path),
+    [expected, expected],
+  )
+  assert.ok(strokes[0].width > strokes[1].width)
+  assert.equal(strokes[1].color, '#ddff31')
+})
+
+test('autopilot shows its banner and route while engaged, and says why when it cannot engage', async (t) => {
+  const { draw, read, atlas, flight } = await mount(t, {
+    x: drop.x,
+    z: drop.z + 3000,
+    y: y + 400,
+    heading: 0,
+  })
+  const overlays = []
+  atlas.followFlight = (canvas, flight, target, completed, overlay) => overlays.push(overlay)
+  const autopilot = new Autopilot(flight)
+  draw({ autopilot, notice: 'Pick a run on the map' })
+  assert.match(read(), /PICK A RUN ON THE MAP/)
+  assert.ok(!overlays.at(-1))
+  draw({ autopilot, dt: 1 })
+  assert.match(read(), /PICK A RUN ON THE MAP/)
+  draw({ autopilot, dt: 2 })
+  assert.doesNotMatch(read(), /PICK A RUN/)
+
+  autopilot.engage(drop)
+  draw({ autopilot, dt: 0.1 })
+  const status = autopilotStatus(autopilot)
+  assert.match(status, /^Autopilot → Hidden Lake Overlook · \d+:\d\d$/)
+  assert.ok(read().includes(status.toUpperCase()))
+  const path = []
+  overlays.at(-1)({ beginPath() {}, lineTo: (x, y) => path.push([x, y]), stroke() {} }, (x, z) => [x, z])
+  assert.deepEqual(
+    path,
+    autopilot.route.points.map((p) => [p.x, p.z]),
+  )
+
+  autopilot.disengage()
+  draw({ autopilot, dt: 0.1 })
+  assert.doesNotMatch(read(), /AUTOPILOT/)
+  assert.ok(!overlays.at(-1))
+})
+
+test('the full flight map draws the planned route only while autopilot is engaged', () => {
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
+  const atlas = readFileSync(new URL('../src/atlas.js', import.meta.url), 'utf8')
+  assert.match(
+    main,
+    /overlay: air\.autopilot\.isActive\s*\? \(c, xy\) => plannedRoute\(c, xy, air\.autopilot\.route\.points\)/,
+  )
+  assert.match(atlas, /this\.air\?\.overlay\?\.\(c, xy\)/)
 })
 
 test('the live Clements summit is suppressed behind terrain, then visible with elevation', async (t) => {
