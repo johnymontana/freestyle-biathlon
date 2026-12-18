@@ -200,9 +200,28 @@ export class Sound {
       if (this.mode === 'count' && this.ctx.currentTime - started < 0.85) this.speak('start')
     })
   }
+  // Rotor and power are fractions of full speed and output. Speed is in m/s.
+  flight({ rotor, power, speed, view }) {
+    if (!this.ctx) return
+    if (this.mode !== 'flight') this.mix('flight')
+    if (!this.slope) return
+    // Keep one pair for the session, sharing the ski wind loop and the effects bus.
+    const blades = (this.loops.rotor ??= this.sample('rotor', 0, { loop: true }))
+    const engine = (this.loops.turbine ??= this.sample('turbine', 0, { loop: true }))
+    const { wind } = this.loops
+    const cabin = view === 'cockpit'
+    const pace = speed / (speed + 65)
+    this.fade(blades.gain, rotor * (cabin ? 0.36 : 0.79))
+    this.fade(blades.source.playbackRate, Math.max(0.05, rotor))
+    this.fade(engine.gain, power * (cabin ? 0.2 : 0.4))
+    this.fade(engine.source.playbackRate, 0.53 + power * 0.52)
+    this.fade(wind.gain, pace * (cabin ? 0.18 : 0.61))
+    this.fade(wind.source.playbackRate, 0.8 + 0.78 * pace)
+    this.fade(wind.pan, 0)
+  }
   mix(mode, race, gusts = 0) {
     if (!this.ctx) return
-    if (this.mode !== mode && ['pause', 'menu', 'mixer'].includes(mode)) this.stopVoice()
+    if (this.mode !== mode && ['pause', 'menu', 'mixer', 'flight'].includes(mode)) this.stopVoice()
     this.mode = mode
     const now = this.ctx.currentTime
     const range = mode === 'range'
@@ -215,7 +234,7 @@ export class Sound {
     this.fade(this.filter.frequency, quiet ? (race?.steady ? 470 : 1200) : 18500 * 0.2 ** arc, 0.07)
     for (const [name, loop] of Object.entries(this.loops)) {
       this.fade(loop.gain, ski?.[name] ?? 0, 0.052)
-      if (!ski) continue
+      if (!ski || !(name in ski)) continue
       const pitch =
         name === 'wind'
           ? 0.78 + ski.pace * 0.45 + arc * 0.15 + gusts * 0.13
