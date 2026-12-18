@@ -108,7 +108,7 @@ export class Survey {
         offset = branch?.offset(s) ?? 0
       const x = p.x - p.dz * offset,
         z = p.z + p.dx * offset
-      return project(x, elevation(line.grid, x, z) + 8, z)
+      return project(x, this.height(x, z) + 8, z)
     }
     function stroke(start, end, branch) {
       c.beginPath()
