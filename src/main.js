@@ -631,7 +631,7 @@ function drawFlight(event) {
   park.update(flight, graphics.detail, tour.objective, elapsed)
   hud.draw(camera, views, contact, {
     target: tour.objective,
-    completed: tour.completed.keys(),
+    completed: tour.completed,
     names,
     event,
     dt: elapsed,
@@ -970,7 +970,7 @@ function openMap() {
     atlas.openFlight({
       flight: air.flight,
       target: tour.objective,
-      completed: tour.completed.keys(),
+      completed: tour.completed,
       onGuide: (id) => tour.target(id),
       onClose,
       names: air.names,

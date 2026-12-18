@@ -210,7 +210,7 @@ function coursePins(c, xy, map, mini = false) {
     c.fillStyle = selected ? ink : 'white'
     c.font = mini ? '700 11px Barlow' : '700 14px Barlow'
     c.fillText(runNumber(line), x, y + (mini ? 4 : 5))
-    if (air?.completed.has(line.id)) label(c, '✓', x + radius * 0.6, y - radius * 0.4, acid, mini ? 10 : 14)
+    if (air?.completed?.has(line.id)) label(c, '✓', x + radius * 0.6, y - radius * 0.4, acid, mini ? 10 : 14)
     tagged.push([x, y])
   }
   if (air) drops(c, xy, map, sites, mini)
@@ -373,7 +373,7 @@ export class Atlas {
     this.open({
       course: line,
       onClose,
-      air: { flight, target, completed: new Set(completed), onGuide, names, onNames },
+      air: { flight, target, completed, onGuide, names, onNames },
     })
   }
   open({ course = this.selected, distance = null, lateral = 0, onClose, air = null } = {}) {
@@ -393,7 +393,7 @@ export class Atlas {
         b.innerHTML =
           '<span>' +
           runNumber(l) +
-          (air?.completed.has(l.id) ? '✓' : '') +
+          (air?.completed?.has(l.id) ? '✓' : '') +
           '</span><div><b>' +
           l.name +
           '</b><small>' +
@@ -751,7 +751,7 @@ export class Atlas {
     })
     for (const line of courses)
       route(c, xy, line, 2, line.length, line.id === target ? acid : '#dcf4ff', false)
-    const air = { flight, target, completed: new Set(completed) }
+    const air = { flight, target, completed }
     label(c, 'N', 10, 15)
     coursePins(c, xy, { w, h, k, courses, air }, true)
   }

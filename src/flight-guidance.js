@@ -117,7 +117,7 @@ function overlay(c, camera, view, contact, guide, display) {
     drift = flight.track - flight.heading
   const near = r.distance < 160 && flight.height < 160
   const approachColor = r.nearest.id === site.id ? lime : r.nearest.role === 'pickup' ? cyan : 'white'
-  const run = (id) => runNumber(courses.get(id)) + (completed.has(id) ? '✓' : '')
+  const run = (id) => runNumber(courses.get(id)) + (completed?.has(id) ? '✓' : '')
   const occupied = [map, pause]
   function panel(x, y, width, height) {
     const box = { left: x - width / 2, right: x + width / 2, top: y, bottom: y + height }
@@ -391,7 +391,7 @@ export function flightGuidance(host, atlas, park) {
     map,
     pause,
     names: document.getElementById('mapNames'),
-    draw(camera, views, contact, { target, completed = [], names = true, event, dt = 1 / 60, lesson, drop }) {
+    draw(camera, views, contact, { target, completed, names = true, event, dt = 1 / 60, lesson, drop }) {
       const flight = contact.flight
       const guide = flightGuide(flight, target)
       const panel = views.frame(camera, flight, guide.bearing)
@@ -423,7 +423,7 @@ export function flightGuidance(host, atlas, park) {
       }
       overlay(c, camera, views.view, contact, guide, {
         target,
-        completed: new Set(completed),
+        completed,
         names,
         impact,
         lesson,
