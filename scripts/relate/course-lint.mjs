@@ -1,23 +1,19 @@
 // Runs the course lint rules (#35) on a course graph built by buildCourseGraph.
-import { flight } from '../../src/freestyle.js'
+import { cruiseSpeed, flight, touchdown } from '../../src/freestyle.js'
 import { STEP } from '../../src/lattice.js'
 import * as course from '../../src/relate/statements/course.js'
-import { steadySpeed } from '../../src/terrain.js'
 import { rows } from './engine.mjs'
 
-// Where each jump can touch down: from flight() at the steady speed Race carries on that
-// grade (no tuck or boost, +2 on a fork), without and with a preloaded take-off.
+// Where each jump can touch down: from flight() and Race's slope cap at the cruise speed
+// Race carries on that grade, without and with a preloaded take-off.
 export function landings(lattice) {
   return lattice.features
     .filter((f) => f.kind === 'jump')
     .map((f) => {
       const { grade } = lattice.cells.find((c) => c.line === f.line && c.station === Math.round(f.d / STEP))
-      const speed = steadySpeed(grade) + (f.line >= 0 ? 2 : 0)
-      const touchdown = (preload) => {
-        const a = flight(speed, f, preload, 0, f.limit - f.d)
-        return f.d + a.forward * a.duration
-      }
-      const [near, far] = [touchdown(false), touchdown(true)].sort((a, b) => a - b)
+      const speed = cruiseSpeed(grade, f.line >= 0)
+      const land = (preload) => touchdown(flight(speed, f, preload, 0, f.limit - f.d), f.d, speed, grade)
+      const [near, far] = [land(false), land(true)].sort((a, b) => a - b)
       return { line: f.line, d: f.d, lo: near - STEP / 2, hi: far + STEP / 2 }
     })
 }
