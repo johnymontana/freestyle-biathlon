@@ -7,6 +7,7 @@ This guide applies throughout [johnymontana/freestyle-biathlon](https://github.c
 Use Node.js 22.12+ and pnpm 10. Run `pnpm install --frozen-lockfile`, then `pnpm dev`. The Vite URL accepts permanent numbers (`?run=13`) and IDs (`?run=rising-wolf`). No API keys, Python, GIS tools or database are needed for normal builds.
 
 - Run `pnpm format:check`, `pnpm test`, `pnpm build` and `pnpm offline` before handing off changes. Use `node --test tests/replay.test.js` or another focused file while iterating.
+- CI also runs `pnpm size`, `pnpm perf`, `pnpm test:e2e` and `pnpm test:coverage`. Run the first three locally when a change could affect bundle size, simulation speed or start-up. When growth or a slowdown is intended, refresh the budget with `node scripts/size-budget.mjs --update` or the baseline with `node scripts/perf.mjs --update`, and say why in the pull request.
 - For visible changes, try Logan Pass (`?run=1`) and Rising Wolf (`?run=13`). Check a carve, a jump, a landing, a range and replay. Verify the affected touch controls on a narrow viewport. Report what you tested and any gaps.
 - For packaging changes, preview `dist/` with `pnpm preview`. Open `Glacier-Rush.html` directly with the network disabled. Both builds must carry `LICENSE` and `public/credits.txt`.
 - For [Vercel](README.md#deploy-to-vercel), keep web build inputs in `.vercelignore`’s allowlist. The build checks the hashed assets and regional maps. Keep mutable files outside `dist/assets/` and local `.vercel/` settings out of Git. See [ADR 0016](docs/adr/ADR/0016.md).

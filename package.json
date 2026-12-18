@@ -22,7 +22,11 @@
     "build": "vite build && node scripts/check-dist.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test tests/*.test.js",
+    "test:coverage": "mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-include=\"scripts/**/*.mjs\" --test-skip-pattern=\"takes under\" --test-reporter=dot --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info tests/*.test.js && node scripts/coverage-summary.mjs",
+    "test:e2e": "node --test tests/e2e/smoke.e2e.js",
+    "perf": "node scripts/perf.mjs",
     "offline": "node scripts/offline.mjs",
+    "size": "node scripts/size-budget.mjs",
     "format:check": "prettier --check \"src/**/*.{js,css}\" \"scripts/**/*.{js,mjs,html,css}\" \"tests/**/*.js\" index.html vite.config.js package.json",
     "relate:bench": "node scripts/relate/bench/node.mjs"
   },
@@ -35,6 +39,7 @@
   },
   "devDependencies": {
     "@relate/relate-wasm": "1.7.0",
+    "playwright": "^1.66.1",
     "prettier": "^3.6.2",
     "vite": "^7.1.7",
     "yaml": "^2.9.1"
