@@ -4,6 +4,8 @@ import * as T from 'three'
 import { createServer } from 'vite'
 import { Flight } from '../src/flight-motion.js'
 import { flightGround } from '../src/flight-ground.js'
+import { flightTerrain } from '../src/flight-terrain.js'
+import { W, H } from '../src/terrain.js'
 import { dropFor, RING_RADIUS } from '../src/flight-sites.js'
 import { library } from './nature.js'
 import { grid } from './grid.js'
@@ -35,7 +37,7 @@ function near(actual, expected) {
   assert.ok(Math.abs(actual - expected) < 1e-5, actual + ' vs ' + expected)
 }
 
-async function fixture(t, pose = parked) {
+async function fixture(t, pose = parked, surface = ground) {
   const model = await library('helicopter')
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(58, 16 / 9, 0.16, 35000)
@@ -66,7 +68,7 @@ async function fixture(t, pose = parked) {
   }
   globalThis.document = { createElement: () => ({ getContext: () => context }) }
   t.after(() => delete globalThis.document)
-  const views = helicopterViews(scene, model, ground)
+  const views = helicopterViews(scene, model, surface)
   translations.length = 0
   const part = (name) => scene.getObjectByName(name)
   const frame = () => views.frame(camera, flight, bearing)
@@ -176,6 +178,7 @@ for (const [name, pose] of [
       assert.equal(views.view, 'chase')
       const readings = frame()
       const chase = camera.matrixWorld.clone()
+      near(Math.hypot(camera.position.x - flight.x, camera.position.z - flight.z), 17)
       near(new T.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).y, 0)
       for (const mesh of model.children) {
         if (!mesh.isMesh || mesh.name.endsWith('Disc')) continue
@@ -212,6 +215,47 @@ for (const [name, pose] of [
     })
   }
 }
+
+test('chase camera samples only the rendered grid at all four flight edges', async (t) => {
+  const material = new T.MeshBasicMaterial()
+  const terrain = flightTerrain(new T.Group(), ground, material)
+  t.after(() => {
+    terrain.dispose()
+    material.dispose()
+  })
+  const samples = []
+  const surface = {
+    ...ground,
+    height(x, z) {
+      const height = terrain.height(x, z)
+      assert.ok(Number.isFinite(height), `height at ${x}, ${z}`)
+      samples.push([x, z])
+      return height
+    },
+  }
+  const { camera, flight, frame, model, views } = await fixture(t, parked, surface)
+  t.after(() => views.dispose())
+  for (const [x, z, heading] of [
+    [12, 56000, Math.PI / 2 + 0.22],
+    [W - 12, 56000, -Math.PI / 2 + 0.1],
+    [60000, 12, Math.PI + 0.1],
+    [60000, H - 12, 0.1],
+  ]) {
+    flight.restore({ ...parked, x, z, y: Math.max(terrain.height(x, z), ground.height(x, z)) + 40, heading })
+    const pose = flight.pose()
+    samples.length = 0
+    frame()
+    assert.equal(samples.length, 3)
+    assert.ok(camera.position.x >= 0 && camera.position.x <= W)
+    assert.ok(camera.position.z >= 0 && camera.position.z <= H)
+    assert.ok(Math.hypot(camera.position.x - x, camera.position.z - z) < 17)
+    assert.ok(camera.position.toArray().every(Number.isFinite))
+    assert.ok(camera.quaternion.toArray().every(Number.isFinite))
+    assert.ok(camera.matrixWorld.elements.every(Number.isFinite))
+    assert.deepEqual(flight.pose(), pose)
+    assert.deepEqual(model.position.toArray(), [pose.x, pose.y, pose.z])
+  }
+})
 
 test('disposal releases shared GLB materials once, all canvas textures, geometry and instances', async (t) => {
   const { scene, views, frame } = await fixture(t)
