@@ -144,14 +144,16 @@ export function compass(angle) {
   return String(euclideanModulo(Math.round(radToDeg(angle)), 360)).padStart(3, '0') + '°'
 }
 
-function panel(model) {
+const panelHeight = 0.36
+
+function panel(instrument) {
   const map = canvasMap(1020, 360)
   const c = map.image.getContext('2d')
   const screen = new T.Mesh(
-    new T.PlaneGeometry(1.02, 0.36),
+    new T.PlaneGeometry(1.02, panelHeight),
     new T.MeshBasicMaterial({ map, fog: false, toneMapped: false }),
   )
-  model.getObjectByName('InstrumentPanel').add(screen)
+  instrument.add(screen)
 
   function reading(x, y, name, value, color = 'white') {
     c.fillStyle = '#a3e5ff'
@@ -243,7 +245,9 @@ export function helicopterViews(scene, model, ground) {
   const tail = rotor(model, 'TailRotor', TAIL_ROTOR.radius, 'x', 5)
   const beacon = model.getObjectByName('PortAndBeacon').material
   const eye = model.getObjectByName('PilotEye')
-  const display = panel(model)
+  const instrument = model.getObjectByName('InstrumentPanel')
+  const display = panel(instrument)
+  const edge = new T.Vector3()
   const shadow = contactShadow(group, ground)
   const wash = downwash(group, ground)
   group.add(model)
@@ -254,7 +258,7 @@ export function helicopterViews(scene, model, ground) {
       this.view = { chase: 'cockpit', cockpit: 'downward', downward: 'chase' }[this.view]
       return this.view
     },
-    frame(camera, flight, bearing) {
+    frame(camera, flight, bearing, usableHeight = 1) {
       const { x, y, z, heading, pitch, bank, speed, height, altitude, vy } = flight
       const readings = { heading, pitch, bank, speed, height, altitude, vy, bearing }
       model.position.set(x, y, z)
@@ -271,6 +275,15 @@ export function helicopterViews(scene, model, ground) {
       shadow(flight)
       wash(camera, flight)
       group.updateMatrixWorld()
+      if (this.view === 'cockpit' && usableHeight < 1) {
+        // In viewport-height units, shift the projection only as far as the lower edge overlaps.
+        edge
+          .set(0, -panelHeight / 2, 0)
+          .applyMatrix4(instrument.matrixWorld)
+          .project(camera)
+        const overlap = (1 - edge.y) / 2 - usableHeight
+        if (overlap > 0) camera.setViewOffset(camera.aspect, 1, 0, overlap, camera.aspect, 1)
+      }
       return readings
     },
     dispose() {
