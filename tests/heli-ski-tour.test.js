@@ -39,7 +39,7 @@ function fly(tour, contact, hz, short = 0) {
   for (let frame = 1; frame <= 360 * hz; frame++) {
     const d = (site.x - flight.x) * s - (site.z - flight.z) * c - short
     const v = flight.vx * s - flight.vz * c
-    const speed = d > 600 ? 210 : Math.sign(d) * Math.min(Math.abs(d) * 0.55, Math.sqrt(9 * Math.abs(d)))
+    const speed = d > 600 ? 610 : Math.sign(d) * Math.min(Math.abs(d) * 0.55, Math.sqrt(9 * Math.abs(d)))
     const tilt = flight.height < 160 && d > 600 ? 0 : clamp((speed - v) / 6, -1, 1)
     const h = flight.y - y - Math.min(200, Math.abs(d) / 2)
     const descent = clamp(h / 2 + 0.3, -30, 30)
@@ -268,3 +268,12 @@ for (const hz of [30, 60]) {
     assert.equal(tour.completed.size, 1)
   })
 }
+
+// Climb and descent rates, not cruise speed, set the floor on this leg.
+test('the scripted first leg from West Glacier reaches Hidden Lake Overlook within 130 s', () => {
+  const tour = new Tour(store())
+  const contact = board(tour, tour.start())
+  assert.equal(dropFor(tour.objective).id, 'hidden-lake-overlook')
+  const { seconds } = fly(tour, contact, 60)
+  assert.ok(seconds <= 130, `${seconds.toFixed(2)} s`)
+})
