@@ -2,23 +2,30 @@
 
 ## Destination
 
-Pilot a helicopter across Glacier National Park, follow the map and on-screen guidance to each ski start from Logan Pass onward, and land to ski the course.
+Fly from West Glacier to any of the 13 ski starts, make a controlled landing, ski the course and take off near the finish to explore the park or head for another run.
 
 ## Player experience
 
-See [Finding a ski start by air](navigation.md) for the first approach, proposed navigation cues and transfer distances.
+**Heli-Ski Tour** is the main title action. A new tour puts the player on the ground at a fictional base near [Glacier’s West Entrance](https://www.nps.gov/glac/planyourvisit/visitor-centers.htm). The rotors turn, the map recommends **01 Logan Pass**, and the player lifts off. Flight to the first landing is continuous. The player can follow the recommendation, turn toward a different course or spend the flight exploring.
 
-The pilot can turn away from the route to explore the entire park. The map shows the aircraft, the skiable lines, the current destination, peaks and points of interest. On-screen guidance must still work when the destination lies behind a ridge or outside the camera view. A flight ends with a landing at the intended drop zone. Crossing a marker at altitude cannot start a race.
+[Finding a ski start by air](navigation.md) shows the first approach, guidance and scale of the transfers. The map shows the aircraft, skiable lines, active destination, peaks and points of interest. The destination remains findable behind a ridge or outside the camera view. The pilot can land at any course from the first flight, even if another course was suggested.
 
-The first destination is **01 Logan Pass**. Its starting gate is at **Hidden Lake Overlook**. A pilot following the place name “Logan Pass” alone would arrive at the finish. **02 Hidden Lake** also starts at the overlook and descends toward the lake. Always show the course number and name next to its landing point. Bind the arrival to the active course ID so a shared location cannot choose the wrong descent.
+**01 Logan Pass** starts at **Hidden Lake Overlook** and finishes at the pass. **02 Hidden Lake** also starts at the overlook. Use the landing site to identify eligible descents and the permanent course ID to distinguish them. A shared location must never silently choose the wrong course.
 
-## Decisions from the brief
+The player must counter drift, arrest forward motion and manage the final descent. Flying through the marker, hovering above the snow and sliding through the zone too fast all leave the skier aboard. Only a controlled touchdown at a ski start can lead to the ski countdown.
+
+After a run, the pilot takes off from a pickup site near the finish. Suggest the next run and keep the full park open. **Quick Run** remains available on the title screen for immediate access to the existing ski game, including course selection and direct links.
+
+## Decisions
 
 | Decision | Reason and alternatives |
 | --- | --- |
-| Let the player fly every transfer, including the opening leg. | Reading terrain and controlling the approach are part of the game. A scripted helicopter ride would remove both choices. |
-| Keep all of Glacier explorable during flight. | A corridor of mandatory checkpoints would prevent detours to visible peaks and lakes. Guidance must remain useful after a detour. |
-| Author the helicopter in Blender and ship a local GLB. | The aircraft needs to move and turn under player control. A sprite or pre-rendered sequence would lose the view of the aircraft from different angles. Follow the [Blender workflow](../../blender.md) with a reproducible recipe, editable local scene and tracked export. |
+| Lead with the tour and keep Quick Run. | Flying becomes part of the main game while a short ski session or course bookmark stays useful. Requiring a transfer for every direct start would remove that choice. |
+| Start at West Glacier and fly continuously. | The chosen entrance and first destination both fit the park grid. This resolves the original West Yellowstone reference and removes the need for another landscape or a travel cut. |
+| Recommend courses and leave all 13 open. | A suggested destination helps a new pilot get oriented. Locked courses or mandatory checkpoints would prevent choosing a ski line spotted during a detour. |
+| Let the player pilot every transfer and require a precise touchdown. | Carry momentum through turns and allow lateral drift. The pilot must slow down and settle the skids. An auto-hover or automatic landing would remove the intended challenge. |
+| Aim for 3–5 minutes on a typical direct leg. | Leave time to read terrain, change heading and set up an approach. A 1–2 minute sprint would shorten that experience. Nearby starts can take less time and sightseeing has no time limit. |
+| Author the helicopter in Blender and ship a local GLB. | The player needs a three-dimensional aircraft that can bank and turn through the landscape. Follow the [Blender workflow](../../blender.md) with a reproducible recipe, editable local scene and tracked export. |
 
 ## What the game already provides
 
@@ -35,12 +42,13 @@ Keep the existing thirteen ski routes, shooting ranges, scores, permanent links 
 
 ## Open design questions
 
-- How does the tour fit alongside direct skiing, and how does progress work after 01?
-- The brief names [West Yellowstone](https://www.nps.gov/yell/learn/kidsyouth/places.htm), outside the Glacier grid. Which departure should the game use, and how should it handle any gap to [West Glacier](https://www.nps.gov/glac/planyourvisit/visitor-centers.htm)?
-- What flight assistance, landing challenge and travel time fit the game?
-- How should the helicopter look and sound, and what happens on touchdown, a missed approach or a return visit?
+- How should the longest transfers fit the desired pace while keeping the pilot in control?
+- What should a player see from the helicopter, and how should precision flying feel on each device?
+- How should the game handle a missed approach, a hard landing or a touchdown away from a course?
+- How should the player choose a descent after landing, and what carries over between sessions?
 
 ## Research for planning
 
 - How can the moving terrain maintain continuous ridges, visible landmarks and ground clearance when crossing inset edges on each graphics profile? The separate `realistic-mountain-scenery` work also touches these surfaces. Recheck the integration base before choosing a rendering technique.
 - Where can each start and finish accommodate the aircraft on steep or forested terrain? Check the skid footprint, rotor clearance and sight lines against the ground before fixing pad positions. Keep the prepared race surface unchanged.
+- Which acceleration, braking, drift and touchdown limits let a practiced player make repeatable landings with keyboard, gamepad and touch? Verify both sides of each limit at different frame rates. Use the same speed and position readings for the display and the landing decision.
