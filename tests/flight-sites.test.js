@@ -1,20 +1,19 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { gunzipSync } from 'node:zlib'
 import { MAIN_ROTOR, SKID_POINTS, TAIL_ROTOR } from '../src/airframe.js'
 import { flightGround } from '../src/flight-ground.js'
 import { RING_RADIUS, dropFor, pickupFor, siteAt, siteById, sites } from '../src/flight-sites.js'
 import { lines, makeCourse } from '../src/geo.js'
-import { cover, elevation, tileAt, unpack } from '../src/terrain.js'
+import { cover, elevation, tileAt } from '../src/terrain.js'
+import { grid } from './grid.js'
 
-const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
-const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
 const ground = flightGround(grid)
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const near = (a, b, epsilon = 1e-8) => assert.ok(Math.abs(a - b) < epsilon, a + ' vs ' + b)
 
-test('13 permanent IDs link the surveyed drops and pickups to the sampled gates in any menu order', () => {
+test('13 permanent IDs link the surveyed drops and pickups to the sampled gates after reordering the menu and sites', (t) => {
+  sites.reverse()
+  t.after(() => sites.reverse())
   assert.equal(sites.length, 26)
   assert.equal(new Set(sites.map((s) => s.id)).size, sites.length)
   const base = siteById('west-glacier')
