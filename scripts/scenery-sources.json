@@ -1,0 +1,334 @@
+{
+  "checked": "2026-12-18 UTC",
+  "grid": "Bounds [west,south,east,north] in metres in each source EPSG CRS. Region bounds are EPSG:26912.",
+  "projects": {
+    "P2": "MT_Statewide_Phase2_2020_B20",
+    "P3": "MT_Statewide_Phase3_2021_B21"
+  },
+  "regions": {
+    "divide": {
+      "bounds": [
+        294280,
+        5391380,
+        304520,
+        5401620
+      ],
+      "dem": [
+        "x29y540P2.tif",
+        "x29y540P3.tif",
+        "x29y541P2.tif",
+        "x29y541P3.tif",
+        "x30y540P2.tif",
+        "x30y541P2.tif"
+      ],
+      "scenes": [
+        "S2A_T11UQP_20240510T184420_L2A",
+        "S2A_T11UQP_20240606T183928_L2A",
+        "S2C_T11UQP_20250502T183741_L2A",
+        "S2B_T11UQP_20250609T184724_L2A"
+      ],
+      "naipDate": "2025-08-10"
+    },
+    "many": {
+      "bounds": [
+        299080,
+        5403780,
+        309320,
+        5414020
+      ],
+      "dem": [
+        "x30y541P2.tif"
+      ],
+      "scenes": [
+        "S2A_T12UUV_20240510T184420_L2A",
+        "S2B_T12UUV_20240624T184116_L2A",
+        "S2C_T12UUV_20250502T183741_L2A",
+        "S2B_T12UUV_20250609T184724_L2A"
+      ],
+      "naipDate": "2025-07-08"
+    },
+    "two": {
+      "bounds": [
+        315980,
+        5367480,
+        326220,
+        5377720
+      ],
+      "dem": [
+        "x31y538P2.tif",
+        "x32y538P2.tif"
+      ],
+      "scenes": [
+        "S2B_T12UUU_20240512T183022_L2A",
+        "S2A_T12UUU_20240606T183928_L2A",
+        "S2C_T12UUU_20250502T183741_L2A",
+        "S2B_T12UUU_20250609T184724_L2A"
+      ],
+      "naipDate": "2025-07-08"
+    },
+    "bowman": {
+      "bounds": [
+        261980,
+        5412280,
+        272220,
+        5422520
+      ],
+      "dem": [
+        "x26y542P3.tif"
+      ],
+      "scenes": [
+        "S2A_T11UQQ_20240510T184420_L2A",
+        "S2B_T11UQQ_20240624T184116_L2A",
+        "S2C_T11UQQ_20250502T183741_L2A",
+        "S2B_T11UQQ_20250609T184724_L2A"
+      ],
+      "naipDate": "2025-08-25"
+    },
+    "mcdonald": {
+      "bounds": [
+        284180,
+        5383080,
+        294420,
+        5393320
+      ],
+      "dem": [
+        "x28y539P3.tif",
+        "x29y539P3.tif"
+      ],
+      "scenes": [
+        "S2A_T11UQP_20240510T184420_L2A",
+        "S2B_T11UQP_20240624T184116_L2A",
+        "S2C_T11UQP_20250502T183741_L2A",
+        "S2B_T11UQP_20250609T184724_L2A"
+      ],
+      "naipDate": "2025-08-10"
+    }
+  },
+  "families": {
+    "master": {
+      "units": "metres",
+      "range": [
+        0,
+        4000
+      ],
+      "date": "2026-12-17 local master, mixed vintages",
+      "credit": "USGS 3DEP and Mapzen Terrain Tiles, see docs/assets.md. Local input only."
+    },
+    "dem": {
+      "units": "NAVD88 metres (EPSG:5703)",
+      "range": [
+        0,
+        4000
+      ],
+      "date": "P2 2020, P3 2021",
+      "valid": "Six-pixel collars excluded. Reject NoData -999999 and incomplete coverage. Keep projects separate across the Divide.",
+      "credit": "Data available from U.S. Geological Survey, National Geospatial Program.",
+      "metadata": [
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase2_2020_B20/metadata/USGS_1M_12_x29y540_MT_Statewide_Phase2_2020_B20.xml",
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase3_2021_B21/metadata/USGS_1M_12_x26y542_MT_Statewide_Phase3_2021_B21.xml"
+      ]
+    },
+    "native": {
+      "units": "NAVD88 metres (EPSG:5703)",
+      "range": [
+        0,
+        4000
+      ],
+      "date": "P2 2020, P3 2021",
+      "valid": "PixelIsPoint, NoData -999999. Transform EPSG:6514 horizontally. Fall back to standard DEM on gaps.",
+      "credit": "Data available from U.S. Geological Survey, National Geospatial Program."
+    },
+    "point": {
+      "units": "EPSG:6514 and NAVD88 metres (EPSG:5703)",
+      "date": "P3 2021",
+      "valid": "Compare with same-project native ground. Exclude flagged and invalid returns, noise and unsupported canopy.",
+      "credit": "Data available from U.S. Geological Survey, National Geospatial Program."
+    },
+    "naip": {
+      "units": "U8 R,G,B,NIR",
+      "range": [
+        0,
+        255
+      ],
+      "date": "2021 and provisional 2025",
+      "valid": "156 m probes only. Exclude all-zero, saturated, shadowed or misregistered samples.",
+      "credit": "USDA Farm Production and Conservation Business Center, Geospatial Enterprise Operations (FPAC-BC-GEO), NAIP 2025 provisional and 2021 via Montana State Library. State metadata requests USDA credit for derivatives. State estimates ~5 m horizontal accuracy."
+    },
+    "landfire": {
+      "units": "LF2025 EVH or EVC codes",
+      "range": [
+        0,
+        999
+      ],
+      "date": "2025",
+      "valid": "-9999 missing. Decode exact VALUE from matching CSV. Pair only matching tree classes.",
+      "credit": "LANDFIRE, 2026, Existing Vegetation Height and Cover, LANDFIRE 2025, US DOI Geological Survey and USDA. Accessed 18 Dec 2026 UTC via services above. Retain data notices."
+    },
+    "reflectance": {
+      "units": "C1 L2A DN, scale 0.0001 offset -0.1",
+      "range": [
+        1,
+        65535
+      ],
+      "date": "2024 and 2025, per scene",
+      "valid": "Exclude DN 0, nonpositive reflectances and incomplete support. Apply scale and offset once.",
+      "credit": "Contains modified Copernicus Sentinel data 2024. Contains modified Copernicus Sentinel data 2025.",
+      "metadata": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a/items/{id}"
+    },
+    "scl": {
+      "units": "C1 L2A scene class",
+      "range": [
+        1,
+        11
+      ],
+      "date": "2024 and 2025, per scene",
+      "valid": "0 missing. Treat only 4, 5 and 11 as candidates. Match reflectance acquisition. Count overlapping scenes once.",
+      "credit": "Contains modified Copernicus Sentinel data 2024. Contains modified Copernicus Sentinel data 2025.",
+      "metadata": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a/items/{id}"
+    },
+    "lakes": {
+      "units": "metres, TYPE per/island",
+      "date": "2020-03-02 layer edit",
+      "valid": "Preserve holes. Subtract island features. Check DEM alignment.",
+      "credit": "Glacier National Park Crown of the Continent Research Learning Center Citizen Science Team",
+      "notice": "https://www.arcgis.com/sharing/rest/content/items/1cb9d1d3cbba4861b054896b00d4700d?f=pjson"
+    },
+    "ice": {
+      "units": "metres, historical glacier polygons",
+      "date": "1966–68, 1998, 2005, nominal 2015",
+      "valid": "Dated margins only. No current ice inferred. Check per-feature dates. 1966 scale no finer than 1:24,000.",
+      "credit": "Fagre, McKeon, Dick & Fountain, USGS 2017",
+      "notice": "https://doi.org/10.5066/F7P26WB1"
+    },
+    "rock": {
+      "units": "metres, Unit_Symbol",
+      "date": "2020-04-24",
+      "valid": "Use only broad summaries at 1:100,000 or coarser. Exclude water and unconsolidated deposits.",
+      "credit": "NPS Geologic Resources Inventory, adapted from Whipple 1992 USGS I-1508-F",
+      "notice": "https://irma.nps.gov/DataStore/Reference/Profile/1038956"
+    },
+    "vegetation": {
+      "units": "metres, MAP_CLASS",
+      "date": "2007 record from August 1999 photography",
+      "valid": "Historical community only where modern canopy agrees. Exclude non-vegetation and disturbed cells.",
+      "credit": "USGS Upper Midwest Environmental Sciences Center and NPS Vegetation Mapping Program",
+      "notice": "https://irma.nps.gov/DataStore/Reference/Profile/2233299"
+    }
+  },
+  "sources": {
+    "EVC-bowman.tif": {"family": "landfire", "url": "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_EVC_CONUS/ImageServer/exportImage?bbox=261970,5412270,272230,5422530&bboxSR=26912&imageSR=26912&size=342,342&format=tiff&pixelType=S16&interpolation=RSP_NearestNeighbor&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image", "bytes": 296141, "sha256": "4a9ce4127a50569e856180c0e8550a48809c03d2c07ba653200bd3a355a7240c", "sampling": "near", "epsg": 26912, "step": 30.0, "bounds": [261970, 5412270, 272230, 5422530]},
+    "EVC-divide.tif": {"family": "landfire", "url": "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_EVC_CONUS/ImageServer/exportImage?bbox=294270,5391370,304530,5401630&bboxSR=26912&imageSR=26912&size=342,342&format=tiff&pixelType=S16&interpolation=RSP_NearestNeighbor&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image", "bytes": 296141, "sha256": "3c1d99f080eda8380c4384c3a910aad4974aa3c039ba3481cd6d69d242565964", "sampling": "near", "epsg": 26912, "step": 30.0, "bounds": [294270, 5391370, 304530, 5401630]},
+    "EVC-many.tif": {"family": "landfire", "url": "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_EVC_CONUS/ImageServer/exportImage?bbox=299070,5403770,309330,5414030&bboxSR=26912&imageSR=26912&size=342,342&format=tiff&pixelType=S16&interpolation=RSP_NearestNeighbor&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image", "bytes": 296141, "sha256": "4a842335fa6cc142b8be14ce81996e33052d17d71084456bb57d7a0782e90e5f", "sampling": "near", "epsg": 26912, "step": 30.0, "bounds": [299070, 5403770, 309330, 5414030]},
+    "EVC-mcdonald.tif": {"family": "landfire", "url": "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_EVC_CONUS/ImageServer/exportImage?bbox=284170,5383070,294430,5393330&bboxSR=26912&imageSR=26912&size=342,342&format=tiff&pixelType=S16&interpolation=RSP_NearestNeighbor&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image", "bytes": 296141, "sha256": "78f2558a662ae43839a8bf40e9514d674a3973520acb85c0e7636afe00153baf", "sampling": "near", "epsg": 26912, "step": 30.0, "bounds": [284170, 5383070, 294430, 5393330]},
+    "EVC-two.tif": {"family": "landfire", "url": "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_EVC_CONUS/ImageServer/exportImage?bbox=315970,5367470,326230,5377730&bboxSR=26912&imageSR=26912&size=342,342&format=tiff&pixelType=S16&interpolation=RSP_NearestNeighbor&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image", "bytes": 296141, "sha256": "5d1762a1b7ee55f3b64e3d6c1ae51f2914086290d2a7c031c5ee6ed7c706604c", "sampling": "near", "epsg": 26912, "step": 30.0, "bounds": [315970, 5367470, 326230, 5377730]},
+    "EVC.csv": {"family": "landfire", "url": "https://landfire.gov/sites/default/files/CSV/LF2025/LF2025_EVC.csv", "bytes": 17677, "sha256": "4c86c908fb58f077dd80ffcbf94fd160844a37289bf71a95ca8278cf0f1b93aa"},
+    "EVH-bowman.tif": {"family": "landfire", "url": "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_EVH_CONUS/ImageServer/exportImage?bbox=261970,5412270,272230,5422530&bboxSR=26912&imageSR=26912&size=342,342&format=tiff&pixelType=S16&interpolation=RSP_NearestNeighbor&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image", "bytes": 296141, "sha256": "1704802a7da4f035d3cd2ec9bc1dfc068be6d2abf4300ead1014c6a0780b810e", "sampling": "near", "epsg": 26912, "step": 30.0, "bounds": [261970, 5412270, 272230, 5422530]},
+    "EVH-divide.tif": {"family": "landfire", "url": "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_EVH_CONUS/ImageServer/exportImage?bbox=294270,5391370,304530,5401630&bboxSR=26912&imageSR=26912&size=342,342&format=tiff&pixelType=S16&interpolation=RSP_NearestNeighbor&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image", "bytes": 296141, "sha256": "d75237d0797ccae75d09eba81e8eb5ef1e8672801e2f0fc9c506874b2449f1bc", "sampling": "near", "epsg": 26912, "step": 30.0, "bounds": [294270, 5391370, 304530, 5401630]},
+    "EVH-many.tif": {"family": "landfire", "url": "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_EVH_CONUS/ImageServer/exportImage?bbox=299070,5403770,309330,5414030&bboxSR=26912&imageSR=26912&size=342,342&format=tiff&pixelType=S16&interpolation=RSP_NearestNeighbor&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image", "bytes": 296141, "sha256": "3553e8b945c6b0b50134217ee26bf031aab9d98f417127a8fd2d2e087a57ffcf", "sampling": "near", "epsg": 26912, "step": 30.0, "bounds": [299070, 5403770, 309330, 5414030]},
+    "EVH-mcdonald.tif": {"family": "landfire", "url": "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_EVH_CONUS/ImageServer/exportImage?bbox=284170,5383070,294430,5393330&bboxSR=26912&imageSR=26912&size=342,342&format=tiff&pixelType=S16&interpolation=RSP_NearestNeighbor&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image", "bytes": 296141, "sha256": "72f80feacdf2800f6cc1f846cfa5b407b90e0c488fe4bff650a091b7d34873da", "sampling": "near", "epsg": 26912, "step": 30.0, "bounds": [284170, 5383070, 294430, 5393330]},
+    "EVH-two.tif": {"family": "landfire", "url": "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_EVH_CONUS/ImageServer/exportImage?bbox=315970,5367470,326230,5377730&bboxSR=26912&imageSR=26912&size=342,342&format=tiff&pixelType=S16&interpolation=RSP_NearestNeighbor&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image", "bytes": 296141, "sha256": "4b657d7a884c0a938c636f51e8ac96712ae6d64856ab05613d98a4d24fc0dc7f", "sampling": "near", "epsg": 26912, "step": 30.0, "bounds": [315970, 5367470, 326230, 5377730]},
+    "EVH.csv": {"family": "landfire", "url": "https://landfire.gov/sites/default/files/CSV/LF2025/LF2025_EVH.csv", "bytes": 10634, "sha256": "231f774813c48dc1a470f8858570a56a2b727d69311b5c99e87fcbee31f93945"},
+    "Glacier-10m.tif": {"family": "master", "bytes": 77342612, "sha256": "e7c4e9c3d6389ceafe24f3a5f160c18ac9b05d3bae2df886144031c3dd6bc6b6", "epsg": 26912, "step": 10, "bounds": [224000, 5332000, 344000, 5444000], "sampling": "bilinear"},
+    "P2-287501.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase2_2020_B20/MT_Statewide_P2_5_2020/TIFF/USGS_OPR_MT_Statewide_Phase2_2020_B20_287501.tif", "bytes": 8544351, "sha256": "b41c9b3f349991c573ff212ef4226b4fa65f9151bc02bc261034c81b06cfc839", "project": "P2", "sampling": "bilinear", "epsg": 6514, "step": 0.5, "bounds": [287000, 501000, 288000, 502000]},
+    "P2-288501.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase2_2020_B20/MT_Statewide_P2_5_2020/TIFF/USGS_OPR_MT_Statewide_Phase2_2020_B20_288501.tif", "bytes": 10473278, "sha256": "28888bc9532afc5823b14a910d5d93f4a0c95a5704b34706cc7ae345fce3e98d", "project": "P2", "sampling": "bilinear", "epsg": 6514, "step": 0.5, "bounds": [288000, 501000, 289000, 502000]},
+    "P2-289502.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase2_2020_B20/MT_Statewide_P2_5_2020/TIFF/USGS_OPR_MT_Statewide_Phase2_2020_B20_289502.tif", "bytes": 10902670, "sha256": "43bc5bcf6ac67897149da02aa6d357eecfbf367b4d0c9d7dfb427be27ef77706", "project": "P2", "sampling": "bilinear", "epsg": 6514, "step": 0.5, "bounds": [289000, 502000, 290000, 503000]},
+    "P2-289505.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase2_2020_B20/MT_Statewide_P2_5_2020/TIFF/USGS_OPR_MT_Statewide_Phase2_2020_B20_289505.tif", "bytes": 11947820, "sha256": "5489a124469b72649e855ce31340d2ab51420a3e1fbdf3611b51f0ebb10f92dd", "project": "P2", "sampling": "bilinear", "epsg": 6514, "step": 0.5, "bounds": [289000, 505000, 290000, 506000]},
+    "P2-290502.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase2_2020_B20/MT_Statewide_P2_5_2020/TIFF/USGS_OPR_MT_Statewide_Phase2_2020_B20_290502.tif", "bytes": 11876063, "sha256": "1a2cc6a42d414d68810af928dddf57c7b9b06a20772befeb0c6cf3238277dc53", "project": "P2", "sampling": "bilinear", "epsg": 6514, "step": 0.5, "bounds": [290000, 502000, 291000, 503000]},
+    "P2-292501.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase2_2020_B20/MT_Statewide_P2_5_2020/TIFF/USGS_OPR_MT_Statewide_Phase2_2020_B20_292501.tif", "bytes": 11404644, "sha256": "839e9a473b78c0e86d8d745d79de46800060e272fb09d8be5021381fa9543673", "project": "P2", "sampling": "bilinear", "epsg": 6514, "step": 0.5, "bounds": [292000, 501000, 293000, 502000]},
+    "P2-293513.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase2_2020_B20/MT_Statewide_P2_5_2020/TIFF/USGS_OPR_MT_Statewide_Phase2_2020_B20_293513.tif", "bytes": 10925767, "sha256": "44744348d34d51b3fcfdca492112469ca439ca5a4cabd17944d40570b2ddeb31", "project": "P2", "sampling": "bilinear", "epsg": 6514, "step": 0.5, "bounds": [293000, 513000, 294000, 514000]},
+    "P2-294511.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase2_2020_B20/MT_Statewide_P2_5_2020/TIFF/USGS_OPR_MT_Statewide_Phase2_2020_B20_294511.tif", "bytes": 11760703, "sha256": "916036d8e469f11fa8060c7b2f79b4267de7ddcd7a82f2ef99cf315d77ab2a73", "project": "P2", "sampling": "bilinear", "epsg": 6514, "step": 0.5, "bounds": [294000, 511000, 295000, 512000]},
+    "P2-310477.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase2_2020_B20/MT_Statewide_P2_5_2020/TIFF/USGS_OPR_MT_Statewide_Phase2_2020_B20_310477.tif", "bytes": 11710978, "sha256": "8bb932e169604a1c81a3384d7cc8a964b438e0b9457f4b2f61b80fbc28ef93a6", "project": "P2", "sampling": "bilinear", "epsg": 6514, "step": 0.5, "bounds": [310000, 477000, 311000, 478000]},
+    "P2-311478.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase2_2020_B20/MT_Statewide_P2_5_2020/TIFF/USGS_OPR_MT_Statewide_Phase2_2020_B20_311478.tif", "bytes": 11531243, "sha256": "8fbfdbd4879d9ba4533df69fa91cde402bb65c471ce8aa0c6f956b09c855fbb8", "project": "P2", "sampling": "bilinear", "epsg": 6514, "step": 0.5, "bounds": [311000, 478000, 312000, 479000]},
+    "P2-312478.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase2_2020_B20/MT_Statewide_P2_5_2020/TIFF/USGS_OPR_MT_Statewide_Phase2_2020_B20_312478.tif", "bytes": 11513725, "sha256": "80d7062ce4263bb51fdc77c235c8768d003fec9f9bedc471de6adf0e8b23116e", "project": "P2", "sampling": "bilinear", "epsg": 6514, "step": 0.5, "bounds": [312000, 478000, 313000, 479000]},
+    "P3-256524.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase3_2021_B21/MT_Statewide_P3_5_B21/TIFF/USGS_OPR_MT_Statewide_Phase3_2021_B21_256524.tif", "bytes": 2878188, "sha256": "66031fa4fa18a52e71c047f2f2900b6eaec3449fecf9833bda4986ed9e14d1f7", "project": "P3", "sampling": "bilinear", "epsg": 6514, "step": 1.0, "bounds": [256000, 524000, 257000, 525000]},
+    "P3-257523.laz": {"family": "point", "url": "https://rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/MT_Statewide_Phase3_2021_B21/MT_Statewide_P3_5_B21/LAZ/USGS_LPC_MT_Statewide_Phase3_2021_B21_257523.laz", "bytes": 94547610, "sha256": "2d031d2aea5a75b5623ead5d7f5c10935ba8458e531f74ba102e58fc02c37370", "project": "P3", "epsg": 6514, "bounds": [257000, 523000, 258000, 524000]},
+    "P3-257523.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase3_2021_B21/MT_Statewide_P3_5_B21/TIFF/USGS_OPR_MT_Statewide_Phase3_2021_B21_257523.tif", "bytes": 2241672, "sha256": "16611da50e5a14f05272ed0d808b6079f311489998a7c8b36b4b3363a8097b62", "project": "P3", "sampling": "bilinear", "epsg": 6514, "step": 1.0, "bounds": [257000, 523000, 258000, 524000]},
+    "P3-278493.laz": {"family": "point", "url": "https://rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/MT_Statewide_Phase3_2021_B21/MT_Statewide_P3_5_B21/LAZ/USGS_LPC_MT_Statewide_Phase3_2021_B21_278493.laz", "bytes": 68989501, "sha256": "07cb77ef5a75765bcc3e954ed17e1f72f0a044307ee858a6807c565dd4013bd5", "project": "P3", "epsg": 6514, "bounds": [278000, 493000, 279000, 494000]},
+    "P3-278493.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase3_2021_B21/MT_Statewide_P3_5_B21/TIFF/USGS_OPR_MT_Statewide_Phase3_2021_B21_278493.tif", "bytes": 2878503, "sha256": "f55ef9bba9f090b67b96629937f710eb398171bd4f183764da64bd439c30f51b", "project": "P3", "sampling": "bilinear", "epsg": 6514, "step": 1.0, "bounds": [278000, 493000, 279000, 494000]},
+    "P3-279494.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase3_2021_B21/MT_Statewide_P3_5_B21/TIFF/USGS_OPR_MT_Statewide_Phase3_2021_B21_279494.tif", "bytes": 2944900, "sha256": "61cc9ffca0b7c5315059516735ef63619ced95c7fc90b4c18d2f811bc9cff509", "project": "P3", "sampling": "bilinear", "epsg": 6514, "step": 1.0, "bounds": [279000, 494000, 280000, 495000]},
+    "P3-287501.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase3_2021_B21/MT_Statewide_P3_5_B21/TIFF/USGS_OPR_MT_Statewide_Phase3_2021_B21_287501.tif", "bytes": 207855, "sha256": "c33d7a346bb45987090d5d11901d9e827799b6f1bda9bf1e9fe9c205a2b6fca1", "project": "P3", "sampling": "bilinear", "epsg": 6514, "step": 1.0, "bounds": [287000, 501000, 288000, 502000]},
+    "P3-289505.tif": {"family": "native", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/MT_Statewide_Phase3_2021_B21/MT_Statewide_P3_5_B21/TIFF/USGS_OPR_MT_Statewide_Phase3_2021_B21_289505.tif", "bytes": 1841505, "sha256": "9888cd441435e00f705cccc6ff324a8a3e14fa73475c56c06719dad94f9f292b", "project": "P3", "sampling": "bilinear", "epsg": 6514, "step": 1.0, "bounds": [289000, 505000, 290000, 506000]},
+    "S2A_T11UQP_20240510T184420_L2A-B03.tif": {"family": "reflectance", "date": "2024-05-10T18:50:56.606000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QP/2024/5/S2A_T11UQP_20240510T184420_L2A/B03.tif", "bytes": 123261609, "sha256": "3100bbfeb6aadb2a704e1f85b8d8532d8520e205ad39fa92a0a47dfa6bd41f04", "epsg": 32611, "step": 10, "bounds": [699960, 5290200, 809760, 5400000], "sampling": "average"},
+    "S2A_T11UQP_20240510T184420_L2A-B11.tif": {"family": "reflectance", "date": "2024-05-10T18:50:56.606000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QP/2024/5/S2A_T11UQP_20240510T184420_L2A/B11.tif", "bytes": 30174354, "sha256": "5489186cd298b286a87d892609c820b5c2cbdfafd454b9fb49364ac5c45ad718", "epsg": 32611, "step": 20, "bounds": [699960, 5290200, 809760, 5400000], "sampling": "average"},
+    "S2A_T11UQP_20240510T184420_L2A-SCL.tif": {"family": "scl", "date": "2024-05-10T18:50:56.606000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QP/2024/5/S2A_T11UQP_20240510T184420_L2A/SCL.tif", "bytes": 1669743, "sha256": "490e398bfd3a0db4d0b04e06fc7655053623035e0a7e4a22892c2872b43e0935", "epsg": 32611, "step": 20, "bounds": [699960, 5290200, 809760, 5400000], "sampling": "near"},
+    "S2A_T11UQP_20240606T183928_L2A-B03.tif": {"family": "reflectance", "date": "2024-06-06T18:41:02.794000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QP/2024/6/S2A_T11UQP_20240606T183928_L2A/B03.tif", "bytes": 228129969, "sha256": "9d980af0a4e76420de0916aeae70b40d10a5cf9c1e8b9a6ca00e4299cdf65ea2", "epsg": 32611, "step": 10, "bounds": [699960, 5290200, 809760, 5400000], "sampling": "average"},
+    "S2A_T11UQP_20240606T183928_L2A-B11.tif": {"family": "reflectance", "date": "2024-06-06T18:41:02.794000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QP/2024/6/S2A_T11UQP_20240606T183928_L2A/B11.tif", "bytes": 58851404, "sha256": "933eb8423b50c09ad03dde936e7e5139dcdf78d9dae8429769365bf4879b05ba", "epsg": 32611, "step": 20, "bounds": [699960, 5290200, 809760, 5400000], "sampling": "average"},
+    "S2A_T11UQP_20240606T183928_L2A-SCL.tif": {"family": "scl", "date": "2024-06-06T18:41:02.794000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QP/2024/6/S2A_T11UQP_20240606T183928_L2A/SCL.tif", "bytes": 2973416, "sha256": "4120044bc0be72f92fed7ee01a06471e39c719866e435f2f25fb17833d94c2b4", "epsg": 32611, "step": 20, "bounds": [699960, 5290200, 809760, 5400000], "sampling": "near"},
+    "S2A_T11UQQ_20240510T184420_L2A-B03.tif": {"family": "reflectance", "date": "2024-05-10T18:50:41.937000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QQ/2024/5/S2A_T11UQQ_20240510T184420_L2A/B03.tif", "bytes": 175165654, "sha256": "231128510ada0011e246a6c5b6109494333b2e96fa2f0a912fb74dd175ce605c", "epsg": 32611, "step": 10, "bounds": [699960, 5390220, 809760, 5500020], "sampling": "average"},
+    "S2A_T11UQQ_20240510T184420_L2A-B11.tif": {"family": "reflectance", "date": "2024-05-10T18:50:41.937000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QQ/2024/5/S2A_T11UQQ_20240510T184420_L2A/B11.tif", "bytes": 44816943, "sha256": "82d559fc1c1775aa140ffc3f7a0af26ac97edba5beac18083dd048a71622b55f", "epsg": 32611, "step": 20, "bounds": [699960, 5390220, 809760, 5500020], "sampling": "average"},
+    "S2A_T11UQQ_20240510T184420_L2A-SCL.tif": {"family": "scl", "date": "2024-05-10T18:50:41.937000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QQ/2024/5/S2A_T11UQQ_20240510T184420_L2A/SCL.tif", "bytes": 2499563, "sha256": "3365a164669b967bad1fe52c504b2130301b9b55713b9cc416316de926296a8d", "epsg": 32611, "step": 20, "bounds": [699960, 5390220, 809760, 5500020], "sampling": "near"},
+    "S2A_T11UQQ_20240606T183928_L2A-B03.tif": {"family": "reflectance", "date": "2024-06-06T18:40:48.058000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QQ/2024/6/S2A_T11UQQ_20240606T183928_L2A/B03.tif", "bytes": 207214775, "sha256": "1ef192c1711bb1cc3e3c854dbca986ed71182c387b50652801089eeda58d3193", "epsg": 32611, "step": 10, "bounds": [699960, 5390220, 809760, 5500020], "sampling": "average"},
+    "S2A_T11UQQ_20240606T183928_L2A-B11.tif": {"family": "reflectance", "date": "2024-06-06T18:40:48.058000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QQ/2024/6/S2A_T11UQQ_20240606T183928_L2A/B11.tif", "bytes": 57253823, "sha256": "2a52363f08a8be14cba902faf10c988eefee186943b082f29f5d42abf0fdf4cd", "epsg": 32611, "step": 20, "bounds": [699960, 5390220, 809760, 5500020], "sampling": "average"},
+    "S2A_T11UQQ_20240606T183928_L2A-SCL.tif": {"family": "scl", "date": "2024-06-06T18:40:48.058000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QQ/2024/6/S2A_T11UQQ_20240606T183928_L2A/SCL.tif", "bytes": 2599592, "sha256": "d1c8b015a54eada16ed0a603876026e264892068b8ba748ddd71875527b51f54", "epsg": 32611, "step": 20, "bounds": [699960, 5390220, 809760, 5500020], "sampling": "near"},
+    "S2A_T12UUU_20240606T183928_L2A-B03.tif": {"family": "reflectance", "date": "2024-06-06T18:41:00.420000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UU/2024/6/S2A_T12UUU_20240606T183928_L2A/B03.tif", "bytes": 223930185, "sha256": "3f4dcea4aac8b519266bf1dd191e9bdff76d297cc3aad402c69b56a90adc73d4", "epsg": 32612, "step": 10, "bounds": [300000, 5290200, 409800, 5400000], "sampling": "average"},
+    "S2A_T12UUU_20240606T183928_L2A-B11.tif": {"family": "reflectance", "date": "2024-06-06T18:41:00.420000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UU/2024/6/S2A_T12UUU_20240606T183928_L2A/B11.tif", "bytes": 59048848, "sha256": "baf5c724c3f1c8ca0385455b9c40fccf0d29a17517be81ff1cbfa8ac3a05bd75", "epsg": 32612, "step": 20, "bounds": [300000, 5290200, 409800, 5400000], "sampling": "average"},
+    "S2A_T12UUU_20240606T183928_L2A-SCL.tif": {"family": "scl", "date": "2024-06-06T18:41:00.420000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UU/2024/6/S2A_T12UUU_20240606T183928_L2A/SCL.tif", "bytes": 3341248, "sha256": "fea79d42f729da8dd2b484b38f2fdf497fb84e35d6688986692000f0a880362d", "epsg": 32612, "step": 20, "bounds": [300000, 5290200, 409800, 5400000], "sampling": "near"},
+    "S2A_T12UUV_20240510T184420_L2A-B03.tif": {"family": "reflectance", "date": "2024-05-10T18:50:39.978000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UV/2024/5/S2A_T12UUV_20240510T184420_L2A/B03.tif", "bytes": 97535223, "sha256": "28099d4bea3e778e0c0587874fb8055991087443a4051cdf7f3b723718fc0024", "epsg": 32612, "step": 10, "bounds": [300000, 5390220, 409800, 5500020], "sampling": "average"},
+    "S2A_T12UUV_20240510T184420_L2A-B11.tif": {"family": "reflectance", "date": "2024-05-10T18:50:39.978000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UV/2024/5/S2A_T12UUV_20240510T184420_L2A/B11.tif", "bytes": 25515040, "sha256": "22cf9136718ab2c226b19f5e25b002a1f0bc23703e1cae14ddbb6c1b7c8d8ac3", "epsg": 32612, "step": 20, "bounds": [300000, 5390220, 409800, 5500020], "sampling": "average"},
+    "S2A_T12UUV_20240510T184420_L2A-SCL.tif": {"family": "scl", "date": "2024-05-10T18:50:39.978000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UV/2024/5/S2A_T12UUV_20240510T184420_L2A/SCL.tif", "bytes": 1430432, "sha256": "274c28f4627810bd61b56af2d55d6dacb3cc2d00bc463b82305974f8a5e7b44d", "epsg": 32612, "step": 20, "bounds": [300000, 5390220, 409800, 5500020], "sampling": "near"},
+    "S2B_T11UQP_20240624T184116_L2A-B03.tif": {"family": "reflectance", "date": "2024-06-24T18:50:56.743000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QP/2024/6/S2B_T11UQP_20240624T184116_L2A/B03.tif", "bytes": 117127419, "sha256": "78ff1602b4d288b89bad0c0e943febad4c9c72274fa63c25037ddc9883cd2171", "epsg": 32611, "step": 10, "bounds": [699960, 5290200, 809760, 5400000], "sampling": "average"},
+    "S2B_T11UQP_20240624T184116_L2A-B11.tif": {"family": "reflectance", "date": "2024-06-24T18:50:56.743000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QP/2024/6/S2B_T11UQP_20240624T184116_L2A/B11.tif", "bytes": 31152790, "sha256": "f14d7733c8556e3f4b334b229f19454e3d0c7c67640ce3ee86b9dbeed12a13e7", "epsg": 32611, "step": 20, "bounds": [699960, 5290200, 809760, 5400000], "sampling": "average"},
+    "S2B_T11UQP_20240624T184116_L2A-SCL.tif": {"family": "scl", "date": "2024-06-24T18:50:56.743000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QP/2024/6/S2B_T11UQP_20240624T184116_L2A/SCL.tif", "bytes": 1310259, "sha256": "8fbbb874a7a1c68cf3292b8297b6027c888c4bd296571ef772689f27c1ac6226", "epsg": 32611, "step": 20, "bounds": [699960, 5290200, 809760, 5400000], "sampling": "near"},
+    "S2B_T11UQP_20250609T184724_L2A-B03.tif": {"family": "reflectance", "date": "2025-06-09T18:50:52.345000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QP/2025/6/S2B_T11UQP_20250609T184724_L2A/B03.tif", "bytes": 119444604, "sha256": "d35a3e13d53393f101df373ccb423c105b68d64830b4f00f5d755fa830dab3a6", "epsg": 32611, "step": 10, "bounds": [699960, 5290200, 809760, 5400000], "sampling": "average"},
+    "S2B_T11UQP_20250609T184724_L2A-B11.tif": {"family": "reflectance", "date": "2025-06-09T18:50:52.345000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QP/2025/6/S2B_T11UQP_20250609T184724_L2A/B11.tif", "bytes": 31660465, "sha256": "e0ebbfdf8573b8cd34313b0c2c8abcbe4fbd5656a18d172bf723f463f0612f8f", "epsg": 32611, "step": 20, "bounds": [699960, 5290200, 809760, 5400000], "sampling": "average"},
+    "S2B_T11UQP_20250609T184724_L2A-SCL.tif": {"family": "scl", "date": "2025-06-09T18:50:52.345000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QP/2025/6/S2B_T11UQP_20250609T184724_L2A/SCL.tif", "bytes": 1260890, "sha256": "79cbf57eb2a63dd2a5db6861413998f99442b5ab5a04d81b77e50cbcf48158f4", "epsg": 32611, "step": 20, "bounds": [699960, 5290200, 809760, 5400000], "sampling": "near"},
+    "S2B_T11UQQ_20240624T184116_L2A-B03.tif": {"family": "reflectance", "date": "2024-06-24T18:50:42.084000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QQ/2024/6/S2B_T11UQQ_20240624T184116_L2A/B03.tif", "bytes": 162133466, "sha256": "c76dc2ecb8a1a8108d9f0bf28e1b3cd30b2d17039904d223f33940cb72e3c9c1", "epsg": 32611, "step": 10, "bounds": [699960, 5390220, 809760, 5500020], "sampling": "average"},
+    "S2B_T11UQQ_20240624T184116_L2A-B11.tif": {"family": "reflectance", "date": "2024-06-24T18:50:42.084000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QQ/2024/6/S2B_T11UQQ_20240624T184116_L2A/B11.tif", "bytes": 45103249, "sha256": "8340a16e9eaa5bda244f9c81ca854080a3e5d6b1608d82d27244502d890e3209", "epsg": 32611, "step": 20, "bounds": [699960, 5390220, 809760, 5500020], "sampling": "average"},
+    "S2B_T11UQQ_20240624T184116_L2A-SCL.tif": {"family": "scl", "date": "2024-06-24T18:50:42.084000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QQ/2024/6/S2B_T11UQQ_20240624T184116_L2A/SCL.tif", "bytes": 1915009, "sha256": "6bf4f991611b52ec008f87adfcd49e64df5b6f3c16d9d1e6dddb012bdb841cfd", "epsg": 32611, "step": 20, "bounds": [699960, 5390220, 809760, 5500020], "sampling": "near"},
+    "S2B_T11UQQ_20250609T184724_L2A-B03.tif": {"family": "reflectance", "date": "2025-06-09T18:50:37.679000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QQ/2025/6/S2B_T11UQQ_20250609T184724_L2A/B03.tif", "bytes": 165617477, "sha256": "fe3a31aa09c03a8ba9c7ee073d255ac9f377cf2bb1eb508b1fb13fcebf4fe70b", "epsg": 32611, "step": 10, "bounds": [699960, 5390220, 809760, 5500020], "sampling": "average"},
+    "S2B_T11UQQ_20250609T184724_L2A-B11.tif": {"family": "reflectance", "date": "2025-06-09T18:50:37.679000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QQ/2025/6/S2B_T11UQQ_20250609T184724_L2A/B11.tif", "bytes": 45753387, "sha256": "77526c265606ea39bd172ca9c540c09d015e354b74e3eee6aa92da0457942ef6", "epsg": 32611, "step": 20, "bounds": [699960, 5390220, 809760, 5500020], "sampling": "average"},
+    "S2B_T11UQQ_20250609T184724_L2A-SCL.tif": {"family": "scl", "date": "2025-06-09T18:50:37.679000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QQ/2025/6/S2B_T11UQQ_20250609T184724_L2A/SCL.tif", "bytes": 2222695, "sha256": "685c3839cb6f8d07d0056371424ee1b599e57ece83ee3ce56010ef64949069f8", "epsg": 32611, "step": 20, "bounds": [699960, 5390220, 809760, 5500020], "sampling": "near"},
+    "S2B_T12UUU_20240512T183022_L2A-B03.tif": {"family": "reflectance", "date": "2024-05-12T18:40:54.850000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UU/2024/5/S2B_T12UUU_20240512T183022_L2A/B03.tif", "bytes": 229110230, "sha256": "857f8295b42e65ac266d5960de4e32e5a22ce82d7fd9355317902f37e5a458ff", "epsg": 32612, "step": 10, "bounds": [300000, 5290200, 409800, 5400000], "sampling": "average"},
+    "S2B_T12UUU_20240512T183022_L2A-B11.tif": {"family": "reflectance", "date": "2024-05-12T18:40:54.850000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UU/2024/5/S2B_T12UUU_20240512T183022_L2A/B11.tif", "bytes": 59791634, "sha256": "13cf184987c5dec6076cedb84fad503cf32397d4cbbfa20732245d2457d58533", "epsg": 32612, "step": 20, "bounds": [300000, 5290200, 409800, 5400000], "sampling": "average"},
+    "S2B_T12UUU_20240512T183022_L2A-SCL.tif": {"family": "scl", "date": "2024-05-12T18:40:54.850000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UU/2024/5/S2B_T12UUU_20240512T183022_L2A/SCL.tif", "bytes": 3618465, "sha256": "780677561fae04ae251f14ead5087c5fe8f631b00a4c4e2cae07a2976a1bde23", "epsg": 32612, "step": 20, "bounds": [300000, 5290200, 409800, 5400000], "sampling": "near"},
+    "S2B_T12UUU_20250609T184724_L2A-B03.tif": {"family": "reflectance", "date": "2025-06-09T18:50:47.504000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UU/2025/6/S2B_T12UUU_20250609T184724_L2A/B03.tif", "bytes": 31345435, "sha256": "5b8559808f1c3eecd93b350a70e87e3d383ec734a933998a9ac65e916d8a1dbe", "epsg": 32612, "step": 10, "bounds": [300000, 5290200, 409800, 5400000], "sampling": "average"},
+    "S2B_T12UUU_20250609T184724_L2A-B11.tif": {"family": "reflectance", "date": "2025-06-09T18:50:47.504000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UU/2025/6/S2B_T12UUU_20250609T184724_L2A/B11.tif", "bytes": 8167149, "sha256": "6b580de518b531ac0f7e83e12d917925cd0b802dfbff243f286d247597ce74fe", "epsg": 32612, "step": 20, "bounds": [300000, 5290200, 409800, 5400000], "sampling": "average"},
+    "S2B_T12UUU_20250609T184724_L2A-SCL.tif": {"family": "scl", "date": "2025-06-09T18:50:47.504000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UU/2025/6/S2B_T12UUU_20250609T184724_L2A/SCL.tif", "bytes": 472678, "sha256": "85ba076e63c0c029231c2b6eee1a039d333db19c733aecf3207fd7e02a2ee6a5", "epsg": 32612, "step": 20, "bounds": [300000, 5290200, 409800, 5400000], "sampling": "near"},
+    "S2B_T12UUV_20240624T184116_L2A-B03.tif": {"family": "reflectance", "date": "2024-06-24T18:50:40.128000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UV/2024/6/S2B_T12UUV_20240624T184116_L2A/B03.tif", "bytes": 88451972, "sha256": "8c5a76d30561657b4bf1f6649fa59fad7d25301c159f9ed6f4f09abef9f82bd6", "epsg": 32612, "step": 10, "bounds": [300000, 5390220, 409800, 5500020], "sampling": "average"},
+    "S2B_T12UUV_20240624T184116_L2A-B11.tif": {"family": "reflectance", "date": "2024-06-24T18:50:40.128000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UV/2024/6/S2B_T12UUV_20240624T184116_L2A/B11.tif", "bytes": 25265639, "sha256": "34be55b0686bb85909e8a7c06e9d5e9feaa56f319c05ccbda777bd30b9fac878", "epsg": 32612, "step": 20, "bounds": [300000, 5390220, 409800, 5500020], "sampling": "average"},
+    "S2B_T12UUV_20240624T184116_L2A-SCL.tif": {"family": "scl", "date": "2024-06-24T18:50:40.128000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UV/2024/6/S2B_T12UUV_20240624T184116_L2A/SCL.tif", "bytes": 916960, "sha256": "a249128e041731dcfd9214e00f0fa3c716115f5d15ac8083c11d4838b3aa4d88", "epsg": 32612, "step": 20, "bounds": [300000, 5390220, 409800, 5500020], "sampling": "near"},
+    "S2B_T12UUV_20250609T184724_L2A-B03.tif": {"family": "reflectance", "date": "2025-06-09T18:50:35.734000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UV/2025/6/S2B_T12UUV_20250609T184724_L2A/B03.tif", "bytes": 91557844, "sha256": "1cda08b4b9a5e91a2a87b2e40c9cbe037ab3666a79426bfa68d03b2fa2fa4248", "epsg": 32612, "step": 10, "bounds": [300000, 5390220, 409800, 5500020], "sampling": "average"},
+    "S2B_T12UUV_20250609T184724_L2A-B11.tif": {"family": "reflectance", "date": "2025-06-09T18:50:35.734000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UV/2025/6/S2B_T12UUV_20250609T184724_L2A/B11.tif", "bytes": 25938809, "sha256": "38a80d65d32042882665f24d0d2ae729027225c87859aaf0651c2bce7ac45ae5", "epsg": 32612, "step": 20, "bounds": [300000, 5390220, 409800, 5500020], "sampling": "average"},
+    "S2B_T12UUV_20250609T184724_L2A-SCL.tif": {"family": "scl", "date": "2025-06-09T18:50:35.734000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UV/2025/6/S2B_T12UUV_20250609T184724_L2A/SCL.tif", "bytes": 1294961, "sha256": "2a98ac1e2f5ebf7ef1779f04ed0a4f4817b6002eaa70f1e9041f23a86faa5843", "epsg": 32612, "step": 20, "bounds": [300000, 5390220, 409800, 5500020], "sampling": "near"},
+    "S2C_T11UQP_20250502T183741_L2A-B03.tif": {"family": "reflectance", "date": "2025-05-02T18:41:18.742000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QP/2025/5/S2C_T11UQP_20250502T183741_L2A/B03.tif", "bytes": 247556289, "sha256": "f7bf38454fb901bd8a748a533148362c55186e20adcba4173c8607249ee19ea6", "epsg": 32611, "step": 10, "bounds": [699960, 5290200, 809760, 5400000], "sampling": "average"},
+    "S2C_T11UQP_20250502T183741_L2A-B11.tif": {"family": "reflectance", "date": "2025-05-02T18:41:18.742000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QP/2025/5/S2C_T11UQP_20250502T183741_L2A/B11.tif", "bytes": 58628964, "sha256": "f9f38d317e414e736b17c09e70aad06752d1141d94968d287d2bbb995c51ec62", "epsg": 32611, "step": 20, "bounds": [699960, 5290200, 809760, 5400000], "sampling": "average"},
+    "S2C_T11UQP_20250502T183741_L2A-SCL.tif": {"family": "scl", "date": "2025-05-02T18:41:18.742000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QP/2025/5/S2C_T11UQP_20250502T183741_L2A/SCL.tif", "bytes": 3363141, "sha256": "925d355e197c15eabf43cb4a4931f766710ecf8d50b12a981bc5292dbcafebda", "epsg": 32611, "step": 20, "bounds": [699960, 5290200, 809760, 5400000], "sampling": "near"},
+    "S2C_T11UQQ_20250502T183741_L2A-B03.tif": {"family": "reflectance", "date": "2025-05-02T18:41:04.009000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QQ/2025/5/S2C_T11UQQ_20250502T183741_L2A/B03.tif", "bytes": 226919840, "sha256": "6050541a0d6515a46ab07caeacf59bab625d3531a0c9c0efcbf6be78443e9b70", "epsg": 32611, "step": 10, "bounds": [699960, 5390220, 809760, 5500020], "sampling": "average"},
+    "S2C_T11UQQ_20250502T183741_L2A-B11.tif": {"family": "reflectance", "date": "2025-05-02T18:41:04.009000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QQ/2025/5/S2C_T11UQQ_20250502T183741_L2A/B11.tif", "bytes": 58460420, "sha256": "61508456b45e5b2e3cda54d26b0e64093cdd2b5786f81ccea360b6c4bf928789", "epsg": 32611, "step": 20, "bounds": [699960, 5390220, 809760, 5500020], "sampling": "average"},
+    "S2C_T11UQQ_20250502T183741_L2A-SCL.tif": {"family": "scl", "date": "2025-05-02T18:41:04.009000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/11/U/QQ/2025/5/S2C_T11UQQ_20250502T183741_L2A/SCL.tif", "bytes": 2283619, "sha256": "2f4600dd56afe893a97ae450b337edc502e3cbcdc9132837051530b0bf1853ad", "epsg": 32611, "step": 20, "bounds": [699960, 5390220, 809760, 5500020], "sampling": "near"},
+    "S2C_T12UUU_20250502T183741_L2A-B03.tif": {"family": "reflectance", "date": "2025-05-02T18:41:16.367000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UU/2025/5/S2C_T12UUU_20250502T183741_L2A/B03.tif", "bytes": 238888250, "sha256": "12b2272964489f3ba6d2327625329940a0097be7f6b88027255517d09450499c", "epsg": 32612, "step": 10, "bounds": [300000, 5290200, 409800, 5400000], "sampling": "average"},
+    "S2C_T12UUU_20250502T183741_L2A-B11.tif": {"family": "reflectance", "date": "2025-05-02T18:41:16.367000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UU/2025/5/S2C_T12UUU_20250502T183741_L2A/B11.tif", "bytes": 58794185, "sha256": "5b92a470d76d2577d791aa0743f7300d613199db4ea9902a8a91fd8ae7f1a8e8", "epsg": 32612, "step": 20, "bounds": [300000, 5290200, 409800, 5400000], "sampling": "average"},
+    "S2C_T12UUU_20250502T183741_L2A-SCL.tif": {"family": "scl", "date": "2025-05-02T18:41:16.367000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UU/2025/5/S2C_T12UUU_20250502T183741_L2A/SCL.tif", "bytes": 2597231, "sha256": "97bc541815f9795ec6ac132a6986b72760d12822c5b014e5b71b0b9038bbf0f1", "epsg": 32612, "step": 20, "bounds": [300000, 5290200, 409800, 5400000], "sampling": "near"},
+    "S2C_T12UUV_20250502T183741_L2A-B03.tif": {"family": "reflectance", "date": "2025-05-02T18:41:02.030000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UV/2025/5/S2C_T12UUV_20250502T183741_L2A/B03.tif", "bytes": 213600055, "sha256": "5eacd40b467916e6d973c04f87af324fb135e8cccc0124130a0785fa667e8b6f", "epsg": 32612, "step": 10, "bounds": [300000, 5390220, 409800, 5500020], "sampling": "average"},
+    "S2C_T12UUV_20250502T183741_L2A-B11.tif": {"family": "reflectance", "date": "2025-05-02T18:41:02.030000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UV/2025/5/S2C_T12UUV_20250502T183741_L2A/B11.tif", "bytes": 57326696, "sha256": "27117800e6f50a8f1b327f48826ddcec11d96e9767020b37a6486c4cf3ebdc8a", "epsg": 32612, "step": 20, "bounds": [300000, 5390220, 409800, 5500020], "sampling": "average"},
+    "S2C_T12UUV_20250502T183741_L2A-SCL.tif": {"family": "scl", "date": "2025-05-02T18:41:02.030000Z", "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/12/U/UV/2025/5/S2C_T12UUV_20250502T183741_L2A/SCL.tif", "bytes": 1677270, "sha256": "e88278519a3bb145b6bd5b3c5a5559ad8085f10393473c9eef82c3bbe6d421d4", "epsg": 32612, "step": 20, "bounds": [300000, 5390220, 409800, 5500020], "sampling": "near"},
+    "ice-1966.zip": {"family": "ice", "url": "https://www.sciencebase.gov/catalog/file/get/58af7532e4b01ccd54f9f5d3", "bytes": 120118, "hashContents": true, "sha256": "e772694ce1660f698dae7cfb76a97a503e371955f9c1532b81c3f0da5bc14e03", "epsg": 26912, "member": "GNPglaciers_1966/GNPglaciers_1966.shp", "layer": "GNPglaciers_1966", "features": 39, "bounds": [263221.4358000001, 5355549.626700001, 314489.9692999998, 5430612.186600001]},
+    "ice-1998.zip": {"family": "ice", "url": "https://www.sciencebase.gov/catalog/file/get/58af765ce4b01ccd54f9f5e7", "bytes": 344964, "hashContents": true, "sha256": "3c804d62f237b1842561d6a7a37728c9aeaeb56b31aa20e23c61ca8808c54915", "epsg": 26912, "member": "GNPglaciers_1998/GNPglaciers_1998.shp", "layer": "GNPglaciers_1998", "features": 39, "bounds": [263254.93450000044, 5355571.3759, 314455.9910999997, 5430588.340500001]},
+    "ice-2005.zip": {"family": "ice", "url": "https://www.sciencebase.gov/catalog/file/get/58af76bce4b01ccd54f9f5ea", "bytes": 665787, "hashContents": true, "sha256": "00fec4d51a385ada8e52b48d753a4f250e3b1e1dba8da140f07ad07fc7742093", "epsg": 26912, "member": "GNPglaciers_2005/GNPglaciers_2005.shp", "layer": "GNPglaciers_2005", "features": 39, "bounds": [263254.93450000044, 5355554.1261, 314446.9115999995, 5430579.4349]},
+    "ice-2015.zip": {"family": "ice", "url": "https://www.sciencebase.gov/catalog/file/get/58af7988e4b01ccd54f9f608", "bytes": 1196019, "hashContents": true, "sha256": "2a6153152038d4066ad00ac4d30a0111f28ce65cf3ebc04e91455da7815db11f", "epsg": 26912, "member": "GNPglaciers_2015/GNPglaciers_2015.shp", "layer": "GNPglaciers_2015", "features": 39, "bounds": [263261.6057000002, 5355566.867699999, 314450.68720000016, 5430537.993]},
+    "lakes.geojson": {"family": "lakes", "url": "https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierLakes/FeatureServer/2/query?where=1%3D1&outFields=*&returnGeometry=true&outSR=26912&f=geojson", "bytes": 642225, "sha256": "ca4074dde2e131a4045a88f38430a8696b1d8080c6220777ed186ecad08681f9", "epsg": 26912, "layer": "lakes", "features": 727, "bounds": [248298.265599878, 5351524.00000012, 333246.624999867, 5433195.00000011]},
+    "naip-2021-bowman.tif": {"family": "naip", "url": "https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/NAIP_2021/ImageServer/exportImage?bbox=266222,5417822,266378,5417978&bboxSR=26912&imageSR=26912&size=260,260&bandIds=0,1,2,3&format=tiff&pixelType=U8&interpolation=RSP_NearestNeighbor&f=image", "bytes": 591534, "sha256": "045b08e3c549734f9c3e4c6486c65a32e02c3dc5ee75871ad79e361e74b01160", "sampling": "average", "date": "2021", "epsg": 26912, "step": 0.6, "bounds": [266222, 5417822, 266378, 5417978]},
+    "naip-2021-divide.tif": {"family": "naip", "url": "https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/NAIP_2021/ImageServer/exportImage?bbox=298222,5396302,298378,5396458&bboxSR=26912&imageSR=26912&size=260,260&bandIds=0,1,2,3&format=tiff&pixelType=U8&interpolation=RSP_NearestNeighbor&f=image", "bytes": 591534, "sha256": "816d3947c669c3c9eba84e955c5fdeacf645cb2664d3c9f850d45bedb00370f7", "sampling": "average", "date": "2021", "epsg": 26912, "step": 0.6, "bounds": [298222, 5396302, 298378, 5396458]},
+    "naip-2021-many.tif": {"family": "naip", "url": "https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/NAIP_2021/ImageServer/exportImage?bbox=303922,5408622,304078,5408778&bboxSR=26912&imageSR=26912&size=260,260&bandIds=0,1,2,3&format=tiff&pixelType=U8&interpolation=RSP_NearestNeighbor&f=image", "bytes": 591534, "sha256": "8d86bed8f885cf898a0c8d23a5be89d39f054f31e8d18a83e679fbfbefaff168", "sampling": "average", "date": "2021", "epsg": 26912, "step": 0.6, "bounds": [303922, 5408622, 304078, 5408778]},
+    "naip-2021-mcdonald.tif": {"family": "naip", "url": "https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/NAIP_2021/ImageServer/exportImage?bbox=289722,5388822,289878,5388978&bboxSR=26912&imageSR=26912&size=260,260&bandIds=0,1,2,3&format=tiff&pixelType=U8&interpolation=RSP_NearestNeighbor&f=image", "bytes": 591534, "sha256": "07aa614fa87045964670cde774b0c451099dadd6ed7fe6aa79e6a8119a31b289", "sampling": "average", "date": "2021", "epsg": 26912, "step": 0.6, "bounds": [289722, 5388822, 289878, 5388978]},
+    "naip-2021-two.tif": {"family": "naip", "url": "https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/NAIP_2021/ImageServer/exportImage?bbox=322422,5373322,322578,5373478&bboxSR=26912&imageSR=26912&size=260,260&bandIds=0,1,2,3&format=tiff&pixelType=U8&interpolation=RSP_NearestNeighbor&f=image", "bytes": 591534, "sha256": "04295dc963cb0154403ffa73b4f0919466ad474c86973628d2f686c30ce47687", "sampling": "average", "date": "2021", "epsg": 26912, "step": 0.6, "bounds": [322422, 5373322, 322578, 5373478]},
+    "naip-2025-bowman.tif": {"family": "naip", "url": "https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/msdi_naip2025_provisional_image_v1/ImageServer/exportImage?bbox=266222,5417822,266378,5417978&bboxSR=26912&imageSR=26912&size=520,520&bandIds=0,1,2,3&format=tiff&pixelType=U8&interpolation=RSP_NearestNeighbor&f=image", "bytes": 1640238, "sha256": "2b55fcd6ebdbc3bfa606166feedbb1cfe19ef83c7eb26634830ac0f3742aefe8", "sampling": "average", "date": "2025-08-25", "epsg": 26912, "step": 0.3, "bounds": [266222, 5417822, 266378, 5417978]},
+    "naip-2025-divide.tif": {"family": "naip", "url": "https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/msdi_naip2025_provisional_image_v1/ImageServer/exportImage?bbox=298222,5396302,298378,5396458&bboxSR=26912&imageSR=26912&size=520,520&bandIds=0,1,2,3&format=tiff&pixelType=U8&interpolation=RSP_NearestNeighbor&f=image", "bytes": 1640238, "sha256": "2f46115e79dd25734e0056095b084eb541806e8cff1a5fa90fdea09d56f8e566", "sampling": "average", "date": "2025-08-10", "epsg": 26912, "step": 0.3, "bounds": [298222, 5396302, 298378, 5396458]},
+    "naip-2025-many.tif": {"family": "naip", "url": "https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/msdi_naip2025_provisional_image_v1/ImageServer/exportImage?bbox=303922,5408622,304078,5408778&bboxSR=26912&imageSR=26912&size=520,520&bandIds=0,1,2,3&format=tiff&pixelType=U8&interpolation=RSP_NearestNeighbor&f=image", "bytes": 1640238, "sha256": "3d908d28dc6e81e4745831264c443e505b8d05fd6273cc66903f43be52dabf47", "sampling": "average", "date": "2025-07-08", "epsg": 26912, "step": 0.3, "bounds": [303922, 5408622, 304078, 5408778]},
+    "naip-2025-mcdonald.tif": {"family": "naip", "url": "https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/msdi_naip2025_provisional_image_v1/ImageServer/exportImage?bbox=289722,5388822,289878,5388978&bboxSR=26912&imageSR=26912&size=520,520&bandIds=0,1,2,3&format=tiff&pixelType=U8&interpolation=RSP_NearestNeighbor&f=image", "bytes": 1640238, "sha256": "36256104d1bdcd1a8f3029ee6990bb58117d31f0de946c30eb0c9cee2c85b6e2", "sampling": "average", "date": "2025-08-10", "epsg": 26912, "step": 0.3, "bounds": [289722, 5388822, 289878, 5388978]},
+    "naip-2025-two.tif": {"family": "naip", "url": "https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/msdi_naip2025_provisional_image_v1/ImageServer/exportImage?bbox=322422,5373322,322578,5373478&bboxSR=26912&imageSR=26912&size=520,520&bandIds=0,1,2,3&format=tiff&pixelType=U8&interpolation=RSP_NearestNeighbor&f=image", "bytes": 1640238, "sha256": "abbf434c477921a1841dd7f453af500859ace0864a4b3f9796aa4a953000ff3b", "sampling": "average", "date": "2025-07-08", "epsg": 26912, "step": 0.3, "bounds": [322422, 5373322, 322578, 5373478]},
+    "rock.zip": {"family": "rock", "url": "https://irma.nps.gov/DataStore/DownloadFile/677639", "bytes": 3909454, "sha256": "85084812b349c930c1d96d57a6accd0a3c4a5957b435c97abb6ff7a4ee4102df", "epsg": 26912, "member": "glac_geology.gpkg", "layer": "GLAC_Geologic_Units", "features": 1568, "bounds": [245821.4687499999, 5345435.0, 334091.9374999999, 5433273.999999999]},
+    "vegetation.zip": {"family": "vegetation", "url": "https://irma.nps.gov/DataStore/DownloadFile/612125", "bytes": 118692801, "sha256": "6560dc230884998cb03fb7c7170ac491b3f9f539987e615a590a21014a9087cf", "epsg": 26912, "member": "glacgisdata/glacveg/glacveg.shp", "layer": "glacveg", "features": 98675, "bounds": [243907.6380000005, 5344554.422800002, 335711.97229999874, 5433564.482899999]},
+    "x26y542P3.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase3_2021_B21/TIFF/USGS_1M_12_x26y542_MT_Statewide_Phase3_2021_B21.tif", "bytes": 275877738, "sha256": "7bf072b5261e9fdb047bfb1711caf866ddcee5a4c913eb436196e18b43845a40", "collar": 6, "sampling": "bilinear", "project": "P3", "epsg": 26912, "step": 1.0, "bounds": [260000, 5410000, 270000, 5420000]},
+    "x28y539P3.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase3_2021_B21/TIFF/USGS_1M_12_x28y539_MT_Statewide_Phase3_2021_B21.tif", "bytes": 229957413, "sha256": "f8b72f7231ce5ab38ace5b03886d5f58b092dd2f9036d099990c81d4842c14fc", "collar": 6, "sampling": "bilinear", "project": "P3", "epsg": 26912, "step": 1.0, "bounds": [280000, 5380000, 290000, 5390000]},
+    "x29y539P3.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase3_2021_B21/TIFF/USGS_1M_12_x29y539_MT_Statewide_Phase3_2021_B21.tif", "bytes": 277606358, "sha256": "ded12e7d322a10847aed96960e2e00f593f25ed182c6bc9b213279d9b7656f05", "collar": 6, "sampling": "bilinear", "project": "P3", "epsg": 26912, "step": 1.0, "bounds": [290000, 5380000, 300000, 5390000]},
+    "x29y540P2.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase2_2020_B20/TIFF/USGS_1M_12_x29y540_MT_Statewide_Phase2_2020_B20.tif", "bytes": 92680616, "sha256": "a2d6f1fde8c3d0d7fc59642b5599c442771c381a207af65c5af713963bafa7f3", "collar": 6, "sampling": "bilinear", "project": "P2", "epsg": 26912, "step": 1.0, "bounds": [290000, 5390000, 300000, 5400000]},
+    "x29y540P3.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase3_2021_B21/TIFF/USGS_1M_12_x29y540_MT_Statewide_Phase3_2021_B21.tif", "bytes": 262244943, "sha256": "18de87a57308eb625474f2733272ddc8a9b66a88fb788e1d1a3f6b3b65bfa3c7", "collar": 6, "sampling": "bilinear", "project": "P3", "epsg": 26912, "step": 1.0, "bounds": [290000, 5390000, 300000, 5400000]},
+    "x29y541P2.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase2_2020_B20/TIFF/USGS_1M_12_x29y541_MT_Statewide_Phase2_2020_B20.tif", "bytes": 112298838, "sha256": "53e7a45b119229a59f4adcc3d92e9c9218c59c1a65c7b69a87db5b81d02610fd", "collar": 6, "sampling": "bilinear", "project": "P2", "epsg": 26912, "step": 1.0, "bounds": [290000, 5400000, 300000, 5410000]},
+    "x29y541P3.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase3_2021_B21/TIFF/USGS_1M_12_x29y541_MT_Statewide_Phase3_2021_B21.tif", "bytes": 234618442, "sha256": "b32e9be40cc713e99f07e5a8ea6d830c217d56d5857a47cd913f28448e5340d8", "collar": 6, "sampling": "bilinear", "project": "P3", "epsg": 26912, "step": 1.0, "bounds": [290000, 5400000, 300000, 5410000]},
+    "x30y540P2.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase2_2020_B20/TIFF/USGS_1M_12_x30y540_MT_Statewide_Phase2_2020_B20.tif", "bytes": 302374958, "sha256": "6c6dedb246c30b7874710b0610469a096aa6ec6ad995f1f754d5d8a52ba88932", "collar": 6, "sampling": "bilinear", "project": "P2", "epsg": 26912, "step": 1.0, "bounds": [300000, 5390000, 310000, 5400000]},
+    "x30y541P2.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase2_2020_B20/TIFF/USGS_1M_12_x30y541_MT_Statewide_Phase2_2020_B20.tif", "bytes": 291153155, "sha256": "f5f3ddf45b6c7193c7ab7cb2e9a7d6a9966f341d1797e928c5efb97dbddd9f5c", "collar": 6, "sampling": "bilinear", "project": "P2", "epsg": 26912, "step": 1.0, "bounds": [300000, 5400000, 310000, 5410000]},
+    "x31y538P2.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase2_2020_B20/TIFF/USGS_1M_12_x31y538_MT_Statewide_Phase2_2020_B20.tif", "bytes": 123742798, "sha256": "44a309b11cb8a977ebfe28845c5dae8e71de754b57868622825c8157b5ad8907", "collar": 6, "sampling": "bilinear", "project": "P2", "epsg": 26912, "step": 1.0, "bounds": [310000, 5370000, 320000, 5380000]},
+    "x32y538P2.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase2_2020_B20/TIFF/USGS_1M_12_x32y538_MT_Statewide_Phase2_2020_B20.tif", "bytes": 290280627, "sha256": "3378ea888f10b0227f0a7e2a830da7a5bc3dc50f84e9eef865ec0a739de1371f", "collar": 6, "sampling": "bilinear", "project": "P2", "epsg": 26912, "step": 1.0, "bounds": [320000, 5370000, 330000, 5380000]}
+  }
+}
