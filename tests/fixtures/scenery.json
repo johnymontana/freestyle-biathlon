@@ -1,0 +1,249 @@
+{
+  "logan-pass": {
+    "run": 1,
+    "region": "divide",
+    "west": true,
+    "length": 2002,
+    "drop": 143,
+    "ranges": [
+      611,
+      1393
+    ],
+    "centerline": "ca684a185271be78ad82a4b5",
+    "forks": "0879e0d7d258612574b59f76",
+    "snow": null,
+    "obstacles": null,
+    "score": 28795,
+    "race": "659bd2a3bbf3276b791b0f4c",
+    "wildlife": "dc2f5f9bf1907addecdd78d7",
+    "replay": "260d20c6b0f1cd21cb2c4726"
+  },
+  "hidden-lake": {
+    "run": 2,
+    "region": "divide",
+    "west": true,
+    "length": 1576,
+    "drop": 228,
+    "ranges": [
+      474,
+      1010
+    ],
+    "centerline": "749e7442cee58ca57e55062f",
+    "forks": "1b1da05d0d59d5a8c8242bde",
+    "snow": null,
+    "obstacles": null,
+    "score": 27261,
+    "race": "fc3cf94208586d44c4a9925d",
+    "wildlife": "caf0d8d7b1a519bb15478579",
+    "replay": "90b9accd27d68bfd0fda90f6"
+  },
+  "reynolds-creek": {
+    "run": 3,
+    "region": "divide",
+    "west": false,
+    "length": 2568,
+    "drop": 447,
+    "ranges": [
+      798,
+      1804
+    ],
+    "centerline": "b0b9fd92acb22d5403cbe74a",
+    "forks": "d7e917a52bde81e0b9f685de",
+    "snow": null,
+    "obstacles": null,
+    "score": 29422,
+    "race": "d74143b1d6bd79a19da1c02d",
+    "wildlife": "517cc39674facb81e19b9bf5",
+    "replay": "3dbfeb8ff9058608be27c357"
+  },
+  "many-glacier": {
+    "run": 4,
+    "region": "many",
+    "west": false,
+    "length": 2062,
+    "drop": 484,
+    "ranges": [
+      660,
+      1340
+    ],
+    "centerline": "718beb42bd4c62799e781fb0",
+    "forks": "1d04da7ea3cc41288a4a41e2",
+    "snow": null,
+    "obstacles": null,
+    "score": 29077,
+    "race": "1e2183403b01383aaf4f87fc",
+    "wildlife": "c19f4078953042c7cadd267a",
+    "replay": "fd9e6ccda4889f17574e45af"
+  },
+  "two-medicine": {
+    "run": 5,
+    "region": "two",
+    "west": false,
+    "length": 2608,
+    "drop": 456,
+    "ranges": [
+      835,
+      1835
+    ],
+    "centerline": "e19ffbd1e248e550f599baed",
+    "forks": "964cd33853eec00e16589729",
+    "snow": null,
+    "obstacles": null,
+    "score": 29755,
+    "race": "e71819b4d40d5a6f62910cb0",
+    "wildlife": "5d8678a5073c431485caef78",
+    "replay": "7390f37506fae101212def83"
+  },
+  "bowman-lake": {
+    "run": 6,
+    "region": "bowman",
+    "west": true,
+    "length": 2928,
+    "drop": 354,
+    "ranges": [
+      875,
+      1939
+    ],
+    "centerline": "d69b040bb443df7a6d17d11a",
+    "forks": "4168e2d24229248e10571850",
+    "snow": null,
+    "obstacles": null,
+    "score": 30563,
+    "race": "686953e6237021f514693d50",
+    "wildlife": "99ba15041a4c134e2aa62906",
+    "replay": "8903906cbc59065c497283cf"
+  },
+  "lake-mcdonald": {
+    "run": 7,
+    "region": "mcdonald",
+    "west": true,
+    "length": 3504,
+    "drop": 613,
+    "ranges": [
+      1083,
+      2381
+    ],
+    "centerline": "4a6bc0acd736178dd95f4078",
+    "forks": "80079a30df2c9a2da7a78b5c",
+    "snow": null,
+    "obstacles": null,
+    "score": 31708,
+    "race": "85479e491b4d5a587a3a1bba",
+    "wildlife": "eda048d9d4e819907c5276b5",
+    "replay": "67f4bebbaec98205113fcc0b"
+  },
+  "piegan-shoulder": {
+    "run": 8,
+    "region": "divide",
+    "west": false,
+    "length": 1998,
+    "drop": 474,
+    "ranges": [
+      701,
+      1363
+    ],
+    "centerline": "f6dc82c3e1078bc5a13f1462",
+    "forks": "577600cb39998a58dd37b050",
+    "snow": "ed3053adc9f56654c2dec702",
+    "obstacles": "c916821d565282ba49d2811f",
+    "score": 28572,
+    "race": "7b2bfa36cdb8965926835e02",
+    "wildlife": "03eff437f1e477f8c5a3c3d4",
+    "replay": "cd9de46b1aaf530bcc63d14a"
+  },
+  "numa-woods": {
+    "run": 9,
+    "region": "bowman",
+    "west": true,
+    "length": 1998,
+    "drop": 587,
+    "ranges": [
+      689,
+      1297
+    ],
+    "centerline": "8286c10a14c9a930523da53b",
+    "forks": "8d128fa909f80d4ae1e72850",
+    "snow": "aab8e608b9a40c404a17270a",
+    "obstacles": "8a1a5861f2942ca36dead7fa",
+    "score": 28100,
+    "race": "d7094b5df310434328492882",
+    "wildlife": "b9884b51dae6ff1038743f83",
+    "replay": "7cf4c76fbd22226acfc2a2dc"
+  },
+  "josephine-bowl": {
+    "run": 10,
+    "region": "many",
+    "west": false,
+    "length": 1898,
+    "drop": 720,
+    "ranges": [
+      669,
+      1351
+    ],
+    "centerline": "b799ee1edf60161557c40b48",
+    "forks": "7c0107e53fb4bcd66dd80988",
+    "snow": "21488a0a2152d80c3f69911d",
+    "obstacles": "29d489b7468654420c8f09dc",
+    "score": 28229,
+    "race": "584160275ceae740110ef044",
+    "wildlife": "27914442067177dea3262404",
+    "replay": "ab4145f94dfcc1e20d2319ce"
+  },
+  "garden-wall": {
+    "run": 11,
+    "region": "divide",
+    "west": true,
+    "length": 2498,
+    "drop": 1079,
+    "ranges": [
+      771,
+      1759
+    ],
+    "centerline": "1802502e30b7c5abdaa4dd6d",
+    "forks": "5be5847dbff50d72700452ae",
+    "snow": "cfe26496f077c47f39c6dc94",
+    "obstacles": "5a69a7481a976d38a58ce268",
+    "score": 29556,
+    "race": "59ca2282ae24b59cd0b1225b",
+    "wildlife": "21ee92778a8d51883560abd6",
+    "replay": "32b1d240ff862b72ab29a8cc"
+  },
+  "mount-brown": {
+    "run": 12,
+    "region": "mcdonald",
+    "west": true,
+    "length": 2398,
+    "drop": 1084,
+    "ranges": [
+      745,
+      1691
+    ],
+    "centerline": "1a1f580fba0f5425be3c9c8e",
+    "forks": "c23526286b8db953de5118fc",
+    "snow": "81c29b5a55ff685f3eefbac0",
+    "obstacles": "ee0942cce3f3e88db63c4162",
+    "score": 29340,
+    "race": "853212adf927b51c74794140",
+    "wildlife": "1dd4fb83268c541308cf39e5",
+    "replay": "e3a40d0544b3415115d6056b"
+  },
+  "rising-wolf": {
+    "run": 13,
+    "region": "two",
+    "west": false,
+    "length": 1798,
+    "drop": 901,
+    "ranges": [
+      629,
+      1227
+    ],
+    "centerline": "db697c746983b8f5724b573f",
+    "forks": "98ccf6cafaa0a1bbc8a4f8b1",
+    "snow": "3118f7babbd0d2e9dc49d64c",
+    "obstacles": "c2b3b64bc099a33016ba97aa",
+    "score": 28046,
+    "race": "d7745bbfef7b4082a1ba03f1",
+    "wildlife": "db593e96ca9864386e75048a",
+    "replay": "61a8a7c26a6aa3b07aa7dc3f"
+  }
+}
