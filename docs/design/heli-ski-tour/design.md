@@ -83,6 +83,30 @@ A ski selection starts the existing countdown at the authored gate. The landing 
 
 A settled landing at a course site earns a **landing grade** and a chance to improve a **flying personal best**. Present these separately from ski score, race time and replay. Track completed descents and the last tour stop locally. Quick Run leaves tour progress alone. If storage is unavailable the tour remains playable for the session.
 
+### Proposed landing grade
+
+Keep one record per landing site. A single landing at Hidden Lake Overlook earns one result, even though the player can choose either 01 or 02. Show the site name, grade, points out of 100, previous best and the biggest opportunity for improvement before the player selects a run.
+
+| Component | Points | Full credit | Zero credit |
+| --- | ---: | --- | --- |
+| Precision | 40 | Skid midpoint centred | Midpoint one ring radius from centre |
+| Drift control | 30 | No horizontal motion | At the horizontal speed limit |
+| Softness | 30 | No downward motion | At the descent speed limit |
+
+Use first-contact values for each component. Decrease points linearly between the endpoints, clamp to the available points and round the total once. Require a valid landing before grading. Proposed grades are **S** for 90–100, **A** for 75–89, **B** for 50–74 and **C** below 50.
+
+For example, a touchdown 2.4 m off centre, moving sideways at 0.4 m/s and descending at 0.3 m/s earns 32 + 24 + 24 = **80/100 · A** with the proposed limits. The debrief suggests **Land closer to the centre**. A slower scenic route carries no penalty.
+
+Award once per settled arrival. Bouncing, reopening a menu, watching a replay or restoring a save cannot issue another grade. Leaving the site and making a fresh approach permits another attempt. Preserve the highest points per stable site ID separately from [ski personal bests](../../adr/ADR/0015.md).
+
+### Proposed save and completion rules
+
+- **New tour** starts at West Glacier with 01 highlighted. Keep existing bests across tours. Confirm before replacing an unfinished tour.
+- **Continue tour** restores the last marked stop and objective. After landing, restore the parked aircraft with its earned course choices. During an unfinished ski run, return to that same drop. After finishing, restore the pickup site. While exploring or parked off-site, keep the last marked stop as the checkpoint. Explain this on exit.
+- Count a course once when the skier finishes it in the tour. A landing, practice flight, replay or Quick Run never adds a completion. After a finish, recommend the next unfinished course in catalog order, wrapping around and skipping completed runs. The pilot can always choose any of the 13.
+- After all 13 finishes, show a tour summary with the completed lines and landing grades. Offer **Keep flying** from the last pickup, **New tour** and **Main menu**. The full park stays available.
+- Save completion by permanent course ID and checkpoint by stable site ID and role. Keep flight records separate from a replaceable tour. Ignore malformed records, recover to West Glacier when the checkpoint is unknown and keep valid bests.
+
 ## Helicopter concept for review
 
 A compact mountain utility helicopter in rescue orange and ivory stands out over snow and dark forest. Give it a glazed cabin with a modeled pilot seat, controls and instrument panel, dark anti-glare nose, skid gear, a side basket carrying skis, a tail boom with a high-contrast stripe and small navigation lights.
@@ -110,12 +134,28 @@ Create the [race](../../../src/race.js) and [ski replay](../../../src/replay.js)
 
 ## Scope boundaries
 
+The proposal leaves out fuel management, aircraft upgrades, multiplayer, recorded flight replays and new courses. Focus the flight challenge on navigation, momentum and touchdown. The existing ski replay remains available after a tour descent.
+
 Keep the existing thirteen ski routes, shooting ranges, scores, permanent links and personal bests intact. Flying above a mountainside does not create a new ski route. Treat flight locations and guidance as fictional gameplay, consistent with the [player guide](../../gameplay.md).
+
+## How to verify the experience
+
+| Scenario | Expected result |
+| --- | --- |
+| Start a new tour and divert to Rising Wolf | 01 is suggested. 13 can be flown and skied immediately. The aircraft remains under player control from West Glacier. |
+| Reach the overlook with 01 selected | One ring and one grade. Both descents are selectable. Pick 02 and the countdown opens at its correct start. |
+| Fly the width of the park | Cross between detailed regions, inspect a remote peak and follow the updated bearing back. No gaps in the landscape or forced return to a course. |
+| Switch cameras while drifting | All three views agree on height, heading, ground speed and descent. Turn the nose without erasing sideways motion. Verify the downward footprint against the ground. |
+| Miss, land elsewhere, then hit too hard | Going around keeps the pilot in control. A safe clearing offers takeoff. Hard impact restores a clear airborne position. None starts a race or awards points. |
+| Land at and just beyond each limit | Exact limits qualify when all other conditions hold. Exceeding one fails that test. The same inputs and contact state give the same result across frame rates. |
+| Fly, ski, replay, resume | Finish at least 01 and 13, check a carve, jump, landing and range, seek through the finish, and resume. Neither a second grade nor a second completion appears. Test both direct-link formats with Quick Run. |
+| Use a phone, controller and offline builds | Fly with both thumbs on a narrow screen. Check cockpit legibility, handedness, map pause, controller changes, the installed cache and a disconnected standalone launch. |
 
 ## Open design questions
 
-- Are the aircraft styling, landing limits, guidance and handoff right for the first release?
-- How should grades, repeat attempts, tour completion and resuming a flight work?
+- Review the proposed helicopter, controls, navigation and ski handoff.
+- Confirm the landing limits and per-site grading, or revise the skill challenge.
+- Confirm checkpoint and completion behaviour. The numerical tuning and feasibility checks below remain work for planning.
 
 ## Research for planning
 
