@@ -30,12 +30,12 @@ export function hoof(root, hide, colors, front, side, ram, moose) {
     [0.036, 0.034],
     [front ? 0.127 : 0.156, 0.088],
     [front ? 0.109 : 0.137, 0.086],
-    [0.078, 0.061],
-    [0.058, 0.046],
-    [0.041, 0.032],
-    [front ? 0.036 : 0.049, 0.034],
-    [0.032, 0.028],
-    [0.025, 0.021],
+    [front ? 0.087 : 0.105, 0.069],
+    [front ? 0.061 : 0.08, 0.054],
+    [0.039, 0.03],
+    [front ? 0.042 : 0.053, 0.036],
+    [0.029, 0.026],
+    [0.024, 0.021],
     [0.023, 0.021],
     [0.031, 0.027],
     [0.023, 0.023],
@@ -62,7 +62,16 @@ export function hoof(root, hide, colors, front, side, ram, moose) {
       if (f > 0.7) col.lerp(colors.foot, clamp((f - 0.7) * 3.25, 0, 1))
       return col.multiplyScalar(dark * (0.95 + 0.16 * Math.sin(f * 22 + u * 3) + 0.08 * u))
     },
-    { n, sub },
+    {
+      n,
+      sub,
+      // The tendon stands proud behind the cannon bone. A broader ridge
+      // flows over the elbow above it, and narrows into the carpus.
+      shape: (x, y, u, v, f) =>
+        1 +
+        0.19 * Math.exp(-(((f - 0.67) / 0.19) ** 2)) * Math.max(0, -u) ** 7 +
+        0.13 * Math.exp(-(((f - 0.28) / 0.12) ** 2)) * (v * side + 0.33 * u),
+    },
   )
   sleeve.geometry.scale(mass, 1, mass)
   return { foot, sleeve }

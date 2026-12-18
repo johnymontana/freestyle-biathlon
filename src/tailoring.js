@@ -99,9 +99,15 @@ export function goggles(mat, sky) {
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
-     vec3 reflected = texture2D(reflection, vec2(.5 + normal.x*.4,.46-normal.y*.52)).rgb;
-     outgoingLight = outgoingLight*.25+reflected*mix(vec3(.08,.56,.97),vec3(.82,.35,.15),smoothstep(.05,.78,normal.y))+vec3(.006,.04,.139);
-     outgoingLight += vec3(.3,.59,.83)*pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
+     // Keep the mountain horizon level as the skier leans. The lens coating
+     // shifts from deep cobalt to cyan at grazing angles.
+     vec3 eye = normalize(vViewPosition);
+     vec3 ray = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
+     vec3 reflected = texture2D(reflection, vec2(.5 + .45*ray.x, .52 + .45*ray.y)).rgb;
+     float rim = 1. - saturate(dot(normal, eye));
+     vec3 coating = mix(vec3(.075,.31,.77),vec3(.23,.81,.91),smoothstep(.12,.86,rim));
+     outgoingLight = .18*outgoingLight + reflected * coating * (.58+.57*smoothstep(-.4,.4,ray.y));
+     outgoingLight += vec3(.28,.48,.69)*pow(rim,4.);
      #include <opaque_fragment>`,
       )
   }

@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { skier } from '../src/rider.js'
-import { wildlifeLibrary } from '../src/nature.js'
+import { natureLoader, wildlifeLibrary } from '../src/nature.js'
+import { guardHairs, limbFur } from '../src/pelt.js'
 import { library } from './nature.js'
 import { species, raptors } from '../src/wildlife.js'
-import { Vector3, Vector4 } from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, Vector3, Vector4 } from 'three'
 import { readFile } from 'node:fs/promises'
 import { moves, flight } from '../src/freestyle.js'
 
@@ -27,7 +27,7 @@ function checkModel(root) {
 }
 async function loadSkier() {
   const bytes = await readFile(new URL('../src/assets/models/skier.glb', import.meta.url))
-  const { scene, animations } = await new GLTFLoader().parseAsync(
+  const { scene, animations } = await natureLoader().parseAsync(
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
     '',
   )
@@ -46,6 +46,9 @@ test('the skier export preserves the material names, vertex paint and skin weigh
     materials.add(material.name)
     const { position, color, uv, skinWeight } = geometry.attributes
     assert.ok(material.vertexColors && color.count === position.count, obj.name)
+    for (const normals of geometry.morphAttributes.normal ?? []) assert.equal(normals.count, position.count)
+    if (geometry.morphAttributes.position)
+      assert.equal(geometry.morphAttributes.normal.length, geometry.morphAttributes.position.length, obj.name)
     if (material.name === 'Shell' || material.name === 'Canvas') {
       assert.equal(uv.count, position.count)
       assert.ok(material.bumpMap && material.roughnessMap)
@@ -187,6 +190,56 @@ test('the visible Blender legs reach their moving paws and hooves', () => {
         assert.ok(center.distanceTo(foot.position) < 0.06, skin.name + ' detached from foot')
       }
     }
+  }
+})
+
+test('guard hairs take their dye from the painted point under the root', () => {
+  const surface = new BufferGeometry()
+  surface.setAttribute('position', new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3))
+  surface.setAttribute('color', new Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1], 3))
+  surface.setIndex([0, 1, 2])
+  surface.computeVertexNormals()
+  const hide = new Mesh(surface)
+  new Group().add(hide)
+  const hair = guardHairs(hide, hide.material, new Vector3(1, 0, 0), 2, 0.02, () => 0.25)
+  const { color } = hair.geometry.attributes
+  assert.equal(color.count, 3)
+  // The root is halfway red and one quarter each green and blue. Shading
+  // can brighten the tip but cannot change the underlying pigment ratio.
+  for (let i = 0; i < color.count; i++) {
+    assert.ok(color.getX(i) > 0)
+    assert.equal(color.getX(i), 2 * color.getY(i))
+    assert.equal(color.getY(i), color.getZ(i))
+  }
+})
+
+test('moving fur follows both triangles of a bent ring and picks up shoulder shading', () => {
+  const surface = new BufferGeometry()
+  surface.setAttribute('position', new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 1], 3))
+  const paint = new Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1], 3)
+  surface.setAttribute('color', paint)
+  surface.setIndex([0, 1, 2, 2, 1, 3])
+  surface.computeVertexNormals()
+  for (const t of [0.25, 0.75]) {
+    paint.setXYZ(1, 0, 1, 0)
+    const sleeve = new Mesh(surface)
+    const group = new Group().add(sleeve)
+    const pose = limbFur(sleeve, sleeve.material, 1, 1, false, 1, () => t)
+    const hairs = group.children[1]
+    const { position, color } = hairs.geometry.attributes
+    pose()
+    const root = new Vector3()
+      .fromBufferAttribute(position, 0)
+      .lerp(new Vector3().fromBufferAttribute(position, 1), 0.5)
+    assert.ok(root.distanceTo(new Vector3(t, t, t < 0.5 ? 0 : 0.5)) < 1e-6)
+    const shade = 0.67 + 0.63 * t
+    assert.ok(Math.abs(color.getY(0) - t * shade) < 1e-6)
+    pose(false)
+    assert.equal(hairs.visible, false)
+    paint.setXYZ(1, 0, 0, 0)
+    paint.needsUpdate = true
+    pose()
+    assert.ok(Math.abs(color.getY(0) - root.z * shade) < 1e-6)
   }
 })
 

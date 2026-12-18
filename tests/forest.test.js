@@ -90,7 +90,9 @@ test('plant meshes have stationary roots, flexible tips and intact branch and sn
         }
         assert.ok(root && tip, type)
         assert.equal(needles, !['larch', 'maple', 'sedge'].includes(type))
-        if (detail && (needles || type === 'larch')) assert.ok(snow, type)
+        if (needles || type === 'larch') assert.ok(snow, type)
+        if (!detail)
+          assert.ok(position.count < plantGeometry(type, variant, true).attributes.position.count, type)
         geo.dispose()
       }
   }

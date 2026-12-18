@@ -21,7 +21,7 @@ import {
 } from './pelt.js'
 import { curl, palm, rack, taper } from './antlers.js'
 
-const { sin, abs, exp } = Math
+const { sin, cos, abs, exp } = Math
 const mask = (v, w) => exp(-(v * v) / (w * w))
 const ink = 0x191619
 
@@ -91,9 +91,9 @@ function face(neck, p, ram, moose) {
       [0.046, 0.007, 0.119 * h, width],
       [0.1, 0.003, 0.101 * h, width * 0.92],
       [length * 0.49, -0.013, 0.081 * h, width * 0.74],
-      [length * 0.69, -0.037, 0.064 * h, snout * 1.06],
-      [length * 0.86, -0.055, moose ? 0.085 : elk ? 0.065 : 0.052, snout],
-      [length * 0.96, -0.066, moose ? 0.074 : elk ? 0.059 : 0.043, snout * 0.89],
+      [length * 0.69, -0.037, moose ? 0.09 : 0.064 * h, snout * 0.96],
+      [length * 0.86, -0.055, moose ? 0.11 : elk ? 0.065 : 0.052, snout * (moose ? 1.17 : 1)],
+      [length * 0.96, -0.066, moose ? 0.088 : elk ? 0.059 : 0.043, snout * (moose ? 1.04 : 0.89)],
       [length, -0.065, 0.026, snout * 0.4],
     ],
     (pt, u, v) => {
@@ -102,7 +102,10 @@ function face(neck, p, ram, moose) {
       const cheek = mask(x - 0.01, 0.074) * mask(y + 0.049, 0.045)
       const bridge = mask(y + 0.026, 0.024) * mask(x - 0.15, 0.069)
       const c = blend(p.base, p.dark, 0.15 + 0.56 * u + 0.69 * bridge)
-      c.lerp(p.light, cheek * 0.24)
+      c.lerp(p.light, cheek * 0.36)
+      const orbit = Math.hypot((x - 0.084) / 0.04, (y - 0.032) / 0.027)
+      c.lerp(p.dark, 0.85 * mask(orbit, 0.86))
+      c.lerp(p.cream, (moose || elk ? 0.1 : 0.54) * mask(orbit - 1.14, 0.34))
       const noseBand = mask(x - length * 0.837, 0.021) * mask(y + 0.061, 0.045)
       c.lerp(p.cream, noseBand * (ram ? 0.42 : moose ? 0.05 : elk ? 0.28 : 0.82))
       c.lerp(p.dark, mask(x - length * 0.67, 0.023) * mask(y + 0.076, 0.035) * 0.85)
@@ -118,7 +121,18 @@ function face(neck, p, ram, moose) {
       if (!moose) c.lerp(p.dark, mask(x - length * 0.97, 0.042) * mask(y + 0.069, 0.035) * 0.91)
       return c
     },
-    { n: 52, sub: 7, vertical: true },
+    {
+      n: 52,
+      sub: 7,
+      vertical: true,
+      shape: (x, y, u, v) =>
+        1 +
+        v *
+          v *
+          (0.103 * mask(x - 0.036, 0.043) * mask(u + 0.36, 0.36) +
+            0.091 * mask(x - 0.08, 0.046) * mask(u - 0.58, 0.18) -
+            0.112 * mask(x - 0.142, 0.039) * mask(u, 0.29)),
+    },
   )
   guardHairs(skullSurface, p.strands, vec(-0.7, -0.45, 0), 13500, 0.013)
   // Lower jaw, velvet muzzle, nostrils, lip seam and paired whisker pads.
@@ -141,10 +155,10 @@ function face(neck, p, ram, moose) {
     p.horn,
     moose ? 0x392826 : 0x251f20,
     length - 0.009,
-    moose ? -0.073 : -0.058,
+    moose ? -0.096 : -0.058,
     0,
     moose ? 0.027 : elk ? 0.032 : 0.021,
-    moose ? 0.052 : elk ? 0.043 : 0.029,
+    moose ? 0.061 : elk ? 0.043 : 0.029,
     snout * 0.92,
     -0.18,
   )
@@ -154,7 +168,7 @@ function face(neck, p, ram, moose) {
       p.wet,
       ink,
       length - 0.002,
-      moose ? -0.073 : -0.053,
+      moose ? -0.081 : -0.053,
       s * snout * (elk ? 0.84 : 0.76),
       moose ? 0.023 : elk ? 0.019 : 0.012,
       moose ? 0.013 : elk ? 0.009 : 0.006,
@@ -231,9 +245,9 @@ function face(neck, p, ram, moose) {
       [
         [0, 0, 0.045, 0.02],
         [-0.012, -0.07, 0.052, 0.029],
-        [-0.035, -0.144, 0.034, 0.024],
-        [-0.024, -0.21, 0.018, 0.012],
-        [-0.039, -0.253, 0.002, 0.002],
+        [0.014, -0.144, 0.047, 0.027],
+        [0.021, -0.225, 0.025, 0.015],
+        [0.012, -0.294, 0.002, 0.002],
       ],
       0x36231d,
     )
@@ -311,7 +325,8 @@ function trunk(body, p, ram, moose) {
     sections,
     ({ x, y }, u, v) => {
       const stripe = mask(x - 0.238, 0.085) * mask(y - 0.8 - 0.95 * (x - 0.238), 0.18)
-      const c = blend(p.base, p.dark, 0.035 + 0.87 * Math.max(0, u) ** 3 + 0.51 * stripe)
+      const dappling = sin(36 * x + 6 * v + sin(41 * y)) * cos(47 * y - 19 * x + 2 * v)
+      const c = blend(p.base, p.dark, 0.11 + 0.76 * Math.max(0, u) ** 3 + 0.51 * stripe + 0.15 * dappling)
       if (p.elk) {
         const rump = clamp((-x - 0.409 - 0.123 * (u + 0.1) ** 2) * 17, 0, 1)
         c.lerp(p.dark, clamp((x - 0.21 + 0.045 * u) * 5, 0, 1))
@@ -321,7 +336,10 @@ function trunk(body, p, ram, moose) {
         const belly = clamp((-u - 0.56) * 3.2, 0, 1)
         const rump = clamp((-x - (ram ? 0.413 : 0.47) - 0.032 * (u + 0.18)) * 18, 0, 1)
         c.lerp(p.cream, Math.max(belly * (ram ? 0.46 : 0.92), rump * (ram ? 0.97 : 0.72)))
-      } else c.lerp(p.light, mask(x + 0.52, 0.29) * 0.3)
+      } else {
+        c.lerp(p.light, mask(x + 0.52, 0.29) * 0.3)
+        c.lerp(p.dark, 0.54 * clamp((x - 0.09) * 3, 0, 1))
+      }
       return c.multiplyScalar(
         (1 - 0.25 * mask(x + 0.26, 0.102)) *
           (0.96 + 0.096 * sin(x * 29 + u * 3) + 0.051 * sin(x * 54 + v * 4)),
@@ -426,7 +444,8 @@ export function wildlife(name, variant = 0) {
       [L, 0.028, W * 0.59, W * 0.46],
     ],
     (pt, u, v, t) => {
-      const c = blend(p.base, p.dark, 0.28 + 0.65 * u)
+      const c = blend(p.base, p.dark, 0.22 + 0.56 * u + 0.18 * cos(v * 11 - t * 6))
+      if (moose) c.lerp(p.dark, 0.46)
       if (elk) return blend(0x372118, 0x705039, 0.19 + 0.29 * u + 0.42 * t)
       if (!ram && !moose) c.lerp(p.cream, clamp((-u - 0.44) * 2.7, 0, 1) * clamp((t - 0.62) * 5, 0, 1))
       return c
