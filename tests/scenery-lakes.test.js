@@ -1,12 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 import { lakeField, lakeLevels } from '../scripts/scenery-lakes.mjs'
 import { lines, makeCourse } from '../src/geo.js'
 import { decodeLayer, utm } from '../src/scenery-data.js'
 import { lakeSample, lakeSurface } from '../src/scenery-lakes.js'
 import { cover, elevation, unpack } from '../src/terrain.js'
+import { inflate } from './scenery-assets.js'
 
 const grid = { x: 0, z: 0, step: 5, w: 60, h: 40 }
 const rect = (a, b, c, d) => [utm(a, b), utm(c, b), utm(c, d), utm(a, d), utm(a, b)]
@@ -68,10 +67,6 @@ test('unsupported cells retain the input DEM and classes, including unmapped wat
   }
 })
 
-function inflate(path) {
-  const raw = gunzipSync(readFileSync(new URL('../src/assets/' + path + '.bin', import.meta.url)))
-  return raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)
-}
 const base = unpack(inflate('geo/glacier'))
 
 // Independent interior and adjacent bank/water cells, in local metres.

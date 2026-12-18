@@ -2,7 +2,8 @@ import { airGLSL, airUniforms, sunVector } from './atmosphere.js'
 import { skyDome } from './sky.js'
 import * as T from 'three'
 import { elevation, cover, clamp } from './terrain.js'
-import { mountainPatches, crestKey } from './crests.js'
+import { mountainHeight, mountainPatches, crestKey } from './crests.js'
+import { courseSurface, cornices } from './scenery-geometry.js'
 import { sceneryMaps } from './scenery-materials.js'
 import { winterGLSL } from './winter-shader.js'
 
@@ -52,46 +53,16 @@ function terrainMaterial(course, assets) {
   return material
 }
 
-// Carve only a narrow seam under the race mesh. Rendering both unmodified
-// surfaces would allow the ungraded hillside to protrude through the course.
-function clearance(course) {
-  const hash = new Map(),
-    cell = 160
-  // The last cut has an 80 m radius. Let it close behind the finish arch.
-  for (let d = -72; d <= course.length - 26; d += 10) {
-    const p = course.at(d)
-    const x = Math.floor(p.x / cell),
-      z = Math.floor(p.z / cell)
-    for (let a = x - 1; a <= x + 1; a++)
-      for (let b = z - 1; b <= z + 1; b++) {
-        const k = a + b * 1000
-        if (!hash.has(k)) hash.set(k, [])
-        hash.get(k).push(p)
-      }
-  }
-  return (x, z, y) => {
-    const near = hash.get(Math.floor(x / cell) + 1000 * Math.floor(z / cell))
-    if (!near) return y
-    let best = 80 ** 2,
-      level = y
-    for (const p of near) {
-      const d = (x - p.x) ** 2 + (z - p.z) ** 2
-      if (d < best) {
-        level = p.y
-        best = d
-      }
-    }
-    const f = clamp((80 - Math.sqrt(best)) / 23, 0, 1)
-    return y - f * (Math.max(0, y - level) + 39)
-  }
-}
+// Keep the packed 10 m crest addresses. Sub-cell vertices need their own
+// namespace because the binary crest keys assume both axes are multiples of 10.
+const vertexKey = (x, z) => (x % 10 || z % 10 ? -(x + 131072 * z) : crestKey(x, z))
 
 export function landscape(scene, course, assets, survey = false) {
   assets.air = airUniforms(course, survey)
   const sky = skyDome(assets.air)
   scene.add(sky)
   const mat = terrainMaterial(course, assets),
-    carve = clearance(course),
+    surface = courseSurface(course, assets.layers, survey, assets.profile?.pixels < 1920 * 1080),
     grid = course.grid
   const patches = mountainPatches(course)
   const { cells, vertices, heights } = assets.crests ?? {
@@ -105,6 +76,17 @@ export function landscape(scene, course, assets, survey = false) {
   const splits = new Set(vertices)
   for (const { x, z, step, n } of patches) {
     const span = n * step
+    if (assets.layers && step <= 20)
+      for (let a = x; a < x + span; a += step)
+        for (let b = z; b < z + span; b += step) {
+          const size = surface.spacing(a + step / 2, b + step / 2, step)
+          if (size === step) continue
+          cells.set(crestKey(a, b), size)
+          splits.add(vertexKey(a + size, b))
+          splits.add(vertexKey(a + size, b + step))
+          splits.add(vertexKey(a, b + size))
+          splits.add(vertexKey(a + step, b + size))
+        }
     for (let i = 0; i <= span; i += step) {
       splits.add(crestKey(x + i, z))
       splits.add(crestKey(x + i, z + span))
@@ -116,17 +98,28 @@ export function landscape(scene, course, assets, survey = false) {
     seams = []
   for (const patch of patches) {
     const { x, z, step, dist, n } = patch
+    const { origin } = assets
+    const local =
+      dist < 440 ||
+      (assets.layers &&
+        x <= origin.x + 10240 &&
+        x + n * step >= origin.x &&
+        z <= origin.y + 10240 &&
+        z + n * step >= origin.y)
     const pts = [],
       indices = [],
-      attr = []
+      attr = [],
+      ledge = []
     const extras = new Map()
     const stride = n + 1
     function add(a, b) {
       const id = pts.length / 3
-      const h = heights.get(crestKey(a, b)) ?? elevation(grid, a, b),
-        kind = cover(grid, a, b)
-      const depth = !survey && dist < 180 ? carve(a, b, h) : h
-      pts.push(a, depth - 0.45, b)
+      const h = heights.get(vertexKey(a, b)) ?? elevation(grid, a, b)
+      const { height, kind, weight } = local
+        ? surface.sample(a, b, h)
+        : { height: h, kind: cover(grid, a, b), weight: 1 }
+      pts.push(a, height - 0.45, b)
+      if (step <= 20) ledge.push(0, 1 - weight)
       // A coarse sun visibility test brings out shaded bowls on the DEM.
       let sun = 1
       for (const len of [90, 310, 840]) {
@@ -139,20 +132,21 @@ export function landscape(scene, course, assets, survey = false) {
     for (let row = 0; row <= n; row++) for (let col = 0; col <= n; col++) add(x + col * step, z + row * step)
     function vertex(a, b) {
       if (!(a % step || b % step)) return ((b - z) / step) * stride + (a - x) / step
-      const key = crestKey(a, b)
+      const key = vertexKey(a, b)
       if (!extras.has(key)) extras.set(key, add(a, b))
       return extras.get(key)
     }
+    const smallest = assets.layers && step <= 40 ? 5 : 10
     function midpoint(i, j) {
       const a = pts[i * 3],
         b = pts[i * 3 + 2],
         c = pts[j * 3],
         d = pts[j * 3 + 2]
       if (a !== c && b !== d) return -1
-      if (Math.abs(a - c) + Math.abs(b - d) <= 10) return -1
+      if (Math.abs(a - c) + Math.abs(b - d) <= smallest) return -1
       const u = (a + c) / 2,
         v = (b + d) / 2
-      return splits.has(crestKey(u, v)) ? vertex(u, v) : -1
+      return splits.has(vertexKey(u, v)) ? vertex(u, v) : -1
     }
     // Only the first two legs can lie on a cell boundary. The NW-SE
     // diagonal and the new interior fan edges never need a split.
@@ -197,16 +191,16 @@ export function landscape(scene, course, assets, survey = false) {
     // skirts from the normal calculation and all ground and summit probes.
     const span = n * step
     for (const [a, b, dx, dz] of [
-      [x, z, 10, 0],
-      [x + span, z, 0, 10],
-      [x + span, z + span, -10, 0],
-      [x, z + span, 0, -10],
+      [x, z, smallest, 0],
+      [x + span, z, 0, smallest],
+      [x + span, z + span, -smallest, 0],
+      [x, z + span, 0, -smallest],
     ]) {
       let previous
-      for (let i = 0; i <= span / 10; i++) {
+      for (let i = 0; i <= span / smallest; i++) {
         const u = a + i * dx,
           v = b + i * dz,
-          key = crestKey(u, v)
+          key = vertexKey(u, v)
         if (!splits.has(key)) continue
         const j = vertex(u, v),
           k = pts.length / 3
@@ -216,6 +210,7 @@ export function landscape(scene, course, assets, survey = false) {
         seams.push({ sum, geo, j, k })
         pts.push(u, pts[j * 3 + 1] - step * 1.9, v)
         normal.push(0, 0, 0)
+        if (ledge.length) ledge.push(0, ledge[j * 2 + 1])
         attr.push(...attr.slice(j * 4, j * 4 + 4))
         if (i) indices.push(previous, j, k, k, k - 1, previous)
         previous = j
@@ -223,6 +218,7 @@ export function landscape(scene, course, assets, survey = false) {
     }
     geo.setAttribute('position', new T.Float32BufferAttribute(pts, 3))
     geo.setAttribute('normal', new T.Float32BufferAttribute(normal, 3))
+    if (ledge.length) geo.setAttribute('ledge', new T.Float32BufferAttribute(ledge, 2))
     geo.setAttribute('biome', new T.Float32BufferAttribute(attr, 4))
     geo.setIndex(indices)
     const part = new T.Mesh(geo, mat)
@@ -235,5 +231,6 @@ export function landscape(scene, course, assets, survey = false) {
     sum.toArray(geo.attributes.normal.array, j * 3)
     sum.toArray(geo.attributes.normal.array, k * 3)
   }
+  if (surface.breaks.length) cornices(scene, mat, mountainHeight(scene, grid), surface.breaks)
   return sky
 }

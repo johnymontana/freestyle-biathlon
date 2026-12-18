@@ -1,19 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 import { lines, makeCourse } from '../src/geo.js'
 import { centre, decodeLayer, sceneryBase } from '../src/scenery-data.js'
 import { reliefHeight, reliefLight } from '../src/scenery-relief.js'
 import { regions } from '../src/surface-regions.js'
 import { elevation, unpack } from '../src/terrain.js'
 import { quantize, taper } from '../scripts/scenery-relief.mjs'
+import { inflate } from './scenery-assets.js'
 import diagnostic from './fixtures/scenery-relief.json' with { type: 'json' }
 
-function inflate(path) {
-  const data = gunzipSync(readFileSync(new URL('../src/assets/' + path + '.bin', import.meta.url)))
-  return data.buffer.slice(data.byteOffset, data.byteOffset + data.length)
-}
 const base = unpack(inflate('geo/glacier'))
 const terrain = (layers, x, z) => reliefHeight(layers, x, z, elevation(base, x, z))
 function load(region, layer) {
