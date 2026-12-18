@@ -105,7 +105,7 @@ test('compass uses the physical site in horizontal metres after any detour', () 
 
 test('thirteen course numbers lead to twelve true rings and one shared active double ring', (t) => {
   const { atlas, flight, xy, circles, segments, labels, $ } = mount(t)
-  atlas.openFlight({ flight, target, completed: ['hidden-lake'] })
+  atlas.openFlight({ flight, target, completed: new Map([['hidden-lake', { points: 90, grade: 'A' }]]) })
   assert.equal(atlas.pins.length, 13)
   for (const { line, x, y } of atlas.pins) {
     const site = dropFor(line.id)
@@ -139,6 +139,15 @@ test('thirteen course numbers lead to twelve true rings and one shared active do
   for (const { x, y } of atlas.pins) {
     assert.ok(Math.hypot(x - atlas.w / 2, y - atlas.h / 2) > RING_RADIUS * atlas.k + 4 + 13)
   }
+})
+
+test('the full map marks Logan Pass without marking its unfinished neighbor', (t) => {
+  const { atlas, flight, $ } = mount(t)
+  const completed = new Map([[target, { points: 90, grade: 'A' }]])
+  atlas.openFlight({ flight, target, completed })
+  assert.equal(atlas.air.completed, completed)
+  assert.match($('lineList').children[0].innerHTML, /01✓/)
+  assert.doesNotMatch($('lineList').children[1].innerHTML, /✓/)
 })
 
 test('phone pins remain separate and a tap at the edge of a 44px target previews only', (t) => {

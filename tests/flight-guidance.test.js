@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { Group, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { createServer } from 'vite'
-import { flightGuide } from '../src/atlas.js'
+import { Atlas, flightGuide } from '../src/atlas.js'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
 import { dropFor } from '../src/flight-sites.js'
@@ -32,6 +33,7 @@ async function mount(t, pose, w = 1280, h = 720) {
     panels = [],
     arcs = [],
     maps = [],
+    miniLabels = [],
     nodes = new Set()
   const mapWidth = Math.min(180, Math.max(76, Math.min(w * 0.17, h * 0.3)))
   const grips =
@@ -58,6 +60,7 @@ async function mount(t, pose, w = 1280, h = 720) {
           measureText: (text) => ({ width: text.length * 7 }),
           fillText(text, x, y, width) {
             if (canvas.className === 'flightOverlay') labels.push({ text, x, y, width })
+            else miniLabels.push(text)
           },
           translate(x, y) {
             centre = { x, y }
@@ -111,11 +114,26 @@ async function mount(t, pose, w = 1280, h = 720) {
     assert.equal(nodes.size, 0)
   })
   function draw(options = {}) {
-    labels.length = arrows.length = panels.length = arcs.length = 0
+    labels.length = arrows.length = panels.length = arcs.length = miniLabels.length = 0
     return hud.draw(camera, views, contact, { target, ...options })
   }
   const read = () => labels.map((l) => l.text).join('\n')
-  return { draw, read, atlas, park, contact, camera, views, flight, maps, panels, arrows, arcs, bottom }
+  return {
+    draw,
+    read,
+    atlas,
+    park,
+    contact,
+    camera,
+    views,
+    flight,
+    maps,
+    miniLabels,
+    panels,
+    arrows,
+    arcs,
+    bottom,
+  }
 }
 
 test('bearing and warnings survive a turn away, an obstructed marker and retargeting', async (t) => {
@@ -144,11 +162,42 @@ test('bearing and warnings survive a turn away, an obstructed marker and retarge
   assert.match(read(), /◎ 13 Rising Wolf/)
   assert.ok(read().includes(compass(next.bearing)))
   park.visible = () => true
-  draw({ target: 'rising-wolf', completed: ['hidden-lake'] })
+  draw({ target: 'rising-wolf', completed: new Set(['hidden-lake']) })
   assert.match(read(), /○ 01 \/ 02✓  Hidden Lake Overlook/)
   draw({ target: 'hidden-lake' })
   assert.match(read(), /◎ 02 Hidden Lake/)
   assert.equal(maps.at(-1).site, drop)
+})
+
+test('course checkmarks survive repeated mini-map refreshes and intervening frames', async (t) => {
+  const { draw, read, atlas, miniLabels } = await mount(t, {
+    x: drop.x,
+    z: drop.z + 900,
+    y: y + 490,
+    heading: 0,
+  })
+  const trails = JSON.parse(readFileSync(new URL('../src/assets/geo/trails.json', import.meta.url)))
+  atlas.boundary = trails.boundary
+  atlas.courses = lines.map(({ id }) => makeCourse(grid, id))
+  atlas.relief = () => {}
+  atlas.followFlight = Atlas.prototype.followFlight
+  const completed = new Map([[target, { points: 90, grade: 'A' }]])
+
+  for (const refreshes of [true, false, true, false]) {
+    draw({ completed, dt: refreshes ? 0.1 : 1 / 60 })
+    assert.match(read(), /01✓ Logan Pass/)
+    assert.doesNotMatch(read(), /02✓/)
+    if (refreshes) {
+      assert.ok(miniLabels.includes('01') && miniLabels.includes('02'))
+      assert.equal(miniLabels.filter((label) => label === '✓').length, 1)
+    } else assert.deepEqual(miniLabels, [])
+  }
+})
+
+test('the browser passes the tour completion map to guidance and the full map', () => {
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
+  assert.match(main, /hud\.draw\(camera, views, contact, \{[^}]*completed: tour\.completed,/)
+  assert.match(main, /atlas\.openFlight\(\{[^}]*completed: tour\.completed,/)
 })
 
 test('the live Clements summit is suppressed behind terrain, then visible with elevation', async (t) => {
