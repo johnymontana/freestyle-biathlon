@@ -337,3 +337,28 @@ test('recover stationary at the last clear position, or at the verified local fi
     assert.deepEqual(fly(contact, 1), [])
   }
 })
+
+test('a remote rotor strike recovers above the impact with clearance over the ridge ahead', () => {
+  for (const hz of [30, 60, 120]) {
+    const contact = start({ x: 73540, y: 2087, z: 13740, heading: 0, rotor: 1 })
+    let event
+    for (let i = 0; i < 10 * hz && !event; i++) event = contact.update(1 / hz, { lift: -1 })
+    assert.equal(event?.type, 'impact')
+    assert.equal(event.reason, 'Main rotor strike')
+    noGrade(event)
+    const { pose } = event.first
+    const fix = contact.flight.pose()
+    assert.deepEqual(fix, event.recovery)
+    assert.equal(fix.x, pose.x)
+    assert.equal(fix.z, pose.z)
+    assert.equal(fix.heading, 0)
+    assert.ok(fix.y > pose.y + 100)
+    assert.equal(contact.flight.speed, 0)
+    assert.equal(fix.vy, 0)
+    for (let d = 0; d <= 60; d += 4) {
+      const foot = ground.footprint({ ...fix, z: fix.z - d })
+      assert.ok(Math.min(foot.skidGap, foot.bellyGap, foot.mainGap, foot.tailGap) >= 20)
+    }
+    assert.deepEqual(fly(contact, 1, {}, hz), [])
+  }
+})
