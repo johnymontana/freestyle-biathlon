@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { build } from 'vite'
 import { checkDist } from '../scripts/check-dist.mjs'
-import { gameAssets } from '../scripts/release.mjs'
+import { gameAssets, lazyAsset } from '../scripts/release.mjs'
+import config from '../vite.config.js'
 import { nextTitleArt } from '../src/title-art.js'
 
 test('all three title scenes are equally available and returning excludes the current one', () => {
@@ -48,6 +49,11 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   await build({ logLevel: 'error', build: { outDir: dir } })
   const files = readdirSync(join(dir, 'assets'))
   assert.equal(checkDist(dir), files.length)
+  const lazy = files.map((name) => 'assets/' + name).filter(lazyAsset)
+  assert.equal(lazy.length, 2)
+  assert.ok(lazy.some((file) => file.endsWith('.wasm')))
+  const precached = readFileSync(join(dir, 'sw.js'), 'utf8')
+  for (const file of lazy) assert.ok(!precached.includes(file), file)
   assert.ok(!files.some((name) => name.includes('relief-close')))
   const asset = (prefix) =>
     join(
@@ -96,4 +102,24 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   writeFileSync(sw, worker)
   writeFileSync(asset('three-'), 'out of date')
   assert.throws(() => checkDist(dir), /release hash/)
+})
+
+test('only the Relate boot chunk and module are lazy', () => {
+  for (const file of ['assets/relate_bg-wOaSh6HY.wasm', 'assets/boot-C218xKNF.js'])
+    assert.ok(lazyAsset(file), file)
+  for (const file of ['assets/booth-D8f7e5N9.mp3', 'assets/index-Bx1v2c3d.js', 'relate_bg-wOaSh6HY.wasm'])
+    assert.ok(!lazyAsset(file), file)
+})
+
+test('Relate is compiled into the web build and out of the offline file', async () => {
+  assert.equal(config.define.__RELATE__, 'true')
+  assert.match(readFileSync('scripts/offline.mjs', 'utf8'), /define: \{ __RELATE__: 'false' \}/)
+  const { output } = await build({
+    configFile: false,
+    logLevel: 'error',
+    define: { __RELATE__: 'false' },
+    build: { write: false, rollupOptions: { output: { inlineDynamicImports: true } } },
+  })
+  assert.ok(!output.some((o) => o.fileName.endsWith('.wasm')))
+  assert.ok(!output.some((o) => o.type === 'chunk' && o.code.includes('RelateDb')))
 })

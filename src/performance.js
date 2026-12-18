@@ -81,7 +81,9 @@ export function createMonitor(root) {
   const fields = {}
   for (const el of root.querySelectorAll('[data-stat]')) fields[el.dataset.stat] = el
   const graph = root.querySelector('canvas')
-  let refreshAt = 0
+  let refreshAt = 0,
+    relateMs = 0,
+    relateFrames = 0
   function set(field, value) {
     if (fields[field].textContent !== value) fields[field].textContent = value
   }
@@ -90,9 +92,15 @@ export function createMonitor(root) {
       if (root.hidden) return
       root.hidden = true
       times.reset()
+      relateMs = relateFrames = 0
     },
-    frame(now, graphics, world) {
+    // relate is the ms this frame spent in Relate, or undefined when Relate is off.
+    frame(now, graphics, world, relate) {
       times.record(now)
+      if (relate !== undefined) {
+        relateMs += relate
+        relateFrames++
+      }
       if (!root.hidden && now < refreshAt) return
       root.hidden = false
       refreshAt = now + 250
@@ -107,6 +115,9 @@ export function createMonitor(root) {
       set('shadows', quality.shadows)
       set('clouds', quality.clouds)
       set('density', quality.density)
+      fields.relate.parentElement.hidden = !relateFrames
+      if (relateFrames) set('relate', (relateMs / relateFrames).toFixed(2))
+      relateMs = relateFrames = 0
       drawGraph(graph, times.peaks, quality.budget)
     },
   }

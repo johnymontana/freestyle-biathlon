@@ -75,6 +75,7 @@ import { Sound, tracks } from './audio.js'
 import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
+import { loadRelate } from './relate/engine.js'
 
 const icons = {
   Settings2,
@@ -137,7 +138,7 @@ showTitle()
 refreshIcons()
 const sound = new Sound(),
   keys = new Controls()
-let tape, replay
+let tape, replay, relate
 let world,
   grid,
   race,
@@ -702,6 +703,7 @@ function offerRuns(arrival) {
 
 async function startSki(course) {
   race = new Race(course, notify)
+  loadRelate().then((engine) => (relate = engine))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
   tape = new ReplayTape(race)
   await world.load(race)
@@ -1407,7 +1409,8 @@ function tick(ts) {
     replayDelta += dt
     if (graphics.due(ts)) {
       replay.draw(replayDelta, world, sound)
-      if (measuring) monitor.frame(ts, graphics, world)
+      const relateMs = relate?.spent()
+      if (measuring) monitor.frame(ts, graphics, world, relateMs)
       replayDelta = 0
     }
     requestAnimationFrame(tick)
@@ -1445,7 +1448,8 @@ function tick(ts) {
     if (graphics.due(ts) || phase !== race.phase) {
       world.render(clock)
       drawHUD(hudDelta)
-      if (measuring) monitor.frame(ts, graphics, world)
+      const relateMs = relate?.spent()
+      if (measuring) monitor.frame(ts, graphics, world, relateMs)
       hudDelta = 0
       frame++
     }

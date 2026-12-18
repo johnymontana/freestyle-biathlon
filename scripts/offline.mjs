@@ -5,6 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 const { output } = await build({
   configFile: false,
   base: './',
+  define: { __RELATE__: 'false' },
   build: {
     write: false,
     assetsInlineLimit: () => true,
