@@ -20,9 +20,13 @@ Use case: photorealistic-natural. Photoreal game asset texture atlas of THREE in
 
 ## Skier model and animation
 
-The original skier uses closed garment sections, a shaped helmet and goggle lens, a padded carrier, continuous twin-tip ski profiles, and separate boots, cuffs and bindings. All geometry is generated locally in Three.js. The lens and hardware use the mountain reflection above. Fabric shading uses a small procedural weave. The trouser legs and sleeves deform around a two-bone solution on each limb.
+The skier and equipment are original Blender geometry built with [scripts/skier.py](scripts/skier.py). The vermilion shell, dark bibs, mirrored goggles and lime ski tips follow the title artwork. The [exported GLB](src/assets/models/skier.glb) carries the painted panels, seams, folds, helmet, carrier, poles, boots, bindings and twin-tip skis on one armature. The lens and hardware use the mountain reflection above. See [editing and export](docs/blender.md).
 
-The animation in `src/motion.js` uses the race state, terrain and elapsed simulation time. Edge pressure, takeoff extension, trick trajectories, grip points and impact recovery are authored mathematically. The rider uses no imported character or motion-capture clips. `src/world.js` places the skis, contact shadows and snow spray on the course.
+The [comparison illustration](docs/images/skier-comparison.jpg) is a Blender Cycles render. The previous Three.js skier (revision `6103ffe`, left) and the Blender skier (right) use the same turn input, camera and studio lights. Both lenses use `divide.webp`. The in-game lighting and fabric shaders run in Three.js.
+
+The shell has a fine ripstop grid. The bib trousers, pack and straps use a rougher diagonal twill. Each fabric has a local texture carrying height, roughness and colour variation. The weave fades with distance as the texture is filtered.
+
+The animation in `src/motion.js` uses the race state, terrain and elapsed simulation time. Edge pressure, takeoff extension, trick trajectories, grip points and impact recovery are authored mathematically. `src/rider.js` uses the bend between the pelvis and torso to raise the front hem, shifts the folds across the waist in a turn, gathers cloth inside bent knees and elbows, and bends the skis with Blender shape keys. `src/world.js` places the contact shadows and snow spray on the course.
 
 ## Winter wildlife
 

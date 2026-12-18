@@ -18,6 +18,8 @@ pnpm build
 pnpm offline
 ```
 
+For changes to the skier or equipment, follow the [Blender editing guide](docs/blender.md). Include the generator changes and regenerated GLB together. Keep working `.blend` files local. Use `/scripts/skier.html` on the dev server to compare the same pose and camera angle before and after the change.
+
 ## Playtest a change
 
 Try the affected feature on the relevant courses. A short regression pass covers these cases.

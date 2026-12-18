@@ -2,7 +2,7 @@
 
 A single-player freestyle skiing and biathlon game set in Montana’s Glacier National Park. Link tricks on the way down, pick a line through the trees, then steady your aim at two five-target ranges. Play in a browser with touch controls, a keyboard and mouse, or a standard gamepad.
 
-[Quick start](#quick-start) · [Player guide](docs/gameplay.md) · [Course profiles](docs/gameplay.md#explore-the-terrain) · [Deploy to Vercel](#deploy-to-vercel) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [Player guide](docs/gameplay.md) · [Course profiles](docs/gameplay.md#explore-the-terrain) · [Skier model](#skier-model) · [Deploy to Vercel](#deploy-to-vercel) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
 
 ![Glacier Rush title screen with Many Glacier selected](docs/screenshots/title.jpg)
 
@@ -68,6 +68,12 @@ See the [player guide](docs/gameplay.md) for touch controls, scoring, Glacier Ra
 
 Serve the complete `dist/` directory from a static host, including under a subdirectory. For offline play, open the standalone HTML file directly. Both builds include the license and third-party credits.
 
+## Skier model
+
+Run `pnpm dev` and open [the skier viewer](http://127.0.0.1:5173/scripts/skier.html) on Vite’s port. Drag to orbit and scrub a turn, trick or landing. Watch the jacket fold at the waist, the trousers gather at the knees and the skis flex under load. The viewer uses the same model, materials and pose solver as the game.
+
+Both builds use the checked-in [skier.glb](src/assets/models/skier.glb). Blender is only needed for authoring. The [Blender guide](docs/blender.md) shows how to generate the editable scene, change the skier and equipment, then export and test the result in Three.js.
+
 ## Deploy to Vercel
 
 1. Push the project to GitHub. In [Vercel’s import screen](https://vercel.com/new), import [johnymontana/freestyle-biathlon](https://github.com/johnymontana/freestyle-biathlon) or your fork.
@@ -76,7 +82,7 @@ Serve the complete `dist/` directory from a static host, including under a subdi
 
 For a CLI preview, run `pnpm dlx vercel` from the project root and select the existing project if prompted. Run `pnpm dlx vercel --prod` when ready to publish. The [upload rules](.vercelignore) exclude local builds, recordings, source rasters and caches.
 
-Course links use the root page with a query parameter. Keep missing assets as 404s. Only content-hashed files in `/assets/` receive the one-year cache policy. [The build check](scripts/check-dist.mjs) verifies the asset names and packaged terrain. Personal bests and audio preferences stay in browser storage on each origin, so localhost, preview URLs and the production domain have separate records.
+Course links use the root page with a query parameter. Keep missing assets as 404s. Only content-hashed files in `/assets/` receive the one-year cache policy. [The build check](scripts/check-dist.mjs) verifies the asset names, packaged terrain and skier model. Personal bests and audio preferences stay in browser storage on each origin, so localhost, preview URLs and the production domain have separate records.
 
 ## Architecture
 
@@ -89,6 +95,7 @@ flowchart LR
   Course --> Race[Race simulation]
   Input[Keyboard, mouse and touch] --> Race
   Course --> World[Three.js world]
+  Blender[Blender authoring] --> GLB[skier.glb] --> World
   Race --> World
   Race --> Audio[Web Audio]
   Race --> Tape[Replay tape]
@@ -102,7 +109,7 @@ flowchart LR
 | Installed app | [Vite](vite.config.js) builds a versioned file list for the [offline worker](src/offline-worker.js). Test installation on HTTPS or with `pnpm preview` on localhost. |
 | Geography | [terrain.js](src/terrain.js) decodes the elevation grid. [geo.js](src/geo.js) samples each route. The [atlas](src/atlas.js) and [survey](src/survey.js) share this geography. |
 | Simulation | [race.js](src/race.js) owns progression, scoring and shooting. [snowpack.js](src/snowpack.js) and [ski-contact.js](src/ski-contact.js) model the backcountry surface and its effect on the skier. |
-| Rendering | [world.js](src/world.js) draws the course, terrain, [weather](src/weather.js) and wildlife. [motion.js](src/motion.js) solves the skier’s pose for the [rider model](src/rider.js). |
+| Rendering | [world.js](src/world.js) draws the course, terrain, [weather](src/weather.js) and wildlife. [motion.js](src/motion.js) solves the skier’s pose. [rider.js](src/rider.js) applies it to the [Blender rig](docs/blender.md) and [tailoring.js](src/tailoring.js) adds fabric detail and reflections. |
 | Replay and sound | [replay.js](src/replay.js) samples the run for playback with [independent cameras](src/replay-camera.js). [audio.js](src/audio.js) mixes music, ski sounds and announcer cues. |
 
 The [architecture decision records](docs/adr/) explain these choices. Read them on GitHub or follow [AGENTS.md](AGENTS.md) to query the Markdown vault with Relate.

@@ -59,8 +59,9 @@ test('numbered ADRs follow the Relate ontology and document review separately fr
 test('local documentation links, screenshots and ADR evidence resolve', () => {
   const docs = [
     ...readdirSync(root).filter((name) => name.endsWith('.md')),
-    'docs/gameplay.md',
-    'docs/assets.md',
+    ...readdirSync(new URL('docs/', root))
+      .filter((name) => name.endsWith('.md'))
+      .map((name) => 'docs/' + name),
     vault + 'README.md',
     ...files.map((file) => vault + 'ADR/' + file),
   ]
