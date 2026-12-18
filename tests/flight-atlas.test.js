@@ -1,0 +1,254 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { Atlas, flightGuide } from '../src/atlas.js'
+import { lines, makeCourse } from '../src/geo.js'
+import { Flight } from '../src/flight-motion.js'
+import { dropFor, RING_RADIUS, siteById } from '../src/flight-sites.js'
+import { grid } from './grid.js'
+
+const trails = JSON.parse(readFileSync(new URL('../src/assets/geo/trails.json', import.meta.url)))
+const courses = lines.map(({ id }) => makeCourse(grid, id))
+const target = 'logan-pass'
+const base = siteById('west-glacier')
+
+function mount(t, width = 760, height = 640) {
+  const arrows = [],
+    circles = [],
+    labels = [],
+    segments = []
+  let start, origin, project
+  const pen = {
+    moveTo(x, y) {
+      start = [x, y]
+    },
+    lineTo(x, y) {
+      if (start) segments.push([...start, x, y])
+      start = null
+    },
+    translate(x, y) {
+      origin = [x, y]
+    },
+    rotate(angle) {
+      arrows.push([...origin, angle])
+    },
+    arc(x, y, r) {
+      circles.push([x, y, r])
+    },
+    fillText(text) {
+      labels.push(text)
+    },
+    createLinearGradient: () => ({ addColorStop() {} }),
+  }
+  const context = new Proxy(pen, { get: (obj, key) => obj[key] ?? (() => {}) })
+  const ids = {}
+  function element() {
+    return {
+      clientWidth: width,
+      clientHeight: height,
+      width,
+      height,
+      options: [],
+      children: [],
+      classList: { toggle() {} },
+      append(child) {
+        this.children.push(child)
+        if (child.id) ids[child.id] = child
+      },
+      replaceChildren(...children) {
+        this.children = children
+      },
+      querySelector: () => ({}),
+      getContext: () => context,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width }),
+      setAttribute(name, value) {
+        this[name] = value
+      },
+      focus() {},
+      setPointerCapture() {},
+    }
+  }
+  const $ = (id) => (ids[id] ??= element())
+  globalThis.document = { getElementById: $, createElement: element }
+  globalThis.window = { location: { search: '?run=13' }, addEventListener() {} }
+  globalThis.Option = class {}
+  t.after(() => {
+    delete globalThis.document
+    delete globalThis.window
+    delete globalThis.Option
+  })
+  const atlas = new Atlas(courses, trails, (ctx, xy) => {
+    project = xy
+  })
+  const flight = new Flight({}, { ...base, heading: 0, vx: 5, y: 1500 })
+  const xy = (point) => project(point.x, point.z)
+  return { atlas, flight, arrows, circles, labels, segments, xy, $ }
+}
+
+test('compass uses the physical site in horizontal metres after any detour', () => {
+  const { x, z } = dropFor(target)
+  for (const [dx, dz, angle] of [
+    [0, 10, 0],
+    [-10, 0, 90],
+    [0, -10, 180],
+    [10, 0, 270],
+  ]) {
+    const result = flightGuide({ x: x + dx, z: z + dz, y: 4000 }, target)
+    assert.equal(result.distance, 10)
+    assert.equal(result.bearing, (angle * Math.PI) / 180)
+  }
+  const guide = flightGuide({ x: x - 3000, z: z + 4000 }, target)
+  assert.equal(guide.distance, 5000)
+  assert.equal(guide.bearing, Math.atan2(3, 4))
+  assert.equal(flightGuide({ x, z }, 'hidden-lake').distance, 0)
+})
+
+test('thirteen course numbers lead to twelve true rings and one shared active double ring', (t) => {
+  const { atlas, flight, xy, circles, segments, labels, $ } = mount(t)
+  atlas.openFlight({ flight, target, completed: ['hidden-lake'] })
+  assert.equal(atlas.pins.length, 13)
+  for (const { line, x, y } of atlas.pins) {
+    const site = dropFor(line.id)
+    const [a, b] = xy(site)
+    assert.equal(flightGuide(flight, line.id).site, site)
+    assert.notDeepEqual([a, b], xy(line.at(0)))
+    assert.notDeepEqual([a, b], [x, y])
+    assert.ok(segments.some(([u, v, s, t]) => u === a && v === b && s === x && t === y))
+    assert.ok(labels.includes(String(line.run).padStart(2, '0')))
+    assert.equal(circles.filter(([u, v, r]) => u === a && v === b && r === 6).length, 1)
+  }
+  assert.equal(circles.filter(([, , r]) => r === 6).length, 12)
+  assert.deepEqual(
+    circles.filter(([, , r]) => r === 10),
+    [[...xy(dropFor(target)), 10]],
+  )
+  assert.ok(labels.includes('✓'))
+  assert.match($('lineList').children[1].innerHTML, /02✓/)
+  assert.match($('bearing').textContent, /m · Bearing/)
+  assert.equal($('mapHeading').textContent, 'Nose 0°')
+  assert.equal($('mapTrack').textContent, 'Track 90°')
+
+  const site = dropFor(target)
+  atlas.x = site.x
+  atlas.z = site.z
+  atlas.zoom(10000)
+  assert.deepEqual(
+    atlas.pins.map((p) => p.line.run),
+    [1, 2],
+  )
+  for (const { x, y } of atlas.pins) {
+    assert.ok(Math.hypot(x - atlas.w / 2, y - atlas.h / 2) > RING_RADIUS * atlas.k + 4 + 13)
+  }
+})
+
+test('phone pins remain separate and a tap at the edge of a 44px target previews only', (t) => {
+  const { atlas, flight, $ } = mount(t, 305, 290)
+  const pose = flight.pose()
+  const events = []
+  const open = () =>
+    atlas.openFlight({
+      flight,
+      target,
+      onGuide: (id) => events.push(id),
+      onClose: () => events.push('close'),
+    })
+  open()
+  assert.equal(atlas.pins.length, 13)
+  for (const a of atlas.pins) {
+    assert.ok(a.radius >= 22)
+    assert.ok(atlas.pins.every((b) => a === b || Math.hypot(a.x - b.x, a.y - b.y) >= a.radius + b.radius))
+  }
+  const pin = atlas.pins.find((p) => p.line.run === 2)
+  const point = { clientX: pin.x + 21, clientY: pin.y, pointerId: 1 }
+  $('topo').onpointerdown(point)
+  $('topo').onpointerup({ ...point, type: 'pointerup' })
+  assert.equal(atlas.line.id, 'hidden-lake')
+  assert.equal(atlas.selected.id, 'rising-wolf')
+  assert.equal(atlas.air.target, target)
+  $('closeMap').onclick()
+  assert.deepEqual(events, ['close'])
+  open()
+  $('lineList').children[1].onclick()
+  assert.match($('choice').textContent, /Guide me here/)
+  $('select').onclick()
+  assert.deepEqual(events, ['close', 'hidden-lake', 'close'])
+  assert.equal(atlas.selected.id, 'rising-wolf')
+  assert.deepEqual(flight.pose(), pose)
+})
+
+test('panning, zoom, profiles and place inspection do not change the target', (t) => {
+  const { atlas, flight, $, labels } = mount(t)
+  let names
+  atlas.openFlight({ flight, target, onGuide: assert.fail, onNames: (value) => (names = value) })
+  const before = atlas.k
+  $('zoomIn').onclick()
+  assert.ok(atlas.k > before)
+  const x = atlas.x
+  $('topo').onpointerdown({ clientX: 300, clientY: 260, pointerId: 1 })
+  $('topo').onpointermove({ clientX: 320, clientY: 260, pointerId: 1 })
+  $('topo').onpointerup({ type: 'pointerup', pointerId: 1 })
+  assert.ok(atlas.x < x)
+  $('explore').value = '427'
+  $('explore').onchange()
+  $('profile').onpointerdown({ clientX: 380 })
+  assert.equal(atlas.cursor, atlas.trail.length / 2)
+  $('mapNames').onclick()
+  assert.equal(names, false)
+  for (const [name, type, symbol] of [
+    ['Hidden Lake', 'water', '≈'],
+    ['Hidden Lake Overlook', 'point', '●'],
+    ['Clements Mountain', 'peak', '▲'],
+    ['Logan Pass', 'pass', '◇'],
+  ]) {
+    labels.length = 0
+    $('explore').value = name
+    $('explore').onchange()
+    const place = atlas.places.find((p) => p.name === name)
+    assert.equal(place.type, type)
+    assert.deepEqual([atlas.x, atlas.z], place.xy)
+    assert.ok(labels.includes(symbol))
+  }
+  assert.equal(atlas.air.target, target)
+  assert.equal($('choice').textContent, 'Back to flight')
+  $('select').onclick()
+})
+
+test('live mini-map distinguishes heading, sideways track and an off-screen destination with names hidden', (t) => {
+  const { atlas, flight, arrows, labels, $ } = mount(t)
+  const canvas = $('mini')
+  canvas.width = 360
+  canvas.height = 240
+  atlas.followFlight(canvas, flight, target)
+  assert.deepEqual(arrows.slice(1), [
+    [113, 60, Math.PI / 2],
+    [90, 60, 0],
+  ])
+  assert.equal(arrows[0][2], flightGuide(flight, target).bearing)
+  assert.ok(!labels.includes('01'))
+  arrows.length = 0
+  Object.assign(flight, { x: dropFor(target).x, z: dropFor(target).z + 900, vx: 0 })
+  atlas.followFlight(canvas, flight, target)
+  assert.deepEqual(arrows, [[90, 60, 0]])
+  assert.ok(labels.includes('01') && labels.includes('02'))
+})
+
+test('title selection and the in-race map retain their original behavior after flight', (t) => {
+  const { atlas, flight, $ } = mount(t)
+  atlas.openFlight({ flight, target })
+  atlas.close()
+  atlas.open()
+  assert.equal($('choice').textContent, 'Select course')
+  assert.equal($('airNav').hidden, true)
+  assert.equal(atlas.selected.run, 13)
+  $('lineList').children[0].onclick()
+  $('select').onclick()
+  assert.equal(atlas.selected.run, 1)
+  atlas.open(250, undefined, 4)
+  assert.equal($('choice').textContent, 'Back to run')
+  assert.equal(atlas.distance, 250)
+  assert.ok($('lineList').children[1].disabled)
+  atlas.follow(250, 4)
+  assert.match($('alt').textContent, /250 m/)
+  $('select').onclick()
+  assert.equal(atlas.selected.run, 1)
+})
