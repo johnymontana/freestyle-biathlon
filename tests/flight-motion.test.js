@@ -1,0 +1,193 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { Flight } from '../src/flight-motion.js'
+import { W, H } from '../src/terrain.js'
+
+const neutral = { pitch: 0, bank: 0, yaw: 0, lift: 0 }
+const forward = { ...neutral, pitch: 1 }
+const toggle = { ...forward, commands: ['cruise'] }
+const level = { x: 50000, y: 1800, z: 50000, rotor: 1 }
+const moving = { ...level, vz: -70, pitch: -Math.PI / 9 }
+const flat = {
+  height: () => 1000,
+  clearance: (x, y, z) => y - 1000,
+  sites: [],
+}
+function advance(flight, seconds, axes, hz = 60) {
+  for (let i = 0; i < seconds * hz; i++) flight.update(1 / hz, axes)
+}
+function near(actual, expected, tolerance = 1e-6) {
+  assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} vs ${expected}`)
+}
+
+test('rotors spin up before lift and four simultaneous axes agree across frame rates', () => {
+  const trials = [30, 60, 120].map((hz) => {
+    const flight = new Flight(flat, { ...level, y: 1000, rotor: 0 })
+    const inputs = { pitch: 1, bank: 0.4, yaw: 0.2, lift: 1 }
+    advance(flight, 1, inputs, hz)
+    near(flight.rotor, 1 / 3)
+    assert.ok(flight.rotorAngle > 0)
+    advance(flight, 2, inputs, hz)
+    assert.equal(flight.rotor, 1)
+    assert.equal(flight.height, 0)
+    advance(flight, 9, inputs, hz)
+    assert.ok(flight.pitch < 0 && flight.bank > 0 && flight.heading > 1)
+    assert.ok(flight.vx > 0 && flight.vz < 0 && flight.vy === 40)
+    near(flight.altitude, 1260)
+    near(flight.height, 260)
+    return flight.pose()
+  })
+  for (const pose of trials.slice(1))
+    for (const key of Object.keys(pose)) near(pose[key], trials[0][key], 0.005)
+})
+
+test('yaw changes the nose alone and neutral controls level without cancelling drift', () => {
+  const flight = new Flight(flat, { ...level, vx: 3.1 })
+  advance(flight, 2, { ...neutral, yaw: 1 })
+  assert.ok(flight.heading > Math.PI / 2)
+  near(flight.track, Math.PI / 2)
+  near(flight.speed, 3.1 * Math.exp(-0.25), 0.001)
+  advance(flight, 1, { ...neutral, bank: 1 })
+  const before = flight.pose()
+  advance(flight, 1, neutral)
+  assert.ok(flight.bank > 0 && flight.bank < before.bank * 0.1)
+  assert.ok(flight.speed > 4 && flight.z > before.z)
+  flight.restore(before)
+  assert.deepEqual(flight.pose(), before)
+})
+
+test('a stalled frame advances at most 120 ms and exposes every pre-contact segment', () => {
+  const initial = { ...level, y: 1000.06, vy: -1, vz: -1.85, pitch: -Math.PI / 36 }
+  const flight = new Flight(flat, initial)
+  let steps = 0,
+    elapsed = 0,
+    contact
+  flight.update(0.5, { ...forward, lift: -1 }, (before, current, dt) => {
+    assert.ok(dt <= 1 / 90)
+    steps++
+    elapsed += dt
+    if (before.y >= 1000 && current.y < 1000) contact = current.pose()
+  })
+  assert.equal(steps, 11)
+  near(elapsed, 0.12)
+  assert.ok(contact.vy >= -1.5 && -contact.vz <= 2)
+  assert.ok(flight.vy < -1.5 && flight.speed > 2)
+  const reference = new Flight(flat, initial)
+  reference.update(0.12, { ...forward, lift: -1 })
+  assert.deepEqual(flight.pose(), reference.pose())
+  for (const hz of [30, 60, 120]) {
+    const trial = new Flight(flat, initial)
+    while (trial.y >= 1000)
+      trial.update(1 / hz, { ...forward, lift: -1 }, (before, current) => current.y >= 1000)
+    near(trial.vy, contact.vy, 0.05)
+    assert.ok(trial.vy >= -1.5 && trial.speed <= 2)
+  }
+})
+
+function fastFlight(world = flat) {
+  const flight = new Flight(world, moving)
+  flight.update(0.1, toggle)
+  assert.ok(flight.cruising)
+  advance(flight, 9.9, forward)
+  near(flight.speed, 200)
+  near(moving.z - flight.z, 1350)
+  return flight
+}
+
+test('fast cruise needs both clearance and room to accelerate and stop', () => {
+  const nearby = { x: level.x, z: level.z - 1827 }
+  for (const flight of [
+    new Flight(flat, { ...moving, y: 1219 }),
+    new Flight({ ...flat, sites: [nearby] }, moving),
+    new Flight({ ...flat, clearance: (x, y, z) => (z < 46500 ? 150 : 800) }, moving),
+  ]) {
+    flight.update(0.1, toggle)
+    assert.ok(!flight.canCruise && !flight.cruising)
+    near(flight.speed, 70)
+  }
+  const flight = new Flight(flat, moving)
+  advance(flight, 12, forward)
+  assert.ok(flight.canCruise && !flight.cruising)
+  near(flight.speed, 70)
+})
+
+test('any approach tapers to ordinary speed with descent room, independently of retargeting', () => {
+  const ahead = { x: level.x + 50, z: level.z - 7000 }
+  const other = { x: level.x + 700, z: level.z - 2500 }
+  // Reordering the sites puts the newly selected one first. Motion
+  // must keep checking the one we're still flying toward.
+  const sites = [ahead, other]
+  const flight = fastFlight({ ...flat, sites })
+  const untouched = fastFlight({ ...flat, sites: [ahead, other] })
+  sites.reverse()
+  advance(flight, 12, forward)
+  advance(untouched, 12, forward)
+  assert.deepEqual(flight.pose(), untouched.pose())
+  assert.ok(flight.slowing && !flight.cruising && untouched.slowing)
+  advance(flight, 10, forward)
+  near(flight.speed, 70)
+  assert.ok(flight.z - ahead.z > 1800)
+  advance(flight, 30, forward)
+  assert.ok(flight.z < ahead.z && !flight.cruising)
+  near(flight.speed, 70)
+})
+
+test('both a pilot request and descent smoothly remove boost without erasing drift', () => {
+  for (const input of [toggle, { ...forward, lift: -1 }]) {
+    const flight = fastFlight()
+    advance(flight, 1, { ...neutral, bank: 1 })
+    const drift = flight.vx,
+      speed = flight.speed
+    assert.ok(flight.cruising && drift > 4)
+    flight.update(0.1, input)
+    assert.ok(flight.slowing && !flight.cruising)
+    near(flight.speed, speed - 1.3)
+    advance(flight, 10, forward)
+    near(flight.speed, 70)
+    assert.ok(flight.vx > 0 && !flight.slowing && !flight.cruising)
+  }
+})
+
+test('a bank toward a ridge outside the straight corridor triggers an early warning and slowdown', () => {
+  const flight = fastFlight({
+    ...flat,
+    clearance: (x, y, z) => (Math.hypot(x - 50253, z - 46950) < 35 ? 130 : 800),
+  })
+  assert.ok(!flight.terrainWarning)
+  flight.update(1 / 60, { ...neutral, bank: 1 })
+  assert.ok(flight.terrainWarning && flight.slowing)
+  assert.ok(flight.z - 46950 > 1350)
+})
+
+test('the entire park remains reachable before the outer grid progressively limits outward travel', () => {
+  const { boundary } = JSON.parse(readFileSync(new URL('../src/assets/geo/trails.json', import.meta.url)))
+  const margins = boundary.flat().map(([x, z]) => Math.min(x, W - x, z, H - z))
+  assert.ok(Math.min(...margins) > 4000)
+  for (const [x, z, heading] of [
+    [5000, 50000, -Math.PI / 2],
+    [W - 5000, 50000, Math.PI / 2],
+    [50000, 5000, 0],
+    [50000, H - 5000, Math.PI],
+  ]) {
+    const flight = new Flight(flat, {
+      ...moving,
+      x,
+      z,
+      heading,
+      vx: 70 * Math.sin(heading),
+      vz: -70 * Math.cos(heading),
+    })
+    flight.update(0.1, toggle)
+    assert.ok(flight.cruising && !flight.edgeWarning)
+    advance(flight, 20, forward)
+    assert.ok(flight.edgeWarning && !flight.cruising)
+    advance(flight, 40, forward)
+    assert.ok(flight.speed < 70 && flight.speed > 0)
+    advance(flight, 10, forward)
+    assert.ok(flight.x > 0 && flight.x < W && flight.z > 0 && flight.z < H)
+    near(flight.speed, 0)
+    advance(flight, 2, { ...neutral, pitch: -1 })
+    assert.ok(flight.speed > 5)
+  }
+})

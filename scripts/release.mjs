@@ -1,19 +1,22 @@
 // Keep this independent of glob results. A missing source must fail both builds.
+import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { lines } from '../src/geo.js'
+import { titleArt } from '../src/title-art.js'
 import { regions } from '../src/surface-regions.js'
 
 export const gameAssets = [
   'geo/glacier.bin',
   'geo/trails.json',
+  'models/helicopter.glb',
   'models/skier.glb',
   'models/forest.glb',
   'models/wildlife.glb',
   ...lines.map(({ id }) => 'geo/crests/' + id + '.bin'),
   ...['snow', 'drift', 'cliff', 'slate'].map((name) => 'surfaces/' + name + '.webp'),
-  ...['rush', 'divide', 'boughs', 'stands'].map((name) => 'art/' + name + '.webp'),
+  ...[...titleArt, 'divide', 'boughs', 'stands'].map((name) => 'art/' + name + '.webp'),
   ...['booth', 'cold-snap', 'lift-off', 'night-line', 'slope'].map((name) => 'audio/' + name + '.mp3'),
 ]
 for (const region of Object.keys(regions)) {
@@ -30,4 +33,13 @@ export function workerSource(dir, files) {
   for (const file of files) hash.update(file).update(readFileSync(join(dir, file)))
   const id = hash.digest('hex').slice(0, 16)
   return `const BUILD_ID="${id}", FILES=${JSON.stringify(files)};\n` + worker
+}
+
+// Vite compiles the JSON cue sheet into JS alongside the player.
+export function checkFlightCues(code) {
+  const cues = JSON.parse(readFileSync('src/assets/audio/slope.json', 'utf8'))
+  for (const name of ['rotor', 'turbine']) {
+    const pair = cues[name]
+    assert.ok(pair?.length === 2 && code.includes(JSON.stringify(pair)), 'Missing flight cue: ' + name)
+  }
 }

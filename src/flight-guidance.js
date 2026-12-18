@@ -1,0 +1,451 @@
+import { Vector3 } from 'three'
+import { arrow, flightGuide, runNumber } from './atlas.js'
+import { sites } from './flight-sites.js'
+import { compass } from './helicopter-views.js'
+import { clamp, lines } from './geo.js'
+import { landingLimits } from './touchdown.js'
+import './flight-guidance.css'
+
+const lime = '#ddff31',
+  cyan = '#7ceaff',
+  amber = '#ffb663',
+  navy = '#04182ee6'
+const symbols = { peak: '▲', water: '≈', pass: '◇', point: '●' }
+const courses = new Map(lines.map((l) => [l.id, l]))
+const drops = sites.filter((p) => p.role === 'drop')
+
+function distance(m) {
+  return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : (m < 10 ? m.toFixed(1) : Math.round(m)) + ' m'
+}
+
+function line(c, [x, y], [u, v], color, width = 2) {
+  c.beginPath()
+  c.moveTo(x, y)
+  c.lineTo(u, v)
+  c.strokeStyle = color
+  c.lineWidth = width
+  c.stroke()
+}
+
+function gear(c, skids, centre, drift, speed, space) {
+  for (const i of [0, 2]) {
+    line(c, skids[i], skids[i + 1], navy, 5)
+    line(c, skids[i], skids[i + 1], 'white')
+  }
+  if (speed > 0 && space >= 16) {
+    const [x, y] = centre
+    const length = Math.min(space - 6, 10 + speed * 5)
+    const tip = [x + Math.sin(drift) * length, y - Math.cos(drift) * length]
+    line(c, centre, tip, navy, 5)
+    line(c, centre, tip, cyan)
+    arrow(c, ...tip, drift, cyan, 6)
+  }
+}
+
+// North/east velocity can point anywhere relative to the nose. The direction
+// in the prompt and on both sets of runners is always relative to heading.
+function correction(contact, near, drift) {
+  const { reading: r, flight, parked, first, progress } = contact
+  if (parked) return r.site ? 'Parked · ' + r.site.name : 'Parked'
+  if (first) return 'Settling · ' + Math.floor(progress * 100) + '%'
+  if (flight.vy > 0 || (!near && r.skidGap > 40)) return
+  if (r.unsafe === r.reasons.speed && r.unsafe) {
+    const direction =
+      Math.abs(Math.sin(drift)) > Math.abs(Math.cos(drift))
+        ? Math.sin(drift) > 0
+          ? 'right'
+          : 'left'
+        : Math.cos(drift) > 0
+          ? 'forward'
+          : 'back'
+    return r.unsafe + ' · Drifting ' + direction
+  }
+  return near ? r.correction : r.unsafe
+}
+
+function rate(name, value, limit, over) {
+  const max = limit.toFixed(1)
+  const speed = value.toFixed(1)
+  return name + '  ' + (over && speed === max ? '>' : '') + speed + ' / ' + max + ' m/s'
+}
+
+// View-independent landing instrument, including when the pad is under the
+// cockpit. Keep both runners and the nearest ring on the same metre scale.
+function approach(c, contact, x, y, radius, color, drift) {
+  const { reading: r, progress } = contact
+  const { heading } = r.pose
+  const scale = radius / Math.max(landingLimits.radius, r.distance + 2)
+  function point(p) {
+    const dx = (p.x - r.nearest.x) * scale,
+      dz = (p.z - r.nearest.z) * scale
+    return [
+      x + dx * Math.cos(heading) + dz * Math.sin(heading),
+      y + dz * Math.cos(heading) - dx * Math.sin(heading),
+    ]
+  }
+  const ring = scale * landingLimits.radius
+  c.beginPath()
+  c.arc(x, y, ring, 0, Math.PI * 2)
+  c.lineWidth = 2
+  c.strokeStyle = color
+  c.stroke()
+  if (progress && ring > 3) {
+    c.beginPath()
+    c.arc(x, y, ring - 3, -Math.PI / 2, Math.PI * (2 * progress - 0.5))
+    c.strokeStyle = lime
+    c.lineWidth = 4
+    c.stroke()
+  }
+  line(c, [x - 4, y], [x + 4, y], color, 1)
+  line(c, [x, y - 4], [x, y + 4], color, 1)
+  gear(c, r.skids.map(point), point(r.pose), drift, r.speed, radius - r.distance * scale)
+}
+
+function overlay(c, camera, view, contact, guide, display) {
+  const { flight, reading: r } = contact
+  const { target, completed, names, impact, park, places, map, pause, bottom } = display
+  const { site, bearing } = guide
+  const { clientWidth: w, clientHeight: h } = c.canvas
+  const left = map.left,
+    right = pause.right,
+    top = map.top
+  const narrow = right - left < 455 && h > w
+  const font = clamp(Math.min(w, h) / 35, 14, 19)
+  const row = font + 4
+  const side = Math.min((right - left - 8) / 2, 10 * font)
+  const turn = bearing - flight.heading,
+    drift = flight.track - flight.heading
+  const near = r.distance < 160 && flight.height < 160
+  const approachColor = r.nearest.id === site.id ? lime : r.nearest.role === 'pickup' ? cyan : 'white'
+  const run = (id) => runNumber(courses.get(id)) + (completed?.has(id) ? '✓' : '')
+  const occupied = [map, pause]
+  function panel(x, y, width, height) {
+    const box = { left: x - width / 2, right: x + width / 2, top: y, bottom: y + height }
+    occupied.push(box)
+    c.fillStyle = navy
+    c.beginPath()
+    c.roundRect(box.left, y, width, height, 7)
+    c.fill()
+  }
+  function text(label, x, y, width, color = 'white', size = font) {
+    c.font = '700 ' + size + 'px "Barlow Condensed", sans-serif'
+    c.fillStyle = color
+    c.fillText(label, x, y, width - 10)
+  }
+  function project(point) {
+    const v = new Vector3().copy(point).project(camera)
+    if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) <= 1)
+      return [(w * (1 + v.x)) / 2, (h * (1 - v.y)) / 2]
+  }
+  const free = (x, y, width, height) =>
+    x - width / 2 >= left &&
+    x + width / 2 <= right &&
+    y >= top &&
+    y + height <= bottom &&
+    !occupied.some(
+      (p) =>
+        x + width / 2 > p.left - 4 &&
+        x - width / 2 < p.right + 4 &&
+        y + height > p.top - 4 &&
+        y < p.bottom + 4,
+    )
+
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.lineCap = 'round'
+  let navEnd = pause.left
+  const actions = display.actions
+  if (actions?.width && actions.top < pause.bottom) {
+    occupied.push(actions)
+    navEnd = actions.left
+  }
+  const navWidth = Math.min(16 * font, navEnd - map.right - 12)
+  const middle = clamp(w / 2, map.right + navWidth / 2 + 6, navEnd - navWidth / 2 - 6)
+  panel(middle, top, navWidth, row * 3 + 6)
+  text(
+    '◎ ' + run(target) + ' ' + courses.get(target).name,
+    middle,
+    top + row * 0.5 + 3,
+    navWidth,
+    lime,
+    font + 3,
+  )
+  arrow(c, middle - navWidth / 2 + 15, top + row * 1.5 + 3, turn, lime, 9)
+  text(
+    distance(guide.distance) + '  ·  Bearing ' + compass(bearing),
+    middle + 11,
+    top + row * 1.5 + 3,
+    navWidth - 25,
+  )
+  text(
+    'Nose ' + compass(flight.heading) + '  ·  Track ' + (r.speed ? compass(flight.track) : '—'),
+    middle,
+    top + row * 2.5 + 3,
+    navWidth,
+    cyan,
+  )
+
+  const cue = impact || correction(contact, near, drift)
+  const cruise = flight.slowing
+    ? 'Slowing for approach'
+    : flight.cruising
+      ? 'Fast cruise'
+      : flight.canCruise
+        ? 'Fast cruise ready'
+        : ''
+  const warnings = [flight.terrainWarning && 'Terrain ahead', flight.edgeWarning && 'Map edge'].filter(
+    Boolean,
+  )
+  const status = [...warnings, cruise].filter(Boolean).join(' · ')
+  const space = narrow ? right - left : right - left - 2 * side - 12
+  let y = top + 3 * row + 11
+  function banner(label, color) {
+    if (!label) return
+    const width = Math.min(space, Math.max(8 * font, label.length * 0.58 * font + 20))
+    panel(w / 2, y, width, row + 5)
+    text(label.toUpperCase(), w / 2, y + (row + 5) / 2, width, color, font + 2)
+    y += row + 9
+  }
+  banner(cue, impact || (!contact.parked && r.correction) ? amber : lime)
+  banner(status, warnings.length ? amber : cyan)
+  if (!impact && !warnings.length && (!cue || contact.parked)) banner(display.lesson, 'white')
+
+  const x = left + side / 2
+  const sy = Math.max(map.bottom + 7, narrow ? y : 0)
+  panel(x, sy, side, row * 4 + 8)
+  text('Height  ' + distance(flight.height), x, sy + row * 0.5 + 4, side, 'white', font + 2)
+  if (r.speed) arrow(c, left + 12, sy + row * 1.5 + 4, drift, cyan, 7)
+  text(
+    rate('Drift', r.speed, landingLimits.speed, r.reasons.speed),
+    x + 8,
+    sy + row * 1.5 + 4,
+    side - 16,
+    near && r.reasons.speed ? amber : cyan,
+  )
+  text(
+    rate('Descent', r.descent, landingLimits.descent, r.reasons.descent),
+    x,
+    sy + row * 2.5 + 4,
+    side,
+    near && r.reasons.descent ? amber : 'white',
+  )
+  text('Altitude  ' + Math.round(flight.altitude) + ' m', x, sy + row * 3.5 + 4, side, cyan)
+
+  if (near) {
+    const rx = right - side / 2
+    const beyondNav = middle + navWidth / 2 + 6 > right - side
+    const ry = narrow ? y : Math.max(pause.bottom + 6, beyondNav ? top + 3 * row + 11 : 0)
+    const floor = narrow ? Math.min(bottom, h / 2 - 30) : bottom
+    const radius = clamp((floor - ry - 4 * row - 12) / 2, 12, font * 2.6)
+    panel(rx, ry, side, radius * 2 + row * 4 + 12)
+    const pad = r.nearest
+    const number = pad.courses.length ? pad.courses.map(run).join('/') + ' · ' : ''
+    text(number + pad.name, rx, ry + row / 2 + 2, side, approachColor)
+    approach(c, contact, rx, ry + row + radius + 6, radius, approachColor, drift)
+    const base = ry + row + radius * 2 + 9
+    text('Centre ' + distance(r.distance), rx, base + row * 0.5, side)
+    text('Edge ' + r.edge.toFixed(1) + ' m', rx, base + row * 1.5, side, r.site ? lime : amber)
+    const angle = (a) => Math.round((a * 180) / Math.PI) + '°'
+    text(
+      'Pitch ' + angle(r.pitch) + '  ·  Bank ' + angle(r.bank),
+      rx,
+      base + row * 2.5,
+      side,
+      r.reasons.pitch || r.reasons.bank ? amber : cyan,
+    )
+  }
+  if (view === 'downward') {
+    const skids = r.skids.map(project)
+    if (skids.every(Boolean)) {
+      const size = Math.min(44, bottom - h / 2 - 4, h / 2 - y)
+      if (size > 12) {
+        occupied.push({ left: w / 2 - size, top: h / 2 - size, right: w / 2 + size, bottom: h / 2 + size })
+        gear(c, skids, [w / 2, h / 2], drift, r.speed, size)
+      }
+    }
+  }
+
+  // Keep a single anchor at the shared pad. Labels can move above or below
+  // the anchor, but never into a warning, another label or a pilot's hands.
+  function tag(place, label, color) {
+    const point = park.anchor(place)
+    if (!point) return
+    const screen = project(point)
+    if (!screen) return
+    const [a, b] = screen
+    if (!free(a, b - 4, 8, 8) || !park.visible(camera.position, point)) return
+    if (place.type === 'peak') label += ' · ' + Math.round(place.feet ? place.feet * 0.3048 : point.y) + ' m'
+    c.font = '700 ' + font + 'px "Barlow Condensed", sans-serif'
+    const width = Math.min(right - left, c.measureText(label).width + 18)
+    const tx = clamp(a, left + width / 2, right - width / 2)
+    const height = row + 4
+    for (const ty of [b - height - 16, b + 16]) {
+      if (!free(tx, ty, width, height)) continue
+      line(c, screen, [tx, ty + height / 2], navy, 4)
+      line(c, screen, [tx, ty + height / 2], color, 1)
+      panel(tx, ty, width, height)
+      text(label, tx, ty + height / 2, width, color)
+      occupied.push({ left: a - 4, right: a + 4, top: b - 4, bottom: b + 4 })
+      return true
+    }
+  }
+
+  function marker(p) {
+    const active = site === p
+    const number = p.courses.map(run).join(' / ')
+    const label = (active ? '◎ ' : '○ ') + number + (names ? '  ' + p.name : '')
+    return tag({ type: 'drop', xy: [p.x, p.z] }, label, active ? lime : 'white')
+  }
+  if (!marker(site) && guide.distance > landingLimits.radius) {
+    // Outside the frustum, behind a ridge or hidden by instruments. An aft
+    // bearing keeps pointing aft even when the projected point is mirrored.
+    const sign = Math.sin(turn) < 0 ? -1 : 1
+    const edge = sign < 0 ? left + 14 : right - 14
+    const ey = clamp(h / 2 - Math.cos(turn) * h * 0.24, top + 14, bottom - 14)
+    for (const at of [ey, bottom - 14]) {
+      if (!free(edge, at - 14, 28, 28)) continue
+      panel(edge, at - 14, 28, 28)
+      arrow(c, edge, at, turn, lime, 11)
+      break
+    }
+  }
+  for (const p of drops) if (p !== site) marker(p)
+  if (!names) return
+  let count = 0
+  for (const place of places) {
+    const [x, z] = place.xy
+    if (Math.hypot(x - flight.x, z - flight.z) > 16500) continue
+    const peak = place.type === 'peak'
+    const label = symbols[place.type] + '  ' + place.name
+    if (tag(place, label, peak ? 'white' : cyan) && ++count === (narrow ? 2 : 4)) break
+  }
+}
+
+// A pad can sit well to the side of the ski gate. Look past the cabin to
+// the actual line and project its first section on the visible snow.
+function previewDrop(c, camera, park, flight, course) {
+  const { clientWidth: w, clientHeight: h } = c.canvas
+  const { x, y, z } = flight
+  const start = course.at(60)
+  const yaw = Math.atan2(start.x - x, z - start.z)
+  camera.position.set(x - 22 * Math.sin(yaw), y + 32, z + 22 * Math.cos(yaw))
+  const slope = Math.atan2(y + 32 - start.y, 22 + Math.hypot(start.x - x, start.z - z))
+  camera.rotation.set(-0.47 - slope / 2, -yaw, 0, 'YXZ')
+  // Centre the shot in the visible area beside or above the menu.
+  const side = w > h ? Math.min(w * 0.23, 228) : 0
+  // From above the shelf a longer near plane keeps the paint clear of the snow.
+  camera.near = 5
+  if (!side) camera.fov = 88
+  camera.setViewOffset(w, h, -side, side ? 0 : h * 0.25, w, h)
+  camera.updateMatrixWorld()
+  c.beginPath()
+  let first
+  for (let d = 0; d <= 360; d += 4) {
+    const { x, z } = course.at(d)
+    const v = new Vector3(x, park.height(x, z), z).project(camera)
+    if (v.z > 1) break
+    const a = ((1 + v.x) * w) / 2,
+      b = ((1 - v.y) * h) / 2
+    if (!first && a > side * 2 + 24 && a < w - 20 && b > 20 && b < (side ? h : h / 2) - 20) first = [a, b]
+    c.lineTo(a, b)
+  }
+  for (const [color, width] of [
+    [navy, 6],
+    [lime, 3],
+  ]) {
+    c.strokeStyle = color
+    c.lineWidth = width
+    c.stroke()
+  }
+  if (first) {
+    const [a, b] = first
+    c.beginPath()
+    c.arc(a, b, 15, 0, 2 * Math.PI)
+    c.fillStyle = navy
+    c.fill()
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.fillStyle = lime
+    c.font = '700 18px "Barlow Condensed", sans-serif'
+    c.fillText(runNumber(course), a, b)
+  }
+}
+
+// Mount beside the pilot controls in a full-viewport flight layer.
+export function flightGuidance(host, atlas, park) {
+  const canvas = document.createElement('canvas')
+  canvas.className = 'flightOverlay'
+  const c = canvas.getContext('2d')
+  function button(className, label) {
+    const el = document.createElement('button')
+    el.className = className
+    el.setAttribute('aria-label', label)
+    return el
+  }
+  const map = button('flightMap', 'Open flight map')
+  const mini = document.createElement('canvas')
+  mini.width = 360
+  mini.height = 240
+  map.append(mini)
+  const pause = button('flightPause', 'Pause flight')
+  host.append(canvas, map, pause)
+  let impact,
+    remaining = 0,
+    refresh = 0,
+    previous
+  return {
+    map,
+    pause,
+    names: document.getElementById('mapNames'),
+    draw(camera, views, contact, { target, completed, names = true, event, dt = 1 / 60, lesson, drop }) {
+      const flight = contact.flight
+      const guide = flightGuide(flight, target)
+      const w = canvas.clientWidth,
+        h = canvas.clientHeight
+      const grips = host.querySelector('.flightGrips')?.getBoundingClientRect()
+      const bottom = grips?.height ? grips.top - 8 : h - 8
+      const panel = views.frame(camera, flight, guide.bearing, grips?.height && w <= h ? bottom / h : 1)
+      if (!w || !h) return panel
+      const scale = Math.min(2, window.devicePixelRatio || 1)
+      if (canvas.width !== Math.round(w * scale)) canvas.width = Math.round(w * scale)
+      if (canvas.height !== Math.round(h * scale)) canvas.height = Math.round(h * scale)
+      c.setTransform(scale, 0, 0, scale, 0, 0)
+      c.clearRect(0, 0, w, h)
+      if (drop) {
+        previewDrop(c, camera, park, flight, drop)
+        return panel
+      }
+      if (event?.type === 'impact') {
+        impact = 'Impact · ' + event.reason
+        remaining = 3
+      }
+      remaining -= dt
+      if (remaining <= 0) impact = null
+      refresh -= dt
+      if (refresh <= 0 || target !== previous) {
+        atlas.followFlight(mini, flight, target, completed)
+        refresh = 0.1
+        previous = target
+      }
+      overlay(c, camera, views.view, contact, guide, {
+        target,
+        completed,
+        names,
+        impact,
+        lesson,
+        park,
+        places: atlas.places,
+        map: map.getBoundingClientRect(),
+        pause: pause.getBoundingClientRect(),
+        actions: host.querySelector('.flightGrips > div')?.getBoundingClientRect(),
+        bottom,
+      })
+      return panel
+    },
+    dispose() {
+      canvas.remove()
+      map.remove()
+      pause.remove()
+    },
+  }
+}

@@ -1,12 +1,43 @@
 # Edit game models in Blender
 
-[Skier](#skier) · [Wildlife and forest](#wildlife-and-forest) · [Asset sources](assets.md)
+[Helicopter](#helicopter) · [Skier](#skier) · [Wildlife and forest](#wildlife-and-forest) · [Asset sources](assets.md)
+
+## Helicopter
+
+Flight uses the tracked [helicopter.glb](../src/assets/models/helicopter.glb). The [title illustrations](../ART.md#title-screen) are separate WebP files. To inspect the model, run `pnpm dev`, choose **Heli-Ski Tour → New tour** and press **C** to cycle the views. The [Blender recipe](../scripts/helicopter.py) builds the editable scene, using the geometry and material helpers from [skier.py](../scripts/skier.py).
+
+Run from the repository root with Blender 4.5.4. **Both export paths replace the game GLB.** The first creates `.cache-assets/helicopter.blend` and stops if that scene already exists. Back up hand edits outside the cache and move the scene aside before a fresh rebuild.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python scripts/helicopter.py --
+```
+
+To keep edits, open the scene and use **Save As** to make `.cache-assets/helicopter-work.blend`. Keep the original pivots, vertex colours and unit scale. Export your copy with this command.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python scripts/helicopter.py -- --source .cache-assets/helicopter-work.blend
+```
+
+With the [optional Python environment](#optional-python-workflow), use `.cache-assets/blender/bin/python scripts/helicopter.py` to generate both files or append `--source .cache-assets/helicopter-work.blend` to export the copy. Commit the reproducible recipe and GLB together. Keep scenes and backups local.
+
+**Check the exported coordinates.** One unit equals one metre. The origin rests between the skids on the snow. In game axes +X points right, +Y up and −Z through the windshield. Blender uses +Z up and +Y forward.
+
+| Export | Constraint |
+| --- | --- |
+| `MainRotor` and `TailRotor` | Keep separate pivots rotating about Y and X respectively. Match hub positions and the 5.25 m and 0.88 m radii in [airframe.js](../src/airframe.js). |
+| `Skids` | Keep `SkidFrontL`, `SkidFrontR`, `SkidRearL` and `SkidRearR` at the ends of the contact lines. They span x = ±1 m at y = 0, z = −1.5 m front and +1.5 m rear. |
+| `PilotSeat` and `PilotEye` | Keep the view from (0, 1.82, −0.62) clear of cabin geometry. |
+| `InstrumentPanel` | Leave room for the 1.02 × 0.36 m live display at the anchor. |
+
+Run `node --test tests/helicopter-model.test.js tests/helicopter-views.test.js tests/touchdown.test.js`. Watch the blades spin up in chase view, check the sightline and panel from the cockpit, then compare the visible skids with the footprint on the landing ring in downward view. Recheck rotor clearance and ground contact after changing the geometry.
+
+## Skier, wildlife and forest shading
 
 The generators bake local shading into the `Pigment` colour layer. [Contact shading](../scripts/model_export.py) uses short rays around the skier’s gear and within each animal part that moves as a unit. The forest generator estimates how much foliage shades each branch. A saved scene already contains those colours, so exporting with `--source` preserves your paint. To recalculate shading after a large change, update the generator and rebuild from the recipe.
 
 ## Export tools
 
-To generate or re-export any of the three models, use Blender 4.5.4 and the Node.js version from the [quick start](../README.md#quick-start). Install the mesh compressor once in the ignored asset cache. Make sure `node` is on Blender’s search path.
+To generate or re-export the skier, wildlife or forest models, use Blender 4.5.4 and the Node.js version from the [quick start](../README.md#quick-start). Install the mesh compressor once in the ignored asset cache. Make sure `node` is on Blender’s search path.
 
 ```sh
 npm install --prefix .cache-assets/tools --no-audit --no-fund --ignore-scripts gltfpack@0.25.0

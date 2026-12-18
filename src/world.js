@@ -1,3 +1,4 @@
+import { releaseObjects } from './scene.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import skierUrl from './assets/models/skier.glb?url'
 import { materials, stoneMaterial, snowMaterial, contactMap } from './materials.js'
@@ -8,9 +9,9 @@ import { pixelRatio, profiles } from './graphics.js'
 import { spindrift } from './spindrift.js'
 import { cover } from './terrain.js'
 import * as T from 'three'
+import { canvasMap, snowPoint } from './canvas-map.js'
 import divide from './assets/art/divide.webp'
-import boughs from './assets/art/boughs.webp'
-import standsAtlas from './assets/art/stands.webp'
+import { artTexture, forestAssets } from './scene-assets.js'
 import { forest } from './forest.js'
 import { canopyMask, forestGap, randomFrom } from './botany.js'
 import { frameReplay } from './replay-camera.js'
@@ -19,9 +20,7 @@ import { rampRise } from './freestyle.js'
 import { ledge, nearCrag, poseClimber } from './outcrops.js'
 import { demonstration, showBehavior } from './wildlife-view.js'
 import { natureLoader, wildlifeLibrary } from './nature.js'
-import { plantLibrary } from './flora.js'
 import wildlifeUrl from './assets/models/wildlife.glb?url'
-import forestUrl from './assets/models/forest.glb?url'
 import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
 import { targetX } from './race.js'
@@ -45,16 +44,6 @@ function mesh(parent, geo, mat, x = 0, y = 0, z = 0) {
 }
 function block(g, mat, x, y, z, w, h, d) {
   return mesh(g, new T.BoxGeometry(w, h, d), mat, x, y, z)
-}
-function canvasMap(w, h, paint) {
-  const can = document.createElement('canvas')
-  can.width = w
-  can.height = h
-  paint(can.getContext('2d'), w, h)
-  const tex = new T.CanvasTexture(can)
-  tex.colorSpace = T.SRGBColorSpace
-  tex.anisotropy = 4
-  return tex
 }
 function flagMap(text, bg = '#0c2240', fg = '#ddff31') {
   return canvasMap(768, 128, (c, w, h) => {
@@ -80,15 +69,6 @@ function plane(g, map, x, y, z, w, h) {
   const m = mesh(g, new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map, side: T.DoubleSide }), x, y, z)
   m.castShadow = false
   return m
-}
-function snowPoint() {
-  return canvasMap(64, 64, (c) => {
-    const gr = c.createRadialGradient(32, 32, 3, 32, 32, 31)
-    gr.addColorStop(0, 'white')
-    gr.addColorStop(1, 'rgba(255,255,255,0)')
-    c.fillStyle = gr
-    c.fillRect(0, 0, 64, 64)
-  })
 }
 const offset = (p, x = 0, y = 0) => vec(p.x - p.dz * x, p.y + y, p.z + p.dx * x)
 function locate(g, p, x = 0, h = 0) {
@@ -916,19 +896,6 @@ function powder(scene, player) {
     state.needsUpdate = positions.needsUpdate = true
   }
 }
-function releaseObjects(root) {
-  const dispose = new Set()
-  root.traverse((m) => {
-    if (!m.geometry) return
-    dispose.add(m.geometry)
-    if (m.isSkinnedMesh) dispose.add(m.skeleton)
-    if (m.isInstancedMesh) dispose.add(m)
-    if (m.material.map?.isCanvasTexture) dispose.add(m.material.map)
-    dispose.add(m.material)
-  })
-  dispose.forEach((m) => m.dispose())
-}
-
 export class World {
   // Portrait framing in metres. A separate rig keeps the gait, prints and
   // progress of a paused crossing intact even while inspecting that species.
@@ -985,14 +952,6 @@ export class World {
     this.sun.shadow.mapSize.set(quality.shadows, quality.shadows)
     this.sun.shadow.normalBias = 0.028
     this.sun.shadow.bias = -0.00032
-    const loader = new T.TextureLoader()
-    this.textures = Promise.all(
-      [divide, boughs, standsAtlas].map(async (url) => {
-        const tex = await loader.loadAsync(url)
-        tex.colorSpace = T.SRGBColorSpace
-        return tex
-      }),
-    )
     this.resize()
   }
   setQuality(quality) {
@@ -1019,11 +978,11 @@ export class World {
     this.dispose()
     const request = (this.request = new AbortController())
     const loader = natureLoader()
-    const [[sky, needles, stands], assets, model, plants, animals] = await Promise.all([
-      this.textures,
+    const [sky, trees, assets, model, animals] = await Promise.all([
+      (this.skyMap ??= artTexture(divide)),
+      forestAssets(),
       materials(race.course, this.quality, request.signal),
       loader.loadAsync(skierUrl),
-      loader.loadAsync(forestUrl),
       loader.loadAsync(wildlifeUrl),
     ])
     if (request.signal.aborted) {
@@ -1055,7 +1014,7 @@ export class World {
       scene,
       race.course,
       randomFrom(11 + race.course.seed),
-      { needles, stands, air: assets.air, plantGeometry: plantLibrary(plants.scene) },
+      { ...trees, air: assets.air },
       assets,
       raceObjects,
       race.items,

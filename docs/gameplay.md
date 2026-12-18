@@ -1,10 +1,56 @@
 # Glacier Rush player guide
 
-[Run the game](../README.md#quick-start) · [Controls](#controls) · [Replay](#instant-replay) · [Scoring](#scoring) · [Course table](#explore-the-terrain)
+[Run the game](../README.md#quick-start) · [Heli-Ski Tour](#heli-ski-tour) · [Ski controls](#controls) · [Replay](#instant-replay) · [Scoring](#scoring) · [Course table](#explore-the-terrain)
+
+At launch the title screen picks one of [three Glacier views](../ART.md#title-screen) at random. Returning to **Main menu** from a flight or a race picks one of the other two. Opening settings or browsing the map keeps the same view. Check the course card for your **Quick Run** selection and the flight map for your tour destination.
+
+## Heli-Ski Tour
+
+Choose **Heli-Ski Tour → New tour** to start on the ground at West Glacier. The first suggestion is **01 Logan Pass**. You can fly to any of the 13 runs from the start or explore as long as you like. **Quick Run** on the title screen goes straight to skis and keeps your tour separate.
+
+**For gameplay only.** The base, landing sites, aircraft handling and flight guidance are fictional. Never use the game for navigation or flight planning.
+
+### Fly to a start
+
+| Action | Keyboard | Standard gamepad | Touch |
+| --- | --- | --- | --- |
+| Lift / lower | W / S | Left stick up / down | Left stick up / down |
+| Turn the nose (yaw) | A / D | Left stick left / right | Left stick left / right |
+| Pitch forward / back | ↑ / ↓ | Right stick up / down | Right stick up / down |
+| Bank left / right | ← / → | Right stick left / right | Right stick left / right |
+| Toggle fast cruise | Shift | B / Circle | Cruise |
+| Cycle chase, cockpit and downward views | C | Y / Triangle | Camera |
+| Open the flight map | M | View | Tap the mini-map |
+| Toggle place names | N | D-pad up | Names on the map |
+| Pause | P or Escape | Menu | Pause button |
+
+Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both sticks work together. **Game settings → Touch** lets you swap hands or resize the sticks. Release pitch and bank to level out. Momentum carries you onward. Pull back to slow forward motion and bank against sideways drift. Turning the nose alone leaves your direction of travel unchanged.
+
+- Watch **Nose** for heading and **Track** for actual travel. On the north-up mini-map the orange arrow shows heading and the cyan arrow shows movement. Follow the bearing toward the double ring at the chosen drop. A ridge can still block the way. Check **Height** above terrain and **Altitude** above sea level. Climb or turn away from **Terrain ahead**. Outward speed is limited near the map edge.
+- Open the full map to freeze the flight, inspect the numbered lines or scout a course in 3D. Select **Guide me here** to change the destination. Close the map to keep the old one. Hiding names leaves the guidance visible.
+- When **Fast cruise ready** appears, toggle cruise and keep pitching forward. You still steer. Toggle again to exit. Descent, terrain or a nearby approach can also end cruise. **Slowing for approach** leaves you in charge of braking.
+
+### Land and choose a run
+
+Use the downward view to line up the two skid marks. The nose points up the screen and the cyan arrow shows drift. The landing instrument follows the nearest site, so you can divert without changing the destination. For a qualifying first contact, keep **both ends of both skids** inside a **12 m radius** start ring. Keep horizontal speed at or below **2.0 m/s**, descent at or below **1.5 m/s**, and pitch and bank each within **8°** of the ground. Hold the skids there for **one second** as the ring fills.
+
+Lift off before settling to go around. After earning a grade, fly both skids completely outside the ring before trying for another grade there. Sliding into the ring or flying through it earns nothing. A gentle stop on clear, level ground away from a start lets you take off again. A hard landing or collision returns you to clear air nearby with the same destination. Watch for the correction before retrying.
+
+**Hidden Lake Overlook** serves both **01 Logan Pass** and **02 Hidden Lake**. Choose either ski button, or **Take off** to keep flying. All other starts serve one course. The countdown, ski clock and replay begin with the chosen descent. A pickup only lets you board or depart. Even at the end of 01, lift off and land at the separate **03 Reynolds Creek** start to ski it.
+
+### Landing grade and progress
+
+Each settled arrival earns one grade for that site. First contact is worth up to **40 points** for centring the skid midpoint, **30** for stopping drift and **30** for a soft descent. Each component falls linearly from full credit at zero to zero at its limit. The game rounds the sum once. **S** starts at 90, **A** at 75 and **B** at 50. Lower scores earn **C**. Landing 2.4 m off centre at 0.4 m/s across and 0.3 m/s down earns 32 + 24 + 24 = **80/100 · A**. The debrief shows the previous best and where you lost the most points.
+
+The two lines at the overlook share one landing record. Fly clear of the ring with both skids before trying for another grade. Flight time and grades have no effect on [ski scores](#scoring).
+
+- After the finish choose **Fly to next run** to board at the pickup. The next suggestion skips completed lines and wraps around. **Watch replay** and **Run again** remain available at results. Only finishing a distinct tour descent adds to the count. After all 13, review the landing grades from each first finish and choose **Keep flying**, **New tour** or **Main menu**.
+- **Continue tour** restores the destination and the last marked stop. Expect the drop with your earned choices during an unfinished descent, or the pickup after a finish. Leaving in midair or parked off-site keeps the previous stop. Resuming gives no extra grade. To keep your exact position and motion, pause and stay in the game.
+- **New tour** asks before replacing unfinished progress and keeps landing and ski bests. Saves are local to the browser and site. With storage blocked, progress lasts only for the current session.
 
 ## Controls
 
-Choose the map thumbnail to compare 13 courses. Try **01 Logan Pass** for a first run. Start with **08 Piegan Shoulder** for the off-piste progression or skip to **13 Rising Wolf** for the steepest of the six off-piste lines. Use a course number or ID in your bookmark. For example, `?run=8` and `?run=piegan-shoulder` open the same line. Start a run to hear the music. The equalizer previews the soundtrack and the next button skips to the next song.
+For **Quick Run**, choose the map thumbnail to compare 13 courses. Try **01 Logan Pass** for a first run. Start with **08 Piegan Shoulder** for the off-piste progression or skip to **13 Rising Wolf** for the steepest of the six off-piste lines. Use a course number or ID in your bookmark. For example, `?run=8` and `?run=piegan-shoulder` open the same line. Start a run to hear the music. The equalizer previews the soundtrack and the next button skips to the next song.
 
 | Action | Keyboard and mouse | Touch |
 | --- | --- | --- |
@@ -39,8 +85,8 @@ Open **Game settings** from the title screen or pause menu.
 - **Tilt to steer** asks for motion access on supported devices. Hold the device in your playing position. Use **Center tilt** to recalibrate. Moving the stick takes priority. Tilt is opt-in each session. Other control settings persist when browser storage is available.
 - **Shooting** defaults to release-to-fire. The scope magnifies the reticle. Hold Steady with your other thumb to reduce sway. Aim assist gently draws the reticle toward nearby unhit targets. You can disable both aids or switch to immediate tap shooting.
 - **Graphics** offers Battery saver (30 FPS target), Balanced (60) and Ultra (60). Desktop defaults to full detail at the display rate. Phones start on Balanced and larger tablets on Ultra, with adaptive quality enabled on touch devices. Frame rates depend on hardware. Rotate to landscape to see more terrain. Choose full screen where supported.
-- **Controller** lists the standard gamepad bindings. Pair your controller, press a button and use the left stick to steer. A / Cross starts, jumps and lands. B / Circle boosts. LT brakes and RT tucks. At the range, aim with the right stick, hold LT for Steady and fire with RT. Use X, Y, RB, LB and the four D-pad directions for tricks. Menu pauses and View opens replay.
-- **Offline** saves the production game on HTTPS or localhost. Open the installed app online once and wait for **Ready offline**. Close all game windows to let a downloaded update activate. The separate standalone HTML file already contains all courses.
+- **Controller** lists the standard gamepad bindings. Pair your controller, press a button and use the left stick to steer. In menus, use the D-pad or left stick to move up and down, then A / Cross to choose a run, take off or continue after a finish. A / Cross also starts, jumps and lands. B / Circle boosts. LT brakes and RT tucks. At the range, aim with the right stick, hold LT for Steady and fire with RT. Use X, Y, RB, LB and the four D-pad directions for tricks. Menu pauses and View opens replay.
+- **Offline** saves the production game on HTTPS or localhost. Open the installed app online once and wait for **Ready offline**. Close all game windows to let a downloaded update activate. In a regular tab choose **Save for offline play** before disconnecting. The standalone `Glacier-Rush.html` already includes the flight, scenery, radio and every course.
 
 ### Performance monitor
 
@@ -76,7 +122,7 @@ Choose **Highlights** to find a turn, mogul field, trick or landing. Pick a row 
 
 ### Off-piste progression
 
-Each of the six off-piste courses has two target ranges and three forest forks. Choose **Next course** at the finish to move up a level. The last three courses replace painted decks with rounded snow lips between poles. Aim for the middle and hold Jump before the lip.
+Each of the six off-piste courses has two target ranges and three forest forks. In Quick Run, choose **Next course** at the finish to move up a level. The last three courses replace painted decks with rounded snow lips between poles. Aim for the middle and hold Jump before the lip.
 
 * **08 Piegan Shoulder** introduces short mogul fields. Let the knees absorb the crests. A diagonal line through the troughs gives you more control.
 * **09 Numa Woods** brings the trees closer. Start turning before you reach blue ice. Your edges take longer to grip and braking needs more space.
@@ -91,7 +137,7 @@ The readout above the speedometer reports local ski conditions. Powder depth is 
 
 ### Glacier Radio
 
-Open the sliders beside the song title or choose **Sound mix** while paused. Preview the sounds and adjust music, ski effects and commentary independently. The browser saves the levels locally. Set the announcer to zero for an instrumental run. Songs advance automatically.
+Open the sliders beside the song title or choose **Sound mix** while paused. Preview the sounds and adjust music, effects and commentary independently. **Ski & effects** also controls the rotor, turbine and wind. The cockpit muffles these sounds. The browser saves the levels locally. Set the announcer to zero for an instrumental run. Songs advance automatically.
 
 | Song | Style | BPM |
 | --- | --- | ---: |
@@ -150,7 +196,7 @@ The animal locations, ledges, response times and distances are simulated.
 
 ## Explore the terrain
 
-Open the course map on the title screen. The overview shows all 13 numbered race locations inside the Glacier National Park boundary. Select a pin or course, then choose **Scout course** to orbit the terrain. Drag to rotate, scroll or pinch to zoom, and move along the elevation profile to find a point in 3D. The line is drawn over the terrain so it stays visible behind ridges. Choose **Select course**, then **Start run**.
+Open the course map on the title screen. The overview shows all 13 numbered race locations inside the Glacier National Park boundary. Select a pin or course, then choose **Scout course** to orbit the terrain. Drag to rotate, scroll or pinch to zoom, and move along the elevation profile to find a point in 3D. The line is drawn over the terrain so it stays visible behind ridges. Choose **Select course**, then **Quick Run**.
 
 ![Three-dimensional Hidden Lake course preview](screenshots/hidden-lake.jpg)
 
@@ -188,4 +234,6 @@ The race and scout views share five 10.24 km squares. Inside them the game uses 
 
 Spring satellite observations from 2024 and 2025 influence where snow clings to rock. The game simulates winter depth, glacier shading, frozen lakes, wind lips, ski tracks and individual trees. These views cannot tell you about current snow or ice conditions.
 
-The web game loads the shared materials, one ridge plan and the selected region. Battery saver keeps a compact mountain mesh. Balanced adds texture from 2025 aerial imagery. Ultra adds finer ridges and small windows of extra texture and light. Reopen the scout or start a new run after increasing quality to load all the extra detail. The installed download and standalone HTML include all five regions.
+In flight, aerial imagery and lighting follow the helicopter between regions. Outside the five squares, the park grid and land cover continue to the horizon.
+
+For a course, the web game loads the shared materials, one ridge plan and the selected region. Battery saver keeps a compact mountain mesh. Balanced adds texture from 2025 aerial imagery. Ultra adds finer ridges and small windows of extra texture and light. Reopen the scout or start a new run after increasing quality to load all the extra detail. The installed download and standalone HTML include all five regions.

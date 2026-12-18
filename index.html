@@ -5,8 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#071b31" />
     <link rel="icon" href="/src/assets/mountain.svg" />
-    <link rel="preload" as="image" href="/src/assets/art/rush.webp" />
-    <title>Glacier Rush · Freestyle Biathlon</title>
+    <title>Glacier Rush · Heli-Ski Tour &amp; Freestyle Biathlon</title>
   </head>
   <body>
     <main id="game">
@@ -24,11 +23,12 @@
             <span>Glacier</span><span>Rush<b></b></span>
           </h1>
           <div class="actions">
-            <button class="primary" id="start">
-              <span>Start run <i data-lucide="chevrons-right"></i></span>
+            <button class="primary" id="tour">
+              <span>Heli-Ski Tour <i data-lucide="chevrons-right"></i></span>
             </button>
-            <button class="secondary" id="how">
-              <span><i data-lucide="gamepad-2"></i> How to play</span>
+            <button class="secondary" id="start"><span>Quick Run</span></button>
+            <button class="secondary" id="how" title="How to play" aria-label="How to play">
+              <span><i data-lucide="gamepad-2"></i><b>How to play</b></span>
             </button>
           </div>
         </section>
@@ -60,6 +60,7 @@
         </footer>
       </div>
       <div id="view" hidden></div>
+      <div id="flight" hidden></div>
       <aside id="performance" aria-label="Performance monitor" hidden>
         <div class="frameStats">
           <span><b data-stat="fps"></b> FPS</span>
@@ -320,6 +321,7 @@
               <option value="line">Race course</option>
               <option value="area">Glacier · All courses</option>
               <option value="3d">3D course preview</option>
+              <optgroup id="landmarks" label="Lakes, passes and viewpoints" hidden></optgroup>
               <optgroup label="NPS trail profiles · mapped sections">
                 <option value="427">Hidden Lake Overlook</option>
                 <option value="428">Overlook to Hidden Lake</option>
@@ -341,35 +343,45 @@
               </button>
             </div>
             <div id="readout"></div>
+            <button id="closeMap" class="round close" aria-label="Close map"><i data-lucide="x"></i></button>
           </div>
           <div class="mapInfo">
-            <small class="eyebrow">Glacier National Park</small>
-            <h2>Course map</h2>
-            <div id="lineList"></div>
-            <p id="description"></p>
-            <div class="legend"><span>Race line</span><span>Range</span><span>NPS trail</span></div>
-            <small id="profileHeading"></small>
-            <div id="profileLabel"></div>
-            <canvas id="profile"></canvas>
-            <button class="primary" id="select"><span id="choice">Select course</span></button>
-            <div class="credit">
-              USGS 3DEP · NPS · ESA WorldCover 2021<br />Fictional races · For gameplay only.
-              <details>
-                <summary>Terrain credits</summary>
-                Elevation from USGS 3DEP and Mapzen Terrain Tiles. Canada terrain data contains information
-                licensed under the Open Government Licence – Canada. Cartography uses Glacier National Park
-                boundary, peaks, lakes and trails from NPS. © ESA WorldCover project 2021 / Contains modified
-                Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Land cover resampled
-                and simplified.
-                <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener"
-                  >CC BY 4.0</a
-                >
-                Aerial detail from USDA NAIP 2021 via Montana State Library. Snow and rock scans by Rob Tuytel
-                and Amal Kumar from Poly Haven (CC0). Winter cover is simulated.
-              </details>
+            <div class="mapDetails">
+              <small class="eyebrow">Glacier National Park</small>
+              <h2>Course map</h2>
+              <div id="airNav" hidden>
+                <div>
+                  <b id="destination"></b>
+                  <small id="bearing"></small>
+                  <small><span id="mapHeading"></span> · <span id="mapTrack"></span></small>
+                </div>
+                <button id="mapNames" aria-pressed="true">Names</button>
+              </div>
+              <div id="lineList"></div>
+              <p id="description"></p>
+              <div class="legend"><span>Race line</span><span>Range</span><span>NPS trail</span></div>
+              <small id="profileHeading"></small>
+              <div id="profileLabel"></div>
+              <canvas id="profile"></canvas>
+              <div class="credit">
+                USGS 3DEP · NPS · ESA WorldCover 2021<br />Fictional races · For gameplay only.
+                <details>
+                  <summary>Terrain credits</summary>
+                  Elevation from USGS 3DEP and Mapzen Terrain Tiles. Canada terrain data contains information
+                  licensed under the Open Government Licence – Canada. Cartography uses Glacier National Park
+                  boundary, peaks, lakes and trails from NPS. © ESA WorldCover project 2021 / Contains
+                  modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Land cover
+                  resampled and simplified.
+                  <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener"
+                    >CC BY 4.0</a
+                  >
+                  Aerial detail from USDA NAIP 2021 via Montana State Library. Snow and rock scans by Rob
+                  Tuytel and Amal Kumar from Poly Haven (CC0). Winter cover is simulated.
+                </details>
+              </div>
             </div>
+            <button class="primary" id="select"><span id="choice">Select course</span></button>
           </div>
-          <button id="closeMap" class="round close" aria-label="Close map"><i data-lucide="x"></i></button>
         </section>
       </div>
     </main>

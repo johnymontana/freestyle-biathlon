@@ -4,6 +4,46 @@ import { elevation } from './terrain.js'
 // Snap the map location to the local high vertex on the *rendered* DEM.
 // Distant patches have wider samples so the full-resolution height can
 // otherwise leave an annotation floating above a decimated ridge.
+export function summit(tiles, east, south) {
+  let best = -Infinity,
+    point
+  for (const m of tiles) {
+    const { x, z, step, n, cols = n, rows = n, vertex, top } = m.userData.dem
+    const radius = 1.5 * step
+    if (
+      east < x - radius ||
+      east > x + cols * step + radius ||
+      south < z - radius ||
+      south > z + rows * step + radius
+    )
+      continue
+    const attr = m.geometry.attributes.position
+    function consider(k) {
+      const dx = attr.getX(k) - east,
+        dz = attr.getZ(k) - south
+      if (Math.abs(dx) > radius || Math.abs(dz) > radius) return
+      const score = attr.getY(k) - 0.28 * Math.hypot(dx, dz)
+      if (score <= best) return
+      best = score
+      point = new Vector3().fromBufferAttribute(attr, k)
+    }
+    // Course tiles include extra ridge samples before the skirt vertices.
+    if (!vertex) {
+      for (let k = 0; k < (top ?? (n + 1) ** 2); k++) consider(k)
+      continue
+    }
+    // Flight patches are regular grids with collapsed edge indices.
+    const col = Math.round((east - x) / step),
+      row = Math.round((south - z) / step)
+    for (let j = Math.max(0, row - 1); j <= Math.min(rows, row + 1); j++)
+      for (let i = Math.max(0, col - 1); i <= Math.min(cols, col + 1); i++) {
+        const k = j * (n + 1) + i
+        if (vertex(i, j) === k) consider(k)
+      }
+  }
+  return point
+}
+
 export function summits(scene, places) {
   const tiles = scene.children.filter((m) => m.userData.dem)
   const points = []
@@ -14,29 +54,7 @@ export function summits(scene, places) {
     feet,
   } of places) {
     if (type !== 'peak') continue
-    let best = -Infinity,
-      point
-    for (const m of tiles) {
-      const { x, z, step, n, top = (n + 1) ** 2 } = m.userData.dem
-      const radius = 1.5 * step
-      if (
-        east < x - radius ||
-        east > x + n * step + radius ||
-        south < z - radius ||
-        south > z + n * step + radius
-      )
-        continue
-      const attr = m.geometry.attributes.position
-      for (let k = 0; k < top; k++) {
-        const dx = attr.getX(k) - east,
-          dz = attr.getZ(k) - south
-        if (Math.abs(dx) > radius || Math.abs(dz) > radius) continue
-        const s = attr.getY(k) - 0.28 * Math.hypot(dx, dz)
-        if (s <= best) continue
-        best = s
-        point = new Vector3().fromBufferAttribute(attr, k)
-      }
-    }
+    const point = summit(tiles, east, south)
     if (point)
       points.push({
         point,

@@ -1,10 +1,24 @@
 import { courseFromSearch } from './course-identity.js'
+import { dropFor, RING_RADIUS } from './flight-sites.js'
 import { tileAt, cover, west, north } from './terrain.js'
 import { W, H, places, project, coords, clamp, elevation, samplePath } from './geo.js'
 
 const $ = (id) => document.getElementById(id)
 const acid = '#ddff31',
   ink = '#04172b'
+export const runNumber = (line) => String(line.run).padStart(2, '0')
+const compass = (radians) => (((Math.round((radians * 180) / Math.PI) % 360) + 360) % 360) + '°'
+
+// Grid north is -Z. Never use displaced map labels or ski gates as flight fixes.
+export function flightGuide(flight, target) {
+  const site = dropFor(target)
+  const dx = site.x - flight.x,
+    dz = site.z - flight.z
+  const distance = Math.hypot(dx, dz)
+  const bearing = distance ? Math.atan2(dx, -dz) : 0
+  return { site, distance, bearing: bearing < 0 ? bearing + 2 * Math.PI : bearing }
+}
+
 function stroke(c, style, width, dash = []) {
   c.strokeStyle = style
   c.lineWidth = width
@@ -48,6 +62,13 @@ function mapContext(canvas, world, w = canvas.width, h = canvas.height) {
   c.textAlign = 'center'
   return { c, xy }
 }
+function outline(c, xy, boundary) {
+  for (const ring of boundary) {
+    c.moveTo(...xy(...ring[0]))
+    for (const p of ring) c.lineTo(...xy(...p))
+    c.closePath()
+  }
+}
 function route(c, xy, course, size = 4, end = course.length, color = acid, markers = true) {
   c.beginPath()
   for (let i = 0; i <= end / 2; i += 2) {
@@ -80,6 +101,122 @@ function forks(c, xy, course, width) {
     stroke(c, '#41ecff', width)
   }
 }
+
+export function arrow(c, x, y, angle, color, size) {
+  c.save()
+  c.translate(x, y)
+  c.rotate(angle)
+  c.beginPath()
+  c.moveTo(0, -size)
+  c.lineTo(size * 0.72, size * 0.7)
+  c.lineTo(0, size * 0.4)
+  c.lineTo(-size * 0.72, size * 0.7)
+  c.closePath()
+  c.fillStyle = color
+  c.fill()
+  stroke(c, ink, 2)
+  c.restore()
+}
+
+function aircraft(c, xy, flight) {
+  const [x, y] = xy(flight.x, flight.z)
+  if (flight.speed > 0) {
+    const a = x + 23 * Math.sin(flight.track),
+      b = y - 23 * Math.cos(flight.track)
+    c.beginPath()
+    c.moveTo(x, y)
+    c.lineTo(a, b)
+    stroke(c, ink, 4)
+    stroke(c, '#65efff', 2)
+    arrow(c, a, b, flight.track, '#65efff', 6)
+  }
+  arrow(c, x, y, flight.heading, '#ff9247', 11)
+}
+
+function drops(c, xy, { w, h, k, air }, sites, mini) {
+  const { site, bearing, distance } = flightGuide(air.flight, air.target)
+  const radius = Math.max(RING_RADIUS * k, mini ? 4 : 6)
+  for (const p of sites) {
+    if (p !== site) dot(c, ...xy(p.x, p.z), radius, '#04172b88', 'white')
+  }
+  if (sites.has(site)) {
+    const [a, b] = xy(site.x, site.z)
+    const r = distance * k < 12 ? Math.max(radius, 12) : radius
+    dot(c, a, b, r + 4, '#04172b88', acid)
+    dot(c, a, b, r, '#04172b88', acid)
+  } else if (mini) {
+    const dx = Math.sin(bearing),
+      dy = -Math.cos(bearing)
+    const d = Math.min((w / 2 - 11) / Math.abs(dx), (h / 2 - 11) / Math.abs(dy))
+    arrow(c, w / 2 + d * dx, h / 2 + d * dy, bearing, acid, 9)
+  }
+  aircraft(c, xy, air.flight)
+}
+
+// Only the numbered labels move. Both 01 and 02 have leaders to a single
+// physical ring, even while the pilot is previewing a different line.
+function coursePins(c, xy, map, mini = false) {
+  const { w, h, courses, line, air } = map
+  const pins = [],
+    tagged = []
+  const chart = air && !mini
+  const radius = mini ? 10 : air ? 22 : 15
+  const clearance = mini ? 18 : Math.max(24, RING_RADIUS * map.k + 18)
+  const active = air?.target ?? line.id
+  const sites = new Set()
+  const anchors = courses.map((line) => {
+    const p = air ? dropFor(line.id) : line.at(0.5 * line.length)
+    const [a, b] = xy(p.x, p.z)
+    return { line, p, a, b }
+  })
+  const visible = ({ a, b }) => a >= 0 && b >= 0 && a <= w && b <= h
+  if (air) {
+    // Reserve the nearest slot for the destination, then the sites with
+    // the least room beside them. Centre pins can fan out in any direction.
+    const room = ({ a, b, line }) => (line.id === active ? -1 : Math.min(a, b, w - a, h - b))
+    anchors.sort((a, b) => room(a) - room(b))
+    tagged.push(xy(air.flight.x, air.flight.z))
+    for (const { a, b, p } of anchors.filter(visible)) {
+      tagged.push([a, b])
+      sites.add(p)
+    }
+  }
+  for (const anchor of anchors) {
+    if (air && !visible(anchor)) continue
+    const { line, a, b } = anchor
+    // Try concentric rings around the anchor after each pan or zoom.
+    const steps = chart ? 24 : 12
+    for (let j = 0; j < steps * (chart ? 20 : 5); j++) {
+      const angle = line.seed * 2.4 + (j * 2 * Math.PI) / steps,
+        r = (chart ? 28 : mini ? 17 : 22) + Math.floor(j / steps) * (air ? 16 : 21)
+      const x = a + Math.cos(angle) * r,
+        y = b + Math.sin(angle) * r
+      if (x < radius || x > w - radius || y < radius || y > h - radius) continue
+      // Leave the place menu, zoom tools and survey readout tappable.
+      if (chart && (y < 78 || (x > w - 70 && y > h - 206) || (x < 190 && y > h - 82))) continue
+      if (pins.some((p) => Math.hypot(x - p.x, y - p.y) < 2 * radius + (chart ? 0 : 2))) continue
+      if (tagged.some(([u, v]) => Math.hypot(x - u, y - v) < clearance)) continue
+      c.beginPath()
+      c.moveTo(a, b)
+      c.lineTo(x, y)
+      stroke(c, line.id === active ? acid : 'white', 1.5)
+      pins.push({ x, y, line, radius })
+      break
+    }
+  }
+  for (const { x, y, line } of pins) {
+    const selected = line.id === active
+    dot(c, x, y, mini ? 9 : 13, selected ? acid : '#0e243c', selected ? '#172d40' : '#d2edff', 2)
+    c.fillStyle = selected ? ink : 'white'
+    c.font = mini ? '700 11px Barlow' : '700 14px Barlow'
+    c.fillText(runNumber(line), x, y + (mini ? 4 : 5))
+    if (air?.completed?.has(line.id)) label(c, '✓', x + radius * 0.6, y - radius * 0.4, acid, mini ? 10 : 14)
+    tagged.push([x, y])
+  }
+  if (air) drops(c, xy, map, sites, mini)
+  return { pins, tagged }
+}
+
 export class Atlas {
   constructor(courses, trails, relief, graphics) {
     this.graphics = graphics
@@ -108,8 +245,8 @@ export class Atlas {
       })),
     )
     this.tracks.sort((a, b) => b.pts.length - a.pts.length)
-    for (const p of this.places.filter((p) => p.type === 'peak').sort((a, b) => a.name.localeCompare(b.name)))
-      $('peaks').append(new Option(p.name, p.name))
+    for (const p of this.places.slice().sort((a, b) => a.name.localeCompare(b.name)))
+      $(p.type === 'peak' ? 'peaks' : 'landmarks').append(new Option(p.name, p.name))
     const profiles = new Set([...$('explore').options].map((o) => +o.value))
     const sections = document.createElement('optgroup')
     sections.label = 'All named NPS trail sections'
@@ -126,6 +263,7 @@ export class Atlas {
     this.distance = null
     const canvas = $('topo'),
       pointers = new Map()
+    let tap
     const local = (e) => {
       const r = canvas.getBoundingClientRect()
       return [e.clientX - r.left, e.clientY - r.top]
@@ -140,20 +278,26 @@ export class Atlas {
     }
     canvas.onpointerdown = (e) => {
       const [x, z] = local(e)
-      const pin = this.pins.find((p) => Math.hypot(p.x - x, p.y - z) < 15)
-      if (pin && this.distance === null) {
+      const pin = this.pins.find((p) => Math.hypot(p.x - x, p.y - z) <= p.radius)
+      if (pin && !this.air && this.distance === null) {
         this.choose(pin.line)
         return
       }
+      tap = this.air && !pointers.size && pin ? { x, z, line: pin.line } : null
       pointers.set(e.pointerId, local(e))
       canvas.setPointerCapture(e.pointerId)
       this.inspect(...local(e))
     }
-    canvas.onpointerup = canvas.onpointercancel = (e) => pointers.delete(e.pointerId)
+    canvas.onpointerup = canvas.onpointercancel = (e) => {
+      pointers.delete(e.pointerId)
+      if (tap && e.type === 'pointerup') this.choose(tap.line)
+      tap = null
+    }
     canvas.onpointermove = (e) => {
       const pos = local(e),
         prev = pointers.get(e.pointerId)
       if (prev) {
+        if (tap && Math.hypot(pos[0] - tap.x, pos[1] - tap.z) > 6) tap = null
         const dist = pointers.size > 1 ? gap() : 0
         pointers.set(e.pointerId, pos)
         if (dist) {
@@ -187,11 +331,19 @@ export class Atlas {
       this.paint()
     }
     $('select').onclick = () => {
-      if (this.distance === null) {
+      if (this.air) {
+        if (this.previewingCourse) this.air.onGuide(this.line.id)
+      } else if (this.distance === null) {
         this.selected = this.line
         this.preview()
       }
       this.close()
+    }
+    $('mapNames').onclick = () => {
+      this.air.names = !this.air.names
+      $('mapNames').setAttribute('aria-pressed', this.air.names)
+      this.air.onNames?.(this.air.names)
+      this.paint()
     }
     $('closeMap').onclick = () => this.close()
     window.addEventListener('resize', () => {
@@ -203,7 +355,7 @@ export class Atlas {
     const l = this.selected,
       v = $('preview')
     $('courseName').textContent = l.name
-    $('courseCount').textContent = 'Course ' + String(l.run).padStart(2, '0') + ' / ' + this.courses.length
+    $('courseCount').textContent = 'Course ' + runNumber(l) + ' / ' + this.courses.length
     $('distance').textContent = l.km + ' km'
     $('drop').textContent = l.drop + ' m'
     v.width = 264
@@ -211,10 +363,27 @@ export class Atlas {
     const { c, xy } = mapContext(v, { ...bounds(l, v.width, v.height), relief: this.relief })
     route(c, xy, l, 6)
   }
-  open(distance = null, closeFn, lateral = 0) {
+  openFlight({ flight, target, completed, onGuide, onClose, names = true, onNames }) {
+    const line = this.courses.find((l) => l.id === target)
+    const { distance, bearing } = flightGuide(flight, target)
+    $('destination').textContent = '◎ ' + runNumber(line) + ' ' + line.name
+    $('bearing').textContent = Math.round(distance).toLocaleString() + ' m · Bearing ' + compass(bearing)
+    $('mapHeading').textContent = 'Nose ' + compass(flight.heading)
+    $('mapTrack').textContent = flight.speed ? 'Track ' + compass(flight.track) : 'Stationary'
+    $('mapNames').setAttribute('aria-pressed', names)
+    this.open({
+      course: line,
+      onClose,
+      air: { flight, target, completed, onGuide, names, onNames },
+    })
+  }
+  open({ course = this.selected, distance = null, lateral = 0, onClose, air = null } = {}) {
+    this.air = air
+    $('atlas').classList.toggle('byAir', !!air)
+    $('landmarks').hidden = $('airNav').hidden = !air
     this.lateral = lateral
     this.distance = distance
-    this.closeFn = closeFn
+    this.closeFn = onClose
     $('atlas').hidden = false
     $('choice').textContent = distance === null ? 'Select course' : 'Back to run'
     $('lineList').replaceChildren(
@@ -224,7 +393,8 @@ export class Atlas {
         b.disabled = distance !== null
         b.innerHTML =
           '<span>' +
-          String(l.run).padStart(2, '0') +
+          runNumber(l) +
+          (air?.completed?.has(l.id) ? '✓' : '') +
           '</span><div><b>' +
           l.name +
           '</b><small>' +
@@ -248,10 +418,11 @@ export class Atlas {
       this.explore()
     }
     $('lineList').append(orbit)
-    this.choose(this.selected, distance === null)
+    this.choose(course, distance === null)
     $('closeMap').focus({ preventScroll: true })
   }
   close() {
+    this.air = null
     this.request?.abort()
     this.is3D = false
     this.survey?.clear()
@@ -274,6 +445,12 @@ export class Atlas {
       el.height = el.clientHeight * 2
     }
     const value = $('explore').value
+    if (this.air) {
+      this.previewingCourse = ['line', 'area', '3d'].includes(value)
+      $('choice').textContent = this.previewingCourse
+        ? 'Guide me here · ' + runNumber(this.line)
+        : 'Back to flight'
+    }
     this.request?.abort()
     this.survey?.clear()
     const request = (this.request = new AbortController())
@@ -407,19 +584,12 @@ export class Atlas {
     stroke(c, '#d4edff25', 1)
     c.beginPath()
     c.rect(0, 0, w, h)
-    for (const ring of this.boundary) {
-      c.moveTo(...xy(...ring[0]))
-      for (const p of ring) c.lineTo(...xy(...p))
-      c.closePath()
-    }
+    outline(c, xy, this.boundary)
     c.fillStyle = '#0013288a'
     c.fill('evenodd')
-    if (wide) {
+    if (wide || this.air) {
       c.beginPath()
-      for (const ring of this.boundary) {
-        c.moveTo(...xy(...ring[0]))
-        for (const p of ring) c.lineTo(...xy(...p))
-      }
+      outline(c, xy, this.boundary)
       stroke(c, '#9cc9d6', 1.3, [6, 3])
     }
     if (this.showTrails)
@@ -436,49 +606,17 @@ export class Atlas {
         stroke(c, wide ? '#bcd9ef77' : '#d2e8faac', wide ? 0.84 : 1.6, [4, 5])
       }
     this.pins = []
-    const tagged = wide ? [] : [xy(l.pts[0].x, l.pts[0].z), xy(l.pts.at(-1).x, l.pts.at(-1).z)]
-    if (wide) {
-      for (const line of this.courses)
-        route(c, xy, line, 2, line.length, line.id === l.id ? acid : '#dcf4ff', false)
+    let tagged = wide ? [] : [xy(l.pts[0].x, l.pts[0].z), xy(l.pts.at(-1).x, l.pts.at(-1).z)]
+    if (wide || this.air) {
       for (const line of this.courses) {
-        const p = line.at(0.5 * line.length),
-          [a, b] = xy(p.x, p.z)
-        const selected = line.id === l.id
-        // Try concentric rings around the projected midpoint. Resolve
-        // dense groups after every zoom, including on narrow touch screens.
-        let x, y
-        for (let j = 0; j < 60; j++) {
-          const angle = line.seed * 2.4 + j * 0.524,
-            radius = 22 + Math.floor(j / 12) * 21
-          x = a + Math.cos(angle) * radius
-          y = b + Math.sin(angle) * radius
-          if (
-            x > 15 &&
-            y > 15 &&
-            x < w - 15 &&
-            y < h - 15 &&
-            !this.pins.some((p) => Math.hypot(x - p.x, y - p.y) < 32)
-          )
-            break
-        }
-        if (x < 0 || x > w || y < 0 || y > h) continue
-        c.beginPath()
-        c.moveTo(a, b)
-        c.lineTo(x, y)
-        stroke(c, selected ? acid : 'white', 1.5)
-        this.pins.push({ x, y, line })
-        tagged.push([x, y])
+        const active = line.id === (this.air?.target ?? l.id)
+        route(c, xy, line, 2, line.length, active ? acid : '#dcf4ff', false)
       }
-      for (const { x, y, line } of this.pins) {
-        const selected = line.id === l.id
-        dot(c, x, y, 13, selected ? acid : '#0e243c', selected ? '#172d40' : '#d2edff', 2)
-        c.fillStyle = selected ? ink : 'white'
-        c.font = '700 14px Barlow'
-        c.fillText(String(line.run).padStart(2, '0'), x, y + 5)
-      }
-    } else {
+    }
+    if (!wide) {
       forks(c, xy, l, 2.6)
-      route(c, xy, l)
+      const color = this.air && this.air.target !== l.id ? '#65efff' : acid
+      route(c, xy, l, 4, l.length, color, !this.air)
       if (l.snow && k > 0.4) {
         for (const t of l.snow.trees) {
           const [a, b] = xy(t.wx, t.wz)
@@ -495,11 +633,13 @@ export class Atlas {
       }
       for (const [index, p] of [l.pts[0], l.pts.at(-1)].entries()) {
         const [a, b] = xy(p.x, p.z)
-        label(c, index ? 'FINISH' : 'START', a, b - 15, acid, 11)
+        label(c, index ? 'FINISH' : this.air ? 'SKI ' + runNumber(l) : 'START', a, b - 15, color, 11)
       }
     }
     if (this.trail) route(c, xy, this.trail, 3.5, this.trail.length, '#63eaff')
+    if (wide || this.air) ({ pins: this.pins, tagged } = coursePins(c, xy, this))
     for (const place of this.places) {
+      if (this.air && !this.air.names && place.name !== $('explore').value) continue
       const [a, b] = xy(...place.xy)
       if (
         a < 0 ||
@@ -512,8 +652,13 @@ export class Atlas {
       )
         continue
       const peak = place.type === 'peak'
-      if (tagged.some(([x, y]) => Math.abs(x - a) < 120 && Math.abs(y - b) < 42)) continue
+      if (
+        (!this.air || place.name !== $('explore').value) &&
+        tagged.some(([x, y]) => Math.abs(x - a) < 120 && Math.abs(y - b) < 42)
+      )
+        continue
       if (peak) label(c, '▲', a, b, '#fff', 14)
+      else if (this.air) label(c, { water: '≈', pass: '◇', point: '●' }[place.type], a, b, '#8eeaff', 15)
       else if (
         place.type !== 'water' &&
         [l.pts[0], l.pts.at(-1)].every((p) => Math.hypot(p.x - place.xy[0], p.z - place.xy[1]) * k > 18)
@@ -582,17 +727,39 @@ export class Atlas {
     const m =
       [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000].find((n) => n * k >= 50) ?? 50000
     c.beginPath()
-    c.moveTo(20, h - 96)
-    c.lineTo(20, h - 90)
-    c.lineTo(20 + m * k, h - 90)
-    c.lineTo(20 + m * k, h - 96)
+    const y = h - (this.air ? 50 : 90)
+    c.moveTo(20, y - 6)
+    c.lineTo(20, y)
+    c.lineTo(20 + m * k, y)
+    c.lineTo(20 + m * k, y - 6)
     stroke(c, 'white', 2)
-    label(c, m >= 1000 ? m / 1000 + ' km' : m + ' m', 20 + (m * k) / 2, h - 100, 'white', 11)
+    label(c, m >= 1000 ? m / 1000 + ' km' : m + ' m', 20 + (m * k) / 2, y - 10, 'white', 11)
     this.profile()
   }
-  follow(distance, lateral = 0, grade = 0) {
-    const l = this.selected,
-      p = location(l, distance, lateral)
+  followFlight(canvas, flight, target, completed) {
+    // Draw in CSS-sized units independently of the canvas backing resolution.
+    const w = 180,
+      h = (w * canvas.height) / canvas.width
+    const k = Math.min(0.044, h / 5200)
+    const { c, xy } = mapContext(canvas, { x: flight.x, z: flight.z, k, relief: this.relief }, w, h)
+    c.beginPath()
+    outline(c, xy, this.boundary)
+    stroke(c, '#9cc9d6', 1.3, [6, 3])
+    const courses = this.courses.filter((line) => {
+      const site = dropFor(line.id)
+      return (
+        Math.hypot(site.x - flight.x, site.z - flight.z) <=
+        Math.hypot(w, h) / (2 * k) + line.length + site.offset
+      )
+    })
+    for (const line of courses)
+      route(c, xy, line, 2, line.length, line.id === target ? acid : '#dcf4ff', false)
+    const air = { flight, target, completed }
+    label(c, 'N', 10, 15)
+    coursePins(c, xy, { w, h, k, courses, air }, true)
+  }
+  follow(l, distance, lateral = 0, grade = 0) {
+    const p = location(l, distance, lateral)
     const { c, xy } = mapContext($('mini'), { ...bounds(l, 380, 266), relief: this.relief })
     forks(c, xy, l, 3)
     route(c, xy, l, 5, l.length, '#deebf7')

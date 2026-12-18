@@ -1,0 +1,194 @@
+import { W, H, clamp, mix } from './terrain.js'
+
+const DEG = Math.PI / 180
+const TILT = 20 * DEG
+const ORDINARY = 70
+const FAST = 200
+const THRUST = 7
+const BOOST = 13
+const BRAKE = 6
+const MARGIN = 12
+
+function fastRamp(speed) {
+  return Math.max(0, speed ** 2 - ORDINARY ** 2) / (2 * BOOST)
+}
+
+// Include two seconds to respond, the fast-to-ordinary ramp, room to
+// counter-tilt to a stop and another 150 m to manoeuvre.
+function brakingRoom(speed) {
+  const ordinary = Math.min(speed, ORDINARY)
+  return fastRamp(speed) + 2 * speed + ordinary ** 2 / (2 * BRAKE) + 150
+}
+
+// Allow a 30 m/s descent, eased in and out at 8 m/s². Fly the last
+// 407 m of braking from 70 to 4 m/s, then leave 40 m for alignment.
+function approachRoom(height) {
+  const descent = (height - 12 + (30 ** 2 + 29 ** 2) / 16) / 30
+  return (Math.max(11, descent) + 2 - 11) * ORDINARY + 407 + 40
+}
+
+function outward(position, velocity, extent) {
+  const room = (velocity > 0 ? extent - position : position) - MARGIN
+  const limit = Math.sqrt(2 * BRAKE * Math.max(0, room))
+  return clamp(velocity, -limit, limit)
+}
+
+// World metres from the NW corner to the skid midpoint, Y up. Heading and
+// track turn clockwise from north. Positive pitch raises the nose and bank
+// lowers the right side, all in radians (YXZ: pitch, -heading, -bank).
+export class Flight {
+  constructor(ground, pose) {
+    this.ground = ground
+    this.restore(pose)
+  }
+  restore({
+    x,
+    y,
+    z,
+    vx = 0,
+    vy = 0,
+    vz = 0,
+    heading = 0,
+    pitch = 0,
+    bank = 0,
+    yawRate = 0,
+    rotor = 0,
+    rotorAngle = 0,
+  }) {
+    Object.assign(this, { x, y, z, vx, vy, vz, heading, pitch, bank, yawRate, rotor, rotorAngle })
+    this.power = rotor * 0.6
+    this.cruising = this.canCruise = this.terrainWarning = this.edgeWarning = false
+  }
+  pose() {
+    const { x, y, z, vx, vy, vz, heading, pitch, bank, yawRate, rotor, rotorAngle } = this
+    return { x, y, z, vx, vy, vz, heading, pitch, bank, yawRate, rotor, rotorAngle }
+  }
+  get speed() {
+    return Math.hypot(this.vx, this.vz)
+  }
+  get track() {
+    return this.speed ? Math.atan2(this.vx, -this.vz) : this.heading
+  }
+  get height() {
+    return this.y - this.ground.height(this.x, this.z)
+  }
+  get altitude() {
+    return this.y
+  }
+  get slowing() {
+    return !this.cruising && this.speed > ORDINARY + 1e-6
+  }
+
+  // Apply the frame's cruise command only once. Sweep contact here, before
+  // the next substep. The callback receives the old pose and unconstrained
+  // aircraft, can apply a ground response, and can return false to stop.
+  update(elapsed, controls, onStep) {
+    const dt = clamp(elapsed, 0, 0.12)
+    const n = Math.ceil(dt * 90)
+    for (let i = 0; i < n; i++) {
+      const before = onStep && this.pose()
+      this.#step(dt / n, controls, i === 0 && !!controls.commands?.includes('cruise'))
+      if (onStep?.(before, this, dt / n) === false) break
+    }
+  }
+
+  #step(dt, { pitch = 0, bank = 0, yaw = 0, lift = 0 }, toggle) {
+    const spin = this.rotor
+    this.rotor = spin + dt / 3
+    if (this.rotor > 1 - 1e-10) this.rotor = 1
+    this.rotorAngle += (spin + this.rotor) * 6 * Math.PI * dt
+    const inputTilt = Math.hypot(pitch, bank)
+    this.power = this.rotor * (0.6 + 0.25 * lift + 0.15 * Math.min(1, inputTilt))
+    if (spin < 1) return
+
+    const response = 1 - Math.exp(-dt / 0.35)
+    const oldPitch = this.pitch,
+      oldBank = this.bank,
+      oldYawRate = this.yawRate
+    this.pitch = mix(oldPitch, -pitch * TILT, response)
+    this.bank = mix(oldBank, bank * TILT, response)
+    this.yawRate = mix(oldYawRate, yaw * 55 * DEG, 1 - Math.exp(-dt / 0.2))
+    const turn = ((this.yawRate + oldYawRate) * dt) / 2
+    const s = Math.sin(this.heading + turn / 2),
+      c = Math.cos(this.heading + turn / 2)
+    this.heading += turn
+
+    // Tilt applies a force in body space. Yaw never rotates world velocity.
+    const forward = -(this.pitch + oldPitch) / (2 * TILT),
+      right = (this.bank + oldBank) / (2 * TILT)
+    const tilt = Math.hypot(forward, right)
+    const ax = (s * forward + c * right) / Math.max(1, tilt)
+    const az = (-c * forward + s * right) / Math.max(1, tilt)
+    const speed = this.speed
+    const fx = speed ? this.vx / speed : s,
+      fz = speed ? this.vz / speed : -c
+    const steering = ((s * pitch + c * bank) * -fz + (-c * pitch + s * bank) * fx) / Math.max(1, inputTilt)
+    this.#checkPath(speed, fx, fz, steering, lift, toggle)
+
+    // Extra thrust is along travel only. On exit bleed off excess speed
+    // without snapping sideways motion to the nose or braking to a hover.
+    const boost = this.cruising ? (BOOST - THRUST) * Math.max(0, ax * fx + az * fz) : 0
+    const drag = Math.min(THRUST, speed * 0.125) * (1 - Math.min(1, tilt))
+    const vx = this.vx + (THRUST * ax + (boost - drag) * fx) * dt
+    const vz = this.vz + (THRUST * az + (boost - drag) * fz) * dt
+    const cap = this.cruising ? FAST : Math.max(ORDINARY, speed - BOOST * dt)
+    const scale = cap / Math.max(cap, Math.hypot(vx, vz))
+    const nextX = outward(this.x, vx * scale, W),
+      nextZ = outward(this.z, vz * scale, H)
+    const nextY = clamp(this.vy * Math.exp(-0.09 * (1 - Math.abs(lift)) * dt) + lift * 8 * dt, -30, 40)
+    this.x = clamp(this.x + ((this.vx + nextX) * dt) / 2, MARGIN, W - MARGIN)
+    this.z = clamp(this.z + ((this.vz + nextZ) * dt) / 2, MARGIN, H - MARGIN)
+    this.y += ((this.vy + nextY) * dt) / 2
+    this.vx = nextX
+    this.vy = nextY
+    this.vz = nextZ
+  }
+
+  #checkPath(speed, fx, fz, steering, lift, toggle) {
+    const { ground } = this
+    const gap = ground.clearance(this.x, this.y, this.z)
+    const descending = lift < 0 || this.vy < -0.1
+    const entering = !this.cruising && !this.slowing && !descending && gap >= 220
+    const ramp = entering ? (FAST ** 2 - speed ** 2) / (2 * BOOST) : 0
+    const peak = entering ? FAST : speed
+    const room = brakingRoom(speed)
+    const look = ramp + brakingRoom(peak)
+    const excess = fastRamp(peak)
+    // Full speed needs 3.34 km to stop at BRAKE. Every park boundary
+    // vertex has more than 9 km of grid beyond it.
+    this.edgeWarning = Math.min(this.x, W - this.x, this.z, H - this.z) < 4000
+    this.terrainWarning = gap < 160 && (this.cruising || this.slowing)
+    let blocked = this.edgeWarning || descending || gap < 160
+    for (const site of ground.sites) {
+      const dx = site.x - this.x,
+        dz = site.z - this.z
+      const along = dx * fx + dz * fz
+      if (along < 0 || Math.abs(dx * fz - dz * fx) > 300) continue
+      const height = this.y - ground.height(site.x, site.z)
+      if (along < Math.max(look, ramp + excess + approachRoom(height))) blocked = true
+    }
+
+    // Test both drift and a sustained steering input. Do not count on the
+    // pilot continuing a climb. Repeat as the track bends, even in slowdown.
+    if (speed > 2 || entering || this.cruising) {
+      const floor = gap >= 160 ? 160 : gap - 5
+      const distance = blocked ? room : look
+      for (let d = 20; d <= distance + 20; d += 20) {
+        const t = Math.min(12, d / Math.max(speed, ORDINARY))
+        const bend = 0.5 * THRUST * steering * t ** 2
+        const x = this.x + fx * d,
+          z = this.z + fz * d
+        const y = this.y + Math.min(0, this.vy) * t
+        const low = (side) =>
+          ground.clearance(clamp(x - fz * side, 0, W), y, clamp(z + fx * side, 0, H)) < floor
+        if (low(0) || low(40) || low(-40) || (Math.abs(bend) > 10 && low(bend))) {
+          this.terrainWarning ||= d <= room + 20
+          blocked = true
+          break
+        }
+      }
+    }
+    this.cruising = !blocked && (this.cruising ? !toggle : entering && toggle)
+    this.canCruise = !this.cruising && entering && !blocked
+  }
+}

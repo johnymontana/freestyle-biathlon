@@ -4,6 +4,20 @@ Original game code • Apache License 2.0
 https://github.com/johnymontana/freestyle-biathlon
 https://www.apache.org/licenses/LICENSE-2.0
 
+Heli-Ski Tour • Original helicopter model and synthesized rotor and turbine effects
+Blender recipe and audio generators distributed with the game source under Apache 2.0.
+https://github.com/johnymontana/freestyle-biathlon/blob/main/scripts/helicopter.py
+https://github.com/johnymontana/freestyle-biathlon/blob/main/scripts/audio/slope.py
+
+Title illustrations • Glacier Rush
+Created with ImageGen. The winter scenes use these landscape references.
+Bearhat Mountain and Hidden Lake • US EPA, Region 8
+https://www.epa.gov/aboutepa/epa-region-8-mountains-and-plains
+Grinnell Point and Swiftcurrent Lake • National Park Service / Frank
+https://www.nps.gov/places/swiftcurrent-lake-trail.htm
+Wild Goose Island and St. Mary Lake • National Park Service
+https://www.nps.gov/places/wild-goose-island-overlook.htm
+
 Glacier Radio • Cold Snap, Lift Off, Night Line
 Original instrumental arrangements, synthesized effects and commentary script for Glacier Rush.
 Synthetic announcer rendered with Kokoro-82M using the am_michael voice and kokoro-onnx.
@@ -40,7 +54,7 @@ https://polyhaven.com/a/dark_rock_02
 Park GIS • National Park Service, Glacier National Park
 GLAC_Trails_2019, GLAC_Boundary_2019, GlacierLakes and GlacierPeaks
 https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/
-These race courses and ranges are fictional. For gameplay only.
+The flight guidance, landing sites, race courses and ranges are fictional. For gameplay only.
 
 Regional mountain scenery • Additional data and modifications
 The source inventory, download links and SHA-256 checksums are in scripts/scenery-sources.json.

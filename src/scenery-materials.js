@@ -13,25 +13,33 @@ function field(data, w, h, depth = 0, format = T.RGBAFormat) {
   return map
 }
 
-function classes(grid, origin, layers) {
+// Flight streams the mask a few rows at a time. Static course scenes fill it at load.
+export function classMap(origin, land, layers = {}) {
   const size = 1024
   const pixels = new Uint8Array(size * size * 4)
   const tile = layers.texture
-  for (let r = 0; r < size; r++) {
-    const z = origin.y + r * 10 + 5
-    for (let c = 0; c < size; c++) {
-      const x = origin.x + c * 10 + 5
-      const type = cover(grid, x, z)
-      const i = r * size + c
-      pixels[i * 4] = Math.round(255 * canopyMask(layers.canopy, x, z, Number(type === 1)))
-      pixels[i * 4 + 1] = type === 3 ? 255 : 0
-      if (tile?.valid?.[i]) {
-        pixels[i * 4 + 2] = tile.bands.roughness[i]
-        pixels[i * 4 + 3] = tile.bands.vegetation[i]
+  const classes = field(pixels, size, size)
+  let row = 0
+  function fill(rows = size) {
+    const end = Math.min(row + rows, size)
+    for (let r = row; r < end; r++) {
+      const z = origin.y + r * 10 + 5
+      for (let c = 0; c < size; c++) {
+        const x = origin.x + c * 10 + 5
+        const type = land(x, z)
+        const i = r * size + c
+        pixels[i * 4] = Math.round(255 * canopyMask(layers.canopy, x, z, Number(type === 1)))
+        pixels[i * 4 + 1] = type === 3 ? 255 : 0
+        if (tile?.valid?.[i]) {
+          pixels[i * 4 + 2] = tile.bands.roughness[i]
+          pixels[i * 4 + 3] = tile.bands.vegetation[i]
+        }
       }
     }
+    row = end
+    return row === size
   }
-  return field(pixels, size, size)
+  return { classes, fill }
 }
 
 function seasons(tile) {
@@ -138,8 +146,10 @@ function closeTexture(windows) {
 
 export function sceneryMaps(grid, { origin, layers = {}, fine }) {
   const bed = layers.stone?.bands
+  const mask = grid && classMap(origin, (x, z) => cover(grid, x, z), layers)
+  mask?.fill()
   const maps = {
-    classes: { value: classes(grid, origin, layers) },
+    classes: { value: mask?.classes ?? null },
     seasons: { value: seasons(layers.winter) },
     families: { value: families(layers.stone) },
     bedding: {

@@ -22,7 +22,7 @@ export const winterGLSL = `
   uniform sampler2D classes,ortho,irradiance,cliffMap,driftMap,slateMap,seasons,shores;
   uniform highp sampler2DArray reliefMap;
   uniform vec4 reliefFrame;
-  uniform float treeLine;
+  uniform float treeLine,coverage;
   float valueNoise(vec2 p){
     return texture2D(seasons,p/512.).r;
   }
@@ -66,7 +66,7 @@ export const winterGLSL = `
 
   // The lee of each stand lies opposite the same fixed sun as the DEM.
   vec3 crowns(vec3 powder,vec2 uv,float forest,float photo,float sky,float sunlit){
-    float shade=texture2D(classes,uv+solar.xz*12./10240.).r*regionWeight(uv);
+    float shade=coverage*texture2D(classes,uv+solar.xz*12./10240.).r*regionWeight(uv);
     float tuft=valueNoise(uv*2430.);
     float snow=smoothstep(.28,.79,photo+.52*(tuft-.5));
     vec3 fir=vec3(.036,.083,.089)*(.49*sky+sunlit*1.45)*(.48+.94*photo);
@@ -77,7 +77,7 @@ export const winterGLSL = `
 
   vec3 naturalSurface(vec3 pos,vec3 norm,vec4 land,vec2 ledge,float illumination){
     vec2 uv=(pos.xz-origin)/10240.;
-    float local=regionWeight(uv);
+    float local=coverage*regionWeight(uv);
     float natural=(1.-ledge.y)*(1.-abs(ledge.x));
     vec3 sight=cameraPosition-pos;
     float dist=length(sight);

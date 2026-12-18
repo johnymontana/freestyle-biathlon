@@ -2,7 +2,7 @@
   "name": "glacier-rush",
   "version": "1.0.0",
   "private": true,
-  "description": "Glacier Rush, a Three.js freestyle skiing and target biathlon game set in Glacier National Park.",
+  "description": "Glacier Rush, a Three.js heli-skiing and freestyle biathlon game set in Glacier National Park.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/johnymontana/freestyle-biathlon#readme",
   "repository": {

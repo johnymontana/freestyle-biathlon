@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { gameAssets, workerSource } from './release.mjs'
+import { checkFlightCues, gameAssets, workerSource } from './release.mjs'
 
 const hash = /-[\w-]{8}(?=\.[a-z0-9]+$)/i
 
@@ -35,6 +35,12 @@ export function checkDist(dir) {
     assert.ok(found, 'Missing or changed game data: ' + file)
   }
 
+  checkFlightCues(
+    assets
+      .filter((name) => name.endsWith('.js'))
+      .map((name) => read('assets/' + name))
+      .join('\n'),
+  )
   const manifest = JSON.parse(read('manifest.webmanifest'))
   assert.equal(manifest.start_url, './')
   assert.equal(manifest.scope, './')

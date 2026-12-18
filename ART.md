@@ -1,14 +1,18 @@
 # Game art
 
-The illustrations and needle textures were made with the built-in ImageGen tool and encoded as WebP. The distant tree atlas was rendered in Three.js. The title illustration and goggle reflection are artistic. In gameplay and the course preview, 3D terrain and mountain silhouettes come from the elevation mosaic. The old panorama supplies the goggle reflection only.
+The illustrations and needle textures were made with the built-in ImageGen tool and encoded as WebP. The distant tree atlas was rendered in Three.js. In gameplay and the course preview, 3D terrain and mountain silhouettes come from the elevation mosaic. The old panorama supplies the goggle reflection only.
 
-## src/assets/art/rush.webp
+## Title screen
 
-Use case: photorealistic-natural
-Asset type: ultra-wide full-bleed title screen background art for a premium original action sports ski video game. Cinematic, stunning photorealistic AAA key art. Produce a 16:9 landscape composition, no typography.
-Scene: Glacier National Park Montana on a brilliant clear winter morning with intricate massive craggy snow-clad peaks like Mount Reynolds, distant atmospheric blue ridges and snow-dusted evergreen forests on a steep fresh powder slope. Luminous deep cobalt blue sky with a few thin wispy white clouds. Left third has darker shaded, blue distant mountains and silhouetted pine trees, smooth negative space. Big glorious sunlit ridgelines receding in the center distance.
-Hero: one adult elite freeride skier-biathlete in a vivid vermilion orange-red technical shell with real fabric folds and seams, black gloves, matte black ski helmet, reflective electric cyan wraparound snow goggles, dark navy pants. Slim black biathlon target rifle securely carried on their back by a snug black harness, barrel pointing up behind the far shoulder. In a powerful low bent-knee carve leaning into the turn, hurtling toward the camera diagonally towards the bottom left. Two ski poles trailing. Two wide sleek black skis, lime yellow tips, cutting explosively through white powder, tips foreshortened in foreground near bottom center. Spectacular sweeping wave of snow crystals suspended in sunlight billowing up behind and around them on the right.
-Composition critical: skier large and close entirely on RIGHT HALF of frame, their helmet at x=72% y=26%, their boots at x=77% y=80%. Full body and skis visible. Low wide-angle camera almost at snow level. Left 45% clear for later type. Dynamic diagonal, striking scale, crisp, real and tactile. Hard warm rim light from high right catches snow spray, luminous cool blue shadows, rich blacks, clean punchy natural colors. Magazine cover quality. No graphic design or lettering at all, no logo, no text, no watermark, no other people, no buildings, no borders.
+Three ImageGen illustrations carry the skier’s vermilion jacket, mirrored goggles and lime ski tips across different parts of Glacier National Park. The skier carves on two parallel skis with a slight rise at the tips. An orange and ivory helicopter flies between the skier and the landmark. The game draws the lettering and controls separately over the darker left side.
+
+| Artwork | Landscape reference |
+| --- | --- |
+| [Bearhat Mountain](src/assets/art/bearhat.webp) above Hidden Lake on a clear day | [US EPA, Region 8](https://www.epa.gov/aboutepa/epa-region-8-mountains-and-plains) |
+| [Grinnell Point](src/assets/art/grinnell.webp) at sunrise over Swiftcurrent Lake | [National Park Service / Frank](https://www.nps.gov/places/swiftcurrent-lake-trail.htm) |
+| [Wild Goose Island](src/assets/art/wild-goose.webp) on St. Mary Lake as a storm clears | [National Park Service](https://www.nps.gov/places/wild-goose-island-overlook.htm) |
+
+The photographs guided the landmark shapes. The winter light, snow, aircraft and skier are illustrative. For the WebP settings, responsive framing and release checks, see [Title artwork](docs/assets.md#title-artwork).
 
 ## src/assets/art/divide.webp
 
@@ -17,6 +21,14 @@ Use case: photorealistic-natural. Photoreal panoramic landscape background plate
 ## src/assets/art/firs.webp (retired)
 
 Use case: photorealistic-natural. Photoreal game asset texture atlas of THREE individual snow laden tall narrow evergreen trees, standing upright in a row side by side, clearly separated by wide gaps, each tree same tall height filling 90% of the canvas height and centered exactly in its own third of the canvas. Landscape 3:2. Transparent alpha background. Full entire trees including pointed treetops and base of trunk, no ground, no shadow or scenery. Mature alpine firs in Montana heavily frosted with snow, naturally varied silhouettes. One airy green spruce with irregular layers of dark alpine green branches dusted in snow, one dense subalpine fir heavily laden with pristine white snow, one tall and elegant natural slightly scraggly pine with clumps of white snow on green-black needles. Strong direct winter morning sunlight from upper right with rich blue shadows within the foliage, realistic, crisp high contrast, great detail. Each tree is completely isolated, no overlapping branches, nothing cut off, no text.
+
+## Mountain helicopter
+
+The orange and ivory [helicopter](src/assets/models/helicopter.glb) is original game art. The [Blender recipe](scripts/helicopter.py) shapes the glazed cabin, seat and controls, anti-glare nose, striped tail, skid gear and ski basket. It uses vertex colours and exports separate main and tail rotors. Follow the [editing guide](docs/blender.md#helicopter) to reproduce the scene and export.
+
+[Three.js](src/helicopter-views.js) turns the blades around the exported pivots and fades them into translucent discs at speed. It draws the moving instruments on a canvas at the panel anchor and places the cockpit camera at the pilot’s eye. Looking down hides the cabin to reveal the actual skid runners. A contact shadow follows the local ground and rotor wash scatters snow near the surface. The [rotor and turbine loops](docs/assets.md#rebuild-the-audio) are original synthesis.
+
+[Flight scenery](src/flight-landscape.js) uses the park elevation grid, winter imagery, lodgepole mesh and tree atlas. The landing shelves, rings and approach guidance are fictional.
 
 ## Skier model and animation
 

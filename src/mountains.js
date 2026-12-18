@@ -7,19 +7,20 @@ import { courseSurface, cornices } from './scenery-geometry.js'
 import { sceneryMaps } from './scenery-materials.js'
 import { winterGLSL } from './winter-shader.js'
 
-function terrainMaterial(course, assets) {
-  const maps = sceneryMaps(course.grid, assets)
+export function terrainMaterial(assets, course) {
+  const maps = sceneryMaps(course?.grid, assets)
   assets.terrain = {
     ...assets.air,
     ...maps,
     fineDetail: { value: !!assets.fine },
-    origin: { value: assets.origin },
-    ortho: { value: assets.photo },
-    irradiance: { value: assets.light },
+    coverage: { value: assets.photo ? 1 : 0 },
+    origin: { value: assets.origin ?? new T.Vector2() },
+    ortho: { value: assets.photo ?? null },
+    irradiance: { value: assets.light ?? null },
     cliffMap: { value: assets.cliff },
     slateMap: { value: assets.slate },
     driftMap: { value: assets.drift },
-    treeLine: { value: course.west ? 2090 : 1830 },
+    treeLine: { value: course?.west === false ? 1830 : 2090 },
   }
   const material = new T.ShaderMaterial({
     uniforms: assets.terrain,
@@ -48,8 +49,7 @@ function terrainMaterial(course, assets) {
   })
   material.defaultAttributeValues.ledge = [0, 0]
   material.addEventListener('dispose', () => {
-    for (const { value } of Object.values(maps)) if (value.isTexture) value.dispose()
-    assets.release()
+    for (const { value } of Object.values(maps)) if (value?.isTexture) value.dispose()
   })
   return material
 }
@@ -62,8 +62,9 @@ export function landscape(scene, course, assets, survey = false) {
   assets.air = airUniforms(course, survey)
   const sky = skyDome(assets.air)
   scene.add(sky)
-  const mat = terrainMaterial(course, assets),
-    surface = courseSurface(course, assets.layers, survey, assets.profile?.scenery < 2),
+  const mat = terrainMaterial(assets, course)
+  mat.addEventListener('dispose', () => assets.release())
+  const surface = courseSurface(course, assets.layers, survey, assets.profile?.scenery < 2),
     grid = course.grid
   const patches = mountainPatches(course)
   const { cells, vertices, heights } = assets.crests ?? {

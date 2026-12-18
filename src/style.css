@@ -46,7 +46,8 @@ button {
     border-color 0.16s,
     transform 0.16s;
 }
-button:focus-visible {
+button:focus-visible,
+.panel > button:focus {
   outline: 3px solid white;
   outline-offset: 4px;
 }
@@ -77,11 +78,31 @@ svg {
 #game {
   overflow: hidden;
 }
+#titleScene[data-art='bearhat'] {
+  --title-art: url(./assets/art/bearhat.webp);
+}
+#titleScene[data-art='grinnell'] {
+  --title-art: url(./assets/art/grinnell.webp);
+  --title-shade: #06152ec9;
+}
+#titleScene[data-art='wild-goose'] {
+  --title-art: url(./assets/art/wild-goose.webp);
+}
 #titleScene {
   background:
-    linear-gradient(90deg, #03162b91, transparent 58%),
-    linear-gradient(0deg, #02112393, transparent 24%),
-    url(./assets/art/rush.webp) 57% center / cover;
+    linear-gradient(90deg, var(--title-shade, #02142ba6), transparent 57%),
+    linear-gradient(0deg, #02112385, transparent 21%),
+    var(--title-art) 53% center / cover;
+}
+/* Keep the helicopter and ski tips in frame on wide landscape displays. */
+@media (min-aspect-ratio: 19/10) {
+  #titleScene {
+    background:
+      linear-gradient(to right, var(--navy) 0 calc(100% - 176dvh), transparent calc(100% - 120dvh)),
+      linear-gradient(0deg, #02112378, transparent 22%),
+      var(--title-art) right center / auto 100% no-repeat,
+      var(--navy);
+  }
 }
 #snow {
   width: 100%;
@@ -584,10 +605,16 @@ h2 {
   border-radius: 7px;
 }
 .mapInfo {
-  overflow: auto;
-  touch-action: pan-y;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   padding: clamp(24px, 2.2vw, 38px);
   border-left: 1px solid #ffffff38;
+}
+.mapDetails {
+  overflow: auto;
+  touch-action: pan-y;
 }
 .mapInfo h2 {
   font-size: 36px;
@@ -986,7 +1013,7 @@ kbd + kbd {
 }
 @media (max-aspect-ratio: 5/4) {
   #titleScene {
-    background-position: 67% center;
+    background-position: 63% center;
   }
   .titleBlock {
     font-size: 13.2vw;
@@ -999,11 +1026,19 @@ kbd + kbd {
     --top: 3.7vh;
   }
   #titleScene {
+    --art-height: min(81dvh, 108vw);
+    --art-top: clamp(0px, calc(24vh - 36vw), 50px);
     background:
-      linear-gradient(0deg, #031529e6, transparent 60%, #00234240),
-      linear-gradient(70deg, #001329b0, transparent 58%),
-      url(./assets/art/rush.webp) 82% top / auto 90% no-repeat,
-      #061628;
+      linear-gradient(
+        to bottom,
+        var(--navy) 0 var(--art-top),
+        transparent calc(var(--art-top) + 8vh),
+        transparent calc(var(--art-height) * 0.68 + var(--art-top)),
+        var(--navy) calc(var(--art-height) + var(--art-top))
+      ),
+      linear-gradient(60deg, #00142bcb, transparent 60%),
+      var(--title-art) 71% var(--art-top) / auto var(--art-height) no-repeat,
+      var(--navy);
   }
   .brand {
     font-size: clamp(14px, 3.3vw, 22px);
@@ -1665,10 +1700,6 @@ kbd + kbd {
   .mapInfo #lineList .line b {
     font-size: 15px;
   }
-  .mapInfo .primary {
-    position: sticky;
-    bottom: 0;
-  }
 }
 #survey,
 #survey canvas {
@@ -1712,10 +1743,63 @@ kbd + kbd {
 #orbit span {
   color: #5ceaff;
 }
-@media (max-height: 580px) and (orientation: landscape) {
-  .mapInfo .primary {
-    position: sticky;
-    bottom: 0;
+#airNav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+#airNav b {
+  color: var(--acid);
+  font: 700 18px var(--head);
+}
+#airNav small {
+  display: block;
+  color: #d4eeff;
+}
+#mapHeading {
+  color: #ffab72;
+}
+#mapTrack {
+  color: #65efff;
+}
+#mapNames {
+  border: 1px solid #ffffff55;
+  border-radius: 8px;
+  padding-inline: 12px;
+}
+#mapNames[aria-pressed='true'] {
+  color: #8eeaff;
+  background: #094060;
+}
+#atlas.byAir :is(.line, .round, #mapNames, #explore, #select) {
+  min-width: 44px;
+  min-height: 44px;
+}
+#atlas.byAir .line[aria-pressed='true'] {
+  border-color: #8eeaff;
+  background: #094060;
+}
+#atlas.byAir .line[aria-pressed='true'] :is(span, b) {
+  color: #8eeaff;
+}
+#atlas.byAir .mapTools {
+  gap: 2px;
+  bottom: 2px;
+  right: 4px;
+}
+#atlas.byAir #readout {
+  left: 4px;
+  bottom: 4px;
+  padding: 4px 6px;
+  font: 10px/1.25 monospace;
+}
+#atlas.byAir #explore {
+  top: 10px;
+}
+@media (max-width: 700px) and (orientation: portrait), (max-aspect-ratio: 4/5) {
+  #atlas.byAir .mapInfo {
+    max-height: 46%;
   }
 }
 
@@ -2110,8 +2194,7 @@ kbd + kbd {
   flex-shrink: 0;
 }
 .mapInfo .primary {
-  position: sticky;
-  bottom: 0;
+  flex-shrink: 0;
   box-shadow: 0 6px 18px #06172f80;
 }
 @media (min-width: 701px) and (min-aspect-ratio: 4/5) {
@@ -2143,5 +2226,106 @@ kbd + kbd {
   }
   .mapInfo #lineList .line small {
     font-size: clamp(7.5px, 2.28vw, 10px);
+  }
+}
+
+#flight {
+  position: absolute;
+  inset: 0;
+}
+.actions #start {
+  min-width: 7em;
+}
+#how b {
+  font-weight: inherit;
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .actions #how {
+    min-width: max(44px, 2.78em);
+  }
+  #how b {
+    display: none;
+  }
+  .actions {
+    gap: 2vw;
+  }
+  .actions button {
+    font-size: min(3.9vw, 5vh, 20px);
+    min-height: 44px;
+  }
+}
+.checkpoint,
+.tourSummary {
+  grid-column: 1/-1;
+  margin-top: 12px;
+  line-height: 1.4;
+  font-size: 15px;
+  color: #c4dcf8;
+}
+.tourSummary div {
+  display: flex;
+  justify-content: space-between;
+  padding-block: 5px;
+  border-top: 1px solid #ffffff29;
+}
+.tourSummary b,
+.landing b {
+  color: var(--acid);
+}
+
+#game:has(#overlay:not([hidden]) .landing) #flight button {
+  display: none;
+}
+#overlay:has(.landing) {
+  place-items: center start;
+  padding: max(12px, var(--safeTop)) max(12px, var(--safeX)) max(12px, var(--safeY));
+  background: none;
+  backdrop-filter: none;
+}
+.panel:has(.landing) {
+  width: min(46vw, 430px);
+  padding: clamp(16px, 3vw, 30px);
+}
+.panel:has(.landing) .eyebrow {
+  font-size: 14px;
+}
+.panel:has(.landing) h2 {
+  font-size: clamp(23px, 3.2vw, 39px);
+  margin-bottom: 10px;
+}
+.panel:has(.landing) button:not(.round) {
+  height: auto;
+  min-height: 46px;
+  padding: 9px;
+  font-size: clamp(17px, 2.1vw, 21px);
+}
+.panel:has(.landing) button span {
+  display: block;
+  font-size: inherit;
+}
+.panel:has(.landing) button small {
+  margin-top: 4px;
+  letter-spacing: 0.08em;
+}
+.panel:has(.landing) button svg {
+  display: none;
+}
+@media (orientation: portrait) {
+  #overlay:has(.landing) {
+    place-items: end center;
+  }
+  .panel:has(.landing) {
+    width: min(100%, 430px);
+    max-height: 52dvh;
+  }
+}
+@media (max-height: 680px) {
+  .panel:has(.landing) button:not(.round) {
+    margin-top: 8px;
+    padding-block: 6px;
+  }
+  .panel:has(.landing) {
+    padding: 12px;
+    font-size: 14px;
   }
 }

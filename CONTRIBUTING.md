@@ -18,6 +18,8 @@ pnpm build
 pnpm offline
 ```
 
+For the [helicopter](docs/blender.md#helicopter), keep the exported anchors aligned with the contact model. Check the rotors in chase view, instruments in the cockpit and skids in the downward view.
+
 For changes to the skier or equipment, follow the [Blender editing guide](docs/blender.md). Include the generator changes and regenerated GLB together. Keep working `.blend` files local. Use `/scripts/skier.html` on the dev server to compare the same pose and camera angle before and after the change.
 
 For wildlife and vegetation, see [editing Blender libraries](docs/blender.md#wildlife-and-forest). Use `/scripts/nature.html` to check variants, motion and both tree detail levels. Check the pause menu’s wildlife and forest guides in a real run.
@@ -26,10 +28,11 @@ For wildlife and vegetation, see [editing Blender libraries](docs/blender.md#wil
 
 Try the affected feature on the relevant courses. A short regression pass covers these cases.
 
+- Start a new Heli-Ski Tour at West Glacier. Check the flight map, land at Hidden Lake Overlook and choose either course. Finish, fly from the pickup and resume from the last marked stop. Check that Quick Run leaves the saved tour intact.
 - On Logan Pass, charge the first ramp, link tricks, land and take a forest fork. Reach a target range and check hits and misses.
 - On Rising Wolf, carve across the moguls. Press I, loop a highlight, switch cameras and return to the same point in the race.
 - Open the map, scout a course and check the elevation profile. For UI changes, check touch controls and a narrow screen.
-- For asset or packaging changes, try `pnpm preview` and open `Glacier-Rush.html` directly offline. Check the browser console for asset failures.
+- For asset or packaging changes, try `pnpm preview` and open `Glacier-Rush.html` directly offline. Return to the main menu from flight and skiing. Check that the title image changes, the course stays selected and the browser reports no asset failures. For artwork changes, compare the same scene in portrait and landscape.
 
 ## Open a pull request
 

@@ -35,42 +35,58 @@ async function texture(name, tile = false) {
   return map
 }
 let scans
-export async function materials(course, profile, signal) {
-  signal?.throwIfAborted()
-  const name = course.region
+export async function surfaceScans() {
   scans ??= Promise.all(['snow', 'drift', 'cliff', 'slate'].map((k) => texture(k, true))).catch((e) => {
     scans = null
     throw e
   })
-  const fine = profile.scenery === 2
-  const [[snow, drift, cliff, slate], photo, light, crests, layers] = await Promise.all([
-    scans,
-    texture(name),
-    texture(name + '-light'),
-    loadCrests(course.id, !fine, signal),
-    loadLayers(name, profile, signal),
-  ])
+  const [snow, drift, cliff, slate] = await scans
+  return { snow, drift, cliff, slate }
+}
+
+export async function regionImages(name) {
+  const [photo, light] = await Promise.allSettled([texture(name), texture(name + '-light')])
+  function release() {
+    photo.value?.dispose()
+    light.value?.dispose()
+  }
+  if (photo.status === 'rejected' || light.status === 'rejected') {
+    release()
+    throw photo.reason ?? light.reason
+  }
   const [u, v] = regions[name]
+  return { photo: photo.value, light: light.value, origin: new T.Vector2(u - 5120, v - 5120), release }
+}
+
+export async function materials(course, profile, signal) {
+  signal?.throwIfAborted()
+  const fine = profile.scenery === 2
+  const [shared, images, crests, layers] = await Promise.allSettled([
+    surfaceScans(),
+    regionImages(course.region),
+    loadCrests(course.id, !fine, signal),
+    loadLayers(course.region, profile, signal),
+  ])
+  const failed = [shared, images, crests, layers].find((r) => r.status === 'rejected')
+  if (failed) {
+    images.value?.release()
+    if (layers.value) releaseLayers(layers.value)
+    throw failed.reason
+  }
   let released = false
   return {
-    crests,
+    ...shared.value,
+    ...images.value,
+    crests: crests.value,
     profile,
-    layers,
+    layers: layers.value,
     fine,
-    snow,
-    drift,
-    cliff,
-    slate,
-    photo,
-    light,
-    origin: new T.Vector2(u - 5120, v - 5120),
-    releaseLayers: () => releaseLayers(layers),
+    releaseLayers: () => releaseLayers(layers.value),
     release() {
       if (released) return
       released = true
-      releaseLayers(layers)
-      photo.dispose()
-      light.dispose()
+      releaseLayers(layers.value)
+      images.value.release()
     },
   }
 }

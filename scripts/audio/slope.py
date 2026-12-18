@@ -1,4 +1,4 @@
-"""Ski foley, aerodynamic rushes and range sounds for the Web Audio sampler."""
+"""Ski foley, helicopter loops and range sounds for the Web Audio sampler."""
 import numpy as np
 from numpy import sin, exp, pi
 from render import band, rms, sprite
@@ -100,4 +100,20 @@ hit("shot", shot)
 hit("steel", .41*sum(sin(2*pi*f*t)*exp(-t*d) for f, d in
     [(722, 13), (1514, 6), (2366, 15), (3090, 17)]) + .6*noise(t, 1400, 5950)*exp(-65*t))
 
+# Three blade passes per revolution, with a stronger slap on the first.
+def rotor(t):
+    phase = 2*pi*6*t + .04*sin(2*pi*t)
+    chop = ((1 + np.cos(3*phase)) / 2)**5 * (1 + .38*np.cos(phase))
+    thump = .81*sin(9*phase) + .59*sin(12*phase) + noise(t, 62, 230)
+    return (chop + .12)*thump + .43*chop*noise(t, 250, 1400)
+
+
+def turbine(t):
+    shaft = 2*pi*465*t + .55*sin(2*pi*3*t)
+    whine = .36*sin(shaft) + .18*sin(2*shaft) + .09*sin(5*shaft)
+    return whine + .68*noise(t, 175, 740) + .44*noise(t, 1050, 4900)
+
+
+bed("rotor", rotor)
+bed("turbine", turbine)
 sprite("slope", bank, SR, 128)

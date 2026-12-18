@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { gunzipSync } from 'node:zlib'
 import { courseFromSearch, nextCourse, personalBest, validateCourses } from '../src/course-identity.js'
 import { lines, makeCourse } from '../src/geo.js'
-import { unpack } from '../src/terrain.js'
+import { grid } from './grid.js'
+import { store } from './storage.js'
 
 // This fixture preserves the original numeric links and storage slots independently
 // of menu order and future courses. Its order is part of the compatibility test.
@@ -25,17 +24,7 @@ const published = [
 ]
 const reordered = [{ id: 'new-course', run: 99 }, ...lines.toReversed()]
 
-function store(values = {}) {
-  const data = new Map(Object.entries(values))
-  return {
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => data.set(key, String(value)),
-  }
-}
-
 test('published course links, old score slots and landscape seeds survive a new menu order', () => {
-  const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
-  const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
   const storage = store()
   for (const [slot] of published.entries()) storage.setItem('rush.best.' + slot, 1000 + slot)
   for (const [slot, [id, region, west]] of published.entries()) {

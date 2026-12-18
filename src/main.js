@@ -2,9 +2,10 @@ import { ReplayTape } from './replay.js'
 import { ReplayView } from './replay-ui.js'
 import { bindings, moves, landingWindow } from './freestyle.js'
 import './style.css'
+import { nextTitleArt } from './title-art.js'
 import { Graphics } from './graphics.js'
 import { createMonitor } from './performance.js'
-import { Controls, padState, readPad, nextFeature } from './controls.js'
+import { Controls, padState, panelControls, readPad, nextFeature } from './controls.js'
 import { createTouch } from './touch.js'
 import { preferences, setup, mobile } from './settings.js'
 import './performance.css'
@@ -58,7 +59,17 @@ import {
   Video,
   ChevronDown,
 } from 'lucide'
-import { Atlas } from './atlas.js'
+import { Scene } from 'three'
+import { Atlas, flightGuide, runNumber } from './atlas.js'
+import { Tour } from './tour-records.js'
+import { flightGround } from './flight-ground.js'
+import { flightAssets } from './scene-assets.js'
+import { flightLandscape } from './flight-landscape.js'
+import { Flight } from './flight-motion.js'
+import { Touchdown } from './touchdown.js'
+import { helicopterViews } from './helicopter-views.js'
+import { createFlightControls } from './flight-controls.js'
+import { flightGuidance } from './flight-guidance.js'
 import { Race, time } from './race.js'
 import { Sound, tracks } from './audio.js'
 import { forecasts } from './weather.js'
@@ -117,11 +128,18 @@ const set = (id, str) => {
   if ($(id).textContent !== str) $(id).textContent = str
 }
 const hideMenu = () => show('overlay', false)
+function showTitle() {
+  const title = $('titleScene')
+  title.dataset.art = nextTitleArt(title.dataset.art)
+  title.hidden = false
+}
+showTitle()
 refreshIcons()
 const sound = new Sound(),
   keys = new Controls()
 let tape, replay
 let world,
+  grid,
   race,
   atlas,
   paused = false,
@@ -155,6 +173,7 @@ const settings = setup(options, touch, graphics, (detail) => world?.setQuality(d
 function resetInput() {
   keys.clear()
   touch.clear()
+  pilot.reset()
 }
 
 const worldModule = import('./world.js')
@@ -165,7 +184,7 @@ const ready = Promise.all([
   fetch(trailsUrl).then((r) => r.json()),
 ])
   .then(([terrain, trails]) => {
-    const grid = unpack(terrain)
+    grid = unpack(terrain)
     atlas = new Atlas(
       lines.map(({ id }) => makeCourse(grid, id)),
       trails,
@@ -379,6 +398,13 @@ $('how').onclick = () => {
   const touch = mobile()
   const tips = [
     [
+      'navigation-2',
+      'Heli-Ski Tour',
+      touch
+        ? 'Lift and turn with one stick. Pitch and bank with the other. Tap the map to pick a run. Use Camera to look down and settle inside a ring.'
+        : 'W / S change lift, A / D turn, arrows pitch and bank. Use M to choose a run, Shift for cruise and C to change views. Settle inside a start ring to ski.',
+    ],
+    [
       'mountain-snow',
       'Carve through gates',
       touch
@@ -429,7 +455,8 @@ $('how').onclick = () => {
         )
         .join(''),
     [
-      ['Start run', start],
+      ['Heli-Ski Tour', tourMenu],
+      ['Quick Run', quickRun],
 
       ['Game settings', settings.open],
     ],
@@ -448,13 +475,86 @@ function notify(msg, fx) {
   noticeUntil = clock + 1.1
   $('event').classList.toggle('bad', fx === 'miss')
 }
-async function start() {
+let air
+const tour = new Tour()
+const pilot = createFlightControls()
+const nav = document.querySelector('#game > nav')
+function checkpoint() {
+  return (
+    '<p class="checkpoint">' +
+    tour.completed.size +
+    ' / ' +
+    lines.length +
+    ' runs · Continue tour returns to ' +
+    tour.checkpoint.name +
+    ', your last marked stop.' +
+    (tour.sessionOnly ? ' Progress lasts until this tab closes.' : '') +
+    '</p>'
+  )
+}
+function tourMenu() {
+  panel(
+    'Glacier National Park',
+    'Heli-Ski Tour',
+    '<p>Fly from West Glacier to any of the 13 runs. Land inside a start ring to ski the line.</p>' +
+      (tour.saved ? checkpoint() : ''),
+    [...(tour.saved ? [['Continue tour', board]] : []), ['New tour', newTour]],
+    hideMenu,
+  )
+}
+function newTour() {
+  const begin = () => loadScene('new')
+  if (!tour.saved || tour.complete) return begin()
+  panel(
+    'Heli-Ski Tour',
+    'Replace tour?',
+    '<p>Starting over clears your unfinished tour. Your landing and skiing bests stay with you.</p>' +
+      checkpoint(),
+    [
+      ['Continue tour', board],
+      ['Replace tour', begin],
+    ],
+    tourMenu,
+  )
+}
+$('tour').onclick = tourMenu
+function titleAction() {
+  if (new URLSearchParams(location.search).has('run')) quickRun()
+  else tourMenu()
+}
+
+function board() {
+  return loadScene('resume')
+}
+function quickRun() {
+  return loadScene('ski')
+}
+function restart() {
+  return loadScene('ski', race.course)
+}
+function releaseFlight() {
+  if (!air) return
+  pilot.dispose()
+  air.hud?.dispose()
+  air.views?.dispose()
+  air.park?.dispose()
+  air = null
+  show('flight', false)
+  nav.hidden = false
+}
+
+async function loadScene(mode, course) {
   if (loading) return
   loading = true
   resetInput()
   sound.mix('menu')
   sound.play()
-  panel('Glacier National Park', 'Loading terrain', '', [])
+  releaseFlight()
+  race = tape = null
+  show('watchReplay', false)
+  show('hud', false)
+  show('pause', false)
+  panel('Glacier National Park', mode === 'ski' ? 'Loading terrain' : 'Boarding', '', [])
   try {
     await ready
     if (!atlas) return
@@ -463,36 +563,15 @@ async function start() {
     graphics.configure(options.quality, options.adaptive)
     if (!world) world = new World($('view'), atlas.places, graphics.detail)
     else world.setQuality(graphics.detail)
-    race = new Race(atlas.selected, notify)
-    tape = new ReplayTape(race)
-    show('watchReplay', false)
     show('view')
-    await world.load(race)
-    sound.begin()
-    set('routeName', race.course.name)
-    document
-      .querySelectorAll('#progress b')
-      .forEach((b, i) => (b.style.left = (100 * race.course.ranges[i]) / race.course.length + '%'))
-    set('best', 'Best ' + personalBest(race.course).toLocaleString('en-US'))
-    set('event', '')
-    set('notice', '')
-    set('count', '3')
-    paused = false
+    if (mode === 'ski') await startSki(course ?? atlas.selected)
+    else await startFlight(mode === 'new')
     show('titleScene', false)
-    show('hud')
-    show('pause')
-    settings.layout()
-    touch.calibrate()
-    hideMenu()
-    show('fullscreen', !mobile() && document.fullscreenEnabled)
-    aim.x = innerWidth / 2
-    aim.y = innerHeight / 2
-    frame = 0
-    hudDelta = 0
-    last = performance.now()
+    resume()
+    if (air && tour.choices.length) offerRuns()
   } catch (e) {
     console.error(e)
-    race = null
+    menu()
     errorMenu(
       'Glacier Rush needs WebGL 2 and the bundled terrain and art. Check hardware acceleration and reload.',
     )
@@ -500,8 +579,155 @@ async function start() {
     loading = false
   }
 }
-$('start').onclick = start
+
+async function startFlight(fresh) {
+  world.dispose()
+  const ground = flightGround(grid)
+  const scene = new Scene()
+  air = { scene, camera: world.camera.clone(), names: true, elapsed: 0 }
+  const assets = await flightAssets()
+  air.park = flightLandscape(scene, ground, assets)
+  air.views = helicopterViews(scene, assets.helicopter, { height: air.park.height, land: ground.land })
+  air.hud = flightGuidance($('flight'), atlas, air.park)
+  pilot.mount($('flight'), options, air.hud)
+  const site = fresh ? tour.start() : tour.resume()
+  const { x, z } = site
+  air.flight = new Flight(ground, {
+    x,
+    z,
+    y: ground.height(x, z),
+    heading: flightGuide(site, tour.objective).bearing,
+  })
+  air.contact = new Touchdown(air.flight)
+  air.lesson = site.role === 'base' ? 0 : null
+  nav.hidden = true
+  show('flight')
+  drawFlight()
+}
+$('setup').addEventListener('close', () => {
+  if (air?.hud) pilot.mount($('flight'), options, air.hud)
+})
+
+function lesson(dt) {
+  const { flight, contact } = air
+  const touch = mobile()
+  const sticks = touch || readPad()
+  if (contact.parked)
+    return touch ? 'Push Lift up to take off' : sticks ? 'Left stick up · Lift off' : 'Hold W to lift off'
+  if (air.lesson === null) return
+  air.lesson += dt
+  const left = touch && options.swap ? 'Right' : 'Left'
+  const right = left === 'Left' ? 'Right' : 'Left'
+  if (air.lesson < 5) return sticks ? left + ' stick sideways · Turn' : 'A / D · Turn the nose'
+  if (air.lesson < 10) return sticks ? right + ' stick forward · Speed up' : '↑ / ↓ · Speed up or brake'
+  if (air.lesson < 15) return sticks ? right + ' stick sideways · Bank' : '← / → · Bank'
+  if (air.lesson < 20) return sticks ? left + ' stick down · Descend' : 'S · Descend'
+  if (air.lesson < 25) return touch ? 'Tap the map to pick a run' : sticks ? 'View · Map' : 'M · Map'
+  if (air.lesson < 30 && !touch) return sticks ? 'Y · Change view' : 'C · Change view'
+  if (flight.canCruise) return touch ? 'Tap Cruise' : sticks ? 'B · Cruise' : 'Shift · Cruise'
+}
+
+function drawFlight(event) {
+  const { flight, contact, scene, views, park, hud, names, elapsed, drop } = air
+  const { camera } = air
+  camera.aspect = world.camera.aspect
+  park.update(flight, graphics.detail, tour.objective, elapsed)
+  hud.draw(camera, views, contact, {
+    target: tour.objective,
+    completed: tour.completed,
+    names,
+    event,
+    dt: elapsed,
+    lesson: lesson(elapsed),
+    drop,
+  })
+  park.sky.position.copy(camera.position)
+  world.renderer.render(scene, camera)
+  air.elapsed = 0
+}
+
+function updateFlight(ts, dt, delta) {
+  const controls = pilot.frame()
+  const { commands } = controls
+  if (commands.includes('pause')) return pause()
+  if (commands.includes('map')) return openMap()
+  if (commands.includes('camera')) air.views.cycle()
+  if (commands.includes('names')) air.names = !air.names
+  const event = air.contact.update(dt, controls)
+  const arrival = tour.contact(event)
+  if (event?.type === 'impact') resetInput()
+  air.elapsed += dt
+  if (graphics.sample(delta)) world.setQuality(graphics.detail)
+  if (arrival) return offerRuns(arrival)
+  if (graphics.due(ts) || event) {
+    const { rotor, power, speed } = air.flight
+    sound.flight({ rotor, power, speed, view: air.views.view })
+    drawFlight(event)
+  }
+}
+
+function offerRuns(arrival) {
+  freeze()
+  const courses = atlas.courses
+    .filter((l) => tour.choices.includes(l.id))
+    .sort((a, b) => Number(b.id === tour.objective) - Number(a.id === tour.objective))
+  const choices = courses.map((l) => {
+    const level = l.level + (l.difficulty ? ' · ' + l.difficulty + '/6' : '')
+    return [`Ski ${runNumber(l)} ${l.name}<small>${level} · ${l.drop} m ↓</small>`, () => loadScene('ski', l)]
+  })
+  panel(
+    arrival ? 'Landing · ' + arrival.grade + ' · ' + arrival.points + ' / 100' : 'Tour resumed',
+    tour.checkpoint.name,
+    '<div class="landing">' +
+      (arrival
+        ? '<b>' + arrival.tip + '</b> · Previous best ' + (arrival.previous ?? '—')
+        : 'Landing best · ' + (tour.best(tour.checkpoint.id) ?? '—')) +
+      '</div>',
+    [
+      ...choices,
+      [
+        'Take off',
+        () => {
+          tour.takeOff()
+          air.drop = null
+          resume()
+        },
+      ],
+    ],
+  )
+  air.views.view = 'chase'
+  air.drop = courses[0]
+  drawFlight()
+}
+
+async function startSki(course) {
+  race = new Race(course, notify)
+  if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
+  tape = new ReplayTape(race)
+  await world.load(race)
+  sound.begin()
+  set('routeName', race.course.name)
+  document
+    .querySelectorAll('#progress b')
+    .forEach((b, i) => (b.style.left = (100 * race.course.ranges[i]) / race.course.length + '%'))
+  set('best', 'Best ' + personalBest(race.course).toLocaleString('en-US'))
+  set('event', '')
+  set('notice', '')
+  set('count', '3')
+  show('hud')
+  show('pause')
+  settings.layout()
+  touch.calibrate()
+  show('fullscreen', !mobile() && document.fullscreenEnabled)
+  aim.x = innerWidth / 2
+  aim.y = innerHeight / 2
+  frame = 0
+  hudDelta = 0
+}
+$('start').onclick = quickRun
 function menu() {
+  releaseFlight()
+  if (tour.active) tour.exit()
   paused = false
   race = tape = null
   show('watchReplay', false)
@@ -512,9 +738,15 @@ function menu() {
   show('hud', false)
   show('pause', false)
   show('fullscreen', document.fullscreenEnabled)
-  show('titleScene')
+  showTitle()
   hideMenu()
 }
+function freeze() {
+  paused = true
+  resetInput()
+  sound.mix('pause')
+}
+
 function resume() {
   paused = false
   graphics.reset()
@@ -527,12 +759,9 @@ function openReplay() {
   const fromMenu = paused
   const finished = race.phase === 'done'
   tape.record(race, 0, world, true)
-  paused = true
-  resetInput()
-  sound.mix('pause')
+  freeze()
   hideMenu()
   show('hud', false)
-  const nav = document.querySelector('#game > nav')
   nav.hidden = true
   monitor.hide()
   replayDelta = 0
@@ -555,14 +784,26 @@ function openReplay() {
 $('watchReplay').onclick = openReplay
 
 function pause() {
-  if (!race || race.phase === 'done' || loading) return
-  paused = true
-  resetInput()
-  sound.mix('pause')
+  if (loading || (!race && !air) || race?.phase === 'done') return
+  freeze()
+  if (air)
+    return panel(
+      'Heli-Ski Tour',
+      'Paused',
+      checkpoint(),
+      [
+        ['Resume', resume],
+        ['Flight map', openMap],
+        ['Game settings', settings.open],
+        ['Sound mix', openMixer],
+        ['Main menu', menu],
+      ],
+      resume,
+    )
   panel(
     race.course.name,
     'Paused',
-    '',
+    tour.active ? checkpoint() : '',
     [
       ['Resume', resume],
       ...(tape?.duration ? [['Instant replay', openReplay]] : []),
@@ -572,7 +813,7 @@ function pause() {
       ['Wildlife guide', () => browseGuide(0, true)],
       ['Forest guide', () => browseGuide(0)],
       ['Sound mix', openMixer],
-      ['Restart run', start],
+      ['Restart run', restart],
       ['Main menu', menu],
     ],
     resume,
@@ -725,12 +966,20 @@ $('previousTree').onclick = () => browseGuide(-1)
 $('nextTree').onclick = () => browseGuide(1)
 $('guideExit').onclick = exitGuide
 function openMap() {
-  if (!race || !$('atlas').hidden) return
-  const was = paused
-  paused = true
-  resetInput()
-  sound.mix('pause')
-  atlas.open(race.d, was ? pause : resume, race.lateral)
+  if ((!race && !air) || !$('atlas').hidden) return
+  const onClose = paused ? pause : resume
+  freeze()
+  if (air)
+    atlas.openFlight({
+      flight: air.flight,
+      target: tour.objective,
+      completed: tour.completed,
+      onGuide: (id) => tour.target(id),
+      onClose,
+      names: air.names,
+      onNames: (value) => (air.names = value),
+    })
+  else atlas.open({ course: race.course, distance: race.d, lateral: race.lateral, onClose })
 }
 $('pause').onclick = pause
 $('navmap').onclick = openMap
@@ -755,23 +1004,41 @@ function results() {
     ...(race.contact ? [['Tree strikes', race.treeHits]] : []),
     ['Time bonus', '+' + race.bonus],
   ]
+  function nextRun() {
+    atlas.selected = nextCourse(atlas.courses, race.course)
+    atlas.preview()
+    quickRun()
+  }
+  const complete = tour.active && tour.complete
+  const summary = complete
+    ? '<div class="tourSummary">' +
+      lines
+        .map((l) => {
+          const { points, grade } = tour.completed.get(l.id)
+          return '<div>' + runNumber(l) + ' ' + l.name + '<b>' + grade + ' · ' + points + '</b></div>'
+        })
+        .join('') +
+      '</div>'
+    : ''
   panel(
     race.course.name + ' · ' + race.course.km + ' km',
-    race.score > prev ? 'New best!' : 'Run complete',
+    complete ? 'Tour complete' : race.score > prev ? 'New best!' : 'Run complete',
     '<div class="result">' +
       items.map(([label, n]) => '<div><small>' + label + '</small><b>' + n + '</b></div>').join('') +
-      '</div>',
+      '</div>' +
+      (tour.active ? checkpoint() : '') +
+      summary,
     [
       ['Watch replay', openReplay],
-      ['Run again', start],
-      [
-        'Next course',
-        () => {
-          atlas.selected = nextCourse(atlas.courses, race.course)
-          atlas.preview()
-          start()
-        },
-      ],
+      ['Run again', restart],
+      ...(complete
+        ? [
+            ['Keep flying', board],
+            ['New tour', newTour],
+          ]
+        : tour.active
+          ? [['Fly to next run', board]]
+          : [['Next course', nextRun]]),
       ['Main menu', menu],
     ],
   )
@@ -803,7 +1070,18 @@ function press(code) {
   if (bindings[code]) race.trick(bindings[code])
 }
 window.addEventListener('keydown', (e) => {
-  if ($('setup').open) return
+  if ($('setup').open || loading) return
+  if (air) {
+    if (!paused) pilot.keydown(e)
+    else if (!e.repeat && !$('atlas').hidden) {
+      if (e.code === 'Escape' || e.code === 'KeyM') atlas.close()
+      else if (e.code === 'KeyN') $('mapNames').click()
+    } else if (!e.repeat && !air.drop && (e.code === 'Escape' || e.code === 'KeyP')) {
+      if ($('mixMute')) pause()
+      else resume()
+    }
+    return
+  }
   if (
     e.code === 'KeyG' &&
     !e.repeat &&
@@ -864,7 +1142,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (loading || !$('atlas').hidden || paused) return
   if (!race) {
-    if (e.code === 'Enter' && $('overlay').hidden && document.activeElement === document.body) start()
+    if (e.code === 'Enter' && $('overlay').hidden && document.activeElement === document.body) titleAction()
     return
   }
   if (['Space', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.code)) e.preventDefault()
@@ -873,7 +1151,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyP') pause()
   else press(e.code)
 })
-window.addEventListener('keyup', (e) => keys.keyboard.delete(e.code))
+window.addEventListener('keyup', (e) => (air ? pilot.keyup(e) : keys.keyboard.delete(e.code)))
 window.addEventListener('blur', () => {
   resetInput()
   if (replay) replay.playing = false
@@ -897,6 +1175,7 @@ window.addEventListener('resize', () => {
   touch.clear()
   touch.calibrate()
   world?.resize()
+  if (air?.drop) drawFlight()
   if (replay) return replay.resize()
   if (race && !loading && guideIndex === null && !weatherView) {
     world.render(clock)
@@ -1048,7 +1327,7 @@ function drawHUD(dt) {
     set('speed', String(Math.round((r.air?.forward ?? r.speed) * 3.6)))
     styleHUD(r)
     if (frame % 6 === 0) {
-      atlas.follow(r.d, r.lateral, r.grade)
+      atlas.follow(r.course, r.d, r.lateral, r.grade)
       if (mobile()) set('nextFeature', nextFeature(r))
     }
   }
@@ -1058,26 +1337,23 @@ let padTurn = 0,
   previous = new Set()
 function controller(dt) {
   padTurn = 0
-  const pad = readPad()
+  const pad = pilot.filterPad()
   if (!pad) {
     keys.buttons.clear()
     previous.clear()
     return
   }
   const range = !replay && race?.phase === 'range'
-  const state = padState(pad, range)
+  const menuOpen = !$('overlay').hidden
+  const state = padState(pad, range, menuOpen)
   const old = previous
   previous = state.held
   const pressed = (code) => state.held.has(code) && !old.has(code)
-  if (
-    loading ||
-    document.hidden ||
-    $('setup').open ||
-    !$('atlas').hidden ||
-    weatherView ||
-    guideIndex !== null
-  )
+  if (loading || document.hidden || $('setup').open || weatherView || guideIndex !== null) return
+  if (!$('atlas').hidden) {
+    if (air && pressed('KeyI')) atlas.close()
     return
+  }
   if (replay) {
     if (pressed('KeyI') || pressed('ShiftLeft')) $('replayExit').click()
     else if (pressed('Space')) replay.toggle()
@@ -1086,23 +1362,21 @@ function controller(dt) {
     else if (pressed('KeyF')) replay.step(-1)
     return
   }
-  if (!race) {
-    if (pressed('Space') && $('overlay').hidden) start()
-    return
-  }
-  if (pressed('KeyP') && race.phase !== 'done') {
+  if (pressed('KeyP') && (race ? race.phase !== 'done' : air && !air.drop)) {
     if (paused) resume()
     else pause()
     return
   }
-  if (pressed('KeyI')) {
+  if (race && pressed('KeyI')) {
     openReplay()
     return
   }
-  if (paused) {
-    if (pressed('Space')) $('panel').querySelector('.primary')?.click()
+  if (menuOpen) return panelControls($('panel'), pressed)
+  if (!race) {
+    if (pressed('Space')) titleAction()
     return
   }
+  if (paused) return
   if (range && (state.x || state.y)) {
     aim.touch = false
     aim.x = clamp(aim.x + state.x * innerWidth * dt * 0.64, 0, innerWidth)
@@ -1125,7 +1399,7 @@ function tick(ts) {
   const delta = (ts - last) * 0.001
   const dt = clamp(delta, 0, 0.12)
   last = ts
-  controller(dt)
+  if (!air || paused) controller(dt)
   const measuring =
     options.monitor && !document.hidden && (replay ? replay.playing : race && !paused && !loading)
   if (!measuring) monitor.hide()
@@ -1140,7 +1414,9 @@ function tick(ts) {
     return
   }
   clock += dt
-  if (!race) {
+  if (air) {
+    if (!paused && !loading) updateFlight(ts, dt, delta)
+  } else if (!race) {
     if (graphics.due(ts)) flurry()
   } else if (weatherView) world.showWeather(clock, weatherView)
   else if (animalView) {
@@ -1173,7 +1449,10 @@ function tick(ts) {
       hudDelta = 0
       frame++
     }
-    if (race.phase === 'done') results()
+    if (race.phase === 'done') {
+      if (tour.active) tour.finish(race)
+      results()
+    }
   }
   requestAnimationFrame(tick)
 }

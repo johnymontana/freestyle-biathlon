@@ -31,7 +31,7 @@ export function assist(point, discs, hits) {
 }
 
 const padTricks = ['spin', 'flip', 'cork', 'grab', 'front', 'daffy', 'rodeo', 'cross']
-export function padState(pad, range) {
+export function padState(pad, range, menu = false) {
   const held = new Set()
   const down = (i) => !!pad.buttons[i]?.pressed
   const add = (index, key) => {
@@ -40,7 +40,10 @@ export function padState(pad, range) {
   add(9, 'KeyP')
   add(8, 'KeyI')
   add(0, 'Space')
-  if (range) {
+  if (menu) {
+    if (down(12) || pad.axes[1] < -0.65) held.add('MenuUp')
+    if (down(13) || pad.axes[1] > 0.65) held.add('MenuDown')
+  } else if (range) {
     add(7, 'Space')
     add(6, 'ShiftLeft')
   } else {
@@ -56,6 +59,18 @@ export function padState(pad, range) {
     x: axis(pad.axes[2] || 0, 0.16),
     y: axis(pad.axes[3] || 0, 0.16),
   }
+}
+
+export function panelControls(panel, pressed) {
+  const step = Number(pressed('MenuDown')) - Number(pressed('MenuUp'))
+  if (!step && !pressed('Space')) return
+  const buttons = [...panel.querySelectorAll(':scope > button:not(:disabled)')]
+  if (!buttons.length) return
+  let current = buttons.indexOf(panel.ownerDocument.activeElement)
+  if (current < 0) current = Math.max(0, buttons.indexOf(panel.querySelector('.primary')))
+  const button = buttons[(current + step + buttons.length) % buttons.length]
+  if (step) button.focus()
+  if (pressed('Space')) button.click()
 }
 
 export function readPad() {
