@@ -33,6 +33,9 @@ test('numbered ADRs follow the Relate ontology and document review separately fr
     assert.ok(index.includes('](ADR/' + file + ')'), file + ' missing from the index')
     assert.equal(body.split('\n')[0], '# ADR ' + meta.name + ' — ' + meta.title, file)
     assert.match(body, /^## Decision\s+[^#\s]/m, file)
+    assert.ok(Array.isArray(meta.governs) && meta.governs.length, file + ' needs a governs list')
+    for (const path of meta.governs)
+      assert.ok(existsSync(new URL(path, root)), file + ' governs missing ' + path)
     if (meta.status === 'proposed') {
       assert.ok(!('decided' in meta || 'decided_by' in meta), file)
     } else {

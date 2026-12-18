@@ -66,6 +66,13 @@ relate query --database docs/adr --snapshot-format markdown --read-only --mode j
   'MATCH (a:ADR)-[r]->(b:ADR {name: "0002"}) RETURN a.name, a.title, type(r) ORDER BY a.name LIMIT 20'
 ```
 
+Find the records that govern a file by its repository path.
+
+```sh
+relate query --database docs/adr --snapshot-format markdown --read-only --mode jsonl \
+  --param 'file="src/replay.js"' 'MATCH (a:ADR) WHERE $file IN a.governs RETURN a.name ORDER BY a.name LIMIT 20'
+```
+
 For a lasting design change, follow the [template and review procedure](docs/adr/README.md#add-a-record). Choose the next unused ID above the highest `docs/adr/ADR/NNNN.md`. Use a quoted four-digit `name`, `status: proposed` and the appropriate `availability`. Link evidence, add a row to the index and point typed links at existing records, for example `DEPENDS_ON: ["[[ADR/0002]]"]`.
 
 Use `REFINES` for compatible changes and `SUPERSEDES` for replacements. Preserve earlier notes and only update their decision status after maintainer review. Edit Markdown directly, run `node --test tests/adr.test.js` and verify the links with read-only queries. Keep generated Relate state, logs and locks out of Git.

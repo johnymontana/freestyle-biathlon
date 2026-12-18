@@ -12,6 +12,7 @@ nodes:
       decided_by: { type: STRING }
       area: { type: STRING }
       availability: { type: STRING }
+      governs: { type: "LIST<STRING>" }
       body: { type: STRING }
   guide:
     label: Vault
