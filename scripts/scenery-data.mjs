@@ -171,3 +171,38 @@ if (resolve(process.argv[1] || '') === file('scenery-data.mjs')) {
     )
   } else throw Error('Usage: node scripts/scenery-data.mjs fetch <manifest names...> | sample')
 }
+
+// Discrete classes at cell centres. Pairing crossings across all rings keeps
+// holes open. The half-open rule gives a shared edge to just one polygon.
+export function polygonClasses(features, grid, classify) {
+  const [west, , , north] = bounds(grid)
+  const { w, h, step } = grid
+  const values = new Uint8Array(w * h)
+  const column = (x) => Math.max(0, Math.min(w, Math.ceil((x - west) / step - 0.5)))
+  const row = (y) => Math.max(0, Math.min(h, Math.ceil((north - y) / step - 0.5)))
+  for (const { geometry, properties } of features) {
+    const value = classify(properties)
+    const polygons = geometry.type === 'MultiPolygon' ? geometry.coordinates : [geometry.coordinates]
+    for (const polygon of polygons) {
+      const rows = new Map()
+      for (const ring of polygon) {
+        for (let i = 1; i < ring.length; i++) {
+          const [x0, y0] = ring[i - 1],
+            [x1, y1] = ring[i]
+          const end = row(Math.min(y0, y1))
+          for (let r = row(Math.max(y0, y1)); r < end; r++) {
+            if (!rows.has(r)) rows.set(r, [])
+            const y = north - (r + 0.5) * step
+            rows.get(r).push(x0 + ((x1 - x0) * (y - y0)) / (y1 - y0))
+          }
+        }
+      }
+      for (const [r, cuts] of rows) {
+        cuts.sort((a, b) => a - b)
+        for (let i = 0; i < cuts.length; i += 2)
+          values.fill(value, r * w + column(cuts[i]), r * w + column(cuts[i + 1]))
+      }
+    }
+  }
+  return values
+}
