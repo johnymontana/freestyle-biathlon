@@ -37,7 +37,9 @@ test('a new tour recommends 01 from West Glacier and permits every destination',
   const storage = store()
   const tour = new Tour(storage)
   assert.equal(tour.saved, false)
+  assert.equal(tour.active, false)
   assert.equal(tour.start(), base)
+  assert.equal(tour.active, true)
   assert.equal(tour.saved, true)
   assert.equal(tour.objective, logan)
   for (const { id } of lines) {
@@ -47,8 +49,11 @@ test('a new tour recommends 01 from West Glacier and permits every destination',
   }
   assert.equal(tour.target('unknown'), false)
   assert.equal(tour.exit(), base)
+  assert.equal(tour.active, false)
   const restored = new Tour(storage)
+  assert.equal(restored.active, false)
   assert.equal(restored.resume(), base)
+  assert.equal(restored.active, true)
   assert.equal(restored.objective, wolf)
   assert.equal(restored.completed.size, 0)
 })
@@ -135,8 +140,11 @@ test('only the live race finish counts, including after restart and Run again', 
   assert.equal(replay.phase, 'done')
   assert.equal(tour.finish(replay), false)
   assert.equal(tour.completed.size, 0)
+  assert.equal(tour.checkpoint, dropFor(wolf))
   const score = race.score
   assert.ok(tour.finish(race))
+  assert.equal(tour.checkpoint, pickupFor(wolf))
+  assert.equal(tour.active, true)
   assert.equal(race.score, score)
   assert.equal(tour.objective, logan)
   assert.equal(tour.finish(race), false)

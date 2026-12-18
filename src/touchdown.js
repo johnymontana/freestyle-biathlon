@@ -1,4 +1,4 @@
-import { RING_RADIUS, sites } from './flight-sites.js'
+import { RING_RADIUS } from './flight-sites.js'
 import { clamp, mix } from './terrain.js'
 
 // Metres, seconds and radians. Share these limits and the unrounded readings
@@ -23,7 +23,7 @@ function readings(ground, pose, foot = ground.footprint(pose)) {
   const bank = pose.bank - Math.asin(clamp(c * n.x + s * n.z, -1, 1))
   const speed = Math.hypot(vx, vz),
     descent = Math.max(0, -vy)
-  const nearest = sites.reduce((a, b) => (distance(pose, a) < distance(pose, b) ? a : b))
+  const nearest = ground.sites.reduce((a, b) => (distance(pose, a) < distance(pose, b) ? a : b))
   const dx = nearest.x - x,
     dz = nearest.z - z
   const right = c * dx + s * dz,
@@ -121,10 +121,10 @@ function recoveryClimb(ground, pose) {
 }
 
 export class Touchdown {
-  constructor(ground, flight) {
-    this.ground = ground
+  constructor(flight) {
+    this.ground = flight.ground
     this.flight = flight
-    this.reading = readings(ground, flight.pose())
+    this.reading = readings(this.ground, flight.pose())
     this.parked = this.reading.supported
     this.locked = this.parked ? this.reading.site : null
     this.first = null
