@@ -31,13 +31,27 @@ With the [optional Python environment](#optional-python-workflow), use `.cache-a
 
 Run `node --test tests/helicopter-model.test.js tests/helicopter-views.test.js tests/touchdown.test.js`. Watch the blades spin up in chase view, check the sightline and panel from the cockpit, then compare the visible skids with the footprint on the landing ring in downward view. Recheck rotor clearance and ground contact after changing the geometry.
 
+## Skier, wildlife and forest shading
+
+The generators bake local shading into the `Pigment` colour layer. [Contact shading](../scripts/model_export.py) uses short rays around the skier’s gear and within each animal part that moves as a unit. The forest generator estimates how much foliage shades each branch. A saved scene already contains those colours, so exporting with `--source` preserves your paint. To recalculate shading after a large change, update the generator and rebuild from the recipe.
+
+## Export tools
+
+To generate or re-export the skier, wildlife or forest models, use Blender 4.5.4 and the Node.js version from the [quick start](../README.md#quick-start). Install the mesh compressor once in the ignored asset cache. Make sure `node` is on Blender’s search path.
+
+```sh
+npm install --prefix .cache-assets/tools --no-audit --no-fund --ignore-scripts gltfpack@0.25.0
+```
+
+Playing, viewing and building the game use the checked-in GLBs and the decoder included with Three.js. They require no extra tools.
+
 ## Skier
 
 The skier, clothing, pack, rifle, poles, boots, bindings and skis share one Blender scene. The game reads [skier.glb](../src/assets/models/skier.glb) through Three.js. To see it without Blender, follow the [quick start](../README.md#quick-start) and open `/scripts/skier.html` on the Vite dev server.
 
 ![Two skiers in the same turn. The new skier on the right has a closer-fitting helmet, more defined shoulders, folds at the elbows and shaped boot cuffs.](images/skier-comparison.jpg)
 
-*Same carve inputs and studio lighting in Blender. The previous procedural skier is on the left and the current rig is on the right. Use the [viewer](../scripts/skier.html) to judge the in-game fabric and reflections.*
+*Same carve inputs and studio lighting in Blender. The previous procedural skier is on the left and the first Blender rig is on the right. Use the [viewer](../scripts/skier.html) to judge the current in-game fabric and reflections.*
 
 ## Create a working copy
 
@@ -45,7 +59,7 @@ Run these commands from the repository root. The [generator](../scripts/skier.py
 
 **Back up your edits first.** Running the generator without `--source` replaces both `.cache-assets/skier.blend` and `src/assets/models/skier.glb`. If you already have an edited scene, skip to [export a saved scene](#export-a-saved-scene).
 
-Use Blender 4.5 (tested with 4.5.4). On macOS, you can replace `blender` with `/Applications/Blender.app/Contents/MacOS/Blender` if it’s outside your shell’s search path.
+Set up the [export tools](#export-tools) first. On macOS, you can replace `blender` with `/Applications/Blender.app/Contents/MacOS/Blender` if it’s outside your shell’s search path.
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python scripts/skier.py --
@@ -79,6 +93,8 @@ Select `SleeveL` and open **Object Data Properties → Shape Keys**. Move `Compr
 
 For a change to the underlying cut, edit `Basis` and check the result against each key. Keep the same vertex count and order across shapes. Use **Weight Paint** to correct which bones move the cloth, normalise the weights, and test the joint bent and straight. Keep the armature modifier live.
 
+Move the raised piping along with the cloth when editing a pocket or zipper. In the generator, `Panel.piping()` takes an ordered path of garment vertices and copies their weights and shape key offsets to the trim.
+
 | Mesh | Shape keys | What drives them |
 | --- | --- | --- |
 | `Anorak` | `Crouch`, `Turn` | Torso bend lifts the hem. Try both −1 and +1 on `Turn` to check the waist folds. |
@@ -102,7 +118,7 @@ Clear any test poses, set shape key values back to zero and return to **Object M
 blender --background --factory-startup --python-exit-code 1 --python scripts/skier.py -- --source .cache-assets/skier-work.blend
 ```
 
-The script exports the rest armature, skin weights, active colour attribute, shape keys and their normals in one binary glTF file. It leaves out animation clips. Reload the viewer after exporting.
+The script writes the rest armature, skin weights, active colour attribute, shape keys and their normals to `.cache-assets/skier-export.glb`. It leaves out animation clips. The [shared compressor](../scripts/model_export.py) packs this intermediate file into the game GLB. Reload the viewer after exporting.
 
 ### Optional Python workflow
 
@@ -147,11 +163,7 @@ Open `/scripts/nature.html` on the `pnpm dev` server to inspect the game assets.
 
 ### Generate the editable libraries
 
-Use Node.js and pnpm from the [quick start](../README.md#quick-start) and Blender 4.5.4. Install the optional mesh compressor once from the project root. It lives in the ignored asset cache. Normal builds already have the decoder through Three.js.
-
-```sh
-npm install --prefix .cache-assets/tools --no-audit --no-fund --ignore-scripts gltfpack@0.25.0
-```
+Set up the [export tools](#export-tools) first.
 
 **Back up any working scenes and exports before regenerating.** This command replaces both rows in the table below. Use [the saved scene workflow](#export-one-library) when you already have an edited copy.
 

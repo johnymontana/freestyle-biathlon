@@ -1,5 +1,5 @@
 import { regions } from './surface-regions.js'
-import { classMap } from './mountains.js'
+import { classMap } from './scenery-materials.js'
 
 // The five imagery squares do not share the bounds of the elevation
 // insets. Keep the incumbent when the two overlapping squares tie.

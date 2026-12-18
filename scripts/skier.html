@@ -22,7 +22,7 @@
     import '@fontsource/anton/latin-400.css'
     import * as T from 'three'
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+    import { natureLoader } from '../src/nature.js'
     import skierUrl from '../src/assets/models/skier.glb?url'
     import divide from '../src/assets/art/divide.webp'
     import { skier } from '../src/rider.js'
@@ -43,7 +43,7 @@
 
     const [sky, model] = await Promise.all([
       new T.TextureLoader().loadAsync(divide),
-      new GLTFLoader().loadAsync(skierUrl),
+      natureLoader().loadAsync(skierUrl),
     ])
     sky.colorSpace = T.SRGBColorSpace
     const player = skier(sky, model.scene)

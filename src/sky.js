@@ -89,11 +89,11 @@ export function skyDome(air) {
     }
 
     vec3 cloudLayer(vec3 d,vec3 sky,float facing){
-      if(d.y<.005||cameraPosition.y>=cloudBase)return sky;
+      if(d.y<.045||cameraPosition.y>=cloudBase)return sky;
       float distanceToBase=(cloudBase-cameraPosition.y)/d.y;
       if(distanceToBase>=20500.)return sky;
       float stepSize=560./(float(cloudSteps)*d.y);
-      float jitter=.07+.86*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+      float jitter=.28+.44*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
       vec3 p=cameraPosition+d*(distanceToBase+stepSize*jitter);
       vec3 scatter=vec3(0.);
       float through=1.;
@@ -116,7 +116,7 @@ export function skyDome(air) {
         }
         p+=d*stepSize;
       }
-      float fade=exp(-distanceToBase*.000137)*smoothstep(.019,.15,d.y);
+      float fade=exp(-distanceToBase*.000137)*smoothstep(.045,.245,d.y);
       return mix(sky,scatter+sky*through,fade);
     }
 
@@ -130,7 +130,7 @@ export function skyDome(air) {
       vec3 rayleigh=vec3(.038,.090,.168);
       vec3 air=1.-exp(-rayleigh*path);
       vec3 sky=air*vec3(.49,.835,1.36)*(.79+.30*mu*mu);
-      vec3 horizon=mix(vec3(.626,.812,.977),vec3(.912,.907,.886),pow(mu,5.));
+      vec3 horizon=horizonLight(pow(mu,5.));
       sky=mix(horizon,sky,smoothstep(-.02,.305,height));
       sky=mix(sky,vec3(.008,.060,.204),.41*smoothstep(.38,1.,height));
       float g=.79;
@@ -150,7 +150,7 @@ export function skyDome(air) {
       sky=cloudLayer(d,sky,mu);
       float storm=smoothstep(.42,.96,overcast);
       sky=mix(sky,vaporColor,(storm*.28+fogBank.y*.27)*(1.-height*.63));
-      float bank=1.-exp(-sqAir(795.*fogBank.z));
+      float bank=mistLimit*mistWeight(bankFraction(fogBank.x,cameraPosition.y));
       sky=mix(sky,vaporColor*(.88+.15*beam),bank*(1.-smoothstep(0.,.35+fogBank.y*.5,height)));
       gl_FragColor=vec4(sky,1.);
       #include <colorspace_fragment>

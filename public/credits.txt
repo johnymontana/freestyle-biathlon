@@ -47,6 +47,51 @@ GLAC_Trails_2019, GLAC_Boundary_2019, GlacierLakes and GlacierPeaks
 https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/
 The flight guidance, landing sites, race courses and ranges are fictional. For gameplay only.
 
+Regional mountain scenery • Additional data and modifications
+The source inventory, download links and SHA-256 checksums are in scripts/scenery-sources.json.
+https://github.com/johnymontana/freestyle-biathlon/blob/main/docs/assets.md
+
+USGS 3DEP • Data available from U.S. Geological Survey, National Geospatial Program.
+MT_Statewide_Phase2_2020_B20 and MT_Statewide_Phase3_2021_B21
+https://www.usgs.gov/3d-elevation-program
+Regional slopes, relief and light derived from 1 m elevations. Selected 2021 lidar returns
+and matching ground models supply canopy height and occupancy near Bowman and McDonald.
+
+GlacierLakes • Glacier National Park Crown of the Continent Research Learning Center Citizen Science Team
+https://www.arcgis.com/home/item.html?id=1cb9d1d3cbba4861b054896b00d4700d
+Layer 2, 2020-03-02 edit. Shore distance and estimated water level derived for game rendering.
+
+NPS Geologic Resources Inventory • Glacier National Park, 2020-04-24
+Adapted from Whipple (1992), USGS I-1508-F. Broad rock color groups and illustrative bedding.
+https://irma.nps.gov/DataStore/Reference/Profile/1038956
+USGS Upper Midwest Environmental Sciences Center and NPS Vegetation Mapping Program
+Glacier National Park, 2007 record from August 1999 photographs. Historical vegetation groups.
+https://irma.nps.gov/DataStore/Reference/Profile/2233299
+NPS data are provided without warranty of accuracy, completeness or fitness for a particular use.
+These modified layers are unofficial and unsuitable for navigation, engineering or site planning.
+
+LANDFIRE, 2026, Existing Vegetation Height and Cover, LANDFIRE 2025,
+US DOI Geological Survey and USDA. Accessed 18 Dec 2026 UTC.
+https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025
+https://landfire.gov/
+Regional estimates of stand height and cover. Conditions at individual trees may differ.
+
+USDA Farm Production and Conservation Business Center, Geospatial Enterprise Operations
+(FPAC-BC-GEO) • NAIP 2025 provisional via Montana State Library
+https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/msdi_naip2025_provisional_image_v1/ImageServer
+Reprojected visible and near-infrared bands for surface texture, vegetation and openings.
+
+Contains modified Copernicus Sentinel data 2024.
+Contains modified Copernicus Sentinel data 2025.
+Sentinel-2 Collection 1 Level-2A via Element 84 Earth Search
+https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a
+Spring snow frequency and August snow/ice classifications derived from selected scenes.
+
+Fagre, McKeon, Dick & Fountain, USGS (2017), glacier margins, nominal 2015 layer
+https://doi.org/10.5066/F7P26WB1
+Historical masks guide simulated ice shading. No present ice extent or snow depth inferred.
+No agency endorsement is implied.
+
 three and the bundled meshoptimizer decoder
 
 The MIT License

@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { build } from 'vite'
+import { checkDist } from '../scripts/check-dist.mjs'
+import { gameAssets } from '../scripts/release.mjs'
+
+test('the web upload includes the release checks and all 38 playable layers', () => {
+  const rules = readFileSync('.vercelignore', 'utf8').split('\n')
+  for (const path of ['public', 'src', 'LICENSE', 'scripts/check-dist.mjs', 'scripts/release.mjs']) {
+    assert.ok(rules.includes('!' + path), path)
+  }
+  const layers = gameAssets.filter((file) => file.startsWith('scenery/'))
+  assert.equal(layers.length, 38)
+  assert.equal(gameAssets.filter((file) => file.startsWith('geo/crests/')).length, 13)
+  assert.deepEqual(
+    layers.sort(),
+    readdirSync('src/assets/scenery')
+      .filter((name) => !name.endsWith('-relief-close.bin'))
+      .map((name) => 'scenery/' + name)
+      .sort(),
+  )
+})
+
+test('a relative release rejects missing, corrupted, unversioned and uncached assets', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'glacier-release-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  await build({ logLevel: 'error', build: { outDir: dir } })
+  const files = readdirSync(join(dir, 'assets'))
+  assert.equal(checkDist(dir), files.length)
+  assert.ok(!files.some((name) => name.includes('relief-close')))
+  const asset = (prefix) =>
+    join(
+      dir,
+      'assets',
+      files.find((name) => name.startsWith(prefix)),
+    )
+  for (const [prefix, message] of [
+    ['two-winter-', /two-winter.bin/],
+    ['logan-pass-', /logan-pass.bin/],
+    ['drift-', /drift.webp/],
+    ['skier-', /skier.glb/],
+    ['wildlife-', /wildlife.glb/],
+    ['forest-', /forest.glb/],
+    ['helicopter-', /helicopter.glb/],
+    ['slope-', /slope.mp3/],
+    ['many-stone-', /many-stone.bin/],
+  ]) {
+    const file = asset(prefix)
+    const bytes = readFileSync(file)
+    writeFileSync(file, 'damaged')
+    assert.throws(() => checkDist(dir), message)
+    writeFileSync(file, bytes)
+  }
+  const layer = asset('divide-texture-reynolds-')
+  const hidden = join(dir, 'hidden')
+  renameSync(layer, hidden)
+  assert.throws(() => checkDist(dir), /divide-texture-reynolds.bin/)
+  renameSync(hidden, layer)
+  const mutable = join(dir, 'assets/changed.bin')
+  renameSync(layer, mutable)
+  assert.throws(() => checkDist(dir), /content hash/)
+  renameSync(mutable, layer)
+  const index = join(dir, 'index.html')
+  const html = readFileSync(index, 'utf8')
+  writeFileSync(index, html.replace('./assets/', '/assets/'))
+  assert.throws(() => checkDist(dir), /relative entry URL/)
+  writeFileSync(index, html)
+  const sw = join(dir, 'sw.js')
+  const worker = readFileSync(sw, 'utf8')
+  writeFileSync(sw, worker.replace(/"assets\/bowman-canopy-[^"]+\.bin",/, ''))
+  assert.throws(() => checkDist(dir), /worker manifest/)
+  writeFileSync(sw, worker)
+  writeFileSync(asset('three-'), 'out of date')
+  assert.throws(() => checkDist(dir), /release hash/)
+})

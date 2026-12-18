@@ -15,6 +15,9 @@ import bpy
 from mathutils import Matrix, Vector
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from model_export import pack_model, shade_contacts
+
 OUTPUT = ROOT / "src/assets/models/skier.glb"
 SOURCE = ROOT / ".cache-assets/skier.blend"
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
@@ -230,6 +233,33 @@ class Panel:
         length = sum((b[0] - a[0]).length for a, b in itertools.pairwise(path))
         self.rings(rows, lambda i, j: MID if i in (5, 9) else INK, 2 * (width + thickness), length)
 
+    def piping(self, path, radius, tint):
+        """Sew a raised cord to existing garment vertices, including their morph deltas."""
+        centers = [Vector(self.points[i]) for i in path]
+        rows = []
+        across = None
+        for j, (anchor, center) in enumerate(zip(path, centers)):
+            tangent = (centers[min(j + 1, len(path) - 1)] - centers[max(0, j - 1)]).normalized()
+            if across is None:
+                across = tangent.orthogonal()
+            across = (across - tangent * tangent.dot(across)).normalized()
+            up = across.cross(tangent)
+            row = []
+            for k in range(5):
+                a = tau * k / 5
+                delta = (across * sin(a) - up * cos(a)) * radius
+                i = len(self.points)
+                self.points.append(tuple(center + delta))
+                self.weights.append(self.weights[anchor])
+                self.shade.append(self.shade[anchor])
+                for key in self.keys.values():
+                    if anchor in key:
+                        key[i] = key[anchor] + Vector((delta.x, delta.z, -delta.y))
+                row.append(i)
+            rows.append(row)
+        length = sum((b - a).length for a, b in itertools.pairwise(centers))
+        self.rings(rows, tint, tau * radius, length)
+
     def build(self, rig):
         mesh = bpy.data.meshes.new(self.name)
         mesh.from_pydata(self.points, [], self.faces)
@@ -339,14 +369,19 @@ def jacket(cloth, trim):
                 + 0.004 * fold(y - 0.403 + 0.12 * side - 0.018 * x, 0.015) * front
                 + 0.007 * fold(y + 0.027 + 0.038 * x - 0.04 * side, 0.016) * rear
             )
-            f = slack * (drape + ripples) - 0.005 * strap
+            # Bias wrinkles toward the constrained ends of the pocket tapes.
+            pinch = exp(-(((side - 0.74) / 0.21) ** 2)) * front
+            stress = 0.008 * fold(y - 0.225 + 0.18 * (side - 0.74), 0.014)
+            stress -= 0.006 * fold(y - 0.044 - 0.13 * (side - 0.74), 0.013)
+            f = slack * (drape + ripples + pinch * stress) - 0.006 * strap
             if tape:
                 f = 0.55 * f + 0.002
             if j in (1, 3):
                 f += 0.003
             drop = (0.035 * z - 0.018 * x * x + 0.006 * sin(6 * a)) * (1 - smooth(-0.10, 0.105, y))
             p = Vector((x * (width + f), y - drop, z * (depth + f) + shift))
-            shade = 0.99 + 11 * f - 0.195 * side**8 - 0.19 * strap - 0.14 * rear**3
+            shade = 0.96 + 16 * f - 0.24 * side**8 - 0.27 * strap - 0.21 * rear**3
+            shade -= 0.23 * smooth(0.424, 0.54, y) + 0.21 * rear * smooth(0.01, 0.14, y)
             index = cloth.vertex(p, {"Torso": t, "Pelvis": 1 - t}, shade)
             row.append(index)
 
@@ -386,6 +421,13 @@ def jacket(cloth, trim):
         return ORANGE
 
     cloth.rings(rows, panels, 1.16, 0.67)
+    # Waterproof zips and rolled piping on the storm flap and hand pockets.
+    cloth.piping([r[0] for r in rows[2:63]], 0.0026, MID)
+    for column in (11, -11, 5):
+        tape = rows[39:58] if column == 5 else rows[14:35]
+        cloth.piping([r[column] for r in tape], 0.0026, INK)
+        cloth.piping([r[column] for r in tape[-5:]], 0.0042, SLATE)
+    cloth.piping(rows[2] + [rows[2][0]], 0.002, DARK)
     # Neck tube under a folded hood. The higher back edge sits up behind
     # the neck, leaving clearance for the chin when the head tracks a turn.
     cloth.loft(
@@ -570,15 +612,22 @@ def limb(panel, s, suffix, sleeve):
                 0.0038 * fold(delta + 0.085 - 0.026 * outside + bias, 0.016)
                 + 0.0045 * fold(delta - 0.074 + 0.032 * outside + bias, 0.014)
             ) * side**2
-            loose = drape + stack + dart + tension
-            r = loose + pocket * (0.003 if sleeve else 0.009) + seam_ridge
+            # Ease the fabric over the pocket bag, with a compressed welt at
+            # the opening and a pocket flap casting a narrow contact shadow.
+            welt = fold(d - 0.106 + 0.014 * z, 0.012) * max(side, 0) ** 3
+            loose = drape + 1.13 * stack + dart + tension
+            r = loose + pocket * (0.003 if sleeve else 0.011) + seam_ridge
+            if not sleeve:
+                r += 0.006 * welt
             y = -d + 0.006 * side + 0.004 * sin(3 * a + s) * crook
             if sleeve:
                 y -= 0.009 * z * exp(-(((d - 0.16) / 0.09) ** 2))
             else:
                 y += 0.022 * outside * crook + 0.014 * z * pocket
             p = Vector((x * (width + r), y, z * (depth + r) + shift))
-            shade = 0.97 + loose * 14 - 0.18 * max(0, -side) - 0.19 * crook * inner
+            shade = 0.96 + loose * 19 - 0.26 * max(0, -side) - 0.26 * crook * inner
+            if not sleeve:
+                shade += 0.24 * welt - 0.24 * (1 - smooth(0.04, 0.155, d))
             index = panel.vertex(start + rotation @ p, weights, shade)
             row.append(index)
             if abs(delta) < 0.205:
@@ -640,6 +689,17 @@ def limb(panel, s, suffix, sleeve):
         return NAVY if outside < -0.58 else 0x25374C
 
     panel.rings(rows, fabric, 0.44 if sleeve else 0.59, end - profile[0][0])
+    outer = 11 * s
+    if sleeve:
+        for d in (21, 27):
+            band = rows[count - d]
+            panel.piping(band + [band[0]], 0.0016, DARK)
+    else:
+        for d in (13, 30):
+            panel.piping([rows[count - d][outer + i] for i in range(-6, 7)], 0.0026, INK)
+        for i in (-6, 6):
+            panel.piping([r[outer + i] for r in rows[count - 30 : count - 12]], 0.002, MID)
+        panel.piping([r[outer] for r in rows[4 : count - 30]], 0.0018, MID)
 
 
 def helmet(hard, trim, visor):
@@ -709,7 +769,8 @@ def helmet(hard, trim, visor):
             z = -cos(a)
             relief = 0.049 * (max(0, -z) - 0.57 * z) * (1 - smooth(0, 0.105, y))
             vent = j in (8, 9, 10) and i in (4, 5, 9, 10, 54, 55, 59, 60, 26, 27, 37, 38)
-            p = Vector((w * sin(a), y + relief - (0.006 if vent else 0), z * d - 0.005))
+            rib = 0.005 * smooth(0.05, 0.12, y) * exp(-(((abs(w * sin(a)) - 0.049) / 0.012) ** 2))
+            p = Vector((w * sin(a), y + relief + rib - (0.009 if vent else 0), z * d - 0.005))
             row.append(hard.vertex(HEAD + p, "Head", 0.36 if vent else 1))
         rows.append(row)
 
@@ -720,7 +781,7 @@ def helmet(hard, trim, visor):
             return 0x020509
         if j >= 7 and (i < 2 or i >= 62):
             return 0x233246
-        return 0x172334
+        return 0x24364B
 
     hard.rings(rows, shell)
     # Elastic strap follows the shell. Contrasting woven selvedge and rear keeper.
@@ -733,7 +794,24 @@ def helmet(hard, trim, visor):
     )
     trim.pad("Head", MID, HEAD + Z * 0.178, (0.038, 0.075, 0.012))
     trim.pad("Head", LIME, HEAD + Z * 0.185, (0.022, 0.007, 0.003))
+    # Rear fit dial, rubber overmould and retention clip.
+    for z, r, c in [(0.161, 0.029, INK), (0.173, 0.022, SLATE), (0.178, 0.016, NAVY)]:
+        hard.cord("Head", c, [HEAD + Vector((0, -0.051, z + d)) for d in (-0.012, 0.002)], r, 16)
     for s in [-1, 1]:
+        trim.cord(
+            "Head",
+            INK,
+            [
+                HEAD + Vector((s * x, y, z))
+                for x, y, z in [
+                    (0.146, -0.018, 0.02),
+                    (0.136, -0.064, 0.012),
+                    (0.108, -0.104, -0.027),
+                    (0.062, -0.139, -0.096),
+                ]
+            ],
+            0.009,
+        )
         trim.cord(
             "Head",
             ICE,
@@ -748,8 +826,8 @@ def helmet(hard, trim, visor):
     # A curved, rimmed visor with a nose bridge, separate from the face mask.
     for panel, tint, offset, h in [
         (trim, INK, 0, 0.069),
-        (hard, STEEL, 0.005, 0.061),
-        (visor, 0x16BAE4, 0.009, 0.058),
+        (hard, SLATE, 0.005, 0.062),
+        (visor, 0x168EBB, 0.009, 0.057),
     ]:
         grid = []
         for j in range(11):
@@ -760,7 +838,7 @@ def helmet(hard, trim, visor):
                 a = u * (1.32 - offset * 5 - 0.056 * (2 * v - 1) ** 4)
                 height = h * (1 - 0.24 * u * u - 0.20 * u**10)
                 y = 0.001 + height * (2 * v - 1) + 0.027 * exp(-((u / 0.18) ** 2)) * (1 - v) - 0.011 * u * u
-                bulge = 0.009 * sin(pi * v) + offset
+                bulge = 0.016 * sin(pi * v) + offset
                 p = Vector(((0.152 + bulge) * sin(a), y, -0.017 - (0.166 + bulge) * cos(a)))
                 row.append(p)
             grid.append(row)
@@ -804,6 +882,24 @@ def pack(cloth, trim, hard):
         square=0.72,
     )
     for s in [-1, 1]:
+        # Raised edge binding and a recessed vertical expansion gusset.
+        for x, tint, radius in [(0.099, NAVY, 0.005), (0.09, SLATE, 0.002)]:
+            trim.cord(
+                "Torso",
+                tint,
+                [
+                    Vector((s * x * k, y, z))
+                    for k, y, z in [
+                        (0.72, 0.091, 0.238),
+                        (1.13, 0.129, 0.237),
+                        (0.98, 0.222, 0.246),
+                        (1.02, 0.327, 0.238),
+                        (0.92, 0.372, 0.233),
+                        (0.58, 0.4, 0.217),
+                    ]
+                ],
+                radius,
+            )
         path = [
             (0.12, 0.14, 0.16, 0.42, 0, 1),
             (0.161, 0.165, 0.098, 0.71, 0, 0.65),
@@ -888,6 +984,12 @@ def pack(cloth, trim, hard):
             0.026,
             0.008,
         )
+        for s in (-1, 1):
+            buckle = Vector((s * 0.108, y, 0.244))
+            turn = Matrix.Rotation(s * 0.42, 3, "Y")
+            hard.pad("Torso", INK, buckle, (0.05, 0.039, 0.015), turn)
+            hard.pad("Torso", SLATE, buckle + turn @ Z * 0.008, (0.034, 0.024, 0.006), turn)
+            trim.pad("Torso", NAVY, buckle + turn @ Z * 0.012, (0.021, 0.021, 0.005), turn)
     for tint, shift in [(ORANGE, 0), (ICE, 0.029)]:
         trim.cord(
             "Torso",
@@ -901,15 +1003,31 @@ def pack(cloth, trim, hard):
     def place(x, y, z):
         return Vector((-0.204, 0.02, 0.278)) + rotation @ Vector((x, y, z))
 
+    # Shaped walnut stock, with the cheek comb offset from the butt.
+    hard.loft(
+        "Torso",
+        lambda i, j: (0x673D29, 0x805137, 0x75452E, 0x915C3D)[i % 4],
+        [
+            (0.032, 0.055, 0.028),
+            (0.056, 0.054, 0.028),
+            (0.143, 0.044, 0.026),
+            (0.175, 0.042, 0.025),
+            (0.216, 0.031, 0.021),
+            (0.261, 0.025, 0.021),
+        ],
+        place(0, 0, 0),
+        rotation,
+        n=20,
+        square=0.64,
+    )
     for tint, x, y, z, w, h, d in [
         (INK, 0, 0.021, 0, 0.124, 0.042, 0.06),
-        (0x674331, 0, 0.12, 0, 0.09, 0.171, 0.052),
-        (NAVY, -0.012, 0.13, 0.023, 0.072, 0.15, 0.024),
+        (NAVY, -0.033, 0.126, 0.018, 0.044, 0.129, 0.025),
         (INK, -0.026, 0.312, 0, 0.04, 0.322, 0.053),
         (SLATE, -0.026, 0.364, 0.031, 0.033, 0.198, 0.014),
         (NAVY, 0.008, 0.459, 0, 0.07, 0.16, 0.047),
         (INK, 0.061, 0.445, 0, 0.058, 0.066, 0.042),
-        (INK, 0.031, 0.234, 0, 0.047, 0.124, 0.047),
+        (0x66402C, 0.024, 0.234, 0, 0.038, 0.108, 0.047),
         (MID, -0.053, 0.99, 0, 0.046, 0.041, 0.036),
     ]:
         hard.pad("Torso", tint, place(x, y, z), (w, h, d), rotation)
@@ -991,12 +1109,16 @@ def hands(trim, hard, s, suffix):
         0.008,
     )
     for top, bottom, r, tint in [
+        (0.099, 0.084, 0.023, MID),
+        (0.085, 0.08, 0.023, ORANGE),
         (0.098, -0.137, 0.019, INK),
-        (-0.137, -0.275, 0.012, INK),
-        (-0.275, -0.489, 0.012, LIME),
-        (-0.489, -0.88, 0.011, NAVY),
+        (-0.137, -0.146, 0.021, MID),
+        (-0.146, -0.275, 0.01, INK),
+        (-0.275, -0.31, 0.01, ICE),
+        (-0.31, -0.489, 0.01, LIME),
+        (-0.489, -0.88, 0.009, NAVY),
         (-0.88, -1.31, 0.008, STEEL),
-        (-1.235, -1.296, 0.014, INK),
+        (-1.17, -1.269, 0.012, INK),
     ]:
         hard.cord(bone, tint, [at(0, top, 0), at(0, bottom, 0)], r, 10)
     rim = [at(0.049 * sin(i * tau / 24), -1.2, 0.049 * cos(i * tau / 24)) for i in range(25)]
@@ -1009,13 +1131,65 @@ def boots(hard, s, suffix):
     bone, hinge = "Boot" + suffix, "Cuff" + suffix
     ankle = s * HIP * X - Y * (THIGH + SHIN)
     base = ankle - ANKLE
-    hard.pad(bone, INK, base + Vector((0, 0.043, -0.035)), (0.11, 0.031, 0.454))
-    for end in [-1, 1]:
-        z = 0.194 * end - 0.048
-        hard.pad(bone, NAVY, base + Vector((0, 0.067, z)), (0.102, 0.049, 0.106))
-        hard.pad(bone, STEEL, base + Vector((0, 0.101, z)), (0.081, 0.05, 0.073))
-        hard.pad(bone, INK, base + Vector((0, 0.121, z - 0.018 * end)), (0.096, 0.029, 0.053))
-    hard.pad(bone, INK, base + Vector((0, 0.093, -0.048)), (0.118, 0.043, 0.32))
+    # Separate toe wings and a raised heel lever on the binding rail.
+    hard.pad(bone, INK, base + Vector((0, 0.043, -0.035)), (0.098, 0.031, 0.496))
+    for z in (-0.224, 0.135):
+        hard.pad(bone, SLATE, base + Vector((0, 0.064, z)), (0.102, 0.024, 0.119))
+    hard.loft(
+        bone,
+        NAVY,
+        [(0.06, 0.05, 0.063), (0.105, 0.047, 0.045, 0.01), (0.124, 0.031, 0.029, 0.016)],
+        base - Z * 0.237,
+        n=12,
+        square=0.61,
+    )
+    hard.loft(
+        bone,
+        INK,
+        [(0.066, 0.047, 0.055), (0.12, 0.051, 0.039, -0.004), (0.158, 0.042, 0.027, -0.024)],
+        base + Z * 0.147,
+        n=12,
+        square=0.58,
+    )
+    hard.pad(
+        bone, MID, base + Vector((0, 0.146, 0.176)), (0.073, 0.024, 0.093), Matrix.Rotation(-0.42, 3, "X")
+    )
+    hard.pad(bone, ORANGE, base + Vector((0, 0.169, 0.2)), (0.054, 0.009, 0.017))
+    for side in (-1, 1):
+        hard.cord(
+            bone,
+            STEEL,
+            [
+                base + Vector((x * side, y, z))
+                for x, y, z in [(0.022, 0.104, -0.24), (0.046, 0.107, -0.219), (0.049, 0.113, -0.181)]
+            ],
+            0.012,
+        )
+        hard.cord(bone, STEEL, [base + Vector((0.05 * side, 0.119, z)) for z in (0.097, 0.155)], 0.009)
+        # Circular hinge and moulded side ribs on the boot shell.
+        for r, c, x in [(0.029, NAVY, 0.072), (0.02, STEEL, 0.076), (0.009, INK, 0.079)]:
+            hard.cord(bone, c, [ankle + X * side * d for d in (0.058, x)], r, 14)
+        hard.cord(
+            bone,
+            SLATE,
+            [
+                base + Vector((x * side, y, z))
+                for x, y, z in [
+                    (0.045, 0.129, -0.159),
+                    (0.063, 0.121, -0.057),
+                    (0.064, 0.139, 0.012),
+                    (0.043, 0.164, 0.058),
+                ]
+            ],
+            0.005,
+        )
+    hard.loft(
+        bone,
+        INK,
+        [(0.071, 0.052, 0.159), (0.084, 0.059, 0.164), (0.106, 0.06, 0.156)],
+        base - Z * 0.048,
+        square=0.48,
+    )
     hard.loft(
         bone,
         ICE,
@@ -1032,8 +1206,22 @@ def boots(hard, s, suffix):
     )
     for j in range(2):
         spot = base + Vector((0, 0.163 + j * 0.033, -0.142 + j * 0.063))
-        hard.pad(bone, NAVY, spot, (0.125, 0.021, 0.033), Matrix.Rotation(-0.5, 3, "X"))
-        hard.pad(bone, STEEL, spot + X * 0.052 * s, (0.047, 0.024, 0.034))
+        hard.cord(
+            bone,
+            NAVY,
+            [
+                spot + Vector((s * x, y, 0))
+                for x, y in [(-0.056, -0.03), (-0.041, -0.006), (0, 0.002), (0.043, -0.006), (0.057, -0.028)]
+            ],
+            0.01,
+        )
+        hard.pad(
+            bone,
+            STEEL,
+            spot + X * 0.048 * s - Y * 0.009,
+            (0.049, 0.012, 0.029),
+            Matrix.Rotation(-s * 0.58, 3, "Z"),
+        )
     hard.loft(hinge, NAVY, [(0, 0.061, 0.069), (0.07, 0.072, 0.078), (0.151, 0.077, 0.083)], ankle, n=20)
     hard.pad(hinge, ORANGE, ankle + Vector((0, 0.067, 0.079)), (0.061, 0.136, 0.022))
     for j in range(3):
@@ -1082,17 +1270,21 @@ def blade(panel, s, suffix):
     panel.keys = {"Edge": {}, "Flex": {}}
     for j in range(129):
         z = -1.025 + 1.918 * j / 128
-        width, h = profile_at(stations, z)
         row, paints = [], []
+        skew = smooth(0.32, 0.425, abs(z)) * (1 - smooth(0.77, 0.893, abs(z)))
         for x, y in reversed(section):
-            thickness = 0.021 - 0.012 * min(1, abs(z) * 1.1)
-            p = base + Vector((x * width, h + y * thickness, z))
+            # Slant the actual stations under the graphic to keep the paint
+            # lines continuous across the topsheet, sidewall and base.
+            along = z - s * x * 0.037 * skew * (1 if z > 0 else -1)
+            thickness = 0.021 - 0.012 * min(1, abs(along) * 1.1)
+            width, h = profile_at(stations, along)
+            p = base + Vector((x * width, h + y * thickness, along))
             index = panel.vertex(p, "Boot" + suffix)
-            k = max(0, abs(z) - 0.22) ** 2
+            k = max(0, abs(along) - 0.22) ** 2
             panel.keys["Edge"][index] = p + X * (0.075 * k)
             panel.keys["Flex"][index] = p + Y * (0.047 * k)
             row.append(index)
-            d = abs(z + 0.05) + s * x * 0.04
+            d = abs(z + 0.05)
             logo = 0.465 < d < 0.583 and int((d - 0.465) * 87) % 3 != 0
             if y == 0.3:
                 tint = STEEL
@@ -1140,6 +1332,8 @@ def construct():
         ski.build(rig)
     for panel in (cloth, bib, trim, hard, visor):
         panel.build(rig)
+    bpy.context.view_layer.update()
+    shade_contacts(list(rig.children), radius=0.053)
     for area in bpy.context.screen.areas:
         if area.type == "VIEW_3D":
             view = area.spaces.active
@@ -1161,8 +1355,10 @@ def main():
     else:
         construct()
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    raw = SOURCE.with_name("skier-export.glb")
+    raw.parent.mkdir(parents=True, exist_ok=True)
     result = bpy.ops.export_scene.gltf(
-        filepath=str(OUTPUT),
+        filepath=str(raw),
         export_format="GLB",
         export_vertex_color="ACTIVE",
         export_animations=False,
@@ -1174,6 +1370,7 @@ def main():
     )
     if "FINISHED" not in result:
         raise RuntimeError("GLB export failed")
+    pack_model(raw, OUTPUT, skinned=True)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 import { nearCrag } from './outcrops.js'
 import * as T from 'three'
-import { population, forestTypes, distantStands, species } from './botany.js'
+import { population, forestTypes, distantStands, maxTreeSlope, species } from './botany.js'
 import { branches, distant } from './woodland-material.js'
 
 export function silhouette() {
@@ -54,25 +54,46 @@ function guideStops(course, plants) {
   return [...best.values()].sort((a, b) => b.altitude - a.altitude)
 }
 
-export function forest(scene, course, textures, contact, ground, climbs = []) {
+export function forest(
+  scene,
+  course,
+  textures,
+  contact,
+  ground,
+  climbs = [],
+  { canopy, distantGround } = {},
+) {
   const time = { value: 0 }
   const force = { value: 1 }
   const { material, depth } = branches(textures.needles, time, force, textures.air)
   const horizon = distant(textures.stands, time, force, textures.air)
   const card = silhouette()
-  const matrix = new T.Matrix4()
+  const tree = new T.Object3D()
+  const axis = new T.Vector3()
   const data = new T.Color()
-  for (const { x, z, trees } of distantStands(course)) {
+  for (const { x, z, trees } of distantStands(course, canopy)) {
     const grove = new T.InstancedMesh(card, horizon, trees.length)
+    grove.count = 0
     for (const [i, t] of trees.entries()) {
       const width = t.h * (0.95 + 0.14 * Math.sin(i))
-      grove.setMatrixAt(i, matrix.makeScale(width, t.h, width).setPosition(t.x, t.y, t.z))
-      grove.setColorAt(i, data.setRGB(0.93 + 0.15 * Math.cos(i * 9), t.wind, forestTypes.indexOf(t.type)))
+      const sample = distantGround?.(t.x, t.z)
+      // A habitable 32 m average can conceal a nearly vertical cliff face.
+      if (sample && sample.normal.y < 1 / Math.hypot(1, maxTreeSlope)) continue
+      if (sample) {
+        axis.copy(tree.up).lerp(sample.normal, 0.085).normalize()
+        tree.quaternion.setFromUnitVectors(tree.up, axis)
+      } else tree.quaternion.identity()
+      tree.position.set(t.x, sample ? sample.y - 0.013 * t.h : t.y, t.z)
+      tree.scale.set(width, t.h, width)
+      tree.updateMatrix()
+      const slot = grove.count++
+      grove.setMatrixAt(slot, tree.matrix)
+      grove.setColorAt(slot, data.setRGB(0.93 + 0.15 * Math.cos(i * 9), t.wind, forestTypes.indexOf(t.type)))
     }
     grove.userData.stand = new T.Vector3(x + 100, 0, z + 100)
-    scene.add(grove)
+    if (grove.count) scene.add(grove)
   }
-  const plants = population(course).filter((p) => !nearCrag(climbs, p.d, p.x))
+  const plants = population(course, canopy).filter((p) => !nearCrag(climbs, p.d, p.x))
   if (course.snow) for (const t of course.snow.trees) plants.push({ ...t })
   const forms = new Map()
   const distantTrees = batch(scene, card, horizon, plants.filter((p) => !p.low).length)
@@ -86,11 +107,9 @@ export function forest(scene, course, textures, contact, ground, climbs = []) {
     const root = ground(p)
     p.elevation = root.y
     root.y -= h * (low ? 0.035 : 0.013)
-    p.model = new T.Matrix4()
-      .makeRotationY(p.yaw)
-      .scale(new T.Vector3(width * h, h, width * h))
-      .setPosition(root)
-    if (!low) p.card = new T.Matrix4().makeScale(width * h, h, width * h).setPosition(root)
+    const scale = new T.Vector3(width * h, h, width * h)
+    p.model = new T.Matrix4().makeRotationY(p.yaw).scale(scale).setPosition(root)
+    if (!low) p.card = new T.Matrix4().scale(scale).setPosition(root)
     p.tile = forestTypes.indexOf(p.type)
     p.near = (low ? 14 : 23 + 0.49 * h) * p.tint
     p.mid = (low ? 39 : 65 + 2.1 * h) * p.tint

@@ -11,13 +11,15 @@
 !scripts
 scripts/*
 !scripts/check-dist.mjs
-!scripts/release-assets.mjs
+!scripts/release.mjs
 
 # Local prototype assets excluded from Git as well.
 src/assets/art/firs.webp
 src/assets/geo/logan.bin
 src/assets/geo/logan.hdr
 src/assets/geo/relief.webp
+# Processed comparison fixtures used only by Node tests.
+src/assets/scenery/*-relief-close.bin
 **/*.aux.xml
 **/.DS_Store
 **/.env*

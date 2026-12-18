@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { landscape } from './mountains.js'
-import { elevation, clamp } from './terrain.js'
+import { clamp } from './terrain.js'
+import { pixelRatio } from './graphics.js'
 
 // An on-demand orbit view. The underlying landscape is shown before the ski
 // corridor is cut. A projected overlay keeps route details visible over ridges.
@@ -48,7 +49,7 @@ export class Survey {
       if (obj.material) materials.add(obj.material)
     })
     materials.forEach((m) => m.dispose())
-    this.scene = null
+    this.sky = this.height = this.scene = null
     this.renderer.renderLists.dispose()
   }
   open(line, places, distance, assets) {
@@ -58,7 +59,12 @@ export class Survey {
     this.cursor = null
     this.places = places
     this.scene = new T.Scene()
-    this.sky = landscape(this.scene, line, assets, true)
+    this.profile = assets.profile
+    const { sky, height } = landscape(this.scene, line, assets, true)
+    this.sky = sky
+    this.height = height
+    assets.releaseLayers()
+    this.sky.material.uniforms.cloudSteps.value = this.profile.clouds
     const a = line.at(0),
       b = line.at(line.length)
     this.center = new T.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)
@@ -73,7 +79,7 @@ export class Survey {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     if (!w || !h) return
-    const ratio = Math.min(devicePixelRatio, 1.6)
+    const ratio = pixelRatio(this.profile, w, h, devicePixelRatio)
     if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
       canvas.width = Math.round(w * ratio)
       canvas.height = Math.round(h * ratio)
@@ -90,10 +96,7 @@ export class Survey {
       center.y + radius * Math.sin(this.tilt),
       center.z + Math.cos(this.bearing) * d,
     )
-    camera.position.y = Math.max(
-      camera.position.y,
-      elevation(line.grid, camera.position.x, camera.position.z) + 265,
-    )
+    camera.position.y = Math.max(camera.position.y, this.height(camera.position.x, camera.position.z) + 265)
     camera.lookAt(center)
     this.sky.position.copy(camera.position)
     renderer.render(this.scene, camera)
@@ -106,7 +109,7 @@ export class Survey {
         offset = branch?.offset(s) ?? 0
       const x = p.x - p.dz * offset,
         z = p.z + p.dx * offset
-      return project(x, elevation(line.grid, x, z) + 8, z)
+      return project(x, this.height(x, z) + 8, z)
     }
     function stroke(start, end, branch) {
       c.beginPath()
@@ -161,7 +164,7 @@ export class Survey {
     for (const p of this.places) {
       if (!['peak', 'water'].includes(p.type)) continue
       const [x, z] = p.xy,
-        alt = elevation(line.grid, x, z)
+        alt = this.height(x, z)
       if (Math.hypot(x - center.x, z - center.z) > 10000) continue
       const v = project(x, alt + 16, z)
       if (v[2] > 1 || v[2] < 0) continue
@@ -169,7 +172,7 @@ export class Survey {
       let hidden = false
       for (let i = 0.025; i < 0.98; i += 0.025) {
         if (
-          elevation(line.grid, x + (camera.position.x - x) * i, z + (camera.position.z - z) * i) >
+          this.height(x + (camera.position.x - x) * i, z + (camera.position.z - z) * i) >
           alt + 18 + (camera.position.y - alt) * i
         ) {
           hidden = true

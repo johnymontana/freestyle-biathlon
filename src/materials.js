@@ -1,10 +1,30 @@
 import * as T from 'three'
 import { airGLSL } from './atmosphere.js'
 import { regions } from './surface-regions.js'
+import { loadLayers, releaseLayers } from './scenery-data.js'
+import { winterGLSL, rockGLSL } from './winter-shader.js'
+import { unpackCrests } from './crests.js'
 
 // URL imports also let the standalone build embed all of the materials.
-// The served version fetches only the current region's two data textures.
+// The served version fetches only the current region's data.
 const urls = import.meta.glob('./assets/surfaces/*.webp', { eager: true, query: '?url', import: 'default' })
+const ridges = import.meta.glob('./assets/geo/crests/*.bin', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
+async function loadCrests(id, compact, signal) {
+  const url = ridges['./assets/geo/crests/' + id + '.bin']
+  if (!url) return null
+  try {
+    const response = await fetch(url, { signal })
+    const body = response.body.pipeThrough(new DecompressionStream('gzip'))
+    return unpackCrests(await new Response(body).arrayBuffer(), compact)
+  } catch (error) {
+    if (!signal?.aborted) console.warn('Using the base mountain grid', error)
+    return null
+  }
+}
 const loader = new T.TextureLoader()
 async function texture(name, tile = false) {
   const map = await loader.loadAsync(urls['./assets/surfaces/' + name + '.webp'])
@@ -23,29 +43,50 @@ export async function surfaceScans() {
   const [snow, drift, cliff, slate] = await scans
   return { snow, drift, cliff, slate }
 }
-export async function materials(name) {
-  const [shared, image, shade] = await Promise.allSettled([
+
+export async function regionImages(name) {
+  const [photo, light] = await Promise.allSettled([texture(name), texture(name + '-light')])
+  function release() {
+    photo.value?.dispose()
+    light.value?.dispose()
+  }
+  if (photo.status === 'rejected' || light.status === 'rejected') {
+    release()
+    throw photo.reason ?? light.reason
+  }
+  const [u, v] = regions[name]
+  return { photo: photo.value, light: light.value, origin: new T.Vector2(u - 5120, v - 5120), release }
+}
+
+export async function materials(course, profile, signal) {
+  signal?.throwIfAborted()
+  const fine = profile.scenery === 2
+  const [shared, images, crests, layers] = await Promise.allSettled([
     surfaceScans(),
-    texture(name),
-    texture(name + '-light'),
+    regionImages(course.region),
+    loadCrests(course.id, !fine, signal),
+    loadLayers(course.region, profile, signal),
   ])
-  const failed = [shared, image, shade].find((r) => r.status === 'rejected')
+  const failed = [shared, images, crests, layers].find((r) => r.status === 'rejected')
   if (failed) {
-    image.value?.dispose()
-    shade.value?.dispose()
+    images.value?.release()
+    if (layers.value) releaseLayers(layers.value)
     throw failed.reason
   }
-  const photo = image.value,
-    light = shade.value
-  const [u, v] = regions[name]
+  let released = false
   return {
     ...shared.value,
-    photo,
-    light,
-    origin: new T.Vector2(u - 5120, v - 5120),
+    ...images.value,
+    crests: crests.value,
+    profile,
+    layers: layers.value,
+    fine,
+    releaseLayers: () => releaseLayers(layers.value),
     release() {
-      photo.dispose()
-      light.dispose()
+      if (released) return
+      released = true
+      releaseLayers(layers.value)
+      images.value.release()
     },
   }
 }
@@ -87,19 +128,15 @@ export function snowMaterial(assets, paint = null, contact = null) {
     normalMap: assets.snow,
     side: paint ? T.DoubleSide : T.FrontSide,
   })
+  if (!paint && assets.fine) material.defines.FINE_SCENERY = 1
   if (contact) material.addEventListener('dispose', () => contact.map.dispose())
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, assets.air)
-    shader.uniforms.driftMap = { value: assets.drift }
+    Object.assign(shader.uniforms, assets.terrain)
     shader.uniforms.groundAO = { value: contact?.map }
-    shader.uniforms.photoMap = { value: assets.photo }
-    shader.uniforms.shadeMap = { value: assets.light }
-    shader.uniforms.origin = { value: assets.origin }
-    shader.uniforms.shelfMap = { value: assets.cliff }
     shader.vertexShader =
       `
      uniform vec2 origin;
-     uniform sampler2D shadeMap,photoMap;
+     uniform sampler2D irradiance,ortho;
      #ifndef USE_MAP
        attribute float canopy;
        attribute vec4 snowState;
@@ -113,23 +150,28 @@ export function snowMaterial(assets, paint = null, contact = null) {
         `
       #include <begin_vertex>
       skySite=(modelMatrix*vec4(position,1.)).xyz;
-      vec2 mapping=(position.xz-origin)/10240.;
-      groundLight=texture2D(shadeMap,mapping).rgb;
+      vec2 mapping=(skySite.xz-origin)/10240.;
+      groundLight=texture2D(irradiance,mapping).rgb;
       #ifndef USE_MAP
         snowField=snowState;
-        forest=vec2(canopy,texture2D(photoMap,mapping).g);
+        forest=vec2(canopy,texture2D(ortho,mapping).g);
       #endif
     `,
       )
     shader.fragmentShader =
       `
-      uniform sampler2D driftMap,groundAO,shelfMap;
+      uniform sampler2D groundAO;
       #ifndef USE_MAP
         varying vec2 forest;
        varying vec4 snowField;
       #endif
       varying vec3 groundLight,skySite;
       ${airGLSL}
+      #ifdef USE_MAP
+        uniform sampler2D driftMap;
+      #else
+        ${winterGLSL}
+      #endif
     ` + shader.fragmentShader
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -191,19 +233,12 @@ export function snowMaterial(assets, paint = null, contact = null) {
       diffuseColor.rgb*=1.-vec3(.61,.46,.29)*coverState.z;
       float sunlight=smoothstep(.0,.51,groundLight.g);
       float light=.47*groundLight.r+.53*sunlight;
-      // Keep the groomed lane legible in deep bowls. At the outside margin
-      // match the incident light and rock exposure on the adjoining DEM.
-      float verge=smoothstep(13.,57.,abs(x));
+      // Keep the groomed lane legible in deep bowls.
       diffuseColor.rgb*=mix(vec3(.68,.78,.95),vec3(1.02),light);
       #ifndef USE_MAP
         vec2 shadowUV=vec2((x+64.)/128.,(y+128.)/float(textureSize(groundAO,0).y));
         float occlusion=texture2D(groundAO,shadowUV).r*(1.-smoothstep(60.,64.,abs(x)));
         diffuseColor.rgb*=1.-vec3(.68,.55,.42)*occlusion;
-        vec3 shelf=texture2D(shelfMap,piste*.038).rgb;
-        float bare=1.-smoothstep(.60,.78,groundLight.b+.42*(shelf.g-.52)+.23*windrow+.18*(crust.g-.52));
-        vec3 strata=vec3(.244,.216,.195)*max(.1,3.44*shelf.g*shelf.g);
-        diffuseColor.rgb=mix(diffuseColor.rgb,strata*(.42+.68*light),bare*verge);
-        bump+=bare*verge*(shelf.rb-.502);
       #endif
     `,
       )
@@ -223,16 +258,7 @@ export function snowMaterial(assets, paint = null, contact = null) {
       .replace(
         '#include <opaque_fragment>',
         `
-      // When individual firs disappear, fill their footprint with the same
-      // aerial canopy texture as the mountains so the cut remains ski-width.
       float depth=length(vViewPosition);
-      #ifndef USE_MAP
-        float treeCover=max(smoothstep(38.,78.,abs(x)),smoothstep(153.,402.,depth));
-        float clear=smoothstep(.36,.76,forest.y+.39*windrow+.22*(crust.g-.53));
-        vec3 firs=vec3(.036,.079,.089)*(.45+.93*light);
-        vec3 grove=mix(firs,vec3(.65,.75,.89),clear*.69);
-        outgoingLight=mix(outgoingLight,grove,treeCover*smoothstep(.03,.94,forest.x));
-      #endif
       // Direct light already includes the shade on the skier. Correct
       // for the part of the piste that lies across a moving cloud edge.
       float localSun=cloudSun(skySite);
@@ -247,7 +273,22 @@ export function snowMaterial(assets, paint = null, contact = null) {
       vec3 surfaceNormal=inverseTransformDirection(normal,viewMatrix);
       float fresnel=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),4.);
       outgoingLight=mix(outgoingLight,vec3(.46,.694,.97)*(.57+.43*light),.38*fresnel*glaze);
-      outgoingLight+=vec3(1.,.947,.86)*pow(max(0.,dot(surfaceNormal,halfAngle)),74.)*glaze*sunlight*localSun*.68;
+      outgoingLight+=vec3(1.,.947,.86)*pow(max(0.,dot(surfaceNormal,halfAngle)),74.)*glaze*sunlight*localSun*.68*(1.-smoothstep(12.,55.,depth));
+      #ifndef USE_MAP
+        // Preserve the lane, glade gaps and race paint. Outside the trees
+        // join the bank to the same surface as the adjacent mountain.
+        vec2 uv=(skySite.xz-origin)/10240.;
+        float canopyWeight=min(forest.x,texture2D(classes,uv).r)*smoothstep(153.,402.,depth);
+        if(canopyWeight>0.){
+          outgoingLight=crowns(outgoingLight,uv,canopyWeight,forest.y,groundLight.r,groundLight.g*localSun);
+        }
+        float verge=smoothstep(43.,76.,abs(x));
+        if(verge>0.){
+          vec3 bankNormal=inverseTransformDirection(normalize(vNormal),viewMatrix);
+          vec3 flank=naturalSurface(skySite,bankNormal,vec4(0.,0.,0.,1.),vec2(0.),localSun);
+          outgoingLight=mix(outgoingLight,flank,verge);
+        }
+      #endif
       outgoingLight=aerial(outgoingLight,skySite);
       #include <opaque_fragment>
     `,
@@ -258,10 +299,13 @@ export function snowMaterial(assets, paint = null, contact = null) {
 
 // True world-space projections avoid stretched stone on steep boulder sides.
 // The normal controls which shelves collect the windblown layer of snow.
-export function stoneMaterial({ slate, cliff, drift }) {
+export function stoneMaterial({ slate, cliff, drift, terrain }) {
   const mat = new T.MeshStandardMaterial({ roughness: 0.87 })
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
+      families: terrain.families,
+      origin: terrain.origin,
+      bedding: terrain.bedding,
       slateMap: { value: slate },
       cliffMap: { value: cliff },
       windMap: { value: drift },
@@ -278,17 +322,19 @@ export function stoneMaterial({ slate, cliff, drift }) {
       #else
         stonePoint=position;
       #endif
+      stonePoint=(modelMatrix*vec4(stonePoint,1.)).xyz;
       stoneNormal=inverseTransformDirection(transformedNormal,viewMatrix);
     `,
       )
-    shader.fragmentShader = vars + 'uniform sampler2D slateMap,cliffMap,windMap;\n' + shader.fragmentShader
+    shader.fragmentShader =
+      vars + rockGLSL + 'uniform sampler2D slateMap,cliffMap,windMap;\n' + shader.fragmentShader
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <map_fragment>',
         `
       vec3 N=normalize(stoneNormal);
       vec3 p=stonePoint;
-      p.y+=p.x*.122-p.z*.193;
+      p.y+=dot(p.xz,bedding);
       vec3 weight=pow(abs(N),vec3(4.));
       weight/=dot(weight,vec3(1.));
       vec3 west=texture2D(slateMap,p.zy*vec2(.36,.69)).rgb;
@@ -300,7 +346,7 @@ export function stoneMaterial({ slate, cliff, drift }) {
       float pores=slate.g*.74+bands.g*.26;
       float frost=smoothstep(.49,.77,N.y+.68*(pores-.5)+.65*(cap.g-.5)+.38*(bands.b-.5));
       vec3 tint=mix(vec3(.085,.099,.133),vec3(.39,.28,.2),smoothstep(.36,.84,bands.g));
-      vec3 surface=tint*max(.1,.06+3.54*pores*pores);
+      vec3 surface=formation((p.xz-origin)/10240.,tint)*max(.1,.06+3.54*pores*pores);
       diffuseColor.rgb*=mix(surface,vec3(.77,.871,1.)*(.65+cap.g*.62),frost);
     `,
       )

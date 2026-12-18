@@ -2,7 +2,7 @@ import * as T from 'three'
 import forestUrl from './assets/models/forest.glb?url'
 import boughs from './assets/art/boughs.webp'
 import standsAtlas from './assets/art/stands.webp'
-import { materials, surfaceScans } from './materials.js'
+import { regionImages, surfaceScans } from './materials.js'
 import { natureLoader } from './nature.js'
 import { plantLibrary } from './flora.js'
 
@@ -28,7 +28,7 @@ export async function flightMaterials() {
   needles.value.colorSpace = stands.value.colorSpace = T.SRGBColorSpace
   return {
     ...scans.value,
-    loadRegion: materials,
+    loadRegion: regionImages,
     needles: needles.value,
     stands: stands.value,
     lodgepole: plantLibrary(forest.value.scene)('lodgepole', 0, false),

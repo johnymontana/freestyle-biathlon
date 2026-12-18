@@ -1,65 +1,66 @@
 // Vercel caches everything under /assets for a year. Mutable files belong outside it.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { required, checkFlightCues } from './release-assets.mjs'
-import { regions } from '../src/surface-regions.js'
+import { basename, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { checkFlightCues, gameAssets, workerSource } from './release.mjs'
 
-const assets = readdirSync('dist/assets')
-for (const name of assets) {
-  assert.match(name, /-[\w-]{8}\.[a-z0-9]+$/i, 'Expected a content hash in dist/assets/' + name)
-}
+const hash = /-[\w-]{8}(?=\.[a-z0-9]+$)/i
 
-const html = readFileSync('dist/index.html', 'utf8')
-assert.ok(html.includes('type="module"'), 'Missing game entry module')
-assert.doesNotMatch(
-  html,
-  /<(?:script|link|img)[^>]+(?:href|src)="(?!data:|\.\/)/,
-  'Expected relative asset URLs',
-)
-for (const [, name] of html.matchAll(/(?:href|src)="\.\/assets\/([^"]+)"/g)) {
-  assert.ok(assets.includes(name), 'Missing entry asset: ' + name)
-}
+export function checkDist(dir) {
+  const read = (file) => readFileSync(join(dir, file), 'utf8')
+  const assets = readdirSync(join(dir, 'assets'))
+  for (const name of assets) assert.match(name, hash, 'Expected a content hash in assets/' + name)
 
-for (const file of required) {
-  const source = readFileSync('src/assets/' + file)
-  const base = file.split('/').pop()
-  const found = assets.some(
-    (name) => name.replace(/-[\w-]{8}\./, '.') === base && readFileSync('dist/assets/' + name).equals(source),
+  const html = read('index.html')
+  assert.match(html, /<script type="module"[^>]* src="\.\/assets\//)
+  for (const [, url] of html.matchAll(/<(?:script|link|img) [^>]*?(?:href|src)="(?!data:)([^"]+)"/g)) {
+    assert.match(url, /^\.\//, 'Expected a relative entry URL: ' + url)
+    if (url.startsWith('./assets/')) assert.ok(assets.includes(url.slice(9)), 'Missing entry asset: ' + url)
+  }
+
+  // Small layers can live inside their lazy URL modules. Larger layers
+  // must have both a relative module reference and the original gzip bytes.
+  for (const file of gameAssets) {
+    const source = readFileSync('src/assets/' + file)
+    const names = assets.filter((name) => name.replace(hash, '') === basename(file))
+    const found = names.find((name) => readFileSync(join(dir, 'assets', name)).equals(source))
+    if (file.startsWith('scenery/')) {
+      const module = assets.find((name) => name.replace(hash, '') === basename(file, '.bin') + '.js')
+      assert.ok(module, 'Missing scenery module: ' + file)
+      const code = read('assets/' + module)
+      if (!found && code.includes(';base64,' + source.toString('base64'))) continue
+      assert.ok(found && code.includes('"' + found + '"'), 'Missing relative scenery URL: ' + file)
+    }
+    assert.ok(found, 'Missing or changed game data: ' + file)
+  }
+
+  checkFlightCues(
+    assets
+      .filter((name) => name.endsWith('.js'))
+      .map((name) => read('assets/' + name))
+      .join('\n'),
   )
-  assert.ok(found, 'Missing or changed game data: ' + file)
-}
-console.log(
-  'Verified ' + assets.length + ' versioned assets and ' + Object.keys(regions).length + ' terrain regions.',
-)
-
-// A release cache must include deferred regions and radio tracks as well as the entry shell.
-const read = (file) => readFileSync('dist/' + file, 'utf8')
-checkFlightCues(
-  assets
-    .filter((name) => name.endsWith('.js'))
-    .map((name) => read('assets/' + name))
-    .join('\n'),
-)
-const manifest = JSON.parse(read('manifest.webmanifest'))
-assert.equal(manifest.start_url, './')
-assert.equal(manifest.scope, './')
-assert.match(html, /rel="manifest" href="\.\/manifest.webmanifest"/)
-const files = JSON.parse(
-  read('sw.js')
-    .split('\n', 1)[0]
-    .match(/FILES=(\[.+\]);/)[1],
-)
-assert.deepEqual(
-  files,
-  [
+  const manifest = JSON.parse(read('manifest.webmanifest'))
+  assert.equal(manifest.start_url, './')
+  assert.equal(manifest.scope, './')
+  assert.match(html, /rel="manifest" href="\.\/manifest.webmanifest"/)
+  for (const icon of manifest.icons) assert.match(icon.src, /^\.\//)
+  const files = [
     ...assets.map((name) => 'assets/' + name),
     'index.html',
     'manifest.webmanifest',
     'glacier-180.png',
     'credits.txt',
     'LICENSE',
-    ...manifest.icons.map((icon) => icon.src.replace(/^\.\//, '')),
-  ].sort(),
-)
-assert.equal(read('LICENSE'), readFileSync('LICENSE', 'utf8'))
-assert.equal(read('credits.txt'), readFileSync('public/credits.txt', 'utf8'))
+    ...manifest.icons.map((icon) => icon.src.slice(2)),
+  ].sort()
+  assert.ok(read('sw.js') === workerSource(dir, files), 'Incomplete worker manifest or stale release hash')
+  assert.equal(read('LICENSE'), readFileSync('LICENSE', 'utf8'))
+  assert.equal(read('credits.txt'), readFileSync('public/credits.txt', 'utf8'))
+  return assets.length
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  console.log('Verified ' + checkDist('dist') + ' versioned assets and complete offline release.')
+}

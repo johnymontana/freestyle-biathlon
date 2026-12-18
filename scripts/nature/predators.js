@@ -13,14 +13,14 @@ const dark = 0x1a1616
 function winterCoat(cat, x, y, u, v) {
   const n = 0.56 * sin(66 * x + 3 * v + sin(23 * y)) + 0.44 * sin(84 * y + 2 * cos(54 * x) + v * 4)
   if (cat) {
-    const spots = Math.max(0, sin(61 * x + v * 4) * sin(94 * y + 2 * sin(x * 29))) ** 4
-    const c = blend(0xab9c89, 0x5a5046, 0.32 + 0.43 * u + 0.19 * n + 0.29 * spots)
+    const spots = Math.max(0, sin(54 * x + v * 4 + n) * sin(77 * y + 2 * sin(x * 29))) ** 2
+    const c = blend(0xb4a591, 0x4b423a, 0.31 + 0.43 * u + 0.22 * n + 0.68 * spots)
     c.lerp(blend(0xae9e87, 0xe4ddcc, -u), clamp((-u - 0.25) * 1.6, 0, 1))
     return c.multiplyScalar(1 + 0.12 * n - 0.28 * spots)
   }
-  const band = patch(u + 0.08 - 1.37 * (x + 0.01) ** 2 - 0.06 * n, 0.32) * clamp((0.333 - x) * 4.6, 0, 1)
+  const band = patch(u + 0.11 - 2.71 * (x + 0.01) ** 2 - 0.07 * n, 0.26) * clamp((0.375 - x) * 6.2, 0, 1)
   const c = blend(0x301f19, 0x4d3223, 0.46 + 0.25 * u + 0.2 * n)
-  c.lerp(blend(0x8f5c34, 0xc69762, 0.4 + 0.4 * n), band * 0.94)
+  c.lerp(blend(0xa87748, 0xd9b481, 0.4 + 0.4 * n), band * 0.94)
   return c.lerp(new T.Color(0x211919), clamp(-u - 0.25, 0, 1)).multiplyScalar(1 + 0.15 * n)
 }
 
@@ -134,7 +134,17 @@ function face(neck, p) {
       c.lerp(new T.Color(0x39241c), clamp((x - 0.067) * 16, 0, 1))
       return c
     },
-    { n: 56, sub: 6, vertical: true },
+    {
+      n: 56,
+      sub: 6,
+      vertical: true,
+      shape: (x, y, u, v) =>
+        1 +
+        v *
+          v *
+          (0.1 * patch(x - 0.01, 0.03) * patch(u + 0.26, 0.41) +
+            0.084 * patch(x - 0.052, 0.024) * patch(u - 0.59, 0.21)),
+    },
   )
   guardHairs(mask, p.hair, vec(-0.91, -0.34, 0), 68000, cat ? 0.012 : 0.01)
   const snout = cat ? 0.111 : 0.166
@@ -330,10 +340,10 @@ function leg(root, p, front, s) {
     [0.032, 0.03],
     [front ? 0.079 : 0.094, 0.063],
     [front ? 0.07 : 0.085, 0.056],
-    [0.053, 0.043],
-    [0.047, 0.038],
-    [0.036, 0.033],
-    [0.033, 0.032],
+    [front ? 0.053 : 0.069, 0.049],
+    [0.046, 0.039],
+    [front ? 0.039 : 0.045, 0.035],
+    [0.03, 0.028],
     [0.032, 0.031],
     [0.04, 0.038],
     [0.024, 0.027],
