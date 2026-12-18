@@ -27,6 +27,9 @@ importers:
         specifier: ^0.180.0
         version: 0.180.0
     devDependencies:
+      '@relate/relate-wasm':
+        specifier: 1.7.0
+        version: 1.7.0
       playwright:
         specifier: ^1.66.1
         version: 1.66.1
@@ -212,6 +215,9 @@ packages:
     engines: {node: ^22.20 || ^24.12 || >=25}
     cpu: [x64]
     os: [linux]
+
+  '@relate/relate-wasm@1.7.0':
+    resolution: {integrity: sha512-YNulBwGLqrkeoam5Uj6i0EenYFxOMJB7Ejcu5rAQluWpTV0xRAgiyxUKdfhE4cVbaeTI8gqt2KzrzGHA+7S1Ew==}
 
   '@rollup/wasm-node@4.71.1':
     resolution: {integrity: sha512-J2IYdNaDNeOxJ8/Q5//26woN9GO9cAeiyaYET9HWN8Z9jA3UVjSAR0L5noVp/6qMj7uUlsEFxjKTGyc7lq9ZGw==}
@@ -418,6 +424,8 @@ snapshots:
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.3':
     optional: true
+
+  '@relate/relate-wasm@1.7.0': {}
 
   '@rollup/wasm-node@4.71.1':
     dependencies:

@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { lines, makeCourse } from '../src/geo.js'
+import { cellId, courseLattice, STEP } from '../src/lattice.js'
+import { latticeHash } from '../scripts/relate/lattice-hash.mjs'
+import { grid } from './grid.js'
+
+const started = performance.now()
+const lattices = lines.map((line) => courseLattice(makeCourse(grid, line.id)))
+const elapsed = performance.now() - started
+const byRun = (run) => lattices.find((l) => l.meta.run === run)
+
+test('all 13 lattices build in under 3 seconds', () => {
+  assert.equal(lattices.length, 13)
+  assert.ok(elapsed < 3000, `${elapsed.toFixed(0)} ms`)
+})
+
+// The study counted 5,581, 10,877 and 92,686 edges. Its piste loop also linked
+// lane 8 to lane 9, the first lane of fork 0, at every station of that fork:
+// 28, 48 and 423 extra edges. Piste lanes link only to piste lanes here.
+test('cell and edge counts match the study, less its piste-to-fork edges', () => {
+  const size = (l) => [l.cells.length, l.edges.length]
+  assert.deepEqual(size(byRun(13)), [2015, 5553])
+  assert.deepEqual(size(byRun(7)), [3939, 10829])
+  const total = lattices.reduce(([c, e], l) => [c + l.cells.length, e + l.edges.length], [0, 0])
+  assert.deepEqual(total, [33517, 92263])
+})
+
+test('cells use the permanent run in unique keys and meta keeps region and west', () => {
+  for (const l of lattices) {
+    const line = lines.find((x) => x.id === l.meta.id)
+    assert.equal(l.meta.run, line.run)
+    assert.deepEqual([l.meta.region, l.meta.west], [line.region, line.west])
+    assert.equal(new Set(l.cells.map((c) => c.key)).size, l.cells.length)
+    for (const c of l.cells) {
+      assert.equal(c.key, `r${line.run}:s${c.station}:l${c.lane}`)
+      if (c.line === -1) assert.equal(cellId(c.station, c.lane), c.id)
+    }
+  }
+})
+
+test('every edge advances one station and every non-final cell has a way on', () => {
+  for (const l of lattices) {
+    const out = new Set()
+    for (const [from, to] of l.edges) {
+      assert.equal(l.cells[to].station, l.cells[from].station + 1)
+      out.add(from)
+    }
+    const last = l.meta.stations - 1
+    for (const c of l.cells) if (c.station < last) assert.ok(out.has(c.id), c.key)
+  }
+})
+
+test('each fork has fork-in edges from its own side and merge edges to the centre', () => {
+  for (const l of lattices) {
+    for (const g of l.glades) {
+      const into = l.edges.filter(([a, b]) => l.cells[a].line === -1 && l.cells[b].line === g.i)
+      const back = l.edges.filter(([a, b]) => l.cells[a].line === g.i && l.cells[b].line === -1)
+      assert.equal(into.length, 15)
+      assert.equal(back.length, 15)
+      for (const [a] of into) assert.ok(l.cells[a].x * g.side > 4.7)
+      for (const [, b] of back) assert.ok(Math.abs(l.cells[b].x) <= 2.5)
+    }
+  }
+})
+
+test('every crystal lies within 2.45 m of a cell on its line', () => {
+  for (const l of lattices) {
+    const crystals = l.features.filter((f) => f.kind === 'gem')
+    assert.ok(crystals.length > 0)
+    for (const f of crystals) {
+      const near = l.cells.some(
+        (c) => c.line === f.line && Math.abs(c.d - f.d) <= STEP / 2 && Math.abs(c.x - f.ax) < 2.45,
+      )
+      assert.ok(near, `${l.meta.id} crystal at ${f.d}`)
+    }
+  }
+})
+
+test('the hash is stable per course and differs between courses', () => {
+  assert.equal(latticeHash(courseLattice(makeCourse(grid, 'logan-pass'))), latticeHash(byRun(1)))
+  assert.notEqual(latticeHash(byRun(1)), latticeHash(byRun(2)))
+  assert.match(latticeHash(byRun(1)), /^[0-9a-f]{64}$/)
+})

@@ -1,15 +1,17 @@
 // Vercel caches everything under /assets for a year. Mutable files belong outside it.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { checkFlightCues, gameAssets, workerSource } from './release.mjs'
+import { checkFlightCues, gameAssets, lazyAsset, workerSource } from './release.mjs'
 
 const hash = /-[\w-]{8}(?=\.[a-z0-9]+$)/i
 
 export function checkDist(dir) {
   const read = (file) => readFileSync(join(dir, file), 'utf8')
-  const assets = readdirSync(join(dir, 'assets'))
+  const assets = readdirSync(join(dir, 'assets'), { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile())
+    .map((f) => relative(join(dir, 'assets'), join(f.parentPath, f.name)).split(sep).join('/'))
   for (const name of assets) assert.match(name, hash, 'Expected a content hash in assets/' + name)
 
   const html = read('index.html')
@@ -54,7 +56,9 @@ export function checkDist(dir) {
     'credits.txt',
     'LICENSE',
     ...manifest.icons.map((icon) => icon.src.slice(2)),
-  ].sort()
+  ]
+    .filter((file) => !lazyAsset(file))
+    .sort()
   assert.ok(read('sw.js') === workerSource(dir, files), 'Incomplete worker manifest or stale release hash')
   assert.equal(read('LICENSE'), readFileSync('LICENSE', 'utf8'))
   assert.equal(read('credits.txt'), readFileSync('public/credits.txt', 'utf8'))

@@ -1,10 +1,31 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { workerSource } from './scripts/release.mjs'
+import { lazyAsset, workerSource } from './scripts/release.mjs'
+import { fileURLToPath } from 'node:url'
 import { join, relative, sep } from 'node:path'
 import { defineConfig } from 'vite'
 
+// The Relate bench page ships only in preview deployments or when RELATE_BENCH=1.
+const bench = process.env.RELATE_BENCH === '1' || process.env.VERCEL_ENV === 'preview'
+const input = ['index.html', ...(bench ? ['scripts/relate/bench.html'] : [])].map((f) =>
+  fileURLToPath(new URL(f, import.meta.url)),
+)
+
+// Relate and bench modules emit under assets/relate/, the one prefix lazyAsset leaves out of the precache.
+const relateModule = (id) => /\/(?:src|scripts)\/relate\/|@relate\//.test(id)
+const relateDir = (lazy, file) => 'assets/' + (lazy ? 'relate/' : '') + file
+const entryFileNames = ({ facadeModuleId }) =>
+  relateDir(relateModule(facadeModuleId ?? ''), '[name]-[hash].js')
+const chunkFileNames = ({ moduleIds }) => relateDir(moduleIds.every(relateModule), '[name]-[hash].js')
+const assetFileNames = ({ names }) =>
+  relateDir(
+    names.some((name) => name.startsWith('relate_bg')),
+    '[name]-[hash][extname]',
+  )
+const lazyNames = { entryFileNames, chunkFileNames, assetFileNames }
+
 export default defineConfig({
   base: './',
+  define: { __RELATE__: 'true' },
   plugins: [
     {
       name: 'glacier-offline',
@@ -24,6 +45,7 @@ export default defineConfig({
         const files = readdirSync(dir, { recursive: true, withFileTypes: true })
           .filter((f) => f.isFile() && f.name !== 'sw.js')
           .map((f) => relative(dir, join(f.parentPath, f.name)).split(sep).join('/'))
+          .filter((file) => !lazyAsset(file))
           .sort()
         writeFileSync(join(dir, 'sw.js'), workerSource(dir, files))
       },
@@ -37,9 +59,15 @@ export default defineConfig({
       },
     },
   ],
+  worker: {
+    format: 'es',
+    rollupOptions: { output: lazyNames },
+  },
   build: {
     rollupOptions: {
+      input,
       output: {
+        ...lazyNames,
         manualChunks(id) {
           if (id.includes('/three/')) return 'three'
         },

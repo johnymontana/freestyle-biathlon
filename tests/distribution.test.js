@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { extname, join, relative, sep } from 'node:path'
 import test from 'node:test'
 import { build } from 'vite'
 import { checkDist } from '../scripts/check-dist.mjs'
-import { gameAssets } from '../scripts/release.mjs'
+import { gameAssets, lazyAsset } from '../scripts/release.mjs'
+import config from '../vite.config.js'
 import { nextTitleArt } from '../src/title-art.js'
 
 test('all three title scenes are equally available and returning excludes the current one', () => {
@@ -46,8 +47,18 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   const dir = mkdtempSync(join(tmpdir(), 'glacier-release-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   await build({ logLevel: 'error', build: { outDir: dir } })
-  const files = readdirSync(join(dir, 'assets'))
+  const files = readdirSync(join(dir, 'assets'), { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile())
+    .map((f) => relative(join(dir, 'assets'), join(f.parentPath, f.name)).split(sep).join('/'))
   assert.equal(checkDist(dir), files.length)
+  const lazy = files.map((name) => 'assets/' + name).filter(lazyAsset)
+  assert.deepEqual(lazy.map((file) => file.replace(/-[\w-]{8}(?=\.)/, '')).sort(), [
+    'assets/relate/boot.js',
+    'assets/relate/relate_bg.wasm',
+  ])
+  const precached = readFileSync(join(dir, 'sw.js'), 'utf8')
+  for (const file of lazy) assert.ok(!precached.includes(file), file)
+  for (const file of files) if (!lazy.includes('assets/' + file)) assert.ok(precached.includes(file), file)
   assert.ok(!files.some((name) => name.includes('relief-close')))
   const asset = (prefix) =>
     join(
@@ -96,4 +107,67 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   writeFileSync(sw, worker)
   writeFileSync(asset('three-'), 'out of date')
   assert.throws(() => checkDist(dir), /release hash/)
+})
+
+test('only the Relate boot chunk and module are lazy', () => {
+  for (const file of ['assets/relate/relate_bg-wOaSh6HY.wasm', 'assets/relate/boot-C218xKNF.js'])
+    assert.ok(lazyAsset(file), file)
+  for (const file of ['assets/booth-D8f7e5N9.mp3', 'assets/index-Bx1v2c3d.js', 'relate/boot-C218xKNF.js'])
+    assert.ok(!lazyAsset(file), file)
+})
+
+test('Relate is compiled into the web build and out of the offline file', async () => {
+  assert.equal(config.define.__RELATE__, 'true')
+  assert.match(readFileSync('scripts/offline.mjs', 'utf8'), /define: \{ __RELATE__: 'false' \}/)
+  const { output } = await build({
+    configFile: false,
+    logLevel: 'error',
+    define: { __RELATE__: 'false' },
+    build: { write: false, rollupOptions: { output: { inlineDynamicImports: true } } },
+  })
+  assert.ok(!output.some((o) => o.fileName.endsWith('.wasm')))
+  assert.ok(!output.some((o) => o.type === 'chunk' && o.code.includes('RelateDb')))
+})
+
+test('the Relate bench page is built only with RELATE_BENCH=1 or in a Vercel preview', async (t) => {
+  const bench = 'scripts/relate/bench.html'
+  const inputs = async (env) => {
+    const saved = { RELATE_BENCH: process.env.RELATE_BENCH, VERCEL_ENV: process.env.VERCEL_ENV }
+    for (const key of Object.keys(saved)) delete process.env[key]
+    Object.assign(process.env, env)
+    try {
+      return (await import('../vite.config.js?' + JSON.stringify(env))).default.build.rollupOptions.input
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    }
+  }
+  const names = (list) => list.map((file) => file.replace(/^.*\/(?=index\.html$|scripts\/)/, ''))
+  assert.deepEqual(names(await inputs({})), ['index.html'])
+  assert.deepEqual(names(await inputs({ VERCEL_ENV: 'production' })), ['index.html'])
+  assert.deepEqual(names(await inputs({ VERCEL_ENV: 'preview' })), ['index.html', bench])
+
+  const dir = mkdtempSync(join(tmpdir(), 'glacier-bench-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const rules = readFileSync('.vercelignore', 'utf8').split('\n')
+  assert.ok(rules.includes('!' + bench) && rules.includes('!scripts/relate/bench/'))
+  const input = await inputs({ RELATE_BENCH: '1' })
+  assert.deepEqual(names(input), ['index.html', bench])
+  await build({
+    ...config,
+    logLevel: 'error',
+    build: { ...config.build, outDir: dir, rollupOptions: { ...config.build.rollupOptions, input } },
+  })
+  const files = readdirSync(dir, { recursive: true })
+  assert.equal(
+    checkDist(dir),
+    files.filter((file) => file.startsWith('assets' + sep) && extname(file)).length,
+  )
+  assert.ok(files.includes(join('scripts', 'relate', 'bench.html')))
+  assert.ok(files.some((file) => file.startsWith(join('assets', 'relate', 'worker-'))))
+  const precached = readFileSync(join(dir, 'sw.js'), 'utf8')
+  assert.ok(!precached.includes('bench') && !precached.includes('worker-'))
+  assert.match(readFileSync(join(dir, bench), 'utf8'), /src="\.\.\/\.\.\/assets\/relate\/bench-/)
 })

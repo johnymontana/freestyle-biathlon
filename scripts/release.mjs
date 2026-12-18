@@ -27,6 +27,10 @@ for (const region of Object.keys(regions)) {
   for (const layer of layers) gameAssets.push('scenery/' + region + '-' + layer + '.bin')
 }
 
+// Relate loads on demand with ?relate=1, and the bench page exists only in preview builds,
+// so the service worker leaves both out of the precache.
+export const lazyAsset = (file) => file === 'scripts/relate/bench.html' || file.startsWith('assets/relate/')
+
 export function workerSource(dir, files) {
   const worker = readFileSync(new URL('../src/offline-worker.js', import.meta.url), 'utf8')
   const hash = createHash('sha256').update(worker)
