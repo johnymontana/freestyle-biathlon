@@ -124,7 +124,7 @@ test('the browser engine runs statements, transactions and timing', async () => 
   await engine.warm([[q('MATCH (t:Thing) RETURN t.n AS n')]])
   assert.ok(engine.spent() > 0)
   assert.equal(engine.spent(), 0)
-  engine.free(db)
+  await engine.free(db)
 })
 
 test('a trapped engine resolves later calls with null and the caller continues', async () => {
@@ -178,5 +178,71 @@ test('a call outside an open transaction waits and survives its rollback', async
   )
   await outside
   assert.deepEqual(await engine.call(db, q('MATCH (t:Thing) RETURN t.by AS by')), [{ by: 'outside' }])
-  engine.free(db)
+  await engine.free(db)
+})
+
+test('transactions on one handle run one after the other and outside calls stay outside', async () => {
+  const engine = createEngine({ RelateDb, isWasmTrap })
+  const db = engine.create()
+  const log = []
+  let outside
+  const first = engine.transaction(db, async (tx) => {
+    log.push('first start')
+    await tx.call(q('CREATE (:Thing {by: "first"})'))
+    outside = engine.call(db, q('CREATE (:Thing {by: "outside"})'))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    log.push('first end')
+    throw new Error('first')
+  })
+  const second = engine.transaction(db, async (tx) => {
+    log.push('second start')
+    await tx.call(q('CREATE (:Thing {by: "second"})'))
+    throw new Error('second')
+  })
+  await assert.rejects(first, /first/)
+  await assert.rejects(second, /second/)
+  await outside
+  assert.deepEqual(log, ['first start', 'first end', 'second start'])
+  assert.deepEqual(await engine.call(db, q('MATCH (t:Thing) RETURN t.by AS by')), [{ by: 'outside' }])
+  await engine.free(db)
+})
+
+test('a transaction whose begin() throws restores the race timeout', async () => {
+  const timeouts = []
+  class FailingBeginDb {
+    setStatementTimeout(ms) {
+      timeouts.push(ms)
+    }
+    begin() {
+      throw new Error('begin failed')
+    }
+  }
+  const engine = createEngine({ RelateDb: FailingBeginDb, isWasmTrap })
+  const db = engine.create()
+  const raceTimeoutMs = timeouts[0]
+  await assert.rejects(
+    engine.transaction(db, () => {}),
+    /begin failed/,
+  )
+  assert.deepEqual(timeouts, [raceTimeoutMs, 0, raceTimeoutMs])
+})
+
+test('free() during an open transaction waits for it to end', async () => {
+  const engine = createEngine({ RelateDb, isWasmTrap })
+  const log = []
+  const handle = {
+    setStatementTimeout() {},
+    begin: () => log.push('begin'),
+    commit: () => log.push('commit'),
+    rollback: () => log.push('rollback'),
+    free: () => log.push('free'),
+  }
+  let freed
+  await engine.transaction(handle, async () => {
+    freed = engine.free(handle)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    log.push('fn end')
+  })
+  await freed
+  assert.deepEqual(log, ['begin', 'fn end', 'commit', 'free'])
 })

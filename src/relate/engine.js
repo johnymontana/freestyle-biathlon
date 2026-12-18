@@ -58,7 +58,8 @@ export function createEngine({ RelateDb, isWasmTrap }) {
     },
     // Begins, awaits fn(tx), commits; rolls back if fn throws. Only tx.call runs inside it.
     async transaction(handle, fn) {
-      await idle(handle)
+      // No await between the last check and open.set, so concurrent transactions queue.
+      while (open.has(handle)) await open.get(handle)
       let end
       open.set(handle, new Promise((resolve) => (end = resolve)))
       try {
@@ -74,15 +75,19 @@ export function createEngine({ RelateDb, isWasmTrap }) {
         } catch (error) {
           guard(() => handle.rollback())
           throw error
-        } finally {
-          guard(() => handle.setStatementTimeout(raceTimeoutMs))
         }
       } finally {
         open.delete(handle)
         end()
+        // Waiters resume only after this synchronous step, so they see the race timeout.
+        guard(() => handle.setStatementTimeout(raceTimeoutMs))
       }
     },
-    free: (handle) => guard(() => handle.free()),
+    // Waits for an open transaction on the handle to end before releasing it.
+    async free(handle) {
+      await idle(handle)
+      return guard(() => handle.free())
+    },
     // Runs each [statement, params] pair once on a scratch store so the browser compiles its code paths.
     async warm(entries) {
       guard(() => {

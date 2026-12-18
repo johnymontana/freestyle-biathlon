@@ -35,8 +35,13 @@ const ops = {
     while (count < total) {
       const n = Math.min(1000, total - count)
       db.begin()
-      execute(db, grow, { n })
-      db.commit()
+      try {
+        execute(db, grow, { n })
+        db.commit()
+      } catch (error) {
+        db.rollback()
+        throw error
+      }
       count += n
     }
     return count
