@@ -16,7 +16,9 @@ const grow = {
 const ops = {
   async wipe() {
     const root = await navigator.storage.getDirectory()
-    await root.removeEntry('relate', { recursive: true }).catch(() => {})
+    await root.removeEntry('relate', { recursive: true }).catch((e) => {
+      if (e.name !== 'NotFoundError') throw e
+    })
   },
   async open({ uri }) {
     const t = now()
