@@ -1,0 +1,230 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import { createServer } from 'vite'
+import { Flight } from '../src/flight-motion.js'
+import { flightGround } from '../src/flight-ground.js'
+import { dropFor, RING_RADIUS } from '../src/flight-sites.js'
+import { library } from './nature.js'
+import { grid } from './grid.js'
+
+const vite = await createServer({
+  configFile: false,
+  server: { middlewareMode: true, ws: false, watch: null },
+  optimizeDeps: { noDiscovery: true },
+})
+const { helicopterViews, compass } = await vite.ssrLoadModule('/src/helicopter-views.js')
+await vite.close()
+
+const ground = flightGround(grid)
+const { x, z } = dropFor('logan-pass')
+const y = ground.height(x, z)
+const parked = { x, y, z, heading: -Math.PI / 2, rotor: 1, rotorAngle: 26 }
+const drifting = {
+  ...parked,
+  y: y + 6.25,
+  vx: 3,
+  vz: 4,
+  vy: -1.2,
+  pitch: Math.PI / 9,
+  bank: -Math.PI / 9,
+}
+const bearing = (2 + 1 / 3) * Math.PI
+
+function near(actual, expected) {
+  assert.ok(Math.abs(actual - expected) < 1e-5, actual + ' vs ' + expected)
+}
+
+async function fixture(t, pose = parked) {
+  const model = await library('helicopter')
+  const scene = new T.Scene()
+  const camera = new T.PerspectiveCamera(58, 16 / 9, 0.16, 35000)
+  const flight = new Flight({ ground: ground.height }, pose)
+  const labels = [],
+    rotations = [],
+    translations = []
+  const context = {
+    fillText(text) {
+      labels.push(text)
+    },
+    rotate(angle) {
+      rotations.push(angle)
+    },
+    translate(x, y) {
+      translations.push([x, y])
+    },
+    createRadialGradient() {
+      return { addColorStop() {} }
+    },
+    fillRect() {},
+    save() {},
+    restore() {},
+    scale() {},
+    beginPath() {},
+    arc() {},
+    clip() {},
+  }
+  globalThis.document = { createElement: () => ({ getContext: () => context }) }
+  t.after(() => delete globalThis.document)
+  const views = helicopterViews(scene, model, ground)
+  translations.length = 0
+  const part = (name) => scene.getObjectByName(name)
+  const frame = () => views.frame(camera, flight, bearing)
+  return { views, scene, model, part, camera, flight, frame, labels, rotations, translations }
+}
+
+test('the real cabin and gear follow the contact solver as the two blades spin up independently', async (t) => {
+  const { flight, part, frame } = await fixture(t, drifting)
+  const main = part('MainRotor'),
+    tail = part('TailRotor')
+  const mainDisc = part('MainRotorDisc'),
+    tailDisc = part('TailRotorDisc')
+  flight.rotor = 0.04
+  frame()
+  near(main.rotation.y, flight.rotorAngle)
+  near(tail.rotation.x, 5 * flight.rotorAngle)
+  assert.ok(main.visible && tail.visible && !mainDisc.visible && !tailDisc.visible)
+  flight.rotor = 0.4
+  frame()
+  assert.ok(main.material.opacity > 0 && main.material.opacity < 1)
+  near(main.material.opacity + mainDisc.material.opacity, 1)
+  assert.ok(!tail.visible && tailDisc.visible)
+  flight.rotor = 1
+  frame()
+  assert.ok(!main.visible && mainDisc.visible)
+  assert.equal(part('Hardware').material.opacity, 1)
+  assert.ok(mainDisc.position.equals(main.position) && tailDisc.position.equals(tail.position))
+  for (const name of ['PortAndBeacon', 'Starboard', 'TailLight'])
+    assert.ok(part(name).visible && part(name).material.emissiveIntensity > 0)
+  const { skids } = ground.footprint(flight)
+  for (const [i, name] of ['SkidFrontL', 'SkidRearL', 'SkidFrontR', 'SkidRearR'].entries())
+    near(part(name).getWorldPosition(new T.Vector3()).distanceTo(skids[i]), 0)
+})
+
+test('measured contact, draped shadow and powered powder agree at the snow surface', async (t) => {
+  const { flight, part, frame } = await fixture(t)
+  frame()
+  assert.ok(ground.footprint(flight).supported)
+  near(new T.Box3().setFromObject(part('Skids'), true).min.y, y)
+  const shadow = part('ContactShadow')
+  const powder = part('Downwash')
+  assert.ok(shadow.visible && powder.visible)
+  near(shadow.position.y, y)
+  const opacity = powder.material.opacity
+  const puff = new T.Matrix4()
+  const radius = () => {
+    powder.getMatrixAt(1, puff)
+    return new T.Vector3().setFromMatrixPosition(puff).setY(0).length()
+  }
+  const start = radius()
+  flight.rotorAngle += 1
+  flight.power = 1
+  frame()
+  assert.ok(radius() > start && radius() < RING_RADIUS)
+  assert.ok(powder.material.opacity > opacity)
+  flight.y += 11
+  frame()
+  assert.ok(powder.material.opacity < opacity)
+  flight.y += 45
+  frame()
+  assert.ok(!powder.visible && !shadow.visible)
+})
+
+test('cockpit attitude, compass, ground speed and vertical readings use the supplied frame', async (t) => {
+  const { flight, views, frame, labels, rotations, translations } = await fixture(t, drifting)
+  assert.equal(views.cycle(), 'cockpit')
+  const panel = frame()
+  for (const key of ['pitch', 'bank', 'heading', 'speed', 'vy', 'height', 'altitude'])
+    assert.equal(panel[key], flight[key])
+  assert.equal(panel.bearing, bearing)
+  assert.deepEqual(rotations, [-flight.bank])
+  assert.deepEqual(translations.at(-1), [0, flight.pitch * 300])
+  assert.deepEqual(labels, [
+    'HEADING',
+    '270°',
+    'GROUND',
+    '5.0 m/s',
+    'VERTICAL',
+    '-1.2 m/s',
+    'BEARING',
+    '060°',
+    'HEIGHT',
+    '6.3 m',
+    'ALTITUDE',
+    Math.round(flight.altitude) + ' m',
+  ])
+  assert.equal(compass(-0.0001), '000°')
+})
+
+for (const [name, pose] of [
+  ['drifting', drifting],
+  ['landed', parked],
+]) {
+  for (const [w, h] of [
+    [390, 844],
+    [844, 390],
+  ]) {
+    test(`${name} at ${w}×${h} keeps the aircraft, panel and landing circle visible`, async (t) => {
+      const { camera, flight, views, frame, part, model } = await fixture(t, pose)
+      Object.freeze(flight)
+      camera.aspect = w / h
+      function project(p) {
+        const v = new T.Vector3().copy(p).project(camera)
+        assert.ok(Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) < 1, JSON.stringify(v))
+        return v
+      }
+      assert.equal(views.view, 'chase')
+      const readings = frame()
+      const chase = camera.matrixWorld.clone()
+      near(new T.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).y, 0)
+      for (const mesh of model.children) {
+        if (!mesh.isMesh || mesh.name.endsWith('Disc')) continue
+        const pos = mesh.geometry.attributes.position
+        for (let i = 0; i < pos.count; i++)
+          project(new T.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld))
+      }
+
+      assert.equal(views.cycle(), 'cockpit')
+      assert.deepEqual(frame(), readings)
+      near(camera.position.distanceTo(part('PilotEye').getWorldPosition(new T.Vector3())), 0)
+      const panel = part('InstrumentPanel')
+      const corner = (x, y) => project(panel.localToWorld(new T.Vector3(x, y, 0)))
+      for (const v of [-0.18, 0.18]) {
+        const pixels = ((corner(0.51, v).x - corner(-0.51, v).x) * w) / 2
+        assert.ok(pixels > 260)
+      }
+      const forward = new T.Vector3(Math.sin(flight.heading), 0, -Math.cos(flight.heading))
+      project(camera.position.clone().addScaledVector(forward, 1000))
+
+      assert.equal(views.cycle(), 'downward')
+      assert.deepEqual(frame(), readings)
+      assert.ok(part('Skids').visible && !part('Cabin').visible)
+      near(project(flight).x, 0)
+      near(project(flight).y, 0)
+      const nose = project(new T.Vector3().copy(flight).add(forward))
+      near(nose.x, 0)
+      assert.ok(nose.y > 0)
+      for (let a = 0; a < Math.PI * 2; a += 0.1)
+        project({ x: x + Math.cos(a) * RING_RADIUS, y, z: z + Math.sin(a) * RING_RADIUS })
+      assert.equal(views.cycle(), 'chase')
+      assert.deepEqual(frame(), readings)
+      assert.ok(camera.matrixWorld.equals(chase) && part('Cabin').visible)
+    })
+  }
+}
+
+test('disposal releases shared GLB materials once, all canvas textures, geometry and instances', async (t) => {
+  const { scene, views, frame } = await fixture(t)
+  frame()
+  const resources = new Set()
+  scene.traverse((m) => {
+    if (!m.geometry) return
+    resources.add(m.geometry).add(m.material)
+    if (m.isInstancedMesh) resources.add(m)
+    if (m.material.map) resources.add(m.material.map)
+  })
+  for (const r of resources) r.addEventListener('dispose', () => assert.ok(resources.delete(r)))
+  views.dispose()
+  assert.equal(scene.children.length, 0)
+  assert.equal(resources.size, 0)
+})
