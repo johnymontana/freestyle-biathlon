@@ -105,29 +105,46 @@ test('empty samples leave both seed streams untouched', () => {
   assert.deepEqual(distantStands(course, empty), distantStands(course))
 })
 
-test('visual roots and growth axes persist from branches to atlas and back, hazards stay on snow', () => {
+test('only distant stands tilt with the mountain, corridor roots stay on prepared ground', () => {
   const course = makeCourse(grid, 'rising-wolf')
   const canopy = layers[course.region]
   const scene = new Scene()
+  const plants = population(course, canopy)
+  const stands = distantStands(course, canopy).flatMap((s) => s.trees)
   const hazards = []
   const ground = (p) => {
     if (p.hazard) hazards.push([p.wx, p.wz])
-    return new Vector3(p.wx, course.at(p.d).y, p.wz)
+    return new Vector3(p.wx, p.hazard ? course.at(p.d).y : 1700, p.wz)
   }
-  const visualGround = (x, z, p) => (p.low ? null : { y: 1500, normal: { x: 0.6, y: 0.8, z: 0 } })
+  let samples = 0
+  function distantGround(x, z) {
+    const tree = stands[samples++]
+    assert.equal(x, tree.x)
+    assert.equal(z, tree.z)
+    // Only the first candidate is on a face too steep for trees.
+    const normal = tree === stands[0] ? new Vector3(0.8, 0.6, 0) : new Vector3(0.6, 0.8, 0)
+    return { y: 1500, normal }
+  }
   const textures = { needles: null, stands: null }
-  const trees = forest(scene, course, textures, { footprint() {} }, ground, [], { canopy, visualGround })
-  const grove = scene.children.find((mesh) => mesh.userData.stand)
-  assert.ok(grove.instanceMatrix.array[4] > 0)
-  assert.ok(grove.instanceMatrix.array[13] > 1499 && grove.instanceMatrix.array[13] < 1500)
+  const trees = forest(scene, course, textures, { footprint() {} }, ground, [], { canopy, distantGround })
+  assert.equal(samples, stands.length)
+  const groves = scene.children.filter((mesh) => mesh.userData.stand)
+  assert.equal(
+    groves.reduce((n, m) => n + m.count, 0),
+    stands.length - 1,
+  )
+  const first = groves[0].instanceMatrix.array
+  assert.equal(first[12], Math.fround(stands[1].x))
+  assert.equal(first[14], Math.fround(stands[1].z))
+  assert.equal(first[13], Math.fround(1500 - 0.013 * stands[1].h))
+  assert.ok(first[4] > 0)
   assert.deepEqual(
     hazards,
     course.snow.trees.map((t) => [t.wx, t.wz]),
   )
   assert.ok(trees.guide.length > 0)
-  const target = population(course, canopy).find((p) => !p.low && p.h > 10 && p.d > 20)
-  const eye = new Vector3(target.wx, 1500, target.wz + 52)
-  function view(detail) {
+  function view(target, detail, distance = 52) {
+    const eye = new Vector3(target.wx, 1700, target.wz + distance)
     trees.update(eye, target.d, 1, 1, 0, { dx: 0, dz: -1 }, null, detail)
     for (const mesh of scene.children) {
       if (mesh.userData.stand) continue
@@ -144,14 +161,19 @@ test('visual roots and growth axes persist from branches to atlas and back, haza
     }
     assert.fail('missing tree at detail ' + detail)
   }
-  const branches = view(1),
-    card = view(0.4)
+  const hazard = course.snow.trees[0]
+  assert.equal(view(hazard, 1, 0).base, Math.fround(course.at(hazard.d).y - 0.013 * hazard.h))
+  const low = plants.find((p) => p.low && p.d > 20)
+  assert.equal(view(low, 1, 0).base, Math.fround(1700 - 0.035 * low.h))
+  const target = plants.find((p) => !p.low && p.h > 10 && p.d > 20)
+  const branches = view(target, 1),
+    card = view(target, 0.4)
   assert.equal(branches.card, false)
   assert.equal(card.card, true)
   assert.equal(card.tile, forestTypes.indexOf(target.type))
-  assert.equal(branches.base, Math.fround(1500 - 0.013 * target.h))
+  assert.equal(branches.base, Math.fround(1700 - 0.013 * target.h))
   assert.equal(card.base, branches.base)
-  assert.ok(card.axis[0] > 0)
+  assert.deepEqual(branches.axis, [0, Math.fround(target.h), 0])
   assert.deepEqual(card.axis, branches.axis)
-  assert.deepEqual(view(1), branches)
+  assert.deepEqual(view(target, 1), branches)
 })

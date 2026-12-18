@@ -55,42 +55,40 @@ function guideStops(course, plants) {
   return [...best.values()].sort((a, b) => b.altitude - a.altitude)
 }
 
-// The optional visual surface returns metres or { y, normal } in world
-// coordinates. Trees stay mostly vertical, low growth follows more slope.
-// Rotate the model and its atlas card together around the same root.
-function orient(matrix, sample, low = false) {
-  if (sample?.normal) {
-    const up = new T.Vector3(0, 1, 0)
-    const axis = up
-      .clone()
-      .lerp(sample.normal, low ? 0.55 : 0.085)
-      .normalize()
-    const rotation = new T.Quaternion().setFromUnitVectors(up, axis)
-    matrix.premultiply(new T.Matrix4().makeRotationFromQuaternion(rotation))
-  }
-  return matrix
-}
-
-export function forest(scene, course, textures, contact, ground, climbs = [], { canopy, visualGround } = {}) {
+export function forest(
+  scene,
+  course,
+  textures,
+  contact,
+  ground,
+  climbs = [],
+  { canopy, distantGround } = {},
+) {
   const time = { value: 0 }
   const force = { value: 1 }
   const { material, depth } = branches(textures.needles, time, force, textures.air)
   const horizon = distant(textures.stands, time, force, textures.air)
   const card = silhouette()
-  const matrix = new T.Matrix4()
+  const tree = new T.Object3D()
+  const axis = new T.Vector3()
   const data = new T.Color()
   for (const { x, z, trees } of distantStands(course, canopy)) {
     const grove = new T.InstancedMesh(card, horizon, trees.length)
     grove.count = 0
     for (const [i, t] of trees.entries()) {
       const width = t.h * (0.95 + 0.14 * Math.sin(i))
-      const sample = visualGround?.(t.x, t.z, t)
+      const sample = distantGround?.(t.x, t.z)
       // A habitable 32 m average can conceal a nearly vertical cliff face.
-      if (sample?.normal?.y < 1 / Math.hypot(1, maxTreeSlope)) continue
-      const y = sample?.y ?? sample
-      const base = Number.isFinite(y) ? y - 0.013 * t.h : t.y
+      if (sample && sample.normal.y < 1 / Math.hypot(1, maxTreeSlope)) continue
+      if (sample) {
+        axis.copy(tree.up).lerp(sample.normal, 0.085).normalize()
+        tree.quaternion.setFromUnitVectors(tree.up, axis)
+      } else tree.quaternion.identity()
+      tree.position.set(t.x, sample ? sample.y - 0.013 * t.h : t.y, t.z)
+      tree.scale.set(width, t.h, width)
+      tree.updateMatrix()
       const slot = grove.count++
-      grove.setMatrixAt(slot, orient(matrix.makeScale(width, t.h, width), sample).setPosition(t.x, base, t.z))
+      grove.setMatrixAt(slot, tree.matrix)
       grove.setColorAt(slot, data.setRGB(0.93 + 0.15 * Math.cos(i * 9), t.wind, forestTypes.indexOf(t.type)))
     }
     grove.userData.stand = new T.Vector3(x + 100, 0, z + 100)
@@ -107,14 +105,12 @@ export function forest(scene, course, textures, contact, ground, climbs = [], { 
     p.form = forms.get(key)
     p.form.count++
     const { h, low, width } = p
-    const sample = p.hazard ? null : visualGround?.(p.wx, p.wz, p)
-    const y = sample?.y ?? sample
-    const root = Number.isFinite(y) ? new T.Vector3(p.wx, y, p.wz) : ground(p)
+    const root = ground(p)
     p.elevation = root.y
     root.y -= h * (low ? 0.035 : 0.013)
-    const model = new T.Matrix4().makeRotationY(p.yaw).scale(new T.Vector3(width * h, h, width * h))
-    p.model = orient(model, sample, low).setPosition(root)
-    if (!low) p.card = orient(new T.Matrix4().makeScale(width * h, h, width * h), sample).setPosition(root)
+    const scale = new T.Vector3(width * h, h, width * h)
+    p.model = new T.Matrix4().makeRotationY(p.yaw).scale(scale).setPosition(root)
+    if (!low) p.card = new T.Matrix4().scale(scale).setPosition(root)
     p.tile = forestTypes.indexOf(p.type)
     p.near = (low ? 14 : 23 + 0.49 * h) * p.tint
     p.mid = (low ? 39 : 65 + 2.1 * h) * p.tint

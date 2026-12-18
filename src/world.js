@@ -380,8 +380,7 @@ function slope(scene, course, rand, textures, assets, raceObjects, items, climbs
   }
   const woodland = forest(scene, course, textures, contact, ground, climbs, {
     canopy: assets.layers.canopy,
-    visualGround(x, z, p) {
-      if (p.d != null) return null
+    distantGround(x, z) {
       const y = mountain(x, z)
       const normal = vec(y - mountain(x + 1, z), 1, y - mountain(x, z + 1)).normalize()
       return { y, normal }
