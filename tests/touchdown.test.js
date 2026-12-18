@@ -13,6 +13,10 @@ const y = ground.height(x, z)
 const degree = Math.PI / 180
 const near = (a, b, tolerance = 1e-8) => assert.ok(Math.abs(a - b) < tolerance, a + ' vs ' + b)
 
+function minimumGap({ skidGap, mainGap, tailGap, bellyGap }) {
+  return Math.min(skidGap, mainGap, tailGap, bellyGap)
+}
+
 function start(pose, surface = ground) {
   const flight = new Flight(
     {
@@ -29,8 +33,7 @@ function start(pose, surface = ground) {
 // without changing the velocity or attitude being tested.
 function touch(pose, surface = ground, target) {
   const point = { x, y, z, vy: -0.3, ...pose }
-  const foot = surface.footprint(point)
-  point.y -= Math.min(foot.skidGap, foot.mainGap, foot.tailGap, foot.bellyGap)
+  point.y -= minimumGap(surface.footprint(point))
   const contact = start({ ...point, y: point.y + 0.01 }, surface)
   contact.flight.target = target
   const before = contact.flight.pose()
@@ -335,5 +338,30 @@ test('recover stationary at the last clear position, or at the verified local fi
     assert.equal(contact.flight.vy, 0)
     assert.ok(contact.reading.skidGap > 40 && contact.reading.tailGap > 40 && contact.reading.mainGap > 40)
     assert.deepEqual(fly(contact, 1), [])
+  }
+})
+
+test('a remote rotor strike recovers above the impact with clearance over the ridge ahead', () => {
+  for (const hz of [30, 60, 120]) {
+    const contact = start({ x: 73540, y: 2087, z: 13740, heading: 0, rotor: 1 })
+    let event
+    for (let i = 0; i < 10 * hz && !event; i++) event = contact.update(1 / hz, { lift: -1 })
+    assert.equal(event?.type, 'impact')
+    assert.equal(event.reason, 'Main rotor strike')
+    noGrade(event)
+    const { pose } = event.first
+    const fix = contact.flight.pose()
+    assert.deepEqual(fix, event.recovery)
+    assert.equal(fix.x, pose.x)
+    assert.equal(fix.z, pose.z)
+    assert.equal(fix.heading, 0)
+    assert.ok(fix.y > pose.y + 100)
+    assert.equal(contact.flight.speed, 0)
+    assert.equal(fix.vy, 0)
+    for (let d = 0; d <= 60; d += 4) {
+      const foot = ground.footprint({ ...fix, z: fix.z - d })
+      assert.ok(minimumGap(foot) >= 20)
+    }
+    assert.deepEqual(fly(contact, 1, {}, hz), [])
   }
 })

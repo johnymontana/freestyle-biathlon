@@ -110,13 +110,14 @@ function sweep(ground, before, after) {
 
 // Recover level and stationary. Leave room for even a 15 m/s departure
 // with two seconds to react and 6 m/s² braking before the next obstacle.
-function clearAhead(ground, pose) {
+function recoveryClimb(ground, pose) {
+  let climb = 0
   for (let d = 0; d <= 60; d += 4) {
     const x = pose.x + d * Math.sin(pose.heading),
       z = pose.z - d * Math.cos(pose.heading)
-    if (gap(ground.footprint({ ...pose, x, z })) < 20) return false
+    climb = Math.max(climb, 20 - gap(ground.footprint({ ...pose, x, z })))
   }
-  return true
+  return Math.ceil(climb)
 }
 
 export class Touchdown {
@@ -222,10 +223,13 @@ export class Touchdown {
   #recover(first, reason) {
     const { ground, flight, recent } = this
     let fix = recent
-    if (!fix || distance(fix, first.pose) > 500 || !clearAhead(ground, fix)) {
-      const { x, y, z, heading } = first.pose
-      const local = { x, y: y + 100, z, heading }
-      fix = first.distance > 500 && clearAhead(ground, local) ? local : ground.approach(first.nearest)
+    if (!fix || distance(fix, first.pose) > 500 || recoveryClimb(ground, fix) > 0) {
+      if (first.distance <= 500) fix = ground.approach(first.nearest)
+      else {
+        const { x, y, z, heading } = first.pose
+        fix = { x, y, z, heading }
+        fix.y += Math.max(100, recoveryClimb(ground, fix))
+      }
     }
     flight.restore({ ...fix, rotor: 1, rotorAngle: flight.rotorAngle })
     this.reading = readings(ground, flight.pose())
