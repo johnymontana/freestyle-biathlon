@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { RelateError, execute, sample, sampleStats } from '../../src/relate/execute.js'
+import { RelateError, execute } from '../../src/relate/execute.js'
+import { sample, sampleStats } from './measure.mjs'
 
 export { RelateError }
 export { isWasmTrap } from '@relate/relate-wasm/trap.js'

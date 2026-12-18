@@ -4,7 +4,7 @@ import { join, relative, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { RelateError, isWasmTrap, loadEngine, rows, run, script } from '../scripts/relate/engine.mjs'
-import { sample } from '../src/relate/execute.js'
+import { sample } from '../scripts/relate/measure.mjs'
 import { KINDS, statement } from '../src/relate/statements/index.js'
 
 const { RelateDb } = await loadEngine()
@@ -114,14 +114,14 @@ test('the browser engine stays off without __RELATE__', async () => {
 test('the browser engine runs statements, transactions and timing', async () => {
   const engine = createEngine({ RelateDb, isWasmTrap })
   const db = engine.create()
-  await engine.transaction(db, () => engine.call(db, q('CREATE (:Thing {n: $n})'), { n: 3 }))
+  await engine.transaction(db, (tx) => tx.call(q('CREATE (:Thing {n: $n})'), { n: 3 }))
   await assert.rejects(
     engine.transaction(db, () => Promise.reject(new Error('stop'))),
     /stop/,
   )
   assert.deepEqual(await engine.call(db, q('MATCH (t:Thing) RETURN t.n AS n')), [{ n: 3 }])
   await assert.rejects(engine.call(db, q('NOT CYPHER')), /^RelateError: test: /)
-  await engine.warm([q('MATCH (t:Thing) RETURN t.n AS n')])
+  await engine.warm([[q('MATCH (t:Thing) RETURN t.n AS n')]])
   assert.ok(engine.spent() > 0)
   assert.equal(engine.spent(), 0)
   engine.free(db)
@@ -156,8 +156,27 @@ test('sample returns n samples and calls fn n + warm times with the index', () =
   assert.deepEqual(calls, [0, 1, 2, 3, 4, 5, 6, 7])
 })
 
-test('warm() reports a syntax error but accepts a statement that only needs parameters', async () => {
+test('warm() runs each statement with its parameters and rethrows errors', async () => {
   const engine = createEngine({ RelateDb, isWasmTrap })
-  await engine.warm([q('RETURN $x AS x')])
-  await assert.rejects(engine.warm([q('NOT CYPHER')]), /^RelateError: test: /)
+  await engine.warm([[q('RETURN $x AS x'), { x: 1 }]])
+  await assert.rejects(engine.warm([[q('NOT CYPHER')]]), RelateError)
+})
+
+test('a call outside an open transaction waits and survives its rollback', async () => {
+  const engine = createEngine({ RelateDb, isWasmTrap })
+  const db = engine.create()
+  let outside
+  await assert.rejects(
+    engine.transaction(db, async (tx) => {
+      await tx.call(q('CREATE (:Thing {by: "tx"})'))
+      outside = engine.call(db, q('CREATE (:Thing {by: "outside"})'))
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      await tx.call(q('CREATE (:Thing {by: "tx"})'))
+      throw new Error('stop')
+    }),
+    /stop/,
+  )
+  await outside
+  assert.deepEqual(await engine.call(db, q('MATCH (t:Thing) RETURN t.by AS by')), [{ by: 'outside' }])
+  engine.free(db)
 })
