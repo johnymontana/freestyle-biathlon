@@ -3,6 +3,9 @@
 // .cache/browser/node_modules/.bin/playwright install chromium
 // NODE_PATH=.cache/browser/node_modules node scripts/scenery.mjs before
 // Repeat with "after" on the candidate. Append e.g. "1 13" to limit courses.
+// SCENERY_LIGHT_ONLY=1 keeps fine illumination without relief displacement for runs 3 and 13.
+// SCENERY_NARROW=1 uses 390x844 at DPR 3. SCENERY_TIER=0/1/2 sets fixed quality.
+// SCENERY_SUSTAINED=1 repeats the frame measurements after 12 seconds of skiing.
 // Compare the camera poses in test-results/scenery/{before,after}/report.json
 // before comparing the corresponding PNGs. All captures omit UI and summit labels.
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -14,7 +17,12 @@ const { chromium } = createRequire(import.meta.url)('playwright')
 const [label = 'current', ...runs] = process.argv.slice(2)
 if (!/^[a-zA-Z0-9_-]+$/.test(label)) throw Error('Use a simple capture name')
 const out = 'test-results/scenery/' + label
-const viewport = { width: 1280, height: 720 }
+const narrow = process.env.SCENERY_NARROW === '1'
+const tier = Number(process.env.SCENERY_TIER ?? 2)
+const lightOnly = process.env.SCENERY_LIGHT_ONLY === '1'
+const sustained = process.env.SCENERY_SUSTAINED === '1'
+const viewport = narrow ? { width: 390, height: 844 } : { width: 1280, height: 720 }
+const dpr = narrow ? 3 : 1
 const seed = 4869,
   seconds = 12
 // Metres from the start. Logan Pass and Rising Wolf additionally measure a moving descent.
@@ -30,6 +38,11 @@ await build({
     {
       name: 'comparison',
       transform(code, id) {
+        if (lightOnly && id.endsWith('/src/scenery-geometry.js')) {
+          const source = 'const broad = { relief: layers?.relief }'
+          if (!code.includes(source)) throw Error('Update the comparison for the new relief sampler')
+          return code.replace(source, 'const broad = {}')
+        }
         if (!id.endsWith('/src/main.js')) return
         return `${code}
       import { randomFrom } from './botany.js'
@@ -37,11 +50,11 @@ await build({
         // Dynamic module initialization can consume random numbers.
         await Promise.all([ready, worldModule])
         Math.random = randomFrom(seed)
-        options.quality = 2
+        options.quality = ${tier}
         options.adaptive = false
         await start()
         paused = true
-        return { world, race, atlas, tape }
+        return { world, race, atlas, tape, graphics }
       }
     `
       },
@@ -49,9 +62,9 @@ await build({
   ],
 })
 
-async function measure({ seed, station, seconds, benchmark }) {
+async function measure({ seed, station, seconds, benchmark, sustained }) {
   const frame = () => new Promise(requestAnimationFrame)
-  const { world, race, atlas, tape } = await window.startComparison(seed)
+  const { world, race, atlas, tape, graphics } = await window.startComparison(seed)
   const { renderer } = world
   const gl = renderer.getContext()
   const debug = gl.getExtension('WEBGL_debug_renderer_info')
@@ -66,6 +79,7 @@ async function measure({ seed, station, seconds, benchmark }) {
     course: race.course.id,
     station,
     profile: world.quality.name,
+    buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight],
     gpu: debug && gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
     firstPlayMs,
     transferredBytes: bytes(entries),
@@ -77,10 +91,12 @@ async function measure({ seed, station, seconds, benchmark }) {
   function capture(mode, view = world) {
     const { camera, renderer } = view
     const { render, memory, programs } = renderer.info
+    if (renderer.getContext().getError() || programs.some((p) => p.diagnostics?.runnable === false))
+      throw Error('WebGL failure in ' + mode)
     result.views[mode] = {
       pose: camera.matrixWorld.toArray(),
       fov: camera.fov,
-      weather: mode === 'scout' ? 'Survey' : 'Bluebird',
+      weather: view === atlas.survey ? 'Survey' : 'Bluebird',
       seconds: view.sky.material.uniforms.weatherTime.value,
       draws: render.calls,
       triangles: render.triangles,
@@ -113,21 +129,45 @@ async function measure({ seed, station, seconds, benchmark }) {
   })
   capture('replay')
 
+  function inspect(name, view, eye, target) {
+    const { camera, renderer, sky, scene } = view
+    camera.fov = 45
+    camera.updateProjectionMatrix()
+    camera.position.set(...eye)
+    camera.lookAt(...target)
+    sky.position.copy(camera.position)
+    renderer.render(scene, camera)
+    capture(name, view)
+  }
+  if (race.course.run === 3) inspect('cliff', world, [76500, 1930, 47027], [76414, 1898, 47110])
+  if (race.course.run === 13) inspect('cliff', world, [98626, 2398, 70157], [98555, 2385, 70113])
+
   if (benchmark) {
-    // Two fixed simulation ticks per draw, 24 warm-up draws and 120 measured
+    // Fixed simulation ticks per draw, 24 warm-up draws and 120 measured
     // RAF intervals. Exclude all PNG readback and survey work from the timing.
     const intervals = [],
       keys = new Set()
+    const fps = world.quality.fps
     let previous = await frame()
-    for (let i = 1; i <= 144; i++) {
-      for (let j = 0; j < 2; j++) {
+    graphics.reset()
+    graphics.due(previous)
+    for (let i = 1; i <= 144 + (sustained ? 12 * fps : 0); i++) {
+      for (let j = 0; j < 120 / fps; j++) {
         race.update(1 / 120, keys)
         tape.record(race, 1 / 120, world)
       }
-      world.render(seconds + i / 60)
-      const now = await frame()
+      world.render(seconds + i / fps)
+      let now
+      do {
+        now = await frame()
+      } while (!graphics.due(now))
       if (i > 24) intervals.push(now - previous)
       previous = now
+    }
+    if (sustained) {
+      const late = intervals.slice(-120).sort((a, b) => a - b)
+      result.sustained = { medianMs: (late[59] + late[60]) / 2, p95Ms: late[113], ...renderer.info.memory }
+      intervals.length = 120
     }
     intervals.sort((a, b) => a - b)
     result.medianMs = (intervals[59] + intervals[60]) / 2
@@ -149,6 +189,10 @@ async function measure({ seed, station, seconds, benchmark }) {
   atlas.survey.scale = 0.65
   atlas.survey.draw()
   capture('scout', atlas.survey)
+  // Approximate NPS camera directions from Logan Pass and the east shore of Swiftcurrent Lake.
+  if (race.course.run === 1) inspect('reynolds', atlas.survey, [75963, 2043, 46838], [75497, 2440, 49467])
+  if (race.course.run === 4) inspect('swiftcurrent', atlas.survey, [80871, 1505, 35772], [78100, 1750, 36450])
+  if (race.course.run === 6) inspect('shore', atlas.survey, [44150, 1380, 25850], [44650, 1230, 25850])
   return result
 }
 
@@ -160,13 +204,14 @@ try {
     browser: 'Chromium ' + browser.version(),
     device: [cpus()[0].model, platform(), release()],
     simulatedViewport: viewport,
-    dpr: 1,
+    dpr,
+    lightOnly,
     seed,
     runs: {},
   }
   for (const run of runs.length ? runs : Object.keys(stations)) {
     if (!Object.hasOwn(stations, run)) throw Error('Unknown comparison run ' + run)
-    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    const page = await browser.newPage({ viewport, deviceScaleFactor: dpr })
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (msg) => {
@@ -178,6 +223,7 @@ try {
       station: stations[run],
       seconds,
       benchmark: ['1', '13'].includes(run),
+      sustained,
     })
     if (errors.length) throw Error(errors.join('\n'))
     for (const [mode, png] of Object.entries(images)) {

@@ -90,7 +90,10 @@ export async function readLayer(response, region, layer) {
 // Delay even the URL module until its region is selected. Small files can be
 // inlined by Vite and the standalone build embeds all regions.
 const assets = import.meta.env
-  ? import.meta.glob('./assets/scenery/*.bin', { query: '?url', import: 'default' })
+  ? import.meta.glob(['./assets/scenery/*.bin', '!./assets/scenery/*-relief-close.bin'], {
+      query: '?url',
+      import: 'default',
+    })
   : {}
 
 export function sceneryStore(files = assets, request = fetch) {
@@ -103,7 +106,7 @@ export function sceneryStore(files = assets, request = fetch) {
     }
     layers = {}
   }
-  async function load(region) {
+  async function load(region, profile) {
     dispose()
     controller = new AbortController()
     const { signal } = controller
@@ -113,8 +116,13 @@ export function sceneryStore(files = assets, request = fetch) {
       Object.entries(files).map(async ([path, url]) => {
         if (!path.startsWith(prefix)) return
         const layer = path.slice(prefix.length, -4)
+        if (layer === 'texture' && profile?.scenery === 0) return
+        if (profile?.scenery < 2 && (layer === 'relief-light' || layer.startsWith('texture-'))) return
         try {
-          const response = await request(await url(), { signal })
+          const href = await url()
+          if (signal.aborted) return
+          const response = await request(href, { signal })
+          if (signal.aborted) return
           const tile = await readLayer(response, region, layer)
           if (!signal.aborted) current[layer] = tile
         } catch {

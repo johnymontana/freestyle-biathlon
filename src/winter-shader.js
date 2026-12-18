@@ -42,6 +42,7 @@ export const winterGLSL = `
     lightSum=lightSum*(1.-n.w)+l*inside;
   }
   #ifdef FINE_SCENERY
+    uniform bool fineDetail;
     uniform highp sampler2DArray closeTexture,closeLight;
     uniform vec4 closeFrames[2],closeFrame;
     vec2 fineContrast(vec2 prior,vec2 site,vec4 frame,float layer){
@@ -87,10 +88,12 @@ export const winterGLSL = `
     vec4 region=texture2D(classes,uv);
     vec2 contrast=region.ba;
     #ifdef FINE_SCENERY
-      sampleRelief(closeLight,closeFrame,pos.xz,nSum,lSum);
-      vec2 detail=fineContrast(contrast,pos.xz,closeFrames[0],0.);
-      detail=fineContrast(detail,pos.xz,closeFrames[1],1.);
-      contrast=mix(contrast,detail,1.-smoothstep(450.,1600.,dist));
+      if(fineDetail){
+        sampleRelief(closeLight,closeFrame,pos.xz,nSum,lSum);
+        vec2 detail=fineContrast(contrast,pos.xz,closeFrames[0],0.);
+        detail=fineContrast(detail,pos.xz,closeFrames[1],1.);
+        contrast=mix(contrast,detail,1.-smoothstep(450.,1600.,dist));
+      }
     #endif
     float w=nSum.w*local*natural;
     float divisor=max(nSum.w,.001);
@@ -134,11 +137,13 @@ export const winterGLSL = `
     float stone=clamp(wall*.58+shelf*.42+.36*contours,.05,.96);
     vec3 bump=(wallBump*.84+shelfBump*.66)*(.92+rough);
     #ifdef FINE_SCENERY
-      vec3 pores;
-      float grit=bedrock(slateMap,p*vec3(.19,.31,.19),wallMix,pores);
-      float nearRock=(1.-smoothstep(80.,310.,dist))*(.35+.65*rough);
-      bump+=pores*nearRock;
-      stone+=(grit-.53)*nearRock;
+      if(fineDetail){
+        vec3 pores;
+        float grit=bedrock(slateMap,p*vec3(.19,.31,.19),wallMix,pores);
+        float nearRock=(1.-smoothstep(80.,310.,dist))*(.35+.65*rough);
+        bump+=pores*nearRock;
+        stone+=(grit-.53)*nearRock;
+      }
     #endif
     vec3 rockNormal=normalize(n+bump-n*dot(bump,n));
     float vis=mix(mix(land.w,smoothstep(.0,.24,relief.g),local),light.g,w);

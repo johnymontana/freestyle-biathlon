@@ -1,4 +1,5 @@
-// Rendering budgets only. Race steps, snow contact and replay sampling stay independent.
+// Scenery 0 uses compact ridges, 1 adds regional texture and 2 adds
+// full ridges and close windows. The mesh stays fixed for the whole run.
 export const profiles = [
   {
     name: 'Battery saver',
@@ -9,6 +10,7 @@ export const profiles = [
     clouds: 9,
     trees: 0.56,
     flakes: 0.32,
+    scenery: 0,
   },
   {
     name: 'Balanced',
@@ -19,8 +21,19 @@ export const profiles = [
     clouds: 17,
     trees: 0.78,
     flakes: 0.66,
+    scenery: 1,
   },
-  { name: 'Ultra', fps: 60, ratio: 1.6, pixels: 2600000, shadows: 2048, clouds: 28, trees: 1, flakes: 1 },
+  {
+    name: 'Ultra',
+    fps: 60,
+    ratio: 1.6,
+    pixels: 2600000,
+    shadows: 2048,
+    clouds: 28,
+    trees: 1,
+    flakes: 1,
+    scenery: 2,
+  },
 ]
 
 export function pixelRatio(profile, width, height, dpr) {

@@ -45,9 +45,10 @@ export function habitat(course, x, z) {
   return { altitude, land, west, slope, patch, shelter, alpine, montane, wind, limit }
 }
 
+export const maxTreeSlope = 1.15
 export function canopy(site, random, corridor = false) {
   const { altitude, land, west, slope, shelter, patch, alpine, montane, limit } = site
-  if (land >= 2 || slope > 1.15 || altitude > limit + 165) return null
+  if (land >= 2 || slope > maxTreeSlope || altitude > limit + 165) return null
   // Small sheltered islands along open benches, with space between them.
   const chance =
     land === 1
@@ -246,11 +247,13 @@ export function population(course, tile) {
 export function distantStands(course, tile) {
   const stands = new Map(),
     lane = new Map()
-  for (let d = -120; d < course.length + 240; d += 15) {
+  // Keep the atlas roots beyond the ±94 m bank mesh, including the runout.
+  const margin = 96
+  for (let d = -120; d < course.length + 270; d += 15) {
     const p = course.at(d)
-    for (const dx of [-90, 0, 90])
-      for (const dz of [-90, 0, 90]) {
-        const k = cell(p.x + dx, p.z + dz, 90)
+    for (const dx of [-margin, 0, margin])
+      for (const dz of [-margin, 0, margin]) {
+        const k = cell(p.x + dx, p.z + dz, margin)
         if (!lane.has(k)) lane.set(k, [])
         lane.get(k).push(p)
       }
@@ -269,7 +272,7 @@ export function distantStands(course, tile) {
         z = stand.z + r() * 200
       if (
         cover(course.grid, x, z) !== 1 ||
-        lane.get(cell(x, z, 90))?.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 77 ** 2)
+        lane.get(cell(x, z, margin))?.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < margin ** 2)
       )
         continue
       const site = habitat(course, x, z)
