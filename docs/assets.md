@@ -15,9 +15,15 @@
 * National Park Service references for the [white-tailed deer's winter coat and alarm signal](https://www.nps.gov/thro/learn/nature/white-tailed-deer.htm), [Logan Pass bighorn horns and habitat](https://www.nps.gov/places/sheep-and-goat-superpowers-exhibit.htm) and [moose anatomy and seasonal antlers](https://www.nps.gov/voya/learn/nature/moose.htm). The bull moose is depicted before shedding its antlers.
 * [USDA NAIP 2021 aerial imagery via Montana State Library](https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/NAIP_2021/ImageServer), reprojected and processed for local brightness and contrast.
 * [Poly Haven](https://polyhaven.com/license) CC0 material scans. Rob Tuytel made [Snow 02](https://polyhaven.com/a/snow_02) and [Snow Field Aerial](https://polyhaven.com/a/snow_field_aerial). Amal Kumar made [Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05) and [Dark Rock 02](https://polyhaven.com/a/dark_rock_02). The game packs normals, albedo, ambient occlusion and height into four linear WebP data textures.
-* [Artwork and generation prompts](../ART.md). The skier, wildlife and vegetation use Blender exports. Three.js builds the course and targets. The image assets supply title art, a goggle reflection and tree textures.
-* [Audio sources](../scripts/audio/). The original tracks and ski effects are synthesized offline. Web Audio mixes them with live scoring cues and 46 original announcer lines rendered using [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) and the am_michael voice.
+* [Artwork and generation prompts](../ART.md). The helicopter, skier, wildlife and vegetation use Blender exports. Three.js builds the course and targets. The image assets supply title art, a goggle reflection and tree textures.
+* [Audio sources](../scripts/audio/). The original tracks, helicopter and ski effects are synthesized offline. Web Audio mixes them with live scoring cues and 46 original announcer lines rendered using [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) and the am_michael voice.
 * Fonts are Anton, Barlow and Barlow Condensed from Fontsource. Icons are from Lucide.
+
+## Heli-Ski Tour assets
+
+Follow the [Blender helicopter workflow](blender.md#helicopter) for a fresh build or a saved scene export. The aircraft and its synthesized audio are original to Glacier Rush. Their source recipes use the project’s [Apache 2.0 license](../LICENSE). Flight reuses the elevation, cover, park GIS, aerial imagery and CC0 surface scans credited above. [Landing sites](../src/flight-sites.js) are fictional game coordinates in the park grid. The [flight sampler](../src/flight-ground.js) levels the sites at runtime. Reuse the existing packed terrain and keep raw rasters and editable scenes out of Git.
+
+For a release, run `pnpm build` and `pnpm offline`. The [asset list](../scripts/release-assets.mjs) checks the models, effects bank, flight textures, terrain archive, atlas data and all five imagery pairs in both builds. The web build serves hashed files and saves the complete list on request. The standalone file contains their bytes. Vite bundles the landing coordinates and effects cues with the code. Both distributions include [credits](../public/credits.txt) and the license. [Check both offline paths](../README.md#build-and-test) before shipping.
 
 ## Edit the skier
 
@@ -43,6 +49,16 @@ python scripts/audio/score.py
 python scripts/audio/slope.py
 python scripts/audio/booth.py /path/to/model-directory
 ```
+
+For the helicopter alone, install FFmpeg with libmp3lame, then run these commands from the repository root. The effects bank requires no voice model.
+
+```sh
+python -m pip install numpy scipy
+python scripts/audio/slope.py
+node --test tests/audio.test.js tests/flight-audio.test.js
+```
+
+[The generator](../scripts/audio/slope.py) uses seeded noise, three blade pulses per revolution and turbine harmonics. It crossfades the ends of each loop before [encoding](../scripts/audio/render.py). Commit [slope.mp3](../src/assets/audio/slope.mp3) with [slope.json](../src/assets/audio/slope.json). The cue sheet gives start time and duration in seconds. The six-second `rotor` and `turbine` loops share the existing `wind` layer in the [mixer](../src/audio.js).
 
 ## Rebuild the terrain
 

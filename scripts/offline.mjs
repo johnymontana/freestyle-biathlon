@@ -1,6 +1,7 @@
 // Inline all game dependencies, including the elevation model, for file:// playback.
 import { build } from 'vite'
 import { readFile, writeFile } from 'node:fs/promises'
+import { required, checkFlightCues } from './release-assets.mjs'
 const { output } = await build({
   configFile: false,
   base: './',
@@ -26,9 +27,10 @@ if (output.length !== 4 || /<(?:script|link|img)[^>]+(?:href|src)="(?!data:)/.te
   throw new Error('Unexpected external asset')
 const credits = await readFile('public/credits.txt', 'utf-8')
 const license = await readFile('LICENSE', 'utf-8')
-for (const model of ['skier', 'forest', 'wildlife']) {
-  const bytes = await readFile('src/assets/models/' + model + '.glb')
-  if (!page.includes(bytes.toString('base64'))) throw new Error('Missing inline ' + model + ' model')
+checkFlightCues(file('.js').code)
+for (const asset of required) {
+  const bytes = await readFile('src/assets/' + asset)
+  if (!page.includes(bytes.toString('base64'))) throw new Error('Missing inline game data: ' + asset)
 }
 await writeFile('Glacier-Rush.html', page + '\n<!--\n' + credits + '\n' + license + '\n-->\n')
 console.log('Wrote Glacier-Rush.html')
