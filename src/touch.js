@@ -7,6 +7,42 @@ const center = (el) => {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2, r: b.width / 2 }
 }
 
+// Each stick owns one pointer. Its capture can outlive a resize or a change of mode.
+export function bindStick(pad, move, release, signal) {
+  const knob = pad.querySelector('i')
+  let origin
+  function clear() {
+    const id = origin?.id
+    origin = null
+    if (id != null && pad.hasPointerCapture(id)) pad.releasePointerCapture(id)
+    knob.style.transform = ''
+    release()
+  }
+  function update(e) {
+    if (origin?.id !== e.pointerId) return
+    const x = (e.clientX - origin.x) / (origin.r * 0.77),
+      y = (e.clientY - origin.y) / (origin.r * 0.77)
+    const scale = (origin.r * 0.61) / Math.max(1, Math.hypot(x, y))
+    knob.style.transform = 'translate(' + x * scale + 'px,' + y * scale + 'px)'
+    move(x, y)
+  }
+  function start(e) {
+    if (origin) return
+    e.preventDefault()
+    pad.setPointerCapture(e.pointerId)
+    origin = { id: e.pointerId, ...center(pad) }
+    update(e)
+  }
+  function end(e) {
+    if (origin?.id === e.pointerId) clear()
+  }
+  pad.addEventListener('pointerdown', start, { signal })
+  pad.addEventListener('pointermove', update, { signal })
+  for (const type of ['lostpointercapture', 'pointercancel', 'pointerup'])
+    pad.addEventListener(type, end, { signal })
+  return clear
+}
+
 export function createTouch(keys, options, aim, actions) {
   let steering,
     leap,
@@ -17,48 +53,30 @@ export function createTouch(keys, options, aim, actions) {
     neutral,
     angle,
     reading = false
-  const knob = $('stickKnob'),
-    stickPad = $('carve'),
+  const stickPad = $('carve'),
     jump = $('leap'),
     lens = $('scope')
-  const clearStick = () => {
-    steering = null
-    knob.style.transform = ''
-    stickPad.removeAttribute('data-speed')
-    keys.fingers.delete('ArrowUp')
-    keys.fingers.delete('ArrowDown')
-  }
-  function moveStick(e) {
-    if (steering?.id !== e.pointerId) return
-    const x = (e.clientX - steering.x) / (steering.r * 0.77),
-      y = (e.clientY - steering.y) / (steering.r * 0.77)
-    const s = stick(x, y)
-    steering.value = s.steer
-    const scale = (steering.r * 0.61) / Math.max(1, Math.hypot(x, y))
-    knob.style.transform = 'translate(' + x * scale + 'px,' + y * scale + 'px)'
-    stickPad.dataset.speed = s.tuck ? 'tuck' : s.brake ? 'brake' : ''
-    for (const [code, on] of [
-      ['ArrowUp', s.tuck],
-      ['ArrowDown', s.brake],
-    ]) {
-      if (on) keys.fingers.add(code)
-      else keys.fingers.delete(code)
-    }
-  }
-  stickPad.onpointerdown = (e) => {
-    if (steering) return
-    e.preventDefault()
-    stickPad.setPointerCapture(e.pointerId)
-    steering = { id: e.pointerId, ...center(stickPad) }
-    moveStick(e)
-  }
-  stickPad.onpointermove = moveStick
-  stickPad.onlostpointercapture =
-    stickPad.onpointercancel =
-    stickPad.onpointerup =
-      (e) => {
-        if (steering?.id === e.pointerId) clearStick()
+  const clearStick = bindStick(
+    stickPad,
+    (x, y) => {
+      const s = stick(x, y)
+      steering = s.steer
+      stickPad.dataset.speed = s.tuck ? 'tuck' : s.brake ? 'brake' : ''
+      for (const [code, on] of [
+        ['ArrowUp', s.tuck],
+        ['ArrowDown', s.brake],
+      ]) {
+        if (on) keys.fingers.add(code)
+        else keys.fingers.delete(code)
       }
+    },
+    () => {
+      steering = null
+      stickPad.removeAttribute('data-speed')
+      keys.fingers.delete('ArrowUp')
+      keys.fingers.delete('ArrowDown')
+    },
+  )
   function hold(button, role) {
     button.onpointerdown = (e) => {
       e.preventDefault()
@@ -193,7 +211,7 @@ export function createTouch(keys, options, aim, actions) {
       return aim.touch && options.assist ? assist(p, world.discs, race.targets) : p
     },
     get turn() {
-      return steering?.value ?? (options.tilt ? tilt : 0)
+      return steering ?? (options.tilt ? tilt : 0)
     },
     get reading() {
       return reading
