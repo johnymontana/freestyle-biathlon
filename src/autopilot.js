@@ -64,12 +64,7 @@ export class Autopilot {
     const { flight } = this
     this.site = site
     this.route = this.plan(flight.ground, { x: flight.x, z: flight.z }, site)
-    const { points } = this.route
-    this.along = [0]
-    for (let k = 1; k < points.length; k++)
-      this.along.push(
-        this.along[k - 1] + Math.hypot(points[k].x - points[k - 1].x, points[k].z - points[k - 1].z),
-      )
+    this.along = this.route.along
     this.index = 0
     this.held = 0
   }
