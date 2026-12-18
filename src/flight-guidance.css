@@ -1,0 +1,42 @@
+.flightOverlay,
+.flightMap,
+.flightPause {
+  position: absolute;
+  top: max(8px, var(--safeTop));
+  pointer-events: auto;
+}
+.flightOverlay {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.flightMap {
+  left: max(8px, var(--safeX));
+  width: clamp(76px, min(17vw, 30vh), 180px);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px #b3dfff99,
+    0 4px 14px #05193055;
+}
+.flightMap canvas {
+  display: block;
+  width: 100%;
+}
+.flightPause {
+  right: max(8px, var(--safeX));
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #04182ed9;
+  border: 1px solid #c1e4ff99;
+}
+.flightPause::before {
+  content: '';
+  display: block;
+  margin: auto;
+  width: 6px;
+  height: 17px;
+  border-inline: 4px solid white;
+}
