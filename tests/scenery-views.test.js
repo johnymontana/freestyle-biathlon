@@ -13,6 +13,7 @@ import { Survey } from '../src/survey.js'
 import { unpack } from '../src/terrain.js'
 import baseline from './fixtures/scenery.json' with { type: 'json' }
 import relief from './fixtures/scenery-relief.json' with { type: 'json' }
+import { shootNextTarget } from './race-input.js'
 import { inflate } from './scenery-assets.js'
 
 const grid = unpack(inflate('geo/glacier'))
@@ -170,7 +171,7 @@ test('Rising Wolf restores snow, trees and the rider on the first frame after ea
   const fork = course.glades[0]
   const dt = 1 / 120
   for (let i = 0; i < 60000 && race.phase !== 'done'; i++) {
-    if (race.phase === 'range' && !race.cooldown) race.shoot(race.targets.indexOf(false))
+    shootNextTarget(race)
     if (race.air && !race.air.attempt && race.air.duration - race.air.t < 0.25) race.jump()
     const approach = fork.enter - race.d
     race.update(dt, keys, approach > 0 && approach < 36 ? fork.side : 0)

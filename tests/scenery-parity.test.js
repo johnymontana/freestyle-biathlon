@@ -14,6 +14,7 @@ import { unpack } from '../src/terrain.js'
 import { skylineP95 } from '../scripts/skyline.mjs'
 import baseline from './fixtures/scenery.json' with { type: 'json' }
 import reference from './fixtures/skyline.json' with { type: 'json' }
+import { shootNextTarget } from './race-input.js'
 
 const archive = readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url))
 const data = gunzipSync(archive)
@@ -36,7 +37,7 @@ function drive(course) {
   for (let i = 0; i < 60000 && race.phase !== 'done'; i++) {
     // Brief right and left carves, charge each ramp, spin, tap to land and clear both ranges.
     const steer = i >= 380 && i < 420 ? 1 : i >= 420 && i < 460 ? -1 : 0
-    if (race.phase === 'range' && !race.cooldown) race.shoot(race.targets.indexOf(false))
+    shootNextTarget(race)
     if (race.air && !race.air.attempt && race.air.duration - race.air.t < 0.25) race.jump()
     race.update(dt, keys, steer)
     tape.record(race, dt, { mode: 1, seconds: i * dt, drift: i * dt * 2 })
