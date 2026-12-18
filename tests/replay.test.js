@@ -7,6 +7,7 @@ import { makeCourse } from '../src/geo.js'
 import { Race } from '../src/race.js'
 import { motion } from '../src/motion.js'
 import { Playback, ReplayTape, frameTime } from '../src/replay.js'
+import { shootNextTarget } from './race-input.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
 const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
@@ -99,7 +100,7 @@ test('full runs preserve trick poses, landing events and results through repeate
     const keys = new Set(['KeyW', 'KeyQ', 'Space'])
     let ticks = 0
     while (r.phase !== 'done' && ticks++ < 60000) {
-      if (r.phase === 'range' && !r.cooldown) r.shoot(r.targets.indexOf(false))
+      shootNextTarget(r)
       r.update(1 / 120, keys)
       tape.record(r, 1 / 120, env)
     }
