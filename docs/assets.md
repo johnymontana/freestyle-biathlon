@@ -1,6 +1,6 @@
 # Assets and data
 
-[Glacier Rush](../README.md) ships the processed data, images, music and cue sheets in [src/assets](../src/assets/). Building or playing a checkout requires none of the asset tools below. For distribution, keep the [credits and third-party notices](../public/credits.txt) with the game.
+[Glacier Rush](../README.md) ships the processed data, images, skier model, music and cue sheets in [src/assets](../src/assets/). Building or playing a checkout requires none of the asset tools below. For distribution, keep the [credits and third-party notices](../public/credits.txt) with the game.
 
 ## Sources and data processing
 
@@ -15,9 +15,19 @@
 * National Park Service references for the [white-tailed deer's winter coat and alarm signal](https://www.nps.gov/thro/learn/nature/white-tailed-deer.htm), [Logan Pass bighorn horns and habitat](https://www.nps.gov/places/sheep-and-goat-superpowers-exhibit.htm) and [moose anatomy and seasonal antlers](https://www.nps.gov/voya/learn/nature/moose.htm). The bull moose is depicted before shedding its antlers.
 * [USDA NAIP 2021 aerial imagery via Montana State Library](https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/NAIP_2021/ImageServer), reprojected and processed for local brightness and contrast.
 * [Poly Haven](https://polyhaven.com/license) CC0 material scans. Rob Tuytel made [Snow 02](https://polyhaven.com/a/snow_02) and [Snow Field Aerial](https://polyhaven.com/a/snow_field_aerial). Amal Kumar made [Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05) and [Dark Rock 02](https://polyhaven.com/a/dark_rock_02). The game packs normals, albedo, ambient occlusion and height into four linear WebP data textures.
-* [Artwork and generation prompts](../ART.md). The skier, animals, ski course and targets are procedural Three.js geometry. The image assets supply title art, a goggle reflection and tree textures.
+* [Artwork and generation prompts](../ART.md). The skier comes from Blender. The animals, ski course and targets are procedural Three.js geometry. The image assets supply title art, a goggle reflection and tree textures.
 * [Audio sources](../scripts/audio/). The original tracks and ski effects are synthesized offline. Web Audio mixes them with live scoring cues and 46 original announcer lines rendered using [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) and the am_michael voice.
 * Fonts are Anton, Barlow and Barlow Condensed from Fontsource. Icons are from Lucide.
+
+## Edit the skier
+
+The [Blender guide](blender.md) walks through creating a working copy, painting the shell, adjusting folds and weights, exporting a saved scene and checking the result in Three.js. Use `pnpm dev` and open `/scripts/skier.html` to inspect the current [game model](../src/assets/models/skier.glb) without installing Blender.
+
+To rebuild from the [generator](../scripts/skier.py), run the following at the repository root with Blender 4.5. **Save any edits separately first.** This replaces both `.cache-assets/skier.blend` and `src/assets/models/skier.glb`. To keep edits from a working scene, [export it with `--source`](blender.md#export-a-saved-scene) instead.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python scripts/skier.py --
+```
 
 ## Rebuild the audio
 

@@ -17,7 +17,13 @@ Use Node.js 22.12+ and pnpm 10. Run `pnpm install --frozen-lockfile`, then `pnpm
 - `src/terrain.js` projects into local metres. East increases x and south increases z. `src/geo.js` and `src/descents.js` define routes. Each course has a permanent `id` and a permanent one-based `run` number. Never reuse either or derive them from list order. Keep `region` and `west` with the route. See [ADR 0015](docs/adr/ADR/0015.md) and extend [the compatibility tests](tests/course-identity.test.js) when adding courses.
 - `src/snowpack.js` supplies the surface to rendering and `src/ski-contact.js`. Check contact, joint reach and landing recovery in `src/motion.js` when changing snow or skier geometry.
 - `src/world.js` renders the scene. Preserve the ability to seek in `src/replay.js` without mutating race state, repeating scoring or re-rolling wildlife. Capture new pose inputs if replay needs them.
-- Keep game assets local. Import them through Vite so both builds work. Track the processed assets in `src/assets/`, including `geo/glacier.bin`, audio and cue sheets. See [asset regeneration](docs/assets.md) and [art provenance](ART.md). Keep source rasters, models, captures, caches and generated distributions out of Git. Update credits when adding third-party material.
+- Keep game assets local. Import them through Vite so both builds work. Track the processed assets in `src/assets/`, including `geo/glacier.bin`, `models/skier.glb`, audio and cue sheets. See [asset regeneration](docs/assets.md) and [art provenance](ART.md). Keep source rasters, editable scenes, captures, caches and generated distributions out of Git. Update credits when adding third-party material.
+
+## Edit the skier
+
+- Read the [Blender guide](docs/blender.md) and [ADR 0020](docs/adr/ADR/0020.md). Normal builds use the tracked GLB. Running `scripts/skier.py` without `--source` replaces both the local `.cache-assets/skier.blend` and the GLB. Save manual work under a separate name first.
+- Keep the generator and exported model in sync. Preserve bone names, rest lengths, mesh names and shape keys used by `src/motion.js` and `src/rider.js`. Check material names, vertex colours and UVs against `src/tailoring.js`. Keep deformation reproducible from a single replay frame.
+- Run `node --test tests/poses.test.js tests/motion.test.js tests/replay.test.js`. With `pnpm dev`, inspect both sides of a carve, a grab and a landing at `/scripts/skier.html` before the course checks above. Check boot contact, pole clearance and the same pose after seeking backwards.
 
 ## Use the Relate ADR vault
 

@@ -27,6 +27,7 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0017](ADR/0017.md) | Simulation | Combine keyboard, analog and gesture input before the race step |
 | [0018](ADR/0018.md) | Rendering | Adapt rendering detail within a selected graphics profile |
 | [0019](ADR/0019.md) | Distribution | Save complete static releases for installed and offline play |
+| [0020](ADR/0020.md) | Animation | Drive a Blender skier rig from the live pose solver |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). The initial records document existing implementations and remain proposals pending review. Use current source and tests to establish behavior.
 

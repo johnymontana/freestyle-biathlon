@@ -26,5 +26,7 @@ if (output.length !== 4 || /<(?:script|link|img)[^>]+(?:href|src)="(?!data:)/.te
   throw new Error('Unexpected external asset')
 const credits = await readFile('public/credits.txt', 'utf-8')
 const license = await readFile('LICENSE', 'utf-8')
+const skier = await readFile('src/assets/models/skier.glb')
+if (!page.includes(skier.toString('base64'))) throw new Error('Missing inline skier model')
 await writeFile('Glacier-Rush.html', page + '\n<!--\n' + credits + '\n' + license + '\n-->\n')
 console.log('Wrote Glacier-Rush.html')

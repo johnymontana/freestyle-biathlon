@@ -16,7 +16,7 @@ for (const [, name] of html.matchAll(/(?:href|src)="\.\/assets\/([^"]+)"/g)) {
 
 // Vite can expand a texture glob successfully even if a region is missing.
 // Verify the files required by every course, including the original gzip bytes.
-const required = ['geo/glacier.bin', 'geo/trails.json']
+const required = ['geo/glacier.bin', 'geo/trails.json', 'models/skier.glb']
 for (const region of Object.keys(regions)) {
   required.push('surfaces/' + region + '.webp', 'surfaces/' + region + '-light.webp')
 }

@@ -52,6 +52,11 @@ test('all eight tricks finish their rotation, retain limb lengths and meet the g
         air.t = 0.7 + (move.duration * j) / 100
         const frame = motion(r, air.t)
         checkLengths(frame)
+        for (const hand of frame.limbs) {
+          const shaft = new Vector3(0, -1, 0).applyQuaternion(hand.grip)
+          const forearm = hand.elbow.clone().sub(hand.palm).normalize()
+          assert.ok(shaft.angleTo(forearm) > Math.PI / 5, type + ' pole folds into the sleeve')
+        }
         if ((type === 'grab' || type === 'cross') && j >= 39 && j <= 61) {
           const hand = frame.limbs[1],
             board = frame.limbs[type === 'grab' ? 1 : 0]

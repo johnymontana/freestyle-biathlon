@@ -1,4 +1,6 @@
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import skierUrl from './assets/models/skier.glb?url'
 import { materials, stoneMaterial, snowMaterial, contactMap } from './materials.js'
 import { landscape } from './mountains.js'
 import { sunVector, applyWeather } from './atmosphere.js'
@@ -900,6 +902,7 @@ function releaseObjects(root) {
   root.traverse((m) => {
     if (!m.geometry) return
     dispose.add(m.geometry)
+    if (m.isSkinnedMesh) dispose.add(m.skeleton)
     if (m.isInstancedMesh) dispose.add(m)
     if (m.material.map?.isCanvasTexture) dispose.add(m.material.map)
     dispose.add(m.material)
@@ -994,7 +997,11 @@ export class World {
     this.camera.updateProjectionMatrix()
   }
   async load(race) {
-    const [[sky, needles, stands], assets] = await Promise.all([this.textures, materials(race.course.region)])
+    const [[sky, needles, stands], assets, model] = await Promise.all([
+      this.textures,
+      materials(race.course.region),
+      new GLTFLoader().loadAsync(skierUrl),
+    ])
     this.dispose()
     this.assets = assets
     const scene = (this.scene = new T.Scene())
@@ -1012,7 +1019,7 @@ export class World {
     rim.position.set(-10, 5, 7)
     this.rim = rim
     scene.add(rim)
-    this.player = skier(sky)
+    this.player = skier(sky, model.scene)
     const raceObjects = (this.raceObjects = new T.Group())
     raceObjects.add(this.player.root)
     scene.add(raceObjects)
