@@ -4,33 +4,12 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
-import { centre, local } from '../src/scenery-data.js'
+import { centre } from '../src/scenery-data.js'
 import { clamp, cover, elevation, unpack, W, H } from '../src/terrain.js'
 import { gridWindow, manifest, vectorWindow, writeLayer } from './scenery-data.mjs'
+import { localRings, polygonSpans } from './scenery-polygons.mjs'
 
 const dem = { x: 0, z: 0, step: 10, w: W / 10, h: H / 10 }
-
-// Intersect pixel centres with every ring using even-odd parity. Clip only
-// the filled spans. A regional boundary never becomes a shoreline.
-function spans({ x, z, w, h, step }, rings, fill) {
-  const rows = rings[0].map((p) => Math.ceil((p[1] - z) / step - 0.5))
-  const stop = Math.min(h, Math.max(...rows))
-  for (let j = Math.max(0, Math.min(...rows)); j < stop; j++) {
-    const y = z + (j + 0.5) * step
-    const cuts = []
-    for (const ring of rings)
-      for (let i = 1; i < ring.length; i++) {
-        const [a, b] = ring[i - 1],
-          [c, d] = ring[i]
-        if ((b <= y && y < d) || (d <= y && y < b)) {
-          const u = a + ((y - b) * (c - a)) / (d - b)
-          cuts.push(j * w + clamp(Math.ceil((u - x) / step - 0.5), 0, w))
-        }
-      }
-    cuts.sort((a, b) => a - b)
-    for (let k = 0; k < cuts.length; k += 2) if (cuts[k] < cuts[k + 1]) fill(cuts[k], cuts[k + 1])
-  }
-}
 
 // Assign one elevation to the full feature, including all parts. NPS Elevation
 // can differ from GLA1 by several metres. Prefer the median on WorldCover
@@ -41,7 +20,7 @@ export function lakeLevels(features, base) {
     const { TYPE, OBJECTID } = properties
     if (TYPE !== 'per' && TYPE !== 'island') throw Error('Unknown lake type')
     const polygons = geometry.type === 'MultiPolygon' ? geometry.coordinates : [geometry.coordinates]
-    const parts = polygons.map((rings) => rings.map((ring) => ring.map(([e, n]) => local(e, n))))
+    const parts = polygons.map(localRings)
     return { id: OBJECTID, parts, island: TYPE === 'island' }
   })
   // Subtract separately mapped islands even when the lake has no hole.
@@ -50,7 +29,7 @@ export function lakeLevels(features, base) {
     const wet = [],
       all = []
     for (const rings of lake.parts)
-      spans(dem, rings, (start, end) => {
+      polygonSpans(dem, rings, (start, end) => {
         for (let k = start; k < end; k++) {
           if (lake.island) islands.add(k)
           else if (!islands.has(k)) {
@@ -109,8 +88,8 @@ export function lakeField(grid, lakes) {
   for (const lake of lakes) {
     if (lake.level === null) continue
     for (const rings of lake.parts) {
-      if (rings.length > 1) spans(grid, [rings[0]], (a, b) => valid.fill(255, a, b))
-      spans(grid, rings, (a, b) => {
+      if (rings.length > 1) polygonSpans(grid, [rings[0]], (a, b) => valid.fill(255, a, b))
+      polygonSpans(grid, rings, (a, b) => {
         valid.fill(255, a, b)
         level.fill(lake.level, a, b)
         shore.fill(lake.island ? -127 : 127, a, b)
