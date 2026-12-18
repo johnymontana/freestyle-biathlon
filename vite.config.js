@@ -10,6 +10,19 @@ const input = ['index.html', ...(bench ? ['scripts/relate/bench.html'] : [])].ma
   fileURLToPath(new URL(f, import.meta.url)),
 )
 
+// Relate and bench modules emit under assets/relate/, the one prefix lazyAsset leaves out of the precache.
+const relateModule = (id) => /\/(?:src|scripts)\/relate\/|@relate\//.test(id)
+const relateDir = (lazy, file) => 'assets/' + (lazy ? 'relate/' : '') + file
+const entryFileNames = ({ facadeModuleId }) =>
+  relateDir(relateModule(facadeModuleId ?? ''), '[name]-[hash].js')
+const chunkFileNames = ({ moduleIds }) => relateDir(moduleIds.every(relateModule), '[name]-[hash].js')
+const assetFileNames = ({ names }) =>
+  relateDir(
+    names.some((name) => name.startsWith('relate_bg')),
+    '[name]-[hash][extname]',
+  )
+const lazyNames = { entryFileNames, chunkFileNames, assetFileNames }
+
 export default defineConfig({
   base: './',
   define: { __RELATE__: 'true' },
@@ -46,11 +59,15 @@ export default defineConfig({
       },
     },
   ],
-  worker: { format: 'es' },
+  worker: {
+    format: 'es',
+    rollupOptions: { output: lazyNames },
+  },
   build: {
     rollupOptions: {
       input,
       output: {
+        ...lazyNames,
         manualChunks(id) {
           if (id.includes('/three/')) return 'three'
         },
