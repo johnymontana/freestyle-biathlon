@@ -9,10 +9,11 @@ import {
   cellIndex,
   centre,
   decodeLayer,
+  loadLayers,
   local,
   readLayer,
+  releaseLayers,
   sceneryBase,
-  sceneryStore,
   utm,
 } from '../src/scenery-data.js'
 import { gridWindow, encodeLayer, manifest } from '../scripts/scenery-data.mjs'
@@ -83,7 +84,7 @@ test('reject inconsistent files, wrong identities and out-of-region footprints',
   assert.throws(() => encodeLayer(grid('two'), 'trees', bands, valid.slice(1)), /length/)
 })
 
-test('load only active URLs, fall back per layer and release on replacement', async () => {
+test('load only active URLs, fall back per layer and release each region independently', async () => {
   const visited = []
   const files = {}
   for (const name of ['divide-trees', 'two-trees', 'divide-invalid', 'divide-missing']) {
@@ -92,29 +93,24 @@ test('load only active URLs, fall back per layer and release on replacement', as
       return name
     }
   }
-  const store = sceneryStore(files, async (name) => {
+  const request = async (name) => {
     if (name.endsWith('missing')) return new Response('', { status: 404 })
     if (name.endsWith('invalid')) return new Response('truncated')
     return new Response(fixture(name.split('-')[0]))
-  })
-  const first = await store.load('divide')
+  }
+  const load = (region) => loadLayers(region, undefined, undefined, files, request)
+  const first = await load('divide')
   assert.deepEqual(Object.keys(first), ['trees'])
   assert.deepEqual(visited, ['divide-trees', 'divide-invalid', 'divide-missing'])
-  const second = await store.load('two')
+  const second = await load('two')
   assert.equal(visited.at(-1), 'two-trees')
   assert.equal(second.trees.region, 'two')
+  assert.deepEqual(first.trees.bands, bands)
+  releaseLayers(first)
+  releaseLayers(first)
   assert.equal(first.trees.bands, null)
   assert.equal(cellIndex(first.trees, first.trees.x, first.trees.z), -1)
-  store.dispose()
+  assert.deepEqual(second.trees.valid, valid)
+  releaseLayers(second)
   assert.equal(second.trees.valid, null)
-})
-
-test('a late load cannot restore a replaced region', async () => {
-  const store = sceneryStore(
-    { './assets/scenery/divide-trees.bin': async () => '' },
-    async () => new Response(fixture('divide')),
-  )
-  const stale = store.load('divide')
-  assert.deepEqual(await store.load('many'), {})
-  assert.deepEqual(await stale, {})
 })
