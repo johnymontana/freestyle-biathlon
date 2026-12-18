@@ -27,6 +27,46 @@ After a run, the pilot takes off from a pickup site near the finish. Suggest the
 | Aim for 3–5 minutes on a typical direct leg. | Leave time to read terrain, change heading and set up an approach. A 1–2 minute sprint would shorten that experience. Nearby starts can take less time and sightseeing has no time limit. |
 | Author the helicopter in Blender and ship a local GLB. | The player needs a three-dimensional aircraft that can bank and turn through the landscape. Follow the [Blender workflow](../../blender.md) with a reproducible recipe, editable local scene and tracked export. |
 
+## Landing and starting a run
+
+A course recommendation, a landing site and a ski run have different jobs. The recommendation drives the compass. The site fixes where the skids must touch down. Its list of course IDs determines which lines the skier can take. This lets a pilot who spots a better run on approach change plans without opening the atlas.
+
+### Proposed landing rules for playtesting
+
+Use two separate checks. First judge the contact, then decide which services the landing site offers. A pilot cannot turn a hard impact into a qualifying landing by waiting for the aircraft to stop.
+
+| Check | Starting value for the game | Feedback |
+| --- | --- | --- |
+| Position | Both skids inside the marked 12 m radius at first contact | Show the footprint and nearest edge. Keep the target on screen if the airframe obscures it. |
+| Horizontal speed | At most 2.0 m/s, including sideways and backward motion | Point the drift arrow along the actual motion. Show **Slow down** above the limit. |
+| Descent speed | At most 1.5 m/s downward at contact | Display the rate beside its limit. Show **Ease descent** while too fast. |
+| Attitude | Pitch and bank each within 8° of the landing surface | Show a level reference and indicate which side is low. |
+| Settled | Both skids supported inside the zone for 1 second after a valid contact | Fill the ring while stable. Clear it on lift-off. |
+
+These are proposed tuning values for fictional flight. Assess speed just before impact, before applying any ground constraint. Apply the same tests to every start, even when the map points elsewhere. Keep the prompts and the landing decision in agreement at the thresholds.
+
+### Proposed handoff
+
+After a successful landing, frame the helicopter and the downhill line together. Show the place name, eligible courses, difficulty and drop. At the overlook, highlight **Ski 01 Logan Pass** if that was the active target and also offer **Ski 02 Hidden Lake**. Keep **Take off** available. At a single-course site, show just that run and **Take off**. This moment gives the player a chance to check the line before the ski clock starts.
+
+A ski selection starts the existing countdown at the authored gate. The landing pad can sit on a nearby shelf without changing the race geometry. At results, **Fly to next run** boards the helicopter near the finish. Keep **Watch replay** and **Run again** for the completed descent. A pickup near another start requires a fresh takeoff and touchdown before offering a new line. This matters at Logan Pass, where 01 ends near the start of 03.
+
+## Helicopter concept for review
+
+A compact mountain utility helicopter in rescue orange and ivory stands out over snow and dark forest. Give it a glazed cabin, dark anti-glare nose, skid gear, a side basket carrying skis, a tail boom with a high-contrast stripe and small navigation lights.
+
+- Model the airframe to scale in Blender. Export main and tail rotors with separate pivots and identify the skid contact points. The visible gear, shadow and ground test should meet at the same height.
+- Let the player see the blades gather speed before lifting. At cruise speed use a softened rotor disc to avoid backward strobing. Close to snow, throw loose powder outward under the disc while keeping the landing ring legible.
+- Blend turbine, rotor and airflow sounds with power, motion and viewpoint. Fade into ski sounds as the skier takes over. Keep the effects mix adjustable and convey every necessary cue visually.
+
+## Boundaries between flight and skiing
+
+[Browser modes](../../../src/main.js) switch between flight and skiing. Keep flight motion and contact independent of rendering detail. Use short simulation steps, following [the race timing decision](../../adr/ADR/0003.md). Opening the full map or pausing freezes the aircraft. Clear held inputs when controls change so a descent command cannot trigger a ski jump.
+
+Use the same local metres for terrain, map, helicopter and drop zones. Maintain a moving area of terrain detail around the aircraft with the park grid available between the five detailed regions. Near the outside of the terrain, warn and progressively limit outward motion beyond the park. Preserve access to the full park, including its boundary. Drawing distance or a late material load must never change ground contact.
+
+Create the [race](../../../src/race.js) and [ski replay](../../../src/replay.js) when the skier takes over. Flight duration never affects the downhill time bonus. The player can inspect the map, change targets and try an approach without generating race wildlife or starting a recording. Replaying the finish must never launch another flight.
+
 ## What the game already provides
 
 | Area | Evidence and design consequence |
@@ -41,6 +81,8 @@ After a run, the pilot takes off from a pickup site near the finish. Suggest the
 Keep the existing thirteen ski routes, shooting ranges, scores, permanent links and personal bests intact. Flying above a mountainside does not create a new ski route. Treat flight locations and guidance as fictional gameplay, consistent with the [player guide](../../gameplay.md).
 
 ## Open design questions
+
+The handoff, aircraft styling and numerical limits above are proposals for review. The handling and pacing goals in [Decisions](#decisions) are settled.
 
 - How should the longest transfers fit the desired pace while keeping the pilot in control?
 - What should a player see from the helicopter, and how should precision flying feel on each device?

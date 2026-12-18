@@ -24,12 +24,27 @@ Approaching from the west, the player might see the name **Hidden Lake** on the 
 
 | View | What the player sees | What the player can do |
 | --- | --- | --- |
-| Full map | Shaded relief, park outline, aircraft position and nose direction, all numbered ski lines, the active drop zone, and named places. | Open with M or a tap. Pause flight to inspect terrain, pan, zoom, inspect a line, choose **Guide me here** or return to the same aircraft pose. |
+| Full map | Shaded relief, park outline, aircraft position and nose direction, all numbered ski lines, the active drop zone, and named places. | Open with M or a tap. Pause flight to inspect terrain, pan and zoom. Preview a line or choose **Guide me here**, then return to the same aircraft pose. |
 | Flying | A live mini-map, nose heading, actual direction of travel, destination number and name, remaining distance and height above the ground. | Turn toward an edge arrow when the target is out of view. Take a detour and follow the updated bearing back. |
 | Ridge between pilot and target | A direction cue in the compass and a terrain warning when clearance is shrinking. | Climb or fly around. A direction cue gives a bearing, never a promise that the path is clear. |
 | Final approach | A ring on the snow, a marker below the skids, a drift arrow, distance from centre, horizontal speed and descent rate beside their limits. | Centre the marker, slow down and descend. A short prompt names the correction needed, such as **Slow down**, **Move left** or **Ease descent**. |
 
 Use a lime double ring and the course number for the active drop. Give other starts single numbered markers and show completed runs with a check. Label the ski line separately from the approach. Move overlapping labels away from their anchors with leader lines. A label may move when zoom changes, but the ring on the ground must stay put.
+
+### Example on final approach
+
+The nose points at the marker, but the helicopter is drifting right. The pilot sees the skids moving sideways relative to the target. The downward speed is within limits. Slowing the descent alone will still leave too much sideways speed.
+
+```text
+01  LOGAN PASS                         HIDDEN LAKE OVERLOOK
+                 Drift →      3.1 m/s    limit 2.0
+                 Descent ↓    0.8 m/s    limit 1.5
+                 Height       6 m        above snow
+
+                 SLOW DOWN · DRIFTING RIGHT
+```
+
+Read the speeds from the same state used for [touchdown](design.md#proposed-landing-rules-for-playtesting). On a narrow screen, keep both speeds and the current correction above the controls. Hide optional place labels first.
 
 ## Exploring the park
 
