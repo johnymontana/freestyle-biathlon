@@ -1,6 +1,6 @@
 // Dedicated worker for the storage workload: durable OPFS stores open only in a worker.
 import { start } from '../../../src/relate/boot.js'
-import { execute } from '../../../src/relate/execute.js'
+import { execute, sample } from '../../../src/relate/execute.js'
 
 const { RelateDb } = await start()
 let db = null
@@ -24,13 +24,7 @@ const ops = {
   },
   // Commit latency: one small autocommitted write per call.
   commits({ n }) {
-    const out = []
-    for (let i = 0; i < n; i++) {
-      const t = performance.now()
-      execute(db, commit, { i, t: i * 0.1 })
-      out.push(performance.now() - t)
-    }
-    return out
+    return sample((i) => execute(db, commit, { i, t: i * 0.1 }), n, 0)
   },
   // Grows the store to `total` nodes in transactions of 1,000.
   fill({ total }) {
