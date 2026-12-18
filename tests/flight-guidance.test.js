@@ -228,6 +228,30 @@ test('course checkmarks survive repeated mini-map refreshes and intervening fram
   }
 })
 
+async function realAtlas(t, pose) {
+  const m = await mount(t, pose)
+  const trails = JSON.parse(readFileSync(new URL('../src/assets/geo/trails.json', import.meta.url)))
+  m.atlas.boundary = trails.boundary
+  m.atlas.courses = lines.map(({ id }) => makeCourse(grid, id))
+  m.atlas.relief = () => {}
+  m.atlas.followFlight = Atlas.prototype.followFlight
+  return m
+}
+
+test('the real mini-map overlay call survives autopilot being inactive and active', async (t) => {
+  const { draw, flight } = await realAtlas(t, { x: drop.x, z: drop.z + 900, y: y + 490, heading: 0 })
+  const autopilot = new Autopilot(flight)
+  draw({ autopilot, dt: 0.1 })
+  autopilot.engage(drop)
+  draw({ autopilot, dt: 0.1 })
+})
+
+test('the flight HUD draws without a destination when the tour has no objective', async (t) => {
+  const { draw, read } = await realAtlas(t, { x: drop.x, z: drop.z + 900, y: y + 490, heading: 0 })
+  draw({ target: null, dt: 0.1 })
+  assert.doesNotMatch(read(), /◎/)
+})
+
 test('the browser passes the tour completion map to guidance and the full map', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
   assert.match(main, /hud\.draw\(camera, views, contact, \{[^}]*completed: tour\.completed,/)
