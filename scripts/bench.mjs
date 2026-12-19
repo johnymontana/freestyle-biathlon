@@ -7,6 +7,7 @@
 //   node scripts/bench.mjs --gpu software --seconds 2     software WebGL, as CI runs it; about 0.7 s a frame
 //   node scripts/bench.mjs --url http://127.0.0.1:5173/      against pnpm dev
 import { spawn } from 'node:child_process'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
@@ -37,15 +38,17 @@ const flags = {
   hardware: ['--enable-gpu', '--ignore-gpu-blocklist'],
 }[values.gpu]
 if (!flags) throw new Error('--gpu is software or hardware')
+const vite = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url))
 // The longest a bench page may take, at 4× slowdown on software WebGL.
 const TIMEOUT = 15 * 60_000
 
 async function serve() {
   if (values.url) return { origin: values.url, stop() {} }
   const origin = `http://127.0.0.1:${values.port}/`
+  // Spawn vite itself, not a pnpm wrapper, so stop() ends the server that holds the port.
   const server = spawn(
-    'pnpm',
-    ['exec', 'vite', 'preview', '--host', '127.0.0.1', '--port', values.port, '--strictPort'],
+    process.execPath,
+    [vite, 'preview', '--host', '127.0.0.1', '--port', values.port, '--strictPort'],
     { stdio: 'ignore' },
   )
   for (let i = 0; i < 100; i++) {
@@ -112,7 +115,7 @@ export async function run({ queries, rates, runs }) {
   return reports
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const queries = list(values.courses).flatMap((course) =>
     list(values.rivals).map(
       (rivals) =>

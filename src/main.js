@@ -789,7 +789,7 @@ $('start').onclick = quickRun
 // The bench page: no menus, one seeded heat drawn at a fixed step, then a JSON report.
 async function benchPage() {
   await ready
-  if (!atlas) return
+  if (!atlas) throw new Error('The terrain did not load')
   const [{ World }, { benchOptions, runBench }] = await Promise.all([worldModule, import('./frame-trial.js')])
   await document.fonts.ready
   const bench = benchOptions(query, atlas.courses)
@@ -842,6 +842,7 @@ function freeze() {
 function resume() {
   paused = false
   graphics.reset()
+  phases?.reset()
   hideMenu()
   resetInput()
   last = performance.now()
@@ -1518,13 +1519,14 @@ function tick(ts) {
   if (!air || paused) controller(dt)
   const measuring =
     (options.monitor || phases) && !document.hidden && (replay ? replay.playing : race && !paused && !loading)
-  if (!measuring) monitor.hide()
+  if (!measuring && !benching) monitor.hide()
   if (replay) {
     replayDelta += dt
     if (graphics.due(ts)) {
-      phases?.reset()
+      if (phases) world.renderer.info.reset()
       replay.draw(replayDelta, world, sound)
       if (measuring) measureFrame(ts)
+      phases?.reset()
       replayDelta = 0
     }
     requestAnimationFrame(tick)
@@ -1545,7 +1547,9 @@ function tick(ts) {
     if (race.phase === 'ski' && graphics.sample(delta)) world.setQuality(graphics.detail)
     const phase = race.phase
     hudDelta += dt
-    phases?.reset()
+    // Simulate adds up over ticks the frame cap skips, until the next drawn frame is measured.
+    const minds = phases?.ms.minds
+    phases?.begin()
     const n = Math.ceil(dt * 90)
     for (let i = 0; i < n && race.phase !== 'done'; i++) {
       race.update(dt / n, keys, padTurn || touch.turn)
@@ -1553,7 +1557,7 @@ function tick(ts) {
     }
     if (phases) {
       phases.lap('simulate')
-      phases.ms.simulate -= phases.ms.minds
+      phases.ms.simulate -= phases.ms.minds - minds
     }
     if ($('watchReplay').hidden && tape.duration > 0) show('watchReplay')
     if (phase !== race.phase) {
@@ -1571,6 +1575,7 @@ function tick(ts) {
       world.render(clock)
       drawHUD(hudDelta)
       if (measuring) measureFrame(ts)
+      phases?.reset()
       hudDelta = 0
       frame++
     }
