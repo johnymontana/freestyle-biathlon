@@ -6,7 +6,6 @@ import { describe, lintCourse } from '../scripts/relate/course-lint.mjs'
 import { loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { lines, makeCourse } from '../src/geo.js'
 import { courseLattice, stationAt } from '../src/relate/lattice.js'
-import { STEP } from '../src/terrain.js'
 import * as lint from '../src/relate/statements/course-lint.js'
 import { grid } from './grid.js'
 
@@ -43,7 +42,7 @@ test('a gate whose cells cannot be reached from the gate before it fails the rea
   lattice.edges = lattice.edges.filter((e) => !cut.has(e.to))
   const db = await buildCourseGraph(engine, lattice)
   try {
-    assert.deepEqual(rows(db, lint.lintGateReach, { step: STEP }), [
+    assert.deepEqual(rows(db, lint.lintGateReach), [
       {
         course: 'rising-wolf',
         run: 13,

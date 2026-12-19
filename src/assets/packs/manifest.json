@@ -5,8 +5,8 @@
     "format": 1,
     "latticeHash": "ba26c3d3bec8dcc2d8caa42096f08f1fb2dc4ebeb3653ec2b4ae36671dce82be",
     "raw": 1392640,
-    "gzipped": 101642,
-    "sha256": "fc3f28ced84e01bb8609ed5c93d86d35ead1d1751d769de1d182d44765d4ce50",
+    "gzipped": 101659,
+    "sha256": "b539f215b48ba1583275f84a8e09a48c211c6fcf4939d2d88b1091fbec5c07a6",
     "cli": "1.6.0"
   },
   {
@@ -15,8 +15,8 @@
     "format": 1,
     "latticeHash": "cb79dd65d80f7cb4451cb8b72b5d6a02d86a1c2d5a64f73ed365797e0f14676a",
     "raw": 1101824,
-    "gzipped": 81860,
-    "sha256": "d81ed0f4b21acb00c4565a7b0a51b5c38d1ff148825d8ad5e1b4ad8dff739503",
+    "gzipped": 81879,
+    "sha256": "0b1a0896b2204405d6332a552db48ac7b3db731eac44a82ed084f010aec7c9bc",
     "cli": "1.6.0"
   },
   {
@@ -25,8 +25,8 @@
     "format": 1,
     "latticeHash": "2183db772d1d7a397a38d5e3ac65706e972deb75982eb71b49e98ed17858bf52",
     "raw": 1773568,
-    "gzipped": 129073,
-    "sha256": "2894a2702541aabf83aafdc22012949d7ffe5d11a04ab46fec18863a4c2903df",
+    "gzipped": 129096,
+    "sha256": "f88904f0abd569134f7ae94d363cda7af06c0437c03fe6d47bff2e26ccf58d22",
     "cli": "1.6.0"
   },
   {
@@ -35,8 +35,8 @@
     "format": 1,
     "latticeHash": "0a8710851dc00715578d18ce22b6ec21d198b283829e1fd3124f705a01522deb",
     "raw": 1429504,
-    "gzipped": 102204,
-    "sha256": "3fd1f778298c1cf2a649804c574c6558b64e100749bcbb17f48e6d80b0a47dd1",
+    "gzipped": 102239,
+    "sha256": "3ff4a9570a236f566aa1b627943c9ef36ae4e319cc99bb620a01fecf7a7e681d",
     "cli": "1.6.0"
   },
   {
@@ -45,8 +45,8 @@
     "format": 1,
     "latticeHash": "69d8ad00743dbfe52c307d51d09d7ae0338b94ed046a2916b3e0de277671ff0e",
     "raw": 1802240,
-    "gzipped": 130411,
-    "sha256": "acbf87ff39ccf6f18028f725f06823585183e249cf3a76df235bfc02d262adb6",
+    "gzipped": 130436,
+    "sha256": "cf15f6d794745b3f27c8d0648d62ea428cfd707fc5e55cce8f652720473b085d",
     "cli": "1.6.0"
   },
   {
@@ -55,8 +55,8 @@
     "format": 1,
     "latticeHash": "3adae2467ff33538544b85514e5be7436d53db5ba945407fd32cab84f6841df3",
     "raw": 2015232,
-    "gzipped": 145944,
-    "sha256": "19bef769491b19d8db38b000b97e639f3eef0a3bc69e405c71fa129e85aa784b",
+    "gzipped": 145978,
+    "sha256": "2223e8582f2f0b1bded5a1401c90ea029209f004e8c2671136d4ffa991cab3ec",
     "cli": "1.6.0"
   },
   {
@@ -65,8 +65,8 @@
     "format": 1,
     "latticeHash": "d27c4f3000f2f22bb8711f972945d1ec9182a7f33ede0f3926ae0599278a5ba1",
     "raw": 2412544,
-    "gzipped": 173537,
-    "sha256": "12b4904c80691f5e6195bc9e84975a1a5b9ccf3e07db2e938878f79aa0909f78",
+    "gzipped": 173563,
+    "sha256": "7ed0c2bbf3d890ea22d298a38666c7f885ba832d608e407295094abec0e70bc4",
     "cli": "1.6.0"
   },
   {
@@ -75,8 +75,8 @@
     "format": 1,
     "latticeHash": "5d5abd4d542c151e4b78c5b74c5079f7f8d0dafb867cc4e4c212eac7eafd1cfd",
     "raw": 1409024,
-    "gzipped": 141219,
-    "sha256": "fb791b2e6ccdc28c0466deb365c9b0f9597cfde3ec1620da90b9a674fac723c7",
+    "gzipped": 141247,
+    "sha256": "0c1bfc14d608b6d975d0f0f829b187b3d44e3b3a5df88b9ba827666ee9c62dad",
     "cli": "1.6.0"
   },
   {
@@ -85,8 +85,8 @@
     "format": 1,
     "latticeHash": "2972b077956123e6e45c4ca800497f2c08ad533f3c43d9c62918c3ea7368bcec",
     "raw": 1417216,
-    "gzipped": 146508,
-    "sha256": "920a45b42f3d60a5a155c3d660dc888a6f0f5d177a9cf9b52b1d2c980047cbb9",
+    "gzipped": 146537,
+    "sha256": "c987f1a4ff7b3614ab3ce0e350af369a5c1540bfa14fd90c6614e19a1da1a026",
     "cli": "1.6.0"
   },
   {
@@ -95,8 +95,8 @@
     "format": 1,
     "latticeHash": "dc71ddb6e3d089085fad02f72aa00e1cb040fde8a2c21f49c53d902c46874b68",
     "raw": 1347584,
-    "gzipped": 137678,
-    "sha256": "9ca9d38c396b8b90172e2a12c6be17427a5b30754efcd5dabcaa6e32fc7dce26",
+    "gzipped": 137706,
+    "sha256": "72600a881c40e6a4d145a93006221cf07abee0d6369c1d5fb141b2e3cdc5d5de",
     "cli": "1.6.0"
   },
   {
@@ -105,8 +105,8 @@
     "format": 1,
     "latticeHash": "cd8704aa495c847e0d7e12e52df70bd8eba314384c285af903bddc302e3f67af",
     "raw": 1761280,
-    "gzipped": 178674,
-    "sha256": "2a0d4dab372d2582e103a72e3fc4051987cbf65155efbdc45ab106dbfa8b1e0c",
+    "gzipped": 178704,
+    "sha256": "95f7c66bc0c8950bdacd8a3720a9564a96f50227f78e4407e0292211254a46ab",
     "cli": "1.6.0"
   },
   {
@@ -115,8 +115,8 @@
     "format": 1,
     "latticeHash": "14f91fd85fefdee583cb155e6f067760577003b5d35a493e8bc9ff8a8f8913e2",
     "raw": 1691648,
-    "gzipped": 170822,
-    "sha256": "563091679e5df7fd5e9cc18f6aaaeb47dfa91b2c5841ede7b1ae8913729bb924",
+    "gzipped": 170845,
+    "sha256": "112a32cfc200a24a7e98431eeed0fcda4561581dbae5f80bd1b412d7ce0b6356",
     "cli": "1.6.0"
   },
   {
@@ -125,8 +125,8 @@
     "format": 1,
     "latticeHash": "f2d5ffab4042159335ec8a804b6a118307d21e2182eedb41c5a0252be960cd0e",
     "raw": 1273856,
-    "gzipped": 127459,
-    "sha256": "e119e4e190eb85ebc4dbd3638a0f1c9ee910f1b62739fdc89aa10403b79631e7",
+    "gzipped": 127484,
+    "sha256": "e040949bd792124eea40e84232dcdc21815cdf8844f3b91c37a2eb3969c9f007",
     "cli": "1.6.0"
   }
 ]

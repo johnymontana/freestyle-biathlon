@@ -13,13 +13,16 @@ export function courseGraphSteps(lattice, hash, batchSizes) {
     [course.cellStationIndex],
     [course.cellPosIndex],
     [course.featureDIndex],
-    [course.loadCourse, { ...lattice.meta, format: lattice.format, hash }],
+    [
+      course.loadCourse,
+      { ...lattice.meta, format: lattice.format, hash, step: STEP, centreLane: CENTRE_LANE },
+    ],
     ...batches(course.loadCells, 'cells', lattice.cells, batchSizes.cells),
     ...batches(course.loadGlides, 'edges', lattice.edges, batchSizes.edges),
     [course.loadFeatures, { features: lattice.features.map((f, id) => ({ id, ...f })) }],
     [course.loadTrees, { trees: lattice.trees }],
     [course.loadGlades, { glades: lattice.glades }],
-    [course.linkFeatures, { step: STEP }],
+    [course.linkFeatures],
   ]
 }
 

@@ -1,7 +1,6 @@
 // Runs the course lint rules (#35) on a course graph built by buildCourseGraph.
 import { landingWindow } from '../../src/freestyle.js'
 import { stationAt } from '../../src/relate/lattice.js'
-import { STEP } from '../../src/terrain.js'
 import { rules } from '../../src/relate/statements/course-lint.js'
 import { rows } from './engine.mjs'
 
@@ -18,7 +17,7 @@ export function landings(lattice) {
 
 // Returns every offence as { course, run, rule, position }.
 export function lintCourse(db, lattice) {
-  const params = { step: STEP, landings: landings(lattice) }
+  const params = { landings: landings(lattice) }
   return rules.flatMap((rule) => rows(db, rule, params))
 }
 

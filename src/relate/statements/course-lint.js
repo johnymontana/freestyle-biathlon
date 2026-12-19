@@ -13,7 +13,7 @@ export const lintGateReach = statement(
    WITH k, a, from, b ORDER BY b.d
    WITH k, a, from, head(collect(b)) AS b
    WHERE NOT EXISTS {
-     MATCH (to:Cell) WHERE to.station = toInteger(round(b.d / toFloat($step))) AND to.line = b.line
+     MATCH (to:Cell) WHERE to.station = toInteger(round(b.d / toFloat(k.step))) AND to.line = b.line
        AND abs(to.x - b.ax) <= b.width
      CALL apoc.algo.dijkstra(from, to, 'GLIDE>', 'fast') YIELD path
      RETURN path
@@ -29,8 +29,8 @@ export const lintGateReach = statement(
 export const lintStartFinish = statement(
   'lintStartFinish',
   `MATCH (k:Course)
-   MATCH (a:Cell) WHERE a.station = 0 AND a.lane = 4
-   MATCH (b:Cell) WHERE b.station = k.stations - 1 AND b.lane = 4
+   MATCH (a:Cell) WHERE a.station = 0 AND a.lane = k.centreLane
+   MATCH (b:Cell) WHERE b.station = k.stations - 1 AND b.lane = k.centreLane
    UNWIND ['fast', 'safe', 'show'] AS weight
    WITH k, a, b, weight
    WHERE NOT EXISTS {
@@ -49,7 +49,7 @@ export const lintForkPassable = statement(
   'lintForkPassable',
   `MATCH (k:Course)
    MATCH (g:Glade)
-   WITH k, g, toInteger(ceil(g.enter / toFloat($step))) AS first, toInteger(floor(g.exit / toFloat($step))) AS last
+   WITH k, g, toInteger(ceil(g.enter / toFloat(k.step))) AS first, toInteger(floor(g.exit / toFloat(k.step))) AS last
    WHERE NOT EXISTS {
      MATCH (p:Cell)-[:GLIDE]->(e:Cell) WHERE p.line = -1 AND e.line = g.i AND e.station = first
      MATCH (x:Cell)-[:GLIDE]->(q:Cell) WHERE q.line = -1 AND x.line = g.i AND x.station = last
@@ -106,8 +106,8 @@ export const lintGateTree = statement(
   null,
 )
 
-// The rules in report order. Each takes the same parameters: $step, the lattice station
-// size, and $landings, from scripts/relate/course-lint.mjs.
+// The rules in report order. Each takes the same parameters, $landings from
+// scripts/relate/course-lint.mjs; the station size and centre lane are read from :Course.
 export const rules = [
   lintGateReach,
   lintStartFinish,

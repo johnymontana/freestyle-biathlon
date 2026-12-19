@@ -31,7 +31,7 @@ export const loadCourse = statement(
   'loadCourse',
   `CREATE (:Course {id: $id, run: $run, name: $name, level: $level, region: $region, west: $west,
     difficulty: $difficulty, length: $length, drop: $drop, stations: $stations,
-    format: $format, latticeHash: $hash})`,
+    format: $format, latticeHash: $hash, step: $step, centreLane: $centreLane})`,
   'write',
   null,
 )
@@ -82,11 +82,12 @@ export const loadGlades = statement(
 
 // Links each feature to the nearest cell on its line at its station, chosen by reduce
 // rather than by row order before collect, which Cypher does not promise to keep.
-// The station rounding mirrors stationAt in src/relate/lattice.js.
+// The station rounding mirrors stationAt in src/relate/lattice.js, with the step stored on :Course.
 export const linkFeatures = statement(
   'linkFeatures',
-  `MATCH (f:Feature)
-   MATCH (c:Cell) WHERE c.station = toInteger(round(f.d / toFloat($step))) AND c.line = f.line
+  `MATCH (k:Course)
+   MATCH (f:Feature)
+   MATCH (c:Cell) WHERE c.station = toInteger(round(f.d / toFloat(k.step))) AND c.line = f.line
    WITH f, collect(c) AS cells
    WITH f, reduce(best = head(cells), c IN cells |
      CASE WHEN abs(c.x - f.ax) < abs(best.x - f.ax) THEN c ELSE best END) AS c
