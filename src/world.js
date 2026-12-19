@@ -15,7 +15,7 @@ import { artTexture, forestAssets } from './scene-assets.js'
 import { forest } from './forest.js'
 import { canopyMask, forestGap, randomFrom } from './botany.js'
 import { frameReplay } from './replay-camera.js'
-import { skier } from './rider.js'
+import { poseClock, skier } from './rider.js'
 import { rampRise } from './freestyle.js'
 import { ledge, nearCrag, poseClimber } from './outcrops.js'
 import { demonstration, showBehavior } from './wildlife-view.js'
@@ -107,6 +107,20 @@ function track(course, d, line) {
   }
 }
 
+// A skier's pitch through a jump: the slope pitch, nosing over through the hang and easing out
+// of the take-off's exit pitch over the first 0.47 s. Without air, the slope pitch.
+function flightPitch(air, pitch) {
+  if (!air) return pitch
+  const progress = air.t / air.duration
+  const hang = Math.sin(progress * Math.PI)
+  const release = Math.max(0, 1 - air.t / 0.47) ** 2
+  return mix(
+    pitch * (1 - hang) - 0.117 * Math.sin(progress * Math.PI * 2) * hang,
+    air.exitPitch ?? pitch,
+    release,
+  )
+}
+
 // Where a rival stands: on the snow function rather than the terrain mesh, which costs a ground
 // query a rider (#54). With orient, the root also tilts to the snow and pitches through the air
 // as the player's does, and the slope-up vector for the pose is returned.
@@ -129,22 +143,10 @@ function placeRival(g, r, orient) {
   if (!orient) return null
   const ranging = r.phase === 'range' || r.phase === 'leaving'
   if (r.air || ranging || r.ramp) {
-    const air = r.air
-    const progress = air ? air.t / air.duration : 0
-    const hang = Math.sin(progress * Math.PI)
     const pitch = r.ramp
       ? -Math.atan(p.grade) + Math.atan(rampRise(r.ramp, r.d + 0.5, r.x) - rampRise(r.ramp, r.d - 0.5, r.x))
       : -Math.atan(p.grade)
-    const release = air ? Math.max(0, 1 - air.t / 0.47) ** 2 : 0
-    g.rotateX(
-      air
-        ? mix(
-            pitch * (1 - hang) - 0.117 * Math.sin(progress * Math.PI * 2) * hang,
-            air.exitPitch ?? pitch,
-            release,
-          )
-        : pitch,
-    )
+    g.rotateX(flightPitch(r.air, pitch))
     return null
   }
   // The snow normal from the height function, a ski length across and along the line.
@@ -1112,9 +1114,7 @@ export class World {
   setRivals(riders) {
     this.rivals?.dispose()
     this.rivals = riders.length
-      ? rivalViews(this.raceObjects, this.rig.sky, this.rig.scene, riders, (g, r, orient) =>
-          placeRival(g, r, orient),
-        )
+      ? rivalViews(this.raceObjects, this.rig.sky, this.rig.scene, riders, placeRival)
       : null
   }
   updateEnvironment(p, d, t, speed = 0, ranging = false, rate = 1, recorded = null, blocked = null) {
@@ -1380,18 +1380,10 @@ export class World {
         slopeUp?.applyQuaternion(ski.quaternion.clone().invert())
       }
     } else {
-      const pitch = -Math.atan(p.grade)
-      const release = air ? Math.max(0, 1 - air.t / 0.47) ** 2 : 0
-      ski.rotateX(
-        mix(
-          pitch * (1 - hang) - 0.117 * Math.sin(progress * Math.PI * 2) * hang,
-          air?.exitPitch ?? pitch,
-          release,
-        ),
-      )
+      ski.rotateX(flightPitch(air, -Math.atan(p.grade)))
     }
     ski.visible = !ranging
-    const pose = player.pose(r, r.elapsed + (r.phase === 'count' ? 3 - r.count : 3), slopeUp)
+    const pose = player.pose(r, poseClock(r), slopeUp)
     const target = sun.target.position
     target.copy(offset(p, r.x)).addScaledVector(vec(p.dx, 0, p.dz), 9)
     sun.position.copy(target).addScaledVector(sunVector, 80)
@@ -1517,7 +1509,7 @@ export class World {
       r,
       camera,
       this.quality.rivalLimits,
-      replay ? (replay.state.rivals ?? []) : null,
+      replay ? (replay.state.rivals ?? []) : this.rivals.live,
       reset,
     )
     this.sky.position.copy(camera.position)

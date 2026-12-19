@@ -129,6 +129,8 @@ export class Heat {
     this.rules = rules
     this.ruleset = rulesetOf(rules)
     this.clock = 0
+    // Updates since the Go signal: the rival policy's thinking turns count these.
+    this.ticks = 0
     this.events = []
     this.splits = []
     this.notify = notify
@@ -237,7 +239,10 @@ export class Heat {
   update(dt, keys, steer) {
     if (this.done) return
     // The clock starts with the Go signal, which every rider hears together.
-    if (this.riders.some((r) => r.race.phase !== 'count')) this.clock += dt
+    if (this.riders.some((r) => r.race.phase !== 'count')) {
+      this.clock += dt
+      this.ticks++
+    }
     this.input = { keys, steer }
     for (const r of this.riders) r.drive(r, this, dt)
     const from = this.riders.map((r) => r.race.d)

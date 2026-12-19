@@ -1,17 +1,15 @@
 import * as T from 'three'
+import { lateralOf } from '../race.js'
 
 // Stand-in views for AI riders (#53): a coloured capsule with a name tag per rider, until #54
 // draws them as skiers and #184 replaces the tags. Placement helpers come from the world, so
 // rivals sit where the player would at the same race state.
 const HIDE_BEYOND = 400
 
-// In a range every rider stands on the same spot until #149 gives them lanes, so a rival there
-// would sit on the player's camera.
+// A rival right on the viewer would sit on the player's camera. Replayed states carry no
+// lateral getter, so both sides use lateralOf.
 export const onViewer = (r, viewer) =>
-  Math.abs(r.d - viewer.d) < 4 && Math.abs(r.lateral - lateral(viewer)) < 1.5
-
-// A replayed state has no lateral getter; a live race and a replayed rival do.
-const lateral = (r) => r.lateral ?? r.x + (r.line?.offset(r.d) ?? 0)
+  Math.abs(r.d - viewer.d) < 4 && Math.abs(lateralOf(r) - lateralOf(viewer)) < 1.5
 
 function nameTag(name, colour) {
   const canvas = document.createElement('canvas')
@@ -53,12 +51,12 @@ export function rivalMarkers(parent, riders, place) {
   })
   return {
     views,
-    // Places every marker from its rider's live race, or from races[i] in replay, where a
-    // missing state hides the rider; hides riders far from the viewer. body says whether a
-    // rider's capsule shows; its name tag shows either way.
-    update(viewer, races = null, body = () => true) {
+    // Places every marker from races[i], its rider's live race or replayed state; a missing
+    // state hides the rider, as does distance from the viewer. body says whether a rider's
+    // capsule shows; its name tag shows either way.
+    update(viewer, races, body = () => true) {
       views.forEach(({ rider, g, mesh }, i) => {
-        const r = races ? races[i] : rider.race
+        const r = races[i]
         g.visible = !!r && Math.abs(r.d - viewer.d) <= HIDE_BEYOND && !onViewer(r, viewer)
         if (!g.visible) return
         place(g, r)

@@ -11,17 +11,13 @@ import {
   MAX_RIVALS,
   PLAYER,
   holdLeft,
-  armHeat,
-  ordinal,
-  placeCall,
-  position,
-  results,
-  finishHeat,
+  finisher,
   heatSeed,
   rivalCount,
   rivals,
   startHeat,
 } from '../src/rivals/field.js'
+import { ordinal, placeCall, placeCaller, position, results } from '../src/rivals/standings.js'
 import { grid } from './grid.js'
 import { shootNextTarget } from './race-input.js'
 
@@ -67,8 +63,12 @@ test('a heat puts the player in the centre and the rivals beside it, and keeps t
 
 test('an armed heat on Logan Pass finishes; rivals leave each range from their own offset', () => {
   const heard = []
-  const heat = startHeat(logan, 3, { seed: 5, notify: (msg) => heard.push(msg) })
-  armHeat(heat, baked('logan-pass'), rival)
+  const heat = startHeat(logan, 3, {
+    seed: 5,
+    notify: (msg) => heard.push(msg),
+    policy: rival,
+    lines: baked('logan-pass'),
+  })
   const left = new Map()
   for (let k = 0; k < 300 / dt && heat.player.race.phase !== 'done'; k++) {
     shootNextTarget(heat.player.race)
@@ -77,7 +77,7 @@ test('an armed heat on Logan Pass finishes; rivals leave each range from their o
       if (r.race.phase === 'leaving' && !left.has(r.id + r.race.next)) left.set(r.id + r.race.next, r.race.x)
   }
   assert.equal(heat.player.race.phase, 'done')
-  assert.ok(finishHeat(heat))
+  assert.ok(finisher(heat).finish())
   assert.ok(heat.done)
   for (const r of rivals(heat)) assert.ok(r.finishedAt > 0)
   assert.deepEqual(
@@ -90,18 +90,20 @@ test('an armed heat on Logan Pass finishes; rivals leave each range from their o
   assert.equal(heard.filter((msg) => msg === 'Finish').length, 1)
 })
 
-test('finishHeat stops after FINISH_LIMIT seconds of race time', () => {
+test('a finisher stops after FINISH_LIMIT seconds of race time', () => {
   const heat = startHeat(logan, 2, { seed: 3 })
   // Rivals who hold the brake cannot finish in time.
   for (const r of rivals(heat)) r.drive = (rider) => (rider.input.keys = new Set(['ArrowDown']))
   heat.player.race.phase = 'done'
   // A slice at a time, as the game spreads it over frames.
   let calls = 1
-  while (!finishHeat(heat, 2)) calls++
+  const field = finisher(heat)
+  while (!field.finish(2)) calls++
   assert.equal(calls, FINISH_LIMIT / 2)
   assert.equal(heat.done, false)
   assert.ok(Math.abs(heat.clock - FINISH_LIMIT) < 0.1, String(heat.clock))
-  assert.equal(finishHeat(heat, 2), true)
+  assert.equal(field.finish(2), true)
+  assert.equal(field.settled, true)
 })
 
 test('a miss holds a heat rider 1.5 s at the range exit, and a clean range adds no hold', () => {
@@ -140,8 +142,7 @@ test('a miss holds a heat rider 1.5 s at the range exit, and a clean range adds 
 })
 
 test('position, place calls and the results table follow the win rule', () => {
-  const heat = startHeat(logan, 3, { seed: 2 })
-  armHeat(heat, baked('logan-pass'), rival)
+  const heat = startHeat(logan, 3, { seed: 2, policy: rival, lines: baked('logan-pass') })
   const none = new Set()
   for (let t = 0; t < 30; t += 1 / 60) heat.update(1 / 60, none, 0)
   const order = heat.standings()
@@ -220,4 +221,26 @@ test('pnpm relate:heats records a rival field as it does a baseline one, and ref
   const scripted = simulate(logan, { seed: 1, riders: 3, policy: 'rival', level: 'average' })
   assert.equal(scripted.heat.riders.find((r) => r.id === 'you').race.rangeLane, 0)
   assert.throws(() => simulate(logan, { seed: 1, riders: 3, policy: 'rivl' }), /unknown policy/)
+})
+
+test('the place caller reads twice a second, settles through the start, and spaces its calls', () => {
+  const heat = startHeat(logan, 2, { seed: 3 })
+  let place = 3
+  const order = () => {
+    const [p, a, b] = [heat.player, ...rivals(heat)]
+    return place === 1 ? [p, a, b] : place === 2 ? [a, p, b] : [a, b, p]
+  }
+  heat.standings = order
+  const tick = placeCaller(heat)
+  assert.equal(tick(0, 0).place, 3)
+  assert.equal(tick(0.3, 0.3), null, 'no readout within half a second')
+  // A change while the start pack settles is not called.
+  place = 2
+  assert.equal(tick(1, 1).call, null)
+  place = 1
+  assert.equal(tick(7, 7).call, 'Up to 1st')
+  // A second change within four seconds waits.
+  place = 2
+  assert.equal(tick(8, 8).call, null)
+  assert.equal(tick(11.5, 11.5).call, 'Down to 2nd')
 })

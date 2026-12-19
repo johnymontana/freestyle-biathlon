@@ -1,5 +1,5 @@
 import { STEP, clamp } from '../terrain.js'
-import { rangeRunIn } from '../race.js'
+import { SUBSTEP, rangeRunIn } from '../race.js'
 
 // Turns a planned line (one target per lattice station, from line() in src/planner.js or a
 // baked line from src/lines.js) into the analog steer Race.update takes. The follower only
@@ -77,7 +77,7 @@ export function follower(
   const takes = forks ?? ((g) => takesFork(target, g))
   return function steer(race, dt) {
     const out = race.phase !== 'ski' || race.air ? 0 : aim(race)
-    const limit = SLEW * dt * 90
+    const limit = (SLEW * dt) / SUBSTEP
     last = clamp(out, last - limit, last + limit)
     return last
   }

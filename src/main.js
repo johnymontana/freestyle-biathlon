@@ -84,7 +84,7 @@ import { dropFor } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
 import { flightGuidance, flightLesson } from './flight-guidance.js'
-import { Race, time } from './race.js'
+import { Race, SUBSTEP, time } from './race.js'
 import { Sound, tracks } from './audio.js'
 import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
@@ -92,19 +92,9 @@ import { clamp, makeCourse, lines } from './geo.js'
 import { loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { loadLines } from './relate/lines.js'
-import {
-  FINISH_LIMIT,
-  armHeat,
-  finishHeat,
-  heatSeed,
-  holdLeft,
-  placeCall,
-  position,
-  results as heatResults,
-  rivalCount,
-  rivals,
-  startHeat,
-} from './rivals/field.js'
+import { heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
+import { heatRun, soloRun } from './rivals/run.js'
+import { standingsTable } from './rivals/standings.js'
 
 const icons = {
   Settings2,
@@ -168,10 +158,9 @@ refreshIcons()
 const sound = new Sound(),
   keys = new Controls()
 let tape, replay, relate
-// The Quick Run heat when ?rivals=N asks for AI riders; race is then heat.player.race.
-let heat = null
-// The heat readout's last refresh, the place last announced and when (#57).
-const standing = { at: -1, announced: 0, calledAt: -Infinity }
+// The run being skied: solo, or a Quick Run heat when ?rivals=N asks for AI riders. race is
+// run.race.
+let run = null
 let world,
   grid,
   race,
@@ -599,7 +588,7 @@ async function loadScene(mode, course) {
   sound.mix('menu')
   sound.play()
   releaseFlight()
-  race = tape = heat = null
+  race = tape = run = null
   show('watchReplay', false)
   show('hud', false)
   show('pause', false)
@@ -756,73 +745,29 @@ function offerRuns(arrival) {
 const relateWorlds = __RELATE__ ? relateWorld(() => import('./relate/pack.js')) : null
 
 // Runs the rest of the field after the player finishes, a few seconds of race time a frame,
-// until it is done or the heat is replaced.
-function finishField(h) {
-  if (h !== heat) return
-  const done = finishHeat(h, 2)
-  drawStandings(h, done)
-  if (!done) requestAnimationFrame(() => finishField(h))
+// until it is done or the run is replaced.
+function finishField(r) {
+  if (r !== run) return
+  const done = r.finish(2)
+  drawStandings(r, done)
+  if (!done) requestAnimationFrame(() => finishField(r))
 }
-
-const escape = (text) => String(text).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';')
 // The heat's finishing table in the results panel, refreshed as the rest of the field finishes.
-function standingsTable(h, settled) {
-  const rows = heatResults(h)
-    .map((r) => {
-      const run = r.finished
-        ? time(r.time) + (r.held ? ' <small>+' + r.held.toFixed(1) + ' s hold</small>' : '')
-        : settled
-          ? 'DNF'
-          : 'Racing'
-      const behind = r.behind == null ? '' : r.place === 1 ? 'Winner' : '+' + r.behind.toFixed(2) + ' s'
-      const swatch = r.colour ? '<i style="background:' + r.colour + '"></i>' : ''
-      return (
-        '<tr' +
-        (r.player ? ' class="you"' : '') +
-        '><td>' +
-        r.place +
-        '</td><td>' +
-        swatch +
-        escape(r.name) +
-        '</td><td>' +
-        run +
-        '</td><td>' +
-        r.score.toLocaleString('en-US') +
-        '</td><td>' +
-        behind +
-        '</td></tr>'
-      )
-    })
-    .join('')
-  return (
-    '<table><thead><tr><th>#</th><th>Rider</th><th>Race time</th><th>Score</th><th>Gap</th></tr></thead><tbody>' +
-    rows +
-    '</tbody></table>'
-  )
-}
-function drawStandings(h, settled) {
+function drawStandings(r, settled) {
   const el = document.getElementById('standings')
-  if (el) el.innerHTML = standingsTable(h, settled)
+  if (el) el.innerHTML = standingsTable(r.results(), settled, time)
 }
 
 // Place and gaps in a heat, twice a second; hidden alone and in a range.
 function drawPlace(r, range) {
-  const on = !!heat && !range && r.phase !== 'count'
+  const on = !!run.heat && !range && r.phase !== 'count'
   show('place', on)
-  if (!on || clock - standing.at < 0.5) return
-  standing.at = clock
-  const { place, of, ahead, behind } = position(heat)
-  set('placeNum', place + ' / ' + of)
-  set('gapAhead', ahead == null ? '' : '▲ ' + ahead.toFixed(1) + ' s')
-  set('gapBehind', behind == null ? '' : '▼ ' + behind.toFixed(1) + ' s')
-  const call = placeCall(standing.announced, place)
-  // The start pack shuffles for a few seconds: settle on a place before calling changes.
-  if (!standing.announced || r.elapsed < 6) standing.announced = place
-  else if (call && clock - standing.calledAt >= 4) {
-    notify(call)
-    standing.announced = place
-    standing.calledAt = clock
-  }
+  const now = on && run.place(clock, r.elapsed)
+  if (!now) return
+  set('placeNum', now.place + ' / ' + now.of)
+  set('gapAhead', now.ahead == null ? '' : '▲ ' + now.ahead.toFixed(1) + ' s')
+  set('gapBehind', now.behind == null ? '' : '▼ ' + now.behind.toFixed(1) + ' s')
+  if (now.call) notify(now.call)
 }
 
 // The scene load in progress, ski or flight. menu() and the next load abort it; loadScene,
@@ -838,35 +783,44 @@ function newSceneStart() {
 async function startSki(course, signal) {
   // The heli-ski tour runs alone until the career milestone.
   const field = tour.active ? 0 : rivalCount(location.search)
-  heat = field ? startHeat(course, field, { seed: heatSeed(), notify }) : null
-  Object.assign(standing, { at: -1, announced: 0, calledAt: -Infinity })
-  race = heat ? heat.player.race : new Race(course, notify)
+  // A heat needs the rival policy and the course's baked lines, small lazy chunks that load
+  // before the heat is built. Either failing leaves the player racing alone.
+  const [lines, policy] = field
+    ? await Promise.allSettled([loadLines(course), import('./rivals/policy.js')])
+    : []
+  signal.throwIfAborted()
+  const ready = lines?.status === 'fulfilled' && lines.value && policy.status === 'fulfilled'
+  if (field && !ready)
+    console.warn(
+      'Racing without rivals on %s:',
+      course.id,
+      lines.status === 'rejected'
+        ? lines.reason
+        : policy.status === 'rejected'
+          ? policy.reason
+          : 'no baked lines',
+    )
+  run = ready
+    ? heatRun(
+        startHeat(course, field, {
+          seed: heatSeed(),
+          notify,
+          policy: policy.value.rival,
+          lines: lines.value,
+        }),
+      )
+    : soloRun(new Race(course, notify))
+  race = run.race
   loadRelate().then((engine) => (relate = engine))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
   // Best effort, beside the terrain load and not awaited: the world's open time and source go
   // to the performance monitor's Relate line unless this start is aborted first.
   relateWorlds?.open(course, signal).then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
-  // The rival policy and the course's baked lines load only for a heat. Either failing to load
-  // leaves the player racing alone.
-  const [baked, policy] = await Promise.all([
-    heat && loadLines(course).catch(() => null),
-    heat &&
-      import('./rivals/policy.js').then(
-        (m) => m.rival,
-        () => null,
-      ),
-    world.load(race),
-  ])
+  await world.load(race)
   signal.throwIfAborted()
-  if (heat && baked && policy) {
-    armHeat(heat, baked, policy)
-    world.setRivals(rivals(heat))
-  } else if (heat) {
-    console.warn('No baked lines for ' + course.id + '; racing without rivals')
-    heat = null
-  }
+  world.setRivals(run.rivals)
   // With a heat the tape records the field beside the player (#56).
-  tape = new ReplayTape(race, heat)
+  tape = new ReplayTape(race, run.heat)
   sound.begin()
   set('routeName', race.course.name)
   document
@@ -893,7 +847,7 @@ function menu() {
   releaseFlight()
   if (tour.active) tour.exit()
   paused = false
-  race = tape = heat = null
+  race = tape = run = null
   show('watchReplay', false)
   resetInput()
   world?.dispose()
@@ -1188,10 +1142,8 @@ function results() {
   panel(
     race.course.name + ' · ' + race.course.km + ' km',
     complete ? 'Tour complete' : race.score > prev ? 'New best!' : 'Run complete',
-    (heat
-      ? '<div class="standings" id="standings">' +
-        standingsTable(heat, heat.done || heat.overtime >= FINISH_LIMIT) +
-        '</div>'
+    (run.heat
+      ? '<div class="standings" id="standings">' + standingsTable(run.results(), run.settled, time) + '</div>'
       : '') +
       '<div class="result">' +
       items.map(([label, n]) => '<div><small>' + label + '</small><b>' + n + '</b></div>').join('') +
@@ -1620,10 +1572,9 @@ function tick(ts) {
     if (race.phase === 'ski' && graphics.sample(delta)) world.setQuality(graphics.detail)
     const phase = race.phase
     hudDelta += dt
-    const n = Math.ceil(dt * 90)
+    const n = Math.ceil(dt / SUBSTEP)
     for (let i = 0; i < n && race.phase !== 'done'; i++) {
-      if (heat) heat.update(dt / n, keys, padTurn || touch.turn)
-      else race.update(dt / n, keys, padTurn || touch.turn)
+      run.update(dt / n, keys, padTurn || touch.turn)
       tape.record(race, dt / n, world)
     }
     if ($('watchReplay').hidden && tape.duration > 0) show('watchReplay')
@@ -1645,7 +1596,7 @@ function tick(ts) {
       frame++
     }
     if (race.phase === 'done') {
-      if (heat) finishField(heat)
+      finishField(run)
       if (tour.active) tour.finish(race)
       results()
     }

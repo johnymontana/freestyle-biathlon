@@ -6,19 +6,11 @@ import { mix, unpack } from '../src/terrain.js'
 import { makeCourse } from '../src/geo.js'
 import { Race } from '../src/race.js'
 import { motion } from '../src/motion.js'
-import {
-  FAR,
-  Playback,
-  RIVAL_RATE,
-  ReplayTape,
-  TAPE_FORMAT,
-  frameTime,
-  readTape,
-  writeTape,
-} from '../src/replay.js'
+import { FAR, Playback, RIVAL_RATE, ReplayTape, frameTime } from '../src/replay.js'
+import { TAPE_FORMAT, readTape, writeTape } from '../src/replay/file.js'
 import { randomFrom } from '../src/botany.js'
 import { rival } from '../src/rivals/policy.js'
-import { armHeat, rivals, startHeat } from '../src/rivals/field.js'
+import { rivals, startHeat } from '../src/rivals/field.js'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { ReplayTape as TapeBefore56 } from './fixtures/replay-before-56.js'
@@ -179,8 +171,7 @@ const lines = (id) => JSON.parse(readFileSync(new URL(`../src/assets/lines/${id}
 // A heat on course id with n rivals, recorded for up to `seconds` of heat time.
 function heatTape(id, n, seconds, seed = 1, rules = '1') {
   const c = makeCourse(grid, id)
-  const heat = startHeat(c, n, { seed, rules })
-  armHeat(heat, lines(id), rival)
+  const heat = startHeat(c, n, { seed, rules, policy: rival, lines: lines(id) })
   const tape = new ReplayTape(heat.player.race, heat)
   const keys = new Set(['KeyW'])
   while (heat.player.race.phase !== 'done' && heat.clock < seconds) {

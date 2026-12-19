@@ -98,6 +98,9 @@ function equipment(scene, body, torso, pelvis, suffix) {
   return { foot, pose }
 }
 
+// The clock a pose plays to: three seconds into the countdown at Go, then the race's own.
+export const poseClock = (r) => r.elapsed + (r.phase === 'count' ? 3 - r.count : 3)
+
 const patched = new WeakSet()
 
 // A fresh GLB scene belongs to each World.load. The live run and replay
@@ -113,16 +116,14 @@ export function skier(sky, scene) {
   pivot.add(body)
   body.add(scene)
   root.updateMatrixWorld(true)
-  const materials = new Set()
   scene.traverse((obj) => {
     if (!obj.isSkinnedMesh) return
     obj.castShadow = obj.receiveShadow = true
     // Bind-pose bounds do not contain crouches and grabs.
     obj.frustumCulled = false
     const mat = obj.material
-    if (materials.has(mat) || patched.has(mat)) return
-    materials.add(mat)
     // Rival rigs (#54) clone this scene and share its materials: patch each one once.
+    if (patched.has(mat)) return
     patched.add(mat)
     if (mat.name === 'Shell' || mat.name === 'Canvas') clothing(mat)
     if (mat.name === 'Hardware') hardware(mat, sky)

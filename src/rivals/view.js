@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { skier } from '../rider.js'
+import { poseClock, skier } from '../rider.js'
 import { onViewer, rivalMarkers } from './markers.js'
 
 // AI riders drawn as skiers (#54). Each rival is a clone of the player's rig: geometry and
@@ -96,21 +96,21 @@ export function rivalViews(parent, sky, source, riders, place) {
   return {
     views,
     markers,
-    // camera: the camera of this frame. limits: the profile's rivalLimits. races: null to draw
-    // the live heat, or in replay the tape's state for each rider (#56), where a missing state
-    // hides the rider and a far one is only a marker. reset: a cut or seek, after which the
-    // choice of skiers and shadows starts afresh, so a moment looks the same however it is
-    // reached.
-    update(viewer, camera, limits, races = null, reset = false) {
+    // The riders' live races, in rider order: what update draws outside replay.
+    live: riders.map((r) => r.race),
+    // camera: the camera of this frame. limits: the profile's rivalLimits. races: a state per
+    // rider, live or from the tape (#56), where a missing state hides the rider and a far one
+    // is only a marker. reset: a cut or seek, after which the choice of skiers and shadows
+    // starts afresh, so a moment looks the same however it is reached.
+    update(viewer, camera, limits, races, reset = false) {
       if (reset) {
         posed.clear()
         for (const v of views) v.shadow = null
       }
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(viewProjection)
-      const raceOf = (v, i) => (races ? races[i] : v.rider.race)
       views.forEach((v, i) => {
-        const r = (v.race = raceOf(v, i))
+        const r = (v.race = races[i])
         if (!r || r.far) {
           v.distance = v.rank = Infinity
           return
@@ -136,7 +136,7 @@ export function rivalViews(parent, sky, source, riders, place) {
         if (!root.visible) continue
         const r = v.race
         const slopeUp = place(root, r, true)
-        v.view.pose(r, r.elapsed + (r.phase === 'count' ? 3 - r.count : 3), slopeUp)
+        v.view.pose(r, poseClock(r), slopeUp)
         const shadow = limits.shadows && v.distance <= SHADOW_WITHIN + (v.shadow ? HOLD / 2 : 0)
         if (shadow !== v.shadow) for (const m of meshes) m.castShadow = shadow
         v.shadow = shadow

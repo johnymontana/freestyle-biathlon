@@ -98,12 +98,19 @@ export const missPenalty = 1.5
 export const exitHold = 1.65
 // Metres before a range where Race steers the rider into its range lane and slows it.
 export const rangeRunIn = 28
+// The finest step the game takes, 90 a second: the live loop, the field's fast-forward and the
+// rival policy's steering all step at it.
+export const SUBSTEP = 1 / 90
 // The range a rider is at or has just left, from its phase and next range: 0 or 1.
 export const rangeIndex = ({ phase, next }) => (phase === 'range' ? next : next - 1)
 // How far across a rider can go: the piste, or a fork line.
 const halfWidth = (line) => (line ? 5.6 : 10)
 // Seconds a fall keeps the rider down: longer in a shortcut's or air branch's deep snow (#151).
 export const recoveryFor = (type) => branchOf(type).recovery ?? wipeout.recovery
+
+// A rider's offset across the piste from a race state, live or replayed: x is relative to its
+// fork line, if it is on one.
+export const lateralOf = ({ x, line, d }) => x + (line?.offset(d) ?? 0)
 
 export class Race {
   // rules: the rules version. penalty: seconds held per missed target when the rules have
@@ -310,7 +317,7 @@ export class Race {
     return this.air !== null
   }
   get lateral() {
-    return this.x + (this.line?.offset(this.d) ?? 0)
+    return lateralOf(this)
   }
   get stop() {
     return this.course.ranges[this.next] ?? this.course.length

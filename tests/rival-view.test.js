@@ -8,7 +8,7 @@ import { skier } from '../src/rider.js'
 import { makeCourse } from '../src/geo.js'
 import { grid } from './grid.js'
 import { POSED_WITHIN, SHADOW_WITHIN, rivalViews } from '../src/rivals/view.js'
-import { armHeat, rivals, startHeat } from '../src/rivals/field.js'
+import { rivals, startHeat } from '../src/rivals/field.js'
 import { rival } from '../src/rivals/policy.js'
 
 // Name tags draw on a canvas; Node has none, so give them a blank one.
@@ -31,8 +31,7 @@ const logan = makeCourse(grid, 'logan-pass')
 const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url)))
 
 function heat(n, seconds = 20) {
-  const h = startHeat(logan, n, { seed: 5 })
-  armHeat(h, lines, rival)
+  const h = startHeat(logan, n, { seed: 5, policy: rival, lines })
   for (let t = 0; t < seconds; t += 1 / 60) h.update(1 / 60, new Set(), 0)
   return h
 }
@@ -59,7 +58,7 @@ test('each rival is a clone of the rig with one skeleton, shared geometry and it
   source.traverse((m) => m.isBone && rest.push([m, m.quaternion.clone()]))
   const parent = new Group()
   const views = rivalViews(parent, null, source, rivals(h), flat)
-  views.update(h.player.race, camera(h.player.race.d), { posed: 7, shadows: true })
+  views.update(h.player.race, camera(h.player.race.d), { posed: 7, shadows: true }, views.live)
   const names = []
   source.traverse((m) => m.isSkinnedMesh && names.push(m.name))
   const geometries = new Set()
@@ -90,7 +89,7 @@ test('a rival is posed exactly as the player rig would be in the same race state
   const [a] = rivals(h)
   const parent = new Group()
   const views = rivalViews(parent, null, source, [a], flat)
-  views.update(h.player.race, camera(a.race.d - 8), { posed: 7, shadows: true })
+  views.update(h.player.race, camera(a.race.d - 8), { posed: 7, shadows: true }, views.live)
   const reference = skier(null, await rig())
   flat(reference.root, a.race)
   reference.pose(a.race, a.race.elapsed + 3, null)
@@ -119,7 +118,7 @@ test('the nearest riders in sight up to the profile cap are skiers; the rest are
   const views = rivalViews(parent, null, source, field, flat)
   const viewer = { d: 100, lateral: 30 }
   const shown = (limits) => {
-    views.update(viewer, camera(100), limits)
+    views.update(viewer, camera(100), limits, views.live)
     return views.views.map((v) => v.view.root.visible)
   }
   assert.deepEqual(shown({ posed: 3, shadows: true }), [true, true, true, false, false, false, false])
@@ -200,7 +199,7 @@ test('a rider near the cap or the 150 m limit does not flicker between skier and
   a.race.d = 50
   b.race.d = 51
   const shown = () => {
-    views.update(viewer, camera(0), { posed: 1, shadows: true })
+    views.update(viewer, camera(0), { posed: 1, shadows: true }, views.live)
     return views.views.map((v) => v.view.root.visible)
   }
   assert.deepEqual(shown(), [true, false])
@@ -240,7 +239,9 @@ test('in replay rivals come from the tape: a far one is a marker, a missing one 
   assert.deepEqual([skier, far, missing], [true, false, false])
   assert.deepEqual(marked, [true, true, false])
   assert.equal(views.markers.views[1].mesh.visible, true, 'a far rival is a capsule')
-  views.update(viewer, camera(100), { posed: 7, shadows: true }, [{ ...states[0], d: 101, lateral: 0.5 }])
+  views.update(viewer, camera(100), { posed: 7, shadows: true }, [
+    { ...states[0], d: 101, x: 0.5, line: null },
+  ])
   assert.equal(views.markers.views[0].g.visible, false, 'a rival on the replayed viewer is hidden')
   // Just past the posing range: a skier from the previous frame holds on, unless the frame is a seek.
   const edge = [{ ...states[0], d: 100 + POSED_WITHIN + 5 }]

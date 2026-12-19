@@ -89,16 +89,7 @@ export function rangeShot(rider, accuracy) {
 
 // Who may think on this heat step: riders take turns in rider order, one a step, so no two
 // riders ever decide on the same update.
-const turns = new WeakMap()
-export function thinkerAt(heat) {
-  let t = turns.get(heat)
-  if (!t) turns.set(heat, (t = { clock: heat.clock, step: 0 }))
-  if (t.clock !== heat.clock) {
-    t.clock = heat.clock
-    t.step++
-  }
-  return t.step % heat.riders.length
-}
+export const thinkerAt = (heat) => heat.ticks % heat.riders.length
 
 // The tuned rival policy (#52): follows a baked line (src/lines.js) chosen per leg, thinks two
 // to five times a second, and makes mistakes that grow as skill falls. persona carries the
@@ -153,7 +144,6 @@ export function rival(persona, lines) {
       // A skilled rider passes well inside a gate; a novice cuts close to the pole.
       margin: 0.2 + 0.9 * p.skill,
     })
-    rider.profile = profile
     leg = race.next
   }
 
