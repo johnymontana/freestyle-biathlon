@@ -39,6 +39,14 @@ function points(value) {
   return Number.isSafeInteger(n) && n > 0 ? n : 0
 }
 
+// The saved best without writing: the higher of rush.best.<id> and the legacy rush.best.<run - 1>.
+export function bestOf({ id, run }, storage = globalThis.localStorage) {
+  return Math.max(
+    points(storage.getItem('rush.best.' + id)),
+    points(storage.getItem('rush.best.' + (run - 1))),
+  )
+}
+
 // Return the previous best for the HUD and the finish announcement. Older builds
 // may still improve the numeric record, so keep reading it without overwriting it.
 export function personalBest({ id, run }, score = 0, storage) {
@@ -47,8 +55,7 @@ export function personalBest({ id, run }, score = 0, storage) {
     storage ??= globalThis.localStorage
     const key = 'rush.best.' + id
     const saved = points(storage.getItem(key))
-    const legacy = points(storage.getItem('rush.best.' + (run - 1)))
-    previous = Math.max(saved, legacy)
+    previous = bestOf({ id, run }, storage)
     const highest = Math.max(previous, points(score))
     if (highest > saved) storage.setItem(key, String(highest))
   } catch {
