@@ -5,7 +5,8 @@ import { entriesFromPersonas } from '../scripts/relate/heat-runner.mjs'
 import { randomFrom } from '../src/botany.js'
 import { makeCourse } from '../src/geo.js'
 import { Heat } from '../src/heat.js'
-import * as catalog from '../src/relate/statements/heat.js'
+import * as catalog from '../src/relate/statements/heat-graph.js'
+import { TrappingDb, read } from './count.js'
 import { grid } from './grid.js'
 
 globalThis.__RELATE__ = false
@@ -17,11 +18,6 @@ const relate = await loadEngine()
 const engine = createEngine({ RelateDb: relate.RelateDb, isWasmTrap })
 const risingWolf = makeCourse(grid, 'rising-wolf')
 const dt = 1 / 60
-const q = (text) => ({ name: 'test', text })
-const read = (db, text, params) => {
-  db.setStatementTimeout(0)
-  return rows(db, q(text), params)
-}
 
 const persona = (i) => ({
   skill: 0.4 + i * 0.07,
@@ -54,7 +50,7 @@ function dump(graph) {
     splits: read(
       db,
       `MATCH (s:Split)-[:OF]->(r:Rider)
-       RETURN r.id AS rider, s.mark AS mark, s.d AS d, s.t AS t, s.pos AS pos ORDER BY mark, rider`,
+       RETURN r.id AS rider, s.mark AS mark, s.d AS d, s.t AS t ORDER BY mark, rider`,
     ),
     riders: read(db, 'MATCH (r:Rider) RETURN r.id AS id, r.name AS name, r.player AS player ORDER BY id'),
   }
@@ -73,7 +69,7 @@ const expected = {
     heat.splits
       .filter((s) => s.mark === mark)
       .toSorted((a, b) => a.t - b.t || b.d - a.d || cmp(a.rider, b.rider))
-      .map((s) => ({ rider: s.rider, pos: s.pos, t: s.t })),
+      .map((s, i) => ({ rider: s.rider, pos: i + 1, t: s.t })),
   liveGaps: (heat) =>
     [...Map.groupBy(heat.splits, (s) => s.rider).values()]
       .map((ss) => {
@@ -142,34 +138,33 @@ function cases(heat) {
 }
 
 // [label, graph answer, JavaScript answer] for every read and parameter.
-// `direct` reads the handle with the race timeout lifted, for checks taken while other work loads the machine.
-async function compareReads(graph, heat, direct = false) {
+// Reads through ask(), the way the game will.
+const asking = (graph) => (name, p) => ask(graph, name, p)
+// Reads the handle with the race timeout lifted, for checks taken while other work loads the machine.
+const direct = (graph) => async (name, p) => read(graph.handle, catalog.reads[name].text, p)
+
+// [label, answer from `reader`, JavaScript answer] for every read and parameter.
+async function compareReads(reader, heat) {
   const out = []
   for (const [name, params] of Object.entries(cases(heat)))
     for (const p of params)
-      out.push([
-        `${name} ${JSON.stringify(p)}`,
-        direct ? read(graph.handle, catalog.reads[name].text, p) : await ask(graph, name, p),
-        expected[name](heat, p),
-      ])
+      out.push([`${name} ${JSON.stringify(p)}`, await reader(name, p), expected[name](heat, p)])
   return out
 }
 async function checkReads(graph, heat) {
-  for (const [label, got, want] of await compareReads(graph, heat)) assert.deepEqual(got, want, label)
+  for (const [label, got, want] of await compareReads(asking(graph), heat)) assert.deepEqual(got, want, label)
 }
 
 // One eight-rider heat, flushed once a frame as the game will.
 const simulated = newHeat()
 const live = await openHeatGraph(engine, simulated)
 // The most splits held back at once because their mark had not been ranked when written.
-let heldBack = 0
 // Reads compared mid-race, when riders sit at different marks and some splits have no place yet.
 const midRace = []
 for (let frame = 1; !simulated.done; frame++) {
   step(simulated)
   await flush(live)
-  heldBack = Math.max(heldBack, live.unranked.length)
-  if (frame % 600 === 0) midRace.push(...(await compareReads(live, simulated, true)))
+  if (frame % 600 === 0) midRace.push(...(await compareReads(direct(live), simulated)))
 }
 await flush(live)
 
@@ -253,26 +248,25 @@ test('every event and split is in the graph, each NEXT chain runs in time order,
       .map(([rider, es]) => ({ rider, seq: es.at(-1).seq }))
       .toSorted((a, b) => cmp(a.rider, b.rider)),
   )
-  // Splits written before their mark ranked carry the rank the heat gave them later.
   assert.deepEqual(
     got.splits,
     heat.splits
-      .map(({ rider, mark, d, t, pos }) => ({ rider, mark, d, t, pos }))
+      .map(({ rider, mark, d, t }) => ({ rider, mark, d, t }))
       .toSorted((a, b) => a.mark - b.mark || cmp(a.rider, b.rider)),
   )
-  assert.ok(got.splits.every((s) => s.pos >= 1 && s.pos <= 8))
-  assert.ok(heldBack > 0, 'some splits were written before their mark ranked')
-  assert.equal(live.unranked.length, 0)
 })
 
 test('each read returns what plain JavaScript computes over the simulated heat, mid-race and at the end', async () => {
   assert.ok(midRace.length > 100, `${midRace.length} mid-race comparisons`)
-  // Mid-race, riders sat at different marks and some splits had no place yet.
+  // Mid-race, riders sat at different marks and some marks had not yet seen every rider.
   assert.ok(
     midRace.some(([label, got]) => label.startsWith('liveGaps') && new Set(got.map((g) => g.mark)).size > 1),
   )
   assert.ok(
-    midRace.some(([label, got]) => label.startsWith('standingsAtMark') && got.some((g) => g.pos === null)),
+    midRace.some(
+      ([label, got]) =>
+        label.startsWith('standingsAtMark') && got.length > 0 && got.length < simulated.riders.length,
+    ),
   )
   for (const [label, got, want] of midRace) assert.deepEqual(got, want, label)
   await checkReads(live, simulated)
@@ -346,7 +340,7 @@ test('a flush in progress makes the next one wait its turn', async () => {
   await closeHeatGraph(graph)
 })
 
-test('the split and rank statements each take 600 rows in one call, within budget', async (t) => {
+test('the split statement takes 600 rows in one call, within budget', async (t) => {
   const heat = scripted()
   heat.events.length = 0
   heat.splits = heat.riders.flatMap((r, i) =>
@@ -360,51 +354,26 @@ test('the split and rank statements each take 600 rows in one call, within budge
   )
   assert.equal(heat.splits.length, 600)
   const graph = await openHeatGraph(engine, heat)
-  await flush(graph)
-  assert.equal(graph.unranked.length, 600)
-  const db = graph.handle
-  assert.deepEqual(read(db, 'MATCH (s:Split)-[:OF]->(:Rider) WHERE s.pos IS NULL RETURN count(s) AS n'), [
-    { n: 600 },
-  ])
-  heat.splits.forEach((s) => (s.pos = heat.riders.findIndex((r) => r.id === s.rider) + 1))
-  await flush(graph)
-  assert.equal(graph.unranked.length, 0)
-  assert.deepEqual(read(db, 'MATCH (s:Split) WHERE s.pos IS NULL RETURN count(s) AS n'), [{ n: 0 }])
+  assert.equal(await flush(graph), true)
+  assert.equal(graph.splits, 600)
+  assert.deepEqual(read(graph.handle, 'MATCH (s:Split)-[:OF]->(:Rider) RETURN count(s) AS n'), [{ n: 600 }])
+  // The places come from the reads, so a mark needs no second write once every rider has passed.
   assert.deepEqual(
     await ask(graph, 'standingsAtMark', { mark: 7500 }),
     expected.standingsAtMark(heat, { mark: 7500 }),
   )
-  // Ranking 600 splits on the graph that holds them, and adding 600 new ones to a scratch graph.
-  const ranked = heat.splits.map(({ rider, mark, pos }) => ({ key: rider + '@' + mark, pos }))
-  db.setStatementTimeout(0)
-  const rank = assertBudget(
-    'rankSplits',
-    () => run(db, catalog.rankSplits, { ranked }),
-    catalog.rankSplits.budgetMs,
-    undefined,
-    20,
-    2,
-  )
   const scratch = await openHeatGraph(engine, proxy(heat))
   scratch.handle.setStatementTimeout(0)
-  const fresh = (i) =>
-    heat.splits.map(({ rider, mark, d, t, pos }) => ({
-      key: `${rider}@${mark}/${i}`,
-      rider,
-      mark,
-      d,
-      t,
-      pos,
-    }))
+  const splits = heat.splits.map(({ rider, mark, d, t }) => ({ rider, mark, d, t }))
   const load = assertBudget(
     'loadSplits',
-    (i) => run(scratch.handle, catalog.loadSplits, { splits: fresh(i) }),
+    () => run(scratch.handle, catalog.loadSplits, { splits }),
     catalog.loadSplits.budgetMs,
     undefined,
     20,
     2,
   )
-  t.diagnostic(`x600: rankSplits ${rank.toFixed(2)} ms, loadSplits ${load.toFixed(2)} ms`)
+  t.diagnostic(`x600: loadSplits ${load.toFixed(2)} ms`)
   await closeHeatGraph(scratch)
   await closeHeatGraph(graph)
 })
@@ -462,14 +431,6 @@ test('budgets: insert 1.5 ms, liveGaps 2 ms, every other read 1 ms', async (t) =
 
 test('opening resolves to null when Relate is off or has failed', async () => {
   assert.equal(await openHeatGraph(null, simulated), null)
-  class TrappingDb {
-    setStatementTimeout() {}
-    begin() {}
-    rollback() {}
-    execute() {
-      throw new WebAssembly.RuntimeError('unreachable')
-    }
-  }
   const broken = createEngine({ RelateDb: TrappingDb, isWasmTrap })
   assert.equal(await openHeatGraph(broken, simulated), null)
   assert.equal(await openHeatGraph(broken, simulated), null)

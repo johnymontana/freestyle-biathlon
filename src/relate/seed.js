@@ -1,0 +1,19 @@
+// Opens a new relate and runs its seeding statements in one transaction. Shared by the rider
+// minds (#58) and the heat graph (#64).
+
+// `steps` is a list of [statement, params] pairs. Resolves to the handle, or null when the engine
+// has failed; frees the handle when seeding does not finish, including when a step throws.
+export async function openSeeded(engine, steps) {
+  const handle = engine.create()
+  if (!handle) return null
+  let seeded = null
+  try {
+    seeded = await engine.transaction(handle, async (tx) => {
+      for (const [statement, params] of steps) if ((await tx.call(statement, params)) === null) return null
+      return true
+    })
+  } finally {
+    if (!seeded) await engine.free(handle)
+  }
+  return seeded ? handle : null
+}

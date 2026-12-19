@@ -5,34 +5,20 @@ import { assertBudget, isWasmTrap, loadEngine, measure, rows, run } from '../scr
 import { makeCourse } from '../src/geo.js'
 import { courseLattice } from '../src/lattice.js'
 import * as catalog from '../src/relate/statements/mind.js'
-import { count } from './count.js'
+import { lineSteps } from '../src/lines.js'
+import { TrappingDb, count, read } from './count.js'
 import { grid } from './grid.js'
 
 globalThis.__RELATE__ = false
 const { createEngine } = await import('../src/relate/engine.js')
-const {
-  BELIEF_KINDS,
-  beliefKey,
-  createMind,
-  decide,
-  freeMind,
-  observe,
-  planSteps,
-  resent,
-  scoutingFor,
-  seedSteps,
-} = await import('../src/relate/mind.js')
+const { BELIEF_KINDS, beliefKey, createMind, decide, freeMind, observe, resent, scoutingFor, seedSteps } =
+  await import('../src/relate/mind.js')
 
 const relate = await loadEngine()
 const engine = createEngine({ RelateDb: relate.RelateDb, isWasmTrap })
 const lattice = courseLattice(makeCourse(grid, 'rising-wolf'))
 const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/rising-wolf.json', import.meta.url)))
 const q = (text) => ({ name: 'test', text })
-// Reads a mind's handle directly, lifting the race timeout as count() does.
-const read = (db, text, params) => {
-  db.setStatementTimeout(0)
-  return rows(db, q(text), params)
-}
 
 const persona = (i, skill = 0.9) => ({
   id: 'r' + i,
@@ -316,14 +302,6 @@ test('budgets: seed 250 ms, decide 2 ms, observe 1 ms, resent 0.5 ms', (t) => {
 test('every function resolves to null once the engine has failed', async () => {
   const p = persona(7)
   const mind = await createMind(engine, p, options(p))
-  class TrappingDb {
-    setStatementTimeout() {}
-    begin() {}
-    rollback() {}
-    execute() {
-      throw new WebAssembly.RuntimeError('unreachable')
-    }
-  }
   const broken = createEngine({ RelateDb: TrappingDb, isWasmTrap })
   assert.equal(await createMind(broken, p, options(p)), null)
   assert.equal(await createMind(broken, p, options(p)), null)
@@ -336,7 +314,7 @@ test('every function resolves to null once the engine has failed', async () => {
 
 test('plan steps mark the jumps a line takes and the station it forks into a glade', () => {
   // The safe line on Rising Wolf takes jumps; no baked line there enters a glade.
-  const safe = planSteps(lattice, lines, 'safe')
+  const safe = lineSteps(lattice, lines, 'safe')
   const jumps = lines.lines.safe.jumps.map((id) => Math.round(lattice.features[id].d / lines.step))
   assert.ok(jumps.length > 0)
   assert.deepEqual(
@@ -352,7 +330,7 @@ test('plan steps mark the jumps a line takes and the station it forks into a gla
     line.glade[c.station] = glade.i
   }
   const forked = { ...lines, lines: { ...lines.lines, fast: line } }
-  const steps = planSteps(lattice, forked, 'fast')
+  const steps = lineSteps(lattice, forked, 'fast')
   assert.deepEqual(
     steps.filter((s) => s.action === 'fork').map((s) => s.station),
     [cells[0].station],
