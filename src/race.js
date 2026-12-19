@@ -232,7 +232,8 @@ export class Race {
   holdAt(d, speed) {
     this.hold = { d, speed }
   }
-  // The slipstream (#146): the tow eases towards share (0 to 1) over slipstream.ease seconds.
+  // The slipstream (#146): the tow eases towards share (0 to 1) over slipstream.ease seconds; with
+  // dt Infinity it is share at once.
   draft(share, dt) {
     const rate = dt / slipstream.ease
     this.tow = clamp(share, this.tow - rate, this.tow + rate)
@@ -463,7 +464,8 @@ export class Race {
   }
   enterRange() {
     this.phase = 'range'
-    this.speed = this.v = this.rush = this.boostFlash = 0
+    // No tow at a range (#146).
+    this.speed = this.v = this.rush = this.boostFlash = this.tow = 0
     this.air = this.line = null
     // Each rider shoots from its own lane (#149); without lanes that is the centre.
     this.x = this.rangeLane
@@ -765,6 +767,7 @@ export class Race {
       else {
         this.phase = 'done'
         this.down = null
+        this.tow = 0
         this.bonus = Math.max(0, Math.round((this.course.length / 14 + 35 - this.elapsed) * 45))
         this.score += this.bonus
         this.say('finish', 'Finish')

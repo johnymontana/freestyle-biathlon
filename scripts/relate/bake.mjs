@@ -74,9 +74,12 @@ function spans(at, min) {
 // stations in a row where the fastest way on to the next station is one lane, or two side by side,
 // within 2% of the best, so riders line up in each other's wake, and where riders are slow enough
 // that the tow's fixed acceleration saves the most time: the course's slowest towShare of stations.
-// It reads each station's own edges, not the cost to the finish, whose 2% spans the whole piste
-// near the start.
+// It reads each station's own straight edges on the main piste, not the cost to the finish, whose 2%
+// spans the whole piste near the start: it finds where the racing line or a bend makes one or two
+// lanes clearly fastest, not where trees or the forks narrow the snow. Fork lines are not covered,
+// and stations within towClear of a range are left out, as riders slow there and have no tow.
 export const towShareOfCourse = 1 / 3
+export const towClear = 3
 export function zones(lattice) {
   const { stations } = lattice.meta
   const ctg = costToGo(prepare(lattice), cellId(stations - 1, CENTRE_LANE), { fast: 1, safe: 0, show: 0 })
@@ -109,7 +112,8 @@ export function zones(lattice) {
   // The slowest stations take longest to cross, so a fixed tow saves the most time there.
   const times = quickest.filter(Number.isFinite).toSorted((a, b) => b - a)
   const slow = times[Math.max(0, Math.ceil(times.length * towShareOfCourse) - 1)] ?? Infinity
-  const single = lined.map((ids, s) => (quickest[s] >= slow ? ids : []))
+  const nearRange = (s) => (lattice.meta.ranges ?? []).some((d) => Math.abs(d / STEP - s) <= towClear)
+  const single = lined.map((ids, s) => (quickest[s] >= slow && !nearRange(s) ? ids : []))
   const pass = spans(wide, 3)
   const pinch = spans(narrow, 2)
   return {

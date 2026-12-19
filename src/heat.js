@@ -1,7 +1,7 @@
 import { Race, rulesetOf } from './race.js'
 import { randomFrom } from './botany.js'
 import { clamp } from './geo.js'
-import { towShare } from './speed.js'
+import { slipstream, towShare } from './speed.js'
 
 const splitEvery = 50
 // A pair of riders changes order only once the gap clears this margin, so
@@ -141,7 +141,7 @@ export class Heat {
         splits: [],
         finishedAt: null,
         reachedAt: 0,
-        // Seconds of full tow the rider has had in others' wakes (#146): the tow summed over time.
+        // The rider's tow summed over time while skiing (#146): seconds at full tow, or the equivalent.
         towSeconds: 0,
       }
       // The same seed gives every rider the same wildlife roll.
@@ -249,19 +249,32 @@ export class Heat {
     this.passes()
     if (this.done) for (const mark of this.marks.values()) rank(mark)
   }
-  // The slipstream (#146, ADR 0030). Before the race step, each rider skiing on the snow takes the
-  // strongest wake among the riders ahead of it on the same snow, from where every rider began the
-  // tick, so rider order never decides it. No tow in the air, while down, or at a range.
+  // The slipstream (#146, ADR 0030, ADR 0039). Before the race step, each rider skiing on the snow
+  // takes the strongest wake among the riders skiing on the snow ahead of it on the same line, from
+  // where every rider began the tick, so rider order never decides it. A rider down, or not skiing,
+  // has no tow; in the air the tow fades. A rider already inside the space of a rider just ahead
+  // (closer than slipstream.near, within contact.core across) is not towed into it.
   slipstream(dt) {
     const key = (race) => (race.line ? race.line.i : -1)
+    const onSnow = (race) => race.phase === 'ski' && !race.air && !race.down
     for (const r of this.riders) {
       const back = r.race
+      if (back.phase !== 'ski' || back.down) {
+        back.draft(0, Infinity)
+        continue
+      }
       let share = 0
-      if (back.phase === 'ski' && !back.air && !back.down)
+      if (!back.air)
         for (const o of this.riders) {
           const ahead = o.race
-          if (o === r || ahead.phase !== 'ski' || key(ahead) !== key(back)) continue
-          share = Math.max(share, towShare(ahead.d - back.d, ahead.lateral - back.lateral))
+          if (o === r || !onSnow(ahead) || key(ahead) !== key(back)) continue
+          const gap = ahead.d - back.d
+          const across = ahead.lateral - back.lateral
+          if (gap >= 0 && gap < slipstream.near && Math.abs(across) < contact.core) {
+            share = 0
+            break
+          }
+          share = Math.max(share, towShare(gap, across))
         }
       back.draft(share, dt)
       r.towSeconds += back.tow * dt

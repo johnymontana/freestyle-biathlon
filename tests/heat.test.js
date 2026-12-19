@@ -677,13 +677,47 @@ test('there is no tow in the air, while down, at a range or behind a rider on an
     ['air', ({ b }) => (b.air = { forward: 20 })],
     ['down', ({ b }) => (b.down = { cause: 'tree', t: 0 })],
     ['range', ({ b }) => (b.phase = 'range')],
-    ['fork', ({ a, heat }) => (a.line = heat.course.glades[0])],
+    // The leader on a fork line, placed so its absolute position is right ahead of the follower.
+    [
+      'fork',
+      ({ a, heat }) => {
+        a.line = heat.course.glades[0]
+        a.x = -a.line.offset(a.d)
+      },
+    ],
+    ['leader down', ({ a }) => (a.down = { cause: 'tree', t: 0 })],
+    ['leader in the air', ({ a }) => (a.air = { forward: 20 })],
   ]) {
     const p = pair(8)
     set(p)
     p.heat.slipstream(slipstream.ease)
     assert.equal(p.b.tow, 0, what)
   }
+})
+
+test('a rider already inside the space of a rider just ahead is not towed into it', () => {
+  const heat = new Heat(logan, field(3, hold), { rules: '2' })
+  const [a, b, c] = heat.riders.map((r) => r.race)
+  for (const r of [a, b, c]) Object.assign(r, { phase: 'ski', count: 0, line: null, air: null, x: 0 })
+  Object.assign(a, { d: 300 })
+  Object.assign(b, { d: 293 })
+  Object.assign(c, { d: 292 })
+  heat.slipstream(slipstream.ease)
+  // b is 7 m behind a and towed; c is 1 m behind b, so a's wake 8 m ahead would drive it into b.
+  assert.equal(b.tow, 1)
+  assert.equal(c.tow, 0)
+})
+
+test('the tow drops to zero at once when a rider stops skiing, and is not counted there', () => {
+  const { heat, b } = pair(8)
+  heat.slipstream(slipstream.ease)
+  assert.equal(b.tow, 1)
+  b.enterRange()
+  assert.equal(b.tow, 0)
+  const before = heat.riders[1].towSeconds
+  heat.slipstream(dt)
+  assert.equal(b.tow, 0)
+  assert.equal(heat.riders[1].towSeconds, before)
 })
 
 test("the tow adds its acceleration to the rider's speed, and a Race alone is never towed", () => {

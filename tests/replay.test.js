@@ -229,7 +229,8 @@ test('a rules 2 tape records the tow and seeking does not change it; a rules 1 t
   const playback = new Playback(tape)
   for (const i of [3, 0, 2, 1]) {
     playback.seek(times[i])
-    assert.equal(tape.sample(times[i]).tow, forward[i])
+    playback.playing = false
+    assert.equal(playback.advance(0).tow, forward[i])
   }
   const plain = make('1')
   const plainTape = new ReplayTape(plain)

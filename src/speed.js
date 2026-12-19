@@ -109,7 +109,9 @@ export function towShare(gap, dx) {
 export const towAccel = (tow) => slipstream.accel * tow
 
 // How far above its target speed a fully towed rider settles, in m/s, once the ease towards the
-// target balances the tow: for the lattice and the lint.
+// target balances the tow: for the lattice and the lint. It holds for the groomed runs' speedEase
+// model only; on snow courses (ski-contact.js) drag balances the tow higher, about 3.3 m/s on
+// Rising Wolf. Neither the lattice nor the lint reads it yet.
 export const towSpeed = slipstream.accel / speedEase
 
 // Seconds a fall costs a rider cruising at v: down for recovery seconds while speed decays at
