@@ -74,7 +74,7 @@ test('a seeded mind for Rising Wolf has the expected node counts by label and on
   const steps = seedSteps(p, options(p))
   const { beliefs } = paramsOf(steps, catalog.loadBeliefs)
   const mind = await createMind(engine, p, options(p))
-  assert.deepEqual(mind, { handle: mind.handle, id: 'r0', run: 13, line: 'fast' })
+  assert.deepEqual(mind, { handle: mind.handle, id: 'r0', run: 13, line: 'fast', freed: false })
   assert.deepEqual(labels(mind.handle), {
     Self: 1,
     Rival: 7,
@@ -370,4 +370,18 @@ test('a null mind, from an engine that had failed, resolves to null everywhere',
   assert.equal(await observe(engine, null, belief), null)
   assert.equal(await resent(engine, null, 'r1', 1), null)
   assert.equal(await freeMind(engine, null), null)
+  // A wrong belief is refused whether or not the engine still works.
+  await assert.rejects(observe(engine, null, { ...belief, kind: 'lava' }), /unknown belief kind lava/)
+})
+
+test('a mind is freed once, and answers null after that', async () => {
+  const p = persona(4)
+  const mind = await createMind(engine, p, options(p))
+  let frees = 0
+  const counting = { ...engine, free: (handle) => (frees++, engine.free(handle)) }
+  await freeMind(counting, mind)
+  assert.equal(await freeMind(counting, mind), null)
+  assert.equal(frees, 1)
+  assert.equal(await decide(engine, mind, { station: 0, run: 13 }), null)
+  assert.equal(await resent(engine, mind, 'r1', 1), null)
 })
