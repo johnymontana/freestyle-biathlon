@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { gunzipSync } from 'node:zlib'
 import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { isWasmTrap, loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { makeCourse } from '../src/geo.js'
@@ -73,5 +74,22 @@ test('openWorld frees a mismatched pack and builds the graph instead', async (t)
     await engine.call(world.handle, { name: 'id', text: 'MATCH (c:Course) RETURN c.id AS id' }),
     [{ id: 'rising-wolf' }],
   )
+  await world.free()
+})
+
+test('openWorld opens a pack the server already decompressed', async (t) => {
+  const { engine } = setup(t)
+  const plain = gunzipSync(readFileSync(new URL('rising-wolf.rl.gz', packs)))
+  t.mock.method(globalThis, 'fetch', async () => new Response(plain))
+  const world = await openWorld(engine, course, found('rising-wolf'))
+  assert.equal(world.source, 'pack')
+  await world.free()
+})
+
+test('openWorld builds the graph when the pack bytes are neither gzip nor a bundle', async (t) => {
+  const { engine } = setup(t)
+  t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array([1, 2, 3, 4])))
+  const world = await openWorld(engine, course, found('rising-wolf'))
+  assert.equal(world.source, 'built')
   await world.free()
 })
