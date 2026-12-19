@@ -8,12 +8,12 @@ import { bakeLines } from '../scripts/relate/bake.mjs'
 import { assertBudget, loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { lines, makeCourse } from '../src/geo.js'
 import { courseLattice, latticeHash } from '../src/lattice.js'
+import { count } from './count.js'
 import { grid } from './grid.js'
 
 const dir = new URL('../src/assets/packs/', import.meta.url)
 const manifest = JSON.parse(readFileSync(new URL('manifest.json', dir)))
 const engine = await loadEngine()
-const count = (db, query) => Object.values(rows(db, { name: 'count', text: query })[0])[0]
 const regenerate = 'run pnpm relate:packs'
 
 const packs = lines.map(({ id }) => {
