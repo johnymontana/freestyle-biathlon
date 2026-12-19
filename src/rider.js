@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { motion } from './motion.js'
+import { motion, motionFrame } from './motion.js'
 import { clothing, hardware, goggles } from './tailoring.js'
 
 const up = new T.Vector3(0, 1, 0)
@@ -132,8 +132,10 @@ export function skier(sky, scene) {
   const spine = v()
   const rotation = q()
   const sides = ['L', 'R'].map((side) => equipment(scene, body, torso, pelvis, side))
+  // The pose is filled in place each frame; it holds until the next call.
+  const filled = motionFrame()
   function pose(r, t, slopeUp) {
-    const frame = motion(r, t, slopeUp)
+    const frame = motion(r, t, slopeUp, filled)
     pivot.quaternion.copy(frame.pivot)
     pelvis.bone.position.copy(frame.hips)
     pelvis.turn(frame.pelvis)
