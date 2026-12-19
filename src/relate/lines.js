@@ -17,3 +17,16 @@ export async function loadLines(course, found = files) {
   )
   return null
 }
+
+// One step per station of a baked line: its lane and an action, 'jump' where the line takes a
+// jump, 'fork' where it enters a glade from the piste, else 'ride'. `lattice` is the course's.
+export function lineSteps(lattice, lines, profile) {
+  const line = lines.lines[profile]
+  const jumpAt = new Set(line.jumps.map((id) => Math.round(lattice.features[id].d / lines.step)))
+  const action = (i) => {
+    if (jumpAt.has(i)) return 'jump'
+    const entersGlade = line.glade[i] >= 0 && (i === 0 || line.glade[i - 1] < 0)
+    return entersGlade ? 'fork' : 'ride'
+  }
+  return line.lane.map((lane, i) => ({ i, station: i, lane, action: action(i) }))
+}
