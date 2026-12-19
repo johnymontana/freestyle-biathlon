@@ -1,6 +1,7 @@
 // The world graph for the current course (#44): its read-only pack from pnpm relate:packs, or
 // the course graph built in the page when the pack is missing or stale.
 import { canonical, courseLattice } from '../lattice.js'
+import { courseGraphSteps } from './course-graph.js'
 import * as catalog from './statements/course.js'
 
 // Each pack is its own lazy URL; Node has no import.meta.glob, so there it finds none.
@@ -54,29 +55,12 @@ async function openPack(engine, bytes, lattice, hash) {
   return null
 }
 
-// Runs the course graph statements in the order scripts/relate/course-graph.mjs does, one
-// statement or batch per frame. Returns the new handle, or null when the engine has failed.
+// Runs the course graph steps one statement or batch per frame. Returns the new handle, or null
+// when the engine has failed.
 async function buildGraph(engine, lattice, hash) {
   const handle = engine.create()
   if (!handle) return null
-  const steps = [
-    [catalog.cellIdUnique],
-    [catalog.cellStationIndex],
-    [catalog.cellPosIndex],
-    [catalog.featureDIndex],
-    [catalog.loadCourse, { ...lattice.meta, format: lattice.format, hash }],
-  ]
-  for (let i = 0; i < lattice.cells.length; i += CELLS)
-    steps.push([catalog.loadCells, { cells: lattice.cells.slice(i, i + CELLS) }])
-  for (let i = 0; i < lattice.edges.length; i += EDGES)
-    steps.push([catalog.loadGlides, { edges: lattice.edges.slice(i, i + EDGES) }])
-  steps.push(
-    [catalog.loadFeatures, { features: lattice.features.map((f, id) => ({ id, ...f })) }],
-    [catalog.loadTrees, { trees: lattice.trees }],
-    [catalog.loadGlades, { glades: lattice.glades }],
-    [catalog.linkFeatures],
-  )
-  for (const [statement, params] of steps) {
+  for (const [statement, params] of courseGraphSteps(lattice, hash, { cells: CELLS, edges: EDGES })) {
     const done = await engine.transaction(handle, (tx) => tx.call(statement, params))
     if (!done) return null
     await nextFrame()

@@ -8,7 +8,7 @@ import { latticeHash } from '../scripts/relate/lattice-hash.mjs'
 import { moves, rampRise } from '../src/freestyle.js'
 import { lines, makeCourse } from '../src/geo.js'
 import { LANES, cellId, courseLattice } from '../src/lattice.js'
-import { loadLines } from '../src/lines.js'
+import { LINES_FORMAT, loadLines } from '../src/lines.js'
 import { plan, prepare } from '../src/planner.js'
 import { Race } from '../src/race.js'
 import * as statements from '../src/relate/statements/course.js'
@@ -23,7 +23,7 @@ test('a lines file exists for each of the 13 course ids, with the right run', ()
   for (const { baked, lattice } of courses) {
     assert.equal(baked.id, lattice.meta.id)
     assert.equal(baked.run, lattice.meta.run, baked.id)
-    assert.equal(baked.format, 3)
+    assert.equal(baked.format, LINES_FORMAT)
     assert.equal(baked.seeds, SEEDS, baked.id)
   }
 })
@@ -77,11 +77,9 @@ test('the three lines differ on at least 10 of the 13 courses', () => {
   assert.ok(courses.filter(({ baked }) => !same(baked.lines)).length >= 10)
 })
 
-test('loadLines accepts formats 1 to 3', async () => {
-  for (const format of [1, 2, 3]) {
-    const files = { './assets/lines/rising-wolf.json': async () => ({ format, run: 13 }) }
-    assert.equal((await loadLines({ id: 'rising-wolf' }, files)).run, 13)
-  }
+test('loadLines returns null for an older format', async () => {
+  const files = { './assets/lines/rising-wolf.json': async () => ({ format: LINES_FORMAT - 1, run: 13 }) }
+  assert.equal(await loadLines({ id: 'rising-wolf' }, files), null)
 })
 
 test('loadLines returns null for an unknown course id or format', async () => {

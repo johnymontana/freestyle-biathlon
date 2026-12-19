@@ -10,8 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { lines, makeCourse } from '../../src/geo.js'
 import { courseLattice } from '../../src/lattice.js'
-import * as course from '../../src/relate/statements/course.js'
-import { PROFILES } from './bake.mjs'
+import { courseGraphSteps, lineSteps } from '../../src/relate/course-graph.js'
 import { grid } from './heat-runner.mjs'
 import { latticeHash } from './lattice-hash.mjs'
 
@@ -34,65 +33,25 @@ export function cliVersion() {
 }
 
 const relate = (args, input) => execFileSync('relate', args, { input, stdio: ['pipe', 'ignore', 'inherit'] })
-const script = (statements) => statements.map((s) => s.text + ';').join('\n')
 
-// Builds one pack in `tmp` and returns the gzipped bytes and the raw size.
+// Builds one pack in `tmp` and returns the gzipped bytes and the raw size. The course graph loads
+// in one query, then each line step runs in its own; list params are read from files.
 function buildPack(lattice, tmp) {
-  const { id, stations } = lattice.meta
-  const write = (name, value) => {
-    const file = join(tmp, `${id}-${name}.json`)
-    writeFileSync(file, JSON.stringify(value))
-    return file
-  }
+  const { id } = lattice.meta
   const db = join(tmp, id)
-  const fetched = {
-    cells: lattice.cells,
-    edges: lattice.edges,
-    features: lattice.features.map((f, i) => ({ id: i, ...f })),
-    trees: lattice.trees,
-    glades: lattice.glades,
+  const query = (steps) => {
+    const params = Object.assign({}, ...steps.map(([, p]) => p))
+    const args = Object.entries(params).flatMap(([name, value]) => {
+      if (!Array.isArray(value)) return ['--param', `${name}=${JSON.stringify(value)}`]
+      const file = join(tmp, `${id}-${name}.json`)
+      writeFileSync(file, JSON.stringify(value))
+      return ['--fetch-params', `${name}=${file}`]
+    })
+    relate(['query', '--database', db, ...args], steps.map(([s]) => s.text + ';').join('\n'))
   }
-  const params = Object.entries({
-    ...lattice.meta,
-    format: lattice.format,
-    hash: latticeHash(lattice),
-  }).flatMap(([name, value]) => ['--param', `${name}=${JSON.stringify(value)}`])
-  const files = Object.entries(fetched).flatMap(([name, value]) => [
-    '--fetch-params',
-    `${name}=${write(name, value)}`,
-  ])
-  const query = (extra, statements) => relate(['query', '--database', db, ...extra], script(statements))
 
-  query(
-    [...params, ...files],
-    [
-      course.cellIdUnique,
-      course.cellStationIndex,
-      course.cellPosIndex,
-      course.featureDIndex,
-      course.loadCourse,
-      course.loadCells,
-      course.loadGlides,
-      course.loadFeatures,
-      course.loadTrees,
-      course.loadGlades,
-      course.linkFeatures,
-      course.lineProfileIndex,
-    ],
-  )
-  for (const profile of PROFILES)
-    query(
-      [
-        '--param',
-        `profile=${JSON.stringify(profile)}`,
-        '--param',
-        'from=4',
-        '--param',
-        `to=${(stations - 1) * 9 + 4}`,
-      ],
-      [course.bakeLine],
-    )
-  query([], [course.linkLineJumps])
+  query(courseGraphSteps(lattice, latticeHash(lattice), { cells: Infinity, edges: Infinity }))
+  for (const step of lineSteps(lattice)) query([step])
 
   const pack = join(tmp, id + '.json.rl')
   relate(['clone', '--to-snapshot-format', 'json', db, pack])
