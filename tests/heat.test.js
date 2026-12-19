@@ -7,7 +7,7 @@ import { Heat } from '../src/heat.js'
 import { randomFrom } from '../src/botany.js'
 import { baseline } from '../src/rivals/policy.js'
 import { grid } from './grid.js'
-import { lanes, laneGap, parTimes, pursuitCap, pursuitDelays } from '../src/heat.js'
+import { lanes, laneGap, laneSpan, parTimes, pursuitCap, pursuitDelays } from '../src/heat.js'
 import { qualityObserver } from '../scripts/relate/race-quality.mjs'
 import { fieldFor, runHeat as runTool, startFor } from '../scripts/relate/heat-runner.mjs'
 
@@ -285,7 +285,8 @@ test('a clean shooter who enters level with a rider missing twice leaves 3 s ahe
     hold(rider)
     const { race } = rider
     if (race.phase !== 'range' || race.cooldown > 0) return
-    if (race.ammo === 8) race.ammo = 5
+    // Rules 2 has no spare rounds.
+    assert.equal(race.fired + race.ammo, 5)
     const k = 5 - race.ammo
     race.shoot(misses.includes(k) ? -1 : race.targets.indexOf(false))
   }
@@ -324,7 +325,9 @@ test('rules 2 riders shoot side by side in their lanes; rules 1 riders share the
   const xs = atRange('2').toSorted((a, b) => a - b)
   for (let i = 1; i < xs.length; i++) assert.ok(xs[i] - xs[i - 1] >= 2, String(xs))
   assert.deepEqual(atRange('1'), [0, 0, 0, 0])
-  assert.equal(new Heat(logan, field(2)).events.filter((e) => e.kind === 'shot').length, 0)
+  const v1 = new Heat(logan, field(2), { seed: 8 })
+  while (!v1.riders.every((r) => r.race.next > 0)) v1.update(dt, new Set(), 0)
+  assert.equal(v1.events.filter((e) => e.kind === 'shot').length, 0)
 })
 
 test('Show Off has no miss penalty and ranks finishers by score', () => {
@@ -336,4 +339,46 @@ test('Show Off has no miss penalty and ranks finishers by score', () => {
     scores.toSorted((a, b) => b - a),
   )
   assert.throws(() => new Heat(logan, field(2), { format: 'golf' }), /unknown format/)
+})
+
+test('start delays are robust: no finish, NaN, missing ids and all-delayed fields', () => {
+  assert.deepEqual(pursuitDelays({ a: 100, b: 105, c: NaN }), { a: 5, b: 0, c: 0 })
+  assert.deepEqual(pursuitDelays({ a: NaN }), { a: 0 })
+  // Every rider delayed: the first away starts at zero, so net time matches the clock.
+  const heat = new Heat(logan, field(3), { start: { type: 'pursuit', delays: { r0: 5, r1: 5, r2: 10 } } })
+  assert.deepEqual(
+    heat.riders.map((r) => r.start),
+    [0, 0, 5],
+  )
+  // No delays at all is a mass start.
+  assert.deepEqual(
+    new Heat(logan, field(2), { start: { type: 'pursuit' } }).riders.map((r) => r.start),
+    [0, 0],
+  )
+})
+
+test('ten riders keep their lanes on the piste', () => {
+  const xs = lanes(10, 4).toSorted((a, b) => a - b)
+  assert.ok(Math.max(...xs.map(Math.abs)) <= laneSpan + 1e-9)
+  for (let i = 1; i < xs.length; i++) assert.ok(xs[i] - xs[i - 1] > 1.9)
+})
+
+test('under rules 2 riders level on the snow do not share a line after a range', () => {
+  let level = 0
+  let overlap = 0
+  for (let seed = 1; seed <= 6; seed++) {
+    const heat = new Heat(logan, field(4), { seed, rules: '2' })
+    while (!heat.done && heat.clock < 400) {
+      heat.update(dt, new Set(), 0)
+      const on = heat.riders.filter((r) => r.race.phase === 'ski' && r.race.next === 1 && !r.race.air)
+      for (let i = 0; i < on.length; i++)
+        for (let j = i + 1; j < on.length; j++)
+          if (Math.abs(on[i].race.d - on[j].race.d) < 2) {
+            level++
+            if (Math.abs(on[i].race.x - on[j].race.x) < 1) overlap++
+          }
+    }
+  }
+  assert.ok(level > 50, String(level))
+  assert.ok(overlap / level < 0.05, `${overlap} of ${level}`)
 })

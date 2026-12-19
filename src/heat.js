@@ -1,5 +1,6 @@
 import { Race } from './race.js'
 import { randomFrom } from './botany.js'
+import { clamp } from './geo.js'
 
 const splitEvery = 50
 // A pair of riders changes order only once the gap clears this margin, so
@@ -9,6 +10,11 @@ const margin = 2
 // Start grid (#144). Lanes sit this far apart across the piste, centred on the course line, and
 // a pursuit delay is never longer than pursuitCap seconds. Both are start values.
 export const laneGap = 2.5
+// Start and range lanes stay within this many metres of the centre line.
+export const laneSpan = 9
+// Two riders closer than along metres on the course and across metres apart are eased apart at
+// ease m/s (rules 2). Start values.
+export const body = { along: 2, across: 1.2, ease: 12 }
 export const pursuitCap = 30
 export const intervalGap = 15
 
@@ -20,15 +26,22 @@ export function lanes(n, seed) {
     const j = Math.floor(random() * (i + 1))
     ;[order[i], order[j]] = [order[j], order[i]]
   }
-  return order.map((slot) => (slot - (n - 1) / 2) * laneGap)
+  // Lanes stay within ±laneSpan, inside the piste and clear of its slow edge; past nine riders
+  // they close up below laneGap.
+  const gap = n > 1 ? Math.min(laneGap, (2 * laneSpan) / (n - 1)) : 0
+  return order.map((slot) => (slot - (n - 1) / 2) * gap)
 }
 
 // Pursuit delays from expected times, keyed by rider id: the rider expected to be slowest starts
 // first and each faster rider waits out the difference, so the field should meet at the finish.
 // Expected times come from par (parTimes) or the previous heat's finish times.
+// A rider without a finite expected time (no finish) starts with the slowest.
 export function pursuitDelays(expected, cap = pursuitCap) {
-  const slowest = Math.max(...Object.values(expected))
-  return Object.fromEntries(Object.entries(expected).map(([id, t]) => [id, Math.min(cap, slowest - t)]))
+  const times = Object.values(expected).filter(Number.isFinite)
+  const slowest = times.length ? Math.max(...times) : 0
+  return Object.fromEntries(
+    Object.entries(expected).map(([id, t]) => [id, Number.isFinite(t) ? Math.min(cap, slowest - t) : 0]),
+  )
 }
 
 // Expected finish times from a course's baked par (#41): field par for a rider of the field's mean
@@ -104,14 +117,20 @@ export class Heat {
     const offsets = Number(this.rules) >= 2 ? lanes(this.riders.length, seed) : null
     this.riders.forEach((r, i) => {
       if (offsets) r.race.x = r.race.rangeLane = r.lane = offsets[i]
-      r.start =
+      const delay =
         type === 'pursuit'
-          ? Math.min(pursuitCap, this.start.delays[r.id] ?? 0)
+          ? this.start.delays?.[r.id]
           : type === 'interval'
             ? i * (this.start.gap ?? intervalGap)
             : 0
-      r.race.count += r.start
+      r.start = Number.isFinite(delay) ? Math.max(0, delay) : 0
     })
+    // The first rider away starts at zero, so the heat clock and net times agree.
+    const first = Math.min(...this.riders.map((r) => r.start))
+    for (const r of this.riders) {
+      r.start -= first
+      r.race.count += r.start
+    }
   }
   // A rider's time from its own start: the finish clock less its start delay.
   netTime(rider) {
@@ -159,8 +178,32 @@ export class Heat {
       if (race.phase === 'done') r.finishedAt ??= this.clock
       while ((r.splits.length + 1) * splitEvery <= race.d) this.split(r, (r.splits.length + 1) * splitEvery)
     }
+    if (Number(this.rules) >= 2) this.separate(dt)
     this.passes()
     if (this.done) for (const mark of this.marks.values()) rank(mark)
+  }
+  // Riders are bodies (#149): under rules 2 two riders level on the snow cannot share a line, so
+  // each is eased apart across the piste. This is what merges the field back after the start
+  // and the range without overlap; contact and knockdowns are #147's.
+  separate(dt) {
+    const on = this.riders.filter((r) => r.race.phase === 'ski' && !r.race.air && !r.race.line)
+    for (let i = 0; i < on.length; i++)
+      for (let j = i + 1; j < on.length; j++) {
+        const a = on[i].race
+        const b = on[j].race
+        if (Math.abs(a.d - b.d) >= body.along) continue
+        const gap = b.x - a.x
+        const overlap = body.across - Math.abs(gap)
+        if (overlap <= 0) continue
+        // Ties break on rider order, so the push is repeatable.
+        const side = gap > 0 || (gap === 0 && i < j) ? 1 : -1
+        const push = Math.min(overlap / 2, body.ease * dt)
+        a.x = clamp(a.x - side * push, -10, 10)
+        b.x = clamp(b.x + side * push, -10, 10)
+        // Neither keeps closing on the other.
+        if (side * a.v > 0) a.v = 0
+        if (side * b.v < 0) b.v = 0
+      }
   }
   // A shot at a range (#149): hit tells whether a target fell, range which range (0 or 1).
   // Logged under rules 2 only, so rules 1 golden heats keep their event counts.

@@ -326,7 +326,8 @@ export class Race {
     this.impacts = []
     this.lastHit = null
     this.clock = 16
-    this.ammo = 8
+    // Rules 2 has no spare rounds, so every miss leaves a target standing (ADR 0036, #130).
+    this.ammo = this.wipeouts ? 5 : 8
     this.focus = 5
     this.cooldown = 0
     this.steady = false

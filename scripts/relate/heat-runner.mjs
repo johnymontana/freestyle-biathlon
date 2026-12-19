@@ -62,10 +62,14 @@ export function parFor(course) {
 // make() returns fresh entries, so the previous heat shares no driver state with this one.
 export function startFor(type, course, make, { seed, rules, pursuit = 'heat' }) {
   if (type !== 'pursuit') return { type }
-  if (pursuit === 'par') return { type, delays: pursuitDelays(parTimes(parFor(course), make())) }
+  const par = pursuit === 'par' && parFor(course)
+  if (par) return { type, delays: pursuitDelays(parTimes(par, make())) }
   // The previous heat is the same field on another seed, so its gaps carry that heat's luck.
   const { heat } = runHeat(course, make(), { seed: seed + 100000, rules })
-  const expected = Object.fromEntries(heat.riders.map((r) => [r.id, r.finishedAt ?? limit]))
+  // A rider who did not finish is expected as slow as the slowest finisher.
+  const finished = heat.riders.map((r) => r.finishedAt).filter((t) => t !== null)
+  const slowest = finished.length ? Math.max(...finished) : limit
+  const expected = Object.fromEntries(heat.riders.map((r) => [r.id, r.finishedAt ?? slowest]))
   return { type, delays: pursuitDelays(expected) }
 }
 
