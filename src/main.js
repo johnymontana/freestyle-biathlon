@@ -78,6 +78,7 @@ import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
 import { loadRelate } from './relate/engine.js'
+import { relateWorld } from './relate/world.js'
 
 const icons = {
   Settings2,
@@ -140,7 +141,7 @@ showTitle()
 refreshIcons()
 const sound = new Sound(),
   keys = new Controls()
-let tape, replay, relate, relatePack
+let tape, replay, relate
 let world,
   grid,
   race,
@@ -567,8 +568,9 @@ async function loadScene(mode, course) {
     if (!world) world = new World($('view'), atlas.places, graphics.detail)
     else world.setQuality(graphics.detail)
     show('view')
-    if (mode === 'ski') await startSki(course ?? atlas.selected)
-    else await startFlight(mode === 'new')
+    if (mode === 'ski') {
+      if (!(await startSki(course ?? atlas.selected))) return
+    } else await startFlight(mode === 'new')
     show('titleScene', false)
     resume()
     if (air && tour.choices.length) offerRuns()
@@ -700,42 +702,25 @@ function offerRuns(arrival) {
   drawFlight()
 }
 
-// Compiles away with Relate, so neither the module nor the packs reach the offline file.
-const packModule = __RELATE__ ? () => import('./relate/pack.js') : null
-// Opens the course's world graph (#44) on the loading screen, freeing the last course's.
-// The open time and source show on the performance monitor's Relate line.
-async function openRelateWorld(course) {
-  relatePack ??= packModule()
-    .then((pack) => ({ openWorld: pack.openWorld, slot: pack.worldSlot() }))
-    .catch((error) => console.warn('Relate world unavailable', error))
-  const pack = await relatePack
-  if (!pack || pack.slot.current?.id === course.id) return
-  let start
-  const opened = await pack.slot.open(course, async () => {
-    relate = await loadRelate()
-    start = performance.now()
-    const world = await pack
-      .openWorld(relate, course)
-      .catch((error) => console.warn('Relate world unavailable', error))
-    return world && { ...world, id: course.id }
-  })
-  if (!opened) return
-  const line = monitorRoot.querySelector('.frameRelate')
-  const note = line.querySelector('span') ?? line.appendChild(document.createElement('span'))
-  note.textContent = ` · ${opened.source} in ${Math.round(performance.now() - start)} ms`
-}
-function freeRelateWorld() {
-  relatePack?.then((pack) => pack?.slot.free())
-}
+// Compiles away with Relate, so neither the world module nor the packs reach the offline file.
+const relateWorlds = __RELATE__ ? relateWorld() : null
 
+// Returns false when menu() ran meanwhile and replaced the race this call created.
 async function startSki(course) {
-  race = new Race(course, notify)
-  if (__RELATE__) await openRelateWorld(course)
-  // Kept as it was where Relate compiles out, so the offline file keeps its size.
-  else loadRelate().then((engine) => (relate = engine))
+  const current = (race = new Race(course, notify))
+  loadRelate().then((engine) => (relate = engine))
+  // The world's open time and source show on the performance monitor's Relate line.
+  const note = await relateWorlds?.open(course)
+  if (race !== current) return false
+  if (note) {
+    const line = monitorRoot.querySelector('.frameRelate')
+    const span = line.querySelector('span') ?? line.appendChild(document.createElement('span'))
+    span.textContent = note
+  }
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
   tape = new ReplayTape(race)
   await world.load(race)
+  if (race !== current) return false
   sound.begin()
   set('routeName', race.course.name)
   document
@@ -754,10 +739,11 @@ async function startSki(course) {
   aim.y = innerHeight / 2
   frame = 0
   hudDelta = 0
+  return true
 }
 $('start').onclick = quickRun
 function menu() {
-  if (__RELATE__) freeRelateWorld()
+  relateWorlds?.free()
   releaseFlight()
   if (tour.active) tour.exit()
   paused = false
