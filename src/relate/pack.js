@@ -13,7 +13,8 @@ const files = import.meta.env
 const CELLS = 250
 const EDGES = 500
 
-const nextFrame = () => new Promise((resolve) => (globalThis.requestAnimationFrame ?? setTimeout)(resolve))
+// A macrotask, not a frame: requestAnimationFrame pauses in a hidden tab and would stall the build.
+const nextStep = () => new Promise((resolve) => setTimeout(resolve))
 
 // The pack bytes for a course, gunzipped unless the server already did it, or null when
 // there is none or it fails to load.
@@ -22,8 +23,9 @@ async function fetchPack(course, found) {
   if (!load) return null
   try {
     const response = await fetch(await load())
-    if (!response.ok) return null
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
     const bytes = new Uint8Array(await response.arrayBuffer())
+    // vite preview and static hosts may serve the .gz with Content-Encoding: gzip, so the bytes can arrive already decompressed.
     if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes
     const body = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
     return new Uint8Array(await new Response(body).arrayBuffer())
@@ -54,7 +56,7 @@ async function openPack(engine, bytes, lattice, hash) {
   return null
 }
 
-// Runs the course graph steps one statement or batch per frame. Returns the new handle, or frees
+// Runs the course graph steps one statement or batch per macrotask. Returns the new handle, or frees
 // it and returns null when a step fails.
 async function buildGraph(engine, lattice, hash) {
   const handle = engine.create()
@@ -64,7 +66,7 @@ async function buildGraph(engine, lattice, hash) {
     for (const [statement, params] of courseGraphSteps(lattice, hash, { cells: CELLS, edges: EDGES })) {
       built = await engine.transaction(handle, (tx) => tx.call(statement, params))
       if (!built) break
-      await nextFrame()
+      await nextStep()
     }
   } catch (error) {
     console.warn('Course graph build failed', error)

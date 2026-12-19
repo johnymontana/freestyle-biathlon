@@ -156,6 +156,27 @@ for (const [name, read] of [
   })
 }
 
+test('openWorld warns and builds the graph when the pack response is not ok', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const fake = fakeEngine(t)
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 404 }))
+  const world = await openWorld(fake.engine, course, found('rising-wolf'))
+  assert.equal(world.source, 'built')
+  assert.equal(warn.mock.callCount(), 1)
+  assert.equal(warn.mock.calls[0].arguments[0], 'Course pack unavailable')
+})
+
+test('openWorld yields between build steps with setTimeout, not requestAnimationFrame', async (t) => {
+  const fake = fakeEngine(t)
+  const frame = (globalThis.requestAnimationFrame = t.mock.fn((resolve) => setTimeout(resolve)))
+  t.after(() => delete globalThis.requestAnimationFrame)
+  const timeouts = t.mock.method(globalThis, 'setTimeout')
+  const world = await openWorld(fake.engine, course, {})
+  assert.equal(world.source, 'built')
+  assert.equal(frame.mock.callCount(), 0)
+  assert.ok(timeouts.mock.callCount() > 20, `${timeouts.mock.callCount()} yields`)
+})
+
 // A world whose open the test settles, recording whether it was freed.
 function pending(name) {
   let settle
