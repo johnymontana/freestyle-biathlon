@@ -49,15 +49,15 @@ if (values.gate) {
   })
 }
 
-// Every course, with and without each scripted player level.
-function heatsFile() {
+// Every course, with and without each scripted player level, one course at a time.
+function* simulatedCourses() {
   const ids =
     values.courses === 'all'
       ? lines.toSorted((a, b) => a.run - b.run).map((l) => l.id)
       : values.courses.split(',')
   const levels = [null, ...values.player.split(',').filter(Boolean)]
-  const heats = []
   for (const id of ids) {
+    const heats = []
     const course = makeCourse(grid, id)
     for (const level of levels)
       for (let seed = 1; seed <= Number(values.seeds); seed++)
@@ -71,79 +71,95 @@ function heatsFile() {
             pursuit: values.pursuit,
           }).record,
         )
+    yield { format: HEATS_FORMAT, heats }
   }
-  return { format: HEATS_FORMAT, heats }
+}
+
+// A heats file split by course. Both statements group by course, so the rows are the same
+// as from one store, and each store stays small: the 1,200 heats of the gate run in one
+// store overrun relate's wasm memory.
+function* fileCourses(data) {
+  for (const heats of Map.groupBy(data.heats, (h) => h.course).values()) yield { ...data, heats }
 }
 
 const table = (head, body) =>
   [head, head.map(() => '---'), ...body].map((cells) => `| ${cells.join(' | ')} |`).join('\n')
 
-const data = values.heats ? JSON.parse(readFileSync(values.heats, 'utf8')) : heatsFile()
-// heats.quality reads only rival-only heats; heats.playerResults reads the player heats.
-const db = buildHeatGraph(await loadEngine(), data)
-try {
-  const heat = rows(db, quality)
-  const players = rows(db, playerResults)
-  if (!heat.length)
+const engine = await loadEngine()
+const heat = []
+const players = []
+const parts = values.heats ? fileCourses(JSON.parse(readFileSync(values.heats, 'utf8'))) : simulatedCourses()
+for (const part of parts) {
+  // heats.quality reads only rival-only heats; heats.playerResults reads the player heats.
+  const db = buildHeatGraph(engine, part)
+  try {
+    heat.push(...rows(db, quality))
+    players.push(...rows(db, playerResults))
+  } finally {
+    db.free()
+  }
+}
+if (!heat.length)
+  console.log(
+    'No rival-only heats with measures: simulate without --heats, or use a heats file from pnpm relate:heats.\n',
+  )
+const judged = verdicts(heat, players, bands, { gate: values.gate })
+if (values.gate) {
+  const seen = new Set(heat.map((r) => r.course))
+  const missing = bands.gate.courses.filter((c) => !seen.has(c))
+  if (missing.length) judged.failures.push(`no gate heats for ${missing.join(', ')}`)
+  for (const course of bands.gate.courses)
+    for (const level of bands.gate.player)
+      if (!players.some((p) => p.course === course && p.level === level))
+        judged.failures.push(`no ${level} player heats for ${course}`)
+}
+if (values.json) console.log(JSON.stringify({ bands, gate: values.gate, ...judged }))
+else {
+  for (const { row: r, bands: bs } of judged.heatRows) {
     console.log(
-      'No rival-only heats with measures: simulate without --heats, or use a heats file from pnpm relate:heats.\n',
+      `## ${r.course}, rules ${r.rules}, ${r.start} start, ${r.riders} riders, ${r.heats} heats, ${r.unfinished} riders unfinished\n`,
     )
-  const judged = verdicts(heat, players, bands, { gate: values.gate })
-  if (values.gate) {
-    const seen = new Set(heat.map((r) => r.course))
-    const missing = bands.gate.courses.filter((c) => !seen.has(c))
-    if (missing.length) judged.failures.push(`no gate heats for ${missing.join(', ')}`)
+    const body = bs.map((b) => [b.measure, b.value, describe(b.band), label(b, values.gate), b.band.source])
+    console.log(table(['measure', 'value', 'band', 'status', 'source'], body) + '\n')
   }
-  if (values.json) console.log(JSON.stringify({ bands, gate: values.gate, ...judged }))
-  else {
-    for (const { row: r, bands: bs } of judged.heatRows) {
-      console.log(
-        `## ${r.course}, rules ${r.rules}, ${r.start} start, ${r.riders} riders, ${r.heats} heats, ${r.unfinished} riders unfinished\n`,
-      )
-      const body = bs.map((b) => [b.measure, b.value, describe(b.band), label(b, values.gate), b.band.source])
-      console.log(table(['measure', 'value', 'band', 'status', 'source'], body) + '\n')
-    }
-    if (judged.playerRows.length) {
-      console.log('## Scripted players\n')
-      const body = judged.playerRows.map((v) => {
-        const p = v.row
-        return [
-          p.course,
-          p.rules,
-          p.start,
-          p.level,
-          p.heats,
-          p.winRate,
-          p.meanPlace,
-          p.within30,
-          describe(v.band),
-          label(v, values.gate),
-        ]
-      })
-      const head = [
-        'course',
-        'rules',
-        'start',
-        'level',
-        'heats',
-        'winRate',
-        'meanPlace',
-        'within30',
-        'band',
-        'status',
+  if (judged.playerRows.length) {
+    console.log('## Scripted players\n')
+    const body = judged.playerRows.map((v) => {
+      const p = v.row
+      return [
+        p.course,
+        p.rules,
+        p.start,
+        p.level,
+        p.heats,
+        p.winRate,
+        p.meanPlace,
+        p.within30,
+        describe(v.band),
+        label(v, values.gate),
       ]
-      console.log(table(head, body) + '\n')
-    }
-    const open = Object.values(bands.milestones ?? {}).filter((m) => !m.closed)
-    if (!values.gate)
-      console.log('Report only: pass --gate to run the gate settings and enforce closed milestones.')
-    else if (open.length)
-      console.log(`Fails warn until their milestone closes. Open: ${open.map((m) => m.title).join('; ')}.`)
+    })
+    const head = [
+      'course',
+      'rules',
+      'start',
+      'level',
+      'heats',
+      'winRate',
+      'meanPlace',
+      'within30',
+      'band',
+      'status',
+    ]
+    console.log(table(head, body) + '\n')
   }
-  if (judged.failures.length) {
-    console.error(`Gate failed:\n${judged.failures.map((f) => `- ${f}`).join('\n')}`)
-    process.exitCode = 1
-  }
-} finally {
-  db.free()
+  const open = Object.values(bands.milestones ?? {}).filter((m) => !m.closed)
+  if (!values.gate)
+    console.log('Report only: pass --gate to run the gate settings and enforce closed milestones.')
+  else if (open.length)
+    console.log(`Fails warn until their milestone closes. Open: ${open.map((m) => m.title).join('; ')}.`)
+}
+if (judged.failures.length) {
+  console.error(`Gate failed:\n${judged.failures.map((f) => `- ${f}`).join('\n')}`)
+  process.exitCode = 1
 }

@@ -91,7 +91,14 @@ export function verdicts(heat, players, bands, { gate = false } = {}) {
     const band = bands.player?.[p.level]?.winRate
     return { row: p, band, ...judge(p.winRate, band, milestones, gate) }
   })
+  // A band that names no measure of the report, a misspelling, could never fail: refuse it.
+  const unknown = heat.length
+    ? Object.entries(bands.heat ?? {})
+        .filter(([m, b]) => (b.min !== undefined || b.max !== undefined) && !(m in derive(heat[0])))
+        .map(([m]) => `band ${m} names no race-quality measure`)
+    : []
   const failures = [
+    ...unknown,
     ...heatRows.flatMap(({ row, bands: bs }) =>
       bs
         .filter((b) => b.enforced)

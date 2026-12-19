@@ -73,7 +73,7 @@ jobs:
       - name: Test coverage (report only)
         run: pnpm test:coverage
 
-  # Gate 1 (#197): race-quality bands on policy v2, 100 seeds on three courses. Prints pass or
+  # Gate 1 (#197): race-quality bands under rules 2, 100 seeds on three courses. Prints pass or
   # fail for each band; a fail stops the job only once its milestone is marked closed in
   # scripts/relate/quality-bands.json.
   quality:
@@ -92,4 +92,4 @@ jobs:
       - name: Race-quality gate
         # shell: bash adds pipefail, so tee keeps the gate's exit code.
         shell: bash
-        run: pnpm relate:quality -- --gate | tee -a "$GITHUB_STEP_SUMMARY"
+        run: pnpm -s relate:quality -- --gate | tee -a "$GITHUB_STEP_SUMMARY"

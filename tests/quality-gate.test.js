@@ -99,3 +99,10 @@ test('pnpm relate:quality -- --gate exits 1 for a closed milestone and 0 while i
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('verdicts refuses a band that names no measure, whatever the milestone', () => {
+  const bands = { milestones: open, heat: { pasesOnSnow: { min: 3, milestone: 'm' } } }
+  assert.deepEqual(verdicts([{ course: 'a', passesOnSnow: 4, falls: 0, riders: 4 }], [], bands).failures, [
+    'band pasesOnSnow names no race-quality measure',
+  ])
+})
