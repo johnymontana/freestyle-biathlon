@@ -68,13 +68,13 @@ node --test tests/audio.test.js tests/flight-audio.test.js
 
 ## Check the asset pipeline
 
-`pnpm assets:check` lists the asset tools it finds and which generators are ready to run. `pnpm assets:check -- --run` runs every ready generator in a temporary git worktree, which holds `HEAD` plus your uncommitted changes to tracked files. It then compares each output with the tracked file. Your tracked assets and the Blender scenes in `.cache-assets` stay untouched. Name generators to run fewer of them, for example `pnpm assets:check -- --run skier`. The generators are `skier`, `helicopter`, `nature`, `score`, `slope` and `booth`.
+`pnpm assets:check` lists the asset tools it finds and which generators are ready to run. `pnpm assets:check -- --run` runs every ready generator in a temporary git worktree. The worktree holds `HEAD`, your uncommitted changes to tracked files and any new files Git does not ignore. It then compares each output with the tracked file. Your tracked assets and the Blender scenes in `.cache-assets` stay untouched. Name generators to run fewer of them, for example `pnpm assets:check -- --run skier`. The generators are `skier`, `helicopter`, `nature`, `score`, `slope` and `booth`.
 
-A GLB passes when its node names, materials, skin joints, mesh names, shape keys, vertex attributes and vertex and index counts all match. A cue sheet must match exactly. An MP3 must match in sample rate, channels and bit rate, and its duration must be within 50 ms. The command reports byte-identical files separately and exits with 1 if a generator fails or its output differs in structure. It looks for tools in these places, and an environment variable overrides each one.
+A GLB passes when its node names, materials, skin joints, mesh names, shape keys, vertex attributes and vertex and index counts all match. A cue sheet must match exactly. An MP3 must match in sample rate, channels and bit rate, and its duration must be within 50 ms. The **Bytes** column says when a file is byte-identical. The command exits with 1 in four cases: a generator fails, its output differs in structure, no generator could run, or a generator named on the command line lacks its tools. It looks for tools in these places, and an environment variable overrides each one. Blender must be from the 4.5 series. Other versions are reported as missing.
 
 | Tool | Default location | Override |
 | --- | --- | --- |
-| Blender 4.5.4 | bpy in `.cache-assets/blender`, then `blender` on `PATH`, then `/Applications/Blender.app` | `BLENDER_PYTHON` for a Python with bpy, `BLENDER` for the binary |
+| Blender 4.5.4 | bpy in `.cache-assets/blender`. Then the binary: `BLENDER`, `blender` on `PATH`, then `/Applications/Blender.app` | `BLENDER_PYTHON` for a Python with bpy, `BLENDER` for the binary |
 | gltfpack 0.25.0 | `.cache-assets/tools` | None |
 | Python with numpy and scipy | `.cache-assets/audio/bin/python`, then `python3` | `AUDIO_PYTHON` |
 | Kokoro model files | `.cache-assets/kokoro` | `KOKORO_DIR` |

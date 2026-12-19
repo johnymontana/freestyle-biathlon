@@ -1,14 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
+  BLENDER_SERIES,
   GENERATORS,
   NEEDS,
   compareFile,
+  detectTools,
   differences,
   glbJson,
   glbStructure,
   missingFor,
+  parseArgs,
 } from '../scripts/assets-check.mjs'
 
 const load = (path) => readFileSync(new URL('../' + path, import.meta.url))
@@ -96,4 +101,44 @@ test('a generator is ready only when every tool it needs is present', () => {
   assert.deepEqual(missingFor(booth, tools), ['voiceModel'])
   assert.deepEqual(missingFor(skier, tools), ['blender'])
   assert.deepEqual(missingFor(skier, { missing: {} }), [])
+})
+
+test('options: --run names generators; unknown options and names are refused', () => {
+  assert.deepEqual(parseArgs([]), { run: false, names: [] })
+  assert.deepEqual(parseArgs(['--', '--run', 'skier']), { run: true, names: ['skier'] })
+  assert.throws(() => parseArgs(['--rn']), /Unknown option/)
+  assert.throws(() => parseArgs(['--run', 'skiier']), /Unknown generator/)
+  assert.throws(() => parseArgs(['skier']), /only with --run/)
+})
+
+test('a Blender other than the pinned 4.5 series is reported missing', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'assets-check-'))
+  const fake = join(dir, 'python')
+  writeFileSync(fake, '#!/bin/sh\necho 4.2.3\n')
+  chmodSync(fake, 0o755)
+  try {
+    const tools = detectTools({ BLENDER_PYTHON: fake, BLENDER: '/nonexistent' })
+    assert.equal(tools.blender, undefined)
+    assert.match(tools.missing.blender, /is 4\.2\.3/)
+    writeFileSync(fake, '#!/bin/sh\necho ' + BLENDER_SERIES + '4 LTS\n')
+    assert.equal(detectTools({ BLENDER_PYTHON: fake }).blender.version, `bpy ${BLENDER_SERIES}4 LTS`)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('glbJson refuses files that are not binary glTF', () => {
+  assert.throws(() => glbJson(Buffer.from('not a model at all, just text')), /Not a binary glTF/)
+  const bytes = Buffer.from(load('src/assets/models/helicopter.glb'))
+  bytes.writeUInt32LE(0x004e4942, 16)
+  assert.throws(() => glbJson(bytes), /not JSON/)
+})
+
+test('a changed vertex count is a structural difference', () => {
+  const bytes = load('src/assets/models/helicopter.glb')
+  const fewer = withJson(
+    bytes,
+    (json) => (json.accessors[json.meshes[0].primitives[0].attributes.POSITION].count -= 1),
+  )
+  assert.ok(compareFile('helicopter.glb', bytes, fewer).some((line) => line.includes('.vertices')))
 })

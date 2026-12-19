@@ -12,9 +12,9 @@
 // (the directory holding kokoro-v1.0.onnx and voices-v1.0.bin).
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -138,11 +138,12 @@ function mp3Format(path) {
   if (!text) return null
   const { streams, format } = JSON.parse(text)
   const [stream] = streams
+  const number = (value) => (value === undefined ? null : +value)
   return {
-    sampleRate: +stream.sample_rate,
-    channels: stream.channels,
-    bitRate: +stream.bit_rate,
-    duration: +format.duration,
+    sampleRate: number(stream.sample_rate),
+    channels: number(stream.channels),
+    bitRate: number(stream.bit_rate),
+    duration: number(format.duration),
   }
 }
 
@@ -156,9 +157,12 @@ export function compareFile(path, expected, actual, { probe = mp3Format, tracked
     if (!a || !b) return ['ffprobe could not read the file']
     const problems = []
     for (const key of ['sampleRate', 'channels', 'bitRate'])
-      if (a[key] !== b[key]) problems.push(`${key}: ${a[key]} → ${b[key]}`)
+      if (a[key] !== null && b[key] !== null && a[key] !== b[key])
+        problems.push(`${key}: ${a[key]} → ${b[key]}`)
     // One MPEG frame at 44.1 kHz lasts 26 ms. Encoders may pad by a frame.
-    if (Math.abs(a.duration - b.duration) > 0.05) problems.push(`duration: ${a.duration} s → ${b.duration} s`)
+    if (a.duration === null || b.duration === null) problems.push('ffprobe reported no duration')
+    else if (Math.abs(a.duration - b.duration) > 0.05)
+      problems.push(`duration: ${a.duration} s → ${b.duration} s`)
     return problems
   }
   return []
@@ -170,6 +174,9 @@ function pythonModules(python, modules) {
   return text ? Object.fromEntries(text.split('\n').map((line) => line.split(' '))) : null
 }
 
+// The pinned Blender release. Other versions export different GLBs.
+export const BLENDER_SERIES = '4.5.'
+
 /** Find the tools on this machine. Each entry is null when missing. */
 export function detectTools(env = process.env) {
   const tools = { missing: {} }
@@ -179,10 +186,15 @@ export function detectTools(env = process.env) {
   const binary = [env.BLENDER, 'blender', '/Applications/Blender.app/Contents/MacOS/Blender'].find(
     (p) => p && ok(p, ['--version']),
   )
-  if (bpy) tools.blender = { version: `bpy ${bpy}`, command: (script) => [bpyPython, [script]] }
+  const binaryVersion = binary && /Blender (\S+)/.exec(ok(binary, ['--version']))?.[1]
+  const pinned = (version) => version?.startsWith(BLENDER_SERIES)
+  if (bpy && !pinned(bpy)) tools.missing.blender = `Blender 4.5.4: bpy in ${bpyPython} is ${bpy}`
+  else if (!bpy && binary && !pinned(binaryVersion))
+    tools.missing.blender = `Blender 4.5.4: ${binary} is ${binaryVersion ?? 'an unknown version'}`
+  else if (bpy) tools.blender = { version: `bpy ${bpy}`, command: (script) => [bpyPython, [script]] }
   else if (binary)
     tools.blender = {
-      version: firstLine(ok(binary, ['--version'])),
+      version: `Blender ${binaryVersion}`,
       command: (script) => [
         binary,
         ['--background', '--factory-startup', '--python-exit-code', '1', '--python', script, '--'],
@@ -199,12 +211,11 @@ export function detectTools(env = process.env) {
   tools.ffmpeg = encoders?.includes('libmp3lame') ? firstLine(ok('ffmpeg', ['-version'])) : null
   if (!tools.ffmpeg) tools.missing.ffmpeg = 'FFmpeg with libmp3lame'
 
-  const audioPython = [env.AUDIO_PYTHON, join(CACHE, 'audio/bin/python'), 'python3'].find((p) =>
-    pythonModules(p, ['numpy', 'scipy']),
+  let modules = null
+  const audioPython = [env.AUDIO_PYTHON, join(CACHE, 'audio/bin/python'), 'python3'].find(
+    (p) => (modules = pythonModules(p, ['numpy', 'scipy'])),
   )
-  tools.python = audioPython
-    ? { path: audioPython, modules: pythonModules(audioPython, ['numpy', 'scipy']) }
-    : null
+  tools.python = audioPython ? { path: audioPython, modules } : null
   if (!tools.python) tools.missing.python = 'a Python 3 with numpy and scipy'
 
   const kokoro = audioPython && pythonModules(audioPython, ['kokoro_onnx'])
@@ -240,22 +251,36 @@ function generate(generator, tools, tree) {
   return {
     seconds,
     status: result.status,
+    signal: result.signal,
     log: (result.stderr || result.stdout || '').trim().split('\n').slice(-8),
   }
 }
 
-/** Check out HEAD plus the working tree's tracked changes in a temporary worktree. */
-function scratchTree() {
-  const tree = mkdtempSync(join(tmpdir(), 'glacier-assets-'))
+/**
+ * Fill a temporary worktree with HEAD, the working tree's changes to tracked files and its
+ * untracked files that Git does not ignore. Throws if the local changes cannot be applied.
+ */
+function fillScratchTree(tree) {
   const add = run('git', ['worktree', 'add', '--detach', '--quiet', tree, 'HEAD'], { cwd: ROOT })
   if (add.status !== 0) throw new Error(add.stderr)
-  const patch = run('git', ['diff', 'HEAD', '--binary'], { cwd: ROOT, maxBuffer: 1 << 30 }).stdout
-  if (patch && run('git', ['apply', '--whitespace=nowarn'], { cwd: tree, input: patch }).status !== 0)
-    console.warn('Could not apply local changes; checking HEAD only.')
+  const diff = ['diff', '--no-ext-diff', '--no-color', '--no-textconv', '--binary', 'HEAD']
+  const patch = run('git', diff, { cwd: ROOT, maxBuffer: 1 << 30 }).stdout
+  const apply = patch && run('git', ['apply', '--whitespace=nowarn'], { cwd: tree, input: patch })
+  if (apply && apply.status !== 0) throw new Error('Could not apply local changes: ' + apply.stderr)
+  const others = run('git', ['ls-files', '--others', '--exclude-standard', '-z'], { cwd: ROOT }).stdout
+  for (const path of others.split('\0').filter(Boolean)) {
+    mkdirSync(dirname(join(tree, path)), { recursive: true })
+    cpSync(join(ROOT, path), join(tree, path))
+  }
   symlinkSync(join(ROOT, 'node_modules'), join(tree, 'node_modules'))
   mkdirSync(join(tree, '.cache-assets'))
   if (existsSync(join(CACHE, 'tools'))) symlinkSync(join(CACHE, 'tools'), join(tree, '.cache-assets/tools'))
-  return tree
+}
+
+function removeScratchTree(tree) {
+  run('git', ['worktree', 'remove', '--force', tree], { cwd: ROOT })
+  rmSync(tree, { recursive: true, force: true })
+  run('git', ['worktree', 'prune'], { cwd: ROOT })
 }
 
 function report(tools) {
@@ -280,21 +305,39 @@ function report(tools) {
   }
 }
 
-function main(argv) {
-  const tools = detectTools()
-  report(tools)
-  if (!argv.includes('--run')) return 0
-  const names = argv.filter((arg) => !arg.startsWith('--'))
+export function parseArgs(argv) {
+  const flags = argv.filter((arg) => arg.startsWith('-'))
+  const names = argv.filter((arg) => !arg.startsWith('-'))
+  const badFlags = flags.filter((flag) => flag !== '--run' && flag !== '--')
+  if (badFlags.length) throw new Error(`Unknown option: ${badFlags.join(', ')}`)
   const unknown = names.filter((name) => !GENERATORS.some((g) => g.name === name))
   if (unknown.length) throw new Error(`Unknown generator: ${unknown.join(', ')}`)
-  const chosen = GENERATORS.filter((g) => !names.length || names.includes(g.name))
+  if (names.length && !flags.includes('--run')) throw new Error('Name generators only with --run')
+  return { run: flags.includes('--run'), names }
+}
 
+function main(argv) {
+  const options = parseArgs(argv)
+  const tools = detectTools()
+  report(tools)
+  if (!options.run) return 0
+  const chosen = GENERATORS.filter((g) => !options.names.length || options.names.includes(g.name))
+
+  // Ctrl-C reaches the generator too. Let it stop, then remove the worktree.
+  let interrupted = false
+  const stop = () => (interrupted = true)
+  process.on('SIGINT', stop).on('SIGTERM', stop)
   let failed = false
-  const tree = scratchTree()
+  let compared = 0
+  const tree = mkdtempSync(join(tmpdir(), 'glacier-assets-'))
   try {
+    fillScratchTree(tree)
     console.log('\n| Generator | Seconds | File | Bytes | Structure |\n|---|---:|---|---|---|')
     for (const generator of chosen) {
+      if (interrupted) break
       if (missingFor(generator, tools).length) {
+        // A generator named on the command line must run.
+        if (options.names.length) failed = true
         console.log(`| ${generator.name} | | | skipped | tools missing |`)
         continue
       }
@@ -302,6 +345,7 @@ function main(argv) {
         generator.outputs.map((path) => [path, readFileSync(join(tree, path))]),
       )
       const result = generate(generator, tools, tree)
+      if (result.signal) interrupted = true
       if (result.status !== 0) {
         failed = true
         console.log(
@@ -320,6 +364,7 @@ function main(argv) {
               regenerated: join(tree, path),
             })
         if (problems.length) failed = true
+        compared += 1
         const bytes = same ? 'identical' : `${expected[path].length} → ${actual.length}`
         console.log(
           `| ${generator.name} | ${result.seconds.toFixed(1)} | ${path} | ${bytes} | ${problems.length ? problems.join('; ') : 'match'} |`,
@@ -327,12 +372,26 @@ function main(argv) {
       }
     }
   } finally {
-    run('git', ['worktree', 'remove', '--force', tree], { cwd: ROOT })
-    rmSync(tree, { recursive: true, force: true })
+    removeScratchTree(tree)
+    process.off('SIGINT', stop).off('SIGTERM', stop)
+  }
+  if (interrupted) {
+    console.error('\nInterrupted.')
+    return 130
+  }
+  if (!compared) {
+    console.error('\nNo generator ran, so nothing was compared.')
+    return 1
   }
   if (failed) console.error('\nA generator failed or its output differs in structure from the tracked asset.')
   return failed ? 1 : 0
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  process.exitCode = main(process.argv.slice(2))
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    process.exitCode = main(process.argv.slice(2))
+  } catch (error) {
+    console.error(error.message)
+    process.exitCode = 2
+  }
+}
