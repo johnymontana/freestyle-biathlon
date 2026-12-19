@@ -30,7 +30,7 @@ export const contact = {
   jolt: 0.02,
   credit: 1,
   brush: 0.5,
-  // Hold passes a tick: a hold can reorder riders, so the queue is sorted and held again.
+  // Set-aside passes a tick: setting one rider aside can crowd another, so the field is checked again.
   passes: 6,
 }
 export const pursuitCap = 30
@@ -199,7 +199,7 @@ export class Heat {
       if (extra.cause === 'balance' && bumped && this.clock - bumped.t <= contact.credit)
         extra.actor = bumped.by
     }
-    if (kind === 'fork' && this.ruleset.branches) extra.branch = race.line.type
+    if (kind === 'fork' && this.ruleset.branches) extra.branch = race.branchType
     this.log(rider, kind, msg, extra)
     // Every shot at a range is a hit or a miss event, heard while the rider is still at the range.
     if (this.ruleset.shotEvents && (kind === 'hit' || kind === 'miss')) this.shot(rider, kind === 'hit')
@@ -282,7 +282,8 @@ export class Heat {
         for (const j of done) {
           const ahead = this.riders[j].race
           if (!onSnow(ahead) || key(ahead) !== key(back) || ahead.d <= back.d) continue
-          if (Math.abs(ahead.lateral - back.lateral) >= c.core) continue
+          // Where the rider behind is heading across this tick, not where it was.
+          if (Math.abs(ahead.lateral - (back.lateral + back.v * dt)) >= c.core) continue
           const cap = ahead.d - c.along - 1e-6
           // A rider already inside another's space is set aside after the step, never pulled back.
           if (cap >= back.d && cap < to) [lead, to] = [j, cap]

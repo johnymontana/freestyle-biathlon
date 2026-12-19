@@ -680,8 +680,11 @@ export class Race {
     // Rules 2: the inside of a bend is shorter than the outside (#150). Off the forest forks only.
     if (this.ruleset.racingLine)
       speed /= this.line ? branchLength(this.branchType) : lineLength(this.course, this.d, this.x)
-    this.d = Math.min(stop, this.d + speed * dt)
-    if (hold && this.d > hold.d) {
+    // Where the rider would have got with nothing in its way: contested crystals are timed by it.
+    const reach = this.d + speed * dt
+    this.d = Math.min(stop, reach)
+    // A hold binds only on the snow: an airborne rider passes over (ADR 0030).
+    if (hold && !this.air && this.d > hold.d) {
       this.d = Math.max(prior, hold.d)
       this.speed = Math.min(this.speed, hold.speed)
       this.heldBack = true
@@ -719,7 +722,7 @@ export class Race {
         // A contested crystal is only reached, at the share of the tick when the rider crossed it.
         if (delta < 2.45 && this.lift < 2.6 && !item.taken) {
           if (this.contested)
-            this.reached.push({ k, at: this.d > prior ? (item.d - prior) / (this.d - prior) : 0 })
+            this.reached.push({ k, at: reach > prior ? (item.d - prior) / (reach - prior) : 1 })
           else this.collectCrystal(k)
         }
         continue
