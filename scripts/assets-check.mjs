@@ -169,7 +169,7 @@ export function compareFile(path, expected, actual, { probe = mp3Format, tracked
 }
 
 function pythonModules(python, modules) {
-  const code = `import importlib\nfor m in ${JSON.stringify(modules)}:\n    print(m, getattr(importlib.import_module(m), '__version__', '?'))`
+  const code = `import importlib, importlib.metadata\nfor m in ${JSON.stringify(modules)}:\n    mod = importlib.import_module(m)\n    try:\n        v = importlib.metadata.version(m)\n    except Exception:\n        v = getattr(mod, '__version__', '?')\n    print(m, v)`
   const text = python && ok(python, ['-c', code])
   return text ? Object.fromEntries(text.split('\n').map((line) => line.split(' '))) : null
 }

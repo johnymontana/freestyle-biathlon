@@ -83,26 +83,27 @@ FFmpeg with libmp3lame must be on `PATH`.
 
 ### Readiness on 19 December 2026
 
-The check ran on an Apple M4 Max with macOS 27.2.1 and Node 26.13.0. The model tools were already installed in the main checkout's `.cache-assets`, following the [Blender guide](blender.md#optional-python-workflow). Nothing else was installed.
+The check ran on an Apple M4 Max with macOS 27.2.1 and Node 26.13.0. The model tools were already installed in the main checkout's `.cache-assets`, following the [Blender guide](blender.md#optional-python-workflow). The audio environment and the Kokoro files were installed the same day with the commands below.
 
 | Generator | Tools found | Result | Run time |
 | --- | --- | --- | ---: |
 | `skier` | bpy 4.5.4 LTS on Python 3.11.14 with numpy 1.26.4, gltfpack 0.25.0 | `skier.glb` byte-identical | 1.9 s |
 | `helicopter` | Same | `helicopter.glb` byte-identical | 0.7 s |
 | `nature` | Same, plus Node for `scripts/nature/seed.mjs` | `wildlife.glb` and `forest.glb` byte-identical | 9.5 s |
-| `score` | FFmpeg 9.0.2 with libmp3lame and LAME 4.0. No Python with numpy and scipy | Not run | — |
-| `slope` | Same as `score` | Not run | — |
-| `booth` | Same as `score`. No kokoro-onnx and no model files | Not run | — |
+| `score` | Python 3.11.14 with numpy 2.4.6 and scipy 1.17.1, FFmpeg 9.0.2 with libmp3lame | `lift-off.mp3`, `night-line.mp3` and `cold-snap.mp3` byte-identical | 11.8 s |
+| `slope` | Same | `slope.mp3` and `slope.json` byte-identical | 1.4 s |
+| `booth` | Same, plus kokoro-onnx 0.6.1 with onnxruntime 1.32.0 and the Kokoro v1.0 files | `booth.mp3` and `booth.json` byte-identical | 12.8 s |
 
-To repeat the model runs from a linked worktree, point the check at the main checkout's environment.
+To repeat the runs from a linked worktree, point the check at the main checkout's environments.
 
 ```sh
-BLENDER_PYTHON=/path/to/main/checkout/.cache-assets/blender/bin/python pnpm assets:check -- --run skier helicopter nature
+M=/path/to/main/checkout/.cache-assets
+BLENDER_PYTHON=$M/blender/bin/python AUDIO_PYTHON=$M/audio/bin/python KOKORO_DIR=$M/kokoro pnpm assets:check -- --run
 ```
 
-The tracked MP3s carry the encoder tag `Lavf63.1.102`. The FFmpeg above has the same libavformat version. The music and effects use seeded noise, so with matching numpy and scipy they may also rebuild byte for byte. That is unverified.
+The tracked MP3s carry the encoder tag `Lavf63.1.102`, the same libavformat as the FFmpeg above. Byte-identical output depends on that version as well as on the seeded noise and the voice model. A different FFmpeg may still pass the structural check.
 
-These commands would complete the audio toolchain. They were not run, because they download packages and a voice model.
+These commands set up the audio toolchain. The two model files are 325,532,387 and 28,214,398 bytes, with SHA-256 `7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5` and `bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d`.
 
 ```sh
 uv venv --python 3.11 .cache-assets/audio
