@@ -6,8 +6,6 @@ export const W = 120000,
   north = 5444000
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 export const mix = (a, b, t) => a + (b - a) * t
-// Speed a rider settles at on a grade before tuck, boost or fork bonuses (m/s).
-export const steadySpeed = (grade) => 21 + clamp(grade, -0.25, 0.6) * 24
 const rad = Math.PI / 180
 const e = 0.0066943800229,
   ep = e / (1 - e),

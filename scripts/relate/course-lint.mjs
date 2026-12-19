@@ -1,6 +1,7 @@
 // Runs the course lint rules (#35) on a course graph built by buildCourseGraph.
-import { cruiseSpeed, flight, touchdown } from '../../src/freestyle.js'
+import { flight, landingDistance } from '../../src/freestyle.js'
 import { STEP } from '../../src/lattice.js'
+import { cruiseSpeed } from '../../src/speed.js'
 import * as course from '../../src/relate/statements/course.js'
 import { rows } from './engine.mjs'
 
@@ -12,7 +13,8 @@ export function landings(lattice) {
     .map((f) => {
       const { grade } = lattice.cells.find((c) => c.line === f.line && c.station === Math.round(f.d / STEP))
       const speed = cruiseSpeed(grade, f.line >= 0)
-      const land = (preload) => touchdown(flight(speed, f, preload, 0, f.limit - f.d), f.d, speed, grade)
+      const land = (preload) =>
+        landingDistance(flight(speed, f, preload, 0, f.limit - f.d), f.d, speed, grade)
       const [near, far] = [land(false), land(true)].sort((a, b) => a - b)
       return { line: f.line, d: f.d, lo: near - STEP / 2, hi: far + STEP / 2 }
     })

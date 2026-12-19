@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { motion, bones, absorption } from '../src/motion.js'
-import { moves, flight } from '../src/freestyle.js'
+import { moves, flight, cappedForward, landingDistance } from '../src/freestyle.js'
 
 const ski = { turn: 0, tuck: 0, landing: 0, speed: 27, v: 0 }
 function near(a, b, epsilon = 1e-6) {
@@ -93,4 +93,21 @@ test('landing bends at the knees before the shoulders and recovers without a pos
   impact.t = 0.64
   near(absorption(impact), 0)
   near(motion({ ...ski, impact }, 2.14).hips.distanceTo(motion(ski, 2.14).hips), 0)
+})
+
+test('the landing helpers cap forward speed on a slope, leave it where the cap does not bind and mutate nothing', () => {
+  const flat = flight(30, null, false, 0, 1000)
+  assert.equal(cappedForward(flat, 30, 0), 30)
+  assert.equal(landingDistance(flat, 100, 30, 0), 100 + 30 * flat.duration)
+
+  const steep = flight(30, null, false, 0, 1000)
+  const capped = cappedForward(steep, 30, 0.5)
+  assert.equal(capped, 30 / Math.hypot(1, 0.5))
+  assert.ok(capped < 30)
+  assert.equal(landingDistance(steep, 100, 30, 0.5), 100 + capped * steep.duration)
+  assert.equal(steep.forward, 30)
+
+  // A short landing zone already holds forward below the slope's run, so the cap leaves it.
+  const short = flight(30, null, false, 0, 20)
+  assert.equal(cappedForward(short, 30, 0.5), short.forward)
 })
