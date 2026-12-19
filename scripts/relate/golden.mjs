@@ -18,7 +18,8 @@ export const regenerate = 'node scripts/relate/golden.mjs --write'
 export const fields = [...riderStats, 'time']
 
 const seed = 2026
-const personas = [
+// The fixed eight-rider field, also the one scripts/relate/bake.mjs races for par.
+export const personas = [
   [0.95, 0.2, 0.3, 0.9, 0.3],
   [0.85, 0.7, 0.6, 0.8, 0.8],
   [0.75, 0.5, 0.5, 0.7, 0.5],

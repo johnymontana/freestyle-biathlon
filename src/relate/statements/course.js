@@ -294,3 +294,57 @@ export const readLineJumps = statement(
   'read',
   null,
 )
+
+// Par, pass zones and pinch points (#41). scripts/relate/bake.mjs runs these after the lines.
+// $ids: the cell ids scripts/relate/bake.mjs zones() finds from the fast cost-to-go.
+export const markPassZones = statement(
+  'markPassZones',
+  'UNWIND $ids AS id MATCH (c:Cell) WHERE c.id = id SET c:PassZone',
+  'write',
+  null,
+)
+export const markPinches = statement(
+  'markPinches',
+  'UNWIND $ids AS id MATCH (c:Cell) WHERE c.id = id SET c:Pinch',
+  'write',
+  null,
+)
+
+// $crashes and $passes: one count per cell, indexed by cell id.
+export const setCellCounts = statement(
+  'setCellCounts',
+  'MATCH (c:Cell) SET c.crashes = $crashes[c.id], c.passes = $passes[c.id]',
+  'write',
+  null,
+)
+
+// $splits: [{mark, d, expert, field}], one per 50 m mark from the start.
+export const loadPar = statement(
+  'loadPar',
+  `MATCH (k:Course)
+   UNWIND $splits AS s
+   CREATE (x:Split {mark: s.mark, d: s.d})
+   CREATE (x)-[:PAR {profile: 'expert', t: s.expert}]->(k)
+   CREATE (x)-[:PAR {profile: 'field', t: s.field}]->(k)`,
+  'write',
+  null,
+)
+
+// $profile: 'expert' or 'field'.
+export const readPar = statement(
+  'readPar',
+  `MATCH (x:Split)-[p:PAR]->(:Course) WHERE p.profile = $profile
+   RETURN p.t AS t ORDER BY x.mark`,
+  'read',
+  null,
+)
+
+// The ten cells with the most tree strikes.
+export const readHot = statement(
+  'readHot',
+  `MATCH (c:Cell) WHERE c.crashes > 0
+   RETURN c.station AS station, c.lane AS lane, c.crashes AS crashes
+   ORDER BY crashes DESC, station, lane LIMIT 10`,
+  'read',
+  null,
+)
