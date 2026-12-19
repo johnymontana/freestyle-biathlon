@@ -56,7 +56,7 @@ async function setup(t) {
     for (const k of ['innerWidth', 'innerHeight', 'devicePixelRatio', 'document']) delete globalThis[k]
   })
   const renderer = {
-    domElement: { height: 720 },
+    domElement: Object.assign(new EventTarget(), { height: 720 }),
     setPixelRatio() {},
     setSize() {},
     renderLists: { dispose() {} },
@@ -330,4 +330,30 @@ test('Rising Wolf restores snow, trees and the rider on the first frame after ea
   assert.deepEqual(seek(landing, 1), impact)
   assert.deepEqual(seek(branch, 2), first)
   assert.equal(snapshot(), before)
+})
+
+test('the load goes on when the context is lost while shaders compile', async (t) => {
+  const vite = await createServer({
+    configFile: false,
+    server: { middlewareMode: true, ws: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  })
+  t.after(() => vite.close())
+  const { compiled } = await vite.ssrLoadModule('/src/world.js')
+  const canvas = new EventTarget()
+  const renderer = { domElement: canvas, compileAsync: () => new Promise(() => {}) }
+  const request = new AbortController()
+  let settled = false
+  const wait = compiled(renderer, new T.Scene(), new T.PerspectiveCamera(), request.signal).then(
+    () => (settled = true),
+  )
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(settled, false)
+  canvas.dispatchEvent(new Event('webglcontextlost'))
+  await wait
+  assert.equal(settled, true)
+  const aborted = new AbortController()
+  const stopped = compiled(renderer, new T.Scene(), new T.PerspectiveCamera(), aborted.signal)
+  aborted.abort()
+  await stopped
 })

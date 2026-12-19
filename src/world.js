@@ -88,6 +88,24 @@ function edgeMarkers(parent, markers, poleMat, flagMat, flag) {
     false,
   )
 }
+// three's compileAsync never settles if the context is lost or the scene is freed while it
+// waits, so the load also goes on after a loss, an abort or a few seconds. Whatever is not
+// ready by then compiles when first drawn, as it did before.
+export function compiled(renderer, scene, camera, signal) {
+  const canvas = renderer.domElement
+  let done
+  const stop = new Promise((resolve) => (done = resolve))
+  const timer = setTimeout(done, 8000)
+  canvas.addEventListener('webglcontextlost', done)
+  signal.addEventListener('abort', done)
+  return Promise.race([renderer.compileAsync(scene, camera), stop])
+    .catch(() => {})
+    .finally(() => {
+      clearTimeout(timer)
+      canvas.removeEventListener('webglcontextlost', done)
+      signal.removeEventListener('abort', done)
+    })
+}
 // Fixes the matrices of objects that never move, and of everything they hold.
 function freeze(objects) {
   for (const root of objects)
@@ -1094,15 +1112,8 @@ export class World {
     this.race = race
     this.render(0)
     // That frame compiled what it drew. Compile the rest now, hidden animals, birds and spray
-    // included, so nothing stalls the run when it first appears.
-    const hidden = []
-    scene.traverse((m) => {
-      if (m.visible) return
-      hidden.push(m)
-      m.visible = true
-    })
-    await this.renderer.compileAsync(scene, this.camera)
-    for (const m of hidden) m.visible = false
+    // included, so their colour passes do not stall the run when they first appear.
+    await compiled(this.renderer, scene, this.camera, request.signal)
   }
   dispose() {
     this.request?.abort()
