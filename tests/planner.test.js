@@ -116,7 +116,7 @@ test('raising safe moves the line off a cell whose ice was raised', () => {
   assert.ok(!plan(g, from, to, { fast: 1, safe: 1 }).cells.includes(mid))
 })
 
-test('planner budgets on Lake McDonald', () => {
+test('planner takes under its budgets on Lake McDonald', () => {
   const { l, g } = cases[1]
   const [from, to] = full(l)
   const weights = [{ fast: 1 }, { safe: 1 }, { show: 1 }]
