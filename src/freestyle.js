@@ -1,5 +1,4 @@
 import { cruiseSpeed } from './speed.js'
-import { STEP } from './grid.js'
 import { cover } from './terrain.js'
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
 
@@ -182,8 +181,8 @@ export function landingSpan(jump, grade, onGlade) {
   return [land(false), land(true)].sort((a, b) => a - b)
 }
 
-// landingSpan padded by half a station each side; the lint and the snow share it.
-export function landingWindow(jump, grade, onGlade) {
+// landingSpan padded by pad each side; the lint and the snow share it.
+export function landingWindow(jump, grade, onGlade, pad) {
   const [near, far] = landingSpan(jump, grade, onGlade)
-  return [near - STEP / 2, far + STEP / 2]
+  return [near - pad, far + pad]
 }

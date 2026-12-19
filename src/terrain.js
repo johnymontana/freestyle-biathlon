@@ -4,6 +4,8 @@ export const W = 120000,
   H = 112000,
   west = 224000,
   north = 5444000
+// Metres between lattice stations; the lattice, the course graph and the lint share it.
+export const STEP = 10
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 export const mix = (a, b, t) => a + (b - a) * t
 const rad = Math.PI / 180

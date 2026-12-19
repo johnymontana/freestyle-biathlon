@@ -1,6 +1,6 @@
 // Local relief below the 10 m DEM resolution. Both skis and terrain vertices
 // sample the same field in metres along/across the course.
-import { clamp, mix, elevation, cover } from './terrain.js'
+import { clamp, mix, elevation, cover, STEP } from './terrain.js'
 import { habitat, canopy, randomFrom, treeHeight } from './botany.js'
 import { courseFeatures, landingWindow } from './freestyle.js'
 
@@ -82,7 +82,7 @@ export function snowpack(course) {
   const landings = features
     .filter((it) => it.kind === 'jump')
     .map((it) => {
-      return landingWindow(it, it.line ? it.line.grade(it.d) : course.at(it.d).grade, !!it.line)
+      return landingWindow(it, it.line ? it.line.grade(it.d) : course.at(it.d).grade, !!it.line, STEP / 2)
     })
   const bins = Array.from({ length: Math.ceil(length / 8) + 1 }, () => [])
   for (const t of trees)
