@@ -107,6 +107,22 @@ export const reach = 2.1
 // distant riders, each one skinned mesh on the same skeleton.
 export const levels = [null, 'Level1', 'Level2']
 
+// Distances in metres, seen at 1080p through a 60° view, from which level 1, level 2 and the
+// impostor (src/impostor.js) keep 99% of the outline within 2 px of the full skier's.
+// scripts/skier-outline.mjs measures them. Sub-pixel pole tips flicker at every level.
+export const switchDistances = [24, 72, 160]
+const reference = 1080 / Math.tan(T.MathUtils.degToRad(30))
+
+// The detail for a rider `distance` metres from a camera with vertical `fov` in degrees over
+// a view `height` pixels tall: 0 to 2 for the levels, 3 for the impostor. A rider in the
+// air never takes the impostor, which holds one flight pose.
+export function detailAt(distance, fov, height, airborne = false) {
+  const seen = (distance * reference * Math.tan(T.MathUtils.degToRad(fov / 2))) / height
+  let detail = 0
+  while (detail < switchDistances.length && seen >= switchDistances[detail]) detail++
+  return airborne ? Math.min(detail, 2) : detail
+}
+
 // Keeps one level's meshes and drops the rest, before anything is bound or uploaded.
 function keepLevel(scene, level) {
   const own = levels[level]

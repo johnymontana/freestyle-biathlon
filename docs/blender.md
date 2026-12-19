@@ -122,9 +122,13 @@ The script writes the rest armature, skin weights, active colour attribute, shap
 
 ### Lower levels of detail
 
-Both export paths also build `Level1` and `Level2`, the skier at about 18,000 and 4,000 triangles for distant riders. Each joins every mesh into one skinned mesh with a single `Rider` material, so a distant rider is one draw call. The levels keep the skeleton, skin weights and `Pigment` colours. They leave out the cloth shape keys and the `Weave` UVs, which do not read at that distance. The pole shafts and baskets decimate more slowly than the rest, so they stay whole.
+Both export paths also build `Level1` and `Level2`, the skier at about 18,000 and 4,000 triangles for distant riders. Each joins every mesh into one skinned mesh with a single `Rider` material, so a distant rider is one draw call. The levels keep the skeleton, skin weights and `Pigment` colours. They leave out the cloth shape keys and the `Weave` UVs, which do not read at that distance. The pole shafts, baskets and skis decimate more slowly than the rest, so poles stay whole and ski tips keep their length.
 
 The levels are rebuilt from the full meshes on every export and are not saved in the `.blend`, so edit only the full skier. Tick **Levels side by side** in the [viewer](../scripts/skier.html) to compare them in any pose. [rider.js](../src/rider.js) builds a skier at one level and drops the meshes of the others.
+
+Beyond the levels, [impostor.js](../src/impostor.js) draws a rider on the ground as one camera-facing card. At load it renders an atlas from the full skier in 32 headings, five turns upright and tucked, and one flight pose, plus a jacket mask for tinting. A rider in the air stays on `Level2`. The viewer shows the card after the levels.
+
+`switchDistances` in [rider.js](../src/rider.js) gives the distance at which each step takes over, and `detailAt` scales it for the camera's view and the screen height. At each switch, 99% of the outline stays within 2 px of the full skier's at 1080p. After changing the skier or the levels, run `node scripts/skier-outline.mjs --check` and move a distance that fails. The check needs Playwright's Chromium, as the end-to-end tests do. Sub-pixel pole tips flicker at every level and are left out of the measure.
 
 ### Optional Python workflow
 

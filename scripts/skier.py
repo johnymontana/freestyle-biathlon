@@ -1351,6 +1351,8 @@ LEVELS = {"Level1": 18000, "Level2": 4000}
 # Collapsing thin round parts breaks them apart. The pole shafts and baskets decimate
 # at this share of the rate of the rest, so they stay whole in the outline.
 POLE_RATE = 0.15
+# Collapsing the long flat skis pulls their tips and tails in. They decimate at this share.
+SKI_RATE = 0.3
 
 
 def levels(rig):
@@ -1372,8 +1374,9 @@ def levels(rig):
             part.data.materials.append(paint_only)
             grips = {g.index for g in part.vertex_groups if g.name.startswith("Grip")}
             pole = obj.name == "Equipment"
+            whole = SKI_RATE if obj.name.startswith("Ski") else 1
             rates = [
-                1 - (1 - POLE_RATE) * min(1, sum(g.weight for g in v.groups if g.group in grips) if pole else 0)
+                whole * (1 - (1 - POLE_RATE) * min(1, sum(g.weight for g in v.groups if g.group in grips) if pole else 0))
                 for v in part.data.vertices
             ]
             reduce = part.vertex_groups.new(name="Reduce")

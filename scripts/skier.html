@@ -28,6 +28,7 @@
     import divide from '../src/assets/art/divide.webp'
     import { skier, levels } from '../src/rider.js'
     import { skierCopy } from '../src/scene-assets.js'
+    import { impostor, impostorAtlas } from '../src/impostor.js'
     import { moves, flight } from '../src/freestyle.js'
 
     const canvas = document.querySelector('canvas')
@@ -52,6 +53,11 @@
     const riders = levels.map((_, level) => skier(sky, skierCopy(model.scene), level))
     const player = riders[0]
     riders.forEach((rider, level) => (rider.root.position.x = -1.5 * level))
+    // The far-field card comes last. Orbit to see it change heading.
+    const atlas = impostorAtlas(renderer, skier(sky, skierCopy(model.scene)))
+    const card = impostor(atlas)
+    card.root.position.x = -1.5 * riders.length
+    riders.push(card)
     const key = new T.DirectionalLight(0xfff2dd, 2.2)
     key.position.set(2, 4, -2)
     const rim = new T.DirectionalLight(0xc1e2ff, 1.75)
@@ -60,9 +66,9 @@
     const side = document.querySelector('#levels')
     function showLevels() {
       for (const rider of riders) rider.root.visible = side.checked || rider === player
-      Object.assign(key.shadow.camera, { left: side.checked ? -5 : -2 })
+      Object.assign(key.shadow.camera, { left: side.checked ? -7 : -2 })
       key.shadow.camera.updateProjectionMatrix()
-      controls.target.x = side.checked ? -1.5 : 0
+      controls.target.x = side.checked ? -2.25 : 0
       controls.update()
       draw()
     }
