@@ -433,6 +433,65 @@
     display: none;
   }
 }
+/* Short landscape: lay the title out in rows so the brand, the title and the course card
+   share the height instead of overlapping. The grid keeps everything inside the safe area. */
+@media (max-height: 580px) and (orientation: landscape) {
+  #titleScene {
+    --padTop: max(var(--top), var(--safeTop));
+    --padBottom: max(var(--top), var(--safeY));
+    --actions: max(44px, 2.78 * clamp(12px, 3.5vh, 18px));
+    /* Brand, kicker and the gaps around the title. */
+    --chrome: calc(var(--padTop) + var(--padBottom) + var(--actions) + 70px);
+    display: grid;
+    grid-template: 'header .' auto 'title .' minmax(0, 1fr) 'footer footer' auto / auto minmax(0, 1fr);
+    gap: 8px 4vw;
+    padding: var(--padTop) max(var(--edge), var(--safeX)) var(--padBottom);
+  }
+  #titleScene header,
+  #titleScene .titleBlock,
+  #titleScene footer {
+    position: static;
+    transform: none;
+  }
+  #titleScene header {
+    grid-area: header;
+  }
+  #titleScene .titleBlock {
+    grid-area: title;
+    align-self: center;
+    /* Indent past the brand, as the wide layout does, so skewed corners stay in the safe area. */
+    margin-left: 3vw;
+    /* The heading takes about 2.45em; the course card row takes the rest. */
+    font-size: min(16.1vh, calc((100dvh - var(--chrome) - 76px) / 2.45));
+  }
+  #titleScene .actions button {
+    font-size: clamp(12px, 3.5vh, 18px);
+    min-height: 44px;
+  }
+  #titleScene footer {
+    grid-area: footer;
+  }
+}
+/* Too short for a footer row: stack the course card and soundtrack in the right column. */
+@media (max-height: 400px) and (orientation: landscape) {
+  #titleScene {
+    grid-template: 'header .' auto 'title footer' minmax(0, 1fr) / auto minmax(0, 1fr);
+  }
+  #titleScene .titleBlock {
+    font-size: min(16.1vh, calc((100dvh - var(--chrome)) / 2.45));
+  }
+  #titleScene footer {
+    align-self: end;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    min-width: 0;
+  }
+  #titleScene .course {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
 @media (max-width: 660px) {
   .replayCaption {
     top: auto;
