@@ -348,3 +348,44 @@ export const readHot = statement(
   'read',
   null,
 )
+
+// Trick fits (#42). scripts/relate/bake.mjs runs these after the par, in this order.
+// $combos: each distinct list of move names, keys of moves in src/freestyle.js.
+export const loadCombos = statement(
+  'loadCombos',
+  'UNWIND $combos AS moves CREATE (:Combo {moves: moves})',
+  'write',
+  null,
+)
+
+// $fits: [{id, speed, i, moves, score, margin}], the best three per jump feature id and
+// speed ('slow', 'typical' or 'fast'), i from 0 for the best.
+export const loadFits = statement(
+  'loadFits',
+  `UNWIND $fits AS f
+   MATCH (j:Feature) WHERE j.id = f.id
+   MATCH (c:Combo) WHERE c.moves = f.moves
+   CREATE (j)-[:FITS {speed: f.speed, score: f.score, margin: f.margin, i: f.i}]->(c)`,
+  'write',
+  null,
+)
+
+export const readFits = statement(
+  'readFits',
+  `MATCH (j:Feature)-[r:FITS]->(c:Combo)
+   RETURN j.id AS id, r.speed AS speed, r.i AS i, c.moves AS moves, r.score AS score, r.margin AS margin
+   ORDER BY id, speed, i`,
+  'read',
+  null,
+)
+
+// The jumps a baked line takes that allow a three-move combination with at least 0.2 s of
+// margin at any approach speed. $profile: 'fast', 'safe' or 'show'.
+export const threeMoveJumps = statement(
+  'threeMoveJumps',
+  `MATCH (l:Line)-[:TAKES]->(j:Feature)-[r:FITS]->(c:Combo)
+   WHERE l.profile = $profile AND size(c.moves) = 3 AND r.margin >= 0.2
+   RETURN DISTINCT j.id AS id ORDER BY id`,
+  'read',
+  null,
+)
