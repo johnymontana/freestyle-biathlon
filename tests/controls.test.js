@@ -153,3 +153,139 @@ test('battery saver caps drawing on a 120 Hz screen', () => {
   const frames = Array.from({ length: 120 }, (_, i) => g.due((i * 1000) / 120))
   assert.equal(frames.filter(Boolean).length, 30)
 })
+
+// #189: rebinding, conflicts, toggles and the v2 settings record.
+import {
+  CONTROLS_V1,
+  CONTROLS_V2,
+  actions,
+  defaultBindings,
+  gameDefaults,
+  keymap,
+  latches,
+  menuKey,
+  normalizeBindings,
+  readControls,
+  rebindKey,
+  rebindPad,
+  writeControls,
+} from '../src/controls.js'
+import { store } from './storage.js'
+
+const base = { monitor: false, swap: false, size: 1, aim: 'release', quality: 2, adaptive: false }
+
+test('a key rebinding survives a save and a reload and drives the code the race reads', () => {
+  const storage = store()
+  const options = readControls(storage, base)
+  const moved = rebindKey(options.bindings, 'tuck', 0, 'KeyO')
+  assert.ok(moved.bindings)
+  const padMoved = rebindPad(moved.bindings, 'boost', 5)
+  assert.equal(padMoved.conflict, 'cork', 'RB already does the cork')
+  const swapped = rebindPad(rebindPad(moved.bindings, 'cork', 11).bindings, 'boost', 5)
+  options.bindings = swapped.bindings
+  options.toggleTuck = true
+  options.voice = 'reduced'
+  writeControls(storage, options)
+  const again = readControls(storage, base)
+  assert.deepEqual(again.bindings, options.bindings)
+  assert.equal(again.toggleTuck, true)
+  assert.equal(again.voice, 'reduced')
+  const map = keymap(again.bindings)
+  assert.equal(map('KeyO'), 'ArrowUp')
+  assert.equal(map('KeyW'), 'ArrowUp', 'the second key still tucks')
+  assert.deepEqual(rebindKey(again.bindings, 'flip', 0, 'KeyO'), { conflict: 'tuck' })
+  assert.equal(map('ArrowUp'), null, 'the old primary key no longer tucks')
+  assert.equal(map('KeyG'), 'KeyG', 'menu keys pass through')
+  const pad = { buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 5 })), axes: [0, 0, 0, 0] }
+  assert.ok(padState(pad, false, false, again.bindings.pad).held.has('ShiftLeft'))
+  assert.equal(JSON.parse(storage.getItem(CONTROLS_V2)).tilt, undefined)
+})
+
+test('a key already in use is refused and names the action that holds it', () => {
+  const b = defaultBindings()
+  assert.deepEqual(rebindKey(b, 'jump', 0, 'KeyA'), { conflict: 'left' })
+  assert.deepEqual(rebindKey(b, 'pause', 0, 'Escape'), { reserved: 'Escape' })
+  assert.deepEqual(rebindKey(b, 'jump', 0, null), { empty: true })
+  // Rebinding to the key an action already has is not a conflict, and a second slot can clear.
+  assert.deepEqual(rebindKey(b, 'left', 1, 'KeyA').bindings.keys.left, ['ArrowLeft', 'KeyA'])
+  assert.deepEqual(rebindKey(b, 'left', 1, null).bindings.keys.left, ['ArrowLeft'])
+  assert.equal(b.keys.left.length, 2, 'refusals and changes leave the input untouched')
+  // A tampered record that binds one key twice falls back to the defaults.
+  const dup = structuredClone(b)
+  dup.keys.jump = ['KeyA']
+  assert.deepEqual(normalizeBindings(dup).keys, b.keys)
+})
+
+test('glacier.controls.v1 migrates to v2 and stays in place', () => {
+  const v1 = JSON.stringify({ monitor: true, swap: true, size: 1.16, aim: 'tap', quality: 0, steerX: 0.2 })
+  const storage = store({ [CONTROLS_V1]: v1 })
+  const options = readControls(storage, { ...base, steerX: 0.06 })
+  assert.equal(options.monitor, true)
+  assert.equal(options.swap, true)
+  assert.equal(options.aim, 'tap')
+  assert.equal(options.steerX, 0.2)
+  for (const [key, value] of Object.entries(gameDefaults)) assert.equal(options[key], value)
+  assert.deepEqual(options.bindings, defaultBindings())
+  writeControls(storage, options)
+  assert.equal(storage.getItem(CONTROLS_V1), v1)
+  // A newer v2 record wins over v1, and bad values fall back one by one.
+  storage.setItem(
+    CONTROLS_V2,
+    JSON.stringify({ version: 2, swap: false, voice: 'loud', difficulty: 'expert' }),
+  )
+  const next = readControls(storage, base)
+  assert.equal(next.swap, false)
+  assert.equal(next.voice, 'full')
+  assert.equal(next.difficulty, 'expert')
+})
+
+test('toggles latch held inputs and menus answer the arrow keys', () => {
+  const keys = new Controls({ autoLoad: false })
+  assert.equal(latches({ toggleBrake: true }, 'ArrowDown'), true)
+  assert.equal(latches({ toggleBrake: true }, 'ArrowUp'), false)
+  keys.toggle('ArrowDown')
+  assert.ok(keys.has('ArrowDown'))
+  keys.toggle('ArrowDown')
+  assert.ok(!keys.has('ArrowDown'))
+  keys.toggle('ArrowUp')
+  keys.clear()
+  assert.ok(!keys.has('ArrowUp'))
+  assert.ok(!keys.has('Space'))
+  keys.options.autoLoad = true
+  assert.ok(keys.has('Space'))
+  assert.equal(actions.filter((a) => a.button != null).length, Object.keys(defaultBindings().pad).length)
+
+  const doc = { activeElement: null }
+  const buttons = [0, 1, 2].map((i) => ({
+    i,
+    focus: () => (doc.activeElement = buttons[i]),
+    matches: () => false,
+  }))
+  const panel = {
+    ownerDocument: doc,
+    querySelectorAll: () => buttons,
+    querySelector: () => buttons[0],
+  }
+  doc.activeElement = buttons[0]
+  assert.equal(menuKey(panel, 'ArrowDown'), true)
+  assert.equal(doc.activeElement, buttons[1])
+  menuKey(panel, 'ArrowUp')
+  menuKey(panel, 'ArrowUp')
+  assert.equal(doc.activeElement, buttons[2])
+  assert.equal(menuKey(panel, 'KeyA'), false)
+})
+
+test('releasing one of two keys bound to an action keeps the other held', () => {
+  const keys = new Controls({ bindings: defaultBindings() })
+  keys.keyboard.add('KeyW')
+  keys.keyboard.add('ArrowUp')
+  keys.keyboard.delete('ArrowUp')
+  assert.ok(keys.has('ArrowUp'))
+  keys.options.bindings = rebindKey(defaultBindings(), 'tuck', 0, 'KeyO').bindings
+  keys.keyboard.clear()
+  keys.keyboard.add('KeyO')
+  assert.ok(keys.has('ArrowUp'))
+  keys.keyboard.add('ArrowUp')
+  keys.keyboard.delete('KeyO')
+  assert.ok(!keys.has('ArrowUp'), 'an unbound key does nothing')
+})

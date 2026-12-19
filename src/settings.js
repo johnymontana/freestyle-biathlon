@@ -1,12 +1,26 @@
-import { arrows, swipes, swipe, position, readPad } from './controls.js'
+import {
+  arrows,
+  swipes,
+  swipe,
+  position,
+  readPad,
+  actions,
+  defaultBindings,
+  rebindKey,
+  rebindPad,
+  keyName,
+  padNames,
+  readControls,
+  writeControls,
+} from './controls.js'
 import { moves, stompWindow } from './freestyle.js'
 import { profiles } from './graphics.js'
 import { offlineSetup } from './install.js'
 import './touch.css'
 
 const $ = (id) => document.getElementById(id)
-const storage = 'glacier.controls.v1'
-export const mobile = () => matchMedia('(pointer:coarse), (max-width:680px)').matches
+// Touch controls and prompts follow the pointer. Width only shapes the layout (#128).
+export const mobile = () => matchMedia('(pointer:coarse)').matches
 const tablet = () => mobile() && Math.min(innerWidth, innerHeight) >= 680
 const defaults = {
   monitor: false,
@@ -22,13 +36,14 @@ const defaults = {
 }
 
 export function preferences() {
-  const p = { ...defaults, quality: mobile() && !tablet() ? 1 : 2, adaptive: mobile() }
+  let store = null
   try {
-    const saved = JSON.parse(localStorage.getItem(storage))
-    for (const key of Object.keys(p)) if (typeof saved?.[key] === typeof p[key]) p[key] = saved[key]
+    store = localStorage
   } catch {
     /* Private browsing can disable storage. */
   }
+  // v2 holds these and the #189 settings; a v1 record is migrated and left in place.
+  const p = readControls(store, { ...defaults, quality: mobile() && !tablet() ? 1 : 2, adaptive: mobile() })
   for (const key of ['jumpX', 'jumpY', 'steerX', 'steerY']) p[key] = Math.max(0, Math.min(1, p[key]))
   if (![0, 1, 2].includes(p.quality)) p.quality = 1
   if (![0.88, 1, 1.16].includes(p.size)) p.size = 1
@@ -36,7 +51,7 @@ export function preferences() {
   return { ...p, tilt: false }
 }
 
-export function setup(options, touch, graphics, onQuality) {
+export function setup(options, touch, graphics, onQuality, profile, onSetting = () => {}) {
   const dialog = $('setup')
   const preview = $('previewGrips')
   const grips = [$('touch'), preview]
@@ -81,16 +96,50 @@ export function setup(options, touch, graphics, onQuality) {
   document.addEventListener('fullscreenchange', fullLabel)
   fullLabel()
   offlineSetup()
+  if (profile) profileSetup(profile)
 
   function save() {
     try {
-      localStorage.setItem(storage, JSON.stringify(options))
+      writeControls(localStorage, options)
     } catch {
       /* Session only. */
     }
   }
   for (const [i, p] of profiles.entries()) $('quality').add(new Option(p.name, i))
+  // Settings from #189 that apply as they change. The rest are read where they are used.
+  const plain = [
+    'difficulty',
+    'field',
+    'trickAssist',
+    'toggleTuck',
+    'toggleBrake',
+    'toggleBoost',
+    'autoLoad',
+    'reduceMotion',
+    'rumble',
+    'palette',
+    'captionSize',
+    'captionBackground',
+    'voice',
+  ]
+  for (const key of plain) {
+    const el = $(key)
+    el.onchange = () => {
+      options[key] = el.type === 'checkbox' ? el.checked : el.value
+      onSetting(key, options[key])
+      save()
+    }
+  }
+  bindingsSetup(options, () => {
+    save()
+    onSetting('bindings', options.bindings)
+  })
   function apply() {
+    for (const key of plain) {
+      const el = $(key)
+      if (el.type === 'checkbox') el.checked = options[key]
+      else el.value = String(options[key])
+    }
     for (const key of ['swap', 'size', 'tilt', 'aim', 'scope', 'assist', 'quality', 'adaptive', 'monitor']) {
       const el = $(key === 'scope' ? 'scopeEnabled' : key)
       if (el.type === 'checkbox') el.checked = options[key]
@@ -297,4 +346,136 @@ function lesson(show, options) {
     show('lesson')
     set(0)
   }
+}
+
+// Export and import the player profile as a file (#191). An import reloads so every screen reads it.
+function profileSetup(profile) {
+  const status = $('profileStatus')
+  status.textContent = profile.warning ?? ''
+  $('exportProfile').onclick = () => {
+    const url = URL.createObjectURL(new Blob([profile.export()], { type: 'application/json' }))
+    const link = Object.assign(document.createElement('a'), {
+      href: url,
+      download: 'glacier-rush-profile.json',
+    })
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    status.textContent = 'Profile exported.'
+  }
+  $('importProfile').onclick = () => $('profileFile').click()
+  $('profileFile').onchange = async (e) => {
+    const [file] = e.target.files
+    e.target.value = ''
+    if (!file) return
+    try {
+      profile.import(await file.text())
+      status.textContent = profile.memoryOnly ? profile.warning : 'Profile imported. Reloading to apply it.'
+      // Reload at once so a running tour or race cannot write over the imported records.
+      if (!profile.memoryOnly) location.reload()
+    } catch (error) {
+      status.textContent = error.message
+    }
+  }
+}
+
+// Key and button rebinding (#189). A slot waits for the next key or button; a conflict names the
+// action that already uses it and changes nothing.
+function bindingsSetup(options, save) {
+  const table = $('bindings')
+  const status = $('bindStatus')
+  const name = (id) => actions.find((a) => a.id === id).label
+  let waiting = null
+  function render() {
+    const { keys, pad } = options.bindings
+    table.innerHTML =
+      '<thead><tr><th scope="col">Action</th><th scope="col">Key</th><th scope="col">2nd key</th>' +
+      '<th scope="col">Pad</th></tr></thead><tbody>' +
+      actions
+        .map((a) => {
+          const slot = (i) => {
+            const code = keys[a.id][i]
+            const text = code ? keyName(code) : '—'
+            const label = a.label + ', ' + (i ? 'second key' : 'key') + ': ' + (code ? keyName(code) : 'none')
+            return `<td><button data-id="${a.id}" data-slot="${i}" aria-label="${label}">${text}</button></td>`
+          }
+          const button =
+            a.button == null
+              ? '<td>Stick</td>'
+              : `<td><button data-id="${a.id}" data-pad aria-label="${a.label}, controller: ${padNames[pad[a.id]]}">${padNames[pad[a.id]]}</button></td>`
+          return `<tr><th scope="row">${a.label}</th>${slot(0)}${slot(1)}${button}</tr>`
+        })
+        .join('') +
+      '</tbody>'
+  }
+  function result(outcome, id) {
+    if (outcome.bindings) {
+      options.bindings = outcome.bindings
+      save()
+      status.textContent = name(id) + ' updated.'
+    } else if (outcome.conflict)
+      status.textContent = 'Already used by ' + name(outcome.conflict) + '. Nothing changed.'
+    else if (outcome.empty) status.textContent = name(id) + ' needs at least one key.'
+    else status.textContent = 'That key is kept for menus.'
+    render()
+    table.querySelector(`[data-id="${id}"]${outcome.pad ? '[data-pad]' : ''}`)?.focus()
+  }
+  function stop() {
+    waiting?.cancel?.()
+    waiting = null
+  }
+  table.onclick = (e) => {
+    const b = e.target.closest('button')
+    if (!b) return
+    stop()
+    const { id } = b.dataset
+    if ('pad' in b.dataset) {
+      if (!readPad()) {
+        status.textContent = 'Connect a controller, then press a button on it.'
+        return
+      }
+      b.textContent = 'Press a button…'
+      status.textContent = 'Press a controller button for ' + name(id) + '.'
+      let frame,
+        armed = false
+      const poll = () => {
+        const pad = readPad()
+        const index = pad?.buttons.findIndex((x) => x.pressed) ?? -1
+        if (index < 0) armed = true
+        else if (armed) {
+          waiting = null
+          return result({ ...rebindPad(options.bindings, id, index), pad: true }, id)
+        }
+        frame = requestAnimationFrame(poll)
+      }
+      poll()
+      waiting = { cancel: () => cancelAnimationFrame(frame) }
+      return
+    }
+    const slot = Number(b.dataset.slot)
+    b.textContent = 'Press a key…'
+    status.textContent = 'Press a key for ' + name(id) + '. Escape cancels.'
+    const listen = (k) => {
+      k.preventDefault()
+      k.stopPropagation()
+      removeEventListener('keydown', listen, true)
+      waiting = null
+      if (k.code === 'Escape') {
+        status.textContent = 'Nothing changed.'
+        render()
+        table.querySelector(`[data-id="${id}"][data-slot="${slot}"]`)?.focus()
+      } else
+        result(rebindKey(options.bindings, id, slot, /^(Backspace|Delete)$/.test(k.code) ? null : k.code), id)
+    }
+    addEventListener('keydown', listen, true)
+    waiting = { cancel: () => removeEventListener('keydown', listen, true) }
+  }
+  $('setup').addEventListener('close', stop)
+  $('resetBindings').onclick = () => {
+    stop()
+    options.bindings = defaultBindings()
+    save()
+    render()
+    status.textContent = 'Keys and buttons reset.'
+  }
+  render()
 }

@@ -186,7 +186,7 @@
   color: var(--navy);
   box-shadow: 0 0 18px #ddff3180;
 }
-@media (pointer: coarse), (max-width: 680px) {
+@media (pointer: coarse) {
   #touch {
     display: block;
   }
@@ -312,7 +312,8 @@
     flex: 1;
   }
 }
-@media (max-width: 680px) {
+/* Width shapes the layout. Only a touch screen reserves room for the grips. */
+@media (max-width: 680px) and (pointer: coarse) {
   .grips {
     height: max(var(--pad), min(24vh, 175px));
   }
@@ -323,6 +324,8 @@
   #airHint {
     bottom: calc(max(var(--safeY), 4vh) + min(24vh, 175px) + 15px);
   }
+}
+@media (max-width: 680px) {
   #replayDock .transport button,
   #replayDock #replayPlay {
     width: 38px;
@@ -362,19 +365,21 @@
     height: 34px;
   }
 }
-@media (max-height: 580px) and (orientation: landscape) {
+@media (max-height: 580px) and (orientation: landscape) and (pointer: coarse) {
   #game:has(#touch) #airHint {
     bottom: max(var(--safeY), 6vh);
   }
   .grips {
     height: max(var(--pad), 32vh);
   }
-  #game nav:has(#watchReplay:not([hidden])) {
-    width: auto;
-  }
   #game .speed,
   #game .navmap {
     bottom: calc(max(var(--safeY), 4vh) + 32vh + 9px);
+  }
+}
+@media (max-height: 580px) and (orientation: landscape) {
+  #game nav:has(#watchReplay:not([hidden])) {
+    width: auto;
   }
   #game .speed {
     font-size: 11px;
@@ -505,7 +510,8 @@
   }
 }
 @media (max-height: 580px) and (orientation: landscape) and (pointer: coarse) {
-  #game #hud:has(#notice:not(:empty)) #event {
+  /* The ski notice keeps its last text while the range shows, so only a visible one moves the popup. */
+  #game #hud:has(#ski:not([hidden]) #notice:not(:empty)) #event {
     top: calc(max(23%, 62px) + 33px);
     font-size: clamp(20px, 5vh, 28px);
   }
@@ -799,7 +805,7 @@
 .flightGrips > div button[aria-disabled='true'] {
   opacity: 0.38;
 }
-@media (pointer: coarse), (max-width: 680px) {
+@media (pointer: coarse) {
   .grips.flightGrips {
     display: flex;
   }
@@ -819,4 +825,92 @@
   .flightGrips > div button:last-child {
     grid-column: auto;
   }
+}
+
+/* Touch targets reach 44 px without changing how the controls look (#129). */
+@media (pointer: coarse) {
+  .music {
+    gap: max(1.3em, 24px);
+  }
+  :is(#skip, #mixer, #playSong, #replayMoments, .credit summary, .credit a) {
+    position: relative;
+  }
+  :is(#skip, #mixer, #playSong, #replayMoments, .credit summary, .credit a)::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  #replayDock #replayMoments {
+    min-width: 44px;
+    flex-shrink: 0;
+  }
+  .mapTools {
+    grid-template-columns: repeat(2, 44px);
+    gap: 4px;
+  }
+  #atlas .mapTools button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* A 280 px cover screen (#127). */
+@media (max-width: 340px) {
+  #titleScene header {
+    right: calc(max(var(--edge), var(--safeX)) + 116px);
+  }
+  #titleScene .brand {
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    gap: 6px;
+  }
+  .tabs {
+    padding: 0 4px;
+  }
+  #setup .tabs button {
+    flex: 1 1 auto;
+    padding: 0 3px;
+    font-size: 12px;
+    letter-spacing: 0.01em;
+  }
+  #replayDock .replayTools {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 4px;
+  }
+  .replayCaption {
+    bottom: calc(max(var(--safeY), 2.5vh) + 165px);
+  }
+  #hold {
+    bottom: calc(max(var(--safeY), 4%) + 118px);
+  }
+  #explore {
+    left: 46px;
+    width: calc(100% - 104px);
+    padding: 8px 4px;
+    font-size: 12px;
+  }
+}
+
+#toast {
+  position: fixed;
+  left: 50%;
+  top: max(12px, var(--safeTop));
+  transform: translateX(-50%);
+  z-index: 10;
+  max-width: min(92vw, 460px);
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid #ffb55a;
+  background: #051932f0;
+  color: white;
+  font:
+    600 15px/1.35 Barlow,
+    sans-serif;
+  text-align: center;
+  box-shadow: 0 6px 24px #0007;
 }

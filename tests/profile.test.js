@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { personalBest } from '../src/course-identity.js'
+import { dropFor } from '../src/flight-sites.js'
+import { lines } from '../src/geo.js'
+import { PROFILE_KEY, Profile, defaults, records } from '../src/profile.js'
+import { landingGrade } from '../src/touchdown.js'
+import { Tour } from '../src/tour-records.js'
+import { store } from './storage.js'
+
+const logan = lines.find((l) => l.id === 'logan-pass')
+const wolf = lines.find((l) => l.id === 'rising-wolf')
+
+function arrival(id) {
+  const site = dropFor(id)
+  const first = { distance: 2.4, speed: 0.4, descent: 0.3 }
+  return { type: 'arrival', site, courses: site.courses, first, ...landingGrade(first) }
+}
+
+// Today's keys, written by today's code: a best on two courses (one under the legacy run-number
+// key), a landing and a tour stopped at the Logan Pass pickup.
+function today() {
+  const storage = store({ 'rush.best.12': '4100' })
+  personalBest(logan, 9350, storage)
+  const tour = new Tour(storage)
+  tour.start()
+  tour.target('logan-pass')
+  const landed = tour.contact(arrival('logan-pass'))
+  assert.ok(landed)
+  const race = { course: { id: 'logan-pass' }, phase: 'count' }
+  assert.ok(tour.ski(race))
+  race.phase = 'done'
+  assert.ok(tour.finish(race))
+  return { storage, tour, landing: landed.points }
+}
+
+function snapshot(storage, without = PROFILE_KEY) {
+  const all = storage.snapshot()
+  delete all[without]
+  return all
+}
+
+test('best times, legacy keys and tour state read the same with the profile present', () => {
+  const { storage, tour, landing } = today()
+  const before = snapshot(storage)
+  const profile = new Profile({ storage })
+  assert.equal(profile.memoryOnly, false)
+  assert.deepEqual(JSON.parse(storage.getItem(PROFILE_KEY)), defaults())
+  assert.deepEqual(snapshot(storage), before, 'the profile adds its own key and touches no other')
+  assert.equal(personalBest(logan, 0, storage), 9350)
+  assert.equal(personalBest(wolf, 0, storage), 4100)
+  const resumed = new Tour(storage)
+  assert.equal(resumed.checkpoint, tour.checkpoint)
+  assert.deepEqual([...resumed.completed], [...tour.completed])
+  assert.equal(resumed.best(dropFor('logan-pass').id), landing)
+  // The profile reads the records through their owners and keeps no copy of its own.
+  const read = profile.records()
+  assert.equal(read.bests['logan-pass'], 9350)
+  assert.equal(read.bests['rising-wolf'], 4100)
+  assert.equal(read.landings[dropFor('logan-pass').id], landing)
+  assert.deepEqual(read.tour, JSON.parse(storage.getItem('rush.tour')))
+  assert.equal(JSON.stringify(profile.data).includes('9350'), false)
+  // A best an older build writes later is what the profile reads.
+  storage.setItem('rush.best.logan-pass', '9900')
+  assert.equal(new Profile({ storage }).records().bests['logan-pass'], 9900)
+})
+
+test('a corrupted or newer profile starts with defaults, warns once and leaves every key untouched', () => {
+  for (const bad of ['{"version":1,', '[]', JSON.stringify({ ...defaults(), version: 2 })]) {
+    const { storage } = today()
+    storage.setItem(PROFILE_KEY, bad)
+    const before = storage.snapshot()
+    const warnings = []
+    const profile = new Profile({ storage, onWarning: (m) => warnings.push(m) })
+    assert.deepEqual(profile.data, defaults())
+    assert.equal(profile.memoryOnly, true)
+    assert.equal(warnings.length, 1)
+    profile.data.unlocks = ['livery-dawn']
+    assert.equal(profile.save(), false)
+    assert.deepEqual(storage.snapshot(), before)
+    assert.equal(warnings.length, 1)
+  }
+})
+
+test('quota errors and blocked storage fall back to memory and warn once', () => {
+  const storage = store()
+  const full = {
+    getItem: storage.getItem,
+    setItem(key, value) {
+      if (key === PROFILE_KEY) throw new DOMException('full', 'QuotaExceededError')
+      storage.setItem(key, value)
+    },
+  }
+  const warnings = []
+  const profile = new Profile({ storage: full, onWarning: (m) => warnings.push(m) })
+  assert.equal(profile.memoryOnly, true)
+  profile.data.medals['logan-pass'] = 'gold'
+  assert.equal(profile.save(), false)
+  assert.equal(profile.data.medals['logan-pass'], 'gold')
+  assert.equal(warnings.length, 1)
+
+  const denied = () => {
+    throw new DOMException('denied', 'SecurityError')
+  }
+  const quiet = new Profile({ storage: { getItem: denied, setItem: denied } })
+  assert.equal(quiet.memoryOnly, true)
+  assert.ok(quiet.warning)
+  assert.deepEqual(quiet.records(), { bests: {}, landings: {}, tour: null })
+  assert.ok(quiet.export())
+})
+
+test('export, clear and import return an identical profile', () => {
+  const { storage } = today()
+  const profile = new Profile({ storage })
+  profile.data.rider = 'kestrel'
+  profile.data.unlocks = ['livery-dawn']
+  profile.data.medals['logan-pass'] = 'gold'
+  profile.data.circuit = { event: 2, results: [1, 3] }
+  profile.data.onboarding.firstRun = true
+  profile.save()
+  const original = structuredClone(profile.data)
+  const keys = snapshot(storage)
+  const file = profile.export()
+  profile.clear()
+  assert.deepEqual(profile.data, defaults())
+  assert.equal(storage.getItem(PROFILE_KEY), null)
+  assert.deepEqual(snapshot(storage), keys, 'clear keeps the other keys')
+  assert.equal(profile.import(file), undefined)
+  assert.deepEqual(profile.data, original)
+  assert.deepEqual(new Profile({ storage }).data, original)
+  assert.deepEqual(snapshot(storage), keys)
+  assert.equal(profile.export(), file)
+  // The career export from #73 rides in the same file.
+  assert.deepEqual(profile.import(profile.export({ riders: 3 })), { riders: 3 })
+  assert.deepEqual(profile.data, original)
+})
+
+test('import moves records to another browser and never lowers a best', () => {
+  const { storage } = today()
+  const file = new Profile({ storage }).export()
+  const other = store({ 'rush.best.rising-wolf': '9000' })
+  const fresh = new Profile({ storage: other })
+  fresh.import(file)
+  assert.equal(personalBest(logan, 0, other), 9350)
+  assert.equal(personalBest(wolf, 0, other), 9000, 'a higher best stays')
+  assert.deepEqual(JSON.parse(other.getItem('rush.tour')), JSON.parse(storage.getItem('rush.tour')))
+  assert.deepEqual(fresh.records().landings, new Profile({ storage }).records().landings)
+
+  // A stale file leaves newer tour progress, and a file without records changes no key.
+  const ahead = { ...JSON.parse(storage.getItem('rush.tour')) }
+  ahead.completed = { ...ahead.completed, 'rising-wolf': {}, 'hidden-lake': {} }
+  other.setItem('rush.tour', JSON.stringify(ahead))
+  fresh.import(file)
+  assert.deepEqual(JSON.parse(other.getItem('rush.tour')), ahead)
+  const before = other.snapshot()
+  const bare = JSON.parse(file)
+  delete bare.records
+  bare.profile.unlocks = ['zeta', 'alpha', 'zeta']
+  fresh.import(JSON.stringify(bare))
+  assert.deepEqual(fresh.data.unlocks, ['alpha', 'zeta'])
+  delete before[PROFILE_KEY]
+  const after = other.snapshot()
+  delete after[PROFILE_KEY]
+  assert.deepEqual(after, before)
+})
+
+test('import refuses other files and leaves the profile as it was', () => {
+  const profile = new Profile({ storage: store({ 'rush.best.logan-pass': '700' }) })
+  const before = structuredClone(profile.data)
+  for (const text of [
+    '',
+    'not json',
+    '{}',
+    JSON.stringify(defaults()),
+    JSON.stringify({ format: 'x', profile: {} }),
+  ])
+    assert.throws(() => profile.import(text), /not a Glacier Rush profile/)
+  assert.deepEqual(profile.data, before)
+})
+
+test('records ignore bad values and the web and offline builds share one format', () => {
+  const storage = store({
+    'rush.best.logan-pass': '-5',
+    'rush.landing.west-glacier': '101',
+    'rush.landing.hidden-lake-overlook': '88',
+    'rush.tour': '{broken',
+  })
+  const r = records(storage)
+  assert.deepEqual(r.bests, {})
+  assert.deepEqual(r.landings, { 'hidden-lake-overlook': 88 })
+  assert.equal(r.tour, null)
+  // No build flag or bundler branch can give the two builds different records.
+  const source = readFileSync(new URL('../src/profile.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /__RELATE__|import\.meta|__[A-Z]+__/)
+})
