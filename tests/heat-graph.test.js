@@ -151,7 +151,10 @@ async function compareReads(reader, heat) {
       out.push([`${name} ${JSON.stringify(p)}`, await reader(name, p), expected[name](heat, p)])
   return out
 }
+// Checks what each read returns, not how fast, so the 8 ms race timeout is lifted: a loaded machine
+// must not fail it. The read budgets have their own test.
 async function checkReads(graph, heat) {
+  graph.handle.setStatementTimeout(0)
   for (const [label, got, want] of await compareReads(asking(graph), heat)) assert.deepEqual(got, want, label)
 }
 
