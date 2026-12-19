@@ -215,27 +215,6 @@ export const setCellCounts = statement(
   null,
 )
 
-// $splits: [{mark, d, expert, field}], one per 50 m mark from the start.
-export const loadPar = statement(
-  'loadPar',
-  `MATCH (k:Course)
-   UNWIND $splits AS s
-   CREATE (x:Split {mark: s.mark, d: s.d})
-   CREATE (x)-[:PAR {profile: 'expert', t: s.expert}]->(k)
-   CREATE (x)-[:PAR {profile: 'field', t: s.field}]->(k)`,
-  'write',
-  null,
-)
-
-// $profile: 'expert' or 'field'.
-export const readPar = statement(
-  'readPar',
-  `MATCH (x:Split)-[p:PAR]->(:Course) WHERE p.profile = $profile
-   RETURN p.t AS t ORDER BY x.mark`,
-  'read',
-  null,
-)
-
 // The ten cells with the most tree strikes.
 export const readHot = statement(
   'readHot',

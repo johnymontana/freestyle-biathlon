@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
-import { SEEDS, SPEEDS, bakeFits, bakeLines, jumpSpeeds, simulate, zones } from '../scripts/relate/bake.mjs'
+import {
+  SEEDS,
+  APPROACH_QUANTILES,
+  bakeFits,
+  bakeLines,
+  jumpSpeeds,
+  simulate,
+  zones,
+} from '../scripts/relate/bake.mjs'
 import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { moves, rampRise } from '../src/freestyle.js'
@@ -165,8 +173,8 @@ test('jumpSpeeds samples a take-off speed per rider at each jump of a heat', () 
   const lattice = courseLattice(course)
   const speeds = jumpSpeeds(lattice, simulate(course, 1))
   const jumps = lattice.features.filter((f) => f.kind === 'jump')
-  assert.equal(Object.keys(speeds).length, jumps.length)
-  for (const s of Object.values(speeds)) {
+  assert.equal(speeds.size, jumps.length)
+  for (const s of speeds.values()) {
     assert.ok(s.length > 0 && s.length <= 8)
     assert.ok(s.every((v, i) => v > 0 && (i === 0 || v >= s[i - 1])))
   }
@@ -175,7 +183,7 @@ test('jumpSpeeds samples a take-off speed per rider at each jump of a heat', () 
 const byId = (id) => courses.find(({ baked }) => baked.id === id)
 const exported = (baked) =>
   baked.jumps.flatMap((j) =>
-    Object.keys(SPEEDS).flatMap((speed) => j.fits[speed].map((f) => ({ j, speed, ...f }))),
+    Object.keys(APPROACH_QUANTILES).flatMap((speed) => j.fits[speed].map((f) => ({ j, speed, ...f }))),
   )
 
 test('every jump reached in the heats has up to three fits per speed, of one to three known moves', () => {
@@ -184,7 +192,7 @@ test('every jump reached in the heats has up to three fits per speed, of one to 
     for (const j of baked.jumps) {
       assert.equal(lattice.features[j.id].kind, 'jump', `${baked.id} ${j.id}`)
       assert.ok(j.speeds.slow <= j.speeds.typical && j.speeds.typical <= j.speeds.fast, `${baked.id} ${j.id}`)
-      for (const speed of Object.keys(SPEEDS))
+      for (const speed of Object.keys(APPROACH_QUANTILES))
         assert.ok(j.fits[speed].length > 0 && j.fits[speed].length <= 3)
     }
     for (const f of exported(baked)) {
@@ -209,7 +217,7 @@ test('a Race launched from a jump at its baked speed lands every exported sequen
       (j) => j.line >= 0,
     ].map((pick) => baked.jumps.find(pick))
     for (const j of picks)
-      for (const speed of Object.keys(SPEEDS))
+      for (const speed of Object.keys(APPROACH_QUANTILES))
         for (const { moves: seq } of j.fits[speed]) {
           const r = new Race(course)
           const item = r.items.filter((it) => it.kind !== 'animal')[j.id]

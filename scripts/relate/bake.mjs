@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url'
 import { acceptTricks, comboScore, flight, layoutFeatures, moves, rampRise } from '../../src/freestyle.js'
 import { lines, makeCourse } from '../../src/geo.js'
 import {
+  CENTRE_LANE,
   LANES,
+  PISTE,
   PROFILES,
   cellId,
   courseLattice,
@@ -26,8 +28,9 @@ import { baselineField, entriesFromPersonas, grid, runHeat } from './heat-runner
 import { quantile, sampleStats } from './measure.mjs'
 
 export const SEEDS = 50
-// Approach speeds at a jump: the percentile of its take-off speeds in the bake heats.
-export const SPEEDS = { slow: 0.2, typical: 0.5, fast: 0.8 }
+// The approach speeds baked for each jump, by name: the quantile of its take-off speeds in
+// the bake heats that each name stands for.
+export const APPROACH_QUANTILES = { slow: 0.2, typical: 0.5, fast: 0.8 }
 const SPLIT = 50 // metres between par marks, as src/heat.js splits
 
 // Bakes the three lines into a course graph from buildCourseGraph and reads them back.
@@ -69,7 +72,7 @@ function spans(at, min) {
 // for three stations in a row is a pass zone; exactly one lane within 5% for two is a pinch.
 export function zones(lattice) {
   const { stations } = lattice.meta
-  const ctg = costToGo(prepare(lattice), cellId(stations - 1, 4), { fast: 1, safe: 0, show: 0 })
+  const ctg = costToGo(prepare(lattice), cellId(stations - 1, CENTRE_LANE), { fast: 1, safe: 0, show: 0 })
   const wide = []
   const narrow = []
   for (let s = 0; s < stations; s++) {
@@ -110,40 +113,48 @@ function par(lattice, heats) {
   return { expert: at(finished.filter((r) => r.persona.skill >= 0.8)), field: at(finished) }
 }
 
-// The lattice cell nearest an event: its station, its line (the piste where the fork has
-// no cell there) and the closest lane.
-function cellOf(lattice, e) {
-  const station = stationAt(e.d, lattice.meta.stations)
-  const at = (line) => lattice.cells.filter((c) => c.station === station && c.line === line)
-  const cells = at(e.line).length ? at(e.line) : at(-1)
-  return cells.reduce((a, b) => (Math.abs(b.x - e.ax) < Math.abs(a.x - e.ax) ? b : a))
+// A function from an event to the lattice cell nearest it: its station, its line (the piste
+// where the fork has no cell there) and the closest lane. Indexes the cells once.
+function cellFinder(lattice) {
+  const byStation = Array.from({ length: lattice.meta.stations }, () => new Map())
+  for (const c of lattice.cells) {
+    const lines = byStation[c.station]
+    if (!lines.has(c.line)) lines.set(c.line, [])
+    lines.get(c.line).push(c)
+  }
+  return (e) => {
+    const lines = byStation[stationAt(e.d, lattice.meta.stations)]
+    const cells = lines.get(e.line) ?? lines.get(PISTE)
+    return cells.reduce((a, b) => (Math.abs(b.x - e.ax) < Math.abs(a.x - e.ax) ? b : a))
+  }
 }
 
 // Tree strikes and overtakes per cell, indexed by cell id.
 function cellCounts(lattice, heats) {
+  const cellOf = cellFinder(lattice)
   const crashes = new Array(lattice.cells.length).fill(0)
   const passes = new Array(lattice.cells.length).fill(0)
   for (const h of heats)
     for (const e of h.events) {
-      if (e.kind === 'tree') crashes[cellOf(lattice, e).id]++
-      if (e.kind === 'overtake') passes[cellOf(lattice, e).id]++
+      if (e.kind === 'tree') crashes[cellOf(e).id]++
+      if (e.kind === 'overtake') passes[cellOf(e).id]++
     }
   return { crashes, passes }
 }
 
-// Take-off speeds in m/s at each jump from simulate()'s heats, ascending, keyed by the
-// jump's index in lattice.features (its :Feature id). A ramp launches in the frame the
-// rider passes its d, so the take-off lies within a metre past it on the same line.
+// Take-off speeds in m/s at each jump from simulate()'s heats, ascending, in a Map keyed by
+// the jump's index in lattice.features (its :Feature id), in feature order. A ramp launches in
+// the frame the rider passes its d, so the take-off lies within a metre past it on the same line.
 export function jumpSpeeds(lattice, heats) {
   const jumps = lattice.features.flatMap((f, id) => (f.kind === 'jump' ? [{ id, ...f }] : []))
-  const speeds = Object.fromEntries(jumps.map((j) => [j.id, []]))
+  const speeds = new Map(jumps.map((j) => [j.id, []]))
   for (const h of heats)
     for (const e of h.events) {
       if (e.kind !== 'jump') continue
       const j = jumps.find((j) => j.line === e.line && e.d - j.d > -0.01 && e.d - j.d < 1)
-      if (j) speeds[j.id].push(e.speed)
+      if (j) speeds.get(j.id).push(e.speed)
     }
-  for (const s of Object.values(speeds)) s.sort((a, b) => a - b)
+  for (const s of speeds.values()) s.sort((a, b) => a - b)
   return speeds
 }
 
@@ -165,13 +176,13 @@ export function trickFits(c, lattice, heats) {
   const speeds = jumpSpeeds(lattice, heats)
   const jumps = []
   const fits = []
-  for (const [id, taken] of Object.entries(speeds)) {
+  for (const [id, taken] of speeds) {
     if (!taken.length) continue
     const item = items[id]
     const at = Object.fromEntries(
-      Object.entries(SPEEDS).map(([name, p]) => [name, round(quantile(taken, p), 2)]),
+      Object.entries(APPROACH_QUANTILES).map(([name, p]) => [name, round(quantile(taken, p), 2)]),
     )
-    jumps.push({ id: Number(id), d: lattice.features[id].d, line: lattice.features[id].line, speeds: at })
+    jumps.push({ id, d: lattice.features[id].d, line: lattice.features[id].line, speeds: at })
     for (const [speed, v] of Object.entries(at)) {
       const launch = () => flight(v, item, true, rampRise(item, item.d), item.limit - item.d)
       const { duration } = launch()
@@ -183,7 +194,7 @@ export function trickFits(c, lattice, heats) {
         })
         .sort((a, b) => b.score - a.score || b.margin - a.margin)
         .slice(0, 3)
-      best.forEach((f, i) => fits.push({ id: Number(id), speed, i, ...f }))
+      best.forEach((f, i) => fits.push({ id, speed, i, ...f }))
     }
   }
   return { jumps, fits }
@@ -191,15 +202,14 @@ export function trickFits(c, lattice, heats) {
 
 // Stores trickFits() rows as (:Feature)-[:FITS]->(:Combo) and reads them back for the lines file.
 export function bakeFits(db, { jumps, fits }) {
-  run(db, course.loadCombos, {
-    combos: [...new Set(fits.map((f) => f.moves.join(' ')))].map((m) => m.split(' ')),
-  })
+  const combos = new Map(fits.map((f) => [JSON.stringify(f.moves), f.moves]))
+  run(db, course.loadCombos, { combos: [...combos.values()] })
   run(db, course.loadFits, { fits })
   const stored = rows(db, course.readFits)
   return jumps.map((j) => ({
     ...j,
     fits: Object.fromEntries(
-      Object.keys(SPEEDS).map((speed) => [
+      Object.keys(APPROACH_QUANTILES).map((speed) => [
         speed,
         stored
           .filter((f) => f.id === j.id && f.speed === speed)
@@ -212,26 +222,22 @@ export function bakeFits(db, { jumps, fits }) {
 // The JSON for one course, as src/relate/lines.js reads it. `heats` come from simulate().
 export async function bakeCourse(engine, c, heats) {
   const lattice = courseLattice(c)
-  const db = await buildCourseGraph(engine, lattice)
+  const hash = await latticeHash(lattice)
+  const db = await buildCourseGraph(engine, lattice, hash)
   try {
     const { passZones, pinches, cells } = zones(lattice)
     run(db, course.markPassZones, { ids: cells.passZone })
     run(db, course.markPinches, { ids: cells.pinch })
     run(db, course.setCellCounts, cellCounts(lattice, heats))
-    const times = par(lattice, heats)
-    run(db, course.loadPar, {
-      splits: times.expert.map((t, mark) => ({ mark, d: mark * SPLIT, expert: t, field: times.field[mark] })),
-    })
-    const readPar = (profile) => rows(db, course.readPar, { profile }).map((p) => p.t)
     return {
       format: LINES_FORMAT,
       id: lattice.meta.id,
       run: lattice.meta.run,
-      latticeHash: await latticeHash(lattice),
+      latticeHash: hash,
       step: STEP,
       seeds: heats.length,
       lines: bakeLines(db, lattice),
-      par: { expert: readPar('expert'), field: readPar('field') },
+      par: par(lattice, heats),
       passZones,
       pinches,
       hot: rows(db, course.readHot),

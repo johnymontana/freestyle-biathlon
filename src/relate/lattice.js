@@ -5,6 +5,8 @@ import { steadySpeed } from '../speed.js'
 // A course as a graph: cells every STEP metres along the line at fixed lateral
 // offsets, joined by forward edges with fast, safe and show costs.
 export const LANES = [-10, -7.5, -5, -2.5, 0, 2.5, 5, 7.5, 10]
+// The piste lane on the course line, where the lines start and finish.
+export const CENTRE_LANE = LANES.indexOf(0)
 export const GLADE_LANES = [-4, -2, 0, 2, 4]
 export const PROFILES = ['fast', 'safe', 'show']
 export const cellId = (station, lane) => station * 9 + lane // piste cells only
@@ -17,7 +19,9 @@ export const round = (v, digits) => {
   const k = 10 ** digits
   return Math.round(v * k) / k
 }
-const lineIndex = (line) => (line ? line.i : -1)
+// The line index of the piste in cells, features and trees; a fork's is its glade index.
+export const PISTE = -1
+const lineIndex = (line) => (line ? line.i : PISTE)
 const bare = { ice: 0, powder: 0, moguls: 0, well: 0 }
 
 export function courseLattice(course) {

@@ -1,6 +1,6 @@
 // The course graph (#39) and baked-line (#40) statements for one lattice, as [statement, params]
 // pairs, shared by scripts/relate/course-graph.mjs, bake.mjs, packs.mjs and the page (pack.js).
-import { PROFILES, cellId } from './lattice.js'
+import { CENTRE_LANE, PROFILES, cellId } from './lattice.js'
 import { STEP } from '../terrain.js'
 import { batches } from './execute.js'
 import * as course from './statements/course.js'
@@ -30,7 +30,7 @@ export function lineSteps(lattice) {
     [course.lineProfileIndex],
     ...PROFILES.map((profile) => [
       course.bakeLine,
-      { profile, from: cellId(0, 4), to: cellId(stations - 1, 4) },
+      { profile, from: cellId(0, CENTRE_LANE), to: cellId(stations - 1, CENTRE_LANE) },
     ]),
     [course.linkLineJumps],
   ]
