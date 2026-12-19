@@ -118,7 +118,14 @@ function placeRival(g, r, orient) {
   const ground = (d, x) =>
     (r.line ? 0 : snowHeight(course, course.at(d), x, d)) + (course.snow?.sample(d, x).height ?? 0)
   const lateral = r.lateral
-  locate(g, p, r.x, ground(r.d, lateral) + r.lift + 0.025)
+  // In the air lift already holds the snow it left from, and on a kicker the ramp is bare,
+  // as the player is drawn. On the snow the skis sink into it like the player's.
+  const height = r.air
+    ? r.lift + 0.025
+    : r.ramp
+      ? r.lift + 0.043
+      : ground(r.d, lateral) + r.lift + 0.001 - (r.contact?.sink ?? 0)
+  locate(g, p, r.x, height)
   if (!orient) return null
   const ranging = r.phase === 'range' || r.phase === 'leaving'
   if (r.air || ranging || r.ramp) {
@@ -153,7 +160,8 @@ function placeRival(g, r, orient) {
   n.applyQuaternion(g.quaternion)
   const slopeUp = vec(0, 1, -p.grade).normalize().applyQuaternion(g.quaternion)
   g.quaternion.premultiply(new T.Quaternion().setFromUnitVectors(up, n))
-  return slopeUp.applyQuaternion(g.quaternion.clone().invert())
+  // The player balances against the slope only where its contact model runs.
+  return r.contact ? slopeUp.applyQuaternion(g.quaternion.clone().invert()) : null
 }
 function snowHeight(course, p, x, d) {
   const branch = course.glades.find((g) => d >= g.enter && d < g.exit)

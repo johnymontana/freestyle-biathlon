@@ -16,6 +16,11 @@ export const POSED_WITHIN = 150
 export const SHADOW_WITHIN = 40
 // A sphere around a skier's root, in metres, for the frustum test.
 const REACH = 2.4
+// Metres of slack before a rider changes level of detail or shadow, so riders near a limit do
+// not flicker between a skier and a capsule.
+const HOLD = 12
+// The luminance of the jacket's base pigment in linear light, (0.40, 0.045, 0.013).
+const JACKET = 0.148
 
 const sphere = new T.Sphere()
 const frustum = new T.Frustum()
@@ -38,11 +43,13 @@ function livery(source, colour) {
         `
         #include <color_fragment>
         {
+          // The jacket pigment's own shading, relative to its base colour, carried onto the
+          // livery at the livery's own brightness, so riders stay apart by hue and value.
           vec3 c = diffuseColor.rgb;
           float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b));
           float chroma = smoothstep(.12, .3, (hi - lo) / max(hi, 1e-3));
-          float shade = dot(c, vec3(.299, .587, .114)) / max(dot(livery, vec3(.299, .587, .114)), .05);
-          diffuseColor.rgb = mix(c, livery * clamp(shade, .25, 1.6), chroma);
+          float shade = dot(c, vec3(.299, .587, .114)) / ${JACKET.toFixed(3)};
+          diffuseColor.rgb = mix(c, livery * clamp(shade, .55, 1.3), chroma);
         }
         `,
       )
@@ -82,7 +89,7 @@ export function rivalViews(parent, sky, source, riders, place) {
     view.root.name = 'Rival ' + rider.id
     view.root.visible = false
     parent.add(view.root)
-    return { rider, view, distance: Infinity }
+    return { rider, view, distance: Infinity, rank: Infinity, shadow: null }
   })
   const posed = new Set()
   const byRider = new Map(views.map((v) => [v.rider, v]))
@@ -93,6 +100,11 @@ export function rivalViews(parent, sky, source, riders, place) {
     update(viewer, camera, limits, visible = true) {
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(viewProjection)
+      if (!visible) {
+        for (const v of views) v.view.root.visible = false
+        markers.update(viewer, false)
+        return
+      }
       for (const v of views) {
         const r = v.rider.race
         place(v.view.root, r, false)
@@ -101,12 +113,15 @@ export function rivalViews(parent, sky, source, riders, place) {
           frustum.intersectsSphere(sphere) && !onViewer(r, viewer)
             ? v.view.root.position.distanceTo(camera.position)
             : Infinity
+        // A rider already drawn as a skier keeps it until another is clearly nearer.
+        v.rank = v.distance - (posed.has(v) ? HOLD : 0)
       }
+      const near = views
+        .filter((v) => v.rank <= POSED_WITHIN)
+        .sort((a, b) => a.rank - b.rank)
+        .slice(0, limits.posed)
       posed.clear()
-      if (visible) {
-        const near = views.filter((v) => v.distance <= POSED_WITHIN).sort((a, b) => a.distance - b.distance)
-        for (const v of near.slice(0, limits.posed)) posed.add(v)
-      }
+      for (const v of near) posed.add(v)
       for (const v of views) {
         const { root, meshes } = v.view
         root.visible = posed.has(v)
@@ -114,8 +129,9 @@ export function rivalViews(parent, sky, source, riders, place) {
         const r = v.rider.race
         const slopeUp = place(root, r, true)
         v.view.pose(r, r.elapsed + (r.phase === 'count' ? 3 - r.count : 3), slopeUp)
-        const shadow = limits.shadows && v.distance <= SHADOW_WITHIN
-        for (const m of meshes) m.castShadow = shadow
+        const shadow = limits.shadows && v.distance <= SHADOW_WITHIN + (v.shadow ? HOLD / 2 : 0)
+        if (shadow !== v.shadow) for (const m of meshes) m.castShadow = shadow
+        v.shadow = shadow
       }
       markers.update(viewer, visible, (rider) => !posed.has(byRider.get(rider)))
     },

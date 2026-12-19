@@ -98,6 +98,8 @@ function equipment(scene, body, torso, pelvis, suffix) {
   return { foot, pose }
 }
 
+const patched = new WeakSet()
+
 // A fresh GLB scene belongs to each World.load. The live run and replay
 // share it, with no animation clock or mutable state outside the supplied pose.
 export function skier(sky, scene) {
@@ -118,8 +120,10 @@ export function skier(sky, scene) {
     // Bind-pose bounds do not contain crouches and grabs.
     obj.frustumCulled = false
     const mat = obj.material
-    if (materials.has(mat)) return
+    if (materials.has(mat) || patched.has(mat)) return
     materials.add(mat)
+    // Rival rigs (#54) clone this scene and share its materials: patch each one once.
+    patched.add(mat)
     if (mat.name === 'Shell' || mat.name === 'Canvas') clothing(mat)
     if (mat.name === 'Hardware') hardware(mat, sky)
     if (mat.name === 'Visor') goggles(mat, sky)

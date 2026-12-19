@@ -162,3 +162,58 @@ test('dispose removes every rival and frees only the liveries', async () => {
   assert.ok([...freed].every((m) => m.name === 'Shell'))
   assert.equal(geometries.length, 0)
 })
+
+test('rivals share the textile textures and patch the shared materials only once', async () => {
+  const source = await rig()
+  const textures = () => {
+    const maps = []
+    source.traverse((m) => m.isSkinnedMesh && maps.push(m.material.bumpMap))
+    return maps
+  }
+  const listeners = () => {
+    let n = 0
+    source.traverse((m) => m.isSkinnedMesh && (n += m.material._listeners?.dispose?.length ?? 0))
+    return n
+  }
+  const first = rivalViews(new Group(), null, source, rivals(heat(3, 0)), flat)
+  const maps = textures()
+  const patched = listeners()
+  for (const { view } of first.views) {
+    for (const m of view.meshes)
+      if (m.material.name === 'Shell' || m.material.name === 'Canvas')
+        assert.ok(maps.includes(m.material.bumpMap))
+  }
+  // A second field from the same source makes no new textures and no new patches.
+  rivalViews(new Group(), null, source, rivals(heat(3, 0)), flat)
+  assert.deepEqual(textures(), maps)
+  assert.equal(listeners(), patched)
+})
+
+test('a rider near the cap or the 150 m limit does not flicker between skier and marker', async () => {
+  const source = await rig()
+  const h = heat(2, 0)
+  const [a, b] = rivals(h)
+  const views = rivalViews(new Group(), null, source, [a, b], flat)
+  const viewer = { d: 0, lateral: 30 }
+  a.race.x = b.race.x = 0
+  // Two riders a metre apart around 50 m, with room for one skier: the first drawn keeps it.
+  a.race.d = 50
+  b.race.d = 51
+  const shown = () => {
+    views.update(viewer, camera(0), { posed: 1, shadows: true })
+    return views.views.map((v) => v.view.root.visible)
+  }
+  assert.deepEqual(shown(), [true, false])
+  a.race.d = 52
+  assert.deepEqual(shown(), [true, false])
+  a.race.d = 51 + 13
+  assert.deepEqual(shown(), [false, true])
+  // Around POSED_WITHIN a skier stays a skier for a few metres past it.
+  b.race.d = 500
+  a.race.d = POSED_WITHIN - 2
+  assert.deepEqual(shown(), [true, false])
+  a.race.d = POSED_WITHIN + 5
+  assert.deepEqual(shown(), [true, false])
+  a.race.d = POSED_WITHIN + 20
+  assert.deepEqual(shown(), [false, false])
+})

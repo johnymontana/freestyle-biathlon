@@ -43,7 +43,7 @@ export function rivalMarkers(parent, riders, place) {
     const g = new T.Group()
     const mesh = new T.Mesh(body, new T.MeshStandardMaterial({ color: rider.persona.colour, roughness: 0.6 }))
     mesh.position.y = 0.9
-    mesh.castShadow = true
+    // A stand-in casts no shadow (#54: rivals cast shadows only as skiers, within 40 m).
     g.add(mesh, nameTag(rider.name, rider.persona.colour))
     parent.add(g)
     return { rider, g, mesh }
