@@ -5,7 +5,7 @@ import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
 import { lines, makeCourse } from '../../src/geo.js'
 import { randomFrom } from '../../src/botany.js'
-import { HEATS_FORMAT, entriesFromPersonas, grid, riderStats, runHeat } from './heat-runner.mjs'
+import { HEATS_FORMAT, entriesFromPersonas, grid, riderRecord, runHeat } from './heat-runner.mjs'
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
@@ -53,13 +53,12 @@ for (const id of ids) {
       run: course.run,
       km: Number(course.km),
       seed,
-      riders: heat.riders.map(({ id, name, persona, race: r, finishedAt }) => ({
-        id,
-        name,
-        ...persona,
-        place: place.get(id),
-        time: finishedAt,
-        ...Object.fromEntries(riderStats.map((f) => [f, r[f]])),
+      riders: heat.riders.map((r) => ({
+        id: r.id,
+        name: r.name,
+        ...r.persona,
+        place: place.get(r.id),
+        ...riderRecord(r),
       })),
       events: heat.events,
       splits: heat.splits,

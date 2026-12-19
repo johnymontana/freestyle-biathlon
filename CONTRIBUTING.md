@@ -36,7 +36,7 @@ Try the affected feature on the relevant courses. A short regression pass covers
 
 ## Golden heats
 
-`tests/fixtures/golden-heats.json` holds one seeded eight-rider heat per course, and `tests/golden-heats.test.js` compares a fresh run with it: counts, finishing order and passes exactly, time within 0.25 s and score within 1%. When a change to `src/race.js`, `src/ski-contact.js`, `src/freestyle.js`, `src/wildlife.js`, `src/snowpack.js`, `src/heat.js` or `src/rivals/policy.js` is meant to alter results, run `node scripts/relate/golden.mjs --write` and commit the new file in the same pull request. Say in the description what changed. Without `--write` the script prints how the saved heats differ from the current ones.
+`tests/fixtures/golden-heats/` holds one seeded eight-rider heat per course, one file per course id, and `tests/golden-heats.test.js` compares a fresh run with it: counts, finishing order and passes exactly, time within 0.25 s and score within 1%. When a change to `src/race.js`, `src/ski-contact.js`, `src/freestyle.js`, `src/wildlife.js`, `src/snowpack.js`, `src/heat.js` or `src/rivals/policy.js` is meant to alter results, run `node scripts/relate/golden.mjs --write` and commit the changed files in the same pull request. Say in the description what changed. Without `--write` the script prints which courses differ from the saved heats, with the same tolerances as the test. A heat that has not finished after 900 race seconds stops the script with an error rather than being saved.
 
 ## Course lint
 

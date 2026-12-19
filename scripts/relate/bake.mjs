@@ -22,8 +22,7 @@ import { lineSteps } from '../../src/relate/course-graph.js'
 import * as course from '../../src/relate/statements/course.js'
 import { buildCourseGraph } from './course-graph.mjs'
 import { loadEngine, rows, run } from './engine.mjs'
-import { personas } from './golden.mjs'
-import { entriesFromPersonas, grid, runHeat } from './heat-runner.mjs'
+import { baselineField, entriesFromPersonas, grid, runHeat } from './heat-runner.mjs'
 import { quantile, sampleStats } from './measure.mjs'
 
 export const SEEDS = 50
@@ -94,7 +93,7 @@ export function zones(lattice) {
 export function simulate(course, seeds = SEEDS) {
   return Array.from(
     { length: seeds },
-    (_, i) => runHeat(course, entriesFromPersonas(personas), { seed: i + 1 }).heat,
+    (_, i) => runHeat(course, entriesFromPersonas(baselineField), { seed: i + 1 }).heat,
   )
 }
 
