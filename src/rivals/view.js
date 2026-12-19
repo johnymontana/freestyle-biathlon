@@ -89,24 +89,25 @@ export function rivalViews(parent, sky, source, riders, place) {
     view.root.name = 'Rival ' + rider.id
     view.root.visible = false
     parent.add(view.root)
-    return { rider, view, distance: Infinity, rank: Infinity, shadow: null }
+    return { rider, race: null, view, distance: Infinity, rank: Infinity, shadow: null }
   })
   const posed = new Set()
   const byRider = new Map(views.map((v) => [v.rider, v]))
   return {
     views,
-    // camera: the camera of this frame. limits: the profile's rivalLimits. visible: false in
-    // replay until #56 records rivals.
-    update(viewer, camera, limits, visible = true) {
+    // camera: the camera of this frame. limits: the profile's rivalLimits. races: null to draw
+    // the live heat, or in replay the tape's state for each rider (#56), where a missing state
+    // hides the rider and a far one is only a marker.
+    update(viewer, camera, limits, races = null) {
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(viewProjection)
-      if (!visible) {
-        for (const v of views) v.view.root.visible = false
-        markers.update(viewer, false)
-        return
-      }
-      for (const v of views) {
-        const r = v.rider.race
+      const raceOf = (v, i) => (races ? races[i] : v.rider.race)
+      views.forEach((v, i) => {
+        const r = (v.race = raceOf(v, i))
+        if (!r || r.far) {
+          v.distance = v.rank = Infinity
+          return
+        }
         place(v.view.root, r, false)
         sphere.set(v.view.root.position, REACH)
         v.distance =
@@ -115,7 +116,7 @@ export function rivalViews(parent, sky, source, riders, place) {
             : Infinity
         // A rider already drawn as a skier keeps it until another is clearly nearer.
         v.rank = v.distance - (posed.has(v) ? HOLD : 0)
-      }
+      })
       const near = views
         .filter((v) => v.rank <= POSED_WITHIN)
         .sort((a, b) => a.rank - b.rank)
@@ -126,14 +127,14 @@ export function rivalViews(parent, sky, source, riders, place) {
         const { root, meshes } = v.view
         root.visible = posed.has(v)
         if (!root.visible) continue
-        const r = v.rider.race
+        const r = v.race
         const slopeUp = place(root, r, true)
         v.view.pose(r, r.elapsed + (r.phase === 'count' ? 3 - r.count : 3), slopeUp)
         const shadow = limits.shadows && v.distance <= SHADOW_WITHIN + (v.shadow ? HOLD / 2 : 0)
         if (shadow !== v.shadow) for (const m of meshes) m.castShadow = shadow
         v.shadow = shadow
       }
-      markers.update(viewer, visible, (rider) => !posed.has(byRider.get(rider)))
+      markers.update(viewer, races, (rider) => !posed.has(byRider.get(rider)))
     },
     dispose() {
       markers.dispose()

@@ -836,6 +836,8 @@ async function startSki(course, signal) {
   if (heat && baked && policy) {
     armHeat(heat, baked, policy)
     world.setRivals(rivals(heat))
+    // The tape records the field beside the player (#56).
+    tape = new ReplayTape(race, heat)
   } else if (heat) {
     console.warn('No baked lines for ' + course.id + '; racing without rivals')
     heat = null

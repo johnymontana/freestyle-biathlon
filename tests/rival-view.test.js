@@ -140,7 +140,7 @@ test('the nearest riders in sight up to the profile cap are skiers; the rest are
   )
   // Hidden in replay until #56.
   assert.ok(shown({ posed: 7, shadows: true }).some(Boolean))
-  views.update(viewer, camera(100), { posed: 7, shadows: true }, false)
+  views.update(viewer, camera(100), { posed: 7, shadows: true }, [])
   assert.ok(views.views.every((v) => !v.view.root.visible))
 })
 

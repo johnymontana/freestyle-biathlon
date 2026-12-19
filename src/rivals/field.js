@@ -41,7 +41,6 @@ export function startHeat(course, n, { seed, notify, cast } = {}) {
     ],
     { seed, notify },
   )
-  heat.seed = seed
   for (const r of rivals(heat)) lineUp(heat, r)
   return heat
 }

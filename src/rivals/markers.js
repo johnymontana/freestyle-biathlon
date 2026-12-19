@@ -8,7 +8,10 @@ const HIDE_BEYOND = 400
 // In a range every rider stands on the same spot until #149 gives them lanes, so a rival there
 // would sit on the player's camera.
 export const onViewer = (r, viewer) =>
-  Math.abs(r.d - viewer.d) < 4 && Math.abs(r.lateral - viewer.lateral) < 1.5
+  Math.abs(r.d - viewer.d) < 4 && Math.abs(r.lateral - lateral(viewer)) < 1.5
+
+// A replayed state has no lateral getter; a live race and a replayed rival do.
+const lateral = (r) => r.lateral ?? r.x + (r.line?.offset(r.d) ?? 0)
 
 function nameTag(name, colour) {
   const canvas = document.createElement('canvas')
@@ -49,16 +52,17 @@ export function rivalMarkers(parent, riders, place) {
     return { rider, g, mesh }
   })
   return {
-    // Places every marker from its rider's live race; hides riders far from the viewer. body
-    // says whether a rider's capsule shows; its name tag shows either way.
-    update(viewer, visible = true, body = () => true) {
-      for (const { rider, g, mesh } of views) {
-        const r = rider.race
-        g.visible = visible && Math.abs(r.d - viewer.d) <= HIDE_BEYOND && !onViewer(r, viewer)
-        if (!g.visible) continue
+    // Places every marker from its rider's live race, or from races[i] in replay, where a
+    // missing state hides the rider; hides riders far from the viewer. body says whether a
+    // rider's capsule shows; its name tag shows either way.
+    update(viewer, races = null, body = () => true) {
+      views.forEach(({ rider, g, mesh }, i) => {
+        const r = races ? races[i] : rider.race
+        g.visible = !!r && Math.abs(r.d - viewer.d) <= HIDE_BEYOND && !onViewer(r, viewer)
+        if (!g.visible) return
         place(g, r)
         mesh.visible = body(rider)
-      }
+      })
     },
     dispose() {
       for (const { g } of views) {

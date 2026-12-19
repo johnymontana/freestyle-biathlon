@@ -23,6 +23,7 @@ export function human(rider, heat) {
 export class Heat {
   constructor(course, entries, { seed = 1, notify = () => {} } = {}) {
     this.course = course
+    this.seed = seed
     this.clock = 0
     this.events = []
     this.splits = []
