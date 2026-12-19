@@ -7,7 +7,7 @@ import {
   bindings,
   rampRise,
   flight,
-  landing,
+  jumpLanding,
 } from './freestyle.js'
 import { targetSpeed } from './speed.js'
 import { clamp } from './geo.js'
@@ -120,7 +120,7 @@ export class Race {
       const y = (d) => c.at(d).y + (this.line?.height(d) ?? 0)
       // Keep a parabolic arc in world elevation between measured takeoff
       // and landing sites, including breakovers and concave runouts.
-      const { forward, distance: land } = landing(a, this.d, this.speed, this.grade)
+      const { forward, distance: land } = jumpLanding(a, this.d, this.speed, this.grade)
       a.forward = forward
       a.floorStart = y(this.d)
       a.floorEnd = y(land)
@@ -407,10 +407,10 @@ export class Race {
       const a = this.air,
         f = a.t / a.duration
       const ground = this.course.at(this.d).y + (this.line?.height(this.d) ?? 0)
-      const landing = this.course.snow.sample(this.d, this.lateral).height
+      const surface = this.course.snow.sample(this.d, this.lateral).height
       const progress = a.distance ? (this.d - a.origin) / a.distance : f
       const rise = (a.floorStart + (a.floorEnd - a.floorStart) * progress - ground) * clamp((1 - f) * 6, 0, 1)
-      this.lift = Math.max(landing, this.lift + rise + landing * f ** 6)
+      this.lift = Math.max(surface, this.lift + rise + surface * f ** 6)
     }
     for (const item of this.items) {
       if (item.done || this.d < item.d) continue
