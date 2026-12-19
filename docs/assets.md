@@ -195,7 +195,7 @@ Frame times cover 120 drawn intervals after 24 warmup draws, then another 120 af
 
 ## Relate measurements
 
-The [Relate benchmark suite](../scripts/relate/bench/workloads.mjs) repeats the feasibility study's workloads: boundary, lattice, minds, heat graph, career, frame, start-up, storage and memory. Each reports the median, 95th percentile and worst case in milliseconds. The frame workload also reports the share of frames over 1, 2, 4 and 8 ms, with riders thinking staggered and bunched. Lattices come from [lattice.js](../src/lattice.js) and the heat is synthetic. No course pack exists yet, so start-up skips opening one.
+The [Relate benchmark suite](../scripts/relate/bench/workloads.mjs) repeats the feasibility study's workloads: boundary, lattice, minds, heat graph, career, frame, start-up, storage and memory. Each reports the median, 95th percentile and worst case in milliseconds. The frame workload also reports the share of frames over 1, 2, 4 and 8 ms, with riders thinking staggered and bunched. Lattices come from [lattice.js](../src/lattice.js) and the heat is synthetic. The start-up workload does not open a [course pack](#rebuild-the-course-packs) yet, although the packs now ship. [tests/packs.test.js](../tests/packs.test.js) holds the pack-open budget instead.
 
 Run `pnpm relate:bench` in Node, or `pnpm relate:bench -- --quick` for a shorter pass that finishes in seconds. It prints one table and writes the full result to `.cache-assets/relate-bench.json`. Node has no durable store, so it skips the storage workload.
 

@@ -46,10 +46,14 @@ Try the affected feature on the relevant courses. A short regression pass covers
 - `start-finish`: the centre lane at the start reaches the centre lane at the finish.
 - `fork-passable`: each forest fork can be entered from the piste, ridden through and left again.
 - `gem-tree`: no crystal sits within a tree's radius plus 1 m.
-- `jump-ice`: no jump lands on icy cells. The landing window comes from the same `jumpLanding` and `cruiseSpeed` functions that `Race` uses.
+- `jump-ice`: no jump lands on icy cells. The landing window is `landingWindow` in [freestyle.js](src/freestyle.js): the touchdown span from the same `jumpLanding` and `cruiseSpeed` functions that `Race` uses, padded by half a station. The [snowpack](src/snowpack.js) grooms the same window.
 - `gate-tree`: no tree stands within 1.5 m of a gate's centre line.
 
 The violations that existing courses already have are listed in `tests/fixtures/course-lint-known.json`, and the test fails on any difference from that list. Don't move gates, crystals or trees just to make the lint pass. When a course or rule change fixes or adds a violation on purpose, update the fixture in the same pull request and say why.
+
+## Baked lines and course packs
+
+Each course ships three [baked lines](docs/assets.md#rebuild-the-baked-lines) in `src/assets/lines/` and a read-only [Relate pack](docs/assets.md#rebuild-the-course-packs) in `src/assets/packs/`. Both record the `latticeHash` of the course lattice they came from. When a change to a course, the snow, the features, [lattice.js](src/lattice.js) or `STEP` in [terrain.js](src/terrain.js) changes the lattice, `tests/lines.test.js` and `tests/packs.test.js` fail with a reminder. Run `pnpm relate:bake`, then `pnpm relate:packs`, and commit the regenerated files with the change. The packs need the `relate` CLI 1.6 or later; say which version built them in the description. Normal builds and tests use the tracked files and need no CLI.
 
 ## Credits check
 

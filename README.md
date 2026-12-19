@@ -1,12 +1,39 @@
-# Glacier Rush
+<p align="center">
+  <img src="src/assets/art/grinnell.webp" alt="A skier in a vermilion jacket carves through powder at sunrise while an orange and ivory helicopter flies past Grinnell Point above Swiftcurrent Lake" width="100%">
+</p>
 
-Pilot a helicopter from West Glacier to a mountaintop, then race down one of 13 courses in Montana’s Glacier National Park. Link tricks, take a fork through the trees and steady your aim at two five-target ranges. Play in a browser with touch controls, a keyboard and mouse, or a standard gamepad.
+<h1 align="center">🏔️ Glacier Rush</h1>
 
-[Quick start](#quick-start) · [Heli-Ski Tour](#heli-ski-tour) · [Player guide](docs/gameplay.md) · [13 courses](docs/gameplay.md#explore-the-terrain) · [3D models](#3d-models) · [Deploy to Vercel](#deploy-to-vercel) · [Architecture](#architecture) · [Contributing](CONTRIBUTING.md)
+<p align="center">
+  <strong>Heli-ski. Freestyle. Biathlon.</strong><br>
+  Fly a helicopter onto the peaks of Montana’s Glacier National Park, drop into one of 13 backcountry courses on real elevation data and chase a perfect run, all in the browser.
+</p>
 
-![The skier grabs a ski tail above frozen Hidden Lake with Bearhat Mountain beyond](docs/screenshots/hidden-lake-grab.jpg)
+<p align="center">
+  <a href="https://github.com/johnymontana/freestyle-biathlon/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/johnymontana/freestyle-biathlon/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-0a7bbb"></a>
+  <img alt="Node.js 22.12+" src="https://img.shields.io/badge/node-22.12%2B-3c873a">
+  <img alt="Three.js" src="https://img.shields.io/badge/three.js-WebGL%202-111111">
+  <img alt="Vite" src="https://img.shields.io/badge/vite-static%20%2B%20offline-646cff">
+  <img alt="13 courses" src="https://img.shields.io/badge/courses-13-e8572a">
+</p>
 
-*02 Hidden Lake · A tail grab on the first jump. Captured from the in-game [replay camera](docs/gameplay.md#instant-replay) on Ultra, with the controls out of frame.*
+<p align="center">
+  <a href="#quick-start"><strong>Quick start</strong></a> ·
+  <a href="#heli-ski-tour">Heli-Ski Tour</a> ·
+  <a href="docs/gameplay.md">Player guide</a> ·
+  <a href="docs/gameplay.md#explore-the-terrain">13 courses</a> ·
+  <a href="#3d-models">3D models</a> ·
+  <a href="#deploy-to-vercel">Deploy to Vercel</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
+| 🚁 Fly | 🎿 Ride | 🎯 Shoot | 🎬 Relive |
+| --- | --- | --- | --- |
+| Take off from West Glacier, read the instruments and set both skids inside the lime ring at a ski start. | Carve terrain built from USGS elevation data, link flips and grabs off XL jumps and pick a line through powder, ice or the trees. | Hold Shift to steady your aim at two five-target ranges per course. Eight shots, 16 seconds, 750 points for a clean sweep. | Scrub the last eight seconds, loop highlights and switch between five cameras down to ⅛× speed. |
+
+Play with **touch**, **keyboard and mouse** or a **gamepad**, online or [fully offline](#play-on-a-phone-or-tablet). No account, API key or map service needed.
 
 ## Quick start
 
@@ -39,6 +66,10 @@ Wait for the rotors to spin up. Hold **W** or push the left stick up to climb. U
 Press **C** to cycle cameras. Brake against drift, lower the helicopter gently and hold both skids inside the ring for one second. Pick a descent or take off again. After the finish, choose **Fly to next run** to board at the pickup. [Fly your first leg](docs/gameplay.md#heli-ski-tour) · [Check the touchdown limits](docs/gameplay.md#land-and-choose-a-run) · [Improve your grade](docs/gameplay.md#landing-grade-and-progress)
 
 ## On the mountain
+
+![The skier grabs a ski tail above frozen Hidden Lake with Bearhat Mountain beyond](docs/screenshots/hidden-lake-grab.jpg)
+
+*02 Hidden Lake · A tail grab on the first jump. Captured from the in-game [replay camera](docs/gameplay.md#instant-replay) on Ultra, with the controls out of frame.*
 
 | 04 Many Glacier · Carve toward Swiftcurrent Lake | 02 Hidden Lake · Scout the route in 3D |
 | --- | --- |
@@ -79,6 +110,9 @@ For [offline play](docs/gameplay.md#play-offline), open the production site over
 | `pnpm test` | Run the Node.js test suite, including the [course lint](CONTRIBUTING.md#course-lint), [golden heats](CONTRIBUTING.md#golden-heats) and [credits check](CONTRIBUTING.md#credits-check) |
 | `pnpm relate:heats` | Simulate AI heats on every course and write `.cache-assets/relate/heats.json` |
 | `pnpm relate:balance` | Print the [balance report](docs/balance.md) for simulated heats (after `pnpm relate:heats`) |
+| `pnpm relate:bake` | Rebake each course's fast, safe and show [lines](docs/assets.md#rebuild-the-baked-lines) into `src/assets/lines/` |
+| `pnpm relate:packs` | Rebuild the read-only [course packs](docs/assets.md#rebuild-the-course-packs) in `src/assets/packs/` (needs the `relate` CLI 1.6+; run after `relate:bake`) |
+| `pnpm relate:bench` | Run the [Relate benchmark suite](docs/assets.md#relate-measurements) in Node (`-- --quick` for a short pass) |
 | `pnpm format:check` | Check source formatting with Prettier |
 | `pnpm build` | Build a static site in `dist/` |
 | `pnpm preview` | Serve the most recent web build locally |
@@ -149,6 +183,10 @@ flowchart LR
   Race --> Audio
   Race --> Tape[Replay tape]
   Tape --> World
+  Course --> Lattice[Course lattice]
+  Lattice -->|pnpm relate:bake| Lines[Baked lines]
+  Lattice -->|pnpm relate:packs| Packs[Course packs]
+  Packs -.->|?relate=1 on the loading screen| RelateWorld[Relate world]
 ```
 
 | Area | Where to start |
@@ -159,7 +197,8 @@ flowchart LR
 | Geography | [terrain.js](src/terrain.js) decodes the elevation grid. [geo.js](src/geo.js) samples each route. The [atlas](src/atlas.js) and [survey](src/survey.js) share this geography. |
 | Tour | [flight-motion.js](src/flight-motion.js) and [touchdown.js](src/touchdown.js) sample [flight ground](src/flight-ground.js) independently of the [moving terrain mesh](src/flight-terrain.js). [tour-records.js](src/tour-records.js) saves stops, grades and finished lines. See [ADR 0024](docs/adr/ADR/0024.md). |
 | Simulation | [race.js](src/race.js) owns progression, scoring and shooting. [speed.js](src/speed.js) holds the rider's ground-speed model. [snowpack.js](src/snowpack.js) and [ski-contact.js](src/ski-contact.js) model the backcountry surface and its effect on the skier. |
-| Development tools | [heat.js](src/heat.js) steps several races as one heat, and [rivals/policy.js](src/rivals/policy.js) drives the AI riders. The Node scripts in [scripts/relate](scripts/relate/) use them with [Relate](docs/adr/ADR/0027.md) for the [balance report](docs/balance.md), course lint, golden heats and credits check. The game does not load them yet. |
+| Development tools | [heat.js](src/heat.js) steps several races as one heat, and [rivals/policy.js](src/rivals/policy.js) drives the AI riders. The Node scripts in [scripts/relate](scripts/relate/) use them with [Relate](docs/adr/ADR/0027.md) for the [balance report](docs/balance.md), course lint, golden heats and credits check. The game does not load them. |
+| Course graph and packs | [lattice.js](src/lattice.js) turns a course into a grid of stations every 10 m with fast, safe and show costs. [planner.js](src/planner.js) finds the cheapest paths and the bake writes them to [baked lines](src/assets/lines/), which [lines.js](src/lines.js) loads without Relate. With `?relate=1` the web build opens the course's [read-only pack](src/assets/packs/) on the loading screen through [world.js](src/relate/world.js) and [pack.js](src/relate/pack.js), or builds the graph in the page when the pack is missing. The offline file leaves this out. See [ADR 0028](docs/adr/ADR/0028.md). |
 | Rendering | [world.js](src/world.js) draws the course, terrain, [weather](src/weather.js) and wildlife. [Regional data](src/scenery-data.js) adds visual detail to the race and scout views. [motion.js](src/motion.js) solves the skier’s pose. [rider.js](src/rider.js) applies it to the [Blender rig](docs/blender.md) and [tailoring.js](src/tailoring.js) adds fabric detail and reflections. |
 | Wildlife and forest | [nature.js](src/nature.js) creates independent animals from the Blender library. [gait.js](src/gait.js) bends legs and tails. [scene-assets.js](src/scene-assets.js) shares the tree textures and [plant meshes](src/flora.js) between flight and [ski forests](src/forest.js). See [ADR 0021](docs/adr/ADR/0021.md). |
 | Replay and sound | [replay.js](src/replay.js) samples the run for playback with [independent cameras](src/replay-camera.js). [audio.js](src/audio.js) mixes music, flight and ski sounds and announcer cues. |
