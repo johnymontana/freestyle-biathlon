@@ -140,6 +140,7 @@ export class Heat {
     this.grid(seed)
     // Pairs in contact last tick, keyed by index pair, so a bump is logged once per touch.
     this.touching = new Set()
+    this.blocked = new Set()
     if (Number(rules) >= 2) this.shareCrystals()
   }
   // Sets each rider's lane and start delay. A delayed rider's Race stays in count until then.
@@ -222,6 +223,7 @@ export class Heat {
     for (const r of this.riders) {
       const { race } = r
       const from = race.d
+      r.from = from
       race.update(dt, r.input.keys, r.input.steer)
       if (race.d !== from) r.reachedAt = this.clock
       if (race.fired > r.shots && Number(this.rules) >= 2) this.shot(r)
@@ -234,10 +236,14 @@ export class Heat {
   }
   // One crystal set per heat (#145): every rider's Race draws the same crystals from the heat
   // seed, so the k-th crystal of each shares one claim, and the first rider to collect it takes it.
+  // A claim holds the collector's id, never a reference to its Race (ADR 0030).
   shareCrystals() {
     const gems = (r) => r.race.items.filter((i) => i.kind === 'gem')
     const claims = gems(this.riders[0]).map(() => ({ by: null }))
-    for (const r of this.riders) gems(r).forEach((g, k) => (g.claim = claims[k]))
+    for (const r of this.riders) {
+      r.race.claimant = r.id
+      gems(r).forEach((g, k) => (g.claim = claims[k]))
+    }
   }
   // The contact step (#145, ADR 0030): after every rider's Race.update, riders on the same snow
   // cannot overlap. Riders level on the snow are eased apart across it; a touch is a bump that
@@ -254,12 +260,14 @@ export class Heat {
     // Each rider moves at most c.ease * dt a tick, however many neighbours push it. A downed rider
     // slides on and is not pushed; the other rider moves round it.
     const moved = new Map()
+    // Race's own bounds: the piste, or a fork line.
+    const place = (race, x) => (race.x = clamp(x, race.line ? -5.6 : -10, race.line ? 5.6 : 10))
     const shift = (race, by) => {
       if (race.down) return 0
       const room = c.ease * dt - (moved.get(race) ?? 0)
       const step = Math.sign(by) * Math.min(Math.abs(by), Math.max(0, room))
       moved.set(race, (moved.get(race) ?? 0) + Math.abs(step))
-      race.x = clamp(race.x + step, -10, 10)
+      place(race, race.x + step)
       return step
     }
     for (let p = 0; p < on.length; p++)
@@ -287,21 +295,69 @@ export class Heat {
     this.touching = touching
     // No room beside: hold the rider behind, a hair past c.along so rounding never leaves it
     // inside. Leaders first, so a queue settles; a hold can reorder riders, so sort again.
-    for (let pass = 0; pass < 3; pass++) {
+    // A hold never puts a rider behind where it started the tick: a rider that lands inside
+    // another's space, or a queue too long to hold, is set aside across the piste instead.
+    const blocked = new Set()
+    for (let pass = 0; pass < 6; pass++) {
       const queue = on.toSorted((p, q) => q.race.d - p.race.d || p.i - q.i)
       let held = false
       for (let p = 0; p < queue.length; p++)
         for (let q = p + 1; q < queue.length; q++) {
-          const lead = queue[p].race
-          const back = queue[q].race
+          const L = queue[p]
+          const B = queue[q]
+          const lead = L.race
+          const back = B.race
           if (key(lead) !== key(back) || lead.d - back.d >= c.along) continue
-          if (Math.abs(back.lateral - lead.lateral) >= c.core) continue
-          back.d = lead.d - c.along - 1e-6
-          back.speed = Math.min(back.speed, lead.speed)
+          const gap = back.lateral - lead.lateral
+          if (Math.abs(gap) >= c.core) continue
           held = true
+          const to = lead.d - c.along - 1e-6
+          if (to >= B.r.from) {
+            const id = Math.min(L.i, B.i) * this.riders.length + Math.max(L.i, B.i)
+            blocked.add(id)
+            if (!this.blocked.has(id)) this.rearEnd(B.r, L.r)
+            back.d = to
+            back.speed = Math.min(back.speed, lead.speed)
+            continue
+          }
+          // Set aside: the rider behind steps out to c.core beside the leader, on the nearer side
+          // that no other rider holds. With neither free it takes the nearer one.
+          const step = c.core + 1e-6
+          const sides = [lead.lateral + step, lead.lateral - step]
+            .filter((lat) => Math.abs(back.x + lat - back.lateral) <= (back.line ? 5.6 : 10))
+            .sort((u, v) => Math.abs(u - back.lateral) - Math.abs(v - back.lateral))
+          const free = (lat) =>
+            on.every(
+              (o) =>
+                o.race === back ||
+                key(o.race) !== key(back) ||
+                Math.abs(o.race.d - back.d) >= c.along ||
+                Math.abs(o.race.lateral - lat) >= c.core,
+            )
+          const lat = sides.find(free) ?? sides[0]
+          if (lat !== undefined) place(back, back.x + lat - back.lateral)
         }
       if (!held) break
     }
+    this.blocked = blocked
+  }
+  // A rider closing from behind on a rider in its line with no room beside (#145): it is held
+  // to the leader's speed, and the closing speed along costs both riders balance, as a bump.
+  rearEnd(B, L) {
+    const closing = Math.max(0, B.race.speed - L.race.speed)
+    if (closing < contact.brush) return
+    this.jolt(B, L, closing)
+    this.log(B, 'bump', B.name + ' ran into ' + L.name, { other: L.id, closing, rear: true })
+  }
+  jolt(A, B, closing) {
+    for (const [r, other] of [
+      [A, B],
+      [B, A],
+    ])
+      if (!r.race.down) {
+        r.race.balance = Math.max(0, r.race.balance - contact.jolt * closing)
+        r.bumped = { by: other.id, t: this.clock }
+      }
   }
   // A first touch between two riders (#145): their closing speed across is reversed with
   // c.bounce and costs each balance in proportion. side is +1 when b is to a's right.
@@ -314,14 +370,7 @@ export class Heat {
     const kick = (closing * (1 + c.bounce)) / 2
     a.v -= side * kick
     b.v += side * kick
-    for (const [r, other] of [
-      [A, B],
-      [B, A],
-    ])
-      if (!r.race.down) {
-        r.race.balance = Math.max(0, r.race.balance - c.jolt * closing)
-        r.bumped = { by: other.id, t: this.clock }
-      }
+    this.jolt(A, B, closing)
     this.log(A, 'bump', A.name + ' bumped ' + B.name, { other: B.id, closing })
   }
   // A shot at a range (#149): hit tells whether a target fell, range which range (0 or 1).

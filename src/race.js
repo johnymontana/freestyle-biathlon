@@ -604,7 +604,7 @@ export class Race {
       if (item.kind === 'gem') {
         // In a heat under rules 2 each crystal is collected once, by the first rider (#145).
         if (delta < 2.45 && this.lift < 2.6 && !item.claim?.by) {
-          if (item.claim) item.claim.by = this
+          if (item.claim) item.claim.by = this.claimant
           item.collected = true
           this.gems++
           this.boost = Math.min(100, this.boost + 18)

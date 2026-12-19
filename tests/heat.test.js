@@ -225,6 +225,7 @@ test('a rules 2 mass start differs from rules 1 only by lanes', () => {
     rangeLane,
     penalty,
     penalties,
+    claimant,
     items,
     ...rest
   }) => ({ ...rest, items: items.map(({ claim, ...item }) => item) })
@@ -428,9 +429,12 @@ test('under rules 2 no two of eight riders overlap on any tick over 30 seeds; ru
   for (let seed = 1; seed <= 30; seed++) {
     const heat = new Heat(logan, fieldFor(logan.run, seed, 8), { seed, rules: '2' })
     while (!heat.done && heat.clock < 900) {
+      const before = heat.riders.map((r) => r.race.d)
       heat.update(dt, new Set(), 0)
       ticks++
       if (overlapping(heat)) bad++
+      // Contact never moves a rider back along the course.
+      heat.riders.forEach((r, i) => assert.ok(r.race.d >= before[i], `seed ${seed} ${r.id}`))
     }
     assert.ok(heat.done, `seed ${seed}`)
   }
@@ -475,8 +479,40 @@ test('bumps name both riders, push them apart and cost balance', () => {
   const bump = pair.events.find((e) => e.kind === 'bump')
   assert.ok(bump, 'the riders bump')
   assert.ok(a.race.balance < 1 && b.race.balance < 1)
-  // After the bump the riders are moving apart, or at least no longer closing.
-  assert.ok(b.race.v - a.race.v >= 0)
+  // The bump itself reverses the closing speed with the bounce, and names the actor of a fall.
+  const [p, q] = new Heat(logan, field(2), { seed: 1, rules: '2' }).riders
+  Object.assign(p.race, { v: 2, balance: 1 })
+  Object.assign(q.race, { v: -2, balance: 1 })
+  pair.bump(p, q, 1)
+  assert.ok(Math.abs(q.race.v - p.race.v - 4 * contact.bounce) < 1e-9)
+  assert.ok(Math.abs(p.race.balance - (1 - contact.jolt * 4)) < 1e-9)
+  // A brush is too slow to count.
+  const before = pair.events.length
+  Object.assign(p.race, { v: 0.1 })
+  Object.assign(q.race, { v: 0 })
+  pair.bump(p, q, 1)
+  assert.equal(pair.events.length, before)
+})
+
+test('a balance fall soon after a bump names the other rider as its actor', () => {
+  const heat = new Heat(logan, field(2, centreLine), { seed: 1, rules: '2' })
+  const [a, b] = heat.riders
+  while (a.race.phase !== 'ski') heat.update(dt, new Set(), 0)
+  Object.assign(a.race, { d: 500, x: -4 })
+  Object.assign(b.race, { d: 500, x: 4 })
+  a.bumped = { by: b.id, t: heat.clock }
+  a.race.balance = 0
+  heat.update(dt, new Set(), 0)
+  const fall = heat.events.find((e) => e.kind === 'fall')
+  assert.equal(fall?.rider, a.id)
+  assert.equal(fall.cause, 'balance')
+  assert.equal(fall.actor, b.id)
+  // Long after the bump the fall is the rider's own.
+  b.bumped = { by: a.id, t: heat.clock - 2 * contact.credit }
+  b.race.balance = 0
+  heat.update(dt, new Set(), 0)
+  const own = heat.events.find((e) => e.kind === 'fall' && e.rider === b.id)
+  assert.equal(own.actor, undefined)
 })
 
 test('a faster rider with no room beside is held behind the rider ahead', () => {
@@ -518,6 +554,9 @@ test('a heat shares one crystal set: each crystal is collected at most once', ()
   assert.ok(gems(two) <= crystals.length)
   assert.ok(gems(two) > 0)
   assert.ok(crystals.every((g) => g.claim))
+  // Each claim names the one rider that collected it, and those claims add up to the riders' gems.
+  for (const r of two.riders)
+    assert.equal(crystals.filter((g) => g.claim.by === r.id).length, r.race.gems, r.id)
   // Every rider draws the same crystals, so the k-th of each is the same crystal.
   for (const r of two.riders)
     r.race.items
