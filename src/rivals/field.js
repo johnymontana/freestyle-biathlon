@@ -1,4 +1,4 @@
-import { Heat, gap, human } from '../heat.js'
+import { Heat, gap, human, laneSpan } from '../heat.js'
 import { lineup } from './personas.js'
 import { exitHold } from '../race.js'
 
@@ -14,7 +14,8 @@ const FINISH_STEP = 1 / 90
 // Lane offsets for AI riders under rules 1, in rider order; the player keeps the centre. Each
 // rider starts and shoots in its lane; rules 2 gives every rider a seeded lane instead (#144,
 // #149).
-const OFFSETS = [-7.5, -5, -2.5, 2.5, 5, 7.5, -10]
+// Within laneSpan, as rules 2's lanes are, so no rider runs into a range on the slow edge.
+const OFFSETS = [-7.5, -5, -2.5, 2.5, 5, 7.5, -laneSpan]
 
 // ?rivals=N, clamped to 0..7. Absent, empty or not a number gives 0.
 export function rivalCount(search) {
@@ -130,6 +131,13 @@ export function results(heat) {
     time: heat.netTime(r),
     held: r.race.penalties,
     score: r.race.score,
-    behind: r.finishedAt != null && winner != null ? heat.netTime(r) - winner : null,
+    // On the clock for a mass or pursuit start, where the line decides; on net times for an
+    // interval start, where riders race the clock.
+    behind:
+      r.finishedAt == null || winner == null
+        ? null
+        : heat.start.type === 'interval'
+          ? heat.netTime(r) - winner
+          : r.finishedAt - order[0].finishedAt,
   }))
 }

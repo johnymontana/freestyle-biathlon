@@ -215,5 +215,9 @@ test('pnpm relate:heats records a rival field as it does a baseline one, and ref
   assert.ok(cast.heat.riders.every((r) => r.race.missPenalty === missPenalty))
   const base = simulate(logan, { seed: 1, riders: 3 })
   assert.equal('policy' in base.record, false)
+  // Rival records carry the traits a baseline record does, and the scripted player keeps lane 0.
+  assert.equal('colour' in cast.record.riders[0], false)
+  const scripted = simulate(logan, { seed: 1, riders: 3, policy: 'rival', level: 'average' })
+  assert.equal(scripted.heat.riders.find((r) => r.id === 'you').race.rangeLane, 0)
   assert.throws(() => simulate(logan, { seed: 1, riders: 3, policy: 'rivl' }), /unknown policy/)
 })

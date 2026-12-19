@@ -781,7 +781,8 @@ export function readTape(buffer, race) {
   tape.rivals = header.rivals.map(({ id, base, detail, flight, falls, rots, causes }) => ({
     id,
     causes,
-    falls: store(fallColumns, falls),
+    // Tapes written before falls were recorded have no fall table.
+    falls: falls ? store(fallColumns, falls) : new Columns(fallColumns),
     base: store(baseColumns, base),
     detail: store(detailColumns, detail),
     flight: store(flightColumns, flight),

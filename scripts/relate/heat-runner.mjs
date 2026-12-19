@@ -5,6 +5,7 @@ import { unpack } from '../../src/terrain.js'
 import { Heat, parTimes, pursuitDelays } from '../../src/heat.js'
 import { baseline, rival } from '../../src/rivals/policy.js'
 import { castEntries, heatRules } from '../../src/rivals/field.js'
+import { TRAITS } from '../../src/rivals/personas.js'
 import { LINES_FORMAT } from '../../src/relate/lines.js'
 import { randomFrom } from '../../src/botany.js'
 import { qualityObserver } from './race-quality.mjs'
@@ -156,6 +157,8 @@ export function simulate(
         id: 'you',
         name: 'Player (' + level + ')',
         persona: null,
+        // The scripted player keeps the centre, as the player does in the game.
+        lane: undefined,
         drive: player(level),
       })
     return entries
@@ -185,7 +188,8 @@ export function simulate(
     riders: heat.riders.map(({ id, name, persona, race: r, finishedAt }) => ({
       id,
       name,
-      ...persona,
+      // The traits only, so cast riders' records match baseline riders'.
+      ...(persona && Object.fromEntries(TRAITS.filter((k) => k in persona).map((k) => [k, persona[k]]))),
       player: id === 'you' ? level : null,
       place: place.get(id),
       time: finishedAt,
