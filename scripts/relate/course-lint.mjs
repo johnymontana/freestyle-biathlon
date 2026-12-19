@@ -1,21 +1,16 @@
 // Runs the course lint rules (#35) on a course graph built by buildCourseGraph.
-import { flight, jumpLanding } from '../../src/freestyle.js'
+import { landingSpan } from '../../src/freestyle.js'
 import { STEP } from '../../src/lattice.js'
-import { cruiseSpeed } from '../../src/speed.js'
 import * as course from '../../src/relate/statements/course.js'
 import { rows } from './engine.mjs'
 
-// Where each jump can touch down: from flight() and Race's slope cap at the cruise speed
-// Race carries on that grade, without and with a preloaded take-off.
+// Where each jump can touch down: landingSpan at the grade of the take-off cell.
 export function landings(lattice) {
   return lattice.features
     .filter((f) => f.kind === 'jump')
     .map((f) => {
       const { grade } = lattice.cells.find((c) => c.line === f.line && c.station === Math.round(f.d / STEP))
-      const speed = cruiseSpeed(grade, f.line >= 0)
-      const land = (preload) =>
-        jumpLanding(flight(speed, f, preload, 0, f.limit - f.d), f.d, speed, grade).distance
-      const [near, far] = [land(false), land(true)].sort((a, b) => a - b)
+      const [near, far] = landingSpan(f, grade, f.line >= 0)
       return { line: f.line, d: f.d, lo: near - STEP / 2, hi: far + STEP / 2 }
     })
 }
