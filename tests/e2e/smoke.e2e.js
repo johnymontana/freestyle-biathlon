@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright'
 
@@ -66,12 +67,15 @@ async function open(url, { blockNetwork = false } = {}) {
     [STORAGE],
   )
   if (blockNetwork) await context.route(/^https?:/, (route) => route.abort())
+  // Every request from the first, with its body, for the playtest log check.
+  const requests = []
+  context.on('request', (r) => requests.push({ url: r.url(), body: r.postData() ?? '' }))
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
   await page.goto(url)
-  return { page, errors, close: () => context.close() }
+  return { page, errors, requests, close: () => context.close() }
 }
 
 // Starts a Quick Run, waits out the countdown, then holds tuck until the skier is moving
@@ -139,6 +143,40 @@ test('the offline file starts a Quick Run with the network blocked', async () =>
   try {
     const run = await ski(page)
     assert.ok(run.speed > 0, `skier should be moving, speed ${run.speed}`)
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
+
+// Playtest log (#196): with ?playtest the run is logged on the device and exported as a file.
+// No request may carry the log: every request's address and body are checked for its session id.
+test('the playtest log is exported as a file and never leaves the page', async () => {
+  const { page, errors, requests, close } = await open(origin + '?run=1&playtest=E2E')
+  try {
+    const run = await ski(page)
+    assert.ok(run.speed > 0, `skier should be moving, speed ${run.speed}`)
+    await page.locator('#pause').click()
+    await page.getByRole('button', { name: 'Playtest log' }).click()
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Export file' }).click(),
+    ])
+    assert.match(download.suggestedFilename(), /^glacier-rush-playtest-E2E-\d{4}-\d{2}-\d{2}\.json$/)
+    const exported = JSON.parse(await readFile(await download.path(), 'utf8'))
+    assert.equal(exported.player, 'E2E')
+    const session = exported.sessions.at(-1)
+    assert.equal(session.runs[0].course, 'logan-pass')
+    const stored = await page.evaluate(() => localStorage.getItem('rush.playtest'))
+    assert.ok(stored.includes(session.id), 'the log is kept in this browser')
+    // Wait for any request a click might have queued, then check them all.
+    await page.waitForTimeout(500)
+    const leaks = requests.filter(
+      (r) =>
+        r.url.includes(session.id) || r.body.includes(session.id) || r.body.includes('glacier-rush-playtest'),
+    )
+    assert.deepEqual(leaks, [])
+    assert.ok(requests.length > 0, 'the check saw the page load its assets')
     assert.deepEqual(errors, [])
   } finally {
     await close()

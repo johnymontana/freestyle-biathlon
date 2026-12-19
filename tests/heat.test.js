@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { makeCourse } from '../src/geo.js'
 import { Race } from '../src/race.js'
-import { Heat, human } from '../src/heat.js'
+import { Heat, gap, human } from '../src/heat.js'
 import { randomFrom } from '../src/botany.js'
 import { baseline } from '../src/rivals/policy.js'
 import { grid } from './grid.js'
@@ -408,6 +408,40 @@ test('race events carry their own kind beside the sound cue', () => {
 
 test('every rider needs a drive', () => {
   assert.throws(() => new Heat(logan, [{ id: 'you', name: 'You' }]), /no drive/)
+})
+
+test('standings rank by distance, then arrival; the gap helper reads the latest common 50 m mark', () => {
+  // Two riders who hold the centre line; b brakes for its first two seconds so it trails.
+  const slow = (rider, heat, dt) => {
+    centreLine(rider, heat, dt)
+    rider.input.keys = rider.race.elapsed < 2 ? new Set(['ArrowDown']) : new Set()
+  }
+  const heat = new Heat(logan, [entry(1, centreLine), entry(2, slow)], { seed: 4 })
+  const [a, b] = heat.riders
+  assert.equal(gap(a, b), null, 'no gap before a common mark')
+  while (b.splits.length < 4) heat.update(dt, new Set(), 0)
+  assert.deepEqual(
+    heat.standings().map((r) => r.id),
+    ['r1', 'r2'],
+  )
+  const k = b.splits.length - 1
+  assert.equal(gap(b, a), b.splits[k].t - a.splits[k].t)
+  assert.ok(gap(b, a) > 0 && gap(a, b) === -gap(b, a))
+  // a reaches the first range and stops; b catches up. Level on distance, the earlier arrival leads.
+  while (a.race.phase !== 'range') heat.update(dt, new Set(), 0)
+  const stopped = gap(b, a)
+  const marks = a.splits.length
+  while (b.race.phase !== 'range') heat.update(dt, new Set(), 0)
+  assert.equal(a.splits.length, marks, 'no marks while stopped in a range')
+  assert.equal(a.race.d, b.race.d)
+  assert.deepEqual(
+    heat.standings().map((r) => r.id),
+    ['r1', 'r2'],
+  )
+  // b's gap now comes from the last mark before the range, which both have passed.
+  const last = a.splits.length - 1
+  assert.equal(gap(b, a), b.splits[last].t - a.splits[last].t)
+  assert.ok(Number.isFinite(stopped))
 })
 
 // Rider separation and contact (#145).

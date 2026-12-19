@@ -1,20 +1,37 @@
 {
-  "about": "Start bands for pnpm relate:quality (#154). Each measure warns outside its band and never fails, until #197 sets the gate. source names the issue the band comes from.",
+  "about": "Race-quality bands for pnpm relate:quality (#154, #197). Each band names the milestone whose exit criterion it is. A band outside its range prints fail. It stops CI only under --gate and only once its milestone is marked closed here. source names where the band comes from: review is the roadmap review's start value, an issue number is that issue's acceptance. Tune the values after the first playtest round (docs/playtest.md).",
+  "gate": {
+    "about": "The run behind gate 1 on roadmap #23: heats under rules 2 over 100 seeds on three courses. Gate 1 asks for rider policy v2 (#152); until it lands the heats use the frozen baseline policy. pnpm relate:quality -- --gate uses these settings.",
+    "courses": ["logan-pass", "lake-mcdonald", "rising-wolf"],
+    "riders": 4,
+    "seeds": 100,
+    "rules": "2",
+    "player": ["novice", "average", "expert"]
+  },
+  "milestones": {
+    "race-1": {
+      "title": "Race 1 · Race rules and rider interaction",
+      "number": 12,
+      "gate": 1,
+      "closed": false
+    }
+  },
   "heat": {
-    "passesOnSnow": { "min": 3, "source": "#146" },
-    "closePasses": { "min": 1, "source": "#154" },
-    "leadChanges": { "min": 1, "source": "#154" },
-    "firstToSecond": { "max": 1.5, "source": "#144" },
-    "firstToLast": { "max": 15, "source": "#154" },
-    "within30": { "min": 0.6, "source": "#153" },
+    "passesOnSnow": { "min": 3, "max": 8, "milestone": "race-1", "source": "review, #146" },
+    "closePasses": { "min": 1, "milestone": "race-1", "source": "#154" },
+    "leadChanges": { "min": 1, "max": 3, "milestone": "race-1", "source": "review" },
+    "firstToSecond": { "max": 1.5, "milestone": "race-1", "source": "review, #144" },
+    "firstToLast": { "max": 15, "milestone": "race-1", "source": "#154" },
+    "within30": { "min": 0.6, "milestone": "race-1", "source": "review, #153" },
     "falls": { "source": "#148" },
-    "rangeShare": { "min": 0.15, "max": 0.3, "source": "#149" },
+    "fallsPerRider": { "min": 0.3, "max": 1, "milestone": "race-1", "source": "review, #148" },
+    "rangeShare": { "min": 0.15, "max": 0.3, "milestone": "race-1", "source": "review, #149" },
     "range1Share": { "source": "#149" },
     "range2Share": { "source": "#149" }
   },
   "player": {
-    "novice": { "winRate": { "max": 0.15, "source": "#153" } },
-    "average": { "winRate": { "min": 0.25, "max": 0.4, "source": "#153" } },
-    "expert": { "winRate": { "min": 0.6, "source": "#153" } }
+    "novice": { "winRate": { "max": 0.15, "milestone": "race-1", "source": "#153" } },
+    "average": { "winRate": { "min": 0.25, "max": 0.4, "milestone": "race-1", "source": "review, #153" } },
+    "expert": { "winRate": { "min": 0.6, "milestone": "race-1", "source": "#153" } }
   }
 }

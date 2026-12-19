@@ -334,6 +334,16 @@ Start with 35% boost. Gates add 12 percentage points, tricks add 12 each on land
 
 The time bonus is 45 points per second saved against the course length in metres divided by 14, plus 35 seconds. The game rounds the points and floors the bonus at zero. Flight time, paused time and replay viewing do not count.
 
+### Racing rivals
+
+Add `?rivals=3` to the address to race up to seven AI riders on a Quick Run, for example `?run=13&rivals=3`. The heli-ski tour always runs alone.
+
+- Rivals start in a line beside you and ride their own lines, jumps and ranges.
+- Under your score, the HUD shows your place, such as `3 / 4`. `▲` is the time to the rider ahead and `▼` the time to the rider behind, both taken at the last 50 m mark you both passed. The banner calls a change of place, such as "Up to 2nd", at most once every 4 seconds.
+- First across the line wins. Each missed target holds you for 1.5 seconds at the range exit, and the same goes for every rival.
+- The results open with the finishing table. Its race time runs from the Go and includes the range stops and holds, so it is longer than your run time below. It also shows each rider's holds, score and gap to the winner. Riders still on the course finish in the background. Anyone not home 120 seconds after you shows as DNF.
+- Scores, personal bests and the tour work as they do on a solo run.
+
 ## Explore the terrain
 
 Open the course map on the title screen. The overview shows all 13 numbered race locations inside the Glacier National Park boundary. Select a pin or course, then choose **Scout course** to orbit the terrain. Drag to rotate, scroll or pinch to zoom, and move along the elevation profile to find a point in 3D. The line is drawn over the terrain so it stays visible behind ridges. Choose **Select course**, then **Quick Run**.

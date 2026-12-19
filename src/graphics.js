@@ -1,3 +1,7 @@
+// rivalLimits: how many rivals are drawn as fully posed skiers, and whether they cast
+// shadows. The judged limits from one desktop measurement (#55): no laptop with integrated
+// graphics or phone has been measured yet. Riders past the cap fall back to a cheaper view.
+// Under adaptive detail (ADR 0018) the lower tier's limits apply, so the cap falls with load.
 // Scenery 0 uses compact ridges, 1 adds regional texture and 2 adds
 // full ridges and close windows. The mesh stays fixed for the whole run.
 export const profiles = [
@@ -11,6 +15,7 @@ export const profiles = [
     trees: 0.56,
     flakes: 0.32,
     scenery: 0,
+    rivalLimits: Object.freeze({ posed: 2, shadows: false }),
   },
   {
     name: 'Balanced',
@@ -22,6 +27,7 @@ export const profiles = [
     trees: 0.78,
     flakes: 0.66,
     scenery: 1,
+    rivalLimits: Object.freeze({ posed: 3, shadows: true }),
   },
   {
     name: 'Ultra',
@@ -33,6 +39,7 @@ export const profiles = [
     trees: 1,
     flakes: 1,
     scenery: 2,
+    rivalLimits: Object.freeze({ posed: 7, shadows: true }),
   },
 ]
 

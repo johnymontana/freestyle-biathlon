@@ -1,84 +1,21 @@
 import { clamp, mix } from './terrain.js'
 import { moves } from './freestyle.js'
+import { pack, readActors, capture, restore, between } from './replay/frames.js'
+import { recordRival, rivalTrack, sampleRival, trackBytes } from './replay/rivals.js'
 
 // Record the presentation state at physics ticks, independent of display FPS.
 // The terrain, rigs and course objects stay in the world. No video buffers,
 // key re-simulation, scoring callbacks or writes to the live race on playback.
 export const frameTime = 1 / 60
-const skierFields = [
-  'd',
-  'x',
-  'v',
-  'speed',
-  'stanceSpeed',
-  'grade',
-  'elapsed',
-  'lift',
-  'turn',
-  'tuck',
-  'edgeChange',
-  'bend',
-  'boostFlash',
-  'braking',
-  'landing',
-]
-const snowFields = [
-  'powder',
-  'ice',
-  'slip',
-  'sink',
-  'split',
-  'tip',
-  'bias',
-  'roughness',
-  'pressure',
-  'camera',
-  'moguls',
-  'well',
-]
-const pack = (value, keys) => {
-  const data = new Float32Array(keys.length)
-  for (let i = 0; i < keys.length; i++) data[i] = value[keys[i]]
-  return data
-}
-function unpack(keys, a, b, f) {
-  const state = {}
-  for (let i = 0; i < keys.length; i++) state[keys[i]] = mix(a[i], b[i], f)
-  return state
-}
-function captureSnow(s) {
-  return {
-    values: pack(s, snowFields),
-    flex: s.legs.value,
-    velocity: s.legs.velocity,
-    spine: s.body.value,
-  }
-}
-function readSnow(a, b, f) {
-  return {
-    ...unpack(snowFields, a.values, b.values, f),
-    legs: { value: mix(a.flex, b.flex, f), velocity: mix(a.velocity, b.velocity, f) },
-    body: { value: mix(a.spine, b.spine, f) },
-  }
-}
-function readActors(a, b, f) {
-  const active = new Map()
-  for (const { source, pose } of a) {
-    const other = b.find((entry) => entry.source === source)?.pose
-    const state = { ...pose }
-    if (other)
-      for (const key of Object.keys(state)) {
-        if (typeof state[key] === 'number' && typeof other[key] === 'number')
-          state[key] = mix(state[key], other[key], f)
-      }
-    active.set(source, state)
-  }
-  return active
-}
+// The player's frames are packed in ./replay/frames.js, rivals' tracks in ./replay/rivals.js,
+// and a tape is written to and read from a buffer in ./replay/file.js.
+export { FAR, RIVAL_RATE } from './replay/rivals.js'
 
 export class ReplayTape {
-  constructor(race) {
+  // heat: when given, every rider but the player is recorded beside the player's frames.
+  constructor(race, heat = null) {
     this.course = race.course
+    this.items = race.items
     // The rules version the race ran under (ADR 0036); playback reads only the recorded state.
     this.rules = race.rules
     this.actors = [
@@ -93,11 +30,31 @@ export class ReplayTape {
     this.nextSample = 0
     this.nextTurn = 0
     this.nextBumps = 0
+    this.seed = heat?.seed ?? null
+    this.riders = heat ? heat.riders.map((r) => r.id) : []
+    this.rivals = []
+    // Recording only: the live riders and where they were last captured.
+    this.live = []
+    if (!heat) return
+    this.glades = new Map(race.course.glades.map((g, i) => [g, i]))
+    for (const rider of heat.riders) {
+      if (rider === heat.player) continue
+      const track = rivalTrack(rider.id)
+      this.rivals.push(track)
+      this.live.push({
+        rider,
+        track,
+        items: new Map(rider.race.items.map((item, i) => [item, i])),
+        due: 0,
+        last: null,
+      })
+    }
   }
   record(r, dt, environment, force = false) {
     if (r.phase === 'count') return
     if (this.frames.length) this.duration += dt
     const t = this.duration
+    for (const rival of this.live) recordRival(this, rival, r, t, force)
     const prev = this.frames.at(-1)
     const move = r.air?.rot.at(-1)
     const cut =
@@ -117,27 +74,7 @@ export class ReplayTape {
     }
     const frame = {
       t,
-      phase: r.phase,
-      next: r.next,
-      line: r.line,
-      ramp: r.ramp,
-      approach: r.approach,
-      launchReady: r.launchReady,
-      boosting: r.boosting,
-      skier: pack(r, skierFields),
-      lean: r.weight.value,
-      transfer: r.weight.velocity,
-      snow: r.contact && captureSnow(r.contact),
-      air: r.air && {
-        t: r.air.t,
-        duration: r.air.duration,
-        forward: r.air.forward,
-        height: r.air.height,
-        ramp: r.air.ramp,
-        exitPitch: r.air.exitPitch,
-        rot: r.air.rot.slice(),
-      },
-      impact: r.impact && { ...r.impact, id: prev?.impact?.id ?? t },
+      ...capture(r, prev, t),
       // Rules 2 wipeouts (#148): the cause and how long the rider has been down. Rules 1 tapes
       // carry no field, so they stay as they were.
       ...(r.ruleset.falls && { down: r.down ? { ...r.down } : null }),
@@ -157,6 +94,14 @@ export class ReplayTape {
     if (prev?.t === t) this.frames.pop()
     this.frames.push(frame)
     this.mark(r, prev, move)
+  }
+  // A rival's state at time t, shaped like a race state, with lateral and far beside it.
+  sampleRival(track, t) {
+    return sampleRival(this, track, t)
+  }
+  // Bytes of typed arrays the rival tracks hold.
+  get rivalBytes() {
+    return this.rivals.reduce((n, track) => n + trackBytes(track), 0)
   }
   mark(r, prev, move) {
     const at = this.duration
@@ -201,26 +146,17 @@ export class ReplayTape {
     }
     const a = frames[lo],
       b = frames[lo + 1] ?? a
-    // A fork changes the coordinate origin. Never lerp across origins or
-    // through a shooting stop, even when scrubbing in reverse.
-    const f = a === b || a.line !== b.line || a.phase !== b.phase ? 0 : (t - a.t) / (b.t - a.t)
+    const f = between(a, b, t)
     const weather = a.mode === b.mode ? f : 0
+    const { weight, contact, air, impact, ...pose } = restore(a, b, f, t, this.course)
     const state = {
-      ...unpack(skierFields, a.skier, b.skier, f),
-      course: this.course,
-      phase: a.phase,
-      next: a.next,
-      line: a.line,
-      ramp: a.ramp,
-      approach: a.approach,
-      launchReady: a.launchReady,
-      boosting: a.boosting,
+      ...pose,
       score: a.score,
       hits: a.hits,
-      weight: { value: mix(a.lean, b.lean, f), velocity: mix(a.transfer, b.transfer, f) },
-      contact: a.snow && readSnow(a.snow, b.snow, f),
-      air: a.air && { ...a.air, t: Math.min(a.air.duration, a.air.t + t - a.t) },
-      impact: a.impact && { ...a.impact, t: a.impact.t + t - a.t },
+      weight,
+      contact,
+      air,
+      impact,
       ...('down' in a && { down: a.down && { ...a.down, t: a.down.t + t - a.t } }),
       ...('tow' in a && { tow: mix(a.tow, b.tow, f) }),
       impacts: a.impacts,
@@ -230,6 +166,8 @@ export class ReplayTape {
       mode: a.mode,
       drift: mix(a.drift, b.drift, weather),
     }
+    // One state per rival, in rider order, from its own rows; never from the live race.
+    if (this.rivals.length) state.rivals = this.rivals.map((track) => this.sampleRival(track, t))
     return state
   }
 }
