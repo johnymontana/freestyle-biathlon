@@ -67,14 +67,27 @@ function spans(at, min) {
   return { found, cells }
 }
 
-// Pass zones and pinch points from the fast cost-to-go to the finish, over each
+// Pass zones, pinch points and tow zones from the fast cost-to-go to the finish, over each
 // station's piste lanes: three or more adjacent lanes within 2% of the station's best
 // for three stations in a row is a pass zone; exactly one lane within 5% for two is a pinch.
+// A tow zone (#146) is where a following rider gains most from the slipstream: three or more
+// stations in a row where the fastest way on to the next station is one lane, or two side by side,
+// within 2% of the best, so riders line up in each other's wake, and where riders are slow enough
+// that the tow's fixed acceleration saves the most time: the course's slowest towShare of stations.
+// It reads each station's own edges, not the cost to the finish, whose 2% spans the whole piste
+// near the start.
+export const towShareOfCourse = 1 / 3
 export function zones(lattice) {
   const { stations } = lattice.meta
   const ctg = costToGo(prepare(lattice), cellId(stations - 1, CENTRE_LANE), { fast: 1, safe: 0, show: 0 })
+  // The fast cost of riding straight on from each piste cell to the next station.
+  const straight = new Map()
+  for (const e of lattice.edges)
+    if (e.to - e.from === LANES.length && e.from < stations * LANES.length) straight.set(e.from, e.fast)
   const wide = []
   const narrow = []
+  const lined = []
+  const quickest = []
   for (let s = 0; s < stations; s++) {
     const ids = LANES.map((_, lane) => cellId(s, lane))
     const best = Math.min(...ids.map((id) => ctg[id]))
@@ -86,10 +99,25 @@ export function zones(lattice) {
       else runs.push([])
     }
     wide.push(runs.filter((r) => r.length >= 3).flat())
+    const own = ids.filter((id) => straight.has(id))
+    const fastest = Math.min(...own.map((id) => straight.get(id)))
+    const quick = own.filter((id) => straight.get(id) <= fastest * 1.02)
+    const line = own.length && quick.length <= 2 && (quick.length < 2 || quick[1] - quick[0] === 1)
+    lined.push(line ? quick : [])
+    quickest.push(fastest)
   }
+  // The slowest stations take longest to cross, so a fixed tow saves the most time there.
+  const times = quickest.filter(Number.isFinite).toSorted((a, b) => b - a)
+  const slow = times[Math.max(0, Math.ceil(times.length * towShareOfCourse) - 1)] ?? Infinity
+  const single = lined.map((ids, s) => (quickest[s] >= slow ? ids : []))
   const pass = spans(wide, 3)
   const pinch = spans(narrow, 2)
-  return { passZones: pass.found, pinches: pinch.found, cells: { passZone: pass.cells, pinch: pinch.cells } }
+  return {
+    passZones: pass.found,
+    pinches: pinch.found,
+    towZones: spans(single, 3).found,
+    cells: { passZone: pass.cells, pinch: pinch.cells },
+  }
 }
 
 // Runs `seeds` heats (seeds 1 to `seeds`) of the golden heats' eight baseline riders.
@@ -225,7 +253,7 @@ export async function bakeCourse(engine, c, heats) {
   const hash = await latticeHash(lattice)
   const db = await buildCourseGraph(engine, lattice, hash)
   try {
-    const { passZones, pinches, cells } = zones(lattice)
+    const { passZones, pinches, towZones, cells } = zones(lattice)
     run(db, course.markPassZones, { ids: cells.passZone })
     run(db, course.markPinches, { ids: cells.pinch })
     run(db, course.setCellCounts, cellCounts(lattice, heats))
@@ -240,6 +268,7 @@ export async function bakeCourse(engine, c, heats) {
       par: par(lattice, heats),
       passZones,
       pinches,
+      towZones,
       hot: rows(db, course.readHot),
       jumps: bakeFits(db, trickFits(c, lattice, heats)),
     }

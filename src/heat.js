@@ -1,6 +1,7 @@
 import { Race, rulesetOf } from './race.js'
 import { randomFrom } from './botany.js'
 import { clamp } from './geo.js'
+import { towShare } from './speed.js'
 
 const splitEvery = 50
 // A pair of riders changes order only once the gap clears this margin, so
@@ -140,6 +141,8 @@ export class Heat {
         splits: [],
         finishedAt: null,
         reachedAt: 0,
+        // Seconds of full tow the rider has had in others' wakes (#146): the tow summed over time.
+        towSeconds: 0,
       }
       // The same seed gives every rider the same wildlife roll.
       rider.race = new Race(
@@ -230,6 +233,7 @@ export class Heat {
     if (this.riders.some((r) => r.race.phase !== 'count')) this.clock += dt
     this.input = { keys, steer }
     for (const r of this.riders) r.drive(r, this, dt)
+    if (this.ruleset.slipstream) this.slipstream(dt)
     const from = this.riders.map((r) => r.race.d)
     if (this.ruleset.contact) this.step(dt, from)
     else for (const r of this.riders) r.race.update(dt, r.input.keys, r.input.steer)
@@ -244,6 +248,24 @@ export class Heat {
     })
     this.passes()
     if (this.done) for (const mark of this.marks.values()) rank(mark)
+  }
+  // The slipstream (#146, ADR 0030). Before the race step, each rider skiing on the snow takes the
+  // strongest wake among the riders ahead of it on the same snow, from where every rider began the
+  // tick, so rider order never decides it. No tow in the air, while down, or at a range.
+  slipstream(dt) {
+    const key = (race) => (race.line ? race.line.i : -1)
+    for (const r of this.riders) {
+      const back = r.race
+      let share = 0
+      if (back.phase === 'ski' && !back.air && !back.down)
+        for (const o of this.riders) {
+          const ahead = o.race
+          if (o === r || ahead.phase !== 'ski' || key(ahead) !== key(back)) continue
+          share = Math.max(share, towShare(ahead.d - back.d, ahead.lateral - back.lateral))
+        }
+      back.draft(share, dt)
+      r.towSeconds += back.tow * dt
+    }
   }
   // One crystal set per heat (#145): every rider's Race draws the same items from the heat seed,
   // so item k is the same crystal for all. The heat awards each crystal reached this tick to the

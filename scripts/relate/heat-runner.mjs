@@ -145,7 +145,7 @@ export function simulate(
     rules,
     start,
     quality: Object.fromEntries(Object.entries(quality).filter(([k]) => k !== 'riders')),
-    riders: heat.riders.map(({ id, name, persona, race: r, finishedAt }) => ({
+    riders: heat.riders.map(({ id, name, persona, race: r, finishedAt, towSeconds }) => ({
       id,
       name,
       ...persona,
@@ -155,6 +155,8 @@ export function simulate(
       within30: quality.riders[id].within30,
       // The fork branches the rider took, in order (#151, rules 2).
       branches: heat.events.filter((e) => e.rider === id && e.branch).map((e) => e.branch),
+      // Seconds of full tow in others' wakes (#146), under rules with a slipstream.
+      towSeconds,
       ...Object.fromEntries(riderStats.map((f) => [f, r[f]])),
     })),
     events: heat.events,

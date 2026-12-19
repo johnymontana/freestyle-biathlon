@@ -91,12 +91,26 @@ test('every shipped lines file has the current format', () => {
   for (const f of files) assert.equal(JSON.parse(readFileSync(new URL(f, dir))).format, LINES_FORMAT, f)
 })
 
-test('loadLines warns and returns null for an older format', async (t) => {
+test('loadLines warns and returns null for a format it no longer reads', async (t) => {
   const warn = t.mock.method(console, 'warn', () => {})
-  const files = { '../assets/lines/rising-wolf.json': async () => ({ format: LINES_FORMAT - 1, run: 13 }) }
+  const files = { '../assets/lines/rising-wolf.json': async () => ({ format: 2, run: 13 }) }
   assert.equal(await loadLines({ id: 'rising-wolf' }, files), null)
   assert.equal(warn.mock.callCount(), 1)
   assert.match(warn.mock.calls[0].arguments[0], /rising-wolf.*format 2/)
+})
+
+test('loadLines still reads a format 3 file, with no tow zones', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const files = {
+    '../assets/lines/rising-wolf.json': async () => ({ format: 3, run: 13, passZones: [[1, 4]] }),
+  }
+  assert.deepEqual(await loadLines({ id: 'rising-wolf' }, files), {
+    format: 3,
+    run: 13,
+    passZones: [[1, 4]],
+    towZones: [],
+  })
+  assert.equal(warn.mock.callCount(), 0)
 })
 
 test('loadLines returns null for an unknown course id or format', async (t) => {
@@ -107,7 +121,7 @@ test('loadLines returns null for an unknown course id or format', async (t) => {
   assert.equal(await loadLines({ id: 'no-such-run' }, files), null)
   assert.equal(await loadLines({ id: 'rising-wolf' }), null) // Node has no import.meta.glob
   assert.equal((await loadLines({ id: 'rising-wolf' }, files)).run, 13)
-  const future = { '../assets/lines/rising-wolf.json': async () => ({ format: 4 }) }
+  const future = { '../assets/lines/rising-wolf.json': async () => ({ format: LINES_FORMAT + 1 }) }
   assert.equal(await loadLines({ id: 'rising-wolf' }, future), null)
 })
 
@@ -166,6 +180,28 @@ test('a hand-made lattice with one narrow corridor yields one pinch point there'
   assert.deepEqual(found.pinches, [[4, 6]])
   assert.deepEqual(found.cells.pinch, [cellId(4, 4), cellId(5, 4), cellId(6, 4)])
   assert.deepEqual(found.passZones, [[0, 3]])
+  // Riders line up in the corridor, from the station whose straight edges lead into it.
+  assert.deepEqual(found.towZones, [[3, 6]])
+})
+
+test('a corridor one lane wide for five stations is a tow zone; open piste is not', () => {
+  // Twelve stations of nine piste lanes. Any edge to or from a lane other than 4 at stations 2 to
+  // 5 costs 10, so riders line up in lane 4 there; everywhere else every lane is as fast.
+  const stations = 12
+  const cells = []
+  for (let station = 0; station < stations; station++)
+    LANES.forEach((x, lane) => cells.push({ id: cellId(station, lane), station, lane, x, line: -1 }))
+  const narrow = (c) => c.lane !== 4 && c.station >= 2 && c.station <= 5
+  const edges = []
+  for (const a of cells)
+    for (const b of cells)
+      if (b.station === a.station + 1 && Math.abs(b.lane - a.lane) <= 1) {
+        const fast = narrow(a) || narrow(b) ? 10 : 1
+        edges.push({ from: a.id, to: b.id, fast, safe: fast, show: fast, risk: 0 })
+      }
+  const found = zones({ meta: { stations }, cells, edges })
+  // The straight edges into station 2 already favour lane 4, so the stretch starts at station 1.
+  assert.deepEqual(found.towZones, [[1, 5]])
 })
 
 test('jumpSpeeds samples a take-off speed per rider at each jump of a heat', () => {
