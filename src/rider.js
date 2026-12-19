@@ -98,6 +98,9 @@ function equipment(scene, body, torso, pelvis, suffix) {
   return { foot, pose }
 }
 
+// Metres from the pivot that bounds every pose. The pole baskets reach 1.82 m in a grab.
+export const reach = 2.1
+
 // A fresh GLB scene belongs to each World.load. The live run and replay
 // share it, with no animation clock or mutable state outside the supplied pose.
 export function skier(sky, scene) {
@@ -111,12 +114,17 @@ export function skier(sky, scene) {
   pivot.add(body)
   body.add(scene)
   root.updateMatrixWorld(true)
+  // Bind-pose bounds do not contain crouches, grabs or flips. Every pose stays inside
+  // one sphere about the pivot, which moves and turns with each mesh.
+  const centre = new T.Vector3().setFromMatrixPosition(pivot.matrixWorld)
   const materials = new Set()
   scene.traverse((obj) => {
     if (!obj.isSkinnedMesh) return
     obj.castShadow = obj.receiveShadow = true
-    // Bind-pose bounds do not contain crouches and grabs.
-    obj.frustumCulled = false
+    obj.boundingSphere = new T.Sphere(
+      obj.worldToLocal(centre.clone()),
+      reach / obj.matrixWorld.getMaxScaleOnAxis(),
+    )
     const mat = obj.material
     if (materials.has(mat)) return
     materials.add(mat)

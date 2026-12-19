@@ -280,3 +280,45 @@ test('flight feathers follow articulated shoulders and wrists through a full win
     assert.ok(Math.abs(rig.skull.rotation.x + rig.body.rotation.x) < 0.2)
   }
 })
+
+test('every skinned mesh stays inside its bounds through carves, landings and all eight tricks', async () => {
+  const { root, pose } = await loadSkier()
+  const meshes = []
+  root.traverse((obj) => obj.isSkinnedMesh && meshes.push(obj))
+  assert.ok(meshes.length > 5)
+  const ski = { turn: 0, tuck: 0, landing: 0, speed: 27, v: 0 }
+  const states = [
+    [{ ...ski, turn: 1, v: 13 }, 1],
+    [{ ...ski, turn: -1, tuck: 1, v: -13 }, 1],
+    [{ ...ski, braking: 1 }, 1],
+    [{ ...ski, impact: { t: 0.12, speed: 30 } }, 2],
+  ]
+  for (const [type, move] of Object.entries(moves))
+    for (const side of [-1, 1]) {
+      const air = flight(30, { large: true }, true, 4.5, 180)
+      air.rot.push({ type, t: 0.7, end: 0.7 + move.duration, side })
+      for (let j = 0; j <= 8; j++) {
+        const t = 0.7 + (move.duration * j) / 8
+        states.push([{ ...ski, air: { ...air, t } }, t])
+      }
+    }
+  const vertex = new Vector3()
+  const up = new Vector3(0.3, 1, -0.4).normalize()
+  for (const [r, t] of states)
+    for (const slope of [null, up]) {
+      pose(r, t, slope)
+      root.updateMatrixWorld(true)
+      for (const mesh of meshes) {
+        mesh.skeleton.update()
+        const bounds = mesh.boundingSphere.clone().applyMatrix4(mesh.matrixWorld)
+        const position = mesh.geometry.attributes.position
+        for (let i = 0; i < position.count; i += 3) {
+          mesh.getVertexPosition(i, vertex).applyMatrix4(mesh.matrixWorld)
+          assert.ok(
+            bounds.containsPoint(vertex),
+            `${mesh.name} leaves its bounds in ${r.air?.rot[0].type ?? 'a ground pose'}`,
+          )
+        }
+      }
+    }
+})
