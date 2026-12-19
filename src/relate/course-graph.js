@@ -6,8 +6,8 @@ import { batches } from './execute.js'
 import * as course from './statements/course.js'
 
 // `hash` is the lattice hash from the caller; `batchSizes` is { cells, edges }, the most
-// cells and edges per load (Infinity for one load each).
-export function courseGraphSteps(lattice, hash, batchSizes) {
+// cells and edges per load. Without it, cells and edges load in one step each.
+export function courseGraphSteps(lattice, hash, batchSizes = { cells: Infinity, edges: Infinity }) {
   return [
     [course.cellIdUnique],
     [course.cellStationIndex],

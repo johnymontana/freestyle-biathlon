@@ -4,7 +4,7 @@
 // Statements stay here until the catalog holds them.
 import { lines, makeCourse } from '../../../src/geo.js'
 import { randomFrom } from '../../../src/botany.js'
-import { cellId, courseLattice } from '../../../src/relate/lattice.js'
+import { CENTRE_LANE, cellId, courseLattice } from '../../../src/relate/lattice.js'
 import { batches, execute } from '../../../src/relate/execute.js'
 import { sample, sampleStats } from '../measure.mjs'
 
@@ -325,8 +325,8 @@ function latticeSuite(ctx) {
   )[0]
   row('Lattice', `build Rising Wolf (${rw.cells.length} cells, ${rw.edges.length} edges)`, single(buildMs))
   row('Memory', 'one lattice', {}, `${r1(mib() - m0)} MiB`)
-  const start = cellId(0, 4)
-  const last = cellId(stations - 1, 4)
+  const start = cellId(0, CENTRE_LANE)
+  const last = cellId(stations - 1, CENTRE_LANE)
   const st = (i) => 10 + ((i * 7) % (stations - 40))
   row(
     'Lattice',
@@ -336,7 +336,11 @@ function latticeSuite(ctx) {
   row(
     'Lattice',
     '200 m replan',
-    bench((i) => q(lattice, DJ, { a: cellId(st(i), 4), b: cellId(st(i) + 20, 4), w: 'safe' }), 300, 30),
+    bench(
+      (i) => q(lattice, DJ, { a: cellId(st(i), CENTRE_LANE), b: cellId(st(i) + 20, CENTRE_LANE), w: 'safe' }),
+      300,
+      30,
+    ),
   )
   const mid = rw.cells[Math.floor(rw.cells.length / 2)]
   row(
@@ -630,7 +634,7 @@ function frameSuite(ctx, { heat, rw, lattice, minds, hdb }) {
             })
           q(minds[r], DECIDE, { s, run: 13, near: ['r1', 'r2'] })
           if (f % 60 === r * 7 || (!stagger && f % 64 === 0))
-            q(lattice, DJ, { a: cellId(s, 4), b: cellId(s + 20, 4), w: 'safe' })
+            q(lattice, DJ, { a: cellId(s, CENTRE_LANE), b: cellId(s + 20, CENTRE_LANE), w: 'safe' })
         }
         while (ev < events.length && events[ev].t <= t) {
           const e = { ...events[ev++] }

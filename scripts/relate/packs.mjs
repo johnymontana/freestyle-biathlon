@@ -17,10 +17,7 @@ import { grid } from './heat-runner.mjs'
 // own CLI query with its own parameters; cells and edges load in one batch each.
 function buildPack(lattice, hash, tmp) {
   const db = join(tmp, lattice.meta.id)
-  const steps = [
-    ...courseGraphSteps(lattice, hash, { cells: Infinity, edges: Infinity }),
-    ...lineSteps(lattice),
-  ]
+  const steps = [...courseGraphSteps(lattice, hash), ...lineSteps(lattice)]
   for (const [statement, params] of steps) cliQuery(db, statement.text, params)
 
   const pack = join(tmp, lattice.meta.id + '.json.rl')
