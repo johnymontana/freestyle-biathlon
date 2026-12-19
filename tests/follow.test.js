@@ -67,7 +67,7 @@ for (const [id, limit] of [
   ['rising-wolf', 1.6],
 ])
   test(`following the fast line on ${id} stays within ${limit} m RMS`, () => {
-    const { rms } = ride(courses.get(id), baked(id).fast, { gates: false })
+    const { rms } = ride(courses.get(id), baked(id).fast)
     assert.ok(rms < limit, `${rms.toFixed(2)} m`)
   })
 
@@ -109,9 +109,29 @@ test('a rider following the show line clears at least as many gates as baseline'
         seed,
       })
       for (let k = 0; k < 400 / dt && !heat.done; k++) heat.update(dt, new Set(), 0)
-      const { race } = ride(course, baked(id).show, {}, seed)
+      const { race } = ride(course, baked(id).show, { gates: true }, seed)
       assert.ok(race.gates >= heat.riders[0].race.gates, `${id} seed ${seed}: ${race.gates}`)
     }
+  }
+  // The baked show line on Rising Wolf passes beside most gates; gate aiming is what takes them.
+  const course = courses.get('rising-wolf')
+  const plain = ride(course, baked('rising-wolf').show).race.gates
+  assert.ok(plain < ride(course, baked('rising-wolf').show, { gates: true }).race.gates, `${plain} plain`)
+})
+
+test('a line along the fork side of the piste still avoids forks it does not take', () => {
+  for (const id of ['logan-pass', 'rising-wolf', 'garden-wall']) {
+    const course = courses.get(id)
+    const stations = baked(id).fast.x.length
+    // The line hugs whichever side the leg's fork is on, right up to its entry.
+    const x = Array.from({ length: stations }, (_, s) => {
+      const g = course.glades.find((g) => s * STEP < g.exit) ?? course.glades.at(-1)
+      return g.side * 7.5
+    })
+    const hugging = { x, glade: x.map(() => -1) }
+    assert.deepEqual(ride(course, hugging).entered, [], id)
+    // A rider told to take every fork does, from the same line.
+    assert.deepEqual(ride(course, hugging, { forks: () => true }).entered, [0, 1, 2], id)
   }
 })
 
