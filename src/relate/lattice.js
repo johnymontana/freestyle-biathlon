@@ -1,6 +1,6 @@
 import { layoutFeatures } from '../freestyle.js'
 import { clamp, STEP } from '../terrain.js'
-import { steadySpeed } from '../speed.js'
+import { steadySpeed, lineSpeed, lineLength, branchSpeed, branchLength, branchOf } from '../speed.js'
 
 // A course as a graph: cells every STEP metres along the line at fixed lateral
 // offsets, joined by forward edges with fast, safe and show costs.
@@ -97,10 +97,24 @@ export function courseLattice(course) {
   const edges = []
   const link = (a, b) => {
     if (!a || !b) return
-    const dist = Math.hypot(b.d - a.d, b.x - a.x)
-    const v = clamp(steadySpeed(a.grade), 8, 40) * (1 - 0.35 * clamp(b.powder * 2, 0, 1))
-    const time = dist / v + (0.12 * Math.abs(b.x - a.x)) / 2.5
-    const risk = clamp(0.5 * b.ice + 0.3 * b.moguls + b.well + hazard[b.id], 0, 3)
+    // On the main piste the racing line counts (#150, ADR 0037): groomed snow and the inside of bends.
+    const piste = a.line < 0 && b.line < 0
+    // Along a fork the rider's x is measured from the fork's own line, as in Race (ADR 0011), and
+    // its branch sets the speed and the distance (#151).
+    const g = a.line >= 0 && a.line === b.line ? glades[a.line] : null
+    const across = g ? b.x - g.offset(b.d) - (a.x - g.offset(a.d)) : b.x - a.x
+    const length = piste ? lineLength(course, a.d, a.x) : g ? branchLength(g.type) : 1
+    const dist = Math.hypot(b.d - a.d, across) * length
+    const cruise = g
+      ? branchSpeed(a.grade, g.type)
+      : steadySpeed(a.grade) + (piste ? lineSpeed(course, b.d, b.x) : 0)
+    const v = clamp(cruise, 8, 40) * (1 - 0.35 * clamp(b.powder * 2, 0, 1))
+    const time = dist / v + (0.12 * Math.abs(across)) / 2.5
+    // Off a shortcut's narrow line the rider loses balance (#151): a risk, as a tree is.
+    const gb = b.line >= 0 ? glades[b.line] : null
+    const narrow = gb ? branchOf(gb.type).narrow : Infinity
+    const offLine = gb && Math.abs(b.x - gb.offset(b.d)) > narrow ? 1 : 0
+    const risk = clamp(0.5 * b.ice + 0.3 * b.moguls + b.well + hazard[b.id] + offLine, 0, 3)
     const show = time * clamp(1 - 0.45 * reward[b.id], 0.1, 1) * (1 + risk)
     edges.push({
       from: a.id,
@@ -150,6 +164,7 @@ export function courseLattice(course) {
       i: g.i,
       name: g.name,
       side: g.side,
+      type: g.type,
       enter: round(g.enter, 3),
       exit: round(g.exit, 3),
     })),

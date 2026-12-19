@@ -1,5 +1,7 @@
-// Golden heats: one seeded heat per course, summarised so a change to the race rules shows up as a diff.
-// The summaries live one file per course in tests/fixtures/golden-heats/<course id>.json.
+// Golden heats: one seeded heat per course and rules version, summarised so a change to the race
+// rules shows up as a diff. Version 1 is frozen; version 2 grows while Race 1 lands (ADR 0036).
+// The summaries live one file per course in tests/fixtures/golden-heats/<course id>.json, and
+// for a later version in tests/fixtures/golden-heats-v<rules>/.
 //   node scripts/relate/golden.mjs           prints how the heats differ from the saved fixtures
 //   node scripts/relate/golden.mjs --write   saves the fixtures
 import { execFileSync } from 'node:child_process'
@@ -7,21 +9,31 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { lines, makeCourse } from '../../src/geo.js'
-import { baselineField, entriesFromPersonas, grid, riderRecord, riderStats, runHeat } from './heat-runner.mjs'
+import { RULES } from '../../src/race.js'
+import {
+  baselineField,
+  entriesFromPersonas,
+  grid,
+  riderRecord,
+  riderStats,
+  runHeat,
+  startFor,
+} from './heat-runner.mjs'
 
-export const fixtures = join(
-  fileURLToPath(new URL('../..', import.meta.url)),
-  'tests',
-  'fixtures',
-  'golden-heats',
-)
+const root = join(fileURLToPath(new URL('../..', import.meta.url)), 'tests', 'fixtures')
+// Version 1 keeps the original folder, so its fixtures never move.
+export const fixturesFor = (rules) => join(root, rules === '1' ? 'golden-heats' : `golden-heats-v${rules}`)
+export const fixtures = fixturesFor('1')
+export const goldenRules = RULES
 export const regenerate = 'node scripts/relate/golden.mjs --write'
 export const fields = [...riderStats, 'time']
 
 const seed = 2026
 
-function summarise(course) {
-  const { heat } = runHeat(course, entriesFromPersonas(baselineField), { seed })
+function summarise(course, rules, type = 'mass') {
+  const make = () => entriesFromPersonas(baselineField)
+  const start = startFor(type, course, make, { seed, rules })
+  const { heat } = runHeat(course, make(), { seed, rules, start })
   // Events are counted by sound cue, as the fixture always has been; heat events such as
   // overtakes have no cue and count under their kind.
   const kinds = {}
@@ -39,22 +51,23 @@ function summarise(course) {
   }
 }
 
-// The summaries keyed by course id, as plain JSON data.
-export function goldenHeats() {
-  return JSON.parse(
-    JSON.stringify(Object.fromEntries(lines.map((l) => [l.id, summarise(makeCourse(grid, l.id))]))),
-  )
+// The summaries keyed by course id, as plain JSON data. Rules 2 adds one pursuit heat (#144),
+// keyed logan-pass-pursuit.
+export function goldenHeats(rules = '1') {
+  const heats = Object.fromEntries(lines.map((l) => [l.id, summarise(makeCourse(grid, l.id), rules)]))
+  if (rules !== '1') heats['logan-pass-pursuit'] = summarise(makeCourse(grid, 'logan-pass'), rules, 'pursuit')
+  return JSON.parse(JSON.stringify(heats))
 }
 
 // The saved summaries keyed by course id.
-export function savedHeats() {
+export function savedHeats(rules = '1') {
+  const dir = fixturesFor(rules)
   return Object.fromEntries(
-    readdirSync(fixtures)
+    readdirSync(dir)
       .filter((f) => f.endsWith('.json'))
-      .map((f) => [f.slice(0, -5), JSON.parse(readFileSync(join(fixtures, f), 'utf8'))]),
+      .map((f) => [f.slice(0, -5), JSON.parse(readFileSync(join(dir, f), 'utf8'))]),
   )
 }
-
 // Counts and order must match exactly; time within 0.25 s and score within 1%.
 const close = {
   time: (a, b) => a === b || Math.abs(a - b) <= 0.25,
@@ -89,24 +102,26 @@ export function differences(saved, now) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const heats = goldenHeats()
-  if (process.argv.includes('--write')) {
-    rmSync(fixtures, { recursive: true, force: true })
-    mkdirSync(fixtures, { recursive: true })
-    const files = Object.entries(heats).map(([id, summary]) => {
-      const file = join(fixtures, id + '.json')
-      writeFileSync(file, JSON.stringify(summary))
-      return file
-    })
-    execFileSync('npx', ['prettier', '--write', ...files], { stdio: 'ignore' })
-    console.log(`wrote ${files.length} files to ${fixtures}`)
-  } else {
-    const changed = differences(savedHeats(), heats)
-    for (const [id, diff] of changed) console.log(`${id}: ${diff}`)
-    console.log(
-      changed.length
-        ? `${changed.length} course(s) differ. Regenerate with: ${regenerate}`
-        : 'no differences',
-    )
+  let changed = 0
+  for (const rules of goldenRules) {
+    const heats = goldenHeats(rules)
+    const dir = fixturesFor(rules)
+    if (process.argv.includes('--write')) {
+      rmSync(dir, { recursive: true, force: true })
+      mkdirSync(dir, { recursive: true })
+      const files = Object.entries(heats).map(([id, summary]) => {
+        const file = join(dir, id + '.json')
+        writeFileSync(file, JSON.stringify(summary))
+        return file
+      })
+      execFileSync('npx', ['prettier', '--write', ...files], { stdio: 'ignore' })
+      console.log(`wrote ${files.length} files to ${dir}`)
+      continue
+    }
+    const diffs = differences(savedHeats(rules), heats)
+    for (const [id, diff] of diffs) console.log(`rules ${rules} ${id}: ${diff}`)
+    changed += diffs.length
   }
+  if (!process.argv.includes('--write'))
+    console.log(changed ? `${changed} heat(s) differ. Regenerate with: ${regenerate}` : 'no differences')
 }

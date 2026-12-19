@@ -10,7 +10,18 @@ import {
   flight,
   jumpLanding,
 } from './freestyle.js'
-import { targetSpeed } from './speed.js'
+import {
+  targetSpeed,
+  groomed,
+  isGroomed,
+  surfaceSpeed,
+  scrape,
+  lineLength,
+  branchOf,
+  branchLength,
+  forkTrigger,
+  speedEase,
+} from './speed.js'
 import { clamp } from './geo.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
@@ -21,11 +32,86 @@ export const time = (t) =>
 const held = (keys, ...codes) => codes.some((key) => keys.has(key))
 export const targetX = (i) => (i - 2) * 1.72
 
+// Race rules versions (ADR 0036): what each one turns on. Version 1 is today's game and stays
+// frozen; version 2 is the Race 1 rule set, which grows while Race 1 lands. Race and Heat read the
+// named flags, never the version number.
+// falls: wipeouts and balance (#148). overrun: a trick may start that cannot finish before landing,
+// and landing inside it is a fall. lanes: start and range lanes (#144, #149). ammo: rounds per
+// range; with five, every miss leaves a target standing (#130). penalties: seconds held at the
+// range exit per target standing (#149). racingLine: the groomed line and the shorter inside of a
+// bend (#150). branches: fork branch types (#151). Heat: shotEvents (#149), contact and
+// sharedCrystals (#145).
+const baseRules = {
+  falls: false,
+  overrun: false,
+  lanes: false,
+  ammo: 8,
+  penalties: false,
+  racingLine: false,
+  branches: false,
+  shotEvents: false,
+  contact: false,
+  sharedCrystals: false,
+}
+export const RULESETS = Object.freeze({
+  1: Object.freeze(baseRules),
+  2: Object.freeze({
+    falls: true,
+    overrun: true,
+    lanes: true,
+    ammo: 5,
+    penalties: true,
+    racingLine: true,
+    branches: true,
+    shotEvents: true,
+    contact: true,
+    sharedCrystals: true,
+  }),
+})
+export const RULES = Object.keys(RULESETS)
+export function rulesetOf(rules) {
+  if (typeof rules !== 'string' || !Object.hasOwn(RULESETS, rules))
+    throw new Error(`unknown race rules ${rules}`)
+  return RULESETS[rules]
+}
+
+// Wipeouts (#148, rules 2). Start values, tuned with pnpm relate:quality.
+// recovery: seconds down before the rider stands; protect: seconds after standing when no new fall
+// can start; reset: the earliest a reset (Space) ends recovery, standing at resetSpeed instead of
+// standSpeed. A tree strike above treeSpeed (m/s) knocks the rider down. balanceRate restores
+// balance per second.
+export const wipeout = {
+  recovery: 1.6,
+  protect: 0.8,
+  reset: 0.5,
+  standSpeed: 9,
+  resetSpeed: 5,
+  treeSpeed: 18,
+  decay: 1.8,
+  balanceRate: 0.25,
+  unsteady: 0.35,
+}
+
+// Seconds held at the range exit for each target left standing (#149, ADR 0036). A start value.
+export const missPenalty = 1.5
+// The exit hold every rider has, penalty or not.
+const exitHold = 1.65
+// The range a rider is at or has just left, from its phase and next range: 0 or 1.
+export const rangeIndex = ({ phase, next }) => (phase === 'range' ? next : next - 1)
+// How far across a rider can go: the piste, or a fork line.
+const halfWidth = (line) => (line ? 5.6 : 10)
+// Seconds a fall keeps the rider down: longer in a shortcut's or air branch's deep snow (#151).
+export const recoveryFor = (type) => branchOf(type).recovery ?? wipeout.recovery
+
 export class Race {
-  constructor(course, notify = () => {}, random = Math.random) {
+  // rules: the rules version. penalty: seconds held per missed target when the rules have
+  // penalties, 0 for Show Off.
+  constructor(course, notify = () => {}, random = Math.random, { rules = '1', penalty = missPenalty } = {}) {
+    this.ruleset = rulesetOf(rules)
     Object.assign(this, {
       course,
       notify,
+      rules,
       phase: 'count',
       count: 3,
       d: 0,
@@ -78,6 +164,139 @@ export class Race {
     this.turn = 0
     this.lipTrick = null
     this.boostFlash = 0
+    // Every Race carries the rules 2 state; under rules that leave a feature off it stays neutral.
+    // A wipeout, the protected window after it and balance from 0 to 1 (#148).
+    this.down = null
+    this.protect = 0
+    this.balance = 1
+    this.falls = 0
+    this.missPenalty = this.ruleset.penalties ? penalty : 0
+    // The offset across the piste the rider shoots from (#149), set by the start grid.
+    this.rangeLane = 0
+    // Seconds of penalty at the current range exit and in the whole race.
+    this.penalty = 0
+    this.penalties = 0
+    // The racing line (#150): groomed snow on runs 1 to 7, and the gates that scrape it.
+    this.groomed = this.ruleset.racingLine && isGroomed(course)
+    this.scrapes = this.groomed
+      ? this.items
+          .filter((i) => i.kind === 'gate' && !i.line)
+          .map((i) => ({ d: i.d, x: i.x, width: i.width }))
+      : []
+    this.surface = { corduroy: 0, chop: 0, scraped: 0 }
+    // In a heat (#145, ADR 0030) a hold may cap how far the rider gets this tick, and contested
+    // crystals are only reached, for the heat to award. Alone, a Race collects its own crystals.
+    this.hold = null
+    this.heldBack = false
+    this.contested = false
+    this.reached = []
+  }
+  // The branch type of the fork the rider is on (#151), only when the rules have branch types.
+  // Every branch rule reads it, so with branches off every fork rides as safe.
+  get branchType() {
+    return this.ruleset.branches ? this.line?.type : undefined
+  }
+  // How far across this rider can go on the snow it is on.
+  get limit() {
+    return halfWidth(this.line)
+  }
+  // The range the rider is at or has just left: 0 or 1.
+  get rangeIndex() {
+    return rangeIndex(this)
+  }
+  // The start grid (#144): the rider's lane, which is also its range lane, and its start delay.
+  grid(lane, delay) {
+    this.x = this.rangeLane = lane
+    this.count += delay
+  }
+  // A sideways push from another rider (#145, #146): dv m/s added to the rider's lateral velocity.
+  push(dv) {
+    this.v += dv
+  }
+  // Stops the rider moving across towards dir (+1 right, -1 left), as when it meets another rider.
+  stopToward(dir) {
+    if (dir * this.v > 0) this.v = 0
+  }
+  // Moves the rider across to x, inside its own bounds (#145).
+  moveAcross(x) {
+    this.x = clamp(x, -this.limit, this.limit)
+  }
+  // For the next update only: the rider gets no further than d, behind a rider it cannot pass, and
+  // if that stops it, no faster than speed (#145). Gates, crystals and trees past d are not reached.
+  holdAt(d, speed) {
+    this.hold = { d, speed }
+  }
+  // Crystals are contested (#145): the rider only reaches them, and the heat awards each to one
+  // rider through collectCrystal and marks it taken for the rest.
+  contestCrystals() {
+    this.contested = true
+  }
+  collectCrystal(k) {
+    const item = this.items[k]
+    item.collected = true
+    this.gems++
+    this.boost = Math.min(100, this.boost + 18)
+    this.add(300, 'gem', 'Ice crystal')
+  }
+  crystalTaken(k) {
+    this.items[k].taken = true
+  }
+  // A knock from another rider costs balance (#145). A downed rider has none to lose.
+  jolt(amount) {
+    if (!this.down) this.balance = Math.max(0, this.balance - amount)
+  }
+  // Knocks the rider down (#148): cause is 'tree', 'landing', 'knockdown' or 'balance'.
+  // Returns whether the rider will fall. In the air the arc finishes first and the rider goes
+  // down on landing. Down costs the boost and the combo in the air; #155 decides Rush.
+  fall(cause) {
+    if (!this.ruleset.falls || this.phase !== 'ski' || this.down || this.protect > 0) return false
+    if (this.air) {
+      this.air.wreck ??= cause
+      return true
+    }
+    this.down = { cause, t: 0, recovery: recoveryFor(this.branchType) }
+    this.falls++
+    this.approach = this.ramp = this.lipTrick = null
+    this.launchReady = this.boosting = false
+    this.lift = this.boost = 0
+    this.say('fall', 'Wipeout')
+    return true
+  }
+  // A knockdown from another rider (#147) lands only when the rider is airborne, just landed
+  // or unsteady (balance under wipeout.unsteady). Returns whether the rider will fall.
+  knockdown() {
+    if (!this.air && this.landing <= 0 && this.balance >= wipeout.unsteady) return false
+    return this.fall('knockdown')
+  }
+  // Speed decays and steering is ignored while down. Standing up takes the full recovery,
+  // or a reset (Space) after wipeout.reset at a lower speed.
+  updateDown(dt, keys) {
+    const w = wipeout
+    const d = this.down
+    d.t += dt
+    this.speed *= Math.exp(-w.decay * dt)
+    this.v *= Math.exp(-6 * dt)
+    const reset = d.t >= w.reset && keys.has('Space')
+    if (d.t < d.recovery && !reset) return
+    this.down = null
+    this.protect = w.protect
+    this.speed = Math.max(this.speed, reset ? w.resetSpeed : w.standSpeed)
+    this.balance = Math.max(this.balance, 0.5)
+  }
+  // Balance and wipeouts for one tick (#148, #151). Returns whether the rider is down, when its
+  // keys and steer are ignored.
+  updateBalance(dt, keys) {
+    this.protect = Math.max(0, this.protect - dt)
+    // Off a shortcut's narrow line the rider fights for balance (#151).
+    const b = this.line && !this.air && !this.down ? branchOf(this.branchType) : null
+    const off = b ? Math.abs(this.x) - b.narrow : 0
+    if (off > 0) this.balance = Math.max(0, this.balance - b.drain * off * dt)
+    if (this.balance <= 0) this.fall('balance')
+    // Back on the line balance returns, even when the fall above was refused (protected).
+    if (off <= 0) this.balance = Math.min(1, this.balance + wipeout.balanceRate * dt)
+    if (!this.down) return false
+    this.updateDown(dt, keys)
+    return true
   }
   get airborne() {
     return this.air !== null
@@ -106,7 +325,7 @@ export class Race {
     this.say(kind, msg + (n ? '  +' + n : ''), sound)
   }
   jump(ramp = null) {
-    if (this.phase !== 'ski') return
+    if (this.phase !== 'ski' || this.down) return
     if (this.air) {
       const a = this.air
       if (!a.attempt && a.rot.length) {
@@ -147,14 +366,18 @@ export class Race {
     if (this.lipTrick) this.trick(this.lipTrick)
     this.lipTrick = null
   }
-  trick(type) {
-    if (!moves[type]) return
+  // Starts or queues a move. Under rules 2 an explicit press may start a move that cannot finish
+  // before landing (overrun), which ends in a wipeout; a held key never does.
+  trick(type, overrun = true) {
+    if (!moves[type] || this.down || this.air?.wreck) return
     const a = this.air
     if (!a) {
       if (this.approach) this.lipTrick = type
       return
     }
-    if (!acceptTricks(a, [type]).length) return
+    // Rules 1 refuses a move that cannot finish before landing. Rules 2 lets it start, and
+    // landing before it ends is a wipeout.
+    if (!acceptTricks(a, [type], { overrun: this.ruleset.overrun && overrun }).length) return
     const last = a.rot.at(-1)
     if (last && last.end > a.t) a.queue.push(type)
     else this.startMove(type)
@@ -181,7 +404,7 @@ export class Race {
       else
         for (const [key, type] of Object.entries(bindings)) {
           if (keys.has(key)) {
-            this.trick(type)
+            this.trick(type, false)
             break
           }
         }
@@ -204,6 +427,8 @@ export class Race {
     }
     this.landing = 1
     this.air = null
+    const wreck = a.wreck ?? (a.rot.at(-1)?.end > a.t + 0.001 ? 'landing' : null)
+    if (wreck && this.fall(wreck)) return
     const n = a.rot.length
     if (n) {
       this.tricks += n
@@ -227,14 +452,19 @@ export class Race {
   }
   enterRange() {
     this.phase = 'range'
-    this.speed = this.x = this.v = this.rush = this.boostFlash = 0
+    this.speed = this.v = this.rush = this.boostFlash = 0
     this.air = this.line = null
+    // Each rider shoots from its own lane (#149); without lanes that is the centre.
+    this.x = this.rangeLane
+    this.down = null
+    this.protect = 0
     this.boosting = false
     this.targets = [false, false, false, false, false]
     this.impacts = []
     this.lastHit = null
     this.clock = 16
-    this.ammo = 8
+    // Rules 2 has no spare rounds, so every miss leaves a target standing (ADR 0036, #130).
+    this.ammo = this.ruleset.ammo
     this.focus = 5
     this.cooldown = 0
     this.steady = false
@@ -245,7 +475,7 @@ export class Race {
     this.cooldown = 0.23
     this.ammo--
     this.fired++
-    if (i >= 0 && i < 5 && !this.targets[i]) {
+    if (i >= 0 && i < this.targets.length && !this.targets[i]) {
       this.impacts[i] = { dx, dy }
       const bull = Math.hypot(dx, dy) < 0.19
       this.lastHit = { i, bull }
@@ -259,12 +489,26 @@ export class Race {
   }
   clearRange() {
     this.phase = 'leaving'
-    this.clock = 1.65
+    this.clock = exitHold
+    const n = this.targets.length
     const h = this.targets.filter(Boolean).length
-    this.add(h === 5 ? 750 : 0, h === 5 ? 'sweep' : 'exit', h === 5 ? 'Clean sweep' : h + ' / 5 targets')
+    // Each target still standing holds the rider at the exit (ADR 0036); missPenalty is 0 without
+    // penalties.
+    this.penalty = (n - h) * this.missPenalty
+    this.penalties += this.penalty
+    this.clock += this.penalty
+    this.add(
+      h === n ? 750 : 0,
+      h === n ? 'sweep' : 'exit',
+      h === n ? 'Clean sweep' : h + ' / ' + n + ' targets',
+    )
     this.next++
   }
   update(dt, keys, steer = 0) {
+    const { hold } = this
+    this.hold = null
+    this.heldBack = false
+    this.reached = []
     if (this.phase === 'done') return
     if (this.phase === 'count') {
       this.count -= dt
@@ -280,6 +524,7 @@ export class Race {
       if (this.clock <= 0) {
         this.phase = 'ski'
         this.speed = 12
+        this.penalty = 0
       }
       return
     }
@@ -293,6 +538,10 @@ export class Race {
       if (this.clock <= 0) this.clearRange()
       return
     }
+    if (this.ruleset.falls && this.updateBalance(dt, keys)) {
+      keys = new Set()
+      steer = 0
+    }
     const dir =
       Number(held(keys, 'ArrowRight', 'KeyD')) - Number(held(keys, 'ArrowLeft', 'KeyA')) ||
       clamp(steer, -1, 1)
@@ -303,7 +552,7 @@ export class Race {
     this.rush = Math.max(0, this.rush - dt)
     const free = this.rush > 0
     const boosting =
-      !brake && !this.air && (free || (this.boost > 0 && held(keys, 'ShiftLeft', 'ShiftRight')))
+      !brake && !this.air && !this.down && (free || (this.boost > 0 && held(keys, 'ShiftLeft', 'ShiftRight')))
     if (boosting && !this.boosting) this.say('boost')
     this.boosting = boosting
     for (const bird of this.flybys) soar(bird, this, dt)
@@ -311,7 +560,22 @@ export class Race {
     this.boost = Math.max(0, this.boost - (boosting && !free ? 25 : 0) * dt)
     const p = this.course.at(this.d)
     this.grade = this.line ? this.line.grade(this.d) : p.grade
-    const base = targetSpeed(this.grade, this.line !== null, { tuck, boosting })
+    // Under rules 2 only shortcut and air branches keep the fork bonus (#151).
+    const fork = this.line !== null && (!this.ruleset.branches || branchOf(this.branchType).bonus)
+    let base = targetSpeed(this.grade, fork, { tuck, boosting })
+    let grip = 1
+    if (this.groomed && !this.line) {
+      const s = groomed(this.course, this.d, this.x)
+      // The patch is where riders turn through the gate: along the course and across its width.
+      const scraped =
+        !this.air &&
+        this.scrapes.some((g) => Math.abs(g.d - this.d) < scrape.reach && Math.abs(g.x - this.x) < g.width)
+          ? 1
+          : 0
+      this.surface = { ...s, scraped }
+      base += surfaceSpeed(s)
+      grip = 1 - (1 - scrape.grip) * scraped
+    }
     this.tuck += (Number(tuck || boosting) - this.tuck) * dt * 6
     this.turn += (dir - this.turn) * dt * 6
     this.braking += (Number(brake) - this.braking) * dt * 7
@@ -334,14 +598,17 @@ export class Race {
     const target = clamp(this.turn + this.bend, -1, 1)
     stepSpring(this.weight, target, 4.1, 0.72, dt)
     const previousX = this.lateral
-    if (this.contact) ride(this, dt, dir, brake, tuck)
+    if (this.down) {
+      // updateDown owns speed and drift while the rider is down; snow contact holds its last state.
+    } else if (this.contact) ride(this, dt, dir, brake, tuck)
     else {
       if (!this.air)
-        this.speed += ((brake ? 7 : base - Math.abs(this.v) * 0.14) - this.speed) * dt * (brake ? 4 : 1.75)
-      const turnSpeed = this.line ? 9 : 13
-      this.v += (dir * turnSpeed * (this.air ? 0.58 : 1) - this.v) * dt * (this.air ? 4 : 8.5)
+        this.speed +=
+          ((brake ? 7 : base - Math.abs(this.v) * 0.14) - this.speed) * dt * (brake ? 4 : speedEase)
+      const turnSpeed = (this.line ? 9 : 13) * grip
+      this.v += (dir * turnSpeed * (this.air ? 0.58 : 1) - this.v) * dt * (this.air ? 4 : 8.5 * grip)
     }
-    const limit = this.line ? 5.6 : 10
+    const { limit } = this
     this.x = clamp(this.x + this.v * dt, -limit, limit)
     if (Math.abs(this.x) > limit - 0.4 && !this.air) this.speed *= 1 - dt * 1.5
     this.bpm += (92 + this.speed * 2.1 + Math.abs(this.v) * 1.8 - this.bpm) * dt * 0.8
@@ -359,7 +626,9 @@ export class Race {
       this.warning =
         (this.next === 2 ? 'Finish' : 'Range 0' + (this.next + 1)) + ' · ' + Math.ceil(stop - this.d) + ' m'
       if (this.next < 2 && stop - this.d < 28 && !this.air) {
-        this.x *= 1 - dt * 3.6
+        // Rules 2 steers into the rider's range lane, rules 1 to the centre.
+        if (this.ruleset.lanes) this.x += (this.rangeLane - this.x) * dt * 3.6
+        else this.x *= 1 - dt * 3.6
         this.speed = Math.min(this.speed, 5 + (stop - this.d) * 0.82)
       }
     }
@@ -377,6 +646,7 @@ export class Race {
         item.kind === 'jump' &&
         item.line === this.line &&
         !this.air &&
+        !this.down &&
         !item.done &&
         ahead >= 0 &&
         ahead <= item.length + Math.max(15, this.speed * 0.91) &&
@@ -404,11 +674,26 @@ export class Race {
       this.lipTrick = null
     }
     const prior = this.d
-    const speed = this.air?.forward ?? (this.contact ? this.speed / Math.hypot(1, this.grade) : this.speed)
-    this.d = Math.min(stop, this.d + speed * dt)
+    const struck = this.treeHits
+    const before = this.speed
+    let speed = this.air?.forward ?? (this.contact ? this.speed / Math.hypot(1, this.grade) : this.speed)
+    // Rules 2: the inside of a bend is shorter than the outside (#150). Off the forest forks only.
+    if (this.ruleset.racingLine)
+      speed /= this.line ? branchLength(this.branchType) : lineLength(this.course, this.d, this.x)
+    // Where the rider would have got with nothing in its way: contested crystals are timed by it.
+    const reach = this.d + speed * dt
+    this.d = Math.min(stop, reach)
+    // A hold binds only on the snow: an airborne rider passes over (ADR 0030).
+    if (hold && !this.air && this.d > hold.d) {
+      this.d = Math.max(prior, hold.d)
+      this.speed = Math.min(this.speed, hold.speed)
+      this.heldBack = true
+    }
     collide(this, prior, previousX)
+    // Rules 2: a strike above treeSpeed is a wipeout; below it the tree still cuts speed to 35%.
+    if (this.treeHits > struck && before > wipeout.treeSpeed) this.fall('tree')
     if (this.ramp) this.lift = rampRise(this.ramp, this.d, this.x)
-    if (prior < glade.enter && this.d >= glade.enter && this.x * glade.side >= 4.7) {
+    if (prior < glade.enter && this.d >= glade.enter && this.x * glade.side >= forkTrigger && !this.down) {
       this.line = glade
       this.x -= glade.offset(this.d)
       this.v *= 0.32
@@ -425,17 +710,20 @@ export class Race {
       const rise = (a.floorStart + (a.floorEnd - a.floorStart) * progress - ground) * clamp((1 - f) * 6, 0, 1)
       this.lift = Math.max(surface, this.lift + rise + surface * f ** 6)
     }
-    for (const item of this.items) {
+    for (let k = 0; k < this.items.length; k++) {
+      const item = this.items[k]
       if (item.done || this.d < item.d) continue
       item.done = true
       if ((item.line ?? null) !== this.line) continue
+      // A rider who is down slides past gates, crystals, jumps and wildlife without scoring.
+      if (this.down) continue
       const delta = Math.abs(this.x - item.x)
       if (item.kind === 'gem') {
-        if (delta < 2.45 && this.lift < 2.6) {
-          item.collected = true
-          this.gems++
-          this.boost = Math.min(100, this.boost + 18)
-          this.add(300, 'gem', 'Ice crystal')
+        // A contested crystal is only reached, at the share of the tick when the rider crossed it.
+        if (delta < 2.45 && this.lift < 2.6 && !item.taken) {
+          if (this.contested)
+            this.reached.push({ k, at: reach > prior ? (item.d - prior) / (reach - prior) : 1 })
+          else this.collectCrystal(k)
         }
         continue
       }
@@ -463,6 +751,7 @@ export class Race {
       if (this.next < 2) this.enterRange()
       else {
         this.phase = 'done'
+        this.down = null
         this.bonus = Math.max(0, Math.round((this.course.length / 14 + 35 - this.elapsed) * 45))
         this.score += this.bonus
         this.say('finish', 'Finish')

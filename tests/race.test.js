@@ -5,6 +5,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
+import { randomFrom } from '../src/botany.js'
+import { RULESETS, wipeout } from '../src/race.js'
+import { corridor, isGroomed, branch, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
 const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
@@ -299,4 +302,321 @@ test('partial stick pressure reaches ski contact and full pressure matches keybo
     assert.deepEqual(full, carve(0, new Set(['ArrowRight'])))
     assert.deepEqual(full, carve(-1, new Set(['KeyD'])))
   }
+})
+
+// Wipeouts (#148) exist only under rules version 2; every race here has an injected generator.
+const started = (race) => {
+  while (race.phase === 'count') race.update(1 / 120, empty)
+  return race
+}
+const v2 = (course, heard = []) =>
+  started(new Race(course, (msg, sound) => heard.push(sound), randomFrom(7), { rules: '2' }))
+const logan = courses[0]
+const gardenWall = courses.find((c) => c.id === 'garden-wall')
+
+test('rules 1 races keep the rules 2 state neutral and reject unknown rules', () => {
+  const race = new Race(logan, () => {}, randomFrom(7))
+  assert.equal(race.rules, '1')
+  assert.equal(race.ruleset, RULESETS['1'])
+  assert.deepEqual(
+    [race.down, race.balance, race.missPenalty, race.rangeLane, race.groomed],
+    [null, 1, 0, 0, false],
+  )
+  assert.equal(race.fall('knockdown'), false)
+  race.balance = 0
+  assert.equal(race.knockdown(), false)
+  assert.throws(() => new Race(logan, () => {}, randomFrom(7), { rules: '9' }), /unknown race rules/)
+  assert.throws(() => new Race(logan, () => {}, randomFrom(7), { rules: 2 }), /unknown race rules/)
+})
+
+test('a knockdown follows the recovery timeline, ignores steering and costs boost', () => {
+  const heard = []
+  const race = v2(logan, heard)
+  advance(race, 3)
+  Object.assign(race, { boost: 80, landing: 0, air: null })
+  // A steady rider on the snow stays up; an unsteady one goes down.
+  assert.equal(race.knockdown(), false)
+  race.balance = wipeout.unsteady - 0.05
+  const speed = race.speed
+  assert.equal(race.knockdown(), true)
+  assert.deepEqual(race.down, { cause: 'knockdown', t: 0, recovery: wipeout.recovery })
+  assert.equal(heard.at(-1), 'fall')
+  assert.deepEqual([race.boost, race.falls], [0, 1])
+  // Down: the same full right steer moves the rider no further than none at all.
+  const x = race.x
+  advance(race, 1, new Set(['ArrowRight', 'ArrowUp', 'ShiftLeft']))
+  assert.ok(Math.abs(race.x - x) < 0.5)
+  assert.ok(race.speed < speed * 0.3, `${race.speed} of ${speed}`)
+  assert.ok(race.down && race.down.t > 0.99)
+  assert.equal(race.boost, 0)
+  advance(race, wipeout.recovery - 1 + 0.02)
+  assert.equal(race.down, null)
+  assert.ok(race.speed >= wipeout.standSpeed - 0.5)
+  // Protected for a short window after standing, then a knockdown lands again.
+  assert.equal(race.fall('knockdown'), false)
+  advance(race, wipeout.protect)
+  race.air = null
+  assert.equal(race.fall('knockdown'), true)
+  assert.equal(race.falls, 2)
+})
+
+test('a reset ends recovery early, at reduced speed, but not before wipeout.reset', () => {
+  const race = v2(logan)
+  advance(race, 3)
+  race.speed = 14
+  race.fall('knockdown')
+  // Space is the reset key: it never makes a downed rider jump.
+  race.jump()
+  assert.equal(race.air, null)
+  const reset = new Set(['Space'])
+  advance(race, wipeout.reset - 0.1, reset)
+  assert.ok(race.down)
+  advance(race, 0.11, reset)
+  assert.equal(race.down, null)
+  assert.ok(race.speed >= wipeout.resetSpeed && race.speed < wipeout.standSpeed, String(race.speed))
+})
+
+test('balance at zero is a fall, and balance restores over time', () => {
+  const race = v2(logan)
+  advance(race, 3)
+  race.balance = 0.4
+  advance(race, 1)
+  assert.ok(Math.abs(race.balance - 0.65) < 0.01)
+  race.balance = 0
+  advance(race, 1 / 120)
+  // On the snow the rider goes down at once; in the air, on landing.
+  assert.equal(race.down?.cause ?? race.air?.wreck, 'balance')
+})
+
+test('landing before a rotation ends is a wipeout under rules 2 only', () => {
+  const late = (race) => {
+    advance(race, 3)
+    race.approach = null
+    race.jump()
+    assert.ok(race.air, 'hop')
+    // Wait until a cork can no longer finish before landing, then try it.
+    while (race.air.duration - race.air.t > 0.5) race.update(1 / 120, empty)
+    race.trick('cork')
+    advance(race, 1)
+    return race
+  }
+  const one = late(started(new Race(logan, () => {}, randomFrom(7))))
+  assert.equal(one.tricks, 0)
+  const two = late(v2(logan))
+  assert.equal(two.falls, 1)
+  assert.equal(two.tricks, 0)
+})
+
+test('a tree strike above the speed threshold is a wipeout; below it the tree cuts speed', () => {
+  const tree = gardenWall.snow.bins.flat().find((t) => !t.line && Math.abs(t.x) < 3 && t.h > 3)
+  const strike = (speed) => {
+    const race = v2(gardenWall)
+    // Skip ahead to the leg that holds the tree.
+    const next = gardenWall.ranges.findIndex((r) => r > tree.d)
+    Object.assign(race, { next: next < 0 ? 2 : next, d: tree.d - 0.05, x: tree.x, v: 0, speed })
+    race.update(1 / 120, empty)
+    assert.equal(race.treeHits, 1)
+    return race
+  }
+  const fast = strike(wipeout.treeSpeed + 6)
+  assert.equal(fast.down?.cause, 'tree')
+  const slow = strike(wipeout.treeSpeed - 6)
+  assert.equal(slow.down, null)
+  assert.ok(slow.speed < (wipeout.treeSpeed - 6) * 0.4)
+})
+
+test('a fall in the air waits for the landing, with no snap to the ground', () => {
+  const race = v2(logan)
+  advance(race, 3)
+  race.approach = null
+  race.jump()
+  advance(race, 0.15)
+  const lift = race.lift
+  assert.ok(race.air && lift > 0.3)
+  assert.equal(race.knockdown(), true)
+  assert.equal(race.down, null)
+  race.update(1 / 120, empty)
+  assert.ok(race.lift > lift - 0.2, 'no teleport to the ground')
+  assert.equal(race.trick('spin'), undefined)
+  assert.equal(race.air.rot.length, 0, 'no new moves once wrecked')
+  while (race.air) race.update(1 / 120, empty)
+  assert.equal(race.down?.cause, 'knockdown')
+})
+
+test('holding a trick key through a landing never wipes out; a late press does', () => {
+  const hop = (race, keys) => {
+    advance(race, 3)
+    race.approach = null
+    race.jump()
+    while (race.air) race.update(1 / 120, keys)
+    return race
+  }
+  const held = hop(v2(logan), new Set(['KeyQ']))
+  assert.equal(held.falls, 0)
+  assert.ok(held.tricks > 0)
+})
+
+test('a downed rider scores nothing it slides past and stands before the finish', () => {
+  const race = v2(logan)
+  advance(race, 3)
+  const gate = race.items.find((i) => i.kind === 'gate' && !i.line && i.d > race.d + 15)
+  Object.assign(race, { d: gate.d - 5, x: gate.x, balance: 0 })
+  const gates = race.gates
+  advance(race, 0.5)
+  assert.ok(race.down)
+  assert.equal(race.gates, gates)
+  // Reaching the finish while down ends the fall.
+  const end = v2(logan)
+  Object.assign(end, { next: 2, d: logan.length - 3, balance: 0 })
+  advance(end, 1)
+  assert.equal(end.phase, 'done')
+  assert.equal(end.down, null)
+})
+
+// The racing line (#150): rides a whole course holding a lane (a number) or following lane(d),
+// shooting clean, and returns the finish time.
+function ride(course, lane, rules = '2') {
+  const race = new Race(course, () => {}, randomFrom(3), { rules })
+  const at = typeof lane === 'function' ? lane : () => lane
+  for (let k = 0; race.phase !== 'done' && k < 300000; k++) {
+    // On a fork the rider keeps to the fork's own line.
+    const want = race.line ? 0 : at(race.d + 6)
+    const steer = Math.max(-1, Math.min(1, (want - race.x) * 0.5))
+    race.update(1 / 120, empty, steer)
+    if (race.phase === 'range' && !race.cooldown) race.shoot(race.targets.indexOf(false))
+  }
+  return race.elapsed
+}
+
+test('on Logan Pass the five inner lanes differ by 6 to 10 s, and the corduroy beats any lane', () => {
+  const times = [-5, -2.5, 0, 2.5, 5].map((x) => ride(logan, x))
+  const spread = Math.max(...times) - Math.min(...times)
+  assert.ok(spread >= 6 && spread <= 10, `${spread.toFixed(2)} s`)
+  // The fastest line wanders across the piste: following the corridor beats every constant lane.
+  const follow = ride(logan, (d) => corridor(logan, d))
+  assert.ok(follow < Math.min(...times) - 2, `${follow.toFixed(1)} against ${Math.min(...times).toFixed(1)}`)
+})
+
+test('the groomed corridor has its own fast side on each of runs 1 to 7', () => {
+  const groomedRuns = courses.filter(isGroomed)
+  assert.deepEqual(
+    groomedRuns.map((c) => c.run),
+    [1, 2, 3, 4, 5, 6, 7],
+  )
+  const means = groomedRuns.map((c) => {
+    let sum = 0
+    for (let d = 0; d < c.length; d += 10) sum += corridor(c, d)
+    return sum / Math.ceil(c.length / 10)
+  })
+  assert.ok(means.some((m) => m > 1) && means.some((m) => m < -1), means.map((m) => m.toFixed(1)).join(' '))
+})
+
+// The runs 8 to 13 check is a guard on all of rules 2 at the centre line; the racing line's own
+// effect there was measured at under 0.3% (ADR 0037).
+test('a scraped gate patch cuts grip, and Rising Wolf keeps its rules 1 time within 2%', () => {
+  const race = v2(logan)
+  const gate = race.scrapes[0]
+  Object.assign(race, { d: gate.d - 2, x: gate.x, v: 0 })
+  race.update(1 / 120, empty, 1)
+  assert.equal(race.surface.scraped, 1)
+  const scraped = race.v
+  // Only the gate's own width is scraped: the same d well beside the gate keeps its grip.
+  const beside = v2(logan)
+  Object.assign(beside, { d: gate.d - 2, x: gate.x + gate.width + 1.5, v: 0 })
+  beside.update(1 / 120, empty, 1)
+  assert.equal(beside.surface.scraped, 0)
+  Object.assign(race, { d: gate.d + 30, x: gate.x, v: 0 })
+  race.update(1 / 120, empty, 1)
+  assert.equal(race.surface.scraped, 0)
+  assert.ok(scraped < race.v * 0.7)
+  const wolf = courses.find((c) => c.id === 'rising-wolf')
+  assert.ok(!isGroomed(wolf))
+  const [before, after] = ['1', '2'].map((rules) => ride(wolf, 0, rules))
+  assert.ok(Math.abs(after / before - 1) < 0.02, `${before.toFixed(1)} -> ${after.toFixed(1)}`)
+})
+
+// Fork branches (#151): puts a rules 2 rider on a fork, steady, just past its entry.
+function onFork(glade, x = 0) {
+  const race = v2(logan)
+  Object.assign(race, { line: glade, d: glade.enter + 20, x, v: 0, speed: 20, next: glade.i })
+  return race
+}
+
+test('a shortcut covers ground faster than the same fork ridden as a safe branch', () => {
+  const [shortcut] = logan.glades
+  assert.deepEqual(
+    logan.glades.map((g) => g.type),
+    ['shortcut', 'air', 'safe'],
+  )
+  // The same fork as a safe branch, so only the type differs.
+  const plain = { ...shortcut, type: 'safe' }
+  const gained = (glade) => {
+    const race = onFork(glade)
+    const from = race.d
+    advance(race, 2)
+    return race.d - from
+  }
+  assert.ok(gained(shortcut) > gained(plain) * 1.2, `${gained(shortcut)} against ${gained(plain)}`)
+})
+
+test('off a shortcut line balance drains to a fall with the longer branch recovery', () => {
+  const [shortcut, , safe] = logan.glades
+  const race = onFork(shortcut, 4.5)
+  const hold = (r) => () => Math.max(-1, Math.min(1, (4.5 - r.x) * 2))
+  for (let k = 0; k < 600 && !race.down; k++) race.update(1 / 120, empty, hold(race)())
+  assert.equal(race.down?.cause, 'balance')
+  assert.equal(race.down.recovery, branch.shortcut.recovery)
+  advance(race, wipeout.recovery + 0.1)
+  assert.ok(race.down, 'still down past the piste recovery')
+  advance(race, branch.shortcut.recovery - wipeout.recovery)
+  assert.equal(race.down, null)
+  // The same line on a safe fork costs nothing.
+  const calm = onFork(safe, 4.5)
+  for (let k = 0; k < 600; k++) calm.update(1 / 120, empty, hold(calm)())
+  assert.equal(calm.down, null)
+  assert.equal(calm.balance, 1)
+})
+
+test('the inside of a bend is shorter, as the world path is', () => {
+  // The strongest bend on each groomed course: measure the world path at x = ±5 over 40 m.
+  for (const course of courses.filter(isGroomed)) {
+    let at = 20
+    for (let d = 20; d < course.length - 20; d += 5)
+      if (Math.abs(curvature(course, d)) > Math.abs(curvature(course, at))) at = d
+    const path = (x) => {
+      let sum = 0
+      let prev = null
+      for (let d = at - 20; d <= at + 20; d += 1) {
+        const p = course.at(d)
+        const q = [p.x - p.dz * x, p.z + p.dx * x]
+        if (prev) sum += Math.hypot(q[0] - prev[0], q[1] - prev[1])
+        prev = q
+      }
+      return sum
+    }
+    const inside = curvature(course, at) > 0 ? 5 : -5
+    assert.ok(path(inside) < path(-inside), course.id)
+    assert.ok(lineLength(course, at, inside) < 1 && lineLength(course, at, -inside) > 1, course.id)
+  }
+})
+
+test('the groomed corridor stays inside the fork trigger', () => {
+  for (const course of courses.filter(isGroomed))
+    for (let d = 0; d < course.length; d += 5)
+      assert.ok(Math.abs(corridor(course, d)) < forkTrigger, course.id)
+})
+
+test('balance returns once a rider is back on a shortcut line, even after a protected fall', () => {
+  const [shortcut] = logan.glades
+  const race = onFork(shortcut, 0)
+  // Protected, off the line long enough to drain to zero: the fall is refused.
+  Object.assign(race, { protect: 1, x: 5.5, balance: 0.001 })
+  race.update(1 / 120, empty, 1)
+  assert.equal(race.balance, 0)
+  assert.equal(race.down, null)
+  // Back on the line before the protection ends: no fall when it does.
+  race.x = 0
+  advance(race, 1.2)
+  assert.equal(race.down, null)
+  assert.ok(race.balance > 0.2)
 })

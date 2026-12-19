@@ -37,6 +37,8 @@ jobs:
         run: pnpm size
       - name: CPU performance (fails above 3× baseline)
         run: pnpm perf
+      - name: Race quality (report only until #197 sets the bands)
+        run: pnpm relate:quality
 
   browser:
     runs-on: ubuntu-latest

@@ -1,12 +1,19 @@
+import { branchTypes } from './speed.js'
 // The catalog order controls progression. Published IDs and run numbers belong to the course.
 export function validateCourses(courses) {
   const ids = new Set()
   const numbers = new Set()
-  for (const { id, run } of courses) {
+  for (const { id, run, branches } of courses) {
     if (typeof id !== 'string' || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id) || ids.has(id))
       throw new Error('Invalid or duplicate course ID: ' + id)
     if (!Number.isSafeInteger(run) || run < 1 || numbers.has(run))
       throw new Error('Invalid or duplicate run number: ' + run)
+    if (
+      branches !== undefined &&
+      // One type per leg's fork: three forks a course (#151).
+      (!Array.isArray(branches) || branches.length !== 3 || branches.some((b) => !branchTypes.includes(b)))
+    )
+      throw new Error('Invalid fork branches on ' + id)
     ids.add(id)
     numbers.add(run)
   }

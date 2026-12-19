@@ -20,7 +20,8 @@ const ease = (t) => {
   return t * t * (3 - 2 * t)
 }
 
-export function glades(ranges, length, seed) {
+// branches: the authored type of each leg's fork (#151); a fork without one is safe.
+export function glades(ranges, length, seed, branches = []) {
   const stops = [0, ...ranges, length]
   return ['Spruce Hollow', 'Silver Chute', 'Pine Needle'].map((name, i) => {
     const start = stops[i],
@@ -37,7 +38,7 @@ export function glades(ranges, length, seed) {
         back = ease((1 - t) / 0.34)
       return side * back * (7 + out * (21 + 3 * i + 3.6 * Math.sin(t * Math.PI * 4 + i)))
     }
-    return { i, name, side, start, span, at, enter, exit, offset }
+    return { i, name, side, start, span, at, enter, exit, offset, type: branches[i] ?? 'safe' }
   })
 }
 
@@ -154,14 +155,16 @@ export function comboScore(types, stomp) {
 // The moves of seq that a rider pressing them one after another at air.t would get: a move
 // fits when it can end before the landing and no more than two wait behind the one under way.
 // Pure; Race.trick applies it to one move at a time.
-export function acceptTricks(air, seq) {
+// overrun (rules 2): a move may start if it starts before landing, even if it cannot finish.
+export function acceptTricks(air, seq, { overrun = false } = {}) {
   const last = air.rot.at(-1)
   let busy = !!last && last.end > air.t
   let queued = air.queue.length
   let end = Math.max(air.t, last?.end ?? 0) + air.queue.reduce((n, type) => n + moves[type].duration, 0)
   const accepted = []
   for (const type of seq) {
-    if (!moves[type] || end + moves[type].duration > air.duration + 0.001 || queued >= 2) continue
+    if (!moves[type] || end + (overrun ? 0 : moves[type].duration) > air.duration + 0.001 || queued >= 2)
+      continue
     accepted.push(type)
     end += moves[type].duration
     if (busy) queued++

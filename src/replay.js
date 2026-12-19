@@ -79,6 +79,8 @@ function readActors(a, b, f) {
 export class ReplayTape {
   constructor(race) {
     this.course = race.course
+    // The rules version the race ran under (ADR 0036); playback reads only the recorded state.
+    this.rules = race.rules
     this.actors = [
       ...race.items.filter((i) => i.kind === 'animal').flatMap((i) => i.pack ?? [i]),
       ...race.flybys,
@@ -104,7 +106,8 @@ export class ReplayTape {
       prev?.ramp !== r.ramp ||
       !!prev?.air !== !!r.air ||
       prev?.air?.rot.at(-1) !== move ||
-      prev?.fired !== r.fired
+      prev?.fired !== r.fired ||
+      !!prev?.down !== !!r.down
     if (!force && !cut && t < this.nextSample) return
     this.nextSample = (Math.floor(t / frameTime) + 1) * frameTime
     const actors = []
@@ -135,6 +138,9 @@ export class ReplayTape {
         rot: r.air.rot.slice(),
       },
       impact: r.impact && { ...r.impact, id: prev?.impact?.id ?? t },
+      // Rules 2 wipeouts (#148): the cause and how long the rider has been down. Rules 1 tapes
+      // carry no field, so they stay as they were.
+      ...(r.ruleset.falls && { down: r.down ? { ...r.down } : null }),
       actors,
       collected: this.gems.reduce((mask, g, i) => (g.collected ? mask | (1 << i) : mask), 0),
       fired: r.fired,
@@ -161,6 +167,7 @@ export class ReplayTape {
     if (r.phase !== prev.phase && r.phase === 'range') add('range', 'Range ' + (r.next + 1), 0, 4)
     if (r.phase !== 'ski') return
     if (prev.phase !== 'ski') add('start', 'Leg ' + (r.next + 1), 0, 6)
+    if (r.down && !prev.down) add('fall', 'Wipeout', 1.2, 2.2)
     if (r.air) {
       if (move && prev.air?.rot.at(-1) !== move) {
         const last = this.moments.at(-1)
@@ -212,6 +219,7 @@ export class ReplayTape {
       contact: a.snow && readSnow(a.snow, b.snow, f),
       air: a.air && { ...a.air, t: Math.min(a.air.duration, a.air.t + t - a.t) },
       impact: a.impact && { ...a.impact, t: a.impact.t + t - a.t },
+      ...('down' in a && { down: a.down && { ...a.down, t: a.down.t + t - a.t } }),
       impacts: a.impacts,
       actors: readActors(a.actors, b.actors, f),
       collected: a.collected,

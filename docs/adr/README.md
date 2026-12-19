@@ -42,6 +42,11 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0032](ADR/0032.md) | Rendering | Give each graphics profile a rider budget with lower detail levels for rivals |
 | [0033](ADR/0033.md) | Audio | Place race sounds on riders and let the music follow the race |
 | [0034](ADR/0034.md) | Simulation | Keep progression in one versioned local profile |
+| [0035](ADR/0035.md) | Simulation | Compose competitive heats from one Race per rider |
+| [0036](ADR/0036.md) | Simulation | Race formats, win rules and the rules version |
+| [0037](ADR/0037.md) | Simulation | Make the racing line count: bends and groomed snow |
+| [0038](ADR/0038.md) | Simulation | Type the forest forks as shortcut, air and safe branches |
+| [0039](ADR/0039.md) | Simulation | Hold riders before their race step and award shared crystals in the heat |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). The initial records document existing implementations and remain proposals pending review. Use current source and tests to establish behavior.
 
