@@ -2335,9 +2335,9 @@ kbd + kbd {
   min-width: 0;
 }
 /* The score popup clears the trick card where the two share a row (#124). */
-@media (min-width: 661px) and (min-height: 581px) {
+@media (min-width: 661px) and (min-height: 581px) and (orientation: portrait) {
   #hud:has(#ski:not([hidden]) #combo:not([hidden])) #event {
-    top: 44%;
+    top: 46%;
     font-size: clamp(28px, 4.5vh, 54px);
   }
 }
@@ -2359,7 +2359,8 @@ kbd + kbd {
     bottom: calc(var(--top) + 70px);
   }
 }
-/* Short landscape screens show every action without scrolling (#126). */
+/* Short landscape screens show every action without scrolling (#126). The menu rules
+   reach pause menus only, not How to play (.tip) or the heli landing (.landing). */
 @media (max-height: 580px) and (orientation: landscape) {
   .panel:has(.result) {
     width: min(96vw, 860px);
@@ -2375,7 +2376,7 @@ kbd + kbd {
     grid-column: auto;
   }
   .panel:has(.result) h2,
-  .panel:has(> .secondary ~ .secondary ~ .secondary) h2 {
+  .panel:not(:has(.result, .landing, .tip)):has(> .secondary ~ .secondary ~ .secondary) h2 {
     font-size: 26px;
     margin: 2px 0 8px;
   }
@@ -2394,7 +2395,7 @@ kbd + kbd {
     font-size: 17px;
   }
   .panel:has(.result) button:not(.round),
-  .panel:has(> .secondary ~ .secondary ~ .secondary) button:not(.round) {
+  .panel:not(:has(.result, .landing, .tip)):has(> .secondary ~ .secondary ~ .secondary) button:not(.round) {
     height: 40px;
     margin-top: 8px;
     font-size: 15px;
@@ -2407,14 +2408,14 @@ kbd + kbd {
     max-height: 28dvh;
     overflow: auto;
   }
-  .panel:not(:has(.result, .landing)):has(> .secondary ~ .secondary ~ .secondary) {
+  .panel:not(:has(.result, .landing, .tip)):has(> .secondary ~ .secondary ~ .secondary) {
     width: min(94vw, 760px);
     padding: 12px 20px 16px;
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     column-gap: 10px;
   }
-  .panel:not(:has(.result, .landing)):has(> .secondary ~ .secondary ~ .secondary) > :not(.secondary) {
+  .panel:not(:has(.result, .landing, .tip)):has(> .secondary ~ .secondary ~ .secondary) > :not(.secondary) {
     grid-column: 1/-1;
   }
 }

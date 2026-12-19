@@ -773,10 +773,10 @@
   .music {
     gap: max(1.3em, 24px);
   }
-  :is(#skip, #mixer, #playSong, #timer, #replayMoments, .credit summary, .credit a) {
+  :is(#skip, #mixer, #playSong, #replayMoments, .credit summary, .credit a) {
     position: relative;
   }
-  :is(#skip, #mixer, #playSong, #timer, #replayMoments, .credit summary, .credit a)::after {
+  :is(#skip, #mixer, #playSong, #replayMoments, .credit summary, .credit a)::after {
     content: '';
     position: absolute;
     left: 50%;
