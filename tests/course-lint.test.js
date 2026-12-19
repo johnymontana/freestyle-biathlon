@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
-import { describe, lintCourse } from '../scripts/relate/course-lint.mjs'
+import { checkBranches, describe, lintCourse } from '../scripts/relate/course-lint.mjs'
 import { loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { lines, makeCourse } from '../src/geo.js'
 import { courseLattice, stationAt } from '../src/relate/lattice.js'
@@ -53,4 +53,19 @@ test('a gate whose cells cannot be reached from the gate before it fails the rea
   } finally {
     db.free()
   }
+})
+
+test('the branch rules flag too few risky forks, a gain out of band and a fall that pays', () => {
+  const lattice = {
+    meta: { id: 'toy', run: 99 },
+    glades: [{ i: 0, name: 'Toy', type: 'shortcut' }],
+  }
+  const times = (gain, loss, fork = 10) => [
+    { glade: lattice.glades[0], piste: fork + gain, fork, gain, loss },
+  ]
+  const rules = (t) => checkBranches(lattice, t).map((v) => v.rule)
+  assert.deepEqual(rules(times(2, 4)), ['branch-count'])
+  assert.deepEqual(rules(times(5, 6)), ['branch-count', 'branch-gain'])
+  assert.deepEqual(rules(times(3, 2)), ['branch-count', 'branch-fall'])
+  assert.deepEqual(rules(times(2, 4, Infinity)), ['branch-count', 'branch-rejoin'])
 })

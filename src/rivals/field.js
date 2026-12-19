@@ -1,5 +1,6 @@
 import { Heat, gap, human } from '../heat.js'
 import { lineup } from './personas.js'
+import { missPenalty } from '../race.js'
 
 // A Quick Run heat against AI rivals (#53): the rider count from the URL, the field, the
 // start line-up and the fast-forward after the player finishes. No DOM, three or audio.
@@ -31,7 +32,8 @@ function waiting(rider) {
 }
 
 // The player and n riders from the cast. The player's race is heat.player.race.
-export function startHeat(course, n, { seed, notify, cast } = {}) {
+// rules: the rules version (ADR 0036); the game races rules 1 until Race 1 ships.
+export function startHeat(course, n, { seed, notify, cast, rules = '1' } = {}) {
   const field = lineup(course, n, seed, cast)
   const heat = new Heat(
     course,
@@ -39,7 +41,7 @@ export function startHeat(course, n, { seed, notify, cast } = {}) {
       { id: PLAYER, name: 'You', drive: human },
       ...field.map((p) => ({ id: p.id, name: p.name, persona: p, drive: waiting })),
     ],
-    { seed, notify },
+    { seed, notify, rules },
   )
   for (const r of rivals(heat)) lineUp(heat, r)
   return heat
@@ -87,15 +89,16 @@ export function finishHeat(heat, slice = FINISH_LIMIT, limit = FINISH_LIMIT) {
   return heat.done || heat.overtime >= limit
 }
 
-// The win rule until #143 decides it: finish order wins a Race, and each miss holds the rider
-// for HOLD_PER_MISS seconds at the range exit. A heat rule: a solo Race is unchanged.
-export const HOLD_PER_MISS = 1.5
+// Finish order wins a Race, and each miss holds the rider for missPenalty seconds at the range
+// exit (ADR 0036). Rules 2 Races hold riders themselves; the game stays on rules 1 until Race 1
+// ships (ADR 0036), so a heat adds the same hold there. A solo Race is unchanged.
+export const HOLD_PER_MISS = missPenalty
 
 // Adds a rider's hold as it leaves a range, and tells the player about its own.
 function holdAtExit(heat, rider) {
   const race = rider.race
   const misses = race.targets.filter((hit) => !hit).length
-  if (!misses) return
+  if (!misses || race.ruleset.penalties) return
   const hold = misses * HOLD_PER_MISS
   race.clock += hold
   rider.held = (rider.held ?? 0) + hold

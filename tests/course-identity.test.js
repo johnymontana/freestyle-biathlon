@@ -22,6 +22,36 @@ const published = [
   ['mount-brown', 'mcdonald', true],
   ['rising-wolf', 'two', false],
 ]
+// Fork types per leg (#151). Changing one changes the race on that course, so it is pinned.
+const branches = {
+  'logan-pass': ['shortcut', 'air', 'safe'],
+  'hidden-lake': ['shortcut', 'safe', 'shortcut'],
+  'reynolds-creek': ['air', 'shortcut', 'safe'],
+  'many-glacier': ['shortcut', 'safe', 'air'],
+  'two-medicine': ['safe', 'air', 'shortcut'],
+  'bowman-lake': ['air', 'safe', 'shortcut'],
+  'lake-mcdonald': ['shortcut', 'air', 'safe'],
+  'piegan-shoulder': ['shortcut', 'safe', 'air'],
+  'numa-woods': ['air', 'shortcut', 'safe'],
+  'josephine-bowl': ['shortcut', 'air', 'safe'],
+  'garden-wall': ['air', 'shortcut', 'safe'],
+  'mount-brown': ['safe', 'shortcut', 'air'],
+  'rising-wolf': ['shortcut', 'safe', 'air'],
+}
+
+test('every course keeps its fork branches, with at least two risky ones', () => {
+  for (const [id] of published) {
+    const c = makeCourse(grid, id)
+    assert.deepEqual(
+      c.glades.map((g) => g.type),
+      branches[id],
+      id,
+    )
+    assert.ok(c.glades.filter((g) => g.type !== 'safe').length >= 2, id)
+  }
+  assert.throws(() => validateCourses([{ id: 'odd', run: 1, branches: ['ramp'] }]), /branches/)
+})
+
 const reordered = [{ id: 'new-course', run: 99 }, ...lines.toReversed()]
 
 test('published course links, old score slots and landscape seeds survive a new menu order', () => {

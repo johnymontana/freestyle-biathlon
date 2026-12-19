@@ -4,8 +4,13 @@ import * as heats from '../../src/relate/statements/heats.js'
 import { batches, buildDb } from './engine.mjs'
 import { HEATS_FORMAT } from './heat-runner.mjs'
 
-// The one place the keys of heats and runs are made.
-const heatKey = (h) => `${h.course}/${h.seed}`
+// The scripted player's level in a heat (#154), or null when only rivals race.
+const playerLevel = (h) => h.riders.find((r) => r.player)?.player ?? null
+// The one place the keys of heats and runs are made. A heat is keyed by its rules and start
+// (format 4), so heats of the same course and seed under other rules or starts never share keys,
+// and a heat with a scripted player by its level too, so it never shares keys with the rival-only heat.
+const heatKey = (h) =>
+  `${h.course}/r${h.rules}/${h.start}/${h.seed}` + (playerLevel(h) ? `/${playerLevel(h)}` : '')
 export const runKey = (h, rider) => `${heatKey(h)}/${rider}`
 
 // `engine` is what loadEngine() resolves to; `data` is the parsed heats file. Each event gets
@@ -14,9 +19,13 @@ export const runKey = (h, rider) => `${heatKey(h)}/${rider}`
 export function buildHeatGraph(engine, data) {
   if (data.format !== HEATS_FORMAT)
     throw new Error(`heats file format ${data.format}, expected ${HEATS_FORMAT}: rerun pnpm relate:heats`)
+  for (const h of data.heats)
+    if (h.rules === undefined || h.start === undefined)
+      throw new Error(`${h.course}/${h.seed}: a format ${HEATS_FORMAT} heat needs its rules and start`)
   const keyed = data.heats.map((h) => ({
     ...h,
     key: heatKey(h),
+    player: playerLevel(h),
     riders: h.riders.map((r) => ({ ...r, key: runKey(h, r.id) })),
   }))
   const events = keyed.flatMap((h) => {

@@ -280,6 +280,8 @@ export class ReplayTape {
   constructor(race, heat = null) {
     this.course = race.course
     this.items = race.items
+    // The rules version the race ran under (ADR 0036); playback reads only the recorded state.
+    this.rules = race.rules
     this.actors = [
       ...race.items.filter((i) => i.kind === 'animal').flatMap((i) => i.pack ?? [i]),
       ...race.flybys,
@@ -325,7 +327,8 @@ export class ReplayTape {
       prev?.ramp !== r.ramp ||
       !!prev?.air !== !!r.air ||
       prev?.air?.rot.at(-1) !== move ||
-      prev?.fired !== r.fired
+      prev?.fired !== r.fired ||
+      !!prev?.down !== !!r.down
     if (!force && !cut && t < this.nextSample) return
     this.nextSample = (Math.floor(t / frameTime) + 1) * frameTime
     const actors = []
@@ -336,6 +339,9 @@ export class ReplayTape {
     const frame = {
       t,
       ...capture(r, prev, t),
+      // Rules 2 wipeouts (#148): the cause and how long the rider has been down. Rules 1 tapes
+      // carry no field, so they stay as they were.
+      ...(r.ruleset.falls && { down: r.down ? { ...r.down } : null }),
       actors,
       collected: this.gems.reduce((mask, g, i) => (g.collected ? mask | (1 << i) : mask), 0),
       fired: r.fired,
@@ -527,6 +533,7 @@ export class ReplayTape {
     if (r.phase !== prev.phase && r.phase === 'range') add('range', 'Range ' + (r.next + 1), 0, 4)
     if (r.phase !== 'ski') return
     if (prev.phase !== 'ski') add('start', 'Leg ' + (r.next + 1), 0, 6)
+    if (r.down && !prev.down) add('fall', 'Wipeout', 1.2, 2.2)
     if (r.air) {
       if (move && prev.air?.rot.at(-1) !== move) {
         const last = this.moments.at(-1)
@@ -569,6 +576,7 @@ export class ReplayTape {
       contact,
       air,
       impact,
+      ...('down' in a && { down: a.down && { ...a.down, t: a.down.t + t - a.t } }),
       impacts: a.impacts,
       actors: readActors(a.actors, b.actors, f),
       collected: a.collected,
@@ -649,6 +657,7 @@ export function writeTape(tape) {
       nextBumps: tape.nextBumps,
       seed: tape.seed,
       riders: tape.riders,
+      rules: tape.rules,
       wildlife: wildlife(tape),
       moments: tape.moments,
       frames,
@@ -687,6 +696,10 @@ export function readTape(buffer, race) {
   const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 12, length)))
   if (header.course !== race.course.id) throw new Error(`Replay of ${header.course}, not ${race.course.id}`)
   const tape = new ReplayTape(race)
+  if (header.rules !== tape.rules)
+    throw new Error(
+      'Replay recorded under rules ' + header.rules + '; read it against a race on the same rules',
+    )
   if (JSON.stringify(wildlife(tape)) !== JSON.stringify(header.wildlife))
     throw new Error('Replay recorded with another wildlife roll; read it against a race with the same seed')
   let at = Math.ceil((12 + length) / 8) * 8

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { assertBudget, isWasmTrap, loadEngine, measure, rows, run } from '../scripts/relate/engine.mjs'
 import { makeCourse } from '../src/geo.js'
-import { courseLattice } from '../src/relate/lattice.js'
+import { CENTRE_LANE, courseLattice, PISTE } from '../src/relate/lattice.js'
 import * as catalog from '../src/relate/statements/mind.js'
 import { lineSteps } from '../src/relate/lines.js'
 import { TrappingDb, count, read } from './count.js'
@@ -318,7 +318,7 @@ test('every function resolves to null once the engine has failed', async () => {
 })
 
 test('plan steps mark the jumps a line takes and the station it forks into a glade', () => {
-  // The safe line on Rising Wolf takes jumps; no baked line there enters a glade.
+  // The safe line on Rising Wolf takes jumps.
   const safe = lineSteps(lattice, lines, 'safe')
   const jumps = lines.lines.safe.jumps.map((id) => Math.round(lattice.features[id].d / lines.step))
   assert.ok(jumps.length > 0)
@@ -326,10 +326,17 @@ test('plan steps mark the jumps a line takes and the station it forks into a gla
     safe.filter((s) => s.action === 'jump').map((s) => s.station),
     jumps.toSorted((a, b) => a - b),
   )
-  // A line that forks into the first glade, built from the fast line and the glade's cells.
+  // A line that forks into the first glade only, built from the fast line with its own forks
+  // (fork branches, #151) taken back to the piste's centre lane, and the glade's cells.
   const [glade] = lattice.glades
   const cells = lattice.cells.filter((c) => c.line === glade.i && c.lane === 9 + glade.i * 5 + 2)
   const line = structuredClone(lines.lines.fast)
+  line.glade.forEach((g, s) => {
+    if (g === PISTE) return
+    line.glade[s] = PISTE
+    line.lane[s] = CENTRE_LANE
+    line.x[s] = 0
+  })
   for (const c of cells) {
     line.lane[c.station] = c.lane
     line.glade[c.station] = glade.i

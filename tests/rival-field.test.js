@@ -2,6 +2,7 @@ import { rival } from '../src/rivals/policy.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { missPenalty } from '../src/race.js'
 import { makeCourse } from '../src/geo.js'
 import { human } from '../src/heat.js'
 import {
@@ -141,7 +142,15 @@ test('a miss holds a heat rider 1.5 s at the range exit, and a clean range adds 
   clean.player.race.targets = [true, true, true, true, true]
   clean.player.race.clock = 0
   updateHeat(clean, 1 / 60, new Set(), 0)
-  assert.equal(clean.player.held, undefined)
+  assert.equal(clean.player.held, undefined) // Under rules 2 the Race holds the rider itself, by the same amount, and the heat adds nothing.
+  assert.equal(HOLD_PER_MISS, missPenalty)
+  const two = startHeat(logan, 0, { seed: 6, rules: '2' })
+  Object.assign(two.player.race, { phase: 'range', targets: [true, true, true, false, false], clock: 0 })
+  updateHeat(two, 1 / 60, new Set(), 0)
+  assert.equal(two.player.race.phase, 'leaving')
+  assert.equal(two.player.held, undefined)
+  assert.ok(Math.abs(two.player.race.penalty - 2 * missPenalty) < 1e-9)
+  assert.ok(!two.events.some((e) => e.kind === 'hold'))
 })
 
 test('position, place calls and the results table follow the win rule', () => {

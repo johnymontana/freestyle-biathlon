@@ -75,7 +75,7 @@ export const loadTrees = statement(
 )
 export const loadGlades = statement(
   'loadGlades',
-  'UNWIND $glades AS g CREATE (:Glade {i: g.i, name: g.name, side: g.side, enter: g.enter, exit: g.exit})',
+  'UNWIND $glades AS g CREATE (:Glade {i: g.i, name: g.name, side: g.side, type: g.type, enter: g.enter, exit: g.exit})',
   'write',
   null,
 )
