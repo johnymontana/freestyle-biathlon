@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { makeCourse } from '../src/geo.js'
 import { Heat } from '../src/heat.js'
 import { entriesFromPersonas } from '../scripts/relate/heat-runner.mjs'
+import { rival } from '../src/rivals/policy.js'
+import { cast, lineup, validateCast } from '../src/rivals/personas.js'
 import { grid } from './grid.js'
 
 const dt = 1 / 60
@@ -82,4 +84,121 @@ test('heats.mjs writes byte-identical output for one course and seed', () => {
   const a = write('a.json')
   assert.deepEqual(a, write('b.json'))
   assert.equal(JSON.parse(a).heats.length, 1)
+})
+
+// The tuned rival policy (#52): the whole cast, 50 seeds on each of Logan Pass and Rising Wolf.
+const castHeats = (() => {
+  let done = null
+  return () => {
+    if (done) return done
+    done = []
+    for (const id of ['logan-pass', 'rising-wolf']) {
+      const course = makeCourse(grid, id)
+      const lines = JSON.parse(readFileSync(new URL(`../src/assets/lines/${id}.json`, import.meta.url)))
+      for (let seed = 1; seed <= 50; seed++) {
+        let calls = 0
+        let spent = 0
+        const timed = (drive) => (rider, heat, dt) => {
+          const start = performance.now()
+          drive(rider, heat, dt)
+          spent += performance.now() - start
+          calls++
+        }
+        const field = cast.map((p) => ({ id: p.id, name: p.name, persona: p, drive: timed(rival(p, lines)) }))
+        const heat = run(new Heat(course, field, { seed }))
+        done.push({ id, seed, heat, micros: (spent * 1000) / calls })
+      }
+    }
+    return done
+  }
+})()
+const byId = (heat, id) => heat.riders.find((r) => r.id === id)
+const role = (name) => cast.filter((p) => p.role === name).map((p) => p.id)
+
+test('every rival finishes every heat of the cast', () => {
+  for (const { id, seed, heat } of castHeats())
+    for (const r of heat.riders) assert.ok(r.finishedAt !== null, `${id} seed ${seed} ${r.id}`)
+})
+
+test('the cast clears 9 to 14 of 15 gates and hits 5 to 9.5 of 10 targets on average', () => {
+  const riders = castHeats().flatMap(({ heat }) => heat.riders)
+  const mean = (f) => riders.reduce((s, r) => s + r.race[f], 0) / riders.length
+  assert.ok(mean('gates') >= 9 && mean('gates') <= 14, `gates ${mean('gates').toFixed(2)}`)
+  assert.ok(mean('hits') >= 5 && mean('hits') <= 9.5, `hits ${mean('hits').toFixed(2)}`)
+})
+
+test('each expert beats each novice in at least 90% of heats', () => {
+  const heats = castHeats()
+  for (const e of role('expert'))
+    for (const n of role('novice')) {
+      const wins = heats.filter(({ heat }) => byId(heat, e).finishedAt < byId(heat, n).finishedAt).length
+      assert.ok(wins >= 0.9 * heats.length, `${e} beat ${n} in ${wins} of ${heats.length}`)
+    }
+})
+
+test('the showman lands more tricks than the cautious rider; the sharpshooter outshoots the bold rider', () => {
+  const total = (id, f) => castHeats().reduce((s, { heat }) => s + byId(heat, id).race[f], 0)
+  const [showman, cautious, sharpshooter, bold] = ['showman', 'cautious', 'sharpshooter', 'bold'].map(
+    (r) => role(r)[0],
+  )
+  assert.ok(total(showman, 'tricks') > total(cautious, 'tricks'))
+  assert.ok(total(sharpshooter, 'hits') > total(bold, 'hits'))
+})
+
+test('one rival drive call takes under 5 µs on average', () => {
+  const heats = castHeats()
+  const mean = heats.reduce((s, h) => s + h.micros, 0) / heats.length
+  assert.ok(mean < 5, `${mean.toFixed(2)} µs`)
+})
+
+test('the rival policy never calls Math.random and repeats a heat from its seed', () => {
+  const course = makeCourse(grid, 'rising-wolf')
+  const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/rising-wolf.json', import.meta.url)))
+  const heat = () =>
+    run(
+      new Heat(
+        course,
+        cast.slice(0, 6).map((p) => ({ id: p.id, name: p.name, persona: p, drive: rival(p, lines) })),
+        { seed: 4 },
+      ),
+    )
+  const real = Math.random
+  Math.random = () => {
+    throw new Error('Math.random called')
+  }
+  try {
+    const a = heat()
+    const b = heat()
+    assert.deepEqual(a.events, b.events)
+  } finally {
+    Math.random = real
+  }
+})
+
+test('the cast validates, and its ids are permanent', () => {
+  validateCast(cast)
+  assert.equal(cast.length, 12)
+  // Renaming or reusing an id breaks saved data: this list only ever grows.
+  assert.deepEqual(
+    cast.map((p) => p.id),
+    Array.from({ length: 12 }, (_, i) => 'rider-' + String(i + 1).padStart(2, '0')),
+  )
+  assert.equal(cast.filter((p) => p.skill >= 0.9).length, 2)
+  assert.equal(cast.filter((p) => p.skill <= 0.5).length, 2)
+  for (const r of ['sharpshooter', 'showman', 'bold', 'cautious']) assert.equal(role(r).length, 1, r)
+  const dup = [...cast, { ...cast[3], name: 'Someone Else' }]
+  assert.throws(() => validateCast(dup), /duplicate rider ID: rider-04/)
+  assert.throws(() => validateCast([{ ...cast[0], mistake: undefined }]), /Invalid mistake/)
+  assert.throws(() => validateCast([{ ...cast[0], id: 'Rider 1' }]), /Invalid or duplicate rider ID/)
+})
+
+test('lineup draws n distinct riders, repeatably for a course and seed', () => {
+  const course = makeCourse(grid, 'logan-pass')
+  const a = lineup(course, 5, 7)
+  assert.equal(a.length, 5)
+  assert.equal(new Set(a.map((p) => p.id)).size, 5)
+  assert.deepEqual(lineup(course, 5, 7), a)
+  assert.notDeepEqual(lineup(course, 5, 8), a)
+  assert.equal(lineup(course, 40, 1).length, 12)
+  assert.deepEqual(lineup(course, 0, 1), [])
 })
