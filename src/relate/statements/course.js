@@ -84,7 +84,7 @@ export const loadGlades = statement(
 export const linkFeatures = statement(
   'linkFeatures',
   `MATCH (f:Feature)
-   MATCH (c:Cell) WHERE c.station = toInteger(round(f.d / 10.0)) AND c.line = f.line
+   MATCH (c:Cell) WHERE c.station = toInteger(round(f.d / toFloat($step))) AND c.line = f.line
    WITH f, c ORDER BY abs(c.x - f.ax)
    WITH f, head(collect(c)) AS c
    CREATE (f)-[:ON]->(c)`,
@@ -156,7 +156,7 @@ export const lintGateReach = statement(
    WITH k, a, from, b ORDER BY b.d
    WITH k, a, from, head(collect(b)) AS b
    WHERE NOT EXISTS {
-     MATCH (to:Cell) WHERE to.station = toInteger(round(b.d / 10.0)) AND to.line = b.line
+     MATCH (to:Cell) WHERE to.station = toInteger(round(b.d / toFloat($step))) AND to.line = b.line
        AND abs(to.x - b.ax) <= b.width
      CALL apoc.algo.dijkstra(from, to, 'GLIDE>', 'fast') YIELD path
      RETURN path
@@ -192,7 +192,7 @@ export const lintForkPassable = statement(
   'lintForkPassable',
   `MATCH (k:Course)
    MATCH (g:Glade)
-   WITH k, g, toInteger(ceil(g.enter / 10.0)) AS first, toInteger(floor(g.exit / 10.0)) AS last
+   WITH k, g, toInteger(ceil(g.enter / toFloat($step))) AS first, toInteger(floor(g.exit / toFloat($step))) AS last
    WHERE NOT EXISTS {
      MATCH (p:Cell)-[:GLIDE]->(e:Cell) WHERE p.line = -1 AND e.line = g.i AND e.station = first
      MATCH (x:Cell)-[:GLIDE]->(q:Cell) WHERE q.line = -1 AND x.line = g.i AND x.station = last

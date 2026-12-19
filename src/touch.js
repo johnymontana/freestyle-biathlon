@@ -1,4 +1,4 @@
-import { landingWindow } from './freestyle.js'
+import { stompWindow } from './freestyle.js'
 import { assist, bank, axis, stick, swipe } from './controls.js'
 
 const $ = (id) => document.getElementById(id)
@@ -111,7 +111,7 @@ export function createTouch(keys, options, aim, actions) {
       leap = { id: e.pointerId, x: e.clientX, y: e.clientY, air, button: surface === jump }
       // Nothing else can fit once the landing window opens. Accept the
       // press immediately so a long tap doesn't miss the end of the flight.
-      if (air && leap.button && air.rot.length && air.duration - air.t <= landingWindow) {
+      if (air && leap.button && air.rot.length && air.duration - air.t <= stompWindow) {
         actions.jump()
         leap.landed = true
       }
