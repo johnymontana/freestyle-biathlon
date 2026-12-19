@@ -6,39 +6,21 @@
 // review's ?clones patch. Lower-detail rivals (#54, #171) can replace them here.
 import { Phases, phaseNames, rendererCounts, summarise } from './performance.js'
 import { benchHeat, calibrate, fastForward, FRAME, stepHeat } from './frame-trial-heat.js'
-import { natureLoader } from './nature.js'
 import { skier } from './rider.js'
+import { figureAssets, skierCopy } from './scene-assets.js'
 import { locate, track } from './world.js'
-import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import skierUrl from './assets/models/skier.glb?url'
 
 export { benchOptions } from './frame-trial-heat.js'
 // Rivals further than this from the camera rider are hidden, as the markers in #53 are.
 const FAR = 400
 
-// The skier GLB, parsed once for every heat the page runs.
-let parsed = null
-
-// One full-detail skier per rival, each with its own copy of the materials. World.dispose
+// One full-detail skier per rival, each with its own bones and materials. World.dispose
 // releases them with the rest of the scene.
 async function rivalViews(world, count, shadows) {
   if (!count) return []
-  parsed ??= natureLoader()
-    .loadAsync(skierUrl)
-    .catch((error) => {
-      parsed = null
-      throw error
-    })
-  const [gltf, sky] = await Promise.all([parsed, world.skyMap])
+  const [figures, sky] = await Promise.all([figureAssets(), world.skyMap])
   return Array.from({ length: count }, () => {
-    const scene = clone(gltf.scene)
-    const copies = new Map()
-    scene.traverse((obj) => {
-      if (!obj.isMesh) return
-      if (!copies.has(obj.material)) copies.set(obj.material, obj.material.clone())
-      obj.material = copies.get(obj.material)
-    })
-    const view = skier(sky, scene)
+    const view = skier(sky, skierCopy(figures.skier))
     if (!shadows) view.root.traverse((obj) => (obj.castShadow = false))
     world.raceObjects.add(view.root)
     return view

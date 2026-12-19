@@ -1,6 +1,5 @@
 import { releaseObjects } from './scene.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
-import skierUrl from './assets/models/skier.glb?url'
 import { materials, stoneMaterial, snowMaterial, contactMap } from './materials.js'
 import { landscape } from './mountains.js'
 import { sunVector, applyWeather } from './atmosphere.js'
@@ -11,7 +10,7 @@ import { cover } from './terrain.js'
 import * as T from 'three'
 import { canvasMap, snowPoint } from './canvas-map.js'
 import divide from './assets/art/divide.webp'
-import { artTexture, forestAssets } from './scene-assets.js'
+import { artTexture, figureAssets, forestAssets, skierCopy } from './scene-assets.js'
 import { forest } from './forest.js'
 import { canopyMask, forestGap, randomFrom } from './botany.js'
 import { frameReplay } from './replay-camera.js'
@@ -19,8 +18,6 @@ import { skier } from './rider.js'
 import { rampRise } from './freestyle.js'
 import { ledge, nearCrag, poseClimber } from './outcrops.js'
 import { demonstration, showBehavior } from './wildlife-view.js'
-import { natureLoader, wildlifeLibrary } from './nature.js'
-import wildlifeUrl from './assets/models/wildlife.glb?url'
 import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
 import { targetX } from './race.js'
@@ -1026,13 +1023,11 @@ export class World {
   async load(race) {
     this.dispose()
     const request = (this.request = new AbortController())
-    const loader = natureLoader()
-    const [sky, trees, assets, model, animals] = await Promise.all([
+    const [sky, trees, assets, figures] = await Promise.all([
       (this.skyMap ??= artTexture(divide)),
       forestAssets(),
       materials(race.course, this.quality, request.signal),
-      loader.loadAsync(skierUrl),
-      loader.loadAsync(wildlifeUrl),
+      figureAssets(),
     ])
     if (request.signal.aborted) {
       assets.release()
@@ -1058,7 +1053,7 @@ export class World {
     rim.position.set(-10, 5, 7)
     this.rim = rim
     scene.add(rim)
-    this.player = skier(sky, model.scene)
+    this.player = skier(sky, skierCopy(figures.skier))
     const raceObjects = (this.raceObjects = new T.Group())
     raceObjects.add(this.player.root)
     scene.add(raceObjects)
@@ -1084,7 +1079,7 @@ export class World {
     this.detail = terrain.detail
     this.contact = terrain.contact
     this.woodland = terrain.woodland
-    this.wildlife = wildlifeLibrary(animals.scene)
+    this.wildlife = figures.wildlife
     this.props = props(raceObjects, race, this.contact, assets, this.wildlife)
     this.powder = powder(raceObjects, this.player)
     this.stands = scene.children.filter((m) => m.userData.stand)

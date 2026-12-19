@@ -62,19 +62,25 @@ async function open(url, { blockNetwork = false } = {}) {
   if (blockNetwork) await context.route(/^https?:/, (route) => route.abort())
   const page = await context.newPage()
   const errors = []
+  const requests = []
+  page.on('request', (request) => requests.push(request.url()))
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
   await page.goto(url)
-  return { page, errors, close: () => context.close() }
+  return { page, errors, requests, close: () => context.close() }
 }
 
 async function soak(url, options) {
-  const { page, errors, close } = await open(url, options)
+  const { page, errors, requests, close } = await open(url, options)
   try {
     await page.waitForFunction(() => window.benchReport, null, { timeout: WAIT, polling: 1000 })
     const report = await page.evaluate(() => window.benchReport)
     assert.equal(report.error, undefined, report.error)
     assert.equal(report.soak.length, 10)
+    // Every heat loads the course again, but the skier and wildlife are parsed once a page.
+    if (url.startsWith('http'))
+      for (const model of ['skier', 'wildlife'])
+        assert.equal(requests.filter((u) => new RegExp(`/${model}-[\\w-]+\\.glb$`).test(u)).length, 1, model)
     const series = (key) => report.soak.map((s) => s[key])
     // Geometries and textures repeat exactly from heat to heat: none may be left over.
     for (const key of ['geometries', 'textures']) {
