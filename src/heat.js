@@ -54,9 +54,17 @@ function riderSeed(seed, id) {
 // Several Race instances stepped together on one course. Race keeps scoring,
 // phases and timing; the heat adds a shared clock, the start, events, splits and passes.
 // start is { type: 'mass' }, { type: 'pursuit', delays: { [id]: seconds } } or
-// { type: 'interval', gap: seconds }. Under rules 2 riders also start in lanes across the piste.
+// { type: 'interval', gap: seconds }. Under rules 2 riders also start and shoot in lanes across
+// the piste. format is 'race' (finish order, misses held at the range exit) or 'showoff'
+// (score, no miss penalty), as ADR 0036 defines.
 export class Heat {
-  constructor(course, entries, { seed = 1, notify = () => {}, rules = '1', start = { type: 'mass' } } = {}) {
+  constructor(
+    course,
+    entries,
+    { seed = 1, notify = () => {}, rules = '1', start = { type: 'mass' }, format = 'race' } = {},
+  ) {
+    if (!['race', 'showoff'].includes(format)) throw new Error(`unknown format ${format}`)
+    this.format = format
     this.course = course
     // The rules version (ADR 0036) every rider's Race runs under; golden heats and tapes record it.
     this.rules = rules
@@ -81,6 +89,7 @@ export class Heat {
       // The same seed gives every rider the same wildlife roll.
       rider.race = new Race(course, (msg, sound) => this.heard(rider, msg, sound), randomFrom(seed), {
         rules,
+        penalty: format === 'showoff' ? 0 : undefined,
       })
       return rider
     })
@@ -94,7 +103,7 @@ export class Heat {
     if (!['mass', 'pursuit', 'interval'].includes(type)) throw new Error(`unknown start ${type}`)
     const offsets = Number(this.rules) >= 2 ? lanes(this.riders.length, seed) : null
     this.riders.forEach((r, i) => {
-      if (offsets) r.race.x = r.lane = offsets[i]
+      if (offsets) r.race.x = r.race.rangeLane = r.lane = offsets[i]
       r.start =
         type === 'pursuit'
           ? Math.min(pursuitCap, this.start.delays[r.id] ?? 0)
@@ -135,6 +144,10 @@ export class Heat {
     if (this.done) return
     // The clock starts with the Go signal, which every rider hears together.
     if (this.riders.some((r) => r.race.phase !== 'count')) this.clock += dt
+    for (const r of this.riders) {
+      r.shots = r.race.fired
+      r.hitsAt = r.race.hits
+    }
     for (const r of this.riders) if (r.drive) r.drive(r, this, dt)
     for (const r of this.riders) {
       const { race } = r
@@ -142,11 +155,20 @@ export class Heat {
       if (r.drive) race.update(dt, r.input.keys, r.input.steer)
       else race.update(dt, keys, steer)
       if (race.d !== from) r.reachedAt = this.clock
+      if (race.fired > r.shots && Number(this.rules) >= 2) this.shot(r)
       if (race.phase === 'done') r.finishedAt ??= this.clock
       while ((r.splits.length + 1) * splitEvery <= race.d) this.split(r, (r.splits.length + 1) * splitEvery)
     }
     this.passes()
     if (this.done) for (const mark of this.marks.values()) rank(mark)
+  }
+  // A shot at a range (#149): hit tells whether a target fell, range which range (0 or 1).
+  // Logged under rules 2 only, so rules 1 golden heats keep their event counts.
+  shot(rider) {
+    const { race } = rider
+    const hit = race.hits > rider.hitsAt
+    const range = race.phase === 'range' ? race.next : race.next - 1
+    this.log(rider, 'shot', hit ? 'Hit' : 'Miss', { hit, range })
   }
   // mark is the split distance in metres; d is where the rider was when it crossed.
   split(rider, mark) {
@@ -180,6 +202,12 @@ export class Heat {
   // Riders level on distance, at a range or the finish, rank by when they got there. In an interval
   // start every finisher ranks by net time, ahead of anyone still out.
   standings() {
+    if (this.format === 'showoff') {
+      const score = (r) => (r.finishedAt === null ? -Infinity : r.race.score)
+      return this.riders.toSorted(
+        (a, b) => score(b) - score(a) || a.finishedAt - b.finishedAt || b.race.d - a.race.d,
+      )
+    }
     if (this.start.type === 'interval') {
       const net = (r) => this.netTime(r) ?? Infinity
       return this.riders.toSorted(

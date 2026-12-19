@@ -43,8 +43,15 @@ export const wipeout = {
   unsteady: 0.35,
 }
 
+// Seconds held at the range exit for each target left standing (#149, ADR 0036). A start value.
+export const missPenalty = 1.5
+// The exit hold every rider has, penalty or not.
+const exitHold = 1.65
+
 export class Race {
-  constructor(course, notify = () => {}, random = Math.random, { rules = '1' } = {}) {
+  // rules: the rules version. penalty: seconds held per missed target under rules 2, 0 for
+  // Show Off. rangeLane: the offset across the piste the rider shoots from, under rules 2.
+  constructor(course, notify = () => {}, random = Math.random, { rules = '1', penalty = missPenalty } = {}) {
     if (!RULES.includes(rules)) throw new Error(`unknown race rules ${rules}`)
     Object.assign(this, {
       course,
@@ -108,6 +115,11 @@ export class Race {
       this.protect = 0
       this.balance = 1
       this.falls = 0
+      this.missPenalty = penalty
+      this.rangeLane = 0
+      // Seconds of penalty at the current range exit and in the whole race.
+      this.penalty = 0
+      this.penalties = 0
     }
   }
   get wipeouts() {
@@ -297,6 +309,8 @@ export class Race {
     this.phase = 'range'
     this.speed = this.x = this.v = this.rush = this.boostFlash = 0
     this.air = this.line = null
+    // Rules 2: each rider shoots from its own lane (#149).
+    if (this.wipeouts) this.x = this.rangeLane
     if (this.wipeouts) {
       this.down = null
       this.protect = 0
@@ -331,8 +345,14 @@ export class Race {
   }
   clearRange() {
     this.phase = 'leaving'
-    this.clock = 1.65
+    this.clock = exitHold
     const h = this.targets.filter(Boolean).length
+    // Rules 2: each target still standing holds the rider at the exit (ADR 0036).
+    if (this.wipeouts) {
+      this.penalty = (5 - h) * this.missPenalty
+      this.penalties += this.penalty
+      this.clock += this.penalty
+    }
     this.add(h === 5 ? 750 : 0, h === 5 ? 'Clean sweep' : h + ' / 5 targets', h === 5 ? 'sweep' : 'exit')
     this.next++
   }
@@ -352,6 +372,7 @@ export class Race {
       if (this.clock <= 0) {
         this.phase = 'ski'
         this.speed = 12
+        if (this.wipeouts) this.penalty = 0
       }
       return
     }
@@ -443,7 +464,9 @@ export class Race {
       this.warning =
         (this.next === 2 ? 'Finish' : 'Range 0' + (this.next + 1)) + ' · ' + Math.ceil(stop - this.d) + ' m'
       if (this.next < 2 && stop - this.d < 28 && !this.air) {
-        this.x *= 1 - dt * 3.6
+        // Rules 2 steers into the rider's range lane, rules 1 to the centre.
+        if (this.wipeouts) this.x += (this.rangeLane - this.x) * dt * 3.6
+        else this.x *= 1 - dt * 3.6
         this.speed = Math.min(this.speed, 5 + (stop - this.d) * 0.82)
       }
     }

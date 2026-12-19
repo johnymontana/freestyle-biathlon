@@ -47,7 +47,7 @@ export const loadEvents = statement(
   `UNWIND $events AS ev
    MATCH (r:Run) WHERE r.key = ev.run
    CREATE (:Event {t: ev.t, d: ev.d, x: ev.x, kind: ev.kind, msg: ev.msg, score: ev.score,
-     speed: ev.speed, station: toInteger(ev.d / 10)})-[:BY]->(r)`,
+     speed: ev.speed, station: toInteger(ev.d / 10), hit: ev.hit, range: ev.range})-[:BY]->(r)`,
   'write',
   null,
 )
@@ -149,6 +149,19 @@ export const playerResults = statement(
   5,
 )
 
+// Shots at each range (#149), from the shot events of rules 2 heats: shots, misses and the
+// share of shots that missed, per course and range. Rules 1 heats log no shot events.
+export const shots = statement(
+  'heats.shots',
+  `MATCH (e:Event)-[:BY]->(:Run)-[:IN]->(h:Heat) WHERE e.kind = 'shot'
+   WITH h.course AS course, e.range + 1 AS range, count(e) AS shots,
+     sum(CASE WHEN e.hit THEN 0 ELSE 1 END) AS misses
+   RETURN course, range, shots, misses, round(1000.0 * misses / shots) / 1000 AS missRate
+   ORDER BY course, range`,
+  'read',
+  5,
+)
+
 // The report statements in print order; strikeStations needs $course.
 export const reports = [
   byRiskAppetite,
@@ -159,4 +172,5 @@ export const reports = [
   hitsByAccuracy,
   quality,
   playerResults,
+  shots,
 ]

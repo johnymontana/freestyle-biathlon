@@ -39,6 +39,13 @@ const rider = (h, i) => ({
 })
 const event = (rider, kind, d, msg = '') => ({ t: d / 10, rider, kind, d, x: 0, score: 0, speed: 20, msg })
 const strikes = (rider, ...ds) => ds.map((d) => event(rider, 'miss', d, TREE_STRIKE))
+// Shots at range index range: hits then misses.
+const shots = (rider, range, hits, misses) =>
+  [...Array(hits).fill(true), ...Array(misses).fill(false)].map((hit) => ({
+    ...event(rider, 'shot', 600 + range * 600, hit ? 'Hit' : 'Miss'),
+    hit,
+    range,
+  }))
 const passes = (n) =>
   Array.from({ length: n }, (_, i) => ({ ...event('r' + (i + 1), 'overtake', 300 + i), passed: 'r8' }))
 // 100 filler events per rider keep the fixture above 1,500 events.
@@ -78,7 +85,12 @@ const data = {
       ...strikes('r2', 2312, 2315),
       ...strikes('r3', 2010),
     ]),
-    heat('beta', '4.00', 1, [...passes(4), ...strikes('r1', 50)]),
+    heat('beta', '4.00', 1, [
+      ...passes(4),
+      ...strikes('r1', 50),
+      ...shots('r1', 0, 4, 1),
+      ...shots('r2', 1, 5, 3),
+    ]),
   ],
 }
 const db = buildHeatGraph(engine, data)
@@ -360,6 +372,13 @@ test('the seeded field is the same for a course and seed', () => {
   const persona = (e) => e.map((x) => x.persona)
   assert.deepEqual(persona(fieldFor(1, 3, 4)), persona(fieldFor(1, 3, 4)))
   assert.notDeepEqual(persona(fieldFor(1, 3, 4)), persona(fieldFor(1, 4, 4)))
+})
+
+test('shots per range count misses from shot events only', () => {
+  assert.deepEqual(rows(db, heats.shots), [
+    { course: 'beta', range: 1, shots: 5, misses: 1, missRate: 0.2 },
+    { course: 'beta', range: 2, shots: 8, misses: 3, missRate: 0.375 },
+  ])
 })
 
 test('every report takes under its budget on the 1,500-event fixture', () => {

@@ -30,6 +30,7 @@ Options go after `--`: `--heats <file>` reads another heats file, `--course <id>
 | `heats.hitsByAccuracy`      | Mean hits and bullseyes per run for low (under 0.55), medium (under 0.75) and high accuracy riders.                                                                                |
 | `heats.quality`             | The race-quality measures below, averaged per course and field size.                                                                                                               |
 | `heats.playerResults`       | Win rate, mean place and share of ski time within 30 m of a rival for each scripted player level, by course.                                                                       |
+| `heats.shots`               | Shots, misses and miss rate per course and range, from the `shot` events that heats under rules 2 log (#149). Rules 1 heats log none.                                              |
 
 ## Race quality
 

@@ -211,7 +211,19 @@ test('rules 2 riders start in lanes at least 2 m apart, drawn from the heat seed
 test('a rules 2 mass start differs from rules 1 only by lanes', () => {
   const one = new Heat(logan, field(4), { seed: 4 })
   const two = new Heat(logan, field(4), { seed: 4, rules: '2' })
-  const strip = ({ x, rules, down, protect, balance, falls, ...rest }) => rest
+  const strip = ({
+    x,
+    rules,
+    down,
+    protect,
+    balance,
+    falls,
+    missPenalty,
+    rangeLane,
+    penalty,
+    penalties,
+    ...rest
+  }) => rest
   for (const [i, r] of one.riders.entries())
     assert.deepEqual(strip(state(r.race)), strip(state(two.riders[i].race)))
   assert.ok(two.riders.every((r) => r.start === 0))
@@ -261,4 +273,64 @@ test('a pursuit heat of four on Logan Pass finishes within 1.5 s first to second
     gap += watch.result(heat).firstToSecond
   }
   assert.ok(gap / 30 < 1.5, `${(gap / 30).toFixed(2)} s`)
+})
+
+// The range in a heat (#149).
+test('a clean shooter who enters level with a rider missing twice leaves 3 s ahead', () => {
+  // Both riders get five rounds and fire them on the same clock; misses picks which shots miss.
+  const shooter = (misses) => (rider) => {
+    hold(rider)
+    const { race } = rider
+    if (race.phase !== 'range' || race.cooldown > 0) return
+    if (race.ammo === 8) race.ammo = 5
+    const k = 5 - race.ammo
+    race.shoot(misses.includes(k) ? -1 : race.targets.indexOf(false))
+  }
+  const entries = [
+    { id: 'clean', name: 'Clean', persona: persona(0), drive: shooter([]) },
+    { id: 'two', name: 'Two misses', persona: persona(1), drive: shooter([1, 3]) },
+  ]
+  const heat = new Heat(logan, entries, { seed: 3, rules: '2' })
+  const [clean, two] = heat.riders
+  // Enter level: put both at the same spot just before the first range.
+  while (clean.race.phase !== 'ski' || two.race.phase !== 'ski') heat.update(dt, new Set(), 0)
+  for (const r of heat.riders) Object.assign(r.race, { d: logan.ranges[0] - 1, speed: 10 })
+  const left = {}
+  while (Object.keys(left).length < 2) {
+    heat.update(dt, new Set(), 0)
+    for (const r of heat.riders) if (r.race.next === 1 && r.race.phase === 'ski') left[r.id] ??= heat.clock
+  }
+  assert.equal(clean.race.penalties, 0)
+  assert.equal(two.race.penalties, 3)
+  assert.ok(Math.abs(left.two - left.clean - 3) <= 0.2, `${(left.two - left.clean).toFixed(2)} s`)
+  // Shots are logged with hit or miss and the range.
+  const shots = heat.events.filter((e) => e.kind === 'shot')
+  assert.deepEqual(
+    ['clean', 'two'].map((id) => shots.filter((e) => e.rider === id && !e.hit).length),
+    [0, 2],
+  )
+  assert.ok(shots.every((e) => e.range === 0))
+})
+
+test('rules 2 riders shoot side by side in their lanes; rules 1 riders share the centre', () => {
+  const atRange = (rules) => {
+    const heat = new Heat(logan, field(4, centreLine), { seed: 8, rules })
+    while (!heat.riders.every((r) => r.race.phase === 'range')) heat.update(dt, new Set(), 0)
+    return heat.riders.map((r) => r.race.x)
+  }
+  const xs = atRange('2').toSorted((a, b) => a - b)
+  for (let i = 1; i < xs.length; i++) assert.ok(xs[i] - xs[i - 1] >= 2, String(xs))
+  assert.deepEqual(atRange('1'), [0, 0, 0, 0])
+  assert.equal(new Heat(logan, field(2)).events.filter((e) => e.kind === 'shot').length, 0)
+})
+
+test('Show Off has no miss penalty and ranks finishers by score', () => {
+  const heat = run(new Heat(logan, field(4), { seed: 6, rules: '2', format: 'showoff' }))
+  assert.ok(heat.riders.every((r) => r.race.missPenalty === 0 && r.race.penalties === 0))
+  const scores = heat.standings().map((r) => r.race.score)
+  assert.deepEqual(
+    scores,
+    scores.toSorted((a, b) => b - a),
+  )
+  assert.throws(() => new Heat(logan, field(2), { format: 'golf' }), /unknown format/)
 })
