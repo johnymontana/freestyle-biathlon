@@ -133,6 +133,14 @@ export class Heat {
   }
 }
 
+// Seconds a is behind b (negative when ahead) at the latest 50 m mark both riders have passed,
+// or null before their first common mark. A rider stopped in a range keeps the gap from its
+// last mark until it moves on.
+export function gap(a, b) {
+  const k = Math.min(a.splits.length, b.splits.length) - 1
+  return k < 0 ? null : a.splits[k].t - b.splits[k].t
+}
+
 // Positions at a mark follow arrival time, then the distance already covered.
 function rank(splits) {
   splits.toSorted((a, b) => a.t - b.t || b.d - a.d).forEach((s, i) => (s.pos = i + 1))

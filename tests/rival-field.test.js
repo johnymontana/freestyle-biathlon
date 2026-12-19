@@ -3,11 +3,17 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { makeCourse } from '../src/geo.js'
+import { human } from '../src/heat.js'
 import {
   FINISH_LIMIT,
   MAX_RIVALS,
   PLAYER,
+  HOLD_PER_MISS,
   armHeat,
+  ordinal,
+  placeCall,
+  position,
+  results,
   finishHeat,
   heatSeed,
   rivalCount,
@@ -95,4 +101,87 @@ test('finishHeat stops after FINISH_LIMIT seconds of race time', () => {
   assert.equal(heat.done, false)
   assert.ok(Math.abs(heat.clock - FINISH_LIMIT) < 0.1, String(heat.clock))
   assert.equal(finishHeat(heat, 2), true)
+})
+
+test('a miss holds a heat rider 1.5 s at the range exit, and a clean range adds no hold', () => {
+  const heat = startHeat(logan, 1, { seed: 6 })
+  const [r] = rivals(heat)
+  const p = heat.player
+  for (const rider of [p, r]) {
+    rider.race.phase = 'range'
+    rider.race.targets = [true, true, true, false, false]
+    rider.race.clock = 0
+  }
+  r.drive = () => {}
+  const heard = []
+  heat.notify = (msg) => heard.push(msg)
+  updateHeat(heat, 1 / 60, new Set(), 0)
+  for (const rider of [p, r]) {
+    assert.equal(rider.race.phase, 'leaving')
+    assert.ok(
+      Math.abs(rider.race.clock - (1.65 + 2 * HOLD_PER_MISS - 1 / 60)) < 0.02,
+      String(rider.race.clock),
+    )
+    assert.equal(rider.held, 3)
+  }
+  assert.deepEqual(
+    heard.filter((m) => m.startsWith('Hold')),
+    ['Hold +3.0 s'],
+  )
+  // A clean range adds nothing.
+  const clean = startHeat(logan, 1, { seed: 6 })
+  clean.player.race.phase = 'range'
+  clean.player.race.targets = [true, true, true, true, true]
+  clean.player.race.clock = 0
+  updateHeat(clean, 1 / 60, new Set(), 0)
+  assert.equal(clean.player.held, undefined)
+})
+
+test('position, place calls and the results table follow the win rule', () => {
+  const heat = startHeat(logan, 3, { seed: 2 })
+  armHeat(heat, baked('logan-pass'), rival)
+  const none = new Set()
+  for (let t = 0; t < 30; t += 1 / 60) updateHeat(heat, 1 / 60, none, 0)
+  const order = heat.standings()
+  const at = position(heat)
+  assert.equal(at.of, 4)
+  assert.equal(at.place, order.indexOf(heat.player) + 1)
+  // The player only stood still, so it is last with a gap to the rider ahead and none behind.
+  assert.equal(at.place, 4)
+  assert.equal(at.behind, null)
+  assert.ok(at.ahead == null || at.ahead > 0)
+  assert.equal(placeCall(0, 3), null)
+  assert.equal(placeCall(3, 3), null)
+  assert.equal(placeCall(4, 2), 'Up to 2nd')
+  assert.equal(placeCall(1, 4), 'Down to 4th')
+  assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 23].map(ordinal), [
+    '1st',
+    '2nd',
+    '3rd',
+    '4th',
+    '11th',
+    '12th',
+    '13th',
+    '21st',
+    '22nd',
+    '23rd',
+  ])
+  // Run the field home: finished riders rank by finish time, holds included, gaps from the winner.
+  heat.player.drive = human
+  while (!heat.done && heat.clock < 400) updateHeat(heat, 1 / 60, new Set(['ArrowUp']), 0)
+  const table = results(heat)
+  assert.equal(table.length, 4)
+  assert.deepEqual(
+    table.map((r) => r.place),
+    [1, 2, 3, 4],
+  )
+  const finished = table.filter((r) => r.finished)
+  for (let i = 1; i < finished.length; i++) assert.ok(finished[i].time >= finished[i - 1].time)
+  assert.equal(finished[0].behind, 0)
+  assert.equal(table.filter((r) => r.player).length, 1)
+  for (const row of finished) {
+    const rider = heat.riders.find((r) => r.id === row.id)
+    assert.equal(row.time, rider.finishedAt)
+    assert.equal(row.held, rider.held ?? 0)
+  }
 })

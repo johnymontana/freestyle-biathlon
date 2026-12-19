@@ -1,4 +1,4 @@
-import { Heat } from '../heat.js'
+import { Heat, gap, human } from '../heat.js'
 import { lineup } from './personas.js'
 
 // A Quick Run heat against AI rivals (#53): the rider count from the URL, the field, the
@@ -36,7 +36,7 @@ export function startHeat(course, n, { seed, notify, cast } = {}) {
   const heat = new Heat(
     course,
     [
-      { id: PLAYER, name: 'You', drive: null },
+      { id: PLAYER, name: 'You', drive: human },
       ...field.map((p) => ({ id: p.id, name: p.name, persona: p, drive: waiting })),
     ],
     { seed, notify },
@@ -66,7 +66,10 @@ export function updateHeat(heat, dt, keys, steer) {
   heat.update(dt, keys, steer)
   for (const r of heat.riders) {
     const { phase } = r.race
-    if (r !== heat.player && phase === 'leaving' && r.lastPhase !== 'leaving') lineUp(heat, r)
+    if (phase === 'leaving' && r.lastPhase !== 'leaving') {
+      holdAtExit(heat, r)
+      if (r !== heat.player) lineUp(heat, r)
+    }
     r.lastPhase = phase
   }
 }
@@ -83,4 +86,65 @@ export function finishHeat(heat, slice = FINISH_LIMIT, limit = FINISH_LIMIT) {
     heat.overtime += FINISH_STEP
   }
   return heat.done || heat.overtime >= limit
+}
+
+// The win rule until #143 decides it: finish order wins a Race, and each miss holds the rider
+// for HOLD_PER_MISS seconds at the range exit. A heat rule: a solo Race is unchanged.
+export const HOLD_PER_MISS = 1.5
+
+// Adds a rider's hold as it leaves a range, and tells the player about its own.
+function holdAtExit(heat, rider) {
+  const race = rider.race
+  const misses = race.targets.filter((hit) => !hit).length
+  if (!misses) return
+  const hold = misses * HOLD_PER_MISS
+  race.clock += hold
+  rider.held = (rider.held ?? 0) + hold
+  heat.heard(rider, 'Hold +' + hold.toFixed(1) + ' s', 'miss')
+}
+
+const ORDINAL = ['th', 'st', 'nd', 'rd']
+export function ordinal(n) {
+  const teen = n % 100 >= 11 && n % 100 <= 13
+  return n + (teen ? 'th' : (ORDINAL[n % 10] ?? 'th'))
+}
+
+// The player's place, the field size and the gaps in seconds to the riders just ahead and
+// behind, from the standings and the 50 m splits. A gap is null before a common mark.
+export function position(heat, rider = heat.player) {
+  const order = heat.standings()
+  const i = order.indexOf(rider)
+  const ahead = order[i - 1],
+    behind = order[i + 1]
+  return {
+    place: i + 1,
+    of: order.length,
+    ahead: ahead ? gap(rider, ahead) : null,
+    behind: behind ? gap(behind, rider) : null,
+  }
+}
+
+// What the banner says when a place changes, or null.
+export function placeCall(before, now) {
+  if (!before || before === now) return null
+  return (now < before ? 'Up to ' : 'Down to ') + ordinal(now)
+}
+
+// The finishing table in win-rule order: finished riders by finish time, the rest by distance.
+// time is heat seconds from the Go, holds included; behind is the gap to the winner.
+export function results(heat) {
+  const order = heat.standings()
+  const winner = order[0]?.finishedAt
+  return order.map((r, i) => ({
+    place: i + 1,
+    id: r.id,
+    name: r.name,
+    colour: r.persona?.colour ?? null,
+    player: r === heat.player,
+    finished: r.finishedAt != null,
+    time: r.finishedAt,
+    held: r.held ?? 0,
+    score: r.race.score,
+    behind: r.finishedAt != null && winner != null ? r.finishedAt - winner : null,
+  }))
 }
