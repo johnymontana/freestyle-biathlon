@@ -141,7 +141,7 @@ test('a hand-made lattice with one narrow corridor yields one pinch point there'
     for (const b of cells)
       if (b.station === a.station + 1 && Math.abs(b.lane - a.lane) <= 1) {
         const fast = narrow(a) || narrow(b) ? 10 : 1
-        edges.push([a.id, b.id, fast, fast, fast, 0])
+        edges.push({ from: a.id, to: b.id, fast, safe: fast, show: fast, risk: 0 })
       }
   const found = zones({ meta: { stations }, cells, edges })
   assert.deepEqual(found.pinches, [[4, 6]])

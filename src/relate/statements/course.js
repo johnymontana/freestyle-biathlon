@@ -52,9 +52,9 @@ export const loadCells = statement(
 export const loadGlides = statement(
   'loadGlides',
   `UNWIND $edges AS e
-   MATCH (a:Cell) WHERE a.id = e[0]
-   MATCH (b:Cell) WHERE b.id = e[1]
-   CREATE (a)-[:GLIDE {fast: e[2], safe: e[3], show: e[4], risk: e[5]}]->(b)`,
+   MATCH (a:Cell) WHERE a.id = e.from
+   MATCH (b:Cell) WHERE b.id = e.to
+   CREATE (a)-[:GLIDE {fast: e.fast, safe: e.safe, show: e.show, risk: e.risk}]->(b)`,
   'write',
   null,
 )
@@ -81,6 +81,7 @@ export const loadGlades = statement(
 )
 
 // Links each feature to the nearest cell on its line at its station.
+// The station rounding mirrors stationAt in src/lattice.js.
 export const linkFeatures = statement(
   'linkFeatures',
   `MATCH (f:Feature)

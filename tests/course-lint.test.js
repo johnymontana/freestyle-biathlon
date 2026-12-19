@@ -41,7 +41,7 @@ test('a gate whose cells cannot be reached from the gate before it fails the rea
       )
       .map((c) => c.id),
   )
-  lattice.edges = lattice.edges.filter((e) => !cut.has(e[1]))
+  lattice.edges = lattice.edges.filter((e) => !cut.has(e.to))
   const db = await buildCourseGraph(engine, lattice)
   try {
     assert.deepEqual(rows(db, course.lintGateReach, { step: STEP }), [

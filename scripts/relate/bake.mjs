@@ -4,27 +4,24 @@
 //   pnpm relate:bake
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { comboScore, flight, moves, rampRise } from '../../src/freestyle.js'
+import { acceptTricks, comboScore, flight, layoutFeatures, moves, rampRise } from '../../src/freestyle.js'
 import { lines, makeCourse } from '../../src/geo.js'
-import { LANES, PROFILES, cellId, courseLattice, latticeHash } from '../../src/lattice.js'
+import { LANES, PROFILES, cellId, courseLattice, latticeHash, round, stationAt } from '../../src/lattice.js'
 import { STEP } from '../../src/terrain.js'
 import { LINES_FORMAT } from '../../src/lines.js'
 import { costToGo, prepare } from '../../src/planner.js'
-import { Race } from '../../src/race.js'
 import { lineSteps } from '../../src/relate/course-graph.js'
 import * as course from '../../src/relate/statements/course.js'
 import { buildCourseGraph } from './course-graph.mjs'
 import { loadEngine, rows, run } from './engine.mjs'
 import { personas } from './golden.mjs'
 import { entriesFromPersonas, grid, runHeat } from './heat-runner.mjs'
-import { sampleStats } from './measure.mjs'
+import { quantile, sampleStats } from './measure.mjs'
 
 export const SEEDS = 50
 // Approach speeds at a jump: the percentile of its take-off speeds in the bake heats.
 export const SPEEDS = { slow: 0.2, typical: 0.5, fast: 0.8 }
 const SPLIT = 50 // metres between par marks, as src/heat.js splits
-const r2 = (v) => Math.round(v * 100) / 100
-const r3 = (v) => Math.round(v * 1000) / 1000
 
 // Bakes the three lines into a course graph from buildCourseGraph and reads them back.
 export function bakeLines(db, lattice) {
@@ -33,7 +30,7 @@ export function bakeLines(db, lattice) {
     PROFILES.map((profile) => {
       const via = rows(db, course.readLine, { profile })
       const line = {
-        cost: r3(via[0].cost),
+        cost: round(via[0].cost, 3),
         lane: via.map((c) => c.lane),
         x: via.map((c) => c.x),
         glade: via.map((c) => c.line),
@@ -85,23 +82,12 @@ export function zones(lattice) {
   return { passZones: pass.found, pinches: pinch.found, cells: { passZone: pass.cells, pinch: pinch.cells } }
 }
 
-// Runs `seeds` heats (seeds 1 to `seeds`) of the golden heats' eight baseline riders. Each event
-// also gets the rider's fork index (line, -1 on the piste) and absolute offset (ax),
-// which the heat does not log.
+// Runs `seeds` heats (seeds 1 to `seeds`) of the golden heats' eight baseline riders.
 export function simulate(course, seeds = SEEDS) {
-  return Array.from({ length: seeds }, (_, i) => {
-    const seed = i + 1
-    let seen = 0
-    const stamp = (heat) => {
-      for (; seen < heat.events.length; seen++) {
-        const e = heat.events[seen]
-        const { line } = heat.riders.find((r) => r.id === e.rider).race
-        e.line = line ? line.i : -1
-        e.ax = e.x + (line?.offset(e.d) ?? 0)
-      }
-    }
-    return runHeat(course, entriesFromPersonas(personas), { seed, each: stamp }).heat
-  })
+  return Array.from(
+    { length: seeds },
+    (_, i) => runHeat(course, entriesFromPersonas(personas), { seed: i + 1 }).heat,
+  )
 }
 
 // Median time at each 50 m mark, from 0 m, for finishers with skill 0.8 or more and for all finishers.
@@ -110,7 +96,9 @@ function par(lattice, heats) {
   const finished = heats.flatMap((h) => h.riders.filter((r) => r.finishedAt !== null))
   const at = (riders) => [
     0,
-    ...Array.from({ length: marks }, (_, i) => r2(sampleStats(riders.map((r) => r.splits[i].t)).median)),
+    ...Array.from({ length: marks }, (_, i) =>
+      round(sampleStats(riders.map((r) => r.splits[i].t)).median, 2),
+    ),
   ]
   return { expert: at(finished.filter((r) => r.persona.skill >= 0.8)), field: at(finished) }
 }
@@ -118,7 +106,7 @@ function par(lattice, heats) {
 // The lattice cell nearest an event: its station, its line (the piste where the fork has
 // no cell there) and the closest lane.
 function cellOf(lattice, e) {
-  const station = Math.min(Math.max(Math.round(e.d / STEP), 0), lattice.meta.stations - 1)
+  const station = stationAt(e.d, lattice.meta.stations)
   const at = (line) => lattice.cells.filter((c) => c.station === station && c.line === line)
   const cells = at(e.line).length ? at(e.line) : at(-1)
   return cells.reduce((a, b) => (Math.abs(b.x - e.ax) < Math.abs(a.x - e.ax) ? b : a))
@@ -161,11 +149,12 @@ const sequences = names.flatMap((a, i) => [
 
 // The best three sequences per jump and approach speed, as rows for loadFits. A jump's air is
 // what Race.jump gets from flight() for a rider who holds Space on the approach, as the
-// baseline policy does; a sequence fits when Race.trick accepts every move pressed at take-off.
+// baseline policy does; a sequence fits when acceptTricks takes every move pressed at take-off.
 // Score is unstomped; margin is the air left after the last move ends.
 export function trickFits(c, lattice, heats) {
-  const race = new Race(c)
-  const items = race.items.filter((it) => it.kind !== 'animal') // in lattice.features order
+  // lattice.features is the course layout in the same order, so feature ids index it.
+  const items = layoutFeatures(c)
+  if (items.length !== lattice.features.length) throw new Error(`${c.id}: lattice features out of step`)
   const speeds = jumpSpeeds(lattice, heats)
   const jumps = []
   const fits = []
@@ -173,21 +162,17 @@ export function trickFits(c, lattice, heats) {
     if (!taken.length) continue
     const item = items[id]
     const at = Object.fromEntries(
-      Object.entries(SPEEDS).map(([name, p]) => [name, r2(taken[Math.floor(p * taken.length)])]),
+      Object.entries(SPEEDS).map(([name, p]) => [name, round(quantile(taken, p), 2)]),
     )
     jumps.push({ id: Number(id), d: lattice.features[id].d, line: lattice.features[id].line, speeds: at })
     for (const [speed, v] of Object.entries(at)) {
       const launch = () => flight(v, item, true, rampRise(item, item.d), item.limit - item.d)
       const { duration } = launch()
       const best = sequences
-        .filter((seq) => {
-          race.air = launch()
-          for (const type of seq) race.trick(type)
-          return race.air.rot.length + race.air.queue.length === seq.length
-        })
+        .filter((seq) => acceptTricks(launch(), seq).length === seq.length)
         .map((seq) => {
-          const margin = r3(duration - seq.reduce((t, type) => t + moves[type].duration, 0))
-          return { moves: seq, score: comboScore({ rot: seq.map((type) => ({ type })) }), margin }
+          const margin = round(duration - seq.reduce((t, type) => t + moves[type].duration, 0), 3)
+          return { moves: seq, score: comboScore(seq, false), margin }
         })
         .sort((a, b) => b.score - a.score || b.margin - a.margin)
         .slice(0, 3)

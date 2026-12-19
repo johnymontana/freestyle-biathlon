@@ -62,8 +62,10 @@ export class Heat {
     this.log(rider, kind, msg, { sound })
     if (rider === this.player) this.notify(msg, sound, kind)
   }
+  // x is across the line the rider is on; line is its fork index, or -1 on the piste, and
+  // ax is the offset from the piste centre.
   log(rider, kind, msg, extra) {
-    const { d, x, score, speed } = rider.race
+    const { d, x, score, speed, line, lateral } = rider.race
     this.events.push({
       seq: this.events.length,
       t: this.clock,
@@ -71,6 +73,8 @@ export class Heat {
       kind,
       d,
       x,
+      line: line ? line.i : -1,
+      ax: lateral,
       score,
       speed,
       msg,

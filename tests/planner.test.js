@@ -3,7 +3,7 @@ import test from 'node:test'
 import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { assertBudget, loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { lines, makeCourse } from '../src/geo.js'
-import { cellId, courseLattice } from '../src/lattice.js'
+import { cellId, courseLattice, round } from '../src/lattice.js'
 import { costToGo, line, plan, prepare } from '../src/planner.js'
 import * as course from '../src/relate/statements/course.js'
 import { grid } from './grid.js'
@@ -31,7 +31,7 @@ const tiny = {
     [2, 4, 1, 1, 1, 0],
     [3, 5, 1, 1, 1, 0],
     [4, 5, 1, 4, 2, 0],
-  ],
+  ].map(([from, to, fast, safe, show, risk]) => ({ from, to, fast, safe, show, risk })),
 }
 
 // A full weight record: every profile, zero unless given.
@@ -89,7 +89,6 @@ const cases = await Promise.all(
   }),
 )
 const full = (l) => [cellId(0, 4), cellId(l.meta.stations - 1, 4)]
-const round = (v) => Math.round(v * 1000) / 1000
 
 test('plan costs equal the Relate cheapestPath on Rising Wolf and Lake McDonald', () => {
   for (const { l, g, db } of cases)
@@ -97,8 +96,8 @@ test('plan costs equal the Relate cheapestPath on Rising Wolf and Lake McDonald'
       const [from, to] = full(l)
       const [path] = rows(db, course.cheapestPath, { from, to, weight })
       assert.equal(
-        round(plan(g, from, to, w({ [weight]: 1 })).cost),
-        round(path.weight),
+        round(plan(g, from, to, w({ [weight]: 1 })).cost, 3),
+        round(path.weight, 3),
         `${l.meta.id} ${weight}`,
       )
     }
@@ -122,7 +121,7 @@ test('raising safe moves the line off a cell whose ice was raised', () => {
   const icy = {
     ...l,
     cells: l.cells.map((c) => (c.id === mid ? { ...c, ice: 1 } : c)),
-    edges: l.edges.map((e) => (e[1] === mid ? [e[0], e[1], e[2], e[2] * 10, e[4], 3] : e)),
+    edges: l.edges.map((e) => (e.to === mid ? { ...e, safe: e.fast * 10, risk: 3 } : e)),
   }
   const g = prepare(icy)
   assert.ok(plan(g, from, to, w({ fast: 1 })).cells.includes(mid))

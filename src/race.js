@@ -3,6 +3,7 @@ import {
   stompWindow,
   courseFeatures,
   comboScore,
+  acceptTricks,
   moves,
   bindings,
   rampRise,
@@ -88,7 +89,12 @@ export class Race {
     return this.course.ranges[this.next] ?? this.course.length
   }
   get airScore() {
-    return this.air ? comboScore(this.air) : 0
+    return this.air
+      ? comboScore(
+          this.air.rot.map((m) => m.type),
+          this.air.stomp,
+        )
+      : 0
   }
   // Every race event has a kind, which the heat logs, and a sound cue, which the HUD plays.
   // They share a name except where one cue serves several kinds.
@@ -148,9 +154,8 @@ export class Race {
       if (this.approach) this.lipTrick = type
       return
     }
+    if (!acceptTricks(a, [type]).length) return
     const last = a.rot.at(-1)
-    const remaining = Math.max(0, (last?.end ?? 0) - a.t) + a.queue.reduce((n, k) => n + moves[k].duration, 0)
-    if (a.t + remaining + moves[type].duration > a.duration + 0.001 || a.queue.length >= 2) return
     if (last && last.end > a.t) a.queue.push(type)
     else this.startMove(type)
   }
@@ -204,7 +209,10 @@ export class Race {
       this.tricks += n
       if (a.stomp) this.stomps++
       this.boost = Math.min(100, this.boost + 12 * n)
-      const points = comboScore(a)
+      const points = comboScore(
+        a.rot.map((m) => m.type),
+        a.stomp,
+      )
       this.bestCombo = Math.max(this.bestCombo, points)
       const surge = new Set(a.rot.map((m) => m.type)).size >= 3
       if (surge) this.rush = 3.6

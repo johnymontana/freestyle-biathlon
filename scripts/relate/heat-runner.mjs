@@ -36,14 +36,10 @@ export const entriesFromPersonas = (personas) =>
     drive: baseline(persona),
   }))
 
-// Steps a heat until everyone finishes or the time limit, calling each(heat) after every
-// update; returns the heat and its update count.
-export function runHeat(course, entries, { seed, each = () => {} }) {
+// Steps a heat until everyone finishes or the time limit; returns the heat and its update count.
+export function runHeat(course, entries, { seed }) {
   const heat = new Heat(course, entries, { seed })
   let updates = 0
-  for (; heat.clock < limit && !heat.done; updates++) {
-    heat.update(dt, new Set(), 0)
-    each(heat)
-  }
+  for (; heat.clock < limit && !heat.done; updates++) heat.update(dt, new Set(), 0)
   return { heat, updates }
 }

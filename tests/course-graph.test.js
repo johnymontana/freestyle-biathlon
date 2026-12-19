@@ -72,11 +72,10 @@ test('every gate, jump and crystal has one :ON cell on its line within 2.5 m of 
 
 // Shortest path cost by one pass in station order; edges only go forward one station.
 function cheapest(l, from, to, weight) {
-  const k = { fast: 2, safe: 3, show: 4 }[weight]
   const dist = new Float64Array(l.cells.length).fill(Infinity)
   dist[from] = 0
-  const edges = l.edges.toSorted((a, b) => l.cells[a[0]].station - l.cells[b[0]].station)
-  for (const e of edges) dist[e[1]] = Math.min(dist[e[1]], dist[e[0]] + e[k])
+  const edges = l.edges.toSorted((a, b) => l.cells[a.from].station - l.cells[b.from].station)
+  for (const e of edges) dist[e.to] = Math.min(dist[e.to], dist[e.from] + e[weight])
   return dist[to]
 }
 
@@ -92,9 +91,9 @@ test('read statements match a JavaScript scan of the lattice for 20 sampled inpu
     assert.deepEqual(
       rows(db, course.cellNeighbours, { id }),
       l.edges
-        .filter((e) => e[0] === id)
-        .sort((a, b) => a[1] - b[1])
-        .map(([, to, fast, safe, show, risk]) => ({ id: to, fast, safe, show, risk })),
+        .filter((e) => e.from === id)
+        .sort((a, b) => a.to - b.to)
+        .map(({ to, fast, safe, show, risk }) => ({ id: to, fast, safe, show, risk })),
     )
 
     const station = pick(stations)
@@ -180,8 +179,8 @@ test('budgets on Rising Wolf', async () => {
 
 // The inline form is outside relatedb/relate#2165 (no relationship in its MATCH);
 // loadGlides keeps the WHERE form unless it is over twice as slow.
-const inlineGlides = q(`UNWIND $edges AS e MATCH (a:Cell {id: e[0]}), (b:Cell {id: e[1]})
-  CREATE (a)-[:GLIDE {fast: e[2], safe: e[3], show: e[4], risk: e[5]}]->(b)`)
+const inlineGlides = q(`UNWIND $edges AS e MATCH (a:Cell {id: e.from}), (b:Cell {id: e.to})
+  CREATE (a)-[:GLIDE {fast: e.fast, safe: e.safe, show: e.show, risk: e.risk}]->(b)`)
 
 test('the edge statement seeks cell_id and loads 2,000 rows in one call', () => {
   const { lattice: l } = rw

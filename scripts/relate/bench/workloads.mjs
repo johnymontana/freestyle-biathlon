@@ -296,7 +296,7 @@ function latticeSuite(ctx) {
       for (let i = 0; i < rw.edges.length; i += 2000)
         q(
           lattice,
-          'UNWIND $edges AS e MATCH (a:Cell), (b:Cell) WHERE a.id = e[0] AND b.id = e[1] CREATE (a)-[:GLIDE {fast: e[2], safe: e[3], show: e[4], risk: e[5]}]->(b)',
+          'UNWIND $edges AS e MATCH (a:Cell), (b:Cell) WHERE a.id = e.from AND b.id = e.to CREATE (a)-[:GLIDE {fast: e.fast, safe: e.safe, show: e.show, risk: e.risk}]->(b)',
           { edges: rw.edges.slice(i, i + 2000) },
         )
       q(
