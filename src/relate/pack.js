@@ -1,6 +1,6 @@
 // The world graph for the current course (#44): its read-only pack from pnpm relate:packs, or
 // the course graph built in the page when the pack is missing or stale.
-import { canonical, courseLattice } from '../lattice.js'
+import { courseLattice, latticeHash } from '../lattice.js'
 import { courseGraphSteps } from './course-graph.js'
 import * as catalog from './statements/course.js'
 
@@ -14,11 +14,6 @@ const CELLS = 250
 const EDGES = 500
 
 const nextFrame = () => new Promise((resolve) => (globalThis.requestAnimationFrame ?? setTimeout)(resolve))
-
-async function hashOf(lattice) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(lattice)))
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
-}
 
 // The pack bytes for a course, gunzipped unless the server already did it, or null when
 // there is none or it fails to load.
@@ -85,7 +80,7 @@ async function buildGraph(engine, lattice, hash) {
 export async function openWorld(engine, course, found = files) {
   if (!engine) return null
   const lattice = courseLattice(course)
-  const hash = await hashOf(lattice)
+  const hash = await latticeHash(lattice)
   const bytes = await fetchPack(course, found)
   let handle = bytes && (await openPack(engine, bytes, lattice, hash))
   const source = handle ? 'pack' : 'built'

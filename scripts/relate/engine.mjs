@@ -1,4 +1,5 @@
 // The only Node module that imports @relate/relate-wasm. Scripts and tests run Cypher through it.
+// It also owns the native relate CLI path (cliVersion, cliQuery, cliClone), re-exported from cli.mjs.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -6,6 +7,7 @@ import { RelateError, execute } from '../../src/relate/execute.js'
 import { sample, sampleStats } from './measure.mjs'
 
 export { RelateError }
+export { cliClone, cliQuery, cliVersion } from './cli.mjs'
 export { isWasmTrap } from '@relate/relate-wasm/trap.js'
 
 const require = createRequire(import.meta.url)
