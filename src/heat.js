@@ -1,11 +1,11 @@
-import { Race } from './race.js'
+import { Race, missPenalty, rulesetOf } from './race.js'
 import { randomFrom } from './botany.js'
 import { clamp } from './geo.js'
 
 const splitEvery = 50
 // A pair of riders changes order only once the gap clears this margin, so
 // start-line ties and riders running side by side never count as passes.
-const margin = 2
+export const passMargin = 2
 
 // Start grid (#144). Lanes sit this far apart across the piste, centred on the course line, and
 // a pursuit delay is never longer than pursuitCap seconds. Both are start values.
@@ -30,9 +30,20 @@ export const contact = {
   jolt: 0.02,
   credit: 1,
   brush: 0.5,
+  // Hold passes a tick: a hold can reorder riders, so the queue is sorted and held again.
+  passes: 6,
 }
 export const pursuitCap = 30
 export const intervalGap = 15
+// Start delays by start type (#144), before the first rider away is moved to zero.
+const starts = {
+  mass: () => 0,
+  interval: (r, i, start) => Math.max(0, i * (start.gap ?? intervalGap)),
+  // A pursuit delay is never longer than pursuitCap.
+  pursuit: (r, i, start) => clamp(start.delays?.[r.id] ?? 0, 0, pursuitCap),
+}
+// One key for a pair of riders by index, whichever order they come in.
+const pairKey = (i, j, n) => Math.min(i, j) * n + Math.max(i, j)
 
 // Lane offsets for n riders, assigned in an order drawn from the heat seed.
 export function lanes(n, seed) {
@@ -102,6 +113,7 @@ export class Heat {
     this.course = course
     // The rules version (ADR 0036) every rider's Race runs under; golden heats and tapes record it.
     this.rules = rules
+    this.ruleset = rulesetOf(rules)
     this.clock = 0
     this.events = []
     this.splits = []
@@ -128,10 +140,7 @@ export class Heat {
         course,
         (msg, sound, kind) => this.heard(rider, msg, sound, kind),
         randomFrom(seed),
-        {
-          rules,
-          penalty: format === 'showoff' ? 0 : undefined,
-        },
+        { rules, penalty: format === 'showoff' ? 0 : missPenalty },
       )
       return rider
     })
@@ -141,30 +150,23 @@ export class Heat {
     // Pairs in contact last tick, keyed by index pair, so a bump is logged once per touch.
     this.touching = new Set()
     this.blocked = new Set()
-    if (Number(rules) >= 2) this.shareCrystals()
+    if (this.ruleset.sharedCrystals) this.shareCrystals()
   }
   // Sets each rider's lane and start delay. A delayed rider's Race stays in count until then.
   grid(seed) {
-    const { type } = this.start
-    if (!['mass', 'pursuit', 'interval'].includes(type)) throw new Error(`unknown start ${type}`)
-    const offsets = Number(this.rules) >= 2 ? lanes(this.riders.length, seed) : null
+    const delay = starts[this.start.type]
+    if (!delay) throw new Error(`unknown start ${this.start.type}`)
+    const offsets = this.ruleset.lanes ? lanes(this.riders.length, seed) : null
     this.riders.forEach((r, i) => {
-      if (offsets) r.race.x = r.race.rangeLane = r.lane = offsets[i]
-      const delay =
-        type === 'pursuit'
-          ? this.start.delays?.[r.id]
-          : type === 'interval'
-            ? i * (this.start.gap ?? intervalGap)
-            : 0
-      // A pursuit delay is never longer than pursuitCap.
-      const most = type === 'pursuit' ? pursuitCap : Infinity
-      r.start = Number.isFinite(delay) ? clamp(delay, 0, most) : 0
+      if (offsets) r.lane = offsets[i]
+      const t = delay(r, i, this.start)
+      r.start = Number.isFinite(t) ? t : 0
     })
     // The first rider away starts at zero, so the heat clock and net times agree.
     const first = Math.min(...this.riders.map((r) => r.start))
     for (const r of this.riders) {
       r.start -= first
-      r.race.count += r.start
+      r.race.grid(r.lane ?? 0, r.start)
     }
   }
   // A rider's time from its own start: the finish clock less its start delay.
@@ -178,16 +180,16 @@ export class Heat {
   // (#148); under rules 2 a fork entry carries its branch type (#151).
   heard(rider, msg, sound, kind) {
     const { race } = rider
-    this.log(rider, kind, msg, {
-      sound,
-      ...(kind === 'fall' && { cause: race.down.cause }),
+    const extra = { sound }
+    if (kind === 'fall') {
+      extra.cause = race.down.cause
       // A balance fall soon after a bump names the other rider as its actor (ADR 0030).
-      ...(kind === 'fall' &&
-        race.down.cause === 'balance' &&
-        rider.bumped &&
-        this.clock - rider.bumped.t <= contact.credit && { actor: rider.bumped.by }),
-      ...(kind === 'fork' && race.wipeouts && { branch: race.line.type }),
-    })
+      const { bumped } = rider
+      if (extra.cause === 'balance' && bumped && this.clock - bumped.t <= contact.credit)
+        extra.actor = bumped.by
+    }
+    if (kind === 'fork' && this.ruleset.branches) extra.branch = race.line.type
+    this.log(rider, kind, msg, extra)
     if (rider === this.player) this.notify(msg, sound, kind)
   }
   // x is across the line the rider is on; line is its fork index, or -1 on the piste, and
@@ -213,24 +215,25 @@ export class Heat {
     if (this.done) return
     // The clock starts with the Go signal, which every rider hears together.
     if (this.riders.some((r) => r.race.phase !== 'count')) this.clock += dt
-    for (const r of this.riders) {
-      r.shots = r.race.fired
-      r.hitsAt = r.race.hits
-    }
+    // Shots are counted from before the drives, which may fire; distance from before the updates.
+    const shots = this.riders.map((r) => [r.race.fired, r.race.hits])
     this.input = { keys, steer }
-    this.dt = dt
     for (const r of this.riders) r.drive(r, this, dt)
-    for (const r of this.riders) {
+    const from = this.riders.map((r) => r.race.d)
+    this.riders.forEach((r, i) => {
       const { race } = r
-      const from = race.d
-      r.from = from
       race.update(dt, r.input.keys, r.input.steer)
-      if (race.d !== from) r.reachedAt = this.clock
-      if (race.fired > r.shots && Number(this.rules) >= 2) this.shot(r)
+      const [fired, hits] = shots[i]
+      if (this.ruleset.shotEvents && race.fired > fired) this.shot(r, race.hits > hits)
+    })
+    if (this.ruleset.contact) this.contact(dt, from)
+    // Arrival, finish and splits read where contact left each rider.
+    this.riders.forEach((r, i) => {
+      const { race } = r
+      if (race.d !== from[i]) r.reachedAt = this.clock
       if (race.phase === 'done') r.finishedAt ??= this.clock
       while ((r.splits.length + 1) * splitEvery <= race.d) this.split(r, (r.splits.length + 1) * splitEvery)
-    }
-    if (Number(this.rules) >= 2) this.contact()
+    })
     this.passes()
     if (this.done) for (const mark of this.marks.values()) rank(mark)
   }
@@ -249,9 +252,10 @@ export class Heat {
   // cannot overlap. Riders level on the snow are eased apart across it; a touch is a bump that
   // reverses their closing speed and costs balance; a rider with no room beside the rider ahead is
   // held behind it. Airborne riders pass over, and riders on different fork lines never meet.
-  contact() {
+  // dt is the tick; from is each rider's distance before its Race.update.
+  contact(dt, from) {
     const c = contact
-    const dt = this.dt
+    const n = this.riders.length
     const on = this.riders
       .map((r, i) => ({ r, i, race: r.race }))
       .filter(({ race }) => race.phase === 'ski' && !race.air)
@@ -260,15 +264,12 @@ export class Heat {
     // Each rider moves at most c.ease * dt a tick, however many neighbours push it. A downed rider
     // slides on and is not pushed; the other rider moves round it.
     const moved = new Map()
-    // Race's own bounds: the piste, or a fork line.
-    const place = (race, x) => (race.x = clamp(x, race.line ? -5.6 : -10, race.line ? 5.6 : 10))
     const shift = (race, by) => {
-      if (race.down) return 0
+      if (race.down) return
       const room = c.ease * dt - (moved.get(race) ?? 0)
       const step = Math.sign(by) * Math.min(Math.abs(by), Math.max(0, room))
       moved.set(race, (moved.get(race) ?? 0) + Math.abs(step))
-      place(race, race.x + step)
-      return step
+      race.moveAcross(race.x + step)
     }
     for (let p = 0; p < on.length; p++)
       for (let q = p + 1; q < on.length; q++) {
@@ -281,7 +282,7 @@ export class Heat {
         if (Math.abs(gap) >= c.across) continue
         // Level riders split with the earlier rider in the field to the left, so it is repeatable.
         const side = gap >= 0 ? 1 : -1
-        const id = A.i * this.riders.length + B.i
+        const id = pairKey(A.i, B.i, n)
         touching.add(id)
         if (!this.touching.has(id)) this.bump(A.r, B.r, side)
         const overlap = c.across - Math.abs(gap)
@@ -298,7 +299,7 @@ export class Heat {
     // A hold never puts a rider behind where it started the tick: a rider that lands inside
     // another's space, or a queue too long to hold, is set aside across the piste instead.
     const blocked = new Set()
-    for (let pass = 0; pass < 6; pass++) {
+    for (let pass = 0; pass < c.passes; pass++) {
       const queue = on.toSorted((p, q) => q.race.d - p.race.d || p.i - q.i)
       let held = false
       for (let p = 0; p < queue.length; p++)
@@ -312,19 +313,18 @@ export class Heat {
           if (Math.abs(gap) >= c.core) continue
           held = true
           const to = lead.d - c.along - 1e-6
-          if (to >= B.r.from) {
-            const id = Math.min(L.i, B.i) * this.riders.length + Math.max(L.i, B.i)
+          if (to >= from[B.i]) {
+            const id = pairKey(L.i, B.i, n)
             blocked.add(id)
             if (!this.blocked.has(id)) this.rearEnd(B.r, L.r)
-            back.d = to
-            back.speed = Math.min(back.speed, lead.speed)
+            back.holdBehind(to, lead.speed)
             continue
           }
           // Set aside: the rider behind steps out to c.core beside the leader, on the nearer side
           // that no other rider holds. With neither free it takes the nearer one.
           const step = c.core + 1e-6
           const sides = [lead.lateral + step, lead.lateral - step]
-            .filter((lat) => Math.abs(back.x + lat - back.lateral) <= (back.line ? 5.6 : 10))
+            .filter((lat) => Math.abs(back.x + lat - back.lateral) <= back.limit)
             .sort((u, v) => Math.abs(u - back.lateral) - Math.abs(v - back.lateral))
           const free = (lat) =>
             on.every(
@@ -335,7 +335,7 @@ export class Heat {
                 Math.abs(o.race.lateral - lat) >= c.core,
             )
           const lat = sides.find(free) ?? sides[0]
-          if (lat !== undefined) place(back, back.x + lat - back.lateral)
+          if (lat !== undefined) back.moveAcross(back.x + lat - back.lateral)
         }
       if (!held) break
     }
@@ -344,20 +344,23 @@ export class Heat {
   // A rider closing from behind on a rider in its line with no room beside (#145): it is held
   // to the leader's speed, and the closing speed along costs both riders balance, as a bump.
   rearEnd(B, L) {
-    const closing = Math.max(0, B.race.speed - L.race.speed)
-    if (closing < contact.brush) return
-    this.jolt(B, L, closing)
-    this.log(B, 'bump', B.name + ' ran into ' + L.name, { other: L.id, closing, rear: true })
+    this.touch(B, L, B.race.speed - L.race.speed, ' ran into ', { rear: true })
   }
-  jolt(A, B, closing) {
+  // A touch between riders A and B closing at closing m/s: under contact.brush it is a brush and
+  // nothing happens. Otherwise each loses balance in proportion, any balance fall soon after is
+  // credited to the other rider, and the bump is logged. Returns whether it was a bump.
+  touch(A, B, closing, verb, extra = {}) {
+    if (closing < contact.brush) return false
     for (const [r, other] of [
       [A, B],
       [B, A],
     ])
       if (!r.race.down) {
-        r.race.balance = Math.max(0, r.race.balance - contact.jolt * closing)
+        r.race.jolt(contact.jolt * closing)
         r.bumped = { by: other.id, t: this.clock }
       }
+    this.log(A, 'bump', A.name + verb + B.name, { other: B.id, closing, ...extra })
+    return true
   }
   // A first touch between two riders (#145): their closing speed across is reversed with
   // c.bounce and costs each balance in proportion. side is +1 when b is to a's right.
@@ -365,21 +368,18 @@ export class Heat {
     const c = contact
     const a = A.race
     const b = B.race
-    const closing = Math.max(0, side * (a.v - b.v))
+    const closing = side * (a.v - b.v)
     if (closing < c.brush) return
     const kick = (closing * (1 + c.bounce)) / 2
     a.v -= side * kick
     b.v += side * kick
-    this.jolt(A, B, closing)
-    this.log(A, 'bump', A.name + ' bumped ' + B.name, { other: B.id, closing })
+    this.touch(A, B, closing, ' bumped ')
   }
   // A shot at a range (#149): hit tells whether a target fell, range which range (0 or 1).
   // Logged under rules 2 only, so rules 1 golden heats keep their event counts.
-  shot(rider) {
-    const { race } = rider
-    const hit = race.hits > rider.hitsAt
-    const range = race.phase === 'range' ? race.next : race.next - 1
-    this.log(rider, 'shot', hit ? 'Hit' : 'Miss', { hit, range })
+  // A Race fires at most once a tick (its cooldown is longer), so one event covers the tick.
+  shot(rider, hit) {
+    this.log(rider, 'shot', hit ? 'Hit' : 'Miss', { hit, range: rider.race.rangeIndex })
   }
   // mark is the split distance in metres; d is where the rider was when it crossed.
   split(rider, mark) {
@@ -399,9 +399,9 @@ export class Heat {
     for (let i = 0; i < rs.length; i++)
       for (let j = i + 1; j < rs.length; j++) {
         const gap = rs[i].race.d - rs[j].race.d
-        const now = gap > margin ? 1 : gap < -margin ? -1 : 0
+        const now = gap > passMargin ? 1 : gap < -passMargin ? -1 : 0
         if (!now) continue
-        const key = i * rs.length + j
+        const key = pairKey(i, j, rs.length)
         const before = this.order.get(key)
         this.order.set(key, now)
         if (before === -now) {

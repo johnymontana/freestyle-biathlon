@@ -214,6 +214,7 @@ test('a rules 2 mass start differs from rules 1 only by lanes', () => {
   const strip = ({
     x,
     rules,
+    ruleset,
     groomed,
     scrapes,
     surface,
@@ -418,7 +419,7 @@ function overlapping(heat) {
       const a = on[i].race
       const b = on[j].race
       if ((a.line?.i ?? -1) !== (b.line?.i ?? -1)) continue
-      if (Math.abs(a.d - b.d) < 1.8 && Math.abs(a.lateral - b.lateral) < 0.6) n++
+      if (Math.abs(a.d - b.d) < contact.along && Math.abs(a.lateral - b.lateral) < contact.core) n++
     }
   return n
 }

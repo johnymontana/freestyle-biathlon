@@ -3,10 +3,10 @@
 // novice, average or expert player wins. Unlike a rider policy, a player sees the course
 // late, reacts after a delay and aims with error. Every draw comes from rider.random.
 import { stompWindow, bindings } from '../../src/freestyle.js'
+import { clamp } from '../../src/terrain.js'
 
 const keyFor = (move) => Object.keys(bindings).find((key) => bindings[key] === move)
 const [spin, flip, cork] = ['spin', 'flip', 'cork'].map(keyFor)
-const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
 
 // reaction: seconds between fresh looks at the line. aim: metres of steering error.
 // look: metres ahead the player reads. tuck and boost: how willing to hold each.

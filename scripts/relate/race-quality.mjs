@@ -1,10 +1,12 @@
 // Race-quality measures (#154): whether a heat was a contest. A heat is observed tick by tick,
 // so the measures need nothing from Heat beyond its riders, clock and events.
 //   const watch = qualityObserver(); runHeat(course, entries, { seed, each: watch.each }); watch.result(heat)
+import { passMargin } from '../../src/heat.js'
+import { rangeIndex } from '../../src/race.js'
 
 // A new leader counts only once 2 m clear of the field and past 6 s, so start-line ties
 // and riders level on distance do not swamp the figure.
-export const leadMargin = 2
+export const leadMargin = passMargin
 export const leadAfter = 6
 // Riders within this many metres along the course count as racing each other.
 export const packReach = 30
@@ -44,7 +46,7 @@ export function qualityObserver() {
         counts.rangePasses++
         // Which range (#149): the one the rider off the snow is at or has just left.
         const at = onSnow(a) ? b : a
-        const range = at.phase === 'range' ? at.next : at.next - 1
+        const range = rangeIndex(at)
         if (range === 0) counts.range1Passes++
         if (range === 1) counts.range2Passes++
       }

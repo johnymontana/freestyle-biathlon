@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs'
 import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
-import { wipeout } from '../src/race.js'
-import { corridor, isGroomed, branch, curvature, lineLength } from '../src/speed.js'
+import { RULESETS, wipeout } from '../src/race.js'
+import { corridor, isGroomed, branch, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
 const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
@@ -314,11 +314,17 @@ const v2 = (course, heard = []) =>
 const logan = courses[0]
 const gardenWall = courses.find((c) => c.id === 'garden-wall')
 
-test('rules 1 races have no wipeout state and reject unknown rules', () => {
+test('rules 1 races keep the rules 2 state neutral and reject unknown rules', () => {
   const race = new Race(logan, () => {}, randomFrom(7))
   assert.equal(race.rules, '1')
-  assert.equal('down' in race, false)
+  assert.equal(race.ruleset, RULESETS['1'])
+  assert.deepEqual(
+    [race.down, race.balance, race.missPenalty, race.rangeLane, race.groomed],
+    [null, 1, 0, 0, false],
+  )
   assert.equal(race.fall('knockdown'), false)
+  race.balance = 0
+  assert.equal(race.knockdown(), false)
   assert.throws(() => new Race(logan, () => {}, randomFrom(7), { rules: '9' }), /unknown race rules/)
 })
 
@@ -332,7 +338,7 @@ test('a knockdown follows the recovery timeline, ignores steering and costs boos
   race.balance = wipeout.unsteady - 0.05
   const speed = race.speed
   assert.equal(race.knockdown(), true)
-  assert.deepEqual(race.down, { cause: 'knockdown', t: 0 })
+  assert.deepEqual(race.down, { cause: 'knockdown', t: 0, recovery: wipeout.recovery })
   assert.equal(heard.at(-1), 'fall')
   assert.deepEqual([race.boost, race.falls], [0, 1])
   // Down: the same full right steer moves the rider no further than none at all.
@@ -595,7 +601,8 @@ test('the inside of a bend is shorter, as the world path is', () => {
 
 test('the groomed corridor stays inside the fork trigger', () => {
   for (const course of courses.filter(isGroomed))
-    for (let d = 0; d < course.length; d += 5) assert.ok(Math.abs(corridor(course, d)) < 4.7, course.id)
+    for (let d = 0; d < course.length; d += 5)
+      assert.ok(Math.abs(corridor(course, d)) < forkTrigger, course.id)
 })
 
 test('balance returns once a rider is back on a shortcut line, even after a protected fall', () => {

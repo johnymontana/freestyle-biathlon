@@ -9,6 +9,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { lines, makeCourse } from '../../src/geo.js'
+import { RULES } from '../../src/race.js'
 import {
   baselineField,
   entriesFromPersonas,
@@ -23,7 +24,7 @@ const root = join(fileURLToPath(new URL('../..', import.meta.url)), 'tests', 'fi
 // Version 1 keeps the original folder, so its fixtures never move.
 export const fixturesFor = (rules) => join(root, rules === '1' ? 'golden-heats' : `golden-heats-v${rules}`)
 export const fixtures = fixturesFor('1')
-export const goldenRules = ['1', '2']
+export const goldenRules = RULES
 export const regenerate = 'node scripts/relate/golden.mjs --write'
 export const fields = [...riderStats, 'time']
 

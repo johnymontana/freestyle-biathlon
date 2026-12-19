@@ -5,6 +5,10 @@ import { clamp } from './terrain.js'
 const forkBonus = 2
 const tuckBonus = 6
 const boostBonus = 15
+// The rate per second at which a rider's speed eases towards its target.
+export const speedEase = 1.75
+// A rider this far across (m) on the fork's side as it passes the fork's entry takes the fork.
+export const forkTrigger = 4.7
 
 // Speed a rider settles at on a grade before tuck, boost or fork bonuses.
 export const steadySpeed = (grade) => 21 + clamp(grade, -0.25, 0.6) * 24
@@ -41,8 +45,9 @@ export const isGroomed = (course) => !course.snow && course.run <= groomedRuns
 export function corridor(course, d) {
   const phase = course.seed * 2.39
   const lean = Math.sin(course.seed * 1.7) * 3
-  // Kept inside the fork trigger (|x| 4.7), so the fast line never pulls a rider into the woods.
-  return clamp(lean + corduroy.reach * Math.sin(d / corduroy.wave + phase), -4.2, 4.2)
+  // Kept inside the fork trigger, so the fast line never pulls a rider into the woods.
+  const most = forkTrigger - 0.5
+  return clamp(lean + corduroy.reach * Math.sin(d / corduroy.wave + phase), -most, most)
 }
 
 // Surface at (d, x) on a groomed piste, each part from 0 to 1. Off the groomed runs it is bare.
@@ -72,21 +77,23 @@ export const lineLength = (course, d, x) => lineStretch(curvature(course, d), x)
 // and a fall in the deep snow there takes recovery seconds to get up. A safe branch is the scenic
 // fork: no bonus, no cut, the usual recovery. narrow is the half width of a shortcut's line: past
 // it balance drains at drain per metre per second. Start values.
-export const branchTypes = ['shortcut', 'air', 'safe']
 export const branch = {
   shortcut: { length: 0.8, bonus: true, narrow: 2.2, drain: 0.5, recovery: 4.5 },
   air: { length: 0.85, bonus: true, narrow: Infinity, drain: 0, recovery: 4.5 },
   safe: { length: 1, bonus: false, narrow: Infinity, drain: 0, recovery: null },
 }
+export const branchTypes = Object.keys(branch)
 // A fork with no known type rides as safe.
 export const branchOf = (type) => branch[type] ?? branch.safe
 export const branchLength = (type) => branchOf(type).length
+// A risky branch keeps the fork bonus and carries the risk of a long fall; the safe one does not.
+export const risky = (type) => branchOf(type).bonus
 // Speed on a fork under rules 2: the bonus only where the branch keeps it.
-export const branchSpeed = (grade, type) => steadySpeed(grade) + (branch[type]?.bonus ? forkBonus : 0)
+export const branchSpeed = (grade, type) => cruiseSpeed(grade, branchOf(type).bonus)
 
 // Seconds a fall costs a rider cruising at v: down for recovery seconds while speed decays at
 // decay per second, then standing at stand m/s and easing back at ease per second.
-export function fallLoss(v, { recovery, decay, stand, ease = 1.75 }) {
+export function fallLoss(v, { recovery, decay, stand, ease = speedEase }) {
   const slid = (v * (1 - Math.exp(-decay * recovery))) / decay
   return recovery - slid / v + Math.max(0, v - stand) / (ease * v)
 }

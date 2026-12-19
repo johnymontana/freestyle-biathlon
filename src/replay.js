@@ -140,7 +140,7 @@ export class ReplayTape {
       impact: r.impact && { ...r.impact, id: prev?.impact?.id ?? t },
       // Rules 2 wipeouts (#148): the cause and how long the rider has been down. Rules 1 tapes
       // carry no field, so they stay as they were.
-      ...(r.wipeouts && { down: r.down ? { ...r.down } : null }),
+      ...(r.ruleset.falls && { down: r.down ? { ...r.down } : null }),
       actors,
       collected: this.gems.reduce((mask, g, i) => (g.collected ? mask | (1 << i) : mask), 0),
       fired: r.fired,

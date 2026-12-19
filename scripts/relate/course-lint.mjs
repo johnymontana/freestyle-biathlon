@@ -1,10 +1,10 @@
 // Runs the course lint rules (#35) on a course graph built by buildCourseGraph.
 import { landingWindow } from '../../src/freestyle.js'
-import { stationAt } from '../../src/relate/lattice.js'
+import { PISTE, stationAt } from '../../src/relate/lattice.js'
 import { rules } from '../../src/relate/statements/course-lint.js'
 import { STEP } from '../../src/terrain.js'
-import { branch, fallLoss } from '../../src/speed.js'
-import { wipeout } from '../../src/race.js'
+import { fallLoss, risky } from '../../src/speed.js'
+import { recoveryFor, wipeout } from '../../src/race.js'
 import { rows } from './engine.mjs'
 
 // Where each jump can touch down: landingWindow at the grade of the take-off cell.
@@ -28,9 +28,10 @@ export function lintCourse(db, lattice) {
 // path must take that fork: piste cells strictly between a and b are closed.
 function fastest(lattice, a, b, fork = null) {
   const best = new Map()
-  for (const c of lattice.cells) if (c.line < 0 && c.station === a) best.set(c.id, 0)
+  for (const c of lattice.cells) if (c.line === PISTE && c.station === a) best.set(c.id, 0)
   const open = (c) =>
-    c.station <= b && (fork === null ? c.line < 0 : c.line === fork || c.station === a || c.station === b)
+    c.station <= b &&
+    (fork === null ? c.line === PISTE : c.line === fork || c.station === a || c.station === b)
   const out = Map.groupBy(lattice.edges, (e) => e.from)
   const cells = lattice.cells
     .filter((c) => c.station >= a && c.station <= b)
@@ -45,7 +46,7 @@ function fastest(lattice, a, b, fork = null) {
   }
   let time = Infinity
   for (const c of lattice.cells)
-    if (c.line < 0 && c.station === b) time = Math.min(time, best.get(c.id) ?? Infinity)
+    if (c.line === PISTE && c.station === b) time = Math.min(time, best.get(c.id) ?? Infinity)
   return time
 }
 
@@ -59,10 +60,9 @@ export function branchTimes(lattice) {
     const b = Math.floor(g.exit / STEP) + 1
     const piste = fastest(lattice, a, b)
     const fork = fastest(lattice, a, b, g.i)
-    const { recovery = null } = branch[g.type] ?? {}
     const v = ((b - a) * STEP) / fork
     const loss = fallLoss(v, {
-      recovery: recovery ?? wipeout.recovery,
+      recovery: recoveryFor(g.type),
       decay: wipeout.decay,
       stand: wipeout.standSpeed,
     })
@@ -74,12 +74,12 @@ export function checkBranches(lattice, times) {
   const { id, run } = lattice.meta
   const found = []
   const offence = (rule, position) => found.push({ course: id, run, rule, position })
-  const risky = times.filter((t) => t.glade.type !== 'safe')
-  if (risky.length < 2) offence('branch-count', `${risky.length} risky branches`)
+  const chancy = times.filter((t) => risky(t.glade.type))
+  if (chancy.length < 2) offence('branch-count', `${chancy.length} risky branches`)
   for (const { glade, fork, gain, loss } of times) {
     const where = `${glade.name} (${glade.type})`
     if (!Number.isFinite(fork)) offence('branch-rejoin', where)
-    else if (glade.type !== 'safe') {
+    else if (risky(glade.type)) {
       if (gain < branchGain[0] || gain > branchGain[1])
         offence('branch-gain', `${where} gains ${gain.toFixed(1)} s`)
       if (gain >= loss)
