@@ -70,6 +70,8 @@ const heat = (course, km, h, extra) => ({
   run: h + 1,
   km,
   seed: 1,
+  rules: '2',
+  start: 'mass',
   quality: measured(h),
   riders: Array.from({ length: 8 }, (_, i) => rider(h, i)),
   events: [
@@ -173,6 +175,8 @@ test('race quality averages each measure per course and field size', () => {
     assert.deepEqual(rows(db3, heats.quality), [
       {
         course: 'alpha',
+        rules: '2',
+        start: 'mass',
         riders: 8,
         heats: 2,
         passesOnSnow: 3,
@@ -189,6 +193,8 @@ test('race quality averages each measure per course and field size', () => {
       },
       {
         course: 'beta',
+        rules: '2',
+        start: 'mass',
         riders: 8,
         heats: 1,
         passesOnSnow: 4,
@@ -206,6 +212,59 @@ test('race quality averages each measure per course and field size', () => {
     ])
   } finally {
     db3.free()
+  }
+})
+
+test('race quality keeps heats under other rules or starts apart', () => {
+  const db2 = buildHeatGraph(engine, {
+    format: HEATS_FORMAT,
+    heats: [data.heats[0], { ...data.heats[0], rules: '1' }, { ...data.heats[0], start: 'pursuit' }],
+  })
+  try {
+    assert.deepEqual(
+      rows(db2, heats.quality).map(({ course, rules, start, heats }) => [course, rules, start, heats]),
+      [
+        ['alpha', '1', 'mass', 1],
+        ['alpha', '2', 'mass', 1],
+        ['alpha', '2', 'pursuit', 1],
+      ],
+    )
+  } finally {
+    db2.free()
+  }
+  const bare = { ...data.heats[0] }
+  delete bare.rules
+  assert.throws(
+    () => buildHeatGraph(engine, { format: HEATS_FORMAT, heats: [bare] }),
+    /needs its rules and start/,
+  )
+})
+
+test('rider interaction events keep their actor, other rider and branch in the graph', () => {
+  const tagged = {
+    ...data.heats[0],
+    events: [
+      ...data.heats[0].events,
+      { ...event('r1', 'bump', 900, 'r1 bumped r2'), other: 'r2', closing: 1.5, rear: true },
+      { ...event('r2', 'fall', 901, 'Wipeout'), cause: 'balance', actor: 'r1' },
+      { ...event('r3', 'fork', 902, 'North glade'), branch: 'shortcut' },
+    ].map((e, seq) => ({ ...e, seq })),
+  }
+  const db2 = buildHeatGraph(engine, { format: HEATS_FORMAT, heats: [tagged] })
+  try {
+    const got = rows(db2, {
+      name: 'test',
+      text: `MATCH (e:Event) WHERE e.kind IN ['bump', 'fall', 'fork'] AND e.d >= 900
+             RETURN e.kind AS kind, e.other AS other, e.closing AS closing, e.rear AS rear, e.cause AS cause,
+               e.actor AS actor, e.branch AS branch ORDER BY e.d`,
+    })
+    assert.deepEqual(got, [
+      { kind: 'bump', other: 'r2', closing: 1.5, rear: true, cause: null, actor: null, branch: null },
+      { kind: 'fall', other: null, closing: null, rear: null, cause: 'balance', actor: 'r1', branch: null },
+      { kind: 'fork', other: null, closing: null, rear: null, cause: null, actor: null, branch: 'shortcut' },
+    ])
+  } finally {
+    db2.free()
   }
 })
 
@@ -242,8 +301,26 @@ test('player results give win rate, mean place and pack time per level', () => {
   })
   try {
     assert.deepEqual(rows(db2, heats.playerResults), [
-      { course: 'alpha', level: 'novice', heats: 1, winRate: 0, meanPlace: 8, within30: 0.5 },
-      { course: 'beta', level: 'expert', heats: 1, winRate: 1, meanPlace: 1, within30: 0.5 },
+      {
+        course: 'alpha',
+        rules: '2',
+        start: 'mass',
+        level: 'novice',
+        heats: 1,
+        winRate: 0,
+        meanPlace: 8,
+        within30: 0.5,
+      },
+      {
+        course: 'beta',
+        rules: '2',
+        start: 'mass',
+        level: 'expert',
+        heats: 1,
+        winRate: 1,
+        meanPlace: 1,
+        within30: 0.5,
+      },
     ])
     // A player heat keeps its own keys beside the rival-only heat of the same course and seed.
     const db3 = buildHeatGraph(engine, {

@@ -87,7 +87,9 @@ try {
   if (values.json) console.log(JSON.stringify({ bands, heat, players }))
   else {
     for (const r of heat) {
-      console.log(`## ${r.course}, ${r.riders} riders, ${r.heats} heats, ${r.unfinished} riders unfinished\n`)
+      console.log(
+        `## ${r.course}, rules ${r.rules}, ${r.start} start, ${r.riders} riders, ${r.heats} heats, ${r.unfinished} riders unfinished\n`,
+      )
       const body = Object.entries(bands.heat).map(([m, b]) => [m, r[m], range(b), judge(r[m], b), b.source])
       console.log(table(['measure', 'value', 'band', 'status', 'source'], body) + '\n')
     }
@@ -95,9 +97,31 @@ try {
       console.log('## Scripted players\n')
       const body = players.map((p) => {
         const b = bands.player[p.level]?.winRate
-        return [p.course, p.level, p.heats, p.winRate, p.meanPlace, p.within30, range(b), judge(p.winRate, b)]
+        return [
+          p.course,
+          p.rules,
+          p.start,
+          p.level,
+          p.heats,
+          p.winRate,
+          p.meanPlace,
+          p.within30,
+          range(b),
+          judge(p.winRate, b),
+        ]
       })
-      const head = ['course', 'level', 'heats', 'winRate', 'meanPlace', 'within30', 'band', 'status']
+      const head = [
+        'course',
+        'rules',
+        'start',
+        'level',
+        'heats',
+        'winRate',
+        'meanPlace',
+        'within30',
+        'band',
+        'status',
+      ]
       console.log(table(head, body) + '\n')
     }
     console.log('Bands are start values and only warn until #197 sets them.')

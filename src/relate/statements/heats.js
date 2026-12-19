@@ -26,7 +26,7 @@ export const loadHeats = statement(
   'heats.loadHeats',
   `UNWIND $heats AS h
    CREATE (x:Heat {key: h.key, course: h.course, run: h.run, km: h.km, seed: h.seed, riders: size(h.riders),
-     player: h.player,
+     rules: h.rules, start: h.start, player: h.player,
      passesOnSnow: h.quality.passesOnSnow, closePasses: h.quality.closePasses, leadChanges: h.quality.leadChanges,
      firstToSecond: h.quality.firstToSecond, firstToLast: h.quality.firstToLast, within30: h.quality.within30,
      falls: h.quality.falls, rangePasses: h.quality.rangePasses,
@@ -42,14 +42,18 @@ export const loadHeats = statement(
 )
 
 // $events: batches of 2,000, each with ev.run, its run's key (runKey in
-// scripts/relate/heats-graph.mjs), and ev.station, its lattice station (stationAt).
+// scripts/relate/heats-graph.mjs), and ev.station, its lattice station (stationAt). Rider
+// interaction (ADR 0030) keeps its fields: a fall's cause and actor, a bump's other rider, closing
+// speed and rear, and a fork's branch. A field an event lacks is not stored.
 // The predicate stays in WHERE (relatedb/relate#2165); EXPLAIN shows a run_key seek.
 export const loadEvents = statement(
   'heats.loadEvents',
   `UNWIND $events AS ev
    MATCH (r:Run) WHERE r.key = ev.run
    CREATE (:Event {t: ev.t, d: ev.d, x: ev.x, kind: ev.kind, msg: ev.msg, score: ev.score,
-     speed: ev.speed, station: ev.station, hit: ev.hit, range: ev.range})-[:BY]->(r)`,
+     speed: ev.speed, station: ev.station, hit: ev.hit, range: ev.range,
+     cause: ev.cause, actor: ev.actor, other: ev.other, closing: ev.closing, rear: ev.rear,
+     branch: ev.branch})-[:BY]->(r)`,
   'write',
   null,
 )
@@ -117,20 +121,21 @@ export const hitsByAccuracy = statement(
   5,
 )
 
-// Race quality (#154): the mean of each measure per course and field size, over rival-only heats.
+// Race quality (#154): the mean of each measure per course, rules, start and field size, over
+// rival-only heats, so heats under other rules or starts are never blended.
 // Heats with a scripted player are left out in WHERE.
 // rangeShare pools the passes of all those heats: the share made while the two riders were not both skiing;
 // range1Share and range2Share split it by range (#149).
 export const quality = statement(
   'heats.quality',
   `MATCH (h:Heat) WHERE h.passesOnSnow IS NOT NULL AND h.player IS NULL
-   WITH h.course AS course, h.riders AS riders, count(h) AS heats,
+   WITH h.course AS course, h.rules AS rules, h.start AS start, h.riders AS riders, count(h) AS heats,
      avg(h.passesOnSnow) AS passesOnSnow, avg(h.closePasses) AS closePasses, avg(h.leadChanges) AS leadChanges,
      avg(h.firstToSecond) AS firstToSecond, avg(h.firstToLast) AS firstToLast, avg(h.within30) AS within30,
      avg(h.falls) AS falls, sum(h.rangePasses) AS acrossRange, sum(h.rangePasses + h.passesOnSnow) AS passes,
      sum(h.range1Passes) AS acrossRange1, sum(h.range2Passes) AS acrossRange2,
      sum(h.unfinished) AS unfinished
-   RETURN course, riders, heats,
+   RETURN course, rules, start, riders, heats,
      round(passesOnSnow * 100) / 100 AS passesOnSnow, round(closePasses * 100) / 100 AS closePasses,
      round(leadChanges * 100) / 100 AS leadChanges, round(firstToSecond * 100) / 100 AS firstToSecond,
      round(firstToLast * 100) / 100 AS firstToLast, round(within30 * 1000) / 1000 AS within30,
@@ -138,19 +143,20 @@ export const quality = statement(
      CASE WHEN passes = 0 THEN 0.0 ELSE round(1000.0 * acrossRange / passes) / 1000 END AS rangeShare,
      CASE WHEN passes = 0 THEN 0.0 ELSE round(1000.0 * acrossRange1 / passes) / 1000 END AS range1Share,
      CASE WHEN passes = 0 THEN 0.0 ELSE round(1000.0 * acrossRange2 / passes) / 1000 END AS range2Share, unfinished
-   ORDER BY course, riders`,
+   ORDER BY course, rules, start, riders`,
   'read',
   5,
 )
 
-// How a scripted player (scripts/relate/players.mjs) fares against the field, per course and level.
+// How a scripted player (scripts/relate/players.mjs) fares against the field, per course, rules,
+// start and level.
 export const playerResults = statement(
   'heats.playerResults',
   `MATCH (r:Run)-[:IN]->(h:Heat) WHERE r.player IS NOT NULL
-   RETURN h.course AS course, r.player AS level, count(r) AS heats,
+   RETURN h.course AS course, h.rules AS rules, h.start AS start, r.player AS level, count(r) AS heats,
      round(1000.0 * sum(CASE WHEN r.place = 1 THEN 1 ELSE 0 END) / count(r)) / 1000 AS winRate,
      round(avg(r.place) * 100) / 100 AS meanPlace, round(avg(r.within30) * 1000) / 1000 AS within30
-   ORDER BY course, level`,
+   ORDER BY course, rules, start, level`,
   'read',
   5,
 )
