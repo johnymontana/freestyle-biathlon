@@ -19,9 +19,9 @@ import {
 import { randomFrom } from '../src/botany.js'
 import { rival } from '../src/rivals/policy.js'
 import { armHeat, rivals, startHeat, updateHeat } from '../src/rivals/field.js'
-import { createHash } from 'node:crypto'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
+import { ReplayTape as TapeBefore56 } from './fixtures/replay-before-56.js'
 import { shootNextTarget } from './race-input.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
@@ -309,43 +309,30 @@ test('a rival entering a fork between two rows is never drawn between the piste 
 })
 
 test('a tape without a heat is frame-for-frame what it was before rivals reached the tape', () => {
-  // Digests of these runs recorded before #56.
-  const digests = {
-    'rising-wolf': '7e8e9c418d04276767a520d6ccefbf295739b82723947443f99efdc33458cdfa',
-    'logan-pass': '3b95adbc208cdf3e15987abd1075583b185b1b0fc718e8be9118af9846b33c17',
-  }
-  const canon = (value, refs, depth = 0) => {
-    if (value === null || typeof value !== 'object') return value
-    if (refs.has(value)) return refs.get(value)
-    if (ArrayBuffer.isView(value)) return Array.from(value)
-    if (depth > 6) return '…'
-    if (Array.isArray(value)) return value.map((v) => canon(v, refs, depth + 1))
-    return Object.fromEntries(
-      Object.keys(value)
-        .sort()
-        .map((k) => [k, canon(value[k], refs, depth + 1)]),
-    )
-  }
-  for (const [id, digest] of Object.entries(digests)) {
+  // One race recorded on the frozen pre-#56 tape and on today's, in the same process, so the
+  // comparison is exact on every machine.
+  for (const id of ['rising-wolf', 'logan-pass']) {
     const c = makeCourse(grid, id)
     const { r, tape } = setup(c)
+    const before = new TapeBefore56(r)
+    before.frames = tape.frames.map((f) => ({ ...f }))
+    before.moments = tape.moments.map((m) => ({ ...m }))
+    Object.assign(before, { duration: tape.duration, nextSample: tape.nextSample })
     const keys = new Set(['KeyW', 'KeyQ', 'Space'])
     let ticks = 0
     while (r.phase !== 'done' && ticks++ < 60000) {
       shootNextTarget(r)
       r.update(1 / 120, keys)
       tape.record(r, 1 / 120, env)
+      before.record(r, 1 / 120, env)
     }
     assert.equal(tape.rivals.length, 0)
     assert.equal(tape.sample(1).rivals, undefined)
-    const refs = new Map()
-    c.glades.forEach((g, i) => refs.set(g, 'glade:' + i))
-    r.items.forEach((it, i) => refs.set(it, 'item:' + i))
-    tape.actors.forEach((a, i) => refs.set(a, 'actor:' + i))
-    const body = JSON.stringify(
-      canon({ frames: tape.frames, moments: tape.moments, duration: tape.duration }, refs),
-    )
-    assert.equal(createHash('sha256').update(body).digest('hex'), digest, id)
+    assert.equal(tape.frames.length, before.frames.length, id)
+    assert.deepEqual(tape.frames, before.frames, id)
+    assert.deepEqual(tape.moments, before.moments, id)
+    assert.equal(tape.duration, before.duration)
+    for (const t of times(tape, 50)) assert.deepEqual(tape.sample(t), before.sample(t), `${id} at ${t}`)
   }
 })
 
