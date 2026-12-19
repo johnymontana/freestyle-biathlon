@@ -1,4 +1,4 @@
-import { PROFILES } from './relate/course-graph.js'
+import { PROFILES } from './lattice.js'
 
 // Cheapest lines over a course lattice (src/lattice.js). Edges only go forward one
 // station, so one pass in station order gives exact shortest paths, no priority queue.
