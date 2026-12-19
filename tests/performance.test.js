@@ -65,8 +65,13 @@ test('the active renderer and the requested profile have separate readouts', () 
 })
 
 test('the monitor shows a cost row only for keys it has seen and averages them', () => {
-  const row = { dataset: { cost: 'relate' }, hidden: true, label: { textContent: '' } }
-  row.querySelector = () => row.label
+  const row = {
+    dataset: { cost: 'relate' },
+    hidden: true,
+    label: { textContent: '' },
+    note: { textContent: '' },
+  }
+  row.querySelector = (selector) => (selector === 'b' ? row.label : row.note)
   const root = {
     hidden: true,
     querySelectorAll: (selector) =>
@@ -96,4 +101,6 @@ test('the monitor shows a cost row only for keys it has seen and averages them',
   assert.equal(row.label.textContent, '2.00')
   monitor.frame(600, graphics, world)
   assert.equal(row.hidden, true)
+  monitor.noteRelate({ source: 'pack', ms: 41.6 })
+  assert.equal(row.note.textContent, ' · pack in 42 ms')
 })
