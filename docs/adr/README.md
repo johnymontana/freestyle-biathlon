@@ -36,7 +36,7 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0026](ADR/0026.md) | Simulation | Raise the cruise ceiling and add a hands-off autopilot to the approach hover |
 | [0027](ADR/0027.md) | Distribution | Adopt Relate in stages behind one gateway |
 | [0028](ADR/0028.md) | Distribution | Ship baked lines and read-only course packs keyed by the lattice hash |
-| [0029](ADR/0029.md) | Simulation | Keep each rider's mind in a relate of its own |
+| [0029](ADR/0029.md) | Simulation | Keep rider minds and each heat's events in small relates of their own |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). The initial records document existing implementations and remain proposals pending review. Use current source and tests to establish behavior.
 

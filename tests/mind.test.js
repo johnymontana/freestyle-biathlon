@@ -10,8 +10,18 @@ import { grid } from './grid.js'
 
 globalThis.__RELATE__ = false
 const { createEngine } = await import('../src/relate/engine.js')
-const { BELIEF_KINDS, beliefKey, createMind, decide, freeMind, observe, resent, scoutingFor, seedSteps } =
-  await import('../src/relate/mind.js')
+const {
+  BELIEF_KINDS,
+  beliefKey,
+  createMind,
+  decide,
+  freeMind,
+  observe,
+  planSteps,
+  resent,
+  scoutingFor,
+  seedSteps,
+} = await import('../src/relate/mind.js')
 
 const relate = await loadEngine()
 const engine = createEngine({ RelateDb: relate.RelateDb, isWasmTrap })
@@ -59,12 +69,17 @@ test('eight minds use under 40 MiB above the engine baseline, and a rebuild does
   const minds = await build()
   const grown = mib() - base
   assert.ok(grown < 40, `eight minds grew memory by ${grown.toFixed(1)} MiB`)
-  for (let round = 0; round < 3; round++) {
-    const before = mib()
+  const rebuild = async () => {
     await Promise.all(minds.splice(0).map((m) => freeMind(engine, m)))
     minds.push(...(await build()))
-    assert.equal(mib(), before, `rebuild ${round} grew memory`)
   }
+  // The allocator may settle on the first rebuild; after that, rebuilds reuse what was freed.
+  const first = mib()
+  await rebuild()
+  assert.ok(mib() - first < 1, `the first rebuild grew memory from ${first} to ${mib()} MiB`)
+  const settled = mib()
+  for (let round = 0; round < 4; round++) await rebuild()
+  assert.equal(mib(), settled, `four more rebuilds grew memory from ${settled} to ${mib()} MiB`)
   await Promise.all(minds.map((m) => freeMind(engine, m)))
 })
 
@@ -317,4 +332,43 @@ test('every function resolves to null once the engine has failed', async () => {
   assert.equal(await observe(broken, mind, belief), null)
   assert.equal(await resent(broken, mind, 'r1', 1), null)
   await freeMind(engine, mind)
+})
+
+test('plan steps mark the jumps a line takes and the station it forks into a glade', () => {
+  // The safe line on Rising Wolf takes jumps; no baked line there enters a glade.
+  const safe = planSteps(lattice, lines, 'safe')
+  const jumps = lines.lines.safe.jumps.map((id) => Math.round(lattice.features[id].d / lines.step))
+  assert.ok(jumps.length > 0)
+  assert.deepEqual(
+    safe.filter((s) => s.action === 'jump').map((s) => s.station),
+    jumps.toSorted((a, b) => a - b),
+  )
+  // A line that forks into the first glade, built from the fast line and the glade's cells.
+  const [glade] = lattice.glades
+  const cells = lattice.cells.filter((c) => c.line === glade.i && c.lane === 9 + glade.i * 5 + 2)
+  const line = structuredClone(lines.lines.fast)
+  for (const c of cells) {
+    line.lane[c.station] = c.lane
+    line.glade[c.station] = glade.i
+  }
+  const forked = { ...lines, lines: { ...lines.lines, fast: line } }
+  const steps = planSteps(lattice, forked, 'fast')
+  assert.deepEqual(
+    steps.filter((s) => s.action === 'fork').map((s) => s.station),
+    [cells[0].station],
+  )
+  const p = persona(1)
+  const { beliefs } = paramsOf(seedSteps(p, { ...options(p), lines: forked }), catalog.loadBeliefs)
+  assert.deepEqual(
+    beliefs.filter((b) => b.kind === 'shortcut').map((b) => b.spot),
+    [cells[0].key],
+  )
+})
+
+test('seeding refuses lines from another course, a missing line or a missing seed', () => {
+  const p = persona(2)
+  const logan = JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url)))
+  assert.throws(() => seedSteps(p, { ...options(p), lines: logan }), /do not fit run 13/)
+  assert.throws(() => seedSteps({ ...p, line: 'reckless' }, options(p)), /no baked reckless line/)
+  assert.throws(() => seedSteps(p, { ...options(p), seed: undefined }), /integer seed/)
 })

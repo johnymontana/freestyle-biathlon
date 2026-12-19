@@ -78,7 +78,11 @@ export function scoutBeliefs(lattice, steps, { persona, scouting, seed }) {
 // `lattice` is courseLattice(course), shared by every mind in a heat; `lines` is the course's
 // baked lines from loadLines; `rivals` is [{id, name, respect?, grudge?}].
 export function seedSteps(persona, { lattice, lines, rivals = [], scouting = scoutingFor(persona), seed }) {
+  if (!Number.isInteger(seed)) throw new Error("a mind needs the rider's integer seed")
+  if (lines.run !== lattice.meta.run || lines.latticeHash == null)
+    throw new Error(`baked lines for run ${lines.run} do not fit run ${lattice.meta.run}`)
   const profile = persona.line ?? chooseLine(persona)
+  if (!lines.lines[profile]) throw new Error(`no baked ${profile} line`)
   const steps = planSteps(lattice, lines, profile)
   const { id, name, skill, risk, aggression, accuracy, flair } = persona
   return [
@@ -104,15 +108,18 @@ export function seedSteps(persona, { lattice, lines, rivals = [], scouting = sco
 // -> { handle, id, run, line }, or null when the engine has failed. `persona` carries the
 // rider's id and name beside its traits; persona.line overrides the chosen baked line.
 export async function createMind(engine, persona, options) {
+  const steps = seedSteps(persona, options)
   const handle = engine.create()
   if (!handle) return null
-  const steps = seedSteps(persona, options)
   let seeded = null
   try {
     seeded = await engine.transaction(handle, async (tx) => {
       for (const [statement, params] of steps) if ((await tx.call(statement, params)) === null) return null
-      // The first decision on a handle is cold; take it here, outside the race timeout.
-      return (await tx.call(catalog.decide, { s: 0, run: options.lattice.meta.run, near: [] })) !== null
+      // The first decision and grudge on a handle are cold; take them here, outside the race timeout.
+      // No rival has the empty id, so the grudge changes nothing.
+      const run = options.lattice.meta.run
+      if ((await tx.call(catalog.decide, { s: 0, run, near: [] })) === null) return null
+      return (await tx.call(catalog.resent, { id: '', d: 0 })) !== null
     })
   } finally {
     if (!seeded) await engine.free(handle)
