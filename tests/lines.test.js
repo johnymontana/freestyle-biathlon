@@ -4,10 +4,9 @@ import test from 'node:test'
 import { SEEDS, SPEEDS, bakeFits, bakeLines, jumpSpeeds, simulate, zones } from '../scripts/relate/bake.mjs'
 import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { loadEngine, rows } from '../scripts/relate/engine.mjs'
-import { latticeHash } from '../scripts/relate/lattice-hash.mjs'
 import { moves, rampRise } from '../src/freestyle.js'
 import { lines, makeCourse } from '../src/geo.js'
-import { LANES, cellId, courseLattice } from '../src/lattice.js'
+import { LANES, cellId, courseLattice, latticeHash } from '../src/lattice.js'
 import { LINES_FORMAT, loadLines } from '../src/lines.js'
 import { plan, prepare } from '../src/planner.js'
 import { Race } from '../src/race.js'
@@ -28,11 +27,11 @@ test('a lines file exists for each of the 13 course ids, with the right run', ()
   }
 })
 
-test('each latticeHash matches the lattice built from current code', () => {
+test('each latticeHash matches the lattice built from current code', async () => {
   for (const { baked, lattice } of courses)
     assert.equal(
       baked.latticeHash,
-      latticeHash(lattice),
+      await latticeHash(lattice),
       `${baked.id}: the lattice changed since the lines were baked; run pnpm relate:bake`,
     )
 })
@@ -243,7 +242,7 @@ test('threeMoveJumps returns the jumps a JavaScript filter of the lines file fin
   const engine = await loadEngine()
   for (const id of ['logan-pass', 'rising-wolf']) {
     const { baked, lattice } = byId(id)
-    const db = buildCourseGraph(engine, lattice)
+    const db = await buildCourseGraph(engine, lattice)
     bakeLines(db, lattice)
     const fits = exported(baked).map(({ j, speed, moves, score, margin }) => ({
       id: j.id,

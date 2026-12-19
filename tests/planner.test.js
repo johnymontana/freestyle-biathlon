@@ -71,10 +71,12 @@ test('line gives lane, offset and fork per station', () => {
 })
 
 const engine = await loadEngine()
-const cases = ['rising-wolf', 'lake-mcdonald'].map((id) => {
-  const l = lattice(id)
-  return { l, g: prepare(l), db: buildCourseGraph(engine, l) }
-})
+const cases = await Promise.all(
+  ['rising-wolf', 'lake-mcdonald'].map(async (id) => {
+    const l = lattice(id)
+    return { l, g: prepare(l), db: await buildCourseGraph(engine, l) }
+  }),
+)
 const full = (l) => [cellId(0, 4), cellId(l.meta.stations - 1, 4)]
 const round = (v) => Math.round(v * 1000) / 1000
 

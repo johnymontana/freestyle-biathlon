@@ -56,7 +56,7 @@ test('openWorld builds the graph in batches when the pack is missing', async (t)
   const frames = t.mock.method(globalThis, 'setTimeout')
   const world = await openWorld(engine, course, {})
   assert.equal(world.source, 'built')
-  const expected = buildCourseGraph(relate, courseLattice(course))
+  const expected = await buildCourseGraph(relate, courseLattice(course))
   assert.deepEqual(counts(world.handle), counts(expected))
   // Cells, glides and the rest load across frames, not in one call.
   assert.ok(frames.mock.callCount() > 20, `${frames.mock.callCount()} frames`)

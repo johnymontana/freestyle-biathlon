@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { comboScore, flight, moves, rampRise } from '../../src/freestyle.js'
 import { lines, makeCourse } from '../../src/geo.js'
-import { LANES, STEP, cellId, courseLattice } from '../../src/lattice.js'
+import { LANES, STEP, cellId, courseLattice, latticeHash } from '../../src/lattice.js'
 import { LINES_FORMAT } from '../../src/lines.js'
 import { costToGo, prepare } from '../../src/planner.js'
 import { Race } from '../../src/race.js'
@@ -16,7 +16,6 @@ import { buildCourseGraph } from './course-graph.mjs'
 import { loadEngine, rows, run } from './engine.mjs'
 import { personas } from './golden.mjs'
 import { entriesFromPersonas, grid, runHeat } from './heat-runner.mjs'
-import { latticeHash } from './lattice-hash.mjs'
 import { sampleStats } from './measure.mjs'
 
 export const SEEDS = 50
@@ -218,9 +217,9 @@ export function bakeFits(db, { jumps, fits }) {
 }
 
 // The JSON for one course, as src/lines.js reads it. `heats` come from simulate().
-export function bakeCourse(engine, c, heats) {
+export async function bakeCourse(engine, c, heats) {
   const lattice = courseLattice(c)
-  const db = buildCourseGraph(engine, lattice)
+  const db = await buildCourseGraph(engine, lattice)
   const { passZones, pinches, cells } = zones(lattice)
   run(db, course.markPassZones, { ids: cells.passZone })
   run(db, course.markPinches, { ids: cells.pinch })
@@ -234,7 +233,7 @@ export function bakeCourse(engine, c, heats) {
     format: LINES_FORMAT,
     id: lattice.meta.id,
     run: lattice.meta.run,
-    latticeHash: latticeHash(lattice),
+    latticeHash: await latticeHash(lattice),
     step: STEP,
     seeds: heats.length,
     lines: bakeLines(db, lattice),
@@ -252,7 +251,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(dir, { recursive: true })
   for (const { id } of lines.toSorted((a, b) => a.run - b.run)) {
     const c = makeCourse(grid, id)
-    const baked = bakeCourse(engine, c, simulate(c))
+    const baked = await bakeCourse(engine, c, simulate(c))
     writeFileSync(new URL(id + '.json', dir), JSON.stringify(baked) + '\n')
     console.log(`${baked.run} ${id}: ${PROFILES.map((p) => p + ' ' + baked.lines[p].cost).join(', ')}`)
   }

@@ -14,20 +14,21 @@ const engine = await loadEngine()
 const known = JSON.parse(readFileSync(new URL('./fixtures/course-lint-known.json', import.meta.url), 'utf8'))
 const lattices = lines.map((line) => courseLattice(makeCourse(grid, line.id)))
 
-test('every rule on all 13 courses finds exactly the known violations', () => {
-  const found = lattices.flatMap((lattice) => {
-    const db = buildCourseGraph(engine, lattice)
+test('every rule on all 13 courses finds exactly the known violations', async () => {
+  const found = []
+  for (const lattice of lattices) {
+    const db = await buildCourseGraph(engine, lattice)
     try {
-      return lintCourse(db, lattice)
+      found.push(...lintCourse(db, lattice))
     } finally {
       db.free()
     }
-  })
+  }
   assert.equal(lattices.length, 13)
   assert.deepEqual(found.map(describe).sort(), known.map(describe).sort())
 })
 
-test('a gate whose cells cannot be reached from the gate before it fails the reachability rule', () => {
+test('a gate whose cells cannot be reached from the gate before it fails the reachability rule', async () => {
   const lattice = structuredClone(lattices.find((l) => l.meta.id === 'rising-wolf'))
   const gates = lattice.features.filter((f) => f.kind === 'gate' && f.line === -1).sort((a, b) => a.d - b.d)
   const [before, gate] = gates.slice(2, 4)
@@ -40,7 +41,7 @@ test('a gate whose cells cannot be reached from the gate before it fails the rea
       .map((c) => c.id),
   )
   lattice.edges = lattice.edges.filter((e) => !cut.has(e[1]))
-  const db = buildCourseGraph(engine, lattice)
+  const db = await buildCourseGraph(engine, lattice)
   try {
     assert.deepEqual(rows(db, course.lintGateReach), [
       {

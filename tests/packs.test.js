@@ -6,9 +6,8 @@ import { gunzipSync } from 'node:zlib'
 import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { bakeLines } from '../scripts/relate/bake.mjs'
 import { assertBudget, loadEngine, rows } from '../scripts/relate/engine.mjs'
-import { latticeHash } from '../scripts/relate/lattice-hash.mjs'
 import { lines, makeCourse } from '../src/geo.js'
-import { courseLattice } from '../src/lattice.js'
+import { courseLattice, latticeHash } from '../src/lattice.js'
 import { grid } from './grid.js'
 
 const dir = new URL('../src/assets/packs/', import.meta.url)
@@ -51,7 +50,7 @@ test('the 13 gzipped packs total under 2.5 MB', () => {
   assert.ok(packs.reduce((sum, { file }) => sum + file.length, 0) < 2.5e6)
 })
 
-test('each :Course has the manifest id, run and a latticeHash equal to the current lattice', () => {
+test('each :Course has the manifest id, run and a latticeHash equal to the current lattice', async () => {
   for (const { id, entry, raw, lattice } of packs) {
     const db = engine.RelateDb.openBundle(raw)
     const [course, ...others] = rows(db, {
@@ -63,17 +62,17 @@ test('each :Course has the manifest id, run and a latticeHash equal to the curre
     assert.equal(course.hash, entry.latticeHash, id)
     assert.equal(
       course.hash,
-      latticeHash(lattice),
+      await latticeHash(lattice),
       `${id}: the lattice changed since the pack was built; ${regenerate}`,
     )
     db.free()
   }
 })
 
-test('node and relationship counts equal the lattice arrays plus the baked lines', () => {
+test('node and relationship counts equal the lattice arrays plus the baked lines', async () => {
   for (const { id, raw, lattice } of packs) {
     const db = engine.RelateDb.openBundle(raw)
-    const graph = buildCourseGraph(engine, lattice)
+    const graph = await buildCourseGraph(engine, lattice)
     bakeLines(graph, lattice)
     assert.equal(count(db, 'MATCH (c:Cell) RETURN count(c)'), lattice.cells.length, id)
     assert.equal(count(db, 'MATCH ()-[g:GLIDE]->() RETURN count(g)'), lattice.edges.length, id)
