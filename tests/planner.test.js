@@ -3,7 +3,7 @@ import test from 'node:test'
 import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { assertBudget, loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { lines, makeCourse } from '../src/geo.js'
-import { cellId, courseLattice, round } from '../src/relate/lattice.js'
+import { CENTRE_LANE, cellId, courseLattice, round } from '../src/relate/lattice.js'
 import { costToGo, line, plan, prepare } from '../src/relate/planner.js'
 import * as course from '../src/relate/statements/course.js'
 import { grid } from './grid.js'
@@ -88,7 +88,7 @@ const cases = await Promise.all(
     return { l, g: prepare(l), db: await buildCourseGraph(engine, l) }
   }),
 )
-const full = (l) => [cellId(0, 4), cellId(l.meta.stations - 1, 4)]
+const full = (l) => [cellId(0, CENTRE_LANE), cellId(l.meta.stations - 1, CENTRE_LANE)]
 
 test('plan costs equal the Relate cheapestPath on Rising Wolf and Lake McDonald', () => {
   for (const { l, g, db } of cases)
@@ -132,12 +132,12 @@ test('planner takes under its budgets on Lake McDonald', () => {
   const { l, g } = cases[1]
   const [from, to] = full(l)
   const weights = [{ fast: 1 }, { safe: 1 }, { show: 1 }].map(w)
-  assertBudget('full plan', (i) => plan(g, from, to, weights[i % 3]), 1, 1)
+  assertBudget('full plan', (i) => plan(g, from, to, weights[i % 3]), 1, { factor: 1 })
   const st = (i) => 10 + ((i * 7) % (l.meta.stations - 40))
   assertBudget(
     '200 m replan',
-    (i) => plan(g, cellId(st(i), 4), cellId(st(i) + 20, 4), weights[i % 3]),
+    (i) => plan(g, cellId(st(i), CENTRE_LANE), cellId(st(i) + 20, CENTRE_LANE), weights[i % 3]),
     0.1,
-    1,
+    { factor: 1 },
   )
 })

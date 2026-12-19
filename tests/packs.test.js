@@ -31,7 +31,7 @@ test('the manifest lists the 13 courses, built by a CLI 1.6 or later', () => {
 
 test('each pack opens with openBundle after gunzip, takes under 300 ms', () => {
   for (const { id, raw } of packs)
-    assertBudget(id, () => engine.RelateDb.openBundle(raw).free(), 300, undefined, 3, 0)
+    assertBudget(id, () => engine.RelateDb.openBundle(raw).free(), 300, { samples: 3, warmup: 0 })
 })
 
 test('each pack file and its gunzipped bytes match the manifest sizes', () => {

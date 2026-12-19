@@ -13,6 +13,7 @@ import {
   run,
   script,
 } from '../scripts/relate/engine.mjs'
+import { atLeast } from '../scripts/relate/cli.mjs'
 import { sample } from '../scripts/relate/measure.mjs'
 import { KINDS, statement } from '../src/relate/statements/index.js'
 
@@ -289,4 +290,21 @@ test('buildDb frees its handle and rethrows when a step fails', async () => {
   assert.equal(rows(db, statement('test.count', 'MATCH (n:N) RETURN count(n) AS n', 'read', null))[0].n, 1)
   assert.equal(freed.length, 1)
   db.free()
+})
+
+test('atLeast compares versions part by part', () => {
+  const min = [1, 6, 0]
+  for (const v of [
+    [1, 6, 0],
+    [1, 6, 3],
+    [1, 10, 0],
+    [2, 0, 0],
+  ])
+    assert.ok(atLeast(v, min), v.join('.'))
+  for (const v of [
+    [1, 5, 9],
+    [0, 9, 9],
+    [1, 0, 0],
+  ])
+    assert.ok(!atLeast(v, min), v.join('.'))
 })

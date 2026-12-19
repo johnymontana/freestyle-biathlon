@@ -57,16 +57,15 @@ export function measure(fn, n = 200, warm = 20) {
   return sampleStats(sample(fn, n, warm)).median
 }
 
-// Fails a test when the median of n calls exceeds budgetMs * factor.
+// Fails a test when the median of `samples` calls, after `warmup` uncounted ones, exceeds
+// budgetMs * factor. The factor defaults to RELATE_BUDGET_FACTOR or 6, for slow CI machines.
 export function assertBudget(
   name,
   fn,
   budgetMs,
-  factor = Number(process.env.RELATE_BUDGET_FACTOR ?? 6),
-  n = 200,
-  warm = 20,
+  { factor = Number(process.env.RELATE_BUDGET_FACTOR ?? 6), samples = 200, warmup = 20 } = {},
 ) {
-  const median = measure(fn, n, warm)
+  const median = measure(fn, samples, warmup)
   assert.ok(
     median <= budgetMs * factor,
     `${name}: median ${median.toFixed(3)} ms exceeds ${budgetMs} ms x ${factor}`,

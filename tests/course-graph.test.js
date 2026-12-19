@@ -5,7 +5,7 @@ import { assertBudget, loadEngine, rows, run } from '../scripts/relate/engine.mj
 import { sampleStats } from '../scripts/relate/measure.mjs'
 import { randomFrom } from '../src/botany.js'
 import { lines, makeCourse } from '../src/geo.js'
-import { PROFILES, cellId, courseLattice, latticeHash } from '../src/relate/lattice.js'
+import { CENTRE_LANE, PROFILES, cellId, courseLattice, latticeHash } from '../src/relate/lattice.js'
 import * as course from '../src/relate/statements/course.js'
 import { grid } from './grid.js'
 
@@ -137,21 +137,23 @@ test('budgets on Rising Wolf', async () => {
   const { median } = sampleStats(builds)
   const factor = Number(process.env.RELATE_BUDGET_FACTOR ?? 6)
   assert.ok(median <= 600 * factor, `whole build: median ${median.toFixed(3)} ms exceeds 600 ms x ${factor}`)
-  const weight = (i) => ['fast', 'safe', 'show'][i % 3]
-  const full = { from: cellId(0, 4), to: cellId(stations - 1, 4) }
+  const weight = (i) => PROFILES[i % PROFILES.length]
+  const full = { from: cellId(0, CENTRE_LANE), to: cellId(stations - 1, CENTRE_LANE) }
   assertBudget(
     'full-course Dijkstra',
     (i) => rows(db, course.cheapestPath, { ...full, weight: weight(i) }),
     course.cheapestPath.budgetMs,
-    undefined,
-    30,
-    3,
+    { samples: 30, warmup: 3 },
   )
   const st = (i) => 10 + ((i * 7) % (stations - 40))
   assertBudget(
     '200 m Dijkstra',
     (i) =>
-      rows(db, course.cheapestPath, { from: cellId(st(i), 4), to: cellId(st(i) + 20, 4), weight: 'safe' }),
+      rows(db, course.cheapestPath, {
+        from: cellId(st(i), CENTRE_LANE),
+        to: cellId(st(i) + 20, CENTRE_LANE),
+        weight: 'safe',
+      }),
     1,
   )
   assertBudget(
