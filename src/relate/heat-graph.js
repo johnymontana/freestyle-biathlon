@@ -66,8 +66,9 @@ export async function flush(graph, spentMs = 0) {
 // Runs the read statement `name` from statements/heat-graph.js. Resolves to its rows, or null once
 // the engine has failed or the graph is closed. Waits for a flush in progress.
 export async function ask(graph, name, params = {}) {
+  // Own keys only, so a name such as 'constructor' is refused rather than sent to the engine.
+  if (!Object.hasOwn(catalog.reads, name)) throw new Error(`unknown heat graph read ${name}`)
   const statement = catalog.reads[name]
-  if (!statement) throw new Error(`unknown heat graph read ${name}`)
   if (!graph || graph.closed) return null
   return graph.engine.call(graph.handle, statement, params)
 }

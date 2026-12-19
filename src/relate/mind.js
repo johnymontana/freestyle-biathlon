@@ -137,7 +137,8 @@ const live = (mind) => mind != null && !mind.freed
 export async function decide(engine, mind, { station, run, near = [] }) {
   if (!live(mind)) return null
   const rows = await engine.call(mind.handle, catalog.decide, { s: station, run, near })
-  if (!rows) return null
+  // No row means no Self: a mind whose seeding did not finish has nothing to decide with.
+  if (!rows?.length) return null
   const [{ beliefs, steps, feelings }] = rows
   return { beliefs, steps: steps.toSorted((a, b) => a.i - b.i), feelings }
 }

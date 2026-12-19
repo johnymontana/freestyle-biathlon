@@ -292,6 +292,8 @@ test('each read returns what plain JavaScript computes over a scripted heat', as
     { id: 'd', name: 'D', player: false },
   ])
   await assert.rejects(ask(graph, 'nonsense'), /unknown heat graph read/)
+  await assert.rejects(ask(graph, 'constructor'), /unknown heat graph read/)
+  await assert.rejects(ask(graph, 'toString'), /unknown heat graph read/)
   await closeHeatGraph(graph)
   assert.equal(await ask(graph, 'duels'), null)
   assert.equal(await flush(graph), null)

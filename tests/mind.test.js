@@ -374,6 +374,14 @@ test('a null mind, from an engine that had failed, resolves to null everywhere',
   await assert.rejects(observe(engine, null, { ...belief, kind: 'lava' }), /unknown belief kind lava/)
 })
 
+test('a mind with no Self decides null', async () => {
+  const p = persona(5)
+  const mind = await createMind(engine, p, options(p))
+  run(mind.handle, { name: 'test', text: 'MATCH (me:Self) DETACH DELETE me' })
+  assert.equal(await decide(engine, mind, { station: 0, run: 13 }), null)
+  await freeMind(engine, mind)
+})
+
 test('a mind is freed once, and answers null after that', async () => {
   const p = persona(4)
   const mind = await createMind(engine, p, options(p))
