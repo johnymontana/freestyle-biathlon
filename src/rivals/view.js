@@ -95,10 +95,17 @@ export function rivalViews(parent, sky, source, riders, place) {
   const byRider = new Map(views.map((v) => [v.rider, v]))
   return {
     views,
+    markers,
     // camera: the camera of this frame. limits: the profile's rivalLimits. races: null to draw
     // the live heat, or in replay the tape's state for each rider (#56), where a missing state
-    // hides the rider and a far one is only a marker.
-    update(viewer, camera, limits, races = null) {
+    // hides the rider and a far one is only a marker. reset: a cut or seek, after which the
+    // choice of skiers and shadows starts afresh, so a moment looks the same however it is
+    // reached.
+    update(viewer, camera, limits, races = null, reset = false) {
+      if (reset) {
+        posed.clear()
+        for (const v of views) v.shadow = null
+      }
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(viewProjection)
       const raceOf = (v, i) => (races ? races[i] : v.rider.race)

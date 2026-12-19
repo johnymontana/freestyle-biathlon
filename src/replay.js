@@ -587,6 +587,12 @@ export class ReplayTape {
 // as indices into the race the tape is read against, which must be on the same course with the
 // same seed.
 const MAGIC = 0x50545247
+// What the race rolled, so a tape is never read against another seed's wildlife. Wildlife poses
+// keep nested objects as the reading race's own, as the tape in memory shares them with its race.
+const wildlife = (tape) =>
+  tape.actors
+    .map((a) => [a.species ?? a.kind ?? '', Math.round(a.d ?? a.start ?? 0)])
+    .concat([[tape.items.length]])
 export function writeTape(tape) {
   const arrays = []
   const refs = new Map()
@@ -607,8 +613,9 @@ export function writeTape(tape) {
     if (ArrayBuffer.isView(value)) return blob(value)
     if (seen.has(value)) throw new Error('A replay frame refers to itself')
     seen.add(value)
+    // A range's impacts can have holes, where a target is not yet hit.
     const out = Array.isArray(value)
-      ? value.map((v) => encode(v, seen))
+      ? Array.from({ length: value.length }, (_, i) => (i in value ? encode(value[i], seen) : { $hole: 1 }))
       : Object.fromEntries(Object.entries(value).map(([k, v]) => [k, encode(v, seen)]))
     seen.delete(value)
     return out
@@ -642,6 +649,7 @@ export function writeTape(tape) {
       nextBumps: tape.nextBumps,
       seed: tape.seed,
       riders: tape.riders,
+      wildlife: wildlife(tape),
       moments: tape.moments,
       frames,
       rivals: tracks,
@@ -679,6 +687,8 @@ export function readTape(buffer, race) {
   const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 12, length)))
   if (header.course !== race.course.id) throw new Error(`Replay of ${header.course}, not ${race.course.id}`)
   const tape = new ReplayTape(race)
+  if (JSON.stringify(wildlife(tape)) !== JSON.stringify(header.wildlife))
+    throw new Error('Replay recorded with another wildlife roll; read it against a race with the same seed')
   let at = Math.ceil((12 + length) / 8) * 8
   const arrays = header.arrays.map(({ type, length: n }) => {
     const Type = arrayTypes[type]
@@ -688,7 +698,11 @@ export function readTape(buffer, race) {
   })
   const decode = (value) => {
     if (value === null || typeof value !== 'object') return value
-    if (Array.isArray(value)) return value.map(decode)
+    if (Array.isArray(value)) {
+      const out = new Array(value.length)
+      value.forEach((v, i) => v?.$hole === undefined && (out[i] = decode(v)))
+      return out
+    }
     if ('$undefined' in value) return undefined
     if ('$number' in value) return Number(value.$number)
     if ('$glade' in value) return race.course.glades[value.$glade]

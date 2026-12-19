@@ -386,7 +386,17 @@ test('a tape written to a buffer and read back samples the same at 100 seeded ti
   assert.deepEqual(copy.moments, tape.moments)
   assert.equal(copy.duration, tape.duration)
   for (const t of times(tape, 100, 4)) assert.deepEqual(copy.sample(t), tape.sample(t), String(t))
-  // Another format, or another course, is refused.
+  // A range's impacts keep their holes.
+  const range = tape.frames.find((f) => f.impacts)
+  const saved = range.impacts
+  range.impacts = []
+  range.impacts[2] = { dx: 0.1, dy: -0.2 }
+  const holes = readTape(writeTape(tape), heat.player.race).frames[tape.frames.indexOf(range)].impacts
+  range.impacts = saved
+  assert.deepEqual(holes, [, , { dx: 0.1, dy: -0.2 }])
+  // Another format, course or wildlife roll is refused.
+  const rolled = startHeat(heat.player.race.course, 1, { seed: 2 })
+  assert.throws(() => readTape(buffer, rolled.player.race), /wildlife roll/)
   const other = buffer.slice(0)
   new DataView(other).setUint32(4, TAPE_FORMAT + 1, true)
   assert.throws(() => readTape(other, heat.player.race), /format/)

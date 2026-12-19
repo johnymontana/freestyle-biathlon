@@ -817,7 +817,6 @@ async function startSki(course, signal) {
   race = heat ? heat.player.race : new Race(course, notify)
   loadRelate().then((engine) => (relate = engine))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
-  tape = new ReplayTape(race)
   // Best effort, beside the terrain load and not awaited: the world's open time and source go
   // to the performance monitor's Relate line unless this start is aborted first.
   relateWorlds?.open(course, signal).then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
@@ -836,12 +835,12 @@ async function startSki(course, signal) {
   if (heat && baked && policy) {
     armHeat(heat, baked, policy)
     world.setRivals(rivals(heat))
-    // The tape records the field beside the player (#56).
-    tape = new ReplayTape(race, heat)
   } else if (heat) {
     console.warn('No baked lines for ' + course.id + '; racing without rivals')
     heat = null
   }
+  // With a heat the tape records the field beside the player (#56).
+  tape = new ReplayTape(race, heat)
   sound.begin()
   set('routeName', race.course.name)
   document

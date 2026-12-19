@@ -52,6 +52,7 @@ export function rivalMarkers(parent, riders, place) {
     return { rider, g, mesh }
   })
   return {
+    views,
     // Places every marker from its rider's live race, or from races[i] in replay, where a
     // missing state hides the rider; hides riders far from the viewer. body says whether a
     // rider's capsule shows; its name tag shows either way.

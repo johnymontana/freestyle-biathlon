@@ -138,7 +138,7 @@ test('the nearest riders in sight up to the profile cap are skiers; the rest are
       .slice(0, 2)
       .every((c) => !c),
   )
-  // Hidden in replay until #56.
+  // In replay a tape without rivals hides them all.
   assert.ok(shown({ posed: 7, shadows: true }).some(Boolean))
   views.update(viewer, camera(100), { posed: 7, shadows: true }, [])
   assert.ok(views.views.every((v) => !v.view.root.visible))
@@ -216,4 +216,39 @@ test('a rider near the cap or the 150 m limit does not flicker between skier and
   assert.deepEqual(shown(), [true, false])
   a.race.d = POSED_WITHIN + 20
   assert.deepEqual(shown(), [false, false])
+})
+
+test('in replay rivals come from the tape: a far one is a marker, a missing one hidden, and a seek starts afresh', async () => {
+  const source = await rig()
+  const h = heat(3, 0)
+  const field = rivals(h)
+  const views = rivalViews(new Group(), null, source, field, flat)
+  const states = field.map((r, i) => ({
+    ...r.race,
+    lateral: r.race.x,
+    d: 100 + 10 * (i + 1),
+    x: 0,
+    phase: 'ski',
+  }))
+  states[1] = { ...states[1], far: true }
+  states[2] = null
+  // A replayed viewer has no lateral getter; one rival sits right on it.
+  const viewer = { d: 100, x: 0, line: null }
+  views.update(viewer, camera(100), { posed: 7, shadows: true }, states)
+  const [skier, far, missing] = views.views.map((v) => v.view.root.visible)
+  const marked = views.markers.views.map((m) => m.g.visible)
+  assert.deepEqual([skier, far, missing], [true, false, false])
+  assert.deepEqual(marked, [true, true, false])
+  assert.equal(views.markers.views[1].mesh.visible, true, 'a far rival is a capsule')
+  views.update(viewer, camera(100), { posed: 7, shadows: true }, [{ ...states[0], d: 101, lateral: 0.5 }])
+  assert.equal(views.markers.views[0].g.visible, false, 'a rival on the replayed viewer is hidden')
+  // Just past the posing range: a skier from the previous frame holds on, unless the frame is a seek.
+  const edge = [{ ...states[0], d: 100 + POSED_WITHIN + 5 }]
+  views.update(viewer, camera(100), { posed: 7, shadows: true }, [
+    { ...states[0], d: 100 + POSED_WITHIN - 5 },
+  ])
+  views.update(viewer, camera(100), { posed: 7, shadows: true }, edge)
+  assert.equal(views.views[0].view.root.visible, true)
+  views.update(viewer, camera(100), { posed: 7, shadows: true }, edge, true)
+  assert.equal(views.views[0].view.root.visible, false)
 })

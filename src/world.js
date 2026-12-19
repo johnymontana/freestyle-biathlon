@@ -1513,7 +1513,13 @@ export class World {
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     // In playback rivals come from the tape (#56), never from the live heat.
-    this.rivals?.update(r, camera, this.quality.rivalLimits, replay ? (replay.state.rivals ?? []) : null)
+    this.rivals?.update(
+      r,
+      camera,
+      this.quality.rivalLimits,
+      replay ? (replay.state.rivals ?? []) : null,
+      reset,
+    )
     this.sky.position.copy(camera.position)
     this.renderer.render(scene, camera)
     if (replay || ranging || air) this.skyline.hide()
