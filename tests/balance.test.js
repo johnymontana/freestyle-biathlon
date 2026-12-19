@@ -140,7 +140,8 @@ test('every report takes under its budget on the 1,500-event fixture', () => {
 test.after(() => db.free())
 
 test('a heats file of another format is refused', () => {
-  assert.throws(() => buildHeatGraph(engine, { ...data, format: 1 }), /format 1/)
+  for (const format of [1, 2])
+    assert.throws(() => buildHeatGraph(engine, { ...data, format }), new RegExp(`format ${format}`))
 })
 
 test('an event whose rider has no run in its heat is refused', () => {

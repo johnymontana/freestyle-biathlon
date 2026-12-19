@@ -25,7 +25,7 @@ Options go after `--`: `--heats <file>` reads another heats file, `--course <id>
 | `heats.byRiskAppetite`      | Runs, mean score, forest forks and tree strikes per run for cautious (risk under 0.35), balanced (under 0.65) and bold riders. A bold rider should not score far below the others. |
 | `heats.overtakesPerKm`      | Passes per kilometre by course. Low rows are processions.                                                                                                                          |
 | `heats.treeStrikesByCourse` | Runs, tree strikes and strikes per run by course. Strikes should come from a few courses, not all of them.                                                                         |
-| `heats.strikeStations`      | The ten 10 m stations with the most tree strikes on one course. The course defaults to the one with most strikes per run.                                                          |
+| `heats.strikeStations`      | The ten lattice stations (`STEP` m apart) with the most tree strikes on one course. The course defaults to the one with most strikes per run.                                                          |
 | `heats.scoreSpread`         | Mean score of the first-place rider minus the last-place rider, by course. A negative spread means the winner scored less than the last rider.                                     |
 | `heats.hitsByAccuracy`      | Mean hits and bullseyes per run for low (under 0.55), medium (under 0.75) and high accuracy riders.                                                                                |
 

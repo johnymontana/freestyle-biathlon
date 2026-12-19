@@ -5,7 +5,7 @@
 import { lines, makeCourse } from '../../../src/geo.js'
 import { randomFrom } from '../../../src/botany.js'
 import { cellId, courseLattice } from '../../../src/relate/lattice.js'
-import { execute } from '../../../src/relate/execute.js'
+import { batches, execute } from '../../../src/relate/execute.js'
 import { sample, sampleStats } from '../measure.mjs'
 
 const r4 = (v) => Math.round(v * 10000) / 10000
@@ -287,18 +287,20 @@ function latticeSuite(ctx) {
         'CREATE (:Course {id: $id, run: $run, name: $name, level: $level, region: $region, difficulty: $difficulty, length: $length, drop: $drop, stations: $stations})',
         rw.meta,
       )
-      for (let i = 0; i < rw.cells.length; i += 1000)
-        q(
-          lattice,
-          'UNWIND $cells AS c CREATE (:Cell {id: c.id, key: c.key, run: $run, station: c.station, lane: c.lane, d: c.d, x: c.x, grade: c.grade, ice: c.ice, powder: c.powder, moguls: c.moguls, well: c.well, line: c.line, pos: point({x: c.wx, y: c.wz})})',
-          { cells: rw.cells.slice(i, i + 1000), run },
-        )
-      for (let i = 0; i < rw.edges.length; i += 2000)
-        q(
-          lattice,
-          'UNWIND $edges AS e MATCH (a:Cell), (b:Cell) WHERE a.id = e.from AND b.id = e.to CREATE (a)-[:GLIDE {fast: e.fast, safe: e.safe, show: e.show, risk: e.risk}]->(b)',
-          { edges: rw.edges.slice(i, i + 2000) },
-        )
+      for (const [text, params] of batches(
+        'UNWIND $cells AS c CREATE (:Cell {id: c.id, key: c.key, run: $run, station: c.station, lane: c.lane, d: c.d, x: c.x, grade: c.grade, ice: c.ice, powder: c.powder, moguls: c.moguls, well: c.well, line: c.line, pos: point({x: c.wx, y: c.wz})})',
+        'cells',
+        rw.cells,
+        1000,
+      ))
+        q(lattice, text, { ...params, run })
+      for (const [text, params] of batches(
+        'UNWIND $edges AS e MATCH (a:Cell), (b:Cell) WHERE a.id = e.from AND b.id = e.to CREATE (a)-[:GLIDE {fast: e.fast, safe: e.safe, show: e.show, risk: e.risk}]->(b)',
+        'edges',
+        rw.edges,
+        2000,
+      ))
+        q(lattice, text, params)
       q(
         lattice,
         'UNWIND $fs AS f CREATE (:Feature {run: $run, kind: f.kind, d: f.d, x: f.x, line: f.line, width: f.width})',

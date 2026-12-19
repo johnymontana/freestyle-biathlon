@@ -22,8 +22,9 @@ export const riderStats = [
   'score',
 ]
 
-// The heats file format. Format 2 gives tree strikes their own event kind, 'tree'.
-export const HEATS_FORMAT = 2
+// The heats file format. Format 2 gives tree strikes their own event kind, 'tree';
+// format 3 writes each heat's km as a number.
+export const HEATS_FORMAT = 3
 
 const dt = 1 / 60
 // Race seconds after which a heat counts as unfinished.
