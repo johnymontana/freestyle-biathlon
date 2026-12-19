@@ -7,6 +7,7 @@ globalThis.__RELATE__ = false
 const { relateWorld } = await import('../src/relate/world.js')
 
 const course = makeCourse(grid, 'rising-wolf')
+const loadPack = () => import('../src/relate/pack.js')
 
 test('relateWorld keeps nothing when free() runs during a pending open', async () => {
   const handles = []
@@ -18,7 +19,7 @@ test('relateWorld keeps nothing when free() runs during a pending open', async (
   }
   let settle
   const loading = new Promise((resolve) => (settle = () => resolve(engine)))
-  const worlds = relateWorld(() => loading)
+  const worlds = relateWorld(loadPack, () => loading)
   const opening = worlds.open(course)
   // Let the open reach the engine load, then free before the engine settles.
   await new Promise((resolve) => setTimeout(resolve))
@@ -31,7 +32,7 @@ test('relateWorld keeps nothing when free() runs during a pending open', async (
 
 test('relateWorld notes the source and open time of a new world', async () => {
   const engine = { create: () => ({}), transaction: async () => [{}], free: async () => {} }
-  const worlds = relateWorld(async () => engine)
+  const worlds = relateWorld(loadPack, async () => engine)
   assert.match(await worlds.open(course), /^ · built in \d+ ms$/)
   assert.equal(await worlds.open(course), null)
   await worlds.free()

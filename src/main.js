@@ -702,8 +702,9 @@ function offerRuns(arrival) {
   drawFlight()
 }
 
-// Compiles away with Relate, so neither the world module nor the packs reach the offline file.
-const relateWorlds = __RELATE__ ? relateWorld() : null
+// Compiles away with Relate: the pack import sits here, behind __RELATE__, so neither the world
+// module nor the packs reach the offline file.
+const relateWorlds = __RELATE__ ? relateWorld(() => import('./relate/pack.js')) : null
 
 // Returns false when menu() ran meanwhile and replaced the race this call created.
 async function startSki(course) {
