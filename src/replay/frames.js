@@ -3,39 +3,51 @@ import { mix } from '../terrain.js'
 // How the player's replay frames pack a skier: the fields, the snow contact, the wildlife and
 // the capture and restore between two frames (#56). Rival rows restore through the same code.
 
-export const skierFields = [
-  'd',
-  'x',
-  'v',
-  'speed',
-  'stanceSpeed',
-  'grade',
-  'elapsed',
-  'lift',
-  'turn',
-  'tuck',
-  'edgeChange',
-  'bend',
-  'boostFlash',
-  'braking',
-  'landing',
+// One table for both encodings (#56): every field a player's frame packs, in frame order, and how
+// a rival's detail row stores it, or null where a rival's row does not (d and x are in its base
+// row; the rest no rival pose reads). UNIT covers ±4 in steps of 1/8192, METRES ±128 in steps
+// of 1/256.
+export const UNIT = [Int16Array, 1 / 8192]
+export const METRES = [Int16Array, 1 / 256]
+const skierTable = [
+  ['d', null],
+  ['x', null],
+  ['v', METRES],
+  ['speed', METRES],
+  ['stanceSpeed', METRES],
+  ['grade', UNIT],
+  ['elapsed', Float32Array],
+  ['lift', METRES],
+  ['turn', UNIT],
+  ['tuck', UNIT],
+  ['edgeChange', UNIT],
+  ['bend', UNIT],
+  ['boostFlash', UNIT],
+  ['braking', UNIT],
+  ['landing', null],
 ]
+const snowTable = [
+  ['powder', UNIT],
+  ['ice', null],
+  ['slip', UNIT],
+  ['sink', UNIT],
+  ['split', UNIT],
+  ['tip', UNIT],
+  ['bias', UNIT],
+  ['roughness', UNIT],
+  ['pressure', UNIT],
+  ['camera', null],
+  ['moguls', null],
+  ['well', null],
+]
+const stored = (table) => Object.fromEntries(table.filter(([, column]) => column))
+export const skierFields = skierTable.map(([k]) => k)
 export const skierIndex = Object.fromEntries(skierFields.map((k, i) => [k, i]))
-export const snowFields = [
-  'powder',
-  'ice',
-  'slip',
-  'sink',
-  'split',
-  'tip',
-  'bias',
-  'roughness',
-  'pressure',
-  'camera',
-  'moguls',
-  'well',
-]
+export const snowFields = snowTable.map(([k]) => k)
 export const snowIndex = Object.fromEntries(snowFields.map((k, i) => [k, i]))
+// The rival detail columns these tables give.
+export const poseColumns = stored(skierTable)
+export const snowColumns = stored(snowTable)
 export const pack = (value, keys) => {
   const data = new Float32Array(keys.length)
   for (let i = 0; i < keys.length; i++) data[i] = value[keys[i]]

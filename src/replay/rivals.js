@@ -1,6 +1,17 @@
 import { lateralOf } from '../race.js'
 import { clamp } from '../terrain.js'
-import { skierFields, skierIndex, snowFields, snowIndex, restore, between } from './frames.js'
+import {
+  METRES,
+  UNIT,
+  between,
+  poseColumns,
+  restore,
+  skierFields,
+  skierIndex,
+  snowColumns,
+  snowFields,
+  snowIndex,
+} from './frames.js'
 
 // Rivals in a heat (#56): typed-array tracks recorded beside the player's frames, and sampled
 // as race states for playback.
@@ -77,34 +88,8 @@ const baseColumns = {
   detail: Int32Array,
 }
 // How a rival within FAR of the player is posed: a detail row per near base row, holding what
-// motion() and the world's placement read, in 16 bits where the range is known. UNIT covers
-// ±4 in steps of 1/8192, METRES ±128 in steps of 1/256.
-const UNIT = [Int16Array, 1 / 8192]
-const METRES = [Int16Array, 1 / 256]
-const poseColumns = {
-  v: METRES,
-  speed: METRES,
-  stanceSpeed: METRES,
-  grade: UNIT,
-  elapsed: Float32Array,
-  lift: METRES,
-  turn: UNIT,
-  tuck: UNIT,
-  edgeChange: UNIT,
-  bend: UNIT,
-  boostFlash: UNIT,
-  braking: UNIT,
-}
-const snowColumns = {
-  powder: UNIT,
-  slip: UNIT,
-  sink: UNIT,
-  split: UNIT,
-  tip: UNIT,
-  bias: UNIT,
-  roughness: UNIT,
-  pressure: UNIT,
-}
+// motion() and the world's placement read, in 16 bits where the range is known. The pose and
+// snow columns come from the player's field tables in ./frames.js.
 const detailColumns = {
   ...poseColumns,
   lean: UNIT,
@@ -191,7 +176,15 @@ export function recordRival(tape, rival, viewer, t, force) {
   if (i >= 0 && base.get('t', i) === t) {
     const j = base.get('detail', i)
     if (j >= 0) {
-      if (detail.get('flight', j) >= 0) flight.length--
+      const f = detail.get('flight', j)
+      if (f >= 0) {
+        // The trick list the replaced row added goes with it, unless an earlier jump row uses it.
+        const k = flight.get('rot', f)
+        let g = f - 1
+        while (g >= 0 && flight.get('rot', g) < 0) g--
+        if (k >= 0 && k === rots.length - 1 && (g < 0 || flight.get('rot', g) !== k)) rots.pop()
+        flight.length--
+      }
       const { falls } = rival.track
       if (falls.length && falls.get('row', falls.length - 1) === j) falls.length--
       detail.length--

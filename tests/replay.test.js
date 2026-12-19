@@ -458,3 +458,34 @@ test('under rules 2 a rival wipeout is on the tape, survives a seek and a round 
   // A rules 1 tape has no down on its rivals, as its player frames have none.
   assert.equal('down' in field().tape.sample(10).rivals[0], false)
 })
+
+test('a rival row replaced at the same moment takes its trick list with it', () => {
+  const c = makeCourse(grid, 'rising-wolf')
+  const heat = startHeat(c, 3, { seed: 4, policy: rival, lines: lines('rising-wolf') })
+  const tape = new ReplayTape(heat.player.race, heat)
+  const keys = new Set(['KeyW'])
+  const air = () =>
+    tape.live.find(({ rider }) => rider.race.air && Math.abs(rider.race.d - heat.player.race.d) < FAR)
+  while (!air() && heat.clock < 200) {
+    shootNextTarget(heat.player.race)
+    heat.update(1 / 90, keys, 0)
+    tape.record(heat.player.race, 1 / 90, env)
+  }
+  const { rider, track } = air()
+  const rot = rider.race.air.rot
+  // Two new trick lists at one moment: the second capture replaces the first and its list.
+  for (const type of ['grab', 'spin']) {
+    rider.race.air.rot = [...rot, { type, t: 0, end: 1, side: 1 }]
+    tape.record(heat.player.race, 0, env, true)
+  }
+  // Every list is some jump row's: none is left behind by a replaced row.
+  const used = new Set()
+  for (let f = 0; f < track.flight.length; f++) used.add(track.flight.get('rot', f))
+  assert.deepEqual(
+    track.rots.map((_, k) => used.has(k)),
+    track.rots.map(() => true),
+  )
+  assert.equal(track.rots.at(-1).at(-1).type, 'spin')
+  assert.equal(track.flight.get('rot', track.flight.length - 1), track.rots.length - 1)
+  rider.race.air.rot = rot
+})
