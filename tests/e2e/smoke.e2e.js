@@ -12,7 +12,7 @@ const origin = `http://127.0.0.1:${port}/`
 const offline = new URL('../../Glacier-Rush.html', import.meta.url).href
 // Software WebGL so the test runs on CI machines with no GPU.
 const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
-// Settings key from src/settings.js.
+// The older settings key, which src/controls.js migrates to glacier.controls.v2.
 const STORAGE = 'glacier.controls.v1'
 // Longest wait for any one game state on a slow runner.
 const WAIT = 180_000

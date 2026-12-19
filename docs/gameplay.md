@@ -8,12 +8,12 @@
 
 ![The Glacier Rush main menu with Wild Goose Island behind the skier and helicopter](screenshots/title.jpg)
 
-| If you want to… | Choose |
-| --- | --- |
-| Fly from the entrance and ski all 13 courses | **Heli-Ski Tour → New tour** |
-| Return to your last marked stop | **Heli-Ski Tour → Continue tour** |
-| Start on skis | Course card → pick a numbered line → **Select course → Quick Run** |
-| Learn the gestures on a phone | **How to play → Practice moves** |
+| If you want to…                              | Choose                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------ |
+| Fly from the entrance and ski all 13 courses | **Heli-Ski Tour → New tour**                                       |
+| Return to your last marked stop              | **Heli-Ski Tour → Continue tour**                                  |
+| Start on skis                                | Course card → pick a numbered line → **Select course → Quick Run** |
+| Learn the gestures on a phone                | **How to play → Practice moves**                                   |
 
 On a fresh title screen, Enter or gamepad A opens the tour menu. A link with a `?run=` selection defaults to Quick Run. Both buttons remain available.
 
@@ -31,17 +31,17 @@ Choose **Heli-Ski Tour → New tour** to start on the ground at West Glacier. Th
 
 **First flight.** Leave 01 selected. From West Glacier the overlook is about 27 km away on a bearing of 044°. Climb above the trees before pitching forward. Watch the terrain rise beyond Lake McDonald. Aim to slow down while the ring is still ahead of you, then use small corrections over the snow. There is no flight timer.
 
-| Action | Keyboard | Standard gamepad | Touch |
-| --- | --- | --- | --- |
-| Lift / lower | W / S | Left stick up / down | Left stick up / down |
-| Turn the nose (yaw) | A / D | Left stick left / right | Left stick left / right |
-| Pitch forward / back | ↑ / ↓ | Right stick up / down | Right stick up / down |
-| Bank left / right | ← / → | Right stick left / right | Right stick left / right |
-| Toggle fast cruise | Shift | B / Circle | Cruise |
-| Cycle chase, cockpit and downward views | C | Y / Triangle | Camera |
-| Open the flight map | M | View | Tap the mini-map |
-| Toggle place names | N | D-pad up | Names on the map |
-| Pause | P or Escape | Menu | Pause button |
+| Action                                  | Keyboard    | Standard gamepad         | Touch                    |
+| --------------------------------------- | ----------- | ------------------------ | ------------------------ |
+| Lift / lower                            | W / S       | Left stick up / down     | Left stick up / down     |
+| Turn the nose (yaw)                     | A / D       | Left stick left / right  | Left stick left / right  |
+| Pitch forward / back                    | ↑ / ↓       | Right stick up / down    | Right stick up / down    |
+| Bank left / right                       | ← / →       | Right stick left / right | Right stick left / right |
+| Toggle fast cruise                      | Shift       | B / Circle               | Cruise                   |
+| Cycle chase, cockpit and downward views | C           | Y / Triangle             | Camera                   |
+| Open the flight map                     | M           | View                     | Tap the mini-map         |
+| Toggle place names                      | N           | D-pad up                 | Names on the map         |
+| Pause                                   | P or Escape | Menu                     | Pause button             |
 
 ![Touch cockpit with the lift and yaw stick at left, pitch and bank at right and Camera above](screenshots/flight-touch.webp)
 
@@ -49,8 +49,8 @@ Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both
 
 ### Read the flight instruments
 
-| Chase · Find the next ridge | Cockpit · Check heading against bearing |
-| --- | --- |
+| Chase · Find the next ridge                                                                      | Cockpit · Check heading against bearing                                    |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
 | ![Bearhat Mountain and Mount Brown on the way to Lake McDonald](screenshots/bearhat-flight.webp) | ![Cockpit showing heading 042° and bearing 050°](screenshots/cockpit.webp) |
 
 **Bearing** points straight to the destination. In the cockpit above, the target is eight degrees right of the nose. Turn right a little, then check the track before banking. If the distance keeps growing, you may be moving away even while facing the ring.
@@ -60,8 +60,8 @@ Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both
 - When **Fast cruise ready** appears, toggle cruise and keep pitching forward. You still steer. Toggle again to exit. Descent, terrain or a nearby approach can also end cruise. **Slowing for approach** leaves you in charge of braking.
 - Cruise now reaches **600 m/s**, so the first leg takes about two minutes by hand. Press **T**, gamepad **X**, or touch **Auto** to hand the trip to the autopilot, from the ground or in the air. It follows the valleys to a hover **150 m** from the landing ring and **30 m** above it, on the approach line, and you fly and grade the landing. Any flight input or another press takes control with your speed kept. Choosing a new destination on the map replans the route. It is unavailable when there is no next start.
 
-| Map · Pick a numbered course | Fast cruise · Keep steering |
-| --- | --- |
+| Map · Pick a numbered course                                                                                            | Fast cruise · Keep steering                                                          |
+| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | ![Park overview with the aircraft at West Glacier and the active destination marked twice](screenshots/flight-map.webp) | ![Fast cruise above Lake McDonald on the way to Logan Pass](screenshots/cruise.webp) |
 
 Cruise needs at least 220 m of clearance over obstacles, room to slow down and a clear path ahead. Normal speed tops out at 70 m/s and cruise at 200 m/s. Short transfers may never offer cruise. A descent, nearby pad or rising terrain can disengage it. Pull back to brake even after cruise switches off.
@@ -72,17 +72,17 @@ The double lime ring marks your selected start. Other starts have white rings. A
 
 ### Land and choose a run
 
-| Line up · Watch the drift arrow | Hold still · Wait for 100% |
-| --- | --- |
+| Line up · Watch the drift arrow                                                                    | Hold still · Wait for 100%                                                             |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | ![Downward view with both skids inside the pad and the cyan drift arrow](screenshots/landing.webp) | ![Skids supported and the settling indicator at 77 percent](screenshots/settling.webp) |
 
-| Instrument | What earns a landing |
-| --- | --- |
+| Instrument      | What earns a landing                                                                                                                      |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | Centre and Edge | All four skid ends inside the 12 m radius. **Edge** is the margin of the outermost end. A negative value means part of a skid is outside. |
-| Drift | At most 2.0 m/s horizontally. Bank against sideways movement. |
-| Descent | At most 1.5 m/s down. Add a little lift before contact. |
-| Pitch and Bank | Each within 8° of the ground. Release the right stick to level. |
-| Settling | Stay supported for one second. |
+| Drift           | At most 2.0 m/s horizontally. Bank against sideways movement.                                                                             |
+| Descent         | At most 1.5 m/s down. Add a little lift before contact.                                                                                   |
+| Pitch and Bank  | Each within 8° of the ground. Release the right stick to level.                                                                           |
+| Settling        | Stay supported for one second.                                                                                                            |
 
 Use the downward view to line up the two skid marks. The nose points up the screen and the cyan arrow shows drift. The landing instrument follows the nearest site, so you can divert without changing the destination. For a qualifying first contact, keep **both ends of both skids** inside a **12 m radius** start ring. Keep horizontal speed at or below **2.0 m/s**, descent at or below **1.5 m/s**, and pitch and bank each within **8°** of the ground. Hold the skids there for **one second** as the ring fills.
 
@@ -98,8 +98,8 @@ Each settled arrival earns one grade for that site. First contact is worth up to
 
 The two lines at the overlook share one landing record. Fly clear of the ring with both skids before trying for another grade. Flight time and grades have no effect on [ski scores](#scoring).
 
-| Finish · Choose Fly to next run | Pickup · Leave from the cyan circle |
-| --- | --- |
+| Finish · Choose Fly to next run                                                               | Pickup · Leave from the cyan circle                                             |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | ![Logan Pass race results with ten hits and the next flight action](screenshots/results.webp) | ![Logan Pass pickup with Hidden Lake recommended next](screenshots/pickup.webp) |
 
 - After the finish choose **Fly to next run** to board at the pickup. The next suggestion skips completed lines and wraps around. **Watch replay** and **Run again** remain available at results. Only finishing a distinct tour descent adds to the count. After all 13, review the landing grades from each first finish and choose **Keep flying**, **New tour** or **Main menu**.
@@ -108,12 +108,12 @@ The two lines at the overlook share one landing record. Fly clear of the ring wi
 
 ### Where the tour resumes
 
-| When you leave | Where Continue tour puts you |
-| --- | --- |
-| Flying or parked away from a marked site | The previous marked stop |
-| Choosing a run or midway down a descent | The earned drop, with its ski choices |
-| After a tour finish | The pickup near that finish |
-| During Quick Run | Your existing tour checkpoint |
+| When you leave                           | Where Continue tour puts you          |
+| ---------------------------------------- | ------------------------------------- |
+| Flying or parked away from a marked site | The previous marked stop              |
+| Choosing a run or midway down a descent  | The earned drop, with its ski choices |
+| After a tour finish                      | The pickup near that finish           |
+| During Quick Run                         | Your existing tour checkpoint         |
 
 The flight map marks completed runs with a check. The two courses at the overlook count separately. To finish both, return to the overlook and choose the other descent.
 
@@ -123,34 +123,34 @@ The flight map marks completed runs with a check. The two courses at the overloo
 
 For **Quick Run**, choose the map thumbnail to compare 13 courses. Try **01 Logan Pass** for a first run. Start with **08 Piegan Shoulder** for the off-piste progression or skip to **13 Rising Wolf** for the steepest of the six off-piste lines. Use a course number or ID in your bookmark. For example, `?run=8` and `?run=piegan-shoulder` open the same line. Start a run to hear the music. The equalizer previews the soundtrack and the next button skips to the next song.
 
-| Action | Keyboard and mouse | Touch |
-| --- | --- | --- |
-| Carve | A/D or left/right | Slide the stick sideways or enable tilt |
-| Tuck / brake | W/S or up/down | Slide the stick up / down |
-| Hop / load a ramp | Space on the ground, hold Space on approach | Tap Jump or hold it on approach |
-| Air tricks | Q 360, E backflip, R cork 720, F tail grab, Z front flip, X daffy, C rodeo, V cross mute | Swipe on open snow or the Jump / Land button |
-| Perfect landing | Release and tap Space again in green | Tap Land in green |
-| Boost | Hold Shift | Hold lightning |
-| Aim and shoot | Move and click, or arrows and Space | Drag and lift to fire, or enable tap shooting |
-| Steady aim | Hold Shift | Hold Steady |
-| Map | M or click the mini-map | Tap the mini-map |
-| Mountain names | N | Pause → Weather → mountain icon |
-| Instant replay | I | Replay arrow or Pause → Instant replay |
-| Performance monitor | G | Tap the race timer |
-| Pause | Escape or P | Pause button |
+| Action              | Keyboard and mouse                                                                       | Touch                                         |
+| ------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Carve               | A/D or left/right                                                                        | Slide the stick sideways or enable tilt       |
+| Tuck / brake        | W/S or up/down                                                                           | Slide the stick up / down                     |
+| Hop / load a ramp   | Space on the ground, hold Space on approach                                              | Tap Jump or hold it on approach               |
+| Air tricks          | Q 360, E backflip, R cork 720, F tail grab, Z front flip, X daffy, C rodeo, V cross mute | Swipe on open snow or the Jump / Land button  |
+| Perfect landing     | Release and tap Space again in green                                                     | Tap Land in green                             |
+| Boost               | Hold Shift                                                                               | Hold lightning                                |
+| Aim and shoot       | Move and click, or arrows and Space                                                      | Drag and lift to fire, or enable tap shooting |
+| Steady aim          | Hold Shift                                                                               | Hold Steady                                   |
+| Map                 | M or click the mini-map                                                                  | Tap the mini-map                              |
+| Mountain names      | N                                                                                        | Pause → Weather → mountain icon               |
+| Instant replay      | I                                                                                        | Replay arrow or Pause → Instant replay        |
+| Performance monitor | G                                                                                        | Tap the race timer                            |
+| Pause               | Escape or P                                                                              | Pause button                                  |
 
 ### Trick reference
 
-| Trick | Key | Swipe | Standard gamepad | Points |
-| --- | --- | --- | --- | ---: |
-| 360 | Q | ← | X | 250 |
-| Backflip | E | ↑ | Y | 350 |
-| Cork 720 | R | ↗ | RB | 650 |
-| Tail grab | F | → | LB | 300 |
-| Front flip | Z | ↓ | D-pad up | 350 |
-| Daffy | X | ↙ | D-pad right | 250 |
-| Rodeo | C | ↖ | D-pad down | 525 |
-| Cross mute | V | ↘ | D-pad left | 325 |
+| Trick      | Key | Swipe | Standard gamepad | Points |
+| ---------- | --- | ----- | ---------------- | -----: |
+| 360        | Q   | ←     | X                |    250 |
+| Backflip   | E   | ↑     | Y                |    350 |
+| Cork 720   | R   | ↗     | RB               |    650 |
+| Tail grab  | F   | →     | LB               |    300 |
+| Front flip | Z   | ↓     | D-pad up         |    350 |
+| Daffy      | X   | ↙     | D-pad right      |    250 |
+| Rodeo      | C   | ↖     | D-pad down       |    525 |
+| Cross mute | V   | ↘     | D-pad left       |    325 |
 
 ![Tail grab over Hidden Lake seen through the in-game replay camera](screenshots/hidden-lake-grab.jpg)
 
@@ -160,8 +160,8 @@ Choose **How to play → Practice moves** to learn the five actions away from th
 
 ![Lime Land button on Logan Pass during the last 0.4 seconds](screenshots/logan-touch.jpg)
 
-| Touch preferences | Move controls |
-| --- | --- |
+| Touch preferences                                                                   | Move controls                                                                          |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | ![Thumb size, tilt, scope and aim assist preferences](screenshots/touch-setup.webp) | ![Drag each control group into a comfortable position](screenshots/move-controls.webp) |
 
 Open **Game settings** from the title screen or pause menu.
@@ -170,13 +170,14 @@ Open **Game settings** from the title screen or pause menu.
 - **Tilt to steer** asks for motion access on supported devices. Hold the device in your playing position. Use **Center tilt** to recalibrate. Moving the stick takes priority. Tilt is opt-in each session. Other control settings persist when browser storage is available.
 - **Shooting** defaults to release-to-fire. The scope magnifies the reticle. Hold Steady with your other thumb to reduce sway. Aim assist gently draws the reticle toward nearby unhit targets. You can disable both aids or switch to immediate tap shooting.
 - **Graphics** offers Battery saver (30 FPS target), Balanced (60) and Ultra (60). Desktop defaults to full detail at the display rate. Phones start on Balanced and larger tablets on Ultra, with adaptive quality enabled on touch devices. Frame rates depend on hardware. Rotate to landscape to see more terrain. Choose full screen where supported.
-- **Controller** lists the standard gamepad bindings. Pair your controller, press a button and use the left stick to steer. In menus, use the D-pad or left stick to move up and down, then A / Cross to choose a run, take off or continue after a finish. A / Cross also starts, jumps and lands. B / Circle boosts. LT brakes and RT tucks. At the range, aim with the right stick, hold LT for Steady and fire with RT. Use X, Y, RB, LB and the four D-pad directions for tricks. Menu pauses and View opens replay.
-- **Offline** saves the production game on HTTPS or localhost. Open the installed app online once and wait for **Ready offline**. Close all game windows to let a downloaded update activate. In a regular tab choose **Save for offline play** before disconnecting. The standalone `Glacier-Rush.html` already includes the flight, scenery, radio and every course.
+- **Play** holds difficulty, field size and trick assist, toggles for tuck, brake and boost, **Load every ramp** in place of holding Jump on an approach, reduce motion, rumble, marker colours, captions and the announcer (full, key calls only or off). Difficulty, field size, trick assist, rumble, marker colours and captions are saved but not used yet. Reduce motion stills menu animation for now.
+- **Buttons** rebinds skiing on the keyboard and controller. Choose a slot, then press a key or button. A key or button that another action already uses is refused, and the message names that action. Escape cancels, Delete clears a second key and **Reset to defaults** restores the bindings below. Escape, Enter, G and N keep their jobs, and flight keeps its own buttons. Pair your controller, press a button and use the left stick to steer. In menus, use the D-pad, the left stick or the arrow keys to move up and down, then A / Cross to choose a run, take off or continue after a finish. A / Cross also starts, jumps and lands. B / Circle boosts. LT brakes and RT tucks. At the range, aim with the right stick, hold LT for Steady and fire with RT. Use X, Y, RB, LB and the four D-pad directions for tricks. Menu pauses and View opens replay.
+- **Save** exports and imports your profile of bests, tour progress and unlocks. It also saves the production game for offline play on HTTPS or localhost. Open the installed app online once and wait for **Ready offline**. Close all game windows to let a downloaded update activate. In a regular tab choose **Save for offline play** before disconnecting. The standalone `Glacier-Rush.html` already includes the flight, scenery, radio and every course.
 
 ### Play offline
 
-| Check the download | Choose graphics detail |
-| --- | --- |
+| Check the download                                                                    | Choose graphics detail                                                                             |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | ![Ready offline status confirming all 13 courses are saved](screenshots/offline.webp) | ![Ultra selected with adaptive quality and the performance monitor off](screenshots/graphics.webp) |
 
 On the production site, open **Game settings → Offline** and select **Save for offline play**. Wait for **Ready offline** before disconnecting. Test by reopening a different course with networking off. An installed app needs its first launch online. If an update is waiting, close all game windows and reopen. If saving fails, check available space for [two releases](assets.md#download-and-storage) and retry.
@@ -202,35 +203,35 @@ Press **I** or tap the replay arrow during a run to rewind eight seconds and pla
 
 Choose **Highlights** to find a turn, mogul field, trick or landing. Pick a row to loop that section. Switch cameras while it repeats or pause and drag the view to inspect the skier’s position. The timeline includes both shooting stops in the original target view. **Skip range** jumps to the next recorded ski leg.
 
-| In replay | Control |
-| --- | --- |
-| Play or pause | Space or the play button |
-| Seek | Drag the timeline, or Shift + ← / → for one second |
-| Step one frame | ← / → or the frame buttons |
-| Speed | ↑ / ↓ or the speed selector, from ⅛× through 2× |
-| Camera | 1 Side, 2 Chase, 3 Front, 4 Aerial, 5 Orbit, or C to cycle |
-| Adjust camera | Drag to orbit, scroll to zoom, reselect the angle to reset |
-| Highlights | H or the list button |
-| Loop | L or the repeat button. Seeking outside the highlighted interval clears the loop. |
-| Start or end | Home / End |
-| Exit | I or the top-right button. Escape closes the highlights list first. |
+| In replay      | Control                                                                           |
+| -------------- | --------------------------------------------------------------------------------- |
+| Play or pause  | Space or the play button                                                          |
+| Seek           | Drag the timeline, or Shift + ← / → for one second                                |
+| Step one frame | ← / → or the frame buttons                                                        |
+| Speed          | ↑ / ↓ or the speed selector, from ⅛× through 2×                                   |
+| Camera         | 1 Side, 2 Chase, 3 Front, 4 Aerial, 5 Orbit, or C to cycle                        |
+| Adjust camera  | Drag to orbit, scroll to zoom, reselect the angle to reset                        |
+| Highlights     | H or the list button                                                              |
+| Loop           | L or the repeat button. Seeking outside the highlighted interval clears the loop. |
+| Start or end   | Home / End                                                                        |
+| Exit           | I or the top-right button. Escape closes the highlights list first.               |
 
 With a controller, **View** enters or exits replay, **A** toggles playback, **Y** cycles cameras and **LB / RB** step backward or forward. Return the controls to neutral when switching modes. Replay covers skiing and the ranges only.
 
 ### Off-piste progression
 
-| Read the elevation profile | Carry speed over the bumps |
-| --- | --- |
+| Read the elevation profile                                                                        | Carry speed over the bumps                                                                                 |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | ![Rising Wolf profile with a mogul and loose snow sample halfway down](screenshots/snow-map.webp) | ![A 360 over the first wind lip on Rising Wolf with Two Medicine Lake below](screenshots/rising-wolf.webp) |
 
 Each of the six off-piste courses has two target ranges and three forest forks. In Quick Run, choose **Next course** at the finish to move up a level. The last three courses replace painted decks with rounded snow lips between poles. Aim for the middle and hold Jump before the lip.
 
-* **08 Piegan Shoulder** introduces short mogul fields. Let the knees absorb the crests. A diagonal line through the troughs gives you more control.
-* **09 Numa Woods** brings the trees closer. Start turning before you reach blue ice. Your edges take longer to grip and braking needs more space.
-* **10 Josephine Bowl** drops toward Lake Josephine. Carry speed into powder to reduce how deeply your skis sink.
-* **11 Garden Wall** has a 1,079 m vertical drop. Look for the raised snow rims around tree trunks. Entering a well slows you down, and hitting the trunk breaks your gate streak.
-* **12 Mount Brown** has 27 obstacle trees, deeper drifts and eight wildlife crossings.
-* **13 Rising Wolf** combines a 44° pitch, 32 obstacle trees and nine crossings. Pause at the start, choose **Weather** and look for Sinopah Mountain and Mount Rockwell across the valley.
+- **08 Piegan Shoulder** introduces short mogul fields. Let the knees absorb the crests. A diagonal line through the troughs gives you more control.
+- **09 Numa Woods** brings the trees closer. Start turning before you reach blue ice. Your edges take longer to grip and braking needs more space.
+- **10 Josephine Bowl** drops toward Lake Josephine. Carry speed into powder to reduce how deeply your skis sink.
+- **11 Garden Wall** has a 1,079 m vertical drop. Look for the raised snow rims around tree trunks. Entering a well slows you down, and hitting the trunk breaks your gate streak.
+- **12 Mount Brown** has 27 obstacle trees, deeper drifts and eight wildlife crossings.
+- **13 Rising Wolf** combines a 44° pitch, 32 obstacle trees and nine crossings. Pause at the start, choose **Weather** and look for Sinopah Mountain and Mount Rockwell across the valley.
 
 On **Rising Wolf**, try a straight line over the first few bumps, then link short turns. The legs draw up over crests, reach down the backs and take more weight in the troughs. Listen for the change in edge sound as the skis load up. A turn or brake input has less bite when the skis are light. The skier absorbs bumps automatically, even in a tuck. Space still triggers a hop or prepares a ramp jump.
 
@@ -242,24 +243,24 @@ The readout above the speedometer reports local ski conditions. Powder depth is 
 
 Open the sliders beside the song title or choose **Sound mix** while paused. Preview the sounds and adjust music, effects and commentary independently. **Ski & effects** also controls the rotor, turbine and wind. The cockpit muffles these sounds. The browser saves the levels locally. Set the announcer to zero for an instrumental run. Songs advance automatically.
 
-| Song | Style | BPM |
-| --- | --- | ---: |
-| Cold Snap | Hip-hop breaks | 104 |
-| Lift Off | Bass house | 128 |
-| Night Line | Halftime trap | 146 |
+| Song       | Style          | BPM |
+| ---------- | -------------- | --: |
+| Cold Snap  | Hip-hop breaks | 104 |
+| Lift Off   | Bass house     | 128 |
+| Night Line | Halftime trap  | 146 |
 
 Try headphones for the ski edges and spinning tricks. The sound of the snow cuts out in the air, and the landing depends on how hard the skis hit. Hold Steady at the range to hear your skier's heartbeat as the music fades back.
 
 ### Try the first jump
 
-| 01 · Line up between the gates | 02 · Chain the cork after the backflip |
-| --- | --- |
+| 01 · Line up between the gates                                            | 02 · Chain the cork after the backflip                                                  |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | ![First gate and striped ramp at Logan Pass](screenshots/logan-pass.webp) | ![Cork 720 as the third trick above the first forest fork](screenshots/logan-cork.webp) |
 
 On Logan Pass, ride down the center. Hold Space when the ramp prompt appears, then release at takeoff. Tap Q, E and R in sequence. When the forest cue appears, steer left toward the cyan arch. Tap Space in the green zone and let go of the turn as you enter Spruce Hollow. A perfect landing on that combination scores 3,750 and gives you 3.6 seconds of free Rush speed.
 
-| 03 · Land in the green window | 04 · Follow the cyan route |
-| --- | --- |
+| 03 · Land in the green window                                                     | 04 · Follow the cyan route                                                                  |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | ![Stomped Rush bonus of 3750 points on Logan Pass](screenshots/rush-landing.webp) | ![An ice crystal on the Spruce Hollow route at Bowman Lake](screenshots/spruce-hollow.webp) |
 
 The three moves total 1,250 points. Three different tricks double that to 2,500. The timed landing multiplies it by 1.5. If you see **Early**, save the next attempt for the following jump. If the third move never starts, load the ramp longer and queue the move sooner.
@@ -304,14 +305,14 @@ Gray wolves cross in groups of three or four. Look for the trailing wolf before 
 
 The animal locations, ledges, response times and distances are simulated.
 
-| Watch climb | Look above the forest |
-| --- | --- |
+| Watch climb                                                                  | Look above the forest                                                  |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | ![Mountain goat and the Watch climb control](screenshots/mountain-goat.webp) | ![Bald eagle in flight against a wooded slope](screenshots/eagle.webp) |
 
 ### Shooting ranges
 
-| Mouse or keyboard · Aim at the orange centre | Touch · Check the magnifier before lifting |
-| --- | --- |
+| Mouse or keyboard · Aim at the orange centre                                               | Touch · Check the magnifier before lifting                                         |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
 | ![Two targets cleared at Many Glacier with a bullseye bonus](screenshots/target-range.jpg) | ![Magnified target on Logan Pass with Steady on the right](screenshots/scope.webp) |
 
 The skier stops automatically twice. Each stop resets your ammunition, timer and steady aim. Five dark targets turn lime as you hit them. Move to the next dark target after a hit. The race clock keeps running while you aim.
@@ -324,12 +325,12 @@ The skier stops automatically twice. Each stop resets your ammunition, timer and
 
 Start with 35% boost. Gates add 12 percentage points, tricks add 12 each on landing, crystals add 18 and target hits add 6. Hold boost on the snow to spend 25 per second. Rush gives you 3.6 seconds of free boost.
 
-* Each run has seven ramps. Faster approaches and charging the takeoff give you more airtime. Queue up to two more tricks during a move or hold a trick to repeat it. Each move needs enough time to finish.
-* Tricks earn 250–650 points each. Start at 1× and add 0.5× for every additional distinct move in a jump. Land three different moves together for Rush. Tap once in the final 0.4 seconds for 1.5× landing points. An early tap costs the bonus.
-* Gates start at 100 points and build to a 5× streak. Each of the three forest arches earns 400 points and leads to a narrower, guided line with three ice crystals worth 300 points and 18% boost each. Steer between the trees to line up the gates, crystals and XL jump. The paths rejoin before the animal crossings.
-* Give crossing mammals room for a 250-point bonus. The skier automatically yields if a crossing is blocked. Animals only appear on the ski legs.
-* Each of two ranges has five targets, eight shots, 16 seconds and five seconds of steady aim. A hit earns 400 points, a bullseye earns 600 and a sweep earns an extra 750. The skier's pulse influences sway.
-* Finish quickly for a time bonus. Personal bests are saved in this browser when local storage is available. Start the course on the same site to carry over your old record. If both record formats exist, the higher score wins.
+- Each run has seven ramps. Faster approaches and charging the takeoff give you more airtime. Queue up to two more tricks during a move or hold a trick to repeat it. Each move needs enough time to finish.
+- Tricks earn 250–650 points each. Start at 1× and add 0.5× for every additional distinct move in a jump. Land three different moves together for Rush. Tap once in the final 0.4 seconds for 1.5× landing points. An early tap costs the bonus.
+- Gates start at 100 points and build to a 5× streak. Each of the three forest arches earns 400 points and leads to a narrower, guided line with three ice crystals worth 300 points and 18% boost each. Steer between the trees to line up the gates, crystals and XL jump. The paths rejoin before the animal crossings.
+- Give crossing mammals room for a 250-point bonus. The skier automatically yields if a crossing is blocked. Animals only appear on the ski legs.
+- Each of two ranges has five targets, eight shots, 16 seconds and five seconds of steady aim. A hit earns 400 points, a bullseye earns 600 and a sweep earns an extra 750. The skier's pulse influences sway.
+- Finish quickly for a time bonus. Personal bests are saved in this browser when local storage is available. Start the course on the same site to carry over your old record. If both record formats exist, the higher score wins.
 
 The time bonus is 45 points per second saved against the course length in metres divided by 14, plus 35 seconds. The game rounds the points and floors the bonus at zero. Flight time, paused time and replay viewing do not count.
 
@@ -353,21 +354,21 @@ For the 2D map, choose **Back to map**. Green marks the race, cyan branches indi
 
 Append the **Run** or **ID** to `?run=` in the game URL. These values stay with the course if the menu changes.
 
-| Run | Race | ID | Distance | Drop | Mean descent | Steepest pitch | Tree cover | Ranges (m from start) |
-| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 01 | Logan Pass | `logan-pass` | 2.00 km | 143 m | 4.1° | 14° | 0% | 611 / 1393 |
-| 02 | Hidden Lake | `hidden-lake` | 1.58 km | 228 m | 8.2° | 30° | 19% | 474 / 1010 |
-| 03 | Reynolds Creek | `reynolds-creek` | 2.57 km | 447 m | 9.9° | 53° | 46% | 798 / 1804 |
-| 04 | Many Glacier | `many-glacier` | 2.06 km | 484 m | 13.2° | 28° | 52% | 660 / 1340 |
-| 05 | Two Medicine | `two-medicine` | 2.61 km | 456 m | 9.9° | 32° | 72% | 835 / 1835 |
-| 06 | Bowman Lake | `bowman-lake` | 2.93 km | 354 m | 6.9° | 25° | 100% | 875 / 1939 |
-| 07 | Lake McDonald | `lake-mcdonald` | 3.50 km | 613 m | 9.9° | 29° | 100% | 1083 / 2381 |
-| 08 | Piegan Shoulder | `piegan-shoulder` | 2.00 km | 474 m | 13.3° | 33° | 82% | 4 |
-| 09 | Numa Woods | `numa-woods` | 2.00 km | 587 m | 16.4° | 32° | 94% | 5 |
-| 10 | Josephine Bowl | `josephine-bowl` | 1.90 km | 720 m | 20.8° | 37° | 62% | 6 |
-| 11 | Garden Wall | `garden-wall` | 2.50 km | 1,079 m | 23.4° | 42° | 61% | 7 |
-| 12 | Mount Brown | `mount-brown` | 2.40 km | 1,084 m | 24.3° | 41° | 79% | 8 |
-| 13 | Rising Wolf | `rising-wolf` | 1.80 km | 901 m | 26.6° | 44° | 56% | 9 |
+| Run | Race            | ID                | Distance |    Drop | Mean descent | Steepest pitch | Tree cover | Ranges (m from start) |
+| --: | --------------- | ----------------- | -------: | ------: | -----------: | -------------: | ---------: | --------------------: |
+|  01 | Logan Pass      | `logan-pass`      |  2.00 km |   143 m |         4.1° |            14° |         0% |            611 / 1393 |
+|  02 | Hidden Lake     | `hidden-lake`     |  1.58 km |   228 m |         8.2° |            30° |        19% |            474 / 1010 |
+|  03 | Reynolds Creek  | `reynolds-creek`  |  2.57 km |   447 m |         9.9° |            53° |        46% |            798 / 1804 |
+|  04 | Many Glacier    | `many-glacier`    |  2.06 km |   484 m |        13.2° |            28° |        52% |            660 / 1340 |
+|  05 | Two Medicine    | `two-medicine`    |  2.61 km |   456 m |         9.9° |            32° |        72% |            835 / 1835 |
+|  06 | Bowman Lake     | `bowman-lake`     |  2.93 km |   354 m |         6.9° |            25° |       100% |            875 / 1939 |
+|  07 | Lake McDonald   | `lake-mcdonald`   |  3.50 km |   613 m |         9.9° |            29° |       100% |           1083 / 2381 |
+|  08 | Piegan Shoulder | `piegan-shoulder` |  2.00 km |   474 m |        13.3° |            33° |        82% |                     4 |
+|  09 | Numa Woods      | `numa-woods`      |  2.00 km |   587 m |        16.4° |            32° |        94% |                     5 |
+|  10 | Josephine Bowl  | `josephine-bowl`  |  1.90 km |   720 m |        20.8° |            37° |        62% |                     6 |
+|  11 | Garden Wall     | `garden-wall`     |  2.50 km | 1,079 m |        23.4° |            42° |        61% |                     7 |
+|  12 | Mount Brown     | `mount-brown`     |  2.40 km | 1,084 m |        24.3° |            41° |        79% |                     8 |
+|  13 | Rising Wolf     | `rising-wolf`     |  1.80 km |   901 m |        26.6° |            44° |        56% |                     9 |
 
 Distances follow the horizontal centerline. Mean descent is the angle of net drop divided by horizontal length. Steepest pitch is the maximum downhill angle of the smoothed course. Tree cover is the fraction of centerline samples classified as forest before grooming. At any point, the slope in the map readout is the terrain's steepest local descent. The racing line can traverse that slope at a different angle.
 

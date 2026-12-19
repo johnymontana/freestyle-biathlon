@@ -5,7 +5,17 @@ import './style.css'
 import { nextTitleArt } from './title-art.js'
 import { Graphics } from './graphics.js'
 import { createMonitor } from './performance.js'
-import { Controls, padState, panelControls, readPad, nextFeature } from './controls.js'
+import {
+  Controls,
+  padState,
+  panelControls,
+  readPad,
+  nextFeature,
+  mapKey,
+  latches,
+  menuKey,
+  keyName,
+} from './controls.js'
 import { createTouch } from './touch.js'
 import { preferences, setup, mobile } from './settings.js'
 import './performance.css'
@@ -62,6 +72,8 @@ import {
 import { Scene } from 'three'
 import { Atlas, flightGuide, runNumber } from './atlas.js'
 import { Tour } from './tour-records.js'
+import { Profile } from './profile.js'
+import { toast } from './toast.js'
 import { flightGround } from './flight-ground.js'
 import { flightAssets } from './scene-assets.js'
 import { flightLandscape } from './flight-landscape.js'
@@ -174,6 +186,9 @@ let world,
   clock = 0,
   noticeUntil = 0
 const options = preferences()
+keys.options = options
+sound.voiceMode = options.voice
+document.documentElement.classList.toggle('reduceMotion', options.reduceMotion)
 const graphics = new Graphics(options.quality, options.adaptive)
 const monitorRoot = $('performance')
 const monitor = createMonitor(monitorRoot)
@@ -192,7 +207,19 @@ const touch = createTouch(keys, options, aim, {
   trick: (type) => race.trick(type),
   fire,
 })
-const settings = setup(options, touch, graphics, (detail) => world?.setQuality(detail))
+const profile = new Profile({ onWarning: toast })
+const settings = setup(
+  options,
+  touch,
+  graphics,
+  (detail) => world?.setQuality(detail),
+  profile,
+  (key, value) => {
+    if (key === 'voice') sound.voiceMode = value
+    if (key === 'reduceMotion') document.documentElement.classList.toggle('reduceMotion', value)
+    if (key === 'bindings') keyHints()
+  },
+)
 function resetInput() {
   keys.clear()
   touch.clear()
@@ -1204,9 +1231,10 @@ function fire() {
   if (d) race.shoot(i, (x - d.x) / d.r, (d.y - y) / d.r)
   else race.shoot(-1)
 }
-function press(code) {
+function press(code, key = code) {
   if (paused || !race || loading) return
-  keys.keyboard.add(code)
+  if (latches(options, code) && race.phase !== 'range') keys.toggle(code)
+  else keys.keyboard.add(key)
   if (code === 'Space') {
     if (race.phase === 'range') fire()
     else race.jump()
@@ -1215,6 +1243,7 @@ function press(code) {
 }
 window.addEventListener('keydown', (e) => {
   if ($('setup').open || loading) return
+  if (!$('overlay').hidden && menuKey($('panel'), e.code)) return e.preventDefault()
   if (air) {
     if (!paused) pilot.keydown(e)
     else if (!e.repeat && !$('atlas').hidden) {
@@ -1241,8 +1270,10 @@ window.addEventListener('keydown', (e) => {
     replay.key(e)
     return
   }
+  // Rebound keys (#189) reach the race as the codes it reads. Escape and menu keys pass through.
+  const code = mapKey(options.bindings, e.code)
   if (
-    e.code === 'KeyI' &&
+    code === 'KeyI' &&
     race &&
     !e.repeat &&
     !weatherView &&
@@ -1289,11 +1320,12 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Enter' && $('overlay').hidden && document.activeElement === document.body) titleAction()
     return
   }
-  if (['Space', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.code)) e.preventDefault()
+  if (code === null) return
+  if (['Space', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(code)) e.preventDefault()
   if (e.repeat) return
-  if (e.code === 'KeyM') openMap()
-  else if (e.code === 'KeyP') pause()
-  else press(e.code)
+  if (code === 'KeyM') openMap()
+  else if (code === 'KeyP') pause()
+  else press(code, e.code)
 })
 window.addEventListener('keyup', (e) => (air ? pilot.keyup(e) : keys.keyboard.delete(e.code)))
 window.addEventListener('blur', () => {
@@ -1311,10 +1343,15 @@ document.addEventListener('visibilitychange', () => {
 })
 for (const [type, move] of Object.entries(moves)) {
   const key = document.createElement('kbd')
-  key.textContent = move.key.slice(-1)
   key.id = 'key-' + type
   $('trickKeys').append(key, move.name)
 }
+// Hints name the player's own keys (#189).
+const keyHint = (id) => keyName(options.bindings.keys[id][0])
+function keyHints() {
+  for (const type of Object.keys(moves)) $('key-' + type).textContent = keyHint(type)
+}
+keyHints()
 window.addEventListener('resize', () => {
   touch.clear()
   touch.calibrate()
@@ -1366,7 +1403,7 @@ function styleHUD(r) {
   if (!flight) $('leap').classList.remove('ready', 'inFlight', 'early')
   const fork = r.warning.includes('Forest fork')
   $('notice').classList.toggle('forest', fork)
-  const jumpKey = mobile() ? 'Jump' : 'Space'
+  const jumpKey = mobile() ? 'Jump' : keyHint('jump')
   set(
     'notice',
     fork
@@ -1414,11 +1451,11 @@ function styleHUD(r) {
           (queued ? '   ›  ' + queued : '')
       : mobile()
         ? 'Swipe to trick'
-        : 'Try Q + E + R',
+        : 'Try ' + ['spin', 'flip', 'cork'].map(keyHint).join(' + '),
   )
   landingZone.style.width = (100 * stompWindow) / a.duration + '%'
   landingCursor.style.left = (100 * a.t) / a.duration + '%'
-  const cue = mobile() ? 'Tap Land' : 'Space'
+  const cue = mobile() ? 'Tap Land' : keyHint('jump')
   set(
     'pressLand',
     a.stomp
@@ -1494,7 +1531,8 @@ function controller(dt) {
   }
   const range = !replay && race?.phase === 'range'
   const menuOpen = !$('overlay').hidden
-  const state = padState(pad, range, menuOpen)
+  // Flight keeps its own buttons (#189 rebinds skiing only).
+  const state = padState(pad, range, menuOpen, air ? undefined : options.bindings.pad)
   const old = previous
   previous = state.held
   const pressed = (code) => state.held.has(code) && !old.has(code)
@@ -1539,7 +1577,9 @@ function controller(dt) {
   }
   for (const [code, type] of Object.entries(bindings)) if (pressed(code)) race.trick(type)
   padTurn = state.steer
-  keys.buttons = new Set([...state.held].filter((code) => !bindings[code]))
+  const latch = (code) => !range && latches(options, code)
+  for (const code of state.held) if (latch(code) && pressed(code)) keys.toggle(code)
+  keys.buttons = new Set([...state.held].filter((code) => !bindings[code] && !latch(code)))
 }
 let hudDelta = 0,
   replayDelta = 0
@@ -1591,6 +1631,8 @@ function tick(ts) {
     if (phase !== race.phase) {
       if (phase !== 'count') resetInput()
       if (race.phase === 'range') {
+        // The last gate's popup must not cover the range countdown (#125).
+        set('event', '')
         aim.touch = false
         aim.x = innerWidth / 2
         aim.y = innerHeight / 2

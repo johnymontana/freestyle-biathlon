@@ -30,27 +30,28 @@ export function assist(point, discs, hits) {
 }
 
 const padTricks = ['spin', 'flip', 'cork', 'grab', 'front', 'daffy', 'rodeo', 'cross']
-export function padState(pad, range, menu = false) {
+// `buttons` maps an action to its standard gamepad button, as rebound in settings (#189).
+export function padState(pad, range, menu = false, buttons = defaultBindings().pad) {
   const held = new Set()
-  const down = (i) => !!pad.buttons[i]?.pressed
+  const down = (i) => i != null && !!pad.buttons[i]?.pressed
   const add = (index, key) => {
     if (down(index)) held.add(key)
   }
-  add(9, 'KeyP')
-  add(8, 'KeyI')
-  add(0, 'Space')
+  add(buttons.pause, 'KeyP')
+  add(buttons.replay, 'KeyI')
+  // Menus always confirm with A, whatever jump is bound to.
+  add(menu ? 0 : buttons.jump, 'Space')
   if (menu) {
     if (down(12) || pad.axes[1] < -0.65) held.add('MenuUp')
     if (down(13) || pad.axes[1] > 0.65) held.add('MenuDown')
   } else if (range) {
-    add(7, 'Space')
-    add(6, 'ShiftLeft')
+    add(buttons.tuck, 'Space')
+    add(buttons.brake, 'ShiftLeft')
   } else {
-    add(1, 'ShiftLeft')
-    add(6, 'ArrowDown')
-    add(7, 'ArrowUp')
-    // West and north buttons, bumpers, then the D-pad clockwise.
-    ;[2, 3, 5, 4, 12, 15, 13, 14].forEach((button, i) => add(button, moves[padTricks[i]].key))
+    add(buttons.boost, 'ShiftLeft')
+    add(buttons.brake, 'ArrowDown')
+    add(buttons.tuck, 'ArrowUp')
+    for (const type of padTricks) add(buttons[type], moves[type].key)
   }
   return {
     held,
@@ -80,19 +81,248 @@ export function readPad() {
   }
 }
 
-// Distinct owners keep a lost touch from releasing a physical key.
+// Distinct owners keep a lost touch from releasing a physical key. `keyboard` holds physical keys,
+// read through the player's bindings, so releasing ↑ leaves a held W tucking. A latched code stays
+// held until its next press, for players who choose toggles over holds (#189). With `autoLoad`
+// set, Space reads as held, so every ramp launches loaded without holding a key.
 export class Controls {
   keyboard = new Set()
   fingers = new Set()
   buttons = new Set()
+  latched = new Set()
+  constructor(options = {}) {
+    this.options = options
+  }
+  #pressed(code) {
+    const { bindings } = this.options
+    if (!bindings) return this.keyboard.has(code)
+    for (const key of this.keyboard) if (mapKey(bindings, key) === code) return true
+    return false
+  }
   has(key) {
-    return this.keyboard.has(key) || this.fingers.has(key) || this.buttons.has(key)
+    return (
+      this.#pressed(key) ||
+      this.fingers.has(key) ||
+      this.buttons.has(key) ||
+      this.latched.has(key) ||
+      (key === 'Space' && !!this.options.autoLoad)
+    )
+  }
+  toggle(key) {
+    if (!this.latched.delete(key)) this.latched.add(key)
+    return this.latched.has(key)
   }
   clear() {
     this.keyboard.clear()
     this.fingers.clear()
     this.buttons.clear()
+    this.latched.clear()
   }
+}
+
+// Rebindable actions (#189). The race reads each action's first default key, its `code`, so
+// rebinding only changes which physical key or button produces it.
+export const actions = [
+  ['left', 'Carve left · aim left', ['ArrowLeft', 'KeyA'], null],
+  ['right', 'Carve right · aim right', ['ArrowRight', 'KeyD'], null],
+  ['tuck', 'Tuck · aim up', ['ArrowUp', 'KeyW'], 7],
+  ['brake', 'Brake · aim down', ['ArrowDown', 'KeyS'], 6],
+  ['jump', 'Jump, land and fire', ['Space'], 0],
+  ['boost', 'Boost · steady aim', ['ShiftLeft', 'ShiftRight'], 1],
+  ...padTricks.map((type, i) => [type, moves[type].name, [moves[type].key], [2, 3, 5, 4, 12, 15, 13, 14][i]]),
+  ['pause', 'Pause', ['KeyP'], 9],
+  ['replay', 'Instant replay', ['KeyI'], 8],
+  ['map', 'Course map', ['KeyM'], null],
+].map(([id, label, keys, button]) => ({ id, label, keys, button, code: keys[0] }))
+const byId = new Map(actions.map((a) => [a.id, a]))
+// Menus, the monitor and peak names keep their keys. Modifiers are never bound.
+export const reserved = new Set([
+  'Escape',
+  'Enter',
+  'Tab',
+  'Backspace',
+  'Delete',
+  'KeyG',
+  'KeyN',
+  'CapsLock',
+  'MetaLeft',
+  'MetaRight',
+  'AltLeft',
+  'AltRight',
+  'ControlLeft',
+  'ControlRight',
+])
+const gameKeys = new Set(actions.flatMap((a) => a.keys))
+export const toggles = { tuck: 'ArrowUp', brake: 'ArrowDown', boost: 'ShiftLeft' }
+
+export function defaultBindings() {
+  return {
+    keys: Object.fromEntries(actions.map((a) => [a.id, [...a.keys]])),
+    pad: Object.fromEntries(actions.filter((a) => a.button != null).map((a) => [a.id, a.button])),
+  }
+}
+
+function keyOwner(bindings, code, except) {
+  return actions.find((a) => a.id !== except && bindings.keys[a.id]?.includes(code))?.id ?? null
+}
+
+// Binds `code` to one of an action's two key slots, or clears the slot when `code` is null.
+// Returns { bindings } or the reason it was refused: { conflict: actionId }, { reserved } or
+// { empty } when the action would be left with no key.
+export function rebindKey(bindings, id, slot, code) {
+  if (!byId.has(id) || ![0, 1].includes(slot)) throw new Error('Unknown key slot')
+  if (code !== null) {
+    if (reserved.has(code) || !/^[A-Za-z0-9]+$/.test(code)) return { reserved: code }
+    const owner = keyOwner(bindings, code, id)
+    if (owner) return { conflict: owner }
+  }
+  const keys = [...bindings.keys[id]]
+  if (code === null) keys.splice(slot, 1)
+  else keys[Math.min(slot, keys.length)] = code
+  const unique = [...new Set(keys.filter(Boolean))]
+  if (!unique.length) return { empty: true }
+  return { bindings: { ...bindings, keys: { ...bindings.keys, [id]: unique } } }
+}
+
+export function rebindPad(bindings, id, button) {
+  if (!byId.has(id) || byId.get(id).button == null) throw new Error('Not a button action')
+  if (!Number.isInteger(button) || button < 0 || button > 16) return { reserved: button }
+  const owner = Object.keys(bindings.pad).find((other) => other !== id && bindings.pad[other] === button)
+  if (owner) return { conflict: owner }
+  return { bindings: { ...bindings, pad: { ...bindings.pad, [id]: button } } }
+}
+
+// Keeps a saved set only if every entry is valid and nothing is bound twice.
+export function normalizeBindings(saved) {
+  const base = defaultBindings()
+  const keys = { ...base.keys }
+  const pad = { ...base.pad }
+  for (const { id } of actions) {
+    const list = saved?.keys?.[id]
+    if (Array.isArray(list) && list.length >= 1 && list.length <= 2)
+      keys[id] = list.filter((c) => typeof c === 'string' && /^[A-Za-z0-9]+$/.test(c) && !reserved.has(c))
+    if (id in pad && Number.isInteger(saved?.pad?.[id]) && saved.pad[id] >= 0 && saved.pad[id] <= 16)
+      pad[id] = saved.pad[id]
+  }
+  const all = Object.values(keys).flat()
+  const ok = all.length === new Set(all).size && Object.values(keys).every((list) => list.length)
+  const buttons = Object.values(pad)
+  return {
+    keys: ok ? keys : base.keys,
+    pad: buttons.length === new Set(buttons).size ? pad : base.pad,
+  }
+}
+
+// Turns a physical key into the code the race reads. A default game key that is no longer bound
+// returns null. Any other key passes through for menus and shortcuts.
+export function keymap(bindings) {
+  const index = new Map()
+  for (const { id, code } of actions) for (const key of bindings.keys[id]) index.set(key, code)
+  return (key) => index.get(key) ?? (gameKeys.has(key) ? null : key)
+}
+
+const names = {
+  ArrowLeft: '←',
+  ArrowRight: '→',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  ShiftLeft: 'L Shift',
+  ShiftRight: 'R Shift',
+  Space: 'Space',
+}
+export function keyName(code) {
+  return names[code] ?? code.replace(/^(Key|Digit|Numpad)/, '')
+}
+export const padNames = [
+  'A',
+  'B',
+  'X',
+  'Y',
+  'LB',
+  'RB',
+  'LT',
+  'RT',
+  'View',
+  'Menu',
+  'Left stick',
+  'Right stick',
+  'D-pad ↑',
+  'D-pad ↓',
+  'D-pad ←',
+  'D-pad →',
+  'Home',
+]
+
+const maps = new WeakMap()
+// The code the race reads for a physical key under the current bindings, cached per bindings.
+export function mapKey(bindings, key) {
+  let map = maps.get(bindings)
+  if (!map) maps.set(bindings, (map = keymap(bindings)))
+  return map(key)
+}
+// Whether the player chose a toggle for the held input behind this code.
+export const latches = (options, code) =>
+  Object.entries(toggles).some(
+    ([id, key]) => key === code && options['toggle' + id[0].toUpperCase() + id.slice(1)],
+  )
+
+// Menu arrows for players without a mouse. Sliders and fields keep their own arrows.
+export function menuKey(panel, code) {
+  if (code !== 'ArrowUp' && code !== 'ArrowDown') return false
+  if (panel.ownerDocument.activeElement?.matches?.('input, select, textarea')) return false
+  panelControls(panel, (c) => c === (code === 'ArrowUp' ? 'MenuUp' : 'MenuDown'))
+  return true
+}
+
+// Settings, saved as glacier.controls.v2 (#189). Version 1 held the touch and display options;
+// its record stays for older builds.
+export const CONTROLS_V1 = 'glacier.controls.v1'
+export const CONTROLS_V2 = 'glacier.controls.v2'
+export const gameDefaults = {
+  difficulty: 'standard',
+  field: 'auto',
+  trickAssist: false,
+  reduceMotion: false,
+  rumble: true,
+  palette: 'standard',
+  captionSize: 'medium',
+  captionBackground: true,
+  voice: 'full',
+  toggleTuck: false,
+  toggleBrake: false,
+  toggleBoost: false,
+  autoLoad: false,
+}
+const choices = {
+  difficulty: ['relaxed', 'standard', 'expert'],
+  field: ['auto', '2', '4', '6'],
+  palette: ['standard', 'colour-safe'],
+  captionSize: ['small', 'medium', 'large'],
+  voice: ['full', 'reduced', 'off'],
+}
+
+// Reads v2, or migrates v1. `base` holds defaults for every option and decides each type.
+export function readControls(storage, base) {
+  const read = (key) => {
+    try {
+      return JSON.parse(storage?.getItem(key))
+    } catch {
+      return null
+    }
+  }
+  const v2 = read(CONTROLS_V2)
+  const saved = v2?.version === 2 ? v2 : read(CONTROLS_V1)
+  const p = { ...base, ...gameDefaults }
+  for (const key of Object.keys(p))
+    if (typeof saved?.[key] === typeof p[key] && (!choices[key] || choices[key].includes(saved[key])))
+      p[key] = saved[key]
+  p.bindings = normalizeBindings(saved?.bindings)
+  return p
+}
+
+export function writeControls(storage, options) {
+  const { tilt, ...kept } = options
+  storage.setItem(CONTROLS_V2, JSON.stringify({ version: 2, ...kept }))
 }
 
 // The HUD and route preview share the course's existing feature stations.

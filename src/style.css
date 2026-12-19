@@ -1246,7 +1246,7 @@ kbd + kbd {
     font-size: 9px;
   }
 }
-@media (pointer: coarse), (max-width: 680px) {
+@media (pointer: coarse) {
   #hold {
     width: clamp(52px, 13.6vw, 70px);
     height: clamp(52px, 13.6vw, 70px);
@@ -1481,7 +1481,7 @@ kbd + kbd {
 }
 #combo {
   position: absolute;
-  left: var(--edge);
+  left: max(var(--edge), var(--safeX));
   top: 25%;
   padding: 14px 26px 15px 16px;
   min-width: 224px;
@@ -1556,7 +1556,7 @@ kbd + kbd {
     font-size: 12px;
   }
 }
-@media (pointer: coarse), (max-width: 680px) {
+@media (pointer: coarse) {
   #trickKeys {
     display: none;
   }
@@ -1589,7 +1589,7 @@ kbd + kbd {
 }
 @media (max-height: 580px) and (orientation: landscape) {
   #combo {
-    left: var(--edge);
+    left: max(var(--edge), var(--safeX));
     transform: none;
     top: 30%;
   }
@@ -2388,4 +2388,140 @@ kbd + kbd {
 .standings tr.you td {
   background: #c8ff2e22;
   color: var(--acid);
+}
+/* Panel buttons fill their column instead of keeping a title-screen minimum (#127). */
+.panel button:not(.round) {
+  min-width: 0;
+}
+/* The score popup clears the trick card where the two share a row (#124). */
+@media (min-width: 661px) and (min-height: 581px) and (orientation: portrait) {
+  #hud:has(#ski:not([hidden]) #combo:not([hidden])) #event {
+    top: 46%;
+    font-size: clamp(28px, 4.5vh, 54px);
+  }
+}
+/* A narrow window with a mouse keeps the keyboard hints (#128). */
+@media (max-width: 900px) and (pointer: fine) {
+  .keys {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 4px;
+    max-width: 94vw;
+    font-size: 12px;
+  }
+  .keys kbd {
+    font-size: 12px;
+  }
+  .speed,
+  .navmap {
+    bottom: calc(var(--top) + 70px);
+  }
+}
+/* Short landscape screens show every action without scrolling (#126). The menu rules
+   reach pause menus only, not How to play (.tip) or the heli landing (.landing). */
+@media (max-height: 580px) and (orientation: landscape) {
+  .panel:has(.result) {
+    width: min(96vw - 2 * var(--safeX), 860px);
+    max-height: 96dvh;
+    padding: 12px 18px 14px;
+    grid-template-columns: repeat(4, 1fr);
+    column-gap: 8px;
+  }
+  .panel:has(.result) > :is(small, h2, .result, .checkpoint, .tourSummary, .standings) {
+    grid-column: 1/-1;
+  }
+  .panel:has(.result) > .primary {
+    grid-column: auto;
+  }
+  .panel:has(.result) h2,
+  .panel:not(:has(.result, .landing, .tip)):has(> .secondary ~ .secondary ~ .secondary) h2 {
+    font-size: 26px;
+    margin: 2px 0 8px;
+  }
+  .result {
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+  }
+  .result div {
+    padding: 4px 6px;
+  }
+  .result small {
+    font-size: 8px;
+    letter-spacing: 0.04em;
+  }
+  .result b {
+    font-size: 17px;
+  }
+  .panel:has(.result) button:not(.round),
+  .panel:not(:has(.result, .landing, .tip)):has(> .secondary ~ .secondary ~ .secondary) button:not(.round) {
+    height: 40px;
+    margin-top: 8px;
+    font-size: 15px;
+  }
+  .panel:has(.result) .checkpoint {
+    margin-top: 6px;
+    font-size: 13px;
+  }
+  .tourSummary {
+    max-height: 28dvh;
+    overflow: auto;
+  }
+  .panel:not(:has(.result, .landing, .tip)):has(> .secondary ~ .secondary ~ .secondary) {
+    width: min(94vw, 760px);
+    padding: 12px 20px 16px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    column-gap: 10px;
+  }
+  .panel:not(:has(.result, .landing, .tip)):has(> .secondary ~ .secondary ~ .secondary) > :not(.secondary) {
+    grid-column: 1/-1;
+  }
+}
+
+/* Reduce motion (#189). Camera effects come with #159 and #160. */
+.reduceMotion *,
+.reduceMotion *::before,
+.reduceMotion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Key and button bindings (#189). */
+#bindings {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+#bindings th {
+  text-align: left;
+  font-weight: 600;
+  padding: 2px 4px 2px 0;
+  overflow-wrap: anywhere;
+}
+#bindings thead th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+}
+#bindings thead th:not(:first-child) {
+  width: 24%;
+}
+#bindings td {
+  padding: 2px;
+  font-size: 12px;
+}
+#bindings button {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  padding: 2px 4px;
+  font-size: 12px;
+  line-height: 1.1;
+  white-space: normal;
 }
