@@ -65,7 +65,7 @@ function spans(at, min) {
 // for three stations in a row is a pass zone; exactly one lane within 5% for two is a pinch.
 export function zones(lattice) {
   const { stations } = lattice.meta
-  const ctg = costToGo(prepare(lattice), cellId(stations - 1, 4), { fast: 1 })
+  const ctg = costToGo(prepare(lattice), cellId(stations - 1, 4), { fast: 1, safe: 0, show: 0 })
   const wide = []
   const narrow = []
   for (let s = 0; s < stations; s++) {

@@ -41,7 +41,7 @@ test('every line costs what plan() finds to three decimals', () => {
     const g = prepare(lattice)
     const to = (lattice.meta.stations - 1) * 9 + 4
     for (const p of profiles) {
-      const { cost } = plan(g, 4, to, { [p]: 1 })
+      const { cost } = plan(g, 4, to, { fast: 0, safe: 0, show: 0, [p]: 1 })
       assert.equal(baked.lines[p].cost.toFixed(3), cost.toFixed(3), `${baked.id} ${p}`)
     }
   }
