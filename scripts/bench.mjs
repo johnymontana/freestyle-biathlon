@@ -6,11 +6,14 @@
 //   node scripts/bench.mjs --courses 13 --rivals 7 --rates 4 --runs 2
 //   node scripts/bench.mjs --gpu software --seconds 2     software WebGL, as CI runs it; about 0.7 s a frame
 //   node scripts/bench.mjs --url http://127.0.0.1:5173/      against pnpm dev
+//   node scripts/bench.mjs --gate             the CI gate (#174): software WebGL at 640×360, seven rivals
+//   node scripts/bench.mjs --gate --update    rewrite scripts/frame-baseline.json from this machine
 import { spawn } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { appendFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
+import { baselineFrom, compare, gateTable } from './frame-gate.mjs'
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
@@ -28,17 +31,38 @@ const { values } = parseArgs({
     url: { type: 'string' },
     out: { type: 'string' },
     port: { type: 'string', default: '4181' },
+    warmup: { type: 'string', default: '30' },
+    gate: { type: 'boolean', default: false },
+    update: { type: 'boolean', default: false },
   },
 })
+// The gate's fixed run: deterministic counts on software WebGL, short because SwiftShader
+// takes most of a second a frame with seven rivals.
+if (values.gate)
+  Object.assign(values, {
+    courses: 'logan-pass,rising-wolf',
+    rivals: '7',
+    rates: '1',
+    seed: '1',
+    seconds: '1',
+    warmup: '5',
+    quality: '1',
+    runs: '1',
+    size: '640x360',
+    gpu: 'software',
+    extra: '',
+  })
+if (values.update && !values.gate) throw new Error('--update rewrites the gate baseline: use it with --gate')
+const baselineUrl = new URL('frame-baseline.json', import.meta.url)
+const vite = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url))
 const list = (s) => s.split(',').filter(Boolean)
 const [width, height] = values.size.split('x').map(Number)
 // Software WebGL gives the same counts on any machine and runs where there is no GPU.
 const flags = {
   software: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   hardware: ['--enable-gpu', '--ignore-gpu-blocklist'],
-}[values.gpu]
+}[values.gpu]?.concat('--js-flags=--expose-gc', '--enable-precise-memory-info')
 if (!flags) throw new Error('--gpu is software or hardware')
-const vite = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url))
 // The longest a bench page may take, at 4× slowdown on software WebGL.
 const TIMEOUT = 15 * 60_000
 
@@ -119,13 +143,31 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const queries = list(values.courses).flatMap((course) =>
     list(values.rivals).map(
       (rivals) =>
-        `bench=${course}&rivals=${rivals}&seed=${values.seed}&seconds=${values.seconds}&quality=${values.quality}` +
+        `bench=${course}&rivals=${rivals}&seed=${values.seed}&seconds=${values.seconds}&warmup=${values.warmup}&quality=${values.quality}` +
         (values.extra ? '&' + values.extra : ''),
     ),
   )
   const reports = await run({ queries, rates: list(values.rates).map(Number), runs: Number(values.runs) })
   const text = table(reports)
   console.log(text)
+  if (values.gate) {
+    if (values.update) {
+      writeFileSync(baselineUrl, JSON.stringify(baselineFrom(reports), null, 2) + '\n')
+      console.log('Wrote', baselineUrl.pathname)
+    } else {
+      const rows = compare(reports, JSON.parse(readFileSync(baselineUrl, 'utf8')))
+      const gate = gateTable(rows)
+      console.log(gate)
+      if (process.env.GITHUB_STEP_SUMMARY)
+        appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### Frame gate (software WebGL, 640×360)\n\n' + gate)
+      if (rows.some((r) => !r.ok)) {
+        console.error(
+          'A frame measure is over its limit. If the cost is intended, run node scripts/bench.mjs --gate --update and say why in the pull request.',
+        )
+        process.exitCode = 1
+      }
+    }
+  }
   if (Number(values.runs) > 1) {
     // Spread between repeated runs of the same page, the repeatability check in #173.
     const groups = Map.groupBy(reports, (r) => r.query + '@' + r.rate)

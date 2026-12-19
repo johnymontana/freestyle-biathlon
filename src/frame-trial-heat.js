@@ -21,10 +21,11 @@ export const MAX_RIVALS = 7
 export const STEP = 1 / 120
 export const FRAME = 2 * STEP
 
-const int = (value, fallback, lo, hi) => {
-  const n = Number.parseInt(value, 10)
+const number = (value, fallback, lo, hi, parse = Number.parseFloat) => {
+  const n = parse(value, 10)
   return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback
 }
+const int = (value, fallback, lo, hi) => number(value, fallback, lo, hi, Number.parseInt)
 
 // Reads the bench query. The course is an id or a permanent run number.
 export function benchOptions(query, courses) {
@@ -35,9 +36,13 @@ export function benchOptions(query, courses) {
     course,
     rivals: int(query.get('rivals'), 0, 0, MAX_RIVALS),
     seed: int(query.get('seed'), 1, 0, 2 ** 31 - 1),
-    seconds: int(query.get('seconds'), 20, 1, 600),
+    seconds: number(query.get('seconds'), 20, 0.1, 600),
     // Seconds of race after the start signal to skip before drawing.
     start: int(query.get('start'), 4, 0, 600),
+    // Frames drawn before measuring, so shader compiles and first uploads stay out of the figures.
+    warmup: int(query.get('warmup'), 30, 0, 600),
+    // Heats drawn one after another in the page, each with the next seed: the soak test.
+    heats: int(query.get('heats'), 1, 1, 50),
     quality: int(query.get('quality'), 1, 0, 2),
     // ground=0 skips the terrain query for rivals and shadows=0 stops them casting shadows.
     ground: query.get('ground') !== '0',
@@ -72,4 +77,14 @@ export function stepHeat(heat, phases) {
 // Runs the heat on without drawing until `seconds` after the start signal.
 export function fastForward(heat, seconds) {
   for (let i = 0; i < 1e6 && heat.clock < seconds && !heat.done; i++) heat.update(STEP, none, 0)
+}
+
+// Fixed pure-JS work used to normalise CPU times for machine speed, here and in scripts/perf.mjs.
+export function calibrate() {
+  let seed = 1
+  const values = Array.from({ length: 200_000 }, () => (seed = (seed * 16807) % 2147483647))
+  values.sort((a, b) => a - b)
+  let hash = 0
+  for (let i = 0; i < 2_000_000; i++) hash = (hash * 31 + values[i % values.length]) | 0
+  return hash
 }

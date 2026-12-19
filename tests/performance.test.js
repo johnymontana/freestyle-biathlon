@@ -192,3 +192,35 @@ test('the bench heat steps the same way twice and charges policy time to minds',
   assert.ok(first.every(([d]) => d > 0))
   assert.deepEqual(positions(), first)
 })
+
+test('the frame gate fails a change that adds 50 draw calls and holds CPU phases to their baseline', async () => {
+  const { baselineFrom, compare } = await import('../scripts/frame-gate.mjs')
+  const phase = (mean) => ({ median: mean, p95: mean, mean })
+  const report = (calls, simulate = 0.1, unit = 50) => ({
+    course: 'logan-pass',
+    rivals: 7,
+    unit,
+    counts: { median: { calls, triangles: 1_800_000, programs: 40, textures: 140, geometries: 980 } },
+    phases: {
+      simulate: phase(simulate),
+      minds: phase(0.02),
+      pose: phase(0.15),
+      placement: phase(1),
+      render: phase(3),
+    },
+  })
+  for (const calls of [400, 968, 2000]) {
+    const baseline = baselineFrom([report(calls)])
+    const failed = (r) =>
+      compare([r], baseline)
+        .filter((row) => !row.ok)
+        .map((row) => row.measure)
+    assert.deepEqual(failed(report(calls)), [])
+    assert.deepEqual(failed(report(calls + 30)), [])
+    assert.deepEqual(failed(report(calls + 50)), ['calls'])
+    // A machine twice as slow doubles the unit and the phases with it.
+    assert.deepEqual(failed(report(calls, 0.2, 100)), [])
+    assert.deepEqual(failed(report(calls, 0.5)), ['simulate ms'])
+  }
+  assert.throws(() => compare([report(1)], {}), /--gate --update/)
+})

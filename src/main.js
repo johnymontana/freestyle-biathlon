@@ -427,6 +427,46 @@ function openMixer() {
 }
 $('mixer').onclick = openMixer
 
+// A lost WebGL context freezes the picture. tick pauses any live run and resume() waits
+// until the browser restores the context; the notice sits apart from the menus, so whatever
+// panel is open keeps working.
+function graphicsContext(lost) {
+  let notice = $('contextNotice')
+  if (lost) {
+    if (replay?.playing) replay.toggle()
+    if (!notice) {
+      notice = document.createElement('div')
+      notice.id = 'contextNotice'
+      notice.setAttribute('role', 'alert')
+      Object.assign(notice.style, {
+        position: 'fixed',
+        inset: 'calc(env(safe-area-inset-top) + 12px) 12px auto',
+        zIndex: 1000,
+        display: 'flex',
+        gap: '12px',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '10px 14px',
+        borderRadius: '10px',
+        background: '#0c2240',
+        color: '#fff',
+        font: '600 15px system-ui, sans-serif',
+      })
+      notice.textContent = 'The graphics device stopped responding. The game waits until it recovers.'
+      const reload = document.createElement('button')
+      reload.textContent = 'Reload'
+      reload.onclick = () => location.reload()
+      notice.append(reload)
+      document.body.append(notice)
+    }
+    return
+  }
+  notice?.remove()
+  // three uploads the scene again on its next draw: draw once behind whatever panel is open.
+  if (replay) replay.cut = true
+  else if (race && world?.race) world.render(clock)
+}
+
 function errorMenu(msg) {
   panel('Glacier Rush', 'Unable to start', '<p>' + msg + '</p>', [['Reload', () => location.reload()]])
 }
@@ -601,6 +641,7 @@ async function loadScene(mode, course) {
     graphics.configure(options.quality, options.adaptive)
     if (!world) world = new World($('view'), atlas.places, graphics.detail)
     else world.setQuality(graphics.detail)
+    world.onContext = graphicsContext
     world.phases = phases
     // With ?perf=1 the counts include the shadow pass, which three counts only when reset by hand.
     world.renderer.info.autoReset = !phases
@@ -840,6 +881,7 @@ function freeze() {
 }
 
 function resume() {
+  if (world?.contextLost) return
   paused = false
   graphics.reset()
   phases?.reset()
@@ -1517,6 +1559,7 @@ function tick(ts) {
   const dt = clamp(delta, 0, 0.12)
   last = ts
   if (!air || paused) controller(dt)
+  if (world?.contextLost && !paused && !loading && !replay) pause()
   const measuring =
     (options.monitor || phases) && !document.hidden && (replay ? replay.playing : race && !paused && !loading)
   if (!measuring && !benching) monitor.hide()

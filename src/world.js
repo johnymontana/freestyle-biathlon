@@ -943,6 +943,17 @@ export class World {
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = T.PCFSoftShadowMap
     el.appendChild(this.renderer.domElement)
+    // three keeps the scene's resources and uploads them again when the context returns.
+    // onContext(lost) lets the game pause meanwhile, and contextLost holds the state.
+    this.contextLost = false
+    this.renderer.domElement.addEventListener('webglcontextlost', () => {
+      this.contextLost = true
+      this.onContext?.(true)
+    })
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false
+      this.onContext?.(false)
+    })
     this.skyline = new Skyline(el, places)
 
     this.camera = new T.PerspectiveCamera(58, 1, 0.16, 35000)

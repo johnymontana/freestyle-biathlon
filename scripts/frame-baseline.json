@@ -1,0 +1,28 @@
+{
+  "logan-pass · 7 rivals": {
+    "counts": {
+      "calls": 1074,
+      "triangles": 1820324,
+      "programs": 34,
+      "textures": 139
+    },
+    "phases": {
+      "simulate": 0.00067,
+      "minds": 0.00012,
+      "pose": 0.00225
+    }
+  },
+  "rising-wolf · 7 rivals": {
+    "counts": {
+      "calls": 571,
+      "triangles": 1845534,
+      "programs": 40,
+      "textures": 135
+    },
+    "phases": {
+      "simulate": 0.00196,
+      "minds": 0.00015,
+      "pose": 0.00309
+    }
+  }
+}
