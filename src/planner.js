@@ -1,3 +1,5 @@
+import { PROFILES } from './relate/course-graph.js'
+
 // Cheapest lines over a course lattice (src/lattice.js). Edges only go forward one
 // station, so one pass in station order gives exact shortest paths, no priority queue.
 
@@ -26,37 +28,37 @@ export function prepare(lattice) {
     order,
     first,
     start,
-    edges,
-    id: new Int32Array(m), // lattice index of each edge
     to: new Int32Array(m),
-    fast: new Float64Array(m),
-    safe: new Float64Array(m),
-    show: new Float64Array(m),
+    costs: PROFILES.map(() => new Float64Array(m)), // per profile, in PROFILES order
     dist: new Float64Array(n),
     pred: new Int32Array(n),
   }
-  edges.forEach((e, i) => {
+  for (const e of edges) {
     const k = fill[e[0]]++
-    g.id[k] = i
     g.to[k] = e[1]
-    g.fast[k] = e[2]
-    g.safe[k] = e[3]
-    g.show[k] = e[4]
-  })
+    PROFILES.forEach((_, j) => (g.costs[j][k] = e[2 + j]))
+  }
   return g
 }
 
-// weights is { fast, safe, show } multipliers (absent ones count 0) or (edge) => cost,
-// where edge is the lattice's [from, to, fast, safe, show, risk].
-const cost = (g, k, w) =>
-  typeof w === 'function'
-    ? w(g.edges[g.id[k]])
-    : (w.fast ?? 0) * g.fast[k] + (w.safe ?? 0) * g.safe[k] + (w.show ?? 0) * g.show[k]
+// weights is one finite multiplier for each of PROFILES and no other key; returns them in
+// PROFILES order.
+function profileWeights(weights) {
+  for (const name of Object.keys(weights))
+    if (!PROFILES.includes(name)) throw new TypeError(`unknown weight ${name}`)
+  return PROFILES.map((name) => {
+    if (!Number.isFinite(weights[name])) throw new TypeError(`weight ${name} must be a finite number`)
+    return weights[name]
+  })
+}
+
+const cost = (g, k, w) => w.reduce((sum, wj, j) => sum + wj * g.costs[j][k], 0)
 
 // Cheapest path from any cell to a later one: { cost, cells: [id, ...] }, or null when
 // it cannot be reached. Allocates only the result.
 export function plan(g, from, to, weights) {
   const { order, first, start, dist, pred } = g
+  const w = profileWeights(weights)
   const last = g.station[to]
   const begin = g.station[from]
   if (last < begin) return null
@@ -67,7 +69,7 @@ export function plan(g, from, to, weights) {
     if (dist[u] === Infinity) continue
     for (let k = start[u]; k < start[u + 1]; k++) {
       const v = g.to[k]
-      const d = dist[u] + cost(g, k, weights)
+      const d = dist[u] + cost(g, k, w)
       if (d < dist[v]) {
         dist[v] = d
         pred[v] = u
@@ -83,12 +85,13 @@ export function plan(g, from, to, weights) {
 // Cost from every cell to `to`; Infinity where it cannot be reached.
 export function costToGo(g, to, weights) {
   const { order, first, start } = g
+  const w = profileWeights(weights)
   const ctg = new Float64Array(g.n).fill(Infinity)
   ctg[to] = 0
   for (let p = first[g.station[to]] - 1; p >= 0; p--) {
     const u = order[p]
     for (let k = start[u]; k < start[u + 1]; k++) {
-      const d = cost(g, k, weights) + ctg[g.to[k]]
+      const d = cost(g, k, w) + ctg[g.to[k]]
       if (d < ctg[u]) ctg[u] = d
     }
   }
