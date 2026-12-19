@@ -559,12 +559,13 @@ async function loadScene(mode, course) {
   show('hud', false)
   show('pause', false)
   panel('Glacier National Park', mode === 'ski' ? 'Loading terrain' : 'Boarding', '', [])
-  const signal = mode === 'ski' ? newSkiStart() : null
+  const signal = newSceneStart()
   try {
     await ready
     if (!atlas) return
     const { World } = await worldModule
     await document.fonts.ready
+    signal.throwIfAborted()
     graphics.configure(options.quality, options.adaptive)
     if (!world) world = new World($('view'), atlas.places, graphics.detail)
     else world.setQuality(graphics.detail)
@@ -577,7 +578,7 @@ async function loadScene(mode, course) {
     if (air && tour.choices.length) offerRuns()
   } catch (e) {
     // menu() ran while the ski start loaded: it has already gone back to the title.
-    if (signal?.aborted) return
+    if (signal.aborted) return
     console.error(e)
     menu()
     errorMenu(
@@ -709,13 +710,13 @@ function offerRuns(arrival) {
 // module nor the packs reach the offline file.
 const relateWorlds = __RELATE__ ? relateWorld(() => import('./relate/pack.js')) : null
 
-// The ski start in progress. menu() and the next start abort it; startSki and the Relate world
-// both check this one signal.
-let skiStart = new AbortController()
-function newSkiStart() {
-  skiStart.abort()
-  skiStart = new AbortController()
-  return skiStart.signal
+// The scene load in progress, ski or flight. menu() and the next load abort it; loadScene,
+// startSki and the Relate world all check this one signal.
+let sceneStart = new AbortController()
+function newSceneStart() {
+  sceneStart.abort()
+  sceneStart = new AbortController()
+  return sceneStart.signal
 }
 
 // Throws signal.reason when menu() or another start aborts `signal` while the terrain loads.
@@ -750,7 +751,7 @@ async function startSki(course, signal) {
 }
 $('start').onclick = quickRun
 function menu() {
-  skiStart.abort()
+  sceneStart.abort()
   relateWorlds?.free()
   releaseFlight()
   if (tour.active) tour.exit()

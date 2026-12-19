@@ -43,7 +43,6 @@ test('relateWorld reports the source and open time of a new world as data', asyn
   await worlds.free()
 })
 
-// A world whose open the test settles, recording whether it was freed.
 // A world whose open the test settles, recording whether it was freed. `started` resolves once
 // the slot has called the opener.
 function pending(name) {

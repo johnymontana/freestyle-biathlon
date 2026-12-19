@@ -35,10 +35,12 @@ export function worldSlot() {
       if (current && key === next) return current
       const freeing = free()
       const own = (pending = new AbortController())
-      signal?.addEventListener('abort', () => own.abort(), { once: true })
+      const abort = () => own.abort()
+      signal?.addEventListener('abort', abort, { once: true })
       if (signal?.aborted) own.abort()
       await freeing
       const world = own.signal.aborted ? null : await opener()
+      signal?.removeEventListener('abort', abort)
       if (!own.signal.aborted) {
         pending = null
         current = world
