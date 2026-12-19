@@ -4,6 +4,10 @@ import { assertBudget, loadEngine, rows, run } from '../scripts/relate/engine.mj
 import { buildHeatGraph } from '../scripts/relate/heats-graph.mjs'
 import { TREE_STRIKE } from '../src/ski-contact.js'
 import * as heats from '../src/relate/statements/heats.js'
+import { qualityObserver } from '../scripts/relate/race-quality.mjs'
+import { player, levels } from '../scripts/relate/players.mjs'
+import { grid, runHeat, fieldFor } from '../scripts/relate/heat-runner.mjs'
+import { makeCourse } from '../src/geo.js'
 
 const engine = await loadEngine()
 const accuracy = [0.4, 0.5, 0.54, 0.6, 0.7, 0.8, 0.9, 0.95]
@@ -19,6 +23,8 @@ const rider = (h, i) => ({
   accuracy: accuracy[i],
   flair: 0.5,
   place: h ? i + 1 : 8 - i,
+  player: i === 0 ? (h ? 'expert' : 'novice') : null,
+  within30: 0.5 + i / 20,
   time: 60 + i,
   score: 1000 * (i + 1) + 500 * h,
   gates: 10,
@@ -38,11 +44,23 @@ const passes = (n) =>
 // 100 filler events per rider keep the fixture above 1,500 events.
 const filler = (id) => Array.from({ length: 100 }, (_, i) => event(id, i % 2 ? 'boost' : 'score', i * 10))
 
+// Race-quality measures per heat (scripts/relate/race-quality.mjs); heat 1 doubles heat 0.
+const measured = (h) => ({
+  passesOnSnow: 2 * (h + 1),
+  closePasses: h + 1,
+  leadChanges: h,
+  firstToSecond: 1.5 * (h + 1),
+  firstToLast: 10 * (h + 1),
+  within30: 0.4 * (h + 1),
+  falls: 3 * h,
+  rangePasses: h + 1,
+})
 const heat = (course, km, h, extra) => ({
   course,
   run: h + 1,
   km,
   seed: 1,
+  quality: measured(h),
   riders: Array.from({ length: 8 }, (_, i) => rider(h, i)),
   events: [
     ...Array.from({ length: 8 }, (_, i) => filler('r' + (i + 1))).flat(),
@@ -132,6 +150,175 @@ test('targets hit by accuracy band', () => {
     { band: 'medium', runs: 4, hits: 4.5, bulls: 3.5 },
     { band: 'high', runs: 6, hits: 7, bulls: 6 },
   ])
+})
+
+test('race quality averages each measure per course and field size', () => {
+  const third = { ...heat('alpha', '2.00', 1, []), seed: 2 }
+  const db3 = buildHeatGraph(engine, { format: 2, heats: [...data.heats, third] })
+  try {
+    assert.deepEqual(rows(db3, heats.quality), [
+      {
+        course: 'alpha',
+        riders: 8,
+        heats: 2,
+        passesOnSnow: 3,
+        closePasses: 1.5,
+        leadChanges: 0.5,
+        firstToSecond: 2.25,
+        firstToLast: 15,
+        within30: 0.6,
+        falls: 1.5,
+        rangeShare: 0.333,
+      },
+      {
+        course: 'beta',
+        riders: 8,
+        heats: 1,
+        passesOnSnow: 4,
+        closePasses: 2,
+        leadChanges: 1,
+        firstToSecond: 3,
+        firstToLast: 20,
+        within30: 0.8,
+        falls: 3,
+        rangeShare: 0.333,
+      },
+    ])
+  } finally {
+    db3.free()
+  }
+})
+
+test('race quality skips heats from a heats file without measures', () => {
+  const old = buildHeatGraph(engine, { format: 1, heats: data.heats.map(({ quality, ...h }) => h) })
+  try {
+    assert.deepEqual(rows(old, heats.quality), [])
+  } finally {
+    old.free()
+  }
+})
+
+test('player results give win rate, mean place and pack time per level', () => {
+  assert.deepEqual(rows(db, heats.playerResults), [
+    { course: 'alpha', level: 'novice', heats: 1, winRate: 0, meanPlace: 8, within30: 0.5 },
+    { course: 'beta', level: 'expert', heats: 1, winRate: 1, meanPlace: 1, within30: 0.5 },
+  ])
+})
+
+// A scripted heat for the observer: three riders whose distance, phase and lateral offset are set
+// tick by tick, with the heat's events written by hand.
+function scripted(ticks) {
+  const riders = ['a', 'b', 'c'].map((id) => ({
+    id,
+    finishedAt: null,
+    race: { d: 0, phase: 'ski', lateral: 0 },
+  }))
+  const byId = Object.fromEntries(riders.map((r) => [r.id, r]))
+  const heat = {
+    clock: 0,
+    riders,
+    events: [],
+    standings: () => riders.toSorted((x, y) => y.race.d - x.race.d),
+  }
+  const watch = qualityObserver()
+  for (const { t, at, events = [] } of ticks) {
+    heat.clock = t
+    for (const [id, race] of Object.entries(at)) Object.assign(byId[id].race, race)
+    heat.events.push(...events)
+    watch.each(heat)
+  }
+  return { heat, watch, byId }
+}
+
+test('the observer counts each race-quality measure on a scripted heat', () => {
+  const ski = (d, lateral = 0) => ({ d, lateral, phase: 'ski' })
+  const { heat, watch, byId } = scripted([
+    // Before 6 s the leader may change without counting: a, then b.
+    { t: 1, at: { a: ski(10), b: ski(5), c: ski(0) } },
+    { t: 3, at: { a: ski(10), b: ski(13), c: ski(5) } },
+    // a takes a clear lead back after 6 s: one lead change.
+    { t: 7, at: { a: ski(20), b: ski(15), c: ski(10) } },
+    // c draws level with a, 1 m behind: no clear leader, so no change.
+    { t: 8, at: { a: ski(20), b: ski(16), c: ski(19) } },
+    // a passes b on snow within 2 m across: a close pass.
+    {
+      t: 9,
+      at: { a: ski(22, 0), b: ski(21, 1.2), c: ski(21) },
+      events: [{ kind: 'overtake', rider: 'a', passed: 'b' }],
+    },
+    // c passes a while a shoots: a pass across the range, and a fall. c leads clear: second change.
+    {
+      t: 10,
+      at: { a: { d: 22, phase: 'range' }, b: ski(21), c: ski(25) },
+      events: [
+        { kind: 'overtake', rider: 'c', passed: 'a' },
+        { kind: 'fall', rider: 'b' },
+      ],
+    },
+    // a leaves the pack 70 m clear: third change, and a's only tick alone.
+    { t: 11, at: { a: ski(100), b: ski(20), c: ski(30) } },
+  ])
+  Object.assign(byId.a, { finishedAt: 50 })
+  Object.assign(byId.b, { finishedAt: 52 })
+  Object.assign(byId.c, { finishedAt: 60 })
+  assert.deepEqual(watch.result(heat), {
+    passesOnSnow: 1,
+    closePasses: 1,
+    leadChanges: 3,
+    falls: 1,
+    rangePasses: 1,
+    firstToSecond: 2,
+    firstToLast: 10,
+    within30: 0.944,
+    riders: { a: { within30: 0.833 }, b: { within30: 1 }, c: { within30: 1 } },
+  })
+})
+
+test('a pass by a rider far across is not close, and a finish gap needs two finishers', () => {
+  const ski = (d, lateral = 0) => ({ d, lateral, phase: 'ski' })
+  const { heat, watch, byId } = scripted([
+    {
+      t: 7,
+      at: { a: ski(30, 4), b: ski(29), c: ski(0) },
+      events: [{ kind: 'overtake', rider: 'a', passed: 'b' }],
+    },
+  ])
+  byId.a.finishedAt = 40
+  const q = watch.result(heat)
+  assert.equal(q.passesOnSnow, 1)
+  assert.equal(q.closePasses, 0)
+  assert.equal(q.firstToSecond, null)
+  assert.equal(q.firstToLast, null)
+})
+
+test('each scripted player level finishes Logan Pass, and skill shows in the result', () => {
+  const course = makeCourse(grid, 'logan-pass')
+  const result = {}
+  for (const level of Object.keys(levels)) {
+    const entries = [{ id: 'you', name: level, persona: null, drive: player(level) }]
+    const { heat } = runHeat(course, entries, { seed: 4 })
+    assert.ok(heat.done, level)
+    result[level] = heat.riders[0]
+  }
+  assert.ok(result.expert.finishedAt < result.novice.finishedAt)
+  assert.ok(result.expert.race.hits >= result.novice.race.hits)
+  assert.ok(result.expert.race.score > result.novice.race.score)
+  assert.ok(result.expert.race.gems > result.novice.race.gems)
+  // The same seed gives the same run.
+  const again = runHeat(course, [{ id: 'you', name: 'x', persona: null, drive: player('average') }], {
+    seed: 4,
+  })
+  const first = runHeat(course, [{ id: 'you', name: 'x', persona: null, drive: player('average') }], {
+    seed: 4,
+  })
+  assert.equal(again.heat.riders[0].finishedAt, first.heat.riders[0].finishedAt)
+  assert.throws(() => player('pro'), /unknown player level/)
+})
+
+test('the seeded field is the same for a course and seed', () => {
+  const persona = (e) => e.map((x) => x.persona)
+  assert.deepEqual(persona(fieldFor(1, 3, 4)), persona(fieldFor(1, 3, 4)))
+  assert.notDeepEqual(persona(fieldFor(1, 3, 4)), persona(fieldFor(1, 4, 4)))
 })
 
 test('every report takes under its budget on the 1,500-event fixture', () => {

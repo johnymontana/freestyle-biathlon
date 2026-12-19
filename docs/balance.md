@@ -28,6 +28,32 @@ Options go after `--`: `--heats <file>` reads another heats file, `--course <id>
 | `heats.strikeStations`      | The ten 10 m stations with the most tree strikes on one course. The course defaults to the one with most strikes per run.                                                          |
 | `heats.scoreSpread`         | Mean score of the first-place rider minus the last-place rider, by course. A negative spread means the winner scored less than the last rider.                                     |
 | `heats.hitsByAccuracy`      | Mean hits and bullseyes per run for low (under 0.55), medium (under 0.75) and high accuracy riders.                                                                                |
+| `heats.quality`             | The race-quality measures below, averaged per course and field size.                                                                                                               |
+| `heats.playerResults`       | Win rate, mean place and share of ski time within 30 m of a rival for each scripted player level, by course.                                                                       |
+
+## Race quality
+
+```sh
+pnpm relate:quality
+pnpm relate:quality -- --courses logan-pass,lake-mcdonald,rising-wolf --riders 6 --seeds 100 --player novice,average,expert
+```
+
+One command says whether a rule change made racing better. It simulates seeded heats (Logan Pass, four riders and 30 seeds by default), loads them into a Relate store, runs `heats.quality` and `heats.playerResults`, and prints each measure against its band in [`scripts/relate/quality-bands.json`](../scripts/relate/quality-bands.json). Bands are start values. They print `warn` and never fail until #197 sets the gate. `--heats <file>` reads a heats file instead of simulating, `--bands <file>` reads other bands, and `--json` prints the rows. CI prints the default table.
+
+The measures come from [`scripts/relate/race-quality.mjs`](../scripts/relate/race-quality.mjs), which watches each heat tick by tick. `pnpm relate:heats` stores them on each heat in the heats file.
+
+| Measure         | Meaning                                                                                                                                   |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `passesOnSnow`  | Overtakes while both riders ski. A pair changes order only once 2 m apart along the course.                                               |
+| `closePasses`   | Passes on snow with the two riders within 2 m across.                                                                                     |
+| `leadChanges`   | Changes of the leader, a rider 2 m clear of everyone else, after the first 6 s. Start-line ties and riders level on distance never count. |
+| `firstToSecond` | Seconds between the first and second finishers.                                                                                           |
+| `firstToLast`   | Seconds between the first and last finishers.                                                                                             |
+| `within30`      | Share of each rider's ski time with another rider within 30 m along the course, averaged over the field.                                  |
+| `falls`         | `fall` events. Zero until riders can fall (#148).                                                                                         |
+| `rangeShare`    | Share of all place changes made while one of the two riders shoots or waits at a range exit.                                              |
+
+`--player` adds heats with a scripted player in place of the first rider: `novice`, `average` or `expert`, from [`scripts/relate/players.mjs`](../scripts/relate/players.mjs). They stand in for a person, who reacts late, reads the course a short way ahead and aims with error. The game never imports them. The field measures come only from heats without a player. On Logan Pass with four `baseline` riders the measures match the roadmap review: 0.17 passes on snow, 0.1 lead changes, 2.7 s first to second and 8.6 s first to last.
 
 ## Explore with the native CLI
 

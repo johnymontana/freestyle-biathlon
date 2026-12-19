@@ -1,0 +1,18 @@
+{
+  "about": "Start bands for pnpm relate:quality (#154). Each measure warns outside its band and never fails, until #197 sets the gate. source names the issue the band comes from.",
+  "heat": {
+    "passesOnSnow": { "min": 3, "source": "#146" },
+    "closePasses": { "min": 1, "source": "#154" },
+    "leadChanges": { "min": 1, "source": "#154" },
+    "firstToSecond": { "max": 1.5, "source": "#144" },
+    "firstToLast": { "max": 15, "source": "#154" },
+    "within30": { "min": 0.6, "source": "#153" },
+    "falls": { "source": "#148" },
+    "rangeShare": { "min": 0.15, "max": 0.3, "source": "#149" }
+  },
+  "player": {
+    "novice": { "winRate": { "max": 0.15, "source": "#153" } },
+    "average": { "winRate": { "min": 0.25, "max": 0.4, "source": "#153" } },
+    "expert": { "winRate": { "min": 0.6, "source": "#153" } }
+  }
+}

@@ -20,13 +20,18 @@ export const runKeyIndex = statement(
   null,
 )
 
-// $heats: one row per heat, with its riders.
+// $heats: one row per heat, with its riders and its race-quality measures (scripts/relate/race-quality.mjs).
+// Heats files before format 2 carry no measures, which load as null.
 export const loadHeats = statement(
   'heats.loadHeats',
   `UNWIND $heats AS h
-   CREATE (x:Heat {key: h.key, course: h.course, run: h.run, km: h.km, seed: h.seed})
+   CREATE (x:Heat {key: h.key, course: h.course, run: h.run, km: h.km, seed: h.seed, riders: size(h.riders),
+     passesOnSnow: h.quality.passesOnSnow, closePasses: h.quality.closePasses, leadChanges: h.quality.leadChanges,
+     firstToSecond: h.quality.firstToSecond, firstToLast: h.quality.firstToLast, within30: h.quality.within30,
+     falls: h.quality.falls, rangePasses: h.quality.rangePasses})
    WITH x, h UNWIND h.riders AS r
-   CREATE (:Run {key: h.key + '/' + r.id, rider: r.id, name: r.name, place: r.place,
+   CREATE (:Run {key: h.key + '/' + r.id, rider: r.id, name: r.name, place: r.place, player: r.player,
+     within30: r.within30,
      skill: r.skill, risk: r.risk, aggression: r.aggression, accuracy: r.accuracy, flair: r.flair,
      time: r.time, score: r.score, gates: r.gates, hits: r.hits, bulls: r.bulls, tricks: r.tricks,
      stomps: r.stomps, woods: r.woods, gems: r.gems, passes: r.passes, treeHits: r.treeHits})-[:IN]->(x)`,
@@ -109,6 +114,38 @@ export const hitsByAccuracy = statement(
   5,
 )
 
+// Race quality (#154): the mean of each measure per course and field size. Heats without measures
+// (an older heats file) are left out in WHERE. rangeShare is the share of passes made across a range.
+export const quality = statement(
+  'heats.quality',
+  `MATCH (h:Heat) WHERE h.passesOnSnow IS NOT NULL
+   WITH h.course AS course, h.riders AS riders, count(h) AS heats,
+     avg(h.passesOnSnow) AS passesOnSnow, avg(h.closePasses) AS closePasses, avg(h.leadChanges) AS leadChanges,
+     avg(h.firstToSecond) AS firstToSecond, avg(h.firstToLast) AS firstToLast, avg(h.within30) AS within30,
+     avg(h.falls) AS falls, sum(h.rangePasses) AS range, sum(h.rangePasses + h.passesOnSnow) AS all
+   RETURN course, riders, heats,
+     round(passesOnSnow * 100) / 100 AS passesOnSnow, round(closePasses * 100) / 100 AS closePasses,
+     round(leadChanges * 100) / 100 AS leadChanges, round(firstToSecond * 100) / 100 AS firstToSecond,
+     round(firstToLast * 100) / 100 AS firstToLast, round(within30 * 1000) / 1000 AS within30,
+     round(falls * 100) / 100 AS falls,
+     CASE WHEN all = 0 THEN 0.0 ELSE round(1000.0 * range / all) / 1000 END AS rangeShare
+   ORDER BY course, riders`,
+  'read',
+  5,
+)
+
+// How a scripted player (scripts/relate/players.mjs) fares against the field, per course and level.
+export const playerResults = statement(
+  'heats.playerResults',
+  `MATCH (r:Run)-[:IN]->(h:Heat) WHERE r.player IS NOT NULL
+   RETURN h.course AS course, r.player AS level, count(r) AS heats,
+     round(1000.0 * sum(CASE WHEN r.place = 1 THEN 1 ELSE 0 END) / count(r)) / 1000 AS winRate,
+     round(avg(r.place) * 100) / 100 AS meanPlace, round(avg(r.within30) * 1000) / 1000 AS within30
+   ORDER BY course, level`,
+  'read',
+  5,
+)
+
 // The report statements in print order; strikeStations needs $course.
 export const reports = [
   byRiskAppetite,
@@ -117,4 +154,6 @@ export const reports = [
   strikeStations,
   scoreSpread,
   hitsByAccuracy,
+  quality,
+  playerResults,
 ]
