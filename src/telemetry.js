@@ -1,6 +1,6 @@
 // Local playtest log (#196). Only with ?playtest in the address: each run in the tab is logged
-// to localStorage and the player exports the log as a JSON file from the pause, results or
-// title menu. Nothing is sent over the network. This module has no fetch, beacon, socket or
+// to localStorage and the player exports the log as a JSON file from the pause menu, the
+// results panel or How to play. Nothing is sent over the network. This module has no fetch, beacon, socket or
 // image request, and tests/e2e/smoke.e2e.js checks that no request carries the log.
 // scripts/playtest-report.mjs merges exported logs into one table (docs/playtest.md).
 
@@ -30,7 +30,11 @@ function readLog(storage) {
   try {
     const log = JSON.parse(storage?.getItem(PLAYTEST_KEY) ?? 'null')
     if (log?.format === PLAYTEST_FORMAT && log.version === PLAYTEST_VERSION && Array.isArray(log.sessions))
-      return { ...log, player: cleanCode(log.player) }
+      return {
+        ...log,
+        player: cleanCode(log.player),
+        sessions: log.sessions.map((s) => ({ ...s, player: cleanCode(s.player), runs: s.runs ?? [] })),
+      }
   } catch {
     /* A damaged log is replaced. */
   }
@@ -38,8 +42,9 @@ function readLog(storage) {
 }
 
 // One tab's playtest log. storage is localStorage or a stand-in; now gives wall time in ms.
-// The log outlives a reload: a new page adds a session to the stored log, so a crash or an
-// accidental reload loses at most the run in progress, which is recorded as a quit.
+// The log outlives a reload: a new page adds a session to the stored log. Each session keeps
+// its own player code, so a log not cleared between players still tells them apart. A run
+// left open by a crash or a killed tab, with no pagehide, is closed as a quit at 'lost'.
 export class SessionLog {
   constructor({ player = '', storage = null, now = () => Date.now(), id = randomId() } = {}) {
     this.storage = storage
@@ -51,7 +56,11 @@ export class SessionLog {
       sessions: [],
     }
     if (player) this.log.player = player
-    this.session = { id, startedAt: new Date(now()).toISOString(), runs: [] }
+    for (const s of this.log.sessions)
+      for (const run of s.runs)
+        if (run.outcome === null)
+          Object.assign(run, { outcome: 'quit', quit: { where: 'lost', phase: null, share: null } })
+    this.session = { id, player: this.log.player, startedAt: new Date(now()).toISOString(), runs: [] }
     this.log.sessions.push(this.session)
     this.open = null
     this.save()

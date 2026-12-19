@@ -29,11 +29,12 @@ const mean = (xs) => (xs.length ? Math.round((10 * xs.reduce((s, x) => s + x, 0)
 const sum = (xs) => xs.reduce((s, x) => s + x, 0)
 const share = (n, d) => (d ? Math.round((100 * n) / d) / 100 : null)
 
-// One row per run, tagged with its player (the log's code, else the file's position).
+// One row per run, tagged with its player: the session's code, else the log's, else the
+// file's position. A restart counts as a quit, and the run after it as a retry.
 export function flatten(logs) {
   return logs.flatMap(({ log }, i) =>
     log.sessions.flatMap((s) =>
-      s.runs.map((run) => ({ player: log.player || `#${i + 1}`, session: s.id, ...run })),
+      (s.runs ?? []).map((run) => ({ player: s.player || log.player || `#${i + 1}`, session: s.id, ...run })),
     ),
   )
 }
@@ -121,6 +122,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.error('usage: node scripts/playtest-report.mjs <log file or folder>... [--json]')
     process.exit(2)
   }
-  const r = report(readLogs(positionals))
-  console.log(values.json ? JSON.stringify(r) : markdown(r))
+  try {
+    const r = report(readLogs(positionals))
+    console.log(values.json ? JSON.stringify(r) : markdown(r))
+  } catch (e) {
+    console.error(`playtest-report: ${e.message}`)
+    process.exit(1)
+  }
 }

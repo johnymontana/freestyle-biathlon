@@ -28,7 +28,7 @@ The pass lines are start values. The maintainer sets them with the exit criteria
 
 ### Consent note
 
-> This is a test of the game, not of you. I will watch and take notes on what happens in the game. The game keeps a log on this device of your runs: courses, times, scores, falls, retries, where you stopped and the game settings. It records no name, no audio, no video and no keystrokes, and it is not sent anywhere. At the end I will copy the log as a file. You can stop at any time, and you can ask me to delete your log and notes. Is that all right?
+> This is a test of the game, not of you. I will watch and take notes on what happens in the game. The game keeps a log on this device of your runs: courses, times, scores, falls, retries, where you stopped and the game settings. It also records the date and time of the session. It records no name, no audio, no video and no keystrokes, and it is not sent anywhere. At the end I will copy the log as a file. You can stop at any time, and you can ask me to delete your log and notes. Is that all right?
 
 ## Session script
 
@@ -81,10 +81,10 @@ Each run records:
 - which retry it was, and its start time from the start of the session;
 - the outcome: finished, or quit with where the player left (restart, menu or page), the phase and how far down the course;
 - the run time, score, falls, tree strikes, hits, shots, gates and tricks;
-- the graphics, aim and touch settings, and whether touch or a gamepad was in use;
-- a heat summary with the race-quality measures, once heats run in the game (#53). A run skied alone has none.
+- the settings that shape play: graphics quality and adaptive quality, aim mode, scope, assist, swapped and scaled touch controls, tilt and the performance monitor, and whether touch or a gamepad was in use;
+- a heat summary with the race-quality measures, once heats run in the game (#53). A run skied alone has none. The report reads `place` and `measures` from it; that shape is provisional until #53 lands.
 
-A reload keeps the log and starts a new session in it. A run left by closing the page is recorded as a quit.
+A reload keeps the log and starts a new session in it, under the player code in the address. A run left by closing the page is recorded as a quit at `page`. A run cut off by a crash or a killed tab is recorded as a quit at `lost` when the game next opens. In the report a restart counts as a quit, and the run after it as a retry.
 
 ## Dry run
 

@@ -176,3 +176,20 @@ test('playtest-report merges exported logs into one table', () => {
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('sessions keep their own player, and a run a crash left open is closed as lost', () => {
+  const storage = memory()
+  const a = new SessionLog({ player: 'P1', storage, id: 's1' })
+  a.start(race(course('logan-pass', 1)))
+  // The tab is killed: no quit, no pagehide. The next player opens the game.
+  const b = new SessionLog({ player: 'P2', storage, id: 's2' })
+  const [first] = b.log.sessions[0].runs
+  assert.equal(first.outcome, 'quit')
+  assert.equal(first.quit.where, 'lost')
+  const rows = flatten([{ log: b.log }])
+  assert.deepEqual(
+    rows.map((r) => r.player),
+    ['P1'],
+  )
+  assert.equal(b.session.player, 'P2')
+})
