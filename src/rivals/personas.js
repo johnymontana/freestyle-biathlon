@@ -11,6 +11,7 @@ const rider = (id, name, colour, [skill, risk, aggression, accuracy, flair], rol
   name,
   colour,
   role,
+  crew: null, // set from the cast bible (#163)
   skill,
   risk,
   aggression,

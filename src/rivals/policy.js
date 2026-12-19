@@ -1,6 +1,6 @@
 import { stompWindow, moves } from '../freestyle.js'
 import { clamp } from '../terrain.js'
-import { follower } from './follow.js'
+import { follower, lookahead, takesFork } from './follow.js'
 
 const [spin, flip, cork] = [moves.spin.key, moves.flip.key, moves.cork.key]
 
@@ -61,37 +61,74 @@ export function baseline(persona) {
 }
 
 // A gaussian-like draw with unit standard deviation from three uniform draws.
-const normal = (rnd) => (rnd() + rnd() + rnd() - 1.5) * 2
-// Riders see gates, crystals and jumps this far ahead.
-const SIGHT = 110
+export const normal = (rnd) => (rnd() + rnd() + rnd() - 1.5) * 2
 // Shot scatter: a normal draw times the spread times this. Past 0.45 a shot misses, so a
 // cautious marksman hits about one target in two and the best almost every time.
 const SCATTER = 1.6
 // Time constant of a rider's lateral error, in seconds.
 const DRIFT = 1.5
+// Gates and jumps come into view this far past the rider's lookahead, in metres.
+const SIGHT = 18
+// How far either side of its line a rider settles for a leg, in metres at most.
+const LANE_SPREAD = 1.6
+
+// One shot at the range for a rider of this accuracy: every 0.3 + (1 - accuracy) * 0.5 s,
+// with spread 0.08 + (1 - accuracy) * 0.5. A miss spends a round, as for a player.
+export function rangeShot(rider, accuracy) {
+  const race = rider.race
+  const rnd = rider.random
+  rider.nextShot ??= 0
+  if (race.cooldown > 0 || race.elapsed < rider.nextShot) return
+  rider.nextShot = race.elapsed + 0.3 + (1 - accuracy) * 0.5
+  const spread = (0.08 + (1 - accuracy) * 0.5) * SCATTER
+  const dx = normal(rnd) * spread
+  const dy = normal(rnd) * spread
+  if (Math.hypot(dx, dy) > 0.45) race.shoot(-1)
+  else race.shoot(race.targets.indexOf(false), dx, dy)
+}
+
+// Who may think on this heat step: riders take turns in rider order, one a step, so no two
+// riders ever decide on the same update.
+const turns = new WeakMap()
+export function thinkerAt(heat) {
+  let t = turns.get(heat)
+  if (!t) turns.set(heat, (t = { clock: heat.clock, step: 0 }))
+  if (t.clock !== heat.clock) {
+    t.clock = heat.clock
+    t.step++
+  }
+  return t.step % heat.riders.length
+}
 
 // The tuned rival policy (#52): follows a baked line (src/lines.js) chosen per leg, thinks two
 // to five times a second, and makes mistakes that grow as skill falls. persona carries the
 // traits from src/rivals/personas.js; lines is the course's baked file from loadLines.
-// Call rival() once per rider per heat: the drive it returns keeps that rider's state.
+// The drive it returns keeps one rider's state and resets when it meets a new heat.
 // It reads only the rider's own Race, the baked data and the heat clock, and draws only
 // from rider.random.
 export function rival(persona, lines) {
   const p = persona
-  const rate = 2 + 3 * p.skill // decisions a second
+  const interval = 1 / (2 + 3 * p.skill) // seconds between decisions
   const reaction = 0.15 + (1 - p.skill) * 0.35
   const sigma = (1 - p.skill) * 1.2
   const jumps = lines.jumps ?? []
-  let leg = -1
-  let steer = null
-  let takeFork = false
-  let nextThink = null
-  let noise = 0
-  let tuck = false
-  let brake = false
-  let boost = false
-  const seen = new Map() // item -> { at, go }
-  let plan = null // the trick sequence and landing press for the current air
+  let heat = null
+  let index, leg, steer, takeFork, lastThink, noise, lane, tuck, brake, boost, seen, plan
+
+  function reset(h, rider) {
+    heat = h
+    index = h.riders.indexOf(rider)
+    leg = -1
+    steer = null
+    takeFork = false
+    lastThink = -Infinity
+    noise = lane = 0
+    tuck = brake = boost = false
+    seen = new Map() // item -> race time at which the rider has noticed it
+    plan = null // the trick sequence and landing press for the current air
+  }
+
+  const noticed = (race, item) => (seen.get(item) ?? Infinity) <= race.elapsed
 
   function chooseLeg(rider, race) {
     const rnd = rider.random
@@ -102,34 +139,42 @@ export function rival(persona, lines) {
     ]
     let draw = rnd() * weights.reduce((sum, [, w]) => sum + w, 0)
     const [profile] = weights.find(([, w]) => (draw -= w) <= 0) ?? weights[0]
+    const target = lines.lines[profile]
     takeFork = rnd() < clamp((p.risk - 0.55) * 2, 0, 0.8)
-    steer = follower(lines.lines[profile], {
+    // Each rider settles on its own side of the line for the leg.
+    lane = (rnd() * 2 - 1) * LANE_SPREAD
+    steer = follower(target, {
       gain: 0.6 + 0.6 * p.skill,
       damping: 0.2 + 0.3 * p.skill,
-      gates: (item) => {
-        const s = seen.get(item)
-        return !!s && s.go && race.elapsed >= s.at
-      },
-      forks: () => takeFork,
+      gates: (item) => noticed(race, item),
+      forks: (g) => takeFork || takesFork(target, g),
       bias: () => noise,
+      side: lane,
+      // A skilled rider passes well inside a gate; a novice cuts close to the pole.
+      margin: 0.2 + 0.9 * p.skill,
     })
     rider.profile = profile
     leg = race.next
   }
 
-  function think(rider, race, interval) {
+  function think(rider, race) {
     const rnd = rider.random
-    // Ornstein-Uhlenbeck step over one decision interval.
-    const keep = Math.exp(-interval / DRIFT)
+    // Ornstein-Uhlenbeck step over the time since the last decision.
+    const keep = Math.exp(-Math.min(race.elapsed - lastThink, 10) / DRIFT)
     noise = noise * keep + sigma * Math.sqrt(1 - keep * keep) * normal(rnd)
+    lastThink = race.elapsed
+    rider.thoughts = (rider.thoughts ?? 0) + 1
+    // Gates and jumps come into view a little past the rider's lookahead and register after
+    // its reaction time, so a slow reaction leaves less room to move across to a gate.
+    const sight = lookahead(race.speed) + SIGHT
     for (const it of race.items) {
-      if (it.d - race.d > SIGHT) break
-      if (it.d <= race.d || seen.has(it) || it.kind === 'animal') continue
-      // Whether the rider goes for a gate it has seen depends on skill.
-      seen.set(it, { at: race.elapsed + reaction, go: rnd() < 0.5 + 0.5 * p.skill })
+      if (it.d - race.d > sight) break
+      if (it.d <= race.d || seen.has(it) || (it.kind !== 'gate' && it.kind !== 'jump')) continue
+      seen.set(it, race.elapsed + reaction)
     }
-    tuck = race.grade < 0.25 || p.aggression > 0.6
-    boost = race.boost > 40 && p.aggression > 0.5
+    // Aggression sets how often a rider tucks and boosts, never all or nothing.
+    tuck = race.grade < 0.25 || rnd() < 0.45 + 0.55 * p.aggression
+    boost = race.boost > 40 && rnd() < p.aggression
     brake = false
     if (p.risk < 0.4 && race.course.snow) {
       const s = race.course.snow.sample(race.d + 18, race.lateral)
@@ -148,38 +193,32 @@ export function rival(persona, lines) {
     const j = jumps.find((j) => j.line === (race.line ? race.line.i : -1) && Math.abs(race.d - j.d) < 25)
     let moves = []
     if (j && a.ramp) {
-      const speeds = Object.entries(j.speeds)
-      const [bucket] = speeds.reduce((b, s) =>
+      const [bucket] = Object.entries(j.speeds).reduce((b, s) =>
         Math.abs(s[1] - race.speed) < Math.abs(b[1] - race.speed) ? s : b,
       )
-      const fits = (j.fits[bucket] ?? []).filter((f) => f.margin > (1 - p.skill) * 0.4)
-      const best = fits.toSorted((x, y) => y.score - x.score || x.margin - y.margin)
+      // The best-scoring sequence that leaves the rider a safe margin, with flair choosing
+      // how much of it to commit to: a cautious rider often throws nothing.
+      const best = (j.fits[bucket] ?? [])
+        .filter((f) => f.margin > (1 - p.skill) * 0.4)
+        .toSorted((x, y) => y.score - x.score || y.margin - x.margin)
       const pick = best[Math.min(best.length - 1, Math.floor(rnd() * (1 - p.flair) * best.length))]
-      // Flair decides how much of the sequence a rider commits to.
-      const count = clamp(1 + Math.floor(p.flair * 2.2 + rnd() * 0.8), 1, 3)
+      const count = clamp(Math.floor(p.flair * 3.2 + rnd() * 0.8), 0, 3)
       if (pick) moves = pick.moves.slice(0, count)
-    } else if (a.duration > 0.9 && rnd() < p.flair) moves = ['spin']
+    }
     const hit = rnd() < 0.2 + 0.8 * p.skill
     const press = hit ? stompWindow * (0.2 + 0.7 * rnd()) : stompWindow + 0.05 + 0.3 * rnd()
     plan = { air: a, moves, press }
   }
 
-  return function drive(rider, heat, dt) {
+  return function drive(rider, h, dt) {
+    if (h !== heat) reset(h, rider)
     const race = rider.race
     const k = rider.input.keys
-    const rnd = rider.random
     k.clear()
+    const turn = thinkerAt(heat)
     if (race.phase === 'range') {
       rider.input.steer = 0
-      rider.nextShot ??= 0
-      if (race.cooldown <= 0 && race.elapsed >= rider.nextShot) {
-        rider.nextShot = race.elapsed + 0.3 + (1 - p.accuracy) * 0.5
-        const spread = 0.08 + (1 - p.accuracy) * 0.5
-        const dx = normal(rnd) * spread * SCATTER
-        const dy = normal(rnd) * spread * SCATTER
-        if (Math.hypot(dx, dy) > 0.45) race.shoot(-1)
-        else race.shoot(race.targets.indexOf(false), dx, dy)
-      }
+      rangeShot(rider, p.accuracy)
       return
     }
     if (race.next !== leg && race.phase !== 'leaving') chooseLeg(rider, race)
@@ -187,28 +226,21 @@ export function rival(persona, lines) {
       rider.input.steer = 0
       return
     }
-    // Stagger first decisions by rider index so one rider thinks per frame.
-    const interval = 1 / rate
-    nextThink ??= heat.clock + heat.riders.indexOf(rider) / 60
-    if (heat.clock >= nextThink) {
-      think(rider, race, interval)
-      nextThink += interval
-      if (nextThink < heat.clock) nextThink = heat.clock + interval
-    }
+    if (turn === index && race.elapsed - lastThink >= interval) think(rider, race)
     rider.input.steer = steer(race, dt)
     if (brake && !race.air) k.add('ArrowDown')
     else if (tuck) k.add('ArrowUp')
     if (boost && !brake && !race.air && race.boost > 0) k.add('ShiftLeft')
-    if (race.approach) k.add('Space')
+    if (race.approach && noticed(race, race.approach)) k.add('Space')
     const a = race.air
     if (!a) {
       plan = null
       return
     }
     if (plan?.air !== a) planAir(rider, race)
-    const last = a.rot.at(-1)
+    // Race chains a queued move the moment the one before it ends.
     const i = a.rot.length + a.queue.length
-    if (i < plan.moves.length && (!last || a.t >= last.end)) k.add(moves[plan.moves[i]].key)
+    if (i < plan.moves.length) race.trick(plan.moves[i])
     if (a.rot.length && !a.attempt && a.duration - a.t <= plan.press) race.jump()
   }
 }

@@ -65,9 +65,16 @@ function gateAhead(race, ahead) {
 //   With gates on, the rider leaves the line, so the tracking bounds in tests/follow.test.js
 //   hold for the default only.
 // - forks: (glade) => boolean, whether to take a fork. Defaults to the line's own choice.
-// - bias: () => metres, an offset added to the aim, for a rider's lateral error.
+// - bias: () => metres, an offset added to the aim, for a rider's lateral error. It still
+//   applies on the way through a gate.
+// - margin: metres inside a gate's edge to aim for, default GATE_INSIDE.
+// - side: metres, a fixed offset from the line, so riders on one line spread across the
+//   piste. Gates override it.
 // A follower keeps its last steer for slew limiting: build one per rider per race.
-export function follower(target, { gain = 1, damping = 0.35, gates = false, forks, bias } = {}) {
+export function follower(
+  target,
+  { gain = 1, damping = 0.35, gates = false, forks, bias, side = 0, margin = GATE_INSIDE } = {},
+) {
   let last = 0
   const noticed = gates === true ? () => true : gates || null
   const takes = forks ?? ((g) => takesFork(target, g))
@@ -85,6 +92,7 @@ export function follower(target, { gain = 1, damping = 0.35, gates = false, fork
     const at = d + ahead
     if (race.next < 2 && race.stop - d < RANGE_RUN_IN) return pursue(race, 0, ahead)
     const shift = bias ? bias() : 0
+    const lined = shift + side
     let want
     if (line) {
       // Work in absolute offsets, then subtract the fork's own offset at the aim point. In a
@@ -93,9 +101,9 @@ export function follower(target, { gain = 1, damping = 0.35, gates = false, fork
         gladeAt(target, at) === line.i
           ? targetAt(target, d, ahead) - line.offset(clamp(at, line.enter, line.exit))
           : 0
-      want = clamp(rel + shift, -FORK_AIM, FORK_AIM)
+      want = clamp(rel + lined, -FORK_AIM, FORK_AIM)
     } else {
-      want = clamp((at >= race.stop ? 0 : targetAt(target, d, ahead)) + shift, -PISTE_AIM, PISTE_AIM)
+      want = clamp((at >= race.stop ? 0 : targetAt(target, d, ahead)) + lined, -PISTE_AIM, PISTE_AIM)
       const g = race.course.glades[race.next]
       const before = g ? g.enter - d : -1
       if (before > 0 && before < FORK_APPROACH) {
@@ -107,12 +115,13 @@ export function follower(target, { gain = 1, damping = 0.35, gates = false, fork
     const gate = noticed ? gateAhead(race, ahead * 2 + GATE_EARLY) : null
     if (gate && noticed(gate)) {
       // Where the rider would pass the gate, in its own frame, pulled inside the gate.
-      const there = line ? want : targetAt(target, gate.d) + shift
-      const inner = Math.max(0, gate.width - GATE_INSIDE)
+      const there = line ? want : targetAt(target, gate.d) + lined
+      const inner = Math.max(0, gate.width - margin)
       const inside = clamp(there, gate.x - inner, gate.x + inner)
       // Keep to the line where it already passes the gate; otherwise aim through the gate.
       if (inside !== there) {
-        want = inside
+        // The rider's own lateral error still applies on the way through.
+        want = inside + shift
         reach = Math.max(gate.d - d, NEAREST_AIM)
       }
     }

@@ -202,3 +202,39 @@ test('lineup draws n distinct riders, repeatably for a course and seed', () => {
   assert.equal(lineup(course, 40, 1).length, 12)
   assert.deepEqual(lineup(course, 0, 1), [])
 })
+
+test('rivals take turns to think, one per heat update, two to five times a second', () => {
+  const course = makeCourse(grid, 'rising-wolf')
+  const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/rising-wolf.json', import.meta.url)))
+  const field = cast.slice(0, 8).map((p) => ({ id: p.id, name: p.name, persona: p, drive: rival(p, lines) }))
+  const heat = new Heat(course, field, { seed: 12 })
+  const skiing = new Map(heat.riders.map((r) => [r, 0]))
+  let before = 0
+  for (let k = 0; k < 900 / dt && !heat.done; k++) {
+    heat.update(dt, new Set(), 0)
+    const now = heat.riders.reduce((n, r) => n + (r.thoughts ?? 0), 0)
+    assert.ok(now - before <= 1, `${now - before} riders thought on update ${k}`)
+    before = now
+    for (const r of heat.riders) if (r.race.phase === 'ski') skiing.set(r, skiing.get(r) + dt)
+  }
+  for (const r of heat.riders) {
+    const rate = r.thoughts / skiing.get(r)
+    const most = 2 + 3 * r.persona.skill
+    assert.ok(rate <= most + 0.01 && rate >= most * 0.7, `${r.id}: ${rate.toFixed(2)} a second`)
+  }
+})
+
+test('a rival drive reused in a new heat starts afresh', () => {
+  const course = makeCourse(grid, 'logan-pass')
+  const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url)))
+  const p = cast[0]
+  const drive = rival(p, lines)
+  const once = () =>
+    run(new Heat(course, [{ id: p.id, name: p.name, persona: p, drive }], { seed: 3 })).riders[0]
+  const first = once()
+  const second = once()
+  assert.ok(second.thoughts > 0)
+  assert.equal(second.thoughts, first.thoughts)
+  assert.equal(second.race.gates, first.race.gates)
+  assert.equal(second.finishedAt, first.finishedAt)
+})
