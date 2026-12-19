@@ -326,6 +326,7 @@ test('rules 1 races keep the rules 2 state neutral and reject unknown rules', ()
   race.balance = 0
   assert.equal(race.knockdown(), false)
   assert.throws(() => new Race(logan, () => {}, randomFrom(7), { rules: '9' }), /unknown race rules/)
+  assert.throws(() => new Race(logan, () => {}, randomFrom(7), { rules: 2 }), /unknown race rules/)
 })
 
 test('a knockdown follows the recovery timeline, ignores steering and costs boost', () => {

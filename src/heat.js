@@ -1,4 +1,4 @@
-import { Race, missPenalty, rulesetOf } from './race.js'
+import { Race, rulesetOf } from './race.js'
 import { randomFrom } from './botany.js'
 import { clamp } from './geo.js'
 
@@ -140,7 +140,7 @@ export class Heat {
         course,
         (msg, sound, kind) => this.heard(rider, msg, sound, kind),
         randomFrom(seed),
-        { rules, penalty: format === 'showoff' ? 0 : missPenalty },
+        { rules, ...(format === 'showoff' && { penalty: 0 }) },
       )
       return rider
     })
@@ -369,11 +369,10 @@ export class Heat {
     const a = A.race
     const b = B.race
     const closing = side * (a.v - b.v)
-    if (closing < c.brush) return
+    if (!this.touch(A, B, closing, ' bumped ')) return
     const kick = (closing * (1 + c.bounce)) / 2
     a.v -= side * kick
     b.v += side * kick
-    this.touch(A, B, closing, ' bumped ')
   }
   // A shot at a range (#149): hit tells whether a target fell, range which range (0 or 1).
   // Logged under rules 2 only, so rules 1 golden heats keep their event counts.

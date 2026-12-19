@@ -41,7 +41,7 @@ export const targetX = (i) => (i - 2) * 1.72
 // range exit per target standing (#149). racingLine: the groomed line and the shorter inside of a
 // bend (#150). branches: fork branch types (#151). Heat: shotEvents (#149), contact and
 // sharedCrystals (#145).
-const off = {
+const baseRules = {
   falls: false,
   overrun: false,
   lanes: false,
@@ -54,7 +54,7 @@ const off = {
   sharedCrystals: false,
 }
 export const RULESETS = Object.freeze({
-  1: Object.freeze(off),
+  1: Object.freeze(baseRules),
   2: Object.freeze({
     falls: true,
     overrun: true,
@@ -70,7 +70,8 @@ export const RULESETS = Object.freeze({
 })
 export const RULES = Object.keys(RULESETS)
 export function rulesetOf(rules) {
-  if (!Object.hasOwn(RULESETS, rules)) throw new Error(`unknown race rules ${rules}`)
+  if (typeof rules !== 'string' || !Object.hasOwn(RULESETS, rules))
+    throw new Error(`unknown race rules ${rules}`)
   return RULESETS[rules]
 }
 
@@ -98,7 +99,7 @@ const exitHold = 1.65
 // The range a rider is at or has just left, from its phase and next range: 0 or 1.
 export const rangeIndex = ({ phase, next }) => (phase === 'range' ? next : next - 1)
 // How far across a rider can go: the piste, or a fork line.
-export const halfWidth = (line) => (line ? 5.6 : 10)
+const halfWidth = (line) => (line ? 5.6 : 10)
 // Seconds a fall keeps the rider down: longer in a shortcut's or air branch's deep snow (#151).
 export const recoveryFor = (type) => branchOf(type).recovery ?? wipeout.recovery
 
@@ -219,7 +220,7 @@ export class Race {
       this.air.wreck ??= cause
       return true
     }
-    this.down = { cause, t: 0, recovery: this.line ? recoveryFor(this.line.type) : wipeout.recovery }
+    this.down = { cause, t: 0, recovery: recoveryFor(this.line?.type) }
     this.falls++
     this.approach = this.ramp = this.lipTrick = null
     this.launchReady = this.boosting = false
@@ -417,7 +418,7 @@ export class Race {
   }
   enterRange() {
     this.phase = 'range'
-    this.speed = this.x = this.v = this.rush = this.boostFlash = 0
+    this.speed = this.v = this.rush = this.boostFlash = 0
     this.air = this.line = null
     // Each rider shoots from its own lane (#149); without lanes that is the centre.
     this.x = this.rangeLane
