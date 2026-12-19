@@ -34,6 +34,16 @@ Try the affected feature on the relevant courses. A short regression pass covers
 - Open the map, scout a course and check the elevation profile. For UI changes, check touch controls and a narrow screen.
 - For asset or packaging changes, try `pnpm preview` and open `Glacier-Rush.html` directly offline. Return to the main menu from flight and skiing. Check that the title image changes, the course stays selected and the browser reports no asset failures. For artwork changes, compare the same scene in portrait and landscape.
 
+## Measure a frame
+
+Add `?perf=1` to a run to keep the performance monitor open with draw calls, triangles, shader programs, textures and geometries from `renderer.info`, counted with the shadow pass, and the time each frame spends in five phases: simulate (the race or heat), minds (rider policies), pose, placement and render. Tests read the latest frame from `window.glacierPerf`.
+
+The bench draws the same frames every time. `?bench=<course>&rivals=N&seed=S` takes a course id or run number and up to seven rivals. It races a seeded heat of baseline riders, skips to 4 s after the start and steps 1/60 s a frame whatever the display does. It follows the first rider with the chase camera for 20 s, then puts a JSON report in `window.benchReport`. Rivals are full-detail skiers. Add `quality=0|1|2` for the profile (Balanced by default), `ground=0` to skip their terrain query, `shadows=0` to stop their shadows and `seconds`, `start` to move the window.
+
+`node scripts/bench.mjs` runs the bench in headless Chromium at 960 × 540 after `pnpm build`. By default it runs Logan Pass and Rising Wolf with 0 and 7 rivals at 1× and 4× CPU slowdown on the machine's GPU, and prints a table. `--gpu software` uses SwiftShader, which gives the same counts on any machine but takes about 0.7 s a frame with seven rivals, so pair it with a short `--seconds`. Use `--runs 2` to check repeatability, `--out` to keep the JSON and `--url` for a running dev server. Browsers coarsen timers to about 0.1 ms, so the table shows the mean of each phase. Quote frame times with the hardware, browser and viewport.
+
+`pnpm perf` times the CPU hot paths in Node, including an eight-rider heat on Logan Pass and on Rising Wolf, where the snowpack adds ski contact.
+
 ## Golden heats
 
 `tests/fixtures/golden-heats/` holds one seeded eight-rider heat per course, one file per course id, and `tests/golden-heats.test.js` compares a fresh run with it: counts, finishing order and passes exactly, time within 0.25 s and score within 1%. When a change to `src/race.js`, `src/ski-contact.js`, `src/freestyle.js`, `src/wildlife.js`, `src/snowpack.js`, `src/heat.js` or `src/rivals/policy.js` is meant to alter results, run `node scripts/relate/golden.mjs --write` and commit the changed files in the same pull request. Say in the description what changed. Without `--write` the script prints which courses differ from the saved heats, with the same tolerances as the test. A heat that has not finished after 900 race seconds stops the script with an error rather than being saved.

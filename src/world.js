@@ -71,7 +71,7 @@ function plane(g, map, x, y, z, w, h) {
   return m
 }
 const offset = (p, x = 0, y = 0) => vec(p.x - p.dz * x, p.y + y, p.z + p.dx * x)
-function locate(g, p, x = 0, h = 0) {
+export function locate(g, p, x = 0, h = 0) {
   g.position.copy(offset(p, x, h))
   g.rotation.set(0, p.yaw, 0)
   return g
@@ -81,7 +81,7 @@ function group(scene, p, x = 0) {
   scene.add(g)
   return locate(g, p, x)
 }
-function track(course, d, line) {
+export function track(course, d, line) {
   const p = course.at(d)
   if (!line) return p
   const x = line.offset(d)
@@ -1276,8 +1276,10 @@ export class World {
     this.renderer.render(scene, camera)
     this.raceObjects.visible = true
   }
+  // this.phases, when set, is a Phases from src/performance.js that times this call.
   render(t, replay = null) {
-    const { scene, camera, player, sun, props } = this
+    const { scene, camera, player, sun, props, phases } = this
+    phases?.begin()
     const r = replay?.state ?? this.race
     const reset = !!replay !== !!this.reviewing || replay?.cut
     this.reviewing = !!replay
@@ -1322,7 +1324,9 @@ export class World {
       )
     }
     ski.visible = !ranging
+    phases?.lap('placement')
     const pose = player.pose(r, r.elapsed + (r.phase === 'count' ? 3 - r.count : 3), slopeUp)
+    phases?.lap('pose')
     const target = sun.target.position
     target.copy(offset(p, r.x)).addScaledVector(vec(p.dx, 0, p.dz), 9)
     sun.position.copy(target).addScaledVector(sunVector, 80)
@@ -1444,9 +1448,11 @@ export class World {
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     this.sky.position.copy(camera.position)
+    phases?.lap('placement')
     this.renderer.render(scene, camera)
     if (replay || ranging || air) this.skyline.hide()
     else this.skyline.draw(camera, this.conditions)
+    phases?.lap('render')
     if (ranging) {
       const root = props.stops[r.phase === 'range' ? r.next : r.next - 1].bank
       this.discs = Array.from({ length: 5 }, (_, i) => {
