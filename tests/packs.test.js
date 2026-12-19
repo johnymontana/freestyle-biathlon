@@ -5,7 +5,7 @@ import test from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { bakeLines } from '../scripts/relate/bake.mjs'
-import { loadEngine, rows } from '../scripts/relate/engine.mjs'
+import { assertBudget, loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { latticeHash } from '../scripts/relate/lattice-hash.mjs'
 import { lines, makeCourse } from '../src/geo.js'
 import { courseLattice } from '../src/lattice.js'
@@ -30,15 +30,15 @@ test('the manifest lists the 13 courses, built by a CLI 1.6 or later', () => {
   for (const { entry } of packs) assert.match(entry.cli, /^1\.(?:[6-9]|\d{2,})\./)
 })
 
-test('each pack opens with openBundle after gunzip, in under 300 ms', () => {
+test('each pack opens with openBundle after gunzip, takes under 300 ms', () => {
+  for (const { id, raw } of packs)
+    assertBudget(id, () => engine.RelateDb.openBundle(raw).free(), 300, undefined, 3, 0)
+})
+
+test('each pack file and its gunzipped bytes match the manifest sizes', () => {
   for (const { id, entry, file, raw } of packs) {
-    const start = performance.now()
-    const db = engine.RelateDb.openBundle(raw)
-    const ms = performance.now() - start
-    assert.ok(ms < 300, `${id}: opening took ${ms.toFixed(0)} ms`)
     assert.equal(entry.raw, raw.length, id)
     assert.equal(entry.gzipped, file.length, id)
-    db.free()
   }
 })
 
