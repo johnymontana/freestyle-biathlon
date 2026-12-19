@@ -9,6 +9,7 @@ import {
   MAX_RIVALS,
   PLAYER,
   HOLD_PER_MISS,
+  holdLeft,
   armHeat,
   ordinal,
   placeCall,
@@ -124,10 +125,16 @@ test('a miss holds a heat rider 1.5 s at the range exit, and a clean range adds 
     )
     assert.equal(rider.held, 3)
   }
+  // The banner keeps the range result; the hold is logged and counted down in the range readout.
+  assert.ok(!heard.some((m) => m.startsWith('Hold')))
   assert.deepEqual(
-    heard.filter((m) => m.startsWith('Hold')),
-    ['Hold +3.0 s'],
+    heat.events.filter((e) => e.kind === 'hold').map((e) => [e.rider, e.hold]),
+    [
+      ['player', 3],
+      [r.id, 3],
+    ],
   )
+  assert.ok(Math.abs(holdLeft(heat) - 3) < 1e-9)
   // A clean range adds nothing.
   const clean = startHeat(logan, 1, { seed: 6 })
   clean.player.race.phase = 'range'

@@ -85,6 +85,7 @@ import {
   armHeat,
   finishHeat,
   heatSeed,
+  holdLeft,
   placeCall,
   position,
   results as heatResults,
@@ -747,7 +748,7 @@ function standingsTable(h, settled) {
         : settled
           ? 'DNF'
           : 'Racing'
-      const behind = r.behind == null ? '' : r.behind ? '+' + r.behind.toFixed(2) + ' s' : 'Winner'
+      const behind = r.behind == null ? '' : r.place === 1 ? 'Winner' : '+' + r.behind.toFixed(2) + ' s'
       const swatch = r.colour ? '<i style="background:' + r.colour + '"></i>' : ''
       return (
         '<tr' +
@@ -768,7 +769,7 @@ function standingsTable(h, settled) {
     })
     .join('')
   return (
-    '<table><thead><tr><th>#</th><th>Rider</th><th>Time</th><th>Score</th><th>Gap</th></tr></thead><tbody>' +
+    '<table><thead><tr><th>#</th><th>Rider</th><th>Race time</th><th>Score</th><th>Gap</th></tr></thead><tbody>' +
     rows +
     '</tbody></table>'
   )
@@ -786,10 +787,11 @@ function drawPlace(r, range) {
   standing.at = clock
   const { place, of, ahead, behind } = position(heat)
   set('placeNum', place + ' / ' + of)
-  set('gapAhead', ahead == null ? '' : '▲ ' + Math.abs(ahead).toFixed(1) + ' s')
-  set('gapBehind', behind == null ? '' : '▼ ' + Math.abs(behind).toFixed(1) + ' s')
+  set('gapAhead', ahead == null ? '' : '▲ ' + ahead.toFixed(1) + ' s')
+  set('gapBehind', behind == null ? '' : '▼ ' + behind.toFixed(1) + ' s')
   const call = placeCall(standing.announced, place)
-  if (!standing.announced) standing.announced = place
+  // The start pack shuffles for a few seconds: settle on a place before calling changes.
+  if (!standing.announced || r.elapsed < 6) standing.announced = place
   else if (call && clock - standing.calledAt >= 4) {
     notify(call)
     standing.announced = place
@@ -1453,7 +1455,11 @@ function drawHUD(dt) {
     if (dx || dy) aim.touch = false
     touch.scope(point(), world.renderer.domElement)
     set('rangeNum', 'Range 0' + (r.next + Number(r.phase === 'range')) + ' · ' + Math.round(r.bpm) + ' bpm')
-    set('rangeTime', r.phase === 'range' ? r.clock.toFixed(1) + 's' : '')
+    const held = heat && r.phase === 'leaving' ? holdLeft(heat) : 0
+    set(
+      'rangeTime',
+      r.phase === 'range' ? r.clock.toFixed(1) + 's' : held ? 'Hold ' + held.toFixed(1) + 's' : '',
+    )
     set('hits', r.targets.filter(Boolean).length + ' / 5 targets')
     set('rounds', '▮ '.repeat(r.ammo) + '· '.repeat(8 - r.ammo))
     document.querySelector('.steady b').style.width = clamp(r.focus * 20, 0, 100) + '%'

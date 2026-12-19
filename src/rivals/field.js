@@ -100,8 +100,13 @@ function holdAtExit(heat, rider) {
   const hold = misses * HOLD_PER_MISS
   race.clock += hold
   rider.held = (rider.held ?? 0) + hold
-  heat.heard(rider, 'Hold +' + hold.toFixed(1) + ' s', 'miss')
+  // The range readout counts the hold down; the banner keeps the range result.
+  rider.holdUntil = heat.clock + hold
+  heat.log(rider, 'hold', 'Hold +' + hold.toFixed(1) + ' s', { hold })
 }
+
+// Seconds of hold the rider has left at a range exit, or 0.
+export const holdLeft = (heat, rider = heat.player) => Math.max(0, (rider.holdUntil ?? 0) - heat.clock)
 
 const ORDINAL = ['th', 'st', 'nd', 'rd']
 export function ordinal(n) {
@@ -119,10 +124,14 @@ export function position(heat, rider = heat.player) {
   return {
     place: i + 1,
     of: order.length,
-    ahead: ahead ? gap(rider, ahead) : null,
-    behind: behind ? gap(behind, rider) : null,
+    // Just after a pass the last common mark still has the old order; show no gap until the
+    // next mark agrees with the place.
+    ahead: ahead ? positive(gap(rider, ahead)) : null,
+    behind: behind ? positive(gap(behind, rider)) : null,
   }
 }
+
+const positive = (t) => (t != null && t > 0 ? t : null)
 
 // What the banner says when a place changes, or null.
 export function placeCall(before, now) {
