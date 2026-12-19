@@ -39,4 +39,4 @@ relate query --database .cache-assets/relate/heats.rl --fetch-params heats=.cach
    RETURN h.course AS course, round(avg(r.score)) AS meanScore ORDER BY meanScore DESC'
 ```
 
-To keep the graph, run the statements from `src/relate/statements/heats.js` against that database: the indexes first, then `heats.loadHeats` with `$heats` set to the heats (each given a `key` of course and seed, and `km` as a number), then `heats.loadEvents` in batches of 2,000 with `run` set to the heat key, a slash and the rider id. `scripts/relate/heats-graph.mjs` does exactly this. Keep event predicates in `WHERE` (relatedb/relate#2165).
+To keep the graph, run the statements from `src/relate/statements/heats.js` against that database: the indexes first, then `heats.loadHeats` with `$heats` set to the heats (each given a `key` of course and seed, and each rider a run `key` of the heat key, a slash and the rider id), then `heats.loadEvents` in batches of 2,000 with `run` set to the run key and `station` to the nearest lattice station. `scripts/relate/heats-graph.mjs` does exactly this. Keep event predicates in `WHERE` (relatedb/relate#2165).

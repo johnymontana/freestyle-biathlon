@@ -20,13 +20,13 @@ export const runKeyIndex = statement(
   null,
 )
 
-// $heats: one row per heat, with its riders.
+// $heats: one row per heat, with its key and its riders, each with its run key.
 export const loadHeats = statement(
   'heats.loadHeats',
   `UNWIND $heats AS h
    CREATE (x:Heat {key: h.key, course: h.course, run: h.run, km: h.km, seed: h.seed})
    WITH x, h UNWIND h.riders AS r
-   CREATE (:Run {key: h.key + '/' + r.id, rider: r.id, name: r.name, place: r.place,
+   CREATE (:Run {key: r.key, rider: r.id, name: r.name, place: r.place,
      skill: r.skill, risk: r.risk, aggression: r.aggression, accuracy: r.accuracy, flair: r.flair,
      time: r.time, score: r.score, gates: r.gates, hits: r.hits, bulls: r.bulls, tricks: r.tricks,
      stomps: r.stomps, woods: r.woods, gems: r.gems, passes: r.passes, treeHits: r.treeHits})-[:IN]->(x)`,
@@ -34,14 +34,15 @@ export const loadHeats = statement(
   null,
 )
 
-// $events: batches of 2,000, each with ev.run = heat key + '/' + rider id.
+// $events: batches of 2,000, each with ev.run, its run's key (runKey in
+// scripts/relate/heats-graph.mjs), and ev.station, its lattice station (stationAt).
 // The predicate stays in WHERE (relatedb/relate#2165); EXPLAIN shows a run_key seek.
 export const loadEvents = statement(
   'heats.loadEvents',
   `UNWIND $events AS ev
    MATCH (r:Run) WHERE r.key = ev.run
    CREATE (:Event {t: ev.t, d: ev.d, x: ev.x, kind: ev.kind, msg: ev.msg, score: ev.score,
-     speed: ev.speed, station: toInteger(ev.d / 10)})-[:BY]->(r)`,
+     speed: ev.speed, station: ev.station})-[:BY]->(r)`,
   'write',
   null,
 )
@@ -76,7 +77,7 @@ export const treeStrikesByCourse = statement(
   5,
 )
 
-// $course: a course id. A station is a 10 m stretch.
+// $course: a course id. A station is a lattice station (STEP metres, stationAt).
 export const strikeStations = statement(
   'heats.strikeStations',
   `MATCH (e:Event {kind: 'tree'})-[:BY]->(:Run)-[:IN]->(h:Heat)

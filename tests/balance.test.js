@@ -54,13 +54,13 @@ const heat = (course, km, h, extra) => ({
 const data = {
   format: HEATS_FORMAT,
   heats: [
-    heat('alpha', '2.00', 0, [
+    heat('alpha', 2, 0, [
       ...passes(6),
-      ...strikes('r1', 1651, 1655, 1659),
-      ...strikes('r2', 2312, 2315),
+      ...strikes('r1', 1648, 1650, 1652),
+      ...strikes('r2', 2309, 2313),
       ...strikes('r3', 2010),
     ]),
-    heat('beta', '4.00', 1, [...passes(4), ...strikes('r1', 50)]),
+    heat('beta', 4, 1, [...passes(4), ...strikes('r1', 50)]),
   ],
 }
 const db = buildHeatGraph(engine, data)
@@ -141,4 +141,9 @@ test.after(() => db.free())
 
 test('a heats file of another format is refused', () => {
   assert.throws(() => buildHeatGraph(engine, { ...data, format: 1 }), /format 1/)
+})
+
+test('an event whose rider has no run in its heat is refused', () => {
+  const stray = { ...data.heats[0], events: [event('r9', 'tree', 100, 'Tree strike')] }
+  assert.throws(() => buildHeatGraph(engine, { ...data, heats: [stray] }), /rider r9, who has no run/)
 })

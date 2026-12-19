@@ -51,7 +51,7 @@ for (const id of ids) {
     heats.push({
       course: course.id,
       run: course.run,
-      km: course.km,
+      km: Number(course.km),
       seed,
       riders: heat.riders.map(({ id, name, persona, race: r, finishedAt }) => ({
         id,
