@@ -10,6 +10,7 @@ export { STEP }
 // offsets, joined by forward edges with fast, safe and show costs.
 export const LANES = [-10, -7.5, -5, -2.5, 0, 2.5, 5, 7.5, 10]
 export const GLADE_LANES = [-4, -2, 0, 2, 4]
+export const PROFILES = ['fast', 'safe', 'show']
 export const cellId = (station, lane) => station * 9 + lane // piste cells only
 
 const r3 = (v) => Math.round(v * 1000) / 1000
@@ -89,6 +90,7 @@ export function courseLattice(course) {
       if (t.line === c.line && Math.hypot(t.d - c.d, t.x - c.x) < t.radius + 1.5) hazard[c.id] += 1
   }
 
+  // Edge tuple: [from, to, ...costs, risk]; column 2 + j holds the cost for PROFILES[j].
   const edges = []
   const link = (a, b) => {
     if (!a || !b) return
