@@ -1,11 +1,8 @@
 // Local relief below the 10 m DEM resolution. Both skis and terrain vertices
 // sample the same field in metres along/across the course.
-import { clamp, mix, elevation, cover, STEP } from './terrain.js'
+import { clamp, mix, elevation, cover } from './terrain.js'
 import { habitat, canopy, randomFrom, treeHeight } from './botany.js'
-import { courseFeatures, landingWindow } from './freestyle.js'
-
-// Gates, jumps and crystals as Race places them; animals are dropped.
-const layout = (course) => courseFeatures(course, () => 0, []).filter((it) => it.kind !== 'animal')
+import { layoutFeatures, landingWindow } from './freestyle.js'
 
 function smooth(a, b, x) {
   const t = clamp((x - a) / (b - a), 0, 1)
@@ -76,13 +73,13 @@ function islands(course, features) {
 
 export function snowpack(course) {
   const { difficulty: k, grid, length, glades, pts } = course
-  const features = layout(course)
+  const features = layoutFeatures(course)
   const trees = islands(course, features)
   // Each jump's landing window at cruise speed, as in the lint.
   const landings = features
     .filter((it) => it.kind === 'jump')
     .map((it) => {
-      return landingWindow(it, it.line ? it.line.grade(it.d) : course.at(it.d).grade, !!it.line, STEP / 2)
+      return landingWindow(it, it.line ? it.line.grade(it.d) : course.at(it.d).grade, !!it.line)
     })
   const bins = Array.from({ length: Math.ceil(length / 8) + 1 }, () => [])
   for (const t of trees)

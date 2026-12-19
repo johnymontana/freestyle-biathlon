@@ -1,8 +1,7 @@
-import { stompWindow, bindings } from '../freestyle.js'
+import { stompWindow, moves } from '../freestyle.js'
+import { clamp } from '../terrain.js'
 
-const keyFor = (move) => Object.keys(bindings).find((key) => bindings[key] === move)
-const [spin, flip, cork] = ['spin', 'flip', 'cork'].map(keyFor)
-const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
+const [spin, flip, cork] = [moves.spin.key, moves.flip.key, moves.cork.key]
 
 // The frozen reference policy: golden heats depend on it, so change it only by adding a new policy.
 // A persona is { skill, risk, aggression, accuracy, flair }, each from 0 to 1.

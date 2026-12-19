@@ -3,14 +3,14 @@ import test from 'node:test'
 import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { assertBudget, loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { lines, makeCourse } from '../src/geo.js'
-import { cellId, courseLattice } from '../src/lattice.js'
-import { costToGo, line, plan, prepare } from '../src/planner.js'
+import { CENTRE_LANE, cellId, courseLattice, round } from '../src/relate/lattice.js'
+import { costToGo, line, plan, prepare } from '../src/relate/planner.js'
 import * as course from '../src/relate/statements/course.js'
 import { grid } from './grid.js'
 
 const lattice = (id) => courseLattice(makeCourse(grid, lines.find((l) => l.id === id).id))
 
-// Edges are [from, to, fast, safe, show, risk]. The cheapest of the four paths
+// Edges are written [from, to, fast, safe, show, risk] and mapped to objects below. The cheapest of the four paths
 // is 0-1-3-5 for fast, 0-2-3-5 for safe and 0-2-4-5 for show.
 const tiny = {
   meta: { stations: 4 },
@@ -31,7 +31,7 @@ const tiny = {
     [2, 4, 1, 1, 1, 0],
     [3, 5, 1, 1, 1, 0],
     [4, 5, 1, 4, 2, 0],
-  ],
+  ].map(([from, to, fast, safe, show, risk]) => ({ from, to, fast, safe, show, risk })),
 }
 
 // A full weight record: every profile, zero unless given.
@@ -88,8 +88,7 @@ const cases = await Promise.all(
     return { l, g: prepare(l), db: await buildCourseGraph(engine, l) }
   }),
 )
-const full = (l) => [cellId(0, 4), cellId(l.meta.stations - 1, 4)]
-const round = (v) => Math.round(v * 1000) / 1000
+const full = (l) => [cellId(0, CENTRE_LANE), cellId(l.meta.stations - 1, CENTRE_LANE)]
 
 test('plan costs equal the Relate cheapestPath on Rising Wolf and Lake McDonald', () => {
   for (const { l, g, db } of cases)
@@ -97,8 +96,8 @@ test('plan costs equal the Relate cheapestPath on Rising Wolf and Lake McDonald'
       const [from, to] = full(l)
       const [path] = rows(db, course.cheapestPath, { from, to, weight })
       assert.equal(
-        round(plan(g, from, to, w({ [weight]: 1 })).cost),
-        round(path.weight),
+        round(plan(g, from, to, w({ [weight]: 1 })).cost, 3),
+        round(path.weight, 3),
         `${l.meta.id} ${weight}`,
       )
     }
@@ -122,7 +121,7 @@ test('raising safe moves the line off a cell whose ice was raised', () => {
   const icy = {
     ...l,
     cells: l.cells.map((c) => (c.id === mid ? { ...c, ice: 1 } : c)),
-    edges: l.edges.map((e) => (e[1] === mid ? [e[0], e[1], e[2], e[2] * 10, e[4], 3] : e)),
+    edges: l.edges.map((e) => (e.to === mid ? { ...e, safe: e.fast * 10, risk: 3 } : e)),
   }
   const g = prepare(icy)
   assert.ok(plan(g, from, to, w({ fast: 1 })).cells.includes(mid))
@@ -133,12 +132,12 @@ test('planner takes under its budgets on Lake McDonald', () => {
   const { l, g } = cases[1]
   const [from, to] = full(l)
   const weights = [{ fast: 1 }, { safe: 1 }, { show: 1 }].map(w)
-  assertBudget('full plan', (i) => plan(g, from, to, weights[i % 3]), 1, 1)
+  assertBudget('full plan', (i) => plan(g, from, to, weights[i % 3]), 1, { factor: 1 })
   const st = (i) => 10 + ((i * 7) % (l.meta.stations - 40))
   assertBudget(
     '200 m replan',
-    (i) => plan(g, cellId(st(i), 4), cellId(st(i) + 20, 4), weights[i % 3]),
+    (i) => plan(g, cellId(st(i), CENTRE_LANE), cellId(st(i) + 20, CENTRE_LANE), weights[i % 3]),
     0.1,
-    1,
+    { factor: 1 },
   )
 })

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { makeCourse } from '../src/geo.js'
 import { Heat } from '../src/heat.js'
-import { baseline } from '../src/rivals/policy.js'
+import { entriesFromPersonas } from '../scripts/relate/heat-runner.mjs'
 import { grid } from './grid.js'
 
 const dt = 1 / 60
@@ -18,13 +18,8 @@ const persona = (over = {}) => ({
   flair: 0.5,
   ...over,
 })
-const entries = (n, over = (i) => persona()) =>
-  Array.from({ length: n }, (_, i) => ({
-    id: 'r' + i,
-    name: 'Rider ' + i,
-    persona: over(i),
-    drive: baseline(over(i)),
-  }))
+const entries = (n, over = () => persona()) =>
+  entriesFromPersonas(Array.from({ length: n }, (_, i) => over(i)))
 
 function run(heat) {
   for (let k = 0; k < 400 / dt && !heat.done; k++) heat.update(dt, new Set(), 0)

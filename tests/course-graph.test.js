@@ -5,7 +5,7 @@ import { assertBudget, loadEngine, rows, run } from '../scripts/relate/engine.mj
 import { sampleStats } from '../scripts/relate/measure.mjs'
 import { randomFrom } from '../src/botany.js'
 import { lines, makeCourse } from '../src/geo.js'
-import { cellId, courseLattice, latticeHash } from '../src/lattice.js'
+import { CENTRE_LANE, PROFILES, cellId, courseLattice, latticeHash } from '../src/relate/lattice.js'
 import * as course from '../src/relate/statements/course.js'
 import { grid } from './grid.js'
 
@@ -72,11 +72,10 @@ test('every gate, jump and crystal has one :ON cell on its line within 2.5 m of 
 
 // Shortest path cost by one pass in station order; edges only go forward one station.
 function cheapest(l, from, to, weight) {
-  const k = { fast: 2, safe: 3, show: 4 }[weight]
   const dist = new Float64Array(l.cells.length).fill(Infinity)
   dist[from] = 0
-  const edges = l.edges.toSorted((a, b) => l.cells[a[0]].station - l.cells[b[0]].station)
-  for (const e of edges) dist[e[1]] = Math.min(dist[e[1]], dist[e[0]] + e[k])
+  const edges = l.edges.toSorted((a, b) => l.cells[a.from].station - l.cells[b.from].station)
+  for (const e of edges) dist[e.to] = Math.min(dist[e.to], dist[e.from] + e[weight])
   return dist[to]
 }
 
@@ -92,9 +91,9 @@ test('read statements match a JavaScript scan of the lattice for 20 sampled inpu
     assert.deepEqual(
       rows(db, course.cellNeighbours, { id }),
       l.edges
-        .filter((e) => e[0] === id)
-        .sort((a, b) => a[1] - b[1])
-        .map(([, to, fast, safe, show, risk]) => ({ id: to, fast, safe, show, risk })),
+        .filter((e) => e.from === id)
+        .sort((a, b) => a.to - b.to)
+        .map(({ to, fast, safe, show, risk }) => ({ id: to, fast, safe, show, risk })),
     )
 
     const station = pick(stations)
@@ -118,7 +117,7 @@ test('read statements match a JavaScript scan of the lattice for 20 sampled inpu
     // At least eight stations apart, so every piste lane is reachable.
     const s = pick(stations - 21)
     const [from, to] = [cellId(s, pick(9)), cellId(s + 8 + pick(13), pick(9))]
-    const weight = ['fast', 'safe', 'show'][i % 3]
+    const weight = PROFILES[i % PROFILES.length]
     const [path] = rows(db, course.cheapestPath, { from, to, weight })
     assert.ok(Math.abs(path.weight - cheapest(l, from, to, weight)) < 1e-9)
     assert.deepEqual([path.ids[0], path.ids.at(-1)], [from, to])
@@ -138,21 +137,23 @@ test('budgets on Rising Wolf', async () => {
   const { median } = sampleStats(builds)
   const factor = Number(process.env.RELATE_BUDGET_FACTOR ?? 6)
   assert.ok(median <= 600 * factor, `whole build: median ${median.toFixed(3)} ms exceeds 600 ms x ${factor}`)
-  const weight = (i) => ['fast', 'safe', 'show'][i % 3]
-  const full = { from: cellId(0, 4), to: cellId(stations - 1, 4) }
+  const weight = (i) => PROFILES[i % PROFILES.length]
+  const full = { from: cellId(0, CENTRE_LANE), to: cellId(stations - 1, CENTRE_LANE) }
   assertBudget(
     'full-course Dijkstra',
     (i) => rows(db, course.cheapestPath, { ...full, weight: weight(i) }),
     course.cheapestPath.budgetMs,
-    undefined,
-    30,
-    3,
+    { samples: 30, warmup: 3 },
   )
   const st = (i) => 10 + ((i * 7) % (stations - 40))
   assertBudget(
     '200 m Dijkstra',
     (i) =>
-      rows(db, course.cheapestPath, { from: cellId(st(i), 4), to: cellId(st(i) + 20, 4), weight: 'safe' }),
+      rows(db, course.cheapestPath, {
+        from: cellId(st(i), CENTRE_LANE),
+        to: cellId(st(i) + 20, CENTRE_LANE),
+        weight: 'safe',
+      }),
     1,
   )
   assertBudget(
@@ -180,8 +181,8 @@ test('budgets on Rising Wolf', async () => {
 
 // The inline form is outside relatedb/relate#2165 (no relationship in its MATCH);
 // loadGlides keeps the WHERE form unless it is over twice as slow.
-const inlineGlides = q(`UNWIND $edges AS e MATCH (a:Cell {id: e[0]}), (b:Cell {id: e[1]})
-  CREATE (a)-[:GLIDE {fast: e[2], safe: e[3], show: e[4], risk: e[5]}]->(b)`)
+const inlineGlides = q(`UNWIND $edges AS e MATCH (a:Cell {id: e.from}), (b:Cell {id: e.to})
+  CREATE (a)-[:GLIDE {fast: e.fast, safe: e.safe, show: e.show, risk: e.risk}]->(b)`)
 
 test('the edge statement seeks cell_id and loads 2,000 rows in one call', () => {
   const { lattice: l } = rw

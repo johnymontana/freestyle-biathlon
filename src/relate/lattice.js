@@ -1,21 +1,28 @@
-import { courseFeatures } from './freestyle.js'
-import { clamp, STEP } from './terrain.js'
-import { steadySpeed } from './speed.js'
-import { species } from './wildlife.js'
+import { layoutFeatures } from '../freestyle.js'
+import { clamp, STEP } from '../terrain.js'
+import { steadySpeed } from '../speed.js'
 
 // A course as a graph: cells every STEP metres along the line at fixed lateral
 // offsets, joined by forward edges with fast, safe and show costs.
 export const LANES = [-10, -7.5, -5, -2.5, 0, 2.5, 5, 7.5, 10]
+// The piste lane on the course line, where the lines start and finish.
+export const CENTRE_LANE = LANES.indexOf(0)
 export const GLADE_LANES = [-4, -2, 0, 2, 4]
 export const PROFILES = ['fast', 'safe', 'show']
 export const cellId = (station, lane) => station * 9 + lane // piste cells only
+// The station nearest distance d, within [0, stations - 1]. linkFeatures in
+// src/relate/statements/course.js applies the same rounding in Cypher.
+export const stationAt = (d, stations = Infinity) => clamp(Math.round(d / STEP), 0, stations - 1)
 
-// Rounds to three decimals, as baked lattice values and mind confidences are stored.
-export const r3 = (v) => Math.round(v * 1000) / 1000
-const lineIndex = (line) => (line ? line.i : -1)
+// v rounded to `digits` decimal places; every lattice and baked value uses it.
+export const round = (v, digits) => {
+  const k = 10 ** digits
+  return Math.round(v * k) / k
+}
+// The line index of the piste in cells, features and trees; a fork's is its glade index.
+export const PISTE = -1
+const lineIndex = (line) => (line ? line.i : PISTE)
 const bare = { ice: 0, powder: 0, moguls: 0, well: 0 }
-// Animals are dropped, so their draws need not vary.
-const still = () => 0
 
 export function courseLattice(course) {
   const { run, glades, snow } = course
@@ -32,15 +39,15 @@ export function courseLattice(course) {
       station,
       lane,
       d,
-      x: r3(x),
-      wx: r3(p.x - p.dz * x),
-      wz: r3(p.z + p.dx * x),
-      alt: r3(p.alt),
-      grade: r3(g ? g.grade(d) : p.grade),
-      ice: r3(s.ice),
-      powder: r3(s.powder),
-      moguls: r3(s.moguls),
-      well: r3(s.well),
+      x: round(x, 3),
+      wx: round(p.x - p.dz * x, 3),
+      wz: round(p.z + p.dx * x, 3),
+      alt: round(p.alt, 3),
+      grade: round(g ? g.grade(d) : p.grade, 3),
+      ice: round(s.ice, 3),
+      powder: round(s.powder, 3),
+      moguls: round(s.moguls, 3),
+      well: round(s.well, 3),
       line: lineIndex(g),
     }
     index.set(station + ':' + lane, cell)
@@ -51,24 +58,22 @@ export function courseLattice(course) {
     for (let st = Math.ceil(g.enter / STEP); st <= Math.floor(g.exit / STEP); st++)
       GLADE_LANES.forEach((dx, j) => addCell(st, 9 + g.i * 5 + j, g.offset(st * STEP) + dx, g))
 
-  const features = courseFeatures(course, still, species)
-    .filter((it) => it.kind !== 'animal')
-    .map((it) => ({
-      kind: it.kind,
-      d: r3(it.d),
-      x: r3(it.x),
-      ax: r3(it.x + (it.line ? it.line.offset(it.d) : 0)),
-      line: lineIndex(it.line),
-      width: it.width ?? null,
-      // Jumps: the ramp size and the d the flight must land by, for the course lint (#35).
-      large: it.large ?? null,
-      limit: it.limit ?? null,
-    }))
+  const features = layoutFeatures(course).map((it) => ({
+    kind: it.kind,
+    d: round(it.d, 3),
+    x: round(it.x, 3),
+    ax: round(it.x + (it.line ? it.line.offset(it.d) : 0), 3),
+    line: lineIndex(it.line),
+    width: it.width ?? null,
+    // Jumps: the ramp size and the d the flight must land by, for the course lint (#35).
+    large: it.large ?? null,
+    limit: it.limit ?? null,
+  }))
   const trees = (snow?.trees ?? []).map((t) => ({
     d: t.d,
-    x: r3(t.x),
-    radius: r3(t.radius),
-    trunk: r3(t.trunk),
+    x: round(t.x, 3),
+    radius: round(t.radius, 3),
+    trunk: round(t.trunk, 3),
     line: lineIndex(t.line),
   }))
 
@@ -88,7 +93,7 @@ export function courseLattice(course) {
       if (t.line === c.line && Math.hypot(t.d - c.d, t.x - c.x) < t.radius + 1.5) hazard[c.id] += 1
   }
 
-  // Edge tuple: [from, to, ...costs, risk]; column 2 + j holds the cost for PROFILES[j].
+  // Each edge: { from, to, risk } and a cost under the name of each of PROFILES.
   const edges = []
   const link = (a, b) => {
     if (!a || !b) return
@@ -97,7 +102,14 @@ export function courseLattice(course) {
     const time = dist / v + (0.12 * Math.abs(b.x - a.x)) / 2.5
     const risk = clamp(0.5 * b.ice + 0.3 * b.moguls + b.well + hazard[b.id], 0, 3)
     const show = time * clamp(1 - 0.45 * reward[b.id], 0.1, 1) * (1 + risk)
-    edges.push([a.id, b.id, r3(time), r3(time * (1 + 3 * risk)), r3(show), r3(risk)])
+    edges.push({
+      from: a.id,
+      to: b.id,
+      fast: round(time, 3),
+      safe: round(time * (1 + 3 * risk), 3),
+      show: round(show, 3),
+      risk: round(risk, 3),
+    })
   }
   const at = (station, lane) => index.get(station + ':' + lane)
   for (let st = 0; st < stations - 1; st++)
@@ -129,12 +141,18 @@ export function courseLattice(course) {
       region: course.region,
       west: course.west,
       difficulty: course.difficulty ?? 0,
-      length: r3(course.length),
-      drop: r3(course.drop),
+      length: round(course.length, 3),
+      drop: round(course.drop, 3),
       ranges: course.ranges,
       stations,
     },
-    glades: glades.map((g) => ({ i: g.i, name: g.name, side: g.side, enter: r3(g.enter), exit: r3(g.exit) })),
+    glades: glades.map((g) => ({
+      i: g.i,
+      name: g.name,
+      side: g.side,
+      enter: round(g.enter, 3),
+      exit: round(g.exit, 3),
+    })),
     cells,
     edges,
     features,
@@ -146,7 +164,9 @@ export function courseLattice(course) {
 // The lattice as JSON with sorted object keys, so its hash does not depend on construction order.
 export const canonical = (value) =>
   JSON.stringify(value, (_, v) =>
-    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v,
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
   )
 
 // Lowercase SHA-256 hex of canonical(lattice), the same in Node and the browser.

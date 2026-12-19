@@ -4,9 +4,9 @@
 // src/relate/engine.js and resolves to null once the engine has failed, including when it is
 // given the null mind that createMind resolves to then.
 import { randomFrom } from '../botany.js'
-import { r3 } from '../lattice.js'
+import { round } from './lattice.js'
 import { STEP, clamp } from '../terrain.js'
-import { lineSteps } from '../lines.js'
+import { lineSteps } from './lines.js'
 import { openSeeded } from './seed.js'
 import * as catalog from './statements/mind.js'
 
@@ -31,7 +31,7 @@ function chooseLine(persona) {
 export const profileOf = (persona) => persona.line ?? chooseLine(persona)
 
 // The share of the course's hazards a rider already knows, from 15% for a novice to 90% for an expert.
-export const scoutingFor = (persona) => r3(0.15 + 0.75 * clamp01(persona.skill))
+export const scoutingFor = (persona) => round(0.15 + 0.75 * clamp01(persona.skill), 3)
 
 // The lattice cell fields a rider scouts, in draw order: a cell counts above `min`, and the rider
 // recalls it with `recall` times its scouting. Deep powder is everywhere on some runs, so a rider
@@ -58,7 +58,7 @@ export function scoutBeliefs(lattice, steps, { persona, scouting, seed }) {
       station: cell.station,
       lane: cell.lane,
       kind,
-      conf: r3(clamp01(conf) * firm),
+      conf: round(clamp01(conf) * firm, 3),
       t: 0,
       source: 'scouted',
     })

@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { RelateError, execute } from '../../src/relate/execute.js'
+import { RelateError, batches, execute } from '../../src/relate/execute.js'
 import { sample, sampleStats } from './measure.mjs'
 
-export { RelateError }
+export { RelateError, batches }
 export { cliClone, cliQuery, cliVersion } from './cli.mjs'
 export { isWasmTrap } from '@relate/relate-wasm/trap.js'
 
@@ -34,6 +34,19 @@ export function rows(db, statement, params) {
   return run(db, statement, params).rows
 }
 
+// A new RelateDb with `steps`, [statement, params] pairs, run in order. When a step throws,
+// the handle is freed and the error rethrown, so a caller gets a complete graph or nothing.
+export function buildDb(engine, steps) {
+  const db = new engine.RelateDb()
+  try {
+    for (const [statement, params] of steps) run(db, statement, params)
+    return db
+  } catch (error) {
+    db.free()
+    throw error
+  }
+}
+
 // Runs several statements in order and returns their envelopes.
 export function script(db, statements, params) {
   return statements.map((statement) => run(db, statement, params))
@@ -44,16 +57,15 @@ export function measure(fn, n = 200, warm = 20) {
   return sampleStats(sample(fn, n, warm)).median
 }
 
-// Fails a test when the median of n calls exceeds budgetMs * factor.
+// Fails a test when the median of `samples` calls, after `warmup` uncounted ones, exceeds
+// budgetMs * factor. The factor defaults to RELATE_BUDGET_FACTOR or 6, for slow CI machines.
 export function assertBudget(
   name,
   fn,
   budgetMs,
-  factor = Number(process.env.RELATE_BUDGET_FACTOR ?? 6),
-  n = 200,
-  warm = 20,
+  { factor = Number(process.env.RELATE_BUDGET_FACTOR ?? 6), samples = 200, warmup = 20 } = {},
 ) {
-  const median = measure(fn, n, warm)
+  const median = measure(fn, samples, warmup)
   assert.ok(
     median <= budgetMs * factor,
     `${name}: median ${median.toFixed(3)} ms exceeds ${budgetMs} ms x ${factor}`,

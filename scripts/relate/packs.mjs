@@ -8,20 +8,17 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { lines, makeCourse } from '../../src/geo.js'
-import { courseLattice, latticeHash } from '../../src/lattice.js'
+import { courseLattice, latticeHash } from '../../src/relate/lattice.js'
 import { courseGraphSteps, lineSteps } from '../../src/relate/course-graph.js'
 import { cliClone, cliQuery, cliVersion } from './engine.mjs'
 import { grid } from './heat-runner.mjs'
 
-// Builds one pack in `tmp` and returns the gzipped bytes and the raw size. The course graph loads
-// in one query, then each line step runs in its own.
+// Builds one pack in `tmp` and returns the gzipped bytes and the raw size. Each step runs as its
+// own CLI query with its own parameters; cells and edges load in one batch each.
 function buildPack(lattice, hash, tmp) {
   const db = join(tmp, lattice.meta.id)
-  const query = (steps) =>
-    cliQuery(db, steps.map(([s]) => s.text + ';').join('\n'), Object.assign({}, ...steps.map(([, p]) => p)))
-
-  query(courseGraphSteps(lattice, hash, { cells: Infinity, edges: Infinity }))
-  for (const step of lineSteps(lattice)) query([step])
+  const steps = [...courseGraphSteps(lattice, hash), ...lineSteps(lattice)]
+  for (const [statement, params] of steps) cliQuery(db, statement.text, params)
 
   const pack = join(tmp, lattice.meta.id + '.json.rl')
   cliClone(db, pack)
