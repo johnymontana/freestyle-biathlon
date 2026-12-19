@@ -203,7 +203,7 @@ For browsers, run `pnpm dev` and open `/scripts/relate/bench.html`, adding `?qui
 
 ## Rebuild the baked lines
 
-Each course ships a fast, a safe and a show line in `src/assets/lines/<id>.json`, named by its permanent course `id`. [bake.mjs](../scripts/relate/bake.mjs) builds each course's lattice and course graph in Relate, finds the three cheapest paths from the centre lane at the start to the centre lane at the finish and writes them with the lattice hash. The game loads them through [lines.js](../src/lines.js) without Relate.
+Each course ships a fast, a safe and a show line in `src/assets/lines/<id>.json`, named by its permanent course `id`. [bake.mjs](../scripts/relate/bake.mjs) builds each course's lattice and course graph in Relate, finds the three cheapest paths from the centre lane at the start to the centre lane at the finish and writes them with the lattice hash. Format 3 adds `jumps`: for each jump the riders reached in the bake heats, the slow, typical and fast take-off speeds (20th, 50th and 80th percentile) and the best three trick sequences of up to three moves that fit its air at each, with their score and margin. The game loads them through [lines.js](../src/lines.js) without Relate.
 
 Run `pnpm relate:bake` after any change to a course, the snow, the features or [lattice.js](../src/lattice.js). It needs only `pnpm install`, rewrites all 13 files in a few seconds and is byte-stable, so a clean checkout shows no diff. `node --test tests/lines.test.js` fails with a reminder to bake when a file's `latticeHash` no longer matches the current lattice. Commit the regenerated files with the change that caused them.
 

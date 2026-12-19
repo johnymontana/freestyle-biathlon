@@ -1,12 +1,14 @@
 // Bakes a fast, a safe and a show line for every course (#40), with par times, pass zones,
-// pinch points and crash cells (#41), and writes them to src/assets/lines/<id>.json, which
-// the game loads without Relate:
+// pinch points and crash cells (#41) and the trick sequences that fit each jump (#42), and
+// writes them to src/assets/lines/<id>.json, which the game loads without Relate:
 //   pnpm relate:bake
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { comboScore, flight, moves, rampRise } from '../../src/freestyle.js'
 import { lines, makeCourse } from '../../src/geo.js'
 import { LANES, STEP, cellId, courseLattice } from '../../src/lattice.js'
 import { costToGo, prepare } from '../../src/planner.js'
+import { Race } from '../../src/race.js'
 import * as course from '../../src/relate/statements/course.js'
 import { buildCourseGraph } from './course-graph.mjs'
 import { loadEngine, rows, run } from './engine.mjs'
@@ -17,6 +19,8 @@ import { sampleStats } from './measure.mjs'
 
 export const PROFILES = ['fast', 'safe', 'show']
 export const SEEDS = 50
+// Approach speeds at a jump: the percentile of its take-off speeds in the bake heats.
+export const SPEEDS = { slow: 0.2, typical: 0.5, fast: 0.8 }
 const SPLIT = 50 // metres between par marks, as src/heat.js splits
 const r2 = (v) => Math.round(v * 100) / 100
 const r3 = (v) => Math.round(v * 1000) / 1000
@@ -150,8 +154,74 @@ export function jumpSpeeds(lattice, heats) {
   return speeds
 }
 
+// Every sequence of one to three moves, each set of moves once, in the order of `moves`.
+const names = Object.keys(moves)
+const sequences = names.flatMap((a, i) => [
+  [a],
+  ...names.slice(i).flatMap((b, j) => [[a, b], ...names.slice(i + j).map((c) => [a, b, c])]),
+])
+
+// The best three sequences per jump and approach speed, as rows for loadFits. A jump's air is
+// what Race.jump gets from flight() for a rider who holds Space on the approach, as the
+// baseline policy does; a sequence fits when Race.trick accepts every move pressed at take-off.
+// Score is unstomped; margin is the air left after the last move ends.
+export function trickFits(c, lattice, heats) {
+  const race = new Race(c)
+  const items = race.items.filter((it) => it.kind !== 'animal') // in lattice.features order
+  const speeds = jumpSpeeds(lattice, heats)
+  const jumps = []
+  const fits = []
+  for (const [id, taken] of Object.entries(speeds)) {
+    if (!taken.length) continue
+    const item = items[id]
+    const at = Object.fromEntries(
+      Object.entries(SPEEDS).map(([name, p]) => [name, r2(taken[Math.floor(p * taken.length)])]),
+    )
+    jumps.push({ id: Number(id), d: lattice.features[id].d, line: lattice.features[id].line, speeds: at })
+    for (const [speed, v] of Object.entries(at)) {
+      const launch = () => flight(v, item, true, rampRise(item, item.d), item.limit - item.d)
+      const { duration } = launch()
+      const best = sequences
+        .filter((seq) => {
+          race.air = launch()
+          for (const type of seq) race.trick(type)
+          return race.air.rot.length + race.air.queue.length === seq.length
+        })
+        .map((seq) => {
+          const margin = r3(duration - seq.reduce((t, type) => t + moves[type].duration, 0))
+          return { moves: seq, score: comboScore({ rot: seq.map((type) => ({ type })) }), margin }
+        })
+        .sort((a, b) => b.score - a.score || b.margin - a.margin)
+        .slice(0, 3)
+      best.forEach((f, i) => fits.push({ id: Number(id), speed, i, ...f }))
+    }
+  }
+  return { jumps, fits }
+}
+
+// Stores trickFits() rows as (:Feature)-[:FITS]->(:Combo) and reads them back for the lines file.
+export function bakeFits(db, { jumps, fits }) {
+  run(db, course.loadCombos, {
+    combos: [...new Set(fits.map((f) => f.moves.join(' ')))].map((m) => m.split(' ')),
+  })
+  run(db, course.loadFits, { fits })
+  const stored = rows(db, course.readFits)
+  return jumps.map((j) => ({
+    ...j,
+    fits: Object.fromEntries(
+      Object.keys(SPEEDS).map((speed) => [
+        speed,
+        stored
+          .filter((f) => f.id === j.id && f.speed === speed)
+          .map(({ moves, score, margin }) => ({ moves, score, margin })),
+      ]),
+    ),
+  }))
+}
+
 // The JSON for one course, as src/lines.js reads it. `heats` come from simulate().
-export function bakeCourse(engine, lattice, heats) {
+export function bakeCourse(engine, c, heats) {
+  const lattice = courseLattice(c)
   const db = buildCourseGraph(engine, lattice)
   const { passZones, pinches, cells } = zones(lattice)
   run(db, course.markPassZones, { ids: cells.passZone })
@@ -163,7 +233,7 @@ export function bakeCourse(engine, lattice, heats) {
   })
   const readPar = (profile) => rows(db, course.readPar, { profile }).map((p) => p.t)
   return {
-    format: 2,
+    format: 3,
     id: lattice.meta.id,
     run: lattice.meta.run,
     latticeHash: latticeHash(lattice),
@@ -174,6 +244,7 @@ export function bakeCourse(engine, lattice, heats) {
     passZones,
     pinches,
     hot: rows(db, course.readHot),
+    jumps: bakeFits(db, trickFits(c, lattice, heats)),
   }
 }
 
@@ -183,7 +254,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(dir, { recursive: true })
   for (const { id } of lines.toSorted((a, b) => a.run - b.run)) {
     const c = makeCourse(grid, id)
-    const baked = bakeCourse(engine, courseLattice(c), simulate(c))
+    const baked = bakeCourse(engine, c, simulate(c))
     writeFileSync(new URL(id + '.json', dir), JSON.stringify(baked) + '\n')
     console.log(`${baked.run} ${id}: ${PROFILES.map((p) => p + ' ' + baked.lines[p].cost).join(', ')}`)
   }

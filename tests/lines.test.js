@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { SEEDS, jumpSpeeds, simulate, zones } from '../scripts/relate/bake.mjs'
+import { SEEDS, SPEEDS, bakeFits, bakeLines, jumpSpeeds, simulate, zones } from '../scripts/relate/bake.mjs'
+import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
+import { loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { latticeHash } from '../scripts/relate/lattice-hash.mjs'
+import { moves, rampRise } from '../src/freestyle.js'
 import { lines, makeCourse } from '../src/geo.js'
 import { LANES, cellId, courseLattice } from '../src/lattice.js'
 import { loadLines } from '../src/lines.js'
 import { plan, prepare } from '../src/planner.js'
+import { Race } from '../src/race.js'
+import * as statements from '../src/relate/statements/course.js'
 import { grid } from './grid.js'
 
 const read = (id) => JSON.parse(readFileSync(new URL(`../src/assets/lines/${id}.json`, import.meta.url)))
@@ -18,7 +23,7 @@ test('a lines file exists for each of the 13 course ids, with the right run', ()
   for (const { baked, lattice } of courses) {
     assert.equal(baked.id, lattice.meta.id)
     assert.equal(baked.run, lattice.meta.run, baked.id)
-    assert.equal(baked.format, 2)
+    assert.equal(baked.format, 3)
     assert.equal(baked.seeds, SEEDS, baked.id)
   }
 })
@@ -72,8 +77,8 @@ test('the three lines differ on at least 10 of the 13 courses', () => {
   assert.ok(courses.filter(({ baked }) => !same(baked.lines)).length >= 10)
 })
 
-test('loadLines accepts formats 1 and 2', async () => {
-  for (const format of [1, 2]) {
+test('loadLines accepts formats 1 to 3', async () => {
+  for (const format of [1, 2, 3]) {
     const files = { './assets/lines/rising-wolf.json': async () => ({ format, run: 13 }) }
     assert.equal((await loadLines({ id: 'rising-wolf' }, files)).run, 13)
   }
@@ -86,7 +91,7 @@ test('loadLines returns null for an unknown course id or format', async () => {
   assert.equal(await loadLines({ id: 'no-such-run' }, files), null)
   assert.equal(await loadLines({ id: 'rising-wolf' }), null) // Node has no import.meta.glob
   assert.equal((await loadLines({ id: 'rising-wolf' }, files)).run, 13)
-  const future = { './assets/lines/rising-wolf.json': async () => ({ format: 3 }) }
+  const future = { './assets/lines/rising-wolf.json': async () => ({ format: 4 }) }
   assert.equal(await loadLines({ id: 'rising-wolf' }, future), null)
 })
 
@@ -156,5 +161,109 @@ test('jumpSpeeds samples a take-off speed per rider at each jump of a heat', () 
   for (const s of Object.values(speeds)) {
     assert.ok(s.length > 0 && s.length <= 8)
     assert.ok(s.every((v, i) => v > 0 && (i === 0 || v >= s[i - 1])))
+  }
+})
+
+const byId = (id) => courses.find(({ baked }) => baked.id === id)
+const exported = (baked) =>
+  baked.jumps.flatMap((j) =>
+    Object.keys(SPEEDS).flatMap((speed) => j.fits[speed].map((f) => ({ j, speed, ...f }))),
+  )
+
+test('every jump reached in the heats has up to three fits per speed, of one to three known moves', () => {
+  for (const { baked, lattice } of courses) {
+    assert.ok(baked.jumps.length > 0, baked.id)
+    for (const j of baked.jumps) {
+      assert.equal(lattice.features[j.id].kind, 'jump', `${baked.id} ${j.id}`)
+      assert.ok(j.speeds.slow <= j.speeds.typical && j.speeds.typical <= j.speeds.fast, `${baked.id} ${j.id}`)
+      for (const speed of Object.keys(SPEEDS))
+        assert.ok(j.fits[speed].length > 0 && j.fits[speed].length <= 3)
+    }
+    for (const f of exported(baked)) {
+      assert.ok(f.moves.length >= 1 && f.moves.length <= 3, `${baked.id} ${f.j.id} ${f.moves}`)
+      assert.ok(
+        f.moves.every((m) => Object.hasOwn(moves, m)),
+        `${baked.id} ${f.moves}`,
+      )
+      assert.ok(f.margin >= 0, `${baked.id} ${f.j.id} ${f.moves}`)
+    }
+  }
+})
+
+test('a Race launched from a jump at its baked speed lands every exported sequence', () => {
+  for (const id of ['logan-pass', 'rising-wolf']) {
+    const { baked, lattice } = byId(id)
+    const course = makeCourse(grid, id)
+    // A small and a large jump on the piste and one on a forest fork.
+    const picks = [
+      (j) => j.line === -1 && !lattice.features[j.id].large,
+      (j) => j.line === -1 && lattice.features[j.id].large,
+      (j) => j.line >= 0,
+    ].map((pick) => baked.jumps.find(pick))
+    for (const j of picks)
+      for (const speed of Object.keys(SPEEDS))
+        for (const { moves: seq } of j.fits[speed]) {
+          const r = new Race(course)
+          const item = r.items.filter((it) => it.kind !== 'animal')[j.id]
+          assert.equal(item.kind, 'jump')
+          Object.assign(r, {
+            phase: 'ski',
+            d: item.d,
+            line: item.line,
+            next: course.ranges.filter((v) => v < item.d).length,
+            grade: course.at(item.d).grade,
+            speed: j.speeds[speed],
+            launchReady: true,
+            lift: rampRise(item, item.d),
+          })
+          r.jump(item)
+          assert.ok(r.air, `${id} jump ${j.id} launches`)
+          for (const type of seq) r.trick(type)
+          for (let i = 0; i < 600 && r.air; i++) r.updateAir(1 / 60, new Set())
+          assert.equal(r.air, null, `${id} jump ${j.id} lands`)
+          assert.equal(r.impact.tricks, seq.length, `${id} jump ${j.id} ${speed} ${seq}`)
+        }
+  }
+})
+
+test('a large jump offers at least the best score of a small one on the same course, with more margin', () => {
+  // Three moves already reach the top combination score on a small kicker, so a large one
+  // matches its best score and leaves more air after the same sequence.
+  for (const { baked, lattice } of courses) {
+    const best = (large) =>
+      baked.jumps
+        .filter((j) => lattice.features[j.id].large === large)
+        .map((j) => j.fits.typical[0])
+        .reduce((a, b) => (b.score > a.score || (b.score === a.score && b.margin < a.margin) ? b : a))
+    const [small, large] = [best(false), best(true)]
+    assert.ok(large.score >= small.score, baked.id)
+    if (large.score === small.score) assert.ok(large.margin > small.margin, baked.id)
+  }
+})
+
+test('threeMoveJumps returns the jumps a JavaScript filter of the lines file finds', async () => {
+  const engine = await loadEngine()
+  for (const id of ['logan-pass', 'rising-wolf']) {
+    const { baked, lattice } = byId(id)
+    const db = buildCourseGraph(engine, lattice)
+    bakeLines(db, lattice)
+    const fits = exported(baked).map(({ j, speed, moves, score, margin }) => ({
+      id: j.id,
+      speed,
+      i: j.fits[speed].findIndex((f) => f.moves.join() === moves.join()),
+      moves,
+      score,
+      margin,
+    }))
+    assert.deepEqual(bakeFits(db, { jumps: baked.jumps.map(({ fits, ...j }) => j), fits }), baked.jumps, id)
+    for (const profile of profiles) {
+      const three = (j) =>
+        Object.values(j.fits).some((fs) => fs.some((f) => f.moves.length === 3 && f.margin >= 0.2))
+      const expected = baked.lines[profile].jumps
+        .filter((n) => baked.jumps.some((j) => j.id === n && three(j)))
+        .toSorted((a, b) => a - b)
+      const found = rows(db, statements.threeMoveJumps, { profile }).map((r) => r.id)
+      assert.deepEqual(found, [...new Set(expected)], `${id} ${profile}`)
+    }
   }
 })
