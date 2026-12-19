@@ -1460,6 +1460,8 @@ function tick(ts) {
     if (phase !== race.phase) {
       if (phase !== 'count') resetInput()
       if (race.phase === 'range') {
+        // The last gate's popup must not cover the range countdown (#125).
+        set('event', '')
         aim.touch = false
         aim.x = innerWidth / 2
         aim.y = innerHeight / 2

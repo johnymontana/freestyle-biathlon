@@ -6,7 +6,8 @@ import './touch.css'
 
 const $ = (id) => document.getElementById(id)
 const storage = 'glacier.controls.v1'
-export const mobile = () => matchMedia('(pointer:coarse), (max-width:680px)').matches
+// Touch controls and prompts follow the pointer. Width only shapes the layout (#128).
+export const mobile = () => matchMedia('(pointer:coarse)').matches
 const tablet = () => mobile() && Math.min(innerWidth, innerHeight) >= 680
 const defaults = {
   monitor: false,
