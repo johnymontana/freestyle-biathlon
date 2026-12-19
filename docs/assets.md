@@ -66,6 +66,55 @@ node --test tests/audio.test.js tests/flight-audio.test.js
 
 [The generator](../scripts/audio/slope.py) uses seeded noise, three blade pulses per revolution and turbine harmonics. It crossfades the ends of each loop before [encoding](../scripts/audio/render.py). Commit [slope.mp3](../src/assets/audio/slope.mp3) with [slope.json](../src/assets/audio/slope.json). The cue sheet gives start time and duration in seconds. The six-second `rotor` and `turbine` loops share the existing `wind` layer in the [mixer](../src/audio.js).
 
+## Check the asset pipeline
+
+`pnpm assets:check` lists the asset tools it finds and which generators are ready to run. `pnpm assets:check -- --run` runs every ready generator in a temporary git worktree, which holds `HEAD` plus your uncommitted changes to tracked files. It then compares each output with the tracked file. Your tracked assets and the Blender scenes in `.cache-assets` stay untouched. Name generators to run fewer of them, for example `pnpm assets:check -- --run skier`. The generators are `skier`, `helicopter`, `nature`, `score`, `slope` and `booth`.
+
+A GLB passes when its node names, materials, skin joints, mesh names, shape keys, vertex attributes and vertex and index counts all match. A cue sheet must match exactly. An MP3 must match in sample rate, channels and bit rate, and its duration must be within 50 ms. The command reports byte-identical files separately and exits with 1 if a generator fails or its output differs in structure. It looks for tools in these places, and an environment variable overrides each one.
+
+| Tool | Default location | Override |
+| --- | --- | --- |
+| Blender 4.5.4 | bpy in `.cache-assets/blender`, then `blender` on `PATH`, then `/Applications/Blender.app` | `BLENDER_PYTHON` for a Python with bpy, `BLENDER` for the binary |
+| gltfpack 0.25.0 | `.cache-assets/tools` | None |
+| Python with numpy and scipy | `.cache-assets/audio/bin/python`, then `python3` | `AUDIO_PYTHON` |
+| Kokoro model files | `.cache-assets/kokoro` | `KOKORO_DIR` |
+
+FFmpeg with libmp3lame must be on `PATH`.
+
+### Readiness on 19 December 2026
+
+The check ran on an Apple M4 Max with macOS 27.2.1 and Node 26.13.0. The model tools were already installed in the main checkout's `.cache-assets`, following the [Blender guide](blender.md#optional-python-workflow). Nothing else was installed.
+
+| Generator | Tools found | Result | Run time |
+| --- | --- | --- | ---: |
+| `skier` | bpy 4.5.4 LTS on Python 3.11.14 with numpy 1.26.4, gltfpack 0.25.0 | `skier.glb` byte-identical | 1.9 s |
+| `helicopter` | Same | `helicopter.glb` byte-identical | 0.7 s |
+| `nature` | Same, plus Node for `scripts/nature/seed.mjs` | `wildlife.glb` and `forest.glb` byte-identical | 9.5 s |
+| `score` | FFmpeg 9.0.2 with libmp3lame and LAME 4.0. No Python with numpy and scipy | Not run | — |
+| `slope` | Same as `score` | Not run | — |
+| `booth` | Same as `score`. No kokoro-onnx and no model files | Not run | — |
+
+To repeat the model runs from a linked worktree, point the check at the main checkout's environment.
+
+```sh
+BLENDER_PYTHON=/path/to/main/checkout/.cache-assets/blender/bin/python pnpm assets:check -- --run skier helicopter nature
+```
+
+The tracked MP3s carry the encoder tag `Lavf63.1.102`. The FFmpeg above has the same libavformat version. The music and effects use seeded noise, so with matching numpy and scipy they may also rebuild byte for byte. That is unverified.
+
+These commands would complete the audio toolchain. They were not run, because they download packages and a voice model.
+
+```sh
+uv venv --python 3.11 .cache-assets/audio
+uv pip install --python .cache-assets/audio/bin/python numpy scipy kokoro-onnx==0.6.1
+mkdir -p .cache-assets/kokoro
+curl -L -o .cache-assets/kokoro/kokoro-v1.0.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+curl -L -o .cache-assets/kokoro/voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+pnpm assets:check -- --run score slope booth
+```
+
+The `Kokoro-82M announcer voice` entry in [provenance.json](../scripts/relate/provenance.json) has an empty `licence` field. A person should confirm the licence of the model and the voice pack and record it before any new speech ships.
+
 ## Rebuild the terrain
 
 The packaged elevation and land-cover archive is `src/assets/geo/glacier.bin`. The map and renderer decode it locally using the browser's gzip DecompressionStream. Both the playable landscape and the 3D course preview generate their ridgelines from this archive. Geometry resolution decreases with distance.
