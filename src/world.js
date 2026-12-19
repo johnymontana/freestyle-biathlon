@@ -746,10 +746,12 @@ function powder(scene, player) {
       }`,
     }),
   )
-  flakes.frustumCulled = false
+  flakes.frustumCulled = flakes.visible = false
   scene.add(flakes)
   const pool = Array.from({ length: count }, () => ({ p: vec(), v: vec(), age: 1, life: 0 }))
+  // live counts the specks in flight: with none, the loop and the upload below are skipped.
   let cursor = 0,
+    live = 0,
     previousTime = -1,
     prev = -1,
     lastImpact = null,
@@ -883,6 +885,7 @@ function powder(scene, player) {
         const sign = sideIndex ? 1 : -1
         const { center, along, side } = contacts[sideIndex]
         const speck = pool[cursor++ % count]
+        if (speck.age >= speck.life) live++
         const kick = landing && landing.t < 0.135 ? burst : 0
         const push =
           power * (0.13 + 1.13 * depth + 1.6 * cutting * pose.limbs[sideIndex].load + 0.97 * braking) +
@@ -906,26 +909,29 @@ function powder(scene, player) {
       }
     }
     lastImpact = landing?.id ?? landing
-    let visible = false
-    for (let i = 0; i < count; i++) {
-      const p = pool[i]
-      if (p.age >= p.life) continue
-      p.age += dt
-      if (p.age >= p.life || (skip && p.age > dt)) {
-        p.life = 0
-        state.setXYZ(i, 0, 0, 0)
-        continue
+    if (live) {
+      let visible = false
+      for (let i = 0; i < count; i++) {
+        const p = pool[i]
+        if (p.age >= p.life) continue
+        p.age += dt
+        if (p.age >= p.life || (skip && p.age > dt)) {
+          p.life = 0
+          live--
+          state.setXYZ(i, 0, 0, 0)
+          continue
+        }
+        const age = p.age / p.life
+        p.v.y -= 9.81 * dt
+        p.p.addScaledVector(p.v, dt)
+        positions.setXYZ(i, p.p.x, p.p.y, p.p.z)
+        state.setXYZ(i, p.size * (1 + age * 1.5), p.opacity * (1 - age) ** 1.57, p.light)
+        visible = true
       }
-      const age = p.age / p.life
-      p.v.y -= 9.81 * dt
-      p.p.addScaledVector(p.v, dt)
-      positions.setXYZ(i, p.p.x, p.p.y, p.p.z)
-      state.setXYZ(i, p.size * (1 + age * 1.5), p.opacity * (1 - age) ** 1.57, p.light)
-      visible = true
+      flakes.visible = visible
+      state.needsUpdate = positions.needsUpdate = true
     }
-    flakes.visible = visible
     flakes.material.uniforms.size.value = renderer.domElement.height * 0.5
-    state.needsUpdate = positions.needsUpdate = true
   }
 }
 export class World {
