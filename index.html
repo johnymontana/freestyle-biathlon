@@ -395,8 +395,9 @@
         </div>
         <div class="tabs">
           <button data-page="thumbs">Touch</button>
+          <button data-page="play">Play</button>
+          <button data-page="pad">Buttons</button>
           <button data-page="display">Graphics</button>
-          <button data-page="pad">Controller</button>
           <button data-page="install">Save</button>
         </div>
         <div id="setupPages">
@@ -426,6 +427,58 @@
             <small>Air tricks · Swipe on open snow or Jump</small>
             <div id="moves"></div>
           </section>
+          <section id="play" hidden>
+            <small>Race</small>
+            <label
+              >Difficulty<select id="difficulty">
+                <option value="relaxed">Relaxed</option>
+                <option value="standard">Standard</option>
+                <option value="expert">Expert</option>
+              </select></label
+            >
+            <label
+              >Field size<select id="field">
+                <option value="auto">Automatic</option>
+                <option value="2">2 riders</option>
+                <option value="4">4 riders</option>
+                <option value="6">6 riders</option>
+              </select></label
+            >
+            <label>Trick assist<input type="checkbox" id="trickAssist" /></label>
+            <small>Hold or toggle</small>
+            <label>Toggle tuck<input type="checkbox" id="toggleTuck" /></label>
+            <label>Toggle brake<input type="checkbox" id="toggleBrake" /></label>
+            <label>Toggle boost<input type="checkbox" id="toggleBoost" /></label>
+            <label>Load every ramp<input type="checkbox" id="autoLoad" /></label>
+            <small>Senses</small>
+            <label>Reduce motion<input type="checkbox" id="reduceMotion" /></label>
+            <label>Controller rumble<input type="checkbox" id="rumble" /></label>
+            <label
+              >Marker colours<select id="palette">
+                <option value="standard">Standard</option>
+                <option value="colour-safe">Colour-safe</option>
+              </select></label
+            >
+            <label
+              >Caption size<select id="captionSize">
+                <option value="small">Small</option>
+                <option value="medium">Medium</option>
+                <option value="large">Large</option>
+              </select></label
+            >
+            <label>Caption background<input type="checkbox" id="captionBackground" /></label>
+            <label
+              >Announcer<select id="voice">
+                <option value="full">Full</option>
+                <option value="reduced">Key calls only</option>
+                <option value="off">Off</option>
+              </select></label
+            >
+            <p>
+              Difficulty, field size, trick assist, rumble, marker colours and captions are saved but not used
+              yet. Reduce motion stills menu animation; camera effects follow later.
+            </p>
+          </section>
           <section id="display" hidden>
             <label>Graphics<select id="quality"></select></label>
             <label>Adaptive quality<input type="checkbox" id="adaptive" /></label>
@@ -442,27 +495,16 @@
             <button id="expand">Full screen</button>
           </section>
           <section id="pad" hidden>
+            <small>Keyboard and controller</small>
+            <p>Choose a slot, then press a key or button. Escape cancels. Delete clears a second key.</p>
+            <table id="bindings" aria-label="Key and button bindings"></table>
+            <p role="status" id="bindStatus"></p>
+            <button id="resetBindings">Reset to defaults</button>
             <small id="padStatus">Press a button to connect</small>
             <p>
               Pair a standard Bluetooth or USB controller with your device. Use the left stick to carve and
               the right stick to aim.
             </p>
-            <dl>
-              <dt>A / Cross</dt>
-              <dd>Start, jump, land or fire</dd>
-              <dt>B / Circle</dt>
-              <dd>Boost</dd>
-              <dt>LT / RT</dt>
-              <dd>Brake / tuck · Steady / shoot</dd>
-              <dt>X / Y</dt>
-              <dd>360 / backflip</dd>
-              <dt>RB / LB</dt>
-              <dd>Cork 720 / tail grab</dd>
-              <dt>D-pad ↑ → ↓ ←</dt>
-              <dd>Front flip, daffy, rodeo, cross mute</dd>
-              <dt>Menu / View</dt>
-              <dd>Pause / replay</dd>
-            </dl>
             <p>In replay, use A to pause, the bumpers to step, Y to switch angles and B to return.</p>
           </section>
           <section id="install" hidden>

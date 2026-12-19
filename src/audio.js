@@ -15,6 +15,7 @@ export const tracks = [
 
 const defaults = { music: 68, effects: 82, voice: 88 }
 const storageKey = 'glacier-rush-mix'
+const reducedCalls = new Set(['start', 'go', 'range', 'exit', 'finish', 'best', 'check'])
 const notes = {
   tick: [69],
   go: [81],
@@ -175,8 +176,11 @@ export class Sound {
     }
     this.announcer.busy = 0
   }
+  // Reduced keeps the start, results and range calls and drops commentary (#189).
+  voiceMode = 'full'
   speak(event, race = {}) {
-    if (!this.booth || this.muted || !this.levels.voice) return
+    if (!this.booth || this.muted || !this.levels.voice || this.voiceMode === 'off') return
+    if (this.voiceMode === 'reduced' && !reducedCalls.has(event)) return
     const key = this.announcer.cue(event, race, this.ctx.currentTime, calls)
     if (!key) return
     this.fade(this.duck.gain, 0.55, 0.028)
