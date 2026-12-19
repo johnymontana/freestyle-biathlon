@@ -1,7 +1,7 @@
 // Race quality (#154): one command that says whether a rule change made racing better.
 // Simulates seeded heats, loads them into relate and prints each measure against its band:
 //   pnpm relate:quality -- [--courses logan-pass,...] [--riders 4] [--seeds 30]
-//     [--player novice,average,expert] [--heats file] [--bands file] [--json]
+//     [--player novice,average,expert] [--rules 1|2] [--heats file] [--bands file] [--json]
 // Bands only warn until #197 sets them, so the command exits 0 whatever it prints.
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
@@ -19,6 +19,7 @@ const { values } = parseArgs({
     riders: { type: 'string', default: '4' },
     seeds: { type: 'string', default: '30' },
     player: { type: 'string', default: '' },
+    rules: { type: 'string', default: '1' },
     heats: { type: 'string' },
     bands: { type: 'string', default: fileURLToPath(new URL('./quality-bands.json', import.meta.url)) },
     json: { type: 'boolean', default: false },
@@ -37,7 +38,9 @@ function heatsFile() {
     const course = makeCourse(grid, id)
     for (const level of levels)
       for (let seed = 1; seed <= Number(values.seeds); seed++)
-        heats.push(simulate(course, { seed, riders: Number(values.riders), level }).record)
+        heats.push(
+          simulate(course, { seed, riders: Number(values.riders), level, rules: values.rules }).record,
+        )
   }
   return { format: 2, heats }
 }

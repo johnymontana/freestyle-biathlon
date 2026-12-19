@@ -158,3 +158,45 @@ test('instant rewind, precise stepping, clip boundaries and full playback share 
   near(full.position, 0)
   near(full.rate, 1)
 })
+
+test('seeking across a rules 2 wipeout reproduces the same pose inputs', () => {
+  const r = new Race(
+    course,
+    () => {},
+    () => 0.52,
+    { rules: '2' },
+  )
+  const tape = new ReplayTape(r)
+  const step = 1 / 120
+  const keys = new Set()
+  let fellAt = null
+  for (let k = 0; k < 8 / step; k++) {
+    r.update(step, keys, Math.sin(k / 50))
+    tape.record(r, step, env)
+    if (r.phase === 'ski' && fellAt === null && r.elapsed > 2) {
+      r.knockdown()
+      fellAt = tape.duration
+    }
+  }
+  assert.ok(fellAt > 0)
+  assert.deepEqual(
+    tape.moments.filter((m) => m.type === 'fall').map((m) => m.title),
+    ['Wipeout'],
+  )
+  // Pose inputs at a time, without the shared course and the live wildlife map.
+  const pose = (state) => JSON.stringify({ ...state, course: null, actors: [...state.actors.values()] })
+  const times = [fellAt - 0.3, fellAt + 0.01, fellAt + 0.8, fellAt + 1.59, fellAt + 2.2]
+  const forward = times.map((t) => pose(tape.sample(t)))
+  const during = tape.sample(fellAt + 0.8)
+  assert.equal(during.down.cause, 'knockdown')
+  assert.ok(Math.abs(during.down.t - 0.8) < 0.02)
+  assert.equal(tape.sample(fellAt - 0.3).down, null)
+  assert.equal(tape.sample(fellAt + 2.2).down, null)
+  // Seek backwards and forwards through the fall: every sample is unchanged.
+  const playback = new Playback(tape)
+  for (const i of [4, 0, 2, 3, 1, 2]) {
+    playback.seek(times[i])
+    playback.playing = false
+    assert.equal(pose(playback.advance(0)), forward[i])
+  }
+})

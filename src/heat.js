@@ -16,8 +16,10 @@ function riderSeed(seed, id) {
 // Several Race instances stepped together on one course. Race keeps scoring,
 // phases and timing; the heat adds a shared clock, events, splits and passes.
 export class Heat {
-  constructor(course, entries, { seed = 1, notify = () => {} } = {}) {
+  constructor(course, entries, { seed = 1, notify = () => {}, rules = '1' } = {}) {
     this.course = course
+    // The rules version (ADR 0036) every rider's Race runs under; golden heats and tapes record it.
+    this.rules = rules
     this.clock = 0
     this.events = []
     this.splits = []
@@ -37,7 +39,9 @@ export class Heat {
         reachedAt: 0,
       }
       // The same seed gives every rider the same wildlife roll.
-      rider.race = new Race(course, (msg, sound) => this.heard(rider, msg, sound), randomFrom(seed))
+      rider.race = new Race(course, (msg, sound) => this.heard(rider, msg, sound), randomFrom(seed), {
+        rules,
+      })
       return rider
     })
     this.player = this.riders.find((r) => !r.drive) ?? null

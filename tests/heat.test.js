@@ -166,3 +166,21 @@ test('heat.js stays free of rendering, audio and Math.random', () => {
   const source = readFileSync(new URL('../src/heat.js', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /from '(three|.*(audio|world|scene|main)\.js)'|document|window|Math\.random/)
 })
+
+test('a heat passes its rules version to every Race and logs falls with the rider id', () => {
+  const gardenWall = makeCourse(grid, 'garden-wall')
+  const old = run(new Heat(gardenWall, field(4), { seed: 3 }))
+  assert.equal(old.rules, '1')
+  assert.ok(old.riders.every((r) => r.race.rules === '1'))
+  assert.equal(old.events.filter((e) => e.kind === 'fall').length, 0)
+  const heat = run(new Heat(gardenWall, field(4), { seed: 3, rules: '2' }))
+  assert.ok(heat.done)
+  assert.ok(heat.riders.every((r) => r.race.rules === '2'))
+  const falls = heat.events.filter((e) => e.kind === 'fall')
+  assert.ok(falls.length > 0)
+  for (const e of falls) assert.ok(heat.riders.some((r) => r.id === e.rider))
+  assert.equal(
+    falls.length,
+    heat.riders.reduce((n, r) => n + r.race.falls, 0),
+  )
+})

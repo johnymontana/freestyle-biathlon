@@ -38,8 +38,8 @@ export const entriesFromPersonas = (personas) =>
 
 // Steps a heat until everyone finishes or the time limit, calling each(heat) after every
 // update; returns the heat and its update count.
-export function runHeat(course, entries, { seed, each = () => {} }) {
-  const heat = new Heat(course, entries, { seed })
+export function runHeat(course, entries, { seed, rules = '1', each = () => {} }) {
+  const heat = new Heat(course, entries, { seed, rules })
   let updates = 0
   for (; heat.clock < limit && !heat.done; updates++) {
     heat.update(dt, new Set(), 0)
@@ -66,7 +66,7 @@ export function fieldFor(run, seed, riders) {
 
 // Runs one heat of the seeded field and returns it as a heats-file record with its race-quality
 // measures. level puts a scripted player (scripts/relate/players.mjs) in place of rider r1.
-export function simulate(course, { seed, riders, level = null }) {
+export function simulate(course, { seed, riders, level = null, rules = '1' }) {
   const entries = fieldFor(course.run, seed, riders)
   if (level)
     Object.assign(entries[0], {
@@ -76,7 +76,7 @@ export function simulate(course, { seed, riders, level = null }) {
       drive: player(level),
     })
   const watch = qualityObserver()
-  const { heat, updates } = runHeat(course, entries, { seed, each: watch.each })
+  const { heat, updates } = runHeat(course, entries, { seed, rules, each: watch.each })
   const quality = watch.result(heat)
   const place = new Map(heat.standings().map((r, i) => [r.id, i + 1]))
   const record = {
@@ -84,6 +84,7 @@ export function simulate(course, { seed, riders, level = null }) {
     run: course.run,
     km: course.km,
     seed,
+    rules,
     quality: Object.fromEntries(Object.entries(quality).filter(([k]) => k !== 'riders')),
     riders: heat.riders.map(({ id, name, persona, race: r, finishedAt }) => ({
       id,

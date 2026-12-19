@@ -1,5 +1,5 @@
 // Runs whole heats headlessly and writes them as JSON for later tools:
-//   pnpm relate:heats -- --courses all --riders 8 --seeds 20 [--player novice|average|expert] --out .cache-assets/relate/heats.json
+//   pnpm relate:heats -- --courses all --riders 8 --seeds 20 [--player novice|average|expert] [--rules 1|2] --out .cache-assets/relate/heats.json
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -14,6 +14,7 @@ const { values } = parseArgs({
     seeds: { type: 'string', default: '1' },
     out: { type: 'string', default: '.cache-assets/relate/heats.json' },
     player: { type: 'string' },
+    rules: { type: 'string', default: '1' },
   },
 })
 const riders = Number(values.riders)
@@ -28,7 +29,12 @@ for (const id of ids) {
   const course = makeCourse(grid, id)
   for (let seed = 1; seed <= seeds; seed++) {
     const start = performance.now()
-    const { heat, updates, record } = simulate(course, { seed, riders, level: values.player ?? null })
+    const { heat, updates, record } = simulate(course, {
+      seed,
+      riders,
+      level: values.player ?? null,
+      rules: values.rules,
+    })
     const micros = ((performance.now() - start) * 1000) / Math.max(1, updates)
     const overtakes = heat.events.filter((e) => e.kind === 'overtake').length
     heats.push(record)

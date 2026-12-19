@@ -20,11 +20,35 @@ export const time = (t) =>
 const held = (keys, ...codes) => codes.some((key) => keys.has(key))
 export const targetX = (i) => (i - 2) * 1.72
 
+// Race rules versions (ADR 0036). Version 1 is today's game and stays frozen;
+// version 2 is the Race 1 rule set, which grows while Race 1 lands.
+export const RULES = ['1', '2']
+export const latestRules = RULES.at(-1)
+const since = (rules, version) => Number(rules) >= version
+
+// Wipeouts (#148, rules 2). Start values, tuned with pnpm relate:quality.
+// recovery: seconds down before the rider stands; protect: seconds after standing when no new fall
+// can start; reset: the earliest a reset (Space) ends recovery, standing at resetSpeed instead of
+// standSpeed. A tree strike above treeSpeed (m/s) knocks the rider down. balanceRate restores
+// balance per second.
+export const wipeout = {
+  recovery: 1.6,
+  protect: 0.8,
+  reset: 0.5,
+  standSpeed: 9,
+  resetSpeed: 5,
+  treeSpeed: 18,
+  decay: 1.8,
+  balanceRate: 0.25,
+}
+
 export class Race {
-  constructor(course, notify = () => {}, random = Math.random) {
+  constructor(course, notify = () => {}, random = Math.random, { rules = '1' } = {}) {
+    if (!RULES.includes(rules)) throw new Error(`unknown race rules ${rules}`)
     Object.assign(this, {
       course,
       notify,
+      rules,
       phase: 'count',
       count: 3,
       d: 0,
@@ -77,6 +101,47 @@ export class Race {
     this.turn = 0
     this.lipTrick = null
     this.boostFlash = 0
+    // Rules 2: a wipeout, the protected window after it and balance from 0 to 1.
+    if (since(rules, 2)) {
+      this.down = null
+      this.protect = 0
+      this.balance = 1
+      this.falls = 0
+    }
+  }
+  get wipeouts() {
+    return since(this.rules, 2)
+  }
+  // Knocks the rider down (#148): cause is 'tree', 'landing', 'knockdown' or 'balance'.
+  // Returns whether the rider fell. Boost, Rush and the gate streak are lost.
+  fall(cause) {
+    if (!this.wipeouts || this.phase !== 'ski' || this.down || this.protect > 0) return false
+    this.down = { cause, t: 0 }
+    this.falls++
+    this.air = this.approach = this.ramp = this.lipTrick = null
+    this.launchReady = this.boosting = false
+    this.lift = this.boost = this.rush = this.streak = 0
+    this.notify('Wipeout', 'fall')
+    return true
+  }
+  // A knockdown from another rider (#147) lands only when the rider is airborne or unsteady.
+  knockdown() {
+    return this.fall('knockdown')
+  }
+  // Speed decays and steering is ignored while down. Standing up takes the full recovery,
+  // or a reset (Space) after wipeout.reset at a lower speed.
+  updateDown(dt, keys) {
+    const w = wipeout
+    const d = this.down
+    d.t += dt
+    this.speed *= Math.exp(-w.decay * dt)
+    this.v *= Math.exp(-6 * dt)
+    const reset = d.t >= w.reset && keys.has('Space')
+    if (d.t < w.recovery && !reset) return
+    this.down = null
+    this.protect = w.protect
+    this.speed = Math.max(this.speed, reset ? w.resetSpeed : w.standSpeed)
+    this.balance = Math.max(this.balance, 0.5)
   }
   get airborne() {
     return this.air !== null
@@ -145,7 +210,10 @@ export class Race {
     }
     const last = a.rot.at(-1)
     const remaining = Math.max(0, (last?.end ?? 0) - a.t) + a.queue.reduce((n, k) => n + moves[k].duration, 0)
-    if (a.t + remaining + moves[type].duration > a.duration + 0.001 || a.queue.length >= 2) return
+    // Rules 1 refuses a move that cannot finish before landing. Rules 2 lets it start, and
+    // landing before it ends is a wipeout.
+    const end = a.t + remaining + (this.wipeouts ? 0 : moves[type].duration)
+    if (end > a.duration + 0.001 || a.queue.length >= 2) return
     if (last && last.end > a.t) a.queue.push(type)
     else this.startMove(type)
   }
@@ -194,6 +262,10 @@ export class Race {
     }
     this.landing = 1
     this.air = null
+    if (this.wipeouts && a.rot.at(-1)?.end > a.t + 0.001) {
+      this.fall('landing')
+      return
+    }
     const n = a.rot.length
     if (n) {
       this.tricks += n
@@ -216,6 +288,7 @@ export class Race {
     this.phase = 'range'
     this.speed = this.x = this.v = this.rush = this.boostFlash = 0
     this.air = this.line = null
+    if (this.wipeouts) this.down = null
     this.boosting = false
     this.targets = [false, false, false, false, false]
     this.impacts = []
@@ -280,6 +353,17 @@ export class Race {
       if (this.clock <= 0) this.clearRange()
       return
     }
+    if (this.wipeouts) {
+      this.protect = Math.max(0, this.protect - dt)
+      if (this.balance <= 0) this.fall('balance')
+      this.balance = Math.min(1, this.balance + wipeout.balanceRate * dt)
+      if (this.down) {
+        this.updateDown(dt, keys)
+        keys = new Set()
+        steer = 0
+      }
+    }
+    const fallen = !!this.down
     const dir =
       Number(held(keys, 'ArrowRight', 'KeyD')) - Number(held(keys, 'ArrowLeft', 'KeyA')) ||
       clamp(steer, -1, 1)
@@ -321,7 +405,9 @@ export class Race {
     const target = clamp(this.turn + this.bend, -1, 1)
     stepSpring(this.weight, target, 4.1, 0.72, dt)
     const previousX = this.lateral
-    if (this.contact) ride(this, dt, dir, brake, tuck)
+    if (fallen) {
+      // updateDown owns speed and drift while the rider is down.
+    } else if (this.contact) ride(this, dt, dir, brake, tuck)
     else {
       if (!this.air)
         this.speed += ((brake ? 7 : base - Math.abs(this.v) * 0.14) - this.speed) * dt * (brake ? 4 : 1.75)
@@ -364,6 +450,7 @@ export class Race {
         item.kind === 'jump' &&
         item.line === this.line &&
         !this.air &&
+        !fallen &&
         !item.done &&
         ahead >= 0 &&
         ahead <= item.length + Math.max(15, this.speed * 0.91) &&
@@ -391,9 +478,13 @@ export class Race {
       this.lipTrick = null
     }
     const prior = this.d
+    const struck = this.treeHits
+    const before = this.speed
     const speed = this.air?.forward ?? (this.contact ? this.speed / Math.hypot(1, this.grade) : this.speed)
     this.d = Math.min(stop, this.d + speed * dt)
     collide(this, prior, previousX)
+    // Rules 2: a strike above treeSpeed is a wipeout; below it the tree still cuts speed to 35%.
+    if (this.wipeouts && this.treeHits > struck && before > wipeout.treeSpeed) this.fall('tree')
     if (this.ramp) this.lift = rampRise(this.ramp, this.d, this.x)
     if (prior < glade.enter && this.d >= glade.enter && this.x * glade.side >= 4.7) {
       this.line = glade
@@ -437,7 +528,7 @@ export class Race {
           this.notify('Gate missed', 'miss')
         }
       } else if (item.kind === 'jump') {
-        if (delta <= item.width * (item.natural ? 0.91 : 1) && !this.air) {
+        if (delta <= item.width * (item.natural ? 0.91 : 1) && !this.air && !fallen) {
           this.lift = rampRise(item, this.d, this.x)
           this.jump(item)
         }

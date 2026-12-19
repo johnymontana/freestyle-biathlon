@@ -300,3 +300,110 @@ test('partial stick pressure reaches ski contact and full pressure matches keybo
     assert.deepEqual(full, carve(-1, new Set(['KeyD'])))
   }
 })
+
+// Wipeouts (#148) exist only under rules version 2; every race here has an injected generator.
+import { randomFrom } from '../src/botany.js'
+import { wipeout } from '../src/race.js'
+const started = (race) => {
+  while (race.phase === 'count') race.update(1 / 120, empty)
+  return race
+}
+const v2 = (course, heard = []) =>
+  started(new Race(course, (msg, sound) => heard.push(sound), randomFrom(7), { rules: '2' }))
+const logan = courses[0]
+const gardenWall = courses.find((c) => c.id === 'garden-wall')
+
+test('rules 1 races have no wipeout state and reject unknown rules', () => {
+  const race = new Race(logan, () => {}, randomFrom(7))
+  assert.equal(race.rules, '1')
+  assert.equal('down' in race, false)
+  assert.equal(race.fall('knockdown'), false)
+  assert.throws(() => new Race(logan, () => {}, randomFrom(7), { rules: '9' }), /unknown race rules/)
+})
+
+test('a knockdown follows the recovery timeline, ignores steering and costs boost and Rush', () => {
+  const heard = []
+  const race = v2(logan, heard)
+  advance(race, 3)
+  Object.assign(race, { boost: 80, rush: 2, streak: 3 })
+  const speed = race.speed
+  assert.equal(race.knockdown(), true)
+  assert.deepEqual(race.down, { cause: 'knockdown', t: 0 })
+  assert.equal(heard.at(-1), 'fall')
+  assert.deepEqual([race.boost, race.rush, race.streak, race.falls], [0, 0, 0, 1])
+  // Down: the same full right steer moves the rider no further than none at all.
+  const x = race.x
+  advance(race, 1, new Set(['ArrowRight', 'ArrowUp', 'ShiftLeft']))
+  assert.ok(Math.abs(race.x - x) < 0.5)
+  assert.ok(race.speed < speed * 0.3, `${race.speed} of ${speed}`)
+  assert.ok(race.down && race.down.t > 0.99)
+  assert.equal(race.boost, 0)
+  advance(race, wipeout.recovery - 1 + 0.02)
+  assert.equal(race.down, null)
+  assert.ok(race.speed >= wipeout.standSpeed - 0.5)
+  // Protected for a short window after standing, then a knockdown lands again.
+  assert.equal(race.knockdown(), false)
+  advance(race, wipeout.protect)
+  assert.equal(race.knockdown(), true)
+  assert.equal(race.falls, 2)
+})
+
+test('a reset ends recovery early, at reduced speed, but not before wipeout.reset', () => {
+  const race = v2(logan)
+  advance(race, 3)
+  race.knockdown()
+  const reset = new Set(['Space'])
+  advance(race, wipeout.reset - 0.1, reset)
+  assert.ok(race.down)
+  advance(race, 0.11, reset)
+  assert.equal(race.down, null)
+  assert.ok(race.speed >= wipeout.resetSpeed && race.speed < wipeout.standSpeed, String(race.speed))
+})
+
+test('balance at zero is a fall, and balance restores over time', () => {
+  const race = v2(logan)
+  advance(race, 3)
+  race.balance = 0.4
+  advance(race, 1)
+  assert.ok(Math.abs(race.balance - 0.65) < 0.01)
+  race.balance = 0
+  advance(race, 1 / 120)
+  assert.equal(race.down?.cause, 'balance')
+})
+
+test('landing before a rotation ends is a wipeout under rules 2 only', () => {
+  const late = (race) => {
+    advance(race, 3)
+    race.approach = null
+    race.jump()
+    assert.ok(race.air, 'hop')
+    // Wait until a cork can no longer finish before landing, then try it.
+    while (race.air.duration - race.air.t > 0.5) race.update(1 / 120, empty)
+    race.trick('cork')
+    advance(race, 1)
+    return race
+  }
+  const one = late(started(new Race(logan, () => {}, randomFrom(7))))
+  assert.equal(one.tricks, 0)
+  const two = late(v2(logan))
+  assert.equal(two.falls, 1)
+  assert.equal(two.tricks, 0)
+})
+
+test('a tree strike above the speed threshold is a wipeout; below it the tree cuts speed', () => {
+  const tree = gardenWall.snow.bins.flat().find((t) => !t.line && Math.abs(t.x) < 3 && t.h > 3)
+  const strike = (speed) => {
+    const race = v2(gardenWall)
+    // Skip ahead to the leg that holds the tree.
+    const next = gardenWall.ranges.findIndex((r) => r > tree.d)
+    Object.assign(race, { next: next < 0 ? 2 : next, d: tree.d - 0.05, x: tree.x, v: 0, speed })
+    race.update(1 / 120, empty)
+    assert.equal(race.treeHits, 1)
+    return race
+  }
+  const fast = strike(wipeout.treeSpeed + 6)
+  assert.equal(fast.down?.cause, 'tree')
+  const slow = strike(wipeout.treeSpeed - 6)
+  assert.equal(slow.down, null)
+  assert.ok(slow.speed < (wipeout.treeSpeed - 6) * 0.4)
+})

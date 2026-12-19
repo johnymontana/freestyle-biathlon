@@ -1,6 +1,7 @@
-// Golden heats: one seeded heat per course, summarised so a change to the race rules shows up as a diff.
-//   node scripts/relate/golden.mjs           prints how the heats differ from the saved fixture
-//   node scripts/relate/golden.mjs --write   saves the fixture
+// Golden heats: one seeded heat per course and rules version, summarised so a change to the race
+// rules shows up as a diff. Version 1 is frozen; version 2 grows while Race 1 lands (ADR 0036).
+//   node scripts/relate/golden.mjs           prints how the heats differ from the saved fixtures
+//   node scripts/relate/golden.mjs --write   saves the fixtures
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,12 +9,12 @@ import { fileURLToPath } from 'node:url'
 import { lines, makeCourse } from '../../src/geo.js'
 import { entriesFromPersonas, grid, riderStats, runHeat } from './heat-runner.mjs'
 
-export const fixture = join(
-  fileURLToPath(new URL('../..', import.meta.url)),
-  'tests',
-  'fixtures',
-  'golden-heats.json',
-)
+const fixtures = join(fileURLToPath(new URL('../..', import.meta.url)), 'tests', 'fixtures')
+// Version 1 keeps the original file name, so its fixture never moves.
+export const fixtureFor = (rules) =>
+  join(fixtures, rules === '1' ? 'golden-heats.json' : `golden-heats-v${rules}.json`)
+export const fixture = fixtureFor('1')
+export const goldenRules = ['1', '2']
 export const regenerate = 'node scripts/relate/golden.mjs --write'
 export const fields = [...riderStats, 'time']
 
@@ -30,8 +31,8 @@ export const personas = [
   [0.5, 0.8, 0.7, 0.4, 0.7],
 ].map(([skill, risk, aggression, accuracy, flair]) => ({ skill, risk, aggression, accuracy, flair }))
 
-function summarise(course) {
-  const { heat } = runHeat(course, entriesFromPersonas(personas), { seed })
+function summarise(course, rules) {
+  const { heat } = runHeat(course, entriesFromPersonas(personas), { seed, rules })
   const kinds = {}
   for (const e of heat.events) kinds[e.kind] = (kinds[e.kind] ?? 0) + 1
   const leg = (d) => course.ranges.filter((r) => r <= d).length
@@ -49,27 +50,31 @@ function summarise(course) {
   }
 }
 
-export function goldenHeats() {
-  return Object.fromEntries(lines.map((l) => [l.id, summarise(makeCourse(grid, l.id))]))
+export function goldenHeats(rules = '1') {
+  return Object.fromEntries(lines.map((l) => [l.id, summarise(makeCourse(grid, l.id), rules)]))
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const heats = goldenHeats()
-  if (process.argv.includes('--write')) {
-    writeFileSync(fixture, JSON.stringify(heats))
-    execFileSync('npx', ['prettier', '--write', fixture], { stdio: 'ignore' })
-    console.log('wrote ' + fixture)
-  } else {
-    const saved = JSON.parse(readFileSync(fixture, 'utf8'))
+  let changed = 0
+  for (const rules of goldenRules) {
+    const heats = goldenHeats(rules)
+    const file = fixtureFor(rules)
+    if (process.argv.includes('--write')) {
+      writeFileSync(file, JSON.stringify(heats))
+      execFileSync('npx', ['prettier', '--write', file], { stdio: 'ignore' })
+      console.log('wrote ' + file)
+      continue
+    }
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
     const now = JSON.parse(JSON.stringify(heats))
-    let changed = 0
     for (const id of new Set([...Object.keys(saved), ...Object.keys(now)])) {
       const a = JSON.stringify(saved[id])
       const b = JSON.stringify(now[id])
       if (a === b) continue
       changed++
-      console.log(`${id}:\n  saved ${a}\n  now   ${b}`)
+      console.log(`rules ${rules} ${id}:\n  saved ${a}\n  now   ${b}`)
     }
-    console.log(changed ? `${changed} course(s) differ. Regenerate with: ${regenerate}` : 'no differences')
   }
+  if (!process.argv.includes('--write'))
+    console.log(changed ? `${changed} heat(s) differ. Regenerate with: ${regenerate}` : 'no differences')
 }

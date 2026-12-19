@@ -1,10 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { fixture, fields, goldenHeats, regenerate } from '../scripts/relate/golden.mjs'
-
-const saved = JSON.parse(readFileSync(fixture, 'utf8'))
-const now = JSON.parse(JSON.stringify(goldenHeats()))
+import { fixtureFor, fields, goldenHeats, goldenRules, regenerate } from '../scripts/relate/golden.mjs'
 
 // Counts and order must match exactly; time within 0.25 s and score within 1%.
 const close = {
@@ -29,18 +26,26 @@ function firstDifference(a, b) {
   return null
 }
 
-test('golden heats match the saved summary for every course', () => {
-  assert.deepEqual(
-    Object.keys(now).sort(),
-    Object.keys(saved).sort(),
-    `courses changed; regenerate with: ${regenerate}`,
-  )
-  for (const id of Object.keys(saved)) {
-    const diff = firstDifference(saved[id], now[id])
-    assert.equal(
-      diff,
-      null,
-      `golden heat ${id} differs at ${diff}. If intended, regenerate with: ${regenerate}`,
+for (const rules of goldenRules)
+  test(`golden heats under rules ${rules} match the saved summary for every course`, () => {
+    const saved = JSON.parse(readFileSync(fixtureFor(rules), 'utf8'))
+    const now = JSON.parse(JSON.stringify(goldenHeats(rules)))
+    assert.deepEqual(
+      Object.keys(now).sort(),
+      Object.keys(saved).sort(),
+      `courses changed; regenerate with: ${regenerate}`,
     )
-  }
+    for (const id of Object.keys(saved)) {
+      const diff = firstDifference(saved[id], now[id])
+      assert.equal(
+        diff,
+        null,
+        `golden heat ${id} under rules ${rules} differs at ${diff}. If intended, regenerate with: ${regenerate}`,
+      )
+    }
+  })
+
+test('rules 1 golden heats have no falls', () => {
+  const saved = JSON.parse(readFileSync(fixtureFor('1'), 'utf8'))
+  for (const [id, heat] of Object.entries(saved)) assert.equal(heat.events.fall, undefined, id)
 })

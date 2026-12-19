@@ -38,7 +38,7 @@ pnpm relate:quality
 pnpm relate:quality -- --courses logan-pass,lake-mcdonald,rising-wolf --riders 6 --seeds 100 --player novice,average,expert
 ```
 
-One command says whether a rule change made racing better. It simulates seeded heats (Logan Pass, four riders and 30 seeds by default), loads them into a Relate store, runs `heats.quality` and `heats.playerResults`, and prints each measure against its band in [`scripts/relate/quality-bands.json`](../scripts/relate/quality-bands.json). Bands are start values. They print `warn` and never fail until #197 sets the gate. `--heats <file>` reads a heats file instead of simulating, `--bands <file>` reads other bands, and `--json` prints the rows. CI prints the default table.
+One command says whether a rule change made racing better. It simulates seeded heats (Logan Pass, four riders and 30 seeds by default), loads them into a Relate store, runs `heats.quality` and `heats.playerResults`, and prints each measure against its band in [`scripts/relate/quality-bands.json`](../scripts/relate/quality-bands.json). Bands are start values. They print `warn` and never fail until #197 sets the gate. `--rules 2` runs the heats under rules version 2 (ADR 0036), `--heats <file>` reads a heats file instead of simulating, `--bands <file>` reads other bands, and `--json` prints the rows. CI prints the default table.
 
 The measures come from [`scripts/relate/race-quality.mjs`](../scripts/relate/race-quality.mjs), which watches each heat tick by tick. `pnpm relate:heats` stores them on each heat in the heats file.
 
