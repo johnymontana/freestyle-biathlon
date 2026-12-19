@@ -92,6 +92,14 @@ export const linkFeatures = statement(
   null,
 )
 
+// src/relate/pack.js compares these with the current lattice before it uses a pack (#44).
+export const readCourse = statement(
+  'readCourse',
+  'MATCH (c:Course) RETURN c.run AS run, c.format AS format, c.latticeHash AS hash',
+  'read',
+  null,
+)
+
 export const cellNeighbours = statement(
   'cellNeighbours',
   `MATCH (a:Cell)-[g:GLIDE]->(b:Cell) WHERE a.id = $id

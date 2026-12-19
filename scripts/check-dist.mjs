@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { checkFlightCues, gameAssets, lazyAsset, workerSource } from './release.mjs'
+import { checkFlightCues, gameAssets, lazyAsset, relateAssets, workerSource } from './release.mjs'
 
 const hash = /-[\w-]{8}(?=\.[a-z0-9]+$)/i
 
@@ -35,6 +35,16 @@ export function checkDist(dir) {
       assert.ok(found && code.includes('"' + found + '"'), 'Missing relative scenery URL: ' + file)
     }
     assert.ok(found, 'Missing or changed game data: ' + file)
+  }
+
+  for (const file of relateAssets) {
+    const source = readFileSync('src/assets/' + file)
+    const found = assets.find(
+      (name) =>
+        name.replace(hash, '') === 'relate/' + basename(file) &&
+        readFileSync(join(dir, 'assets', name)).equals(source),
+    )
+    assert.ok(found, 'Missing or changed course pack: ' + file)
   }
 
   checkFlightCues(

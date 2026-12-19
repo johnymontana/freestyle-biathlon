@@ -140,3 +140,9 @@ export function courseLattice(course) {
   }
   return lattice
 }
+
+// The lattice as JSON with sorted object keys, so its hash does not depend on construction order.
+export const canonical = (value) =>
+  JSON.stringify(value, (_, v) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v,
+  )
