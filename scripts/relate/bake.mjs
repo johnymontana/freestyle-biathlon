@@ -7,8 +7,10 @@ import { fileURLToPath } from 'node:url'
 import { comboScore, flight, moves, rampRise } from '../../src/freestyle.js'
 import { lines, makeCourse } from '../../src/geo.js'
 import { LANES, STEP, cellId, courseLattice } from '../../src/lattice.js'
+import { LINES_FORMAT } from '../../src/lines.js'
 import { costToGo, prepare } from '../../src/planner.js'
 import { Race } from '../../src/race.js'
+import { PROFILES, lineSteps } from '../../src/relate/course-graph.js'
 import * as course from '../../src/relate/statements/course.js'
 import { buildCourseGraph } from './course-graph.mjs'
 import { loadEngine, rows, run } from './engine.mjs'
@@ -17,7 +19,6 @@ import { entriesFromPersonas, grid, runHeat } from './heat-runner.mjs'
 import { latticeHash } from './lattice-hash.mjs'
 import { sampleStats } from './measure.mjs'
 
-export const PROFILES = ['fast', 'safe', 'show']
 export const SEEDS = 50
 // Approach speeds at a jump: the percentile of its take-off speeds in the bake heats.
 export const SPEEDS = { slow: 0.2, typical: 0.5, fast: 0.8 }
@@ -27,10 +28,7 @@ const r3 = (v) => Math.round(v * 1000) / 1000
 
 // Bakes the three lines into a course graph from buildCourseGraph and reads them back.
 export function bakeLines(db, lattice) {
-  const stations = lattice.meta.stations
-  run(db, course.lineProfileIndex)
-  for (const profile of PROFILES) run(db, course.bakeLine, { profile, from: 4, to: (stations - 1) * 9 + 4 })
-  run(db, course.linkLineJumps)
+  for (const [statement, params] of lineSteps(lattice)) run(db, statement, params)
   return Object.fromEntries(
     PROFILES.map((profile) => {
       const via = rows(db, course.readLine, { profile })
@@ -233,7 +231,7 @@ export function bakeCourse(engine, c, heats) {
   })
   const readPar = (profile) => rows(db, course.readPar, { profile }).map((p) => p.t)
   return {
-    format: 3,
+    format: LINES_FORMAT,
     id: lattice.meta.id,
     run: lattice.meta.run,
     latticeHash: latticeHash(lattice),
