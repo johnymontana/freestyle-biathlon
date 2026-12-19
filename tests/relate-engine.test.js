@@ -3,7 +3,17 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { RelateError, isWasmTrap, loadEngine, rows, run, script } from '../scripts/relate/engine.mjs'
+import {
+  RelateError,
+  batches,
+  buildDb,
+  isWasmTrap,
+  loadEngine,
+  rows,
+  run,
+  script,
+} from '../scripts/relate/engine.mjs'
+import { atLeast } from '../scripts/relate/cli.mjs'
 import { sample } from '../scripts/relate/measure.mjs'
 import { KINDS, statement } from '../src/relate/statements/index.js'
 
@@ -245,4 +255,56 @@ test('free() during an open transaction waits for it to end', async () => {
   })
   await freed
   assert.deepEqual(log, ['begin', 'fn end', 'commit', 'free'])
+})
+
+test('batches splits rows into steps of at most the given size', () => {
+  const s = statement('test.load', 'UNWIND $rows AS r CREATE (:N {v: r})', 'write', null)
+  const steps = batches(s, 'rows', [1, 2, 3, 4, 5], 2)
+  assert.deepEqual(
+    steps.map(([st, p]) => [st.name, p.rows]),
+    [
+      ['test.load', [1, 2]],
+      ['test.load', [3, 4]],
+      ['test.load', [5]],
+    ],
+  )
+  assert.equal(batches(s, 'rows', [1, 2, 3], Infinity).length, 1)
+})
+
+test('buildDb frees its handle and rethrows when a step fails', async () => {
+  const engine = await loadEngine()
+  const freed = []
+  const counting = {
+    RelateDb: class extends engine.RelateDb {
+      free() {
+        freed.push(this)
+        super.free()
+      }
+    },
+  }
+  const ok = statement('test.ok', 'CREATE (:N)', 'write', null)
+  const bad = statement('test.bad', 'MATCH (n:N) RETURN n.', 'read', null)
+  assert.throws(() => buildDb(counting, [[ok], [bad]]), RelateError)
+  assert.equal(freed.length, 1)
+  const db = buildDb(counting, [[ok]])
+  assert.equal(rows(db, statement('test.count', 'MATCH (n:N) RETURN count(n) AS n', 'read', null))[0].n, 1)
+  assert.equal(freed.length, 1)
+  db.free()
+})
+
+test('atLeast compares versions part by part', () => {
+  const min = [1, 6, 0]
+  for (const v of [
+    [1, 6, 0],
+    [1, 6, 3],
+    [1, 10, 0],
+    [2, 0, 0],
+  ])
+    assert.ok(atLeast(v, min), v.join('.'))
+  for (const v of [
+    [1, 5, 9],
+    [0, 9, 9],
+    [1, 0, 0],
+  ])
+    assert.ok(!atLeast(v, min), v.join('.'))
 })

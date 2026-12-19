@@ -1,20 +1,11 @@
 import { statement } from './index.js'
 
 // Writes, run in this order by scripts/relate/provenance.mjs. Row-variable predicates stay in WHERE (relatedb/relate#2165).
-export const loadBuilds = statement(
-  'provenance.loadBuilds',
-  `UNWIND $builds AS b
-   CREATE (:Build {name: b.name})`,
-  'write',
-  null,
-)
-
-// $assets: [{path, build}]
+// $assets: [{path}], the shipped release.
 export const loadAssets = statement(
   'provenance.loadAssets',
   `UNWIND $assets AS a
-   MATCH (b:Build) WHERE b.name = a.build
-   CREATE (:Asset {path: a.path})-[:IN_BUILD]->(b)`,
+   CREATE (:Asset {path: a.path})`,
   'write',
   null,
 )
@@ -49,10 +40,10 @@ export const loadAssetSources = statement(
   null,
 )
 
-// Every statement reads the Asset-FROM-Source, Source-CREDITED_BY-Credit and Asset-IN_BUILD-Build graph.
+// Every statement reads the Asset-FROM-Source and Source-CREDITED_BY-Credit graph.
 export const assetsWithoutSource = statement(
   'provenance.assetsWithoutSource',
-  `MATCH (a:Asset)-[:IN_BUILD]->(:Build)
+  `MATCH (a:Asset)
    OPTIONAL MATCH (a)-[:FROM]->(s:Source)
    WITH a, s WHERE s IS NULL
    RETURN a.path AS asset ORDER BY asset`,
@@ -66,6 +57,18 @@ export const missingCredits = statement(
   `MATCH (a:Asset)-[:FROM]->(s:Source)-[:CREDITED_BY]->(c:Credit)
    WHERE s.thirdParty = true AND NOT $credits CONTAINS c.text
    RETURN a.path AS asset, s.name AS source, c.text AS text ORDER BY asset, text`,
+  'read',
+  5,
+)
+
+// $names: every source name a credit or an asset entry refers to. A name with no :Source
+// would otherwise drop out of the loads above unseen.
+export const unknownSources = statement(
+  'provenance.unknownSources',
+  `UNWIND $names AS name
+   OPTIONAL MATCH (s:Source) WHERE s.name = name
+   WITH name, s WHERE s IS NULL
+   RETURN DISTINCT name AS source ORDER BY source`,
   'read',
   5,
 )

@@ -586,22 +586,26 @@ async function loadScene(mode, course) {
   show('hud', false)
   show('pause', false)
   panel('Glacier National Park', mode === 'ski' ? 'Loading terrain' : 'Boarding', '', [])
+  const signal = newSceneStart()
   try {
     await ready
     if (!atlas) return
     const { World } = await worldModule
     await document.fonts.ready
+    signal.throwIfAborted()
     graphics.configure(options.quality, options.adaptive)
     if (!world) world = new World($('view'), atlas.places, graphics.detail)
     else world.setQuality(graphics.detail)
     show('view')
     if (mode === 'ski') {
-      if (!(await startSki(course ?? atlas.selected))) return
+      await startSki(course ?? atlas.selected, signal)
     } else await startFlight(mode === 'new')
     show('titleScene', false)
     resume()
     if (air && tour.choices.length) offerRuns()
   } catch (e) {
+    // menu() ran while the ski start loaded: it has already gone back to the title.
+    if (signal.aborted) return
     console.error(e)
     menu()
     errorMenu(
@@ -733,21 +737,26 @@ function offerRuns(arrival) {
 // module nor the packs reach the offline file.
 const relateWorlds = __RELATE__ ? relateWorld(() => import('./relate/pack.js')) : null
 
-// Returns false when menu() ran meanwhile and replaced the race this call created.
-async function startSki(course) {
-  const current = (race = new Race(course, notify))
+// The scene load in progress, ski or flight. menu() and the next load abort it; loadScene,
+// startSki and the Relate world all check this one signal.
+let sceneStart = new AbortController()
+function newSceneStart() {
+  sceneStart.abort()
+  sceneStart = new AbortController()
+  return sceneStart.signal
+}
+
+// Throws signal.reason when menu() or another start aborts `signal` while the terrain loads.
+async function startSki(course, signal) {
+  race = new Race(course, notify)
   loadRelate().then((engine) => (relate = engine))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
   tape = new ReplayTape(race)
-  // The Relate world opens while the terrain loads; its open time and source show on the
-  // performance monitor's Relate line.
-  const [note] = await Promise.all([relateWorlds?.open(course), world.load(race)])
-  if (race !== current) return false
-  if (note) {
-    const line = monitorRoot.querySelector('.frameRelate')
-    const span = line.querySelector('span') ?? line.appendChild(document.createElement('span'))
-    span.textContent = note
-  }
+  // Best effort, beside the terrain load and not awaited: the world's open time and source go
+  // to the performance monitor's Relate line unless this start is aborted first.
+  relateWorlds?.open(course, signal).then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
+  await world.load(race)
+  signal.throwIfAborted()
   sound.begin()
   set('routeName', race.course.name)
   document
@@ -766,10 +775,10 @@ async function startSki(course) {
   aim.y = innerHeight / 2
   frame = 0
   hudDelta = 0
-  return true
 }
 $('start').onclick = quickRun
 function menu() {
+  sceneStart.abort()
   relateWorlds?.free()
   releaseFlight()
   if (tour.active) tour.exit()

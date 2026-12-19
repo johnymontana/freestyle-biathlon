@@ -113,7 +113,7 @@
     },
     {
       "name": "Kokoro-82M announcer voice",
-      "licence": "",
+      "licence": "Apache License 2.0 (Kokoro-82M model and am_michael voice); MIT License (kokoro-onnx)",
       "thirdParty": true,
       "credit": ["Synthetic announcer rendered with Kokoro-82M using the am_michael voice and kokoro-onnx."]
     },

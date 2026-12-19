@@ -3,29 +3,99 @@
 // import of src/relate/pack.js, which main.js compiles out of the offline file.
 import { loadRelate } from './engine.js'
 
+async function release(world) {
+  try {
+    await world?.free()
+  } catch (error) {
+    console.warn('Relate world free failed', error)
+  }
+}
+
+// Holds the one world in use and the key it was opened for. An open that settles after free(),
+// after a later open() or after its caller's `signal` aborts is freed, not kept.
+export function worldSlot() {
+  let current = null
+  let key = null
+  let pending = null
+  function free() {
+    pending?.abort()
+    pending = null
+    const world = current
+    current = key = null
+    return release(world)
+  }
+  return {
+    get current() {
+      return current
+    },
+    free,
+    // Resolves to the world open for `next`: the current one when its key matches, otherwise a
+    // new one from `opener()` (a world or null). Null when the open fails or is superseded.
+    async open(next, opener, signal) {
+      if (current && key === next) return current
+      const freeing = free()
+      const own = (pending = new AbortController())
+      const abort = () => own.abort()
+      signal?.addEventListener('abort', abort, { once: true })
+      if (signal?.aborted) own.abort()
+      await freeing
+      const world = own.signal.aborted ? null : await opener()
+      signal?.removeEventListener('abort', abort)
+      if (!own.signal.aborted) {
+        pending = null
+        current = world
+        key = world ? next : null
+        return world
+      }
+      await release(world)
+      return null
+    },
+  }
+}
+
+// Stands in for the pack module when it fails to load: every open finds no world.
+const unavailable = { open: async () => null, free: async () => {} }
+
+const unopened = (error) => {
+  console.warn('Relate world unavailable', error)
+  return null
+}
+
 // `engine()` resolves to what loadRelate() does; tests pass their own.
 export function relateWorld(loadPack, engine = loadRelate) {
-  let pack
+  let worlds
+  const load = () =>
+    loadPack().then(
+      ({ openWorld }) => {
+        const slot = worldSlot()
+        return {
+          async open(course, signal) {
+            const before = slot.current
+            const world = await slot.open(
+              course.id,
+              () =>
+                engine()
+                  .then((relate) => openWorld(relate, course))
+                  .catch(unopened),
+              signal,
+            )
+            return world && world !== before ? { source: world.source, ms: world.ms } : null
+          },
+          free: () => slot.free(),
+        }
+      },
+      (error) => {
+        unopened(error)
+        return unavailable
+      },
+    )
   return {
-    // Resolves to the performance monitor's note, ' · <source> in <n> ms', when this call opened
-    // the course's world; null when it was already open, unavailable, or freed meanwhile.
-    async open(course) {
-      pack ??= loadPack()
-        .then(({ openWorld, worldSlot }) => ({ openWorld, slot: worldSlot() }))
-        .catch((error) => console.warn('Relate world unavailable', error))
-      const { openWorld, slot } = (await pack) ?? {}
-      if (!slot || slot.current?.id === course.id) return null
-      let start
-      const opened = await slot.open(course, async () => {
-        const relate = await engine()
-        start = performance.now()
-        const world = await openWorld(relate, course).catch((error) =>
-          console.warn('Relate world unavailable', error),
-        )
-        return world && { ...world, id: course.id }
-      })
-      return opened && ` · ${opened.source} in ${Math.round(performance.now() - start)} ms`
+    // Resolves to { source: 'pack' | 'built', ms } when this call opened the course's world, and
+    // to null when it was already open, is unavailable, or was freed or aborted meanwhile. It
+    // never rejects. `signal` is the caller's: aborting it frees a world that is still opening.
+    async open(course, signal) {
+      return (await (worlds ??= load())).open(course, signal)
     },
-    free: () => pack?.then((loaded) => loaded?.slot.free()),
+    free: () => worlds?.then((loaded) => loaded.free()),
   }
 }

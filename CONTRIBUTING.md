@@ -36,11 +36,11 @@ Try the affected feature on the relevant courses. A short regression pass covers
 
 ## Golden heats
 
-`tests/fixtures/golden-heats.json` holds one seeded eight-rider heat per course, and `tests/golden-heats.test.js` compares a fresh run with it: counts, finishing order and passes exactly, time within 0.25 s and score within 1%. When a change to `src/race.js`, `src/ski-contact.js`, `src/freestyle.js`, `src/wildlife.js`, `src/snowpack.js`, `src/heat.js` or `src/rivals/policy.js` is meant to alter results, run `node scripts/relate/golden.mjs --write` and commit the new file in the same pull request. Say in the description what changed. Without `--write` the script prints how the saved heats differ from the current ones.
+`tests/fixtures/golden-heats/` holds one seeded eight-rider heat per course, one file per course id, and `tests/golden-heats.test.js` compares a fresh run with it: counts, finishing order and passes exactly, time within 0.25 s and score within 1%. When a change to `src/race.js`, `src/ski-contact.js`, `src/freestyle.js`, `src/wildlife.js`, `src/snowpack.js`, `src/heat.js` or `src/rivals/policy.js` is meant to alter results, run `node scripts/relate/golden.mjs --write` and commit the changed files in the same pull request. Say in the description what changed. Without `--write` the script prints which courses differ from the saved heats, with the same tolerances as the test. A heat that has not finished after 900 race seconds stops the script with an error rather than being saved.
 
 ## Course lint
 
-`tests/course-lint.test.js` builds a graph of every course from [lattice.js](src/lattice.js) and runs six rules from `src/relate/statements/course.js` over it:
+`tests/course-lint.test.js` builds a graph of every course from [lattice.js](src/relate/lattice.js) and runs six rules from `src/relate/statements/course-lint.js` over it:
 
 - `gate-reach`: each gate can be reached from the gate before it on the same line.
 - `start-finish`: the centre lane at the start reaches the centre lane at the finish.
@@ -53,11 +53,11 @@ The violations that existing courses already have are listed in `tests/fixtures/
 
 ## Baked lines and course packs
 
-Each course ships three [baked lines](docs/assets.md#rebuild-the-baked-lines) in `src/assets/lines/` and a read-only [Relate pack](docs/assets.md#rebuild-the-course-packs) in `src/assets/packs/`. Both record the `latticeHash` of the course lattice they came from. When a change to a course, the snow, the features, [lattice.js](src/lattice.js) or `STEP` in [terrain.js](src/terrain.js) changes the lattice, `tests/lines.test.js` and `tests/packs.test.js` fail with a reminder. Run `pnpm relate:bake`, then `pnpm relate:packs`, and commit the regenerated files with the change. The packs need the `relate` CLI 1.6 or later; say which version built them in the description. Normal builds and tests use the tracked files and need no CLI.
+Each course ships three [baked lines](docs/assets.md#rebuild-the-baked-lines) in `src/assets/lines/` and a read-only [Relate pack](docs/assets.md#rebuild-the-course-packs) in `src/assets/packs/`. Both record the `latticeHash` of the course lattice they came from. When a change to a course, the snow, the features, [lattice.js](src/relate/lattice.js) or `STEP` in [terrain.js](src/terrain.js) changes the lattice, `tests/lines.test.js` and `tests/packs.test.js` fail with a reminder. Run `pnpm relate:bake`, then `pnpm relate:packs`, and commit the regenerated files with the change. The packs need the `relate` CLI 1.6 or later; say which version built them in the description. Normal builds and tests use the tracked files and need no CLI.
 
 ## Credits check
 
-`tests/provenance.test.js` checks that every asset in the [release inventory](scripts/release.mjs) has a source in `scripts/relate/provenance.json`, that every third-party source's credit lines appear in [credits.txt](public/credits.txt) and that every listed source is still used. When you add, replace or remove a shipped asset, update `provenance.json` in the same pull request: `sources` holds each source's name, licence, whether it is third-party and its credit lines, and `assets` maps asset path patterns (`*` matches anything) to source names. Leave an unknown licence empty rather than guessing, and say so in the description.
+`tests/provenance.test.js` checks that every asset in the [release inventory](scripts/release.mjs) has a source in `scripts/relate/provenance.json`, that every third-party source's credit lines appear in [credits.txt](public/credits.txt) and that every listed source is still used. A source name in `assets` that matches no entry in `sources` fails the check too. When you add, replace or remove a shipped asset, update `provenance.json` in the same pull request: `sources` holds each source's name, licence, whether it is third-party and its credit lines, and `assets` maps asset path patterns (`*` matches anything) to source names. Leave an unknown licence empty rather than guessing, and say so in the description.
 
 ## Open a pull request
 
