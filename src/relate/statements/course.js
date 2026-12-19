@@ -240,3 +240,49 @@ export const lintGateTree = statement(
   'read',
   null,
 )
+
+// Baked lines (#40). scripts/relate/bake.mjs runs these after the course graph, in this order.
+export const lineProfileIndex = statement(
+  'lineProfileIndex',
+  'CREATE INDEX line_profile FOR (l:Line) ON (l.profile)',
+  'schema',
+  null,
+)
+
+// $profile names a GLIDE cost: 'fast', 'safe' or 'show'. $from is cell 4 and $to is
+// cell (stations - 1) * 9 + 4.
+export const bakeLine = statement(
+  'bakeLine',
+  `MATCH (a:Cell) WHERE a.id = $from
+   MATCH (b:Cell) WHERE b.id = $to
+   CALL apoc.algo.dijkstra(a, b, 'GLIDE>', $profile) YIELD path, weight
+   CREATE (l:Line {profile: $profile, cost: weight})
+   WITH l, nodes(path) AS ns UNWIND range(0, size(ns) - 1) AS i
+   WITH l, i, ns[i] AS n CREATE (l)-[:VIA {i: i}]->(n)`,
+  'write',
+  null,
+)
+
+export const linkLineJumps = statement(
+  'linkLineJumps',
+  `MATCH (l:Line)-[v:VIA]->(:Cell)<-[:ON]-(j:Feature) WHERE j.kind = 'jump'
+   CREATE (l)-[:TAKES {i: v.i}]->(j)`,
+  'write',
+  null,
+)
+
+export const readLine = statement(
+  'readLine',
+  `MATCH (l:Line)-[v:VIA]->(c:Cell) WHERE l.profile = $profile
+   RETURN l.cost AS cost, c.station AS station, c.lane AS lane, c.x AS x, c.line AS line ORDER BY v.i`,
+  'read',
+  null,
+)
+
+export const readLineJumps = statement(
+  'readLineJumps',
+  `MATCH (l:Line)-[t:TAKES]->(j:Feature) WHERE l.profile = $profile
+   RETURN j.id AS id ORDER BY t.i, id`,
+  'read',
+  null,
+)
