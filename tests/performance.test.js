@@ -147,8 +147,8 @@ test('renderer counts read draw calls, triangles, programs and memory', async ()
     textures: 5,
     geometries: 9,
   })
-  assert.deepEqual(summarise([4, 1, 3, 2, 10]), { median: 3, p95: 10, mean: 4 })
-  assert.deepEqual(summarise([]), { median: 0, p95: 0, mean: 0 })
+  assert.deepEqual(summarise([4, 1, 3, 2, 10]), { median: 3, p95: 10, max: 10, mean: 4 })
+  assert.deepEqual(summarise([]), { median: 0, p95: 0, max: 0, mean: 0 })
 })
 
 test('the bench field holds eight riders who all follow the baseline policy', async () => {

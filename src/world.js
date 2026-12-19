@@ -1086,6 +1086,16 @@ export class World {
     this.rocks = scene.children.filter((m) => m.userData.station != null)
     this.race = race
     this.render(0)
+    // That frame compiled what it drew. Compile the rest now, hidden animals, birds and spray
+    // included, so nothing stalls the run when it first appears.
+    const hidden = []
+    scene.traverse((m) => {
+      if (m.visible) return
+      hidden.push(m)
+      m.visible = true
+    })
+    await this.renderer.compileAsync(scene, this.camera)
+    for (const m of hidden) m.visible = false
   }
   dispose() {
     this.request?.abort()

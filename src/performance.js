@@ -103,7 +103,13 @@ export function summarise(values) {
   const sorted = values.toSorted((a, b) => a - b)
   const round = (ms) => Math.round(ms * 1000) / 1000
   const mean = sorted.reduce((sum, ms) => sum + ms, 0) / Math.max(1, sorted.length)
-  return { median: round(quantile(sorted, 0.5)), p95: round(quantile(sorted, 0.95)), mean: round(mean) }
+  return {
+    median: round(quantile(sorted, 0.5)),
+    p95: round(quantile(sorted, 0.95)),
+    // The longest, so a single stall such as a shader compile shows.
+    max: round(sorted.at(-1) ?? 0),
+    mean: round(mean),
+  }
 }
 
 export function qualityReadout(graphics, active, renderer) {

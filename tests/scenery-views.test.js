@@ -60,6 +60,7 @@ async function setup(t) {
     setPixelRatio() {},
     setSize() {},
     renderLists: { dispose() {} },
+    async compileAsync() {},
     render(scene, camera) {
       scene.updateMatrixWorld()
       camera.updateMatrixWorld()
