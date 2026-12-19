@@ -34,18 +34,6 @@ const newHeat = (seed = 8) =>
   new Heat(risingWolf, entriesFromPersonas(Array.from({ length: 8 }, (_, i) => persona(i))), { seed })
 const step = (heat) => heat.update(dt, new Set(), 0)
 
-// One eight-rider heat, flushed once a frame as the game will.
-const simulated = newHeat()
-const live = await openHeatGraph(engine, simulated)
-// The most splits held back at once because their mark had not been ranked when written.
-let heldBack = 0
-while (!simulated.done) {
-  step(simulated)
-  await flush(live)
-  heldBack = Math.max(heldBack, live.unranked.length)
-}
-await flush(live)
-
 // A stand-in heat whose arrays grow as the caller pushes onto them.
 const proxy = (heat) => ({ riders: heat.riders, player: heat.player, events: [], splits: [] })
 
@@ -153,11 +141,37 @@ function cases(heat) {
   }
 }
 
-async function checkReads(graph, heat) {
+// [label, graph answer, JavaScript answer] for every read and parameter.
+// `direct` reads the handle with the race timeout lifted, for checks taken while other work loads the machine.
+async function compareReads(graph, heat, direct = false) {
+  const out = []
   for (const [name, params] of Object.entries(cases(heat)))
     for (const p of params)
-      assert.deepEqual(await ask(graph, name, p), expected[name](heat, p), `${name} ${JSON.stringify(p)}`)
+      out.push([
+        `${name} ${JSON.stringify(p)}`,
+        direct ? read(graph.handle, catalog.reads[name].text, p) : await ask(graph, name, p),
+        expected[name](heat, p),
+      ])
+  return out
 }
+async function checkReads(graph, heat) {
+  for (const [label, got, want] of await compareReads(graph, heat)) assert.deepEqual(got, want, label)
+}
+
+// One eight-rider heat, flushed once a frame as the game will.
+const simulated = newHeat()
+const live = await openHeatGraph(engine, simulated)
+// The most splits held back at once because their mark had not been ranked when written.
+let heldBack = 0
+// Reads compared mid-race, when riders sit at different marks and some splits have no place yet.
+const midRace = []
+for (let frame = 1; !simulated.done; frame++) {
+  step(simulated)
+  await flush(live)
+  heldBack = Math.max(heldBack, live.unranked.length)
+  if (frame % 600 === 0) midRace.push(...(await compareReads(live, simulated, true)))
+}
+await flush(live)
 
 // A scripted heat with two duels, stomps before passes, and splits written before their ranking.
 function scripted() {
@@ -251,7 +265,16 @@ test('every event and split is in the graph, each NEXT chain runs in time order,
   assert.equal(live.unranked.length, 0)
 })
 
-test('each read returns what plain JavaScript computes over the simulated heat', async () => {
+test('each read returns what plain JavaScript computes over the simulated heat, mid-race and at the end', async () => {
+  assert.ok(midRace.length > 100, `${midRace.length} mid-race comparisons`)
+  // Mid-race, riders sat at different marks and some splits had no place yet.
+  assert.ok(
+    midRace.some(([label, got]) => label.startsWith('liveGaps') && new Set(got.map((g) => g.mark)).size > 1),
+  )
+  assert.ok(
+    midRace.some(([label, got]) => label.startsWith('standingsAtMark') && got.some((g) => g.pos === null)),
+  )
+  for (const [label, got, want] of midRace) assert.deepEqual(got, want, label)
   await checkReads(live, simulated)
 })
 
@@ -323,7 +346,7 @@ test('a flush in progress makes the next one wait its turn', async () => {
   await closeHeatGraph(graph)
 })
 
-test('the split statement takes 600 rows in one call', async () => {
+test('the split and rank statements each take 600 rows in one call, within budget', async (t) => {
   const heat = scripted()
   heat.events.length = 0
   heat.splits = heat.riders.flatMap((r, i) =>
@@ -332,19 +355,69 @@ test('the split statement takes 600 rows in one call', async () => {
       mark: 50 * (k + 1),
       d: 50 * (k + 1),
       t: k * 2 + i * 0.1,
-      pos: i + 1,
+      pos: null,
     })),
   )
   assert.equal(heat.splits.length, 600)
   const graph = await openHeatGraph(engine, heat)
   await flush(graph)
+  assert.equal(graph.unranked.length, 600)
   const db = graph.handle
-  assert.deepEqual(read(db, 'MATCH (s:Split)-[:OF]->(:Rider) RETURN count(s) AS n'), [{ n: 600 }])
+  assert.deepEqual(read(db, 'MATCH (s:Split)-[:OF]->(:Rider) WHERE s.pos IS NULL RETURN count(s) AS n'), [
+    { n: 600 },
+  ])
+  heat.splits.forEach((s) => (s.pos = heat.riders.findIndex((r) => r.id === s.rider) + 1))
+  await flush(graph)
+  assert.equal(graph.unranked.length, 0)
+  assert.deepEqual(read(db, 'MATCH (s:Split) WHERE s.pos IS NULL RETURN count(s) AS n'), [{ n: 0 }])
   assert.deepEqual(
     await ask(graph, 'standingsAtMark', { mark: 7500 }),
     expected.standingsAtMark(heat, { mark: 7500 }),
   )
+  // Ranking 600 splits on the graph that holds them, and adding 600 new ones to a scratch graph.
+  const ranked = heat.splits.map(({ rider, mark, pos }) => ({ key: rider + '@' + mark, pos }))
+  db.setStatementTimeout(0)
+  const rank = assertBudget(
+    'rankSplits',
+    () => run(db, catalog.rankSplits, { ranked }),
+    catalog.rankSplits.budgetMs,
+    undefined,
+    20,
+    2,
+  )
+  const scratch = await openHeatGraph(engine, proxy(heat))
+  scratch.handle.setStatementTimeout(0)
+  const fresh = (i) =>
+    heat.splits.map(({ rider, mark, d, t, pos }) => ({
+      key: `${rider}@${mark}/${i}`,
+      rider,
+      mark,
+      d,
+      t,
+      pos,
+    }))
+  const load = assertBudget(
+    'loadSplits',
+    (i) => run(scratch.handle, catalog.loadSplits, { splits: fresh(i) }),
+    catalog.loadSplits.budgetMs,
+    undefined,
+    20,
+    2,
+  )
+  t.diagnostic(`x600: rankSplits ${rank.toFixed(2)} ms, loadSplits ${load.toFixed(2)} ms`)
+  await closeHeatGraph(scratch)
   await closeHeatGraph(graph)
+})
+
+test('a write that throws rejects once, closes the graph and is not re-sent', async () => {
+  const heat = proxy(simulated)
+  const graph = await openHeatGraph(engine, heat)
+  heat.events.push({ ...simulated.events[0], score: { not: 'a number' } })
+  await assert.rejects(flush(graph), /RelateError|heat\.insertEvent/)
+  assert.equal(graph.closed, true)
+  assert.equal(graph.events, 0)
+  assert.equal(await flush(graph), null)
+  assert.equal(await ask(graph, 'duels'), null)
 })
 
 test('budgets: insert 1.5 ms, liveGaps 2 ms, every other read 1 ms', async (t) => {
@@ -377,6 +450,13 @@ test('budgets: insert 1.5 ms, liveGaps 2 ms, every other read 1 ms', async (t) =
   t.diagnostic(
     `insertEvent ${insert.toFixed(3)} ms; ${heat.events.length} events, ${overtakes(heat).length} overtakes`,
   )
+  let k = 0
+  const passed = assertBudget(
+    'linkPassed',
+    () => run(graph.handle, catalog.linkPassed, { seq: k++ % 50, passed: riders[k % 8] }),
+    catalog.linkPassed.budgetMs,
+  )
+  t.diagnostic(`linkPassed ${passed.toFixed(3)} ms`)
   await closeHeatGraph(graph)
 })
 

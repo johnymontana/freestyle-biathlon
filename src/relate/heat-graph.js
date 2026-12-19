@@ -34,10 +34,12 @@ export async function openHeatGraph(engine, heat) {
 }
 
 const eventParams = ({ seq, t, d, x, kind, msg, score, rider }) => ({ seq, t, d, x, kind, msg, score, rider })
-const splitParams = ({ rider, mark, d, t, pos }) => ({ rider, mark, d, t, pos })
+const splitParams = ({ rider, mark, d, t, pos }) => ({ key: rider + '@' + mark, rider, mark, d, t, pos })
 
 // Writes the events and splits added since the last flush in one transaction, once a frame after
-// physics. Resolves to true when written, false when skipped, null once the engine has failed.
+// physics. Resolves to true when written, false when skipped, null once the engine has failed or
+// the graph is closed. A write that throws rolls back, closes the graph, frees it and rejects once,
+// so a bad batch is not re-sent every frame.
 // `spentMs` is what the frame has already spent on Relate; the caller reads engine.spent().
 export function flush(graph, spentMs = 0) {
   if (!graph || graph.closed) return Promise.resolve(null)
@@ -72,6 +74,11 @@ export function flush(graph, spentMs = 0) {
       graph.splits += splits.length
       graph.unranked = [...graph.unranked.filter((s) => !ranked.includes(s)), ...unranked]
       return true
+    })
+    .catch((error) => {
+      graph.closed = true
+      engine.free(handle)
+      throw error
     })
     .finally(() => (graph.busy = null))
   return graph.busy

@@ -30,7 +30,15 @@ export const splitMark = statement(
   null,
 )
 
-export const schema = [riderId, eventT, eventKind, eventSeq, splitMark]
+// A split's key is rider + '@' + mark, so a later rank finds it by one seek.
+export const splitKey = statement(
+  'heat.splitKey',
+  'CREATE CONSTRAINT split_key FOR (s:Split) REQUIRE s.key IS UNIQUE',
+  'schema',
+  null,
+)
+
+export const schema = [riderId, eventT, eventKind, eventSeq, splitMark, splitKey]
 
 // $riders: [{id, name, player}].
 export const loadRiders = statement(
@@ -61,24 +69,24 @@ export const linkPassed = statement(
   1,
 )
 
-// $splits: [{rider, mark, d, t, pos}]. pos is null until every rider has reached the mark.
+// $splits: [{key, rider, mark, d, t, pos}]. pos is null until every rider has reached the mark.
 // The predicate stays in WHERE (relatedb/relate#2165).
 export const loadSplits = statement(
   'heat.loadSplits',
   `UNWIND $splits AS s MATCH (r:Rider) WHERE r.id = s.rider
-   CREATE (:Split {mark: s.mark, d: s.d, t: s.t, pos: s.pos})-[:OF]->(r)`,
+   CREATE (:Split {key: s.key, mark: s.mark, d: s.d, t: s.t, pos: s.pos})-[:OF]->(r)`,
   'write',
-  null,
+  10,
 )
 
-// $ranked: [{rider, mark, pos}] for splits written before their mark was ranked.
+// $ranked: [{key, pos}] for splits written before their mark was ranked.
 export const rankSplits = statement(
   'heat.rankSplits',
   `UNWIND $ranked AS s
-   MATCH (x:Split)-[:OF]->(r:Rider) WHERE x.mark = s.mark AND r.id = s.rider
+   MATCH (x:Split) WHERE x.key = s.key
    SET x.pos = s.pos`,
   'write',
-  null,
+  15,
 )
 
 // Reads. Riders are returned by id; callers name them from the heat.
