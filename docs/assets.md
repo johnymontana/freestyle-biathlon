@@ -1,6 +1,6 @@
 # Assets and data
 
-[Glacier Rush](../README.md) ships the processed data, images, 3D models, music and cue sheets in [src/assets](../src/assets/). Building or playing a checkout requires none of the asset tools below. For distribution, keep the [credits and third-party notices](../public/credits.txt) with the game.
+[Glacier Rush](../README.md) ships the processed data, images, 3D models, music and cue sheets in [src/assets](../src/assets/). Building or playing a checkout requires none of the asset tools below. For distribution, keep the [credits and third-party notices](../public/credits.txt) with the game. The [credits check](../CONTRIBUTING.md#credits-check) in `pnpm test` proves that each shipped asset has a recorded source and that every third-party credit appears in that file.
 
 ## Sources and data processing
 

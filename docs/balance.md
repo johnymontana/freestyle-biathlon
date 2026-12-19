@@ -8,7 +8,7 @@
 pnpm relate:heats -- --courses all --riders 8 --seeds 20
 ```
 
-This runs real `Race` code for every rider and writes `.cache-assets/relate/heats.json` (`--out` changes the path). Each seed gives the same field on a course, so a rerun with the same flags gives the same file. Twenty seeds on all 13 courses is the full sample; `--seeds 5` is enough to try a change.
+This runs real `Race` code for every rider, stepped together by [heat.js](../src/heat.js) and driven by the frozen `baseline` policy in [rivals/policy.js](../src/rivals/policy.js), and writes `.cache-assets/relate/heats.json` (`--out` changes the path). Each seed gives the same field on a course, so a rerun with the same flags gives the same file. Twenty seeds on all 13 courses is the full sample; `--seeds 5` is enough to try a change.
 
 ## Run the report
 

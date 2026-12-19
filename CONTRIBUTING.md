@@ -38,8 +38,25 @@ Try the affected feature on the relevant courses. A short regression pass covers
 
 `tests/fixtures/golden-heats.json` holds one seeded eight-rider heat per course, and `tests/golden-heats.test.js` compares a fresh run with it: counts, finishing order and passes exactly, time within 0.25 s and score within 1%. When a change to `src/race.js`, `src/ski-contact.js`, `src/freestyle.js`, `src/wildlife.js`, `src/snowpack.js`, `src/heat.js` or `src/rivals/policy.js` is meant to alter results, run `node scripts/relate/golden.mjs --write` and commit the new file in the same pull request. Say in the description what changed. Without `--write` the script prints how the saved heats differ from the current ones.
 
+## Course lint
+
+`tests/course-lint.test.js` builds a graph of every course from [lattice.js](src/lattice.js) and runs six rules from `src/relate/statements/course.js` over it:
+
+- `gate-reach`: each gate can be reached from the gate before it on the same line.
+- `start-finish`: the centre lane at the start reaches the centre lane at the finish.
+- `fork-passable`: each forest fork can be entered from the piste, ridden through and left again.
+- `gem-tree`: no crystal sits within a tree's radius plus 1 m.
+- `jump-ice`: no jump lands on icy cells. The landing window comes from the same `jumpLanding` and `cruiseSpeed` functions that `Race` uses.
+- `gate-tree`: no tree stands within 1.5 m of a gate's centre line.
+
+The violations that existing courses already have are listed in `tests/fixtures/course-lint-known.json`, and the test fails on any difference from that list. Don't move gates, crystals or trees just to make the lint pass. When a course or rule change fixes or adds a violation on purpose, update the fixture in the same pull request and say why.
+
+## Credits check
+
+`tests/provenance.test.js` checks that every asset in the [release inventory](scripts/release.mjs) has a source in `scripts/relate/provenance.json`, that every third-party source's credit lines appear in [credits.txt](public/credits.txt) and that every listed source is still used. When you add, replace or remove a shipped asset, update `provenance.json` in the same pull request: `sources` holds each source's name, licence, whether it is third-party and its credit lines, and `assets` maps asset path patterns (`*` matches anything) to source names. Leave an unknown licence empty rather than guessing, and say so in the description.
+
 ## Open a pull request
 
 Explain the change, link any issue and list the checks you ran. Include before and after captures for visible changes. For performance work, include course, hardware, browser, viewport and measurements. Record substantial new architecture choices in the [Relate vault](docs/adr/README.md#add-a-record).
 
-Keep the lockfile in sync with dependencies. Include the origin, license and transformation steps for new data, art or sounds. Update [credits](public/credits.txt), [art notes](ART.md) and [asset instructions](docs/assets.md) where relevant. Keep local caches, raw source downloads, video captures and generated builds out of the pull request.
+Keep the lockfile in sync with dependencies. Include the origin, license and transformation steps for new data, art or sounds. Update [credits](public/credits.txt), the [credits check](#credits-check), [art notes](ART.md) and [asset instructions](docs/assets.md) where relevant. Keep local caches, raw source downloads, video captures and generated builds out of the pull request.

@@ -18,7 +18,17 @@ Use Node.js 22.12+ and pnpm 10. Run `pnpm install --frozen-lockfile`, then `pnpm
 - `src/terrain.js` projects into local metres. East increases x and south increases z. `src/geo.js` and `src/descents.js` define routes. Each course has a permanent `id` and a permanent one-based `run` number. Never reuse either or derive them from list order. Keep `region` and `west` with the route. See [ADR 0015](docs/adr/ADR/0015.md) and extend [the compatibility tests](tests/course-identity.test.js) when adding courses.
 - `src/snowpack.js` supplies the surface to rendering and `src/ski-contact.js`. Check contact, joint reach and landing recovery in `src/motion.js` when changing snow or skier geometry.
 - `src/world.js` renders the scene. Preserve the ability to seek in `src/replay.js` without mutating race state, repeating scoring or re-rolling wildlife. Capture new pose inputs if replay needs them.
-- Keep game assets local. Import them through Vite so both builds work. Track the processed assets in `src/assets/`, including `geo/glacier.bin`, the GLBs in `models/`, audio and cue sheets. See [asset regeneration](docs/assets.md) and [art provenance](ART.md). Keep source rasters, editable scenes, captures, caches and generated distributions out of Git. Update credits when adding third-party material.
+- Keep game assets local. Import them through Vite so both builds work. Track the processed assets in `src/assets/`, including `geo/glacier.bin`, the GLBs in `models/`, audio and cue sheets. See [asset regeneration](docs/assets.md) and [art provenance](ART.md). Keep source rasters, editable scenes, captures, caches and generated distributions out of Git. Update credits and [`scripts/relate/provenance.json`](CONTRIBUTING.md#credits-check) when adding, replacing or removing a shipped asset.
+
+## Use the Relate development tools
+
+The heat, rival policy, statements and scripts below run only in Node tooling and tests. The game does not import `src/heat.js`, `src/rivals/policy.js`, `src/relate/statements/` or `scripts/relate/`. See [ADR 0027](docs/adr/ADR/0027.md).
+
+- `src/heat.js` steps several `Race` instances as one heat with a shared clock, events, splits and passes. It must not import `three`, the DOM or audio. `src/rivals/policy.js` holds the frozen `baseline` rider policy. Golden heats depend on it, so add a new policy rather than changing it. `src/speed.js` holds the rider's ground-speed model, which `Race`, the lattice and the course lint share.
+- Keep Cypher in `src/relate/statements/` as named constants and reach Relate only through `scripts/relate/engine.mjs` or `src/relate/engine.js`. Put predicates that read row variables in `WHERE`, not in inline properties (relatedb/relate#2165).
+- `pnpm relate:heats -- --courses all --seeds 5` simulates heats, and `pnpm relate:balance` reports on them. See the [balance report](docs/balance.md).
+- `pnpm test` runs the [course lint](CONTRIBUTING.md#course-lint), [golden heats](CONTRIBUTING.md#golden-heats) and [credits check](CONTRIBUTING.md#credits-check). When a change to the race, skier contact, tricks, wildlife, snow, heat or rival policy is meant to alter results, run `node scripts/relate/golden.mjs --write` and say why in the pull request. Never move gates, crystals or trees to make the lint pass. Update `tests/fixtures/course-lint-known.json` only when a violation changes on purpose.
+- Run `node --test tests/heat.test.js tests/rival-policy.test.js tests/golden-heats.test.js tests/balance.test.js tests/course-graph.test.js tests/course-lint.test.js tests/provenance.test.js` while iterating.
 
 ## Edit the tour and helicopter
 

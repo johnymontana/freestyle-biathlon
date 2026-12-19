@@ -76,7 +76,8 @@ For [offline play](docs/gameplay.md#play-offline), open the production site over
 
 | Command | Result |
 | --- | --- |
-| `pnpm test` | Run the Node.js test suite |
+| `pnpm test` | Run the Node.js test suite, including the [course lint](CONTRIBUTING.md#course-lint), [golden heats](CONTRIBUTING.md#golden-heats) and [credits check](CONTRIBUTING.md#credits-check) |
+| `pnpm relate:heats` | Simulate AI heats on every course and write `.cache-assets/relate/heats.json` |
 | `pnpm relate:balance` | Print the [balance report](docs/balance.md) for simulated heats (after `pnpm relate:heats`) |
 | `pnpm format:check` | Check source formatting with Prettier |
 | `pnpm build` | Build a static site in `dist/` |
@@ -157,7 +158,8 @@ flowchart LR
 | Installed app | [Vite](vite.config.js) builds a versioned file list for the [offline worker](src/offline-worker.js). Test installation on HTTPS or with `pnpm preview` on localhost. |
 | Geography | [terrain.js](src/terrain.js) decodes the elevation grid. [geo.js](src/geo.js) samples each route. The [atlas](src/atlas.js) and [survey](src/survey.js) share this geography. |
 | Tour | [flight-motion.js](src/flight-motion.js) and [touchdown.js](src/touchdown.js) sample [flight ground](src/flight-ground.js) independently of the [moving terrain mesh](src/flight-terrain.js). [tour-records.js](src/tour-records.js) saves stops, grades and finished lines. See [ADR 0024](docs/adr/ADR/0024.md). |
-| Simulation | [race.js](src/race.js) owns progression, scoring and shooting. [snowpack.js](src/snowpack.js) and [ski-contact.js](src/ski-contact.js) model the backcountry surface and its effect on the skier. |
+| Simulation | [race.js](src/race.js) owns progression, scoring and shooting. [speed.js](src/speed.js) holds the rider's ground-speed model. [snowpack.js](src/snowpack.js) and [ski-contact.js](src/ski-contact.js) model the backcountry surface and its effect on the skier. |
+| Development tools | [heat.js](src/heat.js) steps several races as one heat, and [rivals/policy.js](src/rivals/policy.js) drives the AI riders. The Node scripts in [scripts/relate](scripts/relate/) use them with [Relate](docs/adr/ADR/0027.md) for the [balance report](docs/balance.md), course lint, golden heats and credits check. The game does not load them yet. |
 | Rendering | [world.js](src/world.js) draws the course, terrain, [weather](src/weather.js) and wildlife. [Regional data](src/scenery-data.js) adds visual detail to the race and scout views. [motion.js](src/motion.js) solves the skier’s pose. [rider.js](src/rider.js) applies it to the [Blender rig](docs/blender.md) and [tailoring.js](src/tailoring.js) adds fabric detail and reflections. |
 | Wildlife and forest | [nature.js](src/nature.js) creates independent animals from the Blender library. [gait.js](src/gait.js) bends legs and tails. [scene-assets.js](src/scene-assets.js) shares the tree textures and [plant meshes](src/flora.js) between flight and [ski forests](src/forest.js). See [ADR 0021](docs/adr/ADR/0021.md). |
 | Replay and sound | [replay.js](src/replay.js) samples the run for playback with [independent cameras](src/replay-camera.js). [audio.js](src/audio.js) mixes music, flight and ski sounds and announcer cues. |
