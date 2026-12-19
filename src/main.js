@@ -507,7 +507,7 @@ function notify(msg, fx) {
   $('event').classList.toggle('bad', fx === 'miss')
 }
 let air
-const tour = new Tour(profile.storage)
+const tour = new Tour()
 const pilot = createFlightControls()
 const nav = document.querySelector('#game > nav')
 function checkpoint() {
@@ -753,7 +753,7 @@ async function startSki(course) {
   document
     .querySelectorAll('#progress b')
     .forEach((b, i) => (b.style.left = (100 * race.course.ranges[i]) / race.course.length + '%'))
-  set('best', 'Best ' + personalBest(race.course, 0, profile.storage).toLocaleString('en-US'))
+  set('best', 'Best ' + personalBest(race.course).toLocaleString('en-US'))
   set('event', '')
   set('notice', '')
   set('count', '3')
@@ -1033,7 +1033,7 @@ function results() {
   paused = true
   resetInput()
   sound.mix('results')
-  const prev = personalBest(race.course, race.score, profile.storage)
+  const prev = personalBest(race.course, race.score)
   sound.speak(race.score > prev ? 'best' : 'finish')
   const items = [
     ['Score', race.score.toLocaleString('en-US')],
