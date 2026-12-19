@@ -2,10 +2,12 @@ import { courseFeatures } from './freestyle.js'
 import { clamp } from './terrain.js'
 import { steadySpeed } from './speed.js'
 import { species } from './wildlife.js'
+import { STEP } from './grid.js'
+
+export { STEP }
 
 // A course as a graph: cells every STEP metres along the line at fixed lateral
 // offsets, joined by forward edges with fast, safe and show costs.
-export const STEP = 10 // metres between stations
 export const LANES = [-10, -7.5, -5, -2.5, 0, 2.5, 5, 7.5, 10]
 export const GLADE_LANES = [-4, -2, 0, 2, 4]
 export const cellId = (station, lane) => station * 9 + lane // piste cells only
