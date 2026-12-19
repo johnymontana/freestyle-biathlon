@@ -6,7 +6,13 @@ import { run, script } from './engine.mjs'
 export function buildHeatGraph(engine, data) {
   const db = new engine.RelateDb()
   script(db, [heats.eventKindIndex, heats.heatCourseIndex, heats.runKeyIndex])
-  const keyed = data.heats.map((h) => ({ ...h, km: Number(h.km), key: `${h.course}/${h.seed}` }))
+  // A heat with a scripted player is keyed by its level too, so it never shares keys with the
+  // rival-only heat of the same course and seed.
+  const keyed = data.heats.map((h) => {
+    const level = h.riders.find((r) => r.player)?.player ?? null
+    const key = `${h.course}/${h.seed}` + (level ? `/${level}` : '')
+    return { ...h, km: Number(h.km), key, player: level }
+  })
   run(db, heats.loadHeats, { heats: keyed })
   const events = keyed.flatMap((h) => h.events.map((e) => ({ ...e, run: `${h.key}/${e.rider}` })))
   for (let i = 0; i < events.length; i += 2000)

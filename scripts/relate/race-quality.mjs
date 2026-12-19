@@ -11,18 +11,6 @@ export const packReach = 30
 // An on-snow pass is close when the two riders are within this many metres across.
 export const closeAcross = 2
 
-// The heat measures, in report order. Each is a number per heat.
-export const measures = [
-  'passesOnSnow',
-  'closePasses',
-  'leadChanges',
-  'firstToSecond',
-  'firstToLast',
-  'within30',
-  'falls',
-  'rangePasses',
-]
-
 const onSnow = (race) => race.phase === 'ski'
 
 export function qualityObserver() {
@@ -65,7 +53,7 @@ export function qualityObserver() {
   // Per rider share of ski time with a rival within packReach, keyed by id.
   function within(heat) {
     return Object.fromEntries(
-      heat.riders.map((r) => [r.id, ski.get(r.id) ? near.get(r.id) / ski.get(r.id) : 0]),
+      heat.riders.map((r) => [r.id, ski.get(r.id) ? (near.get(r.id) ?? 0) / ski.get(r.id) : 0]),
     )
   }
 
@@ -78,6 +66,7 @@ export function qualityObserver() {
     const round = (v, n = 100) => Math.round(v * n) / n
     return {
       ...counts,
+      unfinished: heat.riders.filter((r) => r.finishedAt === null).length,
       firstToSecond: times.length > 1 ? round(times[1] - times[0]) : null,
       firstToLast: times.length > 1 ? round(times.at(-1) - times[0]) : null,
       within30: round(shares.reduce((s, v) => s + v, 0) / Math.max(1, shares.length), 1000),

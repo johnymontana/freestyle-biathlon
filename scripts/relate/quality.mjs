@@ -5,6 +5,7 @@
 // Bands only warn until #197 sets them, so the command exits 0 whatever it prints.
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { fileURLToPath } from 'node:url'
 import { lines, makeCourse } from '../../src/geo.js'
 import { playerResults, quality } from '../../src/relate/statements/heats.js'
 import { loadEngine, rows } from './engine.mjs'
@@ -19,7 +20,7 @@ const { values } = parseArgs({
     seeds: { type: 'string', default: '30' },
     player: { type: 'string', default: '' },
     heats: { type: 'string' },
-    bands: { type: 'string', default: new URL('./quality-bands.json', import.meta.url).pathname },
+    bands: { type: 'string', default: fileURLToPath(new URL('./quality-bands.json', import.meta.url)) },
     json: { type: 'boolean', default: false },
   },
 })
@@ -38,7 +39,6 @@ function heatsFile() {
       for (let seed = 1; seed <= Number(values.seeds); seed++)
         heats.push(simulate(course, { seed, riders: Number(values.riders), level }).record)
   }
-  // Heats with a player are kept apart: the field measures come from rival-only heats.
   return { format: 2, heats }
 }
 
@@ -62,17 +62,19 @@ const table = (head, body) =>
 
 const bands = JSON.parse(readFileSync(values.bands, 'utf8'))
 const data = values.heats ? JSON.parse(readFileSync(values.heats, 'utf8')) : heatsFile()
-const rivalsOnly = { ...data, heats: data.heats.filter((h) => !h.riders.some((r) => r.player)) }
-const engine = await loadEngine()
-const field = buildHeatGraph(engine, rivalsOnly)
-const all = buildHeatGraph(engine, data)
+// heats.quality reads only rival-only heats; heats.playerResults reads the player heats.
+const db = buildHeatGraph(await loadEngine(), data)
 try {
-  const heat = rows(field, quality)
-  const players = rows(all, playerResults)
+  const heat = rows(db, quality)
+  const players = rows(db, playerResults)
+  if (!heat.length)
+    console.log(
+      'No rival-only heats with measures: simulate without --heats, or use a format 2 heats file.\n',
+    )
   if (values.json) console.log(JSON.stringify({ bands, heat, players }))
   else {
     for (const r of heat) {
-      console.log(`## ${r.course}, ${r.riders} riders, ${r.heats} heats\n`)
+      console.log(`## ${r.course}, ${r.riders} riders, ${r.heats} heats, ${r.unfinished} riders unfinished\n`)
       const body = Object.entries(bands.heat).map(([m, b]) => [m, r[m], range(b), judge(r[m], b), b.source])
       console.log(table(['measure', 'value', 'band', 'status', 'source'], body) + '\n')
     }
@@ -88,6 +90,5 @@ try {
     console.log('Bands are start values and only warn until #197 sets them.')
   }
 } finally {
-  field.free()
-  all.free()
+  db.free()
 }

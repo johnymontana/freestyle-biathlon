@@ -23,7 +23,7 @@ const rider = (h, i) => ({
   accuracy: accuracy[i],
   flair: 0.5,
   place: h ? i + 1 : 8 - i,
-  player: i === 0 ? (h ? 'expert' : 'novice') : null,
+  player: null,
   within30: 0.5 + i / 20,
   time: 60 + i,
   score: 1000 * (i + 1) + 500 * h,
@@ -54,6 +54,7 @@ const measured = (h) => ({
   within30: 0.4 * (h + 1),
   falls: 3 * h,
   rangePasses: h + 1,
+  unfinished: h,
 })
 const heat = (course, km, h, extra) => ({
   course,
@@ -169,6 +170,7 @@ test('race quality averages each measure per course and field size', () => {
         within30: 0.6,
         falls: 1.5,
         rangeShare: 0.333,
+        unfinished: 1,
       },
       {
         course: 'beta',
@@ -182,10 +184,26 @@ test('race quality averages each measure per course and field size', () => {
         within30: 0.8,
         falls: 3,
         rangeShare: 0.333,
+        unfinished: 1,
       },
     ])
   } finally {
     db3.free()
+  }
+})
+
+test('race quality leaves out heats with a scripted player', () => {
+  const db2 = buildHeatGraph(engine, {
+    format: 2,
+    heats: [data.heats[0], asPlayer(data.heats[1], 'average')],
+  })
+  try {
+    assert.deepEqual(
+      rows(db2, heats.quality).map((r) => r.course),
+      ['alpha'],
+    )
+  } finally {
+    db2.free()
   }
 })
 
@@ -198,11 +216,33 @@ test('race quality skips heats from a heats file without measures', () => {
   }
 })
 
+// Heat 0 with a novice as its last-placed rider, heat 1 with an expert as its winner.
+const asPlayer = (h, level) => ({
+  ...h,
+  riders: h.riders.map((r, i) => ({ ...r, player: i ? null : level })),
+})
+
 test('player results give win rate, mean place and pack time per level', () => {
-  assert.deepEqual(rows(db, heats.playerResults), [
-    { course: 'alpha', level: 'novice', heats: 1, winRate: 0, meanPlace: 8, within30: 0.5 },
-    { course: 'beta', level: 'expert', heats: 1, winRate: 1, meanPlace: 1, within30: 0.5 },
-  ])
+  const db2 = buildHeatGraph(engine, {
+    format: 2,
+    heats: [asPlayer(data.heats[0], 'novice'), asPlayer(data.heats[1], 'expert')],
+  })
+  try {
+    assert.deepEqual(rows(db2, heats.playerResults), [
+      { course: 'alpha', level: 'novice', heats: 1, winRate: 0, meanPlace: 8, within30: 0.5 },
+      { course: 'beta', level: 'expert', heats: 1, winRate: 1, meanPlace: 1, within30: 0.5 },
+    ])
+    // A player heat keeps its own keys beside the rival-only heat of the same course and seed.
+    const db3 = buildHeatGraph(engine, {
+      format: 2,
+      heats: [data.heats[0], asPlayer(data.heats[0], 'novice')],
+    })
+    const n = rows(db3, { name: 'test', text: 'MATCH (e:Event)-[:BY]->(:Run) RETURN count(e) AS n' })[0].n
+    db3.free()
+    assert.equal(n, 2 * data.heats[0].events.length)
+  } finally {
+    db2.free()
+  }
 })
 
 // A scripted heat for the observer: three riders whose distance, phase and lateral offset are set
@@ -267,6 +307,7 @@ test('the observer counts each race-quality measure on a scripted heat', () => {
     leadChanges: 3,
     falls: 1,
     rangePasses: 1,
+    unfinished: 0,
     firstToSecond: 2,
     firstToLast: 10,
     within30: 0.944,

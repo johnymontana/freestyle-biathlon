@@ -42,18 +42,18 @@ One command says whether a rule change made racing better. It simulates seeded h
 
 The measures come from [`scripts/relate/race-quality.mjs`](../scripts/relate/race-quality.mjs), which watches each heat tick by tick. `pnpm relate:heats` stores them on each heat in the heats file.
 
-| Measure         | Meaning                                                                                                                                   |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `passesOnSnow`  | Overtakes while both riders ski. A pair changes order only once 2 m apart along the course.                                               |
-| `closePasses`   | Passes on snow with the two riders within 2 m across.                                                                                     |
-| `leadChanges`   | Changes of the leader, a rider 2 m clear of everyone else, after the first 6 s. Start-line ties and riders level on distance never count. |
-| `firstToSecond` | Seconds between the first and second finishers.                                                                                           |
-| `firstToLast`   | Seconds between the first and last finishers.                                                                                             |
-| `within30`      | Share of each rider's ski time with another rider within 30 m along the course, averaged over the field.                                  |
-| `falls`         | `fall` events. Zero until riders can fall (#148).                                                                                         |
-| `rangeShare`    | Share of all place changes made while one of the two riders shoots or waits at a range exit.                                              |
+| Measure         | Meaning                                                                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `passesOnSnow`  | Overtakes while both riders ski. A pair changes order only once 2 m apart along the course.                                                                               |
+| `closePasses`   | Passes on snow with the two riders within 2 m across.                                                                                                                     |
+| `leadChanges`   | Changes of the leader, a rider 2 m clear of everyone else, after the first 6 s. Start-line ties and riders level on distance never count.                                 |
+| `firstToSecond` | Seconds between the first and second finishers.                                                                                                                           |
+| `firstToLast`   | Seconds between the first and last finishers.                                                                                                                             |
+| `within30`      | Share of each rider's ski time with another rider within 30 m along the course, averaged over the field.                                                                  |
+| `falls`         | `fall` events. Zero until riders can fall (#148).                                                                                                                         |
+| `rangeShare`    | Share of all place changes made while the two riders were not both skiing, which means one shoots or waits at a range exit. Pooled over the heats, not averaged per heat. |
 
-`--player` adds heats with a scripted player in place of the first rider: `novice`, `average` or `expert`, from [`scripts/relate/players.mjs`](../scripts/relate/players.mjs). They stand in for a person, who reacts late, reads the course a short way ahead and aims with error. The game never imports them. The field measures come only from heats without a player. On Logan Pass with four `baseline` riders the measures match the roadmap review: 0.17 passes on snow, 0.1 lead changes, 2.7 s first to second and 8.6 s first to last.
+`--player` adds heats with a scripted player in place of the first rider: `novice`, `average` or `expert`, from [`scripts/relate/players.mjs`](../scripts/relate/players.mjs). They stand in for a person, who reacts late, reads the course a short way ahead and aims with error. The game never imports them. The field measures come only from heats without a player, and the heading of each table counts riders who did not finish within the 900 s limit. Their absence would otherwise flatter the finish gaps. On Logan Pass with four `baseline` riders the measures match the roadmap review: 0.17 passes on snow, 0.1 lead changes, 2.7 s first to second and 8.6 s first to last.
 
 ## Explore with the native CLI
 

@@ -26,9 +26,10 @@ export const loadHeats = statement(
   'heats.loadHeats',
   `UNWIND $heats AS h
    CREATE (x:Heat {key: h.key, course: h.course, run: h.run, km: h.km, seed: h.seed, riders: size(h.riders),
+     player: h.player,
      passesOnSnow: h.quality.passesOnSnow, closePasses: h.quality.closePasses, leadChanges: h.quality.leadChanges,
      firstToSecond: h.quality.firstToSecond, firstToLast: h.quality.firstToLast, within30: h.quality.within30,
-     falls: h.quality.falls, rangePasses: h.quality.rangePasses})
+     falls: h.quality.falls, rangePasses: h.quality.rangePasses, unfinished: h.quality.unfinished})
    WITH x, h UNWIND h.riders AS r
    CREATE (:Run {key: h.key + '/' + r.id, rider: r.id, name: r.name, place: r.place, player: r.player,
      within30: r.within30,
@@ -114,21 +115,23 @@ export const hitsByAccuracy = statement(
   5,
 )
 
-// Race quality (#154): the mean of each measure per course and field size. Heats without measures
-// (an older heats file) are left out in WHERE. rangeShare is the share of passes made across a range.
+// Race quality (#154): the mean of each measure per course and field size, over rival-only heats.
+// Heats with a scripted player and heats without measures (an older heats file) are left out in WHERE.
+// rangeShare pools the passes of all those heats: the share made while the two riders were not both skiing.
 export const quality = statement(
   'heats.quality',
-  `MATCH (h:Heat) WHERE h.passesOnSnow IS NOT NULL
+  `MATCH (h:Heat) WHERE h.passesOnSnow IS NOT NULL AND h.player IS NULL
    WITH h.course AS course, h.riders AS riders, count(h) AS heats,
      avg(h.passesOnSnow) AS passesOnSnow, avg(h.closePasses) AS closePasses, avg(h.leadChanges) AS leadChanges,
      avg(h.firstToSecond) AS firstToSecond, avg(h.firstToLast) AS firstToLast, avg(h.within30) AS within30,
-     avg(h.falls) AS falls, sum(h.rangePasses) AS range, sum(h.rangePasses + h.passesOnSnow) AS all
+     avg(h.falls) AS falls, sum(h.rangePasses) AS acrossRange, sum(h.rangePasses + h.passesOnSnow) AS passes,
+     sum(h.unfinished) AS unfinished
    RETURN course, riders, heats,
      round(passesOnSnow * 100) / 100 AS passesOnSnow, round(closePasses * 100) / 100 AS closePasses,
      round(leadChanges * 100) / 100 AS leadChanges, round(firstToSecond * 100) / 100 AS firstToSecond,
      round(firstToLast * 100) / 100 AS firstToLast, round(within30 * 1000) / 1000 AS within30,
      round(falls * 100) / 100 AS falls,
-     CASE WHEN all = 0 THEN 0.0 ELSE round(1000.0 * range / all) / 1000 END AS rangeShare
+     CASE WHEN passes = 0 THEN 0.0 ELSE round(1000.0 * acrossRange / passes) / 1000 END AS rangeShare, unfinished
    ORDER BY course, riders`,
   'read',
   5,
