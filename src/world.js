@@ -62,22 +62,25 @@ function flagMap(text, bg = '#0c2240', fg = '#ddff31') {
       }
   })
 }
+// Draws one part of many identical markers with a single instanced mesh. Each marker
+// carries its placement in `matrix`; `local` places the part on it.
+function instanced(parent, geo, mat, list, local, shadows) {
+  if (!list.length) return
+  const m = new T.InstancedMesh(geo, mat, list.length)
+  const matrix = new T.Matrix4()
+  list.forEach((marker, i) => m.setMatrixAt(i, matrix.multiplyMatrices(marker.matrix, local(marker))))
+  m.castShadow = shadows
+  m.receiveShadow = true
+  m.computeBoundingSphere()
+  parent.add(m)
+}
+const at = (y) => () => new T.Matrix4().makeTranslation(0, y, 0)
 // The course-edge markers, every one drawn by three instanced meshes: pole, flag and banner.
 function edgeMarkers(parent, markers, poleMat, flagMat, flag) {
-  const part = (geo, mat, list, local, shadows) => {
-    if (!list.length) return
-    const m = new T.InstancedMesh(geo, mat, list.length)
-    const matrix = new T.Matrix4()
-    list.forEach((marker, i) => m.setMatrixAt(i, matrix.multiplyMatrices(marker.matrix, local(marker))))
-    m.castShadow = shadows
-    m.receiveShadow = true
-    m.computeBoundingSphere()
-    parent.add(m)
-  }
-  const at = (y) => () => new T.Matrix4().makeTranslation(0, y, 0)
-  part(new T.BoxGeometry(0.069, 1.45, 0.069), poleMat, markers, at(0.67), true)
-  part(new T.BoxGeometry(0.094, 0.45, 0.094), flagMat, markers, at(1.27), true)
-  part(
+  instanced(parent, new T.BoxGeometry(0.069, 1.45, 0.069), poleMat, markers, at(0.67), true)
+  instanced(parent, new T.BoxGeometry(0.094, 0.45, 0.094), flagMat, markers, at(1.27), true)
+  instanced(
+    parent,
     new T.PlaneGeometry(3.6, 0.66),
     new T.MeshBasicMaterial({ map: flag, side: T.DoubleSide }),
     markers.filter((marker) => marker.banner),
@@ -570,6 +573,7 @@ function props(scene, race, contact, assets, wildlife) {
     metalness: 0.18,
     flatShading: true,
   })
+  const glade = []
   for (const wood of race.course.glades) {
     const gate = group(scene, race.course.at(wood.enter), wood.side * 7.45)
     for (const side of [-1, 1]) {
@@ -579,12 +583,15 @@ function props(scene, race, contact, assets, wildlife) {
     plane(gate, flagMap('FOREST  XL', '#092349', '#39edff'), 0, 4.44, 0, 6.15, 1.12)
     for (let d = wood.enter + 24; d < wood.exit - 32; d += natural ? 54 : 18)
       for (const side of [-1, 1]) {
-        const t = group(scene, track(race.course, d, wood), side * 6.38)
+        const t = locate(new T.Object3D(), track(race.course, d, wood), side * 6.38)
         t.position.y = contact(d, t.position)?.point.y ?? t.position.y
-        block(t, frame, 0, 0.74, 0, 0.08, 1.54, 0.08)
-        block(t, cyan, 0, 1.28, 0, 0.16, 0.61, 0.16)
+        t.updateMatrix()
+        glade.push(t)
       }
   }
+  // The glade trail markers never change, so each part draws once for all of them.
+  instanced(scene, new T.BoxGeometry(0.08, 1.54, 0.08), frame, glade, at(0.74), true)
+  instanced(scene, new T.BoxGeometry(0.16, 0.61, 0.16), cyan, glade, at(1.28), true)
   // A crossing is animated from 132 m before to 11 m after. Reuse
   // the rig between separated crossings of the same species.
   const rigs = []
