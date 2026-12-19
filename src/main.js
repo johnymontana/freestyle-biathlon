@@ -91,6 +91,7 @@ import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
 import { loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
+import { SessionLog, playtestCode } from './telemetry.js'
 
 const icons = {
   Settings2,
@@ -168,6 +169,46 @@ let world,
   noticeUntil = 0
 const options = preferences()
 keys.options = options
+// Playtest log (#196): only with ?playtest[=code], kept on this device until the player exports it.
+const playtest = playtestCode(location.search)
+const sessionLog = playtest === null ? null : new SessionLog({ player: playtest, storage: localStore() })
+function localStore() {
+  try {
+    return localStorage
+  } catch {
+    return null
+  }
+}
+// The menu entry that opens the log, or nothing when the page is not a playtest.
+const playtestAction = (back) => (sessionLog ? [['Playtest log', () => openPlaytest(back)]] : [])
+function openPlaytest(back) {
+  const n = sessionLog.runs
+  panel(
+    'Playtest',
+    'Session log',
+    '<p>' +
+      n +
+      (n === 1 ? ' run' : ' runs') +
+      ' logged' +
+      (sessionLog.log.player ? ' for player ' + sessionLog.log.player : '') +
+      '. The log stays on this device. Export it as a file and hand it to the observer.</p>',
+    [
+      ['Export file', exportPlaytest],
+      ['Clear log', () => (sessionLog.clear(), openPlaytest(back))],
+      ['Back', back],
+    ],
+    back,
+  )
+}
+function exportPlaytest() {
+  const url = URL.createObjectURL(new Blob([sessionLog.text()], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = sessionLog.fileName()
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+addEventListener('pagehide', () => race && race.phase !== 'done' && sessionLog?.quit(race, 'page'))
 sound.voiceMode = options.voice
 document.documentElement.classList.toggle('reduceMotion', options.reduceMotion)
 const graphics = new Graphics(options.quality, options.adaptive)
@@ -490,6 +531,7 @@ $('how').onclick = () => {
       ['Quick Run', quickRun],
 
       ['Game settings', settings.open],
+      ...playtestAction(() => $('how').click()),
     ],
     hideMenu,
   )
@@ -561,6 +603,7 @@ function quickRun() {
   return loadScene('ski')
 }
 function restart() {
+  if (race.phase !== 'done') sessionLog?.quit(race, 'restart')
   return loadScene('ski', race.course)
 }
 function releaseFlight() {
@@ -757,6 +800,12 @@ async function startSki(course, signal) {
   relateWorlds?.open(course, signal).then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
   await world.load(race)
   signal.throwIfAborted()
+  sessionLog?.start(race, {
+    options,
+    touch: mobile(),
+    pad: Array.from(navigator.getGamepads?.() ?? []).some(Boolean),
+    tour: tour.active,
+  })
   sound.begin()
   set('routeName', race.course.name)
   document
@@ -778,6 +827,7 @@ async function startSki(course, signal) {
 }
 $('start').onclick = quickRun
 function menu() {
+  if (race && race.phase !== 'done') sessionLog?.quit(race, 'menu')
   sceneStart.abort()
   relateWorlds?.free()
   releaseFlight()
@@ -868,6 +918,7 @@ function pause() {
       ['Forest guide', () => browseGuide(0)],
       ['Sound mix', openMixer],
       ['Restart run', restart],
+      ...playtestAction(pause),
       ['Main menu', menu],
     ],
     resume,
@@ -1044,6 +1095,10 @@ function results() {
   sound.mix('results')
   const prev = personalBest(race.course, race.score)
   sound.speak(race.score > prev ? 'best' : 'finish')
+  resultsPanel(prev)
+}
+// The results panel alone, so the playtest log can return to it without saving or speaking again.
+function resultsPanel(prev) {
   const items = [
     ['Score', race.score.toLocaleString('en-US')],
     ['Run time', time(race.elapsed)],
@@ -1094,6 +1149,7 @@ function results() {
         : tour.active
           ? [['Fly to next run', board]]
           : [['Next course', nextRun]]),
+      ...playtestAction(() => resultsPanel(prev)),
       ['Main menu', menu],
     ],
   )
@@ -1524,6 +1580,7 @@ function tick(ts) {
       frame++
     }
     if (race.phase === 'done') {
+      sessionLog?.finish(race)
       if (tour.active) tour.finish(race)
       results()
     }
