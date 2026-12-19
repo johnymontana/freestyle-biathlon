@@ -18,5 +18,13 @@ export function execute(db, statement, params) {
   return envelope
 }
 
+// Splits `items` into [statement, { [key]: rows }] steps of at most `size` rows each
+// (Infinity for one step), for chunked UNWIND loads.
+export function batches(statement, key, items, size) {
+  const steps = []
+  for (let i = 0; i < items.length; i += size) steps.push([statement, { [key]: items.slice(i, i + size) }])
+  return steps
+}
+
 // The one clock for timing Relate work.
 export const now = () => performance.now()

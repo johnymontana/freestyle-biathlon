@@ -2,16 +2,12 @@
 // pairs, shared by scripts/relate/course-graph.mjs, bake.mjs, packs.mjs and the page (pack.js).
 import { PROFILES, cellId } from './lattice.js'
 import { STEP } from '../terrain.js'
+import { batches } from './execute.js'
 import * as course from './statements/course.js'
 
 // `hash` is the lattice hash from the caller; `batchSizes` is { cells, edges }, the most
 // cells and edges per load (Infinity for one load each).
 export function courseGraphSteps(lattice, hash, batchSizes) {
-  const batches = (statement, key, items, size) => {
-    const steps = []
-    for (let i = 0; i < items.length; i += size) steps.push([statement, { [key]: items.slice(i, i + size) }])
-    return steps
-  }
   return [
     [course.cellIdUnique],
     [course.cellStationIndex],

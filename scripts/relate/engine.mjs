@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { RelateError, execute } from '../../src/relate/execute.js'
+import { RelateError, batches, execute } from '../../src/relate/execute.js'
 import { sample, sampleStats } from './measure.mjs'
 
-export { RelateError }
+export { RelateError, batches }
 export { cliClone, cliQuery, cliVersion } from './cli.mjs'
 export { isWasmTrap } from '@relate/relate-wasm/trap.js'
 
@@ -32,6 +32,19 @@ export function run(db, statement, params) {
 
 export function rows(db, statement, params) {
   return run(db, statement, params).rows
+}
+
+// A new RelateDb with `steps`, [statement, params] pairs, run in order. When a step throws,
+// the handle is freed and the error rethrown, so a caller gets a complete graph or nothing.
+export function buildDb(engine, steps) {
+  const db = new engine.RelateDb()
+  try {
+    for (const [statement, params] of steps) run(db, statement, params)
+    return db
+  } catch (error) {
+    db.free()
+    throw error
+  }
 }
 
 // Runs several statements in order and returns their envelopes.
