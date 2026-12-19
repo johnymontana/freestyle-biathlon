@@ -114,7 +114,7 @@ curl -L -o .cache-assets/kokoro/voices-v1.0.bin https://github.com/thewh1teagle/
 pnpm assets:check -- --run score slope booth
 ```
 
-The `Kokoro-82M announcer voice` entry in [provenance.json](../scripts/relate/provenance.json) has an empty `licence` field. A person should confirm the licence of the model and the voice pack and record it before any new speech ships.
+The `Kokoro-82M announcer voice` entry in [provenance.json](../scripts/relate/provenance.json) records the licences. The [Kokoro-82M model card](https://huggingface.co/hexgrad/Kokoro-82M) gives Apache License 2.0 for the model and does not license its voices separately. The kokoro-onnx package is under the MIT License. The `model-files-v1.0` release of the ONNX files states no licence of its own. Neither source places terms on generated audio. Check the voice list on the model card before using a new voice, because some voices were trained on CC BY sources that the card credits. The am_michael voice is not one of them.
 
 ## Rebuild the terrain
 
