@@ -7,8 +7,7 @@ import {
   bindings,
   rampRise,
   flight,
-  cappedForward,
-  landingDistance,
+  landing,
 } from './freestyle.js'
 import { targetSpeed } from './speed.js'
 import { clamp } from './geo.js'
@@ -121,8 +120,8 @@ export class Race {
       const y = (d) => c.at(d).y + (this.line?.height(d) ?? 0)
       // Keep a parabolic arc in world elevation between measured takeoff
       // and landing sites, including breakovers and concave runouts.
-      a.forward = cappedForward(a, this.speed, this.grade)
-      const land = landingDistance(a, this.d, this.speed, this.grade)
+      const { forward, distance: land } = landing(a, this.d, this.speed, this.grade)
+      a.forward = forward
       a.floorStart = y(this.d)
       a.floorEnd = y(land)
       a.distance = land - this.d

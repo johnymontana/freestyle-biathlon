@@ -164,8 +164,9 @@ export function flight(speed, ramp, preload, lift, remaining) {
   }
 }
 
-// A ground take-off's forward speed, capped to the slope's run.
-export const cappedForward = (a, speed, grade) => Math.min(a.forward, speed / Math.hypot(1, grade))
-
-// Where a ground take-off touches down with its forward speed capped to the slope's run.
-export const landingDistance = (a, d, speed, grade) => d + cappedForward(a, speed, grade) * a.duration
+// A ground take-off's landing on a slope: forward speed capped to the slope's run, and the
+// distance where it touches down. Pure; the caller assigns forward.
+export const landing = (a, d, speed, grade) => {
+  const forward = Math.min(a.forward, speed / Math.hypot(1, grade))
+  return { forward, distance: d + forward * a.duration }
+}
