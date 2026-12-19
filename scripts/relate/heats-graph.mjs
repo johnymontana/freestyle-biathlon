@@ -1,15 +1,37 @@
 // Loads a heats file (scripts/relate/heats.mjs) into a new RelateDb and returns the handle.
+import { stationAt } from '../../src/relate/lattice.js'
 import * as heats from '../../src/relate/statements/heats.js'
-import { run, script } from './engine.mjs'
+import { batches, buildDb } from './engine.mjs'
+import { HEATS_FORMAT } from './heat-runner.mjs'
 
-// km is a string in the heats file. `engine` is what loadEngine() resolves to; `data` is the parsed heats file.
+// The one place the keys of heats and runs are made.
+const heatKey = (h) => `${h.course}/${h.seed}`
+export const runKey = (h, rider) => `${heatKey(h)}/${rider}`
+
+// `engine` is what loadEngine() resolves to; `data` is the parsed heats file. Each event gets
+// its run key and its lattice station (stationAt). An event whose rider is not in its heat
+// throws, so no event drops out of the graph unseen.
 export function buildHeatGraph(engine, data) {
-  const db = new engine.RelateDb()
-  script(db, [heats.eventKindIndex, heats.heatCourseIndex, heats.runKeyIndex])
-  const keyed = data.heats.map((h) => ({ ...h, km: Number(h.km), key: `${h.course}/${h.seed}` }))
-  run(db, heats.loadHeats, { heats: keyed })
-  const events = keyed.flatMap((h) => h.events.map((e) => ({ ...e, run: `${h.key}/${e.rider}` })))
-  for (let i = 0; i < events.length; i += 2000)
-    run(db, heats.loadEvents, { events: events.slice(i, i + 2000) })
-  return db
+  if (data.format !== HEATS_FORMAT)
+    throw new Error(`heats file format ${data.format}, expected ${HEATS_FORMAT}: rerun pnpm relate:heats`)
+  const keyed = data.heats.map((h) => ({
+    ...h,
+    key: heatKey(h),
+    riders: h.riders.map((r) => ({ ...r, key: runKey(h, r.id) })),
+  }))
+  const events = keyed.flatMap((h) => {
+    const runs = new Set(h.riders.map((r) => r.id))
+    return h.events.map((e) => {
+      if (!runs.has(e.rider))
+        throw new Error(`${h.key}: event ${e.seq} names rider ${e.rider}, who has no run`)
+      return { ...e, run: runKey(h, e.rider), station: stationAt(e.d) }
+    })
+  })
+  return buildDb(engine, [
+    [heats.eventKindIndex],
+    [heats.heatCourseIndex],
+    [heats.runKeyIndex],
+    [heats.loadHeats, { heats: keyed }],
+    ...batches(heats.loadEvents, 'events', events, 2000),
+  ])
 }

@@ -1,6 +1,5 @@
 import { cruiseSpeed } from './speed.js'
-import { cover } from './terrain.js'
-const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
+import { clamp, cover, STEP } from './terrain.js'
 
 export const stompWindow = 0.4
 
@@ -42,9 +41,9 @@ export function glades(ranges, length, seed) {
   })
 }
 
-export function courseFeatures(course, random, species) {
-  const items = [],
-    visitors = [...species]
+// Gates, jumps and crystals. The course alone fixes them: no randomness and no wildlife.
+export function layoutFeatures(course) {
+  const items = []
   for (const g of course.glades) {
     const { i, side, at } = g
     const gate = (f, x, line = null) =>
@@ -91,6 +90,20 @@ export function courseFeatures(course, random, species) {
     ]) {
       items.push({ kind: 'gem', line: g, d: at(f), x: x * side })
     }
+    gate(0.85, 3.5 * side)
+    if (i === 2) {
+      gate(0.88, 0)
+      kicker(0.898, null, 0.994, true)
+    } else gate(0.928, -3.8 * side)
+  }
+  return items.sort((a, b) => a.d - b.d)
+}
+
+// The layout plus the wildlife, which draws from random and from the species list.
+export function courseFeatures(course, random, species) {
+  const items = layoutFeatures(course),
+    visitors = [...species]
+  for (const { i, at } of course.glades) {
     const visit = (d) => {
       if (!visitors.length) visitors.push(...species)
       const p = course.at(d)
@@ -121,11 +134,6 @@ export function courseFeatures(course, random, species) {
     if (course.difficulty > i + 3) visit(at(0.034 + random() * 0.017))
     if (course.difficulty > i) visit(at(0.395 + random() * 0.02))
     visit(at(0.792 + random() * 0.029))
-    gate(0.85, 3.5 * side)
-    if (i === 2) {
-      gate(0.88, 0)
-      kicker(0.898, null, 0.994, true)
-    } else gate(0.928, -3.8 * side)
   }
   return items.sort((a, b) => a.d - b.d)
 }
@@ -136,10 +144,30 @@ export function rampRise(item, d, x = 0) {
   const crown = item.natural ? 1 - ease((Math.abs(x) / item.width - 0.54) / 0.46) : 1
   return item.rise * f * f * crown
 }
-export function comboScore(a) {
-  const unique = new Set(a.rot.map((r) => r.type)).size
-  const total = a.rot.reduce((sum, r) => sum + moves[r.type].score, 0)
-  return Math.round(total * (1 + Math.max(0, unique - 1) * 0.5) * (a.stomp ? 1.5 : 1))
+// The score for a combination of move types, landed stomped or not.
+export function comboScore(types, stomp) {
+  const unique = new Set(types).size
+  const total = types.reduce((sum, type) => sum + moves[type].score, 0)
+  return Math.round(total * (1 + Math.max(0, unique - 1) * 0.5) * (stomp ? 1.5 : 1))
+}
+
+// The moves of seq that a rider pressing them one after another at air.t would get: a move
+// fits when it can end before the landing and no more than two wait behind the one under way.
+// Pure; Race.trick applies it to one move at a time.
+export function acceptTricks(air, seq) {
+  const last = air.rot.at(-1)
+  let busy = !!last && last.end > air.t
+  let queued = air.queue.length
+  let end = Math.max(air.t, last?.end ?? 0) + air.queue.reduce((n, type) => n + moves[type].duration, 0)
+  const accepted = []
+  for (const type of seq) {
+    if (!moves[type] || end + moves[type].duration > air.duration + 0.001 || queued >= 2) continue
+    accepted.push(type)
+    end += moves[type].duration
+    if (busy) queued++
+    else busy = true
+  }
+  return accepted
 }
 
 export function flight(speed, ramp, preload, lift, remaining) {
@@ -173,16 +201,12 @@ export const jumpLanding = (a, d, speed, grade) => {
 }
 
 // Where a jump taken at cruise speed on the take-off grade touches down, without and with a
-// preloaded take-off: [near, far] in d. onGlade is true for a jump on a forest glade.
-export function landingSpan(jump, grade, onGlade) {
+// preloaded take-off, padded by half a lattice station each side: [near, far] in d. onGlade is
+// true for a jump on a forest glade. The course lint and the groomed snow share it.
+export function landingWindow(jump, grade, onGlade) {
   const speed = cruiseSpeed(grade, onGlade)
   const land = (preload) =>
     jumpLanding(flight(speed, jump, preload, 0, jump.limit - jump.d), jump.d, speed, grade).distance
-  return [land(false), land(true)].sort((a, b) => a - b)
-}
-
-// landingSpan padded by pad each side; the lint and the snow share it.
-export function landingWindow(jump, grade, onGlade, pad) {
-  const [near, far] = landingSpan(jump, grade, onGlade)
-  return [near - pad, far + pad]
+  const [near, far] = [land(false), land(true)].sort((a, b) => a - b)
+  return [near - STEP / 2, far + STEP / 2]
 }

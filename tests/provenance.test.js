@@ -5,7 +5,8 @@ import { checkProvenance } from '../scripts/relate/provenance.mjs'
 import { gameAssets } from '../scripts/release.mjs'
 
 test('every shipped asset has a source, every third-party credit is in credits.txt and every source is used', async () => {
-  const { noSource, missingCredit, unused } = await checkProvenance()
+  const { noSource, missingCredit, unused, unknownSource } = await checkProvenance()
+  assert.deepEqual(unknownSource, [])
   assert.deepEqual(noSource, [])
   assert.deepEqual(missingCredit, [])
   assert.deepEqual(unused, [])
@@ -32,4 +33,14 @@ test('a source no shipped asset uses is named', async () => {
     assets: gameAssets.filter((path) => path !== 'audio/booth.mp3'),
   })
   assert.deepEqual(unused, [{ source: 'Kokoro-82M announcer voice' }])
+})
+
+test('a source name that matches no source is named', async () => {
+  const entries = JSON.parse(
+    readFileSync(new URL('../scripts/relate/provenance.json', import.meta.url), 'utf8'),
+  )
+  const entry = entries.assets.find((a) => a.sources.length)
+  entry.sources = [entry.sources[0] + ' (misspelt)', ...entry.sources.slice(1)]
+  const { unknownSource } = await checkProvenance({ entries })
+  assert.deepEqual(unknownSource, [{ source: entry.sources[0] }])
 })

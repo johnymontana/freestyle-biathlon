@@ -13,9 +13,11 @@ export function sample(fn, n, warm) {
   return out
 }
 
+// The p quantile (0 to 1) of an ascending array: the entry at floor(p * length), capped at the last.
+export const quantile = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]
+
 // Median, 95th percentile and worst case of samples in ms.
 export function sampleStats(samples) {
   const s = Float64Array.from(samples).sort()
-  const at = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))]
-  return { median: at(0.5), p95: at(0.95), worst: s[s.length - 1] }
+  return { median: quantile(s, 0.5), p95: quantile(s, 0.95), worst: s[s.length - 1] }
 }

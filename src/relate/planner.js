@@ -1,6 +1,6 @@
 import { PROFILES } from './lattice.js'
 
-// Cheapest lines over a course lattice (src/lattice.js). Edges only go forward one
+// Cheapest lines over a course lattice (src/relate/lattice.js). Edges only go forward one
 // station, so one pass in station order gives exact shortest paths, no priority queue.
 
 // Typed adjacency, built once per course. Cells are visited in station order; each
@@ -17,7 +17,7 @@ export function prepare(lattice) {
   for (let s = 0; s < stations; s++) first[s + 1] += first[s]
 
   const start = new Int32Array(n + 1) // start[u]: where cell u's out-edges start in the arrays
-  for (const e of edges) start[e[0] + 1]++
+  for (const e of edges) start[e.from + 1]++
   for (let u = 0; u < n; u++) start[u + 1] += start[u]
   const fill = start.slice(0, n)
   const m = edges.length
@@ -34,9 +34,9 @@ export function prepare(lattice) {
     pred: new Int32Array(n),
   }
   for (const e of edges) {
-    const k = fill[e[0]]++
-    g.to[k] = e[1]
-    PROFILES.forEach((_, j) => (g.costs[j][k] = e[2 + j]))
+    const k = fill[e.from]++
+    g.to[k] = e.to
+    PROFILES.forEach((name, j) => (g.costs[j][k] = e[name]))
   }
   return g
 }

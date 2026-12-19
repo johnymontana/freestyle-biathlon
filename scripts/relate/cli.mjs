@@ -5,7 +5,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const MIN_VERSION = [1, 6]
+const MIN_VERSION = [1, 6, 0]
+
+// Whether version `v` ([major, minor, patch]) is `min` or later.
+export const atLeast = (v, min) => {
+  const i = v.findIndex((n, j) => n !== min[j])
+  return i < 0 || v[i] > min[i]
+}
 
 const relate = (args, input) => execFileSync('relate', args, { input, stdio: ['pipe', 'ignore', 'inherit'] })
 
@@ -13,8 +19,7 @@ const relate = (args, input) => execFileSync('relate', args, { input, stdio: ['p
 export function cliVersion() {
   const out = spawnSync('relate', ['--version'], { encoding: 'utf8' })
   const version = /v(\d+)\.(\d+)\.(\d+)/.exec(out.stdout ?? '')
-  const [major, minor] = version ? version.slice(1).map(Number) : []
-  if (!version || major < MIN_VERSION[0] || (major === MIN_VERSION[0] && minor < MIN_VERSION[1])) {
+  if (!version || !atLeast(version.slice(1).map(Number), MIN_VERSION)) {
     throw new Error(
       `the relate CLI ${MIN_VERSION.join('.')} or later is needed on PATH ` +
         `(${version ? 'found ' + version[0] : 'not found'}). Install it from https://github.com/relatedb/relate.`,
