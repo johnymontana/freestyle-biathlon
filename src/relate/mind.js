@@ -3,6 +3,7 @@
 // in; no mind reads the course graph or another mind. Every call goes through the engine from
 // src/relate/engine.js and resolves to null once the engine has failed.
 import { randomFrom } from '../botany.js'
+import { STEP } from '../terrain.js'
 import { lineSteps } from '../lines.js'
 import { openSeeded } from './seed.js'
 import * as catalog from './statements/mind.js'
@@ -47,7 +48,8 @@ export function scoutBeliefs(lattice, steps, { persona, scouting, seed }) {
   const firm = 0.6 + 0.4 * clamp01(persona.skill)
   const run = lattice.meta.run
   const beliefs = []
-  const add = (cell, kind, conf) =>
+  const add = (cell, kind, conf) => {
+    if (!BELIEF_KINDS.includes(kind)) throw new Error(`unknown belief kind ${kind}`)
     beliefs.push({
       key: beliefKey(kind, cell.key),
       spot: cell.key,
@@ -59,6 +61,7 @@ export function scoutBeliefs(lattice, steps, { persona, scouting, seed }) {
       t: 0,
       source: 'scouted',
     })
+  }
   for (const cell of lattice.cells)
     for (const { kind, min, recall } of HAZARDS)
       if (cell[kind] > min && random() < scouting * recall) add(cell, kind, cell[kind])
@@ -78,10 +81,14 @@ export function scoutBeliefs(lattice, steps, { persona, scouting, seed }) {
 // baked lines from loadLines; `rivals` is [{id, name, respect?, grudge?}].
 export function seedSteps(persona, { lattice, lines, rivals = [], scouting = scoutingFor(persona), seed }) {
   if (!Number.isInteger(seed)) throw new Error("a mind needs the rider's integer seed")
+  // The hash itself is async, so the lines are checked against what seeding reads from the lattice.
   if (lines.run !== lattice.meta.run || lines.latticeHash == null)
     throw new Error(`baked lines for run ${lines.run} do not fit run ${lattice.meta.run}`)
   const profile = profileOf(persona)
-  if (!lines.lines[profile]) throw new Error(`no baked ${profile} line`)
+  const line = lines.lines[profile]
+  if (!line) throw new Error(`no baked ${profile} line`)
+  if (lines.step !== STEP || line.lane.length !== lattice.meta.stations)
+    throw new Error(`baked lines for run ${lines.run} are stale: rebake them (pnpm relate:bake)`)
   const steps = lineSteps(lattice, lines, profile)
   const { id, name, skill, risk, aggression, accuracy, flair } = persona
   return [
@@ -136,6 +143,8 @@ export async function resent(engine, mind, rivalId, amount) {
   return rows && true
 }
 
-export function freeMind(engine, mind) {
+// Frees the mind's relate. A null mind, from an engine that had failed, frees nothing.
+export async function freeMind(engine, mind) {
+  if (!mind) return null
   return engine.free(mind.handle)
 }

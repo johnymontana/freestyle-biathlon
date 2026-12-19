@@ -349,4 +349,15 @@ test('seeding refuses lines from another course, a missing line or a missing see
   assert.throws(() => seedSteps(p, { ...options(p), lines: logan }), /do not fit run 13/)
   assert.throws(() => seedSteps({ ...p, line: 'reckless' }, options(p)), /no baked reckless line/)
   assert.throws(() => seedSteps(p, { ...options(p), seed: undefined }), /integer seed/)
+  // Same run and a hash, but built from a lattice with fewer stations or another step.
+  const short = {
+    ...lines,
+    lines: { ...lines.lines, fast: { ...lines.lines.fast, lane: lines.lines.fast.lane.slice(1) } },
+  }
+  assert.throws(() => seedSteps({ ...p, line: 'fast' }, { ...options(p), lines: short }), /stale/)
+  assert.throws(() => seedSteps(p, { ...options(p), lines: { ...lines, step: lines.step + 1 } }), /stale/)
+})
+
+test('freeing a null mind frees nothing', async () => {
+  assert.equal(await freeMind(engine, null), null)
 })
