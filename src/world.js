@@ -65,6 +65,29 @@ function flagMap(text, bg = '#0c2240', fg = '#ddff31') {
       }
   })
 }
+// The course-edge markers, every one drawn by three instanced meshes: pole, flag and banner.
+function edgeMarkers(parent, markers, poleMat, flagMat, flag) {
+  const part = (geo, mat, list, local, shadows) => {
+    if (!list.length) return
+    const m = new T.InstancedMesh(geo, mat, list.length)
+    const matrix = new T.Matrix4()
+    list.forEach((marker, i) => m.setMatrixAt(i, matrix.multiplyMatrices(marker.matrix, local(marker))))
+    m.castShadow = shadows
+    m.receiveShadow = true
+    m.computeBoundingSphere()
+    parent.add(m)
+  }
+  const at = (y) => () => new T.Matrix4().makeTranslation(0, y, 0)
+  part(new T.BoxGeometry(0.069, 1.45, 0.069), poleMat, markers, at(0.67), true)
+  part(new T.BoxGeometry(0.094, 0.45, 0.094), flagMat, markers, at(1.27), true)
+  part(
+    new T.PlaneGeometry(3.6, 0.66),
+    new T.MeshBasicMaterial({ map: flag, side: T.DoubleSide }),
+    markers.filter((marker) => marker.banner),
+    (marker) => new T.Matrix4().makeRotationZ((marker.banner * Math.PI) / 2).setPosition(0, 2.06, 0),
+    false,
+  )
+}
 function plane(g, map, x, y, z, w, h) {
   const m = mesh(g, new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map, side: T.DoubleSide }), x, y, z)
   m.castShadow = false
@@ -209,6 +232,9 @@ function slope(scene, course, rand, textures, assets, raceObjects, items, climbs
         86,
         94,
       ]
+  // Rocks set the scale of local, so the markers are placed with an object of their own.
+  const markers = [],
+    anchor = new T.Object3D()
   for (let start = -80; start <= course.length + 160; start += 100) {
     const vertices = [],
       canopy = [],
@@ -271,14 +297,10 @@ function slope(scene, course, rand, textures, assets, raceObjects, items, climbs
       if (!backcountry && d % (course.snow ? 48 : 24) === 0 && d < course.length)
         for (const s of [-1, 1]) {
           if (forestGap(course, s * 10.65, d) < 9) continue
-          const g = group(raceObjects, p, s * 10.65)
+          const g = locate(anchor, p, s * 10.65)
           g.position.y += course.snow?.sample(d, s * 10.65).height ?? 0
-          block(g, poleMat, 0, 0.67, 0, 0.069, 1.45, 0.069)
-          block(g, flagMat, 0, 1.27, 0, 0.094, 0.45, 0.094)
-          if (d % 72 === 0) {
-            const m = plane(g, flag, 0, 2.06, 0, 3.6, 0.66)
-            m.rotation.z = (s * Math.PI) / 2
-          }
+          g.updateMatrix()
+          markers.push({ matrix: g.matrix.clone(), banner: d % 72 === 0 ? s : 0 })
         }
     }
     const geo = new T.BufferGeometry()
@@ -362,6 +384,7 @@ function slope(scene, course, rand, textures, assets, raceObjects, items, climbs
       g.setDrawRange(close ? 0 : n, close ? n : g.index.count - n)
     }
   }
+  edgeMarkers(raceObjects, markers, poleMat, flagMat, flag)
   const woodland = forest(scene, course, textures, contact, ground, climbs, {
     canopy: assets.layers.canopy,
     distantGround(x, z) {
