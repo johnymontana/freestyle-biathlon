@@ -16,7 +16,15 @@ const onSnow = (race) => race.phase === 'ski'
 export function qualityObserver() {
   let seen = 0
   let leader = null
-  const counts = { passesOnSnow: 0, closePasses: 0, leadChanges: 0, falls: 0, rangePasses: 0 }
+  const counts = {
+    passesOnSnow: 0,
+    closePasses: 0,
+    leadChanges: 0,
+    falls: 0,
+    rangePasses: 0,
+    range1Passes: 0,
+    range2Passes: 0,
+  }
   // Per rider: ticks on snow, and ticks on snow with another rider within packReach.
   const ski = new Map()
   const near = new Map()
@@ -32,7 +40,14 @@ export function qualityObserver() {
       if (onSnow(a) && onSnow(b)) {
         counts.passesOnSnow++
         if (Math.abs(a.lateral - b.lateral) < closeAcross) counts.closePasses++
-      } else counts.rangePasses++
+      } else {
+        counts.rangePasses++
+        // Which range (#149): the one the rider off the snow is at or has just left.
+        const at = onSnow(a) ? b : a
+        const range = at.phase === 'range' ? at.next : at.next - 1
+        if (range === 0) counts.range1Passes++
+        if (range === 1) counts.range2Passes++
+      }
     }
     // The leader is the rider clear of everyone else by leadMargin; a tie leaves it unchanged.
     const [top, second] = heat.standings()

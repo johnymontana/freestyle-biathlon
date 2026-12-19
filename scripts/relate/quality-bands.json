@@ -8,7 +8,9 @@
     "firstToLast": { "max": 15, "source": "#154" },
     "within30": { "min": 0.6, "source": "#153" },
     "falls": { "source": "#148" },
-    "rangeShare": { "min": 0.15, "max": 0.3, "source": "#149" }
+    "rangeShare": { "min": 0.15, "max": 0.3, "source": "#149" },
+    "range1Share": { "source": "#149" },
+    "range2Share": { "source": "#149" }
   },
   "player": {
     "novice": { "winRate": { "max": 0.15, "source": "#153" } },

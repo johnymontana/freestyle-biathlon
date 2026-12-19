@@ -61,6 +61,8 @@ const measured = (h) => ({
   within30: 0.4 * (h + 1),
   falls: 3 * h,
   rangePasses: h + 1,
+  range1Passes: h + 1,
+  range2Passes: 0,
   unfinished: h,
 })
 const heat = (course, km, h, extra) => ({
@@ -182,6 +184,8 @@ test('race quality averages each measure per course and field size', () => {
         within30: 0.6,
         falls: 1.5,
         rangeShare: 0.333,
+        range1Share: 0.333,
+        range2Share: 0,
         unfinished: 1,
       },
       {
@@ -196,6 +200,8 @@ test('race quality averages each measure per course and field size', () => {
         within30: 0.8,
         falls: 3,
         rangeShare: 0.333,
+        range1Share: 0.333,
+        range2Share: 0,
         unfinished: 1,
       },
     ])
@@ -301,7 +307,7 @@ test('the observer counts each race-quality measure on a scripted heat', () => {
     // c passes a while a shoots: a pass across the range, and a fall. c leads clear: second change.
     {
       t: 10,
-      at: { a: { d: 22, phase: 'range' }, b: ski(21), c: ski(25) },
+      at: { a: { d: 22, phase: 'range', next: 0 }, b: ski(21), c: ski(25) },
       events: [
         { kind: 'overtake', rider: 'c', passed: 'a' },
         { kind: 'fall', rider: 'b' },
@@ -319,6 +325,8 @@ test('the observer counts each race-quality measure on a scripted heat', () => {
     leadChanges: 3,
     falls: 1,
     rangePasses: 1,
+    range1Passes: 1,
+    range2Passes: 0,
     unfinished: 0,
     firstToSecond: 2,
     firstToLast: 10,
