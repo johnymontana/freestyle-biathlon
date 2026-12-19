@@ -80,14 +80,16 @@ export const loadGlades = statement(
   null,
 )
 
-// Links each feature to the nearest cell on its line at its station.
+// Links each feature to the nearest cell on its line at its station, chosen by reduce
+// rather than by row order before collect, which Cypher does not promise to keep.
 // The station rounding mirrors stationAt in src/relate/lattice.js.
 export const linkFeatures = statement(
   'linkFeatures',
   `MATCH (f:Feature)
    MATCH (c:Cell) WHERE c.station = toInteger(round(f.d / toFloat($step))) AND c.line = f.line
-   WITH f, c ORDER BY abs(c.x - f.ax)
-   WITH f, head(collect(c)) AS c
+   WITH f, collect(c) AS cells
+   WITH f, reduce(best = head(cells), c IN cells |
+     CASE WHEN abs(c.x - f.ax) < abs(best.x - f.ax) THEN c ELSE best END) AS c
    CREATE (f)-[:ON]->(c)`,
   'write',
   null,
