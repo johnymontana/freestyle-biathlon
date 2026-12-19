@@ -112,7 +112,8 @@ export class Heat {
     return this.riders.every((r) => r.race.phase === 'done')
   }
   heard(rider, msg, sound) {
-    this.log(rider, sound ?? 'score', msg)
+    // A fall carries its cause (#148).
+    this.log(rider, sound ?? 'score', msg, sound === 'fall' ? { cause: rider.race.down.cause } : undefined)
     if (rider === this.player) this.notify(msg, sound)
   }
   log(rider, kind, msg, extra) {

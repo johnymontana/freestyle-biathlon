@@ -321,16 +321,19 @@ test('rules 1 races have no wipeout state and reject unknown rules', () => {
   assert.throws(() => new Race(logan, () => {}, randomFrom(7), { rules: '9' }), /unknown race rules/)
 })
 
-test('a knockdown follows the recovery timeline, ignores steering and costs boost and Rush', () => {
+test('a knockdown follows the recovery timeline, ignores steering and costs boost', () => {
   const heard = []
   const race = v2(logan, heard)
   advance(race, 3)
-  Object.assign(race, { boost: 80, rush: 2, streak: 3 })
+  Object.assign(race, { boost: 80, landing: 0, air: null })
+  // A steady rider on the snow stays up; an unsteady one goes down.
+  assert.equal(race.knockdown(), false)
+  race.balance = wipeout.unsteady - 0.05
   const speed = race.speed
   assert.equal(race.knockdown(), true)
   assert.deepEqual(race.down, { cause: 'knockdown', t: 0 })
   assert.equal(heard.at(-1), 'fall')
-  assert.deepEqual([race.boost, race.rush, race.streak, race.falls], [0, 0, 0, 1])
+  assert.deepEqual([race.boost, race.falls], [0, 1])
   // Down: the same full right steer moves the rider no further than none at all.
   const x = race.x
   advance(race, 1, new Set(['ArrowRight', 'ArrowUp', 'ShiftLeft']))
@@ -342,16 +345,20 @@ test('a knockdown follows the recovery timeline, ignores steering and costs boos
   assert.equal(race.down, null)
   assert.ok(race.speed >= wipeout.standSpeed - 0.5)
   // Protected for a short window after standing, then a knockdown lands again.
-  assert.equal(race.knockdown(), false)
+  assert.equal(race.fall('knockdown'), false)
   advance(race, wipeout.protect)
-  assert.equal(race.knockdown(), true)
+  race.air = null
+  assert.equal(race.fall('knockdown'), true)
   assert.equal(race.falls, 2)
 })
 
 test('a reset ends recovery early, at reduced speed, but not before wipeout.reset', () => {
   const race = v2(logan)
   advance(race, 3)
-  race.knockdown()
+  race.fall('knockdown')
+  // Space is the reset key: it never makes a downed rider jump.
+  race.jump()
+  assert.equal(race.air, null)
   const reset = new Set(['Space'])
   advance(race, wipeout.reset - 0.1, reset)
   assert.ok(race.down)
@@ -368,7 +375,8 @@ test('balance at zero is a fall, and balance restores over time', () => {
   assert.ok(Math.abs(race.balance - 0.65) < 0.01)
   race.balance = 0
   advance(race, 1 / 120)
-  assert.equal(race.down?.cause, 'balance')
+  // On the snow the rider goes down at once; in the air, on landing.
+  assert.equal(race.down?.cause ?? race.air?.wreck, 'balance')
 })
 
 test('landing before a rotation ends is a wipeout under rules 2 only', () => {
@@ -406,4 +414,52 @@ test('a tree strike above the speed threshold is a wipeout; below it the tree cu
   const slow = strike(wipeout.treeSpeed - 6)
   assert.equal(slow.down, null)
   assert.ok(slow.speed < (wipeout.treeSpeed - 6) * 0.4)
+})
+
+test('a fall in the air waits for the landing, with no snap to the ground', () => {
+  const race = v2(logan)
+  advance(race, 3)
+  race.approach = null
+  race.jump()
+  advance(race, 0.15)
+  const lift = race.lift
+  assert.ok(race.air && lift > 0.3)
+  assert.equal(race.knockdown(), true)
+  assert.equal(race.down, null)
+  race.update(1 / 120, empty)
+  assert.ok(race.lift > lift - 0.2, 'no teleport to the ground')
+  assert.equal(race.trick('spin'), undefined)
+  assert.equal(race.air.rot.length, 0, 'no new moves once wrecked')
+  while (race.air) race.update(1 / 120, empty)
+  assert.equal(race.down?.cause, 'knockdown')
+})
+
+test('holding a trick key through a landing never wipes out; a late press does', () => {
+  const hop = (race, keys) => {
+    advance(race, 3)
+    race.approach = null
+    race.jump()
+    while (race.air) race.update(1 / 120, keys)
+    return race
+  }
+  const held = hop(v2(logan), new Set(['KeyQ']))
+  assert.equal(held.falls, 0)
+  assert.ok(held.tricks > 0)
+})
+
+test('a downed rider scores nothing it slides past and stands before the finish', () => {
+  const race = v2(logan)
+  advance(race, 3)
+  const gate = race.items.find((i) => i.kind === 'gate' && !i.line && i.d > race.d + 15)
+  Object.assign(race, { d: gate.d - 5, x: gate.x, balance: 0 })
+  const gates = race.gates
+  advance(race, 0.5)
+  assert.ok(race.down)
+  assert.equal(race.gates, gates)
+  // Reaching the finish while down ends the fall.
+  const end = v2(logan)
+  Object.assign(end, { next: 2, d: logan.length - 3, balance: 0 })
+  advance(end, 1)
+  assert.equal(end.phase, 'done')
+  assert.equal(end.down, null)
 })

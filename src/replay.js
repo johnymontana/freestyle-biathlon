@@ -79,6 +79,8 @@ function readActors(a, b, f) {
 export class ReplayTape {
   constructor(race) {
     this.course = race.course
+    // The rules version the race ran under (ADR 0036); playback reads only the recorded state.
+    this.rules = race.rules
     this.actors = [
       ...race.items.filter((i) => i.kind === 'animal').flatMap((i) => i.pack ?? [i]),
       ...race.flybys,

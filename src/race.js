@@ -40,6 +40,7 @@ export const wipeout = {
   treeSpeed: 18,
   decay: 1.8,
   balanceRate: 0.25,
+  unsteady: 0.35,
 }
 
 export class Race {
@@ -113,19 +114,27 @@ export class Race {
     return since(this.rules, 2)
   }
   // Knocks the rider down (#148): cause is 'tree', 'landing', 'knockdown' or 'balance'.
-  // Returns whether the rider fell. Boost, Rush and the gate streak are lost.
+  // Returns whether the rider will fall. In the air the arc finishes first and the rider goes
+  // down on landing. Down costs the boost and the combo in the air; #155 decides Rush.
   fall(cause) {
     if (!this.wipeouts || this.phase !== 'ski' || this.down || this.protect > 0) return false
+    if (this.air) {
+      this.air.wreck ??= cause
+      return true
+    }
     this.down = { cause, t: 0 }
     this.falls++
-    this.air = this.approach = this.ramp = this.lipTrick = null
+    this.approach = this.ramp = this.lipTrick = null
     this.launchReady = this.boosting = false
-    this.lift = this.boost = this.rush = this.streak = 0
+    this.lift = this.boost = 0
     this.notify('Wipeout', 'fall')
     return true
   }
-  // A knockdown from another rider (#147) lands only when the rider is airborne or unsteady.
+  // A knockdown from another rider (#147) lands only when the rider is airborne, just landed
+  // or unsteady (balance under wipeout.unsteady). Returns whether the rider will fall.
   knockdown() {
+    if (!this.wipeouts) return false
+    if (!this.air && this.landing <= 0 && this.balance >= wipeout.unsteady) return false
     return this.fall('knockdown')
   }
   // Speed decays and steering is ignored while down. Standing up takes the full recovery,
@@ -160,7 +169,7 @@ export class Race {
     this.notify(msg + (n ? '  +' + n : ''), sound)
   }
   jump(ramp = null) {
-    if (this.phase !== 'ski') return
+    if (this.phase !== 'ski' || this.down) return
     if (this.air) {
       const a = this.air
       if (!a.attempt && a.rot.length) {
@@ -201,8 +210,10 @@ export class Race {
     if (this.lipTrick) this.trick(this.lipTrick)
     this.lipTrick = null
   }
-  trick(type) {
-    if (!moves[type]) return
+  // Starts or queues a move. Under rules 2 an explicit press may start a move that cannot finish
+  // before landing (overrun), which ends in a wipeout; a held key never does.
+  trick(type, overrun = true) {
+    if (!moves[type] || this.down || this.air?.wreck) return
     const a = this.air
     if (!a) {
       if (this.approach) this.lipTrick = type
@@ -212,7 +223,7 @@ export class Race {
     const remaining = Math.max(0, (last?.end ?? 0) - a.t) + a.queue.reduce((n, k) => n + moves[k].duration, 0)
     // Rules 1 refuses a move that cannot finish before landing. Rules 2 lets it start, and
     // landing before it ends is a wipeout.
-    const end = a.t + remaining + (this.wipeouts ? 0 : moves[type].duration)
+    const end = a.t + remaining + (this.wipeouts && overrun ? 0 : moves[type].duration)
     if (end > a.duration + 0.001 || a.queue.length >= 2) return
     if (last && last.end > a.t) a.queue.push(type)
     else this.startMove(type)
@@ -239,7 +250,7 @@ export class Race {
       else
         for (const [key, type] of Object.entries(bindings)) {
           if (keys.has(key)) {
-            this.trick(type)
+            this.trick(type, false)
             break
           }
         }
@@ -262,10 +273,8 @@ export class Race {
     }
     this.landing = 1
     this.air = null
-    if (this.wipeouts && a.rot.at(-1)?.end > a.t + 0.001) {
-      this.fall('landing')
-      return
-    }
+    const wreck = a.wreck ?? (this.wipeouts && a.rot.at(-1)?.end > a.t + 0.001 ? 'landing' : null)
+    if (wreck && this.fall(wreck)) return
     const n = a.rot.length
     if (n) {
       this.tricks += n
@@ -288,7 +297,10 @@ export class Race {
     this.phase = 'range'
     this.speed = this.x = this.v = this.rush = this.boostFlash = 0
     this.air = this.line = null
-    if (this.wipeouts) this.down = null
+    if (this.wipeouts) {
+      this.down = null
+      this.protect = 0
+    }
     this.boosting = false
     this.targets = [false, false, false, false, false]
     this.impacts = []
@@ -363,7 +375,6 @@ export class Race {
         steer = 0
       }
     }
-    const fallen = !!this.down
     const dir =
       Number(held(keys, 'ArrowRight', 'KeyD')) - Number(held(keys, 'ArrowLeft', 'KeyA')) ||
       clamp(steer, -1, 1)
@@ -374,7 +385,7 @@ export class Race {
     this.rush = Math.max(0, this.rush - dt)
     const free = this.rush > 0
     const boosting =
-      !brake && !this.air && (free || (this.boost > 0 && held(keys, 'ShiftLeft', 'ShiftRight')))
+      !brake && !this.air && !this.down && (free || (this.boost > 0 && held(keys, 'ShiftLeft', 'ShiftRight')))
     if (boosting && !this.boosting) this.notify('', 'boost')
     this.boosting = boosting
     for (const bird of this.flybys) soar(bird, this, dt)
@@ -405,8 +416,8 @@ export class Race {
     const target = clamp(this.turn + this.bend, -1, 1)
     stepSpring(this.weight, target, 4.1, 0.72, dt)
     const previousX = this.lateral
-    if (fallen) {
-      // updateDown owns speed and drift while the rider is down.
+    if (this.down) {
+      // updateDown owns speed and drift while the rider is down; snow contact holds its last state.
     } else if (this.contact) ride(this, dt, dir, brake, tuck)
     else {
       if (!this.air)
@@ -450,7 +461,7 @@ export class Race {
         item.kind === 'jump' &&
         item.line === this.line &&
         !this.air &&
-        !fallen &&
+        !this.down &&
         !item.done &&
         ahead >= 0 &&
         ahead <= item.length + Math.max(15, this.speed * 0.91) &&
@@ -486,7 +497,7 @@ export class Race {
     // Rules 2: a strike above treeSpeed is a wipeout; below it the tree still cuts speed to 35%.
     if (this.wipeouts && this.treeHits > struck && before > wipeout.treeSpeed) this.fall('tree')
     if (this.ramp) this.lift = rampRise(this.ramp, this.d, this.x)
-    if (prior < glade.enter && this.d >= glade.enter && this.x * glade.side >= 4.7) {
+    if (prior < glade.enter && this.d >= glade.enter && this.x * glade.side >= 4.7 && !this.down) {
       this.line = glade
       this.x -= glade.offset(this.d)
       this.v *= 0.32
@@ -507,6 +518,8 @@ export class Race {
       if (item.done || this.d < item.d) continue
       item.done = true
       if ((item.line ?? null) !== this.line) continue
+      // A rider who is down slides past gates, crystals, jumps and wildlife without scoring.
+      if (this.down) continue
       const delta = Math.abs(this.x - item.x)
       if (item.kind === 'gem') {
         if (delta < 2.45 && this.lift < 2.6) {
@@ -528,7 +541,7 @@ export class Race {
           this.notify('Gate missed', 'miss')
         }
       } else if (item.kind === 'jump') {
-        if (delta <= item.width * (item.natural ? 0.91 : 1) && !this.air && !fallen) {
+        if (delta <= item.width * (item.natural ? 0.91 : 1) && !this.air && !this.down) {
           this.lift = rampRise(item, this.d, this.x)
           this.jump(item)
         }
@@ -541,6 +554,7 @@ export class Race {
       if (this.next < 2) this.enterRange()
       else {
         this.phase = 'done'
+        if (this.wipeouts) this.down = null
         this.bonus = Math.max(0, Math.round((this.course.length / 14 + 35 - this.elapsed) * 45))
         this.score += this.bonus
         this.notify('Finish', 'finish')

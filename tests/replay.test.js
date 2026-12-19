@@ -174,6 +174,8 @@ test('seeking across a rules 2 wipeout reproduces the same pose inputs', () => {
     r.update(step, keys, Math.sin(k / 50))
     tape.record(r, step, env)
     if (r.phase === 'ski' && fellAt === null && r.elapsed > 2) {
+      r.balance = 0
+      r.air = null
       r.knockdown()
       fellAt = tape.duration
     }
