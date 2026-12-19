@@ -36,6 +36,7 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0026](ADR/0026.md) | Simulation | Raise the cruise ceiling and add a hands-off autopilot to the approach hover |
 | [0027](ADR/0027.md) | Distribution | Adopt Relate in stages behind one gateway |
 | [0028](ADR/0028.md) | Distribution | Ship baked lines and read-only course packs keyed by the lattice hash |
+| [0029](ADR/0029.md) | Simulation | Keep rider minds and each heat's events in small relates of their own |
 | [0030](ADR/0030.md) | Simulation | Resolve rider interaction in the heat after each rider's race step |
 | [0031](ADR/0031.md) | Animation | Keep the cast in a vault and dress every rider from one skier model |
 | [0032](ADR/0032.md) | Rendering | Give each graphics profile a rider budget with lower detail levels for rivals |
