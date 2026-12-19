@@ -49,6 +49,15 @@ function placeRivals(world, views, riders, lead, options, phases) {
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 
+// Calibration samples taken in each heat's measured frames.
+const UNITS = 5
+
+function unitSample() {
+  const start = performance.now()
+  calibrate()
+  return performance.now() - start
+}
+
 function glInfo(renderer) {
   const gl = renderer.getContext()
   const debug = gl.getExtension('WEBGL_debug_renderer_info')
@@ -70,6 +79,11 @@ async function drawHeat(world, options, seed, overlay, frame) {
   const frames = { interval: [], work: [] }
   const times = Object.fromEntries(phaseNames.map((name) => [name, []]))
   const counts = []
+  // The calibration unit is sampled between measured frames, while the GPU process still
+  // draws the last one, so it shares the phases' contention for the CPU. Taken with the page
+  // idle, it ran 2-4 times faster than the phases on a two-core CI runner with software WebGL.
+  const units = []
+  const every = Math.max(1, Math.floor((total - options.warmup) / UNITS))
   let clock = 0,
     last = null
   for (let i = 0; i < total; i++) {
@@ -88,12 +102,13 @@ async function drawHeat(world, options, seed, overlay, frame) {
       for (const name of phaseNames) times[name].push(spent[name])
       counts.push(drawn)
       overlay?.(ts, spent, drawn)
+      if ((i - options.warmup) % every === 0 && units.length < UNITS) units.push(unitSample())
     }
     last = ts
   }
   world.phases = null
   world.renderer.info.autoReset = true
-  return { frames, times, counts, lead }
+  return { frames, times, counts, lead, units }
 }
 
 // What the page holds after a heat, for the soak: the JS heap after a collection where the
@@ -109,12 +124,6 @@ async function holdings(world) {
 // Draws options.heats heats, each with the next seed, and reports the first. overlay(ts,
 // phases, counts) is called after each measured frame when the page shows the monitor.
 export async function runBench(world, options, { overlay = null, frame = nextFrame } = {}) {
-  // A fixed JS workload, so CPU phases compare across machines as in scripts/perf.mjs.
-  const units = Array.from({ length: 5 }, () => {
-    const start = performance.now()
-    calibrate()
-    return performance.now() - start
-  })
   const soak = []
   let first = null
   for (let h = 0; h < options.heats; h++) {
@@ -122,7 +131,8 @@ export async function runBench(world, options, { overlay = null, frame = nextFra
     first ??= result
     soak.push(await holdings(world))
   }
-  const { frames, times, counts, lead } = first
+  // A fixed JS workload, so CPU phases compare across machines as in scripts/perf.mjs.
+  const { frames, times, counts, lead, units } = first
   const median = (key) => summarise(counts.map((c) => c[key])).median
   const { width, height } = world.renderer.domElement
   return {
