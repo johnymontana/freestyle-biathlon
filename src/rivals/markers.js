@@ -5,6 +5,11 @@ import * as T from 'three'
 // rivals sit where the player would at the same race state.
 const HIDE_BEYOND = 400
 
+// In a range every rider stands on the same spot until #149 gives them lanes, so a rival there
+// would sit on the player's camera.
+export const onViewer = (r, viewer) =>
+  Math.abs(r.d - viewer.d) < 4 && Math.abs(r.lateral - viewer.lateral) < 1.5
+
 function nameTag(name, colour) {
   const canvas = document.createElement('canvas')
   canvas.width = 256
@@ -41,19 +46,18 @@ export function rivalMarkers(parent, riders, place) {
     mesh.castShadow = true
     g.add(mesh, nameTag(rider.name, rider.persona.colour))
     parent.add(g)
-    return { rider, g }
+    return { rider, g, mesh }
   })
   return {
-    // Places every marker from its rider's live race; hides riders far from the viewer.
-    update(viewer, visible = true) {
-      for (const { rider, g } of views) {
+    // Places every marker from its rider's live race; hides riders far from the viewer. body
+    // says whether a rider's capsule shows; its name tag shows either way.
+    update(viewer, visible = true, body = () => true) {
+      for (const { rider, g, mesh } of views) {
         const r = rider.race
-        const along = Math.abs(r.d - viewer.d)
-        // In a range every rider stands on the same spot until #149 gives them lanes, so a
-        // rival there would sit on the player's camera.
-        const onTop = along < 4 && Math.abs(r.lateral - viewer.lateral) < 1.5
-        g.visible = visible && along <= HIDE_BEYOND && !onTop
-        if (g.visible) place(g, r)
+        g.visible = visible && Math.abs(r.d - viewer.d) <= HIDE_BEYOND && !onViewer(r, viewer)
+        if (!g.visible) continue
+        place(g, r)
+        mesh.visible = body(rider)
       }
     },
     dispose() {
