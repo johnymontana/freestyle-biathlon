@@ -17,6 +17,7 @@
     </select>
     <input type="range" aria-label="Pose progress" min="0" max="100" value="76" />
     <button id="reset">Reset view</button>
+    <label><input type="checkbox" id="levels" /> Levels side by side</label>
   </footer>
   <script type="module">
     import '@fontsource/anton/latin-400.css'
@@ -25,7 +26,8 @@
     import { natureLoader } from '../src/nature.js'
     import skierUrl from '../src/assets/models/skier.glb?url'
     import divide from '../src/assets/art/divide.webp'
-    import { skier } from '../src/rider.js'
+    import { skier, levels } from '../src/rider.js'
+    import { skierCopy } from '../src/scene-assets.js'
     import { moves, flight } from '../src/freestyle.js'
 
     const canvas = document.querySelector('canvas')
@@ -46,12 +48,25 @@
       natureLoader().loadAsync(skierUrl),
     ])
     sky.colorSpace = T.SRGBColorSpace
-    const player = skier(sky, model.scene)
+    // The full skier in the middle, the lower levels to its right, all in the same pose.
+    const riders = levels.map((_, level) => skier(sky, skierCopy(model.scene), level))
+    const player = riders[0]
+    riders.forEach((rider, level) => (rider.root.position.x = -1.5 * level))
     const key = new T.DirectionalLight(0xfff2dd, 2.2)
     key.position.set(2, 4, -2)
     const rim = new T.DirectionalLight(0xc1e2ff, 1.75)
     rim.position.set(-2, 2, 3)
-    scene.add(player.root, key, rim, new T.HemisphereLight(0xe6edff, 0xc2dbff, 1.63))
+    scene.add(...riders.map((r) => r.root), key, rim, new T.HemisphereLight(0xe6edff, 0xc2dbff, 1.63))
+    const side = document.querySelector('#levels')
+    function showLevels() {
+      for (const rider of riders) rider.root.visible = side.checked || rider === player
+      Object.assign(key.shadow.camera, { left: side.checked ? -5 : -2 })
+      key.shadow.camera.updateProjectionMatrix()
+      controls.target.x = side.checked ? -1.5 : 0
+      controls.update()
+      draw()
+    }
+    side.onchange = showLevels
     renderer.shadowMap.enabled = key.castShadow = true
     key.shadow.mapSize.set(1024, 1024)
     Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 0.1, far: 10 })
@@ -67,7 +82,7 @@
     scene.add(floor)
 
     const pose = document.querySelector('select')
-    const progress = document.querySelector('input')
+    const progress = document.querySelector('input[type=range]')
     for (const [id, move] of Object.entries(moves)) pose.add(new Option(move.name, id))
     function draw() {
       renderer.render(scene, camera)
@@ -86,7 +101,7 @@
         a.t = 1 + f * duration
       }
       floor.visible = !state.air
-      player.pose(state, 1)
+      for (const rider of riders) rider.pose(state, 1)
       draw()
     }
     function resize() {
@@ -115,5 +130,6 @@
     }
     resize()
     update()
+    showLevels()
   </script>
 </html>

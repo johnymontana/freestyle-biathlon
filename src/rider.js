@@ -27,19 +27,21 @@ function joint(scene, name, parent) {
   }
 }
 
-function morph(scene, name, key) {
+// The lower levels carry no cloth shapes: there a shape is a no-op.
+function morph(scene, name, key, shapes) {
+  if (!shapes) return () => {}
   const mesh = scene.getObjectByName(name)
   const i = mesh?.morphTargetDictionary?.[key]
   if (i === undefined) throw new Error('Missing skier shape ' + name + '.' + key)
   return (weight) => (mesh.morphTargetInfluences[i] = weight)
 }
 
-function limb(scene, parent, suffix, arm) {
+function limb(scene, parent, suffix, arm, shapes) {
   const upper = joint(scene, (arm ? 'Arm' : 'Thigh') + suffix, parent)
   const lower = joint(scene, (arm ? 'Forearm' : 'Shin') + suffix, upper)
   const hinge = joint(scene, (arm ? 'Elbow' : 'Knee') + suffix, upper)
   const end = joint(scene, (arm ? 'Grip' : 'Boot') + suffix, lower)
-  const compress = morph(scene, (arm ? 'Sleeve' : 'Trouser') + suffix, 'Compress')
+  const compress = morph(scene, (arm ? 'Sleeve' : 'Trouser') + suffix, 'Compress', shapes)
   const unbend = q().setFromUnitVectors(v().subVectors(lower.rest, upper.rest).normalize(), down)
   const basis = new T.Matrix4()
   const a = v(),
@@ -68,12 +70,12 @@ function limb(scene, parent, suffix, arm) {
   return { end, bend }
 }
 
-function equipment(scene, body, torso, pelvis, suffix) {
-  const arm = limb(scene, torso, suffix, true)
-  const leg = limb(scene, pelvis, suffix, false)
+function equipment(scene, body, torso, pelvis, suffix, shapes) {
+  const arm = limb(scene, torso, suffix, true, shapes)
+  const leg = limb(scene, pelvis, suffix, false, shapes)
   const cuff = joint(scene, 'Cuff' + suffix, leg.end)
-  const edge = morph(scene, 'Ski' + suffix, 'Edge')
-  const flex = morph(scene, 'Ski' + suffix, 'Flex')
+  const edge = morph(scene, 'Ski' + suffix, 'Edge', shapes)
+  const flex = morph(scene, 'Ski' + suffix, 'Flex', shapes)
   // The snow spray and contact patches track the binding.
   const foot = new T.Group()
   body.add(foot)
@@ -101,9 +103,28 @@ function equipment(scene, body, torso, pelvis, suffix) {
 // Metres from the pivot that bounds every pose. The pole baskets reach 1.82 m in a grab.
 export const reach = 2.1
 
+// The GLB holds the full skier, eleven meshes with cloth shapes, and lower levels for
+// distant riders, each one skinned mesh on the same skeleton.
+export const levels = [null, 'Level1', 'Level2']
+
+// Keeps one level's meshes and drops the rest, before anything is bound or uploaded.
+function keepLevel(scene, level) {
+  const own = levels[level]
+  const drop = []
+  scene.traverse((obj) => {
+    if (!obj.isSkinnedMesh) return
+    const named = levels.includes(obj.name)
+    if (own ? obj.name !== own : named) drop.push(obj)
+  })
+  for (const obj of drop) obj.removeFromParent()
+  if (own && !scene.getObjectByName(own)) throw new Error('Missing skier level ' + own)
+}
+
 // A fresh GLB scene belongs to each World.load. The live run and replay
 // share it, with no animation clock or mutable state outside the supplied pose.
-export function skier(sky, scene) {
+export function skier(sky, scene, level = 0) {
+  keepLevel(scene, level)
+  const shapes = level === 0
   const root = new T.Group(),
     pivot = new T.Group(),
     body = new T.Group()
@@ -135,11 +156,11 @@ export function skier(sky, scene) {
   const pelvis = joint(scene, 'Pelvis')
   const torso = joint(scene, 'Torso', pelvis)
   const head = joint(scene, 'Head', torso)
-  const crouch = morph(scene, 'Anorak', 'Crouch')
-  const turn = morph(scene, 'Anorak', 'Turn')
+  const crouch = morph(scene, 'Anorak', 'Crouch', shapes)
+  const turn = morph(scene, 'Anorak', 'Turn', shapes)
   const spine = v()
   const rotation = q()
-  const sides = ['L', 'R'].map((side) => equipment(scene, body, torso, pelvis, side))
+  const sides = ['L', 'R'].map((side) => equipment(scene, body, torso, pelvis, side, shapes))
   // The pose is filled in place each frame; it holds until the next call.
   const filled = motionFrame()
   function pose(r, t, slopeUp) {
