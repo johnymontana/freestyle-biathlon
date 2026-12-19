@@ -166,28 +166,9 @@ Course links use the root page with a query parameter. Keep missing assets as 40
 
 The browser runs the simulation, draws the mountain with Three.js and mixes sound with Web Audio. Vite bundles the game. The only server needed for development is Vite’s local server.
 
-```mermaid
-flowchart LR
-  Data[Elevation and land cover] --> Course[Terrain and courses]
-  Course --> Map[Atlas and 3D scout]
-  Data --> Flight[Flight and touchdown]
-  Flight -->|Choose a run after landing| Race[Race simulation]
-  Course --> Race
-  Input[Keyboard, mouse, touch and gamepad] --> Flight
-  Input --> Race
-  Course --> World[Three.js world]
-  Blender[Blender authoring] --> GLB[Skier, wildlife, forest and helicopter GLBs] --> World
-  Flight --> World
-  Flight --> Audio[Web Audio]
-  Race --> World
-  Race --> Audio
-  Race --> Tape[Replay tape]
-  Tape --> World
-  Course --> Lattice[Course lattice]
-  Lattice -->|pnpm relate:bake| Lines[Baked lines]
-  Lattice -->|pnpm relate:packs| Packs[Course packs]
-  Packs -.->|?relate=1 on the loading screen| RelateWorld[Relate world]
-```
+![Architecture: input, elevation data and Blender assets feed flight, the race simulation and the course lattice; those drive the Three.js world, Web Audio, the replay tape, baked lines and the Relate course packs opened with ?relate=1](docs/architecture.nifdi.svg)
+
+*Edit [the diagram](docs/architecture.nifdi.svg) in [nifdi](https://nifdi.app/) or with its local MCP server (`npx -y @nifdi/mcp`). The SVG holds the editable model, so keep the `.nifdi.svg` name.*
 
 | Area | Where to start |
 | --- | --- |
