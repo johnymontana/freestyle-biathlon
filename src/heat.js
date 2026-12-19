@@ -255,21 +255,29 @@ export class Heat {
   // has no tow; in the air the tow fades. A rider already inside the space of a rider just ahead
   // (closer than slipstream.near, within contact.core across) is not towed into it.
   slipstream(dt) {
-    const key = (race) => (race.line ? race.line.i : -1)
-    const onSnow = (race) => race.phase === 'ski' && !race.air && !race.down
-    for (const r of this.riders) {
+    // Each rider's line, distance, absolute position across and whether it is on the snow, read
+    // once a tick rather than once a pair: lateral evaluates the fork's offset.
+    const at = this.riders.map(({ race }) => ({
+      key: race.line ? race.line.i : -1,
+      d: race.d,
+      lateral: race.lateral,
+      onSnow: race.phase === 'ski' && !race.air && !race.down,
+    }))
+    for (let i = 0; i < this.riders.length; i++) {
+      const r = this.riders[i]
       const back = r.race
       if (back.phase !== 'ski' || back.down) {
         back.draft(0, Infinity)
         continue
       }
+      const me = at[i]
       let share = 0
       if (!back.air)
-        for (const o of this.riders) {
-          const ahead = o.race
-          if (o === r || !onSnow(ahead) || key(ahead) !== key(back)) continue
-          const gap = ahead.d - back.d
-          const across = ahead.lateral - back.lateral
+        for (let j = 0; j < at.length; j++) {
+          const ahead = at[j]
+          if (j === i || !ahead.onSnow || ahead.key !== me.key) continue
+          const gap = ahead.d - me.d
+          const across = ahead.lateral - me.lateral
           if (gap >= 0 && gap < slipstream.near && Math.abs(across) < contact.core) {
             share = 0
             break
