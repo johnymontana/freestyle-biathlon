@@ -3,7 +3,9 @@
 //   pnpm relate:quality -- [--courses logan-pass,...] [--riders 4] [--seeds 30]
 //     [--player novice,average,expert] [--rules 1|2]
 //     [--start mass|pursuit|interval] [--pursuit heat|par] [--heats file] [--bands file] [--json]
-// Bands only warn until #197 sets them, so the command exits 0 whatever it prints.
+//   pnpm relate:quality -- --gate
+// Each band prints pass or fail. A fail stops the command (exit 1) only under --gate, which runs the
+// gate settings from the band file, and only for a band whose milestone is marked closed (#197).
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
@@ -12,6 +14,7 @@ import { playerResults, quality } from '../../src/relate/statements/heats.js'
 import { loadEngine, rows } from './engine.mjs'
 import { buildHeatGraph } from './heats-graph.mjs'
 import { HEATS_FORMAT, grid, simulate } from './heat-runner.mjs'
+import { describe, label, readBands, verdicts } from './quality-gate.mjs'
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
@@ -26,8 +29,25 @@ const { values } = parseArgs({
     heats: { type: 'string' },
     bands: { type: 'string', default: fileURLToPath(new URL('./quality-bands.json', import.meta.url)) },
     json: { type: 'boolean', default: false },
+    gate: { type: 'boolean', default: false },
   },
 })
+
+const bands = readBands(values.bands)
+if (values.gate) {
+  if (!bands.gate) throw new Error(`${values.bands} has no gate run`)
+  if (values.heats) throw new Error('--gate simulates its own heats, so it takes no --heats file')
+  const g = bands.gate
+  Object.assign(values, {
+    courses: g.courses.join(','),
+    riders: String(g.riders),
+    seeds: String(g.seeds),
+    rules: String(g.rules),
+    player: g.player.join(','),
+    start: g.start ?? 'mass',
+    pursuit: g.pursuit ?? 'heat',
+  })
+}
 
 // Every course, with and without each scripted player level.
 function heatsFile() {
@@ -55,25 +75,9 @@ function heatsFile() {
   return { format: HEATS_FORMAT, heats }
 }
 
-function judge(value, band = {}) {
-  if (value === null || value === undefined) return 'n/a'
-  if (band.min !== undefined && value < band.min) return 'warn: below ' + band.min
-  if (band.max !== undefined && value > band.max) return 'warn: above ' + band.max
-  return band.min === undefined && band.max === undefined ? 'no band' : 'ok'
-}
-const range = (b = {}) =>
-  b.min !== undefined && b.max !== undefined
-    ? `${b.min} to ${b.max}`
-    : b.min !== undefined
-      ? `≥ ${b.min}`
-      : b.max !== undefined
-        ? `≤ ${b.max}`
-        : '—'
-
 const table = (head, body) =>
   [head, head.map(() => '---'), ...body].map((cells) => `| ${cells.join(' | ')} |`).join('\n')
 
-const bands = JSON.parse(readFileSync(values.bands, 'utf8'))
 const data = values.heats ? JSON.parse(readFileSync(values.heats, 'utf8')) : heatsFile()
 // heats.quality reads only rival-only heats; heats.playerResults reads the player heats.
 const db = buildHeatGraph(await loadEngine(), data)
@@ -84,19 +88,25 @@ try {
     console.log(
       'No rival-only heats with measures: simulate without --heats, or use a heats file from pnpm relate:heats.\n',
     )
-  if (values.json) console.log(JSON.stringify({ bands, heat, players }))
+  const judged = verdicts(heat, players, bands, { gate: values.gate })
+  if (values.gate) {
+    const seen = new Set(heat.map((r) => r.course))
+    const missing = bands.gate.courses.filter((c) => !seen.has(c))
+    if (missing.length) judged.failures.push(`no gate heats for ${missing.join(', ')}`)
+  }
+  if (values.json) console.log(JSON.stringify({ bands, gate: values.gate, ...judged }))
   else {
-    for (const r of heat) {
+    for (const { row: r, bands: bs } of judged.heatRows) {
       console.log(
         `## ${r.course}, rules ${r.rules}, ${r.start} start, ${r.riders} riders, ${r.heats} heats, ${r.unfinished} riders unfinished\n`,
       )
-      const body = Object.entries(bands.heat).map(([m, b]) => [m, r[m], range(b), judge(r[m], b), b.source])
+      const body = bs.map((b) => [b.measure, b.value, describe(b.band), label(b, values.gate), b.band.source])
       console.log(table(['measure', 'value', 'band', 'status', 'source'], body) + '\n')
     }
-    if (players.length) {
+    if (judged.playerRows.length) {
       console.log('## Scripted players\n')
-      const body = players.map((p) => {
-        const b = bands.player[p.level]?.winRate
+      const body = judged.playerRows.map((v) => {
+        const p = v.row
         return [
           p.course,
           p.rules,
@@ -106,8 +116,8 @@ try {
           p.winRate,
           p.meanPlace,
           p.within30,
-          range(b),
-          judge(p.winRate, b),
+          describe(v.band),
+          label(v, values.gate),
         ]
       })
       const head = [
@@ -124,7 +134,15 @@ try {
       ]
       console.log(table(head, body) + '\n')
     }
-    console.log('Bands are start values and only warn until #197 sets them.')
+    const open = Object.values(bands.milestones ?? {}).filter((m) => !m.closed)
+    if (!values.gate)
+      console.log('Report only: pass --gate to run the gate settings and enforce closed milestones.')
+    else if (open.length)
+      console.log(`Fails warn until their milestone closes. Open: ${open.map((m) => m.title).join('; ')}.`)
+  }
+  if (judged.failures.length) {
+    console.error(`Gate failed:\n${judged.failures.map((f) => `- ${f}`).join('\n')}`)
+    process.exitCode = 1
   }
 } finally {
   db.free()
