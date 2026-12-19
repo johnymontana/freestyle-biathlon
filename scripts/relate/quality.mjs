@@ -11,7 +11,7 @@ import { lines, makeCourse } from '../../src/geo.js'
 import { playerResults, quality } from '../../src/relate/statements/heats.js'
 import { loadEngine, rows } from './engine.mjs'
 import { buildHeatGraph } from './heats-graph.mjs'
-import { grid, simulate } from './heat-runner.mjs'
+import { HEATS_FORMAT, grid, simulate } from './heat-runner.mjs'
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
@@ -52,7 +52,7 @@ function heatsFile() {
           }).record,
         )
   }
-  return { format: 2, heats }
+  return { format: HEATS_FORMAT, heats }
 }
 
 function judge(value, band = {}) {
@@ -82,7 +82,7 @@ try {
   const players = rows(db, playerResults)
   if (!heat.length)
     console.log(
-      'No rival-only heats with measures: simulate without --heats, or use a format 2 heats file.\n',
+      'No rival-only heats with measures: simulate without --heats, or use a heats file from pnpm relate:heats.\n',
     )
   if (values.json) console.log(JSON.stringify({ bands, heat, players }))
   else {

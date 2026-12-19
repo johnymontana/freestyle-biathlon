@@ -21,7 +21,7 @@ export const runKeyIndex = statement(
 )
 
 // $heats: one row per heat, with its key, its riders (each with its run key) and its race-quality
-// measures (scripts/relate/race-quality.mjs). Heats files without measures load them as null.
+// measures (scripts/relate/race-quality.mjs). buildHeatGraph refuses heats files without them.
 export const loadHeats = statement(
   'heats.loadHeats',
   `UNWIND $heats AS h
@@ -118,9 +118,9 @@ export const hitsByAccuracy = statement(
 )
 
 // Race quality (#154): the mean of each measure per course and field size, over rival-only heats.
-// Heats with a scripted player and heats without measures (an older heats file) are left out in WHERE.
+// Heats with a scripted player are left out in WHERE.
 // rangeShare pools the passes of all those heats: the share made while the two riders were not both skiing;
-// range1Share and range2Share split it by range (#149). Older heats files without them count as no range pass.
+// range1Share and range2Share split it by range (#149).
 export const quality = statement(
   'heats.quality',
   `MATCH (h:Heat) WHERE h.passesOnSnow IS NOT NULL AND h.player IS NULL

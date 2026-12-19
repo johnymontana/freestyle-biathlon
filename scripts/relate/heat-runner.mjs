@@ -93,10 +93,8 @@ export function startFor(type, course, make, { seed, rules, pursuit = 'heat' }) 
   if (par) return { type, delays: pursuitDelays(parTimes(par, make())) }
   // The previous heat is the same field on another seed, so its gaps carry that heat's luck.
   const { heat } = runHeat(course, make(), { seed: seed + 100000, rules })
-  // A rider who did not finish is expected as slow as the slowest finisher.
-  const finished = heat.riders.map((r) => r.finishedAt).filter((t) => t !== null)
-  const slowest = finished.length ? Math.max(...finished) : LIMIT
-  const expected = Object.fromEntries(heat.riders.map((r) => [r.id, r.finishedAt ?? slowest]))
+  // runHeat refuses an unfinished heat, so every rider has a finish time.
+  const expected = Object.fromEntries(heat.riders.map((r) => [r.id, r.finishedAt]))
   return { type, delays: pursuitDelays(expected) }
 }
 
