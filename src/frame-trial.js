@@ -64,8 +64,9 @@ function glInfo(renderer) {
   return debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)
 }
 
-// Draws one heat for options.seconds after options.warmup frames.
-async function drawHeat(world, options, seed, overlay, frame) {
+// Draws one heat for options.seconds after options.warmup frames. calibrate: take the
+// calibration samples, which only the reported heat needs.
+async function drawHeat(world, options, seed, overlay, frame, calibrate) {
   const phases = new Phases()
   const heat = benchHeat(options.course, options.rivals, seed, phases)
   const [lead, ...rivals] = heat.riders
@@ -102,7 +103,7 @@ async function drawHeat(world, options, seed, overlay, frame) {
       for (const name of phaseNames) times[name].push(spent[name])
       counts.push(drawn)
       overlay?.(ts, spent, drawn)
-      if ((i - options.warmup) % every === 0 && units.length < UNITS) units.push(unitSample())
+      if (calibrate && (i - options.warmup) % every === 0 && units.length < UNITS) units.push(unitSample())
     }
     last = ts
   }
@@ -127,7 +128,7 @@ export async function runBench(world, options, { overlay = null, frame = nextFra
   const soak = []
   let first = null
   for (let h = 0; h < options.heats; h++) {
-    const result = await drawHeat(world, options, options.seed + h, overlay, frame)
+    const result = await drawHeat(world, options, options.seed + h, overlay, frame, h === 0)
     first ??= result
     soak.push(await holdings(world))
   }

@@ -21,6 +21,8 @@ const args = [
 ]
 const STORAGE = 'glacier.controls.v1'
 const WAIT = 600_000
+// Ten course loads on software WebGL took 400 s on one CI runner and over 600 s on a slower one.
+const SOAK_WAIT = 900_000
 // Ten heats of two rivals, a quarter-second each after one warm-up frame: software WebGL
 // takes most of a second a frame, and every heat loads the course again.
 const SOAK = '?bench=logan-pass&rivals=2&heats=10&seconds=0.25&warmup=1&quality=0'
@@ -73,7 +75,7 @@ async function open(url, { blockNetwork = false } = {}) {
 async function soak(url, options) {
   const { page, errors, requests, close } = await open(url, options)
   try {
-    await page.waitForFunction(() => window.benchReport, null, { timeout: WAIT, polling: 1000 })
+    await page.waitForFunction(() => window.benchReport, null, { timeout: SOAK_WAIT, polling: 1000 })
     const report = await page.evaluate(() => window.benchReport)
     assert.equal(report.error, undefined, report.error)
     assert.equal(report.soak.length, 10)
