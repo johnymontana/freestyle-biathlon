@@ -104,7 +104,6 @@ import {
   rivalCount,
   rivals,
   startHeat,
-  updateHeat,
 } from './rivals/field.js'
 
 const icons = {
@@ -1493,7 +1492,7 @@ function drawHUD(dt) {
     if (dx || dy) aim.touch = false
     touch.scope(point(), world.renderer.domElement)
     set('rangeNum', 'Range 0' + (r.next + Number(r.phase === 'range')) + ' · ' + Math.round(r.bpm) + ' bpm')
-    const held = heat && r.phase === 'leaving' ? holdLeft(heat) : 0
+    const held = holdLeft(r)
     set(
       'rangeTime',
       r.phase === 'range' ? r.clock.toFixed(1) + 's' : held ? 'Hold ' + held.toFixed(1) + 's' : '',
@@ -1623,7 +1622,7 @@ function tick(ts) {
     hudDelta += dt
     const n = Math.ceil(dt * 90)
     for (let i = 0; i < n && race.phase !== 'done'; i++) {
-      if (heat) updateHeat(heat, dt / n, keys, padTurn || touch.turn)
+      if (heat) heat.update(dt / n, keys, padTurn || touch.turn)
       else race.update(dt / n, keys, padTurn || touch.turn)
       tape.record(race, dt / n, world)
     }

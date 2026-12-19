@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { unpack } from '../../src/terrain.js'
 import { Heat, parTimes, pursuitDelays } from '../../src/heat.js'
-import { baseline } from '../../src/rivals/policy.js'
+import { baseline, rival } from '../../src/rivals/policy.js'
+import { castEntries, heatRules } from '../../src/rivals/field.js'
+import { LINES_FORMAT } from '../../src/relate/lines.js'
 import { randomFrom } from '../../src/botany.js'
 import { qualityObserver } from './race-quality.mjs'
 import { player } from './players.mjs'
@@ -64,8 +66,13 @@ export const entriesFromPersonas = (personas) =>
 // Steps a heat until everyone finishes, calling each(heat) after every update; returns the heat
 // and its update count. A heat still running after `limit` race seconds throws, so no caller
 // records an unfinished heat.
-export function runHeat(course, entries, { seed, rules = '1', start, each = () => {}, limit = LIMIT }) {
-  const heat = new Heat(course, entries, { seed, rules, start })
+// penalties: hold misses under rules 1 too, as a Quick Run heat does (heatRules).
+export function runHeat(
+  course,
+  entries,
+  { seed, rules = '1', start, penalties = null, each = () => {}, limit = LIMIT },
+) {
+  const heat = new Heat(course, entries, { seed, rules, start, penalties })
   let updates = 0
   for (; heat.clock < limit && !heat.done; updates++) {
     heat.update(dt, new Set(), 0)
@@ -75,24 +82,38 @@ export function runHeat(course, entries, { seed, rules = '1', start, each = () =
   return { heat, updates }
 }
 
-// The baked par times for a course (#41), read from disk; null when the course has none.
-export function parFor(course) {
+// A course's baked lines (#40), read from disk; null when the course has none. A file of another
+// format throws, as the game would refuse it.
+export function linesFor(course) {
+  let baked
   try {
-    return JSON.parse(readFileSync(new URL(`../../src/assets/lines/${course.id}.json`, import.meta.url))).par
+    baked = JSON.parse(readFileSync(new URL(`../../src/assets/lines/${course.id}.json`, import.meta.url)))
   } catch {
     return null
   }
+  if (baked.format !== LINES_FORMAT)
+    throw new Error(
+      `baked lines for ${course.id} are format ${baked.format}, not ${LINES_FORMAT}: run pnpm relate:bake`,
+    )
+  return baked
 }
+
+// The baked par times for a course (#41); null when the course has none.
+export const parFor = (course) => linesFor(course)?.par ?? null
+
+// The fields a heats file can race: seeded baseline riders, or riders from the cast on the
+// tuned rival policy and the baked lines, as a Quick Run heat races them (#52, #53).
+export const POLICIES = ['baseline', 'rival']
 
 // A heat's start from a type name. A pursuit takes its delays from the baked par times
 // (pursuit: 'par') or from the previous mass-start heat of the same field (pursuit: 'heat').
 // make() returns fresh entries, so the previous heat shares no driver state with this one.
-export function startFor(type, course, make, { seed, rules, pursuit = 'heat' }) {
+export function startFor(type, course, make, { seed, rules, pursuit = 'heat', penalties = null }) {
   if (type !== 'pursuit') return { type }
   const par = pursuit === 'par' && parFor(course)
   if (par) return { type, delays: pursuitDelays(parTimes(par, make())) }
   // The previous heat is the same field on another seed, so its gaps carry that heat's luck.
-  const { heat } = runHeat(course, make(), { seed: seed + 100000, rules })
+  const { heat } = runHeat(course, make(), { seed: seed + 100000, rules, penalties })
   // runHeat refuses an unfinished heat, so every rider has a finish time.
   const expected = Object.fromEntries(heat.riders.map((r) => [r.id, r.finishedAt]))
   return { type, delays: pursuitDelays(expected) }
@@ -118,10 +139,18 @@ export function fieldFor(run, seed, riders) {
 // measures. level puts a scripted player (scripts/relate/players.mjs) in place of rider r1.
 export function simulate(
   course,
-  { seed, riders, level = null, rules = '1', start = 'mass', pursuit = 'heat' },
+  { seed, riders, level = null, rules = '1', start = 'mass', pursuit = 'heat', policy = 'baseline' },
 ) {
+  if (!POLICIES.includes(policy)) throw new Error(`unknown policy ${policy}; expected one of ${POLICIES}`)
+  const baked = policy === 'rival' && linesFor(course)
+  if (policy === 'rival' && !baked) throw new Error(`${course.id} has no baked lines for the rival policy`)
+  // The rival field races as a Quick Run heat does, with its lanes and miss holds.
+  const options = policy === 'rival' ? heatRules : {}
   const make = () => {
-    const entries = fieldFor(course.run, seed, riders)
+    const entries =
+      policy === 'rival'
+        ? castEntries(course, riders, seed, { drive: (p) => rival(p, baked) })
+        : fieldFor(course.run, seed, riders)
     if (level)
       Object.assign(entries[0], {
         id: 'you',
@@ -133,8 +162,14 @@ export function simulate(
   }
   const entries = make()
   const watch = qualityObserver()
-  const begin = startFor(start, course, make, { seed, rules, pursuit })
-  const { heat, updates } = runHeat(course, entries, { seed, rules, start: begin, each: watch.each })
+  const begin = startFor(start, course, make, { seed, rules, pursuit, ...options })
+  const { heat, updates } = runHeat(course, entries, {
+    seed,
+    rules,
+    start: begin,
+    each: watch.each,
+    ...options,
+  })
   const quality = watch.result(heat)
   const place = new Map(heat.standings().map((r, i) => [r.id, i + 1]))
   const record = {
@@ -144,6 +179,8 @@ export function simulate(
     seed,
     rules,
     start,
+    // Baseline records keep their old shape, so golden heats and existing files are unchanged.
+    ...(policy !== 'baseline' && { policy }),
     quality: Object.fromEntries(Object.entries(quality).filter(([k]) => k !== 'riders')),
     riders: heat.riders.map(({ id, name, persona, race: r, finishedAt }) => ({
       id,

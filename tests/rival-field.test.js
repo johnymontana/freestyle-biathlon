@@ -2,14 +2,14 @@ import { rival } from '../src/rivals/policy.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { missPenalty } from '../src/race.js'
+import { exitHold, missPenalty } from '../src/race.js'
 import { makeCourse } from '../src/geo.js'
-import { human } from '../src/heat.js'
+import { human, lanes } from '../src/heat.js'
+import { simulate } from '../scripts/relate/heat-runner.mjs'
 import {
   FINISH_LIMIT,
   MAX_RIVALS,
   PLAYER,
-  HOLD_PER_MISS,
   holdLeft,
   armHeat,
   ordinal,
@@ -21,7 +21,6 @@ import {
   rivalCount,
   rivals,
   startHeat,
-  updateHeat,
 } from '../src/rivals/field.js'
 import { grid } from './grid.js'
 import { shootNextTarget } from './race-input.js'
@@ -60,7 +59,7 @@ test('a heat puts the player in the centre and the rivals beside it, and keeps t
   )
   assert.equal(new Set(rivals(heat).map((r) => r.id)).size, 3)
   // Unarmed rivals hold still and the player's inputs reach only the player.
-  for (let k = 0; k < 4 / dt; k++) updateHeat(heat, dt, new Set(['ArrowUp']), 0.3)
+  for (let k = 0; k < 4 / dt; k++) heat.update(dt, new Set(['ArrowUp']), 0.3)
   for (const r of rivals(heat)) assert.equal(r.race.tuck < 0.01, true)
   assert.ok(heat.player.race.tuck > 0.5)
   assert.deepEqual(heard, ['Go!'])
@@ -73,7 +72,7 @@ test('an armed heat on Logan Pass finishes; rivals leave each range from their o
   const left = new Map()
   for (let k = 0; k < 300 / dt && heat.player.race.phase !== 'done'; k++) {
     shootNextTarget(heat.player.race)
-    updateHeat(heat, dt, new Set(), 0)
+    heat.update(dt, new Set(), 0)
     for (const r of rivals(heat))
       if (r.race.phase === 'leaving' && !left.has(r.id + r.race.next)) left.set(r.id + r.race.next, r.race.x)
   }
@@ -115,49 +114,36 @@ test('a miss holds a heat rider 1.5 s at the range exit, and a clean range adds 
     rider.race.clock = 0
   }
   r.drive = () => {}
-  const heard = []
-  heat.notify = (msg) => heard.push(msg)
-  updateHeat(heat, 1 / 60, new Set(), 0)
+  heat.update(1 / 60, new Set(), 0)
   for (const rider of [p, r]) {
     assert.equal(rider.race.phase, 'leaving')
-    assert.ok(
-      Math.abs(rider.race.clock - (1.65 + 2 * HOLD_PER_MISS - 1 / 60)) < 0.02,
-      String(rider.race.clock),
-    )
-    assert.equal(rider.held, 3)
+    // Race holds the rider itself: the exit hold, then missPenalty per miss.
+    assert.ok(Math.abs(rider.race.clock - (exitHold + 2 * missPenalty)) < 1e-9, String(rider.race.clock))
+    assert.equal(rider.race.penalties, 3)
   }
-  // The banner keeps the range result; the hold is logged and counted down in the range readout.
-  assert.ok(!heard.some((m) => m.startsWith('Hold')))
-  assert.deepEqual(
-    heat.events.filter((e) => e.kind === 'hold').map((e) => [e.rider, e.hold]),
-    [
-      ['player', 3],
-      [r.id, 3],
-    ],
-  )
-  assert.ok(Math.abs(holdLeft(heat) - 3) < 1e-9)
+  assert.equal(missPenalty, 1.5)
+  // The range readout counts the penalty down, then the exit hold; a solo race shows none.
+  assert.ok(Math.abs(holdLeft(p.race) - 3) < 1e-9)
+  p.race.clock = exitHold
+  assert.equal(holdLeft(p.race), 0)
   // A clean range adds nothing.
   const clean = startHeat(logan, 1, { seed: 6 })
-  clean.player.race.phase = 'range'
-  clean.player.race.targets = [true, true, true, true, true]
-  clean.player.race.clock = 0
-  updateHeat(clean, 1 / 60, new Set(), 0)
-  assert.equal(clean.player.held, undefined) // Under rules 2 the Race holds the rider itself, by the same amount, and the heat adds nothing.
-  assert.equal(HOLD_PER_MISS, missPenalty)
+  Object.assign(clean.player.race, { phase: 'range', targets: [true, true, true, true, true], clock: 0 })
+  clean.update(1 / 60, new Set(), 0)
+  assert.equal(clean.player.race.penalties, 0)
+  assert.equal(holdLeft(clean.player.race), 0)
+  // Under rules 2 the rules hold the rider by the same amount.
   const two = startHeat(logan, 0, { seed: 6, rules: '2' })
   Object.assign(two.player.race, { phase: 'range', targets: [true, true, true, false, false], clock: 0 })
-  updateHeat(two, 1 / 60, new Set(), 0)
-  assert.equal(two.player.race.phase, 'leaving')
-  assert.equal(two.player.held, undefined)
-  assert.ok(Math.abs(two.player.race.penalty - 2 * missPenalty) < 1e-9)
-  assert.ok(!two.events.some((e) => e.kind === 'hold'))
+  two.update(1 / 60, new Set(), 0)
+  assert.equal(two.player.race.penalties, 3)
 })
 
 test('position, place calls and the results table follow the win rule', () => {
   const heat = startHeat(logan, 3, { seed: 2 })
   armHeat(heat, baked('logan-pass'), rival)
   const none = new Set()
-  for (let t = 0; t < 30; t += 1 / 60) updateHeat(heat, 1 / 60, none, 0)
+  for (let t = 0; t < 30; t += 1 / 60) heat.update(1 / 60, none, 0)
   const order = heat.standings()
   const at = position(heat)
   assert.equal(at.of, 4)
@@ -184,7 +170,7 @@ test('position, place calls and the results table follow the win rule', () => {
   ])
   // Run the field home: finished riders rank by finish time, holds included, gaps from the winner.
   heat.player.drive = human
-  while (!heat.done && heat.clock < 400) updateHeat(heat, 1 / 60, new Set(['ArrowUp']), 0)
+  while (!heat.done && heat.clock < 400) heat.update(1 / 60, new Set(['ArrowUp']), 0)
   const table = results(heat)
   assert.equal(table.length, 4)
   assert.deepEqual(
@@ -197,7 +183,37 @@ test('position, place calls and the results table follow the win rule', () => {
   assert.equal(table.filter((r) => r.player).length, 1)
   for (const row of finished) {
     const rider = heat.riders.find((r) => r.id === row.id)
-    assert.equal(row.time, rider.finishedAt)
-    assert.equal(row.held, rider.held ?? 0)
+    assert.equal(row.time, heat.netTime(rider))
+    assert.equal(row.held, rider.race.penalties)
   }
+})
+
+test('rivals start and shoot in their lanes; rules 2 gives every rider the seeded lanes instead', () => {
+  const one = startHeat(logan, 3, { seed: 5 })
+  assert.deepEqual(
+    one.riders.map((r) => [r.race.x, r.race.rangeLane]),
+    [
+      [0, 0],
+      [-7.5, -7.5],
+      [-5, -5],
+      [-2.5, -2.5],
+    ],
+  )
+  const two = startHeat(logan, 3, { seed: 5, rules: '2' })
+  assert.deepEqual(
+    two.riders.map((r) => r.race.rangeLane),
+    lanes(4, 5),
+  )
+})
+
+test('pnpm relate:heats records a rival field as it does a baseline one, and refuses an unknown policy', () => {
+  const cast = simulate(logan, { seed: 1, riders: 3, policy: 'rival' })
+  assert.equal(cast.record.policy, 'rival')
+  assert.equal(cast.record.start, 'mass')
+  assert.ok(cast.record.quality && cast.record.riders.every((r) => r.place > 0))
+  // Rivals race as a Quick Run heat does: misses are held.
+  assert.ok(cast.heat.riders.every((r) => r.race.missPenalty === missPenalty))
+  const base = simulate(logan, { seed: 1, riders: 3 })
+  assert.equal('policy' in base.record, false)
+  assert.throws(() => simulate(logan, { seed: 1, riders: 3, policy: 'rivl' }), /unknown policy/)
 })

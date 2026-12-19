@@ -18,7 +18,7 @@ import {
 } from '../src/replay.js'
 import { randomFrom } from '../src/botany.js'
 import { rival } from '../src/rivals/policy.js'
-import { armHeat, rivals, startHeat, updateHeat } from '../src/rivals/field.js'
+import { armHeat, rivals, startHeat } from '../src/rivals/field.js'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { ReplayTape as TapeBefore56 } from './fixtures/replay-before-56.js'
@@ -177,15 +177,15 @@ test('instant rewind, precise stepping, clip boundaries and full playback share 
 // Rivals on the tape (#56).
 const lines = (id) => JSON.parse(readFileSync(new URL(`../src/assets/lines/${id}.json`, import.meta.url)))
 // A heat on course id with n rivals, recorded for up to `seconds` of heat time.
-function heatTape(id, n, seconds, seed = 1) {
+function heatTape(id, n, seconds, seed = 1, rules = '1') {
   const c = makeCourse(grid, id)
-  const heat = startHeat(c, n, { seed })
+  const heat = startHeat(c, n, { seed, rules })
   armHeat(heat, lines(id), rival)
   const tape = new ReplayTape(heat.player.race, heat)
   const keys = new Set(['KeyW'])
   while (heat.player.race.phase !== 'done' && heat.clock < seconds) {
     shootNextTarget(heat.player.race)
-    updateHeat(heat, 1 / 90, keys, 0)
+    heat.update(1 / 90, keys, 0)
     tape.record(heat.player.race, 1 / 90, env)
   }
   return { heat, tape }
@@ -431,4 +431,32 @@ test('seeking across a rules 2 wipeout reproduces the same pose inputs', () => {
     playback.playing = false
     assert.equal(pose(playback.advance(0)), forward[i])
   }
+})
+
+test('under rules 2 a rival wipeout is on the tape, survives a seek and a round trip', () => {
+  const { heat, tape } = heatTape('logan-pass', 2, 6, 1, '2')
+  const [a] = rivals(heat)
+  // Knock the near rival down, then record a second and a half of it on the snow.
+  a.race.d = heat.player.race.d + 5
+  a.race.air = null
+  a.race.balance = 0
+  a.race.knockdown()
+  const fell = tape.duration
+  for (let k = 0; k < 135; k++) {
+    heat.update(1 / 90, new Set(), 0)
+    tape.record(heat.player.race, 1 / 90, env)
+  }
+  const at = (t) => tape.sample(t).rivals[0]
+  assert.equal(at(fell - 0.2).down, null)
+  const during = at(fell + 0.8)
+  assert.equal(during.down.cause, 'knockdown')
+  assert.ok(Math.abs(during.down.t - 0.8) < 0.05, String(during.down.t))
+  assert.ok(during.down.recovery > 0)
+  // Seeking back and forth gives the same state; so does a tape read back from its bytes.
+  const again = [fell + 1.2, fell - 0.2, fell + 0.8].map((t) => JSON.stringify(at(t)))
+  assert.equal(again[2], JSON.stringify(during))
+  const read = readTape(writeTape(tape), heat.player.race)
+  assert.deepEqual(read.sample(fell + 0.8).rivals[0].down, during.down)
+  // A rules 1 tape has no down on its rivals, as its player frames have none.
+  assert.equal('down' in field().tape.sample(10).rivals[0], false)
 })

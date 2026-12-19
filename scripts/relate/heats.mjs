@@ -2,13 +2,11 @@
 //   pnpm relate:heats -- --courses all --riders 8 --seeds 20 [--player novice|average|expert] [--rules 1|2] --out .cache-assets/relate/heats.json
 // --policy rival races riders from the cast (src/rivals/personas.js) on the tuned rival policy
 // and the baked lines, in place of the seeded baseline field.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
 import { lines, makeCourse } from '../../src/geo.js'
-import { HEATS_FORMAT, grid, riderRecord, runHeat, simulate } from './heat-runner.mjs'
-import { rival } from '../../src/rivals/policy.js'
-import { lineup } from '../../src/rivals/personas.js'
+import { HEATS_FORMAT, grid, simulate } from './heat-runner.mjs'
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
@@ -29,54 +27,18 @@ const ids =
     ? lines.toSorted((a, b) => a.run - b.run).map((l) => l.id)
     : values.courses.split(',')
 
-const traits = ({ skill, risk, aggression, accuracy, flair }) => ({
-  skill,
-  risk,
-  aggression,
-  accuracy,
-  flair,
-})
-
-// One heat of cast riders on the rival policy, following the course's baked lines.
-function castHeat(course, seed) {
-  const baked = JSON.parse(readFileSync(new URL(`../../src/assets/lines/${course.id}.json`, import.meta.url)))
-  const entries = lineup(course, riders, seed).map((p) => ({
-    id: p.id,
-    name: p.name,
-    persona: traits(p),
-    drive: rival(p, baked),
-  }))
-  const { heat, updates } = runHeat(course, entries, { seed, rules: values.rules })
-  const place = new Map(heat.standings().map((r, i) => [r.id, i + 1]))
-  const record = {
-    course: course.id,
-    run: course.run,
-    km: Number(course.km),
-    seed,
-    rules: values.rules,
-    policy: 'rival',
-    riders: heat.riders.map((r) => ({
-      id: r.id,
-      name: r.name,
-      ...r.persona,
-      place: place.get(r.id),
-      ...riderRecord(r),
-    })),
-    events: heat.events,
-    splits: heat.splits,
-  }
-  return { heat, updates, record }
-}
-
 const heats = []
 for (const id of ids) {
   const course = makeCourse(grid, id)
   for (let seed = 1; seed <= seeds; seed++) {
     const start = performance.now()
-    const { heat, updates, record } =
-      values.policy === 'rival'
-        ? castHeat(course, seed)
-        : simulate(course, { seed, riders, level: values.player ?? null, rules: values.rules })
+    const { heat, updates, record } = simulate(course, {
+      seed,
+      riders,
+      level: values.player ?? null,
+      rules: values.rules,
+      policy: values.policy,
+    })
     const micros = ((performance.now() - start) * 1000) / Math.max(1, updates)
     const overtakes = heat.events.filter((e) => e.kind === 'overtake').length
     heats.push(record)

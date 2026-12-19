@@ -1,6 +1,6 @@
 import { Heat, gap, human } from '../heat.js'
 import { lineup } from './personas.js'
-import { missPenalty } from '../race.js'
+import { exitHold } from '../race.js'
 
 // A Quick Run heat against AI rivals (#53): the rider count from the URL, the field, the
 // start line-up and the fast-forward after the player finishes. No DOM, three or audio.
@@ -11,8 +11,9 @@ export const PLAYER = 'player'
 export const FINISH_LIMIT = 120
 // The live loop's finest substep, so a fast-forwarded rider moves as a drawn one does.
 const FINISH_STEP = 1 / 90
-// Lateral start offsets for AI riders, in rider order; the player keeps the centre.
-// #144 replaces these with a seeded start grid and #149 with range lanes.
+// Lane offsets for AI riders under rules 1, in rider order; the player keeps the centre. Each
+// rider starts and shoots in its lane; rules 2 gives every rider a seeded lane instead (#144,
+// #149).
 const OFFSETS = [-7.5, -5, -2.5, 2.5, 5, 7.5, -10]
 
 // ?rivals=N, clamped to 0..7. Absent, empty or not a number gives 0.
@@ -31,20 +32,29 @@ function waiting(rider) {
   rider.input.steer = 0
 }
 
+// n riders from the cast as heat entries, each in its lane. drive defaults to holding still.
+export function castEntries(course, n, seed, { cast, drive = () => waiting } = {}) {
+  return lineup(course, n, seed, cast).map((p, i) => ({
+    id: p.id,
+    name: p.name,
+    persona: p,
+    drive: drive(p),
+    lane: OFFSETS[i % OFFSETS.length],
+  }))
+}
+
+// The options every Quick Run heat races under: ADR 0036's win rule holds misses at the range
+// exit, which Race applies itself (under rules 2 the rules already do).
+export const heatRules = { penalties: true }
+
 // The player and n riders from the cast. The player's race is heat.player.race.
 // rules: the rules version (ADR 0036); the game races rules 1 until Race 1 ships.
 export function startHeat(course, n, { seed, notify, cast, rules = '1' } = {}) {
-  const field = lineup(course, n, seed, cast)
-  const heat = new Heat(
+  return new Heat(
     course,
-    [
-      { id: PLAYER, name: 'You', drive: human },
-      ...field.map((p) => ({ id: p.id, name: p.name, persona: p, drive: waiting })),
-    ],
-    { seed, notify, rules },
+    [{ id: PLAYER, name: 'You', drive: human }, ...castEntries(course, n, seed, { cast })],
+    { seed, notify, rules, ...heatRules },
   )
-  for (const r of rivals(heat)) lineUp(heat, r)
-  return heat
 }
 
 // Gives every rival its policy on the course's baked lines. policy is rival from
@@ -55,26 +65,6 @@ export function armHeat(heat, lines, policy) {
 
 export const rivals = (heat) => heat.riders.filter((r) => r !== heat.player)
 
-// The one place a rider's lateral start offset is set: before the Go and as it leaves a range.
-export function lineUp(heat, rider) {
-  const i = rivals(heat).indexOf(rider)
-  if (i >= 0) rider.race.x = OFFSETS[i % OFFSETS.length]
-}
-
-// Heat.update, plus each rival's offset again as it leaves a range, since Race.enterRange
-// puts every rider on the centre.
-export function updateHeat(heat, dt, keys, steer) {
-  heat.update(dt, keys, steer)
-  for (const r of heat.riders) {
-    const { phase } = r.race
-    if (phase === 'leaving' && r.lastPhase !== 'leaving') {
-      holdAtExit(heat, r)
-      if (r !== heat.player) lineUp(heat, r)
-    }
-    r.lastPhase = phase
-  }
-}
-
 // Runs the rest of the field without drawing once the player has finished: at most `slice`
 // seconds of race time a call, and FINISH_LIMIT in all. Returns true once there is nothing
 // left to run, so the caller can spread the work over frames.
@@ -83,32 +73,16 @@ export function finishHeat(heat, slice = FINISH_LIMIT, limit = FINISH_LIMIT) {
   heat.overtime ??= 0
   const end = Math.min(limit, heat.overtime + slice)
   while (heat.overtime < end && !heat.done) {
-    updateHeat(heat, FINISH_STEP, none, 0)
+    heat.update(FINISH_STEP, none, 0)
     heat.overtime += FINISH_STEP
   }
   return heat.done || heat.overtime >= limit
 }
 
-// Finish order wins a Race, and each miss holds the rider for missPenalty seconds at the range
-// exit (ADR 0036). Rules 2 Races hold riders themselves; the game stays on rules 1 until Race 1
-// ships (ADR 0036), so a heat adds the same hold there. A solo Race is unchanged.
-export const HOLD_PER_MISS = missPenalty
-
-// Adds a rider's hold as it leaves a range, and tells the player about its own.
-function holdAtExit(heat, rider) {
-  const race = rider.race
-  const misses = race.targets.filter((hit) => !hit).length
-  if (!misses || race.ruleset.penalties) return
-  const hold = misses * HOLD_PER_MISS
-  race.clock += hold
-  rider.held = (rider.held ?? 0) + hold
-  // The range readout counts the hold down; the banner keeps the range result.
-  rider.holdUntil = heat.clock + hold
-  heat.log(rider, 'hold', 'Hold +' + hold.toFixed(1) + ' s', { hold })
-}
-
-// Seconds of hold the rider has left at a range exit, or 0.
-export const holdLeft = (heat, rider = heat.player) => Math.max(0, (rider.holdUntil ?? 0) - heat.clock)
+// Seconds of miss penalty the rider has left at a range exit, or 0. Race holds every rider
+// exitHold seconds as it leaves a range, and missPenalty more per miss in a heat.
+export const holdLeft = (race) =>
+  race.phase === 'leaving' && race.penalty ? Math.max(0, race.clock - exitHold) : 0
 
 const ORDINAL = ['th', 'st', 'nd', 'rd']
 export function ordinal(n) {
@@ -142,10 +116,10 @@ export function placeCall(before, now) {
 }
 
 // The finishing table in win-rule order: finished riders by finish time, the rest by distance.
-// time is heat seconds from the Go, holds included; behind is the gap to the winner.
+// time is the rider's own race time, holds included; behind is the gap to the winner.
 export function results(heat) {
   const order = heat.standings()
-  const winner = order[0]?.finishedAt
+  const winner = order[0] && heat.netTime(order[0])
   return order.map((r, i) => ({
     place: i + 1,
     id: r.id,
@@ -153,9 +127,9 @@ export function results(heat) {
     colour: r.persona?.colour ?? null,
     player: r === heat.player,
     finished: r.finishedAt != null,
-    time: r.finishedAt,
-    held: r.held ?? 0,
+    time: heat.netTime(r),
+    held: r.race.penalties,
     score: r.race.score,
-    behind: r.finishedAt != null && winner != null ? r.finishedAt - winner : null,
+    behind: r.finishedAt != null && winner != null ? heat.netTime(r) - winner : null,
   }))
 }

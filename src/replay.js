@@ -246,7 +246,11 @@ const detailColumns = {
   approach: Int16Array,
   flags: Uint8Array,
   flight: Int32Array,
+  // Rules 2 wipeouts (#148): a fall row while the rider is down, else -1.
+  down: Int16Array,
 }
+// A fall: a row per detail row where the rider is down. cause indexes the track's causes.
+const fallColumns = { cause: Int8Array, t: Float32Array, recovery: Float32Array }
 // A jump or a landing: a flight row per detail row that has either.
 const airFields = ['t', 'duration', 'forward', 'height', 'exitPitch']
 const impactFields = ['t', 'speed', 'side']
@@ -262,7 +266,9 @@ const SNOW = 1,
   IMPACT = 8,
   STOMP = 16,
   READY = 32,
-  BOOST = 64
+  BOOST = 64,
+  // The race has wipeouts (rules 2), so its rows carry down, as the player's frames do.
+  FALLS = 128
 
 // A rival's recording: its base, detail and flight rows and the trick lists its jumps used.
 function rivalTrack(id) {
@@ -271,7 +277,9 @@ function rivalTrack(id) {
     base: new Columns(baseColumns),
     detail: new Columns(detailColumns),
     flight: new Columns(flightColumns),
+    falls: new Columns(fallColumns),
     rots: [],
+    causes: [],
   }
 }
 
@@ -370,6 +378,7 @@ export class ReplayTape {
       ramp: !far && r.ramp ? rival.items.get(r.ramp) : -1,
       air: !far && !!r.air,
       move: (!far && r.air?.rot.at(-1)) || null,
+      down: !far && !!r.down,
     }
     const last = rival.last
     const cut = !last || Object.keys(state).some((k) => state[k] !== last[k])
@@ -382,6 +391,7 @@ export class ReplayTape {
       const j = base.get('detail', i)
       if (j >= 0) {
         if (detail.get('flight', j) >= 0) flight.length--
+        if (detail.get('down', j) >= 0) rival.track.falls.length--
         detail.length--
       }
     } else i = base.add()
@@ -396,7 +406,18 @@ export class ReplayTape {
     for (const k in poseColumns) detail.set(k, j, r[k])
     detail.set('lean', j, r.weight.value)
     detail.set('transfer', j, r.weight.velocity)
-    let flags = (r.launchReady ? READY : 0) | (r.boosting ? BOOST : 0)
+    let flags = (r.launchReady ? READY : 0) | (r.boosting ? BOOST : 0) | (r.ruleset.falls ? FALLS : 0)
+    let fall = -1
+    if (r.down) {
+      const { falls, causes } = rival.track
+      let cause = causes.indexOf(r.down.cause)
+      if (cause < 0) cause = causes.push(r.down.cause) - 1
+      fall = falls.add()
+      falls.set('cause', fall, cause)
+      falls.set('t', fall, r.down.t)
+      falls.set('recovery', fall, r.down.recovery)
+    }
+    detail.set('down', j, fall)
     if (r.contact) {
       flags |= SNOW
       for (const k in snowColumns) detail.set('snow.' + k, j, r.contact[k])
@@ -431,7 +452,7 @@ export class ReplayTape {
   // A rival's row i as a capture: what restore() reads. Fields a rival's pose does not read
   // stay 0.
   rivalRow(track, i) {
-    const { base, detail, flight, rots } = track
+    const { base, detail, flight, falls, rots, causes } = track
     const skier = new Float32Array(skierFields.length)
     skier[0] = base.get('d', i)
     skier[1] = base.get('x', i)
@@ -471,6 +492,13 @@ export class ReplayTape {
       lean: detail.get('lean', j),
       transfer: detail.get('transfer', j),
     })
+    if (flags & FALLS) {
+      const k = detail.get('down', j)
+      row.down =
+        k < 0
+          ? null
+          : { cause: causes[falls.get('cause', k)], t: falls.get('t', k), recovery: falls.get('recovery', k) }
+    }
     if (flags & SNOW) {
       const values = new Float32Array(snowFields.length)
       for (const k in snowColumns) values[snowIndex[k]] = detail.get('snow.' + k, j)
@@ -513,6 +541,7 @@ export class ReplayTape {
     const state = restore(a, b, f, Math.max(t, a.t), this.course)
     return {
       ...state,
+      ...('down' in a && { down: a.down && { ...a.down, t: a.down.t + Math.max(t, a.t) - a.t } }),
       id: track.id,
       far: a.far,
       lateral: state.x + (state.line?.offset(state.d) ?? 0),
@@ -520,7 +549,7 @@ export class ReplayTape {
   }
   // Bytes of typed arrays the rival tracks hold.
   get rivalBytes() {
-    return this.rivals.reduce((n, r) => n + r.base.bytes + r.detail.bytes + r.flight.bytes, 0)
+    return this.rivals.reduce((n, r) => n + r.base.bytes + r.detail.bytes + r.flight.bytes + r.falls.bytes, 0)
   }
   mark(r, prev, move) {
     const at = this.duration
@@ -641,8 +670,10 @@ export function writeTape(tape) {
     actors: actors.map(({ source, pose: p }) => ({ source: refs.get(source).$actor, pose: pose(source, p) })),
   }))
   const store = (columns) => ({ length: columns.length, columns: encode(columns.columns()) })
-  const tracks = tape.rivals.map(({ id, base, detail, flight, rots }) => ({
+  const tracks = tape.rivals.map(({ id, base, detail, flight, falls, rots, causes }) => ({
     id,
+    causes,
+    falls: store(falls),
     base: store(base),
     detail: store(detail),
     flight: store(flight),
@@ -747,8 +778,10 @@ export function readTape(buffer, race) {
     riders: header.riders,
   })
   const store = (spec, { columns, length: n }) => Columns.from(spec, decode(columns), n)
-  tape.rivals = header.rivals.map(({ id, base, detail, flight, rots }) => ({
+  tape.rivals = header.rivals.map(({ id, base, detail, flight, falls, rots, causes }) => ({
     id,
+    causes,
+    falls: store(fallColumns, falls),
     base: store(baseColumns, base),
     detail: store(detailColumns, detail),
     flight: store(flightColumns, flight),

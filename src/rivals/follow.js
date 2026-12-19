@@ -1,13 +1,10 @@
 import { STEP, clamp } from '../terrain.js'
+import { rangeRunIn } from '../race.js'
 
 // Turns a planned line (one target per lattice station, from line() in src/planner.js or a
 // baked line from src/lines.js) into the analog steer Race.update takes. The follower only
 // steers: tricks, boost, braking and shots stay in the policy.
 
-// Race damps x to the centre inside this distance before a range.
-const RANGE_RUN_IN = 28
-// A rider takes a fork when x * side >= FORK_ENTRY as d crosses its enter mark.
-const FORK_ENTRY = 4.7
 // Hold the outside edge this far before a fork the line takes, and stay clear of the edge
 // this far before one it avoids.
 const FORK_APPROACH = 40
@@ -90,7 +87,8 @@ export function follower(
     const { d, speed, line } = race
     const ahead = lookahead(speed)
     const at = d + ahead
-    if (race.next < 2 && race.stop - d < RANGE_RUN_IN) return pursue(race, 0, ahead)
+    // Inside the run-in Race steers into the rider's range lane: aim where it does.
+    if (race.next < 2 && race.stop - d < rangeRunIn) return pursue(race, race.rangeLane, ahead)
     const shift = bias ? bias() : 0
     const lined = shift + side
     let want

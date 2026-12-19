@@ -8,7 +8,7 @@ import { skier } from '../src/rider.js'
 import { makeCourse } from '../src/geo.js'
 import { grid } from './grid.js'
 import { POSED_WITHIN, SHADOW_WITHIN, rivalViews } from '../src/rivals/view.js'
-import { armHeat, rivals, startHeat, updateHeat } from '../src/rivals/field.js'
+import { armHeat, rivals, startHeat } from '../src/rivals/field.js'
 import { rival } from '../src/rivals/policy.js'
 
 // Name tags draw on a canvas; Node has none, so give them a blank one.
@@ -33,7 +33,7 @@ const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.js
 function heat(n, seconds = 20) {
   const h = startHeat(logan, n, { seed: 5 })
   armHeat(h, lines, rival)
-  for (let t = 0; t < seconds; t += 1 / 60) updateHeat(h, 1 / 60, new Set(), 0)
+  for (let t = 0; t < seconds; t += 1 / 60) h.update(1 / 60, new Set(), 0)
   return h
 }
 

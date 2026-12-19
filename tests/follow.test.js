@@ -171,3 +171,27 @@ test('targetAt interpolates between stations and clamps at the ends', () => {
   assert.equal(targetAt(target, 100), 5)
   assert.equal(targetAt(target, -5), 0)
 })
+
+test("inside a range's run-in the follower aims at the rider's range lane, as Race steers", () => {
+  const steer = follower({ x: [9, 9, 9, 9], glade: [-1, -1, -1, -1] })
+  const near = (rangeLane) => ({
+    phase: 'ski',
+    air: null,
+    next: 0,
+    stop: 100,
+    d: 90,
+    x: 0,
+    v: 0,
+    speed: 10,
+    line: null,
+    rangeLane,
+  })
+  // Many ticks so the slew limit settles on the aim.
+  let toward = 0
+  for (let i = 0; i < 60; i++) toward = steer(near(4), 1 / 90)
+  assert.ok(toward > 0, String(toward))
+  const centred = follower({ x: [9, 9, 9, 9], glade: [-1, -1, -1, -1] })
+  let held = 1
+  for (let i = 0; i < 60; i++) held = centred(near(0), 1 / 90)
+  assert.ok(Math.abs(held) < 1e-9, String(held))
+})
