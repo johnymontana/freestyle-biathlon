@@ -327,31 +327,38 @@ test('a tape without a heat is frame-for-frame what it was before rivals reached
   }
 })
 
-test('a 100 s heat with seven rivals keeps its tape under 12 MB', () => {
-  setFlagsFromString('--expose-gc')
-  const gc = runInNewContext('gc')
-  const used = () => {
-    gc()
-    gc()
-    const { heapUsed, arrayBuffers } = process.memoryUsage()
-    return heapUsed + arrayBuffers
-  }
-  // Build and drop the tape in calls that have returned, so no temporary in this frame keeps it.
-  const box = {}
-  const fill = () => {
-    box.run = heatTape('rising-wolf', 7, 100, 3)
-    return [box.run.tape.duration, box.run.tape.rivalBytes]
-  }
-  const [duration, rivalBytes] = fill()
-  assert.ok(duration > 90, String(duration))
-  const withTape = used()
-  ;(() => (box.run.tape = null))()
-  const bytes = withTape - used()
-  // The player's frames, wildlife poses included, are most of it; the rivals' columns are packed.
-  assert.ok(bytes > rivalBytes, 'the measure sees the tape')
-  assert.ok(bytes < 12 * 2 ** 20, `${(bytes / 2 ** 20).toFixed(1)} MB`)
-  assert.ok(rivalBytes < 2.5 * 2 ** 20, `${(rivalBytes / 2 ** 20).toFixed(1)} MB of rival columns`)
-})
+// Coverage instrumentation adds to the heap as it does to timings, which the coverage run skips
+// for the same reason; CI's verify job measures without it.
+const coverage = !!process.env.NODE_V8_COVERAGE
+test(
+  'a 100 s heat with seven rivals keeps its tape under 12 MB',
+  { skip: coverage && 'heap measured without coverage' },
+  () => {
+    setFlagsFromString('--expose-gc')
+    const gc = runInNewContext('gc')
+    const used = () => {
+      gc()
+      gc()
+      const { heapUsed, arrayBuffers } = process.memoryUsage()
+      return heapUsed + arrayBuffers
+    }
+    // Build and drop the tape in calls that have returned, so no temporary in this frame keeps it.
+    const box = {}
+    const fill = () => {
+      box.run = heatTape('rising-wolf', 7, 100, 3)
+      return [box.run.tape.duration, box.run.tape.rivalBytes]
+    }
+    const [duration, rivalBytes] = fill()
+    assert.ok(duration > 90, String(duration))
+    const withTape = used()
+    ;(() => (box.run.tape = null))()
+    const bytes = withTape - used()
+    // The player's frames, wildlife poses included, are most of it; the rivals' columns are packed.
+    assert.ok(bytes > rivalBytes, 'the measure sees the tape')
+    assert.ok(bytes < 12 * 2 ** 20, `${(bytes / 2 ** 20).toFixed(1)} MB`)
+    assert.ok(rivalBytes < 2.5 * 2 ** 20, `${(rivalBytes / 2 ** 20).toFixed(1)} MB of rival columns`)
+  },
+)
 
 test('a tape written to a buffer and read back samples the same at 100 seeded times', () => {
   const { heat, tape } = field()

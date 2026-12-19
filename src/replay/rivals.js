@@ -118,11 +118,22 @@ const detailColumns = {
   approach: Int16Array,
   flags: Uint8Array,
   flight: Int32Array,
-  // Rules 2 wipeouts (#148): a fall row while the rider is down, else -1.
-  down: Int16Array,
 }
-// A fall: a row per detail row where the rider is down. cause indexes the track's causes.
-const fallColumns = { cause: Int8Array, t: Float32Array, recovery: Float32Array }
+// Rules 2 wipeouts (#148): a fall row per detail row where the rider is down, in detail order,
+// so most rows cost nothing. row is the detail row; cause indexes the track's causes.
+const fallColumns = { row: Int32Array, cause: Int8Array, t: Float32Array, recovery: Float32Array }
+
+// The fall row for detail row j, or -1: falls are in detail order.
+function fallAt(falls, j) {
+  let lo = 0,
+    hi = falls.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (falls.get('row', mid) < j) lo = mid + 1
+    else hi = mid
+  }
+  return lo < falls.length && falls.get('row', lo) === j ? lo : -1
+}
 // A jump or a landing: a flight row per detail row that has either.
 const airFields = ['t', 'duration', 'forward', 'height', 'exitPitch']
 const impactFields = ['t', 'speed', 'side']
@@ -181,7 +192,8 @@ export function recordRival(tape, rival, viewer, t, force) {
     const j = base.get('detail', i)
     if (j >= 0) {
       if (detail.get('flight', j) >= 0) flight.length--
-      if (detail.get('down', j) >= 0) rival.track.falls.length--
+      const { falls } = rival.track
+      if (falls.length && falls.get('row', falls.length - 1) === j) falls.length--
       detail.length--
     }
   } else i = base.add()
@@ -197,17 +209,16 @@ export function recordRival(tape, rival, viewer, t, force) {
   detail.set('lean', j, r.weight.value)
   detail.set('transfer', j, r.weight.velocity)
   let flags = (r.launchReady ? READY : 0) | (r.boosting ? BOOST : 0) | (r.ruleset.falls ? FALLS : 0)
-  let fall = -1
   if (r.down) {
     const { falls, causes } = rival.track
     let cause = causes.indexOf(r.down.cause)
     if (cause < 0) cause = causes.push(r.down.cause) - 1
-    fall = falls.add()
+    const fall = falls.add()
+    falls.set('row', fall, j)
     falls.set('cause', fall, cause)
     falls.set('t', fall, r.down.t)
     falls.set('recovery', fall, r.down.recovery)
   }
-  detail.set('down', j, fall)
   if (r.contact) {
     flags |= SNOW
     for (const k in snowColumns) detail.set('snow.' + k, j, r.contact[k])
@@ -284,7 +295,7 @@ function rivalRow(tape, track, i) {
     transfer: detail.get('transfer', j),
   })
   if (flags & FALLS) {
-    const k = detail.get('down', j)
+    const k = fallAt(falls, j)
     row.down =
       k < 0
         ? null
