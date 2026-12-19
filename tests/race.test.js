@@ -7,6 +7,7 @@ import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
 import { wipeout } from '../src/race.js'
+import { corridor, isGroomed } from '../src/speed.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
 const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
@@ -355,6 +356,7 @@ test('a knockdown follows the recovery timeline, ignores steering and costs boos
 test('a reset ends recovery early, at reduced speed, but not before wipeout.reset', () => {
   const race = v2(logan)
   advance(race, 3)
+  race.speed = 14
   race.fall('knockdown')
   // Space is the reset key: it never makes a downed rider jump.
   race.jump()
@@ -462,4 +464,57 @@ test('a downed rider scores nothing it slides past and stands before the finish'
   advance(end, 1)
   assert.equal(end.phase, 'done')
   assert.equal(end.down, null)
+})
+
+// The racing line (#150): rides a whole course holding a lane (a number) or following lane(d),
+// shooting clean, and returns the finish time.
+function ride(course, lane, rules = '2') {
+  const race = new Race(course, () => {}, randomFrom(3), { rules })
+  const at = typeof lane === 'function' ? lane : () => lane
+  for (let k = 0; race.phase !== 'done' && k < 300000; k++) {
+    const steer = Math.max(-1, Math.min(1, (at(race.d + 6) - race.x) * 0.5))
+    race.update(1 / 120, empty, steer)
+    if (race.phase === 'range' && !race.cooldown) race.shoot(race.targets.indexOf(false))
+  }
+  return race.elapsed
+}
+
+test('on Logan Pass the five inner lanes differ by 6 to 10 s, and the corduroy beats any lane', () => {
+  const times = [-5, -2.5, 0, 2.5, 5].map((x) => ride(logan, x))
+  const spread = Math.max(...times) - Math.min(...times)
+  assert.ok(spread >= 6 && spread <= 10, `${spread.toFixed(2)} s`)
+  // The fastest line wanders across the piste: following the corridor beats every constant lane.
+  const follow = ride(logan, (d) => corridor(logan, d))
+  assert.ok(follow < Math.min(...times) - 2, `${follow.toFixed(1)} against ${Math.min(...times).toFixed(1)}`)
+})
+
+test('the groomed corridor has its own fast side on each of runs 1 to 7', () => {
+  const groomedRuns = courses.filter(isGroomed)
+  assert.deepEqual(
+    groomedRuns.map((c) => c.run),
+    [1, 2, 3, 4, 5, 6, 7],
+  )
+  const means = groomedRuns.map((c) => {
+    let sum = 0
+    for (let d = 0; d < c.length; d += 10) sum += corridor(c, d)
+    return sum / Math.ceil(c.length / 10)
+  })
+  assert.ok(means.some((m) => m > 1) && means.some((m) => m < -1), means.map((m) => m.toFixed(1)).join(' '))
+})
+
+test('a scraped gate patch cuts grip, and runs 8 to 13 keep their solo times within 2%', () => {
+  const race = v2(logan)
+  const gate = race.scrapes[0]
+  Object.assign(race, { d: gate - 2, v: 0 })
+  race.update(1 / 120, empty, 1)
+  assert.equal(race.surface.scraped, 1)
+  const scraped = race.v
+  Object.assign(race, { d: gate + 30, v: 0 })
+  race.update(1 / 120, empty, 1)
+  assert.equal(race.surface.scraped, 0)
+  assert.ok(scraped < race.v * 0.7)
+  const wolf = courses.find((c) => c.id === 'rising-wolf')
+  assert.ok(!isGroomed(wolf))
+  const [before, after] = ['1', '2'].map((rules) => ride(wolf, 0, rules))
+  assert.ok(Math.abs(after / before - 1) < 0.02, `${before.toFixed(1)} -> ${after.toFixed(1)}`)
 })

@@ -1,6 +1,6 @@
 import { courseFeatures } from './freestyle.js'
 import { clamp, STEP } from './terrain.js'
-import { steadySpeed } from './speed.js'
+import { steadySpeed, lineSpeed, lineLength } from './speed.js'
 import { species } from './wildlife.js'
 
 // A course as a graph: cells every STEP metres along the line at fixed lateral
@@ -91,8 +91,11 @@ export function courseLattice(course) {
   const edges = []
   const link = (a, b) => {
     if (!a || !b) return
-    const dist = Math.hypot(b.d - a.d, b.x - a.x)
-    const v = clamp(steadySpeed(a.grade), 8, 40) * (1 - 0.35 * clamp(b.powder * 2, 0, 1))
+    // On the main piste the racing line counts (#150, ADR 0037): groomed snow and the inside of bends.
+    const piste = a.line < 0 && b.line < 0
+    const dist = Math.hypot(b.d - a.d, b.x - a.x) * (piste ? lineLength(course, a.d, a.x) : 1)
+    const grade = clamp(steadySpeed(a.grade) + (piste ? lineSpeed(course, b.d, b.x) : 0), 8, 40)
+    const v = grade * (1 - 0.35 * clamp(b.powder * 2, 0, 1))
     const time = dist / v + (0.12 * Math.abs(b.x - a.x)) / 2.5
     const risk = clamp(0.5 * b.ice + 0.3 * b.moguls + b.well + hazard[b.id], 0, 3)
     const show = time * clamp(1 - 0.45 * reward[b.id], 0.1, 1) * (1 + risk)

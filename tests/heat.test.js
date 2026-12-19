@@ -214,6 +214,9 @@ test('a rules 2 mass start differs from rules 1 only by lanes', () => {
   const strip = ({
     x,
     rules,
+    groomed,
+    scrapes,
+    surface,
     down,
     protect,
     balance,

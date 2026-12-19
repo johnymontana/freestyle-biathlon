@@ -15,3 +15,53 @@ export const cruiseSpeed = (grade, fork) => steadySpeed(grade) + (fork ? forkBon
 // Speed the rider is pulled towards; a boost replaces the tuck bonus.
 export const targetSpeed = (grade, fork, { tuck, boosting }) =>
   cruiseSpeed(grade, fork) + (boosting ? boostBonus : tuck ? tuckBonus : 0)
+
+// The racing line (#150, rules 2; ADR 0037). Start values, tuned with pnpm relate:quality.
+
+// Course curvature at d in radians per metre, from the heading 4 m either side. Positive when the
+// course bends towards +x, so a rider at +x is on the inside.
+export function curvature(course, d) {
+  const a = course.at(d - 4)
+  const b = course.at(d + 4)
+  return (a.dx * b.dz - a.dz * b.dx) / 8
+}
+
+// How much longer the path at offset x is than the course line: progress along d is the distance
+// travelled divided by this. Clamped so a tight bend cannot stall or launch a rider.
+export const lineStretch = (k, x) => clamp(1 - k * x, 0.85, 1.15)
+
+// Runs 1 to 7 are groomed pistes (decision 5 of 2026-12-19): a fast corduroy corridor that wanders
+// across the piste, slower snow beside it and chop well off it. Gates scrape the snow to low grip.
+export const groomedRuns = 7
+export const corduroy = { half: 2.5, bonus: 3, chop: 4, penalty: 5, reach: 4.5, wave: 230 }
+export const isGroomed = (course) => !course.snow && course.run <= groomedRuns
+
+// Where the corduroy runs across the piste at d: a slow wave whose phase and lean come from the
+// course seed, so every course and every leg has its own fast side.
+export function corridor(course, d) {
+  const phase = course.seed * 2.39
+  const lean = Math.sin(course.seed * 1.7) * 3
+  return clamp(lean + corduroy.reach * Math.sin(d / corduroy.wave + phase), -6, 6)
+}
+
+// Surface at (d, x) on a groomed piste, each part from 0 to 1. Off the groomed runs it is bare.
+export function groomed(course, d, x) {
+  if (!isGroomed(course)) return { corduroy: 0, chop: 0 }
+  const u = Math.abs(x - corridor(course, d))
+  return {
+    corduroy: clamp((corduroy.half + 1 - u) / 2, 0, 1),
+    chop: clamp((u - corduroy.chop) / 3, 0, 1),
+  }
+}
+
+// Speed the surface adds to targetSpeed, in m/s: corduroy runs fast, chop slow.
+export const surfaceSpeed = (s) => corduroy.bonus * s.corduroy - corduroy.penalty * s.chop
+
+// Gates scrape the groomed snow within this many metres along the course; scraped snow keeps
+// this share of the rider's edge grip.
+export const scrape = { reach: 5, grip: 0.55 }
+
+// The two racing-line terms at (d, x) on the main piste, shared by Race and the lattice:
+// extra speed from the groomed surface, and how much longer the line is than the course.
+export const lineSpeed = (course, d, x) => surfaceSpeed(groomed(course, d, x))
+export const lineLength = (course, d, x) => lineStretch(curvature(course, d), x)

@@ -9,7 +9,7 @@ import {
   flight,
   jumpLanding,
 } from './freestyle.js'
-import { targetSpeed } from './speed.js'
+import { targetSpeed, groomed, isGroomed, surfaceSpeed, scrape, lineLength } from './speed.js'
 import { clamp } from './geo.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
@@ -120,6 +120,12 @@ export class Race {
       // Seconds of penalty at the current range exit and in the whole race.
       this.penalty = 0
       this.penalties = 0
+      // The racing line (#150): groomed snow on runs 1 to 7, and the gates that scrape it.
+      this.groomed = isGroomed(course)
+      this.scrapes = this.groomed
+        ? this.items.filter((i) => i.kind === 'gate' && !i.line).map((i) => i.d)
+        : []
+      this.surface = { corduroy: 0, chop: 0, scraped: 0 }
     }
   }
   get wipeouts() {
@@ -414,7 +420,15 @@ export class Race {
     this.boost = Math.max(0, this.boost - (boosting && !free ? 25 : 0) * dt)
     const p = this.course.at(this.d)
     this.grade = this.line ? this.line.grade(this.d) : p.grade
-    const base = targetSpeed(this.grade, this.line !== null, { tuck, boosting })
+    let base = targetSpeed(this.grade, this.line !== null, { tuck, boosting })
+    let grip = 1
+    if (this.groomed && !this.line) {
+      const s = groomed(this.course, this.d, this.x)
+      const scraped = this.scrapes.some((g) => Math.abs(g - this.d) < scrape.reach) ? 1 : 0
+      this.surface = { ...s, scraped }
+      base += surfaceSpeed(s)
+      grip = 1 - (1 - scrape.grip) * scraped
+    }
     this.tuck += (Number(tuck || boosting) - this.tuck) * dt * 6
     this.turn += (dir - this.turn) * dt * 6
     this.braking += (Number(brake) - this.braking) * dt * 7
@@ -443,8 +457,8 @@ export class Race {
     else {
       if (!this.air)
         this.speed += ((brake ? 7 : base - Math.abs(this.v) * 0.14) - this.speed) * dt * (brake ? 4 : 1.75)
-      const turnSpeed = this.line ? 9 : 13
-      this.v += (dir * turnSpeed * (this.air ? 0.58 : 1) - this.v) * dt * (this.air ? 4 : 8.5)
+      const turnSpeed = (this.line ? 9 : 13) * grip
+      this.v += (dir * turnSpeed * (this.air ? 0.58 : 1) - this.v) * dt * (this.air ? 4 : 8.5 * grip)
     }
     const limit = this.line ? 5.6 : 10
     this.x = clamp(this.x + this.v * dt, -limit, limit)
@@ -514,7 +528,9 @@ export class Race {
     const prior = this.d
     const struck = this.treeHits
     const before = this.speed
-    const speed = this.air?.forward ?? (this.contact ? this.speed / Math.hypot(1, this.grade) : this.speed)
+    let speed = this.air?.forward ?? (this.contact ? this.speed / Math.hypot(1, this.grade) : this.speed)
+    // Rules 2: the inside of a bend is shorter than the outside (#150). Off the forest forks only.
+    if (this.wipeouts && !this.line) speed /= lineLength(this.course, this.d, this.x)
     this.d = Math.min(stop, this.d + speed * dt)
     collide(this, prior, previousX)
     // Rules 2: a strike above treeSpeed is a wipeout; below it the tree still cuts speed to 35%.
