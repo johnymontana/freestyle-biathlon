@@ -1,5 +1,6 @@
 import { courseFeatures } from './freestyle.js'
-import { clamp, steadySpeed } from './terrain.js'
+import { clamp } from './terrain.js'
+import { steadySpeed } from './speed.js'
 import { species } from './wildlife.js'
 
 // A course as a graph: cells every STEP metres along the line at fixed lateral

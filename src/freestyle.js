@@ -1,4 +1,4 @@
-import { cover, steadySpeed } from './terrain.js'
+import { cover } from './terrain.js'
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
 
 export const landingWindow = 0.4
@@ -164,11 +164,8 @@ export function flight(speed, ramp, preload, lift, remaining) {
   }
 }
 
-// Caps a ground take-off's forward speed to the slope's run and returns where it touches down.
-export function touchdown(a, d, speed, grade) {
-  a.forward = Math.min(a.forward, speed / Math.hypot(1, grade))
-  return d + a.forward * a.duration
-}
+// A ground take-off's forward speed, capped to the slope's run.
+export const cappedForward = (a, speed, grade) => Math.min(a.forward, speed / Math.hypot(1, grade))
 
-// Steady speed on a grade with no tuck or boost, +2 m/s on a forest fork.
-export const cruiseSpeed = (grade, fork) => steadySpeed(grade) + (fork ? 2 : 0)
+// Where a ground take-off touches down with its forward speed capped to the slope's run.
+export const landingDistance = (a, d, speed, grade) => d + cappedForward(a, speed, grade) * a.duration

@@ -7,9 +7,10 @@ import {
   bindings,
   rampRise,
   flight,
-  touchdown,
-  cruiseSpeed,
+  cappedForward,
+  landingDistance,
 } from './freestyle.js'
+import { targetSpeed } from './speed.js'
 import { clamp } from './geo.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
@@ -120,7 +121,8 @@ export class Race {
       const y = (d) => c.at(d).y + (this.line?.height(d) ?? 0)
       // Keep a parabolic arc in world elevation between measured takeoff
       // and landing sites, including breakovers and concave runouts.
-      const land = touchdown(a, this.d, this.speed, this.grade)
+      a.forward = cappedForward(a, this.speed, this.grade)
+      const land = landingDistance(a, this.d, this.speed, this.grade)
       a.floorStart = y(this.d)
       a.floorEnd = y(land)
       a.distance = land - this.d
@@ -297,7 +299,7 @@ export class Race {
     this.boost = Math.max(0, this.boost - (boosting && !free ? 25 : 0) * dt)
     const p = this.course.at(this.d)
     this.grade = this.line ? this.line.grade(this.d) : p.grade
-    const base = cruiseSpeed(this.grade, this.line) + (boosting ? 15 : tuck ? 6 : 0)
+    const base = targetSpeed(this.grade, this.line !== null, { tuck, boosting })
     this.tuck += (Number(tuck || boosting) - this.tuck) * dt * 6
     this.turn += (dir - this.turn) * dt * 6
     this.braking += (Number(brake) - this.braking) * dt * 7
