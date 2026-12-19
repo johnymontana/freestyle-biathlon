@@ -397,7 +397,7 @@
           <button data-page="thumbs">Touch</button>
           <button data-page="display">Graphics</button>
           <button data-page="pad">Controller</button>
-          <button data-page="install">Offline</button>
+          <button data-page="install">Save</button>
         </div>
         <div id="setupPages">
           <section id="thumbs">
@@ -473,6 +473,19 @@
             </p>
             <button id="download">Save for offline play</button>
             <p role="status" id="offlineStatus"></p>
+            <small>Profile · Bests, tour and unlocks</small>
+            <div class="setupActions">
+              <button id="exportProfile">Export profile</button
+              ><button id="importProfile">Import profile</button>
+            </div>
+            <input
+              type="file"
+              id="profileFile"
+              accept="application/json,.json"
+              aria-label="Profile file"
+              hidden
+            />
+            <p role="status" id="profileStatus"></p>
           </section>
         </div>
       </div>

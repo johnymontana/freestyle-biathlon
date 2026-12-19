@@ -37,7 +37,7 @@ export function preferences() {
   return { ...p, tilt: false }
 }
 
-export function setup(options, touch, graphics, onQuality) {
+export function setup(options, touch, graphics, onQuality, profile) {
   const dialog = $('setup')
   const preview = $('previewGrips')
   const grips = [$('touch'), preview]
@@ -82,6 +82,7 @@ export function setup(options, touch, graphics, onQuality) {
   document.addEventListener('fullscreenchange', fullLabel)
   fullLabel()
   offlineSetup()
+  if (profile) profileSetup(profile)
 
   function save() {
     try {
@@ -297,5 +298,34 @@ function lesson(show, options) {
   return () => {
     show('lesson')
     set(0)
+  }
+}
+
+// Export and import the player profile as a file (#191). An import reloads so every screen reads it.
+function profileSetup(profile) {
+  const status = $('profileStatus')
+  status.textContent = profile.warning ?? ''
+  $('exportProfile').onclick = () => {
+    const url = URL.createObjectURL(new Blob([profile.export()], { type: 'application/json' }))
+    const link = Object.assign(document.createElement('a'), {
+      href: url,
+      download: 'glacier-rush-profile.json',
+    })
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    status.textContent = 'Profile exported.'
+  }
+  $('importProfile').onclick = () => $('profileFile').click()
+  $('profileFile').onchange = async (e) => {
+    const [file] = e.target.files
+    e.target.value = ''
+    if (!file) return
+    try {
+      profile.import(await file.text())
+      status.textContent = profile.memoryOnly ? profile.warning : 'Profile imported. Reloading to apply it.'
+      if (!profile.memoryOnly) setTimeout(() => location.reload(), 900)
+    } catch (error) {
+      status.textContent = error.message
+    }
   }
 }

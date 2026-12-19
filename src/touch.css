@@ -836,3 +836,22 @@
     font-size: 12px;
   }
 }
+
+#toast {
+  position: fixed;
+  left: 50%;
+  top: max(12px, var(--safeTop));
+  transform: translateX(-50%);
+  z-index: 10;
+  max-width: min(92vw, 460px);
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid #ffb55a;
+  background: #051932f0;
+  color: white;
+  font:
+    600 15px/1.35 Barlow,
+    sans-serif;
+  text-align: center;
+  box-shadow: 0 6px 24px #0007;
+}
