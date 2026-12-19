@@ -6,10 +6,10 @@ import {
   assetsWithoutSource,
   loadAssets,
   loadAssetSources,
-  loadBuilds,
   loadCredits,
   loadSources,
   missingCredits,
+  unknownSources,
   unusedSources,
 } from '../../src/relate/statements/provenance.js'
 
@@ -35,12 +35,10 @@ export async function checkProvenance({
   const { RelateDb } = await loadEngine()
   const db = new RelateDb()
   try {
-    run(db, loadBuilds, { builds: [{ name: 'release' }] })
-    run(db, loadAssets, { assets: assets.map((path) => ({ path, build: 'release' })) })
+    run(db, loadAssets, { assets: assets.map((path) => ({ path })) })
     run(db, loadSources, { sources: entries.sources })
-    run(db, loadCredits, {
-      credits: entries.sources.flatMap(({ name, credit }) => credit.map((text) => ({ name, text }))),
-    })
+    const credits = entries.sources.flatMap(({ name, credit }) => credit.map((text) => ({ name, text })))
+    run(db, loadCredits, { credits })
     const pairs = entries.assets.flatMap(({ match, sources }) => {
       const tests = match.map(matcher)
       return assets
@@ -48,7 +46,9 @@ export async function checkProvenance({
         .flatMap((path) => sources.map((name) => ({ path, name })))
     })
     run(db, loadAssetSources, { pairs })
+    const named = [...credits, ...entries.assets.flatMap(({ sources }) => sources.map((name) => ({ name })))]
     return {
+      unknownSource: rows(db, unknownSources, { names: [...new Set(named.map((n) => n.name))] }),
       noSource: rows(db, assetsWithoutSource),
       missingCredit: rows(db, missingCredits, { credits: creditsText }),
       unused: rows(db, unusedSources),

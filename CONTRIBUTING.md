@@ -57,7 +57,7 @@ Each course ships three [baked lines](docs/assets.md#rebuild-the-baked-lines) in
 
 ## Credits check
 
-`tests/provenance.test.js` checks that every asset in the [release inventory](scripts/release.mjs) has a source in `scripts/relate/provenance.json`, that every third-party source's credit lines appear in [credits.txt](public/credits.txt) and that every listed source is still used. When you add, replace or remove a shipped asset, update `provenance.json` in the same pull request: `sources` holds each source's name, licence, whether it is third-party and its credit lines, and `assets` maps asset path patterns (`*` matches anything) to source names. Leave an unknown licence empty rather than guessing, and say so in the description.
+`tests/provenance.test.js` checks that every asset in the [release inventory](scripts/release.mjs) has a source in `scripts/relate/provenance.json`, that every third-party source's credit lines appear in [credits.txt](public/credits.txt) and that every listed source is still used. A source name in `assets` that matches no entry in `sources` fails the check too. When you add, replace or remove a shipped asset, update `provenance.json` in the same pull request: `sources` holds each source's name, licence, whether it is third-party and its credit lines, and `assets` maps asset path patterns (`*` matches anything) to source names. Leave an unknown licence empty rather than guessing, and say so in the description.
 
 ## Open a pull request
 
