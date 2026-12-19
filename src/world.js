@@ -88,6 +88,15 @@ function edgeMarkers(parent, markers, poleMat, flagMat, flag) {
     false,
   )
 }
+// Fixes the matrices of objects that never move, and of everything they hold.
+function freeze(objects) {
+  for (const root of objects)
+    root.traverse((m) => {
+      m.updateMatrix()
+      m.matrixAutoUpdate = false
+    })
+  for (const root of objects) root.updateMatrixWorld(true)
+}
 function plane(g, map, x, y, z, w, h) {
   const m = mesh(g, new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map, side: T.DoubleSide }), x, y, z)
   m.castShadow = false
@@ -1028,6 +1037,9 @@ export class World {
     scene.fog = new T.FogExp2(0xb6d5ef, 0.00066)
     const mountains = landscape(scene, race.course, assets)
     this.sky = mountains.sky
+    // The scene, the race group and the scenery never move: three skips their matrices once
+    // they are frozen, instead of composing every one of them each frame.
+    const scenery = new Set(scene.children.filter((m) => m !== this.sky))
     this.sky.material.uniforms.cloudSteps.value = this.quality.clouds
     this.skyline.load(scene, race.course, mountains.height)
     this.air = assets.air
@@ -1044,6 +1056,7 @@ export class World {
     const raceObjects = (this.raceObjects = new T.Group())
     raceObjects.add(this.player.root)
     scene.add(raceObjects)
+    const before = new Set(scene.children)
     const terrain = slope(
       scene,
       race.course,
@@ -1056,6 +1069,10 @@ export class World {
       mountains.height,
     )
     assets.releaseLayers()
+    for (const m of scene.children) if (!before.has(m)) scenery.add(m)
+    for (const m of raceObjects.children) if (m.isInstancedMesh) scenery.add(m)
+    scene.matrixAutoUpdate = raceObjects.matrixAutoUpdate = false
+    freeze(scenery)
     this.flurry = spindrift(scene, race.course, terrain.ground, this.air)
     this.smoothedNormal = null
     this.detail = terrain.detail
