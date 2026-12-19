@@ -1,9 +1,11 @@
 // A mind per AI rider (#58): what it believes about the snow, the plan it means to ride and
 // how it feels about its rivals, in one small relate of its own. The game loop carries facts
 // in; no mind reads the course graph or another mind. Every call goes through the engine from
-// src/relate/engine.js and resolves to null once the engine has failed.
+// src/relate/engine.js and resolves to null once the engine has failed, including when it is
+// given the null mind that createMind resolves to then.
 import { randomFrom } from '../botany.js'
-import { STEP } from '../terrain.js'
+import { r3 } from '../lattice.js'
+import { STEP, clamp } from '../terrain.js'
 import { lineSteps } from '../lines.js'
 import { openSeeded } from './seed.js'
 import * as catalog from './statements/mind.js'
@@ -13,8 +15,7 @@ export const BELIEF_KINDS = Object.freeze(['ice', 'powder', 'well', 'crossing', 
 // How the rider came to believe it.
 export const BELIEF_SOURCES = Object.freeze(['saw', 'told', 'scouted', 'crashed'])
 
-const r3 = (v) => Math.round(v * 1000) / 1000
-const clamp01 = (v) => Math.max(0, Math.min(1, v))
+const clamp01 = (v) => clamp(v, 0, 1)
 
 // A belief's key: one belief of each kind per spot.
 export const beliefKey = (kind, spot) => kind + '@' + spot
@@ -68,7 +69,8 @@ export function scoutBeliefs(lattice, steps, { persona, scouting, seed }) {
   const at = new Map(lattice.cells.map((c) => [c.station + ':' + c.lane, c]))
   for (const step of steps) {
     const cell = at.get(step.station + ':' + step.lane)
-    if (!cell) continue
+    if (!cell)
+      throw new Error(`the baked line leaves the lattice at station ${step.station}, lane ${step.lane}`)
     if (step.action === 'fork') add(cell, 'shortcut', 1)
     else if (random() < scouting) add(cell, 'goodLine', 1)
   }
@@ -122,6 +124,7 @@ export async function createMind(engine, persona, options) {
 // -> { beliefs, steps, feelings }: beliefs about the next eight stations of `run`, the next five
 // plan steps from `station` in order, and feelings about the rider ids in `near`.
 export async function decide(engine, mind, { station, run, near = [] }) {
+  if (!mind) return null
   const rows = await engine.call(mind.handle, catalog.decide, { s: station, run, near })
   if (!rows) return null
   const [{ beliefs, steps, feelings }] = rows
@@ -130,6 +133,7 @@ export async function decide(engine, mind, { station, run, near = [] }) {
 
 // `belief`: { kind, spot, station, lane, conf, t, source }, where spot is a lattice cell key.
 export async function observe(engine, mind, { kind, spot, station, lane, conf, t, source }) {
+  if (!mind) return null
   if (!BELIEF_KINDS.includes(kind)) throw new Error(`unknown belief kind ${kind}`)
   if (!BELIEF_SOURCES.includes(source)) throw new Error(`unknown belief source ${source}`)
   const params = { key: beliefKey(kind, spot), spot, run: mind.run, st: station, lane, kind, conf, t, source }
@@ -139,6 +143,7 @@ export async function observe(engine, mind, { kind, spot, station, lane, conf, t
 
 // The rider holds `amount` more grudge against a rival who beat it.
 export async function resent(engine, mind, rivalId, amount) {
+  if (!mind) return null
   const rows = await engine.call(mind.handle, catalog.resent, { id: rivalId, d: amount })
   return rows && true
 }

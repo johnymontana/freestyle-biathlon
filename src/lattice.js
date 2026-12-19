@@ -10,7 +10,8 @@ export const GLADE_LANES = [-4, -2, 0, 2, 4]
 export const PROFILES = ['fast', 'safe', 'show']
 export const cellId = (station, lane) => station * 9 + lane // piste cells only
 
-const r3 = (v) => Math.round(v * 1000) / 1000
+// Rounds to three decimals, as baked lattice values and mind confidences are stored.
+export const r3 = (v) => Math.round(v * 1000) / 1000
 const lineIndex = (line) => (line ? line.i : -1)
 const bare = { ice: 0, powder: 0, moguls: 0, well: 0 }
 // Animals are dropped, so their draws need not vary.

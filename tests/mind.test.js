@@ -356,8 +356,18 @@ test('seeding refuses lines from another course, a missing line or a missing see
   }
   assert.throws(() => seedSteps({ ...p, line: 'fast' }, { ...options(p), lines: short }), /stale/)
   assert.throws(() => seedSteps(p, { ...options(p), lines: { ...lines, step: lines.step + 1 } }), /stale/)
+  const lane = lines.lines.fast.lane.with(5, 99)
+  const off = { ...lines, lines: { ...lines.lines, fast: { ...lines.lines.fast, lane } } }
+  assert.throws(
+    () => seedSteps({ ...p, line: 'fast' }, { ...options(p), lines: off }),
+    /leaves the lattice at station 5/,
+  )
 })
 
-test('freeing a null mind frees nothing', async () => {
+test('a null mind, from an engine that had failed, resolves to null everywhere', async () => {
+  const belief = { kind: 'ice', spot: 'r13:s1:l1', station: 1, lane: 1, conf: 1, t: 0, source: 'saw' }
+  assert.equal(await decide(engine, null, { station: 0, run: 13 }), null)
+  assert.equal(await observe(engine, null, belief), null)
+  assert.equal(await resent(engine, null, 'r1', 1), null)
   assert.equal(await freeMind(engine, null), null)
 })
