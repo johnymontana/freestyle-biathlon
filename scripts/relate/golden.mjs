@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { lines, makeCourse } from '../../src/geo.js'
-import { entriesFromPersonas, grid, riderStats, runHeat } from './heat-runner.mjs'
+import { entriesFromPersonas, grid, riderStats, runHeat, startFor } from './heat-runner.mjs'
 
 const fixtures = join(fileURLToPath(new URL('../..', import.meta.url)), 'tests', 'fixtures')
 // Version 1 keeps the original file name, so its fixture never moves.
@@ -31,8 +31,10 @@ export const personas = [
   [0.5, 0.8, 0.7, 0.4, 0.7],
 ].map(([skill, risk, aggression, accuracy, flair]) => ({ skill, risk, aggression, accuracy, flair }))
 
-function summarise(course, rules) {
-  const { heat } = runHeat(course, entriesFromPersonas(personas), { seed, rules })
+function summarise(course, rules, type = 'mass') {
+  const make = () => entriesFromPersonas(personas)
+  const start = startFor(type, course, make, { seed, rules })
+  const { heat } = runHeat(course, make(), { seed, rules, start })
   const kinds = {}
   for (const e of heat.events) kinds[e.kind] = (kinds[e.kind] ?? 0) + 1
   const leg = (d) => course.ranges.filter((r) => r <= d).length
@@ -50,8 +52,11 @@ function summarise(course, rules) {
   }
 }
 
+// Rules 2 adds one pursuit heat (#144), keyed by course id and start type.
 export function goldenHeats(rules = '1') {
-  return Object.fromEntries(lines.map((l) => [l.id, summarise(makeCourse(grid, l.id), rules)]))
+  const heats = Object.fromEntries(lines.map((l) => [l.id, summarise(makeCourse(grid, l.id), rules)]))
+  if (rules !== '1') heats['logan-pass/pursuit'] = summarise(makeCourse(grid, 'logan-pass'), rules, 'pursuit')
+  return heats
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

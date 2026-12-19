@@ -5,6 +5,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
+import { randomFrom } from '../src/botany.js'
+import { wipeout } from '../src/race.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
 const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
@@ -302,8 +304,6 @@ test('partial stick pressure reaches ski contact and full pressure matches keybo
 })
 
 // Wipeouts (#148) exist only under rules version 2; every race here has an injected generator.
-import { randomFrom } from '../src/botany.js'
-import { wipeout } from '../src/race.js'
 const started = (race) => {
   while (race.phase === 'count') race.update(1 / 120, empty)
   return race

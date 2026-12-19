@@ -6,6 +6,44 @@ const splitEvery = 50
 // start-line ties and riders running side by side never count as passes.
 const margin = 2
 
+// Start grid (#144). Lanes sit this far apart across the piste, centred on the course line, and
+// a pursuit delay is never longer than pursuitCap seconds. Both are start values.
+export const laneGap = 2.5
+export const pursuitCap = 30
+export const intervalGap = 15
+
+// Lane offsets for n riders, assigned in an order drawn from the heat seed.
+export function lanes(n, seed) {
+  const random = randomFrom(Math.imul(seed, 40503) ^ 0x5bd1e995)
+  const order = Array.from({ length: n }, (_, i) => i)
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[order[i], order[j]] = [order[j], order[i]]
+  }
+  return order.map((slot) => (slot - (n - 1) / 2) * laneGap)
+}
+
+// Pursuit delays from expected times, keyed by rider id: the rider expected to be slowest starts
+// first and each faster rider waits out the difference, so the field should meet at the finish.
+// Expected times come from par (parTimes) or the previous heat's finish times.
+export function pursuitDelays(expected, cap = pursuitCap) {
+  const slowest = Math.max(...Object.values(expected))
+  return Object.fromEntries(Object.entries(expected).map(([id, t]) => [id, Math.min(cap, slowest - t)]))
+}
+
+// Expected finish times from a course's baked par (#41): field par for a rider of the field's mean
+// skill, expert par at skill 0.95, linear between and beyond. Riders without a skill get field par.
+export function parTimes(par, entries, fieldSkill = 0.725) {
+  const field = par.field.at(-1)
+  const expert = par.expert.at(-1)
+  return Object.fromEntries(
+    entries.map(({ id, persona }) => {
+      const skill = persona?.skill ?? fieldSkill
+      return [id, field + ((expert - field) * (skill - fieldSkill)) / (0.95 - fieldSkill)]
+    }),
+  )
+}
+
 // Each rider's own choices come from a stream keyed by the heat seed and its id.
 function riderSeed(seed, id) {
   let h = (Math.imul(seed, 2654435761) ^ 2166136261) >>> 0
@@ -14,9 +52,11 @@ function riderSeed(seed, id) {
 }
 
 // Several Race instances stepped together on one course. Race keeps scoring,
-// phases and timing; the heat adds a shared clock, events, splits and passes.
+// phases and timing; the heat adds a shared clock, the start, events, splits and passes.
+// start is { type: 'mass' }, { type: 'pursuit', delays: { [id]: seconds } } or
+// { type: 'interval', gap: seconds }. Under rules 2 riders also start in lanes across the piste.
 export class Heat {
-  constructor(course, entries, { seed = 1, notify = () => {}, rules = '1' } = {}) {
+  constructor(course, entries, { seed = 1, notify = () => {}, rules = '1', start = { type: 'mass' } } = {}) {
     this.course = course
     // The rules version (ADR 0036) every rider's Race runs under; golden heats and tapes record it.
     this.rules = rules
@@ -45,6 +85,28 @@ export class Heat {
       return rider
     })
     this.player = this.riders.find((r) => !r.drive) ?? null
+    this.start = start
+    this.grid(seed)
+  }
+  // Sets each rider's lane and start delay. A delayed rider's Race stays in count until then.
+  grid(seed) {
+    const { type } = this.start
+    if (!['mass', 'pursuit', 'interval'].includes(type)) throw new Error(`unknown start ${type}`)
+    const offsets = Number(this.rules) >= 2 ? lanes(this.riders.length, seed) : null
+    this.riders.forEach((r, i) => {
+      if (offsets) r.race.x = r.lane = offsets[i]
+      r.start =
+        type === 'pursuit'
+          ? Math.min(pursuitCap, this.start.delays[r.id] ?? 0)
+          : type === 'interval'
+            ? i * (this.start.gap ?? intervalGap)
+            : 0
+      r.race.count += r.start
+    })
+  }
+  // A rider's time from its own start: the finish clock less its start delay.
+  netTime(rider) {
+    return rider.finishedAt === null ? null : rider.finishedAt - rider.start
   }
   get done() {
     return this.riders.every((r) => r.race.phase === 'done')
@@ -114,8 +176,15 @@ export class Heat {
         }
       }
   }
-  // Riders level on distance, at a range or the finish, rank by when they got there.
+  // Riders level on distance, at a range or the finish, rank by when they got there. In an interval
+  // start every finisher ranks by net time, ahead of anyone still out.
   standings() {
+    if (this.start.type === 'interval') {
+      const net = (r) => this.netTime(r) ?? Infinity
+      return this.riders.toSorted(
+        (a, b) => net(a) - net(b) || b.race.d - a.race.d || a.reachedAt - b.reachedAt,
+      )
+    }
     return this.riders.toSorted((a, b) => b.race.d - a.race.d || a.reachedAt - b.reachedAt)
   }
 }

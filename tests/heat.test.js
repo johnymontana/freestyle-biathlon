@@ -7,6 +7,9 @@ import { Heat } from '../src/heat.js'
 import { randomFrom } from '../src/botany.js'
 import { baseline } from '../src/rivals/policy.js'
 import { grid } from './grid.js'
+import { lanes, laneGap, parTimes, pursuitCap, pursuitDelays } from '../src/heat.js'
+import { qualityObserver } from '../scripts/relate/race-quality.mjs'
+import { fieldFor, runHeat as runTool, startFor } from '../scripts/relate/heat-runner.mjs'
 
 const logan = makeCourse(grid, 'logan-pass')
 const risingWolf = makeCourse(grid, 'rising-wolf')
@@ -183,4 +186,79 @@ test('a heat passes its rules version to every Race and logs falls with the ride
     falls.length,
     heat.riders.reduce((n, r) => n + r.race.falls, 0),
   )
+})
+
+// Start grid (#144).
+
+test('rules 2 riders start in lanes at least 2 m apart, drawn from the heat seed', () => {
+  for (const n of [2, 4, 6, 8])
+    for (const seed of [1, 2, 3]) {
+      const heat = new Heat(logan, field(n), { seed, rules: '2' })
+      const xs = heat.riders.map((r) => r.race.x).sort((a, b) => a - b)
+      for (let i = 1; i < n; i++) assert.ok(xs[i] - xs[i - 1] >= 2, `${n} riders, seed ${seed}: ${xs}`)
+      assert.ok(xs.every((x) => Math.abs(x) < 10))
+      assert.deepEqual(
+        heat.riders.map((r) => r.lane),
+        lanes(n, seed),
+      )
+    }
+  assert.notDeepEqual(lanes(8, 1), lanes(8, 2))
+  assert.equal(laneGap, 2.5)
+  // Rules 1 keeps today's start on the centre line.
+  assert.ok(new Heat(logan, field(4), { seed: 1 }).riders.every((r) => r.race.x === 0))
+})
+
+test('a rules 2 mass start differs from rules 1 only by lanes', () => {
+  const one = new Heat(logan, field(4), { seed: 4 })
+  const two = new Heat(logan, field(4), { seed: 4, rules: '2' })
+  const strip = ({ x, rules, down, protect, balance, falls, ...rest }) => rest
+  for (const [i, r] of one.riders.entries())
+    assert.deepEqual(strip(state(r.race)), strip(state(two.riders[i].race)))
+  assert.ok(two.riders.every((r) => r.start === 0))
+})
+
+test('a pursuit holds each rider in count until its own start, capped', () => {
+  const delays = pursuitDelays({ r0: 80, r1: 75, r2: 90, r3: 20 })
+  assert.deepEqual(delays, { r0: 10, r1: 15, r2: 0, r3: pursuitCap })
+  const heat = new Heat(logan, field(4), { seed: 2, start: { type: 'pursuit', delays } })
+  while (heat.clock < 9.9) heat.update(dt, new Set(), 0)
+  const phase = Object.fromEntries(heat.riders.map((r) => [r.id, r.race.phase]))
+  assert.deepEqual(phase, { r0: 'count', r1: 'count', r2: 'ski', r3: 'count' })
+  while (heat.clock < 10.1) heat.update(dt, new Set(), 0)
+  assert.equal(heat.riders[0].race.phase, 'ski')
+  // Par times: field par at the field's mean skill, expert par at 0.95.
+  const par = { field: [0, 100], expert: [0, 80] }
+  const times = parTimes(par, [
+    { id: 'a', persona: { skill: 0.725 } },
+    { id: 'b', persona: { skill: 0.95 } },
+    { id: 'c', persona: null },
+  ])
+  assert.deepEqual(times, { a: 100, b: 80, c: 100 })
+})
+
+test('an interval start spaces riders and ranks finishers by net time', () => {
+  const heat = run(new Heat(logan, field(3), { seed: 5, start: { type: 'interval', gap: 10 } }))
+  assert.deepEqual(
+    heat.riders.map((r) => r.start),
+    [0, 10, 20],
+  )
+  const net = heat.standings().map((r) => heat.netTime(r))
+  assert.deepEqual(
+    net,
+    net.toSorted((a, b) => a - b),
+  )
+  assert.ok(heat.riders.every((r) => Math.abs(heat.netTime(r) - (r.finishedAt - r.start)) < 1e-9))
+  assert.throws(() => new Heat(logan, field(2), { start: { type: 'relay' } }), /unknown start/)
+})
+
+test('a pursuit heat of four on Logan Pass finishes within 1.5 s first to second over 30 seeds', () => {
+  let gap = 0
+  for (let seed = 1; seed <= 30; seed++) {
+    const make = () => fieldFor(logan.run, seed, 4)
+    const start = startFor('pursuit', logan, make, { seed, rules: '2' })
+    const watch = qualityObserver()
+    const { heat } = runTool(logan, make(), { seed, rules: '2', start, each: watch.each })
+    gap += watch.result(heat).firstToSecond
+  }
+  assert.ok(gap / 30 < 1.5, `${(gap / 30).toFixed(2)} s`)
 })

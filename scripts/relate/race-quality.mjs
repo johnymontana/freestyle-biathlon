@@ -44,7 +44,11 @@ export function qualityObserver() {
       if (!onSnow(r.race)) continue
       ski.set(r.id, (ski.get(r.id) ?? 0) + 1)
       const close = heat.riders.some(
-        (o) => o !== r && o.race.phase !== 'done' && Math.abs(o.race.d - r.race.d) <= packReach,
+        (o) =>
+          o !== r &&
+          o.race.phase !== 'done' &&
+          o.race.phase !== 'count' &&
+          Math.abs(o.race.d - r.race.d) <= packReach,
       )
       if (close) near.set(r.id, (near.get(r.id) ?? 0) + 1)
     }
