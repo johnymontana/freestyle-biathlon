@@ -1596,7 +1596,7 @@ function tick(ts) {
       frame++
     }
     if (race.phase === 'done') {
-      finishField(run)
+      if (run.heat) finishField(run)
       if (tour.active) tour.finish(race)
       results()
     }

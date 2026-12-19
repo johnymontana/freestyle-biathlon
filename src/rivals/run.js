@@ -13,7 +13,7 @@ export function soloRun(race) {
     finish: () => true,
     settled: true,
     place: () => null,
-    results: () => null,
+    results: () => [],
   }
 }
 
