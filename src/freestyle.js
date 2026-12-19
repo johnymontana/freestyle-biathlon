@@ -1,3 +1,4 @@
+import { cruiseSpeed } from './speed.js'
 import { cover } from './terrain.js'
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
 
@@ -169,4 +170,13 @@ export function flight(speed, ramp, preload, lift, remaining) {
 export const jumpLanding = (a, d, speed, grade) => {
   const forward = Math.min(a.forward, speed / Math.hypot(1, grade))
   return { forward, distance: d + forward * a.duration }
+}
+
+// Where a jump taken at cruise speed on the take-off grade touches down, without and with a
+// preloaded take-off: [near, far] in d. fork is true for a jump on a forest fork.
+export function landingSpan(jump, grade, fork) {
+  const speed = cruiseSpeed(grade, fork)
+  const land = (preload) =>
+    jumpLanding(flight(speed, jump, preload, 0, jump.limit - jump.d), jump.d, speed, grade).distance
+  return [land(false), land(true)].sort((a, b) => a - b)
 }

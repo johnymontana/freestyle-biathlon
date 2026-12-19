@@ -10,7 +10,7 @@ import * as course from '../src/relate/statements/course.js'
 import { grid } from './grid.js'
 
 const engine = await loadEngine()
-// Current violations, kept until a follow-up moves the layouts; the lint must not move them.
+// Violations kept on purpose (none today); the lint must not move them.
 const known = JSON.parse(readFileSync(new URL('./fixtures/course-lint-known.json', import.meta.url), 'utf8'))
 const lattices = lines.map((line) => courseLattice(makeCourse(grid, line.id)))
 

@@ -2,6 +2,10 @@
 // sample the same field in metres along/across the course.
 import { clamp, mix, elevation, cover } from './terrain.js'
 import { habitat, canopy, randomFrom, treeHeight } from './botany.js'
+import { courseFeatures, landingSpan } from './freestyle.js'
+
+// Gates, jumps and crystals as Race places them; animals are dropped.
+const layout = (course) => courseFeatures(course, () => 0, []).filter((it) => it.kind !== 'animal')
 
 function smooth(a, b, x) {
   const t = clamp((x - a) / (b - a), 0, 1)
@@ -10,8 +14,12 @@ function smooth(a, b, x) {
 
 // Plant only in forest cells. Leave the jump decks, merge points, gates,
 // wildlife crossings and shooting stations clear. Stagger the inside trees.
-function islands(course) {
+function islands(course, features) {
   const { difficulty: k, grid, glades } = course
+  // Keep a clear lane 1.5 m either side of each gate's centre, 10 m before and after it.
+  const gates = features
+    .filter((it) => it.kind === 'gate')
+    .map((it) => ({ d: it.d, line: it.line, x: it.x + (it.line?.offset(it.d) ?? 0) }))
   const random = randomFrom(43171 + course.seed)
   const trees = []
   const count = 2 + 5 * k
@@ -33,6 +41,7 @@ function islands(course) {
     const offset = line ? flank * (3.6 + random() * 1.8) : flank * mix(inner, 9.4, random() ** 1.55)
     const x = (line?.offset(d) ?? 0) + offset
     if (!line && Math.abs(x - g.offset(d)) < 8 && f > 0.29 && f < 0.733) continue
+    if (gates.some((it) => it.line === line && Math.abs(it.d - d) <= 10 && Math.abs(it.x - x) < 1.5)) continue
     if (trees.some((t) => Math.abs(t.d - d) < (t.line === line ? 13 : 6))) continue
     const p = course.at(d)
     const wx = p.x - p.dz * x,
@@ -67,7 +76,15 @@ function islands(course) {
 
 export function snowpack(course) {
   const { difficulty: k, grid, length, glades, pts } = course
-  const trees = islands(course)
+  const features = layout(course)
+  const trees = islands(course, features)
+  // Each jump's landing window at cruise speed, padded by half a lattice station as in the lint.
+  const landings = features
+    .filter((it) => it.kind === 'jump')
+    .map((it) => {
+      const [near, far] = landingSpan(it, it.line ? it.line.grade(it.d) : course.at(it.d).grade, !!it.line)
+      return [near - 5, far + 5]
+    })
   const bins = Array.from({ length: Math.ceil(length / 8) + 1 }, () => [])
   for (const t of trees)
     for (let i = Math.floor((t.d - 5) / 8); i <= Math.floor((t.d + 5) / 8); i++) bins[i].push(t)
@@ -84,6 +101,8 @@ export function snowpack(course) {
       const lip = g.at(f)
       fade *= smooth(1, 12, Math.max(lip - d - 19, d - lip))
     }
+    // Groom the landing windows clear of ice and moguls.
+    for (const [lo, hi] of landings) fade *= smooth(1, 12, Math.max(lo - d, d - hi))
     return { bank, fade, fork, forest: cover(grid, p.x, p.z) === 1 ? 1 : 0 }
   })
   const depth = 0.075 + k * 0.1
