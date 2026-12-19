@@ -1,5 +1,5 @@
 import { arrows, swipes, swipe, position, readPad } from './controls.js'
-import { moves, landingWindow } from './freestyle.js'
+import { moves, stompWindow } from './freestyle.js'
 import { profiles } from './graphics.js'
 import { offlineSetup } from './install.js'
 import './touch.css'
@@ -248,7 +248,7 @@ function lesson(show, options) {
       const ring = (now) => {
         if (step !== 3 || $('lesson').hidden || !$('setup').open) return
         const t = (now - time) % 1800
-        const wait = 1800 - 1000 * landingWindow
+        const wait = 1800 - 1000 * stompWindow
         marker.style.setProperty('--progress', Math.min(1, t / wait) * 360 + 'deg')
         marker.classList.toggle('go', t >= wait)
         requestAnimationFrame(ring)

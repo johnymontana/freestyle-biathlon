@@ -1,6 +1,6 @@
 import { ReplayTape } from './replay.js'
 import { ReplayView } from './replay-ui.js'
-import { bindings, moves, landingWindow } from './freestyle.js'
+import { bindings, moves, stompWindow } from './freestyle.js'
 import './style.css'
 import { nextTitleArt } from './title-art.js'
 import { Graphics } from './graphics.js'
@@ -1257,11 +1257,11 @@ function styleHUD(r) {
   if (!flight) return
   const last = a.rot.at(-1)
   const remain = a.duration - a.t,
-    timing = remain <= landingWindow
+    timing = remain <= stompWindow
   if (mobile()) {
     $('leap').classList.add('inFlight')
     $('leap').classList.toggle('early', !!a.attempt && !a.stomp)
-    $('leap').style.setProperty('--progress', Math.min(1, a.t / (a.duration - landingWindow)) * 360 + 'deg')
+    $('leap').style.setProperty('--progress', Math.min(1, a.t / (a.duration - stompWindow)) * 360 + 'deg')
   }
   set(
     'airHint',
@@ -1291,7 +1291,7 @@ function styleHUD(r) {
         ? 'Swipe to trick'
         : 'Try Q + E + R',
   )
-  landingZone.style.width = (100 * landingWindow) / a.duration + '%'
+  landingZone.style.width = (100 * stompWindow) / a.duration + '%'
   landingCursor.style.left = (100 * a.t) / a.duration + '%'
   const cue = mobile() ? 'Tap Land' : 'Space'
   set(

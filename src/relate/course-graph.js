@@ -1,6 +1,6 @@
 // The course graph (#39) and baked-line (#40) statements for one lattice, as [statement, params]
 // pairs, shared by scripts/relate/course-graph.mjs, bake.mjs, packs.mjs and the page (pack.js).
-import { cellId } from '../lattice.js'
+import { STEP, cellId } from '../lattice.js'
 import * as course from './statements/course.js'
 
 export const PROFILES = ['fast', 'safe', 'show']
@@ -24,7 +24,7 @@ export function courseGraphSteps(lattice, hash, batchSizes) {
     [course.loadFeatures, { features: lattice.features.map((f, id) => ({ id, ...f })) }],
     [course.loadTrees, { trees: lattice.trees }],
     [course.loadGlades, { glades: lattice.glades }],
-    [course.linkFeatures],
+    [course.linkFeatures, { step: STEP }],
   ]
 }
 
