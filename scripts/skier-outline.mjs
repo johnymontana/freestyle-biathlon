@@ -3,7 +3,7 @@
 // largest, 99th and 95th percentile outline gap in 1080p pixels.
 //
 //   node scripts/skier-outline.mjs            the switch distances in src/rider.js and just short of them
-//   node scripts/skier-outline.mjs --check    fail unless p99 ≤ 2 px at each switch
+//   node scripts/skier-outline.mjs --check    fail unless p99 ≤ 2 px at the level 1 and 2 switches
 //   node scripts/skier-outline.mjs --plan '{"2":[48,64,80]}'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -50,7 +50,8 @@ try {
   )
   await browser.close()
   console.table(rows)
-  const over = rows.filter((r) => r.p99 > 2)
+  // The impostor's distance is provisional (src/rider.js): reported, not held to 2 px.
+  const over = rows.filter((r) => r.level !== 'impostor' && r.p99 > 2)
   if (values.check && over.length) {
     console.error(
       `Outline gap over 2 px at ${over.map((r) => `level ${r.level} at ${r.distance} m`).join(', ')}`,

@@ -10,8 +10,7 @@ test('each rider state picks the atlas cell drawn nearest its turn and tuck', ()
   assert.equal(cell({ turn: 0.8, tuck: 1 }).turn, 0.9)
   assert.equal(cell({ turn: 0.8, tuck: 1 }).tuck, 1)
   assert.equal(cell({ turn: 3 }).turn, 0.9)
-  assert.equal(poseCell({ turn: 0, air: {} }), poses.length - 1)
-  assert.ok(poses[poses.length - 1].state.air)
+  assert.ok(poses.every(({ state }) => !state.air))
 })
 
 test('detail falls with distance and pixels, and a rider in the air keeps geometry', () => {

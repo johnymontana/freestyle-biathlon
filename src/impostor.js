@@ -3,16 +3,12 @@
 // Each rider is one quad and one draw. The vertex shader picks the heading cell from the
 // rider's facing and the camera, so a frame costs the CPU only the pose cell and the tint.
 import * as T from 'three'
-import { flight } from './freestyle.js'
 
 export const headings = 32
-// Ground poses read at distance: each turn upright and tucked. A trick in the air shows
-// the open flight pose.
+// Ground poses read at distance: each turn upright and tucked. A rider in the air keeps
+// geometry (detailAt in rider.js), so the atlas holds no flight pose.
 const turns = [-0.9, -0.45, 0, 0.45, 0.9]
-export const poses = [
-  ...[0, 1].flatMap((tuck) => turns.map((turn) => ({ state: { turn, v: turn * 11, tuck } }))),
-  { state: { air: true } },
-]
+export const poses = [0, 1].flatMap((tuck) => turns.map((turn) => ({ state: { turn, v: turn * 11, tuck } })))
 // Each cell frames this square, in metres, about the pivot. It holds every ground pose.
 export const span = 2.8
 const pivot = 0.89
@@ -21,24 +17,17 @@ const cell = 64
 const elevation = 0.14
 
 export function poseCell(r) {
-  if (r.air) return poses.length - 1
   const step = Math.round(T.MathUtils.clamp((r.turn ?? 0) / 0.45, -2, 2)) + 2
   return ((r.tuck ?? 0) > 0.5 ? turns.length : 0) + step
 }
 
-function riderState(state) {
-  const r = { speed: 24, turn: 0, tuck: 0, v: 0, landing: 0, ...state }
-  if (state.air) {
-    r.air = flight(24, { large: true }, true, 3.2, 180)
-    r.air.t = r.air.duration / 2
-  }
-  return r
-}
+const riderState = (state) => ({ speed: 24, turn: 0, tuck: 0, v: 0, landing: 0, ...state })
 
 function target() {
   const rt = new T.WebGLRenderTarget(headings * cell, poses.length * cell, {
     samples: 4,
-    generateMipmaps: true,
+    // Mipmaps are built once, after the last cell, not after each of the hundreds of cells.
+    generateMipmaps: false,
     minFilter: T.LinearMipmapLinearFilter,
     magFilter: T.LinearFilter,
   })
@@ -47,7 +36,8 @@ function target() {
 }
 
 // Draws the colour and jacket-mask atlases from `view`, a full skier from skier() that
-// belongs to the atlas alone. Dispose the result with the course.
+// belongs to the atlas alone: the result's dispose() frees its materials and textures too.
+// Dispose it with the course.
 export function impostorAtlas(renderer, view) {
   const scene = new T.Scene()
   const key = new T.DirectionalLight(0xfff2dd, 2.2)
@@ -89,6 +79,7 @@ export function impostorAtlas(renderer, view) {
         // The target's viewport applies when it is bound. The automatic clear stays in the cell.
         out.viewport.set(h * cell, p * cell, cell, cell)
         out.scissor.copy(out.viewport)
+        out.texture.generateMipmaps = p === poses.length - 1 && h === headings - 1
         renderer.setRenderTarget(out)
         renderer.render(scene, camera)
       }
@@ -107,6 +98,8 @@ export function impostorAtlas(renderer, view) {
     dispose() {
       colour.dispose()
       mask.dispose()
+      // The skier's materials are its own clones; disposing one frees its textile texture.
+      for (const material of new Set(lit)) material.dispose()
     },
   }
 }
@@ -159,27 +152,23 @@ void main() {
 
 const quad = new T.PlaneGeometry(span, span)
 
-// A rider drawn as one card. `root` takes the same placement as a skier's root, and
-// pose(r) sets the cell. tint, a colour, recolours the jacket.
+// A rider on the ground drawn as one card. `root` takes the same placement as a skier's
+// root, and pose(r) sets the cell. tint, a colour, recolours the jacket.
 export function impostor(atlas, tint = null) {
   const material = new T.ShaderMaterial({
     vertexShader,
     fragmentShader,
     fog: true,
-    uniforms: T.UniformsUtils.merge([
-      T.UniformsLib.fog,
-      {
-        colour: { value: atlas.colour.texture },
-        mask: { value: atlas.mask.texture },
-        pose: { value: 0 },
-        tint: { value: new T.Color(tint ?? 0xffffff) },
-        tinted: { value: tint == null ? 0 : 1 },
-      },
-    ]),
+    uniforms: {
+      // Only the fog uniforms are cloned: three cannot clone a render target's texture.
+      ...T.UniformsUtils.clone(T.UniformsLib.fog),
+      colour: { value: atlas.colour.texture },
+      mask: { value: atlas.mask.texture },
+      pose: { value: 0 },
+      tint: { value: new T.Color(tint ?? 0xffffff) },
+      tinted: { value: tint == null ? 0 : 1 },
+    },
   })
-  // merge() copies uniform values. Share the atlas textures instead.
-  material.uniforms.colour.value = atlas.colour.texture
-  material.uniforms.mask.value = atlas.mask.texture
   const card = new T.Mesh(quad, material)
   card.name = 'Impostor'
   card.position.y = pivot

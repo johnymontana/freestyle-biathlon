@@ -1,7 +1,9 @@
 // Outline check for the skier's lower levels and impostor (#171). Loaded in the page by
 // scripts/skier-outline.mjs from the dev server. Each sample renders the full skier and a
-// lower level at the same pose, distance and heading, 4× supersampled, then measures how
-// far each outline pixel of one lies from the other's outline, in 1080p pixels.
+// lower level at the same pose, distance and heading, then measures how far each outline
+// pixel of one lies from the other's outline, in 1080p pixels. The levels are compared with
+// the full skier 4× supersampled. The impostor's alpha cut depends on the mip level, so it
+// and the full skier it replaces are both drawn at 1×, as the game draws them.
 import * as T from 'three'
 import { natureLoader } from '../src/nature.js'
 import { skier } from '../src/rider.js'
@@ -140,20 +142,27 @@ export async function measure(plan) {
     scenes[key] = new T.Scene().add(view.root, new T.HemisphereLight(0xffffff, 0xffffff, 2))
   const gl = renderer.getContext()
   const pixels = new Uint8Array(WIN * WIN * 4)
-  function silhouette(key, d, { state, heading, t }) {
+  function silhouette(key, d, { state, heading, t }, scale) {
     const view = views[key]
     view.root.rotation.y = heading
     view.pose(state, t)
     camera.position.set(0, 0.89 + Math.sin(ELEVATION) * d, Math.cos(ELEVATION) * d)
     camera.lookAt(0, 0.89, 0)
-    const [w, h] = [1920 * SS, 1080 * SS]
-    camera.setViewOffset(w, h, (w - WIN) / 2, (h - WIN) / 2, WIN, WIN)
+    const [w, h, side] = [1920 * scale, 1080 * scale, (WIN / SS) * scale]
+    camera.setViewOffset(w, h, (w - side) / 2, (h - side) / 2, side, side)
+    renderer.setViewport(0, 0, side, side)
     renderer.render(scenes[key], camera)
-    gl.readPixels(0, 0, WIN, WIN, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+    gl.readPixels(0, 0, side, side, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
     const m = new Uint8Array(WIN * WIN)
-    for (let i = 0; i < m.length; i++) m[i] = pixels[i * 4 + 3] >= 128 ? 1 : 0
-    // Open by a disk one 1080p pixel across: what is thinner does not outline at 1080p.
-    return despeck(morph(morph(m, SS / 2, false), SS / 2, true))
+    const k = SS / scale
+    for (let i = 0; i < m.length; i++) {
+      const x = Math.floor((i % WIN) / k)
+      const y = Math.floor(Math.floor(i / WIN) / k)
+      m[i] = pixels[(y * side + x) * 4 + 3] >= 128 ? 1 : 0
+    }
+    // Open by a disk one 1080p pixel across: what is thinner does not outline at 1080p. A 1×
+    // image already holds nothing thinner.
+    return despeck(scale === SS ? morph(morph(m, SS / 2, false), SS / 2, true) : m)
   }
   const all = samples()
   const rows = []
@@ -161,7 +170,8 @@ export async function measure(plan) {
     for (const d of distances) {
       const row = { level: key, distance: d, max: 0, p99: 0, p95: 0, worst: '' }
       for (const sample of key === 'impostor' ? all.filter((s) => !s.state.air) : all) {
-        const g = gaps(edge(silhouette(0, d, sample)), edge(silhouette(key, d, sample)))
+        const scale = key === 'impostor' ? 1 : SS
+        const g = gaps(edge(silhouette(0, d, sample, scale)), edge(silhouette(key, d, sample, scale)))
         const s = sample.state
         if (g.at(-1) > row.max) {
           row.max = g.at(-1)

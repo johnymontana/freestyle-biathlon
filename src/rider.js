@@ -108,13 +108,15 @@ export const reach = 2.1
 export const levels = [null, 'Level1', 'Level2']
 
 // Distances in metres, seen at 1080p through a 60° view, from which level 1, level 2 and the
-// impostor (src/impostor.js) keep 99% of the outline within 2 px of the full skier's.
-// scripts/skier-outline.mjs measures them. Sub-pixel pole tips flicker at every level.
+// impostor (src/impostor.js) take over. Levels 1 and 2 keep 99% of the outline within 2 px of
+// the full skier's; scripts/skier-outline.mjs --check holds them to it. The impostor's
+// distance is provisional: drawn at 1×, 95% of its outline is within 2.25 px from 160 m, but
+// the 99th percentile is 3-4 px on a rider 8-12 px tall.
 export const switchDistances = [24, 72, 160]
 const reference = 1080 / Math.tan(T.MathUtils.degToRad(30))
 
 // The detail for a rider `distance` metres from a camera with vertical `fov` in degrees over
-// a view `height` pixels tall: 0 to 2 for the levels, 3 for the impostor. A rider in the
+// a drawing buffer `height` pixels tall, device pixel ratio included: 0 to 2 for the levels, 3 for the impostor. A rider in the
 // air never takes the impostor, which holds one flight pose.
 export function detailAt(distance, fov, height, airborne = false) {
   const seen = (distance * reference * Math.tan(T.MathUtils.degToRad(fov / 2))) / height
