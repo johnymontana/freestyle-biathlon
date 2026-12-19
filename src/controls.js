@@ -1,6 +1,5 @@
 import { moves } from './freestyle.js'
-
-const clamp = (x, a, b) => Math.max(a, Math.min(x, b))
+import { clamp } from './terrain.js'
 
 // Clockwise from the right edge, in CSS coordinates.
 export const swipes = ['grab', 'cross', 'front', 'daffy', 'spin', 'rodeo', 'flip', 'cork']
