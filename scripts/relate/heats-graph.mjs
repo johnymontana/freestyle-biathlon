@@ -10,7 +10,9 @@ const playerLevel = (h) => h.riders.find((r) => r.player)?.player ?? null
 // (format 4), so heats of the same course and seed under other rules or starts never share keys,
 // and a heat with a scripted player by its level too, so it never shares keys with the rival-only heat.
 const heatKey = (h) =>
-  `${h.course}/r${h.rules}/${h.start}/${h.seed}` + (playerLevel(h) ? `/${playerLevel(h)}` : '')
+  `${h.course}/r${h.rules}/${h.start}/${h.seed}` +
+  (playerLevel(h) ? `/${playerLevel(h)}` : '') +
+  (h.policy ? `/${h.policy}` : '')
 export const runKey = (h, rider) => `${heatKey(h)}/${rider}`
 
 // `engine` is what loadEngine() resolves to; `data` is the parsed heats file. Each event gets

@@ -753,6 +753,23 @@ h2 {
   font-size: 10px;
   color: var(--acid);
 }
+/* Place and gaps in a heat (#57), under the score, clear of every touch control. */
+#place {
+  margin-top: 10px;
+  display: grid;
+  gap: 2px;
+}
+#placeNum {
+  font: 600 clamp(20px, 3.2vh, 36px) var(--head);
+  transform: skew(-7deg);
+  font-variant-numeric: tabular-nums;
+}
+#place small {
+  font-variant-numeric: tabular-nums;
+}
+#place small:empty {
+  display: none;
+}
 .timing {
   top: var(--top);
   left: 50%;
@@ -1600,7 +1617,7 @@ kbd + kbd {
   grid-template-columns: 1fr 1fr;
   column-gap: 12px;
 }
-.panel:has(.result) > :is(small, h2, .primary, .result) {
+.panel:has(.result) > :is(small, h2, .primary, .result, .standings) {
   grid-column: 1/-1;
 }
 .result {
@@ -2330,6 +2347,48 @@ kbd + kbd {
   }
 }
 
+/* The heat's finishing table (#57) scrolls inside the results panel. */
+.standings {
+  max-height: min(34dvh, 300px);
+  overflow: auto;
+  margin-bottom: 12px;
+  border: 1px solid #ffffff25;
+  border-radius: 8px;
+  background: #13304a;
+}
+.standings table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.standings th {
+  position: sticky;
+  top: 0;
+  background: #13304a;
+  color: #c0d5ec;
+  font-size: 10px;
+  text-align: left;
+  font-weight: 600;
+}
+.standings :is(th, td) {
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+.standings td small {
+  color: #ffb08a;
+}
+.standings i {
+  display: inline-block;
+  width: 6px;
+  height: 14px;
+  margin-right: 8px;
+  vertical-align: -2px;
+}
+.standings tr.you td {
+  background: #c8ff2e22;
+  color: var(--acid);
+}
 /* Panel buttons fill their column instead of keeping a title-screen minimum (#127). */
 .panel button:not(.round) {
   min-width: 0;
@@ -2369,7 +2428,7 @@ kbd + kbd {
     grid-template-columns: repeat(4, 1fr);
     column-gap: 8px;
   }
-  .panel:has(.result) > :is(small, h2, .result, .checkpoint, .tourSummary) {
+  .panel:has(.result) > :is(small, h2, .result, .checkpoint, .tourSummary, .standings) {
     grid-column: 1/-1;
   }
   .panel:has(.result) > .primary {

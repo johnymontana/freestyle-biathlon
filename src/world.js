@@ -15,7 +15,7 @@ import { artTexture, forestAssets } from './scene-assets.js'
 import { forest } from './forest.js'
 import { canopyMask, forestGap, randomFrom } from './botany.js'
 import { frameReplay } from './replay-camera.js'
-import { skier } from './rider.js'
+import { poseClock, skier } from './rider.js'
 import { rampRise } from './freestyle.js'
 import { ledge, nearCrag, poseClimber } from './outcrops.js'
 import { demonstration, showBehavior } from './wildlife-view.js'
@@ -24,6 +24,8 @@ import wildlifeUrl from './assets/models/wildlife.glb?url'
 import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
 import { targetX } from './race.js'
+import { rivalViews } from './rivals/view.js'
+import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
 import { elevation, clamp, mix } from './geo.js'
 
 const vec = (...v) => new T.Vector3(...v)
@@ -105,6 +107,64 @@ function track(course, d, line) {
   }
 }
 
+// A skier's pitch through a jump: the slope pitch, nosing over through the hang and easing out
+// of the take-off's exit pitch over the first 0.47 s. Without air, the slope pitch.
+function flightPitch(air, pitch) {
+  if (!air) return pitch
+  const progress = air.t / air.duration
+  const hang = Math.sin(progress * Math.PI)
+  const release = Math.max(0, 1 - air.t / 0.47) ** 2
+  return mix(
+    pitch * (1 - hang) - 0.117 * Math.sin(progress * Math.PI * 2) * hang,
+    air.exitPitch ?? pitch,
+    release,
+  )
+}
+
+// Where a rival stands: on the snow function rather than the terrain mesh, which costs a ground
+// query a rider (#54). With orient, the root also tilts to the snow and pitches through the air
+// as the player's does, and the slope-up vector for the pose is returned.
+const across = new T.Vector3()
+const along = new T.Vector3()
+function placeRival(g, r, orient) {
+  const course = r.course
+  const p = track(course, r.d, r.line)
+  const ground = (d, x) =>
+    (r.line ? 0 : snowHeight(course, course.at(d), x, d)) + (course.snow?.sample(d, x).height ?? 0)
+  const lateral = r.lateral
+  // In the air lift already holds the snow it left from, and on a kicker the ramp is bare,
+  // as the player is drawn. On the snow the skis sink into it like the player's.
+  const height = r.air
+    ? r.lift + 0.025
+    : r.ramp
+      ? r.lift + 0.043
+      : ground(r.d, lateral) + r.lift + 0.001 - (r.contact?.sink ?? 0)
+  locate(g, p, r.x, height)
+  if (!orient) return null
+  const ranging = r.phase === 'range' || r.phase === 'leaving'
+  if (r.air || ranging || r.ramp) {
+    const pitch = r.ramp
+      ? -Math.atan(p.grade) + Math.atan(rampRise(r.ramp, r.d + 0.5, r.x) - rampRise(r.ramp, r.d - 0.5, r.x))
+      : -Math.atan(p.grade)
+    g.rotateX(flightPitch(r.air, pitch))
+    return null
+  }
+  // The snow normal from the height function, a ski length across and along the line.
+  const h = 0.6
+  const ds = ground(r.d + h, lateral) - ground(r.d - h, lateral)
+  const dx = ground(r.d, lateral + h) - ground(r.d, lateral - h)
+  across.set(1, dx / (2 * h), 0)
+  along.set(0, -p.grade + ds / (2 * h), -1)
+  const n = across.cross(along).normalize()
+  if (n.y < 0) n.negate()
+  // locate turns the root to the line; tilt it within that frame, as the player does with the
+  // terrain normal.
+  n.applyQuaternion(g.quaternion)
+  const slopeUp = vec(0, 1, -p.grade).normalize().applyQuaternion(g.quaternion)
+  g.quaternion.premultiply(new T.Quaternion().setFromUnitVectors(up, n))
+  // The player balances against the slope only where its contact model runs.
+  return r.contact ? slopeUp.applyQuaternion(g.quaternion.clone().invert()) : null
+}
 function snowHeight(course, p, x, d) {
   const branch = course.glades.find((g) => d >= g.enter && d < g.exit)
   const a = Math.abs(x)
@@ -1006,6 +1066,8 @@ export class World {
     rim.position.set(-10, 5, 7)
     this.rim = rim
     scene.add(rim)
+    // Rivals clone the rig in its rest pose, so keep one before the player's is posed.
+    this.rig = { sky, scene: cloneRig(model.scene) }
     this.player = skier(sky, model.scene)
     const raceObjects = (this.raceObjects = new T.Group())
     raceObjects.add(this.player.root)
@@ -1045,8 +1107,15 @@ export class World {
     this.specimen = null
     this.assets = this.detail = this.scene = this.woodland = this.contact = this.raceObjects = null
     this.wildlife = this.player = this.props = this.powder = this.sky = this.race = null
-    this.air = this.flurry = this.fill = this.rim = null
+    this.air = this.flurry = this.fill = this.rim = this.rivals = this.rig = null
     this.rocks = this.stands = []
+  }
+  // Draws AI riders (heat riders other than the player) as skiers beside the player, or none.
+  setRivals(riders) {
+    this.rivals?.dispose()
+    this.rivals = riders.length
+      ? rivalViews(this.raceObjects, this.rig.sky, this.rig.scene, riders, placeRival)
+      : null
   }
   updateEnvironment(p, d, t, speed = 0, ranging = false, rate = 1, recorded = null, blocked = null) {
     const dt = recorded ? 0 : clamp(t - this.lastTime, 0, 0.12) * rate
@@ -1311,18 +1380,10 @@ export class World {
         slopeUp?.applyQuaternion(ski.quaternion.clone().invert())
       }
     } else {
-      const pitch = -Math.atan(p.grade)
-      const release = air ? Math.max(0, 1 - air.t / 0.47) ** 2 : 0
-      ski.rotateX(
-        mix(
-          pitch * (1 - hang) - 0.117 * Math.sin(progress * Math.PI * 2) * hang,
-          air?.exitPitch ?? pitch,
-          release,
-        ),
-      )
+      ski.rotateX(flightPitch(air, -Math.atan(p.grade)))
     }
     ski.visible = !ranging
-    const pose = player.pose(r, r.elapsed + (r.phase === 'count' ? 3 - r.count : 3), slopeUp)
+    const pose = player.pose(r, poseClock(r), slopeUp)
     const target = sun.target.position
     target.copy(offset(p, r.x)).addScaledVector(vec(p.dx, 0, p.dz), 9)
     sun.position.copy(target).addScaledVector(sunVector, 80)
@@ -1443,6 +1504,14 @@ export class World {
     }
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
+    // In playback rivals come from the tape (#56), never from the live heat.
+    this.rivals?.update(
+      r,
+      camera,
+      this.quality.rivalLimits,
+      replay ? (replay.state.rivals ?? []) : this.rivals.live,
+      reset,
+    )
     this.sky.position.copy(camera.position)
     this.renderer.render(scene, camera)
     if (replay || ranging || air) this.skyline.hide()

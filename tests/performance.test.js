@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Graphics } from '../src/graphics.js'
+import { Graphics, profiles } from '../src/graphics.js'
 import { FrameTimes, createMonitor, qualityReadout } from '../src/performance.js'
 
 test('a 120 Hz display reports the actual drawing cadence including the 30 FPS cap', () => {
@@ -103,4 +103,23 @@ test('the monitor shows a cost row only for keys it has seen and averages them',
   assert.equal(row.hidden, true)
   monitor.noteRelate({ source: 'pack', ms: 41.6 })
   assert.equal(row.note.textContent, ' · pack in 42 ms')
+})
+
+test('each profile caps fully posed rivals at the judged limits from #55', () => {
+  assert.deepEqual(
+    profiles.map((p) => ({ name: p.name, ...p.rivalLimits })),
+    [
+      { name: 'Battery saver', posed: 2, shadows: false },
+      { name: 'Balanced', posed: 3, shadows: true },
+      { name: 'Ultra', posed: 7, shadows: true },
+    ],
+  )
+  for (let i = 1; i < profiles.length; i++)
+    assert.ok(profiles[i].rivalLimits.posed >= profiles[i - 1].rivalLimits.posed)
+  // Adaptive detail lowers the cap with the rest of the tier under load.
+  const graphics = new Graphics(2, true)
+  assert.equal(graphics.detail.rivalLimits.posed, 7)
+  for (let n = 0; n < 70; n++) graphics.sample(1 / 30)
+  assert.ok(graphics.detail.rivalLimits.posed < 7)
+  assert.ok(Object.isFrozen(graphics.detail.rivalLimits))
 })
