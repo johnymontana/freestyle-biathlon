@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { extname, join, relative, sep } from 'node:path'
+import { basename, extname, join, relative, sep } from 'node:path'
 import test from 'node:test'
 import { build } from 'vite'
 import { checkDist } from '../scripts/check-dist.mjs'
-import { gameAssets, lazyAsset } from '../scripts/release.mjs'
+import { gameAssets, lazyAsset, relateAssets } from '../scripts/release.mjs'
 import config from '../vite.config.js'
+import { lines } from '../src/geo.js'
 import { nextTitleArt } from '../src/title-art.js'
 
 test('all three title scenes are equally available and returning excludes the current one', () => {
@@ -52,10 +53,19 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
     .map((f) => relative(join(dir, 'assets'), join(f.parentPath, f.name)).split(sep).join('/'))
   assert.equal(checkDist(dir), files.length)
   const lazy = files.map((name) => 'assets/' + name).filter(lazyAsset)
-  assert.deepEqual(lazy.map((file) => file.replace(/-[\w-]{8}(?=\.)/, '')).sort(), [
-    'assets/relate/boot.js',
-    'assets/relate/relate_bg.wasm',
-  ])
+  // Each pack and the URL module that names it are lazy.
+  assert.deepEqual(
+    lazy.map((file) => file.replace(/-[\w-]{8}(?=\.\w+$)/, '')).sort(),
+    [
+      'assets/relate/boot.js',
+      // pack.js moved under relate/ once freestyle.js put lattice.js in the main chunk.
+      'assets/relate/pack.js',
+      'assets/relate/relate_bg.wasm',
+      ...relateAssets.flatMap((file) =>
+        ['.gz', '.js'].map((ext) => 'assets/relate/' + basename(file, '.gz') + ext),
+      ),
+    ].sort(),
+  )
   const precached = readFileSync(join(dir, 'sw.js'), 'utf8')
   for (const file of lazy) assert.ok(!precached.includes(file), file)
   for (const file of files) if (!lazy.includes('assets/' + file)) assert.ok(precached.includes(file), file)
@@ -86,6 +96,15 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
     assert.throws(() => checkDist(dir), message)
     writeFileSync(file, bytes)
   }
+  const pack = join(
+    dir,
+    'assets',
+    files.find((name) => /^relate\/rising-wolf\.rl-.*\.gz$/.test(name)),
+  )
+  const packBytes = readFileSync(pack)
+  writeFileSync(pack, 'damaged')
+  assert.throws(() => checkDist(dir), /course pack: packs\/rising-wolf.rl.gz/)
+  writeFileSync(pack, packBytes)
   const layer = asset('divide-texture-reynolds-')
   const hidden = join(dir, 'hidden')
   renameSync(layer, hidden)
@@ -109,8 +128,28 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   assert.throws(() => checkDist(dir), /release hash/)
 })
 
-test('only the Relate boot chunk and module are lazy', () => {
-  for (const file of ['assets/relate/relate_bg-wOaSh6HY.wasm', 'assets/relate/boot-C218xKNF.js'])
+test('relateAssets lists the 13 course packs, one per course', () => {
+  assert.equal(relateAssets.length, 13)
+  assert.deepEqual(
+    relateAssets,
+    lines.map(({ id }) => 'packs/' + id + '.rl.gz'),
+  )
+  assert.deepEqual(
+    readdirSync('src/assets/packs')
+      .filter((name) => name.endsWith('.rl.gz'))
+      .map((name) => 'packs/' + name)
+      .sort(),
+    relateAssets.toSorted(),
+  )
+  for (const file of relateAssets) assert.ok(!gameAssets.includes(file), file)
+})
+
+test('only the Relate boot chunk, module and course packs are lazy', () => {
+  for (const file of [
+    'assets/relate/relate_bg-wOaSh6HY.wasm',
+    'assets/relate/boot-C218xKNF.js',
+    'assets/relate/rising-wolf.rl-Ca4yVuDX.gz',
+  ])
     assert.ok(lazyAsset(file), file)
   for (const file of ['assets/booth-D8f7e5N9.mp3', 'assets/index-Bx1v2c3d.js', 'relate/boot-C218xKNF.js'])
     assert.ok(!lazyAsset(file), file)
@@ -127,6 +166,9 @@ test('Relate is compiled into the web build and out of the offline file', async 
   })
   assert.ok(!output.some((o) => o.fileName.endsWith('.wasm')))
   assert.ok(!output.some((o) => o.type === 'chunk' && o.code.includes('RelateDb')))
+  // No course pack, nor the module that opens one, reaches the offline file.
+  assert.ok(!output.some((o) => o.fileName.endsWith('.rl.gz') || o.fileName.includes('.rl-')))
+  assert.ok(!output.some((o) => o.type === 'chunk' && /\.rl\.gz|readCourse/.test(o.code)))
 })
 
 test('the Relate bench page is built only with RELATE_BENCH=1 or in a Vercel preview', async (t) => {

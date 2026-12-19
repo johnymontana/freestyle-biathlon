@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { assertBudget, loadEngine, rows, run } from '../scripts/relate/engine.mjs'
 import { buildHeatGraph } from '../scripts/relate/heats-graph.mjs'
+import { TREE_STRIKE } from '../src/ski-contact.js'
 import * as heats from '../src/relate/statements/heats.js'
 
 const engine = await loadEngine()
@@ -31,7 +32,7 @@ const rider = (h, i) => ({
   treeHits: h ? 2 : i === 7 ? 2 : i % 3,
 })
 const event = (rider, kind, d, msg = '') => ({ t: d / 10, rider, kind, d, x: 0, score: 0, speed: 20, msg })
-const strikes = (rider, ...ds) => ds.map((d) => event(rider, 'miss', d, 'Tree strike'))
+const strikes = (rider, ...ds) => ds.map((d) => event(rider, 'miss', d, TREE_STRIKE))
 const passes = (n) =>
   Array.from({ length: n }, (_, i) => ({ ...event('r' + (i + 1), 'overtake', 300 + i), passed: 'r8' }))
 // 100 filler events per rider keep the fixture above 1,500 events.
@@ -108,12 +109,14 @@ test('tree strikes by course sum the runs', () => {
 })
 
 test('strike stations rank tree strikes on one course and ignore other misses', () => {
-  assert.deepEqual(rows(db, heats.strikeStations, { course: 'alpha' }), [
+  assert.deepEqual(rows(db, heats.strikeStations, { course: 'alpha', msg: TREE_STRIKE }), [
     { station: 165, strikes: 3 },
     { station: 231, strikes: 2 },
     { station: 201, strikes: 1 },
   ])
-  assert.deepEqual(rows(db, heats.strikeStations, { course: 'beta' }), [{ station: 5, strikes: 1 }])
+  assert.deepEqual(rows(db, heats.strikeStations, { course: 'beta', msg: TREE_STRIKE }), [
+    { station: 5, strikes: 1 },
+  ])
 })
 
 test('score spread is first place minus last place', () => {
@@ -132,7 +135,8 @@ test('targets hit by accuracy band', () => {
 })
 
 test('every report takes under its budget on the 1,500-event fixture', () => {
-  for (const s of heats.reports) assertBudget(s.name, () => rows(db, s, { course: 'alpha' }), s.budgetMs)
+  for (const s of heats.reports)
+    assertBudget(s.name, () => rows(db, s, { course: 'alpha', msg: TREE_STRIKE }), s.budgetMs)
 })
 
 test.after(() => db.free())

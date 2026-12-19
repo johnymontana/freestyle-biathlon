@@ -1,6 +1,6 @@
 import { goatRoutes, ascend } from './outcrops.js'
 import {
-  landingWindow,
+  stompWindow,
   courseFeatures,
   comboScore,
   moves,
@@ -100,7 +100,7 @@ export class Race {
       const a = this.air
       if (!a.attempt && a.rot.length) {
         a.attempt = true
-        a.stomp = a.duration - a.t <= landingWindow
+        a.stomp = a.duration - a.t <= stompWindow
         this.notify('', a.stomp ? 'lock' : 'miss')
       }
       return

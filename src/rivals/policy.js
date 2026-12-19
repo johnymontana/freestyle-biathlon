@@ -1,4 +1,4 @@
-import { landingWindow, bindings } from '../freestyle.js'
+import { stompWindow, bindings } from '../freestyle.js'
 
 const keyFor = (move) => Object.keys(bindings).find((key) => bindings[key] === move)
 const [spin, flip, cork] = ['spin', 'flip', 'cork'].map(keyFor)
@@ -52,13 +52,8 @@ export function baseline(persona) {
         else if (left > 0.9 && p.flair > 0.25) k.add(flip)
         else if (left > 0.75) k.add(spin)
       }
-      // Press for the landing inside a window that widens with skill, up to landingWindow.
-      if (
-        a.rot.length &&
-        !a.attempt &&
-        left <= landingWindow * (0.3 + 0.7 * p.skill) &&
-        rnd() < 0.2 + p.skill
-      )
+      // Press for the landing inside a window that widens with skill, up to stompWindow.
+      if (a.rot.length && !a.attempt && left <= stompWindow * (0.3 + 0.7 * p.skill) && rnd() < 0.2 + p.skill)
         r.jump()
     }
     rider.input.steer = clamp((target - r.x) / 2.5, -1, 1)

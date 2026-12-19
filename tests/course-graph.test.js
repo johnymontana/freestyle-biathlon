@@ -2,20 +2,22 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { assertBudget, loadEngine, rows, run } from '../scripts/relate/engine.mjs'
-import { latticeHash } from '../scripts/relate/lattice-hash.mjs'
+import { sampleStats } from '../scripts/relate/measure.mjs'
 import { randomFrom } from '../src/botany.js'
 import { lines, makeCourse } from '../src/geo.js'
-import { cellId, courseLattice } from '../src/lattice.js'
+import { cellId, courseLattice, latticeHash } from '../src/lattice.js'
 import * as course from '../src/relate/statements/course.js'
 import { grid } from './grid.js'
 
 const engine = await loadEngine()
 const q = (text) => ({ name: 'test', text })
 // All 13 courses build in about 3 seconds.
-const graphs = lines.map((line) => {
-  const lattice = courseLattice(makeCourse(grid, line.id))
-  return { lattice, db: buildCourseGraph(engine, lattice) }
-})
+const graphs = await Promise.all(
+  lines.map(async (line) => {
+    const lattice = courseLattice(makeCourse(grid, line.id))
+    return { lattice, db: await buildCourseGraph(engine, lattice), hash: await latticeHash(lattice) }
+  }),
+)
 const rw = graphs.find((g) => g.lattice.meta.id === 'rising-wolf')
 
 test('node counts by label and relationship counts equal the lattice arrays', () => {
@@ -39,7 +41,7 @@ test('node counts by label and relationship counts equal the lattice arrays', ()
 })
 
 test(':Course carries the permanent id and run, region, west and the lattice hash', () => {
-  for (const { lattice: l, db } of graphs) {
+  for (const { lattice: l, db, hash } of graphs) {
     const [c] = rows(
       db,
       q(
@@ -47,7 +49,7 @@ test(':Course carries the permanent id and run, region, west and the lattice has
       ),
     )
     const { id, run, region, west } = l.meta
-    assert.deepEqual(c, { id, run, region, west, hash: latticeHash(l) })
+    assert.deepEqual(c, { id, run, region, west, hash })
   }
 })
 
@@ -123,10 +125,19 @@ test('read statements match a JavaScript scan of the lattice for 20 sampled inpu
   }
 })
 
-test('budgets on Rising Wolf', () => {
+test('budgets on Rising Wolf', async () => {
   const { lattice: l, db } = rw
   const stations = l.meta.stations
-  assertBudget('whole build', () => buildCourseGraph(engine, l).free(), 600, undefined, 5, 1)
+  // The build is async (it hashes the lattice), so its median of 5 after a warm-up is timed here.
+  const builds = []
+  for (let i = 0; i < 6; i++) {
+    const started = performance.now()
+    ;(await buildCourseGraph(engine, l)).free()
+    if (i > 0) builds.push(performance.now() - started)
+  }
+  const { median } = sampleStats(builds)
+  const factor = Number(process.env.RELATE_BUDGET_FACTOR ?? 6)
+  assert.ok(median <= 600 * factor, `whole build: median ${median.toFixed(3)} ms exceeds 600 ms x ${factor}`)
   const weight = (i) => ['fast', 'safe', 'show'][i % 3]
   const full = { from: cellId(0, 4), to: cellId(stations - 1, 4) }
   assertBudget(

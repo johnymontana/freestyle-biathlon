@@ -30,7 +30,9 @@
     "format:check": "prettier --check \"src/**/*.{js,css}\" \"scripts/**/*.{js,mjs,html,css}\" \"tests/**/*.js\" index.html vite.config.js package.json",
     "relate:bench": "node scripts/relate/bench/node.mjs",
     "relate:heats": "node scripts/relate/heats.mjs",
-    "relate:balance": "node scripts/relate/balance.mjs"
+    "relate:balance": "node scripts/relate/balance.mjs",
+    "relate:bake": "node scripts/relate/bake.mjs",
+    "relate:packs": "node scripts/relate/packs.mjs"
   },
   "dependencies": {
     "@fontsource/anton": "^5.2.5",

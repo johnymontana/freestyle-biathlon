@@ -2,6 +2,7 @@
 //   pnpm relate:balance -- [--heats file] [--course id] [--json]
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { TREE_STRIKE } from '../../src/ski-contact.js'
 import { reports, strikeStations, treeStrikesByCourse } from '../../src/relate/statements/heats.js'
 import { loadEngine, rows } from './engine.mjs'
 import { buildHeatGraph } from './heats-graph.mjs'
@@ -29,7 +30,7 @@ try {
   const course = values.course ?? rows(db, treeStrikesByCourse)[0]?.course
   const out = reports.map((s) => ({
     name: s.name,
-    rows: rows(db, s, s === strikeStations ? { course } : undefined),
+    rows: rows(db, s, s === strikeStations ? { course, msg: TREE_STRIKE } : undefined),
   }))
   if (values.json) console.log(JSON.stringify(out))
   else for (const { name, rows: rs } of out) console.log(`## ${name}\n\n${table(rs)}\n`)

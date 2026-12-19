@@ -1,0 +1,132 @@
+[
+  {
+    "id": "logan-pass",
+    "run": 1,
+    "format": 1,
+    "latticeHash": "b746d1395b3777f2e4e7bcbe78df4d4730e48eedf66da8403961cc930ea31684",
+    "raw": 1392640,
+    "gzipped": 101633,
+    "sha256": "fb295059412e3c1a6967f3e4c8bb181e6ef3a50d784fafc8da417a79621e36fd",
+    "cli": "1.6.0"
+  },
+  {
+    "id": "hidden-lake",
+    "run": 2,
+    "format": 1,
+    "latticeHash": "d9a740b586224986b1c7a58864f838e0f9cf690e8c08a1b97b0be1b858db76d6",
+    "raw": 1101824,
+    "gzipped": 81856,
+    "sha256": "d1a0e46e358d3a665c09106ec59032b07fc06e66254429aa9d4bca51828d7f5f",
+    "cli": "1.6.0"
+  },
+  {
+    "id": "reynolds-creek",
+    "run": 3,
+    "format": 1,
+    "latticeHash": "39c26410ada41b4a9bb6ddc19c825fa43ade92a4858870a4a74fa741144d0df1",
+    "raw": 1773568,
+    "gzipped": 129076,
+    "sha256": "96cbcddd29131733043ef3c20c42b9503d2bf09026caf517398bf68188c99b46",
+    "cli": "1.6.0"
+  },
+  {
+    "id": "many-glacier",
+    "run": 4,
+    "format": 1,
+    "latticeHash": "5cacb27e42860d229446f68a3d09b87963c4fdb57155f6ecb9c3fe2e4db67599",
+    "raw": 1429504,
+    "gzipped": 102207,
+    "sha256": "625678e6ecd3c1395beadd47d1c6d9f4a3025ffa5923fabd4a2d06c2ab902551",
+    "cli": "1.6.0"
+  },
+  {
+    "id": "two-medicine",
+    "run": 5,
+    "format": 1,
+    "latticeHash": "75906681d0ecbe2cb46f57c8dcf82b06e7a270bdcbac2841b29af47f6fdee38f",
+    "raw": 1802240,
+    "gzipped": 130416,
+    "sha256": "7c724fc1937d904700b8538935570fc6ac35be7ce9eb015c0e3845f493f84d2d",
+    "cli": "1.6.0"
+  },
+  {
+    "id": "bowman-lake",
+    "run": 6,
+    "format": 1,
+    "latticeHash": "ba947c590d12334e0da96f2954803dbc8fa62d64110e84b4be0b4e97a08bb5e6",
+    "raw": 2015232,
+    "gzipped": 145943,
+    "sha256": "f287889589c41e7beffbc084f880e22dc143909b4e24f182464388cd25698b62",
+    "cli": "1.6.0"
+  },
+  {
+    "id": "lake-mcdonald",
+    "run": 7,
+    "format": 1,
+    "latticeHash": "417e2e30ad3b21bcff6694a586bc3e01c11a6e7631e5d508cee708915d984d99",
+    "raw": 2412544,
+    "gzipped": 173538,
+    "sha256": "978c5b35c5618a8225ac03592796152babb729aa181638ca56abf62d8501a214",
+    "cli": "1.6.0"
+  },
+  {
+    "id": "piegan-shoulder",
+    "run": 8,
+    "format": 1,
+    "latticeHash": "81f4efcf4c25a428a0f895702701e6acc395409f004dccdffc2385ba0cde64aa",
+    "raw": 1409024,
+    "gzipped": 141215,
+    "sha256": "bf65de76c3697da70b00e8ae15b0e67cfc78adb93efe7d9c7573363e19b752af",
+    "cli": "1.6.0"
+  },
+  {
+    "id": "numa-woods",
+    "run": 9,
+    "format": 1,
+    "latticeHash": "505c4e6f94b1975870a3b69610ddf6e3a106a5625f0d3635f0cec42f34d5d792",
+    "raw": 1417216,
+    "gzipped": 146508,
+    "sha256": "3a47f7997bd0156032e624edbd97d750b706f3494c0fab13792727236b129ef9",
+    "cli": "1.6.0"
+  },
+  {
+    "id": "josephine-bowl",
+    "run": 10,
+    "format": 1,
+    "latticeHash": "2c35900bcb9d7cf0ee9a4fab4abcda1704347a94a31b108eec0fe2a947da5944",
+    "raw": 1347584,
+    "gzipped": 137680,
+    "sha256": "59c9b28b2421e3a6649592c8ad3cdcdc005a92dcbdf58a2c5dd3107e6b14813f",
+    "cli": "1.6.0"
+  },
+  {
+    "id": "garden-wall",
+    "run": 11,
+    "format": 1,
+    "latticeHash": "23315a7e3329afb429d1ced9d07b4f7e01282609cd89342c47cc933340a20410",
+    "raw": 1761280,
+    "gzipped": 178668,
+    "sha256": "d1ad35aa5352ba2524470e9b4716af9978c92b9a9637a056966246afcba6ca96",
+    "cli": "1.6.0"
+  },
+  {
+    "id": "mount-brown",
+    "run": 12,
+    "format": 1,
+    "latticeHash": "57317fd75842d5e87690177ebcc8f4b6f04092dd49842f02ed2ca2d4079276f5",
+    "raw": 1691648,
+    "gzipped": 170817,
+    "sha256": "c7bdfe6e1a1336ff7321f0dda883972d24f3f17eccac8ef860d12dfca6b885fb",
+    "cli": "1.6.0"
+  },
+  {
+    "id": "rising-wolf",
+    "run": 13,
+    "format": 1,
+    "latticeHash": "f005dd4d9b063f1d5a11b713a6e8fd82cfc8faf6e6e68d24e1fdb00d95581a13",
+    "raw": 1273856,
+    "gzipped": 127462,
+    "sha256": "b580eb1911c6878c4f4d47fceef57770922c8bcba71892b451a605a921871196",
+    "cli": "1.6.0"
+  }
+]

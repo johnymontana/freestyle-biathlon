@@ -5,29 +5,31 @@ import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { describe, lintCourse } from '../scripts/relate/course-lint.mjs'
 import { loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { lines, makeCourse } from '../src/geo.js'
-import { courseLattice, STEP } from '../src/lattice.js'
+import { courseLattice } from '../src/lattice.js'
+import { STEP } from '../src/terrain.js'
 import * as course from '../src/relate/statements/course.js'
 import { grid } from './grid.js'
 
 const engine = await loadEngine()
-// Current violations, kept until a follow-up moves the layouts; the lint must not move them.
+// Violations kept on purpose (none today); the lint must not move them.
 const known = JSON.parse(readFileSync(new URL('./fixtures/course-lint-known.json', import.meta.url), 'utf8'))
 const lattices = lines.map((line) => courseLattice(makeCourse(grid, line.id)))
 
-test('every rule on all 13 courses finds exactly the known violations', () => {
-  const found = lattices.flatMap((lattice) => {
-    const db = buildCourseGraph(engine, lattice)
+test('every rule on all 13 courses finds exactly the known violations', async () => {
+  const found = []
+  for (const lattice of lattices) {
+    const db = await buildCourseGraph(engine, lattice)
     try {
-      return lintCourse(db, lattice)
+      found.push(...lintCourse(db, lattice))
     } finally {
       db.free()
     }
-  })
+  }
   assert.equal(lattices.length, 13)
   assert.deepEqual(found.map(describe).sort(), known.map(describe).sort())
 })
 
-test('a gate whose cells cannot be reached from the gate before it fails the reachability rule', () => {
+test('a gate whose cells cannot be reached from the gate before it fails the reachability rule', async () => {
   const lattice = structuredClone(lattices.find((l) => l.meta.id === 'rising-wolf'))
   const gates = lattice.features.filter((f) => f.kind === 'gate' && f.line === -1).sort((a, b) => a.d - b.d)
   const [before, gate] = gates.slice(2, 4)
@@ -40,9 +42,9 @@ test('a gate whose cells cannot be reached from the gate before it fails the rea
       .map((c) => c.id),
   )
   lattice.edges = lattice.edges.filter((e) => !cut.has(e[1]))
-  const db = buildCourseGraph(engine, lattice)
+  const db = await buildCourseGraph(engine, lattice)
   try {
-    assert.deepEqual(rows(db, course.lintGateReach), [
+    assert.deepEqual(rows(db, course.lintGateReach, { step: STEP }), [
       {
         course: 'rising-wolf',
         run: 13,

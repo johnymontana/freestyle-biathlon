@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { lines, makeCourse } from '../src/geo.js'
-import { cellId, courseLattice, STEP } from '../src/lattice.js'
-import { latticeHash } from '../scripts/relate/lattice-hash.mjs'
+import { cellId, courseLattice, latticeHash } from '../src/lattice.js'
+import { STEP } from '../src/terrain.js'
 import { grid } from './grid.js'
 
 const started = performance.now()
@@ -77,8 +77,9 @@ test('every crystal lies within 2.45 m of a cell on its line', () => {
   }
 })
 
-test('the hash is stable per course and differs between courses', () => {
-  assert.equal(latticeHash(courseLattice(makeCourse(grid, 'logan-pass'))), latticeHash(byRun(1)))
-  assert.notEqual(latticeHash(byRun(1)), latticeHash(byRun(2)))
-  assert.match(latticeHash(byRun(1)), /^[0-9a-f]{64}$/)
+test('the hash is stable per course and differs between courses', async () => {
+  const first = await latticeHash(byRun(1))
+  assert.equal(await latticeHash(courseLattice(makeCourse(grid, 'logan-pass'))), first)
+  assert.notEqual(first, await latticeHash(byRun(2)))
+  assert.match(first, /^[0-9a-f]{64}$/)
 })

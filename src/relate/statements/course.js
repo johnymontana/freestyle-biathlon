@@ -84,11 +84,19 @@ export const loadGlades = statement(
 export const linkFeatures = statement(
   'linkFeatures',
   `MATCH (f:Feature)
-   MATCH (c:Cell) WHERE c.station = toInteger(round(f.d / 10.0)) AND c.line = f.line
+   MATCH (c:Cell) WHERE c.station = toInteger(round(f.d / toFloat($step))) AND c.line = f.line
    WITH f, c ORDER BY abs(c.x - f.ax)
    WITH f, head(collect(c)) AS c
    CREATE (f)-[:ON]->(c)`,
   'write',
+  null,
+)
+
+// src/relate/pack.js compares these with the current lattice before it uses a pack (#44).
+export const readCourse = statement(
+  'readCourse',
+  'MATCH (c:Course) RETURN c.run AS run, c.format AS format, c.latticeHash AS hash',
+  'read',
   null,
 )
 
@@ -148,7 +156,7 @@ export const lintGateReach = statement(
    WITH k, a, from, b ORDER BY b.d
    WITH k, a, from, head(collect(b)) AS b
    WHERE NOT EXISTS {
-     MATCH (to:Cell) WHERE to.station = toInteger(round(b.d / 10.0)) AND to.line = b.line
+     MATCH (to:Cell) WHERE to.station = toInteger(round(b.d / toFloat($step))) AND to.line = b.line
        AND abs(to.x - b.ax) <= b.width
      CALL apoc.algo.dijkstra(from, to, 'GLIDE>', 'fast') YIELD path
      RETURN path
@@ -184,7 +192,7 @@ export const lintForkPassable = statement(
   'lintForkPassable',
   `MATCH (k:Course)
    MATCH (g:Glade)
-   WITH k, g, toInteger(ceil(g.enter / 10.0)) AS first, toInteger(floor(g.exit / 10.0)) AS last
+   WITH k, g, toInteger(ceil(g.enter / toFloat($step))) AS first, toInteger(floor(g.exit / toFloat($step))) AS last
    WHERE NOT EXISTS {
      MATCH (p:Cell)-[:GLIDE]->(e:Cell) WHERE p.line = -1 AND e.line = g.i AND e.station = first
      MATCH (x:Cell)-[:GLIDE]->(q:Cell) WHERE q.line = -1 AND x.line = g.i AND x.station = last
@@ -237,6 +245,147 @@ export const lintGateTree = statement(
    RETURN k.id AS course, k.run AS run, 'gate-tree' AS rule,
      'line ' + f.line + ' gate d ' + f.d + ' x ' + f.ax + ' tree d ' + t.d + ' x ' + t.x AS position
    ORDER BY f.line, f.d, t.d`,
+  'read',
+  null,
+)
+
+// Baked lines (#40). scripts/relate/bake.mjs runs these after the course graph, in this order.
+export const lineProfileIndex = statement(
+  'lineProfileIndex',
+  'CREATE INDEX line_profile FOR (l:Line) ON (l.profile)',
+  'schema',
+  null,
+)
+
+// $profile names a GLIDE cost: 'fast', 'safe' or 'show'. $from is cell 4 and $to is
+// cell (stations - 1) * 9 + 4.
+export const bakeLine = statement(
+  'bakeLine',
+  `MATCH (a:Cell) WHERE a.id = $from
+   MATCH (b:Cell) WHERE b.id = $to
+   CALL apoc.algo.dijkstra(a, b, 'GLIDE>', $profile) YIELD path, weight
+   CREATE (l:Line {profile: $profile, cost: weight})
+   WITH l, nodes(path) AS ns UNWIND range(0, size(ns) - 1) AS i
+   WITH l, i, ns[i] AS n CREATE (l)-[:VIA {i: i}]->(n)`,
+  'write',
+  null,
+)
+
+export const linkLineJumps = statement(
+  'linkLineJumps',
+  `MATCH (l:Line)-[v:VIA]->(:Cell)<-[:ON]-(j:Feature) WHERE j.kind = 'jump'
+   CREATE (l)-[:TAKES {i: v.i}]->(j)`,
+  'write',
+  null,
+)
+
+export const readLine = statement(
+  'readLine',
+  `MATCH (l:Line)-[v:VIA]->(c:Cell) WHERE l.profile = $profile
+   RETURN l.cost AS cost, c.station AS station, c.lane AS lane, c.x AS x, c.line AS line ORDER BY v.i`,
+  'read',
+  null,
+)
+
+export const readLineJumps = statement(
+  'readLineJumps',
+  `MATCH (l:Line)-[t:TAKES]->(j:Feature) WHERE l.profile = $profile
+   RETURN j.id AS id ORDER BY t.i, id`,
+  'read',
+  null,
+)
+
+// Par, pass zones and pinch points (#41). scripts/relate/bake.mjs runs these after the lines.
+// $ids: the cell ids scripts/relate/bake.mjs zones() finds from the fast cost-to-go.
+export const markPassZones = statement(
+  'markPassZones',
+  'UNWIND $ids AS id MATCH (c:Cell) WHERE c.id = id SET c:PassZone',
+  'write',
+  null,
+)
+export const markPinches = statement(
+  'markPinches',
+  'UNWIND $ids AS id MATCH (c:Cell) WHERE c.id = id SET c:Pinch',
+  'write',
+  null,
+)
+
+// $crashes and $passes: one count per cell, indexed by cell id.
+export const setCellCounts = statement(
+  'setCellCounts',
+  'MATCH (c:Cell) SET c.crashes = $crashes[c.id], c.passes = $passes[c.id]',
+  'write',
+  null,
+)
+
+// $splits: [{mark, d, expert, field}], one per 50 m mark from the start.
+export const loadPar = statement(
+  'loadPar',
+  `MATCH (k:Course)
+   UNWIND $splits AS s
+   CREATE (x:Split {mark: s.mark, d: s.d})
+   CREATE (x)-[:PAR {profile: 'expert', t: s.expert}]->(k)
+   CREATE (x)-[:PAR {profile: 'field', t: s.field}]->(k)`,
+  'write',
+  null,
+)
+
+// $profile: 'expert' or 'field'.
+export const readPar = statement(
+  'readPar',
+  `MATCH (x:Split)-[p:PAR]->(:Course) WHERE p.profile = $profile
+   RETURN p.t AS t ORDER BY x.mark`,
+  'read',
+  null,
+)
+
+// The ten cells with the most tree strikes.
+export const readHot = statement(
+  'readHot',
+  `MATCH (c:Cell) WHERE c.crashes > 0
+   RETURN c.station AS station, c.lane AS lane, c.crashes AS crashes
+   ORDER BY crashes DESC, station, lane LIMIT 10`,
+  'read',
+  null,
+)
+
+// Trick fits (#42). scripts/relate/bake.mjs runs these after the par, in this order.
+// $combos: each distinct list of move names, keys of moves in src/freestyle.js.
+export const loadCombos = statement(
+  'loadCombos',
+  'UNWIND $combos AS moves CREATE (:Combo {moves: moves})',
+  'write',
+  null,
+)
+
+// $fits: [{id, speed, i, moves, score, margin}], the best three per jump feature id and
+// speed ('slow', 'typical' or 'fast'), i from 0 for the best.
+export const loadFits = statement(
+  'loadFits',
+  `UNWIND $fits AS f
+   MATCH (j:Feature) WHERE j.id = f.id
+   MATCH (c:Combo) WHERE c.moves = f.moves
+   CREATE (j)-[:FITS {speed: f.speed, score: f.score, margin: f.margin, i: f.i}]->(c)`,
+  'write',
+  null,
+)
+
+export const readFits = statement(
+  'readFits',
+  `MATCH (j:Feature)-[r:FITS]->(c:Combo)
+   RETURN j.id AS id, r.speed AS speed, r.i AS i, c.moves AS moves, r.score AS score, r.margin AS margin
+   ORDER BY id, speed, i`,
+  'read',
+  null,
+)
+
+// The jumps a baked line takes that allow a three-move combination with at least 0.2 s of
+// margin at any approach speed. $profile: 'fast', 'safe' or 'show'.
+export const threeMoveJumps = statement(
+  'threeMoveJumps',
+  `MATCH (l:Line)-[:TAKES]->(j:Feature)-[r:FITS]->(c:Combo)
+   WHERE l.profile = $profile AND size(c.moves) = 3 AND r.margin >= 0.2
+   RETURN DISTINCT j.id AS id ORDER BY id`,
   'read',
   null,
 )

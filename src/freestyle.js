@@ -1,7 +1,8 @@
+import { cruiseSpeed } from './speed.js'
 import { cover } from './terrain.js'
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
 
-export const landingWindow = 0.4
+export const stompWindow = 0.4
 
 // Named rotations use model coordinates (+Y up, nose along -Z).
 export const moves = {
@@ -169,4 +170,19 @@ export function flight(speed, ramp, preload, lift, remaining) {
 export const jumpLanding = (a, d, speed, grade) => {
   const forward = Math.min(a.forward, speed / Math.hypot(1, grade))
   return { forward, distance: d + forward * a.duration }
+}
+
+// Where a jump taken at cruise speed on the take-off grade touches down, without and with a
+// preloaded take-off: [near, far] in d. onGlade is true for a jump on a forest glade.
+export function landingSpan(jump, grade, onGlade) {
+  const speed = cruiseSpeed(grade, onGlade)
+  const land = (preload) =>
+    jumpLanding(flight(speed, jump, preload, 0, jump.limit - jump.d), jump.d, speed, grade).distance
+  return [land(false), land(true)].sort((a, b) => a - b)
+}
+
+// landingSpan padded by pad each side; the lint and the snow share it.
+export function landingWindow(jump, grade, onGlade, pad) {
+  const [near, far] = landingSpan(jump, grade, onGlade)
+  return [near - pad, far + pad]
 }

@@ -1,6 +1,6 @@
 import { ReplayTape } from './replay.js'
 import { ReplayView } from './replay-ui.js'
-import { bindings, moves, landingWindow } from './freestyle.js'
+import { bindings, moves, stompWindow } from './freestyle.js'
 import './style.css'
 import { nextTitleArt } from './title-art.js'
 import { Graphics } from './graphics.js'
@@ -78,6 +78,7 @@ import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
 import { loadRelate } from './relate/engine.js'
+import { relateWorld } from './relate/world.js'
 
 const icons = {
   Settings2,
@@ -567,8 +568,9 @@ async function loadScene(mode, course) {
     if (!world) world = new World($('view'), atlas.places, graphics.detail)
     else world.setQuality(graphics.detail)
     show('view')
-    if (mode === 'ski') await startSki(course ?? atlas.selected)
-    else await startFlight(mode === 'new')
+    if (mode === 'ski') {
+      if (!(await startSki(course ?? atlas.selected))) return
+    } else await startFlight(mode === 'new')
     show('titleScene', false)
     resume()
     if (air && tour.choices.length) offerRuns()
@@ -700,12 +702,25 @@ function offerRuns(arrival) {
   drawFlight()
 }
 
+// Compiles away with Relate: the pack import sits here, behind __RELATE__, so neither the world
+// module nor the packs reach the offline file.
+const relateWorlds = __RELATE__ ? relateWorld(() => import('./relate/pack.js')) : null
+
+// Returns false when menu() ran meanwhile and replaced the race this call created.
 async function startSki(course) {
-  race = new Race(course, notify)
+  const current = (race = new Race(course, notify))
   loadRelate().then((engine) => (relate = engine))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
   tape = new ReplayTape(race)
-  await world.load(race)
+  // The Relate world opens while the terrain loads; its open time and source show on the
+  // performance monitor's Relate line.
+  const [note] = await Promise.all([relateWorlds?.open(course), world.load(race)])
+  if (race !== current) return false
+  if (note) {
+    const line = monitorRoot.querySelector('.frameRelate')
+    const span = line.querySelector('span') ?? line.appendChild(document.createElement('span'))
+    span.textContent = note
+  }
   sound.begin()
   set('routeName', race.course.name)
   document
@@ -724,9 +739,11 @@ async function startSki(course) {
   aim.y = innerHeight / 2
   frame = 0
   hudDelta = 0
+  return true
 }
 $('start').onclick = quickRun
 function menu() {
+  relateWorlds?.free()
   releaseFlight()
   if (tour.active) tour.exit()
   paused = false
@@ -1240,11 +1257,11 @@ function styleHUD(r) {
   if (!flight) return
   const last = a.rot.at(-1)
   const remain = a.duration - a.t,
-    timing = remain <= landingWindow
+    timing = remain <= stompWindow
   if (mobile()) {
     $('leap').classList.add('inFlight')
     $('leap').classList.toggle('early', !!a.attempt && !a.stomp)
-    $('leap').style.setProperty('--progress', Math.min(1, a.t / (a.duration - landingWindow)) * 360 + 'deg')
+    $('leap').style.setProperty('--progress', Math.min(1, a.t / (a.duration - stompWindow)) * 360 + 'deg')
   }
   set(
     'airHint',
@@ -1274,7 +1291,7 @@ function styleHUD(r) {
         ? 'Swipe to trick'
         : 'Try Q + E + R',
   )
-  landingZone.style.width = (100 * landingWindow) / a.duration + '%'
+  landingZone.style.width = (100 * stompWindow) / a.duration + '%'
   landingCursor.style.left = (100 * a.t) / a.duration + '%'
   const cue = mobile() ? 'Tap Land' : 'Space'
   set(

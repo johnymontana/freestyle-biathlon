@@ -1,13 +1,13 @@
 import { courseFeatures } from './freestyle.js'
-import { clamp } from './terrain.js'
+import { clamp, STEP } from './terrain.js'
 import { steadySpeed } from './speed.js'
 import { species } from './wildlife.js'
 
 // A course as a graph: cells every STEP metres along the line at fixed lateral
 // offsets, joined by forward edges with fast, safe and show costs.
-export const STEP = 10 // metres between stations
 export const LANES = [-10, -7.5, -5, -2.5, 0, 2.5, 5, 7.5, 10]
 export const GLADE_LANES = [-4, -2, 0, 2, 4]
+export const PROFILES = ['fast', 'safe', 'show']
 export const cellId = (station, lane) => station * 9 + lane // piste cells only
 
 const r3 = (v) => Math.round(v * 1000) / 1000
@@ -87,6 +87,7 @@ export function courseLattice(course) {
       if (t.line === c.line && Math.hypot(t.d - c.d, t.x - c.x) < t.radius + 1.5) hazard[c.id] += 1
   }
 
+  // Edge tuple: [from, to, ...costs, risk]; column 2 + j holds the cost for PROFILES[j].
   const edges = []
   const link = (a, b) => {
     if (!a || !b) return
@@ -139,4 +140,19 @@ export function courseLattice(course) {
     trees,
   }
   return lattice
+}
+
+// The lattice as JSON with sorted object keys, so its hash does not depend on construction order.
+export const canonical = (value) =>
+  JSON.stringify(value, (_, v) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v,
+  )
+
+// Lowercase SHA-256 hex of canonical(lattice), the same in Node and the browser.
+export async function latticeHash(lattice) {
+  const digest = await globalThis.crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(canonical(lattice)),
+  )
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
 }

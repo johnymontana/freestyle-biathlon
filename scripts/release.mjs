@@ -27,8 +27,11 @@ for (const region of Object.keys(regions)) {
   for (const layer of layers) gameAssets.push('scenery/' + region + '-' + layer + '.bin')
 }
 
-// Relate loads on demand with ?relate=1, and the bench page exists only in preview builds,
-// so the service worker leaves both out of the precache.
+// The course packs (#44) the web build opens with ?relate=1. Never precached or embedded offline.
+export const relateAssets = lines.map(({ id }) => 'packs/' + id + '.rl.gz')
+
+// Relate and its packs load on demand with ?relate=1, and the bench page exists only in preview
+// builds, so the service worker leaves them out of the precache.
 export const lazyAsset = (file) => file === 'scripts/relate/bench.html' || file.startsWith('assets/relate/')
 
 export function workerSource(dir, files) {
