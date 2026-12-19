@@ -72,6 +72,13 @@ relate query --database docs/adr --snapshot-format markdown --read-only --mode j
   'MATCH (a:ADR)-[r]->(b:ADR) RETURN type(r) AS link, count(*) AS total ORDER BY link'
 ```
 
+Find the decisions that govern a source file. Each note lists repository paths under `governs`, taken from its evidence.
+
+```sh
+relate query --database docs/adr --snapshot-format markdown --read-only --mode jsonl \
+  --param 'file="src/replay.js"' 'MATCH (a:ADR) WHERE $file IN a.governs RETURN a.name, a.title ORDER BY a.name LIMIT 20'
+```
+
 ## Add a record
 
 1. Read the relevant decisions and check the current source. Use a record for a lasting design choice or a change to a shared contract. Describe routine fixes in the pull request.
@@ -87,6 +94,8 @@ title: "Short decision title"
 status: proposed
 area: terrain
 availability: planned
+governs:
+  - src/terrain.js
 DEPENDS_ON:
   - "[[ADR/0002]]"
 ---

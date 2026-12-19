@@ -1,5 +1,15 @@
 import { goatRoutes, ascend } from './outcrops.js'
-import { landingWindow, courseFeatures, comboScore, moves, bindings, rampRise, flight } from './freestyle.js'
+import {
+  landingWindow,
+  courseFeatures,
+  comboScore,
+  moves,
+  bindings,
+  rampRise,
+  flight,
+  jumpLanding,
+} from './freestyle.js'
+import { targetSpeed } from './speed.js'
 import { clamp } from './geo.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
@@ -110,11 +120,11 @@ export class Race {
       const y = (d) => c.at(d).y + (this.line?.height(d) ?? 0)
       // Keep a parabolic arc in world elevation between measured takeoff
       // and landing sites, including breakovers and concave runouts.
-      a.forward = Math.min(a.forward, this.speed / Math.hypot(1, this.grade))
+      const { forward, distance: land } = jumpLanding(a, this.d, this.speed, this.grade)
+      a.forward = forward
       a.floorStart = y(this.d)
-      const touchdown = this.d + a.forward * a.duration
-      a.floorEnd = y(touchdown)
-      a.distance = touchdown - this.d
+      a.floorEnd = y(land)
+      a.distance = land - this.d
       a.origin = this.d
       if (!ramp) a.launch = c.snow.sample(this.d, this.lateral).height - this.contact.sink
     }
@@ -288,8 +298,7 @@ export class Race {
     this.boost = Math.max(0, this.boost - (boosting && !free ? 25 : 0) * dt)
     const p = this.course.at(this.d)
     this.grade = this.line ? this.line.grade(this.d) : p.grade
-    const base =
-      21 + clamp(this.grade, -0.25, 0.6) * 24 + (boosting ? 15 : tuck ? 6 : 0) + (this.line ? 2 : 0)
+    const base = targetSpeed(this.grade, this.line !== null, { tuck, boosting })
     this.tuck += (Number(tuck || boosting) - this.tuck) * dt * 6
     this.turn += (dir - this.turn) * dt * 6
     this.braking += (Number(brake) - this.braking) * dt * 7
@@ -398,10 +407,10 @@ export class Race {
       const a = this.air,
         f = a.t / a.duration
       const ground = this.course.at(this.d).y + (this.line?.height(this.d) ?? 0)
-      const landing = this.course.snow.sample(this.d, this.lateral).height
+      const surface = this.course.snow.sample(this.d, this.lateral).height
       const progress = a.distance ? (this.d - a.origin) / a.distance : f
       const rise = (a.floorStart + (a.floorEnd - a.floorStart) * progress - ground) * clamp((1 - f) * 6, 0, 1)
-      this.lift = Math.max(landing, this.lift + rise + landing * f ** 6)
+      this.lift = Math.max(surface, this.lift + rise + surface * f ** 6)
     }
     for (const item of this.items) {
       if (item.done || this.d < item.d) continue
