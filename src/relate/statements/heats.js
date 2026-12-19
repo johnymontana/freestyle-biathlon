@@ -76,11 +76,11 @@ export const treeStrikesByCourse = statement(
   5,
 )
 
-// $course: a course id. A station is a 10 m stretch.
+// $course: a course id, $msg: the tree-strike message (TREE_STRIKE). A station is a 10 m stretch.
 export const strikeStations = statement(
   'heats.strikeStations',
   `MATCH (e:Event {kind: 'miss'})-[:BY]->(:Run)-[:IN]->(h:Heat)
-   WHERE e.msg = 'Tree strike' AND h.course = $course
+   WHERE e.msg = $msg AND h.course = $course
    RETURN e.station AS station, count(e) AS strikes ORDER BY strikes DESC, station LIMIT 10`,
   'read',
   5,

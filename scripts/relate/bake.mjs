@@ -11,6 +11,7 @@ import { LINES_FORMAT } from '../../src/lines.js'
 import { costToGo, prepare } from '../../src/planner.js'
 import { Race } from '../../src/race.js'
 import { PROFILES, lineSteps } from '../../src/relate/course-graph.js'
+import { TREE_STRIKE } from '../../src/ski-contact.js'
 import * as course from '../../src/relate/statements/course.js'
 import { buildCourseGraph } from './course-graph.mjs'
 import { loadEngine, rows, run } from './engine.mjs'
@@ -129,7 +130,7 @@ function cellCounts(lattice, heats) {
   const passes = new Array(lattice.cells.length).fill(0)
   for (const h of heats)
     for (const e of h.events) {
-      if (e.kind === 'miss' && e.msg === 'Tree strike') crashes[cellOf(lattice, e).id]++
+      if (e.kind === 'miss' && e.msg === TREE_STRIKE) crashes[cellOf(lattice, e).id]++
       if (e.kind === 'overtake') passes[cellOf(lattice, e).id]++
     }
   return { crashes, passes }
@@ -220,28 +221,32 @@ export function bakeFits(db, { jumps, fits }) {
 export async function bakeCourse(engine, c, heats) {
   const lattice = courseLattice(c)
   const db = await buildCourseGraph(engine, lattice)
-  const { passZones, pinches, cells } = zones(lattice)
-  run(db, course.markPassZones, { ids: cells.passZone })
-  run(db, course.markPinches, { ids: cells.pinch })
-  run(db, course.setCellCounts, cellCounts(lattice, heats))
-  const times = par(lattice, heats)
-  run(db, course.loadPar, {
-    splits: times.expert.map((t, mark) => ({ mark, d: mark * SPLIT, expert: t, field: times.field[mark] })),
-  })
-  const readPar = (profile) => rows(db, course.readPar, { profile }).map((p) => p.t)
-  return {
-    format: LINES_FORMAT,
-    id: lattice.meta.id,
-    run: lattice.meta.run,
-    latticeHash: await latticeHash(lattice),
-    step: STEP,
-    seeds: heats.length,
-    lines: bakeLines(db, lattice),
-    par: { expert: readPar('expert'), field: readPar('field') },
-    passZones,
-    pinches,
-    hot: rows(db, course.readHot),
-    jumps: bakeFits(db, trickFits(c, lattice, heats)),
+  try {
+    const { passZones, pinches, cells } = zones(lattice)
+    run(db, course.markPassZones, { ids: cells.passZone })
+    run(db, course.markPinches, { ids: cells.pinch })
+    run(db, course.setCellCounts, cellCounts(lattice, heats))
+    const times = par(lattice, heats)
+    run(db, course.loadPar, {
+      splits: times.expert.map((t, mark) => ({ mark, d: mark * SPLIT, expert: t, field: times.field[mark] })),
+    })
+    const readPar = (profile) => rows(db, course.readPar, { profile }).map((p) => p.t)
+    return {
+      format: LINES_FORMAT,
+      id: lattice.meta.id,
+      run: lattice.meta.run,
+      latticeHash: await latticeHash(lattice),
+      step: STEP,
+      seeds: heats.length,
+      lines: bakeLines(db, lattice),
+      par: { expert: readPar('expert'), field: readPar('field') },
+      passZones,
+      pinches,
+      hot: rows(db, course.readHot),
+      jumps: bakeFits(db, trickFits(c, lattice, heats)),
+    }
+  } finally {
+    db.free()
   }
 }
 

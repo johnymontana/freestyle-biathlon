@@ -1,5 +1,8 @@
 import { clamp, mix } from './terrain.js'
 
+// The event message for a tree strike; the heats report finds strikes by it.
+export const TREE_STRIKE = 'Tree strike'
+
 export function suspension() {
   return {
     powder: 0,
@@ -177,6 +180,6 @@ export function collide(r, d0, x0) {
     r.streak = 0
     r.treeHits++
     s.shock = 1
-    r.notify('Tree strike', 'miss')
+    r.notify(TREE_STRIKE, 'miss')
   }
 }
