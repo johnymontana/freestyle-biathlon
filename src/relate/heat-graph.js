@@ -1,7 +1,7 @@
 // The heat event graph (#64): every event and split of one heat in a small relate, so stories
 // that span riders and time become queries. It reads heat.events and heat.splits and never
 // changes how the heat records them. Replay never reads it.
-import { openSeeded } from './seed.js'
+import { closeOnce, isOpen, openSeeded } from './seed.js'
 import * as catalog from './statements/heat-graph.js'
 
 // A frame that has already spent this much on Relate leaves its events for the next flush.
@@ -13,7 +13,6 @@ const warmParams = { mark: 0, t: 0, rider: '' }
 // -> the graph, or null when Relate is off or has failed. `engine` is what loadRelate() resolves
 // to; `heat` is a Heat from src/heat.js.
 export async function openHeatGraph(engine, heat) {
-  if (!engine) return null
   const riders = heat.riders.map((r) => ({ id: r.id, name: r.name, player: r === heat.player }))
   const handle = await openSeeded(engine, [
     ...catalog.schema.map((statement) => [statement]),
@@ -33,7 +32,7 @@ const splitParams = ({ rider, mark, d, t }) => ({ rider, mark, d, t })
 // so a bad batch is not re-sent every frame.
 // `spentMs` is what the frame has already spent on Relate; the caller reads engine.spent().
 export async function flush(graph, spentMs = 0) {
-  if (!graph || graph.closed) return null
+  if (!isOpen(graph)) return null
   if (graph.busy || spentMs >= FLUSH_SKIP_MS) return false
   const { engine, handle, heat } = graph
   const events = heat.events.slice(graph.events)
@@ -69,14 +68,12 @@ export async function ask(graph, name, params = {}) {
   // Own keys only, so a name such as 'constructor' is refused rather than sent to the engine.
   if (!Object.hasOwn(catalog.reads, name)) throw new Error(`unknown heat graph read ${name}`)
   const statement = catalog.reads[name]
-  if (!graph || graph.closed) return null
+  if (!isOpen(graph)) return null
   return graph.engine.call(graph.handle, statement, params)
 }
 
 // Frees the relate once the results and the career write have read it. Waits for a flush in
 // progress, and frees the handle once however often it is called.
 export async function closeHeatGraph(graph) {
-  if (!graph || graph.closed) return null
-  graph.closed = true
-  return graph.engine.free(graph.handle)
+  return closeOnce(graph?.engine, graph)
 }

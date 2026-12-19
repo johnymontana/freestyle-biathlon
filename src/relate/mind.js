@@ -7,7 +7,7 @@ import { randomFrom } from '../botany.js'
 import { round } from './lattice.js'
 import { STEP, clamp } from '../terrain.js'
 import { lineSteps } from './lines.js'
-import { openSeeded } from './seed.js'
+import { closeOnce, isOpen, openSeeded } from './seed.js'
 import * as catalog from './statements/mind.js'
 
 // What a belief can be about. #208 appends race-knowledge kinds here.
@@ -124,18 +124,15 @@ export async function createMind(engine, persona, options) {
       id: persona.id,
       run: options.lattice.meta.run,
       line: profileOf(persona),
-      freed: false,
+      closed: false,
     }
   )
 }
 
-// A mind that can still answer: not the null mind of a failed engine, and not yet freed.
-const live = (mind) => mind != null && !mind.freed
-
 // -> { beliefs, steps, feelings }: beliefs about the next eight stations of `run`, the next five
 // plan steps from `station` in order, and feelings about the rider ids in `near`.
 export async function decide(engine, mind, { station, run, near = [] }) {
-  if (!live(mind)) return null
+  if (!isOpen(mind)) return null
   const rows = await engine.call(mind.handle, catalog.decide, { s: station, run, near })
   // No row means no Self: a mind whose seeding did not finish has nothing to decide with.
   if (!rows?.length) return null
@@ -147,7 +144,7 @@ export async function decide(engine, mind, { station, run, near = [] }) {
 export async function observe(engine, mind, { kind, spot, station, lane, conf, t, source }) {
   if (!BELIEF_KINDS.includes(kind)) throw new Error(`unknown belief kind ${kind}`)
   if (!BELIEF_SOURCES.includes(source)) throw new Error(`unknown belief source ${source}`)
-  if (!live(mind)) return null
+  if (!isOpen(mind)) return null
   const params = { key: beliefKey(kind, spot), spot, run: mind.run, st: station, lane, kind, conf, t, source }
   const rows = await engine.call(mind.handle, catalog.observe, params)
   return rows && true
@@ -155,15 +152,13 @@ export async function observe(engine, mind, { kind, spot, station, lane, conf, t
 
 // The rider holds `amount` more grudge against a rival who beat it.
 export async function resent(engine, mind, rivalId, amount) {
-  if (!live(mind)) return null
+  if (!isOpen(mind)) return null
   const rows = await engine.call(mind.handle, catalog.resent, { id: rivalId, d: amount })
   return rows && true
 }
 
-// Frees the mind's relate once however often it is called, as closeHeatGraph does. A null mind,
+// Frees the mind's relate once however often it is called, through closeOnce as closeHeatGraph does. A null mind,
 // from an engine that had failed, frees nothing.
 export async function freeMind(engine, mind) {
-  if (!live(mind)) return null
-  mind.freed = true
-  return engine.free(mind.handle)
+  return closeOnce(engine, mind)
 }

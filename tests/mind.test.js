@@ -74,7 +74,7 @@ test('a seeded mind for Rising Wolf has the expected node counts by label and on
   const steps = seedSteps(p, options(p))
   const { beliefs } = paramsOf(steps, catalog.loadBeliefs)
   const mind = await createMind(engine, p, options(p))
-  assert.deepEqual(mind, { handle: mind.handle, id: 'r0', run: 13, line: 'fast', freed: false })
+  assert.deepEqual(mind, { handle: mind.handle, id: 'r0', run: 13, line: 'fast', closed: false })
   assert.deepEqual(labels(mind.handle), {
     Self: 1,
     Rival: 7,
@@ -307,6 +307,8 @@ test('every function resolves to null once the engine has failed', async () => {
   const mind = await createMind(engine, p, options(p))
   const broken = createEngine({ RelateDb: TrappingDb, isWasmTrap })
   assert.equal(await createMind(broken, p, options(p)), null)
+  // Relate off: loadRelate() resolved to null.
+  assert.equal(await createMind(null, p, options(p)), null)
   assert.equal(await createMind(broken, p, options(p)), null)
   const belief = { kind: 'ice', spot: 'r13:s1:l1', station: 1, lane: 1, conf: 1, t: 0, source: 'saw' }
   assert.equal(await decide(broken, mind, { station: 0, run: 13, near: [] }), null)

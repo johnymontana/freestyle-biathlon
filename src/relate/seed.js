@@ -4,6 +4,7 @@
 // `steps` is a list of [statement, params] pairs. Resolves to the handle, or null when the engine
 // has failed; frees the handle when seeding does not finish, including when a step throws.
 export async function openSeeded(engine, steps) {
+  if (!engine) return null
   const handle = engine.create()
   if (!handle) return null
   let seeded = null
@@ -16,4 +17,16 @@ export async function openSeeded(engine, steps) {
     if (!seeded) await engine.free(handle)
   }
   return seeded ? handle : null
+}
+
+// Whether a relate opened here can still be used: not the null of an absent or failed engine,
+// and not yet closed.
+export const isOpen = (holder) => holder != null && !holder.closed
+
+// Frees `holder.handle` once however often it is called, marking the holder closed. Resolves to
+// null for a holder that is null or already closed. Waits for a transaction in progress.
+export async function closeOnce(engine, holder) {
+  if (!isOpen(holder)) return null
+  holder.closed = true
+  return engine.free(holder.handle)
 }
