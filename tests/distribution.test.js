@@ -58,7 +58,7 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
     lazy.map((file) => file.replace(/-[\w-]{8}(?=\.\w+$)/, '')).sort(),
     [
       'assets/relate/boot.js',
-      // pack.js moved under relate/ once freestyle.js put lattice.js in the main chunk.
+      // pack.js bundles the lattice, the course graph and their statements, all under src/relate/.
       'assets/relate/pack.js',
       'assets/relate/relate_bg.wasm',
       ...relateAssets.flatMap((file) =>

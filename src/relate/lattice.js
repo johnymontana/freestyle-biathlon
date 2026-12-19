@@ -1,6 +1,6 @@
-import { layoutFeatures } from './freestyle.js'
-import { clamp, STEP } from './terrain.js'
-import { steadySpeed } from './speed.js'
+import { layoutFeatures } from '../freestyle.js'
+import { clamp, STEP } from '../terrain.js'
+import { steadySpeed } from '../speed.js'
 
 // A course as a graph: cells every STEP metres along the line at fixed lateral
 // offsets, joined by forward edges with fast, safe and show costs.

@@ -1,6 +1,6 @@
 // Runs the course lint rules (#35) on a course graph built by buildCourseGraph.
 import { landingWindow } from '../../src/freestyle.js'
-import { stationAt } from '../../src/lattice.js'
+import { stationAt } from '../../src/relate/lattice.js'
 import { STEP } from '../../src/terrain.js'
 import * as course from '../../src/relate/statements/course.js'
 import { rows } from './engine.mjs'

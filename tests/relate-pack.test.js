@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib'
 import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { isWasmTrap, loadEngine } from '../scripts/relate/engine.mjs'
 import { makeCourse } from '../src/geo.js'
-import { courseLattice } from '../src/lattice.js'
+import { courseLattice } from '../src/relate/lattice.js'
 import { count } from './count.js'
 import { grid } from './grid.js'
 

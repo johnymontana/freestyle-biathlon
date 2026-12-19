@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { lines, makeCourse } from '../src/geo.js'
-import { PROFILES, canonical, cellId, courseLattice, latticeHash } from '../src/lattice.js'
+import { PROFILES, canonical, cellId, courseLattice, latticeHash } from '../src/relate/lattice.js'
 import { STEP } from '../src/terrain.js'
 import { grid } from './grid.js'
 

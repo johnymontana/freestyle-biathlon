@@ -1,4 +1,4 @@
-// The course graph (#39): one store per course lattice from src/lattice.js.
+// The course graph (#39): one store per course lattice from src/relate/lattice.js.
 // scripts/relate/course-graph.mjs runs the schema and loads in this order.
 import { statement } from './index.js'
 
@@ -81,7 +81,7 @@ export const loadGlades = statement(
 )
 
 // Links each feature to the nearest cell on its line at its station.
-// The station rounding mirrors stationAt in src/lattice.js.
+// The station rounding mirrors stationAt in src/relate/lattice.js.
 export const linkFeatures = statement(
   'linkFeatures',
   `MATCH (f:Feature)

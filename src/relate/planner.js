@@ -1,6 +1,6 @@
 import { PROFILES } from './lattice.js'
 
-// Cheapest lines over a course lattice (src/lattice.js). Edges only go forward one
+// Cheapest lines over a course lattice (src/relate/lattice.js). Edges only go forward one
 // station, so one pass in station order gives exact shortest paths, no priority queue.
 
 // Typed adjacency, built once per course. Cells are visited in station order; each

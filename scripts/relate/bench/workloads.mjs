@@ -4,7 +4,7 @@
 // Statements stay here until the catalog holds them.
 import { lines, makeCourse } from '../../../src/geo.js'
 import { randomFrom } from '../../../src/botany.js'
-import { cellId, courseLattice } from '../../../src/lattice.js'
+import { cellId, courseLattice } from '../../../src/relate/lattice.js'
 import { execute } from '../../../src/relate/execute.js'
 import { sample, sampleStats } from '../measure.mjs'
 

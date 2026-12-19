@@ -5,7 +5,7 @@ import { assertBudget, loadEngine, rows, run } from '../scripts/relate/engine.mj
 import { sampleStats } from '../scripts/relate/measure.mjs'
 import { randomFrom } from '../src/botany.js'
 import { lines, makeCourse } from '../src/geo.js'
-import { cellId, courseLattice, latticeHash } from '../src/lattice.js'
+import { cellId, courseLattice, latticeHash } from '../src/relate/lattice.js'
 import * as course from '../src/relate/statements/course.js'
 import { grid } from './grid.js'
 

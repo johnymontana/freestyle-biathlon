@@ -40,7 +40,7 @@ Try the affected feature on the relevant courses. A short regression pass covers
 
 ## Course lint
 
-`tests/course-lint.test.js` builds a graph of every course from [lattice.js](src/lattice.js) and runs six rules from `src/relate/statements/course.js` over it:
+`tests/course-lint.test.js` builds a graph of every course from [lattice.js](src/relate/lattice.js) and runs six rules from `src/relate/statements/course.js` over it:
 
 - `gate-reach`: each gate can be reached from the gate before it on the same line.
 - `start-finish`: the centre lane at the start reaches the centre lane at the finish.
@@ -53,7 +53,7 @@ The violations that existing courses already have are listed in `tests/fixtures/
 
 ## Baked lines and course packs
 
-Each course ships three [baked lines](docs/assets.md#rebuild-the-baked-lines) in `src/assets/lines/` and a read-only [Relate pack](docs/assets.md#rebuild-the-course-packs) in `src/assets/packs/`. Both record the `latticeHash` of the course lattice they came from. When a change to a course, the snow, the features, [lattice.js](src/lattice.js) or `STEP` in [terrain.js](src/terrain.js) changes the lattice, `tests/lines.test.js` and `tests/packs.test.js` fail with a reminder. Run `pnpm relate:bake`, then `pnpm relate:packs`, and commit the regenerated files with the change. The packs need the `relate` CLI 1.6 or later; say which version built them in the description. Normal builds and tests use the tracked files and need no CLI.
+Each course ships three [baked lines](docs/assets.md#rebuild-the-baked-lines) in `src/assets/lines/` and a read-only [Relate pack](docs/assets.md#rebuild-the-course-packs) in `src/assets/packs/`. Both record the `latticeHash` of the course lattice they came from. When a change to a course, the snow, the features, [lattice.js](src/relate/lattice.js) or `STEP` in [terrain.js](src/terrain.js) changes the lattice, `tests/lines.test.js` and `tests/packs.test.js` fail with a reminder. Run `pnpm relate:bake`, then `pnpm relate:packs`, and commit the regenerated files with the change. The packs need the `relate` CLI 1.6 or later; say which version built them in the description. Normal builds and tests use the tracked files and need no CLI.
 
 ## Credits check
 

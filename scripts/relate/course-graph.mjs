@@ -1,5 +1,5 @@
-// Builds the course graph (#39) for one lattice from src/lattice.js.
-import { latticeHash } from '../../src/lattice.js'
+// Builds the course graph (#39) for one lattice from src/relate/lattice.js.
+import { latticeHash } from '../../src/relate/lattice.js'
 import { courseGraphSteps } from '../../src/relate/course-graph.js'
 import { run } from './engine.mjs'
 

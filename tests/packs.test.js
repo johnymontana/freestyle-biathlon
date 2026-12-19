@@ -7,7 +7,7 @@ import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { bakeLines } from '../scripts/relate/bake.mjs'
 import { assertBudget, loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { lines, makeCourse } from '../src/geo.js'
-import { courseLattice, latticeHash } from '../src/lattice.js'
+import { courseLattice, latticeHash } from '../src/relate/lattice.js'
 import { count } from './count.js'
 import { grid } from './grid.js'
 

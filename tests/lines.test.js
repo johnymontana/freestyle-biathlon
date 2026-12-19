@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 import { SEEDS, SPEEDS, bakeFits, bakeLines, jumpSpeeds, simulate, zones } from '../scripts/relate/bake.mjs'
 import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { moves, rampRise } from '../src/freestyle.js'
 import { lines, makeCourse } from '../src/geo.js'
-import { LANES, cellId, courseLattice, latticeHash } from '../src/lattice.js'
-import { LINES_FORMAT, loadLines } from '../src/lines.js'
-import { plan, prepare } from '../src/planner.js'
+import { LANES, cellId, courseLattice, latticeHash } from '../src/relate/lattice.js'
+import { LINES_FORMAT, loadLines } from '../src/relate/lines.js'
+import { plan, prepare } from '../src/relate/planner.js'
 import { Race } from '../src/race.js'
 import * as statements from '../src/relate/statements/course.js'
 import { grid } from './grid.js'
@@ -76,19 +76,30 @@ test('the three lines differ on at least 10 of the 13 courses', () => {
   assert.ok(courses.filter(({ baked }) => !same(baked.lines)).length >= 10)
 })
 
-test('loadLines returns null for an older format', async () => {
-  const files = { './assets/lines/rising-wolf.json': async () => ({ format: LINES_FORMAT - 1, run: 13 }) }
-  assert.equal(await loadLines({ id: 'rising-wolf' }, files), null)
+test('every shipped lines file has the current format', () => {
+  const dir = new URL('../src/assets/lines/', import.meta.url)
+  const files = readdirSync(dir).filter((f) => f.endsWith('.json'))
+  assert.equal(files.length, lines.length)
+  for (const f of files) assert.equal(JSON.parse(readFileSync(new URL(f, dir))).format, LINES_FORMAT, f)
 })
 
-test('loadLines returns null for an unknown course id or format', async () => {
+test('loadLines warns and returns null for an older format', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const files = { '../assets/lines/rising-wolf.json': async () => ({ format: LINES_FORMAT - 1, run: 13 }) }
+  assert.equal(await loadLines({ id: 'rising-wolf' }, files), null)
+  assert.equal(warn.mock.callCount(), 1)
+  assert.match(warn.mock.calls[0].arguments[0], /rising-wolf.*format 2/)
+})
+
+test('loadLines returns null for an unknown course id or format', async (t) => {
+  t.mock.method(console, 'warn', () => {})
   const files = Object.fromEntries(
-    courses.map(({ baked }) => ['./assets/lines/' + baked.id + '.json', async () => baked]),
+    courses.map(({ baked }) => ['../assets/lines/' + baked.id + '.json', async () => baked]),
   )
   assert.equal(await loadLines({ id: 'no-such-run' }, files), null)
   assert.equal(await loadLines({ id: 'rising-wolf' }), null) // Node has no import.meta.glob
   assert.equal((await loadLines({ id: 'rising-wolf' }, files)).run, 13)
-  const future = { './assets/lines/rising-wolf.json': async () => ({ format: 4 }) }
+  const future = { '../assets/lines/rising-wolf.json': async () => ({ format: 4 }) }
   assert.equal(await loadLines({ id: 'rising-wolf' }, future), null)
 })
 

@@ -6,10 +6,18 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { acceptTricks, comboScore, flight, layoutFeatures, moves, rampRise } from '../../src/freestyle.js'
 import { lines, makeCourse } from '../../src/geo.js'
-import { LANES, PROFILES, cellId, courseLattice, latticeHash, round, stationAt } from '../../src/lattice.js'
+import {
+  LANES,
+  PROFILES,
+  cellId,
+  courseLattice,
+  latticeHash,
+  round,
+  stationAt,
+} from '../../src/relate/lattice.js'
 import { STEP } from '../../src/terrain.js'
-import { LINES_FORMAT } from '../../src/lines.js'
-import { costToGo, prepare } from '../../src/planner.js'
+import { LINES_FORMAT } from '../../src/relate/lines.js'
+import { costToGo, prepare } from '../../src/relate/planner.js'
 import { lineSteps } from '../../src/relate/course-graph.js'
 import * as course from '../../src/relate/statements/course.js'
 import { buildCourseGraph } from './course-graph.mjs'
@@ -202,7 +210,7 @@ export function bakeFits(db, { jumps, fits }) {
   }))
 }
 
-// The JSON for one course, as src/lines.js reads it. `heats` come from simulate().
+// The JSON for one course, as src/relate/lines.js reads it. `heats` come from simulate().
 export async function bakeCourse(engine, c, heats) {
   const lattice = courseLattice(c)
   const db = await buildCourseGraph(engine, lattice)
