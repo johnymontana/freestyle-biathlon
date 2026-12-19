@@ -370,7 +370,8 @@ function profileSetup(profile) {
     try {
       profile.import(await file.text())
       status.textContent = profile.memoryOnly ? profile.warning : 'Profile imported. Reloading to apply it.'
-      if (!profile.memoryOnly) setTimeout(() => location.reload(), 900)
+      // Reload at once so a running tour or race cannot write over the imported records.
+      if (!profile.memoryOnly) location.reload()
     } catch (error) {
       status.textContent = error.message
     }

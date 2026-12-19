@@ -146,6 +146,23 @@ test('import moves records to another browser and never lowers a best', () => {
   assert.equal(personalBest(wolf, 0, other), 9000, 'a higher best stays')
   assert.deepEqual(JSON.parse(other.getItem('rush.tour')), JSON.parse(storage.getItem('rush.tour')))
   assert.deepEqual(fresh.records().landings, new Profile({ storage }).records().landings)
+
+  // A stale file leaves newer tour progress, and a file without records changes no key.
+  const ahead = { ...JSON.parse(storage.getItem('rush.tour')) }
+  ahead.completed = { ...ahead.completed, 'rising-wolf': {}, 'hidden-lake': {} }
+  other.setItem('rush.tour', JSON.stringify(ahead))
+  fresh.import(file)
+  assert.deepEqual(JSON.parse(other.getItem('rush.tour')), ahead)
+  const before = other.snapshot()
+  const bare = JSON.parse(file)
+  delete bare.records
+  bare.profile.unlocks = ['zeta', 'alpha', 'zeta']
+  fresh.import(JSON.stringify(bare))
+  assert.deepEqual(fresh.data.unlocks, ['alpha', 'zeta'])
+  delete before[PROFILE_KEY]
+  const after = other.snapshot()
+  delete after[PROFILE_KEY]
+  assert.deepEqual(after, before)
 })
 
 test('import refuses other files and leaves the profile as it was', () => {

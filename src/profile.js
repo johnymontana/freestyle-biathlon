@@ -1,3 +1,4 @@
+import { bestOf } from './course-identity.js'
 import { sites } from './flight-sites.js'
 import { lines } from './geo.js'
 
@@ -73,13 +74,14 @@ function read(storage, key) {
 export function records(storage, courses = lines, siteIds = sites.map((s) => s.id)) {
   const out = { bests: {}, landings: {}, tour: null }
   if (!storage) return out
-  // ADR 0015's rule, read-only: the higher of rush.best.<id> and the legacy rush.best.<run - 1>.
-  for (const { id, run } of courses) {
-    const best = Math.max(
-      points(Number(read(storage, BEST + id))),
-      points(Number(read(storage, BEST + (run - 1)))),
-    )
-    if (best) out.bests[id] = best
+  for (const course of courses) {
+    let best = 0
+    try {
+      best = bestOf(course, storage)
+    } catch {
+      /* Unreadable storage holds no best. */
+    }
+    if (best) out.bests[course.id] = best
   }
   for (const site of siteIds) {
     const landing = grade(parse(read(storage, LANDING + site)))
@@ -179,7 +181,7 @@ export class Profile {
       this.warning = null
     }
     // The file's records go back to their own keys. A best or landing grade only ever rises, as
-    // ADR 0015 keeps the higher score; the tour takes the file's checkpoint.
+    // ADR 0015 keeps the higher score.
     const write = (key, value) => {
       try {
         this.storage?.setItem(key, value)
@@ -197,7 +199,10 @@ export class Profile {
       const landing = grade(saved.landings?.[site])
       if (landing !== null && landing > (current.landings[site] ?? -1)) write(LANDING + site, String(landing))
     }
-    if (isObject(saved.tour)) write(TOUR, JSON.stringify(saved.tour))
+    // The tour moves only forward: a file with fewer finished runs leaves this browser's tour.
+    const runs = (tour) => (isObject(tour?.completed) ? Object.keys(tour.completed).length : 0)
+    if (isObject(saved.tour) && (!current.tour || runs(saved.tour) >= runs(current.tour)))
+      write(TOUR, JSON.stringify(saved.tour))
     this.save()
     return file.career
   }
