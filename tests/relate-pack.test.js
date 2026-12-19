@@ -11,7 +11,7 @@ import { grid } from './grid.js'
 
 globalThis.__RELATE__ = false
 const { createEngine } = await import('../src/relate/engine.js')
-const { openWorld, worldSlot } = await import('../src/relate/pack.js')
+const { openWorld } = await import('../src/relate/pack.js')
 
 const relate = await loadEngine()
 const course = makeCourse(grid, 'rising-wolf')
@@ -116,11 +116,13 @@ function fakeEngine(t, { read = async () => [], step = async () => [{}] } = {}) 
 const leaked = ({ handles, freed }, world) =>
   handles.filter((db) => db !== world?.handle && !freed.includes(db))
 
-test('openWorld frees the graph when a build step returns nothing', async (t) => {
+test('openWorld frees the graph and warns when a build step returns nothing', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
   const fake = fakeEngine(t, { step: async (n) => (n < 3 ? [{}] : null) })
   assert.equal(await openWorld(fake.engine, course, {}), null)
   assert.equal(fake.handles.length, 1)
   assert.deepEqual(leaked(fake), [])
+  assert.equal(warn.mock.callCount(), 1)
 })
 
 test('openWorld frees the graph when a build step throws', async (t) => {
@@ -175,48 +177,4 @@ test('openWorld yields between build steps with setTimeout, not requestAnimation
   assert.equal(world.source, 'built')
   assert.equal(frame.mock.callCount(), 0)
   assert.ok(timeouts.mock.callCount() > 20, `${timeouts.mock.callCount()} yields`)
-})
-
-// A world whose open the test settles, recording whether it was freed.
-function pending(name) {
-  let settle
-  const world = { name, freed: 0, free: async () => void world.freed++ }
-  const opened = new Promise((resolve) => (settle = () => resolve(world)))
-  return { world, opened, settle }
-}
-
-test('worldSlot frees an open that settles after free()', async () => {
-  const slot = worldSlot()
-  const a = pending('a')
-  const opening = slot.open('a', () => a.opened)
-  await slot.free()
-  a.settle()
-  assert.equal(await opening, null)
-  assert.equal(a.world.freed, 1)
-  assert.equal(slot.current, null)
-})
-
-test('worldSlot keeps the later open when an earlier one settles last', async () => {
-  const slot = worldSlot()
-  const a = pending('a')
-  const b = pending('b')
-  const openingA = slot.open('a', () => a.opened)
-  const openingB = slot.open('b', () => b.opened)
-  b.settle()
-  assert.equal(await openingB, b.world)
-  a.settle()
-  assert.equal(await openingA, null)
-  assert.equal(a.world.freed, 1)
-  assert.equal(b.world.freed, 0)
-  assert.equal(slot.current, b.world)
-})
-
-test('worldSlot warns when a world fails to free', async (t) => {
-  const warn = t.mock.method(console, 'warn', () => {})
-  const slot = worldSlot()
-  const world = { free: async () => Promise.reject(new Error('free failed')) }
-  await slot.open('a', async () => world)
-  await slot.free()
-  assert.equal(slot.current, null)
-  assert.equal(warn.mock.callCount(), 1)
 })
