@@ -25,7 +25,7 @@ Options go after `--`: `--heats <file>` reads another heats file, `--course <id>
 | `heats.byRiskAppetite`      | Runs, mean score, forest forks and tree strikes per run for cautious (risk under 0.35), balanced (under 0.65) and bold riders. A bold rider should not score far below the others. |
 | `heats.overtakesPerKm`      | Passes per kilometre by course. Low rows are processions.                                                                                                                          |
 | `heats.treeStrikesByCourse` | Runs, tree strikes and strikes per run by course. Strikes should come from a few courses, not all of them.                                                                         |
-| `heats.strikeStations`      | The ten 10 m stations with the most tree strikes on one course. The course defaults to the one with most strikes per run.                                                          |
+| `heats.strikeStations`      | The ten lattice stations (`STEP` m apart) with the most tree strikes on one course. The course defaults to the one with most strikes per run.                                                          |
 | `heats.scoreSpread`         | Mean score of the first-place rider minus the last-place rider, by course. A negative spread means the winner scored less than the last rider.                                     |
 | `heats.hitsByAccuracy`      | Mean hits and bullseyes per run for low (under 0.55), medium (under 0.75) and high accuracy riders.                                                                                |
 | `heats.quality`             | The race-quality measures below, averaged per course and field size.                                                                                                               |
@@ -39,13 +39,7 @@ pnpm relate:quality
 pnpm relate:quality -- --courses logan-pass,lake-mcdonald,rising-wolf --riders 6 --seeds 100 --player novice,average,expert
 ```
 
-<<<<<<< HEAD
-One command says whether a rule change made racing better. It simulates seeded heats (Logan Pass, four riders and 30 seeds by default), loads them into a Relate store, runs `heats.quality` and `heats.playerResults`, and prints each measure against its band in [`scripts/relate/quality-bands.json`](../scripts/relate/quality-bands.json). Bands are start values. They print `warn` and never fail until #197 sets the gate. `--rules 2` runs the heats under rules version 2 (ADR 0036), `--heats <file>` reads a heats file instead of simulating, `--bands <file>` reads other bands, and `--json` prints the rows. CI prints the default table.
-=======
-
 One command says whether a rule change made racing better. It simulates seeded heats (Logan Pass, four riders and 30 seeds by default), loads them into a Relate store, runs `heats.quality` and `heats.playerResults`, and prints each measure against its band in [`scripts/relate/quality-bands.json`](../scripts/relate/quality-bands.json). Bands are start values. They print `warn` and never fail until #197 sets the gate. `--rules 2` runs the heats under rules version 2 (ADR 0036). `--start pursuit` staggers the start so the rider expected to be slowest goes first, with expected times from the previous heat of the same field on another seed, or from par with `--pursuit par`; `--start interval` sends riders 15 s apart and ranks them by net time. `--heats <file>` reads a heats file instead of simulating, `--bands <file>` reads other bands, and `--json` prints the rows. CI prints the default table.
-
-> > > > > > > 848f0bb (Add a start grid, pursuit and interval starts (#144))
 
 The measures come from [`scripts/relate/race-quality.mjs`](../scripts/relate/race-quality.mjs), which watches each heat tick by tick. `pnpm relate:heats` stores them on each heat in the heats file.
 
@@ -73,4 +67,4 @@ relate query --database .cache-assets/relate/heats.rl --fetch-params heats=.cach
    RETURN h.course AS course, round(avg(r.score)) AS meanScore ORDER BY meanScore DESC'
 ```
 
-To keep the graph, run the statements from `src/relate/statements/heats.js` against that database: the indexes first, then `heats.loadHeats` with `$heats` set to the heats (each given a `key` of course and seed, and `km` as a number), then `heats.loadEvents` in batches of 2,000 with `run` set to the heat key, a slash and the rider id. `scripts/relate/heats-graph.mjs` does exactly this. Keep event predicates in `WHERE` (relatedb/relate#2165).
+To keep the graph, run the statements from `src/relate/statements/heats.js` against that database: the indexes first, then `heats.loadHeats` with `$heats` set to the heats (each given a `key` of course and seed, and each rider a run `key` of the heat key, a slash and the rider id), then `heats.loadEvents` in batches of 2,000 with `run` set to the run key and `station` to the nearest lattice station. `scripts/relate/heats-graph.mjs` does exactly this. Keep event predicates in `WHERE` (relatedb/relate#2165).

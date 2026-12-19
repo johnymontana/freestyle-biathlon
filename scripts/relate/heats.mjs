@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
 import { lines, makeCourse } from '../../src/geo.js'
-import { grid, simulate } from './heat-runner.mjs'
+import { HEATS_FORMAT, grid, simulate } from './heat-runner.mjs'
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
@@ -44,4 +44,4 @@ for (const id of ids) {
   }
 }
 mkdirSync(dirname(values.out), { recursive: true })
-writeFileSync(values.out, JSON.stringify({ format: 2, heats }))
+writeFileSync(values.out, JSON.stringify({ format: HEATS_FORMAT, heats }))

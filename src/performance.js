@@ -95,6 +95,10 @@ export function createMonitor(root) {
       times.reset()
       costs = {}
     },
+    // Notes on the Relate line how this course's world opened: { source: 'pack' | 'built', ms }.
+    noteRelate({ source, ms }) {
+      rows.relate.querySelector('[data-note]').textContent = ` · ${source} in ${Math.round(ms)} ms`
+    },
     // costs maps a cost name to the ms this frame spent on it, for example { relate: 0.4 }.
     frame(now, graphics, world, frameCosts = {}) {
       times.record(now)

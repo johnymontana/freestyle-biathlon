@@ -64,6 +64,11 @@ function riderSeed(seed, id) {
   return h >>> 0
 }
 
+// The controller for the human rider: it copies the keys and steer the caller passes to update().
+export function human(rider, heat) {
+  rider.input = heat.input
+}
+
 // Several Race instances stepped together on one course. Race keeps scoring,
 // phases and timing; the heat adds a shared clock, the start, events, splits and passes.
 // start is { type: 'mass' }, { type: 'pursuit', delays: { [id]: seconds } } or
@@ -87,7 +92,10 @@ export class Heat {
     this.notify = notify
     this.order = new Map()
     this.marks = new Map()
-    this.riders = entries.map(({ id, name, persona, drive = null }) => {
+    this.input = { keys: new Set(), steer: 0 }
+    // Every rider has a drive: a rival policy, or human for the player.
+    this.riders = entries.map(({ id, name, persona, drive }) => {
+      if (typeof drive !== 'function') throw new TypeError(`rider ${id} has no drive`)
       const rider = {
         id,
         name,
@@ -100,13 +108,18 @@ export class Heat {
         reachedAt: 0,
       }
       // The same seed gives every rider the same wildlife roll.
-      rider.race = new Race(course, (msg, sound) => this.heard(rider, msg, sound), randomFrom(seed), {
-        rules,
-        penalty: format === 'showoff' ? 0 : undefined,
-      })
+      rider.race = new Race(
+        course,
+        (msg, sound, kind) => this.heard(rider, msg, sound, kind),
+        randomFrom(seed),
+        {
+          rules,
+          penalty: format === 'showoff' ? 0 : undefined,
+        },
+      )
       return rider
     })
-    this.player = this.riders.find((r) => !r.drive) ?? null
+    this.player = this.riders.find((r) => r.drive === human) ?? null
     this.start = start
     this.grid(seed)
   }
@@ -141,19 +154,21 @@ export class Heat {
   get done() {
     return this.riders.every((r) => r.race.phase === 'done')
   }
-  heard(rider, msg, sound) {
-    // A fall carries its cause (#148); under rules 2 a fork entry carries its branch type (#151).
-    const extra =
-      sound === 'fall'
-        ? { cause: rider.race.down.cause }
-        : sound === 'fork' && rider.race.wipeouts
-          ? { branch: rider.race.line.type }
-          : undefined
-    this.log(rider, sound ?? 'score', msg, extra)
-    if (rider === this.player) this.notify(msg, sound)
+  // Race events keep their sound cue, which the player's HUD plays. A fall carries its cause
+  // (#148); under rules 2 a fork entry carries its branch type (#151).
+  heard(rider, msg, sound, kind) {
+    const { race } = rider
+    this.log(rider, kind, msg, {
+      sound,
+      ...(kind === 'fall' && { cause: race.down.cause }),
+      ...(kind === 'fork' && race.wipeouts && { branch: race.line.type }),
+    })
+    if (rider === this.player) this.notify(msg, sound, kind)
   }
+  // x is across the line the rider is on; line is its fork index, or -1 on the piste, and
+  // ax is the offset from the piste centre.
   log(rider, kind, msg, extra) {
-    const { d, x, score, speed } = rider.race
+    const { d, x, score, speed, line, lateral } = rider.race
     this.events.push({
       seq: this.events.length,
       t: this.clock,
@@ -161,6 +176,8 @@ export class Heat {
       kind,
       d,
       x,
+      line: line ? line.i : -1,
+      ax: lateral,
       score,
       speed,
       msg,
@@ -175,12 +192,12 @@ export class Heat {
       r.shots = r.race.fired
       r.hitsAt = r.race.hits
     }
-    for (const r of this.riders) if (r.drive) r.drive(r, this, dt)
+    this.input = { keys, steer }
+    for (const r of this.riders) r.drive(r, this, dt)
     for (const r of this.riders) {
       const { race } = r
       const from = race.d
-      if (r.drive) race.update(dt, r.input.keys, r.input.steer)
-      else race.update(dt, keys, steer)
+      race.update(dt, r.input.keys, r.input.steer)
       if (race.d !== from) r.reachedAt = this.clock
       if (race.fired > r.shots && Number(this.rules) >= 2) this.shot(r)
       if (race.phase === 'done') r.finishedAt ??= this.clock

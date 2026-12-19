@@ -4,8 +4,8 @@
 // Statements stay here until the catalog holds them.
 import { lines, makeCourse } from '../../../src/geo.js'
 import { randomFrom } from '../../../src/botany.js'
-import { cellId, courseLattice } from '../../../src/lattice.js'
-import { execute } from '../../../src/relate/execute.js'
+import { CENTRE_LANE, cellId, courseLattice } from '../../../src/relate/lattice.js'
+import { batches, execute } from '../../../src/relate/execute.js'
 import { sample, sampleStats } from '../measure.mjs'
 
 const r4 = (v) => Math.round(v * 10000) / 10000
@@ -287,18 +287,20 @@ function latticeSuite(ctx) {
         'CREATE (:Course {id: $id, run: $run, name: $name, level: $level, region: $region, difficulty: $difficulty, length: $length, drop: $drop, stations: $stations})',
         rw.meta,
       )
-      for (let i = 0; i < rw.cells.length; i += 1000)
-        q(
-          lattice,
-          'UNWIND $cells AS c CREATE (:Cell {id: c.id, key: c.key, run: $run, station: c.station, lane: c.lane, d: c.d, x: c.x, grade: c.grade, ice: c.ice, powder: c.powder, moguls: c.moguls, well: c.well, line: c.line, pos: point({x: c.wx, y: c.wz})})',
-          { cells: rw.cells.slice(i, i + 1000), run },
-        )
-      for (let i = 0; i < rw.edges.length; i += 2000)
-        q(
-          lattice,
-          'UNWIND $edges AS e MATCH (a:Cell), (b:Cell) WHERE a.id = e[0] AND b.id = e[1] CREATE (a)-[:GLIDE {fast: e[2], safe: e[3], show: e[4], risk: e[5]}]->(b)',
-          { edges: rw.edges.slice(i, i + 2000) },
-        )
+      for (const [text, params] of batches(
+        'UNWIND $cells AS c CREATE (:Cell {id: c.id, key: c.key, run: $run, station: c.station, lane: c.lane, d: c.d, x: c.x, grade: c.grade, ice: c.ice, powder: c.powder, moguls: c.moguls, well: c.well, line: c.line, pos: point({x: c.wx, y: c.wz})})',
+        'cells',
+        rw.cells,
+        1000,
+      ))
+        q(lattice, text, { ...params, run })
+      for (const [text, params] of batches(
+        'UNWIND $edges AS e MATCH (a:Cell), (b:Cell) WHERE a.id = e.from AND b.id = e.to CREATE (a)-[:GLIDE {fast: e.fast, safe: e.safe, show: e.show, risk: e.risk}]->(b)',
+        'edges',
+        rw.edges,
+        2000,
+      ))
+        q(lattice, text, params)
       q(
         lattice,
         'UNWIND $fs AS f CREATE (:Feature {run: $run, kind: f.kind, d: f.d, x: f.x, line: f.line, width: f.width})',
@@ -323,8 +325,8 @@ function latticeSuite(ctx) {
   )[0]
   row('Lattice', `build Rising Wolf (${rw.cells.length} cells, ${rw.edges.length} edges)`, single(buildMs))
   row('Memory', 'one lattice', {}, `${r1(mib() - m0)} MiB`)
-  const start = cellId(0, 4)
-  const last = cellId(stations - 1, 4)
+  const start = cellId(0, CENTRE_LANE)
+  const last = cellId(stations - 1, CENTRE_LANE)
   const st = (i) => 10 + ((i * 7) % (stations - 40))
   row(
     'Lattice',
@@ -334,7 +336,11 @@ function latticeSuite(ctx) {
   row(
     'Lattice',
     '200 m replan',
-    bench((i) => q(lattice, DJ, { a: cellId(st(i), 4), b: cellId(st(i) + 20, 4), w: 'safe' }), 300, 30),
+    bench(
+      (i) => q(lattice, DJ, { a: cellId(st(i), CENTRE_LANE), b: cellId(st(i) + 20, CENTRE_LANE), w: 'safe' }),
+      300,
+      30,
+    ),
   )
   const mid = rw.cells[Math.floor(rw.cells.length / 2)]
   row(
@@ -628,7 +634,7 @@ function frameSuite(ctx, { heat, rw, lattice, minds, hdb }) {
             })
           q(minds[r], DECIDE, { s, run: 13, near: ['r1', 'r2'] })
           if (f % 60 === r * 7 || (!stagger && f % 64 === 0))
-            q(lattice, DJ, { a: cellId(s, 4), b: cellId(s + 20, 4), w: 'safe' })
+            q(lattice, DJ, { a: cellId(s, CENTRE_LANE), b: cellId(s + 20, CENTRE_LANE), w: 'safe' })
         }
         while (ev < events.length && events[ev].t <= t) {
           const e = { ...events[ev++] }

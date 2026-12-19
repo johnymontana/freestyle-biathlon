@@ -1,9 +1,10 @@
 // Runs the course lint rules (#35) on a course graph built by buildCourseGraph.
 import { landingWindow } from '../../src/freestyle.js'
+import { stationAt } from '../../src/relate/lattice.js'
+import { rules } from '../../src/relate/statements/course-lint.js'
 import { STEP } from '../../src/terrain.js'
 import { branch, fallLoss } from '../../src/speed.js'
 import { wipeout } from '../../src/race.js'
-import * as course from '../../src/relate/statements/course.js'
 import { rows } from './engine.mjs'
 
 // Where each jump can touch down: landingWindow at the grade of the take-off cell.
@@ -11,23 +12,16 @@ export function landings(lattice) {
   return lattice.features
     .filter((f) => f.kind === 'jump')
     .map((f) => {
-      const { grade } = lattice.cells.find((c) => c.line === f.line && c.station === Math.round(f.d / STEP))
-      const [lo, hi] = landingWindow(f, grade, f.line >= 0, STEP / 2)
+      const { grade } = lattice.cells.find((c) => c.line === f.line && c.station === stationAt(f.d))
+      const [lo, hi] = landingWindow(f, grade, f.line >= 0)
       return { line: f.line, d: f.d, lo, hi }
     })
 }
 
 // Returns every offence as { course, run, rule, position }.
 export function lintCourse(db, lattice) {
-  return [
-    ...rows(db, course.lintGateReach, { step: STEP }),
-    ...rows(db, course.lintStartFinish),
-    ...rows(db, course.lintForkPassable, { step: STEP }),
-    ...rows(db, course.lintGemTree),
-    ...rows(db, course.lintJumpIce, { landings: landings(lattice) }),
-    ...rows(db, course.lintGateTree),
-    ...lintBranches(lattice),
-  ]
+  const params = { landings: landings(lattice) }
+  return [...rules.flatMap((rule) => rows(db, rule, params)), ...lintBranches(lattice)]
 }
 
 // Fastest 'fast' cost from any piste cell at station a to any at station b. With fork set, the
@@ -37,7 +31,7 @@ function fastest(lattice, a, b, fork = null) {
   for (const c of lattice.cells) if (c.line < 0 && c.station === a) best.set(c.id, 0)
   const open = (c) =>
     c.station <= b && (fork === null ? c.line < 0 : c.line === fork || c.station === a || c.station === b)
-  const out = Map.groupBy(lattice.edges, (e) => e[0])
+  const out = Map.groupBy(lattice.edges, (e) => e.from)
   const cells = lattice.cells
     .filter((c) => c.station >= a && c.station <= b)
     .sort((p, q) => p.station - q.station)
@@ -45,8 +39,8 @@ function fastest(lattice, a, b, fork = null) {
     const t = best.get(c.id)
     if (t === undefined) continue
     for (const e of out.get(c.id) ?? []) {
-      const n = lattice.cells[e[1]]
-      if (open(n) && t + e[2] < (best.get(n.id) ?? Infinity)) best.set(n.id, t + e[2])
+      const n = lattice.cells[e.to]
+      if (open(n) && t + e.fast < (best.get(n.id) ?? Infinity)) best.set(n.id, t + e.fast)
     }
   }
   let time = Infinity

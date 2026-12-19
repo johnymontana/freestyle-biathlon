@@ -1,14 +1,22 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
-import { SEEDS, SPEEDS, bakeFits, bakeLines, jumpSpeeds, simulate, zones } from '../scripts/relate/bake.mjs'
+import {
+  SEEDS,
+  APPROACH_QUANTILES,
+  bakeFits,
+  bakeLines,
+  jumpSpeeds,
+  simulate,
+  zones,
+} from '../scripts/relate/bake.mjs'
 import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { moves, rampRise } from '../src/freestyle.js'
 import { lines, makeCourse } from '../src/geo.js'
-import { LANES, cellId, courseLattice, latticeHash } from '../src/lattice.js'
-import { LINES_FORMAT, loadLines } from '../src/lines.js'
-import { plan, prepare } from '../src/planner.js'
+import { LANES, cellId, courseLattice, latticeHash } from '../src/relate/lattice.js'
+import { LINES_FORMAT, loadLines } from '../src/relate/lines.js'
+import { plan, prepare } from '../src/relate/planner.js'
 import { Race } from '../src/race.js'
 import * as statements from '../src/relate/statements/course.js'
 import { grid } from './grid.js'
@@ -76,19 +84,30 @@ test('the three lines differ on at least 10 of the 13 courses', () => {
   assert.ok(courses.filter(({ baked }) => !same(baked.lines)).length >= 10)
 })
 
-test('loadLines returns null for an older format', async () => {
-  const files = { './assets/lines/rising-wolf.json': async () => ({ format: LINES_FORMAT - 1, run: 13 }) }
-  assert.equal(await loadLines({ id: 'rising-wolf' }, files), null)
+test('every shipped lines file has the current format', () => {
+  const dir = new URL('../src/assets/lines/', import.meta.url)
+  const files = readdirSync(dir).filter((f) => f.endsWith('.json'))
+  assert.equal(files.length, lines.length)
+  for (const f of files) assert.equal(JSON.parse(readFileSync(new URL(f, dir))).format, LINES_FORMAT, f)
 })
 
-test('loadLines returns null for an unknown course id or format', async () => {
+test('loadLines warns and returns null for an older format', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const files = { '../assets/lines/rising-wolf.json': async () => ({ format: LINES_FORMAT - 1, run: 13 }) }
+  assert.equal(await loadLines({ id: 'rising-wolf' }, files), null)
+  assert.equal(warn.mock.callCount(), 1)
+  assert.match(warn.mock.calls[0].arguments[0], /rising-wolf.*format 2/)
+})
+
+test('loadLines returns null for an unknown course id or format', async (t) => {
+  t.mock.method(console, 'warn', () => {})
   const files = Object.fromEntries(
-    courses.map(({ baked }) => ['./assets/lines/' + baked.id + '.json', async () => baked]),
+    courses.map(({ baked }) => ['../assets/lines/' + baked.id + '.json', async () => baked]),
   )
   assert.equal(await loadLines({ id: 'no-such-run' }, files), null)
   assert.equal(await loadLines({ id: 'rising-wolf' }), null) // Node has no import.meta.glob
   assert.equal((await loadLines({ id: 'rising-wolf' }, files)).run, 13)
-  const future = { './assets/lines/rising-wolf.json': async () => ({ format: 4 }) }
+  const future = { '../assets/lines/rising-wolf.json': async () => ({ format: 4 }) }
   assert.equal(await loadLines({ id: 'rising-wolf' }, future), null)
 })
 
@@ -141,7 +160,7 @@ test('a hand-made lattice with one narrow corridor yields one pinch point there'
     for (const b of cells)
       if (b.station === a.station + 1 && Math.abs(b.lane - a.lane) <= 1) {
         const fast = narrow(a) || narrow(b) ? 10 : 1
-        edges.push([a.id, b.id, fast, fast, fast, 0])
+        edges.push({ from: a.id, to: b.id, fast, safe: fast, show: fast, risk: 0 })
       }
   const found = zones({ meta: { stations }, cells, edges })
   assert.deepEqual(found.pinches, [[4, 6]])
@@ -154,8 +173,8 @@ test('jumpSpeeds samples a take-off speed per rider at each jump of a heat', () 
   const lattice = courseLattice(course)
   const speeds = jumpSpeeds(lattice, simulate(course, 1))
   const jumps = lattice.features.filter((f) => f.kind === 'jump')
-  assert.equal(Object.keys(speeds).length, jumps.length)
-  for (const s of Object.values(speeds)) {
+  assert.equal(speeds.size, jumps.length)
+  for (const s of speeds.values()) {
     assert.ok(s.length > 0 && s.length <= 8)
     assert.ok(s.every((v, i) => v > 0 && (i === 0 || v >= s[i - 1])))
   }
@@ -164,7 +183,7 @@ test('jumpSpeeds samples a take-off speed per rider at each jump of a heat', () 
 const byId = (id) => courses.find(({ baked }) => baked.id === id)
 const exported = (baked) =>
   baked.jumps.flatMap((j) =>
-    Object.keys(SPEEDS).flatMap((speed) => j.fits[speed].map((f) => ({ j, speed, ...f }))),
+    Object.keys(APPROACH_QUANTILES).flatMap((speed) => j.fits[speed].map((f) => ({ j, speed, ...f }))),
   )
 
 test('every jump reached in the heats has up to three fits per speed, of one to three known moves', () => {
@@ -173,7 +192,7 @@ test('every jump reached in the heats has up to three fits per speed, of one to 
     for (const j of baked.jumps) {
       assert.equal(lattice.features[j.id].kind, 'jump', `${baked.id} ${j.id}`)
       assert.ok(j.speeds.slow <= j.speeds.typical && j.speeds.typical <= j.speeds.fast, `${baked.id} ${j.id}`)
-      for (const speed of Object.keys(SPEEDS))
+      for (const speed of Object.keys(APPROACH_QUANTILES))
         assert.ok(j.fits[speed].length > 0 && j.fits[speed].length <= 3)
     }
     for (const f of exported(baked)) {
@@ -198,7 +217,7 @@ test('a Race launched from a jump at its baked speed lands every exported sequen
       (j) => j.line >= 0,
     ].map((pick) => baked.jumps.find(pick))
     for (const j of picks)
-      for (const speed of Object.keys(SPEEDS))
+      for (const speed of Object.keys(APPROACH_QUANTILES))
         for (const { moves: seq } of j.fits[speed]) {
           const r = new Race(course)
           const item = r.items.filter((it) => it.kind !== 'animal')[j.id]

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { assertBudget, loadEngine, rows, run } from '../scripts/relate/engine.mjs'
 import { buildHeatGraph } from '../scripts/relate/heats-graph.mjs'
-import { TREE_STRIKE } from '../src/ski-contact.js'
+import { HEATS_FORMAT } from '../scripts/relate/heat-runner.mjs'
 import * as heats from '../src/relate/statements/heats.js'
 import { qualityObserver } from '../scripts/relate/race-quality.mjs'
 import { player, levels } from '../scripts/relate/players.mjs'
@@ -38,7 +38,7 @@ const rider = (h, i) => ({
   treeHits: h ? 2 : i === 7 ? 2 : i % 3,
 })
 const event = (rider, kind, d, msg = '') => ({ t: d / 10, rider, kind, d, x: 0, score: 0, speed: 20, msg })
-const strikes = (rider, ...ds) => ds.map((d) => event(rider, 'miss', d, TREE_STRIKE))
+const strikes = (rider, ...ds) => ds.map((d) => event(rider, 'tree', d, 'Tree strike'))
 // Shots at range index range: hits then misses.
 const shots = (rider, range, hits, misses) =>
   [...Array(hits).fill(true), ...Array(misses).fill(false)].map((hit) => ({
@@ -75,19 +75,20 @@ const heat = (course, km, h, extra) => ({
   events: [
     ...Array.from({ length: 8 }, (_, i) => filler('r' + (i + 1))).flat(),
     ...extra,
-    event('r2', 'miss', 1655, 'Gate missed'),
+    event('r2', 'gate-miss', 1655, 'Gate missed'),
+    event('r3', 'miss', 1655, 'Tree strike'),
   ],
 })
 const data = {
-  format: 1,
+  format: HEATS_FORMAT,
   heats: [
-    heat('alpha', '2.00', 0, [
+    heat('alpha', 2, 0, [
       ...passes(6),
-      ...strikes('r1', 1651, 1655, 1659),
-      ...strikes('r2', 2312, 2315),
+      ...strikes('r1', 1648, 1650, 1652),
+      ...strikes('r2', 2309, 2313),
       ...strikes('r3', 2010),
     ]),
-    heat('beta', '4.00', 1, [
+    heat('beta', 4, 1, [
       ...passes(4),
       ...strikes('r1', 50),
       ...shots('r1', 0, 4, 1),
@@ -142,14 +143,12 @@ test('tree strikes by course sum the runs', () => {
 })
 
 test('strike stations rank tree strikes on one course and ignore other misses', () => {
-  assert.deepEqual(rows(db, heats.strikeStations, { course: 'alpha', msg: TREE_STRIKE }), [
+  assert.deepEqual(rows(db, heats.strikeStations, { course: 'alpha' }), [
     { station: 165, strikes: 3 },
     { station: 231, strikes: 2 },
     { station: 201, strikes: 1 },
   ])
-  assert.deepEqual(rows(db, heats.strikeStations, { course: 'beta', msg: TREE_STRIKE }), [
-    { station: 5, strikes: 1 },
-  ])
+  assert.deepEqual(rows(db, heats.strikeStations, { course: 'beta' }), [{ station: 5, strikes: 1 }])
 })
 
 test('score spread is first place minus last place', () => {
@@ -169,7 +168,7 @@ test('targets hit by accuracy band', () => {
 
 test('race quality averages each measure per course and field size', () => {
   const third = { ...heat('alpha', '2.00', 1, []), seed: 2 }
-  const db3 = buildHeatGraph(engine, { format: 2, heats: [...data.heats, third] })
+  const db3 = buildHeatGraph(engine, { format: HEATS_FORMAT, heats: [...data.heats, third] })
   try {
     assert.deepEqual(rows(db3, heats.quality), [
       {
@@ -212,7 +211,7 @@ test('race quality averages each measure per course and field size', () => {
 
 test('race quality leaves out heats with a scripted player', () => {
   const db2 = buildHeatGraph(engine, {
-    format: 2,
+    format: HEATS_FORMAT,
     heats: [data.heats[0], asPlayer(data.heats[1], 'average')],
   })
   try {
@@ -225,13 +224,9 @@ test('race quality leaves out heats with a scripted player', () => {
   }
 })
 
-test('race quality skips heats from a heats file without measures', () => {
-  const old = buildHeatGraph(engine, { format: 1, heats: data.heats.map(({ quality, ...h }) => h) })
-  try {
-    assert.deepEqual(rows(old, heats.quality), [])
-  } finally {
-    old.free()
-  }
+test('a heats file from before format 4 is refused, so no heat loads without its measures', () => {
+  const old = { format: 3, heats: data.heats.map(({ quality, ...h }) => h) }
+  assert.throws(() => buildHeatGraph(engine, old), /format 3, expected 4/)
 })
 
 // Heat 0 with a novice as its last-placed rider, heat 1 with an expert as its winner.
@@ -242,7 +237,7 @@ const asPlayer = (h, level) => ({
 
 test('player results give win rate, mean place and pack time per level', () => {
   const db2 = buildHeatGraph(engine, {
-    format: 2,
+    format: HEATS_FORMAT,
     heats: [asPlayer(data.heats[0], 'novice'), asPlayer(data.heats[1], 'expert')],
   })
   try {
@@ -252,7 +247,7 @@ test('player results give win rate, mean place and pack time per level', () => {
     ])
     // A player heat keeps its own keys beside the rival-only heat of the same course and seed.
     const db3 = buildHeatGraph(engine, {
-      format: 2,
+      format: HEATS_FORMAT,
       heats: [data.heats[0], asPlayer(data.heats[0], 'novice')],
     })
     const n = rows(db3, { name: 'test', text: 'MATCH (e:Event)-[:BY]->(:Run) RETURN count(e) AS n' })[0].n
@@ -390,8 +385,17 @@ test('shots per range count misses from shot events only', () => {
 })
 
 test('every report takes under its budget on the 1,500-event fixture', () => {
-  for (const s of heats.reports)
-    assertBudget(s.name, () => rows(db, s, { course: 'alpha', msg: TREE_STRIKE }), s.budgetMs)
+  for (const s of heats.reports) assertBudget(s.name, () => rows(db, s, { course: 'alpha' }), s.budgetMs)
 })
 
 test.after(() => db.free())
+
+test('a heats file of another format is refused', () => {
+  for (const format of [1, 2])
+    assert.throws(() => buildHeatGraph(engine, { ...data, format }), new RegExp(`format ${format}`))
+})
+
+test('an event whose rider has no run in its heat is refused', () => {
+  const stray = { ...data.heats[0], events: [event('r9', 'tree', 100, 'Tree strike')] }
+  assert.throws(() => buildHeatGraph(engine, { ...data, heats: [stray] }), /rider r9, who has no run/)
+})

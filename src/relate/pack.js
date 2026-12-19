@@ -1,6 +1,6 @@
 // The world graph for the current course (#44): its read-only pack from pnpm relate:packs, or
 // the course graph built in the page when the pack is missing or stale.
-import { courseLattice, latticeHash } from '../lattice.js'
+import { courseLattice, latticeHash } from './lattice.js'
 import { courseGraphSteps } from './course-graph.js'
 import * as catalog from './statements/course.js'
 
@@ -23,7 +23,10 @@ async function fetchPack(course, found) {
   if (!load) return null
   try {
     const response = await fetch(await load())
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    if (!response.ok) {
+      console.warn('Course pack unavailable', `HTTP ${response.status}`)
+      return null
+    }
     const bytes = new Uint8Array(await response.arrayBuffer())
     // vite preview and static hosts may serve the .gz with Content-Encoding: gzip, so the bytes can arrive already decompressed.
     if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes
@@ -31,6 +34,19 @@ async function fetchPack(course, found) {
     return new Uint8Array(await new Response(body).arrayBuffer())
   } catch (error) {
     console.warn('Course pack unavailable', error)
+    return null
+  }
+}
+
+// The pack's :Course row, or null after one warning when the read fails or Relate has stopped.
+async function readCourse(engine, handle) {
+  try {
+    // Loading work runs in a transaction, which lifts the race timeout: the first read is cold.
+    const rows = await engine.transaction(handle, (tx) => tx.call(catalog.readCourse))
+    if (rows === null) throw new Error('Relate has stopped')
+    return rows[0] ?? null
+  } catch (error) {
+    console.warn('Course pack read failed', error)
     return null
   }
 }
@@ -44,84 +60,43 @@ async function openPack(engine, bytes, lattice, hash) {
     console.warn('Course pack unreadable', error)
   }
   if (!handle) return null
-  // Loading work runs in a transaction, which lifts the race timeout: the first read is cold.
-  const rows = await engine
-    .transaction(handle, (tx) => tx.call(catalog.readCourse))
-    .catch((error) => console.warn('Course pack read failed', error))
-  if (rows === null) console.warn('Course pack read failed: Relate has stopped')
-  const [course] = rows ?? []
+  const course = await readCourse(engine, handle)
   if (course?.run === lattice.meta.run && course.format === lattice.format && course.hash === hash)
     return handle
   await engine.free(handle)
   return null
 }
 
-// Runs the course graph steps one statement or batch per macrotask. Returns the new handle, or frees
-// it and returns null when a step fails.
+// Runs the course graph steps one statement or batch per macrotask. Returns the new handle, or
+// frees it, warns and returns null when a step throws or Relate stops.
 async function buildGraph(engine, lattice, hash) {
   const handle = engine.create()
   if (!handle) return null
-  let built = true
   try {
     for (const [statement, params] of courseGraphSteps(lattice, hash, { cells: CELLS, edges: EDGES })) {
-      built = await engine.transaction(handle, (tx) => tx.call(statement, params))
-      if (!built) break
+      if (!(await engine.transaction(handle, (tx) => tx.call(statement, params))))
+        throw new Error('Relate has stopped')
       await nextStep()
     }
+    return handle
   } catch (error) {
     console.warn('Course graph build failed', error)
-    built = false
+    await engine.free(handle)
+    return null
   }
-  if (built) return handle
-  await engine.free(handle)
-  return null
 }
 
-// -> { handle, source: 'pack' | 'built', free() }, or null when Relate is off or has failed.
-// `engine` is what loadRelate() resolves to; `found` maps pack paths to URL loaders for tests.
+// -> { handle, source: 'pack' | 'built', ms, free() }, or null when Relate is off or has failed.
+// `ms` is how long the open took. `engine` is what loadRelate() resolves to; `found` maps pack
+// paths to URL loaders for tests.
 export async function openWorld(engine, course, found = files) {
   if (!engine) return null
+  const start = performance.now()
   const lattice = courseLattice(course)
   const hash = await latticeHash(lattice)
   const bytes = await fetchPack(course, found)
   let handle = bytes && (await openPack(engine, bytes, lattice, hash))
   const source = handle ? 'pack' : 'built'
   handle ??= await buildGraph(engine, lattice, hash)
-  return handle && { handle, source, free: () => engine.free(handle) }
-}
-
-async function release(world) {
-  try {
-    await world?.free()
-  } catch (error) {
-    console.warn('Relate world free failed', error)
-  }
-}
-
-// Holds the one world in use. An open that settles after free() or a later open() is freed, not
-// kept. `opener(course)` resolves to a world from openWorld, or null.
-export function worldSlot() {
-  let current = null
-  let opens = 0
-  function free() {
-    opens++
-    const world = current
-    current = null
-    return release(world)
-  }
-  return {
-    get current() {
-      return current
-    },
-    free,
-    async open(course, opener) {
-      const freeing = free()
-      const ticket = opens
-      await freeing
-      const world = await opener(course)
-      if (ticket === opens) return (current = world)
-      await release(world)
-      return null
-    },
-  }
+  return handle && { handle, source, ms: performance.now() - start, free: () => engine.free(handle) }
 }

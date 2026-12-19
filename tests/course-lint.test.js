@@ -5,9 +5,8 @@ import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { checkBranches, describe, lintCourse } from '../scripts/relate/course-lint.mjs'
 import { loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { lines, makeCourse } from '../src/geo.js'
-import { courseLattice } from '../src/lattice.js'
-import { STEP } from '../src/terrain.js'
-import * as course from '../src/relate/statements/course.js'
+import { courseLattice, stationAt } from '../src/relate/lattice.js'
+import * as lint from '../src/relate/statements/course-lint.js'
 import { grid } from './grid.js'
 
 const engine = await loadEngine()
@@ -36,15 +35,14 @@ test('a gate whose cells cannot be reached from the gate before it fails the rea
   const cut = new Set(
     lattice.cells
       .filter(
-        (c) =>
-          c.line === -1 && c.station === Math.round(gate.d / STEP) && Math.abs(c.x - gate.ax) <= gate.width,
+        (c) => c.line === -1 && c.station === stationAt(gate.d) && Math.abs(c.x - gate.ax) <= gate.width,
       )
       .map((c) => c.id),
   )
-  lattice.edges = lattice.edges.filter((e) => !cut.has(e[1]))
+  lattice.edges = lattice.edges.filter((e) => !cut.has(e.to))
   const db = await buildCourseGraph(engine, lattice)
   try {
-    assert.deepEqual(rows(db, course.lintGateReach, { step: STEP }), [
+    assert.deepEqual(rows(db, lint.lintGateReach), [
       {
         course: 'rising-wolf',
         run: 13,

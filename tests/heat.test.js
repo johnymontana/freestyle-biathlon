@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { makeCourse } from '../src/geo.js'
 import { Race } from '../src/race.js'
-import { Heat } from '../src/heat.js'
+import { Heat, human } from '../src/heat.js'
 import { randomFrom } from '../src/botany.js'
 import { baseline } from '../src/rivals/policy.js'
 import { grid } from './grid.js'
@@ -79,7 +79,7 @@ test('the same seed repeats events and splits; another seed rolls different wild
 
 test('a single human rider matches a bare Race given the same generator and inputs', () => {
   const heard = []
-  const heat = new Heat(risingWolf, [{ id: 'you', name: 'You', drive: null }], {
+  const heat = new Heat(risingWolf, [{ id: 'you', name: 'You', drive: human }], {
     seed: 3,
     notify: (...args) => heard.push(args),
   })
@@ -386,4 +386,21 @@ test('under rules 2 riders level on the snow do not share a line after a range',
   }
   assert.ok(level > 50, String(level))
   assert.ok(overlap / level < 0.05, `${overlap} of ${level}`)
+})
+
+test('race events carry their own kind beside the sound cue', () => {
+  const heat = run(new Heat(risingWolf, field(8), { seed: 5 }))
+  for (const e of heat.events) assert.equal(typeof e.kind, 'string')
+  const strikes = heat.events.filter((e) => e.kind === 'tree')
+  assert.ok(strikes.length > 0, 'Rising Wolf heats have tree strikes')
+  assert.ok(strikes.every((e) => e.sound === 'miss'))
+  assert.equal(
+    strikes.length,
+    heat.riders.reduce((n, r) => n + r.race.treeHits, 0),
+  )
+  assert.ok(heat.events.filter((e) => e.kind === 'overtake').every((e) => e.sound === undefined))
+})
+
+test('every rider needs a drive', () => {
+  assert.throws(() => new Heat(logan, [{ id: 'you', name: 'You' }]), /no drive/)
 })

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { lines, makeCourse } from '../src/geo.js'
-import { cellId, courseLattice, latticeHash } from '../src/lattice.js'
+import { PROFILES, canonical, cellId, courseLattice, latticeHash } from '../src/relate/lattice.js'
 import { STEP } from '../src/terrain.js'
 import { grid } from './grid.js'
 
@@ -42,7 +42,7 @@ test('cells use the permanent run in unique keys and meta keeps region and west'
 test('every edge advances one station and every non-final cell has a way on', () => {
   for (const l of lattices) {
     const out = new Set()
-    for (const [from, to] of l.edges) {
+    for (const { from, to } of l.edges) {
       assert.equal(l.cells[to].station, l.cells[from].station + 1)
       out.add(from)
     }
@@ -51,15 +51,28 @@ test('every edge advances one station and every non-final cell has a way on', ()
   }
 })
 
+test('every edge names its ends, a cost for each profile and its risk', () => {
+  const keys = ['from', 'to', ...PROFILES, 'risk'].sort()
+  for (const l of lattices)
+    for (const e of l.edges) {
+      assert.deepEqual(Object.keys(e).sort(), keys)
+      for (const name of PROFILES) assert.ok(Number.isFinite(e[name]) && e[name] >= 0)
+    }
+})
+
+test('canonical orders object keys by key', () => {
+  assert.equal(canonical({ 'a!': 1, a: 2, b: { d: 1, c: 2 } }), '{"a":2,"a!":1,"b":{"c":2,"d":1}}')
+})
+
 test('each fork has fork-in edges from its own side and merge edges to the centre', () => {
   for (const l of lattices) {
     for (const g of l.glades) {
-      const into = l.edges.filter(([a, b]) => l.cells[a].line === -1 && l.cells[b].line === g.i)
-      const back = l.edges.filter(([a, b]) => l.cells[a].line === g.i && l.cells[b].line === -1)
+      const into = l.edges.filter(({ from, to }) => l.cells[from].line === -1 && l.cells[to].line === g.i)
+      const back = l.edges.filter(({ from, to }) => l.cells[from].line === g.i && l.cells[to].line === -1)
       assert.equal(into.length, 15)
       assert.equal(back.length, 15)
-      for (const [a] of into) assert.ok(l.cells[a].x * g.side > 4.7)
-      for (const [, b] of back) assert.ok(Math.abs(l.cells[b].x) <= 2.5)
+      for (const { from } of into) assert.ok(l.cells[from].x * g.side > 4.7)
+      for (const { to } of back) assert.ok(Math.abs(l.cells[to].x) <= 2.5)
     }
   }
 })

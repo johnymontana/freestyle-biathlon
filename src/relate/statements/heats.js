@@ -20,8 +20,8 @@ export const runKeyIndex = statement(
   null,
 )
 
-// $heats: one row per heat, with its riders and its race-quality measures (scripts/relate/race-quality.mjs).
-// Heats files before format 2 carry no measures, which load as null.
+// $heats: one row per heat, with its key, its riders (each with its run key) and its race-quality
+// measures (scripts/relate/race-quality.mjs). Heats files without measures load them as null.
 export const loadHeats = statement(
   'heats.loadHeats',
   `UNWIND $heats AS h
@@ -32,7 +32,7 @@ export const loadHeats = statement(
      falls: h.quality.falls, rangePasses: h.quality.rangePasses,
      range1Passes: h.quality.range1Passes, range2Passes: h.quality.range2Passes, unfinished: h.quality.unfinished})
    WITH x, h UNWIND h.riders AS r
-   CREATE (:Run {key: h.key + '/' + r.id, rider: r.id, name: r.name, place: r.place, player: r.player,
+   CREATE (:Run {key: r.key, rider: r.id, name: r.name, place: r.place, player: r.player,
      within30: r.within30,
      skill: r.skill, risk: r.risk, aggression: r.aggression, accuracy: r.accuracy, flair: r.flair,
      time: r.time, score: r.score, gates: r.gates, hits: r.hits, bulls: r.bulls, tricks: r.tricks,
@@ -41,14 +41,15 @@ export const loadHeats = statement(
   null,
 )
 
-// $events: batches of 2,000, each with ev.run = heat key + '/' + rider id.
+// $events: batches of 2,000, each with ev.run, its run's key (runKey in
+// scripts/relate/heats-graph.mjs), and ev.station, its lattice station (stationAt).
 // The predicate stays in WHERE (relatedb/relate#2165); EXPLAIN shows a run_key seek.
 export const loadEvents = statement(
   'heats.loadEvents',
   `UNWIND $events AS ev
    MATCH (r:Run) WHERE r.key = ev.run
    CREATE (:Event {t: ev.t, d: ev.d, x: ev.x, kind: ev.kind, msg: ev.msg, score: ev.score,
-     speed: ev.speed, station: toInteger(ev.d / 10), hit: ev.hit, range: ev.range})-[:BY]->(r)`,
+     speed: ev.speed, station: ev.station, hit: ev.hit, range: ev.range})-[:BY]->(r)`,
   'write',
   null,
 )
@@ -83,11 +84,11 @@ export const treeStrikesByCourse = statement(
   5,
 )
 
-// $course: a course id, $msg: the tree-strike message (TREE_STRIKE). A station is a 10 m stretch.
+// $course: a course id. A station is a lattice station (STEP metres, stationAt).
 export const strikeStations = statement(
   'heats.strikeStations',
-  `MATCH (e:Event {kind: 'miss'})-[:BY]->(:Run)-[:IN]->(h:Heat)
-   WHERE e.msg = $msg AND h.course = $course
+  `MATCH (e:Event {kind: 'tree'})-[:BY]->(:Run)-[:IN]->(h:Heat)
+   WHERE h.course = $course
    RETURN e.station AS station, count(e) AS strikes ORDER BY strikes DESC, station LIMIT 10`,
   'read',
   5,
