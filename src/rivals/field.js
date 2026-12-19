@@ -1,0 +1,90 @@
+import { Heat, human, laneSpan } from '../heat.js'
+import { lineup } from './personas.js'
+import { SUBSTEP, exitHold } from '../race.js'
+
+// A Quick Run heat against AI rivals (#53): the rider count from the URL, the field and its
+// lanes, and the fast-forward after the player finishes. No DOM, three or audio. Place, gaps
+// and results are in ./standings.js.
+
+export const MAX_RIVALS = 7
+export const PLAYER = 'player'
+// Seconds of race time the rest of the field may take once the player has finished.
+export const FINISH_LIMIT = 120
+// Lane offsets for AI riders under rules 1, in rider order; the player keeps the centre. Each
+// rider starts and shoots in its lane; rules 2 gives every rider a seeded lane instead (#144,
+// #149).
+// Within laneSpan, as rules 2's lanes are, so no rider runs into a range on the slow edge.
+const OFFSETS = [-7.5, -5, -2.5, 2.5, 5, 7.5, -laneSpan]
+
+// ?rivals=N, clamped to 0..7. Absent, empty or not a number gives 0.
+export function rivalCount(search) {
+  const n = Number.parseInt(new URLSearchParams(search).get('rivals') ?? '', 10)
+  return Number.isFinite(n) ? Math.max(0, Math.min(MAX_RIVALS, n)) : 0
+}
+
+export function heatSeed(crypto = globalThis.crypto) {
+  return crypto.getRandomValues(new Uint32Array(1))[0]
+}
+
+// A rival with no policy holds still.
+function waiting(rider) {
+  rider.input.keys.clear()
+  rider.input.steer = 0
+}
+
+// n riders from the cast as heat entries, each in its lane. drive defaults to holding still.
+export function castEntries(course, n, seed, { cast, drive = () => waiting } = {}) {
+  return lineup(course, n, seed, cast).map((p, i) => ({
+    id: p.id,
+    name: p.name,
+    persona: p,
+    drive: drive(p),
+    lane: OFFSETS[i % OFFSETS.length],
+  }))
+}
+
+// The options every Quick Run heat races under: ADR 0036's win rule holds misses at the range
+// exit, which Race applies itself (under rules 2 the rules already do).
+export const heatRules = { penalties: true }
+
+// The player and n riders from the cast. The player's race is heat.player.race. policy is
+// rival from src/rivals/policy.js, driving each rival on the course's baked lines; without one
+// the rivals hold still. rules: the rules version (ADR 0036); the game races rules 1 until
+// Race 1 ships.
+export function startHeat(course, n, { seed, notify, cast, rules = '1', policy, lines } = {}) {
+  const drive = policy ? (p) => policy(p, lines) : undefined
+  return new Heat(
+    course,
+    [{ id: PLAYER, name: 'You', drive: human }, ...castEntries(course, n, seed, { cast, drive })],
+    { seed, notify, rules, ...heatRules },
+  )
+}
+
+export const rivals = (heat) => heat.riders.filter((r) => r !== heat.player)
+
+// Runs the rest of the field without drawing once the player has finished. Each call to
+// finish(slice) runs at most `slice` seconds of race time, and FINISH_LIMIT in all, so the
+// caller can spread the work over frames; settled is true once there is nothing left to run.
+export function finisher(heat) {
+  const none = new Set()
+  let overtime = 0
+  const settled = () => heat.done || overtime >= FINISH_LIMIT
+  return {
+    finish(slice = FINISH_LIMIT) {
+      const end = Math.min(FINISH_LIMIT, overtime + slice)
+      while (overtime < end && !heat.done) {
+        heat.update(SUBSTEP, none, 0)
+        overtime += SUBSTEP
+      }
+      return settled()
+    },
+    get settled() {
+      return settled()
+    },
+  }
+}
+
+// Seconds of miss penalty the rider has left at a range exit, or 0. Race holds every rider
+// exitHold seconds as it leaves a range, and missPenalty more per miss in a heat.
+export const holdLeft = (race) =>
+  race.phase === 'leaving' && race.penalty ? Math.max(0, race.clock - exitHold) : 0

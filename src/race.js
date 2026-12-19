@@ -95,7 +95,12 @@ export const wipeout = {
 // Seconds held at the range exit for each target left standing (#149, ADR 0036). A start value.
 export const missPenalty = 1.5
 // The exit hold every rider has, penalty or not.
-const exitHold = 1.65
+export const exitHold = 1.65
+// Metres before a range where Race steers the rider into its range lane and slows it.
+export const rangeRunIn = 28
+// The finest step the game takes, 90 a second: the live loop, the field's fast-forward and the
+// rival policy's steering all step at it.
+export const SUBSTEP = 1 / 90
 // The range a rider is at or has just left, from its phase and next range: 0 or 1.
 export const rangeIndex = ({ phase, next }) => (phase === 'range' ? next : next - 1)
 // How far across a rider can go: the piste, or a fork line.
@@ -103,10 +108,20 @@ const halfWidth = (line) => (line ? 5.6 : 10)
 // Seconds a fall keeps the rider down: longer in a shortcut's or air branch's deep snow (#151).
 export const recoveryFor = (type) => branchOf(type).recovery ?? wipeout.recovery
 
+// A rider's offset across the piste from a race state, live or replayed: x is relative to its
+// fork line, if it is on one.
+export const lateralOf = ({ x, line, d }) => x + (line?.offset(d) ?? 0)
+
 export class Race {
   // rules: the rules version. penalty: seconds held per missed target when the rules have
-  // penalties, 0 for Show Off.
-  constructor(course, notify = () => {}, random = Math.random, { rules = '1', penalty = missPenalty } = {}) {
+  // penalties, 0 for Show Off. penalties: hold misses whatever the rules say; a Quick Run heat
+  // under rules 1 sets it (ADR 0036's win rule), a solo race does not.
+  constructor(
+    course,
+    notify = () => {},
+    random = Math.random,
+    { rules = '1', penalty = missPenalty, penalties = null } = {},
+  ) {
     this.ruleset = rulesetOf(rules)
     Object.assign(this, {
       course,
@@ -170,7 +185,7 @@ export class Race {
     this.protect = 0
     this.balance = 1
     this.falls = 0
-    this.missPenalty = this.ruleset.penalties ? penalty : 0
+    this.missPenalty = (penalties ?? this.ruleset.penalties) ? penalty : 0
     // The offset across the piste the rider shoots from (#149), set by the start grid.
     this.rangeLane = 0
     // Seconds of penalty at the current range exit and in the whole race.
@@ -302,7 +317,7 @@ export class Race {
     return this.air !== null
   }
   get lateral() {
-    return this.x + (this.line?.offset(this.d) ?? 0)
+    return lateralOf(this)
   }
   get stop() {
     return this.course.ranges[this.next] ?? this.course.length
@@ -625,9 +640,10 @@ export class Race {
     if (stop - this.d < 74) {
       this.warning =
         (this.next === 2 ? 'Finish' : 'Range 0' + (this.next + 1)) + ' · ' + Math.ceil(stop - this.d) + ' m'
-      if (this.next < 2 && stop - this.d < 28 && !this.air) {
-        // Rules 2 steers into the rider's range lane, rules 1 to the centre.
-        if (this.ruleset.lanes) this.x += (this.rangeLane - this.x) * dt * 3.6
+      if (this.next < 2 && stop - this.d < rangeRunIn && !this.air) {
+        // Rules 2 steers into the rider's range lane, rules 1 to the centre unless a heat gave
+        // the rider a lane.
+        if (this.ruleset.lanes || this.rangeLane) this.x += (this.rangeLane - this.x) * dt * 3.6
         else this.x *= 1 - dt * 3.6
         this.speed = Math.min(this.speed, 5 + (stop - this.d) * 0.82)
       }

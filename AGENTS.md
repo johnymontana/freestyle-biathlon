@@ -22,7 +22,7 @@ Use Node.js 22.12+ and pnpm 10. Run `pnpm install --frozen-lockfile`, then `pnpm
 
 ## Use the Relate development tools
 
-The heat, rival policy and scripts below run only in Node tooling and tests. The game does not import `src/heat.js`, `src/rivals/policy.js`, `src/relate/planner.js`, `src/relate/lines.js` or `scripts/relate/`. The planner and the baked-lines loader wait for Relate 3 to wire them in. The one run-time use is the course pack behind `?relate=1`, below. See [ADR 0027](docs/adr/ADR/0027.md) and [ADR 0028](docs/adr/ADR/0028.md).
+The heat, rival policy and scripts below run in Node tooling and tests. The game never imports `scripts/relate/` or `src/relate/planner.js`; the planner waits for Relate 3 to wire it in. It uses `src/heat.js`, and loads `src/rivals/policy.js` with the baked lines from `src/relate/lines.js` only for a Quick Run heat behind `?rivals=N` (0–7, see `src/rivals/field.js`). The one run-time use of Relate is the course pack behind `?relate=1`, below. See [ADR 0027](docs/adr/ADR/0027.md) and [ADR 0028](docs/adr/ADR/0028.md).
 
 - `src/heat.js` steps several `Race` instances as one heat with a shared clock, events, splits and passes. It must not import `three`, the DOM or audio. `src/rivals/policy.js` holds the frozen `baseline` rider policy. Golden heats depend on it, so add a new policy rather than changing it. `src/speed.js` holds the rider's ground-speed model, which `Race`, the lattice and the course lint share.
 - Keep Cypher in `src/relate/statements/` as named constants and reach Relate only through `scripts/relate/engine.mjs` or `src/relate/engine.js`. Put predicates that read row variables in `WHERE`, not in inline properties (relatedb/relate#2165).

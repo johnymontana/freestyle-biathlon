@@ -70,11 +70,14 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   for (const file of lazy) assert.ok(!precached.includes(file), file)
   for (const file of files) if (!lazy.includes('assets/' + file)) assert.ok(precached.includes(file), file)
   assert.ok(!files.some((name) => name.includes('relief-close')))
-  const asset = (prefix) =>
+  // A course's baked lines ship as a lazy chunk of the same name for rival heats (#53), so prefer
+  // the file with the extension the check names.
+  const asset = (prefix, ext = '') =>
     join(
       dir,
       'assets',
-      files.find((name) => name.startsWith(prefix)),
+      files.find((name) => name.startsWith(prefix) && name.endsWith(ext)) ??
+        files.find((name) => name.startsWith(prefix)),
     )
   for (const [prefix, message] of [
     ['two-winter-', /two-winter.bin/],
@@ -90,7 +93,7 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
     ['slope-', /slope.mp3/],
     ['many-stone-', /many-stone.bin/],
   ]) {
-    const file = asset(prefix)
+    const file = asset(prefix, message.source.slice(message.source.lastIndexOf('.') + 1))
     const bytes = readFileSync(file)
     writeFileSync(file, 'damaged')
     assert.throws(() => checkDist(dir), message)

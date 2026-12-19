@@ -112,15 +112,25 @@ export class Heat {
   constructor(
     course,
     entries,
-    { seed = 1, notify = () => {}, rules = '1', start = { type: 'mass' }, format = 'race' } = {},
+    {
+      seed = 1,
+      notify = () => {},
+      rules = '1',
+      start = { type: 'mass' },
+      format = 'race',
+      penalties = null,
+    } = {},
   ) {
     if (!['race', 'showoff'].includes(format)) throw new Error(`unknown format ${format}`)
     this.format = format
     this.course = course
+    this.seed = seed
     // The rules version (ADR 0036) every rider's Race runs under; golden heats and tapes record it.
     this.rules = rules
     this.ruleset = rulesetOf(rules)
     this.clock = 0
+    // Updates since the Go signal: the rival policy's thinking turns count these.
+    this.ticks = 0
     this.events = []
     this.splits = []
     this.notify = notify
@@ -128,7 +138,8 @@ export class Heat {
     this.marks = new Map()
     this.input = { keys: new Set(), steer: 0 }
     // Every rider has a drive: a rival policy, or human for the player.
-    this.riders = entries.map(({ id, name, persona, drive }) => {
+    // An entry may carry a lane: its start and range offset when the rules give no lanes.
+    this.riders = entries.map(({ id, name, persona, drive, lane }) => {
       if (typeof drive !== 'function') throw new TypeError(`rider ${id} has no drive`)
       const rider = {
         id,
@@ -140,13 +151,14 @@ export class Heat {
         splits: [],
         finishedAt: null,
         reachedAt: 0,
+        lane,
       }
       // The same seed gives every rider the same wildlife roll.
       rider.race = new Race(
         course,
         (msg, sound, kind) => this.heard(rider, msg, sound, kind),
         randomFrom(seed),
-        { rules, ...(format === 'showoff' && { penalty: 0 }) },
+        { rules, penalties, ...(format === 'showoff' && { penalty: 0 }) },
       )
       return rider
     })
@@ -227,7 +239,10 @@ export class Heat {
   update(dt, keys, steer) {
     if (this.done) return
     // The clock starts with the Go signal, which every rider hears together.
-    if (this.riders.some((r) => r.race.phase !== 'count')) this.clock += dt
+    if (this.riders.some((r) => r.race.phase !== 'count')) {
+      this.clock += dt
+      this.ticks++
+    }
     this.input = { keys, steer }
     for (const r of this.riders) r.drive(r, this, dt)
     const from = this.riders.map((r) => r.race.d)
@@ -467,6 +482,14 @@ export class Heat {
     }
     return this.riders.toSorted((a, b) => b.race.d - a.race.d || a.reachedAt - b.reachedAt)
   }
+}
+
+// Seconds a is behind b (negative when ahead) at the latest 50 m mark both riders have passed,
+// or null before their first common mark. A rider stopped in a range keeps the gap from its
+// last mark until it moves on.
+export function gap(a, b) {
+  const k = Math.min(a.splits.length, b.splits.length) - 1
+  return k < 0 ? null : a.splits[k].t - b.splits[k].t
 }
 
 // Positions at a mark follow arrival time, then the distance already covered.

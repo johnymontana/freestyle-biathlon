@@ -1,5 +1,7 @@
 // Runs whole heats headlessly and writes them as JSON for later tools:
 //   pnpm relate:heats -- --courses all --riders 8 --seeds 20 [--player novice|average|expert] [--rules 1|2] --out .cache-assets/relate/heats.json
+// --policy rival races riders from the cast (src/rivals/personas.js) on the tuned rival policy
+// and the baked lines, in place of the seeded baseline field.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -15,6 +17,7 @@ const { values } = parseArgs({
     out: { type: 'string', default: '.cache-assets/relate/heats.json' },
     player: { type: 'string' },
     rules: { type: 'string', default: '1' },
+    policy: { type: 'string', default: 'baseline' },
   },
 })
 const riders = Number(values.riders)
@@ -34,6 +37,7 @@ for (const id of ids) {
       riders,
       level: values.player ?? null,
       rules: values.rules,
+      policy: values.policy,
     })
     const micros = ((performance.now() - start) * 1000) / Math.max(1, updates)
     const overtakes = heat.events.filter((e) => e.kind === 'overtake').length

@@ -116,8 +116,8 @@ export const switchDistances = [24, 72, 160]
 const reference = 1080 / Math.tan(T.MathUtils.degToRad(30))
 
 // The detail for a rider `distance` metres from a camera with vertical `fov` in degrees over
-// a drawing buffer `height` pixels tall, device pixel ratio included: 0 to 2 for the levels, 3 for the impostor. A rider in the
-// air never takes the impostor, which holds one flight pose.
+// a drawing buffer `height` pixels tall, device pixel ratio included: 0 to 2 for the levels,
+// 3 for the impostor. A rider in the air never takes the impostor, which holds no flight pose.
 export function detailAt(distance, fov, height, airborne = false) {
   const seen = (distance * reference * Math.tan(T.MathUtils.degToRad(fov / 2))) / height
   let detail = 0
@@ -138,6 +138,11 @@ function keepLevel(scene, level) {
   if (own && !scene.getObjectByName(own)) throw new Error('Missing skier level ' + own)
 }
 
+// The clock a pose plays to: three seconds into the countdown at Go, then the race's own.
+export const poseClock = (r) => r.elapsed + (r.phase === 'count' ? 3 - r.count : 3)
+
+const patched = new WeakSet()
+
 // A fresh GLB scene belongs to each World.load. The live run and replay
 // share it, with no animation clock or mutable state outside the supplied pose.
 export function skier(sky, scene, level = 0) {
@@ -156,7 +161,6 @@ export function skier(sky, scene, level = 0) {
   // Bind-pose bounds do not contain crouches, grabs or flips. Every pose stays inside
   // one sphere about the pivot, which moves and turns with each mesh.
   const centre = new T.Vector3().setFromMatrixPosition(pivot.matrixWorld)
-  const materials = new Set()
   scene.traverse((obj) => {
     if (!obj.isSkinnedMesh) return
     obj.castShadow = obj.receiveShadow = true
@@ -165,8 +169,9 @@ export function skier(sky, scene, level = 0) {
       reach / obj.matrixWorld.getMaxScaleOnAxis(),
     )
     const mat = obj.material
-    if (materials.has(mat)) return
-    materials.add(mat)
+    // Rival rigs (#54) clone this scene and share its materials: patch each one once.
+    if (patched.has(mat)) return
+    patched.add(mat)
     if (mat.name === 'Shell' || mat.name === 'Canvas') clothing(mat)
     if (mat.name === 'Hardware') hardware(mat, sky)
     if (mat.name === 'Visor') goggles(mat, sky)
