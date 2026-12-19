@@ -1,3 +1,4 @@
+import { rival } from '../src/rivals/policy.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
@@ -60,7 +61,7 @@ test('a heat puts the player in the centre and the rivals beside it, and keeps t
 test('an armed heat on Logan Pass finishes; rivals leave each range from their own offset', () => {
   const heard = []
   const heat = startHeat(logan, 3, { seed: 5, notify: (msg) => heard.push(msg) })
-  armHeat(heat, baked('logan-pass'))
+  armHeat(heat, baked('logan-pass'), rival)
   const left = new Map()
   for (let k = 0; k < 300 / dt && heat.player.race.phase !== 'done'; k++) {
     shootNextTarget(heat.player.race)
@@ -87,6 +88,11 @@ test('finishHeat stops after FINISH_LIMIT seconds of race time', () => {
   // Rivals who hold the brake cannot finish in time.
   for (const r of rivals(heat)) r.drive = (rider) => (rider.input.keys = new Set(['ArrowDown']))
   heat.player.race.phase = 'done'
-  assert.equal(finishHeat(heat), false)
+  // A slice at a time, as the game spreads it over frames.
+  let calls = 1
+  while (!finishHeat(heat, 2)) calls++
+  assert.equal(calls, FINISH_LIMIT / 2)
+  assert.equal(heat.done, false)
   assert.ok(Math.abs(heat.clock - FINISH_LIMIT) < 0.1, String(heat.clock))
+  assert.equal(finishHeat(heat, 2), true)
 })

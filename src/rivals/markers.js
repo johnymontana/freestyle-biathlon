@@ -48,7 +48,11 @@ export function rivalMarkers(parent, riders, place) {
     update(viewer, visible = true) {
       for (const { rider, g } of views) {
         const r = rider.race
-        g.visible = visible && Math.abs(r.d - viewer.d) <= HIDE_BEYOND
+        const along = Math.abs(r.d - viewer.d)
+        // In a range every rider stands on the same spot until #149 gives them lanes, so a
+        // rival there would sit on the player's camera.
+        const onTop = along < 4 && Math.abs(r.lateral - viewer.lateral) < 1.5
+        g.visible = visible && along <= HIDE_BEYOND && !onTop
         if (g.visible) place(g, r)
       }
     },

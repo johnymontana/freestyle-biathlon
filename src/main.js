@@ -714,6 +714,12 @@ function offerRuns(arrival) {
 // module nor the packs reach the offline file.
 const relateWorlds = __RELATE__ ? relateWorld(() => import('./relate/pack.js')) : null
 
+// Runs the rest of the field after the player finishes, a few seconds of race time a frame,
+// until it is done or the heat is replaced.
+function finishField(h) {
+  if (h === heat && !finishHeat(h, 2)) requestAnimationFrame(() => finishField(h))
+}
+
 // The scene load in progress, ski or flight. menu() and the next load abort it; loadScene,
 // startSki and the Relate world all check this one signal.
 let sceneStart = new AbortController()
@@ -735,10 +741,20 @@ async function startSki(course, signal) {
   // Best effort, beside the terrain load and not awaited: the world's open time and source go
   // to the performance monitor's Relate line unless this start is aborted first.
   relateWorlds?.open(course, signal).then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
-  const [lines] = await Promise.all([heat && loadLines(course), world.load(race)])
+  // The rival policy and the course's baked lines load only for a heat. Either failing to load
+  // leaves the player racing alone.
+  const [baked, policy] = await Promise.all([
+    heat && loadLines(course).catch(() => null),
+    heat &&
+      import('./rivals/policy.js').then(
+        (m) => m.rival,
+        () => null,
+      ),
+    world.load(race),
+  ])
   signal.throwIfAborted()
-  if (heat && lines) {
-    armHeat(heat, lines)
+  if (heat && baked && policy) {
+    armHeat(heat, baked, policy)
     world.setRivals(rivals(heat))
   } else if (heat) {
     console.warn('No baked lines for ' + course.id + '; racing without rivals')
@@ -1497,7 +1513,7 @@ function tick(ts) {
       frame++
     }
     if (race.phase === 'done') {
-      if (heat) finishHeat(heat)
+      if (heat) finishField(heat)
       if (tour.active) tour.finish(race)
       results()
     }

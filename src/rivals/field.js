@@ -1,6 +1,5 @@
 import { Heat } from '../heat.js'
 import { lineup } from './personas.js'
-import { rival } from './policy.js'
 
 // A Quick Run heat against AI rivals (#53): the rider count from the URL, the field, the
 // start line-up and the fast-forward after the player finishes. No DOM, three or audio.
@@ -9,7 +8,8 @@ export const MAX_RIVALS = 7
 export const PLAYER = 'player'
 // Seconds of race time the rest of the field may take once the player has finished.
 export const FINISH_LIMIT = 120
-const FINISH_STEP = 1 / 60
+// The live loop's finest substep, so a fast-forwarded rider moves as a drawn one does.
+const FINISH_STEP = 1 / 90
 // Lateral start offsets for AI riders, in rider order; the player keeps the centre.
 // #144 replaces these with a seeded start grid and #149 with range lanes.
 const OFFSETS = [-7.5, -5, -2.5, 2.5, 5, 7.5, -10]
@@ -46,9 +46,10 @@ export function startHeat(course, n, { seed, notify, cast } = {}) {
   return heat
 }
 
-// Gives every rival its policy on the course's baked lines.
-export function armHeat(heat, lines) {
-  for (const r of rivals(heat)) r.drive = rival(r.persona, lines)
+// Gives every rival its policy on the course's baked lines. policy is rival from
+// src/rivals/policy.js, which the game loads only when a heat starts.
+export function armHeat(heat, lines, policy) {
+  for (const r of rivals(heat)) r.drive = policy(r.persona, lines)
 }
 
 export const rivals = (heat) => heat.riders.filter((r) => r !== heat.player)
@@ -70,9 +71,16 @@ export function updateHeat(heat, dt, keys, steer) {
   }
 }
 
-// Runs the rest of the field without drawing for at most FINISH_LIMIT seconds of race time.
-export function finishHeat(heat, limit = FINISH_LIMIT) {
+// Runs the rest of the field without drawing once the player has finished: at most `slice`
+// seconds of race time a call, and FINISH_LIMIT in all. Returns true once there is nothing
+// left to run, so the caller can spread the work over frames.
+export function finishHeat(heat, slice = FINISH_LIMIT, limit = FINISH_LIMIT) {
   const none = new Set()
-  for (let t = 0; t < limit && !heat.done; t += FINISH_STEP) updateHeat(heat, FINISH_STEP, none, 0)
-  return heat.done
+  heat.overtime ??= 0
+  const end = Math.min(limit, heat.overtime + slice)
+  while (heat.overtime < end && !heat.done) {
+    updateHeat(heat, FINISH_STEP, none, 0)
+    heat.overtime += FINISH_STEP
+  }
+  return heat.done || heat.overtime >= limit
 }
