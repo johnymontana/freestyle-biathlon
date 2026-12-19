@@ -710,18 +710,17 @@ const relateWorlds = __RELATE__ ? relateWorld(() => import('./relate/pack.js')) 
 async function startSki(course) {
   const current = (race = new Race(course, notify))
   loadRelate().then((engine) => (relate = engine))
-  // The world's open time and source show on the performance monitor's Relate line.
-  const note = await relateWorlds?.open(course)
+  if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
+  tape = new ReplayTape(race)
+  // The Relate world opens while the terrain loads; its open time and source show on the
+  // performance monitor's Relate line.
+  const [note] = await Promise.all([relateWorlds?.open(course), world.load(race)])
   if (race !== current) return false
   if (note) {
     const line = monitorRoot.querySelector('.frameRelate')
     const span = line.querySelector('span') ?? line.appendChild(document.createElement('span'))
     span.textContent = note
   }
-  if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
-  tape = new ReplayTape(race)
-  await world.load(race)
-  if (race !== current) return false
   sound.begin()
   set('routeName', race.course.name)
   document

@@ -18,11 +18,13 @@ test('relateWorld keeps nothing when free() runs during a pending open', async (
     free: async (db) => void freed.push(db),
   }
   let settle
+  let reached
+  const atLoad = new Promise((resolve) => (reached = resolve))
   const loading = new Promise((resolve) => (settle = () => resolve(engine)))
-  const worlds = relateWorld(loadPack, () => loading)
+  const worlds = relateWorld(loadPack, () => (reached(), loading))
   const opening = worlds.open(course)
-  // Let the open reach the engine load, then free before the engine settles.
-  await new Promise((resolve) => setTimeout(resolve))
+  // Free once the open has reached the engine load, before the engine settles.
+  await atLoad
   await worlds.free()
   settle()
   assert.equal(await opening, null)
