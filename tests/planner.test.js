@@ -10,7 +10,7 @@ import { grid } from './grid.js'
 
 const lattice = (id) => courseLattice(makeCourse(grid, lines.find((l) => l.id === id).id))
 
-// Edges are [from, to, fast, safe, show, risk]. The cheapest of the four paths
+// Edges are written [from, to, fast, safe, show, risk] and mapped to objects below. The cheapest of the four paths
 // is 0-1-3-5 for fast, 0-2-3-5 for safe and 0-2-4-5 for show.
 const tiny = {
   meta: { stations: 4 },

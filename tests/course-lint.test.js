@@ -5,7 +5,7 @@ import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { describe, lintCourse } from '../scripts/relate/course-lint.mjs'
 import { loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { lines, makeCourse } from '../src/geo.js'
-import { courseLattice } from '../src/relate/lattice.js'
+import { courseLattice, stationAt } from '../src/relate/lattice.js'
 import { STEP } from '../src/terrain.js'
 import * as lint from '../src/relate/statements/course-lint.js'
 import { grid } from './grid.js'
@@ -36,8 +36,7 @@ test('a gate whose cells cannot be reached from the gate before it fails the rea
   const cut = new Set(
     lattice.cells
       .filter(
-        (c) =>
-          c.line === -1 && c.station === Math.round(gate.d / STEP) && Math.abs(c.x - gate.ax) <= gate.width,
+        (c) => c.line === -1 && c.station === stationAt(gate.d) && Math.abs(c.x - gate.ax) <= gate.width,
       )
       .map((c) => c.id),
   )

@@ -5,7 +5,7 @@ import { assertBudget, loadEngine, rows, run } from '../scripts/relate/engine.mj
 import { sampleStats } from '../scripts/relate/measure.mjs'
 import { randomFrom } from '../src/botany.js'
 import { lines, makeCourse } from '../src/geo.js'
-import { cellId, courseLattice, latticeHash } from '../src/relate/lattice.js'
+import { PROFILES, cellId, courseLattice, latticeHash } from '../src/relate/lattice.js'
 import * as course from '../src/relate/statements/course.js'
 import { grid } from './grid.js'
 
@@ -117,7 +117,7 @@ test('read statements match a JavaScript scan of the lattice for 20 sampled inpu
     // At least eight stations apart, so every piste lane is reachable.
     const s = pick(stations - 21)
     const [from, to] = [cellId(s, pick(9)), cellId(s + 8 + pick(13), pick(9))]
-    const weight = ['fast', 'safe', 'show'][i % 3]
+    const weight = PROFILES[i % PROFILES.length]
     const [path] = rows(db, course.cheapestPath, { from, to, weight })
     assert.ok(Math.abs(path.weight - cheapest(l, from, to, weight)) < 1e-9)
     assert.deepEqual([path.ids[0], path.ids.at(-1)], [from, to])
