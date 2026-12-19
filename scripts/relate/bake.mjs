@@ -12,7 +12,6 @@ import { LINES_FORMAT } from '../../src/lines.js'
 import { costToGo, prepare } from '../../src/planner.js'
 import { Race } from '../../src/race.js'
 import { lineSteps } from '../../src/relate/course-graph.js'
-import { TREE_STRIKE } from '../../src/ski-contact.js'
 import * as course from '../../src/relate/statements/course.js'
 import { buildCourseGraph } from './course-graph.mjs'
 import { loadEngine, rows, run } from './engine.mjs'
@@ -131,7 +130,7 @@ function cellCounts(lattice, heats) {
   const passes = new Array(lattice.cells.length).fill(0)
   for (const h of heats)
     for (const e of h.events) {
-      if (e.kind === 'miss' && e.msg === TREE_STRIKE) crashes[cellOf(lattice, e).id]++
+      if (e.kind === 'tree') crashes[cellOf(lattice, e).id]++
       if (e.kind === 'overtake') passes[cellOf(lattice, e).id]++
     }
   return { crashes, passes }

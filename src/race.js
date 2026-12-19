@@ -90,9 +90,14 @@ export class Race {
   get airScore() {
     return this.air ? comboScore(this.air) : 0
   }
-  add(n, msg, sound = 'score') {
+  // Every race event has a kind, which the heat logs, and a sound cue, which the HUD plays.
+  // They share a name except where one cue serves several kinds.
+  say(kind, msg = '', sound = kind) {
+    this.notify(msg, sound, kind)
+  }
+  add(n, kind, msg, sound = kind) {
     this.score += n
-    this.notify(msg + (n ? '  +' + n : ''), sound)
+    this.say(kind, msg + (n ? '  +' + n : ''), sound)
   }
   jump(ramp = null) {
     if (this.phase !== 'ski') return
@@ -101,7 +106,7 @@ export class Race {
       if (!a.attempt && a.rot.length) {
         a.attempt = true
         a.stomp = a.duration - a.t <= stompWindow
-        this.notify('', a.stomp ? 'lock' : 'miss')
+        this.say(a.stomp ? 'lock' : 'stomp-miss', '', a.stomp ? 'lock' : 'miss')
       }
       return
     }
@@ -132,7 +137,7 @@ export class Race {
     this.approach = null
     this.launchReady = false
     this.ramp = null
-    this.notify('', 'jump')
+    this.say('jump')
     if (this.lipTrick) this.trick(this.lipTrick)
     this.lipTrick = null
   }
@@ -152,7 +157,7 @@ export class Race {
   startMove(type) {
     const a = this.air
     a.rot.push({ type, t: a.t, end: a.t + moves[type].duration, side: this.v > 1 ? -1 : 1 })
-    this.notify('', 'trick')
+    this.say('trick')
   }
   updateAir(dt, keys) {
     this.landing = Math.max(0, this.landing - dt * 3.5)
@@ -205,12 +210,12 @@ export class Race {
       if (surge) this.rush = 3.6
       this.add(
         points,
+        surge ? 'rush' : 'land',
         (a.stomp ? 'Stomped! ' : '') +
           (surge ? 'Rush!' : n === 1 ? moves[a.rot[0].type].name : n + ' tricks'),
-        surge ? 'rush' : 'land',
       )
-    } else if (a.ramp) this.add(100, 'Clean landing', 'land')
-    else this.notify('', 'land')
+    } else if (a.ramp) this.add(100, 'land', 'Clean landing')
+    else this.say('land')
   }
   enterRange() {
     this.phase = 'range'
@@ -225,7 +230,7 @@ export class Race {
     this.focus = 5
     this.cooldown = 0
     this.steady = false
-    this.notify('', 'range')
+    this.say('range')
   }
   shoot(i, dx = 0, dy = 0) {
     if (this.phase !== 'range' || this.cooldown > 0) return
@@ -239,16 +244,16 @@ export class Race {
       if (bull) this.bulls++
       this.targets[i] = true
       this.hits++
-      this.add(bull ? 600 : 400, bull ? 'Bullseye' : 'Hit', 'hit')
+      this.add(bull ? 600 : 400, 'hit', bull ? 'Bullseye' : 'Hit')
       this.boost = Math.min(100, this.boost + 6)
-    } else this.notify('Miss', 'miss')
+    } else this.say('miss', 'Miss')
     if (!this.ammo || this.targets.every(Boolean)) this.clearRange()
   }
   clearRange() {
     this.phase = 'leaving'
     this.clock = 1.65
     const h = this.targets.filter(Boolean).length
-    this.add(h === 5 ? 750 : 0, h === 5 ? 'Clean sweep' : h + ' / 5 targets', h === 5 ? 'sweep' : 'exit')
+    this.add(h === 5 ? 750 : 0, h === 5 ? 'sweep' : 'exit', h === 5 ? 'Clean sweep' : h + ' / 5 targets')
     this.next++
   }
   update(dt, keys, steer = 0) {
@@ -258,7 +263,7 @@ export class Race {
       if (this.count <= 0) {
         this.phase = 'ski'
         this.speed = 9
-        this.notify('Go!', 'go')
+        this.say('go', 'Go!')
       }
       return
     }
@@ -291,7 +296,7 @@ export class Race {
     const free = this.rush > 0
     const boosting =
       !brake && !this.air && (free || (this.boost > 0 && held(keys, 'ShiftLeft', 'ShiftRight')))
-    if (boosting && !this.boosting) this.notify('', 'boost')
+    if (boosting && !this.boosting) this.say('boost')
     this.boosting = boosting
     for (const bird of this.flybys) soar(bird, this, dt)
     this.boostFlash += (Number(boosting) - this.boostFlash) * dt * 5
@@ -400,7 +405,7 @@ export class Race {
       this.x -= glade.offset(this.d)
       this.v *= 0.32
       this.woods++
-      this.add(400, glade.name, 'fork')
+      this.add(400, 'fork', glade.name)
     }
     if (this.line && this.d >= this.line.exit) this.line = null
     if (this.air && this.contact) {
@@ -422,7 +427,7 @@ export class Race {
           item.collected = true
           this.gems++
           this.boost = Math.min(100, this.boost + 18)
-          this.add(300, 'Ice crystal', 'gem')
+          this.add(300, 'gem', 'Ice crystal')
         }
         continue
       }
@@ -431,10 +436,10 @@ export class Race {
           this.gates++
           this.streak++
           this.boost = Math.min(100, this.boost + 12)
-          this.add(100 * Math.min(5, this.streak), 'Gate ×' + Math.min(5, this.streak))
+          this.add(100 * Math.min(5, this.streak), 'gate', 'Gate ×' + Math.min(5, this.streak), 'score')
         } else {
           this.streak = 0
-          this.notify('Gate missed', 'miss')
+          this.say('gate-miss', 'Gate missed', 'miss')
         }
       } else if (item.kind === 'jump') {
         if (delta <= item.width * (item.natural ? 0.91 : 1) && !this.air) {
@@ -443,7 +448,7 @@ export class Race {
         }
       } else if (!item.yielded && packDistance(item, this.x) >= 3.4) {
         this.passes++
-        this.add(250, 'Clear pass', 'pass')
+        this.add(250, 'pass', 'Clear pass')
       }
     }
     if (this.d >= stop) {
@@ -452,7 +457,7 @@ export class Race {
         this.phase = 'done'
         this.bonus = Math.max(0, Math.round((this.course.length / 14 + 35 - this.elapsed) * 45))
         this.score += this.bonus
-        this.notify('Finish', 'finish')
+        this.say('finish', 'Finish')
       }
     }
   }

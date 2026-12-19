@@ -5,7 +5,7 @@ import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
 import { lines, makeCourse } from '../../src/geo.js'
 import { randomFrom } from '../../src/botany.js'
-import { entriesFromPersonas, grid, riderStats, runHeat } from './heat-runner.mjs'
+import { HEATS_FORMAT, entriesFromPersonas, grid, riderStats, runHeat } from './heat-runner.mjs'
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
@@ -70,4 +70,4 @@ for (const id of ids) {
   }
 }
 mkdirSync(dirname(values.out), { recursive: true })
-writeFileSync(values.out, JSON.stringify({ format: 1, heats }))
+writeFileSync(values.out, JSON.stringify({ format: HEATS_FORMAT, heats }))

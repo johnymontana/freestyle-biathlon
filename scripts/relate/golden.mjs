@@ -32,8 +32,13 @@ export const personas = [
 
 function summarise(course) {
   const { heat } = runHeat(course, entriesFromPersonas(personas), { seed })
+  // Events are counted by sound cue, as the fixture always has been; heat events such as
+  // overtakes have no cue and count under their kind.
   const kinds = {}
-  for (const e of heat.events) kinds[e.kind] = (kinds[e.kind] ?? 0) + 1
+  for (const e of heat.events) {
+    const key = e.sound ?? e.kind
+    kinds[key] = (kinds[key] ?? 0) + 1
+  }
   const leg = (d) => course.ranges.filter((r) => r <= d).length
   return {
     run: course.run,

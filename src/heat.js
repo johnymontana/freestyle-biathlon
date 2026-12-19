@@ -13,6 +13,11 @@ function riderSeed(seed, id) {
   return h >>> 0
 }
 
+// The controller for the human rider: it copies the keys and steer the caller passes to update().
+export function human(rider, heat) {
+  rider.input = heat.input
+}
+
 // Several Race instances stepped together on one course. Race keeps scoring,
 // phases and timing; the heat adds a shared clock, events, splits and passes.
 export class Heat {
@@ -24,7 +29,10 @@ export class Heat {
     this.notify = notify
     this.order = new Map()
     this.marks = new Map()
-    this.riders = entries.map(({ id, name, persona, drive = null }) => {
+    this.input = { keys: new Set(), steer: 0 }
+    // Every rider has a drive: a rival policy, or human for the player.
+    this.riders = entries.map(({ id, name, persona, drive }) => {
+      if (typeof drive !== 'function') throw new TypeError(`rider ${id} has no drive`)
       const rider = {
         id,
         name,
@@ -37,17 +45,22 @@ export class Heat {
         reachedAt: 0,
       }
       // The same seed gives every rider the same wildlife roll.
-      rider.race = new Race(course, (msg, sound) => this.heard(rider, msg, sound), randomFrom(seed))
+      rider.race = new Race(
+        course,
+        (msg, sound, kind) => this.heard(rider, msg, sound, kind),
+        randomFrom(seed),
+      )
       return rider
     })
-    this.player = this.riders.find((r) => !r.drive) ?? null
+    this.player = this.riders.find((r) => r.drive === human) ?? null
   }
   get done() {
     return this.riders.every((r) => r.race.phase === 'done')
   }
-  heard(rider, msg, sound) {
-    this.log(rider, sound ?? 'score', msg)
-    if (rider === this.player) this.notify(msg, sound)
+  // Race events keep their sound cue, which the player's HUD plays.
+  heard(rider, msg, sound, kind) {
+    this.log(rider, kind, msg, { sound })
+    if (rider === this.player) this.notify(msg, sound, kind)
   }
   log(rider, kind, msg, extra) {
     const { d, x, score, speed } = rider.race
@@ -68,12 +81,12 @@ export class Heat {
     if (this.done) return
     // The clock starts with the Go signal, which every rider hears together.
     if (this.riders.some((r) => r.race.phase !== 'count')) this.clock += dt
-    for (const r of this.riders) if (r.drive) r.drive(r, this, dt)
+    this.input = { keys, steer }
+    for (const r of this.riders) r.drive(r, this, dt)
     for (const r of this.riders) {
       const { race } = r
       const from = race.d
-      if (r.drive) race.update(dt, r.input.keys, r.input.steer)
-      else race.update(dt, keys, steer)
+      race.update(dt, r.input.keys, r.input.steer)
       if (race.d !== from) r.reachedAt = this.clock
       if (race.phase === 'done') r.finishedAt ??= this.clock
       while ((r.splits.length + 1) * splitEvery <= race.d) this.split(r, (r.splits.length + 1) * splitEvery)

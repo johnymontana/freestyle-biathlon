@@ -22,6 +22,9 @@ export const riderStats = [
   'score',
 ]
 
+// The heats file format. Format 2 gives tree strikes their own event kind, 'tree'.
+export const HEATS_FORMAT = 2
+
 const dt = 1 / 60
 const limit = 900
 
