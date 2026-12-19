@@ -1,6 +1,6 @@
 {
   "run": 8,
-  "order": ["r8", "r6", "r4", "r2", "r1", "r3", "r5", "r7"],
+  "order": ["r6", "r4", "r8", "r2", "r1", "r3", "r5", "r7"],
   "riders": {
     "r1": {
       "gates": 15,
@@ -12,8 +12,8 @@
       "gems": 0,
       "passes": 2,
       "treeHits": 0,
-      "score": 34741,
-      "time": 92.91666666666268
+      "score": 34735,
+      "time": 93.049999999996
     },
     "r2": {
       "gates": 15,
@@ -31,15 +31,15 @@
     "r3": {
       "gates": 15,
       "hits": 10,
-      "bulls": 8,
+      "bulls": 10,
       "tricks": 31,
       "stomps": 7,
       "woods": 0,
       "gems": 0,
       "passes": 2,
       "treeHits": 0,
-      "score": 34283,
-      "time": 94.19999999999594
+      "score": 34687,
+      "time": 94.11666666666261
     },
     "r4": {
       "gates": 15,
@@ -51,21 +51,21 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 46721,
-      "time": 73.36666666666379
+      "score": 46719,
+      "time": 73.39999999999712
     },
     "r5": {
       "gates": 15,
       "hits": 10,
-      "bulls": 5,
+      "bulls": 4,
       "tricks": 38,
       "stomps": 7,
       "woods": 0,
       "gems": 0,
       "passes": 2,
       "treeHits": 0,
-      "score": 31618,
-      "time": 95.08333333332922
+      "score": 31319,
+      "time": 97.2833333333291
     },
     "r6": {
       "gates": 15,
@@ -77,8 +77,8 @@
       "gems": 3,
       "passes": 1,
       "treeHits": 0,
-      "score": 46824,
-      "time": 73.29999999999713
+      "score": 46842,
+      "time": 72.88333333333048
     },
     "r7": {
       "gates": 15,
@@ -90,8 +90,8 @@
       "gems": 0,
       "passes": 2,
       "treeHits": 0,
-      "score": 32124,
-      "time": 97.73333333332907
+      "score": 32123,
+      "time": 97.7666666666624
     },
     "r8": {
       "gates": 15,
@@ -103,13 +103,13 @@
       "gems": 6,
       "passes": 1,
       "treeHits": 0,
-      "score": 47736,
-      "time": 73.01666666666381
+      "score": 47716,
+      "time": 73.46666666666378
     }
   },
   "events": {
     "go": 8,
-    "bump": 194,
+    "bump": 162,
     "score": 120,
     "boost": 80,
     "jump": 56,
@@ -130,6 +130,6 @@
   "passes": [
     ["r5", "r7", 0],
     ["r6", "r8", 1],
-    ["r8", "r6", 1]
+    ["r4", "r8", 2]
   ]
 }

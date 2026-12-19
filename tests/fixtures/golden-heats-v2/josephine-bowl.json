@@ -1,6 +1,6 @@
 {
   "run": 10,
-  "order": ["r4", "r6", "r8", "r2", "r3", "r7", "r1", "r5"],
+  "order": ["r8", "r4", "r6", "r2", "r3", "r7", "r1", "r5"],
   "riders": {
     "r1": {
       "gates": 15,
@@ -12,8 +12,8 @@
       "gems": 0,
       "passes": 3,
       "treeHits": 2,
-      "score": 32364,
-      "time": 101.93333333332883
+      "score": 32369,
+      "time": 101.81666666666217
     },
     "r2": {
       "gates": 15,
@@ -25,8 +25,8 @@
       "gems": 0,
       "passes": 0,
       "treeHits": 1,
-      "score": 46434,
-      "time": 77.59999999999688
+      "score": 46435,
+      "time": 77.56666666666355
     },
     "r3": {
       "gates": 15,
@@ -44,15 +44,15 @@
     "r4": {
       "gates": 15,
       "hits": 10,
-      "bulls": 8,
+      "bulls": 6,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
-      "gems": 6,
+      "gems": 3,
       "passes": 0,
       "treeHits": 1,
-      "score": 47950,
-      "time": 75.0166666666637
+      "score": 46644,
+      "time": 75.14999999999702
     },
     "r5": {
       "gates": 15,
@@ -64,21 +64,21 @@
       "gems": 0,
       "passes": 3,
       "treeHits": 2,
-      "score": 29482,
-      "time": 103.18333333332876
+      "score": 29477,
+      "time": 103.29999999999542
     },
     "r6": {
       "gates": 15,
       "hits": 10,
-      "bulls": 8,
+      "bulls": 4,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 0,
       "passes": 0,
       "treeHits": 1,
-      "score": 46091,
-      "time": 76.33333333333029
+      "score": 45289,
+      "time": 76.36666666666362
     },
     "r7": {
       "gates": 15,
@@ -100,18 +100,18 @@
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
-      "gems": 3,
+      "gems": 6,
       "passes": 0,
-      "treeHits": 2,
-      "score": 46370,
-      "time": 76.79999999999693
+      "treeHits": 0,
+      "score": 48382,
+      "time": 74.29999999999707
     }
   },
   "events": {
     "go": 8,
-    "bump": 95,
+    "bump": 114,
     "score": 120,
-    "boost": 82,
+    "boost": 83,
     "jump": 56,
     "trick": 242,
     "lock": 56,
@@ -120,8 +120,8 @@
     "gem": 9,
     "pass": 13,
     "overtake": 6,
-    "miss": 13,
-    "fall": 12,
+    "miss": 11,
+    "fall": 11,
     "range": 16,
     "hit": 80,
     "shot": 80,
@@ -134,6 +134,6 @@
     ["r4", "r8", 1],
     ["r7", "r5", 1],
     ["r1", "r5", 1],
-    ["r6", "r8", 1]
+    ["r8", "r4", 1]
   ]
 }

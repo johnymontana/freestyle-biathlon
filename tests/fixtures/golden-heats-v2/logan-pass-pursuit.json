@@ -13,7 +13,7 @@
       "passes": 1,
       "treeHits": 0,
       "score": 34913,
-      "time": 85.01666666666313
+      "time": 85.06666666666312
     },
     "r2": {
       "gates": 15,
@@ -26,20 +26,20 @@
       "passes": 1,
       "treeHits": 0,
       "score": 52046,
-      "time": 88.44999999999627
+      "time": 88.3833333333296
     },
     "r3": {
       "gates": 15,
       "hits": 10,
-      "bulls": 7,
+      "bulls": 6,
       "tricks": 31,
       "stomps": 7,
       "woods": 0,
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 34275,
-      "time": 85.69999999999642
+      "score": 34071,
+      "time": 85.64999999999642
     },
     "r4": {
       "gates": 15,
@@ -51,21 +51,21 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 51804,
-      "time": 85.91666666666308
+      "score": 51803,
+      "time": 85.89999999999641
     },
     "r5": {
       "gates": 15,
       "hits": 10,
-      "bulls": 9,
+      "bulls": 7,
       "tricks": 38,
       "stomps": 7,
       "woods": 0,
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 32599,
-      "time": 85.79999999999642
+      "score": 32197,
+      "time": 85.84999999999641
     },
     "r6": {
       "gates": 15,
@@ -78,7 +78,7 @@
       "passes": 1,
       "treeHits": 0,
       "score": 50574,
-      "time": 85.76666666666308
+      "time": 85.73333333332975
     },
     "r7": {
       "gates": 15,
@@ -90,21 +90,21 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 32894,
-      "time": 85.48333333332977
+      "score": 32898,
+      "time": 85.36666666666311
     },
     "r8": {
       "gates": 15,
       "hits": 10,
-      "bulls": 6,
+      "bulls": 5,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 9,
       "passes": 1,
       "treeHits": 0,
-      "score": 52732,
-      "time": 82.24999999999662
+      "score": 52534,
+      "time": 82.16666666666329
     }
   },
   "events": {
@@ -122,8 +122,8 @@
     "hit": 80,
     "shot": 80,
     "sweep": 16,
-    "overtake": 10,
-    "bump": 46,
+    "bump": 42,
+    "overtake": 11,
     "finish": 8
   },
   "passes": [
@@ -136,6 +136,7 @@
     ["r7", "r3", 2],
     ["r7", "r5", 2],
     ["r3", "r5", 2],
-    ["r6", "r5", 2]
+    ["r6", "r5", 2],
+    ["r4", "r5", 2]
   ]
 }

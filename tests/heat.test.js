@@ -215,6 +215,7 @@ test('a rules 2 mass start differs from rules 1 only by lanes', () => {
     x,
     rules,
     ruleset,
+    contested,
     groomed,
     scrapes,
     surface,
@@ -226,10 +227,9 @@ test('a rules 2 mass start differs from rules 1 only by lanes', () => {
     rangeLane,
     penalty,
     penalties,
-    claimant,
     items,
     ...rest
-  }) => ({ ...rest, items: items.map(({ claim, ...item }) => item) })
+  }) => ({ ...rest, items })
   for (const [i, r] of one.riders.entries())
     assert.deepEqual(strip(state(r.race)), strip(state(two.riders[i].race)))
   assert.ok(two.riders.every((r) => r.start === 0))
@@ -537,8 +537,14 @@ test('a faster rider with no room beside is held behind the rider ahead', () => 
     if (lead.race.d - back.race.d < contact.along + 0.01) held++
     if (lead.race.d - back.race.d < contact.along + 0.01)
       assert.ok(back.race.speed <= lead.race.speed + 1e-9, `tick ${i}`)
+    // A held rider never reaches, and so never scores, anything past where it is held.
+    assert.ok(
+      back.race.items.every((item) => !item.done || item.d <= back.race.d),
+      `tick ${i}`,
+    )
   }
   assert.ok(held > 30, String(held))
+  assert.ok(heat.events.some((e) => e.kind === 'bump' && e.rear && e.rider === back.id))
   // Given room, the rider behind is eased aside and goes by.
   for (let i = 0; i < 600 && back.race.d <= lead.race.d; i++) {
     back.race.speed = 30
@@ -554,19 +560,67 @@ test('a heat shares one crystal set: each crystal is collected at most once', ()
   const crystals = two.riders[0].race.items.filter((i) => i.kind === 'gem')
   assert.ok(gems(two) <= crystals.length)
   assert.ok(gems(two) > 0)
-  assert.ok(crystals.every((g) => g.claim))
-  // Each claim names the one rider that collected it, and those claims add up to the riders' gems.
+  // Every rider draws the same items, so item k is the same crystal for all, and no crystal is
+  // collected by two riders. Each collection is one gem event.
+  const items = two.riders[0].race.items
   for (const r of two.riders)
-    assert.equal(crystals.filter((g) => g.claim.by === r.id).length, r.race.gems, r.id)
-  // Every rider draws the same crystals, so the k-th of each is the same crystal.
-  for (const r of two.riders)
-    r.race.items
-      .filter((i) => i.kind === 'gem')
-      .forEach((g, k) =>
-        assert.ok(g.claim === crystals[k].claim && g.d === crystals[k].d && g.x === crystals[k].x),
-      )
+    r.race.items.forEach((item, k) => {
+      assert.equal(item.kind, items[k].kind)
+      if (item.kind === 'gem') assert.ok(item.d === items[k].d && item.x === items[k].x)
+    })
+  items.forEach((item, k) => {
+    if (item.kind !== 'gem') return
+    assert.ok(two.riders.filter((r) => r.race.items[k].collected).length <= 1, String(k))
+  })
+  assert.equal(two.events.filter((e) => e.kind === 'gem').length, gems(two))
   // Rules 1 riders each collect their own.
   assert.ok(gems(one) > crystals.length)
+})
+
+test('a crystal reached by two riders in one tick goes to the one who crossed it first', () => {
+  const award = (reach) => {
+    const heat = new Heat(logan, field(3), { seed: 5, rules: '2' })
+    const k = heat.riders[0].race.items.findIndex((i) => i.kind === 'gem')
+    heat.riders.forEach((r, i) => (r.race.reached = reach[i] === null ? [] : [{ k, at: reach[i] }]))
+    heat.awardCrystals()
+    return heat.riders.map((r) => [r.race.items[k].collected === true, r.race.items[k].taken === true])
+  }
+  // The earlier crossing wins wherever the rider sits in the field; the rest see it taken.
+  assert.deepEqual(award([0.6, 0.2, null]), [
+    [false, true],
+    [true, false],
+    [false, true],
+  ])
+  assert.deepEqual(award([0.2, 0.6, null]), [
+    [true, false],
+    [false, true],
+    [false, true],
+  ])
+  // A dead heat goes by the seeded order, not by who comes first in the field.
+  const tie = award([0.4, 0.4, null])
+  assert.equal(tie.filter(([won]) => won).length, 1)
+  const heat = new Heat(logan, field(3), { seed: 5, rules: '2' })
+  const first = heat.riders[0].tie < heat.riders[1].tie ? 0 : 1
+  assert.equal(tie[first][0], true)
+})
+
+test("shot events come from the rider's own hits and misses, at the range it shoots", () => {
+  const heat = new Heat(logan, field(1), { seed: 1, rules: '2' })
+  const [r] = heat.riders
+  r.race.enterRange()
+  r.race.shoot(0)
+  r.race.cooldown = 0
+  r.race.shoot(0)
+  const shots = heat.events.filter((e) => e.kind === 'shot')
+  assert.deepEqual(
+    shots.map(({ hit, range }) => [hit, range]),
+    [
+      [true, 0],
+      [false, 0],
+    ],
+  )
+  // Each follows the event it reports.
+  for (const s of shots) assert.equal(heat.events[s.seq - 1].kind, s.hit ? 'hit' : 'miss')
 })
 
 test('Heat.update for eight riders with contact takes under 0.1 ms on average', () => {

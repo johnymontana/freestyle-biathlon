@@ -45,14 +45,20 @@ const starts = {
 // One key for a pair of riders by index, whichever order they come in.
 const pairKey = (i, j, n) => Math.min(i, j) * n + Math.max(i, j)
 
-// Lane offsets for n riders, assigned in an order drawn from the heat seed.
-export function lanes(n, seed) {
+// A shuffle of 0 to n - 1 drawn from seed.
+function seededOrder(n, seed) {
   const random = randomFrom(Math.imul(seed, 40503) ^ 0x5bd1e995)
   const order = Array.from({ length: n }, (_, i) => i)
   for (let i = n - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1))
     ;[order[i], order[j]] = [order[j], order[i]]
   }
+  return order
+}
+
+// Lane offsets for n riders, assigned in an order drawn from the heat seed.
+export function lanes(n, seed) {
+  const order = seededOrder(n, seed)
   // Lanes stay within ±laneSpan, inside the piste and clear of its slow edge; past nine riders
   // they close up below laneGap.
   const gap = n > 1 ? Math.min(laneGap, (2 * laneSpan) / (n - 1)) : 0
@@ -150,7 +156,12 @@ export class Heat {
     // Pairs in contact last tick, keyed by index pair, so a bump is logged once per touch.
     this.touching = new Set()
     this.blocked = new Set()
-    if (this.ruleset.sharedCrystals) this.shareCrystals()
+    if (this.ruleset.sharedCrystals) {
+      for (const r of this.riders) r.race.contestCrystals()
+      // Riders who reach a crystal at the same instant are split by an order drawn from the seed.
+      const order = seededOrder(this.riders.length, seed ^ 0x2c1b3c6d)
+      this.riders.forEach((r, i) => (r.tie = order[i]))
+    }
   }
   // Sets each rider's lane and start delay. A delayed rider's Race stays in count until then.
   grid(seed) {
@@ -190,6 +201,8 @@ export class Heat {
     }
     if (kind === 'fork' && this.ruleset.branches) extra.branch = race.line.type
     this.log(rider, kind, msg, extra)
+    // Every shot at a range is a hit or a miss event, heard while the rider is still at the range.
+    if (this.ruleset.shotEvents && (kind === 'hit' || kind === 'miss')) this.shot(rider, kind === 'hit')
     if (rider === this.player) this.notify(msg, sound, kind)
   }
   // x is across the line the rider is on; line is its fork index, or -1 on the piste, and
@@ -215,18 +228,13 @@ export class Heat {
     if (this.done) return
     // The clock starts with the Go signal, which every rider hears together.
     if (this.riders.some((r) => r.race.phase !== 'count')) this.clock += dt
-    // Shots are counted from before the drives, which may fire; distance from before the updates.
-    const shots = this.riders.map((r) => [r.race.fired, r.race.hits])
     this.input = { keys, steer }
     for (const r of this.riders) r.drive(r, this, dt)
     const from = this.riders.map((r) => r.race.d)
-    this.riders.forEach((r, i) => {
-      const { race } = r
-      race.update(dt, r.input.keys, r.input.steer)
-      const [fired, hits] = shots[i]
-      if (this.ruleset.shotEvents && race.fired > fired) this.shot(r, race.hits > hits)
-    })
-    if (this.ruleset.contact) this.contact(dt, from)
+    if (this.ruleset.contact) this.step(dt, from)
+    else for (const r of this.riders) r.race.update(dt, r.input.keys, r.input.steer)
+    if (this.ruleset.sharedCrystals) this.awardCrystals()
+    if (this.ruleset.contact) this.contact(dt)
     // Arrival, finish and splits read where contact left each rider.
     this.riders.forEach((r, i) => {
       const { race } = r
@@ -237,23 +245,67 @@ export class Heat {
     this.passes()
     if (this.done) for (const mark of this.marks.values()) rank(mark)
   }
-  // One crystal set per heat (#145): every rider's Race draws the same crystals from the heat
-  // seed, so the k-th crystal of each shares one claim, and the first rider to collect it takes it.
-  // A claim holds the collector's id, never a reference to its Race (ADR 0030).
-  shareCrystals() {
-    const gems = (r) => r.race.items.filter((i) => i.kind === 'gem')
-    const claims = gems(this.riders[0]).map(() => ({ by: null }))
-    for (const r of this.riders) {
-      r.race.claimant = r.id
-      gems(r).forEach((g, k) => (g.claim = claims[k]))
+  // One crystal set per heat (#145): every rider's Race draws the same items from the heat seed,
+  // so item k is the same crystal for all. The heat awards each crystal reached this tick to the
+  // rider who crossed it earliest in the tick, ties split by the seeded order, and marks it taken
+  // for every other rider. Rider order in the field never decides it (ADR 0030).
+  awardCrystals() {
+    const reached = new Map()
+    for (const r of this.riders)
+      for (const { k, at } of r.race.reached) {
+        const best = reached.get(k)
+        if (!best || at < best.at || (at === best.at && r.tie < best.r.tie)) reached.set(k, { r, at })
+      }
+    for (const [k, { r: winner }] of reached) {
+      winner.race.collectCrystal(k)
+      for (const r of this.riders) if (r !== winner) r.race.crystalTaken(k)
     }
+  }
+  // The race step under contact (#145, ADR 0030). Riders update leaders first, so each rider behind
+  // knows where the riders ahead of it ended the tick. A rider on the same snow with no room beside
+  // one ahead (within contact.core across) is held contact.along behind it before its Race scores
+  // anything, so it never reaches the gates, crystals or trees it is held short of.
+  step(dt, from) {
+    const c = contact
+    const n = this.riders.length
+    const key = (race) => (race.line ? race.line.i : -1)
+    const onSnow = (race) => race.phase === 'ski' && !race.air
+    const order = this.riders.map((r, i) => i).sort((p, q) => from[q] - from[p] || p - q)
+    const done = []
+    const blocked = new Set()
+    for (const i of order) {
+      const r = this.riders[i]
+      const back = r.race
+      let lead = null
+      let to = Infinity
+      if (onSnow(back))
+        for (const j of done) {
+          const ahead = this.riders[j].race
+          if (!onSnow(ahead) || key(ahead) !== key(back) || ahead.d <= back.d) continue
+          if (Math.abs(ahead.lateral - back.lateral) >= c.core) continue
+          const cap = ahead.d - c.along - 1e-6
+          // A rider already inside another's space is set aside after the step, never pulled back.
+          if (cap >= back.d && cap < to) [lead, to] = [j, cap]
+        }
+      const closing = lead === null ? 0 : back.speed - this.riders[lead].race.speed
+      if (lead !== null) back.holdAt(to, this.riders[lead].race.speed)
+      back.update(dt, r.input.keys, r.input.steer)
+      if (back.heldBack) {
+        const id = pairKey(lead, i, n)
+        blocked.add(id)
+        if (!this.blocked.has(id)) this.rearEnd(r, this.riders[lead], closing)
+      }
+      done.push(i)
+    }
+    this.blocked = blocked
   }
   // The contact step (#145, ADR 0030): after every rider's Race.update, riders on the same snow
   // cannot overlap. Riders level on the snow are eased apart across it; a touch is a bump that
-  // reverses their closing speed and costs balance; a rider with no room beside the rider ahead is
-  // held behind it. Airborne riders pass over, and riders on different fork lines never meet.
-  // dt is the tick; from is each rider's distance before its Race.update.
-  contact(dt, from) {
+  // reverses their closing speed and costs balance. A rider still inside the space of a rider
+  // ahead, which the hold in step() could not prevent, is set aside across the piste; contact never
+  // moves a rider back along the course. Airborne riders pass over, and riders on different fork
+  // lines never meet.
+  contact(dt) {
     const c = contact
     const n = this.riders.length
     const on = this.riders
@@ -290,15 +342,12 @@ export class Heat {
         shift(a, -side * overlap * share)
         shift(b, side * overlap * share)
         // Neither keeps closing on the other.
-        if (side * a.v > 0) a.v = 0
-        if (side * b.v < 0) b.v = 0
+        a.stopToward(side)
+        b.stopToward(-side)
       }
     this.touching = touching
-    // No room beside: hold the rider behind, a hair past c.along so rounding never leaves it
-    // inside. Leaders first, so a queue settles; a hold can reorder riders, so sort again.
-    // A hold never puts a rider behind where it started the tick: a rider that lands inside
-    // another's space, or a queue too long to hold, is set aside across the piste instead.
-    const blocked = new Set()
+    // Inside a leader's space: set aside, leaders first; moving one rider can crowd another, so
+    // sort and check again.
     for (let pass = 0; pass < c.passes; pass++) {
       const queue = on.toSorted((p, q) => q.race.d - p.race.d || p.i - q.i)
       let held = false
@@ -312,14 +361,6 @@ export class Heat {
           const gap = back.lateral - lead.lateral
           if (Math.abs(gap) >= c.core) continue
           held = true
-          const to = lead.d - c.along - 1e-6
-          if (to >= from[B.i]) {
-            const id = pairKey(L.i, B.i, n)
-            blocked.add(id)
-            if (!this.blocked.has(id)) this.rearEnd(B.r, L.r)
-            back.holdBehind(to, lead.speed)
-            continue
-          }
           // Set aside: the rider behind steps out to c.core beside the leader, on the nearer side
           // that no other rider holds. With neither free it takes the nearer one.
           const step = c.core + 1e-6
@@ -339,12 +380,12 @@ export class Heat {
         }
       if (!held) break
     }
-    this.blocked = blocked
   }
   // A rider closing from behind on a rider in its line with no room beside (#145): it is held
-  // to the leader's speed, and the closing speed along costs both riders balance, as a bump.
-  rearEnd(B, L) {
-    this.touch(B, L, B.race.speed - L.race.speed, ' ran into ', { rear: true })
+  // to the leader's speed, and its closing speed along, from before the hold, costs both riders
+  // balance, as a bump.
+  rearEnd(B, L, closing) {
+    this.touch(B, L, closing, ' ran into ', { rear: true })
   }
   // A touch between riders A and B closing at closing m/s: under contact.brush it is a brush and
   // nothing happens. Otherwise each loses balance in proportion, any balance fall soon after is
@@ -371,12 +412,11 @@ export class Heat {
     const closing = side * (a.v - b.v)
     if (!this.touch(A, B, closing, ' bumped ')) return
     const kick = (closing * (1 + c.bounce)) / 2
-    a.v -= side * kick
-    b.v += side * kick
+    a.push(-side * kick)
+    b.push(side * kick)
   }
   // A shot at a range (#149): hit tells whether a target fell, range which range (0 or 1).
   // Logged under rules 2 only, so rules 1 golden heats keep their event counts.
-  // A Race fires at most once a tick (its cooldown is longer), so one event covers the tick.
   shot(rider, hit) {
     this.log(rider, 'shot', hit ? 'Hit' : 'Miss', { hit, range: rider.race.rangeIndex })
   }

@@ -184,6 +184,17 @@ export class Race {
           .map((i) => ({ d: i.d, x: i.x, width: i.width }))
       : []
     this.surface = { corduroy: 0, chop: 0, scraped: 0 }
+    // In a heat (#145, ADR 0030) a hold may cap how far the rider gets this tick, and contested
+    // crystals are only reached, for the heat to award. Alone, a Race collects its own crystals.
+    this.hold = null
+    this.heldBack = false
+    this.contested = false
+    this.reached = []
+  }
+  // The branch type of the fork the rider is on (#151), only when the rules have branch types.
+  // Every branch rule reads it, so with branches off every fork rides as safe.
+  get branchType() {
+    return this.ruleset.branches ? this.line?.type : undefined
   }
   // How far across this rider can go on the snow it is on.
   get limit() {
@@ -198,14 +209,37 @@ export class Race {
     this.x = this.rangeLane = lane
     this.count += delay
   }
+  // A sideways push from another rider (#145, #146): dv m/s added to the rider's lateral velocity.
+  push(dv) {
+    this.v += dv
+  }
+  // Stops the rider moving across towards dir (+1 right, -1 left), as when it meets another rider.
+  stopToward(dir) {
+    if (dir * this.v > 0) this.v = 0
+  }
   // Moves the rider across to x, inside its own bounds (#145).
   moveAcross(x) {
     this.x = clamp(x, -this.limit, this.limit)
   }
-  // Holds the rider at d, behind a rider it cannot pass, at no more than speed (#145).
-  holdBehind(d, speed) {
-    this.d = d
-    this.speed = Math.min(this.speed, speed)
+  // For the next update only: the rider gets no further than d, behind a rider it cannot pass, and
+  // if that stops it, no faster than speed (#145). Gates, crystals and trees past d are not reached.
+  holdAt(d, speed) {
+    this.hold = { d, speed }
+  }
+  // Crystals are contested (#145): the rider only reaches them, and the heat awards each to one
+  // rider through collectCrystal and marks it taken for the rest.
+  contestCrystals() {
+    this.contested = true
+  }
+  collectCrystal(k) {
+    const item = this.items[k]
+    item.collected = true
+    this.gems++
+    this.boost = Math.min(100, this.boost + 18)
+    this.add(300, 'gem', 'Ice crystal')
+  }
+  crystalTaken(k) {
+    this.items[k].taken = true
   }
   // A knock from another rider costs balance (#145). A downed rider has none to lose.
   jolt(amount) {
@@ -220,7 +254,7 @@ export class Race {
       this.air.wreck ??= cause
       return true
     }
-    this.down = { cause, t: 0, recovery: recoveryFor(this.line?.type) }
+    this.down = { cause, t: 0, recovery: recoveryFor(this.branchType) }
     this.falls++
     this.approach = this.ramp = this.lipTrick = null
     this.launchReady = this.boosting = false
@@ -254,7 +288,7 @@ export class Race {
   updateBalance(dt, keys) {
     this.protect = Math.max(0, this.protect - dt)
     // Off a shortcut's narrow line the rider fights for balance (#151).
-    const b = this.line && !this.air && !this.down ? branchOf(this.line.type) : null
+    const b = this.line && !this.air && !this.down ? branchOf(this.branchType) : null
     const off = b ? Math.abs(this.x) - b.narrow : 0
     if (off > 0) this.balance = Math.max(0, this.balance - b.drain * off * dt)
     if (this.balance <= 0) this.fall('balance')
@@ -471,6 +505,10 @@ export class Race {
     this.next++
   }
   update(dt, keys, steer = 0) {
+    const { hold } = this
+    this.hold = null
+    this.heldBack = false
+    this.reached = []
     if (this.phase === 'done') return
     if (this.phase === 'count') {
       this.count -= dt
@@ -523,7 +561,7 @@ export class Race {
     const p = this.course.at(this.d)
     this.grade = this.line ? this.line.grade(this.d) : p.grade
     // Under rules 2 only shortcut and air branches keep the fork bonus (#151).
-    const fork = this.line !== null && (!this.ruleset.branches || branchOf(this.line.type).bonus)
+    const fork = this.line !== null && (!this.ruleset.branches || branchOf(this.branchType).bonus)
     let base = targetSpeed(this.grade, fork, { tuck, boosting })
     let grip = 1
     if (this.groomed && !this.line) {
@@ -641,8 +679,13 @@ export class Race {
     let speed = this.air?.forward ?? (this.contact ? this.speed / Math.hypot(1, this.grade) : this.speed)
     // Rules 2: the inside of a bend is shorter than the outside (#150). Off the forest forks only.
     if (this.ruleset.racingLine)
-      speed /= this.line ? branchLength(this.line.type) : lineLength(this.course, this.d, this.x)
+      speed /= this.line ? branchLength(this.branchType) : lineLength(this.course, this.d, this.x)
     this.d = Math.min(stop, this.d + speed * dt)
+    if (hold && this.d > hold.d) {
+      this.d = Math.max(prior, hold.d)
+      this.speed = Math.min(this.speed, hold.speed)
+      this.heldBack = true
+    }
     collide(this, prior, previousX)
     // Rules 2: a strike above treeSpeed is a wipeout; below it the tree still cuts speed to 35%.
     if (this.treeHits > struck && before > wipeout.treeSpeed) this.fall('tree')
@@ -664,7 +707,8 @@ export class Race {
       const rise = (a.floorStart + (a.floorEnd - a.floorStart) * progress - ground) * clamp((1 - f) * 6, 0, 1)
       this.lift = Math.max(surface, this.lift + rise + surface * f ** 6)
     }
-    for (const item of this.items) {
+    for (let k = 0; k < this.items.length; k++) {
+      const item = this.items[k]
       if (item.done || this.d < item.d) continue
       item.done = true
       if ((item.line ?? null) !== this.line) continue
@@ -672,13 +716,11 @@ export class Race {
       if (this.down) continue
       const delta = Math.abs(this.x - item.x)
       if (item.kind === 'gem') {
-        // In a heat under rules 2 each crystal is collected once, by the first rider (#145).
-        if (delta < 2.45 && this.lift < 2.6 && !item.claim?.by) {
-          if (item.claim) item.claim.by = this.claimant
-          item.collected = true
-          this.gems++
-          this.boost = Math.min(100, this.boost + 18)
-          this.add(300, 'gem', 'Ice crystal')
+        // A contested crystal is only reached, at the share of the tick when the rider crossed it.
+        if (delta < 2.45 && this.lift < 2.6 && !item.taken) {
+          if (this.contested)
+            this.reached.push({ k, at: this.d > prior ? (item.d - prior) / (this.d - prior) : 0 })
+          else this.collectCrystal(k)
         }
         continue
       }

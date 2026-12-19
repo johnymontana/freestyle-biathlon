@@ -70,15 +70,15 @@
     "r6": {
       "gates": 15,
       "hits": 10,
-      "bulls": 4,
+      "bulls": 3,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 50780,
-      "time": 74.56666666666372
+      "score": 50580,
+      "time": 74.54999999999706
     },
     "r7": {
       "gates": 15,
@@ -103,13 +103,13 @@
       "gems": 3,
       "passes": 1,
       "treeHits": 0,
-      "score": 50408,
-      "time": 74.48333333333039
+      "score": 50409,
+      "time": 74.46666666666373
     }
   },
   "events": {
     "go": 8,
-    "bump": 70,
+    "bump": 72,
     "score": 120,
     "boost": 80,
     "jump": 56,
