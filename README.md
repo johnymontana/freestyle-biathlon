@@ -77,6 +77,7 @@ For [offline play](docs/gameplay.md#play-offline), open the production site over
 | Command | Result |
 | --- | --- |
 | `pnpm test` | Run the Node.js test suite |
+| `pnpm relate:balance` | Print the [balance report](docs/balance.md) for simulated heats (after `pnpm relate:heats`) |
 | `pnpm format:check` | Check source formatting with Prettier |
 | `pnpm build` | Build a static site in `dist/` |
 | `pnpm preview` | Serve the most recent web build locally |

@@ -1,0 +1,120 @@
+import { statement } from './index.js'
+
+// Simulated heats (#34): Heat <-IN- Run <-BY- Event, loaded from a heats file by scripts/relate/heats-graph.mjs.
+export const eventKindIndex = statement(
+  'heats.eventKindIndex',
+  'CREATE INDEX event_kind FOR (e:Event) ON (e.kind)',
+  'schema',
+  null,
+)
+export const heatCourseIndex = statement(
+  'heats.heatCourseIndex',
+  'CREATE INDEX heat_course FOR (h:Heat) ON (h.course)',
+  'schema',
+  null,
+)
+export const runKeyIndex = statement(
+  'heats.runKeyIndex',
+  'CREATE INDEX run_key FOR (r:Run) ON (r.key)',
+  'schema',
+  null,
+)
+
+// $heats: one row per heat, with its riders.
+export const loadHeats = statement(
+  'heats.loadHeats',
+  `UNWIND $heats AS h
+   CREATE (x:Heat {key: h.key, course: h.course, run: h.run, km: h.km, seed: h.seed})
+   WITH x, h UNWIND h.riders AS r
+   CREATE (:Run {key: h.key + '/' + r.id, rider: r.id, name: r.name, place: r.place,
+     skill: r.skill, risk: r.risk, aggression: r.aggression, accuracy: r.accuracy, flair: r.flair,
+     time: r.time, score: r.score, gates: r.gates, hits: r.hits, bulls: r.bulls, tricks: r.tricks,
+     stomps: r.stomps, woods: r.woods, gems: r.gems, passes: r.passes, treeHits: r.treeHits})-[:IN]->(x)`,
+  'write',
+  null,
+)
+
+// $events: batches of 2,000, each with ev.run = heat key + '/' + rider id.
+// The predicate stays in WHERE (relatedb/relate#2165); EXPLAIN shows a run_key seek.
+export const loadEvents = statement(
+  'heats.loadEvents',
+  `UNWIND $events AS ev
+   MATCH (r:Run) WHERE r.key = ev.run
+   CREATE (:Event {t: ev.t, d: ev.d, x: ev.x, kind: ev.kind, msg: ev.msg, score: ev.score,
+     speed: ev.speed, station: toInteger(ev.d / 10)})-[:BY]->(r)`,
+  'write',
+  null,
+)
+
+export const byRiskAppetite = statement(
+  'heats.byRiskAppetite',
+  `MATCH (r:Run)
+   WITH CASE WHEN r.risk < 0.35 THEN 'cautious' WHEN r.risk < 0.65 THEN 'balanced' ELSE 'bold' END AS appetite, r
+   RETURN appetite, count(*) AS runs, round(avg(r.score)) AS meanScore,
+     round(avg(r.woods) * 10) / 10 AS forks, round(avg(r.treeHits) * 100) / 100 AS treeHits
+   ORDER BY meanScore`,
+  'read',
+  5,
+)
+
+export const overtakesPerKm = statement(
+  'heats.overtakesPerKm',
+  `MATCH (h:Heat)<-[:IN]-(:Run)<-[:BY]-(e:Event {kind: 'overtake'})
+   WITH h.course AS course, h.km AS km, count(DISTINCT h) AS heats, count(e) AS passes
+   RETURN course, round(10.0 * passes / heats / km) / 10 AS passesPerKm ORDER BY passesPerKm DESC, course`,
+  'read',
+  5,
+)
+
+export const treeStrikesByCourse = statement(
+  'heats.treeStrikesByCourse',
+  `MATCH (r:Run)-[:IN]->(h:Heat)
+   RETURN h.course AS course, count(r) AS runs, sum(r.treeHits) AS strikes,
+     round(avg(r.treeHits) * 100) / 100 AS perRun
+   ORDER BY perRun DESC, course`,
+  'read',
+  5,
+)
+
+// $course: a course id. A station is a 10 m stretch.
+export const strikeStations = statement(
+  'heats.strikeStations',
+  `MATCH (e:Event {kind: 'miss'})-[:BY]->(:Run)-[:IN]->(h:Heat)
+   WHERE e.msg = 'Tree strike' AND h.course = $course
+   RETURN e.station AS station, count(e) AS strikes ORDER BY strikes DESC, station LIMIT 10`,
+  'read',
+  5,
+)
+
+export const scoreSpread = statement(
+  'heats.scoreSpread',
+  `MATCH (r:Run)-[:IN]->(h:Heat)
+   WITH h, max(r.place) AS last
+   MATCH (r:Run)-[:IN]->(h) WHERE r.place = 1 OR r.place = last
+   WITH h, max(CASE WHEN r.place = 1 THEN r.score END) AS first,
+     max(CASE WHEN r.place = last THEN r.score END) AS lastScore
+   RETURN h.course AS course, count(*) AS heats, round(avg(first - lastScore)) AS spread
+   ORDER BY spread DESC, course`,
+  'read',
+  5,
+)
+
+export const hitsByAccuracy = statement(
+  'heats.hitsByAccuracy',
+  `MATCH (r:Run)
+   WITH CASE WHEN r.accuracy < 0.55 THEN 'low' WHEN r.accuracy < 0.75 THEN 'medium' ELSE 'high' END AS band, r
+   RETURN band, count(*) AS runs, round(avg(r.hits) * 10) / 10 AS hits, round(avg(r.bulls) * 10) / 10 AS bulls
+   ORDER BY hits`,
+  'read',
+  5,
+)
+
+// The report statements in print order; strikeStations needs $course.
+export const reports = [
+  byRiskAppetite,
+  overtakesPerKm,
+  treeStrikesByCourse,
+  strikeStations,
+  scoreSpread,
+  hitsByAccuracy,
+]

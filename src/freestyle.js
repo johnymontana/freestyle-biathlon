@@ -163,3 +163,10 @@ export function flight(speed, ramp, preload, lift, remaining) {
     queue: [],
   }
 }
+
+// A ground take-off's landing on a slope: forward speed capped to the slope's run, and the
+// distance where it touches down. Pure; the caller assigns forward.
+export const landing = (a, d, speed, grade) => {
+  const forward = Math.min(a.forward, speed / Math.hypot(1, grade))
+  return { forward, distance: d + forward * a.duration }
+}

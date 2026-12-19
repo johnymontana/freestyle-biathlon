@@ -34,6 +34,10 @@ Try the affected feature on the relevant courses. A short regression pass covers
 - Open the map, scout a course and check the elevation profile. For UI changes, check touch controls and a narrow screen.
 - For asset or packaging changes, try `pnpm preview` and open `Glacier-Rush.html` directly offline. Return to the main menu from flight and skiing. Check that the title image changes, the course stays selected and the browser reports no asset failures. For artwork changes, compare the same scene in portrait and landscape.
 
+## Golden heats
+
+`tests/fixtures/golden-heats.json` holds one seeded eight-rider heat per course, and `tests/golden-heats.test.js` compares a fresh run with it: counts, finishing order and passes exactly, time within 0.25 s and score within 1%. When a change to `src/race.js`, `src/ski-contact.js`, `src/freestyle.js`, `src/wildlife.js`, `src/snowpack.js`, `src/heat.js` or `src/rivals/policy.js` is meant to alter results, run `node scripts/relate/golden.mjs --write` and commit the new file in the same pull request. Say in the description what changed. Without `--write` the script prints how the saved heats differ from the current ones.
+
 ## Open a pull request
 
 Explain the change, link any issue and list the checks you ran. Include before and after captures for visible changes. For performance work, include course, hardware, browser, viewport and measurements. Record substantial new architecture choices in the [Relate vault](docs/adr/README.md#add-a-record).
