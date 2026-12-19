@@ -10,7 +10,7 @@ import { grid } from './grid.js'
 
 globalThis.__RELATE__ = false
 const { createEngine } = await import('../src/relate/engine.js')
-const { openWorld } = await import('../src/relate/pack.js')
+const { openWorld, worldSlot } = await import('../src/relate/pack.js')
 
 const relate = await loadEngine()
 const course = makeCourse(grid, 'rising-wolf')
@@ -66,6 +66,7 @@ test('openWorld builds the graph in batches when the pack is missing', async (t)
 
 test('openWorld frees a mismatched pack and builds the graph instead', async (t) => {
   const { engine, freed } = setup(t)
+  const warn = t.mock.method(console, 'warn', () => {})
   const world = await openWorld(engine, course, found('rising-wolf', 'logan-pass'))
   assert.equal(world.source, 'built')
   assert.equal(freed.length, 1)
@@ -74,6 +75,7 @@ test('openWorld frees a mismatched pack and builds the graph instead', async (t)
     await engine.call(world.handle, { name: 'id', text: 'MATCH (c:Course) RETURN c.id AS id' }),
     [{ id: 'rising-wolf' }],
   )
+  assert.equal(warn.mock.callCount(), 0)
   await world.free()
 })
 
@@ -92,4 +94,108 @@ test('openWorld builds the graph when the pack bytes are neither gzip nor a bund
   const world = await openWorld(engine, course, found('rising-wolf'))
   assert.equal(world.source, 'built')
   await world.free()
+})
+
+// An engine whose pack read and build steps answer as told, recording every handle it hands out
+// and every handle it frees.
+function fakeEngine(t, { read = async () => [], step = async () => [{}] } = {}) {
+  t.mock.method(globalThis, 'fetch', async () => new Response(new Uint8Array([1, 2, 3, 4])))
+  const handles = []
+  const freed = []
+  const handle = (kind) => (handles.push({ kind }), handles.at(-1))
+  let steps = 0
+  const engine = {
+    create: () => handle('built'),
+    openBundle: () => handle('pack'),
+    transaction: async (db) => (db.kind === 'pack' ? read() : step(++steps)),
+    free: async (db) => void freed.push(db),
+  }
+  return { engine, handles, freed }
+}
+// Every handle except the returned one was freed.
+const leaked = ({ handles, freed }, world) =>
+  handles.filter((db) => db !== world?.handle && !freed.includes(db))
+
+test('openWorld frees the graph when a build step returns nothing', async (t) => {
+  const fake = fakeEngine(t, { step: async (n) => (n < 3 ? [{}] : null) })
+  assert.equal(await openWorld(fake.engine, course, {}), null)
+  assert.equal(fake.handles.length, 1)
+  assert.deepEqual(leaked(fake), [])
+})
+
+test('openWorld frees the graph when a build step throws', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const fake = fakeEngine(t, {
+    step: async (n) => {
+      if (n === 3) throw new Error('step failed')
+      return [{}]
+    },
+  })
+  assert.equal(await openWorld(fake.engine, course, {}), null)
+  assert.equal(fake.handles.length, 1)
+  assert.deepEqual(leaked(fake), [])
+  assert.equal(warn.mock.callCount(), 1)
+})
+
+for (const [name, read] of [
+  ['throws', async () => Promise.reject(new Error('read failed'))],
+  ['returns null', async () => null],
+]) {
+  test(`openWorld frees the pack and warns when its course read ${name}`, async (t) => {
+    const warn = t.mock.method(console, 'warn', () => {})
+    const fake = fakeEngine(t, { read })
+    const world = await openWorld(fake.engine, course, found('rising-wolf'))
+    assert.equal(world.source, 'built')
+    assert.deepEqual(
+      fake.handles.map((db) => db.kind),
+      ['pack', 'built'],
+    )
+    assert.deepEqual(leaked(fake, world), [])
+    assert.deepEqual(fake.freed, [fake.handles[0]])
+    assert.equal(warn.mock.callCount(), 1)
+  })
+}
+
+// A world whose open the test settles, recording whether it was freed.
+function pending(name) {
+  let settle
+  const world = { name, freed: 0, free: async () => void world.freed++ }
+  const opened = new Promise((resolve) => (settle = () => resolve(world)))
+  return { world, opened, settle }
+}
+
+test('worldSlot frees an open that settles after free()', async () => {
+  const slot = worldSlot()
+  const a = pending('a')
+  const opening = slot.open('a', () => a.opened)
+  await slot.free()
+  a.settle()
+  assert.equal(await opening, null)
+  assert.equal(a.world.freed, 1)
+  assert.equal(slot.current, null)
+})
+
+test('worldSlot keeps the later open when an earlier one settles last', async () => {
+  const slot = worldSlot()
+  const a = pending('a')
+  const b = pending('b')
+  const openingA = slot.open('a', () => a.opened)
+  const openingB = slot.open('b', () => b.opened)
+  b.settle()
+  assert.equal(await openingB, b.world)
+  a.settle()
+  assert.equal(await openingA, null)
+  assert.equal(a.world.freed, 1)
+  assert.equal(b.world.freed, 0)
+  assert.equal(slot.current, b.world)
+})
+
+test('worldSlot warns when a world fails to free', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const slot = worldSlot()
+  const world = { free: async () => Promise.reject(new Error('free failed')) }
+  await slot.open('a', async () => world)
+  await slot.free()
+  assert.equal(slot.current, null)
+  assert.equal(warn.mock.callCount(), 1)
 })
