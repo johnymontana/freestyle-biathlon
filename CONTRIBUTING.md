@@ -40,7 +40,7 @@ Try the affected feature on the relevant courses. A short regression pass covers
 
 ## Course lint
 
-`tests/course-lint.test.js` builds a graph of every course from [lattice.js](src/relate/lattice.js) and runs six rules from `src/relate/statements/course.js` over it:
+`tests/course-lint.test.js` builds a graph of every course from [lattice.js](src/relate/lattice.js) and runs six rules from `src/relate/statements/course-lint.js` over it:
 
 - `gate-reach`: each gate can be reached from the gate before it on the same line.
 - `start-finish`: the centre lane at the start reaches the centre lane at the finish.

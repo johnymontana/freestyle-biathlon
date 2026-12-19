@@ -2,7 +2,7 @@
 import { landingWindow } from '../../src/freestyle.js'
 import { stationAt } from '../../src/relate/lattice.js'
 import { STEP } from '../../src/terrain.js'
-import * as course from '../../src/relate/statements/course.js'
+import { rules } from '../../src/relate/statements/course-lint.js'
 import { rows } from './engine.mjs'
 
 // Where each jump can touch down: landingWindow at the grade of the take-off cell.
@@ -18,14 +18,8 @@ export function landings(lattice) {
 
 // Returns every offence as { course, run, rule, position }.
 export function lintCourse(db, lattice) {
-  return [
-    ...rows(db, course.lintGateReach, { step: STEP }),
-    ...rows(db, course.lintStartFinish),
-    ...rows(db, course.lintForkPassable, { step: STEP }),
-    ...rows(db, course.lintGemTree),
-    ...rows(db, course.lintJumpIce, { landings: landings(lattice) }),
-    ...rows(db, course.lintGateTree),
-  ]
+  const params = { step: STEP, landings: landings(lattice) }
+  return rules.flatMap((rule) => rows(db, rule, params))
 }
 
 export const describe = (v) => `${v.course} (run ${v.run}) ${v.rule}: ${v.position}`
