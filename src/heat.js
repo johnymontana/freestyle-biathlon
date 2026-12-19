@@ -12,9 +12,25 @@ const margin = 2
 export const laneGap = 2.5
 // Start and range lanes stay within this many metres of the centre line.
 export const laneSpan = 9
-// Two riders closer than along metres on the course and across metres apart are eased apart at
-// ease m/s (rules 2). Start values.
-export const body = { along: 2, across: 1.2, ease: 12 }
+// Rider contact (#145, ADR 0030, rules 2). Start values, tuned with pnpm relate:quality.
+// Two riders on the same snow within along + reach metres on the course and across metres apart
+// are in contact: they are eased apart across the piste at up to ease m/s each, and on first touch their
+// closing speed across is reversed with restitution bounce and costs each jolt balance per m/s.
+// A rider still within core metres across of the rider ahead has no room beside, and is held
+// along metres behind it at no more than its speed; reach keeps a held rider in contact, so it is
+// still eased aside. A bump hands a balance fall to the other
+// rider for credit seconds. A touch closing slower than brush m/s is a brush: no bump, no balance.
+export const contact = {
+  along: 1.8,
+  reach: 0.3,
+  across: 0.9,
+  core: 0.6,
+  ease: 12,
+  bounce: 0.6,
+  jolt: 0.02,
+  credit: 1,
+  brush: 0.5,
+}
 export const pursuitCap = 30
 export const intervalGap = 15
 
@@ -122,6 +138,9 @@ export class Heat {
     this.player = this.riders.find((r) => r.drive === human) ?? null
     this.start = start
     this.grid(seed)
+    // Pairs in contact last tick, keyed by index pair, so a bump is logged once per touch.
+    this.touching = new Set()
+    if (Number(rules) >= 2) this.shareCrystals()
   }
   // Sets each rider's lane and start delay. A delayed rider's Race stays in count until then.
   grid(seed) {
@@ -161,6 +180,11 @@ export class Heat {
     this.log(rider, kind, msg, {
       sound,
       ...(kind === 'fall' && { cause: race.down.cause }),
+      // A balance fall soon after a bump names the other rider as its actor (ADR 0030).
+      ...(kind === 'fall' &&
+        race.down.cause === 'balance' &&
+        rider.bumped &&
+        this.clock - rider.bumped.t <= contact.credit && { actor: rider.bumped.by }),
       ...(kind === 'fork' && race.wipeouts && { branch: race.line.type }),
     })
     if (rider === this.player) this.notify(msg, sound, kind)
@@ -193,6 +217,7 @@ export class Heat {
       r.hitsAt = r.race.hits
     }
     this.input = { keys, steer }
+    this.dt = dt
     for (const r of this.riders) r.drive(r, this, dt)
     for (const r of this.riders) {
       const { race } = r
@@ -203,42 +228,101 @@ export class Heat {
       if (race.phase === 'done') r.finishedAt ??= this.clock
       while ((r.splits.length + 1) * splitEvery <= race.d) this.split(r, (r.splits.length + 1) * splitEvery)
     }
-    if (Number(this.rules) >= 2) this.separate(dt)
+    if (Number(this.rules) >= 2) this.contact()
     this.passes()
     if (this.done) for (const mark of this.marks.values()) rank(mark)
   }
-  // Riders are bodies (#149): under rules 2 two riders level on the snow cannot share a line, so
-  // each is eased apart across the piste. This is what merges the field back after the start
-  // and the range without overlap; contact and knockdowns are #147's.
-  separate(dt) {
-    // A downed rider slides on the snow and is left alone.
-    const on = this.riders.filter(
-      (r) => r.race.phase === 'ski' && !r.race.air && !r.race.line && !r.race.down,
-    )
-    // Each rider moves at most body.ease * dt a tick, however many neighbours push it.
+  // One crystal set per heat (#145): every rider's Race draws the same crystals from the heat
+  // seed, so the k-th crystal of each shares one claim, and the first rider to collect it takes it.
+  shareCrystals() {
+    const gems = (r) => r.race.items.filter((i) => i.kind === 'gem')
+    const claims = gems(this.riders[0]).map(() => ({ by: null }))
+    for (const r of this.riders) gems(r).forEach((g, k) => (g.claim = claims[k]))
+  }
+  // The contact step (#145, ADR 0030): after every rider's Race.update, riders on the same snow
+  // cannot overlap. Riders level on the snow are eased apart across it; a touch is a bump that
+  // reverses their closing speed and costs balance; a rider with no room beside the rider ahead is
+  // held behind it. Airborne riders pass over, and riders on different fork lines never meet.
+  contact() {
+    const c = contact
+    const dt = this.dt
+    const on = this.riders
+      .map((r, i) => ({ r, i, race: r.race }))
+      .filter(({ race }) => race.phase === 'ski' && !race.air)
+    const key = (race) => (race.line ? race.line.i : -1)
+    const touching = new Set()
+    // Each rider moves at most c.ease * dt a tick, however many neighbours push it. A downed rider
+    // slides on and is not pushed; the other rider moves round it.
     const moved = new Map()
     const shift = (race, by) => {
-      const room = body.ease * dt - (moved.get(race) ?? 0)
+      if (race.down) return 0
+      const room = c.ease * dt - (moved.get(race) ?? 0)
       const step = Math.sign(by) * Math.min(Math.abs(by), Math.max(0, room))
       moved.set(race, (moved.get(race) ?? 0) + Math.abs(step))
       race.x = clamp(race.x + step, -10, 10)
+      return step
     }
-    for (let i = 0; i < on.length; i++)
-      for (let j = i + 1; j < on.length; j++) {
-        const a = on[i].race
-        const b = on[j].race
-        if (Math.abs(a.d - b.d) >= body.along) continue
-        const gap = b.x - a.x
-        const overlap = body.across - Math.abs(gap)
-        if (overlap <= 0) continue
+    for (let p = 0; p < on.length; p++)
+      for (let q = p + 1; q < on.length; q++) {
+        const A = on[p]
+        const B = on[q]
+        const a = A.race
+        const b = B.race
+        if (key(a) !== key(b) || Math.abs(a.d - b.d) >= c.along + c.reach) continue
+        const gap = b.lateral - a.lateral
+        if (Math.abs(gap) >= c.across) continue
         // Level riders split with the earlier rider in the field to the left, so it is repeatable.
         const side = gap >= 0 ? 1 : -1
-        shift(a, (-side * overlap) / 2)
-        shift(b, (side * overlap) / 2)
+        const id = A.i * this.riders.length + B.i
+        touching.add(id)
+        if (!this.touching.has(id)) this.bump(A.r, B.r, side)
+        const overlap = c.across - Math.abs(gap)
+        const share = a.down || b.down ? 1 : 0.5
+        shift(a, -side * overlap * share)
+        shift(b, side * overlap * share)
         // Neither keeps closing on the other.
         if (side * a.v > 0) a.v = 0
         if (side * b.v < 0) b.v = 0
       }
+    this.touching = touching
+    // No room beside: hold the rider behind, a hair past c.along so rounding never leaves it
+    // inside. Leaders first, so a queue settles; a hold can reorder riders, so sort again.
+    for (let pass = 0; pass < 3; pass++) {
+      const queue = on.toSorted((p, q) => q.race.d - p.race.d || p.i - q.i)
+      let held = false
+      for (let p = 0; p < queue.length; p++)
+        for (let q = p + 1; q < queue.length; q++) {
+          const lead = queue[p].race
+          const back = queue[q].race
+          if (key(lead) !== key(back) || lead.d - back.d >= c.along) continue
+          if (Math.abs(back.lateral - lead.lateral) >= c.core) continue
+          back.d = lead.d - c.along - 1e-6
+          back.speed = Math.min(back.speed, lead.speed)
+          held = true
+        }
+      if (!held) break
+    }
+  }
+  // A first touch between two riders (#145): their closing speed across is reversed with
+  // c.bounce and costs each balance in proportion. side is +1 when b is to a's right.
+  bump(A, B, side) {
+    const c = contact
+    const a = A.race
+    const b = B.race
+    const closing = Math.max(0, side * (a.v - b.v))
+    if (closing < c.brush) return
+    const kick = (closing * (1 + c.bounce)) / 2
+    a.v -= side * kick
+    b.v += side * kick
+    for (const [r, other] of [
+      [A, B],
+      [B, A],
+    ])
+      if (!r.race.down) {
+        r.race.balance = Math.max(0, r.race.balance - c.jolt * closing)
+        r.bumped = { by: other.id, t: this.clock }
+      }
+    this.log(A, 'bump', A.name + ' bumped ' + B.name, { other: B.id, closing })
   }
   // A shot at a range (#149): hit tells whether a target fell, range which range (0 or 1).
   // Logged under rules 2 only, so rules 1 golden heats keep their event counts.

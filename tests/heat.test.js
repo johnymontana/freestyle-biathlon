@@ -7,7 +7,7 @@ import { Heat, human } from '../src/heat.js'
 import { randomFrom } from '../src/botany.js'
 import { baseline } from '../src/rivals/policy.js'
 import { grid } from './grid.js'
-import { lanes, laneGap, laneSpan, parTimes, pursuitCap, pursuitDelays } from '../src/heat.js'
+import { contact, lanes, laneGap, laneSpan, parTimes, pursuitCap, pursuitDelays } from '../src/heat.js'
 import { qualityObserver } from '../scripts/relate/race-quality.mjs'
 import { fieldFor, runHeat as runTool, startFor } from '../scripts/relate/heat-runner.mjs'
 
@@ -225,8 +225,9 @@ test('a rules 2 mass start differs from rules 1 only by lanes', () => {
     rangeLane,
     penalty,
     penalties,
+    items,
     ...rest
-  }) => rest
+  }) => ({ ...rest, items: items.map(({ claim, ...item }) => item) })
   for (const [i, r] of one.riders.entries())
     assert.deepEqual(strip(state(r.race)), strip(state(two.riders[i].race)))
   assert.ok(two.riders.every((r) => r.start === 0))
@@ -378,9 +379,9 @@ test('under rules 2 riders level on the snow do not share a line after a range',
       const on = heat.riders.filter((r) => r.race.phase === 'ski' && r.race.next === 1 && !r.race.air)
       for (let i = 0; i < on.length; i++)
         for (let j = i + 1; j < on.length; j++)
-          if (Math.abs(on[i].race.d - on[j].race.d) < 2) {
+          if (Math.abs(on[i].race.d - on[j].race.d) < contact.along) {
             level++
-            if (Math.abs(on[i].race.x - on[j].race.x) < 1) overlap++
+            if (Math.abs(on[i].race.x - on[j].race.x) < contact.core) overlap++
           }
     }
   }
@@ -403,4 +404,137 @@ test('race events carry their own kind beside the sound cue', () => {
 
 test('every rider needs a drive', () => {
   assert.throws(() => new Heat(logan, [{ id: 'you', name: 'You' }]), /no drive/)
+})
+
+// Rider separation and contact (#145).
+
+// Pairs on the same snow, both skiing on the ground, closer than 0.6 m across and 1.8 m along.
+function overlapping(heat) {
+  const on = heat.riders.filter((r) => r.race.phase === 'ski' && !r.race.air)
+  let n = 0
+  for (let i = 0; i < on.length; i++)
+    for (let j = i + 1; j < on.length; j++) {
+      const a = on[i].race
+      const b = on[j].race
+      if ((a.line?.i ?? -1) !== (b.line?.i ?? -1)) continue
+      if (Math.abs(a.d - b.d) < 1.8 && Math.abs(a.lateral - b.lateral) < 0.6) n++
+    }
+  return n
+}
+
+test('under rules 2 no two of eight riders overlap on any tick over 30 seeds; rules 1 riders pass through', () => {
+  let ticks = 0
+  let bad = 0
+  for (let seed = 1; seed <= 30; seed++) {
+    const heat = new Heat(logan, fieldFor(logan.run, seed, 8), { seed, rules: '2' })
+    while (!heat.done && heat.clock < 900) {
+      heat.update(dt, new Set(), 0)
+      ticks++
+      if (overlapping(heat)) bad++
+    }
+    assert.ok(heat.done, `seed ${seed}`)
+  }
+  assert.equal(bad, 0, `${bad} of ${ticks} ticks`)
+  const old = new Heat(logan, fieldFor(logan.run, 1, 8), { seed: 1 })
+  let through = 0
+  while (!old.done) {
+    old.update(dt, new Set(), 0)
+    if (overlapping(old)) through++
+  }
+  assert.ok(through > 100, String(through))
+  assert.equal(old.events.filter((e) => e.kind === 'bump').length, 0)
+})
+
+test('a rules 2 heat with contact gives the same result from the same seed', () => {
+  const once = () => {
+    const heat = run(new Heat(risingWolf, fieldFor(risingWolf.run, 4, 8), { seed: 4, rules: '2' }))
+    return JSON.stringify({ events: heat.events, finish: heat.riders.map((r) => r.finishedAt) })
+  }
+  assert.equal(once(), once())
+})
+
+test('bumps name both riders, push them apart and cost balance', () => {
+  const heat = run(new Heat(logan, fieldFor(logan.run, 2, 8), { seed: 2, rules: '2' }))
+  const bumps = heat.events.filter((e) => e.kind === 'bump')
+  assert.ok(bumps.length > 0)
+  const ids = new Set(heat.riders.map((r) => r.id))
+  for (const e of bumps) {
+    assert.ok(ids.has(e.rider) && ids.has(e.other) && e.rider !== e.other)
+    assert.ok(e.closing >= contact.brush)
+  }
+  // Two riders steered into each other from either side of the centre line.
+  const toward = (x) => (rider) => {
+    rider.input.steer = rider.race.x < x ? 1 : -1
+  }
+  const pair = new Heat(logan, [entry(0, toward(1)), entry(1, toward(-1))], { seed: 1, rules: '2' })
+  const [a, b] = pair.riders
+  while (a.race.phase !== 'ski') pair.update(dt, new Set(), 0)
+  a.race.x = -1.2
+  b.race.x = 1.2
+  while (!pair.events.some((e) => e.kind === 'bump') && pair.clock < 30) pair.update(dt, new Set(), 0)
+  const bump = pair.events.find((e) => e.kind === 'bump')
+  assert.ok(bump, 'the riders bump')
+  assert.ok(a.race.balance < 1 && b.race.balance < 1)
+  // After the bump the riders are moving apart, or at least no longer closing.
+  assert.ok(b.race.v - a.race.v >= 0)
+})
+
+test('a faster rider with no room beside is held behind the rider ahead', () => {
+  // Both riders hold the centre line; the one behind is much faster.
+  const heat = new Heat(logan, field(2, centreLine), { seed: 1, rules: '2' })
+  const [lead, back] = heat.riders
+  while (lead.race.phase !== 'ski') heat.update(dt, new Set(), 0)
+  Object.assign(lead.race, { d: 500, x: 0, speed: 12 })
+  Object.assign(back.race, { d: 490, x: 0, speed: 30 })
+  let held = 0
+  // Walls on both sides: the held rider is pinned to the line, so there is never room beside.
+  for (let i = 0; i < 120; i++) {
+    // The rider behind keeps trying to go faster.
+    back.race.speed = Math.max(back.race.speed, 30)
+    heat.update(dt, new Set(), 0)
+    back.race.x = lead.race.x
+    // An airborne rider passes over the other, so only ticks with both on the snow count.
+    if (lead.race.air || back.race.air) continue
+    assert.ok(back.race.d <= lead.race.d - contact.along + 1e-9, `tick ${i}`)
+    // Once it has caught up it is held to the leader's speed.
+    if (lead.race.d - back.race.d < contact.along + 0.01) held++
+    if (lead.race.d - back.race.d < contact.along + 0.01)
+      assert.ok(back.race.speed <= lead.race.speed + 1e-9, `tick ${i}`)
+  }
+  assert.ok(held > 30, String(held))
+  // Given room, the rider behind is eased aside and goes by.
+  for (let i = 0; i < 600 && back.race.d <= lead.race.d; i++) {
+    back.race.speed = 30
+    heat.update(dt, new Set(), 0)
+  }
+  assert.ok(back.race.d > lead.race.d)
+})
+
+test('a heat shares one crystal set: each crystal is collected at most once', () => {
+  const one = run(new Heat(logan, fieldFor(logan.run, 3, 8), { seed: 3 }))
+  const two = run(new Heat(logan, fieldFor(logan.run, 3, 8), { seed: 3, rules: '2' }))
+  const gems = (heat) => heat.riders.reduce((n, r) => n + r.race.gems, 0)
+  const crystals = two.riders[0].race.items.filter((i) => i.kind === 'gem')
+  assert.ok(gems(two) <= crystals.length)
+  assert.ok(gems(two) > 0)
+  assert.ok(crystals.every((g) => g.claim))
+  // Every rider draws the same crystals, so the k-th of each is the same crystal.
+  for (const r of two.riders)
+    r.race.items
+      .filter((i) => i.kind === 'gem')
+      .forEach((g, k) =>
+        assert.ok(g.claim === crystals[k].claim && g.d === crystals[k].d && g.x === crystals[k].x),
+      )
+  // Rules 1 riders each collect their own.
+  assert.ok(gems(one) > crystals.length)
+})
+
+test('Heat.update for eight riders with contact takes under 0.1 ms on average', () => {
+  const heat = new Heat(risingWolf, field(8), { seed: 6, rules: '2' })
+  let steps = 0
+  const start = performance.now()
+  for (; steps < 900 / dt && !heat.done; steps++) heat.update(dt, new Set(), 0)
+  const average = (performance.now() - start) / steps
+  assert.ok(heat.done)
+  assert.ok(average < 0.1, `${average.toFixed(4)} ms per update`)
 })

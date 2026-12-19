@@ -9,6 +9,8 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { lines, makeCourse } from '../src/geo.js'
 import { Race } from '../src/race.js'
+import { Heat } from '../src/heat.js'
+import { baselineField, entriesFromPersonas } from './relate/heat-runner.mjs'
 import { unpack } from '../src/terrain.js'
 
 const LIMIT = 3
@@ -49,6 +51,18 @@ function calibrate() {
 }
 
 // Each workload repeats enough to take roughly 50–150 ms, which keeps timer noise low.
+// Steps a heat of the eight golden riders under rules 2, with rider contact (#145), to the finish.
+// Returns the mean milliseconds per Heat.update.
+function heat(id) {
+  const h = new Heat(courses[id], entriesFromPersonas(baselineField), { seed: 6, rules: '2' })
+  let steps = 0
+  const start = performance.now()
+  for (; steps < 60000 && !h.done; steps++) h.update(1 / 60, new Set(), 0)
+  if (!h.done) throw new Error(`${id} heat did not finish`)
+  return (performance.now() - start) / steps
+}
+let perUpdate = 0
+
 const repeat = (n, fn) => () => {
   for (let i = 0; i < n; i++) fn()
 }
@@ -57,6 +71,7 @@ const workloads = {
   'build all courses ×8': repeat(8, () => lines.forEach(({ id }) => course(id))),
   'ski Logan Pass ×6': repeat(6, () => race('logan-pass')),
   'ski Rising Wolf ×3': repeat(3, () => race('rising-wolf')),
+  'heat of eight on Rising Wolf, rules 2': () => (perUpdate = heat('rising-wolf')),
 }
 
 function median(fn) {
@@ -103,10 +118,17 @@ const table = [
     (r) => `| ${r.name} | ${r.ms.toFixed(1)} | ${r.factor.toFixed(2)}× | ${r.ok ? 'ok' : 'FAIL'} |`,
   ),
   '',
+  // #145: Heat.update with eight riders and contact stays under 0.1 ms a frame.
+  `Heat.update, eight riders under rules 2: ${perUpdate.toFixed(4)} ms per update (limit 0.1).`,
+  '',
 ]
 console.log(table.join('\n'))
 if (process.env.GITHUB_STEP_SUMMARY)
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### CPU performance\n\n' + table.join('\n'))
+if (perUpdate >= 0.1) {
+  console.error('Heat.update with eight riders takes 0.1 ms or more (#145).')
+  process.exit(1)
+}
 if (failed) {
   console.error(
     `A workload is over ${LIMIT}× its baseline. If the slowdown is intended, run node scripts/perf.mjs --update.`,
