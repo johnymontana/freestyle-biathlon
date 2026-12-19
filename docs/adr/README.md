@@ -6,47 +6,47 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 
 ## Decision index
 
-| ID                  | Area         | Decision                                                                      |
-| ------------------- | ------------ | ----------------------------------------------------------------------------- |
-| [0001](ADR/0001.md) | Distribution | Static web and standalone HTML builds                                         |
-| [0002](ADR/0002.md) | Terrain      | One projected terrain grid for the atlas and race                             |
-| [0003](ADR/0003.md) | Simulation   | Small race steps independent of the display                                   |
-| [0004](ADR/0004.md) | Terrain      | Shared snow field for geometry and ski contact                                |
-| [0005](ADR/0005.md) | Animation    | Skier pose from contact, tricks and impacts                                   |
-| [0006](ADR/0006.md) | Replay       | Record state and reuse the rendered world                                     |
-| [0007](ADR/0007.md) | Wildlife     | Repeatable habitat and randomized encounters                                  |
-| [0008](ADR/0008.md) | Rendering    | A common weather field for light and shadows                                  |
-| [0009](ADR/0009.md) | Audio        | Pre-rendered banks mixed in the browser                                       |
-| [0010](ADR/0010.md) | Terrain      | Select and verify backcountry routes from the DEM                             |
-| [0011](ADR/0011.md) | Simulation   | One distance axis for the main course and forest forks                        |
-| [0012](ADR/0012.md) | Rendering    | Distance-based detail and GPU instancing                                      |
-| [0013](ADR/0013.md) | Rendering    | Regional material maps aligned to the elevation grid                          |
-| [0014](ADR/0014.md) | Simulation   | Projected target hit testing and independent shooting rules                   |
-| [0015](ADR/0015.md) | Simulation   | Stable course IDs, numeric links and personal bests                           |
-| [0016](ADR/0016.md) | Distribution | Publish the static Vite build and cache versioned assets on Vercel            |
-| [0017](ADR/0017.md) | Simulation   | Combine keyboard, analog and gesture input before the race step               |
-| [0018](ADR/0018.md) | Rendering    | Adapt rendering detail within a selected graphics profile                     |
-| [0019](ADR/0019.md) | Distribution | Save complete static releases for installed and offline play                  |
-| [0020](ADR/0020.md) | Animation    | Drive a Blender skier rig from the live pose solver                           |
-| [0021](ADR/0021.md) | Rendering    | Load editable wildlife and forest libraries from Blender                      |
-| [0022](ADR/0022.md) | Rendering    | Layer regional scenery over the shared course grid                            |
-| [0023](ADR/0023.md) | Distribution | Compress the skier with the shared Blender export tools                       |
-| [0024](ADR/0024.md) | Simulation   | Separate flight contact and tour progress from the ski race                   |
-| [0025](ADR/0025.md) | Rendering    | Choose a local illustration when the title opens                              |
-| [0026](ADR/0026.md) | Simulation   | Raise the cruise ceiling and add a hands-off autopilot to the approach hover  |
-| [0027](ADR/0027.md) | Distribution | Adopt Relate in stages behind one gateway                                     |
-| [0028](ADR/0028.md) | Distribution | Ship baked lines and read-only course packs keyed by the lattice hash         |
-| [0029](ADR/0029.md) | Simulation   | Keep rider minds and each heat's events in small relates of their own         |
-| [0030](ADR/0030.md) | Simulation   | Resolve rider interaction in the heat after each rider's race step            |
-| [0031](ADR/0031.md) | Animation    | Keep the cast in a vault and dress every rider from one skier model           |
-| [0032](ADR/0032.md) | Rendering    | Give each graphics profile a rider budget with lower detail levels for rivals |
-| [0033](ADR/0033.md) | Audio        | Place race sounds on riders and let the music follow the race                 |
-| [0034](ADR/0034.md) | Simulation   | Keep progression in one versioned local profile                               |
-| [0035](ADR/0035.md) | Simulation   | Compose competitive heats from one Race per rider                             |
-| [0036](ADR/0036.md) | Simulation   | Race formats, win rules and the rules version                                 |
-| [0037](ADR/0037.md) | Simulation   | Make the racing line count: bends and groomed snow                            |
-| [0038](ADR/0038.md) | Simulation   | Type the forest forks as shortcut, air and safe branches                      |
-| [0039](ADR/0039.md) | Simulation   | Hold riders before their race step and award shared crystals in the heat      |
+| ID | Area | Decision |
+| --- | --- | --- |
+| [0001](ADR/0001.md) | Distribution | Static web and standalone HTML builds |
+| [0002](ADR/0002.md) | Terrain | One projected terrain grid for the atlas and race |
+| [0003](ADR/0003.md) | Simulation | Small race steps independent of the display |
+| [0004](ADR/0004.md) | Terrain | Shared snow field for geometry and ski contact |
+| [0005](ADR/0005.md) | Animation | Skier pose from contact, tricks and impacts |
+| [0006](ADR/0006.md) | Replay | Record state and reuse the rendered world |
+| [0007](ADR/0007.md) | Wildlife | Repeatable habitat and randomized encounters |
+| [0008](ADR/0008.md) | Rendering | A common weather field for light and shadows |
+| [0009](ADR/0009.md) | Audio | Pre-rendered banks mixed in the browser |
+| [0010](ADR/0010.md) | Terrain | Select and verify backcountry routes from the DEM |
+| [0011](ADR/0011.md) | Simulation | One distance axis for the main course and forest forks |
+| [0012](ADR/0012.md) | Rendering | Distance-based detail and GPU instancing |
+| [0013](ADR/0013.md) | Rendering | Regional material maps aligned to the elevation grid |
+| [0014](ADR/0014.md) | Simulation | Projected target hit testing and independent shooting rules |
+| [0015](ADR/0015.md) | Simulation | Stable course IDs, numeric links and personal bests |
+| [0016](ADR/0016.md) | Distribution | Publish the static Vite build and cache versioned assets on Vercel |
+| [0017](ADR/0017.md) | Simulation | Combine keyboard, analog and gesture input before the race step |
+| [0018](ADR/0018.md) | Rendering | Adapt rendering detail within a selected graphics profile |
+| [0019](ADR/0019.md) | Distribution | Save complete static releases for installed and offline play |
+| [0020](ADR/0020.md) | Animation | Drive a Blender skier rig from the live pose solver |
+| [0021](ADR/0021.md) | Rendering | Load editable wildlife and forest libraries from Blender |
+| [0022](ADR/0022.md) | Rendering | Layer regional scenery over the shared course grid |
+| [0023](ADR/0023.md) | Distribution | Compress the skier with the shared Blender export tools |
+| [0024](ADR/0024.md) | Simulation | Separate flight contact and tour progress from the ski race |
+| [0025](ADR/0025.md) | Rendering | Choose a local illustration when the title opens |
+| [0026](ADR/0026.md) | Simulation | Raise the cruise ceiling and add a hands-off autopilot to the approach hover |
+| [0027](ADR/0027.md) | Distribution | Adopt Relate in stages behind one gateway |
+| [0028](ADR/0028.md) | Distribution | Ship baked lines and read-only course packs keyed by the lattice hash |
+| [0029](ADR/0029.md) | Simulation | Keep rider minds and each heat's events in small relates of their own |
+| [0030](ADR/0030.md) | Simulation | Resolve rider interaction in the heat after each rider's race step |
+| [0031](ADR/0031.md) | Animation | Keep the cast in a vault and dress every rider from one skier model |
+| [0032](ADR/0032.md) | Rendering | Give each graphics profile a rider budget with lower detail levels for rivals |
+| [0033](ADR/0033.md) | Audio | Place race sounds on riders and let the music follow the race |
+| [0034](ADR/0034.md) | Simulation | Keep progression in one versioned local profile |
+| [0035](ADR/0035.md) | Simulation | Compose competitive heats from one Race per rider |
+| [0036](ADR/0036.md) | Simulation | Race formats, win rules and the rules version |
+| [0037](ADR/0037.md) | Simulation | Make the racing line count: bends and groomed snow |
+| [0038](ADR/0038.md) | Simulation | Type the forest forks as shortcut, air and safe branches |
+| [0039](ADR/0039.md) | Simulation | Hold riders before their race step and award shared crystals in the heat |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). The initial records document existing implementations and remain proposals pending review. Use current source and tests to establish behavior.
 
@@ -101,15 +101,15 @@ relate query --database docs/adr --snapshot-format markdown --read-only --mode j
 ```markdown
 ---
 type: ADR
-name: 'NNNN'
-title: 'Short decision title'
+name: "NNNN"
+title: "Short decision title"
 status: proposed
 area: terrain
 availability: planned
 governs:
   - src/terrain.js
 DEPENDS_ON:
-  - '[[ADR/0002]]'
+  - "[[ADR/0002]]"
 ---
 
 # ADR NNNN — Short decision title
