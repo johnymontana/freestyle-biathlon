@@ -138,6 +138,9 @@ test('decide returns the next eight stations of the run, the next five steps and
   })
   const { beliefs } = paramsOf(seedSteps(p, options(p)), catalog.loadBeliefs)
   const line = lines.lines.fast
+  // This test checks what decide returns, not how fast: lift the 8 ms race timeout so a loaded
+  // machine cannot fail it. The decide budget has its own test below.
+  mind.handle.setStatementTimeout(0)
   for (const station of [0, 60, 120, lattice.meta.stations - 3]) {
     const got = await decide(engine, mind, { station, run: 13, near: ['r1', 'r5', 'nobody'] })
     const expected = beliefs
