@@ -75,11 +75,11 @@ export function branchTimes(lattice) {
     return { glade: g, piste, fork, gain: piste - fork, loss }
   })
 }
-export function lintBranches(lattice) {
+export const lintBranches = (lattice) => checkBranches(lattice, branchTimes(lattice))
+export function checkBranches(lattice, times) {
   const { id, run } = lattice.meta
   const found = []
   const offence = (rule, position) => found.push({ course: id, run, rule, position })
-  const times = branchTimes(lattice)
   const risky = times.filter((t) => t.glade.type !== 'safe')
   if (risky.length < 2) offence('branch-count', `${risky.length} risky branches`)
   for (const { glade, fork, gain, loss } of times) {

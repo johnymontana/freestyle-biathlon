@@ -597,3 +597,18 @@ test('the groomed corridor stays inside the fork trigger', () => {
   for (const course of courses.filter(isGroomed))
     for (let d = 0; d < course.length; d += 5) assert.ok(Math.abs(corridor(course, d)) < 4.7, course.id)
 })
+
+test('balance returns once a rider is back on a shortcut line, even after a protected fall', () => {
+  const [shortcut] = logan.glades
+  const race = onFork(shortcut, 0)
+  // Protected, off the line long enough to drain to zero: the fall is refused.
+  Object.assign(race, { protect: 1, x: 5.5, balance: 0.001 })
+  race.update(1 / 120, empty, 1)
+  assert.equal(race.balance, 0)
+  assert.equal(race.down, null)
+  // Back on the line before the protection ends: no fall when it does.
+  race.x = 0
+  advance(race, 1.2)
+  assert.equal(race.down, null)
+  assert.ok(race.balance > 0.2)
+})

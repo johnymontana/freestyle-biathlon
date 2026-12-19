@@ -1,6 +1,6 @@
 import { courseFeatures } from './freestyle.js'
 import { clamp, STEP } from './terrain.js'
-import { steadySpeed, lineSpeed, lineLength, branchSpeed, branchLength } from './speed.js'
+import { steadySpeed, lineSpeed, lineLength, branchSpeed, branchLength, branchOf } from './speed.js'
 import { species } from './wildlife.js'
 
 // A course as a graph: cells every STEP metres along the line at fixed lateral
@@ -104,7 +104,11 @@ export function courseLattice(course) {
       : steadySpeed(a.grade) + (piste ? lineSpeed(course, b.d, b.x) : 0)
     const v = clamp(cruise, 8, 40) * (1 - 0.35 * clamp(b.powder * 2, 0, 1))
     const time = dist / v + (0.12 * Math.abs(across)) / 2.5
-    const risk = clamp(0.5 * b.ice + 0.3 * b.moguls + b.well + hazard[b.id], 0, 3)
+    // Off a shortcut's narrow line the rider loses balance (#151): a risk, as a tree is.
+    const gb = b.line >= 0 ? glades[b.line] : null
+    const narrow = gb ? branchOf(gb.type).narrow : Infinity
+    const offLine = gb && Math.abs(b.x - gb.offset(b.d)) > narrow ? 1 : 0
+    const risk = clamp(0.5 * b.ice + 0.3 * b.moguls + b.well + hazard[b.id] + offLine, 0, 3)
     const show = time * clamp(1 - 0.45 * reward[b.id], 0.1, 1) * (1 + risk)
     edges.push([a.id, b.id, r3(time), r3(time * (1 + 3 * risk)), r3(show), r3(risk)])
   }

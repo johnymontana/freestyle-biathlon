@@ -10,7 +10,8 @@ export function validateCourses(courses) {
       throw new Error('Invalid or duplicate run number: ' + run)
     if (
       branches !== undefined &&
-      (!Array.isArray(branches) || branches.some((b) => !branchTypes.includes(b)))
+      // One type per leg's fork: three forks a course (#151).
+      (!Array.isArray(branches) || branches.length !== 3 || branches.some((b) => !branchTypes.includes(b)))
     )
       throw new Error('Invalid fork branches on ' + id)
     ids.add(id)

@@ -16,7 +16,7 @@ import {
   surfaceSpeed,
   scrape,
   lineLength,
-  branch,
+  branchOf,
   branchLength,
 } from './speed.js'
 import { clamp } from './geo.js'
@@ -154,7 +154,7 @@ export class Race {
     this.down = {
       cause,
       t: 0,
-      ...(this.line && branch[this.line.type].recovery && { recovery: branch[this.line.type].recovery }),
+      ...(this.line && branchOf(this.line.type).recovery && { recovery: branchOf(this.line.type).recovery }),
     }
     this.falls++
     this.approach = this.ramp = this.lipTrick = null
@@ -411,11 +411,12 @@ export class Race {
     if (this.wipeouts) {
       this.protect = Math.max(0, this.protect - dt)
       // Off a shortcut's narrow line the rider fights for balance (#151).
-      const b = this.line && !this.air && !this.down ? branch[this.line.type] : null
+      const b = this.line && !this.air && !this.down ? branchOf(this.line.type) : null
       const off = b ? Math.abs(this.x) - b.narrow : 0
       if (off > 0) this.balance = Math.max(0, this.balance - b.drain * off * dt)
       if (this.balance <= 0) this.fall('balance')
-      else if (off <= 0) this.balance = Math.min(1, this.balance + wipeout.balanceRate * dt)
+      // Back on the line balance returns, even when the fall above was refused (protected).
+      if (off <= 0) this.balance = Math.min(1, this.balance + wipeout.balanceRate * dt)
       if (this.down) {
         this.updateDown(dt, keys)
         keys = new Set()
@@ -441,7 +442,7 @@ export class Race {
     const p = this.course.at(this.d)
     this.grade = this.line ? this.line.grade(this.d) : p.grade
     // Under rules 2 only shortcut and air branches keep the fork bonus (#151).
-    const fork = this.line !== null && (!this.wipeouts || branch[this.line.type].bonus)
+    const fork = this.line !== null && (!this.wipeouts || branchOf(this.line.type).bonus)
     let base = targetSpeed(this.grade, fork, { tuck, boosting })
     let grip = 1
     if (this.groomed && !this.line) {

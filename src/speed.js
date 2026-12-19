@@ -68,7 +68,7 @@ export const lineSpeed = (course, d, x) => surfaceSpeed(groomed(course, d, x))
 export const lineLength = (course, d, x) => lineStretch(curvature(course, d), x)
 
 // Fork branches (#151, rules 2; ADR 0038). A shortcut is a tighter line through the trees and an
-// air branch flies its big kicker further; both keep the fork speed bonus and cut the distance,
+// air branch takes the fork's big kicker; both keep the fork speed bonus and cut the distance,
 // and a fall in the deep snow there takes recovery seconds to get up. A safe branch is the scenic
 // fork: no bonus, no cut, the usual recovery. narrow is the half width of a shortcut's line: past
 // it balance drains at drain per metre per second. Start values.
@@ -78,7 +78,9 @@ export const branch = {
   air: { length: 0.85, bonus: true, narrow: Infinity, drain: 0, recovery: 4.5 },
   safe: { length: 1, bonus: false, narrow: Infinity, drain: 0, recovery: null },
 }
-export const branchLength = (type) => branch[type]?.length ?? 1
+// A fork with no known type rides as safe.
+export const branchOf = (type) => branch[type] ?? branch.safe
+export const branchLength = (type) => branchOf(type).length
 // Speed on a fork under rules 2: the bonus only where the branch keeps it.
 export const branchSpeed = (grade, type) => steadySpeed(grade) + (branch[type]?.bonus ? forkBonus : 0)
 
