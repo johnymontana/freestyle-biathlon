@@ -19,14 +19,17 @@ async function hashOf(lattice) {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-// The gunzipped pack for a course, or null when there is none or it fails to load.
+// The pack bytes for a course, gunzipped unless the server already did it, or null when
+// there is none or it fails to load.
 async function fetchPack(course, found) {
   const load = found['../assets/packs/' + course.id + '.rl.gz']
   if (!load) return null
   try {
     const response = await fetch(await load())
     if (!response.ok) return null
-    const body = response.body.pipeThrough(new DecompressionStream('gzip'))
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes
+    const body = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
     return new Uint8Array(await new Response(body).arrayBuffer())
   } catch (error) {
     console.warn('Course pack unavailable', error)
@@ -36,7 +39,12 @@ async function fetchPack(course, found) {
 
 // The pack's handle when its :Course matches the lattice; otherwise frees it and returns null.
 async function openPack(engine, bytes, lattice, hash) {
-  const handle = engine.openBundle(bytes)
+  let handle
+  try {
+    handle = engine.openBundle(bytes)
+  } catch (error) {
+    console.warn('Course pack unreadable', error)
+  }
   if (!handle) return null
   // Loading work runs in a transaction, which lifts the race timeout: the first read is cold.
   const [course] = (await engine.transaction(handle, (tx) => tx.call(catalog.readCourse))) ?? []
