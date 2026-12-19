@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
-import { isWasmTrap, loadEngine, rows } from '../scripts/relate/engine.mjs'
+import { isWasmTrap, loadEngine } from '../scripts/relate/engine.mjs'
 import { makeCourse } from '../src/geo.js'
 import { courseLattice } from '../src/lattice.js'
+import { count } from './count.js'
 import { grid } from './grid.js'
 
 globalThis.__RELATE__ = false
@@ -19,7 +20,6 @@ const packs = new URL('../src/assets/packs/', import.meta.url)
 const found = (id, file = id) => ({
   ['../assets/packs/' + id + '.rl.gz']: async () => new URL(file + '.rl.gz', packs).href,
 })
-const count = (db, text) => Object.values(rows(db, { name: 'count', text })[0])[0]
 const counts = (db) =>
   ['MATCH (n) RETURN count(n)', 'MATCH ()-[r]->() RETURN count(r)'].map((q) => count(db, q))
 
