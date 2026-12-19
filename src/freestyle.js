@@ -21,7 +21,8 @@ const ease = (t) => {
   return t * t * (3 - 2 * t)
 }
 
-export function glades(ranges, length, seed) {
+// branches: the authored type of each leg's fork (#151); a fork without one is safe.
+export function glades(ranges, length, seed, branches = []) {
   const stops = [0, ...ranges, length]
   return ['Spruce Hollow', 'Silver Chute', 'Pine Needle'].map((name, i) => {
     const start = stops[i],
@@ -38,7 +39,7 @@ export function glades(ranges, length, seed) {
         back = ease((1 - t) / 0.34)
       return side * back * (7 + out * (21 + 3 * i + 3.6 * Math.sin(t * Math.PI * 4 + i)))
     }
-    return { i, name, side, start, span, at, enter, exit, offset }
+    return { i, name, side, start, span, at, enter, exit, offset, type: branches[i] ?? 'safe' }
   })
 }
 

@@ -1,6 +1,6 @@
 import { courseFeatures } from './freestyle.js'
 import { clamp, STEP } from './terrain.js'
-import { steadySpeed, lineSpeed, lineLength } from './speed.js'
+import { steadySpeed, lineSpeed, lineLength, branchSpeed, branchLength } from './speed.js'
 import { species } from './wildlife.js'
 
 // A course as a graph: cells every STEP metres along the line at fixed lateral
@@ -93,10 +93,17 @@ export function courseLattice(course) {
     if (!a || !b) return
     // On the main piste the racing line counts (#150, ADR 0037): groomed snow and the inside of bends.
     const piste = a.line < 0 && b.line < 0
-    const dist = Math.hypot(b.d - a.d, b.x - a.x) * (piste ? lineLength(course, a.d, a.x) : 1)
-    const grade = clamp(steadySpeed(a.grade) + (piste ? lineSpeed(course, b.d, b.x) : 0), 8, 40)
-    const v = grade * (1 - 0.35 * clamp(b.powder * 2, 0, 1))
-    const time = dist / v + (0.12 * Math.abs(b.x - a.x)) / 2.5
+    // Along a fork the rider's x is measured from the fork's own line, as in Race (ADR 0011), and
+    // its branch sets the speed and the distance (#151).
+    const g = a.line >= 0 && a.line === b.line ? glades[a.line] : null
+    const across = g ? b.x - g.offset(b.d) - (a.x - g.offset(a.d)) : b.x - a.x
+    const length = piste ? lineLength(course, a.d, a.x) : g ? branchLength(g.type) : 1
+    const dist = Math.hypot(b.d - a.d, across) * length
+    const cruise = g
+      ? branchSpeed(a.grade, g.type)
+      : steadySpeed(a.grade) + (piste ? lineSpeed(course, b.d, b.x) : 0)
+    const v = clamp(cruise, 8, 40) * (1 - 0.35 * clamp(b.powder * 2, 0, 1))
+    const time = dist / v + (0.12 * Math.abs(across)) / 2.5
     const risk = clamp(0.5 * b.ice + 0.3 * b.moguls + b.well + hazard[b.id], 0, 3)
     const show = time * clamp(1 - 0.45 * reward[b.id], 0.1, 1) * (1 + risk)
     edges.push([a.id, b.id, r3(time), r3(time * (1 + 3 * risk)), r3(show), r3(risk)])
@@ -136,7 +143,14 @@ export function courseLattice(course) {
       ranges: course.ranges,
       stations,
     },
-    glades: glades.map((g) => ({ i: g.i, name: g.name, side: g.side, enter: r3(g.enter), exit: r3(g.exit) })),
+    glades: glades.map((g) => ({
+      i: g.i,
+      name: g.name,
+      side: g.side,
+      type: g.type,
+      enter: r3(g.enter),
+      exit: r3(g.exit),
+    })),
     cells,
     edges,
     features,

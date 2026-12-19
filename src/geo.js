@@ -26,6 +26,8 @@ export const originalLines = [
     run: 1,
     region: 'divide',
     west: true,
+    // Fork types per leg (#151, ADR 0038).
+    branches: ['shortcut', 'air', 'safe'],
     name: 'Logan Pass',
     level: 'Open',
     desc: 'From Hidden Lake Overlook through alpine meadows to the pass on the Continental Divide.',
@@ -46,6 +48,8 @@ export const originalLines = [
     run: 2,
     region: 'divide',
     west: true,
+    // Fork types per leg (#151, ADR 0038).
+    branches: ['shortcut', 'safe', 'shortcut'],
     name: 'Hidden Lake',
     level: 'Steep',
     desc: 'Skirt the south face of Clements Mountain and drop through the trees to the lakeshore.',
@@ -67,6 +71,8 @@ export const originalLines = [
     run: 3,
     region: 'divide',
     west: false,
+    // Fork types per leg (#151, ADR 0038).
+    branches: ['air', 'shortcut', 'safe'],
     name: 'Reynolds Creek',
     level: 'Expert',
     desc: 'Follow the fall line east from Logan Pass into the Reynolds Creek valley below Piegan Mountain.',
@@ -90,6 +96,8 @@ export const originalLines = [
     run: 4,
     region: 'many',
     west: false,
+    // Fork types per leg (#151, ADR 0038).
+    branches: ['shortcut', 'safe', 'air'],
     name: 'Many Glacier',
     desc: 'Sweep south below Mount Altyn toward Swiftcurrent Lake, with Grinnell Point on your right.',
     level: 'Expert',
@@ -114,6 +122,8 @@ export const originalLines = [
     run: 5,
     region: 'two',
     west: false,
+    // Fork types per leg (#151, ADR 0038).
+    branches: ['safe', 'air', 'shortcut'],
     name: 'Two Medicine',
     desc: 'Descend the southwest shoulder of Rising Wolf Mountain, turning east down the Two Medicine valley.',
     level: 'Steep',
@@ -138,6 +148,8 @@ export const originalLines = [
     run: 6,
     region: 'bowman',
     west: true,
+    // Fork types per leg (#151, ADR 0038).
+    branches: ['air', 'safe', 'shortcut'],
     name: 'Bowman Lake',
     desc: 'A long forest run in the North Fork, facing the water and the Livingston Range.',
     level: 'Open',
@@ -162,6 +174,8 @@ export const originalLines = [
     run: 7,
     region: 'mcdonald',
     west: true,
+    // Fork types per leg (#151, ADR 0038).
+    branches: ['shortcut', 'air', 'safe'],
     name: 'Lake McDonald',
     desc: 'Carve west from the wooded slopes south of Mount Brown toward Lake McDonald.',
     level: 'Steep',
@@ -236,13 +250,13 @@ export function makeCourse(grid, id) {
   const spec = lines.find((line) => (typeof id === 'number' ? line.run === id + 1 : line.id === id))
   if (!spec) throw new Error('Unknown course: ' + id)
   const seed = spec.run - 1
-  const course = { ...spec, seed, ...courseProfile(grid, spec.points, seed) }
+  const course = { ...spec, seed, ...courseProfile(grid, spec.points, seed, spec.branches) }
   if (spec.difficulty) course.snow = snowpack(course)
   return course
 }
 
 // The offline survey checks candidate geometry without registering a playable course.
-export function courseProfile(grid, points, seed) {
+export function courseProfile(grid, points, seed, branches) {
   const raw = smoothLine(points.map((p) => project(...p)))
   const { length, pts, start, finish } = samplePath(grid, raw)
   // Smooth the local grade so 10 m raster cells do not shake the chase camera.
@@ -292,7 +306,7 @@ export function courseProfile(grid, points, seed) {
     }
     return stop
   })
-  const woods = glades(ranges, length, seed)
+  const woods = glades(ranges, length, seed, branches)
   // Sample the side route separately. Ease the difference to zero where it
   // merges with the groomed track. This leaves a level deck across each ramp.
   for (const g of woods) {

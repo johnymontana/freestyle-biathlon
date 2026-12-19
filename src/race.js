@@ -9,7 +9,16 @@ import {
   flight,
   jumpLanding,
 } from './freestyle.js'
-import { targetSpeed, groomed, isGroomed, surfaceSpeed, scrape, lineLength } from './speed.js'
+import {
+  targetSpeed,
+  groomed,
+  isGroomed,
+  surfaceSpeed,
+  scrape,
+  lineLength,
+  branch,
+  branchLength,
+} from './speed.js'
 import { clamp } from './geo.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
@@ -123,7 +132,9 @@ export class Race {
       // The racing line (#150): groomed snow on runs 1 to 7, and the gates that scrape it.
       this.groomed = isGroomed(course)
       this.scrapes = this.groomed
-        ? this.items.filter((i) => i.kind === 'gate' && !i.line).map((i) => i.d)
+        ? this.items
+            .filter((i) => i.kind === 'gate' && !i.line)
+            .map((i) => ({ d: i.d, x: i.x, width: i.width }))
         : []
       this.surface = { corduroy: 0, chop: 0, scraped: 0 }
     }
@@ -140,7 +151,11 @@ export class Race {
       this.air.wreck ??= cause
       return true
     }
-    this.down = { cause, t: 0 }
+    this.down = {
+      cause,
+      t: 0,
+      ...(this.line && branch[this.line.type].recovery && { recovery: branch[this.line.type].recovery }),
+    }
     this.falls++
     this.approach = this.ramp = this.lipTrick = null
     this.launchReady = this.boosting = false
@@ -164,7 +179,7 @@ export class Race {
     this.speed *= Math.exp(-w.decay * dt)
     this.v *= Math.exp(-6 * dt)
     const reset = d.t >= w.reset && keys.has('Space')
-    if (d.t < w.recovery && !reset) return
+    if (d.t < (d.recovery ?? w.recovery) && !reset) return
     this.down = null
     this.protect = w.protect
     this.speed = Math.max(this.speed, reset ? w.resetSpeed : w.standSpeed)
@@ -395,8 +410,12 @@ export class Race {
     }
     if (this.wipeouts) {
       this.protect = Math.max(0, this.protect - dt)
+      // Off a shortcut's narrow line the rider fights for balance (#151).
+      const b = this.line && !this.air && !this.down ? branch[this.line.type] : null
+      const off = b ? Math.abs(this.x) - b.narrow : 0
+      if (off > 0) this.balance = Math.max(0, this.balance - b.drain * off * dt)
       if (this.balance <= 0) this.fall('balance')
-      this.balance = Math.min(1, this.balance + wipeout.balanceRate * dt)
+      else if (off <= 0) this.balance = Math.min(1, this.balance + wipeout.balanceRate * dt)
       if (this.down) {
         this.updateDown(dt, keys)
         keys = new Set()
@@ -421,11 +440,18 @@ export class Race {
     this.boost = Math.max(0, this.boost - (boosting && !free ? 25 : 0) * dt)
     const p = this.course.at(this.d)
     this.grade = this.line ? this.line.grade(this.d) : p.grade
-    let base = targetSpeed(this.grade, this.line !== null, { tuck, boosting })
+    // Under rules 2 only shortcut and air branches keep the fork bonus (#151).
+    const fork = this.line !== null && (!this.wipeouts || branch[this.line.type].bonus)
+    let base = targetSpeed(this.grade, fork, { tuck, boosting })
     let grip = 1
     if (this.groomed && !this.line) {
       const s = groomed(this.course, this.d, this.x)
-      const scraped = this.scrapes.some((g) => Math.abs(g - this.d) < scrape.reach) ? 1 : 0
+      // The patch is where riders turn through the gate: along the course and across its width.
+      const scraped =
+        !this.air &&
+        this.scrapes.some((g) => Math.abs(g.d - this.d) < scrape.reach && Math.abs(g.x - this.x) < g.width)
+          ? 1
+          : 0
       this.surface = { ...s, scraped }
       base += surfaceSpeed(s)
       grip = 1 - (1 - scrape.grip) * scraped
@@ -531,7 +557,8 @@ export class Race {
     const before = this.speed
     let speed = this.air?.forward ?? (this.contact ? this.speed / Math.hypot(1, this.grade) : this.speed)
     // Rules 2: the inside of a bend is shorter than the outside (#150). Off the forest forks only.
-    if (this.wipeouts && !this.line) speed /= lineLength(this.course, this.d, this.x)
+    if (this.wipeouts)
+      speed /= this.line ? branchLength(this.line.type) : lineLength(this.course, this.d, this.x)
     this.d = Math.min(stop, this.d + speed * dt)
     collide(this, prior, previousX)
     // Rules 2: a strike above treeSpeed is a wipeout; below it the tree still cuts speed to 35%.

@@ -128,6 +128,8 @@ export function simulate(
       place: place.get(id),
       time: finishedAt,
       within30: quality.riders[id].within30,
+      // The fork branches the rider took, in order (#151, rules 2).
+      branches: heat.events.filter((e) => e.rider === id && e.branch).map((e) => e.branch),
       ...Object.fromEntries(riderStats.map((f) => [f, r[f]])),
     })),
     events: heat.events,

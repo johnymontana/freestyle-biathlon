@@ -8,6 +8,8 @@ export const descents = [
     difficulty: 1,
     region: 'divide',
     west: false,
+    // Fork types per leg (#151, ADR 0038).
+    branches: ['shortcut', 'safe', 'air'],
     desc: 'Ride rolling snowfields south of Piegan Mountain into sheltered pockets of powder.',
     trial: 83866,
     points: [
@@ -42,6 +44,8 @@ export const descents = [
     difficulty: 2,
     region: 'bowman',
     west: true,
+    // Fork types per leg (#151, ADR 0038).
+    branches: ['air', 'shortcut', 'safe'],
     desc: 'Thread the firs west of Bowman Lake. Start turns early on the icy traverses.',
     trial: 30146,
     points: [
@@ -76,6 +80,8 @@ export const descents = [
     difficulty: 3,
     region: 'many',
     west: false,
+    // Fork types per leg (#151, ADR 0038).
+    branches: ['shortcut', 'air', 'safe'],
     desc: 'Drop off a wind-scoured shoulder toward Lake Josephine and absorb the mogul fields below.',
     trial: 13279,
     points: [
@@ -109,6 +115,8 @@ export const descents = [
     difficulty: 4,
     region: 'divide',
     west: true,
+    // Fork types per leg (#151, ADR 0038).
+    branches: ['air', 'shortcut', 'safe'],
     desc: 'Dive west below Bishops Cap. Watch for deep wells where the cliffs give way to forest.',
     trial: 28559,
     points: [
@@ -148,6 +156,8 @@ export const descents = [
     difficulty: 5,
     region: 'mcdonald',
     west: true,
+    // Fork types per leg (#151, ADR 0038).
+    branches: ['safe', 'shortcut', 'air'],
     desc: 'Pick a line through tight timber and rolling drifts above Lake McDonald.',
     trial: 26953,
     points: [
@@ -186,6 +196,8 @@ export const descents = [
     difficulty: 6,
     region: 'two',
     west: false,
+    // Fork types per leg (#151, ADR 0038).
+    branches: ['shortcut', 'safe', 'air'],
     desc: 'Descend an exposed face into steep pillows and spruce islands above Two Medicine Lake.',
     trial: 4093,
     points: [

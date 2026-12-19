@@ -33,7 +33,7 @@ export const lineStretch = (k, x) => clamp(1 - k * x, 0.85, 1.15)
 // Runs 1 to 7 are groomed pistes (decision 5 of 2026-12-19): a fast corduroy corridor that wanders
 // across the piste, slower snow beside it and chop well off it. Gates scrape the snow to low grip.
 export const groomedRuns = 7
-export const corduroy = { half: 2.5, bonus: 3, chop: 4, penalty: 5, reach: 4.5, wave: 230 }
+export const corduroy = { half: 2.5, bonus: 3, chop: 4, penalty: 4.5, reach: 4.5, wave: 230 }
 export const isGroomed = (course) => !course.snow && course.run <= groomedRuns
 
 // Where the corduroy runs across the piste at d: a slow wave whose phase and lean come from the
@@ -41,7 +41,8 @@ export const isGroomed = (course) => !course.snow && course.run <= groomedRuns
 export function corridor(course, d) {
   const phase = course.seed * 2.39
   const lean = Math.sin(course.seed * 1.7) * 3
-  return clamp(lean + corduroy.reach * Math.sin(d / corduroy.wave + phase), -6, 6)
+  // Kept inside the fork trigger (|x| 4.7), so the fast line never pulls a rider into the woods.
+  return clamp(lean + corduroy.reach * Math.sin(d / corduroy.wave + phase), -4.2, 4.2)
 }
 
 // Surface at (d, x) on a groomed piste, each part from 0 to 1. Off the groomed runs it is bare.
@@ -65,3 +66,25 @@ export const scrape = { reach: 5, grip: 0.55 }
 // extra speed from the groomed surface, and how much longer the line is than the course.
 export const lineSpeed = (course, d, x) => surfaceSpeed(groomed(course, d, x))
 export const lineLength = (course, d, x) => lineStretch(curvature(course, d), x)
+
+// Fork branches (#151, rules 2; ADR 0038). A shortcut is a tighter line through the trees and an
+// air branch flies its big kicker further; both keep the fork speed bonus and cut the distance,
+// and a fall in the deep snow there takes recovery seconds to get up. A safe branch is the scenic
+// fork: no bonus, no cut, the usual recovery. narrow is the half width of a shortcut's line: past
+// it balance drains at drain per metre per second. Start values.
+export const branchTypes = ['shortcut', 'air', 'safe']
+export const branch = {
+  shortcut: { length: 0.8, bonus: true, narrow: 2.2, drain: 0.5, recovery: 4.5 },
+  air: { length: 0.85, bonus: true, narrow: Infinity, drain: 0, recovery: 4.5 },
+  safe: { length: 1, bonus: false, narrow: Infinity, drain: 0, recovery: null },
+}
+export const branchLength = (type) => branch[type]?.length ?? 1
+// Speed on a fork under rules 2: the bonus only where the branch keeps it.
+export const branchSpeed = (grade, type) => steadySpeed(grade) + (branch[type]?.bonus ? forkBonus : 0)
+
+// Seconds a fall costs a rider cruising at v: down for recovery seconds while speed decays at
+// decay per second, then standing at stand m/s and easing back at ease per second.
+export function fallLoss(v, { recovery, decay, stand, ease = 1.75 }) {
+  const slid = (v * (1 - Math.exp(-decay * recovery))) / decay
+  return recovery - slid / v + Math.max(0, v - stand) / (ease * v)
+}

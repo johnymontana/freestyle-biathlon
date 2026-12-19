@@ -350,6 +350,11 @@ test('start delays are robust: no finish, NaN, missing ids and all-delayed field
     heat.riders.map((r) => r.start),
     [0, 0, 5],
   )
+  // A delay passed straight to Heat is still capped.
+  assert.equal(
+    new Heat(logan, field(2), { start: { type: 'pursuit', delays: { r0: 0, r1: 45 } } }).riders[1].start,
+    pursuitCap,
+  )
   // No delays at all is a mass start.
   assert.deepEqual(
     new Heat(logan, field(2), { start: { type: 'pursuit' } }).riders.map((r) => r.start),

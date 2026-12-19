@@ -7,7 +7,7 @@ import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
 import { wipeout } from '../src/race.js'
-import { corridor, isGroomed } from '../src/speed.js'
+import { corridor, isGroomed, branch, curvature, lineLength } from '../src/speed.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
 const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
@@ -472,7 +472,9 @@ function ride(course, lane, rules = '2') {
   const race = new Race(course, () => {}, randomFrom(3), { rules })
   const at = typeof lane === 'function' ? lane : () => lane
   for (let k = 0; race.phase !== 'done' && k < 300000; k++) {
-    const steer = Math.max(-1, Math.min(1, (at(race.d + 6) - race.x) * 0.5))
+    // On a fork the rider keeps to the fork's own line.
+    const want = race.line ? 0 : at(race.d + 6)
+    const steer = Math.max(-1, Math.min(1, (want - race.x) * 0.5))
     race.update(1 / 120, empty, steer)
     if (race.phase === 'range' && !race.cooldown) race.shoot(race.targets.indexOf(false))
   }
@@ -502,14 +504,21 @@ test('the groomed corridor has its own fast side on each of runs 1 to 7', () => 
   assert.ok(means.some((m) => m > 1) && means.some((m) => m < -1), means.map((m) => m.toFixed(1)).join(' '))
 })
 
-test('a scraped gate patch cuts grip, and runs 8 to 13 keep their solo times within 2%', () => {
+// The runs 8 to 13 check is a guard on all of rules 2 at the centre line; the racing line's own
+// effect there was measured at under 0.3% (ADR 0037).
+test('a scraped gate patch cuts grip, and Rising Wolf keeps its rules 1 time within 2%', () => {
   const race = v2(logan)
   const gate = race.scrapes[0]
-  Object.assign(race, { d: gate - 2, v: 0 })
+  Object.assign(race, { d: gate.d - 2, x: gate.x, v: 0 })
   race.update(1 / 120, empty, 1)
   assert.equal(race.surface.scraped, 1)
   const scraped = race.v
-  Object.assign(race, { d: gate + 30, v: 0 })
+  // Only the gate's own width is scraped: the same d well beside the gate keeps its grip.
+  const beside = v2(logan)
+  Object.assign(beside, { d: gate.d - 2, x: gate.x + gate.width + 1.5, v: 0 })
+  beside.update(1 / 120, empty, 1)
+  assert.equal(beside.surface.scraped, 0)
+  Object.assign(race, { d: gate.d + 30, x: gate.x, v: 0 })
   race.update(1 / 120, empty, 1)
   assert.equal(race.surface.scraped, 0)
   assert.ok(scraped < race.v * 0.7)
@@ -517,4 +526,74 @@ test('a scraped gate patch cuts grip, and runs 8 to 13 keep their solo times wit
   assert.ok(!isGroomed(wolf))
   const [before, after] = ['1', '2'].map((rules) => ride(wolf, 0, rules))
   assert.ok(Math.abs(after / before - 1) < 0.02, `${before.toFixed(1)} -> ${after.toFixed(1)}`)
+})
+
+// Fork branches (#151): puts a rules 2 rider on a fork, steady, just past its entry.
+function onFork(glade, x = 0) {
+  const race = v2(logan)
+  Object.assign(race, { line: glade, d: glade.enter + 20, x, v: 0, speed: 20, next: glade.i })
+  return race
+}
+
+test('a shortcut covers ground faster than the same fork ridden as a safe branch', () => {
+  const [shortcut] = logan.glades
+  assert.deepEqual(
+    logan.glades.map((g) => g.type),
+    ['shortcut', 'air', 'safe'],
+  )
+  // The same fork as a safe branch, so only the type differs.
+  const plain = { ...shortcut, type: 'safe' }
+  const gained = (glade) => {
+    const race = onFork(glade)
+    const from = race.d
+    advance(race, 2)
+    return race.d - from
+  }
+  assert.ok(gained(shortcut) > gained(plain) * 1.2, `${gained(shortcut)} against ${gained(plain)}`)
+})
+
+test('off a shortcut line balance drains to a fall with the longer branch recovery', () => {
+  const [shortcut, , safe] = logan.glades
+  const race = onFork(shortcut, 4.5)
+  const hold = (r) => () => Math.max(-1, Math.min(1, (4.5 - r.x) * 2))
+  for (let k = 0; k < 600 && !race.down; k++) race.update(1 / 120, empty, hold(race)())
+  assert.equal(race.down?.cause, 'balance')
+  assert.equal(race.down.recovery, branch.shortcut.recovery)
+  advance(race, wipeout.recovery + 0.1)
+  assert.ok(race.down, 'still down past the piste recovery')
+  advance(race, branch.shortcut.recovery - wipeout.recovery)
+  assert.equal(race.down, null)
+  // The same line on a safe fork costs nothing.
+  const calm = onFork(safe, 4.5)
+  for (let k = 0; k < 600; k++) calm.update(1 / 120, empty, hold(calm)())
+  assert.equal(calm.down, null)
+  assert.equal(calm.balance, 1)
+})
+
+test('the inside of a bend is shorter, as the world path is', () => {
+  // The strongest bend on each groomed course: measure the world path at x = ±5 over 40 m.
+  for (const course of courses.filter(isGroomed)) {
+    let at = 20
+    for (let d = 20; d < course.length - 20; d += 5)
+      if (Math.abs(curvature(course, d)) > Math.abs(curvature(course, at))) at = d
+    const path = (x) => {
+      let sum = 0
+      let prev = null
+      for (let d = at - 20; d <= at + 20; d += 1) {
+        const p = course.at(d)
+        const q = [p.x - p.dz * x, p.z + p.dx * x]
+        if (prev) sum += Math.hypot(q[0] - prev[0], q[1] - prev[1])
+        prev = q
+      }
+      return sum
+    }
+    const inside = curvature(course, at) > 0 ? 5 : -5
+    assert.ok(path(inside) < path(-inside), course.id)
+    assert.ok(lineLength(course, at, inside) < 1 && lineLength(course, at, -inside) > 1, course.id)
+  }
+})
+
+test('the groomed corridor stays inside the fork trigger', () => {
+  for (const course of courses.filter(isGroomed))
+    for (let d = 0; d < course.length; d += 5) assert.ok(Math.abs(corridor(course, d)) < 4.7, course.id)
 })

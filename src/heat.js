@@ -123,7 +123,9 @@ export class Heat {
           : type === 'interval'
             ? i * (this.start.gap ?? intervalGap)
             : 0
-      r.start = Number.isFinite(delay) ? Math.max(0, delay) : 0
+      // A pursuit delay is never longer than pursuitCap.
+      const most = type === 'pursuit' ? pursuitCap : Infinity
+      r.start = Number.isFinite(delay) ? clamp(delay, 0, most) : 0
     })
     // The first rider away starts at zero, so the heat clock and net times agree.
     const first = Math.min(...this.riders.map((r) => r.start))
@@ -140,8 +142,14 @@ export class Heat {
     return this.riders.every((r) => r.race.phase === 'done')
   }
   heard(rider, msg, sound) {
-    // A fall carries its cause (#148).
-    this.log(rider, sound ?? 'score', msg, sound === 'fall' ? { cause: rider.race.down.cause } : undefined)
+    // A fall carries its cause (#148); under rules 2 a fork entry carries its branch type (#151).
+    const extra =
+      sound === 'fall'
+        ? { cause: rider.race.down.cause }
+        : sound === 'fork' && rider.race.wipeouts
+          ? { branch: rider.race.line.type }
+          : undefined
+    this.log(rider, sound ?? 'score', msg, extra)
     if (rider === this.player) this.notify(msg, sound)
   }
   log(rider, kind, msg, extra) {
@@ -186,7 +194,18 @@ export class Heat {
   // each is eased apart across the piste. This is what merges the field back after the start
   // and the range without overlap; contact and knockdowns are #147's.
   separate(dt) {
-    const on = this.riders.filter((r) => r.race.phase === 'ski' && !r.race.air && !r.race.line)
+    // A downed rider slides on the snow and is left alone.
+    const on = this.riders.filter(
+      (r) => r.race.phase === 'ski' && !r.race.air && !r.race.line && !r.race.down,
+    )
+    // Each rider moves at most body.ease * dt a tick, however many neighbours push it.
+    const moved = new Map()
+    const shift = (race, by) => {
+      const room = body.ease * dt - (moved.get(race) ?? 0)
+      const step = Math.sign(by) * Math.min(Math.abs(by), Math.max(0, room))
+      moved.set(race, (moved.get(race) ?? 0) + Math.abs(step))
+      race.x = clamp(race.x + step, -10, 10)
+    }
     for (let i = 0; i < on.length; i++)
       for (let j = i + 1; j < on.length; j++) {
         const a = on[i].race
@@ -195,11 +214,10 @@ export class Heat {
         const gap = b.x - a.x
         const overlap = body.across - Math.abs(gap)
         if (overlap <= 0) continue
-        // Ties break on rider order, so the push is repeatable.
-        const side = gap > 0 || (gap === 0 && i < j) ? 1 : -1
-        const push = Math.min(overlap / 2, body.ease * dt)
-        a.x = clamp(a.x - side * push, -10, 10)
-        b.x = clamp(b.x + side * push, -10, 10)
+        // Level riders split with the earlier rider in the field to the left, so it is repeatable.
+        const side = gap >= 0 ? 1 : -1
+        shift(a, (-side * overlap) / 2)
+        shift(b, (side * overlap) / 2)
         // Neither keeps closing on the other.
         if (side * a.v > 0) a.v = 0
         if (side * b.v < 0) b.v = 0
