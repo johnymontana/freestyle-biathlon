@@ -1,6 +1,6 @@
 // Runs the course lint rules (#35) on a course graph built by buildCourseGraph.
 import { landingWindow } from '../../src/freestyle.js'
-import { STEP } from '../../src/lattice.js'
+import { STEP } from '../../src/terrain.js'
 import * as course from '../../src/relate/statements/course.js'
 import { rows } from './engine.mjs'
 
@@ -10,7 +10,7 @@ export function landings(lattice) {
     .filter((f) => f.kind === 'jump')
     .map((f) => {
       const { grade } = lattice.cells.find((c) => c.line === f.line && c.station === Math.round(f.d / STEP))
-      const [lo, hi] = landingWindow(f, grade, f.line >= 0)
+      const [lo, hi] = landingWindow(f, grade, f.line >= 0, STEP / 2)
       return { line: f.line, d: f.d, lo, hi }
     })
 }

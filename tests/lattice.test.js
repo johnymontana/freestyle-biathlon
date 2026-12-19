@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { lines, makeCourse } from '../src/geo.js'
-import { cellId, courseLattice, latticeHash, STEP } from '../src/lattice.js'
+import { cellId, courseLattice, latticeHash } from '../src/lattice.js'
+import { STEP } from '../src/terrain.js'
 import { grid } from './grid.js'
 
 const started = performance.now()
