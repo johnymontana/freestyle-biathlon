@@ -24,6 +24,7 @@ import wildlifeUrl from './assets/models/wildlife.glb?url'
 import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
 import { targetX } from './race.js'
+import { rivalMarkers } from './rivals/markers.js'
 import { elevation, clamp, mix } from './geo.js'
 
 const vec = (...v) => new T.Vector3(...v)
@@ -1045,8 +1046,22 @@ export class World {
     this.specimen = null
     this.assets = this.detail = this.scene = this.woodland = this.contact = this.raceObjects = null
     this.wildlife = this.player = this.props = this.powder = this.sky = this.race = null
-    this.air = this.flurry = this.fill = this.rim = null
+    this.air = this.flurry = this.fill = this.rim = this.rivals = null
     this.rocks = this.stands = []
+  }
+  // Draws AI riders (heat riders other than the player) beside the player, or none.
+  setRivals(riders) {
+    this.rivals?.dispose()
+    this.rivals = riders.length
+      ? rivalMarkers(this.raceObjects, riders, (g, r) =>
+          locate(
+            g,
+            track(r.course, r.d, r.line),
+            r.x,
+            (r.course.snow?.sample(r.d, r.lateral).height ?? 0) + r.lift,
+          ),
+        )
+      : null
   }
   updateEnvironment(p, d, t, speed = 0, ranging = false, rate = 1, recorded = null, blocked = null) {
     const dt = recorded ? 0 : clamp(t - this.lastTime, 0, 0.12) * rate
@@ -1322,6 +1337,8 @@ export class World {
       )
     }
     ski.visible = !ranging
+    // Rivals reach the replay tape in #56; until then they are hidden in playback.
+    this.rivals?.update(r, !replay)
     const pose = player.pose(r, r.elapsed + (r.phase === 'count' ? 3 - r.count : 3), slopeUp)
     const target = sun.target.position
     target.copy(offset(p, r.x)).addScaledVector(vec(p.dx, 0, p.dz), 9)

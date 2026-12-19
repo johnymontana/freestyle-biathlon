@@ -79,6 +79,8 @@ import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
 import { loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
+import { loadLines } from './relate/lines.js'
+import { armHeat, finishHeat, heatSeed, rivalCount, rivals, startHeat, updateHeat } from './rivals/field.js'
 
 const icons = {
   Settings2,
@@ -142,6 +144,8 @@ refreshIcons()
 const sound = new Sound(),
   keys = new Controls()
 let tape, replay, relate
+// The Quick Run heat when ?rivals=N asks for AI riders; race is then heat.player.race.
+let heat = null
 let world,
   grid,
   race,
@@ -554,7 +558,7 @@ async function loadScene(mode, course) {
   sound.mix('menu')
   sound.play()
   releaseFlight()
-  race = tape = null
+  race = tape = heat = null
   show('watchReplay', false)
   show('hud', false)
   show('pause', false)
@@ -721,15 +725,25 @@ function newSceneStart() {
 
 // Throws signal.reason when menu() or another start aborts `signal` while the terrain loads.
 async function startSki(course, signal) {
-  race = new Race(course, notify)
+  // The heli-ski tour runs alone until the career milestone.
+  const field = tour.active ? 0 : rivalCount(location.search)
+  heat = field ? startHeat(course, field, { seed: heatSeed(), notify }) : null
+  race = heat ? heat.player.race : new Race(course, notify)
   loadRelate().then((engine) => (relate = engine))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
   tape = new ReplayTape(race)
   // Best effort, beside the terrain load and not awaited: the world's open time and source go
   // to the performance monitor's Relate line unless this start is aborted first.
   relateWorlds?.open(course, signal).then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
-  await world.load(race)
+  const [lines] = await Promise.all([heat && loadLines(course), world.load(race)])
   signal.throwIfAborted()
+  if (heat && lines) {
+    armHeat(heat, lines)
+    world.setRivals(rivals(heat))
+  } else if (heat) {
+    console.warn('No baked lines for ' + course.id + '; racing without rivals')
+    heat = null
+  }
   sound.begin()
   set('routeName', race.course.name)
   document
@@ -756,7 +770,7 @@ function menu() {
   releaseFlight()
   if (tour.active) tour.exit()
   paused = false
-  race = tape = null
+  race = tape = heat = null
   show('watchReplay', false)
   resetInput()
   world?.dispose()
@@ -1462,7 +1476,8 @@ function tick(ts) {
     hudDelta += dt
     const n = Math.ceil(dt * 90)
     for (let i = 0; i < n && race.phase !== 'done'; i++) {
-      race.update(dt / n, keys, padTurn || touch.turn)
+      if (heat) updateHeat(heat, dt / n, keys, padTurn || touch.turn)
+      else race.update(dt / n, keys, padTurn || touch.turn)
       tape.record(race, dt / n, world)
     }
     if ($('watchReplay').hidden && tape.duration > 0) show('watchReplay')
@@ -1482,6 +1497,7 @@ function tick(ts) {
       frame++
     }
     if (race.phase === 'done') {
+      if (heat) finishHeat(heat)
       if (tour.active) tour.finish(race)
       results()
     }
