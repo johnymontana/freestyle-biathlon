@@ -1464,7 +1464,7 @@ kbd + kbd {
 }
 #combo {
   position: absolute;
-  left: var(--edge);
+  left: max(var(--edge), var(--safeX));
   top: 25%;
   padding: 14px 26px 15px 16px;
   min-width: 224px;
@@ -1572,7 +1572,7 @@ kbd + kbd {
 }
 @media (max-height: 580px) and (orientation: landscape) {
   #combo {
-    left: var(--edge);
+    left: max(var(--edge), var(--safeX));
     transform: none;
     top: 30%;
   }
@@ -2363,7 +2363,7 @@ kbd + kbd {
    reach pause menus only, not How to play (.tip) or the heli landing (.landing). */
 @media (max-height: 580px) and (orientation: landscape) {
   .panel:has(.result) {
-    width: min(96vw, 860px);
+    width: min(96vw - 2 * var(--safeX), 860px);
     max-height: 96dvh;
     padding: 12px 18px 14px;
     grid-template-columns: repeat(4, 1fr);
