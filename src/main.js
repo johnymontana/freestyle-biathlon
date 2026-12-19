@@ -140,7 +140,7 @@ showTitle()
 refreshIcons()
 const sound = new Sound(),
   keys = new Controls()
-let tape, replay, relate, relateWorld
+let tape, replay, relate, relatePack
 let world,
   grid,
   race,
@@ -705,23 +705,27 @@ const packModule = __RELATE__ ? () => import('./relate/pack.js') : null
 // Opens the course's world graph (#44) on the loading screen, freeing the last course's.
 // The open time and source show on the performance monitor's Relate line.
 async function openRelateWorld(course) {
-  if (relateWorld?.id === course.id) return
-  freeRelateWorld()
-  relate = await loadRelate()
-  if (!relate) return
-  const start = performance.now()
-  const opened = await packModule()
-    .then(({ openWorld }) => openWorld(relate, course))
+  relatePack ??= packModule()
+    .then((pack) => ({ openWorld: pack.openWorld, slot: pack.worldSlot() }))
     .catch((error) => console.warn('Relate world unavailable', error))
+  const pack = await relatePack
+  if (!pack || pack.slot.current?.id === course.id) return
+  let start
+  const opened = await pack.slot.open(course, async () => {
+    relate = await loadRelate()
+    start = performance.now()
+    const world = await pack
+      .openWorld(relate, course)
+      .catch((error) => console.warn('Relate world unavailable', error))
+    return world && { ...world, id: course.id }
+  })
   if (!opened) return
-  relateWorld = { ...opened, id: course.id }
   const line = monitorRoot.querySelector('.frameRelate')
   const note = line.querySelector('span') ?? line.appendChild(document.createElement('span'))
   note.textContent = ` · ${opened.source} in ${Math.round(performance.now() - start)} ms`
 }
 function freeRelateWorld() {
-  relateWorld?.free()
-  relateWorld = null
+  relatePack?.then((pack) => pack?.slot.free())
 }
 
 async function startSki(course) {
