@@ -81,6 +81,39 @@ Contours run every 20 m with an index line every 100 m.
 
 Until the cover, water, glacier and contour issues land (#278, #279, #280, #281), the relief tiles carry an interim version of each so the map loses nothing: water cells in `water.fill` with a `water.shore` pixel at the edge, forest multiplied by `forest.multiply` (smoothed with the heights at the park and district bands), ice mixed toward `ice.fill`, and one-pixel contours at the intervals in the band table above.
 
+### Water
+
+Since #280 the water layer (`src/carto/layers/water.js`) draws streams, lakes and waterfalls as vectors from the park pack, above the ice and below everything else.
+
+| Token              | Value                     | Use                                                                                                         |
+| ------------------ | ------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `lakes.centre`     | `#bcd6e7`                 | Lake fill, a pale frozen centre                                                                             |
+| `lakes.edge`       | `#a8c8dc` (`water.fill`)  | Band of open-water blue inside the shore                                                                    |
+| `lakes.shore`      | `#5d8db0` (`water.shore`) | Shore line                                                                                                  |
+| `lakes.rim`        | `#f7fafb`                 | Snow-white rim outside the shore                                                                            |
+| `lakes.widths`     | per band                  | Inner band, shore and rim in CSS pixels: none, 0.5 and none at the park band up to 4.5, 0.9 and 2 at detail |
+| `streams.colour`   | `#3c78ad`                 | Streams and rivers                                                                                          |
+| `streams.byOrder`  | 0.7 to 3 px               | Width by Strahler order 1 to 8; the Flathead and its forks reach 3 px                                       |
+| `streams.scale`    | 0.85 to 1.15              | Width factor per band, park to detail                                                                       |
+| `streams.minOrder` | 6, 4, 2, 1, 1             | Smallest order shown per band, park to detail; named streams from `streams.named` (6, 3, 1, 1, 1)           |
+| `falls`            | `#2d6390`, 5 px           | Waterfall symbol: a lip with three falling strokes                                                          |
+
+Lakes fill with the even-odd rule, so islands stay land. The park band draws from the pack's 100 m lines, the district band from 25 m and the valley band and closer from the finest (5 m, streams 12 m), which the course and detail bands round once by corner cutting. Waterfalls show from the valley band (rank 3, the six best known) and at the course and detail bands (rank 4); their names sit beside the symbol. Lake, stream and fall names stay with the label engine (#285).
+
+The relief tiles no longer paint raster water inside the park or within 80 m of a vector lake. Outside the park they keep it, because the pack's lakes are the NPS polygons and stop near the boundary: without it the Hungry Horse Reservoir and other lakes outside the park would vanish. `vectorMask` in `src/carto/layers/relief.js` holds the rule on a 40 m grid.
+
+### Ice
+
+Since #281 the ice layer (`src/carto/layers/glaciers.js`) draws the 39 named glaciers from the USGS margins (Fagre and others, 2017).
+
+| Token             | Value                                  | Use                                                                         |
+| ----------------- | -------------------------------------- | --------------------------------------------------------------------------- |
+| `glaciers.fill`   | `#d2e5f2` at 0.85                      | 2015 ice, a pale blue-white the relief shows through                        |
+| `glaciers.edge`   | `#6c9ec4`                              | Fine casing of the 2015 margin, 0.5 px at the park band to 1.1 px at detail |
+| `glaciers.margin` | `#5d8db5`, 0.9 px, dashes 3 and 2.5 px | The 1966 margin, at the valley, course and detail bands                     |
+
+The relief tiles keep the interim ice tint only away from the named glaciers' 1966 and 2015 margins, for perennial snow, without an outline. A probe on a glacier adds its name and its area change from the USGS table to the readout, as in "Grinnell Glacier · 2015 ice" and "Area change 1966 to 2015: 1.02 → 0.56 km² (−44.7%)"; on ground the ice left since 1966 it says "ice lost since 1966". The map says 2015 because the margins are from 2015 and the ice has shrunk since.
+
 ### Sheet
 
 | Token           | Hex         | Use                                          |
@@ -224,14 +257,14 @@ The forest's closed rings narrower than 5 km (1.2 km at the 5 m band) are inhold
 
 `src/carto/layers/divide.js` draws the divides (#283) on every map, under the roads.
 
-| Token                          | Value                                                                          | Use                                                                         |
-| ------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| `divides.continental`          | `#4e4846`, 0.95 of the band's boundary weight, long dash and dot (12, 3, 2, 3) | Continental Divide                                                          |
-| `divides.hudson`               | `#857d78`, 0.65 of the boundary weight, (8, 3, 1.6, 3)                         | Hudson Bay Divide                                                           |
-| `divides.halo`                 | `#fffdf4b3`                                                                    | Halo under both, 2 px wider                                                 |
-| `divides.label`                | `#4e4846`, medium capitals 11 px, tracking 0.32                                | "CONTINENTAL DIVIDE" along the line, park and district bands                |
-| `divides.triple`               | `#4e4846` ring, 7.5 px, district to course bands                               | Triple Divide Peak                                                          |
-| `divides.sea`, `divides.arrow` | water label blue, italic 11 px; `water.shore` arrows                           | Pacific, Hudson Bay and Gulf of Mexico from Triple Divide Peak, valley band |
+| Token                          | Value                                                                                                        | Use                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `divides.continental`          | `#4e4846`, 0.95 of the band's boundary weight, long dash and dot (16, 3, 2.5, 3), longer than any trail dash | Continental Divide                                                          |
+| `divides.hudson`               | `#857d78`, 0.65 of the boundary weight, (8, 3, 1.6, 3)                                                       | Hudson Bay Divide                                                           |
+| `divides.halo`                 | `#fffdf4e0`                                                                                                  | Halo under both, 2 px wider                                                 |
+| `divides.label`                | `#4e4846`, medium capitals 11 px, tracking 0.32                                                              | "CONTINENTAL DIVIDE" along the line, park and district bands                |
+| `divides.triple`               | `#4e4846` ring, 7.5 px, district to course bands                                                             | Triple Divide Peak                                                          |
+| `divides.sea`, `divides.arrow` | water label blue, italic 11 px; `water.shore` arrows                                                         | Pacific, Hudson Bay and Gulf of Mexico from Triple Divide Peak, valley band |
 
 The derived Hudson Bay Divide strays up to 3.3 km from the USGS line on the flat prairie north of 48.86° N ([asset guide](../assets.md)), so the map draws it only south of `HUDSON_LIMIT`, from Triple Divide Peak along the mountain front. The arrows point along the mean bearing of the watershed mask cells 0.8 to 2.4 km from the peak that drain to each sea. The course map and flight chart readout ends with the sea under the point: "Drains to the Pacific · west of the Divide", "Drains to Hudson Bay · east of the Divide" or "Drains to the Gulf of Mexico · east of the Divide", from the 400 m mask, so a point within a cell of the line may read the other side.
 

@@ -9,6 +9,7 @@
 // next coarser cached one meanwhile. The caller injects the canvas factory and
 // the scheduler (src/relief.js), so this file stays free of the browser.
 import { BANDS } from '../bands.js'
+import { boundaryAt, glaciersAt, lakesAt } from '../data.js'
 import { W, H, clamp, elevation, sample, tileAt } from '../../terrain.js'
 import { contour, forest, ice, iceTint, relief as tokens, reliefRGB, rgb, water } from '../style.js'
 
@@ -70,9 +71,59 @@ const cell = (t, x, z) =>
       clamp(Math.floor((x - t.x) / t.step), 0, t.w - 1)
   ]
 
+// Where the vector layers draw water and ice (#280, #281), the tiles leave out
+// their interim raster water and ice tint, so no blocky lake shows under a
+// vector one. On a MASK metre grid: bit 1 keeps raster water, outside the park
+// and away from every vector lake, so lakes beyond the pack's coverage (the
+// Hungry Horse Reservoir) stay; bit 2 keeps the ice tint for perennial snow
+// away from the named glaciers' 2015 and 1966 margins.
+export const MASK = 40
+export function vectorMask(park, w = Math.ceil(W / MASK), h = Math.ceil(H / MASK)) {
+  const cells = new Uint8Array(w * h)
+  // Even-odd scanline fill of a polygon's rings at cell centres, with `pad` cells around.
+  const fill = (rings, value, pad = 0) => {
+    let z0 = Infinity,
+      z1 = -Infinity
+    for (const r of rings) for (const p of r) ((z0 = Math.min(z0, p[1])), (z1 = Math.max(z1, p[1])))
+    const j0 = Math.max(0, Math.floor(z0 / MASK - 0.5)),
+      j1 = Math.min(h - 1, Math.ceil(z1 / MASK))
+    for (let j = j0; j <= j1; j++) {
+      const zc = (j + 0.5) * MASK,
+        xs = []
+      for (const r of rings)
+        for (let q = 1; q < r.length; q++) {
+          const [a, b] = [r[q - 1], r[q]]
+          if (a[1] > zc !== b[1] > zc) xs.push(a[0] + ((zc - a[1]) * (b[0] - a[0])) / (b[1] - a[1]))
+        }
+      xs.sort((a, b) => a - b)
+      for (let q = 0; q + 1 < xs.length; q += 2) {
+        const i0 = Math.max(0, Math.ceil(xs[q] / MASK - 0.5) - pad),
+          i1 = Math.min(w - 1, Math.floor(xs[q + 1] / MASK - 0.5) + pad)
+        for (let jj = Math.max(0, j - pad); jj <= Math.min(h - 1, j + pad); jj++)
+          for (let i = i0; i <= i1; i++) cells[jj * w + i] |= value
+      }
+    }
+  }
+  fill(boundaryAt(park, 25), 1)
+  for (const l of lakesAt(park, 0)) fill(l.rings, 1, 2)
+  for (const g of glaciersAt(park, 0)) {
+    fill(g.rings, 2, 1)
+    fill(g.rings1966, 2, 1)
+  }
+  for (let q = 0; q < cells.length; q++) cells[q] ^= 3
+  return { w, h, cells }
+}
+const keeps = (mask, x, z, bit) => {
+  if (!mask) return true
+  const i = Math.floor(x / MASK),
+    j = Math.floor(z / MASK)
+  return i < 0 || j < 0 || i >= mask.w || j >= mask.h || (mask.cells[j * mask.w + i] & bit) > 0
+}
+
 // Paints tile (i, j) of a level (relief.bands or relief.overview in style.js)
-// into RGBA `data`, yielding every few rows.
-export function* paint(grid, s, i, j, data) {
+// into RGBA `data`, yielding every few rows. `mask` (vectorMask) says where
+// the raster water and ice give way to the vector layers.
+export function* paint(grid, s, i, j, data, mask = null) {
   const m = s.metres,
     base = grid.at(-1)
   // Slopes span at least 20 m so bilinear 10 m cells do not show as facets.
@@ -127,7 +178,7 @@ export function* paint(grid, s, i, j, data) {
       const h = heights[q],
         kind = land[q]
       data[o + 3] = 255
-      if (kind === 3) {
+      if (kind === 3 && keeps(mask, x, z, 1)) {
         const edge = land[q - 1] !== 3 || land[q + 1] !== 3 || land[q - n] !== 3 || land[q + n] !== 3
         data.set(edge ? shore : wet, o)
         continue
@@ -147,7 +198,7 @@ export function* paint(grid, s, i, j, data) {
         g *= 1 + green[1] * f
         b *= 1 + green[2] * f
       }
-      if (kind === 4) {
+      if (kind === 4 && keeps(mask, x, z, 2)) {
         r += (glacier[0] - r) * iceTint
         g += (glacier[1] - g) * iceTint
         b += (glacier[2] - b) * iceTint
@@ -177,7 +228,9 @@ export function* paint(grid, s, i, j, data) {
 // view from cached tiles and calls repaint() once tiles it lacked are ready.
 // canvas(w, h) makes a tile canvas; schedule(run) calls run(remaining) when
 // the page is idle, where remaining() gives the milliseconds left.
-export function reliefPainter(grid, { canvas, schedule, budget = 20 * TILE * TILE }) {
+// park, if given, is the vector pack, whose water and ice replace the raster's.
+export function reliefPainter(grid, { canvas, schedule, budget = 20 * TILE * TILE, park = null }) {
+  const mask = park && vectorMask(park)
   const tiles = new Map(),
     queue = new Map(),
     waiting = new Set()
@@ -192,7 +245,7 @@ export function reliefPainter(grid, { canvas, schedule, budget = 20 * TILE * TIL
       t.image = canvas(TILE, TILE)
       t.c = t.image.getContext('2d')
       t.frame = t.c.createImageData(TILE, TILE)
-      yield* paint(grid, SPECS[b], i, j, t.frame.data)
+      yield* paint(grid, SPECS[b], i, j, t.frame.data, mask)
     })()
     return t
   }

@@ -293,7 +293,8 @@ export function atlasView(park) {
       .map(({ name, x, z }) => ({ name, x, z })),
     boundary: park.boundary.full,
     gazetteer: park.gazetteer,
-    // The decoded pack, for the roads, borders, divides and watershed layers (#282, #283).
+    // The whole pack, for the vector base-map layers: water and ice (#280, #281), roads,
+    // borders, divides and the watershed mask (#282, #283).
     park,
   }
 }

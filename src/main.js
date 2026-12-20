@@ -334,7 +334,7 @@ const ready = Promise.all([
     atlas = new Atlas(
       lines.map(({ id }) => makeCourse(grid, id)),
       atlasView(park),
-      relief(grid),
+      relief(grid, park),
       graphics,
     )
   })

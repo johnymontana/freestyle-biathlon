@@ -690,6 +690,25 @@ h2 {
 .legend span:last-child:before {
   border-top: 2px dashed #c8e7ff;
 }
+/* Water and ice on the map (#280, #281): colours match src/carto/style.js. */
+.legend.water {
+  margin-top: 8px;
+}
+.legend.water span:before {
+  width: 16px;
+  height: 0;
+  border: 0;
+  border-radius: 0;
+  border-top: 2px solid #3c78ad;
+}
+.legend.water span:first-child:before {
+  height: 8px;
+  background: #d2e5f2;
+  border: 1px solid #6c9ec4;
+}
+.legend.water span:nth-child(2):before {
+  border-top: 2px dashed #5d8db5;
+}
 #profileLabel {
   display: flex;
   justify-content: space-between;

@@ -12,6 +12,12 @@ These images support the cartography review of December 2026. The review, the cr
   - [relief-rising-wolf-course.jpg](relief-rising-wolf-course.jpg) and [relief-rising-wolf-phone.jpg](relief-rising-wolf-phone.jpg): Rising Wolf at the course band on desktop and a 390 px phone.
   - [relief-ski-minimap.jpg](relief-ski-minimap.jpg): the ski minimap on Rising Wolf, enlarged twice.
   - [relief-flight-minimap.jpg](relief-flight-minimap.jpg) and [relief-flight-chart.jpg](relief-flight-chart.jpg): the flight minimap at West Glacier, enlarged twice, and the flight chart.
+- `water-*.jpg` and `ice-*.jpg` show the vector water (#280) and ice (#281) layers, captured the same way on 20 December 2026.
+  - [water-park.jpg](water-park.jpg): the park band, with the main rivers and the larger lakes.
+  - [water-district-mcdonald.jpg](water-district-mcdonald.jpg): the district band around Lake McDonald, with streams of order 4 and up.
+  - [water-many-glacier-lakes.jpg](water-many-glacier-lakes.jpg): Lake Josephine and Swiftcurrent Lake at the course band, frozen lakes with a pale centre, shore line and snow rim.
+  - [water-rising-wolf-phone.jpg](water-rising-wolf-phone.jpg): Two Medicine Lake under Rising Wolf on a 390 px phone.
+  - [ice-grinnell-readout.jpg](ice-grinnell-readout.jpg): Grinnell, Gem and Salamander ice of 2015 at the course band, the dashed 1966 margin, waterfall symbols and the probe readout with the USGS area change.
 
 - `roads-*.jpg` and `divide-*.jpg` show the roads, facilities, borders and divides of #282 and #283, captured with `pnpm dev` in headless Chromium on 20 December 2026.
   - [roads-park.jpg](roads-park.jpg): the park band with route shields, the borders, CANADA and UNITED STATES, the neighbours' names and CONTINENTAL DIVIDE.
