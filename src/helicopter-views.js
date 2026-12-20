@@ -2,6 +2,7 @@ import * as T from 'three'
 import { MAIN_ROTOR, TAIL_ROTOR } from './airframe.js'
 import { RING_RADIUS } from './flight-sites.js'
 import { compass } from './compass.js'
+import { timing } from './flight-timing.js'
 import { canvasMap, snowPoint } from './canvas-map.js'
 import { releaseObjects } from './scene.js'
 import { W, H, clamp, mix } from './terrain.js'
@@ -135,6 +136,42 @@ function downwash(group, ground) {
 
 const panelHeight = 0.36
 
+// The 1020 by 360 instrument display (#293): the attitude ball, a moving map
+// under a compass arc, and the number stack. The map is the atlas's `cockpit`
+// preset, drawn straight into its part of the panel at 5 Hz; every frame
+// redraws only the ball, the arc and the numbers around it.
+export const PANEL = Object.freeze({
+  ball: Object.freeze({ x: 168, y: 180, r: 150 }),
+  map: Object.freeze({ x: 345, y: 72, w: 330, h: 288 }),
+  // The arc: a circle's top in the strip above the map. Each degree of turn
+  // from the nose is `scale` degrees round the arc, out to `span` radians of turn.
+  arc: Object.freeze({ x: 510, y: 470, radius: 420, scale: 1 / 3, span: (53 * Math.PI) / 180 }),
+  strip: Object.freeze({ x: 345, y: 0, w: 330, h: 72 }),
+  stack: Object.freeze({ x: 690, w: 330 }),
+  mapRate: 0.2,
+})
+const ink = '#07172b',
+  lime = '#ddff31',
+  sky = '#a3e5ff',
+  track = '#65efff'
+const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
+
+// A canvas stand-in whose context draws into a region of another, for compose().
+function region(c, { x, y, w, h }) {
+  const context = new Proxy(c, {
+    get(target, key) {
+      if (key === 'setTransform') return (a, b, d, e, f, g) => target.setTransform(a, b, d, e, f + x, g + y)
+      const value = target[key]
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+    set(target, key, value) {
+      target[key] = value
+      return true
+    },
+  })
+  return { width: w, height: h, getContext: () => context }
+}
+
 function panel(instrument) {
   const map = canvasMap(1020, 360)
   const c = map.image.getContext('2d')
@@ -143,31 +180,154 @@ function panel(instrument) {
     new T.MeshBasicMaterial({ map, fog: false, toneMapped: false }),
   )
   instrument.add(screen)
+  const { ball, arc, strip, stack } = PANEL
+  const box = PANEL.map
+  const target = region(c, box)
+  let drawn = -Infinity,
+    numbers = '',
+    dial = ''
 
-  function reading(x, y, name, value, color = 'white') {
-    c.fillStyle = '#a3e5ff'
-    c.font = '700 39px Barlow, sans-serif'
-    c.fillText(name, x, y + 38)
+  function reading(x, y, name, value, color = 'white', width = 150) {
+    c.fillStyle = sky
+    c.font = '700 30px Barlow, sans-serif'
+    c.fillText(name, x, y + 30)
     c.fillStyle = color
-    c.font = '700 66px Barlow, sans-serif'
-    c.fillText(value, x, y + 104, 314)
+    c.font = '700 52px Barlow, sans-serif'
+    c.fillText(value, x, y + 84, width)
   }
-  return ({ bank, pitch, heading, bearing, speed, vy, height, altitude }) => {
-    c.fillStyle = '#07172b'
-    c.fillRect(0, 0, 1020, 360)
+  // A point `out` px outside the arc at a turn from the nose.
+  function at(angle, out = 0) {
+    const a = Math.max(-arc.span, Math.min(arc.span, angle)) * arc.scale
+    return [arc.x + Math.sin(a) * (arc.radius + out), arc.y - Math.cos(a) * (arc.radius + out), a]
+  }
+  // A mark under the arc: a caret for the bearing, a diamond for the track.
+  function bug(angle, color, shape) {
+    const [x, y, a] = at(angle)
+    c.save()
+    c.translate(x, y)
+    c.rotate(a)
+    c.beginPath()
+    if (shape === 'caret') {
+      c.moveTo(0, 0)
+      c.lineTo(-12, 19)
+      c.lineTo(-5, 19)
+      c.lineTo(0, 10)
+      c.lineTo(5, 19)
+      c.lineTo(12, 19)
+    } else {
+      c.moveTo(0, 2)
+      c.lineTo(-7, 10)
+      c.lineTo(0, 18)
+      c.lineTo(7, 10)
+    }
+    c.closePath()
+    c.fillStyle = color
+    c.fill()
+    c.lineWidth = 2.5
+    c.strokeStyle = ink
+    c.stroke()
+    c.restore()
+  }
+  function compassArc(heading, bearing, course, moving) {
+    c.save()
+    c.beginPath()
+    c.rect(strip.x, strip.y, strip.w, strip.h)
+    c.clip()
+    c.fillStyle = ink
+    c.fillRect(strip.x, strip.y, strip.w, strip.h)
+    c.beginPath()
+    c.arc(arc.x, arc.y, arc.radius, -Math.PI / 2 - arc.span * arc.scale, -Math.PI / 2 + arc.span * arc.scale)
+    c.lineWidth = 3
+    c.strokeStyle = 'white'
+    c.stroke()
     c.textAlign = 'center'
-    reading(167, 0, 'HEADING', compass(heading, 3))
-    reading(167, 120, 'GROUND', speed.toFixed(1) + ' m/s')
-    reading(167, 240, 'VERTICAL', (vy > 0 ? '+' : '') + vy.toFixed(1) + ' m/s')
-    reading(853, 0, 'BEARING', bearing == null ? '—' : compass(bearing, 3), '#ddff31')
-    reading(853, 120, 'HEIGHT', (height < 10 ? height.toFixed(1) : Math.round(height)) + ' m')
-    reading(853, 240, 'ALTITUDE', Math.round(altitude) + ' m')
+    c.textBaseline = 'middle'
+    c.font = '700 22px Barlow, sans-serif'
+    c.fillStyle = 'white'
+    const first = Math.ceil((heading - arc.span) / ((10 * Math.PI) / 180)) * 10
+    for (let d = first; (d * Math.PI) / 180 <= heading + arc.span; d += 10) {
+      const t = turn(heading, (d * Math.PI) / 180)
+      const major = d % 30 === 0
+      const [x0, y0] = at(t),
+        [x1, y1] = at(t, major ? 16 : 9)
+      c.beginPath()
+      c.moveTo(x0, y0)
+      c.lineTo(x1, y1)
+      c.lineWidth = major ? 3 : 2
+      c.stroke()
+      if (!major || Math.abs(t) < 0.3) continue
+      const n = ((d % 360) + 360) % 360
+      c.fillText({ 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[n] ?? String(n / 10), ...at(t, 30).slice(0, 2))
+    }
+    if (bearing != null) bug(turn(heading, bearing), lime, 'caret')
+    if (moving) bug(turn(heading, course), track, 'diamond')
+    // The heading box on the nose, over the top of the arc.
+    c.beginPath()
+    c.roundRect(arc.x - 50, 3, 100, 42, 6)
+    c.fillStyle = ink
+    c.fill()
+    c.lineWidth = 3
+    c.strokeStyle = 'white'
+    c.stroke()
+    c.fillStyle = 'white'
+    c.font = '700 34px Barlow, sans-serif'
+    c.fillText(compass(heading, 3), arc.x, 25)
+    c.restore()
+  }
+  return ({ bank, pitch, heading, bearing, speed, vy, height, altitude, track: course }, extra = {}) => {
+    // The moving map, redrawn at 5 Hz into its own region; everything else each frame.
+    const now = performance.now() / 1000
+    if (now - drawn >= PANEL.mapRate || !extra.map) {
+      c.save()
+      c.beginPath()
+      c.rect(box.x, box.y, box.w, box.h)
+      c.clip()
+      c.fillStyle = ink
+      c.fillRect(box.x, box.y, box.w, box.h)
+      if (extra.map) extra.map(target, Math.min(1, now - drawn))
+      c.restore()
+      c.setTransform(1, 0, 0, 1, 0, 0)
+      drawn = now
+    }
+    c.textAlign = 'center'
+    c.textBaseline = 'alphabetic'
+    // The number stack: distance to the destination, then speeds and heights,
+    // redrawn when a figure changes.
+    const values = [
+      extra.distance == null ? '—' : distance(extra.distance),
+      speed.toFixed(1) + ' m/s',
+      (vy > 0 ? '+' : '') + vy.toFixed(1) + ' m/s',
+      (height < 10 ? height.toFixed(1) : Math.round(height)) + ' m',
+      Math.round(altitude) + ' m',
+    ]
+    if (values.join() !== numbers) {
+      numbers = values.join()
+      c.fillStyle = ink
+      c.fillRect(stack.x, 0, 1020 - stack.x, 360)
+      const x0 = stack.x + stack.w / 4,
+        x1 = stack.x + (3 * stack.w) / 4
+      reading(stack.x + stack.w / 2, 0, 'DESTINATION', values[0], lime, 300)
+      reading(x0, 124, 'GROUND', values[1])
+      reading(x1, 124, 'VERTICAL', values[2])
+      reading(x0, 242, 'HEIGHT', values[3])
+      reading(x1, 242, 'ALTITUDE', values[4])
+    }
+    // The compass arc, redrawn when the heading, bearing or track moves a tenth of a degree.
+    const tenth = (a) => (a == null ? '' : Math.round((a * 1800) / Math.PI))
+    const marks = [tenth(heading), tenth(bearing), speed > 0.5 ? tenth(course) : ''].join()
+    if (marks !== dial) {
+      dial = marks
+      compassArc(heading, bearing, course, speed > 0.5)
+    }
+    c.textBaseline = 'alphabetic'
+    c.fillStyle = ink
+    c.fillRect(0, 0, box.x, 360)
     // The horizon moves opposite the cabin. A fixed wing reference
     // makes the low side and the sign of the pitch apparent at a glance.
     c.save()
-    c.translate(510, 180)
+    c.translate(ball.x, ball.y)
     c.beginPath()
-    c.arc(0, 0, 154, 0, Math.PI * 2)
+    c.arc(0, 0, ball.r, 0, Math.PI * 2)
     c.clip()
     c.save()
     c.rotate(-bank)
@@ -180,12 +340,16 @@ function panel(instrument) {
     c.fillRect(-180, -3, 360, 6)
     for (const n of [-2, -1, 1, 2]) c.fillRect(-36, n * 52 - 2, 72, 4)
     c.restore()
-    c.fillStyle = '#ddff31'
+    c.fillStyle = lime
     for (const x of [-136, 44]) c.fillRect(x, -6, 92, 12)
     c.fillRect(-9, -9, 18, 18)
     c.restore()
     map.needsUpdate = true
   }
+}
+
+function distance(m) {
+  return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m'
 }
 
 function frameCamera(camera, view, eye, flight, ground) {
@@ -248,7 +412,8 @@ export function helicopterViews(scene, model, ground) {
       this.view = { chase: 'cockpit', cockpit: 'downward', downward: 'chase' }[this.view]
       return this.view
     },
-    frame(camera, flight, bearing, usableHeight = 1) {
+    // extra: { map(canvas, elapsed), distance } for the cockpit panel's moving map (#293).
+    frame(camera, flight, bearing, usableHeight = 1, extra = {}) {
       const { x, y, z, heading, speed, height, altitude, vy } = flight
       // Rules 2 shows the hover hold's correction as cabin lean (#342).
       const lean = flight.rules === 2 && flight.lean
@@ -264,7 +429,11 @@ export function helicopterViews(scene, model, ground) {
         main(flight)
         tail(flight)
       }
-      if (this.view === 'cockpit') display(readings)
+      if (this.view === 'cockpit') {
+        const t0 = performance.now()
+        display({ ...readings, track: flight.track }, extra)
+        timing('cockpit', performance.now() - t0)
+      }
       frameCamera(camera, this.view, eye, flight, ground)
       shadow(flight)
       wash(camera, flight)
