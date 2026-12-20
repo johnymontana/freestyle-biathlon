@@ -9,9 +9,15 @@ import { baseline } from '../src/rivals/policy.js'
 import { grid } from './grid.js'
 import { contact, lanes, laneGap, laneSpan, parTimes, pursuitCap, pursuitDelays } from '../src/heat.js'
 import { slipstream, towShare, towAccel } from '../src/speed.js'
-import { simulate } from '../scripts/relate/heat-runner.mjs'
 import { qualityObserver } from '../scripts/relate/race-quality.mjs'
-import { fieldFor, runHeat as runTool, startFor } from '../scripts/relate/heat-runner.mjs'
+import { fieldFor, runHeat as runTool, simulate, startFor } from '../scripts/relate/heat-runner.mjs'
+import {
+  CAPTURE_FORMAT,
+  captureFileName,
+  captureHeat,
+  captureText,
+  readCapture,
+} from '../src/heat-capture.js'
 
 const logan = makeCourse(grid, 'logan-pass')
 const risingWolf = makeCourse(grid, 'rising-wolf')
@@ -667,6 +673,69 @@ test('Heat.update for eight riders with contact takes under 0.1 ms on average', 
   const average = (performance.now() - start) / steps
   assert.ok(heat.done)
   assert.ok(average < 0.1, `${average.toFixed(4)} ms per update`)
+})
+
+// Heat capture (#68): a heat saved as a file reads back whole, with every event in order.
+test('a heat capture round-trips a simulated heat through its file', () => {
+  const heat = new Heat(logan, [{ id: 'player', name: 'You', drive: human }, ...field(3)], { seed: 41 })
+  for (let k = 0; k < 60 / dt; k++) heat.update(dt, new Set(), 0)
+  const capture = captureHeat(heat, { build: 'test', profile: 'Balanced', browser: 'chrome' })
+  const back = readCapture(captureText(capture))
+  assert.deepEqual(back, capture)
+  assert.equal(back.format, CAPTURE_FORMAT)
+  assert.deepEqual(back.course, { id: 'logan-pass', run: logan.run })
+  assert.equal(back.seed, 41)
+  assert.equal(back.rules, '1')
+  assert.equal(back.settled, false)
+  assert.equal(captureFileName(back), 'glacier-rush-heat-logan-pass-41.json')
+  // Every event, in order, as the heat logged it; the file shares no object with the heat.
+  assert.ok(heat.events.length > 20)
+  assert.deepEqual(back.events, JSON.parse(JSON.stringify(heat.events)))
+  assert.notEqual(capture.events[0], heat.events[0])
+  assert.deepEqual(
+    back.splits.map(({ rider, mark, t }) => [rider, mark, t]),
+    heat.splits.map(({ rider, mark, t }) => [rider, mark, t]),
+  )
+  assert.deepEqual(
+    back.riders.map(({ id, player }) => [id, player]),
+    [
+      ['player', true],
+      ['r0', false],
+      ['r1', false],
+      ['r2', false],
+    ],
+  )
+  assert.deepEqual(
+    back.result.map((r) => r.place),
+    [1, 2, 3, 4],
+  )
+  // No player name, settings, storage or input: the player is 'You' and has no persona.
+  assert.deepEqual(back.riders[0].persona, null)
+  for (const key of ['options', 'settings', 'input', 'keys', 'userAgent']) assert.ok(!(key in back))
+})
+
+test('a heat capture refuses another format or an event for a rider not in the heat', () => {
+  const heat = new Heat(logan, field(2), { seed: 2 })
+  for (let k = 0; k < 20 / dt; k++) heat.update(dt, new Set(), 0)
+  const capture = JSON.parse(captureText(captureHeat(heat)))
+  assert.throws(() => readCapture({ ...capture, format: 2 }), /format 2/)
+  assert.throws(
+    () => readCapture({ ...capture, events: [{ ...capture.events[0], rider: 'ghost' }] }),
+    /rider ghost/,
+  )
+  assert.throws(() => readCapture({ ...capture, riders: [...capture.riders, capture.riders[0]] }), /repeated/)
+  assert.throws(() => readCapture({ ...capture, events: capture.events.slice(1) }), /seq/)
+})
+
+test('a capture of a 100 s eight-rider heat is under 400 KB', () => {
+  // Rules 2 logs shots and bumps too, so it is the larger file.
+  const { heat } = simulate(risingWolf, { seed: 3, riders: 8, policy: 'rival', rules: '2' })
+  assert.ok(heat.clock >= 95, `${heat.clock} s`)
+  const capture = captureHeat(heat)
+  const text = captureText(capture)
+  assert.ok(Buffer.byteLength(text) < 400_000, `${Buffer.byteLength(text)} B for ${heat.clock.toFixed(0)} s`)
+  // Every number survives the file: JSON would write NaN or an infinity as null.
+  assert.deepEqual(readCapture(text), capture)
 })
 
 test('the wake is full from near to far behind, fades past far and is narrow across', () => {
