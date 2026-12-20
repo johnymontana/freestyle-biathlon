@@ -1,4 +1,5 @@
 import { clamp, mix } from './terrain.js'
+import { cos, exp, hypot, sin, square, tanh } from './portable-math.js'
 
 // The HUD message for a tree strike. Reports find strikes by their 'tree' event kind.
 const TREE_STRIKE = 'Tree strike'
@@ -35,9 +36,9 @@ export function stepSpring(state, target, frequency, damping, dt) {
   const w = 2 * Math.PI * frequency
   const decay = damping * w
   const rate = Math.sqrt(w * w - decay * decay)
-  const attenuation = Math.exp(-decay * dt)
-  const c = attenuation * Math.cos(rate * dt)
-  const s = (attenuation * Math.sin(rate * dt)) / rate
+  const attenuation = exp(-decay * dt)
+  const c = attenuation * cos(rate * dt)
+  const s = (attenuation * sin(rate * dt)) / rate
   const x = state.value - target
   const v = state.velocity
   state.value = target + x * c + (v + decay * x) * s
@@ -56,14 +57,14 @@ function absorb(r, surface, dt, moving) {
     line,
     contact: s,
   } = r
-  const forward = r.air?.forward ?? speed / Math.hypot(1, r.grade)
+  const forward = r.air?.forward ?? speed / hypot(1, r.grade)
   const drift = clamp(r.v / Math.max(forward, 7), -1.25, 1.25)
   const origin = line?.offset(d) ?? 0
   const height = (along, across = 0) => {
     const branch = line ? line.offset(clamp(d + along, line.enter, line.exit)) - origin : 0
     return snow.sample(d + along, x + drift * along + branch + across).height
   }
-  const reach = 0.79 / Math.hypot(1, drift)
+  const reach = 0.79 / hypot(1, drift)
   const width = 0.19
   const fl = height(reach, -width),
     fr = height(reach, width)
@@ -78,7 +79,7 @@ function absorb(r, surface, dt, moving) {
   const archL = left - 0.5 * (fl + bl)
   const archR = right - 0.5 * (fr + br)
   const arch = (archL + archR) * 0.5
-  const ease = (rate) => 1 - Math.exp(-rate * dt)
+  const ease = (rate) => 1 - exp(-rate * dt)
   const track = (key, target, rate) => {
     s[key] = mix(s[key], moving ? target : 0, ease(rate))
   }
@@ -89,7 +90,7 @@ function absorb(r, surface, dt, moving) {
 
   const pace = clamp(speed / 21, 0, 1)
   const lead = Math.min(1.35, forward * (0.042 + dt * 0.5))
-  const span = 2.5 / Math.hypot(1, drift)
+  const span = 2.5 / hypot(1, drift)
   const before = height(lead - span),
     after = height(lead + span)
   const crest = height(lead) - (before + after) * 0.5
@@ -99,17 +100,18 @@ function absorb(r, surface, dt, moving) {
   // for the next trough and cushion the end of both strokes.
   const stroke = crest * (0.48 + 0.39 * pace) * (1 - 0.26 * s.powder)
   const travel = stroke > 0 ? 0.245 : 0.131
-  const flex = travel * Math.tanh(stroke / travel) + 0.053 * s.roughness + s.shock * 0.17
+  const flex = travel * tanh(stroke / travel) + 0.053 * s.roughness + s.shock * 0.17
   stepSpring(s.legs, moving ? flex : 0, 5.9, 0.73 + 0.18 * clamp(s.powder, 0, 1), dt)
   stepSpring(s.body, s.legs.value, 4.35, 0.81, dt)
 
   // Convex snow unloads the edges. Concave snow presses them into the
   // trough. Bound the normal acceleration so a fast crest remains skiable.
   const curvature = (-2 * arch) / (reach * reach)
-  const normal = (curvature * forward * forward) / (9.81 * (1 + (r.grade + s.slope) ** 2) ** 1.5)
+  const bend = 1 + square(r.grade + s.slope)
+  const normal = (curvature * forward * forward) / (9.81 * bend * Math.sqrt(bend))
   const cushion = 1 - 0.5 * clamp(s.powder, 0, 1)
-  const impact = r.impact ? clamp(r.impact.speed / 17, 0, 1) * Math.exp(-r.impact.t * 13) : 0
-  const pressure = 1 + cushion * 0.86 * Math.tanh(normal * 0.095) + impact
+  const impact = r.impact ? clamp(r.impact.speed / 17, 0, 1) * exp(-r.impact.t * 13) : 0
+  const pressure = 1 + cushion * 0.86 * tanh(normal * 0.095) + impact
   s.pressure = mix(s.pressure, moving ? Math.min(pressure, 2) : 1, ease(45))
   // Let the camera settle onto the runout even before the skis touch it.
   const baseline = 0.5 * surface.height + 0.25 * (before + after)
@@ -126,7 +128,7 @@ export function ride(r, dt, dir, brake, tuck) {
   } = r
   const moving = !r.air && !r.ramp
   const surface = snow.sample(d, x)
-  const ease = (rate) => 1 - Math.exp(-rate * dt)
+  const ease = (rate) => 1 - exp(-rate * dt)
   for (const key of ['powder', 'ice', 'well', 'moguls'])
     s[key] = mix(s[key], moving ? surface[key] : 0, ease(23))
   s.shock = Math.max(0, s.shock - dt * 1.85)
@@ -142,7 +144,7 @@ export function ride(r, dt, dir, brake, tuck) {
   // Gravity parallel to the slope, speed-dependent snow resistance and
   // aerodynamic drag. The speed floor keeps shallow traverses playable.
   const grade = clamp(r.grade + s.slope, -0.55, 1.25)
-  const gravity = (9.81 * grade) / Math.hypot(1, grade)
+  const gravity = (9.81 * grade) / hypot(1, grade)
   const drag = (0.0069 - (tuck ? 0.00185 : 0)) * v * v
   const plough = powder * (1.55 + 0.113 * v) + well * (7 + 0.48 * v)
   // Work lost to repeated flexion and to pushing snow out of a trough.

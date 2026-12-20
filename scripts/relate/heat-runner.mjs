@@ -7,7 +7,7 @@ import { baseline, rival, v2 } from '../../src/rivals/policy.js'
 import { castEntries, heatRules } from '../../src/rivals/field.js'
 import { TRAITS, cast as castList } from '../../src/rivals/personas.js'
 import { difficultyCast, directed, director } from '../../src/rivals/director.js'
-import { LINES_FORMAT } from '../../src/relate/lines.js'
+import { LINES_FORMAT, parFor as linesParFor } from '../../src/relate/lines.js'
 import { randomFrom } from '../../src/botany.js'
 import { formatOf } from '../../src/formats.js'
 import { qualityObserver } from './race-quality.mjs'
@@ -69,7 +69,7 @@ export const entriesFromPersonas = (personas) =>
 // Steps a heat until everyone finishes, calling each(heat) after every update; returns the heat
 // and its update count. A heat still running after `limit` race seconds throws, so no caller
 // records an unfinished heat.
-// penalties: hold misses under rules 1 too, as a Quick Run heat does (heatRules). format: the
+// penalties: hold misses under rules 1 too, as a Quick Run heat under ?rules=1 does (heatRules). format: the
 // Heat's win rule, 'race' or 'showoff' (#193).
 export function runHeat(
   course,
@@ -102,8 +102,9 @@ export function linesFor(course) {
   return baked
 }
 
-// The baked par times for a course (#41); null when the course has none.
-export const parFor = (course) => linesFor(course)?.par ?? null
+// The baked par times for a course (#41) under a rules version (#260); null when the course has
+// none.
+export const parFor = (course, rules = '1') => linesParFor(linesFor(course), rules)
 
 // The fields a heats file can race: seeded baseline riders, or riders from the cast on the
 // tuned rival policy or policy v2 (#152) and the baked lines, as a Quick Run heat races them
@@ -116,7 +117,7 @@ export const POLICIES = ['baseline', ...Object.keys(CAST_POLICIES)]
 // make() returns fresh entries, so the previous heat shares no driver state with this one.
 export function startFor(type, course, make, { seed, rules, pursuit = 'heat', penalties = null }) {
   if (type !== 'pursuit') return { type }
-  const par = pursuit === 'par' && parFor(course)
+  const par = pursuit === 'par' && parFor(course, rules)
   if (par) return { type, delays: pursuitDelays(parTimes(par, make())) }
   // The previous heat is the same field on another seed, so its gaps carry that heat's luck.
   const { heat } = runHeat(course, make(), { seed: seed + 100000, rules, penalties })
@@ -230,6 +231,9 @@ export function simulate(
       // The tow summed over time (#146), under rules with a slipstream: seconds at full tow.
       towSeconds,
       ...Object.fromEntries(riderStats.map((f) => [f, r[f]])),
+      // Under the graded range (#311): per range, whether the rider boosted inside its last
+      // 100 m, its arrival pulse and its hits.
+      ...(r.rangeLog && { ranges: r.rangeLog.map((x) => ({ ...x })) }),
     })),
     events: heat.events,
     splits: heat.splits,

@@ -11,11 +11,16 @@ import { lines, makeCourse } from '../src/geo.js'
 import { Race } from '../src/race.js'
 import { Heat } from '../src/heat.js'
 import { baselineField, entriesFromPersonas } from './relate/heat-runner.mjs'
-import { calibrate } from '../src/frame-trial-heat.js'
+import { calibrationUnit, median } from './calibration.mjs'
 import { unpack } from '../src/terrain.js'
+import { createAir } from '../src/flight-air.js'
+import { flightGround } from '../src/flight-ground.js'
+import { Flight } from '../src/flight-motion.js'
+import { siteById } from '../src/flight-sites.js'
+import { Touchdown } from '../src/touchdown.js'
+import { landing } from './flight/pilot.mjs'
 
 const LIMIT = 3
-const RUNS = 7
 const baselineUrl = new URL('perf-baseline.json', import.meta.url)
 const packed = readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url))
 const decode = () => {
@@ -54,6 +59,29 @@ function heat(id) {
 }
 let perUpdate = 0
 
+// 60 simulated seconds of Touchdown.update at 60 Hz on the Hidden Lake Overlook approach
+// from the recovery fix (#340). The test pilot's controls are recorded once, so the workload
+// times the flight and contact steps rather than the pilot's obstacle scan.
+const ground = flightGround(grid)
+const approach = siteById('hidden-lake-overlook')
+const start = () => new Touchdown(new Flight(ground, { ...ground.approach(approach), rotor: 1 }))
+const recorded = (() => {
+  const air = createAir(ground)
+  const contact = start()
+  const state = {}
+  return Array.from({ length: 60 * 60 }, (_, i) => {
+    const wind = air.surface(approach, (i + 1) / 60)
+    const controls = contact.progress || contact.first ? {} : landing(contact.flight, approach, wind, state)
+    contact.update(1 / 60, controls)
+    return controls
+  })
+})()
+function flight() {
+  const contact = start()
+  for (const controls of recorded)
+    if (contact.update(1 / 60, controls)?.type === 'impact') throw new Error('flight workload struck')
+}
+
 const repeat = (n, fn) => () => {
   for (let i = 0; i < n; i++) fn()
 }
@@ -63,20 +91,10 @@ const workloads = {
   'ski Logan Pass ×6': repeat(6, () => race('logan-pass')),
   'ski Rising Wolf ×3': repeat(3, () => race('rising-wolf')),
   'heat of eight on Rising Wolf, rules 2': () => (perUpdate = heat('rising-wolf')),
+  'flight, 60 s Hidden Lake approach': flight,
 }
 
-function median(fn) {
-  fn()
-  const times = []
-  for (let i = 0; i < RUNS; i++) {
-    const start = performance.now()
-    fn()
-    times.push(performance.now() - start)
-  }
-  return times.sort((a, b) => a - b)[Math.floor(RUNS / 2)]
-}
-
-const unit = median(calibrate)
+const unit = calibrationUnit()
 const results = Object.entries(workloads).map(([name, fn]) => {
   const ms = median(fn)
   return { name, ms, ratio: ms / unit }

@@ -1,5 +1,6 @@
 import { moves } from './freestyle.js'
 import { FORMATS } from './formats.js'
+import { HANDLING } from './flight-rules.js'
 import { clamp } from './terrain.js'
 
 // Clockwise from the right edge, in CSS coordinates.
@@ -31,7 +32,29 @@ export function assist(point, discs, hits) {
 }
 
 const padTricks = ['spin', 'flip', 'cork', 'grab', 'front', 'daffy', 'rodeo', 'cross']
+// The graded range's own pad buttons, which tricks and boost use only on the snow: D-pad left and
+// right click the sight (#315), X loads a spare and B, held, leaves the range (#316).
+const RANGE_PAD = [
+  [14, 'BracketLeft'],
+  [15, 'BracketRight'],
+  [2, moves.cork.key],
+  [1, 'Enter'],
+]
+// Seconds B is held to leave a range (#316).
+export const LEAVE_HOLD = 0.4
+// The codes a sight click reads at a graded range (#315): its own keys, and the front flip and
+// rodeo keys, which do nothing there.
+export const sightKeys = Object.freeze({
+  left: ['BracketLeft', moves.front.key],
+  right: ['BracketRight', moves.rodeo.key],
+})
+// The codes that load a spare and leave a graded range (#316): R, the cork key, which does
+// nothing there, and Enter.
+export const spareKeys = Object.freeze({ load: [moves.cork.key], leave: ['Enter'] })
 // `buttons` maps an action to its standard gamepad button, as rebound in settings (#189).
+// The pad sticks' dead zone.
+const STICK_DEAD = 0.16
+
 export function padState(pad, range, menu = false, buttons = defaultBindings().pad) {
   const held = new Set()
   const down = (i) => i != null && !!pad.buttons[i]?.pressed
@@ -48,15 +71,24 @@ export function padState(pad, range, menu = false, buttons = defaultBindings().p
   } else if (range) {
     add(buttons.tuck, 'Space')
     add(buttons.brake, 'ShiftLeft')
+    // Sight clicks (#315) on the D-pad, unless the player bound jump, tuck or brake there.
+    const taken = new Set([buttons.jump, buttons.tuck, buttons.brake])
+    for (const [index, code] of RANGE_PAD) if (!taken.has(index)) add(index, code)
   } else {
     add(buttons.boost, 'ShiftLeft')
     add(buttons.brake, 'ArrowDown')
     add(buttons.tuck, 'ArrowUp')
+    add(buttons.look, 'KeyB')
     for (const type of padTricks) add(buttons[type], moves[type].key)
+    // Shoves (#147), on the codes race.js's shoveKeys read. The pad has one free button for both:
+    // shove right shoves toward the side the left stick leans, right when it is centred.
+    add(buttons.shoveLeft, 'Comma')
+    // The same dead zone as steering, so a shove goes the way the rider carves.
+    if (down(buttons.shoveRight)) held.add((pad.axes[0] || 0) < -STICK_DEAD ? 'Comma' : 'Period')
   }
   return {
     held,
-    steer: axis(pad.axes[0] || 0, 0.16),
+    steer: axis(pad.axes[0] || 0, STICK_DEAD),
     x: axis(pad.axes[2] || 0, 0.16),
     y: axis(pad.axes[3] || 0, 0.16),
   }
@@ -65,7 +97,9 @@ export function padState(pad, range, menu = false, buttons = defaultBindings().p
 export function panelControls(panel, pressed) {
   const step = Number(pressed('MenuDown')) - Number(pressed('MenuUp'))
   if (!step && !pressed('Space')) return
-  const buttons = [...panel.querySelectorAll(':scope > button:not(:disabled)')]
+  // The panel's own buttons and, in document order, any marked to join them, such as the results
+  // story's Watch buttons (#66).
+  const buttons = [...panel.querySelectorAll(':scope > button:not(:disabled), button.watch:not(:disabled)')]
   if (!buttons.length) return
   let current = buttons.indexOf(panel.ownerDocument.activeElement)
   if (current < 0) current = Math.max(0, buttons.indexOf(panel.querySelector('.primary')))
@@ -129,16 +163,22 @@ export const actions = [
   ['tuck', 'Tuck · aim up', ['ArrowUp', 'KeyW'], 7],
   ['brake', 'Brake · aim down', ['ArrowDown', 'KeyS'], 6],
   ['jump', 'Jump, land and fire', ['Space'], 0],
-  ['boost', 'Boost · steady aim · tweak a held grab', ['ShiftLeft', 'ShiftRight'], 1],
+  ['boost', 'Boost · breath · tweak a held grab', ['ShiftLeft', 'ShiftRight'], 1],
   ...padTricks.map((type, i) => [type, moves[type].name, [moves[type].key], [2, 3, 5, 4, 12, 15, 13, 14][i]]),
   // The next signature trick in a Rush window (#158). Its pad button waits for #190.
   ['signature', 'Signature trick (Rush window)', ['KeyT'], null],
-  // Shoves (#147): the codes are race.js's shoveKeys. No pad button until #190.
+  // Shoves (#147): the codes are race.js's shoveKeys. On the pad one button, the right stick, shoves
+  // toward the side the left stick leans until #190 refines it.
   ['shoveLeft', 'Shove left', ['Comma'], null],
-  ['shoveRight', 'Shove right', ['Period'], null],
+  ['shoveRight', 'Shove right · pad: toward the stick', ['Period'], 11],
   ['pause', 'Pause', ['KeyP'], 9],
   ['replay', 'Instant replay', ['KeyI'], 8],
+  ['look', 'Look back', ['KeyB'], 10],
   ['map', 'Course map', ['KeyM'], null],
+  // Sight clicks at a graded range (#315). The front flip and rodeo keys click too there, and the
+  // pad's D-pad left and right, which only tricks use elsewhere.
+  ['clickLeft', 'Sight click left · range', ['BracketLeft'], null],
+  ['clickRight', 'Sight click right · range', ['BracketRight'], null],
 ].map(([id, label, keys, button]) => ({ id, label, keys, button, code: keys[0] }))
 const byId = new Map(actions.map((a) => [a.id, a]))
 // Menus, the monitor and peak names keep their keys. Modifiers are never bound.
@@ -198,30 +238,37 @@ export function rebindPad(bindings, id, button) {
   return { bindings: { ...bindings, pad: { ...bindings.pad, [id]: button } } }
 }
 
-// Keeps a saved set only if every entry is valid and nothing is bound twice.
+// Keeps a saved set only if every entry is valid and nothing is bound twice. An action the set
+// leaves unbound, or that was added since it was saved, takes its defaults less any key or
+// button the set already uses: it starts unbound rather than costing every other binding.
 export function normalizeBindings(saved) {
   const base = defaultBindings()
   const keys = { ...base.keys }
   const pad = { ...base.pad }
-  // Actions added since the bindings were saved, such as the shoves (#147).
-  const added = new Set()
+  // Actions added since the bindings were saved, such as the shoves (#147) or look-back (#187).
+  const open = new Set()
+  const openPad = new Set()
   for (const { id } of actions) {
     const list = saved?.keys?.[id]
     if (Array.isArray(list) && list.length >= 1 && list.length <= 2)
       keys[id] = list.filter((c) => typeof c === 'string' && /^[A-Za-z0-9]+$/.test(c) && !reserved.has(c))
-    else if (saved?.keys) added.add(id)
-    if (id in pad && Number.isInteger(saved?.pad?.[id]) && saved.pad[id] >= 0 && saved.pad[id] <= 16)
+    else if (saved?.keys) open.add(id)
+    if (!(id in pad)) continue
+    if (Number.isInteger(saved?.pad?.[id]) && saved.pad[id] >= 0 && saved.pad[id] <= 16)
       pad[id] = saved.pad[id]
+    else if (saved?.pad) openPad.add(id)
   }
-  // A key the player bound before an action existed stays theirs, and the new action starts
-  // without it, unbound if it had no other key.
-  const taken = new Set(actions.filter((a) => !added.has(a.id)).flatMap((a) => keys[a.id]))
-  for (const id of added) keys[id] = keys[id].filter((c) => !taken.has(c))
+  // A key or button the player bound before an action existed stays theirs, and the new action
+  // starts without it, unbound if it had no other.
+  const usedKeys = new Set(Object.keys(keys).flatMap((id) => (open.has(id) ? [] : keys[id])))
+  const usedButtons = new Set(Object.keys(pad).flatMap((id) => (openPad.has(id) ? [] : [pad[id]])))
+  for (const id of open) keys[id] = keys[id].filter((c) => !usedKeys.has(c))
+  for (const id of openPad) if (usedButtons.has(pad[id])) pad[id] = null
   const all = Object.values(keys).flat()
   const ok =
     all.length === new Set(all).size &&
-    Object.entries(keys).every(([id, list]) => list.length || added.has(id))
-  const buttons = Object.values(pad)
+    Object.entries(keys).every(([id, list]) => list.length || open.has(id))
+  const buttons = Object.values(pad).filter((b) => b != null)
   return {
     keys: ok ? keys : base.keys,
     pad: buttons.length === new Set(buttons).size ? pad : base.pad,
@@ -246,6 +293,8 @@ const names = {
   Space: 'Space',
   Comma: ',',
   Period: '.',
+  BracketLeft: '[',
+  BracketRight: ']',
 }
 export function keyName(code) {
   return names[code] ?? code.replace(/^(Key|Digit|Numpad)/, '')
@@ -301,6 +350,8 @@ export const gameDefaults = {
   // Quick Run's event format (#193), one of src/formats.js FORMATS.
   format: 'race',
   trickAssist: false,
+  // Zero the sight for me (#315): the game clicks the sight for the wind at every grade.
+  autoZero: false,
   reduceMotion: false,
   rumble: true,
   palette: 'standard',
@@ -311,7 +362,17 @@ export const gameDefaults = {
   toggleBrake: false,
   toggleBoost: false,
   autoLoad: false,
+  // Race cameras (#187): the start sweep, the trick camera and the knockdown glance.
+  cinematic: true,
+  // Flight Handling (ADR 0049): scales the air and the help under flight rules 2.
+  handling: 'standard',
+  // The ski minimap (#290): track-up, the whole course north-up, or off.
+  minimap: 'track',
+  // The flight minimap's orientation (#291): heading-up in flight and north-up parked, or fixed.
+  mapUp: 'auto',
 }
+// Handling starts on Assisted on a touch-primary device until the player saves a choice.
+export const handlingFor = (touch) => (touch ? 'assisted' : gameDefaults.handling)
 const choices = {
   difficulty: ['relaxed', 'standard', 'expert'],
   field: ['auto', '2', '4', '6'],
@@ -319,9 +380,13 @@ const choices = {
   palette: ['standard', 'colour-safe'],
   captionSize: ['small', 'medium', 'large'],
   voice: ['full', 'reduced', 'off'],
+  handling: HANDLING,
+  minimap: ['track', 'north', 'off'],
+  mapUp: ['auto', 'heading', 'north'],
 }
 
-// Reads v2, or migrates v1. `base` holds defaults for every option and decides each type.
+// Reads v2, or migrates v1. `base` holds the device's defaults, which win over gameDefaults, and
+// with them decides each option's type. A saved value of that type and choice wins over both.
 export function readControls(storage, base) {
   const read = (key) => {
     try {
@@ -332,7 +397,6 @@ export function readControls(storage, base) {
   }
   const v2 = read(CONTROLS_V2)
   const saved = v2?.version === 2 ? v2 : read(CONTROLS_V1)
-  // base may set a game default for this device, such as the trick assist on touch (#156).
   const p = { ...gameDefaults, ...base }
   for (const key of Object.keys(p))
     if (typeof saved?.[key] === typeof p[key] && (!choices[key] || choices[key].includes(saved[key])))

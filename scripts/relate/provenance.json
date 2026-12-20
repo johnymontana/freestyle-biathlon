@@ -27,6 +27,62 @@
       "credit": ["Park GIS • National Park Service, Glacier National Park"]
     },
     {
+      "name": "USGS GNIS Domestic Names",
+      "licence": "",
+      "thirdParty": true,
+      "credit": ["Place names • U.S. Geological Survey, Geographic Names Information System (GNIS)"]
+    },
+    {
+      "name": "USGS NHD High Resolution",
+      "licence": "",
+      "thirdParty": true,
+      "credit": [
+        "Streams • U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, The National Map"
+      ]
+    },
+    {
+      "name": "USGS Watershed Boundary Dataset",
+      "licence": "",
+      "thirdParty": true,
+      "credit": ["Watersheds • U.S. Geological Survey, Watershed Boundary Dataset (WBD), The National Map"]
+    },
+    {
+      "name": "US Census TIGER/Line",
+      "licence": "",
+      "thirdParty": true,
+      "credit": [
+        "Roads and boundaries • U.S. Census Bureau, TIGER/Line via TIGERweb, January 1, 2026 vintage"
+      ]
+    },
+    {
+      "name": "USFS administrative forest boundaries",
+      "licence": "",
+      "thirdParty": true,
+      "credit": [
+        "National forests • USDA Forest Service, administrative forest boundaries (Enterprise Data Warehouse)"
+      ]
+    },
+    {
+      "name": "NRCan Canada Lands Survey System",
+      "licence": "Open Government Licence – Canada",
+      "thirdParty": true,
+      "credit": [
+        "Contains information licensed under the Open Government Licence – Canada (Natural Resources Canada, national park boundaries)."
+      ]
+    },
+    {
+      "name": "NPS National Register of Historic Places",
+      "licence": "",
+      "thirdParty": true,
+      "credit": ["Historic places • National Park Service, National Register of Historic Places locations"]
+    },
+    {
+      "name": "USGS Structures",
+      "licence": "",
+      "thirdParty": true,
+      "credit": ["Structures • U.S. Geological Survey, USGS Structures, The National Map"]
+    },
+    {
       "name": "USDA NAIP 2021",
       "licence": "",
       "thirdParty": true,
@@ -121,7 +177,10 @@
       "name": "Original helicopter model and effects",
       "licence": "Apache License 2.0",
       "thirdParty": false,
-      "credit": ["Heli-Ski Tour • Original helicopter model and synthesized rotor and turbine effects"]
+      "credit": [
+        "Heli-Ski Tour • Original helicopter model and synthesized rotor and turbine effects",
+        "Race venue • Original start house, gates, range shelter, finish arch, podium, fencing and signs"
+      ]
     },
     {
       "name": "Original Glacier Radio music",
@@ -129,7 +188,12 @@
       "thirdParty": false,
       "credit": ["Glacier Radio • Cold Snap, Lift Off, Night Line"]
     },
-    { "name": "Original Blender models and rendered atlas", "licence": "", "thirdParty": false, "credit": [] }
+    {
+      "name": "Original Blender models and rendered atlas",
+      "licence": "",
+      "thirdParty": false,
+      "credit": []
+    }
   ],
   "assets": [
     {
@@ -141,10 +205,27 @@
         "NPS Glacier National Park GIS"
       ]
     },
-    { "match": ["geo/trails.json"], "sources": ["NPS Glacier National Park GIS"] },
-    { "match": ["geo/crests/*"], "sources": ["USGS 3DEP 1/3 arc-second tiles", "Mapzen Terrain Tiles"] },
     {
-      "match": ["models/helicopter.glb", "audio/slope.mp3"],
+      "match": ["geo/park.bin"],
+      "sources": [
+        "NPS Glacier National Park GIS",
+        "USGS GNIS Domestic Names",
+        "USGS NHD High Resolution",
+        "USGS Watershed Boundary Dataset",
+        "US Census TIGER/Line",
+        "USFS administrative forest boundaries",
+        "NRCan Canada Lands Survey System",
+        "NPS National Register of Historic Places",
+        "USGS Structures",
+        "USGS glacier margins (Fagre et al.)"
+      ]
+    },
+    {
+      "match": ["geo/crests/*"],
+      "sources": ["USGS 3DEP 1/3 arc-second tiles", "Mapzen Terrain Tiles"]
+    },
+    {
+      "match": ["models/helicopter.glb", "models/venue.glb", "audio/slope.mp3"],
       "sources": ["Original helicopter model and effects"]
     },
     {
@@ -170,15 +251,19 @@
       "match": ["art/bearhat.webp", "art/grinnell.webp", "art/wild-goose.webp"],
       "sources": ["ImageGen illustrations", "Title landmark references"]
     },
-    { "match": ["art/divide.webp", "art/boughs.webp"], "sources": ["ImageGen illustrations"] },
     {
-      "match": ["audio/cold-snap.mp3", "audio/lift-off.mp3", "audio/night-line.mp3"],
+      "match": ["art/divide.webp", "art/boughs.webp"],
+      "sources": ["ImageGen illustrations"]
+    },
+    {
+      "match": ["audio/cold-snap.mp3", "audio/lift-off.mp3", "audio/night-line.mp3", "audio/stems/*.mp3"],
       "sources": ["Original Glacier Radio music"]
     },
     {
       "match": ["audio/booth.mp3"],
       "sources": ["Original Glacier Radio music", "Kokoro-82M announcer voice"]
     },
+    { "match": ["audio/calls.mp3"], "sources": ["Kokoro-82M announcer voice"] },
     {
       "match": ["scenery/*-relief.bin", "scenery/*-relief-light.bin"],
       "sources": ["USGS 3DEP Montana lidar"]
@@ -191,7 +276,10 @@
         "USGS and NPS Vegetation Mapping Program"
       ]
     },
-    { "match": ["scenery/*-lakes.bin"], "sources": ["NPS GlacierLakes"] },
+    {
+      "match": ["scenery/*-lakes.bin"],
+      "sources": ["NPS GlacierLakes"]
+    },
     {
       "match": ["scenery/*-winter.bin"],
       "sources": [
@@ -200,7 +288,10 @@
         "USGS glacier margins (Fagre et al.)"
       ]
     },
-    { "match": ["scenery/*-stone.bin"], "sources": ["NPS Geologic Resources Inventory"] },
+    {
+      "match": ["scenery/*-stone.bin"],
+      "sources": ["NPS Geologic Resources Inventory"]
+    },
     {
       "match": ["scenery/*-texture.bin", "scenery/*-texture-fine.bin", "scenery/*-texture-reynolds.bin"],
       "sources": ["USDA NAIP 2021", "USDA NAIP 2025 provisional"]

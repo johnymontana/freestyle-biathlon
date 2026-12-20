@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { clamp, mix } from './geo.js'
 import { allMoves } from './economy.js'
+import { HEAT_CLOCK } from './range-grades.js'
 
 const vec = (...xyz) => new T.Vector3(...xyz)
 const quat = () => new T.Quaternion()
@@ -76,6 +77,125 @@ export function progress(m, t) {
 const key = (shape, f, name, attack = 0.31, release = 0.31) =>
   shape === name ? envelope(f, attack, release) : 0
 
+// Race poses beyond skiing (#166): falls, contact, the start, the range and the finish. Each is a
+// pure function of one frame of race state, so a replay seek lands on the same pose. Seconds:
+// fall is the time to the snow and rise the get-up at the end of a wipeout's recovery; jostle
+// rises and settles after a bump or shove; glance holds a look back; crouch builds through the
+// countdown and push is the first double-pole stroke; sling takes the rifle off the back at a
+// range and puts it back before the rider leaves; recoil is a shot's cooldown; cheer and slump
+// settle in after the finish.
+export const BLEND = {
+  fall: 0.45,
+  rise: 0.9,
+  jostle: [0.1, 0.55],
+  glance: [0.3, 1.2, 0.45],
+  crouch: 1.2,
+  push: [0.95, 0.35],
+  sling: 0.7,
+  aim: [0.45, 0.4],
+  recoil: 0.23,
+  cheer: 0.5,
+}
+// The rifle at the range (#166), in the torso's frame from the hips: the right palm under the
+// grip and the left under the fore-end, 0.166 m further along the barrel, which points a little
+// left of the chest so that, with the torso's turn at the range, it points downrange. The butt
+// then sits in the front of the right shoulder. src/rider.js hangs the Rifle bone from these.
+export const AIM = { grip: [0.09, 0.45, -0.343], fore: [0.04, 0.42, -0.501] }
+// How each cause throws the rider: forward (+) or back (−), towards side (+1 right, −1 left)
+// before a wipeout's own side, and how many sideways tumbles on the way down.
+export const FALLS = {
+  tree: { forward: -0.55, side: 1, tumble: 0 },
+  landing: { forward: 0.65, side: 0.7, tumble: 1 },
+  knockdown: { forward: 0.1, side: 1, tumble: 0 },
+  balance: { forward: -0.2, side: -1, tumble: 0 },
+}
+// The weights motion() blends in for r, written into a (a fresh object if none). rifle says the rig carries a rifle it can take off its
+// back; without one the range keeps the skiing pose. Fields that r lacks leave a pose out.
+const ACT_FIELDS = [
+  'lie',
+  'rise',
+  'forward',
+  'side',
+  'tumble',
+  'jostle',
+  'jostleSide',
+  'shove',
+  'shoveSide',
+  'glance',
+  'glanceSide',
+  'crouch',
+  'push',
+  'stroke',
+  'sling',
+  'aim',
+  'recoil',
+  'cheer',
+  'slump',
+]
+export function acts(r, rifle = false, a = {}) {
+  for (const k of ACT_FIELDS) a[k] = 0
+  const d = r.down
+  if (d) {
+    const cause = FALLS[d.cause] ?? FALLS.balance
+    const recovery = d.recovery ?? 2
+    const fall = windowed(d.t, 0, BLEND.fall)
+    a.rise = windowed(d.t, recovery - BLEND.rise, recovery)
+    a.lie = fall * (1 - a.rise)
+    a.forward = cause.forward
+    a.side = cause.side * (d.side ?? 1)
+    // The tumble finishes before the get-up starts; a whole turn ends where it began.
+    const tumbling = Math.max(BLEND.fall, Math.min(2 * BLEND.fall, recovery - BLEND.rise))
+    a.tumble = cause.tumble * revolution(clamp(d.t / tumbling, 0, 1))
+  }
+  const j = r.jostle
+  if (j) {
+    const [rise, settle] = BLEND.jostle
+    a.jostle = windowed(j.t, 0, rise) * (1 - windowed(j.t, rise, rise + settle))
+    a.jostleSide = j.side || 1
+  }
+  // The shove pose waits on #147, which sets r.shove = { t, side } on the rider who pushes.
+  const s = r.shove
+  if (s) {
+    const [rise, settle] = BLEND.jostle
+    a.shove = windowed(s.t, 0, rise) * (1 - windowed(s.t, rise + 0.1, rise + 0.1 + settle))
+    a.shoveSide = s.side || 1
+  }
+  const g = r.glance
+  if (g) {
+    const [rise, hold, settle] = BLEND.glance
+    a.glance = windowed(g.t, 0, rise) * (1 - windowed(g.t, rise + hold, rise + hold + settle))
+    a.glanceSide = g.side || 1
+  }
+  if (r.phase === 'count') a.crouch = windowed(3 - (r.count ?? 3), 0, BLEND.crouch)
+  else if (r.phase === 'ski' && r.elapsed < BLEND.push[0] + BLEND.push[1] && !d) {
+    const [stroke, release] = BLEND.push
+    a.push = 1 - windowed(r.elapsed, stroke, stroke + release)
+    a.stroke = smooth(r.elapsed / stroke)
+    // The countdown crouch unwinds into the stroke.
+    a.crouch = a.push * (1 - a.stroke)
+  }
+  if (rifle && (r.phase === 'range' || r.phase === 'leaving')) {
+    // A range runs its clock down from 16 s, or under the graded range (ADR 0050) from clockStart;
+    // leaving runs down the exit hold. A tape records no clockStart until #327, and under the graded
+    // range records a clock only in a heat, where it starts at HEAT_CLOCK.
+    const start = r.clockStart ?? ((r.clock ?? 16) > 16 ? HEAT_CLOCK : 16)
+    const held = r.phase === 'range' ? start - (r.clock ?? start) : null
+    a.sling = held === null ? windowed(r.clock ?? 0, 0.1, 0.1 + BLEND.sling) : windowed(held, 0, BLEND.sling)
+    a.aim = held === null ? a.sling : windowed(held, BLEND.aim[0], BLEND.aim[0] + BLEND.aim[1])
+    if (r.phase === 'range' && r.cooldown > 0) {
+      // Under the graded range the bolt takes longer than the recoil pose (#312); bolt is its time.
+      const since = (r.bolt ?? BLEND.recoil) - r.cooldown
+      a.recoil = windowed(since, 0, 0.04) * (1 - windowed(since, 0.04, BLEND.recoil))
+    }
+  }
+  if (r.phase === 'done') {
+    const w = windowed(r.after ?? 0, 0, BLEND.cheer)
+    if ((r.mood ?? 1) >= 0) a.cheer = w
+    else a.slump = w
+  }
+  return a
+}
+
 // A pose for motion() to fill. A rider keeps one and passes it every frame, so a call
 // allocates nothing; the pose is valid until the next call with it.
 export function motionFrame() {
@@ -109,6 +229,9 @@ export function motionFrame() {
     ready: 0,
     coil: 0,
     twist: 0,
+    // How far the hips drop for a fall (#166), and the race pose weights from acts().
+    sink: 0,
+    act: acts({}),
   }
   Object.defineProperty(frame, 'scratch', {
     value: {
@@ -123,14 +246,23 @@ export function motionFrame() {
       pose: vec(),
       pole: vec(),
       trail: vec(),
+      hang: vec(),
       holds: [vec(), vec()],
     },
   })
   return frame
 }
 
-export function motion(r, t, slopeUp = null, out = motionFrame()) {
+// rig: what the rig can do; rig.rifle says it has a Rifle bone for the range poses (#166).
+const bareRig = Object.freeze({ rifle: false })
+export function motion(r, t, slopeUp = null, out = motionFrame(), rig = bareRig) {
   const scratch = out.scratch
+  const act = acts(r, rig.rifle, out.act)
+  const lie = act.lie
+  // Hands leave the poles' skiing line for these poses; legs and boots keep their solver.
+  const handWeights = lie + act.sling + act.cheer + act.slump + act.crouch + act.push
+  const hands = Math.min(1, handWeights)
+  const rising = Math.sin(pi * act.rise) * (r.down ? 1 : 0)
   const flight = r.air
   const remaining = flight ? flight.duration - flight.t : 0
   const flightWeight = flight ? smooth(flight.t / 0.215) * smooth(remaining / 0.265) : 0
@@ -202,10 +334,16 @@ export function motion(r, t, slopeUp = null, out = motionFrame()) {
   const yaw = -clamp(Math.atan2(r.v ?? 0, Math.max(18, r.speed)) * 0.81 + r.turn * 0.1, -0.61, 0.61) * ground
   const pivot = rotation(
     out.pivot,
-    somersault + cork * 1.06 + 0.08 * open,
+    somersault + cork * 1.06 + 0.08 * open - 0.62 * act.forward * lie,
     yaw + direction * around,
-    direction * (roll * 0.96 + cork * 0.94 + spin * 0.145 + 0.42 * tweak) + 0.24 * mute - 0.16 * grab,
+    direction * (roll * 0.96 + cork * 0.94 + spin * 0.145 + 0.42 * tweak) +
+      0.24 * mute -
+      0.16 * grab -
+      act.side * (1.38 * lie + 2 * pi * act.tumble) -
+      0.13 * act.jostleSide * act.jostle,
   )
+  // Lying down lowers the hips, which the pivot turns around, to the snow.
+  const sink = 0.6 * lie
   // The feet ride the local mesh. Balance the upper body relative to the
   // longer downhill grade, expressed in the skier's turned coordinate frame.
   const balance = scratch.balance.identity()
@@ -222,12 +360,17 @@ export function motion(r, t, slopeUp = null, out = motionFrame()) {
     0.088 * brake +
     0.17 * edge -
     0.048 * Math.abs(change) -
-    0.028 * Math.abs(transfer)
+    0.028 * Math.abs(transfer) +
+    0.2 * rising +
+    0.16 * act.crouch +
+    0.1 * act.push * Math.sin(pi * act.stroke) +
+    0.12 * lie +
+    0.06 * act.slump
   // Keep room to retract the legs even when already low in a tuck or turn.
   const compression = clamp(seat + legTravel * (1 - 1.42 * Math.max(0, seat)), -0.102, 0.395)
   const hips = out.hips
     .set(
-      carve * 0.487 - 0.034 * change + 0.064 * bias,
+      carve * 0.487 - 0.034 * change + 0.064 * bias - 0.07 * act.jostleSide * act.jostle,
       0.923 - compression + 0.061 * extend - 0.026 * ready + chatter - 0.036 * flightWeight + 0.041 * compact,
       0.124 +
         0.066 * soft +
@@ -257,8 +400,19 @@ export function motion(r, t, slopeUp = null, out = motionFrame()) {
       0.15 * back +
       0.22 * grab -
       0.56 * mute +
-      0.117 * split,
-    0.39 * carve +
+      0.117 * split -
+      0.42 * act.crouch -
+      0.5 * act.push * Math.sin(pi * act.stroke) -
+      0.35 * rising +
+      0.36 * lie +
+      0.2 * act.cheer -
+      0.5 * act.slump +
+      0.12 * act.recoil +
+      0.28 * act.aim,
+    0.39 * carve -
+      0.38 * act.glanceSide * act.glance +
+      0.3 * act.shoveSide * act.shove -
+      0.25 * act.aim +
       0.092 * change +
       0.082 * transfer +
       0.65 * twist -
@@ -271,7 +425,8 @@ export function motion(r, t, slopeUp = null, out = motionFrame()) {
       0.54 * grab -
       0.44 * mute -
       0.23 * split +
-      direction * (0.14 * roll - 0.13 * cork),
+      direction * (0.14 * roll - 0.13 * cork) +
+      0.3 * act.jostleSide * act.jostle,
   )
   torso.premultiply(counter(0.76))
   const pelvis = rotation(
@@ -292,8 +447,20 @@ export function motion(r, t, slopeUp = null, out = motionFrame()) {
       0.13 * coil -
       0.32 * front +
       0.235 * back -
-      0.36 * (grab + mute),
-    -0.19 * carve - 0.19 * change + 0.85 * twist - 0.88 * grab + 0.51 * mute + 0.28 * split,
+      0.36 * (grab + mute) +
+      0.3 * act.crouch +
+      0.25 * act.cheer -
+      0.45 * act.slump -
+      0.2 * act.aim +
+      0.35 * lie,
+    -1.15 * act.glanceSide * act.glance +
+      0.22 * act.aim -
+      0.19 * carve -
+      0.19 * change +
+      0.85 * twist -
+      0.88 * grab +
+      0.51 * mute +
+      0.28 * split,
     -0.085 * carve - 0.36 * grab - 0.32 * mute + 0.095 * twist,
   )
   gaze.premultiply(counter(0.94))
@@ -456,6 +623,33 @@ export function motion(r, t, slopeUp = null, out = motionFrame()) {
       )
       palm.lerp(rotationPose, compact + spin + grab + mute + split)
     }
+    if (handWeights) {
+      // Sprawl on the snow, plant both poles ahead for the start and drive them back, take the
+      // rifle to the shoulder (right hand on the grip, left under the fore-end), punch the air or
+      // hang the arms at the finish, or shove a rider on one side.
+      const strokeZ = mix(-0.5, 0.42, act.stroke)
+      const pose = atTorso(
+        scratch.pose,
+        s * (lie * 0.62 + act.crouch * 0.3 + act.push * 0.3 + act.cheer * 0.34 + act.slump * 0.2) +
+          act.sling * (s === 1 ? AIM.grip : AIM.fore)[0],
+        lie * 0.32 +
+          act.crouch * 0.12 +
+          act.push * mix(0.12, -0.25, act.stroke) +
+          act.cheer * (1.12 + 0.07 * Math.sin(t * 7 + s)) -
+          act.slump * 0.32 +
+          act.sling * (s === 1 ? AIM.grip : AIM.fore)[1],
+        -lie * 0.12 -
+          act.crouch * 0.5 +
+          act.push * strokeZ -
+          act.cheer * 0.05 -
+          act.slump * 0.2 +
+          act.sling * (s === 1 ? AIM.grip : AIM.fore)[2] +
+          0.05 * act.recoil,
+      )
+      // The pose terms carry their own weights; spread the blend between them.
+      palm.lerp(pose.sub(hips).divideScalar(handWeights).add(hips), hands)
+    }
+    if (act.shove && s === act.shoveSide) palm.lerp(atTorso(scratch.pose, s * 0.78, 0.42, -0.18), act.shove)
     // The right glove grips the right tail or reaches across to the left
     // ski under the toe. Both targets are in the corresponding ski's frame.
     const reach = s === 1 ? grab + mute : 0
@@ -496,6 +690,8 @@ export function motion(r, t, slopeUp = null, out = motionFrame()) {
     // Sweep the free pole away from the forearm as the hand reaches over
     // the shoulder. Keep the shaft clear of the jacket through the release.
     if (s === -1 && grab) trail.lerp(sweep, grab)
+    // With the rifle in the hands the poles hang from their wrist straps, a little out and back.
+    if (act.sling) trail.normalize().lerp(scratch.hang.set(s * 0.15, -1, 0.1).normalize(), act.sling)
     trail.normalize()
     if (ground > 0) {
       // The pole basket may skim the snow, never pass through the ground.
@@ -518,5 +714,6 @@ export function motion(r, t, slopeUp = null, out = motionFrame()) {
   out.ready = ready
   out.coil = coil
   out.twist = twist
+  out.sink = sink
   return out
 }

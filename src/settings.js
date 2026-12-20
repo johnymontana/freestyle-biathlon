@@ -12,6 +12,7 @@ import {
   padNames,
   readControls,
   writeControls,
+  handlingFor,
 } from './controls.js'
 import { moves, stompWindow } from './freestyle.js'
 import { profiles } from './graphics.js'
@@ -44,11 +45,13 @@ export function preferences() {
   }
   // v2 holds these and the #189 settings; a v1 record is migrated and left in place.
   // One-press tricks are the default on touch (#156); keyboard and pad players hold grabs.
+  const touch = mobile()
   const p = readControls(store, {
     ...defaults,
-    quality: mobile() && !tablet() ? 1 : 2,
-    adaptive: mobile(),
-    trickAssist: mobile(),
+    quality: touch && !tablet() ? 1 : 2,
+    adaptive: touch,
+    handling: handlingFor(touch),
+    trickAssist: touch,
   })
   for (const key of ['jumpX', 'jumpY', 'steerX', 'steerY']) p[key] = Math.max(0, Math.min(1, p[key]))
   if (![0, 1, 2].includes(p.quality)) p.quality = 1
@@ -118,16 +121,21 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     'field',
     'format',
     'trickAssist',
+    'autoZero',
     'toggleTuck',
     'toggleBrake',
     'toggleBoost',
     'autoLoad',
     'reduceMotion',
+    'cinematic',
     'rumble',
     'palette',
     'captionSize',
     'captionBackground',
     'voice',
+    'handling',
+    'minimap',
+    'mapUp',
   ]
   for (const key of plain) {
     const el = $(key)
@@ -408,7 +416,7 @@ function bindingsSetup(options, save) {
           const button =
             a.button == null
               ? '<td>Stick</td>'
-              : `<td><button data-id="${a.id}" data-pad aria-label="${a.label}, controller: ${padNames[pad[a.id]]}">${padNames[pad[a.id]]}</button></td>`
+              : `<td><button data-id="${a.id}" data-pad aria-label="${a.label}, controller: ${padNames[pad[a.id]] ?? 'none'}">${padNames[pad[a.id]] ?? '—'}</button></td>`
           return `<tr><th scope="row">${a.label}</th>${slot(0)}${slot(1)}${button}</tr>`
         })
         .join('') +

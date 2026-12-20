@@ -2,6 +2,7 @@
 import { start } from '../../../src/relate/boot.js'
 import { execute, now } from '../../../src/relate/execute.js'
 import { sample } from '../measure.mjs'
+import { benchStores, wipeStores } from './wipe.js'
 
 const { RelateDb } = await start()
 let db = null
@@ -14,11 +15,9 @@ const grow = {
 }
 
 const ops = {
+  // Removes the bench's own stores, never the player's career beside them.
   async wipe() {
-    const root = await navigator.storage.getDirectory()
-    await root.removeEntry('relate', { recursive: true }).catch((e) => {
-      if (e.name !== 'NotFoundError') throw e
-    })
+    await wipeStores(await navigator.storage.getDirectory(), benchStores)
   },
   async open({ uri }) {
     const t = now()
@@ -53,6 +52,33 @@ const ops = {
   close() {
     db?.free()
     db = null
+  },
+  // Opens opfs://<prefix>-1, -2, … one after another, keeping each open, until one fails or
+  // `cap` are open. Frees them all before returning; the page then wipes the files.
+  async stores({ prefix, cap }) {
+    const open = []
+    const ms = []
+    let error = null
+    try {
+      while (open.length < cap) {
+        const t = now()
+        try {
+          open.push(await RelateDb.open(`opfs://${prefix}-${open.length + 1}`))
+        } catch (e) {
+          error = String(e?.message ?? e)
+          break
+        }
+        ms.push(now() - t)
+      }
+    } finally {
+      for (const store of open)
+        try {
+          store.free()
+        } catch {
+          // After a trap free() throws too (relatedb/relate#2209); terminating the worker frees it.
+        }
+    }
+    return { count: open.length, ms, error }
   },
 }
 

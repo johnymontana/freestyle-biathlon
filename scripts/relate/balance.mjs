@@ -2,9 +2,11 @@
 //   pnpm relate:balance -- [--heats file] [--course id] [--json]
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { fileURLToPath } from 'node:url'
 import { reports, strikeStations, treeStrikesByCourse } from '../../src/relate/statements/heats.js'
 import { loadEngine, rows, withDb } from './engine.mjs'
 import { buildHeatGraph } from './heats-graph.mjs'
+import { fieldWinRates, readBands } from './quality-gate.mjs'
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
@@ -24,18 +26,38 @@ const table = (rs) => {
 }
 
 const data = JSON.parse(readFileSync(values.heats, 'utf8'))
-// Heats by difficulty (#153), with the scripted player's win rate at each: the other tables pool them.
-const levels = Map.groupBy(data.heats, (h) => h.difficulty ?? 'none')
-const mix = [...levels].map(([d, hs]) => {
-  const players = hs.flatMap((h) => h.riders.filter((r) => r.player))
-  const wins = players.filter((r) => r.place === 1).length
-  return {
-    difficulty: d,
-    heats: hs.length,
-    playerHeats: players.length,
-    playerWinRate: players.length ? Math.round((1000 * wins) / players.length) / 1000 : '-',
-  }
-})
+// Under the graded range (#311): ranges reached after boosting inside the last 100 m against the
+// rest, with their mean arrival pulse and the share of targets left standing.
+function boostedRanges(heats) {
+  const groups = new Map()
+  for (const heat of heats)
+    for (const rider of heat.riders)
+      for (const r of rider.ranges ?? []) {
+        const g = groups.get(r.boosted) ?? { ranges: 0, bpm: 0, missed: 0 }
+        g.ranges++
+        g.bpm += r.bpm
+        g.missed += 5 - r.hits
+        groups.set(r.boosted, g)
+      }
+  return [true, false]
+    .filter((b) => groups.has(b))
+    .map((b) => {
+      const g = groups.get(b)
+      return {
+        boosted: b ? 'yes' : 'no',
+        ranges: g.ranges,
+        bpm: Math.round(g.bpm / g.ranges),
+        missRate: Math.round((1000 * g.missed) / (5 * g.ranges)) / 10 + '%',
+      }
+    })
+}
+const boosts = boostedRanges(data.heats)
+// Heats by difficulty and field size (#153), with each scripted player's win rate beside its band
+// scaled to the field (scripts/relate/quality-bands.json): the other tables pool them.
+const mix = fieldWinRates(
+  data.heats,
+  readBands(fileURLToPath(new URL('./quality-bands.json', import.meta.url))),
+)
 withDb(buildHeatGraph(await loadEngine(), data), (db) => {
   // Strike stations default to the course with the most tree strikes per run.
   const course = values.course ?? rows(db, treeStrikesByCourse)[0]?.course
@@ -44,6 +66,7 @@ withDb(buildHeatGraph(await loadEngine(), data), (db) => {
     rows: rows(db, s, s === strikeStations ? { course } : undefined),
   }))
   out.unshift({ name: 'difficulty', rows: mix })
+  if (boosts.length) out.push({ name: 'boosting into a range', rows: boosts })
   if (values.json) console.log(JSON.stringify(out))
   else for (const { name, rows: rs } of out) console.log(`## ${name}\n\n${table(rs)}\n`)
 })

@@ -1,0 +1,149 @@
+/* The HUD's view of the field (#184), built by src/hud/field-hud.js. */
+
+/* Every rival on the progress bar, over the player's fill. */
+#progress .rider {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--crew);
+  border: 1.5px solid #05152a;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* Riders close behind: a row of arrows centred on the bottom edge, ordered left to right by
+   where each rider is, above the key hints on desktop and between the stick and the jump
+   button on a phone. One row, so arrows never stack on each other. */
+.behind {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(var(--top), var(--safeY, 0px)) + 64px);
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.behind .arrow {
+  order: var(--order);
+  /* Sized through the font and padding, not a transform, so the row makes room for it. */
+  --base: 13px;
+  display: grid;
+  justify-items: center;
+  padding: calc(var(--base) * var(--size) * 0.15) calc(var(--base) * var(--size) * 0.5);
+  border-radius: 9px;
+  background: #051932c9;
+  border: 2px solid var(--crew);
+  color: white;
+  font: 700 calc(var(--base) * var(--size)) var(--head);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.behind .arrow[hidden] {
+  display: none;
+}
+.behind .arrow::before {
+  content: '▼';
+  font-size: 0.85em;
+  line-height: 1;
+  color: var(--crew);
+  text-shadow: 0 0 2px #05152a;
+}
+.behind .arrow.closing::after {
+  content: 'closing';
+  font: 600 9px var(--head);
+  text-transform: uppercase;
+  color: var(--acid);
+}
+
+/* Racing chips and the range readout, under place and gaps. */
+.score .readouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  max-width: 44vw;
+}
+.score .readouts:empty {
+  display: none;
+}
+.readouts .chip {
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: #051932c9;
+  border: 1px solid #ffffff50;
+  font: 600 12px var(--head);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  /* A long rider name in "Blocked · <name>" (#263) ends in an ellipsis in a narrow column. */
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.readouts .chip.warn {
+  border-color: #ffb55a;
+}
+.readouts .chip.good {
+  border-color: var(--acid);
+}
+.score .split {
+  display: grid;
+  width: max-content;
+  column-gap: 8px;
+  grid-auto-flow: column;
+  justify-content: start;
+  margin-top: 6px;
+  font: 600 13px var(--head);
+  letter-spacing: 0.04em;
+  color: var(--acid);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.score .split[hidden] {
+  display: none;
+}
+
+/* On a phone the row sits low, in the strip between the steering stick and the jump button,
+   and size alone says closing: the word would push the row into the boost button. */
+@media (max-width: 700px), (max-aspect-ratio: 4/5), (max-height: 580px) and (orientation: landscape) {
+  .behind {
+    bottom: calc(var(--safeY, 0px) + 22px);
+    gap: 3px;
+  }
+  .behind .arrow {
+    --base: 10px;
+  }
+  .behind .arrow.closing::after {
+    content: none;
+  }
+}
+/* In portrait the score column is narrow and the notice banner sits beside it: chips and the
+   range readout stack in short lines instead of reaching across. */
+@media (max-width: 700px), (max-aspect-ratio: 4/5) {
+  .score .readouts {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .score .split {
+    grid-auto-flow: row;
+    font-size: 9px;
+    letter-spacing: 0.02em;
+  }
+  .readouts .chip {
+    font-size: 10px;
+  }
+}
+/* A phone on its side puts the trick panel under the score: while it shows, the place, chips
+   and range readout step aside, as the speed and minimap do. */
+@media (max-height: 580px) and (orientation: landscape) {
+  .behind {
+    bottom: calc(var(--safeY, 0px) + 48px);
+  }
+  #hud:has(#combo:not([hidden])) .score :is(#place, .readouts, .split) {
+    display: none;
+  }
+}

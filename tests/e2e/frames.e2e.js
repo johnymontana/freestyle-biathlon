@@ -118,6 +118,8 @@ test('the offline file passes the same soak with the network blocked', () =>
 // Starts a Quick Run and holds tuck until the skier moves.
 async function ski(page) {
   await page.locator('#start').click()
+  // The rider select (#185): ride in your own kit.
+  await page.locator('#panel > .primary').click()
   await page.waitForFunction(() => document.getElementById('count').textContent === '', null, {
     timeout: WAIT,
   })

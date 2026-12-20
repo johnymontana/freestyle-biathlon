@@ -157,6 +157,26 @@
   top: calc(-0.26 * var(--button));
   font-size: 21px;
 }
+.grips .shoves {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* Raised like Boost, clear of the arrows for riders behind along the bottom edge. */
+  position: relative;
+  top: calc(-0.42 * var(--button));
+}
+.grips .shoves[hidden] {
+  display: none;
+}
+.grips .shove {
+  width: clamp(38px, 10vmin, 54px);
+  aspect-ratio: 1;
+  font-size: clamp(22px, 6vmin, 30px);
+}
+.grips .shove.held {
+  background: var(--acid);
+  color: var(--navy);
+}
 .grips .jump.inFlight::before,
 #drill[data-step='3'] #marker::before {
   content: '';
@@ -855,6 +875,23 @@
   #atlas .mapTools button {
     width: 44px;
     height: 44px;
+  }
+  /* The map key button sits over the right column, so the tools keep two rows (#286). */
+  #atlas #keyToggle {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 4px);
+  }
+  #atlas #mapKey {
+    right: 108px;
+    bottom: 10px;
+    width: min(262px, calc(100% - 118px));
+    max-height: calc(100% - 66px);
+  }
+  #atlas.byAir #mapKey {
+    right: 100px;
+    bottom: 4px;
+    width: min(262px, calc(100% - 106px));
   }
 }
 

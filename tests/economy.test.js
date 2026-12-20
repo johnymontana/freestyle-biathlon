@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { airValue, chainFactor, decayFor, gainOf, moveFactor, signatureSet } from '../src/economy.js'
 import { comboScore, moves } from '../src/freestyle.js'
-import { RULES } from '../src/race.js'
-import { compare } from '../scripts/relate/strategies.mjs'
+import { ECONOMY_RULES, compare } from '../scripts/relate/strategies.mjs'
 
 test('economy v2 with no hold, decay or chain scores as comboScore does', () => {
   for (const types of [['spin'], ['cork', 'grab'], ['flip', 'flip', 'rodeo']])
@@ -48,10 +47,10 @@ test('repeats decay to a floor and the chain multiplies', () => {
   assert.equal(new Set(signatureSet('cascade')).size, 4)
 })
 
-test('the balanced strategy is fastest on Logan Pass and Rising Wolf under the newest rules', () => {
+test('the balanced strategy is fastest on Logan Pass and Rising Wolf under the economy v2 rules', () => {
   for (const { course, best, rows } of compare(['logan-pass', 'rising-wolf'], {
     seeds: 4,
-    rules: RULES.at(-1),
+    rules: ECONOMY_RULES,
   }))
     assert.equal(best, 'balanced', `${course}: ${JSON.stringify(rows)}`)
 })

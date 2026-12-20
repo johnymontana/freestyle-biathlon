@@ -101,3 +101,56 @@ export function frameReplay(world, view, p, foot, hang) {
     return u > 0.05 && u < 1.15 && (vx - u * dx) ** 2 + (vz - u * dz) ** 2 < width * width
   }
 }
+
+const focus = new T.Vector3()
+const other = new T.Vector3()
+const pair = new T.Vector3()
+const hangOf = (r) => (r.air ? Math.sin((r.air.t / r.air.duration) * Math.PI) : 0)
+
+// The replay camera on the rider the view follows (#187): the player, or a rival's state from
+// the tape. A second rider within PAIR_WITHIN metres is framed too: the camera aims between them
+// and backs off to hold both. stand(state, out) writes where a rider stands. Reads only the
+// sampled states, so seeking is unaffected. Returns frameReplay's sightline test. trackAt(state)
+// gives the track point on a rider's own line, glades included.
+export function frameRider(
+  world,
+  view,
+  p,
+  foot,
+  hang,
+  stand,
+  trackAt = (s) => s.course.at(s.d),
+  within = 10,
+) {
+  const r = view.state
+  const rivals = r.rivals ?? []
+  const index = view.following ? view.tape.rivals.findIndex((t) => t.id === view.following) : -1
+  const s = index >= 0 ? rivals[index] : null
+  let subject = r
+  if (s && !s.far) {
+    subject = s
+    p = trackAt(s)
+    foot = stand(s, focus)
+    hang = hangOf(s)
+  }
+  // Following the player alone keeps the player centred.
+  if (subject === r) return frameReplay(world, view, p, foot, hang)
+  // The nearest other rider in reach, the player included.
+  let near = null
+  let gap = within
+  for (const o of [r, ...rivals]) {
+    if (!o || o === subject || o.far || o.phase === 'done' || Math.abs(o.d - subject.d) > within) continue
+    const at = o === r ? other.copy(world.player.root.position) : stand(o, other)
+    const d = at.distanceTo(foot)
+    if (d < gap) {
+      gap = d
+      near = pair.copy(at)
+    }
+  }
+  const aim = near ? near.add(foot).multiplyScalar(0.5) : foot.clone()
+  const shot = Object.create(view, {
+    state: { value: subject },
+    distance: { value: view.distance * (near ? 1 + gap / 7 : 1) },
+  })
+  return frameReplay(world, shot, p, aim, hang)
+}

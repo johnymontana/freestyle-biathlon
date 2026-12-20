@@ -1,7 +1,10 @@
 @import '@fontsource/anton/latin-400.css';
 @import '@fontsource/barlow-condensed/latin-600.css';
 @import '@fontsource/barlow-condensed/latin-700.css';
+@import '@fontsource/barlow/latin-300.css';
+@import '@fontsource/barlow/latin-400.css';
 @import '@fontsource/barlow/latin-500.css';
+@import '@fontsource/barlow/latin-500-italic.css';
 @import '@fontsource/barlow/latin-700.css';
 :root {
   --acid: #ddff31;
@@ -131,7 +134,6 @@ footer,
 .primary span,
 .secondary span,
 .round,
-.legend,
 .keys,
 .line,
 .speed small,
@@ -152,8 +154,7 @@ footer,
 }
 small,
 .kicker,
-.eyebrow,
-.legend {
+.eyebrow {
   display: block;
   text-transform: uppercase;
   letter-spacing: 0.16em;
@@ -580,6 +581,127 @@ h2 {
   width: 38px;
   height: 38px;
 }
+/* The map key (#286): a lit sheet like the map, beside the zoom tools. Its
+   colours come from src/carto/style.js through --key-* (set by src/atlas.js). */
+#keyToggle {
+  font: 700 11px/1 var(--head);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+#keyToggle[aria-expanded='true'] {
+  background: var(--key-paper);
+  color: var(--key-ink);
+  border-color: var(--key-paper);
+}
+#mapKey {
+  position: absolute;
+  right: 66px;
+  bottom: 18px;
+  z-index: 1;
+  width: 262px;
+  max-height: calc(100% - 92px);
+  display: flex;
+  flex-direction: column;
+  color: var(--key-ink);
+  background: var(--key-paper);
+  border-radius: 10px;
+  box-shadow:
+    0 10px 28px #020c1b73,
+    0 0 0 1px #02132833;
+  touch-action: pan-y;
+  user-select: text;
+}
+#mapKey[hidden] {
+  display: none;
+}
+.mapKeyHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px 6px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--key-ink) 18%, transparent);
+}
+#mapKey h3 {
+  margin: 0;
+  font:
+    600 12px/1 Barlow,
+    sans-serif;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+#keyClose {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--key-soft);
+}
+#keyClose:hover,
+#keyClose:focus-visible {
+  background: color-mix(in srgb, var(--key-ink) 10%, transparent);
+  color: var(--key-ink);
+}
+#keyClose svg {
+  width: 17px;
+  height: 17px;
+}
+#mapKeyBody {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 2px 14px 4px;
+}
+#mapKeyBody:focus-visible,
+#keyClose:focus-visible {
+  outline: 2px solid var(--key-ink);
+  outline-offset: -2px;
+}
+#mapKey h4 {
+  margin: 10px 0 5px;
+  font:
+    600 10px/1 Barlow,
+    sans-serif;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--key-soft);
+}
+#mapKey ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 3px;
+}
+#mapKey li {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  align-items: center;
+  gap: 9px;
+  font:
+    500 12.5px/1.2 Barlow,
+    sans-serif;
+}
+#mapKey li.wide {
+  grid-template-columns: auto;
+  gap: 2px;
+}
+#mapKey li.wide span {
+  order: -1;
+}
+#mapKey canvas {
+  display: block;
+}
+.mapKeyNote {
+  margin: 0;
+  padding: 10px 0 10px;
+  font:
+    italic 500 11px/1.3 Barlow,
+    sans-serif;
+  color: var(--key-soft);
+}
+.mapBox:has(#survey:not([hidden])) #mapKey {
+  display: none;
+}
 .north {
   left: 20px;
   top: 18px;
@@ -661,32 +783,6 @@ h2 {
   color: #e0edff;
   margin: 15px 0;
 }
-.legend {
-  justify-content: space-between;
-  gap: 6px;
-  letter-spacing: 0.06em;
-  font-size: 10px;
-}
-.legend span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.legend span:before {
-  content: '';
-  display: block;
-  width: 16px;
-  border-top: 3px solid var(--acid);
-}
-.legend span:nth-child(2):before {
-  width: 8px;
-  height: 8px;
-  border: 2px solid #ff753b;
-  border-radius: 50%;
-}
-.legend span:last-child:before {
-  border-top: 2px dashed #c8e7ff;
-}
 #profileLabel {
   display: flex;
   justify-content: space-between;
@@ -705,9 +801,6 @@ h2 {
   text-align: center;
   margin-top: 16px;
   line-height: 1.5;
-}
-.legend {
-  display: flex;
 }
 #hud {
   pointer-events: none;
@@ -796,7 +889,7 @@ h2 {
   width: 12px;
   height: 12px;
 }
-#progress b:last-child {
+#progress b:last-of-type {
   left: 68%;
 }
 #fill,
@@ -890,6 +983,9 @@ h2 {
 #mini {
   display: block;
   width: clamp(125px, 13vw, 220px);
+  /* Track-up shows more course ahead in a taller frame (#290). */
+  aspect-ratio: 4 / 5;
+  height: auto;
 }
 .navmap small {
   padding: 8px 3px;
@@ -929,6 +1025,11 @@ kbd + kbd {
   font-size: 40px;
   color: var(--acid);
 }
+@media (max-width: 600px) {
+  .rangeTitle strong.loop {
+    font-size: 6vw;
+  }
+}
 .ammo {
   bottom: 6.2%;
   padding: 15px 30px;
@@ -942,12 +1043,47 @@ kbd + kbd {
   font-size: 22px;
   line-height: 1;
 }
+/* The graded range's wind and sight readout (#314, #315), until the HUD redesign (#319). */
+#rangeWind {
+  display: block;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+#rangeWind:empty {
+  display: none;
+}
+/* Load a spare and leave the range (#316), shown only when the magazine is empty. */
+.spareActions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.spareActions button {
+  margin-top: 8px;
+  padding: 6px 16px;
+  border: 1px solid #d1e6ff8c;
+  border-radius: 6px;
+  background: #031932c4;
+  color: white;
+  font: 700 14px var(--head);
+  text-transform: uppercase;
+}
+.spareActions button[hidden] {
+  display: none;
+}
+/* Touch sight clicks beside Breath (#315), only where the player clicks the sight. */
+.sightClicks {
+  display: none;
+}
 .steady {
   height: 3px;
   margin: 11px auto;
 }
 .steady b {
   background: #65d8ff;
+}
+.steady.strain b {
+  background: #ff6b5b;
 }
 #aimArea {
   cursor: none;
@@ -1261,6 +1397,24 @@ kbd + kbd {
     bottom: 6%;
     right: 5%;
   }
+  .sightClicks:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    gap: 8px;
+    /* Stacked above Breath, clear of the range panel on a narrow phone. */
+    right: calc(5% + (clamp(52px, 13.6vw, 70px) - 44px) / 2);
+    bottom: calc(6% + clamp(52px, 13.6vw, 70px) + 12px);
+  }
+  .sightClicks button {
+    width: 44px;
+    height: 44px;
+    border: 1px solid #d1e6ff8c;
+    border-radius: 50%;
+    background: #031932c4;
+    color: white;
+    font: 700 15px var(--head);
+  }
   .keys {
     display: none;
   }
@@ -1488,6 +1642,31 @@ kbd + kbd {
   background: linear-gradient(110deg, #03162bf2 10%, #082544ce 85%, #08254482);
   border-left: 4px solid var(--acid);
   clip-path: polygon(0 0, 100% 0, 95% 100%, 0 100%);
+}
+/* A move that runs past the landing under rules 2 (#263): the trick name flashes red. */
+#combo.overrun strong {
+  color: #ff5a4f;
+  animation: overrun 0.36s steps(2, jump-none) infinite;
+}
+@keyframes overrun {
+  50% {
+    opacity: 0.45;
+  }
+}
+/* A bump from another rider (#263): the skiing HUD flinches. */
+#ski.flinch {
+  animation: flinch 0.26s ease-out;
+}
+@keyframes flinch {
+  20% {
+    translate: -4px 1px;
+  }
+  45% {
+    translate: 3px -1px;
+  }
+  70% {
+    translate: -1px 0;
+  }
 }
 #combo strong {
   display: block;
@@ -2586,4 +2765,187 @@ kbd + kbd {
 }
 .outcome {
   font-weight: 600;
+}
+/* The results story (#66): key moments with Watch buttons, head to head and place by distance. */
+.panel:has(.result) > .heatStory {
+  grid-column: 1/-1;
+}
+.heatStory:empty {
+  display: none;
+}
+.heatStory h3 {
+  margin: 4px 0;
+  color: #c0d5ec;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.heatStory h3 small {
+  margin-left: 6px;
+  text-transform: none;
+  letter-spacing: 0;
+  opacity: 0.7;
+}
+.heatStory :is(ol, ul) {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.heatStory li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  min-width: 0;
+}
+.heatStory li span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.panel .heatStory button.watch {
+  flex: none;
+  width: auto;
+  height: 32px;
+  margin: 0;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.heatStory .headToHead {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  column-gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.placeChart {
+  margin: 0 0 8px;
+}
+.placeChart svg {
+  display: block;
+  width: 100%;
+  height: 96px;
+}
+.placeChart :is(polyline, line) {
+  vector-effect: non-scaling-stroke;
+}
+.placeChart polyline {
+  fill: none;
+  stroke: var(--acid);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.placeChart .range {
+  stroke: #ffffff55;
+  stroke-dasharray: 3 3;
+}
+.placeChart figcaption {
+  color: #c0d5ec;
+  font-size: 12px;
+}
+
+/* The map key beside the smaller tools on phones and in the flight chart. */
+#atlas.byAir #mapKey {
+  right: 54px;
+  bottom: 4px;
+  max-height: calc(100% - 62px);
+}
+@media (max-width: 700px), (max-aspect-ratio: 4/5) {
+  #mapKey {
+    right: 49px;
+    bottom: 10px;
+    width: min(262px, calc(100% - 59px));
+    max-height: calc(100% - 60px);
+  }
+  #atlas.byAir #mapKey {
+    right: 54px;
+    bottom: 4px;
+    width: min(262px, calc(100% - 62px));
+  }
+}
+
+/* The course map's layers menu (#288), a lit sheet like the map key, by the tools. */
+#layerMenu {
+  position: absolute;
+  right: 66px;
+  bottom: 18px;
+  z-index: 2;
+  margin: 0;
+  min-width: 190px;
+  padding: 8px 14px 10px;
+  display: grid;
+  gap: 2px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--key-ink);
+  background: var(--key-paper);
+  box-shadow:
+    0 10px 28px #020c1b73,
+    0 0 0 1px #02132833;
+  font:
+    500 13px/1.2 Barlow,
+    sans-serif;
+}
+#layerMenu[hidden] {
+  display: none;
+}
+#layerMenu legend {
+  float: left;
+  padding: 4px 0 6px;
+  font:
+    600 11px/1 Barlow,
+    sans-serif;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+#layerMenu label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  cursor: pointer;
+}
+#layerMenu label:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+#layerMenu input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--key-ink);
+}
+#layerMenu small {
+  color: var(--key-soft);
+  font-size: 11px;
+}
+#layers[aria-expanded='true'] {
+  background: var(--key-paper);
+  color: var(--key-ink);
+  border-color: var(--key-paper);
+}
+/* The map keeps keyboard focus visible for its districts and pins (#287). */
+#topo:focus-visible {
+  outline: 2px solid var(--acid);
+  outline-offset: -2px;
+}
+@media (max-width: 700px), (max-aspect-ratio: 4/5) {
+  #layerMenu {
+    right: 50px;
+    bottom: 10px;
+  }
+  /* The cross-section (#289) needs room for its axes. */
+  #profile {
+    height: 72px;
+  }
+}
+/* Flight chart route summary (#292): the chart's leg labels carry it on a short landscape screen. */
+#mapNames {
+  flex: none;
+}
+@media (max-height: 580px) and (orientation: landscape) {
+  #airNav #routeInfo {
+    display: none;
+  }
 }

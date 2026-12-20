@@ -58,6 +58,14 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
     lazy.map((file) => file.replace(/-[\w-]{8}(?=\.\w+$)/, '')).sort(),
     [
       'assets/relate/boot.js',
+      // The career worker (#70) bundles its own copy of the loader; the wasm file is shared.
+      'assets/relate/boot.js',
+      'assets/relate/career.js',
+      'assets/relate/career-worker.js',
+      // heat-session.js bundles the heat event graph and the results story (#65, #66).
+      'assets/relate/heat-session.js',
+      // statements.js: the statement helper both share.
+      'assets/relate/statements.js',
       // pack.js bundles the lattice, the course graph and their statements, all under src/relate/.
       'assets/relate/pack.js',
       'assets/relate/relate_bg.wasm',
@@ -70,6 +78,18 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   for (const file of lazy) assert.ok(!precached.includes(file), file)
   for (const file of files) if (!lazy.includes('assets/' + file)) assert.ok(precached.includes(file), file)
   assert.ok(!files.some((name) => name.includes('relief-close')))
+  // Flight rules 2 (ADR 0049) is a precached chunk of its own, kept out of the entry.
+  const rules2 = files.filter((name) => /^flight-rules2-[\w-]{8}\.js$/.test(name))
+  assert.equal(rules2.length, 1, 'one flight-rules2 chunk')
+  assert.ok(precached.includes('assets/' + rules2[0]))
+  const entry = files.filter((name) => /^index-[\w-]{8}\.js$/.test(name))
+  assert.equal(entry.length, 1)
+  // Settling (#344) and the spindrift plumes' shader (#343) ride in the same chunk.
+  const markers = ['topping', 'leanPitch', 'sinking', 'vShift']
+  for (const marker of markers)
+    assert.ok(readFileSync(join(dir, 'assets', rules2[0]), 'utf8').includes(marker), marker)
+  const entryCode = readFileSync(join(dir, 'assets', entry[0]), 'utf8')
+  for (const marker of markers) assert.ok(!entryCode.includes(marker), marker)
   // A course's baked lines ship as a lazy chunk of the same name for rival heats (#53), so prefer
   // the file with the extension the check names.
   const asset = (prefix, ext = '') =>
@@ -172,6 +192,26 @@ test('Relate is compiled into the web build and out of the offline file', async 
   // No course pack, nor the module that opens one, reaches the offline file.
   assert.ok(!output.some((o) => o.fileName.endsWith('.rl.gz') || o.fileName.includes('.rl-')))
   assert.ok(!output.some((o) => o.type === 'chunk' && /\.rl\.gz|readCourse/.test(o.code)))
+  // Nor the career store (#70): no worker, client or store name.
+  assert.ok(!output.some((o) => /career-worker|career\.js/.test(o.fileName)))
+  assert.ok(
+    !output.some(
+      (o) =>
+        o.type === 'chunk' &&
+        /opfs:\/\/career|glacier-rush-career|Career saved|Career unavailable|careerStatus/.test(o.code),
+    ),
+  )
+})
+
+test('the game never imports the Relate or flight tooling under scripts/', () => {
+  const offenders = readdirSync('src', { recursive: true })
+    .filter((file) => /\.(m?js|html)$/.test(file))
+    .filter((file) =>
+      /(?:import|from)\s*\(?\s*['"][./]*scripts\/(?:relate|flight)\//.test(
+        readFileSync(join('src', file), 'utf8'),
+      ),
+    )
+  assert.deepEqual(offenders, [])
 })
 
 test('the Relate bench page is built only with RELATE_BENCH=1 or in a Vercel preview', async (t) => {

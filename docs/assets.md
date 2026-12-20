@@ -6,7 +6,9 @@
 
 * [USGS 3DEP 1/3 arc-second DEM](https://catalog.data.gov/dataset/1-3rd-arc-second-digital-elevation-models-dems-usgs-national-map-3dep-downloadable-data-co) from [n49w114](https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n49w114/USGS_13_n49w114.tif) and [n49w115](https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n49w115/USGS_13_n49w115.tif) in metres. [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) supply the extra landscape to the north and fill a narrow gap at the Canadian border. Canada terrain data contains information licensed under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
 * [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221), Zanaga et al., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. The game reprojects, resamples and groups land cover to shade forests, open land, rock, water and ice.
-* Glacier National Park GIS from the National Park Service includes the [boundary](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Boundary_2019/FeatureServer/6), [430 trail features](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Trails_2019/FeatureServer/3), [185 summit points](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierPeaks/FeatureServer/0) and [lake names](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierLakes/FeatureServer/2). Names are placed approximately. These layers do not record current access or snow conditions.
+* Glacier National Park GIS from the National Park Service includes the [boundary](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Boundary_2019/FeatureServer/6), [430 trail features](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Trails_2019/FeatureServer/3), [185 summit points](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierPeaks/FeatureServer/0) and [lake polygons](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierLakes/FeatureServer/2). Names are placed approximately. These layers do not record current access or snow conditions.
+* Base map layers in the [park vector pack](#park-vector-pack), all public domain unless noted: streams from the [USGS National Hydrography Dataset High Resolution](https://www.usgs.gov/national-hydrography/access-national-hydrography-products) (NHD) HU8 staged products and 4-digit units of the [Watershed Boundary Dataset](https://hydro.nationalmap.gov/arcgis/rest/services/wbd/MapServer); glacier margins of 1966 and 2015 from [Fagre et al. 2017](https://doi.org/10.5066/F7P26WB1); roads, the state line and the Blackfeet Indian Reservation from [Census TIGERweb](https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb); Flathead National Forest from the [USFS administrative forest boundaries](https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_ForestSystemBoundaries_01/MapServer); facilities from the NPS [National Register of Historic Places locations](https://mapservices.nps.gov/arcgis/rest/services/cultural_resources/nrhp_locations/MapServer) and [USGS Structures](https://carto.nationalmap.gov/arcgis/rest/services/structures/MapServer); Waterton Lakes National Park from the Natural Resources Canada [Canada Lands Survey System](https://proxyinternet.nrcan-rncan.gc.ca/arcgis/rest/services/CLSS-SATC/CLSS_Administrative_Boundaries/MapServer) under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
+* Place names from the [USGS Geographic Names Information System](https://www.usgs.gov/tools/geographic-names-information-system-gnis) (GNIS), public domain: the [Domestic Names file for Montana](https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/DomesticNames/DomesticNames_MT_Text.zip), published 2 November 2026. The [park vector pack](#park-vector-pack) joins them to the NPS peaks and lakes.
 * The National Park Service describes Glacier's [life zones](https://www.nps.gov/glac/learn/education/life_zones.htm) and [trees and shrubs](https://www.nps.gov/glac/learn/nature/treesandshrubs.htm). These informed the overlapping forest communities, western larch in winter and low whitebark pine near the tree line.
 * [NPS winter wildlife](https://www.nps.gov/glac/learn/education/winter-wanderings.htm) and [Glacier mammals](https://www.nps.gov/glac/learn/nature/mammals.htm) informed the white-tailed deer, moose and bighorn sheep.
 * The National Park Service describes [mountain goats on Glacier's cliffs](https://www.nps.gov/glac/learn/education/plants-and-animals.htm), [wolf packs](https://www.nps.gov/articles/life-of-a-wolf.htm) and [mountain lion anatomy and behavior](https://www.nps.gov/bica/planyourvisit/mountain-lions.htm). These references informed the model proportions and movement.
@@ -15,7 +17,7 @@
 * National Park Service references for the [white-tailed deer's winter coat and alarm signal](https://www.nps.gov/thro/learn/nature/white-tailed-deer.htm), [Logan Pass bighorn horns and habitat](https://www.nps.gov/places/sheep-and-goat-superpowers-exhibit.htm) and [moose anatomy and seasonal antlers](https://www.nps.gov/voya/learn/nature/moose.htm). The bull moose is depicted before shedding its antlers.
 * [USDA NAIP 2021 aerial imagery via Montana State Library](https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/NAIP_2021/ImageServer), reprojected and processed for local brightness and contrast.
 * [Poly Haven](https://polyhaven.com/license) CC0 material scans. Rob Tuytel made [Snow 02](https://polyhaven.com/a/snow_02) and [Snow Field Aerial](https://polyhaven.com/a/snow_field_aerial). Amal Kumar made [Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05) and [Dark Rock 02](https://polyhaven.com/a/dark_rock_02). The game packs normals, albedo, ambient occlusion and height into four linear WebP data textures.
-* [Artwork and generation prompts](../ART.md). The helicopter, skier, wildlife and vegetation use Blender exports. Three.js builds the course and targets. The image assets supply title art, a goggle reflection and tree textures.
+* [Artwork and generation prompts](../ART.md). The helicopter, skier, race venue, wildlife and vegetation use Blender exports. Three.js builds the course and targets. The image assets supply title art, a goggle reflection and tree textures.
 * [Audio sources](../scripts/audio/). The original tracks, helicopter and ski effects are synthesized offline. Web Audio mixes them with live scoring cues and 46 original announcer lines rendered using [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) and the am_michael voice.
 * Fonts are Anton, Barlow and Barlow Condensed from Fontsource. Icons are from Lucide.
 
@@ -41,6 +43,30 @@ To rebuild from the [generator](../scripts/skier.py), install the [Blender and g
 blender --background --factory-startup --python-exit-code 1 --python scripts/skier.py --
 ```
 
+## Rider portraits
+
+Each rider in the [cast](cast/README.md) has a 512 px portrait in `src/assets/cast/<rider id>.webp`. [`scripts/cast-cards.mjs`](../scripts/cast-cards.mjs) renders it from the [skier model](../src/assets/models/skier.glb) in the rider's livery and silhouette, in a pose from their own moves. Each rider's pose, and why it suits them, is set in `POSES` in [`scripts/cast-cards.js`](../scripts/cast-cards.js); every pose is one the rig already plays. All twelve share one camera and one scale. [`portrait(id)`](../src/cast-portraits.js) gives a portrait's URL.
+
+Rerun the script after changing a rider's look in the notes (`pnpm cast`), the skier model, or a pose:
+
+```sh
+pnpm cast:cards
+pnpm cast:cards --sheet /tmp/portraits.png
+pnpm cast:cards --check
+```
+
+How the script renders:
+
+- It starts the dev server and draws in headless Chromium on software WebGL.
+- It fails if a figure touches the edge of its image.
+- `--sheet` also writes all twelve on one contact sheet, named with each rider's pose and stance. Keep the sheet out of the repository.
+- It writes `src/assets/cast/inputs.json`, which holds hashes of what the portraits were drawn from: each rider's palette and silhouette, the model and the renderer.
+
+Checking the portraits:
+
+- `node --test tests/cast-portraits.test.js` fails when `inputs.json` no longer matches. It also checks that every rider has a transparent 512 px portrait and a pose of their own, and that the twelve stay under 400 KB.
+- A second run on the same machine writes the same bytes, and `--check` compares them. Another operating system, processor or Chromium version may draw or encode differently, so neither the tests nor CI compare bytes. Regenerate all twelve together.
+
 ## Edit the wildlife and forest
 
 Follow the [Blender library workflow](blender.md#wildlife-and-forest) for the optional tools, safe re-export and viewer. The [generator](../scripts/nature.py) produces [wildlife.glb](../src/assets/models/wildlife.glb) and [forest.glb](../src/assets/models/forest.glb). The game uses Three.js’s bundled meshoptimizer decoder. The [distant tree atlas](../ART.md#winter-vegetation) stays a separate WebP.
@@ -56,6 +82,8 @@ python scripts/audio/slope.py
 python scripts/audio/booth.py /path/to/model-directory
 ```
 
+`booth.py` also renders the race calls (#181) into [calls.mp3](../src/assets/audio/calls.mp3) with [calls.json](../src/assets/audio/calls.json): each rider's first name from the [cast vault](cast/README.md), once to open a call and once to end one, and the phrases in [stories.json](../src/assets/audio/stories.json), in the same voice at 32 kbps. The game joins a name and a phrase into one call. The bank adds 236 KB.
+
 For the helicopter alone, install FFmpeg with libmp3lame, then run these commands from the repository root. The effects bank requires no voice model.
 
 ```sh
@@ -64,11 +92,13 @@ python scripts/audio/slope.py
 node --test tests/audio.test.js tests/flight-audio.test.js
 ```
 
-[The generator](../scripts/audio/slope.py) uses seeded noise, three blade pulses per revolution and turbine harmonics. It crossfades the ends of each loop before [encoding](../scripts/audio/render.py). Commit [slope.mp3](../src/assets/audio/slope.mp3) with [slope.json](../src/assets/audio/slope.json). The cue sheet gives start time and duration in seconds. The six-second `rotor` and `turbine` loops share the existing `wind` layer in the [mixer](../src/audio.js).
+`score.py` also writes the race music under `src/assets/audio/stems/`: for each track, the second drop (bars 16 to 23) as drums, bass, harmony and lead stems, with half a second of the loop's own end before it and its start after it so that every stem loops without a seam, and five stingers per track in `stingers.mp3`. [stems.json](../src/assets/audio/stems.json) gives each loop's start and length and the stinger cues. `python scripts/audio/score.py --stems` renders only these. They draw from their own seed, so they come out the same either way. The stems add 1.40 MB at 64 kbps drums, 48 kbps mono bass and 56 kbps harmony and lead, and the stingers 164 KB at 48 kbps.
+
+[The generator](../scripts/audio/slope.py) uses seeded noise, three blade pulses per revolution and turbine harmonics. It crossfades the ends of each loop before [encoding](../scripts/audio/render.py). Commit [slope.mp3](../src/assets/audio/slope.mp3) with [slope.json](../src/assets/audio/slope.json). The cue sheet gives start time and duration in seconds. The six-second `rotor` and `turbine` loops share the existing `wind` layer in the [mixer](../src/audio.js). The rival set after them (`carve`, `scrape`, `thud`, `surge`, `whoosh`, `fall`, `shove`, `rifle` and `ring`) plays only through the rivals' emitters in [field.js](../src/audio/field.js); `carve` is a three-second loop. The venue and interface set follows: a four-second `crowd` loop and a `cheer` for [venue.js](../src/audio/venue.js), the countdown `beep`, the start `horn` and gate `clack`, the heat's `podium` and `medal`, and `move`, `select`, `back` and `flip` for the menus. It adds 237 KB.
 
 ## Check the asset pipeline
 
-`pnpm assets:check` lists the asset tools it finds and which generators are ready to run. `pnpm assets:check -- --run` runs every ready generator in a temporary git worktree. The worktree holds `HEAD`, your uncommitted changes to tracked files and any new files Git does not ignore. It then compares each output with the tracked file. Your tracked assets and the Blender scenes in `.cache-assets` stay untouched. Name generators to run fewer of them, for example `pnpm assets:check -- --run skier`. The generators are `skier`, `helicopter`, `nature`, `score`, `slope` and `booth`.
+`pnpm assets:check` lists the asset tools it finds and which generators are ready to run. `pnpm assets:check -- --run` runs every ready generator in a temporary git worktree. The worktree holds `HEAD`, your uncommitted changes to tracked files and any new files Git does not ignore. It then compares each output with the tracked file. Your tracked assets and the Blender scenes in `.cache-assets` stay untouched. Name generators to run fewer of them, for example `pnpm assets:check -- --run skier`. The generators are `skier`, `helicopter`, `venue`, `nature`, `score`, `slope` and `booth`.
 
 A GLB passes when its node names, materials, skin joints, mesh names, shape keys, vertex attributes and vertex and index counts all match. A cue sheet must match exactly. An MP3 must match in sample rate, channels and bit rate, and its duration must be within 50 ms. The **Bytes** column says when a file is byte-identical. The command exits with 1 in four cases: a generator fails, its output differs in structure, no generator could run, or a generator named on the command line lacks its tools. It looks for tools in these places, and an environment variable overrides each one. Blender must be from the 4.5 series. Other versions are reported as missing.
 
@@ -89,10 +119,11 @@ The check ran on an Apple M4 Max with macOS 27.2.1 and Node 26.13.0. The model t
 | --- | --- | --- | ---: |
 | `skier` | bpy 4.5.4 LTS on Python 3.11.14 with numpy 1.26.4, gltfpack 0.25.0 | `skier.glb` byte-identical | 1.9 s |
 | `helicopter` | Same | `helicopter.glb` byte-identical | 0.7 s |
+| `venue` | Same | `venue.glb` byte-identical | 0.7 s |
 | `nature` | Same, plus Node for `scripts/nature/seed.mjs` | `wildlife.glb` and `forest.glb` byte-identical | 9.5 s |
 | `score` | Python 3.11.14 with numpy 2.4.6 and scipy 1.17.1, FFmpeg 9.0.2 with libmp3lame | `lift-off.mp3`, `night-line.mp3` and `cold-snap.mp3` byte-identical | 11.8 s |
 | `slope` | Same | `slope.mp3` and `slope.json` byte-identical | 1.4 s |
-| `booth` | Same, plus kokoro-onnx 0.6.1 with onnxruntime 1.32.0 and the Kokoro v1.0 files | `booth.mp3` and `booth.json` byte-identical | 12.8 s |
+| `booth` | Same, plus kokoro-onnx 0.6.1 with onnxruntime 1.32.0 and the Kokoro v1.0 files | `booth.mp3`, `booth.json`, `calls.mp3` and `calls.json` byte-identical | 12.8 s |
 
 To repeat the runs from a linked worktree, point the check at the main checkout's environments.
 
@@ -149,6 +180,199 @@ The [selector](../scripts/crests.mjs) samples the same USGS and Mapzen mosaic de
 Each gzip file in [src/assets/geo/crests](../src/assets/geo/crests/) contains both plans for one permanent course ID. The `CRS1` header gives two little-endian 16-bit counts. Each cell uses two 16-bit coordinates in 10 m units and three bytes for the parent, full and compact steps in metres. Zero skips that cell at that detail level. Each height override uses a 32-bit lattice address (`x/10 + 16384 × z/10`) and a 16-bit elevation in quarter metres. Unchanged heights come from the original archive. The renderer selects a plan when opening the scene and keeps it through camera changes and replay seeks. These files do not affect the playable surface or the atlas.
 
 Regenerate after changing the raster, routes or patch layout. Run `node --test tests/scenery-skyline.test.js tests/scenery-parity.test.js` to check triangle budgets, skyline error against the 10 m reference, summit projection, edge continuity and gameplay fingerprints.
+
+## Park vector pack
+
+`src/assets/geo/park.bin` holds the map's vector data: the 430 NPS trail features, the park boundary, a gazetteer of 1,402 classed and ranked names and, since version 2 (#280 to #283), the base map layers: streams, lakes, glaciers in 1966 and 2015, roads, borders, the Continental and Hudson Bay divides and a watershed mask. [src/carto/data.js](../src/carto/data.js) decodes it in the browser and in Node, and [scripts/park-vectors.mjs](../scripts/park-vectors.mjs) writes it. It replaced the 912 KB `trails.json` in December 2026 (#276) and is 282 KB.
+
+### Format
+
+The file is gzip. Inside, in order:
+
+1. The magic `PRK1` as four ASCII bytes.
+2. The header length as a little-endian unsigned 32-bit integer.
+3. The header, UTF-8 JSON.
+4. One stream of coordinates in local metres (east +x, south +z, the grid of [terrain.js](../src/terrain.js)), quantised to 1 m steps. Each value is the difference from the previous point in the stream, x then z, zigzag-encoded (0, −1, 1, −2 … become 0, 1, 2, 3 …) and written as an unsigned LEB128 varint (seven bits a byte, low bits first, high bit set while more follow). The first point of the stream is relative to (0, 0). The chain runs on across line ends.
+
+The header fields:
+
+| Field | Meaning |
+| --- | --- |
+| `version` | 2. The decoder also reads version 1 packs, which have no `layers`, `tolerances` or `watershed`, and rejects any other. |
+| `step` | Quantisation step in metres, 1. |
+| `extent` | `[W, H]`, 120000 × 112000 m. |
+| `bands` | Douglas-Peucker tolerances in metres, finest first: `[5, 25, 100]`, the detail, valley and park scale bands. |
+| `sources` | Credit lines for the inputs. |
+| `boundary.full` | Point count of each boundary ring at full 1 m resolution. |
+| `boundary.bands` | Point counts of each ring simplified for each band. |
+| `trails` | One `{ id, name, parts }` per NPS feature. `id` is the NPS object id, stable across rebuilds; `index.html` names some in the trail profile menu. `parts` lists, per line of a multi-line feature, its point count in each band. Every band keeps every part, with at least two points. |
+| `gazetteer` | `{ name, class, rank, x, z, elev?, extent?, kind? }` entries, sorted by class (in the order below), then rank, then size (peak height or lake area), then name. |
+| `tolerances` | Per-layer band tolerances where a layer differs from `bands`: `{ streams: [12, 30, 100] }`. |
+| `layers` | One array of features per layer, in the order of `LAYERS` in data.js. Each feature carries its attributes, and for each geometry key the point count of each part in each band (see below). |
+| `watershed` | `{ cell, w, h, data }`: a 400 m grid of 300 × 280 cells, 2 bits each (0 none, 1 Pacific, 2 Hudson Bay, 3 Gulf of Mexico), packed low bits first into base64. |
+
+The stream holds the full boundary rings, then the boundary rings of each band, then, band by band, every part of every trail in header order, then each layer in turn: band by band, feature by feature, geometry key by key, part by part. A ring left out of a band has a count of 0 and no points. The decoder checks that it consumes the stream exactly.
+
+Gazetteer fields: `x` and `z` are integer local metres for the label anchor. `elev` is the NPS peak height in metres to 0.1 m, converted from the layer's feet; the map shows it rather than a DEM sample. `extent` is a polyline of integer points: member summits for the Lewis and Livingston ranges, and mouth then source for streams with both ends on the map. Valleys have no extent, because GNIS gives one point for each and no simple geometry fits them yet.
+
+Classes: `range`, `peak`, `pass`, `valley`, `lake`, `stream`, `glacier`, `fall`, `locality`, `facility` and `region`. Rank 1 shows at the park band and rank 4 only at the detail band. `kind` appears only on facilities from the list in [Facilities](#facilities): `visitor-centre`, `lodge`, `chalet`, `headquarters`, `entrance`, `store` or `ranger-station`.
+
+### Layers
+
+| Layer | Geometry | Attributes | Features | Points per band | Gzip bytes |
+| --- | --- | --- | --- | --- | --- |
+| `streams` | `parts` (lines, downstream) | `name`, `class` (`river` or `creek`), `order` (Strahler) | 477 | 15,671 / 8,211 / 3,299 | 75,728 |
+| `lakes` | `rings` (outer, then islands) | `name`, `rank`, `hectares` | 727 | 9,907 / 3,787 / 854 | 38,259 |
+| `glaciers` | `rings` (2015), `rings1966` | `name`, `area1966`, `area2015` (m²), `change` (%) | 39 | 7,820 / 2,505 / 798 | 26,130 |
+| `roads` | `parts` | `name`, `class` (`highway`, `main`, `minor`), `ref`, `winter` (`closed` or null) | 12 | 3,294 / 1,353 / 593 | 14,811 |
+| `borders` | `parts` | `name`, `class` (`international`, `park`, `reservation`, `forest`), `label` (`[x, z]` or null) | 4 | 639 / 617 / 509 | 2,648 |
+| `divides` | `parts` | `name`, `class` (`continental`, `hudson`) | 2 | 2,983 / 1,003 / 352 | 7,936 |
+| `watershed` | header mask | | | | 762 |
+
+Bytes are the growth of the pack when the layer is added. The budgets in [the tests](../tests/park-layers.test.js) are 120 KB for streams and lakes, 60 KB for glaciers, 80 KB for roads, borders and facilities, 30 KB for the divides and mask, and 350 KB for the whole pack. Polygons list the largest ring first, and every ring is closed. Lines keep at least two points at every band. A ring is left out of a band when it simplifies below four points or below (2 × tolerance)² in area; a polygon whose outer ring is left out loses its holes there too.
+
+The queries in data.js take a tolerance in metres, as `trailsAt` does, and return the coarsest band at or below it: `streamsAt(park, tol)`, `lakesAt`, `glaciersAt`, `roadsAt`, `bordersAt` and `dividesAt`. Each returns the features with one array of points per geometry key and drops features with nothing at that band. `facilities(park, { rank })` and `falls(park, { rank })` filter the gazetteer. `watershed(park, x, z)` returns `'pacific'`, `'hudson'`, `'gulf'` or null outside the mask.
+
+### Streams
+
+NHD High Resolution HU8 flowlines (2023 staged products) for the 15 subbasins under the map. The staged value-added attributes carry no stream order, so the script computes Strahler order from the flowline topology. Where a stream divides, the larger branch carries on and the others become side channels that keep the order of their parent without raising it downstream, as NHDPlus treats minor divergences. McDonald Creek and the Flathead reach order 8, the North and Middle Forks 7 and the St. Mary River 6.
+
+Kept, after dropping artificial paths through NPS lakes other than rivers:
+
+* every named river of order 6 or more that touches the park plus 1 km, whole;
+* every flowline within 300 m of a course line, whole;
+* every other named flowline, clipped to the park plus 1 km.
+
+Unnamed streams of order 3 or more away from the courses are left out to fit the budget; the issue asked for them. Chains of flowlines with the same name and order are joined downstream. Class is `river` when the name contains River or the order is 6 or more, otherwise `creek`.
+
+Each part is checked against `glacier.bin`. A vertex more than 9 m above the lowest ground upstream of it in the part is moved to the lowest ground within 40 m. If none is low enough, the vertex is dropped and the part split there. Of 3,936 kept flowlines, 59 vertices were snapped and 1 dropped. No part climbs more than 10 m at any band.
+
+The detail and valley bands use 12 m and 30 m rather than 5 m and 25 m. NHD is compiled at 1:24,000, good to about 12 m, so a finer band spends the budget on digitising noise.
+
+### Lakes
+
+Every NPS lake polygon, with islands as holes. Names come from the GNIS join described below; unnamed polygons keep an empty name. Rank is the hand rank, otherwise 2 for 100 ha or more, 3 for 12 ha or more and 4 below.
+
+### Glaciers
+
+The 39 named glaciers of the USGS margin time series, 1966 and 2015 tracings. **The glacier margins are from 2015**; the map does not show later retreat. Areas come from the attribute tables (`Area1966`, `Area2015`), and `change` is (2015 − 1966) / 1966 in percent to 0.1, so Grinnell Glacier reads 1,020,200 m² to 563,720 m², −44.7 %. Two names are aligned to the 2015 table: Miche Wabun becomes Miche Wabun Glacier and N. Swiftcurrent Glacier becomes North Swiftcurrent Glacier.
+
+The 1966 margins were traced from 1:24,000 maps and aerial photographs, the 2015 margins from imagery. They differ by up to 104 m along some edges, so 36 glaciers have 2015 vertices outside 1966. The share of 2015 ice outside 1966 stays under 2 % except for 14 glaciers, which the test lists: Old Sun 6.5 %, Boulder 6.3 %, Salamander 6.2 %, Shepard 5.1 %, North Swiftcurrent 4.8 %, Two Ocean 4.1 %, Whitecrow 4.0 %, Hudson 3.7 %, Lupfer 3.5 %, Ipasha, Pumpelly 3.1 %, Harrison 3.0 %, Thunderbird 2.9 % and Piegan 2.4 %. The builder prints every glacier with vertices more than 10 m outside.
+
+### Roads and borders
+
+Roads come from TIGER/Line 2026 through TIGERweb, because the NPS services hold no road layer for Glacier. US 2, US 89 and US 93 are `highway`. Going-to-the-Sun Road, Camas Road, Many Glacier Road, Two Medicine Road, the North Fork Road and Chief Mountain Highway (MT 17) are `main`. Inside North Fork Road and Bowman Lake Road are `minor`.
+
+Going-to-the-Sun Road is split into three features. The middle one has `winter: 'closed'`, the stretch the park closes to vehicles in winter. The park moves its gates with the snow, so the ends are a fixed assumption: the points on the road nearest the Lake McDonald Lodge (239 m away) and the St. Mary Visitor Center (172 m away). **A maintainer should review these end points.**
+
+Borders, clipped to the map:
+
+* United States–Canada border: the Montana state line inside the extent, from TIGER. It runs within 0.003° of the 49th parallel, as surveyed.
+* Waterton Lakes National Park, from Canada Lands Survey System administrative boundaries (OGL-Canada).
+* Blackfeet Indian Reservation, from TIGER.
+* Flathead National Forest, from the USFS administrative forest boundaries.
+
+Each land border has a `label` point at the pole of inaccessibility of its largest piece on the map.
+
+### Facilities
+
+| Facility | Rank | Source |
+| --- | --- | --- |
+| Logan Pass, St. Mary visitor centres; Lake McDonald Lodge | 2 | NRHP points |
+| Apgar Visitor Center | 2 | USGS Structures |
+| Many Glacier Hotel | 2 | NRHP district polygon |
+| Granite Park Chalet, West Entrance Station, Two Medicine Store, Polebridge Ranger Station | 3 | NRHP points |
+| Park Headquarters, Rising Sun Motor Inn, Swiftcurrent Motor Inn | 3 | NRHP district polygons |
+| Other ranger stations inside the park | 4 | USGS Structures |
+
+A district polygon is placed at its pole of inaccessibility. The six falls named in #280, Bird Woman, Virginia, St. Mary, Running Eagle, Florence and Apikuni, are hand-ranked 3; other falls stay at 4.
+
+### Divides and watersheds
+
+The divides are derived from the 40 m base grid of `glacier.bin`, so they agree with the game terrain:
+
+1. NHD flowlines (stream and artificial path) are burned 20 m into the grid, so water follows the mapped streams across the plains where a 40 m grid alone cannot tell which way it goes.
+2. A priority flood (Barnes et al. 2014) from the map edge gives each cell the sea of the edge cell it drains to. Each edge cell takes its sea from the WBD 4-digit unit it lies in: 17 Pacific, 09 Hudson Bay, 10 Gulf of Mexico.
+3. The divides follow the cell edges between seas, are joined into lines, smoothed and cut to pieces of at least 1 km. The mask is the majority sea in each 400 m cell.
+
+Checked against WBD:
+
+| Check | Result |
+| --- | --- |
+| Continental Divide against the 1701 boundary | max 658 m (near Marias Pass), p95 99 m, median 17 m |
+| Hudson Bay Divide against the 0904 boundary | max 3,308 m, p95 2,313 m, median 31 m |
+| Logan Pass | 16 m from the Continental Divide (limit 100 m) |
+| Triple Divide Peak | 21 m from the Continental and 26 m from the Hudson Bay Divide |
+| Mask agreement with WBD | 99.8 % of cells |
+
+The Hudson Bay Divide departs from WBD on the low prairie east of the mountains, around 48.87° to 48.93° N and 113.27° to 113.35° W, where the ground is nearly flat at 40 m and WBD follows surveyed drainage. In the mountains it stays within about 100 m.
+
+All 13 courses' `west` flags agree with the mask except the Logan Pass finish, which sits on the pass 16 m from the Divide in a 400 m cell that is mostly east. The test pins it rather than changing the course.
+
+### Sources
+
+[scripts/park-sources.json](../scripts/park-sources.json) pins every input with its URL, download date, size and SHA-256. All were downloaded on 20 December 2026.
+
+| File | Source |
+| --- | --- |
+| `boundary.json` | NPS `GLAC_Boundary_2019` layer 6, EPSG:4326 |
+| `GLAC_Trails_2019.json` | NPS trails layer 3, 430 features. The query matches `scripts/terrain.sh`; its geometry was byte-identical to the old `trails.json`. |
+| `GlacierPeaks.json` | NPS `GlacierPeaks` layer 0, 185 summits with heights in feet |
+| `GlacierLakes.json` | NPS `GlacierLakes` layer 2, 727 lake polygons with areas in hectares |
+| `DomesticNames_MT_Text.zip` | USGS GNIS Domestic Names for Montana, published 2026-11-02. The script reads `Text/DomesticNames_MT.txt` from the zip without extracting it. |
+| `NHD_H_<huc8>_HU8_Shape.zip` | USGS NHD High Resolution HU8 shapefiles from the prd-tnm S3 staged products, 15 subbasins. The script reads `Shape/NHDFlowline` from each zip. |
+| `wbd-hu4.json` | USGS WBD 4-digit units, layer 2, EPSG:26912 |
+| `ice-1966.zip`, `ice-2015.zip` | USGS glacier margins (Fagre et al. 2017) from ScienceBase. ScienceBase rebuilds these zips on each request, so they are pinned by `hashContents`: a SHA-256 over member names and data. |
+| `tiger-*.json` | TIGERweb 2026: primary and secondary roads (Transportation layer 3), the park roads by name (layer 8), the state line (State_County layer 0) and the reservation (AIANNHA layer 2), EPSG:26912 |
+| `usfs-forests.json` | USFS administrative forest boundaries |
+| `nrhp-points.json`, `nrhp-polygons.json` | NPS National Register of Historic Places locations |
+| `structures-*.json` | USGS Structures, visitor centres (layer 31) and ranger stations (layer 32) |
+| `clss-waterton.json` | NRCan Canada Lands Survey System, Waterton Lakes National Park, Open Government Licence – Canada |
+
+GNIS no longer lists buildings or locales, and the Montana file stops at the border. Canadian names come only from the NPS layers.
+
+### Joins and corrections
+
+* **Peaks.** Each NPS summit is matched to a GNIS summit, pillar, ridge, cliff or cape within 1,500 m with a similar name (after dropping Mount, Mountain, Peak and punctuation, an edit distance up to a quarter of the shorter name), or failing that to any of them within 60 m. GNIS supplies the name. This corrects 31 NPS spellings, for example Medecine Owl Peak, Going to the Sun Mountain, Appekuny Mountain and Mount Henkle. One alias maps the NPS Squaw Mountain to its current name, Dancing Lady Mountain. The label uses the GNIS point when the DEM check below passes there, otherwise the NPS point. GNIS summits with no NPS match join as peaks without a height.
+* **Lakes.** Each GNIS lake or reservoir is matched to an NPS polygon in three passes: a polygon around the point with a similar name, any polygon around the point, then a polygon with a similar name within 400 m. GNIS supplies the name, which also removes the numbered NPS names such as Dutch Lakes 1. The label goes at the polygon's pole of inaccessibility, the interior point farthest from the shore, instead of the old mean of the ring's vertices, which fell outside long lakes such as St. Mary Lake. Named NPS polygons without a GNIS record join under their cleaned NPS name unless the same name lies within 2 km.
+* **By hand.** `Mount Merrit` becomes Mount Merritt and the trail `Sperry Galcier` becomes Sperry Glacier. Display names write Saint as St., as the park does.
+
+### Ranks
+
+Hand-ranked at 1: the Lewis and Livingston ranges, Lake McDonald, St. Mary Lake, Logan Pass, Marias Pass, Mount Cleveland, Triple Divide Peak, Going-to-the-Sun Mountain, and the five course districts as `region` entries: Logan Pass, Many Glacier, Two Medicine, North Fork and Lake McDonald. Districts sit at the region centres in [surface-regions.js](../src/surface-regions.js). The gateway communities West Glacier, St. Mary, East Glacier Park Village, Polebridge, Babb, Essex and Apgar are hand-ranked at 2.
+
+The rest follow rules:
+
+| Class | Rank 2 | Rank 3 | Rank 4 |
+| --- | --- | --- | --- |
+| `peak` | NPS height at least 2,900 m and no higher NPS peak within 5 km | Other NPS peaks | GNIS-only summits, with no height |
+| `lake` | NPS polygon of 100 ha or more | 12 ha or more | Smaller, or no polygon |
+| `pass` | An NPS trail within 150 m | Other passes and notches | |
+| `range` | Other ranges | | |
+| `stream` | Rivers whose mouth and source are 20 km apart | Other rivers; creeks spanning 10 km | Other creeks |
+| `valley` | | Named valleys and canyons | Basins, gorges, gulches, draws and coulees |
+| `glacier` | | All GNIS glaciers | |
+| `fall` | | Bird Woman, Virginia, St. Mary, Running Eagle, Florence and Apikuni (by hand) | Other GNIS falls |
+| `locality` | | Populated places, and cities with a GNIS civil record | |
+| `facility` | Main visitor centres and lodges ([list](#facilities)) | Other listed facilities; chalets, landings, camps, crossings and named areas | Ranger stations |
+
+Any entry more than 3 km outside the park boundary drops one rank, except hand-ranked entries and the cities. Historical GNIS records are left out.
+
+### Checks against the terrain
+
+The script checks positions against the shipped DEM and land cover in `glacier.bin` and prints what fails. A peak passes when the highest ground within 300 m of its label is itself the highest point within 300 m. Five fail and keep their points, because they name cliffs, pillars or ridges rather than tops: Grinnell Point, Paul Bunyans Cabin, Dusty Star Mountain, Pumpelly Pillar and Rising Bull Ridge. Every lake of rank 1 to 3 lies on a water cell; [the tests](../tests/park.test.js) hold that.
+
+### Rebuild
+
+From the repository root with Node and curl:
+
+```sh
+node scripts/park-vectors.mjs fetch
+node scripts/park-vectors.mjs
+node --test tests/park.test.js tests/park-layers.test.js
+```
+
+`fetch` downloads missing inputs to `.cache-assets/park` and pins any new source on its first fetch; pass another directory as the last argument to use it instead. The NHD zips take about 280 MB. The build takes about a minute, is byte-identical on re-run and prints the layer sizes, stream and glacier checks, winter gates, divide deviations and the side of the divide for each course. The build refuses an input whose hash differs from `park-sources.json`. When a service has changed, `node scripts/park-vectors.mjs fetch --update` downloads everything again and records the new sizes, hashes and date. Review the printed joins, renames and failed checks, then commit the sources file with `park.bin`. `scripts/terrain.sh` runs both steps after repacking the terrain.
 
 ## Regional scenery
 
@@ -245,11 +469,18 @@ Frame times cover 120 drawn intervals after 24 warmup draws, then another 120 af
 
 ## Relate measurements
 
-The [Relate benchmark suite](../scripts/relate/bench/workloads.mjs) repeats the feasibility study's workloads: boundary, lattice, minds, heat graph, career, frame, start-up, storage and memory. Each reports the median, 95th percentile and worst case in milliseconds. The frame workload also reports the share of frames over 1, 2, 4 and 8 ms, with riders thinking staggered and bunched. Lattices come from [lattice.js](../src/relate/lattice.js) and the heat is synthetic. The start-up workload does not open a [course pack](#rebuild-the-course-packs) yet, although the packs now ship. [tests/packs.test.js](../tests/packs.test.js) holds the pack-open budget instead.
+The [Relate benchmark suite](../scripts/relate/bench/workloads.mjs) repeats the feasibility study's workloads: boundary, lattice, minds, heat graph, career, frame, start-up, storage and memory. Each reports the median, 95th percentile and worst case in milliseconds. The frame workload also reports the share of frames over 1, 2, 4 and 8 ms, with riders thinking staggered and bunched. Lattices come from [lattice.js](../src/relate/lattice.js) and the heat is synthetic. The start-up workload opens Rising Wolf's world graph the way the game does, through `openWorld` in [pack.js](../src/relate/pack.js), by two paths.
 
-Run `pnpm relate:bench` in Node, or `pnpm relate:bench -- --quick` for a shorter pass that finishes in seconds. It prints one table and writes the full result to `.cache-assets/relate-bench.json`. Node has no durable store, so it skips the storage workload.
+* **Pack.** It builds and hashes the lattice, fetches and unzips the [course pack](#rebuild-the-course-packs), opens the bundle and reads its `:Course`.
+* **Build in the page.** It builds and hashes the lattice, then loads the course graph one statement or batch per macrotask, as the game does when a pack is missing or stale. That graph has no baked lines. The pack has them.
 
-For browsers, run `pnpm dev` and open `/scripts/relate/bench.html`, adding `?quick=1` for the shorter pass. The page loads Relate through [boot.js](../src/relate/boot.js), runs the suite on the page thread and repeats the storage workload in a dedicated worker with an OPFS store. It shows the table and a **Copy JSON** button for saving results from a phone. The page is not part of the production build. `RELATE_BENCH=1 pnpm build` adds it to `dist/`, and Vercel preview deployments (`VERCEL_ENV=preview`) include it automatically, kept out of the service worker precache. To measure on a phone, open the preview deployment's URL followed by `/scripts/relate/bench.html` (add `?quick=1` for the short pass) in the phone's browser, wait for **Done**, then tap **Copy JSON**. Record the device, browser and engine version with any result.
+Each path reports a cold open and three warm ones. The path that runs first also reports how much wasm memory grew over its cold open, a lower bound. Wasm memory never shrinks, so a later path reuses what the first one freed. A by-part row splits one pack open into the lattice, the hash, the fetch and unzip, the bundle open and the first read.
+
+Only the first open in a page pays for compiling the shared code, and its note says so. `?first=built` or `?first=parts` on the page, or `--first=built` or `--first=parts` in Node, chooses which path runs first. A cold row is cold for the page, but the browser may still reuse compiled script it has cached, so the first load after clearing the site's data is the coldest. The by-part row usually runs on warm code, so compare it with the warm pack row. The engine baseline is read before any world opens. The lattice workload's build row is not comparable with these rows. It times only the inserts of a lattice that is already built, with the bench's own statements, and has no hash, transactions or pauses between batches. [tests/packs.test.js](../tests/packs.test.js) holds the pack-open budget.
+
+Run `pnpm relate:bench` in Node, or `pnpm relate:bench -- --quick` for a shorter pass that finishes in seconds. It prints one table and writes the full result to `.cache-assets/relate-bench.json`. Node reads the pack from disk as a `data:` URL, since it has no `import.meta.glob`. Node has no durable store, so it skips the storage workload.
+
+For browsers, run `pnpm dev` and open `/scripts/relate/bench.html`, adding `?quick=1` for the shorter pass. The page loads Relate through [boot.js](../src/relate/boot.js), runs the suite on the page thread and repeats the storage workload in a dedicated worker with an OPFS store. The worker also opens durable stores one after another, up to 32, and reports how many stayed open and the first failure's error. A fresh worker then removes them all. The storage stores are `opfs://bench` and `opfs://many-1`, `-2`, …, and the page removes only those, never another Relate store on the origin. Last, the career rows time the career store's first open ([ADR 0047](adr/ADR/0047.md)) as a player pays it at the first results screen with `?relate=1`. A fresh worker compiles the engine for itself, opens an empty store, runs migration 1 and writes one heat with the career's own writer. The rows split that into worker start, engine start, open, migration and heat write, with a total timed from the page. The second open repeats it in another fresh worker on the store the first left, as a later page load does. All of it runs in the worker, off the main thread. The page has already started Relate by then, as the game has after opening a course pack, so the browser may reuse compiled code. The rows use a store of their own, `opfs://bench-career`, and remove only that store, never the game's career. It shows the table and a **Copy JSON** button for saving results from a phone. The page is not part of the production build. `RELATE_BENCH=1 pnpm build` adds it to `dist/`, and Vercel preview deployments (`VERCEL_ENV=preview`) include it automatically, kept out of the service worker precache. To measure on a phone, open the preview deployment's URL followed by `/scripts/relate/bench.html` (add `?quick=1` for the short pass) in the phone's browser, wait for **Done**, then tap **Copy JSON**. Record the device, browser and engine version with any result.
 
 ## Rebuild the baked lines
 

@@ -54,33 +54,59 @@
     import { unpack } from '../../src/terrain.js'
     import { runAll, stats } from './bench/workloads.mjs'
 
-    const quick = new URLSearchParams(location.search).get('quick') === '1'
+    const search = new URLSearchParams(location.search)
+    const quick = search.get('quick') === '1'
+    // Which world graph opens first, and so pays the cold-code cost: pack, built or parts.
+    const first = search.get('first') ?? 'pack'
+    // The course packs, keyed as pack.js keys them, for openWorld and the by-part row.
+    const packs = Object.fromEntries(
+      Object.entries(
+        import.meta.glob('../../src/assets/packs/*.rl.gz', { query: '?url', import: 'default' }),
+      ).map(([path, load]) => ['../assets/packs/' + path.split('/').pop(), load]),
+    )
     const status = document.getElementById('status')
     const copy = document.getElementById('copy')
     const json = document.getElementById('json')
 
-    // Times opening a durable store, single commits and a reopen at 10,300 nodes in a dedicated worker.
-    async function storage() {
-      let worker
+    // A dedicated worker running bench/worker.js, or what `spawn` makes; call(op, args) resolves to
+    // its result. Each worker's URL is written out where it is made, so Vite bundles it.
+    const storageWorker = () => new Worker(new URL('./bench/worker.js', import.meta.url), { type: 'module' })
+    const careerWorker = () =>
+      new Worker(new URL('./bench/career-worker.js', import.meta.url), { type: 'module' })
+    function startWorker(spawn = storageWorker) {
       let seq = 0
       const pending = new Map()
-      const spawn = () =>
-        new Promise((resolve, reject) => {
-          worker = new Worker(new URL('./bench/worker.js', import.meta.url), { type: 'module' })
-          worker.onerror = (event) => reject(new Error(event.message))
-          worker.onmessage = ({ data }) => {
-            if (data.ready) return resolve()
-            const { resolve: done, reject: fail } = pending.get(data.id)
-            pending.delete(data.id)
-            if (data.error) fail(new Error(data.error))
-            else done(data.result)
-          }
-        })
+      const worker = spawn()
+      const ready = new Promise((resolve, reject) => {
+        // A worker error also fails every call still waiting, so a crash cannot hang the page.
+        worker.onerror = (event) => {
+          const error = new Error(event.message || 'worker error')
+          reject(error)
+          for (const { reject: fail } of pending.values()) fail(error)
+          pending.clear()
+        }
+        worker.onmessage = ({ data }) => {
+          if (data.ready) return resolve()
+          // A reply after a worker error has nobody waiting for it.
+          if (!pending.has(data.id)) return
+          const { resolve: done, reject: fail } = pending.get(data.id)
+          pending.delete(data.id)
+          if (data.error) fail(new Error(data.error))
+          else done(data.result)
+        }
+      })
       const call = (op, args) =>
         new Promise((resolve, reject) => {
           pending.set(++seq, { resolve, reject })
           worker.postMessage({ id: seq, op, args })
         })
+      return ready.then(() => ({ call, stop: () => worker.terminate() }))
+    }
+    // Times opening a durable store, single commits and a reopen at 10,300 nodes in a dedicated worker.
+    async function storage() {
+      let call
+      let stop
+      const spawn = async () => ({ call, stop } = await startWorker())
       const uri = 'opfs://bench'
       const rows = []
       await spawn()
@@ -97,7 +123,7 @@
       })
       const nodes = await call('fill', { total: 10300 })
       await call('close')
-      worker.terminate()
+      stop()
       const started = now()
       await spawn()
       const openMs = await call('open', { uri })
@@ -110,7 +136,101 @@
       })
       await call('close')
       await call('wipe')
-      worker.terminate()
+      stop()
+      return rows
+    }
+    // Removes every bench store from a fresh worker. A terminated worker can release its OPFS
+    // handles a moment late, so a failed wipe is tried once more after a pause.
+    async function wipeAll() {
+      for (let attempt = 0; ; attempt++) {
+        const cleaner = await startWorker()
+        try {
+          return await cleaner.call('wipe')
+        } catch (error) {
+          if (attempt) throw error
+        } finally {
+          cleaner.stop()
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      }
+    }
+    // How many durable stores stay open at once in one worker (#27: WebKit stopped at three on
+    // desktop). A fresh worker wipes the stores afterwards, so none stay behind even after a trap.
+    async function storesAtOnce() {
+      const cap = 32
+      const measure = 'durable stores open at once'
+      let note
+      let ms = []
+      try {
+        const counter = await startWorker()
+        try {
+          await counter.call('wipe')
+          const result = await counter.call('stores', { prefix: 'many', cap })
+          ms = result.ms
+          note = result.error
+            ? `${result.count} open; store ${result.count + 1} failed: ${result.error}`
+            : `${result.count} open, the cap`
+        } finally {
+          counter.stop()
+        }
+      } catch (error) {
+        note = `failed: ${error.message}`
+      }
+      try {
+        await wipeAll()
+      } catch (error) {
+        note += `; cleanup failed: ${error.message}`
+      }
+      return { workload: 'Storage (worker)', measure, ...(ms.length ? stats(ms) : {}), note }
+    }
+
+    // The career store's first open (ADR 0047), timed in parts as a player pays it at the first
+    // results screen: a fresh worker, the engine compiled in it, an empty store, migration 1 and the
+    // first heat write. Then the second open, as a later page load pays it: a fresh worker again, on
+    // the store the first left. All of it runs in the worker, off the main thread.
+    async function careerOpens() {
+      const workload = 'Career (worker)'
+      const rows = []
+      const wipe = async () => {
+        const cleaner = await startWorker(careerWorker)
+        try {
+          await cleaner.call('wipe')
+        } finally {
+          cleaner.stop()
+        }
+      }
+      await wipe()
+      try {
+        for (const visit of ['first', 'second']) {
+          const started = now()
+          const { call, stop } = await startWorker(careerWorker)
+          try {
+            const parts = [['worker start', now() - started]]
+            parts.push(['engine start', await call('engine')])
+            parts.push([visit === 'first' ? 'open an empty store' : 'open the store', await call('open')])
+            parts.push([visit === 'first' ? 'migration 1' : 'schema check', await call('migrate')])
+            parts.push(['heat write', await call('write')])
+            const total = now() - started
+            await call('close')
+            for (const [part, ms] of parts)
+              rows.push({ workload, measure: `career ${visit} open: ${part}`, ...stats([ms]) })
+            rows.push({
+              workload,
+              measure: `career ${visit} open: total`,
+              ...stats([total]),
+              note:
+                (visit === 'first'
+                  ? 'off the main thread; the page has started Relate, so the browser may reuse its compiled code'
+                  : 'off the main thread; a fresh worker on the store with one heat') +
+                `; parts ${Math.round(parts.reduce((sum, [, ms]) => sum + ms, 0))} ms, the rest is messages`,
+            })
+          } finally {
+            stop()
+          }
+        }
+      } finally {
+        await wipe()
+      }
       return rows
     }
 
@@ -122,7 +242,7 @@
     try {
       const started = now()
       const { start } = await import('../../src/relate/boot.js')
-      const { RelateDb, memory } = await start()
+      const { RelateDb, isWasmTrap, memory } = await start()
       const initMs = now() - started
       const terrain = await fetch(heightUrl)
       const grid = unpack(
@@ -131,14 +251,36 @@
       const log = (message) => (status.textContent = `Running… ${message}`)
       const result = await runAll({
         RelateDb,
+        isWasmTrap,
         memory,
         quick,
+        packs,
+        first,
         grid,
         initMs,
         log,
       })
       log('storage')
-      result.rows.push(...(await storage()))
+      // A storage failure is a result too: record it, remove what it left and go on.
+      try {
+        result.rows.push(...(await storage()))
+      } catch (error) {
+        let note = `failed: ${error.message}`
+        await wipeAll().catch((e) => (note += `; cleanup failed: ${e.message}`))
+        result.rows.push({ workload: 'Storage (worker)', measure: 'storage workload', note })
+      }
+      log('stores at once')
+      result.rows.push(await storesAtOnce())
+      log('career')
+      try {
+        result.rows.push(...(await careerOpens()))
+      } catch (error) {
+        result.rows.push({
+          workload: 'Career (worker)',
+          measure: 'career open',
+          note: `failed: ${error.message}`,
+        })
+      }
       result.engine = navigator.userAgent
       for (const r of result.rows) {
         const tr = document.createElement('tr')
@@ -147,7 +289,7 @@
       }
       json.value = JSON.stringify(result, null, 1)
       copy.disabled = false
-      status.textContent = quick ? 'Done (quick).' : 'Done.'
+      status.textContent = (quick ? 'Done (quick)' : 'Done') + `, ${first} first.`
     } catch (error) {
       status.textContent = `Failed: ${error.message}`
       throw error

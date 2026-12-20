@@ -4,10 +4,22 @@ Original game code • Apache License 2.0
 https://github.com/johnymontana/freestyle-biathlon
 https://www.apache.org/licenses/LICENSE-2.0
 
+Portable maths • fdlibm 5.3
+The sine, cosine, tangent, arctangent, exponential and logarithm in src/portable-math.js are
+JavaScript ports of fdlibm, so a race computes the same on every device.
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+Developed at SunPro, a Sun Microsystems, Inc. business. Permission to use, copy, modify, and
+distribute this software is freely granted, provided that this notice is preserved.
+https://www.netlib.org/fdlibm/
+
 Heli-Ski Tour • Original helicopter model and synthesized rotor and turbine effects
 Blender recipe and audio generators distributed with the game source under Apache 2.0.
 https://github.com/johnymontana/freestyle-biathlon/blob/main/scripts/helicopter.py
 https://github.com/johnymontana/freestyle-biathlon/blob/main/scripts/audio/slope.py
+
+Race venue • Original start house, gates, range shelter, finish arch, podium, fencing and signs
+Blender recipe distributed with the game source under Apache 2.0.
+https://github.com/johnymontana/freestyle-biathlon/blob/main/scripts/venue.py
 
 Title illustrations • Glacier Rush
 Created with ImageGen. The winter scenes use these landscape references.
@@ -54,6 +66,32 @@ https://polyhaven.com/a/dark_rock_02
 Park GIS • National Park Service, Glacier National Park
 GLAC_Trails_2019, GLAC_Boundary_2019, GlacierLakes and GlacierPeaks
 https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/
+Place names • U.S. Geological Survey, Geographic Names Information System (GNIS)
+Domestic Names for Montana, published 2026-11-02. Public domain. Joined to the NPS peaks and lakes.
+https://www.usgs.gov/tools/geographic-names-information-system-gnis
+Streams • U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, The National Map
+HU8 staged flowlines, downloaded 2026-12-20. Public domain. Stream order computed here; snapped to the game terrain.
+https://www.usgs.gov/national-hydrography/access-national-hydrography-products
+Watersheds • U.S. Geological Survey, Watershed Boundary Dataset (WBD), The National Map
+4-digit hydrologic units. Public domain. The divides are derived from the game terrain and checked against WBD.
+https://hydro.nationalmap.gov/arcgis/rest/services/wbd/MapServer
+Glacier margins, 1966 and 2015 • Fagre, D.B., McKeon, L.A., Dick, K.A., and Fountain, A.G., 2017,
+Glacier margin time series (1966, 1998, 2005, 2015) of the named glaciers of Glacier National Park, MT, USA:
+U.S. Geological Survey data release, https://doi.org/10.5066/F7P26WB1. Public domain.
+The margins are from 1966 and 2015; the ice has shrunk since.
+Roads and boundaries • U.S. Census Bureau, TIGER/Line via TIGERweb, January 1, 2026 vintage
+Roads, the Montana state line and the Blackfeet Indian Reservation. Public domain.
+https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb
+National forests • USDA Forest Service, administrative forest boundaries (Enterprise Data Warehouse)
+https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_ForestSystemBoundaries_01/MapServer
+Contains information licensed under the Open Government Licence – Canada (Natural Resources Canada, national park boundaries).
+Waterton Lakes National Park, Canada Lands Survey System. https://open.canada.ca/en/open-government-licence-canada
+Historic places • National Park Service, National Register of Historic Places locations
+Facility positions for the lodges, chalets and visitor centres. Public domain.
+https://mapservices.nps.gov/arcgis/rest/services/cultural_resources/nrhp_locations/MapServer
+Structures • U.S. Geological Survey, USGS Structures, The National Map
+Visitor centres and ranger stations. Public domain.
+https://carto.nationalmap.gov/arcgis/rest/services/structures/MapServer
 The flight guidance, landing sites, race courses and ranges are fictional. For gameplay only.
 
 Regional mountain scenery • Additional data and modifications

@@ -1,6 +1,6 @@
 // Races three trick strategies alone on a course and compares their finish times (#155, ADR 0040):
 //   node scripts/relate/strategies.mjs [--courses logan-pass,rising-wolf] [--seeds 20] [--rules N] [--json]
-// --rules defaults to the newest rules version.
+// --rules defaults to the newest rules version with economy v2 (held grabs).
 // Each strategy rides the course as the expert scripted player (scripts/relate/players.mjs) and
 // differs only in the air. none throws nothing. balanced throws the best move that still finishes
 // with room to spare, prefers a move it has used least, releases a held grab inside the stomp window
@@ -13,11 +13,13 @@ import { bindings, moves, stompWindow } from '../../src/freestyle.js'
 import { Heat } from '../../src/heat.js'
 import { makeCourse } from '../../src/geo.js'
 import { allMoves, isGrab, signatureKey } from '../../src/economy.js'
-import { RULES } from '../../src/race.js'
+import { RULES, RULESETS } from '../../src/race.js'
 import { grid } from './heat-runner.mjs'
 import { player } from './players.mjs'
 
 export const STRATEGIES = ['none', 'balanced', 'heavy']
+// The newest rules version with held grabs (ADR 0040).
+export const ECONOMY_RULES = RULES.findLast((rules) => RULESETS[rules].holds)
 const dt = 1 / 60
 const LIMIT = 900
 // Seconds of air the balanced rider keeps free after a move, and a person's timing error.
@@ -98,7 +100,7 @@ export function raceStrategy(course, kind, { seed, rules }) {
 const mean = (xs) => xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.length)
 
 // Mean time, score, tricks and falls per strategy over seeds 1 to seeds, per course.
-export function compare(ids, { seeds = 20, rules = RULES.at(-1) } = {}) {
+export function compare(ids, { seeds = 20, rules = ECONOMY_RULES } = {}) {
   return ids.map((id) => {
     const course = makeCourse(grid, id)
     const rows = STRATEGIES.map((kind) => {
@@ -125,7 +127,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     options: {
       courses: { type: 'string', default: 'logan-pass,rising-wolf' },
       seeds: { type: 'string', default: '20' },
-      rules: { type: 'string', default: RULES.at(-1) },
+      rules: { type: 'string', default: ECONOMY_RULES },
       json: { type: 'boolean', default: false },
     },
   })

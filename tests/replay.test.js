@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { mix, unpack } from '../src/terrain.js'
 import { makeCourse } from '../src/geo.js'
-import { Race } from '../src/race.js'
-import { motion } from '../src/motion.js'
+import { Race, loopAt } from '../src/race.js'
+import { acts, motion } from '../src/motion.js'
 import { FAR, Playback, RIVAL_RATE, ReplayTape, frameTime } from '../src/replay.js'
 import { TAPE_FORMAT, readTape, writeTape } from '../src/replay/file.js'
 import { randomFrom } from '../src/botany.js'
@@ -14,7 +14,7 @@ import { rivals, startHeat } from '../src/rivals/field.js'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { ReplayTape as TapeBefore56 } from './fixtures/replay-before-56.js'
-import { shootNextTarget } from './race-input.js'
+import { aimNextTarget, shootNextTarget } from './race-input.js'
 import { PAIR_RANGE, pairOffset } from '../src/replay-camera.js'
 import { PASS_LEAD, PASS_TAIL } from '../src/replay/heat-moments.js'
 import { Heat, human } from '../src/heat.js'
@@ -243,6 +243,29 @@ test('a rival more than 300 m from the player keeps only where it is, and is nev
   assert.equal(between.d, track.base.get('d', near))
 })
 
+test('a rival on snow leaving the 300 m band keeps its last contact until the far row', () => {
+  const { tape } = field()
+  let leaving = 0
+  for (const track of tape.rivals) {
+    const { base } = track
+    for (let i = 0; i + 1 < base.length; i++) {
+      const j = base.get('detail', i)
+      if (j < 0 || base.get('detail', i + 1) >= 0) continue
+      const [t0, t1] = [base.get('t', i), base.get('t', i + 1)]
+      const before = tape.sampleRival(track, t0)
+      if (!before.contact) continue
+      leaving++
+      for (const f of [0.25, 0.5, 0.75]) {
+        const mid = tape.sampleRival(track, mix(t0, t1, f))
+        assert.equal(mid.far, false)
+        assert.deepEqual(mid.contact, before.contact)
+      }
+      assert.equal(tape.sampleRival(track, t1).contact, null)
+    }
+  }
+  assert.ok(leaving > 0, 'a rival left the band on snow in this heat')
+})
+
 test('sampling twice, seeking backwards then forwards, gives identical rival states', () => {
   const { tape } = field()
   const at = times(tape, 40)
@@ -302,6 +325,11 @@ test('a rival entering a fork between two rows is never drawn between the piste 
   assert.ok(entries > 0, 'some rival took a fork in this heat')
 })
 
+// A frame or sample without the range's clocks, as tapes were before the rifle came into the hands.
+function withoutClocks(frame) {
+  const { clock, cooldown, ...rest } = frame
+  return rest
+}
 test('a tape without a heat is frame-for-frame what it was before rivals reached the tape', () => {
   // One race recorded on the frozen pre-#56 tape and on today's, in the same process, so the
   // comparison is exact on every machine.
@@ -313,20 +341,38 @@ test('a tape without a heat is frame-for-frame what it was before rivals reached
     before.moments = tape.moments.map((m) => ({ ...m }))
     Object.assign(before, { duration: tape.duration, nextSample: tape.nextSample })
     const keys = new Set(['KeyW', 'KeyQ', 'Space'])
+    const clocks = []
     let ticks = 0
     while (r.phase !== 'done' && ticks++ < 60000) {
       shootNextTarget(r)
       r.update(1 / 120, keys)
       tape.record(r, 1 / 120, env)
       before.record(r, 1 / 120, env)
+      if (r.phase === 'range' || r.phase === 'leaving')
+        clocks.push({ t: tape.duration, phase: r.phase, clock: r.clock, cooldown: r.cooldown })
     }
     assert.equal(tape.rivals.length, 0)
     assert.equal(tape.sample(1).rivals, undefined)
     assert.equal(tape.frames.length, before.frames.length, id)
     assert.deepEqual(tape.frames, before.frames, id)
+    // Since the rifle came into the hands (#166) a state sampled at a range also has the range's
+    // clocks, which place it, from a few marks beside the frames; everything else is as it was.
+    assert.ok(
+      clocks.length > 0 && tape.ranges.length / 3 < clocks.length / 20,
+      `${id}: ${tape.ranges.length / 3} marks for ${clocks.length} ticks`,
+    )
+    for (const { t, phase, clock, cooldown } of clocks) {
+      const state = tape.sample(t)
+      assert.equal(state.phase, phase, `${id} at ${t}`)
+      assert.ok(
+        Math.abs(state.clock - clock) < 0.02 && Math.abs(state.cooldown - cooldown) < 0.02,
+        `${id} at ${t}`,
+      )
+    }
     assert.deepEqual(tape.moments, before.moments, id)
     assert.equal(tape.duration, before.duration)
-    for (const t of times(tape, 50)) assert.deepEqual(tape.sample(t), before.sample(t), `${id} at ${t}`)
+    for (const t of times(tape, 50))
+      assert.deepEqual(withoutClocks(tape.sample(t)), before.sample(t), `${id} at ${t}`)
   }
 })
 
@@ -357,6 +403,11 @@ test(
     ;(() => (box.run.tape = null))()
     const bytes = withTape - used()
     // The player's frames, wildlife poses included, are most of it; the rivals' columns are packed.
+    // Reported on a pass too, so the headroom shows in CI's log as replay work adds to the tape.
+    console.log(
+      `tape of a 100 s heat with seven rivals: ${(bytes / 2 ** 20).toFixed(3)} MB, ` +
+        `rival columns ${(rivalBytes / 2 ** 20).toFixed(3)} MB, limit 12 MB`,
+    )
     assert.ok(bytes > rivalBytes, 'the measure sees the tape')
     assert.ok(bytes < 12 * 2 ** 20, `${(bytes / 2 ** 20).toFixed(1)} MB`)
     assert.ok(rivalBytes < 2.5 * 2 ** 20, `${(rivalBytes / 2 ** 20).toFixed(1)} MB of rival columns`)
@@ -472,6 +523,36 @@ test('a rules 2 tape records the tow and seeking does not change it; a rules 1 t
   assert.ok(!('tow' in plainTape.sample(1)))
 })
 
+test('a crystal another rider took leaves the snow on the tape, before and after a seek', () => {
+  const r = new Race(
+    course,
+    () => {},
+    () => 0.52,
+    { rules: '2' },
+  )
+  const tape = new ReplayTape(r)
+  const gems = r.items.filter((i) => i.kind === 'gem')
+  const k = 1
+  const step = 1 / 120
+  const keys = new Set()
+  for (let n = 0; n < 6 / step; n++) {
+    // A heat under shared crystals (#145) marks a crystal taken once a rival reaches it first.
+    if (n === Math.round(4 / step)) r.crystalTaken(r.items.indexOf(gems[k]))
+    r.update(step, keys, 0)
+    tape.record(r, step, env)
+  }
+  const bit = 1 << k
+  const before = tape.sample(0.2 * tape.duration).collected & bit
+  const after = tape.sample(tape.duration).collected & bit
+  assert.equal(before, 0, 'not yet taken early in the run')
+  assert.equal(after, bit, 'taken by the end')
+  const playback = new Playback(tape)
+  playback.seek(0.2 * tape.duration)
+  playback.playing = false
+  assert.equal(playback.advance(0).collected & bit, 0, 'a seek back shows it again')
+  assert.ok(!gems[k].collected, 'the player never collected it')
+})
+
 test('under rules 2 a rival wipeout is on the tape, survives a seek and a round trip', () => {
   const { heat, tape } = heatTape('logan-pass', 2, 6, 1, '2')
   const [a] = rivals(heat)
@@ -498,6 +579,47 @@ test('under rules 2 a rival wipeout is on the tape, survives a seek and a round 
   assert.deepEqual(read.sample(fell + 0.8).rivals[0].down, during.down)
   // A rules 1 tape has no down on its rivals, as its player frames have none.
   assert.equal('down' in field().tape.sample(10).rivals[0], false)
+})
+
+test('a rival at a range keeps its clocks on the tape, through a seek and a round trip', () => {
+  const { heat, tape } = field()
+  // The first moment a near rival is at a range, and a little later.
+  const step = 1 / RIVAL_RATE
+  let at = null,
+    k = -1
+  for (let t = 0; t < tape.duration && at === null; t += step) {
+    const i = tape.sample(t).rivals.findIndex((r) => !r.far && r.phase === 'range')
+    if (i >= 0) [at, k] = [t + 2 * step, i]
+  }
+  assert.ok(at !== null, 'a rival shoots near the player')
+  const state = (t) => tape.sample(t).rivals[k]
+  const early = state(at)
+  assert.equal(early.phase, 'range')
+  assert.ok(early.clock > 0 && early.clock <= 16 && early.cooldown >= 0, JSON.stringify(early))
+  // The clock runs down with the tape; seeking back gives the same state.
+  const later = state(at + 0.5)
+  if (later.phase === 'range') assert.ok(Math.abs(early.clock - later.clock - 0.5) < 0.05)
+  const again = [at + 0.5, at - 1, at].map((t) => JSON.stringify(state(t)))
+  assert.equal(again[2], JSON.stringify(early))
+  const read = readTape(writeTape(tape), heat.player.race)
+  const back = read.sample(at).rivals[k]
+  assert.ok(Math.abs(back.clock - early.clock) < 1e-4 && Math.abs(back.cooldown - early.cooldown) < 1e-4)
+  // A seek that lands between two of the rival's range marks rebuilds the clocks from the
+  // earlier mark and the time alone: the same after seeking away, and after a round trip.
+  const marks = tape.rivals[k].ranges
+  let m = 3
+  while (m + 3 < marks.length && marks[m + 3] - marks[m] < 0.2) m += 3
+  const between = (marks[m] + marks[m + 3]) / 2
+  const there = state(between)
+  if (there.phase === 'range' || there.phase === 'leaving') {
+    assert.ok(Math.abs(there.clock - (marks[m + 1] - (between - marks[m]))) < 0.02, JSON.stringify(there))
+    state(between + 3)
+    state(0)
+    assert.equal(JSON.stringify(state(between)), JSON.stringify(there))
+    assert.equal(JSON.stringify(read.sample(between).rivals[k]), JSON.stringify(there))
+  } else assert.fail(`no range state between marks at ${between}`)
+  // Out of a range a rival carries no clocks.
+  assert.equal('clock' in state(1), false)
 })
 
 test('a rival row replaced at the same moment takes its trick list with it', () => {
@@ -533,7 +655,7 @@ test('a rival row replaced at the same moment takes its trick list with it', () 
 
 test('seeking a replay reproduces a held and tweaked grab (#156)', () => {
   const c = makeCourse(grid, 'logan-pass')
-  const r = new Race(c, () => {}, randomFrom(3), { rules: '3' })
+  const r = new Race(c, () => {}, randomFrom(3), { rules: '4' })
   while (r.phase === 'count') r.update(1 / 60, new Set())
   const jump = r.items.find((i) => i.kind === 'jump' && !i.line)
   Object.assign(r, { d: jump.d - jump.length - 6, x: jump.x, speed: 22 })
@@ -800,4 +922,105 @@ test('falls the player caused or suffered from another rider are moments under r
   )
   // The player's own wipeout is renamed, not listed twice.
   assert.equal(falls.length, 2)
+})
+
+test('a rules 3 range records and replays its shots, and the aim pose follows the range clock', () => {
+  const r = new Race(course, () => {}, randomFrom(7), { rules: '3', heat: true })
+  const tape = new ReplayTape(r)
+  const steady = new Set(['ShiftLeft'])
+  let entered = null
+  for (let k = 0; k < 120 * 90 && r.next < 1; k++) {
+    const aim = aimNextTarget(r)
+    r.update(1 / 90, aim?.breath ? steady : new Set(), 0, aim)
+    tape.record(r, 1 / 90, env)
+    if (r.phase === 'range' && entered === null) entered = tape.duration
+  }
+  assert.ok(entered !== null && r.hits === 5)
+  // Half a second on the mat: the clock counts down from 30 s and the rider is raising the rifle.
+  const early = tape.sample(entered + 0.5)
+  assert.equal(early.phase, 'range')
+  assert.ok(early.clock > 29 && early.clock < 30)
+  const live = acts({ ...early, clockStart: 30 }, true)
+  const replayed = acts(early, true)
+  near(replayed.aim, live.aim)
+  near(replayed.sling, live.sling)
+  assert.ok(replayed.sling > 0)
+  // The last frame of the range carries every impact.
+  const shots = tape.sample(tape.duration).impacts
+  assert.equal(shots.filter(Boolean).length, 5)
+})
+
+test('after the finish the tape keeps its heat offset while the field runs on (#66)', () => {
+  const { heat, tape } = heatTape('rising-wolf', 3, 300, 5)
+  assert.equal(heat.player.race.phase, 'done')
+  const offset = tape.heatOffset
+  const moment = heat.clock - 10
+  const at = tape.tapeTime(moment)
+  for (let i = 0; i < 900; i++) heat.update(1 / 90, new Set(), 0)
+  // Opening replay records once more, as main.js does.
+  tape.record(heat.player.race, 0, env, true)
+  assert.equal(tape.heatOffset, offset)
+  assert.ok(heat.clock > moment + 19)
+  assert.equal(tape.tapeTime(moment), at)
+})
+
+test('the penalty loop pose after seeking backwards matches live, alone and in a heat (#317)', () => {
+  for (const options of [{ rules: '1b' }, { rules: '3', heat: true }]) {
+    const r = new Race(course, () => {}, randomFrom(7), options)
+    const tape = new ReplayTape(r)
+    const steady = new Set(['ShiftLeft'])
+    const live = []
+    for (let k = 0; k < 150 * 90 && r.next < 1; k++) {
+      const aim = aimNextTarget(r)
+      // Two targets left standing: leave after the third hit.
+      const leave = r.phase === 'range' && r.hits === 3
+      r.update(1 / 90, aim?.breath ? steady : new Set(), 0, leave ? { leave: true } : aim)
+      tape.record(r, 1 / 90, env)
+      if (r.phase === 'leaving') live.push({ t: tape.duration, lap: loopAt(r, r.penalty) })
+    }
+    while (r.phase === 'leaving') {
+      r.update(1 / 90, new Set())
+      tape.record(r, 1 / 90, env)
+      if (r.phase === 'leaving') live.push({ t: tape.duration, lap: loopAt(r, r.penalty) })
+    }
+    const laps = live.filter((s) => s.lap?.laps)
+    assert.ok(laps.length > 2 * 1.5 * 90, options.rules + ': two laps on the loop')
+    for (const { t, lap } of [laps[5], laps[Math.floor(laps.length / 2)], laps.at(-3)]) {
+      tape.sample(t + 2)
+      tape.sample(t - 3)
+      const state = tape.sample(t)
+      const again = loopAt(state, state.penalty)
+      assert.equal(state.penalty, 3, options.rules)
+      for (const k of ['d', 'x', 'heading', 'laps']) near(again[k], lap[k])
+    }
+    // A run on the old range has no penalty on its frames.
+    assert.equal('penalty' in setup().tape.sample(0), false)
+  }
+})
+
+test('a rival on the penalty loop replays where it skated live (#317)', () => {
+  const c = makeCourse(grid, 'logan-pass')
+  const heat = startHeat(c, 7, { seed: 3, rules: '3', policy: rival, lines: lines('logan-pass') })
+  const tape = new ReplayTape(heat.player.race, heat)
+  const keys = new Set(['KeyW'])
+  const live = []
+  while (heat.player.race.next < 1 && heat.clock < 200) {
+    heat.update(1 / 90, keys, 0)
+    tape.record(heat.player.race, 1 / 90, env)
+    rivals(heat).forEach((rider, k) => {
+      const lap = loopAt(rider.race, rider.race.penalty)
+      if (lap?.laps) live.push({ t: tape.duration, k, lap })
+    })
+  }
+  assert.ok(live.length > 0, 'a rival skates the loop')
+  let checked = 0
+  for (const { t, k, lap } of live.filter((_, i) => i % 37 === 0)) {
+    tape.sample(t + 1)
+    const state = tape.sample(t).rivals[k]
+    if (state.far) continue
+    const again = loopAt(state, state.penalty)
+    for (const key of ['d', 'x', 'laps']) assert.ok(Math.abs(again[key] - lap[key]) < 0.05, `${key} at ${t}`)
+    checked++
+  }
+  assert.ok(checked > 0)
 })

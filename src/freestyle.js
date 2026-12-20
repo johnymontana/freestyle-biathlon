@@ -1,5 +1,6 @@
 import { cruiseSpeed } from './speed.js'
 import { clamp, cover, STEP } from './terrain.js'
+import { hypot, sin } from './portable-math.js'
 
 export const stompWindow = 0.4
 
@@ -36,7 +37,7 @@ export function glades(ranges, length, seed, branches = []) {
       if (t < 0 || t > 1) return 0
       const out = ease(t / 0.31),
         back = ease((1 - t) / 0.34)
-      return side * back * (7 + out * (21 + 3 * i + 3.6 * Math.sin(t * Math.PI * 4 + i)))
+      return side * back * (7 + out * (21 + 3 * i + 3.6 * sin(t * Math.PI * 4 + i)))
     }
     return { i, name, side, start, span, at, enter, exit, offset, type: branches[i] ?? 'safe' }
   })
@@ -200,7 +201,7 @@ export function flight(speed, ramp, preload, lift, remaining) {
 // A ground take-off's landing on a slope: forward speed capped to the slope's run, and the
 // distance where it touches down. Pure; the caller assigns forward.
 export const jumpLanding = (a, d, speed, grade) => {
-  const forward = Math.min(a.forward, speed / Math.hypot(1, grade))
+  const forward = Math.min(a.forward, speed / hypot(1, grade))
   return { forward, distance: d + forward * a.duration }
 }
 

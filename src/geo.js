@@ -3,6 +3,7 @@ import { descents } from './descents.js'
 import { snowpack } from './snowpack.js'
 import { glades } from './freestyle.js'
 import { clamp, mix, project, elevation, cover } from './terrain.js'
+import { atan, atan2, hypot } from './portable-math.js'
 export { W, H, coords, clamp, mix, project, degrees, elevation } from './terrain.js'
 export const places = [
   ['Clements Mountain', -113.741, 48.6925],
@@ -231,7 +232,7 @@ export function samplePath(grid, raw) {
   for (let i = 1; i < raw.length; i++) {
     const [x, z] = raw[i - 1],
       [u, v] = raw[i],
-      len = Math.hypot(u - x, v - z)
+      len = hypot(u - x, v - z)
     while (next <= total + len) {
       const t = (next - total) / len,
         px = mix(x, u, t),
@@ -268,7 +269,7 @@ export function courseProfile(grid, points, seed, branches) {
   for (let i = 0; i < pts.length; i++) {
     const a = pts[Math.max(0, i - 2)],
       b = pts[Math.min(pts.length - 1, i + 2)]
-    const len = Math.hypot(b.x - a.x, b.z - a.z)
+    const len = hypot(b.x - a.x, b.z - a.z)
     Object.assign(pts[i], { dx: (b.x - a.x) / len, dz: (b.z - a.z) / len, grade: (a.y - b.y) / len })
   }
   function at(m) {
@@ -289,7 +290,7 @@ export function courseProfile(grid, points, seed, branches) {
       dx,
       dz,
       grade,
-      yaw: Math.atan2(-dx, -dz),
+      yaw: atan2(-dx, -dz),
     }
   }
   // Prefer relatively level range decks, with a long landing lane before each stop.
@@ -332,15 +333,13 @@ export function courseProfile(grid, points, seed, branches) {
     g.grade = (d) => {
       const a = at(d - 2),
         b = at(d + 2)
-      return (
-        (a.y + g.height(d - 2) - b.y - g.height(d + 2)) / Math.hypot(4, g.offset(d - 2) - g.offset(d + 2))
-      )
+      return (a.y + g.height(d - 2) - b.y - g.height(d + 2)) / hypot(4, g.offset(d - 2) - g.offset(d + 2))
     }
   }
   const grades = pts.map((p) => p.grade)
-  const maxAngle = Math.round((Math.atan(Math.max(...grades)) * 180) / Math.PI)
+  const maxAngle = Math.round((atan(Math.max(...grades)) * 180) / Math.PI)
   const forest = Math.round((pts.filter((p) => cover(grid, p.x, p.z) === 1).length * 100) / pts.length)
-  const meanAngle = (Math.atan((start - finish) / length) * 180) / Math.PI
+  const meanAngle = (atan((start - finish) / length) * 180) / Math.PI
   return {
     pts,
     grid,

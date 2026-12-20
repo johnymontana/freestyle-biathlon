@@ -43,6 +43,27 @@ test('carving loads the outside leg and holds both working edges against the sno
   }
 })
 
+// The range (#166): the rifle comes off the back, is aimed and fired, and goes back. Whatever
+// the hands do, the poles hang clear of the snow and of the sleeves.
+test('at the range the poles stay above the snow and off the sleeves', () => {
+  const states = [
+    ...Array.from({ length: 41 }, (_, j) => ({ phase: 'range', clock: 16 - j / 40, cooldown: 0 })),
+    ...Array.from({ length: 24 }, (_, j) => ({ phase: 'range', clock: 12, cooldown: 0.23 - j / 100 })),
+    ...Array.from({ length: 41 }, (_, j) => ({ phase: 'leaving', clock: 1 - j / 40 })),
+  ]
+  for (const state of states) {
+    const frame = motion({ ...ski, speed: 0, elapsed: 30, ...state }, 1, null, undefined, { rifle: true })
+    checkLengths(frame)
+    for (const hand of frame.limbs) {
+      const basket = new Vector3(0, -1.32, 0).applyQuaternion(hand.grip).add(hand.palm)
+      assert.ok(basket.y >= -0.001, JSON.stringify(state))
+      const shaft = new Vector3(0, -1, 0).applyQuaternion(hand.grip)
+      const forearm = hand.elbow.clone().sub(hand.palm).normalize()
+      assert.ok(shaft.angleTo(forearm) > Math.PI / 5, 'pole folds into the sleeve ' + JSON.stringify(state))
+    }
+  }
+})
+
 test('all eight tricks finish their rotation, retain limb lengths and meet the grab points', () => {
   for (const [type, move] of Object.entries(moves))
     for (const side of [-1, 1]) {

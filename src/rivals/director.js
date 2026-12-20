@@ -7,24 +7,35 @@ import { clamp } from '../terrain.js'
 // (src/rivals/tactics.js); nothing here reads or writes a rider's speed or acceleration.
 
 // Each difficulty races riders of the cast whose skill lies in skill, with their mistake trait
-// times mistake. Start values, tuned with pnpm relate:quality -- --difficulty.
+// times mistake and, where it sets accuracy, their shooting accuracy capped there. Start values,
+// tuned with pnpm relate:quality -- --difficulty and --fields. Normal caps accuracy at 0.8 so the
+// two most accurate riders in its range do not win most heats from the range (#153): under rules 2
+// each miss is a hold, and a field of six or eight nearly always holds one of them. The cap changes
+// shooting only, its aim and how fast a rider fires, never a rider's ski speed (ADR 0044).
 export const DIFFICULTIES = Object.freeze({
   easy: Object.freeze({ skill: [0.45, 0.8], mistake: 1.5 }),
-  normal: Object.freeze({ skill: [0.6, 0.9], mistake: 1 }),
+  normal: Object.freeze({ skill: [0.6, 0.9], mistake: 1, accuracy: 0.8 }),
   hard: Object.freeze({ skill: [0.7, 1], mistake: 0.5 }),
 })
 export const DIFFICULTY = Object.keys(DIFFICULTIES)
 // The difficulty for each choice of the game's difficulty setting (src/controls.js).
 export const fromSetting = Object.freeze({ relaxed: 'easy', standard: 'normal', expert: 'hard' })
 
-// The cast a difficulty races: the riders in its skill range, each with its mistake trait scaled.
+// The cast a difficulty races: the riders in its skill range, each with its mistake trait scaled
+// and its accuracy capped where the difficulty sets a cap.
 export function difficultyCast(name, cast) {
   const d = DIFFICULTIES[name]
   if (!d) throw new Error(`unknown difficulty ${name}; use ${DIFFICULTY.join(', ')}`)
   const [lo, hi] = d.skill
   return cast
     .filter((p) => p.skill >= lo && p.skill <= hi)
-    .map((p) => Object.freeze({ ...p, mistake: clamp((p.mistake ?? 0.5) * d.mistake, 0, 1) }))
+    .map((p) =>
+      Object.freeze({
+        ...p,
+        mistake: clamp((p.mistake ?? 0.5) * d.mistake, 0, 1),
+        ...(d.accuracy !== undefined && { accuracy: Math.min(p.accuracy, d.accuracy) }),
+      }),
+    )
 }
 
 // Start values. The director decides every `every` seconds of heat clock. A leader more than

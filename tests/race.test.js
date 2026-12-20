@@ -3,18 +3,23 @@ import { gunzipSync } from 'node:zlib'
 import { unpack, cover, tileAt, W, H, west, north } from '../src/terrain.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { parkView } from './park.js'
 import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
 import { strain, swayFactor } from '../src/exertion.js'
 import { randomFrom } from '../src/botany.js'
-import { RULESETS, wipeout } from '../src/race.js'
+import { aimNextTarget } from './race-input.js'
+import { LOAD, TARGETS, zeroFor } from '../src/marksmanship.js'
+import { HEAT_SPARES } from '../src/range-grades.js'
+import { RULESETS, rulesetOf, wipeout, exitHold, proneExit, LOOP, loopAt } from '../src/race.js'
+import { holdLeft } from '../src/rivals/field.js'
 import { comboScore, moves, stompWindow } from '../src/freestyle.js'
 import { CHAIN, RUSH, chainFactor } from '../src/economy.js'
-import { corridor, isGroomed, branch, curvature, lineLength, forkTrigger } from '../src/speed.js'
+import { corridor, isGroomed, branch, branchNames, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
 const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
-const map = JSON.parse(readFileSync(new URL('../src/assets/geo/trails.json', import.meta.url)))
+const map = parkView
 const courses = lines.toSorted((a, b) => a.run - b.run).map(({ id }) => makeCourse(grid, id))
 const empty = new Set()
 function advance(race, duration, keys = empty) {
@@ -332,6 +337,427 @@ test('rules 1 races keep the rules 2 state neutral and reject unknown rules', ()
   assert.throws(() => new Race(logan, () => {}, randomFrom(7), { rules: 2 }), /unknown race rules/)
 })
 
+test("the range flag: versions 1 and 2 keep today's range, 1b and 3 add the graded one (ADR 0050)", () => {
+  assert.equal(rulesetOf('1').range, 1)
+  assert.equal(rulesetOf('2').range, 1)
+  assert.equal(rulesetOf('3').range, 2)
+  assert.equal(rulesetOf('1b').range, 2)
+  // 1b is version 1 and 3 is version 2, each with the graded range.
+  assert.deepEqual({ ...rulesetOf('1b'), range: 1 }, { ...rulesetOf('1') })
+  assert.deepEqual({ ...rulesetOf('3'), range: 1 }, { ...rulesetOf('2') })
+  for (const rules of ['5', '2b', '', undefined, 3])
+    assert.throws(() => rulesetOf(rules), /unknown race rules/)
+})
+
+test('under rules 3 the grade sets the rounds and the clock: five and spares, 30 s in a heat (#309)', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const enter = (course, options) => {
+    const race = new Race(course, () => {}, randomFrom(7), { rules: '3', ...options })
+    race.enterRange()
+    return race
+  }
+  const wolf = enter(rising)
+  assert.deepEqual([wolf.ammo, wolf.rounds, wolf.clock, wolf.setup.stage], [5, 5, 20, 'prone'])
+  const pass = enter(logan)
+  assert.deepEqual([pass.ammo, pass.rounds, pass.clock], [8, 8, 26])
+  assert.equal(enter(rising, { heat: true }).clock, 30)
+  // The second range is standing, with the same rounds.
+  wolf.next = 1
+  wolf.enterRange()
+  assert.deepEqual([wolf.setup.stage, wolf.ammo], ['standing', 5])
+  // Rules 1 and 2 keep eight and five rounds and the 16 s clock, with no grade.
+  for (const [rules, ammo] of [
+    ['1', 8],
+    ['2', 5],
+  ]) {
+    const race = new Race(rising, () => {}, randomFrom(7), { rules })
+    race.enterRange()
+    assert.deepEqual(
+      [race.ammo, race.clock, race.setup, race.rounds, race.rangeSeed],
+      [ammo, 16, undefined, undefined, undefined],
+    )
+  }
+})
+
+test('a rules 3 race clears both ranges with five scripted shots each, through Race alone (#308)', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const race = started(new Race(rising, () => {}, randomFrom(7), { rules: '3' }))
+  const steady = new Set(['ShiftLeft'])
+  const fired = []
+  while (race.phase !== 'done') {
+    const aim = aimNextTarget(race)
+    race.update(1 / 90, aim?.breath ? steady : empty, 0, aim)
+    if (race.phase === 'leaving' && fired.at(-1) !== race.next) fired.push(race.next)
+  }
+  assert.deepEqual(fired, [1, 2])
+  assert.deepEqual([race.fired, race.hits, race.penalties], [10, 10, 0])
+  // Each shot is offset from its target's centre by the hold, in target radii, as rivals' are.
+  assert.ok(race.impacts.every((p) => Math.hypot(p.dx, p.dy) < 1))
+  assert.ok(race.impacts.some((p) => Math.hypot(p.dx, p.dy) > 0.01))
+  // The same seed replays the same impacts.
+  const again = started(new Race(rising, () => {}, randomFrom(7), { rules: '3' }))
+  while (again.phase !== 'done') {
+    const aim = aimNextTarget(again)
+    again.update(1 / 90, aim?.breath ? steady : empty, 0, aim)
+  }
+  assert.deepEqual(again.impacts, race.impacts)
+  assert.equal(again.elapsed, race.elapsed)
+})
+
+test('on a graded range the pulse falls toward 100 bpm with a 9 s time constant, and Shift holds the breath (#310)', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const race = new Race(rising, () => {}, randomFrom(7), { rules: '3' })
+  race.enterRange()
+  assert.equal(race.focus, null)
+  race.bpm = 170
+  const shift = new Set(['ShiftLeft'])
+  for (let k = 0; k < 9 * 90; k++) race.update(1 / 90, k < 90 ? shift : empty)
+  assert.ok(Math.abs(race.bpm - (100 + 70 / Math.E)) < 0.5, String(race.bpm))
+  assert.equal(race.steady, false)
+  race.update(1 / 90, shift)
+  assert.equal(race.steady, true)
+  assert.equal(race.shooting.held, true)
+  // Under range 1 Steady still lasts five seconds and the pulse falls 4 bpm a second.
+  const old = new Race(rising, () => {}, randomFrom(7), { rules: '2' })
+  old.enterRange()
+  old.bpm = 170
+  for (let k = 0; k < 90; k++) old.update(1 / 90, shift)
+  assert.ok(Math.abs(old.bpm - 166) < 0.01 && Math.abs(old.focus - 4) < 0.01 && old.steady)
+})
+
+test('on every course range 0 is prone with the smaller radius and range 1 standing, after the mat (#313)', () => {
+  for (const course of courses) {
+    const heard = []
+    const race = new Race(course, (msg) => heard.push(msg), randomFrom(7), { rules: '1b' })
+    const radii = []
+    for (const [next, stage, mat] of [
+      [0, 'prone', 1.4],
+      [1, 'standing', 0.8],
+    ]) {
+      race.next = next
+      race.enterRange()
+      assert.equal(race.stage, stage)
+      assert.equal(race.shooting.stage, stage)
+      // A course whose sight the game zeroes for the wind says so on its first range (#315).
+      const zeroed = next === 0 && race.zero === 'auto' && race.setup.wind.mean > 0 ? ' · Sight zeroed' : ''
+      assert.equal(heard.at(-1), 'Range 0' + (next + 1) + ' · ' + (next ? 'Standing' : 'Prone') + zeroed)
+      radii.push(race.setup.radius)
+      // The first shot is refused on the mat, by fire and by shoot alike, and allowed after it.
+      race.update(1 / 90, empty)
+      assert.equal(race.fire({ to: { x: 0, y: 0 } }), null)
+      race.shoot(0)
+      assert.equal(race.fired, 0)
+      for (let t = 1 / 90; t < mat - 0.02; t += 1 / 90) race.update(1 / 90, empty)
+      assert.equal(race.canFire, false, course.id + ' ' + stage)
+      for (let k = 0; k < 4; k++) race.update(1 / 90, empty)
+      assert.equal(race.canFire, true, course.id + ' ' + stage)
+      race.fired = 0
+      race.phase = 'ski'
+    }
+    assert.ok(radii[0] < radii[1], course.id)
+  }
+})
+
+test('the stage radius decides a hit, a centre hit is inside 0.3 of it, and prone takes longer to leave (#313)', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const race = new Race(rising, () => {}, randomFrom(7), { rules: '3' })
+  // No wind (#314), so a shot lands where it is aimed.
+  race.windOf = () => 0
+  race.enterRange()
+  for (let k = 0; k < 2 * 90; k++) race.update(1 / 90, empty)
+  const state = race.shooting
+  const { radius } = race.setup
+  const still = () => {
+    state.hold.x = state.hold.y = 0
+  }
+  // Just outside the prone disc misses, though it is inside the standing one.
+  still()
+  assert.equal(race.fire({ to: { x: radius * 1.02, y: 0 } }), -1)
+  race.cooldown = 0
+  still()
+  assert.equal(race.fire({ to: { x: radius * 0.98, y: 0 } }), 2)
+  assert.ok(Math.abs(race.impacts[2].dx - 0.98) < 1e-9, 'impacts are in the disc radius')
+  assert.equal(race.bulls, 0)
+  race.cooldown = 0
+  still()
+  assert.equal(race.fire({ to: { x: TARGETS[1].x + radius * 0.29, y: 0 } }), 1)
+  assert.equal(race.bulls, 1)
+  // Touch's larger share scales the stage radius.
+  race.cooldown = 0
+  still()
+  assert.equal(race.fire({ to: { x: TARGETS[3].x + radius * 1.2, y: 0 }, scale: 1.3 }), 3)
+  race.clearRange()
+  assert.ok(Math.abs(race.clock - (1.65 + 0.4 + 2 * race.missPenalty)) < 1e-9)
+  race.enterRange()
+  race.clearRange()
+  assert.equal(race.stage, 'standing')
+  assert.ok(Math.abs(race.clock - (1.65 + 5 * race.missPenalty)) < 1e-9)
+})
+
+test('Race.fire is refused outside a graded range and under range 1, and a miss spends a round', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const old = new Race(rising, () => {}, randomFrom(7), { rules: '2' })
+  old.enterRange()
+  assert.equal(old.fire(), null)
+  assert.equal(old.fired, 0)
+  const race = new Race(rising, () => {}, randomFrom(7), { rules: '3' })
+  assert.equal(race.fire(), null)
+  race.enterRange()
+  // Getting into position on the mat comes first (#313).
+  assert.equal(race.fire({ to: { x: 0, y: 1.4 } }), null)
+  for (let k = 0; k < 1.5 * 90; k++) race.update(1 / 90, empty)
+  assert.equal(race.fire({ to: { x: 0, y: 1.4 } }), -1)
+  assert.deepEqual([race.fired, race.ammo, race.hits], [1, 4, 0])
+  assert.equal(race.fire(), null, 'the cooldown refuses a second shot at once')
+})
+
+// A graded race on this course standing at range next, with no wind (#314) unless windy. still()
+// zeroes the hold, so a shot lands where it is aimed.
+function graded(id, { next = 0, rules = '3', heard = [], windy = false, options = {} } = {}) {
+  const course = courses.find((c) => c.id === id)
+  const race = new Race(course, (msg) => heard.push(msg), randomFrom(7), { rules, ...options })
+  if (!windy) race.windOf = () => 0
+  race.next = next
+  race.enterRange()
+  return race
+}
+const still = (race) => {
+  race.shooting.hold.x = race.shooting.hold.y = 0
+}
+// Steps the race until it may fire, at most seconds, and returns the seconds it took.
+function untilReady(race, seconds = 5, aim = null) {
+  let t = 0
+  while (!race.canFire && race.phase === 'range' && t < seconds) {
+    race.update(1 / 90, empty, 0, aim)
+    t += 1 / 90
+  }
+  return t
+}
+
+test("the bolt takes the grade's time: two fire inputs 0.2 s apart spend one round (#312)", () => {
+  for (const id of ['logan-pass', 'rising-wolf']) {
+    const race = graded(id)
+    untilReady(race)
+    const ammo = race.ammo
+    race.update(1 / 90, empty, 0, { fire: true })
+    assert.equal(race.fired, 1)
+    assert.equal(race.cooldown, race.setup.bolt)
+    for (let k = 0; k < 18; k++) race.update(1 / 90, empty)
+    // The second press is dry: nothing fires and no round is spent.
+    race.update(1 / 90, empty, 0, { fire: true })
+    assert.deepEqual([race.fired, race.ammo], [1, ammo - 1], id)
+    assert.equal(race.fire(), null)
+    // Under range 1 the old 0.23 s cooldown stays.
+    const old = new Race(
+      courses.find((c) => c.id === id),
+      () => {},
+      randomFrom(7),
+      { rules: '2' },
+    )
+    old.enterRange()
+    old.shoot(0)
+    assert.equal(old.cooldown, 0.23)
+  }
+})
+
+test('five hits at even gaps earn the rhythm bonus; one long gap does not (#312)', () => {
+  const clean = (gaps) => {
+    const heard = []
+    const race = graded('lake-mcdonald', { heard })
+    untilReady(race)
+    for (const [i, target] of TARGETS.entries()) {
+      for (let t = 0; t < gaps[i] - 1e-9; t += 1 / 90) race.update(1 / 90, empty)
+      untilReady(race)
+      still(race)
+      assert.equal(race.fire({ to: target }), i)
+    }
+    return { race, heard }
+  }
+  const even = clean([0, 1, 1, 1, 1])
+  assert.equal(even.race.phase, 'leaving')
+  assert.equal(even.heard.at(-1), 'Clean sweep · In rhythm  +1250')
+  const uneven = clean([0, 1, 1, 2.5, 1])
+  assert.equal(uneven.heard.at(-1), 'Clean sweep  +750')
+  assert.equal(even.race.score - uneven.race.score, 500)
+  // A centre hit is still 600 and a hit 400.
+  assert.ok(even.heard.every((m) => !/^(Hit|Bullseye)/.test(m) || /Hit {2}\+400|Bullseye {2}\+600/.test(m)))
+})
+
+test('the fastest clean range takes at least 5 s of shooting at grade 13 and 2.5 s at grade 1 (#312)', () => {
+  for (const [id, least] of [
+    ['rising-wolf', 5],
+    ['logan-pass', 2.5],
+  ])
+    for (const next of [0, 1]) {
+      const race = graded(id, { next })
+      let t = 0
+      for (const target of TARGETS) {
+        t += untilReady(race, 10, { to: target })
+        still(race)
+        race.fire({ to: target })
+      }
+      assert.equal(race.phase, 'leaving')
+      assert.equal(race.hits, 5)
+      assert.ok(t >= least, `${id} range ${next}: ${t.toFixed(2)} s`)
+    }
+})
+
+test('the sight: zeroed for the mean wind at grades 1 to 5, clicked by hand from grade 6 (#315)', () => {
+  // Auto: the clicks Race sets are the clicks for the range's mean wind on its side now.
+  for (const id of ['many-glacier', 'two-medicine']) {
+    const heard = []
+    const race = graded(id, { windy: true, heard })
+    const side = Math.sign(race.windOf(0))
+    assert.equal(race.zero, 'auto')
+    assert.equal(race.clicks, zeroFor(race.setup.wind.mean * side))
+    assert.ok(race.clicks !== 0)
+    assert.match(heard.at(-1), /· Sight zeroed$/)
+    // Clicks by hand do nothing at an auto grade; the second range says nothing new.
+    assert.equal(race.click(1), false)
+    race.next = 1
+    race.enterRange()
+    assert.doesNotMatch(heard.at(-1), /Sight zeroed/)
+  }
+  // Manual: clicks start at 0 and carry from range 0 to range 1; a new run starts at 0 again.
+  const race = graded('bowman-lake', { rules: '1b' })
+  assert.deepEqual([race.zero, race.clicks], ['manual', 0])
+  // On the mat, three clicks right and one left, each taking 0.15 s, and the aim stays put.
+  const aim = { ...race.shooting.aim }
+  for (const dir of [1, 1, 1, -1]) race.update(1 / 90, empty, 0, { click: dir })
+  assert.equal(race.clicks, 1, 'one click made at once, the rest queued')
+  for (let k = 0; k < 0.6 * 90; k++) race.update(1 / 90, empty)
+  assert.equal(race.clicks, 2)
+  assert.deepEqual(race.shooting.aim, aim)
+  assert.equal(race.shooting.clicks, 2)
+  // No shot while a click is being made.
+  untilReady(race)
+  race.click(1)
+  race.update(1 / 90, empty)
+  assert.equal(race.canFire, false)
+  for (let k = 0; k < 14; k++) race.update(1 / 90, empty)
+  assert.equal(race.canFire, true)
+  assert.equal(race.clicks, 3)
+  race.clearRange()
+  race.enterRange()
+  assert.deepEqual([race.stage, race.clicks, race.shooting.clicks], ['standing', 3, 3])
+  // At most eight either way.
+  for (let k = 0; k < 20; k++) race.click(-1)
+  assert.equal(race.clickQueue, -11)
+  assert.equal(graded('bowman-lake', { rules: '1b' }).clicks, 0)
+  // Zero the sight for me forces auto at every grade, and marks the run assisted above grade 5.
+  const helped = graded('rising-wolf', { windy: true, options: { autoZero: true } })
+  assert.deepEqual([helped.zero, helped.assisted], ['auto', true])
+  assert.equal(graded('two-medicine', { options: { autoZero: true } }).assisted, false)
+  // Rules 1 and 2 have no sight to click.
+  const old = new Race(logan, () => {}, randomFrom(7), { rules: '2' })
+  old.enterRange()
+  assert.equal(old.click(1), false)
+})
+
+// Fires at target i with a still hold once the race allows it, after at most seconds.
+function fireAt(race, i, aim = TARGETS[i]) {
+  untilReady(race, 10)
+  still(race)
+  return race.fire({ to: aim })
+}
+const MISS = { x: 0, y: 1.4 }
+
+test('a spare loaded by hand: it cannot fire until loaded, and loading takes the set time (#316)', () => {
+  const race = graded('two-medicine')
+  assert.deepEqual([race.magazine, race.spares, race.ammo, race.chamber], [5, 3, 8, 'ready'])
+  for (let k = 0; k < 5; k++) fireAt(race, k, k === 4 ? MISS : TARGETS[k])
+  // The magazine is empty, a target stands, and no spare is chambered.
+  assert.deepEqual([race.magazine, race.chamber, race.phase], [0, 'empty', 'range'])
+  for (let k = 0; k < 5 * 90; k++) race.update(1 / 90, empty)
+  assert.equal(race.canFire, false)
+  assert.equal(race.fire({ to: TARGETS[4] }), null)
+  // Load: the sight drops off the target and comes back; the pulse keeps falling.
+  const bpm = race.bpm
+  race.update(1 / 90, empty, 0, { load: true })
+  assert.equal(race.chamber, 'loading')
+  let t = 1 / 90,
+    low = 0
+  while (!race.canFire) {
+    race.update(1 / 90, empty)
+    low = Math.min(low, race.shooting.hold.y)
+    t += 1 / 90
+  }
+  assert.ok(Math.abs(t - LOAD.time) < 0.03, String(t))
+  assert.ok(low < -LOAD.drop * 0.8, String(low))
+  assert.ok(race.bpm < bpm)
+  still(race)
+  assert.equal(race.fire({ to: TARGETS[4] }), 4)
+  assert.equal(race.phase, 'leaving')
+  assert.deepEqual([race.sparesUsed, race.rangeLog.at(-1).spares], [[1, 0], 1])
+  // Load does nothing with a round chambered.
+  const fresh = graded('two-medicine')
+  assert.equal(fresh.load(), false)
+})
+
+test('spares loaded automatically fire after the bolt, and grade 11 ends the range on the fifth shot (#316)', () => {
+  const auto = graded('logan-pass')
+  for (let k = 0; k < 5; k++) fireAt(auto, 0, MISS)
+  assert.deepEqual([auto.chamber, auto.spares, auto.phase], ['ready', 3, 'range'])
+  assert.ok(untilReady(auto) <= auto.setup.bolt + 0.02)
+  const wall = graded('garden-wall')
+  assert.equal(wall.ammo, 5)
+  for (let k = 0; k < 5; k++) fireAt(wall, 0, MISS)
+  assert.equal(wall.phase, 'leaving')
+  assert.ok(Math.abs(wall.penalty - 5 * wall.missPenalty) < 1e-9)
+})
+
+test('leaving with two targets standing takes two penalties and no loading time (#316)', () => {
+  const race = graded('two-medicine')
+  for (let k = 0; k < 5; k++) fireAt(race, k, k >= 3 ? MISS : TARGETS[k])
+  assert.equal(race.chamber, 'empty')
+  race.update(1 / 90, empty, 0, { leave: true })
+  assert.equal(race.phase, 'leaving')
+  assert.ok(Math.abs(race.penalty - 2 * race.missPenalty) < 1e-9)
+  assert.ok(Math.abs(race.clock - (exitHold + proneExit + 2 * race.missPenalty)) < 1e-9)
+  assert.deepEqual([race.sparesUsed, race.rangeLog.at(-1).left], [[0, 0], true])
+  // Leave works at any moment of a graded range, never under range 1.
+  const early = graded('rising-wolf')
+  assert.equal(early.leave(), true)
+  assert.ok(Math.abs(early.penalty - 5 * early.missPenalty) < 1e-9)
+  const old = new Race(logan, () => {}, randomFrom(7), { rules: '2' })
+  old.enterRange()
+  assert.equal(old.leave(), false)
+})
+
+test('at grade 6 loading a spare and hitting costs within 0.5 s of taking the penalty (#316)', () => {
+  // The seconds from the fifth shot, a miss, until the rider skis on.
+  const after = (choice) => {
+    const race = graded('bowman-lake')
+    for (let k = 0; k < 5; k++) fireAt(race, k, k === 4 ? MISS : TARGETS[k])
+    let t = 0
+    if (choice === 'load') {
+      race.update(1 / 90, empty, 0, { load: true })
+      t += 1 / 90
+      t += untilReady(race)
+      still(race)
+      assert.equal(race.fire({ to: TARGETS[4] }), 4)
+    } else race.leave()
+    while (race.phase === 'leaving') {
+      race.update(1 / 90, empty)
+      t += 1 / 90
+    }
+    return t
+  }
+  const load = after('load'),
+    leave = after('leave')
+  assert.ok(Math.abs(load - leave) <= 0.5, `load ${load.toFixed(2)} s, leave ${leave.toFixed(2)} s`)
+})
+
+test("a heat uses the grade's spares, and a rival loads its own (#316)", () => {
+  assert.equal(HEAT_SPARES, true)
+  const race = graded('two-medicine', { options: { heat: true, rival: true } })
+  assert.equal(race.ammo, 8)
+  for (let k = 0; k < 5; k++) fireAt(race, 0, MISS)
+  // Without a Load press the rival's spare is chambered after the loading time.
+  assert.equal(race.chamber, 'loading')
+  assert.ok(Math.abs(untilReady(race) - LOAD.time) < 0.03)
+})
+
 test('a knockdown follows the recovery timeline, ignores steering and costs boost', () => {
   const heard = []
   const race = v2(logan, heard)
@@ -342,7 +768,8 @@ test('a knockdown follows the recovery timeline, ignores steering and costs boos
   race.balance = wipeout.unsteady - 0.05
   const speed = race.speed
   assert.equal(race.knockdown(), true)
-  assert.deepEqual(race.down, { cause: 'knockdown', t: 0, recovery: wipeout.recovery })
+  // side is the pose's (#166): with no bump felt and no turn, the rider falls to the right.
+  assert.deepEqual(race.down, { cause: 'knockdown', t: 0, recovery: wipeout.recovery, side: 1 })
   assert.equal(heard.at(-1), 'fall')
   assert.deepEqual([race.boost, race.falls], [0, 1])
   // Down: the same full right steer moves the rider no further than none at all.
@@ -624,9 +1051,9 @@ test('balance returns once a rider is back on a shortcut line, even after a prot
   assert.ok(race.balance > 0.2)
 })
 
-// Economy v2 (#156, ADR 0040): held grabs, tweaks and pre-wound rotations under rules 3.
-const v3 = (course, options = {}) =>
-  started(new Race(course, () => {}, randomFrom(7), { rules: '3', ...options }))
+// Economy v2 (#156, ADR 0040): held grabs, tweaks and pre-wound rotations under rules 4.
+const v4 = (course, options = {}) =>
+  started(new Race(course, () => {}, randomFrom(7), { rules: '4', ...options }))
 // A rider on a hop with one grab: keys(t, left) gives the keys at air time t with left seconds to
 // go. Returns the race after landing.
 function grabHop(race, type, keys) {
@@ -649,7 +1076,7 @@ const key = (type) => moves[type].key
 
 test('a held grab scores more with hold time up to a cap, and a tweak adds to it', () => {
   const grab = (hold, tweak = false) =>
-    grabHop(v3(logan), 'grab', (t, left) =>
+    grabHop(v4(logan), 'grab', (t, left) =>
       t < (hold ? moves.grab.duration / 2 + hold : 0.1) && left > 1
         ? new Set([key('grab'), ...(tweak ? ['ShiftLeft'] : [])])
         : empty,
@@ -668,11 +1095,11 @@ test('a held grab scores more with hold time up to a cap, and a tweak adds to it
 })
 
 test('a grab held through the landing is a fall, and a release inside the stomp window stomps', () => {
-  const late = grabHop(v3(logan), 'grab', () => new Set([key('grab')]))
+  const late = grabHop(v4(logan), 'grab', () => new Set([key('grab')]))
   assert.equal(late.down?.cause, 'landing')
   assert.equal(late.falls, 1)
   assert.equal(late.tricks, 0)
-  const timed = grabHop(v3(logan), 'grab', (t, left) =>
+  const timed = grabHop(v4(logan), 'grab', (t, left) =>
     left - moves.grab.duration / 2 > 0.2 ? new Set([key('grab')]) : empty,
   )
   assert.equal(timed.falls, 0)
@@ -682,7 +1109,7 @@ test('a grab held through the landing is a fall, and a release inside the stomp 
 
 test('a direction held in the crouch pre-winds the first rotation: faster and worth more', () => {
   const kicker = (dir) => {
-    const race = v3(logan)
+    const race = v4(logan)
     takeOff(race, new Set(['Space', ...(dir ? [dir] : [])]))
     race.trick('spin')
     return race
@@ -700,12 +1127,12 @@ test('a direction held in the crouch pre-winds the first rotation: faster and wo
 
 test('with the trick assist on, holds, tweaks and pre-wind change nothing and late moves are refused', () => {
   const held = (t) => new Set([...(t < 0.1 ? [key('grab')] : []), 'ShiftLeft', 'ArrowRight'])
-  const assisted = grabHop(v3(logan, { assist: true }), 'grab', held)
+  const assisted = grabHop(v4(logan, { assist: true }), 'grab', held)
   const today = grabHop(v2(logan), 'grab', held)
   // Score matches; boost follows the economy v2 gain table from #157 on.
   assert.equal(assisted.score, today.score)
   assert.equal(assisted.falls, 0)
-  const race = v3(logan, { assist: true })
+  const race = v4(logan, { assist: true })
   assert.equal(race.handles, false, 'no holds or pre-wind')
   takeOff(race, new Set(['Space']))
   while (race.air.duration - race.air.t > 0.5) race.update(1 / 120, empty)
@@ -714,7 +1141,7 @@ test('with the trick assist on, holds, tweaks and pre-wind change nothing and la
 })
 
 test('the chain grows with each landed trick jump, runs down on the snow and pays more (#157)', () => {
-  const race = v3(logan)
+  const race = v4(logan)
   const heard = []
   race.notify = (msg, sound, kind) => heard.push(kind)
   const land = (types) => race.trickValue({ rot: types.map((type) => ({ type })), stomp: false })
@@ -748,7 +1175,7 @@ test('the chain grows with each landed trick jump, runs down on the snow and pay
 })
 
 test('repeats decay to a floor, a fall breaks the chain, and rules 2 has no chain (#157)', () => {
-  const race = v3(logan)
+  const race = v4(logan)
   const corks = []
   for (let i = 0; i < 5; i++) {
     corks.push(
@@ -765,7 +1192,7 @@ test('repeats decay to a floor, a fall breaks the chain, and rules 2 has no chai
   assert.deepEqual(race.chain, { level: 0, timer: 0 })
   // A gate on the line extends the chain in a real run.
   const gate = race.items.find((i) => i.kind === 'gate' && !i.line && i.d > race.d + 40)
-  const rider = v3(logan)
+  const rider = v4(logan)
   rider.trickValue({ rot: [{ type: 'spin' }], stomp: false })
   rider.chain.timer = 1
   Object.assign(rider, { d: gate.d - 2, x: gate.x, speed: 20 })
@@ -777,7 +1204,7 @@ test('repeats decay to a floor, a fall breaks the chain, and rules 2 has no chai
 })
 
 test('a release just outside the stomp window does not stomp, and rules 2 ignores the assist and pre-wind', () => {
-  const early = grabHop(v3(logan), 'grab', (t, left) =>
+  const early = grabHop(v4(logan), 'grab', (t, left) =>
     left - moves.grab.duration / 2 > stompWindow + 0.15 ? new Set([key('grab')]) : empty,
   )
   assert.equal(early.falls, 0)
@@ -801,7 +1228,7 @@ test('a release just outside the stomp window does not stomp, and rules 2 ignore
 })
 
 test('a full meter opens the Rush window, which closes on its timer and rearms below half (#158)', () => {
-  const race = v3(logan)
+  const race = v4(logan)
   const heard = []
   race.notify = (msg, sound, kind) => heard.push(kind)
   race.boost = 100
@@ -822,7 +1249,7 @@ test('a full meter opens the Rush window, which closes on its timer and rearms b
 })
 
 test('signature tricks need an open window and big air, light R U S H, and a fall clears the steps (#158)', () => {
-  const race = v3(logan)
+  const race = v4(logan)
   takeOff(race, new Set(['Space']))
   const own = race.signatures[0]
   race.trick(own)
@@ -846,7 +1273,7 @@ test('signature tricks need an open window and big air, light R U S H, and a fal
   race.updateRush(0.1)
   assert.ok(race.rush > 0, 'free boost to the finish')
   // A fall closes an open window and its steps go with it.
-  const other = v3(logan)
+  const other = v4(logan)
   advance(other, 0.1)
   other.rushTier = { t: 10, lit: [] }
   other.lightStep('aurora')
@@ -858,7 +1285,7 @@ test('signature tricks need an open window and big air, light R U S H, and a fal
 })
 
 test('a hop is too small for a signature trick (#158)', () => {
-  const race = v3(logan)
+  const race = v4(logan)
   advance(race, 3)
   race.approach = null
   race.jump()
@@ -868,7 +1295,7 @@ test('a hop is too small for a signature trick (#158)', () => {
   assert.equal(race.air.rot.length, 0)
 })
 
-test('rules 3 grades every landing and the grade scales its boost; rules 2 does not grade (#160)', () => {
+test('rules 4 grades every landing and the grade scales its boost; rules 2 does not grade (#160)', () => {
   const land = (race, stomp) => {
     takeOff(race, new Set(['Space']))
     race.trick('flip')
@@ -878,8 +1305,8 @@ test('rules 3 grades every landing and the grade scales its boost; rules 2 does 
     }
     return race
   }
-  const clean = land(v3(logan), false)
-  const stomp = land(v3(logan), true)
+  const clean = land(v4(logan), false)
+  const stomp = land(v4(logan), true)
   assert.ok(['clean', 'sketchy'].includes(clean.impact.grade), clean.impact.grade)
   assert.equal(stomp.impact.grade, 'stomp')
   assert.ok(stomp.boost > clean.boost)
@@ -887,7 +1314,7 @@ test('rules 3 grades every landing and the grade scales its boost; rules 2 does 
 })
 
 test('a signature in the air scores on the HUD, cannot be thrown twice, and its window waits for the landing (#158)', () => {
-  const race = v3(logan)
+  const race = v4(logan)
   takeOff(race, new Set(['Space']))
   race.rushTier = { t: 0.2, lit: [] }
   const own = race.signatures[0]
@@ -902,14 +1329,14 @@ test('a signature in the air scores on the HUD, cannot be thrown twice, and its 
   assert.equal(race.rushTier, null)
 })
 
-test('rules 3 range feel: exertion sets sway, Steady is a held breath (#161)', () => {
+test('rules 4 range feel: exertion sets sway, Steady is a held breath (#161)', () => {
   const r1 = new Race(courses[0])
   r1.enterRange()
   advance(r1, 0.5, new Set(['ShiftLeft']))
   assert.equal(r1.aimSway, 0.13)
-  assert.equal(r1.exertion, 0)
+  assert.equal(r1.exertion, undefined)
 
-  const r = v3(courses[0])
+  const r = v4(courses[0])
   for (let i = 0; i < 400; i++) r.update(1 / 60, new Set(['ShiftLeft', 'KeyW']), 0)
   assert.ok(r.exertion > 0.1, `skiing hard builds exertion: ${r.exertion}`)
   r.exertion = 0.8
@@ -938,4 +1365,227 @@ test('rules 3 range feel: exertion sets sway, Steady is a held breath (#161)', (
   assert.ok(r.steady)
   assert.ok(r.aimSway > 0.13 * swayFactor(r.exertion, 0, 1) * 2)
   assert.ok(r.exertion < 0.8)
+})
+
+// Airborne off the first jump under `rules`, with nothing queued yet (#263). A short air makes
+// three moves overrun it.
+function airborne(rules, duration = 1.6) {
+  const r = new Race(courses[0], () => {}, randomFrom(3), { rules })
+  advance(r, 3.1)
+  const lip = r.items.find((item) => item.kind === 'jump')
+  r.d = lip.d - 0.15
+  r.speed = 24
+  advance(r, 0.02, new Set(['Space']))
+  r.protect = 0
+  r.air.duration = duration
+  return r
+}
+
+test('overrunning is true exactly when the landing ends in a wipeout, and never under rules 1 (#263)', () => {
+  // Moves that finish in time: no overrun, and a clean landing.
+  const clean = airborne('2')
+  clean.trick('spin')
+  clean.trick('daffy')
+  while (clean.air) {
+    assert.equal(clean.overrunning, false)
+    advance(clean, 1 / 120)
+  }
+  assert.equal(clean.down, null)
+  // Stack moves past the landing: overrunning from the press that overruns until the landing,
+  // which is a fall.
+  const late = airborne('2')
+  let pressed = false
+  for (const type of ['spin', 'flip', 'cork', 'rodeo']) {
+    late.trick(type)
+    pressed ||= late.overrunning
+  }
+  assert.ok(pressed, 'stacked moves run past the landing')
+  let seen = false
+  while (late.air) {
+    seen ||= late.overrunning
+    if (late.air) assert.equal(late.overrunning, true)
+    advance(late, 1 / 120)
+  }
+  assert.ok(seen)
+  assert.equal(late.down?.cause, 'landing')
+  assert.equal(late.overrunning, false, 'not on the snow')
+  // Across air lengths that put the end of the moves within a tick of the landing, overrunning
+  // right after the presses matches how the landing ends.
+  for (const pair of [
+    ['spin', 'daffy'],
+    ['flip', 'rodeo'],
+  ])
+    for (let duration = 1; duration < 1.6; duration += 0.0017) {
+      const r = airborne('2', duration)
+      for (const type of pair) r.trick(type)
+      const said = r.overrunning
+      advance(r, duration + 0.1)
+      assert.equal(said, r.down?.cause === 'landing', `${pair} over ${duration.toFixed(4)} s`)
+    }
+  // Rules 1 refuses a move that cannot finish, so nothing overruns.
+  const one = airborne('1')
+  for (const type of ['spin', 'flip', 'cork', 'rodeo']) one.trick(type)
+  assert.equal(one.overrunning, false)
+})
+
+test('the fork warning names the branch type under rules 2 and keeps its rules 1 words (#263)', () => {
+  const course = courses[0]
+  const warn = (rules) => {
+    const r = new Race(course, () => {}, randomFrom(3), { rules })
+    advance(r, 3.1)
+    const glade = course.glades[0]
+    r.d = glade.enter - 40
+    advance(r, 1 / 120)
+    return r
+  }
+  const one = warn('1')
+  assert.equal(one.warningKind, 'fork')
+  assert.match(one.warning, /^(Forest fork →|← Forest fork) · \d+ m$/)
+  const two = warn('2')
+  assert.equal(two.warningKind, 'fork')
+  assert.match(
+    two.warning,
+    new RegExp('Forest fork.* · ' + branchNames[course.glades[0].type] + ' · \\d+ m$'),
+  )
+})
+
+// Exertion (#311): rides a rules 1b race to the end of its second range with keys(race) each step,
+// shooting clean, and returns each range's ski time from the start or the last range, its arrival
+// pulse, and the seconds spent coasting (no keys) just before it.
+function exert(course, keys) {
+  const race = new Race(course, () => {}, randomFrom(3), { rules: '1b' })
+  const legs = []
+  let left = 0,
+    coast = 0
+  for (let k = 0; legs.length < 2 && k < 400000; k++) {
+    const phase = race.phase
+    const held = keys(race)
+    race.update(1 / 120, held, race.line ? 0 : Math.max(-1, Math.min(1, -race.x * 0.5)))
+    coast = phase === 'ski' && !held.size ? coast + 1 / 120 : 0
+    if (phase === 'ski' && race.phase === 'range') legs.push({ t: race.elapsed - left, bpm: race.bpm, coast })
+    if (phase === 'leaving' && race.phase === 'ski') left = race.elapsed
+    if (race.canFire) race.shoot(race.targets.indexOf(false))
+  }
+  return legs
+}
+const push = new Set(['ArrowUp', 'ShiftLeft']),
+  tuckOnly = new Set(['ArrowUp'])
+// Within m metres of the next range.
+const within = (race, m) => race.next < 2 && race.stop - race.d < m
+// Boost and tuck everywhere, with the meter topped up over the last 400 m before a range, as a
+// rider who saved it has; eased, it lets go of the boost over the last 100 m.
+const boosted = (eased) => (race) => {
+  if (within(race, 400)) race.boost = 100
+  return eased && within(race, 100) ? tuckOnly : push
+}
+
+test('boosting through the last 10 s arrives above 170 bpm, coasting them below 130 (#311)', () => {
+  for (const course of courses.filter((c) => ['logan-pass', 'rising-wolf'].includes(c.id))) {
+    for (const leg of exert(course, boosted(false))) assert.ok(leg.bpm > 170, course.id + ' ' + leg.bpm)
+    for (const leg of exert(course, (race) => (within(race, 250) ? empty : push))) {
+      assert.ok(leg.coast >= 10, course.id + ' coasted ' + leg.coast)
+      assert.ok(leg.bpm < 130, course.id + ' ' + leg.bpm)
+    }
+  }
+})
+
+test('easing off the boost over the last 100 m costs under 1.5 s a range and lowers the pulse (#311)', () => {
+  for (const course of courses.filter((c) => ['logan-pass', 'rising-wolf'].includes(c.id))) {
+    const hard = exert(course, boosted(false))
+    const eased = exert(course, boosted(true))
+    hard.forEach((leg, i) => {
+      const cost = eased[i].t - leg.t
+      assert.ok(cost >= 0 && cost < 1.5, `${course.id} range ${i + 1}: ${cost.toFixed(2)} s`)
+      assert.ok(leg.bpm - eased[i].bpm > 15, `${course.id} range ${i + 1}: ${leg.bpm} and ${eased[i].bpm}`)
+    })
+  }
+})
+
+test('under the graded range the run-in warning shows the pulse from 150 m out (#311)', () => {
+  // The range warnings seen between 150 and 74 m out, and the farthest out one was seen.
+  const seen = (rules, course = logan) => {
+    const race = new Race(course, () => {}, randomFrom(3), { rules })
+    const warnings = []
+    let far = 0
+    while (race.phase !== 'range') {
+      race.update(1 / 120, tuckOnly, Math.max(-1, Math.min(1, -race.x * 0.5)))
+      const out = race.stop - race.d
+      if (out < 150 && out > 74 && race.warning.startsWith('Range')) {
+        warnings.push(race.warning)
+        far = Math.max(far, out)
+      }
+    }
+    return { warnings, far }
+  }
+  // Wildlife warnings come first: on Logan Pass a wolverine holds it until 123 m out.
+  const far = []
+  for (const course of courses) {
+    const graded = seen('1b', course)
+    far.push(graded.far)
+    assert.ok(graded.warnings.length > 0, course.id)
+    for (const w of graded.warnings) assert.match(w, /^Range 01 · \d+ m · 1[1-8]\d bpm$/)
+  }
+  assert.ok(Math.max(...far) > 140, String(far))
+  assert.deepEqual(seen('1').warnings, [])
+  const race = new Race(logan, () => {}, randomFrom(3), { rules: '2' })
+  assert.equal(race.exertion, undefined)
+})
+
+test('alone under 1b two misses leave the range 3.0 s after a clean range, and the hold is the loop (#317)', () => {
+  // Seconds from the range opening until the rider skis on, hitting `hits` targets and leaving.
+  const leg = (hits, options = {}) => {
+    const race = graded('logan-pass', { rules: '1b', options })
+    for (let k = 0; k < hits; k++) fireAt(race, k)
+    if (race.phase === 'range') race.leave()
+    let t = 0
+    while (race.phase === 'leaving') {
+      race.update(1 / 90, empty)
+      t += 1 / 90
+    }
+    return { race, t }
+  }
+  const clean = leg(5),
+    two = leg(3)
+  assert.equal(two.race.missPenalty, 1.5)
+  assert.ok(Math.abs(two.t - clean.t - 3) <= 1 / 90 + 1e-9, `${(two.t - clean.t).toFixed(3)} s`)
+  // Show Off holds nothing (penalty 0), nor does a rules 1 run alone.
+  assert.ok(Math.abs(leg(3, { penalty: 0 }).t - clean.t) <= 1 / 90 + 1e-9)
+  assert.equal(new Race(logan, () => {}, randomFrom(7)).missPenalty, 0)
+})
+
+test('the penalty loop: behind the mats, outside the lanes, a lap a miss, back in the lane (#317)', () => {
+  const d = 700
+  for (const x of [0, -2.5, 5, -8.75]) {
+    const side = Math.sign(x) || 1
+    const hold = 2 * 1.5
+    const exit = exitHold + proneExit
+    const seen = []
+    for (let clock = exit + hold; clock >= 0; clock -= 1 / 90) {
+      const lap = loopAt({ phase: 'leaving', clock, d, x }, hold)
+      if (!lap) continue
+      seen.push(lap)
+      // Never ahead of the mat, where riders leave their lanes, nor across the course.
+      assert.ok(lap.d <= d + 1e-9 && Math.sign(lap.x) * side >= 0 && Math.abs(lap.x) <= LOOP.out + 1)
+      // Inside the oval's inner straight only on the straight skate between the lane and the oval;
+      // the oval itself is clear of every lane (laneSpan 9 m).
+      const entry = side * (LOOP.out - LOOP.radius)
+      if (Math.abs(lap.x) < LOOP.out - LOOP.radius - 1e-6)
+        assert.ok(Math.abs((d - lap.d) / LOOP.back - (lap.x - x) / (entry - x)) < 1e-6)
+      else assert.ok(Math.abs(lap.x) > 9.5)
+    }
+    assert.deepEqual([seen[0].laps, seen.at(-1).laps], [2, 0])
+    assert.ok(Math.abs(seen.at(-1).x - x) < 0.01 && Math.abs(seen.at(-1).d - d) < 0.01, 'back in the lane')
+    // Skating the oval: laps count down from two, and the whole loop is round 12 m.
+    assert.ok(seen.some((l) => l.laps === 1) && seen.some((l) => Math.abs(l.x) > LOOP.out + 0.9))
+  }
+  assert.equal(loopAt({ phase: 'leaving', clock: 1, d, x: 0 }, 0), null)
+  assert.equal(loopAt({ phase: 'range', clock: 3, d, x: 0 }, 3), null)
+  // The HUD's hold: the loop's seconds, before the skate back to the lane.
+  const race = graded('logan-pass', { rules: '1b' })
+  race.leave()
+  assert.ok(Math.abs(holdLeft(race) - 5 * 1.5) < 1e-9)
+  race.clock = LOOP.skate + 1
+  assert.ok(Math.abs(holdLeft(race) - 1) < 1e-9)
+  race.clock = LOOP.skate / 2
+  assert.equal(holdLeft(race), 0)
 })

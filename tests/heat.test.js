@@ -10,6 +10,7 @@ import { grid } from './grid.js'
 import { contact, lanes, laneGap, laneSpan, parTimes, pursuitCap, pursuitDelays } from '../src/heat.js'
 import { slipstream, towShare, towAccel } from '../src/speed.js'
 import { qualityObserver } from '../scripts/relate/race-quality.mjs'
+import { calibrationUnit } from '../scripts/calibration.mjs'
 import { fieldFor, runHeat as runTool, simulate, startFor } from '../scripts/relate/heat-runner.mjs'
 import {
   CAPTURE_FORMAT,
@@ -148,14 +149,50 @@ test('leaving a range ahead of a rider who arrived first is one overtake', () =>
   assert.ok(passes[0].d > logan.ranges[0])
 })
 
-test('Heat.update for eight riders takes under 0.1 ms on average', () => {
-  const heat = new Heat(risingWolf, field(8), { seed: 6 })
+// The mean time of one Heat.update over a whole heat of eight riders. A seeded heat does the same
+// work every time, so after one warm-up heat it runs three more and splits each into the same
+// windows of WINDOW updates; each window keeps its fastest of the three, and the result is the mean
+// over the windows. A busy machine that stalls a stretch of one heat no longer fails the test; a real
+// slowdown slows its windows in every heat, so the mean still measures the heat's mean cost, as a
+// whole-heat average did. pnpm perf guards the same budget against a calibrated reference.
+const WINDOW = 120
+function updateTime(options) {
+  let best = null
   let steps = 0
-  const start = performance.now()
-  for (; steps < 900 / dt && !heat.done; steps++) heat.update(dt, new Set(), 0)
-  const average = (performance.now() - start) / steps
-  assert.ok(heat.done)
-  assert.ok(average < 0.1, `${average.toFixed(4)} ms per update`)
+  for (let run = 0; run < 4; run++) {
+    const heat = new Heat(risingWolf, field(8), options)
+    const windows = []
+    steps = 0
+    while (steps < 900 / dt && !heat.done) {
+      const start = performance.now()
+      const end = steps + WINDOW
+      for (; steps < end && steps < 900 / dt && !heat.done; steps++) heat.update(dt, new Set(), 0)
+      windows.push(performance.now() - start)
+    }
+    assert.ok(heat.done)
+    if (run === 0) continue
+    best = best ? best.map((ms, k) => Math.min(ms, windows[k])) : windows
+    assert.equal(windows.length, best.length, 'a seeded heat takes the same steps every time')
+  }
+  return best.reduce((a, b) => a + b, 0) / steps
+}
+
+// The limit is a share of the calibration unit that pnpm perf divides by (scripts/calibration.mjs),
+// measured just before the heats, so it follows the runner's speed rather than a fixed 0.1 ms
+// (#266). Portable maths (ADR 0045) made an update cost 1.1 to 1.2 times as much on x64 CI and up to
+// 1.5 times on arm64. Measured 2026-12-20 on a busy 4-core x64 machine, three runs each: main 0.033
+// to 0.039 ms against a unit of 69 to 85 ms (0.00045 to 0.00056 units), portable maths 0.047 to
+// 0.063 ms against 72 to 97 ms (0.00059 to 0.00087 units). CI's unit has read 57 to 86 ms, where
+// the old 0.1 ms was 0.0012 to 0.0017 units, and CI times this test at up to 2.5 times what
+// pnpm perf reads for the same heat. A 400th of a unit, 0.0025, is 0.14 to 0.21 ms there and about
+// three times the local reading.
+const UPDATE_SHARE = 1 / 400
+test('Heat.update for eight riders takes under a 400th of the calibration unit on average', (t) => {
+  const unit = calibrationUnit()
+  const average = updateTime({ seed: 6 })
+  const message = `${average.toFixed(4)} ms per update, ${(average / unit).toFixed(5)} of a ${unit.toFixed(1)} ms unit`
+  t.diagnostic(message)
+  assert.ok(average < unit * UPDATE_SHARE, message)
 })
 
 test('races sharing one course match races on separate makeCourse results', () => {
@@ -176,6 +213,62 @@ test('races sharing one course match races on separate makeCourse results', () =
 test('heat.js stays free of rendering, audio and Math.random', () => {
   const source = readFileSync(new URL('../src/heat.js', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /from '(three|.*(audio|world|scene|main)\.js)'|document|window|Math\.random/)
+})
+
+test('under rules 3 each rider has its own range seed, the clock is capped for the field and rivals clear the ranges', () => {
+  const heat = new Heat(risingWolf, field(4), { seed: 3, rules: '3' })
+  const seeds = heat.riders.map((r) => r.race.rangeSeed)
+  assert.equal(new Set(seeds).size, 4)
+  assert.ok(heat.riders.every((r) => r.race.heatClock))
+  assert.deepEqual(
+    new Heat(risingWolf, field(4), { seed: 3, rules: '3' }).riders.map((r) => r.race.rangeSeed),
+    seeds,
+  )
+  run(heat)
+  assert.ok(heat.done)
+  assert.ok(
+    heat.riders.every((r) => r.race.phase === 'done' && r.race.fired >= 10 && r.race.clockStart === 30),
+  )
+  // One rider alone, as in a Time Challenge, keeps the grade's clock.
+  assert.equal(new Heat(risingWolf, field(1), { seed: 3, rules: '3' }).riders[0].race.heatClock, false)
+})
+
+test('under rules 3 every rider at one range reads the same wind at the same time, which follows the forecast (#314)', () => {
+  const heat = new Heat(risingWolf, field(4), { seed: 3, rules: '3' })
+  const [a, b] = heat.riders.map((r) => r.race)
+  let windy = 0,
+    atRange = 0
+  for (let k = 0; k < 300 / dt && !heat.done; k++) {
+    heat.update(dt, new Set(), 0)
+    assert.equal(a.windClock, b.windClock)
+    for (const i of [0, 1]) assert.equal(a.windOf(i), b.windOf(i))
+    if (Math.abs(a.windOf(0)) > 0.3) windy++
+    // A rider shooting reads the range's wind, and each hit keeps the wind it was fired in.
+    for (const { race } of heat.riders)
+      if (race.phase === 'range') {
+        atRange++
+        assert.equal(race.shooting.wind, a.windOf(race.next))
+      }
+  }
+  assert.ok(windy > 0 && atRange > 0)
+  assert.ok(a.impacts.filter(Boolean).every((p) => Number.isFinite(p.wind)))
+  // Another heat seed blows another wind; the same seed the same one.
+  const other = new Heat(risingWolf, field(2), { seed: 4, rules: '3' }).riders[0].race
+  const same = new Heat(risingWolf, field(2), { seed: 3, rules: '3' }).riders[0].race
+  const at = (race, t) => race.windOf(1, t)
+  assert.ok([10, 40, 80, 120].some((t) => at(other, t) !== at(a, t)))
+  assert.ok([10, 40, 80, 120].every((t) => at(same, t) === at(a, t)))
+  // Bluebird lowers the gusts and Snow squall raises them, at a grade with gusts.
+  const lake = makeCourse(grid, 'lake-mcdonald')
+  const mean = (weather) => {
+    const race = new Heat(lake, field(2), { seed: 3, rules: '3', weather }).riders[0].race
+    let sum = 0
+    for (let t = 0; t < 200; t += 0.5) sum += Math.abs(race.windOf(0, t))
+    return sum / 400
+  }
+  assert.ok(mean(1) < mean(0) && mean(0) < mean(2), [1, 0, 2].map(mean).join(' '))
+  // Under rules 2 there is no wind.
+  assert.equal(new Heat(risingWolf, field(2), { seed: 3, rules: '2' }).riders[0].race.windOf(0), 0)
 })
 
 test('a heat passes its rules version to every Race and logs falls with the rider id', () => {
@@ -665,14 +758,11 @@ test("shot events come from the rider's own hits and misses, at the range it sho
   for (const s of shots) assert.equal(heat.events[s.seq - 1].kind, s.hit ? 'hit' : 'miss')
 })
 
-test('Heat.update for eight riders with contact takes under 0.1 ms on average', () => {
-  const heat = new Heat(risingWolf, field(8), { seed: 6, rules: '2' })
-  let steps = 0
-  const start = performance.now()
-  for (; steps < 900 / dt && !heat.done; steps++) heat.update(dt, new Set(), 0)
-  const average = (performance.now() - start) / steps
-  assert.ok(heat.done)
-  assert.ok(average < 0.1, `${average.toFixed(4)} ms per update`)
+// About 0.045 ms on a quiet machine. The limit leaves room for a shared CI runner, where the same
+// code has measured 0.13 ms.
+test('Heat.update for eight riders with contact takes under 0.2 ms on average', () => {
+  const average = updateTime({ seed: 6, rules: '2' })
+  assert.ok(average < 0.2, `${average.toFixed(4)} ms per update`)
 })
 
 // Heat capture (#68): a heat saved as a file reads back whole, with every event in order.

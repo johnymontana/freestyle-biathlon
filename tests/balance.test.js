@@ -247,6 +247,49 @@ test('race quality averages each measure per course and field size', () => {
   }
 })
 
+test('heats that differ only in difficulty keep their runs and events apart (#153)', () => {
+  const v2 = { ...data.heats[0], policy: 'v2' }
+  const passes = (list) => {
+    const scratch = buildHeatGraph(engine, { format: HEATS_FORMAT, heats: list })
+    try {
+      return rows(scratch, heats.overtakesPerKm).find((r) => r.course === 'alpha')
+    } finally {
+      scratch.free()
+    }
+  }
+  const one = passes([{ ...v2, difficulty: 'easy' }])
+  assert.ok(one.passesPerKm > 0, 'the heat has overtakes')
+  // Two copies at other difficulties: the same rate, not each event counted against both runs.
+  assert.deepEqual(
+    passes([
+      { ...v2, difficulty: 'easy' },
+      { ...v2, difficulty: 'hard' },
+    ]),
+    one,
+  )
+})
+
+test('heats that differ only in event format keep their runs and events apart (#193)', () => {
+  const passes = (list) => {
+    const scratch = buildHeatGraph(engine, { format: HEATS_FORMAT, heats: list })
+    try {
+      return rows(scratch, heats.overtakesPerKm).find((r) => r.course === 'alpha')
+    } finally {
+      scratch.free()
+    }
+  }
+  const one = passes([{ ...data.heats[0], format: 'race' }])
+  assert.ok(one.passesPerKm > 0, 'the heat has overtakes')
+  // A Race and a Show Off of the same course, seed, rules and start: the same rate, not doubled.
+  assert.deepEqual(
+    passes([
+      { ...data.heats[0], format: 'race' },
+      { ...data.heats[0], format: 'showoff' },
+    ]),
+    one,
+  )
+})
+
 test('race quality keeps heats under other rules or starts apart', () => {
   const db2 = buildHeatGraph(engine, {
     format: HEATS_FORMAT,
@@ -337,6 +380,7 @@ test('player results give win rate, mean place and pack time per level', () => {
         course: 'alpha',
         rules: '2',
         start: 'mass',
+        riders: 8,
         level: 'novice',
         heats: 1,
         winRate: 0,
@@ -347,12 +391,28 @@ test('player results give win rate, mean place and pack time per level', () => {
         course: 'beta',
         rules: '2',
         start: 'mass',
+        riders: 8,
         level: 'expert',
         heats: 1,
         winRate: 1,
         meanPlace: 1,
         within30: 0.5,
       },
+    ])
+    // Two field sizes at one course and level give a row each (#153).
+    const small = asPlayer(
+      { ...data.heats[1], seed: 99, riders: data.heats[1].riders.slice(0, 4), events: [], splits: [] },
+      'expert',
+    )
+    const db4 = buildHeatGraph(engine, {
+      format: HEATS_FORMAT,
+      heats: [asPlayer(data.heats[1], 'expert'), small],
+    })
+    const sizes = rows(db4, heats.playerResults).map((r) => [r.course, r.riders, r.level, r.heats])
+    db4.free()
+    assert.deepEqual(sizes, [
+      ['beta', 4, 'expert', 1],
+      ['beta', 8, 'expert', 1],
     ])
     // A player heat keeps its own keys beside the rival-only heat of the same course and seed.
     const db3 = buildHeatGraph(engine, {
