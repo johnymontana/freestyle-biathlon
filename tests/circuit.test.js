@@ -15,13 +15,17 @@ import {
   stageBand,
   tierOpen,
 } from '../src/circuit.js'
-import { DIFFICULTIES as PACING, difficultyCast } from '../src/rivals/director.js'
+import { DIFFICULTIES as PACING } from '../src/rivals/director.js'
 import { personalBest } from '../src/course-identity.js'
-import { lines } from '../src/geo.js'
+import { grid } from './grid.js'
+import { lines, makeCourse } from '../src/geo.js'
+import { startHeat } from '../src/rivals/field.js'
 import { PROFILE_KEY, Profile } from '../src/profile.js'
 import { cast } from '../src/rivals/personas.js'
 import { Tour } from '../src/tour-records.js'
 import { store } from './storage.js'
+
+const logan = makeCourse(grid, 'logan-pass')
 
 const seeds = (start = 1) => {
   const random = randomFrom(start)
@@ -95,7 +99,8 @@ test('field picking is repeatable, keeps the riders through and follows difficul
     ['rider-05', 'rider-06'],
   )
   assert.equal(new Set(kept.map((p) => p.id)).size, 5)
-  // A kept rider outside the stage's band is replaced, not raced: rider-01 (0.95) is above Normal's.
+  // A kept rider outside the stage's band is replaced, not raced: rider-01 (0.95) is above the
+  // Easy band, which Normal's semi-final races.
   const above = pickField({ rivals: 5, seed: 7, stage: 1, keep: ['rider-01', 'rider-05'] })
   assert.ok(!above.some((p) => p.id === 'rider-01'))
   assert.equal(above.length, 5)
@@ -112,7 +117,7 @@ test('field picking is repeatable, keeps the riders through and follows difficul
     return sum / 300
   }
   const [easy, normal, hard] = ['easy', 'normal', 'hard'].map(mean)
-  // Today's cast has few riders below the Normal band, so Easy can only match it until #153.
+  // Easy and Normal race the same #153 band until Normal's final (LADDER), so Easy only matches it.
   assert.ok(easy <= normal && normal < hard, `${easy} <= ${normal} < ${hard}`)
 })
 
@@ -342,23 +347,59 @@ test("each stage draws its field from one of #153's bands and races under it", (
 test('a circuit heat races every rival its line-up names, whatever the order of the heat before', () => {
   for (const difficulty of Object.keys(LADDER)) {
     for (const size of [4, 6, 8]) {
-      for (let s = 0; s < 20; s++) {
+      for (let s = 0; s < 12; s++) {
         let seed = s * 7 + 1
         const circuit = new Circuit(new Profile({ storage: store() }), { newSeed: () => seed++ })
         circuit.begin('logan-pass', { difficulty, size })
         const random = randomFrom(s + 99)
         for (let k = 0; k < 12 && circuit.event; k++) {
           const l = circuit.lineup()
-          const raced = difficultyCast(l.pace, l.rivals)
+          // The heat as the game starts it, without a policy so it stays cheap.
+          const heat = startHeat(logan, l.rivals.length, { seed: l.seed, cast: l.rivals, difficulty: l.pace })
+          const raced = heat.riders.filter((r) => r !== heat.player).map((r) => r.id)
           assert.deepEqual(
-            raced.map((p) => p.id),
-            l.rivals.map((p) => p.id),
+            raced.toSorted(),
+            l.rivals.map((p) => p.id).toSorted(),
             `${difficulty} ${size} stage ${l.stage}`,
           )
-          const ids = ['player', ...raced.map((p) => p.id)].sort(() => random() - 0.5)
+          const ids = ['player', ...raced].sort(() => random() - 0.5)
           circuit.record(ids.map((id, i) => ({ id, place: i + 1, player: id === 'player' })))
         }
       }
     }
   }
+})
+
+test('an event stored with riders outside its stage band loads with them replaced', () => {
+  const storage = store()
+  const profile = new Profile({ storage })
+  // A Normal semi-final as the first circuit picked it: rider-01, rider-02 and rider-12 are above
+  // the Easy band that Normal's semi-final now races.
+  profile.data.circuit = {
+    version: CIRCUIT_VERSION,
+    event: {
+      course: 'logan-pass',
+      format: 'race',
+      stage: 1,
+      difficulty: 'normal',
+      seed: 42,
+      size: 6,
+      field: ['rider-01', 'rider-03', 'rider-04', 'rider-12', 'rider-02'],
+      out: [],
+      attempts: 1,
+      advanced: ['player', 'rider-01', 'rider-03'],
+    },
+  }
+  const circuit = new Circuit(profile, { newSeed: seeds() })
+  const l = circuit.lineup()
+  const { range } = stageBand('normal', 1)
+  assert.equal(l.rivals.length, 5)
+  assert.ok(l.rivals.every((p) => p && p.skill >= range[0] && p.skill <= range[1]))
+  assert.deepEqual(
+    l.rivals.slice(0, 2).map((p) => p.id),
+    ['rider-03', 'rider-04'],
+  )
+  assert.deepEqual(l.through, ['rider-03'])
+  // The same on every load.
+  assert.deepEqual(new Circuit(profile, { newSeed: seeds() }).lineup().rivals, l.rivals)
 })

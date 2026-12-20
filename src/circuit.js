@@ -170,8 +170,7 @@ export function pickField({
   field.forEach(count)
   const random = randomFrom((Math.imul(seed >>> 0, 2246822519) ^ Math.imul(stage + 1, 3266489917)) >>> 0)
   const out = new Set(avoid)
-  // A band with fewer riders than the field wants gives a smaller field, never riders that
-  // startHeat would drop.
+  // A band with fewer riders than the field wants gives a smaller field, never riders outside it.
   let left = pool.filter((p) => inBand(p) && !field.includes(p))
   while (field.length < rivals && left.length) {
     const room = left.filter((p) => (crews.get(crewOf(p)) ?? 0) < spread)
@@ -211,19 +210,33 @@ export function readEvent(doc, { courses = lines, pool = cast } = {}) {
   if (!Number.isInteger(e.size) || e.size !== e.field.length + 1) return null
   if (!ids(e.out ?? []) || !Number.isSafeInteger(e.attempts) || e.attempts < 1) return null
   const last = isObject(e.last) ? e.last : null
+  const spread = Number.isInteger(e.spread) && e.spread > 0 ? e.spread : Infinity
+  // An event stored before each stage raced one #153 band can hold riders outside its stage's
+  // band, who would not race the heat. They are replaced, the same way on every load.
+  const field = pickField({
+    pool,
+    rivals: e.field.length,
+    difficulty: e.difficulty,
+    spread,
+    seed: e.seed,
+    stage: e.stage,
+    keep: e.field,
+  }).map((p) => p.id)
   return {
     course: e.course,
     format,
     stage: e.stage,
     difficulty: e.difficulty,
     seed: e.seed,
-    size: e.size,
-    spread: Number.isInteger(e.spread) && e.spread > 0 ? e.spread : Infinity,
-    field: [...e.field],
+    size: field.length + 1,
+    spread,
+    field,
     out: [...(e.out ?? [])],
     attempts: e.attempts,
     times: readTimes(e.times, riders),
-    advanced: Array.isArray(e.advanced) ? e.advanced.filter((id) => id === 'player' || riders.has(id)) : null,
+    advanced: Array.isArray(e.advanced)
+      ? e.advanced.filter((id) => id === 'player' || field.includes(id))
+      : null,
     last: last && readLast(last, riders),
   }
 }
