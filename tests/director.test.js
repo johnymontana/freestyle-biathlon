@@ -229,3 +229,30 @@ test('directed leaves entries without a persona alone, and pursuit pacing stagge
   assert.ok(new Set(heat.riders.map((r) => r.start)).size > 1, 'riders start at different times')
   assert.equal(startHeat(logan, 4, { seed: 3, policy: v2, lines }).start.type, 'mass')
 })
+
+test('a given cast, such as a Circuit field, races as it is under the director', () => {
+  // Riders outside Hard's skill range, with their own mistake rates.
+  const field = cast.filter((p) => p.skill < 0.7).slice(0, 3)
+  const heat = startHeat(logan, 3, {
+    seed: 4,
+    rules: '2',
+    policy: v2,
+    lines,
+    difficulty: 'hard',
+    cast: field,
+  })
+  assert.deepEqual(
+    heat.riders
+      .slice(1)
+      .map((r) => r.id)
+      .sort(),
+    field.map((p) => p.id).sort(),
+  )
+  for (const r of heat.riders.slice(1))
+    assert.equal(r.persona.mistake, cast.find((p) => p.id === r.id).mistake, 'mistake rate kept')
+  for (let k = 0; k < 30 / dt; k++) heat.update(dt, new Set(['ArrowUp']), 0)
+  assert.ok(
+    heat.riders.slice(1).some((r) => r.intent !== undefined),
+    'the director sets intents',
+  )
+})
