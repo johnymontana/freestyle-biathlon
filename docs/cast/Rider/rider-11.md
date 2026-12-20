@@ -17,6 +17,8 @@ headwear_style: "headband"
 pack: "hip"
 signature: "cross"
 voice: "Bright and fast, laughs mid-sentence."
+stance: "friendly"
+stance_reason: "Another outsider in freestyle, and on your side until the last gate."
 skill: 0.6
 risk: 0.7
 aggression: 0.7
@@ -52,7 +54,7 @@ Silhouette: lean build, headband, hip pack.
 
 ## Riding
 
-Role: wildcard. Signature trick: cross.
+Role: wildcard. Signature trick: cross. Toward the player: friendly. Another outsider in freestyle, and on your side until the last gate.
 
 ## Voice
 

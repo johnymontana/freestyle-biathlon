@@ -876,6 +876,23 @@
     width: 44px;
     height: 44px;
   }
+  /* The map key button sits over the right column, so the tools keep two rows (#286). */
+  #atlas #keyToggle {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 4px);
+  }
+  #atlas #mapKey {
+    right: 108px;
+    bottom: 10px;
+    width: min(262px, calc(100% - 118px));
+    max-height: calc(100% - 66px);
+  }
+  #atlas.byAir #mapKey {
+    right: 100px;
+    bottom: 4px;
+    width: min(262px, calc(100% - 106px));
+  }
 }
 
 /* A 280 px cover screen (#127). */

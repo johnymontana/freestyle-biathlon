@@ -29,7 +29,7 @@ test('the park pack replaces trails.json and stays under 350 KB', () => {
 
 test('every gazetteer class is present and well formed', () => {
   for (const cls of CLASSES) assert.ok(namesAt(park, { classes: [cls] }).length > 0, 'No ' + cls)
-  const keys = new Set(['name', 'class', 'rank', 'x', 'z', 'elev', 'extent'])
+  const keys = new Set(['name', 'class', 'rank', 'x', 'z', 'elev', 'extent', 'kind'])
   for (const g of park.gazetteer) {
     for (const k of Object.keys(g)) assert.ok(keys.has(k), `${g.name}: unexpected ${k}`)
     assert.ok(typeof g.name === 'string' && g.name.trim() === g.name && g.name.length > 1, g.name)
@@ -40,6 +40,7 @@ test('every gazetteer class is present and well formed', () => {
       `${g.name} at ${g.x},${g.z}`,
     )
     if ('elev' in g) assert.ok(g.class === 'peak' && g.elev > 900 && g.elev < 3300, `${g.name} ${g.elev} m`)
+    if ('kind' in g) assert.ok(g.class === 'facility' && /^[a-z-]+$/.test(g.kind), `${g.name} ${g.kind}`)
     if ('extent' in g) {
       assert.ok(['range', 'valley', 'stream'].includes(g.class), g.name)
       assert.ok(g.extent.length >= 2 && g.extent.every((p) => Number.isInteger(p[0]) && inside(p)), g.name)

@@ -1,37 +1,43 @@
-// Place names: peaks with symbols and heights, lakes, passes and points. The
-// label engine drops names that crowd pins, the course ends or each other.
-import { clamp, elevation } from '../../terrain.js'
-import { LEGACY } from '../bands.js'
-import { dot, label } from '../draw.js'
+// Base-map names by type class (#285): range, region and valley names first,
+// large and pale behind the rest, then point names with their symbols. The
+// label engine (layout.js) has already kept every name clear of the others.
+import { mark } from '../keys.js'
 import { layout } from '../layout.js'
-import { legacy } from '../style.js'
+import { symbol } from '../symbols.js'
+import { FACILITY_BANDS } from './facilities.js'
+import { paint } from '../text.js'
 
-const symbols = { water: '≈', pass: '◇', point: '●' }
+// A name's symbol (symbols.js) and its map key entry. Waterfalls are drawn by
+// the water layer, facilities at the valley band and closer by theirs.
+const SYMBOL = { peak: 'peak', pass: 'pass', locality: 'place', facility: 'place' }
+// Marks drawn by a name's own `mark`: route shields and the seas' arrows.
+const MARK_KEYS = { road: 'shield', sea: 'drainage' }
 
 export const places = {
   name: 'places',
+  keys: ['peak', 'pass', 'place', 'shield', 'drainage'],
   draw(c, view, state) {
-    const { k, w } = view
-    const { air, line: l } = state
-    for (const { x: a, y: b, place } of layout(view, state).places) {
-      const peak = place.type === 'peak'
-      if (peak) label(c, '▲', a, b, legacy.bright, 14)
-      else if (air) label(c, symbols[place.type], a, b, legacy.water, 15)
-      else if (
-        place.type !== 'water' &&
-        [l.pts[0], l.pts.at(-1)].every((p) => Math.hypot(p.x - place.xy[0], p.z - place.xy[1]) * k > 18)
-      )
-        dot(c, a, b, 3, legacy.white)
-      label(
-        c,
-        place.name,
-        clamp(a, 68, w - 68),
-        b + 17,
-        place.type === 'water' ? legacy.water : legacy.place,
-        w < 500 ? 11 : 13,
-      )
-      if (peak && k > LEGACY.peakHeights)
-        label(c, Math.round(elevation(l.grid, ...place.xy)) + ' m', a, b + 31, legacy.elevation, 11)
-    }
+    const placed = layout(view, state, c).places
+    c.save()
+    paint(
+      c,
+      placed.filter((p) => p.area).flatMap((p) => p.runs),
+    )
+    const points = placed.filter((p) => !p.area)
+    paint(
+      c,
+      points.flatMap((p) => p.runs),
+      () => {
+        for (const p of points)
+          if (p.mark) {
+            p.mark(c, p)
+            if (MARK_KEYS[p.g?.class]) mark(state, MARK_KEYS[p.g.class])
+          } else if (SYMBOL[p.symbol] && !(p.symbol === 'facility' && FACILITY_BANDS.includes(view.band))) {
+            symbol(c, SYMBOL[p.symbol], ...p.anchor)
+            mark(state, SYMBOL[p.symbol])
+          }
+      },
+    )
+    c.restore()
   },
 }
