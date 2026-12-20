@@ -786,7 +786,8 @@ export class Atlas {
     label(c, 'N', 10, 15)
     coursePins(c, xy, { w, h, k, courses, air }, true)
   }
-  follow(l, distance, lateral = 0, grade = 0) {
+  // others: the rest of a heat's field as { d, lateral, colour }, drawn under the player (#184).
+  follow(l, distance, lateral = 0, grade = 0, others = []) {
     const p = location(l, distance, lateral)
     const { c, xy } = mapContext($('mini'), { ...bounds(l, 380, 266), relief: this.relief })
     forks(c, xy, l, 3)
@@ -795,6 +796,10 @@ export class Atlas {
     for (const d of l.ranges) {
       const q = l.at(d)
       dot(c, ...xy(q.x, q.z), 6, '#ff8747')
+    }
+    for (const o of others) {
+      const q = location(l, Math.min(o.d, l.length), o.lateral)
+      dot(c, ...xy(q.x, q.z), 7, o.colour, 'rgba(8, 16, 28, 0.85)', 2)
     }
     dot(c, ...xy(p.x, p.z), 10, '#0daaff', 'white', 4)
     $('alt').textContent =
