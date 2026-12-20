@@ -15,6 +15,9 @@ import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { ReplayTape as TapeBefore56 } from './fixtures/replay-before-56.js'
 import { shootNextTarget } from './race-input.js'
+import { PAIR_RANGE, pairOffset } from '../src/replay-camera.js'
+import { PASS_LEAD, PASS_TAIL } from '../src/replay/heat-moments.js'
+import { Heat, human } from '../src/heat.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
 const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
@@ -488,4 +491,208 @@ test('a rival row replaced at the same moment takes its trick list with it', () 
   assert.equal(track.rots.at(-1).at(-1).type, 'spin')
   assert.equal(track.flight.get('rot', track.flight.length - 1), track.rots.length - 1)
   rider.race.air.rot = rot
+})
+
+// Passes and falls in the moment list (#67).
+// One tick of a heat and its tape; returns the tape time of each new event's tick by seq.
+function tick(heat, tape, logged, keys = new Set(['KeyW'])) {
+  const from = heat.events.length
+  shootNextTarget(heat.player.race)
+  heat.update(1 / 90, keys, 0)
+  tape.record(heat.player.race, 1 / 90, env)
+  for (const e of heat.events.slice(from)) logged.set(e.seq, tape.duration)
+}
+// The player and one rival on Logan Pass, with the rival put just ahead, then just behind, then
+// ahead again: two passes, one each way.
+function scriptedPasses(rules = '1') {
+  const c = makeCourse(grid, 'logan-pass')
+  const heat = startHeat(c, 1, { seed: 5, rules, policy: rival, lines: lines('logan-pass') })
+  const tape = new ReplayTape(heat.player.race, heat)
+  const logged = new Map()
+  const [a] = rivals(heat)
+  const me = heat.player.race
+  while (me.phase !== 'ski' || me.elapsed < 4) tick(heat, tape, logged)
+  assert.equal(overtakes(heat).length, 0, 'no pass before the script')
+  for (const ahead of [5, -5, 5]) {
+    a.race.d = me.d + ahead
+    for (let k = 0; k < 30; k++) tick(heat, tape, logged)
+  }
+  return { heat, tape, logged, rival: a }
+}
+const overtakes = (heat) => heat.events.filter((e) => e.kind === 'overtake')
+let scripted
+const passes = () => (scripted ??= scriptedPasses())
+
+test('a heat with two passes gives two pass moments at the tape times of their events', () => {
+  const { heat, tape, logged, rival: a } = passes()
+  const events = overtakes(heat)
+  assert.deepEqual(
+    events.map((e) => [e.rider, e.passed]),
+    [
+      ['player', a.id],
+      [a.id, 'player'],
+    ],
+  )
+  const moments = tape.moments.filter((m) => m.type === 'pass')
+  assert.deepEqual(
+    moments.map(({ title, rider }) => [title, rider]),
+    [
+      ['Passed ' + a.name, a.id],
+      ['Passed by ' + a.name, a.id],
+    ],
+  )
+  moments.forEach((m, i) => {
+    near(m.at, logged.get(events[i].seq))
+    near(m.start, m.at - PASS_LEAD)
+    near(m.end, m.at + PASS_TAIL)
+  })
+  // The moments are on the tape, so they survive a round trip and need no heat to play.
+  assert.deepEqual(readTape(writeTape(tape), heat.player.race).moments, tape.moments)
+})
+
+test('a heat without passes gives no pass moments, and a tape without a heat none at all', () => {
+  const { heat, tape } = heatTape('logan-pass', 1, 3)
+  assert.equal(overtakes(heat).length, 0)
+  assert.equal(tape.moments.filter((m) => m.type === 'pass').length, 0)
+  const { tape: solo } = setup()
+  assert.equal(solo.heatEvents, null)
+  assert.ok(solo.moments.every((m) => m.rider === undefined))
+})
+
+test('seeking to a pass moment and stepping backwards shows the same poses each time', () => {
+  const { tape } = passes()
+  const pose = (state) =>
+    JSON.stringify({
+      ...state,
+      course: null,
+      actors: [...state.actors.values()],
+      rivals: state.rivals.map((r) => ({ ...r, course: null })),
+    })
+  const moment = tape.momentNear(tape.duration, ['pass'])
+  const watch = () => {
+    const play = new Playback(tape)
+    play.highlight(moment)
+    play.playing = false
+    const seen = [pose(play.advance(0))]
+    for (let i = 0; i < 40; i++) {
+      play.step(-1)
+      seen.push(pose(play.advance(0)))
+    }
+    return seen
+  }
+  const first = watch()
+  assert.deepEqual(watch(), first)
+  // Both riders are on the tape at the moment, near enough to frame together.
+  const play = new Playback(tape)
+  play.highlight(moment)
+  play.playing = false
+  play.state = play.advance(0)
+  assert.equal(play.pair, moment.rider)
+  const offset = pairOffset(play)
+  assert.ok(offset && Math.hypot(offset.along, offset.across) <= PAIR_RANGE)
+  // Leaving the loop leaves the pair.
+  play.seek(0)
+  assert.equal(play.pair, null)
+})
+
+test('momentNear finds the nearest moment, of a type when asked', () => {
+  const { tape } = passes()
+  const [first, second] = tape.moments.filter((m) => m.type === 'pass')
+  assert.equal(tape.momentNear(first.at + 0.1, ['pass']), first)
+  assert.equal(tape.momentNear(second.at - 0.1, ['pass']), second)
+  assert.equal(tape.momentNear(0).type, 'start')
+  assert.equal(tape.momentNear(5, ['knockdown']), null)
+})
+
+test('the other rider is framed only within 60 m', () => {
+  const view = { pair: 'b', state: { d: 100, x: 0, line: null, rivals: [{ id: 'b', d: 130, lateral: 4 }] } }
+  assert.deepEqual(pairOffset(view), { along: 30, across: 4, weight: 1 })
+  // The camera eases out over the last 10 m rather than cutting at 60.
+  view.state.rivals[0] = { id: 'b', d: 100 + PAIR_RANGE - 5, lateral: 0 }
+  near(pairOffset(view).weight, 0.5)
+  view.state.rivals[0].d = 100 + PAIR_RANGE + 1
+  assert.equal(pairOffset(view), null)
+  assert.equal(pairOffset({ ...view, pair: 'c' }), null)
+  assert.equal(pairOffset({ ...view, pair: null }), null)
+})
+
+test('with the player last away in an interval start, pass moments are at the tape time of the event', () => {
+  // The heat clock runs ahead of the tape by the player's start gap: the moments must not.
+  const c = makeCourse(grid, 'logan-pass')
+  const drive = (p) => rival(p, lines('logan-pass'))
+  const heat = new Heat(
+    c,
+    [
+      { id: 'a', name: 'Ada', drive },
+      { id: 'b', name: 'Bo', drive },
+      { id: 'player', name: 'You', drive: human },
+    ],
+    { seed: 3, rules: '1', start: { type: 'interval', gap: 4 }, penalties: true },
+  )
+  const tape = new ReplayTape(heat.player.race, heat)
+  const logged = new Map()
+  while (heat.clock < 36 && heat.player.race.phase !== 'done') tick(heat, tape, logged)
+  const events = overtakes(heat).filter((e) => e.rider === 'player' || e.passed === 'player')
+  const moments = tape.moments.filter((m) => m.type === 'pass')
+  assert.ok(events.length > 0, 'the player passes or is passed')
+  assert.equal(moments.length, events.length)
+  moments.forEach((m, i) => {
+    near(m.at, logged.get(events[i].seq))
+    assert.ok(events[i].t - m.at > 7, 'the heat clock leads the tape by the start gap')
+  })
+})
+
+test('a pass between a takeoff and its first trick still lets the trick replace the takeoff', () => {
+  const { r, tape } = setup()
+  const prev = { phase: 'ski', air: null, down: null }
+  const air = { ramp: true, duration: 1, rot: [] }
+  Object.assign(r, { air, down: null })
+  tape.mark(r, prev, null)
+  assert.equal(tape.moments.at(-1).title, 'Takeoff')
+  tape.moments.push({ type: 'pass', title: 'Passed Bo', at: tape.duration, start: 0, end: 1, rider: 'b' })
+  const move = { type: 'spin', t: 0, end: 0.55 }
+  air.rot = [move]
+  tape.mark(r, { ...prev, air: { rot: [] } }, move)
+  assert.deepEqual(
+    tape.moments.slice(-3).map((m) => m.title),
+    ['Start', 'Passed Bo', '360'],
+  )
+})
+
+test('falls the player caused or suffered from another rider are moments under rules 2', () => {
+  const c = makeCourse(grid, 'logan-pass')
+  const heat = startHeat(c, 1, { seed: 5, rules: '2', policy: rival, lines: lines('logan-pass') })
+  const tape = new ReplayTape(heat.player.race, heat)
+  const logged = new Map()
+  const [a] = rivals(heat)
+  const me = heat.player.race
+  while (me.phase !== 'ski' || me.elapsed < 4) tick(heat, tape, logged)
+  // A balance fall soon after a bump credits the other rider (ADR 0030).
+  a.bumped = { by: 'player', t: heat.clock }
+  a.race.air = null
+  a.race.balance = 0
+  a.race.fall('balance')
+  heat.player.bumped = { by: a.id, t: heat.clock }
+  me.air = null
+  me.balance = 0
+  me.fall('balance')
+  tick(heat, tape, logged)
+  const falls = tape.moments.filter((m) => m.type === 'fall')
+  assert.deepEqual(
+    falls.map(({ title, rider }) => [title, rider]).toSorted(),
+    [
+      [a.name + ' went down', a.id],
+      ['Wipeout · bumped by ' + a.name, a.id],
+    ].toSorted(),
+  )
+  // The player's own wipeout is renamed, not listed twice.
+  assert.equal(falls.length, 2)
+  // Knockdowns (#147) follow the same path once the heat logs them, with actor and victim.
+  heat.log(a, 'knockdown', a.name + ' knocked you down', { actor: a.id, victim: 'player' })
+  heat.log(heat.player, 'knockdown', 'You knocked ' + a.name + ' down', { actor: 'player', victim: a.id })
+  tick(heat, tape, logged)
+  assert.deepEqual(
+    tape.moments.filter((m) => m.type === 'knockdown').map((m) => m.title),
+    ['Knocked down by ' + a.name, 'Knocked down ' + a.name],
+  )
 })
