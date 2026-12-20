@@ -846,10 +846,13 @@ test('signature tricks need an open window and big air, light R U S H, and a fal
   assert.ok(race.rush > 0, 'free boost to the finish')
   // A fall closes an open window and its steps go with it.
   const other = v3(logan)
-  other.rushTier = { t: 10, lit: ['aurora'] }
   advance(other, 0.1)
+  other.rushTier = { t: 10, lit: [] }
+  other.lightStep('aurora')
+  const free = other.rush
   other.fall('tree')
-  assert.equal(other.rushTier, null)
+  assert.equal(other.rushTier, null, 'the window closes and its steps with it')
+  assert.equal(other.rush, free, 'boost seconds already granted stay')
   assert.equal(other.rushFinish, false)
 })
 
@@ -880,4 +883,20 @@ test('rules 3 grades every landing and the grade scales its boost; rules 2 does 
   assert.equal(stomp.impact.grade, 'stomp')
   assert.ok(stomp.boost > clean.boost)
   assert.equal(land(v2(logan), true).impact.grade, undefined)
+})
+
+test('a signature in the air scores on the HUD, cannot be thrown twice, and its window waits for the landing (#158)', () => {
+  const race = v3(logan)
+  takeOff(race, new Set(['Space']))
+  race.rushTier = { t: 0.2, lit: [] }
+  const own = race.signatures[0]
+  race.trick(own)
+  race.trick(own)
+  assert.equal(race.air.rot.length + race.air.queue.length, 1, 'once only')
+  assert.notEqual(race.nextSignature(), own)
+  assert.ok(race.airScore > 0, 'airScore reads signatures')
+  for (let i = 0; race.air && i < 1200; i++) race.update(1 / 120, empty)
+  assert.equal(race.rushSteps, 1, 'lit although the window ran out in the air')
+  race.update(1 / 120, empty)
+  assert.equal(race.rushTier, null)
 })

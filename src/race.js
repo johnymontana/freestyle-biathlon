@@ -378,13 +378,19 @@ export class Race {
   get stop() {
     return this.course.ranges[this.next] ?? this.course.length
   }
+  // What the moves in the air would score if landed now; under rules 3 with economy v2, at the
+  // chain level the landing would reach.
   get airScore() {
-    return this.air
-      ? comboScore(
-          this.air.rot.map((m) => m.type),
-          this.air.stomp,
-        )
-      : 0
+    const a = this.air
+    if (!a) return 0
+    if (!this.ruleset.holds)
+      return comboScore(
+        a.rot.map((m) => m.type),
+        a.stomp,
+      )
+    const chain = this.ruleset.chain
+    const level = chain ? Math.min(CHAIN.max, this.chain.level + 1) : 1
+    return airValue(a.rot, a.stomp, { counts: this.counts, decay: chain, level }).score
   }
   // Every race event has a kind, which the heat logs, and a sound cue, which the HUD plays.
   // They share a name except where one cue serves several kinds.
@@ -515,13 +521,16 @@ export class Race {
   nextSignature() {
     const a = this.air
     if (!this.rushTier || !a?.ramp || a.duration < RUSH.minAir) return null
-    return this.signatures.find((s) => !this.rushTier.lit.includes(s)) ?? null
+    return this.signatures.find((s) => !this.signatureTaken(s)) ?? null
   }
   // Whether type is one of this rider's signatures, unlit, and the air allows one now.
   signatureOpen(type) {
-    return (
-      this.signatures.includes(type) && this.nextSignature() !== null && !this.rushTier.lit.includes(type)
-    )
+    return this.signatures.includes(type) && this.nextSignature() !== null && !this.signatureTaken(type)
+  }
+  // Lit in this window, or already thrown or queued in this air.
+  signatureTaken(type) {
+    const a = this.air
+    return this.rushTier.lit.includes(type) || a.queue.includes(type) || a.rot.some((m) => m.type === type)
   }
   // A full meter opens the Rush window (#158). It reopens after the meter falls under RUSH.rearm.
   // The window runs on the snow and in the air, not at the range.
@@ -530,7 +539,8 @@ export class Race {
     if (this.rushFinish) this.rush = Math.max(this.rush, 1)
     if (this.rushTier) {
       this.rushTier.t -= dt
-      if (this.rushTier.t <= 0) this.closeRush('rush-close')
+      // A window never closes in the air, so a signature started in it lights its step on landing.
+      if (this.rushTier.t <= 0 && !this.air) this.closeRush('rush-close')
     } else if (this.rushArmed && !this.rushFinish && this.boost >= 100 && !this.down) {
       this.rushArmed = false
       this.rushTier = { t: RUSH.window, lit: [] }
@@ -643,7 +653,8 @@ export class Race {
         )
       this.bestCombo = Math.max(this.bestCombo, points)
       const surge = new Set(a.rot.map((m) => m.type)).size >= 3
-      if (surge) this.rush = 3.6
+      // Never cuts free boost from Rush steps short (#158); under rules 1 and 2 rush never exceeds 3.6.
+      if (surge) this.rush = Math.max(this.rush, 3.6)
       this.add(
         points,
         surge ? 'rush' : 'land',
