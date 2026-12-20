@@ -8,7 +8,7 @@ import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
 import { aimNextTarget } from './race-input.js'
-import { TARGETS } from '../src/marksmanship.js'
+import { TARGETS, zeroFor } from '../src/marksmanship.js'
 import { RULESETS, rulesetOf, wipeout } from '../src/race.js'
 import { corridor, isGroomed, branch, branchNames, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
@@ -433,7 +433,9 @@ test('on every course range 0 is prone with the smaller radius and range 1 stand
       race.enterRange()
       assert.equal(race.stage, stage)
       assert.equal(race.shooting.stage, stage)
-      assert.equal(heard.at(-1), 'Range 0' + (next + 1) + ' · ' + (next ? 'Standing' : 'Prone'))
+      // A course whose sight the game zeroes for the wind says so on its first range (#315).
+      const zeroed = next === 0 && race.zero === 'auto' && race.setup.wind.mean > 0 ? ' · Sight zeroed' : ''
+      assert.equal(heard.at(-1), 'Range 0' + (next + 1) + ' · ' + (next ? 'Standing' : 'Prone') + zeroed)
       radii.push(race.setup.radius)
       // The first shot is refused on the mat, by fire and by shoot alike, and allowed after it.
       race.update(1 / 90, empty)
@@ -593,6 +595,58 @@ test('the fastest clean range takes at least 5 s of shooting at grade 13 and 2.5
       assert.equal(race.hits, 5)
       assert.ok(t >= least, `${id} range ${next}: ${t.toFixed(2)} s`)
     }
+})
+
+test('the sight: zeroed for the mean wind at grades 1 to 5, clicked by hand from grade 6 (#315)', () => {
+  // Auto: the clicks Race sets are the clicks for the range's mean wind on its side now.
+  for (const id of ['many-glacier', 'two-medicine']) {
+    const heard = []
+    const race = graded(id, { windy: true, heard })
+    const side = Math.sign(race.windOf(0))
+    assert.equal(race.zero, 'auto')
+    assert.equal(race.clicks, zeroFor(race.setup.wind.mean * side))
+    assert.ok(race.clicks !== 0)
+    assert.match(heard.at(-1), /· Sight zeroed$/)
+    // Clicks by hand do nothing at an auto grade; the second range says nothing new.
+    assert.equal(race.click(1), false)
+    race.next = 1
+    race.enterRange()
+    assert.doesNotMatch(heard.at(-1), /Sight zeroed/)
+  }
+  // Manual: clicks start at 0 and carry from range 0 to range 1; a new run starts at 0 again.
+  const race = graded('bowman-lake', { rules: '1b' })
+  assert.deepEqual([race.zero, race.clicks], ['manual', 0])
+  // On the mat, three clicks right and one left, each taking 0.15 s, and the aim stays put.
+  const aim = { ...race.shooting.aim }
+  for (const dir of [1, 1, 1, -1]) race.update(1 / 90, empty, 0, { click: dir })
+  assert.equal(race.clicks, 1, 'one click made at once, the rest queued')
+  for (let k = 0; k < 0.6 * 90; k++) race.update(1 / 90, empty)
+  assert.equal(race.clicks, 2)
+  assert.deepEqual(race.shooting.aim, aim)
+  assert.equal(race.shooting.clicks, 2)
+  // No shot while a click is being made.
+  untilReady(race)
+  race.click(1)
+  race.update(1 / 90, empty)
+  assert.equal(race.canFire, false)
+  for (let k = 0; k < 14; k++) race.update(1 / 90, empty)
+  assert.equal(race.canFire, true)
+  assert.equal(race.clicks, 3)
+  race.clearRange()
+  race.enterRange()
+  assert.deepEqual([race.stage, race.clicks, race.shooting.clicks], ['standing', 3, 3])
+  // At most eight either way.
+  for (let k = 0; k < 20; k++) race.click(-1)
+  assert.equal(race.clickQueue, -11)
+  assert.equal(graded('bowman-lake', { rules: '1b' }).clicks, 0)
+  // Zero the sight for me forces auto at every grade, and marks the run assisted above grade 5.
+  const helped = graded('rising-wolf', { windy: true, options: { autoZero: true } })
+  assert.deepEqual([helped.zero, helped.assisted], ['auto', true])
+  assert.equal(graded('two-medicine', { options: { autoZero: true } }).assisted, false)
+  // Rules 1 and 2 have no sight to click.
+  const old = new Race(logan, () => {}, randomFrom(7), { rules: '2' })
+  old.enterRange()
+  assert.equal(old.click(1), false)
 })
 
 test('a knockdown follows the recovery timeline, ignores steering and costs boost', () => {

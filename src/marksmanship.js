@@ -101,6 +101,15 @@ export const SWIRL = Object.freeze({ every: 4, ease: 1.5, chance: 0.5 })
 // blowing snow in src/spindrift.js drifts, so the flags, the snow and a shot agree on the side.
 export const BLOWS = Object.freeze({ x: 0.857, z: 0.515 })
 
+// Sight clicks (#315): each moves every impact CLICK target units sideways, positive to the right,
+// up to CLICKS either way, and takes CLICK_TIME seconds. Start values.
+export const CLICK = 0.12
+export const CLICKS = 8
+export const CLICK_TIME = 0.15
+// The clicks that zero the sight for a steady wind w: a centred shot then lands within half a
+// click of centre.
+export const zeroFor = (w) => clamp(-Math.round((DRIFT * w) / CLICK), -CLICKS, CLICKS) || 0
+
 // The pulse on the range falls toward rest bpm with this time constant in seconds.
 export const RANGE_PULSE = Object.freeze({ rest: 100, tau: 9 })
 export const recoverPulse = (bpm, dt) =>
@@ -159,6 +168,8 @@ export function createRange({ grade, stage, random, shots = random }) {
     // (#314), and the slow noise that rocks a standing shooter in it.
     wind: 0,
     rock: 0,
+    // The sight's clicks, which Race keeps across ranges and sets each step (#315).
+    clicks: 0,
   }
 }
 
@@ -294,11 +305,11 @@ export function driftOf(state) {
   return { x: DRIFT * state.wind, y: -sag }
 }
 
-// Where a shot fired now lands, with no pull: the sight, moved by the wind.
+// Where a shot fired now lands, with no pull: the sight, moved by the wind and the clicks.
 export function impact(state) {
   const at = sight(state)
   const drift = driftOf(state)
-  return { x: at.x + drift.x, y: at.y + drift.y }
+  return { x: at.x + drift.x + CLICK * state.clicks, y: at.y + drift.y }
 }
 
 // The pull on a shot fired now (#312): along the aim's travel when it moves faster than SNATCH,

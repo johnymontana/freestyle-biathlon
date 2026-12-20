@@ -37,6 +37,8 @@ import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
 import { HEAT_CLOCK, rangeSetup } from './range-grades.js'
 import { conditions } from './conditions.js'
 import {
+  CLICKS,
+  CLICK_TIME,
   RHYTHM,
   RING,
   aimAt,
@@ -50,10 +52,12 @@ import {
   recoverPulse,
   seedOf,
   shotPoint,
+  sideAt,
   stepRange,
   targetAt,
   windSeed,
   windSide,
+  zeroFor,
 } from './marksmanship.js'
 export { species }
 export const time = (t) =>
@@ -185,7 +189,8 @@ export class Race {
   // (ADR 0050) only: heat caps the range clock at HEAT_CLOCK in place of the grade's, rangeSeed
   // seeds the rider's hold, drawn from random when absent, windSeed seeds the ranges' wind, the
   // same for every rider in a heat (the course id's seed when absent), and weather is the
-  // forecast's index in src/conditions.js, whose gusts the range wind follows (#314).
+  // forecast's index in src/conditions.js, whose gusts the range wind follows (#314), and
+  // autoZero zeroes the sight at every grade, as the setting Zero the sight for me asks (#315).
   constructor(
     course,
     notify = () => {},
@@ -198,6 +203,7 @@ export class Race {
       rangeSeed = null,
       windSeed = null,
       weather = 0,
+      autoZero = false,
     } = {},
   ) {
     this.ruleset = rulesetOf(rules)
@@ -299,6 +305,15 @@ export class Race {
       this.weather = weather
       this.windClock = 0
       this.winds = []
+      // The sight (#315): its clicks, which carry from the first range to the second, clicks asked
+      // for and not yet made, the seconds the one being made has left, whether the setting zeroes
+      // it, and whether it did so at a grade the player would click for themselves.
+      this.clicks = 0
+      this.clickQueue = 0
+      this.clickBusy = 0
+      this.autoZero = autoZero
+      this.assisted = autoZero && rangeSetup(course, 0).zero === 'manual'
+      this.zeroedSaid = false
     }
     this.groomed = this.ruleset.racingLine && isGroomed(course)
     this.scrapes = this.groomed
@@ -688,6 +703,18 @@ export class Race {
         shots: rangeRandom(this.rangeSeed ^ 0x5bd1e995, this.next),
       })
       this.shooting.wind = this.windOf(this.next)
+      // The sight (#315): zeroed for the range's mean wind at grades 1 to 5 or by the setting,
+      // else as the player left it.
+      this.zero = this.autoZero ? 'auto' : this.setup.zero
+      this.clickQueue = this.clickBusy = 0
+      if (this.zero === 'auto') {
+        const w = this.winds[this.next]
+        const mean = w ? this.setup.wind.mean * sideAt(w, this.windClock) : 0
+        this.clicks = zeroFor(mean)
+        this.zeroed = !!mean && !this.zeroedSaid
+        this.zeroedSaid ||= this.zeroed
+      } else this.zeroed = false
+      this.shooting.clicks = this.clicks
       // When each shot of this range fired, on the range's clock, for the rhythm bonus (#312).
       this.shotTimes = []
       this.rhythm = false
@@ -697,7 +724,8 @@ export class Race {
     this.focus = this.shooting ? null : 5
     this.cooldown = 0
     this.steady = false
-    if (this.shooting) this.say('range', rangeName(this))
+    // The first range whose sight the game zeroes says so, once a run (#315).
+    if (this.shooting) this.say('range', rangeName(this) + (this.zeroed ? ' · Sight zeroed' : ''))
     else this.say('range')
   }
   // The crosswind at range i at a moment (#314), from -1 to 1: the same for every rider of a heat
@@ -720,7 +748,19 @@ export class Race {
   // Whether a shot may be fired now: at a range, past the bolt's cooldown and, under the graded
   // range, off the mat (#313).
   get canFire() {
-    return this.phase === 'range' && this.cooldown <= 0 && !(this.shooting?.mat > 0)
+    const ready = this.phase === 'range' && this.cooldown <= 0 && !(this.shooting?.mat > 0)
+    // Not while a sight click is being made (#315).
+    return this.shooting ? ready && this.clickBusy <= 0 : ready
+  }
+  // Asks for one sight click (#315), -1 to move the impacts left and 1 right, at a range whose
+  // sight the player zeroes, mat time included. Clicks queue, each taking CLICK_TIME seconds, up
+  // to CLICKS either way. Returns whether the click was taken.
+  click(dir) {
+    if (!this.shooting || this.phase !== 'range' || this.zero !== 'manual' || !dir) return false
+    const to = this.clicks + this.clickQueue + Math.sign(dir)
+    if (Math.abs(to) > CLICKS) return false
+    this.clickQueue += Math.sign(dir)
+    return true
   }
   // dx and dy: the shot's offset from target i's centre in its radius.
   shoot(i, dx = 0, dy = 0) {
@@ -762,6 +802,8 @@ export class Race {
     const point = shotPoint(state)
     const radius = this.setup.radius
     const i = targetAt(point, radius * scale)
+    // Where the shot landed in target units, hit or miss, and its wind (#314, #315).
+    this.lastShot = { x: point.x, y: point.y, i, wind: state.wind }
     if (i < 0) this.shoot(-1)
     else {
       const { dx, dy } = offsetFrom(point, i)
@@ -839,6 +881,16 @@ export class Race {
         this.bpm = recoverPulse(this.bpm, dt)
         const breath = held(keys, 'ShiftLeft', 'ShiftRight')
         this.shooting.wind = this.windOf(this.next)
+        // Sight clicks (#315): one at a time, each taking CLICK_TIME.
+        if (aim?.click) this.click(aim.click)
+        this.clickBusy = Math.max(0, this.clickBusy - dt)
+        if (this.clickBusy <= 0 && this.clickQueue) {
+          const dir = Math.sign(this.clickQueue)
+          this.clicks += dir
+          this.clickQueue -= dir
+          this.clickBusy = CLICK_TIME
+        }
+        this.shooting.clicks = this.clicks
         stepRange(this.shooting, dt, { ...aim, breath, bpm: this.bpm })
         this.steady = this.shooting.held
         if (aim?.fire) this.fire()

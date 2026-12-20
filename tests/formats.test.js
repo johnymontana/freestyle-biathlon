@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Heat } from '../src/heat.js'
-import { RULES } from '../src/race.js'
+import { RULES, rulesetOf } from '../src/race.js'
 import { lines, makeCourse } from '../src/geo.js'
 import {
   COURSE_FORMATS,
@@ -284,7 +284,11 @@ test('rivals per run, and records kept apart by format', () => {
   assert.equal(recordKey({ course: logan, format: 'sprint', rules: '2' }).id, 'logan-pass.sprint.rules2')
   // One record per format and rules version, every id distinct.
   const ids = recordKeys(logan).map((r) => r.id)
-  assert.equal(ids.length, FORMATS.length * RULES.length)
+  // And under the graded range's rules, one more for runs whose sight the game zeroed (#315).
+  const graded = RULES.filter((rules) => rulesetOf(rules).range === 2).length
+  assert.equal(ids.length, FORMATS.length * (RULES.length + graded))
+  assert.equal(recordKey({ course: logan, rules: '1b', assisted: true }).id, 'logan-pass.rules1b.zeroed')
+  assert.equal(recordKey({ course: logan, rules: '2', assisted: true }).id, 'logan-pass.rules2')
   assert.equal(new Set(ids).size, ids.length)
   assert.equal(recordKeys(logan)[0], logan)
   assert.equal(bestLabel('1'), 'Best')

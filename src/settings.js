@@ -112,6 +112,7 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     'field',
     'format',
     'trickAssist',
+    'autoZero',
     'toggleTuck',
     'toggleBrake',
     'toggleBoost',

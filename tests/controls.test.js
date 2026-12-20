@@ -11,6 +11,8 @@ import {
   padState,
   panelControls,
   nextFeature,
+  keyName,
+  sightKeys,
 } from '../src/controls.js'
 import { moves } from '../src/freestyle.js'
 import { Graphics, pixelRatio, profiles } from '../src/graphics.js'
@@ -68,6 +70,29 @@ test('held keys are independent and standard gamepad controls follow the current
   input.buttons = range.held
   input.clear()
   assert.ok(!input.has('Space') && !input.has('ShiftLeft'))
+})
+
+test('at a range the D-pad clicks the sight, and the keys and front flip and rodeo keys do too (#315)', () => {
+  const pad = (...down) => ({
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: down.includes(i) })),
+  })
+  assert.deepEqual(padState(pad(14), true).held, new Set(['BracketLeft']))
+  assert.deepEqual(padState(pad(15), true).held, new Set(['BracketRight']))
+  // On the snow the D-pad keeps its tricks; at the range it never moves the aim.
+  assert.ok(!padState(pad(14), false).held.has('BracketLeft'))
+  assert.deepEqual([padState(pad(14), true).x, padState(pad(14), true).y], [0, 0])
+  // A player who bound jump to the D-pad keeps it.
+  const bound = { ...defaultBindings().pad, jump: 14 }
+  assert.deepEqual(padState(pad(14), true, false, bound).held, new Set(['Space']))
+  assert.deepEqual(sightKeys.left, ['BracketLeft', 'KeyZ'])
+  assert.deepEqual(sightKeys.right, ['BracketRight', 'KeyC'])
+  // The rebind list carries the clicks, with keys no other action holds.
+  const { keys } = defaultBindings()
+  assert.deepEqual([keys.clickLeft, keys.clickRight], [['BracketLeft'], ['BracketRight']])
+  assert.equal(keyName('BracketLeft'), '[')
+  const all = Object.values(keys).flat()
+  assert.equal(new Set(all).size, all.length)
 })
 
 test('gamepad selects focused landing and finish actions once per press, including a held stick', () => {

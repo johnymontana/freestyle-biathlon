@@ -5,11 +5,13 @@
 //
 // radius: hit radius in target units (1 is the standing radius at grade 1) for each stage.
 // motion: scales breath, pulse and tremor together (#310). wind: mean strength, gust strength and
-// how often the side swirls, each 0 to 1 (#314). zero: 'auto' zeroes the sight for wind, 'manual'
-// leaves the clicks to the player (#315). spares: rounds beyond the five; load: 'auto' or 'hand'
-// (#316). bolt: seconds to cycle the bolt (#312). breath: seconds a held breath stays steady
-// (#310). assist: aim assist, 'full', 'half', 'touch' (touch only) or 'off' (#320). clock: the
-// range clock of a run alone, in seconds. intro: what is new, for the range card.
+// how often the side swirls, each 0 to 1 (#314); from grade 6 the mean is strong enough that a
+// player who never clicks the sight misses more than half (#315). zero: 'auto' zeroes the sight
+// for wind, 'manual' leaves the clicks to the player (#315). spares: rounds beyond the five;
+// load: 'auto' or 'hand' (#316). bolt: seconds to cycle the bolt (#312). breath: seconds a held
+// breath stays steady (#310). assist: aim assist, 'full', 'half', 'touch' (touch only) or 'off'
+// (#320). clock: the range clock of a run alone, in seconds. intro: what is new, for the range
+// card.
 
 // The range clock in a heat: a hidden safety cap, the same at every grade (#306, decision 5).
 export const HEAT_CLOCK = 30
@@ -41,13 +43,13 @@ export const GRADES = Object.freeze([
   row(3, 0.92, 0.6, 0.78, calm, 'auto', 3, 'auto', 0.65, 3.6, 'full', 'Recoil and the bolt: keep a rhythm, and do not pull the shot'),
   row(4, 0.88, 0.55, 0.85, { mean: 0.2, gust: 0, swirl: 0 }, 'auto', 3, 'auto', 0.7, 3.4, 'full', 'Wind flags: a light, steady wind, and the sight is zeroed for you'),
   row(5, 0.84, 0.51, 0.9, { mean: 0.22, gust: 0, swirl: 0 }, 'auto', 3, 'hand', 0.75, 3.2, 'half', 'Spare rounds are loaded by hand'),
-  row(6, 0.8, 0.47, 0.95, { mean: 0.25, gust: 0, swirl: 0 }, 'manual', 3, 'hand', 0.8, 3.0, 'half', 'Click the sight for the wind yourself'),
-  row(7, 0.76, 0.43, 1.0, { mean: 0.3, gust: 0.35, swirl: 0 }, 'manual', 3, 'hand', 0.85, 2.9, 'half', 'Gusts: wait for the lull, or hold off'),
-  row(8, 0.72, 0.39, 1.05, { mean: 0.35, gust: 0.4, swirl: 0 }, 'manual', 2, 'hand', 0.9, 2.8, 'touch', 'Two spare rounds'),
-  row(9, 0.68, 0.35, 1.1, { mean: 0.4, gust: 0.45, swirl: 0.4 }, 'manual', 2, 'hand', 0.9, 2.7, 'touch', 'Swirling wind: its side can flip'),
-  row(10, 0.64, 0.31, 1.15, { mean: 0.5, gust: 0.6, swirl: 0.4 }, 'manual', 1, 'hand', 0.95, 2.6, 'touch', 'One spare round, and strong gusts'),
-  row(11, 0.6, 0.27, 1.2, { mean: 0.55, gust: 0.65, swirl: 0.4 }, 'manual', 0, 'hand', 0.95, 2.5, 'touch', 'No spares: five rounds for five targets'),
-  row(12, 0.56, 0.23, 1.28, { mean: 0.65, gust: 0.75, swirl: 0.7 }, 'manual', 0, 'hand', 1.0, 2.4, 'off', 'Cold hands: the tremor grows through the bout'),
+  row(6, 0.8, 0.47, 0.95, { mean: 0.6, gust: 0, swirl: 0 }, 'manual', 3, 'hand', 0.8, 3.0, 'half', 'Click the sight for the wind yourself'),
+  row(7, 0.76, 0.43, 1.0, { mean: 0.6, gust: 0.35, swirl: 0 }, 'manual', 3, 'hand', 0.85, 2.9, 'half', 'Gusts: wait for the lull, or hold off'),
+  row(8, 0.72, 0.39, 1.05, { mean: 0.62, gust: 0.4, swirl: 0 }, 'manual', 2, 'hand', 0.9, 2.8, 'touch', 'Two spare rounds'),
+  row(9, 0.68, 0.35, 1.1, { mean: 0.64, gust: 0.45, swirl: 0.4 }, 'manual', 2, 'hand', 0.9, 2.7, 'touch', 'Swirling wind: its side can flip'),
+  row(10, 0.64, 0.31, 1.15, { mean: 0.66, gust: 0.6, swirl: 0.4 }, 'manual', 1, 'hand', 0.95, 2.6, 'touch', 'One spare round, and strong gusts'),
+  row(11, 0.6, 0.27, 1.2, { mean: 0.68, gust: 0.65, swirl: 0.4 }, 'manual', 0, 'hand', 0.95, 2.5, 'touch', 'No spares: five rounds for five targets'),
+  row(12, 0.56, 0.23, 1.28, { mean: 0.72, gust: 0.75, swirl: 0.7 }, 'manual', 0, 'hand', 1.0, 2.4, 'off', 'Cold hands: the tremor grows through the bout'),
   row(13, 0.5, 0.2, 1.35, { mean: 0.75, gust: 0.85, swirl: 0.8 }, 'manual', 0, 'hand', 1.05, 2.2, 'off', 'Everything at once, at the real prone-to-standing ratio'),
 ])
 

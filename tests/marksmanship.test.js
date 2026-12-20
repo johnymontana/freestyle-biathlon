@@ -5,6 +5,7 @@ import {
   AIM_RATE,
   BANK,
   BREATH,
+  CLICK,
   DRIFT,
   KICK,
   MAT,
@@ -32,6 +33,7 @@ import {
   targetX,
   toMetres,
   toTarget,
+  zeroFor,
 } from '../src/marksmanship.js'
 import { targetX as raceTargetX } from '../src/race.js'
 import { GRADES, COURSE_GRADES, rangeSetup } from '../src/range-grades.js'
@@ -366,12 +368,15 @@ windAt.cache = {}
 
 test('no wind at grades 1 to 3, and the mean strength never falls with grade (#314)', () => {
   let last = 0
-  for (const { grade } of GRADES) {
+  for (const { grade, wind } of GRADES) {
+    // Its strength: the wind with its side held, so a swirl's calm moments do not count.
+    const held = createWind({ wind: { ...wind, swirl: 0 } })
     let sum = 0,
       n = 0
     for (let t = 0; t < 120; t += 0.25)
       for (const gusts of [0.13, 0.4, 0.7, 1]) {
-        sum += Math.abs(windAt(grade, t, gusts))
+        assert.equal(Math.abs(windAt(grade, t, gusts)) <= rangeWind(held, t, gusts) + 1e-12, true)
+        sum += rangeWind(held, t, gusts)
         n++
       }
     const mean = sum / n
@@ -455,4 +460,58 @@ test('standing, the wind pushes the hold its way; prone it does not (#314)', () 
   assert.ok(meanX('standing', 0.8) - meanX('standing', 0) > 0.15)
   assert.ok(meanX('standing', -0.8) - meanX('standing', 0) < -0.15)
   assert.ok(Math.abs(meanX('prone', 0.8) - meanX('prone', 0)) < 1e-9)
+})
+
+test('the clicks for a steady wind put a centred shot within half a click of centre (#315)', () => {
+  const grade = rangeSetup('bowman-lake', 'prone')
+  for (let w = -1; w <= 1; w += 0.05) {
+    const state = createRange({ grade, stage: 'prone', random: rangeRandom(1, 0) })
+    state.wind = w
+    state.clicks = zeroFor(w)
+    assert.equal(Math.abs(state.clicks), Math.round((DRIFT * Math.abs(w)) / CLICK))
+    aimAt(state, TARGETS[2])
+    still(state)
+    assert.ok(Math.abs(impact(state).x) <= CLICK / 2 + 1e-12, `wind ${w}: ${impact(state).x}`)
+  }
+})
+
+// A scripted bout at a steady wind with these clicks: aim at each target centre and fire inside a
+// held breath, never reading the wind. Returns the hits.
+function windyBout(course, stage, seed, wind, clicks) {
+  const grade = rangeSetup(course, stage)
+  const state = createRange({ grade, stage, random: rangeRandom(seed, 0) })
+  state.wind = wind
+  state.clicks = clicks
+  let hits = 0
+  for (const [i, target] of TARGETS.entries())
+    for (;;) {
+      const ready = !(state.mat > 0)
+      stepRange(state, 1 / 90, { to: target, breath: ready, bpm: 130 })
+      if (ready && state.held && state.heldFor >= 0.4 + 0.5 * i - 1e-9) {
+        if (targetAt(impact(state), grade.radius) === i) hits++
+        break
+      }
+    }
+  return hits
+}
+
+test('at grade 6 a player who clicks correctly hits as often as at grade 5; one who never clicks, under half (#315)', () => {
+  const rate = (course, clicks) => {
+    let hits = 0,
+      shots = 0
+    for (const stage of ['prone', 'standing'])
+      for (let seed = 1; seed <= 60; seed++)
+        for (const side of [1, -1]) {
+          const w = rangeSetup(course, stage).wind.mean * side
+          hits += windyBout(course, stage, seed, w, clicks(w))
+          shots += 5
+        }
+    return hits / shots
+  }
+  // Grade 5 zeroes the sight for the player, as Race does; grade 6 leaves it to them.
+  const five = rate('two-medicine', zeroFor)
+  const clicked = rate('bowman-lake', zeroFor)
+  const never = rate('bowman-lake', () => 0)
+  assert.ok(clicked >= five - 0.05, `clicked ${clicked} at grade 6, ${five} at grade 5`)
+  assert.ok(never < 0.5, `never clicked: ${never}`)
 })

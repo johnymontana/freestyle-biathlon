@@ -16,6 +16,7 @@ import {
   menuKey,
   keyName,
   assist,
+  sightKeys,
 } from './controls.js'
 import { TARGETS, sight } from './marksmanship.js'
 import { createTouch } from './touch.js'
@@ -1226,9 +1227,11 @@ async function startSki(course, signal) {
           difficulty: fromSetting[options.difficulty] ?? 'normal',
           lines: lines.value,
           heat: heatSetup,
+          // Zero the sight for me (#315), for the player's own sight.
+          range: { autoZero: options.autoZero },
         }),
       )
-    : soloRun(new Race(course, notify, Math.random, { rules: soloRules(rules) }))
+    : soloRun(new Race(course, notify, Math.random, { rules: soloRules(rules), autoZero: options.autoZero }))
   eventRules = run.heat?.rules ?? run.race.rules
   // Touch shove buttons (#147) only where shoves are in the rules.
   document.querySelector('.grips .shoves').hidden = !run.heat?.ruleset.shoves
@@ -1282,7 +1285,12 @@ async function startSki(course, signal) {
   document
     .querySelectorAll('#progress b')
     .forEach((b, i) => (b.style.left = (100 * race.course.ranges[i]) / race.course.length + '%'))
-  const record = recordKey({ course: race.course, format: eventFormat, rules: eventRules })
+  const record = recordKey({
+    course: race.course,
+    format: eventFormat,
+    rules: eventRules,
+    assisted: !!race.assisted,
+  })
   set('best', bestLabel(eventRules) + ' ' + personalBest(record).toLocaleString('en-US'))
   set('event', '')
   set('notice', '')
@@ -1609,7 +1617,12 @@ function results() {
   resetInput()
   sound.mix('results')
   // A test's piloted run (?e2e) reads the best but never sets one.
-  const record = recordKey({ course: race.course, format: eventFormat, rules: eventRules })
+  const record = recordKey({
+    course: race.course,
+    format: eventFormat,
+    rules: eventRules,
+    assisted: !!race.assisted,
+  })
   const prev = personalBest(record, e2e ? 0 : race.score)
   sound.speak(race.score > prev ? 'best' : 'finish')
   resultsPanel(prev)
@@ -1735,14 +1748,37 @@ function breathBar(r) {
 // The graded range's wind as plain text, on grades with wind (#314), until #319 redesigns the
 // HUD: its strength in metres a second and the way it blows.
 const WIND_SPEED = 6
+let lastClicks = null
 function rangeReadout(r) {
   const s = r.shooting
   if (!s || r.phase !== 'range' || !(s.grade.wind.mean || s.grade.wind.gust)) return ''
   const w = s.wind
-  return (
+  const wind =
     'Wind ' + (Math.abs(w) * WIND_SPEED).toFixed(1) + ' m/s ' + (Math.abs(w) < 0.05 ? '·' : w > 0 ? '→' : '←')
-  )
+  // The sight (#315): zeroed by the game, or the player's clicks, right positive.
+  const clicks = r.clicks + (r.clickQueue ?? 0)
+  const sight =
+    r.zero === 'auto'
+      ? 'Sight zeroed'
+      : 'Sight ' + (clicks ? Math.abs(clicks) + (clicks > 0 ? ' R' : ' L') : '0') + ' · ' + clickHint()
+  return wind + ' · ' + sight
 }
+// How to click the sight on this device (#315).
+function clickHint() {
+  if (mobile()) return '◀ ▶'
+  const { clickLeft, clickRight } = options.bindings.keys
+  return keyName(clickLeft[0] ?? 'BracketLeft') + ' ' + keyName(clickRight[0] ?? 'BracketRight')
+}
+// The touch sight buttons (#315): a press clicks once and never moves the aim.
+for (const [id, dir] of [
+  ['clickLeft', -1],
+  ['clickRight', 1],
+])
+  $(id).onpointerdown = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!paused && race?.phase === 'range') race.click(dir)
+  }
 function point() {
   if (race.shooting) {
     // The sight from Race, projected through the bank.
@@ -1777,10 +1813,18 @@ function fire() {
   if (d) race.shoot(i, (x - d.x) / d.r, (d.y - y) / d.r)
   else race.shoot(-1)
 }
+// The graded range's own actions by key or button code (#315): sight clicks.
+function rangeAction(code) {
+  if (race?.phase !== 'range' || !race.shooting) return false
+  const dir = sightKeys.left.includes(code) ? -1 : sightKeys.right.includes(code) ? 1 : 0
+  if (dir) race.click(dir)
+  return !!dir
+}
 function press(code, key = code) {
   if (paused || !race || loading) return
   if (latches(options, code) && race.phase !== 'range') keys.toggle(code)
   else keys.keyboard.add(key)
+  if (rangeAction(code)) return
   if (code === 'Space') {
     if (race.phase === 'range') fire()
     else race.jump()
@@ -2074,6 +2118,11 @@ function drawHUD(dt) {
     // or under the graded range five and the grade's spares (#309).
     set('rounds', '▮ '.repeat(r.ammo) + '· '.repeat((r.rounds ?? r.ruleset.ammo) - r.ammo))
     set('rangeWind', rangeReadout(r))
+    // The sight's clicks (#315): a tick for each, and the touch buttons only where the player
+    // clicks the sight.
+    if (r.clicks !== lastClicks && r.phase === 'range' && lastClicks !== null) sound.fx('tick')
+    lastClicks = r.phase === 'range' ? (r.clicks ?? null) : null
+    show('sightClicks', r.phase === 'range' && r.zero === 'manual')
     breathBar(r)
     set(
       'fireHint',
@@ -2147,6 +2196,7 @@ function controller(dt) {
     aim.x = clamp(aim.x + state.x * innerWidth * dt * 0.64, 0, innerWidth)
     aim.y = clamp(aim.y + state.y * innerHeight * dt * 0.64, 0, innerHeight)
   }
+  if (range) for (const code of ['BracketLeft', 'BracketRight']) if (pressed(code)) rangeAction(code)
   if (pressed('Space')) {
     // A trigger held for tuck across the range boundary must not spend a round.
     if (range && old.has('ArrowUp')) return

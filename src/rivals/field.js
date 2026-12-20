@@ -70,7 +70,8 @@ export const heatRules = { penalties: true }
 // riders from the cast and their mistake rates, and runs the heat director; pacing 'pursuit'
 // starts the field in a pursuit from the course's par times (#144), with the player at field par.
 // heat: a format's Heat options from src/formats.js (#193), in place of heatRules; its start, a
-// function of the entries for a pursuit drawn from par, replaces the pacing start.
+// function of the entries for a pursuit drawn from par, replaces the pacing start. range: the
+// graded range's Heat options, { weather, autoZero } (#314, #315).
 export function startHeat(
   course,
   n,
@@ -85,6 +86,7 @@ export function startHeat(
     difficulty = null,
     pacing = 'mass',
     heat = heatRules,
+    range = {},
   } = {},
 ) {
   const drive = policy ? (p) => policy(p, lines) : undefined
@@ -107,6 +109,8 @@ export function startHeat(
     hear,
     rules,
     ...heat,
+    // The graded range's forecast and sight setting (#314, #315).
+    ...range,
     start,
   })
 }
