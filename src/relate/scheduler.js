@@ -8,6 +8,10 @@ export const rateFor = (level) => (level <= 0 ? 2 : 5)
 // The Relate milliseconds a frame may already have spent before a turn is skipped.
 export const FRAME_BUDGET_MS = 2
 
+// The game paces a turn's engine calls (openMinds callMs in ./minds.js): a frame lets one call
+// through, and more while that frame's calls have taken under this many ms.
+export const FRAME_CALL_MS = 1
+
 // No turn starts in the countdown's last half second, when every rider is about to go.
 export const QUIET_COUNT = 0.5
 

@@ -15,7 +15,7 @@ import { sampleRival } from '../src/replay/rivals.js'
 import { read } from './count.js'
 import { course, engine, entries, finishes, lattice, lines, mindHeat, world } from './minds.js'
 import { Heat } from '../src/heat.js'
-import { tapedMinds } from '../src/relate/minds.js'
+import { openMinds, tapedMinds } from '../src/relate/minds.js'
 
 const { createMind, freeMind, observe, profileOf } = await import('../src/relate/mind.js')
 
@@ -93,15 +93,16 @@ test('a rider that believes in ice on its lane ahead rides another lane there', 
       each: (h) => {
         const r = h.riders[i].race
         const k = Math.floor(r.d / STEP) - from
-        if (k >= 0 && k < 4 && lanes[k] === undefined && r.phase === 'ski') lanes[k] = laneAt(r.lateral)
+        if (k >= 0 && k < 6 && lanes[k] === undefined && r.phase === 'ski') lanes[k] = laneAt(r.lateral)
       },
     })
     return lanes
   }
-  // Ice wherever the rider rode without the belief, on the same seed.
+  // Ice wherever the rider rode without the belief, on the same seed, over six stations: the rider
+  // sees four ahead, and its intent takes effect LAG ticks after its turn.
   const without = await passing()
   const withIce = await passing(without)
-  assert.equal(without.length, 4)
+  assert.equal(without.length, 6)
   assert.ok(
     withIce.some((lane, k) => lane !== without[k]),
     `lanes ${without} without the belief and ${withIce} with it`,
@@ -145,7 +146,12 @@ test('a rider that crashes on ice it knew nothing of holds a crashed belief afte
     field,
   )
   assert.ok(spot, 'the rider found unknown ice to fall on')
-  assert.deepEqual(after, [{ kind: 'ice', source: 'crashed', conf: 1 }])
+  // Written at full confidence; a later sighting of the same ice may average it towards the reading.
+  assert.deepEqual(
+    after.map(({ kind, source }) => ({ kind, source })),
+    [{ kind: 'ice', source: 'crashed' }],
+  )
+  assert.ok(after[0].conf > 0.9, `conf ${after[0].conf}`)
 })
 
 test('with an engine that fails mid-heat, every rider still finishes on policy v2', async () => {
@@ -309,4 +315,35 @@ test('the loop statements keep within their budgets on a seeded Rising Wolf mind
   } finally {
     await freeMind(engine, mind)
   }
+})
+
+test('paced, a turn’s calls spread over frames and only one turn is in flight', async () => {
+  // Each call costs 0.8 ms on the engine's clock: a frame lets one call through, and a second
+  // while the first took under callMs.
+  let clock = 0
+  const slow = Object.create(engine, {
+    call: { value: (...args) => ((clock += 0.8), engine.call(...args)) },
+    elapsed: { value: () => clock },
+  })
+  const heat = new Heat(course, entries(), { seed: 4, rules: '2' })
+  const field = await openMinds(slow, heat, {
+    lines,
+    lattice,
+    world: () => world,
+    callMs: 1,
+    budgetMs: Infinity,
+  })
+  const perFrame = []
+  for (let k = 0; k < 900 && !heat.done; k++) {
+    const before = clock
+    field.frame()
+    // Let every call this frame allows run before the frame's ticks.
+    for (let m = 0; m < 20; m++) await Promise.resolve()
+    perFrame.push(Math.round((clock - before) / 0.8))
+    heat.update(1 / 60, new Set(), 0)
+  }
+  await field.close()
+  assert.ok(field.stats.turns > 20, `${field.stats.turns} turns`)
+  assert.ok(Math.max(...perFrame) <= 2, `calls in a frame: ${Math.max(...perFrame)}`)
+  assert.ok(perFrame.filter((n) => n > 0).length > field.stats.turns, 'turns took more than a frame each')
 })

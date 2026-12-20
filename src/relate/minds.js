@@ -18,9 +18,10 @@ import { scheduler } from './scheduler.js'
 import { execute, laneOf, live } from '../rivals/intent.js'
 import { perceive as perceiveRace } from '../rivals/perceive.js'
 
-// Heat ticks between the start of a turn and the tick its intent takes effect: a tenth of a
-// second at the headless 60 Hz, a little less at the game's 90 Hz.
-export const LAG = 6
+// Heat ticks between the start of a turn and the tick its intent takes effect: a fifth of a
+// second at the headless 60 Hz, 0.13 s at the game's 90 Hz. In the game a turn's calls are spread
+// over frames (callMs), so a turn of four calls needs about four frames, six to eight ticks.
+export const LAG = 12
 
 // Stations a rider moves before it looks at the snow again.
 export const SENSE_EVERY = 2
@@ -99,7 +100,10 @@ export function tapedMinds(heat, intents, brains = brainsOf(heat)) {
 
 // Opens a mind per minded rider, those in `brains`. `lattice` defaults to the course's; `lines` are its baked lines;
 // `world` is a function returning the open world relate ({ handle }) or null; `rate` the turns a
-// second (rateFor in ./scheduler.js). Resolves to the field, which every frame wants frame() and
+// second (rateFor in ./scheduler.js). callMs paces a turn's engine calls over frames: each frame
+// lets one call through, and more while the turn's calls that frame have taken under callMs; a
+// new turn starts only once the last has resolved. Infinity, the headless default, runs a turn's
+// calls at once. Resolves to the field, which every frame wants frame() and
 // close() at the end; or to null when no rider is minded or the engine is absent or fails.
 export async function openMinds(
   engine,
@@ -110,6 +114,7 @@ export async function openMinds(
     world = () => null,
     rate = 5,
     budgetMs,
+    callMs = Infinity,
     brains = brainsOf(heat),
   } = {},
 ) {
@@ -144,6 +149,7 @@ export async function openMinds(
     pending: null,
     looked: { station: -Infinity, lane: -1 },
     intended: null,
+    held: null,
     crashed: [],
   }))
   const byId = new Map(states.map((s) => [s.rider.id, s]))
@@ -158,6 +164,25 @@ export async function openMinds(
   // Relate's running total at the last frame: what was spent since, the last turn included, counts
   // against this frame's budget.
   let mark = engine.elapsed()
+  // Pacing: the engine time at the start of this frame's calls, and the turn waiting for a frame.
+  const pacing = Number.isFinite(callMs)
+  let callMark = mark
+  let waiting = null
+  // A call may run now, or returns a promise of the next frame. Null when it may run.
+  function pace() {
+    if (!pacing || engine.elapsed() - callMark < callMs) return null
+    return new Promise((resolve) => (waiting = resolve))
+  }
+  // The engine as a turn reaches it: each call waits for its frame.
+  const paced = Object.create(engine, {
+    call: {
+      value: async (handle, statement, params) => {
+        const wait = pace()
+        if (wait) await wait
+        return engine.call(handle, statement, params)
+      },
+    },
+  })
 
   // One rider's turn, from a snapshot taken now. Resolves to an intent, null for the v2 rule, or
   // undefined when the turn failed and the rider keeps what it held.
@@ -172,22 +197,25 @@ export async function openMinds(
       lane: laneAt(race.lateral),
       down: !!race.down,
       balance: race.balance ?? 1,
+      // The hazard lane the rider's last turn chose: a rider's turns never overlap, so the last
+      // has resolved before this one starts, however the turns resolve.
+      held: state.held,
     }
     const snap = { d: race.d, lateral: race.lateral, line: race.line }
     const persona = rider.persona
     const crashes = state.crashed.splice(0)
-    for (const c of crashes) if ((await crashed(engine, mind, c)) === null) return undefined
+    for (const c of crashes) if ((await crashed(paced, mind, c)) === null) return undefined
     const lap = (k, t0) => ((stats.calls[k] ??= []).push(engine.elapsed() - t0), engine.elapsed())
     let t0 = engine.elapsed()
     // The snow ahead changes little within a station or two, so a rider looks again only once it
     // has moved SENSE_EVERY stations or changed lane.
     const look = Math.abs(at.station - state.looked.station) >= SENSE_EVERY || at.lane !== state.looked.lane
     if (look) state.looked = { station: at.station, lane: at.lane }
-    const saw = look ? await sense(engine, world(), snap, persona) : []
+    const saw = look ? await sense(paced, world(), snap, persona) : []
     if (look) t0 = lap('sense', t0)
-    if ((await perceive(engine, mind, seen, saw, at.clock)) === null) return undefined
+    if ((await perceive(paced, mind, seen, saw, at.clock)) === null) return undefined
     t0 = lap('perceive', t0)
-    const decision = await decide(engine, mind, {
+    const decision = await decide(paced, mind, {
       station: at.station,
       run: mind.run,
       near: seen.near.map((n) => n.id),
@@ -195,10 +223,11 @@ export async function openMinds(
     t0 = lap('decide', t0)
     if (!decision) return undefined
     const it = intentFrom(decision, persona, at, trees)
+    state.held = it?.reason === 'hazard' ? laneAt(it.lane) : null
     // INTENDS is rewritten only when the intent changes, not each time its expiry moves on.
     const sig = it && [it.tactic, it.target, it.lane, it.reason].join('|')
     if (it && sig !== state.intended) {
-      await intend(engine, mind, it, at.clock)
+      await intend(paced, mind, it, at.clock)
       state.intended = sig
       lap('intend', t0)
     }
@@ -248,9 +277,16 @@ export async function openMinds(
     frame({ paused = false, replay = false } = {}) {
       const now = engine.elapsed()
       const spent = now - mark
-      mark = now
+      mark = callMark = now
       if (failed || closed || paused || replay) return
       crashes()
+      // A paced turn in flight gets this frame's call; no other turn starts beside it.
+      if (pacing && waiting) {
+        const go = waiting
+        waiting = null
+        return go()
+      }
+      if (pacing && states.some((s) => s.pending && !s.pending.done)) return
       const counting = heat.riders.find((r) => r.race.phase === 'count')
       const i = plan.pick({
         clock: heat.clock,
@@ -300,6 +336,9 @@ export async function openMinds(
       if (closed) return
       closed = true
       bind(brains, null)
+      // A turn waiting for a frame goes on, and fails on its freed mind.
+      waiting?.()
+      waiting = null
       unsubscribe()
       await Promise.allSettled(minds.map((m) => freeMind(engine, m)))
     },

@@ -992,11 +992,12 @@ const openFieldMinds =
           import('./relate/minds.js'),
           import('./relate/scheduler.js'),
         ])
-          .then(([engine, { openMinds }, { rateFor }]) =>
+          .then(([engine, { openMinds }, { FRAME_CALL_MS, rateFor }]) =>
             openMinds(engine, heat, {
               lines,
               world: () => relateWorlds.current,
               rate: rateFor(graphics.level),
+              callMs: FRAME_CALL_MS,
             }),
           )
           .catch((error) => {

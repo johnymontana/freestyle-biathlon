@@ -35,9 +35,10 @@ function planAhead(decision, station) {
 
 // Hazard: when a counted hazard lies over the next stations in the lane the rider rides or the
 // lane its plan holds there, a lane with none and no tree over those stations, as an offset in
-// metres: the plan's lane if it is clear, else the rider's own, else the nearest to it. Null when
+// metres: the hazard lane the rider already holds if it is still clear, so the choice does not
+// flip as the rider moves across, else the rider's own, else the nearest to it. Null when
 // those lanes are clear, or no lane is. trees: the piste cells a tree stands on, as 'st:lane'.
-function avoid(decision, persona, station, lane, trees) {
+function avoid(decision, persona, station, lane, trees, held) {
   const weight = 1 - clamp(persona.risk ?? 0.5, 0, 1)
   const bad = new Set()
   for (const b of decision.beliefs)
@@ -56,8 +57,7 @@ function avoid(decision, persona, station, lane, trees) {
   const planned = planAhead(decision, station)
   const threatened = !free(lane) || planned.some((l, k) => l !== null && bad.has(station + k + ':' + l))
   if (!threatened) return null
-  const own = planned.find((l) => l !== null)
-  if (own !== undefined && clear(own)) return LANES[own]
+  if (held !== null && clear(held)) return LANES[held]
   if (clear(lane)) return LANES[lane]
   for (let off = 1; off < LANES.length; off++)
     for (const l of [lane - off, lane + off]) if (l >= 0 && l < LANES.length && clear(l)) return LANES[l]
@@ -112,7 +112,8 @@ function feel(decision, persona) {
 }
 
 // -> an intent from intent() in src/rivals/intent.js, or null. `at` is the turn's snapshot:
-// { clock, station, lane, down, balance } where lane is the lattice lane the rider rides. trees:
+// { clock, station, lane, down, balance, held } where lane is the lattice lane the rider rides and
+// held the lattice lane of the hazard intent it holds, or null. trees:
 // treeCells() of the course, which a hazard lane avoids.
 export function intentFrom(decision, persona, at, trees = new Set()) {
   if (!decision) return null
@@ -120,7 +121,7 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
   if (at.down || at.balance < TACTICS.recover) return intent({ tactic: 'recover', expiry, reason: 'recover' })
   const felt = feel(decision, persona)
   if (felt) return intent({ tactic: felt.tactic, target: felt.target, expiry, reason: felt.reason })
-  const lane = avoid(decision, persona, at.station, at.lane, trees)
+  const lane = avoid(decision, persona, at.station, at.lane, trees, at.held ?? null)
   if (lane !== null) return intent({ tactic: 'settle', lane, expiry, reason: 'hazard' })
   return null
 }
