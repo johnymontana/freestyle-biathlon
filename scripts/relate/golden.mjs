@@ -11,6 +11,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { lines, makeCourse } from '../../src/geo.js'
+import { formatOf } from '../../src/formats.js'
 import { RULES } from '../../src/race.js'
 import { v2 } from '../../src/rivals/policy.js'
 import { castEntries, heatRules } from '../../src/rivals/field.js'
@@ -45,15 +46,20 @@ export const fields = [...riderStats, 'time']
 
 const seed = 2026
 
-function summarise(course, rules, type = 'mass', policy = 'baseline') {
+// A course's heat in one event format (#193): its start, win rule and miss rule. Race is the
+// format every golden heat has always raced, with the ruleset's own miss rule. Time Challenge
+// races the field's first rider alone.
+function summarise(course, rules, id = 'race', policy = 'baseline') {
+  const f = formatOf(id)
   const baked = policy === 'v2' && linesFor(course)
   if (policy === 'v2' && !baked) throw new Error(`${course.id} has no baked lines for policy v2`)
   // Policy v2 races the cast as a Quick Run heat does, with its miss holds.
   const make = baked
     ? () => castEntries(course, 8, seed, { drive: (p) => v2(p, baked) })
-    : () => entriesFromPersonas(baselineField)
-  const options = baked ? heatRules : {}
-  const start = startFor(type, course, make, { seed, rules, ...options })
+    : () => entriesFromPersonas(f.solo ? baselineField.slice(0, 1) : baselineField)
+  const cast = baked ? heatRules : {}
+  const start = startFor(f.start, course, make, { seed, rules, ...cast })
+  const options = { ...cast, ...(id !== 'race' && { format: f.heat, penalties: f.misses }) }
   const { heat } = runHeat(course, make(), { seed, rules, start, ...options })
   // Events are counted by sound cue, as the fixture always has been; heat events such as
   // overtakes have no cue and count under their kind.
@@ -72,14 +78,21 @@ function summarise(course, rules, type = 'mass', policy = 'baseline') {
   }
 }
 
-// The summaries keyed by course id, as plain JSON data. Rules 2 adds one pursuit heat (#144),
-// keyed logan-pass-pursuit.
+// The event formats with a golden heat of their own on Logan Pass, keyed logan-pass-<format>.
+// Every course's own heat is a Race. Rules 1 stays as it was, and policy v2 keeps only the
+// pursuit.
+export const formatHeats = ['pursuit', 'showoff', 'sprint', 'time']
+export const formatHeatsFor = (rules, policy = 'baseline') =>
+  rules === '1' ? [] : policy === 'baseline' ? formatHeats : ['pursuit']
+
+// The summaries keyed by course id, as plain JSON data. Rules 2 adds one Logan Pass heat in each
+// other event format: the pursuit (#144) and the formats of #193.
 export function goldenHeats(rules = '1', policy = 'baseline') {
   const heats = Object.fromEntries(
-    lines.map((l) => [l.id, summarise(makeCourse(grid, l.id), rules, 'mass', policy)]),
+    lines.map((l) => [l.id, summarise(makeCourse(grid, l.id), rules, 'race', policy)]),
   )
-  if (rules !== '1')
-    heats['logan-pass-pursuit'] = summarise(makeCourse(grid, 'logan-pass'), rules, 'pursuit', policy)
+  for (const id of formatHeatsFor(rules, policy))
+    heats[`logan-pass-${id}`] = summarise(makeCourse(grid, 'logan-pass'), rules, id, policy)
   return JSON.parse(JSON.stringify(heats))
 }
 

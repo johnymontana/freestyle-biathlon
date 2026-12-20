@@ -1,4 +1,5 @@
 import { moves } from './freestyle.js'
+import { FORMATS } from './formats.js'
 import { clamp } from './terrain.js'
 
 // Clockwise from the right edge, in CSS coordinates.
@@ -295,6 +296,8 @@ export const CONTROLS_V2 = 'glacier.controls.v2'
 export const gameDefaults = {
   difficulty: 'standard',
   field: 'auto',
+  // Quick Run's event format (#193), one of src/formats.js FORMATS.
+  format: 'race',
   trickAssist: false,
   reduceMotion: false,
   rumble: true,
@@ -310,6 +313,7 @@ export const gameDefaults = {
 const choices = {
   difficulty: ['relaxed', 'standard', 'expert'],
   field: ['auto', '2', '4', '6'],
+  format: FORMATS.map((f) => f.id),
   palette: ['standard', 'colour-safe'],
   captionSize: ['small', 'medium', 'large'],
   voice: ['full', 'reduced', 'off'],
