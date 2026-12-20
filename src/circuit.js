@@ -101,10 +101,12 @@ export const PURSUIT_GAPS = 0.5
 // value, tuned with pnpm circuit:sim.
 export const PURSUIT_HANDICAP = 0.2
 
-// The Heat options for a circuit line-up's heat, given its course's baked par (#41, #193).
-export function eventHeat(lineup, par) {
+// The Heat options for a circuit line-up's heat, given its course's baked lines (#41, #193) and
+// the heat's rules, whose par a pursuit plans on (#260).
+export function eventHeat(lineup, lines, rules) {
   return heatOptions(lineup.format, {
-    par,
+    lines,
+    rules,
     previous: lineup.times,
     playerSkill: stageBand(lineup.difficulty, lineup.stage).range[0] - PURSUIT_HANDICAP,
     gaps: PURSUIT_GAPS,
