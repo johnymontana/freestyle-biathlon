@@ -252,7 +252,6 @@ function saveHeatLog() {
     profile: profiles[graphics.level]?.name ?? null,
     detail: graphics.detail.name ?? null,
     browser: browserFamily(navigator.userAgent),
-    policy: 'rival',
     ...run.setup,
     settled: run.settled,
   })
@@ -1082,10 +1081,14 @@ async function startSki(course, signal) {
         }),
       )
     : soloRun(new Race(course, notify))
-  // What a heat capture (#68) names besides the heat: the event format, the circuit difficulty
-  // and the penalties the heat was started with.
+  // What a heat capture (#68) names besides the heat: the rivals' policy and difficulty, the event
+  // format, the circuit difficulty and the penalties the heat was started with.
   if (run.heat)
     run.setup = {
+      // Quick Run and Circuit heats race policy v2 under the director at this difficulty (#153);
+      // a heat with no rivals, such as a Time Challenge, names no policy.
+      policy: field ? 'v2' : null,
+      difficulty: fromSetting[options.difficulty] ?? 'normal',
       event: format,
       circuitDifficulty: lineup?.difficulty ?? null,
       penalties: (heatSetup ?? heatRules).penalties ?? null,
