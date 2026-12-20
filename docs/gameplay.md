@@ -132,6 +132,7 @@ For **Quick Run**, choose the map thumbnail to compare 13 courses. Try **01 Loga
 | Air tricks          | Q 360, E backflip, R cork 720, F tail grab, Z front flip, X daffy, C rodeo, V cross mute | Swipe on open snow or the Jump / Land button  |
 | Perfect landing     | Release and tap Space again in green                                                     | Tap Land in green                             |
 | Boost               | Hold Shift                                                                               | Hold lightning                                |
+| Shove left / right  | Comma / period, in a heat with rivals                                                    | ‹ / › beside Boost, in a heat with rivals     |
 | Aim and shoot       | Move and click, or arrows and Space                                                      | Drag and lift to fire, or enable tap shooting |
 | Steady aim          | Hold Shift                                                                               | Hold Steady                                   |
 | Map                 | M or click the mini-map                                                                  | Tap the mini-map                              |
@@ -320,7 +321,7 @@ The skier stops automatically twice. Each stop resets your ammunition, timer and
 
 1. **Settle the reticle.** Hold Shift, LT or Steady in short bursts. You have five seconds of steady aim per range. Sway decreases as your heart rate falls.
 2. **Fire once per target.** Click, press Space or use RT or A. Release a held tuck trigger before firing. On touch, drag and lift unless you chose Tap to fire.
-3. **Watch the clock and ammunition.** You have eight shots and 16 seconds. A miss or repeat hit uses a shot. Clearing all five, spending the last shot or running out of time ends the stop. Five bullseyes plus the sweep earn 3,750 points.
+3. **Watch the clock and ammunition.** You have eight shots and 16 seconds, or five shots in a heat with rivals. A miss or repeat hit uses a shot. Clearing all five, spending the last shot or running out of time ends the stop. Five bullseyes plus the sweep earn 3,750 points.
 
 ### Scoring
 
@@ -330,7 +331,7 @@ Start with 35% boost. Gates add 12 percentage points, tricks add 12 each on land
 - Tricks earn 250–650 points each. Start at 1× and add 0.5× for every additional distinct move in a jump. Land three different moves together for Rush. Tap once in the final 0.4 seconds for 1.5× landing points. An early tap costs the bonus.
 - Gates start at 100 points and build to a 5× streak. Each of the three forest arches earns 400 points and leads to a narrower, guided line with three ice crystals worth 300 points and 18% boost each. Steer between the trees to line up the gates, crystals and XL jump. The paths rejoin before the animal crossings.
 - Give crossing mammals room for a 250-point bonus. The skier automatically yields if a crossing is blocked. Animals only appear on the ski legs.
-- Each of two ranges has five targets, eight shots, 16 seconds and five seconds of steady aim. A hit earns 400 points, a bullseye earns 600 and a sweep earns an extra 750. The skier's pulse influences sway.
+- Each of two ranges has five targets, eight shots (five in a heat with rivals), 16 seconds and five seconds of steady aim. A hit earns 400 points, a bullseye earns 600 and a sweep earns an extra 750. The skier's pulse influences sway.
 - Finish quickly for a time bonus. Personal bests are saved in this browser when local storage is available. Start the course on the same site to carry over your old record. If both record formats exist, the higher score wins.
 
 The time bonus is 45 points per second saved against the course length in metres divided by 14, plus 35 seconds. The game rounds the points and floors the bonus at zero. Flight time, paused time and replay viewing do not count.
@@ -350,11 +351,11 @@ Choose **Circuit** on the title screen to race for medals. Each course is an eve
 
 Add `?rivals=3` to the address to race up to seven AI riders on a Quick Run, for example `?run=13&rivals=3`. The heli-ski tour always runs alone.
 
-- Rivals start in a line beside you and ride their own lines, jumps and ranges.
+- Rivals start in lanes beside you and ride their own lines, jumps and ranges. A heat with rivals races the full rules: riders bump and draft, the first rider to reach a crystal takes it, and a fall, an overrun landing or a shove can put you down. Press Space or tap Jump to get up early. Shove with comma and period, the ‹ and › buttons on touch, or the stick presses on a gamepad. Add `?rules=1` to race a heat under the solo rules instead.
 - Under your score, the HUD shows your place, such as `3 / 4`. `▲` is the time to the rider ahead and `▼` the time to the rider behind, both taken at the last 50 m mark you both passed. The banner calls a change of place, such as "Up to 2nd", at most once every 4 seconds.
 - First across the line wins. Each missed target holds you for 1.5 seconds at the range exit, and the same goes for every rival.
 - The results open with the finishing table. Its race time runs from the Go and includes the range stops and holds, so it is longer than your run time below. It also shows each rider's holds, score and gap to the winner. Riders still on the course finish in the background. Anyone not home 120 seconds after you shows as DNF.
-- Scores, personal bests and the tour work as they do on a solo run.
+- Scores and the tour work as they do on a solo run. A heat with rivals keeps its own personal bests, apart from your solo ones.
 
 ### Event formats
 
