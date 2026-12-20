@@ -22,7 +22,8 @@ import './performance.css'
 import { relief } from './relief.js'
 import { unpack } from './terrain.js'
 import heightUrl from './assets/geo/glacier.bin?url'
-import trailsUrl from './assets/geo/trails.json?url'
+import parkUrl from './assets/geo/park.bin?url'
+import { loadPark, atlasView } from './carto/data.js'
 import {
   createIcons,
   Settings2,
@@ -332,13 +333,13 @@ const ready = Promise.all([
   fetch(heightUrl).then((r) =>
     new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
   ),
-  fetch(trailsUrl).then((r) => r.json()),
+  loadPark(parkUrl),
 ])
-  .then(([terrain, trails]) => {
+  .then(([terrain, park]) => {
     grid = unpack(terrain)
     atlas = new Atlas(
       lines.map(({ id }) => makeCourse(grid, id)),
-      trails,
+      atlasView(park),
       relief(grid),
       graphics,
     )

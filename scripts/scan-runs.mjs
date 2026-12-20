@@ -13,8 +13,9 @@ const { degrees, cover, unpack } = await src('terrain')
 const { regions } = await src('surface-regions')
 const buf = gunzipSync(read('src/assets/geo/glacier.bin'))
 const grid = unpack(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length))
-const map = JSON.parse(read('src/assets/geo/trails.json'))
-const rim = map.boundary[0]
+const { decodePark } = await src('carto/data')
+const park = decodePark(gunzipSync(read('src/assets/geo/park.bin')))
+const rim = park.boundary.full[0]
 const dir = mkdtempSync(join(tmpdir(), 'glacier-scan-'))
 function raster() {
   const target = join(dir, 'dem.bin')

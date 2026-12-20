@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib'
 import { unpack, cover, tileAt, W, H, west, north } from '../src/terrain.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { parkView } from './park.js'
 import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
@@ -11,7 +12,7 @@ import { corridor, isGroomed, branch, branchNames, curvature, lineLength, forkTr
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
 const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
-const map = JSON.parse(readFileSync(new URL('../src/assets/geo/trails.json', import.meta.url)))
+const map = parkView
 const courses = lines.toSorted((a, b) => a.run - b.run).map(({ id }) => makeCourse(grid, id))
 const empty = new Set()
 function advance(race, duration, keys = empty) {
