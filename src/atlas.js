@@ -3,18 +3,20 @@ import { compose, presets } from './carto/compose.js'
 import { along, runNumber, stroke } from './carto/draw.js'
 import { rect } from './carto/labels.js'
 import { gazetteerNames } from './carto/names.js'
-import { flightGuide } from './carto/layers/pads.js'
 import { legacy } from './carto/style.js'
 import { fit, makeView } from './carto/view.js'
 import { compass } from './compass.js'
 import { courseFromSearch } from './course-identity.js'
-import { dropFor } from './flight-sites.js'
+import { dropFor, flightGuide } from './flight-sites.js'
 import { tileAt, cover } from './terrain.js'
 import { W, H, places, coords, clamp, elevation, samplePath } from './geo.js'
 
 const $ = (id) => document.getElementById(id)
 export { arrow, runNumber } from './carto/draw.js'
-export { flightGuide } from './carto/layers/pads.js'
+export { flightGuide } from './flight-sites.js'
+// main.js loads this module lazily, with the park pack and the relief painter it needs.
+export { atlasView, loadPark } from './carto/data.js'
+export { relief } from './relief.js'
 
 export class Atlas {
   constructor(courses, trails, relief, graphics) {
@@ -37,7 +39,6 @@ export class Atlas {
     ]
     // The 2D maps name places from the gazetteer; the 3D views keep this.places.
     this.names = gazetteerNames(trails.gazetteer)
-    this.track = bandTracker()
     this.pins = []
     // Repaint once the lettering faces arrive, in case a map opened before them.
     const fonts = document.fonts
@@ -418,7 +419,6 @@ export class Atlas {
         trail: this.trail,
         places: this.places,
         names: this.names,
-        track: this.track,
         focus: $('explore').value,
         distance: this.distance,
         lateral: this.lateral,

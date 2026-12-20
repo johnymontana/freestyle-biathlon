@@ -1,20 +1,9 @@
 // Landing pads on flight maps: a ring per visible drop site, a double ring
 // on the destination, and on the minimap an edge arrow toward it when off-screen.
-import { dropFor, RING_RADIUS } from '../../flight-sites.js'
+import { flightGuide, RING_RADIUS } from '../../flight-sites.js'
 import { arrow, dot } from '../draw.js'
 import { layout } from '../layout.js'
 import { legacy } from '../style.js'
-
-// Grid north is -Z. Never use displaced map labels or ski gates as flight fixes.
-export function flightGuide(flight, target) {
-  const site = dropFor(target)
-  if (!site) return { site, distance: 0, bearing: 0 }
-  const dx = site.x - flight.x,
-    dz = site.z - flight.z
-  const distance = Math.hypot(dx, dz)
-  const bearing = distance ? Math.atan2(dx, -dz) : 0
-  return { site, distance, bearing: bearing < 0 ? bearing + 2 * Math.PI : bearing }
-}
 
 export const pads = {
   name: 'pads',
