@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { lines, makeCourse } from '../../src/geo.js'
 import { formatOf } from '../../src/formats.js'
-import { RULES } from '../../src/race.js'
+import { RULES, RULESETS } from '../../src/race.js'
 import { v2 } from '../../src/rivals/policy.js'
 import { castEntries, heatRules } from '../../src/rivals/field.js'
 import {
@@ -35,10 +35,12 @@ export const fixturesFor = (rules, policy = 'baseline') =>
       (policy === 'baseline' ? '' : '-policy-' + policy),
   )
 export const fixtures = fixturesFor('1')
-export const goldenRules = RULES
+// The versions with today's range (ADR 0050): the graded range of versions 1b and 3 gains its own
+// golden heats once its mechanics settle (#328).
+export const goldenRules = RULES.filter((rules) => RULESETS[rules].range === 1)
 // Every saved set: each rules version on the baseline field, and policy v2 under rules 2.
 export const goldenSets = [
-  ...RULES.map((rules) => ({ rules, policy: 'baseline' })),
+  ...goldenRules.map((rules) => ({ rules, policy: 'baseline' })),
   { rules: '2', policy: 'v2' },
 ]
 export const regenerate = 'node scripts/relate/golden.mjs --write'

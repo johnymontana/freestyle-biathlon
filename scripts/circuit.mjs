@@ -52,9 +52,11 @@ function race(lineup) {
   const heat = startHeat(course, lineup.rivals.length, {
     seed: lineup.seed,
     cast: lineup.rivals,
+    // A circuit heat has rivals, so the game races it under rules 2 (ADR 0036).
+    rules: '2',
     policy: rival,
     lines,
-    heat: eventHeat(lineup, lines.par),
+    heat: eventHeat(lineup, lines, '2'),
   })
   heat.player.drive = player(values.player)
   const none = new Set()

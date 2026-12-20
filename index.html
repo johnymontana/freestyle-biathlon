@@ -151,6 +151,10 @@
               </button>
             </div>
             <div class="jumpGrip">
+              <div class="shoves" hidden>
+                <button class="shove" id="shoveLeft" aria-label="Shove left">‹</button>
+                <button class="shove" id="shoveRight" aria-label="Shove right">›</button>
+              </div>
               <button class="bolt" id="boost" aria-label="Hold to boost"><i data-lucide="zap"></i></button>
               <button class="jump" id="leap">Jump</button>
             </div>
@@ -484,6 +488,18 @@
             <label>Toggle brake<input type="checkbox" id="toggleBrake" /></label>
             <label>Toggle boost<input type="checkbox" id="toggleBoost" /></label>
             <label>Load every ramp<input type="checkbox" id="autoLoad" /></label>
+            <small>Flight</small>
+            <label
+              >Handling<select id="handling" aria-describedby="handlingHelp">
+                <option value="assisted">Assisted</option>
+                <option value="standard">Standard</option>
+                <option value="expert">Expert</option>
+              </select></label
+            >
+            <p id="handlingHelp">
+              Assisted: lighter winds and a hover hold. Standard: the mountain as graded. Expert: stronger
+              air, no hover hold, strikes count. Handling applies to the new flight rules (?flight=2).
+            </p>
             <small>Senses</small>
             <label>Reduce motion<input type="checkbox" id="reduceMotion" /></label>
             <label>Cinematic cameras<input type="checkbox" id="cinematic" /></label>

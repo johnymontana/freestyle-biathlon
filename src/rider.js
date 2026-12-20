@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { motion, motionFrame } from './motion.js'
 import { clothing, hardware, goggles, plain } from './tailoring.js'
-import { PLAIN, wardrobe, wear } from './outfit.js'
+import { PLAIN, carriedAt, wardrobe, wear } from './outfit.js'
 
 const up = new T.Vector3(0, 1, 0)
 const down = new T.Vector3(0, -1, 0)
@@ -101,6 +101,109 @@ function equipment(scene, body, torso, pelvis, suffix, shapes) {
   return { foot, pose }
 }
 
+// The rifle (#166), in its own frame from scripts/skier.py: the butt at the origin, the barrel
+// along +Y and its top, the sights and cheek comb, towards −X. The rest pose turns it across the
+// back by TURN about Z. The right palm closes on the pistol grip and the left under the fore-end
+// (palms, as src/motion.js's AIM places them); head is the Rifle bone's head, on the barrel.
+const RIFLE = {
+  turn: -0.525,
+  palms: [new T.Vector3(0.04, 0.234, 0), new T.Vector3(0.07, 0.4, 0)],
+  head: new T.Vector3(-0.026, 0.234, 0),
+}
+// Halfway off the back the rifle stands up beside the right of the head, so it never sweeps
+// across the face or behind the head on its way to the shoulder. In the torso's frame: its grip
+// this far from where it is aimed, the barrel's direction and the direction its top faces.
+const SWING = { offset: [0.2, 0.1, 0.12], barrel: [0.35, 0.9, -0.25], top: [-0.4, 0, 1] }
+
+// The unit along a's way to b, t of the way along the arc between them.
+function arc(out, a, b, t) {
+  const angle = a.angleTo(b)
+  if (angle < 1e-4) return out.lerpVectors(a, b, t).normalize()
+  const s = Math.sin(angle)
+  return out
+    .copy(a)
+    .multiplyScalar(Math.sin((1 - t) * angle) / s)
+    .addScaledVector(b, Math.sin(t * angle) / s)
+    .normalize()
+}
+
+// Moves the Rifle bone from the back into the hands as act.sling rises at a range, and back.
+// Null when the model has no Rifle bone on its torso.
+function carrier(scene, body, torso) {
+  const bone = scene.getObjectByName('Rifle')
+  if (!bone?.isBone || bone.parent !== torso.bone) return null
+  const bind = bone.quaternion.clone()
+  // The rifle's turn in the skier's frame is the bone's turn there times fromBone, which at
+  // rest gives the rifle's rest turn; toBone undoes it.
+  const rest = q().setFromAxisAngle(new T.Vector3(0, 0, 1), RIFLE.turn)
+  const fromBone = bone.getWorldQuaternion(q()).invert().multiply(rest)
+  const toBone = fromBone.clone().invert()
+  // A unit along the line from palm to palm, and the top of the rifle square to it.
+  const along = v().subVectors(RIFLE.palms[1], RIFLE.palms[0]).normalize()
+  const top = new T.Vector3(-1, 0, 0).addScaledVector(along, along.x).normalize()
+  const own = new T.Matrix4().makeBasis(along, top, v().crossVectors(along, top))
+  const ownInverse = own.clone().invert()
+  const grip = v().subVectors(RIFLE.head, RIFLE.palms[0])
+  const barrel = new T.Vector3(0, 1, 0),
+    sights = new T.Vector3(-1, 0, 0),
+    one = new T.Vector3(1, 1, 1)
+  const toBody = new T.Matrix4(),
+    frame = new T.Matrix4(),
+    held = new T.Matrix4(),
+    carried = new T.Matrix4()
+  // Three keys, each the bone's head, the barrel and the top of the rifle in the skier's frame.
+  const keys = [0, 1, 2].map(() => ({ at: v(), barrel: v(), top: v() }))
+  const e = v(),
+    u = v(),
+    side = v(),
+    scale = v(),
+    turn = q(),
+    raised = v()
+  function key(k, at, rifle) {
+    k.at.copy(at)
+    k.barrel.copy(barrel).applyQuaternion(rifle)
+    k.top.copy(sights).applyQuaternion(rifle)
+  }
+  function pose(f) {
+    const w = f.act.sling
+    if (!w) {
+      bone.position.copy(carriedAt(bone))
+      bone.quaternion.copy(bind)
+      return
+    }
+    const [back, middle, aimed] = keys
+    // On the back, as worn, with the torso where this frame's pose left it.
+    torso.bone.updateWorldMatrix(true, false)
+    toBody.copy(body.matrixWorld).invert().multiply(torso.bone.matrixWorld)
+    carried.compose(carriedAt(bone), bind, one).premultiply(toBody)
+    carried.decompose(e, turn, scale)
+    key(back, e, turn.multiply(fromBone))
+    // In the hands: the line from the right palm to the left, the top towards the torso's up.
+    const [left, right] = f.limbs
+    e.subVectors(left.palm, right.palm).normalize()
+    u.set(0, 1, 0).applyQuaternion(f.torso).addScaledVector(e, -e.dot(u)).normalize()
+    frame.makeBasis(e, u, side.crossVectors(e, u)).multiply(ownInverse)
+    turn.setFromRotationMatrix(frame)
+    key(aimed, side.copy(grip).applyQuaternion(turn).add(right.palm), turn)
+    // Beside the head, standing up.
+    middle.barrel.fromArray(SWING.barrel).normalize().applyQuaternion(f.torso)
+    raised.fromArray(SWING.top).applyQuaternion(f.torso)
+    middle.top.copy(raised).addScaledVector(middle.barrel, -raised.dot(middle.barrel)).normalize()
+    middle.at.fromArray(SWING.offset).applyQuaternion(f.torso).add(aimed.at)
+    // Each half runs from one key to the next.
+    const [a, b] = w < 0.5 ? [back, middle] : [middle, aimed]
+    const t = w < 0.5 ? 2 * w : 2 * w - 1
+    arc(e, a.barrel, b.barrel, t)
+    arc(u, a.top, b.top, t).addScaledVector(e, -e.dot(u)).normalize()
+    // The rifle's +Y along the barrel and its −X to the top.
+    frame.makeBasis(u.negate(), e, side.crossVectors(u, e))
+    turn.setFromRotationMatrix(frame).multiply(toBone)
+    held.compose(scale.lerpVectors(a.at, b.at, t), turn, one)
+    held.premultiply(toBody.invert()).decompose(bone.position, bone.quaternion, scale)
+  }
+  return { pose }
+}
+
 // Metres from the pivot that bounds every pose. The pole baskets reach 1.82 m in a grab.
 export const reach = 2.1
 
@@ -190,11 +293,9 @@ export function skier(sky, scene, level = 0, look = PLAIN) {
   const spine = v()
   const rotation = q()
   const sides = ['L', 'R'].map((side) => equipment(scene, body, torso, pelvis, side, shapes))
-  // The range poses (#166) take the rifle off the back only when the rig can put it in the hands.
-  // skier.glb has carried the rifle on its own Rifle bone since #165, which wear() moves with the
-  // rider's back, but nothing yet places that bone between the palms: until something does, the
-  // rider keeps the skiing pose at the range rather than aim with empty hands.
-  const rig = { rifle: false }
+  // The range poses (#166) take the rifle off the back, on its own Rifle bone, into the hands.
+  const rifle = carrier(scene, body, torso)
+  const rig = { rifle: !!rifle }
   // The pose is filled in place each frame; it holds until the next call.
   const filled = motionFrame()
   function pose(r, t, slopeUp) {
@@ -211,6 +312,7 @@ export function skier(sky, scene, level = 0, look = PLAIN) {
     crouch(T.MathUtils.smoothstep(Math.atan2(-spine.z, spine.y), 0.14, 0.88))
     turn(frame.carve)
     for (let i = 0; i < sides.length; i++) sides[i].pose(frame.limbs[i], frame)
+    rifle?.pose(frame)
     return frame
   }
   return { root, pose, sides, rig }

@@ -8,7 +8,7 @@ import * as catalog from './statements/heat-graph.js'
 export const FLUSH_SKIP_MS = 2
 
 // Sample parameters that run each read once while the graph is empty, so the first ask is warm.
-const warmParams = { mark: 0, t: 0, rider: '' }
+const warmParams = { mark: 0, t: 0, rider: '', since: 0, ranges: [] }
 
 // -> the graph, or null when Relate is off or has failed. `engine` is what loadRelate() resolves
 // to; `heat` is a Heat from src/heat.js.

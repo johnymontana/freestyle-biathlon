@@ -124,11 +124,12 @@ export function zones(lattice) {
   }
 }
 
-// Runs `seeds` heats (seeds 1 to `seeds`) of the golden heats' eight baseline riders.
-export function simulate(course, seeds = SEEDS) {
+// Runs `seeds` heats (seeds 1 to `seeds`) of the golden heats' eight baseline riders, under
+// `rules` (#260: rules 2 for its par only).
+export function simulate(course, seeds = SEEDS, rules = '1') {
   return Array.from(
     { length: seeds },
-    (_, i) => runHeat(course, entriesFromPersonas(baselineField), { seed: i + 1 }).heat,
+    (_, i) => runHeat(course, entriesFromPersonas(baselineField), { seed: i + 1, rules }).heat,
   )
 }
 
@@ -251,8 +252,10 @@ export function bakeFits(db, { jumps, fits }) {
   }))
 }
 
-// The JSON for one course, as src/relate/lines.js reads it. `heats` come from simulate().
-export async function bakeCourse(engine, c, heats) {
+// The JSON for one course, as src/relate/lines.js reads it. `heats` come from simulate() under
+// rules 1 and give everything but `rulesPar`, which `byRules` gives: the same seeds' heats under
+// each later rules version (#260), so the lines and latticeHash do not depend on them.
+export async function bakeCourse(engine, c, heats, byRules = {}) {
   const lattice = courseLattice(c)
   const hash = await latticeHash(lattice)
   return withDb(await buildCourseGraph(engine, lattice, hash), (db) => {
@@ -269,6 +272,7 @@ export async function bakeCourse(engine, c, heats) {
       seeds: heats.length,
       lines: bakeLines(db, lattice),
       par: par(lattice, heats),
+      rulesPar: Object.fromEntries(Object.entries(byRules).map(([rules, h]) => [rules, par(lattice, h)])),
       passZones,
       pinches,
       towZones,
@@ -284,7 +288,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(dir, { recursive: true })
   for (const { id } of lines.toSorted((a, b) => a.run - b.run)) {
     const c = makeCourse(grid, id)
-    const baked = await bakeCourse(engine, c, simulate(c))
+    const baked = await bakeCourse(engine, c, simulate(c), { 2: simulate(c, SEEDS, '2') })
     writeFileSync(new URL(id + '.json', dir), JSON.stringify(baked) + '\n')
     console.log(`${baked.run} ${id}: ${PROFILES.map((p) => p + ' ' + baked.lines[p].cost).join(', ')}`)
   }

@@ -60,6 +60,10 @@ test('announcer leaves room between lines and gives big moments priority', () =>
   assert.equal(dj.cue('sweep', { ammo: 3 }, 7, bank), 'five')
   assert.equal(dj.cue('score', { streak: 4 }, 10, bank), undefined)
   assert.equal(dj.cue('score', { streak: 5 }, 10, bank), 'gates')
+  // Under rules 2 the magazine holds five, so a clean sweep leaves none and two misses are no sweep.
+  const two = new Announcer()
+  assert.equal(two.cue('sweep', { ammo: 3, ruleset: { ammo: 5 } }, 4, bank), 'sweep')
+  assert.equal(two.cue('sweep', { ammo: 0, ruleset: { ammo: 5 } }, 7, bank), 'five')
 })
 
 // Positional audio (#178).
