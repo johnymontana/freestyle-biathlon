@@ -3,6 +3,7 @@ import { clamp } from '../terrain.js'
 import { shoveKeys } from '../race.js'
 import { follower, lookahead, takesFork } from './follow.js'
 import { viewOf, choose, tactics } from './tactics.js'
+import { exp, hypot, square } from '../portable-math.js'
 
 const [spin, flip, cork] = [moves.spin.key, moves.flip.key, moves.cork.key]
 
@@ -24,7 +25,7 @@ export function baseline(persona) {
         const spread = 0.08 + (1 - p.accuracy) * 0.5
         const dx = (rnd() + rnd() - 1) * spread
         const dy = (rnd() + rnd() - 1) * spread
-        if (Math.hypot(dx, dy) > 0.45) r.shoot(-1)
+        if (hypot(dx, dy) > 0.45) r.shoot(-1)
         else r.shoot(r.targets.indexOf(false), dx, dy)
       }
       return
@@ -85,7 +86,7 @@ export function rangeShot(rider, accuracy) {
   const spread = (0.08 + (1 - accuracy) * 0.5) * SCATTER
   const dx = normal(rnd) * spread
   const dy = normal(rnd) * spread
-  if (Math.hypot(dx, dy) > 0.45) race.shoot(-1)
+  if (hypot(dx, dy) > 0.45) race.shoot(-1)
   else race.shoot(race.targets.indexOf(false), dx, dy)
 }
 
@@ -141,9 +142,9 @@ export function rival(persona, lines, { tactical = false } = {}) {
   function chooseLeg(rider, race) {
     const rnd = rider.random
     const weights = [
-      ['safe', (1 - p.risk) ** 2],
-      ['fast', p.risk ** 2 + 0.2],
-      ['show', p.flair ** 2],
+      ['safe', square(1 - p.risk)],
+      ['fast', p.risk * p.risk + 0.2],
+      ['show', p.flair * p.flair],
     ]
     let draw = rnd() * weights.reduce((sum, [, w]) => sum + w, 0)
     const [profile] = weights.find(([, w]) => (draw -= w) <= 0) ?? weights[0]
@@ -168,7 +169,7 @@ export function rival(persona, lines, { tactical = false } = {}) {
   function think(rider, race) {
     const rnd = rider.random
     // Ornstein-Uhlenbeck step over the time since the last decision.
-    const keep = Math.exp(-Math.min(race.elapsed - lastThink, 10) / DRIFT)
+    const keep = exp(-Math.min(race.elapsed - lastThink, 10) / DRIFT)
     noise = noise * keep + sigma * Math.sqrt(1 - keep * keep) * normal(rnd)
     lastThink = race.elapsed
     rider.thoughts = (rider.thoughts ?? 0) + 1

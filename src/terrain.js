@@ -1,3 +1,4 @@
+import { cos, sin, tan } from './portable-math.js'
 // Local coordinates are UTM 12N easting and inverted northing, metres from
 // the NW corner of the mosaic. NAD83 / GRS80, central meridian 111°W.
 export const W = 120000,
@@ -10,36 +11,40 @@ export const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 export const mix = (a, b, t) => a + (b - a) * t
 const rad = Math.PI / 180
 const e = 0.0066943800229,
+  e2 = e * e,
+  e3 = e2 * e,
   ep = e / (1 - e),
   R = 6378137,
   k = 0.9996
 // Transverse Mercator series through sixth order in longitude difference.
 export function project(lon, lat) {
   const p = lat * rad,
-    s = Math.sin(p),
-    c = Math.cos(p),
-    t = Math.tan(p)
+    s = sin(p),
+    c = cos(p),
+    t = tan(p)
   const T = t * t,
     C = ep * c * c,
     A = (lon + 111) * rad * c,
-    N = R / Math.sqrt(1 - e * s * s)
+    N = R / Math.sqrt(1 - e * s * s),
+    A2 = A * A,
+    A3 = A2 * A,
+    A4 = A2 * A2
   const M =
     R *
-    ((1 - e / 4 - (3 * e ** 2) / 64 - (5 * e ** 3) / 256) * p -
-      ((3 * e) / 8 + (3 * e ** 2) / 32 + (45 * e ** 3) / 1024) * Math.sin(2 * p) +
-      ((15 * e ** 2) / 256 + (45 * e ** 3) / 1024) * Math.sin(4 * p) -
-      ((35 * e ** 3) / 3072) * Math.sin(6 * p))
+    ((1 - e / 4 - (3 * e2) / 64 - (5 * e3) / 256) * p -
+      ((3 * e) / 8 + (3 * e2) / 32 + (45 * e3) / 1024) * sin(2 * p) +
+      ((15 * e2) / 256 + (45 * e3) / 1024) * sin(4 * p) -
+      ((35 * e3) / 3072) * sin(6 * p))
   const x =
-    500000 +
-    k * N * (A + ((1 - T + C) * A ** 3) / 6 + ((5 - 18 * T + T * T + 72 * C - 58 * ep) * A ** 5) / 120)
+    500000 + k * N * (A + ((1 - T + C) * A3) / 6 + ((5 - 18 * T + T * T + 72 * C - 58 * ep) * A4 * A) / 120)
   const y =
     k *
     (M +
       N *
         t *
-        ((A * A) / 2 +
-          ((5 - T + 9 * C + 4 * C * C) * A ** 4) / 24 +
-          ((61 - 58 * T + T * T + 600 * C - 330 * ep) * A ** 6) / 720))
+        (A2 / 2 +
+          ((5 - T + 9 * C + 4 * C * C) * A4) / 24 +
+          ((61 - 58 * T + T * T + 600 * C - 330 * ep) * A3 * A3) / 720))
   return [x - west, north - y]
 }
 export function degrees(x, z) {

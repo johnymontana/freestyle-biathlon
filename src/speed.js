@@ -1,4 +1,5 @@
 import { clamp } from './terrain.js'
+import { exp, sin } from './portable-math.js'
 
 // The rider's ground-speed model (m/s): a steady speed for the grade plus the
 // forest-fork, tuck and boost bonuses.
@@ -44,10 +45,10 @@ export const isGroomed = (course) => !course.snow && course.run <= groomedRuns
 // course seed, so every course and every leg has its own fast side.
 export function corridor(course, d) {
   const phase = course.seed * 2.39
-  const lean = Math.sin(course.seed * 1.7) * 3
+  const lean = sin(course.seed * 1.7) * 3
   // Kept inside the fork trigger, so the fast line never pulls a rider into the woods.
   const most = forkTrigger - 0.5
-  return clamp(lean + corduroy.reach * Math.sin(d / corduroy.wave + phase), -most, most)
+  return clamp(lean + corduroy.reach * sin(d / corduroy.wave + phase), -most, most)
 }
 
 // Surface at (d, x) on a groomed piste, each part from 0 to 1. Off the groomed runs it is bare.
@@ -117,6 +118,6 @@ export const towSpeed = slipstream.accel / speedEase
 // Seconds a fall costs a rider cruising at v: down for recovery seconds while speed decays at
 // decay per second, then standing at stand m/s and easing back at ease per second.
 export function fallLoss(v, { recovery, decay, stand, ease = speedEase }) {
-  const slid = (v * (1 - Math.exp(-decay * recovery))) / decay
+  const slid = (v * (1 - exp(-decay * recovery))) / decay
   return recovery - slid / v + Math.max(0, v - stand) / (ease * v)
 }
