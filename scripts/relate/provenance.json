@@ -263,6 +263,7 @@
       "match": ["audio/booth.mp3"],
       "sources": ["Original Glacier Radio music", "Kokoro-82M announcer voice"]
     },
+    { "match": ["audio/calls.mp3"], "sources": ["Kokoro-82M announcer voice"] },
     {
       "match": ["scenery/*-relief.bin", "scenery/*-relief-light.bin"],
       "sources": ["USGS 3DEP Montana lidar"]

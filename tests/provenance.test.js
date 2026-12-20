@@ -30,7 +30,7 @@ test('a missing credit line names the asset and the text', async () => {
 
 test('a source no shipped asset uses is named', async () => {
   const { unused } = await checkProvenance({
-    assets: gameAssets.filter((path) => path !== 'audio/booth.mp3'),
+    assets: gameAssets.filter((path) => path !== 'audio/booth.mp3' && path !== 'audio/calls.mp3'),
   })
   assert.deepEqual(unused, [{ source: 'Kokoro-82M announcer voice' }])
 })
