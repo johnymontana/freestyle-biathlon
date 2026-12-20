@@ -139,7 +139,8 @@ export function namesAt(park, { classes = CLASSES, rank = 4 } = {}) {
 
 /**
  * The shape src/atlas.js has used since trails.json: detail-band trails, NPS peaks with
- * heights (feet, highest first), lakes down to rank 3 (largest first) and the boundary.
+ * heights (feet, highest first), lakes down to rank 3 (largest first) and the boundary,
+ * plus the whole gazetteer for the base-map names.
  */
 export function atlasView(park) {
   return {
@@ -152,6 +153,7 @@ export function atlasView(park) {
       .filter((g) => g.class === 'lake' && g.rank <= 3)
       .map(({ name, x, z }) => ({ name, x, z })),
     boundary: park.boundary.full,
+    gazetteer: park.gazetteer,
   }
 }
 

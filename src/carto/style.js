@@ -42,6 +42,20 @@ export const relief = Object.freeze({
   altitude: 45,
   // Aerial perspective: shadows are weaker in valleys than on summits.
   strength: Object.freeze({ low: 0.6, high: 1.0 }),
+  // Light level per unit of slope lighting, about flat ground at 0.5.
+  gain: 1.25,
+  // How each band generalises the relief (#277): metres per tile pixel,
+  // smoothing passes over the sampled heights, whether to sample only the
+  // 40 m base, vertical exaggeration, and the interim contour intervals.
+  bands: Object.freeze({
+    park: Object.freeze({ metres: 80, smooth: 2, base: true, exaggeration: 3, contours: [] }),
+    district: Object.freeze({ metres: 40, smooth: 2, base: true, exaggeration: 2, contours: [] }),
+    valley: Object.freeze({ metres: 10, smooth: 1, base: false, exaggeration: 1.2, contours: [100] }),
+    course: Object.freeze({ metres: 5, smooth: 0, base: false, exaggeration: 1, contours: [20, 100] }),
+    detail: Object.freeze({ metres: 1.25, smooth: 0, base: false, exaggeration: 1, contours: [20, 100] }),
+  }),
+  // One tile of the whole park, the fallback while a band's tiles paint.
+  overview: Object.freeze({ metres: 240, smooth: 1, base: true, exaggeration: 3, contours: [] }),
 })
 
 export const water = Object.freeze({ fill: '#a8c8dc', shore: '#5d8db0', label: '#2d6390' })
@@ -53,7 +67,11 @@ export const contour = Object.freeze({
   ground: '#8c7b6b',
   ice: '#5f93bb',
   intervals: Object.freeze({ minor: 20, index: 100 }),
+  // Opacity of the interim raster contours in the relief tiles (#278 replaces them).
+  opacity: Object.freeze({ minor: 0.3, index: 0.55 }),
 })
+// Share of the ice colour in the interim glacier tint (#281 replaces it).
+export const iceTint = 0.6
 export const human = Object.freeze({
   boundary: '#4e8a3e',
   trail: '#8e4b2c',
@@ -98,6 +116,16 @@ export const gameColours = (safe = false) => (safe ? gameColourSafe : game)
 export const raceLine = Object.freeze({ line: 'acid', casing: 'ink' })
 
 const lettering = Object.freeze({ ink: '#2a3741', soft: '#5e6d77', light: '#6f7e88' })
+
+// Map furniture on the light sheet: the UTM grid, the veil that lightens land
+// outside the park, the scale bar and north mark, and the probe dot.
+export const sheet = Object.freeze({
+  grid: '#3c4c5626',
+  outside: '#f3f6f78c',
+  ink: lettering.ink,
+  halo: '#ffffffd0',
+  probe: '#ffffff',
+})
 const family = 'Barlow, sans-serif'
 const condensed = '"Barlow Condensed", Barlow, sans-serif'
 const type = (colour, options = {}) =>
@@ -112,20 +140,31 @@ const type = (colour, options = {}) =>
     ...options,
   })
 export const typeClasses = Object.freeze({
-  water: type(water.label, { style: 'italic' }),
+  water: type(water.label, { style: 'italic', weight: 500, size: 13 }),
   peak: type(lettering.ink, {
-    weight: 600,
-    elevation: Object.freeze({ weight: 400, colour: lettering.soft, scale: 0.85 }),
+    weight: 500,
+    size: 12.5,
+    elevation: Object.freeze({ weight: 400, colour: lettering.soft, scale: 0.9 }),
   }),
-  range: type(lettering.light, { weight: 300, transform: 'uppercase', tracking: 0.25, size: 13 }),
-  valley: type(lettering.light, { weight: 300, transform: 'uppercase', tracking: 0.18, size: 11 }),
-  region: type(lettering.soft, { weight: 300, transform: 'uppercase', tracking: 0.3, size: 14 }),
-  pass: type(lettering.ink, { family: condensed, size: 11 }),
-  glacier: type(ice.label, { style: 'italic', size: 11 }),
-  facility: type(lettering.soft, { family: condensed, size: 10 }),
+  range: type(lettering.light, { weight: 300, transform: 'uppercase', tracking: 0.3, size: 16 }),
+  valley: type(lettering.light, { weight: 300, transform: 'uppercase', tracking: 0.2, size: 12 }),
+  region: type(lettering.soft, { transform: 'uppercase', tracking: 0.3, size: 13 }),
+  pass: type(lettering.ink, { weight: 500, size: 11.5 }),
+  glacier: type(ice.label, { style: 'italic', weight: 500, size: 11.5 }),
+  facility: type(lettering.soft, { size: 11.5 }),
   game: type(game.ink, { family: condensed, weight: 700, size: 12 }),
 })
 
+// Lettering on the light sheet (#285): a soft halo in the ground tone under
+// every name, the symbols beside points, and the placement rules.
+export const labels = Object.freeze({
+  halo: Object.freeze({ colour: '#f2f5f6', alpha: 0.85, width: 3.5 }),
+  symbol: lettering.ink,
+  // No name smaller than this, in CSS pixels, on any map.
+  minSize: 11,
+  // At most one name per this many square CSS pixels of map.
+  density: 9000,
+})
 // Today's dark atlas colours, moved here unchanged when the drawing moved to
 // src/carto/layers/ (#275). Only the layers use them. The base map issues of
 // #273 replace each entry with the tokens above; delete the group when empty.
@@ -133,13 +172,7 @@ export const legacy = Object.freeze({
   acid: '#ddff31',
   ink: '#04172b',
   white: 'white',
-  bright: '#fff',
   halo: '#061b32bd',
-  grid: '#d4edff25',
-  mask: '#0013288a',
-  boundary: '#9cc9d6',
-  trail: '#d2e8faac',
-  trailWide: '#bcd9ef77',
   explored: '#63eaff',
   course: '#dcf4ff',
   forkCasing: '#061c32',
@@ -155,9 +188,6 @@ export const legacy = Object.freeze({
   pin: '#0e243c',
   pinEdge: '#d2edff',
   pinSelectedEdge: '#172d40',
-  place: '#ebf6ff',
-  water: '#8eeaff',
-  elevation: '#c2e1f6',
   here: '#0cf',
   skiCourse: '#deebf7',
   skiRange: '#ff8747',
@@ -234,28 +264,32 @@ const span = (height) => {
   const { ramp } = relief
   return clamp01((height - ramp[0].height) / (ramp.at(-1).height - ramp[0].height))
 }
+const lerp = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t)
+
+function tintRGB(height) {
+  const { ramp } = relief
+  let i = 1
+  while (i < ramp.length - 1 && height > ramp[i].height) i++
+  const a = ramp[i - 1],
+    b = ramp[i]
+  return lerp(rgb(a.colour), rgb(b.colour), clamp01((height - a.height) / (b.height - a.height)))
+}
 
 // Ground tint for a height, before shading.
-export function tint(height) {
-  const { ramp } = relief
-  if (height <= ramp[0].height) return ramp[0].colour
-  for (let i = 1; i < ramp.length; i++) {
-    const a = ramp[i - 1],
-      b = ramp[i]
-    if (height <= b.height) return mix(a.colour, b.colour, (height - a.height) / (b.height - a.height))
-  }
-  return ramp.at(-1).colour
-}
+export const tint = (height) => hex(tintRGB(height))
 
-// Shaded ground colour for a height and a light level in [0, 1], where 0 is
-// full shadow and 1 faces the light. This is the proof method of #273.
-export function reliefTone(height, light) {
+// Shaded ground colour as [r, g, b] for a height and a light level in [0, 1],
+// where 0 is full shadow, 0.5 is flat ground and 1 faces the light. This is
+// the proof method of #273: lit slopes go to a warm white, shadows from
+// grey-blue low down to a cleaner blue high up, stronger on the summits.
+export function reliefRGB(height, light) {
   const t = span(height)
   const strength = relief.strength.low + (relief.strength.high - relief.strength.low) * t
-  const shadow = mix(relief.shadow.low, relief.shadow.high, t)
-  const base = tint(height)
+  const base = tintRGB(height)
   const l = clamp01(light)
   return l >= 0.5
-    ? mix(base, relief.light, (l - 0.5) * 2 * strength * 0.5)
-    : mix(base, shadow, (0.5 - l) * 2 * strength)
+    ? lerp(base, rgb(relief.light), (l - 0.5) * strength)
+    : lerp(base, lerp(rgb(relief.shadow.low), rgb(relief.shadow.high), t), (0.5 - l) * 2 * strength)
 }
+
+export const reliefTone = (height, light) => hex(reliefRGB(height, light))

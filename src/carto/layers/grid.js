@@ -1,7 +1,7 @@
 // The UTM grid lines, spaced to stay at least 66 px apart.
 import { W, H, west, north } from '../../terrain.js'
 import { stroke } from '../draw.js'
-import { legacy } from '../style.js'
+import { sheet } from '../style.js'
 
 export const SPACINGS = [50, 100, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000]
 
@@ -20,6 +20,6 @@ export const grid = {
       c.moveTo(0, b)
       c.lineTo(w, b)
     }
-    stroke(c, legacy.grid, 1)
+    stroke(c, sheet.grid, 1)
   },
 }
