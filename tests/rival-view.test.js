@@ -170,9 +170,42 @@ test('without an atlas the farthest riders keep the lowest level, out to DRAWN_W
 test('the nearest riders cast real shadows up to the cap; the rest stand on a blob', async () => {
   const ahead = [5, 20, 28, 60, 120, 200, -30]
   const { views, draw } = await spread(ahead, true)
-  const shadows = () =>
-    views.views.slice(0, 6).map((v) => [v.view.meshes.every((m) => m.castShadow), v.blob.visible])
+  // A rider casts from its shadow-only copy of level 1 when full, else from the level drawn, and
+  // never from both or from another level.
+  const casters = (v) => [v.view.proxy, ...v.view.meshes].filter((m) => m.castShadow && m.visible)
+  const casts = (v) => {
+    const on = casters(v)
+    if (v.level === 0 && v.view.proxy.visible) assert.deepEqual(on, [v.view.proxy])
+    else {
+      assert.equal(v.view.proxy.visible, false)
+      assert.ok(on.every((m) => v.view.byLevel[v.level]?.includes(m)))
+    }
+    return on.length > 0
+  }
+  const shadows = () => views.views.slice(0, 6).map((v) => [casts(v), v.blob.visible])
   draw(balanced)
+  // The full skiers' own meshes cast nothing: their shadow is level 1's.
+  for (const v of views.views.filter((v) => v.level === 0)) {
+    assert.ok(v.view.meshes.every((m) => !m.castShadow))
+    const { proxy } = v.view
+    const level1 = v.view.byLevel[1][0].geometry
+    assert.ok(proxy.visible && proxy.castShadow)
+    assert.equal(proxy.skeleton, v.view.skeleton)
+    const [lower] = v.view.byLevel[1]
+    assert.ok(proxy.bindMatrix.equals(lower.bindMatrix) && proxy.bindMode === lower.bindMode)
+    assert.ok(proxy.boundingSphere.equals(lower.boundingSphere))
+    // It shares level 1's buffers, and draws them only in the shadow pass.
+    assert.equal(proxy.geometry.index, level1.index)
+    for (const [name, attribute] of Object.entries(level1.attributes))
+      assert.equal(proxy.geometry.attributes[name], attribute)
+    assert.equal(proxy.geometry.drawRange.count, 0)
+    // Every rider shares one, so none piles up between heats.
+    assert.equal(proxy.geometry, views.views[0].view.proxy.geometry)
+    proxy.onBeforeShadow()
+    assert.equal(proxy.geometry.drawRange.count, Infinity)
+    proxy.onAfterShadow()
+    assert.equal(proxy.geometry.drawRange.count, 0)
+  }
   assert.deepEqual(shadows(), [
     [true, false],
     [true, false],
@@ -190,6 +223,33 @@ test('the nearest riders cast real shadows up to the cap; the rest stand on a bl
   )
   draw({ ...balanced, shadows: 0 })
   assert.deepEqual(shadows(), [...Array(5).fill([false, true]), [false, false]])
+  // Without a cut, a full skier that drops to level 1 and back keeps one caster on the same
+  // buffers and bones, so its shadow is the same on either side of the switch.
+  draw(balanced)
+  const second = views.views[1]
+  const geometry = (v) =>
+    casters(v).map((m) => [m.geometry.index, m.geometry.attributes.position, m.skeleton])
+  const before = geometry(second)
+  assert.equal(second.level, 0)
+  second.race.d = 100 + 40
+  draw(balanced, false)
+  draw(balanced, false)
+  assert.equal(second.level, 1)
+  assert.ok(casts(second))
+  assert.deepEqual(geometry(second), before)
+  second.race.d = 100 + ahead[1]
+  draw(balanced, false)
+  assert.equal(second.level, 0)
+  assert.ok(casts(second))
+  assert.deepEqual(geometry(second), before)
+  // A rider that leaves the view casts nothing.
+  second.race.d = 100 - 30
+  draw(balanced, false)
+  draw(balanced)
+  assert.equal(second.level, null)
+  assert.ok(casters(second).every((m) => !m.parent.visible || !second.view.root.visible))
+  second.race.d = 100 + ahead[1]
+  draw(balanced)
   // The blob lies on the snow surface, above the powder the skis sink into.
   // A rider on a course with snow, its skis sunk 15 cm.
   const contact = suspension()

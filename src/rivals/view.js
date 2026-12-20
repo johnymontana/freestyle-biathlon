@@ -82,6 +82,22 @@ function livery(source, colour) {
 // single material, whose vertex colours carry the jacket.
 const tinted = (m) => m.material.name === 'Shell' || levels.includes(m.name)
 
+// Level 1's buffers under an empty draw range, one per source geometry for the whole page, so
+// none piles up between heats. This module never disposes it; World.dispose releases it with
+// level 1's geometry, and three uploads the shared buffers again on their next use. Outside the
+// shadow pass it still costs one empty draw a frame, against the ten shadow draws it saves.
+const shadowGeometries = new WeakMap()
+function shadowGeometry(source) {
+  let geometry = shadowGeometries.get(source)
+  if (geometry) return geometry
+  geometry = new T.BufferGeometry()
+  geometry.setIndex(source.index)
+  for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute)
+  geometry.setDrawRange(0, 0)
+  shadowGeometries.set(source, geometry)
+  return geometry
+}
+
 // One rider's skier with every level: a rig clone posed by the shared skier() code.
 function rivalSkier(sky, source, colour) {
   const scene = clone(source)
@@ -103,7 +119,23 @@ function rivalSkier(sky, source, colour) {
     if (!liveries.has(m.material)) liveries.set(m.material, livery(m.material, colour))
     m.material = liveries.get(m.material)
   })
-  return { ...view, meshes, byLevel, skeleton, liveries: [...liveries.values()] }
+  // A full skier casts its shadow from level 1 (#172): a quarter of the triangles of its eleven
+  // meshes in the shadow pass, for a shadow that differs from the full skier's by less than a
+  // shadow texel and matches level 1's exactly, so it cannot change when the rider switches.
+  // three tests a shadow caster's layers against the camera's, so a layer cannot keep the copy
+  // out of the colour pass: its draw range is empty except in the shadow pass instead.
+  const [lower] = byLevel[1]
+  const proxy = lower.clone()
+  proxy.name = 'Shadow'
+  proxy.geometry = shadowGeometry(lower.geometry)
+  proxy.onBeforeShadow = () => proxy.geometry.setDrawRange(0, Infinity)
+  proxy.onAfterShadow = () => proxy.geometry.setDrawRange(0, 0)
+  proxy.bind(skeleton, lower.bindMatrix)
+  proxy.castShadow = true
+  proxy.receiveShadow = false
+  proxy.visible = false
+  lower.parent.add(proxy)
+  return { ...view, meshes, byLevel, proxy, skeleton, liveries: [...liveries.values()] }
 }
 
 // A soft disc under a rider without a real shadow, shared by every rider.
@@ -211,8 +243,8 @@ export function rivalViews(parent, sky, source, riders, place, atlas = null) {
           show(v, null)
           v.last = null
           v.since = -Infinity
-          if (v.shadow) for (const m of v.view.meshes) m.castShadow = false
-          v.shadow = false
+          for (const m of v.view.meshes) m.castShadow = false
+          v.view.proxy.visible = v.shadow = false
         }
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(viewProjection)
@@ -278,7 +310,10 @@ export function rivalViews(parent, sky, source, riders, place, atlas = null) {
         const r = v.race
         v.mesh = contact.has(v)
         const shadow = casting.has(v)
-        if (shadow !== v.shadow) for (const m of v.view.meshes) m.castShadow = shadow
+        // A full skier casts from its shadow-only level 1; a lower level casts from itself.
+        const proxy = shadow && v.level === 0
+        for (const m of v.view.meshes) m.castShadow = shadow && !proxy
+        v.view.proxy.visible = proxy
         v.shadow = shadow
         // In the air the blob would sit on the rider; on the snow it lies under the skis, above
         // the powder the skis sink into. A card's root is not tilted to the snow, and a blob
