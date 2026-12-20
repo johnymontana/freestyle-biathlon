@@ -1,5 +1,6 @@
 import { parTimes, pursuitDelays } from './heat.js'
 import { RULES } from './race.js'
+import { parFor } from './relate/lines.js'
 
 // Event types (#193): the five formats of ADR 0036, each a configuration of a heat. No DOM,
 // three or audio. A format sets the start, the win rule, whether a miss is held at the range exit
@@ -53,13 +54,19 @@ export function formatFromSearch(search) {
 
 // The Heat options for a format: its win rule, its start and whether misses are held. For a
 // pursuit, `previous` holds the last heat's times by rider id (the circuit's earlier heat) and
-// `par` the course's baked par for everyone else; start is then a function of the heat's
+// `par` the course's baked par for everyone else, or `lines` the course's baked lines, whose par
+// under `rules` it takes (#260); start is then a function of the heat's
 // entries, which startHeat resolves once the field is drawn. The player has no persona, so par
 // expects them at `playerSkill`, or at the field's mean skill without it. `gaps` scales every
 // delay: 1 is ADR 0036's pursuit, where the field should meet at the finish.
-export function heatOptions(format, { par = null, previous = null, playerSkill = null, gaps = 1 } = {}) {
+export function heatOptions(
+  format,
+  { par = null, lines = null, rules, previous = null, playerSkill = null, gaps = 1 } = {},
+) {
   const f = typeof format === 'string' ? formatOf(format) : format
-  const options = { format: f.heat, penalties: f.misses }
+  par ??= parFor(lines, rules ?? '1')
+  // Rules given here go with the options, so the heat races the rules its pursuit planned on.
+  const options = { format: f.heat, penalties: f.misses, ...(rules ? { rules } : {}) }
   if (f.start !== 'pursuit') return { ...options, start: { type: f.start } }
   return {
     ...options,
@@ -99,6 +106,9 @@ export const GHOST_FORMAT = 'glacier-rush-ghost'
 export const GHOST_KEY = 'rush.ghost.'
 
 export const parGhost = (par) => ({ source: 'par', times: [...par.field] })
+
+// The par a Time Challenge races: rules 1's, as the run alone races rules 1 (#260).
+export const challengePar = (lines) => parFor(lines, '1')
 
 // A rider's run as a ghost, from its heat splits; null if it reached no mark.
 export function splitsGhost(rider) {
