@@ -121,8 +121,209 @@ export const riders = statement(
   0.5,
 )
 
+// Most recent heats kept; older ones are pruned, keeping head-to-head counts.
+export const KEEP_HEATS = 500
+// Moments kept per heat, and persona snapshots kept per rider.
+export const MOMENTS = 30
+export const TRAITS_PER_RIDER = 5
+
+export const nextHeat = statement(
+  'career.nextHeat',
+  'MATCH (h:Heat) RETURN coalesce(max(h.n), 0) + 1 AS n',
+  'read',
+  0.5,
+)
+
+// One heat and its placings. $order: [{ id, pos, time, score }]; the rider test sits in WHERE
+// (relatedb/relate#2165).
+export const recordPlacings = statement(
+  'career.recordPlacings',
+  `CREATE (h:Heat {n: $n, run: $run, course: $course, at: $at, seed: $seed})
+   WITH h UNWIND $order AS o
+   MATCH (r:Rider) WHERE r.id = o.id
+   CREATE (r)-[:RODE {pos: o.pos, time: o.time, score: o.score}]->(h)`,
+  'write',
+  2,
+)
+
+// Head-to-head: every rider placed ahead of another in heat $n beat them once more.
+export const recordBeats = statement(
+  'career.recordBeats',
+  `MATCH (h:Heat {n: $n})<-[a:RODE]-(w:Rider), (h)<-[b:RODE]-(l:Rider)
+   WHERE a.pos < b.pos
+   MERGE (w)-[x:BEAT]->(l) ON CREATE SET x.n = 1 ON MATCH SET x.n = x.n + 1`,
+  'write',
+  3,
+)
+
+// $moments: [{ kind, t, d, by, passed, cause, other }], at most MOMENTS. passed names the rider
+// passed, cause and other a fall's cause and the rider it is put down to; each is null otherwise.
+export const recordMoments = statement(
+  'career.recordMoments',
+  `MATCH (h:Heat {n: $n})
+   UNWIND $moments AS m
+   MATCH (b:Rider) WHERE b.id = m.by
+   CREATE (x:Moment {kind: m.kind, t: m.t, d: m.d, cause: m.cause, other: m.other})-[:IN]->(h), (x)-[:BY]->(b)
+   WITH x, m WHERE m.passed IS NOT NULL
+   MATCH (p:Rider) WHERE p.id = m.passed
+   CREATE (x)-[:PASSED]->(p)`,
+  'write',
+  3,
+)
+
+// A tour heat's stop, by the site id of src/flight-sites.js.
+export const recordStop = statement(
+  'career.recordStop',
+  `MATCH (h:Heat {n: $n})
+   MERGE (s:Stop {site: $site})
+   CREATE (h)-[:AT_STOP]->(s)`,
+  'write',
+  1,
+)
+
+// $traits: [{ id, skill, risk, aggression, accuracy, flair, mistake, form }] as each rival raced heat $n.
+export const recordTraits = statement(
+  'career.recordTraits',
+  `UNWIND $traits AS t
+   MATCH (r:Rider) WHERE r.id = t.id
+   CREATE (r)-[:PERSONA]->(:Trait {skill: t.skill, risk: t.risk, aggression: t.aggression,
+     accuracy: t.accuracy, flair: t.flair, mistake: t.mistake, form: t.form, asOf: $n})`,
+  'write',
+  2,
+)
+
+// Keeps each rider's latest TRAITS_PER_RIDER snapshots.
+export const pruneTraits = statement(
+  'career.pruneTraits',
+  `MATCH (r:Rider)-[:PERSONA]->(t:Trait)
+   WITH r, t ORDER BY t.asOf DESC
+   WITH r, collect(t) AS ts
+   WITH ts[$keep..] AS old
+   UNWIND old AS t
+   DETACH DELETE t`,
+  'write',
+  4,
+)
+
+// Deletes heats older than the latest $keep, with their placings, moments and stop links. BEAT
+// counts stay on the riders.
+export const pruneHeats = statement(
+  'career.pruneHeats',
+  `MATCH (h:Heat) WHERE h.n <= $last - $keep
+   OPTIONAL MATCH (m:Moment)-[:IN]->(h)
+   DETACH DELETE m, h`,
+  'write',
+  4,
+)
+
+// Wins and losses between two riders: one row of zeros, not no row, when neither has beaten the
+// other or either is not stored yet.
+export const headToHead = statement(
+  'career.headToHead',
+  `OPTIONAL MATCH (:Rider {id: $a})-[x:BEAT]->(:Rider {id: $b})
+   OPTIONAL MATCH (:Rider {id: $b})-[y:BEAT]->(:Rider {id: $a})
+   RETURN coalesce(x.n, 0) AS wins, coalesce(y.n, 0) AS losses`,
+  'read',
+  0.5,
+)
+
+// The rider with the widest lead over $id in head-to-head counts. No row when nobody leads.
+export const nemesis = statement(
+  'career.nemesis',
+  `MATCH (me:Rider {id: $id})<-[x:BEAT]-(r:Rider)
+   OPTIONAL MATCH (me)-[y:BEAT]->(r)
+   WITH r, x.n AS lostTo, coalesce(y.n, 0) AS beat
+   WHERE lostTo > beat
+   RETURN r.id AS id, r.name AS name, lostTo, beat
+   ORDER BY lostTo - beat DESC, id LIMIT 1`,
+  'read',
+  0.5,
+)
+
+// A rider's last five heats, newest first.
+export const lastFive = statement(
+  'career.lastFive',
+  `MATCH (r:Rider {id: $id})-[x:RODE]->(h:Heat)
+   RETURN h.n AS n, h.run AS run, h.course AS course, x.pos AS pos, x.time AS time, x.score AS score
+   ORDER BY n DESC LIMIT 5`,
+  'read',
+  0.5,
+)
+
+// The best rider on one course, keyed by its run number or by its id: most wins, then the lowest
+// mean place, then id.
+const best = (name, key) =>
+  statement(
+    name,
+    `MATCH (h:Heat {${key}: $${key}})<-[x:RODE]-(r:Rider)
+     WITH r, count(x) AS heats, sum(CASE WHEN x.pos = 1 THEN 1 ELSE 0 END) AS wins, avg(x.pos) AS mean
+     RETURN r.id AS id, r.name AS name, heats, wins, mean
+     ORDER BY wins DESC, mean ASC, id LIMIT 1`,
+    'read',
+    2,
+  )
+export const bestOnRun = best('career.bestOnRun', 'run')
+export const bestOnCourse = best('career.bestOnCourse', 'course')
+
+// The best rider on every course raced, by run number.
+export const specialists = statement(
+  'career.specialists',
+  `MATCH (h:Heat)<-[x:RODE]-(r:Rider)
+   WITH h.run AS run, r, count(x) AS heats, sum(CASE WHEN x.pos = 1 THEN 1 ELSE 0 END) AS wins, avg(x.pos) AS mean
+   ORDER BY run, wins DESC, mean ASC, r.id
+   WITH run, collect({id: r.id, name: r.name, heats: heats, wins: wins, mean: mean})[0] AS top
+   RETURN run, top.id AS id, top.name AS name, top.heats AS heats, top.wins AS wins, top.mean AS mean
+   ORDER BY run`,
+  'read',
+  8,
+)
+
+// A heat's moments in race order.
+export const heatMoments = statement(
+  'career.heatMoments',
+  `MATCH (h:Heat {n: $n})<-[:IN]-(m:Moment)-[:BY]->(b:Rider)
+   OPTIONAL MATCH (m)-[:PASSED]->(p:Rider)
+   RETURN m.kind AS kind, m.t AS t, m.d AS d, b.id AS by, p.id AS passed, m.cause AS cause,
+     m.other AS other
+   ORDER BY t, id(m)`,
+  'read',
+  0.5,
+)
+
+// Sizes, for the tests and a later settings line.
+export const counts = statement(
+  'career.counts',
+  `CALL { MATCH (n) RETURN count(n) AS nodes }
+   CALL { MATCH (h:Heat) RETURN count(h) AS heats }
+   CALL { MATCH (m:Moment) RETURN count(m) AS moments }
+   RETURN nodes, heats, moments`,
+  'read',
+  4,
+)
+
 // What the page may name. Migrations, the dump and the restore run only inside the worker.
 export const catalog = Object.freeze({
-  reads: [readMeta, riders],
-  writes: [saveRiders],
+  reads: [
+    readMeta,
+    riders,
+    nextHeat,
+    headToHead,
+    nemesis,
+    lastFive,
+    bestOnRun,
+    bestOnCourse,
+    specialists,
+    heatMoments,
+    counts,
+  ],
+  writes: [
+    saveRiders,
+    recordPlacings,
+    recordBeats,
+    recordMoments,
+    recordStop,
+    recordTraits,
+    pruneTraits,
+    pruneHeats,
+  ],
 })
