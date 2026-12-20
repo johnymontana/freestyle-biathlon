@@ -12,6 +12,8 @@ import { placeLabels } from './labels.js'
 import { nameCandidates } from './names.js'
 import { labels } from './style.js'
 import { box } from './text.js'
+import { DISTRICTS } from './districts.js'
+import { districtCandidates, grouped } from './layers/districts.js'
 
 // Pin placement and styling per map: the course picker, the flight chart and the minimap.
 export const PIN_MODES = {
@@ -30,6 +32,12 @@ export const PIN_MODES = {
     clearance: 18,
   },
 }
+
+const inside = (r, x, y) =>
+  x > (r.left ?? -Infinity) &&
+  x < (r.right ?? Infinity) &&
+  y > (r.top ?? -Infinity) &&
+  y < (r.bottom ?? Infinity)
 
 // Concentric rings around the anchor, tried after each pan or zoom.
 function* ring(mode, seed, a, b) {
@@ -107,6 +115,11 @@ export function layout(view, state, c) {
           obstacles.push(box(a, b, pad + 4))
         }
     }
+    // The course map groups pins by district at the park band (#287), and
+    // leaves out pins whose course lies under a panel such as the open key.
+    const hidden = (a, b) => (state.exclude?.under ?? []).some((r) => inside(r, a, b))
+    if (grouped(view, state)) pins = []
+    else if (state.pinMode === 'course') pins = pins.filter(({ a, b }) => !hidden(a, b))
     for (const { line, a, b } of pins)
       candidates.push({
         class: 'pin',
@@ -121,6 +134,17 @@ export function layout(view, state, c) {
       })
   }
   if (c?.measureText('')) candidates.push(...nameCandidates(c, view, state))
+  // District badges and names (#287); a district name stands in for the
+  // gazetteer's region, locality or pass of the same name.
+  const district = districtCandidates(c, view, state)
+  if (district.length) {
+    const named = new Set(DISTRICTS.map((d) => d.name))
+    for (let i = candidates.length - 1; i >= 0; i--) {
+      const g = candidates[i].g
+      if (g && ['region', 'locality', 'pass'].includes(g.class) && named.has(g.name)) candidates.splice(i, 1)
+    }
+    candidates.push(...district)
+  }
   // Roads, borders and the divides (#282, #283), where the surface letters the base map.
   if (c?.measureText('') && state.names && state.park && !(air && !air.names)) {
     obstacles.push(...facilityObstacles(view, state))
@@ -137,6 +161,7 @@ export function layout(view, state, c) {
   })
   return (state.layout = {
     pins: placed.filter((p) => p.class === 'pin'),
+    badges: placed.filter((p) => p.class === 'badge'),
     places: placed.filter((p) => p.class === 'place'),
     sites,
     stops,

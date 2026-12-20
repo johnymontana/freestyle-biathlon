@@ -57,7 +57,7 @@ import {
   Plus,
   Minus,
   LocateFixed,
-  Footprints,
+  Layers,
   X,
   Zap,
   MountainSnow,
@@ -172,7 +172,7 @@ const icons = {
   Plus,
   Minus,
   LocateFixed,
-  Footprints,
+  Layers,
   X,
   Zap,
   MountainSnow,
@@ -357,6 +357,7 @@ const settings = setup(
     if (key === 'reduceMotion') document.documentElement.classList.toggle('reduceMotion', value)
     if (key === 'bindings') keyHints()
     if (key === 'palette' || key === 'captionSize' || key === 'captionBackground') senses()
+    if (key === 'minimap' && atlas) atlas.miniMode = value
     // The flight pause menu opens these settings; Handling applies on resume.
     if (key === 'handling' && air?.flight) air.flight.handling = value
   },
@@ -385,6 +386,7 @@ const ready = Promise.all([
       relief(grid, park),
       graphics,
     )
+    atlas.miniMode = options.minimap
   })
   .catch((e) => {
     console.error(e)
@@ -2432,10 +2434,13 @@ function drawHUD(dt) {
   } else {
     set('speed', String(Math.round((r.air?.forward ?? r.speed) * 3.6)))
     styleHUD(r)
-    if (frame % 6 === 0) {
-      atlas.follow(r.course, r.d, r.lateral, r.grade, hudField?.others())
-      if (mobile()) set('nextFeature', nextFeature(r))
+    // The track-up minimap turns, so it draws every other frame (under 1 degree a step at
+    // 60 fps); the whole-course map and the height strip every sixth (#290).
+    const readout = frame % 6 === 0
+    if (readout || (options.minimap === 'track' && frame % 2 === 0)) {
+      atlas.follow(r.course, r.d, r.lateral, r.grade, hudField?.others(), readout)
     }
+    if (readout && mobile()) set('nextFeature', nextFeature(r))
   }
   if (frame % 2 === 0) sound.mix(r.phase, r, world.conditions.gusts)
 }
@@ -2597,6 +2602,12 @@ function tick(ts) {
       if (phases) world.renderer.info.reset()
       replay.draw(replayDelta, world, sound)
       const { state } = replay
+      atlas.followReplay(
+        $('replayMini'),
+        tape.course,
+        state,
+        hudField?.others().map((o) => o.colour),
+      )
       sound.replayField(
         world.camera,
         tape.course,

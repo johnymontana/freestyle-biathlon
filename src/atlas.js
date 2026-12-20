@@ -1,6 +1,6 @@
 import { bandTracker, isWide } from './carto/bands.js'
 import { compose, presets } from './carto/compose.js'
-import { along, runNumber, stroke } from './carto/draw.js'
+import { along, runNumber } from './carto/draw.js'
 import { rect } from './carto/labels.js'
 import { glacierAt, glacierReadout } from './carto/layers/glaciers.js'
 import { lakeAt } from './carto/layers/water.js'
@@ -8,18 +8,41 @@ import { gazetteerNames } from './carto/names.js'
 import { SEA_NAMES, drainage } from './carto/layers/divide.js'
 import { watershed } from './carto/data.js'
 import { legendFor, legendSignature } from './carto/legend.js'
-import { key as keyStyle, legacy } from './carto/style.js'
+import { key as keyStyle, legacy, skiMini } from './carto/style.js'
+import { skiMiniView } from './carto/minimap.js'
 import { fit, makeView } from './carto/view.js'
 import { compass } from './compass.js'
-import { courseFromSearch } from './course-identity.js'
+import { bestOf, courseFromSearch } from './course-identity.js'
+import { DISTRICTS, districtById, districtFrames, districtView, parkFrame } from './carto/districts.js'
+import { insetBox } from './carto/layers/inset.js'
+import { slopeAt } from './carto/layers/slope.js'
+import { climbs, drawProfile, profileReadout } from './carto/profile.js'
+import { divideSide } from './carto/layers/relief.js'
+import { LEGACY } from './carto/bands.js'
 import { dropFor, flightGuide } from './flight-sites.js'
-import { tileAt, cover } from './terrain.js'
+import { cover } from './terrain.js'
 import { W, H, places, coords, clamp, elevation, samplePath } from './geo.js'
 
 const $ = (id) => document.getElementById(id)
+// Scratch canvases for the slope overlay (#288).
+const makeCanvas = (w, h) => {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  return c
+}
 // Maps narrower than this, in CSS pixels, keep the readout to three lines.
 const NARROW = 480
 const seaName = (park, x, z) => SEA_NAMES[watershed(park, x, z)]
+// Room the narrow course map keeps for its menu, tools and readout: top, right, bottom, left.
+const PHONE_FRAME = [44, 50, 30, 0]
+const safeBest = (l) => {
+  try {
+    return bestOf(l)
+  } catch {
+    return 0
+  }
+}
 export { arrow, runNumber } from './carto/draw.js'
 export { flightGuide } from './flight-sites.js'
 // main.js loads this module lazily, with the park pack and the relief painter it needs.
@@ -32,6 +55,8 @@ export class Atlas {
     this.courses = courses
     this.boundary = trails.boundary
     this.park = trails.park
+    // The side of the Divide the map's relief draws each treeline for (#289).
+    this.westOf = divideSide(this.park)
     // `trails` is atlasView() of the park pack (src/carto/data.js), in local metres.
     const peaks = trails.peaks
       .map(({ name, x, z, feet }) => ({ name, type: 'peak', xy: [x, z], feet }))
@@ -49,6 +74,7 @@ export class Atlas {
     // The 2D maps name places from the gazetteer; the 3D views keep this.places.
     this.names = gazetteerNames(trails.gazetteer)
     this.pins = []
+    this.badges = []
     // Repaint once the lettering faces arrive, in case a map opened before them.
     const fonts = document.fonts
     if (fonts)
@@ -72,6 +98,11 @@ export class Atlas {
       profiles.add(t.id)
     }
     $('explore').append(sections)
+    // The five course districts (#287), after the park view.
+    const districts = document.createElement('optgroup')
+    districts.label = 'Course districts'
+    for (const d of DISTRICTS) districts.append(new Option(d.name, 'district:' + d.id))
+    $('explore').options[1]?.after?.(districts)
     $('explore').onchange = () => this.explore()
     this.relief = relief
     this.track = bandTracker()
@@ -100,6 +131,12 @@ export class Atlas {
     canvas.onpointerdown = (e) => {
       const [x, z] = local(e)
       const pin = this.pins.find((p) => Math.hypot(p.x - x, p.y - z) <= p.radius)
+      const badge =
+        this.mode !== 'flight' && this.badges.find((p) => Math.hypot(p.x - x, p.y - z) <= p.radius)
+      if (badge) {
+        this.showDistrict(badge.district.id)
+        return
+      }
       if (pin && this.mode === 'course') {
         this.choose(pin.line)
         return
@@ -130,13 +167,29 @@ export class Atlas {
       }
       this.inspect(...pos)
     }
+    // Keyboard (#287): arrows move between district badges and pins, Enter opens.
+    canvas.setAttribute('tabindex', '0')
+    canvas.onkeydown = (e) => this.key(e)
+    canvas.onblur = () => {
+      if (this.keyFocus == null) return
+      this.keyFocus = null
+      this.paint()
+    }
     $('zoomIn').onclick = () => this.zoom(1.6)
     $('zoomOut').onclick = () => this.zoom(1 / 1.6)
     $('fit').onclick = () => this.choose(this.line)
-    $('trails').onclick = () => {
-      this.showTrails = !this.showTrails
-      $('trails').setAttribute('aria-pressed', this.showTrails)
-      this.paint()
+    // The layers menu (#288): trails, slope and hazards, snow and names.
+    this.layers = { trails: true, slope: false, snow: false, names: true }
+    $('layers').onclick = () => this.toggleLayers()
+    for (const name of Object.keys(this.layers)) {
+      const box = $('layer' + name[0].toUpperCase() + name.slice(1))
+      box.checked = this.layers[name]
+      box.onchange = () => {
+        this.layers[name] = box.checked
+        this.showTrails = this.layers.trails
+        if (name === 'names' && this.air) $('mapNames').onclick()
+        else this.paint()
+      }
     }
     $('profile').onpointermove = $('profile').onpointerdown = (e) => {
       const rect = $('profile').getBoundingClientRect()
@@ -179,7 +232,21 @@ export class Atlas {
     }
     // Escape closes the key before the map; K opens and closes it.
     $('atlas').onkeydown = (e) => {
-      if (e.code === 'Escape' && this.keyOpen) {
+      if (e.code === 'Escape' && !$('layerMenu').hidden) {
+        e.stopPropagation()
+        this.toggleLayers(false)
+        $('layers').focus()
+      } else if (
+        e.code === 'KeyL' &&
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !this.is3D &&
+        e.target?.tagName !== 'SELECT'
+      ) {
+        e.stopPropagation()
+        this.toggleLayers()
+      } else if (e.code === 'Escape' && this.keyOpen) {
         e.stopPropagation()
         this.toggleKey(false)
         $('keyToggle').focus()
@@ -208,13 +275,48 @@ export class Atlas {
     $('courseCount').textContent = 'Course ' + runNumber(l) + ' / ' + this.courses.length
     $('distance').textContent = l.km + ' km'
     $('drop').textContent = l.drop + ' m'
-    v.width = 264
-    v.height = 172
-    const view = makeView({ ...fit(l, v.width, v.height), w: v.width, h: v.height })
+    // The card draws in CSS pixels at the screen's resolution (#287), framed
+    // on the course's district with the course in the middle third or more.
+    const ratio = window.devicePixelRatio || 1
+    const w = v.clientWidth || 264,
+      h = v.clientHeight || 172
+    v.width = Math.round(w * ratio)
+    v.height = Math.round(h * ratio)
+    const frame = districtFrames(this.courses).find((f) => f.id === l.region) ?? {
+      l: 1e9,
+      t: 1e9,
+      r: -1e9,
+      b: -1e9,
+    }
+    const xs = [frame.l, frame.r, ...l.pts.map((p) => p.x)],
+      zs = [frame.t, frame.b, ...l.pts.map((p) => p.z)]
+    const x0 = Math.min(...xs),
+      x1 = Math.max(...xs),
+      z0 = Math.min(...zs),
+      z1 = Math.max(...zs)
+    // A strip along the top keeps clear for the district's name.
+    const strip = 16
+    const k = Math.min((0.8 * w) / Math.max(x1 - x0, 2500), (0.8 * (h - strip)) / Math.max(z1 - z0, 2500))
+    const view = makeView({
+      x: (x0 + x1) / 2,
+      z: (z0 + z1) / 2 - strip / 2 / k,
+      k,
+      w,
+      h,
+      pixelWidth: v.width,
+      pixelHeight: v.height,
+    })
     compose(
       v.getContext('2d'),
       view,
-      { relief: this.relief, repaint: this.repaintCard, line: l, park: this.park },
+      {
+        relief: this.relief,
+        repaint: this.repaintCard,
+        line: l,
+        park: this.park,
+        courses: this.courses,
+        boundary: this.boundary,
+      },
       presets.card,
     )
   }
@@ -234,6 +336,9 @@ export class Atlas {
   }
   open({ course = this.selected, distance = null, lateral = 0, onClose, air = null } = {}) {
     this.air = air
+    // Courses with a best on record get a tick on their pins (#287).
+    this.done = new Set(this.courses.filter((l) => safeBest(l) > 0).map((l) => l.id))
+    this.keyFocus = null
     this.mode = air ? 'flight' : distance === null ? 'course' : 'run'
     $('atlas').classList.toggle('byAir', !!air)
     $('landmarks').hidden = $('airNav').hidden = !air
@@ -277,12 +382,19 @@ export class Atlas {
     this.choose(course, distance === null)
     $('closeMap').focus({ preventScroll: true })
   }
+  toggleLayers(open = $('layerMenu').hidden) {
+    $('layerMenu').hidden = !open
+    $('layers').setAttribute('aria-expanded', open)
+    if (open && this.keyOpen) this.toggleKey(false)
+    if (open) $('layerTrails').focus?.()
+  }
   toggleKey(open = !this.keyOpen) {
     this.keyOpen = open
     $('mapKey').hidden = !open
     $('keyToggle').setAttribute('aria-expanded', open)
     // Build it before painting so names keep clear of its final size.
     if (open) this.renderKey()
+    if (open) this.toggleLayers(false)
     if (!this.is3D) this.paint()
   }
   // The key lists what the last paint drew (legend.js), rebuilt only when that changes.
@@ -324,6 +436,13 @@ export class Atlas {
     note.textContent = 'The key lists what the map shows at this scale.'
     $('mapKeyBody').replaceChildren(...sections, note)
   }
+  // The readout's height over the map's foot, from its last paint.
+  readoutHeight() {
+    const r = $('readout').getBoundingClientRect?.(),
+      t = $('topo').getBoundingClientRect?.()
+    const top = r && t ? t.bottom - r.top : 0
+    return top > 0 && top < this.h / 3 ? top + 4 : 66
+  }
   // The open key's box in map pixels, for the label engine.
   keyRect() {
     const k = $('mapKey').getBoundingClientRect(),
@@ -340,6 +459,9 @@ export class Atlas {
   }
   choose(l, overview = false) {
     this.line = l
+    // The snow layer is for the descents with a snowpack, runs 8 to 13.
+    $('layerSnow').disabled = !l.snow
+    if (!l.snow) $('layerSnow').checked = this.layers.snow = false
     ;[...$('lineList').children].forEach((b, j) => b.setAttribute('aria-pressed', this.courses[j] === l))
     $('description').textContent =
       (l.difficulty ? 'Off-piste ' + l.difficulty + '/6 · ' : '') + l.level + ' · ' + l.desc
@@ -403,6 +525,16 @@ export class Atlas {
       this.x = summit.xy[0]
       this.z = summit.xy[1]
       this.k = Math.min(this.w, this.h) / 2400
+    } else if (value === 'area' && !this.air) {
+      // The park view frames the boundary with a 4 percent margin (#287), and
+      // on a narrow map keeps it clear of the place menu and the tools.
+      Object.assign(
+        this,
+        parkFrame(this.boundary, this.w, this.h, 0.04, this.w < NARROW ? PHONE_FRAME : null),
+      )
+    } else if (value.startsWith('district:')) {
+      const frame = districtFrames(this.courses).find((f) => 'district:' + f.id === value)
+      Object.assign(this, districtView(frame, this.w, this.h, LEGACY.wide * 0.93))
     } else if (value === 'area') {
       this.x = W / 2
       this.z = H / 2
@@ -411,58 +543,129 @@ export class Atlas {
     this.probe = this.cursor = null
     this.paint()
   }
+  // The course map zooms out to a little past the park frame; the flight chart to the whole survey.
+  minScale() {
+    const survey = Math.min(this.w / W, this.h / H)
+    return this.air ? survey : Math.max(survey, parkFrame(this.boundary, this.w, this.h).k * 0.8)
+  }
   zoom(f, a = this.w / 2, b = this.h / 2) {
-    const k = clamp(this.k * f, Math.min(this.w / W, this.h / H), 2.6)
+    const k = clamp(this.k * f, this.minScale(), 2.6)
     this.x += (a - this.w / 2) * (1 / this.k - 1 / k)
     this.z += (b - this.h / 2) * (1 / this.k - 1 / k)
     this.k = k
     this.paint()
   }
+  // Frame a district with its numbered pins (#287).
+  showDistrict(id) {
+    $('explore').value = 'district:' + id
+    this.explore()
+    this.keyFocus = null
+    this.announce(districtById(id).name + ' district. Arrow keys move between its courses, Enter opens one.')
+  }
+  // The keyboard's targets on the current paint: badges, else pins, west to east.
+  targets() {
+    const list = this.badges.length
+      ? this.badges.map((b) => ({ ...b, id: 'district:' + b.district.id }))
+      : this.pins.map((p) => ({ ...p, id: p.line.id }))
+    return list.sort((a, b) => a.x - b.x)
+  }
+  key(e) {
+    const steps = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+    const list = this.mode === 'flight' ? [] : this.targets()
+    const current = list.find((t) => t.id === this.keyFocus)
+    if (steps[e.key]) {
+      e.preventDefault?.()
+      if (!list.length) {
+        // No targets at this scale: the arrows pan.
+        const [dx, dy] = steps[e.key]
+        this.x += (dx * 80) / this.k
+        this.z += (dy * 80) / this.k
+        this.paint()
+        return
+      }
+      const [dx, dy] = steps[e.key]
+      let next = list[0]
+      if (current) {
+        // The nearest target in the arrow's direction, favouring the straight line.
+        let best = Infinity
+        next = current
+        for (const t of list) {
+          const u = t.x - current.x,
+            v = t.y - current.y
+          const ahead = u * dx + v * dy
+          if (t === current || ahead <= 0) continue
+          const score = ahead + 2.5 * Math.abs(u * dy - v * dx)
+          if (score < best) [best, next] = [score, t]
+        }
+      }
+      this.keyFocus = next.id
+      this.paint()
+      this.announce(
+        next.district
+          ? next.district.name + ', ' + next.district.courses.length + ' courses. Enter opens the district.'
+          : runNumber(next.line) + ' ' + next.line.name + '. Enter selects the course.',
+      )
+    } else if (e.key === 'Enter' && current) {
+      e.preventDefault?.()
+      if (current.district) this.showDistrict(current.district.id)
+      else {
+        this.keyFocus = null
+        this.choose(current.line)
+        this.announce(current.line.name + ' selected.')
+      }
+    }
+  }
+  // Tell assistive technology what the keyboard reached.
+  announce(text) {
+    $('topo').setAttribute('aria-label', 'Course map. ' + text)
+  }
   inspect(a, b) {
     this.cursor = null
     this.probe = this.view().inverse(a, b)
+    // A probe on the race line moves the profile's cursor with it (#289).
+    const view = this.view(),
+      line = this.trail ?? this.line
+    if (!this.air && !isWide(view)) {
+      let best = 12
+      for (let i = 0; i < line.pts.length; i++) {
+        const [x, y] = view.xy(line.pts[i].x, line.pts[i].z)
+        const d = Math.hypot(x - a, y - b)
+        if (d < best) [best, this.cursor] = [d, Math.min(i * 2, line.length)]
+      }
+    }
     this.paint()
   }
+  // The cross-section (#289), drawn in CSS pixels by src/carto/profile.js.
   profile() {
     const l = this.trail ?? this.line,
       v = $('profile'),
-      w = v.width,
-      h = v.height,
       c = v.getContext('2d')
     const p = this.cursor ?? (this.trail ? null : this.distance)
-    $('profileHeading').textContent = this.trail
-      ? 'NPS section · ' + (l.length / 1000).toFixed(2) + ' km'
-      : 'Mean ' + l.meanAngle.toFixed(1) + '°  ·  Steepest ' + l.maxAngle + '°  ·  Trees ' + l.forest + '%'
-    const min = Math.min(...l.pts.map((p) => p.alt)) - 10,
-      max = Math.max(...l.pts.map((p) => p.alt)) + 10
+    if (this.trail) {
+      const { up, down } = climbs(l)
+      $('profileHeading').textContent =
+        'NPS section · ' + (l.length / 1000).toFixed(2) + ' km · ↑ ' + up + ' m · ↓ ' + down + ' m'
+    } else
+      $('profileHeading').textContent =
+        'Mean ' + l.meanAngle.toFixed(1) + '°  ·  Steepest ' + l.maxAngle + '°  ·  Trees ' + l.forest + '%'
     $('profileLabel').innerHTML =
       '<span>' +
-      l.start +
+      Math.round(l.pts[0].alt) +
       ' m</span><span>' +
-      (p != null ? Math.round(l.at(p).alt) + ' m at ' + (p / 1000).toFixed(2) + ' km' : 'Elevation') +
+      (p != null ? profileReadout(l, p, this.line.grid) : 'Elevation') +
       '</span><span>' +
-      l.finish +
+      Math.round(l.pts.at(-1).alt) +
       ' m</span>'
-    c.clearRect(0, 0, w, h)
-    c.beginPath()
-    l.pts.forEach(({ alt }, i) => c.lineTo(((i * 2) / l.length) * w, (h * (max - alt)) / (max - min)))
-    stroke(c, this.trail ? '#63eaff' : legacy.acid, 4)
-    c.lineTo(w, h)
-    c.lineTo(0, h)
-    c.closePath()
-    const grad = c.createLinearGradient(0, 0, 0, h)
-    grad.addColorStop(0, this.trail ? '#63eaff66' : '#dcff3266')
-    grad.addColorStop(1, '#dcff3210')
-    c.fillStyle = grad
-    c.fill()
-    for (const d of [...l.ranges, p]) {
-      if (d == null) continue
-      const a = (d / l.length) * w
-      c.beginPath()
-      c.moveTo(a, 0)
-      c.lineTo(a, h)
-      stroke(c, d === p ? 'white' : '#ff914f', 3, d === p ? [] : [7, 6])
-    }
+    const ratio = v.width / (v.clientWidth || v.width)
+    c.setTransform(ratio, 0, 0, ratio, 0, 0)
+    const mid = l.pts[l.pts.length >> 1]
+    drawProfile(c, v.width / ratio, v.height / ratio, l, {
+      trail: !!this.trail,
+      grid: this.line.grid,
+      cursor: p,
+      names: this.names,
+      west: this.westOf(mid.x, mid.z),
+    })
   }
   paint() {
     if (this.is3D) {
@@ -484,21 +687,35 @@ export class Atlas {
     const exclude = {
       pin: this.air
         ? [rect(undefined, undefined, undefined, 78), rect(w - 70, h - 252), rect(undefined, h - 82, 190)]
-        : [],
+        : // The course map's pins and badges (#287) keep off the place menu and the tools.
+          [rect(undefined, undefined, 300, 62), rect(w - 70, h - 252)],
       place: [
         rect(undefined, h - 25),
         rect(undefined, undefined, 300, 62),
-        // The readout, up to five lines with a glacier and the drainage line.
-        rect(undefined, h - 132, 330),
+        // The readout, up to five lines with a glacier and the drainage line;
+        // on a narrow map its last height, up to three lines (#287).
+        w < NARROW ? rect(undefined, h - this.readoutHeight(), w - 60) : rect(undefined, h - 132, 330),
         rect(w - 74, h - 252),
         rect(w - 72, undefined, undefined, 72),
       ],
+    }
+    // The locator inset (#287) in the top right corner of the course map.
+    const box = !this.air && insetBox(view)
+    if (box) {
+      const r = rect(box.x - 6, box.y - 6, box.x + box.w + 6, box.y + box.h + 6)
+      exclude.pin.push(r)
+      exclude.place.push(r)
     }
     if (this.keyOpen) {
       const box = this.keyRect()
       exclude.pin.push(box)
       exclude.place.push(box)
+      // Pins of courses under the open key stay hidden rather than crowd its edge.
+      exclude.under = [box]
     }
+    exclude.badge = exclude.pin
+    // Names keep off the course map's scale bar.
+    if (!this.air) exclude.place.push(rect(undefined, h - 108, 150, h - 78))
     const out = compose(
       canvas.getContext('2d'),
       view,
@@ -516,16 +733,21 @@ export class Atlas {
         air: this.air,
         trail: this.trail,
         places: this.places,
-        names: this.names,
+        names: this.air || this.layers.names ? this.names : null,
         focus: $('explore').value,
         distance: this.distance,
         lateral: this.lateral,
         probe: this.probe,
         exclude,
+        keyFocus: this.keyFocus,
+        done: this.done,
+        layers: this.layers,
+        makeCanvas,
       },
       this.air ? presets.flightChart : presets.courseMap,
     )
     this.pins = out.pins ?? []
+    this.badges = out.badges ?? []
     this.keys = out.keys
     this.band = view.band
     if (this.keyOpen) this.renderKey()
@@ -555,14 +777,9 @@ export class Atlas {
       const lake = lakeAt(this.park, ...pt)
       near = (lake ? lake.name + '\n' : '') + glacierReadout(glacierAt(this.park, ...pt)) + near
     }
-    const [px, pz] = pt,
-      s = tileAt(l.grid, px, pz).step
-    const dx = elevation(l.grid, px + s, pz) - elevation(l.grid, px - s, pz)
-    const dz = elevation(l.grid, px, pz + s) - elevation(l.grid, px, pz - s)
-    const angle = (Math.atan(Math.hypot(dx, dz) / (2 * s)) * 180) / Math.PI
-    const aspect = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][
-      Math.round((Math.atan2(-dx, dz) * 4) / Math.PI + 8) % 8
-    ]
+    const [px, pz] = pt
+    // The slope overlay (#288) classes the same angle.
+    const { angle, aspect } = slopeAt(l.grid, px, pz)
     const kind = ['Open', 'Forest', 'Rock', 'Water', 'Snow / ice'][cover(l.grid, px, pz)]
     const ground =
       Math.round(elevation(l.grid, ...pt)) +
@@ -626,11 +843,14 @@ export class Atlas {
     compose(canvas.getContext('2d'), view, state, presets.flightMini)
   }
   // others: the rest of a heat's field as { d, lateral, colour }, drawn under the player (#184).
-  follow(l, distance, lateral = 0, grade = 0, others = []) {
+  // The minimap (#290) is track-up unless this.miniMode is 'north' (the whole course,
+  // north-up) or 'off'. readout: false leaves the height strip for a later call.
+  follow(l, distance, lateral = 0, grade = 0, others = [], readout = true) {
     const canvas = $('mini')
-    const view = makeView({ ...fit(l, 380, 266), w: canvas.width, h: canvas.height })
-    const state = { relief: this.relief, park: this.park, line: l, distance, lateral, others }
-    compose(canvas.getContext('2d'), view, state, presets.skiMini)
+    const mode = this.miniMode ?? 'track'
+    if (canvas.hidden !== (mode === 'off')) canvas.hidden = mode === 'off'
+    if (mode !== 'off') this.drawMini(canvas, l, distance, lateral, others, mode === 'north')
+    if (!readout) return
     const p = along(l, distance, lateral)
     $('alt').textContent =
       Math.round(elevation(l.grid, p.x, p.z)) +
@@ -640,5 +860,59 @@ export class Atlas {
       '°  ·  ' +
       Math.round(distance) +
       ' m'
+  }
+  // A minimap's CSS size, read again after a resize only, so drawing every
+  // frame forces no layout. The backing store follows it at the device ratio.
+  miniSize(canvas) {
+    this.miniSizes ??= new Map()
+    let size = this.miniSizes.get(canvas)
+    if (!size) {
+      const w = canvas.clientWidth
+      if (!w) return { w: canvas.width, h: canvas.height }
+      const ratio = window.devicePixelRatio || 1
+      size = { w, h: w * skiMini.aspect }
+      canvas.width = Math.round(w * ratio)
+      canvas.height = Math.round(w * skiMini.aspect * ratio)
+      this.miniSizes.set(canvas, size)
+      window.addEventListener('resize', () => this.miniSizes.delete(canvas), { once: true })
+    }
+    return size
+  }
+  // The minimap in replay (#290), drawn from the tape's state at the playhead
+  // alone, so a seek either way shows the same map for the same frame.
+  // colours: the rivals' crew colours, in tape order.
+  followReplay(canvas, l, state, colours = []) {
+    const mode = this.miniMode ?? 'track'
+    if (canvas.hidden !== (mode === 'off')) canvas.hidden = mode === 'off'
+    if (mode === 'off' || !state) return
+    const others = (state.rivals ?? []).flatMap((r, i) =>
+      r && Number.isFinite(r.d)
+        ? [{ d: r.d, lateral: r.lateral ?? 0, colour: colours[i] ?? legacy.course }]
+        : [],
+    )
+    // The tape's state has no lateral getter; it is race.js lateralOf.
+    const lateral = (state.x ?? 0) + (state.line?.offset?.(state.d) ?? 0)
+    this.drawMini(canvas, l, state.d, lateral, others, mode === 'north')
+  }
+  drawMini(canvas, l, distance, lateral, others, north) {
+    const { w, h } = this.miniSize(canvas)
+    const view = skiMiniView({
+      course: l,
+      distance,
+      lateral,
+      w,
+      h,
+      north,
+      pixelWidth: canvas.width,
+      pixelHeight: canvas.height,
+    })
+    const state = { relief: this.relief, park: this.park, line: l, distance, lateral, others }
+    if (north) {
+      compose(canvas.getContext('2d'), view, state, presets.skiMini)
+      return
+    }
+    const compact = w < skiMini.compact
+    if (compact) state.relief = null
+    compose(canvas.getContext('2d'), view, state, compact ? presets.skiCompact : presets.skiTrack)
   }
 }

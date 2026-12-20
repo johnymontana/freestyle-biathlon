@@ -131,7 +131,7 @@
             <small><i data-lucide="zap"></i><span id="boostLabel">Boost</span></small>
           </div>
           <button class="navmap" id="navmap" aria-label="Open course map">
-            <strong id="nextFeature"></strong><canvas width="380" height="266" id="mini"></canvas
+            <strong id="nextFeature"></strong><canvas width="304" height="380" id="mini"></canvas
             ><small id="alt"></small>
           </button>
           <div class="keys">
@@ -227,6 +227,7 @@
           <div class="replayBrand"><i data-lucide="history"></i>Instant replay</div>
           <div id="replayCourse"></div>
         </div>
+        <canvas id="replayMini" width="304" height="380" aria-hidden="true"></canvas>
         <button id="replayExit" title="Exit replay (Esc)">
           <span>Back to run</span><i data-lucide="x"></i>
         </button>
@@ -398,6 +399,13 @@
               </div>
               <div id="mapKeyBody" tabindex="0" aria-label="Map key entries"></div>
             </section>
+            <fieldset id="layerMenu" hidden>
+              <legend>Layers</legend>
+              <label><input type="checkbox" id="layerTrails" checked /> Trails</label>
+              <label><input type="checkbox" id="layerSlope" /> Slope and hazards</label>
+              <label><input type="checkbox" id="layerSnow" /> Snow <small>runs 8–13</small></label>
+              <label><input type="checkbox" id="layerNames" checked /> Names</label>
+            </fieldset>
             <div class="mapTools">
               <button
                 class="round"
@@ -414,8 +422,16 @@
               <button class="round" aria-label="Recenter course" id="fit">
                 <i data-lucide="locate-fixed"></i>
               </button>
-              <button class="round" aria-label="Toggle mapped trails" id="trails" aria-pressed="true">
-                <i data-lucide="footprints"></i>
+              <button
+                class="round"
+                aria-label="Map layers"
+                id="layers"
+                aria-expanded="false"
+                aria-controls="layerMenu"
+                aria-keyshortcuts="L"
+                title="Map layers (L)"
+              >
+                <i data-lucide="layers"></i>
               </button>
             </div>
             <div id="readout"></div>
@@ -573,6 +589,13 @@
               </select></label
             >
             <label>Caption background<input type="checkbox" id="captionBackground" /></label>
+            <label
+              >Minimap<select id="minimap">
+                <option value="track">Track-up</option>
+                <option value="north">North-up course</option>
+                <option value="off">Off</option>
+              </select></label
+            >
             <label
               >Announcer<select id="voice">
                 <option value="full">Full</option>

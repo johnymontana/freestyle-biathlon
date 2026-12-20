@@ -341,3 +341,38 @@ The forest's closed rings narrower than 5 km (1.2 km at the 5 m band) are inhold
 The derived Hudson Bay Divide strays up to 3.3 km from the USGS line on the flat prairie north of 48.86° N ([asset guide](../assets.md)), so the map draws it only south of `HUDSON_LIMIT`, from Triple Divide Peak along the mountain front. The arrows point along the mean bearing of the watershed mask cells 0.8 to 2.4 km from the peak that drain to each sea. The course map and flight chart readout ends with the sea under the point: "Drains to the Pacific · west of the Divide", "Drains to Hudson Bay · east of the Divide" or "Drains to the Gulf of Mexico · east of the Divide", from the 400 m mask, so a point within a cell of the line may read the other side.
 
 Line names (`src/carto/line-names.js`) follow a smoothed copy of the line, lifted off it, and skip placements that bend more than 0.3 rad between letters. They are candidates for the one label engine, behind the gazetteer's rank 1 names.
+
+## Ski minimap (#290)
+
+The race minimap is track-up by default (maintainer decision, 20 December 2026), with north-up kept as the **Minimap** setting (`track`, `north`, `off`, saved in `glacier.controls.v2`). Tokens are in `skiMini` in `style.js`; the geometry is `src/carto/minimap.js` and the layers `src/carto/layers/mini.js`.
+
+| Rule                   | Value                                                                                                                                                       |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frame                  | 4:5, skier 150 m above the bottom edge, 450 m ahead shown above, so 600 m fill the height                                                                   |
+| Rotation               | Course heading averaged from 40 m behind to 160 m ahead, held under 30° a second at 45 m/s (0.67° per m)                                                    |
+| Layers (`skiTrack`)    | Relief tiles rotated as drawn, ice, water, tree wells, forks, course, features, field, skier, strip, north                                                  |
+| Course                 | Ahead in acid, skied part in the light course colour, both on ink                                                                                           |
+| Forks                  | The course map's `scoutLine.forks` styles on an ink casing: shortcut dashed, air line solid, scenic dots; a fork kicker beside a main-line jump is left out |
+| Features               | Shared symbols: range 16 px, jump 12 px (XL 15 px), finish 14 px                                                                                            |
+| Field                  | Crew-colour dots on a dark rim; triangles for the riders just ahead (up) and just behind (down)                                                             |
+| North                  | Ink disc with an upright N on the inset rim, kept clear of the strip                                                                                        |
+| Compact (`skiCompact`) | Under 110 CSS px wide: plain sheet, the line ahead, the next two main-line features, the finish when in view, the skier and north                           |
+
+The relief layer rotates the cached tiles; nothing is re-shaded per frame. The map is a pure function of the course, distance, lateral offset and field, so replay draws it from the tape's state at the playhead.
+
+## Course map dialog
+
+The course map (#287 to #289) adds these tokens to `src/carto/style.js`:
+
+| Token                 | Use                                                                                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `districts`           | District names (letter-spaced capitals), the bracket round a district's courses, the park band's count badges and the keyboard focus ring |
+| `difficulty`          | Pin shapes in the trail-sign manner: green circle, blue square, black diamond, double black diamond, from `difficultyClass`               |
+| `inset`               | The Crown of the Continent locator, hidden under 500 px                                                                                   |
+| `slope`               | Slope classes 30, 35, 40 and 45 degrees, their opacity and fall-line arrows                                                               |
+| `snowBand`, `hazards` | The snow surface by the line (ice hatch, mogul dots, powder depth, tree wells), cliff ticks and water rings near it                       |
+| `scoutLine`           | The cased race line, chevrons every 200 m, distance marks every 500 m and the three fork dashes                                           |
+| `profile`             | The cross-section: life zones, treeline, slope-coloured line, cursor                                                                      |
+| `lakeGrowth`          | Lake names grow with the lake's long axis on screen, up to 1.5 times                                                                      |
+
+Pins at the park band give way to one badge per district (`src/carto/districts.js`); the first tap on a badge frames the district, the second on a pin picks the course. Arrow keys move the focus between badges or pins and Enter opens. The Slope layer draws in world chunks of 64 samples at 10 m (coarser as the map zooms out), cached per grid, so panning reuses them. Slope and the readout use the same central difference (`slopeAt`); the snow overlay and the readout use the HUD's surface words (`surfaceLabel`).

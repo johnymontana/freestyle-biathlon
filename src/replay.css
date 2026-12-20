@@ -527,3 +527,17 @@
     width: 86px;
   }
 }
+
+/* The minimap from the tape (#290), under the exit button. */
+#replayMini {
+  position: absolute;
+  right: var(--inset);
+  top: calc(var(--inset) + 62px);
+  width: clamp(92px, 11vw, 180px);
+  aspect-ratio: 4 / 5;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid #c8e6ff47;
+  box-shadow: 0 4px 24px #04183042;
+  pointer-events: none;
+}

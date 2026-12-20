@@ -425,6 +425,8 @@ export const gameDefaults = {
   cinematic: true,
   // Flight Handling (ADR 0049): scales the air and the help under flight rules 2.
   handling: 'standard',
+  // The ski minimap (#290): track-up, the whole course north-up, or off.
+  minimap: 'track',
 }
 // Handling starts on Assisted on a touch-primary device until the player saves a choice.
 export const handlingFor = (touch) => (touch ? 'assisted' : gameDefaults.handling)
@@ -437,6 +439,7 @@ const choices = {
   rangeHelp: ['standard', 'steadier'],
   voice: ['full', 'reduced', 'off'],
   handling: HANDLING,
+  minimap: ['track', 'north', 'off'],
 }
 
 // Reads v2, or migrates v1. `base` holds the device's defaults, which win over gameDefaults, and
