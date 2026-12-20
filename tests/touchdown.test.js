@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
+import { rules2 } from '../src/flight-rules2.js'
 import { dropFor, pickupFor, siteById } from '../src/flight-sites.js'
 import { Touchdown, landingGrade, landingLimits } from '../src/touchdown.js'
 import { grid } from './grid.js'
@@ -378,4 +379,17 @@ test('a remote rotor strike recovers above the impact with clearance over the ri
     }
     assert.deepEqual(fly(contact, 1, {}, hz), [])
   }
+})
+
+test('under flight rules 2 an impact recovery starts with a fresh transient and no stale air', () => {
+  const flight = new Flight(ground, { x: 73540, y: 2087, z: 13740, heading: 0, rotor: 1 }, { model: rules2 })
+  flight.objective = 'rising-wolf'
+  const contact = new Touchdown(flight)
+  let event
+  for (let i = 0; i < 600 && !event; i++) {
+    event = contact.update(1 / 60, { lift: -1 })
+    if (!event) Object.assign(flight, { topping: 5, spent: true })
+  }
+  assert.equal(event?.type, 'impact')
+  assert.deepEqual([flight.topping, flight.spent, flight.airspeed, flight.wind], [0, false, 0, null])
 })
