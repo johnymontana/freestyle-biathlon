@@ -1,5 +1,5 @@
 import { releaseObjects } from './scene.js'
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { materials, stoneMaterial, snowMaterial, contactMap } from './materials.js'
 import { landscape } from './mountains.js'
 import { sunVector, applyWeather } from './atmosphere.js'
@@ -24,6 +24,16 @@ import { venue, venuePieces } from './venue.js'
 import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
 import { targetX } from './race.js'
+import {
+  BANK_WIDTH,
+  LANE_BANK,
+  POST_X,
+  RANGE_ZOOM,
+  laneOf,
+  laneTargetX,
+  rangeLanes,
+  shootingAt,
+} from './range-bank.js'
 import { rivalViews } from './rivals/view.js'
 import { riderPlaces } from './hud/field.js'
 import { riderEffects } from './spray.js'
@@ -742,20 +752,114 @@ function props(scene, race, contact, assets, wildlife) {
       }
     }
   }
+  // Under rules with lanes (#264), every rider shoots at a bank of its own in its own lane, scaled
+  // by LANE_BANK to fit it. A range's plates, legs, target rings, hit discs and the player's shot
+  // marks are one InstancedMesh each, for up to MAX_FIELD lanes, so it costs five draw calls for
+  // any field. The rings of a target share one geometry, coloured per vertex.
+  const MAX_FIELD = 8
+  const ringGeometry = mergeGeometries(
+    [
+      [0.774, 0.14, white],
+      [0.643, 0.15, 0x0a1425],
+      [0.435, 0.16, white],
+      [0.391, 0.17, 0x0a1425],
+      [0.128, 0.18, orange],
+    ].map(([radius, z, hex]) => {
+      const geometry = new T.CircleGeometry(radius, 48).translate(0, 0, z)
+      const color = new T.Color(hex)
+      const colors = new Float32Array(geometry.attributes.position.count * 3)
+      for (let k = 0; k < colors.length; k += 3) color.toArray(colors, k)
+      geometry.setAttribute('color', new T.BufferAttribute(colors, 3))
+      return geometry
+    }),
+  )
+  const plateGeometry = new T.BoxGeometry(BANK_WIDTH * LANE_BANK, 1.98 * LANE_BANK, 0.25 * LANE_BANK)
+  const ringMaterial = new T.MeshBasicMaterial({ vertexColors: true }),
+    hitMaterial = new T.MeshBasicMaterial({ color: lime }),
+    markMaterial = new T.MeshBasicMaterial({ color: navy })
+  const hitGeometry = new T.CircleGeometry(0.633, 48).translate(0, 0, 0.19),
+    markGeometry = new T.CircleGeometry(0.063, 24).translate(0, 0, 0.2)
+  const bankMatrix = new T.Matrix4(),
+    bankAt = vec(),
+    level = new T.Quaternion(),
+    bankScale = vec()
+  function laneBanks(p, leg) {
+    const root = group(scene, p)
+    root.translateZ(-10)
+    root.visible = false
+    const legGeometry = new T.BoxGeometry(0.12, 5.8 + leg, 0.12)
+    const instanced = (geometry, material, count) => {
+      const m = new T.InstancedMesh(geometry, material, count)
+      m.count = 0
+      m.frustumCulled = false
+      m.castShadow = m.receiveShadow = true
+      root.add(m)
+      return m
+    }
+    const plates = instanced(plateGeometry, frame, MAX_FIELD),
+      legs = instanced(legGeometry, frame, 2 * MAX_FIELD),
+      rings = instanced(ringGeometry, ringMaterial, 5 * MAX_FIELD),
+      hits = instanced(hitGeometry, hitMaterial, 5 * MAX_FIELD),
+      marks = instanced(markGeometry, markMaterial, 5)
+    const put = (m, i, x, y, scale) =>
+      m.setMatrixAt(i, bankMatrix.compose(bankAt.set(x, y, 0), level, bankScale.setScalar(scale)))
+    let laid = null
+    return {
+      root,
+      // Places the banks for the field's lanes, then shows each lane's hits: shooters is a Map
+      // from lane to the targets standing (false) or hit (true) there, and player is
+      // { lane, impacts } for the shot marks.
+      show(lanes, shooters, player) {
+        if (laid !== lanes) {
+          laid = lanes
+          lanes.forEach((x, l) => {
+            put(plates, l, x, 1.71, 1)
+            const edge = (BANK_WIDTH / 2) * LANE_BANK - 0.15
+            put(legs, 2 * l, x - edge, -1.85 - leg * 0.5, 1)
+            put(legs, 2 * l + 1, x + edge, -1.85 - leg * 0.5, 1)
+            for (let n = 0; n < 5; n++) put(rings, 5 * l + n, laneTargetX(x, n), 1.71, LANE_BANK)
+          })
+          plates.count = lanes.length
+          legs.count = 2 * lanes.length
+          rings.count = hits.count = 5 * lanes.length
+          for (const m of [plates, legs, rings]) m.instanceMatrix.needsUpdate = true
+        }
+        lanes.forEach((x, l) => {
+          const targets = shooters.get(x)
+          for (let n = 0; n < 5; n++)
+            put(hits, 5 * l + n, laneTargetX(x, n), 1.71, targets?.[n] ? LANE_BANK : 0)
+        })
+        hits.instanceMatrix.needsUpdate = true
+        marks.count = 0
+        player.impacts?.forEach((impact, n) => {
+          if (!impact) return
+          const r = 0.69 * LANE_BANK
+          put(
+            marks,
+            marks.count++,
+            laneTargetX(player.lane, n) + r * impact.dx,
+            1.71 + r * impact.dy,
+            LANE_BANK,
+          )
+        })
+        marks.instanceMatrix.needsUpdate = true
+      },
+    }
+  }
   const stops = race.course.ranges.map((d, i) => {
     const p = race.course.at(d),
       g = group(scene, p)
     for (const s of [-1, 1]) {
-      // Outside the outermost range mat of an eight-rider field (#168).
-      block(g, frame, 10 * s, 2.85, 0, 0.57, 6.3, 0.57)
-      block(g, tangerine, 10 * s, 1.3, 0, 0.61, 2.6, 0.61)
+      // Outside the outermost range mat of an eight-rider field (#168) and its bank (#264).
+      block(g, frame, POST_X * s, 2.85, 0, 0.57, 6.3, 0.57)
+      block(g, tangerine, POST_X * s, 1.3, 0, 0.61, 2.6, 0.61)
     }
-    plane(g, flagMap('RANGE  0' + (i + 1), '#ff5317', '#fff'), 0, 5.58, 0, 20.4, 1.75)
+    plane(g, flagMap('RANGE  0' + (i + 1), '#ff5317', '#fff'), 0, 5.58, 0, 2 * POST_X + 0.4, 1.75)
     const bank = group(scene, p)
     bank.translateZ(-10)
     const leg = Math.max(0, p.y - race.course.at(d + 10).y)
     bank.visible = false
-    block(bank, frame, 0, 1.71, 0, 9.6, 1.98, 0.25)
+    block(bank, frame, 0, 1.71, 0, BANK_WIDTH, 1.98, 0.25)
     const targets = []
     for (let n = 0; n < 5; n++) {
       const x = targetX(n)
@@ -771,7 +875,7 @@ function props(scene, race, contact, assets, wildlife) {
         mark = disc(0.063, 0.2, navy)
       targets.push({ hit, mark })
     }
-    return { bank, targets }
+    return { bank, targets, lanes: laneBanks(p, leg) }
   })
   const goal = group(scene, race.course.at(race.course.length))
   // The banner hangs inside the venue's finish arch (#168).
@@ -989,10 +1093,17 @@ export class World {
   // riders: the heat's rivals. player: the player's heat rider, whose bumps puff snow (#167).
   // places: a function of the clock giving a Map from rider to live place, for the name tags;
   // without one, and in replay, places come from distance down the course (#184).
+  // The field's lanes at a range under lanes (#264), one array per field so its banks lay out once.
+  rangeLanes() {
+    const n = this.field ?? 1
+    if (this.laneSet?.length !== n) this.laneSet = rangeLanes(n)
+    return this.laneSet
+  }
   setRivals(riders, player = null, places = null) {
     this.heatPlayer = player
     this.places = places
     this.venue?.setField(riders.length + 1)
+    this.field = riders.length + 1
     this.rivals?.dispose()
     this.rivals = riders.length
       ? rivalViews(this.raceObjects, this.rig.sky, this.rig.scene, riders, placeRival)
@@ -1338,8 +1449,21 @@ export class World {
         if (!item.variant) shoulder = -item.side * ease(dist, 4, 19) * (1 - ease(dist, 27, 61))
       } else tracks(this.renderer)
     }
-    props.stops.forEach(({ bank, targets }, i) => {
-      bank.visible = ranging && i === (r.phase === 'range' ? r.next : r.next - 1)
+    // Under lanes each rider's bank shows its own hits while it shoots or has just left (#264).
+    const laned = !!this.race.ruleset?.lanes,
+      lanes = laned && this.rangeLanes(),
+      playerLane = laned ? laneOf(lanes, r.x) : 0
+    props.stops.forEach(({ bank, targets, lanes: banks }, i) => {
+      const shown = ranging && i === (r.phase === 'range' ? r.next : r.next - 1)
+      banks.root.visible = shown && laned
+      if (banks.root.visible) {
+        const shooters = new Map([[playerLane, r.impacts?.map(Boolean) ?? []]])
+        const rivals = (replay ? replay.state.rivals : this.rivals?.live) ?? []
+        for (const s of rivals)
+          if (s && !s.far && s.targets && shootingAt(s) === i) shooters.set(laneOf(lanes, s.x), s.targets)
+        banks.show(lanes, shooters, { lane: playerLane, impacts: r.impacts })
+      }
+      bank.visible = shown && !laned
       if (bank.visible)
         targets.forEach(({ hit, mark }, n) => {
           const impact = r.impacts[n]
@@ -1349,8 +1473,10 @@ export class World {
     })
     const aspect = camera.aspect
     if (ranging) {
-      camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.max(0.27, 0.61 / aspect)))
-      camera.position.copy(offset(p, 0, 1.71))
+      // Under lanes the camera stands in the player's lane and zooms onto its narrower bank.
+      const zoom = laned ? RANGE_ZOOM : 1
+      camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.max(0.27, 0.61 / aspect) * zoom))
+      camera.position.copy(offset(p, playerLane, 1.71))
       camera.lookAt(camera.position.clone().add(vec(p.dx, 0, p.dz)))
     } else if (!replay) {
       const speed = clamp((r.speed - 12) / 27, 0, 1)
@@ -1424,11 +1550,14 @@ export class World {
     else this.skyline.draw(camera, this.conditions)
     phases?.lap('render')
     if (ranging) {
-      const root = props.stops[r.phase === 'range' ? r.next : r.next - 1].bank
+      const stop = props.stops[r.phase === 'range' ? r.next : r.next - 1]
+      const root = laned ? stop.lanes.root : stop.bank,
+        scale = laned ? LANE_BANK : 1
       this.discs = Array.from({ length: 5 }, (_, i) => {
-        const project = (x) => root.localToWorld(vec(x, 1.71, 0.17)).project(camera)
-        const a = project(targetX(i)),
-          b = project(targetX(i) + 0.69)
+        const project = (x) => root.localToWorld(vec(x, 1.71, 0.17 * scale)).project(camera)
+        const x = laned ? laneTargetX(playerLane, i) : targetX(i)
+        const a = project(x),
+          b = project(x + 0.69 * scale)
         return {
           x: ((a.x + 1) * innerWidth) / 2,
           y: ((1 - a.y) * innerHeight) / 2,

@@ -119,6 +119,24 @@ function fallAt(falls, j) {
   }
   return lo < falls.length && falls.get('row', lo) === j ? lo : -1
 }
+// Ranges under lanes (#264, rules 2): the rider's five-target mask, a row per base row where it
+// changes, so a range costs a few rows. Tracks under other rules have no table, and tapes written
+// before it read with every target standing.
+const targetColumns = { row: Int32Array, mask: Uint8Array }
+const maskOf = (targets) => targets?.reduce((mask, hit, n) => (hit ? mask | (1 << n) : mask), 0) ?? 0
+
+// The mask at base row i: the last change at or before it.
+function maskAt(targets, i) {
+  let lo = 0,
+    hi = targets.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (targets.get('row', mid) <= i) lo = mid + 1
+    else hi = mid
+  }
+  return lo ? targets.get('mask', lo - 1) : 0
+}
+
 // A jump or a landing: a flight row per detail row that has either.
 const airFields = ['t', 'duration', 'forward', 'height', 'exitPitch']
 const impactFields = ['t', 'speed', 'side']
@@ -165,6 +183,7 @@ export function recordRival(tape, rival, viewer, t, force) {
     air: !far && !!r.air,
     move: (!far && r.air?.rot.at(-1)) || null,
     down: !far && !!r.down,
+    mask: r.ruleset.lanes ? maskOf(r.targets) : 0,
   }
   const last = rival.last
   const cut = !last || Object.keys(state).some((k) => state[k] !== last[k])
@@ -196,6 +215,16 @@ export function recordRival(tape, rival, viewer, t, force) {
   base.set('phase', i, state.phase)
   base.set('line', i, state.line)
   base.set('detail', i, far ? -1 : detail.length)
+  if (r.ruleset.lanes) {
+    const targets = (rival.track.targets ??= new Columns(targetColumns))
+    // A replaced row's change goes with it.
+    if (targets.length && targets.get('row', targets.length - 1) === i) targets.length--
+    if (state.mask !== (targets.length ? targets.get('mask', targets.length - 1) : 0)) {
+      const k = targets.add()
+      targets.set('row', k, i)
+      targets.set('mask', k, state.mask)
+    }
+  }
   if (far) return
   const j = detail.add()
   for (const k in poseColumns) detail.set(k, j, r[k])
@@ -335,9 +364,11 @@ export function sampleRival(tape, track, t) {
   const b = lo + 1 < n ? rivalRow(tape, track, lo + 1) : a
   const f = a.far !== b.far ? 0 : clamp(between(a, b, t), 0, 1)
   const state = restore(a, b, f, Math.max(t, a.t), tape.course)
+  const mask = track.targets && !a.far ? maskAt(track.targets, lo) : -1
   return {
     ...state,
     ...('down' in a && { down: a.down && { ...a.down, t: a.down.t + Math.max(t, a.t) - a.t } }),
+    ...(mask >= 0 && { targets: Array.from({ length: 5 }, (_, n) => !!(mask & (1 << n))) }),
     id: track.id,
     far: a.far,
     lateral: lateralOf(state),
@@ -345,12 +376,13 @@ export function sampleRival(tape, track, t) {
 }
 
 // A track as JSON-ready columns for writeTape; encode turns its typed arrays into references.
-export function writeTrack({ id, base, detail, flight, falls, rots, causes }, encode) {
+export function writeTrack({ id, base, detail, flight, falls, targets, rots, causes }, encode) {
   const store = (columns) => ({ length: columns.length, columns: encode(columns.columns()) })
   return {
     id,
     causes,
     falls: store(falls),
+    ...(targets && { targets: store(targets) }),
     base: store(base),
     detail: store(detail),
     flight: store(flight),
@@ -359,13 +391,14 @@ export function writeTrack({ id, base, detail, flight, falls, rots, causes }, en
 }
 
 // A track from writeTrack's output; decode resolves its references.
-export function readTrack({ id, base, detail, flight, falls, rots, causes }, decode) {
+export function readTrack({ id, base, detail, flight, falls, targets, rots, causes }, decode) {
   const store = (spec, { columns, length }) => Columns.from(spec, decode(columns), length)
   return {
     id,
     causes,
     // Tapes written before falls were recorded have no fall table.
     falls: falls ? store(fallColumns, falls) : new Columns(fallColumns),
+    ...(targets && { targets: store(targetColumns, targets) }),
     base: store(baseColumns, base),
     detail: store(detailColumns, detail),
     flight: store(flightColumns, flight),
@@ -375,4 +408,4 @@ export function readTrack({ id, base, detail, flight, falls, rots, causes }, dec
 
 // Bytes of typed arrays a track holds.
 export const trackBytes = (track) =>
-  track.base.bytes + track.detail.bytes + track.flight.bytes + track.falls.bytes
+  track.base.bytes + track.detail.bytes + track.flight.bytes + track.falls.bytes + (track.targets?.bytes ?? 0)

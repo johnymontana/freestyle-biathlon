@@ -553,6 +553,44 @@ test('under rules 2 a rival wipeout is on the tape, survives a seek and a round 
   assert.equal('down' in field().tape.sample(10).rivals[0], false)
 })
 
+test("under lanes a rival's fallen targets are on the tape, match live after seeking and a round trip", () => {
+  const c = makeCourse(grid, 'rising-wolf')
+  const heat = startHeat(c, 3, { seed: 2, rules: '2', policy: rival, lines: lines('rising-wolf') })
+  const tape = new ReplayTape(heat.player.race, heat)
+  const keys = new Set(['KeyW'])
+  const live = []
+  const seen = new Map()
+  while (heat.player.race.phase !== 'done' && heat.clock < 240) {
+    shootNextTarget(heat.player.race)
+    heat.update(1 / 90, keys, 0)
+    tape.record(heat.player.race, 1 / 90, env)
+    rivals(heat).forEach((rider, k) => {
+      const r = rider.race
+      if (!r.targets || Math.abs(r.d - heat.player.race.d) > FAR) return
+      const mask = r.targets.map(Boolean).join()
+      if (seen.get(k) === mask) return
+      seen.set(k, mask)
+      live.push({ t: tape.duration, k, targets: [...r.targets] })
+    })
+  }
+  // Rivals hit targets at a range, and each change was seen live within the 300 m band.
+  assert.ok(
+    live.some((s) => s.targets.some(Boolean)),
+    'no rival hit a target',
+  )
+  const read = readTape(writeTape(tape), heat.player.race)
+  // Sampled in a shuffled order, from the tape and from its bytes, every change matches live.
+  const order = live.map((s, i) => [randomFrom(i + 3)(), s]).sort((a, b) => a[0] - b[0])
+  for (const [, s] of order)
+    for (const from of [tape, read])
+      assert.deepEqual(from.sample(s.t).rivals[s.k].targets, s.targets, `t ${s.t}`)
+  // A rules 1 heat records no targets, so its tape's bytes are what they were.
+  const one = field().tape
+  assert.ok(one.rivals.every((track) => !('targets' in track)))
+  assert.equal(JSON.stringify(writeTape(one)).includes('"targets"'), false)
+  assert.equal('targets' in one.sample(one.duration / 2).rivals[0], false)
+})
+
 test('a rival row replaced at the same moment takes its trick list with it', () => {
   const c = makeCourse(grid, 'rising-wolf')
   const heat = startHeat(c, 3, { seed: 4, policy: rival, lines: lines('rising-wolf') })

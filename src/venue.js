@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { lanes } from './heat.js'
+import { rangeLanes, shelterWidth } from './range-bank.js'
 
 // The race venue (#168): start house and gates, range mats and target shelters, the finish arch,
 // timing board, podium, fencing, crowd cards and fork signs, placed from course data. Pieces come
@@ -42,7 +42,7 @@ export function venuePieces(scene) {
 }
 
 // Where a piece stands: d along the course, x across it, turn about the vertical in radians, an
-// optional vertical stretch, and the height of the ground there.
+// optional vertical stretch and width, and the height of the ground there.
 export function placements(course, field = 1) {
   const sites = []
   const site = (name, d) => {
@@ -50,8 +50,9 @@ export function placements(course, field = 1) {
     sites.push(s)
     return s
   }
-  const put = (s, piece, d, x, turn = 0, stretch = 1) => s.items.push({ piece, d, x, turn, stretch })
-  const lanesOf = (n) => lanes(n, 0).toSorted((a, b) => a - b)
+  const put = (s, piece, d, x, turn = 0, stretch = 1, across = 1) =>
+    s.items.push({ piece, d, x, turn, stretch, across })
+  const lanesOf = rangeLanes
   // Fence segments from `from` to `to`, leaving a gap of 3 m either side of `clear`.
   const fences = (s, from, to, clear = null) => {
     for (let d = from + 2; d <= to - 2; d += 4)
@@ -73,9 +74,10 @@ export function placements(course, field = 1) {
   course.ranges.forEach((d, i) => {
     const s = site('range ' + (i + 1), d)
     for (const x of lanesOf(field)) put(s, 'RangeMat', d, x)
-    // The target bank hangs 10 m ahead at the range's own height; the shelter frames it.
+    // The target bank hangs 10 m ahead at the range's own height; the shelter frames it, and with
+    // a field spans every lane's bank (#264).
     const drop = Math.max(0, course.at(d).y - course.at(d + 10).y)
-    put(s, 'TargetShelter', d + 10, 0, 0, (4.08 + drop) / 4.08)
+    put(s, 'TargetShelter', d + 10, 0, 0, (4.08 + drop) / 4.08, shelterWidth(field))
     s.items.at(-1).height = course.at(d).y - drop
   })
 
@@ -132,7 +134,7 @@ export function venue(parent, course, ground, pieces) {
           const at = vec(p.x - p.dz * item.x, p.y, p.z + p.dx * item.x)
           at.y = item.height ?? ground(item.d, at) ?? p.y
           rotation.setFromAxisAngle(upAxis, p.yaw + item.turn)
-          mesh.setMatrixAt(i, matrix.compose(at, rotation, scale.set(1, item.stretch, 1)))
+          mesh.setMatrixAt(i, matrix.compose(at, rotation, scale.set(item.across, item.stretch, 1)))
           centre.add(at)
         })
         mesh.computeBoundingSphere()

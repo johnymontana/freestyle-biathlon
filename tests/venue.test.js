@@ -5,6 +5,17 @@ import { Box3, Group, PerspectiveCamera } from 'three'
 import { makeCourse } from '../src/geo.js'
 import { descents } from '../src/descents.js'
 import { PIECES, SHADOW_WITHIN, placements, venue, venuePieces } from '../src/venue.js'
+import {
+  BANK_WIDTH,
+  LANE_BANK,
+  POST_X,
+  SHELTER_INNER,
+  TARGET_RADIUS,
+  laneOf,
+  laneTargetX,
+  rangeLanes,
+  shelterWidth,
+} from '../src/range-bank.js'
 import { grid } from './grid.js'
 import { library } from './nature.js'
 
@@ -79,4 +90,29 @@ test('the target shelter reaches the ground under a falling bank', () => {
       const shelter = s.items.find((i) => i.piece === 'TargetShelter')
       assert.ok(shelter.stretch >= 1 && shelter.height <= course.at(s.d).y + 1e-9)
     }
+})
+
+test('under lanes each range bank stands on its rider mat, between its neighbours and inside the frame', () => {
+  const course = courses[0]
+  for (let field = 1; field <= 8; field++) {
+    const lanes = rangeLanes(field)
+    for (const s of placements(course, field).filter((s) => s.name.startsWith('range'))) {
+      const mats = s.items.filter((i) => i.piece === 'RangeMat').map((i) => i.x)
+      assert.deepEqual(lanes, mats)
+      const shelter = s.items.find((i) => i.piece === 'TargetShelter')
+      assert.equal(shelter.across, shelterWidth(field))
+    }
+    const half = (BANK_WIDTH / 2) * LANE_BANK
+    for (let l = 1; l < lanes.length; l++) assert.ok(lanes[l] - half > lanes[l - 1] + half, `field ${field}`)
+    for (const x of lanes) {
+      // The outermost target stays on its bank, and the bank inside the frame and the shelter's
+      // side boards.
+      assert.ok(Math.abs(laneTargetX(x, 4) - x) + TARGET_RADIUS * LANE_BANK <= half)
+      assert.ok(Math.abs(x) + half < POST_X)
+      if (field > 1) assert.ok(Math.abs(x) + half < SHELTER_INNER * shelterWidth(field))
+      assert.equal(laneOf(lanes, x + 0.4), x)
+    }
+  }
+  // Alone the shelter keeps its rules 1 width.
+  assert.equal(shelterWidth(1), 1)
 })
