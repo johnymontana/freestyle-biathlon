@@ -76,6 +76,7 @@ import {
   stepRange,
   targetAt,
   windSeed,
+  STEADIER,
   windSide,
   zeroFor,
 } from './marksmanship.js'
@@ -278,7 +279,8 @@ export class Race {
   // seeds the rider's hold, drawn from random when absent, windSeed seeds the ranges' wind, the
   // same for every rider in a heat (the course id's seed when absent), and weather is the
   // forecast's index in src/conditions.js, whose gusts the range wind follows (#314), and
-  // autoZero zeroes the sight at every grade, as the setting Zero the sight for me asks (#315).
+  // autoZero zeroes the sight at every grade, as the setting Zero the sight for me asks (#315);
+  // steadier calms the hold, as Range help Steadier asks (#320).
   // rival: a rider no player drives, who loads a spare by hand as soon as one is needed until #323
   // gives rivals their own range (#316). Under the graded range a run alone holds misses too
   // (#317). timed: a miss adds penalty seconds to penalties, which the Individual format adds to
@@ -299,6 +301,7 @@ export class Race {
       windSeed = null,
       weather = 0,
       autoZero = false,
+      steadier = false,
       rival = false,
       timed = false,
       assist = false,
@@ -436,7 +439,9 @@ export class Race {
       this.clickQueue = 0
       this.clickBusy = 0
       this.autoZero = autoZero
-      this.assisted = autoZero && rangeSetup(course, 0).zero === 'manual'
+      // Range help Steadier (#320) calms the hold and marks the run assisted too.
+      this.steadier = steadier
+      this.assisted = (autoZero && rangeSetup(course, 0).zero === 'manual') || steadier
       this.zeroedSaid = false
       // The magazine (#316): spares fired at each range, and whether this rider loads by itself.
       this.sparesUsed = [0, 0]
@@ -499,6 +504,23 @@ export class Race {
   // The range the rider is at or has just left: 0 or 1.
   get rangeIndex() {
     return rangeIndex(this)
+  }
+  // The graded range's pose inputs (#321), for src/motion.js and the replay: the stage, the clock
+  // the range started on and the clock it was left on, the seconds of that exit spent at the mat
+  // before skating to the penalty loop (loopAt), the bolt's time, the breath's phase from -1 to 1
+  // and the share of a hand-loaded spare still to load. Null off a graded range.
+  get rangePose() {
+    const s = this.shooting
+    if (!s || (this.phase !== 'range' && this.phase !== 'leaving')) return null
+    return {
+      stage: this.stage,
+      start: this.clockStart,
+      exit: this.phase === 'leaving' ? this.exitHold + this.penalty : 0,
+      stay: this.phase === 'leaving' ? this.exitHold - (this.penalty > 0 ? 2 * LOOP.skate : 0) : 0,
+      bolt: this.setup.bolt,
+      breath: s.breath,
+      load: s.load > 0 ? s.load / s.loadFor : 0,
+    }
   }
   // The start grid (#144): the rider's lane, which is also its range lane, and its start delay.
   grid(lane, delay) {
@@ -1025,7 +1047,7 @@ export class Race {
       this.boostedIn = false
       // The aim, hold and impacts in target units (#308), seeded per rider and range.
       this.shooting = createRange({
-        grade: this.setup,
+        grade: this.steadier ? { ...this.setup, motion: this.setup.motion * STEADIER } : this.setup,
         stage: this.setup.stage,
         random: rangeRandom(this.rangeSeed, this.next),
         shots: rangeRandom(this.rangeSeed ^ 0x5bd1e995, this.next),

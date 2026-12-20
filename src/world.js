@@ -24,11 +24,24 @@ import { demonstration, showBehavior } from './wildlife-view.js'
 import { natureLoader } from './nature.js'
 import venueUrl from './assets/models/venue.glb?url'
 import { LOOP_FENCE, venue, venuePieces } from './venue.js'
-import { Skyline } from './summits.js'
+import { Skyline } from './skyline.js'
 import { tracks } from './tracks.js'
-import { BANK_HEIGHT, RING, targetX, toMetres, toTarget } from './marksmanship.js'
-import { rangeSetup } from './range-grades.js'
-import { LOOP, loopAt } from './race.js'
+import { BANK_HEIGHT, RING, TARGETS, targetX, toMetres, toTarget } from './marksmanship.js'
+import {
+  BANK_DISTANCE,
+  BELOW,
+  RIM,
+  UNIT,
+  bankLanes,
+  discRadius,
+  laneBank,
+  plateSize,
+  rangeFrame,
+} from './range-bank.js'
+import { snowHeight } from './snowpack.js'
+import { STAGES, rangeSetup } from './range-grades.js'
+import { sightView } from './sight-view.js'
+import { LOOP, loopAt, rangeIndex } from './race.js'
 import { rivalViews } from './rivals/view.js'
 import { dress } from './tailoring.js'
 import { riderPlaces } from './hud/field.js'
@@ -88,40 +101,36 @@ function instanced(parent, geo, mat, list, local, shadows) {
   parent.add(m)
 }
 const at = (y) => () => new T.Matrix4().makeTranslation(0, y, 0)
-// The graded range's wind flags (#314), in the bank's frame, 10 m ahead of the mat: where each pole
-// stands between the mat and the shelter, clear of the line to the targets, and how tall it is,
-// in metres above the mat.
-const FLAGS = [
-  { x: -2.6, z: 5, top: 2.9 },
-  { x: 2.9, z: 3.5, top: 3 },
-  { x: -3.6, z: 2, top: 3.1 },
-]
-function windFlags(bank, leg, poleMat, flagMat) {
-  instanced(
-    bank,
-    new T.CylinderGeometry(0.035, 0.045, 1, 6),
-    poleMat,
-    FLAGS.map(flagPole(leg)),
-    () => new T.Matrix4(),
-    false,
-  )
-  // A pennant 0.65 m long and 0.3 m wide, hanging from its pole's top.
-  const cloth = new T.PlaneGeometry(0.3, 0.65).translate(0.03, -0.325, 0)
+// The graded range's wind flags (#314): a pennant over each lane's plate (#318), on a pole behind
+// it, so the shooter reads the wind in the sight picture. Pennants hang limp in a calm and stream
+// out sideways in a full wind. The flags' poles and pennants are one instanced mesh each.
+const PENNANT = { length: 0.3, width: 0.11, above: 0.38 }
+function windFlags(root, poleMat, flagMat, capacity) {
+  const poles = new T.InstancedMesh(new T.CylinderGeometry(0.018, 0.022, 1, 6), poleMat, capacity)
+  const cloth = new T.PlaneGeometry(PENNANT.width, PENNANT.length).translate(0.01, -PENNANT.length / 2, 0)
   const mesh = new T.InstancedMesh(
     cloth,
     new T.MeshBasicMaterial({ color: flagMat.color, side: T.DoubleSide }),
-    FLAGS.length,
+    capacity,
   )
+  for (const m of [poles, mesh]) {
+    m.count = 0
+    m.frustumCulled = false
+    root.add(m)
+  }
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-  mesh.frustumCulled = false
-  bank.add(mesh)
-  const flags = { mesh, matrix: new T.Matrix4() }
-  waveFlags(flags, 0, 0)
-  return flags
+  return { poles, mesh, matrix: new T.Matrix4(), tops: [] }
 }
-const flagPole = (leg) => (f) => {
-  const length = f.top + leg + 0.6
-  return { matrix: new T.Matrix4().makeScale(1, length, 1).setPosition(f.x, f.top - length / 2, f.z) }
+// Stands a pole for each lane: tops are [x, top, ground] in the bank's frame.
+function plantFlags(flags, tops) {
+  flags.tops = tops
+  flags.poles.count = flags.mesh.count = tops.length
+  tops.forEach(([x, top, ground], i) => {
+    const length = top - ground + 0.3
+    flags.poles.setMatrixAt(i, flags.matrix.makeScale(1, length, 1).setPosition(x, top - length / 2, -0.12))
+  })
+  flags.poles.instanceMatrix.needsUpdate = true
+  flags.poles.computeBoundingSphere()
 }
 // Swings each pennant out from its pole for a crosswind w from -1 to 1: limp below 0.1, 45° at
 // 0.4 and straight out from 0.8, fluttering more as the wind rises. seconds drive the flutter.
@@ -130,15 +139,192 @@ function flagAngle(w) {
   const deg = a < 0.1 ? 0 : a < 0.4 ? ((a - 0.1) / 0.3) * 45 : Math.min(90, 45 + ((a - 0.4) / 0.4) * 45)
   return Math.sign(w) * T.MathUtils.degToRad(deg)
 }
-function waveFlags({ mesh, matrix }, w, seconds) {
+function waveFlags({ mesh, matrix, tops }, w, seconds) {
   const a = Math.abs(w)
-  FLAGS.forEach((f, i) => {
+  tops.forEach(([x, top], i) => {
     const flutter = (0.04 + 0.12 * a) * Math.sin(seconds * (5 + 6 * a) + i * 2.1)
-    matrix.makeRotationZ(flagAngle(w) + (a < 0.1 ? 0.3 * flutter : flutter)).setPosition(f.x, f.top, f.z)
+    matrix.makeRotationZ(flagAngle(w) + (a < 0.1 ? 0.3 * flutter : flutter)).setPosition(x, top, -0.1)
     mesh.setMatrixAt(i, matrix)
   })
   mesh.instanceMatrix.needsUpdate = true
 }
+
+// The graded range's target bank (#318, ADR 0050): 50 m beyond the firing line, one white plate per
+// lane at the venue's mat offsets, five black discs on it whose drawn radius is the stage's hit
+// radius, a faint centre-hit ring in each, and a white paddle that covers a disc on a hit. Each part
+// is one instanced mesh for every lane, so a range adds a handful of draw calls whatever the field.
+// The bank's frame faces the shooter: x along the bank, y up, z toward the mats.
+const BANK_LANES = 9
+const FACE = { disc: 0.06, ring: 0.09, paddle: 0.12, mark: 0.15 }
+function gradedBank(scene, course, i, postMat, flagMat) {
+  const frame = rangeFrame(course, i)
+  const root = new T.Group()
+  root.position.set(frame.bank.x, 0, frame.bank.z)
+  root.rotation.set(0, frame.yaw, 0)
+  root.visible = false
+  scene.add(root)
+  const setup = rangeSetup(course, i)
+  const radius = setup.radius
+  const size = plateSize(radius)
+  // The drawn disc is the hit disc: the stage's hit radius at the bank's scale.
+  const r = discRadius(setup)
+  const part = (geo, mat, count, dynamic = false) => {
+    const m = new T.InstancedMesh(geo, mat, count)
+    m.count = 0
+    m.frustumCulled = false
+    if (dynamic) m.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    root.add(m)
+    return m
+  }
+  // Each face on the plate is pulled toward the camera a step further in depth, so the layers stay
+  // in order 50 m away even with a 16-bit depth buffer.
+  const basic = (color, layer = 0) =>
+    new T.MeshBasicMaterial({
+      color,
+      polygonOffset: layer > 0,
+      polygonOffsetFactor: -layer,
+      polygonOffsetUnits: -4 * layer,
+    })
+  const plates = part(
+    new T.BoxGeometry(size.width * UNIT, size.height * UNIT, 0.06),
+    basic(0xf2f5f7),
+    BANK_LANES,
+  )
+  const posts = part(new T.BoxGeometry(0.035, 1, 0.035), postMat, BANK_LANES * 2)
+  const discs = part(new T.CircleGeometry(r, 40), basic(0x0b0f16, 1), BANK_LANES * 5)
+  const ringWidth = Math.max(0.0035, 0.1 * RING * r)
+  const rings = part(
+    new T.RingGeometry(RING * r - ringWidth, RING * r, 32),
+    basic(0x323c49, 2),
+    BANK_LANES * 5,
+  )
+  // A paddle a little larger than its disc, hinged at the disc's foot.
+  const paddles = part(
+    new T.CircleGeometry(r * 1.04, 40).translate(0, r * 1.04, 0),
+    basic(0xffffff, 3),
+    BANK_LANES * 5,
+    true,
+  )
+  const marks = part(new T.CircleGeometry(Math.max(0.006, 0.07 * r), 12), basic(navy, 4), 5, true)
+  const flags = windFlags(root, postMat, flagMat, BANK_LANES)
+  const matrix = new T.Matrix4()
+  const zero = new T.Matrix4().makeScale(0, 0, 0)
+  // The lanes drawn now: x across, the disc row's height, and when each paddle began to rise.
+  let lanes = []
+  const cache = new Map()
+  const laneOf = (x) => {
+    if (!cache.has(x)) {
+      const bank = laneBank(course, i, x, frame)
+      cache.set(x, {
+        x,
+        ...bank,
+        row: bank.bottom + (BELOW + radius + RIM) * UNIT,
+        rose: new Array(5).fill(null),
+      })
+    }
+    return cache.get(x)
+  }
+  // The player's lane anchor: the centre of the disc row, for projecting target units.
+  const anchor = new T.Object3D()
+  root.add(anchor)
+  function setLanes(xs) {
+    lanes = xs.slice(0, BANK_LANES).map(laneOf)
+    plates.count = lanes.length
+    posts.count = lanes.length * 2
+    discs.count = rings.count = paddles.count = lanes.length * 5
+    lanes.forEach((lane, k) => {
+      const centre = lane.bottom + (size.height * UNIT) / 2
+      plates.setMatrixAt(k, matrix.makeTranslation(lane.x, centre, 0))
+      for (const s of [0, 1]) {
+        const x = lane.x + (s ? 1 : -1) * (size.width * UNIT * 0.36)
+        const length = lane.bottom - lane.ground + 0.4
+        posts.setMatrixAt(
+          k * 2 + s,
+          matrix.makeScale(1, length, 1).setPosition(x, lane.bottom - 0.01 - length / 2, -0.06),
+        )
+      }
+      TARGETS.forEach((t, n) => {
+        const x = lane.x + t.x * UNIT
+        discs.setMatrixAt(k * 5 + n, matrix.makeTranslation(x, lane.row, FACE.disc))
+        rings.setMatrixAt(k * 5 + n, matrix.makeTranslation(x, lane.row, FACE.ring))
+        paddles.setMatrixAt(k * 5 + n, zero)
+      })
+    })
+    for (const m of [plates, posts, discs, rings, paddles]) {
+      m.instanceMatrix.needsUpdate = true
+      m.computeBoundingSphere()
+    }
+    plantFlags(
+      flags,
+      // Each flag stands just past its plate's right end, clear of the plate in the sight.
+      lanes.map((lane) => [
+        lane.x + (size.width * UNIT) / 2 + 0.06,
+        lane.bottom + size.height * UNIT + PENNANT.above,
+        lane.ground,
+      ]),
+    )
+  }
+  setLanes([0])
+  // Draws each lane's paddles from the riders shooting there (riders: [{ x, targets }], targets
+  // five booleans), the player's impacts in its own lane, and the flags in the wind. t: the
+  // clock in seconds; reset: a cut or seek, after which a fallen paddle shows at once.
+  function update(riders, player, wind, seconds, t, reset) {
+    lanes.forEach((lane, k) => {
+      const targets = riders.find((rider) => Math.abs(rider.x - lane.x) < 1)?.targets
+      for (let n = 0; n < 5; n++) {
+        if (!targets?.[n]) {
+          lane.rose[n] = null
+          paddles.setMatrixAt(k * 5 + n, zero)
+          continue
+        }
+        if (lane.rose[n] === null) lane.rose[n] = reset ? -Infinity : t
+        // The paddle swings up over its disc in PADDLE seconds.
+        const f = clamp((t - lane.rose[n]) / PADDLE, 0, 1)
+        const x = lane.x + TARGETS[n].x * UNIT
+        paddles.setMatrixAt(
+          k * 5 + n,
+          matrix.makeScale(1, Math.max(1e-3, f), 1).setPosition(x, lane.row - r * 1.04, FACE.paddle),
+        )
+      }
+    })
+    paddles.instanceMatrix.needsUpdate = true
+    // The player's own impacts, in the stage's radius from each target's centre.
+    const lane = player ? near(player.x) : null
+    marks.count = 0
+    if (lane && player.impacts)
+      player.impacts.forEach((impact, n) => {
+        if (!impact) return
+        marks.setMatrixAt(
+          marks.count++,
+          matrix.makeTranslation(
+            lane.x + (TARGETS[n].x + impact.dx * radius) * UNIT,
+            lane.row + impact.dy * radius * UNIT,
+            FACE.mark,
+          ),
+        )
+      })
+    marks.instanceMatrix.needsUpdate = true
+    waveFlags(flags, wind, seconds)
+  }
+  // The drawn lane nearest x, within half a lane gap, or lane x itself.
+  const near = (x) => lanes.find((lane) => Math.abs(lane.x - x) < 1) ?? laneOf(x)
+  // Puts the anchor at lane x's disc row and returns that lane.
+  function aimAt(x) {
+    const lane = near(x)
+    anchor.position.set(lane.x, lane.row, FACE.disc)
+    anchor.updateMatrixWorld(true)
+    return lane
+  }
+  return { graded: true, bank: root, frame, setup, size, radius, setLanes, update, aimAt, anchor }
+}
+// The graded range clears blowing snow from a band 1.5 times the widest plate's height at 50 m.
+const SNOW_BAND = (1.5 * plateSize(1).height * UNIT) / 2 / 50
+// Seconds a hit paddle takes to cover its disc.
+const PADDLE = 0.1
+// The share of the screen's width the graded range's plate fills (#318): about 60%, and nearly all
+// of a phone held upright, so all five targets stay large enough to aim at.
+export const sightFill = (aspect) => (aspect >= 1 ? 0.6 : 0.94)
+
 // The course-edge markers, every one drawn by three instanced meshes: pole, flag and banner.
 function edgeMarkers(parent, markers, poleMat, flagMat, flag) {
   instanced(parent, new T.BoxGeometry(0.069, 1.45, 0.069), poleMat, markers, at(0.67), true)
@@ -296,27 +482,6 @@ function standAt(r, out) {
   return out.copy(stand.position)
 }
 const trackAt = (r) => track(r.course, r.d, r.line)
-function snowHeight(course, p, x, d) {
-  const branch = course.glades.find((g) => d >= g.enter && d < g.exit)
-  const a = Math.abs(x)
-  let surface = 0,
-    edge = a - 10
-  if (branch) {
-    const center = branch.offset(d),
-      gap = Math.abs(x - center)
-    const f = clamp((Math.sign(center) * x - 10) / Math.max(1, Math.abs(center) - 17.8), 0, 1)
-    surface = branch.height(d) * f * f * (3 - 2 * f)
-    edge = Math.min(edge, gap - 7.8)
-  }
-  if (edge <= 0) return surface
-  // Join the groomed strip continuously into the DEM outside its margins.
-  const natural = elevation(course.grid, p.x - p.dz * x, p.z + p.dx * x) - p.y
-  const weight = clamp(edge / Math.max(21, 65 - a + edge), 0, 1)
-  const bank =
-    Math.min(edge * 0.16, 1) *
-    (0.56 + 0.3 * Math.cos(d * 0.15 + x * 0.73) + 0.08 * Math.sin(d * 0.84 - x * 0.1))
-  return mix(surface + bank, natural, weight * weight * (3 - 2 * weight))
-}
 function slope(scene, course, rand, textures, assets, raceObjects, items, climbs, mountain) {
   const lips = items.filter((item) => item.kind === 'jump' && item.natural)
   const chunks = []
@@ -821,45 +986,29 @@ function props(scene, race, contact, assets, wildlife) {
       block(g, tangerine, 10 * s, 1.3, 0, 0.61, 2.6, 0.61)
     }
     plane(g, flagMap('RANGE  0' + (i + 1), '#ff5317', '#fff'), 0, 5.58, 0, 20.4, 1.75)
+    // The graded range (#318) draws its own bank 50 m out, a plate per lane.
+    if (race.ruleset.range === 2) return gradedBank(scene, race.course, i, frame, tangerine)
     const bank = group(scene, p)
     bank.translateZ(-10)
     const leg = Math.max(0, p.y - race.course.at(d + 10).y)
     bank.visible = false
     block(bank, frame, 0, BANK_HEIGHT, 0, 9.6, 1.98, 0.25)
     const targets = []
-    // Under the graded range (#313) the black disc is the stage's hit radius in target units and
-    // the orange centre its centre-hit ring; impacts are in that radius. Range 1 keeps its bank.
-    const radius = race.ruleset.range === 2 ? rangeSetup(race.course, i).radius : 1
-    const m = toMetres(radius)
     for (let n = 0; n < 5; n++) {
       const x = targetX(n)
       block(bank, frame, x, -1.85 - leg * 0.5, 0, 0.17, 5.8 + leg, 0.15)
       const disc = (r, z, color) =>
         mesh(bank, new T.CircleGeometry(r, 48), new T.MeshBasicMaterial({ color }), x, BANK_HEIGHT, z)
-      if (race.ruleset.range !== 2) {
-        disc(0.774, 0.14, white)
-        disc(0.643, 0.15, 0x0a1425)
-        disc(0.435, 0.16, white)
-        disc(0.391, 0.17, 0x0a1425)
-        disc(0.128, 0.18, orange)
-        const hit = disc(0.633, 0.19, lime),
-          mark = disc(0.063, 0.2, navy)
-        targets.push({ hit, mark })
-        continue
-      }
-      disc(m * 1.2, 0.14, white)
-      disc(m, 0.15, 0x0a1425)
-      disc(m * 0.68, 0.16, white)
-      disc(m * 0.61, 0.17, 0x0a1425)
-      disc(m * RING, 0.18, orange)
-      const hit = disc(m * 0.985, 0.19, lime),
-        mark = disc(0.063 * radius, 0.2, navy)
+      disc(0.774, 0.14, white)
+      disc(0.643, 0.15, 0x0a1425)
+      disc(0.435, 0.16, white)
+      disc(0.391, 0.17, 0x0a1425)
+      disc(0.128, 0.18, orange)
+      const hit = disc(0.633, 0.19, lime),
+        mark = disc(0.063, 0.2, navy)
       targets.push({ hit, mark })
     }
-    // Wind flags under the graded range (#314): three poles beside and behind the bank, and a
-    // pennant on each that hangs limp in a calm and streams out in a full wind.
-    const flags = race.ruleset.range === 2 ? windFlags(bank, leg, frame, tangerine) : null
-    return { bank, targets, radius, flags }
+    return { bank, targets, radius: 1, flags: null }
   })
   // A PENALTY board on each penalty loop's fence (#317), facing the course.
   const penalty = looping(race) && flagMap('PENALTY', '#ff5317', '#fff')
@@ -968,6 +1117,10 @@ export class World {
     this.speedLines = new SpeedLines(el)
 
     this.camera = new T.PerspectiveCamera(58, 1, 0.16, 35000)
+    // The graded range's sight picture before reduce motion shifts it (#318), and that shift: the
+    // hold in target units, which main sets while the rings hold still.
+    this.rangeView = new T.PerspectiveCamera()
+    this.sightHold = null
     this.sun = new T.DirectionalLight(0xfff2da, 2.06)
     this.sun.castShadow = true
     Object.assign(this.sun.shadow.camera, { left: -25, right: 25, top: 29, bottom: -28, near: 1, far: 142 })
@@ -1070,6 +1223,7 @@ export class World {
       (d, at) => this.contact(d, at)?.point.y,
       venuePieces(kit.scene),
       looping(race),
+      race.ruleset.range === 2,
     )
     this.stands = scene.children.filter((m) => m.userData.stand)
     this.rocks = scene.children.filter((m) => m.userData.station != null)
@@ -1114,6 +1268,8 @@ export class World {
     this.heatPlayer = player
     this.places = places
     this.venue?.setField(riders.length + 1)
+    // A graded bank's plates follow the mats, one per lane (#318).
+    for (const stop of this.props?.stops ?? []) stop.setLanes?.(bankLanes(riders.length + 1))
     // The left loop's board only where a rider's lane is on the left (#317).
     for (const b of this.props?.boards ?? []) b.visible = b.userData.side > 0 || riders.length > 0
     this.rivals?.dispose()
@@ -1140,7 +1296,16 @@ export class World {
       this.scene.fog,
       seconds,
     )
-    this.drift = this.flurry(this.renderer, dt, track, speed, ranging, recorded?.drift, this.quality.flakes)
+    this.drift = this.flurry(
+      this.renderer,
+      dt,
+      track,
+      speed,
+      ranging,
+      recorded?.drift,
+      this.quality.flakes,
+      this.race.ruleset.range === 2 ? SNOW_BAND : 0.12,
+    )
     this.detail(d, this.quality)
     this.woodland.update(
       p,
@@ -1160,6 +1325,7 @@ export class World {
   }
   showWeather(t, view) {
     const { camera, race, scene, sun } = this
+    if (camera.view?.enabled) camera.clearViewOffset()
     const p = track(race.course, race.d, race.line)
     const eye = offset(p, race.x * 0.75, 4.7 + race.lift)
     this.updateEnvironment(eye, race.d, t, 0, false, view.fast ? 6 : 1)
@@ -1184,6 +1350,7 @@ export class World {
   }
   showAnimal(view, t, zoom = false) {
     const { scene, camera, race, sun } = this
+    if (camera.view?.enabled) camera.clearViewOffset()
     const { name, angle, pitch, bird, playing = false } = view
     const d = race.course.ranges[0],
       p = race.course.at(d)
@@ -1334,6 +1501,7 @@ export class World {
   }
   showTree(index, t, zoom = false) {
     const { camera, scene, sun } = this
+    if (camera.view?.enabled) camera.clearViewOffset()
     this.skyline.hide()
     const stop = this.woodland.guide[index]
     const { foot, eye, aim, fov, d } = stop
@@ -1351,23 +1519,46 @@ export class World {
   }
   // The graded range (#308, ADR 0050): a point on the current bank in target units
   // (src/marksmanship.js) to screen pixels, or null away from a range.
+  // Under the graded range (#318) the bank is the player's plate 50 m out at its own scale, and the
+  // projection ignores the view's shift under reduce motion, so the aim does not follow the hold.
   rangePoint({ x, y }) {
     const bank = this.rangeBank
     if (!bank) return null
-    const v = bank.localToWorld(vec(toMetres(x), BANK_HEIGHT + toMetres(y), 0.17)).project(this.camera)
+    const { node, unit, height, z } = bank
+    const v = node.localToWorld(vec(x * unit, height + y * unit, z)).project(bank.camera)
     return { x: ((v.x + 1) * innerWidth) / 2, y: ((1 - v.y) * innerHeight) / 2 }
   }
   // The inverse: where screen pixels point on the bank's face, in target units, or null.
   rangeAim({ x, y }) {
     const bank = this.rangeBank
     if (!bank) return null
-    const near = bank.worldToLocal(this.camera.position.clone())
-    const far = bank.worldToLocal(
-      vec((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight, 0.5).unproject(this.camera),
+    const { node, unit, height, z, camera } = bank
+    const near = node.worldToLocal(camera.position.clone())
+    const far = node.worldToLocal(
+      vec((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight, 0.5).unproject(camera),
     )
-    const f = (0.17 - near.z) / (far.z - near.z)
+    const f = (z - near.z) / (far.z - near.z)
     if (!Number.isFinite(f) || f <= 0) return null
-    return { x: toTarget(mix(near.x, far.x, f)), y: toTarget(mix(near.y, far.y, f) - BANK_HEIGHT) }
+    return { x: mix(near.x, far.x, f) / unit, y: (mix(near.y, far.y, f) - height) / unit }
+  }
+  // Under the graded range: a length on the player's plate in target units, in pixels across.
+  // The player's plate on screen under the graded range (#319), from its corners in target units
+  // about the middle disc: { left, right, top, bottom } in pixels, or null.
+  rangePlate(radius) {
+    if (this.rangeBank?.unit !== UNIT) return null
+    const { width } = plateSize(radius)
+    const corners = [-1, 1].flatMap((sx) =>
+      [-(BELOW + radius + RIM), radius + RIM].map((y) => this.rangePoint({ x: (sx * width) / 2, y })),
+    )
+    if (corners.some((p) => !p)) return null
+    const xs = corners.map((p) => p.x),
+      ys = corners.map((p) => p.y)
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }
+  }
+  rangeScale(units) {
+    const a = this.rangePoint({ x: 0, y: 0 }),
+      b = this.rangePoint({ x: units, y: 0 })
+    return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : 0
   }
   // this.phases, when set, is a Phases from src/performance.js that times this call.
   render(t, replay = null) {
@@ -1427,8 +1618,12 @@ export class World {
     const blocked =
       replay && !ranging ? frameRider(this, replay, p, ski.position, hang, standAt, trackAt) : null
     this.updateEnvironment(ski.position, r.d, t, ranging ? 0 : r.speed, ranging, 1, replay?.state, blocked)
+    // The graded range's sight picture looks 50 m down the course (#318): the gates and crystals
+    // standing between the mats and the bank step aside while it is up.
+    const shooting = ranging && graded ? r.course.ranges[rangeIndex(r)] : null
+    const clear = (d) => shooting == null || d < shooting || d > shooting + BANK_DISTANCE + 2
     for (const { d, g } of props.gates) {
-      g.visible = d >= r.d
+      g.visible = d >= r.d && clear(d)
       if (blocked && Math.abs(d - r.d) < 16) {
         g.visible = !g.children.some((pole) => {
           const point = pole.getWorldPosition(vec())
@@ -1440,7 +1635,7 @@ export class World {
       // A crystal leaves the snow when the player collects it or, under shared crystals (#145, rules 2),
       // when another rider takes it first.
       const gone = replay ? r.collected & (1 << i) : item.collected || item.taken
-      g.visible = !gone && item.d > r.d - 4
+      g.visible = !gone && item.d > r.d - 4 && clear(item.d)
       stone.rotation.y = t * 2.8
       stone.position.y = 1.47 + 0.16 * Math.sin(t * 4)
     }
@@ -1490,26 +1685,50 @@ export class World {
         if (!item.variant) shoulder = -item.side * ease(dist, 4, 19) * (1 - ease(dist, 27, 61))
       } else tracks(this.renderer)
     }
-    props.stops.forEach(({ bank, targets, radius, flags }, i) => {
-      bank.visible = ranging && i === (r.phase === 'range' ? r.next : r.next - 1)
+    const at = r.phase === 'range' ? r.next : r.next - 1
+    // The graded range (#318): the stop being shot, the player's lane on it, and its stage.
+    const sightStop = props.stops[at]?.graded && ranging ? props.stops[at] : null
+    props.stops.forEach((stop, i) => {
+      const { bank, targets, radius } = stop
+      bank.visible = ranging && i === at
+      if (!bank.visible) return
       // The flags follow the range's wind (#314), as the live race reads it.
-      if (bank.visible && flags) waveFlags(flags, this.race.windOf?.(i) ?? 0, this.seconds)
-      if (bank.visible)
-        targets.forEach(({ hit, mark }, n) => {
-          const impact = r.impacts[n]
-          mark.visible = hit.visible = !!impact
-          if (impact)
-            mark.position.set(
-              targetX(n) + toMetres(impact.dx * radius),
-              BANK_HEIGHT + toMetres(impact.dy * radius),
-              0.2,
-            )
-        })
+      if (stop.graded) {
+        // Each lane shows the targets of the rider shooting there, or that shot there last; the
+        // player's own lane shows its impacts too. In playback rivals come from the tape.
+        const others = (replay ? (replay.state.rivals ?? []) : (this.rivals?.live ?? [])).filter(Boolean)
+        const riders = [r, ...others]
+          .filter((s) => s.targets && rangeIndex(s) === i)
+          .map((s) => ({ x: s.rangeLane ?? s.x, targets: s.targets }))
+        stop.update(riders, r, this.race.windOf?.(i) ?? 0, this.seconds, t, reset)
+        return
+      }
+      targets.forEach(({ hit, mark }, n) => {
+        const impact = r.impacts[n]
+        mark.visible = hit.visible = !!impact
+        if (impact)
+          mark.position.set(
+            targetX(n) + toMetres(impact.dx * radius),
+            BANK_HEIGHT + toMetres(impact.dy * radius),
+            0.2,
+          )
+      })
     })
     const aspect = camera.aspect
     const calm = !!this.options?.reduceMotion
     let felt = null
-    if (ranging) {
+    if (sightStop) {
+      // At the rider's eye in its lane, prone or standing, looking at its plate, with the field of
+      // view narrowed so the plate fills SIGHT_FILL of the width: the same share at every grade.
+      const lane = sightStop.aimAt(r.rangeLane ?? r.x)
+      const stage = STAGES[at]
+      camera.position.set(lane.eye[stage].x, lane.eye[stage].y, lane.eye[stage].z)
+      const target = sightStop.anchor.getWorldPosition(vec())
+      camera.lookAt(target)
+      const half =
+        (sightStop.size.width * UNIT) / 2 / (camera.position.distanceTo(target) * sightFill(aspect))
+      camera.fov = T.MathUtils.radToDeg(2 * Math.atan(half / aspect))
+    } else if (ranging) {
       camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.max(0.27, 0.61 / aspect)))
       camera.position.copy(offset(p, 0, 1.71))
       camera.lookAt(camera.position.clone().add(vec(p.dx, 0, p.dz)))
@@ -1567,6 +1786,17 @@ export class World {
     if (!replay && !ranging && !lap) this.raceCamera?.apply(camera, r, p, ski.position, standAt)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
+    // The sight picture's own projection, without the hold, for rangePoint and rangeAim. Reduce
+    // motion (#318): the rings hold still on the aim, so the view moves by the hold and the target
+    // moves under them. Replay keeps the plain picture.
+    if (sightStop)
+      sightView(camera, this.rangeView, {
+        anchor: sightStop.anchor,
+        unit: UNIT,
+        hold: replay ? null : this.sightHold,
+        width: innerWidth,
+        height: innerHeight,
+      })
     this.venue?.update(camera)
     // In playback rivals come from the tape (#56), never from the live heat.
     if (this.rivals) {
@@ -1598,14 +1828,18 @@ export class World {
     this.sky.position.copy(camera.position)
     phases?.lap('placement')
     this.renderer.render(scene, camera)
-    if (replay || ranging || air) this.skyline.hide()
+    // Replay letters the skyline too: labels rank from the camera's cell alone,
+    // so a frame shows the same names however a seek reached it (#294).
+    if (ranging || air) this.skyline.hide()
     else this.skyline.draw(camera, this.conditions)
     phases?.lap('render')
     this.rangeBank = null
-    if (ranging) {
+    if (sightStop) {
+      this.rangeBank = { node: sightStop.anchor, unit: UNIT, height: 0, z: 0, camera: this.rangeView }
+    } else if (ranging) {
       const stop = props.stops[r.phase === 'range' ? r.next : r.next - 1]
       const root = stop.bank
-      this.rangeBank = root
+      this.rangeBank = { node: root, unit: toMetres(1), height: BANK_HEIGHT, z: 0.17, camera }
       this.discs = Array.from({ length: 5 }, (_, i) => {
         const project = (x) => root.localToWorld(vec(x, BANK_HEIGHT, 0.17)).project(camera)
         const a = project(targetX(i)),

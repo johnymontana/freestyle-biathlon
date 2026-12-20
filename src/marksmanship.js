@@ -3,9 +3,10 @@
 // test in Node can pin a shot, and a rival or a replay can use the same model.
 //
 // One target unit is the standing hit radius at grade 1, today's 0.69 m disc on the 10 m bank.
-// x is to the right and y up, with the origin at the centre of the bank.
+// x is to the right and y up, with the origin at the centre of the bank. The graded range draws
+// its bank 50 m away at its own scale (UNIT in src/range-bank.js, #318); hits stay in target units.
 
-import { cos, exp, hypot, log, sin } from './portable-math.js'
+import { cos, exp, hypot, log, pow, sin } from './portable-math.js'
 
 // Metres per target unit, and the height of the bank's centre above the mat, in metres.
 export const TARGET_UNIT = 0.69
@@ -15,9 +16,13 @@ export const TARGET_SPACING = 1.72
 export const targetX = (i) => (i - 2) * TARGET_SPACING
 export const toTarget = (metres) => metres / TARGET_UNIT
 export const toMetres = (units) => units * TARGET_UNIT
-// The five targets in target units, as discs of today's radius: centre and r.
+// Target units between the graded range's target centres (#318): closer than the 10 m bank's
+// 2.49, so all five fit across a phone held upright with grade 13's prone disc still 14 px wide,
+// and still clear of each other at grade 1 standing, whose discs are 2 units across.
+export const SPACING = 2.2
+// The graded range's five targets in target units, as discs of radius 1: centre and r.
 export const TARGETS = Object.freeze(
-  Array.from({ length: 5 }, (_, i) => Object.freeze({ x: toTarget(targetX(i)), y: 0, r: 1 })),
+  Array.from({ length: 5 }, (_, i) => Object.freeze({ x: (i - 2) * SPACING, y: 0, r: 1 })),
 )
 // How far the aim may go from the centre: the bank's frame, 9.6 m by 1.98 m.
 export const BANK = Object.freeze({ x: toTarget(4.8), y: toTarget(0.99) })
@@ -296,12 +301,20 @@ export function recoil(state) {
 // later issues.
 export function stepRange(state, dt, input = {}) {
   state.t += dt
-  if (input.to) aimAt(state, input.to)
-  else if (input.ax || input.ay)
+  // The player's aim assist (#320), { pull, within, radius, hits }: a pointer's point is pulled
+  // at once; a key or stick aim is pulled over ASSIST_TAU while it moves.
+  const help = input.assist
+  if (input.to) aimAt(state, help ? assistAim(input.to, help, help.radius, help.hits) : input.to)
+  else if (input.ax || input.ay) {
     aimAt(state, {
       x: state.aim.x + clamp(input.ax || 0, -1, 1) * AIM_RATE * dt,
       y: state.aim.y + clamp(input.ay || 0, -1, 1) * AIM_RATE * dt,
     })
+    if (help) {
+      const share = 1 - pow(1 - help.pull, dt / ASSIST_TAU)
+      aimAt(state, assistAim(state.aim, help, help.radius, help.hits, share))
+    }
+  }
   if (input.bpm !== undefined) state.bpm = input.bpm
   track(state)
   state.mat = Math.max(0, state.mat - dt)
@@ -412,6 +425,49 @@ export function rangeWind(w, seconds, gusts = 0) {
 export function targetAt(point, radius = 1) {
   return TARGETS.findIndex((t) => hypot(point.x - t.x, point.y - t.y) < radius * t.r)
 }
+
+// Aim assist by grade (#320): a pull toward the centre of a standing target the aim is within
+// `within` hit radii of, as a share of the way there. 'full' pulls 19% inside 1.55 radii on any
+// device; 'half' 10% inside 1.2 radii; 'touch' gives touch 'half' and other devices none; 'off'
+// none. The Aim assist setting off turns it off at every grade.
+export const ASSIST = Object.freeze({
+  full: Object.freeze({ pull: 0.19, within: 1.55 }),
+  half: Object.freeze({ pull: 0.1, within: 1.2 }),
+})
+// Seconds over which a key or stick aim moving near a target is pulled by the level's share: a
+// rate aim is pulled while it moves, never while it rests (#320).
+export const ASSIST_TAU = 0.25
+// The assist for a grade's level and a device ('touch', 'mouse', 'keys' or 'pad'), with the
+// setting: { pull, within } or null.
+export function assistFor(level, device, setting = true) {
+  if (!setting) return null
+  const use = level === 'touch' ? (device === 'touch' ? 'half' : 'off') : level
+  return ASSIST[use] ?? null
+}
+// Pulls a point toward the nearest standing target within the assist's reach, by share (the
+// assist's pull when absent). radius: the stage's hit radius in target units; hits: the five
+// targets' hit flags. A point is never pulled onto a target already hit: if the pull would land
+// within a hit target's radius the point stays where it was.
+export function assistAim(point, assist, radius, hits, share = assist?.pull) {
+  if (!assist || !share) return point
+  let best = -1,
+    near = Infinity
+  TARGETS.forEach((t, i) => {
+    const d = hypot(point.x - t.x, point.y - t.y)
+    if (!hits[i] && d < assist.within * radius * t.r && d < near) {
+      best = i
+      near = d
+    }
+  })
+  if (best < 0) return point
+  const t = TARGETS[best]
+  const to = { x: point.x + (t.x - point.x) * share, y: point.y + (t.y - point.y) * share }
+  const onHit = TARGETS.some((u, i) => hits[i] && hypot(to.x - u.x, to.y - u.y) < radius * u.r)
+  return onHit ? point : to
+}
+// Range help Steadier (#320): the hold's motion is scaled by this, 30% less, and the run is
+// marked assisted.
+export const STEADIER = 0.7
 
 // A point's offset from target i's centre, in the target's radius, as Race.shoot takes it.
 export const offsetFrom = (point, i) => ({ dx: point.x - TARGETS[i].x, dy: point.y - TARGETS[i].y })

@@ -238,8 +238,9 @@ export function rivalsFor({ format, lineup = null, tour = false, rivals = 0, siz
 // Race keeps the course's own, with ADR 0015's legacy run-number key, and each other format and
 // rules version a record of its own, `<id>[.<format>][.rules<n>]`. So a Show Off without holds
 // sets no Race best, and a heat against rivals, which races rules 2, none for a run alone. Under
-// the graded range a run whose sight the game zeroed where the player would click it (assisted,
-// #315) keeps a best of its own, `<id>[.<format>].rules<n>.zeroed`.
+// the graded range an assisted run, whose sight the game zeroed where the player would click it
+// (#315) or raced with Range help Steadier (#320), keeps a best of its own,
+// `<id>[.<format>].rules<n>.zeroed`: one assisted mark, whatever the help.
 export function recordKey({ course, format = 'race', rules = '1', assisted = false }) {
   if (format === 'race' && rules === '1') return course
   const id =
