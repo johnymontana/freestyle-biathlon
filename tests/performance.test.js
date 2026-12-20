@@ -105,6 +105,126 @@ test('the monitor shows a cost row only for keys it has seen and averages them',
   assert.equal(row.note.textContent, ' · pack in 42 ms')
 })
 
+test('phases charge each span to the phase that ends it and minds come out of simulate', async () => {
+  const { Phases, phaseNames, timedDrive } = await import('../src/performance.js')
+  let now = 0
+  const phases = new Phases(() => now)
+  phases.reset()
+  now = 2
+  phases.lap('simulate')
+  now = 2.5
+  phases.lap('pose')
+  now = 4
+  phases.lap('placement')
+  now = 7
+  phases.lap('render')
+  phases.begin()
+  now = 8
+  phases.lap('placement')
+  assert.deepEqual(phases.snapshot(), { simulate: 2, minds: 0, pose: 0.5, placement: 2.5, render: 3 })
+  const drive = timedDrive(() => (now += 0.25), phases)
+  drive({}, {}, 0)
+  drive({}, {}, 0)
+  assert.equal(phases.ms.minds, 0.5)
+  phases.reset()
+  assert.deepEqual(Object.keys(phases.snapshot()), phaseNames)
+  assert.ok(phaseNames.every((name) => phases.ms[name] === 0))
+})
+
+test('renderer counts read draw calls, triangles, programs and memory', async () => {
+  const { rendererCounts, summarise } = await import('../src/performance.js')
+  const renderer = {
+    info: {
+      render: { calls: 12, triangles: 3400 },
+      memory: { textures: 5, geometries: 9 },
+      programs: [{}, {}, {}],
+    },
+  }
+  assert.deepEqual(rendererCounts(renderer), {
+    calls: 12,
+    triangles: 3400,
+    programs: 3,
+    textures: 5,
+    geometries: 9,
+  })
+  assert.deepEqual(summarise([4, 1, 3, 2, 10]), { median: 3, p95: 10, max: 10, mean: 4 })
+  assert.deepEqual(summarise([]), { median: 0, p95: 0, max: 0, mean: 0 })
+})
+
+test('the bench field holds eight riders who all follow the baseline policy', async () => {
+  const { benchField } = await import('../src/frame-trial-heat.js')
+  assert.equal(benchField.length, 8)
+  for (const p of benchField)
+    for (const key of ['skill', 'risk', 'aggression', 'accuracy', 'flair'])
+      assert.ok(p[key] >= 0 && p[key] <= 1)
+})
+
+test('the bench heat steps the same way twice and charges policy time to minds', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { gunzipSync } = await import('node:zlib')
+  const { unpack } = await import('../src/terrain.js')
+  const { makeCourse } = await import('../src/geo.js')
+  const { Phases } = await import('../src/performance.js')
+  const { benchHeat, benchOptions, fastForward, stepHeat } = await import('../src/frame-trial-heat.js')
+  const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
+  const course = makeCourse(
+    unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)),
+    'logan-pass',
+  )
+  const query = new URLSearchParams('bench=1&rivals=9&seed=3')
+  const options = benchOptions(query, [course])
+  assert.equal(options.course, course)
+  assert.equal(options.rivals, 7)
+  assert.equal(options.seconds, 20)
+  assert.throws(() => benchOptions(new URLSearchParams('bench=nowhere'), [course]))
+  const positions = () => {
+    let now = 0
+    const phases = new Phases(() => (now += 0.001))
+    const heat = benchHeat(course, options.rivals, options.seed, phases)
+    fastForward(heat, 2)
+    phases.reset()
+    for (let i = 0; i < 60; i++) stepHeat(heat, phases)
+    assert.ok(phases.ms.minds > 0 && phases.ms.simulate > 0)
+    return heat.riders.map((r) => [r.race.d, r.race.x])
+  }
+  const first = positions()
+  assert.equal(first.length, 8)
+  assert.ok(first.every(([d]) => d > 0))
+  assert.deepEqual(positions(), first)
+})
+
+test('the frame gate fails a change that adds 50 draw calls and holds CPU phases to their baseline', async () => {
+  const { baselineFrom, compare } = await import('../scripts/frame-gate.mjs')
+  const phase = (mean) => ({ median: mean, p95: mean, mean })
+  const report = (calls, simulate = 0.1, unit = 50) => ({
+    course: 'logan-pass',
+    rivals: 7,
+    unit,
+    counts: { median: { calls, triangles: 1_800_000, programs: 40, textures: 140, geometries: 980 } },
+    phases: {
+      simulate: phase(simulate),
+      minds: phase(0.02),
+      pose: phase(0.15),
+      placement: phase(1),
+      render: phase(3),
+    },
+  })
+  for (const calls of [400, 968, 2000]) {
+    const baseline = baselineFrom([report(calls)])
+    const failed = (r) =>
+      compare([r], baseline)
+        .filter((row) => !row.ok)
+        .map((row) => row.measure)
+    assert.deepEqual(failed(report(calls)), [])
+    assert.deepEqual(failed(report(calls + 30)), [])
+    assert.deepEqual(failed(report(calls + 50)), ['calls'])
+    // A machine twice as slow doubles the unit and the phases with it.
+    assert.deepEqual(failed(report(calls, 0.2, 100)), [])
+    assert.deepEqual(failed(report(calls, 0.5)), ['simulate ms'])
+  }
+  assert.throws(() => compare([report(1)], {}), /--gate --update/)
+})
+
 test('each profile caps fully posed rivals at the judged limits from #55', () => {
   assert.deepEqual(
     profiles.map((p) => ({ name: p.name, ...p.rivalLimits })),

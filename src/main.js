@@ -6,7 +6,7 @@ import { ImpactFeel } from './impact-feel.js'
 import './style.css'
 import { nextTitleArt } from './title-art.js'
 import { Graphics } from './graphics.js'
-import { createMonitor } from './performance.js'
+import { createMonitor, Phases, rendererCounts } from './performance.js'
 import {
   Controls,
   padState,
@@ -223,6 +223,11 @@ document.documentElement.classList.toggle('reduceMotion', options.reduceMotion)
 const graphics = new Graphics(options.quality, options.adaptive)
 const monitorRoot = $('performance')
 const monitor = createMonitor(monitorRoot)
+// ?perf=1 keeps the monitor on and adds draw counts and phase times (#173). The bench
+// (?bench=<course>) measures the same phases on a seeded heat and reports JSON.
+const query = new URLSearchParams(location.search)
+const phases = query.get('perf') === '1' ? new Phases() : null
+const benching = query.has('bench')
 // Reserve the overlay's footprint for summit labels without reading layout on every frame.
 function reserveMonitorSpace() {
   if (world) world.skyline.exclusion = monitorRoot.hidden ? null : monitorRoot.getBoundingClientRect()
@@ -473,6 +478,46 @@ function openMixer() {
 }
 $('mixer').onclick = openMixer
 
+// A lost WebGL context freezes the picture. tick pauses any live run and resume() waits
+// until the browser restores the context; the notice sits apart from the menus, so whatever
+// panel is open keeps working.
+function graphicsContext(lost) {
+  let notice = $('contextNotice')
+  if (lost) {
+    if (replay?.playing) replay.toggle()
+    if (!notice) {
+      notice = document.createElement('div')
+      notice.id = 'contextNotice'
+      notice.setAttribute('role', 'alert')
+      Object.assign(notice.style, {
+        position: 'fixed',
+        inset: 'calc(env(safe-area-inset-top) + 12px) 12px auto',
+        zIndex: 1000,
+        display: 'flex',
+        gap: '12px',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '10px 14px',
+        borderRadius: '10px',
+        background: '#0c2240',
+        color: '#fff',
+        font: '600 15px system-ui, sans-serif',
+      })
+      notice.textContent = 'The graphics device stopped responding. The game waits until it recovers.'
+      const reload = document.createElement('button')
+      reload.textContent = 'Reload'
+      reload.onclick = () => location.reload()
+      notice.append(reload)
+      document.body.append(notice)
+    }
+    return
+  }
+  notice?.remove()
+  // three uploads the scene again on its next draw: draw once behind whatever panel is open.
+  if (replay) replay.cut = true
+  else if (race && world?.race) world.render(clock)
+}
+
 function errorMenu(msg) {
   panel('Glacier Rush', 'Unable to start', '<p>' + msg + '</p>', [['Reload', () => location.reload()]])
 }
@@ -657,6 +702,10 @@ async function loadScene(mode, course) {
     if (!world) world = new World($('view'), atlas.places, graphics.detail)
     else world.setQuality(graphics.detail)
     world.options = options
+    world.onContext = graphicsContext
+    world.phases = phases
+    // With ?perf=1 the counts include the shadow pass, which three counts only when reset by hand.
+    world.renderer.info.autoReset = !phases
     show('view')
     if (mode === 'ski') {
       await startSki(course ?? atlas.selected, signal)
@@ -903,6 +952,36 @@ async function startSki(course, signal) {
   hudDelta = 0
 }
 $('start').onclick = quickRun
+
+// The bench page: no menus, one seeded heat drawn at a fixed step, then a JSON report.
+async function benchPage() {
+  await ready
+  if (!atlas) throw new Error('The terrain did not load')
+  const [{ World }, { benchOptions, runBench }] = await Promise.all([worldModule, import('./frame-trial.js')])
+  await document.fonts.ready
+  const bench = benchOptions(query, atlas.courses)
+  graphics.configure(bench.quality, false)
+  loading = true
+  world = new World($('view'), atlas.places, graphics.detail)
+  show('view')
+  show('titleScene', false)
+  nav.hidden = true
+  hideMenu()
+  const overlay = phases && ((ts, times, counts) => monitor.frame(ts, graphics, world, times, counts))
+  const report = await runBench(world, bench, { overlay })
+  window.benchReport = report
+  const out = document.createElement('pre')
+  out.id = 'benchReport'
+  out.hidden = true
+  out.textContent = JSON.stringify(report)
+  document.body.append(out)
+  console.info('bench', JSON.stringify(report))
+}
+if (benching)
+  benchPage().catch((e) => {
+    console.error(e)
+    window.benchReport = { error: String(e?.message ?? e) }
+  })
 function menu() {
   if (race && race.phase !== 'done') sessionLog?.quit(race, 'menu')
   sceneStart.abort()
@@ -936,8 +1015,10 @@ function freeze() {
 }
 
 function resume() {
+  if (world?.contextLost) return
   paused = false
   graphics.reset()
+  phases?.reset()
   hideMenu()
   resetInput()
   last = performance.now()
@@ -1616,7 +1697,13 @@ let hudDelta = 0,
   replayDelta = 0
 let last = performance.now()
 function measureFrame(ts) {
-  monitor.frame(ts, graphics, world, { relate: relate?.spent() })
+  if (!phases) return monitor.frame(ts, graphics, world, { relate: relate?.spent() })
+  const counts = rendererCounts(world.renderer)
+  world.renderer.info.reset()
+  const times = phases.snapshot()
+  // Tests read the latest frame here.
+  window.glacierPerf = { counts, phases: times }
+  monitor.frame(ts, graphics, world, { relate: relate?.spent(), ...times }, counts)
 }
 
 function tick(ts) {
@@ -1624,14 +1711,17 @@ function tick(ts) {
   const dt = clamp(delta, 0, 0.12)
   last = ts
   if (!air || paused) controller(dt)
+  if (world?.contextLost && !paused && !loading && !replay) pause()
   const measuring =
-    options.monitor && !document.hidden && (replay ? replay.playing : race && !paused && !loading)
-  if (!measuring) monitor.hide()
+    (options.monitor || phases) && !document.hidden && (replay ? replay.playing : race && !paused && !loading)
+  if (!measuring && !benching) monitor.hide()
   if (replay) {
     replayDelta += dt
     if (graphics.due(ts)) {
+      if (phases) world.renderer.info.reset()
       replay.draw(replayDelta, world, sound)
       if (measuring) measureFrame(ts)
+      phases?.reset()
       replayDelta = 0
     }
     requestAnimationFrame(tick)
@@ -1641,7 +1731,7 @@ function tick(ts) {
   if (air) {
     if (!paused && !loading) updateFlight(ts, dt, delta)
   } else if (!race) {
-    if (graphics.due(ts)) flurry()
+    if (!benching && graphics.due(ts)) flurry()
   } else if (weatherView) world.showWeather(clock, weatherView)
   else if (animalView) {
     if (animalView.playing && clock - animalView.start > 6.6) toggleBehavior()
@@ -1652,10 +1742,17 @@ function tick(ts) {
     if (race.phase === 'ski' && graphics.sample(delta)) world.setQuality(graphics.detail)
     const phase = race.phase
     hudDelta += dt
+    // Simulate adds up over ticks the frame cap skips, until the next drawn frame is measured.
+    const minds = phases?.ms.minds
+    phases?.begin()
     const n = Math.ceil(dt / SUBSTEP)
     for (let i = 0; i < n && race.phase !== 'done'; i++) {
       run.update(dt / n, keys, padTurn || touch.turn)
       tape.record(race, dt / n, world)
+    }
+    if (phases) {
+      phases.lap('simulate')
+      phases.ms.simulate -= phases.ms.minds - minds
     }
     if ($('watchReplay').hidden && tape.duration > 0) show('watchReplay')
     if (phase !== race.phase) {
@@ -1673,9 +1770,11 @@ function tick(ts) {
     const flash = (impact.flash * 0.35).toFixed(3)
     if (impactFlash.style.opacity !== flash) impactFlash.style.opacity = flash
     if ((graphics.due(ts) || phase !== race.phase) && impact.draw) {
+      if (phases) world.renderer.info.reset()
       world.render(clock)
       drawHUD(hudDelta)
       if (measuring) measureFrame(ts)
+      phases?.reset()
       hudDelta = 0
       frame++
     }

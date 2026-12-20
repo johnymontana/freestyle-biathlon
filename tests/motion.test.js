@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
-import { motion, bones, absorption, progress } from '../src/motion.js'
+import { motion, motionFrame, bones, absorption, progress } from '../src/motion.js'
 import { moves, flight, jumpLanding } from '../src/freestyle.js'
 import { signatures } from '../src/economy.js'
 
@@ -155,4 +155,23 @@ test('signature tricks turn their base shape more times and land as they started
     const normal = motion({ ...r, air: { ...air, rot: [] } }, air.t)
     near(end.pivot.angleTo(normal.pivot), 0)
   }
+})
+
+test('a reused pose matches a fresh one and is filled in place', () => {
+  const frame = motionFrame()
+  const air = flight(30, { large: true }, true, 4.5, 180)
+  air.rot.push({ type: 'grab', t: 0.7, end: 0.7 + moves.grab.duration, side: 1 })
+  air.t = 0.7 + moves.grab.duration / 2
+  for (const r of [
+    { ...ski, turn: 0.6, v: 4 },
+    { ...ski, tuck: 1, turn: -0.4 },
+    { ...ski, air },
+    { ...ski, impact: { t: 0.05, speed: 14 } },
+  ])
+    for (const up of [null, new Vector3(0, 1, -0.3).normalize()]) {
+      const fresh = motion(r, 1.2, up)
+      assert.equal(motion(r, 1.2, up, frame), frame)
+      assert.deepEqual(JSON.parse(JSON.stringify(frame)), JSON.parse(JSON.stringify(fresh)))
+      if (r.air) assert.ok(frame.limbs[1].hold, 'the grab holds the ski')
+    }
 })

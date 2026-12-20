@@ -78,6 +78,8 @@ export class ReplayTape {
       // Rules 2 wipeouts (#148): the cause and how long the rider has been down. Rules 1 tapes
       // carry no field, so they stay as they were.
       ...(r.ruleset.falls && { down: r.down ? { ...r.down } : null }),
+      // The slipstream tow (#146), under rules with a slipstream only.
+      ...(r.ruleset.slipstream && { tow: r.tow }),
       actors,
       collected: this.gems.reduce((mask, g, i) => (g.collected ? mask | (1 << i) : mask), 0),
       fired: r.fired,
@@ -156,6 +158,7 @@ export class ReplayTape {
       air,
       impact,
       ...('down' in a && { down: a.down && { ...a.down, t: a.down.t + t - a.t } }),
+      ...('tow' in a && { tow: mix(a.tow, b.tow, f) }),
       impacts: a.impacts,
       actors: readActors(a.actors, b.actors, f),
       collected: a.collected,

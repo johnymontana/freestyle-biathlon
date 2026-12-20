@@ -11,6 +11,7 @@ import { lines, makeCourse } from '../src/geo.js'
 import { Race } from '../src/race.js'
 import { Heat } from '../src/heat.js'
 import { baselineField, entriesFromPersonas } from './relate/heat-runner.mjs'
+import { calibrate } from '../src/frame-trial-heat.js'
 import { unpack } from '../src/terrain.js'
 
 const LIMIT = 3
@@ -38,16 +39,6 @@ function race(id) {
     r.update(1 / 120, keys)
   }
   if (r.phase !== 'done') throw new Error(`${id} did not finish`)
-}
-
-// Fixed pure-JS work used to normalise for machine speed.
-function calibrate() {
-  let seed = 1
-  const values = Array.from({ length: 200_000 }, () => (seed = (seed * 16807) % 2147483647))
-  values.sort((a, b) => a - b)
-  let hash = 0
-  for (let i = 0; i < 2_000_000; i++) hash = (hash * 31 + values[i % values.length]) | 0
-  return hash
 }
 
 // Each workload repeats enough to take roughly 50–150 ms, which keeps timer noise low.

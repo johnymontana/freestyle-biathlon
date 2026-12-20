@@ -3,7 +3,9 @@ import { clamp, mix } from './geo.js'
 import { allMoves } from './economy.js'
 
 const vec = (...xyz) => new T.Vector3(...xyz)
-const rotation = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z, 'YXZ'))
+const quat = () => new T.Quaternion()
+const euler = new T.Euler()
+const rotation = (out, x, y, z) => out.setFromEuler(euler.set(x, y, z, 'YXZ'))
 const pi = Math.PI
 const smooth = (t) => {
   const f = clamp(t, 0, 1)
@@ -13,6 +15,8 @@ const windowed = (t, start, end) => smooth((t - start) / (end - start))
 const envelope = (f, inTime, outTime) => smooth(f / inTime) * smooth((1 - f) / outTime)
 const down = vec(0, -1, 0)
 const up = vec(0, 1, 0)
+const sweep = vec(-1, -0.23, -0.28)
+const dir = vec()
 
 // Accelerate into the rotation, carry momentum, then check the rotation.
 // The integral reaches exactly one turn with zero speed at both ends.
@@ -39,8 +43,9 @@ export function absorption(impact, delay = 0) {
 
 // Bend in the requested plane while maintaining two fixed segment lengths.
 // Targets beyond reach are pulled onto the reachable sphere before solving.
-export function joint(start, end, pole, upper, lower) {
-  const dir = end.clone().sub(start)
+// The result goes to out, which must not be start, end or pole.
+export function joint(start, end, pole, upper, lower, out = vec()) {
+  dir.copy(end).sub(start)
   const d = clamp(dir.length(), Math.abs(upper - lower) + 0.002, upper + lower - 0.001)
   if (dir.lengthSq() < 1e-9) dir.copy(down)
   dir.normalize()
@@ -49,8 +54,8 @@ export function joint(start, end, pole, upper, lower) {
   if (pole.lengthSq() < 1e-7) pole.set(1, 0, 0).cross(dir)
   if (pole.lengthSq() < 1e-7) pole.set(0, 1, 0).cross(dir)
   const x = (upper * upper - lower * lower + d * d) / (2 * d)
-  return start
-    .clone()
+  return out
+    .copy(start)
     .addScaledVector(dir, x)
     .addScaledVector(pole.normalize(), Math.sqrt(Math.max(0, upper * upper - x * x)))
 }
@@ -66,7 +71,66 @@ export function progress(m, t) {
   const e = t - m.t
   return clamp((e < span / 2 ? e : Math.max(span / 2, e - hold)) / span, 0, 1)
 }
-export function motion(r, t, slopeUp = null) {
+
+// shape is the base move a trick takes its pose from; a signature trick (#158) names one.
+const key = (shape, f, name, attack = 0.31, release = 0.31) =>
+  shape === name ? envelope(f, attack, release) : 0
+
+// A pose for motion() to fill. A rider keeps one and passes it every frame, so a call
+// allocates nothing; the pose is valid until the next call with it.
+export function motionFrame() {
+  const limb = () => ({
+    s: 0,
+    hip: vec(),
+    ankle: vec(),
+    ankleOffset: vec(),
+    ski: vec(),
+    tip: quat(),
+    knee: vec(),
+    shoulder: vec(),
+    elbow: vec(),
+    palm: vec(),
+    hold: null,
+    grip: quat(),
+    load: 0,
+  })
+  const frame = {
+    pivot: quat(),
+    hips: vec(),
+    torso: quat(),
+    pelvis: quat(),
+    head: quat(),
+    limbs: [limb(), limb()],
+    carve: 0,
+    kneeFlex: 0,
+    spineFlex: 0,
+    pressure: 1,
+    flightWeight: 0,
+    ready: 0,
+    coil: 0,
+    twist: 0,
+  }
+  Object.defineProperty(frame, 'scratch', {
+    value: {
+      balance: quat(),
+      aim: quat(),
+      inverse: quat(),
+      counter: quat(),
+      gaze: quat(),
+      localUp: vec(),
+      reach: vec(),
+      offset: vec(),
+      pose: vec(),
+      pole: vec(),
+      trail: vec(),
+      holds: [vec(), vec()],
+    },
+  })
+  return frame
+}
+
+export function motion(r, t, slopeUp = null, out = motionFrame()) {
+  const scratch = out.scratch
   const flight = r.air
   const remaining = flight ? flight.duration - flight.t : 0
   const flightWeight = flight ? smooth(flight.t / 0.215) * smooth(remaining / 0.265) : 0
@@ -77,15 +141,14 @@ export function motion(r, t, slopeUp = null) {
   // A signature trick (#158) takes a base move's shape and turns it more times.
   const shape = trick && (allMoves[trick.type]?.pose ?? trick.type)
   const turns = (trick && allMoves[trick.type]?.turns) ?? 1
-  const key = (name, attack = 0.31, release = 0.31) => (shape === name ? envelope(f, attack, release) : 0)
-  const grab = key('grab', 0.34, 0.32),
-    mute = key('cross', 0.35, 0.33),
-    split = key('daffy', 0.41, 0.37)
-  const roll = key('rodeo', 0.29, 0.34),
-    cork = key('cork', 0.34, 0.32),
-    spin = key('spin', 0.34, 0.34)
-  const back = key('flip'),
-    front = key('front')
+  const grab = key(shape, f, 'grab', 0.34, 0.32),
+    mute = key(shape, f, 'cross', 0.35, 0.33),
+    split = key(shape, f, 'daffy', 0.41, 0.37)
+  const roll = key(shape, f, 'rodeo', 0.29, 0.34),
+    cork = key(shape, f, 'cork', 0.34, 0.32),
+    spin = key(shape, f, 'spin', 0.34, 0.34)
+  const back = key(shape, f, 'flip'),
+    front = key(shape, f, 'front')
   // A tweak (#156) twists a held grab further across the body.
   const tweak = (trick?.tweak ?? 0) * (grab + mute + split)
   const compact = roll + cork + back + front
@@ -138,18 +201,20 @@ export function motion(r, t, slopeUp = null) {
   const drift = flight ? Math.sin(5.14 * flight.t) * open : 0
   const yaw = -clamp(Math.atan2(r.v ?? 0, Math.max(18, r.speed)) * 0.81 + r.turn * 0.1, -0.61, 0.61) * ground
   const pivot = rotation(
+    out.pivot,
     somersault + cork * 1.06 + 0.08 * open,
     yaw + direction * around,
     direction * (roll * 0.96 + cork * 0.94 + spin * 0.145 + 0.42 * tweak) + 0.24 * mute - 0.16 * grab,
   )
   // The feet ride the local mesh. Balance the upper body relative to the
   // longer downhill grade, expressed in the skier's turned coordinate frame.
-  const balance = new T.Quaternion()
+  const balance = scratch.balance.identity()
   if (slopeUp) {
-    const localUp = slopeUp.clone().applyQuaternion(pivot.clone().invert())
-    balance.rotateTowards(new T.Quaternion().setFromUnitVectors(up, localUp), 0.39)
+    const localUp = scratch.localUp.copy(slopeUp).applyQuaternion(scratch.inverse.copy(pivot).invert())
+    balance.rotateTowards(scratch.aim.setFromUnitVectors(up, localUp), 0.39)
   }
-  const counter = (amount) => new T.Quaternion().slerp(balance, amount)
+  // Each counter rotation is used at once, before the next replaces it.
+  const counter = (amount) => scratch.counter.identity().slerp(balance, amount)
   const seat =
     0.21 * impact +
     0.144 * coil +
@@ -160,18 +225,21 @@ export function motion(r, t, slopeUp = null) {
     0.028 * Math.abs(transfer)
   // Keep room to retract the legs even when already low in a tuck or turn.
   const compression = clamp(seat + legTravel * (1 - 1.42 * Math.max(0, seat)), -0.102, 0.395)
-  const hips = vec(
-    carve * 0.487 - 0.034 * change + 0.064 * bias,
-    0.923 - compression + 0.061 * extend - 0.026 * ready + chatter - 0.036 * flightWeight + 0.041 * compact,
-    0.124 +
-      0.066 * soft +
-      compression * 0.41 -
-      0.045 * stroke +
-      0.043 * tuck -
-      0.055 * extend +
-      0.014 * ready,
-  ).applyQuaternion(counter(0.38))
+  const hips = out.hips
+    .set(
+      carve * 0.487 - 0.034 * change + 0.064 * bias,
+      0.923 - compression + 0.061 * extend - 0.026 * ready + chatter - 0.036 * flightWeight + 0.041 * compact,
+      0.124 +
+        0.066 * soft +
+        compression * 0.41 -
+        0.045 * stroke +
+        0.043 * tuck -
+        0.055 * extend +
+        0.014 * ready,
+    )
+    .applyQuaternion(counter(0.38))
   const torso = rotation(
+    out.torso,
     -0.502 +
       (contact ? 0.46 * Math.atan(r.grade) * ground : 0) +
       soft * 0.13 -
@@ -207,12 +275,14 @@ export function motion(r, t, slopeUp = null) {
   )
   torso.premultiply(counter(0.76))
   const pelvis = rotation(
+    out.pelvis,
     -0.14 - 0.15 * kneeFlex + 0.046 * stroke,
     0.18 * carve - 0.22 * twist - 0.165 * grab + 0.28 * mute,
     -0.097 * carve + 0.21 * bias,
   ).premultiply(counter(0.52))
-  const atTorso = (x, y, z) => vec(x, y, z).applyQuaternion(torso).add(hips)
+  const atTorso = (target, x, y, z) => target.set(x, y, z).applyQuaternion(torso).add(hips)
   const gaze = rotation(
+    scratch.gaze,
     -0.065 +
       (contact ? 0.63 * Math.atan(r.grade) * ground : 0) -
       0.17 * tuck -
@@ -227,15 +297,20 @@ export function motion(r, t, slopeUp = null) {
     -0.085 * carve - 0.36 * grab - 0.32 * mute + 0.095 * twist,
   )
   gaze.premultiply(counter(0.94))
-  const head = torso.clone().invert().multiply(gaze)
+  const head = out.head.copy(torso).invert().multiply(gaze)
   let lowerBy = 0
-  const legs = [-1, 1].map((s) => {
+  const legs = out.limbs
+  for (let i = 0; i < 2; i++) {
+    const leg = legs[i]
+    const s = (leg.s = i ? 1 : -1)
     const inside = s * carve
-    const hip = vec(s * 0.104, 0, 0)
+    const hip = leg.hip
+      .set(s * 0.104, 0, 0)
       .applyQuaternion(pelvis)
       .add(hips)
     const ankleRoll = -carve * (0.82 - 0.059 * inside) - transfer * 0.085
     const tip = rotation(
+      leg.tip,
       s * (contact?.tip ?? 0) * ground +
         0.059 * soft +
         0.075 * open -
@@ -264,7 +339,7 @@ export function motion(r, t, slopeUp = null) {
       0.039 * open -
       0.042 * spin -
       0.037 * tuck
-    const ski = vec(
+    const ski = leg.ski.set(
       s * stance + 0.015 * carve + 0.055 * mute,
       s * (contact?.split ?? 0) * ground +
         0.055 * Math.abs(Math.sin(ankleRoll)) +
@@ -284,8 +359,8 @@ export function motion(r, t, slopeUp = null) {
         0.106 * s * open -
         0.086 * s * spin,
     )
-    const ankleOffset = vec(0, 0.191, -0.014).applyQuaternion(tip)
-    const ankle = ankleOffset.clone().add(ski)
+    const ankleOffset = leg.ankleOffset.set(0, 0.191, -0.014).applyQuaternion(tip)
+    const ankle = leg.ankle.copy(ankleOffset).add(ski)
     // On snow, bring the pelvis within reach of BOTH planted boots
     // before solving either leg. Never tow the outside ski off its edge.
     if (!flight || flightWeight === 0) {
@@ -293,24 +368,26 @@ export function motion(r, t, slopeUp = null) {
       const height = Math.sqrt(Math.max(0, (bones.thigh + bones.shin - 0.02) ** 2 - span2))
       lowerBy = Math.max(lowerBy, hip.y - ankle.y - height)
     }
-    return { s, hip, ankle, ankleOffset, ski, tip }
-  })
+  }
   hips.y -= lowerBy
-  for (const leg of legs) {
+  for (let i = 0; i < 2; i++) {
+    const leg = legs[i]
     const { s, hip, ankle, ankleOffset, ski } = leg
     hip.y -= lowerBy
-    leg.knee = joint(
+    joint(
       hip,
       ankle,
-      vec(0.12 * s + 0.695 * carve + 0.22 * s * compact + 0.36 * mute, 0, -1),
+      scratch.pole.set(0.12 * s + 0.695 * carve + 0.22 * s * compact + 0.36 * mute, 0, -1),
       bones.thigh,
       bones.shin,
+      leg.knee,
     )
     ski.copy(ankle).sub(ankleOffset)
   }
-  const limbs = legs.map((leg) => {
+  for (let i = 0; i < 2; i++) {
+    const leg = legs[i]
     const { s } = leg
-    const shoulder = atTorso(s * 0.198, 0.5, -0.02)
+    const shoulder = atTorso(leg.shoulder, s * 0.198, 0.5, -0.02)
     const inside = s * carve
     const spread =
       0.437 +
@@ -323,7 +400,7 @@ export function motion(r, t, slopeUp = null) {
       0.167 * tuck +
       0.105 * split -
       0.058 * compact
-    const palm = vec(
+    const palm = leg.palm.set(
       s * spread + carve * 0.372 + change * 0.097 - bias * 0.16,
       0.853 -
         0.156 * inside -
@@ -357,10 +434,10 @@ export function motion(r, t, slopeUp = null) {
     // with one wrist and let the opposite pole trail through the release.
     const plant = s * (transfer + 0.46 * bias)
     palm.applyQuaternion(counter(0.51))
-    const reachPoint = shoulder
-      .clone()
+    const reachPoint = scratch.reach
+      .copy(shoulder)
       .add(
-        vec(
+        scratch.offset.set(
           s * (0.17 + 0.11 * rough - 0.1 * tuck),
           -0.31 + 0.09 * stroke - 0.06 * plant + 0.12 * tuck,
           -0.36 - 0.092 * plant - 0.06 * kneeFlex,
@@ -372,6 +449,7 @@ export function motion(r, t, slopeUp = null) {
     palm.sub(shoulder).clampLength(0, armLength).add(shoulder)
     if (compact || spin || grab || mute || split) {
       const rotationPose = atTorso(
+        scratch.pose,
         s * (0.324 + 0.105 * split + 0.295 * (grab + mute)),
         0.195 + 0.24 * spin + 0.195 * (grab + mute + split) - 0.112 * s * twist,
         -0.372 + 0.123 * split - 0.12 * spin + s * 0.115 * wind,
@@ -384,19 +462,21 @@ export function motion(r, t, slopeUp = null) {
     let hold = null
     if (reach) {
       const board = grab ? legs[1] : legs[0]
-      hold = vec(grab ? 0.057 : -0.049, 0.058, grab ? 0.632 : -0.409)
+      hold = scratch.holds[s === 1 ? 1 : 0]
+        .set(grab ? 0.057 : -0.049, 0.058, grab ? 0.632 : -0.409)
         .applyQuaternion(board.tip)
         .add(board.ski)
       palm.lerp(hold, reach)
     }
-    const elbow = joint(
+    joint(
       shoulder,
       palm,
-      vec(s * (0.815 + 0.88 * tuck), -0.54 + 0.48 * tuck, 1 - 0.63 * grab),
+      scratch.pole.set(s * (0.815 + 0.88 * tuck), -0.54 + 0.48 * tuck, 1 - 0.63 * grab),
       bones.upper,
       bones.fore,
+      leg.elbow,
     )
-    const trail = vec(
+    const trail = scratch.trail.set(
       s * (0.185 + 0.251 * edge + 0.53 * open + 0.27 * compact + 0.41 * reach) - 0.18 * carve,
       -0.49 -
         0.124 * inside -
@@ -415,7 +495,7 @@ export function motion(r, t, slopeUp = null) {
     )
     // Sweep the free pole away from the forearm as the hand reaches over
     // the shoulder. Keep the shaft clear of the jacket through the release.
-    if (s === -1 && grab) trail.lerp(vec(-1, -0.23, -0.28), grab)
+    if (s === -1 && grab) trail.lerp(sweep, grab)
     trail.normalize()
     if (ground > 0) {
       // The pole basket may skim the snow, never pass through the ground.
@@ -426,24 +506,17 @@ export function motion(r, t, slopeUp = null) {
         trail.y = lowerLimit
       }
     }
-    const grip = new T.Quaternion().setFromUnitVectors(down, trail)
-    const load = clamp((1 - inside) * 0.5 + s * bias, 0, 1) * ground
-    return { ...leg, shoulder, elbow, palm, hold, grip, load }
-  })
-  return {
-    pivot,
-    hips,
-    torso,
-    pelvis,
-    head,
-    limbs,
-    carve,
-    kneeFlex,
-    spineFlex,
-    pressure,
-    flightWeight,
-    ready,
-    coil,
-    twist,
+    leg.grip.setFromUnitVectors(down, trail)
+    leg.load = clamp((1 - inside) * 0.5 + s * bias, 0, 1) * ground
+    leg.hold = hold
   }
+  out.carve = carve
+  out.kneeFlex = kneeFlex
+  out.spineFlex = spineFlex
+  out.pressure = pressure
+  out.flightWeight = flightWeight
+  out.ready = ready
+  out.coil = coil
+  out.twist = twist
+  return out
 }
