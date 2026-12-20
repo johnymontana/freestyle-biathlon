@@ -681,8 +681,8 @@ function hearRival(rider, event) {
   // The player's own events sound through fx, except a shove, which has no HUD cue (#147). A bump
   // on the player sounds through fx too, from its jostle (#263), so it plays once.
   if (rider.id === PLAYER && event.kind !== 'shove') return
-  if (event.kind === 'bump' && event.other === PLAYER) return
-  sound.other(race.course, event)
+  // Taped either way, so replay still plays it.
+  if (!(event.kind === 'bump' && event.other === PLAYER)) sound.other(race.course, event)
   if (race.phase !== 'done') tape?.sounds.push({ t: tape.duration, event })
 }
 let air
@@ -1859,11 +1859,13 @@ function styleHUD(r) {
 }
 // The last jostle the player felt (#263), and a short shake of the skiing HUD for it.
 let jostled = null
+// The class comes off when the shake ends, or a later show of the hidden HUD would replay it.
 function flinch() {
   const hud = $('ski')
   hud.classList.remove('flinch')
   void hud.offsetWidth
   hud.classList.add('flinch')
+  hud.addEventListener('animationend', () => hud.classList.remove('flinch'), { once: true })
 }
 function drawHUD(dt) {
   const r = race,
@@ -2011,10 +2013,13 @@ function stepRace(dt, input, steer) {
     tape.record(race, dt / n, world)
   }
   // A bump (#145, rules 2): the player hears it and the HUD flinches, once per jostle (#263).
+  // A shove that did not knock the player down jostles too; the field already plays the shove.
   if (race.jostle && race.jostle !== jostled) {
     jostled = race.jostle
-    sound.fx('bump', race)
-    flinch()
+    if (race.jostle.cause !== 'shove') {
+      sound.fx('bump', race)
+      flinch()
+    }
   }
   if (phases) {
     phases.lap('simulate')

@@ -6,6 +6,7 @@
 // field off the race, and the chip row lays it out with the rest:
 // - the chain and its timer (#157) and the Rush letters (#158), Race 2;
 // - the shove cooldown (#147), Race 1.
+// The unsteady, draft and blocked chips (#263) read rules 2 state.
 
 import { wipeout } from '../race.js'
 

@@ -79,6 +79,10 @@
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  /* A long rider name in "Blocked · <name>" (#263) ends in an ellipsis in a narrow column. */
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .readouts .chip.warn {
   border-color: #ffb55a;

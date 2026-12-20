@@ -248,14 +248,20 @@ export class Race {
     // The slipstream (#146): 0 to 1, set only by a heat. The HUD, audio and tape read it.
     this.tow = 0
   }
-  // Whether the moves started and queued run past the landing (#263, rules 2): landing then ends
-  // in a wipeout. Presentation only: the HUD reads it, and nothing in the race does.
+  // Whether the moves started and queued run past the landing (#263, rules 2): with no more input,
+  // landing then ends in a wipeout. It steps as updateAir does, at the last tick's length: a queued
+  // move starts on the first tick at or after the one before it ends, and the rider lands on the
+  // first tick at or after the air's duration. A knockdown in the air (air.wreck) and the
+  // protected window are not overruns, and it ignores them. Presentation only: the HUD reads it,
+  // and nothing in the race does.
   get overrunning() {
     const a = this.air
-    if (!a || !this.ruleset.overrun) return false
-    const end =
-      Math.max(a.t, a.rot.at(-1)?.end ?? 0) + a.queue.reduce((n, type) => n + moves[type].duration, 0)
-    return a.rot.length > 0 && end > a.duration + 0.001
+    if (!a || !this.ruleset.overrun || !a.rot.length) return false
+    const dt = a.step || SUBSTEP
+    const tick = (t) => a.t + Math.max(0, Math.ceil((t - a.t) / dt - 1e-6)) * dt
+    let end = a.rot.at(-1).end
+    for (const type of a.queue) end = tick(end) + moves[type].duration
+    return end > tick(a.duration) + 0.001
   }
   // The branch type of the fork the rider is on (#151), only when the rules have branch types.
   // Every branch rule reads it, so with branches off every fork rides as safe.
@@ -315,10 +321,11 @@ export class Race {
   }
   // A knock from another rider costs balance (#145). A downed rider has none to lose.
   // side is +1 when the other rider is to the right, for the pose (#166).
-  jolt(amount, side = 0) {
+  // cause: 'bump' from contact, 'shove' from a shove that did not knock the rider down (#263).
+  jolt(amount, side = 0, cause = 'bump') {
     if (this.down) return
     this.balance = Math.max(0, this.balance - amount)
-    this.jostle = { t: 0, side }
+    this.jostle = { t: 0, side, cause }
   }
   // Knocks the rider down (#148): cause is 'tree', 'landing', 'knockdown' or 'balance'.
   // Returns whether the rider will fall. In the air the arc finishes first and the rider goes
@@ -382,7 +389,7 @@ export class Race {
   // Returns whether the rider will fall.
   shoved(side) {
     const falls = this.knockdown()
-    if (!falls) this.jolt(shove.balance)
+    if (!falls) this.jolt(shove.balance, 0, 'shove')
     this.push(side * shove.kick)
     return falls
   }
@@ -514,6 +521,7 @@ export class Race {
     const a = this.air
     if (!a) return
     a.t += dt
+    a.step = dt
     const f = a.t / a.duration
     this.lift = Math.max(0, 4 * f * (1 - f) * a.height + (1 - f) * a.launch)
     const move = a.rot.at(-1)
