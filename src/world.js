@@ -1268,7 +1268,8 @@ export class World {
     } else {
       ski.rotateX(flightPitch(air, -Math.atan(p.grade)))
     }
-    ski.visible = !ranging
+    // A stage may hide the player, beside the podium (#186).
+    ski.visible = !ranging && !r.hidden
     phases?.lap('placement')
     const pose = player.pose(r, poseClock(r), slopeUp)
     phases?.lap('pose')

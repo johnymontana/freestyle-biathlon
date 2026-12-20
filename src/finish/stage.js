@@ -52,10 +52,30 @@ export function podiumState(race, spot, place, player = false) {
   return s
 }
 
-// A rider who is not on the podium, kept far up the course where nothing draws it.
+// A rival who is not on the podium, kept far up the course where nothing draws it.
 export function offStage(race) {
   const s = Object.create(race)
   Object.assign(s, { d: 0, x: 0, line: null, air: null, ramp: null, speed: 0, phase: 'done' })
+  return s
+}
+
+// The player when not on the podium: hidden beside it, so the scene around the podium (terrain
+// detail, rocks, trees, the sun's shadows and wildlife) still centres there.
+export function besideStage(race, spot) {
+  const s = Object.create(race)
+  Object.assign(s, {
+    d: spot.d,
+    x: spot.x - 4,
+    line: null,
+    air: null,
+    ramp: null,
+    down: null,
+    speed: 0,
+    v: 0,
+    turn: 0,
+    phase: 'done',
+    hidden: true,
+  })
   return s
 }
 
@@ -65,7 +85,11 @@ export function podiumStage(heat, top, course) {
   const spot = podiumSpot(course)
   const placeOf = new Map(top.slice(0, STEPS.length).map((r, i) => [r, i]))
   const state = (r) =>
-    placeOf.has(r) ? podiumState(r.race, spot, placeOf.get(r), r === heat.player) : offStage(r.race)
+    placeOf.has(r)
+      ? podiumState(r.race, spot, placeOf.get(r), r === heat.player)
+      : r === heat.player
+        ? besideStage(r.race, spot)
+        : offStage(r.race)
   return {
     // Every rider on the podium is drawn as a skier, whatever the graphics profile.
     posed: STEPS.length,

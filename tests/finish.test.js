@@ -152,7 +152,7 @@ test('the top three stand on the podium steps and the rest are off stage', () =>
   const stage = podiumStage(heat, top, logan)
   assert.equal(stage.rivals.length, rivals(heat).length)
   const all = [stage.player, ...stage.rivals]
-  const on = all.filter((s) => s.d > logan.length)
+  const on = all.filter((s) => s.podium)
   assert.equal(on.length, 3)
   top.slice(0, 3).forEach((r, place) => {
     const s = r === heat.player ? stage.player : stage.rivals[rivals(heat).indexOf(r)]
@@ -166,4 +166,16 @@ test('the top three stand on the podium steps and the rest are off stage', () =>
     assert.notEqual(r.race.d, s.d)
   })
   assert.equal(stage.player.course, logan)
+})
+
+test('a player off the podium is hidden beside it, so the scene centres there', () => {
+  const spot = podiumSpot(logan)
+  const top = [...rivals(heat), heat.player]
+  const stage = podiumStage(heat, top, logan)
+  assert.equal(stage.player.hidden, true)
+  assert.equal(stage.player.podium, undefined)
+  assert.equal(stage.player.d, spot.d)
+  assert.equal(stage.rivals.filter((s) => s.podium).length, 3)
+  // Rivals off the podium stay far up the course, where nothing draws them.
+  assert.ok(stage.rivals.filter((s) => !s.podium).every((s) => s.d === 0))
 })

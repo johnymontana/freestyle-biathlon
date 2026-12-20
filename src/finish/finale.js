@@ -6,6 +6,9 @@ import { finishCamera, podiumCamera, podiumStage } from './stage.js'
 import { awardsHtml, boardTable } from './board.js'
 import './finish.css'
 
+// Seconds of race time a frame runs the field on after the run-out, as the results panel did.
+const CATCH_UP = 2
+
 // The finish flow (#186) once the player crosses the line in a heat with rivals: the finish
 // camera while the field skis in, the results board with awards, the podium, then the results
 // panel. Owns its DOM, its cameras and World's podium stage; main.js calls frame() each drawn
@@ -41,11 +44,6 @@ export function finale({ run, world, hud, panel, hidePanel, time, trace, onSettl
   world.raceCamera = finishCamera(course)
   caption.textContent = flow.close ? 'Photo finish · ' + gap.toFixed(2) + ' s' : 'Finish'
 
-  function settle() {
-    if (settled) return
-    settled = run.finish()
-    if (settled) onSettled()
-  }
   function board() {
     // The finish camera stays behind the board.
     bar.hidden = true
@@ -64,7 +62,6 @@ export function finale({ run, world, hud, panel, hidePanel, time, trace, onSettl
     )
   }
   function podium() {
-    settle()
     hidePanel()
     const top = heat.standings()
     world.stage = staged = podiumStage(heat, top, course)
@@ -76,16 +73,21 @@ export function finale({ run, world, hud, panel, hidePanel, time, trace, onSettl
       .join(' · ')
   }
   function end() {
-    settle()
     bar.remove()
-    world.raceCamera = null
-    // The podium stays behind the results panel; anything that restarts clears it.
-    if (!staged) hidePanel()
+    // The podium stays behind the results panel, under its camera; anything that restarts
+    // clears both.
+    if (!staged) {
+      world.raceCamera = null
+      hidePanel()
+    }
     onResults()
   }
   let shown = flow.stage
   function enter() {
     if (flow.stage === shown) return
+    // The podium and the results need the whole field home. Until then frame() runs it on a few
+    // seconds a frame, as the results panel did, so a skip never blocks a frame.
+    if (!settled && (flow.stage === 'podium' || flow.stage === 'results')) return
     shown = flow.stage
     if (shown === 'board') board()
     else if (shown === 'podium') podium()
@@ -123,10 +125,10 @@ export function finale({ run, world, hud, panel, hidePanel, time, trace, onSettl
           settled = run.finish((steps - 0.5) * SUBSTEP)
           if (settled) onSettled()
         }
-      } else if (flow.stage === 'board' && !settled) {
-        settled = run.finish(2)
+      } else if (flow.stage !== 'runout' && !settled) {
+        settled = run.finish(CATCH_UP)
         if (settled) onSettled()
-        const el = document.getElementById('board')
+        const el = shown === 'board' && document.getElementById('board')
         if (el) el.innerHTML = boardTable(boardRows(heat), settled, time)
       }
       enter()

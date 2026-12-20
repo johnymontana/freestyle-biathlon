@@ -1007,6 +1007,8 @@ function finishField(r) {
 }
 function startFinale() {
   show('hud', false)
+  // Replay waits for the results, which show the button again.
+  show('watchReplay', false)
   finish = finale({
     run,
     world,
@@ -1018,6 +1020,7 @@ function startFinale() {
     onSettled: settleCircuit,
     onResults: () => {
       if (!run.settled) finishField(run)
+      if (tape?.duration > 0) show('watchReplay')
       results()
     },
   })
@@ -1595,6 +1598,8 @@ window.addEventListener('keydown', (e) => {
   if ($('setup').open || loading) return
   if (finish?.active && !replay && !e.repeat && finish.key(e.code)) return e.preventDefault()
   if (!$('overlay').hidden && menuKey($('panel'), e.code)) return e.preventDefault()
+  // The finish flow (#186) takes no other keys: the map, pause or a trick would close its board.
+  if (finish?.active && !replay) return
   if (air) {
     if (!paused) pilot.keydown(e)
     else if (!e.repeat && !$('atlas').hidden) {
