@@ -92,7 +92,7 @@ import { clamp, makeCourse, lines } from './geo.js'
 import { loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { loadLines } from './relate/lines.js'
-import { heatRules, heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
+import { heatRules, heatSeed, holdLeft, rivalCount, rulesFor, startHeat } from './rivals/field.js'
 import { fromSetting } from './rivals/director.js'
 import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
@@ -649,9 +649,7 @@ $('course').onclick = async () => {
 // same tick and adds to it rather than replacing it.
 let knock = null
 function notify(msg, fx, kind) {
-  // A heat names a shove or knockdown by kind only; each has its own sound.
-  const cue = fx ?? (kind === 'shove' || kind === 'knockdown' ? kind : null)
-  if (cue) sound.fx(cue, race)
+  if (fx) sound.fx(fx, race)
   if (!msg) return
   if (kind === 'shove' || kind === 'knockdown') knock = { clock, msg }
   else if (kind === 'fall' && knock?.clock === clock) msg = knock.msg + ' · ' + msg
@@ -1005,6 +1003,8 @@ function drawStandings(r, settled) {
 
 // The run's event format (#193) and, in a Time Challenge, its ghost.
 let eventFormat = 'race',
+  // The rules the run races (ADR 0036), which keys its best: '2' in a heat with rivals.
+  eventRules = '1',
   challenge = null
 
 // Place and gaps in a heat, twice a second; hidden alone and in a range. A Time Challenge shows
@@ -1053,6 +1053,8 @@ async function startSki(course, signal) {
     size: fieldSize(options.field, mobile()),
   })
   eventFormat = format
+  // A heat with rivals races rules 2, a run alone rules 1; ?rules=1 keeps a heat on rules 1.
+  const rules = rulesFor(location.search, field)
   challenge = null
   // A heat needs the rival policy and the course's baked lines, small lazy chunks that load
   // before the heat is built. Either failing leaves the player racing alone.
@@ -1073,7 +1075,7 @@ async function startSki(course, signal) {
           ? policy.reason
           : 'no baked lines',
     )
-  // A Quick Run Race keeps startHeat's own rules.
+  // A Quick Run Race keeps startHeat's own heat options.
   const heatSetup = lineup
     ? eventHeat(lineup, par)
     : format === 'race'
@@ -1085,6 +1087,7 @@ async function startSki(course, signal) {
           seed: lineup ? lineup.seed : (e2e?.seed ?? heatSeed()),
           cast: lineup?.rivals,
           notify,
+          rules,
           // Policy v2 under the heat director, at the difficulty setting (#153).
           policy: policy.value.v2,
           difficulty: fromSetting[options.difficulty] ?? 'normal',
@@ -1093,6 +1096,7 @@ async function startSki(course, signal) {
         }),
       )
     : soloRun(new Race(course, notify))
+  eventRules = run.heat?.rules ?? '1'
   // What a heat capture (#68) names besides the heat: the rivals' policy and difficulty, the event
   // format, the circuit difficulty and the penalties the heat was started with.
   if (run.heat)
@@ -1128,7 +1132,7 @@ async function startSki(course, signal) {
   document
     .querySelectorAll('#progress b')
     .forEach((b, i) => (b.style.left = (100 * race.course.ranges[i]) / race.course.length + '%'))
-  set('best', 'Best ' + personalBest(recordFor(race.course, eventFormat)).toLocaleString('en-US'))
+  set('best', 'Best ' + personalBest(recordFor(race.course, eventFormat, eventRules)).toLocaleString('en-US'))
   set('event', '')
   set('notice', '')
   set('count', '3')
@@ -1446,7 +1450,7 @@ function results() {
   resetInput()
   sound.mix('results')
   // A test's piloted run (?e2e) reads the best but never sets one.
-  const prev = personalBest(recordFor(race.course, eventFormat), e2e ? 0 : race.score)
+  const prev = personalBest(recordFor(race.course, eventFormat, eventRules), e2e ? 0 : race.score)
   sound.speak(race.score > prev ? 'best' : 'finish')
   resultsPanel(prev)
 }

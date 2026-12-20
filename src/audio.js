@@ -308,9 +308,6 @@ export class Sound {
     } else if (type === 'boost') {
       this.sample('boost', race.rush ? 0.61 : 0.48, { rate: race.rush ? 0.82 : 1 })
     } else if (type === 'fall') this.sample('land', 0.9, { rate: 0.62 })
-    // A shove that lands, and one that knocks a rider down (#147, rules 2).
-    else if (type === 'shove' || type === 'knockdown')
-      this.sample('cut', type === 'knockdown' ? 0.7 : 0.5, { rate: type === 'knockdown' ? 0.7 : 1.3 })
     else if (type === 'lock') this.sample('lock', 0.45)
     else if (type === 'range') this.sample('cut', 0.6, { rate: 0.77 })
     else if (type === 'shot' || type === 'hit') {

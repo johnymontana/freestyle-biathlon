@@ -208,5 +208,9 @@ export function rivalsFor({ format, lineup = null, tour = false, rivals = 0, siz
 
 // The best score's record for a run (course-identity.js personalBest): a Race keeps the course's
 // own, and each other format a record of its own, so a Show Off without holds sets no Race best.
-export const recordFor = (course, format) =>
-  format === 'race' ? course : { id: course.id + '.' + format, run: NaN }
+// A run under rules other than 1 keeps its own too (ADR 0036): a heat against rivals races rules 2,
+// and its score does not compare with a run alone.
+export function recordFor(course, format, rules = '1') {
+  const base = format === 'race' ? course : { id: course.id + '.' + format, run: NaN }
+  return rules === '1' ? base : { id: base.id + '.rules' + rules, run: NaN }
+}
