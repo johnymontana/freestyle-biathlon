@@ -50,14 +50,20 @@ export const heatRules = { penalties: true }
 // The player and n riders from the cast. The player's race is heat.player.race. policy is
 // rival from src/rivals/policy.js, driving each rival on the course's baked lines; without one
 // the rivals hold still. rules: the rules version (ADR 0036); the game races rules 1 until
-// Race 1 ships.
-export function startHeat(course, n, { seed, notify, cast, rules = '1', policy, lines } = {}) {
+// Race 1 ships. heat: a format's Heat options from src/formats.js (#193), in place of heatRules;
+// its start may be a function of the entries, for a pursuit drawn from par.
+export function startHeat(
+  course,
+  n,
+  { seed, notify, cast, rules = '1', policy, lines, heat = heatRules } = {},
+) {
   const drive = policy ? (p) => policy(p, lines) : undefined
-  return new Heat(
-    course,
-    [{ id: PLAYER, name: 'You', drive: human }, ...castEntries(course, n, seed, { cast, drive })],
-    { seed, notify, rules, ...heatRules },
-  )
+  const entries = [
+    { id: PLAYER, name: 'You', drive: human },
+    ...castEntries(course, n, seed, { cast, drive }),
+  ]
+  const start = typeof heat.start === 'function' ? heat.start(entries) : heat.start
+  return new Heat(course, entries, { seed, notify, rules, ...heat, ...(start && { start }) })
 }
 
 export const rivals = (heat) => heat.riders.filter((r) => r !== heat.player)

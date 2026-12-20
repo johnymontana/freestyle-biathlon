@@ -1,19 +1,23 @@
 // Plays whole circuit events headlessly and reports how many attempts a scripted player takes to
-// medal (#192). Each heat is a real Quick Run heat: the rivals the circuit picks, on the rival
-// policy and the course's baked lines, against a scripted player from scripts/relate/players.mjs.
+// medal (#192). Each heat is built as the game builds it, with startHeat: the rivals the circuit
+// picks, on the rival policy and the course's baked lines, in the event's format (#193), with a
+// scripted player from scripts/relate/players.mjs driving the player's rider.
 //   pnpm circuit:sim -- --circuits 200 [--difficulty normal] [--player average] [--size 6]
-//     [--courses all|tier1|id,id] [--band 1-3] [--json]
+//     [--courses all|tier1|id,id] [--format race|showoff|pursuit|sprint] [--band 1-3] [--json]
+// Without --format each event races its course's circuit format.
 // One circuit is one event, on a course taken in turn from --courses. Exits non-zero when the
 // median number of attempts falls outside --band, the start band from #192.
 import { parseArgs } from 'node:util'
 import { lines, makeCourse } from '../src/geo.js'
-import { Circuit, STAGES, TIERS, advancing } from '../src/circuit.js'
+import { Circuit, STAGES, TIERS, advancing, eventHeat } from '../src/circuit.js'
 import { Profile } from '../src/profile.js'
 import { rival } from '../src/rivals/policy.js'
-import { castEntries, heatRules } from '../src/rivals/field.js'
+import { startHeat } from '../src/rivals/field.js'
+import { formatsFor } from '../src/formats.js'
+import { SUBSTEP } from '../src/race.js'
 import { results } from '../src/rivals/standings.js'
 import { randomFrom } from '../src/botany.js'
-import { grid, linesFor, runHeat } from './relate/heat-runner.mjs'
+import { LIMIT, grid, linesFor } from './relate/heat-runner.mjs'
 import { player } from './relate/players.mjs'
 
 const { values } = parseArgs({
@@ -26,6 +30,7 @@ const { values } = parseArgs({
     courses: { type: 'string', default: 'all' },
     band: { type: 'string', default: '1-3' },
     seed: { type: 'string', default: '1' },
+    format: { type: 'string' },
     json: { type: 'boolean', default: false },
   },
 })
@@ -40,18 +45,21 @@ const courses = new Map(ids.map((id) => [id, makeCourse(grid, id)]))
 const baked = new Map(ids.map((id) => [id, linesFor(courses.get(id))]))
 for (const [id, b] of baked) if (!b) throw new Error(`${id} has no baked lines: run pnpm relate:bake`)
 
-// One heat as the game races it: the player in the centre, the picked rivals in their lanes.
+// One heat as the game races it, with the scripted player at the player's place.
 function race(lineup) {
   const course = courses.get(lineup.course)
-  const entries = [
-    { id: 'player', name: 'You', drive: player(values.player) },
-    ...castEntries(course, lineup.rivals.length, lineup.seed, {
-      cast: lineup.rivals,
-      drive: (p) => rival(p, baked.get(lineup.course)),
-    }),
-  ]
-  const { heat } = runHeat(course, entries, { seed: lineup.seed, ...heatRules })
-  const rows = results(heat).map((r) => ({ ...r, player: r.id === 'player' }))
+  const lines = baked.get(lineup.course)
+  const heat = startHeat(course, lineup.rivals.length, {
+    seed: lineup.seed,
+    cast: lineup.rivals,
+    policy: rival,
+    lines,
+    heat: eventHeat(lineup, lines.par),
+  })
+  heat.player.drive = player(values.player)
+  const none = new Set()
+  while (!heat.done && heat.clock < LIMIT) heat.update(SUBSTEP, none, 0)
+  const rows = results(heat)
   const place = rows.find((r) => r.player).place
   const stage = (stages[lineup.stage] ??= { heats: 0, through: 0 })
   stage.heats++
@@ -76,6 +84,7 @@ const newSeed = () => Math.floor(random() * 2 ** 32)
 const attempts = []
 const medals = { gold: 0, silver: 0, bronze: 0 }
 const byCourse = {}
+const byFormat = {}
 const start = performance.now()
 for (let i = 0; i < n; i++) {
   const id = ids[i % ids.length]
@@ -87,11 +96,16 @@ for (let i = 0; i < n; i++) {
     },
   )
   circuit.isOpen = () => true
-  const outcome = circuit.play(id, race, { difficulty: values.difficulty, size: Number(values.size) })
+  const outcome = circuit.play(id, race, {
+    difficulty: values.difficulty,
+    size: Number(values.size),
+    ...(values.format && { format: values.format }),
+  })
   const tries = outcome ? outcome.attempts : Infinity
   attempts.push(tries)
   if (outcome) medals[outcome.medal]++
   ;(byCourse[id] ??= []).push(tries)
+  ;(byFormat[values.format ?? formatsFor(id)[0]] ??= []).push(tries)
 }
 const median = (xs) => {
   const s = xs.toSorted((a, b) => a - b)
@@ -113,6 +127,7 @@ const report = {
     stages.map((s, i) => [STAGES[i].id, { heats: s.heats, through: +(s.through / s.heats).toFixed(2) }]),
   ),
   courses: Object.fromEntries(Object.entries(byCourse).map(([id, xs]) => [id, median(xs)])),
+  formats: Object.fromEntries(Object.entries(byFormat).map(([id, xs]) => [id, median(xs)])),
   band: [lo, hi],
   seconds: Math.round((performance.now() - start) / 100) / 10,
 }
@@ -125,6 +140,7 @@ else {
   console.log('medals', medals)
   console.log('share through by stage', report.stages)
   console.log('median attempts by course', report.courses)
+  console.log('median attempts by format', report.formats)
   console.log(`${report.seconds} s`)
 }
 if (!pass) process.exitCode = 1

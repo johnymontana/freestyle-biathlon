@@ -8,6 +8,7 @@ import { castEntries, heatRules } from '../../src/rivals/field.js'
 import { TRAITS } from '../../src/rivals/personas.js'
 import { LINES_FORMAT } from '../../src/relate/lines.js'
 import { randomFrom } from '../../src/botany.js'
+import { formatOf } from '../../src/formats.js'
 import { qualityObserver } from './race-quality.mjs'
 import { player } from './players.mjs'
 
@@ -67,13 +68,14 @@ export const entriesFromPersonas = (personas) =>
 // Steps a heat until everyone finishes, calling each(heat) after every update; returns the heat
 // and its update count. A heat still running after `limit` race seconds throws, so no caller
 // records an unfinished heat.
-// penalties: hold misses under rules 1 too, as a Quick Run heat does (heatRules).
+// penalties: hold misses under rules 1 too, as a Quick Run heat does (heatRules). format: the
+// Heat's win rule, 'race' or 'showoff' (#193).
 export function runHeat(
   course,
   entries,
-  { seed, rules = '1', start, penalties = null, each = () => {}, limit = LIMIT },
+  { seed, rules = '1', start, penalties = null, format = 'race', each = () => {}, limit = LIMIT },
 ) {
-  const heat = new Heat(course, entries, { seed, rules, start, penalties })
+  const heat = new Heat(course, entries, { seed, rules, start, penalties, format })
   let updates = 0
   for (; heat.clock < limit && !heat.done; updates++) {
     heat.update(dt, new Set(), 0)
@@ -138,15 +140,34 @@ export function fieldFor(run, seed, riders) {
 
 // Runs one heat of the seeded field and returns it as a heats-file record with its race-quality
 // measures. level puts a scripted player (scripts/relate/players.mjs) in place of rider r1.
+// format: an event format of #193 (src/formats.js), which sets the start, the win rule and the
+// miss rule in place of start; a Time Challenge races one rider. Without it the heat is a Race.
 export function simulate(
   course,
-  { seed, riders, level = null, rules = '1', start = 'mass', pursuit = 'heat', policy = 'baseline' },
+  {
+    seed,
+    riders,
+    level = null,
+    rules = '1',
+    start = 'mass',
+    pursuit = 'heat',
+    policy = 'baseline',
+    format = null,
+  },
 ) {
   if (!POLICIES.includes(policy)) throw new Error(`unknown policy ${policy}; expected one of ${POLICIES}`)
   const baked = policy === 'rival' && linesFor(course)
   if (policy === 'rival' && !baked) throw new Error(`${course.id} has no baked lines for the rival policy`)
   // The rival field races as a Quick Run heat does, with its lanes and miss holds.
-  const options = policy === 'rival' ? heatRules : {}
+  const event = format && formatOf(format)
+  const options = {
+    ...(policy === 'rival' ? heatRules : {}),
+    ...(event && { format: event.heat, penalties: event.misses }),
+  }
+  if (event) {
+    start = event.start
+    if (event.solo) riders = 1
+  }
   const make = () => {
     const entries =
       policy === 'rival'
@@ -182,6 +203,7 @@ export function simulate(
     seed,
     rules,
     start,
+    ...(format && { format }),
     // Baseline records keep their old shape, so golden heats and existing files are unchanged.
     ...(policy !== 'baseline' && { policy }),
     quality: Object.fromEntries(Object.entries(quality).filter(([k]) => k !== 'riders')),

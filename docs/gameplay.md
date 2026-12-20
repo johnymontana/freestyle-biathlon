@@ -339,6 +339,7 @@ The time bonus is 45 points per second saved against the course length in metres
 
 Choose **Circuit** on the title screen to race for medals. Each course is an event of three heats: a quarter-final, a semi-final and a final. Finish in the top half of a heat to go through. The final's top three win gold, silver and bronze. If you miss out, race the same heat again: a retry is free.
 
+- Each event has a format, shown on the course button: Race, Show Off, Pursuit or Sprint (see [Event formats](#event-formats)). In a Pursuit after the quarter-final, riders start on half their gaps from the heat before, so a fast qualifier keeps part of the lead.
 - Courses sit in four tiers: Foothills, Valleys, Ridges and Summits. Win a medal in two of three events of a tier to open the next, or three of four.
 - Between heats the line-up shows who came through with you and who is new.
 - **Game settings → Difficulty** and **Field size** set the next event. Automatic races six riders, or four on a phone.
@@ -354,6 +355,21 @@ Add `?rivals=3` to the address to race up to seven AI riders on a Quick Run, for
 - First across the line wins. Each missed target holds you for 1.5 seconds at the range exit, and the same goes for every rival.
 - The results open with the finishing table. Its race time runs from the Go and includes the range stops and holds, so it is longer than your run time below. It also shows each rider's holds, score and gap to the winner. Riders still on the course finish in the background. Anyone not home 120 seconds after you shows as DNF.
 - Scores, personal bests and the tour work as they do on a solo run.
+
+### Event formats
+
+Every course hosts five formats. **Game settings → Quick Run event** picks one for Quick Run, and `?format=` does the same in a link, for example `?run=13&format=sprint`. A Race on Quick Run stays alone unless you add `?rivals=N`. The other formats bring a field the size of **Field size**, or `?rivals=N` riders.
+
+| Format         | Start                                                           | Winner                             | Missed target           |
+| -------------- | --------------------------------------------------------------- | ---------------------------------- | ----------------------- |
+| Race           | Everyone together                                               | First across the line              | 1.5 s hold              |
+| Show Off       | Everyone together                                               | Highest score among finishers      | Scores nothing, no hold |
+| Pursuit        | Staggered so the field should meet at the finish, slowest first | First across the line              | 1.5 s hold              |
+| Sprint         | One rider every 15 seconds                                      | Fastest own time, ties by score    | 1.5 s hold              |
+| Time Challenge | Alone, against a ghost of your best or the par time             | Gold, silver or bronze against par | 1.5 s hold              |
+
+- In a Show Off, the finishing table gives each gap in points.
+- In a Time Challenge, the HUD box shows **Par** or **Best** and how far you are ahead (−) or behind (+) at the last 50 m mark. Gold needs the expert par time, bronze the field par. A faster finish becomes the course's new ghost on this device.
 
 ## Explore the terrain
 

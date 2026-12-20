@@ -9,6 +9,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { lines, makeCourse } from '../../src/geo.js'
+import { formatOf } from '../../src/formats.js'
 import { RULES } from '../../src/race.js'
 import {
   baselineField,
@@ -30,10 +31,16 @@ export const fields = [...riderStats, 'time']
 
 const seed = 2026
 
-function summarise(course, rules, type = 'mass') {
-  const make = () => entriesFromPersonas(baselineField)
-  const start = startFor(type, course, make, { seed, rules })
-  const { heat } = runHeat(course, make(), { seed, rules, start })
+// A course's heat in one event format (#193): its start, win rule and miss rule. Race is the
+// format every golden heat has always raced, with the ruleset's own miss rule. Time Challenge
+// races the field's first rider alone.
+function summarise(course, rules, id = 'race') {
+  const f = formatOf(id)
+  const field = f.solo ? baselineField.slice(0, 1) : baselineField
+  const make = () => entriesFromPersonas(field)
+  const start = startFor(f.start, course, make, { seed, rules })
+  const options = id === 'race' ? {} : { format: f.heat, penalties: f.misses }
+  const { heat } = runHeat(course, make(), { seed, rules, start, ...options })
   // Events are counted by sound cue, as the fixture always has been; heat events such as
   // overtakes have no cue and count under their kind.
   const kinds = {}
@@ -51,11 +58,17 @@ function summarise(course, rules, type = 'mass') {
   }
 }
 
-// The summaries keyed by course id, as plain JSON data. Rules 2 adds one pursuit heat (#144),
-// keyed logan-pass-pursuit.
+// The event formats with a golden heat of their own on Logan Pass, keyed logan-pass-<format>.
+// Every course's own heat is a Race. Rules 1 stays as it was.
+export const formatHeats = ['pursuit', 'showoff', 'sprint', 'time']
+
+// The summaries keyed by course id, as plain JSON data. Rules 2 adds one Logan Pass heat in each
+// other event format: the pursuit (#144) and the formats of #193.
 export function goldenHeats(rules = '1') {
   const heats = Object.fromEntries(lines.map((l) => [l.id, summarise(makeCourse(grid, l.id), rules)]))
-  if (rules !== '1') heats['logan-pass-pursuit'] = summarise(makeCourse(grid, 'logan-pass'), rules, 'pursuit')
+  if (rules !== '1')
+    for (const id of formatHeats)
+      heats[`logan-pass-${id}`] = summarise(makeCourse(grid, 'logan-pass'), rules, id)
   return JSON.parse(JSON.stringify(heats))
 }
 

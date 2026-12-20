@@ -1,13 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { differences, goldenHeats, goldenRules, regenerate, savedHeats } from '../scripts/relate/golden.mjs'
+import {
+  differences,
+  formatHeats,
+  goldenHeats,
+  goldenRules,
+  regenerate,
+  savedHeats,
+} from '../scripts/relate/golden.mjs'
 import { entriesFromPersonas, LIMIT, runHeat } from '../scripts/relate/heat-runner.mjs'
 import { lines, makeCourse } from '../src/geo.js'
 import { grid } from './grid.js'
 
-// Rules 2 adds a pursuit heat on Logan Pass (#144).
+// Rules 2 adds a Logan Pass heat in each other event format: the pursuit (#144) and #193's.
 const expected = (rules) =>
-  [...lines.map((l) => l.id), ...(rules === '1' ? [] : ['logan-pass-pursuit'])].sort()
+  [...lines.map((l) => l.id), ...(rules === '1' ? [] : formatHeats.map((f) => `logan-pass-${f}`))].sort()
 
 for (const rules of goldenRules)
   test(`golden heats under rules ${rules} match the saved summary for every course`, () => {

@@ -95,7 +95,15 @@ import { loadLines } from './relate/lines.js'
 import { heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
 import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
-import { Circuit, difficultyOf, fieldSize } from './circuit.js'
+import { Circuit, difficultyOf, eventHeat, fieldSize } from './circuit.js'
+import {
+  TimeChallenge,
+  challengeHtml,
+  formatFromSearch,
+  heatOptions,
+  recordFor,
+  rivalsFor,
+} from './formats.js'
 import { circuitBoard, lineupCard, outcomeText } from './circuit-view.js'
 import { SessionLog, playtestCode } from './telemetry.js'
 
@@ -902,10 +910,21 @@ function drawStandings(r, settled) {
   if (el) el.innerHTML = standingsTable(r.results(), settled, time)
 }
 
-// Place and gaps in a heat, twice a second; hidden alone and in a range.
+// The run's event format (#193) and, in a Time Challenge, its ghost.
+let eventFormat = 'race',
+  challenge = null
+
+// Place and gaps in a heat, twice a second; hidden alone and in a range. A Time Challenge shows
+// the gap to its ghost at the last 50 m mark instead.
 function drawPlace(r, range) {
   const on = !!run.heat && !range && r.phase !== 'count'
   show('place', on)
+  if (on && challenge) {
+    set('placeNum', challenge.label)
+    set('gapAhead', challenge.gapText(run.heat.player))
+    set('gapBehind', '')
+    return
+  }
   const now = on && run.place(clock, r.elapsed)
   if (!now) return
   set('placeNum', now.place + ' / ' + now.of)
@@ -927,15 +946,31 @@ function newSceneStart() {
 async function startSki(course, signal) {
   // The heli-ski tour runs alone until the career milestone. A circuit heat races its line-up.
   const lineup = !tour.active && circuitHeat?.course === course.id ? circuitHeat : null
-  const field = tour.active ? 0 : lineup ? lineup.rivals.length : rivalCount(location.search)
+  // The event format (#193): a circuit heat's own, else Quick Run's from ?format= or the settings.
+  // A Race keeps Quick Run as it was, alone unless ?rivals=N; the other formats bring a field.
+  const format = tour.active
+    ? 'race'
+    : (lineup?.format ?? formatFromSearch(location.search) ?? options.format)
+  const solo = format === 'time'
+  const field = rivalsFor({
+    format,
+    lineup,
+    tour: tour.active,
+    rivals: rivalCount(location.search),
+    size: fieldSize(options.field, mobile()),
+  })
+  eventFormat = format
+  challenge = null
   // A heat needs the rival policy and the course's baked lines, small lazy chunks that load
   // before the heat is built. Either failing leaves the player racing alone.
-  const [lines, policy] = field
-    ? await Promise.allSettled([loadLines(course), import('./rivals/policy.js')])
-    : []
+  const [lines, policy] =
+    field || solo ? await Promise.allSettled([loadLines(course), import('./rivals/policy.js')]) : []
   signal.throwIfAborted()
   const ready = lines?.status === 'fulfilled' && lines.value && policy.status === 'fulfilled'
-  if (field && !ready)
+  const par = ready ? lines.value.par : null
+  // A Time Challenge races the player's best on this course, or the par time until there is one.
+  if (solo && par) challenge = new TimeChallenge(par, localStorage, course.id)
+  if ((field || solo) && !ready)
     console.warn(
       'Racing without rivals on %s:',
       course.id,
@@ -953,6 +988,12 @@ async function startSki(course, signal) {
           notify,
           policy: policy.value.rival,
           lines: lines.value,
+          // A Quick Run Race keeps startHeat's own rules.
+          heat: lineup
+            ? eventHeat(lineup, par)
+            : format === 'race'
+              ? undefined
+              : heatOptions(format, { par }),
         }),
       )
     : soloRun(new Race(course, notify))
@@ -978,7 +1019,7 @@ async function startSki(course, signal) {
   document
     .querySelectorAll('#progress b')
     .forEach((b, i) => (b.style.left = (100 * race.course.ranges[i]) / race.course.length + '%'))
-  set('best', 'Best ' + personalBest(race.course).toLocaleString('en-US'))
+  set('best', 'Best ' + personalBest(recordFor(race.course, eventFormat)).toLocaleString('en-US'))
   set('event', '')
   set('notice', '')
   set('count', '3')
@@ -1262,7 +1303,7 @@ function results() {
   paused = true
   resetInput()
   sound.mix('results')
-  const prev = personalBest(race.course, race.score)
+  const prev = personalBest(recordFor(race.course, eventFormat), race.score)
   sound.speak(race.score > prev ? 'best' : 'finish')
   resultsPanel(prev)
 }
@@ -1302,9 +1343,13 @@ function resultsPanel(prev) {
   panel(
     race.course.name + ' · ' + race.course.km + ' km',
     complete ? 'Tour complete' : race.score > prev ? 'New best!' : 'Run complete',
-    (run.heat
-      ? '<div class="standings" id="standings">' + standingsTable(run.results(), run.settled, time) + '</div>'
-      : '') +
+    (challenge && run.heat
+      ? challengeHtml(challenge.finish(run.heat.player), time)
+      : run.heat
+        ? '<div class="standings" id="standings">' +
+          standingsTable(run.results(), run.settled, time) +
+          '</div>'
+        : '') +
       '<div class="result">' +
       items.map(([label, n]) => '<div><small>' + label + '</small><b>' + n + '</b></div>').join('') +
       '</div>' +

@@ -1,5 +1,6 @@
 import { STAGES, advancing } from './circuit.js'
 import { ordinal } from './rivals/standings.js'
+import { formatOf, formatsFor } from './formats.js'
 
 // The circuit's menu panels as HTML (#192): the ladder of tiers and events, and the card shown
 // between heats with who went through and the next line-up. No state and no listeners: main.js
@@ -21,6 +22,8 @@ export function circuitBoard(circuit, names) {
       const events = tier.events
         .map(({ id, medal }) => {
           const current = event?.course === id
+          // Each event's format (#193): the event's own once begun, else the course's circuit format.
+          const format = formatOf(current ? event.format : formatsFor(id)[0]).name
           return (
             '<button class="event' +
             (medal ? ' ' + medal : '') +
@@ -32,6 +35,8 @@ export function circuitBoard(circuit, names) {
             escape(names[id] ?? id) +
             '</b><small>' +
             (current ? STAGES[event.stage].name : medal ? MEDAL[medal] : tier.open ? 'Open' : 'Locked') +
+            ' · ' +
+            format +
             '</small></button>'
           )
         })
@@ -97,6 +102,8 @@ export function lineupCard(lineup, outcome) {
   return (
     (outcome ? '<p class="outcome">' + outcomeText(outcome) + '</p>' : '') +
     '<div class="standings lineup"><table><thead><tr><th>' +
+    formatOf(lineup.format).name +
+    ' · ' +
     lineup.stageName +
     ' line-up</th><th>' +
     (lineup.retry ? 'Retry · free' : '') +

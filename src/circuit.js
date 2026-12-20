@@ -1,6 +1,7 @@
 import { randomFrom } from './botany.js'
 import { lines } from './geo.js'
 import { cast } from './rivals/personas.js'
+import { formatOf, formatsFor, heatOptions, isFormat } from './formats.js'
 
 // Circuit mode (#192): a ladder of events across the 13 courses, kept in the player profile
 // (ADR 0034). No DOM, three or audio. Every record is keyed by the permanent course `id` and
@@ -58,6 +59,23 @@ const AVOID = 0.8
 // The game settings' difficulty (#189) as a circuit difficulty.
 const SETTING = { relaxed: 'easy', standard: 'normal', expert: 'hard' }
 export const difficultyOf = (setting) => SETTING[setting] ?? (setting in DIFFICULTIES ? setting : 'normal')
+
+// A circuit pursuit starts on half the gaps of ADR 0036's, so a rider who qualified fast keeps
+// some of the lead, and its first heat expects the player at the difficulty's skill. With full
+// gaps the start undid the field picking: 200 simulated circuits at Normal took a median of 5
+// attempts to medal in a pursuit, against 2 in a race (#193). Start values, tuned with
+// pnpm circuit:sim.
+export const PURSUIT_GAPS = 0.5
+
+// The Heat options for a circuit line-up's heat, given its course's baked par (#41, #193).
+export function eventHeat(lineup, par) {
+  return heatOptions(lineup.format, {
+    par,
+    previous: lineup.times,
+    playerSkill: (DIFFICULTIES[lineup.difficulty] ?? DIFFICULTIES.normal).skill,
+    gaps: PURSUIT_GAPS,
+  })
+}
 
 // Riders a field holds, the player included: the settings' field size, or six on desktop and
 // tablet and four on phones (roadmap decision 4).
@@ -155,6 +173,9 @@ export function readEvent(doc, { courses = lines, pool = cast } = {}) {
   const riders = new Set(pool.map((p) => p.id))
   const ids = (v) => Array.isArray(v) && v.every((id) => riders.has(id)) && new Set(v).size === v.length
   if (!courses.some((c) => c.id === e.course) || tierOf(e.course) < 0) return null
+  // Events stored before #193 carry no format and were Races.
+  const format = e.format ?? 'race'
+  if (!isFormat(format) || formatOf(format).solo) return null
   if (!Number.isInteger(e.stage) || e.stage < 0 || e.stage >= STAGES.length) return null
   if (!(e.difficulty in DIFFICULTIES) || !uint(e.seed) || !ids(e.field) || !e.field.length) return null
   if (!Number.isInteger(e.size) || e.size !== e.field.length + 1) return null
@@ -162,6 +183,7 @@ export function readEvent(doc, { courses = lines, pool = cast } = {}) {
   const last = isObject(e.last) ? e.last : null
   return {
     course: e.course,
+    format,
     stage: e.stage,
     difficulty: e.difficulty,
     seed: e.seed,
@@ -170,9 +192,19 @@ export function readEvent(doc, { courses = lines, pool = cast } = {}) {
     field: [...e.field],
     out: [...(e.out ?? [])],
     attempts: e.attempts,
+    times: readTimes(e.times, riders),
     advanced: Array.isArray(e.advanced) ? e.advanced.filter((id) => id === 'player' || riders.has(id)) : null,
     last: last && readLast(last, riders),
   }
+}
+
+// The qualifying heat's times by rider id, the player as 'player', or null.
+function readTimes(times, riders) {
+  if (!isObject(times)) return null
+  const out = {}
+  for (const [id, t] of Object.entries(times))
+    if ((id === 'player' || riders.has(id)) && Number.isFinite(t) && t > 0) out[id] = t
+  return out
 }
 
 function readLast(last, riders) {
@@ -222,13 +254,19 @@ export class Circuit {
 
   // Starts an event on a course at its quarter-final, replacing any event in progress.
   // size: riders in each heat, the player included. spread: see pickField.
-  begin(courseId, { difficulty = 'normal', size = 6, spread = Infinity } = {}) {
+  // format: one of the course's formats (src/formats.js) for a field, by default its first.
+  begin(
+    courseId,
+    { difficulty = 'normal', size = 6, spread = Infinity, format = formatsFor(courseId)[0] } = {},
+  ) {
+    if (!isFormat(format) || formatOf(format).solo) throw new Error(`${format} is not a circuit format`)
     if (!this.isOpen(courseId)) throw new Error(`course ${courseId} is not open in the circuit`)
     const seed = this.newSeed() >>> 0
     const rivals = Math.max(1, Math.min(size, this.pool.length + 1) - 1)
     const field = pickField({ pool: this.pool, rivals, difficulty, spread, seed, stage: 0 })
     this.event = {
       course: courseId,
+      format,
       stage: 0,
       difficulty: difficultyOf(difficulty),
       seed,
@@ -237,6 +275,7 @@ export class Circuit {
       field: field.map((p) => p.id),
       out: [],
       attempts: 1,
+      times: null,
       advanced: null,
       last: null,
     }
@@ -253,6 +292,11 @@ export class Circuit {
     const through = event.advanced ?? []
     return {
       course: event.course,
+      format: event.format,
+      difficulty: event.difficulty,
+      // For a pursuit, the times of the heat the player qualified from: riders start on its gaps,
+      // and anyone new on par (#193).
+      times: event.format === 'pursuit' && event.stage > 0 ? event.times : null,
       stage: event.stage,
       stageName: STAGES[event.stage].name,
       final: event.stage === STAGES.length - 1,
@@ -297,6 +341,11 @@ export class Circuit {
       this.event = null
     } else {
       event.advanced = places.slice(0, advancing(places.length))
+      event.times = Object.fromEntries(
+        rows
+          .filter((r) => Number.isFinite(r.time))
+          .map((r) => [r.player ? 'player' : r.id, Math.round(r.time * 100) / 100]),
+      )
       const keep = event.advanced.filter((id) => id !== 'player')
       event.out = [
         ...new Set([...event.out, ...places.filter((id) => id !== 'player' && !keep.includes(id))]),
