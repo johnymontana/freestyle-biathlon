@@ -341,10 +341,15 @@ test('withDb frees the handle and keeps the first error', () => {
   const db = new TrappedDb()
   assert.throws(() => withDb(db, (d) => d.execute()), /first: the step failed/)
   assert.equal(db.freed, 1)
+  let freed = 0
   const real = new RelateDb()
+  const spy = { execute: (...a) => real.execute(...a), free: () => (freed++, real.free()) }
   assert.equal(
-    withDb(real, (d) => rows(d, q('RETURN 2 AS n'))[0].n),
+    withDb(spy, (d) => rows(d, q('RETURN 2 AS n'))[0].n),
     2,
   )
-  assert.throws(() => real.free())
+  assert.equal(freed, 1)
+  const other = { free: () => freed++ }
+  assert.throws(() => withDb(other, async () => 1), /synchronous fn/)
+  assert.equal(freed, 2)
 })

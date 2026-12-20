@@ -35,6 +35,8 @@ export function withDb(db, fn) {
     throw error
   }
   db.free()
+  if (typeof out?.then === 'function')
+    throw new Error('withDb takes a synchronous fn: the handle is already freed')
   return out
 }
 

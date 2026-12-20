@@ -19,6 +19,12 @@ export const runKey = (h, rider) => `${heatKey(h)}/${rider}`
 // splits go in batches through heats.loadEvents or not at all, never in this one parameter:
 // relate's wasm build needs 30 to 60 times a parameter's JSON size to decode it (relatedb/relate#2209),
 // and the events of the 1,200-heat quality gate run come to about 200 MB.
+const RIDER_FIELDS = [
+  ...['id', 'name', 'place', 'player', 'within30', 'time', 'score'],
+  ...['skill', 'risk', 'aggression', 'accuracy', 'flair'],
+  ...['gates', 'hits', 'bulls', 'tricks', 'stomps', 'woods', 'gems', 'passes', 'treeHits'],
+]
+const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]))
 export const heatRow = (h) => ({
   key: heatKey(h),
   course: h.course,
@@ -29,7 +35,7 @@ export const heatRow = (h) => ({
   start: h.start,
   player: playerLevel(h),
   quality: h.quality,
-  riders: h.riders.map((r) => ({ ...r, key: runKey(h, r.id) })),
+  riders: h.riders.map((r) => ({ key: runKey(h, r.id), ...pick(r, RIDER_FIELDS) })),
 })
 
 // `engine` is what loadEngine() resolves to; `data` is the parsed heats file. Each event gets

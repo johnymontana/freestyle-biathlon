@@ -76,8 +76,8 @@ function* simulatedCourses() {
 }
 
 // A heats file split by course. Both statements group by course, so the rows are the same
-// as from one store. A store per course keeps peak memory to one course's heats, which lets
-// --courses all run as easily as the three gate courses.
+// as from one store. A store per course keeps the store's memory to one course's heats, so a
+// heats file covering every course loads as easily as one covering the gate courses.
 function* fileCourses(data) {
   for (const heats of Map.groupBy(data.heats, (h) => h.course).values()) yield { ...data, heats }
 }
