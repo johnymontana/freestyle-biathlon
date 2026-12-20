@@ -1,4 +1,5 @@
 import { Announcer, snowMix } from './radio.js'
+import { audible, uiLevels } from './audio/ui.js'
 import cold from './assets/audio/cold-snap.mp3?url'
 import lift from './assets/audio/lift-off.mp3?url'
 import night from './assets/audio/night-line.mp3?url'
@@ -105,6 +106,7 @@ export class Sound {
       this[key] = await this.ctx.decodeAudioData(await response.arrayBuffer())
       if (key === 'slope') {
         if (this.field) this.field.buffer = this.slope
+        if (this.venue) this.venue.buffer = this.slope
         for (const name of ['wind', 'snow', 'edge', 'powder']) {
           this.loops[name] = this.sample(name, 0, { loop: true })
         }
@@ -197,8 +199,9 @@ export class Sound {
       this.fade(this.duck.gain, 1, 0.13)
     }
   }
-  begin() {
+  begin(course = null) {
     if (!this.ctx) return
+    this.course = course
     this.stopVoice()
     this.announcer.reset()
     this.field?.reset()
@@ -207,6 +210,7 @@ export class Sound {
     this.bigAir = null
     this.mix('count')
     this.raceMusic()
+    this.stage(course)
     const started = this.ctx.currentTime
     this.ready.then(() => {
       if (this.mode === 'count' && this.ctx.currentTime - started < 0.85) this.speak('start')
@@ -235,7 +239,10 @@ export class Sound {
     if (!this.ctx) return
     if (this.mode !== mode && ['pause', 'menu', 'mixer', 'flight'].includes(mode)) this.stopVoice()
     // The field's update stops with the race loop, so its ski loops are faded here.
-    if (this.mode !== mode && !fieldModes.has(mode) && mode !== 'replay') this.field?.hush()
+    if (this.mode !== mode && !fieldModes.has(mode) && mode !== 'replay') {
+      this.field?.hush()
+      this.venue?.hush()
+    }
     this.mode = mode
     this.race?.update(mode, race)
     const now = this.ctx.currentTime
@@ -261,7 +268,9 @@ export class Sound {
     if (this.muted || !race || mode === 'replay') return
     if (mode === 'count' && this.count !== Math.ceil(race.count)) {
       this.count = Math.ceil(race.count)
-      this.chime('tick')
+      // Three beeps, then the horn and the gate on Go (#183).
+      if (this.slope) this.sample('beep', 0.5)
+      else this.chime('tick')
     }
     if (range && race.steady && now > this.pulse) {
       this.sample('pulse', 0.41)
@@ -299,6 +308,33 @@ export class Sound {
     }
     if (this.mode === 'count' || this.mode === 'ski') this.race.begin()
   }
+  // The crowd at the venue points (#183), a chunk loaded with the first race.
+  async stage(course) {
+    if (!course) return
+    if (!this.venue) {
+      try {
+        const { Venue } = await import('./audio/venue.js')
+        this.venue ??= new Venue(this.ctx, this.bus.effects, effects)
+      } catch (error) {
+        console.warn('Racing without the crowd', error)
+        return
+      }
+    }
+    this.venue.buffer = this.slope ?? null
+    if (this.course === course) this.venue.setCourse(course)
+  }
+  // Interface sounds (#183): move, select, back and flip, unplaced, on the effects bus. Silent
+  // until the first gesture has started the audio clock.
+  ui(name) {
+    if (!audible(this.ctx) || !this.slope || this.muted) return
+    this.sample(name, uiLevels[name] ?? 0.4)
+  }
+  // The podium sting when a heat's results settle, and a medal bell for the top three.
+  podium(place, field) {
+    if (!this.ctx || !this.slope || this.muted || field < 2) return
+    this.sample('podium', 0.5)
+    if (place <= 3) this.sample('medal', 0.55, { delay: 0.7, rate: [1, 0.89, 0.79][place - 1] })
+  }
   // The player's place in a heat, while the HUD shows it.
   standing(place, of) {
     this.race?.standing(place, of)
@@ -320,17 +356,20 @@ export class Sound {
   // Another rider's heat event, heard from where it happened (#178). The player's own events
   // come through fx(), unplaced, so a solo run sounds as it did.
   other(course, event) {
-    if (!this.field || this.muted || !fieldModes.has(this.mode)) return
-    this.field.play(course, event)
+    if (this.muted || !fieldModes.has(this.mode)) return
+    this.venue?.event(event.kind, event.d)
+    this.field?.play(course, event)
   }
   // Once a drawn frame: the camera is the listener, states the other riders' races in rider order.
   hearField(camera, course, states, self) {
+    this.venue?.update(camera, !this.muted && fieldModes.has(this.mode))
     if (!this.field || !states) return
     this.field.listen(camera)
     this.field.update(course, states, !this.muted && fieldModes.has(this.mode), self)
   }
   // Replay: the same emitters, from the tape's rival states and the events recorded beside it.
   replayField(camera, course, states, self, events, position, playing) {
+    this.venue?.update(camera, !this.muted && playing)
     if (!this.field || !states) return
     this.field.listen(camera)
     this.field.update(course, states, !this.muted && playing, self)
@@ -353,7 +392,11 @@ export class Sound {
   }
   fx(type, race) {
     if (!this.ctx || this.muted) return
-    this.chime(type)
+    if (type === 'go' && this.slope) {
+      this.sample('horn', 0.42)
+      this.sample('clack', 0.5, { delay: 0.04 })
+    } else this.chime(type)
+    if (type === 'go' || type === 'range' || type === 'finish') this.venue?.event(type, race.d)
     if (type === 'jump') {
       this.sample('pop', race.air.ramp ? 0.66 : 0.45, { rate: race.air.preload ? 0.84 : 1.09 })
     } else if (type === 'trick') {

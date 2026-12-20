@@ -151,4 +151,64 @@ hit("rifle", far, .7)
 t = time(.7)
 hit("ring", .4*sum(sin(2*pi*f*t)*exp(-t*d) for f, d in [(745, 11), (1561, 8), (2410, 17)]) +
     .3*noise(t, 1200, 4800)*exp(-80*t), .6)
+# Venue, crowd and interface sounds (#183). The crowd loop and swell play from venue points
+# through the emitters; the start, finish and menu sounds are unplaced.
+def chatter(t, voices=26):
+    # Many voices: band noise with a formant that wanders, each swelling in and out.
+    x = np.zeros(len(t))
+    for v in range(voices):
+        f = rng.uniform(260, 900)
+        x += noise(t, f*.8, f*1.7)*rough(t, rng.uniform(1.5, 4))**2
+    return x / rms(x)
+
+
+def claps(t, rate):
+    x = np.zeros(len(t))
+    at = rng.integers(len(x) - 2000, size=int(rate*t[-1]))
+    for a in at:
+        x[a:a+1500] += rng.normal(size=1500)*exp(-np.arange(1500)/150)
+    return band(x, 900, 6500, SR)
+
+
+def cowbell(t, at, pitch):
+    v = np.maximum(0, t-at)
+    return (t > at)*(sin(2*pi*pitch*v) + .6*sin(2*pi*pitch*1.48*v))*exp(-v*9)
+
+
+bed("crowd", lambda t: chatter(t) + .25*claps(t, 7)/rms(claps(t, 7)) + .4*noise(t, 90, 400)*rough(t, .8), 4.45)
+t = time(2.6)
+swell = np.minimum(1, t/.5)*exp(-np.maximum(0, t-.9)/.7)
+cheer = chatter(t, 34)*(.4 + swell) + .8*claps(t, 60)/rms(claps(t, 60))*swell
+cheer += sum(.5*cowbell(t, at, p) for at, p in [(.3, 562), (.42, 588), (.71, 562), (.95, 611), (1.2, 575)])
+hit("cheer", cheer/rms(cheer)*.35, .8)
+
+# The start: a beep for each of three, a horn for go and the gate.
+t = time(.28)
+hit("beep", (sin(2*pi*1046*t) + .25*sin(2*pi*2093*t))*np.minimum(1, t*400)*exp(-t*3)*(t < .22) * .7, .6)
+t = time(1.3)
+horn = sum(sin(2*pi*f*n*t)/n for f in (466, 554) for n in range(1, 8))
+hit("horn", np.tanh(1.4*horn)*np.minimum(1, t*30)*np.minimum(1, (1.25-t)*12).clip(0), .55)
+t = time(.42)
+hit("clack", .9*noise(t, 600, 5200)*exp(-t*70) + .7*sin(2*pi*190*t)*exp(-t*40) +
+    .5*noise(t, 300, 2400)*decay(t, .07, .02), .75)
+
+# The finish: a podium sting and a medal bell, played higher for gold and lower for bronze.
+t = time(2.4)
+chord = [523.25, 659.25, 783.99, 1046.5]
+podium = sum(sin(2*pi*f*n*t + .1*sin(2*pi*5*t))/n**1.2 for f in chord for n in range(1, 6))
+podium *= np.minimum(1, t/.02)*exp(-t*1.1)
+podium += .4*sum(sin(2*pi*f*t)*decay(t, at, .4) for f, at in [(1568, 0), (2093, .12), (2637, .24)])
+hit("podium", podium/rms(podium)*.25, .7)
+t = time(1.2)
+hit("medal", sum(sin(2*pi*f*t)*exp(-t*d) for f, d in [(1318, 3), (3290, 7), (5930, 12)]) * .6 +
+    .3*noise(t, 3000, 9000)*exp(-t*90), .65)
+
+# Menus: move, select, back and a card flip.
+t = time(.12)
+hit("move", sin(2*pi*1800*t)*exp(-t*90)*.5 + .3*noise(t, 2500, 7000)*exp(-t*160), .45)
+t = time(.18)
+hit("select", (sin(2*pi*880*t)*(t < .06) + sin(2*pi*1318*t)*(t >= .06))*exp(-t*18)*.6, .5)
+hit("back", (sin(2*pi*1318*t)*(t < .06) + sin(2*pi*880*t)*(t >= .06))*exp(-t*18)*.5, .45)
+t = time(.3)
+hit("flip", noise(t, 1200, 7000)*exp(-((t-.08)/.04)**2)*.8 + .4*sin(2*pi*1500*t)*decay(t, .15, .02), .5)
 sprite("slope", bank, SR, 128)

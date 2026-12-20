@@ -86,6 +86,7 @@ import { createFlightControls } from './flight-controls.js'
 import { flightGuidance, flightLesson } from './flight-guidance.js'
 import { Race, SUBSTEP, time } from './race.js'
 import { Sound, tracks } from './audio.js'
+import { uiCue } from './audio/ui.js'
 import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
@@ -555,6 +556,14 @@ function notify(msg, fx) {
   noticeUntil = clock + 1.1
   $('event').classList.toggle('bad', fx === 'miss')
 }
+// Interface sounds (#183): a pressed button selects or goes back, and keyboard or pad focus moves.
+document.addEventListener('click', (e) => {
+  const button = e.target.closest?.('button')
+  if (button && !button.disabled) sound.ui(uiCue(button))
+})
+document.addEventListener('focusin', (e) => {
+  if (e.target.matches?.('button:focus-visible')) sound.ui('move')
+})
 // Every rival event, heard from where it happened and kept beside the tape for replay (#178).
 function hearRival(rider, event) {
   if (rider.id === PLAYER) return
@@ -799,6 +808,10 @@ function finishField(r) {
   if (r !== run) return
   const done = r.finish(2)
   drawStandings(r, done)
+  if (done) {
+    const me = r.results().find((row) => row.player)
+    if (me) sound.podium(me.place, r.heat.riders.length)
+  }
   if (!done) requestAnimationFrame(() => finishField(r))
 }
 // The heat's finishing table in the results panel, refreshed as the rest of the field finishes.
@@ -881,7 +894,7 @@ async function startSki(course, signal) {
     pad: Array.from(navigator.getGamepads?.() ?? []).some(Boolean),
     tour: tour.active,
   })
-  sound.begin()
+  sound.begin(race.course)
   set('routeName', race.course.name)
   document
     .querySelectorAll('#progress b')
