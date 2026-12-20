@@ -33,6 +33,12 @@ export class ReplayTape {
     this.nextBumps = 0
     this.seed = heat?.seed ?? null
     this.riders = heat ? heat.riders.map((r) => r.id) : []
+    this.names = heat ? heat.riders.map((r) => r.name) : []
+    // Recording only, not written to a file: the heat's event log and its clock at the first
+    // frame, so the replay camera can cut to riders on heat events (#187).
+    this.events = heat?.events ?? null
+    this.heatClock = heat ? () => heat.clock : null
+    this.clockAt = null
     this.rivals = []
     // Recording only: the live riders and where they were last captured.
     this.live = []
@@ -84,7 +90,9 @@ export class ReplayTape {
       // The slipstream tow (#146), under rules with a slipstream only.
       ...(r.ruleset.slipstream && { tow: r.tow }),
       actors,
-      collected: this.gems.reduce((mask, g, i) => (g.collected ? mask | (1 << i) : mask), 0),
+      // Crystals gone from the snow: the player's, and under shared crystals (#145, rules 2) those
+      // another rider took.
+      collected: this.gems.reduce((mask, g, i) => (g.collected || g.taken ? mask | (1 << i) : mask), 0),
       fired: r.fired,
       hits: r.hits,
       score: r.score,
@@ -95,6 +103,7 @@ export class ReplayTape {
       mode: environment.mode,
     }
     if (prev?.t === t) this.frames.pop()
+    if (!prev && this.heatClock) this.clockAt = this.heatClock() - t
     this.frames.push(frame)
     this.mark(r, prev, move)
     this.markHeat(r.phase === 'done')

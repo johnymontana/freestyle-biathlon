@@ -116,6 +116,7 @@ export class Heat {
     {
       seed = 1,
       notify = () => {},
+      hear = () => {},
       rules = '1',
       start = { type: 'mass' },
       format = 'race',
@@ -135,6 +136,9 @@ export class Heat {
     this.events = []
     this.splits = []
     this.notify = notify
+    // Every logged event of every rider, with where it happened (#178). Sound reads it; nothing
+    // here depends on it.
+    this.hear = hear
     this.order = new Map()
     this.marks = new Map()
     this.input = { keys: new Set(), steer: 0 }
@@ -226,7 +230,7 @@ export class Heat {
   // ax is the offset from the piste centre.
   log(rider, kind, msg, extra) {
     const { d, x, score, speed, line, lateral } = rider.race
-    this.events.push({
+    const event = {
       seq: this.events.length,
       t: this.clock,
       rider: rider.id,
@@ -239,7 +243,9 @@ export class Heat {
       speed,
       msg,
       ...extra,
-    })
+    }
+    this.events.push(event)
+    this.hear(rider, event)
   }
   update(dt, keys, steer) {
     if (this.done) return
@@ -489,9 +495,16 @@ export class Heat {
       this.log(B, 'knockdown', down, ids)
       B.shovedBy = A.id
     }
-    // The player hears the cause before the wipeout it brings, as the log has them.
-    if (this.player === A || this.player === B)
-      this.notify(fell ? down : msg, null, fell ? 'knockdown' : 'shove')
+    // The player hears the cause before the wipeout it brings, as the log has them, in words
+    // addressed to the player; the log keeps its own wording.
+    if (this.player === A || this.player === B) {
+      const who = this.player === B ? 'you' : B.name
+      this.notify(
+        fell ? `${A.name} knocked ${who} down` : `${A.name} shoved ${who}`,
+        null,
+        fell ? 'knockdown' : 'shove',
+      )
+    }
     A.race.shoveLanded()
     // shoved knocks the rider down exactly when knockable said so.
     b.shoved(side)

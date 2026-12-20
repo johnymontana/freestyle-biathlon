@@ -151,6 +151,10 @@
               </button>
             </div>
             <div class="jumpGrip">
+              <div class="shoves" hidden>
+                <button class="shove" id="shoveLeft" aria-label="Shove left">‹</button>
+                <button class="shove" id="shoveRight" aria-label="Shove right">›</button>
+              </div>
               <button class="bolt" id="boost" aria-label="Hold to boost"><i data-lucide="zap"></i></button>
               <button class="jump" id="leap">Jump</button>
             </div>
@@ -256,6 +260,11 @@
             <label class="replaySelect" id="compactAngle"
               ><i data-lucide="video"></i
               ><select aria-label="Camera angle" id="replayCamera"></select
+              ><i data-lucide="chevron-down"></i
+            ></label>
+            <label class="replaySelect" id="riderPick" title="Rider to follow (V)" hidden
+              ><i data-lucide="users"></i
+              ><select aria-label="Rider to follow" id="replayRider"></select
               ><i data-lucide="chevron-down"></i
             ></label>
             <label class="replaySelect" title="Playback speed (↑ ↓)">
@@ -481,6 +490,7 @@
             <label>Load every ramp<input type="checkbox" id="autoLoad" /></label>
             <small>Senses</small>
             <label>Reduce motion<input type="checkbox" id="reduceMotion" /></label>
+            <label>Cinematic cameras<input type="checkbox" id="cinematic" /></label>
             <label>Controller rumble<input type="checkbox" id="rumble" /></label>
             <label
               >Marker colours<select id="palette">
