@@ -20,11 +20,12 @@ import { ledge, nearCrag, poseClimber } from './outcrops.js'
 import { demonstration, showBehavior } from './wildlife-view.js'
 import { natureLoader } from './nature.js'
 import venueUrl from './assets/models/venue.glb?url'
-import { venue, venuePieces } from './venue.js'
+import { LOOP_FENCE, venue, venuePieces } from './venue.js'
 import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
 import { BANK_HEIGHT, RING, targetX, toMetres, toTarget } from './marksmanship.js'
 import { rangeSetup } from './range-grades.js'
+import { LOOP, loopAt } from './race.js'
 import { rivalViews } from './rivals/view.js'
 import { riderPlaces } from './hud/field.js'
 import { riderEffects } from './spray.js'
@@ -247,6 +248,8 @@ function placeRival(g, r, orient) {
       : ground(r.d, lateral) + r.lift + 0.001 - (r.contact?.sink ?? 0)
   locate(g, p, r.x, height)
   if (!orient) return null
+  // Round the penalty loop (#317) the rider faces its heading, upright on the flat.
+  if (r.loop != null) return g.rotateY(-r.loop) && null
   const ranging = r.phase === 'range' || r.phase === 'leaving'
   if (r.air || ranging || r.ramp) {
     const pitch = r.ramp
@@ -270,6 +273,16 @@ function placeRival(g, r, orient) {
   g.quaternion.premultiply(new T.Quaternion().setFromUnitVectors(up, n))
   // The player balances against the slope only where its contact model runs.
   return r.contact ? slopeUp.applyQuaternion(g.quaternion.clone().invert()) : null
+}
+// Whether a race lays penalty loops (#317): the graded range, holding misses.
+const looping = (race) => race.ruleset.range === 2 && race.missPenalty > 0 && !race.timed
+// A rider on the penalty loop (#317) as a skier skating it: its state, read through, with the
+// loop's place and heading; nothing is copied from or written to the state. lap: loopAt's.
+function onLoop(r, lap) {
+  if (!lap) return null
+  const { d, x, heading: loop } = lap
+  const own = { phase: 'ski', d, x, lateral: x, line: null, speed: 8, stanceSpeed: 8, v: 0, loop }
+  return Object.create(r, Object.fromEntries(Object.entries(own).map(([k, value]) => [k, { value }])))
 }
 // Where a rider stands, written to out: for cameras that look at another rider.
 const stand = new T.Object3D()
@@ -843,6 +856,21 @@ function props(scene, race, contact, assets, wildlife) {
     const flags = race.ruleset.range === 2 ? windFlags(bank, leg, frame, tangerine) : null
     return { bank, targets, radius, flags }
   })
+  // A PENALTY board on each penalty loop's fence (#317), facing the course.
+  const penalty = looping(race) && flagMap('PENALTY', '#ff5317', '#fff')
+  const boards = !penalty
+    ? []
+    : race.course.ranges.flatMap((d) =>
+        [-1, 1].map((side) => {
+          const at = d - LOOP.back
+          const g = group(scene, race.course.at(at), side * (LOOP.out + LOOP_FENCE - 0.05))
+          g.position.y = contact(at, g.position)?.point.y ?? g.position.y
+          plane(g, penalty, 0, 1.45, 0, 3.4, 0.57).rotation.y = (-side * Math.PI) / 2
+          g.userData.side = side
+          g.visible = side > 0
+          return g
+        }),
+      )
   const goal = group(scene, race.course.at(race.course.length))
   // The banner hangs inside the venue's finish arch (#168).
   plane(goal, flagMap('FINISH', '#dbff19', '#0a1833'), 0, 5.2, 0, 11, 2)
@@ -869,7 +897,7 @@ function props(scene, race, contact, assets, wildlife) {
     cliffs[0].anchor.add(climber.root)
     climber.root.visible = false
   }
-  return { birds, animals, stops, gems, ramps, gates, climber, cliffs }
+  return { birds, animals, stops, gems, ramps, gates, climber, cliffs, boards }
 }
 
 export class World {
@@ -1032,6 +1060,7 @@ export class World {
       race.course,
       (d, at) => this.contact(d, at)?.point.y,
       venuePieces(kit.scene),
+      looping(race),
     )
     this.stands = scene.children.filter((m) => m.userData.stand)
     this.rocks = scene.children.filter((m) => m.userData.station != null)
@@ -1063,6 +1092,8 @@ export class World {
     this.heatPlayer = player
     this.places = places
     this.venue?.setField(riders.length + 1)
+    // The left loop's board only where a rider's lane is on the left (#317).
+    for (const b of this.props?.boards ?? []) b.visible = b.userData.side > 0 || riders.length > 0
     this.rivals?.dispose()
     this.rivals = riders.length
       ? rivalViews(this.raceObjects, this.rig.sky, this.rig.scene, riders, placeRival)
@@ -1325,17 +1356,22 @@ export class World {
     this.reviewing = !!replay
     if (reset) this.smoothedNormal = null
     if (camera.view?.enabled) camera.clearViewOffset()
-    const ranging = ['range', 'leaving'].includes(r.phase),
-      p = track(r.course, r.d, r.line)
+    // On the penalty loop (#317) the rider is drawn skating it and the range sight gives way.
+    const graded = this.race.ruleset.range === 2
+    const lap = graded ? loopAt(r, r.penalty) : null
+    const rider = lap ? onLoop(r, lap) : r
+    const ranging = ['range', 'leaving'].includes(r.phase) && !lap,
+      p = track(r.course, rider.d, r.line)
     const ski = player.root
-    locate(ski, p, r.x, r.lift + 0.025)
+    locate(ski, p, rider.x, r.lift + 0.025)
+    if (lap) ski.rotateY(-lap.heading)
     const air = r.air,
       progress = air ? air.t / air.duration : 0,
       hang = Math.sin(progress * Math.PI)
     let slopeUp = null
     if (air || ranging) this.smoothedNormal = null
     if (!air && !ranging) {
-      const hit = this.contact(r.d, ski.position, props.ramps.get(r.ramp))
+      const hit = this.contact(rider.d, ski.position, props.ramps.get(r.ramp))
       if (hit) {
         const n = (hit.normal ?? hit.face.normal).clone().normalize()
         if (r.contact) {
@@ -1357,7 +1393,7 @@ export class World {
     }
     ski.visible = !ranging
     phases?.lap('placement')
-    const pose = player.pose(r, poseClock(r), slopeUp)
+    const pose = player.pose(rider, poseClock(r), slopeUp)
     phases?.lap('pose')
     const target = sun.target.position
     target.copy(offset(p, r.x)).addScaledVector(vec(p.dx, 0, p.dz), 9)
@@ -1449,6 +1485,14 @@ export class World {
       camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.max(0.27, 0.61 / aspect)))
       camera.position.copy(offset(p, 0, 1.71))
       camera.lookAt(camera.position.clone().add(vec(p.dx, 0, p.dz)))
+    } else if (lap && !replay) {
+      // The loop from behind it on the course side, the mats and the lanes beyond, panning with
+      // the rider round it.
+      const side = Math.sign(r.x) || 1
+      camera.fov = aspect < 0.95 ? 65 : 50
+      camera.position.copy(offset(r.course.at(r.d - LOOP.back - 7), side * (LOOP.out - 4.5), 2.8))
+      camera.position.y = Math.max(camera.position.y, ski.position.y + 1.8)
+      camera.lookAt(ski.position.clone().add(vec(0, 0.9, 0)))
     } else if (!replay) {
       const speed = clamp((r.speed - 12) / 27, 0, 1)
       const wide = aspect < 0.95
@@ -1487,13 +1531,14 @@ export class World {
       camera.rotateZ(-pose.carve * 0.046 + hang * 0.026)
     }
     // Race cameras (#187) move the chase camera; replay keeps its own.
-    if (!replay && !ranging) this.raceCamera?.apply(camera, r, p, ski.position, standAt)
+    if (!replay && !ranging && !lap) this.raceCamera?.apply(camera, r, p, ski.position, standAt)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     this.venue?.update(camera)
     // In playback rivals come from the tape (#56), never from the live heat.
     if (this.rivals) {
-      const states = replay ? (replay.state.rivals ?? []) : this.rivals.live
+      const live = replay ? (replay.state.rivals ?? []) : this.rivals.live
+      const states = graded ? live.map((s) => (s && onLoop(s, loopAt(s, s.penalty))) || s) : live
       this.rivals.update(r, camera, this.quality.rivalLimits, states, reset, {
         places: riderPlaces(this.rivals.views, r, states, replay ? null : this.places?.(t)),
         ranging,
@@ -1504,7 +1549,7 @@ export class World {
       {
         key: 'player',
         player: true,
-        race: r,
+        race: rider,
         pose,
         root: player.root,
         sides: player.sides,

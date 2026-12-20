@@ -1,7 +1,8 @@
 import { Heat, human, laneSpan, parTimes, pursuitDelays } from '../heat.js'
 import { lineup, cast as castList } from './personas.js'
 import { difficultyCast, directed, director } from './director.js'
-import { SUBSTEP, exitHold, rulesetOf } from '../race.js'
+import { LOOP, SUBSTEP, exitHold, rulesetOf } from '../race.js'
+import { clamp } from '../geo.js'
 import { parFor } from '../relate/lines.js'
 
 // A Quick Run heat against AI rivals (#53): the rider count from the URL, the field and its
@@ -140,6 +141,12 @@ export function finisher(heat) {
 }
 
 // Seconds of miss penalty the rider has left at a range exit, or 0. Race holds every rider
-// exitHold seconds as it leaves a range, and missPenalty more per miss in a heat.
+// exitHold seconds as it leaves a range, and missPenalty more per miss in a heat. Under the graded
+// range the penalty is skated on the loop, which ends LOOP.skate seconds before the rider leaves
+// (#317).
 export const holdLeft = (race) =>
-  race.phase === 'leaving' && race.penalty ? Math.max(0, race.clock - (race.exitHold ?? exitHold)) : 0
+  race.phase !== 'leaving' || !race.penalty
+    ? 0
+    : race.ruleset?.range === 2
+      ? clamp(race.clock - LOOP.skate, 0, race.penalty)
+      : Math.max(0, race.clock - (race.exitHold ?? exitHold))

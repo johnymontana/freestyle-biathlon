@@ -92,7 +92,7 @@ import { dropFor } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
 import { flightGuidance, flightLesson } from './flight-guidance.js'
-import { Race, SUBSTEP, rangeName, time, wipeout } from './race.js'
+import { Race, SUBSTEP, loopAt, rangeName, time, wipeout } from './race.js'
 import { STAGES } from './range-grades.js'
 import { Sound, tracks } from './audio.js'
 import { uiCue } from './audio/ui.js'
@@ -127,6 +127,7 @@ import {
   TimeChallenge,
   challengeHtml,
   formatFromSearch,
+  formatOf,
   challengePar,
   heatOptions,
   bestLabel,
@@ -1233,7 +1234,14 @@ async function startSki(course, signal) {
           range: { autoZero: options.autoZero },
         }),
       )
-    : soloRun(new Race(course, notify, Math.random, { rules: soloRules(rules), autoZero: options.autoZero }))
+    : soloRun(
+        new Race(course, notify, Math.random, {
+          rules: soloRules(rules),
+          autoZero: options.autoZero,
+          // A Show Off or an Individual raced alone holds no miss (#317).
+          ...(formatOf(format).misses !== true && { penalties: false }),
+        }),
+      )
   eventRules = run.heat?.rules ?? run.race.rules
   // Touch shove buttons (#147) only where shoves are in the rules.
   document.querySelector('.grips .shoves').hidden = !run.heat?.ruleset.shoves
@@ -2122,15 +2130,27 @@ function drawHUD(dt) {
       if (dx || dy) aim.touch = false
     }
     touch.scope(point(), world.renderer.domElement)
+    // On the penalty loop (#317) the view follows the rider, so the sight's cross is put away.
+    $('cross').style.visibility = r.shooting && loopAt(r, r.penalty) ? 'hidden' : ''
     const next = r.next + Number(r.phase === 'range')
     // The graded range names the stage (#313), from the range's index so a replay names it too.
     const label = race.shooting ? rangeName({ next: next - 1, stage: STAGES[next - 1] }) : 'Range 0' + next
     set('rangeNum', label + ' · ' + Math.round(r.bpm) + ' bpm')
     const held = holdLeft(r)
+    // Under the graded range the hold is the penalty loop (#317), with the laps still to skate.
+    const laps = r.shooting && held && Math.ceil(held / r.missPenalty - 1e-6)
     set(
       'rangeTime',
-      r.phase === 'range' ? r.clock.toFixed(1) + 's' : held ? 'Hold ' + held.toFixed(1) + 's' : '',
+      r.phase === 'range'
+        ? r.clock.toFixed(1) + 's'
+        : !held
+          ? ''
+          : laps
+            ? 'Penalty loop · ' + laps + (laps > 1 ? ' laps · ' : ' lap · ') + held.toFixed(1) + 's'
+            : 'Hold ' + held.toFixed(1) + 's',
     )
+    // The loop's longer line fits a phone's width.
+    $('rangeTime').classList.toggle('loop', !!laps && r.phase === 'leaving')
     set('hits', r.targets.filter(Boolean).length + ' / 5 targets')
     // Rounds left and spent, out of the rules' magazine: eight alone, five in a heat (ADR 0036),
     // or under the graded range five and the grade's spares (#309).

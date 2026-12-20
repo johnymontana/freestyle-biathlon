@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Heat } from '../src/heat.js'
-import { RULES, rulesetOf } from '../src/race.js'
+import { INDIVIDUAL_PENALTY, RULES, exitHold, rulesetOf } from '../src/race.js'
 import { lines, makeCourse } from '../src/geo.js'
 import {
   COURSE_FORMATS,
@@ -316,4 +316,37 @@ test('ghosts are kept per rules version, and a version 1 ghost reads as rules 1 
   // A Time Challenge races its rules' ghost.
   assert.equal(new TimeChallenge(par, storage, 'logan-pass', '2').label, 'Par')
   assert.equal(new TimeChallenge(par, storage, 'logan-pass').label, 'Best')
+})
+
+test('Individual: a miss adds INDIVIDUAL_PENALTY to the time and holds nothing (#317)', () => {
+  assert.deepEqual(
+    { ...formatOf('individual') },
+    { id: 'individual', name: 'Individual', start: 'interval', heat: 'race', misses: 'time', solo: false },
+  )
+  assert.equal(INDIVIDUAL_PENALTY, 6)
+  // r1 finishes 5 s ahead on the snow with one miss; r2 is clean.
+  const { heat } = order('individual', [
+    [90, course.length, 100],
+    [95, course.length, 100],
+    [120, course.length, 100],
+  ])
+  const [missed, clean] = heat.riders
+  missed.race.enterRange()
+  missed.race.targets = [true, true, true, true, false]
+  missed.race.clearRange()
+  // No hold: the rider leaves after the plain exit hold.
+  assert.deepEqual([missed.race.penalty, missed.race.clock, missed.race.penalties], [0, exitHold, 6])
+  assert.deepEqual(
+    heat.standings().map((r) => r.id),
+    ['r2', 'r1', 'r3'],
+  )
+  assert.equal(heat.netTime(missed), 96)
+  assert.equal(heat.netTime(clean), 95)
+  const rows = results(heat)
+  assert.deepEqual([rows[1].held, rows[1].timed, rows[1].behind], [6, true, 1])
+  // Every other format's net time is the snow time alone.
+  const sprint = order('sprint', [[90, course.length, 100]]).heat
+  sprint.riders[0].race.penalties = 6
+  assert.equal(sprint.netTime(sprint.riders[0]), 90)
+  assert.ok(!('timed' in results(sprint)[0]))
 })

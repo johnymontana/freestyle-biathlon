@@ -1,4 +1,4 @@
-import { Race, rulesetOf, shove } from './race.js'
+import { INDIVIDUAL_PENALTY, Race, rulesetOf, shove } from './race.js'
 import { randomFrom } from './botany.js'
 import { clamp } from './geo.js'
 import { slipstream, towShare } from './speed.js'
@@ -108,7 +108,9 @@ export function human(rider, heat) {
 // start is { type: 'mass' }, { type: 'pursuit', delays: { [id]: seconds } } or
 // { type: 'interval', gap: seconds }. Under rules 2 riders also start and shoot in lanes across
 // the piste. format is 'race' (finish order, misses held at the range exit) or 'showoff'
-// (score, no miss penalty), as ADR 0036 defines. Under the graded range (ADR 0050) every rider
+// (score, no miss penalty), as ADR 0036 defines. penalties 'time' is the Individual format's
+// (#317, ADR 0050): a miss adds INDIVIDUAL_PENALTY to the rider's net time and holds nothing.
+// Under the graded range (ADR 0050) every rider
 // reads the same wind, seeded by the heat's seed, and weather is the forecast it follows (#314);
 // autoZero zeroes the player's sight at every grade (#315).
 export class Heat {
@@ -129,6 +131,9 @@ export class Heat {
   ) {
     if (!['race', 'showoff'].includes(format)) throw new Error(`unknown format ${format}`)
     this.format = format
+    // The Individual's added time (#317): set only then, so other heats stay as they were.
+    const timed = penalties === 'time'
+    if (timed) this.timed = true
     this.course = course
     this.seed = seed
     // The rules version (ADR 0036) every rider's Race runs under; golden heats and tapes record it.
@@ -171,8 +176,9 @@ export class Heat {
         randomFrom(seed),
         {
           rules,
-          penalties,
+          penalties: timed || penalties,
           ...(format === 'showoff' && { penalty: 0 }),
+          ...(timed && { penalty: INDIVIDUAL_PENALTY, timed }),
           // The graded range (ADR 0050): a clock capped for the field, and each rider's own hold
           // and wind, keyed like its other choices.
           ...(this.ruleset.range === 2 && {
@@ -218,9 +224,11 @@ export class Heat {
       r.race.grid(r.lane ?? 0, r.start)
     }
   }
-  // A rider's time from its own start: the finish clock less its start delay.
+  // A rider's time from its own start: the finish clock less its start delay, and in the
+  // Individual its added penalties (#317).
   netTime(rider) {
-    return rider.finishedAt === null ? null : rider.finishedAt - rider.start
+    if (rider.finishedAt === null) return null
+    return rider.finishedAt - rider.start + (this.timed ? rider.race.penalties : 0)
   }
   get done() {
     return this.riders.every((r) => r.race.phase === 'done')

@@ -164,6 +164,65 @@ export const missPenalty = 1.5
 export const exitHold = 1.65
 // Under the graded range, the extra seconds getting up from prone (#313). A start value.
 export const proneExit = 0.4
+// The Individual format (#317): seconds added to the finish time for each target left standing,
+// with no hold. A start value.
+export const INDIVIDUAL_PENALTY = 6
+// The penalty loop (#317, ADR 0050): under the graded range the miss hold is skated round an oval
+// beside each range, behind the mats and outside the outermost lane (laneSpan in src/heat.js is
+// 9 m), on the side of the rider's lane, so it never meets a rider leaving its lane. back and out
+// place the oval's centre behind the mat and across; half is half a straight and radius the
+// bends', 12 m round. A held rider gets up, skates the oval once a miss in missPenalty seconds a
+// lap, and skates skate seconds to the oval and back to its lane, all inside its exit hold.
+export const LOOP = { back: 4, out: 10.5, half: 1.5, radius: 0.955, skate: 0.75 }
+const LAP = 4 * LOOP.half + 2 * Math.PI * LOOP.radius
+// A point s metres round the oval from the middle of its inner straight, heading back: [along,
+// across] from its centre, across outward.
+function oval(s) {
+  const { half: h, radius: r } = LOOP
+  const arc = Math.PI * r
+  const t = (((s + h) % LAP) + LAP) % LAP
+  if (t < 2 * h) return [h - t, -r]
+  if (t < 2 * h + arc) return [-h - r * Math.sin((t - 2 * h) / r), -r * Math.cos((t - 2 * h) / r)]
+  if (t < 4 * h + arc) return [t - 3 * h - arc, r]
+  return [h + r * Math.sin((t - 4 * h - arc) / r), r * Math.cos((t - 4 * h - arc) / r)]
+}
+// Where a rider leaving a graded range stands on the penalty loop, from its phase, clock, range,
+// lane (x at a range) and hold, the seconds of penalty this exit: { d, x, heading, laps } with
+// heading in radians from straight down the course toward +x, and laps still to skate, or null
+// when it is not on the loop. A pure function of the race state, so replay places it alike.
+export function loopAt(r, hold) {
+  if (r.phase !== 'leaving' || !(hold > 0)) return null
+  const { back, out, radius, skate } = LOOP
+  const left = r.clock - skate
+  // Getting up first, at the mat.
+  if (left > hold + skate) return null
+  const side = Math.sign(r.x) || 1
+  const laps = Math.max(1, Math.round(hold / missPenalty))
+  const lap = hold / laps
+  if (left >= 0 && left < hold) {
+    const s = ((hold - left) / lap) * LAP
+    const [a, c] = oval(s)
+    const [a2, c2] = oval(s + 0.05)
+    const d = r.d - back + a
+    return {
+      d,
+      x: side * (out + c),
+      heading: Math.atan2(side * (c2 - c), a2 - a),
+      laps: Math.ceil(left / lap),
+    }
+  }
+  // Skating out to the oval's inner straight, or back from it to the lane.
+  const outward = left >= hold
+  const f = clamp(outward ? (hold + skate - left) / skate : r.clock / skate, 0, 1)
+  const w = f * f * (3 - 2 * f)
+  const dx = side * (out - radius) - r.x
+  return {
+    d: r.d - back * w,
+    x: r.x + dx * w,
+    heading: outward ? Math.atan2(dx, -back) : Math.atan2(-dx, back),
+    laps: outward ? laps : 0,
+  }
+}
 // Metres before a range where Race steers the rider into its range lane and slows it.
 export const rangeRunIn = 28
 // The finest step the game takes, 90 a second: the live loop, the field's fast-forward and the
@@ -193,7 +252,9 @@ export class Race {
   // forecast's index in src/conditions.js, whose gusts the range wind follows (#314), and
   // autoZero zeroes the sight at every grade, as the setting Zero the sight for me asks (#315).
   // rival: a rider no player drives, who loads a spare by hand as soon as one is needed until #323
-  // gives rivals their own range (#316).
+  // gives rivals their own range (#316). Under the graded range a run alone holds misses too
+  // (#317). timed: a miss adds penalty seconds to penalties, which the Individual format adds to
+  // the finish time, and holds nothing (#317).
   constructor(
     course,
     notify = () => {},
@@ -208,6 +269,7 @@ export class Race {
       weather = 0,
       autoZero = false,
       rival = false,
+      timed = false,
     } = {},
   ) {
     this.ruleset = rulesetOf(rules)
@@ -282,7 +344,8 @@ export class Race {
     this.shove = null
     this.after = 0
     this.mood = 1
-    this.missPenalty = (penalties ?? this.ruleset.penalties) ? penalty : 0
+    this.missPenalty = (penalties ?? (this.ruleset.penalties || this.ruleset.range === 2)) ? penalty : 0
+    if (timed) this.timed = true
     // The offset across the piste the rider shoots from (#149), set by the start grid.
     this.rangeLane = 0
     // Seconds of penalty at the current range exit and in the whole race.
@@ -875,6 +938,7 @@ export class Race {
     if (this.rangeLog) this.rangeLog.at(-1).hits = h
     this.penalty = (n - h) * this.missPenalty
     this.penalties += this.penalty
+    if (this.timed) this.penalty = 0
     this.clock += this.penalty
     // The rhythm bonus comes with the clean sweep it needs, in one notice (#312).
     const rhythm = h === n && !!this.rhythm

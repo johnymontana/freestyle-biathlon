@@ -929,6 +929,11 @@ kbd + kbd {
   font-size: 40px;
   color: var(--acid);
 }
+@media (max-width: 600px) {
+  .rangeTitle strong.loop {
+    font-size: 6vw;
+  }
+}
 .ammo {
   bottom: 6.2%;
   padding: 15px 30px;

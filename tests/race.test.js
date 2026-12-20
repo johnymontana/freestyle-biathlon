@@ -10,7 +10,8 @@ import { randomFrom } from '../src/botany.js'
 import { aimNextTarget } from './race-input.js'
 import { LOAD, TARGETS, zeroFor } from '../src/marksmanship.js'
 import { HEAT_SPARES } from '../src/range-grades.js'
-import { RULESETS, rulesetOf, wipeout, exitHold, proneExit } from '../src/race.js'
+import { RULESETS, rulesetOf, wipeout, exitHold, proneExit, LOOP, loopAt } from '../src/race.js'
+import { holdLeft } from '../src/rivals/field.js'
 import { corridor, isGroomed, branch, branchNames, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
@@ -1209,4 +1210,63 @@ test('under the graded range the run-in warning shows the pulse from 150 m out (
   assert.deepEqual(seen('1').warnings, [])
   const race = new Race(logan, () => {}, randomFrom(3), { rules: '2' })
   assert.equal(race.exertion, undefined)
+})
+
+test('alone under 1b two misses leave the range 3.0 s after a clean range, and the hold is the loop (#317)', () => {
+  // Seconds from the range opening until the rider skis on, hitting `hits` targets and leaving.
+  const leg = (hits, options = {}) => {
+    const race = graded('logan-pass', { rules: '1b', options })
+    for (let k = 0; k < hits; k++) fireAt(race, k)
+    if (race.phase === 'range') race.leave()
+    let t = 0
+    while (race.phase === 'leaving') {
+      race.update(1 / 90, empty)
+      t += 1 / 90
+    }
+    return { race, t }
+  }
+  const clean = leg(5),
+    two = leg(3)
+  assert.equal(two.race.missPenalty, 1.5)
+  assert.ok(Math.abs(two.t - clean.t - 3) <= 1 / 90 + 1e-9, `${(two.t - clean.t).toFixed(3)} s`)
+  // Show Off holds nothing (penalty 0), nor does a rules 1 run alone.
+  assert.ok(Math.abs(leg(3, { penalty: 0 }).t - clean.t) <= 1 / 90 + 1e-9)
+  assert.equal(new Race(logan, () => {}, randomFrom(7)).missPenalty, 0)
+})
+
+test('the penalty loop: behind the mats, outside the lanes, a lap a miss, back in the lane (#317)', () => {
+  const d = 700
+  for (const x of [0, -2.5, 5, -8.75]) {
+    const side = Math.sign(x) || 1
+    const hold = 2 * 1.5
+    const exit = exitHold + proneExit
+    const seen = []
+    for (let clock = exit + hold; clock >= 0; clock -= 1 / 90) {
+      const lap = loopAt({ phase: 'leaving', clock, d, x }, hold)
+      if (!lap) continue
+      seen.push(lap)
+      // Never ahead of the mat, where riders leave their lanes, nor across the course.
+      assert.ok(lap.d <= d + 1e-9 && Math.sign(lap.x) * side >= 0 && Math.abs(lap.x) <= LOOP.out + 1)
+      // Inside the oval's inner straight only on the straight skate between the lane and the oval;
+      // the oval itself is clear of every lane (laneSpan 9 m).
+      const entry = side * (LOOP.out - LOOP.radius)
+      if (Math.abs(lap.x) < LOOP.out - LOOP.radius - 1e-6)
+        assert.ok(Math.abs((d - lap.d) / LOOP.back - (lap.x - x) / (entry - x)) < 1e-6)
+      else assert.ok(Math.abs(lap.x) > 9.5)
+    }
+    assert.deepEqual([seen[0].laps, seen.at(-1).laps], [2, 0])
+    assert.ok(Math.abs(seen.at(-1).x - x) < 0.01 && Math.abs(seen.at(-1).d - d) < 0.01, 'back in the lane')
+    // Skating the oval: laps count down from two, and the whole loop is round 12 m.
+    assert.ok(seen.some((l) => l.laps === 1) && seen.some((l) => Math.abs(l.x) > LOOP.out + 0.9))
+  }
+  assert.equal(loopAt({ phase: 'leaving', clock: 1, d, x: 0 }, 0), null)
+  assert.equal(loopAt({ phase: 'range', clock: 3, d, x: 0 }, 3), null)
+  // The HUD's hold: the loop's seconds, before the skate back to the lane.
+  const race = graded('logan-pass', { rules: '1b' })
+  race.leave()
+  assert.ok(Math.abs(holdLeft(race) - 5 * 1.5) < 1e-9)
+  race.clock = LOOP.skate + 1
+  assert.ok(Math.abs(holdLeft(race) - 1) < 1e-9)
+  race.clock = LOOP.skate / 2
+  assert.equal(holdLeft(race), 0)
 })
