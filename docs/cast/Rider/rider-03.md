@@ -17,6 +17,8 @@ headwear_style: "bobble"
 pack: "none"
 signature: "daffy"
 voice: "Light and quick, and apologises a lot."
+stance: "friendly"
+stance_reason: "Glad to be no longer the newest rider in the field."
 skill: 0.45
 risk: 0.45
 aggression: 0.35
@@ -54,7 +56,7 @@ Silhouette: lean build, bobble, no pack.
 
 ## Riding
 
-Role: novice. Signature trick: daffy.
+Role: novice. Signature trick: daffy. Toward the player: friendly. Glad to be no longer the newest rider in the field.
 
 ## Voice
 

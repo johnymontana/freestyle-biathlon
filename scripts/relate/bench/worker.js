@@ -2,6 +2,7 @@
 import { start } from '../../../src/relate/boot.js'
 import { execute, now } from '../../../src/relate/execute.js'
 import { sample } from '../measure.mjs'
+import { benchStores, wipeStores } from './wipe.js'
 
 const { RelateDb } = await start()
 let db = null
@@ -14,11 +15,9 @@ const grow = {
 }
 
 const ops = {
+  // Removes the bench's own stores, never the player's career beside them.
   async wipe() {
-    const root = await navigator.storage.getDirectory()
-    await root.removeEntry('relate', { recursive: true }).catch((e) => {
-      if (e.name !== 'NotFoundError') throw e
-    })
+    await wipeStores(await navigator.storage.getDirectory(), benchStores)
   },
   async open({ uri }) {
     const t = now()

@@ -26,8 +26,8 @@ export const gustWave = (t, phase) =>
   0.15 * Math.sin((TAU * t) / 3.1 + 2 * phase) +
   0.1 * Math.sin((TAU * t) / 1.3 + 3 * phase)
 
-// ISA density ratio at y metres above sea level.
-export const density = (y) => (1 - 2.2558e-5 * y) ** 4.2559
+// ISA density ratio at y metres above sea level, held at the tropopause's above 11 km.
+export const density = (y) => (1 - 2.2558e-5 * Math.min(y, 11000)) ** 4.2559
 
 // 1 within 1.5 km of a site, easing to 0 at 4 km.
 function reach(d) {

@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parkView } from './park.js'
+import { cyclic } from '../src/autopilot.js'
+import { density } from '../src/flight-air.js'
 import { Flight } from '../src/flight-motion.js'
+import { rules2 as model } from '../src/flight-rules2.js'
 import { W, H } from '../src/terrain.js'
 
 const neutral = { pitch: 0, bank: 0, yaw: 0, lift: 0 }
@@ -17,6 +20,7 @@ const flat = {
 function advance(flight, seconds, axes, hz = 60) {
   for (let i = 0; i < seconds * hz; i++) flight.update(1 / hz, axes)
 }
+const DEG = Math.PI / 180
 function near(actual, expected, tolerance = 1e-6) {
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} vs ${expected}`)
 }
@@ -213,4 +217,219 @@ test('the entire park remains reachable before the outer grid progressively limi
     advance(flight, 2, { ...neutral, pitch: -1 })
     assert.ok(flight.speed > 5)
   }
+})
+
+// Flight rules 2 (#341): the power margin limits the climb.
+const plateau = (height) => ({ ...flat, height: () => height, clearance: (x, y) => y - height })
+function rules2(height, pose, objective = 'rising-wolf', handling = 'standard') {
+  const flight = new Flight(plateau(height), { ...level, y: height, ...pose }, { model, handling })
+  flight.objective = objective
+  return flight
+}
+
+test('under flight rules 2 full lift climbs at the base and frame rates agree', () => {
+  const ends = [30, 60, 120].map((hz) => {
+    const flight = rules2(975, { y: 975 }, 'logan-pass')
+    advance(flight, 10, { ...neutral, lift: 1 }, hz)
+    assert.ok(flight.margin > 0.1 && flight.vy > 5 && flight.height > 50, `${flight.vy}`)
+    assert.ok(flight.power > flight.required && flight.power <= 1.1)
+    return flight.y
+  })
+  for (const y of ends) near(y, ends[0], 0.5)
+})
+
+test('under flight rules 2 a loaded Rising Wolf hover holds in ground effect, sinks above it and climbs with airspeed', () => {
+  const low = rules2(2561, { y: 2564 })
+  advance(low, 5, neutral)
+  assert.ok(low.margin > 0 && Math.abs(low.height - 3) < 0.05)
+
+  const high = rules2(2561, { y: 2601 })
+  advance(high, 3, neutral)
+  assert.ok(high.margin < 0 && high.vy < -1 && high.height < 40, `${high.vy}`)
+  // Full lift draws the transient for 5 s, then sinks again.
+  const top = rules2(2561, { y: 2601 })
+  advance(top, 3, { ...neutral, lift: 1 })
+  assert.ok(top.vy > 0 && top.margin > 0)
+  advance(top, 6, { ...neutral, lift: 1 })
+  assert.ok(top.vy < -1 && top.spent, `${top.vy}`)
+
+  const moving = rules2(2561, { y: 2601, vx: 19 })
+  advance(moving, 1, { ...neutral, lift: 1 })
+  assert.ok(moving.airspeed > 12 && moving.margin > 0.1 && moving.vy > 2, `${moving.vy}`)
+
+  const assisted = rules2(2561, { y: 2601 }, 'rising-wolf', 'assisted')
+  advance(assisted, 8, { ...neutral, lift: 0.5 })
+  assert.ok(assisted.margin > 0 && assisted.vy > 0)
+})
+
+// Flight rules 2 (#342): the aircraft flies in the air mass.
+const breeze = (wx, gust = 0) => ({
+  sample: (x, y, z, t) => {
+    const w = wx + gust * Math.sin(t * 1.3)
+    return {
+      wx: w,
+      wy: 0,
+      wz: 0,
+      speed: Math.abs(w),
+      from: 1.5 * Math.PI,
+      gustiness: 0,
+      turbulence: 0,
+      density: 0.9,
+    }
+  },
+})
+const windy = (handling, air = breeze(6), pose = {}) =>
+  new Flight(flat, { ...level, ...pose }, { model, handling, air })
+
+test('under flight rules 2 the aircraft drifts downwind unless the hover hold cancels it', () => {
+  const expert = windy('expert')
+  advance(expert, 12, neutral)
+  assert.ok(expert.groundspeed >= 5.5 && expert.groundspeed <= 6 && expert.vx > 0, `${expert.groundspeed}`)
+  assert.ok(expert.airspeed < 0.5)
+
+  const assisted = windy('assisted')
+  let fastest = 0
+  for (let i = 0; i < 12 * 60; i++) {
+    assisted.update(1 / 60, neutral)
+    fastest = Math.max(fastest, assisted.groundspeed)
+  }
+  assert.ok(fastest < 0.3, `${fastest}`)
+  // The cabin shows the held correction as a lean into the wind (west).
+  const lean = Math.hypot(assisted.leanPitch, assisted.leanBank) / DEG
+  assert.ok(lean > 4 && lean < 7, `${lean}°`)
+
+  // Standard holds half the drift, and only near a pad.
+  const away = windy('standard')
+  advance(away, 12, neutral)
+  near(away.groundspeed, expert.groundspeed, 1e-9)
+  const pad = new Flight(
+    { ...flat, sites: [{ x: level.x, z: level.z }] },
+    { ...level, y: 1020 },
+    { model, handling: 'standard', air: breeze(6) },
+  )
+  advance(pad, 12, neutral)
+  assert.ok(pad.groundspeed > 2.5 && pad.groundspeed < 3.1, `${pad.groundspeed}`)
+})
+
+test('under flight rules 2 holding a spot on Expert takes a steady 4–7° tilt into the wind', () => {
+  const flight = windy('expert')
+  for (let i = 0; i < 20 * 60; i++)
+    flight.update(1 / 60, { ...neutral, ...cyclic(flight, -flight.vx, -flight.vz) })
+  assert.ok(flight.groundspeed < 0.05, `${flight.groundspeed}`)
+  const tilt = Math.hypot(flight.pitch, flight.bank) / DEG
+  assert.ok(tilt >= 4 && tilt <= 7, `${tilt}°`)
+  // Heading north, a tilt to the west is a left bank.
+  assert.ok(flight.bank < 0 && Math.abs(flight.pitch) < 1e-3)
+})
+
+test('under flight rules 2 a gusty wind gives the same flight at 30, 60 and 120 Hz', () => {
+  const ends = [30, 60, 120].map((hz) => {
+    const flight = windy('expert', breeze(6, 3))
+    advance(flight, 20, { pitch: 0.4, bank: -0.3, yaw: 0.2, lift: 0.3 }, hz)
+    return flight
+  })
+  for (const flight of ends.slice(1))
+    assert.ok(Math.hypot(flight.x - ends[0].x, flight.y - ends[0].y, flight.z - ends[0].z) < 0.5)
+})
+
+test('under flight rules 2 ordinary speed is an airspeed, so a headwind costs ground speed', () => {
+  const flight = windy('expert', breeze(10), { vx: -60 })
+  advance(flight, 20, { ...neutral, bank: -1 })
+  near(flight.airspeed, 70, 0.01)
+  near(flight.groundspeed, 60, 0.01)
+})
+
+// Review of #341/#342.
+test('under flight rules 2 pulsing lift cannot sustain the transient out of ground effect', () => {
+  const pulsed = rules2(2561, { y: 2641 })
+  for (let i = 0; i < 120 * 60; i++) pulsed.update(1 / 60, { ...neutral, lift: pulsed.topping < 4.8 ? 1 : 0 })
+  assert.ok(pulsed.y <= 2641 + 5, `${pulsed.y - 2641} m`)
+  const toggled = rules2(2561, { y: 2641 })
+  for (let i = 0; i < 120 * 60; i++) toggled.update(1 / 60, { ...neutral, lift: i % 2 })
+  assert.ok(toggled.y <= 2641 + 5, `${toggled.y - 2641} m`)
+  // Steady full lift gets its 5 s, then sinks.
+  const steady = rules2(2561, { y: 2641 })
+  advance(steady, 4.9, { ...neutral, lift: 1 })
+  assert.ok(steady.vy > 0 && !steady.spent)
+  advance(steady, 3, { ...neutral, lift: 1 })
+  assert.ok(steady.vy < -1 && steady.spent)
+  // The draw starts within 10% of the level's own available power.
+  const thin = (handling) => {
+    const flight = rules2(2000, { y: 2080 }, 'many-glacier', handling)
+    advance(flight, 1, { ...neutral, lift: 1 })
+    assert.ok(flight.required > 0.9 && flight.required < 0.98)
+    return flight.topping
+  }
+  assert.ok(thin('standard') > 0)
+  assert.equal(thin('assisted'), 0)
+})
+
+test('under flight rules 2 steady still-air speed rises with the stick and full stick reaches 70 m/s in about 10 s', (t) => {
+  // Start each stick at the speed where its thrust meets the model's own drag through still air
+  // (capped at ordinary speed), attitude already set, and check the flight holds it as its
+  // steady speed.
+  const probe = new Flight(flat, level, { model })
+  const balance = (stick) => {
+    let [lo, hi] = [0, 200]
+    for (let i = 0; i < 60; i++) {
+      const v = (lo + hi) / 2
+      const drag = probe.drag(0, -v)
+      if (Math.hypot(drag.x, drag.z) * (1 - stick) < 7 * stick) lo = v
+      else hi = v
+    }
+    return Math.min(70, lo)
+  }
+  const steady = []
+  for (let stick = 0.2; stick < 1.05; stick += 0.1) {
+    const start = stick < 1 ? balance(stick) : 70
+    const flight = new Flight(flat, { ...level, vz: -start, pitch: (-stick * 20 * Math.PI) / 180 }, { model })
+    advance(flight, 10, { ...neutral, pitch: stick })
+    const settled = flight.speed
+    advance(flight, 5, { ...neutral, pitch: stick })
+    near(flight.speed, settled, 0.02)
+    near(flight.speed, start, 0.1)
+    steady.push(flight.speed)
+  }
+  t.diagnostic(steady.map((v) => v.toFixed(1)).join(' '))
+  for (let i = 1; i < steady.length; i++) {
+    assert.ok(steady[i] > steady[i - 1] || steady[i - 1] > 69.9, `${steady[i]} after ${steady[i - 1]}`)
+    assert.ok(steady[i] - steady[i - 1] < 24, `${steady[i]} after ${steady[i - 1]}`)
+  }
+  near(steady.at(-1), 70, 0.01)
+  // From a hover, half stick builds speed toward its balance without overshooting it.
+  const half = new Flight(flat, level, { model })
+  const target = balance(0.5)
+  let last = 0
+  for (let second = 1; second <= 60; second++) {
+    advance(half, 1, { ...neutral, pitch: 0.5 })
+    assert.ok(half.speed > last && half.speed < target, `${half.speed} m/s at ${second} s`)
+    if (second === 30) assert.ok(half.speed > target - 4, `${half.speed} m/s at 30 s`)
+    last = half.speed
+  }
+  assert.ok(half.speed > target - 1, `${half.speed} m/s at 60 s`)
+  const full = new Flight(flat, level, { model })
+  let seconds = 0
+  while (full.speed < 69) (full.update(1 / 60, forward), (seconds += 1 / 60))
+  assert.ok(seconds > 8 && seconds < 13, `${seconds} s`)
+})
+
+test('under flight rules 2 the Assisted hold lasts to skid contact and the drawn lean fades out', () => {
+  const pad = new Flight(
+    { ...flat, sites: [{ x: level.x, z: level.z }] },
+    { ...level, y: 1012 },
+    { model, handling: 'assisted', air: breeze(8) },
+  )
+  let lean = 0
+  while (pad.height > 0) {
+    pad.update(1 / 60, { ...neutral, lift: pad.height > 3 ? -0.3 : -0.1 })
+    if (pad.height > 4) lean = Math.hypot(pad.lean.pitch, pad.lean.bank)
+  }
+  assert.ok(lean > 5 * DEG)
+  assert.ok(pad.groundspeed < 0.05, `${pad.groundspeed} m/s at contact`)
+  pad.y = 1000
+  assert.equal(Math.hypot(pad.lean.pitch, pad.lean.bank), 0)
+})
+
+test('air density stays positive above the tropopause', () => {
+  for (const y of [11000, 30000, 1e6]) assert.ok(density(y) > 0.29 && Number.isFinite(density(y)))
 })
