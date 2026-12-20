@@ -237,6 +237,27 @@ test('heats that differ only in difficulty keep their runs and events apart (#15
   )
 })
 
+test('heats that differ only in event format keep their runs and events apart (#193)', () => {
+  const passes = (list) => {
+    const scratch = buildHeatGraph(engine, { format: HEATS_FORMAT, heats: list })
+    try {
+      return rows(scratch, heats.overtakesPerKm).find((r) => r.course === 'alpha')
+    } finally {
+      scratch.free()
+    }
+  }
+  const one = passes([{ ...data.heats[0], format: 'race' }])
+  assert.ok(one.passesPerKm > 0, 'the heat has overtakes')
+  // A Race and a Show Off of the same course, seed, rules and start: the same rate, not doubled.
+  assert.deepEqual(
+    passes([
+      { ...data.heats[0], format: 'race' },
+      { ...data.heats[0], format: 'showoff' },
+    ]),
+    one,
+  )
+})
+
 test('race quality keeps heats under other rules or starts apart', () => {
   const db2 = buildHeatGraph(engine, {
     format: HEATS_FORMAT,
