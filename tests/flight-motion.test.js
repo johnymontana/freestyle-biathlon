@@ -365,11 +365,19 @@ test('under flight rules 2 pulsing lift cannot sustain the transient out of grou
 })
 
 test('under flight rules 2 steady still-air speed rises with the stick and full stick reaches 70 m/s in about 10 s', (t) => {
-  // Start each stick at the speed where its thrust meets the drag through still air (capped at
-  // ordinary speed), attitude already set, and check the flight holds it as its steady speed.
+  // Start each stick at the speed where its thrust meets the model's own drag through still air
+  // (capped at ordinary speed), attitude already set, and check the flight holds it as its
+  // steady speed.
+  const probe = new Flight(flat, level, { model })
   const balance = (stick) => {
-    const drag = (7 * stick) / (1 - stick)
-    return Math.min(70, drag <= 4.2 ? drag / 0.35 : 12 + (drag - 4.2) / 0.15)
+    let [lo, hi] = [0, 200]
+    for (let i = 0; i < 60; i++) {
+      const v = (lo + hi) / 2
+      const drag = probe.drag(0, -v)
+      if (Math.hypot(drag.x, drag.z) * (1 - stick) < 7 * stick) lo = v
+      else hi = v
+    }
+    return Math.min(70, lo)
   }
   const steady = []
   for (let stick = 0.2; stick < 1.05; stick += 0.1) {
@@ -388,6 +396,17 @@ test('under flight rules 2 steady still-air speed rises with the stick and full 
     assert.ok(steady[i] - steady[i - 1] < 24, `${steady[i]} after ${steady[i - 1]}`)
   }
   near(steady.at(-1), 70, 0.01)
+  // From a hover, half stick builds speed toward its balance without overshooting it.
+  const half = new Flight(flat, level, { model })
+  const target = balance(0.5)
+  let last = 0
+  for (let second = 1; second <= 60; second++) {
+    advance(half, 1, { ...neutral, pitch: 0.5 })
+    assert.ok(half.speed > last && half.speed < target, `${half.speed} m/s at ${second} s`)
+    if (second === 30) assert.ok(half.speed > target - 4, `${half.speed} m/s at 30 s`)
+    last = half.speed
+  }
+  assert.ok(half.speed > target - 1, `${half.speed} m/s at 60 s`)
   const full = new Flight(flat, level, { model })
   let seconds = 0
   while (full.speed < 69) (full.update(1 / 60, forward), (seconds += 1 / 60))

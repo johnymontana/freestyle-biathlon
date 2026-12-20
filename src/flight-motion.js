@@ -8,6 +8,8 @@ export const THRUST = 7
 export const BOOST = 45
 const BRAKE = 6
 const MARGIN = 12
+const LEVEL = Object.freeze({ pitch: 0, bank: 0 })
+const NO_DRAG = Object.freeze({ x: 0, z: 0 })
 
 function fastRamp(speed) {
   return Math.max(0, speed ** 2 - ORDINARY ** 2) / (2 * BOOST)
@@ -92,7 +94,7 @@ export class Flight {
   }
   // Rules 2 draws the hover hold's correction as cabin lean (#342); rules 1 has none.
   get lean() {
-    return this.model?.lean(this)
+    return this.model ? this.model.lean(this) : LEVEL
   }
   get groundspeed() {
     return this.speed
@@ -209,8 +211,9 @@ export class Flight {
   }
 
   // Rules 2: the drag at level attitude, toward the air's motion. Autopilots fly against it.
+  // Rules 1 has no such drag.
   drag(vx = this.vx, vz = this.vz) {
-    return this.model.drag(this, vx, vz)
+    return this.model ? this.model.drag(this, vx, vz) : NO_DRAG
   }
 
   #checkPath(speed, fx, fz, steering, toggle) {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { HANDLING, flightRulesFor, handlingScale } from '../src/flight-rules.js'
+import { HANDLING, flightModel, flightRulesFor, handlingScale } from '../src/flight-rules.js'
 import { Flight } from '../src/flight-motion.js'
 import { rules2 } from '../src/flight-rules2.js'
 import { gameDefaults, handlingFor, readControls, writeControls } from '../src/controls.js'
@@ -56,8 +56,32 @@ test('the Flight constructor takes the rules as an optional third argument', () 
   // Rules 2 flies only with its model, which the game loads on demand.
   assert.throws(() => new Flight(ground, pose, { rules: 2 }), /needs its model/)
   assert.equal(new Flight(ground, pose, { rules: 2, model: rules2 }).rules, 2)
+  // Rules 1 reads as level and drag-free rather than failing.
+  const one = new Flight(ground, pose)
+  assert.deepEqual(
+    [one.lean, one.drag()],
+    [
+      { pitch: 0, bank: 0 },
+      { x: 0, z: 0 },
+    ],
+  )
   assert.deepEqual(
     new Flight(ground, pose, { rules: 1, handling: 'expert' }).pose(),
     new Flight(ground, pose).pose(),
   )
+})
+
+test('rules 2 loads its model on demand and falls back to rules 1 if it cannot', async () => {
+  let loads = 0
+  const load = async () => (loads++, import('../src/flight-rules2.js'))
+  assert.deepEqual(await flightModel(1, load), { model: null })
+  assert.equal(loads, 0)
+  const { model, fallback } = await flightModel(2, load)
+  assert.equal(model.rules2, rules2)
+  assert.equal(fallback, undefined)
+  const failure = new TypeError('Failed to fetch dynamically imported module')
+  assert.deepEqual(await flightModel(2, () => Promise.reject(failure)), { model: null, fallback: failure })
+  // The fallback flight is rules 1.
+  const ground = { height: () => 1000, clearance: (x, y) => y - 1000, sites: [] }
+  assert.equal(new Flight(ground, { x: 50000, y: 1000, z: 50000 }, { model: null }).rules, 1)
 })
