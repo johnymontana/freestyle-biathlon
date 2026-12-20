@@ -90,6 +90,28 @@
     const pose = document.querySelector('select')
     const progress = document.querySelector('input[type=range]')
     for (const [id, move] of Object.entries(moves)) pose.add(new Option(move.name, id))
+    // Race poses (#166): the slider runs each through its blend in, hold and blend out. The
+    // range poses preview the hands for a rig with a Rifle bone; today's rifle stays on the pack.
+    const race = {
+      'Fall · tree': (f) => ({ down: { cause: 'tree', t: 2 * f, recovery: 2 } }),
+      'Fall · landing': (f) => ({ down: { cause: 'landing', t: 2 * f, recovery: 2 } }),
+      'Fall · knockdown': (f) => ({ down: { cause: 'knockdown', t: 2 * f, recovery: 2, side: -1 } }),
+      'Fall · balance': (f) => ({ down: { cause: 'balance', t: 2 * f, recovery: 2 } }),
+      'Bump · left': (f) => ({ jostle: { t: 0.7 * f, side: -1 } }),
+      'Bump · right': (f) => ({ jostle: { t: 0.7 * f, side: 1 } }),
+      'Shove · left': (f) => ({ shove: { t: 0.8 * f, side: -1 } }),
+      'Shove · right': (f) => ({ shove: { t: 0.8 * f, side: 1 } }),
+      'Look back · left': (f) => ({ glance: { t: 2 * f, side: -1 } }),
+      'Look back · right': (f) => ({ glance: { t: 2 * f, side: 1 } }),
+      'Start crouch': (f) => ({ phase: 'count', count: 3 * (1 - f), elapsed: 0 }),
+      'Start push': (f) => ({ phase: 'ski', elapsed: 1.4 * f, speed: 9 }),
+      'Range · unsling and aim': (f) => ({ phase: 'range', clock: 16 - 1.2 * f, cooldown: 0, rifle: true }),
+      'Range · shoot': (f) => ({ phase: 'range', clock: 12, cooldown: 0.23 * (1 - f), rifle: true }),
+      'Range · re-sling': (f) => ({ phase: 'leaving', clock: 0.9 * (1 - f), rifle: true }),
+      Celebrate: (f) => ({ phase: 'done', after: 2 * f, mood: 1 }),
+      Slump: (f) => ({ phase: 'done', after: 2 * f, mood: -1 }),
+    }
+    for (const name of Object.keys(race)) pose.add(new Option(name, 'race:' + name))
     function draw() {
       renderer.render(scene, camera)
     }
@@ -100,6 +122,8 @@
       if (type === 'carve') state.turn = 2 * f - 1
       else if (type === 'tuck') state.tuck = f
       else if (type === 'landing') state.impact = { speed: 17, t: f * 0.52, stomp: true }
+      else if (type.startsWith('race:'))
+        Object.assign(state, { speed: 0, phase: 'ski', elapsed: 30 }, race[type.slice(5)](f))
       else {
         const a = (state.air = flight(30, { large: true }, true, 4.5, 180))
         const duration = moves[type].duration
@@ -107,7 +131,10 @@
         a.t = 1 + f * duration
       }
       floor.visible = !state.air
-      for (const rider of riders) rider.pose(state, 1)
+      for (const rider of riders) {
+        rider.rig.rifle = !!state.rifle
+        rider.pose(state, 1)
+      }
       draw()
     }
     function resize() {

@@ -184,11 +184,15 @@ export function skier(sky, scene, level = 0) {
   const spine = v()
   const rotation = q()
   const sides = ['L', 'R'].map((side) => equipment(scene, body, torso, pelvis, side, shapes))
+  // The range poses (#166) take the rifle off the back only when the rig has a Rifle bone to move.
+  // A skier.glb that carries it on the pack keeps the skiing pose at the range.
+  const rig = { rifle: !!scene.getObjectByName('Rifle')?.isBone }
   // The pose is filled in place each frame; it holds until the next call.
   const filled = motionFrame()
   function pose(r, t, slopeUp) {
-    const frame = motion(r, t, slopeUp, filled)
+    const frame = motion(r, t, slopeUp, filled, rig)
     pivot.quaternion.copy(frame.pivot)
+    pivot.position.y = 0.89 - frame.sink
     pelvis.bone.position.copy(frame.hips)
     pelvis.turn(frame.pelvis)
     torso.turn(frame.torso)
@@ -201,5 +205,5 @@ export function skier(sky, scene, level = 0) {
     for (let i = 0; i < sides.length; i++) sides[i].pose(frame.limbs[i], frame)
     return frame
   }
-  return { root, pose, sides }
+  return { root, pose, sides, rig }
 }

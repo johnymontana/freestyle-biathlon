@@ -1,0 +1,58 @@
+schema: https://neo4j.com/docs/ontology-graph-spec/1.1.0/schema.json
+id: glacier-rush-cast-vault
+version: "1"
+nodes:
+  rider:
+    label: Rider
+    properties:
+      name: { type: STRING, key: true }
+      title: { type: STRING }
+      short: { type: STRING }
+      pronouns: { type: STRING }
+      role: { type: STRING }
+      home: { type: STRING }
+      story: { type: STRING }
+      jacket: { type: STRING }
+      trousers: { type: STRING }
+      trim: { type: STRING }
+      headwear: { type: STRING }
+      skis: { type: STRING }
+      build: { type: STRING }
+      headwear_style: { type: STRING }
+      pack: { type: STRING }
+      signature: { type: STRING }
+      voice: { type: STRING }
+      skill: { type: FLOAT }
+      risk: { type: FLOAT }
+      aggression: { type: FLOAT }
+      accuracy: { type: FLOAT }
+      flair: { type: FLOAT }
+      mistake: { type: FLOAT }
+      form: { type: FLOAT }
+      body: { type: STRING }
+  crew:
+    label: Crew
+    properties:
+      name: { type: STRING, key: true }
+      title: { type: STRING }
+      motto: { type: STRING }
+      home: { type: STRING }
+      trim: { type: STRING }
+      body: { type: STRING }
+relationships:
+  member_of:
+    type: MEMBER_OF
+    from: { node: rider }
+    to: { node: crew }
+  ally:
+    type: ALLY
+    from: { node: rider }
+    to: { node: rider }
+  rival:
+    type: RIVAL
+    from: { node: rider }
+    to: { node: rider }
+  mentors:
+    type: MENTORS
+    from: { node: rider }
+    to: { node: rider }
