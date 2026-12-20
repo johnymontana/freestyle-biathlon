@@ -6,7 +6,8 @@
 
 * [USGS 3DEP 1/3 arc-second DEM](https://catalog.data.gov/dataset/1-3rd-arc-second-digital-elevation-models-dems-usgs-national-map-3dep-downloadable-data-co) from [n49w114](https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n49w114/USGS_13_n49w114.tif) and [n49w115](https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n49w115/USGS_13_n49w115.tif) in metres. [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) supply the extra landscape to the north and fill a narrow gap at the Canadian border. Canada terrain data contains information licensed under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
 * [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221), Zanaga et al., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. The game reprojects, resamples and groups land cover to shade forests, open land, rock, water and ice.
-* Glacier National Park GIS from the National Park Service includes the [boundary](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Boundary_2019/FeatureServer/6), [430 trail features](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Trails_2019/FeatureServer/3), [185 summit points](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierPeaks/FeatureServer/0) and [lake names](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierLakes/FeatureServer/2). Names are placed approximately. These layers do not record current access or snow conditions.
+* Glacier National Park GIS from the National Park Service includes the [boundary](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Boundary_2019/FeatureServer/6), [430 trail features](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Trails_2019/FeatureServer/3), [185 summit points](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierPeaks/FeatureServer/0) and [lake polygons](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierLakes/FeatureServer/2). Names are placed approximately. These layers do not record current access or snow conditions.
+* Place names from the [USGS Geographic Names Information System](https://www.usgs.gov/tools/geographic-names-information-system-gnis) (GNIS), public domain: the [Domestic Names file for Montana](https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/DomesticNames/DomesticNames_MT_Text.zip), published 2 November 2026. The [park vector pack](#park-vector-pack) joins them to the NPS peaks and lakes.
 * The National Park Service describes Glacier's [life zones](https://www.nps.gov/glac/learn/education/life_zones.htm) and [trees and shrubs](https://www.nps.gov/glac/learn/nature/treesandshrubs.htm). These informed the overlapping forest communities, western larch in winter and low whitebark pine near the tree line.
 * [NPS winter wildlife](https://www.nps.gov/glac/learn/education/winter-wanderings.htm) and [Glacier mammals](https://www.nps.gov/glac/learn/nature/mammals.htm) informed the white-tailed deer, moose and bighorn sheep.
 * The National Park Service describes [mountain goats on Glacier's cliffs](https://www.nps.gov/glac/learn/education/plants-and-animals.htm), [wolf packs](https://www.nps.gov/articles/life-of-a-wolf.htm) and [mountain lion anatomy and behavior](https://www.nps.gov/bica/planyourvisit/mountain-lions.htm). These references informed the model proportions and movement.
@@ -153,6 +154,96 @@ Each gzip file in [src/assets/geo/crests](../src/assets/geo/crests/) contains bo
 
 Regenerate after changing the raster, routes or patch layout. Run `node --test tests/scenery-skyline.test.js tests/scenery-parity.test.js` to check triangle budgets, skyline error against the 10 m reference, summit projection, edge continuity and gameplay fingerprints.
 
+## Park vector pack
+
+`src/assets/geo/park.bin` holds the map's vector data: the 430 NPS trail features, the park boundary and a gazetteer of 1,376 classed and ranked names. [src/carto/data.js](../src/carto/data.js) decodes it in the browser and in Node, and [scripts/park-vectors.mjs](../scripts/park-vectors.mjs) writes it. It replaced the 912 KB `trails.json` in December 2026 (#276) and is 113 KB.
+
+### Format
+
+The file is gzip. Inside, in order:
+
+1. The magic `PRK1` as four ASCII bytes.
+2. The header length as a little-endian unsigned 32-bit integer.
+3. The header, UTF-8 JSON.
+4. One stream of coordinates in local metres (east +x, south +z, the grid of [terrain.js](../src/terrain.js)), quantised to 1 m steps. Each value is the difference from the previous point in the stream, x then z, zigzag-encoded (0, −1, 1, −2 … become 0, 1, 2, 3 …) and written as an unsigned LEB128 varint (seven bits a byte, low bits first, high bit set while more follow). The first point of the stream is relative to (0, 0). The chain runs on across line ends.
+
+The header fields:
+
+| Field | Meaning |
+| --- | --- |
+| `version` | 1. The decoder rejects any other. |
+| `step` | Quantisation step in metres, 1. |
+| `extent` | `[W, H]`, 120000 × 112000 m. |
+| `bands` | Douglas-Peucker tolerances in metres, finest first: `[5, 25, 100]`, the detail, valley and park scale bands. |
+| `sources` | Credit lines for the inputs. |
+| `boundary.full` | Point count of each boundary ring at full 1 m resolution. |
+| `boundary.bands` | Point counts of each ring simplified for each band. |
+| `trails` | One `{ id, name, parts }` per NPS feature. `id` is the NPS object id, stable across rebuilds; `index.html` names some in the trail profile menu. `parts` lists, per line of a multi-line feature, its point count in each band. Every band keeps every part, with at least two points. |
+| `gazetteer` | `{ name, class, rank, x, z, elev?, extent? }` entries, sorted by class (in the order below), then rank, then size (peak height or lake area), then name. |
+
+The stream holds the full boundary rings, then the boundary rings of each band, then, band by band, every part of every trail in header order. The decoder checks that it consumes the stream exactly.
+
+Gazetteer fields: `x` and `z` are integer local metres for the label anchor. `elev` is the NPS peak height in metres to 0.1 m, converted from the layer's feet; the map shows it rather than a DEM sample. `extent` is a polyline of integer points: member summits for the Lewis and Livingston ranges, and mouth then source for streams with both ends on the map. Valleys have no extent, because GNIS gives one point for each and no simple geometry fits them yet.
+
+Classes: `range`, `peak`, `pass`, `valley`, `lake`, `stream`, `glacier`, `fall`, `locality`, `facility` and `region`. Rank 1 shows at the park band and rank 4 only at the detail band.
+
+### Sources
+
+[scripts/park-sources.json](../scripts/park-sources.json) pins every input with its URL, download date, size and SHA-256. All were downloaded on 20 December 2026.
+
+| File | Source |
+| --- | --- |
+| `boundary.json` | NPS `GLAC_Boundary_2019` layer 6, EPSG:4326 |
+| `GLAC_Trails_2019.json` | NPS trails layer 3, 430 features. The query matches `scripts/terrain.sh`; its geometry was byte-identical to the old `trails.json`. |
+| `GlacierPeaks.json` | NPS `GlacierPeaks` layer 0, 185 summits with heights in feet |
+| `GlacierLakes.json` | NPS `GlacierLakes` layer 2, 727 lake polygons with areas in hectares |
+| `DomesticNames_MT_Text.zip` | USGS GNIS Domestic Names for Montana, published 2026-11-02. The script reads `Text/DomesticNames_MT.txt` from the zip without extracting it. |
+
+GNIS no longer lists buildings or locales, and the Montana file stops at the border. Canadian names come only from the NPS layers.
+
+### Joins and corrections
+
+* **Peaks.** Each NPS summit is matched to a GNIS summit, pillar, ridge, cliff or cape within 1,500 m with a similar name (after dropping Mount, Mountain, Peak and punctuation, an edit distance up to a quarter of the shorter name), or failing that to any of them within 60 m. GNIS supplies the name. This corrects 31 NPS spellings, for example Medecine Owl Peak, Going to the Sun Mountain, Appekuny Mountain and Mount Henkle. One alias maps the NPS Squaw Mountain to its current name, Dancing Lady Mountain. The label uses the GNIS point when the DEM check below passes there, otherwise the NPS point. GNIS summits with no NPS match join as peaks without a height.
+* **Lakes.** Each GNIS lake or reservoir is matched to an NPS polygon in three passes: a polygon around the point with a similar name, any polygon around the point, then a polygon with a similar name within 400 m. GNIS supplies the name, which also removes the numbered NPS names such as Dutch Lakes 1. The label goes at the polygon's pole of inaccessibility, the interior point farthest from the shore, instead of the old mean of the ring's vertices, which fell outside long lakes such as St. Mary Lake. Named NPS polygons without a GNIS record join under their cleaned NPS name unless the same name lies within 2 km.
+* **By hand.** `Mount Merrit` becomes Mount Merritt and the trail `Sperry Galcier` becomes Sperry Glacier. Display names write Saint as St., as the park does.
+
+### Ranks
+
+Hand-ranked at 1: the Lewis and Livingston ranges, Lake McDonald, St. Mary Lake, Logan Pass, Marias Pass, Mount Cleveland, Triple Divide Peak, Going-to-the-Sun Mountain, and the five course districts as `region` entries: Logan Pass, Many Glacier, Two Medicine, North Fork and Lake McDonald. Districts sit at the region centres in [surface-regions.js](../src/surface-regions.js). The gateway communities West Glacier, St. Mary, East Glacier Park Village, Polebridge, Babb, Essex and Apgar are hand-ranked at 2.
+
+The rest follow rules:
+
+| Class | Rank 2 | Rank 3 | Rank 4 |
+| --- | --- | --- | --- |
+| `peak` | NPS height at least 2,900 m and no higher NPS peak within 5 km | Other NPS peaks | GNIS-only summits, with no height |
+| `lake` | NPS polygon of 100 ha or more | 12 ha or more | Smaller, or no polygon |
+| `pass` | An NPS trail within 150 m | Other passes and notches | |
+| `range` | Other ranges | | |
+| `stream` | Rivers whose mouth and source are 20 km apart | Other rivers; creeks spanning 10 km | Other creeks |
+| `valley` | | Named valleys and canyons | Basins, gorges, gulches, draws and coulees |
+| `glacier` | | All GNIS glaciers | |
+| `fall` | | | All GNIS falls |
+| `locality` | | Populated places, and cities with a GNIS civil record | |
+| `facility` | | Chalets, landings, camps, crossings and named areas | |
+
+Any entry more than 3 km outside the park boundary drops one rank, except hand-ranked entries and the cities. Historical GNIS records are left out.
+
+### Checks against the terrain
+
+The script checks positions against the shipped DEM and land cover in `glacier.bin` and prints what fails. A peak passes when the highest ground within 300 m of its label is itself the highest point within 300 m. Five fail and keep their points, because they name cliffs, pillars or ridges rather than tops: Grinnell Point, Paul Bunyans Cabin, Dusty Star Mountain, Pumpelly Pillar and Rising Bull Ridge. Every lake of rank 1 to 3 lies on a water cell; [the tests](../tests/park.test.js) hold that.
+
+### Rebuild
+
+From the repository root with Node and curl:
+
+```sh
+node scripts/park-vectors.mjs fetch
+node scripts/park-vectors.mjs
+node --test tests/park.test.js
+```
+
+`fetch` downloads missing inputs to `.cache-assets/park`; pass another directory as the last argument to use it instead. The build refuses an input whose hash differs from `park-sources.json`. When a service has changed, `node scripts/park-vectors.mjs fetch --update` downloads everything again and records the new sizes, hashes and date. Review the printed joins, renames and failed checks, then commit the sources file with `park.bin`. `scripts/terrain.sh` runs both steps after repacking the terrain.
+
 ## Regional scenery
 
 All five [regions](../src/surface-regions.js) span 10,240 m per side. Local x increases east and z increases south from (224000, 5444000) in EPSG:26912. A pixel at column i and row j samples the northwest corner plus `(i + 0.5, j + 0.5) × step` in local metres. The scout shows uncut slopes. The race retains the original snow, banks, obstacles and finish area. The atlas, race profiles and ski contact continue to use `GLA1`. See [ADR 0022](adr/ADR/0022.md).
@@ -259,7 +350,7 @@ Only the first open in a page pays for compiling the shared code, and its note s
 
 Run `pnpm relate:bench` in Node, or `pnpm relate:bench -- --quick` for a shorter pass that finishes in seconds. It prints one table and writes the full result to `.cache-assets/relate-bench.json`. Node reads the pack from disk as a `data:` URL, since it has no `import.meta.glob`. Node has no durable store, so it skips the storage workload.
 
-For browsers, run `pnpm dev` and open `/scripts/relate/bench.html`, adding `?quick=1` for the shorter pass. The page loads Relate through [boot.js](../src/relate/boot.js), runs the suite on the page thread and repeats the storage workload in a dedicated worker with an OPFS store. The worker also opens durable stores one after another, up to 32, and reports how many stayed open and the first failure's error. A fresh worker then removes them all. It shows the table and a **Copy JSON** button for saving results from a phone. The page is not part of the production build. `RELATE_BENCH=1 pnpm build` adds it to `dist/`, and Vercel preview deployments (`VERCEL_ENV=preview`) include it automatically, kept out of the service worker precache. To measure on a phone, open the preview deployment's URL followed by `/scripts/relate/bench.html` (add `?quick=1` for the short pass) in the phone's browser, wait for **Done**, then tap **Copy JSON**. Record the device, browser and engine version with any result.
+For browsers, run `pnpm dev` and open `/scripts/relate/bench.html`, adding `?quick=1` for the shorter pass. The page loads Relate through [boot.js](../src/relate/boot.js), runs the suite on the page thread and repeats the storage workload in a dedicated worker with an OPFS store. The worker also opens durable stores one after another, up to 32, and reports how many stayed open and the first failure's error. A fresh worker then removes them all. The storage stores are `opfs://bench` and `opfs://many-1`, `-2`, …, and the page removes only those, never another Relate store on the origin. Last, the career rows time the career store's first open ([ADR 0047](adr/ADR/0047.md)) as a player pays it at the first results screen with `?relate=1`. A fresh worker compiles the engine for itself, opens an empty store, runs migration 1 and writes one heat with the career's own writer. The rows split that into worker start, engine start, open, migration and heat write, with a total timed from the page. The second open repeats it in another fresh worker on the store the first left, as a later page load does. All of it runs in the worker, off the main thread. The page has already started Relate by then, as the game has after opening a course pack, so the browser may reuse compiled code. The rows use a store of their own, `opfs://bench-career`, and remove only that store, never the game's career. It shows the table and a **Copy JSON** button for saving results from a phone. The page is not part of the production build. `RELATE_BENCH=1 pnpm build` adds it to `dist/`, and Vercel preview deployments (`VERCEL_ENV=preview`) include it automatically, kept out of the service worker precache. To measure on a phone, open the preview deployment's URL followed by `/scripts/relate/bench.html` (add `?quick=1` for the short pass) in the phone's browser, wait for **Done**, then tap **Copy JSON**. Record the device, browser and engine version with any result.
 
 ## Rebuild the baked lines
 

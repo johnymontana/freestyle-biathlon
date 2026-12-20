@@ -3,15 +3,17 @@ import { gunzipSync } from 'node:zlib'
 import { unpack, cover, tileAt, W, H, west, north } from '../src/terrain.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { parkView } from './park.js'
 import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
-import { RULESETS, wipeout } from '../src/race.js'
-import { corridor, isGroomed, branch, curvature, lineLength, forkTrigger } from '../src/speed.js'
+import { aimNextTarget } from './race-input.js'
+import { RULESETS, rulesetOf, wipeout } from '../src/race.js'
+import { corridor, isGroomed, branch, branchNames, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
 const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.length))
-const map = JSON.parse(readFileSync(new URL('../src/assets/geo/trails.json', import.meta.url)))
+const map = parkView
 const courses = lines.toSorted((a, b) => a.run - b.run).map(({ id }) => makeCourse(grid, id))
 const empty = new Set()
 function advance(race, duration, keys = empty) {
@@ -329,6 +331,86 @@ test('rules 1 races keep the rules 2 state neutral and reject unknown rules', ()
   assert.throws(() => new Race(logan, () => {}, randomFrom(7), { rules: 2 }), /unknown race rules/)
 })
 
+test("the range flag: versions 1 and 2 keep today's range, 1b and 3 add the graded one (ADR 0050)", () => {
+  assert.equal(rulesetOf('1').range, 1)
+  assert.equal(rulesetOf('2').range, 1)
+  assert.equal(rulesetOf('3').range, 2)
+  assert.equal(rulesetOf('1b').range, 2)
+  // 1b is version 1 and 3 is version 2, each with the graded range.
+  assert.deepEqual({ ...rulesetOf('1b'), range: 1 }, { ...rulesetOf('1') })
+  assert.deepEqual({ ...rulesetOf('3'), range: 1 }, { ...rulesetOf('2') })
+  for (const rules of ['4', '2b', '', undefined, 3])
+    assert.throws(() => rulesetOf(rules), /unknown race rules/)
+})
+
+test('under rules 3 the grade sets the rounds and the clock: five and spares, 30 s in a heat (#309)', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const enter = (course, options) => {
+    const race = new Race(course, () => {}, randomFrom(7), { rules: '3', ...options })
+    race.enterRange()
+    return race
+  }
+  const wolf = enter(rising)
+  assert.deepEqual([wolf.ammo, wolf.rounds, wolf.clock, wolf.setup.stage], [5, 5, 20, 'prone'])
+  const pass = enter(logan)
+  assert.deepEqual([pass.ammo, pass.rounds, pass.clock], [8, 8, 26])
+  assert.equal(enter(rising, { heat: true }).clock, 30)
+  // The second range is standing, with the same rounds.
+  wolf.next = 1
+  wolf.enterRange()
+  assert.deepEqual([wolf.setup.stage, wolf.ammo], ['standing', 5])
+  // Rules 1 and 2 keep eight and five rounds and the 16 s clock, with no grade.
+  for (const [rules, ammo] of [
+    ['1', 8],
+    ['2', 5],
+  ]) {
+    const race = new Race(rising, () => {}, randomFrom(7), { rules })
+    race.enterRange()
+    assert.deepEqual(
+      [race.ammo, race.clock, race.setup, race.rounds, race.rangeSeed],
+      [ammo, 16, undefined, undefined, undefined],
+    )
+  }
+})
+
+test('a rules 3 race clears both ranges with five scripted shots each, through Race alone (#308)', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const race = started(new Race(rising, () => {}, randomFrom(7), { rules: '3' }))
+  const steady = new Set(['ShiftLeft'])
+  const fired = []
+  while (race.phase !== 'done') {
+    const aim = aimNextTarget(race)
+    race.update(1 / 90, aim ? steady : empty, 0, aim)
+    if (race.phase === 'leaving' && fired.at(-1) !== race.next) fired.push(race.next)
+  }
+  assert.deepEqual(fired, [1, 2])
+  assert.deepEqual([race.fired, race.hits, race.penalties], [10, 10, 0])
+  // Each shot is offset from its target's centre by the hold, in target radii, as rivals' are.
+  assert.ok(race.impacts.every((p) => Math.hypot(p.dx, p.dy) < 0.2))
+  // The same seed replays the same impacts.
+  const again = started(new Race(rising, () => {}, randomFrom(7), { rules: '3' }))
+  while (again.phase !== 'done') {
+    const aim = aimNextTarget(again)
+    again.update(1 / 90, aim ? steady : empty, 0, aim)
+  }
+  assert.deepEqual(again.impacts, race.impacts)
+  assert.equal(again.elapsed, race.elapsed)
+})
+
+test('Race.fire is refused outside a graded range and under range 1, and a miss spends a round', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const old = new Race(rising, () => {}, randomFrom(7), { rules: '2' })
+  old.enterRange()
+  assert.equal(old.fire(), null)
+  assert.equal(old.fired, 0)
+  const race = new Race(rising, () => {}, randomFrom(7), { rules: '3' })
+  assert.equal(race.fire(), null)
+  race.enterRange()
+  assert.equal(race.fire({ to: { x: 0, y: 1.4 } }), -1)
+  assert.deepEqual([race.fired, race.ammo, race.hits], [1, 4, 0])
+  assert.equal(race.fire(), null, 'the cooldown refuses a second shot at once')
+})
+
 test('a knockdown follows the recovery timeline, ignores steering and costs boost', () => {
   const heard = []
   const race = v2(logan, heard)
@@ -620,4 +702,86 @@ test('balance returns once a rider is back on a shortcut line, even after a prot
   advance(race, 1.2)
   assert.equal(race.down, null)
   assert.ok(race.balance > 0.2)
+})
+
+// Airborne off the first jump under `rules`, with nothing queued yet (#263). A short air makes
+// three moves overrun it.
+function airborne(rules, duration = 1.6) {
+  const r = new Race(courses[0], () => {}, randomFrom(3), { rules })
+  advance(r, 3.1)
+  const lip = r.items.find((item) => item.kind === 'jump')
+  r.d = lip.d - 0.15
+  r.speed = 24
+  advance(r, 0.02, new Set(['Space']))
+  r.protect = 0
+  r.air.duration = duration
+  return r
+}
+
+test('overrunning is true exactly when the landing ends in a wipeout, and never under rules 1 (#263)', () => {
+  // Moves that finish in time: no overrun, and a clean landing.
+  const clean = airborne('2')
+  clean.trick('spin')
+  clean.trick('daffy')
+  while (clean.air) {
+    assert.equal(clean.overrunning, false)
+    advance(clean, 1 / 120)
+  }
+  assert.equal(clean.down, null)
+  // Stack moves past the landing: overrunning from the press that overruns until the landing,
+  // which is a fall.
+  const late = airborne('2')
+  let pressed = false
+  for (const type of ['spin', 'flip', 'cork', 'rodeo']) {
+    late.trick(type)
+    pressed ||= late.overrunning
+  }
+  assert.ok(pressed, 'stacked moves run past the landing')
+  let seen = false
+  while (late.air) {
+    seen ||= late.overrunning
+    if (late.air) assert.equal(late.overrunning, true)
+    advance(late, 1 / 120)
+  }
+  assert.ok(seen)
+  assert.equal(late.down?.cause, 'landing')
+  assert.equal(late.overrunning, false, 'not on the snow')
+  // Across air lengths that put the end of the moves within a tick of the landing, overrunning
+  // right after the presses matches how the landing ends.
+  for (const pair of [
+    ['spin', 'daffy'],
+    ['flip', 'rodeo'],
+  ])
+    for (let duration = 1; duration < 1.6; duration += 0.0017) {
+      const r = airborne('2', duration)
+      for (const type of pair) r.trick(type)
+      const said = r.overrunning
+      advance(r, duration + 0.1)
+      assert.equal(said, r.down?.cause === 'landing', `${pair} over ${duration.toFixed(4)} s`)
+    }
+  // Rules 1 refuses a move that cannot finish, so nothing overruns.
+  const one = airborne('1')
+  for (const type of ['spin', 'flip', 'cork', 'rodeo']) one.trick(type)
+  assert.equal(one.overrunning, false)
+})
+
+test('the fork warning names the branch type under rules 2 and keeps its rules 1 words (#263)', () => {
+  const course = courses[0]
+  const warn = (rules) => {
+    const r = new Race(course, () => {}, randomFrom(3), { rules })
+    advance(r, 3.1)
+    const glade = course.glades[0]
+    r.d = glade.enter - 40
+    advance(r, 1 / 120)
+    return r
+  }
+  const one = warn('1')
+  assert.equal(one.warningKind, 'fork')
+  assert.match(one.warning, /^(Forest fork →|← Forest fork) · \d+ m$/)
+  const two = warn('2')
+  assert.equal(two.warningKind, 'fork')
+  assert.match(
+    two.warning,
+    new RegExp('Forest fork.* · ' + branchNames[course.glades[0].type] + ' · \\d+ m$'),
+  )
 })
