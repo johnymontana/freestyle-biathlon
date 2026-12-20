@@ -145,7 +145,12 @@ export function restore(a, b, f, t, course) {
 // A held grab between two frames: its hold and end grow with time, so they interpolate (#156).
 function heldBetween(m, other, f) {
   if (!('hold' in m) || liveMove(other) !== liveMove(m)) return m
-  return { ...m, hold: mix(m.hold, other.hold, f), end: mix(m.end, other.end, f) }
+  return {
+    ...m,
+    hold: mix(m.hold, other.hold, f),
+    end: mix(m.end, other.end, f),
+    tweak: mix(m.tweak, other.tweak, f),
+  }
 }
 
 // The live move a frame's move was copied from (#156), or the move itself.

@@ -855,7 +855,7 @@ async function startSki(course, signal) {
       )
     : soloRun(new Race(course, notify))
   race = run.race
-  // One-press tricks (#156): only rules with held grabs read it.
+  // One-press tricks (#156): only rules with held grabs (rules 3) read it.
   race.assist = options.trickAssist
   loadRelate().then((engine) => (relate = engine))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')

@@ -511,7 +511,10 @@ test('seeking a replay reproduces a held and tweaked grab (#156)', () => {
     live.push({ t: tape.duration, hold: r.air.rot[0].hold, pose: motion(r, tape.duration) })
   }
   assert.ok(r.air.rot[0].hold > 0.5, 'held')
-  for (const { t, hold, pose } of live.filter((_, i) => i % 7 === 3)) {
+  // Past the tweak's ease-in, so the pose between frames is exact.
+  const picks = live.filter((x, i) => i % 7 === 3 && x.hold > 0.2)
+  // Forwards, then seeking backwards.
+  for (const { t, hold, pose } of [...picks, ...picks.toReversed()]) {
     const seen = tape.sample(t)
     near(seen.air.rot[0].hold, hold)
     const replayed = motion(seen, t)

@@ -7,7 +7,7 @@ import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
 import { RULESETS, wipeout } from '../src/race.js'
-import { comboScore, moves } from '../src/freestyle.js'
+import { comboScore, moves, stompWindow } from '../src/freestyle.js'
 import { CHAIN, chainFactor } from '../src/economy.js'
 import { corridor, isGroomed, branch, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
@@ -773,4 +773,28 @@ test('repeats decay to a floor, a fall breaks the chain, and rules 2 has no chai
   const two = v2(logan)
   two.trickValue?.call(two, { rot: [{ type: 'spin' }], stomp: false })
   assert.equal(two.chain.level, 0)
+})
+
+test('a release just outside the stomp window does not stomp, and rules 2 ignores the assist and pre-wind', () => {
+  const early = grabHop(v3(logan), 'grab', (t, left) =>
+    left - moves.grab.duration / 2 > stompWindow + 0.15 ? new Set([key('grab')]) : empty,
+  )
+  assert.equal(early.falls, 0)
+  assert.equal(early.stomps, 0)
+  assert.ok(early.air === null && early.tricks === 1)
+  // Under rules 2 a direction key in the crouch steers as before and winds nothing.
+  const two = v2(logan)
+  takeOff(two, new Set(['Space']))
+  assert.equal(two.air.wind, undefined)
+  // and the assist leaves a late press under rules 2 a wipeout.
+  const late = v2(logan)
+  late.assist = true
+  advance(late, 3)
+  late.approach = null
+  late.jump()
+  while (late.air.duration - late.air.t > 0.5) late.update(1 / 120, empty)
+  late.trick('cork')
+  assert.equal(late.air.rot.length, 1)
+  advance(late, 1)
+  assert.equal(late.falls, 1)
 })

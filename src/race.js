@@ -227,6 +227,10 @@ export class Race {
   }
   // The branch type of the fork the rider is on (#151), only when the rules have branch types.
   // Every branch rule reads it, so with branches off every fork rides as safe.
+  // Whether the one-press assist is in force: only rules with held grabs read it (#156).
+  get assisted() {
+    return this.assist && this.ruleset.holds
+  }
   // Whether this rider's grabs can be held and its rotations pre-wound (#156, ADR 0040).
   get handles() {
     return this.ruleset.holds && !this.assist
@@ -420,7 +424,8 @@ export class Race {
     // Rules 1 refuses a move that cannot finish before landing. Rules 2 lets it start, and
     // landing before it ends is a wipeout.
     // The trick assist refuses it, as rules 1 does.
-    if (!acceptTricks(a, [type], { overrun: this.ruleset.overrun && overrun && !this.assist }).length) return
+    if (!acceptTricks(a, [type], { overrun: this.ruleset.overrun && overrun && !this.assisted }).length)
+      return
     const last = a.rot.at(-1)
     if (last && last.end > a.t) a.queue.push(type)
     else this.startMove(type)
@@ -450,12 +455,14 @@ export class Race {
     if (keys.has(moves[m.type].key)) {
       m.end = Math.max(m.t + duration, a.t + duration / 2)
       m.hold = m.end - m.t - duration
-      m.tweak = m.hold > 0 && held(keys, 'ShiftLeft', 'ShiftRight') ? 1 : 0
-      if (m.tweak) m.tweakTime += dt
+      const tweaking = m.hold > 0 && held(keys, 'ShiftLeft', 'ShiftRight')
+      if (tweaking) m.tweakTime += dt
+      // The tweak eases in and out over about a tenth of a second, so the pose never snaps.
+      m.tweak = clamp(m.tweak + (tweaking ? dt : -dt) * 10, 0, 1)
       return
     }
+    // Let go, the tweak stays and fades with the grab as it plays out.
     m.holding = false
-    m.tweak = 0
     const left = a.duration - m.end
     if (m.hold > 0 && !a.attempt && !a.queue.length && left >= 0 && left <= stompWindow) {
       a.attempt = a.stomp = true
