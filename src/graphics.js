@@ -1,7 +1,12 @@
-// rivalLimits: how many rivals are drawn as fully posed skiers, and whether they cast
-// shadows. The judged limits from one desktop measurement (#55): no laptop with integrated
-// graphics or phone has been measured yet. Riders past the cap fall back to a cheaper view.
-// Under adaptive detail (ADR 0018) the lower tier's limits apply, so the cap falls with load.
+// riders: what a field of rivals may cost (#172). full: how many may be drawn as the full skier,
+// the rest within reach taking the lower levels and the impostor (src/rider.js). shadows: how
+// many cast real shadows; the others take a blob. contact: how many stand on the terrain mesh,
+// the nearest first; the others stand on the snow surface function, which costs no ray, as the
+// review measured seven raycasts at 4.9 ms a frame at a 4× CPU slowdown. scale: the factor on
+// the switch distances.
+// Prototype E in the 2026-12-19 review supported 7, 3 and 2 full skiers on one desktop; no
+// laptop with integrated graphics or phone has been measured yet. Under adaptive detail
+// (ADR 0018) the first step lowers the riders a tier, before shadows or resolution fall.
 // Scenery 0 uses compact ridges, 1 adds regional texture and 2 adds
 // full ridges and close windows. The mesh stays fixed for the whole run.
 export const profiles = [
@@ -15,7 +20,7 @@ export const profiles = [
     trees: 0.56,
     flakes: 0.32,
     scenery: 0,
-    rivalLimits: Object.freeze({ posed: 2, shadows: false }),
+    riders: Object.freeze({ full: 2, shadows: 0, contact: 0, scale: 0.75 }),
   },
   {
     name: 'Balanced',
@@ -27,7 +32,7 @@ export const profiles = [
     trees: 0.78,
     flakes: 0.66,
     scenery: 1,
-    rivalLimits: Object.freeze({ posed: 3, shadows: true }),
+    riders: Object.freeze({ full: 3, shadows: 2, contact: 1, scale: 1 }),
   },
   {
     name: 'Ultra',
@@ -39,23 +44,29 @@ export const profiles = [
     trees: 1,
     flakes: 1,
     scenery: 2,
-    rivalLimits: Object.freeze({ posed: 7, shadows: true }),
+    riders: Object.freeze({ full: 7, shadows: 7, contact: 1, scale: 1.25 }),
   },
 ]
+
+// The riders a step below Battery saver, for adaptive detail.
+const leanest = Object.freeze({ full: 0, shadows: 0, contact: 0, scale: 0.6 })
 
 export function pixelRatio(profile, width, height, dpr) {
   return Math.min(dpr, profile.ratio, Math.sqrt(profile.pixels / (width * height)))
 }
 
 // Measure full RAF intervals. Two slow windows to reduce detail, six fast
-// ones to restore it. The requested profile always controls the FPS cap.
+// ones to restore it. The requested profile always controls the FPS cap. With rivals drawn,
+// the first step lowers only the riders; the next ones lower the profile, then the resolution.
 export class Graphics {
   constructor(level, adaptive) {
     this.configure(level, adaptive)
   }
-  configure(level, adaptive) {
+  // field: how many rivals are drawn. Without any, there are no riders to lower first.
+  configure(level, adaptive, field = 0) {
     this.level = level
     this.adaptive = adaptive
+    this.field = field
     this.reset()
     this.cost = 0
   }
@@ -64,9 +75,16 @@ export class Graphics {
     this.next = 0
   }
   get detail() {
-    const tier = profiles[Math.max(0, this.level - this.cost)]
-    const scale = 0.84 ** Math.max(0, this.cost - this.level)
-    return { ...tier, ratio: tier.ratio * scale, pixels: tier.pixels * scale ** 2 }
+    const riders = this.field ? Math.min(this.cost, 1) : 0
+    const level = this.level - (this.cost - riders)
+    const tier = profiles[Math.max(0, level)]
+    const scale = 0.84 ** Math.max(0, -level)
+    return {
+      ...tier,
+      ratio: tier.ratio * scale,
+      pixels: tier.pixels * scale ** 2,
+      riders: profiles[level - riders]?.riders ?? leanest,
+    }
   }
   sample(dt) {
     if (!this.adaptive || dt <= 0 || dt > 0.2) return false
@@ -79,7 +97,7 @@ export class Graphics {
     if (rate < target * 0.76) this.pressure = Math.max(0, this.pressure) + 1
     else if (rate > target * 0.95) this.pressure = Math.min(0, this.pressure) - 1
     else this.pressure = 0
-    if (this.pressure >= 2 && this.cost < this.level + 2) this.cost++
+    if (this.pressure >= 2 && this.cost < this.level + 2 + (this.field ? 1 : 0)) this.cost++
     else if (this.pressure <= -6 && this.cost > 0) this.cost--
     else return false
     this.pressure = 0

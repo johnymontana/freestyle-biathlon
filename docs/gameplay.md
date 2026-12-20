@@ -343,6 +343,7 @@ Add `?rivals=3` to the address to race up to seven AI riders on a Quick Run, for
 - First across the line wins. Each missed target holds you for 1.5 seconds at the range exit, and the same goes for every rival.
 - The results open with the finishing table. Its race time runs from the Go and includes the range stops and holds, so it is longer than your run time below. It also shows each rider's holds, score and gap to the winner. Riders still on the course finish in the background. Anyone not home 120 seconds after you shows as DNF.
 - Scores, personal bests and the tour work as they do on a solo run.
+- Nearby rivals are drawn in full and farther ones with simpler models, out to 400 m. The graphics profile sets how many may be drawn in full and how many cast shadows. Under **Auto** quality, the game simplifies rivals before it lowers anything else.
 
 ## Explore the terrain
 

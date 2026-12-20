@@ -37,7 +37,7 @@ function target() {
 
 // Draws the colour and jacket-mask atlases from `view`, a full skier from skier() that
 // belongs to the atlas alone: the result's dispose() frees its materials and textures too.
-// Dispose it with the course.
+// Call redraw() when a lost WebGL context is restored.
 export function impostorAtlas(renderer, view) {
   const scene = new T.Scene()
   const key = new T.DirectionalLight(0xfff2dd, 2.2)
@@ -55,51 +55,61 @@ export function impostorAtlas(renderer, view) {
   const white = new T.MeshBasicMaterial({ color: 0xffffff })
   const black = new T.MeshBasicMaterial({ color: 0x000000 })
   const flat = meshes.map((m) => (m.material.name === 'Shell' ? white : black))
-  const previous = {
-    target: renderer.getRenderTarget(),
-    clear: renderer.getClearColor(new T.Color()),
-    alpha: renderer.getClearAlpha(),
-    shadows: renderer.shadowMap.enabled,
+  // Draws every cell. Called again after a lost WebGL context returns, which empties targets.
+  function draw() {
+    const previous = {
+      target: renderer.getRenderTarget(),
+      clear: renderer.getClearColor(new T.Color()),
+      alpha: renderer.getClearAlpha(),
+      shadows: renderer.shadowMap.enabled,
+    }
+    renderer.shadowMap.enabled = false
+    renderer.setClearColor(0x000000, 0)
+    for (const [out, materials] of [
+      [colour, lit],
+      [mask, flat],
+    ]) {
+      meshes.forEach((m, i) => (m.material = materials[i]))
+      out.scissorTest = true
+      poses.forEach(({ state }, p) => {
+        view.pose(riderState(state), 1)
+        for (let h = 0; h < headings; h++) {
+          const a = (h / headings) * Math.PI * 2
+          camera.position.set(Math.sin(a) * 8, pivot + Math.sin(elevation) * 8, Math.cos(a) * 8)
+          camera.lookAt(0, pivot, 0)
+          camera.updateMatrixWorld()
+          // The target's viewport applies when it is bound. The automatic clear stays in the cell.
+          out.viewport.set(h * cell, p * cell, cell, cell)
+          out.scissor.copy(out.viewport)
+          out.texture.generateMipmaps = p === poses.length - 1 && h === headings - 1
+          renderer.setRenderTarget(out)
+          renderer.render(scene, camera)
+        }
+      })
+      out.scissorTest = false
+    }
+    meshes.forEach((m, i) => (m.material = lit[i]))
+    renderer.setRenderTarget(previous.target)
+    renderer.setClearColor(previous.clear, previous.alpha)
+    renderer.shadowMap.enabled = previous.shadows
+    // Drawing into a target compiles linear-output variants that only the atlas uses: release
+    // them and the textile textures now. A redraw compiles and uploads them again.
+    for (const material of new Set([...lit, white, black])) material.dispose()
   }
-  renderer.shadowMap.enabled = false
-  renderer.setClearColor(0x000000, 0)
-  for (const [out, materials] of [
-    [colour, lit],
-    [mask, flat],
-  ]) {
-    meshes.forEach((m, i) => (m.material = materials[i]))
-    out.scissorTest = true
-    poses.forEach(({ state }, p) => {
-      view.pose(riderState(state), 1)
-      for (let h = 0; h < headings; h++) {
-        const a = (h / headings) * Math.PI * 2
-        camera.position.set(Math.sin(a) * 8, pivot + Math.sin(elevation) * 8, Math.cos(a) * 8)
-        camera.lookAt(0, pivot, 0)
-        camera.updateMatrixWorld()
-        // The target's viewport applies when it is bound. The automatic clear stays in the cell.
-        out.viewport.set(h * cell, p * cell, cell, cell)
-        out.scissor.copy(out.viewport)
-        out.texture.generateMipmaps = p === poses.length - 1 && h === headings - 1
-        renderer.setRenderTarget(out)
-        renderer.render(scene, camera)
-      }
-    })
-    out.scissorTest = false
-  }
-  meshes.forEach((m, i) => (m.material = lit[i]))
-  white.dispose()
-  black.dispose()
-  renderer.setRenderTarget(previous.target)
-  renderer.setClearColor(previous.clear, previous.alpha)
-  renderer.shadowMap.enabled = previous.shadows
+  draw()
   return {
     colour,
     mask,
+    redraw: draw,
     dispose() {
       colour.dispose()
       mask.dispose()
+      white.dispose()
+      black.dispose()
       // The skier's materials are its own clones; disposing one frees its textile texture.
       for (const material of new Set(lit)) material.dispose()
+      // Its skeleton is never in a drawn scene, so nothing else frees its bone texture.
+      for (const m of meshes) m.skeleton?.dispose()
     },
   }
 }

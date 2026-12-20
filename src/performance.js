@@ -118,10 +118,13 @@ export function qualityReadout(graphics, active, renderer) {
   const mode = graphics.adaptive ? 'Auto' : 'Fixed'
   const name = (p) => (p.name === 'Battery saver' ? 'Saver' : p.name)
   const change = selected.name === active.name ? name(active) : name(selected) + ' → ' + name(active)
+  // Adaptive detail lowers the riders a step before the profile (#172).
+  const own = profiles.find((p) => p.name === active.name)?.riders
+  const riders = active.riders && active.riders !== own ? ' · fewer riders' : ''
   const { width, height } = renderer.domElement
   return {
     budget,
-    mode: mode + ' · ' + change,
+    mode: mode + ' · ' + change + riders,
     resolution: width + '×' + height + ' · ' + renderer.getPixelRatio().toFixed(2) + '×',
     shadows: active.shadows + ' px shadows',
     clouds: active.clouds + ' cloud steps',

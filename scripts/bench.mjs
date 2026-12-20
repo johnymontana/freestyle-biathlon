@@ -4,6 +4,7 @@
 //
 //   node scripts/bench.mjs                                   Logan Pass and Rising Wolf, 0 and 7 rivals, 1× and 4×
 //   node scripts/bench.mjs --courses 13 --rivals 7 --rates 4 --runs 2
+//   node scripts/bench.mjs --courses 13 --rivals 7 --extra views=full   full-detail clones, for #172
 //   node scripts/bench.mjs --gpu software --seconds 2     software WebGL, as CI runs it; about 0.7 s a frame
 //   node scripts/bench.mjs --url http://127.0.0.1:5173/      against pnpm dev
 //   node scripts/bench.mjs --gate             the CI gate (#174): software WebGL at 640×360, seven rivals
@@ -112,7 +113,7 @@ export function table(reports) {
     ...reports.map((r) => {
       const c = r.counts.median
       const p = (name) => ms(r.phases[name].mean)
-      return `| ${r.course} | ${r.rivals} | ${r.rate}× | ${ms(r.frame.median)} / ${ms(r.frame.p95)} | ${ms(r.work.median)} | ${p('simulate')} | ${p('minds')} | ${p('pose')} | ${p('placement')} | ${p('render')} | ${c.calls} | ${c.triangles} | ${c.programs} | ${c.textures} | ${c.geometries} |`
+      return `| ${r.course} | ${r.rivals}${r.views === 'full' ? ' full' : ''} | ${r.rate}× | ${ms(r.frame.median)} / ${ms(r.frame.p95)} | ${ms(r.work.median)} | ${p('simulate')} | ${p('minds')} | ${p('pose')} | ${p('placement')} | ${p('render')} | ${c.calls} | ${c.triangles} | ${c.programs} | ${c.textures} | ${c.geometries} |`
     }),
     '',
   ].join('\n')

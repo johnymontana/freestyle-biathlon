@@ -46,17 +46,23 @@ test('the rolling window preserves stalls and discards pauses and old samples', 
 
 test('the active renderer and the requested profile have separate readouts', () => {
   const graphics = new Graphics(2, true)
+  graphics.configure(2, true, 7)
   const renderer = { domElement: { width: 1100, height: 720 }, getPixelRatio: () => 1.124 }
   for (let n = 0; n < 70; n++) graphics.sample(1 / 30)
+  // The first step under load lowers only the riders (#172).
+  const riders = qualityReadout(graphics, graphics.detail, renderer)
+  assert.equal(riders.mode, 'Auto · Ultra · fewer riders')
+  assert.equal(riders.shadows, '2048 px shadows')
+  for (let n = 0; n < 70; n++) graphics.sample(1 / 30)
   const result = qualityReadout(graphics, graphics.detail, renderer)
-  assert.equal(result.mode, 'Auto · Ultra → Balanced')
+  assert.equal(result.mode, 'Auto · Ultra → Balanced · fewer riders')
   assert.equal(result.resolution, '1100×720 · 1.12×')
   assert.equal(result.shadows, '1024 px shadows')
   assert.equal(result.clouds, '17 cloud steps')
   assert.equal(result.budget, 60)
   for (let n = 0; n < 70; n++) graphics.sample(1 / 30)
   const reduced = qualityReadout(graphics, graphics.detail, renderer)
-  assert.equal(reduced.mode, 'Auto · Ultra → Saver')
+  assert.equal(reduced.mode, 'Auto · Ultra → Saver · fewer riders')
   assert.equal(reduced.budget, 60)
   graphics.configure(2, false)
   const fixed = qualityReadout(graphics, graphics.detail, renderer)
@@ -225,21 +231,40 @@ test('the frame gate fails a change that adds 50 draw calls and holds CPU phases
   assert.throws(() => compare([report(1)], {}), /--gate --update/)
 })
 
-test('each profile caps fully posed rivals at the judged limits from #55', () => {
+test('each profile states what a field of riders may cost (#172)', () => {
   assert.deepEqual(
-    profiles.map((p) => ({ name: p.name, ...p.rivalLimits })),
+    profiles.map((p) => ({ name: p.name, ...p.riders })),
     [
-      { name: 'Battery saver', posed: 2, shadows: false },
-      { name: 'Balanced', posed: 3, shadows: true },
-      { name: 'Ultra', posed: 7, shadows: true },
+      { name: 'Battery saver', full: 2, shadows: 0, contact: 0, scale: 0.75 },
+      { name: 'Balanced', full: 3, shadows: 2, contact: 1, scale: 1 },
+      { name: 'Ultra', full: 7, shadows: 7, contact: 1, scale: 1.25 },
     ],
   )
   for (let i = 1; i < profiles.length; i++)
-    assert.ok(profiles[i].rivalLimits.posed >= profiles[i - 1].rivalLimits.posed)
-  // Adaptive detail lowers the cap with the rest of the tier under load.
+    for (const key of ['full', 'shadows', 'contact', 'scale'])
+      assert.ok(profiles[i].riders[key] >= profiles[i - 1].riders[key], key)
+  // Adaptive detail lowers the riders a tier before anything else, then the rest of the tier.
   const graphics = new Graphics(2, true)
-  assert.equal(graphics.detail.rivalLimits.posed, 7)
+  graphics.configure(2, true, 7)
+  assert.equal(graphics.detail.riders, profiles[2].riders)
   for (let n = 0; n < 70; n++) graphics.sample(1 / 30)
-  assert.ok(graphics.detail.rivalLimits.posed < 7)
-  assert.ok(Object.isFrozen(graphics.detail.rivalLimits))
+  assert.equal(graphics.detail.riders, profiles[1].riders)
+  assert.equal(graphics.detail.shadows, profiles[2].shadows)
+  assert.equal(graphics.detail.ratio, profiles[2].ratio)
+  for (let n = 0; n < 70; n++) graphics.sample(1 / 30)
+  assert.equal(graphics.detail.riders, profiles[0].riders)
+  assert.equal(graphics.detail.shadows, profiles[1].shadows)
+  // Below Battery saver the riders bottom out before the resolution falls.
+  graphics.configure(0, true, 7)
+  for (let n = 0; n < 40; n++) graphics.sample(1 / 18)
+  assert.equal(graphics.detail.riders.full, 0)
+  assert.equal(graphics.detail.ratio, profiles[0].ratio)
+  for (let n = 0; n < 40; n++) graphics.sample(1 / 18)
+  assert.ok(graphics.detail.ratio < profiles[0].ratio)
+  assert.equal(graphics.detail.riders.full, 0)
+  assert.ok(Object.isFrozen(graphics.detail.riders))
+  // A run without rivals has no riders to lower: the first step lowers the profile.
+  graphics.configure(2, true)
+  for (let n = 0; n < 70; n++) graphics.sample(1 / 30)
+  assert.equal(graphics.detail.shadows, profiles[1].shadows)
 })

@@ -910,7 +910,9 @@ async function startSki(course, signal) {
   relateWorlds?.open(course, signal).then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
   await world.load(race)
   signal.throwIfAborted()
-  world.setRivals(run.rivals)
+  await world.setRivals(run.rivals)
+  signal.throwIfAborted()
+  graphics.field = run.rivals.length
   // With a heat the tape records the field beside the player (#56).
   tape = new ReplayTape(race, run.heat)
   sessionLog?.start(race, {

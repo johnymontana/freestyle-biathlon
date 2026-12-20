@@ -22,6 +22,7 @@ import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
 import { targetX } from './race.js'
 import { rivalViews } from './rivals/view.js'
+import { impostorAtlas } from './impostor.js'
 import { elevation, clamp, mix } from './geo.js'
 
 const vec = (...v) => new T.Vector3(...v)
@@ -171,11 +172,13 @@ function flightPitch(air, pitch) {
 }
 
 // Where a rival stands: on the snow function rather than the terrain mesh, which costs a ground
-// query a rider (#54). With orient, the root also tilts to the snow and pitches through the air
-// as the player's does, and the slope-up vector for the pose is returned.
+// query a rider (#54), unless mesh, the terrain query, is given for one of the nearest (#172).
+// With orient, the root also tilts to the snow and pitches through the air as the player's
+// does, and the slope-up vector for the pose is returned.
+const drawingBuffer = new T.Vector2()
 const across = new T.Vector3()
 const along = new T.Vector3()
-function placeRival(g, r, orient) {
+function placeRival(g, r, orient, mesh = null) {
   const course = r.course
   const p = track(course, r.d, r.line)
   const ground = (d, x) =>
@@ -189,6 +192,10 @@ function placeRival(g, r, orient) {
       ? r.lift + 0.043
       : ground(r.d, lateral) + r.lift + 0.001 - (r.contact?.sink ?? 0)
   locate(g, p, r.x, height)
+  if (mesh && !r.air && !r.ramp) {
+    const hit = mesh(r.d, g.position)
+    if (hit) g.position.y = hit.point.y + 0.001 - (r.contact?.sink ?? 0)
+  }
   if (!orient) return null
   const ranging = r.phase === 'range' || r.phase === 'leaving'
   if (r.air || ranging || r.ramp) {
@@ -1071,6 +1078,8 @@ export class World {
     })
     this.renderer.domElement.addEventListener('webglcontextrestored', () => {
       this.contextLost = false
+      // A restored context has empty render targets: draw the rivals' cards again.
+      this.atlas?.redraw()
       this.onContext?.(false)
     })
     this.skyline = new Skyline(el, places)
@@ -1139,7 +1148,7 @@ export class World {
     scene.add(rim)
     // Rivals clone a rest-pose rig with this course's own materials, freed with the course;
     // the parsed template is shared by the whole page and never posed.
-    this.rig = { sky, scene: skierCopy(figures.skier) }
+    this.rig = { sky, scene: skierCopy(figures.skier), template: figures.skier }
     this.player = skier(sky, skierCopy(figures.skier))
     const raceObjects = (this.raceObjects = new T.Group())
     raceObjects.add(this.player.root)
@@ -1187,15 +1196,23 @@ export class World {
     this.specimen = null
     this.assets = this.detail = this.scene = this.woodland = this.contact = this.raceObjects = null
     this.wildlife = this.player = this.props = this.powder = this.sky = this.race = null
+    this.rivals?.dispose()
+    // The atlas outlives the course, as the parsed skier does: it is drawn once a page.
     this.air = this.flurry = this.fill = this.rim = this.rivals = this.rig = null
     this.rocks = this.stands = []
   }
   // Draws AI riders (heat riders other than the player) as skiers beside the player, or none.
-  setRivals(riders) {
+  // Resolves once their shaders are compiled.
+  async setRivals(riders) {
     this.rivals?.dispose()
-    this.rivals = riders.length
-      ? rivalViews(this.raceObjects, this.rig.sky, this.rig.scene, riders, placeRival)
-      : null
+    this.rivals = null
+    if (!riders.length) return
+    // The far riders' cards (#171), drawn once a page from a skier of their own.
+    this.atlas ??= impostorAtlas(this.renderer, skier(this.rig.sky, skierCopy(this.rig.template)))
+    const place = (g, r, orient, mesh) => placeRival(g, r, orient, mesh ? this.contact : null)
+    this.rivals = rivalViews(this.raceObjects, this.rig.sky, this.rig.scene, riders, place, this.atlas)
+    // Their liveries and cards were not in the scene at load: compile them before the start.
+    return compiled(this.renderer, this.scene, this.camera, this.request.signal)
   }
   updateEnvironment(p, d, t, speed = 0, ranging = false, rate = 1, recorded = null, blocked = null) {
     const dt = recorded ? 0 : clamp(t - this.lastTime, 0, 0.12) * rate
@@ -1592,9 +1609,15 @@ export class World {
     this.rivals?.update(
       r,
       camera,
-      this.quality.rivalLimits,
+      this.quality.riders,
       replay ? (replay.state.rivals ?? []) : this.rivals.live,
-      reset,
+      // The hold between level changes runs on the wall clock, which a paused replay keeps.
+      {
+        reset,
+        now: performance.now() / 1000,
+        height: this.renderer.getDrawingBufferSize(drawingBuffer).y,
+        phases,
+      },
     )
     this.sky.position.copy(camera.position)
     phases?.lap('placement')

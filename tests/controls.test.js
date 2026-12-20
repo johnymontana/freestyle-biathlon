@@ -130,14 +130,19 @@ test('tactical map follows current branch to the next jump and range', () => {
 
 test('sustained frame pressure drops detail slowly and recovers within the requested budget', () => {
   const g = new Graphics(1, true)
+  g.configure(1, true, 7)
   const feed = (frames, rate) => {
     for (let i = 0; i < frames; i++) g.sample(1 / rate)
   }
   feed(31, 30)
   assert.equal(g.detail.shadows, 1024)
+  // The first step lowers the riders only (#172); the next lowers the profile.
   feed(34, 30)
+  assert.equal(g.detail.shadows, 1024)
+  assert.equal(g.detail.riders, profiles[0].riders)
+  feed(64, 30)
   assert.equal(g.detail.shadows, 512)
-  feed(650, 60)
+  feed(800, 60)
   assert.deepEqual(g.detail, profiles[1])
   g.configure(0, true)
   feed(230, 18)

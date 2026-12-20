@@ -115,18 +115,47 @@ export const levels = [null, 'Level1', 'Level2']
 export const switchDistances = [24, 72, 160]
 const reference = 1080 / Math.tan(T.MathUtils.degToRad(30))
 
-// The detail for a rider `distance` metres from a camera with vertical `fov` in degrees over
-// a drawing buffer `height` pixels tall, device pixel ratio included: 0 to 2 for the levels,
-// 3 for the impostor. A rider in the air never takes the impostor, which holds no flight pose.
-export function detailAt(distance, fov, height, airborne = false) {
-  const seen = (distance * reference * Math.tan(T.MathUtils.degToRad(fov / 2))) / height
+// Metres at which a rider `distance` metres away would look the same size at 1080p through a 60°
+// view, for a camera with vertical `fov` in degrees over a drawing buffer `height` pixels tall,
+// device pixel ratio included.
+export const seenDistance = (distance, fov, height) =>
+  (distance * reference * Math.tan(T.MathUtils.degToRad(fov / 2))) / height
+
+// The level for a seen distance, with the switch distances scaled by `scale`.
+function levelAt(seen, scale) {
   let detail = 0
-  while (detail < switchDistances.length && seen >= switchDistances[detail]) detail++
+  while (detail < switchDistances.length && seen >= switchDistances[detail] * scale) detail++
+  return detail
+}
+
+// The detail for a rider `distance` metres from the camera: 0 to 2 for the levels, 3 for the
+// impostor. A rider in the air never takes the impostor, which holds no flight pose.
+export function detailAt(distance, fov, height, airborne = false) {
+  const detail = levelAt(seenDistance(distance, fov, height), 1)
   return airborne ? Math.min(detail, 2) : detail
 }
 
-// Keeps one level's meshes and drops the rest, before anything is bound or uploaded.
+// A rider leaves its level only once its seen distance is this fraction past a switch (#172).
+export const switchBand = 0.1
+
+// The detail for a rider last drawn at `held` (null for none) at seen distance `seen`, with the
+// profile's switch distances scaled by `scale`.
+export function heldDetail(held, seen, scale = 1, airborne = false) {
+  const detail =
+    held == null
+      ? levelAt(seen, scale)
+      : T.MathUtils.clamp(
+          held,
+          levelAt(seen / (1 + switchBand), scale),
+          levelAt(seen * (1 + switchBand), scale),
+        )
+  return airborne ? Math.min(detail, 2) : detail
+}
+
+// Keeps one level's meshes and drops the rest, before anything is bound or uploaded. A null
+// level keeps them all, for a rival that switches between them (#172).
 function keepLevel(scene, level) {
+  if (level === null) return
   const own = levels[level]
   const drop = []
   scene.traverse((obj) => {
@@ -147,7 +176,7 @@ const patched = new WeakSet()
 // share it, with no animation clock or mutable state outside the supplied pose.
 export function skier(sky, scene, level = 0) {
   keepLevel(scene, level)
-  const shapes = level === 0
+  const shapes = !level
   const root = new T.Group(),
     pivot = new T.Group(),
     body = new T.Group()

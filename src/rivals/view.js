@@ -1,26 +1,38 @@
 import * as T from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { poseClock, skier } from '../rider.js'
+import { impostor } from '../impostor.js'
+import { heldDetail, levels, poseClock, seenDistance, skier } from '../rider.js'
 import { onViewer, rivalMarkers } from './markers.js'
 
-// AI riders drawn as skiers (#54). Each rival is a clone of the player's rig: geometry and
-// textures are shared, bones are its own, and every skinned mesh of one rider binds to a single
-// skeleton so its bone matrices are computed once a frame. The jacket takes the rider's colour
-// through a tint on a cloned Shell material, until the palette mask in #164.
+// AI riders drawn as skiers (#54) at a level of detail (#172). Each rival is one clone of the
+// player's rig holding every level of the skier on one skeleton, so its bone matrices are
+// computed once a frame whichever level shows. Geometry and textures are shared with the rig;
+// the jacket takes the rider's colour through a tint, until the palette mask in #164. Past
+// the last switch a rider is a card from the impostor atlas (src/impostor.js).
 //
-// Level of detail until #171 brings lower-detail meshes and an impostor: the nearest
-// limits.posed rivals within POSED_WITHIN of the camera are full skiers, every other rival in
-// sight is the marker from #53. Rivals cast shadows only within SHADOW_WITHIN, and only where the
-// profile allows it (#55).
-export const POSED_WITHIN = 150
+// The profile's riders budget (src/graphics.js) caps how many rivals are full skiers and how
+// many cast real shadows and stand on the terrain mesh. Riders past the shadow cap stand on a
+// blob instead, and riders past the contact cap on the snow surface function.
+export const DRAWN_WITHIN = 400
 export const SHADOW_WITHIN = 40
+// The shortest time between two changes of a rider's level, so a rider near a switch does not
+// flicker. A cut or seek starts afresh.
+export const HOLD_SECONDS = 0.5
+// The impostor's level; without an atlas the farthest riders keep the lowest mesh level.
+const IMPOSTOR = levels.length
 // A sphere around a skier's root, in metres, for the frustum test.
 const REACH = 2.4
-// Metres of slack before a rider changes level of detail or shadow, so riders near a limit do
-// not flicker between a skier and a capsule.
+// Metres of slack before a rider gives up a capped full skier or shadow to a nearer one.
 const HOLD = 12
 // The luminance of the jacket's base pigment in linear light, (0.40, 0.045, 0.013).
 const JACKET = 0.148
+// The direction of that pigment's colour away from grey.
+const hue = (() => {
+  const c = new T.Vector3(0.4, 0.045, 0.013)
+  const grey = (c.x + c.y + c.z) / 3
+  const d = c.subScalar(grey).normalize()
+  return `vec3(${d.x.toFixed(4)}, ${d.y.toFixed(4)}, ${d.z.toFixed(4)})`
+})()
 
 const sphere = new T.Sphere()
 const frustum = new T.Frustum()
@@ -32,7 +44,10 @@ function livery(source, colour) {
   const mat = source.clone()
   const tint = { value: new T.Color(colour) }
   const base = source.onBeforeCompile
-  mat.customProgramCacheKey = () => 'skier-textile-livery'
+  // The lower levels' material has its own program, apart from the jacket's.
+  const key = 'skier-livery-' + source.name
+  mat.customProgramCacheKey = () => key
+  if (source.name !== 'Shell') mat.defines = { ...mat.defines, JACKET_HUE: hue }
   mat.onBeforeCompile = (shader, renderer) => {
     base.call(mat, shader, renderer)
     shader.uniforms.livery = tint
@@ -48,6 +63,12 @@ function livery(source, colour) {
           vec3 c = diffuseColor.rgb;
           float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b));
           float chroma = smoothstep(.12, .3, (hi - lo) / max(hi, 1e-3));
+          #ifdef JACKET_HUE
+          // One material colours a whole lower level: tint only the jacket's hue, not the
+          // trousers, skis or poles, until the palette mask in #164.
+          vec3 hue = c - (c.r + c.g + c.b) / 3.;
+          chroma *= smoothstep(.85, .95, dot(normalize(hue + 1e-6), JACKET_HUE));
+          #endif
           float shade = dot(c, vec3(.299, .587, .114)) / ${JACKET.toFixed(3)};
           diffuseColor.rgb = mix(c, livery * clamp(shade, .55, 1.3), chroma);
         }
@@ -57,100 +78,236 @@ function livery(source, colour) {
   return mat
 }
 
-// One rider's skier: a rig clone posed by the shared skier() code.
+// The levels' materials that take the livery: the full skier's jacket and the lower levels'
+// single material, whose vertex colours carry the jacket.
+const tinted = (m) => m.material.name === 'Shell' || levels.includes(m.name)
+
+// One rider's skier with every level: a rig clone posed by the shared skier() code.
 function rivalSkier(sky, source, colour) {
   const scene = clone(source)
   let skeleton = null
-  const jackets = new Map()
   scene.traverse((m) => {
     if (!m.isSkinnedMesh) return
     if (skeleton) m.bind(skeleton, m.bindMatrix)
     else skeleton = m.skeleton
   })
-  const view = skier(sky, scene)
+  const view = skier(sky, scene, null)
   const meshes = []
+  const byLevel = levels.map(() => [])
+  const liveries = new Map()
   scene.traverse((m) => {
     if (!m.isSkinnedMesh) return
     meshes.push(m)
-    if (m.material.name !== 'Shell') return
-    if (!jackets.has(m.material)) jackets.set(m.material, livery(m.material, colour))
-    m.material = jackets.get(m.material)
+    byLevel[Math.max(0, levels.indexOf(m.name))].push(m)
+    if (!tinted(m)) return
+    if (!liveries.has(m.material)) liveries.set(m.material, livery(m.material, colour))
+    m.material = liveries.get(m.material)
   })
-  return { ...view, meshes, skeleton }
+  return { ...view, meshes, byLevel, skeleton, liveries: [...liveries.values()] }
+}
+
+// A soft disc under a rider without a real shadow, shared by every rider.
+function blobParts() {
+  const size = 32
+  const data = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const r = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2)
+      data[(y * size + x) * 4 + 3] = 255 * (1 - T.MathUtils.smoothstep(r, 0.35, 1))
+    }
+  const map = new T.DataTexture(data, size, size)
+  map.needsUpdate = true
+  const material = new T.MeshBasicMaterial({
+    color: 0x1b2a3c,
+    alphaMap: map,
+    transparent: true,
+    opacity: 0.4,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  })
+  // Long along the skis, which run down -z.
+  const geometry = new T.PlaneGeometry(0.9, 1.9).rotateX(-Math.PI / 2)
+  return { geometry, material, map }
 }
 
 // sky: the reflection map skier() takes. source: a rest-pose skier scene, never posed, as
-// cloned before the player's rig is built. place(root, race) positions and orients a root on
-// the snow and returns the slope-up vector for the pose, or null.
-export function rivalViews(parent, sky, source, riders, place) {
+// cloned before the player's rig is built. place(root, race, orient, mesh) positions a root on
+// the snow, on the terrain mesh with mesh, and with orient tilts it and returns the slope-up
+// vector for the pose, or null. atlas: the impostor atlas
+// from impostorAtlas, or null to draw far riders with the lowest mesh level.
+export function rivalViews(parent, sky, source, riders, place, atlas = null) {
   const markers = rivalMarkers(parent, riders, (g, r) => place(g, r, false))
+  const blob = blobParts()
   const views = riders.map((rider) => {
     const view = rivalSkier(sky, source, rider.persona.colour)
-    view.root.name = 'Rival ' + rider.id
+    const card = atlas ? impostor(atlas, rider.persona.colour) : null
+    const shadow = new T.Mesh(blob.geometry, blob.material)
+    shadow.position.y = 0.02
+    shadow.renderOrder = -1
+    // Placed as one: the skier, the card and the blob share the rider's spot on the snow.
+    const root = new T.Group()
+    root.name = 'Rival ' + rider.id
+    root.visible = false
+    root.add(view.root, shadow)
+    if (card) root.add(card.root)
+    for (const m of view.meshes) m.visible = m.castShadow = false
     view.root.visible = false
-    parent.add(view.root)
-    return { rider, race: null, view, distance: Infinity, rank: Infinity, shadow: null }
+    if (card) card.root.visible = false
+    parent.add(root)
+    return {
+      rider,
+      race: null,
+      root,
+      view,
+      card,
+      blob: shadow,
+      // The level drawn, from 0 for the full skier to IMPOSTOR, or null; the last level drawn;
+      // the level to draw this frame; and when the rider last changed level or came into view.
+      level: null,
+      last: null,
+      want: null,
+      since: -Infinity,
+      distance: Infinity,
+      seen: Infinity,
+      shadow: false,
+      mesh: false,
+    }
   })
-  const posed = new Set()
   const byRider = new Map(views.map((v) => [v.rider, v]))
+  // The nearest riders first, a rider holding a capped choice counting HOLD metres nearer.
+  const nearest = (held) => (a, b) => a.distance - (held(a) ? HOLD : 0) - (b.distance - (held(b) ? HOLD : 0))
+
+  function show(v, level) {
+    const { view, card } = v
+    if (level === v.level) return
+    const skierLevel = (l) => (l === null || l === IMPOSTOR ? null : l)
+    const from = skierLevel(v.level),
+      to = skierLevel(level)
+    if (from !== to) {
+      if (from !== null) for (const m of view.byLevel[from]) m.visible = false
+      if (to !== null) for (const m of view.byLevel[to]) m.visible = true
+      view.root.visible = to !== null
+    }
+    if (card) card.root.visible = level === IMPOSTOR
+    v.level = level
+    if (level !== null) v.last = level
+  }
+
   return {
     views,
     markers,
     // The riders' live races, in rider order: what update draws outside replay.
     live: riders.map((r) => r.race),
-    // camera: the camera of this frame. limits: the profile's rivalLimits. races: a state per
-    // rider, live or from the tape (#56), where a missing state hides the rider and a far one
-    // is only a marker. reset: a cut or seek, after which the choice of skiers and shadows
-    // starts afresh, so a moment looks the same however it is reached.
-    update(viewer, camera, limits, races, reset = false) {
-      if (reset) {
-        posed.clear()
-        for (const v of views) v.shadow = null
-      }
+    // camera: the camera of this frame. budget: the profile's riders. races: a state per rider,
+    // live or from the tape (#56), where a missing state hides the rider and a far one is only
+    // a marker. reset: a cut or seek, after which levels and shadows are chosen afresh, so a
+    // moment looks the same however it is reached. now: seconds, for the hold between
+    // changes. height: the drawing buffer's height in pixels. phases: the frame's phase
+    // timer, charged for placing and posing.
+    update(viewer, camera, budget, races, { reset = false, now = 0, height = 1080, phases = null } = {}) {
+      if (reset)
+        for (const v of views) {
+          show(v, null)
+          v.last = null
+          v.since = -Infinity
+          if (v.shadow) for (const m of v.view.meshes) m.castShadow = false
+          v.shadow = false
+        }
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(viewProjection)
-      views.forEach((v, i) => {
+      const drawn = []
+      for (let i = 0; i < views.length; i++) {
+        const v = views[i]
         const r = (v.race = races[i])
-        if (!r || r.far) {
-          v.distance = v.rank = Infinity
-          return
-        }
-        place(v.view.root, r, false)
-        sphere.set(v.view.root.position, REACH)
-        v.distance =
-          frustum.intersectsSphere(sphere) && !onViewer(r, viewer)
-            ? v.view.root.position.distanceTo(camera.position)
-            : Infinity
-        // A rider already drawn as a skier keeps it until another is clearly nearer.
-        v.rank = v.distance - (posed.has(v) ? HOLD : 0)
-      })
-      const near = views
-        .filter((v) => v.rank <= POSED_WITHIN)
-        .sort((a, b) => a.rank - b.rank)
-        .slice(0, limits.posed)
-      posed.clear()
-      for (const v of near) posed.add(v)
-      for (const v of views) {
-        const { root, meshes } = v.view
-        root.visible = posed.has(v)
-        if (!root.visible) continue
-        const r = v.race
-        const slopeUp = place(root, r, true)
-        v.view.pose(r, poseClock(r), slopeUp)
-        const shadow = limits.shadows && v.distance <= SHADOW_WITHIN + (v.shadow ? HOLD / 2 : 0)
-        if (shadow !== v.shadow) for (const m of meshes) m.castShadow = shadow
-        v.shadow = shadow
+        v.want = null
+        // A far state from the tape (#56) holds no pose: only a card can draw it.
+        if (!r || (r.far && !atlas)) continue
+        place(v.root, r, false)
+        sphere.set(v.root.position, REACH)
+        v.distance = v.root.position.distanceTo(camera.position)
+        if (v.distance > DRAWN_WITHIN || !frustum.intersectsSphere(sphere) || onViewer(r, viewer)) continue
+        v.seen = seenDistance(v.distance, camera.fov, height)
+        // A rider off screen or hidden keeps its last level, so it returns as it left.
+        v.want = r.far
+          ? IMPOSTOR
+          : Math.min(heldDetail(v.last, v.seen, budget.scale, !!r.air), atlas ? IMPOSTOR : IMPOSTOR - 1)
+        drawn.push(v)
       }
-      markers.update(viewer, races, (rider) => !posed.has(byRider.get(rider)))
+      // Riders past the cap on full skiers take the first lower level.
+      drawn
+        .filter((v) => v.want === 0)
+        .sort(nearest((v) => v.level === 0))
+        .slice(budget.full)
+        .forEach((v) => (v.want = 1))
+      // A change waits until HOLD_SECONDS after the last change or the rider's return to view.
+      // Hiding never waits, nor does a far state from the tape, which only a card can draw.
+      // A card may stay on a rider for up to HOLD_SECONDS after a take-off.
+      const next = new Map()
+      for (const v of views) {
+        const held = v.want !== null && v.level !== null && v.want !== v.level && now - v.since < HOLD_SECONDS
+        next.set(v, held && !v.race?.far ? v.level : v.want)
+      }
+      // A held full skier still counts against the cap: a rider it would have given way to
+      // keeps its level until there is room.
+      const full = drawn.filter((v) => next.get(v) === 0)
+      const promoted = full.filter((v) => v.level !== 0).sort((a, b) => a.distance - b.distance)
+      const room = Math.max(0, budget.full - (full.length - promoted.length))
+      for (const v of promoted.slice(room)) next.set(v, v.level ?? 1)
+      for (const v of views) {
+        const level = next.get(v)
+        if (level !== v.level && level !== null) v.since = now
+        show(v, level)
+        v.root.visible = level !== null
+      }
+      // Real shadows for the nearest skiers in reach, up to the cap; the rest stand on a blob.
+      const casting = new Set(
+        drawn
+          .filter((v) => v.level < IMPOSTOR && v.distance <= SHADOW_WITHIN + (v.shadow ? HOLD / 2 : 0))
+          .sort(nearest((v) => v.shadow))
+          .slice(0, budget.shadows),
+      )
+      // The nearest skiers on the snow stand on the terrain mesh, up to the cap.
+      const contact = new Set(
+        drawn
+          .filter((v) => v.level < IMPOSTOR && !v.race.air)
+          .sort(nearest((v) => v.mesh))
+          .slice(0, budget.contact),
+      )
+      for (const v of drawn) {
+        const r = v.race
+        v.mesh = contact.has(v)
+        const shadow = casting.has(v)
+        if (shadow !== v.shadow) for (const m of v.view.meshes) m.castShadow = shadow
+        v.shadow = shadow
+        // In the air the blob would sit on the rider; on the snow it lies under the skis, above
+        // the powder the skis sink into. A card's root is not tilted to the snow, and a blob
+        // that far out would not show, so a card stands on none.
+        v.blob.visible = !shadow && !r.air && v.level < IMPOSTOR
+        v.blob.position.y = 0.02 + (r.contact?.sink ?? 0)
+        if (v.level === IMPOSTOR) {
+          v.card.pose(r)
+          continue
+        }
+        const slopeUp = place(v.root, r, true, v.mesh)
+        phases?.lap('placement')
+        v.view.pose(r, poseClock(r), slopeUp)
+        phases?.lap('pose')
+      }
+      markers.update(viewer, races, (rider) => !byRider.get(rider).root.visible)
     },
     dispose() {
       markers.dispose()
-      for (const { view } of views) {
-        view.root.removeFromParent()
-        // Geometry and textures belong to the player's rig; only the liveries are this module's.
-        const own = new Set(view.meshes.map((m) => m.material).filter((m) => m.name === 'Shell'))
-        for (const m of own) m.dispose()
+      for (const v of views) {
+        v.root.removeFromParent()
+        // Geometry and textures belong to the player's rig; only the liveries and cards are
+        // this module's, and the atlas belongs to the caller.
+        for (const m of v.view.liveries) m.dispose()
+        v.card?.root.traverse((m) => m.material?.dispose())
       }
+      blob.geometry.dispose()
+      blob.material.dispose()
+      blob.map.dispose()
     },
   }
 }

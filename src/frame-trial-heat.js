@@ -44,9 +44,12 @@ export function benchOptions(query, courses) {
     // Heats drawn one after another in the page, each with the next seed: the soak test.
     heats: int(query.get('heats'), 1, 1, 50),
     quality: int(query.get('quality'), 1, 0, 2),
-    // ground=0 skips the terrain query for rivals and shadows=0 stops them casting shadows.
+    // With views=full, ground=0 skips the terrain query for rivals and shadows=0 stops them
+    // casting shadows.
     ground: query.get('ground') !== '0',
     shadows: query.get('shadows') !== '0',
+    // views=full draws every rival as a full-detail clone instead of the game's levels (#172).
+    views: query.get('views') === 'full' ? 'full' : 'tiers',
   }
 }
 

@@ -2,11 +2,13 @@
 // step and reports JSON. Every rider follows the frozen baseline policy and the heat advances
 // exactly 1/60 s a frame, whatever the display does, so two runs draw the same frames. The
 // camera is the chase camera on the first entry, so it follows the same path every run.
-// Rivals are drawn as full-detail clones of the skier, one material set each, like the
-// review's ?clones patch. Lower-detail rivals (#54, #171) can replace them here.
+// Rivals are drawn as the game draws them, at the profile's levels of detail (#172). With
+// views=full each is instead a full-detail clone with its own material set, like the review's
+// ?clones patch, for the comparison in #172.
 import { Phases, phaseNames, rendererCounts, summarise } from './performance.js'
 import { benchHeat, calibrate, fastForward, FRAME, stepHeat } from './frame-trial-heat.js'
 import { skier } from './rider.js'
+import { cast } from './rivals/personas.js'
 import { figureAssets, skierCopy } from './scene-assets.js'
 import { locate, track } from './world.js'
 
@@ -71,7 +73,11 @@ async function drawHeat(world, options, seed, overlay, frame, calibrate) {
   const heat = benchHeat(options.course, options.rivals, seed, phases)
   const [lead, ...rivals] = heat.riders
   await world.load(lead.race)
-  const views = await rivalViews(world, rivals.length, options.shadows)
+  const full = options.views === 'full'
+  const views = full ? await rivalViews(world, rivals.length, options.shadows) : []
+  // The world draws tiered rivals itself, each in a cast livery.
+  if (!full)
+    await world.setRivals(rivals.map((r, i) => ({ ...r, persona: { ...r.persona, colour: cast[i].colour } })))
   fastForward(heat, options.start)
   world.phases = phases
   // Count the shadow pass too: three resets the counts after it unless reset by hand.
@@ -147,6 +153,7 @@ export async function runBench(world, options, { overlay = null, frame = nextFra
     profile: world.quality.name,
     ground: options.ground,
     shadows: options.shadows,
+    views: options.views,
     frames: frames.work.length,
     canvas: width + '×' + height,
     pixelRatio: world.renderer.getPixelRatio(),
