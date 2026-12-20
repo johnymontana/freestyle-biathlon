@@ -4,9 +4,18 @@ export function shootNextTarget(race) {
   if (race.phase === 'range' && !race.cooldown) race.shoot(race.targets.indexOf(false))
 }
 
+// Whether a patient player holds the breath now (#310): until just before the grade's window
+// closes, then breathing again until the strain has gone.
+export function breathOf(race) {
+  const s = race.shooting
+  if (!s) return false
+  return s.held ? s.heldFor < s.grade.breath - 0.1 : s.strain === 0
+}
+
 // The graded range's aim input (#308, ADR 0050) for Race.update: aim at the next standing target's
 // centre, and fire once a shot is allowed and the sight sits well inside the stage's disc, as a
-// patient player waits for it (#310, #313). null away from a range.
+// patient player waits for it (#310, #313). breath says whether to hold the breath (breathOf):
+// pass the breath key with it. null away from a range.
 export function aimNextTarget(race) {
   if (race.phase !== 'range' || !race.shooting) return null
   const s = race.shooting
@@ -14,5 +23,5 @@ export function aimNextTarget(race) {
   // Between heartbeats, with no kick now and none landing on the next step.
   const calm = s.since >= BEAT && s.pulse + s.bpm / 60 / 90 < 1
   const on = calm && targetAt(impact(s), race.setup.radius * 0.6) === i
-  return { to: TARGETS[i], fire: race.canFire && on }
+  return { to: TARGETS[i], fire: race.canFire && on, breath: breathOf(race) }
 }

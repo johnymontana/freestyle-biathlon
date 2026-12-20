@@ -899,7 +899,7 @@ test('a rules 3 range records and replays its shots, and the aim pose follows th
   let entered = null
   for (let k = 0; k < 120 * 90 && r.next < 1; k++) {
     const aim = aimNextTarget(r)
-    r.update(1 / 90, aim ? steady : new Set(), 0, aim)
+    r.update(1 / 90, aim?.breath ? steady : new Set(), 0, aim)
     tape.record(r, 1 / 90, env)
     if (r.phase === 'range' && entered === null) entered = tape.duration
   }

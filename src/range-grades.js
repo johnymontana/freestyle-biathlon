@@ -48,7 +48,7 @@ export const GRADES = Object.freeze([
   row(10, 0.64, 0.31, 1.15, { mean: 0.5, gust: 0.6, swirl: 0.4 }, 'manual', 1, 'hand', 0.95, 2.6, 'touch', 'One spare round, and strong gusts'),
   row(11, 0.6, 0.27, 1.2, { mean: 0.55, gust: 0.65, swirl: 0.4 }, 'manual', 0, 'hand', 0.95, 2.5, 'touch', 'No spares: five rounds for five targets'),
   row(12, 0.56, 0.23, 1.28, { mean: 0.65, gust: 0.75, swirl: 0.7 }, 'manual', 0, 'hand', 1.0, 2.4, 'off', 'Cold hands: the tremor grows through the bout'),
-  row(13, 0.5, 0.2, 1.35, { mean: 0.75, gust: 0.85, swirl: 0.8 }, 'manual', 0, 'hand', 1.0, 2.2, 'off', 'Everything at once, at the real prone-to-standing ratio'),
+  row(13, 0.5, 0.2, 1.35, { mean: 0.75, gust: 0.85, swirl: 0.8 }, 'manual', 0, 'hand', 1.05, 2.2, 'off', 'Everything at once, at the real prone-to-standing ratio'),
 ])
 
 // Each course's grade, by permanent course id.

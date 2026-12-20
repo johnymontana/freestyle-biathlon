@@ -7,13 +7,19 @@ import {
   BREATH,
   KICK,
   MAT,
+  PULL,
+  RECOIL,
+  SNATCH,
   TARGETS,
   TARGET_UNIT,
   aimAt,
   createRange,
   impact,
+  inRhythm,
   offsetFrom,
   rangeRandom,
+  recoil,
+  shotPoint,
   sight,
   stepRange,
   targetAt,
@@ -261,4 +267,80 @@ test('one scripted player hits within 10 points on the two stages at every grade
     )
   }
   assert.equal(rates.length, GRADES.length)
+})
+
+// A range at a course's grade and stage, stepped seconds at 90 Hz with this input each step.
+function stepped(course, stage, seconds, input = () => ({}), seed = 4) {
+  const grade = rangeSetup(course, stage)
+  const state = createRange({ grade, stage, random: rangeRandom(seed, 0), shots: rangeRandom(seed + 1, 0) })
+  for (let k = 1; k <= Math.round(seconds * 90); k++) stepRange(state, 1 / 90, { bpm: 130, ...input(k / 90) })
+  return state
+}
+const near = (a, b, eps = 1e-9) => Math.abs(a - b) < eps
+
+test('a shot from a still aim lands on the sight; one fired mid-swing is pulled along the travel (#312)', () => {
+  const still = stepped('lake-mcdonald', 'standing', 1.5)
+  assert.deepEqual(shotPoint(still), sight(still))
+  // Keys swing the aim right at AIM_RATE, four times SNATCH.
+  for (const [ax, ay] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+  ]) {
+    // The last 0.3 s, from below the centre so the bank's frame never stops it.
+    const swing = stepped('lake-mcdonald', 'standing', 1.5, (t) =>
+      t > 1.2 ? { ax, ay } : { to: { x: 0, y: -1.2 * ay } },
+    )
+    const at = sight(swing),
+      shot = shotPoint(swing)
+    const dx = shot.x - at.x,
+      dy = shot.y - at.y
+    const size = Math.hypot(dx, dy)
+    const most = Math.min(PULL.most, PULL.rate * (AIM_RATE - SNATCH))
+    assert.ok(size >= 0.5 * most - 1e-9 && size <= most + 1e-9, String(size))
+    assert.ok(near(dx, ax * size, 1e-6) && near(dy, ay * size, 1e-6), 'along the travel')
+  }
+  // Grades 1 and 2 never pull.
+  for (const course of ['logan-pass', 'hidden-lake']) {
+    const swing = stepped(course, 'standing', 1.5, (t) => (t > 1 ? { ax: 1 } : {}))
+    assert.deepEqual(shotPoint(swing), sight(swing), course)
+  }
+  // Under SNATCH a moving aim is not pulled either.
+  const slow = stepped('lake-mcdonald', 'standing', 1.5, (t) => ({ to: { x: t, y: 0 } }))
+  assert.deepEqual(shotPoint(slow), sight(slow))
+})
+
+test('lifting the finger after a slow drag is not a pulled shot (#312)', () => {
+  // A finger drags 1 unit a second; the lift gives the last point with the shot, as Race.fire does.
+  const state = stepped('rising-wolf', 'standing', 2, (t) => ({ to: { x: -1 + t, y: 0.2 } }))
+  aimAt(state, { x: 1.03, y: 0.21 })
+  assert.deepEqual(shotPoint(state), sight(state))
+  // A tap that moves the aim with the shot is not a swing either.
+  aimAt(state, { x: -3, y: 0 })
+  assert.deepEqual(shotPoint(state), sight(state))
+})
+
+test('a shot kicks the hold up and right, half as much prone, easing back over 0.35 s (#312)', () => {
+  for (const stage of ['standing', 'prone']) {
+    const a = stepped('lake-mcdonald', stage, 2)
+    const b = stepped('lake-mcdonald', stage, 2)
+    recoil(b)
+    stepRange(a, 1 / 90, { bpm: 130 })
+    stepRange(b, 1 / 90, { bpm: 130 })
+    const k = (stage === 'prone' ? RECOIL.prone : 1) * (1 - 1 / 90 / RECOIL.ease)
+    assert.ok(near(b.hold.x - a.hold.x, RECOIL.x * k, 1e-9), stage)
+    assert.ok(near(b.hold.y - a.hold.y, RECOIL.y * k, 1e-9), stage)
+    for (let i = 0; i < Math.ceil(RECOIL.ease * 90); i++) {
+      stepRange(a, 1 / 90, { bpm: 130 })
+      stepRange(b, 1 / 90, { bpm: 130 })
+    }
+    assert.deepEqual(b.hold, a.hold, stage + ': eased back, and the hold drew the same noise')
+  }
+})
+
+test('five shot times keep a rhythm when their gaps differ by under a quarter of their mean (#312)', () => {
+  assert.equal(inRhythm([0, 2, 4, 6, 8]), true)
+  assert.equal(inRhythm([0, 2, 4.2, 6, 8.1]), true)
+  assert.equal(inRhythm([0, 2, 4, 7, 9]), false)
+  assert.equal(inRhythm([0, 1, 2, 3]), false)
 })

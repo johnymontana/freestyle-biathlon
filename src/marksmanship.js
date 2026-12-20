@@ -75,6 +75,18 @@ export const BEAT = 0.15
 export const KICK = Object.freeze({ x: 0.6, y: 0.8 })
 export const TREMOR = 0.35
 
+// The shot cycle (#312). A shot kicks the hold up y and right x target units, prone times prone,
+// easing back over ease seconds. Start values.
+export const RECOIL = Object.freeze({ x: 0.15, y: 0.5, ease: 0.35, prone: 0.5 })
+// A pulled shot: above SNATCH target units a second of aim travel over the last span seconds, a
+// shot gains an error of rate times the speed past SNATCH, at most most, along the travel. Off below
+// grade from. Start values.
+export const SNATCH = 1.5
+export const PULL = Object.freeze({ span: 0.25, rate: 0.12, most: 0.6, from: 3 })
+// The rhythm bonus: five first shots that all hit, whose four gaps differ by under spread of their
+// mean, earn points. Score only.
+export const RHYTHM = Object.freeze({ spread: 0.25, points: 500 })
+
 // The pulse on the range falls toward rest bpm with this time constant in seconds.
 export const RANGE_PULSE = Object.freeze({ rest: 100, tau: 9 })
 export const recoverPulse = (bpm, dt) =>
@@ -84,16 +96,18 @@ const TAU = Math.PI * 2
 const smooth = (t) => t * t * (3 - 2 * t)
 
 // A range's state. grade: the setup from rangeSetup (src/range-grades.js); stage: 'prone' or
-// 'standing', which picks the hold's column and the mat time; random: the seeded source. Later
-// issues add recoil, wind and clicks.
+// 'standing', which picks the hold's column and the mat time; random: the seeded source the hold
+// draws from every step; shots: a second seeded source for draws a shot makes, such as a pulled
+// shot's error (#312), so a shot never shifts the hold's draws. Later issues add wind and clicks.
 // For the HUD and audio: breath is the breath's phase from -1 (the low point) to 1, held whether a
 // breath is held now, strain from 0 to 1 how far past the window it went, and beat true on a step
 // a heartbeat lands.
-export function createRange({ grade, stage, random }) {
+export function createRange({ grade, stage, random, shots = random }) {
   return {
     grade,
     stage,
     random,
+    shots,
     aim: { x: 0, y: 0 },
     hold: { x: 0, y: 0 },
     t: 0,
@@ -122,6 +136,11 @@ export function createRange({ grade, stage, random }) {
     // The tremor's unit noise on each axis, and its share of the hold in target units.
     noise: { x: 0, y: 0 },
     tremor: { x: 0, y: 0 },
+    // The last shot's recoil, from 1 as it fires to 0 once eased back (#312).
+    recoil: 0,
+    // The aim at each step over the last PULL.span seconds and a little more, as [t, x, y], for
+    // the aim's speed (#312).
+    trail: [],
   }
 }
 
@@ -189,8 +208,37 @@ function holdOf(state, dt) {
   const tremor = base.tremor * size * (inWindow(state) ? BREATH.steady : 1) * (1 + BREATH.tremor * state.over)
   state.tremor.x = tremor * state.noise.x
   state.tremor.y = tremor * state.noise.y
-  state.hold.x = KICK.x * kick + state.tremor.x
-  state.hold.y = base.breath * size * (state.breath + 1) + KICK.y * kick + state.tremor.y
+  // The last shot's recoil, easing back.
+  const recoil = state.recoil * (state.stage === 'prone' ? RECOIL.prone : 1)
+  state.hold.x = KICK.x * kick + state.tremor.x + RECOIL.x * recoil
+  state.hold.y = base.breath * size * (state.breath + 1) + KICK.y * kick + state.tremor.y + RECOIL.y * recoil
+}
+
+// Keeps the aim's trail to the latest sample at least PULL.span seconds old.
+function track(state) {
+  const { trail } = state
+  trail.push([state.t, state.aim.x, state.aim.y])
+  while (trail.length > 2 && trail[1][0] <= state.t - PULL.span + 1e-9) trail.shift()
+}
+
+// How fast the aim travelled over the last PULL.span seconds of steps, in target units a second,
+// and its direction as a unit vector: the player's swing onto a target, not the hold (#312). A
+// point given with the shot itself, as a tap or a lifted finger gives it, is not a swing.
+export function aimSpeed(state) {
+  const { trail } = state
+  if (trail.length < 2) return { speed: 0, x: 0, y: 0 }
+  const from = trail[0],
+    to = trail.at(-1)
+  const dx = to[1] - from[1],
+    dy = to[2] - from[2]
+  const d = Math.hypot(dx, dy)
+  if (d < 1e-9) return { speed: 0, x: 0, y: 0 }
+  return { speed: d / Math.max(PULL.span, to[0] - from[0]), x: dx / d, y: dy / d }
+}
+
+// Kicks the hold as a shot fires (#312).
+export function recoil(state) {
+  state.recoil = 1
 }
 
 // Steps the range dt seconds. input: ax and ay, aim rates from -1 to 1, or to, a point to aim at
@@ -205,7 +253,9 @@ export function stepRange(state, dt, input = {}) {
       y: state.aim.y + clamp(input.ay || 0, -1, 1) * AIM_RATE * dt,
     })
   if (input.bpm !== undefined) state.bpm = input.bpm
+  track(state)
   state.mat = Math.max(0, state.mat - dt)
+  state.recoil = Math.max(0, state.recoil - dt / RECOIL.ease)
   breathe(state, dt, !!input.breath)
   holdOf(state, dt)
   return state
@@ -214,8 +264,34 @@ export function stepRange(state, dt, input = {}) {
 // Where the sight is: the aim and the hold.
 export const sight = (state) => ({ x: state.aim.x + state.hold.x, y: state.aim.y + state.hold.y })
 
-// Where a shot fired now lands. In this issue, at the sight.
+// Where a shot fired now lands, with no pull: at the sight.
 export const impact = (state) => sight(state)
+
+// The pull on a shot fired now (#312): along the aim's travel when it moves faster than SNATCH,
+// from half to all of rate times the excess, at most PULL.most, drawn from the shots source. None
+// below grade PULL.from or from a still aim.
+export function pullOf(state) {
+  if (state.grade.grade < PULL.from) return { x: 0, y: 0 }
+  const travel = aimSpeed(state)
+  if (travel.speed <= SNATCH) return { x: 0, y: 0 }
+  const size = Math.min(PULL.most, PULL.rate * (travel.speed - SNATCH) * (0.5 + 0.5 * state.shots()))
+  return { x: travel.x * size, y: travel.y * size }
+}
+
+// Where a shot fired now lands: the impact and its pull.
+export function shotPoint(state) {
+  const p = impact(state)
+  const pull = pullOf(state)
+  return { x: p.x + pull.x, y: p.y + pull.y }
+}
+
+// Whether five shot times keep a rhythm: their four gaps differ by under RHYTHM.spread of their mean.
+export function inRhythm(times) {
+  if (times.length < 5) return false
+  const gaps = times.slice(1, 5).map((t, i) => t - times[i])
+  const mean = gaps.reduce((a, g) => a + g, 0) / gaps.length
+  return mean > 0 && Math.max(...gaps) - Math.min(...gaps) < RHYTHM.spread * mean
+}
 
 // The index of the target a point hits, or -1. radius: the hit radius in target units.
 export function targetAt(point, radius = 1) {

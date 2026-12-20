@@ -381,7 +381,7 @@ test('a rules 3 race clears both ranges with five scripted shots each, through R
   const fired = []
   while (race.phase !== 'done') {
     const aim = aimNextTarget(race)
-    race.update(1 / 90, aim ? steady : empty, 0, aim)
+    race.update(1 / 90, aim?.breath ? steady : empty, 0, aim)
     if (race.phase === 'leaving' && fired.at(-1) !== race.next) fired.push(race.next)
   }
   assert.deepEqual(fired, [1, 2])
@@ -393,7 +393,7 @@ test('a rules 3 race clears both ranges with five scripted shots each, through R
   const again = started(new Race(rising, () => {}, randomFrom(7), { rules: '3' }))
   while (again.phase !== 'done') {
     const aim = aimNextTarget(again)
-    again.update(1 / 90, aim ? steady : empty, 0, aim)
+    again.update(1 / 90, aim?.breath ? steady : empty, 0, aim)
   }
   assert.deepEqual(again.impacts, race.impacts)
   assert.equal(again.elapsed, race.elapsed)
@@ -500,6 +500,97 @@ test('Race.fire is refused outside a graded range and under range 1, and a miss 
   assert.equal(race.fire({ to: { x: 0, y: 1.4 } }), -1)
   assert.deepEqual([race.fired, race.ammo, race.hits], [1, 4, 0])
   assert.equal(race.fire(), null, 'the cooldown refuses a second shot at once')
+})
+
+// A graded race on this course standing at range next, with no wind (#314) unless windy. still()
+// zeroes the hold, so a shot lands where it is aimed.
+function graded(id, { next = 0, rules = '3', heard = [], windy = false, options = {} } = {}) {
+  const course = courses.find((c) => c.id === id)
+  const race = new Race(course, (msg) => heard.push(msg), randomFrom(7), { rules, ...options })
+  if (!windy) race.windOf = () => 0
+  race.next = next
+  race.enterRange()
+  return race
+}
+const still = (race) => {
+  race.shooting.hold.x = race.shooting.hold.y = 0
+}
+// Steps the race until it may fire, at most seconds, and returns the seconds it took.
+function untilReady(race, seconds = 5, aim = null) {
+  let t = 0
+  while (!race.canFire && race.phase === 'range' && t < seconds) {
+    race.update(1 / 90, empty, 0, aim)
+    t += 1 / 90
+  }
+  return t
+}
+
+test("the bolt takes the grade's time: two fire inputs 0.2 s apart spend one round (#312)", () => {
+  for (const id of ['logan-pass', 'rising-wolf']) {
+    const race = graded(id)
+    untilReady(race)
+    const ammo = race.ammo
+    race.update(1 / 90, empty, 0, { fire: true })
+    assert.equal(race.fired, 1)
+    assert.equal(race.cooldown, race.setup.bolt)
+    for (let k = 0; k < 18; k++) race.update(1 / 90, empty)
+    // The second press is dry: nothing fires and no round is spent.
+    race.update(1 / 90, empty, 0, { fire: true })
+    assert.deepEqual([race.fired, race.ammo], [1, ammo - 1], id)
+    assert.equal(race.fire(), null)
+    // Under range 1 the old 0.23 s cooldown stays.
+    const old = new Race(
+      courses.find((c) => c.id === id),
+      () => {},
+      randomFrom(7),
+      { rules: '2' },
+    )
+    old.enterRange()
+    old.shoot(0)
+    assert.equal(old.cooldown, 0.23)
+  }
+})
+
+test('five hits at even gaps earn the rhythm bonus; one long gap does not (#312)', () => {
+  const clean = (gaps) => {
+    const heard = []
+    const race = graded('lake-mcdonald', { heard })
+    untilReady(race)
+    for (const [i, target] of TARGETS.entries()) {
+      for (let t = 0; t < gaps[i] - 1e-9; t += 1 / 90) race.update(1 / 90, empty)
+      untilReady(race)
+      still(race)
+      assert.equal(race.fire({ to: target }), i)
+    }
+    return { race, heard }
+  }
+  const even = clean([0, 1, 1, 1, 1])
+  assert.equal(even.race.phase, 'leaving')
+  assert.equal(even.heard.at(-1), 'Clean sweep · In rhythm  +1250')
+  const uneven = clean([0, 1, 1, 2.5, 1])
+  assert.equal(uneven.heard.at(-1), 'Clean sweep  +750')
+  assert.equal(even.race.score - uneven.race.score, 500)
+  // A centre hit is still 600 and a hit 400.
+  assert.ok(even.heard.every((m) => !/^(Hit|Bullseye)/.test(m) || /Hit {2}\+400|Bullseye {2}\+600/.test(m)))
+})
+
+test('the fastest clean range takes at least 5 s of shooting at grade 13 and 2.5 s at grade 1 (#312)', () => {
+  for (const [id, least] of [
+    ['rising-wolf', 5],
+    ['logan-pass', 2.5],
+  ])
+    for (const next of [0, 1]) {
+      const race = graded(id, { next })
+      let t = 0
+      for (const target of TARGETS) {
+        t += untilReady(race, 10, { to: target })
+        still(race)
+        race.fire({ to: target })
+      }
+      assert.equal(race.phase, 'leaving')
+      assert.equal(race.hits, 5)
+      assert.ok(t >= least, `${id} range ${next}: ${t.toFixed(2)} s`)
+    }
 })
 
 test('a knockdown follows the recovery timeline, ignores steering and costs boost', () => {

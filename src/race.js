@@ -36,13 +36,16 @@ import { species, crossing, flybys, soar, formPack, packDistance } from './wildl
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
 import { HEAT_CLOCK, rangeSetup } from './range-grades.js'
 import {
+  RHYTHM,
   RING,
   aimAt,
   createRange,
-  impact,
+  inRhythm,
   offsetFrom,
   rangeRandom,
+  recoil,
   recoverPulse,
+  shotPoint,
   stepRange,
   targetAt,
 } from './marksmanship.js'
@@ -660,7 +663,11 @@ export class Race {
         grade: this.setup,
         stage: this.setup.stage,
         random: rangeRandom(this.rangeSeed, this.next),
+        shots: rangeRandom(this.rangeSeed ^ 0x5bd1e995, this.next),
       })
+      // When each shot of this range fired, on the range's clock, for the rhythm bonus (#312).
+      this.shotTimes = []
+      this.rhythm = false
     }
     // Under range 1 Steady cuts the sway for five seconds a range; the graded range has a held
     // breath in its place (#310).
@@ -679,6 +686,12 @@ export class Race {
   shoot(i, dx = 0, dy = 0) {
     if (!this.canFire) return
     this.cooldown = 0.23
+    // Under the graded range the bolt takes the grade's time and the shot kicks the hold (#312).
+    if (this.shooting) {
+      this.cooldown = this.bolt = this.setup.bolt
+      recoil(this.shooting)
+      this.shotTimes.push(this.shooting.t)
+    }
     this.ammo--
     this.fired++
     if (i >= 0 && i < this.targets.length && !this.targets[i]) {
@@ -691,6 +704,9 @@ export class Race {
       this.add(bull ? 600 : 400, 'hit', bull ? 'Bullseye' : 'Hit')
       this.boost = Math.min(100, this.boost + 6)
     } else this.say('miss', 'Miss')
+    // Five first shots that all hit at even gaps keep a rhythm (#312).
+    if (this.shooting && this.shotTimes.length === 5 && this.targets.every(Boolean))
+      this.rhythm = inRhythm(this.shotTimes)
     if (!this.ammo || this.targets.every(Boolean)) this.clearRange()
   }
   // Fires under the graded range (#308, ADR 0050): the shot lands where src/marksmanship.js says
@@ -702,7 +718,7 @@ export class Race {
     const state = this.shooting
     if (!state || !this.canFire) return null
     if (to) aimAt(state, to)
-    const point = impact(state)
+    const point = shotPoint(state)
     const radius = this.setup.radius
     const i = targetAt(point, radius * scale)
     if (i < 0) this.shoot(-1)
@@ -725,10 +741,12 @@ export class Race {
     this.penalty = (n - h) * this.missPenalty
     this.penalties += this.penalty
     this.clock += this.penalty
+    // The rhythm bonus comes with the clean sweep it needs, in one notice (#312).
+    const rhythm = h === n && !!this.rhythm
     this.add(
-      h === n ? 750 : 0,
+      h === n ? 750 + (rhythm ? RHYTHM.points : 0) : 0,
       h === n ? 'sweep' : 'exit',
-      h === n ? 'Clean sweep' : h + ' / ' + n + ' targets',
+      h === n ? 'Clean sweep' + (rhythm ? ' · In rhythm' : '') : h + ' / ' + n + ' targets',
     )
     this.next++
   }

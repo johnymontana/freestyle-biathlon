@@ -1745,14 +1745,17 @@ function point() {
   return p
 }
 function fire() {
-  if (paused || race?.phase !== 'range' || race.cooldown > 0) return
+  if (paused || race?.phase !== 'range') return
   if (race.shooting) {
-    // Race decides the hit in target units; touch keeps its larger radius until #320.
+    // Race decides the hit in target units; touch keeps its larger radius until #320. A press
+    // while the bolt cycles, or the rifle is not ready, is a dry click and spends nothing (#312).
     const hits = race.hits
     const i = race.fire({ to: pointerAim(), scale: mobile() ? 1.3 : 1 })
-    if (i !== null && race.hits === hits) sound.fx('shot')
+    if (i === null) sound.fx('dry')
+    else if (race.hits === hits) sound.fx('shot')
     return
   }
+  if (race.cooldown > 0) return
   if (!world.discs) return
   const { x, y } = point()
   const i = world.discs.findIndex((d) => Math.hypot(d.x - x, d.y - y) < d.r * (mobile() ? 1.3 : 1))
