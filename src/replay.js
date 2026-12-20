@@ -3,6 +3,9 @@ import { moves } from './freestyle.js'
 import { pack, readActors, capture, restore, between } from './replay/frames.js'
 import {
   dropRange,
+  gradedTape,
+  heldFor,
+  markClock,
   markRange,
   rangeClocks,
   rangeMarks,
@@ -227,6 +230,13 @@ export class ReplayTape {
       seconds: mix(a.seconds, b.seconds, weather),
       mode: a.mode,
       drift: mix(a.drift, b.drift, weather),
+    }
+    // The penalty loop (#317), under the graded range only: the penalty from the clock the range
+    // was left on, the first leaving frame's or, without clocks on the frames, the mark's.
+    if (pose.phase === 'leaving' && gradedTape(this)) {
+      let k = lo
+      while ('clock' in a && k > 0 && frames[k - 1].phase === 'leaving') k--
+      state.penalty = heldFor('clock' in a ? frames[k].clock : markClock(this.ranges, t), pose.next)
     }
     // One state per rival, in rider order, from its own rows; never from the live race.
     if (this.rivals.length) state.rivals = this.rivals.map((track) => this.sampleRival(track, t))

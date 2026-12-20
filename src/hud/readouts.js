@@ -14,11 +14,14 @@ import { wipeout } from '../race.js'
 const nameOf = (run, id) => run?.heat?.riders.find((r) => r.id === id)?.name ?? null
 
 export const readouts = [
-  // Seconds held for misses so far in a heat (#149, ADR 0036's win rule).
+  // Seconds held for misses so far in a heat (#149, ADR 0036's win rule), or added to the finish
+  // time in the Individual (#317).
   {
     id: 'held',
     read: (r, run) =>
-      run?.heat && r.penalties > 0 ? { text: '+' + r.penalties.toFixed(1) + ' s held', tone: 'warn' } : null,
+      run?.heat && r.penalties > 0
+        ? { text: '+' + r.penalties.toFixed(1) + (r.timed ? ' s penalty' : ' s held'), tone: 'warn' }
+        : null,
   },
   // Down after a wipeout (#148, rules 2): the seconds left before the rider stands.
   {
