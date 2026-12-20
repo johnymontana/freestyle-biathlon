@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { RelateError, batches, execute } from '../../src/relate/execute.js'
+import { RelateError, batches, execute, withDb } from '../../src/relate/execute.js'
 import { sample, sampleStats } from './measure.mjs'
 
-export { RelateError, batches }
+export { RelateError, batches, withDb }
 export { cliClone, cliQuery, cliVersion } from './cli.mjs'
 export { isWasmTrap } from '@relate/relate-wasm/trap.js'
 
@@ -35,14 +35,19 @@ export function rows(db, statement, params) {
 }
 
 // A new RelateDb with `steps`, [statement, params] pairs, run in order. When a step throws,
-// the handle is freed and the error rethrown, so a caller gets a complete graph or nothing.
+// the handle is freed and that step's error rethrown, even if free() throws too, so a caller
+// gets a complete graph or the first error.
 export function buildDb(engine, steps) {
   const db = new engine.RelateDb()
   try {
     for (const [statement, params] of steps) run(db, statement, params)
     return db
   } catch (error) {
-    db.free()
+    try {
+      db.free()
+    } catch {
+      // After a wasm trap free() throws too (relatedb/relate#2209); keep the first error.
+    }
     throw error
   }
 }

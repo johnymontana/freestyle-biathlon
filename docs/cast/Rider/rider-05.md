@@ -22,7 +22,7 @@ risk: 0.35
 aggression: 0.4
 accuracy: 0.97
 flair: 0.25
-mistake: 0.5
+mistake: 0.35
 form: 0.5
 MEMBER_OF:
   - "[[Crew/stillwater]]"

@@ -4,7 +4,8 @@ import { crews as crewData, riders } from './cast.js'
 // The built-in cast of AI riders, generated from the cast vault in docs/cast (#163, ADR 0031):
 // edit a rider's note and run `pnpm cast`. Each `id` is permanent: never reuse, rename or
 // derive it from list order, as with a course id. Persona numbers keep the meaning policy.js
-// gives them and run from 0 to 1. `mistake` and `form` are reserved for policy v2 (#152).
+// gives them and run from 0 to 1. Policy v2 (#152) reads two more: `mistake`, how often the
+// rider picks a weaker tactic, and `form`, which moves its skill on the day (0.5 is usual form).
 export const TRAITS = ['skill', 'risk', 'aggression', 'accuracy', 'flair', 'mistake', 'form']
 // The five livery slots the palette mask in #164 paints, and the outline choices #165 builds.
 export const PALETTE = ['jacket', 'trousers', 'trim', 'headwear', 'skis']

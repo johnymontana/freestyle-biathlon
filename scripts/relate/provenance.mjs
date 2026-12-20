@@ -1,7 +1,7 @@
 // Builds the shipped-asset provenance graph in memory and runs the credit checks over it.
 import { readFileSync } from 'node:fs'
 import { gameAssets } from '../release.mjs'
-import { loadEngine, rows, run } from './engine.mjs'
+import { loadEngine, rows, run, withDb } from './engine.mjs'
 import {
   assetsWithoutSource,
   loadAssets,
@@ -33,8 +33,7 @@ export async function checkProvenance({
   creditsText = credits,
 } = {}) {
   const { RelateDb } = await loadEngine()
-  const db = new RelateDb()
-  try {
+  return withDb(new RelateDb(), (db) => {
     run(db, loadAssets, { assets: assets.map((path) => ({ path })) })
     run(db, loadSources, { sources: entries.sources })
     const credits = entries.sources.flatMap(({ name, credit }) => credit.map((text) => ({ name, text })))
@@ -53,7 +52,5 @@ export async function checkProvenance({
       missingCredit: rows(db, missingCredits, { credits: creditsText }),
       unused: rows(db, unusedSources),
     }
-  } finally {
-    db.free()
-  }
+  })
 }

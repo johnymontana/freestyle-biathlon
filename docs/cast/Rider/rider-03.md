@@ -22,8 +22,8 @@ risk: 0.45
 aggression: 0.35
 accuracy: 0.6
 flair: 0.4
-mistake: 0.5
-form: 0.5
+mistake: 0.7
+form: 0.55
 MEMBER_OF:
   - "[[Crew/old-growth]]"
 ALLY:
