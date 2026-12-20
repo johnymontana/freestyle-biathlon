@@ -47,6 +47,8 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0037](ADR/0037.md) | Simulation | Make the racing line count: bends and groomed snow |
 | [0038](ADR/0038.md) | Simulation | Type the forest forks as shortcut, air and safe branches |
 | [0039](ADR/0039.md) | Simulation | Hold riders before their race step and award shared crystals in the heat |
+| [0041](ADR/0041.md) | Simulation | Run the circuit as three-heat events keyed by course id in the profile |
+| [0042](ADR/0042.md) | Simulation | Run each event format as a named heat configuration, with a stored best ghost |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). The initial records document existing implementations and remain proposals pending review. Use current source and tests to establish behavior.
 
