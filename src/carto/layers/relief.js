@@ -28,6 +28,7 @@ import { mark } from '../keys.js'
 import { FOREST, ICE, ROCK, WATER, coverSampler, krummholz } from '../cover.js'
 import { hachure, rockiness } from '../rock.js'
 import { stroke } from './contours.js'
+import { bounds, toWorld } from '../vectors.js'
 
 export const TILE = 512
 const RAD = Math.PI / 180
@@ -577,29 +578,16 @@ export function reliefPainter(grid, { canvas, schedule, budget = 20 * TILE * TIL
   // tile image over the world square at (x, z), `side` metres.
   const over = (c, view, b, each) => {
     const span = size(b)
-    const corners = [
-      [0, 0],
-      [view.w, 0],
-      [0, view.h],
-      [view.w, view.h],
-    ].map(([u, v]) => view.inverse(u, v))
-    const range = (axis, limit) => {
-      const vs = corners.map((p) => p[axis])
-      return [
-        Math.max(0, Math.floor(Math.min(...vs) / span)),
-        Math.min(Math.ceil(limit / span) - 1, Math.floor(Math.max(...vs) / span)),
-      ]
-    }
-    const [i0, i1] = range(0, W),
-      [j0, j1] = range(1, H)
+    const { l, t, r, b: bottom } = bounds(view, 0)
+    const range = (lo, hi, limit) => [
+      Math.max(0, Math.floor(lo / span)),
+      Math.min(Math.ceil(limit / span) - 1, Math.floor(hi / span)),
+    ]
+    const [i0, i1] = range(l, r, W),
+      [j0, j1] = range(t, bottom, H)
     const { rotation, k } = view
     c.save()
-    if (rotation) {
-      c.translate(view.w / 2, view.h / 2)
-      c.rotate(-rotation)
-      c.scale(k, k)
-      c.translate(-view.x, -view.z)
-    }
+    if (rotation) toWorld(c, view)
     const put = (image, sx, sy, sw, x, z, side) => {
       if (rotation) {
         const o = 0.5 / k

@@ -55,6 +55,14 @@ These images support the cartography review of December 2026. The review, the cr
   - [coursemap-rising-wolf-profile.jpg](coursemap-rising-wolf-profile.jpg): the cross-section under the course list, scrubbed to 0.99 km, with the life zones, the treeline, slope-coloured line, forks, jumps and ranges, and the map readout naming the snow under the probe.
   - [coursemap-logan-landscape.jpg](coursemap-logan-landscape.jpg): Logan Pass on an 800 by 390 landscape phone.
 
+- `flight-*.jpg` show the flight minimap, chart and cockpit map of #291, #292 and #293, captured with `pnpm dev` in headless Chromium on 20 December 2026.
+  - [flight-minimap-taws.jpg](flight-minimap-taws.jpg): the heading-up minimap leaving West Glacier low, with amber and striped red terrain classes, range rings, the compass rim and the route to Logan Pass, before TERRAIN AHEAD.
+  - [flight-cockpit.jpg](flight-cockpit.jpg): the cockpit panel, with the compass arc, bearing bug and track mark over the heading-up moving map.
+  - [flight-chart-park.jpg](flight-chart-park.jpg): the flight chart at the park band, with maximum elevation figures in 20 km squares, passes with heights, the base and its height, and the route summary.
+  - [flight-chart-route.jpg](flight-chart-route.jpg): the chart closer in, with height steps, the autopilot route's turn points and a leg label with distance and bearing.
+  - [flight-chart-key.jpg](flight-chart-key.jpg): the chart's key with the height steps, the elevation figures, turn points and approach headings.
+  - [flight-phone.jpg](flight-phone.jpg): the chart on a 390 px phone and the cockpit on an 844 by 390 landscape phone with touch controls.
+
 [style.md](style.md) is the map style guide: palette, type classes, scale bands and layer order.
 
 [indigenous-names-draft.md](indigenous-names-draft.md) is an unreviewed draft list of Indigenous place names for issue #284. No name in it is approved or used by the game.

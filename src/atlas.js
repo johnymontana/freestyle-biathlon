@@ -19,7 +19,8 @@ import { slopeAt } from './carto/layers/slope.js'
 import { climbs, drawProfile, profileReadout } from './carto/profile.js'
 import { divideSide } from './carto/layers/relief.js'
 import { LEGACY } from './carto/bands.js'
-import { dropFor, flightGuide } from './flight-sites.js'
+import { flightGuide } from './flight-sites.js'
+import { canvasFor, flightMaps } from './flight-maps.js'
 import { cover } from './terrain.js'
 import { W, H, places, coords, clamp, elevation, samplePath } from './geo.js'
 
@@ -106,6 +107,10 @@ export class Atlas {
     $('explore').onchange = () => this.explore()
     this.relief = relief
     this.track = bandTracker()
+    // The flight maps (#291, #292, #293); trails start off on the flight chart.
+    this.flight = flightMaps(this)
+    this.trailsBy = { course: true, flight: false }
+    this.chartCache = {}
     // Repaint when relief tiles the last paint lacked are ready.
     this.repaint = () => !$('atlas').hidden && !this.is3D && this.paint()
     this.repaintCard = () => this.preview()
@@ -142,18 +147,33 @@ export class Atlas {
         return
       }
       tap = this.mode === 'flight' && !pointers.size && pin ? { x, z, line: pin.line } : null
+      // On the flight chart a drag from the aircraft or a pad measures (#292).
+      const from =
+        this.mode === 'flight' &&
+        !pin &&
+        !pointers.size &&
+        this.flight.grab(this.view(), this.air.flight, x, z)
+      this.ruler = from ? { from, to: from } : null
+      this.measuring = !!from
       pointers.set(e.pointerId, local(e))
       canvas.setPointerCapture(e.pointerId)
       this.inspect(...local(e))
     }
     canvas.onpointerup = canvas.onpointercancel = (e) => {
       pointers.delete(e.pointerId)
+      this.measuring = false
       if (tap && e.type === 'pointerup') this.choose(tap.line)
       tap = null
     }
     canvas.onpointermove = (e) => {
       const pos = local(e),
         prev = pointers.get(e.pointerId)
+      if (prev && this.measuring) {
+        pointers.set(e.pointerId, pos)
+        this.ruler.to = this.flight.snap(this.view(), ...pos)
+        this.paint()
+        return
+      }
       if (prev) {
         if (tap && Math.hypot(pos[0] - tap.x, pos[1] - tap.z) > 6) tap = null
         const dist = pointers.size > 1 ? gap() : 0
@@ -187,6 +207,8 @@ export class Atlas {
       box.onchange = () => {
         this.layers[name] = box.checked
         this.showTrails = this.layers.trails
+        // Trails are remembered apart for the course map and the flight chart (#292).
+        if (name === 'trails') this.trailsBy[this.air ? 'flight' : 'course'] = box.checked
         if (name === 'names' && this.air) $('mapNames').onclick()
         else this.paint()
       }
@@ -324,7 +346,11 @@ export class Atlas {
     const line = this.courses.find((l) => l.id === target)
     const { distance, bearing } = flightGuide(flight, target)
     $('destination').textContent = '◎ ' + runNumber(line) + ' ' + line.name
-    $('bearing').textContent = Math.round(distance).toLocaleString() + ' m · Bearing ' + compass(bearing)
+    // Bearings on the chart are from grid north (#292).
+    $('bearing').textContent =
+      Math.round(distance).toLocaleString() + ' m · Bearing ' + compass(bearing) + ' from grid north'
+    path = this.flight.route(flight, target, path)
+    $('routeInfo').textContent = path ? 'Route ' + this.flight.summary(path) : ''
     $('mapHeading').textContent = 'Nose ' + compass(flight.heading)
     $('mapTrack').textContent = flight.speed ? 'Track ' + compass(flight.track) : 'Stationary'
     $('mapNames').setAttribute('aria-pressed', names)
@@ -340,6 +366,10 @@ export class Atlas {
     this.done = new Set(this.courses.filter((l) => safeBest(l) > 0).map((l) => l.id))
     this.keyFocus = null
     this.mode = air ? 'flight' : distance === null ? 'course' : 'run'
+    this.ruler = null
+    this.showTrails = this.layers.trails = this.trailsBy[air ? 'flight' : 'course']
+    $('layerTrails').checked = this.showTrails
+    $('mapTitle').textContent = air ? 'Flight chart' : 'Course map'
     $('atlas').classList.toggle('byAir', !!air)
     $('landmarks').hidden = $('airNav').hidden = !air
     this.lateral = lateral
@@ -733,7 +763,11 @@ export class Atlas {
         air: this.air,
         trail: this.trail,
         places: this.places,
-        names: this.air || this.layers.names ? this.names : null,
+        names: this.air ? this.flight.chartNames() : this.layers.names ? this.names : null,
+        grid: this.air ? l.grid : undefined,
+        cache: this.chartCache,
+        surface: canvasFor,
+        ruler: this.air ? this.ruler : null,
         focus: $('explore').value,
         distance: this.distance,
         lateral: this.lateral,
@@ -810,37 +844,12 @@ export class Atlas {
     const { x, z, k, w, h } = this
     return makeView({ x, z, k, w, h, pixelWidth: canvas.width, pixelHeight: canvas.height })
   }
-  followFlight(canvas, flight, target, completed, path = null) {
-    // Draw in CSS-sized units independently of the canvas backing resolution.
-    const w = 180,
-      h = (w * canvas.height) / canvas.width
-    const k = Math.min(0.044, h / 5200)
-    const view = makeView({
-      x: flight.x,
-      z: flight.z,
-      k,
-      w,
-      h,
-      pixelWidth: canvas.width,
-      pixelHeight: canvas.height,
-    })
-    const courses = this.courses.filter((line) => {
-      const site = dropFor(line.id)
-      return (
-        Math.hypot(site.x - flight.x, site.z - flight.z) <=
-        Math.hypot(w, h) / (2 * k) + line.length + site.offset
-      )
-    })
-    const air = { flight, target, completed, path }
-    const state = {
-      relief: this.relief,
-      park: this.park,
-      boundary: this.boundary,
-      courses,
-      active: target,
-      air,
-    }
-    compose(canvas.getContext('2d'), view, state, presets.flightMini)
+  // The HUD minimap (#291) and the cockpit panel's moving map (#293), in src/flight-maps.js.
+  followFlight(canvas, flight, target, completed, path = null, options = {}) {
+    return this.flight.mini(canvas, { flight, target, completed, path, ...options })
+  }
+  cockpitMap(canvas, flight, target, completed, path = null, options = {}) {
+    return this.flight.cockpit(canvas, { flight, target, completed, path, ...options })
   }
   // others: the rest of a heat's field as { d, lateral, colour }, drawn under the player (#184).
   // The minimap (#290) is track-up unless this.miniMode is 'north' (the whole course,
