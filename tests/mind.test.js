@@ -81,6 +81,8 @@ test('a seeded mind for Rising Wolf has the expected node counts by label and on
     Spot: new Set(beliefs.map((b) => b.spot)).size,
     Belief: beliefs.length,
     Step: lattice.meta.stations,
+    // The nine tactics of #201.
+    Tactic: 9,
   })
   assert.equal(
     count(mind.handle, 'MATCH (:Step)-[r:THEN]->(:Step) RETURN count(r)'),
@@ -145,7 +147,7 @@ test('decide returns the next eight stations of the run, the next five steps and
     const got = await decide(engine, mind, { station, run: 13, near: ['r1', 'r5', 'nobody'] })
     const expected = beliefs
       .filter((b) => b.station >= station && b.station < station + 8)
-      .map((b) => ({ st: b.station, lane: b.lane, kind: b.kind, conf: b.conf }))
+      .map((b) => ({ st: b.station, lane: b.lane, kind: b.kind, conf: b.conf, source: b.source }))
     const order = (bs) =>
       bs.toSorted((a, b) => a.st - b.st || a.lane - b.lane || a.kind.localeCompare(b.kind))
     assert.deepEqual(order(got.beliefs), order(expected), `beliefs at ${station}`)

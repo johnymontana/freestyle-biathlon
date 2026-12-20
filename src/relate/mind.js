@@ -8,6 +8,7 @@ import { round } from './lattice.js'
 import { STEP, clamp } from '../terrain.js'
 import { lineSteps } from './lines.js'
 import { closeOnce, isOpen, openSeeded } from './seed.js'
+import { TACTIC_NAMES } from '../rivals/intent.js'
 import * as catalog from './statements/mind.js'
 
 // What a belief can be about. #208 appends race-knowledge kinds here.
@@ -95,6 +96,7 @@ export function seedSteps(persona, { lattice, lines, rivals = [], scouting = sco
   const { id, name, skill, risk, aggression, accuracy, flair } = persona
   return [
     ...catalog.schema.map((s) => [s]),
+    [catalog.seedTactics, { names: TACTIC_NAMES }],
     [catalog.createSelf, { id, name, skill, risk, aggression, accuracy, flair }],
     [
       catalog.loadRivals,
@@ -129,15 +131,71 @@ export async function createMind(engine, persona, options) {
   )
 }
 
-// -> { beliefs, steps, feelings }: beliefs about the next eight stations of `run`, the next five
-// plan steps from `station` in order, and feelings about the rider ids in `near`.
+// Relate returns COLLECT rows in no promised order; a decision reads them in one fixed order so a
+// heat repeats from its seed.
+const byKey =
+  (...keys) =>
+  (a, b) => {
+    for (const k of keys) {
+      const x = a[k] ?? ''
+      const y = b[k] ?? ''
+      if (x < y) return -1
+      if (x > y) return 1
+    }
+    return 0
+  }
+
+// -> { beliefs, steps, feelings, near, situation }: beliefs about the next eight stations of
+// `run`, the next five plan steps from `station` in order, feelings about the rider ids in
+// `near`, and the riders in view at the last perception with the feelings about each and the
+// situation written then (#202).
 export async function decide(engine, mind, { station, run, near = [] }) {
   if (!isOpen(mind)) return null
   const rows = await engine.call(mind.handle, catalog.decide, { s: station, run, near })
   // No row means no Self: a mind whose seeding did not finish has nothing to decide with.
   if (!rows?.length) return null
-  const [{ beliefs, steps, feelings }] = rows
-  return { beliefs, steps: steps.toSorted((a, b) => a.i - b.i), feelings }
+  const [row] = rows
+  return {
+    beliefs: row.beliefs.toSorted(byKey('st', 'lane', 'kind')),
+    steps: row.steps.toSorted((a, b) => a.i - b.i),
+    feelings: row.feelings.toSorted(byKey('id')),
+    near: row.near.toSorted(byKey('id')),
+    situation: row.situation,
+  }
+}
+
+// Records the intent the rider now holds (#201): `it` from intent() in src/rivals/intent.js, at
+// heat clock t.
+export async function intend(engine, mind, it, t) {
+  if (!isOpen(mind)) return null
+  const { tactic, target, lane, expiry, reason } = it
+  const rows = await engine.call(mind.handle, catalog.intends, { tactic, target, lane, expiry, reason, t })
+  return rows && true
+}
+
+// One turn's perception (#202): `seen` from src/rivals/perceive.js, and `saw`, the snow the rider
+// saw from src/relate/senses.js, as [{ kind, spot, station, lane, conf }]. The witnessed events
+// and the snow are written only when there are any, each in a call of its own.
+export async function perceive(engine, mind, { situation, near, seen }, saw, t) {
+  if (!isOpen(mind)) return null
+  for (const b of saw) if (!BELIEF_KINDS.includes(b.kind)) throw new Error(`unknown belief kind ${b.kind}`)
+  if ((await engine.call(mind.handle, catalog.perceive, { s: situation, t, near })) === null) return null
+  if (seen.length && (await engine.call(mind.handle, catalog.witness, { seen })) === null) return null
+  if (saw.length) {
+    const rows = saw.map((b) => ({ ...b, key: beliefKey(b.kind, b.spot), run: mind.run, t }))
+    if ((await engine.call(mind.handle, catalog.sawSnow, { saw: rows })) === null) return null
+  }
+  return true
+}
+
+// A crash at `spot` with a hazard of `kind` there (#59). Resolves to true when the rider had no
+// such belief and now holds one from the crash, false when it already believed it.
+export async function crashed(engine, mind, { kind, spot, station, lane, t }) {
+  if (!BELIEF_KINDS.includes(kind)) throw new Error(`unknown belief kind ${kind}`)
+  if (!isOpen(mind)) return null
+  const params = { key: beliefKey(kind, spot), spot, run: mind.run, st: station, lane, kind, t }
+  const rows = await engine.call(mind.handle, catalog.crashed, params)
+  return rows && rows[0]?.source === 'crashed'
 }
 
 // `belief`: { kind, spot, station, lane, conf, t, source }, where spot is a lattice cell key.

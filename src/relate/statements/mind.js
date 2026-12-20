@@ -35,7 +35,109 @@ export const rivalId = statement(
   null,
 )
 
-export const schema = [spotKey, beliefKey, spotStation, stepStation, stepI, rivalId]
+export const tacticName = statement(
+  'mind.tacticName',
+  'CREATE CONSTRAINT tactic_name FOR (t:Tactic) REQUIRE t.name IS UNIQUE',
+  'schema',
+  null,
+)
+export const seenSeq = statement(
+  'mind.seenSeq',
+  'CREATE INDEX seen_seq FOR (s:Seen) ON (s.seq)',
+  'schema',
+  null,
+)
+
+export const schema = [spotKey, beliefKey, spotStation, stepStation, stepI, rivalId, tacticName, seenSeq]
+
+// $names: TACTIC_NAMES from src/rivals/intent.js (#201), one :Tactic each.
+export const seedTactics = statement(
+  'mind.seedTactics',
+  'UNWIND $names AS name CREATE (:Tactic {name: name})',
+  'write',
+  null,
+)
+
+// The intent the rider holds (#201): one INTENDS from the Self to its tactic, replacing the last.
+// $target is a rider id or null, $lane an offset in metres or null, $expiry and $t heat clock
+// seconds, $reason one of REASONS. The predicate stays in WHERE (relatedb/relate#2165).
+export const intends = statement(
+  'mind.intends',
+  `MATCH (me:Self)
+   CALL (me) { MATCH (me)-[old:INTENDS]->() DELETE old }
+   WITH me MATCH (t:Tactic) WHERE t.name = $tactic
+   CREATE (me)-[:INTENDS {target: $target, lane: $lane, expiry: $expiry, reason: $reason, t: $t}]->(t)`,
+  'write',
+  0.5,
+)
+
+// The intent the rider holds, for tests and the mind reader (#62); no turn reads it.
+export const intended = statement(
+  'mind.intended',
+  `MATCH (:Self)-[i:INTENDS]->(t:Tactic)
+   RETURN t.name AS tactic, i.target AS target, i.lane AS lane, i.expiry AS expiry, i.reason AS reason, i.t AS t`,
+  'read',
+  1,
+)
+
+// One turn's perception (#59, #202): the rider's situation on the Self ($s: place, gapAhead,
+// gapBehind, boost, balance, chain, toRange, toFinish, view) and a NEAR to each rider in view
+// ($near: [{id, along, across, closing, tow}], at most four), replacing the last turn's. The
+// predicate stays in WHERE (relatedb/relate#2165). The parts below run only when they have rows:
+// an empty CALL subquery still costs about 0.1 ms.
+export const perceive = statement(
+  'mind.perceive',
+  `MATCH (me:Self)
+   SET me += $s, me.t = $t
+   WITH me
+   CALL (me) { MATCH (me)-[old:NEAR]->() DELETE old }
+   CALL (me) {
+     UNWIND $near AS n
+     MATCH (r:Rival) WHERE r.id = n.id
+     CREATE (me)-[:NEAR {along: n.along, across: n.across, closing: n.closing, tow: n.tow}]->(r)
+   }
+   RETURN me.t AS t`,
+  'write',
+  1,
+)
+
+// The race events the rider witnessed since its last turn ($seen: [{seq, kind, rider, other, d,
+// t}]), keeping the newest 32 :Seen (#202).
+export const witness = statement(
+  'mind.witness',
+  `UNWIND $seen AS e
+   CREATE (:Seen {seq: e.seq, kind: e.kind, rider: e.rider, other: e.other, d: e.d, t: e.t})
+   WITH count(*) AS added
+   MATCH (old:Seen) WITH old ORDER BY old.seq DESC SKIP 32 DELETE old`,
+  'write',
+  1,
+)
+
+// What the rider saw of the snow on its turn (#59, $saw: [{key, spot, run, station, lane, kind,
+// conf, t}]): a belief from sight, or a held one moved halfway to the new reading, as observe does.
+export const sawSnow = statement(
+  'mind.sawSnow',
+  `UNWIND $saw AS b
+   MERGE (s:Spot {key: b.spot}) ON CREATE SET s.run = b.run, s.station = b.station, s.lane = b.lane
+   MERGE (bl:Belief {key: b.key})
+     ON CREATE SET bl.kind = b.kind, bl.conf = b.conf, bl.t = b.t, bl.source = 'saw'
+     ON MATCH SET bl.conf = (bl.conf + b.conf) / 2, bl.t = b.t
+   MERGE (bl)-[:ABOUT]->(s)`,
+  'write',
+  1,
+)
+
+// A crash where the rider believed nothing of this kind (#59): a belief from the crash at full
+// confidence. A belief it already held is left as it was.
+export const crashed = statement(
+  'mind.crashed',
+  `MERGE (s:Spot {key: $spot}) ON CREATE SET s.run = $run, s.station = $st, s.lane = $lane
+   MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind, b.conf = 1, b.t = $t, b.source = 'crashed'
+   MERGE (b)-[:ABOUT]->(s)
+   RETURN b.source AS source`,
+  'write',
+  1,
+)
 
 // The persona: each trait from 0 to 1.
 export const createSelf = statement(
@@ -85,20 +187,27 @@ export const linkSteps = statement(
   null,
 )
 
-// The one-call decision: beliefs about the next eight stations of $run, the next five plan
-// steps from $s, and feelings about the riders in $near. Each part is a map so later
-// issues can add keys, and new parts are new columns.
+// The one-call decision, one row: beliefs about the next eight stations of $run, the next five
+// plan steps from $s, feelings about the riders in $near, and, from the last perception (#202),
+// the riders in view with the rider's feelings about each (near) and the situation. Each part is
+// a map so later issues can add keys, and new parts are new columns. src/relate/think.js turns
+// the row into one intent (#201). The intent held is not read back here: reading INTENDS in this
+// row doubled its cost (0.44 to 1.0 ms in Node), and the field already holds it.
 export const decide = statement(
   'mind.decide',
   `MATCH (me:Self)
    RETURN
      COLLECT { MATCH (s:Spot)<-[:ABOUT]-(b:Belief)
                WHERE s.station >= $s AND s.station < $s + 8 AND s.run = $run
-               RETURN {st: s.station, lane: s.lane, kind: b.kind, conf: b.conf} } AS beliefs,
+               RETURN {st: s.station, lane: s.lane, kind: b.kind, conf: b.conf, source: b.source} } AS beliefs,
      COLLECT { MATCH (a:Step {station: $s})-[:THEN*0..4]->(n:Step)
                RETURN {i: n.i, st: n.station, lane: n.lane, action: n.action} } AS steps,
      COLLECT { MATCH (me)-[f:FEELS]->(r:Rival) WHERE r.id IN $near
-               RETURN {id: r.id, grudge: f.grudge, respect: f.respect} } AS feelings`,
+               RETURN {id: r.id, grudge: f.grudge, respect: f.respect} } AS feelings,
+     COLLECT { MATCH (me)-[n:NEAR]->(r:Rival) OPTIONAL MATCH (me)-[f:FEELS]->(r)
+               RETURN {id: r.id, along: n.along, across: n.across, closing: n.closing, tow: n.tow,
+                       grudge: f.grudge, respect: f.respect} } AS near,
+     me {.place, .gapAhead, .gapBehind, .boost, .balance, .chain, .toRange, .toFinish, .t} AS situation`,
   'read',
   2,
 )

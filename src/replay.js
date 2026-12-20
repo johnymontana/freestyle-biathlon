@@ -33,6 +33,10 @@ export class ReplayTape {
     this.nextBumps = 0
     this.seed = heat?.seed ?? null
     this.riders = heat ? heat.riders.map((r) => r.id) : []
+    // The intents rider minds take up (#59, #201), each with the heat tick it took effect on: the
+    // heat's own list, so intents logged after the tape starts are on it. Playback never reads a
+    // mind; src/relate/minds.js tapedMinds re-races a heat from these with Relate absent.
+    this.intents = heat ? (heat.intents ??= []) : []
     this.rivals = []
     // Recording only: the live riders and where they were last captured.
     this.live = []
