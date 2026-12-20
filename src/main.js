@@ -1084,7 +1084,7 @@ async function startSki(course, signal) {
   if (run.heat)
     run.setup = {
       event: format,
-      difficulty: lineup?.difficulty ?? null,
+      circuitDifficulty: lineup?.difficulty ?? null,
       penalties: (heatSetup ?? heatRules).penalties ?? null,
     }
   race = run.race
