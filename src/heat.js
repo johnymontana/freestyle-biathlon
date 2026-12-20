@@ -3,7 +3,7 @@ import { randomFrom } from './botany.js'
 import { clamp } from './geo.js'
 import { slipstream, towShare } from './speed.js'
 
-const splitEvery = 50
+export const splitEvery = 50
 // A pair of riders changes order only once the gap clears this margin, so
 // start-line ties and riders running side by side never count as passes.
 export const passMargin = 2
@@ -169,7 +169,7 @@ export class Heat {
           rules,
           penalties,
           ...(format === 'showoff' && { penalty: 0 }),
-          // The graded range (ADR 0048): a clock capped for the field, and each rider's own hold
+          // The graded range (ADR 0050): a clock capped for the field, and each rider's own hold
           // and wind, keyed like its other choices.
           ...(this.ruleset.range === 2 && {
             heat: entries.length > 1,
@@ -374,6 +374,7 @@ export class Heat {
       if (lead !== null) back.holdAt(to, this.riders[lead].race.speed)
       back.update(dt, r.input.keys, r.input.steer, r.input.aim)
       if (back.heldBack) {
+        back.heldBy = this.riders[lead].id
         const id = pairKey(lead, i, n)
         blocked.add(id)
         if (!this.blocked.has(id)) this.rearEnd(r, this.riders[lead], closing)

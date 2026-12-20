@@ -26,7 +26,7 @@ export function rivalCount(search) {
 
 // The rules a run races (ADR 0036): a heat with at least one rival races rules 2, and ?rules=1
 // races it under rules 1 instead. A run alone, a Time Challenge included, stays on rules 1 so its
-// bests stay comparable (#130). ?range=2 tries the graded range (ADR 0048) until #329 switches it
+// bests stay comparable (#130). ?range=2 tries the graded range (ADR 0050) until #329 switches it
 // on: version 1b alone or under ?rules=1, version 3 in any other heat.
 export function rulesFor(search, rivals) {
   const query = new URLSearchParams(search)

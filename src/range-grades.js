@@ -1,4 +1,4 @@
-// Range grades (#309, ADR 0048): how hard each course's ranges are, one new idea per course, in
+// Range grades (#309, ADR 0050): how hard each course's ranges are, one new idea per course, in
 // the order of the permanent run numbers. Keyed by course id (ADR 0015), never by list order or
 // difficulty. No value gets easier from one grade to the next; tests/range-grades.test.js checks
 // it. Every number is a start value, tuned in #328 and #329. No three, DOM or audio.
@@ -13,7 +13,7 @@
 
 // The range clock in a heat: a hidden safety cap, the same at every grade (#306, decision 5).
 export const HEAT_CLOCK = 30
-// The two stages: range 0 is prone, range 1 standing (ADR 0048).
+// The two stages: range 0 is prone, range 1 standing (ADR 0050).
 export const STAGES = Object.freeze(['prone', 'standing'])
 
 const calm = { mean: 0, gust: 0, swirl: 0 }

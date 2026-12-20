@@ -270,7 +270,7 @@ test('a heat with rivals races rules 2, ?rules=1 keeps it on rules 1, and a run 
   assert.equal(rulesFor('', 0), '1')
 })
 
-test('?range=2 tries the graded range: 1b alone, 3 in a heat (ADR 0048)', () => {
+test('?range=2 tries the graded range: 1b alone, 3 in a heat (ADR 0050)', () => {
   assert.equal(rulesFor('?range=2', 0), '1b')
   assert.equal(rulesFor('?range=2', 3), '3')
   assert.equal(rulesFor('?run=13&range=2&rivals=7', 7), '3')

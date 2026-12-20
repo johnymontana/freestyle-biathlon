@@ -35,7 +35,7 @@ export const fixturesFor = (rules, policy = 'baseline') =>
       (policy === 'baseline' ? '' : '-policy-' + policy),
   )
 export const fixtures = fixturesFor('1')
-// The versions with today's range (ADR 0048): the graded range of versions 1b and 3 gains its own
+// The versions with today's range (ADR 0050): the graded range of versions 1b and 3 gains its own
 // golden heats once its mechanics settle (#328).
 export const goldenRules = RULES.filter((rules) => RULESETS[rules].range === 1)
 // Every saved set: each rules version on the baseline field, and policy v2 under rules 2.

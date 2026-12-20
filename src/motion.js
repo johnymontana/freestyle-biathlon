@@ -85,6 +85,11 @@ export const BLEND = {
   recoil: 0.23,
   cheer: 0.5,
 }
+// The rifle at the range (#166), in the torso's frame from the hips: the right palm under the
+// grip and the left under the fore-end, 0.166 m further along the barrel, which points a little
+// left of the chest so that, with the torso's turn at the range, it points downrange. The butt
+// then sits in the front of the right shoulder. src/rider.js hangs the Rifle bone from these.
+export const AIM = { grip: [0.09, 0.45, -0.343], fore: [0.04, 0.42, -0.501] }
 // How each cause throws the rider: forward (+) or back (−), towards side (+1 right, −1 left)
 // before a wipeout's own side, and how many sideways tumbles on the way down.
 export const FALLS = {
@@ -159,7 +164,7 @@ export function acts(r, rifle = false, a = {}) {
     a.crouch = a.push * (1 - a.stroke)
   }
   if (rifle && (r.phase === 'range' || r.phase === 'leaving')) {
-    // A range runs its clock down from 16 s, or under the graded range (ADR 0048) from clockStart;
+    // A range runs its clock down from 16 s, or under the graded range (ADR 0050) from clockStart;
     // leaving runs down the exit hold. A tape records no clockStart until #327, and under the graded
     // range records a clock only in a heat, where it starts at HEAT_CLOCK.
     const start = r.clockStart ?? ((r.clock ?? 16) > 16 ? HEAT_CLOCK : 16)
@@ -229,6 +234,7 @@ export function motionFrame() {
       pose: vec(),
       pole: vec(),
       trail: vec(),
+      hang: vec(),
       holds: [vec(), vec()],
     },
   })
@@ -610,19 +616,19 @@ export function motion(r, t, slopeUp = null, out = motionFrame(), rig = bareRig)
       const pose = atTorso(
         scratch.pose,
         s * (lie * 0.62 + act.crouch * 0.3 + act.push * 0.3 + act.cheer * 0.34 + act.slump * 0.2) +
-          act.sling * (s === 1 ? 0.13 : -0.02),
+          act.sling * (s === 1 ? AIM.grip : AIM.fore)[0],
         lie * 0.32 +
           act.crouch * 0.12 +
           act.push * mix(0.12, -0.25, act.stroke) +
           act.cheer * (1.12 + 0.07 * Math.sin(t * 7 + s)) -
           act.slump * 0.32 +
-          act.sling * (s === 1 ? 0.4 : 0.36),
+          act.sling * (s === 1 ? AIM.grip : AIM.fore)[1],
         -lie * 0.12 -
           act.crouch * 0.5 +
           act.push * strokeZ -
           act.cheer * 0.05 -
           act.slump * 0.2 +
-          act.sling * (s === 1 ? -0.12 : -0.55) +
+          act.sling * (s === 1 ? AIM.grip : AIM.fore)[2] +
           0.05 * act.recoil,
       )
       // The pose terms carry their own weights; spread the blend between them.
@@ -669,6 +675,8 @@ export function motion(r, t, slopeUp = null, out = motionFrame(), rig = bareRig)
     // Sweep the free pole away from the forearm as the hand reaches over
     // the shoulder. Keep the shaft clear of the jacket through the release.
     if (s === -1 && grab) trail.lerp(sweep, grab)
+    // With the rifle in the hands the poles hang from their wrist straps, a little out and back.
+    if (act.sling) trail.normalize().lerp(scratch.hang.set(s * 0.15, -1, 0.1).normalize(), act.sling)
     trail.normalize()
     if (ground > 0) {
       // The pole basket may skim the snow, never pass through the ground.

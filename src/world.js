@@ -1226,7 +1226,7 @@ export class World {
     this.renderer.render(scene, camera)
     this.raceObjects.visible = true
   }
-  // The graded range (#308, ADR 0048): a point on the current bank in target units
+  // The graded range (#308, ADR 0050): a point on the current bank in target units
   // (src/marksmanship.js) to screen pixels, or null away from a range.
   rangePoint({ x, y }) {
     const bank = this.rangeBank

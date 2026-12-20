@@ -1,4 +1,4 @@
-// Marksmanship (#308, ADR 0048): where a shot lands under the graded range, in target units, from
+// Marksmanship (#308, ADR 0050): where a shot lands under the graded range, in target units, from
 // the race state, its inputs and a seeded random source. No three, DOM, audio or window size: a
 // test in Node can pin a shot, and a rival or a replay can use the same model.
 //
