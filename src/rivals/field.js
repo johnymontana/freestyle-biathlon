@@ -62,6 +62,7 @@ export function startHeat(
   {
     seed,
     notify,
+    hear,
     cast,
     rules = '1',
     policy,
@@ -88,6 +89,7 @@ export function startHeat(
   return new Heat(course, difficulty ? directed(entries, director({ player: PLAYER })) : entries, {
     seed,
     notify,
+    hear,
     rules,
     ...heat,
     start,

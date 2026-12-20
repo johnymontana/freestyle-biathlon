@@ -117,6 +117,7 @@ export class Heat {
     {
       seed = 1,
       notify = () => {},
+      hear = () => {},
       rules = '1',
       start = { type: 'mass' },
       format = 'race',
@@ -136,6 +137,9 @@ export class Heat {
     this.events = []
     this.splits = []
     this.notify = notify
+    // Every logged event of every rider, with where it happened (#178). Sound reads it; nothing
+    // here depends on it.
+    this.hear = hear
     this.order = new Map()
     this.marks = new Map()
     this.input = { keys: new Set(), steer: 0 }
@@ -227,7 +231,7 @@ export class Heat {
   // ax is the offset from the piste centre.
   log(rider, kind, msg, extra) {
     const { d, x, score, speed, line, lateral } = rider.race
-    this.events.push({
+    const event = {
       seq: this.events.length,
       t: this.clock,
       rider: rider.id,
@@ -240,7 +244,9 @@ export class Heat {
       speed,
       msg,
       ...extra,
-    })
+    }
+    this.events.push(event)
+    this.hear(rider, event)
   }
   update(dt, keys, steer) {
     if (this.done) return
