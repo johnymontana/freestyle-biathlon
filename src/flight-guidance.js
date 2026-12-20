@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
-import { arrow, flightGuide, runNumber } from './atlas.js'
-import { sites } from './flight-sites.js'
+import { arrow, runNumber } from './carto/draw.js'
+import { flightGuide, sites } from './flight-sites.js'
 import { compass } from './compass.js'
 import { clamp, lines } from './geo.js'
 import { landingLimits } from './touchdown.js'
@@ -24,10 +24,12 @@ export function autopilotStatus({ site, eta }) {
   return 'Autopilot → ' + site.name + ' · ' + Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')
 }
 
-// Why an autopilot press went nowhere, by Autopilot.availability reason.
+// Why an autopilot press went nowhere, by Autopilot.availability reason, and the slow-flight
+// hand-back of flight rules 2.
 const refusals = {
   'no-objective': 'Pick a run on the map',
   'at-objective': 'Already here · Pick another run on the map',
+  'keep-moving': 'Your aircraft · keep it moving',
 }
 
 // Takeoff prompts on the pad, then a timed lesson after a first takeoff from

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Heat } from '../src/heat.js'
+import { Heat, pursuitCap } from '../src/heat.js'
 import { RULES } from '../src/race.js'
 import { lines, makeCourse } from '../src/geo.js'
 import {
@@ -28,7 +28,7 @@ import {
   challengeHtml,
   challengePar,
 } from '../src/formats.js'
-import { PURSUIT_GAPS, eventHeat } from '../src/circuit.js'
+import { PURSUIT_GAPS, PURSUIT_HANDICAP, eventHeat, stageBand } from '../src/circuit.js'
 import { results } from '../src/rivals/standings.js'
 import { gameDefaults } from '../src/controls.js'
 import { entriesFromPersonas } from '../scripts/relate/heat-runner.mjs'
@@ -162,13 +162,38 @@ test('a rules 2 pursuit plans on rules 2 par, and a Time Challenge races rules 1
   const lineup = { format: 'pursuit', difficulty: 'normal' }
   assert.deepEqual(eventHeat(lineup, loganLines, '2').start(entries), {
     type: 'pursuit',
-    delays: heatOptions('pursuit', { par: two, playerSkill: 0.45, gaps: PURSUIT_GAPS }).start(entries).delays,
+    delays: heatOptions('pursuit', {
+      par: two,
+      playerSkill: stageBand('normal', 0).range[0] - PURSUIT_HANDICAP,
+      gaps: PURSUIT_GAPS,
+    }).start(entries).delays,
   })
   // The options carry the rules they planned on, so startHeat races those rules; none given, none.
   assert.equal(heatOptions('pursuit', { lines: loganLines, rules: '2' }).rules, '2')
   assert.equal(eventHeat(lineup, loganLines, '2').rules, '2')
   assert.ok(!('rules' in heatOptions('pursuit', { par })))
   assert.equal(challengePar(loganLines), par)
+})
+
+test("a circuit pursuit's first heat starts the player ahead of every rival in the stage's band", () => {
+  const linesOf = (id) => JSON.parse(readFileSync(new URL(`../src/assets/lines/${id}.json`, import.meta.url)))
+  // Logan Pass, and the circuit's pursuit courses, where most of the band reaches the start cap.
+  for (const course of ['logan-pass', 'two-medicine', 'numa-woods', 'mount-brown'])
+    for (const difficulty of ['easy', 'normal', 'hard']) {
+      const [low, high] = stageBand(difficulty, 0).range
+      const skills = [low, (low + high) / 2, high]
+      const lineup = { format: 'pursuit', difficulty, stage: 0, times: null }
+      const delays = eventHeat(lineup, linesOf(course), '2').start([
+        { id: 'player' },
+        ...entriesFromPersonas(skills.map(persona)),
+      ]).delays
+      const at = `${course} ${difficulty}`
+      assert.equal(delays.player, 0, at)
+      for (const id of ['r1', 'r2', 'r3']) {
+        assert.ok(delays[id] > 0 && delays[id] <= pursuitCap * PURSUIT_GAPS + 1e-9, `${at} ${id}`)
+      }
+      assert.ok(delays.r1 <= delays.r2 && delays.r2 <= delays.r3, `${at}: a faster rider never starts sooner`)
+    }
 })
 
 test('Sprint: riders start 15 s apart and the fastest own time wins', () => {

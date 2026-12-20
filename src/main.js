@@ -21,11 +21,9 @@ import { TARGETS, sight } from './marksmanship.js'
 import { createTouch } from './touch.js'
 import { preferences, setup, mobile } from './settings.js'
 import './performance.css'
-import { relief } from './relief.js'
 import { unpack } from './terrain.js'
 import heightUrl from './assets/geo/glacier.bin?url'
 import parkUrl from './assets/geo/park.bin?url'
-import { loadPark, atlasView } from './carto/data.js'
 import {
   createIcons,
   Settings2,
@@ -74,7 +72,7 @@ import {
   Users,
 } from 'lucide'
 import { Scene } from 'three'
-import { Atlas, flightGuide, runNumber } from './atlas.js'
+import { runNumber } from './carto/draw.js'
 import { Tour } from './tour-records.js'
 import { Profile } from './profile.js'
 import { toast } from './toast.js'
@@ -82,10 +80,10 @@ import { flightGround } from './flight-ground.js'
 import { flightAssets } from './scene-assets.js'
 import { flightLandscape } from './flight-landscape.js'
 import { Flight } from './flight-motion.js'
-import { flightRulesFor } from './flight-rules.js'
+import { flightModel, flightRulesFor } from './flight-rules.js'
 import { Touchdown } from './touchdown.js'
 import { Autopilot } from './autopilot.js'
-import { dropFor } from './flight-sites.js'
+import { dropFor, flightGuide } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
 import { flightGuidance, flightLesson } from './flight-guidance.js'
@@ -364,18 +362,21 @@ function resetInput() {
 }
 
 const worldModule = import('./world.js')
+// The maps (dialog, minimaps, relief and lettering) load beside the terrain, off the entry chunk.
+const atlasModule = import('./atlas.js')
 const ready = Promise.all([
   fetch(heightUrl).then((r) =>
     new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
   ),
-  loadPark(parkUrl),
+  atlasModule.then(({ loadPark }) => loadPark(parkUrl)),
+  atlasModule,
 ])
-  .then(([terrain, park]) => {
+  .then(([terrain, park, { Atlas, atlasView, relief }]) => {
     grid = unpack(terrain)
     atlas = new Atlas(
       lines.map(({ id }) => makeCourse(grid, id)),
       atlasView(park),
-      relief(grid),
+      relief(grid, park),
       graphics,
     )
   })
@@ -696,6 +697,8 @@ $('course').onclick = async () => {
   await ready
   atlas?.open()
 }
+// A named race call's caption shows in the event banner (#181).
+sound.onCaption = (text) => notify(text)
 // The last shove or knockdown notice (#147, rules 2): the wipeout it brings adds to it rather than
 // replacing it (src/hud/knock.js).
 let knock = null
@@ -719,6 +722,7 @@ document.addEventListener('focusin', (e) => {
 })
 // Every rival event, heard from where it happened and kept beside the tape for replay (#178).
 function hearRival(rider, event) {
+  sound.story(event)
   // The player's own events sound through fx, except a shove, which has no HUD cue (#147). A bump
   // on the player sounds through fx too, from its jostle (#263), so it plays once.
   if (rider.id === PLAYER && event.kind !== 'shove') return
@@ -961,17 +965,27 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
   const ground = flightGround(grid)
   const scene = new Scene()
   air = { scene, camera: world.camera.clone(), names: true, elapsed: 0 }
-  const assets = await flightAssets()
+  // Flight rules 2 (ADR 0049) loads its model and air with the scene, so rules 1 never fetches it.
+  const [assets, { model: two, fallback }] = await Promise.all([
+    flightAssets(),
+    flightModel(rules, () => import('./flight-rules2.js')),
+  ])
+  if (fallback) {
+    console.warn(fallback)
+    toast('Flight rules 2 could not load · flying rules 1')
+  }
   air.park = flightLandscape(scene, ground, assets)
   air.views = helicopterViews(scene, assets.helicopter, { height: air.park.height, land: ground.land })
   air.hud = flightGuidance($('flight'), atlas, air.park)
   pilot.mount($('flight'), options, air.hud)
   const site = fresh ? tour.start() : tour.resume()
   const { x, z } = site
+  // Rules 2 flies in the air mass, which reads the Handling setting live from the Flight.
+  const sky = two?.createAir(ground, { handling: () => air.flight.handling }) ?? null
   air.flight = new Flight(
     ground,
     { x, z, y: ground.height(x, z), heading: flightGuide(site, tour.objective).bearing },
-    { rules, handling },
+    { model: two?.rules2 ?? null, handling, air: sky },
   )
   air.contact = new Touchdown(air.flight)
   air.autopilot = new Autopilot(air.flight)
@@ -1022,6 +1036,8 @@ function updateFlight(ts, dt, delta) {
   if (commands.includes('map')) return openMap()
   if (commands.includes('camera')) air.views.cycle()
   if (commands.includes('names')) air.names = !air.names
+  // The group aboard and the air between sites follow the objective's drop.
+  air.flight.objective = tour.objective
   const { controls, notice } = air.autopilot.control(input, dropFor(tour.objective), dt)
   air.notice = notice ?? air.notice
   const event = air.contact.update(dt, controls)
@@ -1286,6 +1302,7 @@ async function startSki(course, signal) {
     : format === 'race'
       ? undefined
       : heatOptions(format, { lines: baked, rules })
+  const pace = lineup ? lineup.pace : (fromSetting[options.difficulty] ?? 'normal')
   run?.session?.close()
   run = ready
     ? heatRun(
@@ -1295,9 +1312,10 @@ async function startSki(course, signal) {
           notify,
           rules,
           hear: hearRival,
-          // Policy v2 under the heat director, at the difficulty setting (#153).
+          // Policy v2 under the heat director (#153): at a circuit stage's band, else at the
+          // difficulty setting.
           policy: policy.value.v2,
-          difficulty: fromSetting[options.difficulty] ?? 'normal',
+          difficulty: pace,
           lines: lines.value,
           heat: heatSetup,
           without: riding?.id,
@@ -1314,7 +1332,7 @@ async function startSki(course, signal) {
       // Quick Run and Circuit heats race policy v2 under the director at this difficulty (#153);
       // a heat with no rivals, such as a Time Challenge, names no policy.
       policy: field ? 'v2' : null,
-      difficulty: fromSetting[options.difficulty] ?? 'normal',
+      difficulty: pace,
       event: format,
       circuitDifficulty: lineup?.difficulty ?? null,
       penalties: (heatSetup ?? heatRules).penalties ?? null,
@@ -1323,12 +1341,14 @@ async function startSki(course, signal) {
   run.par = par?.field.at(-1) ?? null
   run.rider = riding
   race = run.race
-  if (run.heat) sound.hearRivals()
+  if (run.heat) sound.hearRivals(run.heat)
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
   loadRelate().then((engine) => (relate = engine))
   // Stories read places from the order riders reach each mark, so only formats ranked by finish
   // order with riders on the road together tell them: a Race and a Pursuit.
   stories = run.heat && (format === 'race' || format === 'pursuit') ? new Storyteller(run.heat) : null
+  // A lead change or pass already said by a named call (#181) is told once, by the call.
+  if (stories) stories.covered = (story) => sound.covers(story)
   if (relateHeats && stories)
     openHeatSession(run, signal).catch((error) => console.warn('No heat graph', error))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')

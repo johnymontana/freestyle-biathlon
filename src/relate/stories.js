@@ -113,7 +113,8 @@ export function caption(s, heat) {
 }
 
 // Whether the announcer speaks a story: the player's own, and every lead change. The rest are
-// captions until the announcer bank of #181 has lines for them.
+// captions until the announcer bank of #181 has lines for them. A lead change or pass a named call
+// already said is not told at all (Storyteller.covered).
 export const spoken = (s, heat) => s.kind === 'leadChange' || involves(s, heat.player.id)
 
 // Finds and tells the stories of one heat. tick() runs once a drawn frame and returns the story to
@@ -130,6 +131,9 @@ export class Storyteller {
   failures = 0
   // The rider in front on track, followed through the passes in heat.events.
   leader = null
+  // Whether a story was already said another way: the named calls of #181 cover lead changes and
+  // the player's passes they called, which are then neither captioned nor spoken here.
+  covered = null
   constructor(heat) {
     this.heat = heat
     this.ranges = rangeMarks(heat.course)
@@ -190,7 +194,7 @@ export class Storyteller {
     this.pending.push(s)
   }
   tell(now, quiet) {
-    this.pending = this.pending.filter((s) => now - s.t <= STORY.stale)
+    this.pending = this.pending.filter((s) => now - s.t <= STORY.stale && !this.covered?.(s))
     if (quiet || now - this.told < STORY.gap || !this.pending.length) return null
     const me = this.heat.player.id
     const rank = (s) => (involves(s, me) ? 0 : 100) + ORDER.indexOf(s.kind)

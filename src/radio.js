@@ -59,7 +59,7 @@ function choices(event, race) {
   }
 }
 
-const priority = new Set(['start', 'go', 'rush', 'range', 'sweep', 'finish', 'best', 'check'])
+export const priority = new Set(['start', 'go', 'rush', 'range', 'sweep', 'finish', 'best', 'check'])
 const cooldown = {
   trick: 5,
   land: 5,
