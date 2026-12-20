@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
+import { strain, swayFactor } from '../src/exertion.js'
 import { randomFrom } from '../src/botany.js'
 import { RULESETS, wipeout } from '../src/race.js'
 import { comboScore, moves, stompWindow } from '../src/freestyle.js'
@@ -913,15 +914,28 @@ test('rules 3 range feel: exertion sets sway, Steady is a held breath (#161)', (
   assert.ok(r.exertion > 0.1, `skiing hard builds exertion: ${r.exertion}`)
   r.exertion = 0.8
   r.enterRange()
-  assert.ok(Math.abs(r.aimSway - (1 + 1.2 * 0.75)) < 1e-9)
+  const tired = 1 + 1.2 * strain(0.8)
+  assert.ok(Math.abs(r.aimSway - tired) < 1e-9)
   advance(r, 1, new Set(['ShiftLeft']))
   assert.ok(r.steady)
-  assert.ok(r.aimSway < 0.13 * 2.1)
+  assert.ok(r.aimSway < 0.13 * tired + 1e-9)
+  // Held past the window the breath runs short: Steady ends and the sight gasps for a second.
   advance(r, 2, new Set(['ShiftLeft']))
-  assert.ok(r.aimSway > 1, 'out of breath past the window')
-  // Letting go empties the lungs; a breath held at once steadies less.
+  assert.ok(!r.steady, 'a latched Steady does not hold the rider in a gasp')
+  assert.ok(r.aimSway > 1.5 * swayFactor(r.exertion, 0, 1))
+  advance(r, 1.5, new Set(['ShiftLeft']))
+  assert.ok(!r.steady)
+  assert.ok(Math.abs(r.aimSway - swayFactor(r.exertion, 0, 1)) < 1e-9)
+  // A fresh press after letting go breathes again; a breath soon after the last one, on lungs
+  // still refilling, steadies less.
   advance(r, 0.2)
-  advance(r, 0.2, new Set(['ShiftLeft']))
-  assert.ok(r.aimSway > 0.5)
+  advance(r, 0.1, new Set(['ShiftLeft']))
+  assert.ok(r.steady)
+  assert.ok(Math.abs(r.aimSway - 0.13 * swayFactor(r.exertion, 0, 1)) < 1e-9)
+  advance(r, 1, new Set(['ShiftLeft']))
+  advance(r, 0.1)
+  advance(r, 0.1, new Set(['ShiftLeft']))
+  assert.ok(r.steady)
+  assert.ok(r.aimSway > 0.13 * swayFactor(r.exertion, 0, 1) * 2)
   assert.ok(r.exertion < 0.8)
 })

@@ -42,3 +42,17 @@ test('sway grows with exertion and a held breath steadies it, then runs short (#
   assert.equal(breathFactor(BREATH.window * 0.5 + 0.1, 0.5), BREATH.gasp)
   assert.equal(breathFactor(0.5, 0), BREATH.gasp)
 })
+
+test('a short breath spends little of the lungs (#161 review)', async () => {
+  const { Race } = await import('../src/race.js')
+  const race = Object.assign(Object.create(Race.prototype), {
+    ruleset: { exertion: true },
+    exertion: 0,
+    breath: 0.25,
+    lungs: 1,
+    gasp: 0,
+    steady: false,
+  })
+  race.updateBreath(0)
+  assert.ok(Math.abs(race.lungs - 0.9) < 1e-9)
+})

@@ -41,6 +41,8 @@ import {
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 import { BREATH, exert, load, rest, swayFactor } from './exertion.js'
 
+const gradeLabel = { stomp: 'Stomped! ', clean: '', sketchy: 'Sketchy · ' }
+
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
 export { species }
 export const time = (t) =>
@@ -239,6 +241,8 @@ export class Race {
     this.exertion = 0
     this.breath = 0
     this.lungs = 1
+    this.gasp = 0
+    this.spent = false
     // Seconds of penalty at the current range exit and in the whole race.
     this.penalty = 0
     this.penalties = 0
@@ -576,18 +580,26 @@ export class Race {
   // steady it to 0.13 while Steady is held; with exertion it follows effort and breath (#161).
   get aimSway() {
     if (!this.ruleset.exertion) return this.steady ? 0.13 : 1
+    if (this.gasp > 0) return swayFactor(this.exertion, 0, 1) * BREATH.gasp
     return swayFactor(this.exertion, this.steady ? this.breath : 0, this.lungs)
   }
   // At the range exertion recovers. Steady is a held breath: lungs empty while it is held and fill
   // again over BREATH.recover seconds once it is let go (#161).
+  // A breath held past its window runs short: Steady ends and the sight sways BREATH.gasp times
+  // for BREATH.short seconds. Letting go spends the lungs in proportion to how long they held.
   updateBreath(dt) {
     this.exertion = rest(this.exertion, dt)
-    if (this.steady) this.breath += dt
-    else {
-      if (this.breath > 0) this.lungs = 0
-      this.breath = 0
-      this.lungs = Math.min(1, this.lungs + dt / BREATH.recover)
+    this.gasp = Math.max(0, this.gasp - dt)
+    if (this.steady) {
+      this.breath += dt
+      if (this.breath < BREATH.window * this.lungs) return
+      this.steady = false
+      this.spent = true
+      this.gasp = BREATH.short
     }
+    if (this.breath > 0) this.lungs = Math.max(0, this.lungs - this.breath / BREATH.window)
+    this.breath = 0
+    this.lungs = Math.min(1, this.lungs + dt / BREATH.recover)
   }
   // Gates and crystals keep a running chain alive (#157).
   extendChain(seconds) {
@@ -681,7 +693,8 @@ export class Race {
       this.add(
         points,
         surge ? 'rush' : 'land',
-        (a.stomp ? 'Stomped! ' : this.impact.grade === 'sketchy' ? 'Sketchy · ' : '') +
+        // Under rules 3 the label follows the grade, so a hard stomp reads sketchy (#160).
+        (this.ruleset.grades ? gradeLabel[this.impact.grade] : a.stomp ? 'Stomped! ' : '') +
           (surge ? 'Rush!' : n === 1 ? allMoves[a.rot[0].type].name : n + ' tricks'),
       )
       for (const m of a.rot) if (isSignature(m.type)) this.lightStep(m.type)
@@ -701,8 +714,9 @@ export class Race {
     this.impacts = []
     this.lastHit = null
     this.clock = 16
-    this.breath = 0
+    this.breath = this.gasp = 0
     this.lungs = 1
+    this.spent = false
     // Rules 2 has no spare rounds, so every miss leaves a target standing (ADR 0036, #130).
     this.ammo = this.ruleset.ammo
     this.focus = 5
@@ -772,7 +786,11 @@ export class Race {
     if (this.phase === 'range') {
       this.clock -= dt
       this.cooldown = Math.max(0, this.cooldown - dt)
-      this.steady = this.focus > 0 && held(keys, 'ShiftLeft', 'ShiftRight')
+      const holding = held(keys, 'ShiftLeft', 'ShiftRight')
+      // A breath that ran short stays let go until Steady comes up, so a latched toggle can't
+      // hold the rider in a gasp (#161).
+      if (!holding) this.spent = false
+      this.steady = this.focus > 0 && holding && !this.spent
       if (this.steady) this.focus -= dt
       if (this.ruleset.exertion) this.updateBreath(dt)
       this.bpm = Math.max(85, this.bpm - dt * 4)

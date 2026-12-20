@@ -13,8 +13,10 @@ const RUMBLE = {
   knockdown: [1, 320],
 }
 
-// A landing with two or more moves and a stomp, or a completed Rush, is top tier.
-export const topTier = (race) => race.impact?.grade === 'stomp' && race.impact.tricks >= 2
+// A stomped landing with two or more moves is top tier; rules 1 and 2 have no grade, so a stomp
+// counts. A completed Rush hits as hard through its own event.
+export const topTier = (race) =>
+  (race.impact?.grade ?? (race.impact?.stomp ? 'stomp' : null)) === 'stomp' && race.impact.tricks >= 2
 
 export class ImpactFeel {
   // options: the settings, read live for reduceMotion and rumble. pad: returns the gamepad to
@@ -51,6 +53,10 @@ export class ImpactFeel {
     if (this.options.reduceMotion) return
     this.stop = Math.max(this.stop, seconds)
     this.flash = HIT_STOP.flash
+  }
+  // Ends any hit-stop and flash, for a pause, the menu or the results.
+  clear() {
+    this.stop = this.flash = 0
   }
   // One render frame of dt seconds: whether to draw it, and the flash's opacity from 0 to 1.
   // The caller steps the simulation the same either way.

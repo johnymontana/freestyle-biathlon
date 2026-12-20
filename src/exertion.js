@@ -4,15 +4,16 @@
 
 // Exertion follows load over about window seconds on the snow and recovers over recover seconds
 // at the range. Load is boost plus speed above easy m/s, up to hard m/s.
-// Below rested, the exertion of steady cruising, the sight sways as it always has.
-export const EXERTION = { window: 10, recover: 12, boost: 0.6, easy: 20, hard: 40, rested: 0.2 }
+// Below rested, about the exertion a rider carries into a range on an ordinary line (#161 review), the sight sways as it always has.
+export const EXERTION = { window: 10, recover: 12, boost: 0.6, easy: 20, hard: 40, rested: 0.3 }
 // Sway at full exertion is (1 + sway) times a rested rider's. A rival's shot spread grows to
 // (1 + rival) times as wide at full exertion.
 export const SWAY = { sway: 1.2, rival: 0.9 }
 // A held breath steadies the sight to steady times its sway for window seconds, then the rider
-// runs short and sways gasp times as much until it lets go. Letting go takes recover seconds to
-// fill the lungs again; a breath held sooner steadies less.
-export const BREATH = { steady: 0.13, window: 2.5, gasp: 1.6, recover: 1.5 }
+// runs short: Steady ends and the sight sways gasp times as much for short seconds. A breath
+// spends the lungs in proportion to how long it was held, and they refill over recover seconds;
+// a breath taken on part-empty lungs steadies less and runs short sooner.
+export const BREATH = { steady: 0.13, window: 2.5, gasp: 1.6, short: 1, recover: 1.5 }
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x))
 

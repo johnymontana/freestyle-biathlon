@@ -911,6 +911,7 @@ function menu() {
   if (tour.active) tour.exit()
   paused = false
   race = tape = run = null
+  clearImpact()
   show('watchReplay', false)
   resetInput()
   world?.dispose()
@@ -922,7 +923,12 @@ function menu() {
   showTitle()
   hideMenu()
 }
+function clearImpact() {
+  impactFeel.clear()
+  impactFlash.style.opacity = '0'
+}
 function freeze() {
+  clearImpact()
   paused = true
   resetInput()
   world?.speedLines?.set(0)
@@ -1168,6 +1174,7 @@ function openMap() {
 $('pause').onclick = pause
 $('navmap').onclick = openMap
 function results() {
+  clearImpact()
   paused = true
   resetInput()
   sound.mix('results')
@@ -1237,7 +1244,7 @@ function resultsPanel(prev) {
 }
 function point() {
   // aimSway (#161): Steady's 0.13 under rules 1 and 2; effort and a held breath under rules 3.
-  const scale = world.discs[0].r * (race.bpm - 60) * 0.011 * (race.aimSway ?? (race.steady ? 0.13 : 1))
+  const scale = world.discs[0].r * (race.bpm - 60) * 0.011 * race.aimSway
   const x = aim.x + scale * Math.sin(clock * 2.6),
     y = aim.y + scale * 0.58 * Math.sin(clock * 3.42)
   const p = touch.point({ x, y }, world, race)
@@ -1663,7 +1670,8 @@ function tick(ts) {
     }
     // A hit-stop holds the picture for a few frames; the race above has already stepped.
     const impact = impactFeel.frame(dt)
-    impactFlash.style.opacity = (impact.flash * 0.35).toFixed(3)
+    const flash = (impact.flash * 0.35).toFixed(3)
+    if (impactFlash.style.opacity !== flash) impactFlash.style.opacity = flash
     if ((graphics.due(ts) || phase !== race.phase) && impact.draw) {
       world.render(clock)
       drawHUD(hudDelta)

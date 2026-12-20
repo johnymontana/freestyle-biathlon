@@ -51,8 +51,8 @@
       "gems": 9,
       "passes": 1,
       "treeHits": 1,
-      "score": 36710,
-      "time": 88.68333333332959
+      "score": 37096,
+      "time": 87.59999999999631
     },
     "r5": {
       "gates": 15,
@@ -119,7 +119,7 @@
     "land": 56,
     "fork": 12,
     "gem": 9,
-    "rush-open": 9,
+    "rush-open": 10,
     "chain-end": 20,
     "chain": 13,
     "range": 16,
