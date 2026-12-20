@@ -36,12 +36,30 @@ for (const set of traced) {
           (diff.block === undefined ? '' : ` (block ${diff.block})`),
         `fields differing in that block: ${diff.fields.join(', ') || 'none recorded'}`,
         `riders differing in that block: ${diff.riders.join(', ') || 'none recorded'}`,
+        `fields traced now but not saved: ${diff.added.join(', ') || 'none'}; saved but not traced now: ${diff.removed.join(', ') || 'none'}`,
         `compare with: node scripts/relate/trace.mjs --at ${diff.at} (or, after an intended change, node scripts/relate/golden.mjs --write)`,
       )
       if (typeof diff.at === 'number')
         for (const k of [diff.at - 1, diff.at]) if (k >= 0) report.push(...lines(valuesAt(set, k), k))
     }
     for (const line of report) t.diagnostic(line)
-    assert.fail(report.slice(0, 5).join('\n'))
+    assert.fail(report.slice(0, 6).join('\n'))
   })
 }
+
+test('firstDivergence names fields traced on only one side', () => {
+  const trace = (fields) => ({
+    geometry: {},
+    items: 'i',
+    fields,
+    ticks: [fields.join()],
+    blocks: Object.fromEntries(fields.map((f) => [f, ['h']])),
+    riders: [['r']],
+  })
+  assert.equal(firstDivergence(trace(['x', 'y']), trace(['x', 'y'])), null)
+  const diff = firstDivergence(trace(['x', 'gone']), trace(['x', 'new']))
+  assert.equal(diff.at, 0)
+  assert.deepEqual(diff.added, ['new'])
+  assert.deepEqual(diff.removed, ['gone'])
+  assert.deepEqual(diff.fields, ['gone'])
+})

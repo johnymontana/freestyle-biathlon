@@ -219,7 +219,9 @@ export const lines = (values, at) =>
 
 // Where a trace first differs from the saved one, or null. For the course: the first section and
 // block that differ, and every section that differs. For the heat: the tick, its block, the fields
-// and riders whose block hash differs (they may include ones that differ later in the block).
+// and riders whose block hash differs (they may include ones that differ later in the block), and
+// the fields traced on only one side (`added` now, `removed` since the save), which explain a
+// difference in every tick hash.
 export function firstDivergence(saved, now) {
   const sections = Object.keys({ ...saved.geometry, ...now.geometry }).filter(
     (k) => JSON.stringify(saved.geometry[k]) !== JSON.stringify(now.geometry[k]),
@@ -239,10 +241,12 @@ export function firstDivergence(saved, now) {
   if (tick < 0) tick = n
   const block = Math.floor(tick / BLOCK)
   const fields = saved.fields.filter((f) => saved.blocks[f]?.[block] !== now.blocks[f]?.[block])
+  const added = now.fields.filter((f) => !saved.fields.includes(f))
+  const removed = saved.fields.filter((f) => !now.fields.includes(f))
   const riders = (saved.riders[block] ?? []).flatMap((h, i) => (h !== now.riders[block]?.[i] ? [i] : []))
   const length =
     saved.ticks.length === now.ticks.length ? '' : ` (length ${saved.ticks.length} -> ${now.ticks.length})`
-  return { at: tick, block, fields, riders, length }
+  return { at: tick, block, fields, added, removed, riders, length }
 }
 
 export const savedTrace = (set) => JSON.parse(readFileSync(traceFile(set), 'utf8'))
