@@ -1,6 +1,5 @@
 import { releaseObjects } from './scene.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
-import skierUrl from './assets/models/skier.glb?url'
 import { materials, stoneMaterial, snowMaterial, contactMap } from './materials.js'
 import { landscape } from './mountains.js'
 import { sunVector, applyWeather } from './atmosphere.js'
@@ -11,7 +10,7 @@ import { cover } from './terrain.js'
 import * as T from 'three'
 import { canvasMap, snowPoint } from './canvas-map.js'
 import divide from './assets/art/divide.webp'
-import { artTexture, forestAssets } from './scene-assets.js'
+import { artTexture, figureAssets, forestAssets, skierCopy } from './scene-assets.js'
 import { forest } from './forest.js'
 import { canopyMask, forestGap, randomFrom } from './botany.js'
 import { frameRider } from './replay-camera.js'
@@ -19,14 +18,11 @@ import { poseClock, skier } from './rider.js'
 import { rampRise } from './freestyle.js'
 import { ledge, nearCrag, poseClimber } from './outcrops.js'
 import { demonstration, showBehavior } from './wildlife-view.js'
-import { natureLoader, wildlifeLibrary } from './nature.js'
-import wildlifeUrl from './assets/models/wildlife.glb?url'
 import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
 import { targetX } from './race.js'
 import { rivalViews } from './rivals/view.js'
 import { riderPlaces } from './hud/field.js'
-import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
 import { elevation, clamp, mix } from './geo.js'
 
 const vec = (...v) => new T.Vector3(...v)
@@ -68,13 +64,66 @@ function flagMap(text, bg = '#0c2240', fg = '#ddff31') {
       }
   })
 }
+// Draws one part of many identical markers with a single instanced mesh. Each marker
+// carries its placement in `matrix`; `local` places the part on it.
+function instanced(parent, geo, mat, list, local, shadows) {
+  if (!list.length) return
+  const m = new T.InstancedMesh(geo, mat, list.length)
+  const matrix = new T.Matrix4()
+  list.forEach((marker, i) => m.setMatrixAt(i, matrix.multiplyMatrices(marker.matrix, local(marker))))
+  m.castShadow = shadows
+  m.receiveShadow = true
+  m.computeBoundingSphere()
+  parent.add(m)
+}
+const at = (y) => () => new T.Matrix4().makeTranslation(0, y, 0)
+// The course-edge markers, every one drawn by three instanced meshes: pole, flag and banner.
+function edgeMarkers(parent, markers, poleMat, flagMat, flag) {
+  instanced(parent, new T.BoxGeometry(0.069, 1.45, 0.069), poleMat, markers, at(0.67), true)
+  instanced(parent, new T.BoxGeometry(0.094, 0.45, 0.094), flagMat, markers, at(1.27), true)
+  instanced(
+    parent,
+    new T.PlaneGeometry(3.6, 0.66),
+    new T.MeshBasicMaterial({ map: flag, side: T.DoubleSide }),
+    markers.filter((marker) => marker.banner),
+    (marker) => new T.Matrix4().makeRotationZ((marker.banner * Math.PI) / 2).setPosition(0, 2.06, 0),
+    false,
+  )
+}
+// three's compileAsync never settles if the context is lost or the scene is freed while it
+// waits, so the load also goes on after a loss, an abort or a few seconds. Whatever is not
+// ready by then compiles when first drawn, as it did before.
+export function compiled(renderer, scene, camera, signal) {
+  const canvas = renderer.domElement
+  let done
+  const stop = new Promise((resolve) => (done = resolve))
+  const timer = setTimeout(done, 8000)
+  canvas.addEventListener('webglcontextlost', done)
+  signal.addEventListener('abort', done)
+  return Promise.race([renderer.compileAsync(scene, camera), stop])
+    .catch(() => {})
+    .finally(() => {
+      clearTimeout(timer)
+      canvas.removeEventListener('webglcontextlost', done)
+      signal.removeEventListener('abort', done)
+    })
+}
+// Fixes the matrices of objects that never move, and of everything they hold.
+function freeze(objects) {
+  for (const root of objects)
+    root.traverse((m) => {
+      m.updateMatrix()
+      m.matrixAutoUpdate = false
+    })
+  for (const root of objects) root.updateMatrixWorld(true)
+}
 function plane(g, map, x, y, z, w, h) {
   const m = mesh(g, new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map, side: T.DoubleSide }), x, y, z)
   m.castShadow = false
   return m
 }
 const offset = (p, x = 0, y = 0) => vec(p.x - p.dz * x, p.y + y, p.z + p.dx * x)
-function locate(g, p, x = 0, h = 0) {
+export function locate(g, p, x = 0, h = 0) {
   g.position.copy(offset(p, x, h))
   g.rotation.set(0, p.yaw, 0)
   return g
@@ -84,7 +133,7 @@ function group(scene, p, x = 0) {
   scene.add(g)
   return locate(g, p, x)
 }
-function track(course, d, line) {
+export function track(course, d, line) {
   const p = course.at(d)
   if (!line) return p
   const x = line.offset(d)
@@ -277,6 +326,9 @@ function slope(scene, course, rand, textures, assets, raceObjects, items, climbs
         86,
         94,
       ]
+  // Rocks set the scale of local, so the markers are placed with an object of their own.
+  const markers = [],
+    anchor = new T.Object3D()
   for (let start = -80; start <= course.length + 160; start += 100) {
     const vertices = [],
       canopy = [],
@@ -339,14 +391,10 @@ function slope(scene, course, rand, textures, assets, raceObjects, items, climbs
       if (!backcountry && d % (course.snow ? 48 : 24) === 0 && d < course.length)
         for (const s of [-1, 1]) {
           if (forestGap(course, s * 10.65, d) < 9) continue
-          const g = group(raceObjects, p, s * 10.65)
+          const g = locate(anchor, p, s * 10.65)
           g.position.y += course.snow?.sample(d, s * 10.65).height ?? 0
-          block(g, poleMat, 0, 0.67, 0, 0.069, 1.45, 0.069)
-          block(g, flagMat, 0, 1.27, 0, 0.094, 0.45, 0.094)
-          if (d % 72 === 0) {
-            const m = plane(g, flag, 0, 2.06, 0, 3.6, 0.66)
-            m.rotation.z = (s * Math.PI) / 2
-          }
+          g.updateMatrix()
+          markers.push({ matrix: g.matrix.clone(), banner: d % 72 === 0 ? s : 0 })
         }
     }
     const geo = new T.BufferGeometry()
@@ -430,6 +478,7 @@ function slope(scene, course, rand, textures, assets, raceObjects, items, climbs
       g.setDrawRange(close ? 0 : n, close ? n : g.index.count - n)
     }
   }
+  edgeMarkers(raceObjects, markers, poleMat, flagMat, flag)
   const woodland = forest(scene, course, textures, contact, ground, climbs, {
     canopy: assets.layers.canopy,
     distantGround(x, z) {
@@ -609,6 +658,7 @@ function props(scene, race, contact, assets, wildlife) {
     metalness: 0.18,
     flatShading: true,
   })
+  const glade = []
   for (const wood of race.course.glades) {
     const gate = group(scene, race.course.at(wood.enter), wood.side * 7.45)
     for (const side of [-1, 1]) {
@@ -618,12 +668,15 @@ function props(scene, race, contact, assets, wildlife) {
     plane(gate, flagMap('FOREST  XL', '#092349', '#39edff'), 0, 4.44, 0, 6.15, 1.12)
     for (let d = wood.enter + 24; d < wood.exit - 32; d += natural ? 54 : 18)
       for (const side of [-1, 1]) {
-        const t = group(scene, track(race.course, d, wood), side * 6.38)
+        const t = locate(new T.Object3D(), track(race.course, d, wood), side * 6.38)
         t.position.y = contact(d, t.position)?.point.y ?? t.position.y
-        block(t, frame, 0, 0.74, 0, 0.08, 1.54, 0.08)
-        block(t, cyan, 0, 1.28, 0, 0.16, 0.61, 0.16)
+        t.updateMatrix()
+        glade.push(t)
       }
   }
+  // The glade trail markers never change, so each part draws once for all of them.
+  instanced(scene, new T.BoxGeometry(0.08, 1.54, 0.08), frame, glade, at(0.74), true)
+  instanced(scene, new T.BoxGeometry(0.16, 0.61, 0.16), cyan, glade, at(1.28), true)
   // A crossing is animated from 132 m before to 11 m after. Reuse
   // the rig between separated crossings of the same species.
   const rigs = []
@@ -782,10 +835,12 @@ function powder(scene, player) {
       }`,
     }),
   )
-  flakes.frustumCulled = false
+  flakes.frustumCulled = flakes.visible = false
   scene.add(flakes)
   const pool = Array.from({ length: count }, () => ({ p: vec(), v: vec(), age: 1, life: 0 }))
+  // live counts the specks in flight: with none, the loop and the upload below are skipped.
   let cursor = 0,
+    live = 0,
     previousTime = -1,
     prev = -1,
     lastImpact = null,
@@ -919,6 +974,7 @@ function powder(scene, player) {
         const sign = sideIndex ? 1 : -1
         const { center, along, side } = contacts[sideIndex]
         const speck = pool[cursor++ % count]
+        if (speck.age >= speck.life) live++
         const kick = landing && landing.t < 0.135 ? burst : 0
         const push =
           power * (0.13 + 1.13 * depth + 1.6 * cutting * pose.limbs[sideIndex].load + 0.97 * braking) +
@@ -942,26 +998,29 @@ function powder(scene, player) {
       }
     }
     lastImpact = landing?.id ?? landing
-    let visible = false
-    for (let i = 0; i < count; i++) {
-      const p = pool[i]
-      if (p.age >= p.life) continue
-      p.age += dt
-      if (p.age >= p.life || (skip && p.age > dt)) {
-        p.life = 0
-        state.setXYZ(i, 0, 0, 0)
-        continue
+    if (live) {
+      let visible = false
+      for (let i = 0; i < count; i++) {
+        const p = pool[i]
+        if (p.age >= p.life) continue
+        p.age += dt
+        if (p.age >= p.life || (skip && p.age > dt)) {
+          p.life = 0
+          live--
+          state.setXYZ(i, 0, 0, 0)
+          continue
+        }
+        const age = p.age / p.life
+        p.v.y -= 9.81 * dt
+        p.p.addScaledVector(p.v, dt)
+        positions.setXYZ(i, p.p.x, p.p.y, p.p.z)
+        state.setXYZ(i, p.size * (1 + age * 1.5), p.opacity * (1 - age) ** 1.57, p.light)
+        visible = true
       }
-      const age = p.age / p.life
-      p.v.y -= 9.81 * dt
-      p.p.addScaledVector(p.v, dt)
-      positions.setXYZ(i, p.p.x, p.p.y, p.p.z)
-      state.setXYZ(i, p.size * (1 + age * 1.5), p.opacity * (1 - age) ** 1.57, p.light)
-      visible = true
+      flakes.visible = visible
+      state.needsUpdate = positions.needsUpdate = true
     }
-    flakes.visible = visible
     flakes.material.uniforms.size.value = renderer.domElement.height * 0.5
-    state.needsUpdate = positions.needsUpdate = true
   }
 }
 export class World {
@@ -1011,6 +1070,17 @@ export class World {
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = T.PCFSoftShadowMap
     el.appendChild(this.renderer.domElement)
+    // three keeps the scene's resources and uploads them again when the context returns.
+    // onContext(lost) lets the game pause meanwhile, and contextLost holds the state.
+    this.contextLost = false
+    this.renderer.domElement.addEventListener('webglcontextlost', () => {
+      this.contextLost = true
+      this.onContext?.(true)
+    })
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false
+      this.onContext?.(false)
+    })
     this.skyline = new Skyline(el, places)
 
     this.camera = new T.PerspectiveCamera(58, 1, 0.16, 35000)
@@ -1045,13 +1115,11 @@ export class World {
   async load(race) {
     this.dispose()
     const request = (this.request = new AbortController())
-    const loader = natureLoader()
-    const [sky, trees, assets, model, animals] = await Promise.all([
+    const [sky, trees, assets, figures] = await Promise.all([
       (this.skyMap ??= artTexture(divide)),
       forestAssets(),
       materials(race.course, this.quality, request.signal),
-      loader.loadAsync(skierUrl),
-      loader.loadAsync(wildlifeUrl),
+      figureAssets(),
     ])
     if (request.signal.aborted) {
       assets.release()
@@ -1062,6 +1130,9 @@ export class World {
     scene.fog = new T.FogExp2(0xb6d5ef, 0.00066)
     const mountains = landscape(scene, race.course, assets)
     this.sky = mountains.sky
+    // The scene, the race group and the scenery never move: three skips their matrices once
+    // they are frozen, instead of composing every one of them each frame.
+    const scenery = new Set(scene.children.filter((m) => m !== this.sky))
     this.sky.material.uniforms.cloudSteps.value = this.quality.clouds
     this.skyline.load(scene, race.course, mountains.height)
     this.air = assets.air
@@ -1074,12 +1145,14 @@ export class World {
     rim.position.set(-10, 5, 7)
     this.rim = rim
     scene.add(rim)
-    // Rivals clone the rig in its rest pose, so keep one before the player's is posed.
-    this.rig = { sky, scene: cloneRig(model.scene) }
-    this.player = skier(sky, model.scene)
+    // Rivals clone a rest-pose rig with this course's own materials, freed with the course;
+    // the parsed template is shared by the whole page and never posed.
+    this.rig = { sky, scene: skierCopy(figures.skier) }
+    this.player = skier(sky, skierCopy(figures.skier))
     const raceObjects = (this.raceObjects = new T.Group())
     raceObjects.add(this.player.root)
     scene.add(raceObjects)
+    const before = new Set(scene.children)
     const terrain = slope(
       scene,
       race.course,
@@ -1092,18 +1165,25 @@ export class World {
       mountains.height,
     )
     assets.releaseLayers()
+    for (const m of scene.children) if (!before.has(m)) scenery.add(m)
+    for (const m of raceObjects.children) if (m.isInstancedMesh) scenery.add(m)
+    scene.matrixAutoUpdate = raceObjects.matrixAutoUpdate = false
+    freeze(scenery)
     this.flurry = spindrift(scene, race.course, terrain.ground, this.air)
     this.smoothedNormal = null
     this.detail = terrain.detail
     this.contact = terrain.contact
     this.woodland = terrain.woodland
-    this.wildlife = wildlifeLibrary(animals.scene)
+    this.wildlife = figures.wildlife
     this.props = props(raceObjects, race, this.contact, assets, this.wildlife)
     this.powder = powder(raceObjects, this.player)
     this.stands = scene.children.filter((m) => m.userData.stand)
     this.rocks = scene.children.filter((m) => m.userData.station != null)
     this.race = race
     this.render(0)
+    // That frame compiled what it drew. Compile the rest now, hidden animals, birds and spray
+    // included, so their colour passes do not stall the run when they first appear.
+    await compiled(this.renderer, scene, this.camera, request.signal)
   }
   dispose() {
     this.request?.abort()
@@ -1356,8 +1436,10 @@ export class World {
     this.renderer.render(scene, camera)
     this.raceObjects.visible = true
   }
+  // this.phases, when set, is a Phases from src/performance.js that times this call.
   render(t, replay = null) {
-    const { scene, camera, player, sun, props } = this
+    const { scene, camera, player, sun, props, phases } = this
+    phases?.begin()
     const r = replay?.state ?? this.race
     const reset = !!replay !== !!this.reviewing || replay?.cut
     this.reviewing = !!replay
@@ -1394,7 +1476,9 @@ export class World {
       ski.rotateX(flightPitch(air, -Math.atan(p.grade)))
     }
     ski.visible = !ranging
+    phases?.lap('placement')
     const pose = player.pose(r, poseClock(r), slopeUp)
+    phases?.lap('pose')
     const target = sun.target.position
     target.copy(offset(p, r.x)).addScaledVector(vec(p.dx, 0, p.dz), 9)
     sun.position.copy(target).addScaledVector(sunVector, 80)
@@ -1527,9 +1611,11 @@ export class World {
       })
     }
     this.sky.position.copy(camera.position)
+    phases?.lap('placement')
     this.renderer.render(scene, camera)
     if (replay || ranging || air) this.skyline.hide()
     else this.skyline.draw(camera, this.conditions)
+    phases?.lap('render')
     if (ranging) {
       const root = props.stops[r.phase === 'range' ? r.next : r.next - 1].bank
       this.discs = Array.from({ length: 5 }, (_, i) => {

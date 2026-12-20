@@ -8,6 +8,8 @@ import { randomFrom } from '../src/botany.js'
 import { baseline } from '../src/rivals/policy.js'
 import { grid } from './grid.js'
 import { contact, lanes, laneGap, laneSpan, parTimes, pursuitCap, pursuitDelays } from '../src/heat.js'
+import { slipstream, towShare, towAccel } from '../src/speed.js'
+import { simulate } from '../scripts/relate/heat-runner.mjs'
 import { qualityObserver } from '../scripts/relate/race-quality.mjs'
 import { fieldFor, runHeat as runTool, startFor } from '../scripts/relate/heat-runner.mjs'
 
@@ -665,4 +667,120 @@ test('Heat.update for eight riders with contact takes under 0.1 ms on average', 
   const average = (performance.now() - start) / steps
   assert.ok(heat.done)
   assert.ok(average < 0.1, `${average.toFixed(4)} ms per update`)
+})
+
+test('the wake is full from near to far behind, fades past far and is narrow across', () => {
+  const s = slipstream
+  assert.equal(towShare(s.near - 0.01, 0), 0)
+  assert.equal(towShare(s.near, 0), 1)
+  assert.equal(towShare(s.far, s.across - 0.01), 1)
+  assert.equal(towShare(s.far + s.fade / 2, 0), 0.5)
+  assert.equal(towShare(s.far + s.fade, 0), 0)
+  assert.equal(towShare(8, s.across), 0)
+  assert.equal(towShare(-8, 0), 0)
+})
+
+// Two rules 2 riders skiing on Logan Pass: the second gap metres behind the first and dx across.
+function pair(gap, dx = 0) {
+  const heat = new Heat(logan, field(2, hold), { rules: '2' })
+  const [a, b] = heat.riders.map((r) => r.race)
+  for (const r of [a, b]) Object.assign(r, { phase: 'ski', count: 0, line: null, air: null })
+  Object.assign(a, { d: 300, x: 0 })
+  Object.assign(b, { d: 300 - gap, x: dx })
+  return { heat, a, b }
+}
+
+test("a rider in another rider's wake is towed in over half a second, and the leader is not", () => {
+  const { heat, a, b } = pair(8)
+  heat.slipstream(slipstream.ease / 2)
+  assert.ok(Math.abs(b.tow - 0.5) < 1e-9)
+  for (let k = 0; k < 60; k++) heat.slipstream(dt)
+  assert.equal(b.tow, 1)
+  assert.equal(a.tow, 0)
+  // Half a share for the first quarter second, a rising quarter second, then three quarters at 1.
+  const { towSeconds } = heat.riders[1]
+  assert.ok(Math.abs(towSeconds - (0.125 + 0.1875 + 0.75)) < 0.01, String(towSeconds))
+  // Out of the wake the tow fades out at the same rate.
+  b.x = 3
+  heat.slipstream(slipstream.ease / 2)
+  assert.ok(Math.abs(b.tow - 0.5) < 1e-9)
+})
+
+test('there is no tow in the air, while down, at a range or behind a rider on another fork line', () => {
+  for (const [what, set] of [
+    ['air', ({ b }) => (b.air = { forward: 20 })],
+    ['down', ({ b }) => (b.down = { cause: 'tree', t: 0 })],
+    ['range', ({ b }) => (b.phase = 'range')],
+    // The leader on a fork line, placed so its absolute position is right ahead of the follower.
+    [
+      'fork',
+      ({ a, heat }) => {
+        a.line = heat.course.glades[0]
+        a.x = -a.line.offset(a.d)
+      },
+    ],
+    ['leader down', ({ a }) => (a.down = { cause: 'tree', t: 0 })],
+    ['leader in the air', ({ a }) => (a.air = { forward: 20 })],
+  ]) {
+    const p = pair(8)
+    set(p)
+    p.heat.slipstream(slipstream.ease)
+    assert.equal(p.b.tow, 0, what)
+  }
+})
+
+test('a rider already inside the space of a rider just ahead is not towed into it', () => {
+  const heat = new Heat(logan, field(3, hold), { rules: '2' })
+  const [a, b, c] = heat.riders.map((r) => r.race)
+  for (const r of [a, b, c]) Object.assign(r, { phase: 'ski', count: 0, line: null, air: null, x: 0 })
+  Object.assign(a, { d: 300 })
+  Object.assign(b, { d: 293 })
+  Object.assign(c, { d: 292 })
+  heat.slipstream(slipstream.ease)
+  // b is 7 m behind a and towed; c is 1 m behind b, so a's wake 8 m ahead would drive it into b.
+  assert.equal(b.tow, 1)
+  assert.equal(c.tow, 0)
+})
+
+test('the tow drops to zero at once when a rider stops skiing, and is not counted there', () => {
+  const { heat, b } = pair(8)
+  heat.slipstream(slipstream.ease)
+  assert.equal(b.tow, 1)
+  b.enterRange()
+  assert.equal(b.tow, 0)
+  const before = heat.riders[1].towSeconds
+  heat.slipstream(dt)
+  assert.equal(b.tow, 0)
+  assert.equal(heat.riders[1].towSeconds, before)
+})
+
+test("the tow adds its acceleration to the rider's speed, and a Race alone is never towed", () => {
+  const make = () =>
+    new Race(
+      logan,
+      () => {},
+      () => 0.5,
+      { rules: '2' },
+    )
+  const [towed, alone] = [make(), make()]
+  const keys = new Set()
+  // A second or so after the start, far from the range, whose approach caps speed.
+  for (let k = 0; k < 250; k++) for (const r of [towed, alone]) r.update(dt, keys, 0)
+  assert.equal(alone.phase, 'ski')
+  assert.ok(alone.stop - alone.d > 100)
+  towed.tow = 1
+  const before = towed.speed
+  assert.equal(before, alone.speed)
+  for (const r of [towed, alone]) r.update(dt, keys, 0)
+  assert.ok(Math.abs(towed.speed - alone.speed - towAccel(1) * dt) < 1e-9)
+  // Without a heat nothing sets the tow, so a solo run has none.
+  for (let k = 0; k < 600; k++) alone.update(dt, keys, 0)
+  assert.equal(alone.tow, 0)
+})
+
+test('heat output reports tow seconds per rider under rules 2, and none under rules 1', () => {
+  const towed = (rules) =>
+    simulate(logan, { seed: 1, riders: 4, rules }).record.riders.reduce((t, r) => t + r.towSeconds, 0)
+  assert.ok(towed('2') > 1, String(towed('2')))
+  assert.equal(towed('1'), 0)
 })

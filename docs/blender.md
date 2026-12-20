@@ -22,12 +22,12 @@ With the [optional Python environment](#optional-python-workflow), use `.cache-a
 
 **Check the exported coordinates.** One unit equals one metre. The origin rests between the skids on the snow. In game axes +X points right, +Y up and −Z through the windshield. Blender uses +Z up and +Y forward.
 
-| Export | Constraint |
-| --- | --- |
-| `MainRotor` and `TailRotor` | Keep separate pivots rotating about Y and X respectively. Match hub positions and the 5.25 m and 0.88 m radii in [airframe.js](../src/airframe.js). |
-| `Skids` | Keep `SkidFrontL`, `SkidFrontR`, `SkidRearL` and `SkidRearR` at the ends of the contact lines. They span x = ±1 m at y = 0, z = −1.5 m front and +1.5 m rear. |
-| `PilotSeat` and `PilotEye` | Keep the view from (0, 1.82, −0.62) clear of cabin geometry. |
-| `InstrumentPanel` | Leave room for the 1.02 × 0.36 m live display at the anchor. |
+| Export                      | Constraint                                                                                                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MainRotor` and `TailRotor` | Keep separate pivots rotating about Y and X respectively. Match hub positions and the 5.25 m and 0.88 m radii in [airframe.js](../src/airframe.js).           |
+| `Skids`                     | Keep `SkidFrontL`, `SkidFrontR`, `SkidRearL` and `SkidRearR` at the ends of the contact lines. They span x = ±1 m at y = 0, z = −1.5 m front and +1.5 m rear. |
+| `PilotSeat` and `PilotEye`  | Keep the view from (0, 1.82, −0.62) clear of cabin geometry.                                                                                                  |
+| `InstrumentPanel`           | Leave room for the 1.02 × 0.36 m live display at the anchor.                                                                                                  |
 
 Run `node --test tests/helicopter-model.test.js tests/helicopter-views.test.js tests/touchdown.test.js`. Watch the blades spin up in chase view, check the sightline and panel from the cockpit, then compare the visible skids with the footprint on the landing ring in downward view. Recheck rotor clearance and ground contact after changing the geometry.
 
@@ -51,7 +51,7 @@ The skier, clothing, pack, rifle, poles, boots, bindings and skis share one Blen
 
 ![Two skiers in the same turn. The new skier on the right has a closer-fitting helmet, more defined shoulders, folds at the elbows and shaped boot cuffs.](images/skier-comparison.jpg)
 
-*Same carve inputs and studio lighting in Blender. The previous procedural skier is on the left and the first Blender rig is on the right. Use the [viewer](../scripts/skier.html) to judge the current in-game fabric and reflections.*
+_Same carve inputs and studio lighting in Blender. The previous procedural skier is on the left and the first Blender rig is on the right. Use the [viewer](../scripts/skier.html) to judge the current in-game fabric and reflections._
 
 ## Create a working copy
 
@@ -77,13 +77,13 @@ blender --background --factory-startup --python-exit-code 1 --python scripts/ski
 2. Switch to **Vertex Paint**. Use face selection masking to isolate a panel, then paint a small patch. Switch to **Material Preview** and check the boundary at a seam. Repeat on `SleeveL` and `SleeveR` if the new colour should extend to the arms.
 3. To change the finish, adjust **Roughness** on the `Shell` material’s Principled BSDF. This affects all pieces sharing the material. Keep `Pigment` connected to Base Color and preserve the `Weave` UV map.
 
-| Material | Where it appears | What to check in Three.js |
-| --- | --- | --- |
-| `Shell` | Anorak and sleeves | Fine ripstop squares and a soft highlight |
-| `Canvas` | Bib, trousers, pack and straps | Rougher diagonal twill |
-| `Trim` | Webbing, gloves and face covering | Matte edges against the shell |
-| `Hardware` | Helmet, equipment and skis | Reflections on rigid surfaces |
-| `Visor` | Goggles | Curved mountain reflection |
+| Material   | Where it appears                  | What to check in Three.js                 |
+| ---------- | --------------------------------- | ----------------------------------------- |
+| `Shell`    | Anorak and sleeves                | Fine ripstop squares and a soft highlight |
+| `Canvas`   | Bib, trousers, pack and straps    | Rougher diagonal twill                    |
+| `Trim`     | Webbing, gloves and face covering | Matte edges against the shell             |
+| `Hardware` | Helmet, equipment and skis        | Reflections on rigid surfaces             |
+| `Visor`    | Goggles                           | Curved mountain reflection                |
 
 Blender uses procedural bump nodes for previews. The game builds filtered textile maps and reflections in [tailoring.js](../src/tailoring.js). Edit that file to change the in-game weave. A change to a Blender noise node alone won’t travel through glTF.
 
@@ -95,11 +95,11 @@ For a change to the underlying cut, edit `Basis` and check the result against ea
 
 Move the raised piping along with the cloth when editing a pocket or zipper. In the generator, `Panel.piping()` takes an ordered path of garment vertices and copies their weights and shape key offsets to the trim.
 
-| Mesh | Shape keys | What drives them |
-| --- | --- | --- |
-| `Anorak` | `Crouch`, `Turn` | Torso bend lifts the hem. Try both −1 and +1 on `Turn` to check the waist folds. |
-| `SleeveL`, `SleeveR`, `TrouserL`, `TrouserR` | `Compress` | Each elbow or knee bends independently. |
-| `SkiL`, `SkiR` | `Edge`, `Flex` | Turn, pressure and flight bend the tips and tails around the binding. |
+| Mesh                                         | Shape keys       | What drives them                                                                 |
+| -------------------------------------------- | ---------------- | -------------------------------------------------------------------------------- |
+| `Anorak`                                     | `Crouch`, `Turn` | Torso bend lifts the hem. Try both −1 and +1 on `Turn` to check the waist folds. |
+| `SleeveL`, `SleeveR`, `TrouserL`, `TrouserR` | `Compress`       | Each elbow or knee bends independently.                                          |
+| `SkiL`, `SkiR`                               | `Edge`, `Flex`   | Turn, pressure and flight bend the tips and tails around the binding.            |
 
 ### Change proportions or equipment
 
@@ -119,6 +119,16 @@ blender --background --factory-startup --python-exit-code 1 --python scripts/ski
 ```
 
 The script writes the rest armature, skin weights, active colour attribute, shape keys and their normals to `.cache-assets/skier-export.glb`. It leaves out animation clips. The [shared compressor](../scripts/model_export.py) packs this intermediate file into the game GLB. Reload the viewer after exporting.
+
+### Lower levels of detail
+
+Both export paths also build `Level1` and `Level2`, the skier at about 18,000 and 4,000 triangles for distant riders. Each joins every mesh into one skinned mesh with a single `Rider` material, so a distant rider is one draw call. The levels keep the skeleton, skin weights and `Pigment` colours. They leave out the cloth shape keys and the `Weave` UVs, which do not read at that distance. The pole shafts, baskets and skis decimate more slowly than the rest, so poles stay whole and ski tips keep their length.
+
+The levels are rebuilt from the full meshes on every export and are not saved in the `.blend`, so edit only the full skier. Tick **Levels side by side** in the [viewer](../scripts/skier.html) to compare them in any pose. [rider.js](../src/rider.js) builds a skier at one level and drops the meshes of the others.
+
+Beyond the levels, [impostor.js](../src/impostor.js) draws a rider on the ground as one camera-facing card. At load it renders an atlas from the full skier in 32 headings, five turns upright and tucked, plus a jacket mask for tinting. A rider in the air stays on `Level2`. The viewer shows the card after the levels.
+
+`switchDistances` in [rider.js](../src/rider.js) gives the distance at which each step takes over, and `detailAt` scales it for the camera's view and the drawing buffer's height. At the switches to levels 1 and 2, 99% of the outline stays within 2 px of the full skier's at 1080p, measured 4× supersampled. The card is measured at 1× against the full skier at 1×, as the game draws both. Its 160 m is provisional: 95% of the outline is within 2.25 px, but the 99th percentile is 3–4 px on a rider 8–12 px tall. After changing the skier or the levels, run `node scripts/skier-outline.mjs --check` and move a level distance that fails. The check needs Playwright's Chromium, as the end-to-end tests do. Features under 1 px wide and islands under 2 px², such as sub-pixel pole tips that flicker at every level, are left out of the measure.
 
 ### Optional Python workflow
 
@@ -153,11 +163,11 @@ pnpm dev
 
 ## Wildlife and forest
 
-| Previous Three.js geometry | Blender models |
-| --- | --- |
+| Previous Three.js geometry                                           | Blender models                                                                                  |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | ![Original gray wolves and winter trees](images/wildlife-before.jpg) | ![Gray wolves and winter trees after Blender sculpting and painting](images/wildlife-after.jpg) |
 
-*Both Blender renders use the same poses, camera and lighting. Compare the front wolf’s shoulders, back and coat. Use the Three.js viewer to check motion and in-game shading.*
+_Both Blender renders use the same poses, camera and lighting. Compare the front wolf’s shoulders, back and coat. Use the Three.js viewer to check motion and in-game shading._
 
 Open `/scripts/nature.html` on the `pnpm dev` server to inspect the game assets. Select a species, drag to orbit, scroll to zoom and press **Play**. Try the four wolf coats, the eagle wingbeat and the two detail levels of a tree. The [viewer](../scripts/nature.html) uses the game’s pose code, fur, needle textures and wind.
 
@@ -173,10 +183,10 @@ blender --background --factory-startup --python-exit-code 1 --python scripts/nat
 
 If you installed [Blender’s Python module](#optional-python-workflow), the equivalent is `.cache-assets/blender/bin/python scripts/nature.py`. Both commands invoke Node. Make sure `node` is on your shell’s search path.
 
-| Open in Blender | Contents | Used by the game |
-| --- | --- | --- |
-| `.cache-assets/wildlife.blend` | Eleven species, including both eagles and four individual gray wolves | [wildlife.glb](../src/assets/models/wildlife.glb) |
-| `.cache-assets/forest.blend` | Seven tree forms and three ground-cover plants, each with two variants and two detail levels | [forest.glb](../src/assets/models/forest.glb) |
+| Open in Blender                | Contents                                                                                     | Used by the game                                  |
+| ------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `.cache-assets/wildlife.blend` | Eleven species, including both eagles and four individual gray wolves                        | [wildlife.glb](../src/assets/models/wildlife.glb) |
+| `.cache-assets/forest.blend`   | Seven tree forms and three ground-cover plants, each with two variants and two detail levels | [forest.glb](../src/assets/models/forest.glb)     |
 
 Open a scene and use **File → Save As** to create `.cache-assets/wildlife-work.blend` or `.cache-assets/forest-work.blend`. Keep a backup outside the cache. The Outliner groups the specimens into collections. Select a mesh and use **View → Frame Selected** to inspect it. Enable **Show Overlays** for editing. The specimens are laid out side by side for convenience. The exporter centres their roots for the game.
 

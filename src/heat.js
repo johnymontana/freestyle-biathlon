@@ -1,6 +1,7 @@
 import { Race, rulesetOf } from './race.js'
 import { randomFrom } from './botany.js'
 import { clamp } from './geo.js'
+import { slipstream, towShare } from './speed.js'
 
 const splitEvery = 50
 // A pair of riders changes order only once the gap clears this margin, so
@@ -151,6 +152,8 @@ export class Heat {
         splits: [],
         finishedAt: null,
         reachedAt: 0,
+        // The rider's tow summed over time while skiing (#146): seconds at full tow, or the equivalent.
+        towSeconds: 0,
         lane,
       }
       // The same seed gives every rider the same wildlife roll.
@@ -245,6 +248,7 @@ export class Heat {
     }
     this.input = { keys, steer }
     for (const r of this.riders) r.drive(r, this, dt)
+    if (this.ruleset.slipstream) this.slipstream(dt)
     const from = this.riders.map((r) => r.race.d)
     if (this.ruleset.contact) this.step(dt, from)
     else for (const r of this.riders) r.race.update(dt, r.input.keys, r.input.steer)
@@ -259,6 +263,45 @@ export class Heat {
     })
     this.passes()
     if (this.done) for (const mark of this.marks.values()) rank(mark)
+  }
+  // The slipstream (#146, ADR 0030, ADR 0039). Before the race step, each rider skiing on the snow
+  // takes the strongest wake among the riders skiing on the snow ahead of it on the same line, from
+  // where every rider began the tick, so rider order never decides it. A rider down, or not skiing,
+  // has no tow; in the air the tow fades. A rider already inside the space of a rider just ahead
+  // (closer than slipstream.near, within contact.core across) is not towed into it.
+  slipstream(dt) {
+    // Each rider's line, distance, absolute position across and whether it is on the snow, read
+    // once a tick rather than once a pair: lateral evaluates the fork's offset.
+    const at = this.riders.map(({ race }) => ({
+      key: race.line ? race.line.i : -1,
+      d: race.d,
+      lateral: race.lateral,
+      onSnow: race.phase === 'ski' && !race.air && !race.down,
+    }))
+    for (let i = 0; i < this.riders.length; i++) {
+      const r = this.riders[i]
+      const back = r.race
+      if (back.phase !== 'ski' || back.down) {
+        back.draft(0, Infinity)
+        continue
+      }
+      const me = at[i]
+      let share = 0
+      if (!back.air)
+        for (let j = 0; j < at.length; j++) {
+          const ahead = at[j]
+          if (j === i || !ahead.onSnow || ahead.key !== me.key) continue
+          const gap = ahead.d - me.d
+          const across = ahead.lateral - me.lateral
+          if (gap >= 0 && gap < slipstream.near && Math.abs(across) < contact.core) {
+            share = 0
+            break
+          }
+          share = Math.max(share, towShare(gap, across))
+        }
+      back.draft(share, dt)
+      r.towSeconds += back.tow * dt
+    }
   }
   // One crystal set per heat (#145): every rider's Race draws the same items from the heat seed,
   // so item k is the same crystal for all. The heat awards each crystal reached this tick to the
