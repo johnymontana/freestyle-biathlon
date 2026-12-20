@@ -2479,7 +2479,7 @@ kbd + kbd {
   }
 }
 
-/* Reduce motion (#189). Camera effects come with #159 and #160. */
+/* Reduce motion (#189). The camera effects (#159) read options.reduceMotion in world.js. */
 .reduceMotion *,
 .reduceMotion *::before,
 .reduceMotion *::after {

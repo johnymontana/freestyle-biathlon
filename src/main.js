@@ -648,6 +648,7 @@ async function loadScene(mode, course) {
     graphics.configure(options.quality, options.adaptive)
     if (!world) world = new World($('view'), atlas.places, graphics.detail)
     else world.setQuality(graphics.detail)
+    world.options = options
     show('view')
     if (mode === 'ski') {
       await startSki(course ?? atlas.selected, signal)
@@ -916,6 +917,7 @@ function menu() {
 function freeze() {
   paused = true
   resetInput()
+  world?.speedLines?.set(0)
   sound.mix('pause')
 }
 
