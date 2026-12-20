@@ -9,13 +9,37 @@ const playerLevel = (h) => h.riders.find((r) => r.player)?.player ?? null
 // The one place the keys of heats and runs are made. A heat is keyed by its rules and start
 // (format 4), so heats of the same course and seed under other rules or starts never share keys,
 // and a heat with a scripted player by its level too, so it never shares keys with the rival-only heat.
-// A heat's policy and difficulty (#152, #153) go in its key for the same reason.
+// A heat's policy, difficulty and event format (#152, #153, #193) go in its key for the same reason.
 const heatKey = (h) =>
   `${h.course}/r${h.rules}/${h.start}/${h.seed}` +
   (playerLevel(h) ? `/${playerLevel(h)}` : '') +
   (h.policy ? `/${h.policy}` : '') +
-  (h.difficulty ? `/${h.difficulty}` : '')
+  (h.difficulty ? `/${h.difficulty}` : '') +
+  (h.format ? `/${h.format}` : '')
 export const runKey = (h, rider) => `${heatKey(h)}/${rider}`
+
+// A heat's $heats row: only the fields heats.loadHeats reads. A heat's events and
+// splits go in batches through heats.loadEvents or not at all, never in this one parameter:
+// relate's wasm build needs 30 to 60 times a parameter's JSON size to decode it (relatedb/relate#2209),
+// and the events of the 1,200-heat quality gate run come to about 200 MB.
+const RIDER_FIELDS = [
+  ...['id', 'name', 'place', 'player', 'within30', 'time', 'score'],
+  ...['skill', 'risk', 'aggression', 'accuracy', 'flair'],
+  ...['gates', 'hits', 'bulls', 'tricks', 'stomps', 'woods', 'gems', 'passes', 'treeHits'],
+]
+const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]))
+export const heatRow = (h) => ({
+  key: heatKey(h),
+  course: h.course,
+  run: h.run,
+  km: h.km,
+  seed: h.seed,
+  rules: h.rules,
+  start: h.start,
+  player: playerLevel(h),
+  quality: h.quality,
+  riders: h.riders.map((r) => ({ key: runKey(h, r.id), ...pick(r, RIDER_FIELDS) })),
+})
 
 // `engine` is what loadEngine() resolves to; `data` is the parsed heats file. Each event gets
 // its run key and its lattice station (stationAt). An event whose rider is not in its heat
@@ -26,18 +50,11 @@ export function buildHeatGraph(engine, data) {
   for (const h of data.heats)
     if (h.rules === undefined || h.start === undefined)
       throw new Error(`${h.course}/${h.seed}: a format ${HEATS_FORMAT} heat needs its rules and start`)
-  const keyed = data.heats.map(({ events, ...h }) => ({
-    ...h,
-    events,
-    key: heatKey(h),
-    player: playerLevel(h),
-    riders: h.riders.map((r) => ({ ...r, key: runKey(h, r.id) })),
-  }))
-  const events = keyed.flatMap((h) => {
+  const events = data.heats.flatMap((h) => {
     const runs = new Set(h.riders.map((r) => r.id))
     return h.events.map((e) => {
       if (!runs.has(e.rider))
-        throw new Error(`${h.key}: event ${e.seq} names rider ${e.rider}, who has no run`)
+        throw new Error(`${heatKey(h)}: event ${e.seq} names rider ${e.rider}, who has no run`)
       return { ...e, run: runKey(h, e.rider), station: stationAt(e.d) }
     })
   })
@@ -45,15 +62,9 @@ export function buildHeatGraph(engine, data) {
     [heats.eventKindIndex],
     [heats.heatCourseIndex],
     [heats.runKeyIndex],
-    // Heats go without their events, which load on their own, in batches that keep each
-    // parameter small: one parameter of every heat breaks Relate's nesting limit past about a
-    // thousand heats, and large parameters cost many times their size (relatedb/relate#2209).
-    ...batches(
-      heats.loadHeats,
-      'heats',
-      keyed.map(({ events, ...h }) => h),
-      200,
-    ),
+    // Heats in batches of 200 as well: one parameter of every heat broke Relate's nesting limit
+    // past about a thousand heats (#153).
+    ...batches(heats.loadHeats, 'heats', data.heats.map(heatRow), 200),
     ...batches(heats.loadEvents, 'events', events, 2000),
   ])
 }

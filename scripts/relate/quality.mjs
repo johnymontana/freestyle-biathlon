@@ -19,7 +19,7 @@ import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { lines, makeCourse } from '../../src/geo.js'
 import { playerResults, quality } from '../../src/relate/statements/heats.js'
-import { loadEngine, rows } from './engine.mjs'
+import { loadEngine, rows, withDb } from './engine.mjs'
 import { buildHeatGraph } from './heats-graph.mjs'
 import { HEATS_FORMAT, grid, simulate } from './heat-runner.mjs'
 import { FORMATS, isFormat } from '../../src/formats.js'
@@ -104,8 +104,8 @@ function* simulatedCourses(run = values) {
 }
 
 // A heats file split by course. Both statements group by course, so the rows are the same
-// as from one store, and each store stays small: the 1,200 heats of the gate run in one
-// store overrun relate's wasm memory.
+// as from one store. A store per course keeps the store's memory to one course's heats, so a
+// heats file covering every course loads as easily as one covering the gate courses.
 function* fileCourses(data) {
   for (const heats of Map.groupBy(data.heats, (h) => h.course).values()) yield { ...data, heats }
 }
@@ -121,15 +121,12 @@ function measure(parts) {
   const players = []
   for (const part of parts) {
     // heats.quality reads only rival-only heats; heats.playerResults reads the player heats.
-    const db = buildHeatGraph(engine, part)
-    try {
+    withDb(buildHeatGraph(engine, part), (db) => {
       // Rows of a format run carry its format, which the heading and player table name.
       const tag = (r) => (part.event ? { ...r, format: part.event } : r)
       heat.push(...rows(db, quality).map(tag))
       players.push(...rows(db, playerResults).map(tag))
-    } finally {
-      db.free()
-    }
+    })
   }
   return { heat, players }
 }
