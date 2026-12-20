@@ -89,7 +89,8 @@ import { dropFor } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
 import { flightGuidance, flightLesson } from './flight-guidance.js'
-import { Race, SUBSTEP, time, wipeout } from './race.js'
+import { Race, SUBSTEP, rangeName, time, wipeout } from './race.js'
+import { STAGES } from './range-grades.js'
 import { Sound, tracks } from './audio.js'
 import { uiCue } from './audio/ui.js'
 import { knockNotice } from './hud/knock.js'
@@ -2043,7 +2044,10 @@ function drawHUD(dt) {
       if (dx || dy) aim.touch = false
     }
     touch.scope(point(), world.renderer.domElement)
-    set('rangeNum', 'Range 0' + (r.next + Number(r.phase === 'range')) + ' · ' + Math.round(r.bpm) + ' bpm')
+    const next = r.next + Number(r.phase === 'range')
+    // The graded range names the stage (#313), from the range's index so a replay names it too.
+    const label = race.shooting ? rangeName({ next: next - 1, stage: STAGES[next - 1] }) : 'Range 0' + next
+    set('rangeNum', label + ' · ' + Math.round(r.bpm) + ' bpm')
     const held = holdLeft(r)
     set(
       'rangeTime',
@@ -2184,8 +2188,9 @@ function stepRace(dt, input, steer) {
   if (phase === race.phase) return false
   if (phase !== 'count') resetInput()
   if (race.phase === 'range') {
-    // The last gate's popup must not cover the range countdown (#125).
-    set('event', '')
+    // The last gate's popup must not cover the range countdown (#125); the graded range names
+    // the stage there (#313).
+    set('event', race.shooting ? rangeName(race) : '')
     aim.touch = false
     centreAim()
   }

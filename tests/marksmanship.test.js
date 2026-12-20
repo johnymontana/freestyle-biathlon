@@ -5,6 +5,8 @@ import {
   AIM_RATE,
   BANK,
   BREATH,
+  KICK,
+  MAT,
   TARGETS,
   TARGET_UNIT,
   aimAt,
@@ -20,7 +22,7 @@ import {
   toTarget,
 } from '../src/marksmanship.js'
 import { targetX as raceTargetX } from '../src/race.js'
-import { rangeSetup } from '../src/range-grades.js'
+import { GRADES, COURSE_GRADES, rangeSetup } from '../src/range-grades.js'
 
 const setup = rangeSetup('lake-mcdonald', 'standing')
 const fresh = (seed = 11) => createRange({ grade: setup, stage: setup.stage, random: rangeRandom(seed, 1) })
@@ -102,10 +104,13 @@ function spread(points) {
 const SEEDS = 40
 // The hold sampled at 90 Hz from `from` to `to` seconds over many seeds, at a fixed pulse, with the
 // breath held from `held` seconds (never, when null). part picks what to sample from the state.
-function sample(stage, { bpm = 120, from = 2, to = 8, held = null, part = (s) => ({ ...s.hold }) } = {}) {
+function sample(
+  stage,
+  { bpm = 120, from = 2, to = 8, held = null, seeds = SEEDS, part = (s) => ({ ...s.hold }) } = {},
+) {
   const grade = rangeSetup('lake-mcdonald', stage)
   const out = []
-  for (let seed = 1; seed <= SEEDS; seed++) {
+  for (let seed = 1; seed <= seeds; seed++) {
     const state = createRange({ grade, stage, random: rangeRandom(seed, 0) })
     for (let k = 1; k <= Math.round(to * 90); k++) {
       stepRange(state, 1 / 90, { bpm, breath: held !== null && k / 90 >= held })
@@ -215,4 +220,45 @@ test('marksmanship.js stays free of three, the DOM, audio and Math.random', () =
   )
   assert.doesNotMatch(source, /^import /m)
   assert.doesNotMatch(source, /document|window|innerWidth|innerHeight|Math\.random/)
+})
+
+test('prone and standing hold differently over 200 seeds at grade 7: tremor standing, breath prone (#313)', () => {
+  const tremor = (s) => ({ ...s.tremor })
+  // The breath alone: the hold's vertical part less tremor and heartbeat.
+  const breath = (s) => ({ x: 0, y: s.hold.y - s.tremor.y - KICK.y * s.kick })
+  const at = (stage, part) => spread(sample(stage, { seeds: 200, from: 2, to: 5, part }))
+  assert.ok(at('standing', tremor) >= 3 * at('prone', tremor))
+  assert.ok(at('prone', breath) > at('standing', breath))
+})
+
+test('the mat comes before the first shot: 1.4 s prone, 0.8 s standing, and the sight settles', () => {
+  for (const stage of ['prone', 'standing']) {
+    const grade = rangeSetup('lake-mcdonald', stage)
+    const state = createRange({ grade, stage, random: rangeRandom(3, 0) })
+    assert.equal(state.mat, MAT[stage])
+    const early = sample(stage, { from: 0, to: 0.3 * MAT[stage] })
+    const late = sample(stage, { from: MAT[stage] + 0.5, to: MAT[stage] + 3 })
+    assert.ok(spread(early) > spread(late), stage + ': the sight settles on the mat')
+    for (let k = 0; k < Math.round(MAT[stage] * 90) + 1; k++) stepRange(state, 1 / 90, { bpm: 120 })
+    assert.equal(state.mat, 0)
+  }
+})
+
+test('one scripted player hits within 10 points on the two stages at every grade (#313)', () => {
+  const rates = []
+  for (const course of Object.keys(COURSE_GRADES)) {
+    const rate = (stage) => {
+      let hits = 0
+      for (let seed = 1; seed <= 100; seed++) hits += scriptedBout(course, stage, seed)
+      return hits / 500
+    }
+    const prone = rate('prone'),
+      standing = rate('standing')
+    rates.push([COURSE_GRADES[course], prone, standing])
+    assert.ok(
+      Math.abs(prone - standing) <= 0.1,
+      `grade ${COURSE_GRADES[course]}: ${prone} prone, ${standing} standing`,
+    )
+  }
+  assert.equal(rates.length, GRADES.length)
 })

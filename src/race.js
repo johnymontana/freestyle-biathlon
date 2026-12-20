@@ -31,6 +31,7 @@ import { species, crossing, flybys, soar, formPack, packDistance } from './wildl
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
 import { HEAT_CLOCK, rangeSetup } from './range-grades.js'
 import {
+  RING,
   aimAt,
   createRange,
   impact,
@@ -142,11 +143,16 @@ export const shoveKeys = { left: 'Comma', right: 'Period' }
 export const missPenalty = 1.5
 // The exit hold every rider has, penalty or not.
 export const exitHold = 1.65
+// Under the graded range, the extra seconds getting up from prone (#313). A start value.
+export const proneExit = 0.4
 // Metres before a range where Race steers the rider into its range lane and slows it.
 export const rangeRunIn = 28
 // The finest step the game takes, 90 a second: the live loop, the field's fast-forward and the
 // rival policy's steering all step at it.
 export const SUBSTEP = 1 / 90
+// The range notice under the graded range, naming the stage (#313): 'Range 01 · Prone'.
+export const rangeName = ({ next, stage }) =>
+  'Range 0' + (next + 1) + ' · ' + stage[0].toUpperCase() + stage.slice(1)
 // The range a rider is at or has just left, from its phase and next range: 0 or 1.
 export const rangeIndex = ({ phase, next }) => (phase === 'range' ? next : next - 1)
 // How far across a rider can go: the piste, or a fork line.
@@ -625,6 +631,8 @@ export class Race {
     // and its spares, and the clock, which a heat caps at HEAT_CLOCK in place of the grade's.
     if (this.ruleset.range === 2) {
       this.setup = rangeSetup(this.course, this.next)
+      // Range 0 is prone, range 1 standing (#313), for poses, the HUD, rivals and results.
+      this.stage = this.setup.stage
       this.ammo = this.rounds = 5 + this.setup.spares
       this.clock = this.clockStart = this.heatClock ? HEAT_CLOCK : this.setup.clock
       // The aim, hold and impacts in target units (#308), seeded per rider and range.
@@ -639,16 +647,23 @@ export class Race {
     this.focus = this.shooting ? null : 5
     this.cooldown = 0
     this.steady = false
-    this.say('range')
+    if (this.shooting) this.say('range', rangeName(this))
+    else this.say('range')
   }
+  // Whether a shot may be fired now: at a range, past the bolt's cooldown and, under the graded
+  // range, off the mat (#313).
+  get canFire() {
+    return this.phase === 'range' && this.cooldown <= 0 && !(this.shooting?.mat > 0)
+  }
+  // dx and dy: the shot's offset from target i's centre in its radius.
   shoot(i, dx = 0, dy = 0) {
-    if (this.phase !== 'range' || this.cooldown > 0) return
+    if (!this.canFire) return
     this.cooldown = 0.23
     this.ammo--
     this.fired++
     if (i >= 0 && i < this.targets.length && !this.targets[i]) {
       this.impacts[i] = { dx, dy }
-      const bull = Math.hypot(dx, dy) < 0.19
+      const bull = Math.hypot(dx, dy) < (this.shooting ? RING : 0.19)
       this.lastHit = { i, bull }
       if (bull) this.bulls++
       this.targets[i] = true
@@ -660,24 +675,28 @@ export class Race {
   }
   // Fires under the graded range (#308, ADR 0050): the shot lands where src/marksmanship.js says
   // and goes through shoot like any other. to: a point to aim at first, in target units, as a
-  // pointer gives it; scale: the hit radius's share, 1.3 on touch until #320 moves it into the
-  // grade. Returns the target index hit, -1 for a miss, or null when no shot is allowed.
+  // pointer gives it; scale: the share of the stage's hit radius, 1.3 on touch until #320 moves
+  // it into the grade. Returns the target index hit, -1 for a miss, or null when no shot is
+  // allowed.
   fire({ to = null, scale = 1 } = {}) {
     const state = this.shooting
-    if (!state || this.phase !== 'range' || this.cooldown > 0) return null
+    if (!state || !this.canFire) return null
     if (to) aimAt(state, to)
     const point = impact(state)
-    const i = targetAt(point, scale)
+    const radius = this.setup.radius
+    const i = targetAt(point, radius * scale)
     if (i < 0) this.shoot(-1)
     else {
       const { dx, dy } = offsetFrom(point, i)
-      this.shoot(i, dx, dy)
+      this.shoot(i, dx / radius, dy / radius)
     }
     return i
   }
   clearRange() {
     this.phase = 'leaving'
     this.clock = exitHold
+    // Under the graded range getting up from prone takes longer (#313).
+    if (this.shooting) this.clock = this.exitHold = exitHold + (this.stage === 'prone' ? proneExit : 0)
     const n = this.targets.length
     const h = this.targets.filter(Boolean).length
     // Each target still standing holds the rider at the exit (ADR 0036); missPenalty is 0 without

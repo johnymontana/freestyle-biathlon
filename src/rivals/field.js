@@ -138,4 +138,4 @@ export function finisher(heat) {
 // Seconds of miss penalty the rider has left at a range exit, or 0. Race holds every rider
 // exitHold seconds as it leaves a range, and missPenalty more per miss in a heat.
 export const holdLeft = (race) =>
-  race.phase === 'leaving' && race.penalty ? Math.max(0, race.clock - exitHold) : 0
+  race.phase === 'leaving' && race.penalty ? Math.max(0, race.clock - (race.exitHold ?? exitHold)) : 0

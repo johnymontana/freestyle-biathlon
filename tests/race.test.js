@@ -8,6 +8,7 @@ import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
 import { aimNextTarget } from './race-input.js'
+import { TARGETS } from '../src/marksmanship.js'
 import { RULESETS, rulesetOf, wipeout } from '../src/race.js'
 import { corridor, isGroomed, branch, branchNames, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
@@ -419,6 +420,71 @@ test('on a graded range the pulse falls toward 100 bpm with a 9 s time constant,
   assert.ok(Math.abs(old.bpm - 166) < 0.01 && Math.abs(old.focus - 4) < 0.01 && old.steady)
 })
 
+test('on every course range 0 is prone with the smaller radius and range 1 standing, after the mat (#313)', () => {
+  for (const course of courses) {
+    const heard = []
+    const race = new Race(course, (msg) => heard.push(msg), randomFrom(7), { rules: '1b' })
+    const radii = []
+    for (const [next, stage, mat] of [
+      [0, 'prone', 1.4],
+      [1, 'standing', 0.8],
+    ]) {
+      race.next = next
+      race.enterRange()
+      assert.equal(race.stage, stage)
+      assert.equal(race.shooting.stage, stage)
+      assert.equal(heard.at(-1), 'Range 0' + (next + 1) + ' · ' + (next ? 'Standing' : 'Prone'))
+      radii.push(race.setup.radius)
+      // The first shot is refused on the mat, by fire and by shoot alike, and allowed after it.
+      race.update(1 / 90, empty)
+      assert.equal(race.fire({ to: { x: 0, y: 0 } }), null)
+      race.shoot(0)
+      assert.equal(race.fired, 0)
+      for (let t = 1 / 90; t < mat - 0.02; t += 1 / 90) race.update(1 / 90, empty)
+      assert.equal(race.canFire, false, course.id + ' ' + stage)
+      for (let k = 0; k < 4; k++) race.update(1 / 90, empty)
+      assert.equal(race.canFire, true, course.id + ' ' + stage)
+      race.fired = 0
+      race.phase = 'ski'
+    }
+    assert.ok(radii[0] < radii[1], course.id)
+  }
+})
+
+test('the stage radius decides a hit, a centre hit is inside 0.3 of it, and prone takes longer to leave (#313)', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const race = new Race(rising, () => {}, randomFrom(7), { rules: '3' })
+  race.enterRange()
+  for (let k = 0; k < 2 * 90; k++) race.update(1 / 90, empty)
+  const state = race.shooting
+  const { radius } = race.setup
+  const still = () => {
+    state.hold.x = state.hold.y = 0
+  }
+  // Just outside the prone disc misses, though it is inside the standing one.
+  still()
+  assert.equal(race.fire({ to: { x: radius * 1.02, y: 0 } }), -1)
+  race.cooldown = 0
+  still()
+  assert.equal(race.fire({ to: { x: radius * 0.98, y: 0 } }), 2)
+  assert.ok(Math.abs(race.impacts[2].dx - 0.98) < 1e-9, 'impacts are in the disc radius')
+  assert.equal(race.bulls, 0)
+  race.cooldown = 0
+  still()
+  assert.equal(race.fire({ to: { x: TARGETS[1].x + radius * 0.29, y: 0 } }), 1)
+  assert.equal(race.bulls, 1)
+  // Touch's larger share scales the stage radius.
+  race.cooldown = 0
+  still()
+  assert.equal(race.fire({ to: { x: TARGETS[3].x + radius * 1.2, y: 0 }, scale: 1.3 }), 3)
+  race.clearRange()
+  assert.ok(Math.abs(race.clock - (1.65 + 0.4 + 2 * race.missPenalty)) < 1e-9)
+  race.enterRange()
+  race.clearRange()
+  assert.equal(race.stage, 'standing')
+  assert.ok(Math.abs(race.clock - (1.65 + 5 * race.missPenalty)) < 1e-9)
+})
+
 test('Race.fire is refused outside a graded range and under range 1, and a miss spends a round', () => {
   const rising = courses.find((c) => c.id === 'rising-wolf')
   const old = new Race(rising, () => {}, randomFrom(7), { rules: '2' })
@@ -428,6 +494,9 @@ test('Race.fire is refused outside a graded range and under range 1, and a miss 
   const race = new Race(rising, () => {}, randomFrom(7), { rules: '3' })
   assert.equal(race.fire(), null)
   race.enterRange()
+  // Getting into position on the mat comes first (#313).
+  assert.equal(race.fire({ to: { x: 0, y: 1.4 } }), null)
+  for (let k = 0; k < 1.5 * 90; k++) race.update(1 / 90, empty)
   assert.equal(race.fire({ to: { x: 0, y: 1.4 } }), -1)
   assert.deepEqual([race.fired, race.ammo, race.hits], [1, 4, 0])
   assert.equal(race.fire(), null, 'the cooldown refuses a second shot at once')

@@ -23,6 +23,12 @@ export const BANK = Object.freeze({ x: toTarget(4.8), y: toTarget(0.99) })
 export const AIM_RATE = 6
 // Inside this share of the radius a hit is a centre hit, as today.
 export const CENTRE = 0.19
+// Under the graded range a centre hit is inside this share of the stage's radius (#313).
+export const RING = 0.3
+// Seconds on the mat getting into position before the first shot (#313), for each stage. The
+// sight settles meanwhile: its hold starts SETTLE times larger and shrinks to normal. Start values.
+export const MAT = Object.freeze({ prone: 1.4, standing: 0.8 })
+export const SETTLE = 1.5
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 
@@ -66,7 +72,7 @@ export const BREATH = Object.freeze({
 // Seconds a heartbeat's kick takes to die away, the kick's direction, and the tremor's time
 // constant.
 export const BEAT = 0.15
-const KICK = Object.freeze({ x: 0.6, y: 0.8 })
+export const KICK = Object.freeze({ x: 0.6, y: 0.8 })
 export const TREMOR = 0.35
 
 // The pulse on the range falls toward rest bpm with this time constant in seconds.
@@ -78,7 +84,8 @@ const TAU = Math.PI * 2
 const smooth = (t) => t * t * (3 - 2 * t)
 
 // A range's state. grade: the setup from rangeSetup (src/range-grades.js); stage: 'prone' or
-// 'standing'; random: the seeded source. Later issues add recoil, wind and clicks.
+// 'standing', which picks the hold's column and the mat time; random: the seeded source. Later
+// issues add recoil, wind and clicks.
 // For the HUD and audio: breath is the breath's phase from -1 (the low point) to 1, held whether a
 // breath is held now, strain from 0 to 1 how far past the window it went, and beat true on a step
 // a heartbeat lands.
@@ -107,6 +114,11 @@ export function createRange({ grade, stage, random }) {
     pulse: random(),
     since: 1,
     beat: false,
+    // Seconds left on the mat before the first shot is allowed, and the whole mat time.
+    mat: MAT[stage] ?? 0,
+    matFor: MAT[stage] ?? 0,
+    // The heartbeat's kick now, in target units along KICK.
+    kick: 0,
     // The tremor's unit noise on each axis, and its share of the hold in target units.
     noise: { x: 0, y: 0 },
     tremor: { x: 0, y: 0 },
@@ -157,7 +169,8 @@ function normals(random) {
 // and the pulse.
 function holdOf(state, dt) {
   const base = HOLD[state.stage] ?? HOLD.standing
-  const size = state.grade.motion * pulseScale(state.bpm)
+  const settle = state.matFor ? 1 + (SETTLE * state.mat) / state.matFor : 1
+  const size = state.grade.motion * pulseScale(state.bpm) * settle
   // The heartbeat.
   state.pulse += (dt * state.bpm) / 60
   state.beat = state.pulse >= 1
@@ -166,6 +179,7 @@ function holdOf(state, dt) {
     state.since = 0
   } else state.since += dt
   const kick = base.heart * size * (1 + BREATH.heart * state.over) * Math.max(0, 1 - state.since / BEAT)
+  state.kick = kick
   // The tremor: mean-reverting unit noise, exact for any step.
   const keep = Math.exp(-dt / TREMOR)
   const spread = Math.sqrt(1 - keep * keep)
@@ -191,6 +205,7 @@ export function stepRange(state, dt, input = {}) {
       y: state.aim.y + clamp(input.ay || 0, -1, 1) * AIM_RATE * dt,
     })
   if (input.bpm !== undefined) state.bpm = input.bpm
+  state.mat = Math.max(0, state.mat - dt)
   breathe(state, dt, !!input.breath)
   holdOf(state, dt)
   return state

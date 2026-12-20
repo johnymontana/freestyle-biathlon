@@ -23,7 +23,8 @@ import venueUrl from './assets/models/venue.glb?url'
 import { venue, venuePieces } from './venue.js'
 import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
-import { BANK_HEIGHT, targetX, toMetres, toTarget } from './marksmanship.js'
+import { BANK_HEIGHT, RING, targetX, toMetres, toTarget } from './marksmanship.js'
+import { rangeSetup } from './range-grades.js'
 import { rivalViews } from './rivals/view.js'
 import { riderPlaces } from './hud/field.js'
 import { riderEffects } from './spray.js'
@@ -757,21 +758,36 @@ function props(scene, race, contact, assets, wildlife) {
     bank.visible = false
     block(bank, frame, 0, BANK_HEIGHT, 0, 9.6, 1.98, 0.25)
     const targets = []
+    // Under the graded range (#313) the black disc is the stage's hit radius in target units and
+    // the orange centre its centre-hit ring; impacts are in that radius. Range 1 keeps its bank.
+    const radius = race.ruleset.range === 2 ? rangeSetup(race.course, i).radius : 1
+    const m = toMetres(radius)
     for (let n = 0; n < 5; n++) {
       const x = targetX(n)
       block(bank, frame, x, -1.85 - leg * 0.5, 0, 0.17, 5.8 + leg, 0.15)
       const disc = (r, z, color) =>
         mesh(bank, new T.CircleGeometry(r, 48), new T.MeshBasicMaterial({ color }), x, BANK_HEIGHT, z)
-      disc(0.774, 0.14, white)
-      disc(0.643, 0.15, 0x0a1425)
-      disc(0.435, 0.16, white)
-      disc(0.391, 0.17, 0x0a1425)
-      disc(0.128, 0.18, orange)
-      const hit = disc(0.633, 0.19, lime),
-        mark = disc(0.063, 0.2, navy)
+      if (race.ruleset.range !== 2) {
+        disc(0.774, 0.14, white)
+        disc(0.643, 0.15, 0x0a1425)
+        disc(0.435, 0.16, white)
+        disc(0.391, 0.17, 0x0a1425)
+        disc(0.128, 0.18, orange)
+        const hit = disc(0.633, 0.19, lime),
+          mark = disc(0.063, 0.2, navy)
+        targets.push({ hit, mark })
+        continue
+      }
+      disc(m * 1.2, 0.14, white)
+      disc(m, 0.15, 0x0a1425)
+      disc(m * 0.68, 0.16, white)
+      disc(m * 0.61, 0.17, 0x0a1425)
+      disc(m * RING, 0.18, orange)
+      const hit = disc(m * 0.985, 0.19, lime),
+        mark = disc(0.063 * radius, 0.2, navy)
       targets.push({ hit, mark })
     }
-    return { bank, targets }
+    return { bank, targets, radius }
   })
   const goal = group(scene, race.course.at(race.course.length))
   // The banner hangs inside the venue's finish arch (#168).
@@ -1358,14 +1374,18 @@ export class World {
         if (!item.variant) shoulder = -item.side * ease(dist, 4, 19) * (1 - ease(dist, 27, 61))
       } else tracks(this.renderer)
     }
-    props.stops.forEach(({ bank, targets }, i) => {
+    props.stops.forEach(({ bank, targets, radius }, i) => {
       bank.visible = ranging && i === (r.phase === 'range' ? r.next : r.next - 1)
       if (bank.visible)
         targets.forEach(({ hit, mark }, n) => {
           const impact = r.impacts[n]
           mark.visible = hit.visible = !!impact
           if (impact)
-            mark.position.set(targetX(n) + toMetres(impact.dx), BANK_HEIGHT + toMetres(impact.dy), 0.2)
+            mark.position.set(
+              targetX(n) + toMetres(impact.dx * radius),
+              BANK_HEIGHT + toMetres(impact.dy * radius),
+              0.2,
+            )
         })
     })
     const aspect = camera.aspect
@@ -1446,12 +1466,13 @@ export class World {
     phases?.lap('render')
     this.rangeBank = null
     if (ranging) {
-      const root = props.stops[r.phase === 'range' ? r.next : r.next - 1].bank
+      const stop = props.stops[r.phase === 'range' ? r.next : r.next - 1]
+      const root = stop.bank
       this.rangeBank = root
       this.discs = Array.from({ length: 5 }, (_, i) => {
         const project = (x) => root.localToWorld(vec(x, BANK_HEIGHT, 0.17)).project(camera)
         const a = project(targetX(i)),
-          b = project(targetX(i) + toMetres(1))
+          b = project(targetX(i) + toMetres(stop.radius))
         return {
           x: ((a.x + 1) * innerWidth) / 2,
           y: ((1 - a.y) * innerHeight) / 2,
