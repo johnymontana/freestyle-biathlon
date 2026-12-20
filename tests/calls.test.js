@@ -5,18 +5,21 @@ import { makeCourse } from '../src/geo.js'
 import { rival } from '../src/rivals/policy.js'
 import { riders } from '../src/rivals/cast.js'
 import { PLAYER, startHeat } from '../src/rivals/field.js'
-import { CALL_GAP, Caller, SETTLE, callLength } from '../src/audio/calls.js'
+import { heatOptions } from '../src/formats.js'
+import { CALL_GAP, Caller, callLength } from '../src/audio/calls.js'
 import { grid } from './grid.js'
 
 // Named race calls (#181).
 const logan = makeCourse(grid, 'logan-pass')
 const stories = JSON.parse(readFileSync(new URL('../src/assets/audio/stories.json', import.meta.url)))
 const sheet = JSON.parse(readFileSync(new URL('../src/assets/audio/calls.json', import.meta.url)))
+const wolf = makeCourse(grid, 'rising-wolf')
+const wolfLines = JSON.parse(readFileSync(new URL('../src/assets/lines/rising-wolf.json', import.meta.url)))
 const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url)))
 
 // A seeded heat of eight on Logan Pass, run home, with every call the caller makes and the
 // player's range phase when it made it.
-function callHeat(seed) {
+function callHeat(seed, heatSetup, course = logan) {
   const caller = new Caller(sheet, stories)
   const made = []
   let heat = null
@@ -24,16 +27,17 @@ function callHeat(seed) {
     const call = caller.story(event, heat)
     if (call) made.push({ t: event.t, ...call, phase: heat.player.race.phase })
   }
-  heat = startHeat(logan, 7, { seed, hear, policy: rival, lines })
+  heat = startHeat(course, 7, {
+    seed,
+    hear,
+    policy: rival,
+    lines: course === logan ? lines : wolfLines,
+    heat: heatSetup,
+  })
   caller.reset(seed)
-  heat.player.drive = rival(riders[2], lines)
+  heat.player.drive = rival(riders[2], course === logan ? lines : wolfLines)
   const none = new Set()
-  while (!heat.done && heat.clock < 400) {
-    heat.update(1 / 60, none, 0)
-    const place = heat.standings().indexOf(heat.player) + 1
-    const call = caller.standing(place, heat, heat.clock)
-    if (call) made.push({ t: heat.clock, ...call, phase: heat.player.race.phase })
-  }
+  while (!heat.done && heat.clock < 400) heat.update(1 / 60, none, 0)
   return made
 }
 
@@ -61,17 +65,6 @@ test('a call names its riders in its parts and its caption', () => {
   assert.equal(caller.make(heat, CALL_GAP + 0.1, 'fall', 'rider-02').caption.startsWith('Ilse '), true)
   heat.player.race.phase = 'range'
   assert.equal(caller.make(heat, 99, 'fall', 'rider-02'), null, 'none over the range scope')
-  caller.reset(1)
-  const t = SETTLE
-  assert.equal(caller.standing(5, heat, t), null, 'the first place sets the mark')
-  heat.player.race.phase = 'ski'
-  assert.equal(caller.standing(4, heat, t + 1), null, 'only the top three are called')
-  assert.equal(caller.standing(2, heat, t + 2).caption, 'Up to second!')
-  assert.equal(caller.standing(3, heat, t + 9), null, 'a place lost is not called')
-  assert.equal(caller.standing(1, heat, t + 10).caption, 'Into the lead!')
-  caller.reset(1)
-  caller.standing(5, heat, 0)
-  assert.equal(caller.standing(1, heat, 1), null, 'not while the start settles')
 })
 
 test('a seeded heat makes the same calls each run, one every three seconds, none at the range', () => {
@@ -87,4 +80,17 @@ test('a seeded heat makes the same calls each run, one every three seconds, none
     one.every((c) => !c.parts.includes('who.' + PLAYER)),
     'the player is never called by name',
   )
+})
+
+test('the player is called by place into the top three, from the heat events', () => {
+  const places = callHeat(3, undefined, wolf).filter((c) => c.story === 'place')
+  assert.ok(places.length > 0)
+  for (const c of places) assert.match(c.caption, /^(Into the lead|Up to (second|third))!$/)
+})
+
+test('Show Off and an interval start call no winner, leader or passes', () => {
+  for (const format of ['showoff', 'sprint']) {
+    const made = callHeat(41, heatOptions(format))
+    for (const c of made) assert.ok(['fall', 'sweep'].includes(c.story), format + ': ' + c.caption)
+  }
 })

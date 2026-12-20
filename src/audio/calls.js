@@ -68,19 +68,33 @@ export class Caller {
     this.until = t + Math.max(CALL_GAP, callLength(this.sheet, made.parts))
     return made
   }
-  // A heat event, as Heat logs it: the call it makes, or null.
+  // A heat event, as Heat logs it: the call it makes, or null. Only a heat raced on the road, a
+  // mass or pursuit start decided by time, has a leader, passes, places and a winner to call; in
+  // Show Off or an interval start only falls and clean ranges are called.
   story(event, heat) {
     const { kind, rider: id, t } = event
     const rider = heat.riders.find((r) => r.id === id)
     if (!rider) return null
     const rival = id !== PLAYER
+    const road = heat.format !== 'showoff' && heat.start?.type !== 'interval'
+    if (road && this.leader === null) this.leader = heat.standings()[0].id
     switch (kind) {
       case 'overtake': {
+        if (!road) return null
         const order = heat.standings()
         const first = order[0].id
         const took = first !== this.leader
         this.leader = first
-        if (!rival || t < SETTLE || heat.course.length - order[0].race.d < RUN_IN) return null
+        if (t < SETTLE || heat.course.length - order[0].race.d < RUN_IN) return null
+        // The player rising into the top three is called by place, from the heat's own events.
+        if (!rival) {
+          const place = order.indexOf(heat.player) + 1
+          const was = this.place
+          this.place = place
+          if (was && place >= was) return null
+          return this.stories.place[place - 1] ? this.make(heat, t, 'place', null, null, place - 1) : null
+        }
+        if (event.passed === PLAYER) this.place = order.indexOf(heat.player) + 1
         if (took && first === id) return this.make(heat, t, 'lead', id)
         if (event.passed === PLAYER) return this.make(heat, t, 'passYou', id)
         // Only passes at the front: a pass further back is not worth the air.
@@ -92,7 +106,7 @@ export class Caller {
       case 'miss': {
         // The leader's first miss at each range.
         const key = id + ':' + rider.race.next
-        if (!rival || id !== this.leader || this.missed.has(key)) return null
+        if (!road || !rival || id !== this.leader || this.missed.has(key)) return null
         this.missed.add(key)
         return this.make(heat, t, 'miss', id)
       }
@@ -100,11 +114,11 @@ export class Caller {
       case 'exit': {
         if (!rival) return null
         const last = rider.race.next === heat.course.ranges.length - 1
-        if (last && heat.standings()[0] === rider) return this.make(heat, t, 'final', id)
+        if (road && last && heat.standings()[0] === rider) return this.make(heat, t, 'final', id)
         return kind === 'sweep' ? this.make(heat, t, 'sweep', id) : null
       }
       case 'finish': {
-        if (this.won) return null
+        if (!road || this.won) return null
         this.won = true
         const next = heat.standings()[1]
         const behind = next && heat.course.length - next.race.d
@@ -115,12 +129,5 @@ export class Caller {
       }
     }
     return null
-  }
-  // The player's place in the heat at clock t: a call when it rises into the top three.
-  standing(place, heat, t) {
-    const was = this.place
-    this.place = place
-    if (!was || place >= was || t < SETTLE || !this.stories.place[place - 1]) return null
-    return this.make(heat, t, 'place', null, null, place - 1)
   }
 }

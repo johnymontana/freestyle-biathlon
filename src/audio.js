@@ -1,4 +1,4 @@
-import { Announcer, snowMix } from './radio.js'
+import { Announcer, priority, snowMix } from './radio.js'
 import { audible, uiLevels } from './audio/ui.js'
 import cold from './assets/audio/cold-snap.mp3?url'
 import lift from './assets/audio/lift-off.mp3?url'
@@ -190,6 +190,8 @@ export class Sound {
   speak(event, race = {}) {
     if (!this.booth || this.muted || !this.levels.voice || this.voiceMode === 'off') return
     if (this.voiceMode === 'reduced' && !reducedCalls.has(event)) return
+    // The player's own start, range and finish lines cut off a rival's call (#181).
+    if (this.voice?.call && priority.has(event)) this.stopVoice()
     const key = this.announcer.cue(event, race, this.ctx.currentTime, calls)
     if (!key) return
     this.fade(this.duck.gain, 0.55, 0.028)
@@ -340,7 +342,6 @@ export class Sound {
   // The player's place in a heat, while the HUD shows it.
   standing(place, of) {
     this.race?.standing(place, of)
-    if (this.heat && this.caller) this.say(this.caller.standing(place, this.heat, this.heat.clock))
   }
   // Rivals are heard from the camera through their own emitters (#178), a chunk loaded only
   // for a heat.
@@ -348,16 +349,19 @@ export class Sound {
     this.init()
     this.heat = heat
     this.caller?.reset(heat.seed)
-    if (!this.ctx || this.field) return
-    try {
-      const { FieldSound } = await import('./audio/field.js')
-      this.field ??= new FieldSound(this.ctx, this.bus.effects, effects)
-    } catch (error) {
-      console.warn('Racing without rival sound', error)
-      return
-    }
-    this.field.buffer = this.slope ?? null
-    // Named race calls (#181) come with the field, in their own chunk and bank.
+    if (!this.ctx) return
+    // Named race calls (#181) load with the first heat that has a field to call, once.
+    if (heat.riders.length > 1) this.callsReady ??= this.loadCalls()
+    this.fieldReady ??= import('./audio/field.js').then(
+      ({ FieldSound }) => {
+        this.field = new FieldSound(this.ctx, this.bus.effects, effects)
+        this.field.buffer = this.slope ?? null
+      },
+      (error) => console.warn('Racing without rival sound', error),
+    )
+    await this.fieldReady
+  }
+  async loadCalls() {
     try {
       const [{ Caller, TAIL }, { default: sheet }, { default: stories }] = await Promise.all([
         import('./audio/calls.js'),
@@ -366,9 +370,9 @@ export class Sound {
       ])
       this.callSheet = sheet
       this.callTail = TAIL
-      this.caller ??= new Caller(sheet, stories)
+      this.caller = new Caller(sheet, stories)
       this.caller.reset(this.heat.seed)
-      if (!this.calls) this.load('calls', callBank)
+      await this.load('calls', callBank)
     } catch (error) {
       console.warn('Racing without named calls', error)
     }
@@ -395,7 +399,7 @@ export class Sound {
       t += length - this.callTail
     }
     this.fade(this.duck.gain, 0.55, 0.028)
-    const voice = (this.voice = { source, gain: gain.gain })
+    const voice = (this.voice = { source, gain: gain.gain, call: true })
     source.onended = () => {
       if (this.voice !== voice) return
       this.voice = null
