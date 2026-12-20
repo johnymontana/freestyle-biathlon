@@ -395,3 +395,19 @@ Pins at the park band give way to one badge per district (`src/carto/districts.j
 | `flight.ruler`      | `#41ecff` on game ink                                              | The chart's measuring line, distance and bearing from grid north                                                   |
 
 The minimap is heading-up in flight and north-up when parked (the **Flight minimap** setting can fix either). Its span follows speed, about 6 km in the hover to 20 km in fast cruise, and tightens to 1.5 km on the approach. A minimap under 120 CSS px keeps only relief, terrain classes, route, pads and the aircraft. The cockpit map redraws at 5 Hz straight into the panel texture; the compass arc and the number stack redraw only when their values change.
+
+## 3D views (#294)
+
+The scout, the race skyline, the weather panorama and the flight tags name places from the gazetteer by class (`src/carto/scene-names.js`): peaks with heights, lakes, passes, glaciers, the helicopter viewpoints the gazetteer lacks and, in the scout only, creeks. Ground features take the maps' type classes and halo; only game features (start, finish, ranges, the cursor) sit on dark plates.
+
+| Token            | Value                                                     | Use                                                                                          |
+| ---------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `scene.scale`    | 1.15                                                      | Type sizes over the scout are the maps' times this                                           |
+| `scene.halo`     | the label halo at 0.9, 4 px                               | Under every ground name in the scout; the skyline's CSS halo uses its colour                 |
+| `scene.flattest` | 0.42                                                      | A lake name lies on the water along the lake's long axis, foreshortened no flatter than this |
+| `scene.reach`    | 10 km                                                     | Scout names within this distance of the course centre                                        |
+| `scene.plate`    | `#031830dc` under game colours                            | Start, finish, range and cursor plates                                                       |
+| `scene.bar`      | ink and white blocks on a halo                            | The 500 m scale bar on the ground beside the course, five 100 m blocks                       |
+| `scene.drape`    | 5.5 m a CSS pixel, up to 2048 texels, 2.6 times the chord | The **Map drape** toggle: the course map's contours and slope classes laid over the terrain  |
+
+The skyline weighs a name's distance by its type (`SKYLINE_WEIGHT`), so a lake, pass or glacier shows only when it is well nearer than a peak, and keeps the caps of three labels (four in the panorama, two on narrow screens). Labels rank from a 4 m cell of the camera position, so a replay frame shows the same names however a seek reached it. The scout opens looking up the fall line from below the finish, turned 0.62 rad to one side; `BEARINGS` in `src/scout.js` holds a bearing for any course where that hides the line (none does today). The compass turns with the view and faces north on a tap.

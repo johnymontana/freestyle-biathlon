@@ -50,8 +50,10 @@ export const LOOP_FENCE = LOOP.radius + 0.6
 
 // Where a piece stands: d along the course, x across it, turn about the vertical in radians, an
 // optional vertical stretch, and the height of the ground there. loops: each range has its
-// penalty loops (#317), fenced on the outside.
-export function placements(course, field = 1, loops = false) {
+// penalty loops (#317), fenced on the outside. graded: the graded range (#318) draws its own
+// bank 50 m out, a plate per lane, so the 10 m bank's shelter, which would stand in the line of
+// sight, is left out.
+export function placements(course, field = 1, loops = false, graded = false) {
   const sites = []
   const site = (name, d) => {
     const s = { name, d, items: [] }
@@ -82,9 +84,11 @@ export function placements(course, field = 1, loops = false) {
     const s = site('range ' + (i + 1), d)
     for (const x of lanesOf(field)) put(s, 'RangeMat', d, x)
     // The target bank hangs 10 m ahead at the range's own height; the shelter frames it.
-    const drop = Math.max(0, course.at(d).y - course.at(d + 10).y)
-    put(s, 'TargetShelter', d + 10, 0, 0, (4.08 + drop) / 4.08)
-    s.items.at(-1).height = course.at(d).y - drop
+    if (!graded) {
+      const drop = Math.max(0, course.at(d).y - course.at(d + 10).y)
+      put(s, 'TargetShelter', d + 10, 0, 0, (4.08 + drop) / 4.08)
+      s.items.at(-1).height = course.at(d).y - drop
+    }
     if (loops)
       for (const side of loopSides(field)) put(s, 'Fence', d - LOOP.back, side * (LOOP.out + LOOP_FENCE))
   })
@@ -108,9 +112,9 @@ export function placements(course, field = 1, loops = false) {
 }
 
 // parent: the race group. course: the race's course. ground(d, point): the snow height at a point,
-// or null off the snow. pieces: from venuePieces. loops: lay the penalty loops (#317). Returns
-// { sites, update(camera), setField(n), dispose() }.
-export function venue(parent, course, ground, pieces, loops = false) {
+// or null off the snow. pieces: from venuePieces. loops: lay the penalty loops (#317). graded: the
+// graded range's own bank (#318). Returns { sites, update(camera), setField(n), dispose() }.
+export function venue(parent, course, ground, pieces, loops = false, graded = false) {
   const root = new T.Group()
   root.name = 'Venue'
   parent.add(root)
@@ -126,7 +130,7 @@ export function venue(parent, course, ground, pieces, loops = false) {
         m.removeFromParent()
         m.dispose()
       }
-    built = placements(course, field, loops).map((s) => {
+    built = placements(course, field, loops, graded).map((s) => {
       const groups = new Map()
       for (const item of s.items) {
         if (!groups.has(item.piece)) groups.set(item.piece, [])
