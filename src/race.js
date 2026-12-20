@@ -364,7 +364,7 @@ export class Race {
   }
   // Knocks the rider down (#148): cause is 'tree', 'landing', 'knockdown' or 'balance'.
   // Returns whether the rider will fall. In the air the arc finishes first and the rider goes
-  // down on landing. Down costs the boost and the combo in the air; #155 decides Rush.
+  // down on landing. Down costs the boost and the combo in the air, and under rules 3 the chain and the Rush steps.
   fall(cause) {
     if (!this.ruleset.falls || this.phase !== 'ski' || this.down || this.protect > 0) return false
     if (this.air) {
@@ -899,7 +899,8 @@ export class Race {
     const glade = this.course.glades[this.next]
     this.rush = Math.max(0, this.rush - dt)
     this.updateChain(dt)
-    if (this.ruleset.exertion) this.exertion = exert(this.exertion, dt, load(this.speed, this.boosting))
+    if (this.ruleset.exertion)
+      this.exertion = exert(this.exertion, dt, load(this.speed, this.boosting, this.tow))
     if (this.ruleset.rushTier) this.updateRush(dt)
     const free = this.rush > 0
     const boosting =

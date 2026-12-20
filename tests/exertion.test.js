@@ -17,6 +17,9 @@ test('load counts boost and speed above easy pace (#161)', () => {
   assert.equal(load(40, true), 1)
   assert.ok(Math.abs(load(30, false) - 0.2) < 1e-9)
   assert.ok(load(30, true) > load(30, false))
+  // Drafting is easier: a towed rider's speed counts for less (#146).
+  assert.ok(load(35, false, 0.6) < load(35, false))
+  assert.equal(load(35, true, 1), 0.6)
 })
 
 test('exertion builds over about ten seconds and recovers at the range (#161)', () => {

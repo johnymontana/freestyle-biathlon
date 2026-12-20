@@ -17,11 +17,12 @@ export const BREATH = { steady: 0.13, window: 2.5, gasp: 1.6, short: 1, recover:
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x))
 
-// The load of one tick on the snow, from 0 to 1.
-export const load = (speed, boosting) =>
+// The load of one tick on the snow, from 0 to 1. tow is the slipstream share (0 to 1, #146): a
+// rider in another's wake is carried, so its speed counts for that much less effort.
+export const load = (speed, boosting, tow = 0) =>
   clamp(
     EXERTION.boost * Number(boosting) +
-      (1 - EXERTION.boost) * ((speed - EXERTION.easy) / (EXERTION.hard - EXERTION.easy)),
+      (1 - EXERTION.boost) * (1 - tow) * ((speed - EXERTION.easy) / (EXERTION.hard - EXERTION.easy)),
     0,
     1,
   )
