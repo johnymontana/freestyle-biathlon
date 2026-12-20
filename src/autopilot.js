@@ -67,6 +67,8 @@ export class Autopilot {
   want = 0
   slow = null
   notice = null
+  // The height it hovers at: the route's hover, or CLEAR over trees standing higher.
+  hoverY = 0
 
   constructor(flight, plan = planRoute) {
     this.flight = flight
@@ -118,12 +120,12 @@ export class Autopilot {
   hoverMargin() {
     const { flight } = this
     const { hover } = this.route
-    const height = hover.y - flight.ground.height(hover.x, hover.z)
-    const air = flight.air?.sample(hover.x, hover.y, hover.z, flight.clock, flight.objective)
+    const height = this.hoverY - flight.ground.height(hover.x, hover.z)
+    const air = flight.air?.sample(hover.x, this.hoverY, hover.z, flight.clock, flight.objective)
     const need = required({
       airspeed: air?.speed ?? 0,
       height,
-      density: air?.density ?? density(hover.y),
+      density: air?.density ?? density(this.hoverY),
       load: flight.load,
     })
     return AVAILABLE + (flight.handling === 'assisted' ? ASSISTED : 0) - need
@@ -142,6 +144,8 @@ export class Autopilot {
     const { flight } = this
     this.site = site
     this.route = this.plan(flight.ground, { x: flight.x, z: flight.z }, site)
+    const { hover } = this.route
+    this.hoverY = Math.max(hover.y, flight.ground.obstacle(hover.x, hover.z) + CLEAR)
     this.along = this.route.along
     this.index = 0
     this.held = 0
@@ -161,8 +165,8 @@ export class Autopilot {
 
   get eta() {
     if (!this.isActive) return 0
-    const { flight, route } = this
-    return this.remaining / Math.max(flight.speed, ORDINARY) + Math.abs(route.hover.y - flight.y) / CLIMB
+    const { flight } = this
+    return this.remaining / Math.max(flight.speed, ORDINARY) + Math.abs(this.hoverY - flight.y) / CLIMB
   }
 
   shouldYield({ pitch, bank, yaw, lift, commands }) {
@@ -283,7 +287,7 @@ export class Autopilot {
     for (let r = 0; r <= LOOK; r += 100)
       floor = Math.max(floor, ground.obstacle(flight.x + ux * r, flight.z + uz * r) + CRUISE_GAP)
     height = Math.max(height, Math.min(floor, hover.y + (along[last] - here) * DESCENT))
-    if (toHover < 300) height = hover.y
+    if (toHover < 300) height = this.hoverY
     for (let t = 0; t <= 5; t++)
       height = Math.max(height, ground.obstacle(flight.x + flight.vx * t, flight.z + flight.vz * t) + CLEAR)
     let climb = clamp((height - flight.y) * 0.5, -30, 40)
@@ -305,9 +309,8 @@ export class Autopilot {
   // Settle in the hover, then hand back control.
   #settle({ toHover }, elapsed) {
     const { flight } = this
-    const { hover } = this.route
     const stable =
-      toHover < 15 && Math.abs(flight.y - hover.y) < 5 && flight.speed < 2 && Math.abs(flight.vy) < 1
+      toHover < 15 && Math.abs(flight.y - this.hoverY) < 5 && flight.speed < 2 && Math.abs(flight.vy) < 1
     this.held = stable ? this.held + elapsed : 0
     if (this.held < HOLD) return false
     this.disengage()

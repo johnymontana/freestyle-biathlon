@@ -57,9 +57,6 @@ export function landing(flight, site, wind, state = {}) {
   }
 }
 
-// The autopilot can hold a hover above its hand-back height when trees stand under it.
-const STUCK = 5
-
 // A pose in the air `metres` short of a drop's ring on its approach line, rotors at speed and
 // 30 m over the pad or 40 m over the trees, so tests can fly just the approach and landing.
 export function onApproach(siteId, metres) {
@@ -97,10 +94,8 @@ export function fly({
   const autopilot = new Autopilot(flight)
   const state = {}
   autopilot.engage(site)
-  const { hover } = autopilot.route
   let impacts = 0,
     maxPower = 0,
-    still = 0,
     handback = null
   const result = (event, t, landing = {}) => ({
     event,
@@ -115,12 +110,7 @@ export function fly({
     const t = frame / HZ
     if (handback === null ? t > 600 : t - handback > seconds) return result('timeout', t)
     let controls
-    if (autopilot.isActive) {
-      const near = Math.hypot(flight.x - hover.x, flight.z - hover.z) < 15 && flight.speed < 2
-      still = near ? still + 1 / HZ : 0
-      if (still > STUCK) autopilot.disengage()
-      else controls = autopilot.frame(1 / HZ)
-    }
+    if (autopilot.isActive) controls = autopilot.frame(1 / HZ)
     if (!autopilot.isActive) {
       handback ??= t
       const settling = contact.progress > 0 || contact.first

@@ -4,7 +4,7 @@ import { Autopilot } from '../src/autopilot.js'
 import { createAir, density } from '../src/flight-air.js'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
-import { dropFor, siteById } from '../src/flight-sites.js'
+import { dropFor, siteById, sites } from '../src/flight-sites.js'
 import { planRoute } from '../src/flight-route.js'
 import { Touchdown } from '../src/touchdown.js'
 import { Tour } from '../src/tour-records.js'
@@ -241,4 +241,43 @@ test('under flight rules 2 the autopilot reaches and holds the Rising Wolf hover
   assert.ok(wind > 11.5, `${wind} m/s`)
   assert.equal(autopilot.moving, false)
   assertHover(flight, hover)
+})
+
+// Every drop's hover must be one the autopilot can hold, or it never hands back. It hovers at
+// the route's hover, 30 m over the pad, or 40 m over trees standing higher there (Bowman
+// Lake). pnpm flight:report flies every drop from the base; these start 1.5 km out.
+for (const id of ['drop-bowman-lake', 'hidden-lake-overlook', 'drop-two-medicine'])
+  test(`the autopilot settles in the ${id} hover and hands back`, () => {
+    const site = siteById(id)
+    const x = site.x - 1500 * Math.sin(site.heading),
+      z = site.z + 1500 * Math.cos(site.heading)
+    const pose = { x, z, y: ground.obstacle(x, z) + 150, heading: site.heading, rotor: 1 }
+    const contact = new Touchdown(new Flight(ground, pose))
+    const autopilot = new Autopilot(contact.flight)
+    autopilot.engage(site)
+    for (let frame = 1; frame <= 120 * hz && autopilot.isActive; frame++) {
+      const event = contact.update(1 / hz, autopilot.frame(1 / hz))
+      assert.equal(event, undefined, `${event?.type} at ${frame / hz} s`)
+    }
+    assert.equal(autopilot.state, 'off')
+    const { flight } = contact
+    const { hover } = autopilot.route
+    assertHover(flight, { ...hover, y: autopilot.hoverY })
+    assert.ok(flight.y - ground.obstacle(flight.x, flight.z) > 35)
+  })
+
+test('only the Bowman Lake hover rises above the route hover, to clear its trees', () => {
+  for (const site of sites.filter((s) => s.role === 'drop')) {
+    const pose = { x: site.x - 700 * Math.sin(site.heading), z: site.z + 700 * Math.cos(site.heading) }
+    const flight = new Flight(ground, { ...pose, y: ground.obstacle(pose.x, pose.z) + 100, rotor: 1 })
+    const autopilot = new Autopilot(flight)
+    autopilot.engage(site)
+    const { hover } = autopilot.route
+    assert.ok(Math.abs(hover.y - ground.height(site.x, site.z) - 30) < 1e-9, site.id)
+    if (site.id !== 'drop-bowman-lake') assert.equal(autopilot.hoverY, hover.y, site.id)
+    else
+      assert.ok(
+        autopilot.hoverY === ground.obstacle(hover.x, hover.z) + 40 && autopilot.hoverY > hover.y + 30,
+      )
+  }
 })
