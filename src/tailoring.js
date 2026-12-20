@@ -26,17 +26,55 @@ export const liveryGLSL = /* glsl */ `
   #endif
 `
 
-// Adds the livery to a material's shader: one program for every rider, each rider's colours
-// in its own material's uniforms. dress() sets them.
+// The rider's build (#165) swells the body about its bones before skinning: a vertex moves
+// away from each bone it is skinned to, in proportion to its weight and that bone's gain.
+// figure holds, per bone of the skin, the rest segment in bind space (xyz) with where along it
+// the gain starts and ends tapering away (w), and the gain across, along and through the bone.
+// src/outfit.js fills it from the model; each rider's material holds its own build.
+export const BODY_BONES = 24
+export const figure = {
+  from: Array.from({ length: BODY_BONES }, () => new T.Vector4(0, 0, 0, 2)),
+  to: Array.from({ length: BODY_BONES }, () => new T.Vector4(0, 1, 0, 3)),
+  gain: Array.from({ length: BODY_BONES }, () => new T.Vector3()),
+}
+const girth = {
+  girthFrom: { value: figure.from },
+  girthTo: { value: figure.to },
+  girthGain: { value: figure.gain },
+}
+export const girthGLSL = /* glsl */ `
+  #ifdef USE_SKINNING
+  if (build != 0.0) {
+    vec3 swell = vec3(0.0);
+    for (int k = 0; k < 4; k++) {
+      int bone = int(skinIndex[k]);
+      vec3 from = girthFrom[bone].xyz;
+      vec3 along = girthTo[bone].xyz - from;
+      float t = clamp(dot(position - from, along) / dot(along, along), 0.0, 1.0);
+      float hold = 1.0 - smoothstep(girthFrom[bone].w, girthTo[bone].w, t);
+      swell += skinWeight[k] * hold * girthGain[bone] * (position - from - along * t);
+    }
+    transformed += build * swell;
+  }
+  #endif
+`
+
+// Adds the livery and build to a material's shader: one program for every rider, each rider's
+// colours and build in its own material's uniforms. dress() and wear() set them.
 function paintable(mat, key, patch = () => {}) {
   const livery = (mat.userData.livery = {
     palette: { value: SLOTS.map(() => new T.Color()) },
     painted: { value: 0 },
+    build: { value: 0 },
   })
   mat.customProgramCacheKey = () => key
   mat.onBeforeCompile = (shader, renderer) => {
     patch(shader, renderer)
-    Object.assign(shader.uniforms, livery)
+    Object.assign(shader.uniforms, livery, girth)
+    shader.vertexShader =
+      `uniform float build;\nuniform vec4 girthFrom[${BODY_BONES}];\nuniform vec4 girthTo[${BODY_BONES}];\n` +
+      `uniform vec3 girthGain[${BODY_BONES}];\n` +
+      shader.vertexShader.replace('#include <skinning_vertex>', girthGLSL + '\n#include <skinning_vertex>')
     shader.fragmentShader =
       'uniform vec3 palette[5];\nuniform float painted;\n' +
       shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + liveryGLSL)

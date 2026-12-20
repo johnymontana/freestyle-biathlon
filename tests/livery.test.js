@@ -38,15 +38,20 @@ test('the slots are the cast palette slots, in order', () => {
   assert.ok(cardSlots.every((slot) => SLOTS.includes(slot)))
 })
 
-test('skier.glb stays within 50 KB of its size before the palette mask', async () => {
-  // 1,622,168 bytes before #164.
-  assert.ok((await stat(url)).size < 1622168 + 50 * 1024)
+test('skier.glb grows under 50 KB for the palette mask and under 150 KB for the outlines', async () => {
+  // 1,622,168 bytes before #164 and 1,626,184 after it, before #165.
+  assert.ok(1626184 - 1622168 < 50 * 1024)
+  assert.ok((await stat(url)).size < 1626184 + 150 * 1024)
 })
 
 test('every level carries the five slots over the same share of the body', async () => {
   const scene = await model()
   const groups = { full: [], Level1: [], Level2: [] }
-  scene.traverse((m) => m.isSkinnedMesh && groups[m.name in groups ? m.name : 'full'].push(m))
+  // Each level holds every part (#165), as the full skier does.
+  scene.traverse((m) => {
+    const level = m.name.split('-')[0]
+    if (m.isSkinnedMesh) groups[level in groups ? level : 'full'].push(m)
+  })
   const triangle = new Triangle()
   const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()]
   const shares = {}

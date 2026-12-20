@@ -24,8 +24,9 @@ const sphere = new T.Sphere()
 const frustum = new T.Frustum()
 const viewProjection = new T.Matrix4()
 
-// One rider's skier: a rig clone posed by the shared skier() code.
-function rivalSkier(sky, source, palette) {
+// One rider's skier: a rig clone posed by the shared skier() code, in the persona's livery
+// (#164) and outline (#165).
+function rivalSkier(sky, source, persona) {
   const scene = clone(source)
   let skeleton = null
   const own = new Map()
@@ -36,8 +37,8 @@ function rivalSkier(sky, source, palette) {
     if (!own.has(m.material)) own.set(m.material, m.material.clone())
     m.material = own.get(m.material)
   })
-  const view = skier(sky, scene)
-  dress(scene, palette)
+  const view = skier(sky, scene, 0, persona.silhouette)
+  dress(scene, persona.palette)
   const meshes = []
   scene.traverse((m) => m.isSkinnedMesh && meshes.push(m))
   return { ...view, meshes, skeleton, materials: [...new Set(meshes.map((m) => m.material))] }
@@ -49,7 +50,7 @@ function rivalSkier(sky, source, palette) {
 export function rivalViews(parent, sky, source, riders, place) {
   const markers = rivalMarkers(parent, riders, (g, r) => place(g, r, false))
   const views = riders.map((rider) => {
-    const view = rivalSkier(sky, source, rider.persona.palette)
+    const view = rivalSkier(sky, source, rider.persona)
     view.root.name = 'Rival ' + rider.id
     view.root.visible = false
     parent.add(view.root)

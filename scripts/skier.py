@@ -47,10 +47,25 @@ SLOT_REFERENCE = [ORANGE, TROUSER, ICE, HELMET, NAVY]
 UNSLOTTED = 1
 SHELL = {ORANGE: JACKET, RED: JACKET, DARK: JACKET, LIME: TRIM, ICE: TRIM}
 CANVAS = {NAVY: TROUSERS, TROUSER: TROUSERS, PANEL: TROUSERS, SEAT: TROUSERS, ORANGE: JACKET}
+CAPS = {HELMET: HEADWEAR, BRIM: HEADWEAR, ICE: TRIM, LIME: TRIM}
+HAIR, BAG, FLAP = 0x3B2A1E, 0x22303F, 0x2C3B4C
+
+# Outline variants (#165). Each piece of headwear or pack is a part: a mesh of its own named
+# Base-part beside the base mesh of its material, which src/outfit.js folds into the base at
+# load, so a rider draws only the parts it wears in the base mesh's draw call. The builds
+# need no data here: src/outfit.js swells the body about its bones in the vertex shader.
+# The rifle rides its own bone, which a rider's pack and build move along its back.
+RIFLE_TURN = Matrix.Rotation(-0.525, 3, "Z")
+RIFLE_BUTT = Vector((-0.204, 0.02, 0.278))
 
 
 def xyz(p):
     return (p.x, -p.z, p.y + THIGH + SHIN + ANKLE.y)
+
+
+def rifle_at(x, y, z):
+    """A point on the rifle, from its butt along the barrel (+Y), in rest space."""
+    return RIFLE_BUTT + RIFLE_TURN @ Vector((x, y, z))
 
 
 def arm_frame(side):
@@ -88,6 +103,8 @@ def skeleton():
         bone("Elbow" + suffix, elbow, elbow + Z * 0.07, "Arm" + suffix)
         bone("Forearm" + suffix, elbow, palm, "Arm" + suffix)
         bone("Grip" + suffix, palm, palm - POLE @ Y * 0.1, "Forearm" + suffix)
+    # From the pistol grip along the barrel. Its parts weigh on it alone.
+    bone("Rifle", rifle_at(-0.026, 0.234, 0), rifle_at(-0.026, 0.734, 0), "Torso")
     bpy.ops.object.mode_set(mode="OBJECT")
     data.display_type = "STICK"
     return rig
@@ -143,12 +160,19 @@ def textile(name, roughness, scale):
 class Panel:
     """A set of sewn panels or rigid parts sharing one material and armature."""
 
-    def __init__(self, name, material):
-        self.name, self.material = name, material
+    def __init__(self, name, material, owner=None):
+        self.name, self.material, self.owner = name, material, owner
         self.points, self.weights, self.shade = [], [], []
         self.faces, self.pigment, self.uv = [], [], []
         self.keys = {}
         self.slots = {}
+        self.parts = {}
+
+    def part(self, name):
+        """The panel of one outline variant in this panel's material, painted in its slots."""
+        if name not in self.parts:
+            self.parts[name] = Panel(f"{self.name}-{name}", self.material, self)
+        return self.parts[name]
 
     def vertex(self, p, weights, shade=1):
         # Fit the shell, lens, mask and elastic together about the head pivot.
@@ -162,7 +186,7 @@ class Panel:
     def face(self, indices, color, uv=None):
         self.faces.append(indices)
         self.uv.extend(uv or [(0, 0)] * len(indices))
-        slot = self.slots.get(color)
+        slot = (self.slots or (self.owner.slots if self.owner else {})).get(color)
         code = UNSLOTTED if slot is None else slot / 8
         for index in indices:
             self.pigment.extend([min(1, c * self.shade[index]) for c in paint(color)] + [code])
@@ -220,7 +244,7 @@ class Panel:
             )
         self.rings(rows, tint, radius * tau, (points[-1] - points[0]).length)
 
-    def band(self, path, width, thickness):
+    def band(self, path, width, thickness, weights="Torso"):
         """Flat webbing with raised woven edges, guided by surface normals."""
         rows = []
         section = [
@@ -243,7 +267,7 @@ class Panel:
             up = across.cross(tangent)
             rows.append(
                 [
-                    self.vertex(p + across * (width * x / 2) + up * (thickness * y / 2), "Torso")
+                    self.vertex(p + across * (width * x / 2) + up * (thickness * y / 2), weights)
                     for x, y in section
                 ]
             )
@@ -732,6 +756,9 @@ def limb(panel, s, suffix, sleeve):
 
 
 def helmet(hard, trim, visor):
+    # Every rider wears the mask, goggles and their strap. The shell, its dial, chin straps
+    # and ear pads are the helmet part.
+    shell_part, fittings = hard.part("helmet"), trim.part("helmet")
     # Under-helmet mask, shaped chin and embossed cheek seams.
     trim.loft(
         "Head",
@@ -800,7 +827,7 @@ def helmet(hard, trim, visor):
             vent = j in (8, 9, 10) and i in (4, 5, 9, 10, 54, 55, 59, 60, 26, 27, 37, 38)
             rib = 0.005 * smooth(0.05, 0.12, y) * exp(-(((abs(w * sin(a)) - 0.049) / 0.012) ** 2))
             p = Vector((w * sin(a), y + relief + rib - (0.009 if vent else 0), z * d - 0.005))
-            row.append(hard.vertex(HEAD + p, "Head", 0.36 if vent else 1))
+            row.append(shell_part.vertex(HEAD + p, "Head", 0.36 if vent else 1))
         rows.append(row)
 
     def shell(i, j):
@@ -812,7 +839,7 @@ def helmet(hard, trim, visor):
             return BRIM
         return HELMET
 
-    hard.rings(rows, shell)
+    shell_part.rings(rows, shell)
     # Elastic strap follows the shell. Contrasting woven selvedge and rear keeper.
     trim.loft(
         "Head",
@@ -825,9 +852,9 @@ def helmet(hard, trim, visor):
     trim.pad("Head", LIME, HEAD + Z * 0.185, (0.022, 0.007, 0.003))
     # Rear fit dial, rubber overmould and retention clip.
     for z, r, c in [(0.161, 0.029, INK), (0.173, 0.022, SLATE), (0.178, 0.016, NAVY)]:
-        hard.cord("Head", c, [HEAD + Vector((0, -0.051, z + d)) for d in (-0.012, 0.002)], r, 16)
+        shell_part.cord("Head", c, [HEAD + Vector((0, -0.051, z + d)) for d in (-0.012, 0.002)], r, 16)
     for s in [-1, 1]:
-        trim.cord(
+        fittings.cord(
             "Head",
             INK,
             [
@@ -841,7 +868,7 @@ def helmet(hard, trim, visor):
             ],
             0.009,
         )
-        trim.cord(
+        fittings.cord(
             "Head",
             ICE,
             [
@@ -850,8 +877,8 @@ def helmet(hard, trim, visor):
             ],
             0.004,
         )
-        trim.pad("Head", NAVY, HEAD + Vector((s * 0.148, 0.002, -0.044)), (0.027, 0.076, 0.053))
-        trim.pad("Head", STEEL, HEAD + Vector((s * 0.162, 0.002, -0.053)), (0.004, 0.03, 0.008))
+        fittings.pad("Head", NAVY, HEAD + Vector((s * 0.148, 0.002, -0.044)), (0.027, 0.076, 0.053))
+        fittings.pad("Head", STEEL, HEAD + Vector((s * 0.162, 0.002, -0.053)), (0.004, 0.03, 0.008))
     # A curved, rimmed visor with a nose bridge, separate from the face mask.
     for panel, tint, offset, h in [
         (trim, INK, 0, 0.069),
@@ -883,9 +910,142 @@ def helmet(hard, trim, visor):
             panel.rings([front, back], INK, closed=False)
 
 
+def crown(rx, ry, rz, y0, a, phi, swell=0.0):
+    """A point on an ellipsoid about the head pivot, front (-Z) at a = 0, in rest space."""
+    return HEAD + Vector(
+        ((rx + swell) * cos(phi) * sin(a), y0 + (ry + swell) * sin(phi), -(rz + swell) * cos(phi) * cos(a))
+    )
+
+
+def dome(panel, tint, shape, hem, rows, n=48, rib=0.0):
+    """Rings over the head from a hem that varies with angle up to a closed top.
+
+    shape: (rx, ry, rz, y0). hem(a): the hem's height. rows: (u, swell) from hem (u = 0) to
+    the top (u = 1), where u runs in elevation.
+    """
+    rx, ry, rz, y0 = shape
+    head = {"Head": 1}
+    grid = []
+    for u, swell in rows:
+        row = []
+        for i in range(n):
+            a = tau * i / n
+            low = np.arcsin(max(-1, min(1, (hem(a) - y0) / ry)))
+            phi = low + (pi / 2 * 0.985 - low) * u
+            ribbed = swell + (rib * cos(n / 2 * a) if 0.2 < u < 0.97 else 0)
+            row.append(panel.vertex(crown(rx, ry, rz, y0, a, phi, ribbed), head))
+        grid.append(row)
+    panel.rings(grid, tint, closed=False)
+    panel.face(grid[-1][::-1], tint(0, len(grid) - 2) if callable(tint) else tint)
+
+
+def tube(panel, weights, tint, points, radii, n=10):
+    """A cord whose radius changes along its path, closed at both ends."""
+    rows = []
+    x = None
+    for j, (center, radius) in enumerate(zip(points, radii)):
+        axis = (points[min(j + 1, len(points) - 1)] - points[max(0, j - 1)]).normalized()
+        x = (axis.orthogonal() if x is None else x - axis * x.dot(axis)).normalized()
+        z = x.cross(axis)
+        rows.append(
+            [panel.vertex(center + radius * (x * sin(tau * i / n) - z * cos(tau * i / n)), weights) for i in range(n)]
+        )
+    panel.rings(rows, tint, radius * tau, (points[-1] - points[0]).length)
+
+
+def headwear(bib):
+    """The soft headwear parts: beanie, its bobble, cap and headband with hair."""
+    head = {"Head": 1}
+    # A rib-knit beanie: its turned-up cuff clears the goggles in front and covers the ears.
+    beanie = bib.part("beanie")
+    knit = (0.108, 0.155, 0.12, 0.0)
+    cuffed = [(0, -0.004), (0, 0.009), (0.09, 0.011), (0.19, 0.009), (0.21, 0.001)]
+    cuffed += [(u, 0.0) for u in (0.36, 0.52, 0.67, 0.8, 0.9, 0.97, 1)]
+    dome(
+        beanie,
+        lambda i, j: BRIM if j < 4 and j != 2 else (ICE if j == 2 else HELMET),
+        knit,
+        lambda a: -0.045 + 0.105 * max(0, cos(a)) ** 1.5,
+        cuffed,
+        rib=0.0022,
+    )
+    # A lumpy pompom crowns the bobble hat.
+    bobble = bib.part("bobble")
+    top = HEAD + Y * 0.188
+    rows = []
+    for j in range(9):
+        phi = -pi / 2 + pi * (j + 0.5) / 9
+        row = []
+        for i in range(16):
+            a = tau * i / 16
+            lump = 1 + 0.13 * sin(5 * a + 3 * phi) * cos(3 * phi) + 0.06 * cos(7 * a - 2 * phi)
+            r = 0.041 * lump
+            row.append(bobble.vertex(top + Vector((r * cos(phi) * sin(a), r * sin(phi), -r * cos(phi) * cos(a))), head))
+        rows.append(row)
+    bobble.rings(rows, ICE)
+    # A six-panel cap with its crown above the goggles and a curved peak.
+    cap = bib.part("cap")
+    shape = (0.104, 0.118, 0.114, 0.02)
+    hem = lambda a: 0.035 + 0.027 * max(0, cos(a))
+    dome(
+        cap,
+        lambda i, j: BRIM if j < 2 else (0x1E2E41 if i % 8 == 0 else HELMET),
+        shape,
+        hem,
+        [(0, -0.002), (0, 0.004), (0.12, 0.004), (0.14, 0.0), (0.35, 0), (0.55, 0), (0.72, 0), (0.86, 0), (0.95, 0), (1, 0)],
+    )
+    cap.pad("Head", ICE, HEAD + Y * 0.139, (0.016, 0.008, 0.016))
+    across, out = 17, 5
+    top, under = [], []
+    for j in range(out):
+        v = j / (out - 1)
+        row_top, row_under = [], []
+        for i in range(across):
+            u = 2 * i / (across - 1) - 1
+            a = 0.95 * u
+            phi = np.arcsin((hem(a) - shape[3]) / shape[1])
+            base = crown(*shape, a, phi, 0.004)
+            reach = 0.078 * (1 - 0.4 * u * u) * v
+            p = base + Vector((sin(a), 0, -cos(a))) * reach - Y * (0.012 * v + 0.022 * u * u * v)
+            row_top.append(cap.vertex(p + Y * 0.003, head))
+            row_under.append(cap.vertex(p - Y * 0.003, head))
+        top.append(row_top)
+        under.append(row_under)
+    for j in range(out - 1):
+        for i in range(across - 1):
+            cap.face([top[j][i], top[j][i + 1], top[j + 1][i + 1], top[j + 1][i]], HELMET)
+            cap.face([under[j][i], under[j + 1][i], under[j + 1][i + 1], under[j][i + 1]], INK)
+    rim = [(j, 0) for j in range(out)] + [(out - 1, i) for i in range(1, across)]
+    rim += [(j, across - 1) for j in range(out - 2, -1, -1)]
+    for (j, i), (k, m) in itertools.pairwise(rim):
+        cap.face([top[j][i], under[j][i], under[k][m], top[k][m]], BRIM)
+    # A wide headband over loose hair gathered in a ponytail.
+    band = bib.part("headband")
+    hair = (0.106, 0.145, 0.118, 0.0)
+    dome(
+        band,
+        lambda i, j: HAIR,
+        hair,
+        lambda a: -0.03 + 0.105 * max(0, cos(a)) ** 1.5,
+        [(u, 0.003 * sin(9 * u)) for u in (0, 0.2, 0.38, 0.55, 0.7, 0.83, 0.93, 1)],
+        n=40,
+        rib=0.0016,
+    )
+    rows = []
+    for y, swell in [(0.042, 0.002), (0.046, 0.008), (0.083, 0.008), (0.087, 0.002)]:
+        phi = np.arcsin(y / hair[1])
+        rows.append([band.vertex(crown(*hair, tau * i / 48, phi, swell), head) for i in range(48)])
+    band.rings(rows, lambda i, j: ICE if j == 1 and i % 12 in (5, 6) else HELMET, closed=False)
+    tail = [HEAD + Vector(p) for p in [(0, 0.075, 0.098), (0, 0.06, 0.13), (0, 0.01, 0.158), (0, -0.06, 0.17), (0, -0.125, 0.162)]]
+    tube(band, head, HAIR, tail, [0.026, 0.029, 0.025, 0.018, 0.008])
+    band.cord("Head", ICE, [tail[1] - Vector((0, 0, 0.006)), tail[1] + Vector((0, -0.006, 0.006))], 0.031, 12)
+
+
 def pack(cloth, trim, hard):
+    """The harness and rifle every rider wears, and the race vest part."""
+    vest_cloth, vest_trim, vest_hard = cloth.part("vest"), trim.part("vest"), hard.part("vest")
     # Two nested, compression-molded panels, taped seams and side cinches.
-    cloth.loft(
+    vest_cloth.loft(
         "Torso",
         NAVY,
         [
@@ -898,7 +1058,7 @@ def pack(cloth, trim, hard):
         ],
         square=0.72,
     )
-    trim.loft(
+    vest_trim.loft(
         "Torso",
         MID,
         [
@@ -913,7 +1073,7 @@ def pack(cloth, trim, hard):
     for s in [-1, 1]:
         # Raised edge binding and a recessed vertical expansion gusset.
         for x, tint, radius in [(0.099, NAVY, 0.005), (0.09, SLATE, 0.002)]:
-            trim.cord(
+            vest_trim.cord(
                 "Torso",
                 tint,
                 [
@@ -951,7 +1111,7 @@ def pack(cloth, trim, hard):
         cloth.band(
             [(Vector((s * x, y, z)), Vector((s * nx, ny, nz))) for x, y, z, nx, ny, nz in path], 0.051, 0.016
         )
-        trim.cord(
+        vest_trim.cord(
             "Torso",
             INK,
             [
@@ -967,7 +1127,7 @@ def pack(cloth, trim, hard):
             ],
             0.008,
         )
-        trim.cord(
+        vest_trim.cord(
             "Torso",
             ORANGE,
             [
@@ -981,7 +1141,7 @@ def pack(cloth, trim, hard):
             ],
             0.0035,
         )
-        hard.pad("Torso", STEEL, Vector((s * 0.126, 0.293, 0.229)), (0.018, 0.03, 0.012))
+        vest_hard.pad("Torso", STEEL, Vector((s * 0.126, 0.293, 0.229)), (0.018, 0.03, 0.012))
         hard.pad("Torso", SLATE, Vector((s * 0.138, 0.305, -0.141)), (0.047, 0.048, 0.013))
         hard.pad("Torso", INK, Vector((s * 0.138, 0.305, -0.149)), (0.034, 0.028, 0.009))
         hard.pad("Torso", LIME, Vector((s * 0.138, 0.308, -0.154)), (0.021, 0.005, 0.004))
@@ -995,7 +1155,7 @@ def pack(cloth, trim, hard):
     )
     hard.pad("Torso", MID, Vector((-0.033, 0.342, -0.178)), (0.052, 0.032, 0.012))
     for y in (0.126, 0.328):
-        cloth.band(
+        vest_cloth.band(
             [
                 (Vector((x, y, z)), Vector((x * 5, 0, 1)))
                 for x, z in [
@@ -1016,25 +1176,79 @@ def pack(cloth, trim, hard):
         for s in (-1, 1):
             buckle = Vector((s * 0.108, y, 0.244))
             turn = Matrix.Rotation(s * 0.42, 3, "Y")
-            hard.pad("Torso", INK, buckle, (0.05, 0.039, 0.015), turn)
-            hard.pad("Torso", SLATE, buckle + turn @ Z * 0.008, (0.034, 0.024, 0.006), turn)
-            trim.pad("Torso", NAVY, buckle + turn @ Z * 0.012, (0.021, 0.021, 0.005), turn)
+            vest_hard.pad("Torso", INK, buckle, (0.05, 0.039, 0.015), turn)
+            vest_hard.pad("Torso", SLATE, buckle + turn @ Z * 0.008, (0.034, 0.024, 0.006), turn)
+            vest_trim.pad("Torso", NAVY, buckle + turn @ Z * 0.012, (0.021, 0.021, 0.005), turn)
     for tint, shift in [(ORANGE, 0), (ICE, 0.029)]:
-        trim.cord(
+        vest_trim.cord(
             "Torso",
             tint,
             [Vector((x + shift, y, 0.26)) for x, y in [(0.015, 0.175), (0.049, 0.207), (0.082, 0.175)]],
             0.004,
         )
-    # Backpack-mounted biathlon prop, with a padded butt and a binding strap.
-    rotation = Matrix.Rotation(-0.525, 3, "Z")
+    rifle(trim, hard)
 
-    def place(x, y, z):
-        return Vector((-0.204, 0.02, 0.278)) + rotation @ Vector((x, y, z))
+
+def daypack(bib, trim, hard):
+    """A deep daypack over the harness, with the rifle carried on its back."""
+    bag, straps, clips = bib.part("daypack"), trim.part("daypack"), hard.part("daypack")
+    bag.loft(
+        "Torso",
+        lambda i, j: FLAP if j >= 4 else BAG,
+        [
+            (0.07, 0.09, 0.04, 0.2),
+            (0.1, 0.135, 0.07, 0.218),
+            (0.18, 0.155, 0.088, 0.229),
+            (0.3, 0.158, 0.09, 0.233),
+            (0.42, 0.148, 0.082, 0.229),
+            (0.49, 0.118, 0.062, 0.213),
+            (0.52, 0.07, 0.035, 0.196),
+        ],
+        n=28,
+        square=0.55,
+    )
+    bag.pad("Torso", FLAP, Vector((0, 0.2, 0.322)), (0.2, 0.15, 0.03))
+    straps.cord("Torso", ICE, [Vector((x, 0.452 - 0.06 * x * x / 0.0144, 0.31)) for x in (-0.12, -0.06, 0, 0.06, 0.12)], 0.004)
+    for x in (-0.085, 0.085):
+        straps.cord("Torso", INK, [Vector((x, y, 0.325 - 0.04 * (y - 0.3) ** 2)) for y in (0.1, 0.2, 0.3, 0.4, 0.47)], 0.006)
+        clips.pad("Torso", SLATE, Vector((x, 0.3, 0.334)), (0.026, 0.03, 0.01))
+    straps.cord("Torso", INK, [Vector((0, 0.5, 0.2)), Vector((0, 0.545, 0.21)), Vector((0, 0.53, 0.235))], 0.007)
+
+
+def hip(bib, trim, hard):
+    """A belt pack: a webbing belt round the waist and a pouch at the small of the back."""
+    pouch, straps, clips = bib.part("hip"), trim.part("hip"), hard.part("hip")
+    waist = {"Torso": 0.1, "Pelvis": 0.9}
+    ring = []
+    for i in range(33):
+        a = tau * i / 32
+        ring.append((Vector((0.234 * sin(a), -0.03, -0.18 * cos(a) + 0.013)), Vector((sin(a) / 0.234, 0, -cos(a) / 0.18)).normalized()))
+    straps.band(ring, 0.04, 0.008, waist)
+    pouch.loft(
+        waist,
+        lambda i, j: FLAP if j == 3 else BAG,
+        [
+            (-0.088, 0.09, 0.034, 0.232),
+            (-0.077, 0.113, 0.05, 0.24),
+            (0.0, 0.122, 0.056, 0.244),
+            (0.038, 0.11, 0.05, 0.24),
+            (0.05, 0.085, 0.034, 0.232),
+        ],
+        n=24,
+        square=0.55,
+    )
+    straps.cord(waist, ICE, [Vector((x, 0.025, 0.296 - 0.9 * x * x)) for x in (-0.09, -0.045, 0, 0.045, 0.09)], 0.004)
+    for tint, z, size in [(INK, -0.19, (0.06, 0.05, 0.016)), (SLATE, -0.198, (0.04, 0.032, 0.006))]:
+        clips.pad(waist, tint, Vector((0, -0.03, z)), size)
+
+
+def rifle(trim, hard):
+    # Backpack-mounted biathlon prop, with a padded butt and a binding strap.
+    rotation, place = RIFLE_TURN, rifle_at
 
     # Shaped walnut stock, with the cheek comb offset from the butt.
     hard.loft(
-        "Torso",
+        "Rifle",
         lambda i, j: (0x673D29, 0x805137, 0x75452E, 0x915C3D)[i % 4],
         [
             (0.032, 0.055, 0.028),
@@ -1059,16 +1273,16 @@ def pack(cloth, trim, hard):
         (0x66402C, 0.024, 0.234, 0, 0.038, 0.108, 0.047),
         (MID, -0.053, 0.99, 0, 0.046, 0.041, 0.036),
     ]:
-        hard.pad("Torso", tint, place(x, y, z), (w, h, d), rotation)
+        hard.pad("Rifle", tint, place(x, y, z), (w, h, d), rotation)
     for start, end, tint, r in [
         (0.46, 1.029, INK, 0.014),
         (0.966, 1.034, INK, 0.02),
         (0.976, 0.986, ORANGE, 0.021),
     ]:
-        hard.cord("Torso", tint, [place(-0.026, start, 0), place(-0.026, end, 0)], r, 12)
+        hard.cord("Rifle", tint, [place(-0.026, start, 0), place(-0.026, end, 0)], r, 12)
     for y in (0.138, 0.468):
-        trim.pad("Torso", INK, place(0, y, 0.033), (0.122, 0.035, 0.018), rotation)
-        hard.pad("Torso", STEEL, place(0.038, y, 0.046), (0.026, 0.027, 0.009), rotation)
+        trim.pad("Rifle", INK, place(0, y, 0.033), (0.122, 0.035, 0.018), rotation)
+        hard.pad("Rifle", STEEL, place(0.038, y, 0.046), (0.026, 0.027, 0.009), rotation)
 
 
 def hands(trim, hard, s, suffix):
@@ -1347,11 +1561,14 @@ def construct():
     visor = Panel("Goggles", material("Visor", 0.14, 0.64))
     with livery((cloth, SHELL), (trim, {ICE: TRIM, LIME: TRIM})):
         jacket(cloth, trim)
-    with livery((hard, {HELMET: HEADWEAR, BRIM: HEADWEAR}), (trim, {ICE: TRIM, LIME: TRIM})):
+    with livery((hard, {HELMET: HEADWEAR, BRIM: HEADWEAR}), (trim, {ICE: TRIM, LIME: TRIM}), (bib, CAPS)):
         helmet(hard, trim, visor)
+        headwear(bib)
     with livery((bib, CANVAS)):
         seat(bib)
     pack(bib, trim, hard)
+    daypack(bib, trim, hard)
+    hip(bib, trim, hard)
     for s, suffix in SIDES:
         hands(trim, hard, s, suffix)
         boots(hard, s, suffix)
@@ -1366,6 +1583,8 @@ def construct():
         ski.build(rig)
     for panel in (cloth, bib, trim, hard, visor):
         panel.build(rig)
+        for part in panel.parts.values():
+            part.build(rig)
     bpy.context.view_layer.update()
     shade_contacts(list(rig.children), radius=0.053)
     for area in bpy.context.screen.areas:
@@ -1420,57 +1639,71 @@ def carry_slots(source, target):
 
 
 def levels(rig):
-    for obj in [o for o in bpy.data.objects if o.name in LEVELS]:
+    for obj in [o for o in bpy.data.objects if o.name.split("-")[0] in LEVELS]:
         bpy.data.objects.remove(obj)
     full = [o for o in rig.children if o.type == "MESH"]
+    groups = {}
+    for obj in full:
+        groups.setdefault(obj.name.partition("-")[2], []).append(obj)
+    triangles = lambda objects: sum(len(p.vertices) - 2 for o in objects for p in o.data.polygons)
+    # A level's budget is for a rider in the default outfit, as before the variants (#165).
+    worn = triangles(groups[""] + groups["helmet"] + groups["vest"])
     paint_only = material("Rider", 0.6)
-    for name, target in LEVELS.items():
-        parts = []
-        for obj in full:
-            part = obj.copy()
-            part.data = obj.data.copy()
-            bpy.context.collection.objects.link(part)
-            if part.data.shape_keys:
-                part.shape_key_clear()
-            while part.data.uv_layers:
-                part.data.uv_layers.remove(part.data.uv_layers[0])
-            part.data.materials.clear()
-            part.data.materials.append(paint_only)
-            grips = {g.index for g in part.vertex_groups if g.name.startswith("Grip")}
-            pole = obj.name == "Equipment"
-            whole = SKI_RATE if obj.name.startswith("Ski") else 1
-            rates = [
-                whole * (1 - (1 - POLE_RATE) * min(1, sum(g.weight for g in v.groups if g.group in grips) if pole else 0))
-                for v in part.data.vertices
-            ]
-            reduce = part.vertex_groups.new(name="Reduce")
-            for i, rate in enumerate(rates):
-                reduce.add([i], rate, "REPLACE")
-            parts.append(part)
-        bpy.ops.object.select_all(action="DESELECT")
-        for part in parts:
-            part.select_set(True)
-        bpy.context.view_layer.objects.active = parts[0]
-        bpy.ops.object.join()
-        merged = parts[0]
-        merged.name = merged.data.name = name
-        # Collapsing averages corner colours, which would blend slot codes into other slots.
-        # Keep the full mesh to give every reduced face the slot of the nearest original face.
-        full_detail = merged.data.copy()
-        merged.data.calc_loop_triangles()
-        decimate = merged.modifiers.new("Distance", "DECIMATE")
-        decimate.ratio = target / len(merged.data.loop_triangles)
-        decimate.use_collapse_triangulate = True
-        decimate.vertex_group = "Reduce"
-        bpy.ops.object.modifier_move_to_index(modifier=decimate.name, index=0)
-        bpy.ops.object.modifier_apply(modifier=decimate.name)
-        merged.vertex_groups.remove(merged.vertex_groups["Reduce"])
-        # Collapsing can leave degenerate faces. Drop them so the export stays valid.
-        merged.data.validate(clean_customdata=False)
-        carry_slots(full_detail, merged.data)
-        bpy.data.meshes.remove(full_detail)
-        merged.data.calc_loop_triangles()
-        print(f"{name}: {len(merged.data.loop_triangles)} triangles")
+    for level, target in LEVELS.items():
+        # Each part reduces on its own, at the rate of the whole, so a rider at a distance
+        # wears the same parts as up close and no part borrows another's faces.
+        for part_name, objects in groups.items():
+            name = level + ("-" + part_name if part_name else "")
+            reduce_part(objects, name, target * triangles(objects) / worn, paint_only)
+
+
+def reduce_part(objects, name, target, paint_only):
+    parts = []
+    for obj in objects:
+        part = obj.copy()
+        part.data = obj.data.copy()
+        bpy.context.collection.objects.link(part)
+        if part.data.shape_keys:
+            part.shape_key_clear()
+        while part.data.uv_layers:
+            part.data.uv_layers.remove(part.data.uv_layers[0])
+        part.data.materials.clear()
+        part.data.materials.append(paint_only)
+        grips = {g.index for g in part.vertex_groups if g.name.startswith("Grip")}
+        pole = obj.name == "Equipment"
+        whole = SKI_RATE if obj.name.startswith("Ski") else 1
+        rates = [
+            whole * (1 - (1 - POLE_RATE) * min(1, sum(g.weight for g in v.groups if g.group in grips) if pole else 0))
+            for v in part.data.vertices
+        ]
+        reduce = part.vertex_groups.new(name="Reduce")
+        for i, rate in enumerate(rates):
+            reduce.add([i], rate, "REPLACE")
+        parts.append(part)
+    bpy.ops.object.select_all(action="DESELECT")
+    for part in parts:
+        part.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join()
+    merged = parts[0]
+    merged.name = merged.data.name = name
+    # Collapsing averages corner colours, which would blend slot codes into other slots.
+    # Keep the full mesh to give every reduced face the slot of the nearest original face.
+    full_detail = merged.data.copy()
+    merged.data.calc_loop_triangles()
+    decimate = merged.modifiers.new("Distance", "DECIMATE")
+    decimate.ratio = min(1, target / len(merged.data.loop_triangles))
+    decimate.use_collapse_triangulate = True
+    decimate.vertex_group = "Reduce"
+    bpy.ops.object.modifier_move_to_index(modifier=decimate.name, index=0)
+    bpy.ops.object.modifier_apply(modifier=decimate.name)
+    merged.vertex_groups.remove(merged.vertex_groups["Reduce"])
+    # Collapsing can leave degenerate faces. Drop them so the export stays valid.
+    merged.data.validate(clean_customdata=False)
+    carry_slots(full_detail, merged.data)
+    bpy.data.meshes.remove(full_detail)
+    merged.data.calc_loop_triangles()
+    print(f"{name}: {len(merged.data.loop_triangles)} triangles")
 
 
 def colour_alpha():

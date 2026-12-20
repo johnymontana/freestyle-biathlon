@@ -59,19 +59,29 @@ test('each rival is a clone of the rig with one skeleton, shared geometry and it
   const parent = new Group()
   const views = rivalViews(parent, null, source, rivals(h), flat)
   views.update(h.player.race, camera(h.player.race.d), { posed: 7, shadows: true }, views.live)
-  // A rival at full detail keeps the full skier's meshes and drops the lower levels (#171).
+  // A rival at full detail keeps the full skier's meshes, with its parts folded in (#165), and
+  // drops the lower levels (#171).
   const names = []
-  source.traverse((m) => m.isSkinnedMesh && !levels.includes(m.name) && names.push(m.name))
+  source.traverse(
+    (m) => m.isSkinnedMesh && !levels.includes(m.name) && !m.name.includes('-') && names.push(m.name),
+  )
   const geometries = new Set()
   source.traverse((m) => m.isSkinnedMesh && geometries.add(m.geometry))
   const jackets = new Set()
+  const positions = new Map()
   for (const { view } of views.views) {
     assert.deepEqual(
       view.meshes.map((m) => m.name),
       names,
     )
     assert.ok(view.meshes.every((m) => m.skeleton === view.skeleton))
-    assert.ok(view.meshes.every((m) => geometries.has(m.geometry)))
+    // A mesh without parts keeps the model's geometry; one with parts shares its vertices
+    // with every rider and indexes the parts its rider wears.
+    for (const m of view.meshes) {
+      if (!positions.has(m.name)) positions.set(m.name, m.geometry.attributes.position)
+      assert.equal(m.geometry.attributes.position, positions.get(m.name), m.name)
+    }
+    assert.ok(view.meshes.some((m) => geometries.has(m.geometry)))
     const shell = view.meshes.filter((m) => m.material.name === 'Shell')
     assert.ok(shell.length > 0)
     for (const m of shell) jackets.add(m.material)
