@@ -75,7 +75,7 @@ export const RULESETS = Object.freeze({
     slipstream: true,
   }),
 })
-export const RULES = Object.keys(RULESETS)
+export const RULES = Object.freeze(Object.keys(RULESETS))
 export function rulesetOf(rules) {
   if (typeof rules !== 'string' || !Object.hasOwn(RULESETS, rules))
     throw new Error(`unknown race rules ${rules}`)

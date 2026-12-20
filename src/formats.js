@@ -1,5 +1,5 @@
 import { parTimes, pursuitDelays } from './heat.js'
-import { RULESETS } from './race.js'
+import { RULES } from './race.js'
 
 // Event types (#193): the five formats of ADR 0036, each a configuration of a heat. No DOM,
 // three or audio. A format sets the start, the win rule, whether a miss is held at the range exit
@@ -123,7 +123,8 @@ const isTimes = (v) =>
   v.every((t, i) => Number.isFinite(t) && t >= (v[i - 1] ?? 0))
 
 // Version 2 adds the rules version the ghost was set under (#259); a version 1 ghost was set
-// under rules 1. Rules 1 keeps the course's key, so an older build still finds its ghost.
+// under rules 1. A rules 1 ghost keeps the course's key and the version 1 document, which an older
+// build reads: one that refused it would race par and then overwrite it with a slower run.
 export const GHOST_VERSION = 2
 const ghostKey = (courseId, rules) => GHOST_KEY + courseId + (rules === '1' ? '' : '.rules' + rules)
 
@@ -150,13 +151,11 @@ export function saveGhost(storage, courseId, ghost, rules = '1') {
   try {
     storage.setItem(
       ghostKey(courseId, rules),
-      JSON.stringify({
-        format: GHOST_FORMAT,
-        version: GHOST_VERSION,
-        course: courseId,
-        rules,
-        times: ghost.times,
-      }),
+      JSON.stringify(
+        rules === '1'
+          ? { format: GHOST_FORMAT, version: 1, course: courseId, times: ghost.times }
+          : { format: GHOST_FORMAT, version: GHOST_VERSION, course: courseId, rules, times: ghost.times },
+      ),
     )
     return true
   } catch {
@@ -221,9 +220,6 @@ export function rivalsFor({ format, lineup = null, tour = false, rivals = 0, siz
   if (lineup) return lineup.rivals.length
   return rivals || (format === 'race' ? 0 : size - 1)
 }
-
-// The rules versions a record can be set under (ADR 0036).
-export const RULES = Object.freeze(Object.keys(RULESETS))
 
 // The record a run's best score is kept under (course-identity.js personalBest, #259): a rules 1
 // Race keeps the course's own, with ADR 0015's legacy run-number key, and each other format and

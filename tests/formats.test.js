@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Heat } from '../src/heat.js'
+import { RULES } from '../src/race.js'
 import { lines, makeCourse } from '../src/geo.js'
 import {
   COURSE_FORMATS,
@@ -19,7 +20,6 @@ import {
   recordKey,
   recordKeys,
   bestLabel,
-  RULES,
   GHOST_VERSION,
   rivalsFor,
   saveGhost,
@@ -280,15 +280,10 @@ test('ghosts are kept per rules version, and a version 1 ghost reads as rules 1 
   assert.deepEqual(readGhost(storage, 'logan-pass', '2').times, [0, 5, 9])
   assert.deepEqual(readGhost(storage, 'logan-pass').times, [0, 10, 20])
   assert.equal(JSON.parse(storage.getItem(GHOST_KEY + 'logan-pass.rules2')).rules, '2')
-  // A rules 1 save writes version 2 under the course's own key.
+  // A rules 1 save keeps the version 1 document under the course's own key, as older builds read.
   assert.ok(saveGhost(storage, 'logan-pass', { times: [0, 9, 18] }))
-  assert.deepEqual(JSON.parse(storage.getItem(GHOST_KEY + 'logan-pass')), {
-    format: 'glacier-rush-ghost',
-    version: GHOST_VERSION,
-    course: 'logan-pass',
-    rules: '1',
-    times: [0, 9, 18],
-  })
+  assert.deepEqual(JSON.parse(storage.getItem(GHOST_KEY + 'logan-pass')), { ...old, times: [0, 9, 18] })
+  assert.equal(JSON.parse(storage.getItem(GHOST_KEY + 'logan-pass.rules2')).version, GHOST_VERSION)
   // A document whose rules disagree with its key is refused.
   storage.setItem(GHOST_KEY + 'logan-pass.rules2', JSON.stringify({ ...old, version: 2, rules: '1' }))
   assert.equal(readGhost(storage, 'logan-pass', '2'), null)
