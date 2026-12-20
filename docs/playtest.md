@@ -24,7 +24,7 @@ The pass lines are start values. The maintainer sets them with the exit criteria
 1. Read the consent note aloud and wait for a yes.
 2. Open the game with the player's code: `https://<host>/?playtest=P1`, or `Glacier-Rush.html?playtest=P1` for the offline file. Without `?playtest` nothing is logged.
 3. If the device was used for an earlier session, open **How to play → Playtest log** and choose **Clear log** after that player's file is safe.
-4. Set up the round: the courses, and for gate 3 whether minds are on. Do not tell the player which.
+4. Set up the round: the courses, and for gate 3 whether minds are on. Rivals get minds with `?relate=1` in the web build, for example `?playtest=P1&run=13&rivals=5&relate=1`; leave it out for policy v2. Do not tell the player which.
 
 ### Consent note
 
@@ -82,7 +82,7 @@ Each run records:
 - the outcome: finished, or quit with where the player left (restart, menu or page), the phase and how far down the course;
 - the run time, score, falls, tree strikes, hits, shots, gates and tricks;
 - the settings that shape play: graphics quality and adaptive quality, aim mode, scope, assist, swapped and scaled touch controls, tilt and the performance monitor, and whether touch or a gamepad was in use;
-- a heat summary with the race-quality measures, once heats run in the game (#53). A run skied alone has none. The report reads `place` and `measures` from it; that shape is provisional until #53 lands.
+- a slot for a heat summary with the race-quality measures. The game does not fill it yet, even in a heat with rivals, so every run logs none. The report reads `place` and `measures` from it once it does; that shape is provisional.
 
 A reload keeps the log and starts a new session in it, under the player code in the address. A run left by closing the page is recorded as a quit at `page`. A run cut off by a crash or a killed tab is recorded as a quit at `lost` when the game next opens. In the report a restart counts as a quit, and the run after it as a retry.
 
