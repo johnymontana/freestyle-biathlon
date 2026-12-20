@@ -68,7 +68,7 @@ import { makeCourse } from '../src/geo.js'
 import { rival } from '../src/rivals/policy.js'
 import { rivals, startHeat } from '../src/rivals/field.js'
 import { FieldSound, seekEvents } from '../src/audio/field.js'
-import { resolve, rivalCue } from '../src/audio/cues.js'
+import { rivalCue } from '../src/audio/cues.js'
 import {
   FADE,
   LOOPS,
@@ -241,6 +241,47 @@ test('a seeded heat produces the same rival sound events each run', () => {
   const first = record()
   assert.ok(first.length > 10, `${first.length} rival sounds`)
   assert.deepEqual(record(), first)
-  for (const cue of ['pop', 'spin', 'land', 'boost', 'fall', 'shove', 'rifle', 'ring', 'carve'])
-    assert.ok(resolve(slopeSheet, cue), `${cue} has a cue in the slope bank`)
+  for (const kind of ['jump', 'trick', 'land', 'rush', 'boost', 'fall', 'bump', 'shove', 'hit', 'miss']) {
+    const { cue, then } = rivalCue({ kind, seq: 3, speed: 12 })
+    assert.ok(cue in slopeSheet && (!then || then in slopeSheet), `${kind} plays a cue in the slope bank`)
+  }
+  // A rules 2 shot is heard once, through the Race's hit or miss.
+  assert.equal(rivalCue({ kind: 'shot', seq: 1 }), null)
+})
+
+test('the rival set is in the slope bank, and nearby rivals scrape and whoosh past', () => {
+  for (const cue of ['carve', 'scrape', 'thud', 'surge', 'whoosh', 'fall', 'shove', 'rifle', 'ring'])
+    assert.ok(slopeSheet[cue]?.[1] > 0.3, cue)
+  const ctx = fakeContext()
+  const field = new FieldSound(ctx, {}, slopeSheet)
+  field.buffer = {}
+  const played = []
+  const shot = field.shot.bind(field)
+  field.shot = (name, ...rest) => (played.push(name), shot(name, ...rest))
+  const p = logan.at(600)
+  field.ear = { x: p.x, y: p.y + 2, z: p.z, rx: -p.dz, rz: p.dx }
+  const self = { ...near(600), speed: 14 }
+  const rival = { ...near(620, 1.5), speed: 21, edgeChange: 0, braking: 0 }
+  const run = () => field.update(logan, [rival], true, self)
+  run()
+  assert.deepEqual(played, [])
+  rival.d = 601
+  run()
+  assert.deepEqual(played, ['whoosh'])
+  rival.d = 600.5
+  run()
+  assert.deepEqual(played, ['whoosh'], 'once per approach')
+  rival.speed = 16
+  rival.d = 590
+  run()
+  rival.d = 599
+  run()
+  assert.deepEqual(played, ['whoosh'], 'not at a small speed difference')
+  rival.braking = 1
+  run()
+  run()
+  assert.deepEqual(played, ['whoosh', 'scrape'], 'one scrape until the cooldown ends')
+  ctx.currentTime = 1
+  run()
+  assert.deepEqual(played, ['whoosh', 'scrape', 'scrape'])
 })

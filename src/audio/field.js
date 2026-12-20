@@ -10,7 +10,7 @@ import {
   point,
   pointOn,
 } from './space.js'
-import { resolve, rivalCue } from './cues.js'
+import { rivalCue } from './cues.js'
 
 // The rest of the field, heard from the camera (#178, ADR 0033): a fixed set of one-shot voices
 // and ski loops for the nearest rivals, each a filter, panner and gain into the effects bus.
@@ -22,6 +22,13 @@ const MAX_FIELD = 16
 const GLIDE = 0.06
 // A replay step longer than this is a seek: its events are skipped, not played at once.
 const SEEK = 0.5
+// The pass-by (#179): a rival this close to the player, differing this much in speed, after
+// first being farther than REARM.
+const PASS = 3
+const PASS_SPEED = 4
+const REARM = 6
+// An edge scrape: a hard edge change or braking, at most once per SCRAPE seconds a rider.
+const SCRAPE = 0.9
 
 export class FieldSound {
   constructor(ctx, bus, sheet) {
@@ -38,6 +45,9 @@ export class FieldSound {
     this.cue = {}
     this.points = Array.from({ length: MAX_FIELD }, point)
     this.distance = new Float64Array(MAX_FIELD).fill(Infinity)
+    this.self = point()
+    this.armed = new Uint8Array(MAX_FIELD).fill(1)
+    this.scraped = new Float64Array(MAX_FIELD)
     this.pick = new Int8Array(LOOPS)
     // Rival index each loop slot follows, -1 for none.
     this.owner = new Int8Array(LOOPS).fill(-1)
@@ -61,8 +71,7 @@ export class FieldSound {
     this.voices = Array.from({ length: VOICES }, () => this.chain())
     this.loops = Array.from({ length: LOOPS }, () => {
       const loop = this.chain()
-      const name = resolve(this.sheet, 'carve')
-      const [offset, length] = this.sheet[name]
+      const [offset, length] = this.sheet.carve
       const source = this.ctx.createBufferSource()
       source.buffer = this.buffer
       source.loop = true
@@ -81,23 +90,32 @@ export class FieldSound {
     listenFrom(camera.matrixWorld.elements, this.ear)
   }
   // One emitter per rider: states[i] is rider i's live race or replayed state, null when absent.
-  // live: whether the race is running (ski or replay), so loops play.
-  update(course, states, live) {
+  // live: whether the race is running (ski or replay), so loops play. self: the player's state,
+  // for the pass-by.
+  update(course, states, live, self = null) {
     const count = Math.min(states?.length ?? 0, MAX_FIELD)
     if (!count || !this.build()) return
+    const now = this.ctx.currentTime
+    const near = live && self?.phase === 'ski' && !self.air
+    if (near) pointOn(course, self.d, self.lateral, this.self)
     for (let i = 0; i < count; i++) {
       const r = states[i]
       const on = live && r && r.phase === 'ski' && !r.air && !r.down
       if (!on) {
         this.distance[i] = Infinity
+        this.armed[i] = 1
         continue
       }
-      pointOn(course, r.d, r.lateral, this.points[i])
-      this.distance[i] = hear(this.ear, this.points[i], this.heard).distance
+      const p = pointOn(course, r.d, r.lateral, this.points[i])
+      this.distance[i] = hear(this.ear, p, this.heard).distance
+      if (near) this.passBy(i, r, self, p)
+      if (r.speed > 6 && now >= this.scraped[i] && (Math.abs(r.edgeChange) > 0.36 || r.braking > 0.5)) {
+        this.scraped[i] = now + SCRAPE
+        this.shot('scrape', 0.32 + 0.3 * Math.min(1, r.speed / 25), 0.9 + 0.012 * r.speed, 0, p)
+      }
     }
     for (let i = count; i < MAX_FIELD; i++) this.distance[i] = Infinity
     nearest(this.distance, count, LOOPS, this.pick)
-    const now = this.ctx.currentTime
     for (let s = 0; s < LOOPS; s++) {
       const loop = this.loops[s]
       const i = this.pick[s]
@@ -122,6 +140,16 @@ export class FieldSound {
       loop.source.playbackRate.setTargetAtTime(0.7 + 0.6 * pace, now, GLIDE)
     }
   }
+  // Plays the whoosh once as rival i comes within PASS metres of the player at a clearly
+  // different speed; it rearms only after the rival is REARM metres away again.
+  passBy(i, r, self, p) {
+    const gap = Math.hypot(p.x - this.self.x, p.z - this.self.z)
+    if (gap > REARM) this.armed[i] = 1
+    else if (this.armed[i] && gap < PASS && Math.abs(r.speed - self.speed) > PASS_SPEED) {
+      this.armed[i] = 0
+      this.shot('whoosh', 0.5, 0.92 + 0.01 * Math.abs(r.speed - self.speed), 0, p)
+    }
+  }
   // Fades the loops out, for menus, pauses, the range and results.
   hush() {
     if (!this.loops) return
@@ -137,13 +165,13 @@ export class FieldSound {
     this.shot(cue.cue, cue.volume, cue.rate, delay)
     if (cue.then) this.shot(cue.then, cue.volume * 0.7, 1, delay + 0.08)
   }
-  // One sound from the slope bank at this.at, if a voice is free or nearer than the farthest.
-  shot(name, volume, rate, delay = 0) {
-    const key = resolve(this.sheet, name)
-    if (!key) return -1
-    const h = hear(this.ear, this.at, this.heard)
+  // One sound from the slope bank at point p, if a voice is free or nearer than the farthest.
+  shot(name, volume, rate, delay = 0, p = this.at) {
+    const cue = this.sheet[name]
+    if (!cue) return -1
+    const h = hear(this.ear, p, this.heard)
     if (!h.gain) return -1
-    const [offset, length] = this.sheet[key]
+    const [offset, length] = cue
     const now = this.ctx.currentTime
     const t = now + delay
     const slot = this.pool.claim(h.distance, now, t + length / rate)
@@ -191,6 +219,8 @@ export class FieldSound {
   reset() {
     this.pool.clear()
     this.owner.fill(-1)
+    this.armed.fill(1)
+    this.scraped.fill(0)
     this.cursor = 0
     this.last = 0
     if (!this.voices) return

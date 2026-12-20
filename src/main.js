@@ -1617,8 +1617,16 @@ function tick(ts) {
     replayDelta += dt
     if (graphics.due(ts)) {
       replay.draw(replayDelta, world, sound)
-      const rivals = replay.state?.rivals
-      sound.replayField(world.camera, tape.course, rivals, tape.sounds, replay.position, replay.playing)
+      const { state } = replay
+      sound.replayField(
+        world.camera,
+        tape.course,
+        state?.rivals,
+        state,
+        tape.sounds,
+        replay.position,
+        replay.playing,
+      )
       if (measuring) measureFrame(ts)
       replayDelta = 0
     }
@@ -1659,7 +1667,7 @@ function tick(ts) {
     if (graphics.due(ts) || phase !== race.phase) {
       world.render(clock)
       drawHUD(hudDelta)
-      sound.hearField(world.camera, race.course, world.rivals?.live)
+      sound.hearField(world.camera, race.course, world.rivals?.live, race)
       if (measuring) measureFrame(ts)
       hudDelta = 0
       frame++

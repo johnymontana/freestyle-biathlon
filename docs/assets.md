@@ -64,7 +64,7 @@ python scripts/audio/slope.py
 node --test tests/audio.test.js tests/flight-audio.test.js
 ```
 
-[The generator](../scripts/audio/slope.py) uses seeded noise, three blade pulses per revolution and turbine harmonics. It crossfades the ends of each loop before [encoding](../scripts/audio/render.py). Commit [slope.mp3](../src/assets/audio/slope.mp3) with [slope.json](../src/assets/audio/slope.json). The cue sheet gives start time and duration in seconds. The six-second `rotor` and `turbine` loops share the existing `wind` layer in the [mixer](../src/audio.js).
+[The generator](../scripts/audio/slope.py) uses seeded noise, three blade pulses per revolution and turbine harmonics. It crossfades the ends of each loop before [encoding](../scripts/audio/render.py). Commit [slope.mp3](../src/assets/audio/slope.mp3) with [slope.json](../src/assets/audio/slope.json). The cue sheet gives start time and duration in seconds. The six-second `rotor` and `turbine` loops share the existing `wind` layer in the [mixer](../src/audio.js). The rival set after them (`carve`, `scrape`, `thud`, `surge`, `whoosh`, `fall`, `shove`, `rifle` and `ring`) plays only through the rivals' emitters in [field.js](../src/audio/field.js); `carve` is a three-second loop.
 
 ## Check the asset pipeline
 

@@ -31,11 +31,11 @@ def grains(t, count, lo, hi):
     return x / rms(x)
 
 
-def bed(key, create):
+def bed(key, create, seconds=6.45):
     # Crossfade in PCM. Playback uses the exact loopStart/loopEnd cue points.
     fade = round(.45*SR)
     w = np.linspace(0, pi/2, fade)
-    x = create(time(6.45))
+    x = create(time(seconds))
     x[:fade] = x[-fade:]*np.cos(w) + x[:fade]*sin(w)
     x = x[:-fade]
     bank[key] = .103*np.tanh(.69*x/rms(x)) / .515
@@ -116,4 +116,39 @@ def turbine(t):
 
 bed("rotor", rotor)
 bed("turbine", turbine)
+
+# Rival sounds (#179). Heard from a distance through each rider's emitter, so they are drier and
+# shorter than the player's close foley. The carve loop is three seconds, two turns long.
+bed("carve", lambda t:
+    (noise(t, 420, 4300)*rough(t, 19) + .45*grains(t, 2300, 1400, 7200) +
+     .5*noise(t, 110, 620))*(.55 + .45*sin(2*pi*t/1.5)**2), 3.45)
+t = time(.6)
+hit("scrape", (noise(t, 950, 6600)*rough(t, 70) + .5*grains(t, 5200, 900, 6000)) *
+    np.minimum(1, t*45)*exp(-t*5.5), .62)
+t = time(.7)
+hit("thud", .85*dive(t, 52, 122, 30)*decay(t, .003, .062) +
+    .5*noise(t, 180, 1900)*decay(t, .035, .13), .72)
+t = time(1.0)
+hit("surge", (.5*noise(t, 80, 900) + .3*dive(t, 260, 58, 2.2) + .16*noise(t, 1800, 6200)) *
+    decay(t, 0, .3)*np.minimum(1, t*10), .66)
+t = time(1.2)
+# A rider going by: a bright rush peaking as they pass, with the low body of their wake after it.
+hit("whoosh", noise(t, 320, 4800)*exp(-((t-.42)/.15)**2) +
+    .55*noise(t, 85, 640)*exp(-((t-.55)/.24)**2) + .2*grains(t, 2600, 1300, 6400)*exp(-((t-.45)/.2)**2))
+t = time(1.1)
+tumble = sum(level*(dive(t-at, 60, 130, 28)*decay(t, at, .05) + .7*noise(t, 220, 2400)*decay(t, at+.02, .12))
+             for at, level in [(0, .8), (.19, .55), (.43, .38)])
+hit("fall", tumble + .3*noise(t, 900, 5200)*decay(t, .05, .35), .74)
+t = time(.45)
+hit("shove", .9*dive(t, 88, 165, 40)*decay(t, .002, .05) + .45*noise(t, 400, 3000)*decay(t, 0, .03) +
+    .25*noise(t, 1500, 6000)*decay(t, .012, .045), .7)
+t = time(1.4)
+# A shot from another lane: duller crack, more of the valley's answer.
+far = .8*noise(t, 150, 2300)*exp(-32*t) + .7*dive(t, 55, 160, 30)*exp(-18*t)
+for at, level in [(.17, .2), (.36, .15), (.6, .1), (.86, .05)]:
+    far += noise(t, 180, 1500)*decay(t, at, .13)*level
+hit("rifle", far, .7)
+t = time(.7)
+hit("ring", .4*sum(sin(2*pi*f*t)*exp(-t*d) for f, d in [(745, 11), (1561, 8), (2410, 17)]) +
+    .3*noise(t, 1200, 4800)*exp(-80*t), .6)
 sprite("slope", bank, SR, 128)

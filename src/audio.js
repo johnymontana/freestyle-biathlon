@@ -293,16 +293,16 @@ export class Sound {
     this.field.play(course, event)
   }
   // Once a drawn frame: the camera is the listener, states the other riders' races in rider order.
-  hearField(camera, course, states) {
+  hearField(camera, course, states, self) {
     if (!this.field || !states) return
     this.field.listen(camera)
-    this.field.update(course, states, !this.muted && fieldModes.has(this.mode))
+    this.field.update(course, states, !this.muted && fieldModes.has(this.mode), self)
   }
   // Replay: the same emitters, from the tape's rival states and the events recorded beside it.
-  replayField(camera, course, states, events, position, playing) {
+  replayField(camera, course, states, self, events, position, playing) {
     if (!this.field || !states) return
     this.field.listen(camera)
-    this.field.update(course, states, !this.muted && playing)
+    this.field.update(course, states, !this.muted && playing, self)
     if (!this.muted) this.field.replay(course, events, position, playing)
   }
   chime(type) {
