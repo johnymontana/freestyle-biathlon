@@ -1,7 +1,7 @@
 import { TACTICS, tactics } from './tactics.js'
 import { slipstream } from '../speed.js'
 
-// The intent contract (#201, ADR 0044): what a rider means to do, named in the shared tactic
+// The intent contract (#201, ADR 0048): what a rider means to do, named in the shared tactic
 // vocabulary of policy v2 (#152). A mind picks an intent; the executor below turns it into the
 // inputs of src/rivals/tactics.js, or into nothing, when the policy v2 rule decides instead.
 // Nothing here draws randomness or reads Relate.

@@ -18,6 +18,11 @@
     <input type="range" aria-label="Pose progress" min="0" max="100" value="76" />
     <button id="reset">Reset view</button>
     <label><input type="checkbox" id="levels" /> Levels side by side</label>
+    <select aria-label="Livery" id="livery">
+      <option value="">Painted</option>
+    </select>
+    <label><input type="checkbox" id="cast" /> Cast of twelve</label>
+    <output id="programs"></output>
   </footer>
   <script type="module">
     import '@fontsource/anton/latin-400.css'
@@ -29,6 +34,9 @@
     import { skier, levels } from '../src/rider.js'
     import { skierCopy } from '../src/scene-assets.js'
     import { impostor, impostorAtlas } from '../src/impostor.js'
+    import { dress } from '../src/tailoring.js'
+    import { PLAIN, wear } from '../src/outfit.js'
+    import { cast } from '../src/rivals/personas.js'
     import { moves, flight } from '../src/freestyle.js'
 
     const canvas = document.querySelector('canvas')
@@ -54,25 +62,67 @@
     const player = riders[0]
     riders.forEach((rider, level) => (rider.root.position.x = -1.5 * level))
     // The far-field card comes last. Orbit to see it change heading.
-    const atlas = impostorAtlas(renderer, skier(sky, skierCopy(model.scene)))
-    const card = impostor(atlas)
+    let atlas = impostorAtlas(renderer, skier(sky, skierCopy(model.scene)))
+    let card = impostor(atlas)
     card.root.position.x = -1.5 * riders.length
     riders.push(card)
+    // The livery (#164) and outline (#165): every level and the card take the chosen rider's.
+    const livery = document.querySelector('#livery')
+    for (const p of cast) livery.add(new Option(`${p.name} · ${p.crew}`, p.id))
+    // The cast of twelve in a row, each a skier of its own in its own palette and outline.
+    const lineup = cast.map((p, i) => {
+      const rider = skier(sky, skierCopy(model.scene), 0, p.silhouette)
+      dress(rider.root, p.palette)
+      rider.root.position.x = -1.2 * i
+      rider.root.visible = false
+      return rider
+    })
+    function choose() {
+      const persona = cast.find((p) => p.id === livery.value)
+      const palette = persona?.palette ?? null
+      const look = persona?.silhouette ?? PLAIN
+      for (const rider of riders)
+        if (rider !== card) {
+          dress(rider.root, palette)
+          wear(rider.root, look)
+        }
+      const placed = card.root.position.x
+      scene.remove(card.root)
+      card.root.children[0].material.dispose()
+      // The atlas is drawn from a skier in the rider's outline.
+      atlas.dispose()
+      atlas = impostorAtlas(renderer, skier(sky, skierCopy(model.scene), 0, look))
+      riders[riders.indexOf(card)] = card = impostor(atlas, palette)
+      card.root.position.x = placed
+      scene.add(card.root)
+      update()
+      showLevels()
+    }
+    livery.onchange = choose
     const key = new T.DirectionalLight(0xfff2dd, 2.2)
     key.position.set(2, 4, -2)
     const rim = new T.DirectionalLight(0xc1e2ff, 1.75)
     rim.position.set(-2, 2, 3)
-    scene.add(...riders.map((r) => r.root), key, rim, new T.HemisphereLight(0xe6edff, 0xc2dbff, 1.63))
+    scene.add(
+      ...riders.map((r) => r.root),
+      ...lineup.map((r) => r.root),
+      key,
+      rim,
+      new T.HemisphereLight(0xe6edff, 0xc2dbff, 1.63),
+    )
     const side = document.querySelector('#levels')
+    const everyone = document.querySelector('#cast')
     function showLevels() {
-      for (const rider of riders) rider.root.visible = side.checked || rider === player
-      Object.assign(key.shadow.camera, { left: side.checked ? -7 : -2 })
+      const row = everyone.checked
+      for (const rider of riders) rider.root.visible = !row && (side.checked || rider === player)
+      for (const rider of lineup) rider.root.visible = row
+      Object.assign(key.shadow.camera, { left: row ? -15 : side.checked ? -7 : -2 })
       key.shadow.camera.updateProjectionMatrix()
-      controls.target.x = side.checked ? -2.25 : 0
+      controls.target.x = row ? -6.6 : side.checked ? -2.25 : 0
       controls.update()
       draw()
     }
-    side.onchange = showLevels
+    side.onchange = everyone.onchange = showLevels
     renderer.shadowMap.enabled = key.castShadow = true
     key.shadow.mapSize.set(1024, 1024)
     Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 0.1, far: 10 })
@@ -90,8 +140,33 @@
     const pose = document.querySelector('select')
     const progress = document.querySelector('input[type=range]')
     for (const [id, move] of Object.entries(moves)) pose.add(new Option(move.name, id))
+    // Race poses (#166): the slider runs each through its blend in, hold and blend out. The
+    // range poses preview the hands for a rig with a Rifle bone; today's rifle stays on the pack.
+    const race = {
+      'Fall · tree': (f) => ({ down: { cause: 'tree', t: 2 * f, recovery: 2 } }),
+      'Fall · landing': (f) => ({ down: { cause: 'landing', t: 2 * f, recovery: 2 } }),
+      'Fall · knockdown': (f) => ({ down: { cause: 'knockdown', t: 2 * f, recovery: 2, side: -1 } }),
+      'Fall · balance': (f) => ({ down: { cause: 'balance', t: 2 * f, recovery: 2 } }),
+      'Bump · left': (f) => ({ jostle: { t: 0.7 * f, side: -1 } }),
+      'Bump · right': (f) => ({ jostle: { t: 0.7 * f, side: 1 } }),
+      'Shove · left': (f) => ({ shove: { t: 0.8 * f, side: -1 } }),
+      'Shove · right': (f) => ({ shove: { t: 0.8 * f, side: 1 } }),
+      'Look back · left': (f) => ({ glance: { t: 2 * f, side: -1 } }),
+      'Look back · right': (f) => ({ glance: { t: 2 * f, side: 1 } }),
+      'Start crouch': (f) => ({ phase: 'count', count: 3 * (1 - f), elapsed: 0 }),
+      'Start push': (f) => ({ phase: 'ski', elapsed: 1.4 * f, speed: 9 }),
+      'Range · unsling and aim': (f) => ({ phase: 'range', clock: 16 - 1.2 * f, cooldown: 0, rifle: true }),
+      'Range · shoot': (f) => ({ phase: 'range', clock: 12, cooldown: 0.23 * (1 - f), rifle: true }),
+      'Range · re-sling': (f) => ({ phase: 'leaving', clock: 0.9 * (1 - f), rifle: true }),
+      Celebrate: (f) => ({ phase: 'done', after: 2 * f, mood: 1 }),
+      Slump: (f) => ({ phase: 'done', after: 2 * f, mood: -1 }),
+    }
+    for (const name of Object.keys(race)) pose.add(new Option(name, 'race:' + name))
+    const programs = document.querySelector('#programs')
     function draw() {
       renderer.render(scene, camera)
+      // Every rider shares one program per material (#164): the count holds as riders are added.
+      programs.value = `${renderer.info.programs.length} programs`
     }
     function update() {
       const f = progress.valueAsNumber / 100
@@ -100,6 +175,8 @@
       if (type === 'carve') state.turn = 2 * f - 1
       else if (type === 'tuck') state.tuck = f
       else if (type === 'landing') state.impact = { speed: 17, t: f * 0.52, stomp: true }
+      else if (type.startsWith('race:'))
+        Object.assign(state, { speed: 0, phase: 'ski', elapsed: 30 }, race[type.slice(5)](f))
       else {
         const a = (state.air = flight(30, { large: true }, true, 4.5, 180))
         const duration = moves[type].duration
@@ -107,7 +184,10 @@
         a.t = 1 + f * duration
       }
       floor.visible = !state.air
-      for (const rider of riders) rider.pose(state, 1)
+      for (const rider of [...riders, ...lineup]) {
+        if (rider.rig) rider.rig.rifle = !!state.rifle
+        rider.pose(state, 1)
+      }
       draw()
     }
     function resize() {

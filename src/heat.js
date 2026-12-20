@@ -116,6 +116,7 @@ export class Heat {
     {
       seed = 1,
       notify = () => {},
+      hear = () => {},
       rules = '1',
       start = { type: 'mass' },
       format = 'race',
@@ -135,6 +136,9 @@ export class Heat {
     this.events = []
     this.splits = []
     this.notify = notify
+    // Every logged event of every rider, with where it happened (#178). Sound reads it; nothing
+    // here depends on it.
+    this.hear = hear
     this.order = new Map()
     this.marks = new Map()
     this.input = { keys: new Set(), steer: 0 }
@@ -226,7 +230,7 @@ export class Heat {
   // ax is the offset from the piste centre.
   log(rider, kind, msg, extra) {
     const { d, x, score, speed, line, lateral } = rider.race
-    this.events.push({
+    const event = {
       seq: this.events.length,
       t: this.clock,
       rider: rider.id,
@@ -239,7 +243,9 @@ export class Heat {
       speed,
       msg,
       ...extra,
-    })
+    }
+    this.events.push(event)
+    this.hear(rider, event)
   }
   update(dt, keys, steer) {
     if (this.done) return
@@ -261,7 +267,11 @@ export class Heat {
     this.riders.forEach((r, i) => {
       const { race } = r
       if (race.d !== from[i]) r.reachedAt = this.clock
-      if (race.phase === 'done') r.finishedAt ??= this.clock
+      if (race.phase === 'done' && r.finishedAt === null) {
+        r.finishedAt = this.clock
+        // A rider in the top three of the standings as it finishes cheers; the rest slump (#166).
+        race.mood = this.standings().indexOf(r) < 3 ? 1 : -1
+      }
       while ((r.splits.length + 1) * splitEvery <= race.d) this.split(r, (r.splits.length + 1) * splitEvery)
     })
     this.passes()
@@ -485,9 +495,16 @@ export class Heat {
       this.log(B, 'knockdown', down, ids)
       B.shovedBy = A.id
     }
-    // The player hears the cause before the wipeout it brings, as the log has them.
-    if (this.player === A || this.player === B)
-      this.notify(fell ? down : msg, null, fell ? 'knockdown' : 'shove')
+    // The player hears the cause before the wipeout it brings, as the log has them, in words
+    // addressed to the player; the log keeps its own wording.
+    if (this.player === A || this.player === B) {
+      const who = this.player === B ? 'you' : B.name
+      this.notify(
+        fell ? `${A.name} knocked ${who} down` : `${A.name} shoved ${who}`,
+        null,
+        fell ? 'knockdown' : 'shove',
+      )
+    }
     A.race.shoveLanded()
     // shoved knocks the rider down exactly when knockable said so.
     b.shoved(side)
@@ -509,7 +526,7 @@ export class Heat {
       [B, A],
     ])
       if (!r.race.down) {
-        r.race.jolt(contact.jolt * closing)
+        r.race.jolt(contact.jolt * closing, Math.sign(other.race.x - r.race.x))
         r.bumped = { by: other.id, t: this.clock }
       }
     this.log(A, 'bump', A.name + verb + B.name, { other: B.id, closing, ...extra })
@@ -558,6 +575,8 @@ export class Heat {
         if (before === -now) {
           const [ahead, behind] = now === 1 ? [rs[i], rs[j]] : [rs[j], rs[i]]
           this.log(ahead, 'overtake', ahead.name + ' passed ' + behind.name, { passed: behind.id })
+          // The passer looks back at the rider it passed (#166).
+          ahead.race.glance = { t: 0, side: Math.sign(behind.race.x - ahead.race.x) || 1 }
         }
       }
   }

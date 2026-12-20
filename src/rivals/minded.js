@@ -1,5 +1,8 @@
 import { formed, rival } from './policy.js'
 
+// The game loads this module in place of ./policy.js under ?relate=1, so it serves both.
+export { rival, v2 } from './policy.js'
+
 // The minded rider policy (#59, #201): policy v2 whose tactic a rider's mind may name. The mind
 // lives in a relate of its own (src/relate/mind.js) and reaches the policy through a brain: until
 // src/relate/minds.js binds one to the heat, and whenever the mind has nothing live to say, the
@@ -25,5 +28,13 @@ export function brain() {
 export function minded(persona, lines, mind = brain()) {
   const drive = rival(formed(persona), lines, { tactical: true, mind })
   drive.brain = mind
+  return drive
+}
+
+// A startHeat policy that races minded riders and records each one's brain by rider id in
+// `brains`: the heat director wraps every drive, which hides drive.brain from brainsOf.
+export const mindedField = (brains) => (persona, lines) => {
+  const drive = minded(persona, lines)
+  brains.set(persona.id, drive.brain)
   return drive
 }

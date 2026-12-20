@@ -160,8 +160,7 @@ test('the build id comes from the controlling service worker, the deployed sw.js
 })
 
 // Each event format's start and heat (#193), with shoves that log actor and victim (#147). The
-// game races rival policy under rules 1; this races policy v2 with the director (#153) under
-// rules 2, which has shoves, so the file holds every event kind main can log.
+// game races policy v2 with the director (#153) under rules 2 in a heat with rivals, which has shoves, so the file holds every event kind main can log.
 test('a capture holds a policy v2 heat in every event format, shoves and knockdowns included', () => {
   const logan = makeCourse(grid, 'logan-pass')
   const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url)))
@@ -190,13 +189,17 @@ test('a capture holds a policy v2 heat in every event format, shoves and knockdo
       policy: 'v2',
       event: f.id,
       circuitDifficulty: 'hard',
+      difficulty: 'hard',
       penalties: setup.penalties,
     })
     const back = readCapture(captureText(capture))
     assert.deepEqual(back, capture, f.id)
     assert.equal(back.race, f.heat)
     assert.equal(back.start.type, f.start, f.id)
-    assert.deepEqual([back.event, back.circuitDifficulty, back.penalties], [f.id, 'hard', f.misses])
+    assert.deepEqual(
+      [back.event, back.circuitDifficulty, back.difficulty, back.penalties],
+      [f.id, 'hard', 'hard', f.misses],
+    )
     const knock = back.events.find((e) => e.kind === 'knockdown')
     assert.deepEqual([knock.actor, knock.victim], [a.id, heat.player.id])
     assert.throws(

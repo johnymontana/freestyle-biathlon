@@ -121,7 +121,10 @@
       "name": "Original helicopter model and effects",
       "licence": "Apache License 2.0",
       "thirdParty": false,
-      "credit": ["Heli-Ski Tour • Original helicopter model and synthesized rotor and turbine effects"]
+      "credit": [
+        "Heli-Ski Tour • Original helicopter model and synthesized rotor and turbine effects",
+        "Race venue • Original start house, gates, range shelter, finish arch, podium, fencing and signs"
+      ]
     },
     {
       "name": "Original Glacier Radio music",
@@ -144,7 +147,7 @@
     { "match": ["geo/trails.json"], "sources": ["NPS Glacier National Park GIS"] },
     { "match": ["geo/crests/*"], "sources": ["USGS 3DEP 1/3 arc-second tiles", "Mapzen Terrain Tiles"] },
     {
-      "match": ["models/helicopter.glb", "audio/slope.mp3"],
+      "match": ["models/helicopter.glb", "models/venue.glb", "audio/slope.mp3"],
       "sources": ["Original helicopter model and effects"]
     },
     {
@@ -172,7 +175,7 @@
     },
     { "match": ["art/divide.webp", "art/boughs.webp"], "sources": ["ImageGen illustrations"] },
     {
-      "match": ["audio/cold-snap.mp3", "audio/lift-off.mp3", "audio/night-line.mp3"],
+      "match": ["audio/cold-snap.mp3", "audio/lift-off.mp3", "audio/night-line.mp3", "audio/stems/*.mp3"],
       "sources": ["Original Glacier Radio music"]
     },
     {

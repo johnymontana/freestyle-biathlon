@@ -243,6 +243,29 @@ test('a rival more than 300 m from the player keeps only where it is, and is nev
   assert.equal(between.d, track.base.get('d', near))
 })
 
+test('a rival on snow leaving the 300 m band keeps its last contact until the far row', () => {
+  const { tape } = field()
+  let leaving = 0
+  for (const track of tape.rivals) {
+    const { base } = track
+    for (let i = 0; i + 1 < base.length; i++) {
+      const j = base.get('detail', i)
+      if (j < 0 || base.get('detail', i + 1) >= 0) continue
+      const [t0, t1] = [base.get('t', i), base.get('t', i + 1)]
+      const before = tape.sampleRival(track, t0)
+      if (!before.contact) continue
+      leaving++
+      for (const f of [0.25, 0.5, 0.75]) {
+        const mid = tape.sampleRival(track, mix(t0, t1, f))
+        assert.equal(mid.far, false)
+        assert.deepEqual(mid.contact, before.contact)
+      }
+      assert.equal(tape.sampleRival(track, t1).contact, null)
+    }
+  }
+  assert.ok(leaving > 0, 'a rival left the band on snow in this heat')
+})
+
 test('sampling twice, seeking backwards then forwards, gives identical rival states', () => {
   const { tape } = field()
   const at = times(tape, 40)
@@ -470,6 +493,36 @@ test('a rules 2 tape records the tow and seeking does not change it; a rules 1 t
     plainTape.record(plain, step, env)
   }
   assert.ok(!('tow' in plainTape.sample(1)))
+})
+
+test('a crystal another rider took leaves the snow on the tape, before and after a seek', () => {
+  const r = new Race(
+    course,
+    () => {},
+    () => 0.52,
+    { rules: '2' },
+  )
+  const tape = new ReplayTape(r)
+  const gems = r.items.filter((i) => i.kind === 'gem')
+  const k = 1
+  const step = 1 / 120
+  const keys = new Set()
+  for (let n = 0; n < 6 / step; n++) {
+    // A heat under shared crystals (#145) marks a crystal taken once a rival reaches it first.
+    if (n === Math.round(4 / step)) r.crystalTaken(r.items.indexOf(gems[k]))
+    r.update(step, keys, 0)
+    tape.record(r, step, env)
+  }
+  const bit = 1 << k
+  const before = tape.sample(0.2 * tape.duration).collected & bit
+  const after = tape.sample(tape.duration).collected & bit
+  assert.equal(before, 0, 'not yet taken early in the run')
+  assert.equal(after, bit, 'taken by the end')
+  const playback = new Playback(tape)
+  playback.seek(0.2 * tape.duration)
+  playback.playing = false
+  assert.equal(playback.advance(0).collected & bit, 0, 'a seek back shows it again')
+  assert.ok(!gems[k].collected, 'the player never collected it')
 })
 
 test('under rules 2 a rival wipeout is on the tape, survives a seek and a round trip', () => {

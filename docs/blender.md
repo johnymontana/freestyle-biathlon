@@ -31,6 +31,14 @@ With the [optional Python environment](#optional-python-workflow), use `.cache-a
 
 Run `node --test tests/helicopter-model.test.js tests/helicopter-views.test.js tests/touchdown.test.js`. Watch the blades spin up in chase view, check the sightline and panel from the cockpit, then compare the visible skids with the footprint on the landing ring in downward view. Recheck rotor clearance and ground contact after changing the geometry.
 
+## Race venue
+
+The start house, lane gates, range mats, target shelter, finish arch, timing board, podium, fencing, crowd cards and fork signs come from the tracked [venue.glb](../src/assets/models/venue.glb). [venue.js](../src/venue.js) places them from course data: lane gates and mats follow the heat's lanes, the shelter stretches to frame each target bank and fork signs stand 28 m before each glade. The [Blender recipe](../scripts/venue.py) builds one mesh per piece with one shared vertex-colour material and reuses the helpers from [helicopter.py](../scripts/helicopter.py) and the palette from [skier.py](../scripts/skier.py).
+
+Run `.cache-assets/blender/bin/python scripts/venue.py` from the repository root. It creates `.cache-assets/venue.blend`, stops if that scene already exists, and replaces the game GLB. To keep edits, save a copy and export it with `--source .cache-assets/venue-work.blend`. Model each piece in metres around its placement point: x across the piste, y up and +z back up the course. Keep the piece names in `PIECES` in both files. The kit carries no lettering or sponsor marks; the game draws the FINISH banner.
+
+Run `node --test tests/venue.test.js`, then ski Logan Pass (`?run=1&rivals=7`) and Rising Wolf (`?run=13`) through the start, both ranges and the finish.
+
 ## Skier, wildlife and forest shading
 
 The generators bake local shading into the `Pigment` colour layer. [Contact shading](../scripts/model_export.py) uses short rays around the skier’s gear and within each animal part that moves as a unit. The forest generator estimates how much foliage shades each branch. A saved scene already contains those colours, so exporting with `--source` preserves your paint. To recalculate shading after a large change, update the generator and rebuild from the recipe.
@@ -120,13 +128,21 @@ blender --background --factory-startup --python-exit-code 1 --python scripts/ski
 
 The script writes the rest armature, skin weights, active colour attribute, shape keys and their normals to `.cache-assets/skier-export.glb`. It leaves out animation clips. The [shared compressor](../scripts/model_export.py) packs this intermediate file into the game GLB. Reload the viewer after exporting.
 
+### Livery slots
+
+Twelve riders wear liveries from this one model ([#164](https://github.com/johnymontana/freestyle-biathlon/issues/164)). The alpha of `Pigment` names each face's livery slot: jacket, trousers, trim, headwear or skis, as slot ÷ 8, or 1 for a face no livery paints. The generator sets it from each panel's pigments in `scripts/skier.py`. [tailoring.js](../src/tailoring.js) repaints a slotted face in the rider's colour at the face's brightness relative to the slot's first pigment, so the two-tone panels, contact shading and weave carry over. Vertex Paint leaves the alpha alone unless you paint alpha. Paint new panels in the slot's existing pigments, or add the pigment to the slot maps in the generator. The export unlinks `Pigment` from Base Color so the glTF keeps its alpha; the saved scene keeps the link. Pick a rider under **Livery** in the [viewer](../scripts/skier.html), or tick **Cast of twelve** to see them all.
+
+### Rider outlines
+
+Each rider also has an outline: a build, headwear and a pack ([#165](https://github.com/johnymontana/freestyle-biathlon/issues/165)), chosen in the rider's note in [`docs/cast/`](cast/README.md). The generator builds every piece of headwear (`helmet`, `beanie`, `bobble`, `cap`, `headband`) and every pack (`vest`, `daypack`, `hip`) as a part: a mesh named `Base-part`, such as `Bib-beanie`, that shares its base mesh's material and skin. [outfit.js](../src/outfit.js) folds the parts into their base meshes once and gives each rider only the parts it wears, so a rider draws as many calls as before and no more than the default helmet and vest's 74,862 triangles up close. Name a new part after its base mesh and add it to `STYLES` in `outfit.js`. The build has no shape keys: the shader swells the body about its bones by the gains in `outfit.js`. The rifle is skinned to its own `Rifle` bone on the torso, which the rider's build and pack move as one piece. Each lower level carries its own copy of every part, such as `Level1-beanie`.
+
 ### Lower levels of detail
 
-Both export paths also build `Level1` and `Level2`, the skier at about 18,000 and 4,000 triangles for distant riders. Each joins every mesh into one skinned mesh with a single `Rider` material, so a distant rider is one draw call. The levels keep the skeleton, skin weights and `Pigment` colours. They leave out the cloth shape keys and the `Weave` UVs, which do not read at that distance. The pole shafts, baskets and skis decimate more slowly than the rest, so poles stay whole and ski tips keep their length.
+Both export paths also build `Level1` and `Level2`, the skier at about 18,000 and 4,000 triangles for distant riders. Each joins every mesh into one skinned mesh with a single `Rider` material, so a distant rider is one draw call. The levels keep the skeleton, skin weights and `Pigment` colours. Each reduced face takes the livery slot of the original face beneath it closest to it in colour. They leave out the cloth shape keys and the `Weave` UVs, which do not read at that distance. The pole shafts, baskets and skis decimate more slowly than the rest, so poles stay whole and ski tips keep their length.
 
 The levels are rebuilt from the full meshes on every export and are not saved in the `.blend`, so edit only the full skier. Tick **Levels side by side** in the [viewer](../scripts/skier.html) to compare them in any pose. [rider.js](../src/rider.js) builds a skier at one level and drops the meshes of the others.
 
-Beyond the levels, [impostor.js](../src/impostor.js) draws a rider on the ground as one camera-facing card. At load it renders an atlas from the full skier in 32 headings, five turns upright and tucked, plus a jacket mask for tinting. A rider in the air stays on `Level2`. The viewer shows the card after the levels.
+Beyond the levels, [impostor.js](../src/impostor.js) draws a rider on the ground as one camera-facing card. At load it renders an atlas from the full skier in 32 headings, five turns upright and tucked, plus a mask of the jacket, trousers, headwear and ski slots that repaints each card in its rider's palette. A rider in the air stays on `Level2`. The viewer shows the card after the levels.
 
 `switchDistances` in [rider.js](../src/rider.js) gives the distance at which each step takes over, and `detailAt` scales it for the camera's view and the drawing buffer's height. At the switches to levels 1 and 2, 99% of the outline stays within 2 px of the full skier's at 1080p, measured 4× supersampled. The card is measured at 1× against the full skier at 1×, as the game draws both. Its 160 m is provisional: 95% of the outline is within 2.25 px, but the 99th percentile is 3–4 px on a rider 8–12 px tall. After changing the skier or the levels, run `node scripts/skier-outline.mjs --check` and move a level distance that fails. The check needs Playwright's Chromium, as the end-to-end tests do. Features under 1 px wide and islands under 2 px², such as sub-pixel pole tips that flicker at every level, are left out of the measure.
 

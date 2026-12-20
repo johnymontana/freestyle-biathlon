@@ -181,7 +181,7 @@ test('a key rebinding survives a save and a reload and drives the code the race 
   assert.ok(moved.bindings)
   const padMoved = rebindPad(moved.bindings, 'boost', 5)
   assert.equal(padMoved.conflict, 'cork', 'RB already does the cork')
-  const swapped = rebindPad(rebindPad(moved.bindings, 'cork', 11).bindings, 'boost', 5)
+  const swapped = rebindPad(rebindPad(moved.bindings, 'cork', 16).bindings, 'boost', 5)
   options.bindings = swapped.bindings
   options.toggleTuck = true
   options.voice = 'reduced'
@@ -198,6 +198,19 @@ test('a key rebinding survives a save and a reload and drives the code the race 
   assert.equal(map('KeyG'), 'KeyG', 'menu keys pass through')
   const pad = { buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 5 })), axes: [0, 0, 0, 0] }
   assert.ok(padState(pad, false, false, again.bindings.pad).held.has('ShiftLeft'))
+  // The right stick shoves toward the side the left stick leans, right when it is centred, on the
+  // codes the race reads, and not at a range.
+  const press = (lean) => ({
+    buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 11 })),
+    axes: [lean, 0, 0, 0],
+  })
+  assert.deepEqual([...padState(press(0), false).held], ['Period'])
+  assert.deepEqual([...padState(press(0.8), false).held], ['Period'])
+  assert.deepEqual([...padState(press(-0.8), false).held], ['Comma'])
+  // Past steering's dead zone the shove follows the carve.
+  assert.deepEqual([...padState(press(-0.2), false).held], ['Comma'])
+  assert.deepEqual([...padState(press(-0.1), false).held], ['Period'])
+  assert.equal(padState(press(-0.8), true).held.size, 0)
   assert.equal(JSON.parse(storage.getItem(CONTROLS_V2)).tilt, undefined)
 })
 
@@ -214,6 +227,24 @@ test('a key already in use is refused and names the action that holds it', () =>
   const dup = structuredClone(b)
   dup.keys.jump = ['KeyA']
   assert.deepEqual(normalizeBindings(dup).keys, b.keys)
+  // A set saved before look-back (#187) that already uses B and the left stick keeps every
+  // binding, and look-back starts unbound.
+  const before = structuredClone(b)
+  delete before.keys.look
+  delete before.pad.look
+  before.keys.boost = ['ShiftLeft', 'KeyB']
+  before.pad.spin = 10
+  const upgraded = normalizeBindings(before)
+  assert.deepEqual(upgraded.keys.boost, ['ShiftLeft', 'KeyB'])
+  assert.equal(upgraded.pad.spin, 10)
+  assert.deepEqual(upgraded.keys.look, [])
+  assert.equal(upgraded.pad.look, null)
+  assert.deepEqual(
+    normalizeBindings(JSON.parse(JSON.stringify(upgraded))),
+    upgraded,
+    'it stays so once saved',
+  )
+  assert.deepEqual(normalizeBindings({ keys: {}, pad: {} }), b, 'a set without look-back otherwise gains it')
   // Bindings saved before the shoves existed (#147) keep a Comma the player chose; Shove left
   // starts unbound and can be bound later, and the other new action takes its default.
   const old = structuredClone(b)
@@ -225,6 +256,14 @@ test('a key already in use is refused and names the action that holds it', () =>
   assert.deepEqual(rebindKey({ keys: kept, pad: b.pad }, 'shoveLeft', 0, 'KeyH').bindings.keys.shoveLeft, [
     'KeyH',
   ])
+  // The same on the pad: a right-stick press the player gave a trick stays the trick's, and the
+  // shove that defaults to it starts unbound.
+  delete old.pad.shoveRight
+  old.pad.cork = 11
+  const pad = normalizeBindings(old).pad
+  assert.equal(pad.cork, 11)
+  assert.equal(pad.shoveRight, null)
+  assert.equal(rebindPad({ keys: kept, pad }, 'shoveRight', 16).bindings.pad.shoveRight, 16)
 })
 
 test('glacier.controls.v1 migrates to v2 and stays in place', () => {

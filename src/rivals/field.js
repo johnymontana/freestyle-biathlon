@@ -23,6 +23,14 @@ export function rivalCount(search) {
   return Number.isFinite(n) ? Math.max(0, Math.min(MAX_RIVALS, n)) : 0
 }
 
+// The rules a run races (ADR 0036): a heat with at least one rival races rules 2, and ?rules=1
+// races it under rules 1 instead. A run alone, a Time Challenge included, stays on rules 1 so its
+// bests stay comparable (#130).
+export function rulesFor(search, rivals) {
+  if (!rivals) return '1'
+  return new URLSearchParams(search).get('rules') === '1' ? '1' : '2'
+}
+
 export function heatSeed(crypto = globalThis.crypto) {
   return crypto.getRandomValues(new Uint32Array(1))[0]
 }
@@ -50,8 +58,8 @@ export const heatRules = { penalties: true }
 
 // The player and n riders from the cast. The player's race is heat.player.race. policy is
 // rival or v2 from src/rivals/policy.js, driving each rival on the course's baked lines; without
-// one the rivals hold still. rules: the rules version (ADR 0036); the game races rules 1 until
-// Race 1 ships. Pacing (#153), for policy v2: difficulty ('easy', 'normal' or 'hard') picks the
+// one the rivals hold still. rules: the rules version (ADR 0036); the game passes rulesFor's, rules 2
+// for a field with rivals. Pacing (#153), for policy v2: difficulty ('easy', 'normal' or 'hard') picks the
 // riders from the cast and their mistake rates, and runs the heat director; pacing 'pursuit'
 // starts the field in a pursuit from the course's par times (#144), with the player at field par.
 // heat: a format's Heat options from src/formats.js (#193), in place of heatRules; its start, a
@@ -62,6 +70,7 @@ export function startHeat(
   {
     seed,
     notify,
+    hear,
     cast,
     rules = '1',
     policy,
@@ -72,7 +81,9 @@ export function startHeat(
   } = {},
 ) {
   const drive = policy ? (p) => policy(p, lines) : undefined
-  const riders = difficulty ? difficultyCast(difficulty, cast ?? castList) : cast
+  // A given cast is a field already picked, such as a Circuit event's (src/circuit.js): it races
+  // as it is, under the director. Otherwise the difficulty picks the riders.
+  const riders = cast ?? (difficulty ? difficultyCast(difficulty, castList) : undefined)
   const entries = [
     { id: PLAYER, name: 'You', drive: human },
     ...castEntries(course, n, seed, { cast: riders, drive }),
@@ -86,6 +97,7 @@ export function startHeat(
   return new Heat(course, difficulty ? directed(entries, director({ player: PLAYER })) : entries, {
     seed,
     notify,
+    hear,
     rules,
     ...heat,
     start,

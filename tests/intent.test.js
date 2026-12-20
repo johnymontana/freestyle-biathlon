@@ -1,4 +1,4 @@
-// The tactic vocabulary and executor contract (#201, ADR 0044).
+// The tactic vocabulary and executor contract (#201, ADR 0048).
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { HOLD, REASONS, TACTIC_NAMES, execute, intent, laneOf, live } from '../src/rivals/intent.js'

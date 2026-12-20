@@ -1,8 +1,9 @@
 import * as T from 'three'
 import { lateralOf } from '../race.js'
+import { nameTags } from '../hud/name-tags.js'
 
-// Stand-in views for AI riders (#53): a coloured capsule with a name tag per rider, until #54
-// draws them as skiers and #184 replaces the tags. Placement helpers come from the world, so
+// Stand-in views for AI riders (#53): a coloured capsule per rider, drawn where #54 does not
+// pose a skier, and the name tag from #184 above every rider. Placement helpers come from the world, so
 // rivals sit where the player would at the same race state.
 const HIDE_BEYOND = 400
 
@@ -10,32 +11,6 @@ const HIDE_BEYOND = 400
 // lateral getter, so both sides use lateralOf.
 export const onViewer = (r, viewer) =>
   Math.abs(r.d - viewer.d) < 4 && Math.abs(lateralOf(r) - lateralOf(viewer)) < 1.5
-
-function nameTag(name, colour) {
-  const canvas = document.createElement('canvas')
-  canvas.width = 256
-  canvas.height = 64
-  const c = canvas.getContext('2d')
-  c.fillStyle = 'rgba(8, 16, 28, 0.72)'
-  c.beginPath()
-  c.roundRect(4, 8, 248, 48, 14)
-  c.fill()
-  c.fillStyle = colour
-  c.fillRect(16, 22, 8, 20)
-  c.fillStyle = '#ffffff'
-  c.font = '600 28px "Barlow Condensed", sans-serif'
-  c.textBaseline = 'middle'
-  c.fillText(name, 34, 33, 210)
-  const map = new T.CanvasTexture(canvas)
-  map.colorSpace = T.SRGBColorSpace
-  // A fixed size on screen, so the tag reads at 100 m and does not fill the view up close.
-  const tag = new T.Sprite(
-    new T.SpriteMaterial({ map, depthWrite: false, transparent: true, sizeAttenuation: false }),
-  )
-  tag.scale.set(0.12, 0.03, 1)
-  tag.position.y = 2.35
-  return tag
-}
 
 // riders: heat riders with persona.colour. place(group, race) positions a group at a race state.
 export function rivalMarkers(parent, riders, place) {
@@ -45,15 +20,20 @@ export function rivalMarkers(parent, riders, place) {
     const mesh = new T.Mesh(body, new T.MeshStandardMaterial({ color: rider.persona.colour, roughness: 0.6 }))
     mesh.position.y = 0.9
     // A stand-in casts no shadow (#54: rivals cast shadows only as skiers, within 40 m).
-    g.add(mesh, nameTag(rider.name, rider.persona.colour))
+    g.add(mesh)
     parent.add(g)
     return { rider, g, mesh }
   })
+  const tags = nameTags(
+    riders,
+    views.map((v) => v.g),
+  )
   return {
     views,
+    tags,
     // Places every marker from races[i], its rider's live race or replayed state; a missing
     // state hides the rider, as does distance from the viewer. body says whether a rider's
-    // capsule shows; its name tag shows either way.
+    // capsule shows; its name tag shows either way, within reach (see label).
     update(viewer, races, body = () => true) {
       views.forEach(({ rider, g, mesh }, i) => {
         const r = races[i]
@@ -63,13 +43,16 @@ export function rivalMarkers(parent, riders, place) {
         mesh.visible = body(rider)
       })
     },
+    // Sizes and fills each name tag after update has placed the groups. places[i] is rider i's
+    // place or null; ranging hides every tag while the player is in the range sight.
+    label(camera, races, places, ranging) {
+      tags.update(camera, races, places, ranging)
+    },
     dispose() {
+      tags.dispose()
       for (const { g } of views) {
         g.removeFromParent()
-        g.traverse((m) => {
-          if (m.material?.map) m.material.map.dispose()
-          m.material?.dispose()
-        })
+        g.traverse((m) => m.material?.dispose())
       }
       body.dispose()
     },
