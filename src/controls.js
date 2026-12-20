@@ -74,7 +74,9 @@ export function padState(pad, range, menu = false, buttons = defaultBindings().p
 export function panelControls(panel, pressed) {
   const step = Number(pressed('MenuDown')) - Number(pressed('MenuUp'))
   if (!step && !pressed('Space')) return
-  const buttons = [...panel.querySelectorAll(':scope > button:not(:disabled)')]
+  // The panel's own buttons and, in document order, any marked to join them, such as the results
+  // story's Watch buttons (#66).
+  const buttons = [...panel.querySelectorAll(':scope > button:not(:disabled), button.watch:not(:disabled)')]
   if (!buttons.length) return
   let current = buttons.indexOf(panel.ownerDocument.activeElement)
   if (current < 0) current = Math.max(0, buttons.indexOf(panel.querySelector('.primary')))

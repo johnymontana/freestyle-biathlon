@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { courseFromSearch, nextCourse, personalBest, validateCourses } from '../src/course-identity.js'
+import { readGhost, recordKey, saveGhost } from '../src/formats.js'
 import { lines, makeCourse } from '../src/geo.js'
 import { grid } from './grid.js'
 import { store } from './storage.js'
@@ -93,6 +94,22 @@ test('IDs and permanent run numbers must be unique and cannot be confused with e
   for (const run of [first.run, 0, 1.1, undefined]) {
     assert.throws(() => validateCourses([first, { id: 'valid-id', run }]), /run number/)
   }
+})
+
+test('the legacy run-number best reads under rules 1 only, and no record overwrites another (#259)', () => {
+  const course = courseFromSearch(reordered, '?run=1')
+  const storage = store({ 'rush.best.0': '4200' })
+  assert.equal(personalBest(recordKey({ course, rules: '1' }), 0, storage), 4200)
+  assert.equal(personalBest(recordKey({ course, rules: '2' }), 0, storage), 0)
+  // A rules 2 Race best, a rules 1 Race best and a Time Challenge ghost each keep their own key.
+  personalBest(recordKey({ course, rules: '2' }), 9000, storage)
+  personalBest(recordKey({ course }), 5000, storage)
+  saveGhost(storage, course.id, { times: [0, 30, 60] })
+  personalBest(recordKey({ course, format: 'time' }), 3000, storage)
+  assert.equal(storage.getItem('rush.best.logan-pass.rules2'), '9000')
+  assert.equal(storage.getItem('rush.best.logan-pass'), '5000')
+  assert.equal(storage.getItem('rush.best.logan-pass.time'), '3000')
+  assert.deepEqual(readGhost(storage, course.id).times, [0, 30, 60])
 })
 
 test('migration keeps the highest score across versions and returns the previous best on finish', () => {

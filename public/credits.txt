@@ -58,6 +58,9 @@ https://polyhaven.com/a/dark_rock_02
 Park GIS • National Park Service, Glacier National Park
 GLAC_Trails_2019, GLAC_Boundary_2019, GlacierLakes and GlacierPeaks
 https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/
+Place names • U.S. Geological Survey, Geographic Names Information System (GNIS)
+Domestic Names for Montana, published 2026-11-02. Public domain. Joined to the NPS peaks and lakes.
+https://www.usgs.gov/tools/geographic-names-information-system-gnis
 The flight guidance, landing sites, race courses and ranges are fictional. For gameplay only.
 
 Regional mountain scenery • Additional data and modifications
