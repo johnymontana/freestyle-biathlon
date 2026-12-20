@@ -4,6 +4,7 @@
 // late, reacts after a delay and aims with error. Every draw comes from rider.random.
 import { stompWindow, bindings } from '../../src/freestyle.js'
 import { clamp } from '../../src/terrain.js'
+import { hypot } from '../../src/portable-math.js'
 
 const keyFor = (move) => Object.keys(bindings).find((key) => bindings[key] === move)
 const [spin, flip, cork] = ['spin', 'flip', 'cork'].map(keyFor)
@@ -66,7 +67,7 @@ export function player(level) {
         state.nextShot = r.elapsed + p.pace * (0.8 + 0.4 * rnd())
         const dx = (rnd() + rnd() - 1) * p.spread
         const dy = (rnd() + rnd() - 1) * p.spread
-        if (Math.hypot(dx, dy) > 0.45) r.shoot(-1)
+        if (hypot(dx, dy) > 0.45) r.shoot(-1)
         else r.shoot(r.targets.indexOf(false), dx, dy)
       }
       return

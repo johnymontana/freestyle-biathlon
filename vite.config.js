@@ -16,10 +16,11 @@ const relateModule = (id) => /\/(?:src|scripts)\/relate\/|@relate\/|\/assets\/pa
 const relateDir = (lazy, file) => 'assets/' + (lazy ? 'relate/' : '') + file
 const entryFileNames = ({ facadeModuleId }) =>
   relateDir(relateModule(facadeModuleId ?? ''), '[name]-[hash].js')
-// A lazy chunk shared by Relate modules (the statement helper) is named for what it holds, so
-// the only index chunk is the entry.
-const chunkFileNames = ({ name, moduleIds }) => {
-  const lazy = moduleIds.every(relateModule)
+// A chunk loaded through a Relate module, such as the rider minds (#59), is Relate's even when it
+// bundles a module from elsewhere that only it uses. A lazy chunk shared by Relate modules (the
+// statement helper) is named for what it holds, so the only index chunk is the entry.
+const chunkFileNames = ({ facadeModuleId, name, moduleIds }) => {
+  const lazy = relateModule(facadeModuleId ?? '') || moduleIds.every(relateModule)
   return relateDir(lazy, (lazy && name === 'index' ? 'statements' : '[name]') + '-[hash].js')
 }
 const assetFileNames = ({ names }) =>

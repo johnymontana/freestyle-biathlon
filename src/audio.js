@@ -1,9 +1,11 @@
-import { Announcer, snowMix } from './radio.js'
+import { Announcer, priority, snowMix } from './radio.js'
 import { audible, uiLevels } from './audio/ui.js'
+import { RushWind, rushLevel } from './rush-wind.js'
 import cold from './assets/audio/cold-snap.mp3?url'
 import lift from './assets/audio/lift-off.mp3?url'
 import night from './assets/audio/night-line.mp3?url'
 import booth from './assets/audio/booth.mp3?url'
+import callBank from './assets/audio/calls.mp3?url'
 import slope from './assets/audio/slope.mp3?url'
 import calls from './assets/audio/booth.json'
 import effects from './assets/audio/slope.json'
@@ -83,6 +85,7 @@ export class Sound {
     this.master = this.gain(compressor, this.muted ? 0 : 0.94)
     this.bus = {}
     for (const key in defaults) this.bus[key] = this.gain(this.master, this.levels[key] / 100)
+    this.rushWind = new RushWind(c, this.bus.effects)
     // Stream one song at a time. The small effect and voice banks stay in memory.
     this.duck = this.gain(this.bus.music)
     this.ambience = this.gain(this.duck)
@@ -176,22 +179,32 @@ export class Sound {
     } else source.start(t, offset, length)
     return { source, gain: gain.gain, pan: stereo.pan }
   }
-  stopVoice() {
+  // free: the announcer may cue at once. Off when a cue already holds it.
+  stopVoice(free = true) {
     if (this.voice) {
       this.fade(this.voice.gain, 0, 0.015)
       this.voice.source.stop(this.ctx.currentTime + 0.09)
       this.voice = null
       this.fade(this.duck.gain, 1)
     }
-    this.announcer.busy = 0
+    if (free) this.announcer.busy = 0
   }
   // Reduced keeps the start, results and range calls and drops commentary (#189).
   voiceMode = 'full'
   speak(event, race = {}, rnd) {
     if (!this.booth || this.muted || !this.levels.voice || this.voiceMode === 'off') return
     if (this.voiceMode === 'reduced' && !reducedCalls.has(event)) return
+    // The player's own start, range and finish lines cut off a rival's call (#181), but only for a
+    // line that is said: a cue refused, say in its cooldown, leaves the call playing.
+    const cut = this.voice?.call && priority.has(event)
+    const busy = this.announcer.busy
+    if (cut) this.announcer.busy = 0
     const key = this.announcer.cue(event, race, this.ctx.currentTime, calls, rnd)
-    if (!key) return
+    if (!key) {
+      if (cut) this.announcer.busy = busy
+      return
+    }
+    if (cut) this.stopVoice(false)
     this.fade(this.duck.gain, 0.55, 0.028)
     const voice = (this.voice = this.sample(key, 0.95, { voice: true, delay: 0.035 }))
     voice.source.onended = () => {
@@ -256,6 +269,7 @@ export class Sound {
     const arc = ski?.arc ?? 0
     const open = this.race?.cutoff ?? 18500
     this.fade(this.filter.frequency, quiet ? (race?.steady ? 470 : 1200) : open * 0.2 ** arc, 0.07)
+    this.rushWind?.set(ski ? rushLevel(race) : null)
     for (const [name, loop] of Object.entries(this.loops)) {
       this.fade(loop.gain, ski?.[name] ?? 0, 0.052)
       if (!ski || !(name in ski)) continue
@@ -266,6 +280,9 @@ export class Sound {
       this.fade(loop.source.playbackRate, pitch, 0.1)
       this.fade(loop.pan, ski.carve * (name === 'wind' ? -0.19 : 0.46))
     }
+    // The graded range's breath, strain and wind beds (#322), heard on the mat only.
+    if (race?.ruleset?.range === 2) this.loadRange()
+    this.range?.update(race, range && !this.muted && !!race?.shooting)
     if (this.muted || !race || mode === 'replay') return
     if (mode === 'count' && this.count !== Math.ceil(race.count)) {
       this.count = Math.ceil(race.count)
@@ -273,7 +290,8 @@ export class Sound {
       if (this.slope) this.sample('beep', 0.5)
       else this.chime('tick')
     }
-    if (range && race.steady && now > this.pulse) {
+    // Under the graded range the heartbeat follows the hold's own beat (rangeCue, #322).
+    if (range && race.steady && !race.shooting && now > this.pulse) {
       this.sample('pulse', 0.41)
       this.pulse = now + 60 / race.bpm
     }
@@ -294,6 +312,28 @@ export class Sound {
       })
       this.edgeTime = now + 0.4
     }
+  }
+  // The graded range's sounds (#322), synthesised in a chunk loaded with the first graded race.
+  loadRange() {
+    this.rangeReady ??= import('./audio/range.js').then(
+      ({ RangeSound }) => {
+        this.range = new RangeSound(this.ctx, this.bus.effects)
+      },
+      (error) => console.warn('Shooting without range sound', error),
+    )
+    return this.rangeReady
+  }
+  // One cue from src/audio/range-cues.js for the player's own rifle: a hit's plink and a miss's
+  // thud sound from where they struck across the bank. gusts: the weather's, which deaden the echo.
+  rangeCue(cue, gusts = 0) {
+    if (!this.ctx || this.muted || !this.range) return
+    const pan =
+      cue.kind === 'hit'
+        ? (cue.i - 2) * 0.21
+        : cue.kind === 'miss'
+          ? Math.max(-0.6, Math.min(0.6, cue.x * 0.1))
+          : 0
+    this.range.play(cue, { gusts, pan })
   }
   // Race music as stems (#180), a chunk loaded with the first race.
   tracks = tracks
@@ -343,17 +383,78 @@ export class Sound {
   }
   // Rivals are heard from the camera through their own emitters (#178), a chunk loaded only
   // for a heat.
-  async hearRivals() {
+  async hearRivals(heat) {
     this.init()
-    if (!this.ctx || this.field) return
+    this.heat = heat
+    this.caller?.reset(heat.seed)
+    if (!this.ctx) return
+    // Named race calls (#181) load with the first heat that has a field to call, once.
+    if (heat.riders.length > 1) this.callsReady ??= this.loadCalls()
+    this.fieldReady ??= import('./audio/field.js').then(
+      ({ FieldSound }) => {
+        this.field = new FieldSound(this.ctx, this.bus.effects, effects)
+        this.field.buffer = this.slope ?? null
+      },
+      (error) => console.warn('Racing without rival sound', error),
+    )
+    await this.fieldReady
+    // Under the graded range a rival's miss thuds into the bank (#322).
+    if (this.field) this.field.graded = heat.ruleset?.range === 2
+  }
+  async loadCalls() {
     try {
-      const { FieldSound } = await import('./audio/field.js')
-      this.field ??= new FieldSound(this.ctx, this.bus.effects, effects)
+      const [{ Caller, TAIL }, { default: sheet }, { default: stories }] = await Promise.all([
+        import('./audio/calls.js'),
+        import('./assets/audio/calls.json'),
+        import('./assets/audio/stories.json'),
+      ])
+      this.callSheet = sheet
+      this.callTail = TAIL
+      this.caller = new Caller(sheet, stories)
+      this.caller.reset(this.heat.seed)
+      await this.load('calls', callBank)
     } catch (error) {
-      console.warn('Racing without rival sound', error)
-      return
+      console.warn('Racing without named calls', error)
     }
-    this.field.buffer = this.slope ?? null
+  }
+  // Any rider's heat event, for the named calls (#181).
+  story(event) {
+    if (!this.heat || !this.caller) return
+    const call = this.caller.story(event, this.heat)
+    if (call && this.say(call)) this.caller.said(call)
+  }
+  // Whether a named call already said the storyteller's lead change or pass (#65), so it is told
+  // once. Without the calls bank or below full commentary nothing is called, and nothing covered.
+  covers(story) {
+    return !!this.caller?.covers(story)
+  }
+  // A named call: its parts back to back, each overlapping the last one's reverb tail. Played
+  // only in full commentary and only while the voice is free; never queued. Says whether it played.
+  say(call) {
+    if (!call || !this.calls || this.muted || !this.levels.voice || this.voiceMode !== 'full') return false
+    if (this.mode !== 'ski' || this.voice) return false
+    const c = this.ctx
+    const gain = this.gain(this.bus.voice, 0.95)
+    let t = c.currentTime + 0.035
+    let source = null
+    for (const key of call.parts) {
+      const [offset, length] = this.callSheet[key]
+      source = c.createBufferSource()
+      source.buffer = this.calls
+      source.connect(gain)
+      source.start(t, offset, length)
+      t += length - this.callTail
+    }
+    this.fade(this.duck.gain, 0.55, 0.028)
+    const voice = (this.voice = { source, gain: gain.gain, call: true })
+    source.onended = () => {
+      if (this.voice !== voice) return
+      this.voice = null
+      this.fade(this.duck.gain, 1, 0.13)
+    }
+    this.announcer.busy = t + this.callTail
+    this.onCaption?.(call.caption)
+    return true
   }
   // Another rider's heat event, heard from where it happened (#178). The player's own events
   // come through fx(), unplaced, so a solo run sounds as it did.
@@ -396,7 +497,11 @@ export class Sound {
   }
   fx(type, race) {
     if (!this.ctx || this.muted) return
-    if (type === 'go' && this.slope) {
+    // Under the graded range the crack, plink and thud come from the range's own cues (#322).
+    const graded = !!race?.shooting && (type === 'shot' || type === 'hit' || type === 'miss')
+    if (graded) {
+      if (type === 'hit' && race.lastHit.bull && !race.targets.every(Boolean)) this.speak('bull', race)
+    } else if (type === 'go' && this.slope) {
       this.sample('horn', 0.42)
       this.sample('clack', 0.5, { delay: 0.04 })
     } else this.chime(type)
@@ -421,7 +526,9 @@ export class Sound {
     else if (type === 'bump') this.sample('land', 0.46, { rate: 1.42, pan: 0.5 * (race.jostle?.side ?? 0) })
     else if (type === 'lock') this.sample('lock', 0.45)
     else if (type === 'range') this.sample('cut', 0.6, { rate: 0.77 })
-    else if (type === 'shot' || type === 'hit') {
+    // A dry fire while the bolt cycles (#312): a light click of the trigger.
+    else if (type === 'dry') this.sample('clack', 0.22, { rate: 1.9 })
+    else if (!graded && (type === 'shot' || type === 'hit')) {
       this.sample('shot', 0.61, { rate: 0.96 + Math.random() * 0.08 })
       if (type === 'hit') {
         const { i } = race.lastHit

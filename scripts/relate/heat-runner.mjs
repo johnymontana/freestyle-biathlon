@@ -4,6 +4,7 @@ import { gunzipSync } from 'node:zlib'
 import { unpack } from '../../src/terrain.js'
 import { Heat, parTimes, pursuitDelays } from '../../src/heat.js'
 import { baseline, rival, v2 } from '../../src/rivals/policy.js'
+import { minded } from '../../src/rivals/minded.js'
 import { castEntries, heatRules } from '../../src/rivals/field.js'
 import { TRAITS, cast as castList } from '../../src/rivals/personas.js'
 import { difficultyCast, directed, director } from '../../src/rivals/director.js'
@@ -110,7 +111,7 @@ export const parFor = (course, rules = '1') => linesParFor(linesFor(course), rul
 // tuned rival policy or policy v2 (#152) and the baked lines, as a Quick Run heat races them
 // (#52, #53).
 const CAST_POLICIES = { rival, v2 }
-export const POLICIES = ['baseline', ...Object.keys(CAST_POLICIES)]
+export const POLICIES = ['baseline', ...Object.keys(CAST_POLICIES), 'mind']
 
 // A heat's start from a type name. A pursuit takes its delays from the baked par times
 // (pursuit: 'par') or from the previous mass-start heat of the same field (pursuit: 'heat').
@@ -142,13 +143,14 @@ export function fieldFor(run, seed, riders) {
   )
 }
 
-// Runs one heat of the seeded field and returns it as a heats-file record with its race-quality
-// measures. level puts a scripted player (scripts/relate/players.mjs) in place of rider r1.
-// difficulty (policy v2 only, #153) races that difficulty's riders from the cast under the heat
-// director. format: an event format of #193 (src/formats.js), which sets the start, the win rule
-// and the miss rule in place of start; a Time Challenge races one rider. Without it the heat is a
-// Race.
-export function simulate(
+// The fields a minds heat races (#59): riders from the cast on the minded policy, policy v2
+// whose tactic a rider's mind may name. Only simulateMinds in ./minds-runner.mjs races it, since
+// a mind answers asynchronously; to simulate() it is policy v2.
+const MINDED = { mind: minded }
+
+// The entries, Heat options and start of one heat of the seeded field, as simulate() races it.
+// make() returns fresh entries each call.
+export function heatSetup(
   course,
   {
     seed,
@@ -163,8 +165,9 @@ export function simulate(
   },
 ) {
   if (!POLICIES.includes(policy)) throw new Error(`unknown policy ${policy}; expected one of ${POLICIES}`)
-  if (difficulty && policy !== 'v2') throw new Error('a difficulty needs policy v2')
-  const cast = CAST_POLICIES[policy]
+  if (difficulty && policy !== 'v2' && policy !== 'mind')
+    throw new Error('a difficulty needs policy v2 or mind')
+  const cast = CAST_POLICIES[policy] ?? MINDED[policy]
   const baked = cast && linesFor(course)
   if (cast && !baked) throw new Error(`${course.id} has no baked lines for the ${policy} policy`)
   // A cast field races as a Quick Run heat does, with its lanes and miss holds.
@@ -177,11 +180,20 @@ export function simulate(
     start = event.start
     if (event.solo) riders = 1
   }
+  // A minded field's brains by rider id, for simulateMinds: the director's wrapper hides drive.brain.
   const make = () => {
     const field = difficulty ? { cast: difficultyCast(difficulty, castList) } : {}
+    const brains = new Map()
+    const drive = (p) => {
+      const d = cast(p, baked)
+      if (d.brain) brains.set(p.id, d.brain)
+      return d
+    }
     const entries = cast
-      ? castEntries(course, riders, seed, { ...field, drive: (p) => cast(p, baked) })
+      ? castEntries(course, riders, seed, { ...field, drive })
       : fieldFor(course.run, seed, riders)
+    // The scripted player replaces rider r1, mind and all.
+    if (level) brains.delete(entries[0].id)
     if (level)
       Object.assign(entries[0], {
         id: 'you',
@@ -191,21 +203,22 @@ export function simulate(
         lane: undefined,
         drive: player(level),
       })
-    return difficulty ? directed(entries, director({ player: 'you' })) : entries
+    const made = difficulty ? directed(entries, director({ player: 'you' })) : entries
+    return Object.assign(made, { brains })
   }
-  const entries = make()
-  const watch = qualityObserver()
   const begin = startFor(start, course, make, { seed, rules, pursuit, ...options })
-  const { heat, updates } = runHeat(course, entries, {
-    seed,
-    rules,
-    start: begin,
-    each: watch.each,
-    ...options,
-  })
-  const quality = watch.result(heat)
+  return { make, options, start: begin, startType: start, lines: baked }
+}
+
+// A raced heat as a heats-file record with its race-quality measures.
+export function heatRecord(
+  course,
+  heat,
+  quality,
+  { seed, rules = '1', start, level = null, policy = 'baseline', difficulty = null, format = null },
+) {
   const place = new Map(heat.standings().map((r, i) => [r.id, i + 1]))
-  const record = {
+  return {
     course: course.id,
     run: course.run,
     km: Number(course.km),
@@ -231,9 +244,32 @@ export function simulate(
       // The tow summed over time (#146), under rules with a slipstream: seconds at full tow.
       towSeconds,
       ...Object.fromEntries(riderStats.map((f) => [f, r[f]])),
+      // Under the graded range (#311): per range, whether the rider boosted inside its last
+      // 100 m, its arrival pulse and its hits.
+      ...(r.rangeLog && { ranges: r.rangeLog.map((x) => ({ ...x })) }),
     })),
     events: heat.events,
     splits: heat.splits,
   }
+}
+
+// Runs one heat of the seeded field and returns it as a heats-file record with its race-quality
+// measures. level puts a scripted player (scripts/relate/players.mjs) in place of rider r1.
+// difficulty (policy v2 only, #153) races that difficulty's riders from the cast under the heat
+// director. format: an event format of #193 (src/formats.js), which sets the start, the win rule
+// and the miss rule in place of start; a Time Challenge races one rider. Without it the heat is a
+// Race. Policy 'mind' races here as policy v2: simulateMinds in ./minds-runner.mjs gives it minds.
+export function simulate(course, settings) {
+  const { seed, rules = '1', format = null } = settings
+  const setup = heatSetup(course, settings)
+  const watch = qualityObserver()
+  const { heat, updates } = runHeat(course, setup.make(), {
+    seed,
+    rules,
+    start: setup.start,
+    each: watch.each,
+    ...setup.options,
+  })
+  const record = heatRecord(course, heat, watch.result(heat), { ...settings, start: setup.startType, format })
   return { heat, updates, record }
 }

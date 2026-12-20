@@ -12,6 +12,7 @@ import {
   padNames,
   readControls,
   writeControls,
+  handlingFor,
 } from './controls.js'
 import { moves, stompWindow } from './freestyle.js'
 import { profiles } from './graphics.js'
@@ -43,7 +44,15 @@ export function preferences() {
     /* Private browsing can disable storage. */
   }
   // v2 holds these and the #189 settings; a v1 record is migrated and left in place.
-  const p = readControls(store, { ...defaults, quality: mobile() && !tablet() ? 1 : 2, adaptive: mobile() })
+  // One-press tricks are the default on touch (#156); keyboard and pad players hold grabs.
+  const touch = mobile()
+  const p = readControls(store, {
+    ...defaults,
+    quality: touch && !tablet() ? 1 : 2,
+    adaptive: touch,
+    handling: handlingFor(touch),
+    trickAssist: touch,
+  })
   for (const key of ['jumpX', 'jumpY', 'steerX', 'steerY']) p[key] = Math.max(0, Math.min(1, p[key]))
   if (![0, 1, 2].includes(p.quality)) p.quality = 1
   if (![0.88, 1, 1.16].includes(p.size)) p.size = 1
@@ -112,6 +121,8 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     'field',
     'format',
     'trickAssist',
+    'autoZero',
+    'rangeHelp',
     'toggleTuck',
     'toggleBrake',
     'toggleBoost',
@@ -123,6 +134,9 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     'captionSize',
     'captionBackground',
     'voice',
+    'handling',
+    'minimap',
+    'mapUp',
   ]
   for (const key of plain) {
     const el = $(key)
@@ -151,6 +165,8 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     $('scopeEnabled').disabled = options.aim === 'tap'
     $('calibrate').hidden = !options.tilt
     $('hold').classList.toggle('lefty', options.swap)
+    // The graded range's touch column follows the jump group (#320).
+    $('sightClicks').classList.toggle('lefty', options.swap)
     const p = profiles[options.quality]
     $('budget').textContent =
       (graphics.fpsCap ? graphics.fpsCap + ' FPS target' : 'Display rate') +
@@ -203,6 +219,9 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     preview.append(clone)
   }
   function layout() {
+    // The graded range's touch column follows the jump group (#320).
+    $('range').style.setProperty('--grip-x', String(options.jumpX))
+    $('range').style.setProperty('--grip-y', String(options.jumpY))
     for (const el of grips) {
       el.classList.toggle('swapped', options.swap)
       el.style.setProperty('--scale', options.size)
@@ -400,9 +419,10 @@ function bindingsSetup(options, save) {
             const label = a.label + ', ' + (i ? 'second key' : 'key') + ': ' + (code ? keyName(code) : 'none')
             return `<td><button data-id="${a.id}" data-slot="${i}" aria-label="${label}">${text}</button></td>`
           }
+          // The range's own actions sit on fixed pad buttons (#320).
           const button =
             a.button == null
-              ? '<td>Stick</td>'
+              ? `<td>${a.fixed ?? 'Stick'}</td>`
               : `<td><button data-id="${a.id}" data-pad aria-label="${a.label}, controller: ${padNames[pad[a.id]] ?? 'none'}">${padNames[pad[a.id]] ?? '—'}</button></td>`
           return `<tr><th scope="row">${a.label}</th>${slot(0)}${slot(1)}${button}</tr>`
         })

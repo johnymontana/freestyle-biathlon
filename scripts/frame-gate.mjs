@@ -1,8 +1,11 @@
 // The frame-time gate (#174): compares bench reports with scripts/frame-baseline.json.
 // Draw counts are deterministic for a fixed viewport, so they get a tight margin. CPU phases
-// that do not depend on the GPU are divided by the page's calibration unit, as in
-// scripts/perf.mjs, and fail only well past their baseline. Render time is reported only:
-// software WebGL says nothing about a real GPU (#175 measures those).
+// come from the page's CPU pass (src/frame-trial.js): the same seeded heat run again without
+// drawing, in rounds that alternate with the calibration workload, keeping the fastest round
+// of each. The gate holds each phase's ratio to the calibration unit to its baseline. A slow
+// or busy runner slows both, and contention only adds time, so the fastest rounds still
+// agree; the phases' means in drawn frames swing with software WebGL and are reported only.
+// Render time is reported only: software WebGL says nothing about a real GPU (#175).
 
 // Counts may grow this much before the gate fails.
 export const COUNT_MARGIN = 0.1
@@ -10,22 +13,37 @@ export const COUNT_MARGIN = 0.1
 export const CALL_MARGIN = 40
 export const gatedCounts = ['calls', 'triangles', 'programs', 'textures']
 export const gatedPhases = ['simulate', 'minds', 'pose']
-// A phase fails above this many times its baseline ratio, plus one browser timer tick.
-export const PHASE_LIMIT = 3
-export const TICK = 0.1
+// A phase fails above this many times its baseline ratio.
+export const PHASE_LIMIT = 1.5
 
 export const key = (r) => `${r.course} · ${r.rivals} rivals`
 
-// The baseline entry for each report: median counts and each phase's mean over the unit.
-export function baselineFrom(reports) {
+// How to move the baseline, CPU ratios included: from the runner's own reports.
+export const REMEDY =
+  'download the frame-reports artifact from the CI run (gh run download <run id> -n frame-reports), run node scripts/bench.mjs --gate --update --from frame-reports.json and say why in the pull request'
+
+// Reports a baseline may come from: the gate's own run, on an isolated page.
+export function checkGateReports(reports) {
+  for (const r of reports)
+    if (!r.cpu?.isolated || r.rate !== 1 || r.canvas !== '640×360' || !/swiftshader/i.test(r.gpu ?? ''))
+      throw new Error(`"${key(r)}" is not a report from node scripts/bench.mjs --gate`)
+}
+
+// Ratios are a few ten-thousandths: keep four significant figures.
+const ratio = (ms, unit) => Number((ms / unit).toPrecision(4))
+
+// The baseline entry for each report: median counts and each phase's ratio to the unit.
+// keep: a baseline whose CPU ratios stay, as a run on another machine should not replace the
+// runner's (CONTRIBUTING.md); a run it has none for takes this report's.
+export function baselineFrom(reports, keep = {}) {
   return Object.fromEntries(
     reports.map((r) => [
       key(r),
       {
         counts: Object.fromEntries(gatedCounts.map((name) => [name, r.counts.median[name]])),
-        phases: Object.fromEntries(
-          gatedPhases.map((name) => [name, Number((r.phases[name].mean / r.unit).toFixed(5))]),
-        ),
+        cpu:
+          keep[key(r)]?.cpu ??
+          Object.fromEntries(gatedPhases.map((name) => [name, ratio(r.cpu.phases[name], r.cpu.unit)])),
       },
     ]),
   )
@@ -36,8 +54,9 @@ export function compare(reports, baseline) {
   const rows = []
   for (const r of reports) {
     const base = baseline[key(r)]
-    if (!base)
-      throw new Error(`No frame baseline for "${key(r)}": run node scripts/bench.mjs --gate --update`)
+    if (!base?.cpu) throw new Error(`No frame baseline for "${key(r)}": ${REMEDY}`)
+    // Without isolation the page's clock steps by 0.1 ms, coarser than a rider's policy call.
+    if (!r.cpu?.isolated) throw new Error(`The bench page for "${key(r)}" was not cross-origin isolated`)
     for (const name of gatedCounts) {
       const was = base.counts[name]
       const grow = name === 'calls' ? Math.min(was * COUNT_MARGIN, CALL_MARGIN) : was * COUNT_MARGIN
@@ -51,16 +70,17 @@ export function compare(reports, baseline) {
         ok: now <= was + grow,
       })
     }
+    // Shown in milliseconds a frame at this page's unit.
     for (const name of gatedPhases) {
-      const limit = PHASE_LIMIT * base.phases[name] * r.unit + TICK
-      const now = r.phases[name].mean
+      const was = base.cpu[name] * r.cpu.unit
+      const now = r.cpu.phases[name]
       rows.push({
         key: key(r),
         measure: name + ' ms',
-        was: base.phases[name] * r.unit,
+        was,
         now,
-        limit,
-        ok: now <= limit,
+        limit: PHASE_LIMIT * was,
+        ok: now <= PHASE_LIMIT * was,
       })
     }
     rows.push({
@@ -75,7 +95,7 @@ export function compare(reports, baseline) {
   return rows
 }
 
-const show = (x) => (x === null ? '–' : Number.isInteger(x) ? String(x) : x.toFixed(3))
+const show = (x) => (x === null ? '–' : Number.isInteger(x) ? String(x) : x.toPrecision(3))
 export function gateTable(rows) {
   return [
     '| Run | Measure | Baseline | Now | Limit | |',

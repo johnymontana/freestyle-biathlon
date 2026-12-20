@@ -78,6 +78,10 @@ export function results(heat) {
     finished: r.finishedAt != null,
     time: heat.netTime(r),
     held: r.race.penalties,
+    // Wipeouts (#264), under rules with falls only.
+    falls: r.race.ruleset.falls ? r.race.falls : null,
+    // In the Individual misses add time instead of holding (#317).
+    ...(r.race.timed && { timed: true }),
     score: r.race.score,
     // On the clock for a mass or pursuit start, where the line decides; on net times for an
     // interval start, where riders race the clock.
@@ -98,12 +102,15 @@ export function results(heat) {
 const escape = (text) => String(text).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';')
 
 // The finishing table as HTML, from results(). time formats a race time; settled says the rest
-// of the field has finished or run out of time, so an unfinished rider is a DNF.
+// of the field has finished or run out of time, so an unfinished rider is a DNF. A falls column
+// shows when the rows count falls (#264).
 export function standingsTable(rows, settled, time) {
+  const falls = rows.some((r) => r.falls != null)
   const body = rows
     .map((r) => {
       const run = r.finished
-        ? time(r.time) + (r.held ? ' <small>+' + r.held.toFixed(1) + ' s hold</small>' : '')
+        ? time(r.time) +
+          (r.held ? ' <small>+' + r.held.toFixed(1) + (r.timed ? ' s penalty' : ' s hold') + '</small>' : '')
         : settled
           ? 'DNF'
           : 'Racing'
@@ -128,6 +135,7 @@ export function standingsTable(rows, settled, time) {
         escape(r.name) +
         '</td><td>' +
         run +
+        (falls ? '</td><td>' + (r.falls ?? '') : '') +
         '</td><td>' +
         r.score.toLocaleString('en-US') +
         '</td><td>' +
@@ -137,7 +145,9 @@ export function standingsTable(rows, settled, time) {
     })
     .join('')
   return (
-    '<table><thead><tr><th>#</th><th>Rider</th><th>Race time</th><th>Score</th><th>Gap</th></tr></thead><tbody>' +
+    '<table><thead><tr><th>#</th><th>Rider</th><th>Race time</th>' +
+    (falls ? '<th>Falls</th>' : '') +
+    '<th>Score</th><th>Gap</th></tr></thead><tbody>' +
     body +
     '</tbody></table>'
   )

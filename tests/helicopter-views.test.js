@@ -15,7 +15,7 @@ const vite = await createServer({
   server: { middlewareMode: true, ws: false, watch: null },
   optimizeDeps: { noDiscovery: true },
 })
-const { helicopterViews } = await vite.ssrLoadModule('/src/helicopter-views.js')
+const { helicopterViews, PANEL } = await vite.ssrLoadModule('/src/helicopter-views.js')
 const { compass } = await vite.ssrLoadModule('/src/compass.js')
 await vite.close()
 
@@ -67,7 +67,8 @@ async function fixture(t, pose = parked, surface = ground) {
     arc() {},
     clip() {},
   }
-  globalThis.document = { createElement: () => ({ getContext: () => context }) }
+  const pen = new Proxy(context, { get: (o, k) => o[k] ?? (() => {}) })
+  globalThis.document = { createElement: () => ({ getContext: () => pen }) }
   t.after(() => delete globalThis.document)
   const views = helicopterViews(scene, model, surface)
   translations.length = 0
@@ -140,22 +141,31 @@ test('cockpit attitude, compass, ground speed and vertical readings use the supp
   for (const key of ['pitch', 'bank', 'heading', 'speed', 'vy', 'height', 'altitude'])
     assert.equal(panel[key], flight[key])
   assert.equal(panel.bearing, bearing)
-  assert.deepEqual(rotations, [-flight.bank])
+  // The ball turns last; before it the compass arc's bearing bug and track mark (#293),
+  // each a turn from the nose clamped to the arc's ends and scaled round it.
+  assert.equal(rotations.at(-1), -flight.bank)
   assert.deepEqual(translations.at(-1), [0, flight.pitch * 300])
-  assert.deepEqual(labels, [
-    'HEADING',
-    '270°',
+  const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
+  const clampArc = (a) => Math.max(-PANEL.arc.span, Math.min(PANEL.arc.span, a)) * PANEL.arc.scale
+  assert.deepEqual(rotations.slice(0, -1), [
+    clampArc(turn(flight.heading, bearing)),
+    clampArc(turn(flight.heading, flight.track)),
+  ])
+  assert.deepEqual(labels.slice(0, 10), [
+    'DESTINATION',
+    '—',
     'GROUND',
     '5.0 m/s',
     'VERTICAL',
     '-1.2 m/s',
-    'BEARING',
-    '060°',
     'HEIGHT',
     '6.3 m',
     'ALTITUDE',
     Math.round(flight.altitude) + ' m',
   ])
+  // The heading box tops the compass arc; scale labels are tens of degrees or N, E, S and W.
+  assert.equal(labels.at(-1), '270°')
+  for (const l of labels.slice(10, -1)) assert.match(l, /^([NESW]|\d{1,2})$/)
   assert.equal(compass(-0.0001, 3), '000°')
 })
 

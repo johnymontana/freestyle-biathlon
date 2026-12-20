@@ -17,6 +17,8 @@ headwear_style: "beanie"
 pack: "vest"
 signature: "grab"
 voice: "Quiet and precise; counts under her breath."
+stance: "neutral"
+stance_reason: "Notices you when you clean the range, and not before."
 skill: 0.75
 risk: 0.35
 aggression: 0.4
@@ -56,7 +58,7 @@ Silhouette: standard build, beanie, vest pack.
 
 ## Riding
 
-Role: sharpshooter. Signature trick: grab.
+Role: sharpshooter. Signature trick: grab. Toward the player: neutral. Notices you when you clean the range, and not before.
 
 ## Voice
 

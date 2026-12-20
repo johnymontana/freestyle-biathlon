@@ -1,8 +1,11 @@
 import { clamp, mix } from './terrain.js'
-import { moves } from './freestyle.js'
-import { pack, readActors, capture, restore, between } from './replay/frames.js'
+import { allMoves as moves } from './economy.js'
+import { pack, readActors, capture, restore, between, liveMove } from './replay/frames.js'
 import {
   dropRange,
+  gradedTape,
+  heldFor,
+  markClock,
   markRange,
   rangeClocks,
   rangeMarks,
@@ -44,6 +47,10 @@ export class ReplayTape {
     this.nextBumps = 0
     this.seed = heat?.seed ?? null
     this.riders = heat ? heat.riders.map((r) => r.id) : []
+    // The intents rider minds take up (#59, #201), each with the heat tick it took effect on: the
+    // heat's own list, so intents logged after the tape starts are on it. Playback never reads a
+    // mind; src/relate/minds.js tapedMinds re-races a heat from these with Relate absent.
+    this.intents = heat ? (heat.intents ??= []) : []
     this.names = heat ? heat.riders.map((r) => r.name) : []
     // Recording only, not written to a file: the heat's event log and its clock at the first
     // frame, so the replay camera can cut to riders on heat events (#187).
@@ -82,7 +89,7 @@ export class ReplayTape {
       prev?.line !== r.line ||
       prev?.ramp !== r.ramp ||
       !!prev?.air !== !!r.air ||
-      prev?.air?.rot.at(-1) !== move ||
+      liveMove(prev?.air?.rot.at(-1)) !== move ||
       prev?.fired !== r.fired ||
       !!prev?.down !== !!r.down
     if (!force && !cut && t < this.nextSample) return this.markHeat(r.phase === 'done')
@@ -176,7 +183,7 @@ export class ReplayTape {
     if (prev.phase !== 'ski') add('start', 'Leg ' + (r.next + 1), 0, 6)
     if (r.down && !prev.down) add('fall', 'Wipeout', FALL_LEAD, FALL_TAIL)
     if (r.air) {
-      if (move && prev.air?.rot.at(-1) !== move) {
+      if (move && liveMove(prev.air?.rot.at(-1)) !== move) {
         // A heat moment (a pass, which names a rider) may have come in since the takeoff.
         const i = this.moments.findLastIndex((m) => !m.rider)
         if (this.moments[i]?.type === 'jump' && at - this.moments[i].at < 0.45) this.moments.splice(i, 1)
@@ -227,6 +234,13 @@ export class ReplayTape {
       seconds: mix(a.seconds, b.seconds, weather),
       mode: a.mode,
       drift: mix(a.drift, b.drift, weather),
+    }
+    // The penalty loop (#317), under the graded range only: the penalty from the clock the range
+    // was left on, the first leaving frame's or, without clocks on the frames, the mark's.
+    if (pose.phase === 'leaving' && gradedTape(this)) {
+      let k = lo
+      while ('clock' in a && k > 0 && frames[k - 1].phase === 'leaving') k--
+      state.penalty = heldFor('clock' in a ? frames[k].clock : markClock(this.ranges, t), pose.next)
     }
     // One state per rival, in rider order, from its own rows; never from the live race.
     if (this.rivals.length) state.rivals = this.rivals.map((track) => this.sampleRival(track, t))

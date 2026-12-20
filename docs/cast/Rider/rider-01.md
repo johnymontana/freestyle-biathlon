@@ -17,6 +17,8 @@ headwear_style: "helmet"
 pack: "vest"
 signature: "cork"
 voice: "Low, dry and unhurried. Says little and means all of it."
+stance: "wary"
+stance_reason: "Reads a newcomer's line once before she decides whether it is worth racing."
 skill: 0.95
 risk: 0.55
 aggression: 0.65
@@ -57,7 +59,7 @@ Silhouette: lean build, helmet, vest pack.
 
 ## Riding
 
-Role: expert. Signature trick: cork.
+Role: expert. Signature trick: cork. Toward the player: wary. Reads a newcomer's line once before she decides whether it is worth racing.
 
 ## Voice
 

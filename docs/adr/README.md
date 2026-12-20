@@ -47,12 +47,17 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0037](ADR/0037.md) | Simulation | Make the racing line count: bends and groomed snow |
 | [0038](ADR/0038.md) | Simulation | Type the forest forks as shortcut, air and safe branches |
 | [0039](ADR/0039.md) | Simulation | Hold riders before their race step and award shared crystals in the heat |
+| [0040](ADR/0040.md) | Simulation | Trick and boost economy v2: holds, chains and the Rush tier |
 | [0041](ADR/0041.md) | Simulation | Run the circuit as three-heat events keyed by course id in the profile |
 | [0042](ADR/0042.md) | Simulation | Run each event format as a named heat configuration, with a stored best ghost |
 | [0043](ADR/0043.md) | Simulation | Save a heat as a capture file and load it into the heat event graph |
 | [0044](ADR/0044.md) | Simulation | Scale the player win-rate bands with the field size |
+| [0045](ADR/0045.md) | Simulation | Compute the simulation and course building with portable maths |
 | [0047](ADR/0047.md) | Distribution | Keep rivalry history in one durable career store owned by a worker |
 | [0048](ADR/0048.md) | Map | Draw every 2D map as a light winter relief from one style module |
+| [0049](ADR/0049.md) | Simulation | Freeze flight rules 1 and grade the tour's flying by landing site |
+| [0050](ADR/0050.md) | Simulation | Model biathlon shooting in target units behind a range rules flag, graded by course |
+| [0051](ADR/0051.md) | Simulation | Let rider minds name a tactic through a fixed intent contract, one turn a frame |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). A record stays a proposal until a maintainer reviews it. Use current source and tests to establish behavior.
 
@@ -107,15 +112,15 @@ relate query --database docs/adr --snapshot-format markdown --read-only --mode j
 ```markdown
 ---
 type: ADR
-name: "NNNN"
-title: "Short decision title"
+name: 'NNNN'
+title: 'Short decision title'
 status: proposed
 area: terrain
 availability: planned
 governs:
   - src/terrain.js
 DEPENDS_ON:
-  - "[[ADR/0002]]"
+  - '[[ADR/0002]]'
 ---
 
 # ADR NNNN — Short decision title

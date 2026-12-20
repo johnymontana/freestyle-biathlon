@@ -11,75 +11,13 @@ import { openCareer } from '../src/relate/career.js'
 import { PLAYER, heatRecord, pickMoments, recordHeat, writeHeat } from '../src/relate/career-write.js'
 import * as career from '../src/relate/statements/career.js'
 import { statement } from '../src/relate/statements/index.js'
-import { device, engine, spawner } from './career-fixtures.js'
+import { COURSES, POOL, device, engine, random, spawner, syntheticHeat } from './career-fixtures.js'
+import { careerSlot } from '../src/relate/career-slot.js'
+import { Profile } from '../src/profile.js'
 import { read } from './count.js'
 import { grid } from './grid.js'
 
 const { MOMENTS, migrations } = career
-
-// A seeded random source, so every run writes the same heats.
-function random(seed) {
-  let s = seed >>> 0
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0
-    let t = Math.imul(s ^ (s >>> 15), 1 | s)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-const POOL = [PLAYER, ...Array.from({ length: 11 }, (_, i) => `rider-${String(i + 1).padStart(2, '0')}`)]
-const COURSES = [
-  [1, 'logan-pass'],
-  [5, 'hidden-lake'],
-  [13, 'rising-wolf'],
-]
-const KINDS = ['overtake', 'fall', 'lock', 'trick']
-
-// A synthetic heat record: eight riders from the pool in a random order, MOMENTS moments, and a
-// tour stop every third heat. Shaped as heatRecord() shapes one.
-function syntheticHeat(i, next) {
-  const field = [...POOL].sort(() => next() - 0.5).slice(0, 8)
-  const [runNo, course] = COURSES[Math.floor(next() * COURSES.length)]
-  const pick = () => field[Math.floor(next() * field.length)]
-  return {
-    run: runNo,
-    course,
-    seed: i,
-    at: 1_700_000_000_000 + i * 120_000,
-    site: i % 3 === 0 ? 'hidden-lake' : null,
-    riders: field.map((id) => ({
-      id,
-      name: id === PLAYER ? 'You' : id,
-      kind: id === PLAYER ? 'player' : 'ai',
-    })),
-    order: field.map((id, k) => ({ id, pos: k + 1, time: 90 + k * 1.5, score: 1000 - k * 50 })),
-    moments: Array.from({ length: MOMENTS }, (_, k) => {
-      const kind = KINDS[k % KINDS.length]
-      return {
-        kind,
-        t: k * 3,
-        d: k * 40,
-        by: pick(),
-        passed: kind === 'overtake' ? pick() : null,
-        cause: kind === 'fall' ? 'balance' : null,
-        other: null,
-      }
-    }),
-    traits: field
-      .filter((id) => id !== PLAYER)
-      .map((id) => ({
-        id,
-        skill: next(),
-        risk: 0.5,
-        aggression: 0.5,
-        accuracy: 0.5,
-        flair: 0.5,
-        mistake: 0.3,
-        form: 0.5,
-      })),
-  }
-}
 
 // The same history kept in JavaScript.
 function tally(records) {
@@ -129,6 +67,41 @@ const time = async (fn) => {
 }
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]
 const factor = Number(process.env.RELATE_BUDGET_FACTOR ?? 6)
+
+test('the slot writes a finished heat from its capture, with its tour stop (#71)', async () => {
+  const { heat } = simulate(makeCourse(grid, 'rising-wolf'), {
+    seed: 4,
+    riders: 8,
+    policy: 'rival',
+    rules: '2',
+  })
+  heat.player = heat.riders[0]
+  const d = device()
+  const slot = careerSlot(
+    async () => ({
+      ...(await import('../src/relate/career.js')),
+      openCareer: (o) => openCareer({ ...o, ...spawner(d) }),
+    }),
+    { profile: new Profile({ storage: null, courses: [], siteIds: [] }), storage: null },
+  )
+  await slot.afterHeat()
+  assert.equal(await slot.recordHeat(captureHeat(heat), { site: 'hidden-lake' }), 1)
+  const career = await slot.open()
+  const [counts] = await career.call('career.counts')
+  assert.deepEqual([counts.heats, counts.riders], [1, 8])
+  assert.deepEqual(
+    (await career.call('career.lastFive', { id: PLAYER })).map(({ n, course }) => [n, course]),
+    [[1, 'rising-wolf']],
+  )
+  const stops = dump(d.handle).nodes.filter((n) => n.label === 'Stop')
+  assert.deepEqual(
+    stops.map((n) => n.props.site),
+    ['hidden-lake'],
+  )
+  career.close()
+  // A closed career writes nothing and the call still resolves.
+  assert.equal(await slot.recordHeat(captureHeat(heat)), null)
+})
 
 test('a finished heat becomes a small record of results and highlights', () => {
   const { heat } = simulate(makeCourse(grid, 'rising-wolf'), {

@@ -281,7 +281,9 @@ export function riderEffects(scene) {
     } else if (e.prev < 0 && was >= 0 && trail === rivalTrail) collapse(trail, slot)
     const overwrite = rider.player
     const landing = race.impact
-    const burst = landing ? clamp(landing.speed / 17, 0.34, 1.2) : 0
+    // A stomped landing throws more snow, a sketchy one a little more than clean (#160).
+    const graded = landing?.grade === 'stomp' ? 1.35 : landing?.grade === 'sketchy' ? 1.15 : 1
+    const burst = landing ? clamp(landing.speed / 17, 0.34, 1.2) * graded : 0
     const braking = race.braking ?? 0
     const speed = race.speed ?? 0
     const power = clamp(speed / 22, 0, 1.5)

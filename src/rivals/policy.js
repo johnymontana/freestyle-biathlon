@@ -1,8 +1,11 @@
 import { stompWindow, moves } from '../freestyle.js'
+import { allMoves, decayFor } from '../economy.js'
+import { SWAY, strain } from '../exertion.js'
 import { clamp } from '../terrain.js'
 import { shoveKeys } from '../race.js'
 import { follower, lookahead, takesFork } from './follow.js'
 import { viewOf, choose, tactics } from './tactics.js'
+import { exp, hypot, square } from '../portable-math.js'
 
 const [spin, flip, cork] = [moves.spin.key, moves.flip.key, moves.cork.key]
 
@@ -24,7 +27,7 @@ export function baseline(persona) {
         const spread = 0.08 + (1 - p.accuracy) * 0.5
         const dx = (rnd() + rnd() - 1) * spread
         const dy = (rnd() + rnd() - 1) * spread
-        if (Math.hypot(dx, dy) > 0.45) r.shoot(-1)
+        if (hypot(dx, dy) > 0.45) r.shoot(-1)
         else r.shoot(r.targets.indexOf(false), dx, dy)
       }
       return
@@ -78,14 +81,16 @@ const LANE_SPREAD = 1.6
 // with spread 0.08 + (1 - accuracy) * 0.5. A miss spends a round, as for a player.
 export function rangeShot(rider, accuracy) {
   const race = rider.race
+  // Under rules 4 a rider who skied in hard shoots wider (#161).
+  const effort = race.ruleset.exertion ? 1 + SWAY.rival * strain(race.exertion) : 1
   const rnd = rider.random
   rider.nextShot ??= 0
   if (race.cooldown > 0 || race.elapsed < rider.nextShot) return
   rider.nextShot = race.elapsed + 0.3 + (1 - accuracy) * 0.5
-  const spread = (0.08 + (1 - accuracy) * 0.5) * SCATTER
+  const spread = (0.08 + (1 - accuracy) * 0.5) * SCATTER * effort
   const dx = normal(rnd) * spread
   const dy = normal(rnd) * spread
-  if (Math.hypot(dx, dy) > 0.45) race.shoot(-1)
+  if (hypot(dx, dy) > 0.45) race.shoot(-1)
   else race.shoot(race.targets.indexOf(false), dx, dy)
 }
 
@@ -100,8 +105,13 @@ export const thinkerAt = (heat) => heat.ticks % heat.riders.length
 // It reads only the rider's own Race, the baked data and the heat clock, and draws only
 // from rider.random. With tactical set (policy v2, #152) it also reads where the other riders
 // are, and a tactic from ./tactics.js changes its line and inputs at each decision; without it
-// the policy draws and decides exactly as before.
-export function rival(persona, lines, { tactical = false } = {}) {
+// the policy draws and decides exactly as before. With mind set (the minded policy, #59 and
+// #201) a rider's mind may name the tactic in place of the v2 rule: mind.due(rider, heat) is
+// asked every tick and says whether a new intent takes effect on it, mind.inputs(rider, view,
+// heat) gives { name, inputs } from the live intent or null, and mind.lane(rider, heat) an offset
+// to ride when the tactic sets no aim, or null. Every draw stays as v2 makes it, so a mind that
+// never answers leaves the rider racing exactly as policy v2.
+export function rival(persona, lines, { tactical = false, mind = null } = {}) {
   const p = persona
   const interval = 1 / (2 + 3 * p.skill) // seconds between decisions
   const reaction = 0.15 + (1 - p.skill) * 0.35
@@ -129,7 +139,9 @@ export function rival(persona, lines, { tactical = false } = {}) {
   // A rider followed only while it is on the same snow: not once it forks, stops at a range,
   // finishes or goes down.
   function aimOf(race) {
-    const aim = tactic?.aim
+    // A mind's lane steers when the tactic sets no aim (#59).
+    const lane = mind && !tactic?.aim ? mind.lane(heat.riders[index], heat) : null
+    const aim = tactic?.aim ?? (lane === null ? null : { at: lane })
     if (!aim || race.line) return null
     if ('at' in aim) return aim.at
     const o = heat.riders[aim.follow].race
@@ -141,9 +153,9 @@ export function rival(persona, lines, { tactical = false } = {}) {
   function chooseLeg(rider, race) {
     const rnd = rider.random
     const weights = [
-      ['safe', (1 - p.risk) ** 2],
-      ['fast', p.risk ** 2 + 0.2],
-      ['show', p.flair ** 2],
+      ['safe', square(1 - p.risk)],
+      ['fast', p.risk * p.risk + 0.2],
+      ['show', p.flair * p.flair],
     ]
     let draw = rnd() * weights.reduce((sum, [, w]) => sum + w, 0)
     const [profile] = weights.find(([, w]) => (draw -= w) <= 0) ?? weights[0]
@@ -168,7 +180,7 @@ export function rival(persona, lines, { tactical = false } = {}) {
   function think(rider, race) {
     const rnd = rider.random
     // Ornstein-Uhlenbeck step over the time since the last decision.
-    const keep = Math.exp(-Math.min(race.elapsed - lastThink, 10) / DRIFT)
+    const keep = exp(-Math.min(race.elapsed - lastThink, 10) / DRIFT)
     noise = noise * keep + sigma * Math.sqrt(1 - keep * keep) * normal(rnd)
     lastThink = race.elapsed
     rider.thoughts = (rider.thoughts ?? 0) + 1
@@ -200,7 +212,12 @@ export function rival(persona, lines, { tactical = false } = {}) {
   function decide(rider, race) {
     const view = viewOf(rider, heat)
     const name = choose(view, p, rider.random())
-    tactic = tactics[name](view)
+    adopt(rider, mind?.inputs(rider, view, heat) ?? { name, inputs: tactics[name](view) })
+  }
+
+  // Takes up a tactic's inputs in place of the line and the tuck, boost and brake just chosen.
+  function adopt(rider, { name, inputs }) {
+    tactic = inputs
     rider.tactic = name
     if ('tuck' in tactic) tuck = tactic.tuck
     if ('boost' in tactic) boost = tactic.boost
@@ -221,9 +238,14 @@ export function rival(persona, lines, { tactical = false } = {}) {
       )
       // The best-scoring sequence that leaves the rider a safe margin, with flair choosing
       // how much of it to commit to: a cautious rider often throws nothing.
+      // Under repeat decay (#157) a sequence is worth what its moves still pay in this run.
+      const worth = (f) =>
+        race.ruleset.chain
+          ? f.moves.reduce((s, m) => s + allMoves[m].score * decayFor(race.counts.get(m) ?? 0), 0)
+          : f.score
       const best = (j.fits[bucket] ?? [])
         .filter((f) => f.margin > (1 - p.skill) * 0.4)
-        .toSorted((x, y) => y.score - x.score || y.margin - x.margin)
+        .toSorted((x, y) => worth(y) - worth(x) || y.margin - x.margin)
       const pick = best[Math.min(best.length - 1, Math.floor(rnd() * (1 - p.flair) * best.length))]
       const count = clamp(Math.floor(p.flair * 3.2 + rnd() * 0.8), 0, 3)
       // Sending it, the rider throws the best sequence that fits, whole.
@@ -231,6 +253,14 @@ export function rival(persona, lines, { tactical = false } = {}) {
       if (sent) moves = sent.moves
       else if (pick) moves = pick.moves.slice(0, count)
     }
+    // In a Rush window (#158) a rider with flair may go for its next signature trick instead.
+    const signature = race.nextSignature?.()
+    if (
+      signature &&
+      rnd() < p.flair * p.flair &&
+      allMoves[signature].duration + (1 - p.skill) * 0.4 < a.duration
+    )
+      moves = [signature]
     const hit = rnd() < 0.2 + 0.8 * p.skill
     const press = hit ? stompWindow * (0.2 + 0.7 * rnd()) : stompWindow + 0.05 + 0.3 * rnd()
     plan = { air: a, moves, press }
@@ -242,6 +272,8 @@ export function rival(persona, lines, { tactical = false } = {}) {
     const k = rider.input.keys
     k.clear()
     const turn = thinkerAt(heat)
+    // A mind's intent takes effect on the tick it falls due, between the policy's own turns.
+    const due = mind?.due(rider, heat) ?? false
     if (race.phase === 'range') {
       rider.input.steer = 0
       rangeShot(rider, p.accuracy)
@@ -253,6 +285,10 @@ export function rival(persona, lines, { tactical = false } = {}) {
       return
     }
     if (turn === index && race.elapsed - lastThink >= interval) think(rider, race)
+    else if (due) {
+      const own = mind.inputs(rider, viewOf(rider, heat), heat)
+      if (own) adopt(rider, own)
+    }
     rider.input.steer = steer(race, dt)
     if (brake && !race.air) k.add('ArrowDown')
     else if (tuck) k.add('ArrowUp')

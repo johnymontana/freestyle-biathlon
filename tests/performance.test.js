@@ -193,21 +193,25 @@ test('the bench heat steps the same way twice and charges policy time to minds',
   assert.deepEqual(positions(), first)
 })
 
-test('the frame gate fails a change that adds 50 draw calls and holds CPU phases to their baseline', async () => {
-  const { baselineFrom, compare } = await import('../scripts/frame-gate.mjs')
+test('the frame gate fails a change that adds 50 draw calls or slows a CPU phase past its limit', async () => {
+  const { baselineFrom, checkGateReports, compare, PHASE_LIMIT } = await import('../scripts/frame-gate.mjs')
   const phase = (mean) => ({ median: mean, p95: mean, mean })
-  const report = (calls, simulate = 0.1, unit = 50) => ({
+  // cpu holds the page's CPU rounds: the fastest calibration and each phase's fastest round.
+  const report = (calls, { pose = 0.04, unit = 60, isolated = true } = {}) => ({
     course: 'logan-pass',
     rivals: 7,
-    unit,
     counts: { median: { calls, triangles: 1_800_000, programs: 40, textures: 140, geometries: 980 } },
     phases: {
-      simulate: phase(simulate),
+      simulate: phase(0.1),
       minds: phase(0.02),
       pose: phase(0.15),
       placement: phase(1),
       render: phase(3),
     },
+    cpu: { rounds: 15, frames: 240, unit, isolated, phases: { simulate: 0.013, minds: 0.004, pose } },
+    rate: 1,
+    canvas: '640×360',
+    gpu: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)',
   })
   for (const calls of [400, 968, 2000]) {
     const baseline = baselineFrom([report(calls)])
@@ -219,10 +223,35 @@ test('the frame gate fails a change that adds 50 draw calls and holds CPU phases
     assert.deepEqual(failed(report(calls + 30)), [])
     assert.deepEqual(failed(report(calls + 50)), ['calls'])
     // A machine twice as slow doubles the unit and the phases with it.
-    assert.deepEqual(failed(report(calls, 0.2, 100)), [])
-    assert.deepEqual(failed(report(calls, 0.5)), ['simulate ms'])
+    assert.deepEqual(failed(report(calls, { pose: 0.08, unit: 120 })), [])
+    // A slower pose solver on the same machine fails once past the limit.
+    assert.deepEqual(failed(report(calls, { pose: 0.04 * PHASE_LIMIT * 0.98 })), [])
+    assert.deepEqual(failed(report(calls, { pose: 0.04 * PHASE_LIMIT * 1.02 })), ['pose ms'])
   }
   assert.throws(() => compare([report(1)], {}), /--gate --update/)
+  // A baseline from before the CPU rounds has no cpu ratios.
+  assert.throws(
+    () => compare([report(1)], { 'logan-pass · 7 rivals': { counts: {}, phases: {} } }),
+    /--gate --update/,
+  )
+  // Without isolation the page's clock is too coarse to time a rider's policy.
+  assert.throws(() => compare([report(1, { isolated: false })], baselineFrom([report(1)])), /isolated/)
+  // A local update takes the counts but keeps the runner's CPU ratios.
+  const runner = baselineFrom([report(400, { pose: 0.08 })])
+  const local = baselineFrom([report(410)], runner)
+  assert.equal(local['logan-pass · 7 rivals'].counts.calls, 410)
+  assert.deepEqual(local['logan-pass · 7 rivals'].cpu, runner['logan-pass · 7 rivals'].cpu)
+  // An entry from before the CPU rounds has no ratios to keep, so the report's are taken.
+  const old = { 'logan-pass · 7 rivals': { counts: {}, phases: { pose: 0.002 } } }
+  assert.deepEqual(
+    baselineFrom([report(410)], old)['logan-pass · 7 rivals'].cpu,
+    baselineFrom([report(410)])['logan-pass · 7 rivals'].cpu,
+  )
+  // --from takes only the gate's own reports.
+  checkGateReports([report(400)])
+  assert.throws(() => checkGateReports([{ ...report(400), rate: 4 }]), /--gate/)
+  assert.throws(() => checkGateReports([{ ...report(400), canvas: '960×540' }]), /--gate/)
+  assert.throws(() => checkGateReports([report(400, { isolated: false })]), /--gate/)
 })
 
 test('each profile caps fully posed rivals at the judged limits from #55', () => {

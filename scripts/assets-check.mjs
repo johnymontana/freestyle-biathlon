@@ -62,7 +62,7 @@ export const GENERATORS = [
     name: 'booth',
     tool: 'voice',
     script: 'scripts/audio/booth.py',
-    outputs: [AUDIO + 'booth.mp3', AUDIO + 'booth.json'],
+    outputs: [AUDIO + 'booth.mp3', AUDIO + 'booth.json', AUDIO + 'calls.mp3', AUDIO + 'calls.json'],
   },
 ]
 

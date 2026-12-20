@@ -1,4 +1,4 @@
-import { lateralOf } from '../race.js'
+import { exitHold, lateralOf, missPenalty, proneExit, rulesetOf } from '../race.js'
 import { clamp } from '../terrain.js'
 import {
   METRES,
@@ -131,9 +131,8 @@ export function markRange(ranges, r, t, wasAt) {
   if (due && Math.abs(due.clock - r.clock) <= 0.01 && Math.abs(due.cooldown - r.cooldown) <= 0.01) return
   ranges.push(t, r.clock, r.cooldown)
 }
-// The range clocks at time t in phase, or null where there is no mark.
-export function rangeClocks(ranges, t, phase) {
-  if (!atRange(phase)) return null
+// The index of the last mark at or before t, or -3.
+function markAt(ranges, t) {
   let lo = 0,
     hi = ranges.length / 3
   while (lo < hi) {
@@ -141,9 +140,22 @@ export function rangeClocks(ranges, t, phase) {
     if (ranges[mid * 3] <= t) lo = mid + 1
     else hi = mid
   }
-  const k = (lo - 1) * 3
+  return (lo - 1) * 3
+}
+// The range clocks at time t in phase, or null where there is no mark.
+export function rangeClocks(ranges, t, phase) {
+  if (!atRange(phase)) return null
+  const k = markAt(ranges, t)
   return k < 0 ? null : clocksAfter(ranges, k, t - ranges[k], phase)
 }
+// The clock at the last mark at or before t: leaving a range, the clock it was left on.
+export const markClock = (ranges, t) => ranges[markAt(ranges, t) + 1] ?? 0
+// Under the graded range, the penalty a rider leaving range next - 1 skates on the loop (#317),
+// from the clock it left on: what is left after the exit hold, in whole misses.
+export const heldFor = (from, next) =>
+  Math.max(0, Math.round((from - exitHold - (next === 1 ? proneExit : 0)) / missPenalty) * missPenalty)
+// Whether a tape's rules have the graded range.
+export const gradedTape = (tape) => rulesetOf(tape.rules).range === 2
 export const writeRanges = (ranges, encode) => encode(ranges)
 // Tapes written before rifles were placed have no marks.
 export const readRanges = (stored, decode) => (stored ? decode(stored) : rangeMarks())
@@ -159,6 +171,24 @@ function fallAt(falls, j) {
   }
   return lo < falls.length && falls.get('row', lo) === j ? lo : -1
 }
+// Ranges under lanes (#264, rules 2): the rider's five-target mask, a row per base row where it
+// changes, so a range costs a few rows. Tracks under other rules have no table, and tapes written
+// before it read with every target standing.
+const targetColumns = { row: Int32Array, mask: Uint8Array }
+const maskOf = (targets) => targets?.reduce((mask, hit, n) => (hit ? mask | (1 << n) : mask), 0) ?? 0
+
+// The mask at base row i: the last change at or before it.
+function maskAt(targets, i) {
+  let lo = 0,
+    hi = targets.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (targets.get('row', mid) <= i) lo = mid + 1
+    else hi = mid
+  }
+  return lo ? targets.get('mask', lo - 1) : 0
+}
+
 // A jump or a landing: a flight row per detail row that has either.
 const airFields = ['t', 'duration', 'forward', 'height', 'exitPitch']
 const impactFields = ['t', 'speed', 'side']
@@ -206,6 +236,8 @@ export function recordRival(tape, rival, viewer, t, force) {
     air: !far && !!r.air,
     move: (!far && r.air?.rot.at(-1)) || null,
     down: !far && !!r.down,
+    // Playback shows no targets for a far rival, so its hits neither cut rows nor add changes.
+    mask: !far && r.ruleset.lanes ? maskOf(r.targets) : 0,
   }
   const last = rival.last
   const cut = !last || Object.keys(state).some((k) => state[k] !== last[k])
@@ -239,6 +271,16 @@ export function recordRival(tape, rival, viewer, t, force) {
   base.set('phase', i, state.phase)
   base.set('line', i, state.line)
   base.set('detail', i, far ? -1 : detail.length)
+  if (r.ruleset.lanes) {
+    const targets = (rival.track.targets ??= new Columns(targetColumns))
+    // A replaced row's change goes with it.
+    if (targets.length && targets.get('row', targets.length - 1) === i) targets.length--
+    if (state.mask !== (targets.length ? targets.get('mask', targets.length - 1) : 0)) {
+      const k = targets.add()
+      targets.set('row', k, i)
+      targets.set('mask', k, state.mask)
+    }
+  }
   markRange(ranges, r, t, i > 0 && atRange(PHASES[base.get('phase', i - 1)]))
   if (far) return
   const j = detail.add()
@@ -380,23 +422,29 @@ export function sampleRival(tape, track, t) {
   const b = lo + 1 < n ? rivalRow(tape, track, lo + 1) : a
   const f = a.far !== b.far ? 0 : clamp(between(a, b, t), 0, 1)
   const state = restore(a, b, f, Math.max(t, a.t), tape.course)
+  const mask = track.targets && !a.far ? maskAt(track.targets, lo) : -1
   return {
     ...state,
     ...('down' in a && { down: a.down && { ...a.down, t: a.down.t + Math.max(t, a.t) - a.t } }),
+    ...(mask >= 0 && { targets: Array.from({ length: 5 }, (_, n) => !!(mask & (1 << n))) }),
     id: track.id,
     far: a.far,
     lateral: lateralOf(state),
+    // The penalty loop (#317), under the graded range only, so older tapes sample as they did.
+    ...(state.phase === 'leaving' &&
+      gradedTape(tape) && { penalty: heldFor(markClock(track.ranges, t), state.next) }),
   }
 }
 
 // A track as JSON-ready columns for writeTape; encode turns its typed arrays into references.
-export function writeTrack({ id, base, detail, flight, falls, ranges, rots, causes }, encode) {
+export function writeTrack({ id, base, detail, flight, falls, ranges, targets, rots, causes }, encode) {
   const store = (columns) => ({ length: columns.length, columns: encode(columns.columns()) })
   return {
     id,
     causes,
     falls: store(falls),
     ranges: writeRanges(ranges, encode),
+    ...(targets && { targets: store(targets) }),
     base: store(base),
     detail: store(detail),
     flight: store(flight),
@@ -405,7 +453,7 @@ export function writeTrack({ id, base, detail, flight, falls, ranges, rots, caus
 }
 
 // A track from writeTrack's output; decode resolves its references.
-export function readTrack({ id, base, detail, flight, falls, ranges, rots, causes }, decode) {
+export function readTrack({ id, base, detail, flight, falls, ranges, targets, rots, causes }, decode) {
   const store = (spec, { columns, length }) => Columns.from(spec, decode(columns), length)
   return {
     id,
@@ -413,6 +461,7 @@ export function readTrack({ id, base, detail, flight, falls, ranges, rots, cause
     // Tapes written before falls were recorded have no fall table.
     falls: falls ? store(fallColumns, falls) : new Columns(fallColumns),
     ranges: readRanges(ranges, decode),
+    ...(targets && { targets: store(targetColumns, targets) }),
     base: store(baseColumns, base),
     detail: store(detailColumns, detail),
     flight: store(flightColumns, flight),
@@ -422,4 +471,4 @@ export function readTrack({ id, base, detail, flight, falls, ranges, rots, cause
 
 // Bytes of typed arrays a track holds.
 export const trackBytes = (track) =>
-  track.base.bytes + track.detail.bytes + track.flight.bytes + track.falls.bytes
+  track.base.bytes + track.detail.bytes + track.flight.bytes + track.falls.bytes + (track.targets?.bytes ?? 0)

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Heat } from '../src/heat.js'
-import { RULES } from '../src/race.js'
+import { Heat, pursuitCap } from '../src/heat.js'
+import { INDIVIDUAL_PENALTY, RULES, exitHold, rulesetOf } from '../src/race.js'
 import { lines, makeCourse } from '../src/geo.js'
 import {
   COURSE_FORMATS,
@@ -28,7 +28,7 @@ import {
   challengeHtml,
   challengePar,
 } from '../src/formats.js'
-import { PURSUIT_GAPS, eventHeat } from '../src/circuit.js'
+import { PURSUIT_GAPS, PURSUIT_HANDICAP, eventHeat, stageBand } from '../src/circuit.js'
 import { results } from '../src/rivals/standings.js'
 import { gameDefaults } from '../src/controls.js'
 import { entriesFromPersonas } from '../scripts/relate/heat-runner.mjs'
@@ -162,13 +162,38 @@ test('a rules 2 pursuit plans on rules 2 par, and a Time Challenge races rules 1
   const lineup = { format: 'pursuit', difficulty: 'normal' }
   assert.deepEqual(eventHeat(lineup, loganLines, '2').start(entries), {
     type: 'pursuit',
-    delays: heatOptions('pursuit', { par: two, playerSkill: 0.45, gaps: PURSUIT_GAPS }).start(entries).delays,
+    delays: heatOptions('pursuit', {
+      par: two,
+      playerSkill: stageBand('normal', 0).range[0] - PURSUIT_HANDICAP,
+      gaps: PURSUIT_GAPS,
+    }).start(entries).delays,
   })
   // The options carry the rules they planned on, so startHeat races those rules; none given, none.
   assert.equal(heatOptions('pursuit', { lines: loganLines, rules: '2' }).rules, '2')
   assert.equal(eventHeat(lineup, loganLines, '2').rules, '2')
   assert.ok(!('rules' in heatOptions('pursuit', { par })))
   assert.equal(challengePar(loganLines), par)
+})
+
+test("a circuit pursuit's first heat starts the player ahead of every rival in the stage's band", () => {
+  const linesOf = (id) => JSON.parse(readFileSync(new URL(`../src/assets/lines/${id}.json`, import.meta.url)))
+  // Logan Pass, and the circuit's pursuit courses, where most of the band reaches the start cap.
+  for (const course of ['logan-pass', 'two-medicine', 'numa-woods', 'mount-brown'])
+    for (const difficulty of ['easy', 'normal', 'hard']) {
+      const [low, high] = stageBand(difficulty, 0).range
+      const skills = [low, (low + high) / 2, high]
+      const lineup = { format: 'pursuit', difficulty, stage: 0, times: null }
+      const delays = eventHeat(lineup, linesOf(course), '2').start([
+        { id: 'player' },
+        ...entriesFromPersonas(skills.map(persona)),
+      ]).delays
+      const at = `${course} ${difficulty}`
+      assert.equal(delays.player, 0, at)
+      for (const id of ['r1', 'r2', 'r3']) {
+        assert.ok(delays[id] > 0 && delays[id] <= pursuitCap * PURSUIT_GAPS + 1e-9, `${at} ${id}`)
+      }
+      assert.ok(delays.r1 <= delays.r2 && delays.r2 <= delays.r3, `${at}: a faster rider never starts sooner`)
+    }
 })
 
 test('Sprint: riders start 15 s apart and the fastest own time wins', () => {
@@ -284,7 +309,11 @@ test('rivals per run, and records kept apart by format', () => {
   assert.equal(recordKey({ course: logan, format: 'sprint', rules: '2' }).id, 'logan-pass.sprint.rules2')
   // One record per format and rules version, every id distinct.
   const ids = recordKeys(logan).map((r) => r.id)
-  assert.equal(ids.length, FORMATS.length * RULES.length)
+  // And under the graded range's rules, one more for runs whose sight the game zeroed (#315).
+  const graded = RULES.filter((rules) => rulesetOf(rules).range === 2).length
+  assert.equal(ids.length, FORMATS.length * (RULES.length + graded))
+  assert.equal(recordKey({ course: logan, rules: '1b', assisted: true }).id, 'logan-pass.rules1b.zeroed')
+  assert.equal(recordKey({ course: logan, rules: '2', assisted: true }).id, 'logan-pass.rules2')
   assert.equal(new Set(ids).size, ids.length)
   assert.equal(recordKeys(logan)[0], logan)
   assert.equal(bestLabel('1'), 'Best')
@@ -312,4 +341,37 @@ test('ghosts are kept per rules version, and a version 1 ghost reads as rules 1 
   // A Time Challenge races its rules' ghost.
   assert.equal(new TimeChallenge(par, storage, 'logan-pass', '2').label, 'Par')
   assert.equal(new TimeChallenge(par, storage, 'logan-pass').label, 'Best')
+})
+
+test('Individual: a miss adds INDIVIDUAL_PENALTY to the time and holds nothing (#317)', () => {
+  assert.deepEqual(
+    { ...formatOf('individual') },
+    { id: 'individual', name: 'Individual', start: 'interval', heat: 'race', misses: 'time', solo: false },
+  )
+  assert.equal(INDIVIDUAL_PENALTY, 6)
+  // r1 finishes 5 s ahead on the snow with one miss; r2 is clean.
+  const { heat } = order('individual', [
+    [90, course.length, 100],
+    [95, course.length, 100],
+    [120, course.length, 100],
+  ])
+  const [missed, clean] = heat.riders
+  missed.race.enterRange()
+  missed.race.targets = [true, true, true, true, false]
+  missed.race.clearRange()
+  // No hold: the rider leaves after the plain exit hold.
+  assert.deepEqual([missed.race.penalty, missed.race.clock, missed.race.penalties], [0, exitHold, 6])
+  assert.deepEqual(
+    heat.standings().map((r) => r.id),
+    ['r2', 'r1', 'r3'],
+  )
+  assert.equal(heat.netTime(missed), 96)
+  assert.equal(heat.netTime(clean), 95)
+  const rows = results(heat)
+  assert.deepEqual([rows[1].held, rows[1].timed, rows[1].behind], [6, true, 1])
+  // Every other format's net time is the snow time alone.
+  const sprint = order('sprint', [[90, course.length, 100]]).heat
+  sprint.riders[0].race.penalties = 6
+  assert.equal(sprint.netTime(sprint.riders[0]), 90)
+  assert.ok(!('timed' in results(sprint)[0]))
 })

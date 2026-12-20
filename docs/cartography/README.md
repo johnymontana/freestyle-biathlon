@@ -5,6 +5,73 @@ These images support the cartography review of December 2026. The review, the cr
 - `today-*.jpg` show each map as the game drew it on 20 December 2026: the park overview, the course map, the 3D scout, the ski minimap, the flight minimap, the flight chart and the cockpit.
 - `proof-park.jpg` and `proof-logan.jpg` are first-pass style proofs. They are drawn from the shipped `src/assets/geo/glacier.bin` and `trails.json` only, with no new data. They show the direction for the relief, the tints and the lettering. They are not final art.
 
+- `relief-*.jpg` show the light winter relief of #277 as the game draws it, captured with `pnpm dev` in headless Chromium on 20 December 2026. Forest, water, ice and contours in them are interim rasters until #278 to #281.
+  - [relief-park.jpg](relief-park.jpg): the park band with the course pins. The Livingston and Lewis ranges, the Lake McDonald trench and the St. Mary valley read; land outside the park is veiled light.
+  - [relief-logan-course.jpg](relief-logan-course.jpg): Logan Pass at the course band, with the race line, forks, ranges and trails.
+  - [relief-logan-valley.jpg](relief-logan-valley.jpg): Logan Pass and Hidden Lake at the valley band, across the edge of a 10 m inset with no seam.
+  - [relief-rising-wolf-course.jpg](relief-rising-wolf-course.jpg) and [relief-rising-wolf-phone.jpg](relief-rising-wolf-phone.jpg): Rising Wolf at the course band on desktop and a 390 px phone.
+  - [relief-ski-minimap.jpg](relief-ski-minimap.jpg): the ski minimap on Rising Wolf, enlarged twice.
+  - [relief-flight-minimap.jpg](relief-flight-minimap.jpg) and [relief-flight-chart.jpg](relief-flight-chart.jpg): the flight minimap at West Glacier, enlarged twice, and the flight chart.
+- `water-*.jpg` and `ice-*.jpg` show the vector water (#280) and ice (#281) layers, captured the same way on 20 December 2026.
+  - [water-park.jpg](water-park.jpg): the park band, with the main rivers and the larger lakes.
+  - [water-district-mcdonald.jpg](water-district-mcdonald.jpg): the district band around Lake McDonald, with streams of order 4 and up.
+  - [water-many-glacier-lakes.jpg](water-many-glacier-lakes.jpg): Lake Josephine and Swiftcurrent Lake at the course band, frozen lakes with a pale centre, shore line and snow rim.
+  - [water-rising-wolf-phone.jpg](water-rising-wolf-phone.jpg): Two Medicine Lake under Rising Wolf on a 390 px phone at the valley band: 50 m contours, 250 m index lines, rock tone and forest.
+  - [ice-grinnell-readout.jpg](ice-grinnell-readout.jpg): Grinnell, Gem and Salamander ice of 2015 at the course band, the dashed 1966 margin, waterfall symbols and the probe readout with the USGS area change.
+- `ground-*.jpg` show the forest, rock and contours baked into the relief tiles (#278, #279), captured the same way on 20 December 2026.
+  - [ground-logan-course.jpg](ground-logan-course.jpg): Logan Pass (`?run=1`) at the course band: 20 m contours with labelled 100 m index lines, blue on perennial snow, rock hachures on Clements Mountain and soft-edged forest.
+  - [ground-rising-wolf-course.jpg](ground-rising-wolf-course.jpg): Rising Wolf (`?run=13`) closer in, with index heights in ladders up the face and krummholz dots fading out above the treeline.
+  - [ground-garden-wall.jpg](ground-garden-wall.jpg): the Garden Wall and Swiftcurrent Glacier at the course band zoomed out, the wall in warm grey rock, the forest below it with no cover cell showing as a square, and blue contours on the glaciers.
+  - [ground-gould-rock.jpg](ground-gould-rock.jpg): Mount Gould, on the 40 m base only, now without blocks, with rock tone and hachures and blue contours on Grinnell and Gem glaciers.
+  - [ground-rising-wolf-phone.jpg](ground-rising-wolf-phone.jpg): Rising Wolf on a 390 px phone at the valley band: 50 m contours, 250 m index lines, rock tone and forest.
+  - [ground-ski-minimap.jpg](ground-ski-minimap.jpg): the Quick Run minimap at Logan Pass, contours without numbers.
+
+- `roads-*.jpg` and `divide-*.jpg` show the roads, facilities, borders and divides of #282 and #283, captured with `pnpm dev` in headless Chromium on 20 December 2026.
+  - [roads-park.jpg](roads-park.jpg): the park band with route shields, the borders, CANADA and UNITED STATES, the neighbours' names and CONTINENTAL DIVIDE.
+  - [roads-logan-pass.jpg](roads-logan-pass.jpg): Logan Pass at the valley band, with Going-to-the-Sun Road named, the visitor centre and the Divide through the pass.
+  - [roads-st-mary-closed.jpg](roads-st-mary-closed.jpg): the winter-closed stretch of Going-to-the-Sun Road above St. Mary Lake, with its broken casing, and the Rising Sun lodge symbol.
+  - [divide-triple-divide-peak.jpg](divide-triple-divide-peak.jpg): Triple Divide Peak ringed, with arrows to the Pacific, Hudson Bay and the Gulf of Mexico and the readout line.
+  - [divide-two-medicine.jpg](divide-two-medicine.jpg): Rising Wolf at the district band, with the Divide lettered, US 89 and US 2 and the Two Medicine road.
+  - [roads-phone.jpg](roads-phone.jpg): the course map on a 390 px phone.
+
+- `legend-*.jpg` show the symbol family and the map key of #286, captured with `pnpm dev` in headless Chromium on 20 December 2026.
+  - [legend-logan-valley.jpg](legend-logan-valley.jpg): Logan Pass at the valley band with the key open: start, finish and range symbols on the race line, summits, the pass and a waterfall, and the key listing only what this band draws, contours every 50 m with index lines every 250 m.
+  - [legend-park.jpg](legend-park.jpg): the park band with the key's borders, roads and course entries, the pins kept clear of the key.
+  - [legend-flight-chart.jpg](legend-flight-chart.jpg): the flight chart with the helicopter base (H), drop pads (centre dot), pickup pads (tick), the destination's double ring and the flight entries in the key.
+  - [legend-phone.jpg](legend-phone.jpg) and [legend-landscape.jpg](legend-landscape.jpg): Rising Wolf on a 390 px phone and an 800 by 390 landscape phone, the key opened by touch beside the two rows of tools.
+
+- `skimini-*.jpg` show the track-up ski minimap of #290, captured with `pnpm dev` in headless Chromium on 20 December 2026.
+  - [skimini-logan-desktop.jpg](skimini-logan-desktop.jpg): Logan Pass at 1280 by 800 approaching the first jump and forest fork, with the progress strip and the north pointer.
+  - [skimini-track-up-frames.jpg](skimini-track-up-frames.jpg): still frames at 166 px, Logan Pass at 12, 45 and 80 % and Rising Wolf at 10, 50 and 85 %, with seven rivals: bends, ranges, jumps, forks by kind, tree wells and the finish ahead.
+  - [skimini-compact-frames.jpg](skimini-compact-frames.jpg): the same frames on a 105 px phone map: the line, the next two features, the finish when in view and the skier.
+  - [skimini-rising-wolf-phone.jpg](skimini-rising-wolf-phone.jpg) and [skimini-logan-landscape.jpg](skimini-logan-landscape.jpg): a 390 by 800 phone in a seven-rival heat and an 800 by 390 landscape phone, with touch controls.
+  - [skimini-rising-wolf-replay.jpg](skimini-rising-wolf-replay.jpg): the minimap in instant replay, drawn from the tape at the playhead.
+
+- `coursemap-*.jpg` show the course map dialog of #287 to #289, captured with `pnpm dev` in headless Chromium on 20 December 2026.
+  - [coursemap-park.jpg](coursemap-park.jpg): the park as a locator map: five district badges with their course counts in place of thirteen pins, district names, and the Crown of the Continent inset with Waterton, Browning and Kalispell.
+  - [coursemap-park-phone.jpg](coursemap-park-phone.jpg): the same on a 390 px phone, with all five district names and the lake names.
+  - [coursemap-district-two-medicine.jpg](coursemap-district-two-medicine.jpg): Two Medicine at the district band, the bracket round its courses and the difficulty shapes (a blue square for 05, a double diamond for 13), the inset showing the view's extent.
+  - [coursemap-rising-wolf-slope.jpg](coursemap-rising-wolf-slope.jpg): Rising Wolf with the Slope layer: 30 to 45 degree classes, the cased race line with chevrons, distance marks, typed forks, ranges R1 and R2 and cliff ticks near the start.
+  - [coursemap-rising-wolf-profile.jpg](coursemap-rising-wolf-profile.jpg): the cross-section under the course list, scrubbed to 0.99 km, with the life zones, the treeline, slope-coloured line, forks, jumps and ranges, and the map readout naming the snow under the probe.
+  - [coursemap-logan-landscape.jpg](coursemap-logan-landscape.jpg): Logan Pass on an 800 by 390 landscape phone.
+
+- `flight-*.jpg` show the flight minimap, chart and cockpit map of #291, #292 and #293, captured with `pnpm dev` in headless Chromium on 20 December 2026.
+  - [flight-minimap-taws.jpg](flight-minimap-taws.jpg): the heading-up minimap leaving West Glacier low, with amber and striped red terrain classes, range rings, the compass rim and the route to Logan Pass, before TERRAIN AHEAD.
+  - [flight-cockpit.jpg](flight-cockpit.jpg): the cockpit panel, with the compass arc, bearing bug and track mark over the heading-up moving map.
+  - [flight-chart-park.jpg](flight-chart-park.jpg): the flight chart at the park band, with maximum elevation figures in 20 km squares, passes with heights, the base and its height, and the route summary.
+  - [flight-chart-route.jpg](flight-chart-route.jpg): the chart closer in, with height steps, the autopilot route's turn points and a leg label with distance and bearing.
+  - [flight-chart-key.jpg](flight-chart-key.jpg): the chart's key with the height steps, the elevation figures, turn points and approach headings.
+  - [flight-phone.jpg](flight-phone.jpg): the chart on a 390 px phone and the cockpit on an 844 by 390 landscape phone with touch controls.
+
+- `scout-*.jpg` show the 3D scout and the in-world names of #294, captured with `pnpm dev` in headless Chromium on 20 December 2026.
+  - [scout-logan-pass.jpg](scout-logan-pass.jpg): the Logan Pass scout's opening view up the fall line, the compass turned with the view, the 500 m scale bar on the ground, Hidden Lake lettered on the water, peaks with heights, the pass and the viewpoint in the maps' lettering, and plates for the start, finish and ranges only.
+  - [scout-rising-wolf-drape.jpg](scout-rising-wolf-drape.jpg): Rising Wolf with the map drape on: the course map's contours and slope classes laid over the terrain.
+  - [scout-phone.jpg](scout-phone.jpg): the Logan Pass scout on a 390 px phone.
+  - [scout-skyline-race.jpg](scout-skyline-race.jpg): skyline names during a Logan Pass run: peaks with heights and the peak symbol, and Hidden Lake Pass with the pass symbol, as haloed text.
+  - [scout-weather-panorama.jpg](scout-weather-panorama.jpg): the weather panorama at Rising Wolf, four summits with heights and distances.
+
 [style.md](style.md) is the map style guide: palette, type classes, scale bands and layer order.
+
+[indigenous-names-draft.md](indigenous-names-draft.md) is an unreviewed draft list of Indigenous place names for issue #284. No name in it is approved or used by the game.
 
 The game does not load anything in this folder.

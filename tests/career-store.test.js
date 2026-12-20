@@ -258,7 +258,7 @@ test('a store with a newer schema opens read-only: reads work, writes are skippe
   first.close()
   // A newer release migrated the store past this code's schema.
   const newer = structuredClone(d.saved)
-  newer.nodes.find((n) => n.label === 'Meta').props.schema = SCHEMA + 1
+  newer.schema = newer.nodes.find((n) => n.label === 'Meta').props.schema = SCHEMA + 1
   const before = d.commits
   const openDurable = async (e) => {
     const db = new e.RelateDb()
