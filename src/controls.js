@@ -32,6 +32,9 @@ export function assist(point, discs, hits) {
 
 const padTricks = ['spin', 'flip', 'cork', 'grab', 'front', 'daffy', 'rodeo', 'cross']
 // `buttons` maps an action to its standard gamepad button, as rebound in settings (#189).
+// The pad sticks' dead zone.
+const STICK_DEAD = 0.16
+
 export function padState(pad, range, menu = false, buttons = defaultBindings().pad) {
   const held = new Set()
   const down = (i) => i != null && !!pad.buttons[i]?.pressed
@@ -57,11 +60,12 @@ export function padState(pad, range, menu = false, buttons = defaultBindings().p
     // Shoves (#147), on the codes race.js's shoveKeys read. The pad has one free button for both:
     // shove right shoves toward the side the left stick leans, right when it is centred.
     add(buttons.shoveLeft, 'Comma')
-    if (down(buttons.shoveRight)) held.add((pad.axes[0] || 0) < -0.3 ? 'Comma' : 'Period')
+    // The same dead zone as steering, so a shove goes the way the rider carves.
+    if (down(buttons.shoveRight)) held.add((pad.axes[0] || 0) < -STICK_DEAD ? 'Comma' : 'Period')
   }
   return {
     held,
-    steer: axis(pad.axes[0] || 0, 0.16),
+    steer: axis(pad.axes[0] || 0, STICK_DEAD),
     x: axis(pad.axes[2] || 0, 0.16),
     y: axis(pad.axes[3] || 0, 0.16),
   }

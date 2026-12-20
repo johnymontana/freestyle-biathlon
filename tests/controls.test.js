@@ -207,6 +207,9 @@ test('a key rebinding survives a save and a reload and drives the code the race 
   assert.deepEqual([...padState(press(0), false).held], ['Period'])
   assert.deepEqual([...padState(press(0.8), false).held], ['Period'])
   assert.deepEqual([...padState(press(-0.8), false).held], ['Comma'])
+  // Past steering's dead zone the shove follows the carve.
+  assert.deepEqual([...padState(press(-0.2), false).held], ['Comma'])
+  assert.deepEqual([...padState(press(-0.1), false).held], ['Period'])
   assert.equal(padState(press(-0.8), true).held.size, 0)
   assert.equal(JSON.parse(storage.getItem(CONTROLS_V2)).tilt, undefined)
 })

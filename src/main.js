@@ -88,6 +88,7 @@ import { flightGuidance, flightLesson } from './flight-guidance.js'
 import { Race, SUBSTEP, time, wipeout } from './race.js'
 import { Sound, tracks } from './audio.js'
 import { uiCue } from './audio/ui.js'
+import { knockNotice } from './hud/knock.js'
 import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
@@ -653,18 +654,17 @@ $('course').onclick = async () => {
   await ready
   atlas?.open()
 }
-// The last shove or knockdown notice (#147, rules 2): the wipeout a knockdown brings arrives in the
-// same tick and adds to it rather than replacing it.
+// The last shove or knockdown notice (#147, rules 2): the wipeout it brings adds to it rather than
+// replacing it (src/hud/knock.js).
 let knock = null
 function notify(msg, fx, kind) {
   if (fx) sound.fx(fx, race)
   if (!msg) return
-  if (kind === 'shove' || kind === 'knockdown') knock = { clock, msg }
-  else if (kind === 'fall' && knock?.clock === clock) msg = knock.msg + ' · ' + msg
-  set('event', msg)
-  noticeUntil = clock + (kind === 'fall' ? 1.6 : 1.1)
   // Red for the player's own misfortunes, not for a knockdown the player landed.
   const own = !!run?.heat?.player && msg.startsWith(run.heat.player.name + ' ')
+  ;({ msg, knock } = knockNotice(knock, kind, msg, clock, kind === 'knockdown' && !own))
+  set('event', msg)
+  noticeUntil = clock + (kind === 'fall' ? 1.6 : 1.1)
   $('event').classList.toggle('bad', fx === 'miss' || kind === 'fall' || (kind === 'knockdown' && !own))
 }
 // Interface sounds (#183): a pressed button selects or goes back, and keyboard or pad focus moves.
