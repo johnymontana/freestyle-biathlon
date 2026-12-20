@@ -744,9 +744,11 @@ test("shot events come from the rider's own hits and misses, at the range it sho
   for (const s of shots) assert.equal(heat.events[s.seq - 1].kind, s.hit ? 'hit' : 'miss')
 })
 
-test('Heat.update for eight riders with contact takes under 0.1 ms on average', () => {
+// About 0.045 ms on a quiet machine. The limit leaves room for a shared CI runner, where the same
+// code has measured 0.13 ms.
+test('Heat.update for eight riders with contact takes under 0.2 ms on average', () => {
   const average = updateTime({ seed: 6, rules: '2' })
-  assert.ok(average < 0.1, `${average.toFixed(4)} ms per update`)
+  assert.ok(average < 0.2, `${average.toFixed(4)} ms per update`)
 })
 
 // Heat capture (#68): a heat saved as a file reads back whole, with every event in order.
