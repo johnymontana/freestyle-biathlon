@@ -113,8 +113,21 @@ export function capture(r, prev, t) {
       rot: r.air.rot.slice(),
     },
     impact: r.impact && { ...r.impact, id: prev?.impact?.id ?? t },
+    // Pose inputs (#166): the range and exit clocks, a shot's cooldown, a bump felt, a look back,
+    // and the time and mood since the finish. Rules 1 tapes stay frame for frame as they were,
+    // as with wipeouts, so their replays show the start push but not these.
+    ...(r.ruleset?.falls && {
+      clock: r.clock,
+      cooldown: r.cooldown,
+      jostle: r.jostle && { ...r.jostle },
+      glance: r.glance && { ...r.glance },
+      after: r.after,
+      mood: r.mood,
+    }),
   }
 }
+// A timer's state dt seconds after it was captured.
+const later = (timer, dt) => timer && { ...timer, t: timer.t + dt }
 
 // The rider state between captures a and b, f of the way from a, at time t. Shaped like the
 // race state that motion(), the rig pose and the world's placement read, in the key order replay
@@ -131,9 +144,18 @@ export function restore(a, b, f, t, course) {
     launchReady: a.launchReady,
     boosting: a.boosting,
     weight: { value: mix(a.lean, b.lean, f), velocity: mix(a.transfer, b.transfer, f) },
-    contact: a.snow && readSnow(a.snow, b.snow, f),
+    // b has no contact when a rival leaves the 300 m band, whose far row keeps only where it is.
+    contact: a.snow && readSnow(a.snow, b.snow ?? a.snow, f),
     air: a.air && { ...a.air, t: Math.min(a.air.duration, a.air.t + t - a.t) },
     impact: a.impact && { ...a.impact, t: a.impact.t + t - a.t },
+    ...('clock' in a && {
+      clock: a.clock - (a.phase === 'range' || a.phase === 'leaving' ? t - a.t : 0),
+      cooldown: Math.max(0, a.cooldown - (t - a.t)),
+      jostle: later(a.jostle, t - a.t),
+      glance: later(a.glance, t - a.t),
+      after: a.after + (a.phase === 'done' ? t - a.t : 0),
+      mood: a.mood,
+    }),
   }
 }
 

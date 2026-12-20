@@ -30,6 +30,10 @@ The orange and ivory [helicopter](src/assets/models/helicopter.glb) is original 
 
 [Flight scenery](src/flight-landscape.js) uses the park elevation grid, winter imagery, lodgepole mesh and tree atlas. The landing shelves, rings and approach guidance are fictional.
 
+## Race venue
+
+The [venue kit](src/assets/models/venue.glb) is original game art built by the [Blender recipe](scripts/venue.py): a timber start house, lane start gates, rubber range mats, a navy target shelter, the lime and navy finish arch, a timing board, a three-step podium, lime-capped fencing, crowd cards and fork signs with shortcut, air and safe pictograms. It uses the course's navy, lime and cyan palette and carries no lettering, sponsor marks or park insignia. See the [editing guide](docs/blender.md#race-venue).
+
 ## Skier model and animation
 
 The skier and equipment are original Blender geometry built with [scripts/skier.py](scripts/skier.py). The vermilion shell, dark bibs, mirrored goggles and lime ski tips follow the title artwork. The [exported GLB](src/assets/models/skier.glb) carries the painted panels, seams, folds, helmet, carrier, poles, boots, bindings and twin-tip skis on one armature. The lens and hardware use the mountain reflection above. See [editing and export](docs/blender.md).
