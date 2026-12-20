@@ -56,7 +56,123 @@ export function joint(start, end, pole, upper, lower) {
 
 // Metres from the joint centres in scripts/skier.py. The forearm ends at the pole grip.
 export const bones = { thigh: 0.456, shin: 0.433, upper: 0.332, fore: 0.336 }
-export function motion(r, t, slopeUp = null) {
+
+// Race poses beyond skiing (#166): falls, contact, the start, the range and the finish. Each is a
+// pure function of one frame of race state, so a replay seek lands on the same pose. Seconds:
+// fall is the time to the snow and rise the get-up at the end of a wipeout's recovery; jostle
+// rises and settles after a bump or shove; glance holds a look back; crouch builds through the
+// countdown and push is the first double-pole stroke; sling takes the rifle off the back at a
+// range and puts it back before the rider leaves; recoil is a shot's cooldown; cheer and slump
+// settle in after the finish.
+export const BLEND = {
+  fall: 0.45,
+  rise: 0.9,
+  jostle: [0.1, 0.55],
+  glance: [0.3, 1.2, 0.45],
+  crouch: 1.2,
+  push: [0.95, 0.35],
+  sling: 0.7,
+  aim: [0.45, 0.4],
+  recoil: 0.23,
+  cheer: 0.5,
+}
+// How each cause throws the rider: forward (+) or back (−), towards side (+1 right, −1 left)
+// before a wipeout's own side, and how many sideways tumbles on the way down.
+export const FALLS = {
+  tree: { forward: -0.55, side: 1, tumble: 0 },
+  landing: { forward: 0.65, side: 0.7, tumble: 1 },
+  knockdown: { forward: 0.1, side: 1, tumble: 0 },
+  balance: { forward: -0.2, side: -1, tumble: 0 },
+}
+// The weights motion() blends in for r. rifle says the rig carries a rifle it can take off its
+// back; without one the range keeps the skiing pose. Fields that r lacks leave a pose out.
+export function acts(r, rifle = false) {
+  const a = {
+    lie: 0,
+    rise: 0,
+    forward: 0,
+    side: 0,
+    tumble: 0,
+    jostle: 0,
+    jostleSide: 0,
+    shove: 0,
+    shoveSide: 0,
+    glance: 0,
+    glanceSide: 0,
+    crouch: 0,
+    push: 0,
+    stroke: 0,
+    sling: 0,
+    aim: 0,
+    recoil: 0,
+    cheer: 0,
+    slump: 0,
+  }
+  const d = r.down
+  if (d) {
+    const cause = FALLS[d.cause] ?? FALLS.balance
+    const recovery = d.recovery ?? 2
+    const fall = windowed(d.t, 0, BLEND.fall)
+    a.rise = windowed(d.t, recovery - BLEND.rise, recovery)
+    a.lie = fall * (1 - a.rise)
+    a.forward = cause.forward
+    a.side = cause.side * (d.side ?? 1)
+    // The tumble finishes before the get-up starts; a whole turn ends where it began.
+    const tumbling = Math.max(BLEND.fall, Math.min(2 * BLEND.fall, recovery - BLEND.rise))
+    a.tumble = cause.tumble * revolution(clamp(d.t / tumbling, 0, 1))
+  }
+  const j = r.jostle
+  if (j) {
+    const [rise, settle] = BLEND.jostle
+    a.jostle = windowed(j.t, 0, rise) * (1 - windowed(j.t, rise, rise + settle))
+    a.jostleSide = j.side || 1
+  }
+  // The shove pose waits on #147, which sets r.shove = { t, side } on the rider who pushes.
+  const s = r.shove
+  if (s) {
+    const [rise, settle] = BLEND.jostle
+    a.shove = windowed(s.t, 0, rise) * (1 - windowed(s.t, rise + 0.1, rise + 0.1 + settle))
+    a.shoveSide = s.side || 1
+  }
+  const g = r.glance
+  if (g) {
+    const [rise, hold, settle] = BLEND.glance
+    a.glance = windowed(g.t, 0, rise) * (1 - windowed(g.t, rise + hold, rise + hold + settle))
+    a.glanceSide = g.side || 1
+  }
+  if (r.phase === 'count') a.crouch = windowed(3 - (r.count ?? 3), 0, BLEND.crouch)
+  else if (r.phase === 'ski' && r.elapsed < BLEND.push[0] + BLEND.push[1] && !d) {
+    const [stroke, release] = BLEND.push
+    a.push = 1 - windowed(r.elapsed, stroke, stroke + release)
+    a.stroke = smooth(r.elapsed / stroke)
+    // The countdown crouch unwinds into the stroke.
+    a.crouch = a.push * (1 - a.stroke)
+  }
+  if (rifle && (r.phase === 'range' || r.phase === 'leaving')) {
+    // A range runs its clock down from 16 s; leaving runs down the exit hold.
+    const held = r.phase === 'range' ? 16 - (r.clock ?? 16) : null
+    a.sling = held === null ? windowed(r.clock ?? 0, 0.1, 0.1 + BLEND.sling) : windowed(held, 0, BLEND.sling)
+    a.aim = held === null ? a.sling : windowed(held, BLEND.aim[0], BLEND.aim[0] + BLEND.aim[1])
+    if (r.phase === 'range' && r.cooldown > 0) {
+      const since = BLEND.recoil - r.cooldown
+      a.recoil = windowed(since, 0, 0.04) * (1 - windowed(since, 0.04, BLEND.recoil))
+    }
+  }
+  if (r.phase === 'done') {
+    const w = windowed(r.after ?? 0, 0, BLEND.cheer)
+    if ((r.mood ?? 1) >= 0) a.cheer = w
+    else a.slump = w
+  }
+  return a
+}
+
+export function motion(r, t, slopeUp = null, rig = {}) {
+  const act = acts(r, rig.rifle)
+  const lie = act.lie
+  // Hands leave the poles' skiing line for these poses; legs and boots keep their solver.
+  const handWeights = lie + act.sling + act.cheer + act.slump + act.crouch + act.push
+  const hands = Math.min(1, handWeights)
+  const rising = Math.sin(pi * act.rise) * (r.down ? 1 : 0)
   const flight = r.air
   const remaining = flight ? flight.duration - flight.t : 0
   const flightWeight = flight ? smooth(flight.t / 0.215) * smooth(remaining / 0.265) : 0
@@ -126,10 +242,16 @@ export function motion(r, t, slopeUp = null) {
   const drift = flight ? Math.sin(5.14 * flight.t) * open : 0
   const yaw = -clamp(Math.atan2(r.v ?? 0, Math.max(18, r.speed)) * 0.81 + r.turn * 0.1, -0.61, 0.61) * ground
   const pivot = rotation(
-    somersault + cork * 1.06 + 0.08 * open,
+    somersault + cork * 1.06 + 0.08 * open - 0.62 * act.forward * lie,
     yaw + direction * around,
-    direction * (roll * 0.96 + cork * 0.94 + spin * 0.145) + 0.24 * mute - 0.16 * grab,
+    direction * (roll * 0.96 + cork * 0.94 + spin * 0.145) +
+      0.24 * mute -
+      0.16 * grab -
+      act.side * (1.38 * lie + 2 * pi * act.tumble) -
+      0.13 * act.jostleSide * act.jostle,
   )
+  // Lying down lowers the hips, which the pivot turns around, to the snow.
+  const sink = 0.6 * lie
   // The feet ride the local mesh. Balance the upper body relative to the
   // longer downhill grade, expressed in the skier's turned coordinate frame.
   const balance = new T.Quaternion()
@@ -145,11 +267,16 @@ export function motion(r, t, slopeUp = null) {
     0.088 * brake +
     0.17 * edge -
     0.048 * Math.abs(change) -
-    0.028 * Math.abs(transfer)
+    0.028 * Math.abs(transfer) +
+    0.2 * rising +
+    0.16 * act.crouch +
+    0.1 * act.push * Math.sin(pi * act.stroke) +
+    0.12 * lie +
+    0.06 * act.slump
   // Keep room to retract the legs even when already low in a tuck or turn.
   const compression = clamp(seat + legTravel * (1 - 1.42 * Math.max(0, seat)), -0.102, 0.395)
   const hips = vec(
-    carve * 0.487 - 0.034 * change + 0.064 * bias,
+    carve * 0.487 - 0.034 * change + 0.064 * bias - 0.07 * act.jostleSide * act.jostle,
     0.923 - compression + 0.061 * extend - 0.026 * ready + chatter - 0.036 * flightWeight + 0.041 * compact,
     0.124 +
       0.066 * soft +
@@ -177,8 +304,19 @@ export function motion(r, t, slopeUp = null) {
       0.15 * back +
       0.22 * grab -
       0.56 * mute +
-      0.117 * split,
+      0.117 * split -
+      0.42 * act.crouch -
+      0.5 * act.push * Math.sin(pi * act.stroke) -
+      0.35 * rising +
+      0.36 * lie +
+      0.2 * act.cheer -
+      0.5 * act.slump +
+      0.12 * act.recoil +
+      0.28 * act.aim,
     0.39 * carve +
+      -0.38 * act.glanceSide * act.glance +
+      0.3 * act.shoveSide * act.shove -
+      0.25 * act.aim +
       0.092 * change +
       0.082 * transfer +
       0.65 * twist -
@@ -191,7 +329,8 @@ export function motion(r, t, slopeUp = null) {
       0.54 * grab -
       0.44 * mute -
       0.23 * split +
-      direction * (0.14 * roll - 0.13 * cork),
+      direction * (0.14 * roll - 0.13 * cork) +
+      0.3 * act.jostleSide * act.jostle,
   )
   torso.premultiply(counter(0.76))
   const pelvis = rotation(
@@ -210,8 +349,20 @@ export function motion(r, t, slopeUp = null) {
       0.13 * coil -
       0.32 * front +
       0.235 * back -
-      0.36 * (grab + mute),
-    -0.19 * carve - 0.19 * change + 0.85 * twist - 0.88 * grab + 0.51 * mute + 0.28 * split,
+      0.36 * (grab + mute) +
+      0.3 * act.crouch +
+      0.25 * act.cheer -
+      0.45 * act.slump -
+      0.2 * act.aim +
+      0.35 * lie,
+    -1.15 * act.glanceSide * act.glance +
+      0.22 * act.aim -
+      0.19 * carve -
+      0.19 * change +
+      0.85 * twist -
+      0.88 * grab +
+      0.51 * mute +
+      0.28 * split,
     -0.085 * carve - 0.36 * grab - 0.32 * mute + 0.095 * twist,
   )
   gaze.premultiply(counter(0.94))
@@ -366,6 +517,32 @@ export function motion(r, t, slopeUp = null) {
       )
       palm.lerp(rotationPose, compact + spin + grab + mute + split)
     }
+    if (handWeights) {
+      // Sprawl on the snow, plant both poles ahead for the start and drive them back, take the
+      // rifle to the shoulder (right hand on the grip, left under the fore-end), punch the air or
+      // hang the arms at the finish, or shove a rider on one side.
+      const strokeZ = mix(-0.5, 0.42, act.stroke)
+      const pose = atTorso(
+        s * (lie * 0.62 + act.crouch * 0.3 + act.push * 0.3 + act.cheer * 0.34 + act.slump * 0.2) +
+          act.sling * (s === 1 ? 0.13 : -0.02),
+        lie * 0.32 +
+          act.crouch * 0.12 +
+          act.push * mix(0.12, -0.25, act.stroke) +
+          act.cheer * (1.12 + 0.07 * Math.sin(t * 7 + s)) -
+          act.slump * 0.32 +
+          act.sling * (s === 1 ? 0.4 : 0.36),
+        -lie * 0.12 -
+          act.crouch * 0.5 +
+          act.push * strokeZ -
+          act.cheer * 0.05 -
+          act.slump * 0.2 +
+          act.sling * (s === 1 ? -0.12 : -0.55) +
+          0.05 * act.recoil,
+      )
+      // The pose terms carry their own weights; spread the blend between them.
+      palm.lerp(pose.sub(hips).divideScalar(handWeights).add(hips), hands)
+    }
+    if (act.shove && s === act.shoveSide) palm.lerp(atTorso(s * 0.78, 0.42, -0.18), act.shove)
     // The right glove grips the right tail or reaches across to the left
     // ski under the toe. Both targets are in the corresponding ski's frame.
     const reach = s === 1 ? grab + mute : 0
@@ -433,5 +610,7 @@ export function motion(r, t, slopeUp = null) {
     ready,
     coil,
     twist,
+    sink,
+    act,
   }
 }

@@ -137,9 +137,13 @@ export function skier(sky, scene) {
   const spine = v()
   const rotation = q()
   const sides = ['L', 'R'].map((side) => equipment(scene, body, torso, pelvis, side))
+  // The range poses (#166) take the rifle off the back only when the rig has a Rifle bone to move.
+  // Today's skier.glb carries it on the pack, so the range keeps the skiing pose until it does.
+  const rig = { rifle: !!scene.getObjectByName('Rifle')?.isBone }
   function pose(r, t, slopeUp) {
-    const frame = motion(r, t, slopeUp)
+    const frame = motion(r, t, slopeUp, rig)
     pivot.quaternion.copy(frame.pivot)
+    pivot.position.y = 0.89 - frame.sink
     pelvis.bone.position.copy(frame.hips)
     pelvis.turn(frame.pelvis)
     torso.turn(frame.torso)
@@ -152,5 +156,5 @@ export function skier(sky, scene) {
     for (let i = 0; i < sides.length; i++) sides[i].pose(frame.limbs[i], frame)
     return frame
   }
-  return { root, pose, sides }
+  return { root, pose, sides, rig }
 }
