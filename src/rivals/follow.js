@@ -67,10 +67,13 @@ function gateAhead(race, ahead) {
 // - margin: metres inside a gate's edge to aim for, default GATE_INSIDE.
 // - side: metres, a fixed offset from the line, so riders on one line spread across the
 //   piste. Gates override it.
+// - toward: (race) => metres or null, an offset from the piste centre to ride at instead of the
+//   line on the main piste, as a tactic asks (#152). bias still applies; fork approaches and gates
+//   still override it. On a fork the rider keeps to the line.
 // A follower keeps its last steer for slew limiting: build one per rider per race.
 export function follower(
   target,
-  { gain = 1, damping = 0.35, gates = false, forks, bias, side = 0, margin = GATE_INSIDE } = {},
+  { gain = 1, damping = 0.35, gates = false, forks, bias, side = 0, margin = GATE_INSIDE, toward } = {},
 ) {
   let last = 0
   const noticed = gates === true ? () => true : gates || null
@@ -91,6 +94,7 @@ export function follower(
     if (race.next < 2 && race.stop - d < rangeRunIn) return pursue(race, race.rangeLane, ahead)
     const shift = bias ? bias() : 0
     const lined = shift + side
+    const over = line ? null : (toward?.(race) ?? null)
     let want
     if (line) {
       // Work in absolute offsets, then subtract the fork's own offset at the aim point. In a
@@ -101,7 +105,8 @@ export function follower(
           : 0
       want = clamp(rel + lined, -FORK_AIM, FORK_AIM)
     } else {
-      want = clamp((at >= race.stop ? 0 : targetAt(target, d, ahead)) + lined, -PISTE_AIM, PISTE_AIM)
+      const base = over !== null ? over + shift : (at >= race.stop ? 0 : targetAt(target, d, ahead)) + lined
+      want = clamp(base, -PISTE_AIM, PISTE_AIM)
       const g = race.course.glades[race.next]
       const before = g ? g.enter - d : -1
       if (before > 0 && before < FORK_APPROACH) {
@@ -113,7 +118,8 @@ export function follower(
     const gate = noticed ? gateAhead(race, ahead * 2 + GATE_EARLY) : null
     if (gate && noticed(gate)) {
       // Where the rider would pass the gate, in its own frame, pulled inside the gate.
-      const there = line ? want : targetAt(target, gate.d) + lined
+      // A tactic's aim is judged where it is, not where the line would be.
+      const there = line || over !== null ? want : targetAt(target, gate.d) + lined
       const inner = Math.max(0, gate.width - margin)
       const inside = clamp(there, gate.x - inner, gate.x + inner)
       // Keep to the line where it already passes the gate; otherwise aim through the gate.

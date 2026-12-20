@@ -191,6 +191,16 @@
 #replay [data-kind='range'] i {
   --cue: #fff;
 }
+#replay [data-kind='pass'],
+#replay [data-kind='pass'] i {
+  --cue: #c39bff;
+}
+#replay [data-kind='fall'],
+#replay [data-kind='fall'] i,
+#replay [data-kind='knockdown'],
+#replay [data-kind='knockdown'] i {
+  --cue: #ff5f73;
+}
 #replayCues i,
 #momentRows i {
   background: var(--cue, #7da5bd);
@@ -320,6 +330,9 @@
 }
 #momentKinds {
   display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
   gap: 2px;
   margin-bottom: 6px;
   background: #829bb52b;
@@ -327,6 +340,7 @@
 }
 #momentKinds button {
   flex: 1;
+  min-width: max-content;
   font-size: 14px;
   height: 34px;
   padding: 0 5px;

@@ -24,6 +24,11 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+// A heat capture (#68) names the build it came from: the page asks the worker that controls it.
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'build') event.ports?.[0]?.postMessage({ build: BUILD_ID })
+})
+
 // Safari requests byte ranges from the radio tracks, even from a cold start.
 async function partial(response, range) {
   const match = /^bytes=(\d*)-(\d*)$/.exec(range)
