@@ -10,6 +10,7 @@ import { grid } from './grid.js'
 import { contact, lanes, laneGap, laneSpan, parTimes, pursuitCap, pursuitDelays } from '../src/heat.js'
 import { slipstream, towShare, towAccel } from '../src/speed.js'
 import { qualityObserver } from '../scripts/relate/race-quality.mjs'
+import { calibrationUnit } from '../scripts/calibration.mjs'
 import { fieldFor, runHeat as runTool, simulate, startFor } from '../scripts/relate/heat-runner.mjs'
 import {
   CAPTURE_FORMAT,
@@ -176,9 +177,22 @@ function updateTime(options) {
   return best.reduce((a, b) => a + b, 0) / steps
 }
 
-test('Heat.update for eight riders takes under 0.1 ms on average', () => {
+// The limit is a share of the calibration unit that pnpm perf divides by (scripts/calibration.mjs),
+// measured just before the heats, so it follows the runner's speed rather than a fixed 0.1 ms
+// (#266). Portable maths (ADR 0045) made an update cost 1.1 to 1.2 times as much on x64 CI and up to
+// 1.5 times on arm64. Measured 2026-12-20 on a busy 4-core x64 machine, three runs each: main 0.033
+// to 0.039 ms against a unit of 69 to 85 ms (0.00045 to 0.00056 units), portable maths 0.047 to
+// 0.063 ms against 72 to 97 ms (0.00059 to 0.00087 units). CI's unit has read 57 to 86 ms, where
+// the old 0.1 ms was 0.0012 to 0.0017 units, and CI times this test at up to 2.5 times what
+// pnpm perf reads for the same heat. A 400th of a unit, 0.0025, is 0.14 to 0.21 ms there and about
+// three times the local reading.
+const UPDATE_SHARE = 1 / 400
+test('Heat.update for eight riders takes under a 400th of the calibration unit on average', (t) => {
+  const unit = calibrationUnit()
   const average = updateTime({ seed: 6 })
-  assert.ok(average < 0.1, `${average.toFixed(4)} ms per update`)
+  const message = `${average.toFixed(4)} ms per update, ${(average / unit).toFixed(5)} of a ${unit.toFixed(1)} ms unit`
+  t.diagnostic(message)
+  assert.ok(average < unit * UPDATE_SHARE, message)
 })
 
 test('races sharing one course match races on separate makeCourse results', () => {
