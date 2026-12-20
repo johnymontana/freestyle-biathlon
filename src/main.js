@@ -611,7 +611,8 @@ document.addEventListener('focusin', (e) => {
 })
 // Every rival event, heard from where it happened and kept beside the tape for replay (#178).
 function hearRival(rider, event) {
-  if (rider.id === PLAYER) return
+  // The player's own events sound through fx, except a shove, which has no HUD cue (#147).
+  if (rider.id === PLAYER && event.kind !== 'shove') return
   sound.other(race.course, event)
   if (race.phase !== 'done') tape?.sounds.push({ t: tape.duration, event })
 }

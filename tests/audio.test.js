@@ -241,7 +241,19 @@ test('a seeded heat produces the same rival sound events each run', () => {
   const first = record()
   assert.ok(first.length > 10, `${first.length} rival sounds`)
   assert.deepEqual(record(), first)
-  for (const kind of ['jump', 'trick', 'land', 'rush', 'boost', 'fall', 'bump', 'hit', 'miss']) {
+  for (const kind of [
+    'jump',
+    'trick',
+    'land',
+    'rush',
+    'boost',
+    'fall',
+    'bump',
+    'hit',
+    'miss',
+    'shove',
+    'knockdown',
+  ]) {
     const { cue, then } = rivalCue({ kind, seq: 3, speed: 12 })
     assert.ok(cue in slopeSheet && (!then || then in slopeSheet), `${kind} plays a cue in the slope bank`)
   }

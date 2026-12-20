@@ -15,6 +15,10 @@ const table = {
   boost: ['surge', 0.55, 1],
   fall: ['fall', 0.72, 1],
   bump: ['shove', 0.66, 1],
+  // A shove that lands (#147) is heavier than a bump. A knockdown is the victim's impact; the
+  // fall that follows it plays its own cue.
+  shove: ['shove', 0.8, 0.92],
+  knockdown: ['thud', 0.72, 0.82],
   hit: ['rifle', 0.6, 1],
   miss: ['rifle', 0.6, 1],
 }
