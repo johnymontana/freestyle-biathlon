@@ -83,6 +83,8 @@ export const branch = {
   safe: { length: 1, bonus: false, narrow: Infinity, drain: 0, recovery: null },
 }
 export const branchTypes = Object.keys(branch)
+// What the fork warning calls each branch type (#263).
+export const branchNames = { shortcut: 'Shortcut', air: 'Air line', safe: 'Scenic' }
 // A fork with no known type rides as safe.
 export const branchOf = (type) => branch[type] ?? branch.safe
 export const branchLength = (type) => branchOf(type).length

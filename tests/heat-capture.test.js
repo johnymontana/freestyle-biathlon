@@ -165,7 +165,7 @@ test('a capture holds a policy v2 heat in every event format, shoves and knockdo
   const logan = makeCourse(grid, 'logan-pass')
   const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url)))
   for (const f of FORMATS.filter((f) => !f.solo)) {
-    const setup = heatOptions(f, { par: lines.par })
+    const setup = heatOptions(f, { lines, rules: '2' })
     const heat = startHeat(logan, 3, {
       seed: 7,
       rules: '2',
