@@ -42,7 +42,7 @@
     "range2Share": { "source": "#149" }
   },
   "playerField": {
-    "about": "The player bands below are win rates for a field of this many riders. A heat of n riders judges each bound scaled by riders / n (#153), so a field of eight halves them: the average band is 0.25 to 0.4 with four riders, 0.167 to 0.267 with six and 0.125 to 0.2 with eight.",
+    "about": "The player bands below are win rates for a field of this many riders. A heat of n riders judges each bound scaled by this size / n, that is 4 / n (#153), so a field of eight halves them: the average band is 0.25 to 0.4 with four riders, 0.167 to 0.267 with six and 0.125 to 0.2 with eight.",
     "riders": 4
   },
   "player": {

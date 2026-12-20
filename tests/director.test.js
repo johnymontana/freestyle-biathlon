@@ -262,3 +262,22 @@ test('a given cast, such as a Circuit field, races as it is under the director',
     'the director sets intents',
   )
 })
+
+test("a given cast keeps its accuracy: Normal's cap reaches only the riders the difficulty picks", () => {
+  // A Circuit field (ADR 0041) with both riders Normal would cap.
+  const field = cast.filter((p) => p.id === 'rider-05' || p.id === 'rider-12')
+  const heat = startHeat(logan, 2, {
+    seed: 4,
+    rules: '2',
+    policy: v2,
+    lines,
+    difficulty: 'normal',
+    cast: field,
+  })
+  for (const r of heat.riders.slice(1))
+    assert.equal(r.persona.accuracy, cast.find((p) => p.id === r.id).accuracy, 'accuracy kept')
+  assert.ok(
+    heat.riders.some((r) => r.persona?.accuracy > 0.8),
+    'Rider Five still shoots at 0.97',
+  )
+})

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import {
   checkBands,
   derive,
+  fieldWinRates,
   judge,
   label,
   playerBand,
@@ -96,8 +97,11 @@ test('player bands are written for four riders and scale by 4 / riders with the 
   assert.deepEqual([average(8).min, average(8).max], [0.125, 0.2])
   assert.equal(playerBand(bands, { level: 'expert', riders: 8 }).min, 0.3)
   assert.equal(playerBand(bands, { level: 'novice', riders: 8 }).max, 0.075)
-  // A smaller field raises a bound to at most 1; a row with no field size keeps the band.
-  assert.deepEqual(scaledBand({ min: 0.6 }, 1, 4), { min: 1 })
+  // A smaller field raises a bound to at most 1, a solo heat has no band, and a row with no field
+  // size keeps the band.
+  assert.deepEqual(scaledBand({ min: 0.6 }, 3, 4), { min: 0.8 })
+  assert.deepEqual(scaledBand({ min: 0.6 }, 2, 4), { min: 1 })
+  assert.equal(scaledBand({ min: 0.6 }, 1, 4), undefined)
   assert.deepEqual(scaledBand({ max: 0.4 }, undefined, 4), { max: 0.4 })
   // The gate judges each row against its own field's band.
   const gated = { ...structuredClone(bands), milestones: closed }
@@ -107,9 +111,42 @@ test('player bands are written for four riders and scale by 4 / riders with the 
     { course: 'a', level: 'average', riders: 4, winRate: 0.15 },
   ]
   assert.deepEqual(verdicts([], players, gated, { gate: true }).failures, [
-    'a average winRate 0.15 outside 0.25 to 0.4',
+    'a 4 riders average winRate 0.15 outside 0.25 to 0.4',
   ])
   assert.throws(() => checkBands({ ...bands, playerField: { riders: 0 } }), /playerField needs riders/)
+  const over = structuredClone(bands)
+  over.player.average.winRate.max = 2
+  assert.throws(() => checkBands(over), /average winRate needs bounds from 0 to 1/)
+})
+
+test('the balance report splits win rates by difficulty, field size and level beside scaled bands', () => {
+  const bands = readBands(bandsPath)
+  const heat = (difficulty, riders, player, won) => ({
+    difficulty,
+    riders: Array.from({ length: riders }, (_, i) => ({
+      player: i ? null : player,
+      place: i === 0 ? (won ? 1 : 2) : i === 1 ? (won ? 2 : 1) : i + 1,
+    })),
+  })
+  const rows = fieldWinRates(
+    [
+      heat('normal', 4, 'average', true),
+      heat('normal', 4, 'average', false),
+      heat('normal', 8, 'average', true),
+      heat('normal', 8, 'expert', false),
+      heat('hard', 6, null, false),
+    ],
+    bands,
+  )
+  assert.deepEqual(
+    rows.map((r) => [r.difficulty, r.riders, r.heats, r.level, r.playerHeats, r.playerWinRate, r.band]),
+    [
+      ['normal', 4, 2, 'average', 2, 0.5, '0.25 to 0.4'],
+      ['normal', 8, 2, 'average', 1, 1, '0.125 to 0.2'],
+      ['normal', 8, 2, 'expert', 1, 0, '≥ 0.3'],
+      ['hard', 6, 1, '-', 0, '-', '-'],
+    ],
+  )
 })
 
 test('pnpm relate:quality -- --gate exits 1 for a closed milestone and 0 while it is open', () => {
@@ -144,7 +181,7 @@ test('pnpm relate:quality -- --fields reports every difficulty and field size an
     assert.deepEqual(bands.fields.difficulties, ['easy', 'normal', 'hard'])
     bands.fields = { ...bands.fields, courses: ['logan-pass'], seeds: 1, riders: [4, 6] }
     // A closed milestone with a band no heat can meet: --fields still exits 0.
-    bands.player.average.winRate = { min: 2, milestone: 'race-1', source: 'test' }
+    bands.player.average.winRate = { min: 0.9, milestone: 'race-1', source: 'test' }
     bands.milestones['race-1'].closed = true
     const file = join(dir, 'bands.json')
     writeFileSync(file, JSON.stringify(bands))
@@ -163,11 +200,11 @@ test('pnpm relate:quality -- --fields reports every difficulty and field size an
     assert.deepEqual(
       rows.map((r) => [r.riders, r.band]),
       ['easy', 'normal', 'hard'].flatMap(() => [
-        [4, '≥ 2'],
-        [6, '≥ 1'],
+        [4, '≥ 0.9'],
+        [6, '≥ 0.6'],
       ]),
     )
-    for (const r of rows) assert.equal(r.status, r.riders === 4 || r.winRate < 1 ? 'fail' : 'pass')
+    for (const r of rows) assert.equal(r.status, r.winRate >= (r.riders === 4 ? 0.9 : 0.6) ? 'pass' : 'fail')
     // It runs its own matrix: never alongside the gate, whose verdicts it would skip.
     const both = spawnSync(process.execPath, [quality, '--fields', '--gate', '--bands', file], {
       encoding: 'utf8',

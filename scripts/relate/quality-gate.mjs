@@ -31,6 +31,10 @@ export function checkBands(bands) {
     if ((b.min !== undefined || b.max !== undefined) && b.milestone === undefined)
       throw new Error(`band ${name} has a range but no milestone`)
   }
+  for (const [level, ms] of Object.entries(bands.player ?? {}))
+    for (const b of [ms.winRate?.min, ms.winRate?.max])
+      if (b !== undefined && !(b >= 0 && b <= 1))
+        throw new Error(`band ${level} winRate needs bounds from 0 to 1`)
   const base = bands.playerField?.riders
   if (bands.playerField && !(Number.isInteger(base) && base > 0))
     throw new Error('playerField needs riders: the field size the player bands are written for')
@@ -53,9 +57,11 @@ export const describe = (b = {}) =>
 // A player band for a field of riders riders. The player bands are win rates written for a field
 // of base riders (bands.playerField.riders, four): a larger field leaves the player a smaller fair
 // share of wins, so each bound is scaled by base / riders (#153), and a smaller field raises it to at
-// most 1. Without a base or a field size the band is returned as it is.
+// most 1. A solo heat, such as a Time Challenge, has no band: its one rider always wins. Without a
+// base or a field size the band is returned as it is.
 export function scaledBand(band, riders, base) {
   if (!band || !base || !riders || riders === base) return band
+  if (riders < 2) return undefined
   const scale = (v) => Math.min(1, Math.round((1000 * v * base) / riders) / 1000)
   return {
     ...band,
@@ -127,7 +133,32 @@ export function verdicts(heat, players, bands, { gate = false } = {}) {
     ),
     ...playerRows
       .filter((p) => p.enforced)
-      .map((p) => `${p.row.course} ${p.row.level} winRate ${p.row.winRate} outside ${describe(p.band)}`),
+      .map(
+        (p) =>
+          `${p.row.course}${p.row.riders ? ` ${p.row.riders} riders` : ''} ${p.row.level} winRate ${p.row.winRate} outside ${describe(p.band)}`,
+      ),
   ]
   return { heatRows, playerRows, failures }
+}
+
+// Heats file rows by difficulty and field size (#153), with each scripted player level's win rate
+// beside its band scaled to the field: the balance report's difficulty table. A field with no
+// player heats gives one row with no level.
+export function fieldWinRates(heats, bands) {
+  const fields = Map.groupBy(heats, (h) => `${h.difficulty ?? 'none'}/${h.riders.length}`)
+  return [...fields.values()].flatMap((hs) => {
+    const field = { difficulty: hs[0].difficulty ?? 'none', riders: hs[0].riders.length, heats: hs.length }
+    const players = Map.groupBy(
+      hs.flatMap((h) => h.riders.filter((r) => r.player)),
+      (r) => r.player,
+    )
+    if (!players.size) return [{ ...field, level: '-', playerHeats: 0, playerWinRate: '-', band: '-' }]
+    return [...players].map(([level, ps]) => ({
+      ...field,
+      level,
+      playerHeats: ps.length,
+      playerWinRate: Math.round((1000 * ps.filter((r) => r.place === 1).length) / ps.length) / 1000,
+      band: describe(playerBand(bands, { level, riders: field.riders })),
+    }))
+  })
 }

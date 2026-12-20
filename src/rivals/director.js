@@ -9,9 +9,9 @@ import { clamp } from '../terrain.js'
 // Each difficulty races riders of the cast whose skill lies in skill, with their mistake trait
 // times mistake and, where it sets accuracy, their shooting accuracy capped there. Start values,
 // tuned with pnpm relate:quality -- --difficulty and --fields. Normal caps accuracy at 0.8 so the
-// cast's sharpshooters do not win most heats from the range (#153): under rules 2 each miss is a
-// hold, and in a field of six or eight at least one of them nearly always races. The cap changes
-// shooting only, never a rider's speed.
+// two most accurate riders in its range do not win most heats from the range (#153): under rules 2
+// each miss is a hold, and a field of six or eight nearly always holds one of them. The cap changes
+// shooting only, its aim and how fast a rider fires, never a rider's ski speed (ADR 0044).
 export const DIFFICULTIES = Object.freeze({
   easy: Object.freeze({ skill: [0.45, 0.8], mistake: 1.5 }),
   normal: Object.freeze({ skill: [0.6, 0.9], mistake: 1, accuracy: 0.8 }),

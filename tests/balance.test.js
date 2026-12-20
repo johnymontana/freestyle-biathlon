@@ -399,6 +399,21 @@ test('player results give win rate, mean place and pack time per level', () => {
         within30: 0.5,
       },
     ])
+    // Two field sizes at one course and level give a row each (#153).
+    const small = asPlayer(
+      { ...data.heats[1], seed: 99, riders: data.heats[1].riders.slice(0, 4), events: [], splits: [] },
+      'expert',
+    )
+    const db4 = buildHeatGraph(engine, {
+      format: HEATS_FORMAT,
+      heats: [asPlayer(data.heats[1], 'expert'), small],
+    })
+    const sizes = rows(db4, heats.playerResults).map((r) => [r.course, r.riders, r.level, r.heats])
+    db4.free()
+    assert.deepEqual(sizes, [
+      ['beta', 4, 'expert', 1],
+      ['beta', 8, 'expert', 1],
+    ])
     // A player heat keeps its own keys beside the rival-only heat of the same course and seed.
     const db3 = buildHeatGraph(engine, {
       format: HEATS_FORMAT,
