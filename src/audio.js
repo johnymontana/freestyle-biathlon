@@ -417,6 +417,8 @@ export class Sound {
     } else if (type === 'boost') {
       this.sample('boost', race.rush ? 0.61 : 0.48, { rate: race.rush ? 0.82 : 1 })
     } else if (type === 'fall') this.sample('land', 0.9, { rate: 0.62 })
+    // A bump from another rider (#263): a short knock from the side it came from.
+    else if (type === 'bump') this.sample('land', 0.46, { rate: 1.42, pan: 0.5 * (race.jostle?.side ?? 0) })
     else if (type === 'lock') this.sample('lock', 0.45)
     else if (type === 'range') this.sample('cut', 0.6, { rate: 0.77 })
     else if (type === 'shot' || type === 'hit') {

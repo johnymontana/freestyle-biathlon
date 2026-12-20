@@ -363,6 +363,7 @@ export class Heat {
       if (lead !== null) back.holdAt(to, this.riders[lead].race.speed)
       back.update(dt, r.input.keys, r.input.steer)
       if (back.heldBack) {
+        back.heldBy = this.riders[lead].id
         const id = pairKey(lead, i, n)
         blocked.add(id)
         if (!this.blocked.has(id)) this.rearEnd(r, this.riders[lead], closing)
