@@ -4,8 +4,8 @@ import { lanes } from './heat.js'
 // The race venue (#168): start house and gates, range mats and target shelters, the finish arch,
 // timing board, podium, fencing, crowd cards and fork signs, placed from course data. Pieces come
 // from src/assets/models/venue.glb (scripts/venue.py), one mesh each with one shared material.
-// Each site (the start, each range, each fork, the finish) instances its pieces, so a site out
-// of view costs nothing and one in view costs a draw call per kind of piece. Sites cast shadows
+// Each site (the start, each range, each fork, the finish) draws all its pieces as one batch,
+// so a site out of view costs nothing and one in view costs one draw call. Sites cast shadows
 // only within SHADOW_WITHIN metres of the camera.
 export const PIECES = [
   'StartHouse',
@@ -99,7 +99,7 @@ export function placements(course, field = 1) {
 
 // parent: the race group. course: the race's course. ground(d, point): the snow height at a point,
 // or null off the snow. pieces: from venuePieces. Returns { sites, update(camera), setField(n),
-// dispose() }.
+// dispose() }; each site's meshes hold its one batch.
 export function venue(parent, course, ground, pieces) {
   const root = new T.Group()
   root.name = 'Venue'
@@ -110,7 +110,7 @@ export function venue(parent, course, ground, pieces) {
   let built = []
 
   function build(field) {
-    // An InstancedMesh holds its own instance buffers; the pieces' geometry and material stay.
+    // A batch holds its own copy of the pieces it draws; the pieces' geometry and material stay.
     for (const s of built)
       for (const m of s.meshes) {
         m.removeFromParent()
@@ -123,26 +123,33 @@ export function venue(parent, course, ground, pieces) {
         groups.get(item.piece).push(item)
       }
       const centre = vec()
-      const meshes = [...groups].map(([name, items]) => {
-        const { geometry, material } = pieces[name]
-        const mesh = new T.InstancedMesh(geometry, material, items.length)
-        mesh.name = 'Venue ' + s.name + ' ' + name
-        items.forEach((item, i) => {
+      // All pieces share one material (venuePieces), so a site's pieces batch into one mesh.
+      let vertices = 0,
+        indices = 0
+      for (const name of groups.keys()) {
+        const { geometry } = pieces[name]
+        vertices += geometry.attributes.position.count
+        indices += geometry.index.count
+      }
+      const mesh = new T.BatchedMesh(s.items.length, vertices, indices, pieces[PIECES[0]].material)
+      mesh.name = 'Venue ' + s.name
+      for (const [name, items] of groups) {
+        const id = mesh.addGeometry(pieces[name].geometry)
+        for (const item of items) {
           const p = course.at(item.d)
           const at = vec(p.x - p.dz * item.x, p.y, p.z + p.dx * item.x)
           at.y = item.height ?? ground(item.d, at) ?? p.y
           rotation.setFromAxisAngle(upAxis, p.yaw + item.turn)
-          mesh.setMatrixAt(i, matrix.compose(at, rotation, scale.set(1, item.stretch, 1)))
+          mesh.setMatrixAt(mesh.addInstance(id), matrix.compose(at, rotation, scale.set(1, item.stretch, 1)))
           centre.add(at)
-        })
-        mesh.computeBoundingSphere()
-        mesh.castShadow = false
-        mesh.receiveShadow = true
-        root.add(mesh)
-        return mesh
-      })
+        }
+      }
+      mesh.computeBoundingSphere()
+      mesh.castShadow = false
+      mesh.receiveShadow = true
+      root.add(mesh)
       centre.divideScalar(s.items.length)
-      return { name: s.name, centre, meshes, shadow: false }
+      return { name: s.name, centre, meshes: [mesh], shadow: false }
     })
   }
   let field = 1
