@@ -942,6 +942,15 @@ kbd + kbd {
   font-size: 22px;
   line-height: 1;
 }
+/* The graded range's wind and sight readout (#314, #315), until the HUD redesign (#319). */
+#rangeWind {
+  display: block;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+#rangeWind:empty {
+  display: none;
+}
 .steady {
   height: 3px;
   margin: 11px auto;

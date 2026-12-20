@@ -87,6 +87,20 @@ export const PULL = Object.freeze({ span: 0.25, rate: 0.12, most: 0.6, from: 3 }
 // mean, earn points. Score only.
 export const RHYTHM = Object.freeze({ spread: 0.25, points: 500 })
 
+// Wind (#314). A shot drifts DRIFT target units sideways in a full crosswind, and a strong one
+// adds a quarter of that downward, from 0.4 to all of it at 0.8. Start values.
+export const DRIFT = 0.9
+export const SAG = Object.freeze({ share: 0.25, from: 0.4, full: 0.8 })
+// Standing only: the wind pushes the hold push times the wind, rocked by slow noise of this time
+// constant in seconds and share.
+export const PUSH = Object.freeze({ push: 0.25, tau: 1.5, rock: 1.5 })
+// A swirling wind may change side at most once every seconds, easing through calm over ease
+// seconds; in each such slot it flips with chance times the grade's swirl.
+export const SWIRL = Object.freeze({ every: 4, ease: 1.5, chance: 0.5 })
+// The way the weather's wind blows across the map, in the map's x (east) and z (south), as the
+// blowing snow in src/spindrift.js drifts, so the flags, the snow and a shot agree on the side.
+export const BLOWS = Object.freeze({ x: 0.857, z: 0.515 })
+
 // The pulse on the range falls toward rest bpm with this time constant in seconds.
 export const RANGE_PULSE = Object.freeze({ rest: 100, tau: 9 })
 export const recoverPulse = (bpm, dt) =>
@@ -141,6 +155,10 @@ export function createRange({ grade, stage, random, shots = random }) {
     // The aim at each step over the last PULL.span seconds and a little more, as [t, x, y], for
     // the aim's speed (#312).
     trail: [],
+    // The crosswind now, from -1 (from the right) to 1 (to the right), which Race sets each step
+    // (#314), and the slow noise that rocks a standing shooter in it.
+    wind: 0,
+    rock: 0,
   }
 }
 
@@ -210,7 +228,11 @@ function holdOf(state, dt) {
   state.tremor.y = tremor * state.noise.y
   // The last shot's recoil, easing back.
   const recoil = state.recoil * (state.stage === 'prone' ? RECOIL.prone : 1)
-  state.hold.x = KICK.x * kick + state.tremor.x + RECOIL.x * recoil
+  // Standing, the wind pushes the shooter, rocked by the tremor's noise slowed down (#314).
+  const slow = Math.exp(-dt / PUSH.tau)
+  state.rock = state.rock * slow + (1 - slow) * state.noise.x
+  const push = state.stage === 'standing' ? PUSH.push * state.wind * (1 + PUSH.rock * state.rock) : 0
+  state.hold.x = KICK.x * kick + state.tremor.x + RECOIL.x * recoil + push
   state.hold.y = base.breath * size * (state.breath + 1) + KICK.y * kick + state.tremor.y + RECOIL.y * recoil
 }
 
@@ -264,8 +286,20 @@ export function stepRange(state, dt, input = {}) {
 // Where the sight is: the aim and the hold.
 export const sight = (state) => ({ x: state.aim.x + state.hold.x, y: state.aim.y + state.hold.y })
 
-// Where a shot fired now lands, with no pull: at the sight.
-export const impact = (state) => sight(state)
+// How far the wind moves a shot fired now, in target units (#314): sideways with the wind, and
+// down in a strong one.
+export function driftOf(state) {
+  const w = Math.abs(state.wind)
+  const sag = SAG.share * DRIFT * w * clamp((w - SAG.from) / (SAG.full - SAG.from), 0, 1)
+  return { x: DRIFT * state.wind, y: -sag }
+}
+
+// Where a shot fired now lands, with no pull: the sight, moved by the wind.
+export function impact(state) {
+  const at = sight(state)
+  const drift = driftOf(state)
+  return { x: at.x + drift.x, y: at.y + drift.y }
+}
 
 // The pull on a shot fired now (#312): along the aim's travel when it moves faster than SNATCH,
 // from half to all of rate times the excess, at most PULL.most, drawn from the shots source. None
@@ -291,6 +325,58 @@ export function inRhythm(times) {
   const gaps = times.slice(1, 5).map((t, i) => t - times[i])
   const mean = gaps.reduce((a, g) => a + g, 0) / gaps.length
   return mean > 0 && Math.max(...gaps) - Math.min(...gaps) < RHYTHM.spread * mean
+}
+
+// One draw from 0 to 1 for slot k of a seed, the same every time it is asked.
+function draw(seed, k) {
+  return rangeRandom(seed, k)()
+}
+// A seed for one range of a course from the wind's seed (#314).
+export const windSeed = (seed, rangeIndex) => (Math.imul(seed >>> 0, 0x85ebca6b) ^ (rangeIndex + 1)) >>> 0
+// A text's seed, such as a course id's.
+export function seedOf(text) {
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
+  return h >>> 0
+}
+
+// The side the weather's wind crosses a range from, as the shooter sees it: 1 when it blows to
+// the right. The range faces down the course (dx, dz), so its right is (-dz, dx) on the map.
+export function windSide(course, rangeIndex) {
+  const p = course.at?.(course.ranges[rangeIndex])
+  if (!p) return 1
+  return -p.dz * BLOWS.x + p.dx * BLOWS.z < 0 ? -1 : 1
+}
+
+// One range's wind (#314): the grade's { mean, gust, swirl }, the side it starts from and the
+// seed its swirl draws from. Every rider at the range reads the same wind at the same moment.
+export function createWind({ wind, side = 1, seed = 0 }) {
+  return { wind, seed, sides: [side < 0 ? -1 : 1] }
+}
+
+// The weather's gusts (0.13 in a calm Bluebird to 1 in a Snow squall) as a share from 0 to 1.
+export const gustTerm = (gusts) => clamp((gusts - 0.13) / 0.87, 0, 1)
+
+// The wind's side at a moment, from -1 to 1: fixed without swirl, else flipping at most once a
+// slot and easing through calm.
+export function sideAt(w, seconds) {
+  const { every, ease, chance } = SWIRL
+  const k = Math.max(0, Math.floor(seconds / every))
+  const swirl = w.wind.swirl
+  for (let j = w.sides.length; j <= k; j++)
+    w.sides[j] = swirl > 0 && draw(w.seed, j) < swirl * chance ? -w.sides[j - 1] : w.sides[j - 1]
+  const now = w.sides[k]
+  if (k === 0 || now === w.sides[k - 1]) return now
+  return -now + 2 * now * smooth(clamp((seconds - k * every) / ease, 0, 1))
+}
+
+// The crosswind at a range at a moment, from -1 to 1 (#314): the grade's mean strength and its
+// gusts, which the weather's gusts (from src/conditions.js, passed in) bring and take away, on
+// the range's side.
+export function rangeWind(w, seconds, gusts = 0) {
+  const { mean, gust } = w.wind
+  if (!mean && !gust) return 0
+  return Math.min(1, mean + gust * gustTerm(gusts)) * sideAt(w, seconds)
 }
 
 // The index of the target a point hits, or -1. radius: the hit radius in target units.

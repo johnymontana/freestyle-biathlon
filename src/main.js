@@ -1441,6 +1441,8 @@ function pause() {
 // remain paused. A new run always starts with changing conditions.
 function chooseWeather(mode) {
   world.mode = mode
+  // The range wind follows the forecast's gusts (#314), for every rider of a heat alike.
+  for (const r of run?.heat ? run.heat.riders.map((x) => x.race) : [race]) if (r?.winds) r.weather = mode
   set('weatherName', forecasts[mode])
   Array.from($('forecasts').children).forEach((b, i) => b.setAttribute('aria-pressed', String(mode === i)))
 }
@@ -1729,6 +1731,17 @@ function breathBar(r) {
   }
   bar.classList.toggle('strain', !!s && s.strain > 0)
   bar.firstChild.style.width = width + '%'
+}
+// The graded range's wind as plain text, on grades with wind (#314), until #319 redesigns the
+// HUD: its strength in metres a second and the way it blows.
+const WIND_SPEED = 6
+function rangeReadout(r) {
+  const s = r.shooting
+  if (!s || r.phase !== 'range' || !(s.grade.wind.mean || s.grade.wind.gust)) return ''
+  const w = s.wind
+  return (
+    'Wind ' + (Math.abs(w) * WIND_SPEED).toFixed(1) + ' m/s ' + (Math.abs(w) < 0.05 ? '·' : w > 0 ? '→' : '←')
+  )
 }
 function point() {
   if (race.shooting) {
@@ -2060,6 +2073,7 @@ function drawHUD(dt) {
     // Rounds left and spent, out of the rules' magazine: eight alone, five in a heat (ADR 0036),
     // or under the graded range five and the grade's spares (#309).
     set('rounds', '▮ '.repeat(r.ammo) + '· '.repeat((r.rounds ?? r.ruleset.ammo) - r.ammo))
+    set('rangeWind', rangeReadout(r))
     breathBar(r)
     set(
       'fireHint',

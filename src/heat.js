@@ -108,7 +108,8 @@ export function human(rider, heat) {
 // start is { type: 'mass' }, { type: 'pursuit', delays: { [id]: seconds } } or
 // { type: 'interval', gap: seconds }. Under rules 2 riders also start and shoot in lanes across
 // the piste. format is 'race' (finish order, misses held at the range exit) or 'showoff'
-// (score, no miss penalty), as ADR 0036 defines.
+// (score, no miss penalty), as ADR 0036 defines. Under the graded range (ADR 0050) every rider
+// reads the same wind, seeded by the heat's seed, and weather is the forecast it follows (#314).
 export class Heat {
   constructor(
     course,
@@ -121,6 +122,7 @@ export class Heat {
       start = { type: 'mass' },
       format = 'race',
       penalties = null,
+      weather = 0,
     } = {},
   ) {
     if (!['race', 'showoff'].includes(format)) throw new Error(`unknown format ${format}`)
@@ -174,6 +176,8 @@ export class Heat {
           ...(this.ruleset.range === 2 && {
             heat: entries.length > 1,
             rangeSeed: riderSeed(seed, id + '/range'),
+            windSeed: seed,
+            weather,
           }),
         },
       )

@@ -35,19 +35,25 @@ import { species, crossing, flybys, soar, formPack, packDistance } from './wildl
 
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
 import { HEAT_CLOCK, rangeSetup } from './range-grades.js'
+import { conditions } from './conditions.js'
 import {
   RHYTHM,
   RING,
   aimAt,
   createRange,
+  createWind,
   inRhythm,
   offsetFrom,
   rangeRandom,
+  rangeWind,
   recoil,
   recoverPulse,
+  seedOf,
   shotPoint,
   stepRange,
   targetAt,
+  windSeed,
+  windSide,
 } from './marksmanship.js'
 export { species }
 export const time = (t) =>
@@ -176,13 +182,23 @@ export class Race {
   // rules: the rules version. penalty: seconds held per missed target when the rules have
   // penalties, 0 for Show Off. penalties: hold misses whatever the rules say; a Quick Run heat
   // under ?rules=1 sets it (ADR 0036's win rule), a solo race does not. Under the graded range
-  // (ADR 0050) only: heat caps the range clock at HEAT_CLOCK in place of the grade's, and
-  // rangeSeed seeds the rider's hold and wind, drawn from random when absent.
+  // (ADR 0050) only: heat caps the range clock at HEAT_CLOCK in place of the grade's, rangeSeed
+  // seeds the rider's hold, drawn from random when absent, windSeed seeds the ranges' wind, the
+  // same for every rider in a heat (the course id's seed when absent), and weather is the
+  // forecast's index in src/conditions.js, whose gusts the range wind follows (#314).
   constructor(
     course,
     notify = () => {},
     random = Math.random,
-    { rules = '1', penalty = missPenalty, penalties = null, heat = false, rangeSeed = null } = {},
+    {
+      rules = '1',
+      penalty = missPenalty,
+      penalties = null,
+      heat = false,
+      rangeSeed = null,
+      windSeed = null,
+      weather = 0,
+    } = {},
   ) {
     this.ruleset = rulesetOf(rules)
     Object.assign(this, {
@@ -277,6 +293,12 @@ export class Race {
       this.lastEffort = 0
       this.boostedIn = false
       this.rangeLog = []
+      // The wind (#314): its seed, the forecast, the seconds since this Race began, which every
+      // rider of a heat shares, and each range's wind once read.
+      this.windKey = windSeed ?? seedOf(String(course.id ?? ''))
+      this.weather = weather
+      this.windClock = 0
+      this.winds = []
     }
     this.groomed = this.ruleset.racingLine && isGroomed(course)
     this.scrapes = this.groomed
@@ -665,6 +687,7 @@ export class Race {
         random: rangeRandom(this.rangeSeed, this.next),
         shots: rangeRandom(this.rangeSeed ^ 0x5bd1e995, this.next),
       })
+      this.shooting.wind = this.windOf(this.next)
       // When each shot of this range fired, on the range's clock, for the rhythm bonus (#312).
       this.shotTimes = []
       this.rhythm = false
@@ -676,6 +699,23 @@ export class Race {
     this.steady = false
     if (this.shooting) this.say('range', rangeName(this))
     else this.say('range')
+  }
+  // The crosswind at range i at a moment (#314), from -1 to 1: the same for every rider of a heat
+  // at the same windClock. 0 under range 1.
+  windOf(i, seconds = this.windClock) {
+    if (!this.winds) return 0
+    const { course } = this
+    this.winds[i] ??= createWind({
+      wind: rangeSetup(course, i).wind,
+      side: windSide(course, i),
+      seed: windSeed(this.windKey, i),
+    })
+    const d = course.ranges[i]
+    return rangeWind(
+      this.winds[i],
+      seconds,
+      conditions(course, d, seconds, course.at(d).y, this.weather).gusts,
+    )
   }
   // Whether a shot may be fired now: at a range, past the bolt's cooldown and, under the graded
   // range, off the mat (#313).
@@ -695,7 +735,8 @@ export class Race {
     this.ammo--
     this.fired++
     if (i >= 0 && i < this.targets.length && !this.targets[i]) {
-      this.impacts[i] = { dx, dy }
+      // Under the graded range each shot keeps the wind it was fired in (#314).
+      this.impacts[i] = this.shooting ? { dx, dy, wind: this.shooting.wind } : { dx, dy }
       const bull = Math.hypot(dx, dy) < (this.shooting ? RING : 0.19)
       this.lastHit = { i, bull }
       if (bull) this.bulls++
@@ -762,6 +803,7 @@ export class Race {
     if (this.glance && (this.glance.t += dt) > 2.5) this.glance = null
     if (this.shove && (this.shove.t += dt) > 1) this.shove = null
     this.shoving = 0
+    if (this.winds) this.windClock += dt
     if (this.phase === 'done') {
       this.after += dt
       return
@@ -796,6 +838,7 @@ export class Race {
         // steady says whether a breath is held, for the audio.
         this.bpm = recoverPulse(this.bpm, dt)
         const breath = held(keys, 'ShiftLeft', 'ShiftRight')
+        this.shooting.wind = this.windOf(this.next)
         stepRange(this.shooting, dt, { ...aim, breath, bpm: this.bpm })
         this.steady = this.shooting.held
         if (aim?.fire) this.fire()

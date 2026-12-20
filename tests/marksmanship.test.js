@@ -5,6 +5,7 @@ import {
   AIM_RATE,
   BANK,
   BREATH,
+  DRIFT,
   KICK,
   MAT,
   PULL,
@@ -14,10 +15,15 @@ import {
   TARGET_UNIT,
   aimAt,
   createRange,
+  createWind,
+  driftOf,
+  gustTerm,
+  rangeWind,
   impact,
   inRhythm,
   offsetFrom,
   rangeRandom,
+  SWIRL,
   recoil,
   shotPoint,
   sight,
@@ -343,4 +349,110 @@ test('five shot times keep a rhythm when their gaps differ by under a quarter of
   assert.equal(inRhythm([0, 2, 4.2, 6, 8.1]), true)
   assert.equal(inRhythm([0, 2, 4, 7, 9]), false)
   assert.equal(inRhythm([0, 1, 2, 3]), false)
+})
+
+// A grade's wind at a moment, with the weather's gusts.
+const windAt = (grade, seconds, gusts, seed = 9, side = 1) =>
+  rangeWind(
+    (windAt.cache[grade + '/' + seed + '/' + side] ??= createWind({
+      wind: GRADES[grade - 1].wind,
+      side,
+      seed,
+    })),
+    seconds,
+    gusts,
+  )
+windAt.cache = {}
+
+test('no wind at grades 1 to 3, and the mean strength never falls with grade (#314)', () => {
+  let last = 0
+  for (const { grade } of GRADES) {
+    let sum = 0,
+      n = 0
+    for (let t = 0; t < 120; t += 0.25)
+      for (const gusts of [0.13, 0.4, 0.7, 1]) {
+        sum += Math.abs(windAt(grade, t, gusts))
+        n++
+      }
+    const mean = sum / n
+    if (grade <= 3) assert.equal(mean, 0, 'grade ' + grade)
+    assert.ok(mean >= last - 1e-12, `grade ${grade}: ${mean} after ${last}`)
+    last = mean
+  }
+  // Gusts come from the weather: a Bluebird's calm brings none, a Snow squall nearly all.
+  assert.equal(gustTerm(0.13), 0)
+  assert.ok(gustTerm(0.95) > 0.9)
+})
+
+test('the side never flips without swirl; with swirl at most once every 4 s, easing through calm (#314)', () => {
+  for (const { grade, wind } of GRADES) {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const signs = []
+      let flips = 0,
+        last = null
+      for (let t = 0; t < 400; t += 1 / 30) {
+        const w = windAt(grade, t, 0.6, seed, seed % 2 ? 1 : -1)
+        if (w === 0) continue
+        const sign = Math.sign(w)
+        if (last !== null && sign !== last.sign) {
+          flips++
+          assert.ok(t - last.flip >= SWIRL.every - 1e-6, `grade ${grade}: two flips ${t - last.flip} s apart`)
+          last.flip = t
+        }
+        last = { sign, flip: last?.flip ?? -Infinity }
+        signs.push(sign)
+      }
+      if (!wind.swirl) assert.equal(flips, 0, 'grade ' + grade)
+      if (wind.swirl >= 0.4 && seed === 1) assert.ok(flips > 0, 'grade ' + grade + ' swirls')
+    }
+  }
+  // A flip passes through calm over 1.5 s rather than jumping.
+  const w = createWind({ wind: GRADES[12].wind, side: 1, seed: 3 })
+  let jump = 0
+  for (let t = 0; t < 300; t += 1 / 90)
+    jump = Math.max(jump, Math.abs(rangeWind(w, t + 1 / 90, 1) - rangeWind(w, t, 1)))
+  assert.ok(jump < 0.05, String(jump))
+})
+
+test('with a centred hold and no clicks a full-wind shot misses at grade 13, and still hits standing at grade 4 (#314)', () => {
+  for (const [course, hits] of [
+    ['rising-wolf', false],
+    ['many-glacier', true],
+  ]) {
+    for (const stage of ['standing', 'prone']) {
+      const grade = rangeSetup(course, stage)
+      const state = createRange({ grade, stage, random: rangeRandom(1, 0) })
+      state.wind = Math.min(1, grade.wind.mean + grade.wind.gust)
+      aimAt(state, TARGETS[2])
+      still(state)
+      const p = impact(state)
+      if (stage === 'standing' || !hits)
+        assert.equal(targetAt(p, grade.radius) === 2, hits, course + ' ' + stage)
+      assert.ok(Math.abs(p.x - DRIFT * state.wind) < 1e-12, 'sideways by DRIFT times the wind')
+      assert.deepEqual(driftOf(state).x, p.x)
+    }
+  }
+})
+
+test('standing, the wind pushes the hold its way; prone it does not (#314)', () => {
+  const meanX = (stage, wind) => {
+    const grade = rangeSetup('josephine-bowl', stage)
+    let sum = 0,
+      n = 0
+    for (let seed = 1; seed <= 20; seed++) {
+      const state = createRange({ grade, stage, random: rangeRandom(seed, 0) })
+      state.wind = wind
+      for (let k = 1; k <= 6 * 90; k++) {
+        stepRange(state, 1 / 90, { bpm: 120 })
+        if (k > 2 * 90) {
+          sum += state.hold.x
+          n++
+        }
+      }
+    }
+    return sum / n
+  }
+  assert.ok(meanX('standing', 0.8) - meanX('standing', 0) > 0.15)
+  assert.ok(meanX('standing', -0.8) - meanX('standing', 0) < -0.15)
+  assert.ok(Math.abs(meanX('prone', 0.8) - meanX('prone', 0)) < 1e-9)
 })

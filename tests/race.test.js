@@ -454,6 +454,8 @@ test('on every course range 0 is prone with the smaller radius and range 1 stand
 test('the stage radius decides a hit, a centre hit is inside 0.3 of it, and prone takes longer to leave (#313)', () => {
   const rising = courses.find((c) => c.id === 'rising-wolf')
   const race = new Race(rising, () => {}, randomFrom(7), { rules: '3' })
+  // No wind (#314), so a shot lands where it is aimed.
+  race.windOf = () => 0
   race.enterRange()
   for (let k = 0; k < 2 * 90; k++) race.update(1 / 90, empty)
   const state = race.shooting

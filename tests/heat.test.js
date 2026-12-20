@@ -219,6 +219,44 @@ test('under rules 3 each rider has its own range seed, the clock is capped for t
   assert.equal(new Heat(risingWolf, field(1), { seed: 3, rules: '3' }).riders[0].race.heatClock, false)
 })
 
+test('under rules 3 every rider at one range reads the same wind at the same time, which follows the forecast (#314)', () => {
+  const heat = new Heat(risingWolf, field(4), { seed: 3, rules: '3' })
+  const [a, b] = heat.riders.map((r) => r.race)
+  let windy = 0,
+    atRange = 0
+  for (let k = 0; k < 300 / dt && !heat.done; k++) {
+    heat.update(dt, new Set(), 0)
+    assert.equal(a.windClock, b.windClock)
+    for (const i of [0, 1]) assert.equal(a.windOf(i), b.windOf(i))
+    if (Math.abs(a.windOf(0)) > 0.3) windy++
+    // A rider shooting reads the range's wind, and each hit keeps the wind it was fired in.
+    for (const { race } of heat.riders)
+      if (race.phase === 'range') {
+        atRange++
+        assert.equal(race.shooting.wind, a.windOf(race.next))
+      }
+  }
+  assert.ok(windy > 0 && atRange > 0)
+  assert.ok(a.impacts.filter(Boolean).every((p) => Number.isFinite(p.wind)))
+  // Another heat seed blows another wind; the same seed the same one.
+  const other = new Heat(risingWolf, field(2), { seed: 4, rules: '3' }).riders[0].race
+  const same = new Heat(risingWolf, field(2), { seed: 3, rules: '3' }).riders[0].race
+  const at = (race, t) => race.windOf(1, t)
+  assert.ok([10, 40, 80, 120].some((t) => at(other, t) !== at(a, t)))
+  assert.ok([10, 40, 80, 120].every((t) => at(same, t) === at(a, t)))
+  // Bluebird lowers the gusts and Snow squall raises them, at a grade with gusts.
+  const lake = makeCourse(grid, 'lake-mcdonald')
+  const mean = (weather) => {
+    const race = new Heat(lake, field(2), { seed: 3, rules: '3', weather }).riders[0].race
+    let sum = 0
+    for (let t = 0; t < 200; t += 0.5) sum += Math.abs(race.windOf(0, t))
+    return sum / 400
+  }
+  assert.ok(mean(1) < mean(0) && mean(0) < mean(2), [1, 0, 2].map(mean).join(' '))
+  // Under rules 2 there is no wind.
+  assert.equal(new Heat(risingWolf, field(2), { seed: 3, rules: '2' }).riders[0].race.windOf(0), 0)
+})
+
 test('a heat passes its rules version to every Race and logs falls with the rider id', () => {
   const gardenWall = makeCourse(grid, 'garden-wall')
   const old = run(new Heat(gardenWall, field(4), { seed: 3 }))

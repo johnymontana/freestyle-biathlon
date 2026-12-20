@@ -82,6 +82,57 @@ function instanced(parent, geo, mat, list, local, shadows) {
   parent.add(m)
 }
 const at = (y) => () => new T.Matrix4().makeTranslation(0, y, 0)
+// The graded range's wind flags (#314), in the bank's frame, 10 m ahead of the mat: where each pole
+// stands between the mat and the shelter, clear of the line to the targets, and how tall it is,
+// in metres above the mat.
+const FLAGS = [
+  { x: -2.6, z: 5, top: 2.9 },
+  { x: 2.9, z: 3.5, top: 3 },
+  { x: -3.6, z: 2, top: 3.1 },
+]
+function windFlags(bank, leg, poleMat, flagMat) {
+  instanced(
+    bank,
+    new T.CylinderGeometry(0.035, 0.045, 1, 6),
+    poleMat,
+    FLAGS.map(flagPole(leg)),
+    () => new T.Matrix4(),
+    false,
+  )
+  // A pennant 0.65 m long and 0.3 m wide, hanging from its pole's top.
+  const cloth = new T.PlaneGeometry(0.3, 0.65).translate(0.03, -0.325, 0)
+  const mesh = new T.InstancedMesh(
+    cloth,
+    new T.MeshBasicMaterial({ color: flagMat.color, side: T.DoubleSide }),
+    FLAGS.length,
+  )
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  mesh.frustumCulled = false
+  bank.add(mesh)
+  const flags = { mesh, matrix: new T.Matrix4() }
+  waveFlags(flags, 0, 0)
+  return flags
+}
+const flagPole = (leg) => (f) => {
+  const length = f.top + leg + 0.6
+  return { matrix: new T.Matrix4().makeScale(1, length, 1).setPosition(f.x, f.top - length / 2, f.z) }
+}
+// Swings each pennant out from its pole for a crosswind w from -1 to 1: limp below 0.1, 45° at
+// 0.4 and straight out from 0.8, fluttering more as the wind rises. seconds drive the flutter.
+function flagAngle(w) {
+  const a = Math.abs(w)
+  const deg = a < 0.1 ? 0 : a < 0.4 ? ((a - 0.1) / 0.3) * 45 : Math.min(90, 45 + ((a - 0.4) / 0.4) * 45)
+  return Math.sign(w) * T.MathUtils.degToRad(deg)
+}
+function waveFlags({ mesh, matrix }, w, seconds) {
+  const a = Math.abs(w)
+  FLAGS.forEach((f, i) => {
+    const flutter = (0.04 + 0.12 * a) * Math.sin(seconds * (5 + 6 * a) + i * 2.1)
+    matrix.makeRotationZ(flagAngle(w) + (a < 0.1 ? 0.3 * flutter : flutter)).setPosition(f.x, f.top, f.z)
+    mesh.setMatrixAt(i, matrix)
+  })
+  mesh.instanceMatrix.needsUpdate = true
+}
 // The course-edge markers, every one drawn by three instanced meshes: pole, flag and banner.
 function edgeMarkers(parent, markers, poleMat, flagMat, flag) {
   instanced(parent, new T.BoxGeometry(0.069, 1.45, 0.069), poleMat, markers, at(0.67), true)
@@ -787,7 +838,10 @@ function props(scene, race, contact, assets, wildlife) {
         mark = disc(0.063 * radius, 0.2, navy)
       targets.push({ hit, mark })
     }
-    return { bank, targets, radius }
+    // Wind flags under the graded range (#314): three poles beside and behind the bank, and a
+    // pennant on each that hangs limp in a calm and streams out in a full wind.
+    const flags = race.ruleset.range === 2 ? windFlags(bank, leg, frame, tangerine) : null
+    return { bank, targets, radius, flags }
   })
   const goal = group(scene, race.course.at(race.course.length))
   // The banner hangs inside the venue's finish arch (#168).
@@ -1374,8 +1428,10 @@ export class World {
         if (!item.variant) shoulder = -item.side * ease(dist, 4, 19) * (1 - ease(dist, 27, 61))
       } else tracks(this.renderer)
     }
-    props.stops.forEach(({ bank, targets, radius }, i) => {
+    props.stops.forEach(({ bank, targets, radius, flags }, i) => {
       bank.visible = ranging && i === (r.phase === 'range' ? r.next : r.next - 1)
+      // The flags follow the range's wind (#314), as the live race reads it.
+      if (bank.visible && flags) waveFlags(flags, this.race.windOf?.(i) ?? 0, this.seconds)
       if (bank.visible)
         targets.forEach(({ hit, mark }, n) => {
           const impact = r.impacts[n]
