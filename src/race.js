@@ -321,6 +321,8 @@ export class Race {
     this.gems = 0
     this.stomps = 0
     this.bestCombo = 0
+    // Seconds of the longest air landed, for the finish awards (#186). Read only after the race.
+    this.bestAir = 0
     this.rush = 0
     this.launchReady = false
     this.ramp = null
@@ -715,6 +717,7 @@ export class Race {
     this.air = null
     const wreck = a.wreck ?? (a.rot.at(-1)?.end > a.t + 0.001 ? 'landing' : null)
     if (wreck && this.fall(wreck)) return
+    this.bestAir = Math.max(this.bestAir, a.duration)
     const n = a.rot.length
     if (n) {
       this.tricks += n

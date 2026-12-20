@@ -15,6 +15,12 @@ const lime = '#ddff31',
 const marks = { peak: 'peak', pass: 'pass', point: 'place' }
 const courses = new Map(lines.map((l) => [l.id, l]))
 const drops = sites.filter((p) => p.role === 'drop')
+// Shown once per leg for a few seconds when flight rules 2 first meets each, until the radio
+// captions of #353 take them over.
+const captions = [
+  ['sink', (flight) => flight.updraft < -3, 'Sink in the lee · add power, turn toward lift'],
+  ['tail', (flight) => flight.tailwind, 'Tail to the wind · turn into it'],
+]
 
 function distance(m) {
   return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : (m < 10 ? m.toFixed(1) : Math.round(m)) + ' m'
@@ -253,9 +259,15 @@ function overlay(c, camera, view, contact, guide, display) {
       : flight.canCruise
         ? 'Fast cruise ready'
         : ''
-  const warnings = [flight.terrainWarning && 'Terrain ahead', flight.edgeWarning && 'Map edge'].filter(
-    Boolean,
-  )
+  // Rules 2 warns of settling with power and the torque limit (#344).
+  const warnings = [
+    flight.terrainWarning && 'Terrain ahead',
+    flight.edgeWarning && 'Map edge',
+    flight.settling
+      ? 'Settling · nose down, fly out'
+      : flight.settlingRisk > 0.5 && 'Sink rate · fly forward',
+    flight.spent ? 'Power limited' : flight.overTorque && 'Torque limit',
+  ].filter(Boolean)
   const status = [...warnings, cruise].filter(Boolean).join(' · ')
   const space = narrow ? right - left : right - left - 2 * side - 12
   let y = top + 3 * row + 11
@@ -271,9 +283,14 @@ function overlay(c, camera, view, contact, guide, display) {
   banner(display.autopilot.label, display.autopilot.color)
   if (!impact && !warnings.length && (!cue || contact.parked)) banner(display.lesson, 'white')
 
+  banner(display.caption, amber)
+
   const x = left + side / 2
   const sy = Math.max(map.bottom + 7, narrow ? y : 0)
-  panel(x, sy, side, row * 4 + 8)
+  // Rules 2 shows vertical air over 1 m/s under the descent (#343).
+  const vertical = Math.abs(flight.updraft) > 1 ? flight.updraft : 0
+  const rows = vertical ? 5 : 4
+  panel(x, sy, side, row * rows + 8)
   text('Height  ' + distance(flight.height), x, sy + row * 0.5 + 4, side, 'white', font + 2)
   if (r.speed) arrow(c, left + 12, sy + row * 1.5 + 4, drift, cyan, 7)
   text(
@@ -290,7 +307,13 @@ function overlay(c, camera, view, contact, guide, display) {
     side,
     near && r.reasons.descent ? amber : 'white',
   )
-  text('Altitude  ' + Math.round(flight.altitude) + ' m', x, sy + row * 3.5 + 4, side, cyan)
+  if (vertical) {
+    const color = vertical > 0 ? lime : amber
+    arrow(c, left + 12, sy + row * 3.5 + 4, vertical > 0 ? 0 : Math.PI, color, 7)
+    const label = (vertical > 0 ? 'Lift  ' : 'Sink  ') + Math.abs(vertical).toFixed(1) + ' m/s'
+    text(label, x + 8, sy + row * 3.5 + 4, side - 16, color)
+  }
+  text('Altitude  ' + Math.round(flight.altitude) + ' m', x, sy + row * (rows - 0.5) + 4, side, cyan)
 
   if (near) {
     const rx = right - side / 2
@@ -461,7 +484,10 @@ export function flightGuidance(host, atlas, park) {
     refusing = 0,
     remaining = 0,
     refresh = 0,
+    caption,
+    captioning = 0,
     previous
+  const heard = new Set()
   return {
     map,
     pause,
@@ -527,6 +553,14 @@ export function flightGuidance(host, atlas, park) {
       }
       refusing -= dt
       if (refusing <= 0) refusal = null
+      for (const [key, met, label] of captions)
+        if (met(flight) && !heard.has(target + key)) {
+          heard.add(target + key)
+          caption = label
+          captioning = 4
+        }
+      captioning -= dt
+      if (captioning <= 0) caption = null
       const active = autopilot?.isActive
       refresh -= dt
       if (refresh <= 0 || target !== previous) {
@@ -551,6 +585,7 @@ export function flightGuidance(host, atlas, park) {
         names,
         impact,
         lesson,
+        caption,
         autopilot: active
           ? { label: autopilotStatus(autopilot), color: lime }
           : { label: refusal, color: amber },

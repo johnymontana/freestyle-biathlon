@@ -84,10 +84,12 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   assert.ok(precached.includes('assets/' + rules2[0]))
   const entry = files.filter((name) => /^index-[\w-]{8}\.js$/.test(name))
   assert.equal(entry.length, 1)
-  for (const marker of ['topping', 'leanPitch'])
+  // Settling (#344) and the spindrift plumes' shader (#343) ride in the same chunk.
+  const markers = ['topping', 'leanPitch', 'sinking', 'vShift']
+  for (const marker of markers)
     assert.ok(readFileSync(join(dir, 'assets', rules2[0]), 'utf8').includes(marker), marker)
   const entryCode = readFileSync(join(dir, 'assets', entry[0]), 'utf8')
-  for (const marker of ['topping', 'leanPitch']) assert.ok(!entryCode.includes(marker), marker)
+  for (const marker of markers) assert.ok(!entryCode.includes(marker), marker)
   // A course's baked lines ship as a lazy chunk of the same name for rival heats (#53), so prefer
   // the file with the extension the check names.
   const asset = (prefix, ext = '') =>
