@@ -125,6 +125,7 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     'voice',
     'handling',
     'minimap',
+    'mapUp',
   ]
   for (const key of plain) {
     const el = $(key)

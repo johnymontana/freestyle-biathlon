@@ -14,7 +14,8 @@ import { contours } from './layers/contours.js'
 import { all, card as cardLine, close, ends, forks, line, ranges } from './layers/courses.js'
 import { divide } from './layers/divide.js'
 import { facilities } from './layers/facilities.js'
-import { north, scaleBar } from './layers/furniture.js'
+import { chart, cockpit, mini, miniSmall } from './layers/flight-stacks.js'
+import { scaleBar } from './layers/furniture.js'
 import { grid } from './layers/grid.js'
 import { glaciers } from './layers/glaciers.js'
 import { pads } from './layers/pads.js'
@@ -99,32 +100,17 @@ const courseStack = atlas.flatMap((layer) => swap.get(layer) ?? [layer])
 
 export const presets = {
   courseMap: preset(courseStack, { pinMode: 'course' }),
-  flightChart: preset(atlas, { pinMode: 'chart' }),
+  flightChart: preset(chart(atlas), { pinMode: 'chart' }),
   // The ski minimap's north-up setting (#290): the whole course with the
   // track-up map's course, feature, field and skier layers.
   skiMini: preset(
     [relief, glaciers, water, contours, divide, roads, miniForks, miniLine, miniMarks, miniField, miniSkier],
     { contourLabels: false },
   ),
-  flightMini: preset(
-    [
-      relief,
-      glaciers,
-      water,
-      contours,
-      borders,
-      outline,
-      divide,
-      roads,
-      all,
-      planned,
-      north,
-      pins,
-      pads,
-      aircraft,
-    ],
-    { pinMode: 'mini', contourLabels: false },
-  ),
+  // The flight maps (#291, #292, #293) are built in layers/flight-stacks.js.
+  flightMini: preset(mini, { pinMode: 'mini', contourLabels: false }),
+  flightMiniSmall: preset(miniSmall, { pinMode: 'mini', contourLabels: false, small: true }),
+  cockpit: preset(cockpit, { pinMode: 'mini', contourLabels: false, tawsCells: 120 }),
   // The title screen's course card (#287): the course's district, its name and a small inset.
   card: preset([relief, glaciers, water, contours, divide, roads, cardDistrict, cardLine, inset], {
     contourLabels: false,
@@ -150,8 +136,6 @@ presets.skiTrack = preset([
   miniNorth,
 ])
 presets.skiCompact = preset([relief, miniLine, miniMarks, miniSkier, miniNorth], { compact: true })
-// Placeholder until the cockpit map (#293) has its own stack.
-presets.cockpit = presets.flightMini
 
 export function visible(layer, view, state) {
   return (!layer.bands || layer.bands.includes(view.band)) && (!layer.when || layer.when(view, state))

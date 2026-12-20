@@ -336,6 +336,8 @@ export const gameDefaults = {
   handling: 'standard',
   // The ski minimap (#290): track-up, the whole course north-up, or off.
   minimap: 'track',
+  // The flight minimap's orientation (#291): heading-up in flight and north-up parked, or fixed.
+  mapUp: 'auto',
 }
 const choices = {
   difficulty: ['relaxed', 'standard', 'expert'],
@@ -346,6 +348,7 @@ const choices = {
   voice: ['full', 'reduced', 'off'],
   handling: HANDLING,
   minimap: ['track', 'north', 'off'],
+  mapUp: ['auto', 'heading', 'north'],
 }
 
 // Reads v2, or migrates v1. `base` holds defaults for every option and decides each type.
