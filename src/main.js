@@ -23,7 +23,6 @@ import { relief } from './relief.js'
 import { unpack } from './terrain.js'
 import heightUrl from './assets/geo/glacier.bin?url'
 import parkUrl from './assets/geo/park.bin?url'
-import { loadPark, atlasView } from './carto/data.js'
 import {
   createIcons,
   Settings2,
@@ -72,7 +71,8 @@ import {
   Users,
 } from 'lucide'
 import { Scene } from 'three'
-import { Atlas, flightGuide, runNumber } from './atlas.js'
+import { runNumber } from './carto/draw.js'
+import { flightGuide } from './carto/layers/pads.js'
 import { Tour } from './tour-records.js'
 import { Profile } from './profile.js'
 import { toast } from './toast.js'
@@ -329,17 +329,20 @@ function resetInput() {
 }
 
 const worldModule = import('./world.js')
+// The map and the park pack load behind the loading screen, off the entry chunk: the
+// loading screen waits on `ready` either way.
 const ready = Promise.all([
   fetch(heightUrl).then((r) =>
     new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
   ),
-  loadPark(parkUrl),
+  import('./carto/data.js').then(({ loadPark, atlasView }) => loadPark(parkUrl).then(atlasView)),
+  import('./atlas.js'),
 ])
-  .then(([terrain, park]) => {
+  .then(([terrain, park, { Atlas }]) => {
     grid = unpack(terrain)
     atlas = new Atlas(
       lines.map(({ id }) => makeCourse(grid, id)),
-      atlasView(park),
+      park,
       relief(grid),
       graphics,
     )
