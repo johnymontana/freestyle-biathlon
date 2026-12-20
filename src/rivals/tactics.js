@@ -1,6 +1,6 @@
 import { clamp } from '../terrain.js'
 import { shove } from '../race.js'
-import { slipstream, lineLength } from '../speed.js'
+import { slipstream, lineLength, lineSpeed } from '../speed.js'
 
 // The tactical executor of rider policy v2 (#152). A rider's view of the race (viewOf) goes to
 // choose, which names a tactic by fixed rules from the persona, the gaps and the boost; the
@@ -27,10 +27,11 @@ export const TACTICS = {
   slingshotGap: 8,
   slingshotTow: 0.5,
   slingshotBoost: 15,
-  // An undercut: the inside of a bend this far across, when the rider ahead is this close and
-  // the bend makes the line this much longer outside than inside.
+  // An undercut: the inside of a bend this far across, when the rider ahead is this close, the
+  // rider has no usable tow, and one side saves this share of the time where the rider rides.
   inside: 3.5,
   undercutGap: 14,
+  undercutTow: 0.2,
   bend: 0.004,
   // A block: the leader covers a rider this close behind.
   blockGap: 12,
@@ -51,7 +52,8 @@ const lineKey = (race) => (race.line ? race.line.i : -1)
 
 // What a rider knows of the race when it decides, from the heat: its own state, the nearest
 // rider ahead and behind on its snow within T.sight, the riders within shove reach and its
-// place and gaps. Gaps in seconds are distances over the rider's own speed.
+// place and gaps. Gaps in seconds are distances over the rider's own speed. Place and gaps are
+// by distance on the course, as a rider sees them, not by net time or the holds still to come.
 export function viewOf(rider, heat) {
   const race = rider.race
   const key = lineKey(race)
@@ -77,12 +79,17 @@ export function viewOf(rider, heat) {
       beside.push({ i, side: Math.sign(across), knockable: b.knockable })
   })
   const pace = Math.max(race.speed, 8)
-  // The inside of the bend ahead on the main piste: +1 right, -1 left, 0 when straight.
+  // The faster side of the piste ahead, +1 right or -1 left, or 0 when neither saves enough over
+  // where the rider rides. Time, not length: the inside of a bend is shorter, and on the groomed
+  // runs the corduroy is faster and the chop off it slower.
   let inside = 0
   if (!race.line) {
     const at = race.d + 20
-    const bend = lineLength(race.course, at, -T.inside) - lineLength(race.course, at, T.inside)
-    if (Math.abs(bend) > T.bend) inside = Math.sign(bend)
+    const time = (x) =>
+      lineLength(race.course, at, x) / Math.max(1, race.speed + lineSpeed(race.course, at, x))
+    const here = time(race.lateral)
+    const [left, right] = [time(-T.inside), time(T.inside)]
+    if (here - Math.min(left, right) > here * T.bend) inside = right < left ? 1 : -1
   }
   return {
     phase: race.phase,
@@ -128,7 +135,7 @@ export function pick(v, p) {
   const clear = ahead && !ahead.down && !ahead.air
   if (clear && ahead.gap < T.slingshotGap && v.tow >= T.slingshotTow && v.boost >= T.slingshotBoost)
     return 'slingshot'
-  if (clear && ahead.gap < T.undercutGap && v.inside) return 'undercut'
+  if (clear && ahead.gap < T.undercutGap && v.inside && v.tow < T.undercutTow) return 'undercut'
   if (clear && ahead.gap < slipstream.far + slipstream.fade) return 'draft'
   if (v.place === 1 && behind && behind.gap < T.blockGap && p.aggression > 0.4) return 'block'
   if (v.lastLeg && v.toLeader > T.sendBehind) return 'send'
@@ -158,7 +165,7 @@ export const tactics = {
     const side = v.ahead.across + v.lateral > 0 ? -1 : 1
     return { aim: { follow: v.ahead.i, offset: side * T.pullOut }, tuck: true, boost: true }
   },
-  // Take the shorter inside of the bend ahead.
+  // Take the faster side ahead: the inside of a bend, or the groomed corridor.
   undercut: (v) => ({ aim: { at: v.inside * T.inside }, tuck: true, boost: v.boost > 30 }),
   // Cover the line of the rider behind, so it gets no tow and no room.
   block: (v) => ({ aim: { follow: v.behind.i, offset: 0 }, tuck: true }),
@@ -172,5 +179,6 @@ export const tactics = {
   // Well ahead: keep the boost and ride clean.
   conserve: () => ({ tuck: true, boost: false }),
   // Down or unsteady: stand up as soon as allowed, and stay off the edges and the boost.
-  recover: (v) => ({ reset: v.down, tuck: false, boost: false, aim: { at: clamp(v.lateral, -4, 4) } }),
+  // reset is held while the tactic lasts; the policy presses it only while the rider is down.
+  recover: (v) => ({ reset: true, tuck: false, boost: false, aim: { at: clamp(v.lateral, -4, 4) } }),
 }

@@ -322,6 +322,8 @@ test('pick names a tactic by fixed rules from persona, gaps and boost', () => {
     [view(towed), 'slingshot'],
     [view({ ...towed, boost: 5 }), 'draft'],
     [view({ ahead: near({ gap: 10 }), inside: 1 }), 'undercut'],
+    // With a usable tow the rider drafts rather than leave it for the inside.
+    [view({ ahead: near({ gap: 10 }), inside: 1, tow: 0.6 }), 'draft'],
     [view({ ahead: near({ gap: 18 }) }), 'draft'],
     [view({ ahead: near({ gap: 18, down: true }) }), 'settle'],
     [view({ place: 1, behind: near({ gap: 5 }) }), 'block'],
@@ -373,6 +375,14 @@ test('viewOf sees the riders ahead, behind and in shove reach on the same snow',
   assert.ok(Math.abs(v.toLeader - 10 / 20) < 1e-9)
   // The leader's lead over second.
   assert.ok(Math.abs(viewOf(b, heat).lead - 9 / 20) < 1e-9)
+  // A downed rider is seen but cannot be shoved; riders at a range or on a fork are not seen.
+  c.race.fall('tree')
+  assert.deepEqual(viewOf(a, heat).beside, [])
+  assert.equal(viewOf(a, heat).ahead.down, true)
+  c.race.phase = 'range'
+  b.race.line = course.glades[0]
+  const far = viewOf(a, heat)
+  assert.deepEqual([far.ahead, far.place], [null, 3], 'unseen riders still count for place')
 })
 
 test('policy v2 shoves, drafts and recovers, from the rider stream only, and repeats from its seed', () => {
@@ -403,9 +413,57 @@ test('policy v2 shoves, drafts and recovers, from the rider stream only, and rep
     for (const name of ['settle', 'draft', 'block', 'send', 'conserve'])
       assert.ok(a.used.has(name), `${name} in ${[...a.used]}`)
     assert.ok(a.h.events.some((e) => e.kind === 'shove'))
+    // Over a few more seeds every tactic is used, and a rider that recovers from a fall resets.
+    const used = new Set()
+    let resets = 0
+    for (const seed of [1, 2, 3, 5, 6]) {
+      const h = new Heat(
+        course,
+        cast.slice(0, 6).map((p) => ({ id: p.id, name: p.name, persona: p, drive: v2(p, lines) })),
+        { seed, rules: '2' },
+      )
+      for (let k = 0; k < 400 / dt && !h.done; k++) {
+        h.update(dt, new Set(), 0)
+        for (const r of h.riders) {
+          if (r.tactic) used.add(r.tactic)
+          if (r.race.down && r.tactic === 'recover' && r.input.keys.has('Space')) resets++
+        }
+      }
+    }
+    assert.deepEqual([...used].sort(), Object.keys(tactics).sort())
+    assert.ok(resets > 0, 'a downed rider presses reset')
   } finally {
     Math.random = real
   }
+})
+
+test('one v2 drive call takes under 5 µs on average', () => {
+  const course = makeCourse(grid, 'rising-wolf')
+  const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/rising-wolf.json', import.meta.url)))
+  const h = new Heat(
+    course,
+    cast.slice(0, 8).map((p) => ({ id: p.id, name: p.name, persona: p, drive: v2(p, lines) })),
+    { seed: 2, rules: '2' },
+  )
+  let spent = 0
+  let calls = 0
+  for (const r of h.riders) {
+    const drive = r.drive
+    r.drive = (...args) => {
+      const t = performance.now()
+      drive(...args)
+      spent += performance.now() - t
+      calls++
+    }
+  }
+  run(h)
+  const micros = (spent * 1000) / calls
+  assert.ok(micros < 5, `${micros.toFixed(2)} µs`)
+})
+
+test('the cast has a mistake and a form each, not all the same', () => {
+  assert.ok(new Set(cast.map((p) => p.mistake)).size > 3)
+  assert.ok(new Set(cast.map((p) => p.form)).size > 3)
 })
 
 test('form moves a v2 rider skill either way, and mistake defaults to 0.5', () => {

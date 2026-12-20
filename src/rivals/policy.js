@@ -126,10 +126,14 @@ export function rival(persona, lines, { tactical = false } = {}) {
 
   // The offset across the piste a tactic aims at, or null to follow the line. On a fork the
   // rider keeps to its line: off a shortcut's narrow line it would lose its balance.
+  // A rider followed only while it is on the same snow: not once it forks, stops at a range,
+  // finishes or goes down.
   function aimOf(race) {
     const aim = tactic?.aim
     if (!aim || race.line) return null
-    return 'at' in aim ? aim.at : heat.riders[aim.follow].race.lateral + aim.offset
+    if ('at' in aim) return aim.at
+    const o = heat.riders[aim.follow].race
+    return o.phase === 'ski' && !o.down && !o.line ? o.lateral + aim.offset : null
   }
 
   const noticed = (race, item) => (seen.get(item) ?? Infinity) <= race.elapsed
@@ -201,6 +205,7 @@ export function rival(persona, lines, { tactical = false } = {}) {
     if ('tuck' in tactic) tuck = tactic.tuck
     if ('boost' in tactic) boost = tactic.boost
     if ('brake' in tactic) brake = tactic.brake
+    // Sending it commits to the forks for the rest of the leg, as chooseLeg's choice would.
     if (tactic.send) takeFork = true
   }
 

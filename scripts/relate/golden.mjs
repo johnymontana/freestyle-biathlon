@@ -2,7 +2,7 @@
 // rules shows up as a diff. Version 1 is frozen; version 2 grows while Race 1 lands (ADR 0036).
 // The summaries live one file per course in tests/fixtures/golden-heats/<course id>.json, and
 // for a later version in tests/fixtures/golden-heats-v<rules>/. Rider policy v2 (#152) races
-// eight riders from the cast under rules 2 and keeps its own set, in golden-heats-v2-v2/; the
+// eight riders from the cast under rules 2 and keeps its own set, in golden-heats-v2-policy-v2/; the
 // other sets race the fixed baseline field.
 //   node scripts/relate/golden.mjs           prints how the heats differ from the saved fixtures
 //   node scripts/relate/golden.mjs --write   saves the fixtures
@@ -30,7 +30,8 @@ const root = join(fileURLToPath(new URL('../..', import.meta.url)), 'tests', 'fi
 export const fixturesFor = (rules, policy = 'baseline') =>
   join(
     root,
-    (rules === '1' ? 'golden-heats' : `golden-heats-v${rules}`) + (policy === 'baseline' ? '' : '-' + policy),
+    (rules === '1' ? 'golden-heats' : `golden-heats-v${rules}`) +
+      (policy === 'baseline' ? '' : '-policy-' + policy),
   )
 export const fixtures = fixturesFor('1')
 export const goldenRules = RULES
@@ -46,6 +47,7 @@ const seed = 2026
 
 function summarise(course, rules, type = 'mass', policy = 'baseline') {
   const baked = policy === 'v2' && linesFor(course)
+  if (policy === 'v2' && !baked) throw new Error(`${course.id} has no baked lines for policy v2`)
   // Policy v2 races the cast as a Quick Run heat does, with its miss holds.
   const make = baked
     ? () => castEntries(course, 8, seed, { drive: (p) => v2(p, baked) })

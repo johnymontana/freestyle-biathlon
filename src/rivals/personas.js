@@ -3,11 +3,12 @@ import { randomFrom } from '../botany.js'
 // The built-in cast of AI riders. Each `id` is permanent: never reuse, rename or derive it
 // from list order, as with a course id. Names, crews and looks are placeholders until the
 // cast bible (#163) lands; replace them then and keep every id.
+// Each rider's mistake and form (#152) are start values until then too.
 // Traits run from 0 to 1. Policy v2 (#152) reads two more: `mistake`, how often the rider picks a
 // weaker tactic, and `form`, which moves its skill on the day (0.5 is usual form).
 export const TRAITS = ['skill', 'risk', 'aggression', 'accuracy', 'flair', 'mistake', 'form']
 
-const rider = (id, name, colour, [skill, risk, aggression, accuracy, flair], role) => ({
+const rider = (id, name, colour, [skill, risk, aggression, accuracy, flair, mistake, form], role) => ({
   id,
   name,
   colour,
@@ -18,24 +19,24 @@ const rider = (id, name, colour, [skill, risk, aggression, accuracy, flair], rol
   aggression,
   accuracy,
   flair,
-  mistake: 0.5,
-  form: 0.5,
+  mistake,
+  form,
 })
 
 export const cast = Object.freeze(
   [
-    rider('rider-01', 'Rider One', '#d6342c', [0.95, 0.55, 0.65, 0.85, 0.5], 'expert'),
-    rider('rider-02', 'Rider Two', '#1f6fd1', [0.9, 0.6, 0.75, 0.75, 0.55], 'expert'),
-    rider('rider-03', 'Rider Three', '#f2b818', [0.45, 0.45, 0.35, 0.6, 0.4], 'novice'),
-    rider('rider-04', 'Rider Four', '#3aa655', [0.5, 0.35, 0.3, 0.55, 0.3], 'novice'),
-    rider('rider-05', 'Rider Five', '#7b3fc4', [0.75, 0.35, 0.4, 0.97, 0.25], 'sharpshooter'),
-    rider('rider-06', 'Rider Six', '#ff7a1a', [0.75, 0.6, 0.55, 0.6, 0.95], 'showman'),
-    rider('rider-07', 'Rider Seven', '#111827', [0.7, 0.95, 0.85, 0.45, 0.6], 'bold'),
-    rider('rider-08', 'Rider Eight', '#14b8c4', [0.7, 0.08, 0.2, 0.75, 0.15], 'cautious'),
-    rider('rider-09', 'Rider Nine', '#e5489b', [0.8, 0.5, 0.6, 0.7, 0.65], null),
-    rider('rider-10', 'Rider Ten', '#8a5a2b', [0.65, 0.4, 0.5, 0.8, 0.45], null),
-    rider('rider-11', 'Rider Eleven', '#9ca3af', [0.6, 0.7, 0.7, 0.65, 0.7], null),
-    rider('rider-12', 'Rider Twelve', '#a3d93b', [0.85, 0.3, 0.45, 0.85, 0.35], null),
+    rider('rider-01', 'Rider One', '#d6342c', [0.95, 0.55, 0.65, 0.85, 0.5, 0.2, 0.6], 'expert'),
+    rider('rider-02', 'Rider Two', '#1f6fd1', [0.9, 0.6, 0.75, 0.75, 0.55, 0.25, 0.45], 'expert'),
+    rider('rider-03', 'Rider Three', '#f2b818', [0.45, 0.45, 0.35, 0.6, 0.4, 0.7, 0.55], 'novice'),
+    rider('rider-04', 'Rider Four', '#3aa655', [0.5, 0.35, 0.3, 0.55, 0.3, 0.65, 0.4], 'novice'),
+    rider('rider-05', 'Rider Five', '#7b3fc4', [0.75, 0.35, 0.4, 0.97, 0.25, 0.35, 0.5], 'sharpshooter'),
+    rider('rider-06', 'Rider Six', '#ff7a1a', [0.75, 0.6, 0.55, 0.6, 0.95, 0.6, 0.65], 'showman'),
+    rider('rider-07', 'Rider Seven', '#111827', [0.7, 0.95, 0.85, 0.45, 0.6, 0.75, 0.5], 'bold'),
+    rider('rider-08', 'Rider Eight', '#14b8c4', [0.7, 0.08, 0.2, 0.75, 0.15, 0.3, 0.4], 'cautious'),
+    rider('rider-09', 'Rider Nine', '#e5489b', [0.8, 0.5, 0.6, 0.7, 0.65, 0.4, 0.6], null),
+    rider('rider-10', 'Rider Ten', '#8a5a2b', [0.65, 0.4, 0.5, 0.8, 0.45, 0.45, 0.35], null),
+    rider('rider-11', 'Rider Eleven', '#9ca3af', [0.6, 0.7, 0.7, 0.65, 0.7, 0.55, 0.55], null),
+    rider('rider-12', 'Rider Twelve', '#a3d93b', [0.85, 0.3, 0.45, 0.85, 0.35, 0.3, 0.45], null),
   ].map((p) => Object.freeze(p)),
 )
 
