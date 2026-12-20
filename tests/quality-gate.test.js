@@ -19,6 +19,7 @@ test('the committed band file is valid and every ranged band names a milestone',
   assert.equal(bands.gate.seeds, 100)
   assert.equal(bands.gate.rules, '2')
   assert.equal(bands.gate.policy, 'v2', 'gate 1 races policy v2 (#152)')
+  assert.equal(bands.gate.difficulty, 'normal', 'at Normal (#153)')
   for (const [name, b] of Object.entries(bands.heat))
     if (b.min !== undefined || b.max !== undefined) assert.ok(bands.milestones[b.milestone], name)
 })

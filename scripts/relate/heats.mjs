@@ -1,7 +1,8 @@
 // Runs whole heats headlessly and writes them as JSON for later tools:
 //   pnpm relate:heats -- --courses all --riders 8 --seeds 20 [--player novice|average|expert] [--rules 1|2] --out .cache-assets/relate/heats.json
 // --policy rival or v2 races riders from the cast (src/rivals/personas.js) on the tuned rival
-// policy or policy v2 (#152) and the baked lines, in place of the seeded baseline field.
+// policy or policy v2 (#152) and the baked lines, in place of the seeded baseline field. With v2,
+// --difficulty easy|normal|hard races that difficulty's riders under the heat director (#153).
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -18,6 +19,7 @@ const { values } = parseArgs({
     player: { type: 'string' },
     rules: { type: 'string', default: '1' },
     policy: { type: 'string', default: 'baseline' },
+    difficulty: { type: 'string' },
   },
 })
 const riders = Number(values.riders)
@@ -38,6 +40,7 @@ for (const id of ids) {
       level: values.player ?? null,
       rules: values.rules,
       policy: values.policy,
+      difficulty: values.difficulty ?? null,
     })
     const micros = ((performance.now() - start) * 1000) / Math.max(1, updates)
     const overtakes = heat.events.filter((e) => e.kind === 'overtake').length

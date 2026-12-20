@@ -13,6 +13,7 @@ import { slipstream, lineLength, lineSpeed } from '../speed.js'
 // - tuck, boost, brake: whether to hold each, in place of the policy's own choice.
 // - shove: -1 or +1 to shove that way when Race allows it.
 // - send: commit to forks and the biggest tricks.
+// - forks: false to ride past the forks, shortcuts included.
 // - reset: press reset as soon as a wipeout allows.
 
 // Start values, tuned with pnpm relate:quality.
@@ -63,6 +64,10 @@ export function viewOf(rider, heat) {
   let leader = race.d
   let second = -Infinity
   let place = 1
+  // The heat director's intent (#153), with its riders as indices; null without a director.
+  const intent = rider.intent ?? null
+  let chase = null
+  let hold = null
   heat.riders.forEach((o, i) => {
     if (o === rider) return
     const b = o.race
@@ -75,6 +80,8 @@ export function viewOf(rider, heat) {
     const seen = { i, gap: Math.abs(along), across, speed: b.speed, down: !!b.down, air: !!b.air }
     if (along > 0 && along < T.sight && !(ahead && ahead.gap <= along)) ahead = seen
     if (along <= 0 && -along < T.sight && !(behind && behind.gap <= -along)) behind = seen
+    if (intent?.chase === o.id && along > 0 && along < T.sight) chase = seen
+    if (intent?.hold === o.id && along <= 0 && -along < T.sight) hold = seen
     if (Math.abs(along) < shove.along && across && Math.abs(across) <= shove.across && !b.down && !b.runIn)
       beside.push({ i, side: Math.sign(across), knockable: b.knockable })
   })
@@ -111,6 +118,11 @@ export function viewOf(rider, heat) {
     ahead,
     behind,
     beside,
+    // The heat director's rider to chase and rider to hold off (#153), while in sight on the
+    // same snow, and its mode: 'conserve', 'risk' or null.
+    chase,
+    hold,
+    mode: intent?.mode ?? null,
   }
 }
 
@@ -127,6 +139,9 @@ export const WEAKER = {
   conserve: 'settle',
 }
 
+// The rider a block covers: the director's rider to hold off, or for the leader the rider behind.
+const covers = (v) => v.hold ?? (v.place === 1 ? v.behind : null)
+
 // The tactic named by fixed rules, in priority order.
 export function pick(v, p) {
   if (v.down || v.balance < T.recover) return 'recover'
@@ -135,11 +150,16 @@ export function pick(v, p) {
   const clear = ahead && !ahead.down && !ahead.air
   if (clear && ahead.gap < T.slingshotGap && v.tow >= T.slingshotTow && v.boost >= T.slingshotBoost)
     return 'slingshot'
-  if (clear && ahead.gap < T.undercutGap && v.inside && v.tow < T.undercutTow) return 'undercut'
+  // A rider the director sends after someone in sight (#153) takes the faster side to close.
+  const closing = (clear && ahead.gap < T.undercutGap) || (v.chase && !v.chase.down)
+  if (closing && v.inside && v.tow < T.undercutTow) return 'undercut'
   if (clear && ahead.gap < slipstream.far + slipstream.fade) return 'draft'
-  if (v.place === 1 && behind && behind.gap < T.blockGap && p.aggression > 0.4) return 'block'
-  if (v.lastLeg && v.toLeader > T.sendBehind) return 'send'
-  if (v.place === 1 && v.lead > T.conserveLead) return 'conserve'
+  // The leader blocks the rider behind; a rider the director tells to hold someone off blocks
+  // that rider.
+  const covered = covers(v)
+  if (covered && covered.gap < T.blockGap && p.aggression > 0.4) return 'block'
+  if (v.mode === 'risk' || (v.lastLeg && v.toLeader > T.sendBehind)) return 'send'
+  if (v.mode === 'conserve' || (v.place === 1 && v.lead > T.conserveLead)) return 'conserve'
   return 'settle'
 }
 
@@ -168,7 +188,7 @@ export const tactics = {
   // Take the faster side ahead: the inside of a bend, or the groomed corridor.
   undercut: (v) => ({ aim: { at: v.inside * T.inside }, tuck: true, boost: v.boost > 30 }),
   // Cover the line of the rider behind, so it gets no tow and no room.
-  block: (v) => ({ aim: { follow: v.behind.i, offset: 0 }, tuck: true }),
+  block: (v) => ({ aim: { follow: (covers(v) ?? v.behind).i, offset: 0 }, tuck: true }),
   // Shoulder the nearest rider in reach, an unsteady one first.
   shove: (v) => {
     const target = v.beside.find((b) => b.knockable) ?? v.beside[0]
@@ -176,8 +196,9 @@ export const tactics = {
   },
   // Far behind on the last leg: take the forks and the biggest tricks, and spend the boost.
   send: (v) => ({ send: true, tuck: true, boost: v.boost > 0, brake: false }),
-  // Well ahead: keep the boost and ride clean.
-  conserve: () => ({ tuck: true, boost: false }),
+  // Well ahead: keep the boost and ride clean. Told to by the heat director (#153), also leave
+  // the shortcuts alone.
+  conserve: (v) => ({ tuck: true, boost: false, ...(v.mode === 'conserve' && { forks: false }) }),
   // Down or unsteady: stand up as soon as allowed, and stay off the edges and the boost.
   // reset is held while the tactic lasts; the policy presses it only while the rider is down.
   recover: (v) => ({ reset: true, tuck: false, boost: false, aim: { at: clamp(v.lateral, -4, 4) } }),

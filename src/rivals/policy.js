@@ -155,7 +155,7 @@ export function rival(persona, lines, { tactical = false } = {}) {
       gain: 0.6 + 0.6 * p.skill,
       damping: 0.2 + 0.3 * p.skill,
       gates: (item) => noticed(race, item),
-      forks: (g) => takeFork || takesFork(target, g),
+      forks: (g) => tactic?.forks !== false && (takeFork || takesFork(target, g)),
       bias: () => noise,
       side: lane,
       // A skilled rider passes well inside a gate; a novice cuts close to the pole.

@@ -1,8 +1,9 @@
 {
   "about": "Race-quality bands for pnpm relate:quality (#154, #197). Each band names the milestone whose exit criterion it is. A band outside its range prints fail. It stops CI only under --gate and only once its milestone is marked closed here. source names where the band comes from: review is the roadmap review's start value, an issue number is that issue's acceptance. Tune the values after the first playtest round (docs/playtest.md).",
   "gate": {
-    "about": "The run behind gate 1 on roadmap #23: heats under rules 2 over 100 seeds on three courses. Gate 1 asks for rider policy v2 (#152): the heats race riders from the cast on it, as a Quick Run heat does. pnpm relate:quality -- --gate uses these settings.",
+    "about": "The run behind gate 1 on roadmap #23: heats under rules 2 over 100 seeds on three courses. Gate 1 asks for rider policy v2 (#152): the heats race riders from the cast on it, as a Quick Run heat does, at Normal difficulty under the heat director (#153). pnpm relate:quality -- --gate uses these settings.",
     "policy": "v2",
+    "difficulty": "normal",
     "courses": ["logan-pass", "lake-mcdonald", "rising-wolf"],
     "riders": 4,
     "seeds": 100,
