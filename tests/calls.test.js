@@ -158,28 +158,80 @@ test('riders level on distance do not trade the lead call back and forth', () =>
   )
 })
 
-test('a named call covers the same lead change or pass, and only that one', () => {
+test('a named call covers the story of its own overtake, and only that one', () => {
   const caller = new Caller(sheet, stories)
   caller.reset(1)
   const heat = { player: { race: { phase: 'ski' } } }
-  const lead = caller.make(heat, 20, 'lead', 'rider-03')
-  assert.equal(
-    caller.covers({ kind: 'leadChange', t: 20, rider: 'rider-03', other: 'rider-04' }),
-    false,
-    'not said',
-  )
+  const lead = Object.assign(caller.make(heat, 20, 'lead', 'rider-03'), { seq: 4 })
+  const took = { kind: 'leadChange', t: 20, rider: 'rider-03', other: 'rider-04' }
+  assert.equal(caller.covers(took), false, 'not said')
   caller.said(lead)
-  assert.ok(caller.covers({ kind: 'leadChange', t: 20.4, rider: 'rider-03', other: 'rider-04' }))
-  assert.ok(caller.covers({ kind: 'playerPassed', t: 20, rider: 'rider-03', other: PLAYER }))
-  assert.equal(caller.covers({ kind: 'leadChange', t: 20.4, rider: 'rider-05', other: 'rider-03' }), false)
-  assert.equal(caller.covers({ kind: 'leadChange', t: 25, rider: 'rider-03', other: 'rider-04' }), false)
-  assert.equal(caller.covers({ kind: 'duel', t: 20, rider: 'rider-03', other: 'rider-04' }), false)
-  caller.said(caller.make(heat, 30, 'passYou', 'rider-06'))
-  assert.ok(caller.covers({ kind: 'playerPassed', t: 30, rider: 'rider-06', other: PLAYER }))
-  assert.equal(caller.covers({ kind: 'playerPassed', t: 30, rider: 'rider-07', other: PLAYER }), false)
-  caller.said(caller.make(heat, 40, 'place', null, null, 0))
+  assert.ok(caller.covers(took))
+  assert.ok(caller.covers({ kind: 'playerPassed', t: 20, seq: 4, rider: 'rider-03', other: PLAYER }))
+  assert.equal(caller.covers({ ...took, rider: 'rider-05' }), false, 'another rider')
+  assert.equal(caller.covers({ ...took, t: 21.5 }), false, 'the lead retaken by a later pass')
+  assert.equal(caller.covers({ ...took, kind: 'duel' }), false)
+  caller.said(Object.assign(caller.make(heat, 30, 'passYou', 'rider-06'), { seq: 9 }))
+  assert.ok(caller.covers({ kind: 'playerPassed', t: 30, seq: 9, rider: 'rider-06', other: PLAYER }))
+  assert.equal(
+    caller.covers({ kind: 'playerPassed', t: 30, seq: 9, rider: 'rider-07', other: PLAYER }),
+    false,
+  )
+  assert.equal(
+    caller.covers({ kind: 'playerPassed', t: 31, seq: 10, rider: 'rider-06', other: PLAYER }),
+    false,
+  )
+  caller.said(Object.assign(caller.make(heat, 40, 'place', null, null, 0), { seq: 12 }))
   assert.ok(caller.covers({ kind: 'leadChange', t: 40, rider: PLAYER, other: 'rider-06' }))
-  assert.ok(caller.covers({ kind: 'playerPass', t: 40, rider: PLAYER, other: 'rider-06' }))
+  assert.ok(caller.covers({ kind: 'playerPass', t: 40, seq: 12, rider: PLAYER, other: 'rider-06' }))
+})
+
+test('a pass the gap kept off the air is left to the storyteller, though a call was just said', () => {
+  const caller = new Caller(sheet, stories)
+  caller.reset(2)
+  const heat = road({ 'rider-01': 900, 'rider-02': 800, 'rider-03': 700, [PLAYER]: 650 })
+  const at = (id) => heat.riders.find((r) => r.id === id).race
+  const overtake = (seq, t, rider, passed) => {
+    const call = caller.story({ kind: 'overtake', seq, t, rider, passed }, heat)
+    if (call) caller.said(call)
+    return call
+  }
+  // Into third at 30 s: called by place.
+  at(PLAYER).d = 703
+  assert.equal(overtake(10, 30, PLAYER, 'rider-03')?.caption, 'Up to third!')
+  assert.ok(caller.covers({ kind: 'playerPass', t: 30, seq: 10, rider: PLAYER, other: 'rider-03' }))
+  // Into second at 31.5 s: the gap holds the call, so the storyteller's pass is not covered.
+  at(PLAYER).d = 803
+  assert.equal(overtake(11, 31.5, PLAYER, 'rider-02'), null)
+  assert.equal(
+    caller.covers({ kind: 'playerPass', t: 31.5, seq: 11, rider: PLAYER, other: 'rider-02' }),
+    false,
+  )
+  // Nor is a pass further back, or a lead change at another moment.
+  assert.equal(
+    caller.covers({ kind: 'playerPass', t: 30.5, seq: 12, rider: PLAYER, other: 'rider-04' }),
+    false,
+  )
+  assert.equal(caller.covers({ kind: 'leadChange', t: 31, rider: PLAYER, other: 'rider-01' }), false)
+})
+
+test('a phrase depends on the seed and the moment, not on which calls were said', () => {
+  const heat = { player: { race: { phase: 'ski' } } }
+  const pick = (sayFirst) => {
+    const caller = new Caller(sheet, stories)
+    caller.reset(41)
+    const first = caller.make(heat, 10, 'fall', 'rider-02')
+    if (sayFirst) caller.said(first)
+    return caller.make(heat, 20, 'pass', 'rider-01', 'rider-05').caption
+  }
+  assert.equal(pick(true), pick(false))
+  const phrases = new Set()
+  for (let t = 10; t < 30; t++) {
+    const caller = new Caller(sheet, stories)
+    caller.reset(41)
+    phrases.add(caller.make(heat, t, 'pass', 'rider-01', 'rider-05').caption)
+  }
+  assert.equal(phrases.size, stories.pass.length, 'every phrase comes up')
 })
 
 test('in a seeded heat each lead change and pass is announced once, by the call or the story', () => {
