@@ -1002,6 +1002,7 @@ function drawFlight(event) {
     drop,
     autopilot,
     notice: air.notice,
+    mapUp: options.mapUp,
   })
   air.notice = null
   pilot.autopilotReady(!autopilot.availability(dropFor(tour.objective)))

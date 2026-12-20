@@ -420,11 +420,12 @@
           <div class="mapInfo">
             <div class="mapDetails">
               <small class="eyebrow">Glacier National Park</small>
-              <h2>Course map</h2>
+              <h2 id="mapTitle">Course map</h2>
               <div id="airNav" hidden>
                 <div>
                   <b id="destination"></b>
                   <small id="bearing"></small>
+                  <small id="routeInfo"></small>
                   <small><span id="mapHeading"></span> · <span id="mapTrack"></span></small>
                 </div>
                 <button id="mapNames" aria-pressed="true">Names</button>
@@ -545,6 +546,13 @@
               Assisted: lighter winds and a hover hold. Standard: the mountain as graded. Expert: stronger
               air, no hover hold, strikes count. Handling applies to the new flight rules (?flight=2).
             </p>
+            <label
+              >Flight minimap<select id="mapUp">
+                <option value="auto">Heading-up in flight</option>
+                <option value="heading">Heading-up</option>
+                <option value="north">North-up</option>
+              </select></label
+            >
             <small>Senses</small>
             <label>Reduce motion<input type="checkbox" id="reduceMotion" /></label>
             <label>Cinematic cameras<input type="checkbox" id="cinematic" /></label>
