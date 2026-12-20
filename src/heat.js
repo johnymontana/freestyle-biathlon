@@ -267,7 +267,11 @@ export class Heat {
     this.riders.forEach((r, i) => {
       const { race } = r
       if (race.d !== from[i]) r.reachedAt = this.clock
-      if (race.phase === 'done') r.finishedAt ??= this.clock
+      if (race.phase === 'done' && r.finishedAt === null) {
+        r.finishedAt = this.clock
+        // A rider in the top three of the standings as it finishes cheers; the rest slump (#166).
+        race.mood = this.standings().indexOf(r) < 3 ? 1 : -1
+      }
       while ((r.splits.length + 1) * splitEvery <= race.d) this.split(r, (r.splits.length + 1) * splitEvery)
     })
     this.passes()
@@ -515,7 +519,7 @@ export class Heat {
       [B, A],
     ])
       if (!r.race.down) {
-        r.race.jolt(contact.jolt * closing)
+        r.race.jolt(contact.jolt * closing, Math.sign(other.race.x - r.race.x))
         r.bumped = { by: other.id, t: this.clock }
       }
     this.log(A, 'bump', A.name + verb + B.name, { other: B.id, closing, ...extra })
@@ -564,6 +568,8 @@ export class Heat {
         if (before === -now) {
           const [ahead, behind] = now === 1 ? [rs[i], rs[j]] : [rs[j], rs[i]]
           this.log(ahead, 'overtake', ahead.name + ' passed ' + behind.name, { passed: behind.id })
+          // The passer looks back at the rider it passed (#166).
+          ahead.race.glance = { t: 0, side: Math.sign(behind.race.x - ahead.race.x) || 1 }
         }
       }
   }

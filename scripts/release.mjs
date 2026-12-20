@@ -14,6 +14,7 @@ export const gameAssets = [
   'models/skier.glb',
   'models/forest.glb',
   'models/wildlife.glb',
+  'models/venue.glb',
   ...lines.map(({ id }) => 'geo/crests/' + id + '.bin'),
   ...['snow', 'drift', 'cliff', 'slate'].map((name) => 'surfaces/' + name + '.webp'),
   ...[...titleArt, 'divide', 'boughs', 'stands'].map((name) => 'art/' + name + '.webp'),
