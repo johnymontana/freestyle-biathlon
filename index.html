@@ -27,6 +27,7 @@
               <span>Heli-Ski Tour <i data-lucide="chevrons-right"></i></span>
             </button>
             <button class="secondary" id="start"><span>Quick Run</span></button>
+            <button class="secondary" id="circuit"><span>Circuit</span></button>
             <button class="secondary" id="how" title="How to play" aria-label="How to play">
               <span><i data-lucide="gamepad-2"></i><b>How to play</b></span>
             </button>
@@ -463,6 +464,15 @@
                 <option value="6">6 riders</option>
               </select></label
             >
+            <label
+              >Quick Run event<select id="format">
+                <option value="race">Race</option>
+                <option value="showoff">Show Off</option>
+                <option value="pursuit">Pursuit</option>
+                <option value="sprint">Sprint</option>
+                <option value="time">Time Challenge</option>
+              </select></label
+            >
             <label>Trick assist<input type="checkbox" id="trickAssist" /></label>
             <small>Hold or toggle</small>
             <label>Toggle tuck<input type="checkbox" id="toggleTuck" /></label>
@@ -494,9 +504,10 @@
               </select></label
             >
             <p>
-              Difficulty sets the rivals in a Quick Run heat with rivals. Field size, trick assist, rumble,
-              marker colours and captions are saved but not used yet. Reduce motion stills menu animation;
-              camera effects follow later.
+              Difficulty picks the rivals in a Quick Run heat with rivals and, with field size, Circuit
+              fields; field size also sets a Quick Run event's field. Trick assist, rumble, marker colours and
+              captions are saved but not used yet. Reduce motion stills menu animation; camera effects follow
+              later.
             </p>
           </section>
           <section id="display" hidden>
