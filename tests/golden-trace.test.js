@@ -1,30 +1,27 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { firstDivergence, savedTrace, traceHeat, traced, valuesAt } from '../scripts/relate/trace.mjs'
+import { firstDivergence, lines, savedTrace, traceHeat, traced, valuesAt } from '../scripts/relate/trace.mjs'
 
 // A golden heat traced tick by tick: when it differs on another platform, the failure names the
-// first tick and the fields, with this platform's values, so the cause can be found from one CI
-// log (#235). Saved on arm64 macOS with: node scripts/relate/trace.mjs --write
+// first tick, the fields and riders, and prints every traced value there, so the cause can be
+// found from one CI log (#235). Run the printed --at command on the saving machine and diff.
+// After an intended rules 3 change, node scripts/relate/golden.mjs --write refreshes the trace.
+// Saved on arm64 macOS.
 for (const set of traced) {
   test(`golden heat ${set.course} under rules ${set.rules} matches its saved trace tick by tick`, (t) => {
-    const saved = savedTrace(set)
-    const now = traceHeat(set)
-    const diff = firstDivergence(saved, now)
+    const diff = firstDivergence(savedTrace(set), traceHeat(set))
     if (!diff) return
     const report = [
       `${process.platform} ${process.arch} node ${process.version}`,
-      `first difference at tick ${diff.at}` + (diff.fields.length ? ` (block ${diff.block})` : ''),
+      `first difference at tick ${diff.at}${diff.length ?? ''}` +
+        (diff.block === undefined ? '' : ` (block ${diff.block})`),
       `fields differing in that block: ${diff.fields.join(', ') || 'none recorded'}`,
+      `riders differing in that block: ${diff.riders.join(', ') || 'none recorded'}`,
+      `compare with: node scripts/relate/trace.mjs --at ${diff.at} (or, after an intended change, node scripts/relate/golden.mjs --write)`,
     ]
-    if (typeof diff.at === 'number' && diff.fields.length) {
-      const values = valuesAt(set, diff.at, diff.fields)
-      for (const [f, v] of Object.entries(values ?? {}))
-        report.push(`  ${f} at tick ${diff.at}: ${v.join(' | ')}`)
-      const before = valuesAt(set, diff.at - 1, diff.fields)
-      for (const [f, v] of Object.entries(before ?? {}))
-        report.push(`  ${f} at tick ${diff.at - 1}: ${v.join(' | ')}`)
-    }
+    if (typeof diff.at === 'number')
+      for (const k of [diff.at - 1, diff.at]) if (k >= 0) report.push(...lines(valuesAt(set, k), k))
     for (const line of report) t.diagnostic(line)
-    assert.fail(report.join('\n'))
+    assert.fail(report.slice(0, 5).join('\n'))
   })
 }
