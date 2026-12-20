@@ -126,6 +126,9 @@ export function capture(r, prev, t) {
       mood: r.mood,
     }),
     ...(r.ruleset?.falls && r.shove && { shove: { ...r.shove } }),
+    // The graded range's pose inputs (#321), on its frames only (ADR 0050): tapes of other rules
+    // stay frame for frame as they were.
+    ...(r.rangePose && { rangePose: r.rangePose }),
   }
 }
 // A timer's state dt seconds after it was captured.
@@ -160,6 +163,14 @@ export function restore(a, b, f, t, course) {
       after: a.after + (a.phase === 'done' ? t - a.t : 0),
       mood: a.mood,
       shove: later(a.shove ?? null, t - a.t),
+    }),
+    // The breath and a spare's loading run on between frames of one stint at the range.
+    ...(a.rangePose && {
+      rangePose: {
+        ...a.rangePose,
+        breath: mix(a.rangePose.breath, b.rangePose?.breath ?? a.rangePose.breath, f),
+        load: mix(a.rangePose.load, b.rangePose?.load ?? a.rangePose.load, f),
+      },
     }),
   }
 }

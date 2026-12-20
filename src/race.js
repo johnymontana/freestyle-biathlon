@@ -442,6 +442,23 @@ export class Race {
   get rangeIndex() {
     return rangeIndex(this)
   }
+  // The graded range's pose inputs (#321), for src/motion.js and the replay: the stage, the clock
+  // the range started on and the clock it was left on, the seconds of that exit spent at the mat
+  // before skating to the penalty loop (loopAt), the bolt's time, the breath's phase from -1 to 1
+  // and the share of a hand-loaded spare still to load. Null off a graded range.
+  get rangePose() {
+    const s = this.shooting
+    if (!s || (this.phase !== 'range' && this.phase !== 'leaving')) return null
+    return {
+      stage: this.stage,
+      start: this.clockStart,
+      exit: this.phase === 'leaving' ? this.exitHold + this.penalty : 0,
+      stay: this.phase === 'leaving' ? this.exitHold - (this.penalty > 0 ? 2 * LOOP.skate : 0) : 0,
+      bolt: this.setup.bolt,
+      breath: s.breath,
+      load: s.load > 0 ? s.load / s.loadFor : 0,
+    }
+  }
   // The start grid (#144): the rider's lane, which is also its range lane, and its start delay.
   grid(lane, delay) {
     this.x = this.rangeLane = lane

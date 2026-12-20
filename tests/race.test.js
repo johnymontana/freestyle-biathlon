@@ -346,6 +346,39 @@ test("the range flag: versions 1 and 2 keep today's range, 1b and 3 add the grad
     assert.throws(() => rulesetOf(rules), /unknown race rules/)
 })
 
+test('a graded range gives its pose inputs from one frame of race state; other rules give none (#321)', () => {
+  for (const rules of ['1', '2']) {
+    const race = new Race(logan, () => {}, randomFrom(3), { rules })
+    race.enterRange()
+    assert.equal(race.rangePose, null, 'rules ' + rules)
+  }
+  for (const rules of ['1b', '3']) {
+    const race = new Race(logan, () => {}, randomFrom(3), { rules })
+    assert.equal(race.rangePose, null)
+    race.enterRange()
+    const pose = race.rangePose
+    assert.deepEqual(Object.keys(pose).sort(), ['bolt', 'breath', 'exit', 'load', 'stage', 'start', 'stay'])
+    assert.deepEqual(
+      [pose.stage, pose.start, pose.bolt, pose.load],
+      ['prone', race.clockStart, race.setup.bolt, 0],
+    )
+    assert.ok(pose.breath >= -1 && pose.breath <= 1)
+    // Reading it changes nothing and keeps nothing on the race.
+    const keys = Object.keys(race).length
+    race.rangePose
+    assert.equal(Object.keys(race).length, keys)
+    race.leave()
+    assert.equal(race.rangePose.exit, race.clock)
+    assert.equal(race.rangePose.stage, 'prone')
+    // Left with every target standing, it gets up at the mat for as long as loopAt keeps it there.
+    const { exit, stay } = race.rangePose
+    assert.ok(race.penalty > 0 && stay < exit)
+    const lap = (since) => loopAt({ ...race, phase: 'leaving', clock: exit - since }, race.penalty)
+    assert.equal(lap(stay - 0.01), null)
+    assert.notEqual(lap(stay + 0.01), null)
+  }
+})
+
 test('under rules 3 the grade sets the rounds and the clock: five and spares, 30 s in a heat (#309)', () => {
   const rising = courses.find((c) => c.id === 'rising-wolf')
   const enter = (course, options) => {
