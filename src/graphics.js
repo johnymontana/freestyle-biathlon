@@ -2,7 +2,8 @@
 // shadows. The judged limits from one desktop measurement (#55): no laptop with integrated
 // graphics or phone has been measured yet. Riders past the cap fall back to a cheaper view.
 // Under adaptive detail (ADR 0018) the lower tier's limits apply, so the cap falls with load.
-// Scenery 0 uses compact ridges, 1 adds regional texture and 2 adds
+// spray: the snow specks the riders' spray may use at once (#167), the player's 1,400 before
+// rivals on Battery saver. Scenery 0 uses compact ridges, 1 adds regional texture and 2 adds
 // full ridges and close windows. The mesh stays fixed for the whole run.
 export const profiles = [
   {
@@ -14,6 +15,7 @@ export const profiles = [
     clouds: 9,
     trees: 0.56,
     flakes: 0.32,
+    spray: 1400,
     scenery: 0,
     rivalLimits: Object.freeze({ posed: 2, shadows: false }),
   },
@@ -26,6 +28,7 @@ export const profiles = [
     clouds: 17,
     trees: 0.78,
     flakes: 0.66,
+    spray: 2400,
     scenery: 1,
     rivalLimits: Object.freeze({ posed: 3, shadows: true }),
   },
@@ -38,6 +41,7 @@ export const profiles = [
     clouds: 28,
     trees: 1,
     flakes: 1,
+    spray: 3600,
     scenery: 2,
     rivalLimits: Object.freeze({ posed: 7, shadows: true }),
   },
