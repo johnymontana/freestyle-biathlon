@@ -214,6 +214,24 @@ test('a key already in use is refused and names the action that holds it', () =>
   const dup = structuredClone(b)
   dup.keys.jump = ['KeyA']
   assert.deepEqual(normalizeBindings(dup).keys, b.keys)
+  // A set saved before look-back (#187) that already uses B and the left stick keeps every
+  // binding, and look-back starts unbound.
+  const before = structuredClone(b)
+  delete before.keys.look
+  delete before.pad.look
+  before.keys.boost = ['ShiftLeft', 'KeyB']
+  before.pad.spin = 10
+  const upgraded = normalizeBindings(before)
+  assert.deepEqual(upgraded.keys.boost, ['ShiftLeft', 'KeyB'])
+  assert.equal(upgraded.pad.spin, 10)
+  assert.deepEqual(upgraded.keys.look, [])
+  assert.equal(upgraded.pad.look, null)
+  assert.deepEqual(
+    normalizeBindings(JSON.parse(JSON.stringify(upgraded))),
+    upgraded,
+    'it stays so once saved',
+  )
+  assert.deepEqual(normalizeBindings({ keys: {}, pad: {} }), b, 'a set without look-back otherwise gains it')
   // Bindings saved before the shoves existed (#147) keep a Comma the player chose; Shove left
   // starts unbound and can be bound later, and the other new action takes its default.
   const old = structuredClone(b)

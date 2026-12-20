@@ -38,7 +38,9 @@ function withJson(bytes, edit) {
 test('the skier summary carries the bones, meshes and shape keys the game reads', () => {
   const skier = glbStructure(glbJson(load('src/assets/models/skier.glb')))
   assert.equal(skier.skins.length, 1)
-  assert.equal(skier.skins[0].joints.length, 21)
+  // Twenty-one body bones and the Rifle (#165).
+  assert.equal(skier.skins[0].joints.length, 22)
+  assert.ok(skier.skins[0].joints.includes('Rifle'))
   const keys = Object.fromEntries(skier.meshes.map((mesh) => [mesh.name, mesh.shapeKeys]))
   assert.deepEqual(keys.Anorak, ['Crouch', 'Turn'])
   assert.deepEqual(keys.SkiL, ['Edge', 'Flex'])
