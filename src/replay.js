@@ -1,7 +1,16 @@
 import { clamp, mix } from './terrain.js'
 import { moves } from './freestyle.js'
 import { pack, readActors, capture, restore, between } from './replay/frames.js'
-import { recordRival, rivalTrack, sampleRival, trackBytes } from './replay/rivals.js'
+import {
+  dropRange,
+  markRange,
+  rangeClocks,
+  rangeMarks,
+  recordRival,
+  rivalTrack,
+  sampleRival,
+  trackBytes,
+} from './replay/rivals.js'
 import { heatMoments, FALL_LEAD, FALL_TAIL } from './replay/heat-moments.js'
 
 // Record the presentation state at physics ticks, independent of display FPS.
@@ -26,6 +35,8 @@ export class ReplayTape {
     ]
     this.gems = race.items.filter((i) => i.kind === 'gem')
     this.frames = []
+    // Rules 1 range clocks (#166), as marks: rules 2 frames carry their own.
+    this.ranges = rangeMarks()
     this.moments = []
     this.duration = 0
     this.nextSample = 0
@@ -102,7 +113,13 @@ export class ReplayTape {
       drift: environment.drift ?? 0,
       mode: environment.mode,
     }
-    if (prev?.t === t) this.frames.pop()
+    if (prev?.t === t) {
+      this.frames.pop()
+      dropRange(this.ranges, t)
+    }
+    const before = this.frames.at(-1)
+    if (!r.ruleset?.falls)
+      markRange(this.ranges, r, t, before?.phase === 'range' || before?.phase === 'leaving')
     if (!prev && this.heatClock) this.clockAt = this.heatClock() - t
     this.frames.push(frame)
     this.mark(r, prev, move)
@@ -188,6 +205,7 @@ export class ReplayTape {
     const { weight, contact, air, impact, ...pose } = restore(a, b, f, t, this.course)
     const state = {
       ...pose,
+      ...(!('clock' in a) && rangeClocks(this.ranges, t, pose.phase)),
       score: a.score,
       hits: a.hits,
       weight,
