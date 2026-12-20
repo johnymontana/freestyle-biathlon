@@ -37,7 +37,8 @@ export async function runMindHeat(
   entries,
   {
     seed,
-    rules = '1',
+    // Minds are built for rules 2, the game's default for heats with rivals.
+    rules = '2',
     start,
     penalties = null,
     format = 'race',

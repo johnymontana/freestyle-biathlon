@@ -52,6 +52,8 @@ test('a rider perceives its place, gaps and the riders in view at a given frame'
     chain: 0,
     toRange: 1227 - 1000,
     toFinish: Math.round((course.length - 1000) * 1000) / 1000,
+    tow: 0,
+    penalties: 0,
     view: VIEW.ahead + VIEW.behind,
   })
   // Nearest first, at most four, the rider 120 m back left out.

@@ -63,6 +63,10 @@ export function perceive(rider, heat, { since = 0, behind = VIEW.behind } = {}) 
     chain: race.streak ?? 0,
     toRange: race.next < ranges.length ? round(ranges[race.next] - race.d) : null,
     toFinish: round(race.course.length - race.d),
+    // Rules 2: the rider's own slipstream (0 to 1) and the seconds it has been held at range exits
+    // for missed targets. A rider thinks only on snow, never during its own hold.
+    tow: round(race.tow ?? 0),
+    penalties: round(race.penalties ?? 0),
     view: VIEW.ahead + behind,
   }
   const seen = []

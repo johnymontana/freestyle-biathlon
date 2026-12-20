@@ -81,7 +81,8 @@ export const intended = statement(
 )
 
 // One turn's perception (#59, #202): the rider's situation on the Self ($s: place, gapAhead,
-// gapBehind, boost, balance, chain, toRange, toFinish, view) and a NEAR to each rider in view
+// gapBehind, boost, balance, chain, toRange, toFinish, and under rules 2 tow and penalties, and
+// view) and a NEAR to each rider in view
 // ($near: [{id, along, across, closing, tow}], at most four), replacing the last turn's. The
 // predicate stays in WHERE (relatedb/relate#2165). The parts below run only when they have rows:
 // an empty CALL subquery still costs about 0.1 ms.
