@@ -9,12 +9,12 @@
 //
 // --check compares bytes, which only holds on the machine that rendered them: another OS, CPU or
 // Chromium may draw or encode differently. tests/cast-portraits.test.js checks inputs.json instead.
-import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { castInputs } from './cast-inputs.mjs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
+import { createServer } from 'vite'
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
@@ -25,22 +25,19 @@ const { values } = parseArgs({
   },
 })
 const dir = new URL('../src/assets/cast/', import.meta.url)
-const vite = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url))
 const origin = `http://127.0.0.1:${values.port}/`
-const server = spawn(process.execPath, [vite, '--host', '127.0.0.1', '--port', values.port, '--strictPort'], {
-  stdio: ['ignore', 'ignore', 'inherit'],
+// Vite runs in this process on exactly this port, so listen() fails when another server holds it
+// and nothing else can answer the renderer's requests.
+const server = await createServer({
+  root: fileURLToPath(new URL('..', import.meta.url)),
+  logLevel: 'error',
+  server: { host: '127.0.0.1', port: Number(values.port), strictPort: true },
 })
 try {
-  for (let i = 0; ; i++) {
-    // With the port taken this server exits, and another checkout's could answer instead.
-    if (server.exitCode !== null) throw new Error(`the dev server could not start on ${origin}; try --port`)
-    try {
-      // Only this checkout's dev server serves the renderer; another server on the port does not.
-      const res = await fetch(origin + 'scripts/cast-cards.js')
-      if (res.ok && (await res.text()).includes('Rider portraits')) break
-    } catch {}
-    if (i > 300) throw new Error(`the dev server did not start on ${origin}`)
-    await new Promise((r) => setTimeout(r, 100))
+  try {
+    await server.listen()
+  } catch (error) {
+    throw new Error(`the dev server could not start on ${origin}; try --port (${error.message})`)
   }
   // Software WebGL draws the same pixels on any run; a GPU need not.
   const browser = await chromium.launch({
@@ -61,7 +58,10 @@ try {
   const stale = []
   let total = 0
   const clipped = []
+  const missing = []
   for (const { id, url, pose, box } of shots) {
+    // No opaque pixel at all means the rider did not draw.
+    if (box[2] < 0) missing.push(id)
     // Opaque pixels on the image's edge mean a ski, pole or rifle leaves the frame.
     if (box[0] <= 0 || box[1] <= 0 || box[2] >= 511 || box[3] >= 511) clipped.push(id)
     const [head, data] = url.split(',')
@@ -77,8 +77,12 @@ try {
     )
   }
   console.log(`${shots.length} portraits, ${(total / 1024).toFixed(1)} KB`)
-  if (!values.check && !clipped.length)
+  if (!values.check && !clipped.length && !missing.length)
     writeFileSync(new URL('inputs.json', dir), JSON.stringify(castInputs(), null, 2) + '\n')
+  if (missing.length) {
+    console.error(`No figure drawn: ${missing.join(', ')}. Check the model and scripts/cast-cards.js.`)
+    process.exitCode = 1
+  }
   if (clipped.length) {
     console.error(`Leaves the frame: ${clipped.join(', ')}. Adjust the pose in scripts/cast-cards.js.`)
     process.exitCode = 1
@@ -88,5 +92,5 @@ try {
     process.exitCode = 1
   }
 } finally {
-  server.kill()
+  await server.close()
 }
