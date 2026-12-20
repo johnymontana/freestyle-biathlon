@@ -131,7 +131,8 @@ export function restore(a, b, f, t, course) {
     launchReady: a.launchReady,
     boosting: a.boosting,
     weight: { value: mix(a.lean, b.lean, f), velocity: mix(a.transfer, b.transfer, f) },
-    contact: a.snow && readSnow(a.snow, b.snow, f),
+    // b has no contact when a rival leaves the 300 m band, whose far row keeps only where it is.
+    contact: a.snow && readSnow(a.snow, b.snow ?? a.snow, f),
     air: a.air && { ...a.air, t: Math.min(a.air.duration, a.air.t + t - a.t) },
     impact: a.impact && { ...a.impact, t: a.impact.t + t - a.t },
   }
