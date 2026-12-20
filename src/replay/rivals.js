@@ -224,7 +224,8 @@ export function recordRival(tape, rival, viewer, t, force) {
     air: !far && !!r.air,
     move: (!far && r.air?.rot.at(-1)) || null,
     down: !far && !!r.down,
-    mask: r.ruleset.lanes ? maskOf(r.targets) : 0,
+    // Playback shows no targets for a far rival, so its hits neither cut rows nor add changes.
+    mask: !far && r.ruleset.lanes ? maskOf(r.targets) : 0,
   }
   const last = rival.last
   const cut = !last || Object.keys(state).some((k) => state[k] !== last[k])

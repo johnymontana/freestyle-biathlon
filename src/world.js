@@ -808,15 +808,20 @@ function props(scene, race, contact, assets, wildlife) {
       marks = instanced(markGeometry, markMaterial, 5)
     const put = (m, i, x, y, scale) =>
       m.setMatrixAt(i, bankMatrix.compose(bankAt.set(x, y, 0), level, bankScale.setScalar(scale)))
-    let laid = null
+    let laid = null,
+      given = null,
+      clipped = null
     return {
       root,
       // Places the banks for the field's lanes, then shows each lane's hits: shooters is a Map
       // from lane to the targets standing (false) or hit (true) there, and player is
       // { lane, impacts } for the shot marks.
       show(lanes, shooters, player) {
-        // A larger field than the buffers hold draws its first MAX_FIELD lanes.
-        if (lanes.length > MAX_FIELD) lanes = lanes.slice(0, MAX_FIELD)
+        // A larger field than the buffers hold draws its first MAX_FIELD lanes, cut once per field.
+        if (lanes.length > MAX_FIELD) {
+          if (given !== lanes) [given, clipped] = [lanes, lanes.slice(0, MAX_FIELD)]
+          lanes = clipped
+        }
         if (laid !== lanes) {
           laid = lanes
           lanes.forEach((x, l) => {
