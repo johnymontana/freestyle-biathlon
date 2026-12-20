@@ -8,7 +8,7 @@ import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
 import { aimNextTarget } from './race-input.js'
-import { LOAD, TARGETS, zeroFor } from '../src/marksmanship.js'
+import { LOAD, STEADIER, TARGETS, zeroFor } from '../src/marksmanship.js'
 import { HEAT_SPARES } from '../src/range-grades.js'
 import { RULESETS, rulesetOf, wipeout, exitHold, proneExit, LOOP, loopAt } from '../src/race.js'
 import { holdLeft } from '../src/rivals/field.js'
@@ -645,6 +645,12 @@ test('the sight: zeroed for the mean wind at grades 1 to 5, clicked by hand from
   const helped = graded('rising-wolf', { windy: true, options: { autoZero: true } })
   assert.deepEqual([helped.zero, helped.assisted], ['auto', true])
   assert.equal(graded('two-medicine', { options: { autoZero: true } }).assisted, false)
+  // Range help Steadier (#320) calms the hold by STEADIER at every grade and marks the run assisted.
+  const calm = graded('logan-pass', { options: { steadier: true } })
+  const plain = graded('logan-pass')
+  assert.equal(calm.assisted, true)
+  assert.equal(plain.assisted, false)
+  assert.ok(Math.abs(calm.shooting.grade.motion - plain.shooting.grade.motion * STEADIER) < 1e-12)
   // Rules 1 and 2 have no sight to click.
   const old = new Race(logan, () => {}, randomFrom(7), { rules: '2' })
   old.enterRange()

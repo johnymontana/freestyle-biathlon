@@ -14,6 +14,8 @@ import {
   keyName,
   sightKeys,
   spareKeys,
+  aimCurve,
+  padFires,
 } from '../src/controls.js'
 import { moves } from '../src/freestyle.js'
 import { Graphics, pixelRatio, profiles } from '../src/graphics.js'
@@ -84,7 +86,7 @@ test('at a range the D-pad clicks the sight, X loads and B leaves; keys do the s
   assert.deepEqual(padState(pad(2), true).held, new Set(['KeyR']))
   assert.deepEqual(padState(pad(1), true).held, new Set(['Enter']))
   assert.ok(!padState(pad(1), false).held.has('Enter'))
-  assert.deepEqual(spareKeys, { load: ['KeyR'], leave: ['Enter'] })
+  assert.deepEqual(spareKeys, { load: ['KeyR'], leave: ['KeyL', 'Enter'] })
   // On the snow the D-pad keeps its tricks; at the range it never moves the aim.
   assert.ok(!padState(pad(14), false).held.has('BracketLeft'))
   assert.deepEqual([padState(pad(14), true).x, padState(pad(14), true).y], [0, 0])
@@ -93,12 +95,97 @@ test('at a range the D-pad clicks the sight, X loads and B leaves; keys do the s
   assert.deepEqual(padState(pad(14), true, false, bound).held, new Set(['Space']))
   assert.deepEqual(sightKeys.left, ['BracketLeft', 'KeyZ'])
   assert.deepEqual(sightKeys.right, ['BracketRight', 'KeyC'])
-  // The rebind list carries the clicks, with keys no other action holds.
-  const { keys } = defaultBindings()
-  assert.deepEqual([keys.clickLeft, keys.clickRight], [['BracketLeft'], ['BracketRight']])
+  // The rebind list carries the clicks, Load and Leave (#320). They work only at the range, so they
+  // may share keys with tricks, which work only on the snow, and with nothing else.
+  const b = defaultBindings()
+  const { keys } = b
+  assert.deepEqual(
+    [keys.clickLeft, keys.clickRight, keys.load, keys.leave],
+    [['BracketLeft', 'KeyZ'], ['BracketRight', 'KeyC'], ['KeyR'], ['KeyL']],
+  )
   assert.equal(keyName('BracketLeft'), '[')
-  const all = Object.values(keys).flat()
-  assert.equal(new Set(all).size, all.length)
+  assert.deepEqual(normalizeBindings(b), b, 'the shared defaults are a valid set')
+  const snow = keymap(b),
+    range = keymap(b, 'range')
+  assert.deepEqual(['KeyZ', 'KeyC', 'KeyR'].map(snow), ['KeyZ', 'KeyC', 'KeyR'], 'tricks on the snow')
+  assert.deepEqual(['KeyZ', 'KeyC', 'KeyR', 'KeyL'].map(range), [
+    'BracketLeft',
+    'BracketRight',
+    'KeyR',
+    'KeyL',
+  ])
+  assert.ok(sightKeys.left.includes(range('KeyZ')) && spareKeys.leave.includes(range('KeyL')))
+  assert.equal(range('ArrowUp'), 'ArrowUp', 'shared actions keep their keys at the range')
+  // A range action may take a trick's key but not one a shared action holds, and a trick may take
+  // a range key.
+  assert.ok(rebindKey(b, 'load', 0, 'KeyE').bindings)
+  assert.deepEqual(rebindKey(b, 'load', 0, 'ArrowUp'), { conflict: 'tuck' })
+  assert.deepEqual(rebindKey(b, 'leave', 0, 'BracketLeft'), { conflict: 'clickLeft' })
+  assert.ok(rebindKey(b, 'spin', 0, 'KeyL').bindings)
+  // A set saved before Load and Leave keeps R for the cork, and Load takes R as well.
+  const before = structuredClone(b)
+  delete before.keys.load
+  delete before.keys.leave
+  assert.deepEqual(normalizeBindings(before).keys.load, ['KeyR'])
+  // A set saved with the clicks' old defaults alone gains Z and C, so they click at the range;
+  // a click the player chose stays, and a key a shared action holds is never taken.
+  const old = structuredClone(before)
+  old.keys.clickLeft = ['BracketLeft']
+  old.keys.clickRight = ['BracketRight']
+  const migrated = normalizeBindings(old)
+  assert.deepEqual([migrated.keys.clickLeft, migrated.keys.clickRight], [keys.clickLeft, keys.clickRight])
+  assert.equal(keymap(migrated, 'range')('KeyZ'), 'BracketLeft')
+  assert.equal(keymap(migrated, 'range')('KeyC'), 'BracketRight')
+  const chosen = structuredClone(old)
+  chosen.keys.clickLeft = ['KeyQ']
+  chosen.keys.rodeo = ['KeyO']
+  chosen.keys.boost = ['KeyC']
+  const kept = normalizeBindings(chosen)
+  assert.deepEqual(
+    [kept.keys.clickLeft, kept.keys.clickRight, kept.keys.boost],
+    [['KeyQ'], ['BracketRight'], ['KeyC']],
+  )
+  // The pad's range buttons are fixed, and the settings list names them.
+  assert.deepEqual(
+    actions.filter((a) => a.scope === 'range').map((a) => [a.id, a.button, a.fixed]),
+    [
+      ['clickLeft', null, 'D-pad ←'],
+      ['clickRight', null, 'D-pad →'],
+      ['load', null, 'X'],
+      ['leave', null, 'B, held'],
+    ],
+  )
+})
+
+test('at a graded range the right stick aims on a curve and the triggers breathe and fire (#320)', () => {
+  const pad = (axes, ...down) => ({
+    axes,
+    buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: down.includes(i) })),
+  })
+  // Rate grows with the square of the deflection past the dead zone; range 1 stays linear.
+  const half = padState(pad([0, 0, 0.6, -0.6]), 'graded')
+  const linear = padState(pad([0, 0, 0.6, -0.6]), true)
+  assert.ok(Math.abs(half.x - aimCurve(linear.x)) < 1e-12 && half.x > 0 && half.x < linear.x)
+  assert.ok(half.y < 0 && Math.abs(half.y + linear.x ** 2) < 1e-12)
+  assert.equal(padState(pad([0, 0, 1, 0]), 'graded').x, 1, 'a full push still swings across')
+  assert.equal(padState(pad([0, 0, 0.1, 0]), 'graded').x, 0, 'inside the dead zone')
+  // LT holds the breath, RT fires, the D-pad clicks, X loads and B leaves.
+  assert.deepEqual(padState(pad([0, 0, 0, 0], 6), 'graded').held, new Set(['ShiftLeft']))
+  assert.deepEqual(padState(pad([0, 0, 0, 0], 7), 'graded').held, new Set(['Space']))
+  assert.deepEqual(
+    padState(pad([0, 0, 0, 0], 14, 15), 'graded').held,
+    new Set(['BracketLeft', 'BracketRight']),
+  )
+  assert.deepEqual(padState(pad([0, 0, 0, 0], 2), 'graded').held, new Set(['KeyR']))
+  assert.deepEqual(padState(pad([0, 0, 0, 0], 1), 'graded').held, new Set(['Enter']))
+  // RT held for tuck across the range boundary spends no round; a fresh pull fires.
+  const skiing = padState(pad([0, 0, 0, 0], 7), false).held
+  const arriving = padState(pad([0, 0, 0, 0], 7), 'graded').held
+  assert.deepEqual(skiing, new Set(['ArrowUp']))
+  assert.equal(padFires(arriving, skiing), false, 'the tuck trigger carried in does not fire')
+  assert.equal(padFires(arriving, arriving), false, 'nor while it stays held')
+  const released = padState(pad([0, 0, 0, 0]), 'graded').held
+  assert.equal(padFires(arriving, released), true, 'a fresh pull fires')
 })
 
 test('gamepad selects focused landing and finish actions once per press, including a held stick', () => {
