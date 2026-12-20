@@ -1,4 +1,5 @@
 import { randomFrom } from '../botany.js'
+import { leaderOf } from '../relate/stories.js'
 import { riders } from '../rivals/cast.js'
 import { PLAYER } from '../rivals/field.js'
 
@@ -21,6 +22,9 @@ const PHOTO = 0.4
 
 const names = Object.fromEntries(riders.map((r) => [r.id, r.short]))
 
+// Seconds either side of a said call within which a story of the same moment is covered by it.
+const COVER = 2
+
 // A call's parts, in order, and its caption. who opens the call, whom ends it.
 function call(stories, story, n, who, whom) {
   const phrase = stories[story][n]
@@ -34,7 +38,7 @@ function call(stories, story, n, who, whom) {
     parts.push('whom.' + whom)
     caption += ' ' + names[whom] + '!'
   }
-  return { story, parts, caption }
+  return { story, n, who, whom, parts, caption }
 }
 
 // Seconds a call takes, its parts overlapping by the reverb tail.
@@ -57,16 +61,48 @@ export class Caller {
     this.place = 0
     this.won = false
     this.missed = new Set()
+    this.told = []
   }
   // A call for the story at heat clock t, or null while another call is live or the player is at
-  // a range. The phrase is drawn, unless given as n, only for a call that is made.
+  // a range. The phrase is drawn, unless given as n, only for a call that is made. The call holds
+  // the air only once said() reports it played.
   make(heat, t, story, who, whom, n = null) {
     if (t < this.until || heat.player?.race.phase === 'range') return null
     if ((who && !names[who]) || (whom && !names[whom])) return null
     const { stories } = this
     const made = call(stories, story, n ?? Math.floor(this.rng() * stories[story].length), who, whom)
-    this.until = t + Math.max(CALL_GAP, callLength(this.sheet, made.parts))
+    made.t = t
+    made.until = t + Math.max(CALL_GAP, callLength(this.sheet, made.parts))
     return made
+  }
+  // A call that was heard: no other call until it has finished, and it covers its moment.
+  said(made) {
+    this.until = made.until
+    this.told = this.told.filter((c) => made.t - c.t <= COVER)
+    this.told.push(made)
+  }
+  // Whether a call heard within COVER seconds already told the storyteller's (#65) lead change or
+  // player pass, so the moment is announced once: a rider taking the lead, the player rising a
+  // place or a rival passing the player. Moments the calls leave out, such as the player's passes
+  // outside the top three, are still the storyteller's.
+  covers(s) {
+    return this.told.some((c) => {
+      if (Math.abs(c.t - s.t) > COVER) return false
+      switch (s.kind) {
+        case 'leadChange':
+          if (s.rider === PLAYER) return c.story === 'place' && c.n === 0
+          // Taking it, leading into the final leg, or passing the old leader by name.
+          return (
+            c.who === s.rider &&
+            (c.story === 'lead' || c.story === 'final' || (c.story === 'pass' && c.whom === s.other))
+          )
+        case 'playerPass':
+          return c.story === 'place'
+        case 'playerPassed':
+          return (c.story === 'passYou' || c.story === 'lead') && c.who === s.rider
+      }
+      return false
+    })
   }
   // A heat event, as Heat logs it: the call it makes, or null. Only a heat raced on the road, a
   // mass or pursuit start decided by time, has a leader, passes, places and a winner to call; in
@@ -82,7 +118,8 @@ export class Caller {
       case 'overtake': {
         if (!road) return null
         const order = heat.standings()
-        const first = order[0].id
+        // Clear of the last leader by the pass margin, so riders level on distance do not trade it.
+        const first = leaderOf(heat, this.leader)
         const took = first !== this.leader
         this.leader = first
         if (t < SETTLE || heat.course.length - order[0].race.d < RUN_IN) return null

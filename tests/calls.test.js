@@ -6,8 +6,20 @@ import { rival } from '../src/rivals/policy.js'
 import { riders } from '../src/rivals/cast.js'
 import { PLAYER, startHeat } from '../src/rivals/field.js'
 import { heatOptions } from '../src/formats.js'
-import { CALL_GAP, Caller, callLength } from '../src/audio/calls.js'
+import { CALL_GAP, Caller, SETTLE, callLength } from '../src/audio/calls.js'
+import { Storyteller } from '../src/relate/stories.js'
+import { Announcer } from '../src/radio.js'
+import { createServer } from 'vite'
 import { grid } from './grid.js'
+
+// Let Vite resolve the real MP3 imports and cue sheets without opening a port.
+const vite = await createServer({
+  configFile: false,
+  server: { middlewareMode: true, ws: false, watch: null },
+  optimizeDeps: { noDiscovery: true },
+})
+const { Sound } = await vite.ssrLoadModule('/src/audio.js')
+await vite.close()
 
 // Named race calls (#181).
 const logan = makeCourse(grid, 'logan-pass')
@@ -18,14 +30,18 @@ const wolfLines = JSON.parse(readFileSync(new URL('../src/assets/lines/rising-wo
 const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url)))
 
 // A seeded heat of eight on Logan Pass, run home, with every call the caller makes and the
-// player's range phase when it made it.
-function callHeat(seed, heatSetup, course = logan) {
+// player's range phase when it made it. Every call is said, as in full commentary with the voice
+// free. tell: a Storyteller ticked each frame as the game does, its told stories returned too.
+function callHeat(seed, heatSetup, course = logan, { tell = false, covered = true } = {}) {
   const caller = new Caller(sheet, stories)
   const made = []
+  const told = []
   let heat = null
   const hear = (rider, event) => {
     const call = caller.story(event, heat)
-    if (call) made.push({ t: event.t, ...call, phase: heat.player.race.phase })
+    if (!call) return
+    caller.said(call)
+    made.push({ t: event.t, ...call, phase: heat.player.race.phase })
   }
   heat = startHeat(course, 7, {
     seed,
@@ -36,9 +52,15 @@ function callHeat(seed, heatSetup, course = logan) {
   })
   caller.reset(seed)
   heat.player.drive = rival(riders[2], course === logan ? lines : wolfLines)
+  const teller = tell ? new Storyteller(heat) : null
+  if (teller && covered) teller.covered = (s) => caller.covers(s)
   const none = new Set()
-  while (!heat.done && heat.clock < 400) heat.update(1 / 60, none, 0)
-  return made
+  while (!heat.done && heat.clock < 400) {
+    heat.update(1 / 60, none, 0)
+    const s = teller?.tick(heat.player.race.phase !== 'ski')
+    if (s) told.push({ at: heat.clock, ...s })
+  }
+  return tell ? { made, told } : made
 }
 
 test('the calls bank has every name and phrase, and stays small', () => {
@@ -61,6 +83,8 @@ test('a call names its riders in its parts and its caption', () => {
   assert.deepEqual([pass.parts[0], pass.parts[2]], ['who.rider-01', 'whom.rider-05'])
   assert.match(pass.caption, /^Wren (passes|gets by) Noor!$/)
   assert.ok(callLength(sheet, pass.parts) < sheet['who.rider-01'][1] + sheet['whom.rider-05'][1] + 1.5)
+  assert.ok(caller.make(heat, 1, 'fall', 'rider-02'), 'a call not said does not hold the air')
+  caller.said(pass)
   assert.equal(caller.make(heat, 1, 'fall', 'rider-02'), null, 'one call every three seconds')
   assert.equal(caller.make(heat, CALL_GAP + 0.1, 'fall', 'rider-02').caption.startsWith('Ilse '), true)
   heat.player.race.phase = 'range'
@@ -93,4 +117,124 @@ test('Show Off and an interval start call no winner, leader or passes', () => {
     const made = callHeat(41, heatOptions(format))
     for (const c of made) assert.ok(['fall', 'sweep'].includes(c.story), format + ': ' + c.caption)
   }
+})
+
+// A stand-in road heat: the standings follow distance, as in a mass start.
+function road(ds) {
+  const riders = Object.entries(ds).map(([id, d]) => ({ id, race: { d, phase: 'ski', next: 0 } }))
+  return {
+    riders,
+    player: riders.find((r) => r.id === PLAYER),
+    format: 'race',
+    start: { type: 'mass' },
+    course: { length: 2000, ranges: [700, 1400] },
+    standings: () => riders.toSorted((x, y) => y.race.d - x.race.d),
+  }
+}
+
+test('riders level on distance do not trade the lead call back and forth', () => {
+  const caller = new Caller(sheet, stories)
+  caller.reset(5)
+  const heat = road({ 'rider-01': 500, 'rider-02': 499, [PLAYER]: 400 })
+  const at = (id) => heat.riders.find((r) => r.id === id).race
+  const leads = []
+  // The two swap the front by a metre, again and again, each swap seen as an overtake event.
+  for (let k = 0; k < 12; k++) {
+    const [ahead, behind] = k % 2 ? ['rider-01', 'rider-02'] : ['rider-02', 'rider-01']
+    at(ahead).d = 500 + k * 10 + 1
+    at(behind).d = 500 + k * 10
+    const t = SETTLE + 1 + k * (CALL_GAP + 1)
+    const call = caller.story({ kind: 'overtake', rider: ahead, passed: behind, t }, heat)
+    if (call) caller.said(call)
+    if (call?.story === 'lead') leads.push(call.caption)
+  }
+  assert.deepEqual(leads, [], 'no lead call inside the pass margin')
+  // Clear by more than the margin, the lead is called once.
+  at('rider-01').d = 700
+  const t = SETTLE + 100
+  assert.equal(
+    caller.story({ kind: 'overtake', rider: 'rider-01', passed: 'rider-02', t }, heat)?.story,
+    'lead',
+  )
+})
+
+test('a named call covers the same lead change or pass, and only that one', () => {
+  const caller = new Caller(sheet, stories)
+  caller.reset(1)
+  const heat = { player: { race: { phase: 'ski' } } }
+  const lead = caller.make(heat, 20, 'lead', 'rider-03')
+  assert.equal(
+    caller.covers({ kind: 'leadChange', t: 20, rider: 'rider-03', other: 'rider-04' }),
+    false,
+    'not said',
+  )
+  caller.said(lead)
+  assert.ok(caller.covers({ kind: 'leadChange', t: 20.4, rider: 'rider-03', other: 'rider-04' }))
+  assert.ok(caller.covers({ kind: 'playerPassed', t: 20, rider: 'rider-03', other: PLAYER }))
+  assert.equal(caller.covers({ kind: 'leadChange', t: 20.4, rider: 'rider-05', other: 'rider-03' }), false)
+  assert.equal(caller.covers({ kind: 'leadChange', t: 25, rider: 'rider-03', other: 'rider-04' }), false)
+  assert.equal(caller.covers({ kind: 'duel', t: 20, rider: 'rider-03', other: 'rider-04' }), false)
+  caller.said(caller.make(heat, 30, 'passYou', 'rider-06'))
+  assert.ok(caller.covers({ kind: 'playerPassed', t: 30, rider: 'rider-06', other: PLAYER }))
+  assert.equal(caller.covers({ kind: 'playerPassed', t: 30, rider: 'rider-07', other: PLAYER }), false)
+  caller.said(caller.make(heat, 40, 'place', null, null, 0))
+  assert.ok(caller.covers({ kind: 'leadChange', t: 40, rider: PLAYER, other: 'rider-06' }))
+  assert.ok(caller.covers({ kind: 'playerPass', t: 40, rider: PLAYER, other: 'rider-06' }))
+})
+
+test('in a seeded heat each lead change and pass is announced once, by the call or the story', () => {
+  const kinds = new Set(['leadChange', 'playerPass', 'playerPassed'])
+  let covered = 0
+  for (const [course, seed] of [
+    [logan, 3],
+    [logan, 41],
+    [wolf, 7],
+  ]) {
+    const { made, told } = callHeat(seed, heatOptions('race'), course, { tell: true })
+    const caller = new Caller(sheet, stories)
+    for (const c of made) caller.told.push(c)
+    for (const s of told) if (kinds.has(s.kind)) assert.equal(caller.covers(s), false, s.kind + ' at ' + s.t)
+    // Without the calls (no bank, or commentary below full) the storyteller tells them all.
+    const alone = callHeat(seed, heatOptions('race'), course, { tell: true, covered: false }).told
+    const left = alone.filter((s) => !kinds.has(s.kind) || !caller.covers(s))
+    covered += alone.length - left.length
+    assert.ok(told.length >= left.length - 1, 'other stories are still told')
+  }
+  assert.ok(covered >= 3, 'calls took over some stories: ' + covered)
+})
+
+// The voice's speak() with stand-ins for the audio graph, a named call on the air.
+function booth(cooldown = 0) {
+  const stopped = []
+  const fake = {
+    booth: true,
+    muted: false,
+    levels: { voice: 1 },
+    voiceMode: 'full',
+    ctx: { currentTime: 10 },
+    announcer: new Announcer(),
+    voice: { call: true },
+    duck: { gain: {} },
+    fade() {},
+    sample: () => ({ source: {} }),
+    stopVoice(free) {
+      stopped.push(free)
+      this.voice = null
+    },
+  }
+  fake.announcer.busy = 12
+  fake.announcer.next.finish = 10 + cooldown
+  return { fake, stopped }
+}
+
+test('a priority line cuts a named call only when it is said', () => {
+  const cut = booth()
+  Sound.prototype.speak.call(cut.fake, 'finish', { score: 0 })
+  assert.deepEqual(cut.stopped, [false], 'the call stops for the finish line')
+  assert.equal(cut.fake.voice.call, undefined, 'the finish line is on the air')
+  const kept = booth(5)
+  Sound.prototype.speak.call(kept.fake, 'finish', { score: 0 })
+  assert.deepEqual(kept.stopped, [], 'a refused cue leaves the call playing')
+  assert.equal(kept.fake.voice.call, true)
+  assert.equal(kept.fake.announcer.busy, 12, 'and the announcer still waits for it')
 })

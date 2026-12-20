@@ -177,24 +177,32 @@ export class Sound {
     } else source.start(t, offset, length)
     return { source, gain: gain.gain, pan: stereo.pan }
   }
-  stopVoice() {
+  // free: the announcer may cue at once. Off when a cue already holds it.
+  stopVoice(free = true) {
     if (this.voice) {
       this.fade(this.voice.gain, 0, 0.015)
       this.voice.source.stop(this.ctx.currentTime + 0.09)
       this.voice = null
       this.fade(this.duck.gain, 1)
     }
-    this.announcer.busy = 0
+    if (free) this.announcer.busy = 0
   }
   // Reduced keeps the start, results and range calls and drops commentary (#189).
   voiceMode = 'full'
   speak(event, race = {}, rnd) {
     if (!this.booth || this.muted || !this.levels.voice || this.voiceMode === 'off') return
     if (this.voiceMode === 'reduced' && !reducedCalls.has(event)) return
-    // The player's own start, range and finish lines cut off a rival's call (#181).
-    if (this.voice?.call && priority.has(event)) this.stopVoice()
+    // The player's own start, range and finish lines cut off a rival's call (#181), but only for a
+    // line that is said: a cue refused, say in its cooldown, leaves the call playing.
+    const cut = this.voice?.call && priority.has(event)
+    const busy = this.announcer.busy
+    if (cut) this.announcer.busy = 0
     const key = this.announcer.cue(event, race, this.ctx.currentTime, calls, rnd)
-    if (!key) return
+    if (!key) {
+      if (cut) this.announcer.busy = busy
+      return
+    }
+    if (cut) this.stopVoice(false)
     this.fade(this.duck.gain, 0.55, 0.028)
     const voice = (this.voice = this.sample(key, 0.95, { voice: true, delay: 0.035 }))
     voice.source.onended = () => {
@@ -380,13 +388,20 @@ export class Sound {
   }
   // Any rider's heat event, for the named calls (#181).
   story(event) {
-    if (this.heat && this.caller) this.say(this.caller.story(event, this.heat))
+    if (!this.heat || !this.caller) return
+    const call = this.caller.story(event, this.heat)
+    if (call && this.say(call)) this.caller.said(call)
+  }
+  // Whether a named call already said the storyteller's lead change or pass (#65), so it is told
+  // once. Without the calls bank or below full commentary nothing is called, and nothing covered.
+  covers(story) {
+    return !!this.caller?.covers(story)
   }
   // A named call: its parts back to back, each overlapping the last one's reverb tail. Played
-  // only in full commentary and only while the voice is free; never queued.
+  // only in full commentary and only while the voice is free; never queued. Says whether it played.
   say(call) {
-    if (!call || !this.calls || this.muted || !this.levels.voice || this.voiceMode !== 'full') return
-    if (this.mode !== 'ski' || this.voice) return
+    if (!call || !this.calls || this.muted || !this.levels.voice || this.voiceMode !== 'full') return false
+    if (this.mode !== 'ski' || this.voice) return false
     const c = this.ctx
     const gain = this.gain(this.bus.voice, 0.95)
     let t = c.currentTime + 0.035
@@ -408,6 +423,7 @@ export class Sound {
     }
     this.announcer.busy = t + this.callTail
     this.onCaption?.(call.caption)
+    return true
   }
   // Another rider's heat event, heard from where it happened (#178). The player's own events
   // come through fx(), unplaced, so a solo run sounds as it did.
