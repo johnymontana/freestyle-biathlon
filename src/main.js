@@ -1228,12 +1228,23 @@ function finishField(r) {
   else requestAnimationFrame(() => finishField(r))
 }
 // Once per finished heat, from finishField or the finale: records a circuit heat, plays the
-// podium sound (#183) and reads the results story (#66), which waits for the whole field so its
-// lead changes and places are final.
+// podium sound (#183), writes the heat to the career (#71) and reads the results story (#66),
+// which waits for the whole field so its lead changes and places are final.
 function fieldDone(r) {
   settleCircuit()
   const me = r.results().find((row) => row.player)
   if (me) sound.podium(me.place, r.heat.riders.length)
+  // The career (#71) records the heat once every place is final, with the tour stop it ran from.
+  // A failure is logged and never reaches play.
+  if (__RELATE__ && career)
+    try {
+      const site = tour.active ? (dropFor(r.race.course.id)?.id ?? null) : null
+      career
+        .recordHeat(captureHeat(r.heat), { site })
+        .catch((error) => console.warn('Career write failed', error))
+    } catch (error) {
+      console.warn('Career capture failed', error)
+    }
   if (r.session && !r.story) readStory(r)
 }
 // The course and line-up card before a Quick Run heat with rivals (#185): the countdown waits for

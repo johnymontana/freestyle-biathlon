@@ -82,27 +82,32 @@ export function careerSlot(
   const usable = (career) => career && career.status !== 'none'
   return {
     open,
-    // After a completed heat: asks once per browser profile for persistent storage, while the
+    // At a heat's results: asks once per browser profile for persistent storage, while the
     // results screen is still the player's last action, then opens the career and records that one
-    // exists. With a heat record (src/relate/career-write.js's heatRecord) it writes the heat too,
-    // and every REMIND_EVERY heats without a backup reminds the player once. Resolves to the
-    // career, as open() does.
-    async afterHeat(record) {
+    // exists. Resolves to the career, as open() does.
+    async afterHeat() {
       if (flag('persist'))
         storage?.persist?.()?.catch?.(() => {
           /* The career stays losable; backups are the defence (#73). */
         })
       const career = await open()
-      if (!usable(career)) return career
-      flag('career')
-      if (!record) return career
-      const n = await module.recordHeat(career, record)
-      if (n == null) return career
+      if (usable(career)) flag('career')
+      return career
+    },
+    // Once the whole field has finished (#71): writes the heat from its capture
+    // (src/heat-capture.js's captureHeat), with the tour stop's `site` when the heat ran from one.
+    // Every REMIND_EVERY heats without a backup, reminds the player once (#73). Resolves to the
+    // heat's number, or null when nothing was written.
+    async recordHeat(capture, { site = null } = {}) {
+      const career = await open()
+      if (!usable(career) || career.readOnly) return null
+      const n = await module.recordHeat(career, module.heatRecord(capture, { site }))
+      if (n == null) return null
       // Only a heat that reached storage counts: a memory career whose save failed is gone at the
       // next visit, and that is not the browser clearing it.
       if (career.saved !== false) held(career)
       if (n % REMIND_EVERY === 0 && !flags.backup) tell(onNotice, NOTICES.remind)
-      return career
+      return n
     },
     // The career as backup text, or null when there is no career to back up: none open, or one
     // that holds no heat yet.

@@ -12,6 +12,8 @@ import { PLAYER, heatRecord, pickMoments, recordHeat, writeHeat } from '../src/r
 import * as career from '../src/relate/statements/career.js'
 import { statement } from '../src/relate/statements/index.js'
 import { COURSES, POOL, device, engine, random, spawner, syntheticHeat } from './career-fixtures.js'
+import { careerSlot } from '../src/relate/career-slot.js'
+import { Profile } from '../src/profile.js'
 import { read } from './count.js'
 import { grid } from './grid.js'
 
@@ -65,6 +67,41 @@ const time = async (fn) => {
 }
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]
 const factor = Number(process.env.RELATE_BUDGET_FACTOR ?? 6)
+
+test('the slot writes a finished heat from its capture, with its tour stop (#71)', async () => {
+  const { heat } = simulate(makeCourse(grid, 'rising-wolf'), {
+    seed: 4,
+    riders: 8,
+    policy: 'rival',
+    rules: '2',
+  })
+  heat.player = heat.riders[0]
+  const d = device()
+  const slot = careerSlot(
+    async () => ({
+      ...(await import('../src/relate/career.js')),
+      openCareer: (o) => openCareer({ ...o, ...spawner(d) }),
+    }),
+    { profile: new Profile({ storage: null, courses: [], siteIds: [] }), storage: null },
+  )
+  await slot.afterHeat()
+  assert.equal(await slot.recordHeat(captureHeat(heat), { site: 'hidden-lake' }), 1)
+  const career = await slot.open()
+  const [counts] = await career.call('career.counts')
+  assert.deepEqual([counts.heats, counts.riders], [1, 8])
+  assert.deepEqual(
+    (await career.call('career.lastFive', { id: PLAYER })).map(({ n, course }) => [n, course]),
+    [[1, 'rising-wolf']],
+  )
+  const stops = dump(d.handle).nodes.filter((n) => n.label === 'Stop')
+  assert.deepEqual(
+    stops.map((n) => n.props.site),
+    ['hidden-lake'],
+  )
+  career.close()
+  // A closed career writes nothing and the call still resolves.
+  assert.equal(await slot.recordHeat(captureHeat(heat)), null)
+})
 
 test('a finished heat becomes a small record of results and highlights', () => {
   const { heat } = simulate(makeCourse(grid, 'rising-wolf'), {

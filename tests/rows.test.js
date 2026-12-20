@@ -308,6 +308,8 @@ function slotOn(d, storage) {
     async () => ({
       ...(await import('../src/relate/career.js')),
       openCareer: (o) => openCareer({ ...o, ...spawner(d) }),
+      // The synthetic heats here are records already.
+      heatRecord: (record) => record,
     }),
     {
       profile: new Profile({ storage, courses: [], siteIds: [] }),
@@ -325,12 +327,12 @@ test('a career the browser cleared is noticed once, and a restore brings it back
   const d = device()
   const first = slotOn(d, storage)
   const next = random(3)
-  for (let i = 0; i < REMIND_EVERY; i++) await first.slot.afterHeat(syntheticHeat(i, next))
+  for (let i = 0; i < REMIND_EVERY; i++) await first.slot.recordHeat(syntheticHeat(i, next))
   assert.equal((await (await first.slot.open()).call('career.counts'))[0].heats, REMIND_EVERY)
   assert.deepEqual(first.notices, [NOTICES.remind])
   const text = await first.slot.backup()
   assert.ok(text)
-  for (let i = 0; i < REMIND_EVERY; i++) await first.slot.afterHeat(syntheticHeat(i, next))
+  for (let i = 0; i < REMIND_EVERY; i++) await first.slot.recordHeat(syntheticHeat(i, next))
   assert.deepEqual(first.notices, [NOTICES.remind], 'no reminder once a backup exists')
   await close(first.slot)
 
@@ -362,7 +364,7 @@ test('an empty store raises no loss notice unless the same kind of store held he
   // Heats kept in the in-memory fallback, then a visit where the durable store opens, empty: the
   // two keep separate copies, so nothing was lost.
   const memory = slotOn(device({ durable: false }), storage)
-  await memory.slot.afterHeat(syntheticHeat(0, random(1)))
+  await memory.slot.recordHeat(syntheticHeat(0, random(1)))
   await close(memory.slot)
   const durable = slotOn(device(), storage)
   await close(durable.slot)
@@ -380,7 +382,7 @@ test('an empty career gives no backup, and restoring an empty backup ends the lo
   const d = device()
   const first = slotOn(d, storage)
   assert.equal(await first.slot.backup(), null)
-  await first.slot.afterHeat(syntheticHeat(0, random(2)))
+  await first.slot.recordHeat(syntheticHeat(0, random(2)))
   // An empty backup, as an older build might have written.
   const empty = JSON.stringify(
     dump(
@@ -403,7 +405,7 @@ test('a heat or restore that IndexedDB failed to save raises no loss notice at t
   // The memory fallback, whose IndexedDB save fails (a full quota): the heats last this tab only.
   const failing = { ...device({ durable: false }), idb: memoryIdb({ failSave: true }) }
   const first = slotOn(failing, storage)
-  await first.slot.afterHeat(syntheticHeat(0, random(4)))
+  await first.slot.recordHeat(syntheticHeat(0, random(4)))
   const career = await first.slot.open()
   assert.equal(career.saved, false)
   assert.equal((await career.call('career.counts'))[0].heats, 1)
