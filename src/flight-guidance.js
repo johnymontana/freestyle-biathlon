@@ -233,9 +233,15 @@ function overlay(c, camera, view, contact, guide, display) {
       : flight.canCruise
         ? 'Fast cruise ready'
         : ''
-  const warnings = [flight.terrainWarning && 'Terrain ahead', flight.edgeWarning && 'Map edge'].filter(
-    Boolean,
-  )
+  // Rules 2 warns of settling with power and the torque limit (#344).
+  const warnings = [
+    flight.terrainWarning && 'Terrain ahead',
+    flight.edgeWarning && 'Map edge',
+    flight.settling
+      ? 'Settling · nose down, fly out'
+      : flight.settlingRisk > 0.5 && 'Sink rate · fly forward',
+    flight.spent ? 'Power limited' : flight.overTorque && 'Torque limit',
+  ].filter(Boolean)
   const status = [...warnings, cruise].filter(Boolean).join(' · ')
   const space = narrow ? right - left : right - left - 2 * side - 12
   let y = top + 3 * row + 11

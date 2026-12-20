@@ -567,3 +567,76 @@ test('under flight rules 2 spindrift plumes mark the crest downwind, at most 64 
   calm.dispose()
   assert.equal(scene.children.length, 0)
 })
+
+// Flight rules 2 (#344): settling with power and the torque limit.
+test('under flight rules 2 a steep slow descent settles from grade 10 and only forward speed cures it', () => {
+  const start = { y: 1120, vy: -6 }
+  const lifted = rules2(1000, start, 'josephine-bowl')
+  let entered = null
+  for (let i = 1; i <= 60 && !lifted.settling; i++) {
+    lifted.update(1 / 60, neutral)
+    if (lifted.settling) entered = i / 60
+    if (i === 30) assert.ok(lifted.settlingRisk > 0.5 && lifted.settlingRisk < 1)
+  }
+  assert.ok(entered !== null && entered <= 1, `${entered} s`)
+  advance(lifted, 3, { ...neutral, lift: 1 })
+  assert.ok(lifted.settling && lifted.vy < -6, `${lifted.vy}`)
+  assert.equal(lifted.settles, 1)
+
+  const flown = rules2(1000, start, 'josephine-bowl')
+  advance(flown, 1, neutral)
+  assert.ok(flown.settling)
+  let low = flown.y
+  for (let i = 0; i < 20 * 60 && (flown.settling || flown.vy < 0); i++) {
+    flown.update(1 / 60, { ...neutral, pitch: flown.settling ? 1 : 0, lift: 1 })
+    low = Math.min(low, flown.y)
+  }
+  assert.ok(!flown.settling && flown.vy >= 0)
+  assert.ok(start.y - low < 60, `${start.y - low} m lost`)
+
+  for (const [objective, handling] of [
+    ['two-medicine', 'standard'],
+    ['bowman-lake', 'standard'],
+    ['josephine-bowl', 'assisted'],
+  ]) {
+    const flight = rules2(1000, start, objective, handling)
+    advance(flight, 3, neutral)
+    assert.ok(!flight.settling && flight.settles === 0, `${objective} ${handling}`)
+  }
+  // Expert settles from grade 6.
+  const expert = rules2(1000, start, 'bowman-lake', 'expert')
+  advance(expert, 1, neutral)
+  assert.ok(expert.settling)
+})
+
+test('under flight rules 2 a 3 m/s descent at 4 m/s airspeed never settles', () => {
+  for (const objective of ['josephine-bowl', 'rising-wolf'])
+    for (const handling of ['standard', 'expert']) {
+      const flight = rules2(1000, { y: 1150, vy: -3, vx: 4 }, objective, handling)
+      for (let i = 0; i < 10 * 60; i++) {
+        const { pitch, bank } = cyclic(flight, (4 - flight.vx) / 1.2, -flight.vz / 1.2)
+        flight.update(1 / 60, {
+          ...neutral,
+          pitch,
+          bank,
+          lift: Math.max(-1, Math.min(1, (-3 - flight.vy) / 2)),
+        })
+        assert.ok(!flight.settling && flight.settlingRisk === 0)
+      }
+    }
+})
+
+test('under flight rules 2 the transient is over the torque limit and spending it clamps the power', () => {
+  for (const handling of ['standard', 'expert']) {
+    const flight = rules2(2561, { y: 2601 }, 'rising-wolf', handling)
+    advance(flight, 3, { ...neutral, lift: 1 })
+    assert.ok(flight.overTorque && flight.power > 1 && !flight.spent)
+    advance(flight, 3, { ...neutral, lift: 1 })
+    assert.ok(flight.spent && !flight.overTorque && flight.power <= 1)
+    assert.equal(flight.clamps, 1)
+    assert.equal(flight.exceedances, handling === 'expert' ? 1 : 0)
+    // It refills after 8 s without pulling.
+    advance(flight, 8.1, neutral)
+    assert.ok(!flight.spent && !flight.overTorque)
+  }
+})

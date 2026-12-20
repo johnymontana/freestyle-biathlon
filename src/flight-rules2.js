@@ -52,19 +52,35 @@ const KEEP = 12,
 
 const moved = { vx: 0, vz: 0, vy: 0 }
 
+// Settling with power (#344): from grade 10 on Standard, grade 6 on Expert, never on Assisted.
+// It sets in after ONSET seconds below 8 m/s airspeed and over 4 m/s down through the air more
+// than 5 m up, and ends above 10 m/s airspeed or under 2 m/s down.
+const ONSET = 0.6,
+  SETTLED_LIFT = 0.3,
+  SETTLED_SINK = 12,
+  SETTLED_RATE = 4,
+  SETTLED_TURBULENCE = 0.5,
+  // The autopilot descends no faster than this through the air below 12 m/s airspeed.
+  GENTLE = 3,
+  GLIDE = 0.6, // metres down per metre to the hover, where it could settle
+  GLIDE_FROM = 2500
+
 export const rules2 = Object.freeze({
   rules: 2,
   // Once per Flight.
   init(flight) {
     flight.clock = flight.leanPitch = flight.leanBank = 0
     flight.bump = { pitch: 0, bank: 0 }
+    // Counts for the test pilot and, on Expert, the exceedances a logbook will read (#355).
+    flight.settles = flight.clamps = flight.exceedances = 0
   },
   // On every restore, so a recovery starts with a fresh transient and no stale air.
   reset(flight) {
     flight.topping = flight.rest = flight.required = flight.margin = flight.airspeed = flight.updraft = 0
     flight.gust = flight.ahead = flight.bumpPitch = flight.bumpBank = 0
     flight.bump.pitch = flight.bump.bank = 0
-    flight.spent = false
+    flight.spent = flight.settling = flight.overTorque = false
+    flight.sinking = flight.settlingRisk = 0
     flight.wind = null
   },
 
@@ -99,6 +115,7 @@ export const rules2 = Object.freeze({
     // Vertical air cannot flow into the ground.
     const floor = clamp(height / 10, 0, 1)
     flight.updraft = flight.wind.wy * floor
+    settle(flight, dt)
     shake(flight, dt, floor)
     let soft = 1
     if (height < groundEffectHeight) {
@@ -118,16 +135,24 @@ export const rules2 = Object.freeze({
     // The transient is a 5 s budget drawn while pulling with under 10% to spare. It refills
     // only after REST seconds without pulling on a thin margin, so pulsing cannot sustain it.
     const level = AVAILABLE + (flight.handling === 'assisted' ? ASSISTED : 0)
-    const pulling = lift > 0 && flight.required > level - TRANSIENT
+    const demand = flight.required + 0.27 * lift
+    const pulling = lift > 0 && flight.required > level - TRANSIENT && demand > level
     const drawing = pulling && !flight.spent
-    if (drawing) flight.spent = (flight.topping += dt) >= TRANSIENT_SECONDS
+    // Drawing the transient is over the torque limit (#344). Spending it clamps the power to
+    // the maximum continuous until it refills.
+    flight.overTorque = drawing
+    if (drawing && (flight.topping += dt) >= TRANSIENT_SECONDS) {
+      flight.spent = true
+      flight.clamps++
+      if (flight.handling === 'expert') flight.exceedances++
+    }
     flight.rest = pulling ? 0 : flight.rest + dt
     if (flight.rest >= REST) {
       flight.topping = 0
       flight.spent = false
     }
     flight.margin = level + (drawing ? TRANSIENT : 0) - flight.required
-    flight.power = flight.rotor * clamp(flight.required + 0.27 * lift, 0.2, 1.1)
+    flight.power = flight.rotor * clamp(demand, 0.2, level + (drawing ? TRANSIENT : 0))
   },
 
   // The step's next velocity. Drag acts through the air, less any wind the hover hold cancels.
@@ -149,7 +174,14 @@ export const rules2 = Object.freeze({
     // the aircraft when negative. Cruise is transit.
     const wy = flight.updraft + flight.gust
     const climb = flight.vy - wy
-    let next = clamp(climb * Math.exp(-0.09 * (1 - Math.abs(lift)) * dt) + lift * LIFT * dt, -30, 40)
+    const authority = flight.settling ? SETTLED_LIFT : 1
+    let next = clamp(
+      climb * Math.exp(-0.09 * (1 - Math.abs(lift)) * dt) + lift * LIFT * authority * dt,
+      -30,
+      40,
+    )
+    // Settling with power (#344): the sink grows toward SETTLED_SINK whatever the lift.
+    if (flight.settling && next > -SETTLED_SINK) next = Math.max(-SETTLED_SINK, next - SETTLED_RATE * dt)
     if (!flight.cruising) {
       const ceiling = clamp(60 * flight.margin, -6, 40)
       next = Math.min(next, Math.max(ceiling, climb - LIFT * dt))
@@ -207,6 +239,27 @@ export const rules2 = Object.freeze({
     return autopilot.slow && out <= HAND_OUT
   },
 
+  // Never ask for more climb than the power margin gives, and below 12 m/s airspeed never
+  // descend faster than GENTLE through the air, easing in from higher speed so a fast descent
+  // is arrested while slowing. The autopilot never settles (#344).
+  // Far from the hover it descends gently so cruise stays open, except on the final GLIDE_FROM
+  // metres where it could settle.
+  climb(autopilot, climb, far, toHover) {
+    const { flight } = autopilot
+    const risky = prone(flight)
+    if (far && !(risky && toHover < GLIDE_FROM)) climb = Math.max(climb, -4)
+    autopilot.want = climb
+    climb = Math.min(climb, Math.max(0, 60 * flight.margin))
+    if (!risky) return climb
+    return Math.max(climb, flight.updraft - GENTLE - 1.5 * Math.max(0, flight.airspeed - KEEP))
+  },
+
+  // Where it could settle, glide down toward the hover while it still has airspeed rather
+  // than stop high above it and descend slowly (#344).
+  glide(autopilot, height, toHover) {
+    return prone(autopilot.flight) ? Math.min(height, autopilot.hoverY + toHover * GLIDE) : height
+  },
+
   // Slow to the best-climb airspeed when the margin cannot give the climb wanted. Keep 12 m/s
   // through the air while climbing on a thin margin or flying the slow-flight approach, but
   // never inside the braking distance to the hover.
@@ -251,7 +304,7 @@ function hold(flight, pitch, bank, s, c, response) {
 // AHEAD seconds along the track for the terrain warning.
 function shake(flight, dt, floor) {
   const { wind, height } = flight
-  let level = wind.turbulence
+  let level = wind.turbulence + (flight.settling ? SETTLED_TURBULENCE : 0)
   if (flight.handling === 'assisted' && height > 100) level = 0
   if (flight.phase?.id !== flight.objective)
     flight.phase = { id: flight.objective, value: (hash(flight.objective ?? '') / 2 ** 32) * TAU }
@@ -274,4 +327,24 @@ function shake(flight, dt, floor) {
     flight.cruising,
   )
   flight.ahead = ahead ? ahead.wy : 0
+}
+
+function prone(flight) {
+  const grade = legGrade(flight.objective).grade
+  return flight.handling === 'expert' ? grade >= 6 : flight.handling === 'standard' && grade >= 10
+}
+
+function settle(flight, dt) {
+  const { airspeed } = flight
+  // Down through the air, so a lee's sink alone does not count.
+  const down = flight.updraft + flight.gust - flight.vy
+  const risky = prone(flight)
+  if (flight.settling && (!risky || airspeed > 10 || down < 2)) flight.settling = false
+  const onset = risky && airspeed < 8 && down > 4 && flight.height > 5
+  flight.sinking = onset ? flight.sinking + dt : 0
+  flight.settlingRisk = Math.min(1, flight.sinking / ONSET)
+  if (!flight.settling && flight.sinking >= ONSET) {
+    flight.settling = true
+    flight.settles++
+  }
 }

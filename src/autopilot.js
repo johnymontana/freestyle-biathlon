@@ -257,13 +257,17 @@ export class Autopilot {
       floor = Math.max(floor, ground.obstacle(flight.x + ux * r, flight.z + uz * r) + CRUISE_GAP)
     height = Math.max(height, Math.min(floor, hover.y + (along[last] - here) * DESCENT))
     if (toHover < 300) height = this.hoverY
+    if (flight.model) height = flight.model.glide(this, height, toHover)
     for (let t = 0; t <= 5; t++)
       height = Math.max(height, ground.obstacle(flight.x + flight.vx * t, flight.z + flight.vz * t) + CLEAR)
     let climb = clamp((height - flight.y) * 0.5, -30, 40)
-    if (flight.cruising || stop > ORDINARY + 30) climb = Math.max(climb, -4)
-    // Rules 2: never ask for more climb than the power margin gives.
-    this.want = climb
-    if (flight.model && !flight.cruising) climb = Math.min(climb, Math.max(0, 60 * flight.margin))
+    // Rules 2 limits the climb by the power margin and the descent at low airspeed.
+    if (flight.model && !flight.cruising)
+      climb = flight.model.climb(this, climb, stop > ORDINARY + 30, toHover)
+    else {
+      if (flight.cruising || stop > ORDINARY + 30) climb = Math.max(climb, -4)
+      this.want = climb
+    }
     return clamp((climb - flight.vy) / 4, -1, 1)
   }
 

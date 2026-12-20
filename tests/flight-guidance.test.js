@@ -616,3 +616,33 @@ test('rules 2 vertical air shows as lift or sink under the descent, with a sink 
   draw({ target: 'rising-wolf' })
   assert.match(read(), /SINK IN THE LEE/)
 })
+
+test('rules 2 warns of sink rate, settling, the torque limit and limited power, and clears after', async (t) => {
+  const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  const banners = /SINK RATE|SETTLING · NOSE|TORQUE LIMIT|POWER LIMITED/
+  draw()
+  assert.doesNotMatch(read(), banners)
+  flight.settlingRisk = 0.4
+  draw()
+  assert.doesNotMatch(read(), banners)
+  flight.settlingRisk = 0.6
+  draw()
+  assert.match(read(), /SINK RATE · FLY FORWARD/)
+  flight.settling = true
+  draw()
+  assert.match(read(), /SETTLING · NOSE DOWN, FLY OUT/)
+  assert.doesNotMatch(read(), /SINK RATE/)
+  flight.settling = false
+  flight.settlingRisk = 0
+  flight.overTorque = true
+  draw()
+  assert.match(read(), /TORQUE LIMIT/)
+  flight.overTorque = false
+  flight.spent = true
+  draw()
+  assert.match(read(), /POWER LIMITED/)
+  assert.doesNotMatch(read(), /TORQUE LIMIT/)
+  flight.spent = false
+  draw()
+  assert.doesNotMatch(read(), banners)
+})

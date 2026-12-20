@@ -106,6 +106,8 @@ export function fly({
     landing: handback === null ? 0 : t - handback,
     impacts,
     maxPower,
+    settles: flight.settles ?? 0,
+    clamps: flight.clamps ?? 0,
   })
   for (let frame = 1; ; frame++) {
     const t = frame / HZ
