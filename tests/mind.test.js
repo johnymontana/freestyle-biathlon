@@ -40,6 +40,13 @@ function seedSync(p, opts = options(p)) {
   for (const [statement, params] of seedSteps(p, opts)) run(db, statement, params)
   return db
 }
+// A mind for tests that check what decide, observe and resent return, not how fast: the 8 ms race
+// timeout is lifted so a loaded machine cannot fail them. The budgets test times those calls.
+async function patientMind(p) {
+  const mind = await createMind(engine, p, options(p))
+  mind.handle.setStatementTimeout(0)
+  return mind
+}
 const labels = (db) =>
   Object.fromEntries(
     read(db, 'MATCH (n) RETURN labels(n)[0] AS label, count(*) AS n').map((r) => [r.label, r.n]),
@@ -119,7 +126,7 @@ test('scouting draws from the seeded generator and grows with skill', () => {
 
 test('decide returns the next eight stations of the run, the next five steps and nearby feelings', async () => {
   const p = persona(3)
-  const mind = await createMind(engine, p, options(p))
+  const mind = await patientMind(p)
   // A belief about the same stations on another run must not be returned.
   run(mind.handle, catalog.loadBeliefs, {
     beliefs: [
@@ -138,9 +145,6 @@ test('decide returns the next eight stations of the run, the next five steps and
   })
   const { beliefs } = paramsOf(seedSteps(p, options(p)), catalog.loadBeliefs)
   const line = lines.lines.fast
-  // This test checks what decide returns, not how fast: lift the 8 ms race timeout so a loaded
-  // machine cannot fail it. The decide budget has its own test below.
-  mind.handle.setStatementTimeout(0)
   for (const station of [0, 60, 120, lattice.meta.stations - 3]) {
     const got = await decide(engine, mind, { station, run: 13, near: ['r1', 'r5', 'nobody'] })
     const expected = beliefs
@@ -163,7 +167,7 @@ test('decide returns the next eight stations of the run, the next five steps and
 
 test('observe averages confidence on a known belief and creates one belief and one spot on a new one', async () => {
   const p = persona(4)
-  const mind = await createMind(engine, p, options(p))
+  const mind = await patientMind(p)
   const before = labels(mind.handle)
   const [known] = read(
     mind.handle,
@@ -209,7 +213,7 @@ test('observe averages confidence on a known belief and creates one belief and o
 })
 
 test('resent grows the grudge and the losses against one rival', async () => {
-  const mind = await createMind(engine, persona(5), options(persona(5)))
+  const mind = await patientMind(persona(5))
   assert.equal(await resent(engine, mind, 'r2', 0.25), true)
   await resent(engine, mind, 'r2', 0.25)
   const feel = read(
@@ -387,8 +391,7 @@ test('a null mind, from an engine that had failed, resolves to null everywhere',
 })
 
 test('a mind with no Self decides null', async () => {
-  const p = persona(5)
-  const mind = await createMind(engine, p, options(p))
+  const mind = await patientMind(persona(5))
   run(mind.handle, { name: 'test', text: 'MATCH (me:Self) DETACH DELETE me' })
   assert.equal(await decide(engine, mind, { station: 0, run: 13 }), null)
   await freeMind(engine, mind)
