@@ -80,6 +80,7 @@ import { flightGround } from './flight-ground.js'
 import { flightAssets } from './scene-assets.js'
 import { flightLandscape } from './flight-landscape.js'
 import { Flight } from './flight-motion.js'
+import { flightRulesFor } from './flight-rules.js'
 import { Touchdown } from './touchdown.js'
 import { Autopilot } from './autopilot.js'
 import { dropFor } from './flight-sites.js'
@@ -289,6 +290,7 @@ const monitor = createMonitor(monitorRoot)
 const query = new URLSearchParams(location.search)
 const phases = query.get('perf') === '1' ? new Phases() : null
 const benching = query.has('bench')
+const flightRules = flightRulesFor(query)
 // Reserve the overlay's footprint for summit labels without reading layout on every frame.
 function reserveMonitorSpace() {
   if (world) world.skyline.exclusion = monitorRoot.hidden ? null : monitorRoot.getBoundingClientRect()
@@ -320,6 +322,8 @@ const settings = setup(
     if (key === 'voice') sound.voiceMode = value
     if (key === 'reduceMotion') document.documentElement.classList.toggle('reduceMotion', value)
     if (key === 'bindings') keyHints()
+    // The flight pause menu opens these settings; Handling applies on resume.
+    if (key === 'handling' && air?.flight) air.flight.handling = value
   },
 )
 function resetInput() {
@@ -902,7 +906,7 @@ async function loadScene(mode, course) {
   }
 }
 
-async function startFlight(fresh) {
+async function startFlight(fresh, { rules = flightRules, handling = options.handling } = {}) {
   world.dispose()
   const ground = flightGround(grid)
   const scene = new Scene()
@@ -914,12 +918,11 @@ async function startFlight(fresh) {
   pilot.mount($('flight'), options, air.hud)
   const site = fresh ? tour.start() : tour.resume()
   const { x, z } = site
-  air.flight = new Flight(ground, {
-    x,
-    z,
-    y: ground.height(x, z),
-    heading: flightGuide(site, tour.objective).bearing,
-  })
+  air.flight = new Flight(
+    ground,
+    { x, z, y: ground.height(x, z), heading: flightGuide(site, tour.objective).bearing },
+    { rules, handling },
+  )
   air.contact = new Touchdown(air.flight)
   air.autopilot = new Autopilot(air.flight)
   air.lesson = site.role === 'base' ? 0 : null

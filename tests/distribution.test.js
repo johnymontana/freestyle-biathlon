@@ -191,6 +191,17 @@ test('Relate is compiled into the web build and out of the offline file', async 
   )
 })
 
+test('the game never imports the Relate or flight tooling under scripts/', () => {
+  const offenders = readdirSync('src', { recursive: true })
+    .filter((file) => /\.(m?js|html)$/.test(file))
+    .filter((file) =>
+      /(?:import|from)\s*\(?\s*['"][./]*scripts\/(?:relate|flight)\//.test(
+        readFileSync(join('src', file), 'utf8'),
+      ),
+    )
+  assert.deepEqual(offenders, [])
+})
+
 test('the Relate bench page is built only with RELATE_BENCH=1 or in a Vercel preview', async (t) => {
   const bench = 'scripts/relate/bench.html'
   const inputs = async (env) => {

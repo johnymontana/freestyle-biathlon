@@ -53,6 +53,7 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0044](ADR/0044.md) | Simulation | Scale the player win-rate bands with the field size |
 | [0047](ADR/0047.md) | Distribution | Keep rivalry history in one durable career store owned by a worker |
 | [0048](ADR/0048.md) | Map | Draw every 2D map as a light winter relief from one style module |
+| [0049](ADR/0049.md) | Simulation | Freeze flight rules 1 and grade the tour's flying by landing site |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). A record stays a proposal until a maintainer reviews it. Use current source and tests to establish behavior.
 

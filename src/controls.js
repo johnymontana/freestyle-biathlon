@@ -1,5 +1,6 @@
 import { moves } from './freestyle.js'
 import { FORMATS } from './formats.js'
+import { HANDLING } from './flight-rules.js'
 import { clamp } from './terrain.js'
 
 // Clockwise from the right edge, in CSS coordinates.
@@ -331,6 +332,8 @@ export const gameDefaults = {
   autoLoad: false,
   // Race cameras (#187): the start sweep, the trick camera and the knockdown glance.
   cinematic: true,
+  // Flight Handling (ADR 0049): scales the air and the help under flight rules 2.
+  handling: 'standard',
 }
 const choices = {
   difficulty: ['relaxed', 'standard', 'expert'],
@@ -339,6 +342,7 @@ const choices = {
   palette: ['standard', 'colour-safe'],
   captionSize: ['small', 'medium', 'large'],
   voice: ['full', 'reduced', 'off'],
+  handling: HANDLING,
 }
 
 // Reads v2, or migrates v1. `base` holds defaults for every option and decides each type.
