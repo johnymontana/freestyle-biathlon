@@ -50,6 +50,7 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0041](ADR/0041.md) | Simulation | Run the circuit as three-heat events keyed by course id in the profile |
 | [0042](ADR/0042.md) | Simulation | Run each event format as a named heat configuration, with a stored best ghost |
 | [0043](ADR/0043.md) | Simulation | Save a heat as a capture file and load it into the heat event graph |
+| [0047](ADR/0047.md) | Distribution | Keep rivalry history in one durable career store owned by a worker |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). The initial records document existing implementations and remain proposals pending review. Use current source and tests to establish behavior.
 
