@@ -1,12 +1,18 @@
 // The Relate benchmark suite from the feasibility study (#26), shared by
 // node.mjs and bench.html. No Node imports, so it runs on a page too.
-// env: { RelateDb, memory, quick, grid, initMs, log }
-// Statements stay here until the catalog holds them.
+// env: { RelateDb, isWasmTrap, memory, quick, grid, packs, initMs, log }
+// Statements stay here until the catalog holds them. Node defines __RELATE__ before importing
+// this module, because engine.js reads it.
 import { lines, makeCourse } from '../../../src/geo.js'
 import { randomFrom } from '../../../src/botany.js'
+import { createEngine } from '../../../src/relate/engine.js'
 import { CENTRE_LANE, cellId, courseLattice } from '../../../src/relate/lattice.js'
 import { batches, execute } from '../../../src/relate/execute.js'
+import { openWorld } from '../../../src/relate/pack.js'
 import { sample, sampleStats } from '../measure.mjs'
+
+// The course whose pack the start-up workload opens.
+export const PACK_COURSE = 'rising-wolf'
 
 const r4 = (v) => Math.round(v * 10000) / 10000
 const r1 = (v) => Math.round(v * 10) / 10
@@ -224,6 +230,34 @@ function seedMind(q, db, d) {
   )
 }
 
+// Opens Rising Wolf's course pack the way the game does: createEngine and openWorld from
+// pack.js, so the time includes building and hashing the lattice, the fetch and the gunzip.
+// `packs` maps pack paths to URL loaders where import.meta.glob is missing (Node). The first
+// open is cold; three more give the warm figure. The heap note is wasm memory growth over the
+// first open, a lower bound: memory never shrinks, and the JS-side buffers are not counted.
+async function openPack({ RelateDb, isWasmTrap, grid, packs, row, single, mib }) {
+  const engine = createEngine({ RelateDb, isWasmTrap })
+  let trapped = false
+  engine.onFailure(() => (trapped = true))
+  const course = makeCourse(grid, PACK_COURSE)
+  const open = async () => {
+    const world = await openWorld(engine, course, packs)
+    // A trap ends the one wasm instance, so the rest of the run cannot go on.
+    if (trapped) throw new Error('Relate trapped opening the course pack')
+    if (!world) throw new Error('the course pack did not open')
+    await world.free()
+    return world
+  }
+  const m0 = mib()
+  const cold = await open()
+  const grew = `heap grew ${r1(mib() - m0)} MiB`
+  const source = cold.source === 'pack' ? '' : 'no pack found, built the graph; '
+  row('Start-up', `open one pack (${PACK_COURSE}), cold`, single(cold.ms), source + grew)
+  const warm = []
+  for (let i = 0; i < 3; i++) warm.push((await open()).ms)
+  row('Start-up', `open one pack (${PACK_COURSE}), warm`, stats(warm))
+}
+
 function startup(ctx) {
   const { RelateDb, initMs, log, row, single, q } = ctx
   const script = () =>
@@ -239,7 +273,6 @@ function startup(ctx) {
   if (initMs != null) row('Start-up', 'compile and instantiate', single(initMs))
   row('Start-up', 'first warm-up', single(script()))
   row('Start-up', 'later warm-ups', stats([script(), script(), script()]))
-  row('Start-up', 'open one pack', {}, 'no course pack in the repository yet')
   log('start-up done')
 }
 
@@ -664,7 +697,7 @@ function frameSuite(ctx, { heat, rw, lattice, minds, hdb }) {
 }
 
 export async function runAll(env) {
-  const { RelateDb, memory, grid, initMs, log = () => {}, quick = false } = env
+  const { RelateDb, isWasmTrap, memory, grid, packs, initMs, log = () => {}, quick = false } = env
   const K = quick ? 0.25 : 1
   const rows = []
   const bench = (fn, n = 1000, warm = 100) => {
@@ -674,7 +707,9 @@ export async function runAll(env) {
   }
   const ctx = {
     RelateDb,
+    isWasmTrap,
     grid,
+    packs,
     initMs,
     log,
     quick,
@@ -686,7 +721,9 @@ export async function runAll(env) {
     q: (db, text, params) => execute(db, { name: text.slice(0, 200), text }, params),
   }
   startup(ctx)
+  // Before the pack opens, so the baseline stays comparable with earlier runs.
   memoryBaseline(ctx)
+  await openPack(ctx)
   boundary(ctx)
   const { lattices, rw, lattice } = latticeSuite(ctx)
   const heat = makeHeat(rw.meta.length, randomFrom(4242))
