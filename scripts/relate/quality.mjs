@@ -13,7 +13,8 @@
 // Each band prints pass or fail. A fail stops the command (exit 1) only under --gate, which runs the
 // gate settings from the band file, and only for a band whose milestone is marked closed (#197).
 // --fields races the band file's field-size matrix (#153): each difficulty at each field size the
-// game uses, with the scripted player. It reports only and never fails.
+// game uses, with the scripted player, beside the win-rate band scaled to the field. It reports only
+// and never fails.
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
@@ -23,7 +24,7 @@ import { loadEngine, rows, withDb } from './engine.mjs'
 import { buildHeatGraph } from './heats-graph.mjs'
 import { HEATS_FORMAT, grid, simulate } from './heat-runner.mjs'
 import { FORMATS, isFormat } from '../../src/formats.js'
-import { describe, label, readBands, verdicts } from './quality-gate.mjs'
+import { describe, judge, label, playerBand, readBands, verdicts } from './quality-gate.mjs'
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
@@ -131,7 +132,8 @@ function measure(parts) {
   return { heat, players }
 }
 
-// --fields: the band file's field-size matrix, reported and never judged.
+// --fields: the band file's field-size matrix, each player row beside its band scaled to the field
+// size. Reported only: a row outside its band never fails the command.
 function fieldsReport() {
   const f = bands.fields
   if (!f) throw new Error(`${values.bands} has no fields run`)
@@ -152,7 +154,8 @@ function fieldsReport() {
         }),
       )
       for (const h of heat)
-        for (const p of players.filter((p) => p.course === h.course))
+        for (const p of players.filter((p) => p.course === h.course && p.riders === h.riders)) {
+          const band = playerBand(bands, p)
           out.push({
             course: h.course,
             difficulty,
@@ -164,7 +167,10 @@ function fieldsReport() {
             // From the heats with no player: the field's own gap and closeness.
             firstToSecond: h.firstToSecond,
             fieldWithin30: h.within30,
+            band: describe(band),
+            status: judge(p.winRate, band).status,
           })
+        }
     }
   if (values.json) console.log(JSON.stringify(out))
   else {
@@ -216,6 +222,7 @@ function qualityReport() {
           p.course,
           p.rules,
           p.format ?? p.start,
+          p.riders,
           p.level,
           p.heats,
           p.winRate,
@@ -229,6 +236,7 @@ function qualityReport() {
         'course',
         'rules',
         'format or start',
+        'riders',
         'level',
         'heats',
         'winRate',

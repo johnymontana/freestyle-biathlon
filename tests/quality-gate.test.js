@@ -6,7 +6,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { checkBands, derive, judge, label, readBands, verdicts } from '../scripts/relate/quality-gate.mjs'
+import {
+  checkBands,
+  derive,
+  judge,
+  label,
+  playerBand,
+  readBands,
+  scaledBand,
+  verdicts,
+} from '../scripts/relate/quality-gate.mjs'
 
 const bandsPath = fileURLToPath(new URL('../scripts/relate/quality-bands.json', import.meta.url))
 const quality = fileURLToPath(new URL('../scripts/relate/quality.mjs', import.meta.url))
@@ -78,6 +87,31 @@ test('derive adds falls per rider and verdicts lists only enforced failures', ()
   ])
 })
 
+test('player bands are written for four riders and scale by 4 / riders with the field (#153)', () => {
+  const bands = readBands(bandsPath)
+  assert.equal(bands.playerField.riders, 4)
+  const average = (riders) => playerBand(bands, { level: 'average', riders })
+  assert.deepEqual(average(4), bands.player.average.winRate)
+  assert.deepEqual([average(6).min, average(6).max], [0.167, 0.267])
+  assert.deepEqual([average(8).min, average(8).max], [0.125, 0.2])
+  assert.equal(playerBand(bands, { level: 'expert', riders: 8 }).min, 0.3)
+  assert.equal(playerBand(bands, { level: 'novice', riders: 8 }).max, 0.075)
+  // A smaller field raises a bound to at most 1; a row with no field size keeps the band.
+  assert.deepEqual(scaledBand({ min: 0.6 }, 1, 4), { min: 1 })
+  assert.deepEqual(scaledBand({ max: 0.4 }, undefined, 4), { max: 0.4 })
+  // The gate judges each row against its own field's band.
+  const gated = { ...structuredClone(bands), milestones: closed }
+  for (const b of Object.values(gated.player)) b.winRate.milestone = 'm'
+  const players = [
+    { course: 'a', level: 'average', riders: 8, winRate: 0.15 },
+    { course: 'a', level: 'average', riders: 4, winRate: 0.15 },
+  ]
+  assert.deepEqual(verdicts([], players, gated, { gate: true }).failures, [
+    'a average winRate 0.15 outside 0.25 to 0.4',
+  ])
+  assert.throws(() => checkBands({ ...bands, playerField: { riders: 0 } }), /playerField needs riders/)
+})
+
 test('pnpm relate:quality -- --gate exits 1 for a closed milestone and 0 while it is open', () => {
   const dir = mkdtempSync(join(tmpdir(), 'quality-gate-'))
   try {
@@ -125,6 +159,15 @@ test('pnpm relate:quality -- --fields reports every difficulty and field size an
     )
     for (const r of rows)
       for (const k of ['winRate', 'meanPlace', 'firstToSecond']) assert.equal(typeof r[k], 'number')
+    // Each row beside its band scaled to the field, judged but never failing the command.
+    assert.deepEqual(
+      rows.map((r) => [r.riders, r.band]),
+      ['easy', 'normal', 'hard'].flatMap(() => [
+        [4, '≥ 2'],
+        [6, '≥ 1'],
+      ]),
+    )
+    for (const r of rows) assert.equal(r.status, r.riders === 4 || r.winRate < 1 ? 'fail' : 'pass')
     // It runs its own matrix: never alongside the gate, whose verdicts it would skip.
     const both = spawnSync(process.execPath, [quality, '--fields', '--gate', '--bands', file], {
       encoding: 'utf8',

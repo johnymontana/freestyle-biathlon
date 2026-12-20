@@ -31,6 +31,9 @@ export function checkBands(bands) {
     if ((b.min !== undefined || b.max !== undefined) && b.milestone === undefined)
       throw new Error(`band ${name} has a range but no milestone`)
   }
+  const base = bands.playerField?.riders
+  if (bands.playerField && !(Number.isInteger(base) && base > 0))
+    throw new Error('playerField needs riders: the field size the player bands are written for')
   if (bands.gate) {
     const missing = RUN_KEYS.filter((k) => bands.gate[k] === undefined)
     if (missing.length) throw new Error(`gate run is missing ${missing.join(', ')}`)
@@ -46,6 +49,24 @@ export const describe = (b = {}) =>
       : b.max !== undefined
         ? `≤ ${b.max}`
         : '—'
+
+// A player band for a field of riders riders. The player bands are win rates written for a field
+// of base riders (bands.playerField.riders, four): a larger field leaves the player a smaller fair
+// share of wins, so each bound is scaled by base / riders (#153), and a smaller field raises it to at
+// most 1. Without a base or a field size the band is returned as it is.
+export function scaledBand(band, riders, base) {
+  if (!band || !base || !riders || riders === base) return band
+  const scale = (v) => Math.min(1, Math.round((1000 * v * base) / riders) / 1000)
+  return {
+    ...band,
+    ...(band.min !== undefined && { min: scale(band.min) }),
+    ...(band.max !== undefined && { max: scale(band.max) }),
+  }
+}
+
+// The band a player row is judged against: its level's win-rate band, scaled to the row's field.
+export const playerBand = (bands, p) =>
+  scaledBand(bands.player?.[p.level]?.winRate, p.riders, bands.playerField?.riders)
 
 // One measure against its band: pass, fail, no band (nothing to judge) or n/a (no value).
 // enforced is true when a fail stops the run: the gate run and a closed milestone.
@@ -88,7 +109,7 @@ export function verdicts(heat, players, bands, { gate = false } = {}) {
     }
   })
   const playerRows = players.map((p) => {
-    const band = bands.player?.[p.level]?.winRate
+    const band = playerBand(bands, p)
     return { row: p, band, ...judge(p.winRate, band, milestones, gate) }
   })
   // A band that names no measure of the report, a misspelling, could never fail: refuse it.
