@@ -130,7 +130,7 @@ test('pnpm relate:quality -- --fields reports every difficulty and field size an
       encoding: 'utf8',
     })
     assert.notEqual(both.status, 0)
-    assert.match(both.stderr, /takes no --gate or --heats/)
+    assert.match(both.stderr, /takes no --gate, --heats or --format/)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
