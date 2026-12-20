@@ -87,13 +87,14 @@ import { createFlightControls } from './flight-controls.js'
 import { flightGuidance, flightLesson } from './flight-guidance.js'
 import { Race, SUBSTEP, time } from './race.js'
 import { Sound, tracks } from './audio.js'
+import { uiCue } from './audio/ui.js'
 import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
 import { loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { loadLines } from './relate/lines.js'
-import { heatRules, heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
+import { PLAYER, heatRules, heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
 import { fromSetting } from './rivals/director.js'
 import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
@@ -670,6 +671,21 @@ function notify(msg, fx) {
   noticeUntil = clock + 1.1
   $('event').classList.toggle('bad', fx === 'miss')
 }
+// Interface sounds (#183): a pressed button selects or goes back, and keyboard or pad focus moves.
+document.addEventListener('click', (e) => {
+  const button = e.target.closest?.('button')
+  if (button && !button.disabled) sound.ui(uiCue(button))
+})
+document.addEventListener('focusin', (e) => {
+  if (e.target.matches?.('button:focus-visible')) sound.ui('move')
+})
+// Every rival event, heard from where it happened and kept beside the tape for replay (#178).
+function hearRival(rider, event) {
+  // The player's own events sound through fx, except a shove, which has no HUD cue (#147).
+  if (rider.id === PLAYER && event.kind !== 'shove') return
+  sound.other(race.course, event)
+  if (race.phase !== 'done') tape?.sounds.push({ t: tape.duration, event })
+}
 let air
 const tour = new Tour()
 const pilot = createFlightControls()
@@ -1026,7 +1042,11 @@ function finishField(r) {
   if (r !== run) return
   const done = r.finish(2)
   drawStandings(r, done)
-  if (done) settleCircuit()
+  if (done) {
+    settleCircuit()
+    const me = r.results().find((row) => row.player)
+    if (me) sound.podium(me.place, r.heat.riders.length)
+  }
   if (!done) requestAnimationFrame(() => finishField(r))
 }
 // The course and line-up card before a Quick Run heat with rivals (#185): the countdown waits for
@@ -1091,6 +1111,7 @@ function drawPlace(r, range) {
   if (on) placeTrace?.sample(run.heat)
   const now = on && run.place(clock, r.elapsed)
   if (!now) return
+  sound.standing(now.place, now.of)
   set('placeNum', now.place + ' / ' + now.of)
   set('gapAhead', now.ahead == null ? '' : '▲ ' + now.ahead.toFixed(1) + ' s')
   set('gapBehind', now.behind == null ? '' : '▼ ' + now.behind.toFixed(1) + ' s')
@@ -1125,7 +1146,7 @@ async function startSki(course, signal) {
   })
   eventFormat = format
   challenge = null
-  // A Quick Run rider (#185) leaves the field and lends the player their livery.
+  // A Quick Run rider (#185) leaves the field and lends the player their palette.
   const riding = lineup || tour.active ? null : rider
   // A heat needs the rival policy and the course's baked lines, small lazy chunks that load
   // before the heat is built. Either failing leaves the player racing alone.
@@ -1158,6 +1179,7 @@ async function startSki(course, signal) {
           seed: lineup ? lineup.seed : (e2e?.seed ?? heatSeed()),
           cast: lineup?.rivals,
           notify,
+          hear: hearRival,
           // Policy v2 under the heat director, at the difficulty setting (#153).
           policy: policy.value.v2,
           difficulty: fromSetting[options.difficulty] ?? 'normal',
@@ -1183,6 +1205,7 @@ async function startSki(course, signal) {
   run.par = par?.field.at(-1) ?? null
   run.rider = riding
   race = run.race
+  if (run.heat) sound.hearRivals()
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
   loadRelate().then((engine) => (relate = engine))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
@@ -1192,7 +1215,7 @@ async function startSki(course, signal) {
   await world.load(race)
   signal.throwIfAborted()
   world.setRivals(run.rivals, run.heat?.player, run.heat && livePlaces(run.heat))
-  world.setLivery(riding?.colour)
+  world.setLivery(riding?.palette)
   hudField?.dispose()
   hudField = fieldHud($('hud'), run)
   world.raceCamera = new RaceCamera(
@@ -1205,13 +1228,15 @@ async function startSki(course, signal) {
   placeTrace = run.heat ? new PlaceTrace() : null
   // With a heat the tape records the field beside the player (#56).
   tape = new ReplayTape(race, run.heat)
+  // Rival sound events in tape time, for replay. They are not written to tape files.
+  tape.sounds = []
   sessionLog?.start(race, {
     options,
     touch: mobile(),
     pad: Array.from(navigator.getGamepads?.() ?? []).some(Boolean),
     tour: tour.active,
   })
-  sound.begin()
+  sound.begin(race.course)
   set('routeName', race.course.name)
   document
     .querySelectorAll('#progress b')
@@ -2066,6 +2091,16 @@ function tick(ts) {
     if (graphics.due(ts)) {
       if (phases) world.renderer.info.reset()
       replay.draw(replayDelta, world, sound)
+      const { state } = replay
+      sound.replayField(
+        world.camera,
+        tape.course,
+        state?.rivals,
+        state,
+        tape.sounds,
+        replay.position,
+        replay.playing,
+      )
       if (measuring) measureFrame(ts)
       phases?.reset()
       replayDelta = 0
@@ -2091,6 +2126,7 @@ function tick(ts) {
       if (phases) world.renderer.info.reset()
       world.render(clock)
       drawHUD(hudDelta)
+      sound.hearField(world.camera, race.course, world.rivals?.live, race)
       if (measuring) measureFrame(ts)
       phases?.reset()
       hudDelta = 0
