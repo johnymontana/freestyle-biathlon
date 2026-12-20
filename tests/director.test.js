@@ -160,6 +160,9 @@ test('intents steer v2 tactics: risk sends, conserve conserves, hold blocks', ()
   assert.equal(tactics.draft(drafting).aim.follow, 1)
   // With nothing to draft, a chasing rider takes the faster side.
   assert.equal(pick(view({ chase: far, inside: 1 }), p), 'undercut')
+  // Under rules 1 there is no tow to draft and no contact to block with.
+  assert.equal(pick(view({ ahead: near, tows: false }), p), 'settle')
+  assert.equal(pick(view({ hold, behind, contact: false }), p), 'settle')
 })
 
 // The inputs a tactic may set: the rider's own controls and aim, nothing of its speed.
@@ -188,9 +191,9 @@ test('no pacing term multiplies speed or acceleration', () => {
 })
 
 test('a directed heat at each difficulty repeats from its seed and keeps the player', () => {
-  for (const difficulty of Object.keys(DIFFICULTIES)) {
+  for (const [difficulty, rules] of [...Object.keys(DIFFICULTIES).map((d) => [d, '2']), ['normal', '1']]) {
     const once = () => {
-      const heat = startHeat(logan, 5, { seed: 7, rules: '2', policy: v2, lines, difficulty })
+      const heat = startHeat(logan, 5, { seed: 7, rules, policy: v2, lines, difficulty })
       for (let k = 0; k < 400 / dt && !heat.done; k++) heat.update(dt, new Set(['ArrowUp']), 0)
       return heat
     }

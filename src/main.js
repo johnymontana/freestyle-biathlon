@@ -93,6 +93,7 @@ import { loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { loadLines } from './relate/lines.js'
 import { heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
+import { fromSetting } from './rivals/director.js'
 import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
 import { SessionLog, playtestCode } from './telemetry.js'
@@ -897,7 +898,9 @@ async function startSki(course, signal) {
         startHeat(course, field, {
           seed: heatSeed(),
           notify,
-          policy: policy.value.rival,
+          // Policy v2 under the heat director, at the difficulty setting (#153).
+          policy: policy.value.v2,
+          difficulty: fromSetting[options.difficulty] ?? 'normal',
           lines: lines.value,
         }),
       )
