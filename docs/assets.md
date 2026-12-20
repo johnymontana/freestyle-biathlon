@@ -41,6 +41,17 @@ To rebuild from the [generator](../scripts/skier.py), install the [Blender and g
 blender --background --factory-startup --python-exit-code 1 --python scripts/skier.py --
 ```
 
+## Rider portraits
+
+Each rider in the [cast](cast/README.md) has a 512 px portrait in `src/assets/cast/<rider id>.webp`, rendered from the [skier model](../src/assets/models/skier.glb) in the rider's livery and silhouette by [`scripts/cast-cards.mjs`](../scripts/cast-cards.mjs). The rider cards in [`src/cast-cards.js`](../src/cast-cards.js) show them. Rerun it after changing a rider note (`pnpm cast`) or the skier model:
+
+```sh
+pnpm cast:cards
+pnpm cast:cards --check
+```
+
+The script starts the dev server and draws in headless Chromium on software WebGL, so a second run on the same machine writes the same bytes; `--check` fails when a tracked portrait differs from a fresh render. Another machine or Chromium version may encode differently, so regenerate all twelve together. `node --test tests/cast-cards.test.js` checks that every rider has a transparent 512 px portrait and that the twelve stay under 400 KB. Open `/scripts/cards.html` on the dev server to see the cards at 300, 360 and 420 px.
+
 ## Edit the wildlife and forest
 
 Follow the [Blender library workflow](blender.md#wildlife-and-forest) for the optional tools, safe re-export and viewer. The [generator](../scripts/nature.py) produces [wildlife.glb](../src/assets/models/wildlife.glb) and [forest.glb](../src/assets/models/forest.glb). The game uses Three.js’s bundled meshoptimizer decoder. The [distant tree atlas](../ART.md#winter-vegetation) stays a separate WebP.

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rider cards · Glacier Rush</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #061628;
+      color: white;
+      font:
+        500 14px system-ui,
+        sans-serif;
+    }
+    header {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, var(--card, 360px));
+      gap: 16px;
+    }
+  </style>
+  <header>
+    <b>Rider cards (#169)</b>
+    <label>
+      Width
+      <select id="width" aria-label="Card width">
+        <option value="360">360 px</option>
+        <option value="420">420 px</option>
+        <option value="300">300 px</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="stance" /> Sample stance</label>
+  </header>
+  <main></main>
+  <script type="module">
+    import '@fontsource/anton/latin-400.css'
+    import '@fontsource/barlow-condensed/latin-600.css'
+    import '@fontsource/barlow-condensed/latin-700.css'
+    import '@fontsource/barlow/latin-500.css'
+    import { riders } from '../src/rivals/cast.js'
+    import { riderCard } from '../src/cast-cards.js'
+
+    const main = document.querySelector('main')
+    const width = document.querySelector('#width')
+    const stance = document.querySelector('#stance')
+    // A placeholder stance, until the cast or the career store (#72) gives one.
+    const sample = { label: 'Rival', line: 'Wants the podium you are standing on.' }
+    function show() {
+      main.style.setProperty('--card', width.value + 'px')
+      main.replaceChildren(...riders.map((r) => riderCard(r, { stance: stance.checked ? sample : null })))
+    }
+    width.onchange = stance.onchange = show
+    show()
+  </script>
+</html>
