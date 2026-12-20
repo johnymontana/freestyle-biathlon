@@ -70,14 +70,16 @@ export function fly({ from = 'west-glacier', to, rules = 1, handling = 'standard
   const ground = loadGround()
   const start = siteById(from),
     site = siteById(to)
+  const air = createAir(ground, { handling })
   const flight = new Flight(
     ground,
     { x: start.x, z: start.z, y: ground.height(start.x, start.z), heading: start.heading },
-    { rules, handling },
+    { rules, handling, air },
   )
+  // The group for this drop is aboard, as the game sets it from the tour objective.
+  flight.objective = site.courses[0]
   const contact = new Touchdown(flight)
   const autopilot = new Autopilot(flight)
-  const air = createAir(ground, { handling })
   const state = {}
   autopilot.engage(site)
   const { hover } = autopilot.route

@@ -1,3 +1,15 @@
+import { density } from './flight-air.js'
+import { legGrade } from './flight-grades.js'
+import {
+  ASSISTED,
+  AVAILABLE,
+  TRANSIENT,
+  TRANSIENT_SECONDS,
+  cushion,
+  groundEffectHeight,
+  loadFor,
+  required,
+} from './flight-power.js'
 import { W, H, clamp, mix } from './terrain.js'
 
 const DEG = Math.PI / 180
@@ -8,6 +20,9 @@ export const THRUST = 7
 export const BOOST = 45
 const BRAKE = 6
 const MARGIN = 12
+// Seconds for the climb to sink to what the power margin allows (rules 2).
+const SETTLE = 1
+const STILL = { wx: 0, wy: 0, wz: 0, speed: 0, from: 0, gustiness: 0, turbulence: 0 }
 
 function fastRamp(speed) {
   return Math.max(0, speed ** 2 - ORDINARY ** 2) / (2 * BOOST)
@@ -47,11 +62,18 @@ function outward(position, velocity, extent) {
 // track turn clockwise from north. Positive pitch raises the nose and bank
 // lowers the right side, all in radians (YXZ: pitch, -heading, -bank).
 export class Flight {
-  // Rules 1 ignores the options; rules 2 (ADR 0049) reads them.
-  constructor(ground, pose, { rules = 1, handling = 'standard' } = {}) {
+  // Rules 1 ignores the options; rules 2 (ADR 0049) reads them. `air` is createAir's air mass
+  // (calm when left out). The caller sets `objective`, the tour objective's course, every
+  // frame: the air between sites and the group aboard follow its drop.
+  constructor(ground, pose, { rules = 1, handling = 'standard', air = null } = {}) {
     this.ground = ground
     this.rules = rules
     this.handling = handling
+    this.air = air
+    this.objective = null
+    this.clock = this.topping = this.required = this.margin = this.airspeed = 0
+    this.spent = false
+    this.wind = null
     this.restore(pose)
   }
   restore({
@@ -88,6 +110,11 @@ export class Flight {
   get altitude() {
     return this.y
   }
+  get load() {
+    if (this.loaded?.objective !== this.objective)
+      this.loaded = { objective: this.objective, load: loadFor(legGrade(this.objective).guests) }
+    return this.loaded.load
+  }
   get slowing() {
     return !this.cruising && this.speed > ORDINARY + 1e-6
   }
@@ -111,7 +138,8 @@ export class Flight {
     if (this.rotor > 1 - 1e-10) this.rotor = 1
     this.rotorAngle += (spin + this.rotor) * 6 * Math.PI * dt
     const inputTilt = Math.hypot(pitch, bank)
-    this.power = this.rotor * (0.6 + 0.25 * lift + 0.15 * Math.min(1, inputTilt))
+    if (this.rules === 2) this.#breathe(dt, lift)
+    else this.power = this.rotor * (0.6 + 0.25 * lift + 0.15 * Math.min(1, inputTilt))
     if (spin < 1) return
 
     const response = 1 - Math.exp(-dt / 0.35)
@@ -148,13 +176,48 @@ export class Flight {
     const scale = cap / Math.max(cap, Math.hypot(vx, vz))
     const nextX = outward(this.x, vx * scale, W),
       nextZ = outward(this.z, vz * scale, H)
-    const nextY = clamp(this.vy * Math.exp(-0.09 * (1 - Math.abs(lift)) * dt) + lift * 8 * dt, -30, 40)
+    let nextY = clamp(this.vy * Math.exp(-0.09 * (1 - Math.abs(lift)) * dt) + lift * 8 * dt, -30, 40)
+    // The power margin caps the climb and sinks the aircraft when negative. Cruise is transit.
+    if (this.rules === 2 && !this.cruising) {
+      const ceiling = clamp(60 * this.margin, -6, 40)
+      nextY = Math.min(
+        nextY,
+        this.vy > ceiling ? ceiling + (this.vy - ceiling) * Math.exp(-dt / SETTLE) : ceiling,
+      )
+    }
     this.x = clamp(this.x + ((this.vx + nextX) * dt) / 2, MARGIN, W - MARGIN)
     this.z = clamp(this.z + ((this.vz + nextZ) * dt) / 2, MARGIN, H - MARGIN)
     this.y += ((this.vy + nextY) * dt) / 2
     this.vx = nextX
     this.vy = nextY
     this.vz = nextZ
+  }
+
+  // Rules 2: sample the air once per step and set the power from it (#341). Parasite power
+  // counts no more than ordinary speed, so slowing from cruise costs no climb.
+  #breathe(dt, lift) {
+    const { x, y, z, ground } = this
+    this.clock += dt
+    const air = this.air?.sample(x, y, z, this.clock, this.objective, this.cruising)
+    this.wind = air ?? { ...STILL, density: density(y) }
+    this.airspeed = Math.hypot(this.vx - this.wind.wx, this.vz - this.wind.wz)
+    const height = this.height
+    let soft = 1
+    if (height < groundEffectHeight) {
+      const speed = this.speed
+      const ux = speed > 1 ? this.vx / speed : Math.sin(this.heading),
+        uz = speed > 1 ? this.vz / speed : -Math.cos(this.heading)
+      soft = cushion(ground, x, z, ux, uz)
+    }
+    const airspeed = Math.min(this.airspeed, ORDINARY)
+    this.required = required({ airspeed, height, density: this.wind.density, load: this.load, cushion: soft })
+    // Draw the transient while pulling with under 10% to spare, then rest it before reuse.
+    const drawing = lift > 0 && !this.spent && this.required > AVAILABLE - TRANSIENT
+    if (drawing) this.spent = (this.topping += dt) >= TRANSIENT_SECONDS
+    else if ((this.topping = Math.max(0, this.topping - dt / 2)) === 0) this.spent = false
+    const available = AVAILABLE + (this.handling === 'assisted' ? ASSISTED : 0) + (drawing ? TRANSIENT : 0)
+    this.margin = available - this.required
+    this.power = this.rotor * clamp(this.required + 0.27 * lift, 0.2, 1.1)
   }
 
   #checkPath(speed, fx, fz, steering, toggle) {

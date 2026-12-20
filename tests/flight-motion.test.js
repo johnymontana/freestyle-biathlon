@@ -214,3 +214,46 @@ test('the entire park remains reachable before the outer grid progressively limi
     assert.ok(flight.speed > 5)
   }
 })
+
+// Flight rules 2 (#341): the power margin limits the climb.
+const plateau = (height) => ({ ...flat, height: () => height, clearance: (x, y) => y - height })
+function rules2(height, pose, objective = 'rising-wolf', handling = 'standard') {
+  const flight = new Flight(plateau(height), { ...level, y: height, ...pose }, { rules: 2, handling })
+  flight.objective = objective
+  return flight
+}
+
+test('under flight rules 2 full lift climbs at the base and frame rates agree', () => {
+  const ends = [30, 60, 120].map((hz) => {
+    const flight = rules2(975, { y: 975 }, 'logan-pass')
+    advance(flight, 10, { ...neutral, lift: 1 }, hz)
+    assert.ok(flight.margin > 0.1 && flight.vy > 5 && flight.height > 50, `${flight.vy}`)
+    assert.ok(flight.power > flight.required && flight.power <= 1.1)
+    return flight.y
+  })
+  for (const y of ends) near(y, ends[0], 0.5)
+})
+
+test('under flight rules 2 a loaded Rising Wolf hover holds in ground effect, sinks above it and climbs with airspeed', () => {
+  const low = rules2(2561, { y: 2564 })
+  advance(low, 5, neutral)
+  assert.ok(low.margin > 0 && Math.abs(low.height - 3) < 0.05)
+
+  const high = rules2(2561, { y: 2601 })
+  advance(high, 3, neutral)
+  assert.ok(high.margin < 0 && high.vy < -1 && high.height < 40, `${high.vy}`)
+  // Full lift draws the transient for 5 s, then sinks again.
+  const top = rules2(2561, { y: 2601 })
+  advance(top, 3, { ...neutral, lift: 1 })
+  assert.ok(top.vy > 0 && top.margin > 0)
+  advance(top, 6, { ...neutral, lift: 1 })
+  assert.ok(top.vy < -1 && top.spent, `${top.vy}`)
+
+  const moving = rules2(2561, { y: 2601, vx: 15 })
+  advance(moving, 1, { ...neutral, lift: 1 })
+  assert.ok(moving.airspeed > 12 && moving.margin > 0.1 && moving.vy > 2, `${moving.vy}`)
+
+  const assisted = rules2(2561, { y: 2601 }, 'rising-wolf', 'assisted')
+  advance(assisted, 8, { ...neutral, lift: 0.5 })
+  assert.ok(assisted.margin > 0 && assisted.vy > 0)
+})

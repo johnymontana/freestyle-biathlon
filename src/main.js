@@ -83,6 +83,7 @@ import { flightAssets } from './scene-assets.js'
 import { flightLandscape } from './flight-landscape.js'
 import { Flight } from './flight-motion.js'
 import { flightRulesFor } from './flight-rules.js'
+import { createAir } from './flight-air.js'
 import { Touchdown } from './touchdown.js'
 import { Autopilot } from './autopilot.js'
 import { dropFor } from './flight-sites.js'
@@ -938,10 +939,12 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
   pilot.mount($('flight'), options, air.hud)
   const site = fresh ? tour.start() : tour.resume()
   const { x, z } = site
+  // Rules 2 flies in the air mass, which reads the Handling setting live from the Flight.
+  const sky = createAir(ground, { handling: () => air.flight.handling })
   air.flight = new Flight(
     ground,
     { x, z, y: ground.height(x, z), heading: flightGuide(site, tour.objective).bearing },
-    { rules, handling },
+    { rules, handling, air: sky },
   )
   air.contact = new Touchdown(air.flight)
   air.autopilot = new Autopilot(air.flight)
@@ -992,6 +995,8 @@ function updateFlight(ts, dt, delta) {
   if (commands.includes('map')) return openMap()
   if (commands.includes('camera')) air.views.cycle()
   if (commands.includes('names')) air.names = !air.names
+  // The group aboard and the air between sites follow the objective's drop.
+  air.flight.objective = tour.objective
   const { controls, notice } = air.autopilot.control(input, dropFor(tour.objective), dt)
   air.notice = notice ?? air.notice
   const event = air.contact.update(dt, controls)

@@ -170,3 +170,36 @@ test('control engages on the command, follows a new site, yields to the pilot an
   assert.deepEqual(autopilot.control(press, brown, 1 / hz), { controls: press, notice: null })
   assert.equal(autopilot.isActive, false)
 })
+
+// Flight rules 2 (#341): the loaded Rising Wolf hover is out of power on Standard, so the
+// autopilot hands back in slow flight; Assisted's extra power lets it hover.
+function rules2(from, handling) {
+  const { x, z, heading } = from
+  const flight = new Flight(ground, { x, z, y: ground.height(x, z), heading }, { rules: 2, handling })
+  flight.objective = 'rising-wolf'
+  return new Touchdown(flight)
+}
+
+test('under flight rules 2 the autopilot hands back short of Rising Wolf in slow flight, or hovers on Assisted', () => {
+  const wolf = dropFor('rising-wolf')
+  const contact = rules2(siteById('pickup-rising-wolf'), 'standard')
+  const { flight } = contact
+  const autopilot = new Autopilot(flight)
+  autopilot.engage(wolf)
+  assert.equal(autopilot.moving, true)
+  fly(contact, autopilot, 240)
+  assert.equal(autopilot.state, 'off')
+  assert.equal(autopilot.notice, 'keep-moving')
+  const out = Math.hypot(wolf.x - flight.x, wolf.z - flight.z)
+  assert.ok(out <= 250 && out > 200, `${out} m out`)
+  assert.ok(flight.airspeed > 10 && flight.margin > 0, `${flight.airspeed} m/s`)
+
+  const easy = rules2(siteById('pickup-rising-wolf'), 'assisted')
+  const pilot = new Autopilot(easy.flight)
+  pilot.engage(wolf)
+  assert.equal(pilot.moving, false)
+  fly(easy, pilot, 240)
+  assert.equal(pilot.state, 'off')
+  assert.equal(pilot.notice, null)
+  assertHover(easy.flight, pilot.route.hover)
+})
