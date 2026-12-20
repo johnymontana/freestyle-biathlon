@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Heat } from '../src/heat.js'
+import { Heat, pursuitCap } from '../src/heat.js'
 import { lines, makeCourse } from '../src/geo.js'
 import {
   COURSE_FORMATS,
@@ -23,7 +23,7 @@ import {
   TimeChallenge,
   challengeHtml,
 } from '../src/formats.js'
-import { PURSUIT_GAPS, eventHeat } from '../src/circuit.js'
+import { PURSUIT_GAPS, eventHeat, stageBand } from '../src/circuit.js'
 import { results } from '../src/rivals/standings.js'
 import { gameDefaults } from '../src/controls.js'
 import { entriesFromPersonas } from '../scripts/relate/heat-runner.mjs'
@@ -143,6 +143,28 @@ test('a circuit pursuit starts on half the gaps of the heat the player came thro
   ]).delays
   assert.deepEqual(delays, { player: 5, r1: 0 })
   assert.equal(eventHeat({ ...lineup, format: 'race' }, par).start.type, 'mass')
+})
+
+test("a circuit pursuit's first heat starts the player ahead of every rival in the stage's band", () => {
+  const parOf = (id) =>
+    JSON.parse(readFileSync(new URL(`../src/assets/lines/${id}.json`, import.meta.url))).par
+  // Logan Pass, and the circuit's pursuit courses, where most of the band reaches the start cap.
+  for (const course of ['logan-pass', 'two-medicine', 'numa-woods', 'mount-brown'])
+    for (const difficulty of ['easy', 'normal', 'hard']) {
+      const [low, high] = stageBand(difficulty, 0).range
+      const skills = [low, (low + high) / 2, high]
+      const lineup = { format: 'pursuit', difficulty, stage: 0, times: null }
+      const delays = eventHeat(lineup, parOf(course)).start([
+        { id: 'player' },
+        ...entriesFromPersonas(skills.map(persona)),
+      ]).delays
+      const at = `${course} ${difficulty}`
+      assert.equal(delays.player, 0, at)
+      for (const id of ['r1', 'r2', 'r3']) {
+        assert.ok(delays[id] > 0 && delays[id] <= pursuitCap * PURSUIT_GAPS + 1e-9, `${at} ${id}`)
+      }
+      assert.ok(delays.r1 <= delays.r2 && delays.r2 <= delays.r3, `${at}: a faster rider never starts sooner`)
+    }
 })
 
 test('Sprint: riders start 15 s apart and the fastest own time wins', () => {

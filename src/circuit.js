@@ -86,18 +86,27 @@ const AVOID = 0.8
 export const difficultyOf = (setting) => fromSetting[setting] ?? (setting in LADDER ? setting : 'normal')
 
 // A circuit pursuit starts on half the gaps of ADR 0036's, so a rider who qualified fast keeps
-// some of the lead, and its first heat expects the player at the difficulty's skill. With full
+// some of the lead, and its first heat starts the player first (PURSUIT_HANDICAP). With full
 // gaps the start undid the field picking: 200 simulated circuits at Normal took a median of 5
 // attempts to medal in a pursuit, against 2 in a race (#193). Start values, tuned with
 // pnpm circuit:sim.
 export const PURSUIT_GAPS = 0.5
+
+// A circuit pursuit's first heat, where the player has no time yet, expects the player this much
+// below the skill range of the stage's band, so they start ahead of every rival in it. Every
+// rival's delay grows by the same amount, so on the long pursuit courses most of the band reaches
+// pursuitCap (15 s after PURSUIT_GAPS) and leaves together. Later heats start on the times the
+// player raced. 200 simulated circuits at Normal took a median of 5.5 attempts to medal in a
+// pursuit with the player expected at the band's lower edge, and 2.5 with this (#193). Start
+// value, tuned with pnpm circuit:sim.
+export const PURSUIT_HANDICAP = 0.2
 
 // The Heat options for a circuit line-up's heat, given its course's baked par (#41, #193).
 export function eventHeat(lineup, par) {
   return heatOptions(lineup.format, {
     par,
     previous: lineup.times,
-    playerSkill: stageBand(lineup.difficulty, lineup.stage).skill,
+    playerSkill: stageBand(lineup.difficulty, lineup.stage).range[0] - PURSUIT_HANDICAP,
     gaps: PURSUIT_GAPS,
   })
 }
