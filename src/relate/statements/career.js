@@ -1,21 +1,11 @@
 // The career store (#70, #71, ADR 0047): one durable relate owned by src/relate/career-worker.js.
 // The page names these statements; the worker never runs text it is sent.
+import { LABELS, MOMENTS, SHAPE, TRAITS_PER_RIDER, TYPES } from '../career-shape.js'
 import { statement } from './index.js'
 
-// The schema version this code writes. A store with a newer one opens read-only.
-export const SCHEMA = 1
-
-export const LABELS = Object.freeze(['Meta', 'Rider', 'Heat', 'Moment', 'Stop', 'Trait'])
-// Each relationship type with the labels at its ends, for the row dump's restore.
-export const TYPES = Object.freeze({
-  RODE: ['Rider', 'Heat'],
-  BEAT: ['Rider', 'Rider'],
-  IN: ['Moment', 'Heat'],
-  BY: ['Moment', 'Rider'],
-  PASSED: ['Moment', 'Rider'],
-  AT_STOP: ['Heat', 'Stop'],
-  PERSONA: ['Rider', 'Trait'],
-})
+// The schema, the file shape and the limits live apart from the statements, so the page's career
+// module reads them without the statement helper.
+export { KEEP_HEATS, LABELS, MOMENTS, SCHEMA, SHAPE, TRAITS_PER_RIDER, TYPES } from '../career-shape.js'
 
 export const readMeta = statement(
   'career.readMeta',
@@ -67,19 +57,12 @@ export const dumpRels = statement(
 )
 
 // Restore: one statement per label and per type, fixed text built from the lists above, never
-// from the dump. Nodes carry the dump id as _k until the relationships are linked.
-const restoreKey = (label) =>
-  statement(
-    `career.restoreKey.${label}`,
-    `CREATE INDEX restore_${label} FOR (n:${label}) ON (n._k)`,
-    'schema',
-    null,
-  )
-const dropKey = (label) => statement(`career.dropKey.${label}`, `DROP INDEX restore_${label}`, 'schema', null)
+// from the dump. A node statement returns each row's key with the engine's id for the new node,
+// and the relationships are linked by those ids. Types without properties set none.
 const restoreNode = (label) =>
   statement(
     `career.restoreNodes.${label}`,
-    `UNWIND $rows AS row CREATE (n:${label}) SET n = row.props, n._k = row.id`,
+    `UNWIND $rows AS row CREATE (n:${label}) SET n = row.props RETURN row.k AS k, id(n) AS id`,
     'write',
     null,
   )
@@ -87,20 +70,29 @@ const restoreRel = (type, [from, to]) =>
   statement(
     `career.restoreRels.${type}`,
     `UNWIND $rows AS row
-     MATCH (a:${from}) WHERE a._k = row.a
-     MATCH (b:${to}) WHERE b._k = row.b
-     CREATE (a)-[r:${type}]->(b) SET r = row.props`,
+     MATCH (a:${from}) WHERE id(a) = row.a
+     MATCH (b:${to}) WHERE id(b) = row.b
+     CREATE (a)-[r:${type}]->(b)${Object.keys(SHAPE.types[type]).length ? ' SET r = row.props' : ''}`,
     'write',
     null,
   )
 const fromEntries = (keys, make) => Object.freeze(Object.fromEntries(keys.map((k) => [k, make(k)])))
 export const restore = Object.freeze({
-  keys: fromEntries(LABELS, restoreKey),
-  drops: fromEntries(LABELS, dropKey),
   nodes: fromEntries(LABELS, restoreNode),
   rels: fromEntries(Object.keys(TYPES), (type) => restoreRel(type, TYPES[type])),
-  clearKeys: statement('career.clearKeys', 'MATCH (n) WHERE n._k IS NOT NULL REMOVE n._k', 'write', null),
 })
+
+// Clears the live career inside a restore's transaction (#73), before the backup's rows go in.
+export const clearCareer = statement('career.clear', 'MATCH (n) DETACH DELETE n', 'write', null)
+// Node and relationship counts, for the check after a restore loads.
+export const sizes = statement(
+  'career.sizes',
+  `CALL { MATCH (n) RETURN count(n) AS nodes }
+   CALL { MATCH ()-[r]->() RETURN count(r) AS rels }
+   RETURN nodes, rels`,
+  'read',
+  null,
+)
 
 // $riders: [{ id, name, kind }], kind 'ai' | 'player' | 'imported'. Adds riders not yet known and
 // renames known ones. The id test sits in WHERE (relatedb/relate#2165).
@@ -120,12 +112,6 @@ export const riders = statement(
   'read',
   0.5,
 )
-
-// Most recent heats kept; older ones are pruned, keeping head-to-head counts.
-export const KEEP_HEATS = 500
-// Moments kept per heat, and persona snapshots kept per rider.
-export const MOMENTS = 30
-export const TRAITS_PER_RIDER = 5
 
 export const nextHeat = statement(
   'career.nextHeat',
@@ -296,7 +282,8 @@ export const counts = statement(
   `CALL { MATCH (n) RETURN count(n) AS nodes }
    CALL { MATCH (h:Heat) RETURN count(h) AS heats }
    CALL { MATCH (m:Moment) RETURN count(m) AS moments }
-   RETURN nodes, heats, moments`,
+   CALL { MATCH (r:Rider) RETURN count(r) AS riders }
+   RETURN nodes, heats, moments, riders`,
   'read',
   4,
 )

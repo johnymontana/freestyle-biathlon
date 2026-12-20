@@ -95,6 +95,7 @@ import { clamp, makeCourse, lines } from './geo.js'
 import { enabled as relateOn, loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { careerSlot } from './relate/career-slot.js'
+import { careerSettings } from './relate/career-settings.js'
 import { loadLines } from './relate/lines.js'
 import { PLAYER, heatRules, heatSeed, holdLeft, rivalCount, rulesFor, startHeat } from './rivals/field.js'
 import { fromSetting } from './rivals/director.js'
@@ -1018,18 +1019,12 @@ const career =
   __RELATE__ && relateOn
     ? careerSlot(() => import('./relate/career.js'), {
         profile,
-        // The line is made here, not in index.html, so the offline file keeps its size.
-        onLine(text) {
-          let line = document.getElementById('careerStatus')
-          if (!line) {
-            line = Object.assign(document.createElement('p'), { id: 'careerStatus' })
-            line.setAttribute('role', 'status')
-            $('profileStatus').after(line)
-          }
-          line.textContent = text
-        },
+        onLine: (text) => careerPanel?.line(text),
+        onNotice: (text) => toast(text, 12),
       })
     : null
+// Its settings entries (#73) are made here, not in index.html, so the offline file keeps its size.
+const careerPanel = career ? careerSettings(career, $('profileStatus')) : null
 
 // Runs the rest of the field after the player finishes, a few seconds of race time a frame,
 // until it is done or the run is replaced.

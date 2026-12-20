@@ -1,0 +1,398 @@
+// Career backups (#73, ADR 0047): the row dump, its validation as untrusted input, and a restore
+// that leaves the live career untouched unless the whole file loads.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { dump, load, migrate } from '../src/relate/career-host.js'
+import { openCareer } from '../src/relate/career.js'
+import { NOTICES, REMIND_EVERY, careerSlot } from '../src/relate/career-slot.js'
+import { PLAYER, writeHeat } from '../src/relate/career-write.js'
+import { execute } from '../src/relate/execute.js'
+import { BATCH, validate } from '../src/relate/rows.js'
+import * as career from '../src/relate/statements/career.js'
+import { Profile } from '../src/profile.js'
+import { POOL, device, engine, random, spawner, syntheticHeat } from './career-fixtures.js'
+
+const { SHAPE, migrations } = career
+
+// A store in memory with `heats` synthetic heats, written as the game writes them.
+async function store(heats, seed = 7) {
+  const db = new engine.RelateDb()
+  migrate(db, migrations)
+  const next = random(seed)
+  const tx = { call: async (name, params) => execute(db, find(name), params).rows }
+  for (let i = 0; i < heats; i++) {
+    db.begin()
+    await writeHeat(tx, syntheticHeat(i, next))
+    db.commit()
+  }
+  return db
+}
+const statements = Object.fromEntries(
+  [...career.catalog.reads, ...career.catalog.writes].map((s) => [s.name, s]),
+)
+const find = (name) => statements[name] ?? assert.fail(`no statement ${name}`)
+const ask = (db, s, params) => execute(db, s, params).rows
+
+// Five questions the career answers, as one value to compare across a restore.
+function answers(db) {
+  const [a, b] = [PLAYER, POOL[3]]
+  return {
+    counts: ask(db, career.counts),
+    sizes: ask(db, career.sizes),
+    headToHead: ask(db, career.headToHead, { a, b }),
+    nemesis: ask(db, career.nemesis, { id: PLAYER }),
+    lastFive: ask(db, career.lastFive, { id: PLAYER }),
+    specialists: ask(db, career.specialists),
+    moments: ask(db, career.heatMoments, { n: 150 }),
+  }
+}
+
+// A small valid file to break one way at a time.
+const SMALL = dump(await store(2))
+const small = () => structuredClone(SMALL)
+const bad = (change) => {
+  const file = small()
+  change(file)
+  return file
+}
+
+// The 200-heat career, written once for the tests that share it.
+let made
+const big = () => (made ??= store(200))
+
+test('a 200-heat career restores with the same counts and the same answers', async () => {
+  const db = await big()
+  const file = dump(db)
+  assert.equal(file.format, SHAPE.format)
+  assert.ok(validate(JSON.stringify(file), SHAPE).ok)
+  const copy = new engine.RelateDb()
+  load(copy, JSON.parse(JSON.stringify(file)), migrations, SHAPE)
+  assert.equal(migrate(copy, migrations), false)
+  assert.deepEqual(answers(copy), answers(db))
+  assert.equal(answers(db).counts[0].heats, 200)
+})
+
+test('a bad file is refused before any engine sees it', () => {
+  const cases = {
+    'unknown label': bad((f) => (f.nodes[1].label = 'Ghost')),
+    'unknown type': bad((f) => (f.rels[0].type = 'HAUNTS')),
+    'unknown property': bad((f) => (f.nodes.find((n) => n.label === 'Rider').props.email = 'x')),
+    'non-finite number': bad((f) => (f.nodes.find((n) => n.label === 'Heat').props.at = 'Infinity')),
+    'missing end': bad((f) => (f.rels.find((r) => r.type === 'RODE').b = 999_999)),
+    'end of the wrong label': bad((f) => {
+      const rode = f.rels.find((r) => r.type === 'RODE')
+      rode.b = rode.a
+    }),
+    'long string': bad((f) => (f.nodes.find((n) => n.label === 'Rider').props.name = 'x'.repeat(201))),
+    'too many nodes': bad((f) => {
+      f.nodes = Array.from({ length: 60_000 }, (_, i) => ({ id: i, label: 'Stop', props: { site: 's' + i } }))
+      f.rels = []
+    }),
+    'newer schema': bad((f) => (f.schema = SHAPE.schema + 1)),
+    'repeated link': bad((f) => f.rels.push({ ...f.rels.find((r) => r.type === 'BEAT') })),
+    'rider who beat themself': bad((f) => {
+      const beat = f.rels.find((r) => r.type === 'BEAT')
+      beat.b = beat.a
+    }),
+    'repeated heat': bad((f) => {
+      const [a, b] = f.nodes.filter((n) => n.label === 'Heat')
+      b.props.n = a.props.n
+    }),
+    'no schema record': bad((f) => (f.nodes = f.nodes.filter((n) => n.label !== 'Meta'))),
+    'unknown field': bad((f) => (f.settings = {})),
+    'not a career': { format: 'glacier-rush-profile' },
+  }
+  // JSON cannot carry a non-finite number, so check one as an object too.
+  const infinite = small()
+  infinite.nodes.find((n) => n.label === 'Heat').props.at = Infinity
+  assert.equal(validate(infinite, SHAPE).ok, false)
+  for (const [name, file] of Object.entries(cases)) {
+    const result = validate(JSON.stringify(file), SHAPE)
+    assert.equal(result.ok, false, name)
+    assert.equal(typeof result.reason, 'string', name)
+  }
+  // __proto__ as an own key, as JSON.parse makes it, in a node, its properties and the file.
+  const text = JSON.stringify(small())
+  for (const proto of [
+    text.replace('"props":{', '"props":{"__proto__":{"polluted":1},'),
+    text.replace('"label":"Meta"', '"label":"Meta","__proto__":{}'),
+    text.replace('{"format"', '{"__proto__":{"nodes":[]},"format"'),
+  ]) {
+    assert.notEqual(proto, text)
+    assert.equal(validate(proto, SHAPE).ok, false)
+  }
+  assert.equal({}.polluted, undefined)
+  // Size comes first: an oversized file is refused before it is parsed.
+  const big = ' '.repeat(SHAPE.maxBytes + 1)
+  assert.deepEqual(validate(big, SHAPE), { ok: false, reason: 'The file is too large.' })
+  assert.deepEqual(validate('{', SHAPE), { ok: false, reason: 'The file is not JSON.' })
+})
+
+test('the validator accepts every file the store dumps and the restore never runs text from it', () => {
+  const file = small()
+  assert.ok(validate(file, SHAPE).ok)
+  const texts = []
+  const copy = new engine.RelateDb()
+  const execute0 = copy.execute.bind(copy)
+  copy.execute = (text, params) => {
+    texts.push(text)
+    return execute0(text, params)
+  }
+  load(copy, file, migrations, SHAPE)
+  const fixed = new Set(
+    [...migrations.flat(), ...Object.values(career.restore.nodes), ...Object.values(career.restore.rels)].map(
+      (s) => s.text,
+    ),
+  )
+  for (const text of texts) assert.ok(fixed.has(text), text)
+})
+
+// The test engine, with `failOn(text, hit)` deciding which statement throws: `hit` counts the
+// statements that matched `match` so far, across every handle.
+function failing(match, failOn) {
+  let hits = 0
+  function RelateDb() {
+    const db = new engine.RelateDb()
+    const run = db.execute.bind(db)
+    db.execute = (text, params) => {
+      const error = match(text) ? failOn(++hits) : null
+      if (error) throw error
+      return run(text, params)
+    }
+    return db
+  }
+  return { ...engine, RelateDb }
+}
+
+test('a restore that fails at any step leaves the live career untouched', async () => {
+  const file = JSON.stringify(dump(await store(3)))
+  const beat = (text) => text.includes('[r:BEAT]')
+  const cases = {
+    // The first BEAT batch goes into the fresh relate, while the file is checked.
+    'while the file is checked': [() => new Error('engine refused'), 'alive'],
+    // The second goes into the live store, after its career was cleared in the same transaction.
+    'after the live career was cleared': [(hit) => hit === 2 && new Error('engine refused'), 'alive'],
+    // A trap in the fresh relate ends the shared wasm instance, so the career goes with it.
+    'with a wasm trap': [() => new WebAssembly.RuntimeError('unreachable'), 'dead'],
+  }
+  for (const [name, [failOn, after]] of Object.entries(cases)) {
+    const d = device()
+    const live = await openCareer(spawner({ ...d, start: async () => failing(beat, failOn) }))
+    for (let i = 0; i < 3; i++)
+      await live.transaction((tx) =>
+        tx.call('career.saveRiders', { riders: [{ id: 'r' + i, name: 'R', kind: 'ai' }] }),
+      )
+    const before = dump(d.handle)
+    const result = await live.importFile(file)
+    assert.ok(result.error, name)
+    assert.deepEqual(dump(d.handle), before, name)
+    assert.equal(live.status === 'none' ? 'dead' : 'alive', after, name)
+    if (after === 'alive') assert.equal((await live.call('career.riders')).length, 3, name)
+    live.close()
+  }
+  // A file the validator refuses never reaches the engine.
+  const d = device()
+  const live = await openCareer(
+    spawner({
+      ...d,
+      start: async () =>
+        failing(
+          () => true,
+          () => null,
+        ),
+    }),
+  )
+  const before = dump(d.handle)
+  assert.match((await live.importFile('{"format":"glacier-rush-career"}')).error, /schema/)
+  assert.deepEqual(dump(d.handle), before)
+  live.close()
+})
+
+test("this origin's dump from a newer schema opens read-only with what this code knows", () => {
+  const file = small()
+  file.schema = file.nodes.find((n) => n.label === 'Meta').props.schema = SHAPE.schema + 1
+  file.nodes.find((n) => n.label === 'Rider').props.colour = 'red'
+  file.nodes.push({ id: 900_001, label: 'Season', props: { year: 2027 } })
+  file.rels.push({
+    a: file.nodes.find((n) => n.label === 'Heat').id,
+    b: 900_001,
+    type: 'IN_SEASON',
+    props: {},
+  })
+  // A backup from a newer release is refused outright.
+  assert.match(validate(file, SHAPE).reason, /newer version/)
+  // The same dump in this origin's IndexedDB loads what this code knows, read-only.
+  const db = new engine.RelateDb()
+  load(db, file)
+  assert.equal(migrate(db, migrations), true)
+  assert.equal(ask(db, career.counts)[0].heats, 2)
+  // Unsafe keys stay refused even then.
+  const proto = JSON.stringify(file).replace('"colour":"red"', '"__proto__":"red"')
+  assert.throws(() => load(new engine.RelateDb(), JSON.parse(proto)), /Not a career dump/)
+})
+
+test('a whole restore replaces the live career and survives a reopen', async () => {
+  const d = device()
+  const live = await openCareer(spawner(d))
+  await live.transaction((tx) =>
+    tx.call('career.saveRiders', { riders: [{ id: 'old', name: 'Old', kind: 'ai' }] }),
+  )
+  const source = await store(20)
+  const text = JSON.stringify(dump(source))
+  const result = await live.importFile(text)
+  assert.equal(result.counts.heats, 20)
+  assert.deepEqual(
+    await live.call('career.headToHead', { a: PLAYER, b: POOL[3] }),
+    ask(source, career.headToHead, { a: PLAYER, b: POOL[3] }),
+  )
+  assert.equal(
+    (await live.call('career.riders')).some((r) => r.id === 'old'),
+    false,
+  )
+  live.close()
+  const again = await openCareer(spawner(d))
+  assert.deepEqual((await again.call('career.counts'))[0], ask(source, career.counts)[0])
+  // The backup the restored career makes holds what the source held.
+  const back = await again.exportFile()
+  assert.equal(back.nodes.length, dump(source).nodes.length)
+  assert.equal(back.rels.length, dump(source).rels.length)
+  again.close()
+})
+
+test('the backup holds only career data', () => {
+  const file = small()
+  assert.deepEqual(Object.keys(file).sort(), ['engine', 'format', 'nodes', 'rels', 'schema'])
+  const labels = new Set(file.nodes.map((n) => n.label))
+  for (const label of labels) assert.ok(Object.hasOwn(SHAPE.labels, label), label)
+})
+
+test('a 6,000-node career restores within the 500 ms budget', async () => {
+  const file = dump(await big())
+  assert.ok(file.nodes.length >= 6000, `${file.nodes.length} nodes`)
+  assert.ok(file.nodes.length > BATCH * 4)
+  const text = JSON.stringify(file)
+  // The whole import as the worker runs it: validation, the load into a fresh relate and its
+  // check, then the clear and the restore into the live store, committed. The stand-in device
+  // does not dump the store at each commit, as a real durable store does not.
+  const d = device({ reopen: false })
+  const live = await openCareer(spawner(d))
+  const started = performance.now()
+  const result = await live.importFile(text)
+  const ms = performance.now() - started
+  live.close()
+  assert.equal(result.counts?.nodes, file.nodes.length, result.error)
+  console.log(
+    `# ${file.nodes.length} nodes, ${file.rels.length} relationships imported in ${ms.toFixed(0)} ms`,
+  )
+  // 500 ms is the issue's budget. Like the other Relate timings, the factor allows for slow CI
+  // machines and a suite running in parallel; RELATE_BUDGET_FACTOR=1 checks the bare budget.
+  const factor = Number(process.env.RELATE_BUDGET_FACTOR ?? 6)
+  assert.ok(ms < 500 * factor, `${ms.toFixed(0)} ms exceeds 500 ms x ${factor}`)
+})
+
+// The slot's backup, restore, loss notice and reminder, on the stand-in worker. Each call is a
+// page load: a new profile read from the same `storage`, so the flags are tested as they persist.
+function localStorage() {
+  const map = new Map()
+  return {
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+  }
+}
+function slotOn(d, storage) {
+  const notices = []
+  const lines = []
+  const slot = careerSlot(
+    async () => ({
+      ...(await import('../src/relate/career.js')),
+      openCareer: (o) => openCareer({ ...o, ...spawner(d) }),
+    }),
+    {
+      profile: new Profile({ storage, courses: [], siteIds: [] }),
+      storage: null,
+      onLine: (t) => lines.push(t),
+      onNotice: (t) => notices.push(t),
+    },
+  )
+  return { slot, notices, lines }
+}
+const close = async (slot) => (await slot.open()).close()
+
+test('a career the browser cleared is noticed once, and a restore brings it back', async () => {
+  const storage = localStorage()
+  const d = device()
+  const first = slotOn(d, storage)
+  const next = random(3)
+  for (let i = 0; i < REMIND_EVERY; i++) await first.slot.afterHeat(syntheticHeat(i, next))
+  assert.equal((await (await first.slot.open()).call('career.counts'))[0].heats, REMIND_EVERY)
+  assert.deepEqual(first.notices, [NOTICES.remind])
+  const text = await first.slot.backup()
+  assert.ok(text)
+  for (let i = 0; i < REMIND_EVERY; i++) await first.slot.afterHeat(syntheticHeat(i, next))
+  assert.deepEqual(first.notices, [NOTICES.remind], 'no reminder once a backup exists')
+  await close(first.slot)
+
+  // The browser clears the store; the profile remembers that a career existed.
+  const cleared = device()
+  const second = slotOn(cleared, storage)
+  const career2 = await second.slot.open()
+  assert.equal(career2.status, 'durable')
+  assert.deepEqual(second.notices, [NOTICES.lost])
+  assert.equal(second.lines.at(-1), NOTICES.lost)
+  const checked = await second.slot.check(text)
+  assert.deepEqual([checked.ok, checked.heats, checked.current.heats], [true, REMIND_EVERY, 0])
+  const restored = await second.slot.restore(text)
+  assert.equal(restored.counts.heats, REMIND_EVERY)
+  career2.close()
+
+  // Once restored, a later load says nothing.
+  const third = slotOn(cleared, storage)
+  await close(third.slot)
+  assert.deepEqual(third.notices, [])
+})
+
+test('an empty store raises no loss notice unless the same kind of store held heats', async () => {
+  // Never held a heat.
+  const storage = localStorage()
+  const fresh = slotOn(device(), storage)
+  await close(fresh.slot)
+  assert.deepEqual(fresh.notices, [])
+  // Heats kept in the in-memory fallback, then a visit where the durable store opens, empty: the
+  // two keep separate copies, so nothing was lost.
+  const memory = slotOn(device({ durable: false }), storage)
+  await memory.slot.afterHeat(syntheticHeat(0, random(1)))
+  await close(memory.slot)
+  const durable = slotOn(device(), storage)
+  await close(durable.slot)
+  assert.deepEqual(durable.notices, [])
+  // An unreadable dump in IndexedDB is still there: the tab opens empty but nothing was lost.
+  const broken = device({ durable: false })
+  broken.idb.record = { format: SHAPE.format, schema: 1, nodes: [], rels: [] }
+  const unreadable = slotOn(broken, storage)
+  await close(unreadable.slot)
+  assert.deepEqual(unreadable.notices, [])
+})
+
+test('an empty career gives no backup, and restoring an empty backup ends the loss watch', async () => {
+  const storage = localStorage()
+  const d = device()
+  const first = slotOn(d, storage)
+  assert.equal(await first.slot.backup(), null)
+  await first.slot.afterHeat(syntheticHeat(0, random(2)))
+  // An empty backup, as an older build might have written.
+  const empty = JSON.stringify(
+    dump(
+      (() => {
+        const db = new engine.RelateDb()
+        migrate(db, migrations)
+        return db
+      })(),
+    ),
+  )
+  assert.equal((await first.slot.restore(empty)).counts.heats, 0)
+  await close(first.slot)
+  const again = slotOn(d, storage)
+  await close(again.slot)
+  assert.deepEqual(again.notices, [])
+})
