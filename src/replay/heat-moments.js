@@ -19,20 +19,20 @@ const builders = {
     if (e.passed === me) return pass('Passed by ' + name(e.rider), e.rider)
     return null
   },
-  // A balance fall soon after a bump names the other rider as its actor (#148, ADR 0030).
+  // A fall that names another rider as its actor: a balance fall soon after a bump (#148, ADR
+  // 0030), or a knockdown from a shove (#147), whose fall the heat logs with cause 'knockdown'.
+  // The heat also logs a 'knockdown' event, before the fall; it makes no moment of its own, so
+  // each knockdown is one row, at the fall, where the player's own Wipeout is to rename.
   fall(e, me, name) {
     if (e.actor == null) return null
-    if (e.rider === me) return { ...fall('Wipeout · bumped by ' + name(e.actor), e.actor), merge: true }
-    if (e.actor === me) return fall(name(e.rider) + ' went down', e.rider)
-    return null
-  },
-  // A shove that brings a rider down (#147), which logs actor and victim. Not on main yet: the
-  // shape follows #147's text and should be checked when it lands.
-  knockdown(e, me, name) {
-    const actor = e.actor ?? e.rider
-    const victim = e.victim ?? e.other
-    if (victim === me) return { ...fall('Knocked down by ' + name(actor), actor, 'knockdown'), merge: true }
-    if (actor === me) return fall('Knocked down ' + name(victim), victim, 'knockdown')
+    const knocked = e.cause === 'knockdown'
+    const type = knocked ? 'knockdown' : 'fall'
+    if (e.rider === me) {
+      const title = knocked ? 'Knocked down by ' + name(e.actor) : 'Wipeout · bumped by ' + name(e.actor)
+      return { ...fall(title, e.actor, type), merge: true }
+    }
+    if (e.actor === me)
+      return fall(knocked ? 'Knocked down ' + name(e.rider) : name(e.rider) + ' went down', e.rider, type)
     return null
   },
 }

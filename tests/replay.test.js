@@ -697,6 +697,49 @@ test('a pass between a takeoff and its first trick still lets the trick replace 
   )
 })
 
+// A rules 2 heat on Logan Pass with one rival, four seconds into the race.
+function knockdownHeat() {
+  const c = makeCourse(grid, 'logan-pass')
+  const heat = startHeat(c, 1, { seed: 5, rules: '2', policy: rival, lines: lines('logan-pass') })
+  const tape = new ReplayTape(heat.player.race, heat)
+  const logged = new Map()
+  while (heat.player.race.phase !== 'ski' || heat.player.race.elapsed < 4) tick(heat, tape, logged)
+  return { heat, tape, logged, rival: rivals(heat)[0] }
+}
+
+test('a shove that knocks a rider down is one knockdown moment, at the fall, either way', () => {
+  for (const victim of ['player', 'rival']) {
+    const { heat, tape, logged, rival: a } = knockdownHeat()
+    const [A, B] = victim === 'player' ? [a, heat.player] : [heat.player, a]
+    B.race.air = null
+    B.race.balance = 0
+    heat.landShove(A, B, 1)
+    for (let k = 0; k < 5; k++) tick(heat, tape, logged)
+    // The heat logs the knockdown, then the fall it brings, which names the shover.
+    const kinds = heat.events.filter((e) => e.rider === B.id && (e.kind === 'knockdown' || e.kind === 'fall'))
+    assert.deepEqual(
+      kinds.map((e) => [e.kind, e.actor]),
+      [
+        ['knockdown', A.id],
+        ['fall', A.id],
+      ],
+    )
+    const title = victim === 'player' ? 'Knocked down by ' + a.name : 'Knocked down ' + a.name
+    assert.deepEqual(
+      tape.moments
+        .filter((m) => m.type === 'knockdown' || m.type === 'fall')
+        .map(({ type, title, rider }) => [type, title, rider]),
+      [['knockdown', title, a.id]],
+      victim,
+    )
+    // At the fall. The player's row keeps the time of its own Wipeout frame, which the tape
+    // records on the tick after the shove, so allow one tick.
+    const fall = kinds[1]
+    const at = tape.moments.find((m) => m.type === 'knockdown').at
+    assert.ok(Math.abs(at - (fall.t - (heat.clock - tape.duration))) <= 1 / 90 + 1e-9, String(at))
+  }
+})
+
 test('falls the player caused or suffered from another rider are moments under rules 2', () => {
   const c = makeCourse(grid, 'logan-pass')
   const heat = startHeat(c, 1, { seed: 5, rules: '2', policy: rival, lines: lines('logan-pass') })
@@ -725,12 +768,4 @@ test('falls the player caused or suffered from another rider are moments under r
   )
   // The player's own wipeout is renamed, not listed twice.
   assert.equal(falls.length, 2)
-  // Knockdowns (#147) follow the same path once the heat logs them, with actor and victim.
-  heat.log(a, 'knockdown', a.name + ' knocked you down', { actor: a.id, victim: 'player' })
-  heat.log(heat.player, 'knockdown', 'You knocked ' + a.name + ' down', { actor: 'player', victim: a.id })
-  tick(heat, tape, logged)
-  assert.deepEqual(
-    tape.moments.filter((m) => m.type === 'knockdown').map((m) => m.title),
-    ['Knocked down by ' + a.name, 'Knocked down ' + a.name],
-  )
 })

@@ -7,7 +7,11 @@ import test from 'node:test'
 import { assertBudget, isWasmTrap, loadEngine } from '../scripts/relate/engine.mjs'
 import { simulate } from '../scripts/relate/heat-runner.mjs'
 import { heatReport, loadCapture } from '../scripts/relate/load-capture.mjs'
+import { readFileSync } from 'node:fs'
 import { makeCourse } from '../src/geo.js'
+import { FORMATS, heatOptions } from '../src/formats.js'
+import { startHeat } from '../src/rivals/field.js'
+import { v2 } from '../src/rivals/policy.js'
 import {
   browserFamily,
   buildId,
@@ -153,4 +157,60 @@ test('the build id comes from the controlling service worker, the deployed sw.js
   }
   assert.equal(await buildId('web', { serviceWorker: none, read: offline }), 'web')
   assert.equal(workerBuild(sw), '0123456789abcdef')
+})
+
+// Heats as main runs them now: policy v2 with a difficulty and the heat director (#153), each event
+// format's start and heat (#193), and shoves that log actor and victim (#147).
+test('a capture holds a policy v2 heat in every event format, shoves and knockdowns included', () => {
+  const logan = makeCourse(grid, 'logan-pass')
+  const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url)))
+  for (const f of FORMATS.filter((f) => !f.solo)) {
+    const setup = heatOptions(f, { par: lines.par })
+    const heat = startHeat(logan, 3, {
+      seed: 7,
+      rules: '2',
+      policy: v2,
+      lines,
+      difficulty: 'hard',
+      heat: setup,
+    })
+    const keys = new Set(['KeyW'])
+    while (heat.player.race.phase !== 'ski' || heat.player.race.elapsed < 4) heat.update(1 / 60, keys, 0)
+    // A shove that brings the player down, then a little more racing.
+    const [a] = heat.riders.filter((r) => r !== heat.player)
+    heat.player.race.air = null
+    heat.player.race.balance = 0
+    heat.landShove(a, heat.player, 1)
+    for (let k = 0; k < 20 * 60; k++) heat.update(1 / 60, keys, 0)
+    const kinds = new Set(heat.events.map((e) => e.kind))
+    for (const kind of ['shove', 'knockdown', 'fall']) assert.ok(kinds.has(kind), `${f.id}: no ${kind}`)
+    const capture = captureHeat(heat, {
+      build: 'test',
+      policy: 'v2',
+      event: f.id,
+      difficulty: 'hard',
+      penalties: setup.penalties,
+    })
+    const back = readCapture(captureText(capture))
+    assert.deepEqual(back, capture, f.id)
+    assert.equal(back.race, f.heat)
+    assert.equal(back.start.type, f.start, f.id)
+    assert.deepEqual([back.event, back.difficulty, back.penalties], [f.id, 'hard', f.misses])
+    const knock = back.events.find((e) => e.kind === 'knockdown')
+    assert.deepEqual([knock.actor, knock.victim], [a.id, heat.player.id])
+    assert.throws(
+      () =>
+        readCapture({
+          ...back,
+          events: back.events.map((e) => (e === knock ? { ...e, actor: 'ghost' } : e)),
+        }),
+      /actor names rider ghost/,
+    )
+    const db = loadCapture(relate, back)
+    try {
+      assert.equal(heatReport(db, back).events, back.events.length, f.id)
+    } finally {
+      db.free()
+    }
+  }
 })

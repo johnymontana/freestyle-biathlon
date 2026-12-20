@@ -58,8 +58,9 @@ const copy = (value) => (value == null ? null : JSON.parse(JSON.stringify(value)
 
 // The capture of `heat` (src/heat.js) as a plain object. build: buildId()'s answer, or 'dev';
 // profile: the graphics profile chosen, detail: the one adaptive detail had reached; browser:
-// browserFamily()'s answer, or null from a script. policy names the rivals' policy and penalties
-// is the Heat option, so a script can race the same field again (a player's input is not kept).
+// browserFamily()'s answer, or null from a script. policy names the rivals' policy, penalties is
+// the Heat option, event the event format (#193) and difficulty the circuit's, so a script can
+// race the same field again (a player's input is not kept).
 // A capture taken mid-heat has the standings so far, and settled false.
 export function captureHeat(
   heat,
@@ -70,6 +71,8 @@ export function captureHeat(
     browser = null,
     policy = null,
     penalties = null,
+    event = null,
+    difficulty = null,
     settled = heat.done,
   } = {},
 ) {
@@ -83,6 +86,8 @@ export function captureHeat(
     seed: heat.seed,
     start: copy(heat.start),
     race: heat.format,
+    event,
+    difficulty,
     policy,
     penalties,
     profile,
@@ -116,7 +121,8 @@ export const captureFileName = ({ course, seed }) => `glacier-rush-heat-${course
 export const captureText = (capture) => JSON.stringify(capture) + '\n'
 
 // A capture read back from its text or parsed JSON. Throws, naming what is wrong, on a file of
-// another format, a rider id given twice, or an event, split or result that names no rider.
+// another format, a rider id given twice, or an event (its rider, passed, actor or victim), split
+// or result that names no rider.
 export function readCapture(source) {
   const capture = typeof source === 'string' ? JSON.parse(source) : source
   if (capture?.format !== CAPTURE_FORMAT)
@@ -141,6 +147,13 @@ export function readCapture(source) {
     'pass',
     'passed',
   )
+  // A bump's, shove's, knockdown's or fall's other riders (#147, #148).
+  for (const key of ['actor', 'victim'])
+    named(
+      capture.events.filter((e) => e[key] != null),
+      key,
+      key,
+    )
   named(capture.splits, 'split')
   named(capture.result, 'result', 'id')
   capture.events.forEach((e, i) => {

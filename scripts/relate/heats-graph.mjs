@@ -24,8 +24,9 @@ export function buildHeatGraph(engine, data) {
   for (const h of data.heats)
     if (h.rules === undefined || h.start === undefined)
       throw new Error(`${h.course}/${h.seed}: a format ${HEATS_FORMAT} heat needs its rules and start`)
-  const keyed = data.heats.map((h) => ({
+  const keyed = data.heats.map(({ events, ...h }) => ({
     ...h,
+    events,
     key: heatKey(h),
     player: playerLevel(h),
     riders: h.riders.map((r) => ({ ...r, key: runKey(h, r.id) })),
@@ -42,7 +43,15 @@ export function buildHeatGraph(engine, data) {
     [heats.eventKindIndex],
     [heats.heatCourseIndex],
     [heats.runKeyIndex],
-    [heats.loadHeats, { heats: keyed }],
+    // Heats go without their events, which load on their own, in batches that keep each
+    // parameter small: one parameter of every heat breaks Relate's nesting limit past about a
+    // thousand heats, and large parameters cost many times their size (relatedb/relate#2209).
+    ...batches(
+      heats.loadHeats,
+      'heats',
+      keyed.map(({ events, ...h }) => h),
+      200,
+    ),
     ...batches(heats.loadEvents, 'events', events, 2000),
   ])
 }

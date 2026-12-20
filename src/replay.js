@@ -109,8 +109,6 @@ export class ReplayTape {
       const at = Math.max(0, t - offset)
       const own =
         merge && this.moments.findLast((m) => m.type === 'fall' && !m.rider && Math.abs(m.at - at) < 0.1)
-      // TODO(#147): a knockdown logged before race.down is set, or alongside a fall with an actor,
-      // finds no Wipeout here and adds a second row. Settle when #147 fixes the event's shape.
       if (own) Object.assign(own, { type, title, rider })
       else this.moments.push({ type, title, at, start: Math.max(0, at - lead), end: at + tail, rider })
     }
