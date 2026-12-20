@@ -305,8 +305,19 @@ export class Race {
   // A knockdown from another rider (#147) lands only when the rider is airborne, just landed
   // or unsteady (balance under wipeout.unsteady). Returns whether the rider will fall.
   knockdown() {
-    if (!this.air && this.landing <= 0 && this.balance >= wipeout.unsteady) return false
-    return this.fall('knockdown')
+    return this.knockable && this.fall('knockdown')
+  }
+  // Whether a knockdown now would bring the rider down. One already going down on landing is not
+  // knocked down again.
+  get knockable() {
+    return (
+      this.ruleset.falls &&
+      this.phase === 'ski' &&
+      !this.down &&
+      this.protect <= 0 &&
+      !this.air?.wreck &&
+      (!!this.air || this.landing > 0 || this.balance < wipeout.unsteady)
+    )
   }
   // Whether a shove may start now (#147): on the snow, standing, past the first shove.start seconds
   // and short of a range's run-in.
@@ -317,8 +328,12 @@ export class Race {
       !this.air &&
       !this.down &&
       this.elapsed >= shove.start &&
-      !(this.next < 2 && this.stop - this.d < rangeRunIn)
+      !this.runIn
     )
+  }
+  // Whether the rider is in a range's run-in, where Race steers it into its range lane.
+  get runIn() {
+    return this.next < 2 && this.stop - this.d < rangeRunIn
   }
   // The heat found a rider within reach of this rider's shove (#147).
   shoveLanded() {
@@ -699,7 +714,7 @@ export class Race {
     if (stop - this.d < 74) {
       this.warning =
         (this.next === 2 ? 'Finish' : 'Range 0' + (this.next + 1)) + ' · ' + Math.ceil(stop - this.d) + ' m'
-      if (this.next < 2 && stop - this.d < rangeRunIn && !this.air) {
+      if (this.runIn && !this.air) {
         // Rules 2 steers into the rider's range lane, rules 1 to the centre unless a heat gave
         // the rider a lane.
         if (this.ruleset.lanes || this.rangeLane) this.x += (this.rangeLane - this.x) * dt * 3.6

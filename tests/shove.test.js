@@ -130,6 +130,84 @@ test('an unsteady, landing or airborne rider is knocked down, naming the shover'
   assert.notEqual(a.race.down?.cause, 'knockdown')
 })
 
+test('a shove and its knockdown come before the fall they cause', () => {
+  const { heat, b, press } = pair()
+  b.race.balance = 0.1
+  shoveOnce(heat, press)
+  const order = heat.events.filter((e) => e.kind !== 'go').map((e) => e.kind)
+  assert.deepEqual(order.slice(0, 3), ['shove', 'knockdown', 'fall'])
+})
+
+test('one airborne rider shoved twice is knocked down once, by the first shover', () => {
+  const press = { on: true }
+  const drive = (rider) => {
+    rider.input.steer = 0
+    const key = { a: shoveKeys.right, c: shoveKeys.left }[rider.id]
+    rider.input.keys = new Set(press.on && key ? [key] : [])
+  }
+  const heat = new Heat(
+    logan,
+    ['a', 'b', 'c'].map((id) => ({ id, name: id, drive })),
+    { seed: 1, rules: '2' },
+  )
+  const [a, b, c] = heat.riders
+  while (a.race.phase !== 'ski') heat.update(dt, new Set(), 0)
+  for (const [r, x, d] of [
+    [a, 0, open + 0.5],
+    [b, 1, open],
+    [c, 2, open],
+  ]) {
+    Object.assign(r.race, { d, x, v: 0, speed: 14, elapsed: 20 })
+    for (const item of r.race.items) if (item.d < open + 1) item.done = true
+  }
+  b.race.jump()
+  heat.update(dt, new Set(), 0)
+  press.on = false
+  assert.equal(kinds(heat, 'shove').length, 2)
+  const knocks = kinds(heat, 'knockdown')
+  assert.equal(knocks.length, 1)
+  assert.equal(knocks[0].actor, 'a', 'the leader acts first')
+  for (let t = 0; t < 10 && !b.race.down; t += dt) heat.update(dt, new Set(), 0)
+  assert.equal(kinds(heat, 'fall').find((f) => f.rider === 'b')?.actor, 'a')
+})
+
+test('a rider knocked down earlier in the tick lands no shove of its own', () => {
+  // b leads and shoves a, who is unsteady and also pressing shove towards b.
+  const keys = { a: shoveKeys.right, b: shoveKeys.left }
+  const drive = (rider) => {
+    rider.input.steer = 0
+    rider.input.keys = new Set([keys[rider.id]])
+  }
+  const heat = new Heat(
+    logan,
+    ['a', 'b'].map((id) => ({ id, name: id, drive })),
+    { seed: 1, rules: '2' },
+  )
+  const [a, b] = heat.riders
+  while (a.race.phase !== 'ski') heat.update(dt, new Set(), 0)
+  Object.assign(a.race, { d: open, x: 0, v: 0, speed: 14, elapsed: 20, balance: 0.1 })
+  Object.assign(b.race, { d: open + 1, x: 1, v: 0, speed: 14, elapsed: 20 })
+  for (const r of [a, b]) for (const item of r.race.items) if (item.d < open + 2) item.done = true
+  heat.update(dt, new Set(), 0)
+  const shoves = kinds(heat, 'shove')
+  assert.deepEqual(
+    shoves.map((e) => e.actor),
+    ['b'],
+  )
+  assert.ok(a.race.down)
+  assert.equal(a.race.boost, 0)
+})
+
+test('a rider in a range run-in cannot be shoved', () => {
+  const { heat, a, b, press } = pair()
+  a.race.d = logan.ranges[0] - rangeRunIn - 1
+  b.race.d = logan.ranges[0] - rangeRunIn + 0.5
+  for (const item of b.race.items) if (item.d < b.race.d + 1) item.done = true
+  assert.ok(a.race.canShove && b.race.runIn)
+  shoveOnce(heat, press)
+  assert.equal(kinds(heat, 'shove').length, 0)
+})
+
 test('a steady rider on the snow is not knocked down, and a downed rider is not a target', () => {
   const { heat, b, press } = pair()
   shoveOnce(heat, press)
@@ -191,4 +269,11 @@ test('in a heat of shoving riders every shove and knockdown names both riders', 
     assert.ok(ids.has(e.actor) && ids.has(e.victim) && e.actor !== e.victim, JSON.stringify(e))
     assert.equal(e.rider, e.kind === 'shove' ? e.actor : e.victim)
   }
+  // Every knockdown is one fall, naming the same shover; an airborne victim falls on landing.
+  const pairs = (list) => list.map((e) => e.join(' ')).sort()
+  const falls = heat.events.filter((e) => e.kind === 'fall' && e.cause === 'knockdown')
+  assert.deepEqual(
+    pairs(falls.map((e) => [e.rider, e.actor])),
+    pairs(kinds(heat, 'knockdown').map((e) => [e.victim, e.actor])),
+  )
 })

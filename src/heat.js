@@ -402,20 +402,23 @@ export class Heat {
   }
   // Shoves (#147, ADR 0030). Each rider whose Race started a shove this tick reaches the nearest
   // rider on that side on the same snow: standing or airborne, up to shove.across across and less
-  // than shove.along along the course, from where the step left them. Leaders act first. A miss
-  // only spends the shover's cooldown.
+  // than shove.along along the course, from where the step left them, and not in a range's run-in.
+  // Leaders act first; a shover knocked down or launched by then shoves no one. A miss only spends
+  // the shover's cooldown.
   shoves() {
+    // Most ticks nobody shoves.
+    if (!this.riders.some((r) => r.race.shoving)) return
     const key = (race) => (race.line ? race.line.i : -1)
     const order = this.riders.toSorted((p, q) => q.race.d - p.race.d)
     for (const A of order) {
       const a = A.race
       const side = a.shoving
-      if (!side) continue
+      if (!side || a.down || a.air) continue
       let victim = null
       let nearest = Infinity
       for (const B of this.riders) {
         const b = B.race
-        if (B === A || b.phase !== 'ski' || b.down || key(b) !== key(a)) continue
+        if (B === A || b.phase !== 'ski' || b.down || b.runIn || key(b) !== key(a)) continue
         const along = b.d - a.d
         const across = side * (b.lateral - a.lateral)
         if (Math.abs(along) >= shove.along || across <= 0 || across > shove.across) continue
@@ -425,19 +428,24 @@ export class Heat {
       if (victim) this.landShove(A, victim, side)
     }
   }
-  // A shove from rider A that reached rider B (#147). Both events carry both ids. A balance fall
-  // soon after is credited to A, as after a bump, and a knockdown names A whenever it lands.
+  // A shove from rider A that reached rider B (#147). Both events carry both ids and come before
+  // the fall they cause. A balance fall soon after is credited to A, as after a bump, and a
+  // knockdown names A whenever it lands.
   landShove(A, B, side) {
-    A.race.shoveLanded()
-    // Set before the shove, whose fall on the snow is heard at once.
-    B.shovedBy = A.id
-    const fell = B.race.shoved(side)
-    B.bumped = { by: A.id, t: this.clock }
+    const b = B.race
+    const fell = b.knockable
     const ids = { actor: A.id, victim: B.id }
     const msg = A.name + ' shoved ' + B.name
-    this.log(A, 'shove', msg, { ...ids, side, fell })
     const down = A.name + ' knocked down ' + B.name
-    if (fell) this.log(B, 'knockdown', down, ids)
+    this.log(A, 'shove', msg, { ...ids, side, fell })
+    if (fell) {
+      this.log(B, 'knockdown', down, ids)
+      B.shovedBy = A.id
+    }
+    A.race.shoveLanded()
+    // shoved knocks the rider down exactly when knockable said so.
+    b.shoved(side)
+    B.bumped = { by: A.id, t: this.clock }
     if (this.player === A || this.player === B)
       this.notify(fell ? down : msg, null, fell ? 'knockdown' : 'shove')
   }
