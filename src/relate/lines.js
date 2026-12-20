@@ -16,7 +16,7 @@ const OLDER = {
 export const parFor = (lines, rules = '1') => (lines ? (lines.rulesPar?.[rules] ?? lines.par) : null)
 
 // The baked lines for a course, or null when its file is missing or of an unknown format.
-// Tooling only for now: the bake and the tests use it, and no game module imports it yet.
+// main.js loads them for a heat; formats.js and rivals/field.js read their par with parFor.
 export async function loadLines(course, found = files) {
   const load = found['../assets/lines/' + course.id + '.json']
   if (!load) return null

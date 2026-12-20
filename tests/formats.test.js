@@ -160,6 +160,10 @@ test('a rules 2 pursuit plans on rules 2 par, and a Time Challenge races rules 1
     type: 'pursuit',
     delays: heatOptions('pursuit', { par: two, playerSkill: 0.45, gaps: PURSUIT_GAPS }).start(entries).delays,
   })
+  // The options carry the rules they planned on, so startHeat races those rules; none given, none.
+  assert.equal(heatOptions('pursuit', { lines: loganLines, rules: '2' }).rules, '2')
+  assert.equal(eventHeat(lineup, loganLines, '2').rules, '2')
+  assert.ok(!('rules' in heatOptions('pursuit', { par })))
   assert.equal(challengePar(loganLines), par)
 })
 

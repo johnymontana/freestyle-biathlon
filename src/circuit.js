@@ -69,7 +69,7 @@ export const PURSUIT_GAPS = 0.5
 
 // The Heat options for a circuit line-up's heat, given its course's baked lines (#41, #193) and
 // the heat's rules, whose par a pursuit plans on (#260).
-export function eventHeat(lineup, lines, rules = '1') {
+export function eventHeat(lineup, lines, rules) {
   return heatOptions(lineup.format, {
     lines,
     rules,

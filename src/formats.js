@@ -60,11 +60,12 @@ export function formatFromSearch(search) {
 // delay: 1 is ADR 0036's pursuit, where the field should meet at the finish.
 export function heatOptions(
   format,
-  { par = null, lines = null, rules = '1', previous = null, playerSkill = null, gaps = 1 } = {},
+  { par = null, lines = null, rules, previous = null, playerSkill = null, gaps = 1 } = {},
 ) {
   const f = typeof format === 'string' ? formatOf(format) : format
-  par ??= parFor(lines, rules)
-  const options = { format: f.heat, penalties: f.misses }
+  par ??= parFor(lines, rules ?? '1')
+  // Rules given here go with the options, so the heat races the rules its pursuit planned on.
+  const options = { format: f.heat, penalties: f.misses, ...(rules ? { rules } : {}) }
   if (f.start !== 'pursuit') return { ...options, start: { type: f.start } }
   return {
     ...options,
