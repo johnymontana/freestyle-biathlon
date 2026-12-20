@@ -1,6 +1,7 @@
 // Distances in metres, speeds in metres / second. Timing is tuned for the
 // short crossings on these courses. This is a game response, not a field model.
 import { clamp, mix } from './terrain.js'
+import { atan2, cos, exp, hypot, sin } from './portable-math.js'
 
 export const animals = {
   'White-tailed deer': {
@@ -91,7 +92,7 @@ export const animals = {
 export const species = Object.keys(animals)
 // Mountain goats stay on the outcrops, outside the scored crossing pool.
 export const goat = { scale: 1, walk: 0.76, flight: 3.5, stride: 0.76, runStride: 1.8 }
-const approach = (x, y, k, dt) => mix(x, y, 1 - Math.exp(-k * dt))
+const approach = (x, y, k, dt) => mix(x, y, 1 - exp(-k * dt))
 
 // One scoring event has a formation centre and independently moving members.
 // The trailing wolf reaches the last (furthest downhill) crossing station.
@@ -126,7 +127,7 @@ function follow(a, skier, dt) {
     yielded = false
   for (const wolf of a.pack) {
     const leader = a.x + a.side * (a.pack.length - 1) * 1.09
-    const spacing = wolf.spacing + 0.24 * Math.sin(wolf.clock * 1.69) + 0.14 * a.flight
+    const spacing = wolf.spacing + 0.24 * sin(wolf.clock * 1.69) + 0.14 * a.flight
     const target = previous ? previous.x - a.side * spacing : leader
     if (!wolf.active) {
       wolf.active = true
@@ -150,7 +151,7 @@ function follow(a, skier, dt) {
     wolf.cycle += step / mix(kind.stride, kind.runStride, wolf.flight)
     wolf.alert = approach(wolf.alert, previous?.alert ?? a.alert, 9, dt)
     const glance = previous?.gaze ?? a.gaze
-    wolf.gaze = approach(wolf.gaze, glance + 0.108 * Math.sin(wolf.clock * 3.71) * (1 - wolf.flight), 8, dt)
+    wolf.gaze = approach(wolf.gaze, glance + 0.108 * sin(wolf.clock * 3.71) * (1 - wolf.flight), 8, dt)
     const ahead = wolf.d - skier.d
     const eta = clamp(ahead / Math.max(6, skier.speed), 0, 0.68)
     const miss = wolf.x + wolf.side * wolf.velocity * eta - skier.lateral - skier.v * eta
@@ -213,7 +214,7 @@ export function crossing(a, skier, ahead, dt) {
 
   const looking = a.state === 'listen' || a.state === 'watch'
   const running = a.state === 'flee'
-  const bearing = Math.atan2(Math.max(0, ahead), a.side * (skier.lateral - a.x))
+  const bearing = atan2(Math.max(0, ahead), a.side * (skier.lateral - a.x))
   a.alert = approach(a.alert, looking || running ? 1 : 0, looking ? 7 : 3, dt)
   a.gaze = approach(a.gaze, looking ? a.side * Math.min(1.24, bearing * 0.69) : 0, running ? 7 : 5, dt)
   const target = running ? kind.flight : a.state === 'listen' ? cruise * 0.11 : cruise
@@ -259,9 +260,9 @@ export function soar(b, skier, dt) {
   }
   const t = (b.clock += dt)
   const arc = t * 0.98 - 1.24
-  const dx = b.side * 7.1 * 0.98 * Math.cos(arc)
+  const dx = b.side * 7.1 * 0.98 * cos(arc)
   b.d = b.start + 10 + t * b.speed
-  b.x = b.side * 7.1 * Math.sin(arc)
+  b.x = b.side * 7.1 * sin(arc)
   const gap = b.d - skier.d
   b.active = gap > -7 && gap < 120
   if (!b.active) return
@@ -277,13 +278,13 @@ export function soar(b, skier, dt) {
   // Skim the first stretch of snow and rise over the gate posts.
   const u = clamp((b.d - b.start - 13) / 12, 0, 1)
   b.height = 2.84 + 2 * u * u * (3 - 2 * u) + b.extra
-  b.heading = Math.atan2(b.speed, dx)
+  b.heading = atan2(b.speed, dx)
   // Positive roll dips the right wing. Bank toward the centre of
   // the arc, using its lateral acceleration and the forward speed.
-  const speed = Math.hypot(b.speed, dx)
-  b.bank = Math.atan2(-(0.98 ** 2) * b.x * b.speed, 9.81 * speed)
-  b.climb = Math.atan2(rise + u * (1 - u) * b.speed - b.speed * skier.course.at(b.d).grade, speed)
-  b.look = -0.28 * Math.sin(t * 1.63)
+  const speed = hypot(b.speed, dx)
+  b.bank = atan2(-(0.98 * 0.98) * b.x * b.speed, 9.81 * speed)
+  b.climb = atan2(rise + u * (1 - u) * b.speed - b.speed * skier.course.at(b.d).grade, speed)
+  b.look = -0.28 * sin(t * 1.63)
   b.phase += dt * (b.flushing ? 16.1 : 13.7)
   b.flap = approach(b.flap ?? 0, b.flushing || t < 0.86 || t > 2.65 ? 1 : 0.045, 5, dt)
 }

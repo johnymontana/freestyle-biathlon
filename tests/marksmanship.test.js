@@ -240,7 +240,12 @@ test('marksmanship.js stays free of three, the DOM, audio and Math.random', () =
     /\/\/.*$/gm,
     '',
   )
-  assert.doesNotMatch(source, /^import /m)
+  // Its one import is the portable maths that keeps a seeded shot the same on every platform (ADR 0045).
+  assert.deepEqual(
+    [...source.matchAll(/^import .* from '(.*)'$/gm)].map((m) => m[1]),
+    ['./portable-math.js'],
+  )
+  assert.equal(source.match(/^import /gm).length, 1)
   assert.doesNotMatch(source, /document|window|innerWidth|innerHeight|Math\.random/)
 })
 

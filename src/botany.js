@@ -2,6 +2,7 @@
 // land class, not species. The NPS life zones guide the population weights.
 import { clamp, cover, elevation, mix } from './terrain.js'
 import { cellIndex } from './scenery-data.js'
+import { cos, hypot, pow, sin, square } from './portable-math.js'
 
 export const species = {
   cedar: 'Western redcedar',
@@ -32,11 +33,9 @@ export function habitat(course, x, z) {
   const altitude = elevation(grid, x, z)
   const south = (elevation(grid, x, z - 16) - elevation(grid, x, z + 16)) / 32
   const across = (elevation(grid, x - 16, z) - elevation(grid, x + 16, z)) / 32
-  const slope = Math.hypot(south, across)
+  const slope = hypot(south, across)
   const patch =
-    0.44 * Math.sin(x * 0.053 + z * 0.024) +
-    0.36 * Math.sin(z * 0.083 - x * 0.009) +
-    0.2 * Math.cos(x * 0.157 + z * 0.126)
+    0.44 * sin(x * 0.053 + z * 0.024) + 0.36 * sin(z * 0.083 - x * 0.009) + 0.2 * cos(x * 0.157 + z * 0.126)
   const shelter = clamp(0.51 + 0.44 * patch - 0.46 * south + 0.31 * across, 0, 1)
   const limit = (west ? 2090 : 1830) + 106 * (shelter - 0.5) + (land === 1 ? 63 : 0)
   const alpine = smooth(limit - 184, limit + 80, altitude)
@@ -54,7 +53,7 @@ export function canopy(site, random, corridor = false) {
     land === 1
       ? 0.8 + 0.19 * patch
       : (corridor ? 0.68 : 0.12) *
-        (0.23 + 1.6 * shelter ** 2) *
+        (0.23 + 1.6 * (shelter * shelter)) *
         (1 - smooth(limit + 66, limit + 166, altitude))
   if (random() > chance) return null
   if (alpine > 0.69 && random() < alpine) return 'krummholz'
@@ -71,7 +70,7 @@ export function canopy(site, random, corridor = false) {
 export function treeHeight(type, site, r) {
   if (type === 'krummholz') return 0.8 + r * 2.32
   const mature = { cedar: 29, lodgepole: 20, larch: 26, spruce: 24, fir: 19, whitebark: 11 }[type]
-  const h = mature * (0.2 + 0.8 * r ** 0.72) * (1 - site.alpine * 0.6) * (0.84 + 0.28 * site.shelter)
+  const h = mature * (0.2 + 0.8 * pow(r, 0.72)) * (1 - site.alpine * 0.6) * (0.84 + 0.28 * site.shelter)
   return site.land === 1 ? h : Math.min(h, 3.9 + site.shelter * 3)
 }
 
@@ -110,7 +109,7 @@ function lanes(course) {
     for (const g of course.glades) if (d >= g.enter && d <= g.exit) mark(p, g.offset(d), 7)
   }
   return (x, z, w) =>
-    byCell.get(cell(x, z, 40))?.some(([px, pz, r]) => (x - px) ** 2 + (z - pz) ** 2 < (r + w) ** 2)
+    byCell.get(cell(x, z, 40))?.some(([px, pz, r]) => square(x - px) + square(z - pz) < square(r + w))
 }
 
 // The distant terrain and both tree populations use the same fractional
@@ -190,7 +189,7 @@ export function population(course, tile) {
       for (let i = -1; i <= 1; i++)
         for (let j = -1; j <= 1; j++) {
           const others = occupied.get(k + i + 65536 * j)
-          if (others?.some(([a, b, r]) => (a - wx) ** 2 + (b - wz) ** 2 < (r + radius) ** 2)) return
+          if (others?.some(([a, b, r]) => square(a - wx) + square(b - wz) < square(r + radius))) return
         }
       if (!occupied.has(k)) occupied.set(k, [])
       occupied.get(k).push([wx, wz, radius])
@@ -218,7 +217,7 @@ export function population(course, tile) {
   }
   for (let start = -80; start <= course.length + 120; start += 100) {
     for (let i = 0; i < 192; i++) {
-      const x = (random() < 0.5 ? 1 : -1) * (13 + 52 * random() ** 1.38)
+      const x = (random() < 0.5 ? 1 : -1) * (13 + 52 * pow(random(), 1.38))
       plant(start, start + random() * 100, x, false)
     }
     // Glade margins and sheltered companions on both sides of a cluster.
@@ -234,7 +233,7 @@ export function population(course, tile) {
     }
     for (let i = 0; i < 45; i++) {
       const side = random() < 0.5 ? -1 : 1
-      const x = side * (11.7 + random() ** 2 * 17),
+      const x = side * (11.7 + square(random()) * 17),
         d = start + random() * 100
       for (let k = 0; k < 4; k++)
         plant(start, clamp(d + random() * 3 - 1.5, start, start + 99.99), x + random() * 3 - 1.5, true)
@@ -272,7 +271,7 @@ export function distantStands(course, tile) {
         z = stand.z + r() * 200
       if (
         cover(course.grid, x, z) !== 1 ||
-        lane.get(cell(x, z, margin))?.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < margin ** 2)
+        lane.get(cell(x, z, margin))?.some((p) => square(p.x - x) + square(p.z - z) < margin * margin)
       )
         continue
       const site = habitat(course, x, z)

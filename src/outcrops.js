@@ -1,8 +1,9 @@
 import * as T from 'three'
 import { clamp, mix, elevation, cover } from './terrain.js'
 import { goat } from './wildlife.js'
+import { cos, exp, sin } from './portable-math.js'
 
-const { sin, cos, abs } = Math
+const { abs } = Math
 export const climbLength = 6 * goat.stride
 
 // Rank open verges by the cross-slope of the DEM, exposed rock and height.
@@ -57,7 +58,7 @@ export function ascend(a, skier, dt) {
   const notice = ahead < Math.max(78, skier.speed * 4.05) + (skier.boosting ? 12 : 0)
   if (notice) a.since = (a.since ?? 0) + dt
   const t = a.since ?? 0
-  a.alert = mix(a.alert, notice ? 1 : 0, 1 - Math.exp(-dt * 5))
+  a.alert = mix(a.alert, notice ? 1 : 0, 1 - exp(-dt * 5))
   const speed = clamp(0.64 + skier.speed * 0.021, 0.72, 1.38)
   const pace =
     speed *

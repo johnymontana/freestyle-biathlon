@@ -34,6 +34,7 @@ import { clamp } from './geo.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
+import { atan, atan2, cos, exp, hypot, sin, square } from './portable-math.js'
 import { HEAT_CLOCK, HEAT_SPARES, rangeSetup } from './range-grades.js'
 import { conditions } from './conditions.js'
 import {
@@ -183,9 +184,9 @@ function oval(s) {
   const arc = Math.PI * r
   const t = (((s + h) % LAP) + LAP) % LAP
   if (t < 2 * h) return [h - t, -r]
-  if (t < 2 * h + arc) return [-h - r * Math.sin((t - 2 * h) / r), -r * Math.cos((t - 2 * h) / r)]
+  if (t < 2 * h + arc) return [-h - r * sin((t - 2 * h) / r), -r * cos((t - 2 * h) / r)]
   if (t < 4 * h + arc) return [t - 3 * h - arc, r]
-  return [h + r * Math.sin((t - 4 * h - arc) / r), r * Math.cos((t - 4 * h - arc) / r)]
+  return [h + r * sin((t - 4 * h - arc) / r), r * cos((t - 4 * h - arc) / r)]
 }
 // Where a rider leaving a graded range stands on the penalty loop, from its phase, clock, range,
 // lane (x at a range) and hold, the seconds of penalty this exit: { d, x, heading, laps } with
@@ -208,7 +209,7 @@ export function loopAt(r, hold) {
     return {
       d,
       x: side * (out + c),
-      heading: Math.atan2(side * (c2 - c), a2 - a),
+      heading: atan2(side * (c2 - c), a2 - a),
       laps: Math.ceil(left / lap),
     }
   }
@@ -220,7 +221,7 @@ export function loopAt(r, hold) {
   return {
     d: r.d - back * w,
     x: r.x + dx * w,
-    heading: outward ? Math.atan2(dx, -back) : Math.atan2(-dx, back),
+    heading: outward ? atan2(dx, -back) : atan2(-dx, back),
     laps: outward ? laps : 0,
   }
 }
@@ -582,8 +583,8 @@ export class Race {
     const w = wipeout
     const d = this.down
     d.t += dt
-    this.speed *= Math.exp(-w.decay * dt)
-    this.v *= Math.exp(-6 * dt)
+    this.speed *= exp(-w.decay * dt)
+    this.v *= exp(-6 * dt)
     const reset = d.t >= w.reset && keys.has('Space')
     if (d.t < d.recovery && !reset) return
     this.down = null
@@ -667,7 +668,7 @@ export class Race {
       a.origin = this.d
       if (!ramp) a.launch = c.snow.sample(this.d, this.lateral).height - this.contact.sink
     }
-    this.air.exitPitch = ramp ? Math.atan((2 * this.lift) / ramp.length - this.grade) : -Math.atan(this.grade)
+    this.air.exitPitch = ramp ? atan((2 * this.lift) / ramp.length - this.grade) : -atan(this.grade)
     this.approach = null
     this.launchReady = false
     this.ramp = null
@@ -729,7 +730,7 @@ export class Race {
     this.impact = {
       t: Math.max(0, a.t - a.duration),
       speed:
-        (down / Math.hypot(1, landingGrade)) *
+        (down / hypot(1, landingGrade)) *
         (this.contact ? 1 - 0.35 * this.course.snow.sample(this.d, this.lateral).powder : 1),
       side: this.turn,
       stomp: a.stomp,
@@ -894,7 +895,7 @@ export class Race {
     if (i >= 0 && i < this.targets.length && !this.targets[i]) {
       // Under the graded range each shot keeps the wind it was fired in (#314).
       this.impacts[i] = this.shooting ? { dx, dy, wind: this.shooting.wind } : { dx, dy }
-      const bull = Math.hypot(dx, dy) < (this.shooting ? RING : 0.19)
+      const bull = hypot(dx, dy) < (this.shooting ? RING : 0.19)
       this.lastHit = { i, bull }
       if (bull) this.bulls++
       this.targets[i] = true
@@ -1110,7 +1111,7 @@ export class Race {
     // A yield or tree strike can take most of the speed off in one tick.
     // Let the stance unwind over the following fraction of a second.
     this.stanceSpeed ??= this.speed
-    this.stanceSpeed += (this.speed - this.stanceSpeed) * (1 - Math.exp(-11 * dt))
+    this.stanceSpeed += (this.speed - this.stanceSpeed) * (1 - exp(-11 * dt))
     // The skier moves across the boots as the old edges release and
     // settles over the new outside ski. Applies on groomed runs too.
     const target = clamp(this.turn + this.bend, -1, 1)
@@ -1223,7 +1224,7 @@ export class Race {
     const prior = this.d
     const struck = this.treeHits
     const before = this.speed
-    let speed = this.air?.forward ?? (this.contact ? this.speed / Math.hypot(1, this.grade) : this.speed)
+    let speed = this.air?.forward ?? (this.contact ? this.speed / hypot(1, this.grade) : this.speed)
     // Rules 2: the inside of a bend is shorter than the outside (#150). Off the forest forks only.
     if (this.ruleset.racingLine)
       speed /= this.line ? branchLength(this.branchType) : lineLength(this.course, this.d, this.x)
@@ -1255,7 +1256,7 @@ export class Race {
       const surface = this.course.snow.sample(this.d, this.lateral).height
       const progress = a.distance ? (this.d - a.origin) / a.distance : f
       const rise = (a.floorStart + (a.floorEnd - a.floorStart) * progress - ground) * clamp((1 - f) * 6, 0, 1)
-      this.lift = Math.max(surface, this.lift + rise + surface * f ** 6)
+      this.lift = Math.max(surface, this.lift + rise + surface * square(f * f * f))
     }
     for (let k = 0; k < this.items.length; k++) {
       const item = this.items[k]

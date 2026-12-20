@@ -2,6 +2,7 @@ import { INDIVIDUAL_PENALTY, Race, rulesetOf, shove } from './race.js'
 import { randomFrom } from './botany.js'
 import { clamp } from './geo.js'
 import { slipstream, towShare } from './speed.js'
+import { hypot } from './portable-math.js'
 
 export const splitEvery = 50
 // A pair of riders changes order only once the gap clears this margin, so
@@ -507,7 +508,7 @@ export class Heat {
         const along = b.d - a.d
         const across = side * (b.lateral - a.lateral)
         if (Math.abs(along) >= shove.along || across <= 0 || across > shove.across) continue
-        const reach = Math.hypot(along, across)
+        const reach = hypot(along, across)
         if (reach < nearest) [victim, nearest] = [B, reach]
       }
       if (victim) this.landShove(A, victim, side)

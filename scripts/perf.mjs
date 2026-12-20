@@ -11,7 +11,7 @@ import { lines, makeCourse } from '../src/geo.js'
 import { Race } from '../src/race.js'
 import { Heat } from '../src/heat.js'
 import { baselineField, entriesFromPersonas } from './relate/heat-runner.mjs'
-import { calibrate } from '../src/frame-trial-heat.js'
+import { calibrationUnit, median } from './calibration.mjs'
 import { unpack } from '../src/terrain.js'
 import { createAir } from '../src/flight-air.js'
 import { flightGround } from '../src/flight-ground.js'
@@ -21,7 +21,6 @@ import { Touchdown } from '../src/touchdown.js'
 import { landing } from './flight/pilot.mjs'
 
 const LIMIT = 3
-const RUNS = 7
 const baselineUrl = new URL('perf-baseline.json', import.meta.url)
 const packed = readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url))
 const decode = () => {
@@ -95,18 +94,7 @@ const workloads = {
   'flight, 60 s Hidden Lake approach': flight,
 }
 
-function median(fn) {
-  fn()
-  const times = []
-  for (let i = 0; i < RUNS; i++) {
-    const start = performance.now()
-    fn()
-    times.push(performance.now() - start)
-  }
-  return times.sort((a, b) => a - b)[Math.floor(RUNS / 2)]
-}
-
-const unit = median(calibrate)
+const unit = calibrationUnit()
 const results = Object.entries(workloads).map(([name, fn]) => {
   const ms = median(fn)
   return { name, ms, ratio: ms / unit }

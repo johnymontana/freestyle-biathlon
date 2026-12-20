@@ -51,6 +51,7 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0042](ADR/0042.md) | Simulation | Run each event format as a named heat configuration, with a stored best ghost |
 | [0043](ADR/0043.md) | Simulation | Save a heat as a capture file and load it into the heat event graph |
 | [0044](ADR/0044.md) | Simulation | Scale the player win-rate bands with the field size |
+| [0045](ADR/0045.md) | Simulation | Compute the simulation and course building with portable maths |
 | [0047](ADR/0047.md) | Distribution | Keep rivalry history in one durable career store owned by a worker |
 | [0048](ADR/0048.md) | Map | Draw every 2D map as a light winter relief from one style module |
 | [0049](ADR/0049.md) | Simulation | Freeze flight rules 1 and grade the tour's flying by landing site |

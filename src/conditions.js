@@ -2,6 +2,7 @@
 // gusts for each forecast. src/weather.js re-exports them for rendering; the race reads the gusts
 // for the range wind, so this module builds no weather map and imports no three, DOM or audio.
 import { clamp, mix } from './terrain.js'
+import { cos, sin } from './portable-math.js'
 
 const smooth = (a, b, x) => {
   const u = clamp((x - a) / (b - a), 0, 1)
@@ -19,13 +20,13 @@ export function conditions(course, d, seconds, altitude, mode = 0) {
     progress * 14.4 +
     seconds * 0.068 +
     (course.difficulty ? course.difficulty * 0.19 - 0.87 : course.seed * 0.31)
-  const wave = 0.5 - 0.5 * Math.cos(phase)
+  const wave = 0.5 - 0.5 * cos(phase)
   const shower = smooth(0.41, 0.997, wave)
-  const fogBank = smooth(0.51, 1, 0.5 - 0.5 * Math.cos(phase - 0.84))
+  const fogBank = smooth(0.51, 1, 0.5 - 0.5 * cos(phase - 0.84))
   const exposure = smooth(1200, 2040, altitude)
   const valley = 1 - smooth(course.finish + 8, course.start + 25, altitude)
-  const air = 0.5 + 0.5 * Math.sin(seconds * 0.53 + course.seed * 0.73 + progress * 14)
-  let cloud = 0.31 + 0.48 * wave + 0.09 * Math.sin(phase * 0.58)
+  const air = 0.5 + 0.5 * sin(seconds * 0.53 + course.seed * 0.73 + progress * 14)
+  let cloud = 0.31 + 0.48 * wave + 0.09 * sin(phase * 0.58)
   let snowfall = 0.018 + 0.1 * wave + shower * (0.56 + 0.28 * exposure)
   let fog = 0.025 + fogBank * (0.47 + 0.21 * valley) + 0.19 * shower
   let gusts = 0.23 + 0.22 * exposure + 0.39 * shower + 0.15 * air
@@ -48,7 +49,7 @@ export function conditions(course, d, seconds, altitude, mode = 0) {
     gusts = 0.21 + 0.17 * air
   }
   const height = Math.max(2470, course.start + 510)
-  const ceiling = mix(course.finish, course.start, 0.45) + 80 * Math.sin(phase * 0.45)
+  const ceiling = mix(course.finish, course.start, 0.45) + 80 * sin(phase * 0.45)
   const threshold = 0.52 - (cloud - 0.5) * 0.61
   return {
     height,

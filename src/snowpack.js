@@ -3,6 +3,7 @@
 import { clamp, mix, elevation, cover } from './terrain.js'
 import { habitat, canopy, randomFrom, treeHeight } from './botany.js'
 import { layoutFeatures, landingWindow } from './freestyle.js'
+import { cos, hypot, pow, sin, square } from './portable-math.js'
 
 function smooth(a, b, x) {
   const t = clamp((x - a) / (b - a), 0, 1)
@@ -35,7 +36,7 @@ function islands(course, features) {
     const line = f > 0.34 && f < 0.67 && random() < 0.23 ? g : null
     const margin = f < 0.274 || (f > 0.51 && f < 0.724)
     const inner = margin ? 6.9 : Math.max(0.15, 6.3 - k * 1.04)
-    const offset = line ? flank * (3.6 + random() * 1.8) : flank * mix(inner, 9.4, random() ** 1.55)
+    const offset = line ? flank * (3.6 + random() * 1.8) : flank * mix(inner, 9.4, pow(random(), 1.55))
     const x = (line?.offset(d) ?? 0) + offset
     if (!line && Math.abs(x - g.offset(d)) < 8 && f > 0.29 && f < 0.733) continue
     if (gates.some((it) => it.line === line && Math.abs(it.d - d) <= 10 && Math.abs(it.x - x) < 1.5)) continue
@@ -116,28 +117,25 @@ export function snowpack(course) {
     const lane = x - fork * smooth(0, Math.max(1, Math.abs(fork)), x * Math.sign(fork))
     const loose = smooth(0, 7, Math.abs(lane) + 0.68 * k)
     const shelter = mix(a.forest, b.forest, f)
-    const wave = Math.sin(0.052 * d + 0.22 * x + k) + 0.58 * Math.sin(0.127 * d - 0.38 * x)
+    const wave = sin(0.052 * d + 0.22 * x + k) + 0.58 * sin(0.127 * d - 0.38 * x)
     const glaze =
-      smooth(
-        0.63,
-        1.28,
-        Math.cos(0.042 * d - 0.19 * x + k) + 0.54 * Math.sin(0.13 * d + 0.49 * x) - 0.17 * shelter,
-      ) * fade
+      smooth(0.63, 1.28, cos(0.042 * d - 0.19 * x + k) + 0.54 * sin(0.13 * d + 0.49 * x) - 0.17 * shelter) *
+      fade
     const moguls = fade * (1 - glaze) * smooth(-0.33, 0.64, wave)
     // Phase shifts between adjacent rows produce alternating fall-line troughs.
-    const phase = 0.99 * d + 0.39 * Math.sin(0.8 * x + 0.17 * d)
-    const face = Math.cos(phase) + 0.17 * Math.sin(2 * phase)
-    const ribs = Math.cos(1.47 * x + 0.75 * Math.sin(0.23 * d) + 0.7 * Math.sin(0.38 * x))
-    const bumps = moguls * (0.21 + 0.075 * k) * ((0.52 + 0.46 * face * ribs) ** 2 - 0.24)
+    const phase = 0.99 * d + 0.39 * sin(0.8 * x + 0.17 * d)
+    const face = cos(phase) + 0.17 * sin(2 * phase)
+    const ribs = cos(1.47 * x + 0.75 * sin(0.23 * d) + 0.7 * sin(0.38 * x))
+    const bumps = moguls * (0.21 + 0.075 * k) * (square(0.52 + 0.46 * face * ribs) - 0.24)
     const powder =
       depth * (0.64 + 0.32 * loose + 0.15 * shelter - 0.17 * wave) * (1 - glaze) * (0.5 + 0.5 * fade)
-    const drift = powder * (0.51 * Math.sin(0.69 * x + 0.21 * d) + 0.34 * Math.cos(0.37 * x - 0.48 * d))
+    const drift = powder * (0.51 * sin(0.69 * x + 0.21 * d) + 0.34 * cos(0.37 * x - 0.48 * d))
     let well = 0,
       collar = 0
     const local = bins[Math.floor(d / 8)]
     if (local)
       for (const t of local) {
-        const r = Math.hypot(d - t.d, x - t.x) / t.radius
+        const r = hypot(d - t.d, x - t.x) / t.radius
         well = Math.max(well, 1 - smooth(0.16, 1, r))
         collar = Math.max(collar, 1 - smooth(0, 0.32, Math.abs(r - 0.92)))
       }
@@ -176,7 +174,6 @@ export function snowHeight(course, p, x, d) {
   const natural = elevation(course.grid, p.x - p.dz * x, p.z + p.dx * x) - p.y
   const weight = clamp(edge / Math.max(21, 65 - a + edge), 0, 1)
   const bank =
-    Math.min(edge * 0.16, 1) *
-    (0.56 + 0.3 * Math.cos(d * 0.15 + x * 0.73) + 0.08 * Math.sin(d * 0.84 - x * 0.1))
+    Math.min(edge * 0.16, 1) * (0.56 + 0.3 * cos(d * 0.15 + x * 0.73) + 0.08 * sin(d * 0.84 - x * 0.1))
   return mix(surface + bank, natural, weight * weight * (3 - 2 * weight))
 }
