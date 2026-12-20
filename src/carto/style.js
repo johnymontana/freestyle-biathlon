@@ -193,7 +193,6 @@ export const legacy = Object.freeze({
   pinSelectedEdge: '#172d40',
   here: '#0cf',
   skiCourse: '#deebf7',
-  skiRange: '#ff8747',
   skiRival: 'rgba(8, 16, 28, 0.85)',
   skier: '#0daaff',
 })
@@ -516,6 +515,44 @@ export const contours = Object.freeze({
   }),
 })
 
+// The ski minimap (#290): a track-up view of the course ahead, a progress
+// strip down one side and a north pointer on the rim. Sizes are CSS pixels,
+// distances metres along the course.
+export const skiMini = Object.freeze({
+  // Track-up view: the skier sits `behind` metres above the bottom edge and
+  // the map shows `ahead` metres beyond. The canvas is `aspect` times as tall as wide.
+  behind: 150,
+  ahead: 450,
+  aspect: 1.25,
+  // Narrower than this, the map draws only the line, two features and the skier.
+  compact: 110,
+  // The map turns with the course heading averaged over [behind, ahead] metres
+  // around the skier, and never faster than turnRate degrees a second at topSpeed m/s.
+  smooth: Object.freeze([40, 160]),
+  turnRate: 30,
+  topSpeed: 45,
+  line: Object.freeze({ ahead: 4, behind: 3, casing: 2.5, compact: 3.5 }),
+  // The course ahead is the race line; the part skied is the light course colour.
+  colour: Object.freeze({ ahead: game.acid, behind: legacy.skiCourse, casing: game.ink }),
+  // Forks take the course map's line style for each kind (scoutLine.forks).
+  fork: Object.freeze({ casing: legacy.forkCasing, width: 2.4 }),
+  tree: Object.freeze({ fill: legacy.tree, edge: legacy.treeEdge, min: 1.3 }),
+  skier: Object.freeze({ fill: legacy.skier, edge: '#ffffff', radius: 5.5, rim: 2.5 }),
+  // Rivals: crew-colour dots on a dark rim; the riders just ahead and just
+  // behind get a triangle, pointing up and down the course.
+  rival: Object.freeze({ rim: legacy.skiRival, radius: 4, width: 1.6, mark: 6.5 }),
+  symbols: Object.freeze({ range: 16, jump: 12, large: 15, finish: 14 }),
+  north: Object.freeze({ fill: game.ink, letter: '#ffffff', radius: 6.5, inset: 9, size: 10 }),
+  strip: Object.freeze({
+    x: 5,
+    width: 4,
+    inset: 9,
+    track: '#04172b8c',
+    done: game.acid,
+    range: game.orange,
+    skier: '#ffffff',
+  }),
+})
 // The course map dialog (#287, #288, #289): districts, difficulty pins, the
 // locator inset, the scouting overlays and the elevation profile.
 

@@ -11,7 +11,7 @@ import { aircraft, planned } from './layers/aircraft.js'
 import { mask, outline } from './layers/boundary.js'
 import { borders } from './layers/borders.js'
 import { contours } from './layers/contours.js'
-import { all, card as cardLine, close, ends, forks, line, ranges, ski, skiRanges } from './layers/courses.js'
+import { all, card as cardLine, close, ends, forks, line, ranges } from './layers/courses.js'
 import { divide } from './layers/divide.js'
 import { facilities } from './layers/facilities.js'
 import { north, scaleBar } from './layers/furniture.js'
@@ -20,13 +20,23 @@ import { glaciers } from './layers/glaciers.js'
 import { pads } from './layers/pads.js'
 import { pins } from './layers/pins.js'
 import { places } from './layers/places.js'
-import { field, here, skier } from './layers/position.js'
+import { here } from './layers/position.js'
 import { probe } from './layers/probe.js'
 import { relief } from './layers/relief.js'
 import { roads } from './layers/roads.js'
 import { explored, trails } from './layers/trails.js'
 import { trees } from './layers/trees.js'
 import { water } from './layers/water.js'
+import {
+  miniField,
+  miniForks,
+  miniLine,
+  miniMarks,
+  miniNorth,
+  miniSkier,
+  miniStrip,
+  miniTrees,
+} from './layers/mini.js'
 import { badges, brackets, cardDistrict } from './layers/districts.js'
 import { inset } from './layers/inset.js'
 import { courseMarks, distanceMarks, raceLine, typedForks } from './layers/scout.js'
@@ -90,8 +100,10 @@ const courseStack = atlas.flatMap((layer) => swap.get(layer) ?? [layer])
 export const presets = {
   courseMap: preset(courseStack, { pinMode: 'course' }),
   flightChart: preset(atlas, { pinMode: 'chart' }),
+  // The ski minimap's north-up setting (#290): the whole course with the
+  // track-up map's course, feature, field and skier layers.
   skiMini: preset(
-    [relief, glaciers, water, contours, divide, roads, forks(3), ski, skiRanges, field, skier],
+    [relief, glaciers, water, contours, divide, roads, miniForks, miniLine, miniMarks, miniField, miniSkier],
     { contourLabels: false },
   ),
   flightMini: preset(
@@ -121,6 +133,23 @@ export const presets = {
 }
 // The park-wide course picker is the course map's park and district bands.
 presets.coursePicker = presets.courseMap
+// The ski minimap, track-up (#290): relief, water and ice, the line and what lies
+// ahead, with no contours or names. Under skiMini.compact px wide only the
+// line, the next two features and the skier, on the plain sheet.
+presets.skiTrack = preset([
+  relief,
+  glaciers,
+  water,
+  miniTrees,
+  miniForks,
+  miniLine,
+  miniMarks,
+  miniField,
+  miniSkier,
+  miniStrip,
+  miniNorth,
+])
+presets.skiCompact = preset([relief, miniLine, miniMarks, miniSkier, miniNorth], { compact: true })
 // Placeholder until the cockpit map (#293) has its own stack.
 presets.cockpit = presets.flightMini
 

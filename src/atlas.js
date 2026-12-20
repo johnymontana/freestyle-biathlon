@@ -8,7 +8,8 @@ import { gazetteerNames } from './carto/names.js'
 import { SEA_NAMES, drainage } from './carto/layers/divide.js'
 import { watershed } from './carto/data.js'
 import { legendFor, legendSignature } from './carto/legend.js'
-import { key as keyStyle } from './carto/style.js'
+import { key as keyStyle, legacy, skiMini } from './carto/style.js'
+import { skiMiniView } from './carto/minimap.js'
 import { fit, makeView } from './carto/view.js'
 import { compass } from './compass.js'
 import { bestOf, courseFromSearch } from './course-identity.js'
@@ -842,11 +843,14 @@ export class Atlas {
     compose(canvas.getContext('2d'), view, state, presets.flightMini)
   }
   // others: the rest of a heat's field as { d, lateral, colour }, drawn under the player (#184).
-  follow(l, distance, lateral = 0, grade = 0, others = []) {
+  // The minimap (#290) is track-up unless this.miniMode is 'north' (the whole course,
+  // north-up) or 'off'. readout: false leaves the height strip for a later call.
+  follow(l, distance, lateral = 0, grade = 0, others = [], readout = true) {
     const canvas = $('mini')
-    const view = makeView({ ...fit(l, 380, 266), w: canvas.width, h: canvas.height })
-    const state = { relief: this.relief, park: this.park, line: l, distance, lateral, others }
-    compose(canvas.getContext('2d'), view, state, presets.skiMini)
+    const mode = this.miniMode ?? 'track'
+    if (canvas.hidden !== (mode === 'off')) canvas.hidden = mode === 'off'
+    if (mode !== 'off') this.drawMini(canvas, l, distance, lateral, others, mode === 'north')
+    if (!readout) return
     const p = along(l, distance, lateral)
     $('alt').textContent =
       Math.round(elevation(l.grid, p.x, p.z)) +
@@ -856,5 +860,59 @@ export class Atlas {
       '°  ·  ' +
       Math.round(distance) +
       ' m'
+  }
+  // A minimap's CSS size, read again after a resize only, so drawing every
+  // frame forces no layout. The backing store follows it at the device ratio.
+  miniSize(canvas) {
+    this.miniSizes ??= new Map()
+    let size = this.miniSizes.get(canvas)
+    if (!size) {
+      const w = canvas.clientWidth
+      if (!w) return { w: canvas.width, h: canvas.height }
+      const ratio = window.devicePixelRatio || 1
+      size = { w, h: w * skiMini.aspect }
+      canvas.width = Math.round(w * ratio)
+      canvas.height = Math.round(w * skiMini.aspect * ratio)
+      this.miniSizes.set(canvas, size)
+      window.addEventListener('resize', () => this.miniSizes.delete(canvas), { once: true })
+    }
+    return size
+  }
+  // The minimap in replay (#290), drawn from the tape's state at the playhead
+  // alone, so a seek either way shows the same map for the same frame.
+  // colours: the rivals' crew colours, in tape order.
+  followReplay(canvas, l, state, colours = []) {
+    const mode = this.miniMode ?? 'track'
+    if (canvas.hidden !== (mode === 'off')) canvas.hidden = mode === 'off'
+    if (mode === 'off' || !state) return
+    const others = (state.rivals ?? []).flatMap((r, i) =>
+      r && Number.isFinite(r.d)
+        ? [{ d: r.d, lateral: r.lateral ?? 0, colour: colours[i] ?? legacy.course }]
+        : [],
+    )
+    // The tape's state has no lateral getter; it is race.js lateralOf.
+    const lateral = (state.x ?? 0) + (state.line?.offset?.(state.d) ?? 0)
+    this.drawMini(canvas, l, state.d, lateral, others, mode === 'north')
+  }
+  drawMini(canvas, l, distance, lateral, others, north) {
+    const { w, h } = this.miniSize(canvas)
+    const view = skiMiniView({
+      course: l,
+      distance,
+      lateral,
+      w,
+      h,
+      north,
+      pixelWidth: canvas.width,
+      pixelHeight: canvas.height,
+    })
+    const state = { relief: this.relief, park: this.park, line: l, distance, lateral, others }
+    if (north) {
+      compose(canvas.getContext('2d'), view, state, presets.skiMini)
+      return
+    }
+    const compact = w < skiMini.compact
+    if (compact) state.relief = null
+    compose(canvas.getContext('2d'), view, state, compact ? presets.skiCompact : presets.skiTrack)
   }
 }

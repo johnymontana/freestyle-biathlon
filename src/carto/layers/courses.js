@@ -1,5 +1,5 @@
 // Race courses: every course as a thin line, the chosen course with its
-// forks, ranges and end labels, and the ski minimap's course and progress.
+// forks, ranges and end labels. The ski minimap draws its own (mini.js).
 import { isWide } from '../bands.js'
 import { along, label, route, runNumber, stroke } from '../draw.js'
 import { mark } from '../keys.js'
@@ -124,32 +124,5 @@ export const card = {
     route(c, xy, l, 3, l.length, acid, false)
     mark(state, 'race-line')
     endMarks(c, view, l, 2.6, state)
-  },
-}
-
-// Ski minimap: the whole course, the part skied so far and the ranges.
-export const ski = {
-  name: 'ski course',
-  keys: ['ski-course', 'start', 'finish'],
-  draw(c, view, state) {
-    const { xy } = view
-    const { line: l, distance } = state
-    route(c, xy, l, 5, l.length, legacy.skiCourse, false)
-    endMarks(c, view, l, 5, state)
-    route(c, xy, l, 6, distance, acid, false)
-    mark(state, 'ski-course')
-  },
-}
-
-export const skiRanges = {
-  name: 'ski ranges',
-  keys: ['range'],
-  draw(c, { xy }, state) {
-    const l = state.line
-    for (const d of l.ranges) {
-      const q = l.at(d)
-      symbol(c, 'range', ...xy(q.x, q.z), 13)
-      mark(state, 'range')
-    }
   },
 }

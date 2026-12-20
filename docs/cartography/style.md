@@ -342,6 +342,24 @@ The derived Hudson Bay Divide strays up to 3.3 km from the USGS line on the flat
 
 Line names (`src/carto/line-names.js`) follow a smoothed copy of the line, lifted off it, and skip placements that bend more than 0.3 rad between letters. They are candidates for the one label engine, behind the gazetteer's rank 1 names.
 
+## Ski minimap (#290)
+
+The race minimap is track-up by default (maintainer decision, 20 December 2026), with north-up kept as the **Minimap** setting (`track`, `north`, `off`, saved in `glacier.controls.v2`). Tokens are in `skiMini` in `style.js`; the geometry is `src/carto/minimap.js` and the layers `src/carto/layers/mini.js`.
+
+| Rule                   | Value                                                                                                                                                       |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frame                  | 4:5, skier 150 m above the bottom edge, 450 m ahead shown above, so 600 m fill the height                                                                   |
+| Rotation               | Course heading averaged from 40 m behind to 160 m ahead, held under 30° a second at 45 m/s (0.67° per m)                                                    |
+| Layers (`skiTrack`)    | Relief tiles rotated as drawn, ice, water, tree wells, forks, course, features, field, skier, strip, north                                                  |
+| Course                 | Ahead in acid, skied part in the light course colour, both on ink                                                                                           |
+| Forks                  | The course map's `scoutLine.forks` styles on an ink casing: shortcut dashed, air line solid, scenic dots; a fork kicker beside a main-line jump is left out |
+| Features               | Shared symbols: range 16 px, jump 12 px (XL 15 px), finish 14 px                                                                                            |
+| Field                  | Crew-colour dots on a dark rim; triangles for the riders just ahead (up) and just behind (down)                                                             |
+| North                  | Ink disc with an upright N on the inset rim, kept clear of the strip                                                                                        |
+| Compact (`skiCompact`) | Under 110 CSS px wide: plain sheet, the line ahead, the next two main-line features, the finish when in view, the skier and north                           |
+
+The relief layer rotates the cached tiles; nothing is re-shaded per frame. The map is a pure function of the course, distance, lateral offset and field, so replay draws it from the tape's state at the playhead.
+
 ## Course map dialog
 
 The course map (#287 to #289) adds these tokens to `src/carto/style.js`:

@@ -331,7 +331,7 @@ const DEFS = {
       c.fill()
     },
   },
-  // Course features on the course map (#288): a jump's kicker as a ramp, and
+  // Course features on the course map (#288) and the ski minimap (#290): a jump's kicker as a ramp, and
   // the three fork types as a cyan disc with a shape that parts them without
   // colour: a double chevron for a shortcut, a ramp under an arc for air, a
   // level bar for a safe line.

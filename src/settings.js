@@ -132,6 +132,7 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     'captionBackground',
     'voice',
     'handling',
+    'minimap',
   ]
   for (const key of plain) {
     const el = $(key)
