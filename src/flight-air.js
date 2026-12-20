@@ -1,7 +1,7 @@
 import { ALOFT_FROM, gradeFor, legGrade } from './flight-grades.js'
 import { handlingScale } from './flight-rules.js'
 
-// The air of flight rules 2 (ADR 0048): a pure function of position, height, time and grade.
+// The air of flight rules 2 (ADR 0049): a pure function of position, height, time and grade.
 // World axes as Flight: x east, z south, y up. Directions turn clockwise from north.
 const NEAR = 1500,
   FAR = 4000,

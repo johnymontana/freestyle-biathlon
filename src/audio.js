@@ -187,10 +187,10 @@ export class Sound {
   }
   // Reduced keeps the start, results and range calls and drops commentary (#189).
   voiceMode = 'full'
-  speak(event, race = {}) {
+  speak(event, race = {}, rnd) {
     if (!this.booth || this.muted || !this.levels.voice || this.voiceMode === 'off') return
     if (this.voiceMode === 'reduced' && !reducedCalls.has(event)) return
-    const key = this.announcer.cue(event, race, this.ctx.currentTime, calls)
+    const key = this.announcer.cue(event, race, this.ctx.currentTime, calls, rnd)
     if (!key) return
     this.fade(this.duck.gain, 0.55, 0.028)
     const voice = (this.voice = this.sample(key, 0.95, { voice: true, delay: 0.035 }))
@@ -417,6 +417,8 @@ export class Sound {
     } else if (type === 'boost') {
       this.sample('boost', race.rush ? 0.61 : 0.48, { rate: race.rush ? 0.82 : 1 })
     } else if (type === 'fall') this.sample('land', 0.9, { rate: 0.62 })
+    // A bump from another rider (#263): a short knock from the side it came from.
+    else if (type === 'bump') this.sample('land', 0.46, { rate: 1.42, pan: 0.5 * (race.jostle?.side ?? 0) })
     else if (type === 'lock') this.sample('lock', 0.45)
     else if (type === 'range') this.sample('cut', 0.6, { rate: 0.77 })
     else if (type === 'shot' || type === 'hit') {

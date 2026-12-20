@@ -1,5 +1,5 @@
 import { ReplayTape } from '../replay.js'
-import { readTrack, writeTrack } from './rivals.js'
+import { readRanges, readTrack, writeRanges, writeTrack } from './rivals.js'
 
 // The version writeTape puts in a buffer; readTape refuses any other.
 export const TAPE_FORMAT = 1
@@ -71,6 +71,7 @@ export function writeTape(tape) {
       wildlife: wildlife(tape),
       moments: tape.moments,
       frames,
+      ranges: writeRanges(tape.ranges, encode),
       rivals: tracks,
       arrays: arrays.map((a) => ({ type: a.constructor.name, length: a.length })),
     }),
@@ -155,6 +156,7 @@ export function readTape(buffer, race) {
     seed: header.seed,
     riders: header.riders,
   })
+  tape.ranges = readRanges(header.ranges, decode)
   tape.rivals = header.rivals.map((track) => readTrack(track, decode))
   return tape
 }

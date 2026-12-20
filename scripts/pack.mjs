@@ -77,21 +77,6 @@ for (const [x, z, width, height, step] of tiles) {
 const gzip = gzipSync(bytes.subarray(0, n), { level: 8 })
 output('glacier.bin', gzip)
 console.log('Terrain', n, 'bytes. Compressed', gzip.length)
-const peaks = features('GlacierPeaks')
-  .map((f) => [f.properties.NAME.trim(), ...f.geometry.coordinates, f.properties.ELEV_FT])
-  .sort((a, b) => b[3] - a[3])
-const lakes = features('GlacierLakes')
-  .filter(
-    (f) =>
-      f.properties.HECTARES >= 12 && f.geometry.type === 'Polygon' && !/unnamed/i.test(f.properties.NAME),
-  )
-  .sort((a, b) => b.properties.HECTARES - a.properties.HECTARES)
-  .map((f) => {
-    const ring = f.geometry.coordinates[0]
-    const center = [0, 1].map((d) => +(ring.reduce((s, p) => s + p[d], 0) / ring.length).toFixed(6))
-    const name = f.properties.NAME.trim()
-    return [name === 'McDonald' ? 'Lake McDonald' : /Lake/.test(name) ? name : name + ' Lake', ...center]
-  })
 const boundary = features('boundary')[0].geometry.coordinates.map((ring) =>
   ring.map((p) => project(...p).map(Math.round)),
 )
@@ -104,18 +89,4 @@ console.log(
   north - Math.max(...ext.map((p) => p[1])),
   north - Math.min(...ext.map((p) => p[1])),
 )
-const trails = features('GLAC_Trails_2019').map((f) => ({
-  id: f.id,
-  geometry: f.geometry,
-  properties: { NAME: f.properties.NAME },
-}))
-output(
-  'trails.json',
-  JSON.stringify({
-    type: 'FeatureCollection',
-    features: trails.map((f) => ({ ...f, type: 'Feature' })),
-    peaks,
-    lakes,
-    boundary,
-  }),
-)
+// Trails, peaks, lakes and names live in park.bin, written by scripts/park-vectors.mjs.

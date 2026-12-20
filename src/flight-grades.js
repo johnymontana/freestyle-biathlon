@@ -1,7 +1,7 @@
 import { lines } from './geo.js'
 import { dropFor, sites } from './flight-sites.js'
 
-// Pilot grades for flight rules 2 (ADR 0048). A site's grade is the lowest run number among
+// Pilot grades for flight rules 2 (ADR 0049). A site's grade is the lowest run number among
 // the courses it serves; the base is grade 0. Start values, tuned in #363.
 export const LZ_KINDS = Object.freeze(['shelf', 'slope', 'confined', 'ridge', 'knoll', 'toe-in'])
 export const LIGHT = Object.freeze(['clear', 'flat'])
