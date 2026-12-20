@@ -140,8 +140,8 @@
     const pose = document.querySelector('select')
     const progress = document.querySelector('input[type=range]')
     for (const [id, move] of Object.entries(moves)) pose.add(new Option(move.name, id))
-    // Race poses (#166): the slider runs each through its blend in, hold and blend out. The
-    // range poses preview the hands for a rig with a Rifle bone; today's rifle stays on the pack.
+    // Race poses (#166): the slider runs each through its blend in, hold and blend out. At the
+    // range the rifle comes off the back into the hands, fires and goes back.
     const race = {
       'Fall · tree': (f) => ({ down: { cause: 'tree', t: 2 * f, recovery: 2 } }),
       'Fall · landing': (f) => ({ down: { cause: 'landing', t: 2 * f, recovery: 2 } }),
@@ -155,9 +155,9 @@
       'Look back · right': (f) => ({ glance: { t: 2 * f, side: 1 } }),
       'Start crouch': (f) => ({ phase: 'count', count: 3 * (1 - f), elapsed: 0 }),
       'Start push': (f) => ({ phase: 'ski', elapsed: 1.4 * f, speed: 9 }),
-      'Range · unsling and aim': (f) => ({ phase: 'range', clock: 16 - 1.2 * f, cooldown: 0, rifle: true }),
-      'Range · shoot': (f) => ({ phase: 'range', clock: 12, cooldown: 0.23 * (1 - f), rifle: true }),
-      'Range · re-sling': (f) => ({ phase: 'leaving', clock: 0.9 * (1 - f), rifle: true }),
+      'Range · unsling and aim': (f) => ({ phase: 'range', clock: 16 - 1.2 * f, cooldown: 0 }),
+      'Range · shoot': (f) => ({ phase: 'range', clock: 12, cooldown: 0.23 * (1 - f) }),
+      'Range · re-sling': (f) => ({ phase: 'leaving', clock: 0.9 * (1 - f) }),
       Celebrate: (f) => ({ phase: 'done', after: 2 * f, mood: 1 }),
       Slump: (f) => ({ phase: 'done', after: 2 * f, mood: -1 }),
     }
@@ -184,10 +184,7 @@
         a.t = 1 + f * duration
       }
       floor.visible = !state.air
-      for (const rider of [...riders, ...lineup]) {
-        if (rider.rig) rider.rig.rifle = !!state.rifle
-        rider.pose(state, 1)
-      }
+      for (const rider of [...riders, ...lineup]) rider.pose(state, 1)
       draw()
     }
     function resize() {

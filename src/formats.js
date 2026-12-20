@@ -1,4 +1,5 @@
 import { parTimes, pursuitDelays } from './heat.js'
+import { RULES } from './race.js'
 import { parFor } from './relate/lines.js'
 
 // Event types (#193): the five formats of ADR 0036, each a configuration of a heat. No DOM,
@@ -131,11 +132,19 @@ const isTimes = (v) =>
   v.length < 4000 &&
   v.every((t, i) => Number.isFinite(t) && t >= (v[i - 1] ?? 0))
 
-// The player's best ghost for a course, or null when there is none or it cannot be read.
-export function readGhost(storage, courseId) {
+// Version 2 adds the rules version the ghost was set under (#259); a version 1 ghost was set
+// under rules 1. A rules 1 ghost keeps the course's key and the version 1 document, which an older
+// build reads: one that refused it would race par and then overwrite it with a slower run.
+export const GHOST_VERSION = 2
+const ghostKey = (courseId, rules) => GHOST_KEY + courseId + (rules === '1' ? '' : '.rules' + rules)
+
+// The player's best ghost for a course under a rules version, or null when there is none or it
+// cannot be read.
+export function readGhost(storage, courseId, rules = '1') {
   try {
-    const doc = JSON.parse(storage?.getItem(GHOST_KEY + courseId))
-    return doc?.format === GHOST_FORMAT && doc.version === 1 && doc.course === courseId && isTimes(doc.times)
+    const doc = JSON.parse(storage?.getItem(ghostKey(courseId, rules)))
+    const set = doc?.version === 1 ? '1' : doc?.version === GHOST_VERSION ? doc.rules : null
+    return doc?.format === GHOST_FORMAT && set === rules && doc.course === courseId && isTimes(doc.times)
       ? { source: 'best', times: doc.times }
       : null
   } catch {
@@ -143,16 +152,20 @@ export function readGhost(storage, courseId) {
   }
 }
 
-// Keeps `ghost` as the course's best when it reached as many marks and was faster at the last
-// one. Returns true when it was saved. Storage failure keeps the old ghost.
-export function saveGhost(storage, courseId, ghost) {
+// Keeps `ghost` as the course's best under `rules` when it reached as many marks and was faster at
+// the last one. Returns true when it was saved. Storage failure keeps the old ghost.
+export function saveGhost(storage, courseId, ghost, rules = '1') {
   if (!ghost || !isTimes(ghost.times)) return false
-  const old = readGhost(storage, courseId)
+  const old = readGhost(storage, courseId, rules)
   if (old && (old.times.length > ghost.times.length || old.times.at(-1) <= ghost.times.at(-1))) return false
   try {
     storage.setItem(
-      GHOST_KEY + courseId,
-      JSON.stringify({ format: GHOST_FORMAT, version: 1, course: courseId, times: ghost.times }),
+      ghostKey(courseId, rules),
+      JSON.stringify(
+        rules === '1'
+          ? { format: GHOST_FORMAT, version: 1, course: courseId, times: ghost.times }
+          : { format: GHOST_FORMAT, version: GHOST_VERSION, course: courseId, rules, times: ghost.times },
+      ),
     )
     return true
   } catch {
@@ -163,11 +176,13 @@ export function saveGhost(storage, courseId, ghost) {
 // A Time Challenge in progress (#193): the ghost it races, its HUD readout and, once the run is
 // over, its result, worked out once. A finished run faster at the last mark becomes the ghost.
 export class TimeChallenge {
-  constructor(par, storage, courseId) {
+  // rules: the run's rules version, whose ghost it races and saves (#259).
+  constructor(par, storage, courseId, rules = '1') {
     this.par = par
     this.storage = storage
     this.course = courseId
-    this.ghost = readGhost(storage, courseId) ?? parGhost(par)
+    this.rules = rules
+    this.ghost = readGhost(storage, courseId, rules) ?? parGhost(par)
     this.result = null
   }
   get label() {
@@ -187,7 +202,7 @@ export class TimeChallenge {
       medal: mark == null ? null : parMedal(this.par, mark),
       mark,
       par: this.par.field.at(-1),
-      best: rider.finishedAt != null && saveGhost(this.storage, this.course, splitsGhost(rider)),
+      best: rider.finishedAt != null && saveGhost(this.storage, this.course, splitsGhost(rider), this.rules),
     }
     return this.result
   }
@@ -216,11 +231,19 @@ export function rivalsFor({ format, lineup = null, tour = false, rivals = 0, siz
   return rivals || (format === 'race' ? 0 : size - 1)
 }
 
-// The best score's record for a run (course-identity.js personalBest): a Race keeps the course's
-// own, and each other format a record of its own, so a Show Off without holds sets no Race best.
-// A run under rules other than 1 keeps its own too (ADR 0036): a heat against rivals races rules 2,
-// and its score does not compare with a run alone.
-export function recordFor(course, format, rules = '1') {
-  const base = format === 'race' ? course : { id: course.id + '.' + format, run: NaN }
-  return rules === '1' ? base : { id: base.id + '.rules' + rules, run: NaN }
+// The record a run's best score is kept under (course-identity.js personalBest, #259): a rules 1
+// Race keeps the course's own, with ADR 0015's legacy run-number key, and each other format and
+// rules version a record of its own, `<id>[.<format>][.rules<n>]`. So a Show Off without holds
+// sets no Race best, and a heat against rivals, which races rules 2, none for a run alone.
+export function recordKey({ course, format = 'race', rules = '1' }) {
+  if (format === 'race' && rules === '1') return course
+  const id = course.id + (format === 'race' ? '' : '.' + format) + (rules === '1' ? '' : '.rules' + rules)
+  return { id, run: NaN }
 }
+
+// Every record a course can hold, one per format and rules version, rules 1 Race first.
+export const recordKeys = (course) =>
+  RULES.flatMap((rules) => FORMATS.map((f) => recordKey({ course, format: f.id, rules })))
+
+// What the HUD and results call a best: plain under rules 1, "vs rivals" for a heat's rules.
+export const bestLabel = (rules = '1') => (rules === '1' ? 'Best' : 'Best vs rivals')

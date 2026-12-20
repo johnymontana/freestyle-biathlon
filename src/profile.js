@@ -1,4 +1,5 @@
 import { bestOf } from './course-identity.js'
+import { recordKeys } from './formats.js'
 import { sites } from './flight-sites.js'
 import { lines } from './geo.js'
 
@@ -69,19 +70,20 @@ function read(storage, key) {
   }
 }
 
-// Today's records, read through their owners' rules: bests with ADR 0015's legacy run-number
-// key, landing grades and the tour checkpoint.
+// Today's records, read through their owners' rules: every best by its record key (#259: each
+// format and rules version, the rules 1 Race with ADR 0015's legacy run-number key), landing
+// grades and the tour checkpoint.
 export function records(storage, courses = lines, siteIds = sites.map((s) => s.id)) {
   const out = { bests: {}, landings: {}, tour: null }
   if (!storage) return out
-  for (const course of courses) {
+  for (const record of courses.flatMap(recordKeys)) {
     let best = 0
     try {
-      best = bestOf(course, storage)
+      best = bestOf(record, storage)
     } catch {
       /* Unreadable storage holds no best. */
     }
-    if (best) out.bests[course.id] = best
+    if (best) out.bests[record.id] = best
   }
   for (const site of siteIds) {
     const landing = grade(parse(read(storage, LANDING + site)))
@@ -191,9 +193,9 @@ export class Profile {
     }
     const saved = isObject(file.records) ? file.records : {}
     const current = this.records()
-    for (const course of this.courses) {
-      const best = points(saved.bests?.[course.id])
-      if (best > (current.bests[course.id] ?? 0)) write(BEST + course.id, String(best))
+    for (const { id } of this.courses.flatMap(recordKeys)) {
+      const best = points(saved.bests?.[id])
+      if (best > (current.bests[id] ?? 0)) write(BEST + id, String(best))
     }
     for (const site of this.siteIds) {
       const landing = grade(saved.landings?.[site])
