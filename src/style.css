@@ -2861,3 +2861,79 @@ kbd + kbd {
     width: min(262px, calc(100% - 62px));
   }
 }
+
+/* The course map's layers menu (#288), a lit sheet like the map key, by the tools. */
+#layerMenu {
+  position: absolute;
+  right: 66px;
+  bottom: 18px;
+  z-index: 2;
+  margin: 0;
+  min-width: 190px;
+  padding: 8px 14px 10px;
+  display: grid;
+  gap: 2px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--key-ink);
+  background: var(--key-paper);
+  box-shadow:
+    0 10px 28px #020c1b73,
+    0 0 0 1px #02132833;
+  font:
+    500 13px/1.2 Barlow,
+    sans-serif;
+}
+#layerMenu[hidden] {
+  display: none;
+}
+#layerMenu legend {
+  float: left;
+  padding: 4px 0 6px;
+  font:
+    600 11px/1 Barlow,
+    sans-serif;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+#layerMenu label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  cursor: pointer;
+}
+#layerMenu label:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+#layerMenu input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--key-ink);
+}
+#layerMenu small {
+  color: var(--key-soft);
+  font-size: 11px;
+}
+#layers[aria-expanded='true'] {
+  background: var(--key-paper);
+  color: var(--key-ink);
+  border-color: var(--key-paper);
+}
+/* The map keeps keyboard focus visible for its districts and pins (#287). */
+#topo:focus-visible {
+  outline: 2px solid var(--acid);
+  outline-offset: -2px;
+}
+@media (max-width: 700px), (max-aspect-ratio: 4/5) {
+  #layerMenu {
+    right: 50px;
+    bottom: 10px;
+  }
+  /* The cross-section (#289) needs room for its axes. */
+  #profile {
+    height: 72px;
+  }
+}

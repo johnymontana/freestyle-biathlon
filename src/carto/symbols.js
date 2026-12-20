@@ -331,6 +331,101 @@ const DEFS = {
       c.fill()
     },
   },
+  // Course features on the course map (#288): a jump's kicker as a ramp, and
+  // the three fork types as a cyan disc with a shape that parts them without
+  // colour: a double chevron for a shortcut, a ramp under an arc for air, a
+  // level bar for a safe line.
+  jump: {
+    size: 'medium',
+    draw(c, x, y, u) {
+      c.beginPath()
+      poly(c, x, y, u, [
+        [-6.5, 4.5],
+        [6.5, 4.5],
+        [6.5, -4.5],
+      ])
+      fill(c, game.acid, game.ink, marks.gameStroke + 2 * marks.casing)
+    },
+  },
+  'fork-shortcut': {
+    size: 'medium',
+    draw(c, x, y, u) {
+      disc(c, x, y, u, 6.5, game.cyan)
+      c.beginPath()
+      poly(
+        c,
+        x,
+        y,
+        u,
+        [
+          [-3.6, -3],
+          [-0.6, 0],
+          [-3.6, 3],
+        ],
+        false,
+      )
+      poly(
+        c,
+        x,
+        y,
+        u,
+        [
+          [0.4, -3],
+          [3.4, 0],
+          [0.4, 3],
+        ],
+        false,
+      )
+      line(c, game.cyan, 1.4, game.ink)
+    },
+  },
+  'fork-air': {
+    size: 'medium',
+    draw(c, x, y, u) {
+      disc(c, x, y, u, 6.5, game.cyan)
+      c.beginPath()
+      poly(c, x, y, u, [
+        [-3.8, 3],
+        [0.6, 3],
+        [0.6, 0.4],
+      ])
+      c.fillStyle = game.cyan
+      c.fill()
+      c.beginPath()
+      c.arc(x + 1.6 * u, y + 1.4 * u, 3 * u, Math.PI * 1.15, Math.PI * 1.85)
+      line(c, game.cyan, 1.2, game.ink)
+    },
+  },
+  'fork-safe': {
+    size: 'medium',
+    draw(c, x, y, u) {
+      disc(c, x, y, u, 6.5, game.cyan)
+      c.beginPath()
+      poly(
+        c,
+        x,
+        y,
+        u,
+        [
+          [-3.5, -1.4],
+          [3.5, -1.4],
+        ],
+        false,
+      )
+      poly(
+        c,
+        x,
+        y,
+        u,
+        [
+          [-3.5, 1.6],
+          [3.5, 1.6],
+        ],
+        false,
+      )
+      line(c, game.cyan, 1.4, game.ink)
+    },
+  },
 }
 
 export const SYMBOL_IDS = Object.keys(DEFS)
