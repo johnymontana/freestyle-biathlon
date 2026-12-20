@@ -69,7 +69,7 @@ export const entriesFromPersonas = (personas) =>
 // Steps a heat until everyone finishes, calling each(heat) after every update; returns the heat
 // and its update count. A heat still running after `limit` race seconds throws, so no caller
 // records an unfinished heat.
-// penalties: hold misses under rules 1 too, as a Quick Run heat does (heatRules). format: the
+// penalties: hold misses under rules 1 too, as a Quick Run heat under ?rules=1 does (heatRules). format: the
 // Heat's win rule, 'race' or 'showoff' (#193).
 export function runHeat(
   course,

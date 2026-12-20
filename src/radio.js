@@ -33,7 +33,9 @@ function choices(event, race) {
     case 'bull':
       return ['bull', 'dead']
     case 'sweep':
-      return race.ammo === 3 ? ['five', 'sweep'] : ['sweep']
+      // Five for five: no round spent beyond the five targets, whatever the magazine holds (eight
+      // alone, five in a rules 2 heat; ADR 0036).
+      return race.ammo === (race.ruleset?.ammo ?? 8) - 5 ? ['five', 'sweep'] : ['sweep']
     case 'exit':
       if (race.next === 1) return ['last']
       break
