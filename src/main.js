@@ -95,6 +95,7 @@ import { loadLines } from './relate/lines.js'
 import { heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
 import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
+import { e2eOptions, installE2E, pilotPersona } from './e2e.js'
 import { SessionLog, playtestCode } from './telemetry.js'
 
 const icons = {
@@ -162,6 +163,10 @@ let tape, replay, relate
 // The run being skied: solo, or a Quick Run heat when ?rivals=N asks for AI riders. race is
 // run.race.
 let run = null
+// End-to-end tests (#198): with ?e2e the frame loop draws but never steps the race; the hooks in
+// ./e2e.js step it, and heatPilot is the policy that can drive the player in a heat.
+const e2e = e2eOptions(location.search)
+let heatPilot = null
 let world,
   grid,
   race,
@@ -846,7 +851,7 @@ async function startSki(course, signal) {
   run = ready
     ? heatRun(
         startHeat(course, field, {
-          seed: heatSeed(),
+          seed: e2e?.seed ?? heatSeed(),
           notify,
           policy: policy.value.rival,
           lines: lines.value,
@@ -854,6 +859,7 @@ async function startSki(course, signal) {
       )
     : soloRun(new Race(course, notify))
   race = run.race
+  heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
   loadRelate().then((engine) => (relate = engine))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
   // Best effort, beside the terrain load and not awaited: the world's open time and source go
@@ -1595,6 +1601,37 @@ function measureFrame(ts) {
   monitor.frame(ts, graphics, world, { relate: relate?.spent() })
 }
 
+// Steps the race dt seconds in SUBSTEP slices with these keys and steer, records the tape, and
+// says whether the phase changed. The frame loop calls it, or the e2e hooks in fixed slices.
+function stepRace(dt, input, steer) {
+  const phase = race.phase
+  hudDelta += dt
+  const n = Math.ceil(dt / SUBSTEP)
+  for (let i = 0; i < n && race.phase !== 'done'; i++) {
+    run.update(dt / n, input, steer)
+    tape.record(race, dt / n, world)
+  }
+  if ($('watchReplay').hidden && tape.duration > 0) show('watchReplay')
+  if (phase === race.phase) return false
+  if (phase !== 'count') resetInput()
+  if (race.phase === 'range') {
+    // The last gate's popup must not cover the range countdown (#125).
+    set('event', '')
+    aim.touch = false
+    aim.x = innerWidth / 2
+    aim.y = innerHeight / 2
+  }
+  return true
+}
+if (e2e)
+  installE2E({
+    run: () => (tape && !loading ? run : null),
+    world: () => world,
+    step: stepRace,
+    live: () => [keys, padTurn || touch.turn],
+    pilot: () => heatPilot,
+  })
+
 function tick(ts) {
   const delta = (ts - last) * 0.001
   const dt = clamp(delta, 0, 0.12)
@@ -1626,25 +1663,8 @@ function tick(ts) {
     world.showTree(guideIndex, clock, $('guideZoom').getAttribute('aria-pressed') === 'true')
   else if (!paused && !loading) {
     if (race.phase === 'ski' && graphics.sample(delta)) world.setQuality(graphics.detail)
-    const phase = race.phase
-    hudDelta += dt
-    const n = Math.ceil(dt / SUBSTEP)
-    for (let i = 0; i < n && race.phase !== 'done'; i++) {
-      run.update(dt / n, keys, padTurn || touch.turn)
-      tape.record(race, dt / n, world)
-    }
-    if ($('watchReplay').hidden && tape.duration > 0) show('watchReplay')
-    if (phase !== race.phase) {
-      if (phase !== 'count') resetInput()
-      if (race.phase === 'range') {
-        // The last gate's popup must not cover the range countdown (#125).
-        set('event', '')
-        aim.touch = false
-        aim.x = innerWidth / 2
-        aim.y = innerHeight / 2
-      }
-    }
-    if (graphics.due(ts) || phase !== race.phase) {
+    const changed = e2e ? false : stepRace(dt, keys, padTurn || touch.turn)
+    if (graphics.due(ts) || changed) {
       world.render(clock)
       drawHUD(hudDelta)
       if (measuring) measureFrame(ts)

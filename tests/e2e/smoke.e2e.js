@@ -1,9 +1,10 @@
-// Browser smoke test: loads the built game in headless Chromium, starts a Quick Run on
-// two courses, skis until the skier is moving and fails on any page error. Also opens the offline
-// file with every network request blocked. Run after `pnpm build` and `pnpm offline`.
+// Browser smoke test: loads the built game in headless Chromium, starts a Quick Run, skis until
+// the skier is moving and fails on any page error. Run after `pnpm build` and `pnpm offline`.
+// The field tests (#198) race a seeded heat of five rivals to the finish on both builds, with
+// Relate on and off, check the standings and the replay, and race once more by touch on a phone.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright'
@@ -18,6 +19,10 @@ const STORAGE = 'glacier.controls.v1'
 // Longest wait for any one game state on a slow runner.
 const WAIT = 180_000
 const frames = []
+// Screenshots CI keeps as an artifact (.github/workflows/ci.yml).
+const shots = new URL('../../test-results/e2e/', import.meta.url)
+mkdirSync(shots, { recursive: true })
+const snap = (page, name) => page.screenshot({ path: new URL(name + '.png', shots).pathname })
 
 let server, browser
 
@@ -59,8 +64,12 @@ after(async () => {
 })
 
 // Opens the page, collects page errors and console errors, and returns a handle.
-async function open(url, { blockNetwork = false } = {}) {
-  const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
+async function open(url, { blockNetwork = false, phone = false } = {}) {
+  const context = await browser.newContext(
+    phone
+      ? { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }
+      : { viewport: { width: 480, height: 270 } },
+  )
   // Lowest graphics preset with adaptive quality off, so software WebGL keeps up.
   await context.addInitScript(
     ([key]) => localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false })),
@@ -119,10 +128,9 @@ async function ski(page) {
   })
 }
 
-for (const [name, query] of [
-  ['Logan Pass', '?run=1'],
-  ['Rising Wolf', '?run=rising-wolf'],
-]) {
+// The one test of the real frame loop, which the field tests below step past: they cover Rising
+// Wolf and the offline file.
+for (const [name, query] of [['Logan Pass', '?run=1']]) {
   test(`${name} starts a Quick Run and skis without page errors`, async () => {
     const { page, errors, close } = await open(origin + query)
     try {
@@ -137,17 +145,6 @@ for (const [name, query] of [
     }
   })
 }
-
-test('the offline file starts a Quick Run with the network blocked', async () => {
-  const { page, errors, close } = await open(offline + '?run=1', { blockNetwork: true })
-  try {
-    const run = await ski(page)
-    assert.ok(run.speed > 0, `skier should be moving, speed ${run.speed}`)
-    assert.deepEqual(errors, [])
-  } finally {
-    await close()
-  }
-})
 
 // Playtest log (#196): with ?playtest the run is logged on the device and exported as a file.
 // No request may carry the log: every request's address and body are checked for its session id.
@@ -177,6 +174,179 @@ test('the playtest log is exported as a file and never leaves the page', async (
     )
     assert.deepEqual(leaks, [])
     assert.ok(requests.length > 0, 'the check saw the page load its assets')
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
+
+// The field (#198). With ?e2e the page steps the race only through window.__rush (src/e2e.js), in
+// fixed slices, so a seeded heat finishes the same way on any machine and at any frame rate.
+const RIVALS = 5
+const SEED = 7
+const field = (course, extra = '') => `?run=${course}&rivals=${RIVALS}&e2e&seed=${SEED}${extra}`
+const advance = (page, seconds, pilot = false) =>
+  page.evaluate(([s, p]) => window.__rush.advance(s, { pilot: p }), [seconds, pilot])
+// Waits until the page has drawn `n` more frames, so the HUD and the scene show the last step.
+const drawn = (page, n = 3) =>
+  page.evaluate(
+    (count) =>
+      new Promise((resolve) => {
+        const step = () => (--count > 0 ? requestAnimationFrame(step) : resolve())
+        requestAnimationFrame(step)
+      }),
+    n,
+  )
+
+// Starts the heat by click or tap and waits for the race to exist.
+async function startField(page, { tap = false } = {}) {
+  const start = page.locator('#start')
+  if (tap) await start.tap()
+  else await start.click()
+  await page.locator('#hud').waitFor({ state: 'visible', timeout: WAIT })
+  await page.waitForFunction(() => window.__rush?.state()?.phase === 'count', null, { timeout: WAIT })
+}
+
+// Runs the countdown, then `hold` holds tuck from the gun for three seconds of race time.
+async function scriptedStart(page, hold) {
+  let s = await advance(page, 0)
+  for (let i = 0; i < 20 && s.phase === 'count'; i++) s = await advance(page, 0.5)
+  assert.equal(s.phase, 'ski', 'the countdown ends')
+  assert.equal(s.rivals, RIVALS, 'the heat has its rivals')
+  await hold(true)
+  s = await advance(page, 3)
+  await hold(false)
+  assert.ok(s.speed > 0, `skier should be moving, speed ${s.speed}`)
+  assert.ok(s.tuck > 0.5, `the held tuck reaches the race, tuck ${s.tuck}`)
+  // The HUD shows the player's place among six once it has drawn.
+  await drawn(page)
+  assert.match(
+    await page.locator('#placeNum').textContent(),
+    new RegExp(`^[1-${RIVALS + 1}] / ${RIVALS + 1}$`),
+  )
+  return s
+}
+
+// The pilot races the player to the finish in two-second slices, noting each phase it passes.
+async function pilotToFinish(page) {
+  const phases = new Set()
+  let s
+  for (let i = 0; i < 400; i++) {
+    s = await advance(page, 2, true)
+    phases.add(s.phase)
+    if (s.phase === 'done') break
+  }
+  assert.equal(
+    s.phase,
+    'done',
+    `the player finishes; reached ${Math.round(s.d)} of ${Math.round(s.length)} m`,
+  )
+  assert.ok(phases.has('range'), 'the player passes through a range')
+  assert.ok(s.hits > 0, 'the player hits targets at the range')
+  assert.ok((s.events.overtake ?? 0) > 0, `someone passes someone: ${JSON.stringify(s.events)}`)
+  assert.ok(s.settled, 'the rest of the field is run out')
+  return s
+}
+
+// The finishing order, as the results panel shows it and as the heat ranks it.
+async function standings(page, s) {
+  const rows = s.standings
+  assert.equal(rows.length, RIVALS + 1)
+  assert.deepEqual(
+    rows.map((r) => r.place),
+    rows.map((_, i) => i + 1),
+  )
+  assert.equal(rows.filter((r) => r.player).length, 1)
+  assert.ok(
+    rows.every((r) => r.finished),
+    'every rider finishes',
+  )
+  const table = page.locator('#standings tbody tr')
+  await table.nth(RIVALS).waitFor({ timeout: WAIT })
+  assert.equal(await table.count(), RIVALS + 1)
+  const shown = await table.allTextContents()
+  rows.forEach((r, i) => assert.ok(shown[i].includes(r.name), `row ${i + 1} is ${r.name}: ${shown[i]}`))
+  return rows.map((r) => [r.place, r.id, r.time.toFixed(3), r.score])
+}
+
+// Each course's standings from every build and Relate setting: the same seed must give the same.
+const results = new Map()
+function same(course, label, order) {
+  if (!results.has(course)) results.set(course, { label, order })
+  const first = results.get(course)
+  assert.deepEqual(order, first.order, `${label} gives the standings ${first.label} gave`)
+}
+
+// Replay: a moment near the start, where rivals ski beside the player, then seek forward and back
+// to it again. Every skier drawn there must take the same pose. The lowest graphics preset draws
+// only the nearest rivals, so at least one rival is drawn and the others are hidden.
+async function replayPoses(page) {
+  await page.getByRole('button', { name: 'Watch replay' }).click()
+  await page.locator('#replay').waitFor({ state: 'visible', timeout: WAIT })
+  const end = Number(await page.locator('#replaySeek').getAttribute('max'))
+  const seek = async (t) => {
+    await page.locator('#replaySeek').evaluate((el, v) => {
+      el.value = v
+      el.dispatchEvent(new Event('input'))
+    }, t)
+    await drawn(page)
+    return page.evaluate(() => window.__rush.poseHashes())
+  }
+  const start = await seek(4)
+  assert.equal(start.length, RIVALS + 1, 'the replay holds the player and every rival')
+  assert.ok(
+    start.slice(1).some((h) => h !== 'hidden'),
+    `a rival is drawn: ${start}`,
+  )
+  await snap(page, 'replay')
+  const later = await seek(end / 2)
+  assert.notDeepEqual(later, start, 'the poses change along the run')
+  assert.deepEqual(await seek(4), start, 'seeking back gives the same poses')
+}
+
+for (const [course, query] of [
+  ['Logan Pass', 'logan-pass'],
+  ['Rising Wolf', 'rising-wolf'],
+]) {
+  for (const [label, url, options] of [
+    ['web build', origin + field(query), {}],
+    ['web build with Relate', origin + field(query, '&relate=1'), {}],
+    ['offline file', offline + field(query), { blockNetwork: true }],
+  ]) {
+    test(`${course}, ${label}: a seeded heat of ${RIVALS} rivals races to the finish`, async () => {
+      const { page, errors, close } = await open(url, options)
+      try {
+        await startField(page)
+        await scriptedStart(page, (on) => (on ? page.keyboard.down('ArrowUp') : page.keyboard.up('ArrowUp')))
+        const s = await pilotToFinish(page)
+        same(course, label, await standings(page, s))
+        await snap(page, `${query}-${label.replaceAll(' ', '-')}`)
+        if (course === 'Logan Pass' && label === 'web build') await replayPoses(page)
+        assert.deepEqual(errors, [])
+      } finally {
+        await close()
+      }
+    })
+  }
+}
+
+test(`Logan Pass on a 375 by 812 phone: tap to start, tuck by touch, race to the finish`, async () => {
+  const { page, errors, close } = await open(origin + field('logan-pass'), { phone: true })
+  try {
+    await startField(page, { tap: true })
+    const cdp = await page.context().newCDPSession(page)
+    const pad = await page.locator('#carve').boundingBox()
+    const x = pad.x + pad.width / 2
+    const y = pad.y + pad.height / 2
+    const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+    await scriptedStart(page, async (on) => {
+      if (!on) return touch('touchEnd', [])
+      await touch('touchStart', [{ x, y }])
+      await touch('touchMove', [{ x, y: y - pad.height }])
+    })
+    const s = await pilotToFinish(page)
+    await standings(page, s)
+    await snap(page, 'logan-pass-phone')
     assert.deepEqual(errors, [])
   } finally {
     await close()
