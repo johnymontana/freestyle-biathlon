@@ -112,20 +112,31 @@ const type = (colour, options = {}) =>
     ...options,
   })
 export const typeClasses = Object.freeze({
-  water: type(water.label, { style: 'italic' }),
+  water: type(water.label, { style: 'italic', weight: 500, size: 13 }),
   peak: type(lettering.ink, {
-    weight: 600,
-    elevation: Object.freeze({ weight: 400, colour: lettering.soft, scale: 0.85 }),
+    weight: 500,
+    size: 12.5,
+    elevation: Object.freeze({ weight: 400, colour: lettering.soft, scale: 0.9 }),
   }),
-  range: type(lettering.light, { weight: 300, transform: 'uppercase', tracking: 0.25, size: 13 }),
-  valley: type(lettering.light, { weight: 300, transform: 'uppercase', tracking: 0.18, size: 11 }),
-  region: type(lettering.soft, { weight: 300, transform: 'uppercase', tracking: 0.3, size: 14 }),
-  pass: type(lettering.ink, { family: condensed, size: 11 }),
-  glacier: type(ice.label, { style: 'italic', size: 11 }),
-  facility: type(lettering.soft, { family: condensed, size: 10 }),
+  range: type(lettering.light, { weight: 300, transform: 'uppercase', tracking: 0.3, size: 16 }),
+  valley: type(lettering.light, { weight: 300, transform: 'uppercase', tracking: 0.2, size: 12 }),
+  region: type(lettering.soft, { transform: 'uppercase', tracking: 0.3, size: 13 }),
+  pass: type(lettering.ink, { weight: 500, size: 11.5 }),
+  glacier: type(ice.label, { style: 'italic', weight: 500, size: 11.5 }),
+  facility: type(lettering.soft, { size: 11.5 }),
   game: type(game.ink, { family: condensed, weight: 700, size: 12 }),
 })
 
+// Lettering on the light sheet (#285): a soft halo in the ground tone under
+// every name, the symbols beside points, and the placement rules.
+export const labels = Object.freeze({
+  halo: Object.freeze({ colour: '#f2f5f6', alpha: 0.85, width: 3.5 }),
+  symbol: lettering.ink,
+  // No name smaller than this, in CSS pixels, on any map.
+  minSize: 11,
+  // At most one name per this many square CSS pixels of map.
+  density: 9000,
+})
 // Today's dark atlas colours, moved here unchanged when the drawing moved to
 // src/carto/layers/ (#275). Only the layers use them. The base map issues of
 // #273 replace each entry with the tokens above; delete the group when empty.

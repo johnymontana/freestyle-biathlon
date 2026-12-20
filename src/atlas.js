@@ -1,7 +1,8 @@
-import { isWide } from './carto/bands.js'
+import { bandTracker, isWide } from './carto/bands.js'
 import { compose, presets } from './carto/compose.js'
 import { along, runNumber, stroke } from './carto/draw.js'
 import { rect } from './carto/labels.js'
+import { gazetteerNames } from './carto/names.js'
 import { flightGuide } from './carto/layers/pads.js'
 import { legacy } from './carto/style.js'
 import { fit, makeView } from './carto/view.js'
@@ -34,7 +35,17 @@ export class Atlas {
       ...water.slice(10),
       ...peaks.slice(10),
     ]
+    // The 2D maps name places from the gazetteer; the 3D views keep this.places.
+    this.names = gazetteerNames(trails.gazetteer)
+    this.track = bandTracker()
     this.pins = []
+    // Repaint once the lettering faces arrive, in case a map opened before them.
+    const fonts = document.fonts
+    if (fonts)
+      Promise.all(['italic 500 12px Barlow', '300 12px Barlow', '400 12px Barlow'].map((f) => fonts.load(f)))
+        .then(() => fonts.ready)
+        .then(() => $('atlas').hidden || this.paint())
+        .catch(() => {})
 
     this.tracks = trails.features.flatMap(({ id, NAME, lines }) =>
       lines.map((pts) => ({ id, label: NAME, pts })),
@@ -375,9 +386,10 @@ export class Atlas {
         : [],
       place: [
         rect(undefined, h - 25),
-        rect(undefined, undefined, 290, 48),
+        rect(undefined, undefined, 300, 62),
         rect(undefined, h - 115, 210),
-        rect(w - 74, h - 180),
+        rect(w - 74, h - 205),
+        rect(w - 72, undefined, undefined, 72),
       ],
     }
     const out = compose(
@@ -394,6 +406,8 @@ export class Atlas {
         air: this.air,
         trail: this.trail,
         places: this.places,
+        names: this.names,
+        track: this.track,
         focus: $('explore').value,
         distance: this.distance,
         lateral: this.lateral,
