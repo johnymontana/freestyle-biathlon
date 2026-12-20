@@ -29,6 +29,8 @@ const PASS_SPEED = 4
 const REARM = 6
 // An edge scrape: a hard edge change or braking, at most once per SCRAPE seconds a rider.
 const SCRAPE = 0.9
+// Seconds a stolen voice takes to fade out.
+const STEAL = 0.015
 
 export class FieldSound {
   constructor(ctx, bus, sheet) {
@@ -173,11 +175,15 @@ export class FieldSound {
     if (!h.gain) return -1
     const [offset, length] = cue
     const now = this.ctx.currentTime
-    const t = now + delay
-    const slot = this.pool.claim(h.distance, now, t + length / rate)
+    const start = now + delay
+    const slot = this.pool.claim(h.distance, now, start + STEAL + length / rate)
     if (slot < 0) return -1
     const voice = this.voices[slot]
+    let t = start
     if (voice.source) {
+      // A stolen voice fades over STEAL seconds before the new sound starts, so it never clicks.
+      t = Math.max(start, now + STEAL)
+      voice.gain.gain.setTargetAtTime(0, now, STEAL / 4)
       voice.source.onended = null
       try {
         voice.source.stop(t)

@@ -230,6 +230,8 @@ export class Sound {
   mix(mode, race, gusts = 0) {
     if (!this.ctx) return
     if (this.mode !== mode && ['pause', 'menu', 'mixer', 'flight'].includes(mode)) this.stopVoice()
+    // The field's update stops with the race loop, so its ski loops are faded here.
+    if (this.mode !== mode && !fieldModes.has(mode) && mode !== 'replay') this.field?.hush()
     this.mode = mode
     const now = this.ctx.currentTime
     const range = mode === 'range'
@@ -282,8 +284,13 @@ export class Sound {
   async hearRivals() {
     this.init()
     if (!this.ctx || this.field) return
-    const { FieldSound } = await import('./audio/field.js')
-    this.field ??= new FieldSound(this.ctx, this.bus.effects, effects)
+    try {
+      const { FieldSound } = await import('./audio/field.js')
+      this.field ??= new FieldSound(this.ctx, this.bus.effects, effects)
+    } catch (error) {
+      console.warn('Racing without rival sound', error)
+      return
+    }
     this.field.buffer = this.slope ?? null
   }
   // Another rider's heat event, heard from where it happened (#178). The player's own events
