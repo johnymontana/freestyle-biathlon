@@ -176,6 +176,19 @@ export const storyLeadChange = statement(
   2,
 )
 
+// Every lead change at a common mark, for the results.
+const leadChanges = `MATCH (r:Rider) WITH count(r) AS n
+   MATCH (s:Split)-[:OF]->(r:Rider)
+   WITH n, s, r ORDER BY s.mark, s.t, s.d DESC, r.id
+   WITH n, s.mark AS mark, collect(r.id) AS ids, max(s.t) AS known
+   WHERE size(ids) = n
+   WITH mark, ids[0] AS leader, known ORDER BY mark
+   WITH collect({mark: mark, leader: leader, known: known}) AS marks
+   UNWIND range(1, size(marks) - 1) AS i
+   WITH marks[i] AS m, marks[i - 1].leader AS was
+   WHERE m.known > $since AND m.leader <> was
+   RETURN 'leadChange' AS kind, m.known AS t, m.mark AS mark, m.leader AS rider, was AS other ORDER BY t`
+
 // A pass back within 20 s of being passed by the same rider: the pair has traded places twice.
 export const storyDuel = statement(
   'heatGraph.storyDuel',
@@ -248,6 +261,72 @@ export const stories = Object.freeze({
   storyRangeSwing,
 })
 
+// Results (#66), read once the whole field has finished.
+
+// Candidates for the key moments, each with a time, its riders and what happened: lead changes at
+// common marks, passes the player made or suffered, duels, the best scoring landing or rush, and
+// clean sweeps. The caller ranks them.
+export const resultLeadChanges = statement('heatGraph.resultLeadChanges', leadChanges, 'read', 3)
+export const resultPlayerPasses = statement(
+  'heatGraph.resultPlayerPasses',
+  `MATCH (a:Rider)<-[:BY]-(e:Event)-[:PASSED]->(b:Rider)
+   WHERE e.kind = 'overtake' AND (a.player OR b.player)
+   RETURN 'pass' AS kind, e.t AS t, e.seq AS seq, a.id AS rider, b.id AS other ORDER BY t`,
+  'read',
+  3,
+)
+export const resultDuels = statement('heatGraph.resultDuels', storyDuel.text, 'read', 3)
+// The best scoring landings and rushes: an event's score is the rider's running total, so the
+// points are its score less the score at the rider's event before it.
+export const resultBestScore = statement(
+  'heatGraph.resultBestScore',
+  `MATCH (p:Event)-[:NEXT]->(e:Event)-[:BY]->(r:Rider)
+   WHERE e.kind IN ['land', 'rush']
+   WITH e, r, e.score - p.score AS points
+   WHERE points > 0
+   RETURN 'combo' AS kind, e.t AS t, e.seq AS seq, r.id AS rider, r.player AS player, points, e.msg AS msg
+   ORDER BY points DESC, t LIMIT 8`,
+  'read',
+  3,
+)
+export const resultSweeps = statement(
+  'heatGraph.resultSweeps',
+  `MATCH (e:Event)-[:BY]->(r:Rider) WHERE e.kind = 'sweep'
+   RETURN 'sweep' AS kind, e.t AS t, e.seq AS seq, r.id AS rider ORDER BY t`,
+  'read',
+  3,
+)
+
+// For each ordered pair that passed at all, how many times the first passed the second.
+export const resultHeadToHead = statement(
+  'heatGraph.resultHeadToHead',
+  `MATCH (a:Rider)<-[:BY]-(e:Event)-[:PASSED]->(b:Rider) WHERE e.kind = 'overtake'
+   RETURN a.id AS rider, b.id AS passed, count(*) AS passes ORDER BY rider, passed`,
+  'read',
+  3,
+)
+
+// The player's place at every split mark it passed, by order of arrival there.
+export const resultPlaceBySplit = statement(
+  'heatGraph.resultPlaceBySplit',
+  `MATCH (p:Rider)<-[:OF]-(s:Split) WHERE p.player
+   OPTIONAL MATCH (o:Split) WHERE o.mark = s.mark AND o.t < s.t
+   WITH s, count(o) AS ahead
+   RETURN s.mark AS mark, s.t AS t, ahead + 1 AS pos ORDER BY mark`,
+  'read',
+  3,
+)
+
+export const results = Object.freeze({
+  resultLeadChanges,
+  resultPlayerPasses,
+  resultDuels,
+  resultBestScore,
+  resultSweeps,
+  resultHeadToHead,
+  resultPlaceBySplit,
+})
+
 // The read statements ask() runs, by name.
 export const reads = Object.freeze({
   standingsAtMark,
@@ -258,4 +337,5 @@ export const reads = Object.freeze({
   recent,
   timeline,
   ...stories,
+  ...results,
 })

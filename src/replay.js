@@ -68,7 +68,7 @@ export class ReplayTape {
       prev?.air?.rot.at(-1) !== move ||
       prev?.fired !== r.fired ||
       !!prev?.down !== !!r.down
-    if (!force && !cut && t < this.nextSample) return this.markHeat()
+    if (!force && !cut && t < this.nextSample) return this.markHeat(r.phase === 'done')
     this.nextSample = (Math.floor(t / frameTime) + 1) * frameTime
     const actors = []
     for (const source of this.actors) {
@@ -97,14 +97,16 @@ export class ReplayTape {
     if (prev?.t === t) this.frames.pop()
     this.frames.push(frame)
     this.mark(r, prev, move)
-    this.markHeat()
+    this.markHeat(r.phase === 'done')
   }
   // Moments from the heat's new events (#67). The heat clock and the tape advance together, so an
   // event's tape time is its heat time less their difference now; an event before the player's
   // start is at 0. A moment that names the player's own wipeout renames it rather than adding one.
-  markHeat() {
+  // Once the player is done the tape stops while the field runs on, so the difference is kept.
+  markHeat(done = false) {
     if (!this.heatEvents) return
-    const offset = this.heatEvents.clock - this.duration
+    if (!done || this.heatOffset == null) this.heatOffset = this.heatEvents.clock - this.duration
+    const offset = this.heatOffset
     for (const { t, type, title, rider, lead, tail, merge } of this.heatEvents.take()) {
       const at = Math.max(0, t - offset)
       const own =
@@ -112,6 +114,11 @@ export class ReplayTape {
       if (own) Object.assign(own, { type, title, rider })
       else this.moments.push({ type, title, at, start: Math.max(0, at - lead), end: at + tail, rider })
     }
+  }
+  // The tape time of heat time t (#66): the heat clock runs ahead of the tape by the player's
+  // start gap. A tape without a heat has its own clock.
+  tapeTime(t) {
+    return clamp(t - (this.heatOffset ?? 0), 0, this.duration)
   }
   // The moment nearest tape time t, of one of `types` when given, or null. The results screen
   // (#66) opens replay at one.

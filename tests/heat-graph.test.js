@@ -6,6 +6,7 @@ import { randomFrom } from '../src/botany.js'
 import { makeCourse } from '../src/geo.js'
 import { Heat } from '../src/heat.js'
 import * as catalog from '../src/relate/statements/heat-graph.js'
+import { placeChart, resultStory, storyHtml } from '../src/relate/result-story.js'
 import { TrappingDb, read } from './count.js'
 import { grid } from './grid.js'
 
@@ -434,7 +435,106 @@ test('budgets: insert 1.5 ms, liveGaps 2 ms, every other read 1 ms', async (t) =
   await closeHeatGraph(graph)
 })
 
-test('budgets: each story read 1 or 2 ms on a finished eight-rider heat', async (t) => {
+// A scripted heat for the results (#66): the player a takes the lead at 100 m, trades places with
+// b, lands for 1,500 and sweeps a range; c rushes for 3,000; d sweeps first.
+function resultsHeat() {
+  const riders = ['a', 'b', 'c', 'd'].map((id) => ({ id, name: id.toUpperCase() }))
+  const events = []
+  const log = (t, rider, kind, score = 0, passed) =>
+    events.push({
+      seq: events.length,
+      t,
+      rider,
+      kind,
+      d: t * 20,
+      x: 0,
+      score,
+      speed: 20,
+      msg: kind,
+      ...(passed && { passed }),
+    })
+  log(1, 'a', 'go')
+  log(1, 'c', 'go', 100)
+  log(5, 'a', 'land', 1500)
+  log(6, 'c', 'rush', 3100)
+  log(8, 'a', 'overtake', 1500, 'b')
+  log(12, 'b', 'overtake', 0, 'a')
+  log(20, 'd', 'sweep', 750)
+  log(30, 'a', 'sweep', 2250)
+  const order = { 50: ['b', 'a', 'c', 'd'], 100: ['a', 'b', 'c', 'd'] }
+  const splits = Object.entries(order).flatMap(([mark, ids]) =>
+    ids.map((rider, i) => ({ rider, mark: Number(mark), d: Number(mark), t: Number(mark) / 10 + i / 10 })),
+  )
+  return { riders, player: riders[0], events, splits, course: { ranges: [75], length: 120 } }
+}
+
+test('each result statement answers a scripted heat, and the results story ranks its moments', async () => {
+  const heat = resultsHeat()
+  const graph = await openHeatGraph(engine, heat)
+  graph.handle.setStatementTimeout(0)
+  await flush(graph)
+  const got = {}
+  for (const name of Object.keys(catalog.results)) got[name] = await ask(graph, name, { since: -1 })
+  assert.deepEqual(got.resultLeadChanges, [
+    { kind: 'leadChange', t: 10.3, mark: 100, rider: 'a', other: 'b' },
+  ])
+  assert.deepEqual(got.resultPlayerPasses, [
+    { kind: 'pass', t: 8, seq: 4, rider: 'a', other: 'b' },
+    { kind: 'pass', t: 12, seq: 5, rider: 'b', other: 'a' },
+  ])
+  assert.deepEqual(got.resultDuels, [{ kind: 'duel', t: 12, seq: 5, rider: 'b', other: 'a' }])
+  assert.deepEqual(
+    got.resultBestScore.map(({ rider, player, points }) => [rider, player, points]),
+    [
+      ['c', false, 3000],
+      ['a', true, 1500],
+    ],
+  )
+  assert.deepEqual(
+    got.resultSweeps.map(({ t, rider }) => [t, rider]),
+    [
+      [20, 'd'],
+      [30, 'a'],
+    ],
+  )
+  assert.deepEqual(got.resultHeadToHead, [
+    { rider: 'a', passed: 'b', passes: 1 },
+    { rider: 'b', passed: 'a', passes: 1 },
+  ])
+  assert.deepEqual(got.resultPlaceBySplit, [
+    { mark: 50, t: 5.1, pos: 2 },
+    { mark: 100, t: 10, pos: 1 },
+  ])
+  // The best of each category in the fixed order, the player's own first, in time order. The pass
+  // and the duel between a and b fall within 5 s of the lead change they made, so they are skipped.
+  const story = resultStory(got, heat)
+  assert.deepEqual(
+    story.moments.map(({ kind, t, riders, text }) => [kind, t, riders, text]),
+    [
+      ['combo', 5, ['a'], 'You · land'],
+      ['leadChange', 10.3, ['a', 'b'], 'You took the lead at 100 m'],
+      ['sweep', 30, ['a'], 'You cleaned the range'],
+    ],
+  )
+  assert.deepEqual(story.headToHead, [
+    { rider: 'b', name: 'B', passed: 1, passedBy: 1 },
+    { rider: 'c', name: 'C', passed: 0, passedBy: 0 },
+    { rider: 'd', name: 'D', passed: 0, passedBy: 0 },
+  ])
+  assert.deepEqual(story.places, got.resultPlaceBySplit)
+  // The chart's text alternative lists the place at each range and at the finish.
+  const chart = placeChart(story.places, heat.course, 4, 1)
+  assert.match(chart, /aria-label="Your place by distance\. Range 1: 2nd\. Finish: 1st"/)
+  const html = storyHtml(story, heat, 1)
+  assert.equal(html.match(/data-moment=/g).length, 3)
+  assert.match(html, /Head to head/)
+  // Names are text, not markup.
+  heat.riders[1].name = '<b>B</b>'
+  assert.doesNotMatch(storyHtml(resultStory(got, heat), heat, 1), /<b>B<\/b>/)
+  await closeHeatGraph(graph)
+})
+
+test('budgets: each story read 1 or 2 ms, each result read 3 ms, on a finished eight-rider heat', async (t) => {
   const db = live.handle
   db.setStatementTimeout(0)
   const ranges = simulated.course.ranges.map((d, range) => ({
@@ -442,11 +542,12 @@ test('budgets: each story read 1 or 2 ms on a finished eight-rider heat', async 
     before: Math.floor(d / 50) * 50,
     after: Math.floor(d / 50) * 50 + 50,
   }))
-  for (const statement of Object.values(catalog.stories)) {
-    const params = { since: simulated.clock / 2, ranges }
+  for (const statement of [...Object.values(catalog.stories), ...Object.values(catalog.results)]) {
+    const params = { since: statement.name.includes('story') ? simulated.clock / 2 : -1, ranges }
     const median = assertBudget(statement.name, () => rows(db, statement, params), statement.budgetMs)
     t.diagnostic(`${statement.name} ${median.toFixed(3)} ms of ${statement.budgetMs}`)
   }
+  for (const statement of Object.values(catalog.results)) assert.equal(statement.budgetMs, 3)
 })
 
 test('opening resolves to null when Relate is off or has failed', async () => {

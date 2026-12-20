@@ -980,8 +980,9 @@ function offerRuns(arrival) {
 // module nor the packs reach the offline file.
 const relateWorlds = __RELATE__ ? relateWorld(() => import('./relate/pack.js')) : null
 
-// The heat event graph behind the stories (#65), with ?relate=1 only. Its chunk loads once the
-// heat is built; the run keeps it as run.session until the run is replaced or the menu opens.
+// The heat event graph behind the stories and the results story (#65, #66), with ?relate=1 only.
+// Its chunk loads once the heat is built; the run keeps it as run.session until the results read
+// it, the run is replaced or the menu opens.
 const relateHeats = __RELATE__ ? () => import('./relate/heat-session.js') : null
 async function openHeatSession(r, signal) {
   const engine = await loadRelate()
@@ -1000,6 +1001,29 @@ function tellStory() {
   notify(caption(story, run.heat))
   if (spoken(story, run.heat)) sound.speak(story.kind, race, stories.rnd)
 }
+// The results story (#66): read once the field has finished, then the graph is freed. The rows
+// stay on the run, so reopening the panel after a replay reads nothing again.
+async function readStory(r) {
+  const session = r.session
+  r.session = null
+  const finish = r.results().find((row) => row.id === r.heat.player.id)?.place ?? null
+  r.story = await session.results(finish).catch(() => null)
+  if (r === run) showStory()
+}
+function showStory() {
+  const el = document.getElementById('heatStory')
+  if (!el || !run.story) return
+  el.innerHTML = run.story.html
+  for (const b of el.querySelectorAll('button[data-moment]'))
+    b.onclick = () => watchMoment(run.story.moments[b.dataset.moment])
+}
+// Opens replay looping a key moment, framing the other rider in it.
+function watchMoment(m) {
+  const at = tape.tapeTime(m.t)
+  const rider = m.riders.find((id) => id !== run.heat.player.id) ?? null
+  openReplay({ type: 'story', title: m.text, at, start: Math.max(0, at - 3), end: at + 2, rider })
+}
+
 // Runs the rest of the field after the player finishes, a few seconds of race time a frame,
 // until it is done or the run is replaced.
 function finishField(r) {
@@ -1007,6 +1031,8 @@ function finishField(r) {
   const done = r.finish(2)
   drawStandings(r, done)
   if (done) settleCircuit()
+  // The results story waits for the whole field, so its lead changes and places are final.
+  if (done && r.session && !r.story) readStory(r)
   if (!done) requestAnimationFrame(() => finishField(r))
 }
 // The heat's finishing table in the results panel, refreshed as the rest of the field finishes.
@@ -1222,7 +1248,8 @@ function resume() {
   resetInput()
   last = performance.now()
 }
-function openReplay() {
+// moment: a key moment of the results story to loop (#66); a click passes an event instead.
+function openReplay(moment) {
   if (replay || !race || loading || !tape?.duration) return
   const fromMenu = paused
   const finished = race.phase === 'done'
@@ -1248,6 +1275,7 @@ function openReplay() {
     } else resume()
   })
   if (fromMenu && !finished) $('replayExit').firstElementChild.textContent = 'Paused menu'
+  if (moment?.type === 'story') replay.highlight(moment)
 }
 $('watchReplay').onclick = openReplay
 
@@ -1503,7 +1531,7 @@ function resultsPanel(prev) {
       : run.heat
         ? '<div class="standings" id="standings">' +
           standingsTable(run.results(), run.settled, time) +
-          '</div>'
+          '</div><div class="heatStory" id="heatStory"></div>'
         : '') +
       '<div class="result">' +
       items.map(([label, n]) => '<div><small>' + label + '</small><b>' + n + '</b></div>').join('') +
@@ -1534,6 +1562,7 @@ function resultsPanel(prev) {
           ['Main menu', menu],
         ],
   )
+  showStory()
 }
 function point() {
   const scale = world.discs[0].r * (race.bpm - 60) * 0.011 * (race.steady ? 0.13 : 1)
