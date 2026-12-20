@@ -58,6 +58,14 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
     lazy.map((file) => file.replace(/-[\w-]{8}(?=\.\w+$)/, '')).sort(),
     [
       'assets/relate/boot.js',
+      // The career worker (#70) bundles its own copy of the loader; the wasm file is shared.
+      'assets/relate/boot.js',
+      'assets/relate/career.js',
+      'assets/relate/career-worker.js',
+      // heat-session.js bundles the heat event graph and the results story (#65, #66).
+      'assets/relate/heat-session.js',
+      // statements.js: the statement helper both share.
+      'assets/relate/statements.js',
       // pack.js bundles the lattice, the course graph and their statements, all under src/relate/.
       'assets/relate/pack.js',
       'assets/relate/relate_bg.wasm',
@@ -172,6 +180,26 @@ test('Relate is compiled into the web build and out of the offline file', async 
   // No course pack, nor the module that opens one, reaches the offline file.
   assert.ok(!output.some((o) => o.fileName.endsWith('.rl.gz') || o.fileName.includes('.rl-')))
   assert.ok(!output.some((o) => o.type === 'chunk' && /\.rl\.gz|readCourse/.test(o.code)))
+  // Nor the career store (#70): no worker, client or store name.
+  assert.ok(!output.some((o) => /career-worker|career\.js/.test(o.fileName)))
+  assert.ok(
+    !output.some(
+      (o) =>
+        o.type === 'chunk' &&
+        /opfs:\/\/career|glacier-rush-career|Career saved|Career unavailable|careerStatus/.test(o.code),
+    ),
+  )
+})
+
+test('the game never imports the Relate or flight tooling under scripts/', () => {
+  const offenders = readdirSync('src', { recursive: true })
+    .filter((file) => /\.(m?js|html)$/.test(file))
+    .filter((file) =>
+      /(?:import|from)\s*\(?\s*['"][./]*scripts\/(?:relate|flight)\//.test(
+        readFileSync(join('src', file), 'utf8'),
+      ),
+    )
+  assert.deepEqual(offenders, [])
 })
 
 test('the Relate bench page is built only with RELATE_BENCH=1 or in a Vercel preview', async (t) => {

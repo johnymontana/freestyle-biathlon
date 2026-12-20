@@ -1,4 +1,4 @@
-import { rival } from '../src/rivals/policy.js'
+import { rival, v2 } from '../src/rivals/policy.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
@@ -14,12 +14,14 @@ import {
   finisher,
   heatSeed,
   rivalCount,
+  rulesFor,
+  soloRules,
   rivals,
   startHeat,
 } from '../src/rivals/field.js'
 import { ordinal, placeCall, placeCaller, position, results } from '../src/rivals/standings.js'
 import { grid } from './grid.js'
-import { shootNextTarget } from './race-input.js'
+import { aimNextTarget, shootNextTarget } from './race-input.js'
 
 const logan = makeCourse(grid, 'logan-pass')
 const baked = (id) => JSON.parse(readFileSync(new URL(`../src/assets/lines/${id}.json`, import.meta.url)))
@@ -88,6 +90,19 @@ test('an armed heat on Logan Pass finishes; rivals leave each range from their o
   const names = rivals(heat).map((r) => r.name)
   assert.ok(heard.every((msg) => !names.some((n) => msg.includes(n))))
   assert.equal(heard.filter((msg) => msg === 'Finish').length, 1)
+})
+
+test('under rules 3 the player aims through the heat and rival policy v2 still clears the ranges', () => {
+  const heat = startHeat(logan, 3, { seed: 5, rules: '3', policy: v2, lines: baked('logan-pass') })
+  const player = heat.player.race
+  for (let k = 0; k < 300 / dt && !heat.done; k++) {
+    const aim = aimNextTarget(player)
+    heat.update(dt, new Set(aim ? ['ShiftLeft'] : []), 0, aim)
+    if (player.phase === 'done') finisher(heat).finish()
+  }
+  assert.equal(player.phase, 'done')
+  assert.deepEqual([player.fired, player.hits, player.rounds], [10, 10, 8])
+  for (const r of rivals(heat)) assert.ok(r.race.phase === 'done' && r.race.fired >= 10, r.id)
 })
 
 test('a finisher stops after FINISH_LIMIT seconds of race time', () => {
@@ -243,4 +258,26 @@ test('the place caller reads twice a second, settles through the start, and spac
   place = 2
   assert.equal(tick(8, 8).call, null)
   assert.equal(tick(11.5, 11.5).call, 'Down to 2nd')
+})
+
+test('a heat with rivals races rules 2, ?rules=1 keeps it on rules 1, and a run alone stays on 1', () => {
+  assert.equal(rulesFor('', 7), '2')
+  assert.equal(rulesFor('?run=13&rivals=3', 3), '2')
+  assert.equal(rulesFor('?rules=1', 5), '1')
+  // Only a way back to rules 1: other values race the default.
+  assert.equal(rulesFor('?rules=3', 5), '2')
+  assert.equal(rulesFor('?rules=2', 0), '1')
+  assert.equal(rulesFor('', 0), '1')
+})
+
+test('?range=2 tries the graded range: 1b alone, 3 in a heat (ADR 0050)', () => {
+  assert.equal(rulesFor('?range=2', 0), '1b')
+  assert.equal(rulesFor('?range=2', 3), '3')
+  assert.equal(rulesFor('?run=13&range=2&rivals=7', 7), '3')
+  assert.equal(rulesFor('?range=2&rules=1', 3), '1b')
+  // Any other value races as before.
+  assert.equal(rulesFor('?range=1', 3), '2')
+  assert.equal(rulesFor('?range=3', 0), '1')
+  // A heat that cannot load its rivals races alone, keeping its range.
+  assert.deepEqual(['1', '2', '1b', '3'].map(soloRules), ['1', '1', '1b', '1b'])
 })
