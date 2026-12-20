@@ -1725,7 +1725,11 @@ window.addEventListener('keydown', (e) => {
   }
   if (loading || !$('atlas').hidden || paused) return
   if (!race) {
-    if (e.code === 'Enter' && $('overlay').hidden && document.activeElement === document.body) titleAction()
+    // The panel it opens focuses its first button, which must not take this Enter too.
+    if (e.code === 'Enter' && $('overlay').hidden && document.activeElement === document.body) {
+      e.preventDefault()
+      titleAction()
+    }
     return
   }
   if (code === null) return
