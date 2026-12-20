@@ -3,7 +3,7 @@ import { ReplayView } from './replay-ui.js'
 import { bindings, moves, stompWindow } from './freestyle.js'
 import './style.css'
 import { nextTitleArt } from './title-art.js'
-import { Graphics } from './graphics.js'
+import { Graphics, profiles } from './graphics.js'
 import { createMonitor, Phases, rendererCounts } from './performance.js'
 import {
   Controls,
@@ -93,10 +93,28 @@ import { clamp, makeCourse, lines } from './geo.js'
 import { loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { loadLines } from './relate/lines.js'
-import { PLAYER, heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
+import { PLAYER, heatRules, heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
 import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
+import { Circuit, difficultyOf, eventHeat, fieldSize } from './circuit.js'
+import {
+  TimeChallenge,
+  challengeHtml,
+  formatFromSearch,
+  heatOptions,
+  recordFor,
+  rivalsFor,
+} from './formats.js'
+import { circuitBoard, lineupCard, outcomeText } from './circuit-view.js'
 import { SessionLog, playtestCode } from './telemetry.js'
+import {
+  browserFamily,
+  buildId,
+  captureEnabled,
+  captureFileName,
+  captureHeat,
+  captureText,
+} from './heat-capture.js'
 
 const icons = {
   Settings2,
@@ -208,13 +226,37 @@ function openPlaytest(back) {
     back,
   )
 }
-function exportPlaytest() {
-  const url = URL.createObjectURL(new Blob([sessionLog.text()], { type: 'application/json' }))
+const exportPlaytest = () => saveFile(sessionLog.fileName(), sessionLog.text())
+function saveFile(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = sessionLog.fileName()
+  a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+// Heat capture (#68): only with ?capture=1, in a heat. The file is built from the heat when the
+// player saves it, never in the frame loop. The build id is asked of the service worker up front,
+// so the save stays inside the click.
+const capturing = captureEnabled(location.search)
+let captureBuild = import.meta.env.DEV ? 'dev' : location.protocol === 'file:' ? 'offline' : 'web'
+const readWorker = () => fetch('sw.js', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : null))
+if (capturing)
+  buildId(captureBuild, { read: captureBuild === 'web' ? readWorker : null }).then(
+    (id) => (captureBuild = id),
+  )
+const captureAction = () => (capturing && run?.heat ? [['Save heat log', saveHeatLog]] : [])
+function saveHeatLog() {
+  const capture = captureHeat(run.heat, {
+    build: captureBuild,
+    profile: profiles[graphics.level]?.name ?? null,
+    detail: graphics.detail.name ?? null,
+    browser: browserFamily(navigator.userAgent),
+    policy: 'rival',
+    ...run.setup,
+    settled: run.settled,
+  })
+  saveFile(captureFileName(capture), captureText(capture))
 }
 addEventListener('pagehide', () => race && race.phase !== 'done' && sessionLog?.quit(race, 'page'))
 sound.voiceMode = options.voice
@@ -243,6 +285,11 @@ const touch = createTouch(keys, options, aim, {
   fire,
 })
 const profile = new Profile({ onWarning: toast })
+// Circuit mode (#192). circuitHeat is the line-up being raced while the run is a circuit heat,
+// and null in every other mode; circuitOutcome is that heat's result once recorded.
+const circuit = new Circuit(profile)
+let circuitHeat = null,
+  circuitOutcome = null
 const settings = setup(
   options,
   touch,
@@ -659,6 +706,97 @@ function newTour() {
   )
 }
 $('tour').onclick = tourMenu
+$('circuit').onclick = circuitMenu
+const courseNames = Object.fromEntries(lines.map((l) => [l.id, l.name]))
+function circuitMenu() {
+  const event = circuit.event
+  panel(
+    'Glacier National Park',
+    'Circuit',
+    circuitBoard(circuit, courseNames),
+    event ? [['Continue ' + courseNames[event.course], () => lineupPanel()]] : [],
+    hideMenu,
+  )
+  for (const b of $('panel').querySelectorAll('[data-course]')) b.onclick = () => openEvent(b.dataset.course)
+}
+function openEvent(id) {
+  const event = circuit.event
+  if (event?.course === id) return lineupPanel()
+  const begin = () => {
+    circuit.begin(id, {
+      difficulty: difficultyOf(options.difficulty),
+      size: fieldSize(options.field, mobile()),
+    })
+    lineupPanel()
+  }
+  if (!event) return begin()
+  panel(
+    'Circuit',
+    'Replace event?',
+    '<p>Starting ' +
+      courseNames[id] +
+      ' drops your ' +
+      courseNames[event.course] +
+      ' event. Medals you have won stay.</p>',
+    [
+      ['Keep ' + courseNames[event.course], () => lineupPanel()],
+      ['Start ' + courseNames[id], begin],
+    ],
+    circuitMenu,
+  )
+}
+// Between heats (#192 step 5): who went through and the next line-up, or the medal.
+function lineupPanel(outcome = null) {
+  const lineup = circuit.lineup()
+  if (!lineup)
+    return panel(
+      courseNames[outcome.course] + ' · Circuit',
+      outcome.medal[0].toUpperCase() + outcome.medal.slice(1) + ' medal',
+      '<p class="outcome">' + outcomeText(outcome) + '</p>',
+      [
+        ['Circuit', circuitMenu],
+        ['Main menu', menu],
+      ],
+    )
+  panel(
+    courseNames[lineup.course] + ' · Circuit',
+    lineup.stageName,
+    lineupCard(lineup, outcome),
+    [
+      ['Race ' + lineup.stageName.toLowerCase(), raceHeat],
+      ['Circuit', circuitMenu],
+    ],
+    race ? undefined : circuitMenu,
+  )
+}
+async function raceHeat() {
+  await ready
+  const lineup = circuit.lineup()
+  const course = atlas?.courses.find((c) => c.id === lineup?.course)
+  if (!course) return
+  circuitHeat = lineup
+  circuitOutcome = null
+  return loadScene('ski', course)
+}
+// Records the circuit heat once the field has finished, and only a heat on the event's course.
+// A player who leaves before the field finishes has the heat back as a free retry.
+function settleCircuit() {
+  const due = circuitHeat?.course === race?.course.id && run?.heat && race.phase === 'done'
+  if (circuitOutcome || !due || !run.settled) return circuitOutcome
+  circuitOutcome = circuit.record(run.results())
+  return circuitOutcome
+}
+// Continue after a circuit heat: runs out the rest of the field a slice a frame, as
+// finishField does, so the click never blocks, then shows who went through.
+function continueCircuit() {
+  // menu() or the next start has replaced the run meanwhile.
+  if (!run || race?.phase !== 'done') return
+  if (!run.settled) {
+    run.finish(2)
+    return requestAnimationFrame(continueCircuit)
+  }
+  lineupPanel(settleCircuit())
+}
 function titleAction() {
   if (new URLSearchParams(location.search).has('run')) quickRun()
   else tourMenu()
@@ -668,6 +806,7 @@ function board() {
   return loadScene('resume')
 }
 function quickRun() {
+  circuitHeat = null
   return loadScene('ski')
 }
 function restart() {
@@ -692,6 +831,7 @@ async function loadScene(mode, course) {
   sound.mix('menu')
   sound.play()
   releaseFlight()
+  if (mode !== 'ski') circuitHeat = null
   race = tape = run = null
   show('watchReplay', false)
   show('hud', false)
@@ -859,6 +999,7 @@ function finishField(r) {
   const done = r.finish(2)
   drawStandings(r, done)
   if (done) {
+    settleCircuit()
     const me = r.results().find((row) => row.player)
     if (me) sound.podium(me.place, r.heat.riders.length)
   }
@@ -870,10 +1011,21 @@ function drawStandings(r, settled) {
   if (el) el.innerHTML = standingsTable(r.results(), settled, time)
 }
 
-// Place and gaps in a heat, twice a second; hidden alone and in a range.
+// The run's event format (#193) and, in a Time Challenge, its ghost.
+let eventFormat = 'race',
+  challenge = null
+
+// Place and gaps in a heat, twice a second; hidden alone and in a range. A Time Challenge shows
+// the gap to its ghost at the last 50 m mark instead.
 function drawPlace(r, range) {
   const on = !!run.heat && !range && r.phase !== 'count'
   show('place', on)
+  if (on && challenge) {
+    set('placeNum', challenge.label)
+    set('gapAhead', challenge.gapText(run.heat.player))
+    set('gapBehind', '')
+    return
+  }
   const now = on && run.place(clock, r.elapsed)
   if (!now) return
   sound.standing(now.place, now.of)
@@ -894,16 +1046,33 @@ function newSceneStart() {
 
 // Throws signal.reason when menu() or another start aborts `signal` while the terrain loads.
 async function startSki(course, signal) {
-  // The heli-ski tour runs alone until the career milestone.
-  const field = tour.active ? 0 : rivalCount(location.search)
+  // The heli-ski tour runs alone until the career milestone. A circuit heat races its line-up.
+  const lineup = !tour.active && circuitHeat?.course === course.id ? circuitHeat : null
+  // The event format (#193): a circuit heat's own, else Quick Run's from ?format= or the settings.
+  // A Race keeps Quick Run as it was, alone unless ?rivals=N; the other formats bring a field.
+  const format = tour.active
+    ? 'race'
+    : (lineup?.format ?? formatFromSearch(location.search) ?? options.format)
+  const solo = format === 'time'
+  const field = rivalsFor({
+    format,
+    lineup,
+    tour: tour.active,
+    rivals: rivalCount(location.search),
+    size: fieldSize(options.field, mobile()),
+  })
+  eventFormat = format
+  challenge = null
   // A heat needs the rival policy and the course's baked lines, small lazy chunks that load
   // before the heat is built. Either failing leaves the player racing alone.
-  const [lines, policy] = field
-    ? await Promise.allSettled([loadLines(course), import('./rivals/policy.js')])
-    : []
+  const [lines, policy] =
+    field || solo ? await Promise.allSettled([loadLines(course), import('./rivals/policy.js')]) : []
   signal.throwIfAborted()
   const ready = lines?.status === 'fulfilled' && lines.value && policy.status === 'fulfilled'
-  if (field && !ready)
+  const par = ready ? lines.value.par : null
+  // A Time Challenge races the player's best on this course, or the par time until there is one.
+  if (solo && par) challenge = new TimeChallenge(par, localStorage, course.id)
+  if ((field || solo) && !ready)
     console.warn(
       'Racing without rivals on %s:',
       course.id,
@@ -913,17 +1082,33 @@ async function startSki(course, signal) {
           ? policy.reason
           : 'no baked lines',
     )
+  // A Quick Run Race keeps startHeat's own rules.
+  const heatSetup = lineup
+    ? eventHeat(lineup, par)
+    : format === 'race'
+      ? undefined
+      : heatOptions(format, { par })
   run = ready
     ? heatRun(
         startHeat(course, field, {
-          seed: heatSeed(),
+          seed: lineup ? lineup.seed : heatSeed(),
+          cast: lineup?.rivals,
           notify,
           hear: hearRival,
           policy: policy.value.rival,
           lines: lines.value,
+          heat: heatSetup,
         }),
       )
     : soloRun(new Race(course, notify))
+  // What a heat capture (#68) names besides the heat: the event format, the circuit difficulty
+  // and the penalties the heat was started with.
+  if (run.heat)
+    run.setup = {
+      event: format,
+      circuitDifficulty: lineup?.difficulty ?? null,
+      penalties: (heatSetup ?? heatRules).penalties ?? null,
+    }
   race = run.race
   if (run.heat) sound.hearRivals()
   loadRelate().then((engine) => (relate = engine))
@@ -949,7 +1134,7 @@ async function startSki(course, signal) {
   document
     .querySelectorAll('#progress b')
     .forEach((b, i) => (b.style.left = (100 * race.course.ranges[i]) / race.course.length + '%'))
-  set('best', 'Best ' + personalBest(race.course).toLocaleString('en-US'))
+  set('best', 'Best ' + personalBest(recordFor(race.course, eventFormat)).toLocaleString('en-US'))
   set('event', '')
   set('notice', '')
   set('count', '3')
@@ -996,6 +1181,8 @@ if (benching)
   })
 function menu() {
   if (race && race.phase !== 'done') sessionLog?.quit(race, 'menu')
+  settleCircuit()
+  circuitHeat = null
   sceneStart.abort()
   relateWorlds?.free()
   releaseFlight()
@@ -1088,6 +1275,7 @@ function pause() {
       ['Forest guide', () => browseGuide(0)],
       ['Sound mix', openMixer],
       ['Restart run', restart],
+      ...captureAction(),
       ...playtestAction(pause),
       ['Main menu', menu],
     ],
@@ -1263,7 +1451,7 @@ function results() {
   paused = true
   resetInput()
   sound.mix('results')
-  const prev = personalBest(race.course, race.score)
+  const prev = personalBest(recordFor(race.course, eventFormat), race.score)
   sound.speak(race.score > prev ? 'best' : 'finish')
   resultsPanel(prev)
 }
@@ -1303,28 +1491,41 @@ function resultsPanel(prev) {
   panel(
     race.course.name + ' · ' + race.course.km + ' km',
     complete ? 'Tour complete' : race.score > prev ? 'New best!' : 'Run complete',
-    (run.heat
-      ? '<div class="standings" id="standings">' + standingsTable(run.results(), run.settled, time) + '</div>'
-      : '') +
+    (challenge && run.heat
+      ? challengeHtml(challenge.finish(run.heat.player), time)
+      : run.heat
+        ? '<div class="standings" id="standings">' +
+          standingsTable(run.results(), run.settled, time) +
+          '</div>'
+        : '') +
       '<div class="result">' +
       items.map(([label, n]) => '<div><small>' + label + '</small><b>' + n + '</b></div>').join('') +
       '</div>' +
       (tour.active ? checkpoint() : '') +
       summary,
-    [
-      ['Watch replay', openReplay],
-      ['Run again', restart],
-      ...(complete
-        ? [
-            ['Keep flying', board],
-            ['New tour', newTour],
-          ]
-        : tour.active
-          ? [['Fly to next run', board]]
-          : [['Next course', nextRun]]),
-      ...playtestAction(() => resultsPanel(prev)),
-      ['Main menu', menu],
-    ],
+    circuitHeat && run.heat
+      ? [
+          ['Continue', continueCircuit],
+          ['Watch replay', openReplay],
+          ...captureAction(),
+          ...playtestAction(() => resultsPanel(prev)),
+          ['Main menu', menu],
+        ]
+      : [
+          ['Watch replay', openReplay],
+          ['Run again', restart],
+          ...(complete
+            ? [
+                ['Keep flying', board],
+                ['New tour', newTour],
+              ]
+            : tour.active
+              ? [['Fly to next run', board]]
+              : [['Next course', nextRun]]),
+          ...captureAction(),
+          ...playtestAction(() => resultsPanel(prev)),
+          ['Main menu', menu],
+        ],
   )
 }
 function point() {
