@@ -53,6 +53,9 @@ export function padState(pad, range, menu = false, buttons = defaultBindings().p
     add(buttons.brake, 'ArrowDown')
     add(buttons.tuck, 'ArrowUp')
     for (const type of padTricks) add(buttons[type], moves[type].key)
+    // Shoves (#147), on the codes race.js's shoveKeys read.
+    add(buttons.shoveLeft, 'Comma')
+    add(buttons.shoveRight, 'Period')
   }
   return {
     held,
@@ -131,9 +134,9 @@ export const actions = [
   ['jump', 'Jump, land and fire', ['Space'], 0],
   ['boost', 'Boost · steady aim', ['ShiftLeft', 'ShiftRight'], 1],
   ...padTricks.map((type, i) => [type, moves[type].name, [moves[type].key], [2, 3, 5, 4, 12, 15, 13, 14][i]]),
-  // Shoves (#147): the codes are race.js's shoveKeys. No pad button until #190.
-  ['shoveLeft', 'Shove left', ['Comma'], null],
-  ['shoveRight', 'Shove right', ['Period'], null],
+  // Shoves (#147): the codes are race.js's shoveKeys, on the stick presses until #190 refines them.
+  ['shoveLeft', 'Shove left', ['Comma'], 10],
+  ['shoveRight', 'Shove right', ['Period'], 11],
   ['pause', 'Pause', ['KeyP'], 9],
   ['replay', 'Instant replay', ['KeyI'], 8],
   ['map', 'Course map', ['KeyM'], null],
@@ -201,16 +204,22 @@ export function normalizeBindings(saved) {
   const base = defaultBindings()
   const keys = { ...base.keys }
   const pad = { ...base.pad }
-  // Actions added since the bindings were saved, such as the shoves (#147).
+  // Actions added since the bindings were saved, such as the shoves (#147), on keys and on the pad.
   const added = new Set()
+  const padAdded = new Set()
   for (const { id } of actions) {
     const list = saved?.keys?.[id]
     if (Array.isArray(list) && list.length >= 1 && list.length <= 2)
       keys[id] = list.filter((c) => typeof c === 'string' && /^[A-Za-z0-9]+$/.test(c) && !reserved.has(c))
     else if (saved?.keys) added.add(id)
-    if (id in pad && Number.isInteger(saved?.pad?.[id]) && saved.pad[id] >= 0 && saved.pad[id] <= 16)
+    if (!(id in pad)) continue
+    if (Number.isInteger(saved?.pad?.[id]) && saved.pad[id] >= 0 && saved.pad[id] <= 16)
       pad[id] = saved.pad[id]
+    else if (saved?.pad) padAdded.add(id)
   }
+  // Likewise a button the player gave another action stays theirs: the new action starts unbound.
+  const pressed = new Set(Object.keys(pad).flatMap((id) => (padAdded.has(id) ? [] : [pad[id]])))
+  for (const id of padAdded) if (pressed.has(pad[id])) delete pad[id]
   // A key the player bound before an action existed stays theirs, and the new action starts
   // without it, unbound if it had no other key.
   const taken = new Set(actions.filter((a) => !added.has(a.id)).flatMap((a) => keys[a.id]))

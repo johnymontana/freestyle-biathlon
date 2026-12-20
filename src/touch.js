@@ -1,4 +1,5 @@
 import { stompWindow } from './freestyle.js'
+import { shoveKeys } from './race.js'
 import { assist, bank, axis, stick, swipe } from './controls.js'
 
 const $ = (id) => document.getElementById(id)
@@ -99,6 +100,31 @@ export function createTouch(keys, options, aim, actions) {
   }
   hold($('boost'), 'boost')
   hold($('hold'), 'steady')
+  // Shoves (#147, rules 2): held like their keys, on the codes race.js's shoveKeys read.
+  for (const [id, code] of [
+    ['shoveLeft', shoveKeys.left],
+    ['shoveRight', shoveKeys.right],
+  ]) {
+    const button = $(id)
+    let finger = null
+    button.onpointerdown = (e) => {
+      e.preventDefault()
+      if (finger != null || !actions.live()) return
+      button.setPointerCapture(e.pointerId)
+      finger = e.pointerId
+      keys.fingers.add(code)
+      button.classList.add('held')
+    }
+    button.onpointerup =
+      button.onlostpointercapture =
+      button.onpointercancel =
+        (e) => {
+          if (finger !== e.pointerId) return
+          finger = null
+          keys.fingers.delete(code)
+          button.classList.remove('held')
+        }
+  }
 
   // Swipes can start on Jump itself or on open snow. A finger held
   // through takeoff must never count as a new attempt at landing.

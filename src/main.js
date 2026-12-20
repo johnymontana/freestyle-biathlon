@@ -1097,6 +1097,8 @@ async function startSki(course, signal) {
       )
     : soloRun(new Race(course, notify))
   eventRules = run.heat?.rules ?? '1'
+  // Touch shove buttons (#147) only where shoves are in the rules.
+  document.querySelector('.grips .shoves').hidden = !run.heat?.ruleset.shoves
   // What a heat capture (#68) names besides the heat: the rivals' policy and difficulty, the event
   // format, the circuit difficulty and the penalties the heat was started with.
   if (run.heat)
