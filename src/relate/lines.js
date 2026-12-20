@@ -2,10 +2,18 @@
 // Each file is its own lazy chunk; Node has no import.meta.glob, so there it finds none.
 const files = import.meta.env ? import.meta.glob('../assets/lines/*.json', { import: 'default' }) : {}
 
-// The format pnpm relate:bake writes. Format 4 adds tow zones (#146); a format 3 file still loads,
-// with none. Files of any other format are ignored with a warning.
-export const LINES_FORMAT = 4
-const OLDER = { 3: (baked) => ({ ...baked, towZones: [] }) }
+// The format pnpm relate:bake writes. Format 5 adds par under rules 2 (#260) and format 4 tow
+// zones (#146); a format 4 or 3 file still loads, without them. Files of any other format are
+// ignored with a warning.
+export const LINES_FORMAT = 5
+const OLDER = {
+  3: (baked) => OLDER[4]({ ...baked, towZones: [] }),
+  4: (baked) => ({ ...baked, rulesPar: {} }),
+}
+
+// A course's par under a rules version (#260): baked from heats under those rules, or the rules 1
+// par where there is none. A Time Challenge always races rules 1 par.
+export const parFor = (lines, rules = '1') => (lines ? (lines.rulesPar?.[rules] ?? lines.par) : null)
 
 // The baked lines for a course, or null when its file is missing or of an unknown format.
 // Tooling only for now: the bake and the tests use it, and no game module imports it yet.

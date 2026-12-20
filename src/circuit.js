@@ -67,10 +67,12 @@ export const difficultyOf = (setting) => SETTING[setting] ?? (setting in DIFFICU
 // pnpm circuit:sim.
 export const PURSUIT_GAPS = 0.5
 
-// The Heat options for a circuit line-up's heat, given its course's baked par (#41, #193).
-export function eventHeat(lineup, par) {
+// The Heat options for a circuit line-up's heat, given its course's baked lines (#41, #193) and
+// the heat's rules, whose par a pursuit plans on (#260).
+export function eventHeat(lineup, lines, rules = '1') {
   return heatOptions(lineup.format, {
-    par,
+    lines,
+    rules,
     previous: lineup.times,
     playerSkill: (DIFFICULTIES[lineup.difficulty] ?? DIFFICULTIES.normal).skill,
     gaps: PURSUIT_GAPS,

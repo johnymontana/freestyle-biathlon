@@ -54,7 +54,7 @@ function race(lineup) {
     cast: lineup.rivals,
     policy: rival,
     lines,
-    heat: eventHeat(lineup, lines.par),
+    heat: eventHeat(lineup, lines),
   })
   heat.player.drive = player(values.player)
   const none = new Set()

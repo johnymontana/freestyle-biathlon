@@ -2,6 +2,7 @@ import { Heat, human, laneSpan, parTimes, pursuitDelays } from '../heat.js'
 import { lineup, cast as castList } from './personas.js'
 import { difficultyCast, directed, director } from './director.js'
 import { SUBSTEP, exitHold } from '../race.js'
+import { parFor } from '../relate/lines.js'
 
 // A Quick Run heat against AI rivals (#53): the rider count from the URL, the field and its
 // lanes, and the fast-forward after the player finishes. No DOM, three or audio. Place, gaps
@@ -84,7 +85,7 @@ export function startHeat(
   const start =
     given ??
     (pacing === 'pursuit' && lines?.par
-      ? { type: 'pursuit', delays: pursuitDelays(parTimes(lines.par, entries)) }
+      ? { type: 'pursuit', delays: pursuitDelays(parTimes(parFor(lines, rules), entries)) }
       : { type: 'mass' })
   return new Heat(course, difficulty ? directed(entries, director({ player: PLAYER })) : entries, {
     seed,

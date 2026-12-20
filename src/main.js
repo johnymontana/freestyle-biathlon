@@ -107,6 +107,7 @@ import {
   TimeChallenge,
   challengeHtml,
   formatFromSearch,
+  challengePar,
   heatOptions,
   recordFor,
   rivalsFor,
@@ -1083,7 +1084,10 @@ async function startSki(course, signal) {
     field || solo ? await Promise.allSettled([loadLines(course), import('./rivals/policy.js')]) : []
   signal.throwIfAborted()
   const ready = lines?.status === 'fulfilled' && lines.value && policy.status === 'fulfilled'
-  const par = ready ? lines.value.par : null
+  // The heat's rules version (ADR 0036), whose par a pursuit plans on (#260).
+  const rules = '1'
+  const baked = ready ? lines.value : null
+  const par = challengePar(baked)
   // A Time Challenge races the player's best on this course, or the par time until there is one.
   if (solo && par) challenge = new TimeChallenge(par, localStorage, course.id)
   if ((field || solo) && !ready)
@@ -1098,10 +1102,10 @@ async function startSki(course, signal) {
     )
   // A Quick Run Race keeps startHeat's own rules.
   const heatSetup = lineup
-    ? eventHeat(lineup, par)
+    ? eventHeat(lineup, baked, rules)
     : format === 'race'
       ? undefined
-      : heatOptions(format, { par })
+      : heatOptions(format, { lines: baked, rules })
   run = ready
     ? heatRun(
         startHeat(course, field, {

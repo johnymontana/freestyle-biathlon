@@ -22,6 +22,7 @@ import {
   splitsGhost,
   TimeChallenge,
   challengeHtml,
+  challengePar,
 } from '../src/formats.js'
 import { PURSUIT_GAPS, eventHeat } from '../src/circuit.js'
 import { results } from '../src/rivals/standings.js'
@@ -30,7 +31,8 @@ import { entriesFromPersonas } from '../scripts/relate/heat-runner.mjs'
 import { grid } from './grid.js'
 
 const course = makeCourse(grid, 'logan-pass')
-const par = JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url))).par
+const loganLines = JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url)))
+const par = loganLines.par
 const persona = (skill) => ({ skill, risk: 0.5, aggression: 0.5, accuracy: 0.8, flair: 0.5 })
 
 // A heat of three riders in a format, each set to an end state: [finish time or null, distance,
@@ -137,12 +139,28 @@ test('a pursuit expects the player at the given skill and scales its gaps', () =
 test('a circuit pursuit starts on half the gaps of the heat the player came through', () => {
   assert.equal(PURSUIT_GAPS, 0.5)
   const lineup = { format: 'pursuit', difficulty: 'normal', times: { player: 50, r1: 60 } }
-  const delays = eventHeat(lineup, par).start([
+  const delays = eventHeat(lineup, loganLines).start([
     { id: 'player' },
     ...entriesFromPersonas([persona(0.5)]),
   ]).delays
   assert.deepEqual(delays, { player: 5, r1: 0 })
-  assert.equal(eventHeat({ ...lineup, format: 'race' }, par).start.type, 'mass')
+  assert.equal(eventHeat({ ...lineup, format: 'race' }, loganLines).start.type, 'mass')
+})
+
+test('a rules 2 pursuit plans on rules 2 par, and a Time Challenge races rules 1 par (#260)', () => {
+  const two = loganLines.rulesPar['2']
+  assert.notDeepEqual(two, par)
+  const entries = [{ id: 'player' }, ...entriesFromPersonas([persona(0.9), persona(0.3)])]
+  const delays = (options) => heatOptions('pursuit', { playerSkill: 0.6, ...options }).start(entries).delays
+  assert.deepEqual(delays({ lines: loganLines, rules: '2' }), delays({ par: two }))
+  assert.deepEqual(delays({ lines: loganLines }), delays({ par }))
+  assert.notDeepEqual(delays({ lines: loganLines, rules: '2' }), delays({ par }))
+  const lineup = { format: 'pursuit', difficulty: 'normal' }
+  assert.deepEqual(eventHeat(lineup, loganLines, '2').start(entries), {
+    type: 'pursuit',
+    delays: heatOptions('pursuit', { par: two, playerSkill: 0.45, gaps: PURSUIT_GAPS }).start(entries).delays,
+  })
+  assert.equal(challengePar(loganLines), par)
 })
 
 test('Sprint: riders start 15 s apart and the fastest own time wins', () => {
