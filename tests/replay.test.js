@@ -403,6 +403,11 @@ test(
     ;(() => (box.run.tape = null))()
     const bytes = withTape - used()
     // The player's frames, wildlife poses included, are most of it; the rivals' columns are packed.
+    // Reported on a pass too, so the headroom shows in CI's log as replay work adds to the tape.
+    console.log(
+      `tape of a 100 s heat with seven rivals: ${(bytes / 2 ** 20).toFixed(3)} MB, ` +
+        `rival columns ${(rivalBytes / 2 ** 20).toFixed(3)} MB, limit 12 MB`,
+    )
     assert.ok(bytes > rivalBytes, 'the measure sees the tape')
     assert.ok(bytes < 12 * 2 ** 20, `${(bytes / 2 ** 20).toFixed(1)} MB`)
     assert.ok(rivalBytes < 2.5 * 2 ** 20, `${(rivalBytes / 2 ** 20).toFixed(1)} MB of rival columns`)
@@ -599,6 +604,20 @@ test('a rival at a range keeps its clocks on the tape, through a seek and a roun
   const read = readTape(writeTape(tape), heat.player.race)
   const back = read.sample(at).rivals[k]
   assert.ok(Math.abs(back.clock - early.clock) < 1e-4 && Math.abs(back.cooldown - early.cooldown) < 1e-4)
+  // A seek that lands between two of the rival's range marks rebuilds the clocks from the
+  // earlier mark and the time alone: the same after seeking away, and after a round trip.
+  const marks = tape.rivals[k].ranges
+  let m = 3
+  while (m + 3 < marks.length && marks[m + 3] - marks[m] < 0.2) m += 3
+  const between = (marks[m] + marks[m + 3]) / 2
+  const there = state(between)
+  if (there.phase === 'range' || there.phase === 'leaving') {
+    assert.ok(Math.abs(there.clock - (marks[m + 1] - (between - marks[m]))) < 0.02, JSON.stringify(there))
+    state(between + 3)
+    state(0)
+    assert.equal(JSON.stringify(state(between)), JSON.stringify(there))
+    assert.equal(JSON.stringify(read.sample(between).rivals[k]), JSON.stringify(there))
+  } else assert.fail(`no range state between marks at ${between}`)
   // Out of a range a rival carries no clocks.
   assert.equal('clock' in state(1), false)
 })
