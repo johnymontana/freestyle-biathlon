@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parkView } from './park.js'
+import { cyclic } from '../src/autopilot.js'
 import { Flight } from '../src/flight-motion.js'
 import { W, H } from '../src/terrain.js'
 
@@ -17,6 +18,7 @@ const flat = {
 function advance(flight, seconds, axes, hz = 60) {
   for (let i = 0; i < seconds * hz; i++) flight.update(1 / hz, axes)
 }
+const DEG = Math.PI / 180
 function near(actual, expected, tolerance = 1e-6) {
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} vs ${expected}`)
 }
@@ -249,11 +251,88 @@ test('under flight rules 2 a loaded Rising Wolf hover holds in ground effect, si
   advance(top, 6, { ...neutral, lift: 1 })
   assert.ok(top.vy < -1 && top.spent, `${top.vy}`)
 
-  const moving = rules2(2561, { y: 2601, vx: 15 })
+  const moving = rules2(2561, { y: 2601, vx: 19 })
   advance(moving, 1, { ...neutral, lift: 1 })
   assert.ok(moving.airspeed > 12 && moving.margin > 0.1 && moving.vy > 2, `${moving.vy}`)
 
   const assisted = rules2(2561, { y: 2601 }, 'rising-wolf', 'assisted')
   advance(assisted, 8, { ...neutral, lift: 0.5 })
   assert.ok(assisted.margin > 0 && assisted.vy > 0)
+})
+
+// Flight rules 2 (#342): the aircraft flies in the air mass.
+const breeze = (wx, gust = 0) => ({
+  sample: (x, y, z, t) => {
+    const w = wx + gust * Math.sin(t * 1.3)
+    return {
+      wx: w,
+      wy: 0,
+      wz: 0,
+      speed: Math.abs(w),
+      from: 1.5 * Math.PI,
+      gustiness: 0,
+      turbulence: 0,
+      density: 0.9,
+    }
+  },
+})
+const windy = (handling, air = breeze(6), pose = {}) =>
+  new Flight(flat, { ...level, ...pose }, { rules: 2, handling, air })
+
+test('under flight rules 2 the aircraft drifts downwind unless the hover hold cancels it', () => {
+  const expert = windy('expert')
+  advance(expert, 12, neutral)
+  assert.ok(expert.groundspeed >= 5.5 && expert.groundspeed <= 6 && expert.vx > 0, `${expert.groundspeed}`)
+  assert.ok(expert.airspeed < 0.5)
+
+  const assisted = windy('assisted')
+  let fastest = 0
+  for (let i = 0; i < 12 * 60; i++) {
+    assisted.update(1 / 60, neutral)
+    fastest = Math.max(fastest, assisted.groundspeed)
+  }
+  assert.ok(fastest < 0.3, `${fastest}`)
+  // The cabin shows the held correction as a lean into the wind (west).
+  const lean = Math.hypot(assisted.leanPitch, assisted.leanBank) / DEG
+  assert.ok(lean > 4 && lean < 7, `${lean}°`)
+
+  // Standard holds half the drift, and only near a pad.
+  const away = windy('standard')
+  advance(away, 12, neutral)
+  near(away.groundspeed, expert.groundspeed, 1e-9)
+  const pad = new Flight(
+    { ...flat, sites: [{ x: level.x, z: level.z }] },
+    { ...level, y: 1020 },
+    { rules: 2, handling: 'standard', air: breeze(6) },
+  )
+  advance(pad, 12, neutral)
+  assert.ok(pad.groundspeed > 2.5 && pad.groundspeed < 3.1, `${pad.groundspeed}`)
+})
+
+test('under flight rules 2 holding a spot on Expert takes a steady 4–7° tilt into the wind', () => {
+  const flight = windy('expert')
+  for (let i = 0; i < 20 * 60; i++)
+    flight.update(1 / 60, { ...neutral, ...cyclic(flight, -flight.vx, -flight.vz) })
+  assert.ok(flight.groundspeed < 0.05, `${flight.groundspeed}`)
+  const tilt = Math.hypot(flight.pitch, flight.bank) / DEG
+  assert.ok(tilt >= 4 && tilt <= 7, `${tilt}°`)
+  // Heading north, a tilt to the west is a left bank.
+  assert.ok(flight.bank < 0 && Math.abs(flight.pitch) < 1e-3)
+})
+
+test('under flight rules 2 a gusty wind gives the same flight at 30, 60 and 120 Hz', () => {
+  const ends = [30, 60, 120].map((hz) => {
+    const flight = windy('expert', breeze(6, 3))
+    advance(flight, 20, { pitch: 0.4, bank: -0.3, yaw: 0.2, lift: 0.3 }, hz)
+    return flight
+  })
+  for (const flight of ends.slice(1))
+    assert.ok(Math.hypot(flight.x - ends[0].x, flight.y - ends[0].y, flight.z - ends[0].z) < 0.5)
+})
+
+test('under flight rules 2 ordinary speed is an airspeed, so a headwind costs ground speed', () => {
+  const flight = windy('expert', breeze(10), { vx: -60 })
+  advance(flight, 20, { ...neutral, bank: -1 })
+  near(flight.airspeed, 70, 0.01)
+  near(flight.groundspeed, 60, 0.01)
 })

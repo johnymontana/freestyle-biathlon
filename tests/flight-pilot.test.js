@@ -41,3 +41,12 @@ test('the landing controller stays finite exactly over the pad while still movin
   for (const key of ['pitch', 'bank', 'yaw', 'lift']) assert.ok(Number.isFinite(controls[key]), key)
   assert.ok(!('firm' in fly({ from: 'pickup-logan-pass', to: 'hidden-lake-overlook' })))
 })
+
+for (const handling of ['assisted', 'standard', 'expert'])
+  test(`the test pilot lands at Rising Wolf at B or better under flight rules 2 on ${handling}`, (t) => {
+    const result = fly({ from: 'pickup-rising-wolf', to: 'drop-rising-wolf', rules: 2, handling })
+    t.diagnostic(JSON.stringify(result))
+    assert.equal(result.event, 'arrival')
+    assert.ok(['S', 'A', 'B'].includes(result.grade), result.grade)
+    assert.equal(result.impacts, 0)
+  })

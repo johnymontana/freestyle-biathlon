@@ -3,11 +3,11 @@
 // for the player, and nothing in src/ imports this.
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { Autopilot } from '../../src/autopilot.js'
+import { Autopilot, cyclic } from '../../src/autopilot.js'
 import { createAir } from '../../src/flight-air.js'
 import { gradeFor } from '../../src/flight-grades.js'
 import { flightGround } from '../../src/flight-ground.js'
-import { Flight, THRUST } from '../../src/flight-motion.js'
+import { Flight } from '../../src/flight-motion.js'
 import { siteById } from '../../src/flight-sites.js'
 import { clamp, unpack } from '../../src/terrain.js'
 import { Touchdown } from '../../src/touchdown.js'
@@ -35,11 +35,7 @@ export function landing(flight, site, wind, state = {}) {
   const cap = Math.min(2, d / 8)
   const vx = d ? (dx / d) * cap : 0,
     vz = d ? (dz / d) * cap : 0
-  const ax = (vx - flight.vx) / 0.8,
-    az = (vz - flight.vz) / 0.8
-  const scale = 1 / (THRUST * Math.max(1, Math.hypot(ax, az) / THRUST))
-  const s = Math.sin(flight.heading),
-    c = Math.cos(flight.heading)
+  const { pitch, bank } = cyclic(flight, (vx - flight.vx) / 0.8, (vz - flight.vz) / 0.8)
   const pad = ground.height(site.x, site.z)
   const height = flight.y - pad
   state.over = d < (state.over ? 8 : 4) && flight.speed < 1
@@ -53,8 +49,8 @@ export function landing(flight, site, wind, state = {}) {
   }
   const nose = wind.speed > 0.5 ? wind.from : site.heading
   return {
-    pitch: (ax * s - az * c) * scale,
-    bank: (ax * c + az * s) * scale,
+    pitch,
+    bank,
     yaw: clamp(turn(flight.heading, nose) * 1.5, -1, 1),
     lift: clamp((climb - flight.vy) / 2, -1, 1),
     commands: [],

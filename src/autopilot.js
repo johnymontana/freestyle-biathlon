@@ -1,4 +1,6 @@
 import { density } from './flight-air.js'
+import { gradeFor } from './flight-grades.js'
+import { handlingScale } from './flight-rules.js'
 import { siteAt } from './flight-sites.js'
 import { BOOST, ORDINARY, THRUST } from './flight-motion.js'
 import { ASSISTED, AVAILABLE, required } from './flight-power.js'
@@ -34,6 +36,23 @@ function stopping(d) {
   const low = ORDINARY ** 2 / (2 * SLOW)
   if (d <= low) return Math.sqrt(2 * SLOW * d)
   return Math.sqrt(ORDINARY ** 2 + 2 * SHED * (d - low))
+}
+
+// The cyclic for a world acceleration. Rules 2 also flies against the drag through the air,
+// so the autopilot steers by track and holds its hover point in wind (#342).
+export function cyclic(flight, ax, az) {
+  let thrust = THRUST
+  if (flight.rules === 2 && !flight.cruising) {
+    const drag = flight.drag()
+    ax -= drag.x
+    az -= drag.z
+    thrust += Math.hypot(drag.x, drag.z)
+  }
+  const tilt = Math.hypot(ax, az) / thrust
+  const scale = 1 / (thrust * Math.max(1, tilt))
+  const s = Math.sin(flight.heading),
+    c = Math.cos(flight.heading)
+  return { pitch: (ax * s - az * c) * scale, bank: (ax * c + az * s) * scale }
 }
 
 // Fly the planned valley route through the pilot's own inputs, at cruise where
@@ -87,14 +106,18 @@ export class Autopilot {
     return { controls, notice }
   }
 
-  // Rules 2: where the hover at the hand-back point has too little power to spare, hand back
-  // in slow flight short of it instead. Reads Handling live.
+  // Rules 2: where the hover at the hand-back point has too little power to spare in the
+  // site's steady wind, hand back in slow flight short of it instead. Reads Handling live.
   get moving() {
     const { flight, route } = this
     if (flight.rules !== 2 || !route) return false
     const { hover } = route
     const height = hover.y - flight.ground.height(hover.x, hover.z)
-    const need = required({ height, density: density(hover.y), load: flight.load })
+    // The site's mean wind, its lull, gives the hover its airspeed.
+    const friction = clamp(0.4 + (0.6 * height) / 30, 0.4, 1)
+    const wind = flight.air ? gradeFor(this.site.id).wind.mean * (handlingScale[flight.handling] ?? 1) : 0
+    const airspeed = wind * friction
+    const need = required({ airspeed, height, density: density(hover.y), load: flight.load })
     return AVAILABLE + (flight.handling === 'assisted' ? ASSISTED : 0) - need < SLIM
   }
 
@@ -223,12 +246,7 @@ export class Autopilot {
         az -= less * fz
       }
     }
-    const tilt = Math.hypot(ax, az) / THRUST
-    const scale = 1 / (THRUST * Math.max(1, tilt))
-    const s = Math.sin(flight.heading),
-      c = Math.cos(flight.heading)
-    controls.pitch = (ax * s - az * c) * scale
-    controls.bank = (ax * c + az * s) * scale
+    Object.assign(controls, cyclic(flight, ax, az))
 
     // Face the travel, then the pad on the final.
     const facing = toHover < 400 || target < 10 ? hover.heading : Math.atan2(dx, -dz)

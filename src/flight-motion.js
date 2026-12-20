@@ -22,6 +22,8 @@ const BRAKE = 6
 const MARGIN = 12
 // Seconds for the climb to sink to what the power margin allows (rules 2).
 const SETTLE = 1
+// Rules 2 drag per m/s through the air, up to 60% of thrust (#342).
+const AIR_DRAG = 0.35
 const STILL = { wx: 0, wy: 0, wz: 0, speed: 0, from: 0, gustiness: 0, turbulence: 0 }
 
 function fastRamp(speed) {
@@ -71,7 +73,8 @@ export class Flight {
     this.handling = handling
     this.air = air
     this.objective = null
-    this.clock = this.topping = this.required = this.margin = this.airspeed = 0
+    this.clock = this.topping = this.required = this.margin = this.airspeed = this.updraft = 0
+    this.leanPitch = this.leanBank = 0
     this.spent = false
     this.wind = null
     this.restore(pose)
@@ -98,6 +101,9 @@ export class Flight {
     const { x, y, z, vx, vy, vz, heading, pitch, bank, yawRate, rotor, rotorAngle } = this
     return { x, y, z, vx, vy, vz, heading, pitch, bank, yawRate, rotor, rotorAngle }
   }
+  get groundspeed() {
+    return this.speed
+  }
   get speed() {
     return Math.hypot(this.vx, this.vz)
   }
@@ -115,7 +121,9 @@ export class Flight {
       this.loaded = { objective: this.objective, load: loadFor(legGrade(this.objective).guests) }
     return this.loaded.load
   }
+  // Rules 2 counts airspeed, with room for the wind to change between steps.
   get slowing() {
+    if (this.rules === 2) return !this.cruising && this.airspeed > ORDINARY + 0.5
     return !this.cruising && this.speed > ORDINARY + 1e-6
   }
 
@@ -169,28 +177,87 @@ export class Flight {
     // Extra thrust is along travel only. On exit bleed off excess speed
     // without snapping sideways motion to the nose or braking to a hover.
     const boost = this.cruising ? (BOOST - THRUST) * Math.max(0, ax * fx + az * fz) : 0
-    const drag = Math.min(THRUST, speed * 0.125) * (1 - Math.min(1, tilt))
-    const vx = this.vx + (THRUST * ax + (boost - drag) * fx) * dt
-    const vz = this.vz + (THRUST * az + (boost - drag) * fz) * dt
-    const cap = this.cruising ? FAST : Math.max(ORDINARY, speed - BOOST * dt)
-    const scale = cap / Math.max(cap, Math.hypot(vx, vz))
-    const nextX = outward(this.x, vx * scale, W),
-      nextZ = outward(this.z, vz * scale, H)
-    let nextY = clamp(this.vy * Math.exp(-0.09 * (1 - Math.abs(lift)) * dt) + lift * 8 * dt, -30, 40)
-    // The power margin caps the climb and sinks the aircraft when negative. Cruise is transit.
-    if (this.rules === 2 && !this.cruising) {
-      const ceiling = clamp(60 * this.margin, -6, 40)
-      nextY = Math.min(
-        nextY,
-        this.vy > ceiling ? ceiling + (this.vy - ceiling) * Math.exp(-dt / SETTLE) : ceiling,
-      )
+    let vx, vz, nextY
+    if (this.rules === 2) {
+      // Drag acts through the air, less any wind the hover hold cancels. Ordinary speed is an
+      // airspeed, so a headwind costs ground speed.
+      const [dx, dz] = this.#hold(pitch, bank, s, c, response)
+      const { wx, wz } = this.wind
+      const rx = this.vx - dx,
+        rz = this.vz - dz
+      const rel = Math.hypot(rx, rz)
+      const drag = rel && (Math.min(THRUST * 0.6, rel * AIR_DRAG) * (1 - Math.min(1, tilt))) / rel
+      vx = this.vx + (THRUST * ax + boost * fx - drag * rx) * dt
+      vz = this.vz + (THRUST * az + boost * fz - drag * rz) * dt
+      const cap = this.cruising ? FAST : Math.max(ORDINARY, this.airspeed - BOOST * dt)
+      const scale = cap / Math.max(cap, Math.hypot(vx - wx, vz - wz))
+      vx = wx + (vx - wx) * scale
+      vz = wz + (vz - wz) * scale
+      // Vertical air carries the aircraft. The power margin caps the climb through it and
+      // sinks the aircraft when negative. Cruise is transit.
+      const wy = this.updraft
+      const climb = this.vy - wy
+      let next = clamp(climb * Math.exp(-0.09 * (1 - Math.abs(lift)) * dt) + lift * 8 * dt, -30, 40)
+      if (!this.cruising) {
+        const ceiling = clamp(60 * this.margin, -6, 40)
+        next = Math.min(
+          next,
+          climb > ceiling ? ceiling + (climb - ceiling) * Math.exp(-dt / SETTLE) : ceiling,
+        )
+      }
+      nextY = next + wy
+    } else {
+      const drag = Math.min(THRUST, speed * 0.125) * (1 - Math.min(1, tilt))
+      vx = this.vx + (THRUST * ax + (boost - drag) * fx) * dt
+      vz = this.vz + (THRUST * az + (boost - drag) * fz) * dt
+      const cap = this.cruising ? FAST : Math.max(ORDINARY, speed - BOOST * dt)
+      const scale = cap / Math.max(cap, Math.hypot(vx, vz))
+      vx *= scale
+      vz *= scale
+      nextY = clamp(this.vy * Math.exp(-0.09 * (1 - Math.abs(lift)) * dt) + lift * 8 * dt, -30, 40)
     }
+    const nextX = outward(this.x, vx, W),
+      nextZ = outward(this.z, vz, H)
     this.x = clamp(this.x + ((this.vx + nextX) * dt) / 2, MARGIN, W - MARGIN)
     this.z = clamp(this.z + ((this.vz + nextZ) * dt) / 2, MARGIN, H - MARGIN)
     this.y += ((this.vy + nextY) * dt) / 2
     this.vx = nextX
     this.vy = nextY
     this.vz = nextZ
+  }
+
+  // Rules 2 hover hold (#342): with the cyclic centred below 5 m/s, Assisted cancels up to
+  // 8 m/s of the wind's drift and Standard half of it near a pad. The cabin leans into the
+  // wind by the tilt that would hold what is cancelled. Returns the wind left to drift in.
+  #hold(pitch, bank, s, c, response) {
+    const { wx, wz } = this.wind
+    const wind = Math.hypot(wx, wz)
+    let held = 0
+    if (wind && !pitch && !bank && this.speed < 5 && this.height > 0.1) {
+      if (this.handling === 'assisted') held = Math.min(wind, 8) / wind
+      else if (this.handling === 'standard' && this.height < 30) {
+        for (const site of this.ground.sites)
+          if ((site.x - this.x) ** 2 + (site.z - this.z) ** 2 < 60 * 60) held = 0.5
+      }
+    }
+    const pull = Math.min(THRUST * 0.6, AIR_DRAG * wind * held)
+    const k = wind && pull / (THRUST + pull) / wind
+    // Thrust upwind, in body axes.
+    const ax = -wx * k,
+      az = -wz * k
+    this.leanPitch = mix(this.leanPitch, -(ax * s - az * c) * TILT, response)
+    this.leanBank = mix(this.leanBank, (ax * c + az * s) * TILT, response)
+    return [wx * (1 - held), wz * (1 - held)]
+  }
+
+  // Rules 2: the drag at level attitude, toward the air's motion. Autopilots fly against it.
+  drag(vx = this.vx, vz = this.vz) {
+    const { wx, wz } = this.wind ?? STILL
+    const rx = vx - wx,
+      rz = vz - wz
+    const rel = Math.hypot(rx, rz)
+    const k = rel && Math.min(THRUST * 0.6, rel * AIR_DRAG) / rel
+    return { x: -k * rx, z: -k * rz }
   }
 
   // Rules 2: sample the air once per step and set the power from it (#341). Parasite power
@@ -202,6 +269,8 @@ export class Flight {
     this.wind = air ?? { ...STILL, density: density(y) }
     this.airspeed = Math.hypot(this.vx - this.wind.wx, this.vz - this.wind.wz)
     const height = this.height
+    // Vertical air cannot flow into the ground.
+    this.updraft = this.wind.wy * clamp(height / 10, 0, 1)
     let soft = 1
     if (height < groundEffectHeight) {
       const speed = this.speed

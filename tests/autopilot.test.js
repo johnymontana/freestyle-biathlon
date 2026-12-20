@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Autopilot } from '../src/autopilot.js'
+import { createAir } from '../src/flight-air.js'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
 import { dropFor, siteById } from '../src/flight-sites.js'
@@ -202,4 +203,26 @@ test('under flight rules 2 the autopilot hands back short of Rising Wolf in slow
   assert.equal(pilot.state, 'off')
   assert.equal(pilot.notice, null)
   assertHover(easy.flight, pilot.route.hover)
+})
+
+test('under flight rules 2 the autopilot reaches and holds the Rising Wolf hover in its wind', (t) => {
+  const wolf = dropFor('rising-wolf')
+  const { x, z, heading } = siteById('pickup-rising-wolf')
+  const air = createAir(ground)
+  const flight = new Flight(ground, { x, z, y: ground.height(x, z), heading }, { rules: 2, air })
+  flight.objective = 'rising-wolf'
+  const contact = new Touchdown(flight)
+  const autopilot = new Autopilot(flight)
+  autopilot.engage(wolf)
+  assert.equal(autopilot.moving, false)
+  const { hover } = autopilot.route
+  let wind = Infinity
+  fly(contact, autopilot, 240, () => {
+    if (Math.hypot(hover.x - flight.x, hover.z - flight.z) < 50) wind = Math.min(wind, flight.wind.speed)
+    return !autopilot.isActive
+  })
+  t.diagnostic(`lightest wind near the hover ${wind.toFixed(1)} m/s`)
+  assert.equal(autopilot.state, 'off')
+  assert.ok(wind > 11.5, `${wind} m/s`)
+  assertHover(flight, hover)
 })
