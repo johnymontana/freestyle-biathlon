@@ -44,6 +44,8 @@ export const targetX = (i) => (i - 2) * 1.72
 // range exit per target standing (#149). racingLine: the groomed line and the shorter inside of a
 // bend (#150). branches: fork branch types (#151). shoves: a rider may shoulder a neighbour
 // (#147). Heat: shotEvents (#149), contact and sharedCrystals (#145), slipstream (#146).
+// range: 1 is today's range; 2 is the graded biathlon range of ADR 0048 (#306), which version
+// 1b (a run alone) and version 3 (a heat) turn on. Versions 1 and 2 never change it.
 const baseRules = {
   falls: false,
   overrun: false,
@@ -57,23 +59,28 @@ const baseRules = {
   sharedCrystals: false,
   shoves: false,
   slipstream: false,
+  range: 1,
+}
+const race1 = {
+  falls: true,
+  overrun: true,
+  lanes: true,
+  ammo: 5,
+  penalties: true,
+  racingLine: true,
+  branches: true,
+  shotEvents: true,
+  contact: true,
+  sharedCrystals: true,
+  shoves: true,
+  slipstream: true,
+  range: 1,
 }
 export const RULESETS = Object.freeze({
   1: Object.freeze(baseRules),
-  2: Object.freeze({
-    falls: true,
-    overrun: true,
-    lanes: true,
-    ammo: 5,
-    penalties: true,
-    racingLine: true,
-    branches: true,
-    shotEvents: true,
-    contact: true,
-    sharedCrystals: true,
-    shoves: true,
-    slipstream: true,
-  }),
+  '1b': Object.freeze({ ...baseRules, range: 2 }),
+  2: Object.freeze(race1),
+  3: Object.freeze({ ...race1, range: 2 }),
 })
 export const RULES = Object.keys(RULESETS)
 export function rulesetOf(rules) {

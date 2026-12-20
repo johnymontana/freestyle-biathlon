@@ -15,6 +15,7 @@ import {
   heatSeed,
   rivalCount,
   rulesFor,
+  soloRules,
   rivals,
   startHeat,
 } from '../src/rivals/field.js'
@@ -254,4 +255,16 @@ test('a heat with rivals races rules 2, ?rules=1 keeps it on rules 1, and a run 
   assert.equal(rulesFor('?rules=3', 5), '2')
   assert.equal(rulesFor('?rules=2', 0), '1')
   assert.equal(rulesFor('', 0), '1')
+})
+
+test('?range=2 tries the graded range: 1b alone, 3 in a heat (ADR 0048)', () => {
+  assert.equal(rulesFor('?range=2', 0), '1b')
+  assert.equal(rulesFor('?range=2', 3), '3')
+  assert.equal(rulesFor('?run=13&range=2&rivals=7', 7), '3')
+  assert.equal(rulesFor('?range=2&rules=1', 3), '1b')
+  // Any other value races as before.
+  assert.equal(rulesFor('?range=1', 3), '2')
+  assert.equal(rulesFor('?range=3', 0), '1')
+  // A heat that cannot load its rivals races alone, keeping its range.
+  assert.deepEqual(['1', '2', '1b', '3'].map(soloRules), ['1', '1', '1b', '1b'])
 })

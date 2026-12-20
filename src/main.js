@@ -96,7 +96,16 @@ import { enabled as relateOn, loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { careerSlot } from './relate/career-slot.js'
 import { loadLines } from './relate/lines.js'
-import { PLAYER, heatRules, heatSeed, holdLeft, rivalCount, rulesFor, startHeat } from './rivals/field.js'
+import {
+  PLAYER,
+  heatRules,
+  heatSeed,
+  holdLeft,
+  rivalCount,
+  rulesFor,
+  soloRules,
+  startHeat,
+} from './rivals/field.js'
 import { fromSetting } from './rivals/director.js'
 import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
@@ -1148,8 +1157,8 @@ async function startSki(course, signal) {
           heat: heatSetup,
         }),
       )
-    : soloRun(new Race(course, notify))
-  eventRules = run.heat?.rules ?? '1'
+    : soloRun(new Race(course, notify, Math.random, { rules: soloRules(rules) }))
+  eventRules = run.heat?.rules ?? run.race.rules
   // Touch shove buttons (#147) only where shoves are in the rules.
   document.querySelector('.grips .shoves').hidden = !run.heat?.ruleset.shoves
   // What a heat capture (#68) names besides the heat: the rivals' policy and difficulty, the event

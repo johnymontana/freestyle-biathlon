@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
-import { RULESETS, wipeout } from '../src/race.js'
+import { RULESETS, rulesetOf, wipeout } from '../src/race.js'
 import { corridor, isGroomed, branch, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
@@ -327,6 +327,18 @@ test('rules 1 races keep the rules 2 state neutral and reject unknown rules', ()
   assert.equal(race.knockdown(), false)
   assert.throws(() => new Race(logan, () => {}, randomFrom(7), { rules: '9' }), /unknown race rules/)
   assert.throws(() => new Race(logan, () => {}, randomFrom(7), { rules: 2 }), /unknown race rules/)
+})
+
+test("the range flag: versions 1 and 2 keep today's range, 1b and 3 add the graded one (ADR 0048)", () => {
+  assert.equal(rulesetOf('1').range, 1)
+  assert.equal(rulesetOf('2').range, 1)
+  assert.equal(rulesetOf('3').range, 2)
+  assert.equal(rulesetOf('1b').range, 2)
+  // 1b is version 1 and 3 is version 2, each with the graded range.
+  assert.deepEqual({ ...rulesetOf('1b'), range: 1 }, { ...rulesetOf('1') })
+  assert.deepEqual({ ...rulesetOf('3'), range: 1 }, { ...rulesetOf('2') })
+  for (const rules of ['4', '2b', '', undefined, 3])
+    assert.throws(() => rulesetOf(rules), /unknown race rules/)
 })
 
 test('a knockdown follows the recovery timeline, ignores steering and costs boost', () => {
