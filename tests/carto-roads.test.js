@@ -15,7 +15,8 @@ import {
   trustedParts,
 } from '../src/carto/layers/divide.js'
 import { KINDS, facilities, facilitySymbol, shownFacilities } from '../src/carto/layers/facilities.js'
-import { legend, roadNames, roadWidth, roads } from '../src/carto/layers/roads.js'
+import { roadNames, roadWidth, roads } from '../src/carto/layers/roads.js'
+import { ENTRY } from '../src/carto/legend.js'
 import { gazetteerNames } from '../src/carto/names.js'
 import * as style from '../src/carto/style.js'
 import { bounds, vectorsAt } from '../src/carto/vectors.js'
@@ -95,11 +96,9 @@ test('the winter-closed stretch of Going-to-the-Sun Road has a broken, paler cas
   assert.ok(drawn.some((s) => s.colour === style.roads.closed.fill && s.dash.length === 0))
   // Open roads keep a solid casing.
   assert.ok(drawn.some((s) => s.colour === style.roads.casing && s.dash.length === 0))
-  assert.ok(legend.some((l) => l.winter === 'closed' && l.label === 'Closed by snow in winter'))
-  assert.deepEqual(
-    legend.map((l) => l.class),
-    ['highway', 'main', 'minor', 'main'],
-  )
+  // The map key (#286) names the closed stretch after the road classes.
+  assert.equal(ENTRY.get('road-closed').label, 'Closed by snow in winter')
+  assert.deepEqual(roads.keys, ['road-highway', 'road-main', 'road-minor', 'road-closed'])
 })
 
 test('lines off the view are culled chunk by chunk', () => {

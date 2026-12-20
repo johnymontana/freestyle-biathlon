@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { landscape } from './mountains.js'
+import { symbol } from './carto/symbols.js'
 import { clamp } from './terrain.js'
 import { pixelRatio } from './graphics.js'
 
@@ -125,7 +126,8 @@ export class Survey {
     for (const g of line.glades) stroke(g.enter, g.exit, g)
     stroke(0, line.length)
     const occupied = []
-    function mark(point, text, color, small = false) {
+    // id names a map symbol (src/carto/symbols.js) to draw at the point instead of a dot (#286).
+    function mark(point, text, color, small = false, id = null) {
       const [x, y, depth] = point
       if (depth > 1 || depth < 0 || x < 0 || y < 0 || x > w || y > h) return
       if (
@@ -138,12 +140,15 @@ export class Survey {
       )
         return
       c.fillStyle = '#031830dc'
-      c.strokeStyle = color
-      c.lineWidth = 2.5
-      c.beginPath()
-      c.arc(x, y, small ? 3 : 5, 0, Math.PI * 2)
-      c.fill()
-      c.stroke()
+      if (id) symbol(c, id, x, y)
+      else {
+        c.strokeStyle = color
+        c.lineWidth = 2.5
+        c.beginPath()
+        c.arc(x, y, small ? 3 : 5, 0, Math.PI * 2)
+        c.fill()
+        c.stroke()
+      }
       c.font = small ? '700 12px Barlow' : '700 14px Barlow Condensed'
       const width = c.measureText(text).width + 14
       const left = clamp(x - width / 2, 5, w - width - 5)
@@ -156,9 +161,9 @@ export class Survey {
       c.fillText(text, left + width / 2, ty + 16)
       occupied.push([x, y])
     }
-    mark(track(0), 'START  ' + line.start + ' M', '#e1ff28')
-    mark(track(line.length), 'FINISH  ' + line.finish + ' M', '#e1ff28')
-    line.ranges.forEach((s, i) => mark(track(s), 'R' + (i + 1), '#ffab64'))
+    mark(track(0), 'START  ' + line.start + ' M', '#e1ff28', false, 'start')
+    mark(track(line.length), 'FINISH  ' + line.finish + ' M', '#e1ff28', false, 'finish')
+    line.ranges.forEach((s, i) => mark(track(s), 'R' + (i + 1), '#ffab64', false, 'range'))
     const focus = this.cursor ?? this.distance
     if (focus != null) mark(track(focus), Math.round(line.at(focus).alt) + ' M', '#60edff')
     for (const p of this.places) {
@@ -179,7 +184,8 @@ export class Survey {
           break
         }
       }
-      if (!hidden) mark(v, p.name, p.type === 'water' ? '#94f0ff' : '#fff', true)
+      if (!hidden)
+        mark(v, p.name, p.type === 'water' ? '#94f0ff' : '#fff', true, p.type === 'peak' ? 'peak' : null)
     }
   }
 }

@@ -34,6 +34,12 @@ These images support the cartography review of December 2026. The review, the cr
   - [divide-two-medicine.jpg](divide-two-medicine.jpg): Rising Wolf at the district band, with the Divide lettered, US 89 and US 2 and the Two Medicine road.
   - [roads-phone.jpg](roads-phone.jpg): the course map on a 390 px phone.
 
+- `legend-*.jpg` show the symbol family and the map key of #286, captured with `pnpm dev` in headless Chromium on 20 December 2026.
+  - [legend-logan-valley.jpg](legend-logan-valley.jpg): Logan Pass at the valley band with the key open: start, finish and range symbols on the race line, summits, the pass and a waterfall, and the key listing only what this band draws, contours every 50 m with index lines every 250 m.
+  - [legend-park.jpg](legend-park.jpg): the park band with the key's borders, roads and course entries, the pins kept clear of the key.
+  - [legend-flight-chart.jpg](legend-flight-chart.jpg): the flight chart with the helicopter base (H), drop pads (centre dot), pickup pads (tick), the destination's double ring and the flight entries in the key.
+  - [legend-phone.jpg](legend-phone.jpg) and [legend-landscape.jpg](legend-landscape.jpg): Rising Wolf on a 390 px phone and an 800 by 390 landscape phone, the key opened by touch beside the two rows of tools.
+
 [style.md](style.md) is the map style guide: palette, type classes, scale bands and layer order.
 
 The game does not load anything in this folder.

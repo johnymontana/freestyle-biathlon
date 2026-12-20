@@ -7,6 +7,7 @@ export const LENGTHS = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 2000
 // A bar at least 50 px long, above the readout or the flight panel.
 export const scaleBar = {
   name: 'scale bar',
+  keys: [],
   draw(c, { k, h }, { air }) {
     const m = LENGTHS.find((n) => n * k >= 50) ?? 50000
     c.beginPath()
@@ -23,6 +24,7 @@ export const scaleBar = {
 
 export const north = {
   name: 'north',
+  keys: [],
   draw(c) {
     label(c, 'N', 10, 15, sheet.ink, 13, sheet.halo)
   },

@@ -9,6 +9,8 @@ import { divides as style, weights } from '../style.js'
 import { project } from '../../terrain.js'
 import { font } from '../text.js'
 import { bounds, tolerance, trace, vectorsAt } from '../vectors.js'
+import { mark } from '../keys.js'
+import { symbol } from '../symbols.js'
 
 // The derived Hudson Bay Divide strays up to 3.3 km from the USGS line on the flat
 // prairie north of 48.86° N (docs/assets.md). It is drawn only south of that, from
@@ -39,7 +41,9 @@ export const lineWidth = (cls, band) => weights[band].boundary * style[cls].scal
 export const divide = {
   name: 'divide',
   when: (view, state) => !!state.park,
-  draw(c, view, { park }) {
+  keys: ['divide-continental', 'divide-hudson', 'triple-divide'],
+  draw(c, view, state) {
+    const { park } = state
     const { xy, band } = view
     const box = bounds(view)
     c.save()
@@ -50,6 +54,7 @@ export const divide = {
       for (const f of dividesFor(park, view))
         if (f.class === cls) for (const p of f.chunks) any = trace(c, xy, p, box) || any
       if (!any) continue
+      mark(state, 'divide-' + cls)
       const width = lineWidth(cls, band)
       c.setLineDash([])
       c.strokeStyle = style.halo
@@ -68,14 +73,8 @@ export const divide = {
       if (peak) {
         const [a, b] = xy(peak.x, peak.z)
         if (view.inside(a, b)) {
-          c.beginPath()
-          c.arc(a, b, style.triple.radius, 0, 2 * Math.PI)
-          c.strokeStyle = style.halo
-          c.lineWidth = 3.2
-          c.stroke()
-          c.strokeStyle = style.triple.colour
-          c.lineWidth = 1.3
-          c.stroke()
+          symbol(c, 'triple-divide', a, b, (style.triple.radius * 16) / 7.4)
+          mark(state, 'triple-divide')
         }
       }
     }
@@ -131,7 +130,7 @@ export function drainage(park, x, z) {
 }
 
 // A small arrow from the peak toward a sea, `r0` to `r1` px out.
-function seaArrow(c, a, b, angle, r0, r1) {
+export function seaArrow(c, a, b, angle, r0, r1) {
   const u = Math.cos(angle),
     v = Math.sin(angle)
   c.beginPath()

@@ -10,7 +10,9 @@
 // Features are prepared once per pack and band (vectors.js), culled to the
 // view by their boxes and drawn in metres under a world transform.
 import { BAND_RANK } from '../names.js'
-import { falls as fallStyle, lakes as lakeStyle, streams as streamStyle } from '../style.js'
+import { mark } from '../keys.js'
+import { lakes as lakeStyle, streams as streamStyle } from '../style.js'
+import { symbol } from '../symbols.js'
 import { smooth } from '../text.js'
 import { addRings, inBox, inRings, overlaps, prepared, toWorld, viewBox } from '../vectors.js'
 
@@ -41,24 +43,17 @@ const streamsFor = (park, band) => {
 const lakesFor = (park, band) =>
   prepared(park, 'lakes', band, (f, b) => ({ name: f.name, rings: f.rings[b] }))
 
-// The waterfall symbol: a short lip with three falling strokes below it.
-export function fallSymbol(c, x, y, size = fallStyle.size) {
-  c.beginPath()
-  c.moveTo(x - size, y - size * 0.6)
-  c.lineTo(x + size, y - size * 0.6)
-  for (const dx of [-0.6, 0, 0.6]) {
-    c.moveTo(x + dx * size, y - size * 0.6)
-    c.lineTo(x + dx * size, y + size * (dx ? 0.6 : 0.9))
-  }
-  c.strokeStyle = fallStyle.colour
-  c.lineWidth = fallStyle.width
-  c.stroke()
+// The waterfall symbol (symbols.js): a lip with three falling strokes.
+export function fallSymbol(c, x, y, size) {
+  symbol(c, 'fall', x, y, size)
 }
 
 export const water = {
   name: 'water',
   when: (view, state) => !!state.park,
-  draw(c, view, { park }) {
+  keys: ['stream', 'lake', 'fall'],
+  draw(c, view, state) {
+    const { park } = state
     const { band, k } = view
     const box = viewBox(view, 8)
     c.save()
@@ -78,10 +73,12 @@ export const water = {
       if (!any) continue
       c.lineWidth = streamStyle.byOrder[order - 1] * scale
       c.stroke()
+      mark(state, 'stream')
     }
     // Lakes over the streams that run into them.
     const shown = lakesFor(park, band).filter((l) => overlaps(l.box, box))
     if (shown.length) {
+      mark(state, 'lake')
       const w = lakeStyle.widths[band]
       c.beginPath()
       for (const l of shown) addRings(c, l.rings)
@@ -111,7 +108,10 @@ export const water = {
     for (const g of fallsIn(park))
       if (g.rank <= rank) {
         const [u, v] = view.xy(g.x, g.z)
-        if (u > -10 && v > -10 && u < view.w + 10 && v < view.h + 10) fallSymbol(c, u, v)
+        if (u > -10 && v > -10 && u < view.w + 10 && v < view.h + 10) {
+          fallSymbol(c, u, v)
+          mark(state, 'fall')
+        }
       }
   },
 }

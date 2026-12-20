@@ -12,6 +12,7 @@
 // the top uphill, set in ladders up the fall line, with the line broken
 // under the number. The overlay and the label list bake with the relief tile;
 // the layer below only draws them.
+import { mark } from '../keys.js'
 import { contour, contours as style, rgb, weights } from '../style.js'
 import { font } from '../text.js'
 import { hash, smoothstep, stamp } from '../ink.js'
@@ -336,7 +337,14 @@ function ladders(heights, n, p, m, x0, z0, size, lines, { water, rock, ice }) {
 export const contours = {
   name: 'contours',
   bands: Object.keys(style.bands).filter((b) => style.bands[b]),
+  keys: ['contour', 'contour-index', 'contour-helper'],
   draw(c, view, state) {
+    const lines = style.bands[view.band]
+    if (state.relief) {
+      if (lines.minor) mark(state, 'contour')
+      if (lines.index) mark(state, 'contour-index')
+      if (lines.helper) mark(state, 'contour-helper')
+    }
     const labels = state.relief?.overlay?.(c, view)
     if (!labels?.length || state.contourLabels === false) return
     const { label } = style

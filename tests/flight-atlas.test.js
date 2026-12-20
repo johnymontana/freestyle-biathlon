@@ -6,6 +6,9 @@ import { lines, makeCourse } from '../src/geo.js'
 import { Flight } from '../src/flight-motion.js'
 import { dropFor, RING_RADIUS, siteById } from '../src/flight-sites.js'
 import { grid } from './grid.js'
+import { game, marks } from '../src/carto/style.js'
+
+const near = (a, b) => Math.abs(a - b) < 1e-6
 
 const trails = parkView
 const courses = lines.map(({ id }) => makeCourse(grid, id))
@@ -112,7 +115,7 @@ test('compass uses the physical site in horizontal metres after any detour', () 
 })
 
 test('thirteen course numbers lead to twelve true rings and one shared active double ring', (t) => {
-  const { atlas, flight, xy, circles, segments, labels, $ } = mount(t)
+  const { atlas, flight, xy, circles, segments, labels, strokes, $ } = mount(t)
   atlas.openFlight({ flight, target, completed: new Map([['hidden-lake', { points: 90, grade: 'A' }]]) })
   assert.equal(atlas.pins.length, 13)
   for (const { line, x, y } of atlas.pins) {
@@ -123,14 +126,23 @@ test('thirteen course numbers lead to twelve true rings and one shared active do
     assert.notDeepEqual([a, b], [x, y])
     assert.ok(segments.some(([u, v, s, t]) => u === a && v === b && s === x && t === y))
     assert.ok(labels.includes(String(line.run).padStart(2, '0')))
-    assert.equal(circles.filter(([u, v, r]) => u === a && v === b && r === 6).length, 1)
+    // One ring per pad (#286): r 6 on a drop pad, r 10 on the destination.
+    const ring = site === dropFor(target) ? 10 : 6
+    assert.equal(circles.filter(([u, v, r]) => u === a && v === b && near(r, ring)).length, 1)
   }
-  assert.equal(circles.filter(([, , r]) => r === 6).length, 12)
+  const drops = new Set(courses.map((l) => dropFor(l.id)))
+  const at = (site, ring) =>
+    circles.filter(([u, v, r]) => near(r, ring) && near(u, xy(site)[0]) && near(v, xy(site)[1]))
+  // Twelve drop pads: eleven plain rings and the shared destination.
+  assert.equal(drops.size, 12)
+  assert.equal([...drops].filter((site) => at(site, 6).length === 1).length, 11)
   assert.deepEqual(
-    circles.filter(([, , r]) => r === 10),
-    [[...xy(dropFor(target)), 10]],
+    circles.filter(([, , r]) => near(r, 10)).map(([u, v]) => [u, v]),
+    [xy(dropFor(target))],
   )
-  assert.ok(labels.includes('✓'))
+  // The completed run's tick is a drawn acid path, not a glyph.
+  assert.ok(!labels.includes('✓'))
+  assert.ok(strokes.some((s) => s.color === game.acid && s.width === marks.gameStroke && s.path.length === 2))
   assert.match($('lineList').children[1].innerHTML, /02✓/)
   assert.match($('bearing').textContent, /m · Bearing/)
   assert.equal($('mapHeading').textContent, 'Nose 0°')

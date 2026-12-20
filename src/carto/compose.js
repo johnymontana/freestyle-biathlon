@@ -2,10 +2,11 @@
 // compose() sets up the canvas transform, gives the view its band and draws
 // every layer that shows in it. Callers own the canvas and the state.
 //
-// A layer is { name, draw(ctx, view, state), bands?, when?(view, state) }.
+// A layer is { name, keys, draw(ctx, view, state), bands?, when?(view, state) }.
 // `bands` lists the scale bands it shows in (all when missing); `when` adds a
 // condition on the state. compose() returns state.out, where layers leave
-// results for the caller, such as the pins layer's hit targets.
+// results for the caller, such as the pins layer's hit targets, and in
+// out.keys the map key entries they drew (keys.js, legend.js).
 import { aircraft, planned } from './layers/aircraft.js'
 import { mask, outline } from './layers/boundary.js'
 import { borders } from './layers/borders.js'
@@ -102,7 +103,7 @@ export function visible(layer, view, state) {
 // holds steady near a limit.
 export function compose(c, view, state, { layers, options }) {
   c.setTransform(view.pixelWidth / view.w, 0, 0, view.pixelHeight / view.h, 0, 0)
-  const s = { ...options, ...state, out: {} }
+  const s = { ...options, ...state, out: { keys: new Set() } }
   if (s.track) view.band = s.track(view.metresPerPixel)
   for (const layer of layers) if (visible(layer, view, s)) layer.draw(c, view, s)
   return s.out

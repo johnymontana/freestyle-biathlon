@@ -188,7 +188,6 @@ export const legacy = Object.freeze({
   trunkEdge: '#13333d',
   track: '#65efff',
   heading: '#ff9247',
-  pad: '#04172b88',
   pin: '#0e243c',
   pinEdge: '#d2edff',
   pinSelectedEdge: '#172d40',
@@ -199,24 +198,57 @@ export const legacy = Object.freeze({
   skier: '#0daaff',
 })
 
-// Symbol ids. Drawing code maps each id to a path, never to a Unicode glyph.
+// Symbol ids (#286). src/carto/symbols.js draws each id as a path on a
+// 16 unit grid, never as a Unicode glyph.
 export const symbols = Object.freeze([
   'peak',
   'pass',
-  'lake',
-  'glacier',
-  'viewpoint',
-  'trailhead',
-  'building',
-  'campground',
+  'place',
+  'fall',
+  'visitor-centre',
+  'lodge',
+  'chalet',
   'ranger-station',
+  'headquarters',
+  'entrance',
+  'store',
+  'triple-divide',
   'start',
   'finish',
-  'fork',
   'range',
-  'pad',
-  'aircraft',
+  'check',
+  'pad-base',
+  'pad-drop',
+  'pad-pickup',
+  'pad-target',
 ])
+
+// The symbol family (#286): one grid, one line weight per group, a few sizes
+// and one halo rule. Base-map symbols sit on a light halo, game symbols on an
+// ink casing. Sizes are the side of the 16 unit box in CSS pixels.
+export const marks = Object.freeze({
+  grid: 16,
+  stroke: 1.4,
+  gameStroke: 2,
+  casing: 1.5,
+  halo: '#ffffff',
+  sizes: Object.freeze({ small: 10, medium: 12, large: 16 }),
+})
+
+// Landing pads on flight maps: a dark translucent disc, a light ring and a
+// shape inside that tells the kind apart without colour.
+export const pads = Object.freeze({ fill: '#04172b88', edge: '#ffffff', target: game.acid })
+
+// The map key (#286): a lit sheet like the map, ink lettering.
+export const key = Object.freeze({
+  paper: '#f6f8f8',
+  rule: '#2a37412e',
+  ink: lettering.ink,
+  soft: lettering.soft,
+  // Swatch box in CSS pixels, and the height ramp's span in metres.
+  swatch: Object.freeze({ w: 34, h: 18 }),
+  ramp: Object.freeze([1000, 2600]),
+})
 
 // Pick the band for a scale in metres per pixel.
 export function band(metresPerPixel) {

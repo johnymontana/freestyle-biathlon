@@ -24,6 +24,7 @@ import {
   water,
 } from '../style.js'
 import { fillRings, hash, smoothstep } from '../ink.js'
+import { mark } from '../keys.js'
 import { FOREST, ICE, ROCK, WATER, coverSampler, krummholz } from '../cover.js'
 import { hachure, rockiness } from '../rock.js'
 import { stroke } from './contours.js'
@@ -664,10 +665,16 @@ export function reliefPainter(grid, { canvas, schedule, budget = 20 * TILE * TIL
 // It then sets the stroke and text defaults the layers above use.
 export const relief = {
   name: 'relief',
+  keys: ['height', 'forest', 'krummholz', 'rock', 'rock-steep', 'snow'],
   draw(c, view, state) {
     c.fillStyle = tokens.ramp[0].colour
     c.fillRect(0, 0, view.w, view.h)
-    state.relief?.(c, view, state.repaint)
+    if (state.relief) {
+      state.relief(c, view, state.repaint)
+      mark(state, 'height', 'forest', 'rock', 'snow')
+      if (ground.forest.krummholz.bands.includes(view.band)) mark(state, 'krummholz')
+      if (ground.rock.hachure.bands.includes(view.band)) mark(state, 'rock-steep')
+    }
     c.lineJoin = c.lineCap = 'round'
     c.textAlign = 'center'
   },

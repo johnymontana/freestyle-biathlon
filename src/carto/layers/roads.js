@@ -6,6 +6,7 @@
 import { blockSlot, pathSlots, screenRuns } from '../line-names.js'
 import { roads as style, weights } from '../style.js'
 import { bounds, tolerance, trace, vectorsAt } from '../vectors.js'
+import { mark } from '../keys.js'
 
 const ORDER = ['minor', 'main', 'highway']
 const closed = (f) => f.winter === 'closed'
@@ -16,27 +17,17 @@ export function roadWidth(cls, band) {
   return weights[band].road * (style.scale[cls] ?? 1)
 }
 
-// The legend lines the map key (#286) shows, in drawing order.
-const LEGEND = {
-  highway: 'Highway',
-  main: 'Park road',
-  minor: 'Gravel road',
-  closed: 'Closed by snow in winter',
-}
-export const legend = [
-  ...ORDER.slice()
-    .reverse()
-    .map((cls) => ({ class: cls, label: LEGEND[cls] })),
-  { class: 'main', winter: 'closed', label: LEGEND.closed },
-]
+// The map key entry (legend.js) for a road class, or the closed stretch.
+export const roadKey = (cls, shut = false) => (shut ? 'road-closed' : 'road-' + cls)
 
 export const roads = {
   name: 'roads',
   when: (view, state) => !!state.park,
-  draw(c, view, { park }) {
+  keys: ['road-highway', 'road-main', 'road-minor', 'road-closed'],
+  draw(c, view, state) {
     const { xy, band } = view
     const box = bounds(view)
-    const features = vectorsAt(park, 'roads', tolerance(view))
+    const features = vectorsAt(state.park, 'roads', tolerance(view))
     c.save()
     c.lineJoin = c.lineCap = 'round'
     // Casings of every class first, then fills, so junctions merge.
@@ -51,6 +42,7 @@ export const roads = {
             if (f.class === cls && closed(f) === shut)
               for (const p of f.chunks) any = trace(c, xy, p, box) || any
           if (!any) continue
+          mark(state, roadKey(cls, shut))
           if (pass === 'casing') {
             c.strokeStyle = shut ? style.closed.casing : style.casing
             c.lineWidth = width + 2 * style.casingWidth
@@ -131,7 +123,7 @@ export function roadNames(c, view, { park }) {
 }
 
 // A route shield: a white rounded box with a dark edge under the number.
-function shield(c, p) {
+export function shield(c, p) {
   const [b] = p.boxes
   const r = 2.5
   c.beginPath()
