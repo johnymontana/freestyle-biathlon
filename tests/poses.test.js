@@ -508,6 +508,7 @@ test('a rules 2 tape restores each pose input as it runs on between frames', () 
     cooldown: 0.2,
     jostle: { t: 0.05, side: -1 },
     glance: { t: 0.3, side: 1 },
+    shove: { t: 0.1, side: 1 },
     after: 0,
     mood: -1,
   }
@@ -523,6 +524,7 @@ test('a rules 2 tape restores each pose input as it runs on between frames', () 
         cooldown: Math.max(0, live.cooldown - dt),
         jostle: { ...live.jostle, t: live.jostle.t + dt },
         glance: { ...live.glance, t: live.glance.t + dt },
+        shove: { ...live.shove, t: live.shove.t + dt },
         after: phase === 'done' ? dt : 0,
       }
       for (const rifle of [false, true]) {

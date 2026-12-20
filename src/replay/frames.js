@@ -114,8 +114,8 @@ export function capture(r, prev, t) {
     },
     impact: r.impact && { ...r.impact, id: prev?.impact?.id ?? t },
     // Pose inputs (#166): the range and exit clocks, a shot's cooldown, a bump felt, a look back,
-    // and the time and mood since the finish. Rules 1 tapes stay frame for frame as they were,
-    // as with wipeouts, so their replays show the start push but not these.
+    // the time and mood since the finish, and a shove thrown. Rules 1 tapes stay frame for frame
+    // as they were, as with wipeouts, so their replays show the start push but not these.
     ...(r.ruleset?.falls && {
       clock: r.clock,
       cooldown: r.cooldown,
@@ -123,6 +123,7 @@ export function capture(r, prev, t) {
       glance: r.glance && { ...r.glance },
       after: r.after,
       mood: r.mood,
+      shove: r.shove && { ...r.shove },
     }),
   }
 }
@@ -155,6 +156,7 @@ export function restore(a, b, f, t, course) {
       glance: later(a.glance, t - a.t),
       after: a.after + (a.phase === 'done' ? t - a.t : 0),
       mood: a.mood,
+      shove: later(a.shove, t - a.t),
     }),
   }
 }

@@ -212,9 +212,11 @@ export class Race {
     this.balance = 1
     this.falls = 0
     // Pose inputs (#166), presentation only: a bump felt { t, side }, a look back { t, side },
-    // seconds since the finish and the mood there (1 cheers, −1 slumps; the heat sets it).
+    // a shove thrown { t, side }, seconds since the finish and the mood there (1 cheers, −1
+    // slumps; the heat sets it).
     this.jostle = null
     this.glance = null
+    this.shove = null
     this.after = 0
     this.mood = 1
     this.missPenalty = (penalties ?? this.ruleset.penalties) ? penalty : 0
@@ -617,6 +619,7 @@ export class Race {
     this.reached = []
     if (this.jostle && (this.jostle.t += dt) > 1) this.jostle = null
     if (this.glance && (this.glance.t += dt) > 2.5) this.glance = null
+    if (this.shove && (this.shove.t += dt) > 1) this.shove = null
     this.shoving = 0
     if (this.phase === 'done') {
       this.after += dt
@@ -660,6 +663,8 @@ export class Race {
     if (side && this.shoveWait <= 0 && this.canShove) {
       this.shoving = side
       this.shoveWait = shove.cooldown
+      // The arm thrust plays whether or not the shove reaches anyone.
+      this.shove = { t: 0, side }
     }
     const dir =
       Number(held(keys, 'ArrowRight', 'KeyD')) - Number(held(keys, 'ArrowLeft', 'KeyA')) ||
