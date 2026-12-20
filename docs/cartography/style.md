@@ -32,16 +32,30 @@ Bottom to top. A layer never draws over a later one.
 
 ### Relief
 
-| Token | Hex | Use |
-| --- | --- | --- |
-| `relief.ramp` 950 m | `#c3ced0` | Valley floor tint |
-| `relief.ramp` 1800 m | `#dfe6e9` | Middle slopes |
-| `relief.ramp` 2600 m | `#f4f6f7` | Summits and high snow |
-| `relief.light` | `#fffdf4` | Lit slopes, a warm white |
-| `relief.shadow.low` | `#7f919b` | Shadow in valleys |
+| Token                | Hex       | Use                                 |
+| -------------------- | --------- | ----------------------------------- |
+| `relief.ramp` 950 m  | `#c3ced0` | Valley floor tint                   |
+| `relief.ramp` 1800 m | `#dfe6e9` | Middle slopes                       |
+| `relief.ramp` 2600 m | `#f4f6f7` | Summits and high snow               |
+| `relief.light`       | `#fffdf4` | Lit slopes, a warm white            |
+| `relief.shadow.low`  | `#7f919b` | Shadow in valleys                   |
 | `relief.shadow.high` | `#55729f` | Shadow on summits, cooler and bluer |
 
 Shadow strength grows with height from 0.6 to 1.0, so summits show more contrast than valleys.
+
+The three lights give each pixel a light level: 0.5 on flat ground, so flat ground keeps its height tint and lettering reads on it, more on slopes facing the north-west and less on slopes facing away. `relief.gain` (1.25) scales the change from flat. `reliefRGB(height, light)` turns a height and a light level into a colour; `reliefTone` gives the same as hex.
+
+Each band generalises the relief its own way (`relief.bands`). The park and district bands sample only the 40 m base and smooth it twice, so no 10 m inset is shaded there. Exaggeration makes up for the slope that smoothing removes.
+
+| Band | Metres per tile pixel | Smoothing passes | Heights from | Exaggeration | Interim contours |
+| --- | --- | --- | --- | --- | --- |
+| park | 80 | 2 | 40 m base | 3 | none |
+| district | 40 | 2 | 40 m base | 2 | none |
+| valley | 10 | 1 | `elevation()` | 1.2 | 100 m |
+| course | 5 | 0 | `elevation()` | 1 | 20 m and 100 m |
+| detail | 1.25 | 0 | `elevation()` | 1 | 20 m and 100 m |
+
+`relief.overview` is one 240 m tile of the whole park, the fallback of last resort while a band's tiles paint. The district band shades at 40 m rather than 80 m so the flight minimap, which sits in that band, is not magnified sevenfold on a high-density screen.
 
 ### Ground and water
 
@@ -56,6 +70,8 @@ Shadow strength grows with height from 0.6 to 1.0, so summits show more contrast
 | `water.shore` | `#5d8db0` | Shores and streams |
 | `contour.ground` | `#8c7b6b` | Contours on ground, brown-grey |
 | `contour.ice` | `#5f93bb` | Contours on ice, blue |
+| `contour.opacity` | 0.3, 0.55 | Interim raster contours in the relief tiles, minor and index |
+| `iceTint` | 0.6 | Share of `ice.fill` in the interim glacier tint |
 | `human.boundary` | `#4e8a3e` | Park boundary, green |
 | `human.trail` | `#8e4b2c` | Trails, red-brown |
 | `human.road` | `#6b5a4e` | Roads |
@@ -63,14 +79,28 @@ Shadow strength grows with height from 0.6 to 1.0, so summits show more contrast
 
 Contours run every 20 m with an index line every 100 m.
 
-### Game colours
+Until the cover, water, glacier and contour issues land (#278, #279, #280, #281), the relief tiles carry an interim version of each so the map loses nothing: water cells in `water.fill` with a `water.shore` pixel at the edge, forest multiplied by `forest.multiply` (smoothed with the heights at the park and district bands), ice mixed toward `ice.fill`, and one-pixel contours at the intervals in the band table above.
+
+### Sheet
 
 | Token | Hex | Use |
 | --- | --- | --- |
-| `game.acid` | `#ddff31` | Race line, start and finish |
-| `game.cyan` | `#41ecff` | Forks, movement, autopilot route |
-| `game.orange` | `#ff8b49` | Ranges, aircraft heading |
-| `game.ink` | `#04172b` | Casings, halos, game labels |
+| `sheet.grid` | `#3c4c5626` | UTM grid lines, a quiet grey |
+| `sheet.outside` | `#f3f6f78c` | Veil that lightens the land outside the park |
+| `sheet.ink` | `#2a3741` | Scale bar and north mark |
+| `sheet.halo` | `#ffffffd0` | Halo under dark furniture |
+| `sheet.probe` | `#ffffff` | Survey probe dot, with an ink ring |
+
+Beyond the survey the sheet shows the lowest ramp colour. Trails are dashed in `human.trail` at the band's trail weight, so the park band shows none. The boundary is dashed in `human.boundary` at the band's boundary weight.
+
+### Game colours
+
+| Token         | Hex       | Use                              |
+| ------------- | --------- | -------------------------------- |
+| `game.acid`   | `#ddff31` | Race line, start and finish      |
+| `game.cyan`   | `#41ecff` | Forks, movement, autopilot route |
+| `game.orange` | `#ff8b49` | Ranges, aircraft heading         |
+| `game.ink`    | `#04172b` | Casings, halos, game labels      |
 
 `gameColourSafe` is the colour-safe slot. It aliases these values until the colour-safe setting reaches the maps (#300).
 
@@ -78,33 +108,43 @@ The race line reaches at least 3:1 against both the lightest snow and the darkes
 
 ## Type classes
 
-| Class | Look | Colour |
-| --- | --- | --- |
-| `water` | Italic | Water blue `#2d6390` |
-| `peak` | Upright semi-bold, with the height on a lighter line below | Ink `#2a3741`, height `#5e6d77` |
-| `range` | Light capitals, wide letter spacing | `#6f7e88` |
-| `valley` | Light capitals, letter-spaced, smaller | `#6f7e88` |
-| `region` | Light capitals, widest spacing | `#5e6d77` |
-| `pass` | Condensed | Ink `#2a3741` |
-| `glacier` | Italic | Ice blue `#3d74a0` |
-| `facility` | Condensed, small | `#5e6d77` |
-| `game` | Condensed bold | Game ink `#04172b` |
+| Class      | Look                                                                    | Colour                          | Gazetteer classes             |
+| ---------- | ----------------------------------------------------------------------- | ------------------------------- | ----------------------------- |
+| `water`    | Italic medium, 13 px                                                    | Water blue `#2d6390`            | lake, stream (12 px), fall    |
+| `peak`     | Upright medium, 12.5 px, beside a triangle, the height in regular below | Ink `#2a3741`, height `#5e6d77` | peak                          |
+| `range`    | Light capitals, 16 px, wide letter spacing                              | `#6f7e88`                       | range                         |
+| `valley`   | Light capitals, 12 px, letter-spaced                                    | `#6f7e88`                       | valley                        |
+| `region`   | Regular capitals, 13 px, widest spacing                                 | `#5e6d77`                       | region                        |
+| `pass`     | Upright medium, 11.5 px, beside a pass symbol                           | Ink `#2a3741`                   | pass                          |
+| `glacier`  | Italic medium, 11.5 px                                                  | Ice blue `#3d74a0`              | glacier                       |
+| `facility` | Upright regular, 11.5 px, beside a dot                                  | `#5e6d77`                       | facility, locality            |
+| `game`     | Condensed bold                                                          | Game ink `#04172b`              | Start, finish, course numbers |
 
-Faces are Barlow and Barlow Condensed, which the game already ships.
+Faces are Barlow (300, 400, 500, 700 and 500 italic) and Barlow Condensed, all from Fontsource. No name is smaller than 11 px. Every name sits on a soft halo in the ground tone, `labels.halo` (`#f2f5f6` at 85%, 3.5 px).
+
+### Lettering rules (#285)
+
+- Names come from the gazetteer of the park vector pack, not from list order. Rank 1 shows from the park band down, rank 2 from district, rank 3 from valley and rank 4 at the course and detail bands. A surface's `bandTracker()` holds the band near a limit. Entries of one name within 150 m merge, and a region or locality merges into the feature it is named for within 10 km (the region Logan Pass into the pass).
+- Placement order: rank, then lake, peak, pass, range, region, stream, glacier, valley, locality, facility, fall. Rank 1 names and a focused name go before the numbered pins, which keep their bodies and leaders off them where they can.
+- Point names try eight slots round their symbol, upper right first, then the same eight a step further out. A lake name goes on the water, along its long axis when the lake is elongated (from the cover grid); a stream name only where the pack gives its ends, along the line between them, at the valley band and closer. Ranges with an `extent` are set along a smoothed curve through their summits; range, region and valley names are drawn first, behind the rest.
+- Peak heights are the pack's NPS `elev`, shown from the valley band in.
+- At most one name per 9,000 square pixels (`labels.density`). No name crosses another, the race line (every course where all courses show), a pin, a pad, the aircraft, a summit symbol or the buttons and readout a surface excludes.
+- Slots are fixed to world positions, so names stay put while the map pans.
+- The ski minimap has no base-map names; the flight minimap shows pins only; the flight chart follows its Names toggle.
 
 ## Scale bands
 
 Bands are chosen by metres per screen pixel. Weights are in CSS pixels; 0 means the feature is not drawn.
 
-| Band | Metres per pixel | Contours (minor, index) | Water | Trail | Road | Boundary | Race line (line, casing) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| park | 60 and over | none | 0.6 | none | 1 | 1.6 | 2, 1.5 |
-| district | 20 to 60 | 0, 0.6 | 0.8 | 0.6 | 1.2 | 1.8 | 2.5, 1.5 |
-| valley | 6 to 20 | 0, 0.8 | 1 | 0.8 | 1.6 | 2 | 3, 1.5 |
-| course | 1.5 to 6 | 0.5, 1 | 1.2 | 1 | 2 | 2.4 | 4, 2 |
-| detail | under 1.5 | 0.6, 1.2 | 1.4 | 1.2 | 2.4 | 2.8 | 5, 2 |
+| Band     | Metres per pixel | Contours (minor, index) | Water | Trail | Road | Boundary | Race line (line, casing) |
+| -------- | ---------------- | ----------------------- | ----- | ----- | ---- | -------- | ------------------------ |
+| park     | 60 and over      | none                    | 0.6   | none  | 1    | 1.6      | 2, 1.5                   |
+| district | 20 to 60         | 0, 0.6                  | 0.8   | 0.6   | 1.2  | 1.8      | 2.5, 1.5                 |
+| valley   | 6 to 20          | 0, 0.8                  | 1     | 0.8   | 1.6  | 2        | 3, 1.5                   |
+| course   | 1.5 to 6         | 0.5, 1                  | 1.2   | 1     | 2    | 2.4      | 4, 2                     |
+| detail   | under 1.5        | 0.6, 1.2                | 1.4   | 1.2   | 2.4  | 2.8      | 5, 2                     |
 
-A map's band comes from `compose()` in `src/carto/compose.js`. A surface that passes a `bandTracker()` from `src/carto/bands.js` keeps its band until the scale passes a neighbouring limit by 15%, so a map zoomed near a limit does not flicker. Layers name the bands they show in and never test the scale. The layers moved from `src/atlas.js` in #275 still use today's switches, kept exactly as `LEGACY` in `bands.js` (all courses and pins below 0.043 px/m, tree wells above 0.4, trunks above 2, peak heights above 0.11) until the base map issues move each layer onto its bands.
+A map's band comes from `compose()` in `src/carto/compose.js`. A surface that passes a `bandTracker()` from `src/carto/bands.js` keeps its band until the scale passes a neighbouring limit by 15%, so a map zoomed near a limit does not flicker. Layers name the bands they show in and never test the scale. The course map passes a tracker. The relief, trail and boundary layers follow the band. The other layers moved from `src/atlas.js` in #275 still use today's switches, kept exactly as `LEGACY` in `bands.js` (all courses and pins below 0.043 px/m, tree wells above 0.4, trunks above 2, peak heights above 0.11) until the base map issues move each layer onto its bands.
 
 ## Renderer
 
@@ -114,10 +154,12 @@ Every 2D map draws through `src/carto/`, which takes canvas contexts from its ca
 - `bands.js`: band names, `bandTracker()` and the legacy switches.
 - `layers/`: one module per layer. A layer is `{ name, draw(ctx, view, state), bands?, when?(view, state) }`.
 - `compose.js`: `presets` (`coursePicker`, `courseMap`, `flightChart`, `skiMini`, `flightMini`, `card`, `cockpit`), each a list of layers bottom to top plus options, and `compose(ctx, view, state, preset)`, which returns what layers leave in `state.out`, such as pin hit targets.
-- `labels.js`: `placeLabels(candidates, { width, height, exclude, taken })`, the one label engine. Callers pass the rectangles their buttons cover in `exclude`. `layout.js` builds the course pins and place names for it.
+- `labels.js`: `placeLabels(candidates, { width, height, exclude, taken, obstacles, cap })`, the one label engine. Callers pass the rectangles their buttons cover in `exclude`. `layout.js` builds the course pins and, through `names.js`, the gazetteer names for it.
+- `names.js`: which gazetteer names a band shows and their candidate slots. `text.js`: fonts from the type classes, letters along a path and halo drawing.
 - `draw.js`: shared strokes, dots, halo labels, routes and arrows.
+- `layers/relief.js`: the relief painter. `reliefPainter(grid, { canvas, schedule })` shades world-aligned 512 px tiles per band from `elevation()`, which blends each 10 m inset into the 40 m base over 120 m, so inset edges leave no seam. Tiles live in a least recently used cache with a pixel budget; the overview and park tiles stay as fallbacks. A missing tile paints a few rows at a time from `schedule`, while the next coarser cached tile stands in, and the surface's `repaint` runs when it is ready. Only the single overview tile is ever painted inside a frame, once. `src/relief.js` supplies the canvas factory and an idle-callback scheduler, so `src/carto/` stays free of the DOM.
 
-`src/atlas.js` keeps the dialog, pointer handling, the profile and the readout, and calls `compose`. `tests/map-golden.test.js` pins what each surface draws; see [CONTRIBUTING](../../CONTRIBUTING.md#golden-map-logs). The `legacy` group in `style.js` holds the dark atlas colours unchanged until the base map issues replace them.
+`src/atlas.js` keeps the dialog, pointer handling, the profile and the readout, and calls `compose`. `src/main.js` imports `src/atlas.js` lazily beside the terrain, with the park pack decoder and `relief()` that it re-exports, so no map code sits in the entry chunk. Code that the entry needs, such as the flight HUD, takes `runNumber` and `arrow` from `src/carto/draw.js` and `flightGuide` from `src/flight-sites.js`, never from `src/atlas.js`. `tests/map-golden.test.js` pins what each surface draws; see [CONTRIBUTING](../../CONTRIBUTING.md#golden-map-logs). The `legacy` group in `style.js` holds the remaining dark atlas colours until the base map issues replace them. Grid, mask, boundary and trail colours left it in #277.
 
 ## Symbols
 

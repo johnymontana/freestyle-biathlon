@@ -1,9 +1,13 @@
 // Builds label candidates for one map and runs the engine once per draw:
-// numbered course pins first, then place names. The pins, pads and places
-// layers all read the same result from state.layout.
+// numbered course pins first, then base-map names from the gazetteer, clear
+// of the race line, the pins, the pads and the aircraft. The pins, pads and
+// places layers all read the same result from state.layout.
 import { dropFor, RING_RADIUS } from '../flight-sites.js'
 import { isWide } from './bands.js'
 import { placeLabels } from './labels.js'
+import { nameCandidates } from './names.js'
+import { labels } from './style.js'
+import { box } from './text.js'
 
 // Pin placement and styling per map: the course picker, the flight chart and the minimap.
 export const PIN_MODES = {
@@ -36,17 +40,32 @@ function* ring(mode, seed, a, b) {
 // Numbered pins show on the park-wide course map and on every flight map.
 export const showPins = (view, state) => isWide(view) || !!state.air
 
-// state: courses, active (course id), line, air, pinMode, places,
-// focus (a place name) and exclude (rectangles per class to keep clear).
-export function layout(view, state) {
+// state: courses, active (course id), line, air, pinMode, names, places,
+// focus (a place name), distance and exclude (rectangles per class to keep clear).
+// c measures the names; a context that cannot measure text gets no names.
+export function layout(view, state, c) {
   if (state.layout) return state.layout
   const { xy, w, h, k } = view
   const { air, courses = [], line: l } = state
   const candidates = [],
-    sites = new Set()
+    sites = new Set(),
+    obstacles = [],
+    taken = []
   const pinned = showPins(view, state)
-  // Without pins, place names keep clear of the course start and finish.
-  const taken = pinned || !l ? [] : [xy(l.pts[0].x, l.pts[0].z), xy(l.pts.at(-1).x, l.pts.at(-1).z)]
+  // Names keep off the race line, every course drawn with it, and without
+  // pins the start and finish labels.
+  const stride = Math.max(1, Math.ceil(3 / k))
+  for (const course of new Set([l, ...(pinned ? courses : [])]))
+    for (let i = 0; i < (course?.pts.length ?? 0); i += stride)
+      obstacles.push(box(...xy(course.pts[i].x, course.pts[i].z), 4))
+  if (l) {
+    if (!pinned)
+      for (const p of [l.pts[0], l.pts.at(-1)]) {
+        const [a, b] = xy(p.x, p.z)
+        obstacles.push(box(a, b, 9), box(a, b - 15, 24, 8))
+      }
+    if (state.distance != null) obstacles.push(box(...xy(l.at(state.distance).x, l.at(state.distance).z), 10))
+  }
   if (pinned) {
     const mode = PIN_MODES[state.pinMode]
     const clearance = mode.clearance ?? Math.max(24, RING_RADIUS * k + 18)
@@ -63,10 +82,13 @@ export function layout(view, state) {
       const room = ({ a, b, line }) => (line.id === state.active ? -1 : Math.min(a, b, w - a, h - b))
       anchors.sort((a, b) => room(a) - room(b))
       pins = anchors.filter(({ a, b }) => view.inside(a, b))
-      taken.push(xy(air.flight.x, air.flight.z))
+      const plane = xy(air.flight.x, air.flight.z)
+      taken.push(plane)
+      obstacles.push(box(...plane, 28))
       for (const { a, b, p } of pins) {
         taken.push([a, b])
         sites.add(p)
+        obstacles.push(box(a, b, Math.max(RING_RADIUS * k, 6) + 6))
       }
     }
     for (const { line, a, b } of pins)
@@ -77,24 +99,21 @@ export function layout(view, state) {
         size: mode.radius + mode.space / 2,
         inset: mode.radius,
         keep: clearance,
-        slots: ring(mode, line.seed, a, b),
+        slots: [...ring(mode, line.seed, a, b)],
         line,
         mode,
       })
   }
-  for (const place of state.places ?? []) {
-    const focused = air && place.name === state.focus
-    if (air && !air.names && place.name !== state.focus) continue
-    candidates.push({
-      class: 'place',
-      priority: 1,
-      anchor: xy(...place.xy),
-      keep: [120, 42],
-      force: focused,
-      place,
-    })
-  }
-  const placed = placeLabels(candidates, { width: w, height: h, exclude: state.exclude, taken })
+  if (c?.measureText('')) candidates.push(...nameCandidates(c, view, state))
+  const cap = Math.max(6, Math.floor((w * h) / labels.density))
+  const placed = placeLabels(candidates, {
+    width: w,
+    height: h,
+    exclude: state.exclude,
+    taken,
+    obstacles,
+    cap,
+  })
   return (state.layout = {
     pins: placed.filter((p) => p.class === 'pin'),
     places: placed.filter((p) => p.class === 'place'),

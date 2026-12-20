@@ -10,7 +10,7 @@ export const pins = {
   name: 'pins',
   when: showPins,
   draw(c, view, state) {
-    const placed = layout(view, state).pins
+    const placed = layout(view, state, c).pins
     for (const { anchor, x, y, line } of placed) {
       c.beginPath()
       c.moveTo(...anchor)

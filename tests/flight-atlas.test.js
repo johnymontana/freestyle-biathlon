@@ -85,8 +85,8 @@ function mount(t, width = 760, height = 640) {
     delete globalThis.window
     delete globalThis.Option
   })
-  const atlas = new Atlas(courses, trails, (ctx, xy) => {
-    project = xy
+  const atlas = new Atlas(courses, trails, (ctx, view) => {
+    project = view.xy
   })
   const flight = new Flight({}, { ...base, heading: 0, vx: 5, y: 1500 })
   const xy = (point) => project(point.x, point.z)
@@ -211,11 +211,13 @@ test('panning, zoom, profiles and place inspection do not change the target', (t
   assert.equal(atlas.cursor, atlas.trail.length / 2)
   $('mapNames').onclick()
   assert.equal(names, false)
-  for (const [name, type, symbol] of [
-    ['Hidden Lake', 'water', '≈'],
-    ['Hidden Lake Overlook', 'point', '●'],
-    ['Clements Mountain', 'peak', '▲'],
-    ['Logan Pass', 'pass', '◇'],
+  // With names off the chart still names the place chosen in the menu (#285).
+  $('topo').getContext().measureText = (text) => ({ width: String(text).length * 7 })
+  for (const [name, type] of [
+    ['Hidden Lake', 'water'],
+    ['Hidden Lake Overlook', 'point'],
+    ['Clements Mountain', 'peak'],
+    ['Logan Pass', 'pass'],
   ]) {
     labels.length = 0
     $('explore').value = name
@@ -223,7 +225,7 @@ test('panning, zoom, profiles and place inspection do not change the target', (t
     const place = atlas.places.find((p) => p.name === name)
     assert.equal(place.type, type)
     assert.deepEqual([atlas.x, atlas.z], place.xy)
-    assert.ok(labels.includes(symbol))
+    assert.ok(labels.join('').includes(name), name)
   }
   assert.equal(atlas.air.target, target)
   assert.equal($('choice').textContent, 'Back to flight')

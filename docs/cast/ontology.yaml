@@ -22,6 +22,8 @@ nodes:
       pack: { type: STRING }
       signature: { type: STRING }
       voice: { type: STRING }
+      stance: { type: STRING }
+      stance_reason: { type: STRING }
       skill: { type: FLOAT }
       risk: { type: FLOAT }
       aggression: { type: FLOAT }

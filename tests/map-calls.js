@@ -128,6 +128,6 @@ export function fakeDom(width = 760, height = 640, search = '?run=13') {
 }
 
 // The relief painter's stand-in: records the view it was given, no pixels.
-export function stubRelief(ctx, xy, k, w, h) {
-  ctx.drawImage({ __id: 'relief' }, ...xy(0, 0), k, w, h)
+export function stubRelief(ctx, view) {
+  ctx.drawImage({ __id: 'relief' }, ...view.xy(0, 0), view.k, view.w, view.h, view.band)
 }
