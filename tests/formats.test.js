@@ -273,4 +273,8 @@ test('rivals per run, and records kept apart by format', () => {
   const logan = { id: 'logan-pass', run: 1 }
   assert.equal(recordFor(logan, 'race'), logan)
   assert.equal(recordFor(logan, 'showoff').id, 'logan-pass.showoff')
+  // A heat against rivals races rules 2 and keeps a best of its own, apart from a run alone.
+  assert.equal(recordFor(logan, 'race', '1'), logan)
+  assert.deepEqual(recordFor(logan, 'race', '2'), { id: 'logan-pass.rules2', run: NaN })
+  assert.equal(recordFor(logan, 'sprint', '2').id, 'logan-pass.sprint.rules2')
 })

@@ -139,11 +139,14 @@ test('a shove and its knockdown come before the fall they cause', () => {
   // The player hears them in the same order: the knockdown, then the wipeout.
   const heard = []
   const p = pair()
-  p.heat.notify = (msg, sound, kind) => heard.push(kind)
+  const said = []
+  p.heat.notify = (msg, sound, kind) => heard.push(kind) && said.push(msg)
   p.heat.player = p.b
   p.b.race.balance = 0.1
   shoveOnce(p.heat, p.press)
   assert.deepEqual(heard, ['knockdown', 'fall'])
+  // Addressed to the player, while the log keeps naming both riders.
+  assert.equal(said[0], `${p.heat.riders.find((r) => r !== p.b).name} knocked you down`)
 })
 
 test('one airborne rider shoved twice is knocked down once, by the first shover', () => {

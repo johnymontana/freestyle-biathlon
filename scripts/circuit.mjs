@@ -1,6 +1,6 @@
 // Plays whole circuit events headlessly and reports how many attempts a scripted player takes to
 // medal (#192). Each heat is built as the game builds it, with startHeat: the rivals the circuit
-// picks, on the rival policy and the course's baked lines, in the event's format (#193), with a
+// picks, on policy v2 under #153's heat director and the course's baked lines, in the event's format (#193), with a
 // scripted player from scripts/relate/players.mjs driving the player's rider.
 //   pnpm circuit:sim -- --circuits 200 [--difficulty normal] [--player average] [--size 6]
 //     [--courses all|tier1|id,id] [--format race|showoff|pursuit|sprint] [--rules 1|2]
@@ -32,8 +32,8 @@ const { values } = parseArgs({
     band: { type: 'string', default: '1-3' },
     seed: { type: 'string', default: '1' },
     format: { type: 'string' },
-    // The rules version (ADR 0036) heats race; the game races rules 1 for now.
-    rules: { type: 'string', default: '1' },
+    // The rules version (ADR 0036) heats race; the game races a heat with rivals under rules 2.
+    rules: { type: 'string', default: '2' },
     json: { type: 'boolean', default: false },
   },
 })
@@ -58,6 +58,8 @@ function race(lineup) {
     seed: lineup.seed,
     cast: lineup.rivals,
     policy: v2,
+    // A circuit heat has rivals, so the game races it under rules 2 (ADR 0036); --rules 1 races
+    // the rules it raced before.
     rules: values.rules,
     difficulty: lineup.pace,
     lines,
