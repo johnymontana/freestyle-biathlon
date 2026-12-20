@@ -1,0 +1,110 @@
+// Headless heats with rider minds (#59, #63): the minded policy's riders each get a relate of their
+// own, as ?relate=1 gives them in the game. A frame here is one heat update at 60 Hz; the field
+// gets frame() before it and the turn in flight is awaited after it, so a heat repeats from its seed.
+import { Heat } from '../../src/heat.js'
+import { courseLattice } from '../../src/relate/lattice.js'
+import { isWasmTrap, loadEngine } from './engine.mjs'
+import { LIMIT, heatRecord, heatSetup } from './heat-runner.mjs'
+import { qualityObserver } from './race-quality.mjs'
+
+globalThis.__RELATE__ ??= false
+const { createEngine } = await import('../../src/relate/engine.js')
+const { openMinds } = await import('../../src/relate/minds.js')
+const { openWorld } = await import('../../src/relate/pack.js')
+
+const dt = 1 / 60
+
+// The browser's engine wrapper over the Node build, as the game reaches Relate. Without the race
+// timeout by default: a statement cut short by a busy machine would change the heat, and these
+// heats must repeat from their seed. Pass the game's 8 ms to see what a turn cut short does.
+export async function mindEngine({ timeoutMs = 0 } = {}) {
+  const relate = await loadEngine()
+  return createEngine({ RelateDb: relate.RelateDb, isWasmTrap, timeoutMs })
+}
+
+// The course's world relate, built from its lattice as the page does without a pack. Free it with
+// world.free().
+export const courseWorld = (engine, course) => openWorld(engine, course, {})
+
+// Steps a heat with minds until everyone finishes. `wait` is 'frame' to await each turn in the
+// frame it starts, or 'due' to await it only on the tick before it takes effect: both give the
+// same heat. Resolves to { heat, updates, field }, the field closed. world: null gives the minds
+// no snow to see. brains: the minded riders' brains by id, when the drives are wrapped.
+// onOpen(field, heat) runs once the minds are open, before the first update; each(heat, field)
+// after every update.
+export async function runMindHeat(
+  course,
+  entries,
+  {
+    seed,
+    rules = '1',
+    start,
+    penalties = null,
+    format = 'race',
+    engine,
+    world = null,
+    lines,
+    lattice = courseLattice(course),
+    rate = 5,
+    budgetMs = Infinity,
+    each = () => {},
+    limit = LIMIT,
+    wait = 'frame',
+    brains,
+    onOpen = () => {},
+  },
+) {
+  const heat = new Heat(course, entries, { seed, rules, start, penalties, format })
+  const field = await openMinds(engine, heat, {
+    lines,
+    lattice,
+    rate,
+    budgetMs,
+    world: () => world,
+    ...(brains && { brains }),
+  })
+  await onOpen(field, heat)
+  let updates = 0
+  try {
+    for (; heat.clock < limit && !heat.done; updates++) {
+      field?.frame()
+      if (wait === 'frame' || field?.dueNext(heat.ticks + 1)) await field?.settle()
+      heat.update(dt, new Set(), 0)
+      each(heat, field)
+    }
+  } finally {
+    await field?.close()
+  }
+  if (!heat.done) throw new Error(`${course.id} seed ${seed}: heat unfinished after ${limit} s`)
+  return { heat, updates, field }
+}
+
+// simulate() from ./heat-runner.mjs with minds: the same field, start and record, raced with
+// policy 'mind'. engine and world are shared across heats; world may be null.
+export async function simulateMinds(course, settings, { engine, world = null, rate, budgetMs, wait } = {}) {
+  const { seed, rules = '1', format = null } = settings
+  const setup = heatSetup(course, { ...settings, policy: 'mind' })
+  const watch = qualityObserver()
+  const entries = setup.make()
+  const { heat, updates, field } = await runMindHeat(course, entries, {
+    seed,
+    rules,
+    start: setup.start,
+    each: watch.each,
+    engine,
+    world,
+    lines: setup.lines,
+    rate,
+    budgetMs,
+    wait,
+    brains: entries.brains,
+    ...setup.options,
+  })
+  const record = heatRecord(course, heat, watch.result(heat), {
+    ...settings,
+    policy: 'mind',
+    start: setup.startType,
+    format,
+  })
+  return { heat, updates, record, field }
+}

@@ -19,7 +19,8 @@ const files = (dir) =>
   )
 const brotli = (path) => brotliCompressSync(readFileSync(path)).length
 const scripts = files(join(dist, 'assets')).filter((path) => path.endsWith('.js'))
-const entry = scripts.filter((path) => /\/index-[\w-]{8}\.js$/.test(path))
+// The entry sits at the top of dist/assets; a lazy chunk named index (dist/assets/relate/) is not it.
+const entry = scripts.filter((path) => /\/assets\/index-[\w-]{8}\.js$/.test(path))
 if (entry.length !== 1) throw new Error(`Expected one entry chunk in dist/assets, found ${entry.length}`)
 
 const sizes = {

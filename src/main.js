@@ -89,7 +89,7 @@ import { Sound, tracks } from './audio.js'
 import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
-import { loadRelate } from './relate/engine.js'
+import { enabled as relateEnabled, loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { loadLines } from './relate/lines.js'
 import { heatRules, heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
@@ -177,6 +177,12 @@ refreshIcons()
 const sound = new Sound(),
   keys = new Controls()
 let tape, replay, relate
+// The rider minds of a ?relate=1 heat (#59), from src/relate/minds.js, or null.
+let minds = null
+function freeMinds() {
+  minds?.close()
+  minds = null
+}
 // The run being skied: solo, or a Quick Run heat when ?rivals=N asks for AI riders. race is
 // run.race.
 let run = null
@@ -816,6 +822,7 @@ async function loadScene(mode, course) {
   sound.play()
   releaseFlight()
   if (mode !== 'ski') circuitHeat = null
+  freeMinds()
   race = tape = run = null
   show('watchReplay', false)
   show('hud', false)
@@ -975,6 +982,28 @@ function offerRuns(arrival) {
 // Compiles away with Relate: the pack import sits here, behind __RELATE__, so neither the world
 // module nor the packs reach the offline file.
 const relateWorlds = __RELATE__ ? relateWorld(() => import('./relate/pack.js')) : null
+// Opens a mind for each rival of a ?relate=1 heat (#59). Best effort: until the minds open, or if
+// they fail, the rivals race as policy v2. Compiles away with Relate, as relateWorlds does.
+const openFieldMinds =
+  __RELATE__ && relateEnabled
+    ? async (heat, lines, signal) => {
+        const [engine, { openMinds }, { rateFor }] = await Promise.all([
+          loadRelate(),
+          import('./relate/minds.js'),
+          import('./relate/scheduler.js'),
+        ])
+        const field = await openMinds(engine, heat, {
+          lines,
+          world: () => relateWorlds.current,
+          rate: rateFor(graphics.level),
+        }).catch((error) => {
+          console.warn('Rider minds unavailable', error)
+          return null
+        })
+        if (signal.aborted || run?.heat !== heat) return field?.close()
+        minds = field
+      }
+    : null
 
 // Runs the rest of the field after the player finishes, a few seconds of race time a frame,
 // until it is done or the run is replaced.
@@ -1043,9 +1072,16 @@ async function startSki(course, signal) {
   eventFormat = format
   challenge = null
   // A heat needs the rival policy and the course's baked lines, small lazy chunks that load
-  // before the heat is built. Either failing leaves the player racing alone.
+  // before the heat is built. Either failing leaves the player racing alone. With ?relate=1 the
+  // field races the minded policy (#59): policy v2 with a mind for each rival.
+  const thinking = !!(openFieldMinds && field)
   const [lines, policy] =
-    field || solo ? await Promise.allSettled([loadLines(course), import('./rivals/policy.js')]) : []
+    field || solo
+      ? await Promise.allSettled([
+          loadLines(course),
+          thinking ? import('./rivals/minded.js') : import('./rivals/policy.js'),
+        ])
+      : []
   signal.throwIfAborted()
   const ready = lines?.status === 'fulfilled' && lines.value && policy.status === 'fulfilled'
   const par = ready ? lines.value.par : null
@@ -1073,7 +1109,7 @@ async function startSki(course, signal) {
           seed: lineup ? lineup.seed : heatSeed(),
           cast: lineup?.rivals,
           notify,
-          policy: policy.value.rival,
+          policy: thinking ? policy.value.minded : policy.value.rival,
           lines: lines.value,
           heat: heatSetup,
         }),
@@ -1093,7 +1129,8 @@ async function startSki(course, signal) {
   // Best effort, beside the terrain load and not awaited: the world's open time and source go
   // to the performance monitor's Relate line unless this start is aborted first.
   relateWorlds?.open(course, signal).then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
-  await world.load(race)
+  // The minds open beside the terrain, one rider after another, and are ready before the start.
+  await Promise.all([world.load(race), thinking && run.heat && openFieldMinds(run.heat, lines.value, signal)])
   signal.throwIfAborted()
   world.setRivals(run.rivals)
   // With a heat the tape records the field beside the player (#56).
@@ -1159,6 +1196,7 @@ function menu() {
   settleCircuit()
   circuitHeat = null
   sceneStart.abort()
+  freeMinds()
   relateWorlds?.free()
   releaseFlight()
   if (tour.active) tour.exit()
@@ -1878,9 +1916,11 @@ function measureFrame(ts) {
   const counts = rendererCounts(world.renderer)
   world.renderer.info.reset()
   const times = phases.snapshot()
-  // Tests read the latest frame here.
+  const spent = relate?.spent()
+  // Tests read the latest frame here, and the Relate time of every frame of the race (#63).
   window.glacierPerf = { counts, phases: times }
-  monitor.frame(ts, graphics, world, { relate: relate?.spent(), ...times }, counts)
+  if (race?.phase !== 'count') (window.glacierRelate ??= []).push(spent ?? 0)
+  monitor.frame(ts, graphics, world, { relate: spent, ...times }, counts)
 }
 
 function tick(ts) {
@@ -1922,6 +1962,8 @@ function tick(ts) {
     // Simulate adds up over ticks the frame cap skips, until the next drawn frame is measured.
     const minds = phases?.ms.minds
     phases?.begin()
+    // At most one rider mind starts a turn a frame; its intent takes effect a few ticks on (#59).
+    minds?.frame()
     const n = Math.ceil(dt / SUBSTEP)
     for (let i = 0; i < n && race.phase !== 'done'; i++) {
       run.update(dt / n, keys, padTurn || touch.turn)

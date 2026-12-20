@@ -1,0 +1,293 @@
+// The perceive, decide and act loop (#59): minds in a headless heat through the Node engine.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { assertBudget, rows, run } from '../scripts/relate/engine.mjs'
+import { STEP } from '../src/terrain.js'
+import { LANES } from '../src/relate/lattice.js'
+import { FRAME_BUDGET_MS, QUIET_COUNT, rateFor, scheduler } from '../src/relate/scheduler.js'
+import { intentFrom } from '../src/relate/think.js'
+import { laneAt, sightOf } from '../src/relate/senses.js'
+import * as catalog from '../src/relate/statements/mind.js'
+import { inView } from '../src/relate/statements/senses.js'
+import { ReplayTape } from '../src/replay.js'
+import { readTape, writeTape } from '../src/replay/file.js'
+import { sampleRival } from '../src/replay/rivals.js'
+import { read } from './count.js'
+import { engine, entries, finishes, lattice, lines, mindHeat, world } from './minds.js'
+
+const { createMind, freeMind, observe, profileOf } = await import('../src/relate/mind.js')
+
+const env = { mode: 1, seconds: 12, drift: 15 }
+
+test('the scheduler gives one rider a frame, each at most `rate` a second, and none when it must not', () => {
+  assert.deepEqual([rateFor(0), rateFor(1), rateFor(2)], [2, 5, 5])
+  const s = scheduler(3, { rate: 5 })
+  const picks = []
+  for (let f = 0; f < 60; f++) picks.push(s.pick({ clock: f / 60 }))
+  // In rotation, one a frame, and each rider again only 0.2 s later.
+  assert.deepEqual(picks.slice(0, 4), [0, 1, 2, null])
+  for (const i of [0, 1, 2]) assert.equal(picks.filter((p) => p === i).length, 5, `rider ${i} in one second`)
+  const quiet = scheduler(2)
+  assert.equal(quiet.pick({ clock: 0, paused: true }), null)
+  assert.equal(quiet.pick({ clock: 0, replay: true }), null)
+  assert.equal(quiet.pick({ clock: 0, spent: FRAME_BUDGET_MS + 0.1 }), null)
+  assert.equal(quiet.pick({ clock: 0, count: QUIET_COUNT - 0.1 }), null)
+  assert.equal(quiet.pick({ clock: 0, count: 2 }), 0)
+  assert.equal(quiet.pick({ clock: 0, due: () => false }), null)
+})
+
+test('an eight-rider minds heat on Rising Wolf finishes, with at most one rider thinking a frame', async () => {
+  let turns = 0
+  let most = 0
+  const { heat, field } = await mindHeat({
+    each: (h, f) => {
+      most = Math.max(most, f.stats.turns - turns)
+      turns = f.stats.turns
+    },
+  })
+  assert.ok(heat.done)
+  assert.equal(heat.riders.filter((r) => r.finishedAt === null).length, 0)
+  assert.equal(most, 1)
+  assert.ok(field.stats.turns > 1000, `${field.stats.turns} turns`)
+  assert.deepEqual([field.stats.errors, field.stats.missed], [0, 0])
+  // Every rider took up intents of its own, hazards among them.
+  for (const r of heat.riders) assert.ok(heat.intents.some((e) => e.rider === r.id))
+  assert.ok(heat.intents.some((e) => e.reason === 'hazard'))
+})
+
+test('a heat is the same whether each turn resolves in its own frame or just before it takes effect', async () => {
+  const now = await mindHeat({ seed: 6 })
+  const late = await mindHeat({ seed: 6, wait: 'due' })
+  assert.deepEqual(finishes(late.heat), finishes(now.heat))
+  assert.deepEqual(late.heat.intents, now.heat.intents)
+  // Each intent took effect a fixed number of ticks after its turn started.
+  assert.ok(now.heat.intents.every((e) => Number.isInteger(e.tick)))
+})
+
+test('a rider that believes in ice on its lane ahead rides another lane there', async () => {
+  // The first rider of the field with a risk low enough for a sure ice belief to steer it, past
+  // Rising Wolf's first range (629 m) and before the next fork (802 m).
+  const i = entries().findIndex((e) => e.persona.risk <= 0.6)
+  const from = 66
+  const passing = async (ice = []) => {
+    const lanes = []
+    await mindHeat({
+      onOpen: async (f) => {
+        const { mind } = f.minds()[i]
+        for (const [k, lane] of ice.entries()) {
+          const cell = lattice.cells.find((c) => c.station === from + k && c.lane === lane && c.line === -1)
+          const belief = {
+            kind: 'ice',
+            spot: cell.key,
+            station: cell.station,
+            lane,
+            conf: 1,
+            t: 0,
+            source: 'saw',
+          }
+          await observe(engine, mind, belief)
+        }
+      },
+      each: (h) => {
+        const r = h.riders[i].race
+        const k = Math.floor(r.d / STEP) - from
+        if (k >= 0 && k < 4 && lanes[k] === undefined && r.phase === 'ski') lanes[k] = laneAt(r.lateral)
+      },
+    })
+    return lanes
+  }
+  // Ice wherever the rider rode without the belief, on the same seed.
+  const without = await passing()
+  const withIce = await passing(without)
+  assert.equal(without.length, 4)
+  assert.ok(
+    withIce.some((lane, k) => lane !== without[k]),
+    `lanes ${without} without the belief and ${withIce} with it`,
+  )
+})
+
+test('a rider that crashes on ice it knew nothing of holds a crashed belief afterwards', async () => {
+  const field = entries()
+  const i = 2
+  let spot = null
+  let after = null
+  let fellAt = null
+  await mindHeat(
+    {
+      each: (h, f) => {
+        const r = h.riders[i]
+        const race = r.race
+        const { mind } = f.minds()[i]
+        if (spot === null && race.phase === 'ski' && !race.line && !race.down && race.d > 300) {
+          const st = Math.round(race.d / STEP)
+          const cell = lattice.cells.find(
+            (c) => c.station === st && c.lane === laneAt(race.lateral) && c.line === -1,
+          )
+          const known = read(mind.handle, 'MATCH (b:Belief) WHERE b.key = $key RETURN b.key', {
+            key: 'ice@' + cell?.key,
+          })
+          if (cell?.ice > 0.3 && !known.length) {
+            spot = cell.key
+            fellAt = h.clock
+            race.fall('balance')
+          }
+        }
+        if (spot && after === null && h.clock > fellAt + 3)
+          after = read(
+            mind.handle,
+            'MATCH (b:Belief)-[:ABOUT]->(s:Spot) WHERE s.key = $spot RETURN b.kind AS kind, b.source AS source, b.conf AS conf',
+            { spot },
+          )
+      },
+    },
+    field,
+  )
+  assert.ok(spot, 'the rider found unknown ice to fall on')
+  assert.deepEqual(after, [{ kind: 'ice', source: 'crashed', conf: 1 }])
+})
+
+test('with an engine that fails mid-heat, every rider still finishes on policy v2', async () => {
+  let calls = 0
+  let listeners = []
+  let failed = false
+  const failing = {
+    ...engine,
+    call(handle, statement, params) {
+      if (failed) return Promise.resolve(null)
+      if (++calls === 400) {
+        failed = true
+        for (const l of listeners) l(new WebAssembly.RuntimeError('unreachable'))
+        return Promise.resolve(null)
+      }
+      return engine.call(handle, statement, params)
+    },
+    onFailure: (l) => listeners.push(l),
+  }
+  const { heat, field } = await mindHeat({ engine: failing })
+  assert.ok(failed && field.failed)
+  assert.ok(heat.done)
+  assert.equal(heat.riders.filter((r) => r.finishedAt === null).length, 0)
+  listeners = []
+})
+
+test('a minds heat replays from its tape with the engine’s call throwing', async () => {
+  let tape = null
+  const { heat } = await mindHeat({
+    onOpen: (f, h) => {
+      tape = new ReplayTape(h.riders[0].race, h)
+    },
+    each: (h) => tape.record(h.riders[0].race, 1 / 60, env),
+  })
+  const call = engine.call
+  engine.call = () => {
+    throw new Error('Relate called during replay')
+  }
+  try {
+    const played = readTape(writeTape(tape), heat.riders[0].race)
+    for (const track of played.rivals)
+      for (const t of [5, 30, played.duration - 1])
+        assert.ok(Number.isFinite(sampleRival(played, track, t).d))
+    assert.ok(played.intents.length > 0)
+  } finally {
+    engine.call = call
+  }
+})
+
+test('a decision row turns into one intent: recover, a feeling, a hazard lane or nothing', () => {
+  const persona = { risk: 0.2, aggression: 0.8 }
+  const at = { clock: 10, station: 50, lane: 4, down: false, balance: 1 }
+  const none = {
+    beliefs: [],
+    steps: [50, 51, 52, 53].map((st) => ({ i: st, st, lane: 4 })),
+    feelings: [],
+    near: [],
+  }
+  assert.equal(intentFrom(none, persona, at), null)
+  assert.equal(intentFrom(none, persona, { ...at, down: true }).tactic, 'recover')
+  const ice = { ...none, beliefs: [{ st: 52, lane: 4, kind: 'ice', conf: 0.9 }] }
+  const avoid = intentFrom(ice, persona, at)
+  assert.deepEqual([avoid.tactic, avoid.reason], ['settle', 'hazard'])
+  assert.ok([LANES[3], LANES[5]].includes(avoid.lane))
+  // A bold rider shrugs off the same belief.
+  assert.equal(intentFrom(ice, { risk: 0.9 }, at), null)
+  const grudge = { ...none, near: [{ id: 'r9', along: -6, across: 0.5, grudge: 0.8, respect: 0.5 }] }
+  assert.deepEqual(
+    { ...intentFrom(grudge, persona, at) },
+    { tactic: 'block', target: 'r9', lane: null, expiry: 11, reason: 'grudge' },
+  )
+  const respect = { ...none, near: [{ id: 'r3', along: 8, across: 0.5, grudge: 0, respect: 0.9 }] }
+  assert.equal(intentFrom(respect, persona, at).tactic, 'draft')
+  // Out of reach, a feeling does nothing.
+  assert.equal(intentFrom({ ...none, near: [{ ...grudge.near[0], along: -60 }] }, persona, at), null)
+})
+
+test('a rider sees further and wider with skill', () => {
+  assert.deepEqual(sightOf({ skill: 0 }), { span: 4, width: 1 })
+  assert.deepEqual(sightOf({ skill: 1 }), { span: 10, width: 2 })
+  assert.equal(laneAt(0), LANES.indexOf(0))
+  assert.equal(laneAt(-9), 0)
+})
+
+test('the loop statements keep within their budgets on a seeded Rising Wolf mind', async () => {
+  const p = { id: 'r0', name: 'R0', skill: 0.9, risk: 0.5, aggression: 0.5, accuracy: 0.8, flair: 0.4 }
+  const rivals = Array.from({ length: 7 }, (_, k) => ({ id: 'r' + (k + 1), name: 'R' + (k + 1) }))
+  const mind = await createMind(engine, p, { lattice, lines, rivals, seed: 5 })
+  const db = mind.handle
+  db.setStatementTimeout(0)
+  world.handle.setStatementTimeout(0)
+  try {
+    const near = [1, 2, 3, 4].map((k) => ({
+      id: 'r' + k,
+      along: k * 5 - 12,
+      across: 1,
+      closing: 0.5,
+      tow: k > 2,
+    }))
+    const situation = {
+      place: 3,
+      gapAhead: 0.4,
+      gapBehind: 0.6,
+      boost: 30,
+      balance: 1,
+      chain: 2,
+      toRange: 400,
+      toFinish: 2000,
+      view: 100,
+    }
+    let seq = 0
+    const seen = () => [{ seq: seq++, kind: 'overtake', rider: 'r1', other: 'r2', d: 600, t: 30 }]
+    const saw = [
+      {
+        key: 'ice@r13:s60:l3',
+        spot: 'r13:s60:l3',
+        run: 13,
+        station: 60,
+        lane: 3,
+        kind: 'ice',
+        conf: 0.8,
+        t: 30,
+      },
+    ]
+    for (const [statement, params] of [
+      [catalog.perceive, () => ({ s: situation, t: 30, near })],
+      [catalog.witness, () => ({ seen: seen() })],
+      [catalog.sawSnow, () => ({ saw })],
+      [catalog.decide, () => ({ s: 60, run: 13, near: ['r1', 'r2'] })],
+      [
+        catalog.intends,
+        () => ({ tactic: 'draft', target: 'r2', lane: null, expiry: 31, reason: 'respect', t: 30 }),
+      ],
+    ])
+      assertBudget(statement.name, () => run(db, statement, params()), statement.budgetMs)
+    assertBudget(
+      inView.name,
+      () => run(world.handle, inView, { from: 60, to: 70, lo: 2, hi: 6, lanes: 9 }),
+      inView.budgetMs,
+    )
+    assert.equal(rows(db, catalog.intended).length, 1)
+    assert.equal(read(db, 'MATCH (s:Seen) RETURN count(s) AS n')[0].n, 32)
+    assert.equal(read(db, 'MATCH (:Self)-[n:NEAR]->() RETURN count(n) AS n')[0].n, 4)
+  } finally {
+    await freeMind(engine, mind)
+  }
+})

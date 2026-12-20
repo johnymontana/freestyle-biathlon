@@ -64,10 +64,12 @@ const unopened = (error) => {
 // `engine()` resolves to what loadRelate() does; tests pass their own.
 export function relateWorld(loadPack, engine = loadRelate) {
   let worlds
+  // The slot once the pack module has loaded, for `current`.
+  let opened = null
   const load = () =>
     loadPack().then(
       ({ openWorld }) => {
-        const slot = worldSlot()
+        const slot = (opened = worldSlot())
         return {
           async open(course, signal) {
             const before = slot.current
@@ -97,5 +99,10 @@ export function relateWorld(loadPack, engine = loadRelate) {
       return (await (worlds ??= load())).open(course, signal)
     },
     free: () => worlds?.then((loaded) => loaded.free()),
+    // The world open now ({ handle, source, ms, free }), or null: rider minds read the snow from
+    // it on their turns (#59).
+    get current() {
+      return opened?.current ?? null
+    },
   }
 }
