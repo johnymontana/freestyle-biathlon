@@ -94,6 +94,7 @@ import { loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { loadLines } from './relate/lines.js'
 import { PLAYER, heatRules, heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
+import { fromSetting } from './rivals/director.js'
 import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
 import { Circuit, difficultyOf, eventHeat, fieldSize } from './circuit.js'
@@ -252,7 +253,6 @@ function saveHeatLog() {
     profile: profiles[graphics.level]?.name ?? null,
     detail: graphics.detail.name ?? null,
     browser: browserFamily(navigator.userAgent),
-    policy: 'rival',
     ...run.setup,
     settled: run.settled,
   })
@@ -1095,16 +1095,22 @@ async function startSki(course, signal) {
           cast: lineup?.rivals,
           notify,
           hear: hearRival,
-          policy: policy.value.rival,
+          // Policy v2 under the heat director, at the difficulty setting (#153).
+          policy: policy.value.v2,
+          difficulty: fromSetting[options.difficulty] ?? 'normal',
           lines: lines.value,
           heat: heatSetup,
         }),
       )
     : soloRun(new Race(course, notify))
-  // What a heat capture (#68) names besides the heat: the event format, the circuit difficulty
-  // and the penalties the heat was started with.
+  // What a heat capture (#68) names besides the heat: the rivals' policy and difficulty, the event
+  // format, the circuit difficulty and the penalties the heat was started with.
   if (run.heat)
     run.setup = {
+      // Quick Run and Circuit heats race policy v2 under the director at this difficulty (#153);
+      // a heat with no rivals, such as a Time Challenge, names no policy.
+      policy: field ? 'v2' : null,
+      difficulty: fromSetting[options.difficulty] ?? 'normal',
       event: format,
       circuitDifficulty: lineup?.difficulty ?? null,
       penalties: (heatSetup ?? heatRules).penalties ?? null,
