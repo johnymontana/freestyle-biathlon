@@ -364,10 +364,25 @@ test('under flight rules 2 pulsing lift cannot sustain the transient out of grou
 })
 
 test('under flight rules 2 steady still-air speed rises with the stick and full stick reaches 70 m/s in about 10 s', (t) => {
+  // Start each stick at the speed where its thrust meets the drag through still air (capped at
+  // ordinary speed), attitude already set, and check the flight holds it as its steady speed.
+  const balance = (stick) => {
+    const drag = (7 * stick) / (1 - stick)
+    return Math.min(70, drag <= 4.2 ? drag / 0.35 : 12 + (drag - 4.2) / 0.15)
+  }
   const steady = []
   for (let stick = 0.2; stick < 1.05; stick += 0.1) {
-    const flight = new Flight(flat, level, { rules: 2 })
-    advance(flight, 90, { ...neutral, pitch: stick })
+    const start = stick < 1 ? balance(stick) : 70
+    const flight = new Flight(
+      flat,
+      { ...level, vz: -start, pitch: (-stick * 20 * Math.PI) / 180 },
+      { rules: 2 },
+    )
+    advance(flight, 10, { ...neutral, pitch: stick })
+    const settled = flight.speed
+    advance(flight, 5, { ...neutral, pitch: stick })
+    near(flight.speed, settled, 0.02)
+    near(flight.speed, start, 0.1)
     steady.push(flight.speed)
   }
   t.diagnostic(steady.map((v) => v.toFixed(1)).join(' '))

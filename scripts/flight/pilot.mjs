@@ -60,16 +60,35 @@ export function landing(flight, site, wind, state = {}) {
 // The autopilot can hold a hover above its hand-back height when trees stand under it.
 const STUCK = 5
 
+// A pose in the air `metres` short of a drop's ring on its approach line, rotors at speed and
+// 30 m over the pad or 40 m over the trees, so tests can fly just the approach and landing.
+export function onApproach(siteId, metres) {
+  const ground = loadGround()
+  const site = siteById(siteId)
+  const x = site.x - metres * Math.sin(site.heading),
+    z = site.z + metres * Math.cos(site.heading)
+  const y = Math.max(ground.height(site.x, site.z) + 30, ground.obstacle(x, z) + 40)
+  return { x, y, z, heading: site.heading, rotor: 1 }
+}
+
 // Fly from one site to a drop: the autopilot to its hover, then the landing controller.
 // `seconds` limits the landing after the hand-back; the transit has its own 600 s limit.
-export function fly({ from = 'west-glacier', to, rules = 1, handling = 'standard', seconds = 240 }) {
+// `pose` starts the flight there instead of parked at `from`.
+export function fly({
+  from = 'west-glacier',
+  to,
+  rules = 1,
+  handling = 'standard',
+  seconds = 240,
+  pose = null,
+}) {
   const ground = loadGround()
   const start = siteById(from),
     site = siteById(to)
   const air = createAir(ground, { handling })
   const flight = new Flight(
     ground,
-    { x: start.x, z: start.z, y: ground.height(start.x, start.z), heading: start.heading },
+    pose ?? { x: start.x, z: start.z, y: ground.height(start.x, start.z), heading: start.heading },
     { rules, handling, air },
   )
   // The group for this drop is aboard, as the game sets it from the tour objective.
