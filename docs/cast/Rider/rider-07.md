@@ -13,7 +13,7 @@ trim: "#fbe8ff"
 headwear: "#1b1b24"
 skis: "#fff04a"
 build: "broad"
-headwear_style: "helmet"
+headwear_style: "headband"
 pack: "daypack"
 signature: "front"
 voice: "Loud and gravelly, all exclamation marks."
@@ -49,7 +49,7 @@ Bram rides for [Chinook](../Crew/chinook.md) and comes from East Glacier Park, M
 | Headwear | `#1b1b24` |
 | Skis | `#fff04a` |
 
-Silhouette: broad build, helmet, daypack pack.
+Silhouette: broad build, headband, daypack pack.
 
 ## Riding
 

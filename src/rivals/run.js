@@ -9,7 +9,7 @@ export function soloRun(race) {
     race,
     heat: null,
     rivals: [],
-    update: (dt, keys, steer) => race.update(dt, keys, steer),
+    update: (dt, keys, steer, aim) => race.update(dt, keys, steer, aim),
     finish: () => true,
     settled: true,
     place: () => null,
@@ -24,7 +24,7 @@ export function heatRun(heat) {
     race: heat.player.race,
     heat,
     rivals: rivals(heat),
-    update: (dt, keys, steer) => heat.update(dt, keys, steer),
+    update: (dt, keys, steer, aim) => heat.update(dt, keys, steer, aim),
     finish: (slice) => field.finish(slice),
     get settled() {
       return field.settled

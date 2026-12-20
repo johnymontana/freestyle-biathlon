@@ -136,6 +136,29 @@ test('export, clear and import return an identical profile', () => {
   assert.deepEqual(profile.data, original)
 })
 
+test('an export carries every best by format and rules version, and import restores them (#259)', () => {
+  const storage = store({
+    'rush.best.logan-pass': '5000',
+    'rush.best.logan-pass.rules2': '6100',
+    'rush.best.logan-pass.showoff': '7200',
+    'rush.best.logan-pass.sprint.rules2': '3300',
+  })
+  const file = new Profile({ storage }).export()
+  const { bests } = JSON.parse(file).records
+  assert.deepEqual(Object.fromEntries(Object.entries(bests).filter(([id]) => id.startsWith('logan-pass'))), {
+    'logan-pass': 5000,
+    'logan-pass.rules2': 6100,
+    'logan-pass.showoff': 7200,
+    'logan-pass.sprint.rules2': 3300,
+  })
+  const other = store({ 'rush.best.logan-pass.showoff': '9000' })
+  new Profile({ storage: other }).import(file)
+  assert.equal(other.getItem('rush.best.logan-pass'), '5000')
+  assert.equal(other.getItem('rush.best.logan-pass.rules2'), '6100')
+  assert.equal(other.getItem('rush.best.logan-pass.sprint.rules2'), '3300')
+  assert.equal(other.getItem('rush.best.logan-pass.showoff'), '9000', 'a higher best stays')
+})
+
 test('import moves records to another browser and never lowers a best', () => {
   const { storage } = today()
   const file = new Profile({ storage }).export()

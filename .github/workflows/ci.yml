@@ -37,6 +37,8 @@ jobs:
         run: pnpm size
       - name: CPU performance (fails above 3× baseline)
         run: pnpm perf
+      - name: Test pilot (every drop lands at B or better under flight rules 1)
+        run: pnpm flight:report -- --rules 1
 
   browser:
     runs-on: ubuntu-latest

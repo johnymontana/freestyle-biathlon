@@ -74,6 +74,10 @@ The ratio depends on the processor, so the baseline's CPU figures come from the 
 
 `tests/fixtures/golden-heats/` holds one seeded eight-rider heat per course, one file per course id, and `tests/golden-heats.test.js` compares a fresh run with it: counts, finishing order and passes exactly, time within 0.25 s and score within 1%. When a change to `src/race.js`, `src/ski-contact.js`, `src/freestyle.js`, `src/wildlife.js`, `src/snowpack.js`, `src/heat.js` or `src/rivals/policy.js` is meant to alter results, run `node scripts/relate/golden.mjs --write` and commit the changed files in the same pull request. Say in the description what changed. Without `--write` the script prints which courses differ from the saved heats, with the same tolerances as the test. A heat that has not finished after 900 race seconds stops the script with an error rather than being saved.
 
+## Golden map logs
+
+`tests/map-golden.test.js` draws each 2D map surface through the Atlas into a stub canvas context from `tests/map-calls.js` that records every call and style change, rounded to 0.01 px. Its scenes cover the course map for Logan Pass and Rising Wolf at the park, course and close zooms, the probe, the in-race map, a trail section, the flight chart, both minimaps, the course card and a phone-sized map. The relief painter is stubbed, so pixels never enter the logs. The test compares a hash of each log with `tests/fixtures/map-golden.json`. When a change is meant to alter what a map draws, run `node tests/map-golden.test.js --write` and commit the changed fixture with it. Say in the description which scenes changed and why. To see what changed, run the test with `MAP_GOLDEN_DUMP=<dir>` before and after the change and diff the two folders.
+
 ## Course lint
 
 `tests/course-lint.test.js` builds a graph of every course from [lattice.js](src/relate/lattice.js) and runs six rules from `src/relate/statements/course-lint.js` over it:

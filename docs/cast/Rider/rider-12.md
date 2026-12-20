@@ -13,8 +13,8 @@ trim: "#c0c6d4"
 headwear: "#c0c6d4"
 skis: "#00028a"
 build: "lean"
-headwear_style: "cap"
-pack: "vest"
+headwear_style: "helmet"
+pack: "hip"
 signature: "cork"
 voice: "Clear and confident, a little impatient."
 skill: 0.85
@@ -49,7 +49,7 @@ Kestrel rides for [Stillwater](../Crew/stillwater.md) and comes from Helena, Mon
 | Headwear | `#c0c6d4` |
 | Skis | `#00028a` |
 
-Silhouette: lean build, cap, vest pack.
+Silhouette: lean build, helmet, hip pack.
 
 ## Riding
 

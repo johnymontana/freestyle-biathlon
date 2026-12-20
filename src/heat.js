@@ -3,7 +3,7 @@ import { randomFrom } from './botany.js'
 import { clamp } from './geo.js'
 import { slipstream, towShare } from './speed.js'
 
-const splitEvery = 50
+export const splitEvery = 50
 // A pair of riders changes order only once the gap clears this margin, so
 // start-line ties and riders running side by side never count as passes.
 export const passMargin = 2
@@ -98,7 +98,7 @@ function riderSeed(seed, id) {
   return h >>> 0
 }
 
-// The controller for the human rider: it copies the keys and steer the caller passes to update().
+// The controller for the human rider: it copies the keys, steer and aim the caller passes to update().
 export function human(rider, heat) {
   rider.input = heat.input
 }
@@ -116,6 +116,7 @@ export class Heat {
     {
       seed = 1,
       notify = () => {},
+      hear = () => {},
       rules = '1',
       start = { type: 'mass' },
       format = 'race',
@@ -135,6 +136,9 @@ export class Heat {
     this.events = []
     this.splits = []
     this.notify = notify
+    // Every logged event of every rider, with where it happened (#178). Sound reads it; nothing
+    // here depends on it.
+    this.hear = hear
     this.order = new Map()
     this.marks = new Map()
     this.input = { keys: new Set(), steer: 0 }
@@ -161,7 +165,17 @@ export class Heat {
         course,
         (msg, sound, kind) => this.heard(rider, msg, sound, kind),
         randomFrom(seed),
-        { rules, penalties, ...(format === 'showoff' && { penalty: 0 }) },
+        {
+          rules,
+          penalties,
+          ...(format === 'showoff' && { penalty: 0 }),
+          // The graded range (ADR 0050): a clock capped for the field, and each rider's own hold
+          // and wind, keyed like its other choices.
+          ...(this.ruleset.range === 2 && {
+            heat: entries.length > 1,
+            rangeSeed: riderSeed(seed, id + '/range'),
+          }),
+        },
       )
       return rider
     })
@@ -226,7 +240,7 @@ export class Heat {
   // ax is the offset from the piste centre.
   log(rider, kind, msg, extra) {
     const { d, x, score, speed, line, lateral } = rider.race
-    this.events.push({
+    const event = {
       seq: this.events.length,
       t: this.clock,
       rider: rider.id,
@@ -239,21 +253,24 @@ export class Heat {
       speed,
       msg,
       ...extra,
-    })
+    }
+    this.events.push(event)
+    this.hear(rider, event)
   }
-  update(dt, keys, steer) {
+  // aim: the player's aim input under the graded range (Race.update, #308).
+  update(dt, keys, steer, aim = null) {
     if (this.done) return
     // The clock starts with the Go signal, which every rider hears together.
     if (this.riders.some((r) => r.race.phase !== 'count')) {
       this.clock += dt
       this.ticks++
     }
-    this.input = { keys, steer }
+    this.input = { keys, steer, aim }
     for (const r of this.riders) r.drive(r, this, dt)
     if (this.ruleset.slipstream) this.slipstream(dt)
     const from = this.riders.map((r) => r.race.d)
     if (this.ruleset.contact) this.step(dt, from)
-    else for (const r of this.riders) r.race.update(dt, r.input.keys, r.input.steer)
+    else for (const r of this.riders) r.race.update(dt, r.input.keys, r.input.steer, r.input.aim)
     if (this.ruleset.sharedCrystals) this.awardCrystals()
     if (this.ruleset.shoves) this.shoves()
     if (this.ruleset.contact) this.contact(dt)
@@ -355,8 +372,9 @@ export class Heat {
         }
       const closing = lead === null ? 0 : back.speed - this.riders[lead].race.speed
       if (lead !== null) back.holdAt(to, this.riders[lead].race.speed)
-      back.update(dt, r.input.keys, r.input.steer)
+      back.update(dt, r.input.keys, r.input.steer, r.input.aim)
       if (back.heldBack) {
+        back.heldBy = this.riders[lead].id
         const id = pairKey(lead, i, n)
         blocked.add(id)
         if (!this.blocked.has(id)) this.rearEnd(r, this.riders[lead], closing)
@@ -489,9 +507,16 @@ export class Heat {
       this.log(B, 'knockdown', down, ids)
       B.shovedBy = A.id
     }
-    // The player hears the cause before the wipeout it brings, as the log has them.
-    if (this.player === A || this.player === B)
-      this.notify(fell ? down : msg, null, fell ? 'knockdown' : 'shove')
+    // The player hears the cause before the wipeout it brings, as the log has them, in words
+    // addressed to the player; the log keeps its own wording.
+    if (this.player === A || this.player === B) {
+      const who = this.player === B ? 'you' : B.name
+      this.notify(
+        fell ? `${A.name} knocked ${who} down` : `${A.name} shoved ${who}`,
+        null,
+        fell ? 'knockdown' : 'shove',
+      )
+    }
     A.race.shoveLanded()
     // shoved knocks the rider down exactly when knockable said so.
     b.shoved(side)

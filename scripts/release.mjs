@@ -9,7 +9,7 @@ import { regions } from '../src/surface-regions.js'
 
 export const gameAssets = [
   'geo/glacier.bin',
-  'geo/trails.json',
+  'geo/park.bin',
   'models/helicopter.glb',
   'models/skier.glb',
   'models/forest.glb',
@@ -19,6 +19,11 @@ export const gameAssets = [
   ...['snow', 'drift', 'cliff', 'slate'].map((name) => 'surfaces/' + name + '.webp'),
   ...[...titleArt, 'divide', 'boughs', 'stands'].map((name) => 'art/' + name + '.webp'),
   ...['booth', 'cold-snap', 'lift-off', 'night-line', 'slope'].map((name) => 'audio/' + name + '.mp3'),
+  // The race music stems and stingers (#180).
+  ...['cold-snap', 'lift-off', 'night-line'].flatMap((name) =>
+    ['drums', 'bass', 'harmony', 'lead'].map((stem) => `audio/stems/${name}-${stem}.mp3`),
+  ),
+  'audio/stems/stingers.mp3',
 ]
 for (const region of Object.keys(regions)) {
   gameAssets.push('surfaces/' + region + '.webp', 'surfaces/' + region + '-light.webp')
