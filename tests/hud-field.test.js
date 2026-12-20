@@ -110,6 +110,7 @@ test('the range readout gives place, seconds to the leader and the hold for miss
   const [player, a, b] = heat.riders
   const fake = {
     player,
+    riders: heat.riders,
     standings: () => [a, player, b],
   }
   player.race.penalty = 3
@@ -118,9 +119,17 @@ test('the range readout gives place, seconds to the leader and the hold for miss
   const chasing = rangeSplit(fake, () => -0.8)
   assert.equal(chasing.place, 2)
   assert.equal(chasing.behind, null, 'a split from before the range does not show the leader ahead')
-  const leading = rangeSplit({ player, standings: () => [player, a, b] }, () => 1)
+  const leading = rangeSplit({ ...fake, standings: () => [player, a, b] }, () => 1)
   assert.equal(leading.place, 1)
   assert.equal(leading.behind, null)
+  // Main's event formats (#193): no seconds readout alone, in Show Off or on an interval start.
+  assert.equal(rangeSplit({ ...fake, riders: [player] }, gap), null, 'Time Challenge')
+  assert.equal(rangeSplit({ ...fake, format: 'showoff' }, gap), null, 'Show Off')
+  assert.equal(rangeSplit({ ...fake, start: { type: 'interval' } }, gap), null, 'Sprint')
+  assert.ok(
+    rangeSplit({ ...fake, format: 'race', start: { type: 'pursuit' } }, () => 2),
+    'Pursuit',
+  )
 })
 
 test('chips read the race and carry their meaning in text', () => {

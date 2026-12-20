@@ -101,9 +101,12 @@ export function behindArrows(viewer, others) {
 // The readout at a range exit: the player's place and seconds to the leader at the latest
 // common split, and the seconds held for misses at this range. behind is null when the player
 // leads, or when the last common split is from before the range and does not yet show the
-// leader ahead. null outside a heat.
+// leader ahead. null outside a heat, and where a range exit has no place in seconds: alone
+// (Time Challenge), in Show Off, which is scored on points with nothing held, and on an interval
+// start (Sprint), where the heat clock's gaps still hold the start stagger.
 export function rangeSplit(heat, gap) {
-  if (!heat) return null
+  if (!heat || heat.riders.length < 2) return null
+  if ((heat.format ?? 'race') !== 'race' || heat.start?.type === 'interval') return null
   const order = heat.standings()
   const player = heat.player
   const place = order.indexOf(player) + 1

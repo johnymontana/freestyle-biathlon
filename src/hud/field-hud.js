@@ -70,8 +70,8 @@ export function fieldHud(hud, run) {
         a.title = rider.name
         a.classList.toggle('closing', arrow.closing > 0.5)
       })
-      if (phase === 'range' && r.phase === 'leaving' && run.heat) {
-        const s = rangeSplit(run.heat, gap)
+      const s = phase === 'range' && r.phase === 'leaving' ? rangeSplit(run.heat, gap) : null
+      if (s) {
         const lines = [
           'Range ' + r.next + ' · ' + ordinal(s.place),
           s.place === 1
