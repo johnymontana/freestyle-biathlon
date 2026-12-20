@@ -1,0 +1,107 @@
+// Frame budget for rider minds (#63): a ?relate=1 Quick Run with seven minded rivals on Rising
+// Wolf, the page thread slowed through the DevTools protocol, for 60 s of race time. Reads the
+// Relate time of every drawn frame, which the engine records, and holds its median and 95th
+// percentile to the budget. Run `pnpm build`, then `pnpm test:browser`. THROTTLE=1, 4 (the
+// default) or 6 sets the slowdown; Chrome's throttle slows the page thread only, which is where
+// the minds run. Not part of `pnpm test`: it needs a browser and takes minutes.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { after, before, test } from 'node:test'
+import { chromium } from 'playwright'
+
+const port = 4185
+const origin = `http://127.0.0.1:${port}/`
+const vite = fileURLToPath(new URL('../../node_modules/vite/bin/vite.js', import.meta.url))
+const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+const STORAGE = 'glacier.controls.v1'
+const THROTTLE = Number(process.env.THROTTLE ?? 4)
+// RACE_SECONDS shortens the run for a local smoke test; the budget is for 60 s.
+const RACE_SECONDS = Number(process.env.RACE_SECONDS ?? 60)
+const MEDIAN_MS = 4
+const P95_MS = 8
+const WAIT = 1_800_000
+
+let server, browser
+
+before(async () => {
+  server = spawn(
+    process.execPath,
+    [vite, 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
+    {
+      stdio: 'ignore',
+    },
+  )
+  for (let i = 0; i < 100; i++) {
+    try {
+      if ((await fetch(origin)).ok) break
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  browser = await chromium.launch({ args })
+})
+
+after(async () => {
+  await browser?.close()
+  server?.kill()
+})
+
+const percentile = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]
+const seconds = (text) =>
+  text
+    .trim()
+    .split(':')
+    .reduce((t, part) => t * 60 + Number(part), 0)
+
+test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { timeout: WAIT }, async () => {
+  const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
+  await context.addInitScript(
+    ([key]) => localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false })),
+    [STORAGE],
+  )
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
+  try {
+    await page.goto(origin + '?relate=1&rivals=7&run=13&perf=1')
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE })
+    await page.locator('#start').click()
+    // Tuck from the start; the race clock moving is the Go.
+    await page.keyboard.down('ArrowUp')
+    await page.waitForFunction(
+      () => document.getElementById('timer').textContent.trim() !== '00:00.00',
+      null,
+      {
+        timeout: WAIT,
+        polling: 1000,
+      },
+    )
+    await page.waitForFunction(
+      ([s]) => {
+        const text = document.getElementById('timer').textContent.trim()
+        const t = text.split(':').reduce((sum, part) => sum * 60 + Number(part), 0)
+        return t >= s
+      },
+      [RACE_SECONDS],
+      { timeout: WAIT, polling: 1000 },
+    )
+    const raced = seconds(await page.locator('#timer').textContent())
+    const frames = await page.evaluate(() => window.glacierRelate ?? [])
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+    const sorted = frames.toSorted((a, b) => a - b)
+    const median = percentile(sorted, 0.5)
+    const p95 = percentile(sorted, 0.95)
+    console.log(
+      `${THROTTLE}x CPU, ${raced.toFixed(1)} s raced, ${frames.length} frames: Relate median ${median.toFixed(3)} ms, p95 ${p95.toFixed(3)} ms, max ${sorted.at(-1).toFixed(3)} ms`,
+    )
+    assert.ok(frames.length > 100, `only ${frames.length} frames measured`)
+    assert.ok(sorted.at(-1) > 0, 'no Relate time recorded: the minds did not run')
+    assert.ok(median < MEDIAN_MS, `median ${median} ms`)
+    assert.ok(p95 < P95_MS, `95th percentile ${p95} ms`)
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+  }
+})

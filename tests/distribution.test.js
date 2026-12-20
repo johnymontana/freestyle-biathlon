@@ -58,15 +58,24 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
     lazy.map((file) => file.replace(/-[\w-]{8}(?=\.\w+$)/, '')).sort(),
     [
       'assets/relate/boot.js',
+      // The rider minds (#59), with the intent and perception modules only they use, and their
+      // scheduler.
+      'assets/relate/minds.js',
+      'assets/relate/scheduler.js',
+      // The lattice, which pack.js and minds.js share, and the seed helper, which minds.js and
+      // heat-session.js share.
+      'assets/relate/lattice.js',
+      'assets/relate/seed.js',
       // The career worker (#70) bundles its own copy of the loader; the wasm file is shared.
       'assets/relate/boot.js',
       'assets/relate/career.js',
       'assets/relate/career-worker.js',
       // heat-session.js bundles the heat event graph and the results story (#65, #66).
       'assets/relate/heat-session.js',
-      // statements.js: the statement helper both share.
+      // statements.js: the statement() helper (src/relate/statements/index.js) that pack.js,
+      // minds.js and heat-session.js share.
       'assets/relate/statements.js',
-      // pack.js bundles the lattice, the course graph and their statements, all under src/relate/.
+      // pack.js bundles the course graph and its statements, all under src/relate/.
       'assets/relate/pack.js',
       'assets/relate/relate_bg.wasm',
       ...relateAssets.flatMap((file) =>
