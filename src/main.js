@@ -68,6 +68,7 @@ import {
   SkipBack,
   Video,
   ChevronDown,
+  Users,
 } from 'lucide'
 import { Scene } from 'three'
 import { Atlas, flightGuide, runNumber } from './atlas.js'
@@ -97,6 +98,7 @@ import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
 import { fieldHud } from './hud/field-hud.js'
 import { livePlaces } from './hud/field.js'
+import { RaceCamera } from './race-camera.js'
 import { SessionLog, playtestCode } from './telemetry.js'
 
 const icons = {
@@ -143,6 +145,7 @@ const icons = {
   SkipBack,
   Video,
   ChevronDown,
+  Users,
 }
 const refreshIcons = () => createIcons({ icons })
 const $ = (id) => document.getElementById(id)
@@ -637,6 +640,7 @@ async function loadScene(mode, course) {
   releaseFlight()
   race = tape = run = null
   hudField = hudField?.dispose()
+  if (world) world.raceCamera = null
   show('watchReplay', false)
   show('hud', false)
   show('pause', false)
@@ -869,6 +873,11 @@ async function startSki(course, signal) {
   world.setRivals(run.rivals, run.heat && livePlaces(run.heat))
   hudField?.dispose()
   hudField = fieldHud($('hud'), run)
+  world.raceCamera = new RaceCamera(
+    options,
+    run.heat,
+    run.rivals.map((r) => r.race),
+  )
   // With a heat the tape records the field beside the player (#56).
   tape = new ReplayTape(race, run.heat)
   sessionLog?.start(race, {
@@ -906,6 +915,7 @@ function menu() {
   paused = false
   race = tape = run = null
   hudField = hudField?.dispose()
+  if (world) world.raceCamera = null
   show('watchReplay', false)
   resetInput()
   world?.dispose()
@@ -955,6 +965,8 @@ function openReplay() {
       $('panel').querySelector('.primary')?.focus({ preventScroll: true })
     } else resume()
   })
+  // With cinematic cameras off, replay starts on the player rather than automatic cuts (#187).
+  replay.autoCuts(options.cinematic !== false)
   if (fromMenu && !finished) $('replayExit').firstElementChild.textContent = 'Paused menu'
 }
 $('watchReplay').onclick = openReplay
@@ -1637,6 +1649,7 @@ function tick(ts) {
     if (race.phase === 'ski' && graphics.sample(delta)) world.setQuality(graphics.detail)
     const phase = race.phase
     hudDelta += dt
+    world.raceCamera?.update(race, keys.has('KeyB'), dt)
     const n = Math.ceil(dt / SUBSTEP)
     for (let i = 0; i < n && race.phase !== 'done'; i++) {
       run.update(dt / n, keys, padTurn || touch.turn)

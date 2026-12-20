@@ -2,6 +2,7 @@ import { Playback } from './replay.js'
 import { clamp } from './terrain.js'
 import { moves } from './freestyle.js'
 import { time } from './race.js'
+import { directed, tapeCues } from './replay/director.js'
 import './replay.css'
 
 const $ = (id) => document.getElementById(id)
@@ -49,9 +50,27 @@ function caption(r) {
   return [label, Math.round((r.air?.forward ?? r.speed) * 3.6) + ' km/h' + (detail ? '  /  ' + detail : '')]
 }
 
+// The rider picker (#187): Auto cuts to riders on heat events, You follows the player, and each
+// rival can be followed. Only a tape with rivals shows it.
+function riderPicker(tape) {
+  const select = $('replayRider')
+  select.replaceChildren(new Option('Auto', 'auto'), new Option('You', ''))
+  tape.rivals.forEach(({ id }) => select.add(new Option(tape.names[tape.riders.indexOf(id)] ?? id, id)))
+  select.parentElement.hidden = false
+  return select
+}
+
 export class ReplayView extends Playback {
   constructor(tape, finished, exit) {
     super(tape, finished)
+    this.cues = tape.rivals.length ? tapeCues(tape) : []
+    this.picker = tape.rivals.length ? riderPicker(tape) : null
+    if (this.picker)
+      this.picker.onchange = (e) => {
+        this.cut = true
+        this.frozen = false
+        e.target.blur()
+      }
     $('replay').hidden = false
     $('replayExit').firstElementChild.textContent = finished ? 'Results' : 'Back to run'
     $('replayExit').onclick = exit
@@ -115,7 +134,22 @@ export class ReplayView extends Playback {
     }
     $('replayPlay').focus({ preventScroll: true })
   }
+  // Starts on the automatic cuts, or on the player when cinematic cameras are off.
+  autoCuts(on) {
+    if (this.picker) this.picker.value = on ? 'auto' : ''
+  }
+  // The rival id the camera follows at the playhead, or null for the player. The player's own
+  // camera holds while the player is at a range or the rival is out of reach.
+  get following() {
+    const choice = this.picker?.value
+    const r = this.state
+    if (!choice || !r || r.phase === 'range' || r.phase === 'leaving') return null
+    const id = choice === 'auto' ? directed(this.cues, this.position) : choice
+    const s = id && r.rivals?.[this.tape.rivals.findIndex((t) => t.id === id)]
+    return s && !s.far ? id : null
+  }
   close() {
+    $('riderPick').hidden = true
     $('replay').hidden = true
     $('momentRows').replaceChildren()
     this.tape = this.state = null
@@ -218,7 +252,11 @@ export class ReplayView extends Playback {
       this.playing = false
       this.seek(this.duration)
     } else if (e.code === 'KeyC') this.choose((this.camera + 1) % cameras.length)
-    else if (/^Digit[1-5]$/.test(e.code)) this.choose(+e.code.slice(-1) - 1)
+    else if (e.code === 'KeyV' && this.picker) {
+      const p = this.picker
+      p.selectedIndex = (p.selectedIndex + 1) % p.length
+      p.onchange({ target: p })
+    } else if (/^Digit[1-5]$/.test(e.code)) this.choose(+e.code.slice(-1) - 1)
     else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
       const rate = $('replayRate')
       rate.selectedIndex = clamp(rate.selectedIndex + dir, 0, rate.length - 1)
@@ -233,7 +271,17 @@ export class ReplayView extends Playback {
     this.frozen = !this.playing
     this.shownLoop = this.loop
     const r = this.state
-    const [label, stats] = caption(r)
+    // A followed rival's caption: its name and speed, and whether it is in the air or down.
+    const followedState =
+      this.following && r.rivals?.[this.tape.rivals.findIndex((t) => t.id === this.following)]
+    const [label, stats] = followedState
+      ? [
+          this.tape.names[this.tape.riders.indexOf(this.following)] ?? this.following,
+          Math.round(followedState.speed * 3.6) +
+            ' km/h' +
+            (followedState.down ? '  /  Down' : followedState.air ? '  /  In flight' : ''),
+        ]
+      : caption(r)
     set('replayMove', label)
     set('replayStats', stats)
     this.nextLeg = r.impacts && this.tape.moments.find((m) => m.type === 'start' && m.at > this.position)
@@ -255,6 +303,10 @@ export class ReplayView extends Playback {
     }
     for (const b of angleButtons) b.disabled = !!r.impacts
     $('replayCamera').disabled = !!r.impacts
+    // A change of rider is a cut: the world drops its smoothing, as on a seek.
+    const following = this.following
+    if (following !== this.followed) this.cut = true
+    this.followed = following
     world.render(this.position, this)
     this.cut = false
     sound.mix(this.playing && !r.impacts ? 'replay' : 'pause', r, world.conditions.gusts)

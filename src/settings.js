@@ -116,6 +116,7 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     'toggleBoost',
     'autoLoad',
     'reduceMotion',
+    'cinematic',
     'rumble',
     'palette',
     'captionSize',
@@ -401,7 +402,7 @@ function bindingsSetup(options, save) {
           const button =
             a.button == null
               ? '<td>Stick</td>'
-              : `<td><button data-id="${a.id}" data-pad aria-label="${a.label}, controller: ${padNames[pad[a.id]]}">${padNames[pad[a.id]]}</button></td>`
+              : `<td><button data-id="${a.id}" data-pad aria-label="${a.label}, controller: ${padNames[pad[a.id]] ?? 'none'}">${padNames[pad[a.id]] ?? '—'}</button></td>`
           return `<tr><th scope="row">${a.label}</th>${slot(0)}${slot(1)}${button}</tr>`
         })
         .join('') +

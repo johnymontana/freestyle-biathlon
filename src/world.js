@@ -14,7 +14,7 @@ import divide from './assets/art/divide.webp'
 import { artTexture, forestAssets } from './scene-assets.js'
 import { forest } from './forest.js'
 import { canopyMask, forestGap, randomFrom } from './botany.js'
-import { frameReplay } from './replay-camera.js'
+import { frameRider } from './replay-camera.js'
 import { poseClock, skier } from './rider.js'
 import { rampRise } from './freestyle.js'
 import { ledge, nearCrag, poseClimber } from './outcrops.js'
@@ -166,6 +166,13 @@ function placeRival(g, r, orient) {
   // The player balances against the slope only where its contact model runs.
   return r.contact ? slopeUp.applyQuaternion(g.quaternion.clone().invert()) : null
 }
+// Where a rider stands, written to out: for cameras that look at another rider.
+const stand = new T.Object3D()
+function standAt(r, out) {
+  placeRival(stand, r, false)
+  return out.copy(stand.position)
+}
+const trackAt = (r) => track(r.course, r.d, r.line)
 function snowHeight(course, p, x, d) {
   const branch = course.glades.find((g) => d >= g.enter && d < g.exit)
   const a = Math.abs(x)
@@ -1391,7 +1398,8 @@ export class World {
     const target = sun.target.position
     target.copy(offset(p, r.x)).addScaledVector(vec(p.dx, 0, p.dz), 9)
     sun.position.copy(target).addScaledVector(sunVector, 80)
-    const blocked = replay && !ranging ? frameReplay(this, replay, p, ski.position, hang) : null
+    const blocked =
+      replay && !ranging ? frameRider(this, replay, p, ski.position, hang, standAt, trackAt) : null
     this.updateEnvironment(ski.position, r.d, t, ranging ? 0 : r.speed, ranging, 1, replay?.state, blocked)
     for (const { d, g } of props.gates) {
       g.visible = d >= r.d
@@ -1506,6 +1514,8 @@ export class World {
       }
       camera.rotateZ(-pose.carve * 0.046 + hang * 0.026)
     }
+    // Race cameras (#187) move the chase camera; replay keeps its own.
+    if (!replay && !ranging) this.raceCamera?.apply(camera, r, p, ski.position, standAt)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     // In playback rivals come from the tape (#56), never from the live heat.

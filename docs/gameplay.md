@@ -135,6 +135,7 @@ For **Quick Run**, choose the map thumbnail to compare 13 courses. Try **01 Loga
 | Steady aim          | Hold Shift                                                                               | Hold Steady                                   |
 | Map                 | M or click the mini-map                                                                  | Tap the mini-map                              |
 | Mountain names      | N                                                                                        | Pause → Weather → mountain icon               |
+| Look back           | Hold B                                                                                   | Not yet on touch                              |
 | Instant replay      | I                                                                                        | Replay arrow or Pause → Instant replay        |
 | Performance monitor | G                                                                                        | Tap the race timer                            |
 | Pause               | Escape or P                                                                              | Pause button                                  |
@@ -170,7 +171,7 @@ Open **Game settings** from the title screen or pause menu.
 - **Tilt to steer** asks for motion access on supported devices. Hold the device in your playing position. Use **Center tilt** to recalibrate. Moving the stick takes priority. Tilt is opt-in each session. Other control settings persist when browser storage is available.
 - **Shooting** defaults to release-to-fire. The scope magnifies the reticle. Hold Steady with your other thumb to reduce sway. Aim assist gently draws the reticle toward nearby unhit targets. You can disable both aids or switch to immediate tap shooting.
 - **Graphics** offers Battery saver (30 FPS target), Balanced (60) and Ultra (60). Desktop defaults to full detail at the display rate. Phones start on Balanced and larger tablets on Ultra, with adaptive quality enabled on touch devices. Frame rates depend on hardware. Rotate to landscape to see more terrain. Choose full screen where supported.
-- **Play** holds difficulty, field size and trick assist, toggles for tuck, brake and boost, **Load every ramp** in place of holding Jump on an approach, reduce motion, rumble, marker colours, captions and the announcer (full, key calls only or off). Difficulty, field size, trick assist, rumble, marker colours and captions are saved but not used yet. Reduce motion stills menu animation for now.
+- **Play** holds difficulty, field size and trick assist, toggles for tuck, brake and boost, **Load every ramp** in place of holding Jump on an approach, reduce motion, cinematic cameras, rumble, marker colours, captions and the announcer (full, key calls only or off). Difficulty, field size, trick assist, rumble, marker colours and captions are saved but not used yet. Reduce motion stills menu animation for now.
 - **Buttons** rebinds skiing on the keyboard and controller. Choose a slot, then press a key or button. A key or button that another action already uses is refused, and the message names that action. Escape cancels, Delete clears a second key and **Reset to defaults** restores the bindings below. Escape, Enter, G and N keep their jobs, and flight keeps its own buttons. Pair your controller, press a button and use the left stick to steer. In menus, use the D-pad, the left stick or the arrow keys to move up and down, then A / Cross to choose a run, take off or continue after a finish. A / Cross also starts, jumps and lands. B / Circle boosts. LT brakes and RT tucks. At the range, aim with the right stick, hold LT for Steady and fire with RT. Use X, Y, RB, LB and the four D-pad directions for tricks. Menu pauses and View opens replay.
 - **Save** exports and imports your profile of bests, tour progress and unlocks. It also saves the production game for offline play on HTTPS or localhost. Open the installed app online once and wait for **Ready offline**. Close all game windows to let a downloaded update activate. In a regular tab choose **Save for offline play** before disconnecting. The standalone `Glacier-Rush.html` already includes the flight, scenery, radio and every course.
 
@@ -214,6 +215,7 @@ Choose **Highlights** to find a turn, mogul field, trick or landing. Pick a row 
 | Highlights     | H or the list button                                                              |
 | Loop           | L or the repeat button. Seeking outside the highlighted interval clears the loop. |
 | Start or end   | Home / End                                                                        |
+| Rider          | V or the rider selector, with rivals: Auto, You or a rival                        |
 | Exit           | I or the top-right button. Escape closes the highlights list first.               |
 
 With a controller, **View** enters or exits replay, **A** toggles playback, **Y** cycles cameras and **LB / RB** step backward or forward. Return the controls to neutral when switching modes. Replay covers skiing and the ranges only.
@@ -346,6 +348,8 @@ Add `?rivals=3` to the address to race up to seven AI riders on a Quick Run, for
 - First across the line wins. Each missed target holds you for 1.5 seconds at the range exit, and the same goes for every rival.
 - The results open with the finishing table. Its race time runs from the Go and includes the range stops and holds, so it is longer than your run time below. It also shows each rider's holds, score and gap to the winner. Riders still on the course finish in the background. Anyone not home 120 seconds after you shows as DNF.
 - Scores, personal bests and the tour work as they do on a solo run.
+- The camera sweeps along the start line during the countdown. One of the longest airs (3.2 seconds or more) cuts to a side view, and knocking a rider down turns the camera toward them for a moment, but only when the next 40 m hold no gate, jump, range, forest edge, finish or nearby rider. Turn these shots off with **Cinematic cameras** in the Play settings. Hold B, or press the left stick on a controller, to look back up the hill. A set of buttons saved before look-back that already uses B or the left stick leaves look-back unbound until you set it under **Buttons**.
+- In replay, **Auto** cuts to the riders in each pass, bump and fall, and the rider selector follows anyone in the field. On a phone the selector shows as an icon and the caption names the rider.
 
 ## Explore the terrain
 

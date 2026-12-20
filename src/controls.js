@@ -51,6 +51,7 @@ export function padState(pad, range, menu = false, buttons = defaultBindings().p
     add(buttons.boost, 'ShiftLeft')
     add(buttons.brake, 'ArrowDown')
     add(buttons.tuck, 'ArrowUp')
+    add(buttons.look, 'KeyB')
     for (const type of padTricks) add(buttons[type], moves[type].key)
   }
   return {
@@ -132,6 +133,7 @@ export const actions = [
   ...padTricks.map((type, i) => [type, moves[type].name, [moves[type].key], [2, 3, 5, 4, 12, 15, 13, 14][i]]),
   ['pause', 'Pause', ['KeyP'], 9],
   ['replay', 'Instant replay', ['KeyI'], 8],
+  ['look', 'Look back', ['KeyB'], 10],
   ['map', 'Course map', ['KeyM'], null],
 ].map(([id, label, keys, button]) => ({ id, label, keys, button, code: keys[0] }))
 const byId = new Map(actions.map((a) => [a.id, a]))
@@ -192,21 +194,34 @@ export function rebindPad(bindings, id, button) {
   return { bindings: { ...bindings, pad: { ...bindings.pad, [id]: button } } }
 }
 
-// Keeps a saved set only if every entry is valid and nothing is bound twice.
+// Keeps a saved set only if every entry is valid and nothing is bound twice. An action the set
+// leaves unbound, or that was added since it was saved, takes its defaults less any key or
+// button the set already uses: it starts unbound rather than costing every other binding.
 export function normalizeBindings(saved) {
   const base = defaultBindings()
   const keys = { ...base.keys }
   const pad = { ...base.pad }
+  const open = new Set()
+  const openPad = new Set()
   for (const { id } of actions) {
     const list = saved?.keys?.[id]
     if (Array.isArray(list) && list.length >= 1 && list.length <= 2)
       keys[id] = list.filter((c) => typeof c === 'string' && /^[A-Za-z0-9]+$/.test(c) && !reserved.has(c))
-    if (id in pad && Number.isInteger(saved?.pad?.[id]) && saved.pad[id] >= 0 && saved.pad[id] <= 16)
+    else if (saved?.keys) open.add(id)
+    if (!(id in pad)) continue
+    if (Number.isInteger(saved?.pad?.[id]) && saved.pad[id] >= 0 && saved.pad[id] <= 16)
       pad[id] = saved.pad[id]
+    else if (saved?.pad) openPad.add(id)
   }
+  const usedKeys = new Set(Object.keys(keys).flatMap((id) => (open.has(id) ? [] : keys[id])))
+  const usedButtons = new Set(Object.keys(pad).flatMap((id) => (openPad.has(id) ? [] : [pad[id]])))
+  for (const id of open) keys[id] = keys[id].filter((c) => !usedKeys.has(c))
+  for (const id of openPad) if (usedButtons.has(pad[id])) pad[id] = null
   const all = Object.values(keys).flat()
-  const ok = all.length === new Set(all).size && Object.values(keys).every((list) => list.length)
-  const buttons = Object.values(pad)
+  const ok =
+    all.length === new Set(all).size &&
+    Object.entries(keys).every(([id, list]) => list.length || open.has(id))
+  const buttons = Object.values(pad).filter((b) => b != null)
   return {
     keys: ok ? keys : base.keys,
     pad: buttons.length === new Set(buttons).size ? pad : base.pad,
@@ -292,6 +307,8 @@ export const gameDefaults = {
   toggleBrake: false,
   toggleBoost: false,
   autoLoad: false,
+  // Race cameras (#187): the start sweep, the trick camera and the knockdown glance.
+  cinematic: true,
 }
 const choices = {
   difficulty: ['relaxed', 'standard', 'expert'],
