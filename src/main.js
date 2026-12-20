@@ -15,15 +15,15 @@ import {
   latches,
   menuKey,
   keyName,
+  assist,
 } from './controls.js'
+import { TARGETS, sight } from './marksmanship.js'
 import { createTouch } from './touch.js'
 import { preferences, setup, mobile } from './settings.js'
 import './performance.css'
-import { relief } from './relief.js'
 import { unpack } from './terrain.js'
 import heightUrl from './assets/geo/glacier.bin?url'
 import parkUrl from './assets/geo/park.bin?url'
-import { loadPark, atlasView } from './carto/data.js'
 import {
   createIcons,
   Settings2,
@@ -72,7 +72,7 @@ import {
   Users,
 } from 'lucide'
 import { Scene } from 'three'
-import { Atlas, flightGuide, runNumber } from './atlas.js'
+import { runNumber } from './carto/draw.js'
 import { Tour } from './tour-records.js'
 import { Profile } from './profile.js'
 import { toast } from './toast.js'
@@ -80,9 +80,10 @@ import { flightGround } from './flight-ground.js'
 import { flightAssets } from './scene-assets.js'
 import { flightLandscape } from './flight-landscape.js'
 import { Flight } from './flight-motion.js'
+import { flightModel, flightRulesFor } from './flight-rules.js'
 import { Touchdown } from './touchdown.js'
 import { Autopilot } from './autopilot.js'
-import { dropFor } from './flight-sites.js'
+import { dropFor, flightGuide } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
 import { flightGuidance, flightLesson } from './flight-guidance.js'
@@ -98,7 +99,16 @@ import { relateWorld } from './relate/world.js'
 import { Storyteller, caption, spoken } from './relate/stories.js'
 import { careerSlot } from './relate/career-slot.js'
 import { loadLines } from './relate/lines.js'
-import { PLAYER, heatRules, heatSeed, holdLeft, rivalCount, rulesFor, startHeat } from './rivals/field.js'
+import {
+  PLAYER,
+  heatRules,
+  heatSeed,
+  holdLeft,
+  rivalCount,
+  rulesFor,
+  soloRules,
+  startHeat,
+} from './rivals/field.js'
 import { fromSetting } from './rivals/director.js'
 import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
@@ -289,6 +299,7 @@ const monitor = createMonitor(monitorRoot)
 const query = new URLSearchParams(location.search)
 const phases = query.get('perf') === '1' ? new Phases() : null
 const benching = query.has('bench')
+const flightRules = flightRulesFor(query)
 // Reserve the overlay's footprint for summit labels without reading layout on every frame.
 function reserveMonitorSpace() {
   if (world) world.skyline.exclusion = monitorRoot.hidden ? null : monitorRoot.getBoundingClientRect()
@@ -297,6 +308,15 @@ new ResizeObserver(reserveMonitorSpace).observe(monitorRoot)
 window.addEventListener('resize', reserveMonitorSpace)
 $('timer').onclick = () => $('monitor').click()
 const aim = { x: 0, y: 0, touch: false }
+// The graded range (#308, ADR 0050): Race owns the aim in target units, and the page is a view of
+// it. sent is the pointer position last passed to Race, so a pointer that has not moved leaves the
+// aim to keys and pad; padAim is the stick this frame.
+const sent = { x: NaN, y: NaN }
+const padAim = { x: 0, y: 0 }
+function centreAim() {
+  aim.x = sent.x = innerWidth / 2
+  aim.y = sent.y = innerHeight / 2
+}
 const touch = createTouch(keys, options, aim, {
   live: () => race && !paused && !loading,
   air: () => race?.air,
@@ -320,6 +340,8 @@ const settings = setup(
     if (key === 'voice') sound.voiceMode = value
     if (key === 'reduceMotion') document.documentElement.classList.toggle('reduceMotion', value)
     if (key === 'bindings') keyHints()
+    // The flight pause menu opens these settings; Handling applies on resume.
+    if (key === 'handling' && air?.flight) air.flight.handling = value
   },
 )
 function resetInput() {
@@ -329,18 +351,21 @@ function resetInput() {
 }
 
 const worldModule = import('./world.js')
+// The maps (dialog, minimaps, relief and lettering) load beside the terrain, off the entry chunk.
+const atlasModule = import('./atlas.js')
 const ready = Promise.all([
   fetch(heightUrl).then((r) =>
     new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
   ),
-  loadPark(parkUrl),
+  atlasModule.then(({ loadPark }) => loadPark(parkUrl)),
+  atlasModule,
 ])
-  .then(([terrain, park]) => {
+  .then(([terrain, park, { Atlas, atlasView, relief }]) => {
     grid = unpack(terrain)
     atlas = new Atlas(
       lines.map(({ id }) => makeCourse(grid, id)),
       atlasView(park),
-      relief(grid),
+      relief(grid, park),
       graphics,
     )
   })
@@ -902,24 +927,33 @@ async function loadScene(mode, course) {
   }
 }
 
-async function startFlight(fresh) {
+async function startFlight(fresh, { rules = flightRules, handling = options.handling } = {}) {
   world.dispose()
   const ground = flightGround(grid)
   const scene = new Scene()
   air = { scene, camera: world.camera.clone(), names: true, elapsed: 0 }
-  const assets = await flightAssets()
+  // Flight rules 2 (ADR 0049) loads its model and air with the scene, so rules 1 never fetches it.
+  const [assets, { model: two, fallback }] = await Promise.all([
+    flightAssets(),
+    flightModel(rules, () => import('./flight-rules2.js')),
+  ])
+  if (fallback) {
+    console.warn(fallback)
+    toast('Flight rules 2 could not load · flying rules 1')
+  }
   air.park = flightLandscape(scene, ground, assets)
   air.views = helicopterViews(scene, assets.helicopter, { height: air.park.height, land: ground.land })
   air.hud = flightGuidance($('flight'), atlas, air.park)
   pilot.mount($('flight'), options, air.hud)
   const site = fresh ? tour.start() : tour.resume()
   const { x, z } = site
-  air.flight = new Flight(ground, {
-    x,
-    z,
-    y: ground.height(x, z),
-    heading: flightGuide(site, tour.objective).bearing,
-  })
+  // Rules 2 flies in the air mass, which reads the Handling setting live from the Flight.
+  const sky = two?.createAir(ground, { handling: () => air.flight.handling }) ?? null
+  air.flight = new Flight(
+    ground,
+    { x, z, y: ground.height(x, z), heading: flightGuide(site, tour.objective).bearing },
+    { model: two?.rules2 ?? null, handling, air: sky },
+  )
   air.contact = new Touchdown(air.flight)
   air.autopilot = new Autopilot(air.flight)
   air.lesson = site.role === 'base' ? 0 : null
@@ -969,6 +1003,8 @@ function updateFlight(ts, dt, delta) {
   if (commands.includes('map')) return openMap()
   if (commands.includes('camera')) air.views.cycle()
   if (commands.includes('names')) air.names = !air.names
+  // The group aboard and the air between sites follow the objective's drop.
+  air.flight.objective = tour.objective
   const { controls, notice } = air.autopilot.control(input, dropFor(tour.objective), dt)
   air.notice = notice ?? air.notice
   const event = air.contact.update(dt, controls)
@@ -1188,6 +1224,7 @@ async function startSki(course, signal) {
     : format === 'race'
       ? undefined
       : heatOptions(format, { lines: baked, rules })
+  const pace = lineup ? lineup.pace : (fromSetting[options.difficulty] ?? 'normal')
   run?.session?.close()
   run = ready
     ? heatRun(
@@ -1197,15 +1234,16 @@ async function startSki(course, signal) {
           notify,
           rules,
           hear: hearRival,
-          // Policy v2 under the heat director, at the difficulty setting (#153).
+          // Policy v2 under the heat director (#153): at a circuit stage's band, else at the
+          // difficulty setting.
           policy: policy.value.v2,
-          difficulty: fromSetting[options.difficulty] ?? 'normal',
+          difficulty: pace,
           lines: lines.value,
           heat: heatSetup,
         }),
       )
-    : soloRun(new Race(course, notify))
-  eventRules = run.heat?.rules ?? '1'
+    : soloRun(new Race(course, notify, Math.random, { rules: soloRules(rules) }))
+  eventRules = run.heat?.rules ?? run.race.rules
   // Touch shove buttons (#147) only where shoves are in the rules.
   document.querySelector('.grips .shoves').hidden = !run.heat?.ruleset.shoves
   // What a heat capture (#68) names besides the heat: the rivals' policy and difficulty, the event
@@ -1215,7 +1253,7 @@ async function startSki(course, signal) {
       // Quick Run and Circuit heats race policy v2 under the director at this difficulty (#153);
       // a heat with no rivals, such as a Time Challenge, names no policy.
       policy: field ? 'v2' : null,
-      difficulty: fromSetting[options.difficulty] ?? 'normal',
+      difficulty: pace,
       event: format,
       circuitDifficulty: lineup?.difficulty ?? null,
       penalties: (heatSetup ?? heatRules).penalties ?? null,
@@ -1268,8 +1306,7 @@ async function startSki(course, signal) {
   settings.layout()
   touch.calibrate()
   show('fullscreen', !mobile() && document.fullscreenEnabled)
-  aim.x = innerWidth / 2
-  aim.y = innerHeight / 2
+  centreAim()
   frame = 0
   hudDelta = 0
 }
@@ -1668,7 +1705,39 @@ function resultsPanel(prev) {
   )
   showStory()
 }
+// Under the graded range: where the pointer points on the bank in target units, once it has moved
+// since the last call, or null. A touch aim takes the assist until #320 moves it into the grade.
+function pointerAim() {
+  if (aim.x === sent.x && aim.y === sent.y) return null
+  const to = world.rangeAim(aim)
+  if (!to) return null
+  sent.x = aim.x
+  sent.y = aim.y
+  return aim.touch && options.assist ? assist(to, TARGETS, race.targets) : to
+}
+// Under the graded range: Race's aim input from the pointer, or the keys and pad as rates.
+function rangeInput() {
+  if (!race.shooting || race.phase !== 'range') return null
+  const to = pointerAim()
+  if (to) return { to }
+  const ax =
+    Number(keys.has('ArrowRight') || keys.has('KeyD')) -
+    Number(keys.has('ArrowLeft') || keys.has('KeyA')) +
+    padAim.x
+  const ay =
+    Number(keys.has('ArrowUp') || keys.has('KeyW')) -
+    Number(keys.has('ArrowDown') || keys.has('KeyS')) -
+    padAim.y
+  if (ax || ay) aim.touch = false
+  return { ax: clamp(ax, -1, 1), ay: clamp(ay, -1, 1) }
+}
 function point() {
+  if (race.shooting) {
+    // The sight from Race, projected through the bank.
+    const p = world.rangePoint(sight(race.shooting)) ?? { x: aim.x, y: aim.y }
+    $('cross').style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)'
+    return p
+  }
   const scale = world.discs[0].r * (race.bpm - 60) * 0.011 * (race.steady ? 0.13 : 1)
   const x = aim.x + scale * Math.sin(clock * 2.6),
     y = aim.y + scale * 0.58 * Math.sin(clock * 3.42)
@@ -1677,7 +1746,15 @@ function point() {
   return p
 }
 function fire() {
-  if (paused || race?.phase !== 'range' || race.cooldown > 0 || !world.discs) return
+  if (paused || race?.phase !== 'range' || race.cooldown > 0) return
+  if (race.shooting) {
+    // Race decides the hit in target units; touch keeps its larger radius until #320.
+    const hits = race.hits
+    const i = race.fire({ to: pointerAim(), scale: mobile() ? 1.3 : 1 })
+    if (i !== null && race.hits === hits) sound.fx('shot')
+    return
+  }
+  if (!world.discs) return
   const { x, y } = point()
   const i = world.discs.findIndex((d) => Math.hypot(d.x - x, d.y - y) < d.r * (mobile() ? 1.3 : 1))
   if (i === -1 || race.targets[i]) sound.fx('shot')
@@ -1814,8 +1891,7 @@ window.addEventListener('resize', () => {
   if (replay) return replay.resize()
   if (race && !loading && guideIndex === null && !weatherView) {
     world.render(clock)
-    aim.x = innerWidth * 0.5
-    aim.y = innerHeight * 0.5
+    centreAim()
   }
 })
 const groundKeys = document.querySelector('.keys')
@@ -1958,13 +2034,16 @@ function drawHUD(dt) {
     $('event').classList.add('bad')
   }
   if (range) {
-    const dx =
-      Number(keys.has('ArrowRight') || keys.has('KeyD')) - Number(keys.has('ArrowLeft') || keys.has('KeyA'))
-    const dy =
-      Number(keys.has('ArrowDown') || keys.has('KeyS')) - Number(keys.has('ArrowUp') || keys.has('KeyW'))
-    aim.x = clamp(aim.x + dx * innerWidth * 0.48 * dt, 0, innerWidth)
-    aim.y = clamp(aim.y + dy * innerHeight * 0.55 * dt, 0, innerHeight)
-    if (dx || dy) aim.touch = false
+    // Under the graded range Race moves the aim (rangeInput); otherwise it is screen pixels here.
+    if (!r.shooting) {
+      const dx =
+        Number(keys.has('ArrowRight') || keys.has('KeyD')) - Number(keys.has('ArrowLeft') || keys.has('KeyA'))
+      const dy =
+        Number(keys.has('ArrowDown') || keys.has('KeyS')) - Number(keys.has('ArrowUp') || keys.has('KeyW'))
+      aim.x = clamp(aim.x + dx * innerWidth * 0.48 * dt, 0, innerWidth)
+      aim.y = clamp(aim.y + dy * innerHeight * 0.55 * dt, 0, innerHeight)
+      if (dx || dy) aim.touch = false
+    }
     touch.scope(point(), world.renderer.domElement)
     set('rangeNum', 'Range 0' + (r.next + Number(r.phase === 'range')) + ' · ' + Math.round(r.bpm) + ' bpm')
     const held = holdLeft(r)
@@ -1973,8 +2052,9 @@ function drawHUD(dt) {
       r.phase === 'range' ? r.clock.toFixed(1) + 's' : held ? 'Hold ' + held.toFixed(1) + 's' : '',
     )
     set('hits', r.targets.filter(Boolean).length + ' / 5 targets')
-    // Rounds left and spent, out of the rules' magazine: eight alone, five in a heat (ADR 0036).
-    set('rounds', '▮ '.repeat(r.ammo) + '· '.repeat(r.ruleset.ammo - r.ammo))
+    // Rounds left and spent, out of the rules' magazine: eight alone, five in a heat (ADR 0036),
+    // or under the graded range five and the grade's spares (#309).
+    set('rounds', '▮ '.repeat(r.ammo) + '· '.repeat((r.rounds ?? r.ruleset.ammo) - r.ammo))
     document.querySelector('.steady b').style.width = clamp(r.focus * 20, 0, 100) + '%'
     set(
       'fireHint',
@@ -1998,6 +2078,7 @@ let padTurn = 0,
   previous = new Set()
 function controller(dt) {
   padTurn = 0
+  padAim.x = padAim.y = 0
   const pad = pilot.filterPad()
   if (!pad) {
     keys.buttons.clear()
@@ -2039,7 +2120,10 @@ function controller(dt) {
     return
   }
   if (paused) return
-  if (range && (state.x || state.y)) {
+  if (range && race.shooting) {
+    padAim.x = state.x
+    padAim.y = state.y
+  } else if (range && (state.x || state.y)) {
     aim.touch = false
     aim.x = clamp(aim.x + state.x * innerWidth * dt * 0.64, 0, innerWidth)
     aim.y = clamp(aim.y + state.y * innerHeight * dt * 0.64, 0, innerHeight)
@@ -2079,8 +2163,9 @@ function stepRace(dt, input, steer) {
   const minds = phases?.ms.minds
   phases?.begin()
   const n = Math.ceil(dt / SUBSTEP)
+  const shooting = rangeInput()
   for (let i = 0; i < n && race.phase !== 'done'; i++) {
-    run.update(dt / n, input, steer)
+    run.update(dt / n, input, steer, shooting)
     tape.record(race, dt / n, world)
   }
   // A bump (#145, rules 2): the player hears it and the HUD flinches, once per jostle (#263).
@@ -2104,8 +2189,7 @@ function stepRace(dt, input, steer) {
     // The last gate's popup must not cover the range countdown (#125).
     set('event', '')
     aim.touch = false
-    aim.x = innerWidth / 2
-    aim.y = innerHeight / 2
+    centreAim()
   }
   return true
 }

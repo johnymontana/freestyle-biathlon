@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib'
 import { mix, unpack } from '../src/terrain.js'
 import { makeCourse } from '../src/geo.js'
 import { Race } from '../src/race.js'
-import { motion } from '../src/motion.js'
+import { acts, motion } from '../src/motion.js'
 import { FAR, Playback, RIVAL_RATE, ReplayTape, frameTime } from '../src/replay.js'
 import { TAPE_FORMAT, readTape, writeTape } from '../src/replay/file.js'
 import { randomFrom } from '../src/botany.js'
@@ -14,7 +14,7 @@ import { rivals, startHeat } from '../src/rivals/field.js'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { ReplayTape as TapeBefore56 } from './fixtures/replay-before-56.js'
-import { shootNextTarget } from './race-input.js'
+import { aimNextTarget, shootNextTarget } from './race-input.js'
 import { PAIR_RANGE, pairOffset } from '../src/replay-camera.js'
 import { PASS_LEAD, PASS_TAIL } from '../src/replay/heat-moments.js'
 import { Heat, human } from '../src/heat.js'
@@ -928,6 +928,32 @@ test('falls the player caused or suffered from another rider are moments under r
   )
   // The player's own wipeout is renamed, not listed twice.
   assert.equal(falls.length, 2)
+})
+
+test('a rules 3 range records and replays its shots, and the aim pose follows the range clock', () => {
+  const r = new Race(course, () => {}, randomFrom(7), { rules: '3', heat: true })
+  const tape = new ReplayTape(r)
+  const steady = new Set(['ShiftLeft'])
+  let entered = null
+  for (let k = 0; k < 120 * 90 && r.next < 1; k++) {
+    const aim = aimNextTarget(r)
+    r.update(1 / 90, aim ? steady : new Set(), 0, aim)
+    tape.record(r, 1 / 90, env)
+    if (r.phase === 'range' && entered === null) entered = tape.duration
+  }
+  assert.ok(entered !== null && r.hits === 5)
+  // Half a second on the mat: the clock counts down from 30 s and the rider is raising the rifle.
+  const early = tape.sample(entered + 0.5)
+  assert.equal(early.phase, 'range')
+  assert.ok(early.clock > 29 && early.clock < 30)
+  const live = acts({ ...early, clockStart: 30 }, true)
+  const replayed = acts(early, true)
+  near(replayed.aim, live.aim)
+  near(replayed.sling, live.sling)
+  assert.ok(replayed.sling > 0)
+  // The last frame of the range carries every impact.
+  const shots = tape.sample(tape.duration).impacts
+  assert.equal(shots.filter(Boolean).length, 5)
 })
 
 test('after the finish the tape keeps its heat offset while the field runs on (#66)', () => {

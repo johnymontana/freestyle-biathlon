@@ -7,6 +7,7 @@
 * [USGS 3DEP 1/3 arc-second DEM](https://catalog.data.gov/dataset/1-3rd-arc-second-digital-elevation-models-dems-usgs-national-map-3dep-downloadable-data-co) from [n49w114](https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n49w114/USGS_13_n49w114.tif) and [n49w115](https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n49w115/USGS_13_n49w115.tif) in metres. [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) supply the extra landscape to the north and fill a narrow gap at the Canadian border. Canada terrain data contains information licensed under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
 * [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221), Zanaga et al., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. The game reprojects, resamples and groups land cover to shade forests, open land, rock, water and ice.
 * Glacier National Park GIS from the National Park Service includes the [boundary](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Boundary_2019/FeatureServer/6), [430 trail features](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Trails_2019/FeatureServer/3), [185 summit points](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierPeaks/FeatureServer/0) and [lake polygons](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierLakes/FeatureServer/2). Names are placed approximately. These layers do not record current access or snow conditions.
+* Base map layers in the [park vector pack](#park-vector-pack), all public domain unless noted: streams from the [USGS National Hydrography Dataset High Resolution](https://www.usgs.gov/national-hydrography/access-national-hydrography-products) (NHD) HU8 staged products and 4-digit units of the [Watershed Boundary Dataset](https://hydro.nationalmap.gov/arcgis/rest/services/wbd/MapServer); glacier margins of 1966 and 2015 from [Fagre et al. 2017](https://doi.org/10.5066/F7P26WB1); roads, the state line and the Blackfeet Indian Reservation from [Census TIGERweb](https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb); Flathead National Forest from the [USFS administrative forest boundaries](https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_ForestSystemBoundaries_01/MapServer); facilities from the NPS [National Register of Historic Places locations](https://mapservices.nps.gov/arcgis/rest/services/cultural_resources/nrhp_locations/MapServer) and [USGS Structures](https://carto.nationalmap.gov/arcgis/rest/services/structures/MapServer); Waterton Lakes National Park from the Natural Resources Canada [Canada Lands Survey System](https://proxyinternet.nrcan-rncan.gc.ca/arcgis/rest/services/CLSS-SATC/CLSS_Administrative_Boundaries/MapServer) under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
 * Place names from the [USGS Geographic Names Information System](https://www.usgs.gov/tools/geographic-names-information-system-gnis) (GNIS), public domain: the [Domestic Names file for Montana](https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/DomesticNames/DomesticNames_MT_Text.zip), published 2 November 2026. The [park vector pack](#park-vector-pack) joins them to the NPS peaks and lakes.
 * The National Park Service describes Glacier's [life zones](https://www.nps.gov/glac/learn/education/life_zones.htm) and [trees and shrubs](https://www.nps.gov/glac/learn/nature/treesandshrubs.htm). These informed the overlapping forest communities, western larch in winter and low whitebark pine near the tree line.
 * [NPS winter wildlife](https://www.nps.gov/glac/learn/education/winter-wanderings.htm) and [Glacier mammals](https://www.nps.gov/glac/learn/nature/mammals.htm) informed the white-tailed deer, moose and bighorn sheep.
@@ -41,6 +42,30 @@ To rebuild from the [generator](../scripts/skier.py), install the [Blender and g
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python scripts/skier.py --
 ```
+
+## Rider portraits
+
+Each rider in the [cast](cast/README.md) has a 512 px portrait in `src/assets/cast/<rider id>.webp`. [`scripts/cast-cards.mjs`](../scripts/cast-cards.mjs) renders it from the [skier model](../src/assets/models/skier.glb) in the rider's livery and silhouette, in a pose from their own moves. Each rider's pose, and why it suits them, is set in `POSES` in [`scripts/cast-cards.js`](../scripts/cast-cards.js); every pose is one the rig already plays. All twelve share one camera and one scale. [`portrait(id)`](../src/cast-portraits.js) gives a portrait's URL.
+
+Rerun the script after changing a rider's look in the notes (`pnpm cast`), the skier model, or a pose:
+
+```sh
+pnpm cast:cards
+pnpm cast:cards --sheet /tmp/portraits.png
+pnpm cast:cards --check
+```
+
+How the script renders:
+
+- It starts the dev server and draws in headless Chromium on software WebGL.
+- It fails if a figure touches the edge of its image.
+- `--sheet` also writes all twelve on one contact sheet, named with each rider's pose and stance. Keep the sheet out of the repository.
+- It writes `src/assets/cast/inputs.json`, which holds hashes of what the portraits were drawn from: each rider's palette and silhouette, the model and the renderer.
+
+Checking the portraits:
+
+- `node --test tests/cast-portraits.test.js` fails when `inputs.json` no longer matches. It also checks that every rider has a transparent 512 px portrait and a pose of their own, and that the twelve stay under 400 KB.
+- A second run on the same machine writes the same bytes, and `--check` compares them. Another operating system, processor or Chromium version may draw or encode differently, so neither the tests nor CI compare bytes. Regenerate all twelve together.
 
 ## Edit the wildlife and forest
 
@@ -156,7 +181,7 @@ Regenerate after changing the raster, routes or patch layout. Run `node --test t
 
 ## Park vector pack
 
-`src/assets/geo/park.bin` holds the map's vector data: the 430 NPS trail features, the park boundary and a gazetteer of 1,376 classed and ranked names. [src/carto/data.js](../src/carto/data.js) decodes it in the browser and in Node, and [scripts/park-vectors.mjs](../scripts/park-vectors.mjs) writes it. It replaced the 912 KB `trails.json` in December 2026 (#276) and is 113 KB.
+`src/assets/geo/park.bin` holds the map's vector data: the 430 NPS trail features, the park boundary, a gazetteer of 1,402 classed and ranked names and, since version 2 (#280 to #283), the base map layers: streams, lakes, glaciers in 1966 and 2015, roads, borders, the Continental and Hudson Bay divides and a watershed mask. [src/carto/data.js](../src/carto/data.js) decodes it in the browser and in Node, and [scripts/park-vectors.mjs](../scripts/park-vectors.mjs) writes it. It replaced the 912 KB `trails.json` in December 2026 (#276) and is 282 KB.
 
 ### Format
 
@@ -171,7 +196,7 @@ The header fields:
 
 | Field | Meaning |
 | --- | --- |
-| `version` | 1. The decoder rejects any other. |
+| `version` | 2. The decoder also reads version 1 packs, which have no `layers`, `tolerances` or `watershed`, and rejects any other. |
 | `step` | Quantisation step in metres, 1. |
 | `extent` | `[W, H]`, 120000 × 112000 m. |
 | `bands` | Douglas-Peucker tolerances in metres, finest first: `[5, 25, 100]`, the detail, valley and park scale bands. |
@@ -179,13 +204,108 @@ The header fields:
 | `boundary.full` | Point count of each boundary ring at full 1 m resolution. |
 | `boundary.bands` | Point counts of each ring simplified for each band. |
 | `trails` | One `{ id, name, parts }` per NPS feature. `id` is the NPS object id, stable across rebuilds; `index.html` names some in the trail profile menu. `parts` lists, per line of a multi-line feature, its point count in each band. Every band keeps every part, with at least two points. |
-| `gazetteer` | `{ name, class, rank, x, z, elev?, extent? }` entries, sorted by class (in the order below), then rank, then size (peak height or lake area), then name. |
+| `gazetteer` | `{ name, class, rank, x, z, elev?, extent?, kind? }` entries, sorted by class (in the order below), then rank, then size (peak height or lake area), then name. |
+| `tolerances` | Per-layer band tolerances where a layer differs from `bands`: `{ streams: [12, 30, 100] }`. |
+| `layers` | One array of features per layer, in the order of `LAYERS` in data.js. Each feature carries its attributes, and for each geometry key the point count of each part in each band (see below). |
+| `watershed` | `{ cell, w, h, data }`: a 400 m grid of 300 × 280 cells, 2 bits each (0 none, 1 Pacific, 2 Hudson Bay, 3 Gulf of Mexico), packed low bits first into base64. |
 
-The stream holds the full boundary rings, then the boundary rings of each band, then, band by band, every part of every trail in header order. The decoder checks that it consumes the stream exactly.
+The stream holds the full boundary rings, then the boundary rings of each band, then, band by band, every part of every trail in header order, then each layer in turn: band by band, feature by feature, geometry key by key, part by part. A ring left out of a band has a count of 0 and no points. The decoder checks that it consumes the stream exactly.
 
 Gazetteer fields: `x` and `z` are integer local metres for the label anchor. `elev` is the NPS peak height in metres to 0.1 m, converted from the layer's feet; the map shows it rather than a DEM sample. `extent` is a polyline of integer points: member summits for the Lewis and Livingston ranges, and mouth then source for streams with both ends on the map. Valleys have no extent, because GNIS gives one point for each and no simple geometry fits them yet.
 
-Classes: `range`, `peak`, `pass`, `valley`, `lake`, `stream`, `glacier`, `fall`, `locality`, `facility` and `region`. Rank 1 shows at the park band and rank 4 only at the detail band.
+Classes: `range`, `peak`, `pass`, `valley`, `lake`, `stream`, `glacier`, `fall`, `locality`, `facility` and `region`. Rank 1 shows at the park band and rank 4 only at the detail band. `kind` appears only on facilities from the list in [Facilities](#facilities): `visitor-centre`, `lodge`, `chalet`, `headquarters`, `entrance`, `store` or `ranger-station`.
+
+### Layers
+
+| Layer | Geometry | Attributes | Features | Points per band | Gzip bytes |
+| --- | --- | --- | --- | --- | --- |
+| `streams` | `parts` (lines, downstream) | `name`, `class` (`river` or `creek`), `order` (Strahler) | 477 | 15,671 / 8,211 / 3,299 | 75,728 |
+| `lakes` | `rings` (outer, then islands) | `name`, `rank`, `hectares` | 727 | 9,907 / 3,787 / 854 | 38,259 |
+| `glaciers` | `rings` (2015), `rings1966` | `name`, `area1966`, `area2015` (m²), `change` (%) | 39 | 7,820 / 2,505 / 798 | 26,130 |
+| `roads` | `parts` | `name`, `class` (`highway`, `main`, `minor`), `ref`, `winter` (`closed` or null) | 12 | 3,294 / 1,353 / 593 | 14,811 |
+| `borders` | `parts` | `name`, `class` (`international`, `park`, `reservation`, `forest`), `label` (`[x, z]` or null) | 4 | 639 / 617 / 509 | 2,648 |
+| `divides` | `parts` | `name`, `class` (`continental`, `hudson`) | 2 | 2,983 / 1,003 / 352 | 7,936 |
+| `watershed` | header mask | | | | 762 |
+
+Bytes are the growth of the pack when the layer is added. The budgets in [the tests](../tests/park-layers.test.js) are 120 KB for streams and lakes, 60 KB for glaciers, 80 KB for roads, borders and facilities, 30 KB for the divides and mask, and 350 KB for the whole pack. Polygons list the largest ring first, and every ring is closed. Lines keep at least two points at every band. A ring is left out of a band when it simplifies below four points or below (2 × tolerance)² in area; a polygon whose outer ring is left out loses its holes there too.
+
+The queries in data.js take a tolerance in metres, as `trailsAt` does, and return the coarsest band at or below it: `streamsAt(park, tol)`, `lakesAt`, `glaciersAt`, `roadsAt`, `bordersAt` and `dividesAt`. Each returns the features with one array of points per geometry key and drops features with nothing at that band. `facilities(park, { rank })` and `falls(park, { rank })` filter the gazetteer. `watershed(park, x, z)` returns `'pacific'`, `'hudson'`, `'gulf'` or null outside the mask.
+
+### Streams
+
+NHD High Resolution HU8 flowlines (2023 staged products) for the 15 subbasins under the map. The staged value-added attributes carry no stream order, so the script computes Strahler order from the flowline topology. Where a stream divides, the larger branch carries on and the others become side channels that keep the order of their parent without raising it downstream, as NHDPlus treats minor divergences. McDonald Creek and the Flathead reach order 8, the North and Middle Forks 7 and the St. Mary River 6.
+
+Kept, after dropping artificial paths through NPS lakes other than rivers:
+
+* every named river of order 6 or more that touches the park plus 1 km, whole;
+* every flowline within 300 m of a course line, whole;
+* every other named flowline, clipped to the park plus 1 km.
+
+Unnamed streams of order 3 or more away from the courses are left out to fit the budget; the issue asked for them. Chains of flowlines with the same name and order are joined downstream. Class is `river` when the name contains River or the order is 6 or more, otherwise `creek`.
+
+Each part is checked against `glacier.bin`. A vertex more than 9 m above the lowest ground upstream of it in the part is moved to the lowest ground within 40 m. If none is low enough, the vertex is dropped and the part split there. Of 3,936 kept flowlines, 59 vertices were snapped and 1 dropped. No part climbs more than 10 m at any band.
+
+The detail and valley bands use 12 m and 30 m rather than 5 m and 25 m. NHD is compiled at 1:24,000, good to about 12 m, so a finer band spends the budget on digitising noise.
+
+### Lakes
+
+Every NPS lake polygon, with islands as holes. Names come from the GNIS join described below; unnamed polygons keep an empty name. Rank is the hand rank, otherwise 2 for 100 ha or more, 3 for 12 ha or more and 4 below.
+
+### Glaciers
+
+The 39 named glaciers of the USGS margin time series, 1966 and 2015 tracings. **The glacier margins are from 2015**; the map does not show later retreat. Areas come from the attribute tables (`Area1966`, `Area2015`), and `change` is (2015 − 1966) / 1966 in percent to 0.1, so Grinnell Glacier reads 1,020,200 m² to 563,720 m², −44.7 %. Two names are aligned to the 2015 table: Miche Wabun becomes Miche Wabun Glacier and N. Swiftcurrent Glacier becomes North Swiftcurrent Glacier.
+
+The 1966 margins were traced from 1:24,000 maps and aerial photographs, the 2015 margins from imagery. They differ by up to 104 m along some edges, so 36 glaciers have 2015 vertices outside 1966. The share of 2015 ice outside 1966 stays under 2 % except for 14 glaciers, which the test lists: Old Sun 6.5 %, Boulder 6.3 %, Salamander 6.2 %, Shepard 5.1 %, North Swiftcurrent 4.8 %, Two Ocean 4.1 %, Whitecrow 4.0 %, Hudson 3.7 %, Lupfer 3.5 %, Ipasha, Pumpelly 3.1 %, Harrison 3.0 %, Thunderbird 2.9 % and Piegan 2.4 %. The builder prints every glacier with vertices more than 10 m outside.
+
+### Roads and borders
+
+Roads come from TIGER/Line 2026 through TIGERweb, because the NPS services hold no road layer for Glacier. US 2, US 89 and US 93 are `highway`. Going-to-the-Sun Road, Camas Road, Many Glacier Road, Two Medicine Road, the North Fork Road and Chief Mountain Highway (MT 17) are `main`. Inside North Fork Road and Bowman Lake Road are `minor`.
+
+Going-to-the-Sun Road is split into three features. The middle one has `winter: 'closed'`, the stretch the park closes to vehicles in winter. The park moves its gates with the snow, so the ends are a fixed assumption: the points on the road nearest the Lake McDonald Lodge (239 m away) and the St. Mary Visitor Center (172 m away). **A maintainer should review these end points.**
+
+Borders, clipped to the map:
+
+* United States–Canada border: the Montana state line inside the extent, from TIGER. It runs within 0.003° of the 49th parallel, as surveyed.
+* Waterton Lakes National Park, from Canada Lands Survey System administrative boundaries (OGL-Canada).
+* Blackfeet Indian Reservation, from TIGER.
+* Flathead National Forest, from the USFS administrative forest boundaries.
+
+Each land border has a `label` point at the pole of inaccessibility of its largest piece on the map.
+
+### Facilities
+
+| Facility | Rank | Source |
+| --- | --- | --- |
+| Logan Pass, St. Mary visitor centres; Lake McDonald Lodge | 2 | NRHP points |
+| Apgar Visitor Center | 2 | USGS Structures |
+| Many Glacier Hotel | 2 | NRHP district polygon |
+| Granite Park Chalet, West Entrance Station, Two Medicine Store, Polebridge Ranger Station | 3 | NRHP points |
+| Park Headquarters, Rising Sun Motor Inn, Swiftcurrent Motor Inn | 3 | NRHP district polygons |
+| Other ranger stations inside the park | 4 | USGS Structures |
+
+A district polygon is placed at its pole of inaccessibility. The six falls named in #280, Bird Woman, Virginia, St. Mary, Running Eagle, Florence and Apikuni, are hand-ranked 3; other falls stay at 4.
+
+### Divides and watersheds
+
+The divides are derived from the 40 m base grid of `glacier.bin`, so they agree with the game terrain:
+
+1. NHD flowlines (stream and artificial path) are burned 20 m into the grid, so water follows the mapped streams across the plains where a 40 m grid alone cannot tell which way it goes.
+2. A priority flood (Barnes et al. 2014) from the map edge gives each cell the sea of the edge cell it drains to. Each edge cell takes its sea from the WBD 4-digit unit it lies in: 17 Pacific, 09 Hudson Bay, 10 Gulf of Mexico.
+3. The divides follow the cell edges between seas, are joined into lines, smoothed and cut to pieces of at least 1 km. The mask is the majority sea in each 400 m cell.
+
+Checked against WBD:
+
+| Check | Result |
+| --- | --- |
+| Continental Divide against the 1701 boundary | max 658 m (near Marias Pass), p95 99 m, median 17 m |
+| Hudson Bay Divide against the 0904 boundary | max 3,308 m, p95 2,313 m, median 31 m |
+| Logan Pass | 16 m from the Continental Divide (limit 100 m) |
+| Triple Divide Peak | 21 m from the Continental and 26 m from the Hudson Bay Divide |
+| Mask agreement with WBD | 99.8 % of cells |
+
+The Hudson Bay Divide departs from WBD on the low prairie east of the mountains, around 48.87° to 48.93° N and 113.27° to 113.35° W, where the ground is nearly flat at 40 m and WBD follows surveyed drainage. In the mountains it stays within about 100 m.
+
+All 13 courses' `west` flags agree with the mask except the Logan Pass finish, which sits on the pass 16 m from the Divide in a 400 m cell that is mostly east. The test pins it rather than changing the course.
 
 ### Sources
 
@@ -198,6 +318,14 @@ Classes: `range`, `peak`, `pass`, `valley`, `lake`, `stream`, `glacier`, `fall`,
 | `GlacierPeaks.json` | NPS `GlacierPeaks` layer 0, 185 summits with heights in feet |
 | `GlacierLakes.json` | NPS `GlacierLakes` layer 2, 727 lake polygons with areas in hectares |
 | `DomesticNames_MT_Text.zip` | USGS GNIS Domestic Names for Montana, published 2026-11-02. The script reads `Text/DomesticNames_MT.txt` from the zip without extracting it. |
+| `NHD_H_<huc8>_HU8_Shape.zip` | USGS NHD High Resolution HU8 shapefiles from the prd-tnm S3 staged products, 15 subbasins. The script reads `Shape/NHDFlowline` from each zip. |
+| `wbd-hu4.json` | USGS WBD 4-digit units, layer 2, EPSG:26912 |
+| `ice-1966.zip`, `ice-2015.zip` | USGS glacier margins (Fagre et al. 2017) from ScienceBase. ScienceBase rebuilds these zips on each request, so they are pinned by `hashContents`: a SHA-256 over member names and data. |
+| `tiger-*.json` | TIGERweb 2026: primary and secondary roads (Transportation layer 3), the park roads by name (layer 8), the state line (State_County layer 0) and the reservation (AIANNHA layer 2), EPSG:26912 |
+| `usfs-forests.json` | USFS administrative forest boundaries |
+| `nrhp-points.json`, `nrhp-polygons.json` | NPS National Register of Historic Places locations |
+| `structures-*.json` | USGS Structures, visitor centres (layer 31) and ranger stations (layer 32) |
+| `clss-waterton.json` | NRCan Canada Lands Survey System, Waterton Lakes National Park, Open Government Licence – Canada |
 
 GNIS no longer lists buildings or locales, and the Montana file stops at the border. Canadian names come only from the NPS layers.
 
@@ -222,9 +350,9 @@ The rest follow rules:
 | `stream` | Rivers whose mouth and source are 20 km apart | Other rivers; creeks spanning 10 km | Other creeks |
 | `valley` | | Named valleys and canyons | Basins, gorges, gulches, draws and coulees |
 | `glacier` | | All GNIS glaciers | |
-| `fall` | | | All GNIS falls |
+| `fall` | | Bird Woman, Virginia, St. Mary, Running Eagle, Florence and Apikuni (by hand) | Other GNIS falls |
 | `locality` | | Populated places, and cities with a GNIS civil record | |
-| `facility` | | Chalets, landings, camps, crossings and named areas | |
+| `facility` | Main visitor centres and lodges ([list](#facilities)) | Other listed facilities; chalets, landings, camps, crossings and named areas | Ranger stations |
 
 Any entry more than 3 km outside the park boundary drops one rank, except hand-ranked entries and the cities. Historical GNIS records are left out.
 
@@ -239,10 +367,10 @@ From the repository root with Node and curl:
 ```sh
 node scripts/park-vectors.mjs fetch
 node scripts/park-vectors.mjs
-node --test tests/park.test.js
+node --test tests/park.test.js tests/park-layers.test.js
 ```
 
-`fetch` downloads missing inputs to `.cache-assets/park`; pass another directory as the last argument to use it instead. The build refuses an input whose hash differs from `park-sources.json`. When a service has changed, `node scripts/park-vectors.mjs fetch --update` downloads everything again and records the new sizes, hashes and date. Review the printed joins, renames and failed checks, then commit the sources file with `park.bin`. `scripts/terrain.sh` runs both steps after repacking the terrain.
+`fetch` downloads missing inputs to `.cache-assets/park` and pins any new source on its first fetch; pass another directory as the last argument to use it instead. The NHD zips take about 280 MB. The build takes about a minute, is byte-identical on re-run and prints the layer sizes, stream and glacier checks, winter gates, divide deviations and the side of the divide for each course. The build refuses an input whose hash differs from `park-sources.json`. When a service has changed, `node scripts/park-vectors.mjs fetch --update` downloads everything again and records the new sizes, hashes and date. Review the printed joins, renames and failed checks, then commit the sources file with `park.bin`. `scripts/terrain.sh` runs both steps after repacking the terrain.
 
 ## Regional scenery
 
@@ -350,7 +478,7 @@ Only the first open in a page pays for compiling the shared code, and its note s
 
 Run `pnpm relate:bench` in Node, or `pnpm relate:bench -- --quick` for a shorter pass that finishes in seconds. It prints one table and writes the full result to `.cache-assets/relate-bench.json`. Node reads the pack from disk as a `data:` URL, since it has no `import.meta.glob`. Node has no durable store, so it skips the storage workload.
 
-For browsers, run `pnpm dev` and open `/scripts/relate/bench.html`, adding `?quick=1` for the shorter pass. The page loads Relate through [boot.js](../src/relate/boot.js), runs the suite on the page thread and repeats the storage workload in a dedicated worker with an OPFS store. The worker also opens durable stores one after another, up to 32, and reports how many stayed open and the first failure's error. A fresh worker then removes them all. It shows the table and a **Copy JSON** button for saving results from a phone. The page is not part of the production build. `RELATE_BENCH=1 pnpm build` adds it to `dist/`, and Vercel preview deployments (`VERCEL_ENV=preview`) include it automatically, kept out of the service worker precache. To measure on a phone, open the preview deployment's URL followed by `/scripts/relate/bench.html` (add `?quick=1` for the short pass) in the phone's browser, wait for **Done**, then tap **Copy JSON**. Record the device, browser and engine version with any result.
+For browsers, run `pnpm dev` and open `/scripts/relate/bench.html`, adding `?quick=1` for the shorter pass. The page loads Relate through [boot.js](../src/relate/boot.js), runs the suite on the page thread and repeats the storage workload in a dedicated worker with an OPFS store. The worker also opens durable stores one after another, up to 32, and reports how many stayed open and the first failure's error. A fresh worker then removes them all. The storage stores are `opfs://bench` and `opfs://many-1`, `-2`, …, and the page removes only those, never another Relate store on the origin. Last, the career rows time the career store's first open ([ADR 0047](adr/ADR/0047.md)) as a player pays it at the first results screen with `?relate=1`. A fresh worker compiles the engine for itself, opens an empty store, runs migration 1 and writes one heat with the career's own writer. The rows split that into worker start, engine start, open, migration and heat write, with a total timed from the page. The second open repeats it in another fresh worker on the store the first left, as a later page load does. All of it runs in the worker, off the main thread. The page has already started Relate by then, as the game has after opening a course pack, so the browser may reuse compiled code. The rows use a store of their own, `opfs://bench-career`, and remove only that store, never the game's career. It shows the table and a **Copy JSON** button for saving results from a phone. The page is not part of the production build. `RELATE_BENCH=1 pnpm build` adds it to `dist/`, and Vercel preview deployments (`VERCEL_ENV=preview`) include it automatically, kept out of the service worker precache. To measure on a phone, open the preview deployment's URL followed by `/scripts/relate/bench.html` (add `?quick=1` for the short pass) in the phone's browser, wait for **Done**, then tap **Copy JSON**. Record the device, browser and engine version with any result.
 
 ## Rebuild the baked lines
 

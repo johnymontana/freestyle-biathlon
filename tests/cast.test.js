@@ -17,6 +17,7 @@ const crewNotes = notes('Crew')
 // Ids from #52 that shipped before the cast bible. Ids are permanent: never drop or reuse one.
 const SHIPPED = Array.from({ length: 12 }, (_, i) => 'rider-' + String(i + 1).padStart(2, '0'))
 const PRONOUNS = ['she/her', 'he/him', 'they/them']
+const STANCES = ['rival', 'wary', 'neutral', 'friendly']
 const hex = /^#[0-9a-f]{6}$/
 
 test('the vault holds twelve riders and four crews that follow its ontology', () => {
@@ -48,7 +49,12 @@ test('the vault holds twelve riders and four crews that follow its ontology', ()
     // The prose repeats the look and riding lines; keep it in step with the frontmatter.
     for (const slot of ['jacket', 'trousers', 'trim', 'headwear', 'skis'])
       assert.ok(body.includes('`' + meta[slot] + '`'), `${file} describes its ${slot} colour`)
-    assert.ok(body.includes(`Role: ${meta.role}. Signature trick: ${meta.signature}.`), file)
+    assert.ok(
+      body.includes(
+        `Role: ${meta.role}. Signature trick: ${meta.signature}. Toward the player: ${meta.stance}. ${meta.stance_reason}`,
+      ),
+      file,
+    )
     assert.ok(body.includes(meta.voice), file + ' quotes its voice direction')
     const pack = meta.pack === 'none' ? 'no pack' : meta.pack + ' pack'
     assert.ok(body.includes(`Silhouette: ${meta.build} build, ${meta.headwear_style}, ${pack}.`), file)
@@ -87,6 +93,8 @@ test('every rider has every field, and ids and names are unique', () => {
     for (const [k, options] of Object.entries(SILHOUETTES))
       assert.ok(options.includes(p.silhouette[k]), `${p.id} ${k} ${p.silhouette[k]}`)
     assert.ok(signatures.has(p.signature), `${p.id} signature ${p.signature}`)
+    assert.ok(STANCES.includes(p.stance), `${p.id} stance ${p.stance}`)
+    assert.ok(/\S/.test(p.stanceReason) && p.stanceReason.length <= 100, p.id + ' stance reason is one line')
     for (const t of TRAITS) assert.ok(p[t] >= 0 && p[t] <= 1, `${p.id} ${t}`)
   }
 })

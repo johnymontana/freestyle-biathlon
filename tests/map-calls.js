@@ -2,6 +2,18 @@
 // smallest fake DOM the Atlas needs. tests/map-golden.test.js hashes the logs
 // so a refactor of the map renderer can prove it draws exactly what it drew.
 import { createHash } from 'node:crypto'
+import * as style from '../src/carto/style.js'
+
+// Every string the style module exports, however deep: the only colours map code may use.
+export function tokenColours() {
+  const out = new Set()
+  const walk = (v) => {
+    if (typeof v === 'string') out.add(v)
+    else if (v && typeof v === 'object') for (const w of Object.values(v)) walk(w)
+  }
+  for (const v of Object.values(style)) walk(v)
+  return out
+}
 
 const round = (v) => {
   if (typeof v !== 'number') return v
@@ -76,6 +88,7 @@ export function fakeDom(width = 760, height = 640, search = '?run=13') {
       options: [],
       children: [],
       classList: { toggle() {} },
+      style: { setProperty() {} },
       append(...children) {
         for (const child of children) {
           this.children.push(child)
@@ -128,6 +141,6 @@ export function fakeDom(width = 760, height = 640, search = '?run=13') {
 }
 
 // The relief painter's stand-in: records the view it was given, no pixels.
-export function stubRelief(ctx, xy, k, w, h) {
-  ctx.drawImage({ __id: 'relief' }, ...xy(0, 0), k, w, h)
+export function stubRelief(ctx, view) {
+  ctx.drawImage({ __id: 'relief' }, ...view.xy(0, 0), view.k, view.w, view.h, view.band)
 }

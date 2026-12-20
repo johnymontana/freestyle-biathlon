@@ -78,6 +78,16 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   for (const file of lazy) assert.ok(!precached.includes(file), file)
   for (const file of files) if (!lazy.includes('assets/' + file)) assert.ok(precached.includes(file), file)
   assert.ok(!files.some((name) => name.includes('relief-close')))
+  // Flight rules 2 (ADR 0049) is a precached chunk of its own, kept out of the entry.
+  const rules2 = files.filter((name) => /^flight-rules2-[\w-]{8}\.js$/.test(name))
+  assert.equal(rules2.length, 1, 'one flight-rules2 chunk')
+  assert.ok(precached.includes('assets/' + rules2[0]))
+  const entry = files.filter((name) => /^index-[\w-]{8}\.js$/.test(name))
+  assert.equal(entry.length, 1)
+  for (const marker of ['topping', 'leanPitch'])
+    assert.ok(readFileSync(join(dir, 'assets', rules2[0]), 'utf8').includes(marker), marker)
+  const entryCode = readFileSync(join(dir, 'assets', entry[0]), 'utf8')
+  for (const marker of ['topping', 'leanPitch']) assert.ok(!entryCode.includes(marker), marker)
   // A course's baked lines ship as a lazy chunk of the same name for rival heats (#53), so prefer
   // the file with the extension the check names.
   const asset = (prefix, ext = '') =>
@@ -189,6 +199,17 @@ test('Relate is compiled into the web build and out of the offline file', async 
         /opfs:\/\/career|glacier-rush-career|Career saved|Career unavailable|careerStatus/.test(o.code),
     ),
   )
+})
+
+test('the game never imports the Relate or flight tooling under scripts/', () => {
+  const offenders = readdirSync('src', { recursive: true })
+    .filter((file) => /\.(m?js|html)$/.test(file))
+    .filter((file) =>
+      /(?:import|from)\s*\(?\s*['"][./]*scripts\/(?:relate|flight)\//.test(
+        readFileSync(join('src', file), 'utf8'),
+      ),
+    )
+  assert.deepEqual(offenders, [])
 })
 
 test('the Relate bench page is built only with RELATE_BENCH=1 or in a Vercel preview', async (t) => {

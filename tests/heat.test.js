@@ -201,6 +201,24 @@ test('heat.js stays free of rendering, audio and Math.random', () => {
   assert.doesNotMatch(source, /from '(three|.*(audio|world|scene|main)\.js)'|document|window|Math\.random/)
 })
 
+test('under rules 3 each rider has its own range seed, the clock is capped for the field and rivals clear the ranges', () => {
+  const heat = new Heat(risingWolf, field(4), { seed: 3, rules: '3' })
+  const seeds = heat.riders.map((r) => r.race.rangeSeed)
+  assert.equal(new Set(seeds).size, 4)
+  assert.ok(heat.riders.every((r) => r.race.heatClock))
+  assert.deepEqual(
+    new Heat(risingWolf, field(4), { seed: 3, rules: '3' }).riders.map((r) => r.race.rangeSeed),
+    seeds,
+  )
+  run(heat)
+  assert.ok(heat.done)
+  assert.ok(
+    heat.riders.every((r) => r.race.phase === 'done' && r.race.fired >= 10 && r.race.clockStart === 30),
+  )
+  // One rider alone, as in a Time Challenge, keeps the grade's clock.
+  assert.equal(new Heat(risingWolf, field(1), { seed: 3, rules: '3' }).riders[0].race.heatClock, false)
+})
+
 test('a heat passes its rules version to every Race and logs falls with the rider id', () => {
   const gardenWall = makeCourse(grid, 'garden-wall')
   const old = run(new Heat(gardenWall, field(4), { seed: 3 }))

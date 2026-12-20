@@ -6,6 +6,9 @@ import { lines, makeCourse } from '../src/geo.js'
 import { Flight } from '../src/flight-motion.js'
 import { dropFor, RING_RADIUS, siteById } from '../src/flight-sites.js'
 import { grid } from './grid.js'
+import { game, marks } from '../src/carto/style.js'
+
+const near = (a, b) => Math.abs(a - b) < 1e-6
 
 const trails = parkView
 const courses = lines.map(({ id }) => makeCourse(grid, id))
@@ -85,8 +88,8 @@ function mount(t, width = 760, height = 640) {
     delete globalThis.window
     delete globalThis.Option
   })
-  const atlas = new Atlas(courses, trails, (ctx, xy) => {
-    project = xy
+  const atlas = new Atlas(courses, trails, (ctx, view) => {
+    project = view.xy
   })
   const flight = new Flight({}, { ...base, heading: 0, vx: 5, y: 1500 })
   const xy = (point) => project(point.x, point.z)
@@ -112,7 +115,7 @@ test('compass uses the physical site in horizontal metres after any detour', () 
 })
 
 test('thirteen course numbers lead to twelve true rings and one shared active double ring', (t) => {
-  const { atlas, flight, xy, circles, segments, labels, $ } = mount(t)
+  const { atlas, flight, xy, circles, segments, labels, strokes, $ } = mount(t)
   atlas.openFlight({ flight, target, completed: new Map([['hidden-lake', { points: 90, grade: 'A' }]]) })
   assert.equal(atlas.pins.length, 13)
   for (const { line, x, y } of atlas.pins) {
@@ -123,14 +126,23 @@ test('thirteen course numbers lead to twelve true rings and one shared active do
     assert.notDeepEqual([a, b], [x, y])
     assert.ok(segments.some(([u, v, s, t]) => u === a && v === b && s === x && t === y))
     assert.ok(labels.includes(String(line.run).padStart(2, '0')))
-    assert.equal(circles.filter(([u, v, r]) => u === a && v === b && r === 6).length, 1)
+    // One ring per pad (#286): r 6 on a drop pad, r 10 on the destination.
+    const ring = site === dropFor(target) ? 10 : 6
+    assert.equal(circles.filter(([u, v, r]) => u === a && v === b && near(r, ring)).length, 1)
   }
-  assert.equal(circles.filter(([, , r]) => r === 6).length, 12)
+  const drops = new Set(courses.map((l) => dropFor(l.id)))
+  const at = (site, ring) =>
+    circles.filter(([u, v, r]) => near(r, ring) && near(u, xy(site)[0]) && near(v, xy(site)[1]))
+  // Twelve drop pads: eleven plain rings and the shared destination.
+  assert.equal(drops.size, 12)
+  assert.equal([...drops].filter((site) => at(site, 6).length === 1).length, 11)
   assert.deepEqual(
-    circles.filter(([, , r]) => r === 10),
-    [[...xy(dropFor(target)), 10]],
+    circles.filter(([, , r]) => near(r, 10)).map(([u, v]) => [u, v]),
+    [xy(dropFor(target))],
   )
-  assert.ok(labels.includes('✓'))
+  // The completed run's tick is a drawn acid path, not a glyph.
+  assert.ok(!labels.includes('✓'))
+  assert.ok(strokes.some((s) => s.color === game.acid && s.width === marks.gameStroke && s.path.length === 2))
   assert.match($('lineList').children[1].innerHTML, /02✓/)
   assert.match($('bearing').textContent, /m · Bearing/)
   assert.equal($('mapHeading').textContent, 'Nose 0°')
@@ -211,11 +223,13 @@ test('panning, zoom, profiles and place inspection do not change the target', (t
   assert.equal(atlas.cursor, atlas.trail.length / 2)
   $('mapNames').onclick()
   assert.equal(names, false)
-  for (const [name, type, symbol] of [
-    ['Hidden Lake', 'water', '≈'],
-    ['Hidden Lake Overlook', 'point', '●'],
-    ['Clements Mountain', 'peak', '▲'],
-    ['Logan Pass', 'pass', '◇'],
+  // With names off the chart still names the place chosen in the menu (#285).
+  $('topo').getContext().measureText = (text) => ({ width: String(text).length * 7 })
+  for (const [name, type] of [
+    ['Hidden Lake', 'water'],
+    ['Hidden Lake Overlook', 'point'],
+    ['Clements Mountain', 'peak'],
+    ['Logan Pass', 'pass'],
   ]) {
     labels.length = 0
     $('explore').value = name
@@ -223,7 +237,7 @@ test('panning, zoom, profiles and place inspection do not change the target', (t
     const place = atlas.places.find((p) => p.name === name)
     assert.equal(place.type, type)
     assert.deepEqual([atlas.x, atlas.z], place.xy)
-    assert.ok(labels.includes(symbol))
+    assert.ok(labels.join('').includes(name), name)
   }
   assert.equal(atlas.air.target, target)
   assert.equal($('choice').textContent, 'Back to flight')

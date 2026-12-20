@@ -1,5 +1,6 @@
 import { moves } from './freestyle.js'
 import { FORMATS } from './formats.js'
+import { HANDLING } from './flight-rules.js'
 import { clamp } from './terrain.js'
 
 // Clockwise from the right edge, in CSS coordinates.
@@ -331,7 +332,11 @@ export const gameDefaults = {
   autoLoad: false,
   // Race cameras (#187): the start sweep, the trick camera and the knockdown glance.
   cinematic: true,
+  // Flight Handling (ADR 0049): scales the air and the help under flight rules 2.
+  handling: 'standard',
 }
+// Handling starts on Assisted on a touch-primary device until the player saves a choice.
+export const handlingFor = (touch) => (touch ? 'assisted' : gameDefaults.handling)
 const choices = {
   difficulty: ['relaxed', 'standard', 'expert'],
   field: ['auto', '2', '4', '6'],
@@ -339,9 +344,11 @@ const choices = {
   palette: ['standard', 'colour-safe'],
   captionSize: ['small', 'medium', 'large'],
   voice: ['full', 'reduced', 'off'],
+  handling: HANDLING,
 }
 
-// Reads v2, or migrates v1. `base` holds defaults for every option and decides each type.
+// Reads v2, or migrates v1. `base` holds the device's defaults, which win over gameDefaults, and
+// with them decides each option's type. A saved value of that type and choice wins over both.
 export function readControls(storage, base) {
   const read = (key) => {
     try {
@@ -352,7 +359,7 @@ export function readControls(storage, base) {
   }
   const v2 = read(CONTROLS_V2)
   const saved = v2?.version === 2 ? v2 : read(CONTROLS_V1)
-  const p = { ...base, ...gameDefaults }
+  const p = { ...gameDefaults, ...base }
   for (const key of Object.keys(p))
     if (typeof saved?.[key] === typeof p[key] && (!choices[key] || choices[key].includes(saved[key])))
       p[key] = saved[key]

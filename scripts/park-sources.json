@@ -45,6 +45,235 @@
       "bytes": 1516013,
       "sha256": "867f7ad0f89e35e76f6bb952b1ff69742a767a61817ab7909199950b6d3a9e56",
       "downloaded": "2026-12-20"
+    },
+    "NHD_H_09040001_HU8_Shape.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/HU8/Shape/NHD_H_09040001_HU8_Shape.zip",
+      "credit": "U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, HU8 staged products, The National Map",
+      "group": "nhd",
+      "huc8": "09040001 St. Marys",
+      "bytes": 15239970,
+      "sha256": "3f48c21591880e27dbe1380244fef4dea4159084d8a6b2165a42fa1d63c76122",
+      "downloaded": "2026-12-20"
+    },
+    "NHD_H_09040002_HU8_Shape.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/HU8/Shape/NHD_H_09040002_HU8_Shape.zip",
+      "credit": "U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, HU8 staged products, The National Map",
+      "group": "nhd",
+      "huc8": "09040002 Belly",
+      "bytes": 14102295,
+      "sha256": "dc681cdc247e4ddf940c08a1fd98cf8794b80880bfc80b70b0e82ead918886a8",
+      "downloaded": "2026-12-20"
+    },
+    "NHD_H_10030201_HU8_Shape.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/HU8/Shape/NHD_H_10030201_HU8_Shape.zip",
+      "credit": "U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, HU8 staged products, The National Map",
+      "group": "nhd",
+      "huc8": "10030201 Two Medicine",
+      "bytes": 12295996,
+      "sha256": "c26c6f1c0f456a3cc972cb04b488abd677c3501db33bd3a65b1a77c1b19925d4",
+      "downloaded": "2026-12-20"
+    },
+    "NHD_H_10030202_HU8_Shape.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/HU8/Shape/NHD_H_10030202_HU8_Shape.zip",
+      "credit": "U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, HU8 staged products, The National Map",
+      "group": "nhd",
+      "huc8": "10030202 Cut Bank",
+      "bytes": 10249535,
+      "sha256": "d759e5d5ccedc9e4088d0eaf2e54ed4762d0c0a8bde137e3278f40ff47ec42ea",
+      "downloaded": "2026-12-20"
+    },
+    "NHD_H_10050001_HU8_Shape.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/HU8/Shape/NHD_H_10050001_HU8_Shape.zip",
+      "credit": "U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, HU8 staged products, The National Map",
+      "group": "nhd",
+      "huc8": "10050001 Milk Headwaters",
+      "bytes": 12320037,
+      "sha256": "77a66cdf182c88806f190d102b01dbe2df2395bb0726d9d20a8f6cbcf533ad8a",
+      "downloaded": "2026-12-20"
+    },
+    "NHD_H_17010101_HU8_Shape.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/HU8/Shape/NHD_H_17010101_HU8_Shape.zip",
+      "credit": "U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, HU8 staged products, The National Map",
+      "group": "nhd",
+      "huc8": "17010101 Middle Kootenai",
+      "bytes": 33958508,
+      "sha256": "19251400db7465fc1780b4b761c84397d8c455a72255f055045dac47ca3ba319",
+      "downloaded": "2026-12-20"
+    },
+    "NHD_H_17010102_HU8_Shape.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/HU8/Shape/NHD_H_17010102_HU8_Shape.zip",
+      "credit": "U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, HU8 staged products, The National Map",
+      "group": "nhd",
+      "huc8": "17010102 Fisher",
+      "bytes": 11040416,
+      "sha256": "2e980f0354eddf04161d74aba19fbf6959c0fb97e273c00fc13fe90196f2ae46",
+      "downloaded": "2026-12-20"
+    },
+    "NHD_H_17010106_HU8_Shape.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/HU8/Shape/NHD_H_17010106_HU8_Shape.zip",
+      "credit": "U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, HU8 staged products, The National Map",
+      "group": "nhd",
+      "huc8": "17010106 Elk",
+      "bytes": 31189060,
+      "sha256": "3613c1f7a4691bb76035ffcacf125bf1989abe3be35bfbee95af74132e1a30a5",
+      "downloaded": "2026-12-20"
+    },
+    "NHD_H_17010206_HU8_Shape.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/HU8/Shape/NHD_H_17010206_HU8_Shape.zip",
+      "credit": "U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, HU8 staged products, The National Map",
+      "group": "nhd",
+      "huc8": "17010206 North Fork Flathead",
+      "bytes": 21696591,
+      "sha256": "aebc933a75e4d2b9b918a936d896d10841956f8dc1d4db2f967327684bec19ef",
+      "downloaded": "2026-12-20"
+    },
+    "NHD_H_17010207_HU8_Shape.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/HU8/Shape/NHD_H_17010207_HU8_Shape.zip",
+      "credit": "U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, HU8 staged products, The National Map",
+      "group": "nhd",
+      "huc8": "17010207 Middle Fork Flathead",
+      "bytes": 17231542,
+      "sha256": "d5dbefa46abb46454fcfd077de0fa4a671a97d670aa9f701c649e9918ad5b026",
+      "downloaded": "2026-12-20"
+    },
+    "NHD_H_17010208_HU8_Shape.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/HU8/Shape/NHD_H_17010208_HU8_Shape.zip",
+      "credit": "U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, HU8 staged products, The National Map",
+      "group": "nhd",
+      "huc8": "17010208 Flathead Lake",
+      "bytes": 11942119,
+      "sha256": "791eaa92a732400ab31fb36544cd531f84a7192c8c43de8a6d71561a8efc9600",
+      "downloaded": "2026-12-20"
+    },
+    "NHD_H_17010209_HU8_Shape.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/HU8/Shape/NHD_H_17010209_HU8_Shape.zip",
+      "credit": "U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, HU8 staged products, The National Map",
+      "group": "nhd",
+      "huc8": "17010209 South Fork Flathead",
+      "bytes": 14338391,
+      "sha256": "e522ddb3c210e5c655975fbead5b92cb0d89d066095141df568c5b0097e872a4",
+      "downloaded": "2026-12-20"
+    },
+    "NHD_H_17010210_HU8_Shape.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/HU8/Shape/NHD_H_17010210_HU8_Shape.zip",
+      "credit": "U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, HU8 staged products, The National Map",
+      "group": "nhd",
+      "huc8": "17010210 Stillwater",
+      "bytes": 11529807,
+      "sha256": "c85b8ae99e53b3bdd7f562b487f4e1a6b0bcaffaf378313827c9c14c308363eb",
+      "downloaded": "2026-12-20"
+    },
+    "NHD_H_17010211_HU8_Shape.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/HU8/Shape/NHD_H_17010211_HU8_Shape.zip",
+      "credit": "U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, HU8 staged products, The National Map",
+      "group": "nhd",
+      "huc8": "17010211 Swan",
+      "bytes": 11051155,
+      "sha256": "1a62397a8aedbc5e89e888367e82d55d0d977e385a96827e7ad583e72518e792",
+      "downloaded": "2026-12-20"
+    },
+    "NHD_H_17010212_HU8_Shape.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHD/HU8/Shape/NHD_H_17010212_HU8_Shape.zip",
+      "credit": "U.S. Geological Survey, National Hydrography Dataset (NHD) High Resolution, HU8 staged products, The National Map",
+      "group": "nhd",
+      "huc8": "17010212 Lower Flathead",
+      "bytes": 16113905,
+      "sha256": "0f7c29a81cfd975e7c43912c5de91c0b1cee6e584419a542a0690f81d33144e6",
+      "downloaded": "2026-12-20"
+    },
+    "ice-2015.zip": {
+      "url": "https://www.sciencebase.gov/catalog/file/get/58af7988e4b01ccd54f9f608",
+      "credit": "Fagre, D.B., McKeon, L.A., Dick, K.A., and Fountain, A.G., 2017, Glacier margin time series (1966, 1998, 2005, 2015) of the named glaciers of Glacier National Park, MT, USA: U.S. Geological Survey data release, https://doi.org/10.5066/F7P26WB1",
+      "hashContents": true,
+      "bytes": 1196019,
+      "sha256": "938b83101b66a1e93cd84544e25de89a4be0e0913415fc2f49677d6cb775df63",
+      "downloaded": "2026-12-20"
+    },
+    "ice-1966.zip": {
+      "url": "https://www.sciencebase.gov/catalog/file/get/58af7532e4b01ccd54f9f5d3",
+      "credit": "Fagre, D.B., McKeon, L.A., Dick, K.A., and Fountain, A.G., 2017, Glacier margin time series (1966, 1998, 2005, 2015) of the named glaciers of Glacier National Park, MT, USA: U.S. Geological Survey data release, https://doi.org/10.5066/F7P26WB1",
+      "hashContents": true,
+      "bytes": 120118,
+      "sha256": "5848c2e7db42145bbc881ea5fcf9d5fc09267f1041898d52385d997945932502",
+      "downloaded": "2026-12-20"
+    },
+    "tiger-us-highways.json": {
+      "url": "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/3/query?where=1%3D1&geometry=224000,5332000,344000,5444000&geometryType=esriGeometryEnvelope&inSR=26912&spatialRel=esriSpatialRelIntersects&outFields=NAME,MTFCC,RTTYP&returnGeometry=true&outSR=26912&geometryPrecision=1&f=json",
+      "credit": "U.S. Census Bureau, TIGERweb (TIGER/Line, January 1, 2026 vintage): primary and secondary roads",
+      "bytes": 190132,
+      "sha256": "33d5ffcfe76051263c61d049c98f9d07a22979c473801d64dcad7590ef94f552",
+      "downloaded": "2026-12-20"
+    },
+    "tiger-park-roads.json": {
+      "url": "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/8/query?where=NAME%20IN%20('Going%20To%20the%20Sun%20Rd'%2C'Going%20To%20the%20Sun%20Hwy'%2C'Camas%20Rd'%2C'Many%20Glacier%20Rd'%2C'Two%20Medicine%20Rd'%2C'Inside%20North%20Fork%20Rd'%2C'Lnside%20North%20Fork%20Rd'%2C'N%20Fork%20Rd'%2C'Chief%20Mountain%20Hwy'%2C'Bowman%20Lake%20Rd')&geometry=224000,5332000,344000,5444000&geometryType=esriGeometryEnvelope&inSR=26912&spatialRel=esriSpatialRelIntersects&outFields=NAME,MTFCC,RTTYP&returnGeometry=true&outSR=26912&geometryPrecision=1&f=json",
+      "credit": "U.S. Census Bureau, TIGERweb (TIGER/Line, January 1, 2026 vintage): local roads",
+      "bytes": 219329,
+      "sha256": "27a2882366caa78bfffcb12507e620ed30877c959697d201329e90ce9b67ecd5",
+      "downloaded": "2026-12-20"
+    },
+    "tiger-montana.json": {
+      "url": "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/0/query?where=STUSAB%3D'MT'&outFields=NAME,STUSAB&returnGeometry=true&outSR=26912&geometryPrecision=1&maxAllowableOffset=20&f=json",
+      "credit": "U.S. Census Bureau, TIGERweb (TIGER/Line, January 1, 2026 vintage): state boundary (the international boundary within the map)",
+      "bytes": 92399,
+      "sha256": "11c2612d6af9488f30d89d62d01044e55ead431fe3efb26878dcf5d9fd0be153",
+      "downloaded": "2026-12-20"
+    },
+    "tiger-blackfeet.json": {
+      "url": "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/AIANNHA/MapServer/2/query?where=NAME%20LIKE%20'Blackfeet%25'&outFields=NAME,BASENAME&returnGeometry=true&outSR=26912&geometryPrecision=1&maxAllowableOffset=20&f=json",
+      "credit": "U.S. Census Bureau, TIGERweb (TIGER/Line, January 1, 2026 vintage): federal American Indian reservations",
+      "bytes": 18116,
+      "sha256": "e656b4a1e7d7be1b0d6dd09ecb776ad24df44fdd402466196f022f5a31d0f5e8",
+      "downloaded": "2026-12-20"
+    },
+    "usfs-forests.json": {
+      "url": "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_ForestSystemBoundaries_01/MapServer/0/query?where=1%3D1&geometry=224000,5332000,344000,5444000&geometryType=esriGeometryEnvelope&inSR=26912&spatialRel=esriSpatialRelIntersects&outFields=FORESTNAME&returnGeometry=true&outSR=26912&geometryPrecision=1&maxAllowableOffset=20&f=json",
+      "credit": "USDA Forest Service, Enterprise Data Warehouse: administrative forest boundaries",
+      "bytes": 65283,
+      "sha256": "223172c8d53eee518019d95df69a77a8c833d92c4d3dc0158cd58121bb67555e",
+      "downloaded": "2026-12-20"
+    },
+    "wbd-hu4.json": {
+      "url": "https://hydro.nationalmap.gov/arcgis/rest/services/wbd/MapServer/2/query?where=1%3D1&geometry=224000,5332000,344000,5444000&geometryType=esriGeometryEnvelope&inSR=26912&spatialRel=esriSpatialRelIntersects&outFields=huc4,name&returnGeometry=true&outSR=26912&geometryPrecision=1&maxAllowableOffset=30&f=json",
+      "credit": "U.S. Geological Survey, Watershed Boundary Dataset (WBD), The National Map: 4-digit hydrologic units, used to name the sea each map-edge outlet drains to and to check the derived divides",
+      "bytes": 520511,
+      "sha256": "b0dad7802da2cedf575a16817b46bbbc43b314282ea96e13623a322aa325d273",
+      "downloaded": "2026-12-20"
+    },
+    "nrhp-points.json": {
+      "url": "https://mapservices.nps.gov/arcgis/rest/services/cultural_resources/nrhp_locations/MapServer/0/query?where=1%3D1&geometry=224000,5332000,344000,5444000&geometryType=esriGeometryEnvelope&inSR=26912&spatialRel=esriSpatialRelIntersects&outFields=RESNAME,NRIS_Refnum&returnGeometry=true&outSR=26912&geometryPrecision=1&f=json",
+      "credit": "National Park Service, National Register of Historic Places locations (points)",
+      "bytes": 19300,
+      "sha256": "7ff1a9fa3a72d6b6cb69b356166c90cd093d2108ee8e1b5728a38918a98afd16",
+      "downloaded": "2026-12-20"
+    },
+    "nrhp-polygons.json": {
+      "url": "https://mapservices.nps.gov/arcgis/rest/services/cultural_resources/nrhp_locations/MapServer/1/query?where=1%3D1&geometry=224000,5332000,344000,5444000&geometryType=esriGeometryEnvelope&inSR=26912&spatialRel=esriSpatialRelIntersects&outFields=RESNAME,NRIS_Refnum&returnGeometry=true&outSR=26912&geometryPrecision=1&maxAllowableOffset=5&f=json",
+      "credit": "National Park Service, National Register of Historic Places locations (polygons)",
+      "bytes": 8689,
+      "sha256": "05346d3308369468faea962683867372dd398081f78b87df50f9c3b8b6e9ba7d",
+      "downloaded": "2026-12-20"
+    },
+    "structures-visitor-centers.json": {
+      "url": "https://carto.nationalmap.gov/arcgis/rest/services/structures/MapServer/31/query?where=1%3D1&geometry=224000,5332000,344000,5444000&geometryType=esriGeometryEnvelope&inSR=26912&spatialRel=esriSpatialRelIntersects&outFields=NAME,FCODE&returnGeometry=true&outSR=26912&geometryPrecision=1&f=json",
+      "credit": "U.S. Geological Survey, National Structures Dataset (USGS Structures), The National Map: visitor and information centers",
+      "bytes": 865,
+      "sha256": "175e356d6d28dcd1303374d96f1558537fe93ade0f98c9fbcc2c0223917efa99",
+      "downloaded": "2026-12-20"
+    },
+    "structures-ranger-stations.json": {
+      "url": "https://carto.nationalmap.gov/arcgis/rest/services/structures/MapServer/32/query?where=1%3D1&geometry=224000,5332000,344000,5444000&geometryType=esriGeometryEnvelope&inSR=26912&spatialRel=esriSpatialRelIntersects&outFields=NAME,FCODE&returnGeometry=true&outSR=26912&geometryPrecision=1&f=json",
+      "credit": "U.S. Geological Survey, National Structures Dataset (USGS Structures), The National Map: ranger stations",
+      "bytes": 2111,
+      "sha256": "01a8251715dca8c6fd7e474c053d9ffc69cf2991ac5d686f123991b63a2c01a1",
+      "downloaded": "2026-12-20"
+    },
+    "clss-waterton.json": {
+      "url": "https://proxyinternet.nrcan-rncan.gc.ca/arcgis/rest/services/CLSS-SATC/CLSS_Administrative_Boundaries/MapServer/1/query?where=adminAreaId%3D'WATE'&outFields=adminAreaNameEng&returnGeometry=true&outSR=26912&geometryPrecision=1&maxAllowableOffset=20&f=json",
+      "credit": "Natural Resources Canada, Canada Lands Survey System administrative boundaries: national parks of Canada. Contains information licensed under the Open Government Licence - Canada",
+      "licence": "Open Government Licence - Canada 2.0",
+      "bytes": 4629,
+      "sha256": "4d7d5140441fc99ab787f8b47b64efffcfbfd4bb7a1d5e52b5699507d6009abe",
+      "downloaded": "2026-12-20"
     }
   }
 }

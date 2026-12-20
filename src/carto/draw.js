@@ -25,11 +25,11 @@ export function dot(c, x, y, r, color, border = ink, width = 2) {
   c.fill()
   stroke(c, border, width)
 }
-export function label(c, text, x, y, color = legacy.white, size = 13) {
+export function label(c, text, x, y, color = legacy.white, size = 13, halo = legacy.halo) {
   c.fillStyle = color
   c.font = '700 ' + size + 'px Barlow, sans-serif'
   c.lineWidth = 3
-  c.strokeStyle = legacy.halo
+  c.strokeStyle = halo
   c.strokeText(text, x, y)
   c.fillText(text, x, y)
 }

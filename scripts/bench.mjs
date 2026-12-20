@@ -8,12 +8,14 @@
 //   node scripts/bench.mjs --url http://127.0.0.1:5173/      against pnpm dev
 //   node scripts/bench.mjs --gate             the CI gate (#174): software WebGL at 640×360, seven rivals
 //   node scripts/bench.mjs --gate --update    rewrite scripts/frame-baseline.json from this machine
+//   node scripts/bench.mjs --gate --update --from frame-reports.json   from a CI run's reports instead
 import { spawn } from 'node:child_process'
+import { cpus } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
-import { baselineFrom, compare, gateTable } from './frame-gate.mjs'
+import { baselineFrom, checkGateReports, compare, gateTable, REMEDY } from './frame-gate.mjs'
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
@@ -30,6 +32,7 @@ const { values } = parseArgs({
     extra: { type: 'string', default: '' },
     url: { type: 'string' },
     out: { type: 'string' },
+    from: { type: 'string' },
     port: { type: 'string', default: '4181' },
     warmup: { type: 'string', default: '30' },
     gate: { type: 'boolean', default: false },
@@ -53,6 +56,7 @@ if (values.gate)
     extra: '',
   })
 if (values.update && !values.gate) throw new Error('--update rewrites the gate baseline: use it with --gate')
+if (values.from && !values.gate) throw new Error('--from reads gate reports: use it with --gate')
 const baselineUrl = new URL('frame-baseline.json', import.meta.url)
 const vite = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url))
 const list = (s) => s.split(',').filter(Boolean)
@@ -94,11 +98,29 @@ export async function benchPage(browser, origin, query, rate) {
   try {
     const cdp = await context.newCDPSession(page)
     await cdp.send('Emulation.setCPUThrottlingRate', { rate })
+    // Cross-origin isolation gives the page a 5 µs clock in place of 0.1 ms, which the gated
+    // CPU measure needs: a rider's policy takes a few microseconds a call. vite preview sends
+    // no such headers, so they are added to the page itself; its assets are same-origin.
+    await page.route(
+      (url) => url.href.startsWith(origin) && url.pathname === new URL(origin).pathname,
+      async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({
+          response,
+          headers: {
+            ...response.headers(),
+            'cross-origin-opener-policy': 'same-origin',
+            'cross-origin-embedder-policy': 'require-corp',
+          },
+        })
+      },
+    )
     await page.goto(origin + '?' + query)
     await page.waitForFunction(() => window.benchReport, null, { timeout: TIMEOUT, polling: 500 })
     const report = await page.evaluate(() => window.benchReport)
     if (report.error || errors.length) throw new Error(report.error ?? errors.join('\n'))
-    return { ...report, rate, query }
+    // The host's processor, as the CPU ratios depend on it (CONTRIBUTING.md).
+    return { ...report, rate, query, host: cpus()[0]?.model ?? null }
   } finally {
     await context.close()
   }
@@ -147,12 +169,22 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         (values.extra ? '&' + values.extra : ''),
     ),
   )
-  const reports = await run({ queries, rates: list(values.rates).map(Number), runs: Number(values.runs) })
+  // --from reads the reports a CI run uploaded (the frame-reports artifact) in place of a run,
+  // so the baseline's CPU ratios can come from the runner that holds the gate.
+  const reports = values.from
+    ? JSON.parse(readFileSync(values.from, 'utf8'))
+    : await run({ queries, rates: list(values.rates).map(Number), runs: Number(values.runs) })
+  // Written first, so a gate that stops on a missing baseline still leaves the reports to make one.
+  if (values.out && !values.from) writeFileSync(values.out, JSON.stringify(reports, null, 2) + '\n')
   const text = table(reports)
   console.log(text)
   if (values.gate) {
     if (values.update) {
-      writeFileSync(baselineUrl, JSON.stringify(baselineFrom(reports), null, 2) + '\n')
+      // A run on this machine keeps the runner's CPU ratios; --from a CI run replaces them.
+      if (values.from) checkGateReports(reports)
+      const keep =
+        values.from || !existsSync(baselineUrl) ? {} : JSON.parse(readFileSync(baselineUrl, 'utf8'))
+      writeFileSync(baselineUrl, JSON.stringify(baselineFrom(reports, keep), null, 2) + '\n')
       console.log('Wrote', baselineUrl.pathname)
     } else {
       const rows = compare(reports, JSON.parse(readFileSync(baselineUrl, 'utf8')))
@@ -161,9 +193,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       if (process.env.GITHUB_STEP_SUMMARY)
         appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### Frame gate (software WebGL, 640×360)\n\n' + gate)
       if (rows.some((r) => !r.ok)) {
-        console.error(
-          'A frame measure is over its limit. If the cost is intended, run node scripts/bench.mjs --gate --update and say why in the pull request.',
-        )
+        console.error('A frame measure is over its limit. If the cost is intended, ' + REMEDY + '.')
         process.exitCode = 1
       }
     }
@@ -181,7 +211,6 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       )
     }
   }
-  if (values.out) writeFileSync(values.out, JSON.stringify(reports, null, 2) + '\n')
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### Frame bench\n\n' + text)
 }

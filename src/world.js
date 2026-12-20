@@ -23,7 +23,7 @@ import venueUrl from './assets/models/venue.glb?url'
 import { venue, venuePieces } from './venue.js'
 import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
-import { targetX } from './race.js'
+import { BANK_HEIGHT, targetX, toMetres, toTarget } from './marksmanship.js'
 import {
   BANK_WIDTH,
   LANE_BANK,
@@ -791,7 +791,7 @@ function props(scene, race, contact, assets, wildlife) {
     // falling range, up into the narrow plate's lower edge, which stands higher than the rules 1
     // plate's, and stop under the outer target's rings.
     const foot = -4.75 - leg,
-      top = 1.71 - 0.99 * LANE_BANK + 0.04
+      top = BANK_HEIGHT - 0.99 * LANE_BANK + 0.04
     const legGeometry = new T.BoxGeometry(0.12, top - foot, 0.12)
     const instanced = (geometry, material, count) => {
       const m = new T.InstancedMesh(geometry, material, count)
@@ -825,11 +825,11 @@ function props(scene, race, contact, assets, wildlife) {
         if (laid !== lanes) {
           laid = lanes
           lanes.forEach((x, l) => {
-            put(plates, l, x, 1.71, 1)
+            put(plates, l, x, BANK_HEIGHT, 1)
             const edge = (BANK_WIDTH / 2) * LANE_BANK - 0.15
             put(legs, 2 * l, x - edge, (top + foot) / 2, 1)
             put(legs, 2 * l + 1, x + edge, (top + foot) / 2, 1)
-            for (let n = 0; n < 5; n++) put(rings, 5 * l + n, laneTargetX(x, n), 1.71, LANE_BANK)
+            for (let n = 0; n < 5; n++) put(rings, 5 * l + n, laneTargetX(x, n), BANK_HEIGHT, LANE_BANK)
           })
           plates.count = lanes.length
           legs.count = 2 * lanes.length
@@ -839,18 +839,18 @@ function props(scene, race, contact, assets, wildlife) {
         lanes.forEach((x, l) => {
           const targets = shooters.get(x)
           for (let n = 0; n < 5; n++)
-            put(hits, 5 * l + n, laneTargetX(x, n), 1.71, targets?.[n] ? LANE_BANK : 0)
+            put(hits, 5 * l + n, laneTargetX(x, n), BANK_HEIGHT, targets?.[n] ? LANE_BANK : 0)
         })
         hits.instanceMatrix.needsUpdate = true
         marks.count = 0
         player.impacts?.forEach((impact, n) => {
           if (!impact) return
-          const r = 0.69 * LANE_BANK
+          const r = toMetres(LANE_BANK)
           put(
             marks,
             marks.count++,
             laneTargetX(player.lane, n) + r * impact.dx,
-            1.71 + r * impact.dy,
+            BANK_HEIGHT + r * impact.dy,
             LANE_BANK,
           )
         })
@@ -871,13 +871,13 @@ function props(scene, race, contact, assets, wildlife) {
     bank.translateZ(-10)
     const leg = Math.max(0, p.y - race.course.at(d + 10).y)
     bank.visible = false
-    block(bank, frame, 0, 1.71, 0, BANK_WIDTH, 1.98, 0.25)
+    block(bank, frame, 0, BANK_HEIGHT, 0, BANK_WIDTH, 1.98, 0.25)
     const targets = []
     for (let n = 0; n < 5; n++) {
       const x = targetX(n)
       block(bank, frame, x, -1.85 - leg * 0.5, 0, 0.17, 5.8 + leg, 0.15)
       const disc = (r, z, color) =>
-        mesh(bank, new T.CircleGeometry(r, 48), new T.MeshBasicMaterial({ color }), x, 1.71, z)
+        mesh(bank, new T.CircleGeometry(r, 48), new T.MeshBasicMaterial({ color }), x, BANK_HEIGHT, z)
       disc(0.774, 0.14, white)
       disc(0.643, 0.15, 0x0a1425)
       disc(0.435, 0.16, white)
@@ -1349,6 +1349,32 @@ export class World {
     this.renderer.render(scene, camera)
     this.raceObjects.visible = true
   }
+  // The graded range (#308, ADR 0050): a point on the current bank in target units
+  // (src/marksmanship.js) to screen pixels, or null away from a range. Under lanes the bank is the
+  // player's own, centred on its lane and scaled by LANE_BANK (#264).
+  rangePoint({ x, y }) {
+    if (!this.rangeBank) return null
+    const { root, lane, scale } = this.rangeBank
+    const v = root
+      .localToWorld(vec(lane + toMetres(x) * scale, BANK_HEIGHT + toMetres(y) * scale, 0.17 * scale))
+      .project(this.camera)
+    return { x: ((v.x + 1) * innerWidth) / 2, y: ((1 - v.y) * innerHeight) / 2 }
+  }
+  // The inverse: where screen pixels point on the bank's face, in target units, or null.
+  rangeAim({ x, y }) {
+    if (!this.rangeBank) return null
+    const { root, lane, scale } = this.rangeBank
+    const near = root.worldToLocal(this.camera.position.clone())
+    const far = root.worldToLocal(
+      vec((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight, 0.5).unproject(this.camera),
+    )
+    const f = (0.17 * scale - near.z) / (far.z - near.z)
+    if (!Number.isFinite(f) || f <= 0) return null
+    return {
+      x: toTarget((mix(near.x, far.x, f) - lane) / scale),
+      y: toTarget((mix(near.y, far.y, f) - BANK_HEIGHT) / scale),
+    }
+  }
   // this.phases, when set, is a Phases from src/performance.js that times this call.
   render(t, replay = null) {
     const { scene, camera, player, sun, props, phases } = this
@@ -1480,7 +1506,8 @@ export class World {
         targets.forEach(({ hit, mark }, n) => {
           const impact = r.impacts[n]
           mark.visible = hit.visible = !!impact
-          if (impact) mark.position.set(targetX(n) + 0.69 * impact.dx, 1.71 + 0.69 * impact.dy, 0.2)
+          if (impact)
+            mark.position.set(targetX(n) + toMetres(impact.dx), BANK_HEIGHT + toMetres(impact.dy), 0.2)
         })
     })
     const aspect = camera.aspect
@@ -1561,15 +1588,19 @@ export class World {
     if (replay || ranging || air) this.skyline.hide()
     else this.skyline.draw(camera, this.conditions)
     phases?.lap('render')
+    this.rangeBank = null
     if (ranging) {
       const stop = props.stops[r.phase === 'range' ? r.next : r.next - 1]
       const root = laned ? stop.lanes.root : stop.bank,
-        scale = laned ? LANE_BANK : 1
+        scale = laned ? LANE_BANK : 1,
+        lane = laned ? playerLane : 0
+      // Under lanes the graded range aims at the player's own bank (#264, ADR 0050).
+      this.rangeBank = { root, lane, scale }
       this.discs = Array.from({ length: 5 }, (_, i) => {
-        const project = (x) => root.localToWorld(vec(x, 1.71, 0.17 * scale)).project(camera)
+        const project = (x) => root.localToWorld(vec(x, BANK_HEIGHT, 0.17 * scale)).project(camera)
         const x = laned ? laneTargetX(playerLane, i) : targetX(i)
         const a = project(x),
-          b = project(x + 0.69 * scale)
+          b = project(x + toMetres(1) * scale)
         return {
           x: ((a.x + 1) * innerWidth) / 2,
           y: ((1 - a.y) * innerHeight) / 2,
