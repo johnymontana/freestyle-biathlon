@@ -66,6 +66,12 @@ CI holds the frame to a baseline with `node scripts/bench.mjs --gate`: seven riv
 
 `pnpm perf` times the CPU hot paths in Node, including an eight-rider heat on Logan Pass and on Rising Wolf, where the snowpack adds ski contact.
 
+### Rider minds
+
+`pnpm test:browser` runs `tests/browser/frame-budget.spec.js` after `pnpm build`. It races a `?relate=1&rivals=7&run=13&perf=1` Quick Run in headless Chromium on software WebGL, with the page thread slowed 4× through the DevTools protocol, for 60 s of race time. It reads the Relate time of every frame from `window.glacierRelate` and fails if the median reaches 4 ms or the 95th percentile 8 ms. Set `THROTTLE=1` or `THROTTLE=6` for the other slowdowns. It takes several minutes and needs a browser, so `pnpm test` does not run it.
+
+`node scripts/relate/compare.mjs` races the same eight riders from the cast on policy v2 and with minds, over the same seeds on Logan Pass, Rising Wolf and Lake McDonald, and prints the measures of #63 side by side. A mind heat takes several seconds, so start with `--seeds 10`; `--senses off` races minds that see no snow. `pnpm relate:quality -- --policy mind` gives the race-quality bands for a minded field.
+
 ## Golden heats
 
 `tests/fixtures/golden-heats/` holds one seeded eight-rider heat per course, one file per course id, and `tests/golden-heats.test.js` compares a fresh run with it: counts, finishing order and passes exactly, time within 0.25 s and score within 1%. When a change to `src/race.js`, `src/ski-contact.js`, `src/freestyle.js`, `src/wildlife.js`, `src/snowpack.js`, `src/heat.js` or `src/rivals/policy.js` is meant to alter results, run `node scripts/relate/golden.mjs --write` and commit the changed files in the same pull request. Say in the description what changed. Without `--write` the script prints which courses differ from the saved heats, with the same tolerances as the test. A heat that has not finished after 900 race seconds stops the script with an error rather than being saved.
