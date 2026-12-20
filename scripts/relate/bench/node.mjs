@@ -11,6 +11,8 @@ globalThis.__RELATE__ = false
 const { PACK_COURSE, runAll } = await import('./workloads.mjs')
 
 const quick = process.argv.includes('--quick')
+// --first=built or --first=parts runs that world graph open first; pack is the default.
+const first = process.argv.find((a) => a.startsWith('--first='))?.slice(8)
 const started = now()
 const { RelateDb, memory } = await loadEngine()
 const initMs = now() - started
@@ -30,6 +32,7 @@ const result = await runAll({
   isWasmTrap,
   memory,
   packs,
+  first,
   quick,
   grid,
   initMs,
