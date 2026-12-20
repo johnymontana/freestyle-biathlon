@@ -691,6 +691,8 @@ $('course').onclick = async () => {
   await ready
   atlas?.open()
 }
+// A named race call's caption shows in the event banner (#181).
+sound.onCaption = (text) => notify(text)
 // The last shove or knockdown notice (#147, rules 2): the wipeout it brings adds to it rather than
 // replacing it (src/hud/knock.js).
 let knock = null
@@ -714,6 +716,7 @@ document.addEventListener('focusin', (e) => {
 })
 // Every rival event, heard from where it happened and kept beside the tape for replay (#178).
 function hearRival(rider, event) {
+  sound.story(event)
   // The player's own events sound through fx, except a shove, which has no HUD cue (#147). A bump
   // on the player sounds through fx too, from its jostle (#263), so it plays once.
   if (rider.id === PLAYER && event.kind !== 'shove') return
@@ -1273,12 +1276,14 @@ async function startSki(course, signal) {
       penalties: (heatSetup ?? heatRules).penalties ?? null,
     }
   race = run.race
-  if (run.heat) sound.hearRivals()
+  if (run.heat) sound.hearRivals(run.heat)
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
   loadRelate().then((engine) => (relate = engine))
   // Stories read places from the order riders reach each mark, so only formats ranked by finish
   // order with riders on the road together tell them: a Race and a Pursuit.
   stories = run.heat && (format === 'race' || format === 'pursuit') ? new Storyteller(run.heat) : null
+  // A lead change or pass already said by a named call (#181) is told once, by the call.
+  if (stories) stories.covered = (story) => sound.covers(story)
   if (relateHeats && stories)
     openHeatSession(run, signal).catch((error) => console.warn('No heat graph', error))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')

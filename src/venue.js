@@ -26,7 +26,7 @@ export const PIECES = [
 export const SHADOW_WITHIN = 70
 // Metres from the course line to the fences, and to the crowd behind them.
 const FENCE = 11.5
-const CROWD = 13.5
+export const CROWD = 13.5
 const SIGNS = { shortcut: 'SignShortcut', air: 'SignAir', safe: 'SignSafe' }
 
 const vec = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
