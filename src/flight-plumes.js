@@ -19,10 +19,10 @@ varying float vStrength,vShift;
 void main(){
   float speed=max(length(flow),.001);
   vec3 along=vec3(flow.x,0.,flow.y)/speed;
-  vec3 side=normalize(cross(along,cameraPosition-spot.xyz));
-  vec3 across=cross(side,along);
+  // Across the wind, square to the eye, so the ribbon faces the camera.
+  vec3 across=normalize(cross(along,cameraPosition-spot.xyz));
   float reach=50.+10.*speed;
-  vec3 p=spot.xyz+along*uv.x*reach+across*(uv.y-.5)*(8.+28.*spot.w)*(.3+uv.x)+vec3(0.,6.*uv.x,0.);
+  vec3 p=spot.xyz+along*uv.x*reach+across*(uv.y-.5)*(12.+36.*spot.w)*(.3+uv.x)+vec3(0.,6.*uv.x,0.);
   vUv=uv;
   vShift=time*speed*.06;
   vStrength=spot.w*(1.-smoothstep(${RANGE - 700}.,${RANGE}.,distance(cameraPosition.xz,spot.xz)));
