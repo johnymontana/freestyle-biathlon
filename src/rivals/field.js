@@ -1,5 +1,6 @@
-import { Heat, human, laneSpan } from '../heat.js'
-import { lineup } from './personas.js'
+import { Heat, human, laneSpan, parTimes, pursuitDelays } from '../heat.js'
+import { lineup, cast as castList } from './personas.js'
+import { difficultyCast, directed, director } from './director.js'
 import { SUBSTEP, exitHold } from '../race.js'
 
 // A Quick Run heat against AI rivals (#53): the rider count from the URL, the field and its
@@ -48,16 +49,33 @@ export function castEntries(course, n, seed, { cast, drive = () => waiting } = {
 export const heatRules = { penalties: true }
 
 // The player and n riders from the cast. The player's race is heat.player.race. policy is
-// rival from src/rivals/policy.js, driving each rival on the course's baked lines; without one
-// the rivals hold still. rules: the rules version (ADR 0036); the game races rules 1 until
-// Race 1 ships.
-export function startHeat(course, n, { seed, notify, cast, rules = '1', policy, lines } = {}) {
+// rival or v2 from src/rivals/policy.js, driving each rival on the course's baked lines; without
+// one the rivals hold still. rules: the rules version (ADR 0036); the game races rules 1 until
+// Race 1 ships. Pacing (#153), for policy v2: difficulty ('easy', 'normal' or 'hard') picks the
+// riders from the cast and their mistake rates, and runs the heat director; pacing 'pursuit'
+// starts the field in a pursuit from the course's par times (#144), with the player at field par.
+export function startHeat(
+  course,
+  n,
+  { seed, notify, cast, rules = '1', policy, lines, difficulty = null, pacing = 'mass' } = {},
+) {
   const drive = policy ? (p) => policy(p, lines) : undefined
-  return new Heat(
-    course,
-    [{ id: PLAYER, name: 'You', drive: human }, ...castEntries(course, n, seed, { cast, drive })],
-    { seed, notify, rules, ...heatRules },
-  )
+  const riders = difficulty ? difficultyCast(difficulty, cast ?? castList) : cast
+  const entries = [
+    { id: PLAYER, name: 'You', drive: human },
+    ...castEntries(course, n, seed, { cast: riders, drive }),
+  ]
+  const start =
+    pacing === 'pursuit' && lines?.par
+      ? { type: 'pursuit', delays: pursuitDelays(parTimes(lines.par, entries)) }
+      : { type: 'mass' }
+  return new Heat(course, difficulty ? directed(entries, director({ player: PLAYER })) : entries, {
+    seed,
+    notify,
+    rules,
+    start,
+    ...heatRules,
+  })
 }
 
 export const rivals = (heat) => heat.riders.filter((r) => r !== heat.player)
