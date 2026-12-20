@@ -13,7 +13,10 @@ import { siteById } from '../../src/flight-sites.js'
 import { clamp, unpack } from '../../src/terrain.js'
 import { Touchdown } from '../../src/touchdown.js'
 
-const HZ = 60
+const HZ = 60,
+  CLEAR_OF = 500,
+  NEAR = 150,
+  MOVING = 5
 let ground = null
 
 export function loadGround() {
@@ -98,6 +101,12 @@ export function fly({
   let impacts = 0,
     maxPower = 0,
     handback = null
+  // The autopilot's transit (#344): seconds of terrain warning while moving at MOVING m/s or
+  // more and over NEAR metres from both pads (climbing off the pad and settling into the hover
+  // fly near terrain on purpose), seconds over the torque limit, and the least clearance over
+  // the obstacles further than CLEAR_OF metres from both pads.
+  const transit = { warning: 0, torque: 0, clearance: Infinity }
+  const hover = autopilot.route.hover
   const result = (event, t, landing = {}) => ({
     event,
     grade: landing.grade ?? null,
@@ -106,6 +115,9 @@ export function fly({
     landing: handback === null ? 0 : t - handback,
     impacts,
     maxPower,
+    settles: flight.settles ?? 0,
+    clamps: flight.clamps ?? 0,
+    ...transit,
   })
   for (let frame = 1; ; frame++) {
     const t = frame / HZ
@@ -117,7 +129,16 @@ export function fly({
       const settling = contact.progress > 0 || contact.first
       controls = settling ? {} : landing(flight, site, air.surface(site, t), state)
     }
+    const flying = autopilot.isActive
     const event = contact.update(1 / HZ, controls)
+    if (flying) {
+      const away = (p, r) => Math.hypot(flight.x - p.x, flight.z - p.z) > r
+      const between = away(start, NEAR) && away(hover, NEAR)
+      if (flight.terrainWarning && flight.speed >= MOVING && between) transit.warning += 1 / HZ
+      if (flight.overTorque) transit.torque += 1 / HZ
+      if (away(start, CLEAR_OF) && away(hover, CLEAR_OF))
+        transit.clearance = Math.min(transit.clearance, ground.clearance(flight.x, flight.y, flight.z))
+    }
     maxPower = Math.max(maxPower, flight.power)
     if (event?.type === 'impact') {
       impacts++

@@ -56,3 +56,19 @@ for (const handling of ['assisted', 'standard', 'expert'])
     assert.ok(['S', 'A', 'B'].includes(result.grade), result.grade)
     assert.equal(result.impacts, 0)
   })
+
+// Flight rules 2 in the real air from 1.5 km out, so the weathervane, coordinated turns and
+// turbulence act on the autopilot (#343–#345).
+test('under flight rules 2 the autopilot and pilot land at Garden Wall on Expert without settling or over torque', (t) => {
+  const result = fly({
+    to: 'drop-garden-wall',
+    rules: 2,
+    handling: 'expert',
+    pose: onApproach('drop-garden-wall', 1500),
+  })
+  t.diagnostic(JSON.stringify(result))
+  assert.equal(result.event, 'arrival')
+  assert.ok(['S', 'A', 'B'].includes(result.grade), result.grade)
+  assert.equal(result.impacts, 0)
+  assert.equal(result.settles + result.clamps + result.torque, 0)
+})

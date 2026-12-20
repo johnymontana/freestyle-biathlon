@@ -376,3 +376,22 @@ The course map (#287 to #289) adds these tokens to `src/carto/style.js`:
 | `lakeGrowth`          | Lake names grow with the lake's long axis on screen, up to 1.5 times                                                                      |
 
 Pins at the park band give way to one badge per district (`src/carto/districts.js`); the first tap on a badge frames the district, the second on a pin picks the course. Arrow keys move the focus between badges or pins and Enter opens. The Slope layer draws in world chunks of 64 samples at 10 m (coarser as the map zooms out), cached per grid, so panning reuses them. Slope and the readout use the same central difference (`slopeAt`); the snow overlay and the readout use the HUD's surface words (`surfaceLabel`).
+
+## Flight maps
+
+`src/carto/layers/flight.js` and `flight-stacks.js` draw the flight minimap (#291), the flight chart (#292) and the cockpit moving map (#293). Their tokens are the `flight` group in `style.js`. `src/carto/heights.js` keeps a max-pooled pyramid of the 40 m base (40, 160 and 640 m cells) for the terrain classes and the highest-ground figures.
+
+| Token               | Value                                                              | Use                                                                                                                |
+| ------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `flight.taws`       | amber `#f2a516` at 0.45, red `#e3242b` at 0.5, red stripes at 0.82 | Ground within 150 m below the aircraft (amber) and at or above it (red), minimap and cockpit only, not when parked |
+| `flight.steps`      | floors 1300, 1700, 2100 and 2500 m; `#8aa38c` to `#ffffff` at 0.6  | Chart height steps over the relief                                                                                 |
+| `flight.mef`        | `#24508f`, condensed bold 19 px, hundreds as a superscript         | Highest ground per UTM square rounded up to 100 m: 20 km squares at the park band, 10 km closer in                 |
+| `flight.mefSpacing` | 110 px                                                             | A square narrower than this on screen doubles, up to 40 km                                                         |
+| `flight.data`       | `#24508f`, condensed 600 11.5 px                                   | Leg labels ("5 km · 044°"), pad heights, the cruise times under the scale bar                                      |
+| `flight.ring`       | `#04172b` dashed 3, 3 on a halo, at 0.55                           | Range rings round the aircraft, labelled on the ring at the lower right                                            |
+| `flight.rim`        | ink `#04172b`, halo `#ffffffd9`, N in `#e3242b`                    | Compass rim of the minimap, ticks every 30°, index at the top when heading-up                                      |
+| `flight.spot`       | lettering ink, condensed 600 11 px                                 | Highest spot in view and passes near the route, with heights from the DEM                                          |
+| `flight.valley`     | lettering soft, capitals 9.5 px, tracking 0.18                     | Main valley names on the minimap                                                                                   |
+| `flight.ruler`      | `#41ecff` on game ink                                              | The chart's measuring line, distance and bearing from grid north                                                   |
+
+The minimap is heading-up in flight and north-up when parked (the **Flight minimap** setting can fix either). Its span follows speed, about 6 km in the hover to 20 km in fast cruise, and tightens to 1.5 km on the approach. A minimap under 120 CSS px keeps only relief, terrain classes, route, pads and the aircraft. The cockpit map redraws at 5 Hz straight into the panel texture; the compass arc and the number stack redraw only when their values change.
