@@ -120,6 +120,17 @@ export function placeLabels(
       placed.push({ ...c, x, y })
       points.push({ x, y, class: c.class })
       if (body) boxes.push(own)
+      // Names placed after a pin keep off its leader too.
+      if (body && c.anchor) {
+        const [a, b] = c.anchor,
+          len = Math.hypot(x - a, y - b),
+          steps = Math.floor((len - c.size) / 4)
+        for (let i = 0; i <= steps; i++) {
+          const u = a + ((x - a) * i * 4) / len,
+            v = b + ((y - b) * i * 4) / len
+          boxes.push({ l: u - 1, t: v - 1, r: u + 1, b: v + 1, p: 1 })
+        }
+      }
       break
     }
   }

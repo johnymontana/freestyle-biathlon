@@ -369,6 +369,13 @@
               </div>
               <div id="mapKeyBody" tabindex="0" aria-label="Map key entries"></div>
             </section>
+            <fieldset id="layerMenu" hidden>
+              <legend>Layers</legend>
+              <label><input type="checkbox" id="layerTrails" checked /> Trails</label>
+              <label><input type="checkbox" id="layerSlope" /> Slope and hazards</label>
+              <label><input type="checkbox" id="layerSnow" /> Snow <small>runs 8–13</small></label>
+              <label><input type="checkbox" id="layerNames" checked /> Names</label>
+            </fieldset>
             <div class="mapTools">
               <button
                 class="round"
@@ -385,8 +392,16 @@
               <button class="round" aria-label="Recenter course" id="fit">
                 <i data-lucide="locate-fixed"></i>
               </button>
-              <button class="round" aria-label="Toggle mapped trails" id="trails" aria-pressed="true">
-                <i data-lucide="footprints"></i>
+              <button
+                class="round"
+                aria-label="Map layers"
+                id="layers"
+                aria-expanded="false"
+                aria-controls="layerMenu"
+                aria-keyshortcuts="L"
+                title="Map layers (L)"
+              >
+                <i data-lucide="layers"></i>
               </button>
             </div>
             <div id="readout"></div>
