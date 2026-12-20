@@ -4,13 +4,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dump, load, migrate } from '../src/relate/career-host.js'
 import { openCareer } from '../src/relate/career.js'
+import { careerSettings } from '../src/relate/career-settings.js'
 import { NOTICES, REMIND_EVERY, careerSlot } from '../src/relate/career-slot.js'
 import { PLAYER, writeHeat } from '../src/relate/career-write.js'
 import { execute } from '../src/relate/execute.js'
 import { BATCH, validate } from '../src/relate/rows.js'
 import * as career from '../src/relate/statements/career.js'
 import { Profile } from '../src/profile.js'
-import { POOL, device, engine, random, spawner, syntheticHeat } from './career-fixtures.js'
+import { POOL, device, engine, memoryIdb, random, spawner, syntheticHeat } from './career-fixtures.js'
 
 const { SHAPE, migrations } = career
 
@@ -395,4 +396,75 @@ test('an empty career gives no backup, and restoring an empty backup ends the lo
   const again = slotOn(d, storage)
   await close(again.slot)
   assert.deepEqual(again.notices, [])
+})
+
+test('a heat or restore that IndexedDB failed to save raises no loss notice at the next visit', async () => {
+  const storage = localStorage()
+  // The memory fallback, whose IndexedDB save fails (a full quota): the heats last this tab only.
+  const failing = { ...device({ durable: false }), idb: memoryIdb({ failSave: true }) }
+  const first = slotOn(failing, storage)
+  await first.slot.afterHeat(syntheticHeat(0, random(4)))
+  const career = await first.slot.open()
+  assert.equal(career.saved, false)
+  assert.equal((await career.call('career.counts'))[0].heats, 1)
+  assert.equal((await first.slot.restore(JSON.stringify(SMALL))).counts.heats, 2)
+  career.close()
+  const profile = new Profile({ storage, courses: [], siteIds: [] })
+  assert.equal(profile.data.onboarding['history-memory'], undefined)
+  // The next visit's memory career opens empty, as it always would have: nothing was cleared.
+  const next = slotOn(device({ durable: false }), storage)
+  await close(next.slot)
+  assert.deepEqual(next.notices, [])
+})
+
+// Just enough of the DOM for the settings block: elements that keep their children and props.
+class FakeElement {
+  constructor(tag) {
+    Object.assign(this, { tag, children: [], hidden: false, disabled: false, textContent: '' })
+  }
+  append(...children) {
+    this.children.push(...children)
+  }
+  after(...siblings) {
+    this.siblings = siblings
+  }
+  setAttribute(name, value) {
+    this[name] = value
+  }
+  focus() {}
+  click() {
+    this.onclick?.()
+  }
+}
+
+test('a second file that fails its check drops the question the first file raised', async () => {
+  const restored = []
+  const slot = {
+    check: async (text) =>
+      text === 'good'
+        ? { ok: true, heats: 3, riders: 2, current: { heats: 1, riders: 1 } }
+        : { ok: false, reason: 'This file is not a career backup.' },
+    restore: async (text) => (restored.push(text), { counts: { heats: 3, riders: 2 } }),
+  }
+  globalThis.document = { createElement: (tag) => new FakeElement(tag) }
+  try {
+    const after = new FakeElement('p')
+    careerSettings(slot, after)
+    const [, , picker, question, confirm, status] = after.siblings
+    const [replace] = confirm.children
+    const pick = (text) => picker.onchange({ target: { files: [{ text: async () => text }] } })
+    await pick('good')
+    assert.equal(question.hidden, false)
+    assert.match(question.textContent, /1 heat and 1 rider.*3 heats and 2 riders/)
+    // Without answering, the player picks a broken file.
+    await pick('broken')
+    assert.equal(status.textContent, 'This file is not a career backup.')
+    assert.equal(question.hidden, true)
+    assert.equal(confirm.hidden, true)
+    await replace.onclick()
+    assert.deepEqual(restored, [], 'Replace does not restore the earlier file')
+    assert.equal(status.textContent, 'This file is not a career backup.')
+  } finally {
+    delete globalThis.document
+  }
 })
