@@ -3,10 +3,15 @@
 // on the same machine writes the same bytes. Rerun after changing a rider note (pnpm cast) or
 // the skier model.
 //
-//   pnpm cast:cards            write every portrait
-//   pnpm cast:cards --check    fail if any committed portrait differs from a fresh render
+//   pnpm cast:cards                     write every portrait and src/assets/cast/inputs.json
+//   pnpm cast:cards --check             fail if any committed portrait differs from a fresh render
+//   pnpm cast:cards --sheet <file.png>  also write a contact sheet of all twelve there
+//
+// --check compares bytes, which only holds on the machine that rendered them: another OS, CPU or
+// Chromium may draw or encode differently. tests/cast-cards.test.js checks inputs.json instead.
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { castInputs } from './cast-inputs.mjs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
@@ -16,6 +21,7 @@ const { values } = parseArgs({
   options: {
     check: { type: 'boolean', default: false },
     port: { type: 'string', default: '4199' },
+    sheet: { type: 'string' },
   },
 })
 const dir = new URL('../src/assets/cast/', import.meta.url)
@@ -27,7 +33,9 @@ const server = spawn(process.execPath, [vite, '--host', '127.0.0.1', '--port', v
 try {
   for (let i = 0; ; i++) {
     try {
-      if ((await fetch(origin)).ok) break
+      // Only this checkout's dev server serves the renderer; another server on the port does not.
+      const res = await fetch(origin + 'scripts/cast-cards.js')
+      if (res.ok && (await res.text()).includes('Rider portraits')) break
     } catch {}
     if (i > 300) throw new Error(`the dev server did not start on ${origin}`)
     await new Promise((r) => setTimeout(r, 100))
@@ -39,11 +47,21 @@ try {
   const page = await browser.newPage()
   await page.goto(origin + 'scripts/cast-cards.js')
   const shots = await page.evaluate(async () => (await import('/scripts/cast-cards.js')).render())
+  const sheet =
+    values.sheet &&
+    (await page.evaluate(async (s) => (await import('/scripts/cast-cards.js')).sheet(s), shots))
   await browser.close()
+  if (sheet) {
+    writeFileSync(values.sheet, Buffer.from(sheet.split(',')[1], 'base64'))
+    console.log('Contact sheet: ' + values.sheet)
+  }
   mkdirSync(dir, { recursive: true })
   const stale = []
   let total = 0
-  for (const { id, url } of shots) {
+  const clipped = []
+  for (const { id, url, pose, box } of shots) {
+    // Opaque pixels on the image's edge mean a ski, pole or rifle leaves the frame.
+    if (box[0] <= 0 || box[1] <= 0 || box[2] >= 511 || box[3] >= 511) clipped.push(id)
     const [head, data] = url.split(',')
     if (head !== 'data:image/webp;base64') throw new Error(`${id}: the browser did not encode WebP`)
     const bytes = Buffer.from(data, 'base64')
@@ -52,9 +70,16 @@ try {
     if (values.check) {
       if (!existsSync(file) || !readFileSync(file).equals(bytes)) stale.push(id)
     } else writeFileSync(file, bytes)
-    console.log(`${id}.webp ${(bytes.length / 1024).toFixed(1)} KB`)
+    console.log(
+      `${id}.webp ${(bytes.length / 1024).toFixed(1)} KB  ${pose}, figure x ${box[0]}–${box[2]} y ${box[1]}–${box[3]}`,
+    )
   }
   console.log(`${shots.length} portraits, ${(total / 1024).toFixed(1)} KB`)
+  if (!values.check) writeFileSync(new URL('inputs.json', dir), JSON.stringify(castInputs(), null, 2) + '\n')
+  if (clipped.length) {
+    console.error(`Leaves the frame: ${clipped.join(', ')}. Adjust the pose in scripts/cast-cards.js.`)
+    process.exitCode = 1
+  }
   if (stale.length) {
     console.error(`Stale portraits: ${stale.join(', ')}. Run pnpm cast:cards.`)
     process.exitCode = 1

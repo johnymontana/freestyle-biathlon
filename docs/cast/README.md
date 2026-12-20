@@ -36,6 +36,7 @@ The frontmatter carries everything the game reads. The prose below it is for peo
 | `build`, `headwear_style`, `pack` | The outline variants from #165: `lean`, `standard` or `broad`; `helmet`, `beanie`, `bobble`, `cap` or `headband`; `none`, `hip`, `vest` or `daypack`. |
 | `signature` | A trick key from `moves` in [`src/freestyle.js`](../../src/freestyle.js). |
 | `voice` | Direction for the rider's voice lines (#182). |
+| `stance`, `stance_reason` | The rider's starting stance toward the player, `rival`, `wary`, `neutral` or `friendly`, and one line on why. The rider cards and line-up (#169, #185) show it; the career store (#72) holds how it changes. |
 | `skill`, `risk`, `aggression`, `accuracy`, `flair`, `mistake`, `form` | Persona numbers from 0 to 1, as [`src/rivals/policy.js`](../../src/rivals/policy.js) reads them. |
 
 Links are typed lists of `[[Rider/rider-NN]]` targets. `MEMBER_OF` names the rider's one crew. `ALLY` and `RIVAL` run both ways, so list them in both notes. `MENTORS` runs one way, from the mentor. Every rider has at least one rival.

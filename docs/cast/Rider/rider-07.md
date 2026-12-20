@@ -17,6 +17,8 @@ headwear_style: "headband"
 pack: "daypack"
 signature: "front"
 voice: "Loud and gravelly, all exclamation marks."
+stance: "rival"
+stance_reason: "Sees one more rider to beat to the bottom of the steepest line."
 skill: 0.7
 risk: 0.95
 aggression: 0.85
@@ -53,7 +55,7 @@ Silhouette: broad build, headband, daypack pack.
 
 ## Riding
 
-Role: bold. Signature trick: front.
+Role: bold. Signature trick: front. Toward the player: rival. Sees one more rider to beat to the bottom of the steepest line.
 
 ## Voice
 
