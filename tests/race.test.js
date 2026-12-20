@@ -339,7 +339,8 @@ test('a knockdown follows the recovery timeline, ignores steering and costs boos
   race.balance = wipeout.unsteady - 0.05
   const speed = race.speed
   assert.equal(race.knockdown(), true)
-  assert.deepEqual(race.down, { cause: 'knockdown', t: 0, recovery: wipeout.recovery })
+  // side is the pose's (#166): with no bump felt and no turn, the rider falls to the right.
+  assert.deepEqual(race.down, { cause: 'knockdown', t: 0, recovery: wipeout.recovery, side: 1 })
   assert.equal(heard.at(-1), 'fall')
   assert.deepEqual([race.boost, race.falls], [0, 1])
   // Down: the same full right steer moves the rider no further than none at all.

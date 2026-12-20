@@ -4,8 +4,11 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { unpack } from '../../../src/terrain.js'
 import { now } from '../../../src/relate/execute.js'
-import { loadEngine } from '../engine.mjs'
-import { runAll } from './workloads.mjs'
+import { isWasmTrap, loadEngine } from '../engine.mjs'
+
+// engine.js reads __RELATE__, which Vite defines and Node does not, so workloads loads after it.
+globalThis.__RELATE__ = false
+const { PACK_COURSE, runAll } = await import('./workloads.mjs')
 
 const quick = process.argv.includes('--quick')
 const started = now()
@@ -14,9 +17,19 @@ const initMs = now() - started
 const data = gunzipSync(readFileSync(new URL('../../../src/assets/geo/glacier.bin', import.meta.url)))
 const grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength))
 
+// Node has no import.meta.glob: hand openWorld the pack as a data: URL, which fetch reads.
+const pack = '../assets/packs/' + PACK_COURSE + '.rl.gz'
+const packs = {
+  [pack]: async () =>
+    'data:application/gzip;base64,' +
+    readFileSync(new URL('../../../src/' + pack.slice(3), import.meta.url)).toString('base64'),
+}
+
 const result = await runAll({
   RelateDb,
+  isWasmTrap,
   memory,
+  packs,
   quick,
   grid,
   initMs,

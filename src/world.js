@@ -18,10 +18,14 @@ import { poseClock, skier } from './rider.js'
 import { rampRise } from './freestyle.js'
 import { ledge, nearCrag, poseClimber } from './outcrops.js'
 import { demonstration, showBehavior } from './wildlife-view.js'
+import { natureLoader } from './nature.js'
+import venueUrl from './assets/models/venue.glb?url'
+import { venue, venuePieces } from './venue.js'
 import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
 import { targetX } from './race.js'
 import { rivalViews } from './rivals/view.js'
+import { riderEffects } from './spray.js'
 import { elevation, clamp, mix } from './geo.js'
 
 const vec = (...v) => new T.Vector3(...v)
@@ -734,10 +738,11 @@ function props(scene, race, contact, assets, wildlife) {
     const p = race.course.at(d),
       g = group(scene, p)
     for (const s of [-1, 1]) {
-      block(g, frame, 7.8 * s, 2.85, 0, 0.57, 6.3, 0.57)
-      block(g, tangerine, 7.8 * s, 1.3, 0, 0.61, 2.6, 0.61)
+      // Outside the outermost range mat of an eight-rider field (#168).
+      block(g, frame, 10 * s, 2.85, 0, 0.57, 6.3, 0.57)
+      block(g, tangerine, 10 * s, 1.3, 0, 0.61, 2.6, 0.61)
     }
-    plane(g, flagMap('RANGE  0' + (i + 1), '#ff5317', '#fff'), 0, 5.58, 0, 16, 1.75)
+    plane(g, flagMap('RANGE  0' + (i + 1), '#ff5317', '#fff'), 0, 5.58, 0, 20.4, 1.75)
     const bank = group(scene, p)
     bank.translateZ(-10)
     const leg = Math.max(0, p.y - race.course.at(d + 10).y)
@@ -761,8 +766,8 @@ function props(scene, race, contact, assets, wildlife) {
     return { bank, targets }
   })
   const goal = group(scene, race.course.at(race.course.length))
-  plane(goal, flagMap('FINISH', '#dbff19', '#0a1833'), 0, 5.3, 0, 21, 2.5)
-  for (const s of [-1, 1]) block(goal, frame, s * 10, 2.71, 0, 0.55, 6, 0.55)
+  // The banner hangs inside the venue's finish arch (#168).
+  plane(goal, flagMap('FINISH', '#dbff19', '#0a1833'), 0, 5.2, 0, 11, 2)
   const birds = race.flybys.map((bird) => {
     const model = wildlife(bird.species)
     const g = group(scene, race.course.at(bird.start))
@@ -789,232 +794,6 @@ function props(scene, race, contact, assets, wildlife) {
   return { birds, animals, stops, gems, ramps, gates, climber, cliffs }
 }
 
-// Snow ejected from a loaded edge keeps some downhill momentum. Integrate
-// in world space so old spray stays behind when the skier changes direction.
-function powder(scene, player) {
-  const count = 1400,
-    random = randomFrom(512)
-  const geo = new T.BufferGeometry()
-  const positions = new T.BufferAttribute(new Float32Array(count * 3), 3).setUsage(T.DynamicDrawUsage)
-  const state = new T.BufferAttribute(new Float32Array(count * 3), 3).setUsage(T.DynamicDrawUsage)
-  geo.setAttribute('position', positions)
-  geo.setAttribute('flake', state)
-  const flakes = new T.Points(
-    geo,
-    new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: { size: { value: 1 } },
-      vertexShader: `
-      uniform float size;
-      attribute vec3 flake;
-      varying vec2 dust;
-      void main(){
-        dust=flake.yz;
-        vec4 pt=modelViewMatrix*vec4(position,1.);
-        gl_Position=projectionMatrix*pt;
-        gl_PointSize=clamp(flake.x*size*projectionMatrix[1][1]/max(.5,-pt.z),1.,186.);
-      }`,
-      fragmentShader: `
-      varying vec2 dust;
-      void main(){
-        vec2 p=gl_PointCoord*2.-1.;
-        float r=dot(p,p);
-        if(r>1.||dust.x<.001)discard;
-        float density=(1.-r)*(1.-r);
-        gl_FragColor=vec4(mix(vec3(.405,.62,.87),vec3(1.18),dust.y),density*dust.x);
-        #include <colorspace_fragment>
-      }`,
-    }),
-  )
-  flakes.frustumCulled = flakes.visible = false
-  scene.add(flakes)
-  const pool = Array.from({ length: count }, () => ({ p: vec(), v: vec(), age: 1, life: 0 }))
-  // live counts the specks in flight: with none, the loop and the upload below are skipped.
-  let cursor = 0,
-    live = 0,
-    previousTime = -1,
-    prev = -1,
-    lastImpact = null,
-    carry = 0
-
-  const rows = 84,
-    trailGeo = new T.BufferGeometry()
-  const trace = new T.BufferAttribute(new Float32Array(rows * 12), 3).setUsage(T.DynamicDrawUsage)
-  const idx = [],
-    uv = []
-  for (let j = 0; j < rows; j++)
-    for (let s = 0; s < 2; s++) {
-      const i = j * 4 + s * 2
-      uv.push(0, j / (rows - 1), 1, j / (rows - 1))
-      if (j) idx.push(i - 4, i - 3, i, i, i - 3, i + 1)
-    }
-  trailGeo.setIndex(idx)
-  trailGeo.setAttribute('position', trace)
-  trailGeo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  const trackMap = canvasMap(64, 128, (c, w, h) => {
-    const cut = c.createLinearGradient(0, 0, w, 0)
-    for (const [u, a] of [
-      [0, '#ffffff00'],
-      [0.18, '#ffffffca'],
-      [0.29, '#7299c0ca'],
-      [0.49, '#6f96b597'],
-      [0.72, '#7b9cc4ba'],
-      [0.82, '#f9fdffab'],
-      [1, '#ffffff00'],
-    ])
-      cut.addColorStop(u, a)
-    c.fillStyle = cut
-    c.fillRect(0, 0, w, h)
-    const fade = c.createLinearGradient(0, 0, 0, h)
-    fade.addColorStop(0, '#fff')
-    fade.addColorStop(1, '#ffffff00')
-    c.globalCompositeOperation = 'destination-in'
-    c.fillStyle = fade
-    c.fillRect(0, 0, w, h)
-  })
-  const trail = mesh(
-    scene,
-    trailGeo,
-    new T.MeshBasicMaterial({
-      map: trackMap,
-      side: T.DoubleSide,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.68,
-    }),
-  )
-  trail.frustumCulled = trail.castShadow = false
-  const shade = new T.MeshBasicMaterial({
-    map: snowPoint(),
-    color: 0x1a3a62,
-    transparent: true,
-    depthWrite: false,
-    opacity: 0.48,
-  })
-  const contacts = player.sides.map(() => {
-    const patch = mesh(scene, new T.PlaneGeometry(0.27, 1.96).rotateX(-Math.PI / 2), shade)
-    patch.castShadow = patch.receiveShadow = false
-    return { patch, center: vec(), side: vec(), along: vec() }
-  })
-  const normal = vec(),
-    sample = vec(),
-    velocity = vec()
-  return (race, pose, t, renderer, reset) => {
-    const skip = reset || previousTime < 0 || t < previousTime || t - previousTime > 0.24
-    if (skip) {
-      carry = 0
-      lastImpact = null
-    }
-    const dt = skip ? 1 / 60 : clamp(t - previousTime, 0, 0.08)
-    previousTime = t
-    const snow = !race.air && player.root.visible
-    player.root.updateMatrixWorld(true)
-    normal.copy(up).applyQuaternion(player.root.quaternion)
-    const cutting = Math.abs(pose.carve)
-    const { powder: depth = 0, ice = 0, sink = 0 } = race.contact ?? {}
-    const spray = (1 + depth * 1.2) * (1 - 0.82 * ice)
-    for (const [i, foot] of player.sides.entries()) {
-      const { patch, center, side, along } = contacts[i]
-      patch.visible = snow
-      if (!snow) continue
-      const m = foot.foot.matrixWorld
-      along.setFromMatrixColumn(m, 2).projectOnPlane(normal).normalize()
-      side.crossVectors(normal, along)
-      center.setFromMatrixPosition(m).addScaledVector(side, 0.043 * pose.carve)
-      center.addScaledVector(
-        normal,
-        0.008 + sink - sample.subVectors(center, player.root.position).dot(normal),
-      )
-      patch.position.copy(center)
-      patch.quaternion.setFromRotationMatrix(patch.matrix.makeBasis(side, normal, along))
-    }
-    if (!snow || race.ramp || skip) prev = -1
-    if (snow && !race.ramp && (prev < 0 || race.d - prev > 0.115)) {
-      trace.array.copyWithin(12, 0, -12)
-      for (let j = 0; j < 4; j++) {
-        const { center, along, side } = contacts[j >> 1]
-        sample
-          .copy(center)
-          .addScaledVector(along, 0.39)
-          .addScaledVector(side, (j % 2 ? 1 : -1) * (0.066 + 0.019 * cutting + 0.064 * depth))
-          .addScaledVector(normal, 0.005)
-        trace.setXYZ(j, sample.x, sample.y, sample.z)
-      }
-      if (prev < 0 || race.d - prev > 4)
-        for (let k = 12; k < trace.array.length; k += 12) trace.array.copyWithin(k, 0, 12)
-      prev = race.d
-      trace.needsUpdate = true
-    }
-    trail.visible = prev >= 0
-    const landing = race.impact
-    const burst = landing ? clamp(landing.speed / 17, 0.34, 1.2) : 0
-    const braking = race.braking ?? 0
-    const power = clamp(race.speed / 22, 0, 1.5)
-    if (snow && race.speed > 2) {
-      carry +=
-        dt *
-        power *
-        spray *
-        pose.pressure *
-        (155 + 610 * depth + 1450 * cutting + 730 * braking + 1470 * Math.max(0, pose.kneeFlex))
-      if (landing && landing.t < 0.125 && lastImpact !== (landing.id ?? landing)) carry += 185 * burst * spray
-      const total = Math.floor(carry)
-      carry -= total
-      for (let i = 0; i < total; i++) {
-        const sideIndex = random() < mix(0.5, pose.limbs[0].load, 0.72) ? 0 : 1
-        const sign = sideIndex ? 1 : -1
-        const { center, along, side } = contacts[sideIndex]
-        const speck = pool[cursor++ % count]
-        if (speck.age >= speck.life) live++
-        const kick = landing && landing.t < 0.135 ? burst : 0
-        const push =
-          power * (0.13 + 1.13 * depth + 1.6 * cutting * pose.limbs[sideIndex].load + 0.97 * braking) +
-          kick * 1.9
-        const mist = random() < 0.38
-        speck.age = 0
-        speck.life = 0.18 + random() * 0.26 + push * 0.061
-        speck.size = mist ? 0.13 + random() * 0.29 : 0.017 + random() * 0.062
-        speck.opacity = mist ? 0.19 + 0.114 * push : 0.54 + random() * 0.46
-        speck.light = 0.48 + random() * 0.52
-        speck.p
-          .copy(center)
-          .addScaledVector(along, 0.08 + random() * 0.58)
-          .addScaledVector(side, sign * 0.046)
-        velocity.set(
-          race.v * 0.61 + sign * (0.25 + random() * push * 2.52) - pose.carve * push * 0.86,
-          0.51 + random() * (0.48 + push * 2.79),
-          -race.speed * (0.37 + 0.39 * random()),
-        )
-        speck.v.copy(velocity).applyQuaternion(player.root.quaternion)
-      }
-    }
-    lastImpact = landing?.id ?? landing
-    if (live) {
-      let visible = false
-      for (let i = 0; i < count; i++) {
-        const p = pool[i]
-        if (p.age >= p.life) continue
-        p.age += dt
-        if (p.age >= p.life || (skip && p.age > dt)) {
-          p.life = 0
-          live--
-          state.setXYZ(i, 0, 0, 0)
-          continue
-        }
-        const age = p.age / p.life
-        p.v.y -= 9.81 * dt
-        p.p.addScaledVector(p.v, dt)
-        positions.setXYZ(i, p.p.x, p.p.y, p.p.z)
-        state.setXYZ(i, p.size * (1 + age * 1.5), p.opacity * (1 - age) ** 1.57, p.light)
-        visible = true
-      }
-      flakes.visible = visible
-      state.needsUpdate = positions.needsUpdate = true
-    }
-    flakes.material.uniforms.size.value = renderer.domElement.height * 0.5
-  }
-}
 export class World {
   // Portrait framing in metres. A separate rig keeps the gait, prints and
   // progress of a paused crossing intact even while inspecting that species.
@@ -1107,11 +886,12 @@ export class World {
   async load(race) {
     this.dispose()
     const request = (this.request = new AbortController())
-    const [sky, trees, assets, figures] = await Promise.all([
+    const [sky, trees, assets, figures, kit] = await Promise.all([
       (this.skyMap ??= artTexture(divide)),
       forestAssets(),
       materials(race.course, this.quality, request.signal),
       figureAssets(),
+      natureLoader().loadAsync(venueUrl),
     ])
     if (request.signal.aborted) {
       assets.release()
@@ -1168,7 +948,13 @@ export class World {
     this.woodland = terrain.woodland
     this.wildlife = figures.wildlife
     this.props = props(raceObjects, race, this.contact, assets, this.wildlife)
-    this.powder = powder(raceObjects, this.player)
+    this.effects = riderEffects(raceObjects)
+    this.venue = venue(
+      raceObjects,
+      race.course,
+      (d, at) => this.contact(d, at)?.point.y,
+      venuePieces(kit.scene),
+    )
     this.stands = scene.children.filter((m) => m.userData.stand)
     this.rocks = scene.children.filter((m) => m.userData.station != null)
     this.race = race
@@ -1180,18 +966,22 @@ export class World {
   dispose() {
     this.request?.abort()
     if (!this.scene) return
+    this.venue?.dispose()
     releaseObjects(this.scene)
     this.scene.remove(this.sun, this.sun.target)
     this.renderer.renderLists.dispose()
     this.skyline.clear()
     this.specimen = null
     this.assets = this.detail = this.scene = this.woodland = this.contact = this.raceObjects = null
-    this.wildlife = this.player = this.props = this.powder = this.sky = this.race = null
+    this.wildlife = this.player = this.props = this.effects = this.venue = this.sky = this.race = null
     this.air = this.flurry = this.fill = this.rim = this.rivals = this.rig = null
     this.rocks = this.stands = []
   }
   // Draws AI riders (heat riders other than the player) as skiers beside the player, or none.
-  setRivals(riders) {
+  // riders: the heat's rivals. player: the player's heat rider, whose bumps puff snow (#167).
+  setRivals(riders, player = null) {
+    this.heatPlayer = player
+    this.venue?.setField(riders.length + 1)
     this.rivals?.dispose()
     this.rivals = riders.length
       ? rivalViews(this.raceObjects, this.rig.sky, this.rig.scene, riders, placeRival)
@@ -1536,7 +1326,6 @@ export class World {
         if (!item.variant) shoulder = -item.side * ease(dist, 4, 19) * (1 - ease(dist, 27, 61))
       } else tracks(this.renderer)
     }
-    this.powder(r, pose, t, this.renderer, reset)
     props.stops.forEach(({ bank, targets }, i) => {
       bank.visible = ranging && i === (r.phase === 'range' ? r.next : r.next - 1)
       if (bank.visible)
@@ -1590,6 +1379,7 @@ export class World {
     }
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
+    this.venue?.update(camera)
     // In playback rivals come from the tape (#56), never from the live heat.
     this.rivals?.update(
       r,
@@ -1598,6 +1388,21 @@ export class World {
       replay ? (replay.state.rivals ?? []) : this.rivals.live,
       reset,
     )
+    // Spray and tracks for the player and the rivals posed this frame, nearest first (#167).
+    const riders = [
+      {
+        key: 'player',
+        player: true,
+        race: r,
+        pose,
+        root: player.root,
+        sides: player.sides,
+        distance: 0,
+        bump: replay ? null : this.heatPlayer?.bumped,
+      },
+    ]
+    if (this.rivals) riders.push(...this.rivals.effects(!!replay))
+    this.effects.update(riders, t, this.renderer, this.quality.spray, reset)
     this.sky.position.copy(camera.position)
     phases?.lap('placement')
     this.renderer.render(scene, camera)
