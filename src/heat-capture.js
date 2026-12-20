@@ -60,8 +60,9 @@ const copy = (value) => (value == null ? null : JSON.parse(JSON.stringify(value)
 // profile: the graphics profile chosen, detail: the one adaptive detail had reached; browser:
 // browserFamily()'s answer, or null from a script. policy names the rivals' policy, penalties is
 // the Heat option, event the event format (#193) and circuitDifficulty the circuit line-up's,
-// which picked its cast and player skill. It is not startHeat's difficulty (the #153 pacing of
-// policy v2), which the game does not use. So a script can race the same field again (a player's input is not kept).
+// which picked its cast and player skill. difficulty is startHeat's (#153): the rivals' mistake
+// rates under it are in their personas, and a policy v2 heat with one ran under the heat
+// director, which a script must run again to race the same field again (a player's input is not kept).
 // A capture taken mid-heat has the standings so far, and settled false.
 export function captureHeat(
   heat,
@@ -74,6 +75,7 @@ export function captureHeat(
     penalties = null,
     event = null,
     circuitDifficulty = null,
+    difficulty = null,
     settled = heat.done,
   } = {},
 ) {
@@ -89,6 +91,7 @@ export function captureHeat(
     race: heat.format,
     event,
     circuitDifficulty,
+    difficulty,
     policy,
     penalties,
     profile,
