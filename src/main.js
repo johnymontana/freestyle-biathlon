@@ -813,6 +813,7 @@ function drawPlace(r, range) {
   show('place', on)
   const now = on && run.place(clock, r.elapsed)
   if (!now) return
+  sound.standing(now.place, now.of)
   set('placeNum', now.place + ' / ' + now.of)
   set('gapAhead', now.ahead == null ? '' : '▲ ' + now.ahead.toFixed(1) + ' s')
   set('gapBehind', now.behind == null ? '' : '▼ ' + now.behind.toFixed(1) + ' s')

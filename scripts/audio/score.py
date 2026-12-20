@@ -119,12 +119,16 @@ SCORES = [
 ]
 
 
-def render(style):
+def render(style, loop=None):
+    # loop: the first bar of an 8-bar section to render as four looping stems (#180) instead
+    # of the whole arrangement. Two bars of tail are rendered past it and folded back.
     name, bpm, chords, hook = SCORES[style]
     unit = 15 / bpm
     bars = [48, 64, 72][style]
-    size = round(unit * 16 * bars * SR)
+    first = loop or 0
+    size = round(unit * 16 * (bars if loop is None else LOOP_BARS + 2) * SR)
     rhythm, bass, melody = [np.zeros((size, 2), np.float32) for _ in range(3)]
+    harmony, lead = (melody, melody) if loop is None else (melody, np.zeros((size, 2), np.float32))
     duck = np.ones(size, np.float32)
     sounds = kit(style)
     pump = [.61, .89, .67][style] * exp(-time(.42) * [19, 12, 22][style])
@@ -132,7 +136,7 @@ def render(style):
 
     def position(step):
         delay = swing if step % 2 == 1 else 0
-        return round((16 * bar + step + delay) * unit * SR)
+        return round((16 * (bar - first) + step + delay) * unit * SR)
 
     def play(bus, step, wav, vol, pan=0):
         start = position(step)
@@ -148,12 +152,12 @@ def render(style):
             n = min(len(pump), size-start)
             duck[start:start+n] = 1 - pump[:n]
 
-    def note(key, step, pitch, span, vol, pan=0, width=0):
+    def note(key, step, pitch, span, vol, pan=0, width=0, bus=None):
         for part in [-1, 1] if width else [0]:
             wav = synth(key, pitch, unit*span, detune=part*width)
-            play(melody, step, wav, vol*(.63 if width else 1), pan+part*.66)
+            play(bus if bus is not None else harmony, step, wav, vol*(.63 if width else 1), pan+part*.66)
 
-    for bar in range(bars):
+    for bar in range(first, bars if loop is None else first + LOOP_BARS):
         i, j, section = bar % 4, bar % 8, bar // 8
         drop = section in (0, 2, 3, 5, 7)
         build = section in (1, 4, 6) and j >= 4
@@ -240,9 +244,9 @@ def render(style):
                 if j > 3 and step >= 8:
                     pitch -= 12
                 note(voice, step, pitch, span + (2 if voice in ("bell", "keys") else 0),
-                     [.165, .196, .221][style], width=.052)
+                     [.165, .196, .221][style], width=.052, bus=lead)
                 if section in (2, 5, 7) and step < 7:
-                    note("keys", step, pitch-12, 4, .092, .31)
+                    note("keys", step, pitch-12, 4, .092, .31, bus=lead)
             if section == 3 or stripped:
                 for k in range(4):
                     note("bell" if style == 1 else "keys", 8+k*2, chord[(k+bar)%4]+12,
@@ -255,6 +259,8 @@ def render(style):
             scratch = band(np.tanh(scratch*4)+.24*rng.standard_normal(len(t)), 370, 3800, SR)
             play(rhythm, 12.7, scratch*env(t, .02, .03)*abs(sin(phase*1.5)), .155, .24)
 
+    if loop is not None:
+        return stems(name, bpm, unit, size, rhythm, bass, harmony, lead, duck)
     # Stereo dotted-eighth delay returns, sidechain pump and soft bus saturation.
     for step, amount in [(6, .094), (3, .203)]:
         samples = round(step * unit * SR)
@@ -268,6 +274,94 @@ def render(style):
     synth.cache_clear()
 
 
+# Adaptive music (#180). Each track's second drop, bars 16 to 23, as four stems that loop and
+# can be mixed: drums, bass, harmony and lead. Each file holds the loop with PAD seconds of its
+# own end before it and of its start after it, so playback can loop from PAD to PAD + length
+# without a seam whatever the decoder's delay, and the four stems share one timing.
+LOOP_BARS = 8
+LOOP_FROM = 16
+PAD = .5
+STEMS = {"drums": 80, "bass": 48, "harmony": 64, "lead": 64}
+
+
+def stems(name, bpm, unit, size, rhythm, bass, harmony, lead, duck):
+    length = round(unit * 16 * LOOP_BARS * SR)
+    for bus in (harmony, lead):
+        for step, amount in [(6, .094), (3, .203)]:
+            samples = round(step * unit * SR)
+            bus[samples:] += bus[:-samples, ::-1]*amount
+    parts = {"drums": rhythm, "bass": bass*duck[:, None],
+             "harmony": harmony*(.19+.81*duck[:, None]), "lead": lead*(.19+.81*duck[:, None])}
+    for key, x in parts.items():
+        # Fold the tail past the loop back onto its start, so the loop is circular.
+        x = x[:length] + np.pad(x[length:], ((0, 2*length - size), (0, 0)))
+        parts[key] = x
+    # Saturate each stem as the full mix is saturated, then scale the set so all four
+    # together match the full tracks' loudness.
+    parts = {key: np.tanh(1.44*x) for key, x in parts.items()}
+    norm = .198 / rms(sum(parts.values()))
+    pad = round(PAD * SR)
+    for key, x in parts.items():
+        x = x*norm
+        x = np.concatenate([x[-pad:], x, x[:pad]])
+        encode(f"stems/{name}-{key}", x if key != "bass" else x.mean(axis=1), SR, STEMS[key])
+    print(name, "stems", round(length/SR, 3), "s", flush=True)
+    return {"bpm": bpm, "bars": LOOP_BARS, "loop": [PAD, round(length/SR, 6)]}
+
+
+def stingers(style):
+    # Short phrases in the track's key: a Rush step, Rush complete, taking the lead, a clean
+    # range and the finish.
+    name, bpm, chords, hook = SCORES[style]
+    root, chord = chords[0]
+    beat = 60 / bpm
+    out = {}
+
+    def phrase(notes, seconds, crash=0):
+        x = np.zeros((round(seconds*SR), 2))
+        for at, kind, pitch, span, vol, pan in notes:
+            wav = synth(kind, pitch, span)
+            start = round(at*SR)
+            n = min(len(wav), len(x)-start)
+            x[start:start+n, 0] += wav[:n]*vol*np.sqrt(1-pan)
+            x[start:start+n, 1] += wav[:n]*vol*np.sqrt(1+pan)
+        if crash:
+            t = time(seconds)
+            x += (crash*noise(t, 4400, 15400)*exp(-2.4*t))[:, None]
+        x[-round(.05*SR):] *= np.linspace(1, 0, round(.05*SR))[:, None]
+        return .8*np.tanh(1.5*x)
+
+    top = sorted(chord)[-1]
+    out["step"] = phrase([(i*beat/4, "bell", top+o, beat/2, .32, .3*(i-1)) for i, o in enumerate([0, 5, 12])], .9)
+    out["rush"] = phrase([(0, "brass", n, beat*2, .2, (k-1.5)*.3) for k, n in enumerate(chord[:4])] +
+                         [(0, "sub", root+12, beat*2, .5, 0)], 1.8, .12)
+    out["lead"] = phrase([(i*beat/2, "brass", top+o, beat*.6, .3, 0) for i, o in enumerate([-5, 0, 2, 7])], 1.6)
+    out["clean"] = phrase([(i*beat/6, "bell", n+12, beat, .22, .25*(k-1.5))
+                           for i, (k, n) in enumerate(enumerate(chord[:4]))], 1.3)
+    out["finish"] = phrase([(0, "pad", n, beat*4, .12, (k-1.5)*.4) for k, n in enumerate(chord)] +
+                           [(0, "brass", n+12, beat*3, .16, (k-1.5)*.3) for k, n in enumerate(chord[:3])] +
+                           [(0, "sub", root+12, beat*3, .5, 0)], 2.6, .16)
+    return {f"{name}:{k}": v for k, v in out.items()}
+
+
 if __name__ == "__main__":
+    import json
+    import sys
+    from render import OUT, sprite
+    if "--stems" not in sys.argv:
+        for index in range(3):
+            render(index)
+    (OUT / "stems").mkdir(exist_ok=True)
+    # Stems draw from their own seed, so they render the same with or without the full tracks.
+    rng = np.random.default_rng(180)
+    sheet = {}
     for index in range(3):
-        render(index)
+        sheet[SCORES[index][0]] = render(index, LOOP_FROM)
+        synth.cache_clear()
+    cues = {}
+    for index in range(3):
+        cues.update(stingers(index))
+    sprite("stems/stingers", cues, SR, 64)
+    sheet["stingers"] = json.loads((OUT / "stems/stingers.json").read_text())
+    (OUT / "stems/stingers.json").unlink()
+    (OUT / "stems.json").write_text(json.dumps(sheet, indent=2) + "\n")

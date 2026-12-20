@@ -8,9 +8,9 @@ import calls from './assets/audio/booth.json'
 import effects from './assets/audio/slope.json'
 
 export const tracks = [
-  { title: 'Cold Snap', style: 'Hip-hop', bpm: 104, url: cold },
-  { title: 'Lift Off', style: 'Bass house', bpm: 128, url: lift },
-  { title: 'Night Line', style: 'Trap', bpm: 146, url: night },
+  { title: 'Cold Snap', key: 'cold-snap', style: 'Hip-hop', bpm: 104, url: cold },
+  { title: 'Lift Off', key: 'lift-off', style: 'Bass house', bpm: 128, url: lift },
+  { title: 'Night Line', key: 'night-line', style: 'Trap', bpm: 146, url: night },
 ]
 
 const defaults = { music: 68, effects: 82, voice: 88 }
@@ -90,7 +90,9 @@ export class Sound {
     this.filter.Q.value = -0.5
     this.filter.connect(this.ambience)
     this.player = new Audio()
-    c.createMediaElementSource(this.player).connect(this.filter)
+    // The full track fades out while race stems play (#180).
+    this.trackGain = this.gain(this.filter)
+    c.createMediaElementSource(this.player).connect(this.trackGain)
     this.player.onended = () => {
       if (this.playing) this.skip()
     }
@@ -124,6 +126,7 @@ export class Sound {
   play(value = true, index = this.index) {
     this.init()
     if (!this.ctx) return
+    if (this.race?.racing) return this.race.play(value, index)
     this.playing = value
     if (index !== this.index || !this.player.src) {
       this.index = index
@@ -203,6 +206,7 @@ export class Sound {
     this.edgeTime = this.pulse = 0
     this.bigAir = null
     this.mix('count')
+    this.raceMusic()
     const started = this.ctx.currentTime
     this.ready.then(() => {
       if (this.mode === 'count' && this.ctx.currentTime - started < 0.85) this.speak('start')
@@ -233,6 +237,7 @@ export class Sound {
     // The field's update stops with the race loop, so its ski loops are faded here.
     if (this.mode !== mode && !fieldModes.has(mode) && mode !== 'replay') this.field?.hush()
     this.mode = mode
+    this.race?.update(mode, race)
     const now = this.ctx.currentTime
     const range = mode === 'range'
     const ski = mode === 'ski' || mode === 'replay' ? snowMix(race) : null
@@ -241,7 +246,8 @@ export class Sound {
     const gain = range ? (race.steady ? 0.22 : 0.43) : mode === 'pause' ? 0.25 : 1
     this.fade(this.ambience.gain, gain, 0.12)
     const arc = ski?.arc ?? 0
-    this.fade(this.filter.frequency, quiet ? (race?.steady ? 470 : 1200) : 18500 * 0.2 ** arc, 0.07)
+    const open = this.race?.cutoff ?? 18500
+    this.fade(this.filter.frequency, quiet ? (race?.steady ? 470 : 1200) : open * 0.2 ** arc, 0.07)
     for (const [name, loop] of Object.entries(this.loops)) {
       this.fade(loop.gain, ski?.[name] ?? 0, 0.052)
       if (!ski || !(name in ski)) continue
@@ -278,6 +284,24 @@ export class Sound {
       })
       this.edgeTime = now + 0.4
     }
+  }
+  // Race music as stems (#180), a chunk loaded with the first race.
+  tracks = tracks
+  async raceMusic() {
+    if (!this.race) {
+      try {
+        const { RaceMusic } = await import('./audio/race-music.js')
+        this.race ??= new RaceMusic(this)
+      } catch (error) {
+        console.warn('Racing to the full tracks', error)
+        return
+      }
+    }
+    if (this.mode === 'count' || this.mode === 'ski') this.race.begin()
+  }
+  // The player's place in a heat, while the HUD shows it.
+  standing(place, of) {
+    this.race?.standing(place, of)
   }
   // Rivals are heard from the camera through their own emitters (#178), a chunk loaded only
   // for a heat.
@@ -355,6 +379,7 @@ export class Sound {
         if (race.lastHit.bull && !race.targets.every(Boolean)) this.speak('bull', race)
       }
     }
+    this.race?.cue(type, race)
     if (type !== 'finish') this.speak(type, race)
   }
 }

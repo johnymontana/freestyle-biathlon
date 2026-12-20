@@ -4,20 +4,20 @@
 
 ## Sources and data processing
 
-* [USGS 3DEP 1/3 arc-second DEM](https://catalog.data.gov/dataset/1-3rd-arc-second-digital-elevation-models-dems-usgs-national-map-3dep-downloadable-data-co) from [n49w114](https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n49w114/USGS_13_n49w114.tif) and [n49w115](https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n49w115/USGS_13_n49w115.tif) in metres. [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) supply the extra landscape to the north and fill a narrow gap at the Canadian border. Canada terrain data contains information licensed under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
-* [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221), Zanaga et al., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. The game reprojects, resamples and groups land cover to shade forests, open land, rock, water and ice.
-* Glacier National Park GIS from the National Park Service includes the [boundary](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Boundary_2019/FeatureServer/6), [430 trail features](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Trails_2019/FeatureServer/3), [185 summit points](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierPeaks/FeatureServer/0) and [lake names](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierLakes/FeatureServer/2). Names are placed approximately. These layers do not record current access or snow conditions.
-* The National Park Service describes Glacier's [life zones](https://www.nps.gov/glac/learn/education/life_zones.htm) and [trees and shrubs](https://www.nps.gov/glac/learn/nature/treesandshrubs.htm). These informed the overlapping forest communities, western larch in winter and low whitebark pine near the tree line.
-* [NPS winter wildlife](https://www.nps.gov/glac/learn/education/winter-wanderings.htm) and [Glacier mammals](https://www.nps.gov/glac/learn/nature/mammals.htm) informed the white-tailed deer, moose and bighorn sheep.
-* The National Park Service describes [mountain goats on Glacier's cliffs](https://www.nps.gov/glac/learn/education/plants-and-animals.htm), [wolf packs](https://www.nps.gov/articles/life-of-a-wolf.htm) and [mountain lion anatomy and behavior](https://www.nps.gov/bica/planyourvisit/mountain-lions.htm). These references informed the model proportions and movement.
-* The [NPS Canada lynx profile](https://www.nps.gov/thingstodo/canada-lynx.htm), [Alaska Department of Fish and Game wolverine profile](https://www.awc.adfg.alaska.gov/index.cfm?adfg=wolverine.printerfriendly) and [NPS elk profile](https://www.nps.gov/grsm/learn/nature/elk.htm) informed the mammal models. The game depicts a bull elk with its rack intact.
-* [Glacier's bird checklist](https://www.nps.gov/glac/learn/nature/birds.htm) guided species selection. Cornell Lab identification guides for the [bald eagle](https://www.allaboutbirds.org/guide/Bald_Eagle/id) and [golden eagle](https://www.allaboutbirds.org/guide/Golden_Eagle/id) informed plumage and silhouettes.
-* National Park Service references for the [white-tailed deer's winter coat and alarm signal](https://www.nps.gov/thro/learn/nature/white-tailed-deer.htm), [Logan Pass bighorn horns and habitat](https://www.nps.gov/places/sheep-and-goat-superpowers-exhibit.htm) and [moose anatomy and seasonal antlers](https://www.nps.gov/voya/learn/nature/moose.htm). The bull moose is depicted before shedding its antlers.
-* [USDA NAIP 2021 aerial imagery via Montana State Library](https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/NAIP_2021/ImageServer), reprojected and processed for local brightness and contrast.
-* [Poly Haven](https://polyhaven.com/license) CC0 material scans. Rob Tuytel made [Snow 02](https://polyhaven.com/a/snow_02) and [Snow Field Aerial](https://polyhaven.com/a/snow_field_aerial). Amal Kumar made [Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05) and [Dark Rock 02](https://polyhaven.com/a/dark_rock_02). The game packs normals, albedo, ambient occlusion and height into four linear WebP data textures.
-* [Artwork and generation prompts](../ART.md). The helicopter, skier, wildlife and vegetation use Blender exports. Three.js builds the course and targets. The image assets supply title art, a goggle reflection and tree textures.
-* [Audio sources](../scripts/audio/). The original tracks, helicopter and ski effects are synthesized offline. Web Audio mixes them with live scoring cues and 46 original announcer lines rendered using [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) and the am_michael voice.
-* Fonts are Anton, Barlow and Barlow Condensed from Fontsource. Icons are from Lucide.
+- [USGS 3DEP 1/3 arc-second DEM](https://catalog.data.gov/dataset/1-3rd-arc-second-digital-elevation-models-dems-usgs-national-map-3dep-downloadable-data-co) from [n49w114](https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n49w114/USGS_13_n49w114.tif) and [n49w115](https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n49w115/USGS_13_n49w115.tif) in metres. [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) supply the extra landscape to the north and fill a narrow gap at the Canadian border. Canada terrain data contains information licensed under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
+- [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221), Zanaga et al., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. The game reprojects, resamples and groups land cover to shade forests, open land, rock, water and ice.
+- Glacier National Park GIS from the National Park Service includes the [boundary](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Boundary_2019/FeatureServer/6), [430 trail features](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Trails_2019/FeatureServer/3), [185 summit points](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierPeaks/FeatureServer/0) and [lake names](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierLakes/FeatureServer/2). Names are placed approximately. These layers do not record current access or snow conditions.
+- The National Park Service describes Glacier's [life zones](https://www.nps.gov/glac/learn/education/life_zones.htm) and [trees and shrubs](https://www.nps.gov/glac/learn/nature/treesandshrubs.htm). These informed the overlapping forest communities, western larch in winter and low whitebark pine near the tree line.
+- [NPS winter wildlife](https://www.nps.gov/glac/learn/education/winter-wanderings.htm) and [Glacier mammals](https://www.nps.gov/glac/learn/nature/mammals.htm) informed the white-tailed deer, moose and bighorn sheep.
+- The National Park Service describes [mountain goats on Glacier's cliffs](https://www.nps.gov/glac/learn/education/plants-and-animals.htm), [wolf packs](https://www.nps.gov/articles/life-of-a-wolf.htm) and [mountain lion anatomy and behavior](https://www.nps.gov/bica/planyourvisit/mountain-lions.htm). These references informed the model proportions and movement.
+- The [NPS Canada lynx profile](https://www.nps.gov/thingstodo/canada-lynx.htm), [Alaska Department of Fish and Game wolverine profile](https://www.awc.adfg.alaska.gov/index.cfm?adfg=wolverine.printerfriendly) and [NPS elk profile](https://www.nps.gov/grsm/learn/nature/elk.htm) informed the mammal models. The game depicts a bull elk with its rack intact.
+- [Glacier's bird checklist](https://www.nps.gov/glac/learn/nature/birds.htm) guided species selection. Cornell Lab identification guides for the [bald eagle](https://www.allaboutbirds.org/guide/Bald_Eagle/id) and [golden eagle](https://www.allaboutbirds.org/guide/Golden_Eagle/id) informed plumage and silhouettes.
+- National Park Service references for the [white-tailed deer's winter coat and alarm signal](https://www.nps.gov/thro/learn/nature/white-tailed-deer.htm), [Logan Pass bighorn horns and habitat](https://www.nps.gov/places/sheep-and-goat-superpowers-exhibit.htm) and [moose anatomy and seasonal antlers](https://www.nps.gov/voya/learn/nature/moose.htm). The bull moose is depicted before shedding its antlers.
+- [USDA NAIP 2021 aerial imagery via Montana State Library](https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/NAIP_2021/ImageServer), reprojected and processed for local brightness and contrast.
+- [Poly Haven](https://polyhaven.com/license) CC0 material scans. Rob Tuytel made [Snow 02](https://polyhaven.com/a/snow_02) and [Snow Field Aerial](https://polyhaven.com/a/snow_field_aerial). Amal Kumar made [Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05) and [Dark Rock 02](https://polyhaven.com/a/dark_rock_02). The game packs normals, albedo, ambient occlusion and height into four linear WebP data textures.
+- [Artwork and generation prompts](../ART.md). The helicopter, skier, wildlife and vegetation use Blender exports. Three.js builds the course and targets. The image assets supply title art, a goggle reflection and tree textures.
+- [Audio sources](../scripts/audio/). The original tracks, helicopter and ski effects are synthesized offline. Web Audio mixes them with live scoring cues and 46 original announcer lines rendered using [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) and the am_michael voice.
+- Fonts are Anton, Barlow and Barlow Condensed from Fontsource. Icons are from Lucide.
 
 ## Title artwork
 
@@ -64,6 +64,8 @@ python scripts/audio/slope.py
 node --test tests/audio.test.js tests/flight-audio.test.js
 ```
 
+`score.py` also writes the race music under `src/assets/audio/stems/`: for each track, the second drop (bars 16 to 23) as drums, bass, harmony and lead stems, with half a second of the loop's own end before it and its start after it so that every stem loops without a seam, and five stingers per track in `stingers.mp3`. [stems.json](../src/assets/audio/stems.json) gives each loop's start and length and the stinger cues. `python scripts/audio/score.py --stems` renders only these. They draw from their own seed, so they come out the same either way. The stems add 1.67 MB and the stingers 219 KB.
+
 [The generator](../scripts/audio/slope.py) uses seeded noise, three blade pulses per revolution and turbine harmonics. It crossfades the ends of each loop before [encoding](../scripts/audio/render.py). Commit [slope.mp3](../src/assets/audio/slope.mp3) with [slope.json](../src/assets/audio/slope.json). The cue sheet gives start time and duration in seconds. The six-second `rotor` and `turbine` loops share the existing `wind` layer in the [mixer](../src/audio.js). The rival set after them (`carve`, `scrape`, `thud`, `surge`, `whoosh`, `fall`, `shove`, `rifle` and `ring`) plays only through the rivals' emitters in [field.js](../src/audio/field.js); `carve` is a three-second loop.
 
 ## Check the asset pipeline
@@ -72,12 +74,12 @@ node --test tests/audio.test.js tests/flight-audio.test.js
 
 A GLB passes when its node names, materials, skin joints, mesh names, shape keys, vertex attributes and vertex and index counts all match. A cue sheet must match exactly. An MP3 must match in sample rate, channels and bit rate, and its duration must be within 50 ms. The **Bytes** column says when a file is byte-identical. The command exits with 1 in four cases: a generator fails, its output differs in structure, no generator could run, or a generator named on the command line lacks its tools. It looks for tools in these places, and an environment variable overrides each one. Blender must be from the 4.5 series. Other versions are reported as missing.
 
-| Tool | Default location | Override |
-| --- | --- | --- |
-| Blender 4.5.4 | bpy in `.cache-assets/blender`. Then the binary: `BLENDER`, `blender` on `PATH`, then `/Applications/Blender.app` | `BLENDER_PYTHON` for a Python with bpy, `BLENDER` for the binary |
-| gltfpack 0.25.0 | `.cache-assets/tools` | None |
-| Python with numpy and scipy | `.cache-assets/audio/bin/python`, then `python3` | `AUDIO_PYTHON` |
-| Kokoro model files | `.cache-assets/kokoro` | `KOKORO_DIR` |
+| Tool                        | Default location                                                                                                  | Override                                                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Blender 4.5.4               | bpy in `.cache-assets/blender`. Then the binary: `BLENDER`, `blender` on `PATH`, then `/Applications/Blender.app` | `BLENDER_PYTHON` for a Python with bpy, `BLENDER` for the binary |
+| gltfpack 0.25.0             | `.cache-assets/tools`                                                                                             | None                                                             |
+| Python with numpy and scipy | `.cache-assets/audio/bin/python`, then `python3`                                                                  | `AUDIO_PYTHON`                                                   |
+| Kokoro model files          | `.cache-assets/kokoro`                                                                                            | `KOKORO_DIR`                                                     |
 
 FFmpeg with libmp3lame must be on `PATH`.
 
@@ -85,14 +87,14 @@ FFmpeg with libmp3lame must be on `PATH`.
 
 The check ran on an Apple M4 Max with macOS 27.2.1 and Node 26.13.0. The model tools were already installed in the main checkout's `.cache-assets`, following the [Blender guide](blender.md#optional-python-workflow). The audio environment and the Kokoro files were installed the same day with the commands below.
 
-| Generator | Tools found | Result | Run time |
-| --- | --- | --- | ---: |
-| `skier` | bpy 4.5.4 LTS on Python 3.11.14 with numpy 1.26.4, gltfpack 0.25.0 | `skier.glb` byte-identical | 1.9 s |
-| `helicopter` | Same | `helicopter.glb` byte-identical | 0.7 s |
-| `nature` | Same, plus Node for `scripts/nature/seed.mjs` | `wildlife.glb` and `forest.glb` byte-identical | 9.5 s |
-| `score` | Python 3.11.14 with numpy 2.4.6 and scipy 1.17.1, FFmpeg 9.0.2 with libmp3lame | `lift-off.mp3`, `night-line.mp3` and `cold-snap.mp3` byte-identical | 11.8 s |
-| `slope` | Same | `slope.mp3` and `slope.json` byte-identical | 1.4 s |
-| `booth` | Same, plus kokoro-onnx 0.6.1 with onnxruntime 1.32.0 and the Kokoro v1.0 files | `booth.mp3` and `booth.json` byte-identical | 12.8 s |
+| Generator    | Tools found                                                                    | Result                                                              | Run time |
+| ------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------- | -------: |
+| `skier`      | bpy 4.5.4 LTS on Python 3.11.14 with numpy 1.26.4, gltfpack 0.25.0             | `skier.glb` byte-identical                                          |    1.9 s |
+| `helicopter` | Same                                                                           | `helicopter.glb` byte-identical                                     |    0.7 s |
+| `nature`     | Same, plus Node for `scripts/nature/seed.mjs`                                  | `wildlife.glb` and `forest.glb` byte-identical                      |    9.5 s |
+| `score`      | Python 3.11.14 with numpy 2.4.6 and scipy 1.17.1, FFmpeg 9.0.2 with libmp3lame | `lift-off.mp3`, `night-line.mp3` and `cold-snap.mp3` byte-identical |   11.8 s |
+| `slope`      | Same                                                                           | `slope.mp3` and `slope.json` byte-identical                         |    1.4 s |
+| `booth`      | Same, plus kokoro-onnx 0.6.1 with onnxruntime 1.32.0 and the Kokoro v1.0 files | `booth.mp3` and `booth.json` byte-identical                         |   12.8 s |
 
 To repeat the runs from a linked worktree, point the check at the main checkout's environments.
 
@@ -139,10 +141,10 @@ To rebuild the winter surfaces alone, run `node scripts/surfaces.mjs` with `terr
 
 Run `node scripts/crests.mjs` with GDAL 3 and Node from the repository root. The optional first argument overrides `terrain/Glacier-10m.tif`. The shipped inputs have these SHA-256 digests.
 
-| Input | SHA-256 |
-| --- | --- |
+| Input                                            | SHA-256                                                            |
+| ------------------------------------------------ | ------------------------------------------------------------------ |
 | 10 m EPSG 26912 mosaic from `scripts/terrain.sh` | `e7c4e9c3d6389ceafe24f3a5f160c18ac9b05d3bae2df886144031c3dd6bc6b6` |
-| `src/assets/geo/glacier.bin` | `8982f3bcf8b724d4db2609ab1879c426fdaf69c14819d223df5b8993a71b9ac8` |
+| `src/assets/geo/glacier.bin`                     | `8982f3bcf8b724d4db2609ab1879c426fdaf69c14819d223df5b8993a71b9ac8` |
 
 The [selector](../scripts/crests.mjs) samples the same USGS and Mapzen mosaic described above, including the Canadian margin. It looks 1–16 km in every half-degree direction from five equally spaced stations along each course, 2 m above the line. It halves cell widths along visible ridges and their immediate neighbors when the projected vertical error exceeds 2 or 5 pixels respectively. The two budgets assume a 60° vertical field of view at 1080 or 720 pixels high. They allow up to 20,000 or 12,000 extra triangles per course before edge stitching.
 
@@ -158,12 +160,12 @@ The [source manifest](../scripts/scenery-sources.json) records the exact downloa
 
 ### What the data represents
 
-* **Relief and light.** [USGS 3DEP](https://www.usgs.gov/3d-elevation-program) projects `MT_Statewide_Phase2_2020_B20` and `MT_Statewide_Phase3_2021_B21` supply eleven 1 m DEM tiles in NAVD88 metres. The [packer](../scripts/scenery-relief.mjs) removes six-pixel collars and keeps acquisitions separate. Hidden Lake fills Phase 2 gaps from Phase 3. Garden Wall uses a continuous cut where the surveys differ by at most 25 cm. The 4 m cells within about 180 m of course stations store signed decimetre offsets from the base, normals, slope, curvature, sky exposure and direct sun visibility. Missing coverage and the outer 32 m taper back to the base. Select steep faces and shores get finer triangles. The shader also uses two 240 m square lighting windows at 1 m near Reynolds Creek and Rising Wolf. Native Phase 2 0.5 m OPR tiles in EPSG:6514 provide comparison data. The two 2 m `relief-close` trials stay as test fixtures because the protected slopes saw little benefit from the finer displacement.
-* **Lake edges.** [NPS GlacierLakes layer 2](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierLakes/FeatureServer/2), edited 2 March 2020, supplies 716 water features and 11 islands. The [5 m mask](../scripts/scenery-lakes.mjs) keeps polygon holes and subtracts islands. It encodes signed shore distance in half-metres out to 63.5 m. Each lake gets one rounded median elevation from interior 10 m samples classified as water before clipping. For 31 of the 109 regional lakes no such sample existed, so the median used all interior samples. No interior height means no override. Levels are estimates. Snow rims and ice are simulated.
-* **Forest structure.** Two [USGS Phase 3 lidar](https://www.usgs.gov/3d-elevation-program) tiles, 257523 at Bowman and 278493 at McDonald, pair 2021 LAS returns with the matching native 1 m ground elevations. [Canopy processing](../scripts/scenery-canopy.mjs) uses filtered first returns, at least 64 per 8 m cell across 48 or more distinct 1 m bins. Non-ground hits at least 3 m high supply a 95th percentile height and occupancy from bins with two or more hits. A measured opening stays open. The 12,011 Bowman and 15,542 McDonald supported cells are local samples. Elsewhere, paired 30 m [LANDFIRE 2025](https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025) Existing Vegetation Height and Cover tree classes estimate stands. The 2007 [USGS/NPS vegetation map](https://irma.nps.gov/DataStore/Reference/Profile/2233299), based on August 1999 photography, biases compatible tree forms. Bright, sparsely vegetated 4 m aerial cells and mapped lakes limit placement. Unknown cells retain procedural forest placement.
-* **Rock.** The 24 April 2020 [NPS Geologic Resources Inventory](https://irma.nps.gov/DataStore/Reference/Profile/1038956) adapts Whipple's 1992 USGS I-1508-F map. [Map unit descriptions](https://irma.nps.gov/DataStore/FileSource/Get/2273827?filename=glac_geology.pdf) guide broad 160 m palette groups at 1:100,000 source scale. Ygl suggests red, Yap/Ye green, Yh/Ya/Ywt pale carbonate and Yapp/Zd/Ypb dark mixed rock. Unassigned units use the common rock material. A median slope from inclined beds suggests one illustrative bedding plane per region. Individual faces, wind lips and undercuts are artistic.
-* **Aerial texture.** Existing 4 m contrast and 10 m lighting WebPs remain the base. [USDA provisional 2025 NAIP via Montana State Library](https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/msdi_naip2025_provisional_image_v1/ImageServer) supplies RGB and near-infrared windows from July and August. The [winter packer](../scripts/scenery-winter.mjs) turns 4 m input into 10 m roughness and vegetation masks. Six 600 m squares use 0.30 m input to produce 2 m detail, one per region plus Reynolds. Shade, saturation and water are masked. Fine spacing does not imply survey precision. The estimated horizontal accuracy is about 5 m. Paired 156 m probes compare the 2021 and 2025 flights without shifting them.
-* **Snow and ice.** [Copernicus Sentinel-2 Collection 1 Level-2A](https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a) supplies green B03 (10 m), SWIR B11 (20 m) and scene classes (20 m). Four spring observations per region cover May 10 or 12 and June 6 or 24 in 2024, then May 2 and June 9 in 2025. See `regions.*.scenes` for the selected acquisitions. Tile 11UQQ fills missing pixels on the same date for Divide and Many. Two Medicine excludes the May 25 trial and masks gaps on June 9. At 20 m, positive reflectances use scale 0.0001 and offset −0.1. Snow requires agreement between class 11 and a normalized difference snow index of at least 0.4. Clouds, shadows, water, lake margins and dense crowns are excluded. A valid zero means observed melt. Confidence requires both years and scales with observation count and open fraction. The [USGS nominal 2015 glacier margins](https://doi.org/10.5066/F7P26WB1) use a separate tint weighted by snow/ice detections on 30 August 2024 and 25 August 2025. The older 1966–68, 1998 and 2005 outlines are comparisons only. Neither source establishes today's glacier extent or winter snow depth.
+- **Relief and light.** [USGS 3DEP](https://www.usgs.gov/3d-elevation-program) projects `MT_Statewide_Phase2_2020_B20` and `MT_Statewide_Phase3_2021_B21` supply eleven 1 m DEM tiles in NAVD88 metres. The [packer](../scripts/scenery-relief.mjs) removes six-pixel collars and keeps acquisitions separate. Hidden Lake fills Phase 2 gaps from Phase 3. Garden Wall uses a continuous cut where the surveys differ by at most 25 cm. The 4 m cells within about 180 m of course stations store signed decimetre offsets from the base, normals, slope, curvature, sky exposure and direct sun visibility. Missing coverage and the outer 32 m taper back to the base. Select steep faces and shores get finer triangles. The shader also uses two 240 m square lighting windows at 1 m near Reynolds Creek and Rising Wolf. Native Phase 2 0.5 m OPR tiles in EPSG:6514 provide comparison data. The two 2 m `relief-close` trials stay as test fixtures because the protected slopes saw little benefit from the finer displacement.
+- **Lake edges.** [NPS GlacierLakes layer 2](https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierLakes/FeatureServer/2), edited 2 March 2020, supplies 716 water features and 11 islands. The [5 m mask](../scripts/scenery-lakes.mjs) keeps polygon holes and subtracts islands. It encodes signed shore distance in half-metres out to 63.5 m. Each lake gets one rounded median elevation from interior 10 m samples classified as water before clipping. For 31 of the 109 regional lakes no such sample existed, so the median used all interior samples. No interior height means no override. Levels are estimates. Snow rims and ice are simulated.
+- **Forest structure.** Two [USGS Phase 3 lidar](https://www.usgs.gov/3d-elevation-program) tiles, 257523 at Bowman and 278493 at McDonald, pair 2021 LAS returns with the matching native 1 m ground elevations. [Canopy processing](../scripts/scenery-canopy.mjs) uses filtered first returns, at least 64 per 8 m cell across 48 or more distinct 1 m bins. Non-ground hits at least 3 m high supply a 95th percentile height and occupancy from bins with two or more hits. A measured opening stays open. The 12,011 Bowman and 15,542 McDonald supported cells are local samples. Elsewhere, paired 30 m [LANDFIRE 2025](https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025) Existing Vegetation Height and Cover tree classes estimate stands. The 2007 [USGS/NPS vegetation map](https://irma.nps.gov/DataStore/Reference/Profile/2233299), based on August 1999 photography, biases compatible tree forms. Bright, sparsely vegetated 4 m aerial cells and mapped lakes limit placement. Unknown cells retain procedural forest placement.
+- **Rock.** The 24 April 2020 [NPS Geologic Resources Inventory](https://irma.nps.gov/DataStore/Reference/Profile/1038956) adapts Whipple's 1992 USGS I-1508-F map. [Map unit descriptions](https://irma.nps.gov/DataStore/FileSource/Get/2273827?filename=glac_geology.pdf) guide broad 160 m palette groups at 1:100,000 source scale. Ygl suggests red, Yap/Ye green, Yh/Ya/Ywt pale carbonate and Yapp/Zd/Ypb dark mixed rock. Unassigned units use the common rock material. A median slope from inclined beds suggests one illustrative bedding plane per region. Individual faces, wind lips and undercuts are artistic.
+- **Aerial texture.** Existing 4 m contrast and 10 m lighting WebPs remain the base. [USDA provisional 2025 NAIP via Montana State Library](https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/msdi_naip2025_provisional_image_v1/ImageServer) supplies RGB and near-infrared windows from July and August. The [winter packer](../scripts/scenery-winter.mjs) turns 4 m input into 10 m roughness and vegetation masks. Six 600 m squares use 0.30 m input to produce 2 m detail, one per region plus Reynolds. Shade, saturation and water are masked. Fine spacing does not imply survey precision. The estimated horizontal accuracy is about 5 m. Paired 156 m probes compare the 2021 and 2025 flights without shifting them.
+- **Snow and ice.** [Copernicus Sentinel-2 Collection 1 Level-2A](https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a) supplies green B03 (10 m), SWIR B11 (20 m) and scene classes (20 m). Four spring observations per region cover May 10 or 12 and June 6 or 24 in 2024, then May 2 and June 9 in 2025. See `regions.*.scenes` for the selected acquisitions. Tile 11UQQ fills missing pixels on the same date for Divide and Many. Two Medicine excludes the May 25 trial and masks gaps on June 9. At 20 m, positive reflectances use scale 0.0001 and offset −0.1. Snow requires agreement between class 11 and a normalized difference snow index of at least 0.4. Clouds, shadows, water, lake margins and dense crowns are excluded. A valid zero means observed melt. Confidence requires both years and scales with observation count and open fraction. The [USGS nominal 2015 glacier margins](https://doi.org/10.5066/F7P26WB1) use a separate tint weighted by snow/ice detections on 30 August 2024 and 25 August 2025. The older 1966–68, 1998 and 2005 outlines are comparisons only. Neither source establishes today's glacier extent or winter snow depth.
 
 The [decoder](../src/scenery-data.js) reads gzip-compressed `SCN1` with a little-endian 32-bit JSON header length, UTF-8 header, 2-byte aligned integer planes in channel order and one validity byte per cell. Zero validity skips the cell. Missing or incompatible layers fall back individually to coarser terrain, land cover or the simulated material. Both builds use the browser's gzip decoder. The runtime needs no external decoder, GIS software, map server, trained model or credentials.
 
@@ -198,13 +200,13 @@ git diff --stat -- src/assets/scenery src/assets/geo/crests tests/fixtures
 
 The [build inventory](../scripts/release.mjs) follows permanent IDs independently of the Vite globs. A normal visit needs one course's ridge plan and only the selected region's layers. All profiles load relief, canopy, lakes, winter and stone. Balanced adds regional texture. Ultra adds fine texture, the Reynolds texture in Divide and the two local lighting windows where available. The ridge plan and the mesh stay fixed until the next load. The [distribution check](../scripts/check-dist.mjs) verifies the versioned files and the worker against the actual release bytes. The [standalone build](../scripts/offline.mjs) checks the embedded bytes.
 
-| Region · run tested | Battery saver | Balanced | Ultra | Ultra inflated | Cold visit, Ultra |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Divide · 01 | 1,640,887 | 2,404,341 | 2,708,248 | 47,763,842 | 21,230,624 |
-| Many · 04 | 1,085,135 | 1,854,115 | 1,936,076 | 34,643,354 | 20,286,596 |
-| Two · 13 | 1,127,311 | 1,967,645 | 2,228,602 | 34,535,532 | 20,472,450 |
-| Bowman · 06 | 1,116,067 | 1,969,413 | 2,047,970 | 34,216,336 | 20,606,801 |
-| McDonald · 07 | 1,116,098 | 1,845,892 | 1,930,646 | 35,241,324 | 20,228,678 |
+| Region · run tested | Battery saver |  Balanced |     Ultra | Ultra inflated | Cold visit, Ultra |
+| ------------------- | ------------: | --------: | --------: | -------------: | ----------------: |
+| Divide · 01         |     1,640,887 | 2,404,341 | 2,708,248 |     47,763,842 |        21,230,624 |
+| Many · 04           |     1,085,135 | 1,854,115 | 1,936,076 |     34,643,354 |        20,286,596 |
+| Two · 13            |     1,127,311 | 1,967,645 | 2,228,602 |     34,535,532 |        20,472,450 |
+| Bowman · 06         |     1,116,067 | 1,969,413 | 2,047,970 |     34,216,336 |        20,606,801 |
+| McDonald · 07       |     1,116,098 | 1,845,892 | 1,930,646 |     35,241,324 |        20,228,678 |
 
 The profile columns are `SCN1` bytes before Vite packaging. Inflated bytes include headers and integer planes, which the game releases after scene construction. Each course adds 26,970–60,848 bytes for its ridge plan. Together the 38 layers and 13 plans add 11,369,571 bytes, exceeding the 8 MB target by 3,369,571. Keeping the full 4 m corridors and the 10 m texture masks also takes some regions past 2 MB. Battery saver skips those texture masks and all fine windows, keeping the addition below 1.7 MB per course.
 
@@ -212,15 +214,15 @@ The cold visit measurements above predate the Blender models and Heli-Ski Tour. 
 
 The following build includes all four Blender models, flight audio and three title illustrations. Web downloads vary with the selected scene and course. The installed game stores a complete release.
 
-| Delivery measurement | Bytes |
-| --- | ---: |
-| Static site including worker | 56,313,913 |
-| Installed cache, 138 response bodies | 56,306,745 |
+| Delivery measurement                                |       Bytes |
+| --------------------------------------------------- | ----------: |
+| Static site including worker                        |  56,313,913 |
+| Installed cache, 138 response bodies                |  56,306,745 |
 | Two caches of this size during an update (estimate) | 112,613,490 |
-| Standalone HTML | 74,291,609 |
-| Embedded Base64 text | 73,233,780 |
-| Same payloads decoded | 54,925,240 |
-| Base64 expansion | 18,308,540 |
+| Standalone HTML                                     |  74,291,609 |
+| Embedded Base64 text                                |  73,233,780 |
+| Same payloads decoded                               |  54,925,240 |
+| Base64 expansion                                    |  18,308,540 |
 
 These are release-specific byte counts. Sum the files in `dist/` for the site and the response bodies in Cache Storage for the installed game. A previous release can stay cached while another window uses it. Compressed HTTP transfer, browser metadata and physical disk use can differ.
 
@@ -230,14 +232,14 @@ To repeat, run `pnpm build`, `pnpm offline` and `pnpm preview --base /games/rush
 
 The [comparison harness](../scripts/scenery.mjs) uses seed 4869 and fixed profiles. Compare the prior terrain (`07c5f5d`) with the integrated scenery (`f1723a7`) on an Apple M4 Max, Darwin 25.6.0, Chromium 156.0.8078.4 with ANGLE Metal. The desktop viewport was 1280 × 720 at DPR 1. The narrow test used 390 × 844 at DPR 3 on the same Mac. For frame comparisons, follow the Playwright setup in the harness and run `SCENERY_SUSTAINED=1 SCENERY_TIER=2 SCENERY_NARROW=0 node scripts/scenery.mjs ultra 1 13`. Repeat for tiers 1 and 0 and narrow mode 1, choosing a new output label each time.
 
-| Desktop | First play ms | Decode / terrain ms | Draws | Triangles | CPU MB | GPU MB | Frame median / P95 ms |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Logan · Ultra | 1571 → 1838 | 33.7 / 287.9 | 943 → 938 | 649,592 → 676,981 | 186.3 → 265.9 | 276.7 → 316.8 | 16.7 / 16.7 |
-| Rising · Ultra | 1685 → 1890 | 31.3 / 270.7 | 398 → 399 | 624,692 → 659,116 | 263.3 → 317.5 | 353.3 → 377.3 | 16.7 / 16.7 |
-| Logan · Balanced | 1425 → 1606 | 38.4 / 273.4 | 937 → 933 | 644,352 → 656,960 | 186.3 → 263.1 | 251.6 → 289.3 | 16.7 / 16.7 |
-| Rising · Balanced | 1849 → 1804 | 26.7 / 236.2 | 394 → 394 | 620,300 → 641,083 | 263.3 → 315 | 328.1 → 350 | 16.7 / 16.7 |
-| Logan · Battery saver | 1694 → 1701 | 26.1 / 304.2 | 932 → 929 | 635,768 → 648,608 | 186.3 → 260 | 240.1 → 277.8 | 33.3 / 33.4 |
-| Rising · Battery saver | 1769 → 1809 | 22.9 / 258.7 | 390 → 390 | 614,612 → 635,395 | 263.3 → 311.9 | 316.6 → 338.5 | 33.3 / 33.4 |
+| Desktop                | First play ms | Decode / terrain ms |     Draws |         Triangles |        CPU MB |        GPU MB | Frame median / P95 ms |
+| ---------------------- | ------------: | ------------------: | --------: | ----------------: | ------------: | ------------: | --------------------: |
+| Logan · Ultra          |   1571 → 1838 |        33.7 / 287.9 | 943 → 938 | 649,592 → 676,981 | 186.3 → 265.9 | 276.7 → 316.8 |           16.7 / 16.7 |
+| Rising · Ultra         |   1685 → 1890 |        31.3 / 270.7 | 398 → 399 | 624,692 → 659,116 | 263.3 → 317.5 | 353.3 → 377.3 |           16.7 / 16.7 |
+| Logan · Balanced       |   1425 → 1606 |        38.4 / 273.4 | 937 → 933 | 644,352 → 656,960 | 186.3 → 263.1 | 251.6 → 289.3 |           16.7 / 16.7 |
+| Rising · Balanced      |   1849 → 1804 |        26.7 / 236.2 | 394 → 394 | 620,300 → 641,083 |   263.3 → 315 |   328.1 → 350 |           16.7 / 16.7 |
+| Logan · Battery saver  |   1694 → 1701 |        26.1 / 304.2 | 932 → 929 | 635,768 → 648,608 |   186.3 → 260 | 240.1 → 277.8 |           33.3 / 33.4 |
+| Rising · Battery saver |   1769 → 1809 |        22.9 / 258.7 | 390 → 390 | 614,612 → 635,395 | 263.3 → 311.9 | 316.6 → 338.5 |           33.3 / 33.4 |
 
 Arrows compare earlier and current measurements. First play includes navigation through two animation frames at countdown. Decode spans overlapping requests and inflation. Terrain includes building maps and indexed patches before forest construction. Draws and triangles use the starting race camera. A separate instrumented pass recorded these startup phases and buffer sizes. CPU estimates count typed geometry, indices, instances, texture sources and inflated layers together. GPU estimates include geometry, maps, mipmaps, shadows, color and depth buffers. These are decimal MB estimates for one scene, excluding scratch space, browser and driver overhead, JavaScript objects and a separate scout context. Do not sum the two on unified memory.
 

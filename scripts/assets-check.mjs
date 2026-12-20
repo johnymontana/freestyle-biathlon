@@ -41,7 +41,15 @@ export const GENERATORS = [
     name: 'score',
     tool: 'audio',
     script: 'scripts/audio/score.py',
-    outputs: ['lift-off', 'night-line', 'cold-snap'].map((name) => AUDIO + name + '.mp3'),
+    outputs: [
+      ...['lift-off', 'night-line', 'cold-snap'].map((name) => AUDIO + name + '.mp3'),
+      // The race music stems and stingers (#180).
+      ...['lift-off', 'night-line', 'cold-snap'].flatMap((name) =>
+        ['drums', 'bass', 'harmony', 'lead'].map((stem) => `${AUDIO}stems/${name}-${stem}.mp3`),
+      ),
+      AUDIO + 'stems/stingers.mp3',
+      AUDIO + 'stems.json',
+    ],
   },
   {
     name: 'slope',
