@@ -371,7 +371,24 @@
               </optgroup>
               <optgroup id="peaks" label="Summits"></optgroup>
             </select>
+            <section id="mapKey" aria-labelledby="mapKeyTitle" hidden>
+              <div class="mapKeyHead">
+                <h3 id="mapKeyTitle">Map key</h3>
+                <button id="keyClose" aria-label="Close map key"><i data-lucide="x"></i></button>
+              </div>
+              <div id="mapKeyBody" tabindex="0" aria-label="Map key entries"></div>
+            </section>
             <div class="mapTools">
+              <button
+                class="round"
+                id="keyToggle"
+                aria-expanded="false"
+                aria-controls="mapKey"
+                aria-keyshortcuts="K"
+                title="Map key (K)"
+              >
+                Key
+              </button>
               <button class="round" aria-label="Zoom in" id="zoomIn"><i data-lucide="plus"></i></button>
               <button class="round" aria-label="Zoom out" id="zoomOut"><i data-lucide="minus"></i></button>
               <button class="round" aria-label="Recenter course" id="fit">
@@ -398,7 +415,6 @@
               </div>
               <div id="lineList"></div>
               <p id="description"></p>
-              <div class="legend"><span>Race line</span><span>Range</span><span>NPS trail</span></div>
               <small id="profileHeading"></small>
               <div id="profileLabel"></div>
               <canvas id="profile"></canvas>
@@ -414,8 +430,10 @@
                   <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener"
                     >CC BY 4.0</a
                   >
-                  Aerial detail from USDA NAIP 2021 via Montana State Library. Snow and rock scans by Rob
-                  Tuytel and Amal Kumar from Poly Haven (CC0). Winter cover is simulated.
+                  Streams from the USGS National Hydrography Dataset. Glacier margins of 1966 and 2015 from
+                  USGS (Fagre and others, 2017); the ice has shrunk since 2015. Aerial detail from USDA NAIP
+                  2021 via Montana State Library. Snow and rock scans by Rob Tuytel and Amal Kumar from Poly
+                  Haven (CC0). Winter cover is simulated.
                 </details>
               </div>
             </div>

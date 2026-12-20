@@ -1,25 +1,37 @@
-import { isWide } from './carto/bands.js'
+import { bandTracker, isWide } from './carto/bands.js'
 import { compose, presets } from './carto/compose.js'
 import { along, runNumber, stroke } from './carto/draw.js'
 import { rect } from './carto/labels.js'
-import { flightGuide } from './carto/layers/pads.js'
-import { legacy } from './carto/style.js'
+import { glacierAt, glacierReadout } from './carto/layers/glaciers.js'
+import { lakeAt } from './carto/layers/water.js'
+import { gazetteerNames } from './carto/names.js'
+import { SEA_NAMES, drainage } from './carto/layers/divide.js'
+import { watershed } from './carto/data.js'
+import { legendFor, legendSignature } from './carto/legend.js'
+import { key as keyStyle, legacy } from './carto/style.js'
 import { fit, makeView } from './carto/view.js'
 import { compass } from './compass.js'
 import { courseFromSearch } from './course-identity.js'
-import { dropFor } from './flight-sites.js'
+import { dropFor, flightGuide } from './flight-sites.js'
 import { tileAt, cover } from './terrain.js'
 import { W, H, places, coords, clamp, elevation, samplePath } from './geo.js'
 
 const $ = (id) => document.getElementById(id)
+// Maps narrower than this, in CSS pixels, keep the readout to three lines.
+const NARROW = 480
+const seaName = (park, x, z) => SEA_NAMES[watershed(park, x, z)]
 export { arrow, runNumber } from './carto/draw.js'
-export { flightGuide } from './carto/layers/pads.js'
+export { flightGuide } from './flight-sites.js'
+// main.js loads this module lazily, with the park pack and the relief painter it needs.
+export { atlasView, loadPark } from './carto/data.js'
+export { relief } from './relief.js'
 
 export class Atlas {
   constructor(courses, trails, relief, graphics) {
     this.graphics = graphics
     this.courses = courses
     this.boundary = trails.boundary
+    this.park = trails.park
     // `trails` is atlasView() of the park pack (src/carto/data.js), in local metres.
     const peaks = trails.peaks
       .map(({ name, x, z, feet }) => ({ name, type: 'peak', xy: [x, z], feet }))
@@ -34,7 +46,16 @@ export class Atlas {
       ...water.slice(10),
       ...peaks.slice(10),
     ]
+    // The 2D maps name places from the gazetteer; the 3D views keep this.places.
+    this.names = gazetteerNames(trails.gazetteer)
     this.pins = []
+    // Repaint once the lettering faces arrive, in case a map opened before them.
+    const fonts = document.fonts
+    if (fonts)
+      Promise.all(['italic 500 12px Barlow', '300 12px Barlow', '400 12px Barlow'].map((f) => fonts.load(f)))
+        .then(() => fonts.ready)
+        .then(() => $('atlas').hidden || this.paint())
+        .catch(() => {})
 
     this.tracks = trails.features.flatMap(({ id, NAME, lines }) =>
       lines.map((pts) => ({ id, label: NAME, pts })),
@@ -53,6 +74,10 @@ export class Atlas {
     $('explore').append(sections)
     $('explore').onchange = () => this.explore()
     this.relief = relief
+    this.track = bandTracker()
+    // Repaint when relief tiles the last paint lacked are ready.
+    this.repaint = () => !$('atlas').hidden && !this.is3D && this.paint()
+    this.repaintCard = () => this.preview()
     this.selected = courseFromSearch(courses, window.location.search)
     this.showTrails = true
     this.distance = null
@@ -142,6 +167,35 @@ export class Atlas {
       this.paint()
     }
     $('closeMap').onclick = () => this.close()
+    // The map key (#286): a disclosure over the map, by the zoom tools.
+    this.keyOpen = false
+    this.keys = new Set()
+    for (const name of ['paper', 'ink', 'soft'])
+      $('atlas').style?.setProperty('--key-' + name, keyStyle[name])
+    $('keyToggle').onclick = () => this.toggleKey()
+    $('keyClose').onclick = () => {
+      this.toggleKey(false)
+      $('keyToggle').focus()
+    }
+    // Escape closes the key before the map; K opens and closes it.
+    $('atlas').onkeydown = (e) => {
+      if (e.code === 'Escape' && this.keyOpen) {
+        e.stopPropagation()
+        this.toggleKey(false)
+        $('keyToggle').focus()
+      } else if (
+        e.code === 'KeyK' &&
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !this.is3D &&
+        e.target?.tagName !== 'SELECT'
+      ) {
+        e.stopPropagation()
+        this.toggleKey()
+      }
+    }
     window.addEventListener('resize', () => {
       if (!$('atlas').hidden) this.explore()
     })
@@ -157,7 +211,12 @@ export class Atlas {
     v.width = 264
     v.height = 172
     const view = makeView({ ...fit(l, v.width, v.height), w: v.width, h: v.height })
-    compose(v.getContext('2d'), view, { relief: this.relief, line: l }, presets.card)
+    compose(
+      v.getContext('2d'),
+      view,
+      { relief: this.relief, repaint: this.repaintCard, line: l, park: this.park },
+      presets.card,
+    )
   }
   openFlight({ flight, target, completed, onGuide, onClose, names = true, onNames, path = null }) {
     const line = this.courses.find((l) => l.id === target)
@@ -217,6 +276,59 @@ export class Atlas {
     $('lineList').append(orbit)
     this.choose(course, distance === null)
     $('closeMap').focus({ preventScroll: true })
+  }
+  toggleKey(open = !this.keyOpen) {
+    this.keyOpen = open
+    $('mapKey').hidden = !open
+    $('keyToggle').setAttribute('aria-expanded', open)
+    // Build it before painting so names keep clear of its final size.
+    if (open) this.renderKey()
+    if (!this.is3D) this.paint()
+  }
+  // The key lists what the last paint drew (legend.js), rebuilt only when that changes.
+  renderKey() {
+    const signature = legendSignature(this.keys, this.band)
+    if (signature === this.keySignature) return
+    this.keySignature = signature
+    const ratio = window.devicePixelRatio || 1
+    const { w, h } = keyStyle.swatch
+    const sections = legendFor(this.keys, this.band).map(({ title, entries }) => {
+      const section = document.createElement('section')
+      const heading = document.createElement('h4')
+      heading.textContent = title
+      const list = document.createElement('ul')
+      list.append(
+        ...entries.map((entry) => {
+          const row = document.createElement('li')
+          const swatch = document.createElement('canvas')
+          const [sw, sh] = entry.wide ? [w * 4, h + 8] : [w, h]
+          swatch.width = Math.ceil(sw * ratio)
+          swatch.height = Math.ceil(sh * ratio)
+          swatch.style && Object.assign(swatch.style, { width: sw + 'px', height: sh + 'px' })
+          swatch.setAttribute('aria-hidden', 'true')
+          const c = swatch.getContext('2d')
+          c.setTransform(ratio, 0, 0, ratio, 0, 0)
+          entry.draw(c, sw, sh, this.band)
+          const name = document.createElement('span')
+          name.textContent = entry.label
+          if (entry.wide) row.className = 'wide'
+          row.append(swatch, name)
+          return row
+        }),
+      )
+      section.append(heading, list)
+      return section
+    })
+    const note = document.createElement('p')
+    note.className = 'mapKeyNote'
+    note.textContent = 'The key lists what the map shows at this scale.'
+    $('mapKeyBody').replaceChildren(...sections, note)
+  }
+  // The open key's box in map pixels, for the label engine.
+  keyRect() {
+    const k = $('mapKey').getBoundingClientRect(),
+      t = $('topo').getBoundingClientRect()
+    return rect(k.left - t.left - 4, k.top - t.top - 4, k.right - t.left + 4, k.bottom - t.top + 4)
   }
   close() {
     this.air = null
@@ -371,21 +483,31 @@ export class Atlas {
     // off those and the legend.
     const exclude = {
       pin: this.air
-        ? [rect(undefined, undefined, undefined, 78), rect(w - 70, h - 206), rect(undefined, h - 82, 190)]
+        ? [rect(undefined, undefined, undefined, 78), rect(w - 70, h - 252), rect(undefined, h - 82, 190)]
         : [],
       place: [
         rect(undefined, h - 25),
-        rect(undefined, undefined, 290, 48),
-        rect(undefined, h - 115, 210),
-        rect(w - 74, h - 180),
+        rect(undefined, undefined, 300, 62),
+        // The readout, up to five lines with a glacier and the drainage line.
+        rect(undefined, h - 132, 330),
+        rect(w - 74, h - 252),
+        rect(w - 72, undefined, undefined, 72),
       ],
+    }
+    if (this.keyOpen) {
+      const box = this.keyRect()
+      exclude.pin.push(box)
+      exclude.place.push(box)
     }
     const out = compose(
       canvas.getContext('2d'),
       view,
       {
         relief: this.relief,
+        repaint: this.repaint,
+        track: this.track,
         boundary: this.boundary,
+        park: this.park,
         tracks: this.tracks,
         showTrails: this.showTrails,
         courses: this.courses,
@@ -394,6 +516,7 @@ export class Atlas {
         air: this.air,
         trail: this.trail,
         places: this.places,
+        names: this.names,
         focus: $('explore').value,
         distance: this.distance,
         lateral: this.lateral,
@@ -403,6 +526,9 @@ export class Atlas {
       this.air ? presets.flightChart : presets.courseMap,
     )
     this.pins = out.pins ?? []
+    this.keys = out.keys
+    this.band = view.band
+    if (this.keyOpen) this.renderKey()
     const here = this.distance === null ? null : along(l, this.distance, this.lateral)
     const pt = this.probe ?? (here && $('explore').value === 'line' ? [here.x, here.z] : [this.x, this.z])
     const valid = pt[0] >= 0 && pt[0] <= W && pt[1] >= 0 && pt[1] <= H
@@ -424,6 +550,11 @@ export class Atlas {
           ' cm loose snow\n'
       }
     }
+    // A probed glacier or named lake, from the vector pack.
+    if (valid && this.probe) {
+      const lake = lakeAt(this.park, ...pt)
+      near = (lake ? lake.name + '\n' : '') + glacierReadout(glacierAt(this.park, ...pt)) + near
+    }
     const [px, pz] = pt,
       s = tileAt(l.grid, px, pz).step
     const dx = elevation(l.grid, px + s, pz) - elevation(l.grid, px - s, pz)
@@ -433,17 +564,26 @@ export class Atlas {
       Math.round((Math.atan2(-dx, dz) * 4) / Math.PI + 8) % 8
     ]
     const kind = ['Open', 'Forest', 'Rock', 'Water', 'Snow / ice'][cover(l.grid, px, pz)]
+    const ground =
+      Math.round(elevation(l.grid, ...pt)) +
+      ' m · ' +
+      angle.toFixed(1) +
+      '° ' +
+      (angle > 1 ? aspect : '') +
+      ' · ' +
+      kind
+    // The sea it drains to (#283).
+    const sea = drainage(this.park, ...pt)
+    // On a narrow map the readout keeps to three lines: no coordinates, the sea
+    // after the ground line and at most two feature lines.
+    const narrow = w < NARROW
     $('readout').textContent = valid
-      ? near +
-        coords(...pt) +
-        '\n' +
-        Math.round(elevation(l.grid, ...pt)) +
-        ' m · ' +
-        angle.toFixed(1) +
-        '° ' +
-        (angle > 1 ? aspect : '') +
-        ' · ' +
-        kind
+      ? narrow
+        ? [
+            ...near.split('\n').filter(Boolean).slice(0, 2),
+            ground + (sea ? ' · → ' + seaName(this.park, ...pt) : ''),
+          ].join('\n')
+        : near + coords(...pt) + '\n' + ground + (sea ? '\n' + sea : '')
       : 'Outside survey'
 
     this.profile()
@@ -475,14 +615,21 @@ export class Atlas {
       )
     })
     const air = { flight, target, completed, path }
-    const state = { relief: this.relief, boundary: this.boundary, courses, active: target, air }
+    const state = {
+      relief: this.relief,
+      park: this.park,
+      boundary: this.boundary,
+      courses,
+      active: target,
+      air,
+    }
     compose(canvas.getContext('2d'), view, state, presets.flightMini)
   }
   // others: the rest of a heat's field as { d, lateral, colour }, drawn under the player (#184).
   follow(l, distance, lateral = 0, grade = 0, others = []) {
     const canvas = $('mini')
     const view = makeView({ ...fit(l, 380, 266), w: canvas.width, h: canvas.height })
-    const state = { relief: this.relief, line: l, distance, lateral, others }
+    const state = { relief: this.relief, park: this.park, line: l, distance, lateral, others }
     compose(canvas.getContext('2d'), view, state, presets.skiMini)
     const p = along(l, distance, lateral)
     $('alt').textContent =

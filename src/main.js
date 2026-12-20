@@ -24,11 +24,9 @@ import { TARGETS, sight } from './marksmanship.js'
 import { createTouch } from './touch.js'
 import { preferences, setup, mobile } from './settings.js'
 import './performance.css'
-import { relief } from './relief.js'
 import { unpack } from './terrain.js'
 import heightUrl from './assets/geo/glacier.bin?url'
 import parkUrl from './assets/geo/park.bin?url'
-import { loadPark, atlasView } from './carto/data.js'
 import {
   createIcons,
   Settings2,
@@ -77,7 +75,7 @@ import {
   Users,
 } from 'lucide'
 import { Scene } from 'three'
-import { Atlas, flightGuide, runNumber } from './atlas.js'
+import { runNumber } from './carto/draw.js'
 import { Tour } from './tour-records.js'
 import { Profile } from './profile.js'
 import { toast } from './toast.js'
@@ -88,7 +86,7 @@ import { Flight } from './flight-motion.js'
 import { flightRulesFor } from './flight-rules.js'
 import { Touchdown } from './touchdown.js'
 import { Autopilot } from './autopilot.js'
-import { dropFor } from './flight-sites.js'
+import { dropFor, flightGuide } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
 import { flightGuidance, flightLesson } from './flight-guidance.js'
@@ -358,18 +356,21 @@ function resetInput() {
 }
 
 const worldModule = import('./world.js')
+// The maps (dialog, minimaps, relief and lettering) load beside the terrain, off the entry chunk.
+const atlasModule = import('./atlas.js')
 const ready = Promise.all([
   fetch(heightUrl).then((r) =>
     new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
   ),
-  loadPark(parkUrl),
+  atlasModule.then(({ loadPark }) => loadPark(parkUrl)),
+  atlasModule,
 ])
-  .then(([terrain, park]) => {
+  .then(([terrain, park, { Atlas, atlasView, relief }]) => {
     grid = unpack(terrain)
     atlas = new Atlas(
       lines.map(({ id }) => makeCourse(grid, id)),
       atlasView(park),
-      relief(grid),
+      relief(grid, park),
       graphics,
     )
   })
@@ -1216,6 +1217,7 @@ async function startSki(course, signal) {
     : format === 'race'
       ? undefined
       : heatOptions(format, { lines: baked, rules })
+  const pace = lineup ? lineup.pace : (fromSetting[options.difficulty] ?? 'normal')
   run?.session?.close()
   run = ready
     ? heatRun(
@@ -1225,9 +1227,10 @@ async function startSki(course, signal) {
           notify,
           rules,
           hear: hearRival,
-          // Policy v2 under the heat director, at the difficulty setting (#153).
+          // Policy v2 under the heat director (#153): at a circuit stage's band, else at the
+          // difficulty setting.
           policy: policy.value.v2,
-          difficulty: fromSetting[options.difficulty] ?? 'normal',
+          difficulty: pace,
           lines: lines.value,
           heat: heatSetup,
           // Zero the sight for me (#315), for the player's own sight.
@@ -1252,7 +1255,7 @@ async function startSki(course, signal) {
       // Quick Run and Circuit heats race policy v2 under the director at this difficulty (#153);
       // a heat with no rivals, such as a Time Challenge, names no policy.
       policy: field ? 'v2' : null,
-      difficulty: fromSetting[options.difficulty] ?? 'normal',
+      difficulty: pace,
       event: format,
       circuitDifficulty: lineup?.difficulty ?? null,
       penalties: (heatSetup ?? heatRules).penalties ?? null,

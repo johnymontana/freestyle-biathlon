@@ -17,6 +17,8 @@ headwear_style: "beanie"
 pack: "daypack"
 signature: "flip"
 voice: "Warm and measured, with a coach's calm."
+stance: "neutral"
+stance_reason: "Judges a rider by how they take the trees, not by what anyone says about them."
 skill: 0.9
 risk: 0.6
 aggression: 0.75
@@ -54,7 +56,7 @@ Silhouette: broad build, beanie, daypack pack.
 
 ## Riding
 
-Role: expert. Signature trick: flip.
+Role: expert. Signature trick: flip. Toward the player: neutral. Judges a rider by how they take the trees, not by what anyone says about them.
 
 ## Voice
 
