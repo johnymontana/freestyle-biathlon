@@ -729,3 +729,29 @@ export const flight = Object.freeze({
   valley: type(lettering.soft, { weight: 500, transform: 'uppercase', tracking: 0.18, size: 9.5 }),
   ruler: '#41ecff',
 })
+
+// The 3D views (#294): the scout's and the race skyline's names, the scout's
+// plates, scale bar and map drape. Ground features take the maps' type
+// classes and halo, a little larger over the panorama; game features (start,
+// finish, ranges, the cursor) keep dark plates in the game colours.
+export const scene = Object.freeze({
+  // Type sizes are the maps' times this.
+  scale: 1.15,
+  // A lake name lies on the water no flatter than this, as height over width.
+  flattest: 0.42,
+  // Names within this many metres of the course centre.
+  reach: 10000,
+  halo: Object.freeze({ ...labels.halo, alpha: 0.9, width: 4 }),
+  plate: '#031830dc',
+  casing: '#001b35cd',
+  line: game.acid,
+  glade: game.cyan,
+  range: game.orange,
+  cursor: game.cyan,
+  // The 500 m scale bar: ink and paper blocks with a halo under them.
+  bar: Object.freeze({ ink: lettering.ink, paper: '#ffffff', halo: '#ffffffb0', width: 5 }),
+  // The map drape: contours and the slope classes at the course band, this
+  // many metres a CSS pixel, at most `pixels` texels a side, over a square
+  // `cover` times the course's chord (at least `least` metres).
+  drape: Object.freeze({ metresPerPixel: 5.5, pixels: 2048, cover: 2.6, least: 3200, opacity: 0.95 }),
+})
