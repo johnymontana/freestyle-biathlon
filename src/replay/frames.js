@@ -113,21 +113,19 @@ export function capture(r, prev, t) {
       rot: r.air.rot.slice(),
     },
     impact: r.impact && { ...r.impact, id: prev?.impact?.id ?? t },
-    // Pose inputs (#166): the range and exit clocks and a shot's cooldown, which place the
-    // rifle, on every tape while the rider is at a range or leaving it. Rules 2 tapes also carry
-    // a bump felt, a look back, the time and mood since the finish and a shove thrown; rules 1
-    // tapes, as with wipeouts, show none of these.
-    ...((r.ruleset?.falls || r.phase === 'range' || r.phase === 'leaving') && {
+    // Pose inputs (#166): the range and exit clocks, a shot's cooldown, a bump felt, a look back,
+    // and the time and mood since the finish. Rules 1 tapes stay frame for frame as they were,
+    // as with wipeouts, and keep their range clocks as marks beside the frames (ReplayTape). A
+    // shove thrown is kept only on frames while it lasts.
+    ...(r.ruleset?.falls && {
       clock: r.clock,
       cooldown: r.cooldown,
-    }),
-    ...(r.ruleset?.falls && {
       jostle: r.jostle && { ...r.jostle },
       glance: r.glance && { ...r.glance },
       after: r.after,
       mood: r.mood,
-      shove: r.shove && { ...r.shove },
     }),
+    ...(r.ruleset?.falls && r.shove && { shove: { ...r.shove } }),
   }
 }
 // A timer's state dt seconds after it was captured.
@@ -161,7 +159,7 @@ export function restore(a, b, f, t, course) {
       glance: later(a.glance, t - a.t),
       after: a.after + (a.phase === 'done' ? t - a.t : 0),
       mood: a.mood,
-      shove: later(a.shove, t - a.t),
+      shove: later(a.shove ?? null, t - a.t),
     }),
   }
 }

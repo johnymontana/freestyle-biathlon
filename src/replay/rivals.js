@@ -107,21 +107,57 @@ const detailColumns = {
 // Rules 2 wipeouts (#148): a fall row per detail row where the rider is down, in detail order,
 // so most rows cost nothing. row is the detail row; cause indexes the track's causes.
 const fallColumns = { row: Int32Array, cause: Int8Array, t: Float32Array, recovery: Float32Array }
-// The range (#166): a range row per detail row where the rider is at a range or leaving one,
-// with the clocks that place its rifle.
-const rangeColumns = { row: Int32Array, clock: Float32Array, cooldown: Float32Array }
+// The range (#166): the clocks that place a rider's rifle, as marks of [t, clock, cooldown] in
+// one flat array, taken where a stint at a range or leaving one starts and wherever the clocks
+// stop counting down as captures read them (a shot, a penalty): a heat holds a few dozen.
 const atRange = (phase) => phase === 'range' || phase === 'leaving'
-
-// The row of a falls or ranges table for detail row j, or -1: both are in detail order.
-function rowAt(table, j) {
+// The clocks mark k gives dt seconds on: the cooldown holds while leaving, as in Race.
+const clocksAfter = (ranges, k, dt, phase) => ({
+  clock: ranges[k + 1] - dt,
+  cooldown: phase === 'leaving' ? ranges[k + 2] : Math.max(0, ranges[k + 2] - dt),
+})
+// A rider's range marks.
+export const rangeMarks = () => []
+// Drops the marks at time t, before a capture at t replaces the one there.
+export function dropRange(ranges, t) {
+  while (ranges.length && ranges[ranges.length - 3] === t) ranges.length -= 3
+}
+// Marks r's range clocks at tape time t when its stint at a range starts (wasAt: the capture
+// before was at one) or they stop counting down.
+export function markRange(ranges, r, t, wasAt) {
+  if (!atRange(r.phase)) return
+  const k = ranges.length - 3
+  const due = wasAt && k >= 0 && clocksAfter(ranges, k, t - ranges[k], r.phase)
+  if (due && Math.abs(due.clock - r.clock) <= 0.01 && Math.abs(due.cooldown - r.cooldown) <= 0.01) return
+  ranges.push(t, r.clock, r.cooldown)
+}
+// The range clocks at time t in phase, or null where there is no mark.
+export function rangeClocks(ranges, t, phase) {
+  if (!atRange(phase)) return null
   let lo = 0,
-    hi = table.length
+    hi = ranges.length / 3
   while (lo < hi) {
     const mid = (lo + hi) >> 1
-    if (table.get('row', mid) < j) lo = mid + 1
+    if (ranges[mid * 3] <= t) lo = mid + 1
     else hi = mid
   }
-  return lo < table.length && table.get('row', lo) === j ? lo : -1
+  const k = (lo - 1) * 3
+  return k < 0 ? null : clocksAfter(ranges, k, t - ranges[k], phase)
+}
+export const writeRanges = (ranges, encode) => encode(ranges)
+// Tapes written before rifles were placed have no marks.
+export const readRanges = (stored, decode) => (stored ? decode(stored) : rangeMarks())
+
+// The fall row for detail row j, or -1: falls are in detail order.
+function fallAt(falls, j) {
+  let lo = 0,
+    hi = falls.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (falls.get('row', mid) < j) lo = mid + 1
+    else hi = mid
+  }
+  return lo < falls.length && falls.get('row', lo) === j ? lo : -1
 }
 // A jump or a landing: a flight row per detail row that has either.
 const airFields = ['t', 'duration', 'forward', 'height', 'exitPitch']
@@ -150,7 +186,7 @@ export function rivalTrack(id) {
     detail: new Columns(detailColumns),
     flight: new Columns(flightColumns),
     falls: new Columns(fallColumns),
-    ranges: new Columns(rangeColumns),
+    ranges: rangeMarks(),
     rots: [],
     causes: [],
   }
@@ -178,7 +214,9 @@ export function recordRival(tape, rival, viewer, t, force) {
   rival.last = state
   // A second capture at the same moment replaces the first.
   let i = base.length - 1
+  const { ranges } = rival.track
   if (i >= 0 && base.get('t', i) === t) {
+    dropRange(ranges, t)
     const j = base.get('detail', i)
     if (j >= 0) {
       const f = detail.get('flight', j)
@@ -190,8 +228,8 @@ export function recordRival(tape, rival, viewer, t, force) {
         if (k >= 0 && k === rots.length - 1 && (g < 0 || flight.get('rot', g) !== k)) rots.pop()
         flight.length--
       }
-      for (const table of [rival.track.falls, rival.track.ranges])
-        if (table.length && table.get('row', table.length - 1) === j) table.length--
+      const { falls } = rival.track
+      if (falls.length && falls.get('row', falls.length - 1) === j) falls.length--
       detail.length--
     }
   } else i = base.add()
@@ -201,6 +239,7 @@ export function recordRival(tape, rival, viewer, t, force) {
   base.set('phase', i, state.phase)
   base.set('line', i, state.line)
   base.set('detail', i, far ? -1 : detail.length)
+  markRange(ranges, r, t, i > 0 && atRange(PHASES[base.get('phase', i - 1)]))
   if (far) return
   const j = detail.add()
   for (const k in poseColumns) detail.set(k, j, r[k])
@@ -216,13 +255,6 @@ export function recordRival(tape, rival, viewer, t, force) {
     falls.set('cause', fall, cause)
     falls.set('t', fall, r.down.t)
     falls.set('recovery', fall, r.down.recovery)
-  }
-  if (atRange(r.phase)) {
-    const { ranges } = rival.track
-    const k = ranges.add()
-    ranges.set('row', k, j)
-    ranges.set('clock', k, r.clock)
-    ranges.set('cooldown', k, r.cooldown)
   }
   if (r.contact) {
     flags |= SNOW
@@ -300,14 +332,13 @@ function rivalRow(tape, track, i) {
     transfer: detail.get('transfer', j),
   })
   if (flags & FALLS) {
-    const k = rowAt(falls, j)
+    const k = fallAt(falls, j)
     row.down =
       k < 0
         ? null
         : { cause: causes[falls.get('cause', k)], t: falls.get('t', k), recovery: falls.get('recovery', k) }
   }
-  const k = atRange(row.phase) ? rowAt(ranges, j) : -1
-  if (k >= 0) Object.assign(row, { clock: ranges.get('clock', k), cooldown: ranges.get('cooldown', k) })
+  Object.assign(row, rangeClocks(ranges, row.t, row.phase))
   if (flags & SNOW) {
     const values = new Float32Array(snowFields.length)
     for (const k in snowColumns) values[snowIndex[k]] = detail.get('snow.' + k, j)
@@ -365,7 +396,7 @@ export function writeTrack({ id, base, detail, flight, falls, ranges, rots, caus
     id,
     causes,
     falls: store(falls),
-    ranges: store(ranges),
+    ranges: writeRanges(ranges, encode),
     base: store(base),
     detail: store(detail),
     flight: store(flight),
@@ -381,8 +412,7 @@ export function readTrack({ id, base, detail, flight, falls, ranges, rots, cause
     causes,
     // Tapes written before falls were recorded have no fall table.
     falls: falls ? store(fallColumns, falls) : new Columns(fallColumns),
-    // Nor, before rivals held their rifles, a range table.
-    ranges: ranges ? store(rangeColumns, ranges) : new Columns(rangeColumns),
+    ranges: readRanges(ranges, decode),
     base: store(baseColumns, base),
     detail: store(detailColumns, detail),
     flight: store(flightColumns, flight),
@@ -392,4 +422,4 @@ export function readTrack({ id, base, detail, flight, falls, ranges, rots, cause
 
 // Bytes of typed arrays a track holds.
 export const trackBytes = (track) =>
-  track.base.bytes + track.detail.bytes + track.flight.bytes + track.falls.bytes + track.ranges.bytes
+  track.base.bytes + track.detail.bytes + track.flight.bytes + track.falls.bytes

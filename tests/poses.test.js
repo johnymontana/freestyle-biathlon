@@ -11,6 +11,7 @@ import { moves, flight } from '../src/freestyle.js'
 import { BLEND, FALLS, acts, bones, motion } from '../src/motion.js'
 import { spawnSync } from 'node:child_process'
 import { capture, restore, skierFields } from '../src/replay/frames.js'
+import { markRange, rangeClocks, rangeMarks } from '../src/replay/rivals.js'
 
 const wildlife = wildlifeLibrary(await library('wildlife'))
 
@@ -591,16 +592,31 @@ test('a tape restores each pose input as it runs on between frames', () => {
       }
     }
   }
-  // Rules 1 tapes carry the range's clocks, which place the rifle, and none of the others.
+  // A rules 2 frame keeps a shove only while it lasts.
+  const still = capture({ ...live, phase: 'ski', shove: null }, null, 4)
+  assert.ok(!('shove' in still))
+  assert.equal(restore({ t: 4, ...still }, { t: 4, ...still }, 0, 4.1).shove, null)
+  // Rules 1 frames carry none of these; the tape keeps the range's clocks, which place the rifle,
+  // as marks beside its frames.
   const plain = { ...live, ruleset: { falls: false } }
-  assert.ok(!('clock' in capture({ ...plain, phase: 'ski' }, null, 4)))
+  for (const phase of ['ski', 'range', 'leaving']) {
+    const frame = capture({ ...plain, phase }, null, 4)
+    for (const k of ['clock', 'cooldown', 'jostle', 'glance', 'shove', 'after', 'mood'])
+      assert.ok(!(k in frame), k)
+  }
   for (const phase of ['range', 'leaving']) {
-    const frame = { t: 4, ...capture({ ...plain, phase }, null, 4) }
-    for (const k of ['jostle', 'glance', 'shove', 'after', 'mood']) assert.ok(!(k in frame), k)
+    const marks = rangeMarks()
+    markRange(marks, { ...plain, phase }, 4, false)
     for (const dt of [0, 0.1, 0.35]) {
-      const got = acts(restore(frame, frame, 0, 4 + dt), true)
+      const frame = { t: 4, ...capture({ ...plain, phase }, null, 4) }
+      const got = acts({ ...restore(frame, frame, 0, 4 + dt), ...rangeClocks(marks, 4 + dt, phase) }, true)
       const expected = acts(
-        { ...ski, phase, clock: live.clock - dt, cooldown: Math.max(0, live.cooldown - dt) },
+        {
+          ...ski,
+          phase,
+          clock: live.clock - dt,
+          cooldown: phase === 'range' ? Math.max(0, live.cooldown - dt) : live.cooldown,
+        },
         true,
       )
       for (const k of ['sling', 'aim', 'recoil']) assert.ok(Math.abs(got[k] - expected[k]) < 1e-9, phase + k)

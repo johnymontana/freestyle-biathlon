@@ -341,21 +341,34 @@ test('a tape without a heat is frame-for-frame what it was before rivals reached
     before.moments = tape.moments.map((m) => ({ ...m }))
     Object.assign(before, { duration: tape.duration, nextSample: tape.nextSample })
     const keys = new Set(['KeyW', 'KeyQ', 'Space'])
+    const clocks = []
     let ticks = 0
     while (r.phase !== 'done' && ticks++ < 60000) {
       shootNextTarget(r)
       r.update(1 / 120, keys)
       tape.record(r, 1 / 120, env)
       before.record(r, 1 / 120, env)
+      if (r.phase === 'range' || r.phase === 'leaving')
+        clocks.push({ t: tape.duration, phase: r.phase, clock: r.clock, cooldown: r.cooldown })
     }
     assert.equal(tape.rivals.length, 0)
     assert.equal(tape.sample(1).rivals, undefined)
     assert.equal(tape.frames.length, before.frames.length, id)
-    // Since the rifle came into the hands (#166) a frame at a range also carries the range's
-    // clocks, which place it; everything else is as it was.
-    const atRange = tape.frames.filter((f) => f.phase === 'range' || f.phase === 'leaving')
-    assert.ok(atRange.length > 0 && atRange.every((f) => 'clock' in f && 'cooldown' in f), id)
-    assert.deepEqual(tape.frames.map(withoutClocks), before.frames, id)
+    assert.deepEqual(tape.frames, before.frames, id)
+    // Since the rifle came into the hands (#166) a state sampled at a range also has the range's
+    // clocks, which place it, from a few marks beside the frames; everything else is as it was.
+    assert.ok(
+      clocks.length > 0 && tape.ranges.length / 3 < clocks.length / 20,
+      `${id}: ${tape.ranges.length / 3} marks for ${clocks.length} ticks`,
+    )
+    for (const { t, phase, clock, cooldown } of clocks) {
+      const state = tape.sample(t)
+      assert.equal(state.phase, phase, `${id} at ${t}`)
+      assert.ok(
+        Math.abs(state.clock - clock) < 0.02 && Math.abs(state.cooldown - cooldown) < 0.02,
+        `${id} at ${t}`,
+      )
+    }
     assert.deepEqual(tape.moments, before.moments, id)
     assert.equal(tape.duration, before.duration)
     for (const t of times(tape, 50))
