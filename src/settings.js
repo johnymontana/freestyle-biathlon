@@ -117,6 +117,7 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     'toggleBoost',
     'autoLoad',
     'reduceMotion',
+    'cinematic',
     'rumble',
     'palette',
     'captionSize',

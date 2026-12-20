@@ -101,8 +101,10 @@ export function rivalViews(parent, sky, source, riders, place) {
     // camera: the camera of this frame. limits: the profile's rivalLimits. races: a state per
     // rider, live or from the tape (#56), where a missing state hides the rider and a far one
     // is only a marker. reset: a cut or seek, after which the choice of skiers and shadows
-    // starts afresh, so a moment looks the same however it is reached.
-    update(viewer, camera, limits, races, reset = false) {
+    // starts afresh, so a moment looks the same however it is reached. places: each rider's
+    // place for its name tag, in rider order, or none; ranging: the player is in the range
+    // sight, which hides the tags (#184).
+    update(viewer, camera, limits, races, reset = false, { places = [], ranging = false } = {}) {
       if (reset) {
         posed.clear()
         for (const v of views) v.shadow = null
@@ -142,6 +144,7 @@ export function rivalViews(parent, sky, source, riders, place) {
         v.shadow = shadow
       }
       markers.update(viewer, races, (rider) => !posed.has(byRider.get(rider)))
+      markers.label(camera, races, places, ranging)
     },
     // The rivals drawn as skiers this frame, as riders for the spray and tracks (#167). bump: the
     // live heat's last bump on the rider; playback has none.

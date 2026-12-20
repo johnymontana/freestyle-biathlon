@@ -262,6 +262,11 @@
               ><select aria-label="Camera angle" id="replayCamera"></select
               ><i data-lucide="chevron-down"></i
             ></label>
+            <label class="replaySelect" id="riderPick" title="Rider to follow (V)" hidden
+              ><i data-lucide="users"></i
+              ><select aria-label="Rider to follow" id="replayRider"></select
+              ><i data-lucide="chevron-down"></i
+            ></label>
             <label class="replaySelect" title="Playback speed (↑ ↓)">
               <select aria-label="Playback speed" id="replayRate">
                 <option value="0.125">⅛×</option>
@@ -485,6 +490,7 @@
             <label>Load every ramp<input type="checkbox" id="autoLoad" /></label>
             <small>Senses</small>
             <label>Reduce motion<input type="checkbox" id="reduceMotion" /></label>
+            <label>Cinematic cameras<input type="checkbox" id="cinematic" /></label>
             <label>Controller rumble<input type="checkbox" id="rumble" /></label>
             <label
               >Marker colours<select id="palette">
