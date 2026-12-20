@@ -175,7 +175,7 @@
     },
     { "match": ["art/divide.webp", "art/boughs.webp"], "sources": ["ImageGen illustrations"] },
     {
-      "match": ["audio/cold-snap.mp3", "audio/lift-off.mp3", "audio/night-line.mp3"],
+      "match": ["audio/cold-snap.mp3", "audio/lift-off.mp3", "audio/night-line.mp3", "audio/stems/*.mp3"],
       "sources": ["Original Glacier Radio music"]
     },
     {
