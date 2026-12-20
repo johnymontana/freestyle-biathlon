@@ -15,7 +15,7 @@ import { loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { moves, rampRise } from '../src/freestyle.js'
 import { lines, makeCourse } from '../src/geo.js'
 import { LANES, cellId, courseLattice, latticeHash } from '../src/relate/lattice.js'
-import { LINES_FORMAT, loadLines } from '../src/relate/lines.js'
+import { LINES_FORMAT, loadLines, parFor } from '../src/relate/lines.js'
 import { plan, prepare } from '../src/relate/planner.js'
 import { Race } from '../src/race.js'
 import * as statements from '../src/relate/statements/course.js'
@@ -99,6 +99,35 @@ test('loadLines warns and returns null for a format it no longer reads', async (
   assert.match(warn.mock.calls[0].arguments[0], /rising-wolf.*format 2/)
 })
 
+test('loadLines still reads a format 4 file, with no rules 2 par, and parFor falls back', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const par = { expert: [0, 9], field: [0, 10] }
+  const files = {
+    '../assets/lines/rising-wolf.json': async () => ({ format: 4, run: 13, par, towZones: [] }),
+  }
+  const old = await loadLines({ id: 'rising-wolf' }, files)
+  assert.deepEqual(old, { format: 4, run: 13, par, towZones: [], rulesPar: {} })
+  assert.equal(parFor(old, '2'), par)
+  assert.equal(parFor(null, '2'), null)
+  assert.equal(warn.mock.callCount(), 0)
+})
+
+test('every course carries a rules 2 par with marks that never decrease, and parFor picks it', () => {
+  for (const { baked } of courses) {
+    const two = baked.rulesPar['2']
+    assert.deepEqual(Object.keys(baked.rulesPar), ['2'], baked.id)
+    for (const marks of [two.expert, two.field]) {
+      assert.equal(marks.length, baked.par.expert.length, baked.id)
+      assert.equal(marks[0], 0, baked.id)
+      for (let i = 1; i < marks.length; i++) assert.ok(marks[i] >= marks[i - 1], `${baked.id} mark ${i}`)
+    }
+    assert.ok(two.expert.at(-1) <= two.field.at(-1), baked.id)
+    assert.equal(parFor(baked, '2'), two)
+    assert.equal(parFor(baked, '1'), baked.par)
+    assert.equal(parFor(baked), baked.par)
+  }
+})
+
 test('loadLines still reads a format 3 file, with no tow zones', async (t) => {
   const warn = t.mock.method(console, 'warn', () => {})
   const files = {
@@ -109,6 +138,7 @@ test('loadLines still reads a format 3 file, with no tow zones', async (t) => {
     run: 13,
     passZones: [[1, 4]],
     towZones: [],
+    rulesPar: {},
   })
   assert.equal(warn.mock.callCount(), 0)
 })

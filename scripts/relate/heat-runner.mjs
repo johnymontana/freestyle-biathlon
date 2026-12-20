@@ -8,7 +8,7 @@ import { minded } from '../../src/rivals/minded.js'
 import { castEntries, heatRules } from '../../src/rivals/field.js'
 import { TRAITS, cast as castList } from '../../src/rivals/personas.js'
 import { difficultyCast, directed, director } from '../../src/rivals/director.js'
-import { LINES_FORMAT } from '../../src/relate/lines.js'
+import { LINES_FORMAT, parFor as linesParFor } from '../../src/relate/lines.js'
 import { randomFrom } from '../../src/botany.js'
 import { formatOf } from '../../src/formats.js'
 import { qualityObserver } from './race-quality.mjs'
@@ -103,8 +103,9 @@ export function linesFor(course) {
   return baked
 }
 
-// The baked par times for a course (#41); null when the course has none.
-export const parFor = (course) => linesFor(course)?.par ?? null
+// The baked par times for a course (#41) under a rules version (#260); null when the course has
+// none.
+export const parFor = (course, rules = '1') => linesParFor(linesFor(course), rules)
 
 // The fields a heats file can race: seeded baseline riders, or riders from the cast on the
 // tuned rival policy or policy v2 (#152) and the baked lines, as a Quick Run heat races them
@@ -117,7 +118,7 @@ export const POLICIES = ['baseline', ...Object.keys(CAST_POLICIES), 'mind']
 // make() returns fresh entries, so the previous heat shares no driver state with this one.
 export function startFor(type, course, make, { seed, rules, pursuit = 'heat', penalties = null }) {
   if (type !== 'pursuit') return { type }
-  const par = pursuit === 'par' && parFor(course)
+  const par = pursuit === 'par' && parFor(course, rules)
   if (par) return { type, delays: pursuitDelays(parTimes(par, make())) }
   // The previous heat is the same field on another seed, so its gaps carry that heat's luck.
   const { heat } = runHeat(course, make(), { seed: seed + 100000, rules, penalties })
