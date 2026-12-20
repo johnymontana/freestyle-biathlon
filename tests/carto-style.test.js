@@ -12,7 +12,6 @@ const bandNames = ['park', 'district', 'valley', 'course', 'detail']
 // them to src/carto/style.js. The counts may only go down: lower a pin when
 // you remove literals, and drop the entry when it reaches zero.
 const notYetMigrated = {
-  'src/survey.js': 10,
   'src/flight-guidance.js': 4,
 }
 
@@ -168,7 +167,7 @@ test('map code holds no literal colour outside the style module', () => {
     .filter((f) => f.endsWith('.js') && f !== 'style.js')
     .map((f) => 'src/carto/' + f)
   for (const file of carto) assert.deepEqual(colourLiterals(read(file)), [], file)
-  for (const file of ['src/relief.js', 'src/summits.js'])
+  for (const file of ['src/relief.js', 'src/summits.js', 'src/skyline.js', 'src/survey.js', 'src/scout.js'])
     assert.deepEqual(colourLiterals(read(file)), [], file)
   for (const [file, pin] of Object.entries(notYetMigrated)) {
     const count = colourLiterals(read(file)).length

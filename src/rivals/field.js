@@ -73,7 +73,7 @@ export const heatRules = { penalties: true }
 // heat: a format's Heat options from src/formats.js (#193), in place of heatRules; its start, a
 // function of the entries for a pursuit drawn from par, replaces the pacing start. without: the
 // id of the cast rider the player rides as, left out of the field. range: the graded range's Heat
-// options, { weather, autoZero } (#314, #315).
+// options, { weather, autoZero, steadier } (#314, #315, #320).
 export function startHeat(
   course,
   n,

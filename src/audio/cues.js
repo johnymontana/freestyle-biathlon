@@ -24,10 +24,15 @@ const table = {
 }
 
 // A rules 2 shot is logged twice: as the Race's hit or miss and as the heat's shot event. Play
-// the Race's and let the target ring follow a hit.
+// the Race's and let the target ring follow a hit. Under the graded range (#322) a miss's thud
+// in the snow bank follows it too, so a neighbour's miss is heard as one, not only as no ring.
 const follow = { hit: 'ring' }
+const gradedFollow = { hit: 'ring', miss: 'thud' }
+// The rate of what follows: the bank's thud low and dull.
+const followRate = { ring: 1, thud: 0.62 }
 
-export function rivalCue(event, out = {}) {
+// graded: whether the heat races the graded range (range: 2).
+export function rivalCue(event, out = {}, graded = false) {
   const row = table[event.kind]
   if (!row) return null
   const [cue, volume, rate] = row
@@ -35,6 +40,7 @@ export function rivalCue(event, out = {}) {
   out.cue = cue
   out.volume = volume * (0.9 + 0.2 * j)
   out.rate = (typeof rate === 'function' ? rate(event) : rate) * (0.96 + 0.08 * j)
-  out.then = follow[event.kind] ?? null
+  out.then = (graded ? gradedFollow : follow)[event.kind] ?? null
+  out.thenRate = out.then ? followRate[out.then] : 1
   return out
 }
