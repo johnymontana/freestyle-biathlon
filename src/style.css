@@ -2985,6 +2985,32 @@ kbd + kbd {
   background: #c8ff2e22;
   color: var(--acid);
 }
+/* On a phone the results table fits its panel without scrolling sideways, falls column included
+   (#264): tighter cells, names on two lines and the hold under the time. The Circuit line-up
+   keeps its own look. */
+@media (max-width: 480px) {
+  .standings:not(.lineup) table {
+    font-size: 12px;
+  }
+  .standings:not(.lineup) :is(th, td) {
+    padding: 5px 3px;
+  }
+  .standings:not(.lineup) :is(th, td):first-child {
+    padding-left: 6px;
+  }
+  .standings:not(.lineup) :is(th, td):last-child {
+    padding-right: 6px;
+  }
+  .standings:not(.lineup) :is(th, td):nth-child(2) {
+    white-space: normal;
+  }
+  .standings:not(.lineup) td small {
+    letter-spacing: 0;
+  }
+  .standings:not(.lineup) i {
+    margin-right: 4px;
+  }
+}
 /* Panel buttons fill their column instead of keeping a title-screen minimum (#127). */
 .panel button:not(.round) {
   min-width: 0;

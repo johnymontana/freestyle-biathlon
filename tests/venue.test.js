@@ -5,6 +5,21 @@ import { Box3, Group, PerspectiveCamera } from 'three'
 import { makeCourse } from '../src/geo.js'
 import { descents } from '../src/descents.js'
 import { PIECES, SHADOW_WITHIN, placements, venue, venuePieces } from '../src/venue.js'
+import {
+  BANK_WIDTH,
+  LANE_BANK,
+  MAX_FIELD,
+  POST_X,
+  SHELTER_INNER,
+  TARGET_RADIUS,
+  laneOf,
+  laneTargetX,
+  rangeLanes,
+  shelterWidth,
+} from '../src/range-bank.js'
+import { lanes as seededLanes } from '../src/heat.js'
+import { MAX_RIVALS } from '../src/rivals/field.js'
+import { MAX_RIVALS as TRIAL_RIVALS } from '../src/frame-trial-heat.js'
 import { grid } from './grid.js'
 import { library } from './nature.js'
 
@@ -79,4 +94,45 @@ test('the target shelter reaches the ground under a falling bank', () => {
       const shelter = s.items.find((i) => i.piece === 'TargetShelter')
       assert.ok(shelter.stretch >= 1 && shelter.height <= course.at(s.d).y + 1e-9)
     }
+})
+
+test('under lanes each range bank stands on its rider mat, between its neighbours and inside the frame', () => {
+  const course = courses[0]
+  // The banks are laid out for the largest field a heat can have.
+  assert.equal(MAX_FIELD, MAX_RIVALS + 1)
+  assert.equal(MAX_FIELD, TRIAL_RIVALS + 1)
+  for (let field = 1; field <= MAX_FIELD; field++) {
+    const lanes = rangeLanes(field)
+    assert.equal(lanes.length, field)
+    // Every heat's seeded lanes are the same offsets in another order, so the mats and banks
+    // laid out from rangeLanes stand under every rider whatever the seed.
+    for (const seed of [0, 1, 2, 7, 13, 99, 2026])
+      assert.deepEqual(
+        seededLanes(field, seed).toSorted((a, b) => a - b),
+        lanes,
+        `field ${field} seed ${seed}`,
+      )
+    for (const laned of [false, true])
+      for (const s of placements(course, field, false, false, laned).filter((s) =>
+        s.name.startsWith('range'),
+      )) {
+        const mats = s.items.filter((i) => i.piece === 'RangeMat').map((i) => i.x)
+        assert.deepEqual(mats, lanes)
+        // Only rules with lanes widen the shelter; a rules 1 heat keeps its one bank's width.
+        const shelter = s.items.find((i) => i.piece === 'TargetShelter')
+        assert.equal(shelter.across, laned ? shelterWidth(field) : 1, `field ${field} lanes ${laned}`)
+      }
+    const half = (BANK_WIDTH / 2) * LANE_BANK
+    for (let l = 1; l < lanes.length; l++) assert.ok(lanes[l] - half > lanes[l - 1] + half, `field ${field}`)
+    for (const x of lanes) {
+      // The outermost target stays on its bank, and the bank inside the frame and the shelter's
+      // side boards.
+      assert.ok(Math.abs(laneTargetX(x, 4) - x) + TARGET_RADIUS * LANE_BANK <= half)
+      assert.ok(Math.abs(x) + half < POST_X)
+      if (field > 1) assert.ok(Math.abs(x) + half < SHELTER_INNER * shelterWidth(field))
+      assert.equal(laneOf(lanes, x + 0.4), x)
+    }
+  }
+  // Alone the shelter keeps its rules 1 width.
+  assert.equal(shelterWidth(1), 1)
 })

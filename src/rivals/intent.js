@@ -1,0 +1,104 @@
+import { TACTICS, tactics } from './tactics.js'
+import { slipstream } from '../speed.js'
+
+// The intent contract (#201, ADR 0051): what a rider means to do, named in the shared tactic
+// vocabulary of policy v2 (#152). A mind picks an intent; the executor below turns it into the
+// inputs of src/rivals/tactics.js, or into nothing, when the policy v2 rule decides instead.
+// Nothing here draws randomness or reads Relate.
+
+// The nine tactics, frozen. tests/intent.test.js holds this list to the keys of `tactics`, the
+// Tactic nodes a mind is seeded with and, once #207 lands, the mind ontology.
+export const TACTIC_NAMES = Object.freeze([
+  'settle',
+  'draft',
+  'slingshot',
+  'undercut',
+  'block',
+  'shove',
+  'send',
+  'conserve',
+  'recover',
+])
+
+// Why a rider holds an intent. 'rule' is the policy v2 rule, the fallback whenever a mind has
+// no live intent; the others name what in the mind chose it.
+export const REASONS = Object.freeze(['rule', 'recover', 'hazard', 'grudge', 'respect'])
+
+// Seconds a mind's intent holds when the mind gives no expiry: about two of its turns at the
+// slowest graphics profile's rate.
+export const HOLD = 1
+
+// tactic: one of TACTIC_NAMES. target: a rider id or null. lane: an offset across the piste in
+// metres, or null to follow the line. expiry: the heat clock at which the intent lapses.
+// reason: one of REASONS.
+export function intent({ tactic, target = null, lane = null, expiry, reason }) {
+  if (!TACTIC_NAMES.includes(tactic)) throw new Error(`unknown tactic ${tactic}`)
+  if (!REASONS.includes(reason)) throw new Error(`unknown intent reason ${reason}`)
+  if (!Number.isFinite(expiry)) throw new Error('an intent needs a finite expiry')
+  if (lane !== null && !Number.isFinite(lane)) throw new Error('an intent lane is a number or null')
+  return Object.freeze({ tactic, target, lane, expiry, reason })
+}
+
+// Whether an intent still holds at heat clock t.
+export const live = (it, t) => it != null && t < it.expiry
+
+// The view entry for rider id `target` among those the view holds, or null.
+const seenAs = (view, heat, target) => {
+  if (target === null) return null
+  const i = heat.riders.findIndex((r) => r.id === target)
+  if (i < 0) return null
+  return [view.ahead, view.behind].find((s) => s?.i === i) ?? null
+}
+
+// Whether each tactic can run on this view with this target in place of the one pick() would
+// choose. A tactic aimed at a rider needs that rider where the tactic reaches it.
+const feasible = {
+  settle: () => true,
+  send: () => true,
+  conserve: () => true,
+  recover: () => true,
+  undercut: (v) => v.inside !== 0,
+  draft: (v) => !!v.ahead && !v.ahead.down && v.ahead.gap < slipstream.far + slipstream.fade,
+  slingshot: (v) =>
+    !!v.ahead &&
+    !v.ahead.down &&
+    v.ahead.gap < TACTICS.slingshotGap &&
+    v.tow >= TACTICS.slingshotTow &&
+    v.boost >= TACTICS.slingshotBoost,
+  block: (v) => !!v.behind && v.behind.gap < TACTICS.blockGap,
+  shove: (v) => v.canShove && v.beside.length > 0,
+}
+
+// The view a tactic aimed at `target` reads: the target as the rider ahead (draft, slingshot),
+// behind (block, as the rider held off) or the only one in reach (shove). Null when the target
+// is not where the tactic needs it.
+function aimed(it, view, heat) {
+  if (it.target === null) return view
+  if (it.tactic === 'shove') {
+    const i = heat.riders.findIndex((r) => r.id === it.target)
+    const beside = view.beside.filter((b) => b.i === i)
+    return beside.length ? { ...view, beside } : null
+  }
+  const seen = seenAs(view, heat, it.target)
+  if (!seen) return null
+  if (it.tactic === 'draft' || it.tactic === 'slingshot') return view.ahead === seen ? view : null
+  if (it.tactic === 'block') return view.behind === seen ? { ...view, hold: seen } : null
+  return view
+}
+
+// The executor: the inputs of `it` on this view, as tactics[name](view) gives them, or null when
+// the intent cannot run here and the policy v2 rule should decide. A settle intent always defers
+// the tactic to the rule: it only steers, through laneOf. Any other intent with a lane rides that
+// offset when its tactic sets no aim of its own.
+export function execute(it, view, heat) {
+  if (!it || it.tactic === 'settle') return null
+  // Down or unsteady, any rider recovers first, as pick() rules.
+  if ((view.down || view.balance < TACTICS.recover) && it.tactic !== 'recover') return null
+  const v = aimed(it, view, heat)
+  if (!v || !feasible[it.tactic](v)) return null
+  const inputs = tactics[it.tactic](v)
+  return it.lane !== null && !inputs.aim ? { ...inputs, aim: { at: it.lane } } : inputs
+}
+
+// The offset a live intent steers to when the rider's tactic sets no aim, or null.
+export const laneOf = (it, t) => (live(it, t) ? it.lane : null)

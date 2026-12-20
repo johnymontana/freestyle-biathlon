@@ -1,0 +1,349 @@
+// A heat's rider minds (#59): one relate per AI rider on the minded policy (src/rivals/minded.js),
+// opened with the heat and freed with it. Once a frame the scheduler may give one rider a turn:
+// it perceives the race (src/rivals/perceive.js) and the snow (./senses.js), writes both into its
+// mind, decides in one call and turns the row into an intent (./think.js). No Relate call runs on
+// the per-tick path: the policy only reads the intent a turn left.
+//
+// A turn started on heat tick N takes effect on tick N + LAG, whenever within that its calls
+// resolved, so a heat repeats whether a decision resolved in its own frame or two frames later.
+// A turn that resolves later still takes effect on the first tick after it resolves, which only
+// happens in the game when frames are slow or the field is run on after the player finishes; the
+// log keeps that tick, so a replay matches. Each intent taking effect is logged on heat.intents with its tick, for the replay tape (#201) and the
+// comparison harness (#63). If the engine fails, every rider falls back to policy v2 in the heat.
+import { createMind, crashed, decide, freeMind, intend, perceive } from './mind.js'
+import { courseLattice, stationAt } from './lattice.js'
+import { laneAt, sense } from './senses.js'
+import { intentFrom, treeCells } from './think.js'
+import { scheduler } from './scheduler.js'
+import { execute, laneOf, live } from '../rivals/intent.js'
+import { perceive as perceiveRace } from '../rivals/perceive.js'
+
+// Heat ticks between the start of a turn and the tick its intent takes effect: a fifth of a
+// second at the headless 60 Hz, 0.13 s at the game's 90 Hz. In the game a turn's calls are spread
+// over frames (callMs), so a turn of four calls needs about four frames, six to eight ticks.
+export const LAG = 12
+
+// Stations a rider moves before it looks at the snow again.
+export const SENSE_EVERY = 2
+
+// The falls that write a crash belief: losing balance is what ice and wells do to a rider.
+// Trees, landings and knockdowns say nothing about the snow.
+const crash = (e) => e.kind === 'fall' && e.cause === 'balance'
+
+// A mind's seed from the heat seed and the rider id, apart from the rider's own stream, which the
+// policy draws from and a mind must not.
+function mindSeed(seed, id) {
+  let h = (Math.imul(seed ^ 0x6d696e64, 2246822519) ^ 0x9e3779b9) >>> 0
+  for (const ch of String(id)) h = Math.imul(h ^ ch.codePointAt(0), 3266489917) >>> 0
+  return h >>> 1
+}
+
+// What applies intents to riders by tick, live or replayed, logging each to `log`.
+function holders(log) {
+  const held = new Map()
+  return {
+    // Rider `rider` holds `it` (an intent or null for the v2 rule) from this tick of heat `h`. A
+    // null after a null changes nothing, so the log, and the replay tape, leave it out.
+    take(rider, it, h) {
+      const before = held.get(rider.id) ?? null
+      held.set(rider.id, it)
+      if (it || before)
+        log.push({ tick: h.ticks, t: h.clock, rider: rider.id, ...(it ?? { tactic: null, reason: 'rule' }) })
+    },
+    inputs(rider, view, h) {
+      const it = held.get(rider.id)
+      if (!live(it, h.clock)) return null
+      const inputs = execute(it, view, h)
+      return inputs && { name: it.tactic, inputs }
+    },
+    lane: (rider, h) => laneOf(held.get(rider.id), h.clock),
+    // Empties the log in place, so a tape that holds it sees the new entries.
+    reset: () => (held.clear(), (log.length = 0)),
+  }
+}
+
+// The brains of a heat's minded riders by rider id: those whose drive carries one. A caller whose
+// drives are wrapped (the heat director's directed()) passes its own map.
+export const brainsOf = (heat) =>
+  new Map(heat.riders.filter((r) => r.drive.brain).map((r) => [r.id, r.drive.brain]))
+
+// Binds each brain to `field`, or unbinds with null.
+function bind(brains, field) {
+  for (const b of brains.values()) b.field = field
+}
+
+// Replays a heat's logged intents (heat.intents from an earlier run, or a replay tape's) with no
+// Relate: each takes effect on the tick it did. Call it before the heat's first update.
+export function tapedMinds(heat, intents, brains = brainsOf(heat)) {
+  const log = [...intents]
+  const hold = holders((heat.intents ??= []))
+  hold.reset()
+  const due = new Map()
+  for (const e of log) {
+    const key = e.rider + '@' + e.tick
+    if (!due.has(key)) due.set(key, [])
+    due.get(key).push(e)
+  }
+  const field = {
+    due(rider, h) {
+      const now = due.get(rider.id + '@' + h.ticks)
+      if (!now) return false
+      for (const { tick, t, rider: id, ...it } of now) hold.take(rider, it.tactic === null ? null : it, h)
+      return now.some((e) => e.tactic !== null)
+    },
+    inputs: (rider, view, h) => hold.inputs(rider, view, h),
+    lane: (rider, h) => hold.lane(rider, h),
+  }
+  bind(brains, field)
+  return field
+}
+
+// Opens a mind per minded rider, those in `brains`. `lattice` defaults to the course's; `lines` are its baked lines;
+// `world` is a function returning the open world relate ({ handle }) or null; `rate` the turns a
+// second (rateFor in ./scheduler.js). callMs paces a turn's engine calls over frames: each frame
+// lets one call through, and more while the turn's calls that frame have taken under callMs; a
+// new turn starts only once the last has resolved. Infinity, the headless default, runs a turn's
+// calls at once. Resolves to the field, which every frame wants frame() and
+// close() at the end; or to null when no rider is minded or the engine is absent or fails.
+export async function openMinds(
+  engine,
+  heat,
+  {
+    lines,
+    lattice = courseLattice(heat.course),
+    world = () => null,
+    rate = 5,
+    budgetMs,
+    callMs = Infinity,
+    brains = brainsOf(heat),
+  } = {},
+) {
+  const riders = heat.riders.filter((r) => brains.has(r.id))
+  if (!engine || !riders.length) return null
+  // One mind at a time, so seeding never stalls a frame for all seven at once.
+  const minds = []
+  const abandon = () => Promise.allSettled(minds.map((m) => freeMind(engine, m))).then(() => null)
+  try {
+    for (const rider of riders) {
+      const rivals = heat.riders.filter((o) => o !== rider).map((o) => ({ id: o.id, name: o.name }))
+      const persona = { ...rider.persona, id: rider.id, name: rider.name }
+      const mind = await createMind(engine, persona, {
+        lattice,
+        lines,
+        rivals,
+        seed: mindSeed(heat.seed, rider.id),
+      })
+      if (!mind) return abandon()
+      minds.push(mind)
+    }
+  } catch (error) {
+    await abandon()
+    throw error
+  }
+  const trees = treeCells(lattice)
+  const cells = new Map(lattice.cells.filter((c) => c.line === -1).map((c) => [c.station + ':' + c.lane, c]))
+  const states = riders.map((rider, i) => ({
+    rider,
+    mind: minds[i],
+    since: 0,
+    pending: null,
+    looked: { station: -Infinity, lane: -1 },
+    intended: null,
+    held: null,
+    crashed: [],
+  }))
+  const byId = new Map(states.map((s) => [s.rider.id, s]))
+  const hold = holders((heat.intents ??= []))
+  const plan = scheduler(states.length, { rate, budgetMs })
+  let crashSeq = 0
+  let failed = false
+  let closed = false
+  // A failure lets each rider drop its intent on its next tick, logged, so a replay drops it too.
+  const unsubscribe = engine.onFailure(() => (failed = true))
+  const stats = { calls: {}, turns: 0, missed: 0, late: 0, errors: 0, crashes: 0, turnMs: [] }
+  // Relate's running total at the last frame: what was spent since, the last turn included, counts
+  // against this frame's budget.
+  let mark = engine.elapsed()
+  // Pacing: the engine time at the start of this frame's calls, and the turn waiting for a frame.
+  const pacing = Number.isFinite(callMs)
+  let callMark = mark
+  let waiting = null
+  // A call may run now, or returns a promise of the next frame. Null when it may run.
+  function pace() {
+    if (!pacing || engine.elapsed() - callMark < callMs) return null
+    return new Promise((resolve) => (waiting = resolve))
+  }
+  // The engine as a turn reaches it: each call waits for its frame.
+  const paced = Object.create(engine, {
+    call: {
+      value: async (handle, statement, params) => {
+        const wait = pace()
+        if (wait) await wait
+        return engine.call(handle, statement, params)
+      },
+    },
+  })
+
+  // One rider's turn, from a snapshot taken now. Resolves to an intent, null for the v2 rule, or
+  // undefined when the turn failed and the rider keeps what it held.
+  async function turn(state) {
+    const { rider, mind } = state
+    const race = rider.race
+    const seen = perceiveRace(rider, heat, { since: state.since })
+    state.since = seen.next
+    const at = {
+      clock: heat.clock,
+      station: stationAt(race.d, lattice.meta.stations),
+      lane: laneAt(race.lateral),
+      down: !!race.down,
+      balance: race.balance ?? 1,
+      // The hazard lane the rider's last turn chose: a rider's turns never overlap, so the last
+      // has resolved before this one starts, however the turns resolve.
+      held: state.held,
+    }
+    const snap = { d: race.d, lateral: race.lateral, line: race.line }
+    const persona = rider.persona
+    const crashes = state.crashed.splice(0)
+    for (const c of crashes) if ((await crashed(paced, mind, c)) === null) return undefined
+    const lap = (k, t0) => ((stats.calls[k] ??= []).push(engine.elapsed() - t0), engine.elapsed())
+    let t0 = engine.elapsed()
+    // The snow ahead changes little within a station or two, so a rider looks again only once it
+    // has moved SENSE_EVERY stations or changed lane.
+    const look = Math.abs(at.station - state.looked.station) >= SENSE_EVERY || at.lane !== state.looked.lane
+    if (look) state.looked = { station: at.station, lane: at.lane }
+    const saw = look ? await sense(paced, world(), snap, persona) : []
+    if (look) t0 = lap('sense', t0)
+    if ((await perceive(paced, mind, seen, saw, at.clock)) === null) return undefined
+    t0 = lap('perceive', t0)
+    const decision = await decide(paced, mind, {
+      station: at.station,
+      run: mind.run,
+      near: seen.near.map((n) => n.id),
+    })
+    t0 = lap('decide', t0)
+    if (!decision) return undefined
+    const it = intentFrom(decision, persona, at, trees)
+    state.held = it?.reason === 'hazard' ? laneAt(it.lane) : null
+    // INTENDS is rewritten only when the intent changes, not each time its expiry moves on.
+    const sig = it && [it.tactic, it.target, it.lane, it.reason].join('|')
+    if (it && sig !== state.intended) {
+      await intend(paced, mind, it, at.clock)
+      state.intended = sig
+      lap('intend', t0)
+    }
+    return it
+  }
+
+  function start(state) {
+    const before = engine.elapsed()
+    const pending = { due: heat.ticks + LAG, done: false, result: undefined }
+    pending.promise = turn(state).then(
+      (result) => Object.assign(pending, { done: true, result }),
+      (error) => {
+        stats.errors++
+        if (stats.errors === 1 && !closed) console.warn('A rider mind missed a turn', error)
+        Object.assign(pending, { done: true, result: undefined })
+      },
+    )
+    pending.promise.then(() => stats.turnMs.push(engine.elapsed() - before))
+    state.pending = pending
+    stats.turns++
+  }
+
+  // A crash where the rider believed in no hazard of the kind its cell holds (#59).
+  function crashes() {
+    for (; crashSeq < heat.events.length; crashSeq++) {
+      const e = heat.events[crashSeq]
+      const state = crash(e) && e.line === -1 && byId.get(e.rider)
+      if (!state) continue
+      const station = stationAt(e.d, lattice.meta.stations)
+      const cell = cells.get(station + ':' + laneAt(e.ax))
+      const kind = cell?.ice > 0.3 ? 'ice' : cell?.well > 0.2 ? 'well' : null
+      if (!kind) continue
+      stats.crashes++
+      // Written at the start of the rider's next turn, in its own chain of calls, so a crash
+      // reaches the mind at the same point whenever the turns resolve.
+      state.crashed.push({ kind, spot: cell.key, station, lane: cell.lane, t: e.t })
+    }
+  }
+
+  const field = {
+    stats,
+    get failed() {
+      return failed
+    },
+    // Once a frame, before the frame's heat updates. A frame is skipped when Relate has spent the
+    // budget since the last one: the last turn, the world and anything else on the engine.
+    frame({ paused = false, replay = false } = {}) {
+      const now = engine.elapsed()
+      const spent = now - mark
+      mark = callMark = now
+      if (failed || closed || paused || replay) return
+      crashes()
+      // A paced turn in flight gets this frame's call; no other turn starts beside it.
+      if (pacing && waiting) {
+        const go = waiting
+        waiting = null
+        return go()
+      }
+      if (pacing && states.some((s) => s.pending && !s.pending.done)) return
+      const counting = heat.riders.find((r) => r.race.phase === 'count')
+      const i = plan.pick({
+        clock: heat.clock,
+        spent,
+        count: counting ? counting.race.count : null,
+        due: (k) => states[k].rider.race.phase === 'ski' && !states[k].pending,
+      })
+      if (i !== null) start(states[i])
+    },
+    // Whether a turn is in flight.
+    get busy() {
+      return states.some((s) => s.pending && !s.pending.done)
+    },
+    // Whether a turn in flight takes effect on heat tick `tick`.
+    dueNext: (tick) => states.some((s) => s.pending && s.pending.due <= tick),
+    // Resolves once every turn in flight has resolved: headless runs await it between frames.
+    settle: () => Promise.all(states.map((s) => s.pending?.promise)),
+    // Asked by the policy each tick: whether the rider's pending turn takes effect on it.
+    due(rider, h) {
+      const state = byId.get(rider.id)
+      if (failed && state && !state.dropped) {
+        state.dropped = true
+        state.pending = null
+        hold.take(rider, null, h)
+        return false
+      }
+      const p = state?.pending
+      if (!p) return false
+      if (!p.done || h.ticks < p.due) {
+        if (h.ticks === p.due) stats.late++
+        return false
+      }
+      state.pending = null
+      if (p.result === undefined) {
+        stats.missed++
+        return false
+      }
+      hold.take(rider, p.result, h)
+      return p.result !== null
+    },
+    inputs: (rider, view, h) => hold.inputs(rider, view, h),
+    lane: (rider, h) => hold.lane(rider, h),
+    // Frees every mind; the riders race on as policy v2. A turn in flight is not awaited, since one
+    // that never answers would keep its minds for ever: its next call on a freed mind fails, and
+    // the turn with it.
+    async close() {
+      if (closed) return
+      closed = true
+      bind(brains, null)
+      // A turn waiting for a frame goes on, and fails on its freed mind.
+      waiting?.()
+      waiting = null
+      unsubscribe()
+      await Promise.allSettled(minds.map((m) => freeMind(engine, m)))
+    },
+    minds: () => states.map((s) => ({ id: s.rider.id, mind: s.mind })),
+  }
+  bind(brains, field)
+  return field
+}

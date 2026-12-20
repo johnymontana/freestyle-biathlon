@@ -2,6 +2,12 @@
 // __RELATE__, so neither it nor the worker reaches Glacier-Rush.html. Every call resolves, to rows
 // or to null: the career never blocks or breaks play.
 
+import { validate } from './rows.js'
+import { SHAPE } from './career-shape.js'
+
+// The heat writer travels in this module's chunk, so the slot needs no import of its own.
+export { recordHeat } from './career-write.js'
+
 // Settings lines, in the tone of the tour notice.
 export const LINES = Object.freeze({
   durable: 'Career saved on this device.',
@@ -22,11 +28,21 @@ export function careerLine({ status, reason, saved = true }) {
 // one phone); a write's fn gets as long as a call.
 const OPEN_MS = 60_000
 const CALL_MS = 10_000
+// A restore loads the backup twice, once to check it and once into the career.
+const IMPORT_MS = 60_000
+
+// Checks a backup's text in this page before the worker sees it (#73), so the player hears what is
+// wrong at once and the confirmation can name what the backup holds. Resolves to { ok, reason } and,
+// when ok, { heats, riders }.
+export function checkBackup(text) {
+  const checked = validate(text, SHAPE)
+  return checked.ok ? { ok: true, heats: checked.counts.Heat, riders: checked.counts.Rider } : checked
+}
 
 const spawnWorker = () => new Worker(new URL('./career-worker.js', import.meta.url), { type: 'module' })
 
 // Resolves to { status, reason, readOnly, saved, call(name, params), transaction(fn), stats(),
-// close() }. status is 'durable', 'memory' or 'none'. `spawn` returns a Worker or anything with
+// exportFile(), importFile(text), close() }. status is 'durable', 'memory' or 'none'. `spawn` returns a Worker or anything with
 // postMessage, onmessage, onerror and terminate; tests pass their own. `onChange` hears the career
 // whenever its status or saved flag changes after it opened.
 export async function openCareer({
@@ -104,6 +120,26 @@ export async function openCareer({
     async stats() {
       return (await send({ op: 'stats' }))?.result ?? null
     },
+    // The career as a backup file's object (#73), or null.
+    async exportFile() {
+      const reply = await send({ op: 'export' })
+      return ok(reply) ? reply.result : null
+    },
+    // Replaces the career with a backup's text (#73). Resolves to { counts } with the restored
+    // career's counts, or { error } naming why nothing changed.
+    async importFile(text) {
+      if (importing) return { error: 'A restore is already running.' }
+      importing = send({ op: 'import', text }, IMPORT_MS)
+      const reply = await importing
+      importing = null
+      if (!reply) return { error: 'The career is unavailable.' }
+      if (!ok(reply)) return { error: reply.error }
+      if (career.saved !== (reply.result?.saved !== false)) {
+        career.saved = !career.saved
+        changed()
+      }
+      return { counts: reply.result }
+    },
     close: () => die('closed'),
   }
 
@@ -125,7 +161,11 @@ export async function openCareer({
 
   // Resolves to the worker's reply, or null when the worker is gone, refuses the message or stays
   // silent too long.
+  // While a restore runs, the worker answers nothing else, so other messages wait for it rather
+  // than time out behind it.
+  let importing = null
   function send(message, ms = callMs) {
+    if (importing && message.op !== 'import') return importing.then(() => send(message, ms))
     if (!worker) return Promise.resolve(null)
     const id = ++next
     return new Promise((resolve) => {
@@ -186,6 +226,8 @@ function closed(reason) {
     call: async () => null,
     transaction: async () => null,
     stats: async () => null,
+    exportFile: async () => null,
+    importFile: async () => ({ error: 'The career is unavailable.' }),
     close() {},
   }
 }

@@ -19,7 +19,14 @@ import {
   rivals,
   startHeat,
 } from '../src/rivals/field.js'
-import { ordinal, placeCall, placeCaller, position, results } from '../src/rivals/standings.js'
+import {
+  ordinal,
+  placeCall,
+  placeCaller,
+  position,
+  results,
+  standingsTable,
+} from '../src/rivals/standings.js'
 import { grid } from './grid.js'
 import { aimNextTarget, shootNextTarget } from './race-input.js'
 
@@ -268,6 +275,34 @@ test('a heat with rivals races rules 2, ?rules=1 keeps it on rules 1, and a run 
   assert.equal(rulesFor('?rules=3', 5), '2')
   assert.equal(rulesFor('?rules=2', 0), '1')
   assert.equal(rulesFor('', 0), '1')
+})
+
+test('the standings count falls under rules with falls only', () => {
+  const time = (t) => t.toFixed(2)
+  for (const rules of ['1', '2']) {
+    const heat = startHeat(logan, 2, { seed: 3, rules })
+    const [, a] = heat.riders
+    // Two falls for one rival under rules 2; rules 1 has none to count.
+    a.race.phase = 'ski'
+    for (let k = 0; k < 2; k++) {
+      a.race.balance = 0
+      a.race.protect = 0
+      a.race.knockdown()
+      a.race.down = null
+    }
+    const rows = results(heat)
+    const table = standingsTable(rows, false, time)
+    if (rules === '2') {
+      assert.equal(rows.find((r) => r.id === a.id).falls, 2)
+      assert.ok(rows.every((r) => Number.isInteger(r.falls)))
+      assert.match(table, /<th>Race time<\/th><th>Falls<\/th><th>Score<\/th>/)
+      assert.equal(table.match(/<tr/g).length, rows.length + 1)
+      assert.equal(table.split('<th>').length, table.split('</tr>')[1].split('<td>').length)
+    } else {
+      assert.ok(rows.every((r) => r.falls === null))
+      assert.equal(table.includes('Falls'), false)
+    }
+  }
 })
 
 test('?range=2 tries the graded range: 1b alone, 3 in a heat (ADR 0050)', () => {

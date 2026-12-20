@@ -2,7 +2,7 @@
 // head-to-head counts, about thirty moments, the tour stop and each rider's persona as raced.
 // Results and highlights only: no event log, splits or input. No DOM, three, audio or Relate;
 // the page hands the record to src/relate/career.js, which runs the writes in the worker.
-import { KEEP_HEATS, MOMENTS, TRAITS_PER_RIDER } from './statements/career.js'
+import { KEEP_HEATS, MOMENTS, TRAITS_PER_RIDER } from './career-shape.js'
 
 // The player races under one id in every heat, whatever the heat called them.
 export const PLAYER = 'player'

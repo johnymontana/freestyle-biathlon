@@ -70,6 +70,8 @@ export function writeTape(tape) {
       rules: tape.rules,
       wildlife: wildlife(tape),
       moments: tape.moments,
+      // The intents the field's minds took up, with their ticks (#201); empty without minds.
+      intents: tape.intents,
       frames,
       ranges: writeRanges(tape.ranges, encode),
       rivals: tracks,
@@ -155,6 +157,8 @@ export function readTape(buffer, race) {
     nextBumps: header.nextBumps,
     seed: header.seed,
     riders: header.riders,
+    // Tapes written before #201 carry no intents.
+    intents: header.intents ?? [],
   })
   tape.ranges = readRanges(header.ranges, decode)
   tape.rivals = header.rivals.map((track) => readTrack(track, decode))
