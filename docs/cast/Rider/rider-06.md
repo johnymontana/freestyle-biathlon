@@ -14,7 +14,7 @@ headwear: "#ffd84d"
 skis: "#c03ad8"
 build: "standard"
 headwear_style: "bobble"
-pack: "none"
+pack: "daypack"
 signature: "rodeo"
 voice: "Big and theatrical, never not performing."
 skill: 0.75
@@ -49,7 +49,7 @@ Lio rides for [Chinook](../Crew/chinook.md) and comes from Great Falls, Montana.
 | Headwear | `#ffd84d` |
 | Skis | `#c03ad8` |
 
-Silhouette: standard build, bobble, no pack.
+Silhouette: standard build, bobble, daypack pack.
 
 ## Riding
 

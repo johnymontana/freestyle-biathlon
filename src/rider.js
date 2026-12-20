@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { motion, motionFrame } from './motion.js'
-import { clothing, hardware, goggles } from './tailoring.js'
+import { clothing, hardware, goggles, plain } from './tailoring.js'
+import { PLAIN, wardrobe, wear } from './outfit.js'
 
 const up = new T.Vector3(0, 1, 0)
 const down = new T.Vector3(0, -1, 0)
@@ -144,8 +145,10 @@ export const poseClock = (r) => r.elapsed + (r.phase === 'count' ? 3 - r.count :
 const patched = new WeakSet()
 
 // A fresh GLB scene belongs to each World.load. The live run and replay
-// share it, with no animation clock or mutable state outside the supplied pose.
-export function skier(sky, scene, level = 0) {
+// share it, with no animation clock or mutable state outside the supplied pose. look: the
+// rider's outline (#165), a persona's silhouette; the player's is the model's own.
+export function skier(sky, scene, level = 0, look = PLAIN) {
+  wardrobe(scene)
   keepLevel(scene, level)
   const shapes = level === 0
   const root = new T.Group(),
@@ -169,13 +172,16 @@ export function skier(sky, scene, level = 0) {
       reach / obj.matrixWorld.getMaxScaleOnAxis(),
     )
     const mat = obj.material
-    // Rival rigs (#54) clone this scene and share its materials: patch each one once.
+    // Each rider brings its own material clones (#164); patch each material once.
     if (patched.has(mat)) return
     patched.add(mat)
     if (mat.name === 'Shell' || mat.name === 'Canvas') clothing(mat)
     if (mat.name === 'Hardware') hardware(mat, sky)
     if (mat.name === 'Visor') goggles(mat, sky)
+    // The webbing and the lower levels' one material carry livery slots too (#164).
+    if (mat.name === 'Trim' || mat.name === 'Rider') plain(mat)
   })
+  wear(scene, look)
   const pelvis = joint(scene, 'Pelvis')
   const torso = joint(scene, 'Torso', pelvis)
   const head = joint(scene, 'Head', torso)
@@ -184,9 +190,11 @@ export function skier(sky, scene, level = 0) {
   const spine = v()
   const rotation = q()
   const sides = ['L', 'R'].map((side) => equipment(scene, body, torso, pelvis, side, shapes))
-  // The range poses (#166) take the rifle off the back only when the rig has a Rifle bone to move.
-  // A skier.glb that carries it on the pack keeps the skiing pose at the range.
-  const rig = { rifle: !!scene.getObjectByName('Rifle')?.isBone }
+  // The range poses (#166) take the rifle off the back only when the rig can put it in the hands.
+  // skier.glb has carried the rifle on its own Rifle bone since #165, which wear() moves with the
+  // rider's back, but nothing yet places that bone between the palms: until something does, the
+  // rider keeps the skiing pose at the range rather than aim with empty hands.
+  const rig = { rifle: false }
   // The pose is filled in place each frame; it holds until the next call.
   const filled = motionFrame()
   function pose(r, t, slopeUp) {

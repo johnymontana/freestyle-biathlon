@@ -14,6 +14,7 @@ import {
   finisher,
   heatSeed,
   rivalCount,
+  rulesFor,
   rivals,
   startHeat,
 } from '../src/rivals/field.js'
@@ -243,4 +244,14 @@ test('the place caller reads twice a second, settles through the start, and spac
   place = 2
   assert.equal(tick(8, 8).call, null)
   assert.equal(tick(11.5, 11.5).call, 'Down to 2nd')
+})
+
+test('a heat with rivals races rules 2, ?rules=1 keeps it on rules 1, and a run alone stays on 1', () => {
+  assert.equal(rulesFor('', 7), '2')
+  assert.equal(rulesFor('?run=13&rivals=3', 3), '2')
+  assert.equal(rulesFor('?rules=1', 5), '1')
+  // Only a way back to rules 1: other values race the default.
+  assert.equal(rulesFor('?rules=3', 5), '2')
+  assert.equal(rulesFor('?rules=2', 0), '1')
+  assert.equal(rulesFor('', 0), '1')
 })

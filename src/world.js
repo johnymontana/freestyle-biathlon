@@ -1285,8 +1285,10 @@ export class World {
       }
     }
     for (const [i, { item, stone, g }] of props.gems.entries()) {
-      const collected = replay ? r.collected & (1 << i) : item.collected
-      g.visible = !collected && item.d > r.d - 4
+      // A crystal leaves the snow when the player collects it or, under shared crystals (#145, rules 2),
+      // when another rider takes it first.
+      const gone = replay ? r.collected & (1 << i) : item.collected || item.taken
+      g.visible = !gone && item.d > r.d - 4
       stone.rotation.y = t * 2.8
       stone.position.y = 1.47 + 0.16 * Math.sin(t * 4)
     }

@@ -160,13 +160,12 @@ test('the build id comes from the controlling service worker, the deployed sw.js
 })
 
 // Each event format's start and heat (#193), with shoves that log actor and victim (#147). The
-// game races policy v2 with the director (#153) under rules 1; this races it under rules 2, which
-// has shoves, so the file holds every event kind main can log.
+// game races policy v2 with the director (#153) under rules 2 in a heat with rivals, which has shoves, so the file holds every event kind main can log.
 test('a capture holds a policy v2 heat in every event format, shoves and knockdowns included', () => {
   const logan = makeCourse(grid, 'logan-pass')
   const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url)))
   for (const f of FORMATS.filter((f) => !f.solo)) {
-    const setup = heatOptions(f, { par: lines.par })
+    const setup = heatOptions(f, { lines, rules: '2' })
     const heat = startHeat(logan, 3, {
       seed: 7,
       rules: '2',

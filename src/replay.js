@@ -90,7 +90,9 @@ export class ReplayTape {
       // The slipstream tow (#146), under rules with a slipstream only.
       ...(r.ruleset.slipstream && { tow: r.tow }),
       actors,
-      collected: this.gems.reduce((mask, g, i) => (g.collected ? mask | (1 << i) : mask), 0),
+      // Crystals gone from the snow: the player's, and under shared crystals (#145, rules 2) those
+      // another rider took.
+      collected: this.gems.reduce((mask, g, i) => (g.collected || g.taken ? mask | (1 << i) : mask), 0),
       fired: r.fired,
       hits: r.hits,
       score: r.score,
