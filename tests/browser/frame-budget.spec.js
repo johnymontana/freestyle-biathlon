@@ -82,7 +82,7 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
       ([s]) => {
         const text = document.getElementById('timer').textContent.trim()
         const t = text.split(':').reduce((sum, part) => sum * 60 + Number(part), 0)
-        return t >= s || !document.getElementById('watchReplay').hidden
+        return t >= s
       },
       [RACE_SECONDS],
       { timeout: WAIT, polling: 1000 },
