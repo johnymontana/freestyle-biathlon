@@ -32,6 +32,9 @@ export function assist(point, discs, hits) {
 
 const padTricks = ['spin', 'flip', 'cork', 'grab', 'front', 'daffy', 'rodeo', 'cross']
 // `buttons` maps an action to its standard gamepad button, as rebound in settings (#189).
+// The pad sticks' dead zone.
+const STICK_DEAD = 0.16
+
 export function padState(pad, range, menu = false, buttons = defaultBindings().pad) {
   const held = new Set()
   const down = (i) => i != null && !!pad.buttons[i]?.pressed
@@ -54,10 +57,15 @@ export function padState(pad, range, menu = false, buttons = defaultBindings().p
     add(buttons.tuck, 'ArrowUp')
     add(buttons.look, 'KeyB')
     for (const type of padTricks) add(buttons[type], moves[type].key)
+    // Shoves (#147), on the codes race.js's shoveKeys read. The pad has one free button for both:
+    // shove right shoves toward the side the left stick leans, right when it is centred.
+    add(buttons.shoveLeft, 'Comma')
+    // The same dead zone as steering, so a shove goes the way the rider carves.
+    if (down(buttons.shoveRight)) held.add((pad.axes[0] || 0) < -STICK_DEAD ? 'Comma' : 'Period')
   }
   return {
     held,
-    steer: axis(pad.axes[0] || 0, 0.16),
+    steer: axis(pad.axes[0] || 0, STICK_DEAD),
     x: axis(pad.axes[2] || 0, 0.16),
     y: axis(pad.axes[3] || 0, 0.16),
   }
@@ -66,7 +74,9 @@ export function padState(pad, range, menu = false, buttons = defaultBindings().p
 export function panelControls(panel, pressed) {
   const step = Number(pressed('MenuDown')) - Number(pressed('MenuUp'))
   if (!step && !pressed('Space')) return
-  const buttons = [...panel.querySelectorAll(':scope > button:not(:disabled)')]
+  // The panel's own buttons and, in document order, any marked to join them, such as the results
+  // story's Watch buttons (#66).
+  const buttons = [...panel.querySelectorAll(':scope > button:not(:disabled), button.watch:not(:disabled)')]
   if (!buttons.length) return
   let current = buttons.indexOf(panel.ownerDocument.activeElement)
   if (current < 0) current = Math.max(0, buttons.indexOf(panel.querySelector('.primary')))
@@ -132,9 +142,10 @@ export const actions = [
   ['jump', 'Jump, land and fire', ['Space'], 0],
   ['boost', 'Boost · steady aim', ['ShiftLeft', 'ShiftRight'], 1],
   ...padTricks.map((type, i) => [type, moves[type].name, [moves[type].key], [2, 3, 5, 4, 12, 15, 13, 14][i]]),
-  // Shoves (#147): the codes are race.js's shoveKeys. No pad button until #190.
+  // Shoves (#147): the codes are race.js's shoveKeys. On the pad one button, the right stick, shoves
+  // toward the side the left stick leans until #190 refines it.
   ['shoveLeft', 'Shove left', ['Comma'], null],
-  ['shoveRight', 'Shove right', ['Period'], null],
+  ['shoveRight', 'Shove right · pad: toward the stick', ['Period'], 11],
   ['pause', 'Pause', ['KeyP'], 9],
   ['replay', 'Instant replay', ['KeyI'], 8],
   ['look', 'Look back', ['KeyB'], 10],

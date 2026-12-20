@@ -2,6 +2,7 @@ import { Heat, human, laneSpan, parTimes, pursuitDelays } from '../heat.js'
 import { lineup, cast as castList } from './personas.js'
 import { difficultyCast, directed, director } from './director.js'
 import { SUBSTEP, exitHold } from '../race.js'
+import { parFor } from '../relate/lines.js'
 
 // A Quick Run heat against AI rivals (#53): the rider count from the URL, the field and its
 // lanes, and the fast-forward after the player finishes. No DOM, three or audio. Place, gaps
@@ -21,6 +22,14 @@ const OFFSETS = [-7.5, -5, -2.5, 2.5, 5, 7.5, -laneSpan]
 export function rivalCount(search) {
   const n = Number.parseInt(new URLSearchParams(search).get('rivals') ?? '', 10)
   return Number.isFinite(n) ? Math.max(0, Math.min(MAX_RIVALS, n)) : 0
+}
+
+// The rules a run races (ADR 0036): a heat with at least one rival races rules 2, and ?rules=1
+// races it under rules 1 instead. A run alone, a Time Challenge included, stays on rules 1 so its
+// bests stay comparable (#130).
+export function rulesFor(search, rivals) {
+  if (!rivals) return '1'
+  return new URLSearchParams(search).get('rules') === '1' ? '1' : '2'
 }
 
 export function heatSeed(crypto = globalThis.crypto) {
@@ -50,8 +59,8 @@ export const heatRules = { penalties: true }
 
 // The player and n riders from the cast. The player's race is heat.player.race. policy is
 // rival or v2 from src/rivals/policy.js, driving each rival on the course's baked lines; without
-// one the rivals hold still. rules: the rules version (ADR 0036); the game races rules 1 until
-// Race 1 ships. Pacing (#153), for policy v2: difficulty ('easy', 'normal' or 'hard') picks the
+// one the rivals hold still. rules: the rules version (ADR 0036); the game passes rulesFor's, rules 2
+// for a field with rivals. Pacing (#153), for policy v2: difficulty ('easy', 'normal' or 'hard') picks the
 // riders from the cast and their mistake rates, and runs the heat director; pacing 'pursuit'
 // starts the field in a pursuit from the course's par times (#144), with the player at field par.
 // heat: a format's Heat options from src/formats.js (#193), in place of heatRules; its start, a
@@ -88,7 +97,7 @@ export function startHeat(
   const start =
     given ??
     (pacing === 'pursuit' && lines?.par
-      ? { type: 'pursuit', delays: pursuitDelays(parTimes(lines.par, entries)) }
+      ? { type: 'pursuit', delays: pursuitDelays(parTimes(parFor(lines, rules), entries)) }
       : { type: 'mass' })
   return new Heat(course, difficulty ? directed(entries, director({ player: PLAYER })) : entries, {
     seed,

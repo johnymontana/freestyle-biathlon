@@ -1,0 +1,191 @@
+// The page's side of the career store (#70, ADR 0047). main.js imports this module behind
+// __RELATE__, so neither it nor the worker reaches Glacier-Rush.html. Every call resolves, to rows
+// or to null: the career never blocks or breaks play.
+
+// Settings lines, in the tone of the tour notice.
+export const LINES = Object.freeze({
+  durable: 'Career saved on this device.',
+  memory: 'Career saved in this browser.',
+  unsaved: 'Career lasts until this tab closes.',
+  none: 'Career unavailable.',
+  locked: 'Another tab holds the career.',
+})
+
+// `saved` is false while the in-memory career is not being saved to IndexedDB.
+export function careerLine({ status, reason, saved = true }) {
+  if (status === 'none' && reason === 'locked') return LINES.locked
+  if (status === 'memory' && !saved) return LINES.unsaved
+  return LINES[status]
+}
+
+// Longest waits for the worker. Opening includes fetching and starting Relate (1.4 s to start on
+// one phone); a write's fn gets as long as a call.
+const OPEN_MS = 60_000
+const CALL_MS = 10_000
+
+const spawnWorker = () => new Worker(new URL('./career-worker.js', import.meta.url), { type: 'module' })
+
+// Resolves to { status, reason, readOnly, saved, call(name, params), transaction(fn), stats(),
+// close() }. status is 'durable', 'memory' or 'none'. `spawn` returns a Worker or anything with
+// postMessage, onmessage, onerror and terminate; tests pass their own. `onChange` hears the career
+// whenever its status or saved flag changes after it opened.
+export async function openCareer({
+  spawn = spawnWorker,
+  openMs = OPEN_MS,
+  callMs = CALL_MS,
+  onChange = () => {},
+} = {}) {
+  let worker
+  try {
+    worker = spawn()
+  } catch (error) {
+    console.warn('Career worker unavailable', error)
+    return closed('worker')
+  }
+  let next = 0
+  let ready = false
+  const pending = new Map()
+  const ok = (reply) => !!reply && reply.error === undefined
+  const changed = () => {
+    if (!ready) return
+    try {
+      onChange(career)
+    } catch (error) {
+      console.warn('Career listener failed', error)
+    }
+  }
+  const career = {
+    status: 'none',
+    reason: null,
+    readOnly: false,
+    saved: true,
+    // Reads only: a write named here is refused, since it belongs to no transaction.
+    async call(name, params) {
+      const reply = await send({ name, params })
+      return reply?.rows ?? null
+    },
+    // Runs fn({ call }) between begin and commit. tx.call rejects on any error, so fn stops; the
+    // transaction then rolls back and resolves to null, as it does when fn takes longer than a
+    // call may. Resolves to fn's result after the commit.
+    async transaction(fn) {
+      const begun = await send({ op: 'begin' })
+      if (!ok(begun)) return null
+      const tx = begun.result
+      const call = async (name, params) => {
+        const reply = await send({ name, params, tx })
+        if (!ok(reply)) throw new Error(reply?.error ?? 'Career call failed')
+        return reply.rows
+      }
+      let result
+      let timer
+      try {
+        result = await Promise.race([
+          fn({ call }),
+          new Promise(
+            (_, reject) =>
+              (timer = setTimeout(() => reject(new Error('Career write took too long')), callMs)),
+          ),
+        ])
+      } catch (error) {
+        console.warn('Career write rolled back', error)
+        await send({ op: 'rollback', tx })
+        return null
+      } finally {
+        clearTimeout(timer)
+      }
+      const committed = await send({ op: 'commit', tx })
+      if (!ok(committed)) return null
+      if (career.saved !== (committed.result?.saved !== false)) {
+        career.saved = !career.saved
+        changed()
+      }
+      return result
+    },
+    async stats() {
+      return (await send({ op: 'stats' }))?.result ?? null
+    },
+    close: () => die('closed'),
+  }
+
+  function die(reason) {
+    if (!worker) return
+    try {
+      worker.terminate?.()
+    } catch {
+      /* Already gone. */
+    }
+    worker = null
+    const was = career.status
+    career.status = 'none'
+    career.reason ??= reason
+    for (const resolve of pending.values()) resolve(null)
+    pending.clear()
+    if (was !== 'none') changed()
+  }
+
+  // Resolves to the worker's reply, or null when the worker is gone, refuses the message or stays
+  // silent too long.
+  function send(message, ms = callMs) {
+    if (!worker) return Promise.resolve(null)
+    const id = ++next
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        // A worker that stops answering is treated as gone.
+        pending.delete(id)
+        resolve(null)
+        die('timeout')
+      }, ms)
+      pending.set(id, (reply) => {
+        clearTimeout(timer)
+        resolve(reply)
+      })
+      try {
+        worker.postMessage({ id, ...message })
+      } catch (error) {
+        // A parameter that cannot be cloned fails this call only.
+        console.warn('Career message refused', error)
+        clearTimeout(timer)
+        pending.delete(id)
+        resolve(null)
+      }
+    })
+  }
+
+  worker.onmessage = ({ data }) => {
+    const resolve = pending.get(data?.id)
+    if (!resolve) return
+    pending.delete(data.id)
+    resolve(data)
+    if (data.dead) die('failed')
+  }
+  worker.onerror = (event) => {
+    event?.preventDefault?.()
+    console.warn('Career worker failed', event?.message ?? event)
+    die('failed')
+  }
+
+  const opened = (await send({ op: 'open' }, openMs))?.result
+  if (!opened || opened.status === 'none') {
+    career.reason = opened?.reason ?? career.reason ?? 'worker'
+    die(career.reason)
+    return career
+  }
+  career.status = opened.status
+  career.readOnly = !!opened.readOnly
+  career.saved = opened.saved !== false
+  ready = true
+  return career
+}
+
+function closed(reason) {
+  return {
+    status: 'none',
+    reason,
+    readOnly: false,
+    saved: true,
+    call: async () => null,
+    transaction: async () => null,
+    stats: async () => null,
+    close() {},
+  }
+}
