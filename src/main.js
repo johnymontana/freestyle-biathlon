@@ -178,10 +178,10 @@ const sound = new Sound(),
   keys = new Controls()
 let tape, replay, relate
 // The rider minds of a ?relate=1 heat (#59), from src/relate/minds.js, or null.
-let minds = null
+let riderMinds = null
 function freeMinds() {
-  minds?.close()
-  minds = null
+  riderMinds?.close()
+  riderMinds = null
 }
 // The run being skied: solo, or a Quick Run heat when ?rivals=N asks for AI riders. race is
 // run.race.
@@ -987,21 +987,24 @@ const relateWorlds = __RELATE__ ? relateWorld(() => import('./relate/pack.js')) 
 const openFieldMinds =
   __RELATE__ && relateEnabled
     ? async (heat, lines, signal) => {
-        const [engine, { openMinds }, { rateFor }] = await Promise.all([
+        const field = await Promise.all([
           loadRelate(),
           import('./relate/minds.js'),
           import('./relate/scheduler.js'),
         ])
-        const field = await openMinds(engine, heat, {
-          lines,
-          world: () => relateWorlds.current,
-          rate: rateFor(graphics.level),
-        }).catch((error) => {
-          console.warn('Rider minds unavailable', error)
-          return null
-        })
+          .then(([engine, { openMinds }, { rateFor }]) =>
+            openMinds(engine, heat, {
+              lines,
+              world: () => relateWorlds.current,
+              rate: rateFor(graphics.level),
+            }),
+          )
+          .catch((error) => {
+            console.warn('Rider minds unavailable', error)
+            return null
+          })
         if (signal.aborted || run?.heat !== heat) return field?.close()
-        minds = field
+        riderMinds = field
       }
     : null
 
@@ -1963,7 +1966,7 @@ function tick(ts) {
     const minds = phases?.ms.minds
     phases?.begin()
     // At most one rider mind starts a turn a frame; its intent takes effect a few ticks on (#59).
-    minds?.frame()
+    riderMinds?.frame()
     const n = Math.ceil(dt / SUBSTEP)
     for (let i = 0; i < n && race.phase !== 'done'; i++) {
       run.update(dt / n, keys, padTurn || touch.turn)

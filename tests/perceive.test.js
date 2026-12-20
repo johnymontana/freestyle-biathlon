@@ -96,10 +96,11 @@ test('a rider witnesses events in its view since its last turn, not a shove 200 
   assert.ok(got.seen.every((e) => WITNESSED.includes(e.kind)))
   // The next turn sees only what is new.
   assert.equal(got.next, heat.events.length)
-  log('knockdown', 1020, { actor: 'x', victim: 'w' })
+  // A knockdown is logged on the rider knocked down; the other rider is the one who shoved.
+  log('knockdown', 1020, { rider: 'w', actor: 'x', victim: 'w' })
   assert.deepEqual(
-    perceive(me, heat, { since: got.next }).seen.map((e) => e.kind),
-    ['knockdown'],
+    perceive(me, heat, { since: got.next }).seen.map((e) => [e.kind, e.rider, e.other]),
+    [['knockdown', 'w', 'x']],
   )
 })
 

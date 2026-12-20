@@ -4,8 +4,10 @@ import { towShare } from '../speed.js'
 // JavaScript over the heat, with no Relate and no randomness, so a fixture heat gives the same
 // perceived set every time. src/relate/minds.js writes the result into the rider's mind.
 //
-// A mind acts on a view up to one round of turns old: one rider thinks per frame, so with six
-// riders a view is at most six frames, about 100 ms, old when the rider next thinks.
+// A mind acts on a view up to one turn old: each rider thinks at most five times a second (two
+// under Battery saver, src/relate/scheduler.js), so a view is up to 0.2 s old when the rider next
+// thinks, plus the six ticks before its intent takes effect, and longer when frames are slow.
+// One rider thinks a frame, so seven riders at five turns a second need 35 frames a second.
 
 // What a rider sees: VIEW.ahead metres down the course and VIEW.behind metres back, on its own
 // snow; the NEAR riders, nearest first; and the newest VIEW.seen witnessed events.
@@ -16,7 +18,8 @@ export const WITNESSED = Object.freeze(['shove', 'knockdown', 'fall', 'overtake'
 
 // Index on the line key, so riders on different fork lines never see each other, as viewOf does.
 const lineKey = (race) => (race.line ? race.line.i : -1)
-const round = (v, digits = 3) => (v == null ? null : Math.round(v * 10 ** digits) / 10 ** digits)
+// To the millimetre or millisecond.
+const round = (v) => (v == null ? null : Math.round(v * 1000) / 1000)
 
 // -> { situation, near, seen, next }. `since` is the first event seq not yet perceived, from the
 // last turn's `next`. `behind` widens the view behind, as the look-back tactic does.
@@ -71,8 +74,9 @@ export function perceive(rider, heat, { since = 0, behind = VIEW.behind } = {}) 
       seq: e.seq,
       kind: e.kind,
       rider: e.rider,
-      // The other rider: who was passed, or who was shoved or knocked down.
-      other: e.passed ?? e.victim ?? e.other ?? null,
+      // The other rider: who was passed, who was shoved, or who shoved the rider that fell. A shove
+      // is logged on the shover and a knockdown on the rider knocked down.
+      other: e.passed ?? (e.victim && e.victim !== e.rider ? e.victim : e.actor) ?? e.other ?? null,
       d: round(e.d),
       t: round(e.t),
     })

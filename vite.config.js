@@ -16,7 +16,10 @@ const relateModule = (id) => /\/(?:src|scripts)\/relate\/|@relate\/|\/assets\/pa
 const relateDir = (lazy, file) => 'assets/' + (lazy ? 'relate/' : '') + file
 const entryFileNames = ({ facadeModuleId }) =>
   relateDir(relateModule(facadeModuleId ?? ''), '[name]-[hash].js')
-const chunkFileNames = ({ moduleIds }) => relateDir(moduleIds.every(relateModule), '[name]-[hash].js')
+// A chunk loaded through a Relate module, such as the rider minds (#59), is Relate's even when it
+// bundles a module from elsewhere that only it uses.
+const chunkFileNames = ({ facadeModuleId, moduleIds }) =>
+  relateDir(relateModule(facadeModuleId ?? '') || moduleIds.every(relateModule), '[name]-[hash].js')
 const assetFileNames = ({ names }) =>
   relateDir(
     names.some((name) => name.startsWith('relate_bg') || name.endsWith('.rl.gz')),

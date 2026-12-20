@@ -114,8 +114,9 @@ test('with an engine that never answers, minded riders race exactly as policy v2
   const plain = v2Heat()
   assert.deepEqual(finishes(heat), finishes(plain))
   assert.deepEqual(heat.events, plain.events)
-  silent.call = engine.call
+  // Closing does not wait on the turns that never answered.
   await minds.close()
+  silent.call = engine.call
 })
 
 test('a minds heat re-races from its intents with Relate absent and gives the same standings', async () => {

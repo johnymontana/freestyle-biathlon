@@ -110,9 +110,11 @@ export function createEngine({ RelateDb, isWasmTrap, timeoutMs = raceTimeoutMs }
       return frame
     },
     elapsed: () => total,
+    // -> a function that removes the listener.
     onFailure(listener) {
       if (failed) listener()
       else listeners.add(listener)
+      return () => listeners.delete(listener)
     },
   }
 }

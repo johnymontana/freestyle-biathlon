@@ -13,7 +13,9 @@ import { ReplayTape } from '../src/replay.js'
 import { readTape, writeTape } from '../src/replay/file.js'
 import { sampleRival } from '../src/replay/rivals.js'
 import { read } from './count.js'
-import { engine, entries, finishes, lattice, lines, mindHeat, world } from './minds.js'
+import { course, engine, entries, finishes, lattice, lines, mindHeat, world } from './minds.js'
+import { Heat } from '../src/heat.js'
+import { tapedMinds } from '../src/relate/minds.js'
 
 const { createMind, freeMind, observe, profileOf } = await import('../src/relate/mind.js')
 
@@ -118,7 +120,7 @@ test('a rider that crashes on ice it knew nothing of holds a crashed belief afte
         const r = h.riders[i]
         const race = r.race
         const { mind } = f.minds()[i]
-        if (spot === null && race.phase === 'ski' && !race.line && !race.down && race.d > 300) {
+        if (spot === null && race.phase === 'ski' && !race.line && !race.down && !race.air && race.d > 300) {
           const st = Math.round(race.d / STEP)
           const cell = lattice.cells.find(
             (c) => c.station === st && c.lane === laneAt(race.lateral) && c.line === -1,
@@ -161,13 +163,19 @@ test('with an engine that fails mid-heat, every rider still finishes on policy v
       }
       return engine.call(handle, statement, params)
     },
-    onFailure: (l) => listeners.push(l),
+    onFailure: (l) => (listeners.push(l), () => {}),
   }
   const { heat, field } = await mindHeat({ engine: failing })
   assert.ok(failed && field.failed)
   assert.ok(heat.done)
   assert.equal(heat.riders.filter((r) => r.finishedAt === null).length, 0)
   listeners = []
+  // The intents dropped at the failure are logged, so a re-race from the log is the same heat.
+  const again = new Heat(course, entries(), { seed: 4, rules: '2' })
+  tapedMinds(again, heat.intents)
+  while (!again.done) again.update(1 / 60, new Set(), 0)
+  assert.deepEqual(finishes(again), finishes(heat))
+  assert.deepEqual(again.events, heat.events)
 })
 
 test('a minds heat replays from its tape with the engine’s call throwing', async () => {

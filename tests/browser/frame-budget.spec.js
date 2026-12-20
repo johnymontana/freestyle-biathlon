@@ -16,7 +16,8 @@ const vite = fileURLToPath(new URL('../../node_modules/vite/bin/vite.js', import
 const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 const STORAGE = 'glacier.controls.v1'
 const THROTTLE = Number(process.env.THROTTLE ?? 4)
-const RACE_SECONDS = 60
+// RACE_SECONDS shortens the run for a local smoke test; the budget is for 60 s.
+const RACE_SECONDS = Number(process.env.RACE_SECONDS ?? 60)
 const MEDIAN_MS = 4
 const P95_MS = 8
 const WAIT = 1_800_000
@@ -46,7 +47,11 @@ after(async () => {
 })
 
 const percentile = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]
-const seconds = (text) => text.split(':').reduce((t, part) => t * 60 + Number(part), 0)
+const seconds = (text) =>
+  text
+    .trim()
+    .split(':')
+    .reduce((t, part) => t * 60 + Number(part), 0)
 
 test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { timeout: WAIT }, async () => {
   const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
@@ -63,13 +68,19 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
     const cdp = await context.newCDPSession(page)
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE })
     await page.locator('#start').click()
-    await page.waitForFunction(() => document.getElementById('count').textContent === '', null, {
-      timeout: WAIT,
-    })
+    // Tuck from the start; the race clock moving is the Go.
     await page.keyboard.down('ArrowUp')
     await page.waitForFunction(
+      () => document.getElementById('timer').textContent.trim() !== '00:00.00',
+      null,
+      {
+        timeout: WAIT,
+        polling: 1000,
+      },
+    )
+    await page.waitForFunction(
       ([s]) => {
-        const text = document.getElementById('timer').textContent
+        const text = document.getElementById('timer').textContent.trim()
         const t = text.split(':').reduce((sum, part) => sum * 60 + Number(part), 0)
         return t >= s || !document.getElementById('watchReplay').hidden
       },
