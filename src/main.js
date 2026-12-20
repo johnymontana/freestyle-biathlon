@@ -1116,7 +1116,7 @@ async function startSki(course, signal) {
   relateWorlds?.open(course, signal).then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
   await world.load(race)
   signal.throwIfAborted()
-  world.setRivals(run.rivals, run.heat && livePlaces(run.heat))
+  world.setRivals(run.rivals, run.heat?.player, run.heat && livePlaces(run.heat))
   hudField?.dispose()
   hudField = fieldHud($('hud'), run)
   world.raceCamera = new RaceCamera(
