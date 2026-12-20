@@ -1,7 +1,7 @@
 import { Heat, human, laneSpan, parTimes, pursuitDelays } from '../heat.js'
 import { lineup, cast as castList } from './personas.js'
 import { difficultyCast, directed, director } from './director.js'
-import { SUBSTEP, exitHold } from '../race.js'
+import { SUBSTEP, exitHold, rulesetOf } from '../race.js'
 import { parFor } from '../relate/lines.js'
 
 // A Quick Run heat against AI rivals (#53): the rider count from the URL, the field and its
@@ -26,11 +26,17 @@ export function rivalCount(search) {
 
 // The rules a run races (ADR 0036): a heat with at least one rival races rules 2, and ?rules=1
 // races it under rules 1 instead. A run alone, a Time Challenge included, stays on rules 1 so its
-// bests stay comparable (#130).
+// bests stay comparable (#130). ?range=2 tries the graded range (ADR 0050) until #329 switches it
+// on: version 1b alone or under ?rules=1, version 3 in any other heat.
 export function rulesFor(search, rivals) {
-  if (!rivals) return '1'
-  return new URLSearchParams(search).get('rules') === '1' ? '1' : '2'
+  const query = new URLSearchParams(search)
+  const graded = query.get('range') === '2'
+  if (!rivals || query.get('rules') === '1') return graded ? '1b' : '1'
+  return graded ? '3' : '2'
 }
+
+// The rules of a run alone in place of a heat that raced rules: 1, or 1b with the graded range.
+export const soloRules = (rules) => (rulesetOf(rules).range === 2 ? '1b' : '1')
 
 export function heatSeed(crypto = globalThis.crypto) {
   return crypto.getRandomValues(new Uint32Array(1))[0]
