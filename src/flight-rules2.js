@@ -1,5 +1,5 @@
 import { SLOW, THIN } from './autopilot.js'
-import { density } from './flight-air.js'
+import { density, hash } from './flight-air.js'
 import { legGrade } from './flight-grades.js'
 import { ORDINARY, FAST, THRUST, BOOST, TILT } from './flight-motion.js'
 import {
@@ -15,6 +15,7 @@ import {
 import { clamp, mix } from './terrain.js'
 
 export { createAir } from './flight-air.js'
+export { createPlumes } from './flight-plumes.js'
 
 // Flight rules 2 (ADR 0049): power, weight and the air for Flight, and the matching autopilot
 // behaviour. The game imports this module only for a tour flown with ?flight=2, so rules 1
@@ -29,6 +30,17 @@ const LIFT = 8
 const REST = 8
 const LEAN_FADE = 3
 const STILL = { wx: 0, wy: 0, wz: 0, speed: 0, from: 0, gustiness: 0, turbulence: 0 }
+const DEG = Math.PI / 180
+const TAU = 2 * Math.PI
+// Turbulence (#343): up to 3° of attitude and 2 m/s of vertical air per unit, the attitude
+// never past 4°. Seconds to look ahead for a downdraft.
+const BUMP_TILT = 3 * DEG,
+  BUMP_MAX = 4 * DEG,
+  BUMP_CLIMB = 2,
+  AHEAD = 8
+// Two sines each, so the bumps are band-limited and repeatable.
+const wave = (t, a, b, phase) =>
+  0.6 * Math.sin((TAU * t) / a + phase) + 0.4 * Math.sin((TAU * t) / b + 2 * phase)
 
 // The autopilot (#341): airspeed kept while climbing on a thin margin, and the slow-flight
 // hand-back where the hover has under 3% power to spare.
@@ -45,19 +57,27 @@ export const rules2 = Object.freeze({
   // Once per Flight.
   init(flight) {
     flight.clock = flight.leanPitch = flight.leanBank = 0
+    flight.bump = { pitch: 0, bank: 0 }
   },
   // On every restore, so a recovery starts with a fresh transient and no stale air.
   reset(flight) {
     flight.topping = flight.rest = flight.required = flight.margin = flight.airspeed = flight.updraft = 0
+    flight.gust = flight.ahead = flight.bumpPitch = flight.bumpBank = 0
+    flight.bump.pitch = flight.bump.bank = 0
     flight.spent = false
     flight.wind = null
   },
 
   // The hover hold's drawn cabin lean (#342), fading out over the last LEAN_FADE metres so the
   // model and the instruments agree at skid contact.
+  // With reduced motion the drawn turbulence shake is halved; the physics keeps it (#343).
   lean(flight) {
     const k = clamp(flight.height / LEAN_FADE, 0, 1)
-    return { pitch: flight.leanPitch * k, bank: flight.leanBank * k }
+    const calm = flight.reduceMotion ? 0.5 : 0
+    return {
+      pitch: flight.leanPitch * k - calm * flight.bumpPitch,
+      bank: flight.leanBank * k - calm * flight.bumpBank,
+    }
   },
 
   // The group aboard follows the objective's drop.
@@ -77,7 +97,9 @@ export const rules2 = Object.freeze({
     flight.airspeed = Math.hypot(flight.vx - flight.wind.wx, flight.vz - flight.wind.wz)
     const height = flight.height
     // Vertical air cannot flow into the ground.
-    flight.updraft = flight.wind.wy * clamp(height / 10, 0, 1)
+    const floor = clamp(height / 10, 0, 1)
+    flight.updraft = flight.wind.wy * floor
+    shake(flight, dt, floor)
     let soft = 1
     if (height < groundEffectHeight) {
       const speed = flight.speed
@@ -125,7 +147,7 @@ export const rules2 = Object.freeze({
     moved.vz = wz + (vz - wz) * scale
     // Vertical air carries the aircraft. The power margin caps the climb through it and sinks
     // the aircraft when negative. Cruise is transit.
-    const wy = flight.updraft
+    const wy = flight.updraft + flight.gust
     const climb = flight.vy - wy
     let next = clamp(climb * Math.exp(-0.09 * (1 - Math.abs(lift)) * dt) + lift * LIFT * dt, -30, 40)
     if (!flight.cruising) {
@@ -134,6 +156,20 @@ export const rules2 = Object.freeze({
     }
     moved.vy = next + wy
     return moved
+  },
+
+  // The sink the terrain look-ahead projects: the climb through the air plus the worse of the
+  // vertical air here and AHEAD seconds along the track (#343).
+  sink(flight) {
+    const wy = flight.updraft + flight.gust
+    return flight.vy - wy + Math.min(wy, flight.ahead)
+  },
+
+  // Plain numbers for the scenery (#343): the leg wind aloft for the cloud shadows, and the
+  // wind here for the trees.
+  weather(flight) {
+    const drift = flight.air?.drift(flight.objective) ?? { x: 0, z: 0 }
+    return { x: drift.x, z: drift.z, speed: flight.wind?.speed ?? 0 }
   },
 
   // The drag at level attitude, toward the air's motion. Autopilots fly against it.
@@ -208,4 +244,34 @@ function hold(flight, pitch, bank, s, c, response) {
   flight.leanPitch = mix(flight.leanPitch, -(ax * s - az * c) * TILT, response)
   flight.leanBank = mix(flight.leanBank, (ax * c + az * s) * TILT, response)
   return [wx * (1 - held), wz * (1 - held)]
+}
+
+// Turbulence (#343) as band-limited bumps on the attitude and the vertical air, with phases
+// from the leg's objective. None on Assisted above 100 m. Also samples the vertical air
+// AHEAD seconds along the track for the terrain warning.
+function shake(flight, dt, floor) {
+  const { wind, height } = flight
+  let level = wind.turbulence
+  if (flight.handling === 'assisted' && height > 100) level = 0
+  if (flight.phase?.id !== flight.objective)
+    flight.phase = { id: flight.objective, value: (hash(flight.objective ?? '') / 2 ** 32) * TAU }
+  const t = flight.clock,
+    p = flight.phase.value
+  const tilt = Math.min(BUMP_MAX, level * BUMP_TILT)
+  flight.bump.pitch = tilt * wave(t, 2.3, 0.9, p)
+  flight.bump.bank = tilt * wave(t, 2.9, 1.1, p + 2)
+  flight.gust = level * BUMP_CLIMB * wave(t, 3.7, 1.3, p + 4) * floor
+  // The part of the attitude the bumps make, through the same lag as the stick's.
+  const response = 1 - Math.exp(-dt / 0.35)
+  flight.bumpPitch = mix(flight.bumpPitch, flight.bump.pitch, response)
+  flight.bumpBank = mix(flight.bumpBank, flight.bump.bank, response)
+  const ahead = flight.air?.sample(
+    flight.x + flight.vx * AHEAD,
+    flight.y,
+    flight.z + flight.vz * AHEAD,
+    t,
+    flight.objective,
+    flight.cruising,
+  )
+  flight.ahead = ahead ? ahead.wy : 0
 }

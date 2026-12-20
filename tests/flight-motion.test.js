@@ -2,10 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parkView } from './park.js'
 import { cyclic } from '../src/autopilot.js'
-import { density } from '../src/flight-air.js'
+import { createAir, density } from '../src/flight-air.js'
+import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
-import { rules2 as model } from '../src/flight-rules2.js'
+import { createPlumes, rules2 as model } from '../src/flight-rules2.js'
+import { Scene } from 'three'
 import { W, H } from '../src/terrain.js'
+import { landingLimits } from '../src/touchdown.js'
+import { siteById } from '../src/flight-sites.js'
+import { gradeFor } from '../src/flight-grades.js'
+import { grid } from './grid.js'
 
 const neutral = { pitch: 0, bank: 0, yaw: 0, lift: 0 }
 const forward = { ...neutral, pitch: 1 }
@@ -432,4 +438,132 @@ test('under flight rules 2 the Assisted hold lasts to skid contact and the drawn
 
 test('air density stays positive above the tropopause', () => {
   for (const y of [11000, 30000, 1e6]) assert.ok(density(y) > 0.29 && Number.isFinite(density(y)))
+})
+
+// Flight rules 2 (#343): mountain air. A north–south ridge 600 m high on a 10 km square far
+// from every site, as in tests/flight-air.test.js; the Many Glacier leg wind blows about
+// 10 m/s from 250°.
+function ridgeGround() {
+  const tile = { x: 0, z: 0, w: 250, h: 250, step: 40 }
+  tile.land = new Uint8Array(tile.w * tile.h)
+  tile.heights = new Float64Array(tile.w * tile.h)
+  for (let j = 0; j < tile.h; j++)
+    for (let i = 0; i < tile.w; i++)
+      tile.heights[j * tile.w + i] = Math.max(0, 600 - Math.abs((i + 0.5) * 40 - 5000) * 0.6)
+  return flightGround([tile])
+}
+const ridge = ridgeGround()
+function crossRidge(clearance, hz = 60, handling = 'standard') {
+  const air = createAir(ridge, { handling })
+  const flight = new Flight(
+    ridge,
+    { x: 3800, y: 600 + clearance, z: 5000, heading: Math.PI / 2, vx: 30, rotor: 1 },
+    { model, handling, air },
+  )
+  flight.objective = 'many-glacier'
+  const trace = { start: flight.y, crest: null, low: Infinity, tilt: 0, wind: 0 }
+  // The cyclic holds 30 m/s east; the lift stays centred.
+  while (flight.x < 6800) {
+    const { pitch, bank } = cyclic(flight, (30 - flight.vx) / 1.5, -flight.vz / 1.5)
+    flight.update(1 / hz, { pitch, bank, yaw: 0, lift: 0 })
+    trace.tilt = Math.max(trace.tilt, Math.abs(flight.bump.pitch), Math.abs(flight.bump.bank))
+    trace.wind = Math.max(trace.wind, flight.wind.speed)
+    if (trace.crest === null && flight.x >= 5000) trace.crest = flight.y
+    if (trace.crest !== null) trace.low = Math.min(trace.low, flight.y)
+  }
+  return { ...trace, flight }
+}
+
+test('under flight rules 2 a ridge lifts the aircraft before its crest and its lee sinks it', () => {
+  const low = crossRidge(80)
+  assert.ok(low.wind > 8 && low.wind < 12, `${low.wind} m/s`)
+  assert.ok(low.crest > low.start + 5, `${low.crest - low.start} m of lift`)
+  const loss = low.crest - low.low
+  assert.ok(loss >= 15 && loss <= 60, `${loss} m lost in the lee`)
+  const high = crossRidge(300)
+  assert.ok(high.crest - high.low < 15, `${high.crest - high.low} m lost with 300 m clearance`)
+  // Turbulence in the lee bumps the attitude by no more than 4°.
+  assert.ok(low.tilt > 0.5 * DEG && low.tilt <= 4 * DEG, `${low.tilt / DEG}°`)
+  // The same crossing at 30, 60 and 120 Hz.
+  for (const hz of [30, 120]) {
+    const other = crossRidge(80, hz).flight
+    assert.ok(Math.abs(other.y - low.flight.y) < 1 && Math.abs(other.z - low.flight.z) < 1, `${hz} Hz`)
+  }
+})
+
+test('under flight rules 2 turbulence spares Assisted above 100 m and cruise, and the look-ahead sees the lee', () => {
+  const assisted = crossRidge(300, 60, 'assisted')
+  assert.equal(assisted.tilt, 0)
+  // A downdraft ahead counts in the projected sink before the aircraft meets it.
+  const air = createAir(ridge)
+  const flight = new Flight(
+    ridge,
+    { x: 4900, y: 700, z: 5000, heading: Math.PI / 2, vx: 30, rotor: 1 },
+    {
+      model,
+      air,
+    },
+  )
+  flight.objective = 'many-glacier'
+  advance(flight, 0.5, neutral)
+  assert.ok(flight.ahead < -1 && flight.updraft > 0, `${flight.ahead} ahead`)
+  assert.ok(model.sink(flight) < flight.vy - flight.updraft - 1)
+  flight.cruising = true
+  advance(flight, 0.5, neutral)
+  assert.ok([flight.gust, flight.bump.pitch, flight.bump.bank].every((v) => v === 0))
+})
+
+test('under flight rules 2 a stabilised hover at the pads of grades 1–9 stays within the landing tilt', () => {
+  const ground = flightGround(grid)
+  const air = createAir(ground)
+  for (const site of ground.sites.filter((s) => s.role === 'drop' && gradeFor(s.id).grade <= 9)) {
+    const flight = new Flight(
+      ground,
+      { x: site.x, y: ground.height(site.x, site.z) + 8, z: site.z, rotor: 1 },
+      {
+        model,
+        air,
+      },
+    )
+    flight.objective = site.courses[0]
+    let worst = 0
+    for (let i = 0; i < 6 * 60; i++) {
+      flight.update(1 / 60, { ...neutral, lift: -flight.vy / 2 })
+      if (i > 120) worst = Math.max(worst, Math.abs(flight.pitch), Math.abs(flight.bank))
+    }
+    assert.ok(worst <= landingLimits.tilt, `${site.id}: ${worst / DEG}°`)
+  }
+})
+
+test('under flight rules 2 reduced motion halves the drawn shake but not the physics', () => {
+  const flight = crossRidge(80).flight
+  const shaken = flight.lean
+  flight.reduceMotion = true
+  const calm = flight.lean
+  near(calm.pitch, shaken.pitch - flight.bumpPitch / 2, 1e-12)
+  near(calm.bank, shaken.bank - flight.bumpBank / 2, 1e-12)
+  assert.ok(flight.bumpPitch !== 0)
+})
+
+test('under flight rules 2 spindrift plumes mark the crest downwind, at most 64 in one draw', () => {
+  const scene = new Scene()
+  const air = createAir(ridge)
+  const plumes = createPlumes(scene, ridge, air)
+  const flight = { x: 4000, z: 5000, clock: 3, objective: 'many-glacier' }
+  plumes.update(flight, 1)
+  const { geometry } = plumes.mesh
+  const spot = geometry.getAttribute('spot'),
+    flow = geometry.getAttribute('flow')
+  assert.ok(geometry.instanceCount > 10 && geometry.instanceCount <= 64, `${geometry.instanceCount}`)
+  for (let i = 0; i < geometry.instanceCount; i++) {
+    assert.ok(Math.abs(spot.getX(i) - 5000) <= 60 && spot.getW(i) > 0 && spot.getW(i) <= 1)
+    assert.ok(flow.getX(i) > 0)
+  }
+  // Calm air shows none.
+  const calm = createPlumes(scene, ridge, { sample: () => ({ wx: 0, wz: 0, speed: 0 }) })
+  calm.update(flight, 1)
+  assert.equal(calm.mesh.geometry.instanceCount, 0)
+  plumes.dispose()
+  calm.dispose()
+  assert.equal(scene.children.length, 0)
 })

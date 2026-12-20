@@ -148,8 +148,15 @@ export class Flight {
     const oldPitch = this.pitch,
       oldBank = this.bank,
       oldYawRate = this.yawRate
-    this.pitch = mix(oldPitch, -pitch * TILT, response)
-    this.bank = mix(oldBank, bank * TILT, response)
+    // Rules 2 turbulence bumps the attitude the stick asks for (#343).
+    let up = -pitch * TILT,
+      side = bank * TILT
+    if (this.model) {
+      up += this.bump.pitch
+      side += this.bump.bank
+    }
+    this.pitch = mix(oldPitch, up, response)
+    this.bank = mix(oldBank, side, response)
     this.yawRate = mix(oldYawRate, yaw * 55 * DEG, 1 - Math.exp(-dt / 0.2))
     const turn = ((this.yawRate + oldYawRate) * dt) / 2
     const s = Math.sin(this.heading + turn / 2),
@@ -243,6 +250,8 @@ export class Flight {
     // Test both drift and a sustained steering input. Do not count on the
     // pilot continuing a climb. Repeat as the track bends, even in slowdown.
     if (speed > 2 || entering || this.cruising) {
+      // Rules 2 also projects the downdraft ahead (#343).
+      const sink = this.model ? this.model.sink(this) : this.vy
       const floor = gap >= 160 ? 160 : gap - 5
       const distance = blocked ? room : look
       for (let d = 20; d <= distance + 20; d += 20) {
@@ -250,7 +259,7 @@ export class Flight {
         const bend = 0.5 * THRUST * steering * t ** 2
         const x = this.x + fx * d,
           z = this.z + fz * d
-        const y = this.y + Math.min(0, this.vy) * t
+        const y = this.y + Math.min(0, sink) * t
         const low = (side) =>
           ground.clearance(clamp(x - fz * side, 0, W), y, clamp(z + fx * side, 0, H)) < floor
         if (low(0) || low(40) || low(-40) || (Math.abs(bend) > 10 && low(bend))) {
