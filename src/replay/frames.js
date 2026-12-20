@@ -113,12 +113,15 @@ export function capture(r, prev, t) {
       rot: r.air.rot.slice(),
     },
     impact: r.impact && { ...r.impact, id: prev?.impact?.id ?? t },
-    // Pose inputs (#166): the range and exit clocks, a shot's cooldown, a bump felt, a look back,
-    // the time and mood since the finish, and a shove thrown. Rules 1 tapes stay frame for frame
-    // as they were, as with wipeouts, so their replays show the start push but not these.
-    ...(r.ruleset?.falls && {
+    // Pose inputs (#166): the range and exit clocks and a shot's cooldown, which place the
+    // rifle, on every tape while the rider is at a range or leaving it. Rules 2 tapes also carry
+    // a bump felt, a look back, the time and mood since the finish and a shove thrown; rules 1
+    // tapes, as with wipeouts, show none of these.
+    ...((r.ruleset?.falls || r.phase === 'range' || r.phase === 'leaving') && {
       clock: r.clock,
       cooldown: r.cooldown,
+    }),
+    ...(r.ruleset?.falls && {
       jostle: r.jostle && { ...r.jostle },
       glance: r.glance && { ...r.glance },
       after: r.after,
@@ -152,6 +155,8 @@ export function restore(a, b, f, t, course) {
     ...('clock' in a && {
       clock: a.clock - (a.phase === 'range' || a.phase === 'leaving' ? t - a.t : 0),
       cooldown: Math.max(0, a.cooldown - (t - a.t)),
+    }),
+    ...('mood' in a && {
       jostle: later(a.jostle, t - a.t),
       glance: later(a.glance, t - a.t),
       after: a.after + (a.phase === 'done' ? t - a.t : 0),

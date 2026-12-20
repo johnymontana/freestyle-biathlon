@@ -329,7 +329,7 @@ test('flight feathers follow articulated shoulders and wrists through a full win
 })
 
 // Each race pose (#166) at three phases: in, held and out. The rifle poses need a rig with a
-// Rifle bone, so they are checked on the solver with rig.rifle and must leave today's rig alone.
+// Rifle bone; the solver without one keeps the skiing pose at the range.
 const ski = { speed: 0, turn: 0, tuck: 0, air: null, phase: 'ski', elapsed: 30 }
 const racePoses = {
   ...Object.fromEntries(
@@ -377,7 +377,7 @@ function checkLimits(frame, name) {
 
 test('every race pose holds the rig, its limb lengths and joint limits at three phases', async () => {
   const rider = await loadSkier()
-  assert.equal(rider.rig.rifle, false)
+  assert.equal(rider.rig.rifle, true)
   // rider.pose fills one frame in place, so keep copies.
   const pose = rider.pose(ski, 1)
   const still = { hips: pose.hips.clone(), torso: pose.torso.clone() }
@@ -400,6 +400,7 @@ test('every race pose holds the rig, its limb lengths and joint limits at three 
   }
   for (const [name, states] of Object.entries(rifleStates))
     for (const [i, state] of states.entries()) {
+      checkPose(rider, { ...ski, ...state }, 1 + i)
       const frame = motion({ ...ski, ...state }, 1 + i, null, undefined, { rifle: true })
       checkLimits(frame, name)
       // Without a Rifle bone the rig keeps its skiing pose at the range.
@@ -414,6 +415,62 @@ test('every race pose holds the rig, its limb lengths and joint limits at three 
     rifle: true,
   })
   assert.ok(shot.act.recoil > 0.5)
+})
+
+// The rifle's vertices, and the head's, where this frame's pose puts them in the skier's frame.
+function skinned(rider, bone) {
+  const body = rider.sides[0].foot.parent
+  const out = []
+  rider.root.updateMatrixWorld(true)
+  rider.root.traverse((m) => {
+    if (!m.isSkinnedMesh) return
+    const i = m.skeleton.bones.findIndex((b) => b.name === bone)
+    const { skinIndex, skinWeight, position } = m.geometry.attributes
+    const used = new Set(m.geometry.index.array)
+    for (const k of used)
+      if (skinIndex.getX(k) === i && skinWeight.getX(k) > 0.99) {
+        const p = new Vector3().fromBufferAttribute(position, k)
+        out.push(body.worldToLocal(m.localToWorld(m.applyBoneTransform(k, p))))
+      }
+  })
+  return out
+}
+const nearest = (points, p) => Math.min(...points.map((q) => q.distanceTo(p)))
+
+test('at the range the rifle leaves the back for the hands, clears the head and goes back', async () => {
+  const rider = await loadSkier()
+  const bone = rider.root.getObjectByName('Rifle')
+  const carried = { position: bone.position.clone(), quaternion: bone.quaternion.clone() }
+  // Aimed, the grip and the fore-end are in the palms.
+  const aim = rider.pose({ ...ski, phase: 'range', clock: 12, cooldown: 0 }, 1)
+  const rifle = skinned(rider, 'Rifle')
+  for (const hand of aim.limbs) assert.ok(nearest(rifle, hand.palm) < 0.03, 'a palm on the rifle')
+  // On its way off the back and on again it never passes through the head.
+  const states = [
+    ...Array.from({ length: 36 }, (_, j) => ({ phase: 'range', clock: 16 - j / 50, cooldown: 0 })),
+    ...Array.from({ length: 36 }, (_, j) => ({ phase: 'leaving', clock: 0.8 - j / 50 })),
+  ]
+  for (const state of states) {
+    rider.pose({ ...ski, ...state }, 1)
+    const head = skinned(rider, 'Head').filter((_, i) => i % 4 === 0)
+    const clear = Math.min(
+      ...skinned(rider, 'Rifle')
+        .filter((_, i) => i % 3 === 0)
+        .map((p) => nearest(head, p)),
+    )
+    assert.ok(clear > 0.05, JSON.stringify(state) + ' ' + clear)
+  }
+  // Out of the range it rides on the back exactly as worn.
+  rider.pose(ski, 1)
+  assert.ok(bone.position.equals(carried.position) && bone.quaternion.equals(carried.quaternion))
+  // The rifle's pose is one frame's: after any other pose, the same state places it the same.
+  const half = { ...ski, phase: 'range', clock: 15.6, cooldown: 0 }
+  rider.pose(half, 1)
+  const once = bone.matrix.clone().compose(bone.position, bone.quaternion, bone.scale)
+  rider.pose({ ...ski, phase: 'range', clock: 12, cooldown: 0.1 }, 2)
+  rider.pose(half, 1)
+  const again = bone.matrix.clone().compose(bone.position, bone.quaternion, bone.scale)
+  assert.ok(once.equals(again))
 })
 
 test('race poses blend in and out without a jump', () => {
@@ -496,7 +553,7 @@ test('motion allocates under 15.7 KB per call in every race pose', () => {
   assert.ok(bytes > 0 && bytes < 15.7 * 1024, bytes + ' bytes per call')
 })
 
-test('a rules 2 tape restores each pose input as it runs on between frames', () => {
+test('a tape restores each pose input as it runs on between frames', () => {
   const live = {
     ...Object.fromEntries(skierFields.map((k) => [k, 0])),
     ...ski,
@@ -534,8 +591,21 @@ test('a rules 2 tape restores each pose input as it runs on between frames', () 
       }
     }
   }
-  // Rules 1 tapes carry none of these.
-  assert.ok(!('clock' in capture({ ...live, ruleset: { falls: false } }, null, 4)))
+  // Rules 1 tapes carry the range's clocks, which place the rifle, and none of the others.
+  const plain = { ...live, ruleset: { falls: false } }
+  assert.ok(!('clock' in capture({ ...plain, phase: 'ski' }, null, 4)))
+  for (const phase of ['range', 'leaving']) {
+    const frame = { t: 4, ...capture({ ...plain, phase }, null, 4) }
+    for (const k of ['jostle', 'glance', 'shove', 'after', 'mood']) assert.ok(!(k in frame), k)
+    for (const dt of [0, 0.1, 0.35]) {
+      const got = acts(restore(frame, frame, 0, 4 + dt), true)
+      const expected = acts(
+        { ...ski, phase, clock: live.clock - dt, cooldown: Math.max(0, live.cooldown - dt) },
+        true,
+      )
+      for (const k of ['sling', 'aim', 'recoil']) assert.ok(Math.abs(got[k] - expected[k]) < 1e-9, phase + k)
+    }
+  }
 })
 test('every skinned mesh stays inside its bounds through carves, landings and all eight tricks', async () => {
   for (const [level] of each) await bounded(await loadSkier(level))
@@ -564,6 +634,9 @@ async function bounded({ root, pose }) {
   // The race poses (#166): falls roll and lower the body, cheers raise the arms.
   for (const poses of Object.values(racePoses))
     for (const state of poses) states.push([{ ...ski, phase: 'ski', elapsed: 30, ...state }, 1])
+  // The rifle swings up beside the head on its way into the hands.
+  for (let j = 0; j <= 12; j++)
+    states.push([{ ...ski, elapsed: 30, phase: 'range', clock: 16 - j / 20, cooldown: 0 }, 1])
   const vertex = new Vector3()
   const up = new Vector3(0.3, 1, -0.4).normalize()
   for (const [r, t] of states)

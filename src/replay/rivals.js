@@ -107,17 +107,21 @@ const detailColumns = {
 // Rules 2 wipeouts (#148): a fall row per detail row where the rider is down, in detail order,
 // so most rows cost nothing. row is the detail row; cause indexes the track's causes.
 const fallColumns = { row: Int32Array, cause: Int8Array, t: Float32Array, recovery: Float32Array }
+// The range (#166): a range row per detail row where the rider is at a range or leaving one,
+// with the clocks that place its rifle.
+const rangeColumns = { row: Int32Array, clock: Float32Array, cooldown: Float32Array }
+const atRange = (phase) => phase === 'range' || phase === 'leaving'
 
-// The fall row for detail row j, or -1: falls are in detail order.
-function fallAt(falls, j) {
+// The row of a falls or ranges table for detail row j, or -1: both are in detail order.
+function rowAt(table, j) {
   let lo = 0,
-    hi = falls.length
+    hi = table.length
   while (lo < hi) {
     const mid = (lo + hi) >> 1
-    if (falls.get('row', mid) < j) lo = mid + 1
+    if (table.get('row', mid) < j) lo = mid + 1
     else hi = mid
   }
-  return lo < falls.length && falls.get('row', lo) === j ? lo : -1
+  return lo < table.length && table.get('row', lo) === j ? lo : -1
 }
 // A jump or a landing: a flight row per detail row that has either.
 const airFields = ['t', 'duration', 'forward', 'height', 'exitPitch']
@@ -146,6 +150,7 @@ export function rivalTrack(id) {
     detail: new Columns(detailColumns),
     flight: new Columns(flightColumns),
     falls: new Columns(fallColumns),
+    ranges: new Columns(rangeColumns),
     rots: [],
     causes: [],
   }
@@ -185,8 +190,8 @@ export function recordRival(tape, rival, viewer, t, force) {
         if (k >= 0 && k === rots.length - 1 && (g < 0 || flight.get('rot', g) !== k)) rots.pop()
         flight.length--
       }
-      const { falls } = rival.track
-      if (falls.length && falls.get('row', falls.length - 1) === j) falls.length--
+      for (const table of [rival.track.falls, rival.track.ranges])
+        if (table.length && table.get('row', table.length - 1) === j) table.length--
       detail.length--
     }
   } else i = base.add()
@@ -211,6 +216,13 @@ export function recordRival(tape, rival, viewer, t, force) {
     falls.set('cause', fall, cause)
     falls.set('t', fall, r.down.t)
     falls.set('recovery', fall, r.down.recovery)
+  }
+  if (atRange(r.phase)) {
+    const { ranges } = rival.track
+    const k = ranges.add()
+    ranges.set('row', k, j)
+    ranges.set('clock', k, r.clock)
+    ranges.set('cooldown', k, r.cooldown)
   }
   if (r.contact) {
     flags |= SNOW
@@ -247,7 +259,7 @@ export function recordRival(tape, rival, viewer, t, force) {
 // A rival's row i as a capture: what restore() reads. Fields a rival's pose does not read
 // stay 0.
 function rivalRow(tape, track, i) {
-  const { base, detail, flight, falls, rots, causes } = track
+  const { base, detail, flight, falls, ranges, rots, causes } = track
   const skier = new Float32Array(skierFields.length)
   skier[0] = base.get('d', i)
   skier[1] = base.get('x', i)
@@ -288,12 +300,14 @@ function rivalRow(tape, track, i) {
     transfer: detail.get('transfer', j),
   })
   if (flags & FALLS) {
-    const k = fallAt(falls, j)
+    const k = rowAt(falls, j)
     row.down =
       k < 0
         ? null
         : { cause: causes[falls.get('cause', k)], t: falls.get('t', k), recovery: falls.get('recovery', k) }
   }
+  const k = atRange(row.phase) ? rowAt(ranges, j) : -1
+  if (k >= 0) Object.assign(row, { clock: ranges.get('clock', k), cooldown: ranges.get('cooldown', k) })
   if (flags & SNOW) {
     const values = new Float32Array(snowFields.length)
     for (const k in snowColumns) values[snowIndex[k]] = detail.get('snow.' + k, j)
@@ -345,12 +359,13 @@ export function sampleRival(tape, track, t) {
 }
 
 // A track as JSON-ready columns for writeTape; encode turns its typed arrays into references.
-export function writeTrack({ id, base, detail, flight, falls, rots, causes }, encode) {
+export function writeTrack({ id, base, detail, flight, falls, ranges, rots, causes }, encode) {
   const store = (columns) => ({ length: columns.length, columns: encode(columns.columns()) })
   return {
     id,
     causes,
     falls: store(falls),
+    ranges: store(ranges),
     base: store(base),
     detail: store(detail),
     flight: store(flight),
@@ -359,13 +374,15 @@ export function writeTrack({ id, base, detail, flight, falls, rots, causes }, en
 }
 
 // A track from writeTrack's output; decode resolves its references.
-export function readTrack({ id, base, detail, flight, falls, rots, causes }, decode) {
+export function readTrack({ id, base, detail, flight, falls, ranges, rots, causes }, decode) {
   const store = (spec, { columns, length }) => Columns.from(spec, decode(columns), length)
   return {
     id,
     causes,
     // Tapes written before falls were recorded have no fall table.
     falls: falls ? store(fallColumns, falls) : new Columns(fallColumns),
+    // Nor, before rivals held their rifles, a range table.
+    ranges: ranges ? store(rangeColumns, ranges) : new Columns(rangeColumns),
     base: store(baseColumns, base),
     detail: store(detailColumns, detail),
     flight: store(flightColumns, flight),
@@ -375,4 +392,4 @@ export function readTrack({ id, base, detail, flight, falls, rots, causes }, dec
 
 // Bytes of typed arrays a track holds.
 export const trackBytes = (track) =>
-  track.base.bytes + track.detail.bytes + track.flight.bytes + track.falls.bytes
+  track.base.bytes + track.detail.bytes + track.flight.bytes + track.falls.bytes + track.ranges.bytes

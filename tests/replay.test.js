@@ -325,6 +325,11 @@ test('a rival entering a fork between two rows is never drawn between the piste 
   assert.ok(entries > 0, 'some rival took a fork in this heat')
 })
 
+// A frame or sample without the range's clocks, as tapes were before the rifle came into the hands.
+function withoutClocks(frame) {
+  const { clock, cooldown, ...rest } = frame
+  return rest
+}
 test('a tape without a heat is frame-for-frame what it was before rivals reached the tape', () => {
   // One race recorded on the frozen pre-#56 tape and on today's, in the same process, so the
   // comparison is exact on every machine.
@@ -346,10 +351,15 @@ test('a tape without a heat is frame-for-frame what it was before rivals reached
     assert.equal(tape.rivals.length, 0)
     assert.equal(tape.sample(1).rivals, undefined)
     assert.equal(tape.frames.length, before.frames.length, id)
-    assert.deepEqual(tape.frames, before.frames, id)
+    // Since the rifle came into the hands (#166) a frame at a range also carries the range's
+    // clocks, which place it; everything else is as it was.
+    const atRange = tape.frames.filter((f) => f.phase === 'range' || f.phase === 'leaving')
+    assert.ok(atRange.length > 0 && atRange.every((f) => 'clock' in f && 'cooldown' in f), id)
+    assert.deepEqual(tape.frames.map(withoutClocks), before.frames, id)
     assert.deepEqual(tape.moments, before.moments, id)
     assert.equal(tape.duration, before.duration)
-    for (const t of times(tape, 50)) assert.deepEqual(tape.sample(t), before.sample(t), `${id} at ${t}`)
+    for (const t of times(tape, 50))
+      assert.deepEqual(withoutClocks(tape.sample(t)), before.sample(t), `${id} at ${t}`)
   }
 })
 
@@ -551,6 +561,33 @@ test('under rules 2 a rival wipeout is on the tape, survives a seek and a round 
   assert.deepEqual(read.sample(fell + 0.8).rivals[0].down, during.down)
   // A rules 1 tape has no down on its rivals, as its player frames have none.
   assert.equal('down' in field().tape.sample(10).rivals[0], false)
+})
+
+test('a rival at a range keeps its clocks on the tape, through a seek and a round trip', () => {
+  const { heat, tape } = field()
+  // The first moment a near rival is at a range, and a little later.
+  const step = 1 / RIVAL_RATE
+  let at = null,
+    k = -1
+  for (let t = 0; t < tape.duration && at === null; t += step) {
+    const i = tape.sample(t).rivals.findIndex((r) => !r.far && r.phase === 'range')
+    if (i >= 0) [at, k] = [t + 2 * step, i]
+  }
+  assert.ok(at !== null, 'a rival shoots near the player')
+  const state = (t) => tape.sample(t).rivals[k]
+  const early = state(at)
+  assert.equal(early.phase, 'range')
+  assert.ok(early.clock > 0 && early.clock <= 16 && early.cooldown >= 0, JSON.stringify(early))
+  // The clock runs down with the tape; seeking back gives the same state.
+  const later = state(at + 0.5)
+  if (later.phase === 'range') assert.ok(Math.abs(early.clock - later.clock - 0.5) < 0.05)
+  const again = [at + 0.5, at - 1, at].map((t) => JSON.stringify(state(t)))
+  assert.equal(again[2], JSON.stringify(early))
+  const read = readTape(writeTape(tape), heat.player.race)
+  const back = read.sample(at).rivals[k]
+  assert.ok(Math.abs(back.clock - early.clock) < 1e-4 && Math.abs(back.cooldown - early.cooldown) < 1e-4)
+  // Out of a range a rival carries no clocks.
+  assert.equal('clock' in state(1), false)
 })
 
 test('a rival row replaced at the same moment takes its trick list with it', () => {
