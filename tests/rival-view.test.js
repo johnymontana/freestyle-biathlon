@@ -77,7 +77,15 @@ test('each rival is a clone of the rig with one skeleton, shared geometry and it
     for (const m of shell) jackets.add(m.material)
     assert.ok(view.meshes.some((m) => m.material.name === 'Canvas'))
   }
-  // One livery per rider, none shared with another rider.
+  // Each rival wears its persona's palette (#164).
+  for (const { rider, view } of views.views)
+    for (const m of view.meshes) {
+      const livery = m.material.userData.livery
+      if (!livery) continue
+      assert.equal(livery.painted.value, 1, m.name)
+      assert.equal('#' + livery.palette.value[0].getHexString(), rider.persona.palette.jacket)
+    }
+  // Each rider owns its materials, none shared with another rider (#164).
   assert.equal(jackets.size, 3)
   // The source stays in its rest pose for the next rider.
   assert.ok(views.views.some((v) => v.view.root.visible))
@@ -144,7 +152,7 @@ test('the nearest riders in sight up to the profile cap are skiers; the rest are
   assert.ok(views.views.every((v) => !v.view.root.visible))
 })
 
-test('dispose removes every rival and frees only the liveries', async () => {
+test("dispose removes every rival and frees only the rivals' own materials", async () => {
   const source = await rig()
   const h = heat(3, 0)
   const parent = new Group()
@@ -156,37 +164,31 @@ test('dispose removes every rival and frees only the liveries', async () => {
       m.material.addEventListener('dispose', () => freed.add(m.material))
       m.geometry.addEventListener('dispose', () => geometries.push(m.geometry))
     }
+  const sourceMaterials = new Set()
+  source.traverse((m) => m.isMesh && sourceMaterials.add(m.material))
+  const owned = new Set(views.views.flatMap(({ view }) => view.materials))
   views.dispose()
   assert.equal(parent.children.length, 0)
-  assert.equal(freed.size, 3)
-  assert.ok([...freed].every((m) => m.name === 'Shell'))
+  assert.deepEqual(freed, owned)
+  assert.ok(views.views.every(({ view }) => view.meshes.every((m) => freed.has(m.material))))
+  assert.ok([...freed].every((m) => !sourceMaterials.has(m)))
   assert.equal(geometries.length, 0)
 })
 
-test('rivals share the textile textures and patch the shared materials only once', async () => {
+test('rivals share the textile tiles and leave the source materials unpatched', async () => {
   const source = await rig()
-  const textures = () => {
-    const maps = []
-    source.traverse((m) => m.isSkinnedMesh && maps.push(m.material.bumpMap))
+  const field = () => rivalViews(new Group(), null, source, rivals(heat(3, 0)), flat)
+  const tiles = (views) => {
+    const maps = new Set()
+    for (const { view } of views.views)
+      for (const m of view.meshes) if (m.material.bumpMap) maps.add(m.material.bumpMap)
     return maps
   }
-  const listeners = () => {
-    let n = 0
-    source.traverse((m) => m.isSkinnedMesh && (n += m.material._listeners?.dispose?.length ?? 0))
-    return n
-  }
-  const first = rivalViews(new Group(), null, source, rivals(heat(3, 0)), flat)
-  const maps = textures()
-  const patched = listeners()
-  for (const { view } of first.views) {
-    for (const m of view.meshes)
-      if (m.material.name === 'Shell' || m.material.name === 'Canvas')
-        assert.ok(maps.includes(m.material.bumpMap))
-  }
-  // A second field from the same source makes no new textures and no new patches.
-  rivalViews(new Group(), null, source, rivals(heat(3, 0)), flat)
-  assert.deepEqual(textures(), maps)
-  assert.equal(listeners(), patched)
+  const first = tiles(field())
+  // One tile for the jacket fabric, one for the trouser canvas, for every rider of every field.
+  assert.equal(first.size, 2)
+  assert.deepEqual(tiles(field()), first)
+  source.traverse((m) => m.isMesh && assert.equal(m.material.userData.livery, undefined, m.name))
 })
 
 test('a rider near the cap or the 150 m limit does not flicker between skier and marker', async () => {

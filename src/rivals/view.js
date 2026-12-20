@@ -1,12 +1,13 @@
 import * as T from 'three'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { poseClock, skier } from '../rider.js'
+import { dress } from '../tailoring.js'
 import { onViewer, rivalMarkers } from './markers.js'
 
 // AI riders drawn as skiers (#54). Each rival is a clone of the player's rig: geometry and
 // textures are shared, bones are its own, and every skinned mesh of one rider binds to a single
-// skeleton so its bone matrices are computed once a frame. The jacket takes the rider's colour
-// through a tint on a cloned Shell material, until the palette mask in #164.
+// skeleton so its bone matrices are computed once a frame. Each rival has its own materials,
+// which share programs with every other rider's and paint the rider's palette (#164).
 //
 // Level of detail until #171 brings lower-detail meshes and an impostor: the nearest
 // limits.posed rivals within POSED_WITHIN of the camera are full skiers, every other rival in
@@ -19,64 +20,27 @@ const REACH = 2.4
 // Metres of slack before a rider changes level of detail or shadow, so riders near a limit do
 // not flicker between a skier and a capsule.
 const HOLD = 12
-// The luminance of the jacket's base pigment in linear light, (0.40, 0.045, 0.013).
-const JACKET = 0.148
-
 const sphere = new T.Sphere()
 const frustum = new T.Frustum()
 const viewProjection = new T.Matrix4()
 
-// Repaints the saturated jacket shell in the livery colour, keeping its shading and pigment
-// variation. Low-saturation trim and reflective strips keep their own colour.
-function livery(source, colour) {
-  const mat = source.clone()
-  const tint = { value: new T.Color(colour) }
-  const base = source.onBeforeCompile
-  mat.customProgramCacheKey = () => 'skier-textile-livery'
-  mat.onBeforeCompile = (shader, renderer) => {
-    base.call(mat, shader, renderer)
-    shader.uniforms.livery = tint
-    shader.fragmentShader =
-      'uniform vec3 livery;\n' +
-      shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `
-        #include <color_fragment>
-        {
-          // The jacket pigment's own shading, relative to its base colour, carried onto the
-          // livery at the livery's own brightness, so riders stay apart by hue and value.
-          vec3 c = diffuseColor.rgb;
-          float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b));
-          float chroma = smoothstep(.12, .3, (hi - lo) / max(hi, 1e-3));
-          float shade = dot(c, vec3(.299, .587, .114)) / ${JACKET.toFixed(3)};
-          diffuseColor.rgb = mix(c, livery * clamp(shade, .55, 1.3), chroma);
-        }
-        `,
-      )
-  }
-  return mat
-}
-
 // One rider's skier: a rig clone posed by the shared skier() code.
-function rivalSkier(sky, source, colour) {
+function rivalSkier(sky, source, palette) {
   const scene = clone(source)
   let skeleton = null
-  const jackets = new Map()
+  const own = new Map()
   scene.traverse((m) => {
     if (!m.isSkinnedMesh) return
     if (skeleton) m.bind(skeleton, m.bindMatrix)
     else skeleton = m.skeleton
+    if (!own.has(m.material)) own.set(m.material, m.material.clone())
+    m.material = own.get(m.material)
   })
   const view = skier(sky, scene)
+  dress(scene, palette)
   const meshes = []
-  scene.traverse((m) => {
-    if (!m.isSkinnedMesh) return
-    meshes.push(m)
-    if (m.material.name !== 'Shell') return
-    if (!jackets.has(m.material)) jackets.set(m.material, livery(m.material, colour))
-    m.material = jackets.get(m.material)
-  })
-  return { ...view, meshes, skeleton }
+  scene.traverse((m) => m.isSkinnedMesh && meshes.push(m))
+  return { ...view, meshes, skeleton, materials: [...new Set(meshes.map((m) => m.material))] }
 }
 
 // sky: the reflection map skier() takes. source: a rest-pose skier scene, never posed, as
@@ -85,7 +49,7 @@ function rivalSkier(sky, source, colour) {
 export function rivalViews(parent, sky, source, riders, place) {
   const markers = rivalMarkers(parent, riders, (g, r) => place(g, r, false))
   const views = riders.map((rider) => {
-    const view = rivalSkier(sky, source, rider.persona.colour)
+    const view = rivalSkier(sky, source, rider.persona.palette)
     view.root.name = 'Rival ' + rider.id
     view.root.visible = false
     parent.add(view.root)
@@ -164,9 +128,8 @@ export function rivalViews(parent, sky, source, riders, place) {
       markers.dispose()
       for (const { view } of views) {
         view.root.removeFromParent()
-        // Geometry and textures belong to the player's rig; only the liveries are this module's.
-        const own = new Set(view.meshes.map((m) => m.material).filter((m) => m.name === 'Shell'))
-        for (const m of own) m.dispose()
+        // Geometry and textures belong to the player's rig; only the materials are this module's.
+        for (const m of view.materials) m.dispose()
       }
     },
   }

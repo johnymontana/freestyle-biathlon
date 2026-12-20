@@ -7,12 +7,15 @@ X points right, Y up and -Z downhill. Only the Blender boundary swaps axes.
 import argparse
 import itertools
 import sys
+from contextlib import contextmanager
 from functools import lru_cache
 from math import cos, exp, pi, sin, tau
 from pathlib import Path
 
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -33,6 +36,17 @@ POLE = Matrix.Rotation(-1.05, 3, "X")
 INK, MID, SLATE, NAVY = 0x0B1321, 0x35495F, 0x516780, 0x192A40
 RED, ORANGE, FLAME, DARK = 0xCB3813, 0xF75B1E, 0xFF842D, 0x8E2816
 ICE, LIME, STEEL = 0xEEF6FF, 0xD8FF1F, 0x96AABF
+TROUSER, PANEL, SEAT, HELMET, BRIM = 0x25374C, 0x324359, 0x1A2A3E, 0x24364B, 0x233246
+
+# Livery slots (#164), in the order of PALETTE in src/rivals/personas.js. A face painted in
+# one of a slot's pigments carries code k / 8 for slot k in its colour's alpha; every other
+# face keeps alpha 1. src/tailoring.js repaints a slot in a rider's colour at the shade of the
+# face relative to the slot's first pigment, so two-tone panels stay two-tone.
+JACKET, TROUSERS, TRIM, HEADWEAR, SKIS = range(5)
+SLOT_REFERENCE = [ORANGE, TROUSER, ICE, HELMET, NAVY]
+UNSLOTTED = 1
+SHELL = {ORANGE: JACKET, RED: JACKET, DARK: JACKET, LIME: TRIM, ICE: TRIM}
+CANVAS = {NAVY: TROUSERS, TROUSER: TROUSERS, PANEL: TROUSERS, SEAT: TROUSERS, ORANGE: JACKET}
 
 
 def xyz(p):
@@ -134,6 +148,7 @@ class Panel:
         self.points, self.weights, self.shade = [], [], []
         self.faces, self.pigment, self.uv = [], [], []
         self.keys = {}
+        self.slots = {}
 
     def vertex(self, p, weights, shade=1):
         # Fit the shell, lens, mask and elastic together about the head pivot.
@@ -147,8 +162,10 @@ class Panel:
     def face(self, indices, color, uv=None):
         self.faces.append(indices)
         self.uv.extend(uv or [(0, 0)] * len(indices))
+        slot = self.slots.get(color)
+        code = UNSLOTTED if slot is None else slot / 8
         for index in indices:
-            self.pigment.extend([min(1, c * self.shade[index]) for c in paint(color)] + [1])
+            self.pigment.extend([min(1, c * self.shade[index]) for c in paint(color)] + [code])
 
     def rings(self, rows, color, width=0.5, height=0.5, closed=True):
         n = len(rows[0])
@@ -289,6 +306,18 @@ class Panel:
                 for i, pos in positions.items():
                     key.data[i].co = xyz(pos)
         obj.modifiers.new("Ski stance", "ARMATURE").object = rig
+
+
+@contextmanager
+def livery(*pairs):
+    """Tags the faces the panels paint in the mapped pigments with their livery slot."""
+    for panel, slots in pairs:
+        panel.slots = slots
+    try:
+        yield
+    finally:
+        for panel, _ in pairs:
+            panel.slots = {}
 
 
 def smooth(a, b, x):
@@ -681,12 +710,12 @@ def limb(panel, s, suffix, sleeve):
                 return INK
             if d in (14, 15) and outside > 0.94:
                 return ORANGE
-            return 0x324359
+            return PANEL
         if outseam:
             return INK
         if 41 < d < 57 and back < -0.27:
-            return 0x1A2A3E
-        return NAVY if outside < -0.58 else 0x25374C
+            return SEAT
+        return NAVY if outside < -0.58 else TROUSER
 
     panel.rings(rows, fabric, 0.44 if sleeve else 0.59, end - profile[0][0])
     outer = 11 * s
@@ -780,8 +809,8 @@ def helmet(hard, trim, visor):
         if j in (8, 9) and i in (4, 9, 54, 59, 26, 37):
             return 0x020509
         if j >= 7 and (i < 2 or i >= 62):
-            return 0x233246
-        return 0x24364B
+            return BRIM
+        return HELMET
 
     hard.rings(rows, shell)
     # Elastic strap follows the shell. Contrasting woven selvedge and rear keeper.
@@ -1316,19 +1345,24 @@ def construct():
     trim = Panel("Webbing", material("Trim", 0.62))
     hard = Panel("Equipment", hardware)
     visor = Panel("Goggles", material("Visor", 0.14, 0.64))
-    jacket(cloth, trim)
-    helmet(hard, trim, visor)
-    seat(bib)
+    with livery((cloth, SHELL), (trim, {ICE: TRIM, LIME: TRIM})):
+        jacket(cloth, trim)
+    with livery((hard, {HELMET: HEADWEAR, BRIM: HEADWEAR}), (trim, {ICE: TRIM, LIME: TRIM})):
+        helmet(hard, trim, visor)
+    with livery((bib, CANVAS)):
+        seat(bib)
     pack(bib, trim, hard)
     for s, suffix in SIDES:
         hands(trim, hard, s, suffix)
         boots(hard, s, suffix)
         for sleeve in (False, True):
             panel = Panel(("Sleeve" if sleeve else "Trouser") + suffix, fabric if sleeve else canvas)
-            limb(panel, s, suffix, sleeve)
+            with livery((panel, SHELL if sleeve else CANVAS)):
+                limb(panel, s, suffix, sleeve)
             panel.build(rig)
         ski = Panel("Ski" + suffix, hardware)
-        blade(ski, s, suffix)
+        with livery((ski, {NAVY: SKIS, ORANGE: JACKET, LIME: TRIM, ICE: TRIM})):
+            blade(ski, s, suffix)
         ski.build(rig)
     for panel in (cloth, bib, trim, hard, visor):
         panel.build(rig)
@@ -1353,6 +1387,36 @@ LEVELS = {"Level1": 18000, "Level2": 4000}
 POLE_RATE = 0.15
 # Collapsing the long flat skis pulls their tips and tails in. They decimate at this share.
 SKI_RATE = 0.3
+
+
+def face_colours(mesh):
+    rgba = np.empty(len(mesh.loops) * 4, dtype=np.float32)
+    mesh.color_attributes["Pigment"].data.foreach_get("color", rgba)
+    rgba = rgba.reshape(-1, 4)
+    starts = np.array([p.loop_start for p in mesh.polygons])
+    counts = np.array([p.loop_total for p in mesh.polygons])
+    means = np.add.reduceat(rgba[:, :3], starts) / counts[:, None]
+    return rgba, means, rgba[starts, 3]
+
+
+def carry_slots(source, target):
+    """Gives each reduced face the slot of the original face under it that it looks most like.
+
+    The reduced faces keep the averaged pigment of the faces they replace, so of the
+    original faces within reach, the closest in colour is the one the face shows.
+    """
+    tree = BVHTree.FromPolygons([v.co for v in source.vertices], [p.vertices for p in source.polygons])
+    _, pigments, codes = face_colours(source)
+    rgba, shown, _ = face_colours(target)
+    for poly, colour in zip(target.polygons, shown):
+        centre = poly.center
+        reach = max((target.vertices[v].co - centre).length for v in poly.vertices)
+        near = {hit[2] for hit in tree.find_nearest_range(centre, reach)}
+        near.add(tree.find_nearest(centre)[2])
+        near = list(near)
+        best = near[int(np.argmin(np.sum((pigments[near] - colour) ** 2, axis=1)))]
+        rgba[poly.loop_start : poly.loop_start + poly.loop_total, 3] = codes[best]
+    target.color_attributes["Pigment"].data.foreach_set("color", rgba.ravel())
 
 
 def levels(rig):
@@ -1390,6 +1454,9 @@ def levels(rig):
         bpy.ops.object.join()
         merged = parts[0]
         merged.name = merged.data.name = name
+        # Collapsing averages corner colours, which would blend slot codes into other slots.
+        # Keep the full mesh to give every reduced face the slot of the nearest original face.
+        full_detail = merged.data.copy()
         merged.data.calc_loop_triangles()
         decimate = merged.modifiers.new("Distance", "DECIMATE")
         decimate.ratio = target / len(merged.data.loop_triangles)
@@ -1400,8 +1467,28 @@ def levels(rig):
         merged.vertex_groups.remove(merged.vertex_groups["Reduce"])
         # Collapsing can leave degenerate faces. Drop them so the export stays valid.
         merged.data.validate(clean_customdata=False)
+        carry_slots(full_detail, merged.data)
+        bpy.data.meshes.remove(full_detail)
         merged.data.calc_loop_triangles()
         print(f"{name}: {len(merged.data.loop_triangles)} triangles")
+
+
+def colour_alpha():
+    """Exports the Pigment alpha, which holds the livery slots, with COLOR_0.
+
+    The glTF exporter drops vertex-colour alpha that the node tree does not use. With no
+    colour node in a material it exports the active colour attribute whole, as RGBA. Base
+    colour white keeps the pigment exactly as painted. The saved scene keeps its nodes.
+    """
+    for mat in bpy.data.materials:
+        if not mat.use_nodes:
+            continue
+        tree = mat.node_tree
+        for node in [n for n in tree.nodes if n.type == "VERTEX_COLOR"]:
+            tree.nodes.remove(node)
+        bsdf = tree.nodes.get("Principled BSDF")
+        if bsdf:
+            bsdf.inputs["Base Color"].default_value = (1, 1, 1, 1)
 
 
 def main():
@@ -1414,6 +1501,7 @@ def main():
     else:
         construct()
     levels(bpy.data.objects["Skier"])
+    colour_alpha()
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     raw = SOURCE.with_name("skier-export.glb")
     raw.parent.mkdir(parents=True, exist_ok=True)

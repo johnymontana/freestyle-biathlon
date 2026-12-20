@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { motion, motionFrame } from './motion.js'
-import { clothing, hardware, goggles } from './tailoring.js'
+import { clothing, hardware, goggles, plain } from './tailoring.js'
 
 const up = new T.Vector3(0, 1, 0)
 const down = new T.Vector3(0, -1, 0)
@@ -169,12 +169,14 @@ export function skier(sky, scene, level = 0) {
       reach / obj.matrixWorld.getMaxScaleOnAxis(),
     )
     const mat = obj.material
-    // Rival rigs (#54) clone this scene and share its materials: patch each one once.
+    // Each rider brings its own material clones (#164); patch each material once.
     if (patched.has(mat)) return
     patched.add(mat)
     if (mat.name === 'Shell' || mat.name === 'Canvas') clothing(mat)
     if (mat.name === 'Hardware') hardware(mat, sky)
     if (mat.name === 'Visor') goggles(mat, sky)
+    // The webbing and the lower levels' one material carry livery slots too (#164).
+    if (mat.name === 'Trim' || mat.name === 'Rider') plain(mat)
   })
   const pelvis = joint(scene, 'Pelvis')
   const torso = joint(scene, 'Torso', pelvis)

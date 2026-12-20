@@ -18,6 +18,11 @@
     <input type="range" aria-label="Pose progress" min="0" max="100" value="76" />
     <button id="reset">Reset view</button>
     <label><input type="checkbox" id="levels" /> Levels side by side</label>
+    <select aria-label="Livery" id="livery">
+      <option value="">Painted</option>
+    </select>
+    <label><input type="checkbox" id="cast" /> Cast of twelve</label>
+    <output id="programs"></output>
   </footer>
   <script type="module">
     import '@fontsource/anton/latin-400.css'
@@ -29,6 +34,8 @@
     import { skier, levels } from '../src/rider.js'
     import { skierCopy } from '../src/scene-assets.js'
     import { impostor, impostorAtlas } from '../src/impostor.js'
+    import { dress } from '../src/tailoring.js'
+    import { cast } from '../src/rivals/personas.js'
     import { moves, flight } from '../src/freestyle.js'
 
     const canvas = document.querySelector('canvas')
@@ -55,24 +62,57 @@
     riders.forEach((rider, level) => (rider.root.position.x = -1.5 * level))
     // The far-field card comes last. Orbit to see it change heading.
     const atlas = impostorAtlas(renderer, skier(sky, skierCopy(model.scene)))
-    const card = impostor(atlas)
+    let card = impostor(atlas)
     card.root.position.x = -1.5 * riders.length
     riders.push(card)
+    // The livery (#164): every level and the card take the chosen rider's palette.
+    const livery = document.querySelector('#livery')
+    for (const p of cast) livery.add(new Option(`${p.name} · ${p.crew}`, p.id))
+    // The cast of twelve in a row, each a skier of its own in its own palette.
+    const lineup = cast.map((p, i) => {
+      const rider = skier(sky, skierCopy(model.scene))
+      dress(rider.root, p.palette)
+      rider.root.position.x = -1.2 * i
+      rider.root.visible = false
+      return rider
+    })
+    function wear() {
+      const palette = cast.find((p) => p.id === livery.value)?.palette ?? null
+      for (const rider of riders) if (rider !== card) dress(rider.root, palette)
+      const placed = card.root.position.x
+      scene.remove(card.root)
+      card.root.children[0].material.dispose()
+      riders[riders.indexOf(card)] = card = impostor(atlas, palette)
+      card.root.position.x = placed
+      scene.add(card.root)
+      update()
+      showLevels()
+    }
+    livery.onchange = wear
     const key = new T.DirectionalLight(0xfff2dd, 2.2)
     key.position.set(2, 4, -2)
     const rim = new T.DirectionalLight(0xc1e2ff, 1.75)
     rim.position.set(-2, 2, 3)
-    scene.add(...riders.map((r) => r.root), key, rim, new T.HemisphereLight(0xe6edff, 0xc2dbff, 1.63))
+    scene.add(
+      ...riders.map((r) => r.root),
+      ...lineup.map((r) => r.root),
+      key,
+      rim,
+      new T.HemisphereLight(0xe6edff, 0xc2dbff, 1.63),
+    )
     const side = document.querySelector('#levels')
+    const everyone = document.querySelector('#cast')
     function showLevels() {
-      for (const rider of riders) rider.root.visible = side.checked || rider === player
-      Object.assign(key.shadow.camera, { left: side.checked ? -7 : -2 })
+      const row = everyone.checked
+      for (const rider of riders) rider.root.visible = !row && (side.checked || rider === player)
+      for (const rider of lineup) rider.root.visible = row
+      Object.assign(key.shadow.camera, { left: row ? -15 : side.checked ? -7 : -2 })
       key.shadow.camera.updateProjectionMatrix()
-      controls.target.x = side.checked ? -2.25 : 0
+      controls.target.x = row ? -6.6 : side.checked ? -2.25 : 0
       controls.update()
       draw()
     }
-    side.onchange = showLevels
+    side.onchange = everyone.onchange = showLevels
     renderer.shadowMap.enabled = key.castShadow = true
     key.shadow.mapSize.set(1024, 1024)
     Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 0.1, far: 10 })
@@ -112,8 +152,11 @@
       Slump: (f) => ({ phase: 'done', after: 2 * f, mood: -1 }),
     }
     for (const name of Object.keys(race)) pose.add(new Option(name, 'race:' + name))
+    const programs = document.querySelector('#programs')
     function draw() {
       renderer.render(scene, camera)
+      // Every rider shares one program per material (#164): the count holds as riders are added.
+      programs.value = `${renderer.info.programs.length} programs`
     }
     function update() {
       const f = progress.valueAsNumber / 100
@@ -131,8 +174,8 @@
         a.t = 1 + f * duration
       }
       floor.visible = !state.air
-      for (const rider of riders) {
-        rider.rig.rifle = !!state.rifle
+      for (const rider of [...riders, ...lineup]) {
+        if (rider.rig) rider.rig.rifle = !!state.rifle
         rider.pose(state, 1)
       }
       draw()

@@ -1,6 +1,66 @@
 import * as T from 'three'
 import { mix } from './geo.js'
 
+// Livery slots (#164), in the order of PALETTE in src/rivals/personas.js. scripts/skier.py
+// writes slot k as k / 8 in the alpha of each face's colour and 1 on faces no livery paints,
+// on every level of the GLB. COLOR_0's red, green and blue stay the painted shading.
+export const SLOTS = ['jacket', 'trousers', 'trim', 'headwear', 'skis']
+// Each slot's first pigment in skier.py. A face is repainted at its own luminance relative to
+// this one, so darker panels, contact shading and the weave stay as painted.
+export const SLOT_PIGMENTS = [0xf75b1e, 0x25374c, 0xeef6ff, 0x24364b, 0x192a40]
+const luminance = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+export const slotReference = SLOT_PIGMENTS.map((hex) => luminance(new T.Color(hex)))
+const references = slotReference.map((l) => l.toFixed(5)).join(', ')
+// GLSL that repaints diffuseColor by slot. Needs vColor with alpha, a palette and painted.
+export const liveryGLSL = /* glsl */ `
+  #ifdef USE_COLOR_ALPHA
+  {
+    const float reference[5] = float[5](${references});
+    float code = vColor.a * 8.0;
+    if (painted > 0.5 && code < 4.5) {
+      int slot = int(code + 0.5);
+      float shade = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / reference[slot];
+      diffuseColor.rgb = palette[slot] * min(shade, 2.0);
+    }
+  }
+  #endif
+`
+
+// Adds the livery to a material's shader: one program for every rider, each rider's colours
+// in its own material's uniforms. dress() sets them.
+function paintable(mat, key, patch = () => {}) {
+  const livery = (mat.userData.livery = {
+    palette: { value: SLOTS.map(() => new T.Color()) },
+    painted: { value: 0 },
+  })
+  mat.customProgramCacheKey = () => key
+  mat.onBeforeCompile = (shader, renderer) => {
+    patch(shader, renderer)
+    Object.assign(shader.uniforms, livery)
+    shader.fragmentShader =
+      'uniform vec3 palette[5];\nuniform float painted;\n' +
+      shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + liveryGLSL)
+  }
+}
+
+// Paints a skier's slots in `palette`, an object with a colour per slot such as a persona's,
+// or restores the painted pigments when palette is null. Every material in `scene` must be its
+// own: skierCopy() gives a skier its own materials.
+export function dress(scene, palette) {
+  scene.traverse((obj) => {
+    const livery = obj.material?.userData?.livery
+    // A clone of a patched material carries a JSON copy of this state but no patch: skip it.
+    if (!livery?.palette?.value[0]?.isColor) return
+    livery.painted.value = palette ? 1 : 0
+    if (palette) SLOTS.forEach((slot, i) => livery.palette.value[i].set(palette[slot]))
+  })
+}
+
+// Patches the skier materials that carry no texture or reflection of their own.
+export function plain(mat) {
+  paintable(mat, 'skier-plain')
+}
+
 // One tile per fabric, measured in garment UV metres. Pack height, roughness
 // and dye variation together so the weave filters out at skiing distance.
 function textile(canvas) {
@@ -43,14 +103,18 @@ function textile(canvas) {
   return map
 }
 
+// One tile per fabric for the page: every rider's clothing shares them. Disposing a rider frees
+// only its materials; three uploads a tile again if a later rider draws it.
+const tiles = new Map()
+const tile = (canvas) =>
+  tiles.has(canvas) ? tiles.get(canvas) : tiles.set(canvas, textile(canvas)).get(canvas)
+
 export function clothing(mat) {
   const canvas = mat.name === 'Canvas'
-  const map = textile(canvas)
+  const map = tile(canvas)
   mat.bumpMap = mat.roughnessMap = map
   mat.bumpScale = canvas ? 0.96 : 0.72
-  mat.addEventListener('dispose', () => map.dispose())
-  mat.customProgramCacheKey = () => 'skier-textile'
-  mat.onBeforeCompile = (shader) => {
+  paintable(mat, 'skier-textile', (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <roughnessmap_fragment>',
@@ -67,12 +131,11 @@ export function clothing(mat) {
         #include <opaque_fragment>
         `,
       )
-  }
+  })
 }
 
 export function hardware(mat, sky) {
-  mat.customProgramCacheKey = () => 'skier-hardware'
-  mat.onBeforeCompile = (shader) => {
+  paintable(mat, 'skier-hardware', (shader) => {
     shader.uniforms.mountains = { value: sky }
     shader.fragmentShader =
       'uniform sampler2D mountains;\n' +
@@ -87,7 +150,7 @@ export function hardware(mat, sky) {
       #include <opaque_fragment>
     `,
       )
-  }
+  })
 }
 
 export function goggles(mat, sky) {
