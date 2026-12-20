@@ -4,6 +4,7 @@ import cold from './assets/audio/cold-snap.mp3?url'
 import lift from './assets/audio/lift-off.mp3?url'
 import night from './assets/audio/night-line.mp3?url'
 import booth from './assets/audio/booth.mp3?url'
+import callBank from './assets/audio/calls.mp3?url'
 import slope from './assets/audio/slope.mp3?url'
 import calls from './assets/audio/booth.json'
 import effects from './assets/audio/slope.json'
@@ -339,11 +340,14 @@ export class Sound {
   // The player's place in a heat, while the HUD shows it.
   standing(place, of) {
     this.race?.standing(place, of)
+    if (this.heat && this.caller) this.say(this.caller.standing(place, this.heat, this.heat.clock))
   }
   // Rivals are heard from the camera through their own emitters (#178), a chunk loaded only
   // for a heat.
-  async hearRivals() {
+  async hearRivals(heat) {
     this.init()
+    this.heat = heat
+    this.caller?.reset(heat.seed)
     if (!this.ctx || this.field) return
     try {
       const { FieldSound } = await import('./audio/field.js')
@@ -353,6 +357,52 @@ export class Sound {
       return
     }
     this.field.buffer = this.slope ?? null
+    // Named race calls (#181) come with the field, in their own chunk and bank.
+    try {
+      const [{ Caller, TAIL }, { default: sheet }, { default: stories }] = await Promise.all([
+        import('./audio/calls.js'),
+        import('./assets/audio/calls.json'),
+        import('./assets/audio/stories.json'),
+      ])
+      this.callSheet = sheet
+      this.callTail = TAIL
+      this.caller ??= new Caller(sheet, stories)
+      this.caller.reset(this.heat.seed)
+      if (!this.calls) this.load('calls', callBank)
+    } catch (error) {
+      console.warn('Racing without named calls', error)
+    }
+  }
+  // Any rider's heat event, for the named calls (#181).
+  story(event) {
+    if (this.heat && this.caller) this.say(this.caller.story(event, this.heat))
+  }
+  // A named call: its parts back to back, each overlapping the last one's reverb tail. Played
+  // only in full commentary and only while the voice is free; never queued.
+  say(call) {
+    if (!call || !this.calls || this.muted || !this.levels.voice || this.voiceMode !== 'full') return
+    if (this.mode !== 'ski' || this.voice) return
+    const c = this.ctx
+    const gain = this.gain(this.bus.voice, 0.95)
+    let t = c.currentTime + 0.035
+    let source = null
+    for (const key of call.parts) {
+      const [offset, length] = this.callSheet[key]
+      source = c.createBufferSource()
+      source.buffer = this.calls
+      source.connect(gain)
+      source.start(t, offset, length)
+      t += length - this.callTail
+    }
+    this.fade(this.duck.gain, 0.55, 0.028)
+    const voice = (this.voice = { source, gain: gain.gain })
+    source.onended = () => {
+      if (this.voice !== voice) return
+      this.voice = null
+      this.fade(this.duck.gain, 1, 0.13)
+    }
+    this.announcer.busy = t + this.callTail
+    this.onCaption?.(call.caption)
   }
   // Another rider's heat event, heard from where it happened (#178). The player's own events
   // come through fx(), unplaced, so a solo run sounds as it did.

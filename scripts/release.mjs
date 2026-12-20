@@ -18,7 +18,9 @@ export const gameAssets = [
   ...lines.map(({ id }) => 'geo/crests/' + id + '.bin'),
   ...['snow', 'drift', 'cliff', 'slate'].map((name) => 'surfaces/' + name + '.webp'),
   ...[...titleArt, 'divide', 'boughs', 'stands'].map((name) => 'art/' + name + '.webp'),
-  ...['booth', 'cold-snap', 'lift-off', 'night-line', 'slope'].map((name) => 'audio/' + name + '.mp3'),
+  ...['booth', 'calls', 'cold-snap', 'lift-off', 'night-line', 'slope'].map(
+    (name) => 'audio/' + name + '.mp3',
+  ),
   // The race music stems and stingers (#180).
   ...['cold-snap', 'lift-off', 'night-line'].flatMap((name) =>
     ['drums', 'bass', 'harmony', 'lead'].map((stem) => `audio/stems/${name}-${stem}.mp3`),

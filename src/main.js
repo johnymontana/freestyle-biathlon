@@ -646,6 +646,8 @@ $('course').onclick = async () => {
   await ready
   atlas?.open()
 }
+// A named race call's caption shows in the event banner (#181).
+sound.onCaption = (text) => notify(text)
 function notify(msg, fx) {
   if (fx) sound.fx(fx, race)
   if (!msg) return
@@ -663,6 +665,7 @@ document.addEventListener('focusin', (e) => {
 })
 // Every rival event, heard from where it happened and kept beside the tape for replay (#178).
 function hearRival(rider, event) {
+  sound.story(event)
   // The player's own events sound through fx, except a shove, which has no HUD cue (#147).
   if (rider.id === PLAYER && event.kind !== 'shove') return
   sound.other(race.course, event)
@@ -1121,7 +1124,7 @@ async function startSki(course, signal) {
       penalties: (heatSetup ?? heatRules).penalties ?? null,
     }
   race = run.race
-  if (run.heat) sound.hearRivals()
+  if (run.heat) sound.hearRivals(run.heat)
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
   loadRelate().then((engine) => (relate = engine))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')

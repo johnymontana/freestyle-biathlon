@@ -1,0 +1,126 @@
+import { randomFrom } from '../botany.js'
+import { riders } from '../rivals/cast.js'
+import { PLAYER } from '../rivals/field.js'
+
+// Race calls (#181, ADR 0033): the announcer names the riders. A call joins a name clip and a
+// phrase clip from calls.mp3, rendered by scripts/audio/booth.py from the phrases in stories.json.
+// Calls follow the heat's events on the heat's own clock and draw their phrase from the heat's
+// seed, so a seeded heat makes the same calls each run. A call is chosen while its event is live
+// and never queued. The caller takes the cue sheet, calls.json, and the phrases, stories.json.
+
+// Seconds from the start of one call to the next, at least.
+export const CALL_GAP = 3
+// The room's reverb tail on every clip, which the next part of a call overlaps.
+export const TAIL = 0.33
+// Seconds after the start before passes, the lead and places are called: the start shuffles them.
+export const SETTLE = 8
+// Metres from the finish inside which the leader's run-in is left clear for the finish call.
+const RUN_IN = 120
+// A finish this close behind the winner, in seconds at the runner-up's speed, is a photo finish.
+const PHOTO = 0.4
+
+const names = Object.fromEntries(riders.map((r) => [r.id, r.short]))
+
+// A call's parts, in order, and its caption. who opens the call, whom ends it.
+function call(stories, story, n, who, whom) {
+  const phrase = stories[story][n]
+  const parts = [story + '.' + n]
+  let caption = phrase
+  if (who) {
+    parts.unshift('who.' + who)
+    caption = names[who] + ' ' + phrase
+  }
+  if (whom) {
+    parts.push('whom.' + whom)
+    caption += ' ' + names[whom] + '!'
+  }
+  return { story, parts, caption }
+}
+
+// Seconds a call takes, its parts overlapping by the reverb tail.
+export function callLength(sheet, parts) {
+  let t = 0
+  for (const key of parts) t += sheet[key][1] - TAIL
+  return t + TAIL
+}
+
+export class Caller {
+  constructor(sheet, stories) {
+    this.sheet = sheet
+    this.stories = stories
+    this.reset(0)
+  }
+  reset(seed) {
+    this.rng = randomFrom((seed ^ 0x5ca11ed) >>> 0)
+    this.until = -Infinity
+    this.leader = null
+    this.place = 0
+    this.won = false
+    this.missed = new Set()
+  }
+  // A call for the story at heat clock t, or null while another call is live or the player is at
+  // a range. The phrase is drawn, unless given as n, only for a call that is made.
+  make(heat, t, story, who, whom, n = null) {
+    if (t < this.until || heat.player?.race.phase === 'range') return null
+    if ((who && !names[who]) || (whom && !names[whom])) return null
+    const { stories } = this
+    const made = call(stories, story, n ?? Math.floor(this.rng() * stories[story].length), who, whom)
+    this.until = t + Math.max(CALL_GAP, callLength(this.sheet, made.parts))
+    return made
+  }
+  // A heat event, as Heat logs it: the call it makes, or null.
+  story(event, heat) {
+    const { kind, rider: id, t } = event
+    const rider = heat.riders.find((r) => r.id === id)
+    if (!rider) return null
+    const rival = id !== PLAYER
+    switch (kind) {
+      case 'overtake': {
+        const order = heat.standings()
+        const first = order[0].id
+        const took = first !== this.leader
+        this.leader = first
+        if (!rival || t < SETTLE || heat.course.length - order[0].race.d < RUN_IN) return null
+        if (took && first === id) return this.make(heat, t, 'lead', id)
+        if (event.passed === PLAYER) return this.make(heat, t, 'passYou', id)
+        // Only passes at the front: a pass further back is not worth the air.
+        if (order.findIndex((r) => r.id === id) < 3) return this.make(heat, t, 'pass', id, event.passed)
+        return null
+      }
+      case 'fall':
+        return rival ? this.make(heat, t, 'fall', id) : null
+      case 'miss': {
+        // The leader's first miss at each range.
+        const key = id + ':' + rider.race.next
+        if (!rival || id !== this.leader || this.missed.has(key)) return null
+        this.missed.add(key)
+        return this.make(heat, t, 'miss', id)
+      }
+      case 'sweep':
+      case 'exit': {
+        if (!rival) return null
+        const last = rider.race.next === heat.course.ranges.length - 1
+        if (last && heat.standings()[0] === rider) return this.make(heat, t, 'final', id)
+        return kind === 'sweep' ? this.make(heat, t, 'sweep', id) : null
+      }
+      case 'finish': {
+        if (this.won) return null
+        this.won = true
+        const next = heat.standings()[1]
+        const behind = next && heat.course.length - next.race.d
+        // Whether the winner is the player or a rival, a close second makes it a photo finish.
+        if (next && next.race.phase !== 'done' && behind < PHOTO * Math.max(next.race.speed, 1))
+          return this.make(heat, t, 'photo')
+        return rival ? this.make(heat, t, 'win', id) : null
+      }
+    }
+    return null
+  }
+  // The player's place in the heat at clock t: a call when it rises into the top three.
+  standing(place, heat, t) {
+    const was = this.place
+    this.place = place
+    if (!was || place >= was || t < SETTLE || !this.stories.place[place - 1]) return null
+    return this.make(heat, t, 'place', null, null, place - 1)
+  }
+}
