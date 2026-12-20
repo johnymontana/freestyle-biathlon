@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { clamp, mix } from './geo.js'
 import { HEAT_CLOCK } from './range-grades.js'
+import { MAT } from './marksmanship.js'
 
 const vec = (...xyz) => new T.Vector3(...xyz)
 const quat = () => new T.Quaternion()
@@ -71,8 +72,8 @@ const key = (trick, f, name, attack = 0.31, release = 0.31) =>
 // fall is the time to the snow and rise the get-up at the end of a wipeout's recovery; jostle
 // rises and settles after a bump or shove; glance holds a look back; crouch builds through the
 // countdown and push is the first double-pole stroke; sling takes the rifle off the back at a
-// range and puts it back before the rider leaves; recoil is a shot's cooldown; cheer and slump
-// settle in after the finish.
+// range and puts it back before the rider leaves; recoil is a shot's cooldown; getUp and turn end
+// a graded range's prone and standing positions (#321); cheer and slump settle in after the finish.
 export const BLEND = {
   fall: 0.45,
   rise: 0.9,
@@ -82,6 +83,8 @@ export const BLEND = {
   push: [0.95, 0.35],
   sling: 0.7,
   aim: [0.45, 0.4],
+  getUp: 0.55,
+  turn: 0.35,
   recoil: 0.23,
   cheer: 0.5,
 }
@@ -90,6 +93,56 @@ export const BLEND = {
 // left of the chest so that, with the torso's turn at the range, it points downrange. The butt
 // then sits in the front of the right shoulder. src/rider.js hangs the Rifle bone from these.
 export const AIM = { grip: [0.09, 0.45, -0.343], fore: [0.04, 0.42, -0.501] }
+// The graded range's shooting positions (#321, ADR 0050), from one frame of rangePose: the stage,
+// the clock the range started on and the clock it was left on, the bolt's time, the breath's phase
+// and the share of a hand-loaded spare still to go. Metres and radians in the skier's frame.
+// yaw turns the whole body on the mat (+ to the left): prone lies 15° off the line of fire, the
+// head to the right and the feet to the left, so the left elbow comes under the rifle; standing turns the left side to the
+// targets, the feet across the line of fire. hips, torso and pelvis are the position's own; butt
+// places the rifle's butt from the right shoulder, as seen down the range (x right, y up, -z
+// downrange), and rise tips the barrel up. gaze tilts the head onto the stock (pitch, roll).
+// elbow is each arm's bend direction (x outward), pole the poles' (x outward). Prone the skis lie flat and splayed behind,
+// at ski from the hips' line, tips out by splay, and the poles lie on the snow. breath lifts the chest by that much pitch at the top of a breath.
+export const STANCE = {
+  prone: {
+    yaw: -0.26,
+    hips: [0.02, 0.13, -0.15],
+    torso: [-1.12, -0.28, 0.06],
+    pelvis: [-1.47, 0, 0],
+    gaze: [0.02, -0.2],
+    butt: [0.03, -0.04, -0.11],
+    rise: 0.03,
+    elbow: [
+      [-0.3, -1, 0.1],
+      [0.8, -1, 0.15],
+    ],
+    ski: [0.33, 0.86],
+    splay: 0.28,
+    pole: [0.85, -0.15, -0.05],
+    breath: 0.035,
+  },
+  standing: {
+    yaw: -1.45,
+    hips: [-0.05, 1.04, 0.07],
+    torso: [0.06, 0.32, -0.1],
+    pelvis: [-0.06, 0.12, 0.05],
+    gaze: [0.04, -0.18],
+    butt: [0.05, 0.06, -0.05],
+    rise: 0.02,
+    elbow: [
+      [0.05, -1, 0.25],
+      [0.3, -0.15, -1],
+    ],
+    ski: null,
+    splay: 0,
+    pole: [0.25, -1, -0.4],
+    breath: 0.02,
+  },
+}
+// The rifle's palms are this far apart along the barrel (src/rider.js RIFLE.palms), and its butt
+// this far behind the right palm.
+const RIFLE_SPAN = 0.169
+const RIFLE_BUTT = 0.234
 // How each cause throws the rider: forward (+) or back (−), towards side (+1 right, −1 left)
 // before a wipeout's own side, and how many sideways tumbles on the way down.
 export const FALLS = {
@@ -118,6 +171,12 @@ const ACT_FIELDS = [
   'sling',
   'aim',
   'recoil',
+  'graded',
+  'prone',
+  'stand',
+  'bolt',
+  'breath',
+  'reload',
   'cheer',
   'slump',
 ]
@@ -163,7 +222,9 @@ export function acts(r, rifle = false, a = {}) {
     // The countdown crouch unwinds into the stroke.
     a.crouch = a.push * (1 - a.stroke)
   }
-  if (rifle && (r.phase === 'range' || r.phase === 'leaving')) {
+  const m = r.rangePose
+  if (rifle && m && (r.phase === 'range' || r.phase === 'leaving')) gradedActs(r, m, a)
+  else if (rifle && (r.phase === 'range' || r.phase === 'leaving')) {
     // A range runs its clock down from 16 s, or under the graded range (ADR 0050) from clockStart;
     // leaving runs down the exit hold. A tape records no clockStart until #327, and under the graded
     // range records a clock only in a heat, where it starts at HEAT_CLOCK.
@@ -183,6 +244,45 @@ export function acts(r, rifle = false, a = {}) {
     else a.slump = w
   }
   return a
+}
+
+// The graded range's weights (#321): getting into position takes the stage's mat time (#313), with
+// the rifle off the back first; leaving, the rider gets up over BLEND.getUp (prone) or turns back
+// over BLEND.turn (standing) and the rifle goes on the back over BLEND.sling, all before it leaves
+// the mat. The bolt hand cycles while the bolt runs after the recoil, a hand-loaded spare is a reach
+// to the stock (#316) and the chest follows the breath.
+function gradedActs(r, m, a) {
+  const prone = m.stage === 'prone'
+  a.graded = 1
+  let posture
+  if (r.phase === 'range') {
+    const settle = MAT[m.stage] ?? MAT.standing
+    const on = m.start - (r.clock ?? m.start)
+    a.sling = windowed(on, 0, 0.55 * settle)
+    posture = windowed(on, 0.4 * settle, settle)
+    a.aim = windowed(on, 0.6 * settle, settle)
+    if (r.cooldown > 0) {
+      const bolt = m.bolt ?? BLEND.recoil
+      const since = bolt - r.cooldown
+      a.recoil = windowed(since, 0, 0.04) * (1 - windowed(since, 0.04, BLEND.recoil))
+      // The bolt: the right hand goes to the handle once the kick is past and back on the grip.
+      const span = Math.max(0.1, bolt - BLEND.recoil)
+      a.bolt = Math.sin(pi * clamp((since - BLEND.recoil * 0.6) / span, 0, 1))
+    }
+    a.reload = m.load > 0 ? Math.sin(pi * clamp(1 - m.load, 0, 1)) : 0
+    a.breath = (m.breath ?? 0) * a.aim
+  } else {
+    // A rider held for misses skates to the penalty loop after stay seconds: up, and the rifle on
+    // the back, by then.
+    const since = (m.exit ?? 0) - (r.clock ?? 0)
+    const stay = Math.max(0.05, m.stay ?? m.exit ?? 0)
+    posture = 1 - windowed(since, 0, Math.min(prone ? BLEND.getUp : BLEND.turn, stay))
+    const from = Math.min(0.1, 0.2 * stay)
+    a.sling = 1 - windowed(since, from, Math.min(from + BLEND.sling, stay))
+    a.aim = 1 - windowed(since, 0, Math.min(0.15, stay))
+  }
+  a.prone = prone ? posture : 0
+  a.stand = prone ? 0 : posture
 }
 
 // A pose for motion() to fill. A rider keeps one and passes it every frame, so a call
@@ -237,6 +337,10 @@ export function motionFrame() {
       trail: vec(),
       hang: vec(),
       holds: [vec(), vec()],
+      stance: quat(),
+      facing: quat(),
+      ground: vec(),
+      rifle: [vec(), vec()],
     },
   })
   return frame
@@ -321,7 +425,7 @@ export function motion(r, t, slopeUp = null, out = motionFrame(), rig = bareRig)
   const pivot = rotation(
     out.pivot,
     somersault + cork * 1.06 + 0.08 * open - 0.62 * act.forward * lie,
-    yaw + direction * around,
+    yaw + direction * around + STANCE.prone.yaw * act.prone + STANCE.standing.yaw * act.stand,
     direction * (roll * 0.96 + cork * 0.94 + spin * 0.145) +
       0.24 * mute -
       0.16 * grab -
@@ -421,6 +525,19 @@ export function motion(r, t, slopeUp = null, out = motionFrame(), rig = bareRig)
     0.18 * carve - 0.22 * twist - 0.165 * grab + 0.28 * mute,
     -0.097 * carve + 0.21 * bias,
   ).premultiply(counter(0.52))
+  // The graded range's positions (#321): one stage's at a time, so the weights never add up.
+  const posture = act.prone + act.stand
+  const stance = r.rangePose?.stage === 'prone' ? STANCE.prone : STANCE.standing
+  if (posture) {
+    // The hips come down last, so the knees meet the snow as the legs go back, not before.
+    const [x, y, z] = stance.hips
+    hips.set(mix(hips.x, x, posture), mix(hips.y, y, posture * posture), mix(hips.z, z, posture))
+    const [tx, ty, tz] = stance.torso
+    const chest = stance.breath * act.breath - 0.06 * act.recoil
+    torso.slerp(rotation(scratch.stance, tx + chest, ty, tz), posture)
+    const [px, py, pz] = stance.pelvis
+    pelvis.slerp(rotation(scratch.stance, px, py, pz), posture)
+  }
   const atTorso = (target, x, y, z) => target.set(x, y, z).applyQuaternion(torso).add(hips)
   const gaze = rotation(
     scratch.gaze,
@@ -450,6 +567,9 @@ export function motion(r, t, slopeUp = null, out = motionFrame(), rig = bareRig)
     -0.085 * carve - 0.36 * grab - 0.32 * mute + 0.095 * twist,
   )
   gaze.premultiply(counter(0.94))
+  // Down the range, whatever the body's turn on the mat, with the cheek on the stock.
+  const turned = STANCE.prone.yaw * act.prone + STANCE.standing.yaw * act.stand
+  if (posture) gaze.slerp(rotation(scratch.stance, stance.gaze[0], -turned, stance.gaze[1]), posture)
   const head = out.head.copy(torso).invert().multiply(gaze)
   let lowerBy = 0
   const legs = out.limbs
@@ -512,6 +632,12 @@ export function motion(r, t, slopeUp = null, out = motionFrame(), rig = bareRig)
         0.106 * s * open -
         0.086 * s * spin,
     )
+    if (act.prone) {
+      // Prone the skis lie flat on the snow behind, splayed tips out, the legs straight to them.
+      const [across, back] = STANCE.prone.ski
+      ski.lerp(scratch.pose.set(hips.x + s * across, 0, hips.z + back), act.prone)
+      tip.slerp(rotation(scratch.stance, 0, -s * STANCE.prone.splay, 0), act.prone)
+    }
     const ankleOffset = leg.ankleOffset.set(0, 0.191, -0.014).applyQuaternion(tip)
     const ankle = leg.ankle.copy(ankleOffset).add(ski)
     // On snow, bring the pelvis within reach of BOTH planted boots
@@ -527,15 +653,26 @@ export function motion(r, t, slopeUp = null, out = motionFrame(), rig = bareRig)
     const leg = legs[i]
     const { s, hip, ankle, ankleOffset, ski } = leg
     hip.y -= lowerBy
-    joint(
-      hip,
-      ankle,
-      scratch.pole.set(0.12 * s + 0.695 * carve + 0.22 * s * compact + 0.36 * mute, 0, -1),
-      bones.thigh,
-      bones.shin,
-      leg.knee,
-    )
+    const knee = scratch.pole.set(0.12 * s + 0.695 * carve + 0.22 * s * compact + 0.36 * mute, 0, -1)
+    // Lying, the knees bend down onto the snow.
+    if (act.prone) knee.lerp(scratch.offset.set(0.3 * s, -1, 0), act.prone)
+    joint(hip, ankle, knee, bones.thigh, bones.shin, leg.knee)
     ski.copy(ankle).sub(ankleOffset)
+  }
+  if (act.graded) {
+    // The graded range's rifle (#321): its butt in front of the right shoulder and its barrel down
+    // the range, which the body's turn on the mat moves to -turned in the skier's frame. Both
+    // palms are kept from the hips, as the hand pose blends them.
+    const facing = rotation(scratch.facing, 0, -turned, 0)
+    const [bx, by, bz] = stance.butt
+    const rise = stance.rise
+    const along = scratch.ground.set(0, Math.sin(rise), -Math.cos(rise)).applyQuaternion(facing)
+    const [left, right] = scratch.rifle
+    atTorso(right, 0.198, 0.5, -0.02)
+      .add(scratch.pose.set(bx, by + 0.01 * act.breath, bz).applyQuaternion(facing))
+      .addScaledVector(along, RIFLE_BUTT)
+    left.copy(right).addScaledVector(along, RIFLE_SPAN).sub(hips)
+    right.sub(hips)
   }
   for (let i = 0; i < 2; i++) {
     const leg = legs[i]
@@ -614,24 +751,37 @@ export function motion(r, t, slopeUp = null, out = motionFrame(), rig = bareRig)
       // rifle to the shoulder (right hand on the grip, left under the fore-end), punch the air or
       // hang the arms at the finish, or shove a rider on one side.
       const strokeZ = mix(-0.5, 0.42, act.stroke)
+      // The graded range holds the rifle where its own position puts it, below.
+      const sling = act.graded ? 0 : act.sling
       const pose = atTorso(
         scratch.pose,
         s * (lie * 0.62 + act.crouch * 0.3 + act.push * 0.3 + act.cheer * 0.34 + act.slump * 0.2) +
-          act.sling * (s === 1 ? AIM.grip : AIM.fore)[0],
+          sling * (s === 1 ? AIM.grip : AIM.fore)[0],
         lie * 0.32 +
           act.crouch * 0.12 +
           act.push * mix(0.12, -0.25, act.stroke) +
           act.cheer * (1.12 + 0.07 * Math.sin(t * 7 + s)) -
           act.slump * 0.32 +
-          act.sling * (s === 1 ? AIM.grip : AIM.fore)[1],
+          sling * (s === 1 ? AIM.grip : AIM.fore)[1],
         -lie * 0.12 -
           act.crouch * 0.5 +
           act.push * strokeZ -
           act.cheer * 0.05 -
           act.slump * 0.2 +
-          act.sling * (s === 1 ? AIM.grip : AIM.fore)[2] +
+          sling * (s === 1 ? AIM.grip : AIM.fore)[2] +
           0.05 * act.recoil,
       )
+      if (act.graded) {
+        pose.addScaledVector(scratch.rifle[i], act.sling)
+        if (s === 1 && (act.bolt || act.reload)) {
+          // The right hand works the bolt, up and to the right of the grip, or reaches forward
+          // along the stock for a spare (#316), in the frame seen down the range.
+          const hand = scratch.hang
+            .set(0.05 * act.bolt + 0.05 * act.reload, 0.05 * act.bolt - 0.03 * act.reload, -0.12 * act.reload)
+            .applyQuaternion(scratch.facing)
+          pose.addScaledVector(hand, act.sling)
+        }
+      }
       // The pose terms carry their own weights; spread the blend between them.
       palm.lerp(pose.sub(hips).divideScalar(handWeights).add(hips), hands)
     }
@@ -648,14 +798,14 @@ export function motion(r, t, slopeUp = null, out = motionFrame(), rig = bareRig)
         .add(board.ski)
       palm.lerp(hold, reach)
     }
-    joint(
-      shoulder,
-      palm,
-      scratch.pole.set(s * (0.815 + 0.88 * tuck), -0.54 + 0.48 * tuck, 1 - 0.63 * grab),
-      bones.upper,
-      bones.fore,
-      leg.elbow,
-    )
+    const elbow = scratch.pole.set(s * (0.815 + 0.88 * tuck), -0.54 + 0.48 * tuck, 1 - 0.63 * grab)
+    if (posture) {
+      // Prone both elbows go down onto the snow; standing the left rests on the hip and the right
+      // lifts out to the side.
+      const [ex, ey, ez] = stance.elbow[s === 1 ? 1 : 0]
+      elbow.lerp(scratch.offset.set(s * ex, ey, ez), posture)
+    }
+    joint(shoulder, palm, elbow, bones.upper, bones.fore, leg.elbow)
     const trail = scratch.trail.set(
       s * (0.185 + 0.251 * edge + 0.53 * open + 0.27 * compact + 0.41 * reach) - 0.18 * carve,
       -0.49 -
@@ -678,6 +828,12 @@ export function motion(r, t, slopeUp = null, out = motionFrame(), rig = bareRig)
     if (s === -1 && grab) trail.lerp(sweep, grab)
     // With the rifle in the hands the poles hang from their wrist straps, a little out and back.
     if (act.sling) trail.normalize().lerp(scratch.hang.set(s * 0.15, -1, 0.1).normalize(), act.sling)
+    // Prone they lie on the snow out to the sides, clear of the body and the line of fire;
+    // standing they hang in front, clear of the legs.
+    if (posture) {
+      const [px, py, pz] = stance.pole
+      trail.normalize().lerp(scratch.hang.set(s * px, py, pz).normalize(), posture)
+    }
     trail.normalize()
     if (ground > 0) {
       // The pole basket may skim the snow, never pass through the ground.
