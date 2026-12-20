@@ -1,6 +1,6 @@
 // The only gateway browser code uses to reach Relate. __RELATE__ is false in
 // the offline build, so the dynamic import below and boot.js compile away.
-import { execute, now } from './execute.js'
+import { execute, now, withDb } from './execute.js'
 
 const boot = __RELATE__ ? () => import('./boot.js') : null
 
@@ -90,14 +90,12 @@ export function createEngine({ RelateDb, isWasmTrap }) {
     },
     // Runs each [statement, params] pair once on a scratch store so the browser compiles its code paths.
     async warm(entries) {
-      guard(() => {
-        const db = new RelateDb()
-        try {
+      // withDb keeps a trap, not the throw from free() after it, so guard can see the trap.
+      guard(() =>
+        withDb(new RelateDb(), (db) => {
           for (const [statement, params] of entries) execute(db, statement, params)
-        } finally {
-          db.free()
-        }
-      })
+        }),
+      )
     },
     spent() {
       const total = ms

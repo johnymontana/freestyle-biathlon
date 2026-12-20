@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { reports, strikeStations, treeStrikesByCourse } from '../../src/relate/statements/heats.js'
-import { loadEngine, rows } from './engine.mjs'
+import { loadEngine, rows, withDb } from './engine.mjs'
 import { buildHeatGraph } from './heats-graph.mjs'
 
 const { values } = parseArgs({
@@ -36,8 +36,7 @@ const mix = [...levels].map(([d, hs]) => {
     playerWinRate: players.length ? Math.round((1000 * wins) / players.length) / 1000 : '-',
   }
 })
-const db = buildHeatGraph(await loadEngine(), data)
-try {
+withDb(buildHeatGraph(await loadEngine(), data), (db) => {
   // Strike stations default to the course with the most tree strikes per run.
   const course = values.course ?? rows(db, treeStrikesByCourse)[0]?.course
   const out = reports.map((s) => ({
@@ -47,6 +46,4 @@ try {
   out.unshift({ name: 'difficulty', rows: mix })
   if (values.json) console.log(JSON.stringify(out))
   else for (const { name, rows: rs } of out) console.log(`## ${name}\n\n${table(rs)}\n`)
-} finally {
-  db.free()
-}
+})
