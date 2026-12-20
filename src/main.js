@@ -1035,7 +1035,9 @@ async function startSki(course, signal) {
           seed: lineup ? lineup.seed : heatSeed(),
           cast: lineup?.rivals,
           notify,
-          policy: policy.value.rival,
+          // A circuit heat races policy v2 under #153's heat director at the event's difficulty.
+          policy: lineup ? policy.value.v2 : policy.value.rival,
+          difficulty: lineup?.difficulty ?? null,
           lines: lines.value,
           // A Quick Run Race keeps startHeat's own rules.
           heat: lineup

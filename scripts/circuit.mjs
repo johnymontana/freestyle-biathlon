@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util'
 import { lines, makeCourse } from '../src/geo.js'
 import { Circuit, STAGES, TIERS, advancing, eventHeat } from '../src/circuit.js'
 import { Profile } from '../src/profile.js'
-import { rival } from '../src/rivals/policy.js'
+import { v2 } from '../src/rivals/policy.js'
 import { startHeat } from '../src/rivals/field.js'
 import { formatsFor } from '../src/formats.js'
 import { SUBSTEP } from '../src/race.js'
@@ -52,7 +52,8 @@ function race(lineup) {
   const heat = startHeat(course, lineup.rivals.length, {
     seed: lineup.seed,
     cast: lineup.rivals,
-    policy: rival,
+    policy: v2,
+    difficulty: lineup.difficulty,
     lines,
     heat: eventHeat(lineup, lines.par),
   })

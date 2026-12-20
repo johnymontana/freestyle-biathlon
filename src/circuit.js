@@ -1,6 +1,7 @@
 import { randomFrom } from './botany.js'
 import { lines } from './geo.js'
 import { cast } from './rivals/personas.js'
+import { DIFFICULTIES as PACING } from './rivals/director.js'
 import { formatOf, formatsFor, heatOptions, isFormat } from './formats.js'
 
 // Circuit mode (#192): a ladder of events across the 13 courses, kept in the player profile
@@ -40,16 +41,20 @@ export const TIERS = Object.freeze(
   ].map((t) => Object.freeze({ ...t, courses: Object.freeze(t.courses) })),
 )
 
-// The difficulty a field is picked at. Until #153 defines Easy, Normal and Hard with a heat
-// director, a difficulty only sets the skill the field is drawn around; each later stage of an
-// event draws a little stronger. No rider's speed is ever scaled (roadmap ground rule 14).
-export const DIFFICULTIES = Object.freeze({
-  // Today's cast has few riders below the Normal band, so Easy draws much the same field as
-  // Normal until #153 and the cast (#163) widen it.
-  easy: Object.freeze({ skill: 0.4, stage: 0.03 }),
-  normal: Object.freeze({ skill: 0.45, stage: 0.01 }),
-  hard: Object.freeze({ skill: 0.75, stage: 0.05 }),
-})
+// The difficulty a field is picked at: #153's Easy, Normal and Hard (src/rivals/director.js).
+// A field is drawn from the cast riders in the difficulty's skill range, around its lower edge,
+// and each later stage of an event draws `stage` stronger. The heat then races under #153's heat
+// director with the difficulty's mistake rates. No rider's speed is ever scaled (roadmap ground
+// rule 14). The stage steps are start values, tuned with pnpm circuit:sim.
+const STAGE_STEP = { easy: 0.03, normal: 0.01, hard: 0.05 }
+export const DIFFICULTIES = Object.freeze(
+  Object.fromEntries(
+    Object.entries(PACING).map(([id, p]) => [
+      id,
+      Object.freeze({ skill: p.skill[0], range: p.skill, stage: STAGE_STEP[id] ?? 0 }),
+    ]),
+  ),
+)
 
 // How fast a rider's chance falls with each rider nearer the target skill, and the weight left to
 // a rider already knocked out of the event. Start values, tuned with pnpm circuit:sim.
@@ -118,11 +123,9 @@ const crewOf = (p) => p.crew ?? 'solo:' + p.id
 // knocked out earlier in the event) are less likely to come back. The same seed
 // always gives the same field.
 //
-// This is where #153 plugs in. When pack pacing and difficulty land, replace the DIFFICULTIES
-// skill bands with #153's Easy, Normal and Hard and feed `spread` from its heat director; when
-// the cast (#163) gives riders crews, the spread starts to bite. With the career store on, #72
-// picks the field by query instead and calls nothing here. Until then the game feeds this the
-// personas in src/rivals/personas.js, raced by the rival policy that Quick Run uses.
+// The skill range comes from #153's difficulties, and the heat itself races under its director
+// (startHeat's difficulty). When the cast (#163) gives riders crews, the spread starts to bite.
+// With the career store on, #72 picks the field by query instead and calls nothing here.
 export function pickField({
   pool = cast,
   rivals,
@@ -142,7 +145,9 @@ export function pickField({
   field.forEach(count)
   const random = randomFrom((Math.imul(seed >>> 0, 2246822519) ^ Math.imul(stage + 1, 3266489917)) >>> 0)
   const out = new Set(avoid)
-  let left = pool.filter((p) => !field.includes(p))
+  // Riders outside the difficulty's skill range are left out while the range has room.
+  const range = pool.filter((p) => p.skill >= band.range[0] && p.skill <= band.range[1])
+  let left = (range.length >= rivals ? range : pool).filter((p) => !field.includes(p))
   while (field.length < rivals && left.length) {
     const room = left.filter((p) => (crews.get(crewOf(p)) ?? 0) < spread)
     const from = room.length ? room : left
