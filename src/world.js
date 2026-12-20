@@ -37,6 +37,7 @@ import {
 } from './range-bank.js'
 import { snowHeight } from './snowpack.js'
 import { STAGES, rangeSetup } from './range-grades.js'
+import { sightView } from './sight-view.js'
 import { LOOP, loopAt, rangeIndex } from './race.js'
 import { rivalViews } from './rivals/view.js'
 import { riderPlaces } from './hud/field.js'
@@ -1302,6 +1303,7 @@ export class World {
   }
   showWeather(t, view) {
     const { camera, race, scene, sun } = this
+    if (camera.view?.enabled) camera.clearViewOffset()
     const p = track(race.course, race.d, race.line)
     const eye = offset(p, race.x * 0.75, 4.7 + race.lift)
     this.updateEnvironment(eye, race.d, t, 0, false, view.fast ? 6 : 1)
@@ -1326,6 +1328,7 @@ export class World {
   }
   showAnimal(view, t, zoom = false) {
     const { scene, camera, race, sun } = this
+    if (camera.view?.enabled) camera.clearViewOffset()
     const { name, angle, pitch, bird, playing = false } = view
     const d = race.course.ranges[0],
       p = race.course.at(d)
@@ -1476,6 +1479,7 @@ export class World {
   }
   showTree(index, t, zoom = false) {
     const { camera, scene, sun } = this
+    if (camera.view?.enabled) camera.clearViewOffset()
     this.skyline.hide()
     const stop = this.woodland.guide[index]
     const { foot, eye, aim, fov, d } = stop
@@ -1749,26 +1753,17 @@ export class World {
     if (!replay && !ranging && !lap) this.raceCamera?.apply(camera, r, p, ski.position, standAt)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    if (sightStop) {
-      // The sight picture's own projection, before any shift, for rangePoint and rangeAim.
-      this.rangeView.copy(camera)
-      // Reduce motion (#318): the rings hold still on the aim, so the view moves by the hold and
-      // the target moves under them.
-      const hold = this.sightHold
-      if (hold && !replay) {
-        const anchor = sightStop.anchor
-        const a = anchor.localToWorld(vec(0, 0, 0)).project(camera)
-        const b = anchor.localToWorld(vec(hold.x * UNIT, hold.y * UNIT, 0)).project(camera)
-        camera.setViewOffset(
-          innerWidth,
-          innerHeight,
-          ((b.x - a.x) * innerWidth) / 2,
-          ((a.y - b.y) * innerHeight) / 2,
-          innerWidth,
-          innerHeight,
-        )
-      }
-    }
+    // The sight picture's own projection, without the hold, for rangePoint and rangeAim. Reduce
+    // motion (#318): the rings hold still on the aim, so the view moves by the hold and the target
+    // moves under them. Replay keeps the plain picture.
+    if (sightStop)
+      sightView(camera, this.rangeView, {
+        anchor: sightStop.anchor,
+        unit: UNIT,
+        hold: replay ? null : this.sightHold,
+        width: innerWidth,
+        height: innerHeight,
+      })
     this.venue?.update(camera)
     // In playback rivals come from the tape (#56), never from the live heat.
     if (this.rivals) {

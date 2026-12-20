@@ -127,6 +127,24 @@ test('at a range the D-pad clicks the sight, X loads and B leaves; keys do the s
   delete before.keys.load
   delete before.keys.leave
   assert.deepEqual(normalizeBindings(before).keys.load, ['KeyR'])
+  // A set saved with the clicks' old defaults alone gains Z and C, so they click at the range;
+  // a click the player chose stays, and a key a shared action holds is never taken.
+  const old = structuredClone(before)
+  old.keys.clickLeft = ['BracketLeft']
+  old.keys.clickRight = ['BracketRight']
+  const migrated = normalizeBindings(old)
+  assert.deepEqual([migrated.keys.clickLeft, migrated.keys.clickRight], [keys.clickLeft, keys.clickRight])
+  assert.equal(keymap(migrated, 'range')('KeyZ'), 'BracketLeft')
+  assert.equal(keymap(migrated, 'range')('KeyC'), 'BracketRight')
+  const chosen = structuredClone(old)
+  chosen.keys.clickLeft = ['KeyQ']
+  chosen.keys.rodeo = ['KeyO']
+  chosen.keys.boost = ['KeyC']
+  const kept = normalizeBindings(chosen)
+  assert.deepEqual(
+    [kept.keys.clickLeft, kept.keys.clickRight, kept.keys.boost],
+    [['KeyQ'], ['BracketRight'], ['KeyC']],
+  )
   // The pad's range buttons are fixed, and the settings list names them.
   assert.deepEqual(
     actions.filter((a) => a.scope === 'range').map((a) => [a.id, a.button, a.fixed]),

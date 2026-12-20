@@ -279,6 +279,9 @@ export function rebindPad(bindings, id, button) {
   return { bindings: { ...bindings, pad: { ...bindings.pad, [id]: button } } }
 }
 
+// The sight clicks' defaults before #320 gave them Z and C.
+const legacyKeys = { clickLeft: ['BracketLeft'], clickRight: ['BracketRight'] }
+
 // Keeps a saved set only if every entry is valid and nothing is bound twice. An action the set
 // leaves unbound, or that was added since it was saved, takes its defaults less any key or
 // button the set already uses: it starts unbound rather than costing every other binding.
@@ -304,6 +307,14 @@ export function normalizeBindings(saved) {
   // Only keys held by actions that can be wanted at once count (#320).
   const used = (id) =>
     new Set(actions.filter((a) => !open.has(a.id) && overlap(a, byId.get(id))).flatMap((a) => keys[a.id]))
+  // A sight click saved as its old default alone (#315) takes the key #320 added to it, Z or C,
+  // unless an action that can be wanted with it holds that key. A list the player chose stays.
+  for (const [id, old] of Object.entries(legacyKeys)) {
+    const list = saved?.keys?.[id]
+    if (!Array.isArray(list) || list.join() !== old.join()) continue
+    const taken = used(id)
+    keys[id] = base.keys[id].filter((c) => old.includes(c) || !taken.has(c))
+  }
   const usedButtons = new Set(Object.keys(pad).flatMap((id) => (openPad.has(id) ? [] : [pad[id]])))
   for (const id of open) {
     const taken = used(id)
