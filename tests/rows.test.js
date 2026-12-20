@@ -405,7 +405,7 @@ test('a heat or restore that IndexedDB failed to save raises no loss notice at t
   // The memory fallback, whose IndexedDB save fails (a full quota): the heats last this tab only.
   const failing = { ...device({ durable: false }), idb: memoryIdb({ failSave: true }) }
   const first = slotOn(failing, storage)
-  await first.slot.afterHeat(syntheticHeat(0, random(4)))
+  await first.slot.recordHeat(syntheticHeat(0, random(4)))
   const career = await first.slot.open()
   assert.equal(career.saved, false)
   assert.equal((await career.call('career.counts'))[0].heats, 1)
