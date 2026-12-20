@@ -68,6 +68,7 @@ import {
   SkipBack,
   Video,
   ChevronDown,
+  Users,
 } from 'lucide'
 import { Scene } from 'three'
 import { Atlas, flightGuide, runNumber } from './atlas.js'
@@ -86,16 +87,20 @@ import { createFlightControls } from './flight-controls.js'
 import { flightGuidance, flightLesson } from './flight-guidance.js'
 import { Race, SUBSTEP, time } from './race.js'
 import { Sound, tracks } from './audio.js'
+import { uiCue } from './audio/ui.js'
 import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
 import { loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { loadLines } from './relate/lines.js'
-import { heatRules, heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
+import { PLAYER, heatRules, heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
 import { fromSetting } from './rivals/director.js'
 import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
+import { fieldHud } from './hud/field-hud.js'
+import { livePlaces } from './hud/field.js'
+import { RaceCamera } from './race-camera.js'
 import { e2eOptions, installE2E, pilotPersona } from './e2e.js'
 import { Circuit, difficultyOf, eventHeat, fieldSize } from './circuit.js'
 import {
@@ -161,6 +166,7 @@ const icons = {
   SkipBack,
   Video,
   ChevronDown,
+  Users,
 }
 const refreshIcons = () => createIcons({ icons })
 const $ = (id) => document.getElementById(id)
@@ -179,6 +185,8 @@ refreshIcons()
 const sound = new Sound(),
   keys = new Controls()
 let tape, replay, relate
+// The HUD's view of the field for the current run (#184).
+let hudField = null
 // The run being skied: solo, or a Quick Run heat when ?rivals=N asks for AI riders. race is
 // run.race.
 let run = null
@@ -652,6 +660,21 @@ function notify(msg, fx) {
   noticeUntil = clock + 1.1
   $('event').classList.toggle('bad', fx === 'miss')
 }
+// Interface sounds (#183): a pressed button selects or goes back, and keyboard or pad focus moves.
+document.addEventListener('click', (e) => {
+  const button = e.target.closest?.('button')
+  if (button && !button.disabled) sound.ui(uiCue(button))
+})
+document.addEventListener('focusin', (e) => {
+  if (e.target.matches?.('button:focus-visible')) sound.ui('move')
+})
+// Every rival event, heard from where it happened and kept beside the tape for replay (#178).
+function hearRival(rider, event) {
+  // The player's own events sound through fx, except a shove, which has no HUD cue (#147).
+  if (rider.id === PLAYER && event.kind !== 'shove') return
+  sound.other(race.course, event)
+  if (race.phase !== 'done') tape?.sounds.push({ t: tape.duration, event })
+}
 let air
 const tour = new Tour()
 const pilot = createFlightControls()
@@ -822,6 +845,8 @@ async function loadScene(mode, course) {
   releaseFlight()
   if (mode !== 'ski') circuitHeat = null
   race = tape = run = null
+  hudField = hudField?.dispose()
+  if (world) world.raceCamera = null
   show('watchReplay', false)
   show('hud', false)
   show('pause', false)
@@ -987,7 +1012,11 @@ function finishField(r) {
   if (r !== run) return
   const done = r.finish(2)
   drawStandings(r, done)
-  if (done) settleCircuit()
+  if (done) {
+    settleCircuit()
+    const me = r.results().find((row) => row.player)
+    if (me) sound.podium(me.place, r.heat.riders.length)
+  }
   if (!done) requestAnimationFrame(() => finishField(r))
 }
 // The heat's finishing table in the results panel, refreshed as the rest of the field finishes.
@@ -1013,6 +1042,7 @@ function drawPlace(r, range) {
   }
   const now = on && run.place(clock, r.elapsed)
   if (!now) return
+  sound.standing(now.place, now.of)
   set('placeNum', now.place + ' / ' + now.of)
   set('gapAhead', now.ahead == null ? '' : '▲ ' + now.ahead.toFixed(1) + ' s')
   set('gapBehind', now.behind == null ? '' : '▼ ' + now.behind.toFixed(1) + ' s')
@@ -1079,6 +1109,7 @@ async function startSki(course, signal) {
           seed: lineup ? lineup.seed : (e2e?.seed ?? heatSeed()),
           cast: lineup?.rivals,
           notify,
+          hear: hearRival,
           // Policy v2 under the heat director (#153): at a circuit stage's band, else at the
           // difficulty setting.
           policy: policy.value.v2,
@@ -1101,6 +1132,7 @@ async function startSki(course, signal) {
       penalties: (heatSetup ?? heatRules).penalties ?? null,
     }
   race = run.race
+  if (run.heat) sound.hearRivals()
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
   loadRelate().then((engine) => (relate = engine))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
@@ -1109,16 +1141,25 @@ async function startSki(course, signal) {
   relateWorlds?.open(course, signal).then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
   await world.load(race)
   signal.throwIfAborted()
-  world.setRivals(run.rivals, run.heat?.player)
+  world.setRivals(run.rivals, run.heat?.player, run.heat && livePlaces(run.heat))
+  hudField?.dispose()
+  hudField = fieldHud($('hud'), run)
+  world.raceCamera = new RaceCamera(
+    options,
+    run.heat,
+    run.rivals.map((r) => r.race),
+  )
   // With a heat the tape records the field beside the player (#56).
   tape = new ReplayTape(race, run.heat)
+  // Rival sound events in tape time, for replay. They are not written to tape files.
+  tape.sounds = []
   sessionLog?.start(race, {
     options,
     touch: mobile(),
     pad: Array.from(navigator.getGamepads?.() ?? []).some(Boolean),
     tour: tour.active,
   })
-  sound.begin()
+  sound.begin(race.course)
   set('routeName', race.course.name)
   document
     .querySelectorAll('#progress b')
@@ -1178,6 +1219,8 @@ function menu() {
   if (tour.active) tour.exit()
   paused = false
   race = tape = run = null
+  hudField = hudField?.dispose()
+  if (world) world.raceCamera = null
   show('watchReplay', false)
   resetInput()
   world?.dispose()
@@ -1229,6 +1272,8 @@ function openReplay() {
       $('panel').querySelector('.primary')?.focus({ preventScroll: true })
     } else resume()
   })
+  // With cinematic cameras off, replay starts on the player rather than automatic cuts (#187).
+  replay.autoCuts(options.cinematic !== false)
   if (fromMenu && !finished) $('replayExit').firstElementChild.textContent = 'Paused menu'
 }
 $('watchReplay').onclick = openReplay
@@ -1782,6 +1827,7 @@ function drawHUD(dt) {
   show('range', range)
   show('ski', !range)
   drawPlace(r, range)
+  hudField?.draw(r, clock, range)
   set('timer', time(r.elapsed))
   set('points', r.score.toLocaleString('en-US'))
   $('fill').style.width = (100 * r.d) / r.course.length + '%'
@@ -1817,7 +1863,7 @@ function drawHUD(dt) {
     set('speed', String(Math.round((r.air?.forward ?? r.speed) * 3.6)))
     styleHUD(r)
     if (frame % 6 === 0) {
-      atlas.follow(r.course, r.d, r.lateral, r.grade)
+      atlas.follow(r.course, r.d, r.lateral, r.grade, hudField?.others())
       if (mobile()) set('nextFeature', nextFeature(r))
     }
   }
@@ -1903,6 +1949,7 @@ function measureFrame(ts) {
 function stepRace(dt, input, steer) {
   const phase = race.phase
   hudDelta += dt
+  world.raceCamera?.update(race, keys.has('KeyB'), dt)
   // Simulate adds up over ticks the frame cap skips, until the next drawn frame is measured.
   const minds = phases?.ms.minds
   phases?.begin()
@@ -1950,6 +1997,16 @@ function tick(ts) {
     if (graphics.due(ts)) {
       if (phases) world.renderer.info.reset()
       replay.draw(replayDelta, world, sound)
+      const { state } = replay
+      sound.replayField(
+        world.camera,
+        tape.course,
+        state?.rivals,
+        state,
+        tape.sounds,
+        replay.position,
+        replay.playing,
+      )
       if (measuring) measureFrame(ts)
       phases?.reset()
       replayDelta = 0
@@ -1975,6 +2032,7 @@ function tick(ts) {
       if (phases) world.renderer.info.reset()
       world.render(clock)
       drawHUD(hudDelta)
+      sound.hearField(world.camera, race.course, world.rivals?.live, race)
       if (measuring) measureFrame(ts)
       phases?.reset()
       hudDelta = 0
