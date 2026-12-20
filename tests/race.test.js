@@ -863,3 +863,21 @@ test('a hop is too small for a signature trick (#158)', () => {
   race.trick(race.signatures[0])
   assert.equal(race.air.rot.length, 0)
 })
+
+test('rules 3 grades every landing and the grade scales its boost; rules 2 does not grade (#160)', () => {
+  const land = (race, stomp) => {
+    takeOff(race, new Set(['Space']))
+    race.trick('flip')
+    for (let i = 0; race.air && i < 1200; i++) {
+      if (stomp && race.air.duration - race.air.t < stompWindow / 2) race.jump()
+      race.update(1 / 120, empty)
+    }
+    return race
+  }
+  const clean = land(v3(logan), false)
+  const stomp = land(v3(logan), true)
+  assert.ok(['clean', 'sketchy'].includes(clean.impact.grade), clean.impact.grade)
+  assert.equal(stomp.impact.grade, 'stomp')
+  assert.ok(stomp.boost > clean.boost)
+  assert.equal(land(v2(logan), true).impact.grade, undefined)
+})

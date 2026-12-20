@@ -104,3 +104,15 @@ export function airValue(rot, stomp, { counts = new Map(), decay = false, level 
     boost: boost * (1 + Math.max(0, unique - 1) * 0.25) * chain,
   }
 }
+
+// Landing grades (#160): sketchy when the landing comes in hard (speed into the slope above
+// speed m/s, a poor slope match) or a move ends within tight seconds of touchdown without a
+// stomp; stomp when locked inside the stomp window; clean otherwise. Each grade scales the boost a
+// landing earns.
+export const GRADES = { speed: 20, tight: 0.12, boost: { stomp: 1.25, clean: 1, sketchy: 0.6 } }
+export function gradeLanding(air, speed) {
+  if (speed > GRADES.speed) return 'sketchy'
+  if (air.stomp) return 'stomp'
+  const last = air.rot.at(-1)
+  return last && last.end > air.duration - GRADES.tight ? 'sketchy' : 'clean'
+}

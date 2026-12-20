@@ -12,8 +12,8 @@
       "gems": 0,
       "passes": 2,
       "treeHits": 0,
-      "score": 29613,
-      "time": 69.39999999999735
+      "score": 29612,
+      "time": 69.41666666666401
     },
     "r2": {
       "gates": 15,
@@ -22,11 +22,11 @@
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
-      "gems": 6,
+      "gems": 3,
       "passes": 1,
       "treeHits": 0,
-      "score": 40111,
-      "time": 65.5333333333309
+      "score": 39205,
+      "time": 65.66666666666423
     },
     "r3": {
       "gates": 15,
@@ -44,15 +44,15 @@
     "r4": {
       "gates": 15,
       "hits": 10,
-      "bulls": 10,
+      "bulls": 7,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 38472,
-      "time": 66.39999999999752
+      "score": 37867,
+      "time": 66.49999999999751
     },
     "r5": {
       "gates": 15,
@@ -70,15 +70,15 @@
     "r6": {
       "gates": 15,
       "hits": 10,
-      "bulls": 9,
+      "bulls": 6,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
-      "gems": 3,
+      "gems": 6,
       "passes": 1,
       "treeHits": 0,
-      "score": 42586,
-      "time": 65.5333333333309
+      "score": 42875,
+      "time": 65.76666666666422
     },
     "r7": {
       "gates": 15,
@@ -96,22 +96,22 @@
     "r8": {
       "gates": 15,
       "hits": 10,
-      "bulls": 5,
+      "bulls": 1,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 40856,
-      "time": 66.19999999999753
+      "score": 40049,
+      "time": 66.34999999999752
     }
   },
   "events": {
     "go": 8,
-    "bump": 152,
+    "bump": 125,
     "score": 120,
-    "boost": 59,
+    "boost": 61,
     "jump": 56,
     "trick": 242,
     "lock": 56,
@@ -119,13 +119,13 @@
     "fork": 12,
     "overtake": 9,
     "gem": 9,
-    "rush-open": 13,
+    "rush-open": 9,
     "chain": 46,
     "range": 16,
     "hit": 80,
     "shot": 80,
     "sweep": 16,
-    "rush-close": 9,
+    "rush-close": 6,
     "pass": 12,
     "chain-end": 2,
     "finish": 8

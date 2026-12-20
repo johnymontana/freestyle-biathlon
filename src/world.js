@@ -897,7 +897,9 @@ function powder(scene, player) {
     }
     trail.visible = prev >= 0
     const landing = race.impact
-    const burst = landing ? clamp(landing.speed / 17, 0.34, 1.2) : 0
+    // A stomped landing throws more snow, a sketchy one a little more than clean (#160).
+    const graded = landing?.grade === 'stomp' ? 1.35 : landing?.grade === 'sketchy' ? 1.15 : 1
+    const burst = landing ? clamp(landing.speed / 17, 0.34, 1.2) * graded : 0
     const braking = race.braking ?? 0
     const power = clamp(race.speed / 22, 0, 1.5)
     if (snow && race.speed > 2) {

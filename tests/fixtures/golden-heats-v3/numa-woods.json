@@ -1,6 +1,6 @@
 {
   "run": 9,
-  "order": ["r8", "r6", "r4", "r2", "r1", "r5", "r7", "r3"],
+  "order": ["r4", "r8", "r6", "r2", "r1", "r5", "r7", "r3"],
   "riders": {
     "r1": {
       "gates": 15,
@@ -25,8 +25,8 @@
       "gems": 0,
       "passes": 2,
       "treeHits": 0,
-      "score": 39167,
-      "time": 73.46666666666378
+      "score": 38360,
+      "time": 73.7499999999971
     },
     "r3": {
       "gates": 15,
@@ -44,15 +44,15 @@
     "r4": {
       "gates": 15,
       "hits": 10,
-      "bulls": 10,
+      "bulls": 6,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
-      "gems": 0,
+      "gems": 3,
       "passes": 2,
       "treeHits": 0,
-      "score": 36950,
-      "time": 72.99999999999714
+      "score": 37082,
+      "time": 72.29999999999718
     },
     "r5": {
       "gates": 15,
@@ -77,8 +77,8 @@
       "gems": 0,
       "passes": 2,
       "treeHits": 0,
-      "score": 35958,
-      "time": 72.83333333333049
+      "score": 35945,
+      "time": 73.1166666666638
     },
     "r7": {
       "gates": 15,
@@ -100,18 +100,18 @@
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
-      "gems": 9,
+      "gems": 6,
       "passes": 2,
       "treeHits": 0,
-      "score": 38293,
-      "time": 72.0499999999972
+      "score": 37372,
+      "time": 72.51666666666384
     }
   },
   "events": {
     "go": 8,
-    "bump": 104,
+    "bump": 91,
     "score": 120,
-    "boost": 72,
+    "boost": 66,
     "jump": 56,
     "trick": 242,
     "lock": 56,
@@ -120,25 +120,23 @@
     "fall": 2,
     "chain-break": 2,
     "gem": 9,
+    "rush-open": 10,
     "chain-end": 14,
     "chain": 32,
-    "rush-open": 10,
-    "overtake": 7,
     "range": 16,
     "hit": 80,
     "shot": 80,
     "sweep": 16,
     "rush-close": 6,
+    "overtake": 5,
     "pass": 16,
     "finish": 8
   },
   "passes": [
-    ["r6", "r4", 0],
-    ["r2", "r4", 1],
     ["r7", "r3", 0],
     ["r1", "r5", 1],
+    ["r4", "r8", 2],
     ["r2", "r6", 2],
-    ["r6", "r2", 2],
-    ["r4", "r2", 2]
+    ["r6", "r2", 2]
   ]
 }

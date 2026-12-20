@@ -2,6 +2,7 @@ import { ReplayTape } from './replay.js'
 import { ReplayView } from './replay-ui.js'
 import { bindings, moves, stompWindow } from './freestyle.js'
 import { allMoves, signatureKey } from './economy.js'
+import { ImpactFeel } from './impact-feel.js'
 import './style.css'
 import { nextTitleArt } from './title-art.js'
 import { Graphics } from './graphics.js'
@@ -550,7 +551,14 @@ $('course').onclick = async () => {
   await ready
   atlas?.open()
 }
-function notify(msg, fx) {
+// Hit-stop, flash and rumble for landings and knockdowns (#160). Never touches race state.
+const impactFeel = new ImpactFeel(options, () => [...(navigator.getGamepads?.() ?? [])].find(Boolean) ?? null)
+const impactFlash = Object.assign(document.createElement('div'), { id: 'impactFlash' })
+impactFlash.style.cssText = 'position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:2'
+document.body.append(impactFlash)
+function notify(msg, fx, kind) {
+  const shake = race && impactFeel.hear(kind ?? fx, race)
+  if (shake) world?.addTrauma(shake)
   if (fx) sound.fx(fx, race)
   if (!msg) return
   set('event', msg)
@@ -1652,7 +1660,10 @@ function tick(ts) {
         aim.y = innerHeight / 2
       }
     }
-    if (graphics.due(ts) || phase !== race.phase) {
+    // A hit-stop holds the picture for a few frames; the race above has already stepped.
+    const impact = impactFeel.frame(dt)
+    impactFlash.style.opacity = (impact.flash * 0.35).toFixed(3)
+    if ((graphics.due(ts) || phase !== race.phase) && impact.draw) {
       world.render(clock)
       drawHUD(hudDelta)
       if (measuring) measureFrame(ts)

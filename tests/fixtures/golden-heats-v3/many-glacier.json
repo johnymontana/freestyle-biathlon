@@ -1,6 +1,6 @@
 {
   "run": 4,
-  "order": ["r4", "r8", "r2", "r6", "r1", "r3", "r5", "r7"],
+  "order": ["r2", "r8", "r6", "r4", "r1", "r3", "r5", "r7"],
   "riders": {
     "r1": {
       "gates": 15,
@@ -22,11 +22,11 @@
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
-      "gems": 0,
+      "gems": 6,
       "passes": 1,
       "treeHits": 0,
-      "score": 39871,
-      "time": 72.64999999999716
+      "score": 40759,
+      "time": 70.44999999999729
     },
     "r3": {
       "gates": 15,
@@ -44,15 +44,15 @@
     "r4": {
       "gates": 15,
       "hits": 10,
-      "bulls": 8,
+      "bulls": 9,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
-      "gems": 6,
+      "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 44420,
-      "time": 70.71666666666394
+      "score": 38642,
+      "time": 73.03333333333048
     },
     "r5": {
       "gates": 15,
@@ -70,15 +70,15 @@
     "r6": {
       "gates": 15,
       "hits": 10,
-      "bulls": 5,
+      "bulls": 4,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 37842,
-      "time": 73.04999999999714
+      "score": 41718,
+      "time": 72.96666666666381
     },
     "r7": {
       "gates": 15,
@@ -96,22 +96,22 @@
     "r8": {
       "gates": 15,
       "hits": 10,
-      "bulls": 3,
+      "bulls": 7,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 3,
       "passes": 1,
       "treeHits": 0,
-      "score": 42444,
-      "time": 72.39999999999718
+      "score": 43233,
+      "time": 72.64999999999716
     }
   },
   "events": {
     "go": 8,
-    "bump": 131,
+    "bump": 95,
     "score": 120,
-    "boost": 74,
+    "boost": 76,
     "overtake": 18,
     "jump": 56,
     "trick": 241,
@@ -119,9 +119,10 @@
     "land": 56,
     "fork": 12,
     "gem": 9,
-    "rush-open": 10,
+    "rush-open": 9,
     "fall": 1,
     "chain-break": 1,
+    "rush-break": 1,
     "chain": 37,
     "range": 16,
     "hit": 80,
@@ -140,16 +141,16 @@
     ["r4", "r1", 0],
     ["r3", "r7", 0],
     ["r5", "r7", 0],
-    ["r6", "r2", 0],
-    ["r6", "r8", 0],
+    ["r2", "r8", 0],
+    ["r4", "r6", 0],
+    ["r8", "r2", 0],
     ["r4", "r2", 0],
     ["r3", "r1", 0],
+    ["r2", "r4", 1],
+    ["r2", "r8", 1],
     ["r4", "r8", 1],
-    ["r4", "r6", 1],
     ["r1", "r3", 1],
-    ["r8", "r6", 1],
-    ["r2", "r6", 2],
-    ["r2", "r8", 2],
-    ["r8", "r2", 2]
+    ["r8", "r4", 2],
+    ["r6", "r4", 2]
   ]
 }

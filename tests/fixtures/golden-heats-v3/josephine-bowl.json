@@ -1,6 +1,6 @@
 {
   "run": 10,
-  "order": ["r4", "r8", "r6", "r2", "r3", "r7", "r1", "r5"],
+  "order": ["r6", "r4", "r2", "r8", "r3", "r7", "r1", "r5"],
   "riders": {
     "r1": {
       "gates": 15,
@@ -25,8 +25,8 @@
       "gems": 0,
       "passes": 0,
       "treeHits": 1,
-      "score": 36867,
-      "time": 77.43333333333022
+      "score": 34749,
+      "time": 78.93333333333014
     },
     "r3": {
       "gates": 15,
@@ -44,15 +44,15 @@
     "r4": {
       "gates": 15,
       "hits": 10,
-      "bulls": 6,
+      "bulls": 7,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
-      "gems": 6,
+      "gems": 0,
       "passes": 0,
       "treeHits": 1,
-      "score": 37185,
-      "time": 74.94999999999703
+      "score": 36323,
+      "time": 76.1833333333303
     },
     "r5": {
       "gates": 15,
@@ -74,11 +74,11 @@
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
-      "gems": 0,
+      "gems": 6,
       "passes": 0,
       "treeHits": 1,
-      "score": 36106,
-      "time": 76.56666666666361
+      "score": 37144,
+      "time": 75.86666666666365
     },
     "r7": {
       "gates": 15,
@@ -96,50 +96,49 @@
     "r8": {
       "gates": 15,
       "hits": 10,
-      "bulls": 2,
+      "bulls": 6,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 3,
       "passes": 0,
       "treeHits": 1,
-      "score": 36217,
-      "time": 76.31666666666362
+      "score": 34774,
+      "time": 80.58333333333005
     }
   },
   "events": {
     "go": 8,
     "bump": 96,
     "score": 120,
-    "boost": 78,
+    "boost": 70,
     "jump": 56,
     "trick": 242,
     "lock": 56,
     "land": 56,
     "fork": 12,
     "gem": 9,
+    "rush-open": 19,
     "pass": 13,
     "overtake": 7,
-    "rush-open": 20,
-    "chain": 30,
-    "chain-end": 10,
-    "miss": 12,
-    "fall": 12,
-    "chain-break": 8,
+    "chain": 28,
+    "fall": 13,
+    "chain-break": 9,
     "rush-break": 11,
+    "chain-end": 11,
+    "miss": 12,
     "range": 16,
     "hit": 80,
     "shot": 80,
     "sweep": 16,
-    "rush-close": 1,
     "finish": 8
   },
   "passes": [
     ["r5", "r1", 0],
     ["r5", "r7", 0],
+    ["r6", "r8", 0],
     ["r4", "r8", 0],
-    ["r8", "r4", 0],
-    ["r4", "r8", 1],
+    ["r2", "r8", 0],
     ["r7", "r5", 1],
     ["r1", "r5", 1]
   ]

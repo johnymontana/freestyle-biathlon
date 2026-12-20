@@ -1,6 +1,6 @@
 {
   "run": 6,
-  "order": ["r8", "r4", "r2", "r6", "r1", "r7", "r5", "r3"],
+  "order": ["r8", "r2", "r4", "r6", "r1", "r7", "r5", "r3"],
   "riders": {
     "r1": {
       "gates": 15,
@@ -25,8 +25,8 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 39600,
-      "time": 100.79999999999556
+      "score": 39630,
+      "time": 100.13333333332893
     },
     "r3": {
       "gates": 15,
@@ -44,15 +44,15 @@
     "r4": {
       "gates": 15,
       "hits": 10,
-      "bulls": 7,
+      "bulls": 6,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 39027,
-      "time": 100.1999999999956
+      "score": 38803,
+      "time": 100.74999999999557
     },
     "r5": {
       "gates": 15,
@@ -77,8 +77,8 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 38196,
-      "time": 100.89999999999556
+      "score": 38143,
+      "time": 102.08333333332882
     },
     "r7": {
       "gates": 15,
@@ -96,40 +96,40 @@
     "r8": {
       "gates": 15,
       "hits": 10,
-      "bulls": 5,
+      "bulls": 4,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 9,
       "passes": 1,
       "treeHits": 0,
-      "score": 41494,
-      "time": 96.49999999999581
+      "score": 41271,
+      "time": 97.01666666666245
     }
   },
   "events": {
     "go": 8,
-    "bump": 69,
+    "bump": 87,
     "score": 120,
-    "boost": 101,
+    "boost": 99,
     "jump": 56,
     "trick": 242,
-    "overtake": 16,
+    "overtake": 15,
     "lock": 56,
     "land": 56,
     "fork": 12,
     "gem": 9,
+    "rush-open": 8,
     "chain-end": 27,
-    "rush-open": 5,
     "chain": 20,
     "fall": 2,
     "chain-break": 1,
+    "rush-break": 2,
     "range": 16,
     "hit": 80,
     "shot": 80,
     "sweep": 16,
-    "rush-break": 1,
-    "rush-close": 4,
+    "rush-close": 6,
     "pass": 8,
     "finish": 8
   },
@@ -147,8 +147,7 @@
     ["r4", "r1", 0],
     ["r4", "r6", 0],
     ["r4", "r2", 0],
-    ["r6", "r2", 0],
     ["r5", "r3", 0],
-    ["r2", "r6", 2]
+    ["r2", "r4", 2]
   ]
 }

@@ -28,6 +28,8 @@ import {
   allMoves,
   CHAIN,
   chainFactor,
+  GRADES,
+  gradeLanding,
   isGrab,
   isSignature,
   moveFactor,
@@ -56,7 +58,8 @@ export const targetX = (i) => (i - 2) * 1.72
 // sharedCrystals (#145).
 // Version 3 is rules 2 plus trick economy v2 (ADR 0040): holds, held grabs, tweaks and pre-wound
 // rotations (#156); chain, the chain between jumps, repeat decay and boost by difficulty (#157);
-// rushTier, the Rush window and signature tricks (#158).
+// rushTier, the Rush window and signature tricks (#158); grades, landing grades that scale boost
+// (#160).
 const baseRules = {
   falls: false,
   overrun: false,
@@ -71,6 +74,7 @@ const baseRules = {
   holds: false,
   chain: false,
   rushTier: false,
+  grades: false,
 }
 const raceOne = Object.freeze({
   1: Object.freeze(baseRules),
@@ -89,7 +93,7 @@ const raceOne = Object.freeze({
 })
 export const RULESETS = Object.freeze({
   ...raceOne,
-  3: Object.freeze({ ...raceOne[2], holds: true, chain: true, rushTier: true }),
+  3: Object.freeze({ ...raceOne[2], holds: true, chain: true, rushTier: true, grades: true }),
 })
 export const RULES = Object.keys(RULESETS)
 export function rulesetOf(rules) {
@@ -616,6 +620,8 @@ export class Race {
       stomp: a.stomp,
       tricks: a.rot.length,
     }
+    // Stomp, clean or sketchy (#160), for the HUD, the boost and the impact feedback.
+    if (this.ruleset.grades) this.impact.grade = gradeLanding(a, this.impact.speed)
     this.landing = 1
     this.air = null
     const wreck = a.wreck ?? (a.rot.at(-1)?.end > a.t + 0.001 ? 'landing' : null)
@@ -627,7 +633,8 @@ export class Race {
       // Rules 3 pays held, tweaked and wound moves more (ADR 0040); without them it pays as before.
       const value = this.ruleset.holds ? this.trickValue(a) : null
       for (const m of a.rot) this.counts.set(m.type, (this.counts.get(m.type) ?? 0) + 1)
-      this.boost = Math.min(100, this.boost + (value?.boost ?? 12 * n))
+      const graded = GRADES.boost[this.impact.grade] ?? 1
+      this.boost = Math.min(100, this.boost + (value?.boost ?? 12 * n) * graded)
       const points =
         value?.score ??
         comboScore(
@@ -640,7 +647,7 @@ export class Race {
       this.add(
         points,
         surge ? 'rush' : 'land',
-        (a.stomp ? 'Stomped! ' : '') +
+        (a.stomp ? 'Stomped! ' : this.impact.grade === 'sketchy' ? 'Sketchy · ' : '') +
           (surge ? 'Rush!' : n === 1 ? allMoves[a.rot[0].type].name : n + ' tricks'),
       )
       for (const m of a.rot) if (isSignature(m.type)) this.lightStep(m.type)
