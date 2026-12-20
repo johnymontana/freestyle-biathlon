@@ -13,7 +13,7 @@ trim: "#c0c6d4"
 headwear: "#c0c6d4"
 skis: "#5a2d91"
 build: "standard"
-headwear_style: "helmet"
+headwear_style: "beanie"
 pack: "vest"
 signature: "grab"
 voice: "Quiet and precise; counts under her breath."
@@ -52,7 +52,7 @@ Noor rides for [Stillwater](../Crew/stillwater.md) and comes from Missoula, Mont
 | Headwear | `#c0c6d4` |
 | Skis | `#5a2d91` |
 
-Silhouette: standard build, helmet, vest pack.
+Silhouette: standard build, beanie, vest pack.
 
 ## Riding
 

@@ -1,7 +1,16 @@
 import { clamp, mix } from './terrain.js'
 import { moves } from './freestyle.js'
 import { pack, readActors, capture, restore, between } from './replay/frames.js'
-import { recordRival, rivalTrack, sampleRival, trackBytes } from './replay/rivals.js'
+import {
+  dropRange,
+  markRange,
+  rangeClocks,
+  rangeMarks,
+  recordRival,
+  rivalTrack,
+  sampleRival,
+  trackBytes,
+} from './replay/rivals.js'
 import { heatMoments, FALL_LEAD, FALL_TAIL } from './replay/heat-moments.js'
 
 // Record the presentation state at physics ticks, independent of display FPS.
@@ -26,6 +35,8 @@ export class ReplayTape {
     ]
     this.gems = race.items.filter((i) => i.kind === 'gem')
     this.frames = []
+    // Rules 1 range clocks (#166), as marks: rules 2 frames carry their own.
+    this.ranges = rangeMarks()
     this.moments = []
     this.duration = 0
     this.nextSample = 0
@@ -33,6 +44,12 @@ export class ReplayTape {
     this.nextBumps = 0
     this.seed = heat?.seed ?? null
     this.riders = heat ? heat.riders.map((r) => r.id) : []
+    this.names = heat ? heat.riders.map((r) => r.name) : []
+    // Recording only, not written to a file: the heat's event log and its clock at the first
+    // frame, so the replay camera can cut to riders on heat events (#187).
+    this.events = heat?.events ?? null
+    this.heatClock = heat ? () => heat.clock : null
+    this.clockAt = null
     this.rivals = []
     // Recording only: the live riders and where they were last captured.
     this.live = []
@@ -68,7 +85,7 @@ export class ReplayTape {
       prev?.air?.rot.at(-1) !== move ||
       prev?.fired !== r.fired ||
       !!prev?.down !== !!r.down
-    if (!force && !cut && t < this.nextSample) return this.markHeat()
+    if (!force && !cut && t < this.nextSample) return this.markHeat(r.phase === 'done')
     this.nextSample = (Math.floor(t / frameTime) + 1) * frameTime
     const actors = []
     for (const source of this.actors) {
@@ -84,7 +101,9 @@ export class ReplayTape {
       // The slipstream tow (#146), under rules with a slipstream only.
       ...(r.ruleset.slipstream && { tow: r.tow }),
       actors,
-      collected: this.gems.reduce((mask, g, i) => (g.collected ? mask | (1 << i) : mask), 0),
+      // Crystals gone from the snow: the player's, and under shared crystals (#145, rules 2) those
+      // another rider took.
+      collected: this.gems.reduce((mask, g, i) => (g.collected || g.taken ? mask | (1 << i) : mask), 0),
       fired: r.fired,
       hits: r.hits,
       score: r.score,
@@ -94,17 +113,26 @@ export class ReplayTape {
       drift: environment.drift ?? 0,
       mode: environment.mode,
     }
-    if (prev?.t === t) this.frames.pop()
+    if (prev?.t === t) {
+      this.frames.pop()
+      dropRange(this.ranges, t)
+    }
+    const before = this.frames.at(-1)
+    if (!r.ruleset?.falls)
+      markRange(this.ranges, r, t, before?.phase === 'range' || before?.phase === 'leaving')
+    if (!prev && this.heatClock) this.clockAt = this.heatClock() - t
     this.frames.push(frame)
     this.mark(r, prev, move)
-    this.markHeat()
+    this.markHeat(r.phase === 'done')
   }
   // Moments from the heat's new events (#67). The heat clock and the tape advance together, so an
   // event's tape time is its heat time less their difference now; an event before the player's
   // start is at 0. A moment that names the player's own wipeout renames it rather than adding one.
-  markHeat() {
+  // Once the player is done the tape stops while the field runs on, so the difference is kept.
+  markHeat(done = false) {
     if (!this.heatEvents) return
-    const offset = this.heatEvents.clock - this.duration
+    if (!done || this.heatOffset == null) this.heatOffset = this.heatEvents.clock - this.duration
+    const offset = this.heatOffset
     for (const { t, type, title, rider, lead, tail, merge } of this.heatEvents.take()) {
       const at = Math.max(0, t - offset)
       const own =
@@ -112,6 +140,11 @@ export class ReplayTape {
       if (own) Object.assign(own, { type, title, rider })
       else this.moments.push({ type, title, at, start: Math.max(0, at - lead), end: at + tail, rider })
     }
+  }
+  // The tape time of heat time t (#66): the heat clock runs ahead of the tape by the player's
+  // start gap. A tape without a heat has its own clock.
+  tapeTime(t) {
+    return clamp(t - (this.heatOffset ?? 0), 0, this.duration)
   }
   // The moment nearest tape time t, of one of `types` when given, or null. The results screen
   // (#66) opens replay at one.
@@ -179,6 +212,7 @@ export class ReplayTape {
     const { weight, contact, air, impact, ...pose } = restore(a, b, f, t, this.course)
     const state = {
       ...pose,
+      ...(!('clock' in a) && rangeClocks(this.ranges, t, pose.phase)),
       score: a.score,
       hits: a.hits,
       weight,

@@ -23,6 +23,7 @@ import {
   speedEase,
   slipstream,
   towAccel,
+  branchNames,
 } from './speed.js'
 import { clamp } from './geo.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
@@ -34,8 +35,9 @@ export const time = (t) =>
 const held = (keys, ...codes) => codes.some((key) => keys.has(key))
 export const targetX = (i) => (i - 2) * 1.72
 
-// Race rules versions (ADR 0036): what each one turns on. Version 1 is today's game and stays
-// frozen; version 2 is the Race 1 rule set, which grows while Race 1 lands. Race and Heat read the
+// Race rules versions (ADR 0036): what each one turns on. Version 1 is a run alone and stays
+// frozen; version 2 is the Race 1 rule set, which every heat with rivals races and which can still
+// be tuned until the Race 1 milestone closes. Race and Heat read the
 // named flags, never the version number.
 // falls: wipeouts and balance (#148). overrun: a trick may start that cannot finish before landing,
 // and landing inside it is a fall. lanes: start and range lanes (#144, #149). ammo: rounds per
@@ -74,7 +76,7 @@ export const RULESETS = Object.freeze({
     slipstream: true,
   }),
 })
-export const RULES = Object.keys(RULESETS)
+export const RULES = Object.freeze(Object.keys(RULESETS))
 export function rulesetOf(rules) {
   if (typeof rules !== 'string' || !Object.hasOwn(RULESETS, rules))
     throw new Error(`unknown race rules ${rules}`)
@@ -140,7 +142,7 @@ export const lateralOf = ({ x, line, d }) => x + (line?.offset(d) ?? 0)
 export class Race {
   // rules: the rules version. penalty: seconds held per missed target when the rules have
   // penalties, 0 for Show Off. penalties: hold misses whatever the rules say; a Quick Run heat
-  // under rules 1 sets it (ADR 0036's win rule), a solo race does not.
+  // under ?rules=1 sets it (ADR 0036's win rule), a solo race does not.
   constructor(
     course,
     notify = () => {},
@@ -175,6 +177,7 @@ export class Race {
       passes: 0,
       bpm: 94,
       warning: '',
+      warningKind: '',
       cooldown: 0,
       landing: 0,
       impact: null,
@@ -211,9 +214,11 @@ export class Race {
     this.balance = 1
     this.falls = 0
     // Pose inputs (#166), presentation only: a bump felt { t, side }, a look back { t, side },
-    // seconds since the finish and the mood there (1 cheers, −1 slumps; the heat sets it).
+    // a shove thrown { t, side }, seconds since the finish and the mood there (1 cheers, −1
+    // slumps; the heat sets it).
     this.jostle = null
     this.glance = null
+    this.shove = null
     this.after = 0
     this.mood = 1
     this.missPenalty = (penalties ?? this.ruleset.penalties) ? penalty : 0
@@ -234,6 +239,8 @@ export class Race {
     // crystals are only reached, for the heat to award. Alone, a Race collects its own crystals.
     this.hold = null
     this.heldBack = false
+    // The id of the rider holding this one back this tick (#263), which the heat sets: for the HUD.
+    this.heldBy = null
     this.contested = false
     this.reached = []
     // Shoves (#147): the side of a shove this tick, for the heat to resolve (-1 left, +1 right, 0
@@ -242,6 +249,21 @@ export class Race {
     this.shoveWait = 0
     // The slipstream (#146): 0 to 1, set only by a heat. The HUD, audio and tape read it.
     this.tow = 0
+  }
+  // Whether the moves started and queued run past the landing (#263, rules 2): with no more input,
+  // landing then ends in a wipeout. It steps as updateAir does, at the last tick's length: a queued
+  // move starts on the first tick at or after the one before it ends, and the rider lands on the
+  // first tick at or after the air's duration. A knockdown in the air (air.wreck) and the
+  // protected window are not overruns, and it ignores them. Presentation only: the HUD reads it,
+  // and nothing in the race does.
+  get overrunning() {
+    const a = this.air
+    if (!a || !this.ruleset.overrun || !a.rot.length) return false
+    const dt = a.step || SUBSTEP
+    const tick = (t) => a.t + Math.max(0, Math.ceil((t - a.t) / dt - 1e-6)) * dt
+    let end = a.rot.at(-1).end
+    for (const type of a.queue) end = tick(end) + moves[type].duration
+    return end > tick(a.duration) + 0.001
   }
   // The branch type of the fork the rider is on (#151), only when the rules have branch types.
   // Every branch rule reads it, so with branches off every fork rides as safe.
@@ -301,10 +323,11 @@ export class Race {
   }
   // A knock from another rider costs balance (#145). A downed rider has none to lose.
   // side is +1 when the other rider is to the right, for the pose (#166).
-  jolt(amount, side = 0) {
+  // cause: 'bump' from contact, 'shove' from a shove that did not knock the rider down (#263).
+  jolt(amount, side = 0, cause = 'bump') {
     if (this.down) return
     this.balance = Math.max(0, this.balance - amount)
-    this.jostle = { t: 0, side }
+    this.jostle = { t: 0, side, cause }
   }
   // Knocks the rider down (#148): cause is 'tree', 'landing', 'knockdown' or 'balance'.
   // Returns whether the rider will fall. In the air the arc finishes first and the rider goes
@@ -368,7 +391,7 @@ export class Race {
   // Returns whether the rider will fall.
   shoved(side) {
     const falls = this.knockdown()
-    if (!falls) this.jolt(shove.balance)
+    if (!falls) this.jolt(shove.balance, 0, 'shove')
     this.push(side * shove.kick)
     return falls
   }
@@ -500,6 +523,7 @@ export class Race {
     const a = this.air
     if (!a) return
     a.t += dt
+    a.step = dt
     const f = a.t / a.duration
     this.lift = Math.max(0, 4 * f * (1 - f) * a.height + (1 - f) * a.launch)
     const move = a.rot.at(-1)
@@ -613,9 +637,11 @@ export class Race {
     const { hold } = this
     this.hold = null
     this.heldBack = false
+    this.heldBy = null
     this.reached = []
     if (this.jostle && (this.jostle.t += dt) > 1) this.jostle = null
     if (this.glance && (this.glance.t += dt) > 2.5) this.glance = null
+    if (this.shove && (this.shove.t += dt) > 1) this.shove = null
     this.shoving = 0
     if (this.phase === 'done') {
       this.after += dt
@@ -659,6 +685,8 @@ export class Race {
     if (side && this.shoveWait <= 0 && this.canShove) {
       this.shoving = side
       this.shoveWait = shove.cooldown
+      // The arm thrust plays whether or not the shove reaches anyone.
+      this.shove = { t: 0, side }
     }
     const dir =
       Number(held(keys, 'ArrowRight', 'KeyD')) - Number(held(keys, 'ArrowLeft', 'KeyA')) ||
@@ -735,14 +763,22 @@ export class Race {
     this.updateAir(dt, keys)
     if (!this.air) this.lift = 0
     this.warning = ''
+    // What the warning is about, so the HUD need not read its text (#263): 'fork', 'stop' (a
+    // range or the finish), 'goat' or 'animal'.
+    this.warningKind = ''
     if (glade.enter > this.d && glade.enter - this.d < 78) {
+      // Under rules 2 the warning names the branch type (#263); rules 1 keeps its words.
+      const kind = this.ruleset.branches && glade.type ? branchNames[glade.type] + ' · ' : ''
       this.warning =
         (glade.side === 1 ? 'Forest fork →' : '← Forest fork') +
         ' · ' +
+        kind +
         Math.ceil(glade.enter - this.d) +
         ' m'
+      this.warningKind = 'fork'
     }
     if (stop - this.d < 74) {
+      this.warningKind = 'stop'
       this.warning =
         (this.next === 2 ? 'Finish' : 'Range 0' + (this.next + 1)) + ' · ' + Math.ceil(stop - this.d) + ' m'
       if (this.runIn && !this.air) {
@@ -756,8 +792,10 @@ export class Race {
     for (const climb of this.climbs) {
       ascend(climb, this, dt)
       const dist = climb.d - this.d
-      if (!this.warning && !this.line && dist > 5 && dist < 62)
+      if (!this.warning && !this.line && dist > 5 && dist < 62) {
         this.warning = 'Mountain goat ' + (climb.side === 1 ? '→' : '←') + ' · ' + Math.ceil(dist) + ' m'
+        this.warningKind = 'goat'
+      }
     }
     this.ramp = null
     this.approach = null
@@ -787,6 +825,7 @@ export class Race {
           this.warning = yieldNow
             ? 'Yielding · ' + label
             : label + ' ' + (item.side === 1 ? '→' : '←') + ' · ' + Math.ceil(ahead) + ' m'
+          this.warningKind = 'animal'
         }
       }
     }

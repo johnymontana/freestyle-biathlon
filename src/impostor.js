@@ -1,8 +1,9 @@
 // The far-field skier (#171): a camera-facing card cut from an atlas of poses and headings.
 // The atlas is drawn once from the full skier at load, so no picture of the skier is shipped.
 // Each rider is one quad and one draw. The vertex shader picks the heading cell from the
-// rider's facing and the camera, so a frame costs the CPU only the pose cell and the tint.
+// rider's facing and the camera, so a frame costs the CPU only the pose cell and the palette.
 import * as T from 'three'
+import { SLOTS, slotReference } from './tailoring.js'
 
 export const headings = 32
 // Ground poses read at distance: each turn upright and tucked. A rider in the air keeps
@@ -35,7 +36,31 @@ function target() {
   return rt
 }
 
-// Draws the colour and jacket-mask atlases from `view`, a full skier from skier() that
+// The livery slots the mask atlas holds, one per channel (#164). Trim is left out: its piping
+// and logos are under a pixel on a card, which keeps its painted pigment.
+export const cardSlots = ['jacket', 'trousers', 'headwear', 'skis']
+const cardSlotIndex = cardSlots.map((slot) => SLOTS.indexOf(slot))
+
+// Writes the weight of each card slot to one channel, from the slot code in the colour alpha.
+function slotMask() {
+  const mat = new T.MeshBasicMaterial({ vertexColors: true })
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+      #ifdef USE_COLOR_ALPHA
+      vec4 slot = vec4(${cardSlotIndex.map((i) => i.toFixed(1)).join(', ')});
+      gl_FragColor = vec4(lessThan(abs(vColor.a * 8.0 - slot), vec4(0.5)));
+      #else
+      gl_FragColor = vec4(0.0);
+      #endif
+      `,
+    )
+  }
+  return mat
+}
+
+// Draws the colour and slot-mask atlases from `view`, a full skier from skier() that
 // belongs to the atlas alone: the result's dispose() frees its materials and textures too.
 // Dispose it with the course.
 export function impostorAtlas(renderer, view) {
@@ -52,9 +77,8 @@ export function impostorAtlas(renderer, view) {
   const meshes = []
   view.root.traverse((obj) => obj.isMesh && meshes.push(obj))
   const lit = meshes.map((m) => m.material)
-  const white = new T.MeshBasicMaterial({ color: 0xffffff })
-  const black = new T.MeshBasicMaterial({ color: 0x000000 })
-  const flat = meshes.map((m) => (m.material.name === 'Shell' ? white : black))
+  const slots = slotMask()
+  const flat = meshes.map(() => slots)
   const previous = {
     target: renderer.getRenderTarget(),
     clear: renderer.getClearColor(new T.Color()),
@@ -87,8 +111,7 @@ export function impostorAtlas(renderer, view) {
     out.scissorTest = false
   }
   meshes.forEach((m, i) => (m.material = lit[i]))
-  white.dispose()
-  black.dispose()
+  slots.dispose()
   renderer.setRenderTarget(previous.target)
   renderer.setClearColor(previous.clear, previous.alpha)
   renderer.shadowMap.enabled = previous.shadows
@@ -98,7 +121,7 @@ export function impostorAtlas(renderer, view) {
     dispose() {
       colour.dispose()
       mask.dispose()
-      // The skier's materials are its own clones; disposing one frees its textile texture.
+      // The skier's materials are its own clones. The textile tiles are shared and stay.
       for (const material of new Set(lit)) material.dispose()
     },
   }
@@ -129,8 +152,9 @@ const fragmentShader = /* glsl */ `
 #endif
 uniform sampler2D colour;
 uniform sampler2D mask;
-uniform vec3 tint;
-uniform float tinted;
+uniform vec3 palette[4];
+uniform float painted;
+const vec4 reference = vec4(${cardSlotIndex.map((i) => slotReference[i].toFixed(5)).join(', ')});
 varying vec2 vUv;
 #include <fog_pars_fragment>
 void main() {
@@ -142,9 +166,13 @@ void main() {
   if (c.a * (1.0 + level * MIP_GAIN) < 0.5) discard;
   // The atlas was drawn over clear black, so filtered texels are premultiplied.
   vec3 rgb = c.rgb / c.a;
-  float jacket = texture2D(mask, vUv).r / c.a * tinted;
-  float light = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-  rgb = mix(rgb, tint * light * 3.2, clamp(jacket, 0.0, 1.0));
+  // Each slot is repainted at the drawn texel's brightness relative to its pigment, as
+  // tailoring.js does on the skier, so the atlas's lighting carries over to the palette.
+  vec4 weight = clamp(texture2D(mask, vUv) / c.a, 0.0, 1.0) * painted;
+  vec4 shade = min(vec4(dot(rgb, vec3(0.2126, 0.7152, 0.0722))) / reference, vec4(2.0));
+  vec3 painting = palette[0] * shade.x * weight.x + palette[1] * shade.y * weight.y +
+    palette[2] * shade.z * weight.z + palette[3] * shade.w * weight.w;
+  rgb = rgb * (1.0 - min(1.0, dot(weight, vec4(1.0)))) + painting;
   gl_FragColor = vec4(rgb, 1.0);
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -153,8 +181,9 @@ void main() {
 const quad = new T.PlaneGeometry(span, span)
 
 // A rider on the ground drawn as one card. `root` takes the same placement as a skier's
-// root, and pose(r) sets the cell. tint, a colour, recolours the jacket.
-export function impostor(atlas, tint = null) {
+// root, and pose(r) sets the cell. palette, an object with a colour per slot such as a
+// persona's, repaints the card slots; without one the card keeps the painted pigments.
+export function impostor(atlas, palette = null) {
   const material = new T.ShaderMaterial({
     vertexShader,
     fragmentShader,
@@ -165,8 +194,8 @@ export function impostor(atlas, tint = null) {
       colour: { value: atlas.colour.texture },
       mask: { value: atlas.mask.texture },
       pose: { value: 0 },
-      tint: { value: new T.Color(tint ?? 0xffffff) },
-      tinted: { value: tint == null ? 0 : 1 },
+      palette: { value: cardSlots.map((slot) => new T.Color(palette?.[slot] ?? 0xffffff)) },
+      painted: { value: palette ? 1 : 0 },
     },
   })
   const card = new T.Mesh(quad, material)

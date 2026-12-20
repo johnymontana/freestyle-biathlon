@@ -3,7 +3,7 @@ import { randomFrom } from './botany.js'
 import { clamp } from './geo.js'
 import { slipstream, towShare } from './speed.js'
 
-const splitEvery = 50
+export const splitEvery = 50
 // A pair of riders changes order only once the gap clears this margin, so
 // start-line ties and riders running side by side never count as passes.
 export const passMargin = 2
@@ -363,6 +363,7 @@ export class Heat {
       if (lead !== null) back.holdAt(to, this.riders[lead].race.speed)
       back.update(dt, r.input.keys, r.input.steer)
       if (back.heldBack) {
+        back.heldBy = this.riders[lead].id
         const id = pairKey(lead, i, n)
         blocked.add(id)
         if (!this.blocked.has(id)) this.rearEnd(r, this.riders[lead], closing)
@@ -495,9 +496,16 @@ export class Heat {
       this.log(B, 'knockdown', down, ids)
       B.shovedBy = A.id
     }
-    // The player hears the cause before the wipeout it brings, as the log has them.
-    if (this.player === A || this.player === B)
-      this.notify(fell ? down : msg, null, fell ? 'knockdown' : 'shove')
+    // The player hears the cause before the wipeout it brings, as the log has them, in words
+    // addressed to the player; the log keeps its own wording.
+    if (this.player === A || this.player === B) {
+      const who = this.player === B ? 'you' : B.name
+      this.notify(
+        fell ? `${A.name} knocked ${who} down` : `${A.name} shoved ${who}`,
+        null,
+        fell ? 'knockdown' : 'shove',
+      )
+    }
     A.race.shoveLanded()
     // shoved knocks the rider down exactly when knockable said so.
     b.shoved(side)

@@ -9,7 +9,7 @@ import { regions } from '../src/surface-regions.js'
 
 export const gameAssets = [
   'geo/glacier.bin',
-  'geo/trails.json',
+  'geo/park.bin',
   'models/helicopter.glb',
   'models/skier.glb',
   'models/forest.glb',

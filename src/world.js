@@ -13,7 +13,7 @@ import divide from './assets/art/divide.webp'
 import { artTexture, figureAssets, forestAssets, skierCopy } from './scene-assets.js'
 import { forest } from './forest.js'
 import { canopyMask, forestGap, randomFrom } from './botany.js'
-import { frameReplay } from './replay-camera.js'
+import { frameRider } from './replay-camera.js'
 import { poseClock, skier } from './rider.js'
 import { rampRise } from './freestyle.js'
 import { ledge, nearCrag, poseClimber } from './outcrops.js'
@@ -25,6 +25,7 @@ import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
 import { targetX } from './race.js'
 import { rivalViews } from './rivals/view.js'
+import { riderPlaces } from './hud/field.js'
 import { riderEffects } from './spray.js'
 import { elevation, clamp, mix } from './geo.js'
 
@@ -218,6 +219,13 @@ function placeRival(g, r, orient) {
   // The player balances against the slope only where its contact model runs.
   return r.contact ? slopeUp.applyQuaternion(g.quaternion.clone().invert()) : null
 }
+// Where a rider stands, written to out: for cameras that look at another rider.
+const stand = new T.Object3D()
+function standAt(r, out) {
+  placeRival(stand, r, false)
+  return out.copy(stand.position)
+}
+const trackAt = (r) => track(r.course, r.d, r.line)
 function snowHeight(course, p, x, d) {
   const branch = course.glades.find((g) => d >= g.enter && d < g.exit)
   const a = Math.abs(x)
@@ -979,8 +987,11 @@ export class World {
   }
   // Draws AI riders (heat riders other than the player) as skiers beside the player, or none.
   // riders: the heat's rivals. player: the player's heat rider, whose bumps puff snow (#167).
-  setRivals(riders, player = null) {
+  // places: a function of the clock giving a Map from rider to live place, for the name tags;
+  // without one, and in replay, places come from distance down the course (#184).
+  setRivals(riders, player = null, places = null) {
     this.heatPlayer = player
+    this.places = places
     this.venue?.setField(riders.length + 1)
     this.rivals?.dispose()
     this.rivals = riders.length
@@ -1261,7 +1272,8 @@ export class World {
     const target = sun.target.position
     target.copy(offset(p, r.x)).addScaledVector(vec(p.dx, 0, p.dz), 9)
     sun.position.copy(target).addScaledVector(sunVector, 80)
-    const blocked = replay && !ranging ? frameReplay(this, replay, p, ski.position, hang) : null
+    const blocked =
+      replay && !ranging ? frameRider(this, replay, p, ski.position, hang, standAt, trackAt) : null
     this.updateEnvironment(ski.position, r.d, t, ranging ? 0 : r.speed, ranging, 1, replay?.state, blocked)
     for (const { d, g } of props.gates) {
       g.visible = d >= r.d
@@ -1273,8 +1285,10 @@ export class World {
       }
     }
     for (const [i, { item, stone, g }] of props.gems.entries()) {
-      const collected = replay ? r.collected & (1 << i) : item.collected
-      g.visible = !collected && item.d > r.d - 4
+      // A crystal leaves the snow when the player collects it or, under shared crystals (#145, rules 2),
+      // when another rider takes it first.
+      const gone = replay ? r.collected & (1 << i) : item.collected || item.taken
+      g.visible = !gone && item.d > r.d - 4
       stone.rotation.y = t * 2.8
       stone.position.y = 1.47 + 0.16 * Math.sin(t * 4)
     }
@@ -1375,17 +1389,19 @@ export class World {
       }
       camera.rotateZ(-pose.carve * 0.046 + hang * 0.026)
     }
+    // Race cameras (#187) move the chase camera; replay keeps its own.
+    if (!replay && !ranging) this.raceCamera?.apply(camera, r, p, ski.position, standAt)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     this.venue?.update(camera)
     // In playback rivals come from the tape (#56), never from the live heat.
-    this.rivals?.update(
-      r,
-      camera,
-      this.quality.rivalLimits,
-      replay ? (replay.state.rivals ?? []) : this.rivals.live,
-      reset,
-    )
+    if (this.rivals) {
+      const states = replay ? (replay.state.rivals ?? []) : this.rivals.live
+      this.rivals.update(r, camera, this.quality.rivalLimits, states, reset, {
+        places: riderPlaces(this.rivals.views, r, states, replay ? null : this.places?.(t)),
+        ranging,
+      })
+    }
     // Spray and tracks for the player and the rivals posed this frame, nearest first (#167).
     const riders = [
       {
