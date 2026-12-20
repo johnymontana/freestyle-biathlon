@@ -341,6 +341,36 @@ test("the range flag: versions 1 and 2 keep today's range, 1b and 3 add the grad
     assert.throws(() => rulesetOf(rules), /unknown race rules/)
 })
 
+test('under rules 3 the grade sets the rounds and the clock: five and spares, 30 s in a heat (#309)', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const enter = (course, options) => {
+    const race = new Race(course, () => {}, randomFrom(7), { rules: '3', ...options })
+    race.enterRange()
+    return race
+  }
+  const wolf = enter(rising)
+  assert.deepEqual([wolf.ammo, wolf.rounds, wolf.clock, wolf.setup.stage], [5, 5, 20, 'prone'])
+  const pass = enter(logan)
+  assert.deepEqual([pass.ammo, pass.rounds, pass.clock], [8, 8, 26])
+  assert.equal(enter(rising, { heat: true }).clock, 30)
+  // The second range is standing, with the same rounds.
+  wolf.next = 1
+  wolf.enterRange()
+  assert.deepEqual([wolf.setup.stage, wolf.ammo], ['standing', 5])
+  // Rules 1 and 2 keep eight and five rounds and the 16 s clock, with no grade.
+  for (const [rules, ammo] of [
+    ['1', 8],
+    ['2', 5],
+  ]) {
+    const race = new Race(rising, () => {}, randomFrom(7), { rules })
+    race.enterRange()
+    assert.deepEqual(
+      [race.ammo, race.clock, race.setup, race.rounds, race.rangeSeed],
+      [ammo, 16, undefined, undefined, undefined],
+    )
+  }
+})
+
 test('a knockdown follows the recovery timeline, ignores steering and costs boost', () => {
   const heard = []
   const race = v2(logan, heard)

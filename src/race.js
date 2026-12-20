@@ -28,6 +28,7 @@ import { clamp } from './geo.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
+import { HEAT_CLOCK, rangeSetup } from './range-grades.js'
 export { species }
 export const time = (t) =>
   String(Math.floor(t / 60)).padStart(2, '0') + ':' + (t % 60).toFixed(2).padStart(5, '0')
@@ -148,12 +149,14 @@ export const lateralOf = ({ x, line, d }) => x + (line?.offset(d) ?? 0)
 export class Race {
   // rules: the rules version. penalty: seconds held per missed target when the rules have
   // penalties, 0 for Show Off. penalties: hold misses whatever the rules say; a Quick Run heat
-  // under ?rules=1 sets it (ADR 0036's win rule), a solo race does not.
+  // under ?rules=1 sets it (ADR 0036's win rule), a solo race does not. Under the graded range
+  // (ADR 0048) only: heat caps the range clock at HEAT_CLOCK in place of the grade's, and
+  // rangeSeed seeds the rider's hold and wind, drawn from random when absent.
   constructor(
     course,
     notify = () => {},
     random = Math.random,
-    { rules = '1', penalty = missPenalty, penalties = null } = {},
+    { rules = '1', penalty = missPenalty, penalties = null, heat = false, rangeSeed = null } = {},
   ) {
     this.ruleset = rulesetOf(rules)
     Object.assign(this, {
@@ -231,6 +234,12 @@ export class Race {
     this.penalty = 0
     this.penalties = 0
     // The racing line (#150): groomed snow on runs 1 to 7, and the gates that scrape it.
+    // The graded range (ADR 0048): the seed of this rider's hold and wind, drawn after every draw
+    // rules 1 and 2 make, and whether a heat caps the clock.
+    if (this.ruleset.range === 2) {
+      this.rangeSeed = rangeSeed ?? Math.floor(random() * 4294967296)
+      this.heatClock = heat
+    }
     this.groomed = this.ruleset.racingLine && isGroomed(course)
     this.scrapes = this.groomed
       ? this.items
@@ -578,6 +587,13 @@ export class Race {
     this.clock = 16
     // Rules 2 has no spare rounds, so every miss leaves a target standing (ADR 0036, #130).
     this.ammo = this.ruleset.ammo
+    // The graded range (#309, ADR 0048): the course's grade for this stage sets the rounds, five
+    // and its spares, and the clock, which a heat caps at HEAT_CLOCK in place of the grade's.
+    if (this.ruleset.range === 2) {
+      this.setup = rangeSetup(this.course, this.next)
+      this.ammo = this.rounds = 5 + this.setup.spares
+      this.clock = this.clockStart = this.heatClock ? HEAT_CLOCK : this.setup.clock
+    }
     this.focus = 5
     this.cooldown = 0
     this.steady = false

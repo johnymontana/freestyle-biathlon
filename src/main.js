@@ -1899,8 +1899,9 @@ function drawHUD(dt) {
       r.phase === 'range' ? r.clock.toFixed(1) + 's' : held ? 'Hold ' + held.toFixed(1) + 's' : '',
     )
     set('hits', r.targets.filter(Boolean).length + ' / 5 targets')
-    // Rounds left and spent, out of the rules' magazine: eight alone, five in a heat (ADR 0036).
-    set('rounds', '▮ '.repeat(r.ammo) + '· '.repeat(r.ruleset.ammo - r.ammo))
+    // Rounds left and spent, out of the rules' magazine: eight alone, five in a heat (ADR 0036),
+    // or under the graded range five and the grade's spares (#309).
+    set('rounds', '▮ '.repeat(r.ammo) + '· '.repeat((r.rounds ?? r.ruleset.ammo) - r.ammo))
     document.querySelector('.steady b').style.width = clamp(r.focus * 20, 0, 100) + '%'
     set(
       'fireHint',

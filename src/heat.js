@@ -165,7 +165,17 @@ export class Heat {
         course,
         (msg, sound, kind) => this.heard(rider, msg, sound, kind),
         randomFrom(seed),
-        { rules, penalties, ...(format === 'showoff' && { penalty: 0 }) },
+        {
+          rules,
+          penalties,
+          ...(format === 'showoff' && { penalty: 0 }),
+          // The graded range (ADR 0048): a clock capped for the field, and each rider's own hold
+          // and wind, keyed like its other choices.
+          ...(this.ruleset.range === 2 && {
+            heat: entries.length > 1,
+            rangeSeed: riderSeed(seed, id + '/range'),
+          }),
+        },
       )
       return rider
     })

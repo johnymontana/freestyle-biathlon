@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { courseFromSearch, nextCourse, personalBest, validateCourses } from '../src/course-identity.js'
 import { lines, makeCourse } from '../src/geo.js'
+import { checkGrades } from '../src/range-grades.js'
 import { grid } from './grid.js'
 import { store } from './storage.js'
 
@@ -93,6 +94,11 @@ test('IDs and permanent run numbers must be unique and cannot be confused with e
   for (const run of [first.run, 0, 1.1, undefined]) {
     assert.throws(() => validateCourses([first, { id: 'valid-id', run }]), /run number/)
   }
+})
+
+test('every course has a range grade, and a course added without one fails (ADR 0048)', () => {
+  checkGrades(lines)
+  assert.throws(() => checkGrades(reordered), /new-course has no range grade/)
 })
 
 test('migration keeps the highest score across versions and returns the previous best on finish', () => {
