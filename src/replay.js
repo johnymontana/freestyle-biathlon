@@ -1,5 +1,5 @@
 import { clamp, mix } from './terrain.js'
-import { moves } from './freestyle.js'
+import { allMoves as moves } from './economy.js'
 import { pack, readActors, capture, restore, between, liveMove } from './replay/frames.js'
 import { recordRival, rivalTrack, sampleRival, trackBytes } from './replay/rivals.js'
 

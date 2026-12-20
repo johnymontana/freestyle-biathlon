@@ -120,15 +120,18 @@
     "gem": 9,
     "pass": 13,
     "overtake": 7,
+    "rush-open": 20,
     "chain": 30,
     "chain-end": 10,
     "miss": 12,
     "fall": 12,
     "chain-break": 8,
+    "rush-break": 11,
     "range": 16,
     "hit": 80,
     "shot": 80,
     "sweep": 16,
+    "rush-close": 1,
     "finish": 8
   },
   "passes": [

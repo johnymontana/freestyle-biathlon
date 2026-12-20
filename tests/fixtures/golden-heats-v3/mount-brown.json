@@ -122,6 +122,7 @@
     "chain-end": 24,
     "chain": 8,
     "pass": 21,
+    "rush-open": 7,
     "range": 16,
     "hit": 80,
     "shot": 80,
@@ -129,6 +130,7 @@
     "miss": 18,
     "fall": 17,
     "chain-break": 12,
+    "rush-close": 4,
     "finish": 8
   },
   "passes": [

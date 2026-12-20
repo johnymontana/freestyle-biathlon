@@ -1,6 +1,6 @@
 import { Playback } from './replay.js'
 import { clamp } from './terrain.js'
-import { moves } from './freestyle.js'
+import { allMoves as moves } from './economy.js'
 import { time } from './race.js'
 import './replay.css'
 

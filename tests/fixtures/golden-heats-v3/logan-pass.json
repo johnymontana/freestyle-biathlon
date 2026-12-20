@@ -119,6 +119,7 @@
     "fork": 12,
     "overtake": 17,
     "gem": 9,
+    "rush-open": 10,
     "chain": 37,
     "pass": 8,
     "range": 16,
@@ -126,6 +127,7 @@
     "shot": 80,
     "sweep": 16,
     "chain-end": 11,
+    "rush-close": 9,
     "finish": 8
   },
   "passes": [

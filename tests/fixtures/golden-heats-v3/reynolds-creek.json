@@ -119,6 +119,7 @@
     "land": 56,
     "fork": 12,
     "gem": 9,
+    "rush-open": 5,
     "chain": 25,
     "pass": 8,
     "range": 16,
@@ -126,6 +127,7 @@
     "shot": 80,
     "sweep": 16,
     "chain-end": 23,
+    "rush-close": 5,
     "finish": 8
   },
   "passes": [

@@ -8,7 +8,7 @@ import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
 import { RULESETS, wipeout } from '../src/race.js'
 import { comboScore, moves, stompWindow } from '../src/freestyle.js'
-import { CHAIN, chainFactor } from '../src/economy.js'
+import { CHAIN, RUSH, chainFactor } from '../src/economy.js'
 import { corridor, isGroomed, branch, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
@@ -797,4 +797,69 @@ test('a release just outside the stomp window does not stomp, and rules 2 ignore
   assert.equal(late.air.rot.length, 1)
   advance(late, 1)
   assert.equal(late.falls, 1)
+})
+
+test('a full meter opens the Rush window, which closes on its timer and rearms below half (#158)', () => {
+  const race = v3(logan)
+  const heard = []
+  race.notify = (msg, sound, kind) => heard.push(kind)
+  race.boost = 100
+  race.updateRush(0.1)
+  assert.deepEqual(race.rushTier, { t: RUSH.window, lit: [] })
+  assert.equal(heard.at(-1), 'rush-open')
+  race.updateRush(RUSH.window)
+  assert.equal(race.rushTier, null)
+  assert.equal(heard.at(-1), 'rush-close')
+  race.updateRush(0.1)
+  assert.equal(race.rushTier, null, 'a full meter alone does not reopen it')
+  race.boost = RUSH.rearm - 1
+  race.updateRush(0.1)
+  race.boost = 100
+  race.updateRush(0.1)
+  assert.ok(race.rushTier, 'reopened after falling under the rearm level')
+  assert.equal(v2(logan).rushTier, null)
+})
+
+test('signature tricks need an open window and big air, light R U S H, and a fall clears the steps (#158)', () => {
+  const race = v3(logan)
+  takeOff(race, new Set(['Space']))
+  const own = race.signatures[0]
+  race.trick(own)
+  assert.equal(race.air.rot.length, 0, 'no window, no signature')
+  race.rushTier = { t: RUSH.window, lit: [] }
+  assert.equal(race.nextSignature(), own)
+  race.trick('cascade')
+  assert.equal(race.air.rot.length, 0, "another rider's signature")
+  race.trick(own)
+  assert.equal(race.air.rot[0]?.type, own)
+  for (let i = 0; race.air && i < 1200; i++) race.update(1 / 120, empty)
+  assert.equal(race.falls, 0)
+  assert.deepEqual(race.rushTier.lit, [own])
+  assert.equal(race.rushSteps, 1)
+  assert.ok(race.rush >= RUSH.free - 0.5, 'a step grants free boost')
+  // Three more steps complete it: boost to the finish, and the window closes.
+  for (const type of race.signatures.slice(1)) race.lightStep(type)
+  assert.equal(race.rushSteps, RUSH.steps)
+  assert.ok(race.rushFinish && race.rushTier === null)
+  race.rush = 0
+  race.updateRush(0.1)
+  assert.ok(race.rush > 0, 'free boost to the finish')
+  // A fall closes an open window and its steps go with it.
+  const other = v3(logan)
+  other.rushTier = { t: 10, lit: ['aurora'] }
+  advance(other, 0.1)
+  other.fall('tree')
+  assert.equal(other.rushTier, null)
+  assert.equal(other.rushFinish, false)
+})
+
+test('a hop is too small for a signature trick (#158)', () => {
+  const race = v3(logan)
+  advance(race, 3)
+  race.approach = null
+  race.jump()
+  race.rushTier = { t: RUSH.window, lit: [] }
+  assert.equal(race.nextSignature(), null)
+  race.trick(race.signatures[0])
+  assert.equal(race.air.rot.length, 0)
 })

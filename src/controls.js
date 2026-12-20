@@ -130,6 +130,8 @@ export const actions = [
   ['jump', 'Jump, land and fire', ['Space'], 0],
   ['boost', 'Boost · steady aim · tweak a held grab', ['ShiftLeft', 'ShiftRight'], 1],
   ...padTricks.map((type, i) => [type, moves[type].name, [moves[type].key], [2, 3, 5, 4, 12, 15, 13, 14][i]]),
+  // The next signature trick in a Rush window (#158). Its pad button waits for #190.
+  ['signature', 'Signature trick (Rush window)', ['KeyT'], null],
   ['pause', 'Pause', ['KeyP'], 9],
   ['replay', 'Instant replay', ['KeyI'], 8],
   ['map', 'Course map', ['KeyM'], null],

@@ -33,14 +33,15 @@ export const RUSH_LETTERS = ['R', 'U', 'S', 'H']
 
 // Signature tricks: three shared, and one per rider (#163 assigns them; the player's default is
 // aurora). They open only in a Rush window, need a kicker's air and take longer than any base move.
+// pose names the base move whose shape the skier takes and turns how many times its rotation.
 export const signatures = {
-  misty: { name: 'Misty 900', duration: 1.45, score: 900, shared: true },
-  double: { name: 'Double cork 1080', duration: 1.7, score: 1100, shared: true },
-  bio: { name: 'Bio 540', duration: 1.25, score: 750, shared: true },
-  aurora: { name: 'Aurora flip', duration: 1.5, score: 1000 },
-  cascade: { name: 'Cascade 1260', duration: 1.75, score: 1150 },
-  ridge: { name: 'Ridge roll', duration: 1.4, score: 950 },
-  lone: { name: 'Lone pine', duration: 1.35, score: 900 },
+  misty: { name: 'Misty 720', duration: 1.45, score: 900, shared: true, pose: 'rodeo', turns: 2 },
+  double: { name: 'Double cork 1080', duration: 1.7, score: 1100, shared: true, pose: 'cork', turns: 1.5 },
+  bio: { name: 'Bio 720', duration: 1.25, score: 750, shared: true, pose: 'cork', turns: 1 },
+  aurora: { name: 'Aurora flip', duration: 1.5, score: 1000, pose: 'flip', turns: 2 },
+  cascade: { name: 'Cascade 1440', duration: 1.75, score: 1150, pose: 'spin', turns: 4 },
+  ridge: { name: 'Ridge roll', duration: 1.4, score: 950, pose: 'front', turns: 2 },
+  lone: { name: 'Lone pine', duration: 1.35, score: 900, pose: 'rodeo', turns: 1 },
 }
 export const sharedSignatures = Object.keys(signatures).filter((k) => signatures[k].shared)
 export const riderSignatures = Object.keys(signatures).filter((k) => !signatures[k].shared)

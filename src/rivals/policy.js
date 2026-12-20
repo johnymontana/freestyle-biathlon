@@ -201,6 +201,14 @@ export function rival(persona, lines) {
       const count = clamp(Math.floor(p.flair * 3.2 + rnd() * 0.8), 0, 3)
       if (pick) moves = pick.moves.slice(0, count)
     }
+    // In a Rush window (#158) a rider with flair may go for its next signature trick instead.
+    const signature = race.nextSignature?.()
+    if (
+      signature &&
+      rnd() < p.flair * p.flair &&
+      allMoves[signature].duration + (1 - p.skill) * 0.4 < a.duration
+    )
+      moves = [signature]
     const hit = rnd() < 0.2 + 0.8 * p.skill
     const press = hit ? stompWindow * (0.2 + 0.7 * rnd()) : stompWindow + 0.05 + 0.3 * rnd()
     plan = { air: a, moves, press }

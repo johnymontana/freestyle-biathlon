@@ -122,11 +122,13 @@
     "gem": 9,
     "chain-end": 14,
     "chain": 32,
+    "rush-open": 10,
     "overtake": 7,
     "range": 16,
     "hit": 80,
     "shot": 80,
     "sweep": 16,
+    "rush-close": 6,
     "pass": 16,
     "finish": 8
   },

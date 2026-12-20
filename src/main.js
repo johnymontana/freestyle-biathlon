@@ -1,6 +1,7 @@
 import { ReplayTape } from './replay.js'
 import { ReplayView } from './replay-ui.js'
 import { bindings, moves, stompWindow } from './freestyle.js'
+import { allMoves, signatureKey } from './economy.js'
 import './style.css'
 import { nextTitleArt } from './title-art.js'
 import { Graphics } from './graphics.js'
@@ -1250,6 +1251,8 @@ function press(code, key = code) {
     else race.jump()
   }
   if (bindings[code]) race.trick(bindings[code])
+  // The next signature trick in a Rush window (#158).
+  if (code === signatureKey) race.trick(race.nextSignature?.())
 }
 window.addEventListener('keydown', (e) => {
   if ($('setup').open || loading) return
@@ -1447,8 +1450,8 @@ function styleHUD(r) {
           ? 'Swipe to chain'
           : '↑ Flip   ·   ← Spin   ·   ↗ Cork',
   )
-  const queued = a.queue.map((k) => moves[k].name).join(' + ')
-  const title = last ? moves[last.type].name : a.large ? 'XL air' : a.ramp ? 'Big air' : 'Freestyle'
+  const queued = a.queue.map((k) => allMoves[k].name).join(' + ')
+  const title = last ? allMoves[last.type].name : a.large ? 'XL air' : a.ramp ? 'Big air' : 'Freestyle'
   set('airStats', (a.preload ? 'Loaded  /  ' : '') + r.lift.toFixed(1) + ' m  ·  ' + remain.toFixed(1) + 's')
   set('trickName', title)
   set(

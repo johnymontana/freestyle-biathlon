@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { motion, bones, absorption, progress } from '../src/motion.js'
 import { moves, flight, jumpLanding } from '../src/freestyle.js'
+import { signatures } from '../src/economy.js'
 
 const ski = { turn: 0, tuck: 0, landing: 0, speed: 27, v: 0 }
 function near(a, b, epsilon = 1e-6) {
@@ -134,4 +135,24 @@ test('a held grab waits at its peak while held, a tweak twists it, and an unheld
   const tweaked = motion(r, air.t)
   checkLengths(tweaked)
   assert.ok(tweaked.pivot.angleTo(peak.pivot) > 0.1, 'a tweak changes the pose')
+})
+
+test('signature tricks turn their base shape more times and land as they started (#158)', () => {
+  for (const [type, move] of Object.entries(signatures)) {
+    const air = flight(30, { large: true }, true, 4.5, 180)
+    const r = { ...ski, air }
+    air.rot.push({ type, t: 0.5, end: 0.5 + move.duration, side: 1 })
+    let turned = 0
+    for (let j = 0; j <= 50; j++) {
+      air.t = 0.5 + (move.duration * j) / 50
+      const frame = motion(r, air.t)
+      checkLengths(frame)
+      turned = Math.max(turned, frame.pivot.angleTo(motion({ ...r, air: { ...air, rot: [] } }, air.t).pivot))
+    }
+    assert.ok(turned > 1, type + ' rotates')
+    air.t = 0.5 + move.duration
+    const end = motion(r, air.t)
+    const normal = motion({ ...r, air: { ...air, rot: [] } }, air.t)
+    near(end.pivot.angleTo(normal.pivot), 0)
+  }
 })

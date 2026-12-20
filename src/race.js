@@ -23,7 +23,19 @@ import {
   speedEase,
 } from './speed.js'
 import { clamp } from './geo.js'
-import { airValue, CHAIN, chainFactor, isGrab, moveFactor, WIND } from './economy.js'
+import {
+  airValue,
+  allMoves,
+  CHAIN,
+  chainFactor,
+  isGrab,
+  isSignature,
+  moveFactor,
+  RUSH,
+  RUSH_LETTERS,
+  signatureSet,
+  WIND,
+} from './economy.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
@@ -43,7 +55,8 @@ export const targetX = (i) => (i - 2) * 1.72
 // bend (#150). branches: fork branch types (#151). Heat: shotEvents (#149), contact and
 // sharedCrystals (#145).
 // Version 3 is rules 2 plus trick economy v2 (ADR 0040): holds, held grabs, tweaks and pre-wound
-// rotations (#156); chain, the chain between jumps, repeat decay and boost by difficulty (#157).
+// rotations (#156); chain, the chain between jumps, repeat decay and boost by difficulty (#157);
+// rushTier, the Rush window and signature tricks (#158).
 const baseRules = {
   falls: false,
   overrun: false,
@@ -57,6 +70,7 @@ const baseRules = {
   sharedCrystals: false,
   holds: false,
   chain: false,
+  rushTier: false,
 }
 const raceOne = Object.freeze({
   1: Object.freeze(baseRules),
@@ -75,7 +89,7 @@ const raceOne = Object.freeze({
 })
 export const RULESETS = Object.freeze({
   ...raceOne,
-  3: Object.freeze({ ...raceOne[2], holds: true, chain: true }),
+  3: Object.freeze({ ...raceOne[2], holds: true, chain: true, rushTier: true }),
 })
 export const RULES = Object.keys(RULESETS)
 export function rulesetOf(rules) {
@@ -126,12 +140,13 @@ export class Race {
   // penalties, 0 for Show Off. penalties: hold misses whatever the rules say; a Quick Run heat
   // under rules 1 sets it (ADR 0036's win rule), a solo race does not.
   // assist: the one-press trick assist (#156, #189): no holds or pre-wind, and a move that cannot
-  // finish is refused, so today's inputs give today's scores.
+  // finish is refused, so today's inputs give today's scores. signature: the rider's own
+  // signature trick (#158, #163), one of riderSignatures.
   constructor(
     course,
     notify = () => {},
     random = Math.random,
-    { rules = '1', penalty = missPenalty, penalties = null, assist = false } = {},
+    { rules = '1', penalty = missPenalty, penalties = null, assist = false, signature } = {},
   ) {
     this.ruleset = rulesetOf(rules)
     this.assist = assist
@@ -207,6 +222,13 @@ export class Race {
     // Landings of each move in the run, for repeat decay; counted under every rules version.
     this.chain = { level: 0, timer: 0 }
     this.counts = new Map()
+    // The Rush tier (#158): the open window { t, lit } or null, whether a full meter may open it,
+    // the rider's four signatures, the steps lit in the run and free boost to the finish.
+    this.rushTier = null
+    this.rushArmed = true
+    this.signatures = signatureSet(signature)
+    this.rushSteps = 0
+    this.rushFinish = false
     // Seconds of penalty at the current range exit and in the whole race.
     this.penalty = 0
     this.penalties = 0
@@ -304,6 +326,7 @@ export class Race {
     this.lift = this.boost = this.wind = 0
     this.say('fall', 'Wipeout')
     this.endChain('chain-break')
+    this.closeRush('rush-break')
     return true
   }
   // A knockdown from another rider (#147) lands only when the rider is airborne, just landed
@@ -415,7 +438,7 @@ export class Race {
   // Starts or queues a move. Under rules 2 an explicit press may start a move that cannot finish
   // before landing (overrun), which ends in a wipeout; a held key never does.
   trick(type, overrun = true) {
-    if (!moves[type] || this.down || this.air?.wreck) return
+    if (!(moves[type] || this.signatureOpen(type)) || this.down || this.air?.wreck) return
     const a = this.air
     if (!a) {
       if (this.approach) this.lipTrick = type
@@ -424,15 +447,15 @@ export class Race {
     // Rules 1 refuses a move that cannot finish before landing. Rules 2 lets it start, and
     // landing before it ends is a wipeout.
     // The trick assist refuses it, as rules 1 does.
-    if (!acceptTricks(a, [type], { overrun: this.ruleset.overrun && overrun && !this.assisted }).length)
-      return
+    const overruns = this.ruleset.overrun && overrun && !this.assisted
+    if (!acceptTricks(a, [type], { overrun: overruns, table: allMoves }).length) return
     const last = a.rot.at(-1)
     if (last && last.end > a.t) a.queue.push(type)
     else this.startMove(type)
   }
   startMove(type) {
     const a = this.air
-    const m = { type, t: a.t, end: a.t + moves[type].duration, side: this.v > 1 ? -1 : 1 }
+    const m = { type, t: a.t, end: a.t + allMoves[type].duration, side: this.v > 1 ? -1 : 1 }
     if (this.handles) {
       // A grab holds while its key stays down (#156). The first rotation after a pre-wind turns
       // faster, to the wound side.
@@ -441,7 +464,7 @@ export class Race {
         a.wound = true
         m.wind = a.wind
         m.side = a.windSide > 0 ? -1 : 1
-        m.end = a.t + moves[type].duration * (1 - WIND.speed * a.wind)
+        m.end = a.t + allMoves[type].duration * (1 - WIND.speed * a.wind)
       }
     }
     a.rot.push(m)
@@ -482,6 +505,52 @@ export class Race {
     const value = airValue(a.rot, a.stomp, { counts: this.counts, decay: true, level: c.level })
     if (c.level > 1) this.say('chain', 'Chain ×' + chainFactor(c.level))
     return value
+  }
+  // The next signature trick this rider can throw (#158): its first unlit one while a Rush window
+  // is open and the air is a kicker's big enough for it, else null.
+  nextSignature() {
+    const a = this.air
+    if (!this.rushTier || !a?.ramp || a.duration < RUSH.minAir) return null
+    return this.signatures.find((s) => !this.rushTier.lit.includes(s)) ?? null
+  }
+  // Whether type is one of this rider's signatures, unlit, and the air allows one now.
+  signatureOpen(type) {
+    return (
+      this.signatures.includes(type) && this.nextSignature() !== null && !this.rushTier.lit.includes(type)
+    )
+  }
+  // A full meter opens the Rush window (#158). It reopens after the meter falls under RUSH.rearm.
+  // The window runs on the snow and in the air, not at the range.
+  updateRush(dt) {
+    if (this.boost < RUSH.rearm) this.rushArmed = true
+    if (this.rushFinish) this.rush = Math.max(this.rush, 1)
+    if (this.rushTier) {
+      this.rushTier.t -= dt
+      if (this.rushTier.t <= 0) this.closeRush('rush-close')
+    } else if (this.rushArmed && !this.rushFinish && this.boost >= 100 && !this.down) {
+      this.rushArmed = false
+      this.rushTier = { t: RUSH.window, lit: [] }
+      this.say('rush-open', 'Rush window')
+    }
+  }
+  // A landed signature lights the next step and grants free boost; all four grant it to the finish.
+  lightStep(type) {
+    const tier = this.rushTier
+    if (!tier || tier.lit.includes(type)) return
+    tier.lit.push(type)
+    this.rushSteps++
+    this.rush += RUSH.free
+    const word = RUSH_LETTERS.slice(0, tier.lit.length).join('')
+    if (tier.lit.length < RUSH.steps) return this.say('rush-step', word)
+    this.rushFinish = true
+    this.rushTier = null
+    this.say('rush-complete', 'RUSH! Boost to the finish')
+  }
+  // kind is 'rush-close' when the window runs out, 'rush-break' on a fall: its steps go with it.
+  closeRush(kind) {
+    if (!this.rushTier) return
+    this.rushTier = null
+    this.say(kind)
   }
   // Gates and crystals keep a running chain alive (#157).
   extendChain(seconds) {
@@ -572,8 +641,9 @@ export class Race {
         points,
         surge ? 'rush' : 'land',
         (a.stomp ? 'Stomped! ' : '') +
-          (surge ? 'Rush!' : n === 1 ? moves[a.rot[0].type].name : n + ' tricks'),
+          (surge ? 'Rush!' : n === 1 ? allMoves[a.rot[0].type].name : n + ' tricks'),
       )
+      for (const m of a.rot) if (isSignature(m.type)) this.lightStep(m.type)
     } else if (a.ramp) this.add(100, 'land', 'Clean landing')
     else this.say('land')
   }
@@ -679,6 +749,7 @@ export class Race {
     const glade = this.course.glades[this.next]
     this.rush = Math.max(0, this.rush - dt)
     this.updateChain(dt)
+    if (this.ruleset.rushTier) this.updateRush(dt)
     const free = this.rush > 0
     const boosting =
       !brake && !this.air && !this.down && (free || (this.boost > 0 && held(keys, 'ShiftLeft', 'ShiftRight')))

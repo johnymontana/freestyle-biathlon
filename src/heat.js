@@ -158,7 +158,7 @@ export class Heat {
         course,
         (msg, sound, kind) => this.heard(rider, msg, sound, kind),
         randomFrom(seed),
-        { rules, penalties, ...(format === 'showoff' && { penalty: 0 }) },
+        { rules, penalties, signature: persona?.signature, ...(format === 'showoff' && { penalty: 0 }) },
       )
       return rider
     })

@@ -120,12 +120,14 @@
     "fork": 12,
     "gem": 9,
     "chain-end": 42,
+    "rush-open": 4,
     "chain": 6,
     "pass": 8,
     "range": 16,
     "hit": 80,
     "shot": 80,
     "sweep": 16,
+    "rush-close": 4,
     "finish": 8
   },
   "passes": [

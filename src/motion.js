@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { clamp, mix } from './geo.js'
+import { allMoves } from './economy.js'
 
 const vec = (...xyz) => new T.Vector3(...xyz)
 const rotation = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z, 'YXZ'))
@@ -73,8 +74,10 @@ export function motion(r, t, slopeUp = null) {
   const trick = flight?.rot.at(-1)
   const f = trick ? progress(trick, flight.t) : 0
   const direction = trick?.side ?? 1
-  const key = (name, attack = 0.31, release = 0.31) =>
-    trick?.type === name ? envelope(f, attack, release) : 0
+  // A signature trick (#158) takes a base move's shape and turns it more times.
+  const shape = trick && (allMoves[trick.type]?.pose ?? trick.type)
+  const turns = (trick && allMoves[trick.type]?.turns) ?? 1
+  const key = (name, attack = 0.31, release = 0.31) => (shape === name ? envelope(f, attack, release) : 0)
   const grab = key('grab', 0.34, 0.32),
     mute = key('cross', 0.35, 0.33),
     split = key('daffy', 0.41, 0.37)
@@ -86,11 +89,9 @@ export function motion(r, t, slopeUp = null) {
   // A tweak (#156) twists a held grab further across the body.
   const tweak = (trick?.tweak ?? 0) * (grab + mute + split)
   const compact = roll + cork + back + front
-  const turn = 2 * pi * revolution(f)
-  const around =
-    trick?.type === 'spin' || trick?.type === 'rodeo' ? turn : trick?.type === 'cork' ? 2 * turn : 0
-  const somersault =
-    trick?.type === 'flip' || trick?.type === 'rodeo' ? turn : trick?.type === 'front' ? -turn : 0
+  const turn = 2 * pi * revolution(f) * turns
+  const around = shape === 'spin' || shape === 'rodeo' ? turn : shape === 'cork' ? 2 * turn : 0
+  const somersault = shape === 'flip' || shape === 'rodeo' ? turn : shape === 'front' ? -turn : 0
   const wind = direction * Math.sin(2 * pi * f) * envelope(f, 0.13, 0.13)
   const twist = wind * (spin + cork + roll)
   const contact = r.contact

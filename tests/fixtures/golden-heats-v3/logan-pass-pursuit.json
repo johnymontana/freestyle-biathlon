@@ -114,6 +114,7 @@
     "trick": 242,
     "lock": 56,
     "land": 56,
+    "rush-open": 10,
     "bump": 63,
     "boost": 72,
     "chain": 37,
@@ -126,6 +127,7 @@
     "sweep": 16,
     "chain-end": 11,
     "overtake": 20,
+    "rush-close": 9,
     "finish": 8
   },
   "passes": [
