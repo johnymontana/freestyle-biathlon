@@ -796,7 +796,7 @@ h2 {
   width: 12px;
   height: 12px;
 }
-#progress b:last-child {
+#progress b:last-of-type {
   left: 68%;
 }
 #fill,

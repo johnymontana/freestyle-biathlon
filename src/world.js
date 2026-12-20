@@ -25,6 +25,7 @@ import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
 import { targetX } from './race.js'
 import { rivalViews } from './rivals/view.js'
+import { riderPlaces } from './hud/field.js'
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
 import { elevation, clamp, mix } from './geo.js'
 
@@ -1111,7 +1112,10 @@ export class World {
     this.rocks = this.stands = []
   }
   // Draws AI riders (heat riders other than the player) as skiers beside the player, or none.
-  setRivals(riders) {
+  // places: a function of the clock giving a Map from rider to live place, for the name tags;
+  // without one, and in replay, places come from distance down the course (#184).
+  setRivals(riders, places = null) {
+    this.places = places
     this.rivals?.dispose()
     this.rivals = riders.length
       ? rivalViews(this.raceObjects, this.rig.sky, this.rig.scene, riders, placeRival)
@@ -1505,13 +1509,13 @@ export class World {
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     // In playback rivals come from the tape (#56), never from the live heat.
-    this.rivals?.update(
-      r,
-      camera,
-      this.quality.rivalLimits,
-      replay ? (replay.state.rivals ?? []) : this.rivals.live,
-      reset,
-    )
+    if (this.rivals) {
+      const states = replay ? (replay.state.rivals ?? []) : this.rivals.live
+      this.rivals.update(r, camera, this.quality.rivalLimits, states, reset, {
+        places: riderPlaces(this.rivals.views, r, states, replay ? null : this.places?.(t)),
+        ranging,
+      })
+    }
     this.sky.position.copy(camera.position)
     this.renderer.render(scene, camera)
     if (replay || ranging || air) this.skyline.hide()

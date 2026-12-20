@@ -95,6 +95,8 @@ import { loadLines } from './relate/lines.js'
 import { heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
 import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
+import { fieldHud } from './hud/field-hud.js'
+import { livePlaces } from './hud/field.js'
 import { SessionLog, playtestCode } from './telemetry.js'
 
 const icons = {
@@ -159,6 +161,8 @@ refreshIcons()
 const sound = new Sound(),
   keys = new Controls()
 let tape, replay, relate
+// The HUD's view of the field for the current run (#184).
+let hudField = null
 // The run being skied: solo, or a Quick Run heat when ?rivals=N asks for AI riders. race is
 // run.race.
 let run = null
@@ -632,6 +636,7 @@ async function loadScene(mode, course) {
   sound.play()
   releaseFlight()
   race = tape = run = null
+  hudField = hudField?.dispose()
   show('watchReplay', false)
   show('hud', false)
   show('pause', false)
@@ -861,7 +866,9 @@ async function startSki(course, signal) {
   relateWorlds?.open(course, signal).then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
   await world.load(race)
   signal.throwIfAborted()
-  world.setRivals(run.rivals)
+  world.setRivals(run.rivals, run.heat && livePlaces(run.heat))
+  hudField?.dispose()
+  hudField = fieldHud($('hud'), run)
   // With a heat the tape records the field beside the player (#56).
   tape = new ReplayTape(race, run.heat)
   sessionLog?.start(race, {
@@ -898,6 +905,7 @@ function menu() {
   if (tour.active) tour.exit()
   paused = false
   race = tape = run = null
+  hudField = hudField?.dispose()
   show('watchReplay', false)
   resetInput()
   world?.dispose()
@@ -1485,6 +1493,7 @@ function drawHUD(dt) {
   show('range', range)
   show('ski', !range)
   drawPlace(r, range)
+  hudField?.draw(r, clock, range)
   set('timer', time(r.elapsed))
   set('points', r.score.toLocaleString('en-US'))
   $('fill').style.width = (100 * r.d) / r.course.length + '%'
@@ -1520,7 +1529,7 @@ function drawHUD(dt) {
     set('speed', String(Math.round((r.air?.forward ?? r.speed) * 3.6)))
     styleHUD(r)
     if (frame % 6 === 0) {
-      atlas.follow(r.course, r.d, r.lateral, r.grade)
+      atlas.follow(r.course, r.d, r.lateral, r.grade, hudField?.others())
       if (mobile()) set('nextFeature', nextFeature(r))
     }
   }

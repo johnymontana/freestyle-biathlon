@@ -340,6 +340,9 @@ Add `?rivals=3` to the address to race up to seven AI riders on a Quick Run, for
 
 - Rivals start in a line beside you and ride their own lines, jumps and ranges.
 - Under your score, the HUD shows your place, such as `3 / 4`. `▲` is the time to the rider ahead and `▼` the time to the rider behind, both taken at the last 50 m mark you both passed. The banner calls a change of place, such as "Up to 2nd", at most once every 4 seconds.
+- A tag above each rival within 150 m gives the rider's place and name beside a crew colour bar, and says "down" when the rider has fallen. Tags shrink with distance and hide while you aim at a range.
+- An arrow on the bottom edge marks each rider up to 15 m behind you, ordered left to right by where they are, with the gap in metres. It grows as the rider closes, and on a wide screen says "closing".
+- The progress bar and the mini-map show every rider. Leaving a range, a readout under your place gives your place, the time to the leader and the hold for your misses, or "Clean". A chip shows the seconds you have been held so far.
 - First across the line wins. Each missed target holds you for 1.5 seconds at the range exit, and the same goes for every rival.
 - The results open with the finishing table. Its race time runs from the Go and includes the range stops and holds, so it is longer than your run time below. It also shows each rider's holds, score and gap to the winner. Riders still on the course finish in the background. Anyone not home 120 seconds after you shows as DNF.
 - Scores, personal bests and the tour work as they do on a solo run.
