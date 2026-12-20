@@ -1,4 +1,4 @@
-import { rival } from '../src/rivals/policy.js'
+import { rival, v2 } from '../src/rivals/policy.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
@@ -21,7 +21,7 @@ import {
 } from '../src/rivals/field.js'
 import { ordinal, placeCall, placeCaller, position, results } from '../src/rivals/standings.js'
 import { grid } from './grid.js'
-import { shootNextTarget } from './race-input.js'
+import { aimNextTarget, shootNextTarget } from './race-input.js'
 
 const logan = makeCourse(grid, 'logan-pass')
 const baked = (id) => JSON.parse(readFileSync(new URL(`../src/assets/lines/${id}.json`, import.meta.url)))
@@ -90,6 +90,19 @@ test('an armed heat on Logan Pass finishes; rivals leave each range from their o
   const names = rivals(heat).map((r) => r.name)
   assert.ok(heard.every((msg) => !names.some((n) => msg.includes(n))))
   assert.equal(heard.filter((msg) => msg === 'Finish').length, 1)
+})
+
+test('under rules 3 the player aims through the heat and rival policy v2 still clears the ranges', () => {
+  const heat = startHeat(logan, 3, { seed: 5, rules: '3', policy: v2, lines: baked('logan-pass') })
+  const player = heat.player.race
+  for (let k = 0; k < 300 / dt && !heat.done; k++) {
+    const aim = aimNextTarget(player)
+    heat.update(dt, new Set(aim ? ['ShiftLeft'] : []), 0, aim)
+    if (player.phase === 'done') finisher(heat).finish()
+  }
+  assert.equal(player.phase, 'done')
+  assert.deepEqual([player.fired, player.hits, player.rounds], [10, 10, 8])
+  for (const r of rivals(heat)) assert.ok(r.race.phase === 'done' && r.race.fired >= 10, r.id)
 })
 
 test('a finisher stops after FINISH_LIMIT seconds of race time', () => {

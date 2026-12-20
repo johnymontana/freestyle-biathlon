@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
+import { aimNextTarget } from './race-input.js'
 import { RULESETS, rulesetOf, wipeout } from '../src/race.js'
 import { corridor, isGroomed, branch, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
@@ -369,6 +370,44 @@ test('under rules 3 the grade sets the rounds and the clock: five and spares, 30
       [ammo, 16, undefined, undefined, undefined],
     )
   }
+})
+
+test('a rules 3 race clears both ranges with five scripted shots each, through Race alone (#308)', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const race = started(new Race(rising, () => {}, randomFrom(7), { rules: '3' }))
+  const steady = new Set(['ShiftLeft'])
+  const fired = []
+  while (race.phase !== 'done') {
+    const aim = aimNextTarget(race)
+    race.update(1 / 90, aim ? steady : empty, 0, aim)
+    if (race.phase === 'leaving' && fired.at(-1) !== race.next) fired.push(race.next)
+  }
+  assert.deepEqual(fired, [1, 2])
+  assert.deepEqual([race.fired, race.hits, race.penalties], [10, 10, 0])
+  // Each shot is offset from its target's centre by the hold, in target radii, as rivals' are.
+  assert.ok(race.impacts.every((p) => Math.hypot(p.dx, p.dy) < 0.2))
+  // The same seed replays the same impacts.
+  const again = started(new Race(rising, () => {}, randomFrom(7), { rules: '3' }))
+  while (again.phase !== 'done') {
+    const aim = aimNextTarget(again)
+    again.update(1 / 90, aim ? steady : empty, 0, aim)
+  }
+  assert.deepEqual(again.impacts, race.impacts)
+  assert.equal(again.elapsed, race.elapsed)
+})
+
+test('Race.fire is refused outside a graded range and under range 1, and a miss spends a round', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const old = new Race(rising, () => {}, randomFrom(7), { rules: '2' })
+  old.enterRange()
+  assert.equal(old.fire(), null)
+  assert.equal(old.fired, 0)
+  const race = new Race(rising, () => {}, randomFrom(7), { rules: '3' })
+  assert.equal(race.fire(), null)
+  race.enterRange()
+  assert.equal(race.fire({ to: { x: 0, y: 1.4 } }), -1)
+  assert.deepEqual([race.fired, race.ammo, race.hits], [1, 4, 0])
+  assert.equal(race.fire(), null, 'the cooldown refuses a second shot at once')
 })
 
 test('a knockdown follows the recovery timeline, ignores steering and costs boost', () => {

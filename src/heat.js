@@ -98,7 +98,7 @@ function riderSeed(seed, id) {
   return h >>> 0
 }
 
-// The controller for the human rider: it copies the keys and steer the caller passes to update().
+// The controller for the human rider: it copies the keys, steer and aim the caller passes to update().
 export function human(rider, heat) {
   rider.input = heat.input
 }
@@ -257,19 +257,20 @@ export class Heat {
     this.events.push(event)
     this.hear(rider, event)
   }
-  update(dt, keys, steer) {
+  // aim: the player's aim input under the graded range (Race.update, #308).
+  update(dt, keys, steer, aim = null) {
     if (this.done) return
     // The clock starts with the Go signal, which every rider hears together.
     if (this.riders.some((r) => r.race.phase !== 'count')) {
       this.clock += dt
       this.ticks++
     }
-    this.input = { keys, steer }
+    this.input = { keys, steer, aim }
     for (const r of this.riders) r.drive(r, this, dt)
     if (this.ruleset.slipstream) this.slipstream(dt)
     const from = this.riders.map((r) => r.race.d)
     if (this.ruleset.contact) this.step(dt, from)
-    else for (const r of this.riders) r.race.update(dt, r.input.keys, r.input.steer)
+    else for (const r of this.riders) r.race.update(dt, r.input.keys, r.input.steer, r.input.aim)
     if (this.ruleset.sharedCrystals) this.awardCrystals()
     if (this.ruleset.shoves) this.shoves()
     if (this.ruleset.contact) this.contact(dt)
@@ -371,7 +372,7 @@ export class Heat {
         }
       const closing = lead === null ? 0 : back.speed - this.riders[lead].race.speed
       if (lead !== null) back.holdAt(to, this.riders[lead].race.speed)
-      back.update(dt, r.input.keys, r.input.steer)
+      back.update(dt, r.input.keys, r.input.steer, r.input.aim)
       if (back.heldBack) {
         const id = pairKey(lead, i, n)
         blocked.add(id)
