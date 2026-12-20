@@ -149,14 +149,15 @@ export const quality = statement(
 )
 
 // How a scripted player (scripts/relate/players.mjs) fares against the field, per course, rules,
-// start and level.
+// start, field size and level. The win-rate bands scale with the field size (#153).
 export const playerResults = statement(
   'heats.playerResults',
   `MATCH (r:Run)-[:IN]->(h:Heat) WHERE r.player IS NOT NULL
-   RETURN h.course AS course, h.rules AS rules, h.start AS start, r.player AS level, count(r) AS heats,
+   RETURN h.course AS course, h.rules AS rules, h.start AS start, h.riders AS riders, r.player AS level,
+     count(r) AS heats,
      round(1000.0 * sum(CASE WHEN r.place = 1 THEN 1 ELSE 0 END) / count(r)) / 1000 AS winRate,
      round(avg(r.place) * 100) / 100 AS meanPlace, round(avg(r.within30) * 1000) / 1000 AS within30
-   ORDER BY course, rules, start, level`,
+   ORDER BY course, rules, start, riders, level`,
   'read',
   5,
 )

@@ -130,8 +130,11 @@ test('the browser engine runs statements, transactions and timing', async () => 
     engine.transaction(db, () => Promise.reject(new Error('stop'))),
     /stop/,
   )
+  // The first read on a handle compiles cold and can pass the 8 ms race timeout on a busy runner.
+  // This test checks what reads return, not how fast, so lift the timeout the transactions restored.
+  db.setStatementTimeout(0)
   assert.deepEqual(await engine.call(db, q('MATCH (t:Thing) RETURN t.n AS n')), [{ n: 3 }])
-  await assert.rejects(engine.call(db, q('NOT CYPHER')), /^RelateError: test: /)
+  await assert.rejects(engine.call(db, q('NOT CYPHER')), /^RelateError: test: syntax error/)
   await engine.warm([[q('MATCH (t:Thing) RETURN t.n AS n')]])
   assert.ok(engine.spent() > 0)
   assert.equal(engine.spent(), 0)

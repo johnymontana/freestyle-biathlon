@@ -89,7 +89,7 @@ export function rivalViews(parent, sky, source, riders, place) {
     view.root.name = 'Rival ' + rider.id
     view.root.visible = false
     parent.add(view.root)
-    return { rider, race: null, view, distance: Infinity, rank: Infinity, shadow: null }
+    return { rider, race: null, view, frame: null, distance: Infinity, rank: Infinity, shadow: null }
   })
   const posed = new Set()
   const byRider = new Map(views.map((v) => [v.rider, v]))
@@ -136,12 +136,29 @@ export function rivalViews(parent, sky, source, riders, place) {
         if (!root.visible) continue
         const r = v.race
         const slopeUp = place(root, r, true)
-        v.view.pose(r, poseClock(r), slopeUp)
+        v.frame = v.view.pose(r, poseClock(r), slopeUp)
         const shadow = limits.shadows && v.distance <= SHADOW_WITHIN + (v.shadow ? HOLD / 2 : 0)
         if (shadow !== v.shadow) for (const m of meshes) m.castShadow = shadow
         v.shadow = shadow
       }
       markers.update(viewer, races, (rider) => !posed.has(byRider.get(rider)))
+    },
+    // The rivals drawn as skiers this frame, as riders for the spray and tracks (#167). bump: the
+    // live heat's last bump on the rider; playback has none.
+    effects(replay) {
+      const out = []
+      for (const v of posed)
+        out.push({
+          key: v.rider.id,
+          player: false,
+          race: v.race,
+          pose: v.frame,
+          root: v.view.root,
+          sides: v.view.sides,
+          distance: v.distance,
+          bump: replay ? null : v.rider.bumped,
+        })
+      return out
     },
     dispose() {
       markers.dispose()
