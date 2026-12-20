@@ -232,6 +232,17 @@ test('a key already in use is refused and names the action that holds it', () =>
     'it stays so once saved',
   )
   assert.deepEqual(normalizeBindings({ keys: {}, pad: {} }), b, 'a set without look-back otherwise gains it')
+  // Bindings saved before the shoves existed (#147) keep a Comma the player chose; Shove left
+  // starts unbound and can be bound later, and the other new action takes its default.
+  const old = structuredClone(b)
+  delete old.keys.shoveLeft
+  delete old.keys.shoveRight
+  old.keys.jump = ['Comma']
+  const kept = normalizeBindings(old).keys
+  assert.deepEqual([kept.jump, kept.shoveLeft, kept.shoveRight], [['Comma'], [], ['Period']])
+  assert.deepEqual(rebindKey({ keys: kept, pad: b.pad }, 'shoveLeft', 0, 'KeyH').bindings.keys.shoveLeft, [
+    'KeyH',
+  ])
 })
 
 test('glacier.controls.v1 migrates to v2 and stays in place', () => {

@@ -2250,7 +2250,7 @@ kbd + kbd {
   position: absolute;
   inset: 0;
 }
-.actions #start {
+.actions :is(#start, #circuit) {
   min-width: 7em;
 }
 #how b {
@@ -2265,6 +2265,9 @@ kbd + kbd {
   }
   .actions {
     gap: 2vw;
+    /* Four title actions wrap to a second row instead of running off a phone (#192). */
+    flex-wrap: wrap;
+    max-width: calc(100vw - 2 * max(7vw, var(--safeX, 0px)));
   }
   .actions button {
     font-size: min(3.9vw, 5vh, 20px);
@@ -2524,4 +2527,63 @@ kbd + kbd {
   font-size: 12px;
   line-height: 1.1;
   white-space: normal;
+}
+
+/* Circuit mode (#192): the ladder of tiers and events, and the line-up between heats. */
+.circuit {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.circuit h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.circuit h3 small {
+  color: #c0d5ec;
+  font-size: 11px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.circuit .tier > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  gap: 6px;
+}
+.panel .circuit button.event {
+  display: grid;
+  justify-items: start;
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid #ffffff30;
+  border-radius: 8px;
+  background: #13304a;
+  color: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+.circuit button.event small {
+  color: #c0d5ec;
+  font-size: 11px;
+}
+.circuit button.event:disabled {
+  opacity: 0.45;
+}
+.circuit button.gold {
+  border-color: #f2c94c;
+}
+.circuit button.silver {
+  border-color: #cfd8e3;
+}
+.circuit button.bronze {
+  border-color: #cd8a4b;
+}
+.outcome {
+  font-weight: 600;
 }

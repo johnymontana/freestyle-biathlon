@@ -87,6 +87,11 @@ export function results(heat) {
         : heat.start.type === 'interval'
           ? heat.netTime(r) - winner
           : r.finishedAt - order[0].finishedAt,
+    // In a Show Off the score wins, so the gap is in points (#193).
+    points:
+      heat.format === 'showoff' && r.finishedAt != null && winner != null
+        ? order[0].race.score - r.race.score
+        : null,
   }))
 }
 
@@ -102,7 +107,16 @@ export function standingsTable(rows, settled, time) {
         : settled
           ? 'DNF'
           : 'Racing'
-      const behind = r.behind == null ? '' : r.place === 1 ? 'Winner' : '+' + r.behind.toFixed(2) + ' s'
+      const behind =
+        r.points != null
+          ? r.place === 1
+            ? 'Winner'
+            : '−' + r.points.toLocaleString('en-US') + ' pts'
+          : r.behind == null
+            ? ''
+            : r.place === 1
+              ? 'Winner'
+              : '+' + r.behind.toFixed(2) + ' s'
       const swatch = r.colour ? '<i style="background:' + r.colour + '"></i>' : ''
       return (
         '<tr' +

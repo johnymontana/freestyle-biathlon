@@ -64,7 +64,7 @@ function fixture(fail = false) {
       headers: new Headers(range ? { range } : {}),
     })
   }
-  return { get, event, data, stores, old, unrelated }
+  return { get, event, handlers, data, stores, old, unrelated }
 }
 test('install preserves existing release, activation only retires older caches within this scope', async () => {
   const { data, stores, old, unrelated, event, get } = fixture()
@@ -96,4 +96,13 @@ test('cached music supports initial probes, seeks, suffixes and unsatisfiable ra
   assert.equal(await (await radio('bytes=6-')).text(), 'ghij')
   assert.equal(await (await radio('bytes=-3')).text(), 'hij')
   assert.equal((await radio('bytes=10-12')).status, 416)
+})
+test('the worker tells a page its build id for a heat capture', () => {
+  const { handlers } = fixture()
+  const answers = []
+  const port = { postMessage: (m) => answers.push(m) }
+  handlers.message({ data: { type: 'build' }, ports: [port] })
+  handlers.message({ data: { type: 'other' }, ports: [port] })
+  handlers.message({ data: null, ports: [] })
+  assert.equal(JSON.stringify(answers), '[{"build":"new"}]')
 })

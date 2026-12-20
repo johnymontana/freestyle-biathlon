@@ -2,6 +2,7 @@ import { clamp, mix } from './terrain.js'
 import { moves } from './freestyle.js'
 import { pack, readActors, capture, restore, between } from './replay/frames.js'
 import { recordRival, rivalTrack, sampleRival, trackBytes } from './replay/rivals.js'
+import { heatMoments, FALL_LEAD, FALL_TAIL } from './replay/heat-moments.js'
 
 // Record the presentation state at physics ticks, independent of display FPS.
 // The terrain, rigs and course objects stay in the world. No video buffers,
@@ -41,6 +42,8 @@ export class ReplayTape {
     this.rivals = []
     // Recording only: the live riders and where they were last captured.
     this.live = []
+    // Recording only: the heat's events, read as they are logged for pass and fall moments (#67).
+    this.heatEvents = heat && heatMoments(heat)
     if (!heat) return
     this.glades = new Map(race.course.glades.map((g, i) => [g, i]))
     for (const rider of heat.riders) {
@@ -71,7 +74,7 @@ export class ReplayTape {
       prev?.air?.rot.at(-1) !== move ||
       prev?.fired !== r.fired ||
       !!prev?.down !== !!r.down
-    if (!force && !cut && t < this.nextSample) return
+    if (!force && !cut && t < this.nextSample) return this.markHeat()
     this.nextSample = (Math.floor(t / frameTime) + 1) * frameTime
     const actors = []
     for (const source of this.actors) {
@@ -101,6 +104,30 @@ export class ReplayTape {
     if (!prev && this.heatClock) this.clockAt = this.heatClock() - t
     this.frames.push(frame)
     this.mark(r, prev, move)
+    this.markHeat()
+  }
+  // Moments from the heat's new events (#67). The heat clock and the tape advance together, so an
+  // event's tape time is its heat time less their difference now; an event before the player's
+  // start is at 0. A moment that names the player's own wipeout renames it rather than adding one.
+  markHeat() {
+    if (!this.heatEvents) return
+    const offset = this.heatEvents.clock - this.duration
+    for (const { t, type, title, rider, lead, tail, merge } of this.heatEvents.take()) {
+      const at = Math.max(0, t - offset)
+      const own =
+        merge && this.moments.findLast((m) => m.type === 'fall' && !m.rider && Math.abs(m.at - at) < 0.1)
+      if (own) Object.assign(own, { type, title, rider })
+      else this.moments.push({ type, title, at, start: Math.max(0, at - lead), end: at + tail, rider })
+    }
+  }
+  // The moment nearest tape time t, of one of `types` when given, or null. The results screen
+  // (#66) opens replay at one.
+  momentNear(t, types = null) {
+    let best = null
+    for (const m of this.moments)
+      if ((!types || types.includes(m.type)) && (!best || Math.abs(m.at - t) < Math.abs(best.at - t)))
+        best = m
+    return best
   }
   // A rival's state at time t, shaped like a race state, with lateral and far beside it.
   sampleRival(track, t) {
@@ -121,11 +148,12 @@ export class ReplayTape {
     if (r.phase !== prev.phase && r.phase === 'range') add('range', 'Range ' + (r.next + 1), 0, 4)
     if (r.phase !== 'ski') return
     if (prev.phase !== 'ski') add('start', 'Leg ' + (r.next + 1), 0, 6)
-    if (r.down && !prev.down) add('fall', 'Wipeout', 1.2, 2.2)
+    if (r.down && !prev.down) add('fall', 'Wipeout', FALL_LEAD, FALL_TAIL)
     if (r.air) {
       if (move && prev.air?.rot.at(-1) !== move) {
-        const last = this.moments.at(-1)
-        if (last.type === 'jump' && at - last.at < 0.45) this.moments.pop()
+        // A heat moment (a pass, which names a rider) may have come in since the takeoff.
+        const i = this.moments.findLastIndex((m) => !m.rider)
+        if (this.moments[i]?.type === 'jump' && at - this.moments[i].at < 0.45) this.moments.splice(i, 1)
         add('trick', moves[move.type].name, 0.6, move.end - move.t + 0.65)
       } else if (!prev.air) add('jump', r.air.ramp ? 'Takeoff' : 'Hop', 0.8, r.air.duration + 0.75)
     } else if (prev.air) {
@@ -185,12 +213,12 @@ export class Playback {
     this.duration = tape.duration
     this.playing = true
     this.rate = fromStart ? 1 : 0.5
-    this.loop = null
+    this.loop = this.pair = null
     this.seek(fromStart ? 0 : this.duration - 8)
   }
   seek(t) {
     this.position = clamp(t, 0, this.duration)
-    if (this.loop && (t < this.loop.start || t > this.loop.end)) this.loop = null
+    if (this.loop && (t < this.loop.start || t > this.loop.end)) this.loop = this.pair = null
     this.cut = true
   }
   step(direction) {
@@ -204,14 +232,16 @@ export class Playback {
   clip(start, end) {
     return { start: Math.max(0, start), end: Math.min(this.duration, end) }
   }
+  // pair: the other rider of a pass or fall moment, whom the camera keeps in frame while it loops.
   highlight(moment) {
+    this.pair = moment.rider ?? null
     this.loop = this.clip(moment.start, moment.end)
     this.seek(moment.start)
     this.playing = true
   }
   toggleLoop() {
     if (this.loop) {
-      this.loop = null
+      this.loop = this.pair = null
       return
     }
     this.loop = this.clip(this.position - 3, this.position + 2)

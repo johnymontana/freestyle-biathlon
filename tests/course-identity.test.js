@@ -123,3 +123,12 @@ test('missing, invalid or read-only storage cannot block a race or erase a reada
   }
   assert.equal(personalBest(course, 0, storage), 0)
 })
+
+test('circuit tiers and medals are keyed by permanent course id, never by run or order', async () => {
+  const { TIERS, tierOf } = await import('../src/circuit.js')
+  const ids = new Set(lines.map((l) => l.id))
+  for (const tier of TIERS) for (const id of tier.courses) assert.ok(ids.has(id), id)
+  // A course keeps its tier whatever the menu order: the table names ids only.
+  for (const line of lines.toReversed()) assert.ok(tierOf(line.id) >= 0, line.id)
+  assert.equal(tierOf(String(lines[0].run)), -1)
+})

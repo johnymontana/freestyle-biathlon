@@ -172,6 +172,12 @@ export class ReplayView extends Playback {
     angleButtons.forEach((button, j) => button.setAttribute('aria-pressed', i === j))
     $('replayCamera').value = i
   }
+  // A pass or fall moment loops on the side camera, which frame() widens to keep the other rider
+  // in view (src/replay-camera.js). #187's race cameras take this over when they land.
+  highlight(moment) {
+    super.highlight(moment)
+    if (this.pair) this.choose(0)
+  }
   get angle() {
     return this.azimuth + (this.camera === 4 ? this.position * 0.91 : 0)
   }
@@ -201,7 +207,16 @@ export class ReplayView extends Playback {
     this.kind = 'all'
     const kinds = $('momentKinds')
     kinds.replaceChildren()
-    const labels = { all: 'All', carve: 'Turns', moguls: 'Moguls', trick: 'Tricks', landing: 'Landings' }
+    const labels = {
+      all: 'All',
+      carve: 'Turns',
+      moguls: 'Moguls',
+      trick: 'Tricks',
+      landing: 'Landings',
+      pass: 'Passes',
+      fall: 'Falls',
+      knockdown: 'Knockdowns',
+    }
     for (const [kind, label] of Object.entries(labels)) {
       if (kind !== 'all' && !this.tape.moments.some((m) => m.type === kind)) continue
       const button = document.createElement('button')
@@ -214,7 +229,12 @@ export class ReplayView extends Playback {
     for (const moment of this.tape.moments) {
       const { at, title, type } = moment
       const row = document.createElement('button')
-      row.innerHTML = '<i></i><span>' + title + '</span><time>' + time(at) + '</time>'
+      // Titles name riders, and a tape read from a file carries its own: never parse them as HTML.
+      const label = document.createElement('span')
+      label.textContent = title
+      const clock = document.createElement('time')
+      clock.textContent = time(at)
+      row.append(document.createElement('i'), label, clock)
       row.dataset.kind = type
       row.title = 'Loop ' + title
       row.onclick = () => {

@@ -1,4 +1,5 @@
 import { moves } from './freestyle.js'
+import { FORMATS } from './formats.js'
 import { clamp } from './terrain.js'
 
 // Clockwise from the right edge, in CSS coordinates.
@@ -131,6 +132,9 @@ export const actions = [
   ['jump', 'Jump, land and fire', ['Space'], 0],
   ['boost', 'Boost · steady aim', ['ShiftLeft', 'ShiftRight'], 1],
   ...padTricks.map((type, i) => [type, moves[type].name, [moves[type].key], [2, 3, 5, 4, 12, 15, 13, 14][i]]),
+  // Shoves (#147): the codes are race.js's shoveKeys. No pad button until #190.
+  ['shoveLeft', 'Shove left', ['Comma'], null],
+  ['shoveRight', 'Shove right', ['Period'], null],
   ['pause', 'Pause', ['KeyP'], 9],
   ['replay', 'Instant replay', ['KeyI'], 8],
   ['look', 'Look back', ['KeyB'], 10],
@@ -201,6 +205,7 @@ export function normalizeBindings(saved) {
   const base = defaultBindings()
   const keys = { ...base.keys }
   const pad = { ...base.pad }
+  // Actions added since the bindings were saved, such as the shoves (#147) or look-back (#187).
   const open = new Set()
   const openPad = new Set()
   for (const { id } of actions) {
@@ -213,6 +218,8 @@ export function normalizeBindings(saved) {
       pad[id] = saved.pad[id]
     else if (saved?.pad) openPad.add(id)
   }
+  // A key or button the player bound before an action existed stays theirs, and the new action
+  // starts without it, unbound if it had no other.
   const usedKeys = new Set(Object.keys(keys).flatMap((id) => (open.has(id) ? [] : keys[id])))
   const usedButtons = new Set(Object.keys(pad).flatMap((id) => (openPad.has(id) ? [] : [pad[id]])))
   for (const id of open) keys[id] = keys[id].filter((c) => !usedKeys.has(c))
@@ -244,6 +251,8 @@ const names = {
   ShiftLeft: 'L Shift',
   ShiftRight: 'R Shift',
   Space: 'Space',
+  Comma: ',',
+  Period: '.',
 }
 export function keyName(code) {
   return names[code] ?? code.replace(/^(Key|Digit|Numpad)/, '')
@@ -296,6 +305,8 @@ export const CONTROLS_V2 = 'glacier.controls.v2'
 export const gameDefaults = {
   difficulty: 'standard',
   field: 'auto',
+  // Quick Run's event format (#193), one of src/formats.js FORMATS.
+  format: 'race',
   trickAssist: false,
   reduceMotion: false,
   rumble: true,
@@ -313,6 +324,7 @@ export const gameDefaults = {
 const choices = {
   difficulty: ['relaxed', 'standard', 'expert'],
   field: ['auto', '2', '4', '6'],
+  format: FORMATS.map((f) => f.id),
   palette: ['standard', 'colour-safe'],
   captionSize: ['small', 'medium', 'large'],
   voice: ['full', 'reduced', 'off'],
