@@ -6,12 +6,15 @@ import { readFileSync } from 'node:fs'
 import { parkView } from './park.js'
 import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
+import { strain, swayFactor } from '../src/exertion.js'
 import { randomFrom } from '../src/botany.js'
 import { aimNextTarget } from './race-input.js'
 import { LOAD, STEADIER, TARGETS, zeroFor } from '../src/marksmanship.js'
 import { HEAT_SPARES } from '../src/range-grades.js'
 import { RULESETS, rulesetOf, wipeout, exitHold, proneExit, LOOP, loopAt } from '../src/race.js'
 import { holdLeft } from '../src/rivals/field.js'
+import { comboScore, moves, stompWindow } from '../src/freestyle.js'
+import { CHAIN, RUSH, chainFactor } from '../src/economy.js'
 import { corridor, isGroomed, branch, branchNames, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
@@ -342,7 +345,7 @@ test("the range flag: versions 1 and 2 keep today's range, 1b and 3 add the grad
   // 1b is version 1 and 3 is version 2, each with the graded range.
   assert.deepEqual({ ...rulesetOf('1b'), range: 1 }, { ...rulesetOf('1') })
   assert.deepEqual({ ...rulesetOf('3'), range: 1 }, { ...rulesetOf('2') })
-  for (const rules of ['4', '2b', '', undefined, 3])
+  for (const rules of ['5', '2b', '', undefined, 3])
     assert.throws(() => rulesetOf(rules), /unknown race rules/)
 })
 
@@ -1085,6 +1088,322 @@ test('balance returns once a rider is back on a shortcut line, even after a prot
   advance(race, 1.2)
   assert.equal(race.down, null)
   assert.ok(race.balance > 0.2)
+})
+
+// Economy v2 (#156, ADR 0040): held grabs, tweaks and pre-wound rotations under rules 4.
+const v4 = (course, options = {}) =>
+  started(new Race(course, () => {}, randomFrom(7), { rules: '4', ...options }))
+// A rider on a hop with one grab: keys(t, left) gives the keys at air time t with left seconds to
+// go. Returns the race after landing.
+function grabHop(race, type, keys) {
+  takeOff(race, new Set(['Space']))
+  race.trick(type)
+  for (let i = 0; race.air && i < 1200; i++) {
+    const a = race.air
+    race.update(1 / 120, keys(a.t, a.duration - a.t))
+  }
+  return race
+}
+// Rides the first kicker on the piste with these keys held until take-off.
+function takeOff(race, keys) {
+  const jump = race.items.find((i) => i.kind === 'jump' && !i.line)
+  Object.assign(race, { d: jump.d - jump.length - 6, x: jump.x, speed: 22 })
+  for (let i = 0; !race.air && i < 2400; i++) race.update(1 / 120, keys)
+  assert.ok(race.air, 'took off')
+}
+const key = (type) => moves[type].key
+
+test('a held grab scores more with hold time up to a cap, and a tweak adds to it', () => {
+  const grab = (hold, tweak = false) =>
+    grabHop(v4(logan), 'grab', (t, left) =>
+      t < (hold ? moves.grab.duration / 2 + hold : 0.1) && left > 1
+        ? new Set([key('grab'), ...(tweak ? ['ShiftLeft'] : [])])
+        : empty,
+    )
+  const tap = grab(0)
+  const half = grab(0.5)
+  const long = grab(1.5)
+  const tweaked = grab(0.5, true)
+  const points = (r) => r.bestCombo
+  assert.equal(points(tap), comboScore(['grab'], false), 'a tap scores as today')
+  assert.ok(points(half) > points(tap) * 1.3 && points(half) < points(tap) * 1.7, `${points(half)}`)
+  assert.ok(points(long) > points(half) && points(long) <= points(tap) * 2, `${points(long)}`)
+  assert.ok(points(tweaked) > points(half), 'tweak')
+  assert.ok(half.boost > tap.boost, 'a hold pays boost too')
+  for (const r of [tap, half, long, tweaked]) assert.equal(r.falls, 0)
+})
+
+test('a grab held through the landing is a fall, and a release inside the stomp window stomps', () => {
+  const late = grabHop(v4(logan), 'grab', () => new Set([key('grab')]))
+  assert.equal(late.down?.cause, 'landing')
+  assert.equal(late.falls, 1)
+  assert.equal(late.tricks, 0)
+  const timed = grabHop(v4(logan), 'grab', (t, left) =>
+    left - moves.grab.duration / 2 > 0.2 ? new Set([key('grab')]) : empty,
+  )
+  assert.equal(timed.falls, 0)
+  assert.equal(timed.stomps, 1)
+  assert.equal(timed.tricks, 1)
+})
+
+test('a direction held in the crouch pre-winds the first rotation: faster and worth more', () => {
+  const kicker = (dir) => {
+    const race = v4(logan)
+    takeOff(race, new Set(['Space', ...(dir ? [dir] : [])]))
+    race.trick('spin')
+    return race
+  }
+  const plain = kicker(null)
+  const wound = kicker('ArrowRight')
+  const [p, w] = [plain.air.rot[0], wound.air.rot[0]]
+  assert.ok(wound.air.wind > 0, 'wound in the crouch')
+  assert.ok(w.end - w.t < p.end - p.t, 'a wound spin is quicker')
+  assert.equal(p.wind, undefined)
+  advance(plain, 4)
+  advance(wound, 4)
+  assert.ok(wound.bestCombo > plain.bestCombo, 'and pays more')
+})
+
+test('with the trick assist on, holds, tweaks and pre-wind change nothing and late moves are refused', () => {
+  const held = (t) => new Set([...(t < 0.1 ? [key('grab')] : []), 'ShiftLeft', 'ArrowRight'])
+  const assisted = grabHop(v4(logan, { assist: true }), 'grab', held)
+  const today = grabHop(v2(logan), 'grab', held)
+  // Score matches; boost follows the economy v2 gain table from #157 on.
+  assert.equal(assisted.score, today.score)
+  assert.equal(assisted.falls, 0)
+  const race = v4(logan, { assist: true })
+  assert.equal(race.handles, false, 'no holds or pre-wind')
+  takeOff(race, new Set(['Space']))
+  while (race.air.duration - race.air.t > 0.5) race.update(1 / 120, empty)
+  race.trick('cork')
+  assert.equal(race.air.rot.length, 0, 'refused, as rules 1 does')
+})
+
+test('the chain grows with each landed trick jump, runs down on the snow and pays more (#157)', () => {
+  const race = v4(logan)
+  const heard = []
+  race.notify = (msg, sound, kind) => heard.push(kind)
+  const land = (types) => race.trickValue({ rot: types.map((type) => ({ type })), stomp: false })
+  const first = land(['flip'])
+  assert.deepEqual(race.chain, { level: 1, timer: CHAIN.time })
+  race.counts.set('flip', 1)
+  const second = land(['spin'])
+  assert.equal(race.chain.level, 2)
+  assert.equal(second.score, Math.round(moves.spin.score * chainFactor(2)))
+  assert.ok(heard.includes('chain'))
+  for (let i = 0; i < 6; i++) land(['cork'])
+  assert.equal(race.chain.level, CHAIN.max, 'capped')
+  assert.ok(first.score === moves.flip.score)
+  // It runs down on the snow and stops in the air.
+  race.updateChain(2)
+  assert.equal(race.chain.timer, CHAIN.time - 2)
+  race.air = { t: 0 }
+  race.updateChain(2)
+  assert.equal(race.chain.timer, CHAIN.time - 2)
+  race.air = null
+  // Gates and crystals extend it, never past its full time.
+  race.extendChain(CHAIN.gate)
+  assert.equal(race.chain.timer, CHAIN.time - 2 + CHAIN.gate)
+  race.extendChain(CHAIN.gem)
+  assert.equal(race.chain.timer, CHAIN.time)
+  race.updateChain(CHAIN.time)
+  assert.deepEqual(race.chain, { level: 0, timer: 0 })
+  assert.equal(heard.at(-1), 'chain-end')
+  race.extendChain(CHAIN.gate)
+  assert.equal(race.chain.timer, 0, 'nothing to extend')
+})
+
+test('repeats decay to a floor, a fall breaks the chain, and rules 2 has no chain (#157)', () => {
+  const race = v4(logan)
+  const corks = []
+  for (let i = 0; i < 5; i++) {
+    corks.push(
+      race.trickValue({ rot: [{ type: 'cork' }], stomp: false }).score / chainFactor(race.chain.level),
+    )
+    race.counts.set('cork', i + 1)
+  }
+  assert.deepEqual(
+    corks.map((s) => Math.round(s)),
+    [1, 0.8, 0.6, 0.4, 0.4].map((f) => Math.round(moves.cork.score * f)),
+  )
+  advance(race, 0.1)
+  race.fall('tree')
+  assert.deepEqual(race.chain, { level: 0, timer: 0 })
+  // A gate on the line extends the chain in a real run.
+  const gate = race.items.find((i) => i.kind === 'gate' && !i.line && i.d > race.d + 40)
+  const rider = v4(logan)
+  rider.trickValue({ rot: [{ type: 'spin' }], stomp: false })
+  rider.chain.timer = 1
+  Object.assign(rider, { d: gate.d - 2, x: gate.x, speed: 20 })
+  advance(rider, 0.3)
+  assert.ok(rider.chain.timer > 1, `${rider.chain.timer}`)
+  const two = v2(logan)
+  two.trickValue?.call(two, { rot: [{ type: 'spin' }], stomp: false })
+  assert.equal(two.chain.level, 0)
+})
+
+test('a release just outside the stomp window does not stomp, and rules 2 ignores the assist and pre-wind', () => {
+  const early = grabHop(v4(logan), 'grab', (t, left) =>
+    left - moves.grab.duration / 2 > stompWindow + 0.15 ? new Set([key('grab')]) : empty,
+  )
+  assert.equal(early.falls, 0)
+  assert.equal(early.stomps, 0)
+  assert.ok(early.air === null && early.tricks === 1)
+  // Under rules 2 a direction key in the crouch steers as before and winds nothing.
+  const two = v2(logan)
+  takeOff(two, new Set(['Space']))
+  assert.equal(two.air.wind, undefined)
+  // and the assist leaves a late press under rules 2 a wipeout.
+  const late = v2(logan)
+  late.assist = true
+  advance(late, 3)
+  late.approach = null
+  late.jump()
+  while (late.air.duration - late.air.t > 0.5) late.update(1 / 120, empty)
+  late.trick('cork')
+  assert.equal(late.air.rot.length, 1)
+  advance(late, 1)
+  assert.equal(late.falls, 1)
+})
+
+test('a full meter opens the Rush window, which closes on its timer and rearms below half (#158)', () => {
+  const race = v4(logan)
+  const heard = []
+  race.notify = (msg, sound, kind) => heard.push(kind)
+  race.boost = 100
+  race.updateRush(0.1)
+  assert.deepEqual(race.rushTier, { t: RUSH.window, lit: [] })
+  assert.equal(heard.at(-1), 'rush-open')
+  race.updateRush(RUSH.window)
+  assert.equal(race.rushTier, null)
+  assert.equal(heard.at(-1), 'rush-close')
+  race.updateRush(0.1)
+  assert.equal(race.rushTier, null, 'a full meter alone does not reopen it')
+  race.boost = RUSH.rearm - 1
+  race.updateRush(0.1)
+  race.boost = 100
+  race.updateRush(0.1)
+  assert.ok(race.rushTier, 'reopened after falling under the rearm level')
+  assert.equal(v2(logan).rushTier, null)
+})
+
+test('signature tricks need an open window and big air, light R U S H, and a fall clears the steps (#158)', () => {
+  const race = v4(logan)
+  takeOff(race, new Set(['Space']))
+  const own = race.signatures[0]
+  race.trick(own)
+  assert.equal(race.air.rot.length, 0, 'no window, no signature')
+  race.rushTier = { t: RUSH.window, lit: [] }
+  assert.equal(race.nextSignature(), own)
+  race.trick('cascade')
+  assert.equal(race.air.rot.length, 0, "another rider's signature")
+  race.trick(own)
+  assert.equal(race.air.rot[0]?.type, own)
+  for (let i = 0; race.air && i < 1200; i++) race.update(1 / 120, empty)
+  assert.equal(race.falls, 0)
+  assert.deepEqual(race.rushTier.lit, [own])
+  assert.equal(race.rushSteps, 1)
+  assert.ok(race.rush >= RUSH.free - 0.5, 'a step grants free boost')
+  // Three more steps complete it: boost to the finish, and the window closes.
+  for (const type of race.signatures.slice(1)) race.lightStep(type)
+  assert.equal(race.rushSteps, RUSH.steps)
+  assert.ok(race.rushFinish && race.rushTier === null)
+  race.rush = 0
+  race.updateRush(0.1)
+  assert.ok(race.rush > 0, 'free boost to the finish')
+  // A fall closes an open window and its steps go with it.
+  const other = v4(logan)
+  advance(other, 0.1)
+  other.rushTier = { t: 10, lit: [] }
+  other.lightStep('aurora')
+  const free = other.rush
+  other.fall('tree')
+  assert.equal(other.rushTier, null, 'the window closes and its steps with it')
+  assert.equal(other.rush, free, 'boost seconds already granted stay')
+  assert.equal(other.rushFinish, false)
+})
+
+test('a hop is too small for a signature trick (#158)', () => {
+  const race = v4(logan)
+  advance(race, 3)
+  race.approach = null
+  race.jump()
+  race.rushTier = { t: RUSH.window, lit: [] }
+  assert.equal(race.nextSignature(), null)
+  race.trick(race.signatures[0])
+  assert.equal(race.air.rot.length, 0)
+})
+
+test('rules 4 grades every landing and the grade scales its boost; rules 2 does not grade (#160)', () => {
+  const land = (race, stomp) => {
+    takeOff(race, new Set(['Space']))
+    race.trick('flip')
+    for (let i = 0; race.air && i < 1200; i++) {
+      if (stomp && race.air.duration - race.air.t < stompWindow / 2) race.jump()
+      race.update(1 / 120, empty)
+    }
+    return race
+  }
+  const clean = land(v4(logan), false)
+  const stomp = land(v4(logan), true)
+  assert.ok(['clean', 'sketchy'].includes(clean.impact.grade), clean.impact.grade)
+  assert.equal(stomp.impact.grade, 'stomp')
+  assert.ok(stomp.boost > clean.boost)
+  assert.equal(land(v2(logan), true).impact.grade, undefined)
+})
+
+test('a signature in the air scores on the HUD, cannot be thrown twice, and its window waits for the landing (#158)', () => {
+  const race = v4(logan)
+  takeOff(race, new Set(['Space']))
+  race.rushTier = { t: 0.2, lit: [] }
+  const own = race.signatures[0]
+  race.trick(own)
+  race.trick(own)
+  assert.equal(race.air.rot.length + race.air.queue.length, 1, 'once only')
+  assert.notEqual(race.nextSignature(), own)
+  assert.ok(race.airScore > 0, 'airScore reads signatures')
+  for (let i = 0; race.air && i < 1200; i++) race.update(1 / 120, empty)
+  assert.equal(race.rushSteps, 1, 'lit although the window ran out in the air')
+  race.update(1 / 120, empty)
+  assert.equal(race.rushTier, null)
+})
+
+test('rules 4 range feel: exertion sets sway, Steady is a held breath (#161)', () => {
+  const r1 = new Race(courses[0])
+  r1.enterRange()
+  advance(r1, 0.5, new Set(['ShiftLeft']))
+  assert.equal(r1.aimSway, 0.13)
+  assert.equal(r1.exertion, undefined)
+
+  const r = v4(courses[0])
+  for (let i = 0; i < 400; i++) r.update(1 / 60, new Set(['ShiftLeft', 'KeyW']), 0)
+  assert.ok(r.exertion > 0.1, `skiing hard builds exertion: ${r.exertion}`)
+  r.exertion = 0.8
+  r.enterRange()
+  const tired = 1 + 1.2 * strain(0.8)
+  assert.ok(Math.abs(r.aimSway - tired) < 1e-9)
+  advance(r, 1, new Set(['ShiftLeft']))
+  assert.ok(r.steady)
+  assert.ok(r.aimSway < 0.13 * tired + 1e-9)
+  // Held past the window the breath runs short: Steady ends and the sight gasps for a second.
+  advance(r, 2, new Set(['ShiftLeft']))
+  assert.ok(!r.steady, 'a latched Steady does not hold the rider in a gasp')
+  assert.ok(r.aimSway > 1.5 * swayFactor(r.exertion, 0, 1))
+  advance(r, 1.5, new Set(['ShiftLeft']))
+  assert.ok(!r.steady)
+  assert.ok(Math.abs(r.aimSway - swayFactor(r.exertion, 0, 1)) < 1e-9)
+  // A fresh press after letting go breathes again; a breath soon after the last one, on lungs
+  // still refilling, steadies less.
+  advance(r, 0.2)
+  advance(r, 0.1, new Set(['ShiftLeft']))
+  assert.ok(r.steady)
+  assert.ok(Math.abs(r.aimSway - 0.13 * swayFactor(r.exertion, 0, 1)) < 1e-9)
+  advance(r, 1, new Set(['ShiftLeft']))
+  advance(r, 0.1)
+  advance(r, 0.1, new Set(['ShiftLeft']))
+  assert.ok(r.steady)
+  assert.ok(r.aimSway > 0.13 * swayFactor(r.exertion, 0, 1) * 2)
+  assert.ok(r.exertion < 0.8)
 })
 
 // Airborne off the first jump under `rules`, with nothing queued yet (#263). A short air makes

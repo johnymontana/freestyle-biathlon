@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
-import { motion, motionFrame, bones, absorption } from '../src/motion.js'
+import { motion, motionFrame, bones, absorption, progress } from '../src/motion.js'
 import { moves, flight, jumpLanding } from '../src/freestyle.js'
+import { signatures } from '../src/economy.js'
 
 const ski = { turn: 0, tuck: 0, landing: 0, speed: 27, v: 0 }
 function near(a, b, epsilon = 1e-6) {
@@ -131,6 +132,50 @@ test('landing caps forward speed on a slope, leaves it where the cap does not bi
   // A short landing zone already holds forward below the slope's run, so the cap leaves it.
   const short = flight(30, null, false, 0, 20)
   assert.equal(jumpLanding(short, 100, 30, 0.5).forward, short.forward)
+})
+
+test('a held grab waits at its peak while held, a tweak twists it, and an unheld move plays as before', () => {
+  const plain = { type: 'spin', t: 0.5, end: 1.05 }
+  for (const t of [0.5, 0.6, 0.8, 1, 1.05]) near(progress(plain, t), (t - 0.5) / 0.55)
+  const d = moves.grab.duration
+  // Held for 0.8 s past its duration: the peak lasts from d / 2 to d / 2 + 0.8.
+  const held = { type: 'grab', t: 0.7, end: 0.7 + d + 0.8, hold: 0.8, side: 1 }
+  near(progress(held, 0.7 + d / 4), 0.25)
+  for (const e of [d / 2, d / 2 + 0.3, d / 2 + 0.8]) near(progress(held, 0.7 + e), 0.5)
+  near(progress(held, held.end), 1)
+  const air = flight(30, { large: true }, true, 4.5, 180)
+  const r = { ...ski, air }
+  air.rot.push(held)
+  air.t = 0.7 + d / 2 + 0.4
+  const peak = motion(r, air.t)
+  checkLengths(peak)
+  const hand = peak.limbs[1]
+  const local = hand.palm.clone().sub(hand.ski).applyQuaternion(hand.tip.clone().invert())
+  near(local.z, 0.632)
+  held.tweak = 1
+  const tweaked = motion(r, air.t)
+  checkLengths(tweaked)
+  assert.ok(tweaked.pivot.angleTo(peak.pivot) > 0.1, 'a tweak changes the pose')
+})
+
+test('signature tricks turn their base shape more times and land as they started (#158)', () => {
+  for (const [type, move] of Object.entries(signatures)) {
+    const air = flight(30, { large: true }, true, 4.5, 180)
+    const r = { ...ski, air }
+    air.rot.push({ type, t: 0.5, end: 0.5 + move.duration, side: 1 })
+    let turned = 0
+    for (let j = 0; j <= 50; j++) {
+      air.t = 0.5 + (move.duration * j) / 50
+      const frame = motion(r, air.t)
+      checkLengths(frame)
+      turned = Math.max(turned, frame.pivot.angleTo(motion({ ...r, air: { ...air, rot: [] } }, air.t).pivot))
+    }
+    assert.ok(turned > 1, type + ' rotates')
+    air.t = 0.5 + move.duration
+    const end = motion(r, air.t)
+    const normal = motion({ ...r, air: { ...air, rot: [] } }, air.t)
+    near(end.pivot.angleTo(normal.pivot), 0)
+  }
 })
 
 test('a reused pose matches a fresh one and is filled in place', () => {

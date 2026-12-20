@@ -110,7 +110,8 @@ export function capture(r, prev, t) {
       height: r.air.height,
       ramp: r.air.ramp,
       exitPitch: r.air.exitPitch,
-      rot: r.air.rot.slice(),
+      // A held grab changes as it is held (#156), so the frame keeps its own copy and the live move.
+      rot: r.air.rot.map((m) => ('hold' in m ? { ...m, source: m } : m)),
     },
     impact: r.impact && { ...r.impact, id: prev?.impact?.id ?? t },
     // Pose inputs (#166): the range and exit clocks, a shot's cooldown, a bump felt, a look back,
@@ -151,7 +152,11 @@ export function restore(a, b, f, t, course) {
     weight: { value: mix(a.lean, b.lean, f), velocity: mix(a.transfer, b.transfer, f) },
     // b has no contact when a rival leaves the 300 m band, whose far row keeps only where it is.
     contact: a.snow && readSnow(a.snow, b.snow ?? a.snow, f),
-    air: a.air && { ...a.air, t: Math.min(a.air.duration, a.air.t + t - a.t) },
+    air: a.air && {
+      ...a.air,
+      t: Math.min(a.air.duration, a.air.t + t - a.t),
+      rot: a.air.rot.map((m, i) => heldBetween(m, b.air?.rot[i], f)),
+    },
     impact: a.impact && { ...a.impact, t: a.impact.t + t - a.t },
     ...('clock' in a && {
       clock: a.clock - (a.phase === 'range' || a.phase === 'leaving' ? t - a.t : 0),
@@ -174,6 +179,20 @@ export function restore(a, b, f, t, course) {
     }),
   }
 }
+
+// A held grab between two frames: its hold and end grow with time, so they interpolate (#156).
+function heldBetween(m, other, f) {
+  if (!('hold' in m) || liveMove(other) !== liveMove(m)) return m
+  return {
+    ...m,
+    hold: mix(m.hold, other.hold, f),
+    end: mix(m.end, other.end, f),
+    tweak: mix(m.tweak, other.tweak, f),
+  }
+}
+
+// The live move a frame's move was copied from (#156), or the move itself.
+export const liveMove = (m) => m?.source ?? m
 
 // A fork changes the coordinate origin. Never lerp across origins or through a shooting stop,
 // even when scrubbing in reverse.

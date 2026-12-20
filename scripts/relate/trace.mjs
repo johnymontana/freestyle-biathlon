@@ -16,7 +16,11 @@ import { makeCourse } from '../../src/geo.js'
 import { grid } from './heat-runner.mjs'
 import { summarise } from './golden.mjs'
 
-export const traced = [{ course: 'two-medicine', rules: '2' }]
+// Rules 2 (portable maths, ADR 0045) and rules 4 (economy v2, ADR 0040) over the same course.
+export const traced = [
+  { course: 'two-medicine', rules: '2' },
+  { course: 'two-medicine', rules: '4' },
+]
 export const BLOCK = 100
 export const SPAN = 64
 export const traceFile = ({ course, rules }) =>

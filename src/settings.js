@@ -44,12 +44,14 @@ export function preferences() {
     /* Private browsing can disable storage. */
   }
   // v2 holds these and the #189 settings; a v1 record is migrated and left in place.
+  // One-press tricks are the default on touch (#156); keyboard and pad players hold grabs.
   const touch = mobile()
   const p = readControls(store, {
     ...defaults,
     quality: touch && !tablet() ? 1 : 2,
     adaptive: touch,
     handling: handlingFor(touch),
+    trickAssist: touch,
   })
   for (const key of ['jumpX', 'jumpY', 'steerX', 'steerY']) p[key] = Math.max(0, Math.min(1, p[key]))
   if (![0, 1, 2].includes(p.quality)) p.quality = 1

@@ -157,17 +157,18 @@ export function comboScore(types, stomp) {
 // fits when it can end before the landing and no more than two wait behind the one under way.
 // Pure; Race.trick applies it to one move at a time.
 // overrun (rules 2): a move may start if it starts before landing, even if it cannot finish.
-export function acceptTricks(air, seq, { overrun = false } = {}) {
+// table: the moves by type, base moves unless the caller adds signatures (#158).
+export function acceptTricks(air, seq, { overrun = false, table = moves } = {}) {
   const last = air.rot.at(-1)
   let busy = !!last && last.end > air.t
   let queued = air.queue.length
-  let end = Math.max(air.t, last?.end ?? 0) + air.queue.reduce((n, type) => n + moves[type].duration, 0)
+  let end = Math.max(air.t, last?.end ?? 0) + air.queue.reduce((n, type) => n + table[type].duration, 0)
   const accepted = []
   for (const type of seq) {
-    if (!moves[type] || end + (overrun ? 0 : moves[type].duration) > air.duration + 0.001 || queued >= 2)
+    if (!table[type] || end + (overrun ? 0 : table[type].duration) > air.duration + 0.001 || queued >= 2)
       continue
     accepted.push(type)
-    end += moves[type].duration
+    end += table[type].duration
     if (busy) queued++
     else busy = true
   }

@@ -14,6 +14,9 @@ import { artTexture, figureAssets, forestAssets, skierCopy } from './scene-asset
 import { forest } from './forest.js'
 import { canopyMask, forestGap, randomFrom } from './botany.js'
 import { frameRider } from './replay-camera.js'
+import { CameraFeel, speedLines } from './camera-feel.js'
+import { SpeedLines } from './speed-lines.js'
+import { dressCourse } from './course-dressing.js'
 import { poseClock, skier } from './rider.js'
 import { rampRise } from './freestyle.js'
 import { ledge, nearCrag, poseClimber } from './outcrops.js'
@@ -59,6 +62,7 @@ const white = 0xffffff,
   navy = 0x0a2040,
   lime = 0xdbff19,
   orange = 0xff5018
+const colours = { navy, lime, orange }
 
 const up = vec(0, 1, 0)
 
@@ -1226,6 +1230,8 @@ export class World {
       this.onContext?.(false)
     })
     this.skyline = new Skyline(el, places)
+    // Speed lines (#159), off with reduce motion (this.options from main.js).
+    this.speedLines = new SpeedLines(el)
 
     this.camera = new T.PerspectiveCamera(58, 1, 0.16, 35000)
     // The graded range's sight picture before reduce motion shifts it (#318), and that shift: the
@@ -1325,6 +1331,8 @@ export class World {
     this.woodland = terrain.woodland
     this.wildlife = figures.wildlife
     this.props = props(raceObjects, race, this.contact, assets, this.wildlife)
+    dressCourse(raceObjects, race.course, race.items, (p, x, d) => snowHeight(race.course, p, x, d), colours)
+    this.felt().reset()
     this.effects = riderEffects(raceObjects)
     this.venue = venue(
       raceObjects,
@@ -1341,6 +1349,14 @@ export class World {
     // That frame compiled what it drew. Compile the rest now, hidden animals, birds and spray
     // included, so their colour passes do not stall the run when they first appear.
     await compiled(this.renderer, scene, this.camera, request.signal)
+  }
+  // Shake from other feedback, such as landings and knockdowns (#160). amount from 0 to 1.
+  addTrauma(amount) {
+    this.felt().addTrauma(amount)
+  }
+  // Speed feel (#159), made on first use: it is never on the tape.
+  felt() {
+    return (this.feel ??= new CameraFeel())
   }
   dispose() {
     this.request?.abort()
@@ -1840,6 +1856,8 @@ export class World {
       })
     })
     const aspect = camera.aspect
+    const calm = !!this.options?.reduceMotion
+    let felt = null
     if (sightStop) {
       // At the rider's eye in its lane, prone or standing, looking at its plate, with the field of
       // view narrowed so the plate fills SIGHT_FILL of the width: the same share at every grade.
@@ -1880,9 +1898,7 @@ export class World {
       // settle the view, but the camera shouldn't squat on every mogul.
       const settle = r.impact ? r.landing * Math.sin(Math.PI * r.landing) : 0
       const h = 1.99 - steep * 0.18 + speed * 0.25 + elevation + hang * 0.65 - settle * 0.16
-      camera.position.copy(
-        offset(from, turn + r.x * 0.94 + sway + shoulder * 0.99, h + Math.abs(shoulder) * 0.16),
-      )
+      const eye = offset(from, turn + r.x * 0.94 + sway + shoulder * 0.99, h + Math.abs(shoulder) * 0.16)
       // Keep a stable frame on takeoff while opening the view onto the landing.
       const focus = offset(
         p,
@@ -1893,7 +1909,10 @@ export class World {
       focus.x += (lead.x - p.x) * 0.053
       focus.z += (lead.z - p.z) * 0.053
       focus.y += (lead.y - p.y) * 0.053
-      camera.lookAt(focus)
+      felt = this.felt().frame(r, t - (this.feelTime ?? t), { eye, focus, fov: camera.fov }, calm)
+      camera.position.copy(felt.eye)
+      camera.lookAt(felt.focus.x, felt.focus.y, felt.focus.z)
+      camera.fov = felt.fov
       if (r.phase === 'count' && r.contact) {
         // Open on the actual skyline, then tilt down to the fall line.
         const intro = T.MathUtils.smoothstep(r.count, 0.18, 2.6)
@@ -1901,7 +1920,11 @@ export class World {
         camera.rotateX(intro * (Math.atan(p.grade) * 0.73 + 0.013))
       }
       camera.rotateZ(-pose.carve * 0.046 + hang * 0.026)
+      if (!calm) camera.rotateY(felt.yaw).rotateX(felt.pitch).rotateZ(felt.roll)
     }
+    if (!felt) this.feel?.reset()
+    this.feelTime = t
+    this.speedLines?.set(felt && !calm && r.phase === 'ski' ? speedLines(r) : 0)
     // Race cameras (#187) move the chase camera; replay keeps its own.
     if (!replay && !ranging && !lap) this.raceCamera?.apply(camera, r, p, ski.position, standAt)
     camera.updateProjectionMatrix()

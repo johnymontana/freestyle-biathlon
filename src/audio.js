@@ -1,5 +1,6 @@
 import { Announcer, priority, snowMix } from './radio.js'
 import { audible, uiLevels } from './audio/ui.js'
+import { RushWind, rushLevel } from './rush-wind.js'
 import cold from './assets/audio/cold-snap.mp3?url'
 import lift from './assets/audio/lift-off.mp3?url'
 import night from './assets/audio/night-line.mp3?url'
@@ -84,6 +85,7 @@ export class Sound {
     this.master = this.gain(compressor, this.muted ? 0 : 0.94)
     this.bus = {}
     for (const key in defaults) this.bus[key] = this.gain(this.master, this.levels[key] / 100)
+    this.rushWind = new RushWind(c, this.bus.effects)
     // Stream one song at a time. The small effect and voice banks stay in memory.
     this.duck = this.gain(this.bus.music)
     this.ambience = this.gain(this.duck)
@@ -267,6 +269,7 @@ export class Sound {
     const arc = ski?.arc ?? 0
     const open = this.race?.cutoff ?? 18500
     this.fade(this.filter.frequency, quiet ? (race?.steady ? 470 : 1200) : open * 0.2 ** arc, 0.07)
+    this.rushWind?.set(ski ? rushLevel(race) : null)
     for (const [name, loop] of Object.entries(this.loops)) {
       this.fade(loop.gain, ski?.[name] ?? 0, 0.052)
       if (!ski || !(name in ski)) continue

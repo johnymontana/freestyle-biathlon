@@ -1,6 +1,6 @@
 import { clamp, mix } from './terrain.js'
-import { moves } from './freestyle.js'
-import { pack, readActors, capture, restore, between } from './replay/frames.js'
+import { allMoves as moves } from './economy.js'
+import { pack, readActors, capture, restore, between, liveMove } from './replay/frames.js'
 import {
   dropRange,
   gradedTape,
@@ -89,7 +89,7 @@ export class ReplayTape {
       prev?.line !== r.line ||
       prev?.ramp !== r.ramp ||
       !!prev?.air !== !!r.air ||
-      prev?.air?.rot.at(-1) !== move ||
+      liveMove(prev?.air?.rot.at(-1)) !== move ||
       prev?.fired !== r.fired ||
       !!prev?.down !== !!r.down
     if (!force && !cut && t < this.nextSample) return this.markHeat(r.phase === 'done')
@@ -183,7 +183,7 @@ export class ReplayTape {
     if (prev.phase !== 'ski') add('start', 'Leg ' + (r.next + 1), 0, 6)
     if (r.down && !prev.down) add('fall', 'Wipeout', FALL_LEAD, FALL_TAIL)
     if (r.air) {
-      if (move && prev.air?.rot.at(-1) !== move) {
+      if (move && liveMove(prev.air?.rot.at(-1)) !== move) {
         // A heat moment (a pass, which names a rider) may have come in since the takeoff.
         const i = this.moments.findLastIndex((m) => !m.rider)
         if (this.moments[i]?.type === 'jump' && at - this.moments[i].at < 0.45) this.moments.splice(i, 1)

@@ -172,7 +172,7 @@ export const actions = [
   ['tuck', 'Tuck · aim up · pad: fire', ['ArrowUp', 'KeyW'], 7],
   ['brake', 'Brake · aim down · pad: breath', ['ArrowDown', 'KeyS'], 6],
   ['jump', 'Jump, land and fire', ['Space'], 0],
-  ['boost', 'Boost · breath', ['ShiftLeft', 'ShiftRight'], 1],
+  ['boost', 'Boost · breath · tweak a held grab', ['ShiftLeft', 'ShiftRight'], 1],
   ...padTricks.map((type, i) => [
     type,
     moves[type].name,
@@ -180,6 +180,8 @@ export const actions = [
     [2, 3, 5, 4, 12, 15, 13, 14][i],
     'snow',
   ]),
+  // The next signature trick in a Rush window (#158). Its pad button waits for #190.
+  ['signature', 'Signature trick (Rush window)', ['KeyT'], null, 'snow'],
   // Shoves (#147): the codes are race.js's shoveKeys. On the pad one button, the right stick, shoves
   // toward the side the left stick leans until #190 refines it.
   ['shoveLeft', 'Shove left', ['Comma'], null],

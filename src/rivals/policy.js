@@ -1,4 +1,6 @@
 import { stompWindow, moves } from '../freestyle.js'
+import { allMoves, decayFor } from '../economy.js'
+import { SWAY, strain } from '../exertion.js'
 import { clamp } from '../terrain.js'
 import { shoveKeys } from '../race.js'
 import { follower, lookahead, takesFork } from './follow.js'
@@ -79,11 +81,13 @@ const LANE_SPREAD = 1.6
 // with spread 0.08 + (1 - accuracy) * 0.5. A miss spends a round, as for a player.
 export function rangeShot(rider, accuracy) {
   const race = rider.race
+  // Under rules 4 a rider who skied in hard shoots wider (#161).
+  const effort = race.ruleset.exertion ? 1 + SWAY.rival * strain(race.exertion) : 1
   const rnd = rider.random
   rider.nextShot ??= 0
   if (race.cooldown > 0 || race.elapsed < rider.nextShot) return
   rider.nextShot = race.elapsed + 0.3 + (1 - accuracy) * 0.5
-  const spread = (0.08 + (1 - accuracy) * 0.5) * SCATTER
+  const spread = (0.08 + (1 - accuracy) * 0.5) * SCATTER * effort
   const dx = normal(rnd) * spread
   const dy = normal(rnd) * spread
   if (hypot(dx, dy) > 0.45) race.shoot(-1)
@@ -234,9 +238,14 @@ export function rival(persona, lines, { tactical = false, mind = null } = {}) {
       )
       // The best-scoring sequence that leaves the rider a safe margin, with flair choosing
       // how much of it to commit to: a cautious rider often throws nothing.
+      // Under repeat decay (#157) a sequence is worth what its moves still pay in this run.
+      const worth = (f) =>
+        race.ruleset.chain
+          ? f.moves.reduce((s, m) => s + allMoves[m].score * decayFor(race.counts.get(m) ?? 0), 0)
+          : f.score
       const best = (j.fits[bucket] ?? [])
         .filter((f) => f.margin > (1 - p.skill) * 0.4)
-        .toSorted((x, y) => y.score - x.score || y.margin - x.margin)
+        .toSorted((x, y) => worth(y) - worth(x) || y.margin - x.margin)
       const pick = best[Math.min(best.length - 1, Math.floor(rnd() * (1 - p.flair) * best.length))]
       const count = clamp(Math.floor(p.flair * 3.2 + rnd() * 0.8), 0, 3)
       // Sending it, the rider throws the best sequence that fits, whole.
@@ -244,6 +253,14 @@ export function rival(persona, lines, { tactical = false, mind = null } = {}) {
       if (sent) moves = sent.moves
       else if (pick) moves = pick.moves.slice(0, count)
     }
+    // In a Rush window (#158) a rider with flair may go for its next signature trick instead.
+    const signature = race.nextSignature?.()
+    if (
+      signature &&
+      rnd() < p.flair * p.flair &&
+      allMoves[signature].duration + (1 - p.skill) * 0.4 < a.duration
+    )
+      moves = [signature]
     const hit = rnd() < 0.2 + 0.8 * p.skill
     const press = hit ? stompWindow * (0.2 + 0.7 * rnd()) : stompWindow + 0.05 + 0.3 * rnd()
     plan = { air: a, moves, press }

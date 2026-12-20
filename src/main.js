@@ -1,6 +1,8 @@
 import { ReplayTape } from './replay.js'
 import { ReplayView } from './replay-ui.js'
 import { bindings, moves, stompWindow } from './freestyle.js'
+import { allMoves, signatureKey } from './economy.js'
+import { ImpactFeel } from './impact-feel.js'
 import './style.css'
 import { nextTitleArt } from './title-art.js'
 import { Graphics, profiles } from './graphics.js'
@@ -374,6 +376,7 @@ const settings = setup(
     if (key === 'voice') sound.voiceMode = value
     if (key === 'reduceMotion') document.documentElement.classList.toggle('reduceMotion', value)
     if (key === 'bindings') keyHints()
+    if (key === 'trickAssist' && race) race.assist = value
     if (key === 'palette' || key === 'captionSize' || key === 'captionBackground') senses()
     if (key === 'minimap' && atlas) atlas.miniMode = value
     // The flight pause menu opens these settings; Handling applies on resume.
@@ -729,7 +732,14 @@ sound.onCaption = (text) => notify(text)
 // The last shove or knockdown notice (#147, rules 2): the wipeout it brings adds to it rather than
 // replacing it (src/hud/knock.js).
 let knock = null
+// Hit-stop, flash and rumble for landings and knockdowns (#160). Never touches race state.
+const impactFeel = new ImpactFeel(options, () => [...(navigator.getGamepads?.() ?? [])].find(Boolean) ?? null)
+const impactFlash = Object.assign(document.createElement('div'), { id: 'impactFlash' })
+impactFlash.style.cssText = 'position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:2'
+document.body.append(impactFlash)
 function notify(msg, fx, kind) {
+  const shake = race && impactFeel.hear(kind ?? fx, race)
+  if (shake) world?.addTrauma(shake)
   if (fx) sound.fx(fx, race)
   if (!msg) return
   // Red for the player's own misfortunes, not for a knockdown the player landed.
@@ -964,6 +974,7 @@ async function loadScene(mode, course) {
     graphics.configure(options.quality, options.adaptive)
     if (!world) world = new World($('view'), atlas.places, graphics.detail)
     else world.setQuality(graphics.detail)
+    world.options = options
     world.onContext = graphicsContext
     world.phases = phases
     // With ?perf=1 the counts include the shadow pass, which three counts only when reset by hand.
@@ -1415,6 +1426,8 @@ async function startSki(course, signal) {
   run.par = par?.field.at(-1) ?? null
   run.rider = riding
   race = run.race
+  // One-press tricks (#156): only rules with held grabs (rules 4) read it.
+  race.assist = options.trickAssist
   if (run.heat) sound.hearRivals(run.heat)
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
   loadRelate().then((engine) => (relate = engine))
@@ -1524,6 +1537,7 @@ function menu() {
   paused = false
   run?.session?.close()
   race = tape = run = stories = null
+  clearImpact()
   hudField = hudField?.dispose()
   finish = finish?.dispose() ?? null
   hold = null
@@ -1539,9 +1553,15 @@ function menu() {
   showTitle()
   hideMenu()
 }
+function clearImpact() {
+  impactFeel.clear()
+  impactFlash.style.opacity = '0'
+}
 function freeze() {
+  clearImpact()
   paused = true
   resetInput()
+  world?.speedLines?.set(0)
   sound.mix('pause')
 }
 
@@ -1793,6 +1813,7 @@ function openMap() {
 $('pause').onclick = pause
 $('navmap').onclick = openMap
 function results() {
+  clearImpact()
   paused = true
   resetInput()
   sound.mix('results')
@@ -2167,7 +2188,8 @@ function point() {
     drawSight(p, s)
     return world.rangePoint(sight(s)) ?? p
   }
-  const scale = world.discs[0].r * (race.bpm - 60) * 0.011 * (race.steady ? 0.13 : 1)
+  // aimSway (#161): Steady's 0.13 under rules 1 and 2; effort and a held breath under rules 4.
+  const scale = world.discs[0].r * (race.bpm - 60) * 0.011 * race.aimSway
   const x = aim.x + scale * Math.sin(clock * 2.6),
     y = aim.y + scale * 0.58 * Math.sin(clock * 3.42)
   const p = touch.point({ x, y }, world, race)
@@ -2221,6 +2243,8 @@ function press(code, key = code) {
     else race.jump()
   }
   if (bindings[code]) race.trick(bindings[code])
+  // The next signature trick in a Rush window (#158).
+  if (code === signatureKey) race.trick(race.nextSignature?.())
 }
 window.addEventListener('keydown', (e) => {
   if ($('setup').open || loading) return
@@ -2430,8 +2454,8 @@ function styleHUD(r) {
           ? 'Swipe to chain'
           : '↑ Flip   ·   ← Spin   ·   ↗ Cork',
   )
-  const queued = a.queue.map((k) => moves[k].name).join(' + ')
-  const title = last ? moves[last.type].name : a.large ? 'XL air' : a.ramp ? 'Big air' : 'Freestyle'
+  const queued = a.queue.map((k) => allMoves[k].name).join(' + ')
+  const title = last ? allMoves[last.type].name : a.large ? 'XL air' : a.ramp ? 'Big air' : 'Freestyle'
   set('airStats', (a.preload ? 'Loaded  /  ' : '') + r.lift.toFixed(1) + ' m  ·  ' + remain.toFixed(1) + 's')
   set('trickName', title)
   set(
@@ -2794,7 +2818,11 @@ function tick(ts) {
   else if (!paused && !loading) {
     if (race.phase === 'ski' && graphics.sample(delta)) world.setQuality(graphics.detail)
     const changed = e2e || hold ? false : stepRace(dt, keys, padTurn || touch.turn)
-    if (graphics.due(ts) || changed) {
+    // A hit-stop holds the picture for a few frames; the race above has already stepped.
+    const impact = impactFeel.frame(dt)
+    const flash = (impact.flash * 0.35).toFixed(3)
+    if (impactFlash.style.opacity !== flash) impactFlash.style.opacity = flash
+    if ((graphics.due(ts) || changed) && impact.draw) {
       if (phases) world.renderer.info.reset()
       // Reduce motion holds the graded range's rings still and moves the view by the hold (#318).
       world.sightHold =

@@ -180,6 +180,7 @@ export class Heat {
         {
           rules,
           penalties: timed || penalties,
+          signature: persona?.signature,
           ...(format === 'showoff' && { penalty: 0 }),
           ...(timed && { penalty: INDIVIDUAL_PENALTY, timed }),
           // The graded range (ADR 0050): a clock capped for the field, and each rider's own hold

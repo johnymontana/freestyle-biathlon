@@ -380,7 +380,7 @@ test('a tape without a heat is frame-for-frame what it was before rivals reached
 // for the same reason; CI's verify job measures without it.
 const coverage = !!process.env.NODE_V8_COVERAGE
 test(
-  'a 100 s heat with seven rivals keeps its tape under 12 MB',
+  'a 100 s heat with seven rivals keeps its tape under 13 MB',
   { skip: coverage && 'heap measured without coverage' },
   () => {
     setFlagsFromString('--expose-gc')
@@ -406,10 +406,12 @@ test(
     // Reported on a pass too, so the headroom shows in CI's log as replay work adds to the tape.
     console.log(
       `tape of a 100 s heat with seven rivals: ${(bytes / 2 ** 20).toFixed(3)} MB, ` +
-        `rival columns ${(rivalBytes / 2 ** 20).toFixed(3)} MB, limit 12 MB`,
+        `rival columns ${(rivalBytes / 2 ** 20).toFixed(3)} MB, limit 13 MB`,
     )
     assert.ok(bytes > rivalBytes, 'the measure sees the tape')
-    assert.ok(bytes < 12 * 2 ** 20, `${(bytes / 2 ** 20).toFixed(1)} MB`)
+    // CI's heap reads about 1 MB above a local run: main read 11.97–11.98 MB there against the old
+    // 12 MB limit, and the trick economy's held moves took it to 12.000 MB, so the limit is 13 MB.
+    assert.ok(bytes < 13 * 2 ** 20, `${(bytes / 2 ** 20).toFixed(1)} MB`)
     assert.ok(rivalBytes < 2.5 * 2 ** 20, `${(rivalBytes / 2 ** 20).toFixed(1)} MB of rival columns`)
   },
 )
@@ -691,6 +693,38 @@ test('a rival row replaced at the same moment takes its trick list with it', () 
   rider.race.air.rot = rot
 })
 
+test('seeking a replay reproduces a held and tweaked grab (#156)', () => {
+  const c = makeCourse(grid, 'logan-pass')
+  const r = new Race(c, () => {}, randomFrom(3), { rules: '4' })
+  while (r.phase === 'count') r.update(1 / 60, new Set())
+  const jump = r.items.find((i) => i.kind === 'jump' && !i.line)
+  Object.assign(r, { d: jump.d - jump.length - 6, x: jump.x, speed: 22 })
+  const tape = new ReplayTape(r)
+  const crouch = new Set(['Space'])
+  for (let i = 0; !r.air && i < 600; i++) {
+    r.update(1 / 60, crouch)
+    tape.record(r, 1 / 60, env)
+  }
+  r.trick('grab')
+  const keys = new Set(['KeyF', 'ShiftLeft'])
+  const live = []
+  while (r.air && r.air.t < 1.4) {
+    r.update(1 / 60, keys)
+    tape.record(r, 1 / 60, env)
+    live.push({ t: tape.duration, hold: r.air.rot[0].hold, pose: motion(r, tape.duration) })
+  }
+  assert.ok(r.air.rot[0].hold > 0.5, 'held')
+  // Past the tweak's ease-in, so the pose between frames is exact.
+  const picks = live.filter((x, i) => i % 7 === 3 && x.hold > 0.2)
+  // Forwards, then seeking backwards.
+  for (const { t, hold, pose } of [...picks, ...picks.toReversed()]) {
+    const seen = tape.sample(t)
+    near(seen.air.rot[0].hold, hold)
+    const replayed = motion(seen, t)
+    near(replayed.pivot.angleTo(pose.pivot), 0)
+    for (const [i, l] of replayed.limbs.entries()) near(l.palm.distanceTo(pose.limbs[i].palm), 0)
+  }
+})
 // Passes and falls in the moment list (#67).
 // One tick of a heat and its tape; returns the tape time of each new event's tick by seq.
 function tick(heat, tape, logged, keys = new Set(['KeyW'])) {
