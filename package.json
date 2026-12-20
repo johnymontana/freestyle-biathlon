@@ -37,7 +37,8 @@
     "relate:balance": "node scripts/relate/balance.mjs",
     "relate:quality": "node scripts/relate/quality.mjs",
     "relate:bake": "node scripts/relate/bake.mjs",
-    "relate:packs": "node scripts/relate/packs.mjs"
+    "relate:packs": "node scripts/relate/packs.mjs",
+    "cast": "node scripts/cast.mjs"
   },
   "dependencies": {
     "@fontsource/anton": "^5.2.5",
