@@ -102,6 +102,40 @@ test('pnpm relate:quality -- --gate exits 1 for a closed milestone and 0 while i
   }
 })
 
+test('pnpm relate:quality -- --fields reports every difficulty and field size and never fails', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'quality-fields-'))
+  try {
+    const bands = readBands(bandsPath)
+    assert.deepEqual(bands.fields.riders, [4, 6, 8], 'phones, desktop and the Quick Run maximum')
+    assert.deepEqual(bands.fields.difficulties, ['easy', 'normal', 'hard'])
+    bands.fields = { ...bands.fields, courses: ['logan-pass'], seeds: 1, riders: [4, 6] }
+    // A closed milestone with a band no heat can meet: --fields still exits 0.
+    bands.player.average.winRate = { min: 2, milestone: 'race-1', source: 'test' }
+    bands.milestones['race-1'].closed = true
+    const file = join(dir, 'bands.json')
+    writeFileSync(file, JSON.stringify(bands))
+    const out = spawnSync(process.execPath, [quality, '--fields', '--json', '--bands', file], {
+      encoding: 'utf8',
+    })
+    assert.equal(out.status, 0, out.stderr)
+    const rows = JSON.parse(out.stdout)
+    assert.deepEqual(
+      rows.map((r) => [r.difficulty, r.riders, r.level]),
+      ['easy', 'normal', 'hard'].flatMap((d) => [4, 6].map((n) => [d, n, 'average'])),
+    )
+    for (const r of rows)
+      for (const k of ['winRate', 'meanPlace', 'firstToSecond']) assert.equal(typeof r[k], 'number')
+    // It runs its own matrix: never alongside the gate, whose verdicts it would skip.
+    const both = spawnSync(process.execPath, [quality, '--fields', '--gate', '--bands', file], {
+      encoding: 'utf8',
+    })
+    assert.notEqual(both.status, 0)
+    assert.match(both.stderr, /takes no --gate or --heats/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('verdicts refuses a band that names no measure, whatever the milestone', () => {
   const bands = { milestones: open, heat: { pasesOnSnow: { min: 3, milestone: 'm' } } }
   assert.deepEqual(verdicts([{ course: 'a', passesOnSnow: 4, falls: 0, riders: 4 }], [], bands).failures, [

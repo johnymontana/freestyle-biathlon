@@ -10,6 +10,16 @@
     "rules": "2",
     "player": ["novice", "average", "expert"]
   },
+  "fields": {
+    "about": "Report only (#153): each difficulty at each field size the game races, four riders on phones, six on desktop and eight at the Quick Run maximum, with the average scripted player. pnpm relate:quality -- --fields runs it; it never fails the gate.",
+    "policy": "v2",
+    "difficulties": ["easy", "normal", "hard"],
+    "riders": [4, 6, 8],
+    "courses": ["logan-pass", "lake-mcdonald", "rising-wolf"],
+    "seeds": 100,
+    "rules": "2",
+    "player": ["average"]
+  },
   "milestones": {
     "race-1": {
       "title": "Race 1 · Race rules and rider interaction",
