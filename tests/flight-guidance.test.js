@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { parkView } from './park.js'
 import { Box2, Group, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { createServer } from 'vite'
 import { Atlas, flightGuide } from '../src/atlas.js'
@@ -211,8 +212,7 @@ test('course checkmarks survive repeated mini-map refreshes and intervening fram
     y: y + 490,
     heading: 0,
   })
-  const trails = JSON.parse(readFileSync(new URL('../src/assets/geo/trails.json', import.meta.url)))
-  atlas.boundary = trails.boundary
+  atlas.boundary = parkView.boundary
   atlas.courses = lines.map(({ id }) => makeCourse(grid, id))
   atlas.relief = () => {}
   atlas.followFlight = Atlas.prototype.followFlight
@@ -231,8 +231,7 @@ test('course checkmarks survive repeated mini-map refreshes and intervening fram
 
 async function realAtlas(t, pose) {
   const m = await mount(t, pose)
-  const trails = JSON.parse(readFileSync(new URL('../src/assets/geo/trails.json', import.meta.url)))
-  m.atlas.boundary = trails.boundary
+  m.atlas.boundary = parkView.boundary
   m.atlas.courses = lines.map(({ id }) => makeCourse(grid, id))
   m.atlas.relief = () => {}
   m.atlas.followFlight = Atlas.prototype.followFlight

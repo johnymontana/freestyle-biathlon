@@ -2,7 +2,7 @@ import { compass } from './compass.js'
 import { courseFromSearch } from './course-identity.js'
 import { dropFor, RING_RADIUS } from './flight-sites.js'
 import { tileAt, cover, west, north } from './terrain.js'
-import { W, H, places, project, coords, clamp, elevation, samplePath } from './geo.js'
+import { W, H, places, coords, clamp, elevation, samplePath } from './geo.js'
 
 const $ = (id) => document.getElementById(id)
 const acid = '#ddff31',
@@ -246,11 +246,12 @@ export class Atlas {
     this.graphics = graphics
     this.courses = courses
     this.boundary = trails.boundary
+    // `trails` is atlasView() of the park pack (src/carto/data.js), in local metres.
     const peaks = trails.peaks
-      .map(([name, lon, lat, feet]) => ({ name, type: 'peak', xy: project(lon, lat), feet }))
+      .map(({ name, x, z, feet }) => ({ name, type: 'peak', xy: [x, z], feet }))
       .filter((p) => !places.some((q) => Math.hypot(q.xy[0] - p.xy[0], q.xy[1] - p.xy[1]) < 130))
     const water = trails.lakes
-      .map(([name, lon, lat]) => ({ name, type: 'water', xy: project(lon, lat) }))
+      .map(({ name, x, z }) => ({ name, type: 'water', xy: [x, z] }))
       .filter((p) => !places.some((q) => q.name === p.name))
     this.places = [
       ...water.slice(0, 10),
@@ -261,12 +262,8 @@ export class Atlas {
     ]
     this.pins = []
 
-    this.tracks = trails.features.flatMap(({ geometry: g, properties: p, id }) =>
-      (g.type === 'LineString' ? [g.coordinates] : g.coordinates).map((line) => ({
-        id,
-        label: p.NAME,
-        pts: line.map((a) => project(...a)),
-      })),
+    this.tracks = trails.features.flatMap(({ id, NAME, lines }) =>
+      lines.map((pts) => ({ id, label: NAME, pts })),
     )
     this.tracks.sort((a, b) => b.pts.length - a.pts.length)
     for (const p of this.places.slice().sort((a, b) => a.name.localeCompare(b.name)))
