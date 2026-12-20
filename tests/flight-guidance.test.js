@@ -11,7 +11,7 @@ import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
 import { dropFor } from '../src/flight-sites.js'
 import { flightTerrain } from '../src/flight-terrain.js'
-import { lines, makeCourse, places } from '../src/geo.js'
+import { lines, makeCourse, project } from '../src/geo.js'
 import { profiles } from '../src/graphics.js'
 import { Touchdown } from '../src/touchdown.js'
 import { grid } from './grid.js'
@@ -365,7 +365,9 @@ test('the full flight map draws the planned route only while autopilot is engage
 
 test('the live Clements summit is suppressed behind terrain, then visible with elevation', async (t) => {
   const pose = ground.approach(drop)
-  const peak = places.find((p) => p.name === 'Clements Mountain')
+  // A summit just behind the ridge from the approach, at the point the 3D views
+  // used before the gazetteer (#294), so the test keeps its sight line.
+  const peak = { name: 'Clements Mountain', type: 'peak', xy: project(-113.741, 48.6925) }
   const terrain = flightTerrain(new Group(), ground, new MeshBasicMaterial())
   t.after(() => terrain.dispose())
   terrain.update(pose, profiles[0])

@@ -21,7 +21,7 @@ import { demonstration, showBehavior } from './wildlife-view.js'
 import { natureLoader } from './nature.js'
 import venueUrl from './assets/models/venue.glb?url'
 import { LOOP_FENCE, venue, venuePieces } from './venue.js'
-import { Skyline } from './summits.js'
+import { Skyline } from './skyline.js'
 import { tracks } from './tracks.js'
 import { BANK_HEIGHT, RING, targetX, toMetres, toTarget } from './marksmanship.js'
 import { rangeSetup } from './range-grades.js'
@@ -1562,7 +1562,9 @@ export class World {
     this.sky.position.copy(camera.position)
     phases?.lap('placement')
     this.renderer.render(scene, camera)
-    if (replay || ranging || air) this.skyline.hide()
+    // Replay letters the skyline too: labels rank from the camera's cell alone,
+    // so a frame shows the same names however a seek reached it (#294).
+    if (ranging || air) this.skyline.hide()
     else this.skyline.draw(camera, this.conditions)
     phases?.lap('render')
     this.rangeBank = null

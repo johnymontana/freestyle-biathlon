@@ -1928,6 +1928,51 @@ kbd + kbd {
   pointer-events: none;
   font: 700 13px Barlow;
 }
+/* The scout's compass turns with the view and faces north on a tap; the map
+   drape toggle sits under it (#294). src/survey.js sets --north. */
+#scoutNorth,
+#scoutDrape {
+  position: absolute;
+  right: 16px;
+  color: white;
+  background: #071f3cd6;
+  border: 1px solid #e1f5ff80;
+  cursor: pointer;
+}
+#scoutNorth {
+  top: 70px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  transform: rotate(var(--north, 0rad));
+}
+#scoutNorth b {
+  position: absolute;
+  top: 2px;
+  font: 700 11px/1 var(--head);
+}
+#scoutNorth svg {
+  width: 18px;
+  height: 18px;
+  margin-top: 8px;
+  fill: #ff5a4f;
+  stroke: white;
+}
+#scoutDrape {
+  top: 124px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  font: 700 12px/1 var(--head);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+#scoutDrape[aria-pressed='true'] {
+  background: #e1f5ff;
+  color: #04172b;
+}
 .mapBox:has(#survey:not([hidden])) :is(.north, .mapTools, #readout) {
   display: none;
 }
@@ -2330,32 +2375,60 @@ kbd + kbd {
   top: 0;
   left: 0;
   text-align: center;
-  border: 1px solid #e1f5ff80;
+}
+/* Skyline names in the maps' lettering (#294): haloed text, not a plate,
+   lakes in italic blue, glaciers in italic ice, heights in the soft ink.
+   src/summits.js sets the --sky-* colours from src/carto/style.js. */
+.summit[data-type] {
+  padding: 2px 4px;
+  background: none;
+  border: none;
+  color: var(--sky-ink);
+  font: 500 16px/1.05 Barlow;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  text-shadow:
+    0 0 2px var(--sky-halo),
+    0 0 3px var(--sky-halo),
+    0 0 5px var(--sky-halo),
+    0 0 8px var(--sky-halo);
+}
+.summit[data-type='water'] {
+  color: var(--sky-water);
+  font-style: italic;
+}
+.summit[data-type='glacier'] {
+  color: var(--sky-ice);
+  font-style: italic;
 }
 .summit small {
   display: block;
-  font: 600 10px/1.1 Barlow;
-  color: #cbefff;
-  margin-top: 3px;
-  letter-spacing: 0.055em;
+  font: 400 13px/1.1 Barlow;
+  color: var(--sky-soft, #cbefff);
+  margin-top: 2px;
+  letter-spacing: 0.02em;
+  text-transform: none;
 }
-.summit::before,
-.summit::after {
+.summit small:empty {
+  display: none;
+}
+.summit canvas {
+  position: absolute;
+  top: calc(100% + 14px);
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+}
+.summit::before {
   content: '';
   position: absolute;
   top: 100%;
   left: 50%;
   width: 1px;
-  height: 23px;
-  background: white;
-  box-shadow: 0 0 3px #031b39;
-}
-.summit::after {
-  margin: 20px -3px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--acid);
+  height: 16px;
+  background: var(--sky-ink, white);
+  opacity: 0.55;
 }
 #surface {
   border-left: 3px solid var(--acid);
@@ -2365,8 +2438,11 @@ kbd + kbd {
   border-color: #ff722c;
 }
 @media (max-width: 600px) {
-  .summit {
-    font-size: 12px;
+  .summit[data-type] {
+    font-size: 13px;
+  }
+  .summit small {
+    font-size: 11px;
   }
   #surface {
     font-size: 12px;

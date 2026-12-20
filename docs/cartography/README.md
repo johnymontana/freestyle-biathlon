@@ -63,6 +63,13 @@ These images support the cartography review of December 2026. The review, the cr
   - [flight-chart-key.jpg](flight-chart-key.jpg): the chart's key with the height steps, the elevation figures, turn points and approach headings.
   - [flight-phone.jpg](flight-phone.jpg): the chart on a 390 px phone and the cockpit on an 844 by 390 landscape phone with touch controls.
 
+- `scout-*.jpg` show the 3D scout and the in-world names of #294, captured with `pnpm dev` in headless Chromium on 20 December 2026.
+  - [scout-logan-pass.jpg](scout-logan-pass.jpg): the Logan Pass scout's opening view up the fall line, the compass turned with the view, the 500 m scale bar on the ground, Hidden Lake lettered on the water, peaks with heights, the pass and the viewpoint in the maps' lettering, and plates for the start, finish and ranges only.
+  - [scout-rising-wolf-drape.jpg](scout-rising-wolf-drape.jpg): Rising Wolf with the map drape on: the course map's contours and slope classes laid over the terrain.
+  - [scout-phone.jpg](scout-phone.jpg): the Logan Pass scout on a 390 px phone.
+  - [scout-skyline-race.jpg](scout-skyline-race.jpg): skyline names during a Logan Pass run: peaks with heights and the peak symbol, and Hidden Lake Pass with the pass symbol, as haloed text.
+  - [scout-weather-panorama.jpg](scout-weather-panorama.jpg): the weather panorama at Rising Wolf, four summits with heights and distances.
+
 [style.md](style.md) is the map style guide: palette, type classes, scale bands and layer order.
 
 [indigenous-names-draft.md](indigenous-names-draft.md) is an unreviewed draft list of Indigenous place names for issue #284. No name in it is approved or used by the game.

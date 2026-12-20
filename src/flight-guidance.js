@@ -11,7 +11,7 @@ const lime = '#ddff31',
   cyan = '#7ceaff',
   amber = '#ffb663',
   navy = '#04182ee6'
-// Place marks from the maps' symbol family (#286); lakes go by their colour alone.
+// Place marks from the maps' symbol family (#286); lakes and glaciers go by their colour alone.
 const marks = { peak: 'peak', pass: 'pass', point: 'place' }
 const courses = new Map(lines.map((l) => [l.id, l]))
 const drops = sites.filter((p) => p.role === 'drop')
@@ -375,7 +375,10 @@ function overlay(c, camera, view, contact, guide, display) {
   for (const p of drops) if (p !== site) marker(p)
   if (!names) return
   let count = 0
+  // Places come from the gazetteer, peaks first, then lakes, passes and glaciers (#294).
+  // Creeks are named in the scout alone.
   for (const place of places) {
+    if (place.type === 'creek') continue
     const [x, z] = place.xy
     if (Math.hypot(x - flight.x, z - flight.z) > 16500) continue
     const peak = place.type === 'peak'
