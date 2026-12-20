@@ -3,7 +3,7 @@ import { randomFrom } from './botany.js'
 import { clamp } from './geo.js'
 import { slipstream, towShare } from './speed.js'
 
-const splitEvery = 50
+export const splitEvery = 50
 // A pair of riders changes order only once the gap clears this margin, so
 // start-line ties and riders running side by side never count as passes.
 export const passMargin = 2

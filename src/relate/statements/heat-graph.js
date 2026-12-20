@@ -153,7 +153,102 @@ export const timeline = statement(
   1,
 )
 
-// The read statements ask() runs, by name. #65 and #66 add stories and results here.
+// Stories (#65). Each read returns the stories that became true after $since, the heat time
+// before which a story is too old to tell, as rows of {kind, t, ...riders}; t is when it became
+// true. Places are by order of arrival at a split, so a rider not yet through a mark is behind.
+
+// The leader at the latest common split mark (one every rider has passed) against the one at the
+// common mark before it. t is when the later mark became common.
+export const storyLeadChange = statement(
+  'heatGraph.storyLeadChange',
+  `MATCH (r:Rider) WITH count(r) AS n
+   MATCH (s:Split)-[:OF]->(r:Rider)
+   WITH n, s, r ORDER BY s.mark, s.t, s.d DESC, r.id
+   WITH n, s.mark AS mark, collect(r.id) AS ids, max(s.t) AS known
+   WHERE size(ids) = n
+   WITH mark, ids[0] AS leader, known ORDER BY mark
+   WITH collect({mark: mark, leader: leader, known: known}) AS marks
+   UNWIND range(CASE WHEN size(marks) > 1 THEN size(marks) - 1 ELSE 1 END, size(marks) - 1) AS i
+   WITH marks[i] AS m, marks[i - 1].leader AS was
+   WHERE m.known > $since AND m.leader <> was
+   RETURN 'leadChange' AS kind, m.known AS t, m.mark AS mark, m.leader AS rider, was AS other ORDER BY t`,
+  'read',
+  2,
+)
+
+// A pass back within 20 s of being passed by the same rider: the pair has traded places twice.
+export const storyDuel = statement(
+  'heatGraph.storyDuel',
+  `MATCH (a:Rider)<-[:BY]-(e2:Event)-[:PASSED]->(b:Rider)
+   WHERE e2.kind = 'overtake' AND e2.t > $since
+   MATCH (b)<-[:BY]-(e1:Event)-[:PASSED]->(a)
+   WHERE e1.kind = 'overtake' AND e1.t < e2.t AND e2.t - e1.t <= 20
+   WITH DISTINCT e2, a, b
+   RETURN 'duel' AS kind, e2.t AS t, e2.seq AS seq, a.id AS rider, b.id AS other ORDER BY t`,
+  'read',
+  1,
+)
+
+// Three or more places gained between the first split after a rider's last range and its latest.
+export const storyComeback = statement(
+  'heatGraph.storyComeback',
+  `MATCH (x:Event)-[:BY]->(r:Rider) WHERE x.kind IN ['exit', 'sweep']
+   WITH r, max(x.t) AS left
+   MATCH (s:Split)-[:OF]->(r) WHERE s.t >= left
+   WITH r, left, min(s.mark) AS first, max(s.mark) AS last
+   WHERE last > first
+   MATCH (l:Split)-[:OF]->(r) WHERE l.mark = last AND l.t > $since
+   MATCH (f:Split)-[:OF]->(r) WHERE f.mark = first
+   OPTIONAL MATCH (a:Split) WHERE a.mark = first AND a.t < f.t
+   WITH r, left, l, last, count(a) AS was
+   OPTIONAL MATCH (b:Split) WHERE b.mark = last AND b.t < l.t
+   WITH r, left, l, was, count(b) AS now
+   WHERE was - now >= 3
+   RETURN 'comeback' AS kind, l.t AS t, left, r.id AS rider, was + 1 AS from, now + 1 AS place ORDER BY t`,
+  'read',
+  2,
+)
+
+// A timed landing, then within the rider's next four events a pass inside 8 s.
+export const storyStompPass = statement(
+  'heatGraph.storyStompPass',
+  `MATCH (e1:Event)-[:NEXT*1..4]->(e2:Event)-[:BY]->(r:Rider)
+   WHERE e1.kind = 'lock' AND e2.kind = 'overtake' AND e2.t > $since AND e2.t - e1.t < 8
+   MATCH (e2)-[:PASSED]->(b:Rider)
+   WITH DISTINCT e2, r, b
+   RETURN 'stompPass' AS kind, e2.t AS t, e2.seq AS seq, r.id AS rider, b.id AS other ORDER BY t`,
+  'read',
+  1,
+)
+
+// The first three through the mark before a range against the first three through the mark after
+// it. $ranges: [{range, before, after}], one small row per range. t is when the third rider passed
+// the later mark.
+export const storyRangeSwing = statement(
+  'heatGraph.storyRangeSwing',
+  `UNWIND $ranges AS g
+   MATCH (s:Split)-[:OF]->(r:Rider) WHERE s.mark = g.after
+   WITH g.range AS range, g.before AS before, s, r ORDER BY s.t, s.d DESC, r.id
+   WITH range, before, collect(r.id) AS ids, collect(s.t) AS times
+   WHERE size(ids) >= 3 AND times[2] > $since
+   MATCH (s:Split)-[:OF]->(r:Rider) WHERE s.mark = before
+   WITH range, ids[0..3] AS now, times[2] AS t, s, r ORDER BY s.t, s.d DESC, r.id
+   WITH range, now, t, collect(r.id)[0..3] AS was
+   WHERE was <> now
+   RETURN 'rangeSwing' AS kind, t, range, now AS riders, was AS before ORDER BY t`,
+  'read',
+  2,
+)
+
+export const stories = Object.freeze({
+  storyLeadChange,
+  storyDuel,
+  storyComeback,
+  storyStompPass,
+  storyRangeSwing,
+})
+
+// The read statements ask() runs, by name.
 export const reads = Object.freeze({
   standingsAtMark,
   liveGaps,
@@ -162,4 +257,5 @@ export const reads = Object.freeze({
   stompThenPass,
   recent,
   timeline,
+  ...stories,
 })

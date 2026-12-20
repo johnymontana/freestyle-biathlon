@@ -58,6 +58,10 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
     lazy.map((file) => file.replace(/-[\w-]{8}(?=\.\w+$)/, '')).sort(),
     [
       'assets/relate/boot.js',
+      // heat-session.js bundles the heat event graph and the results story (#65, #66).
+      'assets/relate/heat-session.js',
+      // statements.js: the statement helper both share.
+      'assets/relate/statements.js',
       // pack.js bundles the lattice, the course graph and their statements, all under src/relate/.
       'assets/relate/pack.js',
       'assets/relate/relate_bg.wasm',

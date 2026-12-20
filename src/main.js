@@ -91,6 +91,7 @@ import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
 import { loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
+import { Storyteller, caption, spoken } from './relate/stories.js'
 import { loadLines } from './relate/lines.js'
 import { heatRules, heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
 import { heatRun, soloRun } from './rivals/run.js'
@@ -177,6 +178,8 @@ refreshIcons()
 const sound = new Sound(),
   keys = new Controls()
 let tape, replay, relate
+// The storyteller of the heat in progress (#65), or null alone, in a Time Challenge or in flight.
+let stories = null
 // The run being skied: solo, or a Quick Run heat when ?rivals=N asks for AI riders. race is
 // run.race.
 let run = null
@@ -816,7 +819,8 @@ async function loadScene(mode, course) {
   sound.play()
   releaseFlight()
   if (mode !== 'ski') circuitHeat = null
-  race = tape = run = null
+  run?.session?.close()
+  race = tape = run = stories = null
   show('watchReplay', false)
   show('hud', false)
   show('pause', false)
@@ -976,6 +980,26 @@ function offerRuns(arrival) {
 // module nor the packs reach the offline file.
 const relateWorlds = __RELATE__ ? relateWorld(() => import('./relate/pack.js')) : null
 
+// The heat event graph behind the stories (#65), with ?relate=1 only. Its chunk loads once the
+// heat is built; the run keeps it as run.session until the run is replaced or the menu opens.
+const relateHeats = __RELATE__ ? () => import('./relate/heat-session.js') : null
+async function openHeatSession(r, signal) {
+  const engine = await loadRelate()
+  if (!engine || signal.aborted || r !== run) return
+  const session = await (await relateHeats()).openHeatSession(engine, r.heat)
+  if (signal.aborted || r !== run) return session?.close()
+  r.session = session
+  if (session) stories?.attach(session.ask)
+}
+// The heat graph takes the frame's new events, then at most one story is told: none while the
+// player is not skiing, so no caption covers a range's scope.
+function tellStory() {
+  run.session?.flush(relate?.spent() ?? 0)
+  const story = stories.tick(race.phase !== 'ski')
+  if (!story) return
+  notify(caption(story, run.heat))
+  if (spoken(story, run.heat)) sound.speak(story.kind, race, stories.rnd)
+}
 // Runs the rest of the field after the player finishes, a few seconds of race time a frame,
 // until it is done or the run is replaced.
 function finishField(r) {
@@ -1011,7 +1035,8 @@ function drawPlace(r, range) {
   set('placeNum', now.place + ' / ' + now.of)
   set('gapAhead', now.ahead == null ? '' : '▲ ' + now.ahead.toFixed(1) + ' s')
   set('gapBehind', now.behind == null ? '' : '▼ ' + now.behind.toFixed(1) + ' s')
-  if (now.call) notify(now.call)
+  // In a heat the storyteller says when the player passes or is passed (#65).
+  if (now.call && !stories) notify(now.call)
 }
 
 // The scene load in progress, ski or flight. menu() and the next load abort it; loadScene,
@@ -1067,6 +1092,7 @@ async function startSki(course, signal) {
     : format === 'race'
       ? undefined
       : heatOptions(format, { par })
+  run?.session?.close()
   run = ready
     ? heatRun(
         startHeat(course, field, {
@@ -1089,6 +1115,11 @@ async function startSki(course, signal) {
     }
   race = run.race
   loadRelate().then((engine) => (relate = engine))
+  // Stories read places from the order riders reach each mark, so only formats ranked by finish
+  // order with riders on the road together tell them: a Race and a Pursuit.
+  stories = run.heat && (format === 'race' || format === 'pursuit') ? new Storyteller(run.heat) : null
+  if (relateHeats && stories)
+    openHeatSession(run, signal).catch((error) => console.warn('No heat graph', error))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
   // Best effort, beside the terrain load and not awaited: the world's open time and source go
   // to the performance monitor's Relate line unless this start is aborted first.
@@ -1163,7 +1194,8 @@ function menu() {
   releaseFlight()
   if (tour.active) tour.exit()
   paused = false
-  race = tape = run = null
+  run?.session?.close()
+  race = tape = run = stories = null
   show('watchReplay', false)
   resetInput()
   world?.dispose()
@@ -1931,6 +1963,7 @@ function tick(ts) {
       phases.lap('simulate')
       phases.ms.simulate -= phases.ms.minds - minds
     }
+    if (stories) tellStory()
     if ($('watchReplay').hidden && tape.duration > 0) show('watchReplay')
     if (phase !== race.phase) {
       if (phase !== 'count') resetInput()

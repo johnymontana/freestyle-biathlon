@@ -434,6 +434,21 @@ test('budgets: insert 1.5 ms, liveGaps 2 ms, every other read 1 ms', async (t) =
   await closeHeatGraph(graph)
 })
 
+test('budgets: each story read 1 or 2 ms on a finished eight-rider heat', async (t) => {
+  const db = live.handle
+  db.setStatementTimeout(0)
+  const ranges = simulated.course.ranges.map((d, range) => ({
+    range,
+    before: Math.floor(d / 50) * 50,
+    after: Math.floor(d / 50) * 50 + 50,
+  }))
+  for (const statement of Object.values(catalog.stories)) {
+    const params = { since: simulated.clock / 2, ranges }
+    const median = assertBudget(statement.name, () => rows(db, statement, params), statement.budgetMs)
+    t.diagnostic(`${statement.name} ${median.toFixed(3)} ms of ${statement.budgetMs}`)
+  }
+})
+
 test('opening resolves to null when Relate is off or has failed', async () => {
   assert.equal(await openHeatGraph(null, simulated), null)
   const broken = createEngine({ RelateDb: TrappingDb, isWasmTrap })
