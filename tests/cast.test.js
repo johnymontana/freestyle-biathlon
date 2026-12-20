@@ -50,6 +50,8 @@ test('the vault holds twelve riders and four crews that follow its ontology', ()
       assert.ok(body.includes('`' + meta[slot] + '`'), `${file} describes its ${slot} colour`)
     assert.ok(body.includes(`Role: ${meta.role}. Signature trick: ${meta.signature}.`), file)
     assert.ok(body.includes(meta.voice), file + ' quotes its voice direction')
+    const pack = meta.pack === 'none' ? 'no pack' : meta.pack + ' pack'
+    assert.ok(body.includes(`Silhouette: ${meta.build} build, ${meta.headwear_style}, ${pack}.`), file)
   }
 })
 
@@ -87,6 +89,13 @@ test('every rider has every field, and ids and names are unique', () => {
     assert.ok(signatures.has(p.signature), `${p.id} signature ${p.signature}`)
     for (const t of TRAITS) assert.ok(p[t] >= 0 && p[t] <= 1, `${p.id} ${t}`)
   }
+})
+
+// Build widens a rider by about 2 cm a side, too little to see at a distance or in a shadow, so
+// headwear and pack alone tell the twelve outlines apart (#165).
+test('every rider has its own headwear and pack', () => {
+  const outlines = cast.map((p) => p.silhouette.headwear + ' + ' + p.silhouette.pack)
+  assert.equal(new Set(outlines).size, cast.length, outlines.join(', '))
 })
 
 test('four crews of three, with the spread of roles #52 asks for', () => {
