@@ -84,7 +84,7 @@ import { dropFor } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
 import { flightGuidance, flightLesson } from './flight-guidance.js'
-import { Race, SUBSTEP, time } from './race.js'
+import { Race, SUBSTEP, time, wipeout } from './race.js'
 import { Sound, tracks } from './audio.js'
 import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
@@ -617,7 +617,7 @@ $('how').onclick = () => {
         ? (options.aim === 'tap' ? 'Tap a target.' : 'Drag to aim and lift to shoot.') +
           ' Hold Steady to settle your aim.'
         : 'Aim and click, or use arrows and Space. Hold Shift to steady your aim.') +
-        ' Hit five targets in 16 seconds with eight shots. Bullseyes earn 200 extra points.',
+        ' Hit five targets in 16 seconds with eight shots, or five against rivals. Bullseyes earn 200 extra points.',
     ],
   ]
   panel(
@@ -645,12 +645,19 @@ $('course').onclick = async () => {
   await ready
   atlas?.open()
 }
-function notify(msg, fx) {
-  if (fx) sound.fx(fx, race)
+// The last shove or knockdown notice (#147, rules 2): the wipeout a knockdown brings arrives in the
+// same tick and adds to it rather than replacing it.
+let knock = null
+function notify(msg, fx, kind) {
+  // A heat names a shove or knockdown by kind only; each has its own sound.
+  const cue = fx ?? (kind === 'shove' || kind === 'knockdown' ? kind : null)
+  if (cue) sound.fx(cue, race)
   if (!msg) return
+  if (kind === 'shove' || kind === 'knockdown') knock = { clock, msg }
+  else if (kind === 'fall' && knock?.clock === clock) msg = knock.msg + ' · ' + msg
   set('event', msg)
-  noticeUntil = clock + 1.1
-  $('event').classList.toggle('bad', fx === 'miss')
+  noticeUntil = clock + (kind === 'fall' ? 1.6 : 1.1)
+  $('event').classList.toggle('bad', fx === 'miss' || kind === 'fall' || kind === 'knockdown')
 }
 let air
 const tour = new Tour()
@@ -1785,6 +1792,12 @@ function drawHUD(dt) {
   $('fill').style.width = (100 * r.d) / r.course.length + '%'
   set('count', r.phase === 'count' ? String(Math.ceil(r.count)) : '')
   if (noticeUntil < clock) set('event', '')
+  // Down after a wipeout (#148, rules 2): once a reset is allowed, say how to get up early.
+  if (r.down && r.down.t >= wipeout.reset && noticeUntil < clock + 0.1) {
+    set('event', mobile() ? 'Down · tap Jump to get up' : 'Down · press Space to get up')
+    noticeUntil = clock + 0.1
+    $('event').classList.add('bad')
+  }
   if (range) {
     const dx =
       Number(keys.has('ArrowRight') || keys.has('KeyD')) - Number(keys.has('ArrowLeft') || keys.has('KeyA'))
@@ -1801,7 +1814,8 @@ function drawHUD(dt) {
       r.phase === 'range' ? r.clock.toFixed(1) + 's' : held ? 'Hold ' + held.toFixed(1) + 's' : '',
     )
     set('hits', r.targets.filter(Boolean).length + ' / 5 targets')
-    set('rounds', '▮ '.repeat(r.ammo) + '· '.repeat(8 - r.ammo))
+    // Rounds left and spent, out of the rules' magazine: eight alone, five in a heat (ADR 0036).
+    set('rounds', '▮ '.repeat(r.ammo) + '· '.repeat(r.ruleset.ammo - r.ammo))
     document.querySelector('.steady b').style.width = clamp(r.focus * 20, 0, 100) + '%'
     set(
       'fireHint',
