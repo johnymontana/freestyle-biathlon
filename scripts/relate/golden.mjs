@@ -1,7 +1,9 @@
 // Golden heats: one seeded heat per course and rules version, summarised so a change to the race
 // rules shows up as a diff. Version 1 is frozen; version 2 grows while Race 1 lands (ADR 0036).
 // The summaries live one file per course in tests/fixtures/golden-heats/<course id>.json, and
-// for a later version in tests/fixtures/golden-heats-v<rules>/.
+// for a later version in tests/fixtures/golden-heats-v<rules>/. Rider policy v2 (#152) races
+// eight riders from the cast under rules 2 and keeps its own set, in golden-heats-v2-policy-v2/; the
+// other sets race the fixed baseline field.
 //   node scripts/relate/golden.mjs           prints how the heats differ from the saved fixtures
 //   node scripts/relate/golden.mjs --write   saves the fixtures
 import { execFileSync } from 'node:child_process'
@@ -11,10 +13,13 @@ import { fileURLToPath } from 'node:url'
 import { lines, makeCourse } from '../../src/geo.js'
 import { formatOf } from '../../src/formats.js'
 import { RULES } from '../../src/race.js'
+import { v2 } from '../../src/rivals/policy.js'
+import { castEntries, heatRules } from '../../src/rivals/field.js'
 import {
   baselineField,
   entriesFromPersonas,
   grid,
+  linesFor,
   riderRecord,
   riderStats,
   runHeat,
@@ -23,9 +28,19 @@ import {
 
 const root = join(fileURLToPath(new URL('../..', import.meta.url)), 'tests', 'fixtures')
 // Version 1 keeps the original folder, so its fixtures never move.
-export const fixturesFor = (rules) => join(root, rules === '1' ? 'golden-heats' : `golden-heats-v${rules}`)
+export const fixturesFor = (rules, policy = 'baseline') =>
+  join(
+    root,
+    (rules === '1' ? 'golden-heats' : `golden-heats-v${rules}`) +
+      (policy === 'baseline' ? '' : '-policy-' + policy),
+  )
 export const fixtures = fixturesFor('1')
 export const goldenRules = RULES
+// Every saved set: each rules version on the baseline field, and policy v2 under rules 2.
+export const goldenSets = [
+  ...RULES.map((rules) => ({ rules, policy: 'baseline' })),
+  { rules: '2', policy: 'v2' },
+]
 export const regenerate = 'node scripts/relate/golden.mjs --write'
 export const fields = [...riderStats, 'time']
 
@@ -34,12 +49,17 @@ const seed = 2026
 // A course's heat in one event format (#193): its start, win rule and miss rule. Race is the
 // format every golden heat has always raced, with the ruleset's own miss rule. Time Challenge
 // races the field's first rider alone.
-function summarise(course, rules, id = 'race') {
+function summarise(course, rules, id = 'race', policy = 'baseline') {
   const f = formatOf(id)
-  const field = f.solo ? baselineField.slice(0, 1) : baselineField
-  const make = () => entriesFromPersonas(field)
-  const start = startFor(f.start, course, make, { seed, rules })
-  const options = id === 'race' ? {} : { format: f.heat, penalties: f.misses }
+  const baked = policy === 'v2' && linesFor(course)
+  if (policy === 'v2' && !baked) throw new Error(`${course.id} has no baked lines for policy v2`)
+  // Policy v2 races the cast as a Quick Run heat does, with its miss holds.
+  const make = baked
+    ? () => castEntries(course, 8, seed, { drive: (p) => v2(p, baked) })
+    : () => entriesFromPersonas(f.solo ? baselineField.slice(0, 1) : baselineField)
+  const cast = baked ? heatRules : {}
+  const start = startFor(f.start, course, make, { seed, rules, ...cast })
+  const options = { ...cast, ...(id !== 'race' && { format: f.heat, penalties: f.misses }) }
   const { heat } = runHeat(course, make(), { seed, rules, start, ...options })
   // Events are counted by sound cue, as the fixture always has been; heat events such as
   // overtakes have no cue and count under their kind.
@@ -59,22 +79,26 @@ function summarise(course, rules, id = 'race') {
 }
 
 // The event formats with a golden heat of their own on Logan Pass, keyed logan-pass-<format>.
-// Every course's own heat is a Race. Rules 1 stays as it was.
+// Every course's own heat is a Race. Rules 1 stays as it was, and policy v2 keeps only the
+// pursuit.
 export const formatHeats = ['pursuit', 'showoff', 'sprint', 'time']
+export const formatHeatsFor = (rules, policy = 'baseline') =>
+  rules === '1' ? [] : policy === 'baseline' ? formatHeats : ['pursuit']
 
 // The summaries keyed by course id, as plain JSON data. Rules 2 adds one Logan Pass heat in each
 // other event format: the pursuit (#144) and the formats of #193.
-export function goldenHeats(rules = '1') {
-  const heats = Object.fromEntries(lines.map((l) => [l.id, summarise(makeCourse(grid, l.id), rules)]))
-  if (rules !== '1')
-    for (const id of formatHeats)
-      heats[`logan-pass-${id}`] = summarise(makeCourse(grid, 'logan-pass'), rules, id)
+export function goldenHeats(rules = '1', policy = 'baseline') {
+  const heats = Object.fromEntries(
+    lines.map((l) => [l.id, summarise(makeCourse(grid, l.id), rules, 'race', policy)]),
+  )
+  for (const id of formatHeatsFor(rules, policy))
+    heats[`logan-pass-${id}`] = summarise(makeCourse(grid, 'logan-pass'), rules, id, policy)
   return JSON.parse(JSON.stringify(heats))
 }
 
 // The saved summaries keyed by course id.
-export function savedHeats(rules = '1') {
-  const dir = fixturesFor(rules)
+export function savedHeats(rules = '1', policy = 'baseline') {
+  const dir = fixturesFor(rules, policy)
   return Object.fromEntries(
     readdirSync(dir)
       .filter((f) => f.endsWith('.json'))
@@ -116,9 +140,10 @@ export function differences(saved, now) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let changed = 0
-  for (const rules of goldenRules) {
-    const heats = goldenHeats(rules)
-    const dir = fixturesFor(rules)
+  for (const { rules, policy } of goldenSets) {
+    const heats = goldenHeats(rules, policy)
+    const dir = fixturesFor(rules, policy)
+    const name = `rules ${rules}` + (policy === 'baseline' ? '' : `, policy ${policy}`)
     if (process.argv.includes('--write')) {
       rmSync(dir, { recursive: true, force: true })
       mkdirSync(dir, { recursive: true })
@@ -131,8 +156,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(`wrote ${files.length} files to ${dir}`)
       continue
     }
-    const diffs = differences(savedHeats(rules), heats)
-    for (const [id, diff] of diffs) console.log(`rules ${rules} ${id}: ${diff}`)
+    const diffs = differences(savedHeats(rules, policy), heats)
+    for (const [id, diff] of diffs) console.log(`${name} ${id}: ${diff}`)
     changed += diffs.length
   }
   if (!process.argv.includes('--write'))

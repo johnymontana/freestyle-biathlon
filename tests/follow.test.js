@@ -195,3 +195,43 @@ test("inside a range's run-in the follower aims at the rider's range lane, as Ra
   for (let i = 0; i < 60; i++) held = centred(near(0), 1 / 90)
   assert.ok(Math.abs(held) < 1e-9, String(held))
 })
+
+test('a tactic aim from toward is still pulled through a gate the rider has noticed (#152)', () => {
+  for (const id of ['logan-pass', 'rising-wolf']) {
+    const course = courses.get(id)
+    const line = baked(id).fast
+    // An aim far to one side, as an undercut or slingshot might ask, and the same aim with gates.
+    const wide = { toward: () => 8 }
+    const off = ride(course, line, wide).race.gates
+    const on = ride(course, line, { ...wide, gates: true }).race.gates
+    assert.ok(on > off, `${id}: ${on} gates with gate aiming, ${off} without`)
+    // With toward the rider rides at its aim, not the line, on the main piste.
+    const lateral = []
+    const steer = follower(line, wide)
+    const heat = new Heat(
+      course,
+      [
+        {
+          id: 'f',
+          name: 'F',
+          drive: (r) => {
+            shootNextTarget(r.race)
+            r.input.steer = steer(r.race, dt)
+            if (
+              r.race.phase === 'ski' &&
+              !r.race.line &&
+              !r.race.air &&
+              r.race.d > 60 &&
+              r.race.stop - r.race.d > 50
+            )
+              lateral.push(r.race.lateral)
+          },
+        },
+      ],
+      { seed: 1 },
+    )
+    for (let k = 0; k < 60 / dt && !heat.done; k++) heat.update(dt, new Set(), 0)
+    const mean = lateral.reduce((a, b) => a + b, 0) / lateral.length
+    assert.ok(mean > 5, `${id} rides near its aim: ${mean.toFixed(2)}`)
+  }
+})

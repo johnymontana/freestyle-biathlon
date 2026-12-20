@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   differences,
-  formatHeats,
+  formatHeatsFor,
   goldenHeats,
-  goldenRules,
+  goldenSets,
   regenerate,
   savedHeats,
 } from '../scripts/relate/golden.mjs'
@@ -12,19 +12,23 @@ import { entriesFromPersonas, LIMIT, runHeat } from '../scripts/relate/heat-runn
 import { lines, makeCourse } from '../src/geo.js'
 import { grid } from './grid.js'
 
-// Rules 2 adds a Logan Pass heat in each other event format: the pursuit (#144) and #193's.
-const expected = (rules) =>
-  [...lines.map((l) => l.id), ...(rules === '1' ? [] : formatHeats.map((f) => `logan-pass-${f}`))].sort()
+// Rules 2 adds a Logan Pass heat in each other event format: the pursuit (#144) and #193's. Policy
+// v2 keeps only the pursuit.
+const expected = (rules, policy) =>
+  [...lines.map((l) => l.id), ...formatHeatsFor(rules, policy).map((f) => `logan-pass-${f}`)].sort()
 
-for (const rules of goldenRules)
-  test(`golden heats under rules ${rules} match the saved summary for every course`, () => {
-    const saved = savedHeats(rules)
-    assert.deepEqual(Object.keys(saved).sort(), expected(rules), `courses changed; ${regenerate}`)
-    for (const [id, diff] of differences(saved, goldenHeats(rules)))
+// Rules 1 and 2 on the baseline field, and policy v2 under rules 2 (#152).
+for (const { rules, policy } of goldenSets) {
+  const name = `rules ${rules}` + (policy === 'baseline' ? '' : `, policy ${policy}`)
+  test(`golden heats under ${name} match the saved summary for every course`, () => {
+    const saved = savedHeats(rules, policy)
+    assert.deepEqual(Object.keys(saved).sort(), expected(rules, policy), `courses changed; ${regenerate}`)
+    for (const [id, diff] of differences(saved, goldenHeats(rules, policy)))
       assert.fail(
-        `golden heat ${id} under rules ${rules} differs at ${diff}. If intended, regenerate with: ${regenerate}`,
+        `golden heat ${id} under ${name} differs at ${diff}. If intended, regenerate with: ${regenerate}`,
       )
   })
+}
 
 test('rules 1 golden heats have no falls', () => {
   for (const [id, heat] of Object.entries(savedHeats('1'))) assert.equal(heat.events.fall, undefined, id)

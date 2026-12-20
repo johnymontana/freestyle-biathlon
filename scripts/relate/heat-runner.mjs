@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { unpack } from '../../src/terrain.js'
 import { Heat, parTimes, pursuitDelays } from '../../src/heat.js'
-import { baseline, rival } from '../../src/rivals/policy.js'
+import { baseline, rival, v2 } from '../../src/rivals/policy.js'
 import { castEntries, heatRules } from '../../src/rivals/field.js'
-import { TRAITS } from '../../src/rivals/personas.js'
+import { TRAITS, cast as castList } from '../../src/rivals/personas.js'
+import { difficultyCast, directed, director } from '../../src/rivals/director.js'
 import { LINES_FORMAT } from '../../src/relate/lines.js'
 import { randomFrom } from '../../src/botany.js'
 import { formatOf } from '../../src/formats.js'
@@ -105,8 +106,10 @@ export function linesFor(course) {
 export const parFor = (course) => linesFor(course)?.par ?? null
 
 // The fields a heats file can race: seeded baseline riders, or riders from the cast on the
-// tuned rival policy and the baked lines, as a Quick Run heat races them (#52, #53).
-export const POLICIES = ['baseline', 'rival']
+// tuned rival policy or policy v2 (#152) and the baked lines, as a Quick Run heat races them
+// (#52, #53).
+const CAST_POLICIES = { rival, v2 }
+export const POLICIES = ['baseline', ...Object.keys(CAST_POLICIES)]
 
 // A heat's start from a type name. A pursuit takes its delays from the baked par times
 // (pursuit: 'par') or from the previous mass-start heat of the same field (pursuit: 'heat').
@@ -140,8 +143,10 @@ export function fieldFor(run, seed, riders) {
 
 // Runs one heat of the seeded field and returns it as a heats-file record with its race-quality
 // measures. level puts a scripted player (scripts/relate/players.mjs) in place of rider r1.
-// format: an event format of #193 (src/formats.js), which sets the start, the win rule and the
-// miss rule in place of start; a Time Challenge races one rider. Without it the heat is a Race.
+// difficulty (policy v2 only, #153) races that difficulty's riders from the cast under the heat
+// director. format: an event format of #193 (src/formats.js), which sets the start, the win rule
+// and the miss rule in place of start; a Time Challenge races one rider. Without it the heat is a
+// Race.
 export function simulate(
   course,
   {
@@ -152,16 +157,19 @@ export function simulate(
     start = 'mass',
     pursuit = 'heat',
     policy = 'baseline',
+    difficulty = null,
     format = null,
   },
 ) {
   if (!POLICIES.includes(policy)) throw new Error(`unknown policy ${policy}; expected one of ${POLICIES}`)
-  const baked = policy === 'rival' && linesFor(course)
-  if (policy === 'rival' && !baked) throw new Error(`${course.id} has no baked lines for the rival policy`)
-  // The rival field races as a Quick Run heat does, with its lanes and miss holds.
+  if (difficulty && policy !== 'v2') throw new Error('a difficulty needs policy v2')
+  const cast = CAST_POLICIES[policy]
+  const baked = cast && linesFor(course)
+  if (cast && !baked) throw new Error(`${course.id} has no baked lines for the ${policy} policy`)
+  // A cast field races as a Quick Run heat does, with its lanes and miss holds.
   const event = format && formatOf(format)
   const options = {
-    ...(policy === 'rival' ? heatRules : {}),
+    ...(cast ? heatRules : {}),
     ...(event && { format: event.heat, penalties: event.misses }),
   }
   if (event) {
@@ -169,10 +177,10 @@ export function simulate(
     if (event.solo) riders = 1
   }
   const make = () => {
-    const entries =
-      policy === 'rival'
-        ? castEntries(course, riders, seed, { drive: (p) => rival(p, baked) })
-        : fieldFor(course.run, seed, riders)
+    const field = difficulty ? { cast: difficultyCast(difficulty, castList) } : {}
+    const entries = cast
+      ? castEntries(course, riders, seed, { ...field, drive: (p) => cast(p, baked) })
+      : fieldFor(course.run, seed, riders)
     if (level)
       Object.assign(entries[0], {
         id: 'you',
@@ -182,7 +190,7 @@ export function simulate(
         lane: undefined,
         drive: player(level),
       })
-    return entries
+    return difficulty ? directed(entries, director({ player: 'you' })) : entries
   }
   const entries = make()
   const watch = qualityObserver()
@@ -206,6 +214,7 @@ export function simulate(
     ...(format && { format }),
     // Baseline records keep their old shape, so golden heats and existing files are unchanged.
     ...(policy !== 'baseline' && { policy }),
+    ...(difficulty && { difficulty }),
     quality: Object.fromEntries(Object.entries(quality).filter(([k]) => k !== 'riders')),
     riders: heat.riders.map(({ id, name, persona, race: r, finishedAt, towSeconds }) => ({
       id,
