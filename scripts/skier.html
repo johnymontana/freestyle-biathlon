@@ -158,6 +158,30 @@
       'Range · unsling and aim': (f) => ({ phase: 'range', clock: 16 - 1.2 * f, cooldown: 0 }),
       'Range · shoot': (f) => ({ phase: 'range', clock: 12, cooldown: 0.23 * (1 - f) }),
       'Range · re-sling': (f) => ({ phase: 'leaving', clock: 0.9 * (1 - f) }),
+      // The graded range (#321): get down or turn side on, the bolt and a spare, and get up.
+      ...Object.fromEntries(
+        ['prone', 'standing'].flatMap((stage) => {
+          const name = stage === 'prone' ? 'Prone' : 'Standing'
+          const exit = stage === 'prone' ? 2.05 : 1.65
+          const at = (state, over = {}) => ({
+            ...state,
+            rangePose: { stage, start: 26, exit, stay: exit, bolt: 0.8, breath: 0, load: 0, ...over },
+          })
+          return [
+            [name + ' · get into position', (f) => at({ phase: 'range', clock: 26 - 1.6 * f, cooldown: 0 })],
+            [
+              name + ' · breathe',
+              (f) => at({ phase: 'range', clock: 20, cooldown: 0 }, { breath: 2 * f - 1 }),
+            ],
+            [name + ' · shot and bolt', (f) => at({ phase: 'range', clock: 20, cooldown: 0.8 * (1 - f) })],
+            [
+              name + ' · load a spare',
+              (f) => at({ phase: 'range', clock: 20, cooldown: 0 }, { load: 1 - f }),
+            ],
+            [name + ' · get up', (f) => at({ phase: 'leaving', clock: exit * (1 - f) })],
+          ]
+        }),
+      ),
       Celebrate: (f) => ({ phase: 'done', after: 2 * f, mood: 1 }),
       Slump: (f) => ({ phase: 'done', after: 2 * f, mood: -1 }),
     }

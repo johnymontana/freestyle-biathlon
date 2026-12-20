@@ -156,3 +156,27 @@ export function snowpack(course) {
   }
   return { trees, bins, sample, depth }
 }
+
+// The groomed strip's height above the course line at x across and d along, joined into the
+// terrain outside its margins: the world's snow before the snowpack's relief (#318 shares it).
+export function snowHeight(course, p, x, d) {
+  const branch = course.glades.find((g) => d >= g.enter && d < g.exit)
+  const a = Math.abs(x)
+  let surface = 0,
+    edge = a - 10
+  if (branch) {
+    const center = branch.offset(d),
+      gap = Math.abs(x - center)
+    const f = clamp((Math.sign(center) * x - 10) / Math.max(1, Math.abs(center) - 17.8), 0, 1)
+    surface = branch.height(d) * f * f * (3 - 2 * f)
+    edge = Math.min(edge, gap - 7.8)
+  }
+  if (edge <= 0) return surface
+  // Join the groomed strip continuously into the DEM outside its margins.
+  const natural = elevation(course.grid, p.x - p.dz * x, p.z + p.dx * x) - p.y
+  const weight = clamp(edge / Math.max(21, 65 - a + edge), 0, 1)
+  const bank =
+    Math.min(edge * 0.16, 1) *
+    (0.56 + 0.3 * Math.cos(d * 0.15 + x * 0.73) + 0.08 * Math.sin(d * 0.84 - x * 0.1))
+  return mix(surface + bank, natural, weight * weight * (3 - 2 * weight))
+}

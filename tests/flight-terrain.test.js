@@ -7,11 +7,12 @@ import { flightRegions } from '../src/flight-regions.js'
 import { RING_RADIUS, dropFor, pickupFor, siteById } from '../src/flight-sites.js'
 import { flightTerrain } from '../src/flight-terrain.js'
 import { plantLibrary } from '../src/flora.js'
-import { places } from '../src/geo.js'
+import { sceneNames } from '../src/carto/scene-names.js'
+import { park } from './park.js'
 import { profiles } from '../src/graphics.js'
 import { terrainMaterial } from '../src/mountains.js'
 import { regions } from '../src/surface-regions.js'
-import { W, H } from '../src/terrain.js'
+import { W, H, project } from '../src/terrain.js'
 import { grid } from './grid.js'
 import { library } from './nature.js'
 
@@ -249,12 +250,16 @@ test('one scene owns prepared rings, tree batches, water, skyline and site sight
   }
   landscape.update(ground.approach(drop), profiles[0], 'hidden-lake')
   assert.ok(scene.getObjectByName(drop.id).children[2].visible)
+  // Places as the 3D views name them, from the gazetteer (#294).
+  const places = sceneNames(park.gazetteer)
   const lake = places.find((p) => p.name === 'Hidden Lake')
   const water = landscape.anchor(lake)
   assert.deepEqual([water.x, water.z], lake.xy)
   near(water.y, landscape.height(...lake.xy))
   assert.equal(ground.land(water.x, water.z), 3)
-  const peak = places.find((p) => p.name === 'Clements Mountain')
+  // A summit just behind the ridge from the approach: the point the 3D views
+  // used before the gazetteer, so the sight line test keeps its geometry.
+  const peak = { name: 'Clements Mountain', type: 'peak', xy: project(-113.741, 48.6925) }
   const summit = landscape.anchor(peak)
   near(summit.y, landscape.height(summit.x, summit.z))
   assert.equal(landscape.visible(ground.approach(drop), summit), false)

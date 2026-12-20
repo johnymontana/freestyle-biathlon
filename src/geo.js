@@ -4,22 +4,6 @@ import { snowpack } from './snowpack.js'
 import { glades } from './freestyle.js'
 import { clamp, mix, project, elevation, cover } from './terrain.js'
 export { W, H, coords, clamp, mix, project, degrees, elevation } from './terrain.js'
-export const places = [
-  ['Clements Mountain', -113.741, 48.6925],
-  ['Reynolds Mountain', -113.72353, 48.67163],
-  ['Bearhat Mountain', -113.7638, 48.6671],
-  ['Mount Oberlin', -113.73647, 48.70433],
-  ['Mount Cannon', -113.77487, 48.69242],
-  ['Piegan Mountain', -113.6894, 48.71028],
-  ['Pollock Mountain', -113.703, 48.71655],
-  ['Heavy Runner Mountain', -113.69513, 48.67671],
-  ['Logan Pass', -113.71849, 48.6954, 'pass'],
-  ['Hidden Lake Overlook', -113.74156, 48.68728, 'point'],
-  ['Siyeh Bend', -113.66739, 48.70149, 'point'],
-  ['Hidden Lake', -113.7476, 48.6795, 'water'],
-  ['Avalanche Lake', -113.7875, 48.655, 'water'],
-].map(([name, lon, lat, type = 'peak']) => ({ name, type, xy: project(lon, lat) }))
-
 export const originalLines = [
   {
     id: 'logan-pass',

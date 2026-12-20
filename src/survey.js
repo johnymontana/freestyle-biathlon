@@ -1,22 +1,84 @@
 import * as T from 'three'
 import { landscape } from './mountains.js'
+import { lakeAxis } from './carto/names.js'
+import { heightLabel } from './carto/scene-names.js'
+import { scene as style, typeClasses } from './carto/style.js'
 import { symbol } from './carto/symbols.js'
+import { font } from './carto/text.js'
+import { summit } from './summits.js'
 import { clamp } from './terrain.js'
 import { pixelRatio } from './graphics.js'
+import {
+  TILT,
+  hidden,
+  northBearing,
+  northOnScreen,
+  openingBearing,
+  orbitCentre,
+  orbitEye,
+  orbitRadius,
+  scaleBarEnds,
+  SCALE,
+} from './scout.js'
+
+// Map types for the place types the 3D views name (src/carto/scene-names.js).
+const TYPE = {
+  peak: 'peak',
+  water: 'water',
+  pass: 'pass',
+  glacier: 'glacier',
+  creek: 'water',
+  point: 'facility',
+}
+const SYMBOL = { peak: 'peak', pass: 'pass', point: 'place' }
+// Ground names go after the game plates, lakes first, then peaks, passes,
+// glaciers, viewpoints and creeks.
+const ORDER = ['water', 'peak', 'pass', 'glacier', 'point', 'creek']
+
+// The map drape (#294): the course map's contours and slope classes, a canvas
+// laid over every terrain tile by its ground position.
+const drapeVertex = `
+uniform vec2 origin;
+uniform float size;
+varying vec2 vUv;
+void main() {
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vUv = (world.xz - origin) / size;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}`
+const drapeFragment = `
+uniform sampler2D map;
+uniform float opacity;
+varying vec2 vUv;
+void main() {
+  if (vUv.x < 0.0 || vUv.y < 0.0 || vUv.x > 1.0 || vUv.y > 1.0) discard;
+  vec4 c = texture2D(map, vUv);
+  gl_FragColor = vec4(c.rgb, c.a * opacity);
+}`
+
+const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
 
 // An on-demand orbit view. The underlying landscape is shown before the ski
-// corridor is cut. A projected overlay keeps route details visible over ridges.
+// corridor is cut. A projected overlay keeps route details visible over ridges:
+// the game features on plates, the ground's names in the maps' lettering, a
+// compass and a 500 m scale bar (#294).
 export class Survey {
   constructor() {
     this.canvas = document.getElementById('markers')
     this.context = this.canvas.getContext('2d')
     this.renderer = new T.WebGLRenderer({ canvas: document.getElementById('landscape'), antialias: true })
     this.camera = new T.PerspectiveCamera(46, 1, 2, 35000)
+    this.north = document.getElementById('scoutNorth')
+    this.drapeButton = document.getElementById('scoutDrape')
+    this.draping = false
+    this.north.onclick = () => this.turnTo(northBearing(this.bearing))
+    this.drapeButton.onclick = () => this.setDrape(!this.draping)
     const fingers = new Map(),
       c = this.canvas
     c.onpointerdown = (e) => {
       c.setPointerCapture(e.pointerId)
       fingers.set(e.pointerId, new T.Vector2(e.clientX, e.clientY))
+      cancelAnimationFrame(this.turning)
     }
     c.onpointermove = (e) => {
       const prev = fingers.get(e.pointerId)
@@ -44,6 +106,10 @@ export class Survey {
     }
   }
   clear() {
+    if (this.turning) cancelAnimationFrame(this.turning)
+    this.drapeSource?.dispose?.()
+    this.drapeTexture?.dispose()
+    this.drapeSource = this.drapeTexture = this.drapeMeshes = null
     const materials = new Set()
     this.scene?.traverse((obj) => {
       obj.geometry?.dispose()
@@ -53,12 +119,13 @@ export class Survey {
     this.sky = this.height = this.scene = null
     this.renderer.renderLists.dispose()
   }
-  open(line, places, distance, assets) {
+  // drape(update) returns { canvas, x0, z0, size, dispose } and calls update()
+  // when the canvas changes; it may be null.
+  open(line, places, distance, assets, drape = null) {
     this.clear()
     this.line = line
     this.distance = distance
     this.cursor = null
-    this.places = places
     this.scene = new T.Scene()
     this.profile = assets.profile
     const { sky, height } = landscape(this.scene, line, assets, true)
@@ -66,13 +133,98 @@ export class Survey {
     this.height = height
     assets.releaseLayers()
     this.sky.material.uniforms.cloudSteps.value = this.profile.clouds
-    const a = line.at(0),
-      b = line.at(line.length)
-    this.center = new T.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2)
-    this.bearing = Math.atan2(a.x - b.x, a.z - b.z) + (line.id === 'hidden-lake' ? -1.35 : 1.22)
-    this.tilt = 0.58
+    this.center = new T.Vector3().copy(orbitCentre(line))
+    this.bearing = openingBearing(line)
+    this.tilt = TILT
     this.scale = 1
+    this.bar = scaleBarEnds(line, this.bearing)
+    this.names = this.placeNames(places)
+    this.makeDrape = drape
+    if (this.draping) this.buildDrape()
+    this.drapeButton.setAttribute('aria-pressed', this.draping)
     this.draw()
+  }
+  // The places within reach, each with its ground point, in drawing order.
+  placeNames(places) {
+    const { center, line, height } = this
+    const tiles = this.scene.children.filter((m) => m.userData.dem)
+    const out = []
+    for (const p of places) {
+      if (!ORDER.includes(p.type)) continue
+      const [x, z] = p.xy
+      const far = Math.hypot(x - center.x, z - center.z)
+      if (far > style.reach) continue
+      let point = null,
+        axis = null
+      if (p.type === 'peak') point = summit(tiles, x, z)
+      if (p.type === 'water') {
+        axis = lakeAxis(line.grid, { x, z })
+        if (axis) point = new T.Vector3(axis.x, height(axis.x, axis.z), axis.z)
+      }
+      point ??= new T.Vector3(x, height(x, z), z)
+      out.push({ ...p, point, axis, far })
+    }
+    const order = (p) => ORDER.indexOf(p.type)
+    return out.sort((a, b) => order(a) - order(b) || a.rank - b.rank || a.far - b.far)
+  }
+  setDrape(on) {
+    this.draping = on
+    this.drapeButton.setAttribute('aria-pressed', on)
+    if (on && !this.drapeMeshes) this.buildDrape()
+    for (const m of this.drapeMeshes ?? []) m.visible = on
+    this.draw()
+  }
+  buildDrape() {
+    if (!this.scene || !this.makeDrape) return
+    const d = this.makeDrape(() => {
+      if (!this.drapeTexture) return
+      this.drapeTexture.needsUpdate = true
+      this.draw()
+    })
+    this.drapeSource = d
+    const texture = (this.drapeTexture = new T.CanvasTexture(d.canvas))
+    // The canvas's top row is the drape's north edge, at v = 0.
+    texture.flipY = false
+    texture.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
+    const material = new T.ShaderMaterial({
+      uniforms: {
+        map: { value: texture },
+        origin: { value: new T.Vector2(d.x0, d.z0) },
+        size: { value: d.size },
+        opacity: { value: style.drape.opacity },
+      },
+      vertexShader: drapeVertex,
+      fragmentShader: drapeFragment,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -8,
+    })
+    this.drapeMeshes = []
+    for (const m of this.scene.children.filter((m) => m.userData.dem)) {
+      m.updateMatrixWorld()
+      const o = new T.Mesh(m.geometry, material)
+      o.matrixAutoUpdate = false
+      o.matrix.copy(m.matrixWorld)
+      o.renderOrder = 1
+      o.visible = this.draping
+      this.drapeMeshes.push(o)
+      this.scene.add(o)
+    }
+  }
+  // Turn the view to a bearing over a third of a second.
+  turnTo(target) {
+    cancelAnimationFrame(this.turning)
+    const from = this.bearing,
+      start = performance.now()
+    const step = (now) => {
+      const f = Math.min(1, (now - start) / 350)
+      this.bearing = from + (target - from) * f * (2 - f)
+      this.draw()
+      if (f < 1) this.turning = requestAnimationFrame(step)
+    }
+    this.turning = requestAnimationFrame(step)
   }
   draw() {
     if (!this.scene) return
@@ -90,14 +242,14 @@ export class Survey {
     c.clearRect(0, 0, w, h)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
-    const radius = Math.max(1.34, 1.68 / camera.aspect) * line.length * this.scale
-    const d = radius * Math.cos(this.tilt)
-    camera.position.set(
-      center.x + Math.sin(this.bearing) * d,
-      center.y + radius * Math.sin(this.tilt),
-      center.z + Math.cos(this.bearing) * d,
+    const eye = orbitEye(
+      center,
+      this.bearing,
+      this.tilt,
+      orbitRadius(line, camera.aspect, this.scale),
+      this.height,
     )
-    camera.position.y = Math.max(camera.position.y, this.height(camera.position.x, camera.position.z) + 265)
+    camera.position.set(eye.x, eye.y, eye.z)
     camera.lookAt(center)
     this.sky.position.copy(camera.position)
     renderer.render(this.scene, camera)
@@ -105,51 +257,46 @@ export class Survey {
       const v = new T.Vector3(x, y, z).project(camera)
       return [((1 + v.x) * w) / 2, ((1 - v.y) * h) / 2, v.z]
     }
+    const ground = (x, z, lift = 8) => project(x, this.height(x, z) + lift, z)
+    // The compass points to grid north at any orbit angle.
+    const north = northOnScreen(project, center)
+    this.north.style.setProperty('--north', north.toFixed(4) + 'rad')
     const track = (s, branch) => {
       const p = line.at(s),
         offset = branch?.offset(s) ?? 0
-      const x = p.x - p.dz * offset,
-        z = p.z + p.dx * offset
-      return project(x, this.height(x, z) + 8, z)
+      return ground(p.x - p.dz * offset, p.z + p.dx * offset)
     }
     function stroke(start, end, branch) {
       c.beginPath()
       for (let i = start; i < end; i += 7) c.lineTo(...track(i, branch).slice(0, 2))
       c.lineTo(...track(end, branch).slice(0, 2))
       c.lineWidth = branch ? 4 : 7
-      c.strokeStyle = '#001b35cd'
+      c.strokeStyle = style.casing
       c.stroke()
       c.lineWidth = branch ? 2 : 4
-      c.strokeStyle = branch ? '#35ecff' : '#e1ff28'
+      c.strokeStyle = branch ? style.glade : style.line
       c.stroke()
     }
     for (const g of line.glades) stroke(g.enter, g.exit, g)
     stroke(0, line.length)
     const occupied = []
-    // id names a map symbol (src/carto/symbols.js) to draw at the point instead of a dot (#286).
-    function mark(point, text, color, small = false, id = null) {
-      const [x, y, depth] = point
-      if (depth > 1 || depth < 0 || x < 0 || y < 0 || x > w || y > h) return
-      if (
-        small &&
-        (y < 85 ||
-          x < 64 ||
-          x > w - 68 ||
-          y > h - 58 ||
-          occupied.some(([a, b]) => Math.abs(x - a) < 102 && Math.abs(y - b) < 34))
-      )
-        return
-      c.fillStyle = '#031830dc'
+    const inView = ([x, y, depth]) => depth <= 1 && depth >= 0 && x >= 0 && y >= 0 && x <= w && y <= h
+    // Game features on dark plates. id names a map symbol (src/carto/symbols.js)
+    // to draw at the point instead of a dot (#286).
+    function plate(point, text, color, id = null) {
+      if (!inView(point)) return
+      const [x, y] = point
+      c.fillStyle = style.plate
       if (id) symbol(c, id, x, y)
       else {
         c.strokeStyle = color
         c.lineWidth = 2.5
         c.beginPath()
-        c.arc(x, y, small ? 3 : 5, 0, Math.PI * 2)
+        c.arc(x, y, 5, 0, Math.PI * 2)
         c.fill()
         c.stroke()
       }
-      c.font = small ? '700 12px Barlow' : '700 14px Barlow Condensed'
+      c.font = '700 14px Barlow Condensed'
       const width = c.measureText(text).width + 14
       const left = clamp(x - width / 2, 5, w - width - 5)
       const ty = y + (y < 81 ? 11 : -34)
@@ -157,35 +304,209 @@ export class Survey {
       c.roundRect(left, ty, width, 23, 5)
       c.fill()
       c.textAlign = 'center'
+      c.textBaseline = 'alphabetic'
       c.fillStyle = color
       c.fillText(text, left + width / 2, ty + 16)
-      occupied.push([x, y])
+      occupied.push([left, ty, left + width, ty + 23], [x - 7, y - 7, x + 7, y + 7])
     }
-    mark(track(0), 'START  ' + line.start + ' M', '#e1ff28', false, 'start')
-    mark(track(line.length), 'FINISH  ' + line.finish + ' M', '#e1ff28', false, 'finish')
-    line.ranges.forEach((s, i) => mark(track(s), 'R' + (i + 1), '#ffab64', false, 'range'))
+    plate(track(0), 'START  ' + line.start + ' M', style.line, 'start')
+    plate(track(line.length), 'FINISH  ' + line.finish + ' M', style.line, 'finish')
+    line.ranges.forEach((s, i) => plate(track(s), 'R' + (i + 1), style.range, 'range'))
     const focus = this.cursor ?? this.distance
-    if (focus != null) mark(track(focus), Math.round(line.at(focus).alt) + ' M', '#60edff')
-    for (const p of this.places) {
-      if (!['peak', 'water'].includes(p.type)) continue
-      const [x, z] = p.xy,
-        alt = this.height(x, z)
-      if (Math.hypot(x - center.x, z - center.z) > 10000) continue
-      const v = project(x, alt + 16, z)
-      if (v[2] > 1 || v[2] < 0) continue
-      // Cull place labels hidden by a nearer ridge.
-      let hidden = false
-      for (let i = 0.025; i < 0.98; i += 0.025) {
-        if (
-          this.height(x + (camera.position.x - x) * i, z + (camera.position.z - z) * i) >
-          alt + 18 + (camera.position.y - alt) * i
-        ) {
-          hidden = true
-          break
-        }
-      }
-      if (!hidden)
-        mark(v, p.name, p.type === 'water' ? '#94f0ff' : '#fff', true, p.type === 'peak' ? 'peak' : null)
+    if (focus != null) plate(track(focus), Math.round(line.at(focus).alt) + ' M', style.cursor)
+    // Keep names off the menu, the close button, the compass, the drape toggle
+    // and the hint along the bottom.
+    occupied.push(
+      [0, 0, 270, 62],
+      [w - 64, 0, w, 120],
+      [w - 104, 118, w, 160],
+      [w / 2 - 130, h - 48, w / 2 + 130, h],
+    )
+    this.drawBar(c, ground, occupied, eye)
+    this.drawNames(c, project, occupied, eye, w, h)
+  }
+  // Text with the maps' halo under it, centred on x, y.
+  letter(c, text, x, y, f, colour) {
+    const { halo } = style
+    c.font = f
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.lineJoin = 'round'
+    c.globalAlpha = halo.alpha
+    c.lineWidth = halo.width
+    c.strokeStyle = halo.colour
+    c.strokeText(text, x, y)
+    c.globalAlpha = 1
+    c.fillStyle = colour
+    c.fillText(text, x, y)
+  }
+  // The 500 m scale bar on the ground beside the course, in five blocks.
+  drawBar(c, ground, occupied, eye) {
+    const ends = this.bar
+    const [mx, mz] = ends[Math.floor(ends.length / 2)]
+    if (hidden(this.height, eye, mx, this.height(mx, mz) + 3, mz, 4)) return
+    const blocks = ends.slice(1).map((end, i) => {
+      const [x0, z0] = ends[i],
+        pts = []
+      for (let t = 0; t <= 1.001; t += 0.2)
+        pts.push(ground(x0 + (end[0] - x0) * t, z0 + (end[1] - z0) * t, 3))
+      return pts
+    })
+    const all = blocks.flat()
+    if (all.some((p) => p[2] > 1 || p[2] < 0)) return
+    const xs = all.map((p) => p[0]),
+      ys = all.map((p) => p[1])
+    const box = [Math.min(...xs) - 4, Math.min(...ys) - 4, Math.max(...xs) + 4, Math.max(...ys) + 4]
+    if (occupied.some((o) => hit(o, box))) return
+    const { bar } = style
+    const path = (pts) => {
+      c.beginPath()
+      pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)))
     }
+    c.lineCap = 'butt'
+    c.lineJoin = 'round'
+    path(all)
+    c.lineWidth = bar.width + 3
+    c.strokeStyle = bar.halo
+    c.stroke()
+    blocks.forEach((pts, i) => {
+      path(pts)
+      c.lineWidth = bar.width
+      c.strokeStyle = i % 2 ? bar.paper : bar.ink
+      c.stroke()
+    })
+    const t = typeClasses.peak
+    const [lx, ly] = all.at(-1)
+    const [fx, fy] = all[0]
+    const right = lx >= fx ? [lx, ly] : [fx, fy]
+    c.font = font(t, Math.round(t.size * style.scale))
+    const tw = c.measureText(SCALE.length + ' m').width
+    const x = right[0] + tw / 2 + 8,
+      y = right[1]
+    this.letter(c, SCALE.length + ' m', x, y, c.font, bar.ink)
+    occupied.push(box, [x - tw / 2 - 3, y - 9, x + tw / 2 + 3, y + 9])
+  }
+  // Ground names in the maps' lettering: peaks with heights, lakes in italic
+  // blue lying on the water, passes, glaciers, viewpoints and creeks, each
+  // hidden behind a nearer ridge.
+  drawNames(c, project, occupied, eye, w, h) {
+    const most = Math.max(5, Math.round((w * h) / 16000))
+    let count = 0
+    for (const p of this.names) {
+      if (count >= most) break
+      const { point } = p
+      const v = project(point.x, point.y + (p.type === 'peak' ? 4 : 2), point.z)
+      if (v[2] > 1 || v[2] < 0 || v[0] < -40 || v[0] > w + 40 || v[1] < -40 || v[1] > h + 40) continue
+      if (hidden(this.height, eye, point.x, point.y, point.z, p.type === 'peak' ? 18 : 6)) continue
+      const t = typeClasses[TYPE[p.type]]
+      const size = Math.round(t.size * style.scale * (p.type === 'creek' ? 0.9 : 1))
+      const f = font(t, size)
+      const lake =
+        p.type === 'water' && p.axis ? this.lakeName(c, p, project, f, t.colour, occupied, w, h) : null
+      if (lake !== null) {
+        if (lake) count++
+        continue
+      }
+      c.font = f
+      const tw = c.measureText(p.name).width
+      const id = SYMBOL[p.type]
+      const lines = [[p.name, f, t.colour, tw, size]]
+      if (p.type === 'peak') {
+        const e = t.elevation,
+          s = Math.round(size * e.scale),
+          ef = font(t, s, e.weight)
+        c.font = ef
+        const text = heightLabel(p.elev ?? point.y)
+        lines.push([text, ef, e.colour, c.measureText(text).width, s])
+      }
+      const bw = Math.max(...lines.map((l) => l[3])),
+        bh = lines.reduce((s, l) => s + l[4] * 1.15, 0)
+      const [x, y] = v
+      const mark = id ? [x - 7, y - 7, x + 7, y + 7] : null
+      // Above the symbol first, then right, left and below it.
+      const slots = id
+        ? [
+            [x, y - 9 - bh / 2],
+            [x + 11 + bw / 2, y],
+            [x - 11 - bw / 2, y],
+            [x, y + 10 + bh / 2],
+          ]
+        : [[x, y]]
+      for (const [cx, cy] of slots) {
+        const box = [cx - bw / 2 - 2, cy - bh / 2 - 1, cx + bw / 2 + 2, cy + bh / 2 + 1]
+        if (box[0] < 4 || box[2] > w - 4 || box[1] < 4 || box[3] > h - 4) continue
+        if (mark && (mark[0] < 2 || mark[2] > w - 2 || mark[1] < 2 || mark[3] > h - 2)) continue
+        if (occupied.some((o) => hit(o, box) || (mark && hit(o, mark)))) continue
+        if (id) symbol(c, id, x, y)
+        let ly = cy - bh / 2
+        for (const [text, lf, colour, , s] of lines) {
+          this.letter(c, text, cx, ly + s * 0.575, lf, colour)
+          ly += s * 1.15
+        }
+        occupied.push(box)
+        if (mark) occupied.push(mark)
+        count++
+        break
+      }
+    }
+  }
+  // A lake's name laid on the water along its long axis, read left to right
+  // and foreshortened like the lake, no flatter than style.flattest. True when
+  // drawn, false when it found no room, null when the lake is too small on the
+  // screen for its name, which then stands upright.
+  lakeName(c, p, project, f, colour, occupied, w, h) {
+    const { axis, point } = p
+    const reach = 100
+    const ux = Math.cos(axis.angle),
+      uz = Math.sin(axis.angle)
+    const o = project(point.x, point.y, point.z),
+      a = project(point.x + ux * reach, point.y, point.z + uz * reach),
+      b = project(point.x - uz * reach, point.y, point.z + ux * reach)
+    let ax = (a[0] - o[0]) / reach,
+      ay = (a[1] - o[1]) / reach,
+      bx = (b[0] - o[0]) / reach,
+      by = (b[1] - o[1]) / reach
+    if (ax < 0) {
+      ax = -ax
+      ay = -ay
+    }
+    const along = Math.hypot(ax, ay)
+    if (!along) return null
+    c.font = f
+    const tw = c.measureText(p.name).width
+    // Too small on the screen for the name, or seen edge on: an upright name.
+    if (along * axis.length * 0.9 < tw) return null
+    // Text pixels along the axis stay pixels; across it they shorten as the lake does.
+    const ix = ax / along,
+      iy = ay / along
+    let jx = bx / along,
+      jy = by / along
+    if (jy < 0) {
+      jx = -jx
+      jy = -jy
+    }
+    const flat = Math.hypot(jx, jy)
+    if (flat < style.flattest) {
+      jx *= style.flattest / flat
+      jy *= style.flattest / flat
+    }
+    const size = parseFloat(/(\d+(?:\.\d+)?)px/.exec(f)[1])
+    const corners = [
+      [-tw / 2, -size / 2],
+      [tw / 2, -size / 2],
+      [tw / 2, size / 2],
+      [-tw / 2, size / 2],
+    ].map(([u, v]) => [o[0] + ix * u + jx * v, o[1] + iy * u + jy * v])
+    const xs = corners.map((q) => q[0]),
+      ys = corners.map((q) => q[1])
+    const box = [Math.min(...xs) - 2, Math.min(...ys) - 2, Math.max(...xs) + 2, Math.max(...ys) + 2]
+    if (box[0] < 4 || box[2] > w - 4 || box[1] < 4 || box[3] > h - 4) return false
+    if (occupied.some((q) => hit(q, box))) return false
+    c.save()
+    c.transform(ix, iy, jx, jy, o[0], o[1])
+    this.letter(c, p.name, 0, 0, f, colour)
+    c.restore()
+    occupied.push(box)
+    return true
   }
 }

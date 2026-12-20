@@ -413,3 +413,43 @@ test(`Logan Pass on a 375 by 812 phone: tap to start, tuck by touch, race to the
     await close()
   }
 })
+
+// The graded range's panel (#319): under ?range=2 Bowman Lake (grade 6) shows the wind arrow and
+// the sight's clicks; Logan Pass under range 1 keeps the old panel, with no arrow or clicks.
+for (const [query, graded] of [
+  ['?range=2&run=6', true],
+  ['?run=1', false],
+]) {
+  test(`the range panel on ${query} ${graded ? 'shows' : 'has no'} wind arrow and clicks`, async () => {
+    const { page, errors, close } = await open(origin + query + '&e2e')
+    try {
+      await page.locator('#start').click()
+      await page.waitForFunction(() => ['count', 'ski'].includes(window.__rush?.state()?.phase), null, {
+        timeout: WAIT,
+      })
+      await page.keyboard.down('ArrowUp')
+      let s
+      for (let i = 0; i < 400 && s?.phase !== 'range'; i++) s = await advance(page, 1)
+      await page.keyboard.up('ArrowUp')
+      assert.equal(s.phase, 'range', 'the player reaches the first range')
+      await advance(page, 0.5)
+      await drawn(page)
+      const arrow = page.locator('#gArrow')
+      const clicks = page.locator('#gClicks')
+      if (graded) {
+        assert.ok(await arrow.isVisible(), 'the wind arrow shows')
+        assert.ok(await clicks.isVisible(), 'the click count shows')
+        assert.match(await clicks.textContent(), /^(0|[◄►] \d)$/)
+        assert.notEqual(await arrow.locator('path').getAttribute('d'), '')
+      } else {
+        assert.equal(await arrow.isVisible(), false, 'no wind arrow under range 1')
+        assert.equal(await clicks.isVisible(), false, 'no click count under range 1')
+        assert.ok(await page.locator('.ammo').isVisible(), 'range 1 keeps its panel')
+      }
+      await snap(page, graded ? 'range-graded-panel' : 'range-1-panel')
+      assert.deepEqual(errors, [])
+    } finally {
+      await close()
+    }
+  })
+}

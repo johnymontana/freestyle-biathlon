@@ -277,6 +277,9 @@ export class Sound {
       this.fade(loop.source.playbackRate, pitch, 0.1)
       this.fade(loop.pan, ski.carve * (name === 'wind' ? -0.19 : 0.46))
     }
+    // The graded range's breath, strain and wind beds (#322), heard on the mat only.
+    if (race?.ruleset?.range === 2) this.loadRange()
+    this.range?.update(race, range && !this.muted && !!race?.shooting)
     if (this.muted || !race || mode === 'replay') return
     if (mode === 'count' && this.count !== Math.ceil(race.count)) {
       this.count = Math.ceil(race.count)
@@ -284,7 +287,8 @@ export class Sound {
       if (this.slope) this.sample('beep', 0.5)
       else this.chime('tick')
     }
-    if (range && race.steady && now > this.pulse) {
+    // Under the graded range the heartbeat follows the hold's own beat (rangeCue, #322).
+    if (range && race.steady && !race.shooting && now > this.pulse) {
       this.sample('pulse', 0.41)
       this.pulse = now + 60 / race.bpm
     }
@@ -305,6 +309,28 @@ export class Sound {
       })
       this.edgeTime = now + 0.4
     }
+  }
+  // The graded range's sounds (#322), synthesised in a chunk loaded with the first graded race.
+  loadRange() {
+    this.rangeReady ??= import('./audio/range.js').then(
+      ({ RangeSound }) => {
+        this.range = new RangeSound(this.ctx, this.bus.effects)
+      },
+      (error) => console.warn('Shooting without range sound', error),
+    )
+    return this.rangeReady
+  }
+  // One cue from src/audio/range-cues.js for the player's own rifle: a hit's plink and a miss's
+  // thud sound from where they struck across the bank. gusts: the weather's, which deaden the echo.
+  rangeCue(cue, gusts = 0) {
+    if (!this.ctx || this.muted || !this.range) return
+    const pan =
+      cue.kind === 'hit'
+        ? (cue.i - 2) * 0.21
+        : cue.kind === 'miss'
+          ? Math.max(-0.6, Math.min(0.6, cue.x * 0.1))
+          : 0
+    this.range.play(cue, { gusts, pan })
   }
   // Race music as stems (#180), a chunk loaded with the first race.
   tracks = tracks
@@ -369,6 +395,8 @@ export class Sound {
       (error) => console.warn('Racing without rival sound', error),
     )
     await this.fieldReady
+    // Under the graded range a rival's miss thuds into the bank (#322).
+    if (this.field) this.field.graded = heat.ruleset?.range === 2
   }
   async loadCalls() {
     try {
@@ -466,7 +494,11 @@ export class Sound {
   }
   fx(type, race) {
     if (!this.ctx || this.muted) return
-    if (type === 'go' && this.slope) {
+    // Under the graded range the crack, plink and thud come from the range's own cues (#322).
+    const graded = !!race?.shooting && (type === 'shot' || type === 'hit' || type === 'miss')
+    if (graded) {
+      if (type === 'hit' && race.lastHit.bull && !race.targets.every(Boolean)) this.speak('bull', race)
+    } else if (type === 'go' && this.slope) {
       this.sample('horn', 0.42)
       this.sample('clack', 0.5, { delay: 0.04 })
     } else this.chime(type)
@@ -493,7 +525,7 @@ export class Sound {
     else if (type === 'range') this.sample('cut', 0.6, { rate: 0.77 })
     // A dry fire while the bolt cycles (#312): a light click of the trigger.
     else if (type === 'dry') this.sample('clack', 0.22, { rate: 1.9 })
-    else if (type === 'shot' || type === 'hit') {
+    else if (!graded && (type === 'shot' || type === 'hit')) {
       this.sample('shot', 0.61, { rate: 0.96 + Math.random() * 0.08 })
       if (type === 'hit') {
         const { i } = race.lastHit

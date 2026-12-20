@@ -39,6 +39,8 @@ export class FieldSound {
     this.bus = bus
     this.sheet = sheet
     this.buffer = null
+    // Whether the heat races the graded range, where a miss thuds into the bank (#322).
+    this.graded = false
     this.voices = null
     this.loops = null
     this.pool = new VoicePool(VOICES)
@@ -163,11 +165,11 @@ export class FieldSound {
   }
   // A rival's heat event (Heat's hear hook), heard from where it happened.
   play(course, event, delay = 0) {
-    const cue = rivalCue(event, this.cue)
+    const cue = rivalCue(event, this.cue, this.graded)
     if (!cue || !this.build()) return
     pointOn(course, event.d, event.ax, this.at)
     this.shot(cue.cue, cue.volume, cue.rate, delay)
-    if (cue.then) this.shot(cue.then, cue.volume * 0.7, 1, delay + 0.08)
+    if (cue.then) this.shot(cue.then, cue.volume * 0.7, cue.thenRate, delay + 0.08)
   }
   // One sound from the slope bank at point p, if a voice is free or nearer than the farthest.
   shot(name, volume, rate, delay = 0, p = this.at) {

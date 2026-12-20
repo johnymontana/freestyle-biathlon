@@ -113,7 +113,9 @@ test('under lanes each range bank stands on its rider mat, between its neighbour
         `field ${field} seed ${seed}`,
       )
     for (const laned of [false, true])
-      for (const s of placements(course, field, laned).filter((s) => s.name.startsWith('range'))) {
+      for (const s of placements(course, field, false, false, laned).filter((s) =>
+        s.name.startsWith('range'),
+      )) {
         const mats = s.items.filter((i) => i.piece === 'RangeMat').map((i) => i.x)
         assert.deepEqual(mats, lanes)
         // Only rules with lanes widen the shelter; a rules 1 heat keeps its one bank's width.
