@@ -187,10 +187,10 @@ export class Sound {
   }
   // Reduced keeps the start, results and range calls and drops commentary (#189).
   voiceMode = 'full'
-  speak(event, race = {}) {
+  speak(event, race = {}, rnd) {
     if (!this.booth || this.muted || !this.levels.voice || this.voiceMode === 'off') return
     if (this.voiceMode === 'reduced' && !reducedCalls.has(event)) return
-    const key = this.announcer.cue(event, race, this.ctx.currentTime, calls)
+    const key = this.announcer.cue(event, race, this.ctx.currentTime, calls, rnd)
     if (!key) return
     this.fade(this.duck.gain, 0.55, 0.028)
     const voice = (this.voice = this.sample(key, 0.95, { voice: true, delay: 0.035 }))

@@ -94,6 +94,7 @@ import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
 import { enabled as relateOn, loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
+import { Storyteller, caption, spoken } from './relate/stories.js'
 import { careerSlot } from './relate/career-slot.js'
 import { loadLines } from './relate/lines.js'
 import { PLAYER, heatRules, heatSeed, holdLeft, rivalCount, rulesFor, startHeat } from './rivals/field.js'
@@ -189,6 +190,8 @@ refreshIcons()
 const sound = new Sound(),
   keys = new Controls()
 let tape, replay, relate
+// The storyteller of the heat in progress (#65), or null alone, in a Time Challenge or in flight.
+let stories = null
 // The HUD's view of the field for the current run (#184).
 let hudField = null
 // The run being skied: solo, or a Quick Run heat when ?rivals=N asks for AI riders. race is
@@ -856,7 +859,8 @@ async function loadScene(mode, course) {
   sound.play()
   releaseFlight()
   if (mode !== 'ski') circuitHeat = null
-  race = tape = run = null
+  run?.session?.close()
+  race = tape = run = stories = null
   hudField = hudField?.dispose()
   if (world) world.raceCamera = null
   show('watchReplay', false)
@@ -1035,6 +1039,50 @@ const career =
       })
     : null
 
+// The heat event graph behind the stories and the results story (#65, #66), with ?relate=1 only.
+// Its chunk loads once the heat is built; the run keeps it as run.session until the results read
+// it, the run is replaced or the menu opens.
+const relateHeats = __RELATE__ ? () => import('./relate/heat-session.js') : null
+async function openHeatSession(r, signal) {
+  const engine = await loadRelate()
+  if (!engine || signal.aborted || r !== run) return
+  const session = await (await relateHeats()).openHeatSession(engine, r.heat)
+  if (signal.aborted || r !== run) return session?.close()
+  r.session = session
+  if (session) stories?.attach(session.ask)
+}
+// The heat graph takes the frame's new events, then at most one story is told: none while the
+// player is not skiing, so no caption covers a range's scope.
+function tellStory() {
+  run.session?.flush(relate?.spent() ?? 0)
+  const story = stories.tick(race.phase !== 'ski')
+  if (!story) return
+  notify(caption(story, run.heat))
+  if (spoken(story, run.heat)) sound.speak(story.kind, race, stories.rnd)
+}
+// The results story (#66): read once the field has finished, then the graph is freed. The rows
+// stay on the run, so reopening the panel after a replay reads nothing again.
+async function readStory(r) {
+  const session = r.session
+  r.session = null
+  const finish = r.results().find((row) => row.id === r.heat.player.id)?.place ?? null
+  r.story = await session.results(finish).catch(() => null)
+  if (r === run) showStory()
+}
+function showStory() {
+  const el = document.getElementById('heatStory')
+  if (!el || !run.story) return
+  el.innerHTML = run.story.html
+  for (const b of el.querySelectorAll('button[data-moment]'))
+    b.onclick = () => watchMoment(run.story.moments[b.dataset.moment])
+}
+// Opens replay looping a key moment, framing the other rider in it.
+function watchMoment(m) {
+  const at = tape.tapeTime(m.t)
+  const rider = m.riders.find((id) => id !== run.heat.player.id) ?? null
+  openReplay({ type: 'story', title: m.text, at, start: Math.max(0, at - 3), end: at + 2, rider })
+}
+
 // Runs the rest of the field after the player finishes, a few seconds of race time a frame,
 // until it is done or the run is replaced.
 function finishField(r) {
@@ -1046,6 +1094,8 @@ function finishField(r) {
     const me = r.results().find((row) => row.player)
     if (me) sound.podium(me.place, r.heat.riders.length)
   }
+  // The results story waits for the whole field, so its lead changes and places are final.
+  if (done && r.session && !r.story) readStory(r)
   if (!done) requestAnimationFrame(() => finishField(r))
 }
 // The heat's finishing table in the results panel, refreshed as the rest of the field finishes.
@@ -1077,7 +1127,8 @@ function drawPlace(r, range) {
   set('placeNum', now.place + ' / ' + now.of)
   set('gapAhead', now.ahead == null ? '' : '▲ ' + now.ahead.toFixed(1) + ' s')
   set('gapBehind', now.behind == null ? '' : '▼ ' + now.behind.toFixed(1) + ' s')
-  if (now.call) notify(now.call)
+  // In a heat the storyteller says when the player passes or is passed (#65).
+  if (now.call && !stories) notify(now.call)
 }
 
 // The scene load in progress, ski or flight. menu() and the next load abort it; loadScene,
@@ -1136,6 +1187,7 @@ async function startSki(course, signal) {
     : format === 'race'
       ? undefined
       : heatOptions(format, { lines: baked, rules })
+  run?.session?.close()
   run = ready
     ? heatRun(
         startHeat(course, field, {
@@ -1171,6 +1223,11 @@ async function startSki(course, signal) {
   if (run.heat) sound.hearRivals()
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
   loadRelate().then((engine) => (relate = engine))
+  // Stories read places from the order riders reach each mark, so only formats ranked by finish
+  // order with riders on the road together tell them: a Race and a Pursuit.
+  stories = run.heat && (format === 'race' || format === 'pursuit') ? new Storyteller(run.heat) : null
+  if (relateHeats && stories)
+    openHeatSession(run, signal).catch((error) => console.warn('No heat graph', error))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
   // Best effort, beside the terrain load and not awaited: the world's open time and source go
   // to the performance monitor's Relate line unless this start is aborted first.
@@ -1255,7 +1312,8 @@ function menu() {
   releaseFlight()
   if (tour.active) tour.exit()
   paused = false
-  race = tape = run = null
+  run?.session?.close()
+  race = tape = run = stories = null
   hudField = hudField?.dispose()
   if (world) world.raceCamera = null
   show('watchReplay', false)
@@ -1284,7 +1342,8 @@ function resume() {
   resetInput()
   last = performance.now()
 }
-function openReplay() {
+// moment: a key moment of the results story to loop (#66); a click passes an event instead.
+function openReplay(moment) {
   if (replay || !race || loading || !tape?.duration) return
   const fromMenu = paused
   const finished = race.phase === 'done'
@@ -1312,6 +1371,7 @@ function openReplay() {
   // With cinematic cameras off, replay starts on the player rather than automatic cuts (#187).
   replay.autoCuts(options.cinematic !== false)
   if (fromMenu && !finished) $('replayExit').firstElementChild.textContent = 'Paused menu'
+  if (moment?.type === 'story') replay.highlight(moment)
 }
 $('watchReplay').onclick = openReplay
 
@@ -1574,7 +1634,7 @@ function resultsPanel(prev) {
       : run.heat
         ? '<div class="standings" id="standings">' +
           standingsTable(run.results(), run.settled, time) +
-          '</div>'
+          '</div><div class="heatStory" id="heatStory"></div>'
         : '') +
       '<div class="result">' +
       items.map(([label, n]) => '<div><small>' + label + '</small><b>' + n + '</b></div>').join('') +
@@ -1605,6 +1665,7 @@ function resultsPanel(prev) {
           ['Main menu', menu],
         ],
   )
+  showStory()
 }
 function point() {
   const scale = world.discs[0].r * (race.bpm - 60) * 0.011 * (race.steady ? 0.13 : 1)
@@ -2034,6 +2095,7 @@ function stepRace(dt, input, steer) {
     phases.lap('simulate')
     phases.ms.simulate -= phases.ms.minds - minds
   }
+  if (stories) tellStory()
   if ($('watchReplay').hidden && tape.duration > 0) show('watchReplay')
   if (phase === race.phase) return false
   if (phase !== 'count') resetInput()

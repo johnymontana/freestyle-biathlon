@@ -891,3 +891,17 @@ test('falls the player caused or suffered from another rider are moments under r
   // The player's own wipeout is renamed, not listed twice.
   assert.equal(falls.length, 2)
 })
+
+test('after the finish the tape keeps its heat offset while the field runs on (#66)', () => {
+  const { heat, tape } = heatTape('rising-wolf', 3, 300, 5)
+  assert.equal(heat.player.race.phase, 'done')
+  const offset = tape.heatOffset
+  const moment = heat.clock - 10
+  const at = tape.tapeTime(moment)
+  for (let i = 0; i < 900; i++) heat.update(1 / 90, new Set(), 0)
+  // Opening replay records once more, as main.js does.
+  tape.record(heat.player.race, 0, env, true)
+  assert.equal(tape.heatOffset, offset)
+  assert.ok(heat.clock > moment + 19)
+  assert.equal(tape.tapeTime(moment), at)
+})
