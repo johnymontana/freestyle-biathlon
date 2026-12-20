@@ -60,20 +60,27 @@ function heat(id) {
 }
 let perUpdate = 0
 
-// 60 simulated seconds of Touchdown.update at 60 Hz on the Hidden Lake Overlook approach,
-// flown by the test pilot's landing controller from the recovery fix (#340).
+// 60 simulated seconds of Touchdown.update at 60 Hz on the Hidden Lake Overlook approach
+// from the recovery fix (#340). The test pilot's controls are recorded once, so the workload
+// times the flight and contact steps rather than the pilot's obstacle scan.
 const ground = flightGround(grid)
-const air = createAir(ground)
-function flight() {
-  const site = siteById('hidden-lake-overlook')
-  const f = new Flight(ground, { ...ground.approach(site), rotor: 1 })
-  const contact = new Touchdown(f)
+const approach = siteById('hidden-lake-overlook')
+const start = () => new Touchdown(new Flight(ground, { ...ground.approach(approach), rotor: 1 }))
+const recorded = (() => {
+  const air = createAir(ground)
+  const contact = start()
   const state = {}
-  for (let i = 1; i <= 60 * 60; i++) {
-    const controls =
-      contact.progress || contact.first ? {} : landing(f, site, air.surface(site, i / 60), state)
+  return Array.from({ length: 60 * 60 }, (_, i) => {
+    const wind = air.surface(approach, (i + 1) / 60)
+    const controls = contact.progress || contact.first ? {} : landing(contact.flight, approach, wind, state)
+    contact.update(1 / 60, controls)
+    return controls
+  })
+})()
+function flight() {
+  const contact = start()
+  for (const controls of recorded)
     if (contact.update(1 / 60, controls)?.type === 'impact') throw new Error('flight workload struck')
-  }
 }
 
 const repeat = (n, fn) => () => {

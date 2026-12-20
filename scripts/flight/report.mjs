@@ -13,12 +13,14 @@ const at = args.indexOf('--rules')
 const rules = at >= 0 ? Number(args[at + 1]) : 1
 if (![1, 2].includes(rules)) throw new Error('--rules takes 1 or 2')
 
+// Handling changes nothing under rules 1, so only Standard is flown there.
+const levels = rules === 1 ? ['standard'] : HANDLING
 const passing = (grade) => ['S', 'A', 'B'].includes(grade)
 const drops = sites.filter((site) => site.role === 'drop').sort((a, b) => gradeOf(a.id) - gradeOf(b.id))
 let failed = false
 const rows = []
 for (const site of drops)
-  for (const handling of HANDLING) {
+  for (const handling of levels) {
     const r = fly({ from: 'west-glacier', to: site.id, rules, handling })
     const ok = r.event === 'arrival' && (handling !== 'standard' || passing(r.grade))
     failed ||= !ok
@@ -30,6 +32,7 @@ for (const site of drops)
 
 const table = [
   `Test pilot, flight rules ${rules}: West Glacier to each drop.`,
+  ...(rules === 1 ? ['Handling does not change flight rules 1, so only Standard is flown.'] : []),
   '',
   '| Pilot grade | Drop | Handling | Event | Landing | Points | Landing s | Total s | Impacts | Max power | |',
   '|---|---|---|---|---|---|---|---|---|---|---|',

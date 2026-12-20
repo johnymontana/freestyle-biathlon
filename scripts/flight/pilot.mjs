@@ -47,7 +47,7 @@ export function landing(flight, site, wind, state = {}) {
   if (state.over) climb = -(height > 15 ? 3 : height > 3 ? 1 : 0.5)
   else {
     let hold = pad + 30
-    for (let r = 0; r <= d; r += 5)
+    for (let r = 0; d > 0 && r <= d; r += 5)
       hold = Math.max(hold, ground.obstacle(flight.x + (dx / d) * r, flight.z + (dz / d) * r) + 10)
     climb = clamp((Math.max(hold, Math.min(flight.y, hold + 60)) - flight.y) * 0.3, -3, 3)
   }
@@ -92,7 +92,6 @@ export function fly({ from = 'west-glacier', to, rules = 1, handling = 'standard
     seconds: t,
     landing: handback === null ? 0 : t - handback,
     impacts,
-    firm: 0,
     maxPower,
   })
   for (let frame = 1; ; frame++) {
