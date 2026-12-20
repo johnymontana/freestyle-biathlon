@@ -119,6 +119,9 @@ import { position, standingsTable } from './rivals/standings.js'
 import { fieldHud } from './hud/field-hud.js'
 import { livePlaces } from './hud/field.js'
 import { RaceCamera } from './race-camera.js'
+import { finale } from './finish/finale.js'
+import { PlaceTrace } from './finish/awards.js'
+import { lineupHold, personaOf, riderSelect, savedRider, saveRider } from './prerace/prerace.js'
 import { e2eOptions, installE2E, pilotPersona } from './e2e.js'
 import { Circuit, difficultyOf, eventHeat, fieldSize } from './circuit.js'
 import {
@@ -210,6 +213,13 @@ let tape, replay, relate
 let stories = null
 // The HUD's view of the field for the current run (#184).
 let hudField = null
+// The finish flow after a heat (#186), and the places it reads for the comeback award.
+let finish = null,
+  placeTrace = null
+// The pre-race flow (#185): the cast rider the player rides as in a Quick Run (null: their own
+// kit), and the line-up card that holds the countdown.
+let rider = personaOf(savedRider()),
+  hold = null
 // The run being skied: solo, or a Quick Run heat when ?rivals=N asks for AI riders. race is
 // run.race.
 let run = null
@@ -693,7 +703,7 @@ $('how').onclick = () => {
         .join(''),
     [
       ['Heli-Ski Tour', tourMenu],
-      ['Quick Run', quickRun],
+      ['Quick Run', chooseRider],
 
       ['Game settings', settings.open],
       ...playtestAction(() => $('how').click()),
@@ -874,7 +884,7 @@ function continueCircuit() {
   lineupPanel(settleCircuit())
 }
 function titleAction() {
-  if (new URLSearchParams(location.search).has('run')) quickRun()
+  if (new URLSearchParams(location.search).has('run')) chooseRider()
   else tourMenu()
 }
 
@@ -884,6 +894,22 @@ function board() {
 function quickRun() {
   circuitHeat = null
   return loadScene('ski')
+}
+// Quick Run from the title or menu opens the rider select first (#185); a test's ?e2e run goes
+// straight to the start unless it asks for ?prerace.
+function chooseRider() {
+  if (e2e && !e2e.prerace) return quickRun()
+  riderSelect({
+    panel,
+    el: $('panel'),
+    chosen: rider?.id ?? null,
+    onRide(id) {
+      rider = personaOf(id)
+      saveRider(rider?.id)
+      quickRun()
+    },
+    onBack: hideMenu,
+  })
 }
 function restart() {
   if (race.phase !== 'done') sessionLog?.quit(race, 'restart')
@@ -912,7 +938,9 @@ async function loadScene(mode, course) {
   run?.session?.close()
   race = tape = run = stories = null
   hudField = hudField?.dispose()
-  if (world) world.raceCamera = null
+  finish = finish?.dispose() ?? null
+  hold = null
+  if (world) world.raceCamera = world.stage = null
   show('watchReplay', false)
   show('hud', false)
   show('pause', false)
@@ -937,6 +965,7 @@ async function loadScene(mode, course) {
     } else await startFlight(mode === 'new')
     show('titleScene', false)
     resume()
+    if (mode === 'ski') holdLineup()
     if (air && tour.choices.length) offerRuns()
   } catch (e) {
     // menu() ran while the ski start loaded: it has already gone back to the title.
@@ -1154,14 +1183,56 @@ function finishField(r) {
   if (r !== run) return
   const done = r.finish(2)
   drawStandings(r, done)
-  if (done) {
-    settleCircuit()
-    const me = r.results().find((row) => row.player)
-    if (me) sound.podium(me.place, r.heat.riders.length)
-  }
-  // The results story waits for the whole field, so its lead changes and places are final.
-  if (done && r.session && !r.story) readStory(r)
-  if (!done) requestAnimationFrame(() => finishField(r))
+  if (done) fieldDone(r)
+  else requestAnimationFrame(() => finishField(r))
+}
+// Once per finished heat, from finishField or the finale: records a circuit heat, plays the
+// podium sound (#183) and reads the results story (#66), which waits for the whole field so its
+// lead changes and places are final.
+function fieldDone(r) {
+  settleCircuit()
+  const me = r.results().find((row) => row.player)
+  if (me) sound.podium(me.place, r.heat.riders.length)
+  if (r.session && !r.story) readStory(r)
+}
+// The course and line-up card before a Quick Run heat with rivals (#185): the countdown waits for
+// Start. A Circuit heat has shown its own line-up, and the tour and a Time Challenge have none.
+function holdLineup() {
+  if (!run?.heat || !run.rivals.length || circuitHeat || tour.active || (e2e && !e2e.prerace)) return
+  hold = lineupHold({
+    panel,
+    heat: run.heat,
+    rider: run.rider,
+    par: run.par,
+    event: formatOf(eventFormat).name,
+    time,
+    onStart() {
+      hold = null
+      hideMenu()
+      resetInput()
+    },
+  })
+}
+function startFinale() {
+  show('hud', false)
+  // Replay waits for the results, which show the button again.
+  show('watchReplay', false)
+  finish = finale({
+    run,
+    world,
+    hud: $('hud'),
+    panel,
+    hidePanel: hideMenu,
+    time,
+    trace: placeTrace,
+    // The flow runs the field home itself, or finds it home already, and calls this once; its
+    // results wait for the field, so finishField never runs after it.
+    onSettled: () => fieldDone(run),
+    onResults: () => {
+      if (tape?.duration > 0) show('watchReplay')
+      results()
+    },
+  })
 }
 // The heat's finishing table in the results panel, refreshed as the rest of the field finishes.
 function drawStandings(r, settled) {
@@ -1186,6 +1257,7 @@ function drawPlace(r, range) {
     set('gapBehind', '')
     return
   }
+  if (on) placeTrace?.sample(run.heat)
   const now = on && run.place(clock, r.elapsed)
   if (!now) return
   sound.standing(now.place, now.of)
@@ -1226,6 +1298,8 @@ async function startSki(course, signal) {
   // A heat with rivals races rules 2, a run alone rules 1; ?rules=1 keeps a heat on rules 1.
   const rules = rulesFor(location.search, field)
   challenge = null
+  // A Quick Run rider (#185) leaves the field and lends the player their palette.
+  const riding = lineup || tour.active ? null : rider
   // A heat needs the rival policy and the course's baked lines, small lazy chunks that load
   // before the heat is built. Either failing leaves the player racing alone.
   const [lines, policy] =
@@ -1268,6 +1342,7 @@ async function startSki(course, signal) {
           difficulty: pace,
           lines: lines.value,
           heat: heatSetup,
+          without: riding?.id,
           // Zero the sight for me (#315), for the player's own sight.
           range: { autoZero: options.autoZero, steadier: options.rangeHelp === 'steadier' },
         }),
@@ -1297,6 +1372,9 @@ async function startSki(course, signal) {
       circuitDifficulty: lineup?.difficulty ?? null,
       penalties: (heatSetup ?? heatRules).penalties ?? null,
     }
+  // The line-up card (#185) shows the course's field par and the rider the player rides as.
+  run.par = par?.field.at(-1) ?? null
+  run.rider = riding
   race = run.race
   if (run.heat) sound.hearRivals(run.heat)
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
@@ -1315,6 +1393,7 @@ async function startSki(course, signal) {
   await world.load(race)
   signal.throwIfAborted()
   world.setRivals(run.rivals, run.heat?.player, run.heat && livePlaces(run.heat))
+  world.setLivery(riding?.palette)
   hudField?.dispose()
   hudField = fieldHud($('hud'), run)
   world.raceCamera = new RaceCamera(
@@ -1322,6 +1401,9 @@ async function startSki(course, signal) {
     run.heat,
     run.rivals.map((r) => r.race),
   )
+  finish = finish?.dispose() ?? null
+  world.stage = null
+  placeTrace = run.heat ? new PlaceTrace() : null
   // With a heat the tape records the field beside the player (#56).
   tape = new ReplayTape(race, run.heat)
   // Rival sound events in tape time, for replay. They are not written to tape files.
@@ -1356,7 +1438,7 @@ async function startSki(course, signal) {
   frame = 0
   hudDelta = 0
 }
-$('start').onclick = quickRun
+$('start').onclick = chooseRider
 
 // The bench page: no menus, one seeded heat drawn at a fixed step, then a JSON report.
 async function benchPage() {
@@ -1399,7 +1481,9 @@ function menu() {
   run?.session?.close()
   race = tape = run = stories = null
   hudField = hudField?.dispose()
-  if (world) world.raceCamera = null
+  finish = finish?.dispose() ?? null
+  hold = null
+  if (world) world.raceCamera = world.stage = null
   show('watchReplay', false)
   resetInput()
   world?.dispose()
@@ -1460,7 +1544,7 @@ function openReplay(moment) {
 $('watchReplay').onclick = openReplay
 
 function pause() {
-  if (loading || (!race && !air) || race?.phase === 'done') return
+  if (loading || hold || (!race && !air) || race?.phase === 'done') return
   freeze()
   if (air)
     return panel(
@@ -2100,7 +2184,11 @@ function press(code, key = code) {
 }
 window.addEventListener('keydown', (e) => {
   if ($('setup').open || loading) return
+  if (finish?.active && !replay && !e.repeat && finish.key(e.code)) return e.preventDefault()
+  if (hold && !e.repeat && hold.key(e.code)) return e.preventDefault()
   if (!$('overlay').hidden && menuKey($('panel'), e.code)) return e.preventDefault()
+  // The finish flow (#186) takes no other keys: the map, pause or a trick would close its board.
+  if ((finish?.active || hold) && !replay) return
   if (air) {
     if (!paused) pilot.keydown(e)
     else if (!e.repeat && !$('atlas').hidden) {
@@ -2134,6 +2222,7 @@ window.addEventListener('keydown', (e) => {
   if (
     code === 'KeyI' &&
     race &&
+    !finish?.active &&
     !e.repeat &&
     !weatherView &&
     guideIndex === null &&
@@ -2176,7 +2265,11 @@ window.addEventListener('keydown', (e) => {
   }
   if (loading || !$('atlas').hidden || paused) return
   if (!race) {
-    if (e.code === 'Enter' && $('overlay').hidden && document.activeElement === document.body) titleAction()
+    // The panel it opens focuses its first button, which must not take this Enter too.
+    if (e.code === 'Enter' && $('overlay').hidden && document.activeElement === document.body) {
+      e.preventDefault()
+      titleAction()
+    }
     return
   }
   if (code === null) return
@@ -2487,6 +2580,12 @@ function controller(dt) {
     else if (pressed('KeyF')) replay.step(-1)
     return
   }
+  if (hold) return panelControls($('panel'), pressed)
+  if (finish?.active) {
+    if (menuOpen) panelControls($('panel'), pressed)
+    else finish.pad(pressed)
+    return
+  }
   if (pressed('KeyP') && (race ? race.phase !== 'done' : air && !air.drop)) {
     if (paused) resume()
     else pause()
@@ -2643,7 +2742,7 @@ function tick(ts) {
     world.showTree(guideIndex, clock, $('guideZoom').getAttribute('aria-pressed') === 'true')
   else if (!paused && !loading) {
     if (race.phase === 'ski' && graphics.sample(delta)) world.setQuality(graphics.detail)
-    const changed = e2e ? false : stepRace(dt, keys, padTurn || touch.turn)
+    const changed = e2e || hold ? false : stepRace(dt, keys, padTurn || touch.turn)
     if (graphics.due(ts) || changed) {
       if (phases) world.renderer.info.reset()
       // Reduce motion holds the graded range's rings still and moves the view by the hold (#318).
@@ -2657,11 +2756,18 @@ function tick(ts) {
       hudDelta = 0
       frame++
     }
-    if (race.phase === 'done') {
-      if (run.heat) finishField(run)
+    if (finish) finish.frame(dt)
+    else if (race.phase === 'done') {
       sessionLog?.finish(race)
       if (tour.active) tour.finish(race)
-      results()
+      // A heat with rivals ends with the finish flow (#186), which shows the results panel last.
+      // A solo run, a Time Challenge, the tour and a test's piloted run (unless ?finale) go
+      // straight to it.
+      if (run.heat && run.rivals.length && !challenge && !tour.active && (!e2e || e2e.finale)) startFinale()
+      else {
+        if (run.heat) finishField(run)
+        results()
+      }
     }
   }
   requestAnimationFrame(tick)

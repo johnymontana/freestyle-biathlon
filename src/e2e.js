@@ -8,12 +8,14 @@ import { SUBSTEP } from './race.js'
 import { cast } from './rivals/personas.js'
 import { PLAYER } from './rivals/field.js'
 
-// -> { seed } with ?e2e, else null. ?seed=N fixes the heat's seed; it defaults to 1.
+// -> { seed, finale, prerace } with ?e2e, else null. ?seed=N fixes the heat's seed, 1 by default.
+// ?finale keeps the finish flow (#186), which a piloted run otherwise skips for the results, and
+// ?prerace the rider select and line-up card (#185), which it otherwise skips for the start.
 export function e2eOptions(search) {
   const q = new URLSearchParams(search)
   if (!q.has('e2e')) return null
   const seed = Number.parseInt(q.get('seed') ?? '', 10)
-  return { seed: Number.isFinite(seed) ? seed >>> 0 : 1 }
+  return { seed: Number.isFinite(seed) ? seed >>> 0 : 1, finale: q.has('finale'), prerace: q.has('prerace') }
 }
 
 // The pilot's persona: a strong all-rounder from the cast, under the player's id.
@@ -104,15 +106,16 @@ export function installE2E(game) {
     state,
     // Steps `seconds` of race time, or until the player finishes. With pilot the policy drives
     // the player; without it the keys and touch the page holds do. Once the player has finished,
-    // the rest of the field is run out at once, as the results panel would over many frames.
-    advance(seconds, { pilot = false } = {}) {
+    // the rest of the field is run out at once, as the results panel would over many frames;
+    // with settle false it is left to the finish flow.
+    advance(seconds, { pilot = false, settle = true } = {}) {
       const run = game.run()
       if (!run?.race) throw new Error('no race to advance')
       const drive = pilot ? game.pilot() : null
       if (pilot && !drive) throw new Error('no pilot: the pilot needs a heat')
       const input = drive ? pilotInput(drive, run.heat) : game.live
       for (let t = 0; t < seconds && run.race.phase !== 'done'; t += SUBSTEP) game.step(SUBSTEP, ...input())
-      if (run.race.phase === 'done') run.finish()
+      if (settle && run.race.phase === 'done') run.finish()
       return state()
     },
     poseHashes: () => poseHashes(game.world()),

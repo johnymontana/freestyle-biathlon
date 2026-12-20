@@ -40,6 +40,7 @@ import { STAGES, rangeSetup } from './range-grades.js'
 import { sightView } from './sight-view.js'
 import { LOOP, loopAt, rangeIndex } from './race.js'
 import { rivalViews } from './rivals/view.js'
+import { dress } from './tailoring.js'
 import { riderPlaces } from './hud/field.js'
 import { riderEffects } from './spray.js'
 import { elevation, clamp, mix } from './geo.js'
@@ -1238,6 +1239,11 @@ export class World {
     this.air = this.flurry = this.fill = this.rim = this.rivals = this.rig = null
     this.rocks = this.stands = []
   }
+  // The player rides in a cast rider's palette (#185, #164) on this course's rig, which each load
+  // builds afresh; null keeps the player's own kit.
+  setLivery(palette) {
+    if (palette) dress(this.player.root, palette)
+  }
   // Draws AI riders (heat riders other than the player) as skiers beside the player, or none.
   // riders: the heat's rivals. player: the player's heat rider, whose bumps puff snow (#167).
   // places: a function of the clock giving a Map from rider to live place, for the name tags;
@@ -1542,7 +1548,8 @@ export class World {
   render(t, replay = null) {
     const { scene, camera, player, sun, props, phases } = this
     phases?.begin()
-    const r = replay?.state ?? this.race
+    // A stage (#186) stands the riders somewhere else, such as on the podium; replay still wins.
+    const r = replay?.state ?? this.stage?.player ?? this.race
     const reset = !!replay !== !!this.reviewing || replay?.cut
     this.reviewing = !!replay
     if (reset) this.smoothedNormal = null
@@ -1579,10 +1586,13 @@ export class World {
         ski.quaternion.premultiply(new T.Quaternion().setFromUnitVectors(up, n))
         slopeUp?.applyQuaternion(ski.quaternion.clone().invert())
       }
+      // A podium step's height (#186); a race state has none.
+      if (r.stand) ski.position.y += r.stand
     } else {
       ski.rotateX(flightPitch(air, -Math.atan(p.grade)))
     }
-    ski.visible = !ranging
+    // A stage may hide the player, beside the podium (#186).
+    ski.visible = !ranging && !r.hidden
     phases?.lap('placement')
     const pose = player.pose(rider, poseClock(r), slopeUp)
     phases?.lap('pose')
@@ -1767,9 +1777,12 @@ export class World {
     this.venue?.update(camera)
     // In playback rivals come from the tape (#56), never from the live heat.
     if (this.rivals) {
-      const live = replay ? (replay.state.rivals ?? []) : this.rivals.live
+      const live = replay ? (replay.state.rivals ?? []) : (this.stage?.rivals ?? this.rivals.live)
       const states = graded ? live.map((s) => (s && onLoop(s, loopAt(s, s.penalty))) || s) : live
-      this.rivals.update(r, camera, this.quality.rivalLimits, states, reset, {
+      // A stage may ask for more posed riders than the profile draws: the podium's three (#186).
+      const limits = this.quality.rivalLimits
+      const posed = replay ? 0 : (this.stage?.posed ?? 0)
+      this.rivals.update(r, camera, posed > limits.posed ? { ...limits, posed } : limits, states, reset, {
         places: riderPlaces(this.rivals.views, r, states, replay ? null : this.places?.(t)),
         ranging,
       })

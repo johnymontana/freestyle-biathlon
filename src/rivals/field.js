@@ -71,8 +71,9 @@ export const heatRules = { penalties: true }
 // riders from the cast and their mistake rates, and runs the heat director; pacing 'pursuit'
 // starts the field in a pursuit from the course's par times (#144), with the player at field par.
 // heat: a format's Heat options from src/formats.js (#193), in place of heatRules; its start, a
-// function of the entries for a pursuit drawn from par, replaces the pacing start. range: the
-// graded range's Heat options, { weather, autoZero, steadier } (#314, #315, #320).
+// function of the entries for a pursuit drawn from par, replaces the pacing start. without: the
+// id of the cast rider the player rides as, left out of the field. range: the graded range's Heat
+// options, { weather, autoZero, steadier } (#314, #315, #320).
 export function startHeat(
   course,
   n,
@@ -87,13 +88,16 @@ export function startHeat(
     difficulty = null,
     pacing = 'mass',
     heat = heatRules,
+    without = null,
     range = {},
   } = {},
 ) {
   const drive = policy ? (p) => policy(p, lines) : undefined
   // A given cast is a field already picked, such as a Circuit event's (src/circuit.js): it races
   // as it is, under the director. Otherwise the difficulty picks the riders.
-  const riders = cast ?? (difficulty ? difficultyCast(difficulty, castList) : undefined)
+  const picked = cast ?? (difficulty ? difficultyCast(difficulty, castList) : undefined)
+  // The rider the player rides as (#185) leaves the field; with none the draw is as it was.
+  const riders = without ? (picked ?? castList).filter((p) => p.id !== without) : picked
   const entries = [
     { id: PLAYER, name: 'You', drive: human },
     ...castEntries(course, n, seed, { cast: riders, drive }),
