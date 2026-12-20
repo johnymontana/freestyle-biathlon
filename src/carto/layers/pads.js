@@ -23,7 +23,7 @@ export const pads = {
     const { xy, k, w, h } = view
     const { air } = state
     const mini = state.pinMode === 'mini'
-    const { sites } = layout(view, state)
+    const { sites } = layout(view, state, c)
     const { site, bearing, distance } = flightGuide(air.flight, air.target)
     const radius = Math.max(RING_RADIUS * k, mini ? 4 : 6)
     for (const p of sites) {
