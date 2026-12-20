@@ -593,3 +593,67 @@ test('impact preserves the failure reason after recovery and clears on elapsed f
   draw({ dt: 3 })
   assert.doesNotMatch(read(), /IMPACT/)
 })
+
+test('rules 2 vertical air shows as lift or sink under the descent, with a sink caption once a leg', async (t) => {
+  const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  draw()
+  assert.doesNotMatch(read(), /Lift|Sink/)
+  flight.updraft = 2
+  draw()
+  assert.match(read(), /Lift {2}2\.0 m\/s/)
+  flight.updraft = -3.5
+  draw()
+  assert.match(read(), /Sink {2}3\.5 m\/s/)
+  assert.match(read(), /SINK IN THE LEE · ADD POWER, TURN TOWARD LIFT/)
+  draw({ dt: 5 })
+  assert.match(read(), /Sink {2}3\.5 m\/s/)
+  assert.doesNotMatch(read(), /SINK IN THE LEE/)
+  flight.updraft = 0
+  draw()
+  flight.updraft = -4
+  draw()
+  assert.doesNotMatch(read(), /SINK IN THE LEE/)
+  draw({ target: 'rising-wolf' })
+  assert.match(read(), /SINK IN THE LEE/)
+})
+
+test('rules 2 warns of sink rate, settling, the torque limit and limited power, and clears after', async (t) => {
+  const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  const banners = /SINK RATE|SETTLING · NOSE|TORQUE LIMIT|POWER LIMITED/
+  draw()
+  assert.doesNotMatch(read(), banners)
+  flight.settlingRisk = 0.4
+  draw()
+  assert.doesNotMatch(read(), banners)
+  flight.settlingRisk = 0.6
+  draw()
+  assert.match(read(), /SINK RATE · FLY FORWARD/)
+  flight.settling = true
+  draw()
+  assert.match(read(), /SETTLING · NOSE DOWN, FLY OUT/)
+  assert.doesNotMatch(read(), /SINK RATE/)
+  flight.settling = false
+  flight.settlingRisk = 0
+  flight.overTorque = true
+  draw()
+  assert.match(read(), /TORQUE LIMIT/)
+  flight.overTorque = false
+  flight.spent = true
+  draw()
+  assert.match(read(), /POWER LIMITED/)
+  assert.doesNotMatch(read(), /TORQUE LIMIT/)
+  flight.spent = false
+  draw()
+  assert.doesNotMatch(read(), banners)
+})
+
+test('rules 2 captions a hover with the tail to the wind once a leg', async (t) => {
+  const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  flight.tailwind = true
+  draw()
+  assert.match(read(), /TAIL TO THE WIND · TURN INTO IT/)
+  draw({ dt: 5 })
+  assert.doesNotMatch(read(), /TAIL TO THE WIND/)
+  draw()
+  assert.doesNotMatch(read(), /TAIL TO THE WIND/)
+})

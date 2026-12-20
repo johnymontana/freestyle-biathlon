@@ -348,6 +348,7 @@ const settings = setup(
     if (key === 'minimap' && atlas) atlas.miniMode = value
     // The flight pause menu opens these settings; Handling applies on resume.
     if (key === 'handling' && air?.flight) air.flight.handling = value
+    if (key === 'reduceMotion' && air?.flight) air.flight.reduceMotion = value
   },
 )
 function resetInput() {
@@ -882,6 +883,7 @@ function releaseFlight() {
   air.hud?.dispose()
   air.views?.dispose()
   air.park?.dispose()
+  air.plumes?.dispose()
   air = null
   show('flight', false)
   nav.hidden = false
@@ -964,6 +966,8 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
     { x, z, y: ground.height(x, z), heading: flightGuide(site, tour.objective).bearing },
     { model: two?.rules2 ?? null, handling, air: sky },
   )
+  air.flight.reduceMotion = options.reduceMotion
+  air.plumes = two?.createPlumes(scene, ground, sky, air.park.air)
   air.contact = new Touchdown(air.flight)
   air.autopilot = new Autopilot(air.flight)
   air.lesson = site.role === 'base' ? 0 : null
@@ -986,7 +990,8 @@ function drawFlight(event) {
   const { flight, contact, scene, views, park, hud, names, elapsed, drop, autopilot } = air
   const { camera } = air
   camera.aspect = world.camera.aspect
-  park.update(flight, graphics.detail, tour.objective, elapsed)
+  park.update(flight, graphics.detail, tour.objective, elapsed, flight.model?.weather(flight))
+  air.plumes?.update(flight, elapsed)
   hud.draw(camera, views, contact, {
     target: tour.objective,
     completed: tour.completed,
