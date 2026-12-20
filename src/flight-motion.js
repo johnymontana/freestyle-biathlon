@@ -47,8 +47,11 @@ function outward(position, velocity, extent) {
 // track turn clockwise from north. Positive pitch raises the nose and bank
 // lowers the right side, all in radians (YXZ: pitch, -heading, -bank).
 export class Flight {
-  constructor(ground, pose) {
+  // Rules 1 ignores the options; rules 2 (ADR 0048) reads them.
+  constructor(ground, pose, { rules = 1, handling = 'standard' } = {}) {
     this.ground = ground
+    this.rules = rules
+    this.handling = handling
     this.restore(pose)
   }
   restore({
