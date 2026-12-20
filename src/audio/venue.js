@@ -1,17 +1,27 @@
+import { CROWD, placements } from '../venue.js'
 import { VoicePool, hear, heard, listenFrom, listener, point, pointOn } from './space.js'
 
 // The crowd (#183, ADR 0033): a murmur loop at each venue point and a swell when the start goes,
 // when the first rider reaches each range and at the first finish. Heard from the camera through
 // the same distance law as the riders. All of it goes into the effects bus.
 
-// Where the crowd stands until the venue kit (#168) gives its stands: beside the start, each
-// range and the finish, on the right of the piste. #168 can pass its own points to setCourse.
-export const STANDS = 16
+// Where the crowd stands: the venue kit's crowd cards (#168) at the start and the finish, a point
+// on each side of the piste for each card, and beside each range, where the kit has none, on the
+// right of the piste at the kit's crowd distance.
+export const STANDS = CROWD
 export function venuePoints(course) {
+  const points = []
+  for (const site of placements(course)) {
+    const kind = site.name === 'start' || site.name === 'finish' ? site.name : null
+    if (kind)
+      for (const item of site.items)
+        if (item.piece === 'CrowdCard') points.push({ kind, d: item.d, lateral: item.x })
+  }
+  const ranges = course.ranges.map((d, i) => ({ kind: 'range', i, d, lateral: STANDS }))
   return [
-    { kind: 'start', d: 8, lateral: STANDS },
-    ...course.ranges.map((d, i) => ({ kind: 'range', i, d, lateral: STANDS })),
-    { kind: 'finish', d: course.length - 6, lateral: STANDS },
+    ...points.filter((p) => p.kind === 'start'),
+    ...ranges,
+    ...points.filter((p) => p.kind === 'finish'),
   ]
 }
 
@@ -37,7 +47,7 @@ export class Venue {
     this.ear = listener()
     this.heard = heard()
     this.scaled = point()
-    this.distance = new Float64Array(8).fill(Infinity)
+    this.distance = new Float64Array(16).fill(Infinity)
     this.owner = new Int8Array(LOOPS).fill(-1)
     this.swelled = 0
   }

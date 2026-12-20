@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Autopilot } from '../src/autopilot.js'
+import { createAir, density } from '../src/flight-air.js'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
-import { dropFor, siteById } from '../src/flight-sites.js'
+import { rules2 as model } from '../src/flight-rules2.js'
+import { dropFor, siteById, sites } from '../src/flight-sites.js'
 import { planRoute } from '../src/flight-route.js'
 import { Touchdown } from '../src/touchdown.js'
 import { Tour } from '../src/tour-records.js'
@@ -169,4 +171,114 @@ test('control engages on the command, follows a new site, yields to the pilot an
   autopilot.control(press, brown, 1 / hz)
   assert.deepEqual(autopilot.control(press, brown, 1 / hz), { controls: press, notice: null })
   assert.equal(autopilot.isActive, false)
+})
+
+// Flight rules 2 (#341): in calm air the loaded Rising Wolf hover is out of power on Standard,
+// so the autopilot hands back in slow flight; Assisted's extra power lets it hover. The real
+// air's wind always leaves enough to hover, so this flies an explicit calm air.
+const calm = {
+  sample: (x, y) => ({
+    wx: 0,
+    wy: 0,
+    wz: 0,
+    speed: 0,
+    from: 0,
+    gustiness: 0,
+    turbulence: 0,
+    density: density(y),
+  }),
+}
+function rules2(from, handling) {
+  const { x, z, heading } = from
+  const pose = { x, z, y: ground.height(x, z), heading }
+  const flight = new Flight(ground, pose, { model, handling, air: calm })
+  flight.objective = 'rising-wolf'
+  return new Touchdown(flight)
+}
+
+test('under flight rules 2 the autopilot hands back short of Rising Wolf in slow flight, or hovers on Assisted', () => {
+  const wolf = dropFor('rising-wolf')
+  const contact = rules2(siteById('pickup-rising-wolf'), 'standard')
+  const { flight } = contact
+  const autopilot = new Autopilot(flight)
+  autopilot.engage(wolf)
+  assert.ok(autopilot.hoverMargin() < 0.03)
+  fly(contact, autopilot, 240)
+  assert.equal(autopilot.state, 'off')
+  assert.equal(autopilot.moving, true)
+  assert.equal(autopilot.notice, 'keep-moving')
+  const out = Math.hypot(wolf.x - flight.x, wolf.z - flight.z)
+  assert.ok(out <= 250 && out > 200, `${out} m out`)
+  assert.ok(flight.airspeed > 10 && flight.margin > 0, `${flight.airspeed} m/s`)
+
+  const easy = rules2(siteById('pickup-rising-wolf'), 'assisted')
+  const pilot = new Autopilot(easy.flight)
+  pilot.engage(wolf)
+  assert.ok(pilot.hoverMargin() >= 0.03)
+  fly(easy, pilot, 240)
+  assert.equal(pilot.moving, false)
+  assert.equal(pilot.state, 'off')
+  assert.equal(pilot.notice, null)
+  assertHover(easy.flight, pilot.route.hover)
+})
+
+test('under flight rules 2 the autopilot reaches and holds the Rising Wolf hover in its wind', (t) => {
+  const wolf = dropFor('rising-wolf')
+  const { x, z, heading } = siteById('pickup-rising-wolf')
+  const air = createAir(ground)
+  const flight = new Flight(ground, { x, z, y: ground.height(x, z), heading }, { model, air })
+  flight.objective = 'rising-wolf'
+  const contact = new Touchdown(flight)
+  const autopilot = new Autopilot(flight)
+  autopilot.engage(wolf)
+  const { hover } = autopilot.route
+  let wind = Infinity
+  fly(contact, autopilot, 240, () => {
+    if (Math.hypot(hover.x - flight.x, hover.z - flight.z) < 50) wind = Math.min(wind, flight.wind.speed)
+    return !autopilot.isActive
+  })
+  t.diagnostic(`lightest wind near the hover ${wind.toFixed(1)} m/s`)
+  assert.equal(autopilot.state, 'off')
+  assert.ok(wind > 11.5, `${wind} m/s`)
+  assert.equal(autopilot.moving, false)
+  assertHover(flight, hover)
+})
+
+// Every drop's hover must be one the autopilot can hold, or it never hands back. It hovers at
+// the route's hover, 30 m over the pad, or 40 m over trees standing higher there (Bowman
+// Lake). pnpm flight:report flies every drop from the base; these start 1.5 km out.
+for (const id of ['drop-bowman-lake', 'hidden-lake-overlook', 'drop-two-medicine'])
+  test(`the autopilot settles in the ${id} hover and hands back`, () => {
+    const site = siteById(id)
+    const x = site.x - 1500 * Math.sin(site.heading),
+      z = site.z + 1500 * Math.cos(site.heading)
+    const pose = { x, z, y: ground.obstacle(x, z) + 150, heading: site.heading, rotor: 1 }
+    const contact = new Touchdown(new Flight(ground, pose))
+    const autopilot = new Autopilot(contact.flight)
+    autopilot.engage(site)
+    for (let frame = 1; frame <= 120 * hz && autopilot.isActive; frame++) {
+      const event = contact.update(1 / hz, autopilot.frame(1 / hz))
+      assert.equal(event, undefined, `${event?.type} at ${frame / hz} s`)
+    }
+    assert.equal(autopilot.state, 'off')
+    const { flight } = contact
+    const { hover } = autopilot.route
+    assertHover(flight, { ...hover, y: autopilot.hoverY })
+    assert.ok(flight.y - ground.obstacle(flight.x, flight.z) > 35)
+  })
+
+test('only the Bowman Lake hover rises above the route hover, to clear its trees', () => {
+  for (const site of sites.filter((s) => s.role === 'drop')) {
+    const pose = { x: site.x - 700 * Math.sin(site.heading), z: site.z + 700 * Math.cos(site.heading) }
+    const flight = new Flight(ground, { ...pose, y: ground.obstacle(pose.x, pose.z) + 100, rotor: 1 })
+    const autopilot = new Autopilot(flight)
+    autopilot.engage(site)
+    const { hover } = autopilot.route
+    assert.ok(Math.abs(hover.y - ground.height(site.x, site.z) - 30) < 1e-9, site.id)
+    if (site.id !== 'drop-bowman-lake') assert.equal(autopilot.hoverY, hover.y, site.id)
+    else
+      assert.ok(
+        autopilot.hoverY === ground.obstacle(hover.x, hover.z) + 40 && autopilot.hoverY > hover.y + 30,
+      )
+  }
 })

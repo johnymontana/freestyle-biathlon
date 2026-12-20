@@ -82,6 +82,8 @@ python scripts/audio/slope.py
 python scripts/audio/booth.py /path/to/model-directory
 ```
 
+`booth.py` also renders the race calls (#181) into [calls.mp3](../src/assets/audio/calls.mp3) with [calls.json](../src/assets/audio/calls.json): each rider's first name from the [cast vault](cast/README.md), once to open a call and once to end one, and the phrases in [stories.json](../src/assets/audio/stories.json), in the same voice at 32 kbps. The game joins a name and a phrase into one call. The bank adds 236 KB.
+
 For the helicopter alone, install FFmpeg with libmp3lame, then run these commands from the repository root. The effects bank requires no voice model.
 
 ```sh
@@ -121,7 +123,7 @@ The check ran on an Apple M4 Max with macOS 27.2.1 and Node 26.13.0. The model t
 | `nature` | Same, plus Node for `scripts/nature/seed.mjs` | `wildlife.glb` and `forest.glb` byte-identical | 9.5 s |
 | `score` | Python 3.11.14 with numpy 2.4.6 and scipy 1.17.1, FFmpeg 9.0.2 with libmp3lame | `lift-off.mp3`, `night-line.mp3` and `cold-snap.mp3` byte-identical | 11.8 s |
 | `slope` | Same | `slope.mp3` and `slope.json` byte-identical | 1.4 s |
-| `booth` | Same, plus kokoro-onnx 0.6.1 with onnxruntime 1.32.0 and the Kokoro v1.0 files | `booth.mp3` and `booth.json` byte-identical | 12.8 s |
+| `booth` | Same, plus kokoro-onnx 0.6.1 with onnxruntime 1.32.0 and the Kokoro v1.0 files | `booth.mp3`, `booth.json`, `calls.mp3` and `calls.json` byte-identical | 12.8 s |
 
 To repeat the runs from a linked worktree, point the check at the main checkout's environments.
 

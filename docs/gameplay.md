@@ -61,7 +61,7 @@ Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both
 - In the cockpit, the panel's moving map is heading-up. The arc above it shows the heading in its box, the bearing to the destination as a lime caret and the track as a cyan diamond. Line the caret up with the box.
 - Open the flight chart to freeze the flight, inspect the numbered lines or scout a course in 3D. The chart shows the autopilot route in legs with distance and bearing, the total length and the time at cruise and at 70 m/s. Blue figures give the highest ground in each grid square, rounded up to 100 m, in thousands with the hundreds raised: **2⁷** is 2,700 m. Drag from the helicopter or a pad to measure a distance and bearing. Select **Guide me here** to change the destination. Close the chart to keep the old one. Hiding names leaves the guidance visible. Trails are hidden on the chart until you turn them on.
 - When **Fast cruise ready** appears, toggle cruise and keep pitching forward. You still steer. Toggle again to exit. Descent, terrain or a nearby approach can also end cruise. **Slowing for approach** leaves you in charge of braking.
-- Cruise now reaches **600 m/s**, so the first leg takes about two minutes by hand. Press **T**, gamepad **X**, or touch **Auto** to hand the trip to the autopilot, from the ground or in the air. It follows the valleys to a hover **150 m** from the landing ring and **30 m** above it, on the approach line, and you fly and grade the landing. Any flight input or another press takes control with your speed kept. Choosing a new destination on the map replans the route. It is unavailable when there is no next start.
+- Cruise now reaches **600 m/s**, so the first leg takes about two minutes by hand. Press **T**, gamepad **X**, or touch **Auto** to hand the trip to the autopilot, from the ground or in the air. It follows the valleys to a hover **150 m** from the landing ring and **30 m** above it (higher where trees under the hover stand taller, as at Bowman Lake, so it stays 40 m clear of them), on the approach line, and you fly and grade the landing. Any flight input or another press takes control with your speed kept. Choosing a new destination on the map replans the route. It is unavailable when there is no next start.
 
 | Map · Pick a numbered course                                                                                            | Fast cruise · Keep steering                                                          |
 | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -370,7 +370,7 @@ Add `?rivals=3` to the address to race up to seven AI riders on a Quick Run, for
 
 ### Event formats
 
-Every course hosts five formats. **Game settings → Quick Run event** picks one for Quick Run, and `?format=` does the same in a link, for example `?run=13&format=sprint`. A Race on Quick Run stays alone unless you add `?rivals=N`. The other formats bring a field the size of **Field size**, or `?rivals=N` riders.
+Every course hosts six formats. **Game settings → Quick Run event** picks one for Quick Run, and `?format=` does the same in a link, for example `?run=13&format=sprint`. A Race on Quick Run stays alone unless you add `?rivals=N`. The other formats bring a field the size of **Field size**, or `?rivals=N` riders.
 
 | Format         | Start                                                           | Winner                             | Missed target           |
 | -------------- | --------------------------------------------------------------- | ---------------------------------- | ----------------------- |
@@ -379,8 +379,10 @@ Every course hosts five formats. **Game settings → Quick Run event** picks one
 | Pursuit        | Staggered so the field should meet at the finish, slowest first | First across the line              | 1.5 s hold              |
 | Sprint         | One rider every 15 seconds                                      | Fastest own time, ties by score    | 1.5 s hold              |
 | Time Challenge | Alone, against a ghost of your best or the par time             | Gold, silver or bronze against par | 1.5 s hold              |
+| Individual     | One rider every 15 seconds                                      | Fastest own time, ties by score    | 6 s added to your time  |
 
 - In a Show Off, the finishing table gives each gap in points.
+- With `?range=2`, the new range, each miss sends you round the penalty loop beside the range, a lap a miss, alone as well as in a heat. The range readout counts down the laps and seconds left.
 - In a Time Challenge, the HUD box shows **Par** or **Best** and how far you are ahead (−) or behind (+) at the last 50 m mark. Gold needs the expert par time, bronze the field par. A faster finish becomes the course's new ghost on this device.
 
 ## Explore the terrain

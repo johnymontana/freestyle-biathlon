@@ -168,10 +168,19 @@
           <div class="ammo">
             <strong id="hits"></strong>
             <div id="rounds"></div>
+            <small id="rangeWind"></small>
             <div class="steady"><b></b></div>
             <small id="fireHint"></small>
+            <div class="spareActions">
+              <button id="loadSpare" hidden>Load</button>
+              <button id="leaveRange" hidden>Leave</button>
+            </div>
           </div>
-          <button id="hold">Steady</button>
+          <button id="hold">Breath</button>
+          <div class="sightClicks" id="sightClicks" hidden>
+            <button id="clickLeft" aria-label="Sight click left">◀</button>
+            <button id="clickRight" aria-label="Sight click right">▶</button>
+          </div>
           <div id="cross"><b></b></div>
         </div>
         <div id="event" role="status"></div>
@@ -515,9 +524,11 @@
                 <option value="pursuit">Pursuit</option>
                 <option value="sprint">Sprint</option>
                 <option value="time">Time Challenge</option>
+                <option value="individual">Individual</option>
               </select></label
             >
             <label>Trick assist<input type="checkbox" id="trickAssist" /></label>
+            <label>Zero the sight for me<input type="checkbox" id="autoZero" /></label>
             <small>Hold or toggle</small>
             <label>Toggle tuck<input type="checkbox" id="toggleTuck" /></label>
             <label>Toggle brake<input type="checkbox" id="toggleBrake" /></label>

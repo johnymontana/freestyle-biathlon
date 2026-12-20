@@ -1,5 +1,5 @@
 import { parTimes, pursuitDelays } from './heat.js'
-import { RULES } from './race.js'
+import { RULES, rulesetOf } from './race.js'
 import { parFor } from './relate/lines.js'
 
 // Event types (#193): the five formats of ADR 0036, each a configuration of a heat. No DOM,
@@ -10,7 +10,8 @@ import { parFor } from './relate/lines.js'
 //   start   'mass' | 'pursuit' | 'interval', as Heat takes it (#144)
 //   heat    the Heat's own win rule: 'race' (finish order; net time for an interval start, which
 //           Heat applies itself) or 'showoff' (score, no miss penalty)
-//   misses  a miss is held at the range exit (ADR 0036). Show Off scores it nothing instead
+//   misses  a miss is held at the range exit (ADR 0036). Show Off scores it nothing instead, and
+//           'time' adds INDIVIDUAL_PENALTY to the finish time with no hold (the Individual, #317)
 //   solo    the player races alone, against a ghost of the par time or their best
 export const FORMATS = Object.freeze(
   [
@@ -19,6 +20,7 @@ export const FORMATS = Object.freeze(
     { id: 'pursuit', name: 'Pursuit', start: 'pursuit', heat: 'race', misses: true, solo: false },
     { id: 'sprint', name: 'Sprint', start: 'interval', heat: 'race', misses: true, solo: false },
     { id: 'time', name: 'Time Challenge', start: 'mass', heat: 'race', misses: true, solo: true },
+    { id: 'individual', name: 'Individual', start: 'interval', heat: 'race', misses: 'time', solo: false },
   ].map((f) => Object.freeze(f)),
 )
 const byId = new Map(FORMATS.map((f) => [f.id, f]))
@@ -26,8 +28,9 @@ export const formatOf = (id) => byId.get(id) ?? byId.get('race')
 export const isFormat = (id) => byId.has(id)
 
 // The formats each course supports, by permanent course id (ADR 0015), the circuit's event format
-// first. Every course has baked par times (#41), so every course can host all five; the order
-// spreads the circuit's events across the formats, a few of each in every tier but the first.
+// first. Every course has baked par times (#41), so every course can host all six; the order
+// spreads the circuit's events across the formats, a few of each in every tier but the first. The
+// Individual (#317) comes last everywhere, so no circuit event is one until the circuit says so.
 const all = (first) => [first, ...FORMATS.map((f) => f.id).filter((id) => id !== first)]
 export const COURSE_FORMATS = Object.freeze({
   'logan-pass': all('race'),
@@ -234,16 +237,27 @@ export function rivalsFor({ format, lineup = null, tour = false, rivals = 0, siz
 // The record a run's best score is kept under (course-identity.js personalBest, #259): a rules 1
 // Race keeps the course's own, with ADR 0015's legacy run-number key, and each other format and
 // rules version a record of its own, `<id>[.<format>][.rules<n>]`. So a Show Off without holds
-// sets no Race best, and a heat against rivals, which races rules 2, none for a run alone.
-export function recordKey({ course, format = 'race', rules = '1' }) {
+// sets no Race best, and a heat against rivals, which races rules 2, none for a run alone. Under
+// the graded range a run whose sight the game zeroed where the player would click it (assisted,
+// #315) keeps a best of its own, `<id>[.<format>].rules<n>.zeroed`.
+export function recordKey({ course, format = 'race', rules = '1', assisted = false }) {
   if (format === 'race' && rules === '1') return course
-  const id = course.id + (format === 'race' ? '' : '.' + format) + (rules === '1' ? '' : '.rules' + rules)
+  const id =
+    course.id +
+    (format === 'race' ? '' : '.' + format) +
+    (rules === '1' ? '' : '.rules' + rules) +
+    (assisted && rulesetOf(rules).range === 2 ? '.zeroed' : '')
   return { id, run: NaN }
 }
 
-// Every record a course can hold, one per format and rules version, rules 1 Race first.
-export const recordKeys = (course) =>
-  RULES.flatMap((rules) => FORMATS.map((f) => recordKey({ course, format: f.id, rules })))
+// Every record a course can hold, one per format and rules version, rules 1 Race first, then the
+// assisted records of the graded range's rules.
+export const recordKeys = (course) => [
+  ...RULES.flatMap((rules) => FORMATS.map((f) => recordKey({ course, format: f.id, rules }))),
+  ...RULES.filter((rules) => rulesetOf(rules).range === 2).flatMap((rules) =>
+    FORMATS.map((f) => recordKey({ course, format: f.id, rules, assisted: true })),
+  ),
+]
 
 // What the HUD and results call a best: plain under rules 1, "vs rivals" for a heat's rules.
 export const bestLabel = (rules = '1') => (rules === '1' ? 'Best' : 'Best vs rivals')

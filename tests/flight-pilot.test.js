@@ -1,20 +1,25 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fly, gradeOf, landing, loadGround } from '../scripts/flight/pilot.mjs'
+import { fly, gradeOf, landing, loadGround, onApproach } from '../scripts/flight/pilot.mjs'
 import { Flight } from '../src/flight-motion.js'
 import { siteById } from '../src/flight-sites.js'
 
-// Short legs from each course's pickup keep this fast; pnpm flight:report flies from the base.
+// Each leg starts in the air 400 m short of its ring, so the autopilot flies only the
+// approach to its hover before the landing; pnpm flight:report flies every leg from the base.
+const OUT = 400
 const legs = [
-  ['pickup-logan-pass', 'hidden-lake-overlook', 1],
-  ['pickup-piegan-shoulder', 'drop-piegan-shoulder', 8],
-  ['pickup-rising-wolf', 'drop-rising-wolf', 13],
+  ['hidden-lake-overlook', 1],
+  ['drop-piegan-shoulder', 8],
+  ['drop-rising-wolf', 13],
 ]
+const leg = (to, rules = 1, handling = 'standard') => ({ to, rules, handling, pose: onApproach(to, OUT) })
+const flown = new Map()
 
-for (const [from, to, grade] of legs)
+for (const [to, grade] of legs)
   test(`the test pilot lands at the grade ${grade} drop at B or better under flight rules 1`, (t) => {
     assert.equal(gradeOf(to), grade)
-    const result = fly({ from, to, rules: 1 })
+    const result = fly(leg(to))
+    flown.set(to, result)
     t.diagnostic(JSON.stringify(result))
     assert.equal(result.event, 'arrival')
     assert.ok(['S', 'A', 'B'].includes(result.grade), result.grade)
@@ -23,8 +28,8 @@ for (const [from, to, grade] of legs)
   })
 
 test('the same leg flies the same way twice', () => {
-  const leg = { from: 'pickup-logan-pass', to: 'hidden-lake-overlook', rules: 1 }
-  assert.deepEqual(fly(leg), fly(leg))
+  const first = flown.get('hidden-lake-overlook') ?? fly(leg('hidden-lake-overlook'))
+  assert.deepEqual(fly(leg('hidden-lake-overlook')), first)
 })
 
 test('the landing controller stays finite exactly over the pad while still moving', () => {
@@ -39,5 +44,15 @@ test('the landing controller stays finite exactly over the pad while still movin
   })
   const controls = landing(flight, site, { speed: 0, from: 0 })
   for (const key of ['pitch', 'bank', 'yaw', 'lift']) assert.ok(Number.isFinite(controls[key]), key)
-  assert.ok(!('firm' in fly({ from: 'pickup-logan-pass', to: 'hidden-lake-overlook' })))
+  const result = flown.get('hidden-lake-overlook') ?? fly(leg('hidden-lake-overlook'))
+  assert.ok(!('firm' in result))
 })
+
+for (const handling of ['assisted', 'standard', 'expert'])
+  test(`the test pilot lands at Rising Wolf at B or better under flight rules 2 on ${handling}`, (t) => {
+    const result = fly(leg('drop-rising-wolf', 2, handling))
+    t.diagnostic(JSON.stringify(result))
+    assert.equal(result.event, 'arrival')
+    assert.ok(['S', 'A', 'B'].includes(result.grade), result.grade)
+    assert.equal(result.impacts, 0)
+  })

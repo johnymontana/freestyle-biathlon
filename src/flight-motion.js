@@ -1,13 +1,15 @@
 import { W, H, clamp, mix } from './terrain.js'
 
 const DEG = Math.PI / 180
-const TILT = 20 * DEG
+export const TILT = 20 * DEG
 export const ORDINARY = 70
 export const FAST = 600
 export const THRUST = 7
 export const BOOST = 45
 const BRAKE = 6
 const MARGIN = 12
+const LEVEL = Object.freeze({ pitch: 0, bank: 0 })
+const NO_DRAG = Object.freeze({ x: 0, z: 0 })
 
 function fastRamp(speed) {
   return Math.max(0, speed ** 2 - ORDINARY ** 2) / (2 * BOOST)
@@ -47,11 +49,24 @@ function outward(position, velocity, extent) {
 // track turn clockwise from north. Positive pitch raises the nose and bank
 // lowers the right side, all in radians (YXZ: pitch, -heading, -bank).
 export class Flight {
-  // Rules 1 ignores the options; rules 2 (ADR 0049) reads them.
-  constructor(ground, pose, { rules = 1, handling = 'standard' } = {}) {
+  // Rules 1 ignores the options. Rules 2 (ADR 0049) flies with `model`, the `rules2` export of
+  // flight-rules2.js, which the game loads only for ?flight=2, and reads the rest. `air` is
+  // createAir's air mass (calm when left out). The caller sets `objective`, the tour
+  // objective's course, every frame: the air between sites and the group aboard follow its drop.
+  constructor(
+    ground,
+    pose,
+    { model = null, rules = model?.rules ?? 1, handling = 'standard', air = null } = {},
+  ) {
+    if (rules !== (model?.rules ?? 1))
+      throw new TypeError(`Flight rules ${rules} needs its model, as rules2 from flight-rules2.js`)
     this.ground = ground
     this.rules = rules
+    this.model = model
     this.handling = handling
+    this.air = air
+    this.objective = null
+    model?.init(this)
     this.restore(pose)
   }
   restore({
@@ -71,10 +86,18 @@ export class Flight {
     Object.assign(this, { x, y, z, vx, vy, vz, heading, pitch, bank, yawRate, rotor, rotorAngle })
     this.power = rotor * 0.6
     this.cruising = this.canCruise = this.terrainWarning = this.edgeWarning = false
+    this.model?.reset(this)
   }
   pose() {
     const { x, y, z, vx, vy, vz, heading, pitch, bank, yawRate, rotor, rotorAngle } = this
     return { x, y, z, vx, vy, vz, heading, pitch, bank, yawRate, rotor, rotorAngle }
+  }
+  // Rules 2 draws the hover hold's correction as cabin lean (#342); rules 1 has none.
+  get lean() {
+    return this.model ? this.model.lean(this) : LEVEL
+  }
+  get groundspeed() {
+    return this.speed
   }
   get speed() {
     return Math.hypot(this.vx, this.vz)
@@ -88,7 +111,13 @@ export class Flight {
   get altitude() {
     return this.y
   }
+  // Rules 2: the weight aboard, 1 when empty.
+  get load() {
+    return this.model ? this.model.load(this) : 1
+  }
+  // Rules 2 counts airspeed, with room for the wind to change between steps.
   get slowing() {
+    if (this.rules === 2) return !this.cruising && this.airspeed > ORDINARY + 0.5
     return !this.cruising && this.speed > ORDINARY + 1e-6
   }
 
@@ -111,7 +140,8 @@ export class Flight {
     if (this.rotor > 1 - 1e-10) this.rotor = 1
     this.rotorAngle += (spin + this.rotor) * 6 * Math.PI * dt
     const inputTilt = Math.hypot(pitch, bank)
-    this.power = this.rotor * (0.6 + 0.25 * lift + 0.15 * Math.min(1, inputTilt))
+    if (this.model) this.model.breathe(this, dt, lift)
+    else this.power = this.rotor * (0.6 + 0.25 * lift + 0.15 * Math.min(1, inputTilt))
     if (spin < 1) return
 
     const response = 1 - Math.exp(-dt / 0.35)
@@ -141,20 +171,49 @@ export class Flight {
     // Extra thrust is along travel only. On exit bleed off excess speed
     // without snapping sideways motion to the nose or braking to a hover.
     const boost = this.cruising ? (BOOST - THRUST) * Math.max(0, ax * fx + az * fz) : 0
-    const drag = Math.min(THRUST, speed * 0.125) * (1 - Math.min(1, tilt))
-    const vx = this.vx + (THRUST * ax + (boost - drag) * fx) * dt
-    const vz = this.vz + (THRUST * az + (boost - drag) * fz) * dt
-    const cap = this.cruising ? FAST : Math.max(ORDINARY, speed - BOOST * dt)
-    const scale = cap / Math.max(cap, Math.hypot(vx, vz))
-    const nextX = outward(this.x, vx * scale, W),
-      nextZ = outward(this.z, vz * scale, H)
-    const nextY = clamp(this.vy * Math.exp(-0.09 * (1 - Math.abs(lift)) * dt) + lift * 8 * dt, -30, 40)
+    let vx, vz, nextY
+    if (this.model) {
+      const next = this.model.move(this, dt, {
+        ax,
+        az,
+        boost,
+        fx,
+        fz,
+        tilt,
+        pitch,
+        bank,
+        s,
+        c,
+        response,
+        lift,
+      })
+      vx = next.vx
+      vz = next.vz
+      nextY = next.vy
+    } else {
+      const drag = Math.min(THRUST, speed * 0.125) * (1 - Math.min(1, tilt))
+      vx = this.vx + (THRUST * ax + (boost - drag) * fx) * dt
+      vz = this.vz + (THRUST * az + (boost - drag) * fz) * dt
+      const cap = this.cruising ? FAST : Math.max(ORDINARY, speed - BOOST * dt)
+      const scale = cap / Math.max(cap, Math.hypot(vx, vz))
+      vx *= scale
+      vz *= scale
+      nextY = clamp(this.vy * Math.exp(-0.09 * (1 - Math.abs(lift)) * dt) + lift * 8 * dt, -30, 40)
+    }
+    const nextX = outward(this.x, vx, W),
+      nextZ = outward(this.z, vz, H)
     this.x = clamp(this.x + ((this.vx + nextX) * dt) / 2, MARGIN, W - MARGIN)
     this.z = clamp(this.z + ((this.vz + nextZ) * dt) / 2, MARGIN, H - MARGIN)
     this.y += ((this.vy + nextY) * dt) / 2
     this.vx = nextX
     this.vy = nextY
     this.vz = nextZ
+  }
+
+  // Rules 2: the drag at level attitude, toward the air's motion. Autopilots fly against it.
+  // Rules 1 has no such drag.
+  drag(vx = this.vx, vz = this.vz) {
+    return this.model ? this.model.drag(this, vx, vz) : NO_DRAG
   }
 
   #checkPath(speed, fx, fz, steering, toggle) {

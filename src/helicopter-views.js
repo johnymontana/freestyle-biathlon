@@ -414,7 +414,11 @@ export function helicopterViews(scene, model, ground) {
     },
     // extra: { map(canvas, elapsed), distance } for the cockpit panel's moving map (#293).
     frame(camera, flight, bearing, usableHeight = 1, extra = {}) {
-      const { x, y, z, heading, pitch, bank, speed, height, altitude, vy } = flight
+      const { x, y, z, heading, speed, height, altitude, vy } = flight
+      // Rules 2 shows the hover hold's correction as cabin lean (#342).
+      const lean = flight.rules === 2 && flight.lean
+      const pitch = lean ? flight.pitch + lean.pitch : flight.pitch
+      const bank = lean ? flight.bank + lean.bank : flight.bank
       const readings = { heading, pitch, bank, speed, height, altitude, vy, bearing }
       model.position.set(x, y, z)
       model.rotation.set(pitch, -heading, -bank, 'YXZ')
