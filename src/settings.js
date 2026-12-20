@@ -123,6 +123,7 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     'captionSize',
     'captionBackground',
     'voice',
+    'handling',
   ]
   for (const key of plain) {
     const el = $(key)
