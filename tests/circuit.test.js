@@ -362,6 +362,11 @@ test('a circuit heat races every rival its line-up names, whatever the order of 
             l.rivals.map((p) => p.id).toSorted(),
             `${difficulty} ${size} stage ${l.stage}`,
           )
+          // startHeat races the line-up's riders as they are: their band's mistake rates, scaled once.
+          const mistakes = new Map(l.rivals.map((p) => [p.id, p.mistake]))
+          for (const r of heat.riders)
+            if (r !== heat.player)
+              assert.equal(r.persona.mistake, mistakes.get(r.id), `${difficulty} ${r.id}`)
           const ids = ['player', ...raced].sort(() => random() - 0.5)
           circuit.record(ids.map((id, i) => ({ id, place: i + 1, player: id === 'player' })))
         }

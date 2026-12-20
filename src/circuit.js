@@ -66,7 +66,7 @@ export const LADDER = Object.freeze({
   ]),
 })
 // Every stage of an event at one difficulty uses one band, so a rider kept from the last heat is
-// always inside the next heat's range: startHeat's difficulty drops any rider outside it.
+// always inside the next heat's range and races at that band's mistake rates.
 
 // The band a stage of an event at `difficulty` races: { pace, skill, range }, where pace names
 // #153's difficulty for startHeat, skill is the target and range the band's skill range.
@@ -96,7 +96,7 @@ export const PURSUIT_GAPS = 0.5
 // below the skill range of the stage's band, so they start ahead of every rival in it. Every
 // rival's delay grows by the same amount, so on the long pursuit courses most of the band reaches
 // pursuitCap (15 s after PURSUIT_GAPS) and leaves together. Later heats start on the times the
-// player raced. 200 simulated circuits at Normal took a median of 5.5 attempts to medal in a
+// player raced; a player with no time from the last heat starts first again. 200 simulated circuits at Normal took a median of 5.5 attempts to medal in a
 // pursuit with the player expected at the band's lower edge, and 2.5 with this (#193). Start
 // value, tuned with pnpm circuit:sim.
 export const PURSUIT_HANDICAP = 0.2
@@ -220,7 +220,8 @@ export function readEvent(doc, { courses = lines, pool = cast } = {}) {
   const last = isObject(e.last) ? e.last : null
   const spread = Number.isInteger(e.spread) && e.spread > 0 ? e.spread : Infinity
   // An event stored before each stage raced one #153 band can hold riders outside its stage's
-  // band, who would not race the heat. They are replaced, the same way on every load.
+  // band, who would not belong to its field or its mistake rates. They are replaced, the same way
+  // on every load.
   const field = pickField({
     pool,
     rivals: e.field.length,
@@ -229,6 +230,7 @@ export function readEvent(doc, { courses = lines, pool = cast } = {}) {
     seed: e.seed,
     stage: e.stage,
     keep: e.field,
+    avoid: e.out ?? [],
   }).map((p) => p.id)
   return {
     course: e.course,
