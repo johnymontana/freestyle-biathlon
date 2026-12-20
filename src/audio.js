@@ -28,6 +28,7 @@ const notes = {
   lock: [84, 91],
   fork: [64, 71, 78],
   miss: [43],
+  fall: [43, 38],
   range: [64, 71],
   rush: [69, 76, 81, 83, 88],
   sweep: [72, 76, 79, 84],
@@ -415,7 +416,8 @@ export class Sound {
       if (race.impact.stomp && type !== 'rush') this.chime('lock')
     } else if (type === 'boost') {
       this.sample('boost', race.rush ? 0.61 : 0.48, { rate: race.rush ? 0.82 : 1 })
-    } else if (type === 'lock') this.sample('lock', 0.45)
+    } else if (type === 'fall') this.sample('land', 0.9, { rate: 0.62 })
+    else if (type === 'lock') this.sample('lock', 0.45)
     else if (type === 'range') this.sample('cut', 0.6, { rate: 0.77 })
     else if (type === 'shot' || type === 'hit') {
       this.sample('shot', 0.61, { rate: 0.96 + Math.random() * 0.08 })

@@ -34,8 +34,9 @@ export const time = (t) =>
 const held = (keys, ...codes) => codes.some((key) => keys.has(key))
 export const targetX = (i) => (i - 2) * 1.72
 
-// Race rules versions (ADR 0036): what each one turns on. Version 1 is today's game and stays
-// frozen; version 2 is the Race 1 rule set, which grows while Race 1 lands. Race and Heat read the
+// Race rules versions (ADR 0036): what each one turns on. Version 1 is a run alone and stays
+// frozen; version 2 is the Race 1 rule set, which every heat with rivals races and which can still
+// be tuned until the Race 1 milestone closes. Race and Heat read the
 // named flags, never the version number.
 // falls: wipeouts and balance (#148). overrun: a trick may start that cannot finish before landing,
 // and landing inside it is a fall. lanes: start and range lanes (#144, #149). ammo: rounds per
@@ -140,7 +141,7 @@ export const lateralOf = ({ x, line, d }) => x + (line?.offset(d) ?? 0)
 export class Race {
   // rules: the rules version. penalty: seconds held per missed target when the rules have
   // penalties, 0 for Show Off. penalties: hold misses whatever the rules say; a Quick Run heat
-  // under rules 1 sets it (ADR 0036's win rule), a solo race does not.
+  // under ?rules=1 sets it (ADR 0036's win rule), a solo race does not.
   constructor(
     course,
     notify = () => {},

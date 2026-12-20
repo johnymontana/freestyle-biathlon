@@ -124,7 +124,7 @@ export function viewOf(rider, heat) {
     hold,
     mode: intent?.mode ?? null,
     // Whether the heat's rules give a tow and let riders touch: without them drafting gains
-    // nothing and a block only overlaps the rider behind (rules 1, as the game races for now).
+    // nothing and a block only overlaps the rider behind (rules 1, as a heat under ?rules=1 races).
     tows: !!heat.ruleset?.slipstream,
     contact: !!heat.ruleset?.contact,
   }
