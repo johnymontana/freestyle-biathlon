@@ -103,7 +103,9 @@ export function careerSlot(
       if (!usable(career) || career.readOnly) return null
       const n = await module.recordHeat(career, module.heatRecord(capture, { site }))
       if (n == null) return null
-      held(career)
+      // Only a heat that reached storage counts: a memory career whose save failed is gone at the
+      // next visit, and that is not the browser clearing it.
+      if (career.saved !== false) held(career)
       if (n % REMIND_EVERY === 0 && !flags.backup) tell(onNotice, NOTICES.remind)
       return n
     },
@@ -134,8 +136,9 @@ export function careerSlot(
       if (!usable(career)) return { error: 'The career is unavailable.' }
       const result = await career.importFile(text)
       if (result.counts) {
-        if (result.counts.heats > 0) held(career)
-        else unflag(history(career))
+        if (result.counts.heats > 0) {
+          if (career.saved !== false) held(career)
+        } else unflag(history(career))
         flag('backup')
       }
       return result

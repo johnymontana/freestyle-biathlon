@@ -17,6 +17,8 @@ headwear_style: "helmet"
 pack: "daypack"
 signature: "spin"
 voice: "Soft and careful; thinks before he answers."
+stance: "wary"
+stance_reason: "Keeps his distance from anyone he has not yet seen ride clean."
 skill: 0.7
 risk: 0.08
 aggression: 0.2
@@ -52,7 +54,7 @@ Silhouette: standard build, helmet, daypack pack.
 
 ## Riding
 
-Role: cautious. Signature trick: spin.
+Role: cautious. Signature trick: spin. Toward the player: wary. Keeps his distance from anyone he has not yet seen ride clean.
 
 ## Voice
 

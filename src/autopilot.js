@@ -15,7 +15,9 @@ const LATERAL = 6, // m/s² of the 7 m/s² thrust spent turning
   DESCENT = 0.15, // grade down to the hover
   CLIMB = 30, // m/s to climb ahead of rising route
   TAKEOFF = 25, // metres of clearance before tilting away from the pad
-  HOLD = 1 // seconds of stable hover before arrival
+  HOLD = 1, // seconds of stable hover before arrival
+  THIN = 0.05 // flight rules 2: power margin too thin to climb on (#341)
+export { SLOW, THIN }
 
 const neutral = () => ({ pitch: 0, bank: 0, yaw: 0, lift: 0, commands: [] })
 const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
@@ -28,6 +30,19 @@ function stopping(d) {
   return Math.sqrt(ORDINARY ** 2 + 2 * SHED * (d - low))
 }
 
+// The cyclic for a world acceleration. Rules 2 also flies against the drag through the air,
+// so the autopilot steers by track and holds its hover point in wind (#342), and turns by
+// bank at speed (#345).
+export function cyclic(flight, ax, az) {
+  if (flight.model && !flight.cruising) return flight.model.cyclic(flight, ax, az)
+  const thrust = THRUST
+  const tilt = Math.hypot(ax, az) / thrust
+  const scale = 1 / (thrust * Math.max(1, tilt))
+  const s = Math.sin(flight.heading),
+    c = Math.cos(flight.heading)
+  return { pitch: (ax * s - az * c) * scale, bank: (ax * c + az * s) * scale }
+}
+
 // Fly the planned valley route through the pilot's own inputs, at cruise where
 // Flight allows it, and hand back control in a hover on the approach line.
 export class Autopilot {
@@ -37,6 +52,11 @@ export class Autopilot {
   along = null
   index = 0
   held = 0
+  want = 0
+  slow = null
+  notice = null
+  // The height it hovers at: the route's hover, or CLEAR over trees standing higher.
+  hoverY = 0
 
   constructor(flight, plan = planRoute) {
     this.flight = flight
@@ -71,7 +91,22 @@ export class Autopilot {
     }
     if (!this.isActive) return { controls: pilot, notice }
     if (site !== this.site) this.retarget(site)
-    return { controls: this.frame(dt), notice }
+    const controls = this.frame(dt)
+    notice = this.notice ?? notice
+    this.notice = null
+    return { controls, notice }
+  }
+
+  // Rules 2: where the hover at the hand-back point has under 3% power to spare, hand back in
+  // slow flight short of it instead (#341). The real air's wind gives every drop's hover enough
+  // airspeed, so in the game this needs calm air; the tests fly it in an explicit calm air.
+  get moving() {
+    return this.slow === true
+  }
+
+  // The hover's power to spare out of ground effect at the hand-back point, in its wind now.
+  hoverMargin() {
+    return this.flight.model.hoverMargin(this)
   }
 
   engage(site) {
@@ -87,9 +122,12 @@ export class Autopilot {
     const { flight } = this
     this.site = site
     this.route = this.plan(flight.ground, { x: flight.x, z: flight.z }, site)
+    const { hover } = this.route
+    this.hoverY = Math.max(hover.y, flight.ground.obstacle(hover.x, hover.z) + CLEAR)
     this.along = this.route.along
     this.index = 0
     this.held = 0
+    this.slow = null
   }
 
   #offset(k, d) {
@@ -105,8 +143,8 @@ export class Autopilot {
 
   get eta() {
     if (!this.isActive) return 0
-    const { flight, route } = this
-    return this.remaining / Math.max(flight.speed, ORDINARY) + Math.abs(route.hover.y - flight.y) / CLIMB
+    const { flight } = this
+    return this.remaining / Math.max(flight.speed, ORDINARY) + Math.abs(this.hoverY - flight.y) / CLIMB
   }
 
   shouldYield({ pitch, bank, yaw, lift, commands }) {
@@ -120,14 +158,23 @@ export class Autopilot {
 
     // Spool up and climb straight off the pad, so the gear clears the ring.
     if (this.state === 'takeoff') {
-      if (flight.ground.clearance(flight.x, flight.y, flight.z) < TAKEOFF) {
-        controls.lift = 1
+      const gap = flight.ground.clearance(flight.x, flight.y, flight.z)
+      // Rules 2 tilts away on a thin margin, or once the torque limit stops the climb (#344).
+      const stalled = gap > TAKEOFF / 5 && flight.vy < 0.5
+      const thin = flight.model && flight.margin < THIN && (gap > TAKEOFF / 2 || stalled)
+      if (gap < TAKEOFF && !thin) {
+        controls.lift = flight.model ? flight.model.lift(flight, 1) : 1
         return controls
       }
       this.state = 'flying'
     }
 
     const leg = this.#track()
+    if (flight.model?.handBack(this)) {
+      this.disengage()
+      this.notice = 'keep-moving'
+      return neutral()
+    }
     const aim = this.#steer(leg, controls)
     controls.lift = this.#lift(leg, aim)
     this.#cruise(aim, controls.commands)
@@ -166,7 +213,9 @@ export class Autopilot {
     )
     const bend = Math.min(Math.PI / 2, Math.abs(turn(flight.track, Math.atan2(dx, -dz))))
     const arc = Math.sqrt((LATERAL * d) / (2 * Math.max(Math.sin(bend), 1e-6)))
-    const target = Math.min(stop, Math.max(arc, TURN))
+    let target = Math.min(stop, Math.max(arc, TURN))
+    // Rules 2 trades speed for climb on a thin power margin.
+    if (flight.model && !flight.cruising) target = flight.model.steer(this, target, dx, dz, d, toHover)
     const vx = (dx / d) * target - flight.vx,
       vz = (dz / d) * target - flight.vz
 
@@ -183,16 +232,13 @@ export class Autopilot {
         az -= less * fz
       }
     }
-    const tilt = Math.hypot(ax, az) / THRUST
-    const scale = 1 / (THRUST * Math.max(1, tilt))
-    const s = Math.sin(flight.heading),
-      c = Math.cos(flight.heading)
-    controls.pitch = (ax * s - az * c) * scale
-    controls.bank = (ax * c + az * s) * scale
+    Object.assign(controls, cyclic(flight, ax, az))
 
     // Face the travel, then the pad on the final.
     const facing = toHover < 400 || target < 10 ? hover.heading : Math.atan2(dx, -dz)
     controls.yaw = clamp(turn(flight.heading, facing) * 1.5, -1, 1)
+    // Rules 2 leaves the nose to weathervane at speed (#345).
+    if (flight.model && !flight.cruising) controls.yaw = flight.model.pedal(flight, controls.yaw)
     return { ux: dx / d, uz: dz / d, stop, target }
   }
 
@@ -210,12 +256,20 @@ export class Autopilot {
     for (let r = 0; r <= LOOK; r += 100)
       floor = Math.max(floor, ground.obstacle(flight.x + ux * r, flight.z + uz * r) + CRUISE_GAP)
     height = Math.max(height, Math.min(floor, hover.y + (along[last] - here) * DESCENT))
-    if (toHover < 300) height = hover.y
+    if (toHover < 300) height = this.hoverY
+    if (flight.model) height = flight.model.glide(this, height, toHover)
     for (let t = 0; t <= 5; t++)
       height = Math.max(height, ground.obstacle(flight.x + flight.vx * t, flight.z + flight.vz * t) + CLEAR)
     let climb = clamp((height - flight.y) * 0.5, -30, 40)
-    if (flight.cruising || stop > ORDINARY + 30) climb = Math.max(climb, -4)
-    return clamp((climb - flight.vy) / 4, -1, 1)
+    // Rules 2 limits the climb by the power margin and the descent at low airspeed.
+    if (flight.model && !flight.cruising)
+      climb = flight.model.climb(this, climb, stop > ORDINARY + 30, toHover)
+    else {
+      if (flight.cruising || stop > ORDINARY + 30) climb = Math.max(climb, -4)
+      this.want = climb
+    }
+    const lift = clamp((climb - flight.vy) / 4, -1, 1)
+    return flight.model ? flight.model.lift(flight, lift) : lift
   }
 
   // Cruise wherever Flight offers it. Drop out to shed speed for the stop or
@@ -229,9 +283,8 @@ export class Autopilot {
   // Settle in the hover, then hand back control.
   #settle({ toHover }, elapsed) {
     const { flight } = this
-    const { hover } = this.route
     const stable =
-      toHover < 15 && Math.abs(flight.y - hover.y) < 5 && flight.speed < 2 && Math.abs(flight.vy) < 1
+      toHover < 15 && Math.abs(flight.y - this.hoverY) < 5 && flight.speed < 2 && Math.abs(flight.vy) < 1
     this.held = stable ? this.held + elapsed : 0
     if (this.held < HOLD) return false
     this.disengage()

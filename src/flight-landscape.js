@@ -9,7 +9,7 @@ import { profiles } from './graphics.js'
 import { terrainMaterial } from './mountains.js'
 import { releaseObjects } from './scene.js'
 import { skyDome } from './sky.js'
-import { W, H } from './terrain.js'
+import { W, H, clamp } from './terrain.js'
 import { branches, distant } from './woodland-material.js'
 
 // A plant's position, height and obstacle envelope never depend on which
@@ -31,7 +31,12 @@ function vegetation(group, ground, terrain, assets, air) {
     scale = new T.Vector3()
   const tile = forestTypes.indexOf('lodgepole')
   let lastX, lastZ, lastDetail
-  return function update({ x, z }, detail) {
+  // Rules 2 sways the trees with the wind here (#343); rules 1 keeps 0.38.
+  function sway(speed, dt) {
+    wind.value += (clamp(0.15 + 0.05 * speed, 0.15, 1) - wind.value) * Math.min(1, dt)
+  }
+  return function update({ x, z }, detail, weather, dt) {
+    if (weather) sway(weather.speed, dt)
     const cx = Math.floor(x / 10) * 10 + 5,
       cz = Math.floor(z / 10) * 10 + 5
     if (cx === lastX && cz === lastZ && detail === lastDetail && !terrain.pending) return
@@ -159,15 +164,18 @@ export function flightLandscape(scene, ground, assets) {
   const trees = vegetation(group, ground, terrain, assets, air)
   const markers = pads(group, terrain)
   let disposed = false
-  function update(position, quality = profiles[2], target, dt = 1 / 60) {
+  // `weather`, from flight rules 2 only, steers the cloud shadows with the leg wind and the
+  // trees with the wind here (#343).
+  function update(position, quality = profiles[2], target, dt = 1 / 60, weather) {
     if (disposed) return
     air.weatherTime.value += dt
-    air.advection.value.x += dt * 4
+    if (weather) air.advection.value.add({ x: dt * weather.x, y: dt * weather.z })
+    else air.advection.value.x += dt * 4
     sky.position.copy(position)
     sky.material.uniforms.cloudSteps.value = quality.clouds
     terrain.update(position, quality)
     regions.update(position, dt)
-    trees(position, quality.trees)
+    trees(position, quality.trees, weather, dt)
     markers(position, target)
   }
   function dispose() {

@@ -74,13 +74,16 @@ export function careerSettings(slot, after) {
     const [file] = e.target.files
     e.target.value = ''
     if (!file) return
+    // A new file replaces any question still open, so Replace can only restore the file it names.
+    pending = checked = null
+    ask('')
     await busy(async () => {
       const text = await file.text()
       checked = await slot.check(text)
       if (!checked.ok) return say(checked.reason)
       pending = text
     })
-    if (pending)
+    if (pending && checked?.ok)
       ask(
         `Replace this career (${describe(checked.current)}) with the backup (${describe(checked)})? ` +
           'The current career cannot be recovered.',

@@ -68,11 +68,15 @@
     const copy = document.getElementById('copy')
     const json = document.getElementById('json')
 
-    // A dedicated worker running bench/worker.js; call(op, args) resolves to its result.
-    function startWorker() {
+    // A dedicated worker running bench/worker.js, or what `spawn` makes; call(op, args) resolves to
+    // its result. Each worker's URL is written out where it is made, so Vite bundles it.
+    const storageWorker = () => new Worker(new URL('./bench/worker.js', import.meta.url), { type: 'module' })
+    const careerWorker = () =>
+      new Worker(new URL('./bench/career-worker.js', import.meta.url), { type: 'module' })
+    function startWorker(spawn = storageWorker) {
       let seq = 0
       const pending = new Map()
-      const worker = new Worker(new URL('./bench/worker.js', import.meta.url), { type: 'module' })
+      const worker = spawn()
       const ready = new Promise((resolve, reject) => {
         // A worker error also fails every call still waiting, so a crash cannot hang the page.
         worker.onerror = (event) => {
@@ -180,6 +184,56 @@
       return { workload: 'Storage (worker)', measure, ...(ms.length ? stats(ms) : {}), note }
     }
 
+    // The career store's first open (ADR 0047), timed in parts as a player pays it at the first
+    // results screen: a fresh worker, the engine compiled in it, an empty store, migration 1 and the
+    // first heat write. Then the second open, as a later page load pays it: a fresh worker again, on
+    // the store the first left. All of it runs in the worker, off the main thread.
+    async function careerOpens() {
+      const workload = 'Career (worker)'
+      const rows = []
+      const wipe = async () => {
+        const cleaner = await startWorker(careerWorker)
+        try {
+          await cleaner.call('wipe')
+        } finally {
+          cleaner.stop()
+        }
+      }
+      await wipe()
+      try {
+        for (const visit of ['first', 'second']) {
+          const started = now()
+          const { call, stop } = await startWorker(careerWorker)
+          try {
+            const parts = [['worker start', now() - started]]
+            parts.push(['engine start', await call('engine')])
+            parts.push([visit === 'first' ? 'open an empty store' : 'open the store', await call('open')])
+            parts.push([visit === 'first' ? 'migration 1' : 'schema check', await call('migrate')])
+            parts.push(['heat write', await call('write')])
+            const total = now() - started
+            await call('close')
+            for (const [part, ms] of parts)
+              rows.push({ workload, measure: `career ${visit} open: ${part}`, ...stats([ms]) })
+            rows.push({
+              workload,
+              measure: `career ${visit} open: total`,
+              ...stats([total]),
+              note:
+                (visit === 'first'
+                  ? 'off the main thread; the page has started Relate, so the browser may reuse its compiled code'
+                  : 'off the main thread; a fresh worker on the store with one heat') +
+                `; parts ${Math.round(parts.reduce((sum, [, ms]) => sum + ms, 0))} ms, the rest is messages`,
+            })
+          } finally {
+            stop()
+          }
+        }
+      } finally {
+        await wipe()
+      }
+      return rows
+    }
+
     const cell = (v) => {
       const td = document.createElement('td')
       td.textContent = typeof v === 'number' ? v.toFixed(3) : (v ?? '')
@@ -217,6 +271,16 @@
       }
       log('stores at once')
       result.rows.push(await storesAtOnce())
+      log('career')
+      try {
+        result.rows.push(...(await careerOpens()))
+      } catch (error) {
+        result.rows.push({
+          workload: 'Career (worker)',
+          measure: 'career open',
+          note: `failed: ${error.message}`,
+        })
+      }
       result.engine = navigator.userAgent
       for (const r of result.rows) {
         const tr = document.createElement('tr')
