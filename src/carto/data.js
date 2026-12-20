@@ -293,6 +293,8 @@ export function atlasView(park) {
       .map(({ name, x, z }) => ({ name, x, z })),
     boundary: park.boundary.full,
     gazetteer: park.gazetteer,
+    // The whole pack, for the vector base-map layers (water, ice).
+    park,
   }
 }
 

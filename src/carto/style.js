@@ -293,3 +293,46 @@ export function reliefRGB(height, light) {
 }
 
 export const reliefTone = (height, light) => hex(reliefRGB(height, light))
+
+// Water (#280): lakes drawn as frozen winter lakes, a pale centre inside a
+// band of open-water blue, a fine shore line and a snow-white rim outside it,
+// and streams in blue whose width tapers by Strahler order (1 to 8) and band.
+// Widths are CSS pixels. A band shows streams of `minOrder` and up, and named
+// streams of `named` and up.
+export const lakes = Object.freeze({
+  centre: '#bcd6e7',
+  edge: water.fill,
+  shore: water.shore,
+  rim: '#f7fafb',
+  // Inner edge band, shore line and outer rim widths per band.
+  widths: Object.freeze({
+    park: Object.freeze({ edge: 0, shore: 0.5, rim: 0 }),
+    district: Object.freeze({ edge: 1.5, shore: 0.6, rim: 1 }),
+    valley: Object.freeze({ edge: 2.5, shore: 0.7, rim: 1.5 }),
+    course: Object.freeze({ edge: 3.5, shore: 0.8, rim: 2 }),
+    detail: Object.freeze({ edge: 4.5, shore: 0.9, rim: 2 }),
+  }),
+})
+export const streams = Object.freeze({
+  colour: '#3c78ad',
+  byOrder: Object.freeze([0.7, 0.8, 1, 1.2, 1.5, 1.9, 2.4, 3]),
+  scale: Object.freeze({ park: 0.85, district: 0.85, valley: 0.9, course: 1, detail: 1.15 }),
+  minOrder: Object.freeze({ park: 6, district: 4, valley: 2, course: 1, detail: 1 }),
+  named: Object.freeze({ park: 6, district: 3, valley: 1, course: 1, detail: 1 }),
+})
+// Waterfalls: a drawn symbol from the valley band in, by gazetteer rank.
+export const falls = Object.freeze({ colour: water.label, size: 5, width: 1.3 })
+
+// Ice (#281): 2015 glacier ice as a pale blue-white fill that lets the relief
+// show through, a fine blue casing, and the 1966 margin as a thin dashed blue
+// line from the valley band in. Widths and dashes are CSS pixels.
+export const glaciers = Object.freeze({
+  fill: '#d2e5f2',
+  alpha: 0.85,
+  edge: '#6c9ec4',
+  edgeWidth: Object.freeze({ park: 0.5, district: 0.6, valley: 0.8, course: 1, detail: 1.1 }),
+  margin: '#5d8db5',
+  marginWidth: 0.9,
+  marginDash: Object.freeze([3, 2.5]),
+  marginBands: Object.freeze(['valley', 'course', 'detail']),
+})

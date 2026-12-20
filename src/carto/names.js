@@ -30,7 +30,8 @@ const SLOTS = [
   [0, -1],
   [0, 1],
 ]
-const SYMBOL = { peak: 5, pass: 5, locality: 2.5, facility: 2.5 }
+// Falls keep their names beside the symbol the water layer draws.
+const SYMBOL = { peak: 5, pass: 5, locality: 2.5, facility: 2.5, fall: 5 }
 
 // One entry per place: entries of one name within 150 m merge, and a region
 // or locality merges into the feature it is named for within 10 km. The

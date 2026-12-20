@@ -47,49 +47,82 @@ The three lights give each pixel a light level: 0.5 on flat ground, so flat grou
 
 Each band generalises the relief its own way (`relief.bands`). The park and district bands sample only the 40 m base and smooth it twice, so no 10 m inset is shaded there. Exaggeration makes up for the slope that smoothing removes.
 
-| Band | Metres per tile pixel | Smoothing passes | Heights from | Exaggeration | Interim contours |
-| --- | --- | --- | --- | --- | --- |
-| park | 80 | 2 | 40 m base | 3 | none |
-| district | 40 | 2 | 40 m base | 2 | none |
-| valley | 10 | 1 | `elevation()` | 1.2 | 100 m |
-| course | 5 | 0 | `elevation()` | 1 | 20 m and 100 m |
-| detail | 1.25 | 0 | `elevation()` | 1 | 20 m and 100 m |
+| Band     | Metres per tile pixel | Smoothing passes | Heights from  | Exaggeration | Interim contours |
+| -------- | --------------------- | ---------------- | ------------- | ------------ | ---------------- |
+| park     | 80                    | 2                | 40 m base     | 3            | none             |
+| district | 40                    | 2                | 40 m base     | 2            | none             |
+| valley   | 10                    | 1                | `elevation()` | 1.2          | 100 m            |
+| course   | 5                     | 0                | `elevation()` | 1            | 20 m and 100 m   |
+| detail   | 1.25                  | 0                | `elevation()` | 1            | 20 m and 100 m   |
 
 `relief.overview` is one 240 m tile of the whole park, the fallback of last resort while a band's tiles paint. The district band shades at 40 m rather than 80 m so the flight minimap, which sits in that band, is not magnified sevenfold on a high-density screen.
 
 ### Ground and water
 
-| Token | Hex | Use |
-| --- | --- | --- |
-| `forest.multiply` | `#a9c0a0` | Multiplied over the relief |
-| `rock.fill` | `#c9c4bb` | Cliffs, scree and bare rock |
-| `rock.line` | `#6e675f` | Cliff lines |
-| `ice.fill` | `#eaf3f9` | Glaciers |
-| `ice.edge` | `#79a9c9` | Glacier outline |
-| `water.fill` | `#a8c8dc` | Lakes |
-| `water.shore` | `#5d8db0` | Shores and streams |
-| `contour.ground` | `#8c7b6b` | Contours on ground, brown-grey |
-| `contour.ice` | `#5f93bb` | Contours on ice, blue |
+| Token             | Hex       | Use                                                          |
+| ----------------- | --------- | ------------------------------------------------------------ |
+| `forest.multiply` | `#a9c0a0` | Multiplied over the relief                                   |
+| `rock.fill`       | `#c9c4bb` | Cliffs, scree and bare rock                                  |
+| `rock.line`       | `#6e675f` | Cliff lines                                                  |
+| `ice.fill`        | `#eaf3f9` | Glaciers                                                     |
+| `ice.edge`        | `#79a9c9` | Glacier outline                                              |
+| `water.fill`      | `#a8c8dc` | Lakes                                                        |
+| `water.shore`     | `#5d8db0` | Shores and streams                                           |
+| `contour.ground`  | `#8c7b6b` | Contours on ground, brown-grey                               |
+| `contour.ice`     | `#5f93bb` | Contours on ice, blue                                        |
 | `contour.opacity` | 0.3, 0.55 | Interim raster contours in the relief tiles, minor and index |
-| `iceTint` | 0.6 | Share of `ice.fill` in the interim glacier tint |
-| `human.boundary` | `#4e8a3e` | Park boundary, green |
-| `human.trail` | `#8e4b2c` | Trails, red-brown |
-| `human.road` | `#6b5a4e` | Roads |
-| `human.building` | `#4a4440` | Buildings |
+| `iceTint`         | 0.6       | Share of `ice.fill` in the interim glacier tint              |
+| `human.boundary`  | `#4e8a3e` | Park boundary, green                                         |
+| `human.trail`     | `#8e4b2c` | Trails, red-brown                                            |
+| `human.road`      | `#6b5a4e` | Roads                                                        |
+| `human.building`  | `#4a4440` | Buildings                                                    |
 
 Contours run every 20 m with an index line every 100 m.
 
 Until the cover, water, glacier and contour issues land (#278, #279, #280, #281), the relief tiles carry an interim version of each so the map loses nothing: water cells in `water.fill` with a `water.shore` pixel at the edge, forest multiplied by `forest.multiply` (smoothed with the heights at the park and district bands), ice mixed toward `ice.fill`, and one-pixel contours at the intervals in the band table above.
 
+### Water
+
+Since #280 the water layer (`src/carto/layers/water.js`) draws streams, lakes and waterfalls as vectors from the park pack, above the ice and below everything else.
+
+| Token              | Value                     | Use                                                                                                         |
+| ------------------ | ------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `lakes.centre`     | `#bcd6e7`                 | Lake fill, a pale frozen centre                                                                             |
+| `lakes.edge`       | `#a8c8dc` (`water.fill`)  | Band of open-water blue inside the shore                                                                    |
+| `lakes.shore`      | `#5d8db0` (`water.shore`) | Shore line                                                                                                  |
+| `lakes.rim`        | `#f7fafb`                 | Snow-white rim outside the shore                                                                            |
+| `lakes.widths`     | per band                  | Inner band, shore and rim in CSS pixels: none, 0.5 and none at the park band up to 4.5, 0.9 and 2 at detail |
+| `streams.colour`   | `#3c78ad`                 | Streams and rivers                                                                                          |
+| `streams.byOrder`  | 0.7 to 3 px               | Width by Strahler order 1 to 8; the Flathead and its forks reach 3 px                                       |
+| `streams.scale`    | 0.85 to 1.15              | Width factor per band, park to detail                                                                       |
+| `streams.minOrder` | 6, 4, 2, 1, 1             | Smallest order shown per band, park to detail; named streams from `streams.named` (6, 3, 1, 1, 1)           |
+| `falls`            | `#2d6390`, 5 px           | Waterfall symbol: a lip with three falling strokes                                                          |
+
+Lakes fill with the even-odd rule, so islands stay land. The park band draws from the pack's 100 m lines, the district band from 25 m and the valley band and closer from the finest (5 m, streams 12 m), which the course and detail bands round once by corner cutting. Waterfalls show from the valley band (rank 3, the six best known) and at the course and detail bands (rank 4); their names sit beside the symbol. Lake, stream and fall names stay with the label engine (#285).
+
+The relief tiles no longer paint raster water inside the park or within 80 m of a vector lake. Outside the park they keep it, because the pack's lakes are the NPS polygons and stop near the boundary: without it the Hungry Horse Reservoir and other lakes outside the park would vanish. `vectorMask` in `src/carto/layers/relief.js` holds the rule on a 40 m grid.
+
+### Ice
+
+Since #281 the ice layer (`src/carto/layers/glaciers.js`) draws the 39 named glaciers from the USGS margins (Fagre and others, 2017).
+
+| Token             | Value                                  | Use                                                                         |
+| ----------------- | -------------------------------------- | --------------------------------------------------------------------------- |
+| `glaciers.fill`   | `#d2e5f2` at 0.85                      | 2015 ice, a pale blue-white the relief shows through                        |
+| `glaciers.edge`   | `#6c9ec4`                              | Fine casing of the 2015 margin, 0.5 px at the park band to 1.1 px at detail |
+| `glaciers.margin` | `#5d8db5`, 0.9 px, dashes 3 and 2.5 px | The 1966 margin, at the valley, course and detail bands                     |
+
+The relief tiles keep the interim ice tint only away from the named glaciers' 1966 and 2015 margins, for perennial snow, without an outline. A probe on a glacier adds its name and its area change from the USGS table to the readout, as in "Grinnell Glacier · 2015 ice" and "Area change 1966 to 2015: 1.02 → 0.56 km² (−44.7%)"; on ground the ice left since 1966 it says "ice lost since 1966". The map says 2015 because the margins are from 2015 and the ice has shrunk since.
+
 ### Sheet
 
-| Token | Hex | Use |
-| --- | --- | --- |
-| `sheet.grid` | `#3c4c5626` | UTM grid lines, a quiet grey |
+| Token           | Hex         | Use                                          |
+| --------------- | ----------- | -------------------------------------------- |
+| `sheet.grid`    | `#3c4c5626` | UTM grid lines, a quiet grey                 |
 | `sheet.outside` | `#f3f6f78c` | Veil that lightens the land outside the park |
-| `sheet.ink` | `#2a3741` | Scale bar and north mark |
-| `sheet.halo` | `#ffffffd0` | Halo under dark furniture |
-| `sheet.probe` | `#ffffff` | Survey probe dot, with an ink ring |
+| `sheet.ink`     | `#2a3741`   | Scale bar and north mark                     |
+| `sheet.halo`    | `#ffffffd0` | Halo under dark furniture                    |
+| `sheet.probe`   | `#ffffff`   | Survey probe dot, with an ink ring           |
 
 Beyond the survey the sheet shows the lowest ramp colour. Trails are dashed in `human.trail` at the band's trail weight, so the park band shows none. The boundary is dashed in `human.boundary` at the band's boundary weight.
 

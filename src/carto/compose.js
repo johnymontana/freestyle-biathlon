@@ -11,6 +11,7 @@ import { mask, outline } from './layers/boundary.js'
 import { all, card as cardLine, close, ends, forks, line, ranges, ski, skiRanges } from './layers/courses.js'
 import { north, scaleBar } from './layers/furniture.js'
 import { grid } from './layers/grid.js'
+import { glaciers } from './layers/glaciers.js'
 import { pads } from './layers/pads.js'
 import { pins } from './layers/pins.js'
 import { places } from './layers/places.js'
@@ -19,12 +20,15 @@ import { probe } from './layers/probe.js'
 import { relief } from './layers/relief.js'
 import { explored, trails } from './layers/trails.js'
 import { trees } from './layers/trees.js'
+import { water } from './layers/water.js'
 
 const preset = (layers, options = {}) => Object.freeze({ layers: Object.freeze(layers), options })
 
 // The course map and flight chart share one stack; options pick the pin style.
 const atlas = [
   relief,
+  glaciers,
+  water,
   grid,
   mask,
   outline,
@@ -49,9 +53,11 @@ const atlas = [
 export const presets = {
   courseMap: preset(atlas, { pinMode: 'course' }),
   flightChart: preset(atlas, { pinMode: 'chart' }),
-  skiMini: preset([relief, forks(3), ski, skiRanges, field, skier]),
-  flightMini: preset([relief, outline, all, planned, north, pins, pads, aircraft], { pinMode: 'mini' }),
-  card: preset([relief, cardLine]),
+  skiMini: preset([relief, glaciers, water, forks(3), ski, skiRanges, field, skier]),
+  flightMini: preset([relief, glaciers, water, outline, all, planned, north, pins, pads, aircraft], {
+    pinMode: 'mini',
+  }),
+  card: preset([relief, glaciers, water, cardLine]),
 }
 // The park-wide course picker is the course map's park and district bands.
 presets.coursePicker = presets.courseMap

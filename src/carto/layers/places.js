@@ -6,7 +6,9 @@ import { labels } from '../style.js'
 import { paint } from '../text.js'
 
 // Drawn symbols: a summit triangle, a pass (two arcs back to back) and a dot.
+// Waterfalls are drawn by the water layer.
 function symbol(c, kind, [x, y]) {
+  if (kind === 'fall') return
   c.beginPath()
   if (kind === 'peak') {
     c.moveTo(x, y - 4.5)

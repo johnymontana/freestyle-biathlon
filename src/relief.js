@@ -15,4 +15,5 @@ function schedule(run) {
   else setTimeout(go, 16)
 }
 
-export const relief = (grid) => reliefPainter(grid, { canvas, schedule })
+// park: the vector pack, whose lakes and glaciers replace the raster's.
+export const relief = (grid, park) => reliefPainter(grid, { canvas, schedule, park })
