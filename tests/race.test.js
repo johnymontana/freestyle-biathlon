@@ -876,3 +876,85 @@ test('the fork warning names the branch type under rules 2 and keeps its rules 1
     new RegExp('Forest fork.* · ' + branchNames[course.glades[0].type] + ' · \\d+ m$'),
   )
 })
+
+// Exertion (#311): rides a rules 1b race to the end of its second range with keys(race) each step,
+// shooting clean, and returns each range's ski time from the start or the last range, its arrival
+// pulse, and the seconds spent coasting (no keys) just before it.
+function exert(course, keys) {
+  const race = new Race(course, () => {}, randomFrom(3), { rules: '1b' })
+  const legs = []
+  let left = 0,
+    coast = 0
+  for (let k = 0; legs.length < 2 && k < 400000; k++) {
+    const phase = race.phase
+    const held = keys(race)
+    race.update(1 / 120, held, race.line ? 0 : Math.max(-1, Math.min(1, -race.x * 0.5)))
+    coast = phase === 'ski' && !held.size ? coast + 1 / 120 : 0
+    if (phase === 'ski' && race.phase === 'range') legs.push({ t: race.elapsed - left, bpm: race.bpm, coast })
+    if (phase === 'leaving' && race.phase === 'ski') left = race.elapsed
+    if (race.canFire) race.shoot(race.targets.indexOf(false))
+  }
+  return legs
+}
+const push = new Set(['ArrowUp', 'ShiftLeft']),
+  tuckOnly = new Set(['ArrowUp'])
+// Within m metres of the next range.
+const within = (race, m) => race.next < 2 && race.stop - race.d < m
+// Boost and tuck everywhere, with the meter topped up over the last 400 m before a range, as a
+// rider who saved it has; eased, it lets go of the boost over the last 100 m.
+const boosted = (eased) => (race) => {
+  if (within(race, 400)) race.boost = 100
+  return eased && within(race, 100) ? tuckOnly : push
+}
+
+test('boosting through the last 10 s arrives above 170 bpm, coasting them below 130 (#311)', () => {
+  for (const course of courses.filter((c) => ['logan-pass', 'rising-wolf'].includes(c.id))) {
+    for (const leg of exert(course, boosted(false))) assert.ok(leg.bpm > 170, course.id + ' ' + leg.bpm)
+    for (const leg of exert(course, (race) => (within(race, 250) ? empty : push))) {
+      assert.ok(leg.coast >= 10, course.id + ' coasted ' + leg.coast)
+      assert.ok(leg.bpm < 130, course.id + ' ' + leg.bpm)
+    }
+  }
+})
+
+test('easing off the boost over the last 100 m costs under 1.5 s a range and lowers the pulse (#311)', () => {
+  for (const course of courses.filter((c) => ['logan-pass', 'rising-wolf'].includes(c.id))) {
+    const hard = exert(course, boosted(false))
+    const eased = exert(course, boosted(true))
+    hard.forEach((leg, i) => {
+      const cost = eased[i].t - leg.t
+      assert.ok(cost >= 0 && cost < 1.5, `${course.id} range ${i + 1}: ${cost.toFixed(2)} s`)
+      assert.ok(leg.bpm - eased[i].bpm > 15, `${course.id} range ${i + 1}: ${leg.bpm} and ${eased[i].bpm}`)
+    })
+  }
+})
+
+test('under the graded range the run-in warning shows the pulse from 150 m out (#311)', () => {
+  // The range warnings seen between 150 and 74 m out, and the farthest out one was seen.
+  const seen = (rules, course = logan) => {
+    const race = new Race(course, () => {}, randomFrom(3), { rules })
+    const warnings = []
+    let far = 0
+    while (race.phase !== 'range') {
+      race.update(1 / 120, tuckOnly, Math.max(-1, Math.min(1, -race.x * 0.5)))
+      const out = race.stop - race.d
+      if (out < 150 && out > 74 && race.warning.startsWith('Range')) {
+        warnings.push(race.warning)
+        far = Math.max(far, out)
+      }
+    }
+    return { warnings, far }
+  }
+  // Wildlife warnings come first: on Logan Pass a wolverine holds it until 123 m out.
+  const far = []
+  for (const course of courses) {
+    const graded = seen('1b', course)
+    far.push(graded.far)
+    assert.ok(graded.warnings.length > 0, course.id)
+    for (const w of graded.warnings) assert.match(w, /^Range 01 · \d+ m · 1[1-8]\d bpm$/)
+  }
+  assert.ok(Math.max(...far) > 140, String(far))
+  assert.deepEqual(seen('1').warnings, [])
+  const race = new Race(logan, () => {}, randomFrom(3), { rules: '2' })
+  assert.equal(race.exertion, undefined)
+})

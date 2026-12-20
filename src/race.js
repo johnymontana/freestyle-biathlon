@@ -24,6 +24,11 @@ import {
   slipstream,
   towAccel,
   branchNames,
+  createExertion,
+  effortOf,
+  exertion,
+  pulseOf,
+  stepExertion,
 } from './speed.js'
 import { clamp } from './geo.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
@@ -260,6 +265,15 @@ export class Race {
     if (this.ruleset.range === 2) {
       this.rangeSeed = rangeSeed ?? Math.floor(random() * 4294967296)
       this.heatClock = heat
+      // Exertion (#311): the ten-second mean of effort from 0 to 1, its running bins, the seconds
+      // left of a stand-up's or a trick's extra effort, and per range whether the rider boosted
+      // inside its last 100 m, its arrival pulse and its hits, for the balance report.
+      this.exertion = 0
+      this.effort = createExertion()
+      this.exertBonus = 0
+      this.lastEffort = 0
+      this.boostedIn = false
+      this.rangeLog = []
     }
     this.groomed = this.ruleset.racingLine && isGroomed(course)
     this.scrapes = this.groomed
@@ -442,6 +456,7 @@ export class Race {
     this.protect = w.protect
     this.speed = Math.max(this.speed, reset ? w.resetSpeed : w.standSpeed)
     this.balance = Math.max(this.balance, 0.5)
+    if (this.effort) this.exertBonus = exertion.bonusFor
   }
   // Balance and wipeouts for one tick (#148, #151). Returns whether the rider is down, when its
   // keys and steer are ignored.
@@ -593,6 +608,7 @@ export class Race {
     const n = a.rot.length
     if (n) {
       this.tricks += n
+      if (this.effort) this.exertBonus = exertion.bonusFor
       if (a.stomp) this.stomps++
       this.boost = Math.min(100, this.boost + 12 * n)
       const points = comboScore(
@@ -635,6 +651,10 @@ export class Race {
       this.stage = this.setup.stage
       this.ammo = this.rounds = 5 + this.setup.spares
       this.clock = this.clockStart = this.heatClock ? HEAT_CLOCK : this.setup.clock
+      // The pulse on arrival follows the last ten seconds of skiing (#311).
+      this.bpm = pulseOf(this.exertion)
+      this.rangeLog.push({ range: this.next, boosted: this.boostedIn, bpm: Math.round(this.bpm), hits: 0 })
+      this.boostedIn = false
       // The aim, hold and impacts in target units (#308), seeded per rider and range.
       this.shooting = createRange({
         grade: this.setup,
@@ -701,6 +721,7 @@ export class Race {
     const h = this.targets.filter(Boolean).length
     // Each target still standing holds the rider at the exit (ADR 0036); missPenalty is 0 without
     // penalties.
+    if (this.rangeLog) this.rangeLog.at(-1).hits = h
     this.penalty = (n - h) * this.missPenalty
     this.penalties += this.penalty
     this.clock += this.penalty
@@ -736,6 +757,9 @@ export class Race {
       }
       return
     }
+    // Exertion falls while the rider stands at a range and leaves it (#311).
+    if (this.effort && (this.phase === 'leaving' || this.phase === 'range'))
+      this.exertion = stepExertion(this.effort, dt, 0)
     if (this.phase === 'leaving') {
       this.clock -= dt
       if (this.clock <= 0) {
@@ -849,7 +873,16 @@ export class Race {
     const { limit } = this
     this.x = clamp(this.x + this.v * dt, -limit, limit)
     if (Math.abs(this.x) > limit - 0.4 && !this.air) this.speed *= 1 - dt * 1.5
-    this.bpm += (92 + this.speed * 2.1 + Math.abs(this.v) * 1.8 - this.bpm) * dt * 0.8
+    if (this.effort) {
+      // Under the graded range the pulse follows exertion (#311).
+      // In the air the rider keeps the effort it took off with.
+      this.exertBonus = Math.max(0, this.exertBonus - dt)
+      if (!this.air)
+        this.lastEffort = effortOf({ boosting, tuck: this.tuck, speed: this.speed, bonus: this.exertBonus })
+      this.exertion = stepExertion(this.effort, dt, this.lastEffort)
+      this.bpm = pulseOf(this.exertion)
+      if (boosting && this.next < 2 && stop - this.d < 100) this.boostedIn = true
+    } else this.bpm += (92 + this.speed * 2.1 + Math.abs(this.v) * 1.8 - this.bpm) * dt * 0.8
     this.updateAir(dt, keys)
     if (!this.air) this.lift = 0
     this.warning = ''
@@ -867,10 +900,16 @@ export class Race {
         ' m'
       this.warningKind = 'fork'
     }
-    if (stop - this.d < 74) {
+    // Under the graded range the run-in warning starts 150 m out and shows the pulse beside the
+    // distance (#311), unless a fork's warning is up.
+    const near = stop - this.d < 74
+    if (near || (this.effort && this.next < 2 && stop - this.d < 150 && !this.warning)) {
       this.warningKind = 'stop'
       this.warning =
         (this.next === 2 ? 'Finish' : 'Range 0' + (this.next + 1)) + ' · ' + Math.ceil(stop - this.d) + ' m'
+      if (this.effort && this.next < 2) this.warning += ' · ' + Math.round(this.bpm) + ' bpm'
+    }
+    if (near) {
       if (this.runIn && !this.air) {
         // Rules 2 steers into the rider's range lane, rules 1 to the centre unless a heat gave
         // the rider a lane.
