@@ -1,14 +1,15 @@
 // The Relate benchmark suite from the feasibility study (#26), shared by
 // node.mjs and bench.html. No Node imports, so it runs on a page too.
-// env: { RelateDb, isWasmTrap, memory, quick, grid, packs, initMs, log }
+// env: { RelateDb, isWasmTrap, memory, quick, grid, packs, first, initMs, log }
 // Statements stay here until the catalog holds them. Node defines __RELATE__ before importing
 // this module, because engine.js reads it.
 import { lines, makeCourse } from '../../../src/geo.js'
 import { randomFrom } from '../../../src/botany.js'
 import { createEngine } from '../../../src/relate/engine.js'
-import { CENTRE_LANE, cellId, courseLattice } from '../../../src/relate/lattice.js'
-import { batches, execute } from '../../../src/relate/execute.js'
+import { CENTRE_LANE, cellId, courseLattice, latticeHash } from '../../../src/relate/lattice.js'
+import { batches, execute, now } from '../../../src/relate/execute.js'
 import { openWorld } from '../../../src/relate/pack.js'
+import * as courseCatalog from '../../../src/relate/statements/course.js'
 import { sample, sampleStats } from '../measure.mjs'
 
 // The course whose pack the start-up workload opens.
@@ -230,32 +231,92 @@ function seedMind(q, db, d) {
   )
 }
 
-// Opens Rising Wolf's course pack the way the game does: createEngine and openWorld from
-// pack.js, so the time includes building and hashing the lattice, the fetch and the gunzip.
-// `packs` maps pack paths to URL loaders where import.meta.glob is missing (Node). The first
-// open is cold; three more give the warm figure. The heap note is wasm memory growth over the
-// first open, a lower bound: memory never shrinks, and the JS-side buffers are not counted.
-async function openPack({ RelateDb, isWasmTrap, grid, packs, row, single, mib }) {
+// The world graph for Rising Wolf, opened the way the game does: createEngine and openWorld from
+// pack.js. Two paths, each timed from the course to a checked handle:
+// - pack: build and hash the lattice, fetch and gunzip the pack, openBundle, read its :Course.
+// - built: build and hash the lattice, then load the course graph in the page, one statement or
+//   batch per macrotask (courseGraphSteps). It holds no baked lines; the pack does.
+// The first open in a page pays for compiling the shared JavaScript and statements, so `first`
+// ('pack', 'built' or 'parts', default 'pack') picks which path runs first; the other cold row
+// then runs on warm code. A by-part row splits one pack open. `packs` maps pack paths to URL
+// loaders. Heap notes are wasm memory growth, a lower bound: it never shrinks.
+async function openWorlds({ RelateDb, isWasmTrap, grid, packs, first = 'pack', row, single, mib }) {
   const engine = createEngine({ RelateDb, isWasmTrap })
   let trapped = false
   engine.onFailure(() => (trapped = true))
-  const course = makeCourse(grid, PACK_COURSE)
-  const open = async () => {
-    const world = await openWorld(engine, course, packs)
-    // A trap ends the one wasm instance, so the rest of the run cannot go on.
-    if (trapped) throw new Error('Relate trapped opening the course pack')
-    if (!world) throw new Error('the course pack did not open')
-    await world.free()
-    return world
+  // A trap ends the one wasm instance, so the rest of the run cannot go on.
+  const alive = () => {
+    if (trapped) throw new Error('Relate trapped opening the world graph')
   }
-  const m0 = mib()
-  const cold = await open()
-  const grew = `heap grew ${r1(mib() - m0)} MiB`
-  const source = cold.source === 'pack' ? '' : 'no pack found, built the graph; '
-  row('Start-up', `open one pack (${PACK_COURSE}), cold`, single(cold.ms), source + grew)
-  const warm = []
-  for (let i = 0; i < 3; i++) warm.push((await open()).ms)
-  row('Start-up', `open one pack (${PACK_COURSE}), warm`, stats(warm))
+  const course = makeCourse(grid, PACK_COURSE)
+  const label = (path) => `${path === 'pack' ? 'open one pack' : 'build in the page'} (${PACK_COURSE})`
+  const paths = {
+    async pack() {
+      await timed('pack', packs)
+    },
+    async built() {
+      // No pack paths, so openWorld builds the graph in the page.
+      await timed('built', {})
+    },
+    async parts() {
+      const ms = await packParts(engine, course, packs, alive)
+      const total = Object.values(ms).reduce((a, b) => a + b, 0)
+      const note = Object.entries(ms)
+        .map(([part, v]) => `${part} ${r1(v)}`)
+        .join(', ')
+      row('Start-up', `${label('pack')}, by part`, single(total), `${note} ms${tag('parts')}`)
+    },
+  }
+  const tag = (path) => (path === first ? '; first open in this page' : '')
+  async function timed(path, found) {
+    const open = async () => {
+      const world = await openWorld(engine, course, found)
+      alive()
+      if (!world) throw new Error('the world graph did not open')
+      await world.free()
+      if (world.source !== path) throw new Error(`expected a ${path} world, got ${world.source}`)
+      return world.ms
+    }
+    const m0 = mib()
+    const cold = await open()
+    row('Start-up', `${label(path)}, cold`, single(cold), `heap grew ${r1(mib() - m0)} MiB${tag(path)}`)
+    const warm = []
+    for (let i = 0; i < 3; i++) warm.push(await open())
+    row('Start-up', `${label(path)}, warm`, stats(warm))
+  }
+  if (!paths[first]) throw new Error(`unknown first open ${first}: use pack, built or parts`)
+  for (const path of [first, ...Object.keys(paths).filter((p) => p !== first)]) await paths[path]()
+}
+
+// One pack open in parts, as openWorld does it: the same lattice, hash, fetch, openBundle and
+// first :Course read, timed one by one. Returns { part: ms }.
+async function packParts(engine, course, packs, alive) {
+  const ms = {}
+  let t = now()
+  const lap = (part) => {
+    const at = now()
+    ms[part] = at - t
+    t = at
+  }
+  const lattice = courseLattice(course)
+  lap('lattice')
+  await latticeHash(lattice)
+  lap('hash')
+  const response = await fetch(await packs['../assets/packs/' + course.id + '.rl.gz']())
+  let bytes = new Uint8Array(await response.arrayBuffer())
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    const body = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+    bytes = new Uint8Array(await new Response(body).arrayBuffer())
+  }
+  lap('fetch and gunzip')
+  const handle = engine.openBundle(bytes)
+  alive()
+  lap('open bundle')
+  await engine.transaction(handle, (tx) => tx.call(courseCatalog.readCourse))
+  alive()
+  lap('first read')
+  await engine.free(handle)
+  return ms
 }
 
 function startup(ctx) {
@@ -356,7 +417,12 @@ function latticeSuite(ctx) {
     1,
     0,
   )[0]
-  row('Lattice', `build Rising Wolf (${rw.cells.length} cells, ${rw.edges.length} edges)`, single(buildMs))
+  row(
+    'Lattice',
+    `build Rising Wolf (${rw.cells.length} cells, ${rw.edges.length} edges)`,
+    single(buildMs),
+    'Relate inserts only, bench statements, lattice built beforehand',
+  )
   row('Memory', 'one lattice', {}, `${r1(mib() - m0)} MiB`)
   const start = cellId(0, CENTRE_LANE)
   const last = cellId(stations - 1, CENTRE_LANE)
@@ -697,7 +763,7 @@ function frameSuite(ctx, { heat, rw, lattice, minds, hdb }) {
 }
 
 export async function runAll(env) {
-  const { RelateDb, isWasmTrap, memory, grid, packs, initMs, log = () => {}, quick = false } = env
+  const { RelateDb, isWasmTrap, memory, grid, packs, first, initMs, log = () => {}, quick = false } = env
   const K = quick ? 0.25 : 1
   const rows = []
   const bench = (fn, n = 1000, warm = 100) => {
@@ -710,6 +776,7 @@ export async function runAll(env) {
     isWasmTrap,
     grid,
     packs,
+    first,
     initMs,
     log,
     quick,
@@ -723,7 +790,7 @@ export async function runAll(env) {
   startup(ctx)
   // Before the pack opens, so the baseline stays comparable with earlier runs.
   memoryBaseline(ctx)
-  await openPack(ctx)
+  await openWorlds(ctx)
   boundary(ctx)
   const { lattices, rw, lattice } = latticeSuite(ctx)
   const heat = makeHeat(rw.meta.length, randomFrom(4242))
