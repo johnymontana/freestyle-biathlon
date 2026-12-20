@@ -434,6 +434,44 @@ test('seeking across a rules 2 wipeout reproduces the same pose inputs', () => {
   }
 })
 
+test('a rules 2 tape records the tow and seeking does not change it; a rules 1 tape has none', () => {
+  const make = (rules) =>
+    new Race(
+      course,
+      () => {},
+      () => 0.52,
+      { rules },
+    )
+  const r = make('2')
+  const tape = new ReplayTape(r)
+  const step = 1 / 120
+  const keys = new Set()
+  for (let k = 0; k < 6 / step; k++) {
+    // A heat would set the tow; here it rises over the run.
+    r.tow = Math.min(1, r.elapsed / 6)
+    r.update(step, keys, 0)
+    tape.record(r, step, env)
+  }
+  // The tape starts at Go, after the count.
+  const times = [0.2, 0.4, 0.6, 0.8].map((f) => f * tape.duration)
+  const forward = times.map((t) => tape.sample(t).tow)
+  assert.ok(forward[0] > 0, String(forward[0]))
+  for (let i = 1; i < forward.length; i++) assert.ok(forward[i] > forward[i - 1] && forward[i] <= 1)
+  const playback = new Playback(tape)
+  for (const i of [3, 0, 2, 1]) {
+    playback.seek(times[i])
+    playback.playing = false
+    assert.equal(playback.advance(0).tow, forward[i])
+  }
+  const plain = make('1')
+  const plainTape = new ReplayTape(plain)
+  for (let k = 0; k < 5 / step; k++) {
+    plain.update(step, keys, 0)
+    plainTape.record(plain, step, env)
+  }
+  assert.ok(!('tow' in plainTape.sample(1)))
+})
+
 test('under rules 2 a rival wipeout is on the tape, survives a seek and a round trip', () => {
   const { heat, tape } = heatTape('logan-pass', 2, 6, 1, '2')
   const [a] = rivals(heat)

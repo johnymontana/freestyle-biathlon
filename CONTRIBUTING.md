@@ -52,6 +52,20 @@ relate query --database heat.rl --read-only --mode jsonl \
   'MATCH (e:Event)-[:PASSED]->(b:Rider) MATCH (e)-[:BY]->(a:Rider) RETURN e.t, a.name, b.name ORDER BY e.t'
 ```
 
+## Measure a frame
+
+Add `?perf=1` to a run to keep the performance monitor open with draw calls, triangles, shader programs, textures and geometries from `renderer.info`, counted with the shadow pass, and the time each frame spends in five phases: simulate (the race or heat), minds (rider policies), pose, placement and render. Tests read the latest frame from `window.glacierPerf`.
+
+The bench draws the same frames every time. `?bench=<course>&rivals=N&seed=S` takes a course id or run number and up to seven rivals. It races a seeded heat of baseline riders, skips to 4 s after the start and steps 1/60 s a frame whatever the display does. The first 30 frames warm up unmeasured. It follows the first rider with the chase camera for 20 s, then puts a JSON report in `window.benchReport`. Rivals are full-detail skiers. Add `quality=0|1|2` for the profile (Balanced by default), `ground=0` to skip their terrain query, `shadows=0` to stop their shadows, `seconds`, `start` and `warmup` to move the window, and `heats` to draw several heats in turn.
+
+`node scripts/bench.mjs` runs the bench in headless Chromium at 960 × 540 after `pnpm build`. By default it runs Logan Pass and Rising Wolf with 0 and 7 rivals at 1× and 4× CPU slowdown on the machine's GPU, and prints a table. `--gpu software` uses SwiftShader, which gives the same counts on any machine but takes about 0.7 s a frame with seven rivals, so pair it with a short `--seconds`. Use `--runs 2` to check repeatability, `--out` to keep the JSON and `--url` for a running dev server. Browsers coarsen timers to about 0.1 ms, so the table shows the mean of each phase. Quote frame times with the hardware, browser and viewport.
+
+CI holds the frame to a baseline with `node scripts/bench.mjs --gate`: seven rivals on Logan Pass and Rising Wolf, on software WebGL at 640 × 360. Draw calls, triangles, programs and textures may grow 10%, and draw calls by no more than 40. Simulate, minds and pose are divided by a calibration workload timed in the page and fail above 3× their baseline. Render time is reported but not gated, because software WebGL says nothing about a real GPU. When a change is meant to cost more, run `node scripts/bench.mjs --gate --update` and say why in the pull request. It rewrites `scripts/frame-baseline.json` and takes about four minutes.
+
+`tests/e2e/frames.e2e.js` runs with `pnpm test:e2e`. It draws ten bench heats in one page, on the web build and on the offline file. Geometries and textures over heats 7–10 may not exceed their level over heats 2–5. The lowest and highest JS heap over heats 7–10 may be at most 5% above those over heats 2–5. After a collection the heap still swings by about 15% between heats, the same way every run, so a single heat says little. `--gate` fixes every other option. It also forces a WebGL context loss: the run pauses with a notice and resumes once the context returns. If the context never returns, Main menu still works.
+
+`pnpm perf` times the CPU hot paths in Node, including an eight-rider heat on Logan Pass and on Rising Wolf, where the snowpack adds ski contact.
+
 ## Golden heats
 
 `tests/fixtures/golden-heats/` holds one seeded eight-rider heat per course, one file per course id, and `tests/golden-heats.test.js` compares a fresh run with it: counts, finishing order and passes exactly, time within 0.25 s and score within 1%. When a change to `src/race.js`, `src/ski-contact.js`, `src/freestyle.js`, `src/wildlife.js`, `src/snowpack.js`, `src/heat.js` or `src/rivals/policy.js` is meant to alter results, run `node scripts/relate/golden.mjs --write` and commit the changed files in the same pull request. Say in the description what changed. Without `--write` the script prints which courses differ from the saved heats, with the same tolerances as the test. A heat that has not finished after 900 race seconds stops the script with an error rather than being saved.

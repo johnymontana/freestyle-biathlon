@@ -1,10 +1,13 @@
 import * as T from 'three'
+import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import skierUrl from './assets/models/skier.glb?url'
+import wildlifeUrl from './assets/models/wildlife.glb?url'
 import forestUrl from './assets/models/forest.glb?url'
 import helicopterUrl from './assets/models/helicopter.glb?url'
 import boughs from './assets/art/boughs.webp'
 import standsAtlas from './assets/art/stands.webp'
 import { regionImages, surfaceScans } from './materials.js'
-import { natureLoader } from './nature.js'
+import { natureLoader, wildlifeLibrary } from './nature.js'
 import { plantLibrary } from './flora.js'
 
 export async function artTexture(url) {
@@ -24,6 +27,42 @@ export function forestAssets() {
       throw error
     })
   return trees
+}
+
+// Parse the skier and the wildlife once per page. Each course draws its own copy of the
+// skier, and the wildlife library copies every animal it places.
+let figures
+export function figureAssets() {
+  const loader = natureLoader()
+  figures ??= Promise.all([loader.loadAsync(skierUrl), loader.loadAsync(wildlifeUrl)])
+    .then(([skier, wildlife]) => ({ skier: skier.scene, wildlife: wildlifeLibrary(wildlife.scene) }))
+    .catch((error) => {
+      figures = null
+      throw error
+    })
+  return figures
+}
+
+// A skier of its own: its bones, and materials that rider.js may patch. The geometry stays
+// shared with the parsed model. SkeletonUtils gives every skinned mesh a skeleton of its own;
+// meshes that share one in the model share one again, so the bones update once a frame.
+export function skierCopy(template) {
+  const scene = clone(template)
+  const source = []
+  template.traverse((obj) => source.push(obj))
+  const copies = new Map()
+  const skeletons = new Map()
+  let i = 0
+  scene.traverse((obj) => {
+    const original = source[i++]
+    if (!obj.isMesh) return
+    if (!copies.has(obj.material)) copies.set(obj.material, obj.material.clone())
+    obj.material = copies.get(obj.material)
+    if (!obj.isSkinnedMesh) return
+    if (skeletons.has(original.skeleton)) obj.bind(skeletons.get(original.skeleton), obj.bindMatrix)
+    else skeletons.set(original.skeleton, obj.skeleton)
+  })
+  return scene
 }
 
 export async function flightAssets() {

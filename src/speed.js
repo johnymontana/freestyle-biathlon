@@ -91,6 +91,29 @@ export const risky = (type) => branchOf(type).bonus
 // Speed on a fork under rules 2: the bonus only where the branch keeps it.
 export const branchSpeed = (grade, type) => cruiseSpeed(grade, branchOf(type).bonus)
 
+// The slipstream (#146, rules 2; ADR 0030). A rider on the same snow from near to far metres behind
+// a rider ahead and within across metres of it across the piste is in its wake, with a share of 1;
+// the share fades to 0 over fade metres past far. The tow eases towards that share over ease
+// seconds and adds accel m/s² times the tow to the rider's speed. Start values; accel is the
+// prototype's. Tuned with pnpm relate:quality.
+export const slipstream = { near: 2, far: 16, fade: 4, across: 1.6, ease: 0.5, accel: 3 }
+
+// The wake share, 0 to 1, for a rider gap metres behind and dx metres across from a rider ahead.
+export function towShare(gap, dx) {
+  const s = slipstream
+  if (gap < s.near || gap >= s.far + s.fade || Math.abs(dx) >= s.across) return 0
+  return gap <= s.far ? 1 : 1 - (gap - s.far) / s.fade
+}
+
+// The acceleration a tow adds to the rider's speed, in m/s².
+export const towAccel = (tow) => slipstream.accel * tow
+
+// How far above its target speed a fully towed rider settles, in m/s, once the ease towards the
+// target balances the tow: for the lattice and the lint. It holds for the groomed runs' speedEase
+// model only; on snow courses (ski-contact.js) drag balances the tow higher, about 3.3 m/s on
+// Rising Wolf. Neither the lattice nor the lint reads it yet.
+export const towSpeed = slipstream.accel / speedEase
+
 // Seconds a fall costs a rider cruising at v: down for recovery seconds while speed decays at
 // decay per second, then standing at stand m/s and easing back at ease per second.
 export function fallLoss(v, { recovery, decay, stand, ease = speedEase }) {
