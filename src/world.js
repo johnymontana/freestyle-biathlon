@@ -27,6 +27,7 @@ import { targetX } from './race.js'
 import {
   BANK_WIDTH,
   LANE_BANK,
+  MAX_FIELD,
   POST_X,
   RANGE_ZOOM,
   laneOf,
@@ -756,7 +757,6 @@ function props(scene, race, contact, assets, wildlife) {
   // by LANE_BANK to fit it. A range's plates, legs, target rings, hit discs and the player's shot
   // marks are one InstancedMesh each, for up to MAX_FIELD lanes, so it costs five draw calls for
   // any field. The rings of a target share one geometry, coloured per vertex.
-  const MAX_FIELD = 8
   const ringGeometry = mergeGeometries(
     [
       [0.774, 0.14, white],
@@ -787,7 +787,12 @@ function props(scene, race, contact, assets, wildlife) {
     const root = group(scene, p)
     root.translateZ(-10)
     root.visible = false
-    const legGeometry = new T.BoxGeometry(0.12, 5.8 + leg, 0.12)
+    // The legs reach from the rules 1 bank's foot, 4.75 m below its middle and leg lower on a
+    // falling range, up into the narrow plate's lower edge, which stands higher than the rules 1
+    // plate's, and stop under the outer target's rings.
+    const foot = -4.75 - leg,
+      top = 1.71 - 0.99 * LANE_BANK + 0.04
+    const legGeometry = new T.BoxGeometry(0.12, top - foot, 0.12)
     const instanced = (geometry, material, count) => {
       const m = new T.InstancedMesh(geometry, material, count)
       m.count = 0
@@ -810,13 +815,15 @@ function props(scene, race, contact, assets, wildlife) {
       // from lane to the targets standing (false) or hit (true) there, and player is
       // { lane, impacts } for the shot marks.
       show(lanes, shooters, player) {
+        // A larger field than the buffers hold draws its first MAX_FIELD lanes.
+        if (lanes.length > MAX_FIELD) lanes = lanes.slice(0, MAX_FIELD)
         if (laid !== lanes) {
           laid = lanes
           lanes.forEach((x, l) => {
             put(plates, l, x, 1.71, 1)
             const edge = (BANK_WIDTH / 2) * LANE_BANK - 0.15
-            put(legs, 2 * l, x - edge, -1.85 - leg * 0.5, 1)
-            put(legs, 2 * l + 1, x + edge, -1.85 - leg * 0.5, 1)
+            put(legs, 2 * l, x - edge, (top + foot) / 2, 1)
+            put(legs, 2 * l + 1, x + edge, (top + foot) / 2, 1)
             for (let n = 0; n < 5; n++) put(rings, 5 * l + n, laneTargetX(x, n), 1.71, LANE_BANK)
           })
           plates.count = lanes.length
@@ -1102,7 +1109,7 @@ export class World {
   setRivals(riders, player = null, places = null) {
     this.heatPlayer = player
     this.places = places
-    this.venue?.setField(riders.length + 1)
+    this.venue?.setField(riders.length + 1, !!this.race?.ruleset?.lanes)
     this.field = riders.length + 1
     this.rivals?.dispose()
     this.rivals = riders.length

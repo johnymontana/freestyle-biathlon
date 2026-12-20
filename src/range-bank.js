@@ -15,6 +15,11 @@ export const TARGET_RADIUS = 0.774
 export const LANE_BANK = (0.92 * laneGap) / BANK_WIDTH
 export const RANGE_ZOOM = LANE_BANK / 0.8
 
+// The most riders a range lays banks out for: the player and up to seven rivals (MAX_RIVALS in
+// src/rivals/field.js and src/frame-trial-heat.js). world.js sizes its instance buffers by it,
+// and tests/venue.test.js checks the two agree.
+export const MAX_FIELD = 8
+
 // The lane offsets of a field of n riders, left to right: the range mats and, under lanes, the
 // banks. Every heat's lanes are a seeded order of these.
 export const rangeLanes = (n) => lanes(Math.max(1, n), 0).toSorted((a, b) => a - b)
