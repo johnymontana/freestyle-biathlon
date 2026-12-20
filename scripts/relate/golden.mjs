@@ -49,7 +49,8 @@ const seed = 2026
 // A course's heat in one event format (#193): its start, win rule and miss rule. Race is the
 // format every golden heat has always raced, with the ruleset's own miss rule. Time Challenge
 // races the field's first rider alone.
-function summarise(course, rules, id = 'race', policy = 'baseline') {
+// each(heat), if given, sees the heat after every tick (scripts/relate/trace.mjs).
+export function summarise(course, rules, id = 'race', policy = 'baseline', each = undefined) {
   const f = formatOf(id)
   const baked = policy === 'v2' && linesFor(course)
   if (policy === 'v2' && !baked) throw new Error(`${course.id} has no baked lines for policy v2`)
@@ -60,7 +61,7 @@ function summarise(course, rules, id = 'race', policy = 'baseline') {
   const cast = baked ? heatRules : {}
   const start = startFor(f.start, course, make, { seed, rules, ...cast })
   const options = { ...cast, ...(id !== 'race' && { format: f.heat, penalties: f.misses }) }
-  const { heat } = runHeat(course, make(), { seed, rules, start, ...options })
+  const { heat } = runHeat(course, make(), { seed, rules, start, ...options, ...(each && { each }) })
   // Events are counted by sound cue, as the fixture always has been; heat events such as
   // overtakes have no cue and count under their kind.
   const kinds = {}
