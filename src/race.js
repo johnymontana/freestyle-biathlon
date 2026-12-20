@@ -21,6 +21,8 @@ import {
   branchLength,
   forkTrigger,
   speedEase,
+  slipstream,
+  towAccel,
 } from './speed.js'
 import { clamp } from './geo.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
@@ -40,7 +42,7 @@ export const targetX = (i) => (i - 2) * 1.72
 // range; with five, every miss leaves a target standing (#130). penalties: seconds held at the
 // range exit per target standing (#149). racingLine: the groomed line and the shorter inside of a
 // bend (#150). branches: fork branch types (#151). shoves: a rider may shoulder a neighbour
-// (#147). Heat: shotEvents (#149), contact and sharedCrystals (#145).
+// (#147). Heat: shotEvents (#149), contact and sharedCrystals (#145), slipstream (#146).
 const baseRules = {
   falls: false,
   overrun: false,
@@ -53,6 +55,7 @@ const baseRules = {
   contact: false,
   sharedCrystals: false,
   shoves: false,
+  slipstream: false,
 }
 export const RULESETS = Object.freeze({
   1: Object.freeze(baseRules),
@@ -68,6 +71,7 @@ export const RULESETS = Object.freeze({
     contact: true,
     sharedCrystals: true,
     shoves: true,
+    slipstream: true,
   }),
 })
 export const RULES = Object.keys(RULESETS)
@@ -230,6 +234,8 @@ export class Race {
     // none), and the seconds until the next may start.
     this.shoving = 0
     this.shoveWait = 0
+    // The slipstream (#146): 0 to 1, set only by a heat. The HUD, audio and tape read it.
+    this.tow = 0
   }
   // The branch type of the fork the rider is on (#151), only when the rules have branch types.
   // Every branch rule reads it, so with branches off every fork rides as safe.
@@ -249,7 +255,7 @@ export class Race {
     this.x = this.rangeLane = lane
     this.count += delay
   }
-  // A sideways push from another rider (#145, #146): dv m/s added to the rider's lateral velocity.
+  // A sideways push from another rider (#145; shoves, #147): dv m/s added to the rider's lateral velocity.
   push(dv) {
     this.v += dv
   }
@@ -265,6 +271,12 @@ export class Race {
   // if that stops it, no faster than speed (#145). Gates, crystals and trees past d are not reached.
   holdAt(d, speed) {
     this.hold = { d, speed }
+  }
+  // The slipstream (#146): the tow eases towards share (0 to 1) over slipstream.ease seconds; with
+  // dt Infinity it is share at once.
+  draft(share, dt) {
+    const rate = dt / slipstream.ease
+    this.tow = clamp(share, this.tow - rate, this.tow + rate)
   }
   // Crystals are contested (#145): the rider only reaches them, and the heat awards each to one
   // rider through collectCrystal and marks it taken for the rest.
@@ -533,7 +545,8 @@ export class Race {
   }
   enterRange() {
     this.phase = 'range'
-    this.speed = this.v = this.rush = this.boostFlash = 0
+    // No tow at a range (#146).
+    this.speed = this.v = this.rush = this.boostFlash = this.tow = 0
     this.air = this.line = null
     // Each rider shoots from its own lane (#149); without lanes that is the centre.
     this.x = this.rangeLane
@@ -697,6 +710,8 @@ export class Race {
       const turnSpeed = (this.line ? 9 : 13) * grip
       this.v += (dir * turnSpeed * (this.air ? 0.58 : 1) - this.v) * dt * (this.air ? 4 : 8.5 * grip)
     }
+    // A rider in another's wake is towed along (#146): an acceleration on the snow, never a cap.
+    if (this.tow > 0 && !this.air && !this.down) this.speed += towAccel(this.tow) * dt
     const { limit } = this
     this.x = clamp(this.x + this.v * dt, -limit, limit)
     if (Math.abs(this.x) > limit - 0.4 && !this.air) this.speed *= 1 - dt * 1.5
@@ -842,6 +857,7 @@ export class Race {
       else {
         this.phase = 'done'
         this.down = null
+        this.tow = 0
         this.bonus = Math.max(0, Math.round((this.course.length / 14 + 35 - this.elapsed) * 45))
         this.score += this.bonus
         this.say('finish', 'Finish')
