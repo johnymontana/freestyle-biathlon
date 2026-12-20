@@ -49,13 +49,51 @@ function placeRivals(world, views, riders, lead, options, phases) {
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 
-// Calibration samples taken in each heat's measured frames.
-const UNITS = 5
-
 function unitSample() {
   const start = performance.now()
   calibrate()
   return performance.now() - start
+}
+
+// The CPU measure the frame gate holds (#174). In drawn frames the phases total a few
+// milliseconds and share the CPU with software WebGL, so their means swing with the runner.
+// Here the same seeded heat runs again without drawing, in rounds that alternate with the
+// calibration workload, and each keeps its fastest round. Contention only adds time, so the
+// fastest round is the least disturbed, and alternating gives both the same machine. Times
+// keep falling over the first rounds as the page settles, hence fifteen.
+export const CPU_ROUNDS = 15
+export const CPU_FRAMES = 240
+const gated = ['simulate', 'minds', 'pose']
+
+async function cpuRounds(world, options, seed, views, frame) {
+  const units = []
+  const rounds = []
+  for (let k = 0; k < CPU_ROUNDS; k++) {
+    await frame()
+    units.push(unitSample())
+    const phases = new Phases()
+    const heat = benchHeat(options.course, options.rivals, seed, phases)
+    const [lead, ...rivals] = heat.riders
+    fastForward(heat, options.start)
+    const spent = Object.fromEntries(gated.map((name) => [name, 0]))
+    for (let i = 0; i < CPU_FRAMES; i++) {
+      phases.reset()
+      stepHeat(heat, phases)
+      placeRivals(world, views, rivals, lead.race, options, phases)
+      for (const name of gated) spent[name] += phases.ms[name]
+    }
+    rounds.push(spent)
+  }
+  const best = (xs) => Math.min(...xs)
+  return {
+    rounds: CPU_ROUNDS,
+    frames: CPU_FRAMES,
+    // The fastest calibration, and each phase's fastest round in milliseconds a frame.
+    unit: best(units),
+    phases: Object.fromEntries(gated.map((name) => [name, best(rounds.map((r) => r[name])) / CPU_FRAMES])),
+    // Only a cross-origin isolated page has a clock fine enough for minds (scripts/bench.mjs).
+    isolated: globalThis.crossOriginIsolated ?? false,
+  }
 }
 
 function glInfo(renderer) {
@@ -64,9 +102,9 @@ function glInfo(renderer) {
   return debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)
 }
 
-// Draws one heat for options.seconds after options.warmup frames. calibrate: take the
-// calibration samples, which only the reported heat needs.
-async function drawHeat(world, options, seed, overlay, frame, calibrate) {
+// Draws one heat for options.seconds after options.warmup frames. measure: run the CPU
+// rounds after it, which only the reported heat needs.
+async function drawHeat(world, options, seed, overlay, frame, measure) {
   const phases = new Phases()
   const heat = benchHeat(options.course, options.rivals, seed, phases)
   const [lead, ...rivals] = heat.riders
@@ -80,11 +118,6 @@ async function drawHeat(world, options, seed, overlay, frame, calibrate) {
   const frames = { interval: [], work: [] }
   const times = Object.fromEntries(phaseNames.map((name) => [name, []]))
   const counts = []
-  // The calibration unit is sampled between measured frames, while the GPU process still
-  // draws the last one, so it shares the phases' contention for the CPU. Taken with the page
-  // idle, it ran 2-4 times faster than the phases on a two-core CI runner with software WebGL.
-  const units = []
-  const every = Math.max(1, Math.floor((total - options.warmup) / UNITS))
   let clock = 0,
     last = null
   for (let i = 0; i < total; i++) {
@@ -103,13 +136,13 @@ async function drawHeat(world, options, seed, overlay, frame, calibrate) {
       for (const name of phaseNames) times[name].push(spent[name])
       counts.push(drawn)
       overlay?.(ts, spent, drawn)
-      if (calibrate && (i - options.warmup) % every === 0 && units.length < UNITS) units.push(unitSample())
     }
     last = ts
   }
   world.phases = null
   world.renderer.info.autoReset = true
-  return { frames, times, counts, lead, units }
+  const cpu = measure ? await cpuRounds(world, options, seed, views, frame) : null
+  return { frames, times, counts, lead, cpu }
 }
 
 // What the page holds after a heat, for the soak: the JS heap after a collection where the
@@ -132,8 +165,7 @@ export async function runBench(world, options, { overlay = null, frame = nextFra
     first ??= result
     soak.push(await holdings(world))
   }
-  // A fixed JS workload, so CPU phases compare across machines as in scripts/perf.mjs.
-  const { frames, times, counts, lead, units } = first
+  const { frames, times, counts, lead, cpu } = first
   const median = (key) => summarise(counts.map((c) => c[key])).median
   const { width, height } = world.renderer.domElement
   return {
@@ -143,7 +175,7 @@ export async function runBench(world, options, { overlay = null, frame = nextFra
     seed: options.seed,
     seconds: options.seconds,
     warmup: options.warmup,
-    unit: summarise(units).median,
+    cpu,
     profile: world.quality.name,
     ground: options.ground,
     shadows: options.shadows,

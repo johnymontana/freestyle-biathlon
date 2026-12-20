@@ -6,10 +6,10 @@
       "programs": 47,
       "textures": 62
     },
-    "phases": {
-      "simulate": 0.00069,
-      "minds": 0.00016,
-      "pose": 0.00183
+    "cpu": {
+      "simulate": 0.0002561,
+      "minds": 0.00004906,
+      "pose": 0.0005537
     }
   },
   "rising-wolf · 7 rivals": {
@@ -19,10 +19,10 @@
       "programs": 44,
       "textures": 58
     },
-    "phases": {
-      "simulate": 0.00159,
-      "minds": 0.00017,
-      "pose": 0.00195
+    "cpu": {
+      "simulate": 0.0006929,
+      "minds": 0.00008427,
+      "pose": 0.0006002
     }
   }
 }

@@ -73,7 +73,15 @@ jobs:
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm build
       - name: Frame gate (draw counts and CPU phases at seven rivals, software WebGL)
-        run: node scripts/bench.mjs --gate
+        run: node scripts/bench.mjs --gate --out frame-reports.json
+      # The reports let the baseline be refreshed from this runner: see CONTRIBUTING.md.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: frame-reports
+          path: frame-reports.json
+          if-no-files-found: ignore
+          retention-days: 30
 
   coverage:
     runs-on: ubuntu-latest
