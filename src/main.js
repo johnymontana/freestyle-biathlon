@@ -54,7 +54,7 @@ import {
   Plus,
   Minus,
   LocateFixed,
-  Footprints,
+  Layers,
   X,
   Zap,
   MountainSnow,
@@ -167,7 +167,7 @@ const icons = {
   Plus,
   Minus,
   LocateFixed,
-  Footprints,
+  Layers,
   X,
   Zap,
   MountainSnow,
@@ -1214,6 +1214,7 @@ async function startSki(course, signal) {
     : format === 'race'
       ? undefined
       : heatOptions(format, { lines: baked, rules })
+  const pace = lineup ? lineup.pace : (fromSetting[options.difficulty] ?? 'normal')
   run?.session?.close()
   run = ready
     ? heatRun(
@@ -1223,9 +1224,10 @@ async function startSki(course, signal) {
           notify,
           rules,
           hear: hearRival,
-          // Policy v2 under the heat director, at the difficulty setting (#153).
+          // Policy v2 under the heat director (#153): at a circuit stage's band, else at the
+          // difficulty setting.
           policy: policy.value.v2,
-          difficulty: fromSetting[options.difficulty] ?? 'normal',
+          difficulty: pace,
           lines: lines.value,
           heat: heatSetup,
         }),
@@ -1241,7 +1243,7 @@ async function startSki(course, signal) {
       // Quick Run and Circuit heats race policy v2 under the director at this difficulty (#153);
       // a heat with no rivals, such as a Time Challenge, names no policy.
       policy: field ? 'v2' : null,
-      difficulty: fromSetting[options.difficulty] ?? 'normal',
+      difficulty: pace,
       event: format,
       circuitDifficulty: lineup?.difficulty ?? null,
       penalties: (heatSetup ?? heatRules).penalties ?? null,

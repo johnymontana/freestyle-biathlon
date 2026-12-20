@@ -4,70 +4,61 @@
 //
 // The view may be rotated, so points go through view.xy and every mark and
 // letter is drawn upright in screen space. Sizes are CSS pixels.
-import { along, dot, stroke } from '../draw.js'
+import { along, arrow, dot, stroke } from '../draw.js'
 import { mark } from '../keys.js'
 import { courseMarks, nextMarks } from '../minimap.js'
-import { skiMini as style, typeClasses } from '../style.js'
+import { scoutLine, skiMini as style, typeClasses } from '../style.js'
 import { font } from '../text.js'
 import { symbol } from '../symbols.js'
 import { bounds } from '../vectors.js'
 
-// Course points are 2 m apart; the lines use every other one.
-const STRIDE = 2
 const inside = (box, x, z) => x >= box.l && x <= box.r && z >= box.t && z <= box.b
 
-// Adds the stretch of the course from distance a to b that is on the map to
-// the current path, starting a new run wherever it re-enters.
-function trace(c, view, l, a, b, box) {
-  const pts = l.pts
-  let open = false
-  const add = (x, z) => {
-    if (!inside(box, x, z)) {
+// A pen that adds points on the map to the current path, starting a new run
+// wherever the line re-enters; returns whether it drew any.
+function pen(c, view, box) {
+  let open = false,
+    any = false
+  return (p) => {
+    if (p) {
+      if (p.x >= box.l && p.x <= box.r && p.z >= box.t && p.z <= box.b) {
+        const [u, v] = view.xy(p.x, p.z)
+        open ? c.lineTo(u, v) : c.moveTo(u, v)
+        return (open = any = true)
+      }
       open = false
-      return
     }
-    const [u, v] = view.xy(x, z)
-    if (open) c.lineTo(u, v)
-    else c.moveTo(u, v)
-    open = true
+    return any
   }
-  const first = l.at(a)
-  add(first.x, first.z)
-  const i0 = Math.ceil(a / 2 / STRIDE) * STRIDE,
-    i1 = Math.min(pts.length - 1, Math.floor(b / 2))
-  for (let i = Math.max(i0, 0); i <= i1; i += STRIDE) add(pts[i].x, pts[i].z)
-  const last = l.at(b)
-  add(last.x, last.z)
 }
 
-// Off-piste forks ahead, dashed by kind.
+// Adds the stretch of the course from distance a to b, every other point.
+function trace(c, view, l, a, b, box) {
+  const add = pen(c, view, box),
+    pts = l.pts
+  add(l.at(a))
+  for (let i = Math.max(0, Math.ceil(a / 4) * 2); i <= Math.min(pts.length - 1, b / 2); i += 2) add(pts[i])
+  add(l.at(b))
+}
+
+// Off-piste forks ahead, in the course map's line style for each kind (scoutLine.forks).
 export const miniForks = {
   name: 'mini forks',
-  keys: ['fork'],
+  keys: ['fork-shortcut', 'fork-air', 'fork-safe'],
   draw(c, view, state) {
     const { line: l, distance } = state
     const box = bounds(view, 10)
-    const { colour, casing, width, dash } = style.fork
+    const { casing, width } = style.fork
     for (const g of l.glades) {
       if (g.exit < distance - style.behind) continue
       c.beginPath()
-      let open = false,
-        any = false
-      for (let d = g.enter; d <= g.exit; d += 4) {
-        const p = along(l, d, g.offset(d))
-        if (!inside(box, p.x, p.z)) {
-          open = false
-          continue
-        }
-        const [u, v] = view.xy(p.x, p.z)
-        if (open) c.lineTo(u, v)
-        else c.moveTo(u, v)
-        open = any = true
-      }
-      if (!any) continue
+      const add = pen(c, view, box)
+      for (let d = g.enter; d <= g.exit; d += 4) add(along(l, d, g.offset(d)))
+      if (!add()) continue
+      const type = scoutLine.forks[g.type] ? g.type : 'safe'
       stroke(c, casing, width + 2)
-      stroke(c, colour, width, dash[g.type] ?? dash.safe)
-      mark(state, 'fork')
+      stroke(c, scoutLine.forks[type].colour, width, scoutLine.forks[type].dash)
+      mark(state, 'fork-' + type)
     }
   },
 }
@@ -126,8 +117,16 @@ export const miniMarks = {
   keys: ['range', 'jump', 'finish'],
   draw(c, view, state) {
     const { line: l, distance, compact } = state
-    const list = compact ? nextMarks(l, distance, 2) : courseMarks(l)
+    const all = courseMarks(l)
+    const list = compact ? nextMarks(l, distance, 2) : all
+    // The compact map shows the finish too whenever the line's end is on it.
+    if (compact && !list.includes(all.at(-1))) list.push(all.at(-1))
     const sizes = style.symbols
+    // A fork's kicker beside a main-line jump at the same distance would
+    // overlap it; the fork line already shows the way.
+    const main = []
+    for (const m of list)
+      if (m.kind === 'jump' && !m.fork && m.d >= distance - 4) main.push(view.xy(m.x, m.z))
     // Furthest first, so the next feature draws on top.
     for (let i = list.length - 1; i >= 0; i--) {
       const m = list[i]
@@ -135,6 +134,7 @@ export const miniMarks = {
       const [u, v] = view.xy(m.x, m.z)
       if (!view.inside(u, v)) continue
       const size = m.kind === 'jump' ? (m.large ? sizes.large : sizes.jump) : sizes[m.kind]
+      if (m.fork && main.some(([a, b]) => Math.hypot(a - u, b - v) < size)) continue
       symbol(c, m.kind, u, v, size)
       mark(state, m.kind)
     }
@@ -166,18 +166,9 @@ export const miniField = {
       const [u, v] = view.xy(q.x, q.z)
       if (!view.inside(u, v)) continue
       any = true
-      if (o === ahead || o === behind) {
-        const s = o === ahead ? -1 : 1
-        c.beginPath()
-        c.moveTo(u, v + s * size)
-        c.lineTo(u + size * 0.92, v - s * size * 0.62)
-        c.lineTo(u - size * 0.92, v - s * size * 0.62)
-        c.closePath()
-        c.lineJoin = 'round'
-        c.fillStyle = o.colour
-        c.fill()
-        stroke(c, rim, width)
-      } else dot(c, u, v, radius, o.colour, rim, width)
+      // The shared arrow (draw.js), pointing up the course or down it.
+      if (o === ahead || o === behind) arrow(c, u, v, o === ahead ? 0 : Math.PI, o.colour, size)
+      else dot(c, u, v, radius, o.colour, rim, width)
     }
     if (any) mark(state, 'rival')
   },

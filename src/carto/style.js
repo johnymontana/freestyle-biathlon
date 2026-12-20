@@ -193,7 +193,6 @@ export const legacy = Object.freeze({
   pinSelectedEdge: '#172d40',
   here: '#0cf',
   skiCourse: '#deebf7',
-  skiRange: '#ff8747',
   skiRival: 'rgba(8, 16, 28, 0.85)',
   skier: '#0daaff',
 })
@@ -222,6 +221,9 @@ export const symbols = Object.freeze([
   'pad-pickup',
   'pad-target',
   'jump',
+  'fork-shortcut',
+  'fork-air',
+  'fork-safe',
 ])
 
 // The symbol family (#286): one grid, one line weight per group, a few sizes
@@ -532,17 +534,8 @@ export const skiMini = Object.freeze({
   line: Object.freeze({ ahead: 4, behind: 3, casing: 2.5, compact: 3.5 }),
   // The course ahead is the race line; the part skied is the light course colour.
   colour: Object.freeze({ ahead: game.acid, behind: legacy.skiCourse, casing: game.ink }),
-  fork: Object.freeze({
-    colour: legacy.fork,
-    casing: legacy.forkCasing,
-    width: 2.4,
-    // Fork kinds by dash: a shortcut solid, an air line long dashes, a scenic fork dots.
-    dash: Object.freeze({
-      shortcut: Object.freeze([]),
-      air: Object.freeze([7, 3]),
-      safe: Object.freeze([1.5, 3.5]),
-    }),
-  }),
+  // Forks take the course map's line style for each kind (scoutLine.forks).
+  fork: Object.freeze({ casing: legacy.forkCasing, width: 2.4 }),
   tree: Object.freeze({ fill: legacy.tree, edge: legacy.treeEdge, min: 1.3 }),
   skier: Object.freeze({ fill: legacy.skier, edge: '#ffffff', radius: 5.5, rim: 2.5 }),
   // Rivals: crew-colour dots on a dark rim; the riders just ahead and just
@@ -560,3 +553,148 @@ export const skiMini = Object.freeze({
     skier: '#ffffff',
   }),
 })
+// The course map dialog (#287, #288, #289): districts, difficulty pins, the
+// locator inset, the scouting overlays and the elevation profile.
+
+// Districts on the park view: names in the regional class, set darker so they
+// read at the park band, and a faint corner bracket around each district's courses.
+export const districts = Object.freeze({
+  type: type(lettering.ink, { weight: 600, transform: 'uppercase', tracking: 0.2, size: 13 }),
+  // Smaller names on maps under `narrow` CSS pixels wide.
+  narrowSize: 12,
+  narrow: 480,
+  bracket: Object.freeze({ colour: '#2a3741', alpha: 0.7, width: 1.4, arm: 9, pad: 13 }),
+  // The badge: the district's course count on an ink pill.
+  badge: Object.freeze({ fill: game.ink, edge: '#ffffff', text: '#ffffff', height: 24, font: 14 }),
+  focus: game.acid,
+  // The course card's other courses in the district and its name size.
+  card: Object.freeze({ line: '#ffffff', casing: '#2a3741', size: 11 }),
+})
+
+// Difficulty classes, in the North American trail sign manner: a green
+// circle, a blue square, a black diamond and a double black diamond.
+export const difficulty = Object.freeze({
+  easy: Object.freeze({ colour: '#2f8a46', shape: 'circle', label: 'Easier' }),
+  intermediate: Object.freeze({ colour: '#1f63b8', shape: 'square', label: 'More difficult' }),
+  advanced: Object.freeze({ colour: '#1b2128', shape: 'diamond', label: 'Most difficult' }),
+  expert: Object.freeze({ colour: '#1b2128', shape: 'double', label: 'Experts only' }),
+  edge: '#ffffff',
+  number: '#ffffff',
+  selected: game.acid,
+  selectedNumber: game.ink,
+})
+
+// The locator inset in the NPS manner: north-west Montana, the park and its
+// neighbours, the border and three towns.
+export const inset = Object.freeze({
+  paper: '#f4f6f6',
+  frame: '#2a3741',
+  land: '#e3e8e6',
+  canada: '#eef1f1',
+  park: '#7fa86f',
+  parkEdge: '#4e8a3e',
+  neighbour: '#b9cfb0',
+  border: '#4d4a55',
+  town: '#2a3741',
+  dot: game.acid,
+  dotEdge: game.ink,
+  type: type(lettering.ink, { weight: 500, size: 11 }),
+  caption: type(lettering.soft, { style: 'italic', weight: 500, size: 11 }),
+  // Width in CSS pixels, and the map width under which the course map hides it.
+  width: 120,
+  hideUnder: 500,
+  card: 30,
+})
+
+// Slope classes for the scouting overlay and the profile line, in the colours
+// of ski-touring maps: yellow, orange, red and violet from 30 degrees.
+export const slope = Object.freeze({
+  classes: Object.freeze([
+    Object.freeze({ from: 30, colour: '#f2e23a', label: '30–35 degrees' }),
+    Object.freeze({ from: 35, colour: '#f39a2b', label: '35–40 degrees' }),
+    Object.freeze({ from: 40, colour: '#e0412f', label: '40–45 degrees' }),
+    Object.freeze({ from: 45, colour: '#9a4fc4', label: 'over 45 degrees' }),
+  ]),
+  opacity: 0.45,
+  // Samples every `step` CSS pixels, smoothed when scaled up.
+  step: 3,
+  bands: Object.freeze(['valley', 'course', 'detail']),
+  // Fall-line arrows on open slopes from `min` to `max` degrees, every `spacing` px.
+  arrows: Object.freeze({ colour: '#2a3741', alpha: 0.55, spacing: 64, min: 12, max: 50, size: 7 }),
+})
+
+// Snow along the course corridor (runs 8 to 13): colour and pattern by surface.
+export const snowBand = Object.freeze({
+  ice: '#9fdcef',
+  iceHatch: '#2f7fa6',
+  moguls: '#e7d7f1',
+  mogulDot: '#6f4f8a',
+  powder: Object.freeze(['#f7fbff', '#d6e8fb', '#a9cdf2', '#77acea']),
+  // Powder depth class limits in centimetres, as the HUD rounds them.
+  depths: Object.freeze([10, 25, 40]),
+  well: '#0f3a2a',
+  alpha: 0.85,
+  // Half width of the corridor beyond the course and its forks, metres.
+  margin: 10,
+})
+
+// Hazards near the line: cliff bands within 60 m and water within 40 m.
+export const hazards = Object.freeze({
+  cliff: '#a3262a',
+  water: water.shore,
+  halo: '#ffffff',
+  cliffAngle: 45,
+  cliffReach: 60,
+  waterReach: 40,
+})
+
+// The race line on the light sheet: ink casing, acid core, downhill chevrons
+// every `chevron` metres and distance marks every `mark` metres.
+export const scoutLine = Object.freeze({
+  casing: game.ink,
+  core: game.acid,
+  chevron: 200,
+  mark: 500,
+  markType: type(game.ink, { family: condensed, weight: 700, size: 11 }),
+  halo: '#ffffffd9',
+  // Forks by type: a line style each, so they part without colour.
+  forks: Object.freeze({
+    shortcut: Object.freeze({ colour: game.cyan, dash: Object.freeze([7, 4]) }),
+    air: Object.freeze({ colour: game.cyan, dash: Object.freeze([]) }),
+    safe: Object.freeze({ colour: game.cyan, dash: Object.freeze([1.5, 4]) }),
+  }),
+  rangeType: type(game.ink, { family: condensed, weight: 700, size: 12 }),
+})
+
+// The elevation profile on the dark side panel (#289).
+export const profile = Object.freeze({
+  axis: '#9fb6cf',
+  grid: '#9fb6cf33',
+  text: '#c7def5',
+  soft: '#93adca',
+  line: game.acid,
+  trail: '#63eaff',
+  casing: '#04172b',
+  cursor: '#ffffff',
+  treeline: '#e8f3ff',
+  tree: '#0b2a20',
+  // Life zones under the line, bottom to top; #295 will refine the limits.
+  zones: Object.freeze({
+    montane: '#2f5d47',
+    subalpine: '#2a5148',
+    belt: '#4b6660',
+    alpine: '#7d8fa0',
+  }),
+  // The montane zone's top (habitat() in src/botany.js turns at 1170 to 1650 m)
+  // and the treeline belt's depth below the treeline.
+  montaneTop: 1410,
+  belt: 150,
+  exaggerations: Object.freeze([0.25, 0.5, 1, 1.5, 2, 3, 5]),
+  type: type('#c7def5', { family: condensed, weight: 500, size: 11 }),
+  small: type('#93adca', { family: condensed, weight: 500, size: 10 }),
+})
+
+// Big lakes letter larger (#287): a lake's name grows with the length of its
+// long axis on screen, from `from` pixels up to `max` times the class size at
+// `to` pixels, so Lake McDonald and St. Mary Lake read as the park's big water.
+export const lakeGrowth = Object.freeze({ from: 140, to: 480, max: 1.5 })

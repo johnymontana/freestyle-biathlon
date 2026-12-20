@@ -1,6 +1,7 @@
 import { randomFrom } from './botany.js'
 import { lines } from './geo.js'
 import { cast } from './rivals/personas.js'
+import { DIFFICULTIES as PACING, difficultyCast, fromSetting } from './rivals/director.js'
 import { formatOf, formatsFor, heatOptions, isFormat } from './formats.js'
 
 // Circuit mode (#192): a ladder of events across the 13 courses, kept in the player profile
@@ -40,32 +41,65 @@ export const TIERS = Object.freeze(
   ].map((t) => Object.freeze({ ...t, courses: Object.freeze(t.courses) })),
 )
 
-// The difficulty a field is picked at. Until #153 defines Easy, Normal and Hard with a heat
-// director, a difficulty only sets the skill the field is drawn around; each later stage of an
-// event draws a little stronger. No rider's speed is ever scaled (roadmap ground rule 14).
-export const DIFFICULTIES = Object.freeze({
-  // Today's cast has few riders below the Normal band, so Easy draws much the same field as
-  // Normal until #153 and the cast (#163) widen it.
-  easy: Object.freeze({ skill: 0.4, stage: 0.03 }),
-  normal: Object.freeze({ skill: 0.45, stage: 0.01 }),
-  hard: Object.freeze({ skill: 0.75, stage: 0.05 }),
+// The difficulty an event is raced at, and for each of its stages the #153 band
+// (src/rivals/director.js) its field is drawn from and races under: [band, offset]. A field is
+// drawn from the cast riders in that band's skill range, around its lower edge plus offset, and
+// the heat runs #153's heat director with that band's mistake rates. #153's bands are Quick Run's
+// and stay as they are; the circuit only chooses which band each stage uses, so the average
+// player medals within #192's band of 1 to 3 attempts. No rider's speed is ever scaled (roadmap
+// ground rule 14). Start values, tuned with pnpm circuit:sim.
+export const LADDER = Object.freeze({
+  easy: Object.freeze([
+    ['easy', 0],
+    ['easy', 0],
+    ['easy', 0],
+  ]),
+  normal: Object.freeze([
+    ['easy', 0],
+    ['easy', 0],
+    ['easy', 0.05],
+  ]),
+  hard: Object.freeze([
+    ['normal', 0],
+    ['normal', 0.05],
+    ['normal', 0.1],
+  ]),
 })
+// Every stage of an event at one difficulty uses one band, so a rider kept from the last heat is
+// always inside the next heat's range and races at that band's mistake rates.
+
+// The band a stage of an event at `difficulty` races: { pace, skill, range }, where pace names
+// #153's difficulty for startHeat, skill is the target and range the band's skill range.
+export function stageBand(difficulty, stage) {
+  const ladder = LADDER[difficulty] ?? LADDER.normal
+  const [pace, offset] = ladder[Math.min(Math.max(Number(stage) || 0, 0), ladder.length - 1)]
+  const range = PACING[pace].skill
+  return { pace, skill: range[0] + offset, range }
+}
 
 // How fast a rider's chance falls with each rider nearer the target skill, and the weight left to
 // a rider already knocked out of the event. Start values, tuned with pnpm circuit:sim.
-const DECAY = 0.55
+const DECAY = 0.35
 const AVOID = 0.8
 
 // The game settings' difficulty (#189) as a circuit difficulty.
-const SETTING = { relaxed: 'easy', standard: 'normal', expert: 'hard' }
-export const difficultyOf = (setting) => SETTING[setting] ?? (setting in DIFFICULTIES ? setting : 'normal')
+export const difficultyOf = (setting) => fromSetting[setting] ?? (setting in LADDER ? setting : 'normal')
 
 // A circuit pursuit starts on half the gaps of ADR 0036's, so a rider who qualified fast keeps
-// some of the lead, and its first heat expects the player at the difficulty's skill. With full
+// some of the lead, and its first heat starts the player first (PURSUIT_HANDICAP). With full
 // gaps the start undid the field picking: 200 simulated circuits at Normal took a median of 5
 // attempts to medal in a pursuit, against 2 in a race (#193). Start values, tuned with
 // pnpm circuit:sim.
 export const PURSUIT_GAPS = 0.5
+
+// A circuit pursuit's first heat, where the player has no time yet, expects the player this much
+// below the skill range of the stage's band, so they start ahead of every rival in it. Every
+// rival's delay grows by the same amount, so on the long pursuit courses most of the band reaches
+// pursuitCap (15 s after PURSUIT_GAPS) and leaves together. Later heats start on the times the
+// player raced; a player with no time from the last heat starts first again. 200 simulated circuits at Normal took a median of 5.5 attempts to medal in a
+// pursuit with the player expected at the band's lower edge, and 2.5 with this (#193). Start
+// value, tuned with pnpm circuit:sim.
+export const PURSUIT_HANDICAP = 0.2
 
 // The Heat options for a circuit line-up's heat, given its course's baked lines (#41, #193) and
 // the heat's rules, whose par a pursuit plans on (#260).
@@ -74,7 +108,7 @@ export function eventHeat(lineup, lines, rules) {
     lines,
     rules,
     previous: lineup.times,
-    playerSkill: (DIFFICULTIES[lineup.difficulty] ?? DIFFICULTIES.normal).skill,
+    playerSkill: stageBand(lineup.difficulty, lineup.stage).range[0] - PURSUIT_HANDICAP,
     gaps: PURSUIT_GAPS,
   })
 }
@@ -120,11 +154,9 @@ const crewOf = (p) => p.crew ?? 'solo:' + p.id
 // knocked out earlier in the event) are less likely to come back. The same seed
 // always gives the same field.
 //
-// This is where #153 plugs in. When pack pacing and difficulty land, replace the DIFFICULTIES
-// skill bands with #153's Easy, Normal and Hard and feed `spread` from its heat director; when
-// the cast (#163) gives riders crews, the spread starts to bite. With the career store on, #72
-// picks the field by query instead and calls nothing here. Until then the game feeds this the
-// personas in src/rivals/personas.js, raced by the rival policy that Quick Run uses.
+// The skill range comes from #153's difficulties, and the heat itself races under its director
+// (startHeat's difficulty). When the cast (#163) gives riders crews, the spread starts to bite.
+// With the career store on, #72 picks the field by query instead and calls nothing here.
 export function pickField({
   pool = cast,
   rivals,
@@ -135,16 +167,21 @@ export function pickField({
   keep = [],
   avoid = [],
 }) {
-  const band = DIFFICULTIES[difficulty] ?? DIFFICULTIES.normal
-  const target = band.skill + band.stage * stage
-  const byId = new Map(pool.map((p) => [p.id, p]))
+  const band = stageBand(difficulty, stage)
+  const target = band.skill
+  // The stage's riders as #153 races them: the band's riders, each with its mistake rate scaled
+  // (difficultyCast). startHeat races a given cast as it is (#245), so the circuit scales it here.
+  const raced = difficultyCast(band.pace, pool)
+  const byId = new Map(raced.map((p) => [p.id, p]))
+  // Only riders in the stage's band race it: a kept rider outside it is replaced.
   const field = keep.map((id) => byId.get(id)).filter(Boolean)
   const crews = new Map()
   const count = (p) => crews.set(crewOf(p), (crews.get(crewOf(p)) ?? 0) + 1)
   field.forEach(count)
   const random = randomFrom((Math.imul(seed >>> 0, 2246822519) ^ Math.imul(stage + 1, 3266489917)) >>> 0)
   const out = new Set(avoid)
-  let left = pool.filter((p) => !field.includes(p))
+  // A band with fewer riders than the field wants gives a smaller field, never riders outside it.
+  let left = raced.filter((p) => !field.includes(p))
   while (field.length < rivals && left.length) {
     const room = left.filter((p) => (crews.get(crewOf(p)) ?? 0) < spread)
     const from = room.length ? room : left
@@ -179,23 +216,39 @@ export function readEvent(doc, { courses = lines, pool = cast } = {}) {
   const format = e.format ?? 'race'
   if (!isFormat(format) || formatOf(format).solo) return null
   if (!Number.isInteger(e.stage) || e.stage < 0 || e.stage >= STAGES.length) return null
-  if (!(e.difficulty in DIFFICULTIES) || !uint(e.seed) || !ids(e.field) || !e.field.length) return null
+  if (!(e.difficulty in LADDER) || !uint(e.seed) || !ids(e.field) || !e.field.length) return null
   if (!Number.isInteger(e.size) || e.size !== e.field.length + 1) return null
   if (!ids(e.out ?? []) || !Number.isSafeInteger(e.attempts) || e.attempts < 1) return null
   const last = isObject(e.last) ? e.last : null
+  const spread = Number.isInteger(e.spread) && e.spread > 0 ? e.spread : Infinity
+  // An event stored before each stage raced one #153 band can hold riders outside its stage's
+  // band, who would not belong to its field or its mistake rates. They are replaced, the same way
+  // on every load.
+  const field = pickField({
+    pool,
+    rivals: e.field.length,
+    difficulty: e.difficulty,
+    spread,
+    seed: e.seed,
+    stage: e.stage,
+    keep: e.field,
+    avoid: e.out ?? [],
+  }).map((p) => p.id)
   return {
     course: e.course,
     format,
     stage: e.stage,
     difficulty: e.difficulty,
     seed: e.seed,
-    size: e.size,
-    spread: Number.isInteger(e.spread) && e.spread > 0 ? e.spread : Infinity,
-    field: [...e.field],
+    size: field.length + 1,
+    spread,
+    field,
     out: [...(e.out ?? [])],
     attempts: e.attempts,
     times: readTimes(e.times, riders),
-    advanced: Array.isArray(e.advanced) ? e.advanced.filter((id) => id === 'player' || riders.has(id)) : null,
+    advanced: Array.isArray(e.advanced)
+      ? e.advanced.filter((id) => id === 'player' || field.includes(id))
+      : null,
     last: last && readLast(last, riders),
   }
 }
@@ -290,12 +343,16 @@ export class Circuit {
   // `through` lists the rider ids who came through from the last heat; the rest are new.
   lineup(event = this.event) {
     if (!event) return null
-    const byId = new Map(this.pool.map((p) => [p.id, p]))
+    // The rivals as this stage races them, mistake rates scaled for its band (pickField).
+    const raced = difficultyCast(stageBand(event.difficulty, event.stage).pace, this.pool)
+    const byId = new Map(raced.map((p) => [p.id, p]))
     const through = event.advanced ?? []
     return {
       course: event.course,
       format: event.format,
       difficulty: event.difficulty,
+      // The #153 difficulty this stage races under (stageBand), for startHeat.
+      pace: stageBand(event.difficulty, event.stage).pace,
       // For a pursuit, the times of the heat the player qualified from: riders start on its gaps,
       // and anyone new on par (#193).
       times: event.format === 'pursuit' && event.stage > 0 ? event.times : null,
@@ -306,7 +363,7 @@ export class Circuit {
       attempts: event.attempts,
       // True when this heat is a retry of one the player did not get through.
       retry: !!event.last && !event.last.through,
-      rivals: event.field.map((id) => byId.get(id)),
+      rivals: event.field.map((id) => byId.get(id)).filter(Boolean),
       through: event.field.filter((id) => through.includes(id)),
     }
   }

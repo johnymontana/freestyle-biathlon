@@ -4,7 +4,7 @@
 // Everything here is a pure function of the course and the skier's distance
 // and lateral offset, cached per course, so a replay frame draws the same map
 // however it was reached and the race state is never touched.
-import { layoutFeatures } from '../freestyle.js'
+import { freestyleLayout } from './course-features.js'
 import { along } from './draw.js'
 import { skiMini } from './style.js'
 import { fit, makeView } from './view.js'
@@ -97,7 +97,7 @@ export function courseMarks(course) {
   }
   list = [
     ...course.ranges.map((d) => ({ kind: 'range', d, ...at(d) })),
-    ...layoutFeatures(course)
+    ...freestyleLayout(course)
       .filter((item) => item.kind === 'jump')
       .map(({ d, line, large }) => ({
         kind: 'jump',

@@ -3,8 +3,10 @@
 import { dot, runNumber, stroke } from '../draw.js'
 import { mark } from '../keys.js'
 import { layout, showPins } from '../layout.js'
-import { legacy } from '../style.js'
+import { difficulty, legacy } from '../style.js'
 import { symbol } from '../symbols.js'
+import { difficultyClass } from '../districts.js'
+import { coursePin, focusRing, shapeExtent } from './districts.js'
 
 const { acid, ink } = legacy
 
@@ -23,20 +25,36 @@ export const pinCheck = (c, x, y, mode) =>
 export const pins = {
   name: 'pins',
   when: showPins,
-  keys: ['pin', 'pin-done'],
+  keys: ['pin', 'pin-done', 'pin-easy', 'pin-intermediate', 'pin-advanced', 'pin-expert'],
   draw(c, view, state) {
     const placed = layout(view, state, c).pins
+    // The course map (#287): ink leaders on a light halo, difficulty shapes.
+    const course = state.pinMode === 'course' && !state.air
     for (const { anchor, x, y, line } of placed) {
       c.beginPath()
       c.moveTo(...anchor)
       c.lineTo(x, y)
-      stroke(c, line.id === state.active ? acid : legacy.white, 1.5)
+      if (course) {
+        stroke(c, difficulty.edge, 3.5)
+        stroke(c, difficulty.selectedNumber, 1.3)
+      } else stroke(c, line.id === state.active ? acid : legacy.white, 1.5)
     }
     const mini = state.pinMode === 'mini'
     for (const { x, y, line, mode } of placed) {
-      pinBody(c, x, y, runNumber(line), mode, line.id === state.active, mini)
-      mark(state, 'pin')
-      if (state.air?.completed?.has(line.id)) {
+      if (course) {
+        // The keyboard focus ring goes under the pin.
+        if (state.keyFocus === line.id) {
+          const [rx, ry] = shapeExtent(mode.dot, difficultyClass(line))
+          focusRing(c, x, y, rx + 6, ry + 6, state)
+        }
+        c.save()
+        mark(state, 'pin-' + coursePin(c, x, y, line, mode, line.id === state.active))
+        c.restore()
+      } else {
+        pinBody(c, x, y, runNumber(line), mode, line.id === state.active, mini)
+        mark(state, 'pin')
+      }
+      if (state.air?.completed?.has(line.id) || (course && state.done?.has(line.id))) {
         pinCheck(c, x, y, mode)
         mark(state, 'pin-done')
       }
