@@ -298,7 +298,8 @@
 #compactAngle {
   display: none;
 }
-#compactAngle select {
+#compactAngle select,
+#riderPick select {
   padding-left: 38px;
 }
 #replayList {
@@ -376,6 +377,16 @@
   }
   #compactAngle {
     display: flex;
+  }
+  /* The caption names the followed rider, so the picker shrinks to its icon. */
+  #riderPick svg:last-child {
+    display: none;
+  }
+  #riderPick select {
+    width: 40px;
+    min-width: 0;
+    padding: 0;
+    color: transparent;
   }
   #replayDock {
     padding: 9px 12px 11px;
@@ -455,6 +466,13 @@
   .replaySelect svg {
     right: 4px;
     width: 13px;
+  }
+  #riderPick svg:first-child {
+    left: 6px;
+    width: 17px;
+  }
+  #riderPick select {
+    width: 27px;
   }
   .replayTools {
     gap: 3px;

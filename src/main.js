@@ -68,6 +68,7 @@ import {
   SkipBack,
   Video,
   ChevronDown,
+  Users,
 } from 'lucide'
 import { Scene } from 'three'
 import { Atlas, flightGuide, runNumber } from './atlas.js'
@@ -96,6 +97,9 @@ import { heatRules, heatSeed, holdLeft, rivalCount, startHeat } from './rivals/f
 import { fromSetting } from './rivals/director.js'
 import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
+import { fieldHud } from './hud/field-hud.js'
+import { livePlaces } from './hud/field.js'
+import { RaceCamera } from './race-camera.js'
 import { e2eOptions, installE2E, pilotPersona } from './e2e.js'
 import { Circuit, difficultyOf, eventHeat, fieldSize } from './circuit.js'
 import {
@@ -161,6 +165,7 @@ const icons = {
   SkipBack,
   Video,
   ChevronDown,
+  Users,
 }
 const refreshIcons = () => createIcons({ icons })
 const $ = (id) => document.getElementById(id)
@@ -179,6 +184,8 @@ refreshIcons()
 const sound = new Sound(),
   keys = new Controls()
 let tape, replay, relate
+// The HUD's view of the field for the current run (#184).
+let hudField = null
 // The run being skied: solo, or a Quick Run heat when ?rivals=N asks for AI riders. race is
 // run.race.
 let run = null
@@ -822,6 +829,8 @@ async function loadScene(mode, course) {
   releaseFlight()
   if (mode !== 'ski') circuitHeat = null
   race = tape = run = null
+  hudField = hudField?.dispose()
+  if (world) world.raceCamera = null
   show('watchReplay', false)
   show('hud', false)
   show('pause', false)
@@ -1107,7 +1116,14 @@ async function startSki(course, signal) {
   relateWorlds?.open(course, signal).then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
   await world.load(race)
   signal.throwIfAborted()
-  world.setRivals(run.rivals, run.heat?.player)
+  world.setRivals(run.rivals, run.heat?.player, run.heat && livePlaces(run.heat))
+  hudField?.dispose()
+  hudField = fieldHud($('hud'), run)
+  world.raceCamera = new RaceCamera(
+    options,
+    run.heat,
+    run.rivals.map((r) => r.race),
+  )
   // With a heat the tape records the field beside the player (#56).
   tape = new ReplayTape(race, run.heat)
   sessionLog?.start(race, {
@@ -1176,6 +1192,8 @@ function menu() {
   if (tour.active) tour.exit()
   paused = false
   race = tape = run = null
+  hudField = hudField?.dispose()
+  if (world) world.raceCamera = null
   show('watchReplay', false)
   resetInput()
   world?.dispose()
@@ -1227,6 +1245,8 @@ function openReplay() {
       $('panel').querySelector('.primary')?.focus({ preventScroll: true })
     } else resume()
   })
+  // With cinematic cameras off, replay starts on the player rather than automatic cuts (#187).
+  replay.autoCuts(options.cinematic !== false)
   if (fromMenu && !finished) $('replayExit').firstElementChild.textContent = 'Paused menu'
 }
 $('watchReplay').onclick = openReplay
@@ -1780,6 +1800,7 @@ function drawHUD(dt) {
   show('range', range)
   show('ski', !range)
   drawPlace(r, range)
+  hudField?.draw(r, clock, range)
   set('timer', time(r.elapsed))
   set('points', r.score.toLocaleString('en-US'))
   $('fill').style.width = (100 * r.d) / r.course.length + '%'
@@ -1815,7 +1836,7 @@ function drawHUD(dt) {
     set('speed', String(Math.round((r.air?.forward ?? r.speed) * 3.6)))
     styleHUD(r)
     if (frame % 6 === 0) {
-      atlas.follow(r.course, r.d, r.lateral, r.grade)
+      atlas.follow(r.course, r.d, r.lateral, r.grade, hudField?.others())
       if (mobile()) set('nextFeature', nextFeature(r))
     }
   }
@@ -1901,6 +1922,7 @@ function measureFrame(ts) {
 function stepRace(dt, input, steer) {
   const phase = race.phase
   hudDelta += dt
+  world.raceCamera?.update(race, keys.has('KeyB'), dt)
   // Simulate adds up over ticks the frame cap skips, until the next drawn frame is measured.
   const minds = phases?.ms.minds
   phases?.begin()

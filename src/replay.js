@@ -33,6 +33,12 @@ export class ReplayTape {
     this.nextBumps = 0
     this.seed = heat?.seed ?? null
     this.riders = heat ? heat.riders.map((r) => r.id) : []
+    this.names = heat ? heat.riders.map((r) => r.name) : []
+    // Recording only, not written to a file: the heat's event log and its clock at the first
+    // frame, so the replay camera can cut to riders on heat events (#187).
+    this.events = heat?.events ?? null
+    this.heatClock = heat ? () => heat.clock : null
+    this.clockAt = null
     this.rivals = []
     // Recording only: the live riders and where they were last captured.
     this.live = []
@@ -95,6 +101,7 @@ export class ReplayTape {
       mode: environment.mode,
     }
     if (prev?.t === t) this.frames.pop()
+    if (!prev && this.heatClock) this.clockAt = this.heatClock() - t
     this.frames.push(frame)
     this.mark(r, prev, move)
     this.markHeat()
