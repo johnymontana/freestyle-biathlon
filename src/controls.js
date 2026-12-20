@@ -130,6 +130,9 @@ export const actions = [
   ['jump', 'Jump, land and fire', ['Space'], 0],
   ['boost', 'Boost · steady aim', ['ShiftLeft', 'ShiftRight'], 1],
   ...padTricks.map((type, i) => [type, moves[type].name, [moves[type].key], [2, 3, 5, 4, 12, 15, 13, 14][i]]),
+  // Shoves (#147): the codes are race.js's shoveKeys. No pad button until #190.
+  ['shoveLeft', 'Shove left', ['Comma'], null],
+  ['shoveRight', 'Shove right', ['Period'], null],
   ['pause', 'Pause', ['KeyP'], 9],
   ['replay', 'Instant replay', ['KeyI'], 8],
   ['map', 'Course map', ['KeyM'], null],
@@ -229,6 +232,8 @@ const names = {
   ShiftLeft: 'L Shift',
   ShiftRight: 'R Shift',
   Space: 'Space',
+  Comma: ',',
+  Period: '.',
 }
 export function keyName(code) {
   return names[code] ?? code.replace(/^(Key|Digit|Numpad)/, '')

@@ -1,4 +1,4 @@
-import { Race, rulesetOf } from './race.js'
+import { Race, rulesetOf, shove } from './race.js'
 import { randomFrom } from './botany.js'
 import { clamp } from './geo.js'
 
@@ -210,6 +210,8 @@ export class Heat {
       const { bumped } = rider
       if (extra.cause === 'balance' && bumped && this.clock - bumped.t <= contact.credit)
         extra.actor = bumped.by
+      // A knockdown names the rider who shoved, however long the arc took to land (#147).
+      if (extra.cause === 'knockdown') extra.actor = rider.shovedBy
     }
     if (kind === 'fork' && this.ruleset.branches) extra.branch = race.branchType
     this.log(rider, kind, msg, extra)
@@ -249,6 +251,7 @@ export class Heat {
     if (this.ruleset.contact) this.step(dt, from)
     else for (const r of this.riders) r.race.update(dt, r.input.keys, r.input.steer)
     if (this.ruleset.sharedCrystals) this.awardCrystals()
+    if (this.ruleset.shoves) this.shoves()
     if (this.ruleset.contact) this.contact(dt)
     // Arrival, finish and splits read where contact left each rider.
     this.riders.forEach((r, i) => {
@@ -396,6 +399,47 @@ export class Heat {
         }
       if (!held) break
     }
+  }
+  // Shoves (#147, ADR 0030). Each rider whose Race started a shove this tick reaches the nearest
+  // rider on that side on the same snow: standing or airborne, up to shove.across across and less
+  // than shove.along along the course, from where the step left them. Leaders act first. A miss
+  // only spends the shover's cooldown.
+  shoves() {
+    const key = (race) => (race.line ? race.line.i : -1)
+    const order = this.riders.toSorted((p, q) => q.race.d - p.race.d)
+    for (const A of order) {
+      const a = A.race
+      const side = a.shoving
+      if (!side) continue
+      let victim = null
+      let nearest = Infinity
+      for (const B of this.riders) {
+        const b = B.race
+        if (B === A || b.phase !== 'ski' || b.down || key(b) !== key(a)) continue
+        const along = b.d - a.d
+        const across = side * (b.lateral - a.lateral)
+        if (Math.abs(along) >= shove.along || across <= 0 || across > shove.across) continue
+        const reach = Math.hypot(along, across)
+        if (reach < nearest) [victim, nearest] = [B, reach]
+      }
+      if (victim) this.landShove(A, victim, side)
+    }
+  }
+  // A shove from rider A that reached rider B (#147). Both events carry both ids. A balance fall
+  // soon after is credited to A, as after a bump, and a knockdown names A whenever it lands.
+  landShove(A, B, side) {
+    A.race.shoveLanded()
+    // Set before the shove, whose fall on the snow is heard at once.
+    B.shovedBy = A.id
+    const fell = B.race.shoved(side)
+    B.bumped = { by: A.id, t: this.clock }
+    const ids = { actor: A.id, victim: B.id }
+    const msg = A.name + ' shoved ' + B.name
+    this.log(A, 'shove', msg, { ...ids, side, fell })
+    const down = A.name + ' knocked down ' + B.name
+    if (fell) this.log(B, 'knockdown', down, ids)
+    if (this.player === A || this.player === B)
+      this.notify(fell ? down : msg, null, fell ? 'knockdown' : 'shove')
   }
   // A rider closing from behind on a rider in its line with no room beside (#145): it is held
   // to the leader's speed, and its closing speed along, from before the hold, costs both riders

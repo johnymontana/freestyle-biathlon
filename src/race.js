@@ -39,8 +39,8 @@ export const targetX = (i) => (i - 2) * 1.72
 // and landing inside it is a fall. lanes: start and range lanes (#144, #149). ammo: rounds per
 // range; with five, every miss leaves a target standing (#130). penalties: seconds held at the
 // range exit per target standing (#149). racingLine: the groomed line and the shorter inside of a
-// bend (#150). branches: fork branch types (#151). Heat: shotEvents (#149), contact and
-// sharedCrystals (#145).
+// bend (#150). branches: fork branch types (#151). shoves: a rider may shoulder a neighbour
+// (#147). Heat: shotEvents (#149), contact and sharedCrystals (#145).
 const baseRules = {
   falls: false,
   overrun: false,
@@ -52,6 +52,7 @@ const baseRules = {
   shotEvents: false,
   contact: false,
   sharedCrystals: false,
+  shoves: false,
 }
 export const RULESETS = Object.freeze({
   1: Object.freeze(baseRules),
@@ -66,6 +67,7 @@ export const RULESETS = Object.freeze({
     shotEvents: true,
     contact: true,
     sharedCrystals: true,
+    shoves: true,
   }),
 })
 export const RULES = Object.keys(RULESETS)
@@ -91,6 +93,25 @@ export const wipeout = {
   balanceRate: 0.25,
   unsteady: 0.35,
 }
+
+// Shoves (#147, rules 2). Start values, tuned with pnpm relate:quality. A shove reaches the nearest
+// rider up to across metres to one side and less than along metres up or down the course. It is
+// refused in the first start seconds of the rider's race and from a range's run-in to its exit,
+// and cooldown seconds pass between attempts, hit or miss. A hit costs the victim balance and
+// pushes it kick m/s aside, or knocks it down (Race.knockdown); the shover gains boost and loses
+// cost m/s.
+export const shove = {
+  across: 1.2,
+  along: 2,
+  cooldown: 2,
+  start: 5,
+  balance: 0.25,
+  kick: 2.5,
+  boost: 8,
+  cost: 0.6,
+}
+// The codes Race reads for a shove to the left and to the right.
+export const shoveKeys = { left: 'Comma', right: 'Period' }
 
 // Seconds held at the range exit for each target left standing (#149, ADR 0036). A start value.
 export const missPenalty = 1.5
@@ -205,6 +226,10 @@ export class Race {
     this.heldBack = false
     this.contested = false
     this.reached = []
+    // Shoves (#147): the side of a shove this tick, for the heat to resolve (-1 left, +1 right, 0
+    // none), and the seconds until the next may start.
+    this.shoving = 0
+    this.shoveWait = 0
   }
   // The branch type of the fork the rider is on (#151), only when the rules have branch types.
   // Every branch rule reads it, so with branches off every fork rides as safe.
@@ -282,6 +307,32 @@ export class Race {
   knockdown() {
     if (!this.air && this.landing <= 0 && this.balance >= wipeout.unsteady) return false
     return this.fall('knockdown')
+  }
+  // Whether a shove may start now (#147): on the snow, standing, past the first shove.start seconds
+  // and short of a range's run-in.
+  get canShove() {
+    return (
+      this.ruleset.shoves &&
+      this.phase === 'ski' &&
+      !this.air &&
+      !this.down &&
+      this.elapsed >= shove.start &&
+      !(this.next < 2 && this.stop - this.d < rangeRunIn)
+    )
+  }
+  // The heat found a rider within reach of this rider's shove (#147).
+  shoveLanded() {
+    this.boost = Math.min(100, this.boost + shove.boost)
+    this.speed = Math.max(0, this.speed - shove.cost)
+  }
+  // Shoved by another rider (#147), towards side (+1 right, -1 left). An airborne, landing or
+  // unsteady rider is knocked down; any other loses balance. Either way it is pushed aside.
+  // Returns whether the rider will fall.
+  shoved(side) {
+    const falls = this.knockdown()
+    if (!falls) this.jolt(shove.balance)
+    this.push(side * shove.kick)
+    return falls
   }
   // Speed decays and steering is ignored while down. Standing up takes the full recovery,
   // or a reset (Space) after wipeout.reset at a lower speed.
@@ -524,6 +575,7 @@ export class Race {
     this.hold = null
     this.heldBack = false
     this.reached = []
+    this.shoving = 0
     if (this.phase === 'done') return
     if (this.phase === 'count') {
       this.count -= dt
@@ -556,6 +608,13 @@ export class Race {
     if (this.ruleset.falls && this.updateBalance(dt, keys)) {
       keys = new Set()
       steer = 0
+    }
+    // A shove starts here and the heat resolves it after the step (#147, ADR 0030).
+    this.shoveWait = Math.max(0, this.shoveWait - dt)
+    const side = Number(held(keys, shoveKeys.right)) - Number(held(keys, shoveKeys.left))
+    if (side && this.shoveWait <= 0 && this.canShove) {
+      this.shoving = side
+      this.shoveWait = shove.cooldown
     }
     const dir =
       Number(held(keys, 'ArrowRight', 'KeyD')) - Number(held(keys, 'ArrowLeft', 'KeyA')) ||
