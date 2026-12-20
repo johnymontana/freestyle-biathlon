@@ -142,6 +142,8 @@ For **Quick Run**, choose the map thumbnail to compare 13 courses. Try **01 Loga
 | Performance monitor | G                                                                                        | Tap the race timer                            |
 | Pause               | Escape or P                                                                              | Pause button                                  |
 
+The mini-map turns with the course: the way ahead points up and you sit low in the frame, so it shows about 150 m behind and 450 m ahead. Read the next bend, range (orange target), jump (acid wedge), forest fork (cyan; solid for a shortcut, dashed for an air line, dotted for a scenic fork) and the finish. In a heat, rivals are dots in their crew colours, with a triangle for the rider just ahead and just behind. The strip down the left shows the whole course, your place and the ranges, and the **N** on the rim points north. On a phone the mini-map keeps only the line, the next two features and you. Choose **Settings → Play → Minimap** for **Track-up**, **North-up course** (the whole course) or **Off**. Instant replay shows the same map for the moment you watch.
+
 ### Trick reference
 
 | Trick      | Key | Swipe | Standard gamepad | Points |

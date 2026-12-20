@@ -341,3 +341,21 @@ The forest's closed rings narrower than 5 km (1.2 km at the 5 m band) are inhold
 The derived Hudson Bay Divide strays up to 3.3 km from the USGS line on the flat prairie north of 48.86° N ([asset guide](../assets.md)), so the map draws it only south of `HUDSON_LIMIT`, from Triple Divide Peak along the mountain front. The arrows point along the mean bearing of the watershed mask cells 0.8 to 2.4 km from the peak that drain to each sea. The course map and flight chart readout ends with the sea under the point: "Drains to the Pacific · west of the Divide", "Drains to Hudson Bay · east of the Divide" or "Drains to the Gulf of Mexico · east of the Divide", from the 400 m mask, so a point within a cell of the line may read the other side.
 
 Line names (`src/carto/line-names.js`) follow a smoothed copy of the line, lifted off it, and skip placements that bend more than 0.3 rad between letters. They are candidates for the one label engine, behind the gazetteer's rank 1 names.
+
+## Ski minimap (#290)
+
+The race minimap is track-up by default (maintainer decision, 20 December 2026), with north-up kept as the **Minimap** setting (`track`, `north`, `off`, saved in `glacier.controls.v2`). Tokens are in `skiMini` in `style.js`; the geometry is `src/carto/minimap.js` and the layers `src/carto/layers/mini.js`.
+
+| Rule                   | Value                                                                                                      |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Frame                  | 4:5, skier 150 m above the bottom edge, 450 m ahead shown above, so 600 m fill the height                  |
+| Rotation               | Course heading averaged from 40 m behind to 160 m ahead, held under 30° a second at 45 m/s (0.67° per m)   |
+| Layers (`skiTrack`)    | Relief tiles rotated as drawn, ice, water, tree wells, forks, course, features, field, skier, strip, north |
+| Course                 | Ahead in acid, skied part in the light course colour, both on ink                                          |
+| Forks                  | Cyan on ink: shortcut solid, air line long dashes, scenic dots                                             |
+| Features               | Shared symbols: range 16 px, jump 12 px (XL 15 px), finish 14 px                                           |
+| Field                  | Crew-colour dots on a dark rim; triangles for the riders just ahead (up) and just behind (down)            |
+| North                  | Ink disc with an upright N on the inset rim, kept clear of the strip                                       |
+| Compact (`skiCompact`) | Under 110 CSS px wide: plain sheet, the line ahead, the next two main-line features, the skier and north   |
+
+The relief layer rotates the cached tiles; nothing is re-shaded per frame. The map is a pure function of the course, distance, lateral offset and field, so replay draws it from the tape's state at the playhead.

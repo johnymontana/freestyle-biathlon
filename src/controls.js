@@ -334,6 +334,8 @@ export const gameDefaults = {
   cinematic: true,
   // Flight Handling (ADR 0049): scales the air and the help under flight rules 2.
   handling: 'standard',
+  // The ski minimap (#290): track-up, the whole course north-up, or off.
+  minimap: 'track',
 }
 const choices = {
   difficulty: ['relaxed', 'standard', 'expert'],
@@ -343,6 +345,7 @@ const choices = {
   captionSize: ['small', 'medium', 'large'],
   voice: ['full', 'reduced', 'off'],
   handling: HANDLING,
+  minimap: ['track', 'north', 'off'],
 }
 
 // Reads v2, or migrates v1. `base` holds defaults for every option and decides each type.

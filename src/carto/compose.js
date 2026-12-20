@@ -27,6 +27,16 @@ import { roads } from './layers/roads.js'
 import { explored, trails } from './layers/trails.js'
 import { trees } from './layers/trees.js'
 import { water } from './layers/water.js'
+import {
+  miniField,
+  miniForks,
+  miniLine,
+  miniMarks,
+  miniNorth,
+  miniSkier,
+  miniStrip,
+  miniTrees,
+} from './layers/mini.js'
 
 const preset = (layers, options = {}) => Object.freeze({ layers: Object.freeze(layers), options })
 
@@ -92,6 +102,23 @@ export const presets = {
 }
 // The park-wide course picker is the course map's park and district bands.
 presets.coursePicker = presets.courseMap
+// The ski minimap, track-up (#290): relief, water and ice, the line and what lies
+// ahead, with no contours or names. Under skiMini.compact px wide only the
+// line, the next two features and the skier, on the plain sheet.
+presets.skiTrack = preset([
+  relief,
+  glaciers,
+  water,
+  miniTrees,
+  miniForks,
+  miniLine,
+  miniMarks,
+  miniField,
+  miniSkier,
+  miniStrip,
+  miniNorth,
+])
+presets.skiCompact = preset([relief, miniLine, miniMarks, miniSkier, miniNorth], { compact: true })
 // Placeholder until the cockpit map (#293) has its own stack.
 presets.cockpit = presets.flightMini
 

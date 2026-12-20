@@ -169,6 +169,7 @@ export const ENTRIES = [
   { id: 'start', section: 'race', label: 'Start', draw: symbolSwatch('start') },
   { id: 'finish', section: 'race', label: 'Finish', draw: symbolSwatch('finish') },
   { id: 'range', section: 'race', label: 'Shooting range', draw: symbolSwatch('range') },
+  { id: 'jump', section: 'race', label: 'Jump', draw: symbolSwatch('jump') },
   {
     id: 'fork',
     section: 'race',

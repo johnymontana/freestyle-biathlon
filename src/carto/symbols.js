@@ -246,6 +246,19 @@ const DEFS = {
       line(c, game.acid, marks.gameStroke, game.ink)
     },
   },
+  // A kicker (#290): an acid wedge on ink, rising to the right.
+  jump: {
+    size: 'medium',
+    draw(c, x, y, u) {
+      c.beginPath()
+      poly(c, x, y, u, [
+        [-6.5, 4.5],
+        [6.5, 4.5],
+        [6.5, -4.5],
+      ])
+      fill(c, game.acid, game.ink, marks.gameStroke + 2 * marks.casing)
+    },
+  },
   // Base: an H. Drop: a centre dot. Pickup: a tick.
   'pad-base': {
     size: 'large',

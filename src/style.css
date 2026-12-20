@@ -983,6 +983,9 @@ h2 {
 #mini {
   display: block;
   width: clamp(125px, 13vw, 220px);
+  /* Track-up shows more course ahead in a taller frame (#290). */
+  aspect-ratio: 4 / 5;
+  height: auto;
 }
 .navmap small {
   padding: 8px 3px;
