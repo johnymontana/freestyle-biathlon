@@ -3,6 +3,7 @@ import { compose, presets } from './carto/compose.js'
 import { along, runNumber, stroke } from './carto/draw.js'
 import { rect } from './carto/labels.js'
 import { gazetteerNames } from './carto/names.js'
+import { drainage } from './carto/layers/divide.js'
 import { legacy } from './carto/style.js'
 import { fit, makeView } from './carto/view.js'
 import { compass } from './compass.js'
@@ -39,6 +40,8 @@ export class Atlas {
     ]
     // The 2D maps name places from the gazetteer; the 3D views keep this.places.
     this.names = gazetteerNames(trails.gazetteer)
+    // Roads, borders, divides and the watershed mask (#282, #283).
+    this.park = trails.park
     this.pins = []
     // Repaint once the lettering faces arrive, in case a map opened before them.
     const fonts = document.fonts
@@ -176,7 +179,7 @@ export class Atlas {
     compose(
       v.getContext('2d'),
       view,
-      { relief: this.relief, repaint: this.repaintCard, line: l },
+      { relief: this.relief, repaint: this.repaintCard, line: l, park: this.park },
       presets.card,
     )
   }
@@ -410,6 +413,7 @@ export class Atlas {
         repaint: this.repaint,
         track: this.track,
         boundary: this.boundary,
+        park: this.park,
         tracks: this.tracks,
         showTrails: this.showTrails,
         courses: this.courses,
@@ -468,7 +472,9 @@ export class Atlas {
         '° ' +
         (angle > 1 ? aspect : '') +
         ' · ' +
-        kind
+        kind +
+        // The sea it drains to (#283).
+        (drainage(this.park, ...pt) ? '\n' + drainage(this.park, ...pt) : '')
       : 'Outside survey'
 
     this.profile()
@@ -500,14 +506,21 @@ export class Atlas {
       )
     })
     const air = { flight, target, completed, path }
-    const state = { relief: this.relief, boundary: this.boundary, courses, active: target, air }
+    const state = {
+      relief: this.relief,
+      boundary: this.boundary,
+      courses,
+      active: target,
+      air,
+      park: this.park,
+    }
     compose(canvas.getContext('2d'), view, state, presets.flightMini)
   }
   // others: the rest of a heat's field as { d, lateral, colour }, drawn under the player (#184).
   follow(l, distance, lateral = 0, grade = 0, others = []) {
     const canvas = $('mini')
     const view = makeView({ ...fit(l, 380, 266), w: canvas.width, h: canvas.height })
-    const state = { relief: this.relief, line: l, distance, lateral, others }
+    const state = { relief: this.relief, line: l, distance, lateral, others, park: this.park }
     compose(canvas.getContext('2d'), view, state, presets.skiMini)
     const p = along(l, distance, lateral)
     $('alt').textContent =

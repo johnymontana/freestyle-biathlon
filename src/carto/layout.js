@@ -4,6 +4,10 @@
 // places layers all read the same result from state.layout.
 import { dropFor, RING_RADIUS } from '../flight-sites.js'
 import { isWide } from './bands.js'
+import { borderNames } from './layers/borders.js'
+import { divideNames } from './layers/divide.js'
+import { facilityObstacles } from './layers/facilities.js'
+import { roadNames } from './layers/roads.js'
 import { placeLabels } from './labels.js'
 import { nameCandidates } from './names.js'
 import { labels } from './style.js'
@@ -105,6 +109,11 @@ export function layout(view, state, c) {
       })
   }
   if (c?.measureText('')) candidates.push(...nameCandidates(c, view, state))
+  // Roads, borders and the divides (#282, #283), where the surface letters the base map.
+  if (c?.measureText('') && state.names && state.park && !(air && !air.names)) {
+    obstacles.push(...facilityObstacles(view, state))
+    for (const names of [divideNames, roadNames, borderNames]) candidates.push(...names(c, view, state))
+  }
   const cap = Math.max(6, Math.floor((w * h) / labels.density))
   const placed = placeLabels(candidates, {
     width: w,

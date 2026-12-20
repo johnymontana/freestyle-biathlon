@@ -13,6 +13,14 @@ These images support the cartography review of December 2026. The review, the cr
   - [relief-ski-minimap.jpg](relief-ski-minimap.jpg): the ski minimap on Rising Wolf, enlarged twice.
   - [relief-flight-minimap.jpg](relief-flight-minimap.jpg) and [relief-flight-chart.jpg](relief-flight-chart.jpg): the flight minimap at West Glacier, enlarged twice, and the flight chart.
 
+- `roads-*.jpg` and `divide-*.jpg` show the roads, facilities, borders and divides of #282 and #283, captured with `pnpm dev` in headless Chromium on 20 December 2026.
+  - [roads-park.jpg](roads-park.jpg): the park band with route shields, the borders, CANADA and UNITED STATES, the neighbours' names and CONTINENTAL DIVIDE.
+  - [roads-logan-pass.jpg](roads-logan-pass.jpg): Logan Pass at the valley band, with Going-to-the-Sun Road named, the visitor centre and the Divide through the pass.
+  - [roads-st-mary-closed.jpg](roads-st-mary-closed.jpg): the winter-closed stretch of Going-to-the-Sun Road above St. Mary Lake, with its broken casing, and the Rising Sun lodge symbol.
+  - [divide-triple-divide-peak.jpg](divide-triple-divide-peak.jpg): Triple Divide Peak ringed, with arrows to the Pacific, Hudson Bay and the Gulf of Mexico and the readout line.
+  - [divide-two-medicine.jpg](divide-two-medicine.jpg): Rising Wolf at the district band, with the Divide lettered, US 89 and US 2 and the Two Medicine road.
+  - [roads-phone.jpg](roads-phone.jpg): the course map on a 390 px phone.
+
 [style.md](style.md) is the map style guide: palette, type classes, scale bands and layer order.
 
 The game does not load anything in this folder.

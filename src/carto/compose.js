@@ -8,7 +8,10 @@
 // results for the caller, such as the pins layer's hit targets.
 import { aircraft, planned } from './layers/aircraft.js'
 import { mask, outline } from './layers/boundary.js'
+import { borders } from './layers/borders.js'
 import { all, card as cardLine, close, ends, forks, line, ranges, ski, skiRanges } from './layers/courses.js'
+import { divide } from './layers/divide.js'
+import { facilities } from './layers/facilities.js'
 import { north, scaleBar } from './layers/furniture.js'
 import { grid } from './layers/grid.js'
 import { pads } from './layers/pads.js'
@@ -17,6 +20,7 @@ import { places } from './layers/places.js'
 import { field, here, skier } from './layers/position.js'
 import { probe } from './layers/probe.js'
 import { relief } from './layers/relief.js'
+import { roads } from './layers/roads.js'
 import { explored, trails } from './layers/trails.js'
 import { trees } from './layers/trees.js'
 
@@ -27,7 +31,12 @@ const atlas = [
   relief,
   grid,
   mask,
+  // Borders and the divides under roads, roads under trails and courses (#282, #283).
+  borders,
   outline,
+  divide,
+  roads,
+  facilities,
   trails,
   all,
   forks(2.6, close),
@@ -49,9 +58,11 @@ const atlas = [
 export const presets = {
   courseMap: preset(atlas, { pinMode: 'course' }),
   flightChart: preset(atlas, { pinMode: 'chart' }),
-  skiMini: preset([relief, forks(3), ski, skiRanges, field, skier]),
-  flightMini: preset([relief, outline, all, planned, north, pins, pads, aircraft], { pinMode: 'mini' }),
-  card: preset([relief, cardLine]),
+  skiMini: preset([relief, divide, roads, forks(3), ski, skiRanges, field, skier]),
+  flightMini: preset([relief, borders, outline, divide, roads, all, planned, north, pins, pads, aircraft], {
+    pinMode: 'mini',
+  }),
+  card: preset([relief, divide, roads, cardLine]),
 }
 // The park-wide course picker is the course map's park and district bands.
 presets.coursePicker = presets.courseMap

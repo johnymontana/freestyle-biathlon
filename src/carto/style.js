@@ -293,3 +293,56 @@ export function reliefRGB(height, light) {
 }
 
 export const reliefTone = (height, light) => hex(reliefRGB(height, light))
+
+// Roads, facilities, borders and divides (#282, #283). Weights scale the band's
+// `weights[band].road` or `.boundary`; a road's casing adds `casing` px each side.
+export const roads = Object.freeze({
+  casing: '#4f4036',
+  fill: Object.freeze({ highway: '#f7e2a6', main: '#fffdf8', minor: '#fffdf8' }),
+  // Width of the fill per class, as a share of the band's road weight. 0 hides the class.
+  scale: Object.freeze({ highway: 1.5, main: 1.15, minor: 0.8 }),
+  minor: Object.freeze(['valley', 'course', 'detail']),
+  casingWidth: 0.85,
+  // The stretch of Going-to-the-Sun Road shut by snow: a broken, paler casing.
+  closed: Object.freeze({ casing: '#6d5d50', fill: '#dfe3e5', dash: Object.freeze([6, 4]) }),
+  name: type('#5c4c41', { style: 'italic', weight: 500, size: 11 }),
+  shield: Object.freeze({
+    type: type(lettering.ink, { family: condensed, weight: 700, size: 11 }),
+    fill: '#ffffff',
+    edge: '#5c4c41',
+  }),
+})
+export const facilityMark = Object.freeze({ fill: '#5e6d77', edge: '#ffffff', size: 3.2 })
+export const borders = Object.freeze({
+  // Long dash, dot: the US–Canada line; the neighbours in quieter lines.
+  international: Object.freeze({ colour: '#4d4a55', width: 1.1, dash: Object.freeze([10, 3, 2, 3]) }),
+  park: Object.freeze({ colour: human.boundary, width: 0.7, dash: Object.freeze([]), band: '#4e8a3e30' }),
+  reservation: Object.freeze({ colour: '#7d6655', width: 0.8, dash: Object.freeze([7, 2.5]) }),
+  // The forest's line shows from the district band in; its name shows at the park band too.
+  forest: Object.freeze({
+    colour: '#6c8a5a',
+    width: 0.7,
+    dash: Object.freeze([2, 2.5]),
+    bands: Object.freeze(['district', 'valley']),
+  }),
+  halo: '#ffffff80',
+  label: type(lettering.light, { transform: 'uppercase', tracking: 0.28, size: 11.5 }),
+  bands: Object.freeze(['park', 'district', 'valley']),
+})
+// The park boundary in the NPS manner: a fine green line and a soft green band inside it.
+export const boundaryBand = Object.freeze({ colour: '#4e8a3e2e', width: 7, line: 0.55 })
+export const divides = Object.freeze({
+  continental: Object.freeze({ colour: '#4e4846', scale: 0.95, dash: Object.freeze([12, 3, 2, 3]) }),
+  hudson: Object.freeze({ colour: '#857d78', scale: 0.65, dash: Object.freeze([8, 3, 1.6, 3]) }),
+  halo: '#fffdf4b3',
+  label: type('#4e4846', { weight: 500, transform: 'uppercase', tracking: 0.32, size: 11 }),
+  labelBands: Object.freeze(['park', 'district']),
+  // Triple Divide Peak: a ring at the district band and closer, sea names at the valley band.
+  triple: Object.freeze({
+    colour: '#4e4846',
+    radius: 7.5,
+    bands: Object.freeze(['district', 'valley', 'course']),
+  }),
+  sea: type(water.label, { style: 'italic', weight: 500, size: 11 }),
+  arrow: water.shore,
+})

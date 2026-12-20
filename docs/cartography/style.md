@@ -47,35 +47,35 @@ The three lights give each pixel a light level: 0.5 on flat ground, so flat grou
 
 Each band generalises the relief its own way (`relief.bands`). The park and district bands sample only the 40 m base and smooth it twice, so no 10 m inset is shaded there. Exaggeration makes up for the slope that smoothing removes.
 
-| Band | Metres per tile pixel | Smoothing passes | Heights from | Exaggeration | Interim contours |
-| --- | --- | --- | --- | --- | --- |
-| park | 80 | 2 | 40 m base | 3 | none |
-| district | 40 | 2 | 40 m base | 2 | none |
-| valley | 10 | 1 | `elevation()` | 1.2 | 100 m |
-| course | 5 | 0 | `elevation()` | 1 | 20 m and 100 m |
-| detail | 1.25 | 0 | `elevation()` | 1 | 20 m and 100 m |
+| Band     | Metres per tile pixel | Smoothing passes | Heights from  | Exaggeration | Interim contours |
+| -------- | --------------------- | ---------------- | ------------- | ------------ | ---------------- |
+| park     | 80                    | 2                | 40 m base     | 3            | none             |
+| district | 40                    | 2                | 40 m base     | 2            | none             |
+| valley   | 10                    | 1                | `elevation()` | 1.2          | 100 m            |
+| course   | 5                     | 0                | `elevation()` | 1            | 20 m and 100 m   |
+| detail   | 1.25                  | 0                | `elevation()` | 1            | 20 m and 100 m   |
 
 `relief.overview` is one 240 m tile of the whole park, the fallback of last resort while a band's tiles paint. The district band shades at 40 m rather than 80 m so the flight minimap, which sits in that band, is not magnified sevenfold on a high-density screen.
 
 ### Ground and water
 
-| Token | Hex | Use |
-| --- | --- | --- |
-| `forest.multiply` | `#a9c0a0` | Multiplied over the relief |
-| `rock.fill` | `#c9c4bb` | Cliffs, scree and bare rock |
-| `rock.line` | `#6e675f` | Cliff lines |
-| `ice.fill` | `#eaf3f9` | Glaciers |
-| `ice.edge` | `#79a9c9` | Glacier outline |
-| `water.fill` | `#a8c8dc` | Lakes |
-| `water.shore` | `#5d8db0` | Shores and streams |
-| `contour.ground` | `#8c7b6b` | Contours on ground, brown-grey |
-| `contour.ice` | `#5f93bb` | Contours on ice, blue |
+| Token             | Hex       | Use                                                          |
+| ----------------- | --------- | ------------------------------------------------------------ |
+| `forest.multiply` | `#a9c0a0` | Multiplied over the relief                                   |
+| `rock.fill`       | `#c9c4bb` | Cliffs, scree and bare rock                                  |
+| `rock.line`       | `#6e675f` | Cliff lines                                                  |
+| `ice.fill`        | `#eaf3f9` | Glaciers                                                     |
+| `ice.edge`        | `#79a9c9` | Glacier outline                                              |
+| `water.fill`      | `#a8c8dc` | Lakes                                                        |
+| `water.shore`     | `#5d8db0` | Shores and streams                                           |
+| `contour.ground`  | `#8c7b6b` | Contours on ground, brown-grey                               |
+| `contour.ice`     | `#5f93bb` | Contours on ice, blue                                        |
 | `contour.opacity` | 0.3, 0.55 | Interim raster contours in the relief tiles, minor and index |
-| `iceTint` | 0.6 | Share of `ice.fill` in the interim glacier tint |
-| `human.boundary` | `#4e8a3e` | Park boundary, green |
-| `human.trail` | `#8e4b2c` | Trails, red-brown |
-| `human.road` | `#6b5a4e` | Roads |
-| `human.building` | `#4a4440` | Buildings |
+| `iceTint`         | 0.6       | Share of `ice.fill` in the interim glacier tint              |
+| `human.boundary`  | `#4e8a3e` | Park boundary, green                                         |
+| `human.trail`     | `#8e4b2c` | Trails, red-brown                                            |
+| `human.road`      | `#6b5a4e` | Roads                                                        |
+| `human.building`  | `#4a4440` | Buildings                                                    |
 
 Contours run every 20 m with an index line every 100 m.
 
@@ -83,15 +83,15 @@ Until the cover, water, glacier and contour issues land (#278, #279, #280, #281)
 
 ### Sheet
 
-| Token | Hex | Use |
-| --- | --- | --- |
-| `sheet.grid` | `#3c4c5626` | UTM grid lines, a quiet grey |
+| Token           | Hex         | Use                                          |
+| --------------- | ----------- | -------------------------------------------- |
+| `sheet.grid`    | `#3c4c5626` | UTM grid lines, a quiet grey                 |
 | `sheet.outside` | `#f3f6f78c` | Veil that lightens the land outside the park |
-| `sheet.ink` | `#2a3741` | Scale bar and north mark |
-| `sheet.halo` | `#ffffffd0` | Halo under dark furniture |
-| `sheet.probe` | `#ffffff` | Survey probe dot, with an ink ring |
+| `sheet.ink`     | `#2a3741`   | Scale bar and north mark                     |
+| `sheet.halo`    | `#ffffffd0` | Halo under dark furniture                    |
+| `sheet.probe`   | `#ffffff`   | Survey probe dot, with an ink ring           |
 
-Beyond the survey the sheet shows the lowest ramp colour. Trails are dashed in `human.trail` at the band's trail weight, so the park band shows none. The boundary is dashed in `human.boundary` at the band's boundary weight.
+Beyond the survey the sheet shows the lowest ramp colour. Trails are dashed in `human.trail` at the band's trail weight, so the park band shows none. The park boundary is a fine solid line in `human.boundary` with a soft green band inside it (see [Borders](#borders)).
 
 ### Game colours
 
@@ -184,3 +184,55 @@ Don't:
 - Draw symbols with Unicode characters.
 - Import `three` or touch the DOM from `src/carto/`.
 - Change a race result, a golden heat, a course id or a run number from map code.
+
+## Roads and places
+
+Roads (#282) draw between the divides and the trails: a dark casing round a light fill, every casing before any fill so junctions merge. `src/carto/layers/roads.js` draws them, `src/carto/vectors.js` culls them by chunk.
+
+| Token                       | Value                                                   | Use                                                                |
+| --------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------ |
+| `roads.casing`              | `#4f4036`                                               | Casing of every open road, `roads.casingWidth` (0.85 px) each side |
+| `roads.fill.highway`        | `#f7e2a6`                                               | US 2, US 89, US 93, a pale yellow                                  |
+| `roads.fill.main`, `.minor` | `#fffdf8`                                               | Park roads and gravel roads                                        |
+| `roads.scale`               | highway 1.5, main 1.15, minor 0.8                       | Fill width as a share of the band's road weight                    |
+| `roads.minor`               | valley, course, detail                                  | Bands that show gravel roads                                       |
+| `roads.closed`              | casing `#6d5d50` dashed 6, 4; fill `#dfe3e5`, snow grey | Going-to-the-Sun Road where snow shuts it in winter                |
+| `roads.name`                | italic 500, 11 px, `#5c4c41`                            | Park road names along the road, valley and course bands            |
+| `roads.shield`              | condensed bold 11 px on white, `#5c4c41` edge           | Route numbers (US 2, MT 17) at the park, district and valley bands |
+| `facilityMark`              | `#5e6d77` on a white edge, 3.2 px                       | Facility symbols                                                   |
+
+`legend` in `roads.js` lists the key lines for #286, ending with "Closed by snow in winter". Route shields and road names go through the label engine, one candidate per route or road name, so a road in several parts is named once.
+
+Facilities draw a symbol by gazetteer `kind` from the valley band in (`layers/facilities.js`): a square for a visitor centre, a house for a lodge, an outlined house for a chalet, a diamond for a ranger station, an outlined square for the headquarters, a bar for the entrance and a dot for the store or an unknown kind. Further out the places layer gives a facility name its plain dot. Facility symbols are drawn paths, and other names keep clear of them.
+
+## Borders
+
+`src/carto/layers/borders.js` draws the neighbours at the park, district and valley bands, under the park boundary. Each line sits on a faint halo, `borders.halo` (`#ffffff80`).
+
+| Token                   | Colour                                                               | Line                                                  | Use                                        |
+| ----------------------- | -------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------ |
+| `borders.international` | `#4d4a55`                                                            | 1.1 px, long dash and dot (10, 3, 2, 3)               | US–Canada border                           |
+| `borders.park`          | `human.boundary`                                                     | 0.7 px solid on a 5 px `#4e8a3e30` band               | Waterton Lakes National Park               |
+| `borders.reservation`   | `#7d6655`                                                            | 0.8 px, dashed 7, 2.5                                 | Blackfeet Indian Reservation               |
+| `borders.forest`        | `#6c8a5a`                                                            | 0.7 px, dotted 2, 2.5, district and valley bands only | Flathead National Forest                   |
+| `borders.label`         | `#6f7e88`, regular capitals 11.5 px, tracking 0.28                   |                                                       | Neighbour names and CANADA / UNITED STATES |
+| `boundaryBand`          | `#4e8a3e2e`, 7 px inside, line at 0.55 of the band's boundary weight |                                                       | Glacier's own boundary in the NPS manner   |
+
+The forest's closed rings narrower than 5 km (1.2 km at the 5 m band) are inholdings and are left out. Neighbour names sit on the pack's `label` points, on one line or two; CANADA and UNITED STATES run along the border either side of it.
+
+## Divides
+
+`src/carto/layers/divide.js` draws the divides (#283) on every map, under the roads.
+
+| Token                          | Value                                                                          | Use                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `divides.continental`          | `#4e4846`, 0.95 of the band's boundary weight, long dash and dot (12, 3, 2, 3) | Continental Divide                                                          |
+| `divides.hudson`               | `#857d78`, 0.65 of the boundary weight, (8, 3, 1.6, 3)                         | Hudson Bay Divide                                                           |
+| `divides.halo`                 | `#fffdf4b3`                                                                    | Halo under both, 2 px wider                                                 |
+| `divides.label`                | `#4e4846`, medium capitals 11 px, tracking 0.32                                | "CONTINENTAL DIVIDE" along the line, park and district bands                |
+| `divides.triple`               | `#4e4846` ring, 7.5 px, district to course bands                               | Triple Divide Peak                                                          |
+| `divides.sea`, `divides.arrow` | water label blue, italic 11 px; `water.shore` arrows                           | Pacific, Hudson Bay and Gulf of Mexico from Triple Divide Peak, valley band |
+
+The derived Hudson Bay Divide strays up to 3.3 km from the USGS line on the flat prairie north of 48.86° N ([asset guide](../assets.md)), so the map draws it only south of `HUDSON_LIMIT`, from Triple Divide Peak along the mountain front. The arrows point along the mean bearing of the watershed mask cells 0.8 to 2.4 km from the peak that drain to each sea. The course map and flight chart readout ends with the sea under the point: "Drains to the Pacific · west of the Divide", "Drains to Hudson Bay · east of the Divide" or "Drains to the Gulf of Mexico · east of the Divide", from the 400 m mask, so a point within a cell of the line may read the other side.
+
+Line names (`src/carto/line-names.js`) follow a smoothed copy of the line, lifted off it, and skip placements that bend more than 0.3 rad between letters. They are candidates for the one label engine, behind the gazetteer's rank 1 names.

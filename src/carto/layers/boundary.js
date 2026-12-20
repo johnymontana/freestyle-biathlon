@@ -1,8 +1,8 @@
-// The park boundary: a light veil over the land outside the park and a
-// dashed green outline.
+// The park boundary in the NPS manner (#282): a light veil over the land
+// outside the park, a soft green band just inside the line and a fine green line.
 import { isWide } from '../bands.js'
 import { outline as rings, stroke } from '../draw.js'
-import { human, sheet, weights } from '../style.js'
+import { boundaryBand, human, sheet, weights } from '../style.js'
 
 export const mask = {
   name: 'boundary mask',
@@ -22,6 +22,10 @@ export const outline = {
   draw(c, { xy, band }, { boundary }) {
     c.beginPath()
     rings(c, xy, boundary)
-    stroke(c, human.boundary, weights[band].boundary, [6, 3])
+    c.save()
+    c.clip('evenodd')
+    stroke(c, boundaryBand.colour, boundaryBand.width * 2)
+    c.restore()
+    stroke(c, human.boundary, weights[band].boundary * boundaryBand.line)
   },
 }
