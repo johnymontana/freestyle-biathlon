@@ -15,7 +15,10 @@ const courses = new Map(lines.map((l) => [l.id, l]))
 const drops = sites.filter((p) => p.role === 'drop')
 // Shown once per leg for a few seconds when flight rules 2 first meets each, until the radio
 // captions of #353 take them over.
-const captions = [['sink', (flight) => flight.updraft < -3, 'Sink in the lee · add power, turn toward lift']]
+const captions = [
+  ['sink', (flight) => flight.updraft < -3, 'Sink in the lee · add power, turn toward lift'],
+  ['tail', (flight) => flight.tailwind, 'Tail to the wind · turn into it'],
+]
 
 function distance(m) {
   return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : (m < 10 ? m.toFixed(1) : Math.round(m)) + ' m'

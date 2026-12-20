@@ -52,6 +52,17 @@ const KEEP = 12,
 
 const moved = { vx: 0, vz: 0, vy: 0 }
 
+// Pedals and turns (#345): the pedals' yaw rate in a hover, the weathervane's rad/s at full
+// slip and the tailwind hover's wander.
+const PEDAL = 55 * DEG,
+  VANE = 1.2,
+  WANDER = 8 * DEG,
+  G = 9.81
+const smooth = (v, a, b) => {
+  const k = clamp((v - a) / (b - a), 0, 1)
+  return k * k * (3 - 2 * k)
+}
+
 // Settling with power (#344): from grade 10 on Standard, grade 6 on Expert, never on Assisted.
 // It sets in after ONSET seconds below 8 m/s airspeed and over 4 m/s down through the air more
 // than 5 m up, and ends above 10 m/s airspeed or under 2 m/s down.
@@ -79,7 +90,8 @@ export const rules2 = Object.freeze({
     flight.topping = flight.rest = flight.required = flight.margin = flight.airspeed = flight.updraft = 0
     flight.gust = flight.ahead = flight.bumpPitch = flight.bumpBank = 0
     flight.bump.pitch = flight.bump.bank = 0
-    flight.spent = flight.settling = flight.overTorque = false
+    flight.spent = flight.settling = flight.overTorque = flight.tailwind = false
+    flight.slip = 0
     flight.sinking = flight.settlingRisk = 0
     flight.wind = null
   },
@@ -157,15 +169,39 @@ export const rules2 = Object.freeze({
 
   // The step's next velocity. Drag acts through the air, less any wind the hover hold cancels.
   // Ordinary speed is an airspeed, so a headwind costs ground speed.
-  move(flight, dt, { ax, az, boost, fx, fz, tilt, pitch, bank, s, c, response, lift }) {
+  move(flight, dt, { ax, az, boost, fx, fz, tilt, right, pitch, bank, s, c, response, lift }) {
     const [dx, dz] = hold(flight, pitch, bank, s, c, response)
     const { wx, wz } = flight.wind
     const rx = flight.vx - dx,
       rz = flight.vz - dz
     const rel = Math.hypot(rx, rz)
     const drag = rel && (airDrag(rel) * (1 - Math.min(1, tilt))) / rel
+    // Coordinated turns (#345): from 10 m/s airspeed, the part of the bank's push across the
+    // track through the air turns that track instead, fully from 25 m/s. The part along it
+    // still pushes. Cruise is transit.
+    const va = flight.airspeed
+    const turning = flight.cruising ? 0 : smooth(va, 10, 25)
+    let across = 0
+    if (turning) {
+      // Right of the track through the air, and how much of the body's right points there.
+      const nx = (wz - flight.vz) / va,
+        nz = (flight.vx - wx) / va
+      across = c * nx + s * nz
+      const side = (turning * right * across) / Math.max(1, tilt)
+      ax -= nx * side
+      az -= nz * side
+    }
     let vx = flight.vx + (THRUST * ax + boost * fx - drag * rx) * dt
     let vz = flight.vz + (THRUST * az + boost * fz - drag * rz) * dt
+    if (turning) {
+      const turn = ((turning * across * G * Math.tan(right * TILT)) / va) * dt
+      const cos = Math.cos(turn),
+        sin = Math.sin(turn),
+        ux = vx - wx,
+        uz = vz - wz
+      vx = wx + ux * cos - uz * sin
+      vz = wz + uz * cos + ux * sin
+    }
     const cap = flight.cruising ? FAST : Math.max(ORDINARY, flight.airspeed - BOOST * dt)
     const scale = cap / Math.max(cap, Math.hypot(vx - wx, vz - wz))
     moved.vx = wx + (vx - wx) * scale
@@ -202,6 +238,54 @@ export const rules2 = Object.freeze({
   weather(flight) {
     const drift = flight.air?.drift(flight.objective) ?? { x: 0, z: 0 }
     return { x: drift.x, z: drift.z, speed: flight.wind?.speed ?? 0 }
+  },
+
+  // The yaw rate the pedals ask for (#345): less authority with airspeed, the nose
+  // weathervaning onto the track through the air, and a wander with the tail to the wind.
+  // Cruise keeps the plain pedals.
+  yaw(flight, pedal) {
+    const va = flight.cruising ? 0 : flight.airspeed
+    const { wx, wz, speed } = flight.wind
+    const slip = va ? Math.sin(flight.heading - Math.atan2(flight.vx - wx, wz - flight.vz)) : 0
+    flight.slip = slip * Math.min(1, va / 20)
+    // The fin works with the flow along the tail boom, so flying sideways it stalls.
+    const along = va * Math.sqrt(1 - slip * slip)
+    let rate = pedal * PEDAL * (1 - 0.6 * smooth(va, 20, 60)) - VANE * slip * smooth(along, 8, 30)
+    const s = Math.sin(flight.heading),
+      c = Math.cos(flight.heading)
+    flight.tailwind =
+      speed > 6 &&
+      va < 8 &&
+      wx * s - wz * c > speed / 2 &&
+      (flight.handling === 'expert' ||
+        (flight.handling === 'standard' && legGrade(flight.objective).grade >= 9))
+    if (flight.tailwind) rate += WANDER * Math.sin((TAU * flight.clock) / 4)
+    return rate
+  },
+
+  // The autopilot turns by bank above 25 m/s and leaves the nose to weathervane (#345).
+  pedal(flight, yaw) {
+    return flight.airspeed > 25 ? 0 : yaw
+  },
+
+  // The cyclic for a world acceleration, against the drag through the air (#342). With
+  // coordinated turns the bank for a sideways acceleration blends toward the turn's (#345).
+  cyclic(flight, ax, az) {
+    const drag = rules2.drag(flight)
+    ax -= drag.x
+    az -= drag.z
+    const thrust = THRUST + Math.hypot(drag.x, drag.z)
+    const s = Math.sin(flight.heading),
+      c = Math.cos(flight.heading)
+    const turning = smooth(flight.airspeed, 10, 25)
+    let pitch = (ax * s - az * c) / thrust
+    let bank = (ax * c + az * s) / ((1 - turning) * thrust + turning * G * TILT)
+    const tilt = Math.hypot(pitch, bank)
+    if (tilt > 1) {
+      pitch /= tilt
+      bank /= tilt
+    }
+    return { pitch, bank }
   },
 
   // The drag at level attitude, toward the air's motion. Autopilots fly against it.

@@ -640,3 +640,76 @@ test('under flight rules 2 the transient is over the torque limit and spending i
     assert.ok(!flight.spent && !flight.overTorque)
   }
 })
+
+// Flight rules 2 (#345): pedals, weathervaning and coordinated turns.
+const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
+
+test('under flight rules 2 a held 20° bank at 50 m/s turns the track by about 4°/s with the nose following', () => {
+  const flight = new Flight(flat, { ...level, vz: -50 }, { model })
+  advance(flight, 2, { ...neutral, bank: 1 })
+  const before = flight.track
+  advance(flight, 5, { ...neutral, bank: 1 })
+  const rate = turn(before, flight.track) / 5 / DEG
+  assert.ok(rate >= 3.5 && rate <= 4.5, `${rate}°/s`)
+  assert.ok(Math.abs(turn(flight.heading, flight.track)) < 5 * DEG)
+  assert.ok(flight.speed > 48 && flight.speed < 50, `${flight.speed}`)
+})
+
+test('under flight rules 2 the nose weathervanes back onto the track after a yaw kick', () => {
+  const flight = new Flight(flat, { ...level, vz: -50 }, { model })
+  advance(flight, 0.6, { ...neutral, yaw: 1 })
+  assert.ok(Math.abs(turn(flight.track, flight.heading)) > 10 * DEG)
+  assert.ok(flight.slip > 0.15)
+  let seconds = 0
+  while (Math.abs(turn(flight.track, flight.heading)) > 5 * DEG) {
+    flight.update(1 / 60, neutral)
+    seconds += 1 / 60
+  }
+  assert.ok(seconds < 4, `${seconds} s`)
+  // The pedals lose authority with airspeed.
+  const fast = new Flight(flat, { ...level, vz: -60 }, { model })
+  advance(fast, 0.1, neutral)
+  const k = (fast.airspeed - 20) / 40
+  assert.ok(fast.airspeed > 55 && Math.abs(fast.slip) < 1e-9)
+  near(model.yaw(fast, 1), 55 * DEG * (1 - 0.6 * k * k * (3 - 2 * k)), 1e-9)
+})
+
+test('under flight rules 2 bank at 3 m/s still slides sideways, and the tail to the wind wanders', () => {
+  const flight = new Flight(flat, { ...level, vx: 3 }, { model })
+  advance(flight, 10, { ...neutral, bank: 0.13 })
+  assert.ok(flight.speed > 2 && flight.speed < 4 && flight.vx > 0, `${flight.speed}`)
+  assert.ok(Math.abs(flight.heading) < 5 * DEG)
+  // A 7 m/s wind from behind a hover, nose north on Expert: the yaw wanders ±8°/s.
+  const tail = new Flight(flat, level, {
+    model,
+    handling: 'expert',
+    air: { sample: () => ({ ...breeze(0).sample(), wx: 0, wz: -7, speed: 7 }) },
+  })
+  let low = 0,
+    high = 0
+  for (let i = 0; i < 8 * 60; i++) {
+    tail.update(1 / 60, { ...neutral, ...cyclic(tail, -tail.vx, -tail.vz) })
+    low = Math.min(low, tail.yawRate)
+    high = Math.max(high, tail.yawRate)
+  }
+  assert.ok(tail.tailwind && low < -6 * DEG && high > 6 * DEG, `${low / DEG} ${high / DEG}`)
+  assert.ok(low > -8.5 * DEG && high < 8.5 * DEG)
+  // Standard at grade 5 holds still.
+  const calm = new Flight(flat, level, { model, air: tail.air })
+  calm.objective = 'two-medicine'
+  advance(calm, 4, neutral)
+  assert.ok(!calm.tailwind && calm.heading === 0)
+})
+
+test('under flight rules 2 a turning flight in gusts agrees at 30, 60 and 120 Hz', () => {
+  const ends = [30, 60, 120].map((hz) => {
+    const flight = windy('standard', breeze(6, 3), { vz: -40 })
+    advance(flight, 20, { pitch: 0.6, bank: 0.5, yaw: 0.1, lift: 0.2 }, hz)
+    return flight
+  })
+  assert.ok(Math.abs(turn(ends[0].track, ends[0].heading)) < 30 * DEG)
+  for (const flight of ends.slice(1)) {
+    assert.ok(Math.hypot(flight.x - ends[0].x, flight.y - ends[0].y, flight.z - ends[0].z) < 1)
+    assert.ok(Math.abs(turn(flight.heading, ends[0].heading)) < 0.01)
+  }
+})

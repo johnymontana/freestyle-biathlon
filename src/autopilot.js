@@ -31,15 +31,11 @@ function stopping(d) {
 }
 
 // The cyclic for a world acceleration. Rules 2 also flies against the drag through the air,
-// so the autopilot steers by track and holds its hover point in wind (#342).
+// so the autopilot steers by track and holds its hover point in wind (#342), and turns by
+// bank at speed (#345).
 export function cyclic(flight, ax, az) {
-  let thrust = THRUST
-  if (flight.model && !flight.cruising) {
-    const drag = flight.drag()
-    ax -= drag.x
-    az -= drag.z
-    thrust += Math.hypot(drag.x, drag.z)
-  }
+  if (flight.model && !flight.cruising) return flight.model.cyclic(flight, ax, az)
+  const thrust = THRUST
   const tilt = Math.hypot(ax, az) / thrust
   const scale = 1 / (thrust * Math.max(1, tilt))
   const s = Math.sin(flight.heading),
@@ -239,6 +235,8 @@ export class Autopilot {
     // Face the travel, then the pad on the final.
     const facing = toHover < 400 || target < 10 ? hover.heading : Math.atan2(dx, -dz)
     controls.yaw = clamp(turn(flight.heading, facing) * 1.5, -1, 1)
+    // Rules 2 leaves the nose to weathervane at speed (#345).
+    if (flight.model && !flight.cruising) controls.yaw = flight.model.pedal(flight, controls.yaw)
     return { ux: dx / d, uz: dz / d, stop, target }
   }
 

@@ -157,7 +157,9 @@ export class Flight {
     }
     this.pitch = mix(oldPitch, up, response)
     this.bank = mix(oldBank, side, response)
-    this.yawRate = mix(oldYawRate, yaw * 55 * DEG, 1 - Math.exp(-dt / 0.2))
+    // Rules 2 limits the pedals with airspeed and weathervanes the nose (#345).
+    const yawing = this.model ? this.model.yaw(this, yaw) : yaw * 55 * DEG
+    this.yawRate = mix(oldYawRate, yawing, 1 - Math.exp(-dt / 0.2))
     const turn = ((this.yawRate + oldYawRate) * dt) / 2
     const s = Math.sin(this.heading + turn / 2),
       c = Math.cos(this.heading + turn / 2)
@@ -187,6 +189,7 @@ export class Flight {
         fx,
         fz,
         tilt,
+        right,
         pitch,
         bank,
         s,

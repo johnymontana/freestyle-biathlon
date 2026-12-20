@@ -646,3 +646,14 @@ test('rules 2 warns of sink rate, settling, the torque limit and limited power, 
   draw()
   assert.doesNotMatch(read(), banners)
 })
+
+test('rules 2 captions a hover with the tail to the wind once a leg', async (t) => {
+  const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  flight.tailwind = true
+  draw()
+  assert.match(read(), /TAIL TO THE WIND · TURN INTO IT/)
+  draw({ dt: 5 })
+  assert.doesNotMatch(read(), /TAIL TO THE WIND/)
+  draw()
+  assert.doesNotMatch(read(), /TAIL TO THE WIND/)
+})
