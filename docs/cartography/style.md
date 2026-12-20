@@ -341,3 +341,22 @@ The forest's closed rings narrower than 5 km (1.2 km at the 5 m band) are inhold
 The derived Hudson Bay Divide strays up to 3.3 km from the USGS line on the flat prairie north of 48.86° N ([asset guide](../assets.md)), so the map draws it only south of `HUDSON_LIMIT`, from Triple Divide Peak along the mountain front. The arrows point along the mean bearing of the watershed mask cells 0.8 to 2.4 km from the peak that drain to each sea. The course map and flight chart readout ends with the sea under the point: "Drains to the Pacific · west of the Divide", "Drains to Hudson Bay · east of the Divide" or "Drains to the Gulf of Mexico · east of the Divide", from the 400 m mask, so a point within a cell of the line may read the other side.
 
 Line names (`src/carto/line-names.js`) follow a smoothed copy of the line, lifted off it, and skip placements that bend more than 0.3 rad between letters. They are candidates for the one label engine, behind the gazetteer's rank 1 names.
+
+## Flight maps
+
+`src/carto/layers/flight.js` and `flight-stacks.js` draw the flight minimap (#291), the flight chart (#292) and the cockpit moving map (#293). Their tokens are the `flight` group in `style.js`. `src/carto/heights.js` keeps a max-pooled pyramid of the 40 m base (40, 160 and 640 m cells) for the terrain classes and the highest-ground figures.
+
+| Token               | Value                                                              | Use                                                                                                                |
+| ------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `flight.taws`       | amber `#f2a516` at 0.45, red `#e3242b` at 0.5, red stripes at 0.82 | Ground within 150 m below the aircraft (amber) and at or above it (red), minimap and cockpit only, not when parked |
+| `flight.steps`      | floors 1300, 1700, 2100 and 2500 m; `#8aa38c` to `#ffffff` at 0.6  | Chart height steps over the relief                                                                                 |
+| `flight.mef`        | `#24508f`, condensed bold 19 px, hundreds as a superscript         | Highest ground per UTM square rounded up to 100 m: 20 km squares at the park band, 10 km closer in                 |
+| `flight.mefSpacing` | 110 px                                                             | A square narrower than this on screen doubles, up to 40 km                                                         |
+| `flight.data`       | `#24508f`, condensed 600 11.5 px                                   | Leg labels ("5 km · 044°"), pad heights, the cruise times under the scale bar                                      |
+| `flight.ring`       | `#04172b` dashed 3, 3 on a halo, at 0.55                           | Range rings round the aircraft, labelled on the ring at the lower right                                            |
+| `flight.rim`        | ink `#04172b`, halo `#ffffffd9`, N in `#e3242b`                    | Compass rim of the minimap, ticks every 30°, index at the top when heading-up                                      |
+| `flight.spot`       | lettering ink, condensed 600 11 px                                 | Highest spot in view and passes near the route, with heights from the DEM                                          |
+| `flight.valley`     | lettering soft, capitals 9.5 px, tracking 0.18                     | Main valley names on the minimap                                                                                   |
+| `flight.ruler`      | `#41ecff` on game ink                                              | The chart's measuring line, distance and bearing from grid north                                                   |
+
+The minimap is heading-up in flight and north-up when parked (the **Flight minimap** setting can fix either). Its span follows speed, about 6 km in the hover to 20 km in fast cruise, and tightens to 1.5 km on the approach. A minimap under 120 CSS px keeps only relief, terrain classes, route, pads and the aircraft. The cockpit map redraws at 5 Hz straight into the panel texture; the compass arc and the number stack redraw only when their values change.

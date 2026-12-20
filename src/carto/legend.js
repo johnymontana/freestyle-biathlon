@@ -19,6 +19,7 @@ import {
   contour,
   contours,
   divides,
+  flight,
   forest,
   glaciers,
   ground,
@@ -151,6 +152,19 @@ const rockTone = (band) => {
   return mix(g, multiply(g, rock.fill), ground.rock.tone[band] ?? ground.rock.tone.course)
 }
 const padSwatch = (id) => symbolSwatch(id, padSize(8))
+function tawsSwatch(c, w, h, kind) {
+  patch(c, w, h, tint(1800))
+  c.globalAlpha = flight.taws.alpha[kind]
+  patch(c, w, h, flight.taws[kind])
+  c.globalAlpha = 1
+}
+function turnPoint(c, x, y) {
+  c.beginPath()
+  c.arc(x, y, 3.6, 0, 2 * Math.PI)
+  c.fillStyle = legacy.ink
+  c.fill()
+  stroke(c, legacy.acid, 1.6)
+}
 const pinMode = { dot: 8, font: 10, radius: 9, check: 9 }
 const pin = (done) => (c, w, h) => {
   c.textAlign = 'center'
@@ -224,6 +238,106 @@ export const ENTRIES = [
   { id: 'pad-drop', section: 'flight', label: 'Drop pad, ski start', draw: padSwatch('pad-drop') },
   { id: 'pad-pickup', section: 'flight', label: 'Pickup pad', draw: padSwatch('pad-pickup') },
   { id: 'pad-base', section: 'flight', label: 'Helicopter base', draw: padSwatch('pad-base') },
+  // Flight maps (#291, #292, #293).
+  {
+    id: 'taws-red',
+    section: 'flight',
+    label: 'Ground at or above the helicopter',
+    draw: (c, w, h) => tawsSwatch(c, w, h, 'red'),
+  },
+  {
+    id: 'taws-amber',
+    section: 'flight',
+    label: 'Ground within 150 m below',
+    draw: (c, w, h) => tawsSwatch(c, w, h, 'amber'),
+  },
+  {
+    id: 'height-steps',
+    section: 'flight',
+    label: 'Height steps, ' + flight.steps.limits.join(', ') + ' m',
+    wide: true,
+    draw(c, w, h) {
+      const n = flight.steps.colours.length
+      for (const [i, colour] of flight.steps.colours.entries()) {
+        c.fillStyle = colour
+        c.fillRect(1 + ((w - 2) * i) / n, 1, (w - 2) / n + 0.5, h * 0.55)
+      }
+      c.strokeStyle = key.rule
+      c.lineWidth = 1
+      c.strokeRect(1, 1, w - 2, h * 0.55)
+    },
+  },
+  {
+    id: 'mef',
+    section: 'flight',
+    label: 'Highest ground in its grid square, in hundreds of metres',
+    draw: centre((c, x, y) => {
+      patch(c, x * 2, y * 2, ground1)
+      c.fillStyle = flight.mef.colour
+      c.textBaseline = 'middle'
+      c.textAlign = 'right'
+      c.font = font(flight.mef, 17)
+      c.fillText('2', x + 1, y + 1)
+      c.textAlign = 'left'
+      c.font = font(flight.mef, 11)
+      c.fillText('7', x + 2, y - 3)
+    }),
+  },
+  {
+    id: 'range-ring',
+    section: 'flight',
+    label: 'Range ring',
+    draw: (c, w, h) => {
+      c.beginPath()
+      c.arc(w / 2, h + 10, 22, Math.PI * 1.15, Math.PI * 1.85)
+      stroke(c, flight.ring, 1, [3, 3])
+    },
+  },
+  { id: 'turn-point', section: 'flight', label: 'Route turn point', draw: centre(turnPoint) },
+  {
+    id: 'bearing-line',
+    section: 'flight',
+    label: 'Bearing to the destination',
+    draw: (c, w, h) => {
+      across(c, w, h)
+      stroke(c, legacy.ink, 3.5, [7, 5])
+      stroke(c, legacy.acid, 1.6, [7, 5])
+    },
+  },
+  {
+    id: 'approach-line',
+    section: 'flight',
+    label: 'Approach heading',
+    draw: (c, w, h) => {
+      across(c, w, h)
+      stroke(c, legacy.ink, 3.6)
+      stroke(c, legacy.acid, 1.8, [5, 3])
+    },
+  },
+  {
+    id: 'spot-height',
+    section: 'flight',
+    label: 'Highest ground in view, m',
+    draw: centre((c, x, y) => {
+      c.beginPath()
+      c.arc(x, y + 4, 2.2, 0, 2 * Math.PI)
+      c.fillStyle = flight.spot.colour
+      c.fill()
+      c.font = font(flight.spot, 10)
+      c.textAlign = 'center'
+      c.fillText('2,641', x, y - 4)
+    }),
+  },
+  {
+    id: 'ruler',
+    section: 'flight',
+    label: 'Bearing and distance ruler',
+    draw: (c, w, h) => {
+      across(c, w, h)
+      stroke(c, legacy.ink, 4.5)
+      stroke(c, flight.ruler, 2)
+    },
+  },
   // Ground.
   {
     id: 'height',

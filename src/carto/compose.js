@@ -14,7 +14,8 @@ import { contours } from './layers/contours.js'
 import { all, card as cardLine, close, ends, forks, line, ranges, ski, skiRanges } from './layers/courses.js'
 import { divide } from './layers/divide.js'
 import { facilities } from './layers/facilities.js'
-import { north, scaleBar } from './layers/furniture.js'
+import { chart, cockpit, mini, miniSmall } from './layers/flight-stacks.js'
+import { scaleBar } from './layers/furniture.js'
 import { grid } from './layers/grid.js'
 import { glaciers } from './layers/glaciers.js'
 import { pads } from './layers/pads.js'
@@ -64,36 +65,19 @@ const atlas = [
 
 export const presets = {
   courseMap: preset(atlas, { pinMode: 'course' }),
-  flightChart: preset(atlas, { pinMode: 'chart' }),
+  flightChart: preset(chart(atlas), { pinMode: 'chart' }),
   skiMini: preset(
     [relief, glaciers, water, contours, divide, roads, forks(3), ski, skiRanges, field, skier],
     { contourLabels: false },
   ),
-  flightMini: preset(
-    [
-      relief,
-      glaciers,
-      water,
-      contours,
-      borders,
-      outline,
-      divide,
-      roads,
-      all,
-      planned,
-      north,
-      pins,
-      pads,
-      aircraft,
-    ],
-    { pinMode: 'mini', contourLabels: false },
-  ),
+  // The flight maps (#291, #292, #293) are built in layers/flight-stacks.js.
+  flightMini: preset(mini, { pinMode: 'mini', contourLabels: false }),
+  flightMiniSmall: preset(miniSmall, { pinMode: 'mini', contourLabels: false, small: true }),
+  cockpit: preset(cockpit, { pinMode: 'mini', contourLabels: false, tawsCells: 120 }),
   card: preset([relief, glaciers, water, contours, divide, roads, cardLine], { contourLabels: false }),
 }
 // The park-wide course picker is the course map's park and district bands.
 presets.coursePicker = presets.courseMap
-// Placeholder until the cockpit map (#293) has its own stack.
-presets.cockpit = presets.flightMini
 
 export function visible(layer, view, state) {
   return (!layer.bands || layer.bands.includes(view.band)) && (!layer.when || layer.when(view, state))

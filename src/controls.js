@@ -334,6 +334,8 @@ export const gameDefaults = {
   cinematic: true,
   // Flight Handling (ADR 0049): scales the air and the help under flight rules 2.
   handling: 'standard',
+  // The flight minimap's orientation (#291): heading-up in flight and north-up parked, or fixed.
+  mapUp: 'auto',
 }
 const choices = {
   difficulty: ['relaxed', 'standard', 'expert'],
@@ -343,6 +345,7 @@ const choices = {
   captionSize: ['small', 'medium', 'large'],
   voice: ['full', 'reduced', 'off'],
   handling: HANDLING,
+  mapUp: ['auto', 'heading', 'north'],
 }
 
 // Reads v2, or migrates v1. `base` holds defaults for every option and decides each type.

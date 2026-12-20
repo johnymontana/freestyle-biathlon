@@ -511,3 +511,34 @@ export const contours = Object.freeze({
     halo: Object.freeze({ colour: labels.halo.colour, alpha: 0.55, width: 2.5 }),
   }),
 })
+
+// Flight maps (#291, #292, #293): the terrain awareness tint, the chart's
+// stepped height tints, maximum elevation figures, range rings, the rim
+// compass, the route's turn points and the bearing ruler.
+export const flight = Object.freeze({
+  // Ground within `caution` (heights.js) below the aircraft is amber, at or above it red.
+  taws: Object.freeze({
+    amber: '#f2a516',
+    red: '#e3242b',
+    alpha: Object.freeze({ amber: 0.45, red: 0.5, stripe: 0.82 }),
+  }),
+  // Five steps from valley green-grey to white, laid over the relief.
+  steps: Object.freeze({
+    limits: Object.freeze([1300, 1700, 2100, 2500]),
+    colours: Object.freeze(['#8aa38c', '#b2c2ab', '#d4dbcb', '#ecede7', '#ffffff']),
+    alpha: 0.6,
+  }),
+  // Aeronautical blue for the maximum elevation figures and the chart's route data.
+  mef: type('#24508f', { family: condensed, weight: 700, size: 19 }),
+  // Maximum elevation squares per band, metres on a side: wider at the park band.
+  mefSquare: Object.freeze({ park: 20000, district: 10000, valley: 10000 }),
+  // Fewest pixels between figures; a narrower square doubles until it fits.
+  mefSpacing: 110,
+  data: type('#24508f', { family: condensed, weight: 600, size: 11.5 }),
+  ring: '#04172b',
+  ringAlpha: 0.55,
+  rim: Object.freeze({ ink: '#04172b', halo: '#ffffffd9', north: '#e3242b' }),
+  spot: type(lettering.ink, { family: condensed, weight: 600, size: 11 }),
+  valley: type(lettering.soft, { weight: 500, transform: 'uppercase', tracking: 0.18, size: 9.5 }),
+  ruler: '#41ecff',
+})

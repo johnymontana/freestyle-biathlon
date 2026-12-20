@@ -16,7 +16,15 @@ import { parkView } from './park.js'
 import { grid } from './grid.js'
 
 // Layers that draw furniture or lettering with no key entry of their own.
-const UNKEYED = ['scale bar', 'north', 'probe', 'start and finish']
+const UNKEYED = [
+  'scale bar',
+  'north',
+  'probe',
+  'start and finish',
+  'flight scale',
+  'compass rim',
+  'valley names',
+]
 const allLayers = [...new Set(Object.values(presets).flatMap((p) => p.layers))]
 
 test('every layer names its key entries, and every entry has a layer', () => {

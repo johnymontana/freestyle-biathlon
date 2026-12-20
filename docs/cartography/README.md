@@ -40,6 +40,14 @@ These images support the cartography review of December 2026. The review, the cr
   - [legend-flight-chart.jpg](legend-flight-chart.jpg): the flight chart with the helicopter base (H), drop pads (centre dot), pickup pads (tick), the destination's double ring and the flight entries in the key.
   - [legend-phone.jpg](legend-phone.jpg) and [legend-landscape.jpg](legend-landscape.jpg): Rising Wolf on a 390 px phone and an 800 by 390 landscape phone, the key opened by touch beside the two rows of tools.
 
+- `flight-*.jpg` show the flight minimap, chart and cockpit map of #291, #292 and #293, captured with `pnpm dev` in headless Chromium on 20 December 2026.
+  - [flight-minimap-taws.jpg](flight-minimap-taws.jpg): the heading-up minimap leaving West Glacier low, with amber and striped red terrain classes, range rings, the compass rim and the route to Logan Pass, before TERRAIN AHEAD.
+  - [flight-cockpit.jpg](flight-cockpit.jpg): the cockpit panel, with the compass arc, bearing bug and track mark over the heading-up moving map.
+  - [flight-chart-park.jpg](flight-chart-park.jpg): the flight chart at the park band, with maximum elevation figures in 20 km squares, passes with heights, the base and its height, and the route summary.
+  - [flight-chart-route.jpg](flight-chart-route.jpg): the chart closer in, with height steps, the autopilot route's turn points and a leg label with distance and bearing.
+  - [flight-chart-key.jpg](flight-chart-key.jpg): the chart's key with the height steps, the elevation figures, turn points and approach headings.
+  - [flight-phone.jpg](flight-phone.jpg): the chart on a 390 px phone and the cockpit on an 844 by 390 landscape phone with touch controls.
+
 [style.md](style.md) is the map style guide: palette, type classes, scale bands and layer order.
 
 The game does not load anything in this folder.

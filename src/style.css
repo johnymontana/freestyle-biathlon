@@ -2803,3 +2803,13 @@ kbd + kbd {
     width: min(262px, calc(100% - 62px));
   }
 }
+
+/* Flight chart route summary (#292): the chart's leg labels carry it on a short landscape screen. */
+#mapNames {
+  flex: none;
+}
+@media (max-height: 580px) and (orientation: landscape) {
+  #airNav #routeInfo {
+    display: none;
+  }
+}
