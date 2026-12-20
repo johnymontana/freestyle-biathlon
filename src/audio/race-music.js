@@ -1,4 +1,4 @@
-import { CLOSED, Director, LIFT, MIXES, OPEN, mood, moodOf } from './music.js'
+import { CLOSED, Director, LIFT, MIXES, OPEN, mood, moodOf, secondKind } from './music.js'
 import { StemPlayer } from './stems.js'
 
 // The music during a race (#180, ADR 0033). Menus, results and replay keep the full tracks on
@@ -33,8 +33,10 @@ export class RaceMusic {
     this.place = 0
     this.field = 1
     this.lifted = false
+    this.away = false
     this.player.lift(1)
-    if (this.sound.playing && !this.player.playing) this.toStems()
+    if (this.player.playing) this.player.mix(MIXES.full, this.sound.ctx.currentTime)
+    else if (this.sound.playing) this.toStems()
   }
   async toStems() {
     const { sound } = this
@@ -47,22 +49,36 @@ export class RaceMusic {
       return
     }
     if (!this.racing || !sound.playing) return this.player.stop(0.2)
+    if (!this.player.playing) return
+    // A skip during the first load: change() takes over on the next bar line.
+    if (this.player.now.name !== this.track)
+      this.player.change(this.track, MIXES[this.director.state]).catch(() => {})
     sound.fade(sound.trackGain.gain, 0, HANDOVER / 3)
     setTimeout(() => {
       if (this.racing && this.player.playing) sound.player.pause()
     }, HANDOVER * 1500)
   }
-  // Back to the full track, for results, menus and flight.
-  toTrack() {
+  // Back to the full track, for results, menus, flight and replay. away: the race is only paused
+  // (a replay opened from pause) and takes the stems back when it resumes.
+  toTrack(away = false) {
     const { sound } = this
     this.racing = false
+    this.away = away
     this.player.stop(1)
     sound.fade(sound.trackGain.gain, 1, 0.3)
     if (sound.playing && sound.player.paused) sound.player.play().catch(() => {})
   }
   // Every second frame from Sound.mix.
   update(mode, race) {
-    if (!this.racing) return
+    if (!this.racing) {
+      if (this.away && (mode === 'ski' || mode === 'count')) {
+        this.away = false
+        this.racing = true
+        if (this.sound.playing) this.toStems()
+      } else if (mode === 'results' || mode === 'menu' || mode === 'flight') this.away = false
+      return
+    }
+    if (mode === 'replay') return this.toTrack(true)
     if (mode === 'results' || mode === 'menu' || mode === 'flight') return this.toTrack()
     if (!race || mode !== 'ski' || !this.player.playing) return
     const ctx = this.sound.ctx
@@ -85,6 +101,7 @@ export class RaceMusic {
   play(value, index) {
     const { sound } = this
     sound.playing = value
+    if (index !== sound.index || !sound.player.src) sound.player.src = sound.tracks[index].url
     sound.index = index
     sound.player.pause()
     if (!value) this.player.stop(0.3)
@@ -99,12 +116,13 @@ export class RaceMusic {
   }
   // Stingers for the player's own events.
   cue(type, race) {
-    if (type === 'trick' && new Set(race.air.rot.map((m) => m.type)).size === 2) this.sting('step')
+    if (type === 'trick' && secondKind(race.air.rot)) this.sting('step')
     else if (type === 'rush') this.sting('rush')
     else if (type === 'sweep') this.sting('clean')
     else if (type === 'finish') this.sting('finish')
   }
   sting(key) {
-    if (this.sound.playing && !this.sound.muted) this.player.sting(this.track, key).catch(() => {})
+    if (this.racing && this.player.playing && this.sound.playing && !this.sound.muted)
+      this.player.sting(this.track, key).catch(() => {})
   }
 }

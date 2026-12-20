@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Director, FALLEN, HOLD, MIXES, RISEN, clockOf, mood, moodOf } from '../src/audio/music.js'
+import { Director, HOLD, secondKind, MIXES, RISEN, clockOf, mood, moodOf } from '../src/audio/music.js'
 
 // Adaptive music (#180). stems.js imports its MP3s through Vite, so its scheduling is checked
 // through clockOf and a copy of the cue sheet; the player itself runs in the browser.
@@ -17,9 +17,10 @@ test('the mood follows place, falls, the final leg and boosts', () => {
   assert.equal(moodOf(racer(), 4, 4, false, out).name, 'last')
   assert.deepEqual(MIXES.last, [1, 1, 0, 0], 'last place strips to drums and bass')
   assert.equal(moodOf(racer({ down: { cause: 'balance' } }), 2, 4, false, out).name, 'fallen')
-  assert.equal(moodOf(racer({ speed: FALLEN - 1 }), 2, 4, false, out).name, 'fallen')
+  // A stall alone is not a fall.
+  assert.equal(moodOf(racer({ speed: 2 }), 2, 4, false, out).name, 'pack')
   // Back only once speed returns past RISEN.
-  assert.equal(moodOf(racer({ speed: (FALLEN + RISEN) / 2 }), 2, 4, true, out).name, 'fallen')
+  assert.equal(moodOf(racer({ speed: RISEN / 2 }), 2, 4, true, out).name, 'fallen')
   assert.equal(moodOf(racer({ speed: RISEN + 1 }), 2, 4, true, out).name, 'pack')
   assert.equal(moodOf(racer({ d: 1700, next: 2 }), 4, 4, false, out).final, true)
   assert.equal(moodOf(racer({ d: 1700, next: 2 }), 4, 4, false, out).name, 'full')
@@ -113,4 +114,15 @@ test('the four stems of a track are the same length, eight bars of loop with a p
   for (const track of ['cold-snap', 'lift-off', 'night-line'])
     for (const key of ['step', 'rush', 'lead', 'clean', 'finish'])
       assert.ok(sheet.stingers[`${track}:${key}`])
+})
+
+test('the step stinger fires once, on the move that brings a combo to two kinds', () => {
+  const combo = (...types) => types.map((type) => ({ type }))
+  assert.equal(secondKind(combo('spin')), false)
+  assert.equal(secondKind(combo('spin', 'spin')), false)
+  assert.equal(secondKind(combo('spin', 'flip')), true)
+  assert.equal(secondKind(combo('spin', 'flip', 'spin')), false)
+  assert.equal(secondKind(combo('spin', 'flip', 'flip')), false)
+  assert.equal(secondKind(combo('spin', 'spin', 'grab')), true)
+  assert.equal(secondKind(combo('spin', 'flip', 'grab')), false)
 })

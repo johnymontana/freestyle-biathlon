@@ -62,18 +62,22 @@ export class StemPlayer {
   // Starts a track's stems at `when` with the gains `mix`, fading in over `fade` seconds. A
   // track already playing fades out over the same time and stops.
   async start(name, when, mix, fade = 0) {
+    const gen = (this.gen = (this.gen ?? 0) + 1)
     const buffers = await this.load(name)
+    // A later start or a stop superseded this one while it loaded.
+    if (gen !== this.gen) return this.now
     const c = this.ctx
     const at = Math.max(when, c.currentTime + 0.02)
     const [loopStart, length] = sheet[name].loop
+    // The fade in is on the track's own gain, so a mix change during it leaves it whole.
     const out = c.createGain()
+    out.gain.value = 0
+    out.gain.setValueAtTime(0, at)
+    out.gain.linearRampToValueAtTime(1, at + Math.max(fade, 0.02))
     out.connect(this.bus)
     const gains = buffers.map((buffer, i) => {
       const gain = c.createGain()
-      gain.gain.value = 0
-      gain.gain.setValueAtTime(0, at)
-      if (fade) gain.gain.linearRampToValueAtTime(mix[i], at + fade)
-      else gain.gain.setValueAtTime(mix[i], at)
+      gain.gain.value = mix[i]
       gain.connect(out)
       return gain
     })
@@ -99,6 +103,7 @@ export class StemPlayer {
   // Fades the current stems out from `at` over `fade` seconds and stops them.
   stop(fade = 0.3, at = this.ctx.currentTime) {
     const now = this.now
+    this.gen = (this.gen ?? 0) + 1
     if (!now) return
     this.now = null
     now.out.gain.setValueAtTime(now.out.gain.value, at)

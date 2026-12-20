@@ -15,8 +15,8 @@ export const MIXES = {
 // The music filter in a race: a little closed, opened by a boost or Rush.
 export const CLOSED = 9000
 export const OPEN = 18500
-// Speeds in m/s: a rider below FALLEN is down, and the music comes back above RISEN.
-export const FALLEN = 5
+// A fall drops the music to drums; it comes back once the rider is up and past RISEN m/s. A
+// stall or a slow rider ahead is not a fall.
 export const RISEN = 10
 // A new state waits for the next bar and then holds at least HOLD bars, so place swaps in a
 // close pack do not flap the mix. A fall cuts in on the next beat and is not held.
@@ -32,7 +32,7 @@ export const mood = () => ({ name: 'full', fallen: false, final: false, open: fa
 // number of riders, or field 1 alone. Writes into out, so a frame allocates nothing.
 export function moodOf(race, place, field, wasFallen, out = mood()) {
   const speed = race.air ? (race.air.forward ?? race.speed) : race.speed
-  const fallen = !!race.down || (race.phase === 'ski' && speed < (wasFallen ? RISEN : FALLEN))
+  const fallen = !!race.down || (wasFallen && race.phase === 'ski' && speed < RISEN)
   const final = race.next >= race.course.ranges.length && race.d >= FINAL * race.course.length
   let name
   if (fallen) name = 'fallen'
@@ -98,4 +98,17 @@ export function clockOf(length, bars, start) {
     nextBar: (t) => start + Math.max(0, Math.ceil((t - start - 1e-6) / bar)) * bar,
     nextBeat: (t) => start + Math.max(0, Math.ceil((t - start - 1e-6) / beat)) * beat,
   }
+}
+
+// Whether the last move in a combo is the one that brings it to two kinds of move.
+export function secondKind(moves) {
+  const last = moves.at(-1)?.type
+  let first = null
+  for (let i = 0; i < moves.length - 1; i++) {
+    const type = moves[i].type
+    if (type === last) return false
+    if (first === null) first = type
+    else if (type !== first) return false
+  }
+  return first !== null
 }
