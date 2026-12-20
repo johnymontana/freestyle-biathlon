@@ -51,12 +51,12 @@ export const heatRules = { penalties: true }
 // rival from src/rivals/policy.js, driving each rival on the course's baked lines; without one
 // the rivals hold still. rules: the rules version (ADR 0036); the game races rules 1 until
 // Race 1 ships.
-export function startHeat(course, n, { seed, notify, cast, rules = '1', policy, lines } = {}) {
+export function startHeat(course, n, { seed, notify, hear, cast, rules = '1', policy, lines } = {}) {
   const drive = policy ? (p) => policy(p, lines) : undefined
   return new Heat(
     course,
     [{ id: PLAYER, name: 'You', drive: human }, ...castEntries(course, n, seed, { cast, drive })],
-    { seed, notify, rules, ...heatRules },
+    { seed, notify, hear, rules, ...heatRules },
   )
 }
 

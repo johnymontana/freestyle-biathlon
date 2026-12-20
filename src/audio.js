@@ -16,6 +16,8 @@ export const tracks = [
 const defaults = { music: 68, effects: 82, voice: 88 }
 const storageKey = 'glacier-rush-mix'
 const reducedCalls = new Set(['start', 'go', 'range', 'exit', 'finish', 'best', 'check'])
+// Modes in which the rest of the field is heard live.
+const fieldModes = new Set(['count', 'ski', 'range'])
 const notes = {
   tick: [69],
   go: [81],
@@ -100,6 +102,7 @@ export class Sound {
       if (!response.ok) throw new Error(response.status)
       this[key] = await this.ctx.decodeAudioData(await response.arrayBuffer())
       if (key === 'slope') {
+        if (this.field) this.field.buffer = this.slope
         for (const name of ['wind', 'snow', 'edge', 'powder']) {
           this.loops[name] = this.sample(name, 0, { loop: true })
         }
@@ -195,6 +198,7 @@ export class Sound {
     if (!this.ctx) return
     this.stopVoice()
     this.announcer.reset()
+    this.field?.reset()
     this.count = 0
     this.edgeTime = this.pulse = 0
     this.bigAir = null
@@ -272,6 +276,34 @@ export class Sound {
       })
       this.edgeTime = now + 0.4
     }
+  }
+  // Rivals are heard from the camera through their own emitters (#178), a chunk loaded only
+  // for a heat.
+  async hearRivals() {
+    this.init()
+    if (!this.ctx || this.field) return
+    const { FieldSound } = await import('./audio/field.js')
+    this.field ??= new FieldSound(this.ctx, this.bus.effects, effects)
+    this.field.buffer = this.slope ?? null
+  }
+  // Another rider's heat event, heard from where it happened (#178). The player's own events
+  // come through fx(), unplaced, so a solo run sounds as it did.
+  other(course, event) {
+    if (!this.field || this.muted || !fieldModes.has(this.mode)) return
+    this.field.play(course, event)
+  }
+  // Once a drawn frame: the camera is the listener, states the other riders' races in rider order.
+  hearField(camera, course, states) {
+    if (!this.field || !states) return
+    this.field.listen(camera)
+    this.field.update(course, states, !this.muted && fieldModes.has(this.mode))
+  }
+  // Replay: the same emitters, from the tape's rival states and the events recorded beside it.
+  replayField(camera, course, states, events, position, playing) {
+    if (!this.field || !states) return
+    this.field.listen(camera)
+    this.field.update(course, states, !this.muted && playing)
+    if (!this.muted) this.field.replay(course, events, position, playing)
   }
   chime(type) {
     notes[type]?.forEach((n, i) => {

@@ -92,7 +92,7 @@ import { clamp, makeCourse, lines } from './geo.js'
 import { loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { loadLines } from './relate/lines.js'
-import { heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
+import { PLAYER, heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
 import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
 import { SessionLog, playtestCode } from './telemetry.js'
@@ -555,6 +555,12 @@ function notify(msg, fx) {
   noticeUntil = clock + 1.1
   $('event').classList.toggle('bad', fx === 'miss')
 }
+// Every rival event, heard from where it happened and kept beside the tape for replay (#178).
+function hearRival(rider, event) {
+  if (rider.id === PLAYER) return
+  sound.other(race.course, event)
+  if (race.phase !== 'done') tape?.sounds.push({ t: tape.duration, event })
+}
 let air
 const tour = new Tour()
 const pilot = createFlightControls()
@@ -848,12 +854,14 @@ async function startSki(course, signal) {
         startHeat(course, field, {
           seed: heatSeed(),
           notify,
+          hear: hearRival,
           policy: policy.value.rival,
           lines: lines.value,
         }),
       )
     : soloRun(new Race(course, notify))
   race = run.race
+  if (run.heat) sound.hearRivals()
   loadRelate().then((engine) => (relate = engine))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
   // Best effort, beside the terrain load and not awaited: the world's open time and source go
@@ -864,6 +872,8 @@ async function startSki(course, signal) {
   world.setRivals(run.rivals)
   // With a heat the tape records the field beside the player (#56).
   tape = new ReplayTape(race, run.heat)
+  // Rival sound events in tape time, for replay. They are not written to tape files.
+  tape.sounds = []
   sessionLog?.start(race, {
     options,
     touch: mobile(),
@@ -1607,6 +1617,8 @@ function tick(ts) {
     replayDelta += dt
     if (graphics.due(ts)) {
       replay.draw(replayDelta, world, sound)
+      const rivals = replay.state?.rivals
+      sound.replayField(world.camera, tape.course, rivals, tape.sounds, replay.position, replay.playing)
       if (measuring) measureFrame(ts)
       replayDelta = 0
     }
@@ -1647,6 +1659,7 @@ function tick(ts) {
     if (graphics.due(ts) || phase !== race.phase) {
       world.render(clock)
       drawHUD(hudDelta)
+      sound.hearField(world.camera, race.course, world.rivals?.live)
       if (measuring) measureFrame(ts)
       hudDelta = 0
       frame++
