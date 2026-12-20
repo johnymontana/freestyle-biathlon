@@ -13,7 +13,7 @@
 import { createMind, crashed, decide, freeMind, intend, perceive } from './mind.js'
 import { courseLattice, stationAt } from './lattice.js'
 import { laneAt, sense } from './senses.js'
-import { intentFrom } from './think.js'
+import { intentFrom, treeCells } from './think.js'
 import { scheduler } from './scheduler.js'
 import { execute, laneOf, live } from '../rivals/intent.js'
 import { perceive as perceiveRace } from '../rivals/perceive.js'
@@ -135,6 +135,7 @@ export async function openMinds(
     await abandon()
     throw error
   }
+  const trees = treeCells(lattice)
   const cells = new Map(lattice.cells.filter((c) => c.line === -1).map((c) => [c.station + ':' + c.lane, c]))
   const states = riders.map((rider, i) => ({
     rider,
@@ -193,7 +194,7 @@ export async function openMinds(
     })
     t0 = lap('decide', t0)
     if (!decision) return undefined
-    const it = intentFrom(decision, persona, at)
+    const it = intentFrom(decision, persona, at, trees)
     // INTENDS is rewritten only when the intent changes, not each time its expiry moves on.
     const sig = it && [it.tactic, it.target, it.lane, it.reason].join('|')
     if (it && sig !== state.intended) {

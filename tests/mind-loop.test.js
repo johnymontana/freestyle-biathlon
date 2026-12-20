@@ -5,7 +5,7 @@ import { assertBudget, rows, run } from '../scripts/relate/engine.mjs'
 import { STEP } from '../src/terrain.js'
 import { LANES } from '../src/relate/lattice.js'
 import { FRAME_BUDGET_MS, QUIET_COUNT, rateFor, scheduler } from '../src/relate/scheduler.js'
-import { intentFrom } from '../src/relate/think.js'
+import { intentFrom, treeCells } from '../src/relate/think.js'
 import { laneAt, sightOf } from '../src/relate/senses.js'
 import * as catalog from '../src/relate/statements/mind.js'
 import { inView } from '../src/relate/statements/senses.js'
@@ -216,6 +216,17 @@ test('a decision row turns into one intent: recover, a feeling, a hazard lane or
   const avoid = intentFrom(ice, persona, at)
   assert.deepEqual([avoid.tactic, avoid.reason], ['settle', 'hazard'])
   assert.ok([LANES[3], LANES[5]].includes(avoid.lane))
+  // A tree in lane 3 ahead: the rider goes right, since going left would cross it.
+  assert.equal(intentFrom(ice, persona, at, new Set(['51:3'])).lane, LANES[5])
+  // Trees on both sides: no lane is clear, so the rider keeps its plan rather than cross a tree.
+  assert.equal(intentFrom(ice, persona, at, new Set(['51:3', '52:5'])), null)
+  // Lattice trees mark cells only on the piste of a course that has them.
+  assert.ok(treeCells(lattice).size > 0)
+  assert.ok(
+    [...treeCells(lattice)].every((k) =>
+      lattice.cells.some((c) => c.line === -1 && c.station + ':' + c.lane === k),
+    ),
+  )
   // A bold rider shrugs off the same belief.
   assert.equal(intentFrom(ice, { risk: 0.9 }, at), null)
   const grudge = { ...none, near: [{ id: 'r9', along: -6, across: 0.5, grudge: 0.8, respect: 0.5 }] }
