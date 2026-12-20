@@ -1489,6 +1489,31 @@ kbd + kbd {
   border-left: 4px solid var(--acid);
   clip-path: polygon(0 0, 100% 0, 95% 100%, 0 100%);
 }
+/* A move that runs past the landing under rules 2 (#263): the trick name flashes red. */
+#combo.overrun strong {
+  color: #ff5a4f;
+  animation: overrun 0.36s steps(2, jump-none) infinite;
+}
+@keyframes overrun {
+  50% {
+    opacity: 0.45;
+  }
+}
+/* A bump from another rider (#263): the skiing HUD flinches. */
+#ski.flinch {
+  animation: flinch 0.26s ease-out;
+}
+@keyframes flinch {
+  20% {
+    translate: -4px 1px;
+  }
+  45% {
+    translate: 3px -1px;
+  }
+  70% {
+    translate: -1px 0;
+  }
+}
 #combo strong {
   display: block;
   text-transform: uppercase;
@@ -2586,4 +2611,82 @@ kbd + kbd {
 }
 .outcome {
   font-weight: 600;
+}
+/* The results story (#66): key moments with Watch buttons, head to head and place by distance. */
+.panel:has(.result) > .heatStory {
+  grid-column: 1/-1;
+}
+.heatStory:empty {
+  display: none;
+}
+.heatStory h3 {
+  margin: 4px 0;
+  color: #c0d5ec;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.heatStory h3 small {
+  margin-left: 6px;
+  text-transform: none;
+  letter-spacing: 0;
+  opacity: 0.7;
+}
+.heatStory :is(ol, ul) {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.heatStory li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  min-width: 0;
+}
+.heatStory li span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.panel .heatStory button.watch {
+  flex: none;
+  width: auto;
+  height: 32px;
+  margin: 0;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.heatStory .headToHead {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  column-gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.placeChart {
+  margin: 0 0 8px;
+}
+.placeChart svg {
+  display: block;
+  width: 100%;
+  height: 96px;
+}
+.placeChart :is(polyline, line) {
+  vector-effect: non-scaling-stroke;
+}
+.placeChart polyline {
+  fill: none;
+  stroke: var(--acid);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.placeChart .range {
+  stroke: #ffffff55;
+  stroke-dasharray: 3 3;
+}
+.placeChart figcaption {
+  color: #c0d5ec;
+  font-size: 12px;
 }
