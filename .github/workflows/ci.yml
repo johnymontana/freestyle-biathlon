@@ -93,6 +93,34 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # #70: the career store's worker, lock and fallbacks in Chromium, WebKit and Firefox
+  # (tests/browser/career.spec.js, against the Vite dev server). It reports, and is not a required
+  # check. The browsers are cached by Playwright version; their system libraries install each run.
+  career:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-career-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - run: pnpm exec playwright install-deps chromium webkit firefox
+      - run: pnpm exec playwright install --only-shell chromium webkit firefox
+      - name: Career browser tests (#70)
+        run: pnpm test:browser
+
   frames:
     runs-on: ubuntu-latest
     timeout-minutes: 20
