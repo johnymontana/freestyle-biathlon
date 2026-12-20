@@ -176,12 +176,20 @@ for (const name of engines) {
       await call(page, 'close')
       const left = await page.evaluate(async () => {
         const relate = await (await navigator.storage.getDirectory()).getDirectoryHandle('relate')
+        // Each with a file in it, as a real store has, so only a recursive removal takes it.
         for (const store of ['bench', 'many-1', 'many-2', 'bench-career'])
-          await relate.getDirectoryHandle(store, { create: true })
+          await (
+            await relate.getDirectoryHandle(store, { create: true })
+          ).getFileHandle('catalog', { create: true })
         for (const path of ['/scripts/relate/bench/worker.js', '/scripts/relate/bench/career-worker.js']) {
           const worker = new Worker(path, { type: 'module' })
-          await new Promise((resolve) => (worker.onmessage = ({ data }) => data.ready && resolve()))
-          const reply = await new Promise((resolve) => {
+          await new Promise((resolve, reject) => {
+            // A worker that fails to load fails the test now, not at the page timeout.
+            worker.onerror = (e) => reject(new Error(`${path}: ${e.message || 'failed to load'}`))
+            worker.onmessage = ({ data }) => data.ready && resolve()
+          })
+          const reply = await new Promise((resolve, reject) => {
+            worker.onerror = (e) => reject(new Error(`${path}: ${e.message || 'error'}`))
             worker.onmessage = ({ data }) => resolve(data)
             worker.postMessage({ id: 1, op: 'wipe' })
           })

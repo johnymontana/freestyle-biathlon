@@ -6,7 +6,7 @@ import { benchStores, careerStores, wipeStores } from '../scripts/relate/bench/w
 
 const notFound = () => Object.assign(new Error('not found'), { name: 'NotFoundError' })
 
-// A FileSystemDirectoryHandle stand-in holding nested folders.
+// A FileSystemDirectoryHandle stand-in holding nested folders; an empty one stands in for a file.
 function folder(tree) {
   const entries = new Map(Object.entries(tree).map(([name, sub]) => [name, folder(sub)]))
   return {
@@ -18,8 +18,12 @@ function folder(tree) {
     async *keys() {
       yield* entries.keys()
     },
-    async removeEntry(name) {
-      if (!entries.delete(name)) throw notFound()
+    // As the real handle does: a folder with contents goes only with { recursive: true }.
+    async removeEntry(name, { recursive = false } = {}) {
+      if (!entries.has(name)) throw notFound()
+      if (entries.get(name).entries.size && !recursive)
+        throw Object.assign(new Error('not empty'), { name: 'InvalidModificationError' })
+      entries.delete(name)
     },
   }
 }
@@ -31,12 +35,12 @@ const origin = () =>
   folder({
     relate: {
       career: { wal: {} },
-      other: {},
-      bench: {},
-      'many-1': {},
-      'many-12': {},
-      'bench-career': {},
-      many: {},
+      other: { wal: {} },
+      bench: { catalog: {} },
+      'many-1': { catalog: {} },
+      'many-12': { catalog: {} },
+      'bench-career': { catalog: {} },
+      many: { catalog: {} },
     },
     cache: {},
   })
