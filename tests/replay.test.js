@@ -243,6 +243,29 @@ test('a rival more than 300 m from the player keeps only where it is, and is nev
   assert.equal(between.d, track.base.get('d', near))
 })
 
+test('a rival on snow leaving the 300 m band keeps its last contact until the far row', () => {
+  const { tape } = field()
+  let leaving = 0
+  for (const track of tape.rivals) {
+    const { base } = track
+    for (let i = 0; i + 1 < base.length; i++) {
+      const j = base.get('detail', i)
+      if (j < 0 || base.get('detail', i + 1) >= 0) continue
+      const [t0, t1] = [base.get('t', i), base.get('t', i + 1)]
+      const before = tape.sampleRival(track, t0)
+      if (!before.contact) continue
+      leaving++
+      for (const f of [0.25, 0.5, 0.75]) {
+        const mid = tape.sampleRival(track, mix(t0, t1, f))
+        assert.equal(mid.far, false)
+        assert.deepEqual(mid.contact, before.contact)
+      }
+      assert.equal(tape.sampleRival(track, t1).contact, null)
+    }
+  }
+  assert.ok(leaving > 0, 'a rival left the band on snow in this heat')
+})
+
 test('sampling twice, seeking backwards then forwards, gives identical rival states', () => {
   const { tape } = field()
   const at = times(tape, 40)
