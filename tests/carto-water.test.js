@@ -9,7 +9,12 @@ import { glaciersAt, lakesAt } from '../src/carto/data.js'
 import { glacierAt, glacierReadout, glaciers } from '../src/carto/layers/glaciers.js'
 import { MASK, vectorMask } from '../src/carto/layers/relief.js'
 import { lakeAt, water } from '../src/carto/layers/water.js'
-import { glaciers as iceStyle, lakes as lakeStyle, streams as streamStyle } from '../src/carto/style.js'
+import {
+  falls as fallStyle,
+  glaciers as iceStyle,
+  lakes as lakeStyle,
+  streams as streamStyle,
+} from '../src/carto/style.js'
 import { inRings } from '../src/carto/vectors.js'
 import { makeView } from '../src/carto/view.js'
 import { recorder } from './map-calls.js'
@@ -98,11 +103,9 @@ test('the layers skip what the view does not show', () => {
 
 test('waterfalls get a symbol from the valley band in, by rank', () => {
   const g = park.gazetteer.find((n) => n.name === 'St. Mary Falls')
-  const falls = (v) => {
-    const log = draw(water, v)
-    const at = log.findLastIndex((e) => e[0] === 'restore')
-    return log.slice(at + 1).filter((e) => e[0] === 'beginPath').length
-  }
+  // One symbol (symbols.js) per fall, each stroked once in the falls colour.
+  const falls = (v) =>
+    draw(water, v).filter((e) => e[0] === '=strokeStyle' && e[1] === fallStyle.colour).length
   assert.equal(falls(view(g.x, g.z, 1 / 40)), 0, 'none at the district band')
   assert.ok(falls(view(g.x, g.z, 1 / 10)) >= 1, 'rank 3 falls at the valley band')
   // A rank 4 fall waits for the course band.

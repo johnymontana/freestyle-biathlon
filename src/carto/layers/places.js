@@ -1,34 +1,21 @@
 // Base-map names by type class (#285): range, region and valley names first,
 // large and pale behind the rest, then point names with their symbols. The
 // label engine (layout.js) has already kept every name clear of the others.
+import { mark } from '../keys.js'
 import { layout } from '../layout.js'
+import { symbol } from '../symbols.js'
 import { FACILITY_BANDS } from './facilities.js'
-import { labels } from '../style.js'
 import { paint } from '../text.js'
 
-// Drawn symbols: a summit triangle, a pass (two arcs back to back) and a dot.
-// Waterfalls are drawn by the water layer.
-function symbol(c, kind, [x, y]) {
-  if (kind === 'fall') return
-  c.beginPath()
-  if (kind === 'peak') {
-    c.moveTo(x, y - 4.5)
-    c.lineTo(x + 4.5, y + 3.5)
-    c.lineTo(x - 4.5, y + 3.5)
-    c.closePath()
-  } else if (kind === 'pass') {
-    c.arc(x - 6, y, 4.5, -0.8, 0.8)
-    c.moveTo(x + 6 + 4.5 * Math.cos(Math.PI - 0.8), y + 4.5 * Math.sin(Math.PI - 0.8))
-    c.arc(x + 6, y, 4.5, Math.PI - 0.8, Math.PI + 0.8)
-  } else c.arc(x, y, 2, 0, 2 * Math.PI)
-  c.fillStyle = c.strokeStyle = labels.symbol
-  c.lineWidth = 1.6
-  if (kind === 'pass') c.stroke()
-  else c.fill()
-}
+// A name's symbol (symbols.js) and its map key entry. Waterfalls are drawn by
+// the water layer, facilities at the valley band and closer by theirs.
+const SYMBOL = { peak: 'peak', pass: 'pass', locality: 'place', facility: 'place' }
+// Marks drawn by a name's own `mark`: route shields and the seas' arrows.
+const MARK_KEYS = { road: 'shield', sea: 'drainage' }
 
 export const places = {
   name: 'places',
+  keys: ['peak', 'pass', 'place', 'shield', 'drainage'],
   draw(c, view, state) {
     const placed = layout(view, state, c).places
     c.save()
@@ -42,10 +29,13 @@ export const places = {
       points.flatMap((p) => p.runs),
       () => {
         for (const p of points)
-          if (p.mark) p.mark(c, p)
-          // The facilities layer draws its own symbols at the valley band and closer.
-          else if (p.symbol && !(p.symbol === 'facility' && FACILITY_BANDS.includes(view.band)))
-            symbol(c, p.symbol, p.anchor)
+          if (p.mark) {
+            p.mark(c, p)
+            if (MARK_KEYS[p.g?.class]) mark(state, MARK_KEYS[p.g.class])
+          } else if (SYMBOL[p.symbol] && !(p.symbol === 'facility' && FACILITY_BANDS.includes(view.band))) {
+            symbol(c, SYMBOL[p.symbol], ...p.anchor)
+            mark(state, SYMBOL[p.symbol])
+          }
       },
     )
     c.restore()

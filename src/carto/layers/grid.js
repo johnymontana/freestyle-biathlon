@@ -1,13 +1,16 @@
 // The UTM grid lines, spaced to stay at least 66 px apart.
 import { W, H, west, north } from '../../terrain.js'
 import { stroke } from '../draw.js'
+import { mark } from '../keys.js'
 import { sheet } from '../style.js'
 
 export const SPACINGS = [50, 100, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000]
 
 export const grid = {
   name: 'grid',
-  draw(c, { xy, k, w, h }) {
+  keys: ['grid'],
+  draw(c, { xy, k, w, h }, state) {
+    mark(state, 'grid')
     const space = SPACINGS.find((n) => n * k >= 66) ?? 50000
     c.beginPath()
     for (let x = (space - (west % space)) % space; x < W; x += space) {

@@ -126,7 +126,7 @@ Since #280 the water layer (`src/carto/layers/water.js`) draws streams, lakes an
 | `streams.byOrder`  | 0.7 to 3 px               | Width by Strahler order 1 to 8; the Flathead and its forks reach 3 px                                       |
 | `streams.scale`    | 0.85 to 1.15              | Width factor per band, park to detail                                                                       |
 | `streams.minOrder` | 6, 4, 2, 1, 1             | Smallest order shown per band, park to detail; named streams from `streams.named` (6, 3, 1, 1, 1)           |
-| `falls`            | `#2d6390`, 5 px           | Waterfall symbol: a lip with three falling strokes                                                          |
+| `falls`            | `#2d6390`, 1.3 px         | Waterfall symbol (`fall` in symbols.js): a lip with three falling strokes                                   |
 
 Lakes fill with the even-odd rule, so islands stay land. The park band draws from the pack's 100 m lines, the district band from 25 m and the valley band and closer from the finest (5 m, streams 12 m), which the course and detail bands round once by corner cutting. Waterfalls show from the valley band (rank 3, the six best known) and at the course and detail bands (rank 4); their names sit beside the symbol. Lake, stream and fall names stay with the label engine (#285).
 
@@ -220,6 +220,7 @@ Every 2D map draws through `src/carto/`, which takes canvas contexts from its ca
 - `labels.js`: `placeLabels(candidates, { width, height, exclude, taken, obstacles, cap })`, the one label engine. Callers pass the rectangles their buttons cover in `exclude`. `layout.js` builds the course pins and, through `names.js`, the gazetteer names for it.
 - `names.js`: which gazetteer names a band shows and their candidate slots. `text.js`: fonts from the type classes, letters along a path and halo drawing.
 - `draw.js`: shared strokes, dots, halo labels, routes and arrows.
+- `symbols.js`: every point symbol as a drawn path ([Symbols](#symbols)). `keys.js` and `legend.js`: the key entries a frame drew and the map key built from them ([Legend](#legend)).
 - `layers/relief.js`: the relief painter. `reliefPainter(grid, { canvas, schedule })` shades world-aligned 512 px tiles per band from `elevation()`, which blends each 10 m inset into the 40 m base over 120 m, so inset edges leave no seam. Tiles live in a least recently used cache with a pixel budget; the overview and park tiles stay as fallbacks. A missing tile paints a few rows at a time from `schedule`, while the next coarser cached tile stands in, and the surface's `repaint` runs when it is ready. Only the single overview tile is ever painted inside a frame, once. `src/relief.js` supplies the canvas factory and an idle-callback scheduler, so `src/carto/` stays free of the DOM.
 - `cover.js`, `rock.js` and `layers/contours.js`: forest, krummholz, rock and contours, which the relief painter bakes into each tile and its contour overlay in the same idle steps (#278, #279). `ink.js` holds the antialiased stamps and the world-seeded hash they share. Labels are kept with each cached tile and set by the `contours` layer every frame, so their size stays fixed while the tile scales.
 
@@ -227,7 +228,47 @@ Every 2D map draws through `src/carto/`, which takes canvas contexts from its ca
 
 ## Symbols
 
-Symbols are drawn paths named by id, never Unicode glyphs: `peak`, `pass`, `lake`, `glacier`, `viewpoint`, `trailhead`, `building`, `campground`, `ranger-station`, `start`, `finish`, `fork`, `range`, `pad`, `aircraft`. The symbols issue (#286) draws them.
+Since #286 every point symbol is a drawn path in [`src/carto/symbols.js`](../../src/carto/symbols.js), never a Unicode glyph. `symbol(c, id, x, y, size)` draws one; the 2D maps, the 3D scout's markers and the map key all call it, so a symbol looks the same everywhere. The ids are `symbols` in the style module, and `tests/carto-symbols.test.js` checks that the two lists match.
+
+The family follows NPS pictographs:
+
+- **One grid.** Each symbol is drawn on a 16 unit grid centred on its point and scaled to a size in CSS pixels, the side of its box. Every path stays inside the box at every size.
+- **Few sizes.** `marks.sizes`: small 10 px (summit, place dot, facilities), medium 12 px (pass, waterfall, start, finish, tick) and large 16 px (range, Triple Divide Peak, pads). Pads, start and finish scale with what they mark: a pad's ring sits on the landing ring's radius (`padSize`), the start and finish match the width of the course line.
+- **One weight per group.** Base-map line symbols share `marks.stroke` (1.4 px); game symbols share `marks.gameStroke` (2 px).
+- **One halo rule.** A base-map symbol sits on a light halo `marks.casing` (1 px) each side, in `marks.halo`, so it reads over relief and contours. A game symbol sits on a `game.ink` casing.
+- **Tokens only.** Base symbols take `labels.symbol`, `facilityMark`, `falls` and `divides.triple`; game symbols the game colours; pads `pads`.
+
+| Id                                                                                         | Shape                                                                    | Colour                      | Drawn by                                        |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | --------------------------- | ----------------------------------------------- |
+| `peak`                                                                                     | Filled triangle                                                          | `labels.symbol`             | places layer, 3D scout                          |
+| `pass`                                                                                     | Two arcs back to back, `)(`                                              | `labels.symbol`             | places layer                                    |
+| `place`                                                                                    | Dot                                                                      | `labels.symbol` or facility | places, facilities                              |
+| `fall`                                                                                     | A lip with three falling strokes                                         | `falls.colour`              | water layer                                     |
+| `visitor-centre`, `lodge`, `chalet`, `ranger-station`, `headquarters`, `entrance`, `store` | Square, house, outlined house, diamond, outlined square, bar, larger dot | `facilityMark.fill`         | facilities layer                                |
+| `triple-divide`                                                                            | Ring round the summit                                                    | `divides.triple`            | divide layer                                    |
+| `start`                                                                                    | Acid ring on an ink disc                                                 | `game.acid`                 | course, card, ski minimap, 3D scout             |
+| `finish`                                                                                   | Chequered acid square                                                    | `game.acid`                 | course, card, ski minimap, 3D scout             |
+| `range`                                                                                    | Orange target on ink                                                     | `game.orange`               | course, ski minimap, 3D scout                   |
+| `check`                                                                                    | Tick on a course pin whose run is done                                   | `game.acid`                 | pins layer                                      |
+| `pad-drop`                                                                                 | Light ring, centre dot                                                   | `pads`                      | pads layer                                      |
+| `pad-target`                                                                               | Two acid rings, acid centre                                              | `pads.target`               | pads layer                                      |
+| `pad-pickup`                                                                               | Light ring, tick                                                         | `pads`                      | pads layer, flight chart from the district band |
+| `pad-base`                                                                                 | Light ring, H                                                            | `pads`                      | pads layer, flight chart                        |
+
+The pads differ by shape as well as colour, so they part in a greyscale screenshot. The flight chart shows the bases and, from the district band in, the pickups, where they stand clear of a drop pad; the label engine keeps names off them. The aircraft keeps the shared `arrow()` of `src/carto/draw.js`, which the flight HUD also uses from the entry chunk.
+
+The flight HUD's 3D tags in `src/flight-guidance.js` still use text glyphs: that module sits in the entry chunk, and the symbol module stays in the lazy map chunk.
+
+## Legend
+
+The map key ([`src/carto/legend.js`](../../src/carto/legend.js)) lists what the map draws, built from the same code:
+
+- Every layer lists in `keys` the key entries it can draw and calls `mark(state, id)` (`src/carto/keys.js`) for those it drew in a frame, with at least part of the feature on the map. `compose()` returns them in `out.keys`. Layers that draw only furniture or lettering (scale bar, north mark, probe, START and FINISH) list none.
+- `ENTRIES` holds one entry per key id: a section, a name in words and a swatch. Swatches are drawn on small canvases with the symbol functions and the style tokens the layers use, at the current band's weights, so the key matches the map without a hand-copied colour. Contour names follow the band's intervals ("Contour, every 50 m").
+- `legendFor(keys, band)` gives the sections in order: Race, Flight, Ground, Water and ice, Roads and trails, Borders and divides, Places. The height ramp, forest, krummholz, rock, steep rock and perennial snow come from the relief layer at the bands that bake them.
+- `tests/carto-legend.test.js` fails when a layer has no `keys`, names an id the key lacks, or marks an id it did not declare, and when a key entry has no layer. It checks per band that the course map keys what it draws (no contours at the park band, index lines only at the district band, helper contours, hachures and krummholz at the detail band) and that the flight chart keys each pad kind.
+
+`src/atlas.js` builds the key's markup: a **Key** button among the map tools (`aria-expanded`, `aria-controls`, shortcut K) opens a lit sheet beside them with a close button. Each row is a canvas swatch hidden from screen readers and its name in text, in a list per section. Escape closes the key before the map and returns focus to the button. The key is closed by default and the course map and flight chart share it; it is hidden in the 3D scout. While open, names and pins keep clear of it. On touch screens the Key button sits over the right column of the tools, so they keep two rows, and the key opens beside them. The key's paper and ink come from `key` in the style module through CSS variables. The source credits stay in the panel's terrain credits.
 
 ## Do and don't
 
@@ -265,9 +306,9 @@ Roads (#282) draw between the divides and the trails: a dark casing round a ligh
 | `roads.shield`              | condensed bold 11 px on white, `#5c4c41` edge           | Route numbers (US 2, MT 17) at the park, district and valley bands |
 | `facilityMark`              | `#5e6d77` on a white edge, 3.2 px                       | Facility symbols                                                   |
 
-`legend` in `roads.js` lists the key lines for #286, ending with "Closed by snow in winter". Route shields and road names go through the label engine, one candidate per route or road name, so a road in several parts is named once.
+The map key names the road classes and the closed stretch, "Closed by snow in winter" (see [Legend](#legend)). Route shields and road names go through the label engine, one candidate per route or road name, so a road in several parts is named once.
 
-Facilities draw a symbol by gazetteer `kind` from the valley band in (`layers/facilities.js`): a square for a visitor centre, a house for a lodge, an outlined house for a chalet, a diamond for a ranger station, an outlined square for the headquarters, a bar for the entrance and a dot for the store or an unknown kind. Further out the places layer gives a facility name its plain dot. Facility symbols are drawn paths, and other names keep clear of them.
+Facilities draw a symbol (`src/carto/symbols.js`) by gazetteer `kind` from the valley band in (`layers/facilities.js`): a square for a visitor centre, a house for a lodge, an outlined house for a chalet, a diamond for a ranger station, an outlined square for the headquarters, a bar for the entrance and a dot for the store or an unknown kind. Further out the places layer gives a facility name its plain dot. Facility symbols are drawn paths, and other names keep clear of them.
 
 ## Borders
 

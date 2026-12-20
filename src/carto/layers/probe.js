@@ -4,6 +4,7 @@ import { sheet } from '../style.js'
 
 export const probe = {
   name: 'probe',
+  keys: [],
   when: (view, state) => !!state.probe,
   draw(c, { xy }, { probe }) {
     dot(c, ...xy(...probe), 4, sheet.probe)

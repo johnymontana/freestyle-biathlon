@@ -8,6 +8,7 @@
 // areas and change from the USGS table, not from the simplified shapes. The
 // margins are from 2015: the ice has shrunk since, and the text says so by
 // giving the year.
+import { mark } from '../keys.js'
 import { glaciers as style } from '../style.js'
 import { addRings, inBox, inRings, overlaps, prepared, toWorld, viewBox } from '../vectors.js'
 
@@ -24,11 +25,13 @@ const glaciersFor = (park, band) =>
 export const glaciers = {
   name: 'ice',
   when: (view, state) => !!state.park,
-  draw(c, view, { park }) {
+  keys: ['glacier', 'glacier-1966'],
+  draw(c, view, state) {
     const { band, k } = view
     const box = viewBox(view, 8)
-    const shown = glaciersFor(park, band).filter((g) => overlaps(g.box, box))
+    const shown = glaciersFor(state.park, band).filter((g) => overlaps(g.box, box))
     if (!shown.length) return
+    mark(state, 'glacier')
     c.save()
     toWorld(c, view)
     c.lineJoin = c.lineCap = 'round'
@@ -42,6 +45,7 @@ export const glaciers = {
     c.lineWidth = style.edgeWidth[band] / k
     c.stroke()
     if (style.marginBands.includes(band)) {
+      mark(state, 'glacier-1966')
       c.beginPath()
       for (const g of shown) addRings(c, g.rings1966)
       c.strokeStyle = style.margin

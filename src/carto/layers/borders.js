@@ -7,6 +7,7 @@ import { blockSlot, pathSlots, screenRuns } from '../line-names.js'
 import { borders as style } from '../style.js'
 import { bandIndex } from '../data.js'
 import { bounds, tolerance, trace, vectorsAt } from '../vectors.js'
+import { mark } from '../keys.js'
 
 const ORDER = ['forest', 'reservation', 'park', 'international']
 
@@ -32,10 +33,11 @@ export const borders = {
   name: 'borders',
   bands: style.bands,
   when: (view, state) => !!state.park,
-  draw(c, view, { park }) {
+  keys: ORDER.map((cls) => 'border-' + cls),
+  draw(c, view, state) {
     const { xy } = view
     const box = bounds(view)
-    const features = bordersFor(park, view)
+    const features = bordersFor(state.park, view)
     c.save()
     c.lineJoin = 'round'
     for (const cls of ORDER) {
@@ -46,6 +48,7 @@ export const borders = {
       for (const f of features)
         if (f.class === cls) for (const p of f.chunks) any = trace(c, xy, p, box) || any
       if (!any) continue
+      mark(state, 'border-' + cls)
       c.setLineDash([])
       if (s.band) {
         c.strokeStyle = s.band

@@ -110,7 +110,7 @@ test('a layer shows only in its bands and when its condition holds', () => {
     ['a', 'district', 'x'],
     ['c', 'district', 'x'],
   ])
-  assert.deepEqual(out, {})
+  assert.deepEqual(out, { keys: new Set() })
 })
 
 test('every surface has a preset of drawable layers', () => {

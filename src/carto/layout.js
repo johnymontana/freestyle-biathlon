@@ -2,7 +2,7 @@
 // numbered course pins first, then base-map names from the gazetteer, clear
 // of the race line, the pins, the pads and the aircraft. The pins, pads and
 // places layers all read the same result from state.layout.
-import { dropFor, RING_RADIUS } from '../flight-sites.js'
+import { dropFor, RING_RADIUS, sites as allSites } from '../flight-sites.js'
 import { isWide } from './bands.js'
 import { borderNames } from './layers/borders.js'
 import { divideNames } from './layers/divide.js'
@@ -53,6 +53,7 @@ export function layout(view, state, c) {
   const { air, courses = [], line: l } = state
   const candidates = [],
     sites = new Set(),
+    stops = [],
     obstacles = [],
     taken = []
   const pinned = showPins(view, state)
@@ -94,6 +95,17 @@ export function layout(view, state, c) {
         sites.add(p)
         obstacles.push(box(a, b, Math.max(RING_RADIUS * k, 6) + 6))
       }
+      // The flight chart also shows the bases, and below the park band the
+      // pickups (#286), where they stand clear of the drop pads.
+      const pad = Math.max(RING_RADIUS * k, 6)
+      if (state.pinMode === 'chart')
+        for (const p of allSites) {
+          if (p.role === 'drop' || (p.role === 'pickup' && view.band === 'park')) continue
+          const [a, b] = xy(p.x, p.z)
+          if (!view.inside(a, b) || pins.some((q) => Math.hypot(q.a - a, q.b - b) < pad * 2.6)) continue
+          stops.push(p)
+          obstacles.push(box(a, b, pad + 4))
+        }
     }
     for (const { line, a, b } of pins)
       candidates.push({
@@ -127,5 +139,6 @@ export function layout(view, state, c) {
     pins: placed.filter((p) => p.class === 'pin'),
     places: placed.filter((p) => p.class === 'place'),
     sites,
+    stops,
   })
 }

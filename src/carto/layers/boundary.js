@@ -2,11 +2,15 @@
 // outside the park, a soft green band just inside the line and a fine green line.
 import { isWide } from '../bands.js'
 import { outline as rings, stroke } from '../draw.js'
+import { mark } from '../keys.js'
 import { boundaryBand, human, sheet, weights } from '../style.js'
 
 export const mask = {
   name: 'boundary mask',
-  draw(c, { xy, w, h }, { boundary }) {
+  keys: ['outside'],
+  draw(c, { xy, w, h }, state) {
+    const { boundary } = state
+    mark(state, 'outside')
     c.beginPath()
     c.rect(0, 0, w, h)
     rings(c, xy, boundary)
@@ -19,7 +23,10 @@ export const outline = {
   name: 'boundary',
   // On the park-wide course map and every flight map.
   when: (view, state) => isWide(view) || !!state.air,
-  draw(c, { xy, band }, { boundary }) {
+  keys: ['boundary'],
+  draw(c, { xy, band }, state) {
+    const { boundary } = state
+    mark(state, 'boundary')
     c.beginPath()
     rings(c, xy, boundary)
     c.save()

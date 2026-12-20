@@ -7,7 +7,8 @@ import { lakeAt } from './carto/layers/water.js'
 import { gazetteerNames } from './carto/names.js'
 import { SEA_NAMES, drainage } from './carto/layers/divide.js'
 import { watershed } from './carto/data.js'
-import { legacy } from './carto/style.js'
+import { legendFor, legendSignature } from './carto/legend.js'
+import { key as keyStyle, legacy } from './carto/style.js'
 import { fit, makeView } from './carto/view.js'
 import { compass } from './compass.js'
 import { courseFromSearch } from './course-identity.js'
@@ -166,6 +167,35 @@ export class Atlas {
       this.paint()
     }
     $('closeMap').onclick = () => this.close()
+    // The map key (#286): a disclosure over the map, by the zoom tools.
+    this.keyOpen = false
+    this.keys = new Set()
+    for (const name of ['paper', 'ink', 'soft'])
+      $('atlas').style?.setProperty('--key-' + name, keyStyle[name])
+    $('keyToggle').onclick = () => this.toggleKey()
+    $('keyClose').onclick = () => {
+      this.toggleKey(false)
+      $('keyToggle').focus()
+    }
+    // Escape closes the key before the map; K opens and closes it.
+    $('atlas').onkeydown = (e) => {
+      if (e.code === 'Escape' && this.keyOpen) {
+        e.stopPropagation()
+        this.toggleKey(false)
+        $('keyToggle').focus()
+      } else if (
+        e.code === 'KeyK' &&
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !this.is3D &&
+        e.target?.tagName !== 'SELECT'
+      ) {
+        e.stopPropagation()
+        this.toggleKey()
+      }
+    }
     window.addEventListener('resize', () => {
       if (!$('atlas').hidden) this.explore()
     })
@@ -246,6 +276,59 @@ export class Atlas {
     $('lineList').append(orbit)
     this.choose(course, distance === null)
     $('closeMap').focus({ preventScroll: true })
+  }
+  toggleKey(open = !this.keyOpen) {
+    this.keyOpen = open
+    $('mapKey').hidden = !open
+    $('keyToggle').setAttribute('aria-expanded', open)
+    // Build it before painting so names keep clear of its final size.
+    if (open) this.renderKey()
+    if (!this.is3D) this.paint()
+  }
+  // The key lists what the last paint drew (legend.js), rebuilt only when that changes.
+  renderKey() {
+    const signature = legendSignature(this.keys, this.band)
+    if (signature === this.keySignature) return
+    this.keySignature = signature
+    const ratio = window.devicePixelRatio || 1
+    const { w, h } = keyStyle.swatch
+    const sections = legendFor(this.keys, this.band).map(({ title, entries }) => {
+      const section = document.createElement('section')
+      const heading = document.createElement('h4')
+      heading.textContent = title
+      const list = document.createElement('ul')
+      list.append(
+        ...entries.map((entry) => {
+          const row = document.createElement('li')
+          const swatch = document.createElement('canvas')
+          const [sw, sh] = entry.wide ? [w * 4, h + 8] : [w, h]
+          swatch.width = Math.ceil(sw * ratio)
+          swatch.height = Math.ceil(sh * ratio)
+          swatch.style && Object.assign(swatch.style, { width: sw + 'px', height: sh + 'px' })
+          swatch.setAttribute('aria-hidden', 'true')
+          const c = swatch.getContext('2d')
+          c.setTransform(ratio, 0, 0, ratio, 0, 0)
+          entry.draw(c, sw, sh, this.band)
+          const name = document.createElement('span')
+          name.textContent = entry.label
+          if (entry.wide) row.className = 'wide'
+          row.append(swatch, name)
+          return row
+        }),
+      )
+      section.append(heading, list)
+      return section
+    })
+    const note = document.createElement('p')
+    note.className = 'mapKeyNote'
+    note.textContent = 'The key lists what the map shows at this scale.'
+    $('mapKeyBody').replaceChildren(...sections, note)
+  }
+  // The open key's box in map pixels, for the label engine.
+  keyRect() {
+    const k = $('mapKey').getBoundingClientRect(),
+      t = $('topo').getBoundingClientRect()
+    return rect(k.left - t.left - 4, k.top - t.top - 4, k.right - t.left + 4, k.bottom - t.top + 4)
   }
   close() {
     this.air = null
@@ -400,16 +483,21 @@ export class Atlas {
     // off those and the legend.
     const exclude = {
       pin: this.air
-        ? [rect(undefined, undefined, undefined, 78), rect(w - 70, h - 206), rect(undefined, h - 82, 190)]
+        ? [rect(undefined, undefined, undefined, 78), rect(w - 70, h - 252), rect(undefined, h - 82, 190)]
         : [],
       place: [
         rect(undefined, h - 25),
         rect(undefined, undefined, 300, 62),
         // The readout, up to five lines with a glacier and the drainage line.
         rect(undefined, h - 132, 330),
-        rect(w - 74, h - 205),
+        rect(w - 74, h - 252),
         rect(w - 72, undefined, undefined, 72),
       ],
+    }
+    if (this.keyOpen) {
+      const box = this.keyRect()
+      exclude.pin.push(box)
+      exclude.place.push(box)
     }
     const out = compose(
       canvas.getContext('2d'),
@@ -438,6 +526,9 @@ export class Atlas {
       this.air ? presets.flightChart : presets.courseMap,
     )
     this.pins = out.pins ?? []
+    this.keys = out.keys
+    this.band = view.band
+    if (this.keyOpen) this.renderKey()
     const here = this.distance === null ? null : along(l, this.distance, this.lateral)
     const pt = this.probe ?? (here && $('explore').value === 'line' ? [here.x, here.z] : [this.x, this.z])
     const valid = pt[0] >= 0 && pt[0] <= W && pt[1] >= 0 && pt[1] <= H

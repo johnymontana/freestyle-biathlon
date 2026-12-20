@@ -6,6 +6,7 @@ import { Box2, Group, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } fro
 import { createServer } from 'vite'
 import { Atlas, flightGuide } from '../src/atlas.js'
 import { Autopilot } from '../src/autopilot.js'
+import { game } from '../src/carto/style.js'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
 import { dropFor } from '../src/flight-sites.js'
@@ -37,6 +38,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
     arcs = [],
     maps = [],
     miniLabels = [],
+    miniTicks = [],
     nodes = new Set()
   let layout, mapWidth
   function resize(width, height, scale = size) {
@@ -77,8 +79,20 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
         return { left: 8, right: 8 + mapWidth, top: 8, bottom: 8 + (mapWidth * 2) / 3 }
       },
       getContext() {
-        let centre
+        let centre,
+          segments = 0
         const ctx = {
+          // The minimap's course ticks (#286) are drawn paths: a casing, then acid, over two segments.
+          beginPath() {
+            segments = 0
+          },
+          lineTo() {
+            segments++
+          },
+          stroke() {
+            if (canvas.className !== 'flightOverlay' && segments === 2 && this.strokeStyle === game.acid)
+              miniTicks.push(this.lineWidth)
+          },
           canvas,
           createRadialGradient: () => ({ addColorStop() {} }),
           measureText: (text) => ({ width: text.length * 7 }),
@@ -145,7 +159,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
     assert.equal(nodes.size, 0)
   })
   function draw(options = {}) {
-    labels.length = arrows.length = panels.length = arcs.length = miniLabels.length = 0
+    labels.length = arrows.length = panels.length = arcs.length = miniLabels.length = miniTicks.length = 0
     return hud.draw(camera, views, contact, { target, ...options })
   }
   const read = () => labels.map((l) => l.text).join('\n')
@@ -161,6 +175,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
     flight,
     maps,
     miniLabels,
+    miniTicks,
     panels,
     arrows,
     arcs,
@@ -206,7 +221,7 @@ test('bearing and warnings survive a turn away, an obstructed marker and retarge
 })
 
 test('course checkmarks survive repeated mini-map refreshes and intervening frames', async (t) => {
-  const { draw, read, atlas, miniLabels } = await mount(t, {
+  const { draw, read, atlas, miniLabels, miniTicks } = await mount(t, {
     x: drop.x,
     z: drop.z + 900,
     y: y + 490,
@@ -224,8 +239,12 @@ test('course checkmarks survive repeated mini-map refreshes and intervening fram
     assert.doesNotMatch(read(), /02✓/)
     if (refreshes) {
       assert.ok(miniLabels.includes('01') && miniLabels.includes('02'))
-      assert.equal(miniLabels.filter((label) => label === '✓').length, 1)
-    } else assert.deepEqual(miniLabels, [])
+      assert.ok(!miniLabels.includes('✓'))
+      assert.equal(miniTicks.length, 1)
+    } else {
+      assert.deepEqual(miniLabels, [])
+      assert.deepEqual(miniTicks, [])
+    }
   }
 })
 
