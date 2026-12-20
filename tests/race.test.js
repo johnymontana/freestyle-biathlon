@@ -621,3 +621,69 @@ test('balance returns once a rider is back on a shortcut line, even after a prot
   assert.equal(race.down, null)
   assert.ok(race.balance > 0.2)
 })
+
+// Airborne off the first jump under `rules`, with nothing queued yet (#263). A short air makes
+// three moves overrun it.
+function airborne(rules, duration = 1.6) {
+  const r = new Race(courses[0], () => {}, randomFrom(3), { rules })
+  advance(r, 3.1)
+  const lip = r.items.find((item) => item.kind === 'jump')
+  r.d = lip.d - 0.15
+  r.speed = 24
+  advance(r, 0.02, new Set(['Space']))
+  r.protect = 0
+  r.air.duration = duration
+  return r
+}
+
+test('overrunning is true exactly when the landing ends in a wipeout, and never under rules 1 (#263)', () => {
+  // Moves that finish in time: no overrun, and a clean landing.
+  const clean = airborne('2')
+  clean.trick('spin')
+  clean.trick('daffy')
+  while (clean.air) {
+    assert.equal(clean.overrunning, false)
+    advance(clean, 1 / 120)
+  }
+  assert.equal(clean.down, null)
+  // Stack moves past the landing: overrunning from the press that overruns until the landing,
+  // which is a fall.
+  const late = airborne('2')
+  let pressed = false
+  for (const type of ['spin', 'flip', 'cork', 'rodeo']) {
+    late.trick(type)
+    pressed ||= late.overrunning
+  }
+  assert.ok(pressed, 'stacked moves run past the landing')
+  let seen = false
+  while (late.air) {
+    seen ||= late.overrunning
+    if (late.air) assert.equal(late.overrunning, true)
+    advance(late, 1 / 120)
+  }
+  assert.ok(seen)
+  assert.equal(late.down?.cause, 'landing')
+  assert.equal(late.overrunning, false, 'not on the snow')
+  // Rules 1 refuses a move that cannot finish, so nothing overruns.
+  const one = airborne('1')
+  for (const type of ['spin', 'flip', 'cork', 'rodeo']) one.trick(type)
+  assert.equal(one.overrunning, false)
+})
+
+test('the fork warning names the branch type under rules 2 and keeps its rules 1 words (#263)', () => {
+  const course = courses.find((c) => c.glades.some((g) => g.type))
+  const warn = (rules) => {
+    const r = new Race(course, () => {}, randomFrom(3), { rules })
+    advance(r, 3.1)
+    const glade = course.glades[0]
+    r.d = glade.enter - 40
+    advance(r, 1 / 120)
+    return r
+  }
+  const one = warn('1')
+  assert.equal(one.warningKind, 'fork')
+  assert.match(one.warning, /^(Forest fork →|← Forest fork) · \d+ m$/)
+  const two = warn('2')
+  assert.equal(two.warningKind, 'fork')
+  assert.match(two.warning, /Forest fork.* · (Shortcut|Air line|Scenic) · \d+ m$/)
+})

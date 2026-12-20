@@ -678,8 +678,10 @@ document.addEventListener('focusin', (e) => {
 })
 // Every rival event, heard from where it happened and kept beside the tape for replay (#178).
 function hearRival(rider, event) {
-  // The player's own events sound through fx, except a shove, which has no HUD cue (#147).
+  // The player's own events sound through fx, except a shove, which has no HUD cue (#147). A bump
+  // on the player sounds through fx too, from its jostle (#263), so it plays once.
   if (rider.id === PLAYER && event.kind !== 'shove') return
+  if (event.kind === 'bump' && event.other === PLAYER) return
   sound.other(race.course, event)
   if (race.phase !== 'done') tape?.sounds.push({ t: tape.duration, event })
 }
@@ -1782,7 +1784,7 @@ function styleHUD(r) {
   set('routeName', r.line ? r.line.name + ' · ' + r.gems + ' ◆' : r.course.name)
   set('leap', flight ? 'Land' : 'Jump')
   if (!flight) $('leap').classList.remove('ready', 'inFlight', 'early')
-  const fork = r.warning.includes('Forest fork')
+  const fork = r.warningKind === 'fork'
   $('notice').classList.toggle('forest', fork)
   const jumpKey = mobile() ? 'Jump' : keyHint('jump')
   set(
@@ -1850,8 +1852,18 @@ function styleHUD(r) {
             : 'Chain tricks',
   )
   $('combo').classList.toggle('ready', a.stomp || (!a.attempt && timing && !!last))
+  // Under rules 2 a move that cannot finish before landing ends in a wipeout (#263).
+  $('combo').classList.toggle('overrun', r.overrunning)
   $('leap').classList.toggle('ready', a.stomp || (!a.attempt && timing && !!last))
   for (const k in moves) $('key-' + k).classList.toggle('on', last?.type === k)
+}
+// The last jostle the player felt (#263), and a short shake of the skiing HUD for it.
+let jostled = null
+function flinch() {
+  const hud = $('ski')
+  hud.classList.remove('flinch')
+  void hud.offsetWidth
+  hud.classList.add('flinch')
 }
 function drawHUD(dt) {
   const r = race,
@@ -1997,6 +2009,12 @@ function stepRace(dt, input, steer) {
   for (let i = 0; i < n && race.phase !== 'done'; i++) {
     run.update(dt / n, input, steer)
     tape.record(race, dt / n, world)
+  }
+  // A bump (#145, rules 2): the player hears it and the HUD flinches, once per jostle (#263).
+  if (race.jostle && race.jostle !== jostled) {
+    jostled = race.jostle
+    sound.fx('bump', race)
+    flinch()
   }
   if (phases) {
     phases.lap('simulate')

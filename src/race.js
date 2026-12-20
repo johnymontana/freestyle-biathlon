@@ -23,6 +23,7 @@ import {
   speedEase,
   slipstream,
   towAccel,
+  branchNames,
 } from './speed.js'
 import { clamp } from './geo.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
@@ -176,6 +177,7 @@ export class Race {
       passes: 0,
       bpm: 94,
       warning: '',
+      warningKind: '',
       cooldown: 0,
       landing: 0,
       impact: null,
@@ -235,6 +237,8 @@ export class Race {
     // crystals are only reached, for the heat to award. Alone, a Race collects its own crystals.
     this.hold = null
     this.heldBack = false
+    // The id of the rider holding this one back this tick (#263), which the heat sets: for the HUD.
+    this.heldBy = null
     this.contested = false
     this.reached = []
     // Shoves (#147): the side of a shove this tick, for the heat to resolve (-1 left, +1 right, 0
@@ -243,6 +247,15 @@ export class Race {
     this.shoveWait = 0
     // The slipstream (#146): 0 to 1, set only by a heat. The HUD, audio and tape read it.
     this.tow = 0
+  }
+  // Whether the moves started and queued run past the landing (#263, rules 2): landing then ends
+  // in a wipeout. Presentation only: the HUD reads it, and nothing in the race does.
+  get overrunning() {
+    const a = this.air
+    if (!a || !this.ruleset.overrun) return false
+    const end =
+      Math.max(a.t, a.rot.at(-1)?.end ?? 0) + a.queue.reduce((n, type) => n + moves[type].duration, 0)
+    return a.rot.length > 0 && end > a.duration + 0.001
   }
   // The branch type of the fork the rider is on (#151), only when the rules have branch types.
   // Every branch rule reads it, so with branches off every fork rides as safe.
@@ -614,6 +627,7 @@ export class Race {
     const { hold } = this
     this.hold = null
     this.heldBack = false
+    this.heldBy = null
     this.reached = []
     if (this.jostle && (this.jostle.t += dt) > 1) this.jostle = null
     if (this.glance && (this.glance.t += dt) > 2.5) this.glance = null
@@ -736,14 +750,22 @@ export class Race {
     this.updateAir(dt, keys)
     if (!this.air) this.lift = 0
     this.warning = ''
+    // What the warning is about, so the HUD need not read its text (#263): 'fork', 'stop' (a
+    // range or the finish), 'goat' or 'animal'.
+    this.warningKind = ''
     if (glade.enter > this.d && glade.enter - this.d < 78) {
+      // Under rules 2 the warning names the branch type (#263); rules 1 keeps its words.
+      const kind = this.ruleset.branches && glade.type ? branchNames[glade.type] + ' · ' : ''
       this.warning =
         (glade.side === 1 ? 'Forest fork →' : '← Forest fork') +
         ' · ' +
+        kind +
         Math.ceil(glade.enter - this.d) +
         ' m'
+      this.warningKind = 'fork'
     }
     if (stop - this.d < 74) {
+      this.warningKind = 'stop'
       this.warning =
         (this.next === 2 ? 'Finish' : 'Range 0' + (this.next + 1)) + ' · ' + Math.ceil(stop - this.d) + ' m'
       if (this.runIn && !this.air) {
@@ -757,8 +779,10 @@ export class Race {
     for (const climb of this.climbs) {
       ascend(climb, this, dt)
       const dist = climb.d - this.d
-      if (!this.warning && !this.line && dist > 5 && dist < 62)
+      if (!this.warning && !this.line && dist > 5 && dist < 62) {
         this.warning = 'Mountain goat ' + (climb.side === 1 ? '→' : '←') + ' · ' + Math.ceil(dist) + ' m'
+        this.warningKind = 'goat'
+      }
     }
     this.ramp = null
     this.approach = null
@@ -788,6 +812,7 @@ export class Race {
           this.warning = yieldNow
             ? 'Yielding · ' + label
             : label + ' ' + (item.side === 1 ? '→' : '←') + ' · ' + Math.ceil(ahead) + ' m'
+          this.warningKind = 'animal'
         }
       }
     }

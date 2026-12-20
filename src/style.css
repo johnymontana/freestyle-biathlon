@@ -1489,6 +1489,31 @@ kbd + kbd {
   border-left: 4px solid var(--acid);
   clip-path: polygon(0 0, 100% 0, 95% 100%, 0 100%);
 }
+/* A move that runs past the landing under rules 2 (#263): the trick name flashes red. */
+#combo.overrun strong {
+  color: #ff5a4f;
+  animation: overrun 0.36s steps(2, jump-none) infinite;
+}
+@keyframes overrun {
+  50% {
+    opacity: 0.45;
+  }
+}
+/* A bump from another rider (#263): the skiing HUD flinches. */
+#ski.flinch {
+  animation: flinch 0.26s ease-out;
+}
+@keyframes flinch {
+  20% {
+    translate: -4px 1px;
+  }
+  45% {
+    translate: 3px -1px;
+  }
+  70% {
+    translate: -1px 0;
+  }
+}
 #combo strong {
   display: block;
   text-transform: uppercase;
