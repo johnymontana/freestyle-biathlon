@@ -16,6 +16,9 @@ import {
   menuKey,
   keyName,
   assist,
+  sightKeys,
+  spareKeys,
+  LEAVE_HOLD,
 } from './controls.js'
 import { TARGETS, sight } from './marksmanship.js'
 import { createTouch } from './touch.js'
@@ -54,7 +57,7 @@ import {
   Plus,
   Minus,
   LocateFixed,
-  Footprints,
+  Layers,
   X,
   Zap,
   MountainSnow,
@@ -87,7 +90,8 @@ import { dropFor, flightGuide } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
 import { flightGuidance, flightLesson } from './flight-guidance.js'
-import { Race, SUBSTEP, time, wipeout } from './race.js'
+import { Race, SUBSTEP, loopAt, rangeName, time, wipeout } from './race.js'
+import { STAGES } from './range-grades.js'
 import { Sound, tracks } from './audio.js'
 import { uiCue } from './audio/ui.js'
 import { knockNotice } from './hud/knock.js'
@@ -121,6 +125,7 @@ import {
   TimeChallenge,
   challengeHtml,
   formatFromSearch,
+  formatOf,
   challengePar,
   heatOptions,
   bestLabel,
@@ -167,7 +172,7 @@ const icons = {
   Plus,
   Minus,
   LocateFixed,
-  Footprints,
+  Layers,
   X,
   Zap,
   MountainSnow,
@@ -340,6 +345,7 @@ const settings = setup(
     if (key === 'voice') sound.voiceMode = value
     if (key === 'reduceMotion') document.documentElement.classList.toggle('reduceMotion', value)
     if (key === 'bindings') keyHints()
+    if (key === 'minimap' && atlas) atlas.miniMode = value
     // The flight pause menu opens these settings; Handling applies on resume.
     if (key === 'handling' && air?.flight) air.flight.handling = value
   },
@@ -368,6 +374,7 @@ const ready = Promise.all([
       relief(grid, park),
       graphics,
     )
+    atlas.miniMode = options.minimap
   })
   .catch((e) => {
     console.error(e)
@@ -656,8 +663,8 @@ $('how').onclick = () => {
       'Clear two ranges',
       (touch
         ? (options.aim === 'tap' ? 'Tap a target.' : 'Drag to aim and lift to shoot.') +
-          ' Hold Steady to settle your aim.'
-        : 'Aim and click, or use arrows and Space. Hold Shift to steady your aim.') +
+          ' Hold Breath to steady your aim.'
+        : 'Aim and click, or use arrows and Space. Hold Shift to hold your breath and steady your aim.') +
         ' Hit five targets in 16 seconds with eight shots, or five against rivals. Bullseyes earn 200 extra points.',
     ],
   ]
@@ -686,6 +693,8 @@ $('course').onclick = async () => {
   await ready
   atlas?.open()
 }
+// A named race call's caption shows in the event banner (#181).
+sound.onCaption = (text) => notify(text)
 // The last shove or knockdown notice (#147, rules 2): the wipeout it brings adds to it rather than
 // replacing it (src/hud/knock.js).
 let knock = null
@@ -709,6 +718,7 @@ document.addEventListener('focusin', (e) => {
 })
 // Every rival event, heard from where it happened and kept beside the tape for replay (#178).
 function hearRival(rider, event) {
+  sound.story(event)
   // The player's own events sound through fx, except a shove, which has no HUD cue (#147). A bump
   // on the player sounds through fx too, from its jostle (#263), so it plays once.
   if (rider.id === PLAYER && event.kind !== 'shove') return
@@ -1240,9 +1250,18 @@ async function startSki(course, signal) {
           difficulty: pace,
           lines: lines.value,
           heat: heatSetup,
+          // Zero the sight for me (#315), for the player's own sight.
+          range: { autoZero: options.autoZero },
         }),
       )
-    : soloRun(new Race(course, notify, Math.random, { rules: soloRules(rules) }))
+    : soloRun(
+        new Race(course, notify, Math.random, {
+          rules: soloRules(rules),
+          autoZero: options.autoZero,
+          // A Show Off or an Individual raced alone holds no miss (#317).
+          ...(formatOf(format).misses !== true && { penalties: false }),
+        }),
+      )
   eventRules = run.heat?.rules ?? run.race.rules
   // Touch shove buttons (#147) only where shoves are in the rules.
   document.querySelector('.grips .shoves').hidden = !run.heat?.ruleset.shoves
@@ -1259,12 +1278,14 @@ async function startSki(course, signal) {
       penalties: (heatSetup ?? heatRules).penalties ?? null,
     }
   race = run.race
-  if (run.heat) sound.hearRivals()
+  if (run.heat) sound.hearRivals(run.heat)
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
   loadRelate().then((engine) => (relate = engine))
   // Stories read places from the order riders reach each mark, so only formats ranked by finish
   // order with riders on the road together tell them: a Race and a Pursuit.
   stories = run.heat && (format === 'race' || format === 'pursuit') ? new Storyteller(run.heat) : null
+  // A lead change or pass already said by a named call (#181) is told once, by the call.
+  if (stories) stories.covered = (story) => sound.covers(story)
   if (relateHeats && stories)
     openHeatSession(run, signal).catch((error) => console.warn('No heat graph', error))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
@@ -1296,7 +1317,12 @@ async function startSki(course, signal) {
   document
     .querySelectorAll('#progress b')
     .forEach((b, i) => (b.style.left = (100 * race.course.ranges[i]) / race.course.length + '%'))
-  const record = recordKey({ course: race.course, format: eventFormat, rules: eventRules })
+  const record = recordKey({
+    course: race.course,
+    format: eventFormat,
+    rules: eventRules,
+    assisted: !!race.assisted,
+  })
   set('best', bestLabel(eventRules) + ' ' + personalBest(record).toLocaleString('en-US'))
   set('event', '')
   set('notice', '')
@@ -1455,6 +1481,8 @@ function pause() {
 // remain paused. A new run always starts with changing conditions.
 function chooseWeather(mode) {
   world.mode = mode
+  // The range wind follows the forecast's gusts (#314), for every rider of a heat alike.
+  for (const r of run?.heat ? run.heat.riders.map((x) => x.race) : [race]) if (r?.winds) r.weather = mode
   set('weatherName', forecasts[mode])
   Array.from($('forecasts').children).forEach((b, i) => b.setAttribute('aria-pressed', String(mode === i)))
 }
@@ -1621,7 +1649,12 @@ function results() {
   resetInput()
   sound.mix('results')
   // A test's piloted run (?e2e) reads the best but never sets one.
-  const record = recordKey({ course: race.course, format: eventFormat, rules: eventRules })
+  const record = recordKey({
+    course: race.course,
+    format: eventFormat,
+    rules: eventRules,
+    assisted: !!race.assisted,
+  })
   const prev = personalBest(record, e2e ? 0 : race.score)
   sound.speak(race.score > prev ? 'best' : 'finish')
   resultsPanel(prev)
@@ -1731,6 +1764,62 @@ function rangeInput() {
   if (ax || ay) aim.touch = false
   return { ax: clamp(ax, -1, 1), ay: clamp(ay, -1, 1) }
 }
+// The breath bar: under range 1 the five seconds of Steady left; under the graded range (#310)
+// the held breath's window draining, then its strain in red, and full while breathing freely.
+function breathBar(r) {
+  const bar = document.querySelector('.steady')
+  const s = r.shooting
+  let width = clamp(r.focus * 20, 0, 100)
+  if (s) {
+    const left = clamp(1 - s.heldFor / s.grade.breath, 0, 1)
+    width = s.strain > 0 ? 100 * s.strain : s.held ? 100 * left : s.lock ? 0 : 100
+  }
+  bar.classList.toggle('strain', !!s && s.strain > 0)
+  bar.firstChild.style.width = width + '%'
+}
+// The graded range's wind as plain text, on grades with wind (#314), until #319 redesigns the
+// HUD: its strength in metres a second and the way it blows.
+const WIND_SPEED = 6
+let lastClicks = null
+function rangeReadout(r) {
+  const s = r.shooting
+  if (!s || r.phase !== 'range' || !(s.grade.wind.mean || s.grade.wind.gust)) return ''
+  const w = s.wind
+  const wind =
+    'Wind ' + (Math.abs(w) * WIND_SPEED).toFixed(1) + ' m/s ' + (Math.abs(w) < 0.05 ? '·' : w > 0 ? '→' : '←')
+  // The sight (#315): zeroed by the game, or the player's clicks, right positive.
+  const clicks = r.clicks + (r.clickQueue ?? 0)
+  const sight =
+    r.zero === 'auto'
+      ? 'Sight zeroed'
+      : 'Sight ' + (clicks ? Math.abs(clicks) + (clicks > 0 ? ' R' : ' L') : '0') + ' · ' + clickHint()
+  return wind + ' · ' + sight
+}
+// How to click the sight on this device (#315).
+function clickHint() {
+  if (mobile()) return '◀ ▶'
+  const { clickLeft, clickRight } = options.bindings.keys
+  return keyName(clickLeft[0] ?? 'BracketLeft') + ' ' + keyName(clickRight[0] ?? 'BracketRight')
+}
+// Load and Leave (#316), by touch or mouse, only while the magazine is empty.
+$('loadSpare').onpointerdown = (e) => {
+  e.preventDefault()
+  if (!paused && race?.phase === 'range') race.load()
+}
+$('leaveRange').onpointerdown = (e) => {
+  e.preventDefault()
+  if (!paused && race?.phase === 'range') race.leave()
+}
+// The touch sight buttons (#315): a press clicks once and never moves the aim.
+for (const [id, dir] of [
+  ['clickLeft', -1],
+  ['clickRight', 1],
+])
+  $(id).onpointerdown = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!paused && race?.phase === 'range') race.click(dir)
+  }
 function point() {
   if (race.shooting) {
     // The sight from Race, projected through the bank.
@@ -1746,14 +1835,17 @@ function point() {
   return p
 }
 function fire() {
-  if (paused || race?.phase !== 'range' || race.cooldown > 0) return
+  if (paused || race?.phase !== 'range') return
   if (race.shooting) {
-    // Race decides the hit in target units; touch keeps its larger radius until #320.
+    // Race decides the hit in target units; touch keeps its larger radius until #320. A press
+    // while the bolt cycles, or the rifle is not ready, is a dry click and spends nothing (#312).
     const hits = race.hits
     const i = race.fire({ to: pointerAim(), scale: mobile() ? 1.3 : 1 })
-    if (i !== null && race.hits === hits) sound.fx('shot')
+    if (i === null) sound.fx('dry')
+    else if (race.hits === hits) sound.fx('shot')
     return
   }
+  if (race.cooldown > 0) return
   if (!world.discs) return
   const { x, y } = point()
   const i = world.discs.findIndex((d) => Math.hypot(d.x - x, d.y - y) < d.r * (mobile() ? 1.3 : 1))
@@ -1762,10 +1854,25 @@ function fire() {
   if (d) race.shoot(i, (x - d.x) / d.r, (d.y - y) / d.r)
   else race.shoot(-1)
 }
+// The graded range's own actions by key or button code (#315): sight clicks.
+// Loading a spare and leaving (#316) too.
+function rangeAction(code) {
+  if (race?.phase !== 'range' || !race.shooting) return false
+  if (spareKeys.load.includes(code)) race.load()
+  else if (spareKeys.leave.includes(code)) race.leave()
+  else return clickSight(code)
+  return true
+}
+function clickSight(code) {
+  const dir = sightKeys.left.includes(code) ? -1 : sightKeys.right.includes(code) ? 1 : 0
+  if (dir) race.click(dir)
+  return !!dir
+}
 function press(code, key = code) {
   if (paused || !race || loading) return
   if (latches(options, code) && race.phase !== 'range') keys.toggle(code)
   else keys.keyboard.add(key)
+  if (rangeAction(code)) return
   if (code === 'Space') {
     if (race.phase === 'range') fire()
     else race.jump()
@@ -2045,36 +2152,68 @@ function drawHUD(dt) {
       if (dx || dy) aim.touch = false
     }
     touch.scope(point(), world.renderer.domElement)
-    set('rangeNum', 'Range 0' + (r.next + Number(r.phase === 'range')) + ' · ' + Math.round(r.bpm) + ' bpm')
+    // On the penalty loop (#317) the view follows the rider, so the sight's cross is put away.
+    $('cross').style.visibility = r.shooting && loopAt(r, r.penalty) ? 'hidden' : ''
+    const next = r.next + Number(r.phase === 'range')
+    // The graded range names the stage (#313), from the range's index so a replay names it too.
+    const label = race.shooting ? rangeName({ next: next - 1, stage: STAGES[next - 1] }) : 'Range 0' + next
+    set('rangeNum', label + ' · ' + Math.round(r.bpm) + ' bpm')
     const held = holdLeft(r)
+    // Under the graded range the hold is the penalty loop (#317), with the laps still to skate.
+    const laps = r.shooting && held && Math.ceil(held / r.missPenalty - 1e-6)
     set(
       'rangeTime',
-      r.phase === 'range' ? r.clock.toFixed(1) + 's' : held ? 'Hold ' + held.toFixed(1) + 's' : '',
+      r.phase === 'range'
+        ? r.clock.toFixed(1) + 's'
+        : !held
+          ? ''
+          : laps
+            ? 'Penalty loop · ' + laps + (laps > 1 ? ' laps · ' : ' lap · ') + held.toFixed(1) + 's'
+            : 'Hold ' + held.toFixed(1) + 's',
     )
+    // The loop's longer line fits a phone's width.
+    $('rangeTime').classList.toggle('loop', !!laps && r.phase === 'leaving')
     set('hits', r.targets.filter(Boolean).length + ' / 5 targets')
     // Rounds left and spent, out of the rules' magazine: eight alone, five in a heat (ADR 0036),
     // or under the graded range five and the grade's spares (#309).
     set('rounds', '▮ '.repeat(r.ammo) + '· '.repeat((r.rounds ?? r.ruleset.ammo) - r.ammo))
-    document.querySelector('.steady b').style.width = clamp(r.focus * 20, 0, 100) + '%'
+    set('rangeWind', rangeReadout(r))
+    // The sight's clicks (#315): a tick for each, and the touch buttons only where the player
+    // clicks the sight.
+    if (r.clicks !== lastClicks && r.phase === 'range' && lastClicks !== null) sound.fx('tick')
+    lastClicks = r.phase === 'range' ? (r.clicks ?? null) : null
+    show('sightClicks', r.phase === 'range' && r.zero === 'manual')
+    breathBar(r)
     set(
       'fireHint',
       mobile()
         ? options.aim === 'tap'
           ? 'Tap to shoot'
           : 'Lift to fire'
-        : 'Click or Space to fire · Hold Shift to steady',
+        : 'Click or Space to fire · Hold Shift to hold your breath',
     )
+    // A spare to load or the range to leave (#316): the buttons and a hint, only then.
+    const choose = r.phase === 'range' && !!r.shooting && r.magazine === 0 && !r.targets.every(Boolean)
+    show('loadSpare', choose && r.chamber === 'empty')
+    show('leaveRange', choose)
+    if (choose && r.chamber === 'empty')
+      set('fireHint', mobile() ? 'Load a spare, or leave' : 'R to load a spare · Enter to leave')
+    else if (choose && r.chamber === 'loading') set('fireHint', 'Loading')
   } else {
     set('speed', String(Math.round((r.air?.forward ?? r.speed) * 3.6)))
     styleHUD(r)
-    if (frame % 6 === 0) {
-      atlas.follow(r.course, r.d, r.lateral, r.grade, hudField?.others())
-      if (mobile()) set('nextFeature', nextFeature(r))
+    // The track-up minimap turns, so it draws every other frame (under 1 degree a step at
+    // 60 fps); the whole-course map and the height strip every sixth (#290).
+    const readout = frame % 6 === 0
+    if (readout || (options.minimap === 'track' && frame % 2 === 0)) {
+      atlas.follow(r.course, r.d, r.lateral, r.grade, hudField?.others(), readout)
     }
+    if (readout && mobile()) set('nextFeature', nextFeature(r))
   }
   if (frame % 2 === 0) sound.mix(r.phase, r, world.conditions.gusts)
 }
 let padTurn = 0,
+  leaveHeld = 0,
   previous = new Set()
 function controller(dt) {
   padTurn = 0
@@ -2128,6 +2267,13 @@ function controller(dt) {
     aim.x = clamp(aim.x + state.x * innerWidth * dt * 0.64, 0, innerWidth)
     aim.y = clamp(aim.y + state.y * innerHeight * dt * 0.64, 0, innerHeight)
   }
+  if (range && race.shooting) {
+    for (const code of ['BracketLeft', 'BracketRight', ...spareKeys.load])
+      if (pressed(code)) rangeAction(code)
+    // Leave takes B held a moment (#316), so a stray press never ends the range.
+    leaveHeld = state.held.has('Enter') ? leaveHeld + dt : 0
+    if (leaveHeld >= LEAVE_HOLD && leaveHeld - dt < LEAVE_HOLD) race.leave()
+  } else leaveHeld = 0
   if (pressed('Space')) {
     // A trigger held for tuck across the range boundary must not spend a round.
     if (range && old.has('ArrowUp')) return
@@ -2186,8 +2332,9 @@ function stepRace(dt, input, steer) {
   if (phase === race.phase) return false
   if (phase !== 'count') resetInput()
   if (race.phase === 'range') {
-    // The last gate's popup must not cover the range countdown (#125).
-    set('event', '')
+    // The last gate's popup must not cover the range countdown (#125); the graded range names
+    // the stage there (#313).
+    set('event', race.shooting ? rangeName(race) : '')
     aim.touch = false
     centreAim()
   }
@@ -2217,6 +2364,12 @@ function tick(ts) {
       if (phases) world.renderer.info.reset()
       replay.draw(replayDelta, world, sound)
       const { state } = replay
+      atlas.followReplay(
+        $('replayMini'),
+        tape.course,
+        state,
+        hudField?.others().map((o) => o.colour),
+      )
       sound.replayField(
         world.camera,
         tape.course,

@@ -40,6 +40,23 @@ These images support the cartography review of December 2026. The review, the cr
   - [legend-flight-chart.jpg](legend-flight-chart.jpg): the flight chart with the helicopter base (H), drop pads (centre dot), pickup pads (tick), the destination's double ring and the flight entries in the key.
   - [legend-phone.jpg](legend-phone.jpg) and [legend-landscape.jpg](legend-landscape.jpg): Rising Wolf on a 390 px phone and an 800 by 390 landscape phone, the key opened by touch beside the two rows of tools.
 
+- `skimini-*.jpg` show the track-up ski minimap of #290, captured with `pnpm dev` in headless Chromium on 20 December 2026.
+  - [skimini-logan-desktop.jpg](skimini-logan-desktop.jpg): Logan Pass at 1280 by 800 approaching the first jump and forest fork, with the progress strip and the north pointer.
+  - [skimini-track-up-frames.jpg](skimini-track-up-frames.jpg): still frames at 166 px, Logan Pass at 12, 45 and 80 % and Rising Wolf at 10, 50 and 85 %, with seven rivals: bends, ranges, jumps, forks by kind, tree wells and the finish ahead.
+  - [skimini-compact-frames.jpg](skimini-compact-frames.jpg): the same frames on a 105 px phone map: the line, the next two features, the finish when in view and the skier.
+  - [skimini-rising-wolf-phone.jpg](skimini-rising-wolf-phone.jpg) and [skimini-logan-landscape.jpg](skimini-logan-landscape.jpg): a 390 by 800 phone in a seven-rival heat and an 800 by 390 landscape phone, with touch controls.
+  - [skimini-rising-wolf-replay.jpg](skimini-rising-wolf-replay.jpg): the minimap in instant replay, drawn from the tape at the playhead.
+
+- `coursemap-*.jpg` show the course map dialog of #287 to #289, captured with `pnpm dev` in headless Chromium on 20 December 2026.
+  - [coursemap-park.jpg](coursemap-park.jpg): the park as a locator map: five district badges with their course counts in place of thirteen pins, district names, and the Crown of the Continent inset with Waterton, Browning and Kalispell.
+  - [coursemap-park-phone.jpg](coursemap-park-phone.jpg): the same on a 390 px phone, with all five district names and the lake names.
+  - [coursemap-district-two-medicine.jpg](coursemap-district-two-medicine.jpg): Two Medicine at the district band, the bracket round its courses and the difficulty shapes (a blue square for 05, a double diamond for 13), the inset showing the view's extent.
+  - [coursemap-rising-wolf-slope.jpg](coursemap-rising-wolf-slope.jpg): Rising Wolf with the Slope layer: 30 to 45 degree classes, the cased race line with chevrons, distance marks, typed forks, ranges R1 and R2 and cliff ticks near the start.
+  - [coursemap-rising-wolf-profile.jpg](coursemap-rising-wolf-profile.jpg): the cross-section under the course list, scrubbed to 0.99 km, with the life zones, the treeline, slope-coloured line, forks, jumps and ranges, and the map readout naming the snow under the probe.
+  - [coursemap-logan-landscape.jpg](coursemap-logan-landscape.jpg): Logan Pass on an 800 by 390 landscape phone.
+
 [style.md](style.md) is the map style guide: palette, type classes, scale bands and layer order.
+
+[indigenous-names-draft.md](indigenous-names-draft.md) is an unreviewed draft list of Indigenous place names for issue #284. No name in it is approved or used by the game.
 
 The game does not load anything in this folder.

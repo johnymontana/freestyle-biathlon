@@ -983,6 +983,9 @@ h2 {
 #mini {
   display: block;
   width: clamp(125px, 13vw, 220px);
+  /* Track-up shows more course ahead in a taller frame (#290). */
+  aspect-ratio: 4 / 5;
+  height: auto;
 }
 .navmap small {
   padding: 8px 3px;
@@ -1022,6 +1025,11 @@ kbd + kbd {
   font-size: 40px;
   color: var(--acid);
 }
+@media (max-width: 600px) {
+  .rangeTitle strong.loop {
+    font-size: 6vw;
+  }
+}
 .ammo {
   bottom: 6.2%;
   padding: 15px 30px;
@@ -1035,12 +1043,47 @@ kbd + kbd {
   font-size: 22px;
   line-height: 1;
 }
+/* The graded range's wind and sight readout (#314, #315), until the HUD redesign (#319). */
+#rangeWind {
+  display: block;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+#rangeWind:empty {
+  display: none;
+}
+/* Load a spare and leave the range (#316), shown only when the magazine is empty. */
+.spareActions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.spareActions button {
+  margin-top: 8px;
+  padding: 6px 16px;
+  border: 1px solid #d1e6ff8c;
+  border-radius: 6px;
+  background: #031932c4;
+  color: white;
+  font: 700 14px var(--head);
+  text-transform: uppercase;
+}
+.spareActions button[hidden] {
+  display: none;
+}
+/* Touch sight clicks beside Breath (#315), only where the player clicks the sight. */
+.sightClicks {
+  display: none;
+}
 .steady {
   height: 3px;
   margin: 11px auto;
 }
 .steady b {
   background: #65d8ff;
+}
+.steady.strain b {
+  background: #ff6b5b;
 }
 #aimArea {
   cursor: none;
@@ -1353,6 +1396,24 @@ kbd + kbd {
     display: block;
     bottom: 6%;
     right: 5%;
+  }
+  .sightClicks:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    gap: 8px;
+    /* Stacked above Breath, clear of the range panel on a narrow phone. */
+    right: calc(5% + (clamp(52px, 13.6vw, 70px) - 44px) / 2);
+    bottom: calc(6% + clamp(52px, 13.6vw, 70px) + 12px);
+  }
+  .sightClicks button {
+    width: 44px;
+    height: 44px;
+    border: 1px solid #d1e6ff8c;
+    border-radius: 50%;
+    background: #031932c4;
+    color: white;
+    font: 700 15px var(--head);
   }
   .keys {
     display: none;
@@ -2827,5 +2888,81 @@ kbd + kbd {
     right: 54px;
     bottom: 4px;
     width: min(262px, calc(100% - 62px));
+  }
+}
+
+/* The course map's layers menu (#288), a lit sheet like the map key, by the tools. */
+#layerMenu {
+  position: absolute;
+  right: 66px;
+  bottom: 18px;
+  z-index: 2;
+  margin: 0;
+  min-width: 190px;
+  padding: 8px 14px 10px;
+  display: grid;
+  gap: 2px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--key-ink);
+  background: var(--key-paper);
+  box-shadow:
+    0 10px 28px #020c1b73,
+    0 0 0 1px #02132833;
+  font:
+    500 13px/1.2 Barlow,
+    sans-serif;
+}
+#layerMenu[hidden] {
+  display: none;
+}
+#layerMenu legend {
+  float: left;
+  padding: 4px 0 6px;
+  font:
+    600 11px/1 Barlow,
+    sans-serif;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+#layerMenu label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  cursor: pointer;
+}
+#layerMenu label:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+#layerMenu input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--key-ink);
+}
+#layerMenu small {
+  color: var(--key-soft);
+  font-size: 11px;
+}
+#layers[aria-expanded='true'] {
+  background: var(--key-paper);
+  color: var(--key-ink);
+  border-color: var(--key-paper);
+}
+/* The map keeps keyboard focus visible for its districts and pins (#287). */
+#topo:focus-visible {
+  outline: 2px solid var(--acid);
+  outline-offset: -2px;
+}
+@media (max-width: 700px), (max-aspect-ratio: 4/5) {
+  #layerMenu {
+    right: 50px;
+    bottom: 10px;
+  }
+  /* The cross-section (#289) needs room for its axes. */
+  #profile {
+    height: 72px;
   }
 }

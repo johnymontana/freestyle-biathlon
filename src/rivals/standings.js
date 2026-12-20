@@ -80,6 +80,8 @@ export function results(heat) {
     held: r.race.penalties,
     // Wipeouts (#264), under rules with falls only.
     falls: r.race.ruleset.falls ? r.race.falls : null,
+    // In the Individual misses add time instead of holding (#317).
+    ...(r.race.timed && { timed: true }),
     score: r.race.score,
     // On the clock for a mass or pursuit start, where the line decides; on net times for an
     // interval start, where riders race the clock.
@@ -107,7 +109,8 @@ export function standingsTable(rows, settled, time) {
   const body = rows
     .map((r) => {
       const run = r.finished
-        ? time(r.time) + (r.held ? ' <small>+' + r.held.toFixed(1) + ' s hold</small>' : '')
+        ? time(r.time) +
+          (r.held ? ' <small>+' + r.held.toFixed(1) + (r.timed ? ' s penalty' : ' s hold') + '</small>' : '')
         : settled
           ? 'DNF'
           : 'Racing'

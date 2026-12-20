@@ -1,4 +1,4 @@
-import { lateralOf } from '../race.js'
+import { exitHold, lateralOf, missPenalty, proneExit, rulesetOf } from '../race.js'
 import { clamp } from '../terrain.js'
 import {
   METRES,
@@ -131,9 +131,8 @@ export function markRange(ranges, r, t, wasAt) {
   if (due && Math.abs(due.clock - r.clock) <= 0.01 && Math.abs(due.cooldown - r.cooldown) <= 0.01) return
   ranges.push(t, r.clock, r.cooldown)
 }
-// The range clocks at time t in phase, or null where there is no mark.
-export function rangeClocks(ranges, t, phase) {
-  if (!atRange(phase)) return null
+// The index of the last mark at or before t, or -3.
+function markAt(ranges, t) {
   let lo = 0,
     hi = ranges.length / 3
   while (lo < hi) {
@@ -141,9 +140,22 @@ export function rangeClocks(ranges, t, phase) {
     if (ranges[mid * 3] <= t) lo = mid + 1
     else hi = mid
   }
-  const k = (lo - 1) * 3
+  return (lo - 1) * 3
+}
+// The range clocks at time t in phase, or null where there is no mark.
+export function rangeClocks(ranges, t, phase) {
+  if (!atRange(phase)) return null
+  const k = markAt(ranges, t)
   return k < 0 ? null : clocksAfter(ranges, k, t - ranges[k], phase)
 }
+// The clock at the last mark at or before t: leaving a range, the clock it was left on.
+export const markClock = (ranges, t) => ranges[markAt(ranges, t) + 1] ?? 0
+// Under the graded range, the penalty a rider leaving range next - 1 skates on the loop (#317),
+// from the clock it left on: what is left after the exit hold, in whole misses.
+export const heldFor = (from, next) =>
+  Math.max(0, Math.round((from - exitHold - (next === 1 ? proneExit : 0)) / missPenalty) * missPenalty)
+// Whether a tape's rules have the graded range.
+export const gradedTape = (tape) => rulesetOf(tape.rules).range === 2
 export const writeRanges = (ranges, encode) => encode(ranges)
 // Tapes written before rifles were placed have no marks.
 export const readRanges = (stored, decode) => (stored ? decode(stored) : rangeMarks())
@@ -418,6 +430,9 @@ export function sampleRival(tape, track, t) {
     id: track.id,
     far: a.far,
     lateral: lateralOf(state),
+    // The penalty loop (#317), under the graded range only, so older tapes sample as they did.
+    ...(state.phase === 'leaving' &&
+      gradedTape(tape) && { penalty: heldFor(markClock(track.ranges, t), state.next) }),
   }
 }
 

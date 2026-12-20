@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { mix, unpack } from '../src/terrain.js'
 import { makeCourse } from '../src/geo.js'
-import { Race } from '../src/race.js'
+import { Race, loopAt } from '../src/race.js'
 import { acts, motion } from '../src/motion.js'
 import { FAR, Playback, RIVAL_RATE, ReplayTape, frameTime } from '../src/replay.js'
 import { TAPE_FORMAT, readTape, writeTape } from '../src/replay/file.js'
@@ -937,7 +937,7 @@ test('a rules 3 range records and replays its shots, and the aim pose follows th
   let entered = null
   for (let k = 0; k < 120 * 90 && r.next < 1; k++) {
     const aim = aimNextTarget(r)
-    r.update(1 / 90, aim ? steady : new Set(), 0, aim)
+    r.update(1 / 90, aim?.breath ? steady : new Set(), 0, aim)
     tape.record(r, 1 / 90, env)
     if (r.phase === 'range' && entered === null) entered = tape.duration
   }
@@ -968,4 +968,65 @@ test('after the finish the tape keeps its heat offset while the field runs on (#
   assert.equal(tape.heatOffset, offset)
   assert.ok(heat.clock > moment + 19)
   assert.equal(tape.tapeTime(moment), at)
+})
+
+test('the penalty loop pose after seeking backwards matches live, alone and in a heat (#317)', () => {
+  for (const options of [{ rules: '1b' }, { rules: '3', heat: true }]) {
+    const r = new Race(course, () => {}, randomFrom(7), options)
+    const tape = new ReplayTape(r)
+    const steady = new Set(['ShiftLeft'])
+    const live = []
+    for (let k = 0; k < 150 * 90 && r.next < 1; k++) {
+      const aim = aimNextTarget(r)
+      // Two targets left standing: leave after the third hit.
+      const leave = r.phase === 'range' && r.hits === 3
+      r.update(1 / 90, aim?.breath ? steady : new Set(), 0, leave ? { leave: true } : aim)
+      tape.record(r, 1 / 90, env)
+      if (r.phase === 'leaving') live.push({ t: tape.duration, lap: loopAt(r, r.penalty) })
+    }
+    while (r.phase === 'leaving') {
+      r.update(1 / 90, new Set())
+      tape.record(r, 1 / 90, env)
+      if (r.phase === 'leaving') live.push({ t: tape.duration, lap: loopAt(r, r.penalty) })
+    }
+    const laps = live.filter((s) => s.lap?.laps)
+    assert.ok(laps.length > 2 * 1.5 * 90, options.rules + ': two laps on the loop')
+    for (const { t, lap } of [laps[5], laps[Math.floor(laps.length / 2)], laps.at(-3)]) {
+      tape.sample(t + 2)
+      tape.sample(t - 3)
+      const state = tape.sample(t)
+      const again = loopAt(state, state.penalty)
+      assert.equal(state.penalty, 3, options.rules)
+      for (const k of ['d', 'x', 'heading', 'laps']) near(again[k], lap[k])
+    }
+    // A run on the old range has no penalty on its frames.
+    assert.equal('penalty' in setup().tape.sample(0), false)
+  }
+})
+
+test('a rival on the penalty loop replays where it skated live (#317)', () => {
+  const c = makeCourse(grid, 'logan-pass')
+  const heat = startHeat(c, 7, { seed: 3, rules: '3', policy: rival, lines: lines('logan-pass') })
+  const tape = new ReplayTape(heat.player.race, heat)
+  const keys = new Set(['KeyW'])
+  const live = []
+  while (heat.player.race.next < 1 && heat.clock < 200) {
+    heat.update(1 / 90, keys, 0)
+    tape.record(heat.player.race, 1 / 90, env)
+    rivals(heat).forEach((rider, k) => {
+      const lap = loopAt(rider.race, rider.race.penalty)
+      if (lap?.laps) live.push({ t: tape.duration, k, lap })
+    })
+  }
+  assert.ok(live.length > 0, 'a rival skates the loop')
+  let checked = 0
+  for (const { t, k, lap } of live.filter((_, i) => i % 37 === 0)) {
+    tape.sample(t + 1)
+    const state = tape.sample(t).rivals[k]
+    if (state.far) continue
+    const again = loopAt(state, state.penalty)
+    for (const key of ['d', 'x', 'laps']) assert.ok(Math.abs(again[key] - lap[key]) < 0.05, `${key} at ${t}`)
+    checked++
+  }
+  assert.ok(checked > 0)
 })

@@ -24,13 +24,42 @@ import {
   slipstream,
   towAccel,
   branchNames,
+  createExertion,
+  effortOf,
+  exertion,
+  pulseOf,
+  stepExertion,
 } from './speed.js'
 import { clamp } from './geo.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
-import { HEAT_CLOCK, rangeSetup } from './range-grades.js'
-import { aimAt, createRange, impact, offsetFrom, rangeRandom, stepRange, targetAt } from './marksmanship.js'
+import { HEAT_CLOCK, HEAT_SPARES, rangeSetup } from './range-grades.js'
+import { conditions } from './conditions.js'
+import {
+  CLICKS,
+  CLICK_TIME,
+  RHYTHM,
+  RING,
+  aimAt,
+  createRange,
+  createWind,
+  inRhythm,
+  offsetFrom,
+  rangeRandom,
+  rangeWind,
+  recoil,
+  recoverPulse,
+  seedOf,
+  shotPoint,
+  sideAt,
+  startLoad,
+  stepRange,
+  targetAt,
+  windSeed,
+  windSide,
+  zeroFor,
+} from './marksmanship.js'
 export { species }
 export const time = (t) =>
   String(Math.floor(t / 60)).padStart(2, '0') + ':' + (t % 60).toFixed(2).padStart(5, '0')
@@ -133,11 +162,75 @@ export const shoveKeys = { left: 'Comma', right: 'Period' }
 export const missPenalty = 1.5
 // The exit hold every rider has, penalty or not.
 export const exitHold = 1.65
+// Under the graded range, the extra seconds getting up from prone (#313). A start value.
+export const proneExit = 0.4
+// The Individual format (#317): seconds added to the finish time for each target left standing,
+// with no hold. A start value.
+export const INDIVIDUAL_PENALTY = 6
+// The penalty loop (#317, ADR 0050): under the graded range the miss hold is skated round an oval
+// beside each range, behind the mats and outside the outermost lane (laneSpan in src/heat.js is
+// 9 m), on the side of the rider's lane, so it never meets a rider leaving its lane. back and out
+// place the oval's centre behind the mat and across; half is half a straight and radius the
+// bends', 12 m round. A held rider gets up, skates the oval once a miss in missPenalty seconds a
+// lap, and skates skate seconds to the oval and back to its lane, all inside its exit hold.
+export const LOOP = { back: 4, out: 10.5, half: 1.5, radius: 0.955, skate: 0.75 }
+const LAP = 4 * LOOP.half + 2 * Math.PI * LOOP.radius
+// A point s metres round the oval from the middle of its inner straight, heading back: [along,
+// across] from its centre, across outward.
+function oval(s) {
+  const { half: h, radius: r } = LOOP
+  const arc = Math.PI * r
+  const t = (((s + h) % LAP) + LAP) % LAP
+  if (t < 2 * h) return [h - t, -r]
+  if (t < 2 * h + arc) return [-h - r * Math.sin((t - 2 * h) / r), -r * Math.cos((t - 2 * h) / r)]
+  if (t < 4 * h + arc) return [t - 3 * h - arc, r]
+  return [h + r * Math.sin((t - 4 * h - arc) / r), r * Math.cos((t - 4 * h - arc) / r)]
+}
+// Where a rider leaving a graded range stands on the penalty loop, from its phase, clock, range,
+// lane (x at a range) and hold, the seconds of penalty this exit: { d, x, heading, laps } with
+// heading in radians from straight down the course toward +x, and laps still to skate, or null
+// when it is not on the loop. A pure function of the race state, so replay places it alike.
+export function loopAt(r, hold) {
+  if (r.phase !== 'leaving' || !(hold > 0)) return null
+  const { back, out, radius, skate } = LOOP
+  const left = r.clock - skate
+  // Getting up first, at the mat.
+  if (left > hold + skate) return null
+  const side = Math.sign(r.x) || 1
+  const laps = Math.max(1, Math.round(hold / missPenalty))
+  const lap = hold / laps
+  if (left >= 0 && left < hold) {
+    const s = ((hold - left) / lap) * LAP
+    const [a, c] = oval(s)
+    const [a2, c2] = oval(s + 0.05)
+    const d = r.d - back + a
+    return {
+      d,
+      x: side * (out + c),
+      heading: Math.atan2(side * (c2 - c), a2 - a),
+      laps: Math.ceil(left / lap),
+    }
+  }
+  // Skating out to the oval's inner straight, or back from it to the lane.
+  const outward = left >= hold
+  const f = clamp(outward ? (hold + skate - left) / skate : r.clock / skate, 0, 1)
+  const w = f * f * (3 - 2 * f)
+  const dx = side * (out - radius) - r.x
+  return {
+    d: r.d - back * w,
+    x: r.x + dx * w,
+    heading: outward ? Math.atan2(dx, -back) : Math.atan2(-dx, back),
+    laps: outward ? laps : 0,
+  }
+}
 // Metres before a range where Race steers the rider into its range lane and slows it.
 export const rangeRunIn = 28
 // The finest step the game takes, 90 a second: the live loop, the field's fast-forward and the
 // rival policy's steering all step at it.
 export const SUBSTEP = 1 / 90
+// The range notice under the graded range, naming the stage (#313): 'Range 01 · Prone'.
+export const rangeName = ({ next, stage }) =>
+  'Range 0' + (next + 1) + ' · ' + stage[0].toUpperCase() + stage.slice(1)
 // The range a rider is at or has just left, from its phase and next range: 0 or 1.
 export const rangeIndex = ({ phase, next }) => (phase === 'range' ? next : next - 1)
 // How far across a rider can go: the piste, or a fork line.
@@ -153,13 +246,31 @@ export class Race {
   // rules: the rules version. penalty: seconds held per missed target when the rules have
   // penalties, 0 for Show Off. penalties: hold misses whatever the rules say; a Quick Run heat
   // under ?rules=1 sets it (ADR 0036's win rule), a solo race does not. Under the graded range
-  // (ADR 0050) only: heat caps the range clock at HEAT_CLOCK in place of the grade's, and
-  // rangeSeed seeds the rider's hold and wind, drawn from random when absent.
+  // (ADR 0050) only: heat caps the range clock at HEAT_CLOCK in place of the grade's, rangeSeed
+  // seeds the rider's hold, drawn from random when absent, windSeed seeds the ranges' wind, the
+  // same for every rider in a heat (the course id's seed when absent), and weather is the
+  // forecast's index in src/conditions.js, whose gusts the range wind follows (#314), and
+  // autoZero zeroes the sight at every grade, as the setting Zero the sight for me asks (#315).
+  // rival: a rider no player drives, who loads a spare by hand as soon as one is needed until #323
+  // gives rivals their own range (#316). Under the graded range a run alone holds misses too
+  // (#317). timed: a miss adds penalty seconds to penalties, which the Individual format adds to
+  // the finish time, and holds nothing (#317).
   constructor(
     course,
     notify = () => {},
     random = Math.random,
-    { rules = '1', penalty = missPenalty, penalties = null, heat = false, rangeSeed = null } = {},
+    {
+      rules = '1',
+      penalty = missPenalty,
+      penalties = null,
+      heat = false,
+      rangeSeed = null,
+      windSeed = null,
+      weather = 0,
+      autoZero = false,
+      rival = false,
+      timed = false,
+    } = {},
   ) {
     this.ruleset = rulesetOf(rules)
     Object.assign(this, {
@@ -233,7 +344,8 @@ export class Race {
     this.shove = null
     this.after = 0
     this.mood = 1
-    this.missPenalty = (penalties ?? this.ruleset.penalties) ? penalty : 0
+    this.missPenalty = (penalties ?? (this.ruleset.penalties || this.ruleset.range === 2)) ? penalty : 0
+    if (timed) this.timed = true
     // The offset across the piste the rider shoots from (#149), set by the start grid.
     this.rangeLane = 0
     // Seconds of penalty at the current range exit and in the whole race.
@@ -245,6 +357,33 @@ export class Race {
     if (this.ruleset.range === 2) {
       this.rangeSeed = rangeSeed ?? Math.floor(random() * 4294967296)
       this.heatClock = heat
+      // Exertion (#311): the ten-second mean of effort from 0 to 1, its running bins, the seconds
+      // left of a stand-up's or a trick's extra effort, and per range whether the rider boosted
+      // inside its last 100 m, its arrival pulse and its hits, for the balance report.
+      this.exertion = 0
+      this.effort = createExertion()
+      this.exertBonus = 0
+      this.lastEffort = 0
+      this.boostedIn = false
+      this.rangeLog = []
+      // The wind (#314): its seed, the forecast, the seconds since this Race began, which every
+      // rider of a heat shares, and each range's wind once read.
+      this.windKey = windSeed ?? seedOf(String(course.id ?? ''))
+      this.weather = weather
+      this.windClock = 0
+      this.winds = []
+      // The sight (#315): its clicks, which carry from the first range to the second, clicks asked
+      // for and not yet made, the seconds the one being made has left, whether the setting zeroes
+      // it, and whether it did so at a grade the player would click for themselves.
+      this.clicks = 0
+      this.clickQueue = 0
+      this.clickBusy = 0
+      this.autoZero = autoZero
+      this.assisted = autoZero && rangeSetup(course, 0).zero === 'manual'
+      this.zeroedSaid = false
+      // The magazine (#316): spares fired at each range, and whether this rider loads by itself.
+      this.sparesUsed = [0, 0]
+      this.rival = rival
     }
     this.groomed = this.ruleset.racingLine && isGroomed(course)
     this.scrapes = this.groomed
@@ -427,6 +566,7 @@ export class Race {
     this.protect = w.protect
     this.speed = Math.max(this.speed, reset ? w.resetSpeed : w.standSpeed)
     this.balance = Math.max(this.balance, 0.5)
+    if (this.effort) this.exertBonus = exertion.bonusFor
   }
   // Balance and wipeouts for one tick (#148, #151). Returns whether the rider is down, when its
   // keys and steer are ignored.
@@ -578,6 +718,7 @@ export class Race {
     const n = a.rot.length
     if (n) {
       this.tricks += n
+      if (this.effort) this.exertBonus = exertion.bonusFor
       if (a.stomp) this.stomps++
       this.boost = Math.min(100, this.boost + 12 * n)
       const points = comboScore(
@@ -616,28 +757,119 @@ export class Race {
     // and its spares, and the clock, which a heat caps at HEAT_CLOCK in place of the grade's.
     if (this.ruleset.range === 2) {
       this.setup = rangeSetup(this.course, this.next)
-      this.ammo = this.rounds = 5 + this.setup.spares
+      // Range 0 is prone, range 1 standing (#313), for poses, the HUD, rivals and results.
+      this.stage = this.setup.stage
+      // The magazine holds five; the grade's spares come after, one at a time (#316). A heat has
+      // them too unless HEAT_SPARES gives it five rounds.
+      this.magazine = 5
+      this.spares = this.heatClock && !HEAT_SPARES ? 0 : this.setup.spares
+      this.ammo = this.rounds = this.magazine + this.spares
+      this.chamber = 'ready'
+      this.left = false
       this.clock = this.clockStart = this.heatClock ? HEAT_CLOCK : this.setup.clock
+      // The pulse on arrival follows the last ten seconds of skiing (#311).
+      this.bpm = pulseOf(this.exertion)
+      this.rangeLog.push({
+        range: this.next,
+        boosted: this.boostedIn,
+        bpm: Math.round(this.bpm),
+        hits: 0,
+        spares: 0,
+        left: false,
+      })
+      this.boostedIn = false
       // The aim, hold and impacts in target units (#308), seeded per rider and range.
       this.shooting = createRange({
         grade: this.setup,
         stage: this.setup.stage,
         random: rangeRandom(this.rangeSeed, this.next),
+        shots: rangeRandom(this.rangeSeed ^ 0x5bd1e995, this.next),
       })
+      this.shooting.wind = this.windOf(this.next)
+      // The sight (#315): zeroed for the range's mean wind at grades 1 to 5 or by the setting,
+      // else as the player left it.
+      this.zero = this.autoZero ? 'auto' : this.setup.zero
+      this.clickQueue = this.clickBusy = 0
+      if (this.zero === 'auto') {
+        const w = this.winds[this.next]
+        const mean = w ? this.setup.wind.mean * sideAt(w, this.windClock) : 0
+        this.clicks = zeroFor(mean)
+        this.zeroed = !!mean && !this.zeroedSaid
+        this.zeroedSaid ||= this.zeroed
+      } else this.zeroed = false
+      this.shooting.clicks = this.clicks
+      // When each shot of this range fired, on the range's clock, for the rhythm bonus (#312).
+      this.shotTimes = []
+      this.rhythm = false
     }
-    this.focus = 5
+    // Under range 1 Steady cuts the sway for five seconds a range; the graded range has a held
+    // breath in its place (#310).
+    this.focus = this.shooting ? null : 5
     this.cooldown = 0
     this.steady = false
-    this.say('range')
+    // The first range whose sight the game zeroes says so, once a run (#315).
+    if (this.shooting) this.say('range', rangeName(this) + (this.zeroed ? ' · Sight zeroed' : ''))
+    else this.say('range')
   }
+  // The crosswind at range i at a moment (#314), from -1 to 1: the same for every rider of a heat
+  // at the same windClock. 0 under range 1.
+  windOf(i, seconds = this.windClock) {
+    if (!this.winds) return 0
+    const { course } = this
+    this.winds[i] ??= createWind({
+      wind: rangeSetup(course, i).wind,
+      side: windSide(course, i),
+      seed: windSeed(this.windKey, i),
+    })
+    const d = course.ranges[i]
+    return rangeWind(
+      this.winds[i],
+      seconds,
+      conditions(course, d, seconds, course.at(d).y, this.weather).gusts,
+    )
+  }
+  // Whether a shot may be fired now: at a range, past the bolt's cooldown and, under the graded
+  // range, off the mat (#313).
+  get canFire() {
+    const ready = this.phase === 'range' && this.cooldown <= 0 && !(this.shooting?.mat > 0)
+    // Not while a sight click is being made (#315), nor until a spare is loaded (#316).
+    return this.shooting ? ready && this.clickBusy <= 0 && this.chamber === 'ready' : ready
+  }
+  // Asks for one sight click (#315), -1 to move the impacts left and 1 right, at a range whose
+  // sight the player zeroes, mat time included. Clicks queue, each taking CLICK_TIME seconds, up
+  // to CLICKS either way. Returns whether the click was taken.
+  click(dir) {
+    if (!this.shooting || this.phase !== 'range' || this.zero !== 'manual' || !dir) return false
+    const to = this.clicks + this.clickQueue + Math.sign(dir)
+    if (Math.abs(to) > CLICKS) return false
+    this.clickQueue += Math.sign(dir)
+    return true
+  }
+  // dx and dy: the shot's offset from target i's centre in its radius.
   shoot(i, dx = 0, dy = 0) {
-    if (this.phase !== 'range' || this.cooldown > 0) return
+    if (!this.canFire) return
     this.cooldown = 0.23
+    // Under the graded range the bolt takes the grade's time and the shot kicks the hold (#312).
+    if (this.shooting) {
+      this.cooldown = this.bolt = this.setup.bolt
+      recoil(this.shooting)
+      this.shotTimes.push(this.shooting.t)
+    }
     this.ammo--
     this.fired++
+    // The magazine first, then the spares (#316).
+    if (this.shooting) {
+      if (this.magazine > 0) this.magazine--
+      else {
+        this.spares--
+        this.sparesUsed[this.next]++
+        this.rangeLog.at(-1).spares++
+      }
+    }
     if (i >= 0 && i < this.targets.length && !this.targets[i]) {
-      this.impacts[i] = { dx, dy }
-      const bull = Math.hypot(dx, dy) < 0.19
+      // Under the graded range each shot keeps the wind it was fired in (#314).
+      this.impacts[i] = this.shooting ? { dx, dy, wind: this.shooting.wind } : { dx, dy }
+      const bull = Math.hypot(dx, dy) < (this.shooting ? RING : 0.19)
       this.lastHit = { i, bull }
       if (bull) this.bulls++
       this.targets[i] = true
@@ -645,39 +877,75 @@ export class Race {
       this.add(bull ? 600 : 400, 'hit', bull ? 'Bullseye' : 'Hit')
       this.boost = Math.min(100, this.boost + 6)
     } else this.say('miss', 'Miss')
+    // Five first shots that all hit at even gaps keep a rhythm (#312).
+    if (this.shooting && this.shotTimes.length === 5 && this.targets.every(Boolean))
+      this.rhythm = inRhythm(this.shotTimes)
     if (!this.ammo || this.targets.every(Boolean)) this.clearRange()
+    // With the magazine empty and targets standing, a spare loaded by hand must be loaded first
+    // (#316); one loaded automatically is ready after the bolt.
+    else if (this.shooting && !this.magazine && this.setup.load === 'hand') {
+      this.chamber = 'empty'
+      if (this.rival) this.load()
+    }
+  }
+  // Loads a spare by hand (#316) when the chamber is empty: it is ready LOAD.time seconds later,
+  // whatever the bolt. Returns whether loading started.
+  load() {
+    if (!this.shooting || this.phase !== 'range' || this.chamber !== 'empty') return false
+    this.chamber = 'loading'
+    this.cooldown = 0
+    startLoad(this.shooting)
+    return true
+  }
+  // Leaves the range at once with any targets standing (#316), taking their penalties and no
+  // loading time. Returns whether the rider left.
+  leave() {
+    if (!this.shooting || this.phase !== 'range') return false
+    this.left = this.rangeLog.at(-1).left = true
+    this.clearRange()
+    return true
   }
   // Fires under the graded range (#308, ADR 0050): the shot lands where src/marksmanship.js says
   // and goes through shoot like any other. to: a point to aim at first, in target units, as a
-  // pointer gives it; scale: the hit radius's share, 1.3 on touch until #320 moves it into the
-  // grade. Returns the target index hit, -1 for a miss, or null when no shot is allowed.
+  // pointer gives it; scale: the share of the stage's hit radius, 1.3 on touch until #320 moves
+  // it into the grade. Returns the target index hit, -1 for a miss, or null when no shot is
+  // allowed.
   fire({ to = null, scale = 1 } = {}) {
     const state = this.shooting
-    if (!state || this.phase !== 'range' || this.cooldown > 0) return null
+    if (!state || !this.canFire) return null
     if (to) aimAt(state, to)
-    const point = impact(state)
-    const i = targetAt(point, scale)
+    const point = shotPoint(state)
+    const radius = this.setup.radius
+    const i = targetAt(point, radius * scale)
+    // Where the shot landed in target units, hit or miss, and its wind (#314, #315).
+    this.lastShot = { x: point.x, y: point.y, i, wind: state.wind }
     if (i < 0) this.shoot(-1)
     else {
       const { dx, dy } = offsetFrom(point, i)
-      this.shoot(i, dx, dy)
+      this.shoot(i, dx / radius, dy / radius)
     }
     return i
   }
   clearRange() {
     this.phase = 'leaving'
     this.clock = exitHold
+    // Under the graded range getting up from prone takes longer (#313).
+    if (this.shooting) this.clock = this.exitHold = exitHold + (this.stage === 'prone' ? proneExit : 0)
     const n = this.targets.length
     const h = this.targets.filter(Boolean).length
     // Each target still standing holds the rider at the exit (ADR 0036); missPenalty is 0 without
     // penalties.
+    if (this.rangeLog) this.rangeLog.at(-1).hits = h
     this.penalty = (n - h) * this.missPenalty
     this.penalties += this.penalty
+    if (this.timed) this.penalty = 0
     this.clock += this.penalty
+    // The rhythm bonus comes with the clean sweep it needs, in one notice (#312).
+    const rhythm = h === n && !!this.rhythm
     this.add(
-      h === n ? 750 : 0,
+      h === n ? 750 + (rhythm ? RHYTHM.points : 0) : 0,
       h === n ? 'sweep' : 'exit',
-      h === n ? 'Clean sweep' : h + ' / ' + n + ' targets',
+      h === n ? 'Clean sweep' + (rhythm ? ' · In rhythm' : '') : h + ' / ' + n + ' targets',
     )
     this.next++
   }
@@ -693,6 +961,7 @@ export class Race {
     if (this.glance && (this.glance.t += dt) > 2.5) this.glance = null
     if (this.shove && (this.shove.t += dt) > 1) this.shove = null
     this.shoving = 0
+    if (this.winds) this.windClock += dt
     if (this.phase === 'done') {
       this.after += dt
       return
@@ -706,6 +975,9 @@ export class Race {
       }
       return
     }
+    // Exertion falls while the rider stands at a range and leaves it (#311).
+    if (this.effort && (this.phase === 'leaving' || this.phase === 'range'))
+      this.exertion = stepExertion(this.effort, dt, 0)
     if (this.phase === 'leaving') {
       this.clock -= dt
       if (this.clock <= 0) {
@@ -719,12 +991,33 @@ export class Race {
     if (this.phase === 'range') {
       this.clock -= dt
       this.cooldown = Math.max(0, this.cooldown - dt)
-      this.steady = this.focus > 0 && held(keys, 'ShiftLeft', 'ShiftRight')
-      if (this.steady) this.focus -= dt
-      this.bpm = Math.max(85, this.bpm - dt * 4)
       if (this.shooting) {
-        stepRange(this.shooting, dt, { ...aim, breath: this.steady, bpm: this.bpm })
+        // The graded range (#310): the pulse falls toward its rest, and Shift holds the breath;
+        // steady says whether a breath is held, for the audio.
+        this.bpm = recoverPulse(this.bpm, dt)
+        const breath = held(keys, 'ShiftLeft', 'ShiftRight')
+        this.shooting.wind = this.windOf(this.next)
+        // Sight clicks (#315): one at a time, each taking CLICK_TIME.
+        if (aim?.click) this.click(aim.click)
+        this.clickBusy = Math.max(0, this.clickBusy - dt)
+        if (this.clickBusy <= 0 && this.clickQueue) {
+          const dir = Math.sign(this.clickQueue)
+          this.clicks += dir
+          this.clickQueue -= dir
+          this.clickBusy = CLICK_TIME
+        }
+        this.shooting.clicks = this.clicks
+        // A spare (#316): Load starts it, and it is ready once loaded; Leave ends the range.
+        if (aim?.load) this.load()
+        if (aim?.leave && this.leave()) return
+        stepRange(this.shooting, dt, { ...aim, breath, bpm: this.bpm })
+        if (this.chamber === 'loading' && this.shooting.load <= 0) this.chamber = 'ready'
+        this.steady = this.shooting.held
         if (aim?.fire) this.fire()
+      } else {
+        this.steady = this.focus > 0 && held(keys, 'ShiftLeft', 'ShiftRight')
+        if (this.steady) this.focus -= dt
+        this.bpm = Math.max(85, this.bpm - dt * 4)
       }
       if (this.clock <= 0) this.clearRange()
       return
@@ -813,7 +1106,16 @@ export class Race {
     const { limit } = this
     this.x = clamp(this.x + this.v * dt, -limit, limit)
     if (Math.abs(this.x) > limit - 0.4 && !this.air) this.speed *= 1 - dt * 1.5
-    this.bpm += (92 + this.speed * 2.1 + Math.abs(this.v) * 1.8 - this.bpm) * dt * 0.8
+    if (this.effort) {
+      // Under the graded range the pulse follows exertion (#311).
+      // In the air the rider keeps the effort it took off with.
+      this.exertBonus = Math.max(0, this.exertBonus - dt)
+      if (!this.air)
+        this.lastEffort = effortOf({ boosting, tuck: this.tuck, speed: this.speed, bonus: this.exertBonus })
+      this.exertion = stepExertion(this.effort, dt, this.lastEffort)
+      this.bpm = pulseOf(this.exertion)
+      if (boosting && this.next < 2 && stop - this.d < 100) this.boostedIn = true
+    } else this.bpm += (92 + this.speed * 2.1 + Math.abs(this.v) * 1.8 - this.bpm) * dt * 0.8
     this.updateAir(dt, keys)
     if (!this.air) this.lift = 0
     this.warning = ''
@@ -831,10 +1133,16 @@ export class Race {
         ' m'
       this.warningKind = 'fork'
     }
-    if (stop - this.d < 74) {
+    // Under the graded range the run-in warning starts 150 m out and shows the pulse beside the
+    // distance (#311), unless a fork's warning is up.
+    const near = stop - this.d < 74
+    if (near || (this.effort && this.next < 2 && stop - this.d < 150 && !this.warning)) {
       this.warningKind = 'stop'
       this.warning =
         (this.next === 2 ? 'Finish' : 'Range 0' + (this.next + 1)) + ' · ' + Math.ceil(stop - this.d) + ' m'
+      if (this.effort && this.next < 2) this.warning += ' · ' + Math.round(this.bpm) + ' bpm'
+    }
+    if (near) {
       if (this.runIn && !this.air) {
         // Rules 2 steers into the rider's range lane, rules 1 to the centre unless a heat gave
         // the rider a lane.

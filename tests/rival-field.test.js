@@ -104,7 +104,7 @@ test('under rules 3 the player aims through the heat and rival policy v2 still c
   const player = heat.player.race
   for (let k = 0; k < 300 / dt && !heat.done; k++) {
     const aim = aimNextTarget(player)
-    heat.update(dt, new Set(aim ? ['ShiftLeft'] : []), 0, aim)
+    heat.update(dt, new Set(aim?.breath ? ['ShiftLeft'] : []), 0, aim)
     if (player.phase === 'done') finisher(heat).finish()
   }
   assert.equal(player.phase, 'done')

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { rangeLanes, shelterWidth } from './range-bank.js'
+import { LOOP } from './race.js'
 
 // The race venue (#168): start house and gates, range mats and target shelters, the finish arch,
 // timing board, podium, fencing, crowd cards and fork signs, placed from course data. Pieces come
@@ -25,7 +26,7 @@ export const PIECES = [
 export const SHADOW_WITHIN = 70
 // Metres from the course line to the fences, and to the crowd behind them.
 const FENCE = 11.5
-const CROWD = 13.5
+export const CROWD = 13.5
 const SIGNS = { shortcut: 'SignShortcut', air: 'SignAir', safe: 'SignSafe' }
 
 const vec = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
@@ -41,10 +42,17 @@ export function venuePieces(scene) {
   return pieces
 }
 
+// The sides of the course a field's penalty loops are on (#317): a loop on each side of the
+// course with a lane, the right for a rider alone in the centre.
+export const loopSides = (field) => (field > 1 ? [-1, 1] : [1])
+// Metres across from a penalty loop's centre to its fence, outside the oval.
+export const LOOP_FENCE = LOOP.radius + 0.6
+
 // Where a piece stands: d along the course, x across it, turn about the vertical in radians, an
 // optional vertical stretch and width, and the height of the ground there. lanes: the field races
-// rules with lanes, so each rider shoots at a bank of its own.
-export function placements(course, field = 1, lanes = false) {
+// rules with lanes, so each rider shoots at a bank of its own. loops: each range has its penalty
+// loops (#317), fenced on the outside.
+export function placements(course, field = 1, lanes = false, loops = false) {
   const sites = []
   const site = (name, d) => {
     const s = { name, d, items: [] }
@@ -79,6 +87,8 @@ export function placements(course, field = 1, lanes = false) {
     const drop = Math.max(0, course.at(d).y - course.at(d + 10).y)
     put(s, 'TargetShelter', d + 10, 0, 0, (4.08 + drop) / 4.08, lanes ? shelterWidth(field) : 1)
     s.items.at(-1).height = course.at(d).y - drop
+    if (loops)
+      for (const side of loopSides(field)) put(s, 'Fence', d - LOOP.back, side * (LOOP.out + LOOP_FENCE))
   })
 
   for (const wood of course.glades) {
@@ -100,9 +110,9 @@ export function placements(course, field = 1, lanes = false) {
 }
 
 // parent: the race group. course: the race's course. ground(d, point): the snow height at a point,
-// or null off the snow. pieces: from venuePieces. Returns { sites, update(camera), setField(n, lanes),
-// dispose() }.
-export function venue(parent, course, ground, pieces) {
+// or null off the snow. pieces: from venuePieces. loops: lay the penalty loops (#317). Returns
+// { sites, update(camera), setField(n, lanes), dispose() }.
+export function venue(parent, course, ground, pieces, loops = false) {
   const root = new T.Group()
   root.name = 'Venue'
   parent.add(root)
@@ -118,7 +128,7 @@ export function venue(parent, course, ground, pieces) {
         m.removeFromParent()
         m.dispose()
       }
-    built = placements(course, field, lanes).map((s) => {
+    built = placements(course, field, lanes, loops).map((s) => {
       const groups = new Map()
       for (const item of s.items) {
         if (!groups.has(item.piece)) groups.set(item.piece, [])

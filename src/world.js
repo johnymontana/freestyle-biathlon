@@ -20,10 +20,12 @@ import { ledge, nearCrag, poseClimber } from './outcrops.js'
 import { demonstration, showBehavior } from './wildlife-view.js'
 import { natureLoader } from './nature.js'
 import venueUrl from './assets/models/venue.glb?url'
-import { venue, venuePieces } from './venue.js'
+import { LOOP_FENCE, venue, venuePieces } from './venue.js'
 import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
-import { BANK_HEIGHT, targetX, toMetres, toTarget } from './marksmanship.js'
+import { BANK_HEIGHT, RING, targetX, toMetres, toTarget } from './marksmanship.js'
+import { rangeSetup } from './range-grades.js'
+import { LOOP, loopAt } from './race.js'
 import {
   BANK_WIDTH,
   LANE_BANK,
@@ -92,6 +94,57 @@ function instanced(parent, geo, mat, list, local, shadows) {
   parent.add(m)
 }
 const at = (y) => () => new T.Matrix4().makeTranslation(0, y, 0)
+// The graded range's wind flags (#314), in the bank's frame, 10 m ahead of the mat: where each pole
+// stands between the mat and the shelter, clear of the line to the targets, and how tall it is,
+// in metres above the mat.
+const FLAGS = [
+  { x: -2.6, z: 5, top: 2.9 },
+  { x: 2.9, z: 3.5, top: 3 },
+  { x: -3.6, z: 2, top: 3.1 },
+]
+function windFlags(bank, leg, poleMat, flagMat) {
+  instanced(
+    bank,
+    new T.CylinderGeometry(0.035, 0.045, 1, 6),
+    poleMat,
+    FLAGS.map(flagPole(leg)),
+    () => new T.Matrix4(),
+    false,
+  )
+  // A pennant 0.65 m long and 0.3 m wide, hanging from its pole's top.
+  const cloth = new T.PlaneGeometry(0.3, 0.65).translate(0.03, -0.325, 0)
+  const mesh = new T.InstancedMesh(
+    cloth,
+    new T.MeshBasicMaterial({ color: flagMat.color, side: T.DoubleSide }),
+    FLAGS.length,
+  )
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  mesh.frustumCulled = false
+  bank.add(mesh)
+  const flags = { mesh, matrix: new T.Matrix4() }
+  waveFlags(flags, 0, 0)
+  return flags
+}
+const flagPole = (leg) => (f) => {
+  const length = f.top + leg + 0.6
+  return { matrix: new T.Matrix4().makeScale(1, length, 1).setPosition(f.x, f.top - length / 2, f.z) }
+}
+// Swings each pennant out from its pole for a crosswind w from -1 to 1: limp below 0.1, 45° at
+// 0.4 and straight out from 0.8, fluttering more as the wind rises. seconds drive the flutter.
+function flagAngle(w) {
+  const a = Math.abs(w)
+  const deg = a < 0.1 ? 0 : a < 0.4 ? ((a - 0.1) / 0.3) * 45 : Math.min(90, 45 + ((a - 0.4) / 0.4) * 45)
+  return Math.sign(w) * T.MathUtils.degToRad(deg)
+}
+function waveFlags({ mesh, matrix }, w, seconds) {
+  const a = Math.abs(w)
+  FLAGS.forEach((f, i) => {
+    const flutter = (0.04 + 0.12 * a) * Math.sin(seconds * (5 + 6 * a) + i * 2.1)
+    matrix.makeRotationZ(flagAngle(w) + (a < 0.1 ? 0.3 * flutter : flutter)).setPosition(f.x, f.top, f.z)
+    mesh.setMatrixAt(i, matrix)
+  })
+  mesh.instanceMatrix.needsUpdate = true
+}
 // The course-edge markers, every one drawn by three instanced meshes: pole, flag and banner.
 function edgeMarkers(parent, markers, poleMat, flagMat, flag) {
   instanced(parent, new T.BoxGeometry(0.069, 1.45, 0.069), poleMat, markers, at(0.67), true)
@@ -206,6 +259,8 @@ function placeRival(g, r, orient) {
       : ground(r.d, lateral) + r.lift + 0.001 - (r.contact?.sink ?? 0)
   locate(g, p, r.x, height)
   if (!orient) return null
+  // Round the penalty loop (#317) the rider faces its heading, upright on the flat.
+  if (r.loop != null) return g.rotateY(-r.loop) && null
   const ranging = r.phase === 'range' || r.phase === 'leaving'
   if (r.air || ranging || r.ramp) {
     const pitch = r.ramp
@@ -229,6 +284,16 @@ function placeRival(g, r, orient) {
   g.quaternion.premultiply(new T.Quaternion().setFromUnitVectors(up, n))
   // The player balances against the slope only where its contact model runs.
   return r.contact ? slopeUp.applyQuaternion(g.quaternion.clone().invert()) : null
+}
+// Whether a race lays penalty loops (#317): the graded range, holding misses.
+const looping = (race) => race.ruleset.range === 2 && race.missPenalty > 0 && !race.timed
+// A rider on the penalty loop (#317) as a skier skating it: its state, read through, with the
+// loop's place and heading; nothing is copied from or written to the state. lap: loopAt's.
+function onLoop(r, lap) {
+  if (!lap) return null
+  const { d, x, heading: loop } = lap
+  const own = { phase: 'ski', d, x, lateral: x, line: null, speed: 8, stanceSpeed: 8, v: 0, loop }
+  return Object.create(r, Object.fromEntries(Object.entries(own).map(([k, value]) => [k, { value }])))
 }
 // Where a rider stands, written to out: for cameras that look at another rider.
 const stand = new T.Object3D()
@@ -756,15 +821,27 @@ function props(scene, race, contact, assets, wildlife) {
   // Under rules with lanes (#264), every rider shoots at a bank of its own in its own lane, scaled
   // by LANE_BANK to fit it. A range's plates, legs, target rings, hit discs and the player's shot
   // marks are one InstancedMesh each, for up to MAX_FIELD lanes, so it costs five draw calls for
-  // any field. The rings of a target share one geometry, coloured per vertex.
+  // any field. The rings of a target share one geometry, coloured per vertex. Under the graded
+  // range (#313) they are the single bank's rings in units of the stage's hit radius in metres,
+  // and each instance is scaled across by that radius, so a lane's bank keeps the same target math.
+  const graded = race.ruleset.range === 2
   const ringGeometry = mergeGeometries(
-    [
-      [0.774, 0.14, white],
-      [0.643, 0.15, 0x0a1425],
-      [0.435, 0.16, white],
-      [0.391, 0.17, 0x0a1425],
-      [0.128, 0.18, orange],
-    ].map(([radius, z, hex]) => {
+    (graded
+      ? [
+          [1.2, 0.14, white],
+          [1, 0.15, 0x0a1425],
+          [0.68, 0.16, white],
+          [0.61, 0.17, 0x0a1425],
+          [RING, 0.18, orange],
+        ]
+      : [
+          [0.774, 0.14, white],
+          [0.643, 0.15, 0x0a1425],
+          [0.435, 0.16, white],
+          [0.391, 0.17, 0x0a1425],
+          [0.128, 0.18, orange],
+        ]
+    ).map(([radius, z, hex]) => {
       const geometry = new T.CircleGeometry(radius, 48).translate(0, 0, z)
       const color = new T.Color(hex)
       const colors = new Float32Array(geometry.attributes.position.count * 3)
@@ -777,13 +854,17 @@ function props(scene, race, contact, assets, wildlife) {
   const ringMaterial = new T.MeshBasicMaterial({ vertexColors: true }),
     hitMaterial = new T.MeshBasicMaterial({ color: lime }),
     markMaterial = new T.MeshBasicMaterial({ color: navy })
-  const hitGeometry = new T.CircleGeometry(0.633, 48).translate(0, 0, 0.19),
+  const hitGeometry = new T.CircleGeometry(graded ? 0.985 : 0.633, 48).translate(0, 0, 0.19),
     markGeometry = new T.CircleGeometry(0.063, 24).translate(0, 0, 0.2)
   const bankMatrix = new T.Matrix4(),
     bankAt = vec(),
     level = new T.Quaternion(),
     bankScale = vec()
-  function laneBanks(p, leg) {
+  // radius: the range's hit radius in target units, 1 off the graded range.
+  function laneBanks(p, leg, radius) {
+    // How much wider a target's rings and hit disc, and a shot mark, are drawn, before LANE_BANK.
+    const wide = graded ? toMetres(radius) : 1,
+      mark = graded ? radius : 1
     const root = group(scene, p)
     root.translateZ(-10)
     root.visible = false
@@ -806,8 +887,12 @@ function props(scene, race, contact, assets, wildlife) {
       rings = instanced(ringGeometry, ringMaterial, 5 * MAX_FIELD),
       hits = instanced(hitGeometry, hitMaterial, 5 * MAX_FIELD),
       marks = instanced(markGeometry, markMaterial, 5)
-    const put = (m, i, x, y, scale) =>
-      m.setMatrixAt(i, bankMatrix.compose(bankAt.set(x, y, 0), level, bankScale.setScalar(scale)))
+    // flat widens a piece across the face without moving it off the plate.
+    const put = (m, i, x, y, scale, flat = 1) =>
+      m.setMatrixAt(
+        i,
+        bankMatrix.compose(bankAt.set(x, y, 0), level, bankScale.set(scale * flat, scale * flat, scale)),
+      )
     let laid = null,
       given = null,
       clipped = null
@@ -829,7 +914,7 @@ function props(scene, race, contact, assets, wildlife) {
             const edge = (BANK_WIDTH / 2) * LANE_BANK - 0.15
             put(legs, 2 * l, x - edge, (top + foot) / 2, 1)
             put(legs, 2 * l + 1, x + edge, (top + foot) / 2, 1)
-            for (let n = 0; n < 5; n++) put(rings, 5 * l + n, laneTargetX(x, n), BANK_HEIGHT, LANE_BANK)
+            for (let n = 0; n < 5; n++) put(rings, 5 * l + n, laneTargetX(x, n), BANK_HEIGHT, LANE_BANK, wide)
           })
           plates.count = lanes.length
           legs.count = 2 * lanes.length
@@ -839,19 +924,21 @@ function props(scene, race, contact, assets, wildlife) {
         lanes.forEach((x, l) => {
           const targets = shooters.get(x)
           for (let n = 0; n < 5; n++)
-            put(hits, 5 * l + n, laneTargetX(x, n), BANK_HEIGHT, targets?.[n] ? LANE_BANK : 0)
+            put(hits, 5 * l + n, laneTargetX(x, n), BANK_HEIGHT, targets?.[n] ? LANE_BANK : 0, wide)
         })
         hits.instanceMatrix.needsUpdate = true
         marks.count = 0
         player.impacts?.forEach((impact, n) => {
           if (!impact) return
-          const r = toMetres(LANE_BANK)
+          // Impacts are in the range's hit radius, as on the single bank.
+          const r = toMetres(radius) * LANE_BANK
           put(
             marks,
             marks.count++,
             laneTargetX(player.lane, n) + r * impact.dx,
             BANK_HEIGHT + r * impact.dy,
             LANE_BANK,
+            mark,
           )
         })
         marks.instanceMatrix.needsUpdate = true
@@ -873,22 +960,55 @@ function props(scene, race, contact, assets, wildlife) {
     bank.visible = false
     block(bank, frame, 0, BANK_HEIGHT, 0, BANK_WIDTH, 1.98, 0.25)
     const targets = []
+    // Under the graded range (#313) the black disc is the stage's hit radius in target units and
+    // the orange centre its centre-hit ring; impacts are in that radius. Range 1 keeps its bank.
+    const radius = race.ruleset.range === 2 ? rangeSetup(race.course, i).radius : 1
+    const m = toMetres(radius)
     for (let n = 0; n < 5; n++) {
       const x = targetX(n)
       block(bank, frame, x, -1.85 - leg * 0.5, 0, 0.17, 5.8 + leg, 0.15)
       const disc = (r, z, color) =>
         mesh(bank, new T.CircleGeometry(r, 48), new T.MeshBasicMaterial({ color }), x, BANK_HEIGHT, z)
-      disc(0.774, 0.14, white)
-      disc(0.643, 0.15, 0x0a1425)
-      disc(0.435, 0.16, white)
-      disc(0.391, 0.17, 0x0a1425)
-      disc(0.128, 0.18, orange)
-      const hit = disc(0.633, 0.19, lime),
-        mark = disc(0.063, 0.2, navy)
+      if (race.ruleset.range !== 2) {
+        disc(0.774, 0.14, white)
+        disc(0.643, 0.15, 0x0a1425)
+        disc(0.435, 0.16, white)
+        disc(0.391, 0.17, 0x0a1425)
+        disc(0.128, 0.18, orange)
+        const hit = disc(0.633, 0.19, lime),
+          mark = disc(0.063, 0.2, navy)
+        targets.push({ hit, mark })
+        continue
+      }
+      disc(m * 1.2, 0.14, white)
+      disc(m, 0.15, 0x0a1425)
+      disc(m * 0.68, 0.16, white)
+      disc(m * 0.61, 0.17, 0x0a1425)
+      disc(m * RING, 0.18, orange)
+      const hit = disc(m * 0.985, 0.19, lime),
+        mark = disc(0.063 * radius, 0.2, navy)
       targets.push({ hit, mark })
     }
-    return { bank, targets, lanes: laneBanks(p, leg) }
+    // Wind flags under the graded range (#314): three poles beside and behind the bank, and a
+    // pennant on each that hangs limp in a calm and streams out in a full wind.
+    const flags = race.ruleset.range === 2 ? windFlags(bank, leg, frame, tangerine) : null
+    return { bank, targets, radius, flags, lanes: laneBanks(p, leg, radius) }
   })
+  // A PENALTY board on each penalty loop's fence (#317), facing the course.
+  const penalty = looping(race) && flagMap('PENALTY', '#ff5317', '#fff')
+  const boards = !penalty
+    ? []
+    : race.course.ranges.flatMap((d) =>
+        [-1, 1].map((side) => {
+          const at = d - LOOP.back
+          const g = group(scene, race.course.at(at), side * (LOOP.out + LOOP_FENCE - 0.05))
+          g.position.y = contact(at, g.position)?.point.y ?? g.position.y
+          plane(g, penalty, 0, 1.45, 0, 3.4, 0.57).rotation.y = (-side * Math.PI) / 2
+          g.userData.side = side
+          g.visible = side > 0
+          return g
+        }),
+      )
   const goal = group(scene, race.course.at(race.course.length))
   // The banner hangs inside the venue's finish arch (#168).
   plane(goal, flagMap('FINISH', '#dbff19', '#0a1833'), 0, 5.2, 0, 11, 2)
@@ -915,7 +1035,7 @@ function props(scene, race, contact, assets, wildlife) {
     cliffs[0].anchor.add(climber.root)
     climber.root.visible = false
   }
-  return { birds, animals, stops, gems, ramps, gates, climber, cliffs }
+  return { birds, animals, stops, gems, ramps, gates, climber, cliffs, boards }
 }
 
 export class World {
@@ -1078,6 +1198,7 @@ export class World {
       race.course,
       (d, at) => this.contact(d, at)?.point.y,
       venuePieces(kit.scene),
+      looping(race),
     )
     this.stands = scene.children.filter((m) => m.userData.stand)
     this.rocks = scene.children.filter((m) => m.userData.station != null)
@@ -1116,6 +1237,8 @@ export class World {
     this.places = places
     this.venue?.setField(riders.length + 1, !!this.race?.ruleset?.lanes)
     this.field = riders.length + 1
+    // The left loop's board only where a rider's lane is on the left (#317).
+    for (const b of this.props?.boards ?? []) b.visible = b.userData.side > 0 || riders.length > 0
     this.rivals?.dispose()
     this.rivals = riders.length
       ? rivalViews(this.raceObjects, this.rig.sky, this.rig.scene, riders, placeRival)
@@ -1384,17 +1507,22 @@ export class World {
     this.reviewing = !!replay
     if (reset) this.smoothedNormal = null
     if (camera.view?.enabled) camera.clearViewOffset()
-    const ranging = ['range', 'leaving'].includes(r.phase),
-      p = track(r.course, r.d, r.line)
+    // On the penalty loop (#317) the rider is drawn skating it and the range sight gives way.
+    const graded = this.race.ruleset.range === 2
+    const lap = graded ? loopAt(r, r.penalty) : null
+    const rider = lap ? onLoop(r, lap) : r
+    const ranging = ['range', 'leaving'].includes(r.phase) && !lap,
+      p = track(r.course, rider.d, r.line)
     const ski = player.root
-    locate(ski, p, r.x, r.lift + 0.025)
+    locate(ski, p, rider.x, r.lift + 0.025)
+    if (lap) ski.rotateY(-lap.heading)
     const air = r.air,
       progress = air ? air.t / air.duration : 0,
       hang = Math.sin(progress * Math.PI)
     let slopeUp = null
     if (air || ranging) this.smoothedNormal = null
     if (!air && !ranging) {
-      const hit = this.contact(r.d, ski.position, props.ramps.get(r.ramp))
+      const hit = this.contact(rider.d, ski.position, props.ramps.get(r.ramp))
       if (hit) {
         const n = (hit.normal ?? hit.face.normal).clone().normalize()
         if (r.contact) {
@@ -1416,7 +1544,7 @@ export class World {
     }
     ski.visible = !ranging
     phases?.lap('placement')
-    const pose = player.pose(r, poseClock(r), slopeUp)
+    const pose = player.pose(rider, poseClock(r), slopeUp)
     phases?.lap('pose')
     const target = sun.target.position
     target.copy(offset(p, r.x)).addScaledVector(vec(p.dx, 0, p.dz), 9)
@@ -1491,7 +1619,7 @@ export class World {
     const laned = !!this.race.ruleset?.lanes,
       lanes = laned && this.rangeLanes(),
       playerLane = laned ? laneOf(lanes, r.x) : 0
-    props.stops.forEach(({ bank, targets, lanes: banks }, i) => {
+    props.stops.forEach(({ bank, targets, radius, flags, lanes: banks }, i) => {
       const shown = ranging && i === (r.phase === 'range' ? r.next : r.next - 1)
       banks.root.visible = shown && laned
       if (banks.root.visible) {
@@ -1502,12 +1630,18 @@ export class World {
         banks.show(lanes, shooters, { lane: playerLane, impacts: r.impacts })
       }
       bank.visible = shown && !laned
+      // The flags follow the range's wind (#314), as the live race reads it.
+      if (bank.visible && flags) waveFlags(flags, this.race.windOf?.(i) ?? 0, this.seconds)
       if (bank.visible)
         targets.forEach(({ hit, mark }, n) => {
           const impact = r.impacts[n]
           mark.visible = hit.visible = !!impact
           if (impact)
-            mark.position.set(targetX(n) + toMetres(impact.dx), BANK_HEIGHT + toMetres(impact.dy), 0.2)
+            mark.position.set(
+              targetX(n) + toMetres(impact.dx * radius),
+              BANK_HEIGHT + toMetres(impact.dy * radius),
+              0.2,
+            )
         })
     })
     const aspect = camera.aspect
@@ -1517,6 +1651,14 @@ export class World {
       camera.fov = T.MathUtils.radToDeg(2 * Math.atan(Math.max(0.27, 0.61 / aspect) * zoom))
       camera.position.copy(offset(p, playerLane, 1.71))
       camera.lookAt(camera.position.clone().add(vec(p.dx, 0, p.dz)))
+    } else if (lap && !replay) {
+      // The loop from behind it on the course side, the mats and the lanes beyond, panning with
+      // the rider round it.
+      const side = Math.sign(r.x) || 1
+      camera.fov = aspect < 0.95 ? 65 : 50
+      camera.position.copy(offset(r.course.at(r.d - LOOP.back - 7), side * (LOOP.out - 4.5), 2.8))
+      camera.position.y = Math.max(camera.position.y, ski.position.y + 1.8)
+      camera.lookAt(ski.position.clone().add(vec(0, 0.9, 0)))
     } else if (!replay) {
       const speed = clamp((r.speed - 12) / 27, 0, 1)
       const wide = aspect < 0.95
@@ -1555,13 +1697,14 @@ export class World {
       camera.rotateZ(-pose.carve * 0.046 + hang * 0.026)
     }
     // Race cameras (#187) move the chase camera; replay keeps its own.
-    if (!replay && !ranging) this.raceCamera?.apply(camera, r, p, ski.position, standAt)
+    if (!replay && !ranging && !lap) this.raceCamera?.apply(camera, r, p, ski.position, standAt)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     this.venue?.update(camera)
     // In playback rivals come from the tape (#56), never from the live heat.
     if (this.rivals) {
-      const states = replay ? (replay.state.rivals ?? []) : this.rivals.live
+      const live = replay ? (replay.state.rivals ?? []) : this.rivals.live
+      const states = graded ? live.map((s) => (s && onLoop(s, loopAt(s, s.penalty))) || s) : live
       this.rivals.update(r, camera, this.quality.rivalLimits, states, reset, {
         places: riderPlaces(this.rivals.views, r, states, replay ? null : this.places?.(t)),
         ranging,
@@ -1572,7 +1715,7 @@ export class World {
       {
         key: 'player',
         player: true,
-        race: r,
+        race: rider,
         pose,
         root: player.root,
         sides: player.sides,
@@ -1600,7 +1743,7 @@ export class World {
         const project = (x) => root.localToWorld(vec(x, BANK_HEIGHT, 0.17 * scale)).project(camera)
         const x = laned ? laneTargetX(playerLane, i) : targetX(i)
         const a = project(x),
-          b = project(x + toMetres(1) * scale)
+          b = project(x + toMetres(stop.radius) * scale)
         return {
           x: ((a.x + 1) * innerWidth) / 2,
           y: ((1 - a.y) * innerHeight) / 2,
