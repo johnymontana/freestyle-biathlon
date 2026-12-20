@@ -655,7 +655,9 @@ function notify(msg, fx, kind) {
   else if (kind === 'fall' && knock?.clock === clock) msg = knock.msg + ' · ' + msg
   set('event', msg)
   noticeUntil = clock + (kind === 'fall' ? 1.6 : 1.1)
-  $('event').classList.toggle('bad', fx === 'miss' || kind === 'fall' || kind === 'knockdown')
+  // Red for the player's own misfortunes, not for a knockdown the player landed.
+  const own = !!run?.heat?.player && msg.startsWith(run.heat.player.name + ' ')
+  $('event').classList.toggle('bad', fx === 'miss' || kind === 'fall' || (kind === 'knockdown' && !own))
 }
 let air
 const tour = new Tour()
@@ -1799,8 +1801,9 @@ function drawHUD(dt) {
   set('count', r.phase === 'count' ? String(Math.ceil(r.count)) : '')
   if (noticeUntil < clock) set('event', '')
   // Down after a wipeout (#148, rules 2): once a reset is allowed, say how to get up early.
-  if (r.down && r.down.t >= wipeout.reset && noticeUntil < clock + 0.1) {
-    set('event', mobile() ? 'Down · tap Jump to get up' : 'Down · press Space to get up')
+  // It takes over from the fall's own notice: a plain fall's recovery outlasts the notice only just.
+  if (r.down && r.down.t >= wipeout.reset) {
+    set('event', 'Down · ' + (mobile() ? 'tap Jump' : 'press ' + keyHint('jump')) + ' to get up')
     noticeUntil = clock + 0.1
     $('event').classList.add('bad')
   }

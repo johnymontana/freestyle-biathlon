@@ -100,13 +100,19 @@ export function createTouch(keys, options, aim, actions) {
   }
   hold($('boost'), 'boost')
   hold($('hold'), 'steady')
-  // Shoves (#147, rules 2): held like their keys, on the codes race.js's shoveKeys read.
+  // Shoves (#147, rules 2): held like their keys, on the codes race.js's shoveKeys read. clear()
+  // lets go of both.
+  const shoves = []
   for (const [id, code] of [
     ['shoveLeft', shoveKeys.left],
     ['shoveRight', shoveKeys.right],
   ]) {
     const button = $(id)
     let finger = null
+    shoves.push(() => {
+      finger = null
+      button.classList.remove('held')
+    })
     button.onpointerdown = (e) => {
       e.preventDefault()
       if (finger != null || !actions.live()) return
@@ -265,6 +271,7 @@ export function createTouch(keys, options, aim, actions) {
       leap = boost = steady = null
       keys.fingers.clear()
       for (const id of ['boost', 'hold']) $(id).classList.remove('held')
+      for (const release of shoves) release()
       cancelShot()
     },
   }
