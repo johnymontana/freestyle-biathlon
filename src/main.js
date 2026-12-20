@@ -3,7 +3,7 @@ import { ReplayView } from './replay-ui.js'
 import { bindings, moves, stompWindow } from './freestyle.js'
 import './style.css'
 import { nextTitleArt } from './title-art.js'
-import { Graphics } from './graphics.js'
+import { Graphics, profiles } from './graphics.js'
 import { createMonitor, Phases, rendererCounts } from './performance.js'
 import {
   Controls,
@@ -92,7 +92,7 @@ import { clamp, makeCourse, lines } from './geo.js'
 import { loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { loadLines } from './relate/lines.js'
-import { heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
+import { heatRules, heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
 import { fromSetting } from './rivals/director.js'
 import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
@@ -107,6 +107,14 @@ import {
 } from './formats.js'
 import { circuitBoard, lineupCard, outcomeText } from './circuit-view.js'
 import { SessionLog, playtestCode } from './telemetry.js'
+import {
+  browserFamily,
+  buildId,
+  captureEnabled,
+  captureFileName,
+  captureHeat,
+  captureText,
+} from './heat-capture.js'
 
 const icons = {
   Settings2,
@@ -218,13 +226,37 @@ function openPlaytest(back) {
     back,
   )
 }
-function exportPlaytest() {
-  const url = URL.createObjectURL(new Blob([sessionLog.text()], { type: 'application/json' }))
+const exportPlaytest = () => saveFile(sessionLog.fileName(), sessionLog.text())
+function saveFile(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = sessionLog.fileName()
+  a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+// Heat capture (#68): only with ?capture=1, in a heat. The file is built from the heat when the
+// player saves it, never in the frame loop. The build id is asked of the service worker up front,
+// so the save stays inside the click.
+const capturing = captureEnabled(location.search)
+let captureBuild = import.meta.env.DEV ? 'dev' : location.protocol === 'file:' ? 'offline' : 'web'
+const readWorker = () => fetch('sw.js', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : null))
+if (capturing)
+  buildId(captureBuild, { read: captureBuild === 'web' ? readWorker : null }).then(
+    (id) => (captureBuild = id),
+  )
+const captureAction = () => (capturing && run?.heat ? [['Save heat log', saveHeatLog]] : [])
+function saveHeatLog() {
+  const capture = captureHeat(run.heat, {
+    build: captureBuild,
+    profile: profiles[graphics.level]?.name ?? null,
+    detail: graphics.detail.name ?? null,
+    browser: browserFamily(navigator.userAgent),
+    policy: 'rival',
+    ...run.setup,
+    settled: run.settled,
+  })
+  saveFile(captureFileName(capture), captureText(capture))
 }
 addEventListener('pagehide', () => race && race.phase !== 'done' && sessionLog?.quit(race, 'page'))
 sound.voiceMode = options.voice
@@ -1030,6 +1062,12 @@ async function startSki(course, signal) {
           ? policy.reason
           : 'no baked lines',
     )
+  // A Quick Run Race keeps startHeat's own rules.
+  const heatSetup = lineup
+    ? eventHeat(lineup, par)
+    : format === 'race'
+      ? undefined
+      : heatOptions(format, { par })
   run = ready
     ? heatRun(
         startHeat(course, field, {
@@ -1040,15 +1078,18 @@ async function startSki(course, signal) {
           policy: policy.value.v2,
           difficulty: fromSetting[options.difficulty] ?? 'normal',
           lines: lines.value,
-          // A Quick Run Race keeps startHeat's own rules.
-          heat: lineup
-            ? eventHeat(lineup, par)
-            : format === 'race'
-              ? undefined
-              : heatOptions(format, { par }),
+          heat: heatSetup,
         }),
       )
     : soloRun(new Race(course, notify))
+  // What a heat capture (#68) names besides the heat: the event format, the circuit difficulty
+  // and the penalties the heat was started with.
+  if (run.heat)
+    run.setup = {
+      event: format,
+      circuitDifficulty: lineup?.difficulty ?? null,
+      penalties: (heatSetup ?? heatRules).penalties ?? null,
+    }
   race = run.race
   loadRelate().then((engine) => (relate = engine))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
@@ -1212,6 +1253,7 @@ function pause() {
       ['Forest guide', () => browseGuide(0)],
       ['Sound mix', openMixer],
       ['Restart run', restart],
+      ...captureAction(),
       ...playtestAction(pause),
       ['Main menu', menu],
     ],
@@ -1443,6 +1485,7 @@ function resultsPanel(prev) {
       ? [
           ['Continue', continueCircuit],
           ['Watch replay', openReplay],
+          ...captureAction(),
           ...playtestAction(() => resultsPanel(prev)),
           ['Main menu', menu],
         ]
@@ -1457,6 +1500,7 @@ function resultsPanel(prev) {
             : tour.active
               ? [['Fly to next run', board]]
               : [['Next course', nextRun]]),
+          ...captureAction(),
           ...playtestAction(() => resultsPanel(prev)),
           ['Main menu', menu],
         ],

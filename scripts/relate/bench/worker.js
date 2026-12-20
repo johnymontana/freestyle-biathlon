@@ -39,7 +39,11 @@ const ops = {
         execute(db, grow, { n })
         db.commit()
       } catch (error) {
-        db.rollback()
+        try {
+          db.rollback()
+        } catch {
+          // After a wasm trap rollback() throws too (relatedb/relate#2209); keep the first error.
+        }
         throw error
       }
       count += n
