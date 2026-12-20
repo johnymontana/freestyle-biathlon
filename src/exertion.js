@@ -29,7 +29,8 @@ export const load = (speed, boosting, tow = 0) =>
 // Exertion after dt seconds at this load on the snow, or resting at the range.
 export const exert = (exertion, dt, value) =>
   exertion + (value - exertion) * Math.min(1, dt / EXERTION.window)
-export const rest = (exertion, dt) => exertion * Math.exp(-dt / EXERTION.recover)
+// A linear step per tick rather than Math.exp, so every engine gives the same answer.
+export const rest = (exertion, dt) => exertion * Math.max(0, 1 - dt / EXERTION.recover)
 
 // The sway factor of a held breath: held is seconds into it, lungs from 0 (empty) to 1 (full).
 export function breathFactor(held, lungs = 1) {

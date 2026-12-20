@@ -28,8 +28,9 @@ test('exertion builds over about ten seconds and recovers at the range (#161)', 
   assert.ok(e > 0.6 && e < 0.7, e)
   for (let t = 0; t < 30; t += 0.1) e = exert(e, 0.1, 1)
   assert.ok(e > 0.95)
-  const after = rest(e, 12)
-  assert.ok(Math.abs(after - e / Math.E) < 1e-9)
+  let after = e
+  for (let t = 0; t < 12; t += 1 / 120) after = rest(after, 1 / 120)
+  assert.ok(Math.abs(after - e / Math.E) < 0.01)
 })
 
 test('sway grows with exertion and a held breath steadies it, then runs short (#161)', () => {

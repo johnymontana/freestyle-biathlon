@@ -735,11 +735,16 @@ export class Race {
     const down = this.contact
       ? Math.max(1, vertical + (a.floorStart - a.floorEnd) / a.duration - landingGrade * a.forward)
       : vertical
+    // Landing grades compare this speed with a cutoff, so under rules 3 it uses exact arithmetic:
+    // Math.hypot may differ in the last bit between engines, sqrt of a sum does not (#160).
+    // Rules 1 and 2 keep hypot so their results do not move.
+    const slant = this.ruleset.grades
+      ? Math.sqrt(1 + landingGrade * landingGrade)
+      : Math.hypot(1, landingGrade)
     this.impact = {
       t: Math.max(0, a.t - a.duration),
       speed:
-        (down / Math.hypot(1, landingGrade)) *
-        (this.contact ? 1 - 0.35 * this.course.snow.sample(this.d, this.lateral).powder : 1),
+        (down / slant) * (this.contact ? 1 - 0.35 * this.course.snow.sample(this.d, this.lateral).powder : 1),
       side: this.turn,
       stomp: a.stomp,
       tricks: a.rot.length,
