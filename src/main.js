@@ -1143,14 +1143,17 @@ function finishField(r) {
   if (r !== run) return
   const done = r.finish(2)
   drawStandings(r, done)
-  if (done) {
-    settleCircuit()
-    const me = r.results().find((row) => row.player)
-    if (me) sound.podium(me.place, r.heat.riders.length)
-  }
-  // The results story waits for the whole field, so its lead changes and places are final.
-  if (done && r.session && !r.story) readStory(r)
-  if (!done) requestAnimationFrame(() => finishField(r))
+  if (done) fieldDone(r)
+  else requestAnimationFrame(() => finishField(r))
+}
+// Once per finished heat, from finishField or the finale: records a circuit heat, plays the
+// podium sound (#183) and reads the results story (#66), which waits for the whole field so its
+// lead changes and places are final.
+function fieldDone(r) {
+  settleCircuit()
+  const me = r.results().find((row) => row.player)
+  if (me) sound.podium(me.place, r.heat.riders.length)
+  if (r.session && !r.story) readStory(r)
 }
 // The course and line-up card before a Quick Run heat with rivals (#185): the countdown waits for
 // Start. A Circuit heat has shown its own line-up, and the tour and a Time Challenge have none.
@@ -1182,14 +1185,10 @@ function startFinale() {
     hidePanel: hideMenu,
     time,
     trace: placeTrace,
-    // The flow runs the field home itself, so the results story (#66) is read here, not in
-    // finishField.
-    onSettled() {
-      settleCircuit()
-      if (run.session && !run.story) readStory(run)
-    },
+    // The flow runs the field home itself, or finds it home already, and calls this once; its
+    // results wait for the field, so finishField never runs after it.
+    onSettled: () => fieldDone(run),
     onResults: () => {
-      if (!run.settled) finishField(run)
       if (tape?.duration > 0) show('watchReplay')
       results()
     },

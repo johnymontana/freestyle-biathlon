@@ -16,7 +16,8 @@ const CATCH_UP = 2
 
 // run: from src/rivals/run.js, with a heat. panel(kicker, title, html, actions): main's panel.
 // hidePanel(): closes it. time: formats a race time. trace: a PlaceTrace. onSettled(): the field
-// is done. onResults(): the flow is over; show the results panel.
+// is done, called once, at the start if it is already home. onResults(): the flow is over; show
+// the results panel.
 export function finale({ run, world, hud, panel, hidePanel, time, trace, onSettled, onResults }) {
   const heat = run.heat
   const course = heat.player.race.course
@@ -43,6 +44,8 @@ export function finale({ run, world, hud, panel, hidePanel, time, trace, onSettl
 
   world.raceCamera = finishCamera(course)
   caption.textContent = flow.close ? 'Photo finish · ' + gap.toFixed(2) + ' s' : 'Finish'
+  // A field already home when the player crosses the line is settled once, here.
+  if (settled) onSettled()
 
   function board() {
     // The finish camera stays behind the board.
