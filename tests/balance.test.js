@@ -129,17 +129,18 @@ test('$heats carries only the fields heats.loadHeats reads, never the events or 
     },
   }
   buildHeatGraph(spy, data).free()
-  assert.equal(sent.length, 1)
-  const rows = JSON.parse(sent[0]).heats
+  // Every batch of heats, in order.
+  const rows = sent.flatMap((params) => JSON.parse(params).heats)
   assert.equal(rows.length, data.heats.length)
   const reads = (v, key) => new RegExp(`\\b${v}\\.${key}\\b`).test(heats.loadHeats.text)
   for (const key of new Set(rows.flatMap(Object.keys)))
     assert.ok(reads('h', key), `$heats carries ${key}, which loadHeats never reads`)
   for (const key of new Set(rows.flatMap((h) => h.riders.flatMap(Object.keys))))
     assert.ok(reads('r', key), `$heats riders carry ${key}, which loadHeats never reads`)
+  const bytes = sent.reduce((n, params) => n + params.length, 0)
   assert.ok(
-    sent[0].length * 20 < JSON.stringify(data).length,
-    `$heats is ${sent[0].length} bytes of a ${JSON.stringify(data).length}-byte heats file`,
+    bytes * 20 < JSON.stringify(data).length,
+    `$heats is ${bytes} bytes of a ${JSON.stringify(data).length}-byte heats file`,
   )
 })
 

@@ -15,7 +15,7 @@ const heatKey = (h) =>
   (h.policy ? `/${h.policy}` : '')
 export const runKey = (h, rider) => `${heatKey(h)}/${rider}`
 
-// The one $heats row of a heat: only the fields heats.loadHeats reads. A heat's events and
+// A heat's $heats row: only the fields heats.loadHeats reads. A heat's events and
 // splits go in batches through heats.loadEvents or not at all, never in this one parameter:
 // relate's wasm build needs 30 to 60 times a parameter's JSON size to decode it (relatedb/relate#2209),
 // and the events of the 1,200-heat quality gate run come to about 200 MB.
@@ -59,7 +59,9 @@ export function buildHeatGraph(engine, data) {
     [heats.eventKindIndex],
     [heats.heatCourseIndex],
     [heats.runKeyIndex],
-    [heats.loadHeats, { heats: data.heats.map(heatRow) }],
+    // Heats in batches of 200 as well: one parameter of every heat broke Relate's nesting limit
+    // past about a thousand heats (#153).
+    ...batches(heats.loadHeats, 'heats', data.heats.map(heatRow), 200),
     ...batches(heats.loadEvents, 'events', events, 2000),
   ])
 }
