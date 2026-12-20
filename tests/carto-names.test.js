@@ -126,7 +126,11 @@ test('the park band names both ranges, the districts, the great lakes and Logan 
   ])
     assert.ok(shown.includes(name), name + ' missing from ' + shown.join(', '))
   assert.ok(out.places.filter((p) => p.g.class === 'peak').length <= 12)
-  assert.equal(out.pins.length, courses.length)
+  // The course map groups its pins by district at the park band (#287).
+  assert.equal(out.pins.length, 0)
+  assert.equal(out.badges.length, 5)
+  for (const name of ['Many Glacier', 'Two Medicine'])
+    assert.ok(shown.includes(name), name + ' missing from ' + shown.join(', '))
 })
 
 test('no two labels overlap, nor cover a pin or the race line, at any band', () => {
@@ -147,7 +151,7 @@ test('no two labels overlap, nor cover a pin or the race line, at any band', () 
             for (const a of boxes[i])
               for (const b of boxes[j])
                 assert.ok(!hit(a, b), where + ': ' + out.places[i].g.name + ' / ' + out.places[j].g.name)
-          for (const pin of out.pins) {
+          for (const pin of [...out.pins, ...out.badges]) {
             const body = {
               l: pin.x - pin.size,
               t: pin.y - pin.size,

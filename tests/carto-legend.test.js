@@ -16,7 +16,7 @@ import { parkView } from './park.js'
 import { grid } from './grid.js'
 
 // Layers that draw furniture or lettering with no key entry of their own.
-const UNKEYED = ['scale bar', 'north', 'probe', 'start and finish']
+const UNKEYED = ['scale bar', 'north', 'probe', 'start and finish', 'inset']
 const allLayers = [...new Set(Object.values(presets).flatMap((p) => p.layers))]
 
 test('every layer names its key entries, and every entry has a layer', () => {
@@ -104,10 +104,13 @@ test('each band keys what its layers draw: contours, margins, pads', () => {
   const at = (k, x = line.at(0).x, z = line.at(0).z) =>
     drawChecked(presets.courseMap, makeView({ x, z, k, w: 700, h: 500 }), state)
   const park = at(1 / 120)
-  assert.ok(park.has('boundary') && park.has('height') && park.has('pin'))
+  // The course map's park band groups the courses by district (#287).
+  assert.ok(park.has('boundary') && park.has('height') && park.has('district-badge') && !park.has('pin'))
   assert.ok(!park.has('contour') && !park.has('contour-index') && !park.has('range'))
   const district = at(1 / 30)
   assert.ok(district.has('contour-index') && !district.has('contour'))
+  // Numbered pins by difficulty class at the district band, in their district's bracket.
+  assert.ok(district.has('pin-expert') && district.has('district') && !district.has('district-badge'))
   const valley = at(1 / 10)
   assert.ok(valley.has('contour') && valley.has('range') && valley.has('start'))
   const detail = at(2)

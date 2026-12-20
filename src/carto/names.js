@@ -1,7 +1,7 @@
 // Base-map names from the park gazetteer (#285): which names a band shows, in
 // what order, and where each may go. layout.js hands them to the label engine.
 import { cover } from '../terrain.js'
-import { typeClasses } from './style.js'
+import { lakeGrowth, typeClasses } from './style.js'
 import { along, box, font, pathLength, smooth } from './text.js'
 
 // Rank 1 shows from the park band down, rank 2 from district, rank 3 from
@@ -49,6 +49,18 @@ export function gazetteerNames(gazetteer = []) {
     else twin.rank = Math.min(g.rank, twin.rank)
   }
   return out
+}
+
+// How much larger a lake's name letters, from its long axis on screen.
+function lakeScale(lake, xy) {
+  if (!lake) return 1
+  const dx = (Math.cos(lake.angle) * lake.length) / 2,
+    dz = (Math.sin(lake.angle) * lake.length) / 2
+  const [u0, v0] = xy(lake.x - dx, lake.z - dz),
+    [u1, v1] = xy(lake.x + dx, lake.z + dz)
+  const { from, to, max } = lakeGrowth
+  const f = Math.max(0, Math.min(1, (Math.hypot(u1 - u0, v1 - v0) - from) / (to - from)))
+  return 1 + (max - 1) * f
 }
 
 // A lake's long axis from the cover grid: centre, angle in radians from east
@@ -135,7 +147,8 @@ export function nameCandidates(c, view, state) {
     if (Math.max(...ys) < -150 || Math.min(...ys) > h + 150) return
     const t = typeClasses[TYPE[g.class] ?? g.class]
     const area = AREA.includes(g.class)
-    const size = stream ? t.size - 1 : t.size
+    const lake = g.class === 'lake' && line?.grid ? lakeAxis(line.grid, g) : null
+    const size = stream ? t.size - 1 : Math.round(t.size * lakeScale(lake, xy))
     const f = font(t, size),
       k = t.colour
     const text = area ? g.name.toUpperCase() : g.name
@@ -158,7 +171,6 @@ export function nameCandidates(c, view, state) {
         slots.push({ x: runs[0].x, y: runs[0].y, runs, boxes })
       }
     }
-    const lake = g.class === 'lake' && line?.grid ? lakeAxis(line.grid, g) : null
     if (g.extent && (g.class === 'range' || stream)) {
       // A range closes up its letters to fit a short path.
       for (const spacing of [1, 0.3])

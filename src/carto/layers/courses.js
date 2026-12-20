@@ -120,9 +120,10 @@ export const card = {
   draw(c, view, state) {
     const { xy } = view
     const l = state.line
-    route(c, xy, l, 6, l.length, acid, false)
+    // Drawn in CSS pixels on the title screen's small card (#287).
+    route(c, xy, l, 3, l.length, acid, false)
     mark(state, 'race-line')
-    endMarks(c, view, l, 6, state)
+    endMarks(c, view, l, 2.6, state)
   },
 }
 
