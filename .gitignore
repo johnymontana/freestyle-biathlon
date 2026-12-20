@@ -85,6 +85,9 @@ voices-*.bin
 /docs/adr/.relate/
 /docs/adr/.relate.lock
 /docs/adr/.relate.writer
+/docs/cast/.relate/
+/docs/cast/.relate.lock
+/docs/cast/.relate.writer
 /docs/adr/index.md
 /docs/adr/log.md
 /docs/adr/ADR/index.md
