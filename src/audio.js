@@ -491,6 +491,8 @@ export class Sound {
     else if (type === 'bump') this.sample('land', 0.46, { rate: 1.42, pan: 0.5 * (race.jostle?.side ?? 0) })
     else if (type === 'lock') this.sample('lock', 0.45)
     else if (type === 'range') this.sample('cut', 0.6, { rate: 0.77 })
+    // A dry fire while the bolt cycles (#312): a light click of the trigger.
+    else if (type === 'dry') this.sample('clack', 0.22, { rate: 1.9 })
     else if (type === 'shot' || type === 'hit') {
       this.sample('shot', 0.61, { rate: 0.96 + Math.random() * 0.08 })
       if (type === 'hit') {

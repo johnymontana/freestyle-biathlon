@@ -244,6 +244,9 @@ export function heatRecord(
       // The tow summed over time (#146), under rules with a slipstream: seconds at full tow.
       towSeconds,
       ...Object.fromEntries(riderStats.map((f) => [f, r[f]])),
+      // Under the graded range (#311): per range, whether the rider boosted inside its last
+      // 100 m, its arrival pulse and its hits.
+      ...(r.rangeLog && { ranges: r.rangeLog.map((x) => ({ ...x })) }),
     })),
     events: heat.events,
     splits: heat.splits,

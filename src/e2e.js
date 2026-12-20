@@ -78,6 +78,19 @@ export function installE2E(game) {
       tuck: race.tuck,
       hits: race.hits,
       score: race.score,
+      // The graded range (ADR 0050): the wind, the sight's clicks, the rounds and each hit.
+      range: race.shooting
+        ? {
+            wind: race.shooting.wind,
+            clicks: race.clicks ?? 0,
+            ammo: race.ammo,
+            chamber: race.chamber ?? null,
+            impacts: race.impacts.map((p) => p ?? null),
+            lastShot: race.lastShot ?? null,
+            aim: { ...race.shooting.aim },
+            stage: race.stage,
+          }
+        : null,
       course: race.course.id,
       rivals: run.rivals.length,
       seed: heat?.seed ?? null,

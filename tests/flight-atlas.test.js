@@ -6,7 +6,7 @@ import { lines, makeCourse } from '../src/geo.js'
 import { Flight } from '../src/flight-motion.js'
 import { dropFor, RING_RADIUS, siteById } from '../src/flight-sites.js'
 import { grid } from './grid.js'
-import { game, marks } from '../src/carto/style.js'
+import { game, marks, skiMini } from '../src/carto/style.js'
 
 const near = (a, b) => Math.abs(a - b) < 1e-6
 
@@ -296,7 +296,10 @@ test('tour maps follow the earned descent without changing the Quick Run selecti
   assert.equal($('choice').textContent, 'Back to run')
   $('select').onclick()
   atlas.follow(course, 250)
-  assert.deepEqual(circles.at(-1), [...xy(course.at(250)), 10])
+  // The track-up minimap (#290) puts the skier at the centre, a quarter up from the bottom.
+  const [x, y] = xy(course.at(250))
+  assert.ok(circles.some(([a, b, r]) => near(a, x) && near(b, y) && r === skiMini.skier.radius))
+  assert.ok(near(x, 380) && near(y, 760 * skiMini.aspect * 0.75))
   assert.equal(atlas.selected.id, 'rising-wolf')
   atlas.open()
   assert.equal(atlas.line, atlas.selected)
