@@ -105,6 +105,38 @@ for (const name of engines) {
       assert.deepEqual(errors, [])
     })
 
+    test('a backup made in one browser profile restores in another with the same head-to-head', async (t) => {
+      const pairs = [
+        ['player', 'kai'],
+        ['kai', 'mira'],
+        ['mira', 'oslo'],
+        ['oslo', 'player'],
+      ]
+      const home = await durable()
+      t.after(() => home.close().catch(() => {}))
+      const a = await open(home)
+      await wipe(a.page)
+      assert.equal((await openCareer(a.page)).status, 'durable')
+      await call(a.page, 'heats', 12)
+      const text = await call(a.page, 'backup')
+      const expected = await call(a.page, 'headToHead', pairs)
+      assert.ok(expected.some((row) => row.wins > 0))
+      const away = await durable()
+      t.after(() => away.close().catch(() => {}))
+      const b = await open(away)
+      await wipe(b.page)
+      assert.equal((await openCareer(b.page)).status, 'durable')
+      const restored = await call(b.page, 'restore', text)
+      assert.equal(restored.counts?.heats, 12, restored.error)
+      assert.deepEqual(await call(b.page, 'headToHead', pairs), expected)
+      // The restore is durable: a reload reads it back.
+      await b.page.reload()
+      await b.page.waitForFunction(() => document.title === 'ready')
+      assert.equal((await openCareer(b.page)).status, 'durable')
+      assert.deepEqual(await call(b.page, 'headToHead', pairs), expected)
+      assert.deepEqual([...a.errors, ...b.errors], [])
+    })
+
     test('a second tab gets none while the first holds the career', async (t) => {
       const context = await durable()
       t.after(() => context.close().catch(() => {}))

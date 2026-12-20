@@ -103,6 +103,7 @@ import { enabled as relateOn, loadRelate } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { Storyteller, caption, spoken } from './relate/stories.js'
 import { careerSlot } from './relate/career-slot.js'
+import { careerSettings } from './relate/career-settings.js'
 import { loadLines } from './relate/lines.js'
 import {
   PLAYER,
@@ -1121,18 +1122,12 @@ const career =
   __RELATE__ && relateOn
     ? careerSlot(() => import('./relate/career.js'), {
         profile,
-        // The line is made here, not in index.html, so the offline file keeps its size.
-        onLine(text) {
-          let line = document.getElementById('careerStatus')
-          if (!line) {
-            line = Object.assign(document.createElement('p'), { id: 'careerStatus' })
-            line.setAttribute('role', 'status')
-            $('profileStatus').after(line)
-          }
-          line.textContent = text
-        },
+        onLine: (text) => careerPanel?.line(text),
+        onNotice: (text) => toast(text, 12),
       })
     : null
+// Its settings entries (#73) are made here, not in index.html, so the offline file keeps its size.
+const careerPanel = career ? careerSettings(career, $('profileStatus')) : null
 
 // The heat event graph behind the stories and the results story (#65, #66), with ?relate=1 only.
 // Its chunk loads once the heat is built; the run keeps it as run.session until the results read

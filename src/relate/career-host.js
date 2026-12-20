@@ -2,23 +2,24 @@
 // passes in the engine loader, the Web Locks API, the durable open and the IndexedDB dump, so Node
 // tests can run it on a MessageChannel. It imports no DOM, three or Relate build.
 import { execute } from './execute.js'
+import * as rows from './rows.js'
 import {
-  LABELS,
-  TYPES,
+  SHAPE,
   catalog,
+  clearCareer,
   dumpNodes,
   dumpRels,
   engineVersion,
   migrations,
+  counts as readCounts,
   readMeta,
   restore,
+  sizes,
   writeMeta,
 } from './statements/career.js'
 
 export const LOCK = 'glacier-rush-career'
-export const DUMP_FORMAT = 'glacier-rush-career'
-// Rows per restore statement: small parameters (relatedb/relate#2209).
-const BATCH = 500
+export const DUMP_FORMAT = SHAPE.format
 
 // Resolves to a function that releases the lock, or null when another holder has it. Rejects when
 // the Web Locks API itself fails, as on an opaque origin.
@@ -46,41 +47,33 @@ function schemaOf(db) {
   return execute(db, readMeta).rows[0]?.schema ?? 0
 }
 
-// Reads the whole store as a row dump.
+// Reads the whole store as a row dump, the career file's format (#73).
 export function dump(db) {
-  const nodes = execute(db, dumpNodes).rows
-  const rels = execute(db, dumpRels).rows
-  return { format: DUMP_FORMAT, schema: schemaOf(db), engine: versionOf(db), nodes, rels }
+  return rows.dump(
+    (statement) => execute(db, statement),
+    { dumpNodes, dumpRels },
+    {
+      format: DUMP_FORMAT,
+      schema: schemaOf(db),
+      engine: versionOf(db),
+    },
+  )
 }
 
+// A dump this origin wrote may hold a newer schema than this code: migrate() then opens it
+// read-only. Such a dump may carry labels, types and properties this code does not know, which the
+// load skips; at this code's schema or older it is checked as strictly as a backup.
+const OWN = { ...SHAPE, schema: Number.MAX_SAFE_INTEGER, lenientAbove: SHAPE.schema }
+
 // Loads a dump from dump() into an empty handle with the catalog's own statements. Throws on a
-// dump of another format. Unknown labels and types are skipped: the dump only ever comes from
-// this origin's IndexedDB. A dump carries data only, so the constraints and indexes of its schema
-// are made first, as its migrations made them.
-export function load(db, file, steps = migrations) {
-  if (file?.format !== DUMP_FORMAT || !Array.isArray(file.nodes) || !Array.isArray(file.rels))
-    throw new Error('Not a career dump')
-  const schema = Number.isInteger(file.schema) ? file.schema : 0
-  for (const step of steps.slice(0, schema).flat()) if (step.kind === 'schema') execute(db, step)
-  const chunks = (rows, run) => {
-    for (let i = 0; i < rows.length; i += BATCH) run(rows.slice(i, i + BATCH))
-  }
-  const restored = LABELS.filter((label) => file.nodes.some((n) => n?.label === label))
-  for (const label of restored) {
-    const rows = file.nodes
-      .filter((n) => n?.label === label)
-      .map(({ id, props }) => ({ id, props: props ?? {} }))
-    execute(db, restore.keys[label])
-    chunks(rows, (part) => execute(db, restore.nodes[label], { rows: part }))
-  }
-  for (const type of Object.keys(TYPES)) {
-    const rows = file.rels
-      .filter((r) => r?.type === type)
-      .map(({ a, b, props }) => ({ a, b, props: props ?? {} }))
-    chunks(rows, (part) => execute(db, restore.rels[type], { rows: part }))
-  }
-  execute(db, restore.clearKeys)
-  for (const label of restored) execute(db, restore.drops[label])
+// file that fails validation. A dump carries data only, so the constraints and indexes of its
+// schema are made first, as its migrations made them.
+export function load(db, file, steps = migrations, shape = OWN) {
+  const checked = rows.validate(file, shape)
+  if (!checked.ok) throw new Error(`Not a career dump: ${checked.reason}`)
+  const run = (statement, params) => execute(db, statement, params)
+  for (const step of steps.slice(0, checked.file.schema).flat()) if (step.kind === 'schema') run(step)
+  rows.restore(run, checked.file, restore)
 }
 
 function rollback(db) {
@@ -94,7 +87,7 @@ function rollback(db) {
 // Brings the store up to the newest schema in `steps`, one transaction per step. Returns true when
 // the career must open read-only: the stored schema is newer than the code, or a step failed and
 // rolled back, leaving the schema it had.
-export function migrate(db, steps = migrations) {
+export function migrate(db, steps = migrations, { rethrow = false } = {}) {
   const stored = schemaOf(db)
   if (stored > steps.length) return true
   const engine = versionOf(db)
@@ -106,6 +99,8 @@ export function migrate(db, steps = migrations) {
       db.commit()
     } catch (error) {
       rollback(db)
+      // A restore needs the error itself, to tell a wasm trap from a bad file.
+      if (rethrow) throw error
       console.warn(`Career migration to schema ${v + 1} failed`, error)
       return true
     }
@@ -280,6 +275,60 @@ export function careerHost({ start, locks, openDurable, idb, steps = migrations 
       stats.rollbacks++
       guard(() => db.rollback())
     },
+    // The whole career as a backup file's object (#73). Not while a heat's transaction is open,
+    // whose rows are not committed yet.
+    exportFile() {
+      if (!db) refuse('No career is open')
+      if (tx) refuse('The career is busy')
+      return guard(() => dump(db))
+    },
+    // Replaces the career with a backup (#73). `text` is the file as the player chose it. It is
+    // validated, loaded into a fresh in-memory relate, brought to this code's schema and counted
+    // there; only then does the live career change, in one transaction, so a file that fails at
+    // any step leaves it as it was. The fresh relate shares the live one's wasm instance, so a trap
+    // in it marks the career dead as one in the live store would. Resolves to the restored
+    // career's counts.
+    async importFile(text) {
+      if (!db) refuse('No career is open')
+      if (readOnly) refuse('The career is read-only')
+      if (tx) refuse('The career is busy')
+      const checked = rows.validate(text, SHAPE)
+      if (!checked.ok) refuse(checked.reason)
+      const { file } = checked
+      const current = guard(() => {
+        const fresh = new engine.RelateDb()
+        try {
+          load(fresh, file, steps, SHAPE)
+          const older = file.schema < steps.length
+          if (older) migrate(fresh, steps, { rethrow: true })
+          const [size] = execute(fresh, sizes).rows
+          if (size.nodes < file.nodes.length || size.rels < file.rels.length)
+            refuse('The backup did not load whole.')
+          // A file at this code's schema goes in as it is; an older one as its migrated copy.
+          return older ? dump(fresh) : file
+        } finally {
+          release(fresh)
+        }
+      })
+      guard(() => db.begin())
+      try {
+        guard(() => {
+          execute(db, clearCareer)
+          rows.restore((statement, params) => execute(db, statement, params), current, restore)
+          db.commit()
+        })
+      } catch (error) {
+        if (db) rollback(db)
+        stats.rollbacks++
+        throw error
+      }
+      stats.commits++
+      // The player chose to replace what this browser kept, so an unreadable earlier dump in
+      // IndexedDB is now saved over.
+      saved = true
+      await save()
+      return { ...guard(() => execute(db, readCounts).rows[0]), saved }
+    },
     stats: () => ({ ...stats, status, readOnly, saved }),
     close() {
       if (tx && db) rollback(db)
@@ -293,7 +342,7 @@ export function careerHost({ start, locks, openDurable, idb, steps = migrations 
 }
 
 // Answers the page's messages on `port`: { id, op: 'open' | 'begin' | 'commit' | 'rollback' |
-// 'stats', tx } or { id, name, params, tx }. Replies { id, rows }, { id, result } or
+// 'stats' | 'export', tx }, { id, op: 'import', text } or { id, name, params, tx }. Replies { id, rows }, { id, result } or
 // { id, error, dead }.
 export function serve(host, port) {
   // One message at a time, so a commit's IndexedDB save finishes before the next call.
@@ -304,12 +353,14 @@ export function serve(host, port) {
     commit: (tx) => host.commit(tx),
     rollback: (tx) => host.rollback(tx),
     stats: () => host.stats(),
+    export: () => host.exportFile(),
+    import: (_, text) => host.importFile(text),
   }
-  const answer = async ({ id, op, name, params, tx }) => {
+  const answer = async ({ id, op, name, params, tx, text }) => {
     try {
       if (op) {
         if (!Object.hasOwn(ops, op)) refuse(`Unknown career op ${op}`)
-        port.postMessage({ id, result: (await ops[op](tx)) ?? null })
+        port.postMessage({ id, result: (await ops[op](tx, text)) ?? null })
       } else port.postMessage({ id, rows: host.call(name, params, tx) })
     } catch (error) {
       port.postMessage({ id, error: String(error?.message ?? error), dead: !!error?.dead })

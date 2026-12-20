@@ -1,5 +1,6 @@
 // Drives src/relate/career.js for tests/browser/career.spec.js on the Vite dev server.
 import { careerLine, openCareer } from '/src/relate/career.js'
+import { recordHeat } from '/src/relate/career-write.js'
 
 // Workers that take storage away before the real career worker starts.
 const workers = {
@@ -54,6 +55,30 @@ window.harness = {
       req.onsuccess = req.onerror = req.onblocked = resolve
     })
   },
+  // `n` finished heats of four riders, in an order that turns with each heat (#73).
+  async heats(n) {
+    const field = ['player', 'kai', 'mira', 'oslo']
+    for (let i = 0; i < n; i++) {
+      const order = field.map((_, k) => field[(k + i * (i % 3)) % field.length])
+      await recordHeat(career, {
+        run: 13,
+        course: 'rising-wolf',
+        seed: i,
+        at: 1_700_000_000_000 + i,
+        site: null,
+        riders: field.map((id) => ({ id, name: id, kind: id === 'player' ? 'player' : 'ai' })),
+        order: order.map((id, k) => ({ id, pos: k + 1, time: 90 + k, score: 1000 - k })),
+        moments: [
+          { kind: 'overtake', t: 3, d: 40, by: order[0], passed: order[1], cause: null, other: null },
+        ],
+        traits: [],
+      })
+    }
+  },
+  backup: async () => JSON.stringify(await career.exportFile()),
+  restore: (text) => career.importFile(text),
+  headToHead: async (pairs) =>
+    Promise.all(pairs.map(([a, b]) => career.call('career.headToHead', { a, b }).then((rows) => rows[0]))),
   read: () => career.call('career.riders'),
   stats: () => career.stats(),
   close: () => career.close(),
