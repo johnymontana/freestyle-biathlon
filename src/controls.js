@@ -130,6 +130,9 @@ export const actions = [
   ['jump', 'Jump, land and fire', ['Space'], 0],
   ['boost', 'Boost · steady aim', ['ShiftLeft', 'ShiftRight'], 1],
   ...padTricks.map((type, i) => [type, moves[type].name, [moves[type].key], [2, 3, 5, 4, 12, 15, 13, 14][i]]),
+  // Shoves (#147): the codes are race.js's shoveKeys. No pad button until #190.
+  ['shoveLeft', 'Shove left', ['Comma'], null],
+  ['shoveRight', 'Shove right', ['Period'], null],
   ['pause', 'Pause', ['KeyP'], 9],
   ['replay', 'Instant replay', ['KeyI'], 8],
   ['map', 'Course map', ['KeyM'], null],
@@ -197,15 +200,24 @@ export function normalizeBindings(saved) {
   const base = defaultBindings()
   const keys = { ...base.keys }
   const pad = { ...base.pad }
+  // Actions added since the bindings were saved, such as the shoves (#147).
+  const added = new Set()
   for (const { id } of actions) {
     const list = saved?.keys?.[id]
     if (Array.isArray(list) && list.length >= 1 && list.length <= 2)
       keys[id] = list.filter((c) => typeof c === 'string' && /^[A-Za-z0-9]+$/.test(c) && !reserved.has(c))
+    else if (saved?.keys) added.add(id)
     if (id in pad && Number.isInteger(saved?.pad?.[id]) && saved.pad[id] >= 0 && saved.pad[id] <= 16)
       pad[id] = saved.pad[id]
   }
+  // A key the player bound before an action existed stays theirs, and the new action starts
+  // without it, unbound if it had no other key.
+  const taken = new Set(actions.filter((a) => !added.has(a.id)).flatMap((a) => keys[a.id]))
+  for (const id of added) keys[id] = keys[id].filter((c) => !taken.has(c))
   const all = Object.values(keys).flat()
-  const ok = all.length === new Set(all).size && Object.values(keys).every((list) => list.length)
+  const ok =
+    all.length === new Set(all).size &&
+    Object.entries(keys).every(([id, list]) => list.length || added.has(id))
   const buttons = Object.values(pad)
   return {
     keys: ok ? keys : base.keys,
@@ -229,6 +241,8 @@ const names = {
   ShiftLeft: 'L Shift',
   ShiftRight: 'R Shift',
   Space: 'Space',
+  Comma: ',',
+  Period: '.',
 }
 export function keyName(code) {
   return names[code] ?? code.replace(/^(Key|Digit|Numpad)/, '')
