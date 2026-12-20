@@ -11,10 +11,15 @@ export const enabled = __RELATE__ && new URLSearchParams(location.search).get('r
 const raceTimeoutMs = 8
 
 // Wraps the module boot.js resolves to. A trap ends the one wasm instance:
-// later calls resolve to null, and only a new worker or a reload replaces it.
-export function createEngine({ RelateDb, isWasmTrap }) {
+// later calls resolve to null, and only a new worker or a reload replaces it. timeoutMs: 0
+// leaves race handles without a timeout, for headless tools whose heats must repeat from their
+// seed however loaded the machine is.
+export function createEngine({ RelateDb, isWasmTrap, timeoutMs = raceTimeoutMs }) {
   let failed = false
   let ms = 0
+  // Every ms spent, never reset: rider minds (#59) read the time a turn takes from it, so they
+  // leave spent() to the performance monitor.
+  let total = 0
   const listeners = new Set()
   // Handle -> promise that settles when its open transaction ends.
   const open = new Map()
@@ -31,13 +36,15 @@ export function createEngine({ RelateDb, isWasmTrap }) {
       listeners.clear()
       return null
     } finally {
-      ms += now() - start
+      const took = now() - start
+      ms += took
+      total += took
     }
   }
   function raced(open) {
     return guard(() => {
       const db = open()
-      db.setStatementTimeout(raceTimeoutMs)
+      db.setStatementTimeout(timeoutMs)
       return db
     })
   }
@@ -80,7 +87,7 @@ export function createEngine({ RelateDb, isWasmTrap }) {
         open.delete(handle)
         end()
         // Waiters resume only after this synchronous step, so they see the race timeout.
-        guard(() => handle.setStatementTimeout(raceTimeoutMs))
+        guard(() => handle.setStatementTimeout(timeoutMs))
       }
     },
     // Waits for an open transaction on the handle to end before releasing it.
@@ -98,13 +105,16 @@ export function createEngine({ RelateDb, isWasmTrap }) {
       )
     },
     spent() {
-      const total = ms
+      const frame = ms
       ms = 0
-      return total
+      return frame
     },
+    elapsed: () => total,
+    // -> a function that removes the listener.
     onFailure(listener) {
       if (failed) listener()
       else listeners.add(listener)
+      return () => listeners.delete(listener)
     },
   }
 }

@@ -1128,6 +1128,344 @@ kbd + kbd {
   background: #ff4e27;
   z-index: 1;
 }
+/* The graded range's sight picture (#318): a rear aperture ring with the view outside it softly
+   darkened, and the front ring an aimed target sits in. main.js sets the two radii and moves it. */
+#sight {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  pointer-events: none;
+  --front: 24px;
+  --rear: 120px;
+}
+#sight[hidden] {
+  display: none;
+}
+/* The score and clock stay above the darkened view. */
+#hud .score,
+#hud .timing {
+  z-index: 1;
+}
+#sight i {
+  position: absolute;
+  border-radius: 50%;
+}
+#sight .rear {
+  left: calc(-1 * var(--rear));
+  top: calc(-1 * var(--rear));
+  width: calc(2 * var(--rear));
+  height: calc(2 * var(--rear));
+  box-shadow:
+    0 0 0 200vmax #040b1652,
+    inset 0 0 calc(0.35 * var(--rear)) calc(0.12 * var(--rear)) #040b1652;
+  border: 2px solid #0a121c66;
+}
+#sight .front {
+  left: calc(-1 * var(--front));
+  top: calc(-1 * var(--front));
+  width: calc(2 * var(--front));
+  height: calc(2 * var(--front));
+  box-sizing: border-box;
+  border: 3px solid #0b1118;
+  box-shadow:
+    0 0 0 1px #ffffffa8,
+    inset 0 0 0 1px #ffffffa8;
+}
+/* The graded range's panel (#319): one compact strip at the foot of the view, or under the clock
+   in portrait, clear of the bank in the middle. The old title and readout stay for range 1. */
+#range.graded .rangeTitle,
+#range.graded .ammo {
+  display: none;
+}
+:root {
+  --mark-breath: #65d8ff;
+  --mark-strain: #ff6b5b;
+  --mark-low: #ff6b5b;
+  --caption: 12px;
+}
+:root[data-palette='colour-safe'] {
+  --mark-breath: #4ea8ff;
+  --mark-strain: #ffb000;
+  --mark-low: #ffb000;
+}
+:root[data-captions='small'] {
+  --caption: 10px;
+}
+:root[data-captions='large'] {
+  --caption: 15px;
+}
+#gradedHud,
+#gLoop {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  text-align: center;
+  background: #051932c9;
+  border-radius: 12px;
+  border: 1px solid #ffffff50;
+  box-shadow: 0 5px 20px #02122530;
+  backdrop-filter: blur(8px);
+  z-index: 1;
+}
+#gradedHud {
+  bottom: 4%;
+  padding: 7px 14px;
+  width: max-content;
+}
+#gradedHud[hidden],
+#gLoop[hidden],
+#gradedHud [hidden] {
+  display: none !important;
+}
+#gLoop {
+  bottom: 8%;
+  padding: 5px 14px;
+  font: 700 15px var(--head);
+  text-transform: uppercase;
+  color: var(--acid);
+  width: max-content;
+}
+.gHead {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+.gHead strong {
+  font: 700 20px var(--head);
+  text-transform: uppercase;
+  color: var(--acid);
+}
+.gHead small,
+#gHint {
+  font-size: var(--caption);
+  letter-spacing: 0.04em;
+  max-width: min(520px, calc(100vw - 48px));
+  margin: 0 auto;
+}
+:root[data-caption-background='false'] #gradedHud {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  text-shadow:
+    0 1px 2px #000,
+    0 0 6px #000;
+}
+.gRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 16px;
+  font-variant-numeric: tabular-nums;
+}
+.gPulse {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: 4px;
+}
+#gBpm {
+  font: 700 20px var(--head);
+  display: inline-block;
+  transition: transform 0.08s;
+}
+#gBpm.beat {
+  transform: scale(1.18);
+}
+.gPulse small {
+  font-size: 9px;
+  text-transform: uppercase;
+}
+#gTrace {
+  grid-column: 1 / -1;
+  width: 64px;
+  height: 18px;
+}
+#gTrace polyline {
+  fill: none;
+  stroke: var(--mark-breath);
+  stroke-width: 1.5;
+}
+.gBreath {
+  grid-column: 1 / -1;
+  display: block;
+  height: 4px;
+  width: 64px;
+  border-radius: 2px;
+  background: #02183495;
+  overflow: hidden;
+}
+.gBreath b {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--mark-breath);
+}
+/* Strain is red, or amber, and striped, so it does not rest on colour alone. */
+.gBreath.strain b {
+  background: repeating-linear-gradient(135deg, var(--mark-strain) 0 4px, #0000 4px 6px) var(--mark-strain);
+}
+.gMag {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.gMag i {
+  width: 6px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--acid);
+  border: 1px solid var(--acid);
+  box-sizing: border-box;
+}
+.gMag i.spare {
+  height: 11px;
+  background: #fff;
+  border-color: #fff;
+}
+.gMag i.spent {
+  background: none;
+  border-color: #ffffff66;
+}
+.gMag span {
+  width: 6px;
+}
+.gMag i.loading {
+  animation: loading 0.4s ease-in-out infinite alternate;
+}
+@keyframes loading {
+  to {
+    transform: translateY(-4px);
+    opacity: 0.4;
+  }
+}
+.gTargets {
+  display: flex;
+  gap: 4px;
+}
+.gTargets i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #0b1118;
+  border: 2px solid #ffffffd0;
+  box-sizing: border-box;
+  font: 700 10px/12px var(--head);
+  color: #0b1118;
+  font-style: normal;
+}
+.gTargets i.hit {
+  background: #fff;
+}
+.gWind {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: 700 15px var(--head);
+}
+#gArrow {
+  width: 42px;
+  height: 12px;
+}
+#gArrow path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gClock {
+  font: 700 18px var(--head);
+}
+.gClock.low {
+  color: var(--mark-low);
+}
+#gHint {
+  display: block;
+  margin-top: 5px;
+}
+#gradedHud .spareActions button {
+  margin-top: 6px;
+  min-height: 36px;
+}
+/* Touch at the graded range (#320): Breath with the two sight clicks above it in one column where
+   the jump button sits, moved with it in Move controls and kept on its half when the screen
+   turns. --grip-x and --grip-y are the jump group's fractions from src/settings.js. */
+@media (pointer: coarse) {
+  #range.graded #hold,
+  #range.graded .sightClicks:not([hidden]) {
+    --col: 60px;
+    position: absolute;
+    left: auto;
+    right: calc(max(4%, var(--safeX, 0px)) + var(--grip-x, 0.06) * (50vw - var(--col) - 8%));
+  }
+  #range.graded #hold.lefty,
+  #range.graded .sightClicks.lefty:not([hidden]) {
+    right: auto;
+    left: calc(max(4%, var(--safeX, 0px)) + var(--grip-x, 0.06) * (50vw - var(--col) - 8%));
+  }
+  #range.graded #hold {
+    width: var(--col);
+    height: var(--col);
+    min-width: 0;
+    min-height: 0;
+    bottom: calc(max(4%, var(--safeY, 0px)) + var(--grip-y, 0.08) * (45vh - 2 * var(--col)));
+  }
+  #range.graded .sightClicks:not([hidden]) {
+    display: flex;
+    flex-direction: row;
+    gap: 6px;
+    bottom: calc(
+      max(4%, var(--safeY, 0px)) + var(--grip-y, 0.08) * (45vh - 2 * var(--col)) + var(--col) + 10px
+    );
+  }
+  #range.graded .sightClicks button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  #gradedHud .spareActions button {
+    min-height: 44px;
+    min-width: 72px;
+  }
+}
+/* Hits and misses are called above the bank in landscape, below it in portrait. */
+#range.graded:not([hidden]) ~ #event {
+  top: calc(var(--top) + 100px);
+}
+/* Breath and the sight's clicks are put away on the penalty loop. */
+#range.graded.loop #hold,
+#range.graded.loop .sightClicks {
+  display: none;
+}
+@media (orientation: portrait) {
+  #gradedHud {
+    bottom: auto;
+    top: calc(var(--top) + 104px);
+  }
+  #range.graded:not([hidden]) ~ #event {
+    top: 61%;
+  }
+}
+@media (max-height: 580px) and (orientation: landscape) {
+  #gradedHud {
+    bottom: 2%;
+    padding: 4px 10px;
+  }
+  .gHead {
+    margin-bottom: 2px;
+  }
+  .gHead strong {
+    font-size: 15px;
+  }
+  #gHint {
+    margin-top: 2px;
+  }
+}
 #range:not([hidden]) ~ #event {
   top: 61%;
   font-size: clamp(28px, 4.5vh, 54px);
@@ -1928,6 +2266,51 @@ kbd + kbd {
   pointer-events: none;
   font: 700 13px Barlow;
 }
+/* The scout's compass turns with the view and faces north on a tap; the map
+   drape toggle sits under it (#294). src/survey.js sets --north. */
+#scoutNorth,
+#scoutDrape {
+  position: absolute;
+  right: 16px;
+  color: white;
+  background: #071f3cd6;
+  border: 1px solid #e1f5ff80;
+  cursor: pointer;
+}
+#scoutNorth {
+  top: 70px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  transform: rotate(var(--north, 0rad));
+}
+#scoutNorth b {
+  position: absolute;
+  top: 2px;
+  font: 700 11px/1 var(--head);
+}
+#scoutNorth svg {
+  width: 18px;
+  height: 18px;
+  margin-top: 8px;
+  fill: #ff5a4f;
+  stroke: white;
+}
+#scoutDrape {
+  top: 124px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  font: 700 12px/1 var(--head);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+#scoutDrape[aria-pressed='true'] {
+  background: #e1f5ff;
+  color: #04172b;
+}
 .mapBox:has(#survey:not([hidden])) :is(.north, .mapTools, #readout) {
   display: none;
 }
@@ -2330,32 +2713,60 @@ kbd + kbd {
   top: 0;
   left: 0;
   text-align: center;
-  border: 1px solid #e1f5ff80;
+}
+/* Skyline names in the maps' lettering (#294): haloed text, not a plate,
+   lakes in italic blue, glaciers in italic ice, heights in the soft ink.
+   src/summits.js sets the --sky-* colours from src/carto/style.js. */
+.summit[data-type] {
+  padding: 2px 4px;
+  background: none;
+  border: none;
+  color: var(--sky-ink);
+  font: 500 16px/1.05 Barlow;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  text-shadow:
+    0 0 2px var(--sky-halo),
+    0 0 3px var(--sky-halo),
+    0 0 5px var(--sky-halo),
+    0 0 8px var(--sky-halo);
+}
+.summit[data-type='water'] {
+  color: var(--sky-water);
+  font-style: italic;
+}
+.summit[data-type='glacier'] {
+  color: var(--sky-ice);
+  font-style: italic;
 }
 .summit small {
   display: block;
-  font: 600 10px/1.1 Barlow;
-  color: #cbefff;
-  margin-top: 3px;
-  letter-spacing: 0.055em;
+  font: 400 13px/1.1 Barlow;
+  color: var(--sky-soft, #cbefff);
+  margin-top: 2px;
+  letter-spacing: 0.02em;
+  text-transform: none;
 }
-.summit::before,
-.summit::after {
+.summit small:empty {
+  display: none;
+}
+.summit canvas {
+  position: absolute;
+  top: calc(100% + 14px);
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+}
+.summit::before {
   content: '';
   position: absolute;
   top: 100%;
   left: 50%;
   width: 1px;
-  height: 23px;
-  background: white;
-  box-shadow: 0 0 3px #031b39;
-}
-.summit::after {
-  margin: 20px -3px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--acid);
+  height: 16px;
+  background: var(--sky-ink, white);
+  opacity: 0.55;
 }
 #surface {
   border-left: 3px solid var(--acid);
@@ -2365,8 +2776,11 @@ kbd + kbd {
   border-color: #ff722c;
 }
 @media (max-width: 600px) {
-  .summit {
-    font-size: 12px;
+  .summit[data-type] {
+    font-size: 13px;
+  }
+  .summit small {
+    font-size: 11px;
   }
   #surface {
     font-size: 12px;
@@ -2570,6 +2984,32 @@ kbd + kbd {
 .standings tr.you td {
   background: #c8ff2e22;
   color: var(--acid);
+}
+/* On a phone the results table fits its panel without scrolling sideways, falls column included
+   (#264): tighter cells, names on two lines and the hold under the time. The Circuit line-up
+   keeps its own look. */
+@media (max-width: 480px) {
+  .standings:not(.lineup) table {
+    font-size: 12px;
+  }
+  .standings:not(.lineup) :is(th, td) {
+    padding: 5px 3px;
+  }
+  .standings:not(.lineup) :is(th, td):first-child {
+    padding-left: 6px;
+  }
+  .standings:not(.lineup) :is(th, td):last-child {
+    padding-right: 6px;
+  }
+  .standings:not(.lineup) :is(th, td):nth-child(2) {
+    white-space: normal;
+  }
+  .standings:not(.lineup) td small {
+    letter-spacing: 0;
+  }
+  .standings:not(.lineup) i {
+    margin-right: 4px;
+  }
 }
 /* Panel buttons fill their column instead of keeping a title-screen minimum (#127). */
 .panel button:not(.round) {

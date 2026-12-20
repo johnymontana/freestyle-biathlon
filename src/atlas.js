@@ -8,7 +8,7 @@ import { gazetteerNames } from './carto/names.js'
 import { SEA_NAMES, drainage } from './carto/layers/divide.js'
 import { watershed } from './carto/data.js'
 import { legendFor, legendSignature } from './carto/legend.js'
-import { key as keyStyle, legacy, skiMini } from './carto/style.js'
+import { key as keyStyle, legacy, scene as sceneStyle, skiMini } from './carto/style.js'
 import { skiMiniView } from './carto/minimap.js'
 import { fit, makeView } from './carto/view.js'
 import { compass } from './compass.js'
@@ -22,7 +22,9 @@ import { LEGACY } from './carto/bands.js'
 import { flightGuide } from './flight-sites.js'
 import { canvasFor, flightMaps } from './flight-maps.js'
 import { cover } from './terrain.js'
-import { W, H, places, coords, clamp, elevation, samplePath } from './geo.js'
+import { W, H, coords, clamp, elevation, samplePath } from './geo.js'
+import { sceneNames } from './carto/scene-names.js'
+import { sites } from './flight-sites.js'
 
 const $ = (id) => document.getElementById(id)
 // Scratch canvases for the slope overlay (#288).
@@ -59,20 +61,10 @@ export class Atlas {
     // The side of the Divide the map's relief draws each treeline for (#289).
     this.westOf = divideSide(this.park)
     // `trails` is atlasView() of the park pack (src/carto/data.js), in local metres.
-    const peaks = trails.peaks
-      .map(({ name, x, z, feet }) => ({ name, type: 'peak', xy: [x, z], feet }))
-      .filter((p) => !places.some((q) => Math.hypot(q.xy[0] - p.xy[0], q.xy[1] - p.xy[1]) < 130))
-    const water = trails.lakes
-      .map(({ name, x, z }) => ({ name, type: 'water', xy: [x, z] }))
-      .filter((p) => !places.some((q) => q.name === p.name))
-    this.places = [
-      ...water.slice(0, 10),
-      ...peaks.slice(0, 10),
-      ...places,
-      ...water.slice(10),
-      ...peaks.slice(10),
-    ]
-    // The 2D maps name places from the gazetteer; the 3D views keep this.places.
+    // The 3D views name places from the gazetteer by class (#294), with the
+    // named helicopter viewpoints the gazetteer lacks, such as Hidden Lake Overlook.
+    const viewpoints = sites.filter((s) => s.role === 'drop' && !s.name.endsWith(' start'))
+    this.places = sceneNames(trails.gazetteer, viewpoints)
     this.names = gazetteerNames(trails.gazetteer)
     this.pins = []
     this.badges = []
@@ -88,8 +80,10 @@ export class Atlas {
       lines.map((pts) => ({ id, label: NAME, pts })),
     )
     this.tracks.sort((a, b) => b.pts.length - a.pts.length)
+    const menu = new Set()
     for (const p of this.places.slice().sort((a, b) => a.name.localeCompare(b.name)))
-      $(p.type === 'peak' ? 'peaks' : 'landmarks').append(new Option(p.name, p.name))
+      if (p.type !== 'creek' && !menu.has(p.name) && menu.add(p.name))
+        $(p.type === 'peak' ? 'peaks' : 'landmarks').append(new Option(p.name, p.name))
     const profiles = new Set([...$('explore').options].map((o) => +o.value))
     const sections = document.createElement('optgroup')
     sections.label = 'All named NPS trail sections'
@@ -534,7 +528,9 @@ export class Atlas {
             return
           }
           this.survey ??= new Survey()
-          this.survey.open(this.line, this.places, this.distance, assets)
+          this.survey.open(this.line, this.places, this.distance, assets, (update) =>
+            this.drape(this.line, update),
+          )
         })
         .catch((e) => {
           if (request.signal.aborted) return
@@ -572,6 +568,59 @@ export class Atlas {
     } else Object.assign(this, fit(this.line, this.w, this.h))
     this.probe = this.cursor = null
     this.paint()
+  }
+  // The 3D scout's map drape (#294): the course map's contours and slope
+  // classes for a square around the course, on a clear canvas at the course
+  // band, painted again as relief tiles arrive. update() follows each paint.
+  drape(l, update) {
+    const { metresPerPixel, pixels, cover, least } = sceneStyle.drape
+    const a = l.at(0),
+      b = l.at(l.length)
+    const size = Math.max(least, Math.hypot(b.x - a.x, b.z - a.z) * cover)
+    const w = Math.round(size / metresPerPixel),
+      px = Math.min(pixels, w * 2)
+    const x0 = (a.x + b.x) / 2 - size / 2,
+      z0 = (a.z + b.z) / 2 - size / 2
+    const view = makeView({
+      x: x0 + size / 2,
+      z: z0 + size / 2,
+      k: w / size,
+      w,
+      h: w,
+      pixelWidth: px,
+      pixelHeight: px,
+    })
+    const canvas = makeCanvas(px, px),
+      scratch = makeCanvas(px, px)
+    let live = true
+    const paint = () => {
+      if (!live) return
+      // The relief asks for the band's tiles; their contour overlays follow.
+      const s = scratch.getContext('2d')
+      s.setTransform(px / w, 0, 0, px / w, 0, 0)
+      this.relief(s, view, paint)
+      const c = canvas.getContext('2d')
+      c.setTransform(1, 0, 0, 1, 0, 0)
+      c.clearRect(0, 0, px, px)
+      compose(
+        c,
+        view,
+        { relief: this.relief, line: l, layers: { slope: true }, makeCanvas },
+        presets.scoutDrape,
+      )
+      update?.()
+    }
+    paint()
+    return {
+      canvas,
+      x0,
+      z0,
+      size,
+      dispose: () => {
+        live = false
+        canvas.width = scratch.width = 0
+      },
+    }
   }
   // The course map zooms out to a little past the park frame; the flight chart to the whole survey.
   minScale() {

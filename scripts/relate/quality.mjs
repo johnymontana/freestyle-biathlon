@@ -2,8 +2,8 @@
 // Simulates seeded heats, loads them into relate and prints each measure against its band:
 //   pnpm relate:quality -- [--courses logan-pass,...] [--riders 4] [--seeds 30]
 //     [--player novice,average,expert] [--rules 1|2]
-//     [--start mass|pursuit|interval] [--pursuit heat|par] [--policy baseline|rival|v2]
-//     [--difficulty easy|normal|hard] (policy v2 only)
+//     [--start mass|pursuit|interval] [--pursuit heat|par] [--policy baseline|rival|v2|mind]
+//     [--difficulty easy|normal|hard] (policy v2 or mind)
 //     [--heats file] [--bands file] [--json]
 //     [--format race|showoff|pursuit|sprint|time|all]
 // --format races each heat as an event format of #193 (src/formats.js) in place of --start, and
@@ -74,20 +74,30 @@ for (const f of formats) if (f && !isFormat(f)) throw new Error(`unknown format 
 if (values.format && values.heats)
   throw new Error('--format simulates its own heats, so it takes no --heats file')
 
+// Policy mind (#63) races v2 with a relate per rival, as ?relate=1 does: one engine for the run,
+// one world relate per course. A mind heat takes seconds where a v2 heat takes milliseconds.
+let minds = null
+let mindEngine = null
+
 // Every course, with and without each scripted player level, one course and format at a time.
 // run holds the settings, values by default.
-function* simulatedCourses(run = values) {
+async function* simulatedCourses(run = values) {
   const ids =
     run.courses === 'all' ? lines.toSorted((a, b) => a.run - b.run).map((l) => l.id) : run.courses.split(',')
   const levels = [null, ...run.player.split(',').filter(Boolean)]
   for (const id of ids) {
     const course = makeCourse(grid, id)
-    for (const format of formats) {
-      const heats = []
-      for (const level of levels)
-        for (let seed = 1; seed <= Number(run.seeds ?? 30); seed++)
-          heats.push(
-            simulate(course, {
+    if (run.policy === 'mind') {
+      minds ??= await import('./minds-runner.mjs')
+      mindEngine ??= await minds.mindEngine()
+    }
+    const world = run.policy === 'mind' ? await minds.courseWorld(mindEngine, course) : null
+    try {
+      for (const format of formats) {
+        const heats = []
+        for (const level of levels)
+          for (let seed = 1; seed <= Number(run.seeds ?? 30); seed++) {
+            const settings = {
               seed,
               riders: Number(run.riders),
               level,
@@ -97,9 +107,16 @@ function* simulatedCourses(run = values) {
               policy: run.policy,
               difficulty: run.difficulty ?? null,
               format,
-            }).record,
-          )
-      yield { format: HEATS_FORMAT, heats, ...(format && { event: format }) }
+            }
+            const raced = world
+              ? await minds.simulateMinds(course, settings, { engine: mindEngine, world })
+              : simulate(course, settings)
+            heats.push(raced.record)
+          }
+        yield { format: HEATS_FORMAT, heats, ...(format && { event: format }) }
+      }
+    } finally {
+      await world?.free()
     }
   }
 }
@@ -107,7 +124,7 @@ function* simulatedCourses(run = values) {
 // A heats file split by course. Both statements group by course, so the rows are the same
 // as from one store. A store per course keeps the store's memory to one course's heats, so a
 // heats file covering every course loads as easily as one covering the gate courses.
-function* fileCourses(data) {
+async function* fileCourses(data) {
   for (const heats of Map.groupBy(data.heats, (h) => h.course).values()) yield { ...data, heats }
 }
 
@@ -117,10 +134,10 @@ const table = (head, body) =>
 const engine = await loadEngine()
 
 // The rows of heats.quality and heats.playerResults over parts, one store per part.
-function measure(parts) {
+async function measure(parts) {
   const heat = []
   const players = []
-  for (const part of parts) {
+  for await (const part of parts) {
     // heats.quality reads only rival-only heats; heats.playerResults reads the player heats.
     withDb(buildHeatGraph(engine, part), (db) => {
       // Rows of a format run carry its format, which the heading and player table name.
@@ -134,13 +151,13 @@ function measure(parts) {
 
 // --fields: the band file's field-size matrix, each player row beside its band scaled to the field
 // size. Reported only: a row outside its band never fails the command.
-function fieldsReport() {
+async function fieldsReport() {
   const f = bands.fields
   if (!f) throw new Error(`${values.bands} has no fields run`)
   const out = []
   for (const difficulty of f.difficulties)
     for (const riders of f.riders) {
-      const { heat, players } = measure(
+      const { heat, players } = await measure(
         simulatedCourses({
           courses: f.courses.join(','),
           riders: String(riders),
@@ -186,11 +203,11 @@ function fieldsReport() {
 }
 
 // The race-quality report, and under --gate the verdicts that can fail it.
-function qualityReport() {
+async function qualityReport() {
   const parts = values.heats
     ? fileCourses(JSON.parse(readFileSync(values.heats, 'utf8')))
     : simulatedCourses()
-  const { heat, players } = measure(parts)
+  const { heat, players } = await measure(parts)
   if (!heat.length)
     console.log(
       'No rival-only heats with measures: simulate without --heats, or use a heats file from pnpm relate:heats.\n',
@@ -259,5 +276,5 @@ function qualityReport() {
   }
 }
 
-if (values.fields) fieldsReport()
-else qualityReport()
+if (values.fields) await fieldsReport()
+else await qualityReport()

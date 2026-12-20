@@ -150,3 +150,6 @@ export function compose(c, view, state, { layers, options }) {
   for (const layer of layers) if (visible(layer, view, s)) layer.draw(c, view, s)
   return s.out
 }
+// The 3D scout's map drape (#294): the course map's contours and slope classes
+// on a clear canvas, laid over the terrain.
+presets.scoutDrape = preset([contours, slopeOverlay], { contourLabels: true })

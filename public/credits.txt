@@ -4,6 +4,14 @@ Original game code • Apache License 2.0
 https://github.com/johnymontana/freestyle-biathlon
 https://www.apache.org/licenses/LICENSE-2.0
 
+Portable maths • fdlibm 5.3
+The sine, cosine, tangent, arctangent, exponential and logarithm in src/portable-math.js are
+JavaScript ports of fdlibm, so a race computes the same on every device.
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+Developed at SunPro, a Sun Microsystems, Inc. business. Permission to use, copy, modify, and
+distribute this software is freely granted, provided that this notice is preserved.
+https://www.netlib.org/fdlibm/
+
 Heli-Ski Tour • Original helicopter model and synthesized rotor and turbine effects
 Blender recipe and audio generators distributed with the game source under Apache 2.0.
 https://github.com/johnymontana/freestyle-biathlon/blob/main/scripts/helicopter.py

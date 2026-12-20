@@ -22,7 +22,7 @@ function flurries(scene, uniforms, random) {
       depthWrite: false,
       uniforms,
       vertexShader: `
-      uniform float weatherTime,driftDistance,breezeLevel,screenHeight,beam;
+      uniform float weatherTime,driftDistance,breezeLevel,screenHeight,beam,rangeBand;
       uniform bool ranging;
       uniform vec3 travel;
       uniform vec4 fogBank;
@@ -54,8 +54,9 @@ function flurries(scene, uniforms, random) {
         float focus=smoothstep(1.1,3.2,depth)*(1.-smoothstep(14.,23.8,length(rel)));
         float rain=smoothstep(sizeSeed.y-.017,sizeSeed.y+.017,fogBank.w);
         opacity=focus*rain*(.52+.31*size)*(.94+.06*sin(phase*4.));
-        // Leave the entire 2 m target bank at 10 m clear on any aspect ratio.
-        if(ranging)opacity*=.12*smoothstep(.12,.18,abs(eye.y)/depth);
+        // Leave the entire 2 m target bank at 10 m clear on any aspect ratio; the graded range's
+        // narrow sight picture clears a band as tall as its plate 50 m out (#318).
+        if(ranging)opacity*=.12*smoothstep(rangeBand,rangeBand*1.5,abs(eye.y)/depth);
         energy=.88+beam*.4+.12*sin(wobble);
       }`,
       fragmentShader: `
@@ -167,12 +168,15 @@ export function spindrift(scene, course, ground, air) {
     travel: { value: new T.Vector3() },
     driftDistance: { value: 0 },
     ranging: { value: false },
+    rangeBand: { value: 0.12 },
     screenHeight: { value: 1 },
   }
   const flakes = flurries(scene, uniforms, random)
   const wisps = streamers(scene, course, ground, uniforms, random)
   let drift = 0
-  return (renderer, dt, p, speed, range, recordedDrift, density = 1) => {
+  // band: under the graded range, the half-height of the band kept clear, as a slope (#318).
+  return (renderer, dt, p, speed, range, recordedDrift, density = 1, band = 0.12) => {
+    uniforms.rangeBand.value = band
     flakes.geometry.setDrawRange(0, Math.round(flakes.geometry.attributes.position.count * density))
     drift += dt * (2 + air.breezeLevel.value * 9)
     uniforms.driftDistance.value = recordedDrift ?? drift

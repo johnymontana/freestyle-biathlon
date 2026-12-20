@@ -8,10 +8,12 @@ import { species, raptors } from '../src/wildlife.js'
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, Vector3, Vector4 } from 'three'
 import { readFile } from 'node:fs/promises'
 import { moves, flight } from '../src/freestyle.js'
-import { BLEND, FALLS, acts, bones, motion } from '../src/motion.js'
+import { BLEND, FALLS, STANCE, acts, bones, motion } from '../src/motion.js'
 import { spawnSync } from 'node:child_process'
 import { capture, restore, skierFields } from '../src/replay/frames.js'
 import { markRange, rangeClocks, rangeMarks } from '../src/replay/rivals.js'
+import { LOOP, exitHold, proneExit } from '../src/race.js'
+import { MAT } from '../src/marksmanship.js'
 
 const wildlife = wildlifeLibrary(await library('wildlife'))
 
@@ -653,6 +655,10 @@ async function bounded({ root, pose }) {
   // The rifle swings up beside the head on its way into the hands.
   for (let j = 0; j <= 12; j++)
     states.push([{ ...ski, elapsed: 30, phase: 'range', clock: 16 - j / 20, cooldown: 0 }, 1])
+  // The graded range's positions (#321): getting down, lying or standing to shoot, getting up.
+  for (const stage of ['prone', 'standing'])
+    for (const state of gradedBout(stage).filter((_, i) => i % 6 === 0))
+      states.push([{ ...ski, ...state }, 1])
   const vertex = new Vector3()
   const up = new Vector3(0.3, 1, -0.4).normalize()
   for (const [r, t] of states)
@@ -673,3 +679,255 @@ async function bounded({ root, pose }) {
       }
     }
 }
+
+// A graded range bout (#321), as one stage's frames of race state: getting into position, held,
+// a shot's recoil and bolt, a spare loaded by hand, the top and bottom of a breath, and leaving.
+const exitFor = (stage) => exitHold + (stage === 'prone' ? proneExit : 0)
+function gradedBout(stage, step = 1 / 40, breaths = true) {
+  const pose = (over) => ({ stage, start: 26, exit: 0, bolt: 0.5, breath: 0, load: 0, ...over })
+  const at = (phase, clock, extra = {}, over = {}) => ({
+    speed: 0,
+    turn: 0,
+    tuck: 0,
+    air: null,
+    elapsed: 30,
+    phase,
+    clock,
+    cooldown: 0,
+    ...extra,
+    rangePose: pose(over),
+  })
+  const exit = exitFor(stage)
+  return [
+    ...Array.from({ length: Math.ceil(MAT[stage] / step) + 4 }, (_, j) => at('range', 26 - j * step)),
+    ...Array.from({ length: Math.ceil(0.5 / step) }, (_, j) => at('range', 20, { cooldown: 0.5 - j * step })),
+    ...Array.from({ length: Math.ceil(1 / step) }, (_, j) => at('range', 19, {}, { load: 1 - j * step })),
+    ...(breaths ? [at('range', 18, {}, { breath: 1 }), at('range', 18, {}, { breath: -1 })] : []),
+    ...Array.from({ length: Math.ceil(exit / step) + 1 }, (_, j) =>
+      at('leaving', exit - j * step, {}, { exit, stay: exit }),
+    ),
+  ]
+}
+const aimedAt = (stage) => ({
+  ...gradedBout(stage).at(-1),
+  phase: 'range',
+  clock: 20,
+  rangePose: { ...gradedBout(stage)[0].rangePose },
+})
+// Points of a frame in the skier's turned frame, where the snow is y = 0 at a range.
+const turned = (frame, v) => v.clone().applyQuaternion(frame.pivot)
+
+test('graded range positions hold the rig, the joint limits and the snow in both stages', () => {
+  for (const stage of ['prone', 'standing'])
+    for (const state of gradedBout(stage)) {
+      const name = stage + ' ' + state.phase + ' ' + state.clock.toFixed(3)
+      const frame = motion(state, 1, null, undefined, { rifle: true })
+      checkLimits(frame, name)
+      for (const p of frame.limbs) {
+        // Joint centres stay at least a limb's radius above the snow; the skis and pole baskets
+        // rest on it, never below.
+        for (const [v, radius] of [
+          [p.knee, 0.045],
+          [p.elbow, 0.04],
+          [p.palm, 0.035],
+          [p.hip, 0.08],
+          [p.ankle, 0.08],
+        ])
+          assert.ok(turned(frame, v).y > radius - 1e-3, name + ' ' + turned(frame, v).y)
+        assert.ok(turned(frame, p.ski).y > -1e-6, name)
+        const basket = new Vector3(0, -1.32, 0).applyQuaternion(p.grip).add(p.palm)
+        assert.ok(turned(frame, basket).y > -1e-3, name + ' basket')
+      }
+      // A rig without a rifle keeps its skiing pose at the range, as before.
+      const bare = motion(state, 1)
+      for (const k of ['sling', 'aim', 'recoil', 'graded', 'prone', 'stand', 'bolt', 'breath', 'reload'])
+        assert.equal(bare.act[k], 0, k)
+    }
+  // Held, prone lies low on both elbows; standing stands tall, turned side on with the feet
+  // across the line of fire; both aim down the range (-z), the head looking along the barrel.
+  const lying = motion(aimedAt('prone'), 1, null, undefined, { rifle: true })
+  assert.equal(lying.act.prone, 1)
+  assert.ok(turned(lying, lying.hips).y < 0.2)
+  for (const p of lying.limbs) assert.ok(turned(lying, p.elbow).y < 0.12, 'elbow down')
+  for (const p of lying.limbs)
+    assert.ok(turned(lying, p.ski).z > turned(lying, lying.hips).z + 0.6, 'skis behind')
+  const standing = motion(aimedAt('standing'), 1, null, undefined, { rifle: true })
+  assert.equal(standing.act.stand, 1)
+  assert.ok(turned(standing, standing.hips).y > 0.95)
+  const [l, r] = standing.limbs.map((p) => turned(standing, p.ski))
+  assert.ok(Math.abs(l.x - r.x) < 0.1 && Math.abs(l.z - r.z) > 0.25, 'feet across the line of fire')
+  const leftElbow = turned(standing, standing.limbs[0].elbow)
+  const leftHip = turned(standing, standing.limbs[0].hip)
+  assert.ok(leftElbow.y - leftHip.y < 0.3 && leftElbow.distanceTo(leftHip) < 0.35, 'left elbow on the hip')
+  for (const frame of [lying, standing]) {
+    const [left, right] = frame.limbs
+    const barrel = turned(frame, left.palm.clone().sub(right.palm)).normalize()
+    assert.ok(barrel.angleTo(new Vector3(0, 0, -1)) < 0.06, 'barrel down the range')
+    const look = turned(
+      frame,
+      new Vector3(0, 0, -1).applyQuaternion(frame.torso.clone().multiply(frame.head)),
+    )
+    assert.ok(look.angleTo(new Vector3(0, 0, -1)) < 0.1, 'looking down the range')
+  }
+  // The breath lifts the chest; the bolt and a spare take the right hand off the grip and back.
+  const breath = (b) =>
+    motion(
+      { ...aimedAt('prone'), rangePose: { ...aimedAt('prone').rangePose, breath: b } },
+      1,
+      null,
+      undefined,
+      { rifle: true },
+    )
+  assert.ok(
+    turned(breath(1), breath(1).limbs[0].shoulder).y >
+      turned(breath(-1), breath(-1).limbs[0].shoulder).y + 0.005,
+  )
+  const bolt = motion({ ...aimedAt('standing'), cooldown: 0.2 }, 1, null, undefined, { rifle: true })
+  assert.ok(bolt.act.bolt > 0.5 && bolt.limbs[1].palm.distanceTo(standing.limbs[1].palm) > 0.04)
+  const spare = motion(
+    { ...aimedAt('standing'), rangePose: { ...aimedAt('standing').rangePose, load: 0.5 } },
+    1,
+    null,
+    undefined,
+    { rifle: true },
+  )
+  assert.ok(spare.act.reload > 0.99 && spare.limbs[1].palm.distanceTo(standing.limbs[1].palm) > 0.08)
+  // In position by the end of the mat time (#313); up, and the rifle on the back, before the exit
+  // hold ends, and up from prone before a held rider skates to the penalty loop (#317).
+  for (const stage of ['prone', 'standing']) {
+    const settled = { ...aimedAt(stage), clock: 26 - MAT[stage] }
+    const a = acts(settled, true)
+    assert.ok(a.sling === 1 && a.aim === 1 && a.prone + a.stand === 1, stage)
+    const exit = exitFor(stage)
+    const gone = acts(
+      { ...settled, phase: 'leaving', clock: 0.15, rangePose: { ...settled.rangePose, exit, stay: exit } },
+      true,
+    )
+    assert.ok(gone.sling === 0 && gone.prone + gone.stand === 0, stage)
+    // Held for two misses, the rider skates to the loop once it has stayed exit - 2 skate seconds.
+    const held = { ...settled.rangePose, exit: exit + 3, stay: exit - 2 * LOOP.skate }
+    const skating = acts({ ...settled, phase: 'leaving', clock: 3 + 2 * LOOP.skate, rangePose: held }, true)
+    assert.ok(skating.sling === 0 && skating.prone + skating.stand === 0, stage)
+  }
+  assert.ok(BLEND.getUp <= exitHold + proneExit - 2 * LOOP.skate + 1e-9, 'up from prone at its own pace')
+})
+
+test('graded range positions put both hands on the rifle, clear of the head, and repeat on a seek', async () => {
+  const rider = await loadSkier()
+  const bone = rider.root.getObjectByName('Rifle')
+  for (const stage of ['prone', 'standing']) {
+    const aimed = aimedAt(stage)
+    const frame = rider.pose(aimed, 1)
+    const rifle = skinned(rider, 'Rifle')
+    for (const hand of frame.limbs)
+      assert.ok(nearest(rifle, hand.palm) < 0.03, stage + ' a palm on the rifle')
+    // The cheek rests on the stock: the rifle touches the side of the head, never its middle.
+    const head = () => skinned(rider, 'Head')
+    const centre = (points) => points.reduce((a, b) => a.add(b), new Vector3()).divideScalar(points.length)
+    assert.ok(nearest(rifle, centre(head())) > 0.07 && nearest(head(), rifle[0]) < 1, stage)
+    assert.ok(Math.min(...rifle.map((p) => nearest(head(), p))) < 0.04, stage + ' cheek on the stock')
+    // Through getting down, the bolt, a spare and getting up it never passes through the head, and
+    // swings well clear of it on the way off the back and on again.
+    for (const state of gradedBout(stage).filter((_, i) => i % 3 === 0)) {
+      const frame = rider.pose(state, 1)
+      const points = head()
+      const swing = skinned(rider, 'Rifle').filter((_, i) => i % 3 === 0)
+      const name = stage + ' ' + state.phase + ' ' + state.clock.toFixed(3)
+      assert.ok(nearest(swing, centre(points)) > 0.07, name)
+      if (frame.act.sling > 0 && frame.act.sling < 0.9) {
+        const clear = Math.min(
+          ...swing.map((p) =>
+            nearest(
+              points.filter((_, i) => i % 4 === 0),
+              p,
+            ),
+          ),
+        )
+        assert.ok(clear > 0.05, name + ' ' + clear)
+      }
+    }
+    // One frame's state gives one pose, whatever was posed before: seeking back lands on it.
+    const sample = (state) => {
+      const f = rider.pose(state, 1)
+      rider.root.updateMatrixWorld(true)
+      return [
+        f.hips.clone(),
+        f.pivot.clone(),
+        rider.root.getObjectByName('GripL').getWorldPosition(new Vector3()),
+        rider.root.getObjectByName('GripR').getWorldPosition(new Vector3()),
+        bone.getWorldPosition(new Vector3()),
+      ]
+    }
+    const bout = gradedBout(stage)
+    for (const k of [10, 40, 60, bout.length - 30]) {
+      const first = sample(bout[k])
+      sample(bout.at(-1))
+      sample(bout[0])
+      sample(bout[k + 7])
+      const again = sample(bout[k])
+      for (const [i, v] of first.entries()) assert.ok(v.equals(again[i]), stage + ' ' + k + ' ' + i)
+    }
+  }
+})
+
+test('graded range positions blend without a jump', () => {
+  for (const stage of ['prone', 'standing']) {
+    let last = null
+    for (const state of gradedBout(stage, 1 / 240, false)) {
+      const frame = motion(state, 1, null, undefined, { rifle: true })
+      if (last && state.phase === last.phase) {
+        const at = stage + ' ' + state.phase + ' ' + state.clock.toFixed(3)
+        assert.ok(frame.hips.distanceTo(last.hips) < 0.03, at)
+        assert.ok(frame.pivot.angleTo(last.pivot) < 0.05, at)
+        for (const i of [0, 1]) assert.ok(frame.limbs[i].palm.distanceTo(last.palms[i]) < 0.05, at)
+      }
+      last = {
+        phase: state.phase,
+        hips: frame.hips.clone(),
+        pivot: frame.pivot.clone(),
+        palms: frame.limbs.map((p) => p.palm.clone()),
+      }
+    }
+  }
+})
+
+test('a graded tape restores the range pose inputs between frames (#321)', () => {
+  // Its frames carry them, and acts() reads the same weights from a restored frame as live.
+  const state = {
+    ...Object.fromEntries(skierFields.map((k) => [k, 0])),
+    ...ski,
+    weight: { value: 0, velocity: 0 },
+    contact: null,
+    impact: null,
+    ruleset: { falls: true },
+    after: 0,
+    mood: 1,
+  }
+  for (const bout of [gradedBout('prone'), gradedBout('standing')])
+    for (const live of bout.filter((_, i) => i % 5 === 0)) {
+      const a = { t: 4, ...capture({ ...state, ...live }, null, 4) }
+      const b = {
+        t: 4.1,
+        ...capture(
+          { ...state, ...live, rangePose: { ...live.rangePose, breath: live.rangePose.breath + 0.1 } },
+          null,
+          4.1,
+        ),
+      }
+      const got = restore(a, b, 0.5, 4.05)
+      assert.ok(Math.abs(got.rangePose.breath - live.rangePose.breath - 0.05) < 1e-9)
+      const expected = acts(
+        {
+          ...live,
+          clock: live.clock - 0.05,
+          cooldown: Math.max(0, live.cooldown - 0.05),
+          rangePose: got.rangePose,
+        },
+        true,
+      )
+      const restored = acts(got, true)
+      for (const [k, v] of Object.entries(expected)) assert.ok(Math.abs(restored[k] - v) < 1e-9, k)
+    }
+  // Frames of other rules carry none.
+  assert.ok(!('rangePose' in capture({ ...state, phase: 'range', clock: 12, cooldown: 0 }, null, 4)))
+})

@@ -44,6 +44,10 @@ export function bindStick(pad, move, release, signal) {
   return clear
 }
 
+// At a graded range (#320): the share of a finger's travel the aim moves, and the most a finger
+// may travel, in pixels, for a press to count as a tap in tap mode.
+export const TOUCH_GAIN = 0.6
+const TAP_SLOP = 12
 export function createTouch(keys, options, aim, actions) {
   let steering,
     leap,
@@ -172,6 +176,15 @@ export function createTouch(keys, options, aim, actions) {
   area.onpointerdown = (e) => {
     if (shot || !actions.live()) return
     e.preventDefault()
+    // At a graded range a finger moves the aim by its own travel times TOUCH_GAIN from where the
+    // sight is, so it never covers the target (#320). A tap fires in tap mode, a lift in drag mode.
+    if (e.pointerType !== 'mouse' && actions.graded?.()) {
+      const from = actions.sightAt() ?? { x: aim.x, y: aim.y }
+      area.setPointerCapture(e.pointerId)
+      shot = { id: e.pointerId, x: e.clientX, y: e.clientY, from, moved: 0, relative: true }
+      aim.touch = true
+      return
+    }
     aim.x = e.clientX
     aim.y = e.clientY
     aim.touch = e.pointerType !== 'mouse'
@@ -184,6 +197,15 @@ export function createTouch(keys, options, aim, actions) {
   }
   area.onpointermove = (e) => {
     if (shot ? shot.id !== e.pointerId : e.pointerType !== 'mouse') return
+    if (shot?.relative) {
+      const dx = e.clientX - shot.x,
+        dy = e.clientY - shot.y
+      shot.moved = Math.max(shot.moved, Math.hypot(dx, dy))
+      aim.x = Math.max(0, Math.min(innerWidth, shot.from.x + dx * TOUCH_GAIN))
+      aim.y = Math.max(0, Math.min(innerHeight, shot.from.y + dy * TOUCH_GAIN))
+      aim.touch = true
+      return
+    }
     aim.x = e.clientX
     aim.y = e.clientY
     aim.touch = !!shot
@@ -191,8 +213,9 @@ export function createTouch(keys, options, aim, actions) {
   area.onpointerup = (e) => {
     if (shot?.id !== e.pointerId) return
     area.onpointermove(e)
+    const tapped = !shot.relative || options.aim !== 'tap' || shot.moved < TAP_SLOP
     cancelShot()
-    if (actions.live()) actions.fire()
+    if (actions.live() && tapped) actions.fire()
   }
   area.onpointercancel = area.onlostpointercapture = (e) => {
     if (shot?.id === e.pointerId) cancelShot()

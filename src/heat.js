@@ -2,6 +2,7 @@ import { INDIVIDUAL_PENALTY, Race, rulesetOf, shove } from './race.js'
 import { randomFrom } from './botany.js'
 import { clamp } from './geo.js'
 import { slipstream, towShare } from './speed.js'
+import { hypot } from './portable-math.js'
 
 export const splitEvery = 50
 // A pair of riders changes order only once the gap clears this margin, so
@@ -112,7 +113,8 @@ export function human(rider, heat) {
 // (#317, ADR 0050): a miss adds INDIVIDUAL_PENALTY to the rider's net time and holds nothing.
 // Under the graded range (ADR 0050) every rider
 // reads the same wind, seeded by the heat's seed, and weather is the forecast it follows (#314);
-// autoZero zeroes the player's sight at every grade (#315).
+// autoZero zeroes the player's sight at every grade (#315), and steadier calms the player's hold
+// (Range help, #320).
 export class Heat {
   constructor(
     course,
@@ -127,6 +129,7 @@ export class Heat {
       penalties = null,
       weather = 0,
       autoZero = false,
+      steadier = false,
     } = {},
   ) {
     if (!['race', 'showoff'].includes(format)) throw new Error(`unknown format ${format}`)
@@ -187,6 +190,7 @@ export class Heat {
             windSeed: seed,
             weather,
             autoZero: autoZero && drive === human,
+            steadier: steadier && drive === human,
             // A rival loads its spares by itself until #323 gives it its own range (#316).
             rival: drive !== human,
           }),
@@ -504,7 +508,7 @@ export class Heat {
         const along = b.d - a.d
         const across = side * (b.lateral - a.lateral)
         if (Math.abs(along) >= shove.along || across <= 0 || across > shove.across) continue
-        const reach = Math.hypot(along, across)
+        const reach = hypot(along, across)
         if (reach < nearest) [victim, nearest] = [B, reach]
       }
       if (victim) this.landShove(A, victim, side)

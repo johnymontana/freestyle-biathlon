@@ -4,11 +4,14 @@ import test from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { PerspectiveCamera, Scene, Vector2, Vector3 } from 'three'
 import { contains, unpackCrests } from '../src/crests.js'
-import { lines, makeCourse, places } from '../src/geo.js'
+import { lines, makeCourse } from '../src/geo.js'
+import { sceneNames } from '../src/carto/scene-names.js'
+import { park } from './park.js'
 import { landscape } from '../src/mountains.js'
 import { Race } from '../src/race.js'
 import { ReplayTape } from '../src/replay.js'
-import { Skyline, sightline } from '../src/summits.js'
+import { Skyline } from '../src/skyline.js'
+import { sightline } from '../src/summits.js'
 import { regions } from '../src/surface-regions.js'
 import { unpack } from '../src/terrain.js'
 import { checkEdges } from './scenery-edges.js'
@@ -19,6 +22,7 @@ function inflate(bytes) {
   const data = gunzipSync(bytes)
   return data.buffer.slice(data.byteOffset, data.byteOffset + data.length)
 }
+const places = sceneNames(park.gazetteer)
 const grid = unpack(inflate(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url))))
 const baseline = {
   'logan-pass': 0.3416,
@@ -41,7 +45,7 @@ function checkLabels(scene, course, height) {
   const patch = scene.children.find((m) => m.userData.dem && contains(m.userData.dem, peak.x, peak.z))
     .userData.dem
   assert.ok(peak.x % patch.step || peak.z % patch.step, 'snap to an added crest vertex')
-  for (const { point } of labels.peaks) {
+  for (const { point } of labels.peaks.filter((p) => p.type === 'peak')) {
     const ground = new Vector3(point.x, height(point.x, point.z), point.z)
     assert.ok(ground.project(camera).distanceTo(point.clone().project(camera)) < 1e-6)
   }
@@ -60,13 +64,14 @@ function checkLabels(scene, course, height) {
     const state = tape.sample(time)
     const p = course.at(state.d)
     const eye = new Vector3(p.x, p.y + 2, p.z)
-    labels.previous.copy(eye)
+    assert.ok(labels.rank(eye, false))
+    // The ranking and the sight lines come from the eye's cell alone.
     const samples = labels.peaks.map((peak) => {
-      peak.clear = sightline(grid, eye, peak.point, labels.height)
-      return [height((p.x + peak.point.x) / 2, (p.z + peak.point.z) / 2), peak.clear]
+      peak.clear = sightline(grid, labels.eye, peak.point, labels.height)
+      return [peak.name, height((p.x + peak.point.x) / 2, (p.z + peak.point.z) / 2), peak.clear]
     })
     labels.hide()
-    assert.equal(labels.previous.x, Infinity)
+    assert.equal(labels.cell, null)
     assert.ok(labels.peaks.every((p) => p.clear === null))
     return samples
   }
