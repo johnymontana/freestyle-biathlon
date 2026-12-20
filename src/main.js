@@ -110,7 +110,8 @@ import {
   challengeHtml,
   formatFromSearch,
   heatOptions,
-  recordFor,
+  bestLabel,
+  recordKey,
   rivalsFor,
 } from './formats.js'
 import { circuitBoard, lineupCard, outcomeText } from './circuit-view.js'
@@ -1114,7 +1115,7 @@ async function startSki(course, signal) {
   const ready = lines?.status === 'fulfilled' && lines.value && policy.status === 'fulfilled'
   const par = ready ? lines.value.par : null
   // A Time Challenge races the player's best on this course, or the par time until there is one.
-  if (solo && par) challenge = new TimeChallenge(par, localStorage, course.id)
+  if (solo && par) challenge = new TimeChallenge(par, localStorage, course.id, rules)
   if ((field || solo) && !ready)
     console.warn(
       'Racing without rivals on %s:',
@@ -1195,7 +1196,8 @@ async function startSki(course, signal) {
   document
     .querySelectorAll('#progress b')
     .forEach((b, i) => (b.style.left = (100 * race.course.ranges[i]) / race.course.length + '%'))
-  set('best', 'Best ' + personalBest(recordFor(race.course, eventFormat, eventRules)).toLocaleString('en-US'))
+  const record = recordKey({ course: race.course, format: eventFormat, rules: eventRules })
+  set('best', bestLabel(eventRules) + ' ' + personalBest(record).toLocaleString('en-US'))
   set('event', '')
   set('notice', '')
   set('count', '3')
@@ -1517,7 +1519,8 @@ function results() {
   resetInput()
   sound.mix('results')
   // A test's piloted run (?e2e) reads the best but never sets one.
-  const prev = personalBest(recordFor(race.course, eventFormat, eventRules), e2e ? 0 : race.score)
+  const record = recordKey({ course: race.course, format: eventFormat, rules: eventRules })
+  const prev = personalBest(record, e2e ? 0 : race.score)
   sound.speak(race.score > prev ? 'best' : 'finish')
   resultsPanel(prev)
   if (__RELATE__ && run?.heat) career?.afterHeat()
@@ -1557,7 +1560,11 @@ function resultsPanel(prev) {
     : ''
   panel(
     race.course.name + ' · ' + race.course.km + ' km',
-    complete ? 'Tour complete' : race.score > prev ? 'New best!' : 'Run complete',
+    complete
+      ? 'Tour complete'
+      : race.score > prev
+        ? 'New ' + bestLabel(eventRules).toLowerCase() + '!'
+        : 'Run complete',
     (challenge && run.heat
       ? challengeHtml(challenge.finish(run.heat.player), time)
       : run.heat
