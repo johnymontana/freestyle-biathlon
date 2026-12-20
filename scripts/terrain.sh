@@ -25,9 +25,6 @@ for t in N48W114 N48W117; do
 done
 api='https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services'
 fetch_asset "$api/GLAC_Boundary_2019/FeatureServer/6/query?where=1%3D1&outFields=*&outSR=4326&f=geojson" boundary.json
-for layer in GlacierPeaks/0 GlacierLakes/2 GLAC_Trails_2019/3; do
-  fetch_asset "$api/${layer%/*}/FeatureServer/${layer#*/}/query?where=1%3D1&outFields=*&outSR=4326&maxAllowableOffset=0.000054&geometryPrecision=6&f=geojson" "${layer%/*}.json"
-done
 # Later inputs take precedence. Use USGS wherever available.
 warp=(-overwrite -t_srs EPSG:26912 -te 224000 5332000 344000 5444000 -tr 10 10 -of ENVI -wm 512 -multi -wo NUM_THREADS=4)
 gdalwarp "${warp[@]}" -ot Int16 -r bilinear -dstnodata -9999 N48W115.hgt N49W114.hgt N49W115.hgt n49w114.tif n49w115.tif whole.bin
@@ -35,3 +32,7 @@ gdalwarp "${warp[@]}" -ot Byte -r near N48W114.tif N48W117.tif cover.bin
 node "$root/scripts/pack.mjs" "$PWD"
 mkdir -p "$root/terrain"
 gdal_translate -of COG -co COMPRESS=DEFLATE -co PREDICTOR=YES -co NUM_THREADS=4 whole.bin "$root/terrain/Glacier-10m.tif"
+# Trails, the boundary and the gazetteer (park.bin) come from pinned downloads in scripts/park-sources.json.
+cd "$root"
+node scripts/park-vectors.mjs fetch
+node scripts/park-vectors.mjs

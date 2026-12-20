@@ -1,0 +1,50 @@
+{
+  "checked": "2026-12-20",
+  "note": "Inputs to scripts/park-vectors.mjs. ArcGIS layers are NPS FeatureServer queries in EPSG:4326 (the same queries as scripts/terrain.sh); GNIS is the USGS state file, pipe-delimited. Run: node scripts/park-vectors.mjs fetch && node scripts/park-vectors.mjs",
+  "gnis": {
+    "file": "DomesticNames_MT_Text.zip",
+    "member": "Text/DomesticNames_MT.txt",
+    "published": "2026-11-02"
+  },
+  "sources": {
+    "boundary.json": {
+      "url": "https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Boundary_2019/FeatureServer/6/query?where=1%3D1&outFields=*&outSR=4326&f=geojson",
+      "credit": "National Park Service, Glacier National Park GIS: park boundary (GLAC_Boundary_2019)",
+      "bytes": 177591,
+      "sha256": "16fc0be669a19c9037f9e4b35a6fe51a303a75d93f14f4c1434f75832d28167c",
+      "downloaded": "2026-12-20",
+      "features": 1
+    },
+    "GLAC_Trails_2019.json": {
+      "url": "https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GLAC_Trails_2019/FeatureServer/3/query?where=1%3D1&outFields=*&outSR=4326&maxAllowableOffset=0.000054&geometryPrecision=6&f=geojson",
+      "credit": "National Park Service, Glacier National Park GIS: trails (GLAC_Trails_2019)",
+      "bytes": 724322,
+      "sha256": "6e2be889ac53b6e13b393b5493369f89543c753aec5338392ebf7c8828d101f3",
+      "downloaded": "2026-12-20",
+      "features": 430
+    },
+    "GlacierPeaks.json": {
+      "url": "https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierPeaks/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&maxAllowableOffset=0.000054&geometryPrecision=6&f=geojson",
+      "credit": "National Park Service, Glacier National Park GIS: peaks and heights (GlacierPeaks)",
+      "bytes": 46440,
+      "sha256": "46bf00e34cdfde47bd259547176ce760ebcc37152645452e65f29e09da3b061f",
+      "downloaded": "2026-12-20",
+      "features": 185
+    },
+    "GlacierLakes.json": {
+      "url": "https://services1.arcgis.com/fBc8EJBxQRMcHlei/arcgis/rest/services/GlacierLakes/FeatureServer/2/query?where=1%3D1&outFields=*&outSR=4326&maxAllowableOffset=0.000054&geometryPrecision=6&f=geojson",
+      "credit": "National Park Service, Glacier National Park GIS: lake polygons (GlacierLakes)",
+      "bytes": 471657,
+      "sha256": "1f89a0cff7015eb76ada33fcefe9ab669eebd01133c8feb3ae25f6b7abdbec56",
+      "downloaded": "2026-12-20",
+      "features": 727
+    },
+    "DomesticNames_MT_Text.zip": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/DomesticNames/DomesticNames_MT_Text.zip",
+      "credit": "U.S. Geological Survey, Geographic Names Information System (GNIS) Domestic Names for Montana, published 2026-11-02",
+      "bytes": 1516013,
+      "sha256": "867f7ad0f89e35e76f6bb952b1ff69742a767a61817ab7909199950b6d3a9e56",
+      "downloaded": "2026-12-20"
+    }
+  }
+}

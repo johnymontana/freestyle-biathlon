@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { parkView } from './park.js'
 import { Atlas, flightGuide } from '../src/atlas.js'
 import { lines, makeCourse } from '../src/geo.js'
 import { Flight } from '../src/flight-motion.js'
 import { dropFor, RING_RADIUS, siteById } from '../src/flight-sites.js'
 import { grid } from './grid.js'
 
-const trails = JSON.parse(readFileSync(new URL('../src/assets/geo/trails.json', import.meta.url)))
+const trails = parkView
 const courses = lines.map(({ id }) => makeCourse(grid, id))
 const target = 'logan-pass'
 const base = siteById('west-glacier')

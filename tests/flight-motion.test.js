@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { parkView } from './park.js'
 import { Flight } from '../src/flight-motion.js'
 import { W, H } from '../src/terrain.js'
 
@@ -183,7 +183,7 @@ test('a bank toward a ridge outside the straight corridor triggers an early warn
 })
 
 test('the entire park remains reachable before the outer grid progressively limits outward travel', () => {
-  const { boundary } = JSON.parse(readFileSync(new URL('../src/assets/geo/trails.json', import.meta.url)))
+  const { boundary } = parkView
   const margins = boundary.flat().map(([x, z]) => Math.min(x, W - x, z, H - z))
   // The edge warning starts 5.7 km from the grid edge.
   assert.ok(Math.min(...margins) > 5704)
