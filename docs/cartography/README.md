@@ -50,4 +50,6 @@ These images support the cartography review of December 2026. The review, the cr
 
 [style.md](style.md) is the map style guide: palette, type classes, scale bands and layer order.
 
+[indigenous-names-draft.md](indigenous-names-draft.md) is an unreviewed draft list of Indigenous place names for issue #284. No name in it is approved or used by the game.
+
 The game does not load anything in this folder.
