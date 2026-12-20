@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { riders } from '../src/rivals/cast.js'
-import { castInputs } from '../scripts/cast-inputs.mjs'
+import { DRAWN_BY, castInputs } from '../scripts/cast-inputs.mjs'
 
 const dir = new URL('../src/assets/cast/', import.meta.url)
 const webp = readdirSync(dir).filter((f) => f.endsWith('.webp'))
@@ -42,4 +42,15 @@ test('every rider has a pose of their own in the renderer', () => {
   const renderer = readFileSync(new URL('../scripts/cast-cards.js', import.meta.url), 'utf8')
   for (const { id } of riders)
     assert.match(renderer, new RegExp(`'${id}': \\{\\s*pose: '[^']+',\\s*why: `), id)
+})
+
+test('the fingerprint covers every module a rider is drawn with', () => {
+  for (const from of ['../src/rider.js', '../src/tailoring.js']) {
+    const source = readFileSync(new URL(from, import.meta.url), 'utf8')
+    for (const [, dep] of source.matchAll(/from '\.\/([\w-]+\.js)'/g))
+      assert.ok(
+        DRAWN_BY.includes('../src/' + dep) || dep === 'scene-assets.js',
+        `${from} imports ${dep}; add it to DRAWN_BY in scripts/cast-inputs.mjs`,
+      )
+  }
 })

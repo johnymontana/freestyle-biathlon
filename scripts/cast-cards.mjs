@@ -8,7 +8,7 @@
 //   pnpm cast:cards --sheet <file.png>  also write a contact sheet of all twelve there
 //
 // --check compares bytes, which only holds on the machine that rendered them: another OS, CPU or
-// Chromium may draw or encode differently. tests/cast-cards.test.js checks inputs.json instead.
+// Chromium may draw or encode differently. tests/cast-portraits.test.js checks inputs.json instead.
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { castInputs } from './cast-inputs.mjs'
@@ -28,10 +28,12 @@ const dir = new URL('../src/assets/cast/', import.meta.url)
 const vite = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url))
 const origin = `http://127.0.0.1:${values.port}/`
 const server = spawn(process.execPath, [vite, '--host', '127.0.0.1', '--port', values.port, '--strictPort'], {
-  stdio: 'ignore',
+  stdio: ['ignore', 'ignore', 'inherit'],
 })
 try {
   for (let i = 0; ; i++) {
+    // With the port taken this server exits, and another checkout's could answer instead.
+    if (server.exitCode !== null) throw new Error(`the dev server could not start on ${origin}; try --port`)
     try {
       // Only this checkout's dev server serves the renderer; another server on the port does not.
       const res = await fetch(origin + 'scripts/cast-cards.js')
@@ -75,7 +77,8 @@ try {
     )
   }
   console.log(`${shots.length} portraits, ${(total / 1024).toFixed(1)} KB`)
-  if (!values.check) writeFileSync(new URL('inputs.json', dir), JSON.stringify(castInputs(), null, 2) + '\n')
+  if (!values.check && !clipped.length)
+    writeFileSync(new URL('inputs.json', dir), JSON.stringify(castInputs(), null, 2) + '\n')
   if (clipped.length) {
     console.error(`Leaves the frame: ${clipped.join(', ')}. Adjust the pose in scripts/cast-cards.js.`)
     process.exitCode = 1
