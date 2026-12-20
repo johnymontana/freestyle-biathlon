@@ -1,0 +1,212 @@
+import { parTimes, pursuitDelays } from './heat.js'
+
+// Event types (#193): the five formats of ADR 0036, each a configuration of a heat. No DOM,
+// three or audio. A format sets the start, the win rule, whether a miss is held at the range exit
+// and whether the player races alone. Every format id is permanent: circuit events, settings and
+// stored ghosts key by it.
+//
+//   start   'mass' | 'pursuit' | 'interval', as Heat takes it (#144)
+//   heat    the Heat's own win rule: 'race' (finish order; net time for an interval start, which
+//           Heat applies itself) or 'showoff' (score, no miss penalty)
+//   misses  a miss is held at the range exit (ADR 0036). Show Off scores it nothing instead
+//   solo    the player races alone, against a ghost of the par time or their best
+export const FORMATS = Object.freeze(
+  [
+    { id: 'race', name: 'Race', start: 'mass', heat: 'race', misses: true, solo: false },
+    { id: 'showoff', name: 'Show Off', start: 'mass', heat: 'showoff', misses: false, solo: false },
+    { id: 'pursuit', name: 'Pursuit', start: 'pursuit', heat: 'race', misses: true, solo: false },
+    { id: 'sprint', name: 'Sprint', start: 'interval', heat: 'race', misses: true, solo: false },
+    { id: 'time', name: 'Time Challenge', start: 'mass', heat: 'race', misses: true, solo: true },
+  ].map((f) => Object.freeze(f)),
+)
+const byId = new Map(FORMATS.map((f) => [f.id, f]))
+export const formatOf = (id) => byId.get(id) ?? byId.get('race')
+export const isFormat = (id) => byId.has(id)
+
+// The formats each course supports, by permanent course id (ADR 0015), the circuit's event format
+// first. Every course has baked par times (#41), so every course can host all five; the order
+// spreads the circuit's events across the formats, a few of each in every tier but the first.
+const all = (first) => [first, ...FORMATS.map((f) => f.id).filter((id) => id !== first)]
+export const COURSE_FORMATS = Object.freeze({
+  'logan-pass': all('race'),
+  'bowman-lake': all('race'),
+  'hidden-lake': all('showoff'),
+  'two-medicine': all('pursuit'),
+  'lake-mcdonald': all('race'),
+  'piegan-shoulder': all('showoff'),
+  'reynolds-creek': all('sprint'),
+  'many-glacier': all('race'),
+  'numa-woods': all('pursuit'),
+  'josephine-bowl': all('showoff'),
+  'garden-wall': all('sprint'),
+  'mount-brown': all('pursuit'),
+  'rising-wolf': all('race'),
+})
+export const formatsFor = (courseId) => COURSE_FORMATS[courseId] ?? ['race']
+
+// The format a ?format= link asks for, or null.
+export function formatFromSearch(search) {
+  const id = new URLSearchParams(search).get('format')
+  return isFormat(id) ? id : null
+}
+
+// The Heat options for a format: its win rule, its start and whether misses are held. For a
+// pursuit, `previous` holds the last heat's times by rider id (the circuit's earlier heat) and
+// `par` the course's baked par for everyone else; start is then a function of the heat's
+// entries, which startHeat resolves once the field is drawn. The player has no persona, so par
+// expects them at `playerSkill`, or at the field's mean skill without it. `gaps` scales every
+// delay: 1 is ADR 0036's pursuit, where the field should meet at the finish.
+export function heatOptions(format, { par = null, previous = null, playerSkill = null, gaps = 1 } = {}) {
+  const f = typeof format === 'string' ? formatOf(format) : format
+  const options = { format: f.heat, penalties: f.misses }
+  if (f.start !== 'pursuit') return { ...options, start: { type: f.start } }
+  return {
+    ...options,
+    start: (entries) => {
+      const skilled = entries.map((e) =>
+        e.persona || playerSkill == null ? e : { ...e, persona: { skill: playerSkill } },
+      )
+      const expected = par ? parTimes(par, skilled) : {}
+      for (const [id, t] of Object.entries(previous ?? {})) if (Number.isFinite(t)) expected[id] = t
+      const delays = pursuitDelays(expected)
+      for (const id in delays) delays[id] *= gaps
+      return { type: 'pursuit', delays }
+    },
+  }
+}
+
+// Time Challenge. Par marks are heat-clock times every 50 m from the start, as Heat's splits are
+// (scripts/relate/bake.mjs): mark k + 1 of a ghost lines up with a rider's splits[k].
+export const MARK = 50
+const MEDALS = ['gold', 'silver', 'bronze']
+
+// The medal for a time at the last par mark: gold at expert par or better, silver within half
+// the way to field par, bronze at field par. Start values: the par is baked without miss holds.
+export function parMedal(par, time) {
+  const expert = par.expert.at(-1)
+  const field = par.field.at(-1)
+  if (!Number.isFinite(time)) return null
+  if (time <= expert) return 'gold'
+  if (time <= (expert + field) / 2) return 'silver'
+  return time <= field ? 'bronze' : null
+}
+export const medalRank = (m) => (MEDALS.includes(m) ? MEDALS.indexOf(m) : MEDALS.length)
+
+// A ghost: the times one run reached each 50 m mark, from 0 m. It is kept as numbers only, so a
+// stored ghost stays far under #193's 200 KB bound (the longest course's is under 1 KB).
+export const GHOST_FORMAT = 'glacier-rush-ghost'
+export const GHOST_KEY = 'rush.ghost.'
+
+export const parGhost = (par) => ({ source: 'par', times: [...par.field] })
+
+// A rider's run as a ghost, from its heat splits; null if it reached no mark.
+export function splitsGhost(rider) {
+  const times = [0, ...rider.splits.map((s) => Math.round(s.t * 100) / 100)]
+  return times.length > 1 ? { source: 'best', times } : null
+}
+
+// Seconds the rider is behind the ghost (negative when ahead) at the last mark both passed, or
+// null before the first.
+export function ghostGap(ghost, rider) {
+  const k = Math.min(rider.splits.length, ghost.times.length - 1)
+  return k < 1 ? null : rider.splits[k - 1].t - ghost.times[k]
+}
+
+// The time a run reached the last par mark, which a medal is judged on, or null.
+export const parMarkTime = (par, rider) => rider.splits[par.field.length - 2]?.t ?? null
+
+const isTimes = (v) =>
+  Array.isArray(v) &&
+  v.length > 1 &&
+  v.length < 4000 &&
+  v.every((t, i) => Number.isFinite(t) && t >= (v[i - 1] ?? 0))
+
+// The player's best ghost for a course, or null when there is none or it cannot be read.
+export function readGhost(storage, courseId) {
+  try {
+    const doc = JSON.parse(storage?.getItem(GHOST_KEY + courseId))
+    return doc?.format === GHOST_FORMAT && doc.version === 1 && doc.course === courseId && isTimes(doc.times)
+      ? { source: 'best', times: doc.times }
+      : null
+  } catch {
+    return null
+  }
+}
+
+// Keeps `ghost` as the course's best when it reached as many marks and was faster at the last
+// one. Returns true when it was saved. Storage failure keeps the old ghost.
+export function saveGhost(storage, courseId, ghost) {
+  if (!ghost || !isTimes(ghost.times)) return false
+  const old = readGhost(storage, courseId)
+  if (old && (old.times.length > ghost.times.length || old.times.at(-1) <= ghost.times.at(-1))) return false
+  try {
+    storage.setItem(
+      GHOST_KEY + courseId,
+      JSON.stringify({ format: GHOST_FORMAT, version: 1, course: courseId, times: ghost.times }),
+    )
+    return true
+  } catch {
+    return false
+  }
+}
+
+// A Time Challenge in progress (#193): the ghost it races, its HUD readout and, once the run is
+// over, its result, worked out once. A finished run faster at the last mark becomes the ghost.
+export class TimeChallenge {
+  constructor(par, storage, courseId) {
+    this.par = par
+    this.storage = storage
+    this.course = courseId
+    this.ghost = readGhost(storage, courseId) ?? parGhost(par)
+    this.result = null
+  }
+  get label() {
+    return this.ghost.source === 'best' ? 'Best' : 'Par'
+  }
+  // The gap to the ghost as the HUD shows it: + behind, − ahead, '' before the first mark.
+  gapText(rider) {
+    const gap = ghostGap(this.ghost, rider)
+    if (gap == null) return ''
+    const text = Math.abs(gap).toFixed(1)
+    return (text === '0.0' ? '' : gap > 0 ? '+' : '−') + text + ' s'
+  }
+  finish(rider) {
+    if (this.result) return this.result
+    const mark = parMarkTime(this.par, rider)
+    this.result = {
+      medal: mark == null ? null : parMedal(this.par, mark),
+      mark,
+      par: this.par.field.at(-1),
+      best: rider.finishedAt != null && saveGhost(this.storage, this.course, splitsGhost(rider)),
+    }
+    return this.result
+  }
+}
+
+const MEDAL_NAMES = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' }
+// A Time Challenge result as the results panel shows it. time formats a race time.
+export function challengeHtml(result, time) {
+  const medal = result.medal ? MEDAL_NAMES[result.medal] + ' against par' : 'Outside par'
+  return (
+    '<div class="outcome">Time Challenge · ' +
+    (result.mark == null
+      ? 'Did not finish'
+      : time(result.mark) + ' · par ' + time(result.par) + ' · ' + medal) +
+    (result.best ? ' · New best ghost' : '') +
+    '</div>'
+  )
+}
+
+// How many rivals a run races (#193): a circuit heat its line-up, a Time Challenge and the tour
+// none, a Quick Run ?rivals=N, else none for a Race and a field of the Field size setting (size
+// riders) for any other format.
+export function rivalsFor({ format, lineup = null, tour = false, rivals = 0, size }) {
+  if (tour || formatOf(format).solo) return 0
+  if (lineup) return lineup.rivals.length
+  return rivals || (format === 'race' ? 0 : size - 1)
+}
+
+// The best score's record for a run (course-identity.js personalBest): a Race keeps the course's
+// own, and each other format a record of its own, so a Show Off without holds sets no Race best.
+export const recordFor = (course, format) =>
+  format === 'race' ? course : { id: course.id + '.' + format, run: NaN }

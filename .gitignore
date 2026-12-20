@@ -81,6 +81,10 @@ voices-*.bin
 /docs/hidden-lake-preview.png
 /docs/many-glacier.png
 
+# Heat captures (#68) and stores loaded from them, kept with bug reports instead
+/glacier-rush-heat-*.json
+/*.rl
+
 # Relate vault runtime files and generated views
 /docs/adr/.relate/
 /docs/adr/.relate.lock

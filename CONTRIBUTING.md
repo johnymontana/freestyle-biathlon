@@ -34,6 +34,24 @@ Try the affected feature on the relevant courses. A short regression pass covers
 - Open the map, scout a course and check the elevation profile. For UI changes, check touch controls and a narrow screen.
 - For asset or packaging changes, try `pnpm preview` and open `Glacier-Rush.html` directly offline. Return to the main menu from flight and skiing. Check that the title image changes, the course stays selected and the browser reports no asset failures. For artwork changes, compare the same scene in portrait and landscape.
 
+### Capture a heat for a bug report
+
+Add `capture=1` to a heat’s address, for example `?run=13&rivals=7&capture=1`. The pause menu and the results panel then offer **Save heat log**, which downloads `glacier-rush-heat-<course id>-<seed>.json`. The file holds the build, the course `id` and `run`, the rules version, the seed, the start, the graphics profile, the browser family, every rider with its persona, and the heat’s events, splits and standings in order. It holds no player name, settings, storage contents or input recording, and nothing is sent anywhere. Attach it to the issue. A capture taken from the pause menu has the standings so far and `settled: false`. The course, rules, seed, start, policy and penalties are enough to race the rivals again, but not the player, whose input is not recorded. The format is defined in `src/heat-capture.js` and [ADR 0043](docs/adr/ADR/0043.md).
+
+Load a capture into an in-memory relate as the heat event graph (ADR 0029) and print the standard heat queries: the event count, events by kind, standings at the last common split, gaps, passes, duels and the result. `--json` prints the same as JSON.
+
+```sh
+node scripts/relate/load-capture.mjs glacier-rush-heat-rising-wolf-123456.json
+```
+
+With the [Relate CLI](https://github.com/relatedb/relate) 1.6+ on `PATH`, `--out` also writes an on-disk store to explore. Keep it out of Git.
+
+```sh
+node scripts/relate/load-capture.mjs glacier-rush-heat-rising-wolf-123456.json --out heat.rl
+relate query --database heat.rl --read-only --mode jsonl \
+  'MATCH (e:Event)-[:PASSED]->(b:Rider) MATCH (e)-[:BY]->(a:Rider) RETURN e.t, a.name, b.name ORDER BY e.t'
+```
+
 ## Measure a frame
 
 Add `?perf=1` to a run to keep the performance monitor open with draw calls, triangles, shader programs, textures and geometries from `renderer.info`, counted with the shadow pass, and the time each frame spends in five phases: simulate (the race or heat), minds (rider policies), pose, placement and render. Tests read the latest frame from `window.glacierPerf`.

@@ -5,6 +5,9 @@
 //     [--start mass|pursuit|interval] [--pursuit heat|par] [--policy baseline|rival|v2]
 //     [--difficulty easy|normal|hard] (policy v2 only)
 //     [--heats file] [--bands file] [--json]
+//     [--format race|showoff|pursuit|sprint|time|all]
+// --format races each heat as an event format of #193 (src/formats.js) in place of --start, and
+// reports each format's measures under its own heading; all runs the five in turn.
 //   pnpm relate:quality -- --gate
 // Each band prints pass or fail. A fail stops the command (exit 1) only under --gate, which runs the
 // gate settings from the band file, and only for a band whose milestone is marked closed (#197).
@@ -13,9 +16,10 @@ import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { lines, makeCourse } from '../../src/geo.js'
 import { playerResults, quality } from '../../src/relate/statements/heats.js'
-import { loadEngine, rows } from './engine.mjs'
+import { loadEngine, rows, withDb } from './engine.mjs'
 import { buildHeatGraph } from './heats-graph.mjs'
 import { HEATS_FORMAT, grid, simulate } from './heat-runner.mjs'
+import { FORMATS, isFormat } from '../../src/formats.js'
 import { describe, label, readBands, verdicts } from './quality-gate.mjs'
 
 const { values } = parseArgs({
@@ -28,6 +32,7 @@ const { values } = parseArgs({
     rules: { type: 'string', default: '1' },
     start: { type: 'string', default: 'mass' },
     pursuit: { type: 'string', default: 'heat' },
+    format: { type: 'string' },
     policy: { type: 'string', default: 'baseline' },
     difficulty: { type: 'string' },
     heats: { type: 'string' },
@@ -41,6 +46,7 @@ const bands = readBands(values.bands)
 if (values.gate) {
   if (!bands.gate) throw new Error(`${values.bands} has no gate run`)
   if (values.heats) throw new Error('--gate simulates its own heats, so it takes no --heats file')
+  if (values.format) throw new Error("--gate runs the band file's settings, so it takes no --format")
   const g = bands.gate
   Object.assign(values, {
     courses: g.courses.join(','),
@@ -55,7 +61,13 @@ if (values.gate) {
   })
 }
 
-// Every course, with and without each scripted player level, one course at a time.
+const formats =
+  values.format === 'all' ? FORMATS.map((f) => f.id) : values.format ? values.format.split(',') : [null]
+for (const f of formats) if (f && !isFormat(f)) throw new Error(`unknown format ${f}`)
+if (values.format && values.heats)
+  throw new Error('--format simulates its own heats, so it takes no --heats file')
+
+// Every course, with and without each scripted player level, one course and format at a time.
 function* simulatedCourses() {
   const ids =
     values.courses === 'all'
@@ -63,29 +75,32 @@ function* simulatedCourses() {
       : values.courses.split(',')
   const levels = [null, ...values.player.split(',').filter(Boolean)]
   for (const id of ids) {
-    const heats = []
     const course = makeCourse(grid, id)
-    for (const level of levels)
-      for (let seed = 1; seed <= Number(values.seeds); seed++)
-        heats.push(
-          simulate(course, {
-            seed,
-            riders: Number(values.riders),
-            level,
-            rules: values.rules,
-            start: values.start,
-            pursuit: values.pursuit,
-            policy: values.policy,
-            difficulty: values.difficulty ?? null,
-          }).record,
-        )
-    yield { format: HEATS_FORMAT, heats }
+    for (const format of formats) {
+      const heats = []
+      for (const level of levels)
+        for (let seed = 1; seed <= Number(values.seeds); seed++)
+          heats.push(
+            simulate(course, {
+              seed,
+              riders: Number(values.riders),
+              level,
+              rules: values.rules,
+              start: values.start,
+              pursuit: values.pursuit,
+              policy: values.policy,
+              difficulty: values.difficulty ?? null,
+              format,
+            }).record,
+          )
+      yield { format: HEATS_FORMAT, heats, ...(format && { event: format }) }
+    }
   }
 }
 
 // A heats file split by course. Both statements group by course, so the rows are the same
-// as from one store, and each store stays small: the 1,200 heats of the gate run in one
-// store overrun relate's wasm memory.
+// as from one store. A store per course keeps the store's memory to one course's heats, so a
+// heats file covering every course loads as easily as one covering the gate courses.
 function* fileCourses(data) {
   for (const heats of Map.groupBy(data.heats, (h) => h.course).values()) yield { ...data, heats }
 }
@@ -99,13 +114,12 @@ const players = []
 const parts = values.heats ? fileCourses(JSON.parse(readFileSync(values.heats, 'utf8'))) : simulatedCourses()
 for (const part of parts) {
   // heats.quality reads only rival-only heats; heats.playerResults reads the player heats.
-  const db = buildHeatGraph(engine, part)
-  try {
-    heat.push(...rows(db, quality))
-    players.push(...rows(db, playerResults))
-  } finally {
-    db.free()
-  }
+  withDb(buildHeatGraph(engine, part), (db) => {
+    // Rows of a format run carry its format, which the heading and player table name.
+    const tag = (r) => (part.event ? { ...r, format: part.event } : r)
+    heat.push(...rows(db, quality).map(tag))
+    players.push(...rows(db, playerResults).map(tag))
+  })
 }
 if (!heat.length)
   console.log(
@@ -125,7 +139,7 @@ if (values.json) console.log(JSON.stringify({ bands, gate: values.gate, ...judge
 else {
   for (const { row: r, bands: bs } of judged.heatRows) {
     console.log(
-      `## ${r.course}, rules ${r.rules}, ${r.start} start, ${r.riders} riders, ${r.heats} heats, ${r.unfinished} riders unfinished\n`,
+      `## ${r.course}${r.format ? `, ${r.format}` : ''}, rules ${r.rules}, ${r.start} start, ${r.riders} riders, ${r.heats} heats, ${r.unfinished} riders unfinished\n`,
     )
     const body = bs.map((b) => [b.measure, b.value, describe(b.band), label(b, values.gate), b.band.source])
     console.log(table(['measure', 'value', 'band', 'status', 'source'], body) + '\n')
@@ -137,7 +151,7 @@ else {
       return [
         p.course,
         p.rules,
-        p.start,
+        p.format ?? p.start,
         p.level,
         p.heats,
         p.winRate,
@@ -150,7 +164,7 @@ else {
     const head = [
       'course',
       'rules',
-      'start',
+      'format or start',
       'level',
       'heats',
       'winRate',

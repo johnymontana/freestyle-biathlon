@@ -12,6 +12,7 @@ import {
   rows,
   run,
   script,
+  withDb,
 } from '../scripts/relate/engine.mjs'
 import { atLeast } from '../scripts/relate/cli.mjs'
 import { sample } from '../scripts/relate/measure.mjs'
@@ -307,4 +308,48 @@ test('atLeast compares versions part by part', () => {
     [1, 0, 0],
   ])
     assert.ok(!atLeast(v, min), v.join('.'))
+})
+
+// After a wasm trap, free() throws "attempted to take ownership of Rust value while it was
+// borrowed" (relatedb/relate#2209). That must never replace the error that caused it.
+class TrappedDb {
+  freed = 0
+  execute() {
+    throw new Error('first: the step failed')
+  }
+  free() {
+    this.freed++
+    throw new Error('attempted to take ownership of Rust value while it was borrowed')
+  }
+}
+
+test('buildDb rethrows the failing step, not a throw from free()', () => {
+  const made = []
+  const engine = {
+    RelateDb: class extends TrappedDb {
+      constructor() {
+        super()
+        made.push(this)
+      }
+    },
+  }
+  assert.throws(() => buildDb(engine, [[q('RETURN 1')]]), /first: the step failed/)
+  assert.equal(made[0].freed, 1)
+})
+
+test('withDb frees the handle and keeps the first error', () => {
+  const db = new TrappedDb()
+  assert.throws(() => withDb(db, (d) => d.execute()), /first: the step failed/)
+  assert.equal(db.freed, 1)
+  let freed = 0
+  const real = new RelateDb()
+  const spy = { execute: (...a) => real.execute(...a), free: () => (freed++, real.free()) }
+  assert.equal(
+    withDb(spy, (d) => rows(d, q('RETURN 2 AS n'))[0].n),
+    2,
+  )
+  assert.equal(freed, 1)
+  const other = { free: () => freed++ }
+  assert.throws(() => withDb(other, async () => 1), /synchronous fn/)
+  assert.equal(freed, 2)
 })

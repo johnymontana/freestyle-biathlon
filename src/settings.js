@@ -116,6 +116,7 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
   const plain = [
     'difficulty',
     'field',
+    'format',
     'trickAssist',
     'toggleTuck',
     'toggleBrake',
