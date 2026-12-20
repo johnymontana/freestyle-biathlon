@@ -17,6 +17,8 @@ headwear_style: "bobble"
 pack: "daypack"
 signature: "rodeo"
 voice: "Big and theatrical, never not performing."
+stance: "rival"
+stance_reason: "Will not share a crowd, least of all with someone new."
 skill: 0.75
 risk: 0.6
 aggression: 0.55
@@ -53,7 +55,7 @@ Silhouette: standard build, bobble, daypack pack.
 
 ## Riding
 
-Role: showman. Signature trick: rodeo.
+Role: showman. Signature trick: rodeo. Toward the player: rival. Will not share a crowd, least of all with someone new.
 
 ## Voice
 

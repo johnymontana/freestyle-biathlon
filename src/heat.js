@@ -1,4 +1,4 @@
-import { Race, rulesetOf, shove } from './race.js'
+import { INDIVIDUAL_PENALTY, Race, rulesetOf, shove } from './race.js'
 import { randomFrom } from './botany.js'
 import { clamp } from './geo.js'
 import { slipstream, towShare } from './speed.js'
@@ -98,7 +98,7 @@ function riderSeed(seed, id) {
   return h >>> 0
 }
 
-// The controller for the human rider: it copies the keys and steer the caller passes to update().
+// The controller for the human rider: it copies the keys, steer and aim the caller passes to update().
 export function human(rider, heat) {
   rider.input = heat.input
 }
@@ -108,7 +108,11 @@ export function human(rider, heat) {
 // start is { type: 'mass' }, { type: 'pursuit', delays: { [id]: seconds } } or
 // { type: 'interval', gap: seconds }. Under rules 2 riders also start and shoot in lanes across
 // the piste. format is 'race' (finish order, misses held at the range exit) or 'showoff'
-// (score, no miss penalty), as ADR 0036 defines.
+// (score, no miss penalty), as ADR 0036 defines. penalties 'time' is the Individual format's
+// (#317, ADR 0050): a miss adds INDIVIDUAL_PENALTY to the rider's net time and holds nothing.
+// Under the graded range (ADR 0050) every rider
+// reads the same wind, seeded by the heat's seed, and weather is the forecast it follows (#314);
+// autoZero zeroes the player's sight at every grade (#315).
 export class Heat {
   constructor(
     course,
@@ -121,10 +125,15 @@ export class Heat {
       start = { type: 'mass' },
       format = 'race',
       penalties = null,
+      weather = 0,
+      autoZero = false,
     } = {},
   ) {
     if (!['race', 'showoff'].includes(format)) throw new Error(`unknown format ${format}`)
     this.format = format
+    // The Individual's added time (#317): set only then, so other heats stay as they were.
+    const timed = penalties === 'time'
+    if (timed) this.timed = true
     this.course = course
     this.seed = seed
     // The rules version (ADR 0036) every rider's Race runs under; golden heats and tapes record it.
@@ -165,7 +174,23 @@ export class Heat {
         course,
         (msg, sound, kind) => this.heard(rider, msg, sound, kind),
         randomFrom(seed),
-        { rules, penalties, ...(format === 'showoff' && { penalty: 0 }) },
+        {
+          rules,
+          penalties: timed || penalties,
+          ...(format === 'showoff' && { penalty: 0 }),
+          ...(timed && { penalty: INDIVIDUAL_PENALTY, timed }),
+          // The graded range (ADR 0050): a clock capped for the field, and each rider's own hold
+          // and wind, keyed like its other choices.
+          ...(this.ruleset.range === 2 && {
+            heat: entries.length > 1,
+            rangeSeed: riderSeed(seed, id + '/range'),
+            windSeed: seed,
+            weather,
+            autoZero: autoZero && drive === human,
+            // A rival loads its spares by itself until #323 gives it its own range (#316).
+            rival: drive !== human,
+          }),
+        },
       )
       return rider
     })
@@ -199,9 +224,11 @@ export class Heat {
       r.race.grid(r.lane ?? 0, r.start)
     }
   }
-  // A rider's time from its own start: the finish clock less its start delay.
+  // A rider's time from its own start: the finish clock less its start delay, and in the
+  // Individual its added penalties (#317).
   netTime(rider) {
-    return rider.finishedAt === null ? null : rider.finishedAt - rider.start
+    if (rider.finishedAt === null) return null
+    return rider.finishedAt - rider.start + (this.timed ? rider.race.penalties : 0)
   }
   get done() {
     return this.riders.every((r) => r.race.phase === 'done')
@@ -247,19 +274,20 @@ export class Heat {
     this.events.push(event)
     this.hear(rider, event)
   }
-  update(dt, keys, steer) {
+  // aim: the player's aim input under the graded range (Race.update, #308).
+  update(dt, keys, steer, aim = null) {
     if (this.done) return
     // The clock starts with the Go signal, which every rider hears together.
     if (this.riders.some((r) => r.race.phase !== 'count')) {
       this.clock += dt
       this.ticks++
     }
-    this.input = { keys, steer }
+    this.input = { keys, steer, aim }
     for (const r of this.riders) r.drive(r, this, dt)
     if (this.ruleset.slipstream) this.slipstream(dt)
     const from = this.riders.map((r) => r.race.d)
     if (this.ruleset.contact) this.step(dt, from)
-    else for (const r of this.riders) r.race.update(dt, r.input.keys, r.input.steer)
+    else for (const r of this.riders) r.race.update(dt, r.input.keys, r.input.steer, r.input.aim)
     if (this.ruleset.sharedCrystals) this.awardCrystals()
     if (this.ruleset.shoves) this.shoves()
     if (this.ruleset.contact) this.contact(dt)
@@ -361,7 +389,7 @@ export class Heat {
         }
       const closing = lead === null ? 0 : back.speed - this.riders[lead].race.speed
       if (lead !== null) back.holdAt(to, this.riders[lead].race.speed)
-      back.update(dt, r.input.keys, r.input.steer)
+      back.update(dt, r.input.keys, r.input.steer, r.input.aim)
       if (back.heldBack) {
         back.heldBy = this.riders[lead].id
         const id = pairKey(lead, i, n)

@@ -1,0 +1,12 @@
+{
+  "lead": ["takes the lead!", "hits the front!"],
+  "pass": ["passes", "gets by"],
+  "passYou": ["passes you!", "goes by you!"],
+  "fall": ["is down!", "goes down!"],
+  "sweep": ["cleans the range!", "shoots clean!"],
+  "miss": ["misses at the range!", "drops a target!"],
+  "final": ["leads into the final leg!", "heads for home in front!"],
+  "win": ["takes it at the line!", "wins it!"],
+  "photo": ["Photo finish!", "Too close to call!"],
+  "place": ["Into the lead!", "Up to second!", "Up to third!"]
+}

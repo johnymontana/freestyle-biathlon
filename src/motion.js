@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { clamp, mix } from './geo.js'
+import { HEAT_CLOCK } from './range-grades.js'
 
 const vec = (...xyz) => new T.Vector3(...xyz)
 const quat = () => new T.Quaternion()
@@ -163,12 +164,16 @@ export function acts(r, rifle = false, a = {}) {
     a.crouch = a.push * (1 - a.stroke)
   }
   if (rifle && (r.phase === 'range' || r.phase === 'leaving')) {
-    // A range runs its clock down from 16 s; leaving runs down the exit hold.
-    const held = r.phase === 'range' ? 16 - (r.clock ?? 16) : null
+    // A range runs its clock down from 16 s, or under the graded range (ADR 0050) from clockStart;
+    // leaving runs down the exit hold. A tape records no clockStart until #327, and under the graded
+    // range records a clock only in a heat, where it starts at HEAT_CLOCK.
+    const start = r.clockStart ?? ((r.clock ?? 16) > 16 ? HEAT_CLOCK : 16)
+    const held = r.phase === 'range' ? start - (r.clock ?? start) : null
     a.sling = held === null ? windowed(r.clock ?? 0, 0.1, 0.1 + BLEND.sling) : windowed(held, 0, BLEND.sling)
     a.aim = held === null ? a.sling : windowed(held, BLEND.aim[0], BLEND.aim[0] + BLEND.aim[1])
     if (r.phase === 'range' && r.cooldown > 0) {
-      const since = BLEND.recoil - r.cooldown
+      // Under the graded range the bolt takes longer than the recoil pose (#312); bolt is its time.
+      const since = (r.bolt ?? BLEND.recoil) - r.cooldown
       a.recoil = windowed(since, 0, 0.04) * (1 - windowed(since, 0.04, BLEND.recoil))
     }
   }

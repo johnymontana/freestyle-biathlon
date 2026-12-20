@@ -17,6 +17,8 @@ headwear_style: "cap"
 pack: "hip"
 signature: "flip"
 voice: "Easy and teasing, always half laughing."
+stance: "friendly"
+stance_reason: "Teases you as if you had ridden for Chinook for years."
 skill: 0.8
 risk: 0.5
 aggression: 0.6
@@ -54,7 +56,7 @@ Silhouette: lean build, cap, hip pack.
 
 ## Riding
 
-Role: all-rounder. Signature trick: flip.
+Role: all-rounder. Signature trick: flip. Toward the player: friendly. Teases you as if you had ridden for Chinook for years.
 
 ## Voice
 
