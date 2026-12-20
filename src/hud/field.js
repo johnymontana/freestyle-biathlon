@@ -17,8 +17,9 @@ export const BEHIND_MOST = 3
 // Closing speed in m/s at which an arrow reaches its largest size.
 export const CLOSING_FULL = 6
 
-// The crew colour, until the cast bible (#163) gives each persona a crew; the rider's own
-// colour stands in for it.
+// The colour a rider's tag, arrow and dots show. The cast (#163) gives each rider a livery
+// colour and its crew only an id and a trim, so the rider's own colour is used; a crew colour,
+// if the cast adds one, takes its place.
 export const crewColour = (persona) => persona?.crew?.colour ?? persona?.colour ?? '#ffffff'
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
