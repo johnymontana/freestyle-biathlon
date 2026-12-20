@@ -12,7 +12,7 @@
       "gems": 0,
       "passes": 3,
       "treeHits": 1,
-      "score": 33605,
+      "score": 24470,
       "time": 130.06666666666231
     },
     "r2": {
@@ -25,8 +25,8 @@
       "gems": 0,
       "passes": 2,
       "treeHits": 4,
-      "score": 46470,
-      "time": 115.56666666666139
+      "score": 33476,
+      "time": 114.7333333333281
     },
     "r3": {
       "gates": 15,
@@ -38,7 +38,7 @@
       "gems": 0,
       "passes": 3,
       "treeHits": 1,
-      "score": 33279,
+      "score": 24144,
       "time": 128.416666666661
     },
     "r4": {
@@ -51,8 +51,8 @@
       "gems": 9,
       "passes": 3,
       "treeHits": 3,
-      "score": 44142,
-      "time": 94.24999999999594
+      "score": 32351,
+      "time": 94.11666666666261
     },
     "r5": {
       "gates": 15,
@@ -64,21 +64,21 @@
       "gems": 0,
       "passes": 3,
       "treeHits": 1,
-      "score": 30546,
+      "score": 22446,
       "time": 130.8166666666629
     },
     "r6": {
       "gates": 15,
       "hits": 10,
-      "bulls": 6,
+      "bulls": 4,
       "tricks": 23,
       "stomps": 6,
       "woods": 3,
       "gems": 0,
       "passes": 2,
       "treeHits": 3,
-      "score": 43360,
-      "time": 102.73333333332879
+      "score": 30110,
+      "time": 102.64999999999546
     },
     "r7": {
       "gates": 15,
@@ -90,28 +90,28 @@
       "gems": 0,
       "passes": 3,
       "treeHits": 2,
-      "score": 30672,
+      "score": 22572,
       "time": 130.2499999999958
     },
     "r8": {
       "gates": 15,
       "hits": 10,
-      "bulls": 5,
+      "bulls": 4,
       "tricks": 23,
       "stomps": 6,
       "woods": 3,
       "gems": 0,
       "passes": 2,
       "treeHits": 3,
-      "score": 43191,
-      "time": 102.04999999999549
+      "score": 30138,
+      "time": 102.01666666666216
     }
   },
   "events": {
     "go": 8,
     "bump": 70,
     "score": 120,
-    "boost": 70,
+    "boost": 71,
     "jump": 56,
     "trick": 242,
     "overtake": 23,
@@ -119,6 +119,8 @@
     "land": 52,
     "fork": 12,
     "gem": 9,
+    "chain-end": 24,
+    "chain": 8,
     "pass": 21,
     "range": 16,
     "hit": 80,
@@ -126,6 +128,7 @@
     "sweep": 16,
     "miss": 18,
     "fall": 17,
+    "chain-break": 12,
     "finish": 8
   },
   "passes": [

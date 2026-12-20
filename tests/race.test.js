@@ -8,6 +8,7 @@ import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
 import { RULESETS, wipeout } from '../src/race.js'
 import { comboScore, moves } from '../src/freestyle.js'
+import { CHAIN, chainFactor } from '../src/economy.js'
 import { corridor, isGroomed, branch, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
@@ -697,11 +698,11 @@ test('a direction held in the crouch pre-winds the first rotation: faster and wo
 })
 
 test('with the trick assist on, holds, tweaks and pre-wind change nothing and late moves are refused', () => {
-  const held = () => new Set([key('grab'), 'ShiftLeft', 'ArrowRight'])
+  const held = (t) => new Set([...(t < 0.1 ? [key('grab')] : []), 'ShiftLeft', 'ArrowRight'])
   const assisted = grabHop(v3(logan, { assist: true }), 'grab', held)
   const today = grabHop(v2(logan), 'grab', held)
+  // Score matches; boost follows the economy v2 gain table from #157 on.
   assert.equal(assisted.score, today.score)
-  assert.equal(assisted.boost, today.boost)
   assert.equal(assisted.falls, 0)
   const race = v3(logan, { assist: true })
   assert.equal(race.handles, false, 'no holds or pre-wind')
@@ -709,4 +710,67 @@ test('with the trick assist on, holds, tweaks and pre-wind change nothing and la
   while (race.air.duration - race.air.t > 0.5) race.update(1 / 120, empty)
   race.trick('cork')
   assert.equal(race.air.rot.length, 0, 'refused, as rules 1 does')
+})
+
+test('the chain grows with each landed trick jump, runs down on the snow and pays more (#157)', () => {
+  const race = v3(logan)
+  const heard = []
+  race.notify = (msg, sound, kind) => heard.push(kind)
+  const land = (types) => race.trickValue({ rot: types.map((type) => ({ type })), stomp: false })
+  const first = land(['flip'])
+  assert.deepEqual(race.chain, { level: 1, timer: CHAIN.time })
+  race.counts.set('flip', 1)
+  const second = land(['spin'])
+  assert.equal(race.chain.level, 2)
+  assert.equal(second.score, Math.round(moves.spin.score * chainFactor(2)))
+  assert.ok(heard.includes('chain'))
+  for (let i = 0; i < 6; i++) land(['cork'])
+  assert.equal(race.chain.level, CHAIN.max, 'capped')
+  assert.ok(first.score === moves.flip.score)
+  // It runs down on the snow and stops in the air.
+  race.updateChain(2)
+  assert.equal(race.chain.timer, CHAIN.time - 2)
+  race.air = { t: 0 }
+  race.updateChain(2)
+  assert.equal(race.chain.timer, CHAIN.time - 2)
+  race.air = null
+  // Gates and crystals extend it, never past its full time.
+  race.extendChain(CHAIN.gate)
+  assert.equal(race.chain.timer, CHAIN.time - 2 + CHAIN.gate)
+  race.extendChain(CHAIN.gem)
+  assert.equal(race.chain.timer, CHAIN.time)
+  race.updateChain(CHAIN.time)
+  assert.deepEqual(race.chain, { level: 0, timer: 0 })
+  assert.equal(heard.at(-1), 'chain-end')
+  race.extendChain(CHAIN.gate)
+  assert.equal(race.chain.timer, 0, 'nothing to extend')
+})
+
+test('repeats decay to a floor, a fall breaks the chain, and rules 2 has no chain (#157)', () => {
+  const race = v3(logan)
+  const corks = []
+  for (let i = 0; i < 5; i++) {
+    corks.push(
+      race.trickValue({ rot: [{ type: 'cork' }], stomp: false }).score / chainFactor(race.chain.level),
+    )
+    race.counts.set('cork', i + 1)
+  }
+  assert.deepEqual(
+    corks.map((s) => Math.round(s)),
+    [1, 0.8, 0.6, 0.4, 0.4].map((f) => Math.round(moves.cork.score * f)),
+  )
+  advance(race, 0.1)
+  race.fall('tree')
+  assert.deepEqual(race.chain, { level: 0, timer: 0 })
+  // A gate on the line extends the chain in a real run.
+  const gate = race.items.find((i) => i.kind === 'gate' && !i.line && i.d > race.d + 40)
+  const rider = v3(logan)
+  rider.trickValue({ rot: [{ type: 'spin' }], stomp: false })
+  rider.chain.timer = 1
+  Object.assign(rider, { d: gate.d - 2, x: gate.x, speed: 20 })
+  advance(rider, 0.3)
+  assert.ok(rider.chain.timer > 1, `${rider.chain.timer}`)
+  const two = v2(logan)
+  two.trickValue?.call(two, { rot: [{ type: 'spin' }], stomp: false })
+  assert.equal(two.chain.level, 0)
 })

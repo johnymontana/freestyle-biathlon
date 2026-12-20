@@ -23,7 +23,7 @@ import {
   speedEase,
 } from './speed.js'
 import { clamp } from './geo.js'
-import { airValue, isGrab, moveFactor, WIND } from './economy.js'
+import { airValue, CHAIN, chainFactor, isGrab, moveFactor, WIND } from './economy.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
@@ -43,7 +43,7 @@ export const targetX = (i) => (i - 2) * 1.72
 // bend (#150). branches: fork branch types (#151). Heat: shotEvents (#149), contact and
 // sharedCrystals (#145).
 // Version 3 is rules 2 plus trick economy v2 (ADR 0040): holds, held grabs, tweaks and pre-wound
-// rotations (#156).
+// rotations (#156); chain, the chain between jumps, repeat decay and boost by difficulty (#157).
 const baseRules = {
   falls: false,
   overrun: false,
@@ -56,6 +56,7 @@ const baseRules = {
   contact: false,
   sharedCrystals: false,
   holds: false,
+  chain: false,
 }
 const raceOne = Object.freeze({
   1: Object.freeze(baseRules),
@@ -74,7 +75,7 @@ const raceOne = Object.freeze({
 })
 export const RULESETS = Object.freeze({
   ...raceOne,
-  3: Object.freeze({ ...raceOne[2], holds: true }),
+  3: Object.freeze({ ...raceOne[2], holds: true, chain: true }),
 })
 export const RULES = Object.keys(RULESETS)
 export function rulesetOf(rules) {
@@ -202,6 +203,10 @@ export class Race {
     // Pre-wind (#156): 0 to 1 wound up in the crouch, and the side it turns to.
     this.wind = 0
     this.windSide = 1
+    // The chain (#157): its level and the seconds left on its timer, for the HUD and announcer.
+    // Landings of each move in the run, for repeat decay; counted under every rules version.
+    this.chain = { level: 0, timer: 0 }
+    this.counts = new Map()
     // Seconds of penalty at the current range exit and in the whole race.
     this.penalty = 0
     this.penalties = 0
@@ -268,6 +273,7 @@ export class Race {
     const item = this.items[k]
     item.collected = true
     this.gems++
+    this.extendChain(CHAIN.gem)
     this.boost = Math.min(100, this.boost + 18)
     this.add(300, 'gem', 'Ice crystal')
   }
@@ -293,6 +299,7 @@ export class Race {
     this.launchReady = this.boosting = false
     this.lift = this.boost = this.wind = 0
     this.say('fall', 'Wipeout')
+    this.endChain('chain-break')
     return true
   }
   // A knockdown from another rider (#147) lands only when the rider is airborne, just landed
@@ -455,6 +462,37 @@ export class Race {
       this.say('lock', '', 'lock')
     }
   }
+  // Score and boost for a landed air under rules 3 (ADR 0040). With the chain the landing raises
+  // its level and resets its timer, and each move pays less for every earlier landing of it.
+  trickValue(a) {
+    if (!this.ruleset.chain) {
+      const { score } = airValue(a.rot, a.stomp)
+      return { score, boost: a.rot.reduce((sum, m) => sum + 12 * moveFactor(m).boost, 0) }
+    }
+    const c = this.chain
+    c.level = Math.min(CHAIN.max, c.level + 1)
+    c.timer = CHAIN.time
+    const value = airValue(a.rot, a.stomp, { counts: this.counts, decay: true, level: c.level })
+    if (c.level > 1) this.say('chain', 'Chain ×' + chainFactor(c.level))
+    return value
+  }
+  // Gates and crystals keep a running chain alive (#157).
+  extendChain(seconds) {
+    const c = this.chain
+    if (c.level) c.timer = Math.min(CHAIN.time, c.timer + seconds)
+  }
+  // The chain runs down on the snow only (#157); kind is 'chain-end' or 'chain-break'.
+  updateChain(dt) {
+    const c = this.chain
+    if (!c.level || this.air) return
+    c.timer = Math.max(0, c.timer - dt)
+    if (!c.timer) this.endChain('chain-end')
+  }
+  endChain(kind) {
+    if (!this.chain.level) return
+    this.chain.level = this.chain.timer = 0
+    this.say(kind)
+  }
   // Pre-wind (#156): a direction key held in the crouch on a kicker winds up the first rotation.
   windUp(dt, dir) {
     if (!this.approach) this.wind = 0
@@ -511,14 +549,15 @@ export class Race {
       this.tricks += n
       if (a.stomp) this.stomps++
       // Rules 3 pays held, tweaked and wound moves more (ADR 0040); without them it pays as before.
-      const gain = this.ruleset.holds ? a.rot.reduce((sum, m) => sum + 12 * moveFactor(m).boost, 0) : 12 * n
-      this.boost = Math.min(100, this.boost + gain)
-      const points = this.ruleset.holds
-        ? airValue(a.rot, a.stomp).score
-        : comboScore(
-            a.rot.map((m) => m.type),
-            a.stomp,
-          )
+      const value = this.ruleset.holds ? this.trickValue(a) : null
+      for (const m of a.rot) this.counts.set(m.type, (this.counts.get(m.type) ?? 0) + 1)
+      this.boost = Math.min(100, this.boost + (value?.boost ?? 12 * n))
+      const points =
+        value?.score ??
+        comboScore(
+          a.rot.map((m) => m.type),
+          a.stomp,
+        )
       this.bestCombo = Math.max(this.bestCombo, points)
       const surge = new Set(a.rot.map((m) => m.type)).size >= 3
       if (surge) this.rush = 3.6
@@ -632,6 +671,7 @@ export class Race {
     const stop = this.stop
     const glade = this.course.glades[this.next]
     this.rush = Math.max(0, this.rush - dt)
+    this.updateChain(dt)
     const free = this.rush > 0
     const boosting =
       !brake && !this.air && !this.down && (free || (this.boost > 0 && held(keys, 'ShiftLeft', 'ShiftRight')))
@@ -814,6 +854,7 @@ export class Race {
       if (item.kind === 'gate') {
         if (delta <= item.width) {
           this.gates++
+          this.extendChain(CHAIN.gate)
           this.streak++
           this.boost = Math.min(100, this.boost + 12)
           this.add(100 * Math.min(5, this.streak), 'gate', 'Gate ×' + Math.min(5, this.streak), 'score')

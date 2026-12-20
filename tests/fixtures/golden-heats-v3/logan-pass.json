@@ -1,6 +1,6 @@
 {
   "run": 1,
-  "order": ["r2", "r4", "r8", "r6", "r7", "r1", "r3", "r5"],
+  "order": ["r2", "r8", "r4", "r6", "r7", "r1", "r3", "r5"],
   "riders": {
     "r1": {
       "gates": 15,
@@ -12,7 +12,7 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 34904,
+      "score": 26977,
       "time": 84.01666666666318
     },
     "r2": {
@@ -25,8 +25,8 @@
       "gems": 6,
       "passes": 1,
       "treeHits": 0,
-      "score": 53971,
-      "time": 70.31666666666396
+      "score": 45865,
+      "time": 70.1999999999973
     },
     "r3": {
       "gates": 15,
@@ -38,21 +38,21 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 34063,
+      "score": 26136,
       "time": 84.9333333333298
     },
     "r4": {
       "gates": 15,
       "hits": 10,
-      "bulls": 10,
+      "bulls": 9,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 51996,
-      "time": 74.19999999999708
+      "score": 39929,
+      "time": 74.18333333333041
     },
     "r5": {
       "gates": 15,
@@ -64,21 +64,21 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 32004,
+      "score": 24955,
       "time": 85.69999999999642
     },
     "r6": {
       "gates": 15,
       "hits": 10,
-      "bulls": 3,
+      "bulls": 4,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 50580,
-      "time": 74.54999999999706
+      "score": 38924,
+      "time": 74.2833333333304
     },
     "r7": {
       "gates": 15,
@@ -90,40 +90,42 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 32900,
+      "score": 25851,
       "time": 83.56666666666321
     },
     "r8": {
       "gates": 15,
       "hits": 10,
-      "bulls": 4,
+      "bulls": 5,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 3,
       "passes": 1,
       "treeHits": 0,
-      "score": 50409,
-      "time": 74.46666666666373
+      "score": 39525,
+      "time": 73.83333333333043
     }
   },
   "events": {
     "go": 8,
-    "bump": 72,
+    "bump": 108,
     "score": 120,
-    "boost": 80,
+    "boost": 72,
     "jump": 56,
     "trick": 242,
     "lock": 56,
     "land": 56,
     "fork": 12,
-    "overtake": 16,
+    "overtake": 17,
     "gem": 9,
+    "chain": 37,
     "pass": 8,
     "range": 16,
     "hit": 80,
     "shot": 80,
     "sweep": 16,
+    "chain-end": 11,
     "finish": 8
   },
   "passes": [
@@ -140,8 +142,9 @@
     ["r5", "r1", 0],
     ["r2", "r8", 1],
     ["r4", "r6", 1],
+    ["r4", "r8", 1],
     ["r1", "r5", 1],
     ["r3", "r5", 1],
-    ["r4", "r8", 2]
+    ["r8", "r4", 1]
   ]
 }

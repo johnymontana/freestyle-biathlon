@@ -1,4 +1,5 @@
 import { stompWindow, moves } from '../freestyle.js'
+import { allMoves, decayFor } from '../economy.js'
 import { clamp } from '../terrain.js'
 import { follower, lookahead, takesFork } from './follow.js'
 
@@ -188,9 +189,14 @@ export function rival(persona, lines) {
       )
       // The best-scoring sequence that leaves the rider a safe margin, with flair choosing
       // how much of it to commit to: a cautious rider often throws nothing.
+      // Under repeat decay (#157) a sequence is worth what its moves still pay in this run.
+      const worth = (f) =>
+        race.ruleset.chain
+          ? f.moves.reduce((s, m) => s + allMoves[m].score * decayFor(race.counts.get(m) ?? 0), 0)
+          : f.score
       const best = (j.fits[bucket] ?? [])
         .filter((f) => f.margin > (1 - p.skill) * 0.4)
-        .toSorted((x, y) => y.score - x.score || y.margin - x.margin)
+        .toSorted((x, y) => worth(y) - worth(x) || y.margin - x.margin)
       const pick = best[Math.min(best.length - 1, Math.floor(rnd() * (1 - p.flair) * best.length))]
       const count = clamp(Math.floor(p.flair * 3.2 + rnd() * 0.8), 0, 3)
       if (pick) moves = pick.moves.slice(0, count)

@@ -89,7 +89,7 @@ export function raceStrategy(course, kind, { seed, rules }) {
     time: rider.finishedAt,
     score: r.score,
     tricks: r.tricks,
-    distinct: new Set(r.landed ?? []).size,
+    distinct: r.counts?.size ?? 0,
     falls: r.falls,
     steps: r.rushSteps ?? 0,
   }

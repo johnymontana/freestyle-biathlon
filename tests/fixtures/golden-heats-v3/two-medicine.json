@@ -12,7 +12,7 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 36140,
+      "score": 27478,
       "time": 99.83333333332895
     },
     "r2": {
@@ -25,8 +25,8 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 53354,
-      "time": 87.29999999999633
+      "score": 39182,
+      "time": 87.23333333332967
     },
     "r3": {
       "gates": 15,
@@ -38,21 +38,21 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 35717,
+      "score": 27055,
       "time": 100.34999999999559
     },
     "r4": {
       "gates": 15,
       "hits": 10,
-      "bulls": 9,
+      "bulls": 10,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 51924,
-      "time": 86.29999999999639
+      "score": 38593,
+      "time": 86.1499999999964
     },
     "r5": {
       "gates": 15,
@@ -64,21 +64,21 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 33435,
+      "score": 25748,
       "time": 101.61666666666218
     },
     "r6": {
       "gates": 15,
       "hits": 10,
-      "bulls": 4,
+      "bulls": 7,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 50897,
-      "time": 86.91666666666302
+      "score": 37961,
+      "time": 86.86666666666302
     },
     "r7": {
       "gates": 15,
@@ -90,28 +90,28 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 34131,
+      "score": 26444,
       "time": 99.48333333332897
     },
     "r8": {
       "gates": 15,
       "hits": 10,
-      "bulls": 5,
+      "bulls": 6,
       "tricks": 26,
       "stomps": 7,
       "woods": 3,
       "gems": 9,
       "passes": 1,
       "treeHits": 0,
-      "score": 54027,
-      "time": 81.79999999999664
+      "score": 40049,
+      "time": 81.8666666666633
     }
   },
   "events": {
     "go": 8,
-    "bump": 108,
+    "bump": 109,
     "score": 120,
-    "boost": 99,
+    "boost": 97,
     "jump": 56,
     "trick": 242,
     "overtake": 18,
@@ -119,7 +119,9 @@
     "land": 56,
     "fork": 12,
     "gem": 9,
+    "chain": 24,
     "pass": 8,
+    "chain-end": 24,
     "range": 16,
     "hit": 80,
     "shot": 80,
