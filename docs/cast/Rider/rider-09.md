@@ -22,8 +22,8 @@ risk: 0.5
 aggression: 0.6
 accuracy: 0.7
 flair: 0.65
-mistake: 0.5
-form: 0.5
+mistake: 0.4
+form: 0.6
 MEMBER_OF:
   - "[[Crew/chinook]]"
 ALLY:

@@ -22,8 +22,8 @@ risk: 0.7
 aggression: 0.7
 accuracy: 0.65
 flair: 0.7
-mistake: 0.5
-form: 0.5
+mistake: 0.55
+form: 0.55
 MEMBER_OF:
   - "[[Crew/iceline]]"
 RIVAL:

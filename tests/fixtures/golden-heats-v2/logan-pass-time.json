@@ -1,0 +1,34 @@
+{
+  "run": 1,
+  "order": ["r1"],
+  "riders": {
+    "r1": {
+      "gates": 15,
+      "hits": 10,
+      "bulls": 10,
+      "tricks": 31,
+      "stomps": 7,
+      "woods": 0,
+      "gems": 0,
+      "passes": 1,
+      "treeHits": 0,
+      "score": 34913,
+      "time": 83.8166666666632
+    }
+  },
+  "events": {
+    "go": 1,
+    "score": 15,
+    "jump": 7,
+    "trick": 31,
+    "lock": 7,
+    "land": 7,
+    "pass": 1,
+    "range": 2,
+    "hit": 10,
+    "shot": 10,
+    "sweep": 2,
+    "finish": 1
+  },
+  "passes": []
+}
