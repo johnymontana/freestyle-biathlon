@@ -58,6 +58,8 @@ export function readCast() {
       silhouette: { build: meta.build, headwear: meta.headwear_style, pack: meta.pack },
       signature: meta.signature,
       voice: meta.voice,
+      stance: meta.stance,
+      stanceReason: meta.stance_reason,
     }
     for (const t of PERSONA) rider[t] = meta[t]
     for (const [link, key] of Object.entries(LINKS))

@@ -17,6 +17,8 @@ headwear_style: "helmet"
 pack: "hip"
 signature: "cork"
 voice: "Clear and confident, a little impatient."
+stance: "rival"
+stance_reason: "The other rising star, with no plan to share the label."
 skill: 0.85
 risk: 0.3
 aggression: 0.45
@@ -53,7 +55,7 @@ Silhouette: lean build, helmet, hip pack.
 
 ## Riding
 
-Role: contender. Signature trick: cork.
+Role: contender. Signature trick: cork. Toward the player: rival. The other rising star, with no plan to share the label.
 
 ## Voice
 
