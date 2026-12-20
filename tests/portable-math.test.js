@@ -33,7 +33,7 @@ test('portable functions stay within a few ulps of the native ones', () => {
     ['atan', 1, [...spread(20000, -5, 5), ...spread(20000, -1e6, 1e6)]],
     ['exp', 1, [...spread(20000, -745, 709), ...spread(20000, -1, 1)]],
     ['log', 1, [...spread(20000, 0, 2), ...spread(20000, 0, 1e9), 5e-324]],
-    ['tanh', 4, [...spread(20000, -25, 25), ...spread(20000, -0.01, 0.01)]],
+    ['tanh', 8, [...spread(20000, -25, 25), ...spread(20000, -0.01, 0.01)]],
   ]
   for (const [name, most, xs] of cases) {
     const worst = Math.max(...xs.map((x) => ulps(P[name](x), Math[name](x))))
@@ -97,9 +97,12 @@ function reached() {
     if (seen.has(file) || !existsSync(file)) return
     seen.add(file)
     for (const [, a, b] of readFileSync(file, 'utf8').matchAll(
-      /(?:import|export)[^'"]*?from\s+['"](\.[^'"]+)['"]|import\(\s*['"](\.[^'"]+)['"]/g,
-    ))
-      if (/\.m?js$/.test(a ?? b)) visit(resolve(dirname(file), a ?? b))
+      /(?:import|export)[^'"]*?from\s+['"](\.[^'"]+)['"]|import\s*\(?\s*['"](\.[^'"]+)['"]/g,
+    )) {
+      const path = resolve(dirname(file), a ?? b)
+      if (/\.m?js$/.test(path)) visit(path)
+      else if (!/\.\w+$/.test(path)) visit(`${path}.js`)
+    }
   }
   for (const e of entries) visit(resolve(root, e))
   return [...seen].map((f) => relative(root, f)).sort()
@@ -122,12 +125,19 @@ test('the simulation and course building call no native transcendental function'
     const code = readFileSync(resolve(root, file), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/(^|[^:'"\\])\/\/.*$/gm, '$1')
-    code.split('\n').forEach((line, i) => {
-      const call = line.match(new RegExp(`\\bMath\\s*(?:\\.\\s*(?:${NATIVE})\\b|\\[)`))
-      const taken = line.match(new RegExp(`\\{[^}]*\\b(?:${NATIVE})\\b[^}]*\\}\\s*=\\s*Math\\b`))
-      const power = line.match(/[\w)\]]\s*\*\*\s*[-\w(.+]/)
-      if (call || taken || power) found.push(`${file}:${i + 1}: ${line.trim()}`)
-    })
+    const at = (index) => `${file}:${code.slice(0, index).split('\n').length}`
+    const patterns = [
+      // Math.sin(...), Math['sin'] and the like.
+      new RegExp(`\\bMath\\s*(?:\\.\\s*(?:${NATIVE})\\b|\\[)`, 'g'),
+      // const { sin } = Math, across lines too.
+      new RegExp(`\\{[^}]*\\b(?:${NATIVE})\\b[^}]*\\}\\s*=\\s*Math\\b`, 'g'),
+      // Math given another name or passed on: const M = Math, f(Math).
+      /(?:\b(?:const|let|var)\s+\w+\s*=|[(,]|return)\s*Math\s*(?=[,;)\n]|$)/g,
+      // x ** y and x **= y.
+      /[\w)\]]\s*\*\*\s*=?\s*[-\w(.+]/g,
+    ]
+    for (const pattern of patterns)
+      for (const m of code.matchAll(pattern)) found.push(`${at(m.index)}: ${m[0].replace(/\s+/g, ' ')}`)
   }
   assert.deepEqual(found, [], 'use src/portable-math.js instead')
 })

@@ -161,7 +161,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const [id, diff] of diffs) console.log(`${name} ${id}: ${diff}`)
     changed += diffs.length
   }
-  // The tick-by-tick trace of a rules 3 heat follows the golden heats (scripts/relate/trace.mjs).
+  // The tick-by-tick trace of a golden heat follows the golden heats (scripts/relate/trace.mjs).
   // It runs as its own process because trace.mjs imports this module.
   if (process.argv.includes('--write'))
     execFileSync(process.execPath, [fileURLToPath(new URL('./trace.mjs', import.meta.url)), '--write'], {

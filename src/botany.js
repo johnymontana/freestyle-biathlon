@@ -53,7 +53,7 @@ export function canopy(site, random, corridor = false) {
     land === 1
       ? 0.8 + 0.19 * patch
       : (corridor ? 0.68 : 0.12) *
-        (0.23 + 1.6 * shelter * shelter) *
+        (0.23 + 1.6 * (shelter * shelter)) *
         (1 - smooth(limit + 66, limit + 166, altitude))
   if (random() > chance) return null
   if (alpine > 0.69 && random() < alpine) return 'krummholz'

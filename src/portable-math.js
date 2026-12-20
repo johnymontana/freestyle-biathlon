@@ -12,7 +12,7 @@
 // modules and fails on a native call there. Rendering-only code keeps the native functions.
 //
 // Ported from fdlibm 5.3 (k_sin.c, k_cos.c, k_tan.c, e_rem_pio2.c, s_sin.c, s_cos.c, s_tan.c,
-// s_atan.c, e_atan2.c, e_exp.c, e_log.c), under this notice:
+// s_atan.c, e_atan2.c, e_exp.c, e_log.c, s_tanh.c), under this notice:
 //
 // ====================================================
 // Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -24,9 +24,12 @@
 // ====================================================
 //
 // Changes from fdlibm: sin, cos and tan reduce every finite argument with the three-part Cody-Waite
-// reduction of e_rem_pio2.c and drop its Payne-Hanek path, so past about 1.6e6 radians the result
-// stays repeatable but loses accuracy; the simulation's arguments stay far below that. pow, tanh and
-// hypot are built from exp, log and Math.sqrt, and tanh from s_tanh.c with Kahan's expm1.
+// reduction of e_rem_pio2.c and drop its Payne-Hanek path. Past about 1.6e6 radians the result
+// loses accuracy, and past about 1e15 it is meaningless, though still the same everywhere; the
+// simulation's arguments stay far below that. The reduction always makes the exponent check that
+// fdlibm skips for small multiples of pi/2, which changes a few last bits of tan near those
+// multiples. tanh follows s_tanh.c with Kahan's expm1 in place of fdlibm's; pow and hypot are built
+// from exp, log and Math.sqrt.
 
 const f64 = new Float64Array(1)
 const u32 = new Uint32Array(f64.buffer)
@@ -96,7 +99,17 @@ const PIO4 = 7.85398163397448278999e-1,
   PIO4LO = 3.06161699786838301793e-17
 function kernelTan(x, y, iy) {
   const negative = x < 0
-  if (Math.abs(x) < TINY_28) return iy === 1 ? x : -1 / x
+  if (Math.abs(x) < TINY_28) {
+    if (iy === 1) return x
+    if (x === 0) return 1 / Math.abs(x)
+    // -1/(x + y) without the cancellation of computing it directly.
+    const w = x + y
+    const z = clearLow(w)
+    const v = y - (z - x)
+    const a = -1 / w
+    const t = clearLow(a)
+    return t + a * (1 + t * z + t * v)
+  }
   const big = Math.abs(x) >= TAN_BIG
   if (big) {
     if (negative) ((x = -x), (y = -y))
@@ -151,7 +164,8 @@ function remPio2(x) {
   let r = t - n * PIO2_1
   let w = n * PIO2_1T
   y[0] = r - w
-  // fdlibm's test that y[0]'s exponent is over 16 below x's; it cannot hold while |y[0]| >= |x| 2^-15.
+  // Whether y[0]'s exponent is over 16 below x's, as fdlibm tests (it also skips the test for some
+  // small n); it cannot hold while |y[0]| >= |x| 2^-15.
   if (Math.abs(y[0]) < t * 3.0517578125e-5 && ((high(x) >> 20) & 0x7ff) - ((high(y[0]) >> 20) & 0x7ff) > 16) {
     // Cancellation: subtract the second and, if needed, the third part of pi/2.
     let u = r
@@ -360,9 +374,10 @@ export function log(x) {
 // x to the power y for x >= 0, as exp(y log x). Whole powers in the simulation are written as
 // products instead; this is for fractional ones.
 export function pow(x, y) {
-  if (y === 0 || x === 1) return 1
+  if (y === 0) return 1
+  if (x !== x || y !== y || x < 0) return NaN
+  if (x === 1) return 1
   if (x === 0) return y > 0 ? 0 : Infinity
-  if (!(x > 0)) return NaN
   return exp(y * log(x))
 }
 

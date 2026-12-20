@@ -28,6 +28,8 @@ for (const set of traced) {
         `compare with: node scripts/relate/trace.mjs --course ${diff.section} ${diff.block}`,
         ...courseLines(set, diff.section, diff.block),
       )
+    } else if (diff.at === 'course items') {
+      report.push('first difference in the course items (gates, crystals, trees, wildlife) at the first tick')
     } else {
       report.push(
         `first difference at tick ${diff.at}${diff.length ?? ''}` +

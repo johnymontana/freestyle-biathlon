@@ -30,7 +30,8 @@ export class Hash {
     this.h = Math.imul(this.h ^ b, 0x01000193) >>> 0
   }
   number(x) {
-    view.setFloat64(0, x)
+    // One NaN for all: platforms differ in the bits of a NaN they compute.
+    view.setFloat64(0, x === x ? x : NaN)
     for (let i = 0; i < 8; i++) this.byte(view.getUint8(i))
     return this
   }
@@ -227,18 +228,15 @@ export function firstDivergence(saved, now) {
     const section = sections[0]
     const a = saved.geometry[section] ?? [],
       b = now.geometry[section] ?? []
-    const block = Math.max(
-      0,
-      a.findIndex((h, i) => h !== b[i]),
-      a.length === b.length ? 0 : Math.min(a.length, b.length),
-    )
+    const first = a.findIndex((h, i) => h !== b[i])
+    const block = first >= 0 ? first : Math.min(a.length, b.length)
     return { at: 'course geometry', section, block, sections, fields: [], riders: [] }
   }
   if (saved.items !== now.items) return { at: 'course items', fields: [], riders: [] }
   const n = Math.min(saved.ticks.length, now.ticks.length)
   let tick = saved.ticks.slice(0, n).findIndex((h, i) => h !== now.ticks[i])
   if (tick < 0 && saved.ticks.length === now.ticks.length) return null
-  if (tick < 0) tick = n - 1
+  if (tick < 0) tick = n
   const block = Math.floor(tick / BLOCK)
   const fields = saved.fields.filter((f) => saved.blocks[f]?.[block] !== now.blocks[f]?.[block])
   const riders = (saved.riders[block] ?? []).flatMap((h, i) => (h !== now.riders[block]?.[i] ? [i] : []))
