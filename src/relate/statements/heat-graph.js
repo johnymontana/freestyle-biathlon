@@ -157,26 +157,8 @@ export const timeline = statement(
 // before which a story is too old to tell, as rows of {kind, t, ...riders}; t is when it became
 // true. Places are by order of arrival at a split, so a rider not yet through a mark is behind.
 
-// The leader at the latest common split mark (one every rider has passed) against the one at the
-// common mark before it. t is when the later mark became common.
-export const storyLeadChange = statement(
-  'heatGraph.storyLeadChange',
-  `MATCH (r:Rider) WITH count(r) AS n
-   MATCH (s:Split)-[:OF]->(r:Rider)
-   WITH n, s, r ORDER BY s.mark, s.t, s.d DESC, r.id
-   WITH n, s.mark AS mark, collect(r.id) AS ids, max(s.t) AS known
-   WHERE size(ids) = n
-   WITH mark, ids[0] AS leader, known ORDER BY mark
-   WITH collect({mark: mark, leader: leader, known: known}) AS marks
-   UNWIND range(CASE WHEN size(marks) > 1 THEN size(marks) - 1 ELSE 1 END, size(marks) - 1) AS i
-   WITH marks[i] AS m, marks[i - 1].leader AS was
-   WHERE m.known > $since AND m.leader <> was
-   RETURN 'leadChange' AS kind, m.known AS t, m.mark AS mark, m.leader AS rider, was AS other ORDER BY t`,
-  'read',
-  2,
-)
-
-// Every lead change at a common mark, for the results.
+// Every lead change at a common mark, for the results. The commentary tells a lead change at the
+// pass itself, from heat.events (stories.js), so it never waits for the last rider to reach a mark.
 const leadChanges = `MATCH (r:Rider) WITH count(r) AS n
    MATCH (s:Split)-[:OF]->(r:Rider)
    WITH n, s, r ORDER BY s.mark, s.t, s.d DESC, r.id
@@ -254,7 +236,6 @@ export const storyRangeSwing = statement(
 )
 
 export const stories = Object.freeze({
-  storyLeadChange,
   storyDuel,
   storyComeback,
   storyStompPass,

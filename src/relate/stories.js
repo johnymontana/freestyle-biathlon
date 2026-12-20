@@ -1,9 +1,10 @@
 // Stories for the commentary (#65): things one event cannot say, such as a duel, a comeback or a
-// lead change at a range, found in the heat event graph (#64) twice a second of heat time, plus the
-// player's own passes, read from heat.events so they work without Relate. No DOM, three, audio or
-// Relate imports: the graph is reached through the `ask` a heat session hands over.
+// swing at a range, found in the heat event graph (#64) twice a second of heat time, plus lead
+// changes and the player's own passes, read from the heat as they happen on track, so they work
+// without Relate. No DOM, three, audio or Relate imports: the graph is reached through the `ask` a
+// heat session hands over.
 import { randomFrom } from '../botany.js'
-import { splitEvery } from '../heat.js'
+import { passMargin, splitEvery } from '../heat.js'
 import { ordinal, position } from '../rivals/standings.js'
 
 // every: seconds of heat time between looks. stale: a story older than this when found, or still
@@ -13,13 +14,7 @@ import { ordinal, position } from '../rivals/standings.js'
 export const STORY = Object.freeze({ every: 0.5, stale: 2, gap: 3, settle: 6, duel: 20, failures: 3 })
 
 // The graph reads that find stories, in statements/heat-graph.js.
-export const STORY_READS = Object.freeze([
-  'storyLeadChange',
-  'storyDuel',
-  'storyComeback',
-  'storyStompPass',
-  'storyRangeSwing',
-])
+export const STORY_READS = Object.freeze(['storyDuel', 'storyComeback', 'storyStompPass', 'storyRangeSwing'])
 
 // Order of interest among stories of the same standing. A story about the player outranks any
 // story about other riders.
@@ -34,18 +29,37 @@ export function rangeMarks(course) {
   })
 }
 
-// The player's passes made or suffered among heat.events[from...] logged after `since`.
-export function playerStories(heat, from, since) {
+// The rider in front on track: the first in the standings, once clear of `leader` by passMargin, the
+// margin the overtake events use, so riders level on distance do not trade the lead back and forth.
+export function leaderOf(heat, leader) {
+  const front = heat.standings()[0]
+  const was = heat.riders.find((r) => r.id === leader)
+  if (!front) return leader
+  return !was || front.race.d - was.race.d > passMargin ? front.id : leader
+}
+
+// The stories in heat.events[from...] logged after `since`, with the lead read from the standings
+// now: a lead change, timed by the new leader's pass of the old one when an overtake records it, or
+// else now, and the player's passes made or suffered. A pass that changed the lead is told as that.
+// Returns { stories, leader }.
+export function trackStories(heat, from, since, leader) {
   const me = heat.player?.id
-  const out = []
-  for (let i = from; i < heat.events.length; i++) {
-    const e = heat.events[i]
-    if (e.kind !== 'overtake' || e.t <= since) continue
-    if (e.rider === me) out.push({ kind: 'playerPass', t: e.t, seq: e.seq, rider: me, other: e.passed })
-    else if (e.passed === me)
-      out.push({ kind: 'playerPassed', t: e.t, seq: e.seq, rider: e.rider, other: me })
+  const now = leaderOf(heat, leader)
+  const overtakes = heat.events.slice(from).filter((e) => e.kind === 'overtake')
+  const stories = []
+  let pass = null
+  if (leader != null && now !== leader) {
+    pass = overtakes.findLast((e) => e.rider === now && e.passed === leader) ?? null
+    const t = pass?.t ?? heat.clock
+    if (t > since) stories.push({ kind: 'leadChange', t, rider: now, other: leader })
   }
-  return out
+  for (const e of overtakes) {
+    if (e === pass || e.t <= since) continue
+    if (e.rider === me) stories.push({ kind: 'playerPass', t: e.t, seq: e.seq, rider: me, other: e.passed })
+    else if (e.passed === me)
+      stories.push({ kind: 'playerPassed', t: e.t, seq: e.seq, rider: e.rider, other: me })
+  }
+  return { stories, leader: now }
 }
 
 export const involves = (story, id) =>
@@ -56,7 +70,7 @@ function storyKey(s) {
   const pair = [s.rider, s.other].sort().join('|')
   switch (s.kind) {
     case 'leadChange':
-      return 'lead@' + s.mark
+      return 'lead:' + s.rider + '@' + s.t
     case 'comeback':
       return 'comeback:' + s.rider + '@' + s.left
     case 'rangeSwing':
@@ -114,6 +128,8 @@ export class Storyteller {
   next = 0
   looking = null
   failures = 0
+  // The rider in front on track, followed through the passes in heat.events.
+  leader = null
   constructor(heat) {
     this.heat = heat
     this.ranges = rangeMarks(heat.course)
@@ -136,8 +152,14 @@ export class Storyteller {
   find(now) {
     const { heat } = this
     const since = now - STORY.stale
-    if (heat.player.race.elapsed >= STORY.settle)
-      for (const s of playerStories(heat, this.next, since)) this.add(s)
+    // While the start pack sorts itself out the leader is the first in the standings, and no story
+    // is told; after that a lead change is told at the look after it happens on track.
+    if (heat.player.race.elapsed < STORY.settle) this.leader = heat.standings()[0]?.id ?? null
+    else {
+      const found = trackStories(heat, this.next, since, this.leader)
+      this.leader = found.leader
+      for (const s of found.stories) this.add(s)
+    }
     this.next = heat.events.length
     if (!this.ask || this.looking) return
     const params = { since, ranges: this.ranges }

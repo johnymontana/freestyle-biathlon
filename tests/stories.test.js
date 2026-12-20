@@ -2,7 +2,15 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { isWasmTrap, loadEngine } from '../scripts/relate/engine.mjs'
 import { Announcer } from '../src/radio.js'
-import { STORY, Storyteller, caption, playerStories, rangeMarks, spoken } from '../src/relate/stories.js'
+import {
+  STORY,
+  STORY_READS,
+  Storyteller,
+  caption,
+  rangeMarks,
+  trackStories,
+  spoken,
+} from '../src/relate/stories.js'
 
 globalThis.__RELATE__ = false
 const { createEngine } = await import('../src/relate/engine.js')
@@ -10,12 +18,13 @@ const { ask, closeHeatGraph, flush, openHeatGraph } = await import('../src/relat
 const relate = await loadEngine()
 const engine = createEngine({ RelateDb: relate.RelateDb, isWasmTrap })
 
-// A stand-in heat of four riders, the player first, with ranges at 420 m and 700 m.
+// A stand-in heat of four riders, the player in front, with ranges at 420 m and 700 m. The standings
+// follow distance, as in a mass start; tell() moves a rider ahead of the one it passes.
 function stand() {
-  const riders = ['you', 'a', 'b', 'c'].map((id) => ({
+  const riders = ['you', 'a', 'b', 'c'].map((id, i) => ({
     id,
     name: id === 'you' ? 'You' : id.toUpperCase(),
-    race: { elapsed: 0 },
+    race: { elapsed: 0, d: 40 - 10 * i },
     splits: [],
   }))
   return {
@@ -26,7 +35,7 @@ function stand() {
     clock: 0,
     seed: 11,
     course: { ranges: [420, 700], length: 1000 },
-    standings: () => riders,
+    standings: () => riders.toSorted((x, y) => y.race.d - x.race.d),
   }
 }
 
@@ -35,17 +44,19 @@ const event = (t, rider, kind) => ({ t, rider, kind })
 // Riders through a split mark in the order given, a hundredth of a second apart.
 const through = (t, mark, ...order) => order.map((rider, i) => ({ t: t + i / 100, rider, mark }))
 
-// Each story once, at least STORY.gap apart, so the caption gap never hides one.
+// Each story once, at least STORY.gap apart, so the caption gap never hides one. The player leads
+// when the start pack settles.
 const script = [
   overtake(3, 'you', 'b'), // before the start pack settles: no story
   through(6, 50, 'a', 'b', 'c', 'you'),
   overtake(7, 'you', 'a'), // playerPass
-  through(11, 100, 'b', 'a', 'c', 'you'), // leadChange: a led at 50, b at 100
-  overtake(12, 'b', 'c'),
-  overtake(15, 'b', 'you'), // playerPassed
-  overtake(20, 'c', 'b'), // duel: b passed c at 12
+  overtake(10, 'b', 'you'), // leadChange, at the pass, told for the player rather than playerPassed
+  through(11, 100, 'b', 'a', 'c', 'you'),
+  overtake(12, 'a', 'c'),
+  overtake(14, 'c', 'you'), // playerPassed
+  overtake(20, 'c', 'a'), // duel: a passed c at 12
   event(25, 'c', 'lock'),
-  overtake(28, 'c', 'a'), // stompPass
+  overtake(28, 'c', 'a'), // stompPass; the pair's duel was told at 20
   event(30, 'c', 'exit'),
   through(31, 450, 'b', 'a', 'you', 'c'), // c 4th after its range, b still leads
   through(34, 500, 'c', 'a', 'b'), // comeback: c 1st, up three; not a common mark
@@ -55,9 +66,9 @@ const script = [
 
 const expected = [
   ['playerPass', 7, 'Passed A · 1st'],
-  ['leadChange', 11.03, 'B takes the lead'],
-  ['playerPassed', 15, 'B passed you · 1st'],
-  ['duel', 20, 'C and B are trading places'],
+  ['leadChange', 10, 'B takes the lead from you'],
+  ['playerPassed', 14, 'C passed you · 3rd'],
+  ['duel', 20, 'C and A are trading places'],
   ['stompPass', 28, 'C stomped it and passed A'],
   ['comeback', 34, 'C is up 3 places since the range'],
   ['rangeSwing', 47.02, 'B leads out of the range'],
@@ -84,7 +95,13 @@ async function tell(items, until, { graph = true, skip = () => false, quiet = ()
     while (queue.length && queue[0].t <= heat.clock + 1e-9) {
       const { mark, ...item } = queue.shift()
       if (mark != null) heat.splits.push({ rider: item.rider, mark, d: mark, t: item.t })
-      else heat.events.push({ seq: heat.events.length, d: 0, x: 0, score: 0, msg: item.kind, ...item })
+      else if (item.kind === 'overtake') {
+        const [rider, passed] = [item.rider, item.passed].map((id) => heat.riders.find((r) => r.id === id))
+        // Just ahead of the rider passed, a little further the later the pass.
+        rider.race.d = Math.max(rider.race.d, passed.race.d + 2.5 + item.t / 100)
+      }
+      if (mark == null)
+        heat.events.push({ seq: heat.events.length, d: 0, x: 0, score: 0, msg: item.kind, ...item })
     }
     if (session) await flush(session)
     if (skip(heat.clock)) continue
@@ -129,21 +146,68 @@ test('no story is told when its rule is not met', async () => {
   assert.deepEqual(told, [])
 })
 
-test("without Relate the player's own passes are still told, and nothing else", async () => {
+test("without Relate lead changes and the player's own passes are still told, and nothing else", async () => {
   const { told } = await tell(script, 50, { graph: false })
   assert.deepEqual(
     told.map((s) => [s.kind, s.text]),
     [
       ['playerPass', 'Passed A · 1st'],
-      ['playerPassed', 'B passed you · 1st'],
+      ['leadChange', 'B takes the lead from you'],
+      ['playerPassed', 'C passed you · 3rd'],
     ],
   )
+})
+
+test('a lead change is told at the pass in a spread-out field, before any mark is common', async () => {
+  // The leaders pass at 400 m and 600 m while the last rider is still short of the first 50 m mark.
+  const spread = [
+    through(5, 50, 'you', 'a', 'b'),
+    overtake(12, 'a', 'you'), // a takes the lead from the player
+    through(20, 400, 'a', 'you'),
+    overtake(24, 'b', 'c'), // a pass behind the leader: no lead change
+    overtake(30, 'b', 'a'), // b takes the lead from a
+    through(31, 600, 'b', 'a'),
+  ].flat()
+  const { told } = await tell(spread, 36)
+  assert.deepEqual(
+    told.map((s) => [s.kind, s.t, s.text]),
+    [
+      ['leadChange', 12, 'A takes the lead from you'],
+      ['leadChange', 30, 'B takes the lead'],
+    ],
+  )
+  for (const s of told) assert.ok(s.at - s.t <= STORY.every + 0.2, `${s.text} told at ${s.at}`)
+  // The lead is read from the standings with the overtake events' margin, so it is never lost
+  // when the pass that took it logged no overtake of the old leader.
+  const heat = stand()
+  const [, a, b] = heat.riders
+  heat.clock = 9
+  a.race.d = 41 // level with the player, inside the margin: no change
+  assert.deepEqual(trackStories(heat, 0, 0, 'you'), { leader: 'you', stories: [] })
+  a.race.d = 43 // clear, with no overtake logged: told now
+  assert.deepEqual(trackStories(heat, 0, 0, 'you'), {
+    leader: 'a',
+    stories: [{ kind: 'leadChange', t: 9, rider: 'a', other: 'you' }],
+  })
+  // Clear with an overtake logged: timed by the pass, which is not told again as a pass.
+  heat.clock = 11
+  heat.events.push({ seq: 0, ...overtake(8, 'b', 'you') }, { seq: 1, ...overtake(10, 'b', 'a') })
+  b.race.d = 46
+  assert.deepEqual(trackStories(heat, 0, 0, 'a'), {
+    leader: 'b',
+    stories: [
+      { kind: 'leadChange', t: 10, rider: 'b', other: 'a' },
+      { kind: 'playerPassed', t: 8, seq: 0, rider: 'b', other: 'you' },
+    ],
+  })
+  // A lead change already too old to tell still moves the leader.
+  assert.deepEqual(trackStories(heat, 1, 10.5, 'a'), { leader: 'b', stories: [] })
 })
 
 test('no story older than 2 s is told: not after ticks were missed, nor after a quiet range', async () => {
   // The frame loop misses the duel's time and the next 2.5 s of heat time.
   const missed = await tell(script, 50, { skip: (t) => t >= 19.95 && t <= 22.5 })
-  assert.ok(!missed.told.some((s) => s.kind === 'duel'))
+  assert.ok(!missed.told.some((s) => s.kind === 'duel' && s.t === 20))
   // At a range the teller looks but stays quiet; the stomp pass is stale when the range ends.
   const range = await tell(script, 50, { quiet: (t) => t >= 27.9 && t <= 30.2 })
   assert.ok(!range.told.some((s) => s.kind === 'stompPass'))
@@ -190,10 +254,10 @@ test('the range marks bracket each range, and player stories read heat.events al
   ])
   const heat = stand()
   heat.events.push({ seq: 0, ...overtake(8, 'a', 'b') }, { seq: 1, ...overtake(9, 'a', 'you') })
-  assert.deepEqual(playerStories(heat, 0, 0), [
+  assert.deepEqual(trackStories(heat, 0, 0, 'you').stories, [
     { kind: 'playerPassed', t: 9, seq: 1, rider: 'a', other: 'you' },
   ])
-  assert.deepEqual(playerStories(heat, 0, 9), [])
+  assert.deepEqual(trackStories(heat, 0, 9, 'you').stories, [])
 })
 
 test('a read that fails loses one look; three failures in a row stop the graph stories', async () => {
@@ -215,6 +279,6 @@ test('a read that fails loses one look; three failures in a row stop the graph s
   } finally {
     console.warn = warn
   }
-  assert.equal(calls, 3 * 5)
+  assert.equal(calls, 3 * STORY_READS.length)
   assert.equal(teller.ask, null)
 })
