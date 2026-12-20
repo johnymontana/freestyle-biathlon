@@ -17,6 +17,10 @@ Blender recipe and audio generators distributed with the game source under Apach
 https://github.com/johnymontana/freestyle-biathlon/blob/main/scripts/helicopter.py
 https://github.com/johnymontana/freestyle-biathlon/blob/main/scripts/audio/slope.py
 
+Race venue • Original start house, gates, range shelter, finish arch, podium, fencing and signs
+Blender recipe distributed with the game source under Apache 2.0.
+https://github.com/johnymontana/freestyle-biathlon/blob/main/scripts/venue.py
+
 Title illustrations • Glacier Rush
 Created with ImageGen. The winter scenes use these landscape references.
 Bearhat Mountain and Hidden Lake • US EPA, Region 8

@@ -211,6 +211,12 @@ export class Race {
     this.protect = 0
     this.balance = 1
     this.falls = 0
+    // Pose inputs (#166), presentation only: a bump felt { t, side }, a look back { t, side },
+    // seconds since the finish and the mood there (1 cheers, −1 slumps; the heat sets it).
+    this.jostle = null
+    this.glance = null
+    this.after = 0
+    this.mood = 1
     this.missPenalty = (penalties ?? this.ruleset.penalties) ? penalty : 0
     // The offset across the piste the rider shoots from (#149), set by the start grid.
     this.rangeLane = 0
@@ -295,8 +301,11 @@ export class Race {
     this.items[k].taken = true
   }
   // A knock from another rider costs balance (#145). A downed rider has none to lose.
-  jolt(amount) {
-    if (!this.down) this.balance = Math.max(0, this.balance - amount)
+  // side is +1 when the other rider is to the right, for the pose (#166).
+  jolt(amount, side = 0) {
+    if (this.down) return
+    this.balance = Math.max(0, this.balance - amount)
+    this.jostle = { t: 0, side }
   }
   // Knocks the rider down (#148): cause is 'tree', 'landing', 'knockdown' or 'balance'.
   // Returns whether the rider will fall. In the air the arc finishes first and the rider goes
@@ -307,7 +316,9 @@ export class Race {
       this.air.wreck ??= cause
       return true
     }
-    this.down = { cause, t: 0, recovery: recoveryFor(this.branchType) }
+    // side: which way the pose falls (#166), away from a bump or else to the outside of the turn.
+    const side = -(this.jostle?.side || 0) || (this.turn < 0 ? -1 : 1)
+    this.down = { cause, t: 0, recovery: recoveryFor(this.branchType), side }
     this.falls++
     this.approach = this.ramp = this.lipTrick = null
     this.launchReady = this.boosting = false
@@ -604,8 +615,13 @@ export class Race {
     this.hold = null
     this.heldBack = false
     this.reached = []
+    if (this.jostle && (this.jostle.t += dt) > 1) this.jostle = null
+    if (this.glance && (this.glance.t += dt) > 2.5) this.glance = null
     this.shoving = 0
-    if (this.phase === 'done') return
+    if (this.phase === 'done') {
+      this.after += dt
+      return
+    }
     if (this.phase === 'count') {
       this.count -= dt
       if (this.count <= 0) {

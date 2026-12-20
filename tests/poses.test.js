@@ -8,6 +8,9 @@ import { species, raptors } from '../src/wildlife.js'
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, Vector3, Vector4 } from 'three'
 import { readFile } from 'node:fs/promises'
 import { moves, flight } from '../src/freestyle.js'
+import { BLEND, FALLS, acts, bones, motion } from '../src/motion.js'
+import { spawnSync } from 'node:child_process'
+import { capture, restore, skierFields } from '../src/replay/frames.js'
 
 const wildlife = wildlifeLibrary(await library('wildlife'))
 
@@ -325,6 +328,213 @@ test('flight feathers follow articulated shoulders and wrists through a full win
   }
 })
 
+// Each race pose (#166) at three phases: in, held and out. The rifle poses need a rig with a
+// Rifle bone, so they are checked on the solver with rig.rifle and must leave today's rig alone.
+const ski = { speed: 0, turn: 0, tuck: 0, air: null, phase: 'ski', elapsed: 30 }
+const racePoses = {
+  ...Object.fromEntries(
+    Object.keys(FALLS).map((cause) => [
+      'fall ' + cause,
+      [0.2, 0.9, 1.75].map((t) => ({ down: { cause, t, recovery: 2 } })),
+    ]),
+  ),
+  ...Object.fromEntries(
+    [-1, 1].flatMap((side) => [
+      ['bump ' + side, [0.05, 0.1, 0.4].map((t) => ({ jostle: { t, side } }))],
+      ['shove ' + side, [0.05, 0.2, 0.6].map((t) => ({ shove: { t, side } }))],
+      ['look back ' + side, [0.15, 0.9, 1.75].map((t) => ({ glance: { t, side } }))],
+    ]),
+  ),
+  start: [2.5, 1.5, 0.2].map((count) => ({ phase: 'count', count, elapsed: 0 })),
+  push: [0.1, 0.5, 1.1].map((elapsed) => ({ elapsed, speed: 9 })),
+  cheer: [0.1, 0.3, 2].map((after) => ({ phase: 'done', after, mood: 1 })),
+  slump: [0.1, 0.3, 2].map((after) => ({ phase: 'done', after, mood: -1 })),
+}
+const rifleStates = {
+  unsling: [15.8, 15.5, 15.3].map((clock) => ({ phase: 'range', clock, cooldown: 0 })),
+  shoot: [0.2, 0.15, 0.02].map((cooldown) => ({ phase: 'range', clock: 12, cooldown })),
+  sling: [0.7, 0.4, 0.05].map((clock) => ({ phase: 'leaving', clock })),
+}
+const angle = (a, b, c) => a.clone().sub(b).angleTo(c.clone().sub(b))
+function checkLimits(frame, name) {
+  for (const p of frame.limbs) {
+    for (const [a, b, length] of [
+      [p.hip, p.knee, bones.thigh],
+      [p.knee, p.ankle, bones.shin],
+      [p.shoulder, p.elbow, bones.upper],
+      [p.elbow, p.palm, bones.fore],
+    ])
+      assert.ok(Math.abs(a.distanceTo(b) - length) < 1e-4, name)
+    // Knees never hyperextend or fold past 150 degrees; elbows likewise past 165.
+    const knee = angle(p.hip, p.knee, p.ankle)
+    const elbow = angle(p.shoulder, p.elbow, p.palm)
+    assert.ok(knee > Math.PI - (150 * Math.PI) / 180 - 1e-6 && knee <= Math.PI, name + ' knee')
+    assert.ok(elbow > Math.PI - (165 * Math.PI) / 180 - 1e-6 && elbow <= Math.PI, name + ' elbow')
+  }
+  for (const v of [frame.hips, ...frame.limbs.flatMap((p) => [p.palm, p.ski])])
+    assert.ok([v.x, v.y, v.z].every(Number.isFinite), name)
+}
+
+test('every race pose holds the rig, its limb lengths and joint limits at three phases', async () => {
+  const rider = await loadSkier()
+  assert.equal(rider.rig.rifle, false)
+  // rider.pose fills one frame in place, so keep copies.
+  const pose = rider.pose(ski, 1)
+  const still = { hips: pose.hips.clone(), torso: pose.torso.clone() }
+  for (const [name, states] of Object.entries(racePoses)) {
+    const frames = states.map((state, i) => {
+      checkPose(rider, { ...ski, ...state }, 1 + i)
+      const frame = motion({ ...ski, ...state }, 1 + i)
+      checkLimits(frame, name)
+      return frame
+    })
+    // The held phase differs from plain skiing.
+    assert.ok(frames[1].hips.distanceTo(still.hips) > 0.01 || !frames[1].torso.equals(still.torso), name)
+  }
+  // Lying down rolls the body over and lowers it onto the snow, then the rider stands.
+  for (const cause of Object.keys(FALLS)) {
+    const lying = motion({ ...ski, down: { cause, t: 1, recovery: 2 } }, 1)
+    assert.ok(lying.sink > 0.5 && lying.act.lie > 0.99, cause)
+    const up = motion({ ...ski, down: { cause, t: 2, recovery: 2 } }, 1)
+    assert.ok(up.sink < 1e-9 && up.act.lie < 1e-9, cause)
+  }
+  for (const [name, states] of Object.entries(rifleStates))
+    for (const [i, state] of states.entries()) {
+      const frame = motion({ ...ski, ...state }, 1 + i, null, undefined, { rifle: true })
+      checkLimits(frame, name)
+      // Without a Rifle bone the rig keeps its skiing pose at the range.
+      const bare = motion({ ...ski, ...state }, 1 + i)
+      assert.equal(bare.act.sling + bare.act.aim + bare.act.recoil, 0)
+    }
+  const aimed = motion({ ...ski, phase: 'range', clock: 12, cooldown: 0 }, 1, null, undefined, {
+    rifle: true,
+  })
+  assert.ok(aimed.act.aim === 1 && aimed.act.sling === 1)
+  const shot = motion({ ...ski, phase: 'range', clock: 12, cooldown: 0.17 }, 1, null, undefined, {
+    rifle: true,
+  })
+  assert.ok(shot.act.recoil > 0.5)
+})
+
+test('race poses blend in and out without a jump', () => {
+  const step = 1 / 240
+  for (const [name, at] of [
+    ['fall', (t) => ({ down: { cause: 'landing', t, recovery: 2 } })],
+    ['bump', (t) => ({ jostle: { t, side: 1 } })],
+    ['look back', (t) => ({ glance: { t, side: -1 } })],
+    ['cheer', (t) => ({ phase: 'done', after: t })],
+  ]) {
+    let last = null
+    for (let t = 0; t < 2; t += step) {
+      const frame = motion({ ...ski, ...at(t) }, 1)
+      if (last) {
+        const at = name + ' at ' + t.toFixed(3)
+        assert.ok(frame.hips.distanceTo(last.hips) < 0.03, at)
+        assert.ok(Math.abs(frame.sink - last.sink) < 0.03, at)
+        // A tumble turns fast, never backwards, and a whole turn ends where it began.
+        assert.ok(frame.pivot.angleTo(last.pivot) < 0.12, at)
+        for (const i of [0, 1]) assert.ok(frame.limbs[i].palm.distanceTo(last.limbs[i].palm) < 0.05, at)
+      }
+      last = frame
+    }
+  }
+  // A countdown crouch hands over to the push at Go.
+  const crouched = motion({ ...ski, phase: 'count', count: 0, elapsed: 0 }, 1)
+  const pushing = motion({ ...ski, elapsed: 0 }, 1)
+  assert.ok(crouched.hips.distanceTo(pushing.hips) < 0.02)
+  for (const i of [0, 1]) assert.ok(crouched.limbs[i].palm.distanceTo(pushing.limbs[i].palm) < 0.02)
+  // A look back turns the head towards the rider on that side: +1 is the right, +x.
+  const forward = new Vector3()
+  for (const side of [-1, 1]) {
+    const f = motion({ ...ski, glance: { t: 0.8, side } }, 1)
+    forward.set(0, 0, -1).applyQuaternion(f.torso.clone().multiply(f.head))
+    assert.ok(Math.sign(forward.x) === side && Math.abs(forward.x) > 0.5)
+  }
+  assert.equal(acts({ ...ski }).push, 0)
+  assert.ok(BLEND.fall < 2)
+})
+
+test('seeking back to a race pose gives the same pose', async () => {
+  const rider = await loadSkier()
+  const sample = (state) => {
+    const frame = rider.pose({ ...ski, ...state }, 1)
+    rider.root.updateMatrixWorld(true)
+    return [frame.hips.clone(), rider.root.getObjectByName('GripR').getWorldPosition(new Vector3())]
+  }
+  for (const states of Object.values(racePoses)) {
+    const first = sample(states[1])
+    sample(states[2])
+    sample(states[0])
+    const again = sample(states[1])
+    assert.ok(first[0].equals(again[0]) && first[1].equals(again[1]))
+  }
+})
+
+// The issue's start budget: motion() allocates no more per call than 15.7 KB, in any pose.
+test('motion allocates under 15.7 KB per call in every race pose', () => {
+  const script = `
+    import { motion, motionFrame } from ${JSON.stringify(new URL('../src/motion.js', import.meta.url).href)}
+    const out = motionFrame()
+    const rig = { rifle: true }
+    const states = ${JSON.stringify([ski, ...[...Object.values(racePoses), ...Object.values(rifleStates)].map((s) => ({ ...ski, ...s[1] }))])}
+    let worst = 0
+    for (const state of states) {
+      for (let i = 0; i < 300; i++) motion(state, i / 60, null, out, rig)
+      globalThis.gc()
+      const before = process.memoryUsage().heapUsed
+      for (let i = 0; i < 300; i++) motion(state, i / 60, null, out, rig)
+      worst = Math.max(worst, (process.memoryUsage().heapUsed - before) / 300)
+    }
+    console.log(worst)`
+  const run = spawnSync(
+    process.execPath,
+    ['--expose-gc', '--max-semi-space-size=64', '--input-type=module', '-e', script],
+    { encoding: 'utf8' },
+  )
+  assert.equal(run.status, 0, run.stderr)
+  const bytes = Number(run.stdout.trim())
+  assert.ok(bytes > 0 && bytes < 15.7 * 1024, bytes + ' bytes per call')
+})
+
+test('a rules 2 tape restores each pose input as it runs on between frames', () => {
+  const live = {
+    ...Object.fromEntries(skierFields.map((k) => [k, 0])),
+    ...ski,
+    weight: { value: 0, velocity: 0 },
+    contact: null,
+    impact: null,
+    ruleset: { falls: true },
+    clock: 15.6,
+    cooldown: 0.2,
+    jostle: { t: 0.05, side: -1 },
+    glance: { t: 0.3, side: 1 },
+    after: 0,
+    mood: -1,
+  }
+  for (const phase of ['range', 'leaving', 'done']) {
+    const frame = { t: 4, ...capture({ ...live, phase }, null, 4) }
+    for (const dt of [0, 0.1, 0.35]) {
+      const state = restore(frame, frame, 0, 4 + dt)
+      const running = phase === 'range' || phase === 'leaving'
+      const expected = {
+        ...live,
+        phase,
+        clock: live.clock - (running ? dt : 0),
+        cooldown: Math.max(0, live.cooldown - dt),
+        jostle: { ...live.jostle, t: live.jostle.t + dt },
+        glance: { ...live.glance, t: live.glance.t + dt },
+        after: phase === 'done' ? dt : 0,
+      }
+      for (const rifle of [false, true]) {
+        const got = acts(state, rifle)
+        for (const [k, v] of Object.entries(acts(expected, rifle)))
+          assert.ok(Math.abs(got[k] - v) < 1e-9, phase + ' ' + dt + ' ' + k)
+      }
+    }
+  }
+  // Rules 1 tapes carry none of these.
+  assert.ok(!('clock' in capture({ ...live, ruleset: { falls: false } }, null, 4)))
+})
 test('every skinned mesh stays inside its bounds through carves, landings and all eight tricks', async () => {
   for (const [level] of each) await bounded(await loadSkier(level))
 })
@@ -349,6 +559,9 @@ async function bounded({ root, pose }) {
         states.push([{ ...ski, air: { ...air, t } }, t])
       }
     }
+  // The race poses (#166): falls roll and lower the body, cheers raise the arms.
+  for (const poses of Object.values(racePoses))
+    for (const state of poses) states.push([{ ...ski, phase: 'ski', elapsed: 30, ...state }, 1])
   const vertex = new Vector3()
   const up = new Vector3(0.3, 1, -0.4).normalize()
   for (const [r, t] of states)
