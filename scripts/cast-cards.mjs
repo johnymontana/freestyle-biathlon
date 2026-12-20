@@ -51,7 +51,7 @@ try {
   const shots = await page.evaluate(async () => (await import('/scripts/cast-cards.js')).render())
   const sheet =
     values.sheet &&
-    (await page.evaluate(async (s) => (await import('/scripts/cast-cards.js')).sheet(s), shots))
+    (await page.evaluate(async (s) => (await import('/scripts/cast-sheet.js')).sheet(s), shots))
   await browser.close()
   if (sheet) {
     writeFileSync(values.sheet, Buffer.from(sheet.split(',')[1], 'base64'))

@@ -7,6 +7,15 @@ import { riders } from '../src/rivals/cast.js'
 
 const hash = (data) => createHash('sha256').update(data).digest('hex').slice(0, 16)
 const file = (path) => hash(readFileSync(new URL(path, import.meta.url)))
+// The renderer without its comment lines or blank lines, so rewording a comment does not force a
+// rerender. The contact sheet lives apart in scripts/cast-sheet.js for the same reason.
+const code = (path) =>
+  hash(
+    readFileSync(new URL(path, import.meta.url), 'utf8')
+      .split('\n')
+      .filter((line) => line.trim() && !line.trim().startsWith('//'))
+      .join('\n'),
+  )
 
 // The code and art that pose, dress and light a rider, beside the model and the renderer.
 export const DRAWN_BY = [
@@ -24,7 +33,7 @@ export function castInputs() {
   return {
     model: file('../src/assets/models/skier.glb'),
     code: hash(DRAWN_BY.map(file).join()),
-    renderer: file('./cast-cards.js'),
+    renderer: code('./cast-cards.js'),
     riders: Object.fromEntries(
       riders.map((r) => [r.id, hash(JSON.stringify({ palette: r.palette, silhouette: r.silhouette }))]),
     ),
