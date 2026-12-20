@@ -40,6 +40,13 @@ const SHARES = { Knee: 'Shin', Elbow: 'Forearm' }
 const folds = new WeakMap() // a model's base geometry → its folded parts
 const fitted = new WeakMap() // a skier's base mesh → the same
 const rests = new WeakMap() // a rifle bone → its rest position
+const carried = new WeakMap() // a rifle bone → where the last wear() put it on the back
+
+// Where a rifle bone rides on its rider's back, in its torso's frame: its rest position as worn.
+export function carriedAt(rifle) {
+  if (!carried.has(rifle)) carried.set(rifle, rifle.position.clone())
+  return carried.get(rifle)
+}
 let measured = false
 
 // A bone's rest frame in the bind space of mesh, the space its vertices are stored in.
@@ -196,4 +203,5 @@ export function wear(scene, look = PLAIN) {
   // Bind space to the torso's frame, which the rifle bone's position is measured in.
   const local = new T.Matrix3().setFromMatrix4(restFrame(skin, torso).invert())
   rifle.position.copy(rests.get(rifle)).add(shift.applyMatrix3(local))
+  carried.set(rifle, rifle.position.clone())
 }
