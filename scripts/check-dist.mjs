@@ -37,6 +37,12 @@ export function checkDist(dir) {
     assert.ok(found, 'Missing or changed game data: ' + file)
   }
 
+  // park.bin (#276) replaced the plain trails.json.
+  assert.ok(
+    !assets.some((name) => name.replace(hash, '') === 'trails.json'),
+    'Stale trails.json in the build',
+  )
+
   for (const file of relateAssets) {
     const source = readFileSync('src/assets/' + file)
     const found = assets.find(
