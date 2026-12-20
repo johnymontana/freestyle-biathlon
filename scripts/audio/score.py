@@ -281,7 +281,7 @@ def render(style, loop=None):
 LOOP_BARS = 8
 LOOP_FROM = 16
 PAD = .5
-STEMS = {"drums": 80, "bass": 48, "harmony": 64, "lead": 64}
+STEMS = {"drums": 64, "bass": 48, "harmony": 56, "lead": 56}
 
 
 def stems(name, bpm, unit, size, rhythm, bass, harmony, lead, duck):
@@ -361,7 +361,7 @@ if __name__ == "__main__":
     cues = {}
     for index in range(3):
         cues.update(stingers(index))
-    sprite("stems/stingers", cues, SR, 64)
+    sprite("stems/stingers", cues, SR, 48)
     sheet["stingers"] = json.loads((OUT / "stems/stingers.json").read_text())
     (OUT / "stems/stingers.json").unlink()
     (OUT / "stems.json").write_text(json.dumps(sheet, indent=2) + "\n")
