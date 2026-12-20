@@ -24,7 +24,7 @@ import { venue, venuePieces } from './venue.js'
 import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
 import { targetX } from './race.js'
-import { rivalViews } from './rivals/view.js'
+import { paintLivery, rivalViews } from './rivals/view.js'
 import { riderPlaces } from './hud/field.js'
 import { riderEffects } from './spray.js'
 import { elevation, clamp, mix } from './geo.js'
@@ -989,6 +989,10 @@ export class World {
   // riders: the heat's rivals. player: the player's heat rider, whose bumps puff snow (#167).
   // places: a function of the clock giving a Map from rider to live place, for the name tags;
   // without one, and in replay, places come from distance down the course (#184).
+  // The player rides in a cast rider's livery (#185), for this course's rig; null keeps the kit.
+  setLivery(colour) {
+    if (colour) paintLivery(this.player.root, colour)
+  }
   setRivals(riders, player = null, places = null) {
     this.heatPlayer = player
     this.places = places

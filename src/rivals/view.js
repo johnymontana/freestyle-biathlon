@@ -57,11 +57,20 @@ function livery(source, colour) {
   return mat
 }
 
+// Repaints a skier's jacket shells in a livery colour, sharing one material per shell.
+export function paintLivery(root, colour) {
+  const jackets = new Map()
+  root.traverse((m) => {
+    if (!m.isSkinnedMesh || m.material.name !== 'Shell') return
+    if (!jackets.has(m.material)) jackets.set(m.material, livery(m.material, colour))
+    m.material = jackets.get(m.material)
+  })
+}
+
 // One rider's skier: a rig clone posed by the shared skier() code.
 function rivalSkier(sky, source, colour) {
   const scene = clone(source)
   let skeleton = null
-  const jackets = new Map()
   scene.traverse((m) => {
     if (!m.isSkinnedMesh) return
     if (skeleton) m.bind(skeleton, m.bindMatrix)
@@ -69,13 +78,8 @@ function rivalSkier(sky, source, colour) {
   })
   const view = skier(sky, scene)
   const meshes = []
-  scene.traverse((m) => {
-    if (!m.isSkinnedMesh) return
-    meshes.push(m)
-    if (m.material.name !== 'Shell') return
-    if (!jackets.has(m.material)) jackets.set(m.material, livery(m.material, colour))
-    m.material = jackets.get(m.material)
-  })
+  scene.traverse((m) => m.isSkinnedMesh && meshes.push(m))
+  paintLivery(scene, colour)
   return { ...view, meshes, skeleton }
 }
 

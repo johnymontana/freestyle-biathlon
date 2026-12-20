@@ -7,13 +7,14 @@ import { SUBSTEP } from './race.js'
 import { cast } from './rivals/personas.js'
 import { PLAYER } from './rivals/field.js'
 
-// -> { seed, finale } with ?e2e, else null. ?seed=N fixes the heat's seed; it defaults to 1.
-// ?finale keeps the finish flow (#186), which a piloted run otherwise skips for the results.
+// -> { seed, finale, prerace } with ?e2e, else null. ?seed=N fixes the heat's seed, 1 by default.
+// ?finale keeps the finish flow (#186), which a piloted run otherwise skips for the results, and
+// ?prerace the rider select and line-up card (#185), which it otherwise skips for the start.
 export function e2eOptions(search) {
   const q = new URLSearchParams(search)
   if (!q.has('e2e')) return null
   const seed = Number.parseInt(q.get('seed') ?? '', 10)
-  return { seed: Number.isFinite(seed) ? seed >>> 0 : 1, finale: q.has('finale') }
+  return { seed: Number.isFinite(seed) ? seed >>> 0 : 1, finale: q.has('finale'), prerace: q.has('prerace') }
 }
 
 // The pilot's persona: a strong all-rounder from the cast, under the player's id.

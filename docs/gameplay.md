@@ -352,6 +352,8 @@ Choose **Circuit** on the title screen to race for medals. Each course is an eve
 
 Add `?rivals=3` to the address to race up to seven AI riders on a Quick Run, for example `?run=13&rivals=3`. The heli-ski tour always runs alone.
 
+- **Quick Run** opens the rider select first. Choose **Ride as** to ride in your last choice, or pick a card: your own kit or one of the twelve riders, with their crew, colours, signature trick and four traits. That rider leaves the field and you ride in their colours; the traits are theirs as a rival and do not change your skiing. The game remembers your choice in this browser.
+- Before a heat with rivals, the line-up card shows the course (length, par, forks, shortcuts and event) and every rider with their crew and form. The countdown waits until you choose **Start**, press Enter or A / Cross, or press Escape. A Circuit heat shows its own line-up instead, and a run without rivals starts at once.
 - Rivals start in a line beside you and ride their own lines, jumps and ranges.
 - Under your score, the HUD shows your place, such as `3 / 4`. `▲` is the time to the rider ahead and `▼` the time to the rider behind, both taken at the last 50 m mark you both passed. The banner calls a change of place, such as "Up to 2nd", at most once every 4 seconds.
 - A tag above each rival within 150 m gives the rider's place and name beside a crew colour bar, and says "down" when the rider has fallen. Tags shrink with distance and hide while you aim at a range.
