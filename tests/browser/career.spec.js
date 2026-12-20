@@ -165,6 +165,39 @@ for (const name of engines) {
         assert.deepEqual(errors, [])
       })
 
+    // A preview origin holds both: the bench page must remove its own stores and keep the career.
+    test("the bench page's wipes remove only the bench's stores, never the career", async (t) => {
+      const context = await durable()
+      t.after(() => context.close().catch(() => {}))
+      const { page, errors } = await open(context)
+      await wipe(page)
+      assert.equal((await openCareer(page)).status, 'durable')
+      assert.deepEqual(await call(page, 'write', 8), [])
+      await call(page, 'close')
+      const left = await page.evaluate(async () => {
+        const relate = await (await navigator.storage.getDirectory()).getDirectoryHandle('relate')
+        for (const store of ['bench', 'many-1', 'many-2', 'bench-career'])
+          await relate.getDirectoryHandle(store, { create: true })
+        for (const path of ['/scripts/relate/bench/worker.js', '/scripts/relate/bench/career-worker.js']) {
+          const worker = new Worker(path, { type: 'module' })
+          await new Promise((resolve) => (worker.onmessage = ({ data }) => data.ready && resolve()))
+          const reply = await new Promise((resolve) => {
+            worker.onmessage = ({ data }) => resolve(data)
+            worker.postMessage({ id: 1, op: 'wipe' })
+          })
+          worker.terminate()
+          if (reply.error) throw new Error(reply.error)
+        }
+        const names = []
+        for await (const name of relate.keys()) names.push(name)
+        return names
+      })
+      assert.deepEqual(left, ['career'])
+      assert.equal((await openCareer(page)).status, 'durable')
+      assert.equal((await call(page, 'read')).length, 8)
+      assert.deepEqual(errors, [])
+    })
+
     test('killing the worker mid-session makes later calls resolve to null', async (t) => {
       const context = await durable()
       t.after(() => context.close().catch(() => {}))

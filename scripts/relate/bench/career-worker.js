@@ -3,6 +3,7 @@
 // (ADR 0047), on a store of its own, opfs://bench-career, so the page never touches the career.
 // The engine loads only when the page asks, so worker start and engine start are timed apart.
 import { now } from '../../../src/relate/execute.js'
+import { careerStores, wipeStores } from './wipe.js'
 
 const URI = 'opfs://bench-career'
 let engine = null
@@ -99,14 +100,7 @@ const ops = {
   },
   // Removes the bench's career store and nothing else.
   async wipe() {
-    const root = await navigator.storage.getDirectory()
-    const relate = await root.getDirectoryHandle('relate').catch((e) => {
-      if (e.name === 'NotFoundError') return null
-      throw e
-    })
-    await relate?.removeEntry(URI.slice('opfs://'.length), { recursive: true }).catch((e) => {
-      if (e.name !== 'NotFoundError') throw e
-    })
+    await wipeStores(await navigator.storage.getDirectory(), careerStores)
   },
 }
 
