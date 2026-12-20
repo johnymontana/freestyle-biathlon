@@ -4,6 +4,7 @@ import { randomFrom } from '../src/botany.js'
 import {
   CIRCUIT_VERSION,
   Circuit,
+  LADDER,
   TIERS,
   advancing,
   better,
@@ -11,8 +12,10 @@ import {
   fieldSize,
   pickField,
   readEvent,
+  stageBand,
   tierOpen,
 } from '../src/circuit.js'
+import { DIFFICULTIES as PACING, difficultyCast } from '../src/rivals/director.js'
 import { personalBest } from '../src/course-identity.js'
 import { lines } from '../src/geo.js'
 import { PROFILE_KEY, Profile } from '../src/profile.js'
@@ -86,14 +89,22 @@ test('field picking is repeatable, keeps the riders through and follows difficul
     pickField({ rivals: 5, seed: 7 }).map((p) => p.id),
   )
   assert.equal(new Set(a.map((p) => p.id)).size, 5)
-  const kept = pickField({ rivals: 5, seed: 7, stage: 1, keep: ['rider-01', 'rider-02'] })
+  const kept = pickField({ rivals: 5, seed: 7, stage: 1, keep: ['rider-05', 'rider-06'] })
   assert.deepEqual(
     kept.slice(0, 2).map((p) => p.id),
-    ['rider-01', 'rider-02'],
+    ['rider-05', 'rider-06'],
   )
   assert.equal(new Set(kept.map((p) => p.id)).size, 5)
-  // More riders than the cast holds gives the whole cast.
-  assert.equal(pickField({ rivals: 20, seed: 1 }).length, cast.length)
+  // A kept rider outside the stage's band is replaced, not raced: rider-01 (0.95) is above Normal's.
+  const above = pickField({ rivals: 5, seed: 7, stage: 1, keep: ['rider-01', 'rider-05'] })
+  assert.ok(!above.some((p) => p.id === 'rider-01'))
+  assert.equal(above.length, 5)
+  // More riders than the band holds gives the whole band.
+  const { range } = stageBand('normal', 0)
+  assert.equal(
+    pickField({ rivals: 20, seed: 1 }).length,
+    cast.filter((p) => p.skill >= range[0] && p.skill <= range[1]).length,
+  )
   const mean = (difficulty) => {
     let sum = 0
     for (let seed = 1; seed <= 300; seed++)
@@ -303,4 +314,51 @@ test('every event ends in a medal, and a harder field takes more attempts', () =
   const normal = mean('normal')
   const hard = mean('hard')
   assert.ok(normal < hard, `${normal} < ${hard}`)
+})
+
+test("each stage draws its field from one of #153's bands and races under it", () => {
+  assert.deepEqual(Object.keys(LADDER).sort(), Object.keys(PACING).sort())
+  for (const [difficulty, stages] of Object.entries(LADDER)) {
+    assert.equal(stages.length, 3, difficulty)
+    for (let stage = 0; stage < 3; stage++) {
+      const band = stageBand(difficulty, stage)
+      assert.ok(band.pace in PACING, `${difficulty} ${stage}`)
+      assert.deepEqual(band.range, PACING[band.pace].skill)
+      assert.ok(band.skill >= band.range[0] && band.skill <= band.range[1], `${difficulty} ${stage}`)
+      // Every rival picked for the stage lies in the band's range.
+      for (const p of pickField({ rivals: 5, seed: 11 + stage, difficulty, stage }))
+        assert.ok(p.skill >= band.range[0] && p.skill <= band.range[1], `${difficulty} ${stage} ${p.id}`)
+    }
+    // A stage never draws an easier band than the one before it.
+    const order = Object.keys(PACING)
+    const paces = [0, 1, 2].map((s) => order.indexOf(stageBand(difficulty, s).pace))
+    assert.deepEqual(paces, paces.toSorted(), difficulty)
+  }
+  const circuit = new Circuit(new Profile({ storage: store() }), { newSeed: seeds(5) })
+  circuit.begin('logan-pass', { difficulty: 'hard' })
+  assert.equal(circuit.lineup().pace, stageBand('hard', 0).pace)
+})
+
+test('a circuit heat races every rival its line-up names, whatever the order of the heat before', () => {
+  for (const difficulty of Object.keys(LADDER)) {
+    for (const size of [4, 6, 8]) {
+      for (let s = 0; s < 20; s++) {
+        let seed = s * 7 + 1
+        const circuit = new Circuit(new Profile({ storage: store() }), { newSeed: () => seed++ })
+        circuit.begin('logan-pass', { difficulty, size })
+        const random = randomFrom(s + 99)
+        for (let k = 0; k < 12 && circuit.event; k++) {
+          const l = circuit.lineup()
+          const raced = difficultyCast(l.pace, l.rivals)
+          assert.deepEqual(
+            raced.map((p) => p.id),
+            l.rivals.map((p) => p.id),
+            `${difficulty} ${size} stage ${l.stage}`,
+          )
+          const ids = ['player', ...raced.map((p) => p.id)].sort(() => random() - 0.5)
+          circuit.record(ids.map((id, i) => ({ id, place: i + 1, player: id === 'player' })))
+        }
+      }
+    }
+  }
 })

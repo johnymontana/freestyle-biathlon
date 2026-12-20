@@ -1,7 +1,7 @@
 import { randomFrom } from './botany.js'
 import { lines } from './geo.js'
 import { cast } from './rivals/personas.js'
-import { DIFFICULTIES as PACING } from './rivals/director.js'
+import { DIFFICULTIES as PACING, fromSetting } from './rivals/director.js'
 import { formatOf, formatsFor, heatOptions, isFormat } from './formats.js'
 
 // Circuit mode (#192): a ladder of events across the 13 courses, kept in the player profile
@@ -41,29 +41,49 @@ export const TIERS = Object.freeze(
   ].map((t) => Object.freeze({ ...t, courses: Object.freeze(t.courses) })),
 )
 
-// The difficulty a field is picked at: #153's Easy, Normal and Hard (src/rivals/director.js).
-// A field is drawn from the cast riders in the difficulty's skill range, around its lower edge,
-// and each later stage of an event draws `stage` stronger. The heat then races under #153's heat
-// director with the difficulty's mistake rates. No rider's speed is ever scaled (roadmap ground
-// rule 14). The stage steps are start values, tuned with pnpm circuit:sim.
-const STAGE_STEP = { easy: 0.03, normal: 0.01, hard: 0.05 }
-export const DIFFICULTIES = Object.freeze(
-  Object.fromEntries(
-    Object.entries(PACING).map(([id, p]) => [
-      id,
-      Object.freeze({ skill: p.skill[0], range: p.skill, stage: STAGE_STEP[id] ?? 0 }),
-    ]),
-  ),
-)
+// The difficulty an event is raced at, and for each of its stages the #153 band
+// (src/rivals/director.js) its field is drawn from and races under: [band, offset]. A field is
+// drawn from the cast riders in that band's skill range, around its lower edge plus offset, and
+// the heat runs #153's heat director with that band's mistake rates. #153's bands are Quick Run's
+// and stay as they are; the circuit only chooses which band each stage uses, so the average
+// player medals within #192's band of 1 to 3 attempts. No rider's speed is ever scaled (roadmap
+// ground rule 14). Start values, tuned with pnpm circuit:sim.
+export const LADDER = Object.freeze({
+  easy: Object.freeze([
+    ['easy', 0],
+    ['easy', 0],
+    ['easy', 0],
+  ]),
+  normal: Object.freeze([
+    ['easy', 0],
+    ['easy', 0],
+    ['easy', 0.05],
+  ]),
+  hard: Object.freeze([
+    ['normal', 0],
+    ['normal', 0.05],
+    ['normal', 0.1],
+  ]),
+})
+// Every stage of an event at one difficulty uses one band, so a rider kept from the last heat is
+// always inside the next heat's range: startHeat's difficulty drops any rider outside it.
+
+// The band a stage of an event at `difficulty` races: { pace, skill, range }, where pace names
+// #153's difficulty for startHeat, skill is the target and range the band's skill range.
+export function stageBand(difficulty, stage) {
+  const ladder = LADDER[difficulty] ?? LADDER.normal
+  const [pace, offset] = ladder[Math.min(Math.max(Number(stage) || 0, 0), ladder.length - 1)]
+  const range = PACING[pace].skill
+  return { pace, skill: range[0] + offset, range }
+}
 
 // How fast a rider's chance falls with each rider nearer the target skill, and the weight left to
 // a rider already knocked out of the event. Start values, tuned with pnpm circuit:sim.
-const DECAY = 0.55
+const DECAY = 0.35
 const AVOID = 0.8
 
 // The game settings' difficulty (#189) as a circuit difficulty.
-const SETTING = { relaxed: 'easy', standard: 'normal', expert: 'hard' }
-export const difficultyOf = (setting) => SETTING[setting] ?? (setting in DIFFICULTIES ? setting : 'normal')
+export const difficultyOf = (setting) => fromSetting[setting] ?? (setting in LADDER ? setting : 'normal')
 
 // A circuit pursuit starts on half the gaps of ADR 0036's, so a rider who qualified fast keeps
 // some of the lead, and its first heat expects the player at the difficulty's skill. With full
@@ -77,7 +97,7 @@ export function eventHeat(lineup, par) {
   return heatOptions(lineup.format, {
     par,
     previous: lineup.times,
-    playerSkill: (DIFFICULTIES[lineup.difficulty] ?? DIFFICULTIES.normal).skill,
+    playerSkill: stageBand(lineup.difficulty, lineup.stage).skill,
     gaps: PURSUIT_GAPS,
   })
 }
@@ -136,18 +156,23 @@ export function pickField({
   keep = [],
   avoid = [],
 }) {
-  const band = DIFFICULTIES[difficulty] ?? DIFFICULTIES.normal
-  const target = band.skill + band.stage * stage
+  const band = stageBand(difficulty, stage)
+  const target = band.skill
   const byId = new Map(pool.map((p) => [p.id, p]))
-  const field = keep.map((id) => byId.get(id)).filter(Boolean)
+  // Only riders in the stage's band race it: startHeat's difficulty would drop any other.
+  const inBand = (p) => p.skill >= band.range[0] && p.skill <= band.range[1]
+  const field = keep
+    .map((id) => byId.get(id))
+    .filter(Boolean)
+    .filter(inBand)
   const crews = new Map()
   const count = (p) => crews.set(crewOf(p), (crews.get(crewOf(p)) ?? 0) + 1)
   field.forEach(count)
   const random = randomFrom((Math.imul(seed >>> 0, 2246822519) ^ Math.imul(stage + 1, 3266489917)) >>> 0)
   const out = new Set(avoid)
-  // Riders outside the difficulty's skill range are left out while the range has room.
-  const range = pool.filter((p) => p.skill >= band.range[0] && p.skill <= band.range[1])
-  let left = (range.length >= rivals ? range : pool).filter((p) => !field.includes(p))
+  // A band with fewer riders than the field wants gives a smaller field, never riders that
+  // startHeat would drop.
+  let left = pool.filter((p) => inBand(p) && !field.includes(p))
   while (field.length < rivals && left.length) {
     const room = left.filter((p) => (crews.get(crewOf(p)) ?? 0) < spread)
     const from = room.length ? room : left
@@ -182,7 +207,7 @@ export function readEvent(doc, { courses = lines, pool = cast } = {}) {
   const format = e.format ?? 'race'
   if (!isFormat(format) || formatOf(format).solo) return null
   if (!Number.isInteger(e.stage) || e.stage < 0 || e.stage >= STAGES.length) return null
-  if (!(e.difficulty in DIFFICULTIES) || !uint(e.seed) || !ids(e.field) || !e.field.length) return null
+  if (!(e.difficulty in LADDER) || !uint(e.seed) || !ids(e.field) || !e.field.length) return null
   if (!Number.isInteger(e.size) || e.size !== e.field.length + 1) return null
   if (!ids(e.out ?? []) || !Number.isSafeInteger(e.attempts) || e.attempts < 1) return null
   const last = isObject(e.last) ? e.last : null
@@ -299,6 +324,8 @@ export class Circuit {
       course: event.course,
       format: event.format,
       difficulty: event.difficulty,
+      // The #153 difficulty this stage races under (stageBand), for startHeat.
+      pace: stageBand(event.difficulty, event.stage).pace,
       // For a pursuit, the times of the heat the player qualified from: riders start on its gaps,
       // and anyone new on par (#193).
       times: event.format === 'pursuit' && event.stage > 0 ? event.times : null,

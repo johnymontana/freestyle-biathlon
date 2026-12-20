@@ -53,7 +53,7 @@ function race(lineup) {
     seed: lineup.seed,
     cast: lineup.rivals,
     policy: v2,
-    difficulty: lineup.difficulty,
+    difficulty: lineup.pace,
     lines,
     heat: eventHeat(lineup, lines.par),
   })
