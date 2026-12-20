@@ -23,7 +23,7 @@ import { costToGo, prepare } from '../../src/relate/planner.js'
 import { lineSteps } from '../../src/relate/course-graph.js'
 import * as course from '../../src/relate/statements/course.js'
 import { buildCourseGraph } from './course-graph.mjs'
-import { loadEngine, rows, run } from './engine.mjs'
+import { loadEngine, rows, run, withDb } from './engine.mjs'
 import { baselineField, entriesFromPersonas, grid, runHeat } from './heat-runner.mjs'
 import { quantile, sampleStats } from './measure.mjs'
 
@@ -223,8 +223,7 @@ export function bakeFits(db, { jumps, fits }) {
 export async function bakeCourse(engine, c, heats) {
   const lattice = courseLattice(c)
   const hash = await latticeHash(lattice)
-  const db = await buildCourseGraph(engine, lattice, hash)
-  try {
+  return withDb(await buildCourseGraph(engine, lattice, hash), (db) => {
     const { passZones, pinches, cells } = zones(lattice)
     run(db, course.markPassZones, { ids: cells.passZone })
     run(db, course.markPinches, { ids: cells.pinch })
@@ -243,9 +242,7 @@ export async function bakeCourse(engine, c, heats) {
       hot: rows(db, course.readHot),
       jumps: bakeFits(db, trickFits(c, lattice, heats)),
     }
-  } finally {
-    db.free()
-  }
+  })
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -18,6 +18,26 @@ export function execute(db, statement, params) {
   return envelope
 }
 
+// Runs fn(db) and frees `db` after it, whether fn returns or throws. When fn throws, the handle
+// is still freed but a throw from free() is dropped, so the caller sees fn's error: after a wasm
+// trap free() throws "attempted to take ownership of Rust value while it was borrowed", which
+// would otherwise replace the trap (relatedb/relate#2209). Synchronous fn only.
+export function withDb(db, fn) {
+  let out
+  try {
+    out = fn(db)
+  } catch (error) {
+    try {
+      db.free()
+    } catch {
+      // The first error is the one that matters.
+    }
+    throw error
+  }
+  db.free()
+  return out
+}
+
 // Splits `items` into [statement, { [key]: rows }] steps of at most `size` rows each
 // (Infinity for one step), for chunked UNWIND loads.
 export function batches(statement, key, items, size) {

@@ -112,6 +112,34 @@ test('a 2-heat, 16-run fixture loads with matching counts', () => {
   assert.equal(count('MATCH (:Event)-[r:BY]->(:Run) RETURN count(r) AS n'), events)
 })
 
+// relate's wasm build needs 30 to 60 times a parameter's JSON size to decode it, read or not
+// (relatedb/relate#2209): the 1,200-heat gate run's events made $heats about 200 MB and trapped.
+test('$heats carries only the fields heats.loadHeats reads, never the events or splits', () => {
+  const sent = []
+  const spy = {
+    RelateDb: class {
+      db = new engine.RelateDb()
+      execute(text, params) {
+        if (text === heats.loadHeats.text) sent.push(params)
+        return this.db.execute(text, params)
+      }
+      free() {
+        this.db.free()
+      }
+    },
+  }
+  buildHeatGraph(spy, data).free()
+  assert.equal(sent.length, 1)
+  const rows = JSON.parse(sent[0]).heats
+  assert.equal(rows.length, data.heats.length)
+  for (const key of new Set(rows.flatMap(Object.keys)))
+    assert.ok(heats.loadHeats.text.includes(`h.${key}`), `$heats carries ${key}, which loadHeats never reads`)
+  assert.ok(
+    sent[0].length * 20 < JSON.stringify(data).length,
+    `$heats is ${sent[0].length} bytes of a ${JSON.stringify(data).length}-byte heats file`,
+  )
+})
+
 test('the event load seeks the run_key index', () => {
   const scratch = new engine.RelateDb()
   run(scratch, heats.runKeyIndex)

@@ -15,6 +15,23 @@ const heatKey = (h) =>
   (h.policy ? `/${h.policy}` : '')
 export const runKey = (h, rider) => `${heatKey(h)}/${rider}`
 
+// The one $heats row of a heat: only the fields heats.loadHeats reads. A heat's events and
+// splits go in batches through heats.loadEvents or not at all, never in this one parameter:
+// relate's wasm build needs 30 to 60 times a parameter's JSON size to decode it (relatedb/relate#2209),
+// and the events of the 1,200-heat quality gate run come to about 200 MB.
+export const heatRow = (h) => ({
+  key: heatKey(h),
+  course: h.course,
+  run: h.run,
+  km: h.km,
+  seed: h.seed,
+  rules: h.rules,
+  start: h.start,
+  player: playerLevel(h),
+  quality: h.quality,
+  riders: h.riders.map((r) => ({ ...r, key: runKey(h, r.id) })),
+})
+
 // `engine` is what loadEngine() resolves to; `data` is the parsed heats file. Each event gets
 // its run key and its lattice station (stationAt). An event whose rider is not in its heat
 // throws, so no event drops out of the graph unseen.
@@ -24,17 +41,11 @@ export function buildHeatGraph(engine, data) {
   for (const h of data.heats)
     if (h.rules === undefined || h.start === undefined)
       throw new Error(`${h.course}/${h.seed}: a format ${HEATS_FORMAT} heat needs its rules and start`)
-  const keyed = data.heats.map((h) => ({
-    ...h,
-    key: heatKey(h),
-    player: playerLevel(h),
-    riders: h.riders.map((r) => ({ ...r, key: runKey(h, r.id) })),
-  }))
-  const events = keyed.flatMap((h) => {
+  const events = data.heats.flatMap((h) => {
     const runs = new Set(h.riders.map((r) => r.id))
     return h.events.map((e) => {
       if (!runs.has(e.rider))
-        throw new Error(`${h.key}: event ${e.seq} names rider ${e.rider}, who has no run`)
+        throw new Error(`${heatKey(h)}: event ${e.seq} names rider ${e.rider}, who has no run`)
       return { ...e, run: runKey(h, e.rider), station: stationAt(e.d) }
     })
   })
@@ -42,7 +53,7 @@ export function buildHeatGraph(engine, data) {
     [heats.eventKindIndex],
     [heats.heatCourseIndex],
     [heats.runKeyIndex],
-    [heats.loadHeats, { heats: keyed }],
+    [heats.loadHeats, { heats: data.heats.map(heatRow) }],
     ...batches(heats.loadEvents, 'events', events, 2000),
   ])
 }
