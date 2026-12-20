@@ -4,15 +4,23 @@ import { flightGuide, sites } from './flight-sites.js'
 import { compass } from './compass.js'
 import { clamp, lines } from './geo.js'
 import { landingLimits } from './touchdown.js'
+import { devHook, timing } from './flight-timing.js'
 import './flight-guidance.css'
 
 const lime = '#ddff31',
   cyan = '#7ceaff',
   amber = '#ffb663',
   navy = '#04182ee6'
-const symbols = { peak: '▲', water: '≈', pass: '◇', point: '●' }
+// Place marks from the maps' symbol family (#286); lakes go by their colour alone.
+const marks = { peak: 'peak', pass: 'pass', point: 'place' }
 const courses = new Map(lines.map((l) => [l.id, l]))
 const drops = sites.filter((p) => p.role === 'drop')
+// Shown once per leg for a few seconds when flight rules 2 first meets each, until the radio
+// captions of #353 take them over.
+const captions = [
+  ['sink', (flight) => flight.updraft < -3, 'Sink in the lee · add power, turn toward lift'],
+  ['tail', (flight) => flight.tailwind, 'Tail to the wind · turn into it'],
+]
 
 function distance(m) {
   return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : (m < 10 ? m.toFixed(1) : Math.round(m)) + ' m'
@@ -152,7 +160,26 @@ function overlay(c, camera, view, contact, guide, display) {
     drift = flight.track - flight.heading
   const near = r.distance < 160 && flight.height < 160
   const approachColor = r.nearest.id === site?.id ? lime : r.nearest.role === 'pickup' ? cyan : 'white'
-  const run = (id) => runNumber(courses.get(id)) + (completed?.has(id) ? '✓' : '')
+  const run = (id) => runNumber(courses.get(id))
+  const done = (ids) => ids.some((id) => completed?.has(id))
+  // A drawn symbol before a label, and a tick after it for a completed run.
+  const draw = display.symbol ?? (() => {})
+  function marked(id, label, x, y, width, color, size = font, tick = false) {
+    c.font = '700 ' + size + 'px "Barlow Condensed", sans-serif'
+    const s = size * 0.95
+    const tw = Math.min(c.measureText(label).width, width - 14 - (id ? s + 4 : 0) - (tick ? s : 0))
+    const total = tw + (id ? s + 4 : 0) + (tick ? s + 2 : 0)
+    let at = x - total / 2
+    if (id) {
+      draw(c, id, at + s / 2, y, s)
+      at += s + 4
+    }
+    c.textAlign = 'left'
+    c.fillStyle = color
+    c.fillText(label, at, y, tw)
+    c.textAlign = 'center'
+    if (tick) draw(c, 'check', at + tw + 2 + s / 2, y, s)
+  }
   const occupied = [map, pause]
   function panel(x, y, width, height) {
     const box = { left: x - width / 2, right: x + width / 2, top: y, bottom: y + height }
@@ -198,13 +225,15 @@ function overlay(c, camera, view, contact, guide, display) {
   const middle = clamp(w / 2, map.right + navWidth / 2 + 6, navEnd - navWidth / 2 - 6)
   if (site) {
     panel(middle, top, navWidth, row * 3 + 6)
-    text(
-      '◎ ' + run(target) + ' ' + courses.get(target).name,
+    marked(
+      'pad-target',
+      run(target) + ' ' + courses.get(target).name,
       middle,
       top + row * 0.5 + 3,
       navWidth,
       lime,
       font + 3,
+      done([target]),
     )
     arrow(c, middle - navWidth / 2 + 15, top + row * 1.5 + 3, turn, lime, 9)
     text(
@@ -230,9 +259,15 @@ function overlay(c, camera, view, contact, guide, display) {
       : flight.canCruise
         ? 'Fast cruise ready'
         : ''
-  const warnings = [flight.terrainWarning && 'Terrain ahead', flight.edgeWarning && 'Map edge'].filter(
-    Boolean,
-  )
+  // Rules 2 warns of settling with power and the torque limit (#344).
+  const warnings = [
+    flight.terrainWarning && 'Terrain ahead',
+    flight.edgeWarning && 'Map edge',
+    flight.settling
+      ? 'Settling · nose down, fly out'
+      : flight.settlingRisk > 0.5 && 'Sink rate · fly forward',
+    flight.spent ? 'Power limited' : flight.overTorque && 'Torque limit',
+  ].filter(Boolean)
   const status = [...warnings, cruise].filter(Boolean).join(' · ')
   const space = narrow ? right - left : right - left - 2 * side - 12
   let y = top + 3 * row + 11
@@ -248,9 +283,14 @@ function overlay(c, camera, view, contact, guide, display) {
   banner(display.autopilot.label, display.autopilot.color)
   if (!impact && !warnings.length && (!cue || contact.parked)) banner(display.lesson, 'white')
 
+  banner(display.caption, amber)
+
   const x = left + side / 2
   const sy = Math.max(map.bottom + 7, narrow ? y : 0)
-  panel(x, sy, side, row * 4 + 8)
+  // Rules 2 shows vertical air over 1 m/s under the descent (#343).
+  const vertical = Math.abs(flight.updraft) > 1 ? flight.updraft : 0
+  const rows = vertical ? 5 : 4
+  panel(x, sy, side, row * rows + 8)
   text('Height  ' + distance(flight.height), x, sy + row * 0.5 + 4, side, 'white', font + 2)
   if (r.speed) arrow(c, left + 12, sy + row * 1.5 + 4, drift, cyan, 7)
   text(
@@ -267,7 +307,13 @@ function overlay(c, camera, view, contact, guide, display) {
     side,
     near && r.reasons.descent ? amber : 'white',
   )
-  text('Altitude  ' + Math.round(flight.altitude) + ' m', x, sy + row * 3.5 + 4, side, cyan)
+  if (vertical) {
+    const color = vertical > 0 ? lime : amber
+    arrow(c, left + 12, sy + row * 3.5 + 4, vertical > 0 ? 0 : Math.PI, color, 7)
+    const label = (vertical > 0 ? 'Lift  ' : 'Sink  ') + Math.abs(vertical).toFixed(1) + ' m/s'
+    text(label, x + 8, sy + row * 3.5 + 4, side - 16, color)
+  }
+  text('Altitude  ' + Math.round(flight.altitude) + ' m', x, sy + row * (rows - 0.5) + 4, side, cyan)
 
   if (near) {
     const rx = right - side / 2
@@ -305,7 +351,7 @@ function overlay(c, camera, view, contact, guide, display) {
 
   // Keep a single anchor at the shared pad. Labels can move above or below
   // the anchor, but never into a warning, another label or a pilot's hands.
-  function tag(place, label, color) {
+  function tag(place, label, color, id = null, tick = false) {
     const point = park.anchor(place)
     if (!point) return
     const screen = project(point)
@@ -314,7 +360,8 @@ function overlay(c, camera, view, contact, guide, display) {
     if (!free(a, b - 4, 8, 8) || !park.visible(camera.position, point)) return
     if (place.type === 'peak') label += ' · ' + Math.round(place.feet ? place.feet * 0.3048 : point.y) + ' m'
     c.font = '700 ' + font + 'px "Barlow Condensed", sans-serif'
-    const width = Math.min(right - left, c.measureText(label).width + 18)
+    const extra = (id ? font + 4 : 0) + (tick ? font + 2 : 0)
+    const width = Math.min(right - left, c.measureText(label).width + 18 + extra)
     const tx = clamp(a, left + width / 2, right - width / 2)
     const height = row + 4
     for (const ty of [b - height - 16, b + 16]) {
@@ -322,7 +369,7 @@ function overlay(c, camera, view, contact, guide, display) {
       line(c, screen, [tx, ty + height / 2], navy, 4)
       line(c, screen, [tx, ty + height / 2], color, 1)
       panel(tx, ty, width, height)
-      text(label, tx, ty + height / 2, width, color)
+      marked(id, label, tx, ty + height / 2, width, color, font, tick)
       occupied.push({ left: a - 4, right: a + 4, top: b - 4, bottom: b + 4 })
       return true
     }
@@ -331,8 +378,9 @@ function overlay(c, camera, view, contact, guide, display) {
   function marker(p) {
     const active = site === p
     const number = p.courses.map(run).join(' / ')
-    const label = (active ? '◎ ' : '○ ') + number + (names ? '  ' + p.name : '')
-    return tag({ type: 'drop', xy: [p.x, p.z] }, label, active ? lime : 'white')
+    const label = number + (names ? '  ' + p.name : '')
+    const id = active ? 'pad-target' : 'pad-drop'
+    return tag({ type: 'drop', xy: [p.x, p.z] }, label, active ? lime : 'white', id, done(p.courses))
   }
   if (site && !marker(site) && guide.distance > landingLimits.radius) {
     // Outside the frustum, behind a ridge or hidden by instruments. An aft
@@ -354,8 +402,8 @@ function overlay(c, camera, view, contact, guide, display) {
     const [x, z] = place.xy
     if (Math.hypot(x - flight.x, z - flight.z) > 16500) continue
     const peak = place.type === 'peak'
-    const label = symbols[place.type] + '  ' + place.name
-    if (tag(place, label, peak ? 'white' : cyan) && ++count === (narrow ? 2 : 4)) break
+    if (tag(place, place.name, peak ? 'white' : cyan, marks[place.type]) && ++count === (narrow ? 2 : 4))
+      break
   }
 }
 
@@ -411,6 +459,7 @@ function previewDrop(c, camera, park, flight, course) {
 
 // Mount beside the pilot controls in a full-viewport flight layer.
 export function flightGuidance(host, atlas, park) {
+  atlas.flight?.prepare?.()
   const canvas = document.createElement('canvas')
   canvas.className = 'flightOverlay'
   const c = canvas.getContext('2d')
@@ -421,9 +470,9 @@ export function flightGuidance(host, atlas, park) {
     return el
   }
   const map = button('flightMap', 'Open flight map')
+  // A square terrain awareness display (#291), sized to its button.
   const mini = document.createElement('canvas')
-  mini.width = 360
-  mini.height = 240
+  mini.width = mini.height = 360
   map.append(mini)
   const pause = button('flightPause', 'Pause flight')
   host.append(canvas, map, pause)
@@ -432,7 +481,10 @@ export function flightGuidance(host, atlas, park) {
     refusing = 0,
     remaining = 0,
     refresh = 0,
+    caption,
+    captioning = 0,
     previous
+  const heard = new Set()
   return {
     map,
     pause,
@@ -441,15 +493,40 @@ export function flightGuidance(host, atlas, park) {
       camera,
       views,
       contact,
-      { target, completed, names = true, event, dt = 1 / 60, lesson, drop, autopilot, notice },
+      {
+        target,
+        completed,
+        names = true,
+        event,
+        dt = 1 / 60,
+        lesson,
+        drop,
+        autopilot,
+        notice,
+        mapUp = 'auto',
+      },
     ) {
+      devHook('frame', { camera, views, contact, target, atlas })
       const flight = contact.flight
       const guide = flightGuide(flight, target)
       const w = canvas.clientWidth,
         h = canvas.clientHeight
       const grips = host.querySelector('.flightGrips')?.getBoundingClientRect()
       const bottom = grips?.height ? grips.top - 8 : h - 8
-      const panel = views.frame(camera, flight, guide.bearing, grips?.height && w <= h ? bottom / h : 1)
+      const path = autopilot?.isActive ? autopilot.route.points : null
+      // The cockpit panel's moving map (#293), drawn by the atlas when the panel asks.
+      const cockpitMap = (panelCanvas, elapsed) => {
+        const t0 = performance.now()
+        atlas.cockpitMap(panelCanvas, flight, target, completed, path, {
+          dt: elapsed,
+          parked: contact.parked,
+        })
+        timing('cockpitMap', performance.now() - t0)
+      }
+      const panel = views.frame(camera, flight, guide.bearing, grips?.height && w <= h ? bottom / h : 1, {
+        map: atlas.cockpitMap ? cockpitMap : null,
+        distance: guide.site ? guide.distance : null,
+      })
       if (!w || !h) return panel
       const scale = Math.min(2, window.devicePixelRatio || 1)
       if (canvas.width !== Math.round(w * scale)) canvas.width = Math.round(w * scale)
@@ -473,10 +550,29 @@ export function flightGuidance(host, atlas, park) {
       }
       refusing -= dt
       if (refusing <= 0) refusal = null
+      for (const [key, met, label] of captions)
+        if (met(flight) && !heard.has(target + key)) {
+          heard.add(target + key)
+          caption = label
+          captioning = 4
+        }
+      captioning -= dt
+      if (captioning <= 0) caption = null
       const active = autopilot?.isActive
       refresh -= dt
       if (refresh <= 0 || target !== previous) {
-        atlas.followFlight(mini, flight, target, completed, active ? autopilot.route.points : null)
+        const width = mini.clientWidth || 180
+        // The phone set at 76 px draws at its own size; larger maps keep 180 CSS units.
+        const side = Math.round((width < 120 ? width : 180) * Math.min(2, window.devicePixelRatio || 1))
+        if (mini.width !== side) mini.width = mini.height = side
+        const t0 = performance.now()
+        atlas.followFlight(mini, flight, target, completed, path, {
+          up: mapUp,
+          parked: contact.parked,
+          width,
+          dt: Math.max(0.1, -refresh + 0.1),
+        })
+        timing('mini', performance.now() - t0)
         refresh = 0.1
         previous = target
       }
@@ -486,11 +582,13 @@ export function flightGuidance(host, atlas, park) {
         names,
         impact,
         lesson,
+        caption,
         autopilot: active
           ? { label: autopilotStatus(autopilot), color: lime }
           : { label: refusal, color: amber },
         park,
         places: atlas.places,
+        symbol: atlas.flight?.symbol,
         map: map.getBoundingClientRect(),
         pause: pause.getBoundingClientRect(),
         actions: host.querySelector('.flightGrips > div')?.getBoundingClientRect(),

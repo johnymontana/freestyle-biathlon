@@ -7,7 +7,7 @@
 import { freestyleLayout } from './course-features.js'
 import { along } from './draw.js'
 import { skiMini } from './style.js'
-import { fit, makeView } from './view.js'
+import { fit, makeView, viewAhead } from './view.js'
 
 const TAU = 2 * Math.PI
 // Course points are 2 m apart (geo.js samplePath).
@@ -74,15 +74,7 @@ export function skiMiniView({ course, distance, lateral = 0, w, h, north = false
   const p = along(course, Math.min(distance, course.length), lateral)
   // The centre lies this far up the screen from the skier.
   const up = (h / 2 - (skiMini.behind * h) / (skiMini.behind + skiMini.ahead)) / k
-  return makeView({
-    x: p.x + Math.sin(rotation) * up,
-    z: p.z - Math.cos(rotation) * up,
-    k,
-    w,
-    h,
-    rotation,
-    ...pixels,
-  })
+  return viewAhead({ x: p.x, z: p.z, up, k, w, h, rotation, ...pixels })
 }
 
 // The features a skier meets on a course, in order of distance: ranges,

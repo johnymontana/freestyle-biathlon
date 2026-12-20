@@ -41,6 +41,12 @@ export function makeView({ x, z, k, w, h, rotation = 0, pixelWidth = w, pixelHei
   }
 }
 
+// A view turned to `rotation` whose centre lies `up` metres from (x, z)
+// towards the top of the screen: the track-up ski minimap and the heading-up
+// flight maps keep the skier or the aircraft below the centre this way.
+export const viewAhead = ({ x, z, rotation = 0, up = 0, ...rest }) =>
+  makeView({ x: x + Math.sin(rotation) * up, z: z - Math.cos(rotation) * up, rotation, ...rest })
+
 // Centre and scale that fit a course's points into w by h with a margin.
 export function fit(course, w, h) {
   const xs = course.pts.map((p) => p.x),

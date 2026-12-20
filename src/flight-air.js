@@ -8,12 +8,13 @@ const NEAR = 1500,
   SHELF = 22,
   SOCK = 6,
   STEP = 20,
-  SPREAD = 30
+  SPREAD = 30,
+  LEE = 0.9 // the lee sinks harder than the windward slope lifts (#343)
 const TAU = 2 * Math.PI
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 
 // FNV-1a, so a site's gust phase and side follow its id.
-function hash(id = '') {
+export function hash(id = '') {
   let h = 2166136261
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619)
   return h >>> 0
@@ -101,10 +102,10 @@ export function createAir(ground, { handling = 'standard' } = {}) {
     const gx = (ground.height(x + STEP, z) - ground.height(x - STEP, z)) / (2 * STEP)
     const gz = (ground.height(x, z + STEP) - ground.height(x, z - STEP)) / (2 * STEP)
     const slope = wx * gx + wz * gz
-    const fade = Math.exp(-height / 300)
+    const fade = Math.exp(-height / 220)
     return {
       wx,
-      wy: clamp(0.6 * slope, -6, 6) * fade,
+      wy: clamp((slope < 0 ? LEE : 0.6) * slope, -6, 6) * fade,
       wz,
       speed,
       from: speed ? (Math.atan2(-wx, wz) + TAU) % TAU : 0,
@@ -119,5 +120,12 @@ export function createAir(ground, { handling = 'standard' } = {}) {
     return sample(site.x, ground.height(site.x, site.z) + SOCK, site.z, t, null)
   }
 
-  return { sample, surface }
+  // The leg's mean wind aloft as a vector, for the drift of the cloud shadows.
+  function drift(objective) {
+    const { mean, from } = aloft(objective)
+    const speed = mean * (handlingScale[level()] ?? 1)
+    return { x: -Math.sin(from) * speed, z: Math.cos(from) * speed }
+  }
+
+  return { sample, surface, drift }
 }

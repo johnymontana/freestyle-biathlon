@@ -25,6 +25,7 @@ const vite = await createServer({
 const { flightGuidance, autopilotStatus, flightLesson } = await vite.ssrLoadModule('/src/flight-guidance.js')
 const { helicopterViews } = await vite.ssrLoadModule('/src/helicopter-views.js')
 const { compass } = await vite.ssrLoadModule('/src/compass.js')
+const { flightMaps } = await vite.ssrLoadModule('/src/flight-maps.js')
 await vite.close()
 const ground = flightGround(grid)
 const target = 'logan-pass'
@@ -39,6 +40,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
     maps = [],
     miniLabels = [],
     miniTicks = [],
+    symbols = [],
     nodes = new Set()
   let layout, mapWidth
   function resize(width, height, scale = size) {
@@ -76,7 +78,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
       },
       getBoundingClientRect() {
         if (this.className === 'flightPause') return { left: w - 52, right: w - 8, top: 8, bottom: 52 }
-        return { left: 8, right: 8 + mapWidth, top: 8, bottom: 8 + (mapWidth * 2) / 3 }
+        return { left: 8, right: 8 + mapWidth, top: 8, bottom: 8 + mapWidth }
       },
       getContext() {
         let centre,
@@ -107,7 +109,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
             if (canvas.className === 'flightOverlay') arrows.push({ ...centre, angle })
           },
           roundRect(x, y, width, height) {
-            panels.push({ x, y, width, height })
+            if (canvas.className === 'flightOverlay') panels.push({ x, y, width, height })
           },
           arc(x, y, r, start, end) {
             if (canvas.className === 'flightOverlay') arcs.push({ x, y, r, start, end })
@@ -137,9 +139,11 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
       }
     },
   }
+  // The HUD's marks are the maps' drawn symbols (#286); the stub records their ids.
   const atlas = {
     places: [],
     followFlight: (canvas, flight, target) => maps.push(flightGuide(flight, target)),
+    flight: { symbol: (c, id) => symbols.push(id) },
   }
   const park = {
     height: ground.height,
@@ -160,6 +164,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
   })
   function draw(options = {}) {
     labels.length = arrows.length = panels.length = arcs.length = miniLabels.length = miniTicks.length = 0
+    symbols.length = 0
     return hud.draw(camera, views, contact, { target, ...options })
   }
   const read = () => labels.map((l) => l.text).join('\n')
@@ -176,6 +181,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
     maps,
     miniLabels,
     miniTicks,
+    symbols,
     panels,
     arrows,
     arcs,
@@ -188,7 +194,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
 }
 
 test('bearing and warnings survive a turn away, an obstructed marker and retargeting', async (t) => {
-  const { draw, read, flight, arrows, maps, park } = await mount(t, {
+  const { draw, read, flight, arrows, maps, park, symbols } = await mount(t, {
     x: drop.x,
     z: drop.z - 800,
     y: y + 490,
@@ -198,7 +204,8 @@ test('bearing and warnings survive a turn away, an obstructed marker and retarge
   const panel = draw()
   assert.equal(panel.bearing, Math.PI)
   assert.equal(maps[0].bearing, panel.bearing)
-  assert.match(read(), /◎ 01 Logan Pass\n800 m  ·  Bearing 180°/)
+  assert.match(read(), /^01 Logan Pass\n800 m  ·  Bearing 180°/)
+  assert.equal(symbols[0], 'pad-target')
   assert.doesNotMatch(read(), /Hidden Lake Overlook/)
   assert.ok(arrows.some((a) => a.angle === Math.PI && a.x > 1200))
   flight.heading = Math.PI
@@ -210,18 +217,21 @@ test('bearing and warnings survive a turn away, an obstructed marker and retarge
   const next = draw({ target: 'rising-wolf', names: false })
   assert.equal(next.bearing, flightGuide(flight, 'rising-wolf').bearing)
   assert.equal(maps.at(-1).bearing, next.bearing)
-  assert.match(read(), /◎ 13 Rising Wolf/)
+  assert.match(read(), /^13 Rising Wolf/)
   assert.ok(read().includes(compass(next.bearing, 3)))
   park.visible = () => true
   draw({ target: 'rising-wolf', completed: new Set(['hidden-lake']) })
-  assert.match(read(), /○ 01 \/ 02✓  Hidden Lake Overlook/)
+  assert.match(read(), /\n01 \/ 02  Hidden Lake Overlook/)
+  // A drop pad's ring, then a tick for its completed run: drawn symbols, not glyphs.
+  assert.deepEqual(symbols.slice(1), ['pad-drop', 'check'])
+  assert.doesNotMatch(read(), /[◎○✓▲≈◇●]/)
   draw({ target: 'hidden-lake' })
-  assert.match(read(), /◎ 02 Hidden Lake/)
+  assert.match(read(), /^02 Hidden Lake/)
   assert.equal(maps.at(-1).site, drop)
 })
 
 test('course checkmarks survive repeated mini-map refreshes and intervening frames', async (t) => {
-  const { draw, read, atlas, miniLabels, miniTicks } = await mount(t, {
+  const { draw, read, atlas, miniLabels, miniTicks, symbols } = await mount(t, {
     x: drop.x,
     z: drop.z + 900,
     y: y + 490,
@@ -231,12 +241,14 @@ test('course checkmarks survive repeated mini-map refreshes and intervening fram
   atlas.courses = lines.map(({ id }) => makeCourse(grid, id))
   atlas.relief = () => {}
   atlas.followFlight = Atlas.prototype.followFlight
+  atlas.flight = { ...flightMaps(atlas), symbol: (c, id) => symbols.push(id) }
   const completed = new Map([[target, { points: 90, grade: 'A' }]])
 
   for (const refreshes of [true, false, true, false]) {
     draw({ completed, dt: refreshes ? 0.1 : 1 / 60 })
-    assert.match(read(), /01✓ Logan Pass/)
-    assert.doesNotMatch(read(), /02✓/)
+    assert.match(read(), /^01 Logan Pass/)
+    assert.deepEqual(symbols.slice(0, 2), ['pad-target', 'check'])
+    assert.doesNotMatch(read(), /✓/)
     if (refreshes) {
       assert.ok(miniLabels.includes('01') && miniLabels.includes('02'))
       assert.ok(!miniLabels.includes('✓'))
@@ -254,6 +266,7 @@ async function realAtlas(t, pose) {
   m.atlas.courses = lines.map(({ id }) => makeCourse(grid, id))
   m.atlas.relief = () => {}
   m.atlas.followFlight = Atlas.prototype.followFlight
+  m.atlas.flight = flightMaps(m.atlas)
   return m
 }
 
@@ -266,9 +279,10 @@ test('the real mini-map overlay call survives autopilot being inactive and activ
 })
 
 test('the flight HUD draws without a destination when the tour has no objective', async (t) => {
-  const { draw, read } = await realAtlas(t, { x: drop.x, z: drop.z + 900, y: y + 490, heading: 0 })
+  const { draw, read, symbols } = await realAtlas(t, { x: drop.x, z: drop.z + 900, y: y + 490, heading: 0 })
   draw({ target: null, dt: 0.1 })
-  assert.doesNotMatch(read(), /◎/)
+  assert.doesNotMatch(read(), /Logan Pass\n/)
+  assert.ok(!symbols.includes('pad-target'))
 })
 
 test('the browser passes the tour completion map to guidance and the full map', () => {
@@ -357,7 +371,7 @@ test('the live Clements summit is suppressed behind terrain, then visible with e
   terrain.update(pose, profiles[0])
   const summit = terrain.anchor(peak)
   pose.heading = Math.atan2(summit.x - pose.x, pose.z - summit.z) + 0.22
-  const { atlas, park, draw, read, camera, flight } = await mount(t, pose)
+  const { atlas, park, draw, read, camera, flight, symbols } = await mount(t, pose)
   atlas.places = [peak]
   park.anchor = terrain.anchor
   park.visible = terrain.visible
@@ -367,13 +381,14 @@ test('the live Clements summit is suppressed behind terrain, then visible with e
   flight.y += 600
   draw()
   assert.equal(terrain.visible(camera.position, summit), true)
-  assert.ok(read().includes('▲  Clements Mountain · ' + Math.round(summit.y) + ' m'), read())
+  assert.ok(read().includes('Clements Mountain · ' + Math.round(summit.y) + ' m'), read())
+  assert.ok(symbols.includes('peak'))
   draw({ names: false })
   assert.doesNotMatch(read(), /Clements/)
 })
 
 test('water, viewpoints and passes have separate anchors, symbols and collision checks', async (t) => {
-  const { draw, read, park, atlas, flight } = await mount(t, {
+  const { draw, read, park, atlas, flight, symbols } = await mount(t, {
     x: drop.x,
     z: drop.z + 1100,
     y: y + 400,
@@ -388,14 +403,16 @@ test('water, viewpoints and passes have separate anchors, symbols and collision 
   ]
   park.anchor = ({ xy: [x, z] }) => new Vector3(x, y, z)
   draw({ target: 'hidden-lake' })
-  assert.match(read(), /◎ 02 Hidden Lake/)
-  assert.match(read(), /≈  Hidden Lake/)
-  assert.match(read(), /●  Hidden Lake Overlook/)
-  assert.match(read(), /◇  Logan Pass/)
+  assert.match(read(), /^02 Hidden Lake/)
+  // Lakes go by their colour; viewpoints and passes keep their map symbols.
+  assert.match(read(), /\nHidden Lake\n|\nHidden Lake$/)
+  assert.match(read(), /\nHidden Lake Overlook/)
+  assert.match(read(), /\nLogan Pass/)
+  assert.ok(symbols.includes('place') && symbols.includes('pass'))
   assert.doesNotMatch(read(), /Overlap/)
   draw({ target: 'hidden-lake', names: false })
-  assert.match(read(), /◎ 02 Hidden Lake/)
-  assert.doesNotMatch(read(), /≈|●|◇/)
+  assert.match(read(), /^02 Hidden Lake/)
+  assert.ok(!symbols.includes('place') && !symbols.includes('pass'))
 })
 
 for (const [w, h, coarse, size] of [
@@ -562,7 +579,7 @@ test('a diversion tracks the actual ring through settling, with the original obj
   const options = { target: 'rising-wolf', names: false }
   contact.update(0.1, {})
   draw(options)
-  assert.match(read(), /◎ 13 Rising Wolf/)
+  assert.match(read(), /^13 Rising Wolf/)
   assert.match(read(), /01\/02 · Hidden Lake Overlook/)
   assert.match(read(), /SETTLING · \d+%/)
   assert.ok(contact.progress > 0 && contact.progress < 1)
@@ -577,7 +594,7 @@ test('a diversion tracks the actual ring through settling, with the original obj
   assert.deepEqual(event.courses, ['logan-pass', 'hidden-lake'])
   draw(options)
   assert.match(read(), /PARKED · HIDDEN LAKE OVERLOOK/)
-  assert.match(read(), /◎ 13 Rising Wolf/)
+  assert.match(read(), /^13 Rising Wolf/)
 })
 
 test('impact preserves the failure reason after recovery and clears on elapsed flight time', async (t) => {
@@ -592,4 +609,68 @@ test('impact preserves the failure reason after recovery and clears on elapsed f
   assert.match(read(), /IMPACT · EASE DESCENT/)
   draw({ dt: 3 })
   assert.doesNotMatch(read(), /IMPACT/)
+})
+
+test('rules 2 vertical air shows as lift or sink under the descent, with a sink caption once a leg', async (t) => {
+  const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  draw()
+  assert.doesNotMatch(read(), /Lift|Sink/)
+  flight.updraft = 2
+  draw()
+  assert.match(read(), /Lift {2}2\.0 m\/s/)
+  flight.updraft = -3.5
+  draw()
+  assert.match(read(), /Sink {2}3\.5 m\/s/)
+  assert.match(read(), /SINK IN THE LEE · ADD POWER, TURN TOWARD LIFT/)
+  draw({ dt: 5 })
+  assert.match(read(), /Sink {2}3\.5 m\/s/)
+  assert.doesNotMatch(read(), /SINK IN THE LEE/)
+  flight.updraft = 0
+  draw()
+  flight.updraft = -4
+  draw()
+  assert.doesNotMatch(read(), /SINK IN THE LEE/)
+  draw({ target: 'rising-wolf' })
+  assert.match(read(), /SINK IN THE LEE/)
+})
+
+test('rules 2 warns of sink rate, settling, the torque limit and limited power, and clears after', async (t) => {
+  const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  const banners = /SINK RATE|SETTLING · NOSE|TORQUE LIMIT|POWER LIMITED/
+  draw()
+  assert.doesNotMatch(read(), banners)
+  flight.settlingRisk = 0.4
+  draw()
+  assert.doesNotMatch(read(), banners)
+  flight.settlingRisk = 0.6
+  draw()
+  assert.match(read(), /SINK RATE · FLY FORWARD/)
+  flight.settling = true
+  draw()
+  assert.match(read(), /SETTLING · NOSE DOWN, FLY OUT/)
+  assert.doesNotMatch(read(), /SINK RATE/)
+  flight.settling = false
+  flight.settlingRisk = 0
+  flight.overTorque = true
+  draw()
+  assert.match(read(), /TORQUE LIMIT/)
+  flight.overTorque = false
+  flight.spent = true
+  draw()
+  assert.match(read(), /POWER LIMITED/)
+  assert.doesNotMatch(read(), /TORQUE LIMIT/)
+  flight.spent = false
+  draw()
+  assert.doesNotMatch(read(), banners)
+})
+
+test('rules 2 captions a hover with the tail to the wind once a leg', async (t) => {
+  const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  flight.tailwind = true
+  draw()
+  assert.match(read(), /TAIL TO THE WIND · TURN INTO IT/)
+  draw({ dt: 5 })
+  assert.doesNotMatch(read(), /TAIL TO THE WIND/)
+  draw()
+  assert.doesNotMatch(read(), /TAIL TO THE WIND/)
 })

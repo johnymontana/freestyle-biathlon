@@ -1,0 +1,227 @@
+/* The pre-race screens (#185): the rider select's cards and the course and line-up card. Both
+   live in the menu panel; the panel's own rules give their actions. */
+
+/* The rider select: a grid of card buttons above the panel's two actions. */
+.panel:has(> .riderCard) {
+  width: min(96vw - 2 * var(--safeX, 0px), 1000px);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.panel:has(> .riderCard) > :not(.riderCard) {
+  grid-column: 1/-1;
+}
+.panel:has(> .riderCard) h2 {
+  margin-bottom: 8px;
+}
+/* The actions sit above the cards, so they stay in view however many cards scroll. */
+.panel:has(> .riderCard) > :is(small, h2) {
+  order: -2;
+}
+.panel:has(> .riderCard) > :is(.primary, .secondary) {
+  order: -1;
+  margin: 0 0 4px;
+}
+.panel > button.riderCard {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  align-content: start;
+  gap: 6px 10px;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid #ffffff25;
+  border-left: 5px solid var(--livery);
+  border-radius: 8px;
+  background: #13304a;
+  color: white;
+  font: inherit;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  transform: none;
+  box-shadow: none;
+}
+.panel > button.riderCard:is(:hover, :focus-visible) {
+  background: #1b4366;
+}
+.panel > button.riderCard.chosen {
+  border-color: var(--acid);
+  border-left-color: var(--livery);
+}
+.riderCard:disabled {
+  opacity: 0.55;
+}
+.riderCard .face {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--livery);
+  color: white;
+  font: 700 20px var(--head);
+  text-shadow: 0 1px 2px #0008;
+}
+.riderCard .portrait {
+  background: var(--livery) center / cover;
+}
+.riderCard .who {
+  display: grid;
+  min-width: 0;
+}
+.riderCard strong {
+  overflow: hidden;
+  font: 700 18px var(--head);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.riderCard small {
+  color: #c0d5ec;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.riderCard .swatches,
+.riderCard .stats,
+.riderCard > small {
+  grid-column: 1/-1;
+}
+.riderCard .swatches {
+  display: flex;
+  gap: 3px;
+}
+.riderCard .swatches i {
+  flex: 1;
+  height: 6px;
+  border-radius: 2px;
+}
+.riderCard .stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 8px;
+}
+.riderCard .stats span {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  align-items: center;
+  gap: 4px;
+}
+.riderCard .stats small {
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.riderCard .bar {
+  height: 5px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--livery) calc(var(--v) * 100%), #ffffff22 0);
+}
+.riderCard .signature {
+  color: var(--acid);
+}
+.riderCard .lock {
+  color: #ffb0a0;
+  text-transform: uppercase;
+}
+
+/* The course and line-up card. */
+.panel:has(> .courseCard) {
+  width: min(94vw - 2 * var(--safeX, 0px), 760px);
+}
+.courseCard {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.courseCard h3 {
+  grid-column: 1/-1;
+  margin: 0;
+  font: 700 20px var(--head);
+}
+.courseCard div {
+  display: grid;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #13304a;
+}
+.courseCard small,
+.lineupCard small {
+  color: #c0d5ec;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.courseCard b {
+  font-size: 16px;
+}
+.lineupCard {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 4px 12px;
+  max-height: 40dvh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.lineupCard li {
+  display: grid;
+  grid-template-columns: 10px 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid #ffffff18;
+}
+.lineupCard i {
+  width: 10px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--livery);
+}
+.lineupCard strong {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lineupCard .you strong {
+  color: var(--acid);
+}
+.lineupCard .stance {
+  grid-column: 2/-1;
+  text-transform: none;
+}
+
+/* Landscape phones (#126): smaller cards and the actions in view. */
+@media (max-height: 580px) and (orientation: landscape) {
+  .panel:has(> .riderCard) {
+    max-height: 96dvh;
+    padding: 12px 18px 14px;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 6px;
+  }
+  .panel:has(> .riderCard) h2,
+  .panel:has(> .courseCard) h2 {
+    font-size: 26px;
+    margin: 2px 0 6px;
+  }
+  .panel > button.riderCard {
+    padding: 6px 8px;
+  }
+  .riderCard .stats {
+    display: none;
+  }
+  .panel:has(> .riderCard) button:not(.round, .riderCard),
+  .panel:has(> .courseCard) button:not(.round) {
+    height: 40px;
+    margin-top: 4px;
+    font-size: 15px;
+  }
+  .lineupCard {
+    max-height: 30dvh;
+  }
+}
