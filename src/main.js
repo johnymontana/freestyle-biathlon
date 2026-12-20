@@ -100,6 +100,8 @@ import { standingsTable } from './rivals/standings.js'
 import { fieldHud } from './hud/field-hud.js'
 import { livePlaces } from './hud/field.js'
 import { RaceCamera } from './race-camera.js'
+import { finale } from './finish/finale.js'
+import { PlaceTrace } from './finish/awards.js'
 import { e2eOptions, installE2E, pilotPersona } from './e2e.js'
 import { Circuit, difficultyOf, eventHeat, fieldSize } from './circuit.js'
 import {
@@ -186,6 +188,9 @@ const sound = new Sound(),
 let tape, replay, relate
 // The HUD's view of the field for the current run (#184).
 let hudField = null
+// The finish flow after a heat (#186), and the places it reads for the comeback award.
+let finish = null,
+  placeTrace = null
 // The run being skied: solo, or a Quick Run heat when ?rivals=N asks for AI riders. race is
 // run.race.
 let run = null
@@ -830,7 +835,8 @@ async function loadScene(mode, course) {
   if (mode !== 'ski') circuitHeat = null
   race = tape = run = null
   hudField = hudField?.dispose()
-  if (world) world.raceCamera = null
+  finish = finish?.dispose() ?? null
+  if (world) world.raceCamera = world.stage = null
   show('watchReplay', false)
   show('hud', false)
   show('pause', false)
@@ -999,6 +1005,23 @@ function finishField(r) {
   if (done) settleCircuit()
   if (!done) requestAnimationFrame(() => finishField(r))
 }
+function startFinale() {
+  show('hud', false)
+  finish = finale({
+    run,
+    world,
+    hud: $('hud'),
+    panel,
+    hidePanel: hideMenu,
+    time,
+    trace: placeTrace,
+    onSettled: settleCircuit,
+    onResults: () => {
+      if (!run.settled) finishField(run)
+      results()
+    },
+  })
+}
 // The heat's finishing table in the results panel, refreshed as the rest of the field finishes.
 function drawStandings(r, settled) {
   const el = document.getElementById('standings')
@@ -1020,6 +1043,7 @@ function drawPlace(r, range) {
     set('gapBehind', '')
     return
   }
+  if (on) placeTrace?.sample(run.heat)
   const now = on && run.place(clock, r.elapsed)
   if (!now) return
   set('placeNum', now.place + ' / ' + now.of)
@@ -1124,6 +1148,9 @@ async function startSki(course, signal) {
     run.heat,
     run.rivals.map((r) => r.race),
   )
+  finish = finish?.dispose() ?? null
+  world.stage = null
+  placeTrace = run.heat ? new PlaceTrace() : null
   // With a heat the tape records the field beside the player (#56).
   tape = new ReplayTape(race, run.heat)
   sessionLog?.start(race, {
@@ -1193,7 +1220,8 @@ function menu() {
   paused = false
   race = tape = run = null
   hudField = hudField?.dispose()
-  if (world) world.raceCamera = null
+  finish = finish?.dispose() ?? null
+  if (world) world.raceCamera = world.stage = null
   show('watchReplay', false)
   resetInput()
   world?.dispose()
@@ -1565,6 +1593,7 @@ function press(code, key = code) {
 }
 window.addEventListener('keydown', (e) => {
   if ($('setup').open || loading) return
+  if (finish?.active && !replay && !e.repeat && finish.key(e.code)) return e.preventDefault()
   if (!$('overlay').hidden && menuKey($('panel'), e.code)) return e.preventDefault()
   if (air) {
     if (!paused) pilot.keydown(e)
@@ -1597,6 +1626,7 @@ window.addEventListener('keydown', (e) => {
   if (
     code === 'KeyI' &&
     race &&
+    !finish?.active &&
     !e.repeat &&
     !weatherView &&
     guideIndex === null &&
@@ -1872,6 +1902,11 @@ function controller(dt) {
     else if (pressed('KeyF')) replay.step(-1)
     return
   }
+  if (finish?.active) {
+    if (menuOpen) panelControls($('panel'), pressed)
+    else finish.pad(pressed)
+    return
+  }
   if (pressed('KeyP') && (race ? race.phase !== 'done' : air && !air.drop)) {
     if (paused) resume()
     else pause()
@@ -2000,11 +2035,18 @@ function tick(ts) {
       hudDelta = 0
       frame++
     }
-    if (race.phase === 'done') {
-      if (run.heat) finishField(run)
+    if (finish) finish.frame(dt)
+    else if (race.phase === 'done') {
       sessionLog?.finish(race)
       if (tour.active) tour.finish(race)
-      results()
+      // A heat with rivals ends with the finish flow (#186), which shows the results panel last.
+      // A solo run, a Time Challenge, the tour and a test's piloted run (unless ?finale) go
+      // straight to it.
+      if (run.heat && run.rivals.length && !challenge && !tour.active && (!e2e || e2e.finale)) startFinale()
+      else {
+        if (run.heat) finishField(run)
+        results()
+      }
     }
   }
   requestAnimationFrame(tick)
