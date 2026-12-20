@@ -115,5 +115,30 @@ export function installE2E(game) {
       return state()
     },
     poseHashes: () => poseHashes(game.world()),
+    // The graded range's sight picture (#318): the camera, its field of view, the snow under the
+    // eye as the world draws it, and pixels per target unit on the player's plate, or null.
+    sight() {
+      const world = game.world()
+      const race = game.run()?.race
+      if (!world?.rangeBank || !race) return null
+      const { position, fov } = world.camera
+      const snow = world.contact(race.d, position.clone())?.point.y ?? null
+      // The rendered snow's worst rise above the line from the eye to the plate's centre.
+      const target = world.rangeBank.node.getWorldPosition(position.clone())
+      let block = -Infinity
+      for (let t = 0.02; t < 1; t += 0.01) {
+        const at = position.clone().lerp(target, t)
+        const y = world.contact(race.d + t * 50, at.clone())?.point.y
+        if (y != null) block = Math.max(block, y - at.y)
+      }
+      return {
+        block,
+        camera: position.toArray(),
+        fov,
+        snow,
+        perUnit: world.rangeScale(1),
+        centre: world.rangePoint({ x: 0, y: 0 }),
+      }
+    },
   }
 }

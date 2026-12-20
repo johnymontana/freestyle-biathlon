@@ -3,7 +3,8 @@
 // test in Node can pin a shot, and a rival or a replay can use the same model.
 //
 // One target unit is the standing hit radius at grade 1, today's 0.69 m disc on the 10 m bank.
-// x is to the right and y up, with the origin at the centre of the bank.
+// x is to the right and y up, with the origin at the centre of the bank. The graded range draws
+// its bank 50 m away at its own scale (UNIT in src/range-bank.js, #318); hits stay in target units.
 
 // Metres per target unit, and the height of the bank's centre above the mat, in metres.
 export const TARGET_UNIT = 0.69
@@ -13,9 +14,13 @@ export const TARGET_SPACING = 1.72
 export const targetX = (i) => (i - 2) * TARGET_SPACING
 export const toTarget = (metres) => metres / TARGET_UNIT
 export const toMetres = (units) => units * TARGET_UNIT
-// The five targets in target units, as discs of today's radius: centre and r.
+// Target units between the graded range's target centres (#318): closer than the 10 m bank's
+// 2.49, so all five fit across a phone held upright with grade 13's prone disc still 14 px wide,
+// and still clear of each other at grade 1 standing, whose discs are 2 units across.
+export const SPACING = 2.2
+// The graded range's five targets in target units, as discs of radius 1: centre and r.
 export const TARGETS = Object.freeze(
-  Array.from({ length: 5 }, (_, i) => Object.freeze({ x: toTarget(targetX(i)), y: 0, r: 1 })),
+  Array.from({ length: 5 }, (_, i) => Object.freeze({ x: (i - 2) * SPACING, y: 0, r: 1 })),
 )
 // How far the aim may go from the centre: the bank's frame, 9.6 m by 1.98 m.
 export const BANK = Object.freeze({ x: toTarget(4.8), y: toTarget(0.99) })

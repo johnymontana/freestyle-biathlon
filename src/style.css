@@ -1125,6 +1125,50 @@ kbd + kbd {
   background: #ff4e27;
   z-index: 1;
 }
+/* The graded range's sight picture (#318): a rear aperture ring with the view outside it softly
+   darkened, and the front ring an aimed target sits in. main.js sets the two radii and moves it. */
+#sight {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  pointer-events: none;
+  --front: 24px;
+  --rear: 120px;
+}
+#sight[hidden] {
+  display: none;
+}
+/* The score and clock stay above the darkened view. */
+#hud .score,
+#hud .timing {
+  z-index: 1;
+}
+#sight i {
+  position: absolute;
+  border-radius: 50%;
+}
+#sight .rear {
+  left: calc(-1 * var(--rear));
+  top: calc(-1 * var(--rear));
+  width: calc(2 * var(--rear));
+  height: calc(2 * var(--rear));
+  box-shadow:
+    0 0 0 200vmax #040b1652,
+    inset 0 0 calc(0.35 * var(--rear)) calc(0.12 * var(--rear)) #040b1652;
+  border: 2px solid #0a121c66;
+}
+#sight .front {
+  left: calc(-1 * var(--front));
+  top: calc(-1 * var(--front));
+  width: calc(2 * var(--front));
+  height: calc(2 * var(--front));
+  box-sizing: border-box;
+  border: 3px solid #0b1118;
+  box-shadow:
+    0 0 0 1px #ffffffa8,
+    inset 0 0 0 1px #ffffffa8;
+}
 #range:not([hidden]) ~ #event {
   top: 61%;
   font-size: clamp(28px, 4.5vh, 54px);

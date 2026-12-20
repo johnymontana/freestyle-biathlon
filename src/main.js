@@ -1818,12 +1818,32 @@ for (const [id, dir] of [
     e.stopPropagation()
     if (!paused && race?.phase === 'range') race.click(dir)
   }
+// The graded range's sight (#318): the front ring is this many times the stage's hit radius, so
+// an aimed target sits inside it; the rear aperture is a wide ring around it, and the view outside
+// it is darkened.
+const FRONT_RING = 1.6
+let sightSize = null
+function drawSight(p, s) {
+  const front = Math.max(7, world.rangeScale(FRONT_RING * s.grade.radius))
+  const short = Math.min(innerWidth, innerHeight)
+  const rear = clamp(4 * front, 0.17 * short, 0.42 * short)
+  const size = Math.round(front) + ':' + Math.round(rear)
+  const el = $('sight')
+  if (size !== sightSize) {
+    sightSize = size
+    el.style.setProperty('--front', Math.round(front) + 'px')
+    el.style.setProperty('--rear', Math.round(rear) + 'px')
+  }
+  el.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)'
+}
 function point() {
   if (race.shooting) {
-    // The sight from Race, projected through the bank.
-    const p = world.rangePoint(sight(race.shooting)) ?? { x: aim.x, y: aim.y }
-    $('cross').style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)'
-    return p
+    // The sight from Race, projected through the bank. With reduce motion the rings hold still on
+    // the aim and the view moves by the hold instead (world.sightHold).
+    const s = race.shooting
+    const p = world.rangePoint(options.reduceMotion ? s.aim : sight(s)) ?? { x: aim.x, y: aim.y }
+    drawSight(p, s)
+    return world.rangePoint(sight(s)) ?? p
   }
   const scale = world.discs[0].r * (race.bpm - 60) * 0.011 * (race.steady ? 0.13 : 1)
   const x = aim.x + scale * Math.sin(clock * 2.6),
@@ -2150,8 +2170,12 @@ function drawHUD(dt) {
       if (dx || dy) aim.touch = false
     }
     touch.scope(point(), world.renderer.domElement)
-    // On the penalty loop (#317) the view follows the rider, so the sight's cross is put away.
-    $('cross').style.visibility = r.shooting && loopAt(r, r.penalty) ? 'hidden' : ''
+    // On the penalty loop (#317) the view follows the rider, so the sight is put away. The graded
+    // range draws its rings (#318) in place of the cross.
+    const onLoop = !!r.shooting && !!loopAt(r, r.penalty)
+    $('cross').style.visibility = onLoop ? 'hidden' : ''
+    show('cross', !r.shooting)
+    show('sight', !!r.shooting && !onLoop)
     const next = r.next + Number(r.phase === 'range')
     // The graded range names the stage (#313), from the range's index so a replay names it too.
     const label = race.shooting ? rangeName({ next: next - 1, stage: STAGES[next - 1] }) : 'Range 0' + next
@@ -2391,6 +2415,9 @@ function tick(ts) {
     const changed = e2e ? false : stepRace(dt, keys, padTurn || touch.turn)
     if (graphics.due(ts) || changed) {
       if (phases) world.renderer.info.reset()
+      // Reduce motion holds the graded range's rings still and moves the view by the hold (#318).
+      world.sightHold =
+        options.reduceMotion && race.shooting && race.phase === 'range' ? race.shooting.hold : null
       world.render(clock)
       drawHUD(hudDelta)
       sound.hearField(world.camera, race.course, world.rivals?.live, race)

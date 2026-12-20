@@ -12,6 +12,7 @@ import {
   PULL,
   RECOIL,
   SNATCH,
+  SPACING,
   TARGETS,
   TARGET_UNIT,
   aimAt,
@@ -31,7 +32,6 @@ import {
   stepRange,
   targetAt,
   targetX,
-  toMetres,
   toTarget,
   zeroFor,
 } from '../src/marksmanship.js'
@@ -84,13 +84,16 @@ test('an aim held on a target centre with zero hold hits it, just outside the ra
   }
 })
 
-test('target centres come from targetX, in target units, and Race shares them', () => {
+test('the graded targets sit SPACING apart in target units, clear of each other at radius 1', () => {
   assert.equal(raceTargetX, targetX)
   assert.equal(TARGETS.length, 5)
   TARGETS.forEach((t, i) => {
-    assert.ok(Math.abs(toMetres(t.x) - targetX(i)) < 1e-12)
+    assert.ok(Math.abs(t.x - (i - 2) * SPACING) < 1e-12)
     assert.deepEqual([t.y, t.r], [0, 1])
   })
+  // The 10 m bank of range 1 keeps its own spacing in metres; the graded bank is drawn at its own
+  // scale (#318), so its targets are closer together than the 10 m bank's in target units.
+  assert.ok(SPACING > 2 && SPACING < toTarget(targetX(1) - targetX(0)))
   assert.equal(toTarget(TARGET_UNIT), 1)
   assert.ok(TARGETS[0].x < TARGETS[4].x && TARGETS[2].x === 0)
 })
