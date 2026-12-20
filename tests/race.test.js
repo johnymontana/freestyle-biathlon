@@ -7,7 +7,8 @@ import { parkView } from './park.js'
 import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
-import { RULESETS, wipeout } from '../src/race.js'
+import { aimNextTarget } from './race-input.js'
+import { RULESETS, rulesetOf, wipeout } from '../src/race.js'
 import { corridor, isGroomed, branch, branchNames, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
@@ -328,6 +329,86 @@ test('rules 1 races keep the rules 2 state neutral and reject unknown rules', ()
   assert.equal(race.knockdown(), false)
   assert.throws(() => new Race(logan, () => {}, randomFrom(7), { rules: '9' }), /unknown race rules/)
   assert.throws(() => new Race(logan, () => {}, randomFrom(7), { rules: 2 }), /unknown race rules/)
+})
+
+test("the range flag: versions 1 and 2 keep today's range, 1b and 3 add the graded one (ADR 0050)", () => {
+  assert.equal(rulesetOf('1').range, 1)
+  assert.equal(rulesetOf('2').range, 1)
+  assert.equal(rulesetOf('3').range, 2)
+  assert.equal(rulesetOf('1b').range, 2)
+  // 1b is version 1 and 3 is version 2, each with the graded range.
+  assert.deepEqual({ ...rulesetOf('1b'), range: 1 }, { ...rulesetOf('1') })
+  assert.deepEqual({ ...rulesetOf('3'), range: 1 }, { ...rulesetOf('2') })
+  for (const rules of ['4', '2b', '', undefined, 3])
+    assert.throws(() => rulesetOf(rules), /unknown race rules/)
+})
+
+test('under rules 3 the grade sets the rounds and the clock: five and spares, 30 s in a heat (#309)', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const enter = (course, options) => {
+    const race = new Race(course, () => {}, randomFrom(7), { rules: '3', ...options })
+    race.enterRange()
+    return race
+  }
+  const wolf = enter(rising)
+  assert.deepEqual([wolf.ammo, wolf.rounds, wolf.clock, wolf.setup.stage], [5, 5, 20, 'prone'])
+  const pass = enter(logan)
+  assert.deepEqual([pass.ammo, pass.rounds, pass.clock], [8, 8, 26])
+  assert.equal(enter(rising, { heat: true }).clock, 30)
+  // The second range is standing, with the same rounds.
+  wolf.next = 1
+  wolf.enterRange()
+  assert.deepEqual([wolf.setup.stage, wolf.ammo], ['standing', 5])
+  // Rules 1 and 2 keep eight and five rounds and the 16 s clock, with no grade.
+  for (const [rules, ammo] of [
+    ['1', 8],
+    ['2', 5],
+  ]) {
+    const race = new Race(rising, () => {}, randomFrom(7), { rules })
+    race.enterRange()
+    assert.deepEqual(
+      [race.ammo, race.clock, race.setup, race.rounds, race.rangeSeed],
+      [ammo, 16, undefined, undefined, undefined],
+    )
+  }
+})
+
+test('a rules 3 race clears both ranges with five scripted shots each, through Race alone (#308)', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const race = started(new Race(rising, () => {}, randomFrom(7), { rules: '3' }))
+  const steady = new Set(['ShiftLeft'])
+  const fired = []
+  while (race.phase !== 'done') {
+    const aim = aimNextTarget(race)
+    race.update(1 / 90, aim ? steady : empty, 0, aim)
+    if (race.phase === 'leaving' && fired.at(-1) !== race.next) fired.push(race.next)
+  }
+  assert.deepEqual(fired, [1, 2])
+  assert.deepEqual([race.fired, race.hits, race.penalties], [10, 10, 0])
+  // Each shot is offset from its target's centre by the hold, in target radii, as rivals' are.
+  assert.ok(race.impacts.every((p) => Math.hypot(p.dx, p.dy) < 0.2))
+  // The same seed replays the same impacts.
+  const again = started(new Race(rising, () => {}, randomFrom(7), { rules: '3' }))
+  while (again.phase !== 'done') {
+    const aim = aimNextTarget(again)
+    again.update(1 / 90, aim ? steady : empty, 0, aim)
+  }
+  assert.deepEqual(again.impacts, race.impacts)
+  assert.equal(again.elapsed, race.elapsed)
+})
+
+test('Race.fire is refused outside a graded range and under range 1, and a miss spends a round', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const old = new Race(rising, () => {}, randomFrom(7), { rules: '2' })
+  old.enterRange()
+  assert.equal(old.fire(), null)
+  assert.equal(old.fired, 0)
+  const race = new Race(rising, () => {}, randomFrom(7), { rules: '3' })
+  assert.equal(race.fire(), null)
+  race.enterRange()
+  assert.equal(race.fire({ to: { x: 0, y: 1.4 } }), -1)
+  assert.deepEqual([race.fired, race.ammo, race.hits], [1, 4, 0])
+  assert.equal(race.fire(), null, 'the cooldown refuses a second shot at once')
 })
 
 test('a knockdown follows the recovery timeline, ignores steering and costs boost', () => {
