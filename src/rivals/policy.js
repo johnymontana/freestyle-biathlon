@@ -1,5 +1,6 @@
 import { stompWindow, moves } from '../freestyle.js'
 import { allMoves, decayFor } from '../economy.js'
+import { SWAY, strain } from '../exertion.js'
 import { clamp } from '../terrain.js'
 import { follower, lookahead, takesFork } from './follow.js'
 
@@ -77,11 +78,13 @@ const LANE_SPREAD = 1.6
 // with spread 0.08 + (1 - accuracy) * 0.5. A miss spends a round, as for a player.
 export function rangeShot(rider, accuracy) {
   const race = rider.race
+  // Under rules 3 a rider who skied in hard shoots wider (#161).
+  const effort = race.ruleset.exertion ? 1 + SWAY.rival * strain(race.exertion) : 1
   const rnd = rider.random
   rider.nextShot ??= 0
   if (race.cooldown > 0 || race.elapsed < rider.nextShot) return
   rider.nextShot = race.elapsed + 0.3 + (1 - accuracy) * 0.5
-  const spread = (0.08 + (1 - accuracy) * 0.5) * SCATTER
+  const spread = (0.08 + (1 - accuracy) * 0.5) * SCATTER * effort
   const dx = normal(rnd) * spread
   const dy = normal(rnd) * spread
   if (Math.hypot(dx, dy) > 0.45) race.shoot(-1)

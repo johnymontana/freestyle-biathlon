@@ -39,6 +39,7 @@ import {
   WIND,
 } from './economy.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
+import { BREATH, exert, load, rest, swayFactor } from './exertion.js'
 
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
 export { species }
@@ -59,7 +60,7 @@ export const targetX = (i) => (i - 2) * 1.72
 // Version 3 is rules 2 plus trick economy v2 (ADR 0040): holds, held grabs, tweaks and pre-wound
 // rotations (#156); chain, the chain between jumps, repeat decay and boost by difficulty (#157);
 // rushTier, the Rush window and signature tricks (#158); grades, landing grades that scale boost
-// (#160).
+// (#160); exertion, how hard a rider skied in sets its sway, and Steady is a held breath (#161).
 const baseRules = {
   falls: false,
   overrun: false,
@@ -75,6 +76,7 @@ const baseRules = {
   chain: false,
   rushTier: false,
   grades: false,
+  exertion: false,
 }
 const raceOne = Object.freeze({
   1: Object.freeze(baseRules),
@@ -93,7 +95,7 @@ const raceOne = Object.freeze({
 })
 export const RULESETS = Object.freeze({
   ...raceOne,
-  3: Object.freeze({ ...raceOne[2], holds: true, chain: true, rushTier: true, grades: true }),
+  3: Object.freeze({ ...raceOne[2], holds: true, chain: true, rushTier: true, grades: true, exertion: true }),
 })
 export const RULES = Object.keys(RULESETS)
 export function rulesetOf(rules) {
@@ -233,6 +235,10 @@ export class Race {
     this.signatures = signatureSet(signature)
     this.rushSteps = 0
     this.rushFinish = false
+    // Range feel (#161): exertion from 0 to 1, seconds into a held breath and how full the lungs are.
+    this.exertion = 0
+    this.breath = 0
+    this.lungs = 1
     // Seconds of penalty at the current range exit and in the whole race.
     this.penalty = 0
     this.penalties = 0
@@ -566,6 +572,23 @@ export class Race {
     this.rushTier = null
     this.say(kind)
   }
+  // How much the sight sways, as a multiple of a rested rider's unsteadied sway. Rules 1 and 2
+  // steady it to 0.13 while Steady is held; with exertion it follows effort and breath (#161).
+  get aimSway() {
+    if (!this.ruleset.exertion) return this.steady ? 0.13 : 1
+    return swayFactor(this.exertion, this.steady ? this.breath : 0, this.lungs)
+  }
+  // At the range exertion recovers. Steady is a held breath: lungs empty while it is held and fill
+  // again over BREATH.recover seconds once it is let go (#161).
+  updateBreath(dt) {
+    this.exertion = rest(this.exertion, dt)
+    if (this.steady) this.breath += dt
+    else {
+      if (this.breath > 0) this.lungs = 0
+      this.breath = 0
+      this.lungs = Math.min(1, this.lungs + dt / BREATH.recover)
+    }
+  }
   // Gates and crystals keep a running chain alive (#157).
   extendChain(seconds) {
     const c = this.chain
@@ -678,6 +701,8 @@ export class Race {
     this.impacts = []
     this.lastHit = null
     this.clock = 16
+    this.breath = 0
+    this.lungs = 1
     // Rules 2 has no spare rounds, so every miss leaves a target standing (ADR 0036, #130).
     this.ammo = this.ruleset.ammo
     this.focus = 5
@@ -749,6 +774,7 @@ export class Race {
       this.cooldown = Math.max(0, this.cooldown - dt)
       this.steady = this.focus > 0 && held(keys, 'ShiftLeft', 'ShiftRight')
       if (this.steady) this.focus -= dt
+      if (this.ruleset.exertion) this.updateBreath(dt)
       this.bpm = Math.max(85, this.bpm - dt * 4)
       if (this.clock <= 0) this.clearRange()
       return
@@ -767,6 +793,7 @@ export class Race {
     const glade = this.course.glades[this.next]
     this.rush = Math.max(0, this.rush - dt)
     this.updateChain(dt)
+    if (this.ruleset.exertion) this.exertion = exert(this.exertion, dt, load(this.speed, this.boosting))
     if (this.ruleset.rushTier) this.updateRush(dt)
     const free = this.rush > 0
     const boosting =

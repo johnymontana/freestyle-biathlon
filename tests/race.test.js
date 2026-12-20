@@ -900,3 +900,28 @@ test('a signature in the air scores on the HUD, cannot be thrown twice, and its 
   race.update(1 / 120, empty)
   assert.equal(race.rushTier, null)
 })
+
+test('rules 3 range feel: exertion sets sway, Steady is a held breath (#161)', () => {
+  const r1 = new Race(courses[0])
+  r1.enterRange()
+  advance(r1, 0.5, new Set(['ShiftLeft']))
+  assert.equal(r1.aimSway, 0.13)
+  assert.equal(r1.exertion, 0)
+
+  const r = v3(courses[0])
+  for (let i = 0; i < 400; i++) r.update(1 / 60, new Set(['ShiftLeft', 'KeyW']), 0)
+  assert.ok(r.exertion > 0.1, `skiing hard builds exertion: ${r.exertion}`)
+  r.exertion = 0.8
+  r.enterRange()
+  assert.ok(Math.abs(r.aimSway - (1 + 1.2 * 0.75)) < 1e-9)
+  advance(r, 1, new Set(['ShiftLeft']))
+  assert.ok(r.steady)
+  assert.ok(r.aimSway < 0.13 * 2.1)
+  advance(r, 2, new Set(['ShiftLeft']))
+  assert.ok(r.aimSway > 1, 'out of breath past the window')
+  // Letting go empties the lungs; a breath held at once steadies less.
+  advance(r, 0.2)
+  advance(r, 0.2, new Set(['ShiftLeft']))
+  assert.ok(r.aimSway > 0.5)
+  assert.ok(r.exertion < 0.8)
+})

@@ -1236,7 +1236,8 @@ function resultsPanel(prev) {
   )
 }
 function point() {
-  const scale = world.discs[0].r * (race.bpm - 60) * 0.011 * (race.steady ? 0.13 : 1)
+  // aimSway (#161): Steady's 0.13 under rules 1 and 2; effort and a held breath under rules 3.
+  const scale = world.discs[0].r * (race.bpm - 60) * 0.011 * (race.aimSway ?? (race.steady ? 0.13 : 1))
   const x = aim.x + scale * Math.sin(clock * 2.6),
     y = aim.y + scale * 0.58 * Math.sin(clock * 3.42)
   const p = touch.point({ x, y }, world, race)
