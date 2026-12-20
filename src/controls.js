@@ -141,7 +141,7 @@ export const actions = [
   ['tuck', 'Tuck · aim up', ['ArrowUp', 'KeyW'], 7],
   ['brake', 'Brake · aim down', ['ArrowDown', 'KeyS'], 6],
   ['jump', 'Jump, land and fire', ['Space'], 0],
-  ['boost', 'Boost · steady aim', ['ShiftLeft', 'ShiftRight'], 1],
+  ['boost', 'Boost · breath', ['ShiftLeft', 'ShiftRight'], 1],
   ...padTricks.map((type, i) => [type, moves[type].name, [moves[type].key], [2, 3, 5, 4, 12, 15, 13, 14][i]]),
   // Shoves (#147): the codes are race.js's shoveKeys. On the pad one button, the right stick, shoves
   // toward the side the left stick leans until #190 refines it.

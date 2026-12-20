@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   AIM_RATE,
   BANK,
+  BREATH,
   TARGETS,
   TARGET_UNIT,
   aimAt,
@@ -92,22 +93,119 @@ test('keys move the aim at AIM_RATE and clamp to the bank; a pointer moves it at
   assert.deepEqual(state.aim, { x: -BANK.x, y: -BANK.y })
 })
 
-test("the hold is today's sway in target units: it grows with the pulse and a held breath cuts it", () => {
-  const spread = (bpm, breath) => {
-    const state = fresh()
-    let most = 0
-    for (let k = 0; k < 900; k++) {
-      stepRange(state, 1 / 90, { bpm, breath })
-      const s = sight(state)
-      most = Math.max(most, Math.abs(s.x - state.aim.x))
+// The spread of a list of points: the root mean square distance from their mean.
+function spread(points) {
+  const mx = points.reduce((a, p) => a + p.x, 0) / points.length
+  const my = points.reduce((a, p) => a + p.y, 0) / points.length
+  return Math.sqrt(points.reduce((a, p) => a + (p.x - mx) ** 2 + (p.y - my) ** 2, 0) / points.length)
+}
+const SEEDS = 40
+// The hold sampled at 90 Hz from `from` to `to` seconds over many seeds, at a fixed pulse, with the
+// breath held from `held` seconds (never, when null). part picks what to sample from the state.
+function sample(stage, { bpm = 120, from = 2, to = 8, held = null, part = (s) => ({ ...s.hold }) } = {}) {
+  const grade = rangeSetup('lake-mcdonald', stage)
+  const out = []
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const state = createRange({ grade, stage, random: rangeRandom(seed, 0) })
+    for (let k = 1; k <= Math.round(to * 90); k++) {
+      stepRange(state, 1 / 90, { bpm, breath: held !== null && k / 90 >= held })
+      if (k / 90 >= from) out.push(part(state))
     }
-    return most
   }
-  const calm = spread(90, false)
-  const hard = spread(170, false)
-  assert.ok(hard > calm * 3)
-  assert.ok(Math.abs(hard - (170 - 60) * 0.011) < 0.05)
-  assert.ok(spread(170, true) < hard * 0.14)
+  return out
+}
+// Breath and heartbeat only: the hold without its tremor, vertical.
+const paced = (s) => ({ x: 0, y: s.hold.y - s.tremor.y })
+
+test('a held breath stops the bob inside its window, then strains past it (#310)', () => {
+  for (const stage of ['prone', 'standing']) {
+    const { breath } = rangeSetup('lake-mcdonald', stage)
+    const free = sample(stage, { part: paced })
+    // Held from 2 s: past the 0.3 s ease to the low point, up to the end of the window.
+    const inside = { held: 2, from: 2 + BREATH.ease, to: 2 + breath }
+    const still = sample(stage, { ...inside, part: paced })
+    assert.ok(spread(still) < 0.25 * spread(free), stage + ': vertical motion inside the window')
+    // The whole hold, tremor too, settles.
+    assert.ok(spread(sample(stage, inside)) < 0.75 * spread(sample(stage)), stage + ': the whole hold')
+    // Two seconds past the window the hold is worse than breathing freely.
+    const past = sample(stage, { held: 2, from: 4 + breath, to: 4.5 + breath })
+    assert.ok(spread(past) > spread(sample(stage)), stage + ': two seconds past the window')
+  }
+})
+
+test('strain builds past the window, recovers twice as fast once let go, and a hold waits 0.5 s', () => {
+  const state = fresh()
+  const step = (seconds, breath) => {
+    for (let k = 0; k < Math.round(seconds * 90); k++) stepRange(state, 1 / 90, { bpm: 140, breath })
+  }
+  step(1, true)
+  assert.equal(state.held, true)
+  assert.equal(state.strain, 0)
+  // The breath eased to its low point and stopped there.
+  assert.ok(Math.abs(state.breath + 1) < 1e-9)
+  step(setup.breath - 1 + 1.5, true)
+  assert.ok(Math.abs(state.strain - 1.5 / BREATH.most) < 0.02)
+  step(0.5, false)
+  assert.equal(state.held, false)
+  assert.ok(Math.abs(state.strain - 0.5 / BREATH.most) < 0.02)
+  step(0.3, true)
+  assert.equal(state.held, true, 'the hold starts again once the 0.5 s lock is over')
+  step(0.1, false)
+  step(0.3, true)
+  assert.equal(state.held, false, 'no new hold inside the lock')
+  step(1, false)
+  assert.equal(state.strain, 0)
+})
+
+test('the hold grows with the pulse: at 170 bpm at least twice its spread at 110 (#310)', () => {
+  for (const stage of ['prone', 'standing'])
+    assert.ok(spread(sample(stage, { bpm: 170 })) > 2 * spread(sample(stage, { bpm: 110 })), stage)
+})
+
+test('breath phase, strain and heartbeats are exposed, and beats land at the pulse', () => {
+  const state = fresh()
+  let beats = 0
+  for (let k = 0; k < 900; k++) {
+    stepRange(state, 1 / 90, { bpm: 120 })
+    if (state.beat) beats++
+    assert.ok(state.breath >= -1 && state.breath <= 1)
+    assert.ok(state.strain >= 0 && state.strain <= 1)
+  }
+  assert.ok(Math.abs(beats - 20) <= 1)
+})
+
+// A scripted bout at a fixed pulse: aim at each target centre and fire five shots, either inside
+// one held breath (0.4 s into it and every 0.5 s after) or, never holding, every half second.
+// Waits for the mat first where the state has one. Returns the hits.
+function scriptedBout(course, stage, seed, { bpm = 120, hold = true } = {}) {
+  const grade = rangeSetup(course, stage)
+  const state = createRange({ grade, stage: grade.stage, random: rangeRandom(seed, 0) })
+  let hits = 0
+  for (const [i, target] of TARGETS.entries()) {
+    for (let k = 1; ; k++) {
+      const ready = !(state.mat > 0)
+      stepRange(state, 1 / 90, { to: target, breath: hold && ready, bpm })
+      if (!ready) continue
+      if (hold ? state.held && state.heldFor >= 0.4 + 0.5 * i - 1e-9 : k >= 45) {
+        if (targetAt(impact(state), grade.radius) === i) hits++
+        break
+      }
+    }
+  }
+  return hits
+}
+
+test('grade 7 standing at 120 bpm: shooting inside the window clears, never holding does not (#310)', () => {
+  const held = [],
+    free = []
+  for (let seed = 1; seed <= 100; seed++) {
+    held.push(scriptedBout('lake-mcdonald', 'standing', seed))
+    free.push(scriptedBout('lake-mcdonald', 'standing', seed, { hold: false }))
+  }
+  const fives = held.filter((h) => h === 5).length
+  const mean = free.reduce((a, h) => a + h, 0) / free.length
+  assert.ok(fives >= 90, fives + ' of 100 clean with the breath held')
+  assert.ok(mean < 4, mean + ' hits on average never holding')
 })
 
 test('marksmanship.js stays free of three, the DOM, audio and Math.random', () => {

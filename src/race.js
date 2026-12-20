@@ -30,7 +30,16 @@ import { species, crossing, flybys, soar, formPack, packDistance } from './wildl
 
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
 import { HEAT_CLOCK, rangeSetup } from './range-grades.js'
-import { aimAt, createRange, impact, offsetFrom, rangeRandom, stepRange, targetAt } from './marksmanship.js'
+import {
+  aimAt,
+  createRange,
+  impact,
+  offsetFrom,
+  rangeRandom,
+  recoverPulse,
+  stepRange,
+  targetAt,
+} from './marksmanship.js'
 export { species }
 export const time = (t) =>
   String(Math.floor(t / 60)).padStart(2, '0') + ':' + (t % 60).toFixed(2).padStart(5, '0')
@@ -625,7 +634,9 @@ export class Race {
         random: rangeRandom(this.rangeSeed, this.next),
       })
     }
-    this.focus = 5
+    // Under range 1 Steady cuts the sway for five seconds a range; the graded range has a held
+    // breath in its place (#310).
+    this.focus = this.shooting ? null : 5
     this.cooldown = 0
     this.steady = false
     this.say('range')
@@ -719,12 +730,18 @@ export class Race {
     if (this.phase === 'range') {
       this.clock -= dt
       this.cooldown = Math.max(0, this.cooldown - dt)
-      this.steady = this.focus > 0 && held(keys, 'ShiftLeft', 'ShiftRight')
-      if (this.steady) this.focus -= dt
-      this.bpm = Math.max(85, this.bpm - dt * 4)
       if (this.shooting) {
-        stepRange(this.shooting, dt, { ...aim, breath: this.steady, bpm: this.bpm })
+        // The graded range (#310): the pulse falls toward its rest, and Shift holds the breath;
+        // steady says whether a breath is held, for the audio.
+        this.bpm = recoverPulse(this.bpm, dt)
+        const breath = held(keys, 'ShiftLeft', 'ShiftRight')
+        stepRange(this.shooting, dt, { ...aim, breath, bpm: this.bpm })
+        this.steady = this.shooting.held
         if (aim?.fire) this.fire()
+      } else {
+        this.steady = this.focus > 0 && held(keys, 'ShiftLeft', 'ShiftRight')
+        if (this.steady) this.focus -= dt
+        this.bpm = Math.max(85, this.bpm - dt * 4)
       }
       if (this.clock <= 0) this.clearRange()
       return

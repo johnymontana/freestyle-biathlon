@@ -655,8 +655,8 @@ $('how').onclick = () => {
       'Clear two ranges',
       (touch
         ? (options.aim === 'tap' ? 'Tap a target.' : 'Drag to aim and lift to shoot.') +
-          ' Hold Steady to settle your aim.'
-        : 'Aim and click, or use arrows and Space. Hold Shift to steady your aim.') +
+          ' Hold Breath to steady your aim.'
+        : 'Aim and click, or use arrows and Space. Hold Shift to hold your breath and steady your aim.') +
         ' Hit five targets in 16 seconds with eight shots, or five against rivals. Bullseyes earn 200 extra points.',
     ],
   ]
@@ -1716,6 +1716,19 @@ function rangeInput() {
   if (ax || ay) aim.touch = false
   return { ax: clamp(ax, -1, 1), ay: clamp(ay, -1, 1) }
 }
+// The breath bar: under range 1 the five seconds of Steady left; under the graded range (#310)
+// the held breath's window draining, then its strain in red, and full while breathing freely.
+function breathBar(r) {
+  const bar = document.querySelector('.steady')
+  const s = r.shooting
+  let width = clamp(r.focus * 20, 0, 100)
+  if (s) {
+    const left = clamp(1 - s.heldFor / s.grade.breath, 0, 1)
+    width = s.strain > 0 ? 100 * s.strain : s.held ? 100 * left : s.lock ? 0 : 100
+  }
+  bar.classList.toggle('strain', !!s && s.strain > 0)
+  bar.firstChild.style.width = width + '%'
+}
 function point() {
   if (race.shooting) {
     // The sight from Race, projected through the bank.
@@ -2040,14 +2053,14 @@ function drawHUD(dt) {
     // Rounds left and spent, out of the rules' magazine: eight alone, five in a heat (ADR 0036),
     // or under the graded range five and the grade's spares (#309).
     set('rounds', '▮ '.repeat(r.ammo) + '· '.repeat((r.rounds ?? r.ruleset.ammo) - r.ammo))
-    document.querySelector('.steady b').style.width = clamp(r.focus * 20, 0, 100) + '%'
+    breathBar(r)
     set(
       'fireHint',
       mobile()
         ? options.aim === 'tap'
           ? 'Tap to shoot'
           : 'Lift to fire'
-        : 'Click or Space to fire · Hold Shift to steady',
+        : 'Click or Space to fire · Hold Shift to hold your breath',
     )
   } else {
     set('speed', String(Math.round((r.air?.forward ?? r.speed) * 3.6)))

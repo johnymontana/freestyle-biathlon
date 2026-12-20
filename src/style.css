@@ -949,6 +949,9 @@ kbd + kbd {
 .steady b {
   background: #65d8ff;
 }
+.steady.strain b {
+  background: #ff6b5b;
+}
 #aimArea {
   cursor: none;
 }

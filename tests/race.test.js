@@ -386,7 +386,8 @@ test('a rules 3 race clears both ranges with five scripted shots each, through R
   assert.deepEqual(fired, [1, 2])
   assert.deepEqual([race.fired, race.hits, race.penalties], [10, 10, 0])
   // Each shot is offset from its target's centre by the hold, in target radii, as rivals' are.
-  assert.ok(race.impacts.every((p) => Math.hypot(p.dx, p.dy) < 0.2))
+  assert.ok(race.impacts.every((p) => Math.hypot(p.dx, p.dy) < 1))
+  assert.ok(race.impacts.some((p) => Math.hypot(p.dx, p.dy) > 0.01))
   // The same seed replays the same impacts.
   const again = started(new Race(rising, () => {}, randomFrom(7), { rules: '3' }))
   while (again.phase !== 'done') {
@@ -395,6 +396,27 @@ test('a rules 3 race clears both ranges with five scripted shots each, through R
   }
   assert.deepEqual(again.impacts, race.impacts)
   assert.equal(again.elapsed, race.elapsed)
+})
+
+test('on a graded range the pulse falls toward 100 bpm with a 9 s time constant, and Shift holds the breath (#310)', () => {
+  const rising = courses.find((c) => c.id === 'rising-wolf')
+  const race = new Race(rising, () => {}, randomFrom(7), { rules: '3' })
+  race.enterRange()
+  assert.equal(race.focus, null)
+  race.bpm = 170
+  const shift = new Set(['ShiftLeft'])
+  for (let k = 0; k < 9 * 90; k++) race.update(1 / 90, k < 90 ? shift : empty)
+  assert.ok(Math.abs(race.bpm - (100 + 70 / Math.E)) < 0.5, String(race.bpm))
+  assert.equal(race.steady, false)
+  race.update(1 / 90, shift)
+  assert.equal(race.steady, true)
+  assert.equal(race.shooting.held, true)
+  // Under range 1 Steady still lasts five seconds and the pulse falls 4 bpm a second.
+  const old = new Race(rising, () => {}, randomFrom(7), { rules: '2' })
+  old.enterRange()
+  old.bpm = 170
+  for (let k = 0; k < 90; k++) old.update(1 / 90, shift)
+  assert.ok(Math.abs(old.bpm - 166) < 0.01 && Math.abs(old.focus - 4) < 0.01 && old.steady)
 })
 
 test('Race.fire is refused outside a graded range and under range 1, and a miss spends a round', () => {

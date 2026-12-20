@@ -37,8 +37,51 @@ export function rangeRandom(seed, stage = 0) {
   }
 }
 
+// The hold (#310): breath, heartbeat and tremor, each in target units at a pulse of 160 and grade
+// motion 1, for each stage. Breath is a vertical sine whose low point is the aim, so the sight
+// sits on the aim at the end of an exhale. Heartbeat is a kick up and to the right on each beat.
+// Tremor is mean-reverting noise of this standard deviation on each axis. Start values.
+export const HOLD = Object.freeze({
+  prone: Object.freeze({ breath: 0.6, heart: 0.45, tremor: 0.2 }),
+  standing: Object.freeze({ breath: 0.48, heart: 0.1, tremor: 0.66 }),
+})
+// Breaths a second at a pulse: 0.25 Hz at 60 bpm, faster as the pulse rises.
+export const breathRate = (bpm) => 0.25 + (bpm - 60) / 170
+// How the hold grows with the pulse: 0 at 60 bpm, 1 at 160. Breath, heartbeat and tremor all
+// scale by it.
+export const pulseScale = (bpm) => Math.max(0, (bpm - 60) / 100)
+// A held breath: seconds to ease to the low point; the tremor's share inside the grade's window;
+// how much of their base tremor and heartbeat grow each second past it; how many times faster
+// strain recovers once the breath is let go than it built; seconds before a new hold may start;
+// and the most strain builds, in seconds past the window.
+export const BREATH = Object.freeze({
+  ease: 0.3,
+  steady: 0.6,
+  tremor: 0.7,
+  heart: 0.3,
+  recover: 2,
+  lock: 0.5,
+  most: 3,
+})
+// Seconds a heartbeat's kick takes to die away, the kick's direction, and the tremor's time
+// constant.
+export const BEAT = 0.15
+const KICK = Object.freeze({ x: 0.6, y: 0.8 })
+export const TREMOR = 0.35
+
+// The pulse on the range falls toward rest bpm with this time constant in seconds.
+export const RANGE_PULSE = Object.freeze({ rest: 100, tau: 9 })
+export const recoverPulse = (bpm, dt) =>
+  RANGE_PULSE.rest + (bpm - RANGE_PULSE.rest) * Math.exp(-dt / RANGE_PULSE.tau)
+
+const TAU = Math.PI * 2
+const smooth = (t) => t * t * (3 - 2 * t)
+
 // A range's state. grade: the setup from rangeSetup (src/range-grades.js); stage: 'prone' or
-// 'standing'; random: the seeded source. Later issues add breath, recoil, wind and clicks.
+// 'standing'; random: the seeded source. Later issues add recoil, wind and clicks.
+// For the HUD and audio: breath is the breath's phase from -1 (the low point) to 1, held whether a
+// breath is held now, strain from 0 to 1 how far past the window it went, and beat true on a step
+// a heartbeat lands.
 export function createRange({ grade, stage, random }) {
   return {
     grade,
@@ -48,9 +91,25 @@ export function createRange({ grade, stage, random }) {
     hold: { x: 0, y: 0 },
     t: 0,
     bpm: 94,
-    breath: false,
-    // Where the hold's cycle starts, so no two ranges sway alike.
-    phase: random() * 100,
+    // The breath: its angle (0 is the low point), its phase from -1 to 1, a hold and its seconds,
+    // where the hold eases from and to, the seconds before a new hold, and the seconds of strain.
+    angle: random() * TAU,
+    breath: -1,
+    held: false,
+    heldFor: 0,
+    from: 0,
+    to: 0,
+    lock: 0,
+    over: 0,
+    strain: 0,
+    // The heartbeat: the share of the beat gone, the seconds since the last, and whether one
+    // landed this step.
+    pulse: random(),
+    since: 1,
+    beat: false,
+    // The tremor's unit noise on each axis, and its share of the hold in target units.
+    noise: { x: 0, y: 0 },
+    tremor: { x: 0, y: 0 },
   }
 }
 
@@ -60,18 +119,69 @@ export function aimAt(state, { x, y }) {
   state.aim.y = clamp(y, -BANK.y, BANK.y)
 }
 
-// The hold: in this issue today's sway in target units, two sine terms whose size grows with the
-// pulse, cut to 0.13 while the breath is held (#310 replaces it).
-function holdOf(state) {
-  const size = (state.bpm - 60) * 0.011 * (state.breath ? 0.13 : 1)
-  const t = state.t + state.phase
-  state.hold.x = size * Math.sin(t * 2.6)
-  state.hold.y = -size * 0.58 * Math.sin(t * 3.42)
+// Whether a held breath is inside its window, where the hold is steadiest.
+export const inWindow = (state) => state.held && state.heldFor <= state.grade.breath
+
+// Steps the breath dt seconds: free breathing, or a hold easing to the nearest low point.
+function breathe(state, dt, want) {
+  state.lock = Math.max(0, state.lock - dt)
+  if (want && !state.held && state.lock <= 0) {
+    state.held = true
+    state.heldFor = 0
+    state.from = state.angle
+    state.to = Math.round(state.angle / TAU) * TAU
+  } else if (!want && state.held) {
+    state.held = false
+    state.lock = BREATH.lock
+  }
+  if (state.held) {
+    state.heldFor += dt
+    state.angle = state.from + (state.to - state.from) * smooth(Math.min(1, state.heldFor / BREATH.ease))
+    if (state.heldFor > state.grade.breath) state.over = Math.min(BREATH.most, state.over + dt)
+  } else {
+    state.angle += TAU * breathRate(state.bpm) * dt
+    state.over = Math.max(0, state.over - BREATH.recover * dt)
+  }
+  state.strain = state.over / BREATH.most
+  state.breath = -Math.cos(state.angle)
+}
+
+// One standard normal pair from two draws of the seeded source.
+function normals(random) {
+  const r = Math.sqrt(-2 * Math.log(1 - random()))
+  const a = TAU * random()
+  return [r * Math.cos(a), r * Math.sin(a)]
+}
+
+// The hold for this step: breath, heartbeat and tremor, scaled by the stage, the grade's motion
+// and the pulse.
+function holdOf(state, dt) {
+  const base = HOLD[state.stage] ?? HOLD.standing
+  const size = state.grade.motion * pulseScale(state.bpm)
+  // The heartbeat.
+  state.pulse += (dt * state.bpm) / 60
+  state.beat = state.pulse >= 1
+  if (state.beat) {
+    state.pulse -= Math.floor(state.pulse)
+    state.since = 0
+  } else state.since += dt
+  const kick = base.heart * size * (1 + BREATH.heart * state.over) * Math.max(0, 1 - state.since / BEAT)
+  // The tremor: mean-reverting unit noise, exact for any step.
+  const keep = Math.exp(-dt / TREMOR)
+  const spread = Math.sqrt(1 - keep * keep)
+  const [nx, ny] = normals(state.random)
+  state.noise.x = state.noise.x * keep + spread * nx
+  state.noise.y = state.noise.y * keep + spread * ny
+  const tremor = base.tremor * size * (inWindow(state) ? BREATH.steady : 1) * (1 + BREATH.tremor * state.over)
+  state.tremor.x = tremor * state.noise.x
+  state.tremor.y = tremor * state.noise.y
+  state.hold.x = KICK.x * kick + state.tremor.x
+  state.hold.y = base.breath * size * (state.breath + 1) + KICK.y * kick + state.tremor.y
 }
 
 // Steps the range dt seconds. input: ax and ay, aim rates from -1 to 1, or to, a point to aim at
-// (a pointer); breath, the breath held; bpm, the pulse. fire and click are read by Race and later
-// issues.
+// (a pointer); breath, the breath button held; bpm, the pulse. fire and click are read by Race and
+// later issues.
 export function stepRange(state, dt, input = {}) {
   state.t += dt
   if (input.to) aimAt(state, input.to)
@@ -80,9 +190,9 @@ export function stepRange(state, dt, input = {}) {
       x: state.aim.x + clamp(input.ax || 0, -1, 1) * AIM_RATE * dt,
       y: state.aim.y + clamp(input.ay || 0, -1, 1) * AIM_RATE * dt,
     })
-  state.breath = !!input.breath
   if (input.bpm !== undefined) state.bpm = input.bpm
-  holdOf(state)
+  breathe(state, dt, !!input.breath)
+  holdOf(state, dt)
   return state
 }
 
