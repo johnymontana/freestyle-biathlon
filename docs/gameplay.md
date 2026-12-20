@@ -13,6 +13,7 @@
 | Fly from the entrance and ski all 13 courses | **Heli-Ski Tour → New tour**                                       |
 | Return to your last marked stop              | **Heli-Ski Tour → Continue tour**                                  |
 | Start on skis                                | Course card → pick a numbered line → **Select course → Quick Run** |
+| Race rivals for medals                       | **Circuit** → pick an open course                                  |
 | Learn the gestures on a phone                | **How to play → Practice moves**                                   |
 
 On a fresh title screen, Enter or gamepad A opens the tour menu. A link with a `?run=` selection defaults to Quick Run. Both buttons remain available.
@@ -333,6 +334,16 @@ Start with 35% boost. Gates add 12 percentage points, tricks add 12 each on land
 - Finish quickly for a time bonus. Personal bests are saved in this browser when local storage is available. Start the course on the same site to carry over your old record. If both record formats exist, the higher score wins.
 
 The time bonus is 45 points per second saved against the course length in metres divided by 14, plus 35 seconds. The game rounds the points and floors the bonus at zero. Flight time, paused time and replay viewing do not count.
+
+### Circuit
+
+Choose **Circuit** on the title screen to race for medals. Each course is an event of three heats: a quarter-final, a semi-final and a final. Finish in the top half of a heat to go through. The final's top three win gold, silver and bronze. If you miss out, race the same heat again: a retry is free.
+
+- Courses sit in four tiers: Foothills, Valleys, Ridges and Summits. Win a medal in two of three events of a tier to open the next, or three of four.
+- Between heats the line-up shows who came through with you and who is new.
+- **Game settings → Difficulty** and **Field size** set the next event. Automatic races six riders, or four on a phone.
+- Leave mid-event and **Circuit → Continue** returns to the heat you reached, even after a reload.
+- Quick Run, the tour and replay never change your circuit progress.
 
 ### Racing rivals
 

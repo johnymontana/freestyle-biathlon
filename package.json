@@ -28,6 +28,7 @@
     "offline": "node scripts/offline.mjs",
     "size": "node scripts/size-budget.mjs",
     "assets:check": "node scripts/assets-check.mjs",
+    "circuit:sim": "node scripts/circuit.mjs",
     "format:check": "prettier --check \"src/**/*.{js,css}\" \"scripts/**/*.{js,mjs,html,css}\" \"tests/**/*.js\" index.html vite.config.js package.json",
     "relate:bench": "node scripts/relate/bench/node.mjs",
     "relate:heats": "node scripts/relate/heats.mjs",

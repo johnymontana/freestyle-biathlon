@@ -95,6 +95,8 @@ import { loadLines } from './relate/lines.js'
 import { heatSeed, holdLeft, rivalCount, startHeat } from './rivals/field.js'
 import { heatRun, soloRun } from './rivals/run.js'
 import { standingsTable } from './rivals/standings.js'
+import { Circuit, difficultyOf, fieldSize } from './circuit.js'
+import { circuitBoard, lineupCard, outcomeText } from './circuit-view.js'
 import { SessionLog, playtestCode } from './telemetry.js'
 
 const icons = {
@@ -237,6 +239,11 @@ const touch = createTouch(keys, options, aim, {
   fire,
 })
 const profile = new Profile({ onWarning: toast })
+// Circuit mode (#192). circuitHeat is the line-up being raced while the run is a circuit heat,
+// and null in every other mode; circuitOutcome is that heat's result once recorded.
+const circuit = new Circuit(profile)
+let circuitHeat = null,
+  circuitOutcome = null
 const settings = setup(
   options,
   touch,
@@ -598,6 +605,97 @@ function newTour() {
   )
 }
 $('tour').onclick = tourMenu
+$('circuit').onclick = circuitMenu
+const courseNames = Object.fromEntries(lines.map((l) => [l.id, l.name]))
+function circuitMenu() {
+  const event = circuit.event
+  panel(
+    'Glacier National Park',
+    'Circuit',
+    circuitBoard(circuit, courseNames),
+    event ? [['Continue ' + courseNames[event.course], () => lineupPanel()]] : [],
+    hideMenu,
+  )
+  for (const b of $('panel').querySelectorAll('[data-course]')) b.onclick = () => openEvent(b.dataset.course)
+}
+function openEvent(id) {
+  const event = circuit.event
+  if (event?.course === id) return lineupPanel()
+  const begin = () => {
+    circuit.begin(id, {
+      difficulty: difficultyOf(options.difficulty),
+      size: fieldSize(options.field, mobile()),
+    })
+    lineupPanel()
+  }
+  if (!event) return begin()
+  panel(
+    'Circuit',
+    'Replace event?',
+    '<p>Starting ' +
+      courseNames[id] +
+      ' drops your ' +
+      courseNames[event.course] +
+      ' event. Medals you have won stay.</p>',
+    [
+      ['Keep ' + courseNames[event.course], () => lineupPanel()],
+      ['Start ' + courseNames[id], begin],
+    ],
+    circuitMenu,
+  )
+}
+// Between heats (#192 step 5): who went through and the next line-up, or the medal.
+function lineupPanel(outcome = null) {
+  const lineup = circuit.lineup()
+  if (!lineup)
+    return panel(
+      courseNames[outcome.course] + ' · Circuit',
+      outcome.medal[0].toUpperCase() + outcome.medal.slice(1) + ' medal',
+      '<p class="outcome">' + outcomeText(outcome) + '</p>',
+      [
+        ['Circuit', circuitMenu],
+        ['Main menu', menu],
+      ],
+    )
+  panel(
+    courseNames[lineup.course] + ' · Circuit',
+    lineup.stageName,
+    lineupCard(lineup, outcome),
+    [
+      ['Race ' + lineup.stageName.toLowerCase(), raceHeat],
+      ['Circuit', circuitMenu],
+    ],
+    race ? undefined : circuitMenu,
+  )
+}
+async function raceHeat() {
+  await ready
+  const lineup = circuit.lineup()
+  const course = atlas?.courses.find((c) => c.id === lineup?.course)
+  if (!course) return
+  circuitHeat = lineup
+  circuitOutcome = null
+  return loadScene('ski', course)
+}
+// Records the circuit heat once the field has finished, and only a heat on the event's course.
+// A player who leaves before the field finishes has the heat back as a free retry.
+function settleCircuit() {
+  const due = circuitHeat?.course === race?.course.id && run?.heat && race.phase === 'done'
+  if (circuitOutcome || !due || !run.settled) return circuitOutcome
+  circuitOutcome = circuit.record(run.results())
+  return circuitOutcome
+}
+// Continue after a circuit heat: runs out the rest of the field a slice a frame, as
+// finishField does, so the click never blocks, then shows who went through.
+function continueCircuit() {
+  // menu() or the next start has replaced the run meanwhile.
+  if (!run || race?.phase !== 'done') return
+  if (!run.settled) {
+    run.finish(2)
+    return requestAnimationFrame(continueCircuit)
+  }
+  lineupPanel(settleCircuit())
+}
 function titleAction() {
   if (new URLSearchParams(location.search).has('run')) quickRun()
   else tourMenu()
@@ -607,6 +705,7 @@ function board() {
   return loadScene('resume')
 }
 function quickRun() {
+  circuitHeat = null
   return loadScene('ski')
 }
 function restart() {
@@ -631,6 +730,7 @@ async function loadScene(mode, course) {
   sound.mix('menu')
   sound.play()
   releaseFlight()
+  if (mode !== 'ski') circuitHeat = null
   race = tape = run = null
   show('watchReplay', false)
   show('hud', false)
@@ -793,6 +893,7 @@ function finishField(r) {
   if (r !== run) return
   const done = r.finish(2)
   drawStandings(r, done)
+  if (done) settleCircuit()
   if (!done) requestAnimationFrame(() => finishField(r))
 }
 // The heat's finishing table in the results panel, refreshed as the rest of the field finishes.
@@ -824,8 +925,9 @@ function newSceneStart() {
 
 // Throws signal.reason when menu() or another start aborts `signal` while the terrain loads.
 async function startSki(course, signal) {
-  // The heli-ski tour runs alone until the career milestone.
-  const field = tour.active ? 0 : rivalCount(location.search)
+  // The heli-ski tour runs alone until the career milestone. A circuit heat races its line-up.
+  const lineup = !tour.active && circuitHeat?.course === course.id ? circuitHeat : null
+  const field = tour.active ? 0 : lineup ? lineup.rivals.length : rivalCount(location.search)
   // A heat needs the rival policy and the course's baked lines, small lazy chunks that load
   // before the heat is built. Either failing leaves the player racing alone.
   const [lines, policy] = field
@@ -846,7 +948,8 @@ async function startSki(course, signal) {
   run = ready
     ? heatRun(
         startHeat(course, field, {
-          seed: heatSeed(),
+          seed: lineup ? lineup.seed : heatSeed(),
+          cast: lineup?.rivals,
           notify,
           policy: policy.value.rival,
           lines: lines.value,
@@ -892,6 +995,8 @@ async function startSki(course, signal) {
 $('start').onclick = quickRun
 function menu() {
   if (race && race.phase !== 'done') sessionLog?.quit(race, 'menu')
+  settleCircuit()
+  circuitHeat = null
   sceneStart.abort()
   relateWorlds?.free()
   releaseFlight()
@@ -1205,20 +1310,27 @@ function resultsPanel(prev) {
       '</div>' +
       (tour.active ? checkpoint() : '') +
       summary,
-    [
-      ['Watch replay', openReplay],
-      ['Run again', restart],
-      ...(complete
-        ? [
-            ['Keep flying', board],
-            ['New tour', newTour],
-          ]
-        : tour.active
-          ? [['Fly to next run', board]]
-          : [['Next course', nextRun]]),
-      ...playtestAction(() => resultsPanel(prev)),
-      ['Main menu', menu],
-    ],
+    circuitHeat && run.heat
+      ? [
+          ['Continue', continueCircuit],
+          ['Watch replay', openReplay],
+          ...playtestAction(() => resultsPanel(prev)),
+          ['Main menu', menu],
+        ]
+      : [
+          ['Watch replay', openReplay],
+          ['Run again', restart],
+          ...(complete
+            ? [
+                ['Keep flying', board],
+                ['New tour', newTour],
+              ]
+            : tour.active
+              ? [['Fly to next run', board]]
+              : [['Next course', nextRun]]),
+          ...playtestAction(() => resultsPanel(prev)),
+          ['Main menu', menu],
+        ],
   )
 }
 function point() {
