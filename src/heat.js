@@ -181,6 +181,8 @@ export class Heat {
             windSeed: seed,
             weather,
             autoZero: autoZero && drive === human,
+            // A rival loads its spares by itself until #323 gives it its own range (#316).
+            rival: drive !== human,
           }),
         },
       )

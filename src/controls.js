@@ -32,18 +32,25 @@ export function assist(point, discs, hits) {
 }
 
 const padTricks = ['spin', 'flip', 'cork', 'grab', 'front', 'daffy', 'rodeo', 'cross']
-// The graded range's own pad buttons, which tricks use only on the snow: D-pad left and right click
-// the sight (#315).
+// The graded range's own pad buttons, which tricks and boost use only on the snow: D-pad left and
+// right click the sight (#315), X loads a spare and B, held, leaves the range (#316).
 const RANGE_PAD = [
   [14, 'BracketLeft'],
   [15, 'BracketRight'],
+  [2, moves.cork.key],
+  [1, 'Enter'],
 ]
+// Seconds B is held to leave a range (#316).
+export const LEAVE_HOLD = 0.4
 // The codes a sight click reads at a graded range (#315): its own keys, and the front flip and
 // rodeo keys, which do nothing there.
 export const sightKeys = Object.freeze({
   left: ['BracketLeft', moves.front.key],
   right: ['BracketRight', moves.rodeo.key],
 })
+// The codes that load a spare and leave a graded range (#316): R, the cork key, which does
+// nothing there, and Enter.
+export const spareKeys = Object.freeze({ load: [moves.cork.key], leave: ['Enter'] })
 // `buttons` maps an action to its standard gamepad button, as rebound in settings (#189).
 // The pad sticks' dead zone.
 const STICK_DEAD = 0.16

@@ -951,6 +951,25 @@ kbd + kbd {
 #rangeWind:empty {
   display: none;
 }
+/* Load a spare and leave the range (#316), shown only when the magazine is empty. */
+.spareActions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.spareActions button {
+  margin-top: 8px;
+  padding: 6px 16px;
+  border: 1px solid #d1e6ff8c;
+  border-radius: 6px;
+  background: #031932c4;
+  color: white;
+  font: 700 14px var(--head);
+  text-transform: uppercase;
+}
+.spareActions button[hidden] {
+  display: none;
+}
 /* Touch sight clicks beside Breath (#315), only where the player clicks the sight. */
 .sightClicks {
   display: none;
@@ -1279,10 +1298,12 @@ kbd + kbd {
   }
   .sightClicks:not([hidden]) {
     display: flex;
+    flex-direction: column;
     position: absolute;
     gap: 8px;
-    right: calc(5% + clamp(52px, 13.6vw, 70px) + 10px);
-    bottom: calc(6% + 10px);
+    /* Stacked above Breath, clear of the range panel on a narrow phone. */
+    right: calc(5% + (clamp(52px, 13.6vw, 70px) - 44px) / 2);
+    bottom: calc(6% + clamp(52px, 13.6vw, 70px) + 12px);
   }
   .sightClicks button {
     width: 44px;

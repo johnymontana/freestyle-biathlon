@@ -13,6 +13,7 @@ import {
   nextFeature,
   keyName,
   sightKeys,
+  spareKeys,
 } from '../src/controls.js'
 import { moves } from '../src/freestyle.js'
 import { Graphics, pixelRatio, profiles } from '../src/graphics.js'
@@ -72,13 +73,18 @@ test('held keys are independent and standard gamepad controls follow the current
   assert.ok(!input.has('Space') && !input.has('ShiftLeft'))
 })
 
-test('at a range the D-pad clicks the sight, and the keys and front flip and rodeo keys do too (#315)', () => {
+test('at a range the D-pad clicks the sight, X loads and B leaves; keys do the same (#315, #316)', () => {
   const pad = (...down) => ({
     axes: [0, 0, 0, 0],
     buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: down.includes(i) })),
   })
   assert.deepEqual(padState(pad(14), true).held, new Set(['BracketLeft']))
   assert.deepEqual(padState(pad(15), true).held, new Set(['BracketRight']))
+  // X loads a spare and B leaves (#316), on the range only.
+  assert.deepEqual(padState(pad(2), true).held, new Set(['KeyR']))
+  assert.deepEqual(padState(pad(1), true).held, new Set(['Enter']))
+  assert.ok(!padState(pad(1), false).held.has('Enter'))
+  assert.deepEqual(spareKeys, { load: ['KeyR'], leave: ['Enter'] })
   // On the snow the D-pad keeps its tricks; at the range it never moves the aim.
   assert.ok(!padState(pad(14), false).held.has('BracketLeft'))
   assert.deepEqual([padState(pad(14), true).x, padState(pad(14), true).y], [0, 0])

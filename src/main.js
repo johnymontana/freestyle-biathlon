@@ -17,6 +17,8 @@ import {
   keyName,
   assist,
   sightKeys,
+  spareKeys,
+  LEAVE_HOLD,
 } from './controls.js'
 import { TARGETS, sight } from './marksmanship.js'
 import { createTouch } from './touch.js'
@@ -1769,6 +1771,15 @@ function clickHint() {
   const { clickLeft, clickRight } = options.bindings.keys
   return keyName(clickLeft[0] ?? 'BracketLeft') + ' ' + keyName(clickRight[0] ?? 'BracketRight')
 }
+// Load and Leave (#316), by touch or mouse, only while the magazine is empty.
+$('loadSpare').onpointerdown = (e) => {
+  e.preventDefault()
+  if (!paused && race?.phase === 'range') race.load()
+}
+$('leaveRange').onpointerdown = (e) => {
+  e.preventDefault()
+  if (!paused && race?.phase === 'range') race.leave()
+}
 // The touch sight buttons (#315): a press clicks once and never moves the aim.
 for (const [id, dir] of [
   ['clickLeft', -1],
@@ -1814,8 +1825,15 @@ function fire() {
   else race.shoot(-1)
 }
 // The graded range's own actions by key or button code (#315): sight clicks.
+// Loading a spare and leaving (#316) too.
 function rangeAction(code) {
   if (race?.phase !== 'range' || !race.shooting) return false
+  if (spareKeys.load.includes(code)) race.load()
+  else if (spareKeys.leave.includes(code)) race.leave()
+  else return clickSight(code)
+  return true
+}
+function clickSight(code) {
   const dir = sightKeys.left.includes(code) ? -1 : sightKeys.right.includes(code) ? 1 : 0
   if (dir) race.click(dir)
   return !!dir
@@ -2132,6 +2150,13 @@ function drawHUD(dt) {
           : 'Lift to fire'
         : 'Click or Space to fire · Hold Shift to hold your breath',
     )
+    // A spare to load or the range to leave (#316): the buttons and a hint, only then.
+    const choose = r.phase === 'range' && !!r.shooting && r.magazine === 0 && !r.targets.every(Boolean)
+    show('loadSpare', choose && r.chamber === 'empty')
+    show('leaveRange', choose)
+    if (choose && r.chamber === 'empty')
+      set('fireHint', mobile() ? 'Load a spare, or leave' : 'R to load a spare · Enter to leave')
+    else if (choose && r.chamber === 'loading') set('fireHint', 'Loading')
   } else {
     set('speed', String(Math.round((r.air?.forward ?? r.speed) * 3.6)))
     styleHUD(r)
@@ -2143,6 +2168,7 @@ function drawHUD(dt) {
   if (frame % 2 === 0) sound.mix(r.phase, r, world.conditions.gusts)
 }
 let padTurn = 0,
+  leaveHeld = 0,
   previous = new Set()
 function controller(dt) {
   padTurn = 0
@@ -2196,7 +2222,13 @@ function controller(dt) {
     aim.x = clamp(aim.x + state.x * innerWidth * dt * 0.64, 0, innerWidth)
     aim.y = clamp(aim.y + state.y * innerHeight * dt * 0.64, 0, innerHeight)
   }
-  if (range) for (const code of ['BracketLeft', 'BracketRight']) if (pressed(code)) rangeAction(code)
+  if (range && race.shooting) {
+    for (const code of ['BracketLeft', 'BracketRight', ...spareKeys.load])
+      if (pressed(code)) rangeAction(code)
+    // Leave takes B held a moment (#316), so a stray press never ends the range.
+    leaveHeld = state.held.has('Enter') ? leaveHeld + dt : 0
+    if (leaveHeld >= LEAVE_HOLD && leaveHeld - dt < LEAVE_HOLD) race.leave()
+  } else leaveHeld = 0
   if (pressed('Space')) {
     // A trigger held for tuck across the range boundary must not spend a round.
     if (range && old.has('ArrowUp')) return

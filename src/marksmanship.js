@@ -101,6 +101,10 @@ export const SWIRL = Object.freeze({ every: 4, ease: 1.5, chance: 0.5 })
 // blowing snow in src/spindrift.js drifts, so the flags, the snow and a shot agree on the side.
 export const BLOWS = Object.freeze({ x: 0.857, z: 0.515 })
 
+// Loading a spare round by hand (#316): it takes time seconds, during which the sight drops drop
+// target units off the target and comes back. Start values.
+export const LOAD = Object.freeze({ time: 1.2, drop: 1.6 })
+
 // Sight clicks (#315): each moves every impact CLICK target units sideways, positive to the right,
 // up to CLICKS either way, and takes CLICK_TIME seconds. Start values.
 export const CLICK = 0.12
@@ -170,6 +174,9 @@ export function createRange({ grade, stage, random, shots = random }) {
     rock: 0,
     // The sight's clicks, which Race keeps across ranges and sets each step (#315).
     clicks: 0,
+    // A spare being loaded by hand (#316): the seconds left and the whole loading time.
+    load: 0,
+    loadFor: 0,
   }
 }
 
@@ -244,7 +251,15 @@ function holdOf(state, dt) {
   state.rock = state.rock * slow + (1 - slow) * state.noise.x
   const push = state.stage === 'standing' ? PUSH.push * state.wind * (1 + PUSH.rock * state.rock) : 0
   state.hold.x = KICK.x * kick + state.tremor.x + RECOIL.x * recoil + push
-  state.hold.y = base.breath * size * (state.breath + 1) + KICK.y * kick + state.tremor.y + RECOIL.y * recoil
+  // Loading a spare takes the rifle off the target and back (#316).
+  const loading = state.load > 0 ? LOAD.drop * Math.sin(Math.PI * (1 - state.load / state.loadFor)) : 0
+  state.hold.y =
+    base.breath * size * (state.breath + 1) + KICK.y * kick + state.tremor.y + RECOIL.y * recoil - loading
+}
+
+// Starts loading a spare by hand (#316), which takes seconds.
+export function startLoad(state, seconds = LOAD.time) {
+  state.load = state.loadFor = seconds
 }
 
 // Keeps the aim's trail to the latest sample at least PULL.span seconds old.
@@ -289,6 +304,7 @@ export function stepRange(state, dt, input = {}) {
   track(state)
   state.mat = Math.max(0, state.mat - dt)
   state.recoil = Math.max(0, state.recoil - dt / RECOIL.ease)
+  state.load = Math.max(0, state.load - dt)
   breathe(state, dt, !!input.breath)
   holdOf(state, dt)
   return state

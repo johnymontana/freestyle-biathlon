@@ -8,8 +8,9 @@ import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
 import { aimNextTarget } from './race-input.js'
-import { TARGETS, zeroFor } from '../src/marksmanship.js'
-import { RULESETS, rulesetOf, wipeout } from '../src/race.js'
+import { LOAD, TARGETS, zeroFor } from '../src/marksmanship.js'
+import { HEAT_SPARES } from '../src/range-grades.js'
+import { RULESETS, rulesetOf, wipeout, exitHold, proneExit } from '../src/race.js'
 import { corridor, isGroomed, branch, branchNames, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
@@ -647,6 +648,110 @@ test('the sight: zeroed for the mean wind at grades 1 to 5, clicked by hand from
   const old = new Race(logan, () => {}, randomFrom(7), { rules: '2' })
   old.enterRange()
   assert.equal(old.click(1), false)
+})
+
+// Fires at target i with a still hold once the race allows it, after at most seconds.
+function fireAt(race, i, aim = TARGETS[i]) {
+  untilReady(race, 10)
+  still(race)
+  return race.fire({ to: aim })
+}
+const MISS = { x: 0, y: 1.4 }
+
+test('a spare loaded by hand: it cannot fire until loaded, and loading takes the set time (#316)', () => {
+  const race = graded('two-medicine')
+  assert.deepEqual([race.magazine, race.spares, race.ammo, race.chamber], [5, 3, 8, 'ready'])
+  for (let k = 0; k < 5; k++) fireAt(race, k, k === 4 ? MISS : TARGETS[k])
+  // The magazine is empty, a target stands, and no spare is chambered.
+  assert.deepEqual([race.magazine, race.chamber, race.phase], [0, 'empty', 'range'])
+  for (let k = 0; k < 5 * 90; k++) race.update(1 / 90, empty)
+  assert.equal(race.canFire, false)
+  assert.equal(race.fire({ to: TARGETS[4] }), null)
+  // Load: the sight drops off the target and comes back; the pulse keeps falling.
+  const bpm = race.bpm
+  race.update(1 / 90, empty, 0, { load: true })
+  assert.equal(race.chamber, 'loading')
+  let t = 1 / 90,
+    low = 0
+  while (!race.canFire) {
+    race.update(1 / 90, empty)
+    low = Math.min(low, race.shooting.hold.y)
+    t += 1 / 90
+  }
+  assert.ok(Math.abs(t - LOAD.time) < 0.03, String(t))
+  assert.ok(low < -LOAD.drop * 0.8, String(low))
+  assert.ok(race.bpm < bpm)
+  still(race)
+  assert.equal(race.fire({ to: TARGETS[4] }), 4)
+  assert.equal(race.phase, 'leaving')
+  assert.deepEqual([race.sparesUsed, race.rangeLog.at(-1).spares], [[1, 0], 1])
+  // Load does nothing with a round chambered.
+  const fresh = graded('two-medicine')
+  assert.equal(fresh.load(), false)
+})
+
+test('spares loaded automatically fire after the bolt, and grade 11 ends the range on the fifth shot (#316)', () => {
+  const auto = graded('logan-pass')
+  for (let k = 0; k < 5; k++) fireAt(auto, 0, MISS)
+  assert.deepEqual([auto.chamber, auto.spares, auto.phase], ['ready', 3, 'range'])
+  assert.ok(untilReady(auto) <= auto.setup.bolt + 0.02)
+  const wall = graded('garden-wall')
+  assert.equal(wall.ammo, 5)
+  for (let k = 0; k < 5; k++) fireAt(wall, 0, MISS)
+  assert.equal(wall.phase, 'leaving')
+  assert.ok(Math.abs(wall.penalty - 5 * wall.missPenalty) < 1e-9)
+})
+
+test('leaving with two targets standing takes two penalties and no loading time (#316)', () => {
+  const race = graded('two-medicine')
+  for (let k = 0; k < 5; k++) fireAt(race, k, k >= 3 ? MISS : TARGETS[k])
+  assert.equal(race.chamber, 'empty')
+  race.update(1 / 90, empty, 0, { leave: true })
+  assert.equal(race.phase, 'leaving')
+  assert.ok(Math.abs(race.penalty - 2 * race.missPenalty) < 1e-9)
+  assert.ok(Math.abs(race.clock - (exitHold + proneExit + 2 * race.missPenalty)) < 1e-9)
+  assert.deepEqual([race.sparesUsed, race.rangeLog.at(-1).left], [[0, 0], true])
+  // Leave works at any moment of a graded range, never under range 1.
+  const early = graded('rising-wolf')
+  assert.equal(early.leave(), true)
+  assert.ok(Math.abs(early.penalty - 5 * early.missPenalty) < 1e-9)
+  const old = new Race(logan, () => {}, randomFrom(7), { rules: '2' })
+  old.enterRange()
+  assert.equal(old.leave(), false)
+})
+
+test('at grade 6 loading a spare and hitting costs within 0.5 s of taking the penalty (#316)', () => {
+  // The seconds from the fifth shot, a miss, until the rider skis on.
+  const after = (choice) => {
+    const race = graded('bowman-lake')
+    for (let k = 0; k < 5; k++) fireAt(race, k, k === 4 ? MISS : TARGETS[k])
+    let t = 0
+    if (choice === 'load') {
+      race.update(1 / 90, empty, 0, { load: true })
+      t += 1 / 90
+      t += untilReady(race)
+      still(race)
+      assert.equal(race.fire({ to: TARGETS[4] }), 4)
+    } else race.leave()
+    while (race.phase === 'leaving') {
+      race.update(1 / 90, empty)
+      t += 1 / 90
+    }
+    return t
+  }
+  const load = after('load'),
+    leave = after('leave')
+  assert.ok(Math.abs(load - leave) <= 0.5, `load ${load.toFixed(2)} s, leave ${leave.toFixed(2)} s`)
+})
+
+test("a heat uses the grade's spares, and a rival loads its own (#316)", () => {
+  assert.equal(HEAT_SPARES, true)
+  const race = graded('two-medicine', { options: { heat: true, rival: true } })
+  assert.equal(race.ammo, 8)
+  for (let k = 0; k < 5; k++) fireAt(race, 0, MISS)
+  // Without a Load press the rival's spare is chambered after the loading time.
+  assert.equal(race.chamber, 'loading')
+  assert.ok(Math.abs(untilReady(race) - LOAD.time) < 0.03)
 })
 
 test('a knockdown follows the recovery timeline, ignores steering and costs boost', () => {

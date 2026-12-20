@@ -34,7 +34,7 @@ import { clamp } from './geo.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
-import { HEAT_CLOCK, rangeSetup } from './range-grades.js'
+import { HEAT_CLOCK, HEAT_SPARES, rangeSetup } from './range-grades.js'
 import { conditions } from './conditions.js'
 import {
   CLICKS,
@@ -53,6 +53,7 @@ import {
   seedOf,
   shotPoint,
   sideAt,
+  startLoad,
   stepRange,
   targetAt,
   windSeed,
@@ -191,6 +192,8 @@ export class Race {
   // same for every rider in a heat (the course id's seed when absent), and weather is the
   // forecast's index in src/conditions.js, whose gusts the range wind follows (#314), and
   // autoZero zeroes the sight at every grade, as the setting Zero the sight for me asks (#315).
+  // rival: a rider no player drives, who loads a spare by hand as soon as one is needed until #323
+  // gives rivals their own range (#316).
   constructor(
     course,
     notify = () => {},
@@ -204,6 +207,7 @@ export class Race {
       windSeed = null,
       weather = 0,
       autoZero = false,
+      rival = false,
     } = {},
   ) {
     this.ruleset = rulesetOf(rules)
@@ -314,6 +318,9 @@ export class Race {
       this.autoZero = autoZero
       this.assisted = autoZero && rangeSetup(course, 0).zero === 'manual'
       this.zeroedSaid = false
+      // The magazine (#316): spares fired at each range, and whether this rider loads by itself.
+      this.sparesUsed = [0, 0]
+      this.rival = rival
     }
     this.groomed = this.ruleset.racingLine && isGroomed(course)
     this.scrapes = this.groomed
@@ -689,11 +696,24 @@ export class Race {
       this.setup = rangeSetup(this.course, this.next)
       // Range 0 is prone, range 1 standing (#313), for poses, the HUD, rivals and results.
       this.stage = this.setup.stage
-      this.ammo = this.rounds = 5 + this.setup.spares
+      // The magazine holds five; the grade's spares come after, one at a time (#316). A heat has
+      // them too unless HEAT_SPARES gives it five rounds.
+      this.magazine = 5
+      this.spares = this.heatClock && !HEAT_SPARES ? 0 : this.setup.spares
+      this.ammo = this.rounds = this.magazine + this.spares
+      this.chamber = 'ready'
+      this.left = false
       this.clock = this.clockStart = this.heatClock ? HEAT_CLOCK : this.setup.clock
       // The pulse on arrival follows the last ten seconds of skiing (#311).
       this.bpm = pulseOf(this.exertion)
-      this.rangeLog.push({ range: this.next, boosted: this.boostedIn, bpm: Math.round(this.bpm), hits: 0 })
+      this.rangeLog.push({
+        range: this.next,
+        boosted: this.boostedIn,
+        bpm: Math.round(this.bpm),
+        hits: 0,
+        spares: 0,
+        left: false,
+      })
       this.boostedIn = false
       // The aim, hold and impacts in target units (#308), seeded per rider and range.
       this.shooting = createRange({
@@ -749,8 +769,8 @@ export class Race {
   // range, off the mat (#313).
   get canFire() {
     const ready = this.phase === 'range' && this.cooldown <= 0 && !(this.shooting?.mat > 0)
-    // Not while a sight click is being made (#315).
-    return this.shooting ? ready && this.clickBusy <= 0 : ready
+    // Not while a sight click is being made (#315), nor until a spare is loaded (#316).
+    return this.shooting ? ready && this.clickBusy <= 0 && this.chamber === 'ready' : ready
   }
   // Asks for one sight click (#315), -1 to move the impacts left and 1 right, at a range whose
   // sight the player zeroes, mat time included. Clicks queue, each taking CLICK_TIME seconds, up
@@ -774,6 +794,15 @@ export class Race {
     }
     this.ammo--
     this.fired++
+    // The magazine first, then the spares (#316).
+    if (this.shooting) {
+      if (this.magazine > 0) this.magazine--
+      else {
+        this.spares--
+        this.sparesUsed[this.next]++
+        this.rangeLog.at(-1).spares++
+      }
+    }
     if (i >= 0 && i < this.targets.length && !this.targets[i]) {
       // Under the graded range each shot keeps the wind it was fired in (#314).
       this.impacts[i] = this.shooting ? { dx, dy, wind: this.shooting.wind } : { dx, dy }
@@ -789,6 +818,29 @@ export class Race {
     if (this.shooting && this.shotTimes.length === 5 && this.targets.every(Boolean))
       this.rhythm = inRhythm(this.shotTimes)
     if (!this.ammo || this.targets.every(Boolean)) this.clearRange()
+    // With the magazine empty and targets standing, a spare loaded by hand must be loaded first
+    // (#316); one loaded automatically is ready after the bolt.
+    else if (this.shooting && !this.magazine && this.setup.load === 'hand') {
+      this.chamber = 'empty'
+      if (this.rival) this.load()
+    }
+  }
+  // Loads a spare by hand (#316) when the chamber is empty: it is ready LOAD.time seconds later,
+  // whatever the bolt. Returns whether loading started.
+  load() {
+    if (!this.shooting || this.phase !== 'range' || this.chamber !== 'empty') return false
+    this.chamber = 'loading'
+    this.cooldown = 0
+    startLoad(this.shooting)
+    return true
+  }
+  // Leaves the range at once with any targets standing (#316), taking their penalties and no
+  // loading time. Returns whether the rider left.
+  leave() {
+    if (!this.shooting || this.phase !== 'range') return false
+    this.left = this.rangeLog.at(-1).left = true
+    this.clearRange()
+    return true
   }
   // Fires under the graded range (#308, ADR 0050): the shot lands where src/marksmanship.js says
   // and goes through shoot like any other. to: a point to aim at first, in target units, as a
@@ -891,7 +943,11 @@ export class Race {
           this.clickBusy = CLICK_TIME
         }
         this.shooting.clicks = this.clicks
+        // A spare (#316): Load starts it, and it is ready once loaded; Leave ends the range.
+        if (aim?.load) this.load()
+        if (aim?.leave && this.leave()) return
         stepRange(this.shooting, dt, { ...aim, breath, bpm: this.bpm })
+        if (this.chamber === 'loading' && this.shooting.load <= 0) this.chamber = 'ready'
         this.steady = this.shooting.held
         if (aim?.fire) this.fire()
       } else {

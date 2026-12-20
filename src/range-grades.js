@@ -15,6 +15,9 @@
 
 // The range clock in a heat: a hidden safety cap, the same at every grade (#306, decision 5).
 export const HEAT_CLOCK = 30
+// Whether a heat uses the grade's spares, the relay rule (#306, decision 3, #316). false gives
+// every heat five rounds a range, as rules 2 has; a run alone always has the grade's spares.
+export const HEAT_SPARES = true
 // The two stages: range 0 is prone, range 1 standing (ADR 0050).
 export const STAGES = Object.freeze(['prone', 'standing'])
 
