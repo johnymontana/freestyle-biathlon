@@ -43,6 +43,7 @@ export class Venue {
   }
   // points: venuePoints(course) or the venue kit's own, each { kind, d, lateral }.
   setCourse(course, points = venuePoints(course)) {
+    this.course = course
     this.points = points
       .slice(0, this.distance.length)
       .map((p) => ({ ...p, at: pointOn(course, p.d, p.lateral, point()) }))
@@ -134,8 +135,9 @@ export class Venue {
     const [offset, length] = this.sheet.cheer
     const h = this.hearPoint(this.points[i].at)
     const now = this.ctx.currentTime
+    if (!h.gain) return false
     const slot = this.pool.claim(h.distance, now, now + length)
-    if (slot < 0 || !h.gain) return false
+    if (slot < 0) return false
     const voice = this.cheers[slot]
     try {
       voice.source?.stop(now)

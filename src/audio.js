@@ -326,7 +326,8 @@ export class Sound {
   // Interface sounds (#183): move, select, back and flip, unplaced, on the effects bus. Silent
   // until the first gesture has started the audio clock.
   ui(name) {
-    if (!audible(this.ctx) || !this.slope || this.muted) return
+    // The touch controls are buttons too: no menu blips in a race.
+    if (!audible(this.ctx) || !this.slope || this.muted || fieldModes.has(this.mode)) return
     this.sample(name, uiLevels[name] ?? 0.4)
   }
   // The podium sting when a heat's results settle, and a medal bell for the top three.
@@ -369,6 +370,8 @@ export class Sound {
   }
   // Replay: the same emitters, from the tape's rival states and the events recorded beside it.
   replayField(camera, course, states, self, events, position, playing) {
+    // A tape of another course keeps its own crowd. Replay has the murmur, not the swells.
+    if (this.venue && this.venue.course !== course) this.venue.setCourse(course)
     this.venue?.update(camera, !this.muted && playing)
     if (!this.field || !states) return
     this.field.listen(camera)
