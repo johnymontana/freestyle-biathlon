@@ -72,7 +72,9 @@ export function startHeat(
   } = {},
 ) {
   const drive = policy ? (p) => policy(p, lines) : undefined
-  const riders = difficulty ? difficultyCast(difficulty, cast ?? castList) : cast
+  // A given cast is a field already picked, such as a Circuit event's (src/circuit.js): it races
+  // as it is, under the director. Otherwise the difficulty picks the riders.
+  const riders = cast ?? (difficulty ? difficultyCast(difficulty, castList) : undefined)
   const entries = [
     { id: PLAYER, name: 'You', drive: human },
     ...castEntries(course, n, seed, { cast: riders, drive }),

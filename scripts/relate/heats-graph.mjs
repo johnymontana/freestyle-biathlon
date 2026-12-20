@@ -9,10 +9,13 @@ const playerLevel = (h) => h.riders.find((r) => r.player)?.player ?? null
 // The one place the keys of heats and runs are made. A heat is keyed by its rules and start
 // (format 4), so heats of the same course and seed under other rules or starts never share keys,
 // and a heat with a scripted player by its level too, so it never shares keys with the rival-only heat.
+// A heat's policy, difficulty and event format (#152, #153, #193) go in its key for the same reason.
 const heatKey = (h) =>
   `${h.course}/r${h.rules}/${h.start}/${h.seed}` +
   (playerLevel(h) ? `/${playerLevel(h)}` : '') +
-  (h.policy ? `/${h.policy}` : '')
+  (h.policy ? `/${h.policy}` : '') +
+  (h.difficulty ? `/${h.difficulty}` : '') +
+  (h.format ? `/${h.format}` : '')
 export const runKey = (h, rider) => `${heatKey(h)}/${rider}`
 
 // A heat's $heats row: only the fields heats.loadHeats reads. A heat's events and
