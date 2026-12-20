@@ -136,6 +136,14 @@ test('a shove and its knockdown come before the fall they cause', () => {
   shoveOnce(heat, press)
   const order = heat.events.filter((e) => e.kind !== 'go').map((e) => e.kind)
   assert.deepEqual(order.slice(0, 3), ['shove', 'knockdown', 'fall'])
+  // The player hears them in the same order: the knockdown, then the wipeout.
+  const heard = []
+  const p = pair()
+  p.heat.notify = (msg, sound, kind) => heard.push(kind)
+  p.heat.player = p.b
+  p.b.race.balance = 0.1
+  shoveOnce(p.heat, p.press)
+  assert.deepEqual(heard, ['knockdown', 'fall'])
 })
 
 test('one airborne rider shoved twice is knocked down once, by the first shover', () => {

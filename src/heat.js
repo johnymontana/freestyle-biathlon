@@ -442,12 +442,13 @@ export class Heat {
       this.log(B, 'knockdown', down, ids)
       B.shovedBy = A.id
     }
+    // The player hears the cause before the wipeout it brings, as the log has them.
+    if (this.player === A || this.player === B)
+      this.notify(fell ? down : msg, null, fell ? 'knockdown' : 'shove')
     A.race.shoveLanded()
     // shoved knocks the rider down exactly when knockable said so.
     b.shoved(side)
     B.bumped = { by: A.id, t: this.clock }
-    if (this.player === A || this.player === B)
-      this.notify(fell ? down : msg, null, fell ? 'knockdown' : 'shove')
   }
   // A rider closing from behind on a rider in its line with no room beside (#145): it is held
   // to the leader's speed, and its closing speed along, from before the hold, costs both riders
