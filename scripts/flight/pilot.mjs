@@ -8,6 +8,7 @@ import { createAir } from '../../src/flight-air.js'
 import { gradeFor } from '../../src/flight-grades.js'
 import { flightGround } from '../../src/flight-ground.js'
 import { Flight } from '../../src/flight-motion.js'
+import { rules2 } from '../../src/flight-rules2.js'
 import { siteById } from '../../src/flight-sites.js'
 import { clamp, unpack } from '../../src/terrain.js'
 import { Touchdown } from '../../src/touchdown.js'
@@ -86,7 +87,7 @@ export function fly({
   const flight = new Flight(
     ground,
     pose ?? { x: start.x, z: start.z, y: ground.height(start.x, start.z), heading: start.heading },
-    { rules, handling, air },
+    { model: rules === 2 ? rules2 : null, handling, air },
   )
   // The group for this drop is aboard, as the game sets it from the tour objective.
   flight.objective = site.courses[0]

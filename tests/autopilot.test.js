@@ -4,6 +4,7 @@ import { Autopilot } from '../src/autopilot.js'
 import { createAir, density } from '../src/flight-air.js'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
+import { rules2 as model } from '../src/flight-rules2.js'
 import { dropFor, siteById, sites } from '../src/flight-sites.js'
 import { planRoute } from '../src/flight-route.js'
 import { Touchdown } from '../src/touchdown.js'
@@ -190,7 +191,7 @@ const calm = {
 function rules2(from, handling) {
   const { x, z, heading } = from
   const pose = { x, z, y: ground.height(x, z), heading }
-  const flight = new Flight(ground, pose, { rules: 2, handling, air: calm })
+  const flight = new Flight(ground, pose, { model, handling, air: calm })
   flight.objective = 'rising-wolf'
   return new Touchdown(flight)
 }
@@ -225,7 +226,7 @@ test('under flight rules 2 the autopilot reaches and holds the Rising Wolf hover
   const wolf = dropFor('rising-wolf')
   const { x, z, heading } = siteById('pickup-rising-wolf')
   const air = createAir(ground)
-  const flight = new Flight(ground, { x, z, y: ground.height(x, z), heading }, { rules: 2, air })
+  const flight = new Flight(ground, { x, z, y: ground.height(x, z), heading }, { model, air })
   flight.objective = 'rising-wolf'
   const contact = new Touchdown(flight)
   const autopilot = new Autopilot(flight)

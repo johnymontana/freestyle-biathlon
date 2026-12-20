@@ -1,34 +1,13 @@
-import { density } from './flight-air.js'
-import { legGrade } from './flight-grades.js'
-import {
-  ASSISTED,
-  AVAILABLE,
-  TRANSIENT,
-  TRANSIENT_SECONDS,
-  cushion,
-  groundEffectHeight,
-  loadFor,
-  required,
-} from './flight-power.js'
 import { W, H, clamp, mix } from './terrain.js'
 
 const DEG = Math.PI / 180
-const TILT = 20 * DEG
+export const TILT = 20 * DEG
 export const ORDINARY = 70
-const FAST = 600
+export const FAST = 600
 export const THRUST = 7
 export const BOOST = 45
 const BRAKE = 6
 const MARGIN = 12
-// Rules 2 drag through the air (#342): 0.35 per m/s up to 12 m/s, so a hover drifts with the
-// wind, then 0.15 per m/s more, so steady speed keeps rising with the stick.
-const airDrag = (rel) => (rel <= 12 ? 0.35 * rel : 4.2 + 0.15 * (rel - 12))
-// The climb above what the margin allows falls at the rate lift raises it.
-const LIFT = 8
-// Seconds with lift released, or power to spare, before the transient refills.
-const REST = 8
-const LEAN_FADE = 3
-const STILL = { wx: 0, wy: 0, wz: 0, speed: 0, from: 0, gustiness: 0, turbulence: 0 }
 
 function fastRamp(speed) {
   return Math.max(0, speed ** 2 - ORDINARY ** 2) / (2 * BOOST)
@@ -68,16 +47,24 @@ function outward(position, velocity, extent) {
 // track turn clockwise from north. Positive pitch raises the nose and bank
 // lowers the right side, all in radians (YXZ: pitch, -heading, -bank).
 export class Flight {
-  // Rules 1 ignores the options; rules 2 (ADR 0049) reads them. `air` is createAir's air mass
-  // (calm when left out). The caller sets `objective`, the tour objective's course, every
-  // frame: the air between sites and the group aboard follow its drop.
-  constructor(ground, pose, { rules = 1, handling = 'standard', air = null } = {}) {
+  // Rules 1 ignores the options. Rules 2 (ADR 0049) flies with `model`, the `rules2` export of
+  // flight-rules2.js, which the game loads only for ?flight=2, and reads the rest. `air` is
+  // createAir's air mass (calm when left out). The caller sets `objective`, the tour
+  // objective's course, every frame: the air between sites and the group aboard follow its drop.
+  constructor(
+    ground,
+    pose,
+    { model = null, rules = model?.rules ?? 1, handling = 'standard', air = null } = {},
+  ) {
+    if (rules !== (model?.rules ?? 1))
+      throw new TypeError(`Flight rules ${rules} needs its model, as rules2 from flight-rules2.js`)
     this.ground = ground
     this.rules = rules
+    this.model = model
     this.handling = handling
     this.air = air
     this.objective = null
-    this.clock = this.leanPitch = this.leanBank = 0
+    model?.init(this)
     this.restore(pose)
   }
   restore({
@@ -97,20 +84,15 @@ export class Flight {
     Object.assign(this, { x, y, z, vx, vy, vz, heading, pitch, bank, yawRate, rotor, rotorAngle })
     this.power = rotor * 0.6
     this.cruising = this.canCruise = this.terrainWarning = this.edgeWarning = false
-    // Rules 2 state, reset with the pose so a recovery starts with a fresh transient.
-    this.topping = this.rest = this.required = this.margin = this.airspeed = this.updraft = 0
-    this.spent = false
-    this.wind = null
+    this.model?.reset(this)
   }
   pose() {
     const { x, y, z, vx, vy, vz, heading, pitch, bank, yawRate, rotor, rotorAngle } = this
     return { x, y, z, vx, vy, vz, heading, pitch, bank, yawRate, rotor, rotorAngle }
   }
-  // The hover hold's drawn cabin lean (#342), fading out over the last LEAN_FADE metres so the
-  // model and the instruments agree at skid contact.
+  // Rules 2 draws the hover hold's correction as cabin lean (#342); rules 1 has none.
   get lean() {
-    const k = this.rules === 2 ? clamp(this.height / LEAN_FADE, 0, 1) : 0
-    return { pitch: this.leanPitch * k, bank: this.leanBank * k }
+    return this.model?.lean(this)
   }
   get groundspeed() {
     return this.speed
@@ -127,10 +109,9 @@ export class Flight {
   get altitude() {
     return this.y
   }
+  // Rules 2: the weight aboard, 1 when empty.
   get load() {
-    if (this.loaded?.objective !== this.objective)
-      this.loaded = { objective: this.objective, load: loadFor(legGrade(this.objective).guests) }
-    return this.loaded.load
+    return this.model ? this.model.load(this) : 1
   }
   // Rules 2 counts airspeed, with room for the wind to change between steps.
   get slowing() {
@@ -157,7 +138,7 @@ export class Flight {
     if (this.rotor > 1 - 1e-10) this.rotor = 1
     this.rotorAngle += (spin + this.rotor) * 6 * Math.PI * dt
     const inputTilt = Math.hypot(pitch, bank)
-    if (this.rules === 2) this.#breathe(dt, lift)
+    if (this.model) this.model.breathe(this, dt, lift)
     else this.power = this.rotor * (0.6 + 0.25 * lift + 0.15 * Math.min(1, inputTilt))
     if (spin < 1) return
 
@@ -189,31 +170,24 @@ export class Flight {
     // without snapping sideways motion to the nose or braking to a hover.
     const boost = this.cruising ? (BOOST - THRUST) * Math.max(0, ax * fx + az * fz) : 0
     let vx, vz, nextY
-    if (this.rules === 2) {
-      // Drag acts through the air, less any wind the hover hold cancels. Ordinary speed is an
-      // airspeed, so a headwind costs ground speed.
-      const [dx, dz] = this.#hold(pitch, bank, s, c, response)
-      const { wx, wz } = this.wind
-      const rx = this.vx - dx,
-        rz = this.vz - dz
-      const rel = Math.hypot(rx, rz)
-      const drag = rel && (airDrag(rel) * (1 - Math.min(1, tilt))) / rel
-      vx = this.vx + (THRUST * ax + boost * fx - drag * rx) * dt
-      vz = this.vz + (THRUST * az + boost * fz - drag * rz) * dt
-      const cap = this.cruising ? FAST : Math.max(ORDINARY, this.airspeed - BOOST * dt)
-      const scale = cap / Math.max(cap, Math.hypot(vx - wx, vz - wz))
-      vx = wx + (vx - wx) * scale
-      vz = wz + (vz - wz) * scale
-      // Vertical air carries the aircraft. The power margin caps the climb through it and
-      // sinks the aircraft when negative. Cruise is transit.
-      const wy = this.updraft
-      const climb = this.vy - wy
-      let next = clamp(climb * Math.exp(-0.09 * (1 - Math.abs(lift)) * dt) + lift * LIFT * dt, -30, 40)
-      if (!this.cruising) {
-        const ceiling = clamp(60 * this.margin, -6, 40)
-        next = Math.min(next, Math.max(ceiling, climb - LIFT * dt))
-      }
-      nextY = next + wy
+    if (this.model) {
+      const next = this.model.move(this, dt, {
+        ax,
+        az,
+        boost,
+        fx,
+        fz,
+        tilt,
+        pitch,
+        bank,
+        s,
+        c,
+        response,
+        lift,
+      })
+      vx = next.vx
+      vz = next.vz
+      nextY = next.vy
     } else {
       const drag = Math.min(THRUST, speed * 0.125) * (1 - Math.min(1, tilt))
       vx = this.vx + (THRUST * ax + (boost - drag) * fx) * dt
@@ -234,73 +208,9 @@ export class Flight {
     this.vz = nextZ
   }
 
-  // Rules 2 hover hold (#342): with the cyclic centred below 5 m/s, Assisted cancels up to
-  // 8 m/s of the wind's drift and Standard half of it near a pad. The cabin leans into the
-  // wind by the tilt that would hold what is cancelled. Returns the wind left to drift in.
-  #hold(pitch, bank, s, c, response) {
-    const { wx, wz } = this.wind
-    const wind = Math.hypot(wx, wz)
-    let held = 0
-    if (wind && !pitch && !bank && this.speed < 5) {
-      if (this.handling === 'assisted') held = Math.min(wind, 8) / wind
-      else if (this.handling === 'standard' && this.height < 30) {
-        for (const site of this.ground.sites)
-          if ((site.x - this.x) ** 2 + (site.z - this.z) ** 2 < 60 * 60) held = 0.5
-      }
-    }
-    const pull = airDrag(wind * held)
-    const k = wind && pull / (THRUST + pull) / wind
-    // Thrust upwind, in body axes.
-    const ax = -wx * k,
-      az = -wz * k
-    this.leanPitch = mix(this.leanPitch, -(ax * s - az * c) * TILT, response)
-    this.leanBank = mix(this.leanBank, (ax * c + az * s) * TILT, response)
-    return [wx * (1 - held), wz * (1 - held)]
-  }
-
   // Rules 2: the drag at level attitude, toward the air's motion. Autopilots fly against it.
   drag(vx = this.vx, vz = this.vz) {
-    const { wx, wz } = this.wind ?? STILL
-    const rx = vx - wx,
-      rz = vz - wz
-    const rel = Math.hypot(rx, rz)
-    const k = rel && airDrag(rel) / rel
-    return { x: -k * rx, z: -k * rz }
-  }
-
-  // Rules 2: sample the air once per step and set the power from it (#341). Parasite power
-  // counts no more than ordinary speed, so slowing from cruise costs no climb.
-  #breathe(dt, lift) {
-    const { x, y, z, ground } = this
-    this.clock += dt
-    const air = this.air?.sample(x, y, z, this.clock, this.objective, this.cruising)
-    this.wind = air ?? { ...STILL, density: density(y) }
-    this.airspeed = Math.hypot(this.vx - this.wind.wx, this.vz - this.wind.wz)
-    const height = this.height
-    // Vertical air cannot flow into the ground.
-    this.updraft = this.wind.wy * clamp(height / 10, 0, 1)
-    let soft = 1
-    if (height < groundEffectHeight) {
-      const speed = this.speed
-      const ux = speed > 1 ? this.vx / speed : Math.sin(this.heading),
-        uz = speed > 1 ? this.vz / speed : -Math.cos(this.heading)
-      soft = cushion(ground, x, z, ux, uz)
-    }
-    const airspeed = Math.min(this.airspeed, ORDINARY)
-    this.required = required({ airspeed, height, density: this.wind.density, load: this.load, cushion: soft })
-    // The transient is a 5 s budget drawn while pulling with under 10% to spare. It refills
-    // only after REST seconds without pulling on a thin margin, so pulsing cannot sustain it.
-    const level = AVAILABLE + (this.handling === 'assisted' ? ASSISTED : 0)
-    const pulling = lift > 0 && this.required > level - TRANSIENT
-    const drawing = pulling && !this.spent
-    if (drawing) this.spent = (this.topping += dt) >= TRANSIENT_SECONDS
-    this.rest = pulling ? 0 : this.rest + dt
-    if (this.rest >= REST) {
-      this.topping = 0
-      this.spent = false
-    }
-    this.margin = level + (drawing ? TRANSIENT : 0) - this.required
-    this.power = this.rotor * clamp(this.required + 0.27 * lift, 0.2, 1.1)
+    return this.model.drag(this, vx, vz)
   }
 
   #checkPath(speed, fx, fz, steering, toggle) {

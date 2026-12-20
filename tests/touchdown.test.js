@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
+import { rules2 } from '../src/flight-rules2.js'
 import { dropFor, pickupFor, siteById } from '../src/flight-sites.js'
 import { Touchdown, landingGrade, landingLimits } from '../src/touchdown.js'
 import { grid } from './grid.js'
@@ -381,7 +382,7 @@ test('a remote rotor strike recovers above the impact with clearance over the ri
 })
 
 test('under flight rules 2 an impact recovery starts with a fresh transient and no stale air', () => {
-  const flight = new Flight(ground, { x: 73540, y: 2087, z: 13740, heading: 0, rotor: 1 }, { rules: 2 })
+  const flight = new Flight(ground, { x: 73540, y: 2087, z: 13740, heading: 0, rotor: 1 }, { model: rules2 })
   flight.objective = 'rising-wolf'
   const contact = new Touchdown(flight)
   let event

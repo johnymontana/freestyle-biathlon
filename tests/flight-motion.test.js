@@ -4,6 +4,7 @@ import { parkView } from './park.js'
 import { cyclic } from '../src/autopilot.js'
 import { density } from '../src/flight-air.js'
 import { Flight } from '../src/flight-motion.js'
+import { rules2 as model } from '../src/flight-rules2.js'
 import { W, H } from '../src/terrain.js'
 
 const neutral = { pitch: 0, bank: 0, yaw: 0, lift: 0 }
@@ -221,7 +222,7 @@ test('the entire park remains reachable before the outer grid progressively limi
 // Flight rules 2 (#341): the power margin limits the climb.
 const plateau = (height) => ({ ...flat, height: () => height, clearance: (x, y) => y - height })
 function rules2(height, pose, objective = 'rising-wolf', handling = 'standard') {
-  const flight = new Flight(plateau(height), { ...level, y: height, ...pose }, { rules: 2, handling })
+  const flight = new Flight(plateau(height), { ...level, y: height, ...pose }, { model, handling })
   flight.objective = objective
   return flight
 }
@@ -278,7 +279,7 @@ const breeze = (wx, gust = 0) => ({
   },
 })
 const windy = (handling, air = breeze(6), pose = {}) =>
-  new Flight(flat, { ...level, ...pose }, { rules: 2, handling, air })
+  new Flight(flat, { ...level, ...pose }, { model, handling, air })
 
 test('under flight rules 2 the aircraft drifts downwind unless the hover hold cancels it', () => {
   const expert = windy('expert')
@@ -304,7 +305,7 @@ test('under flight rules 2 the aircraft drifts downwind unless the hover hold ca
   const pad = new Flight(
     { ...flat, sites: [{ x: level.x, z: level.z }] },
     { ...level, y: 1020 },
-    { rules: 2, handling: 'standard', air: breeze(6) },
+    { model, handling: 'standard', air: breeze(6) },
   )
   advance(pad, 12, neutral)
   assert.ok(pad.groundspeed > 2.5 && pad.groundspeed < 3.1, `${pad.groundspeed}`)
@@ -373,11 +374,7 @@ test('under flight rules 2 steady still-air speed rises with the stick and full 
   const steady = []
   for (let stick = 0.2; stick < 1.05; stick += 0.1) {
     const start = stick < 1 ? balance(stick) : 70
-    const flight = new Flight(
-      flat,
-      { ...level, vz: -start, pitch: (-stick * 20 * Math.PI) / 180 },
-      { rules: 2 },
-    )
+    const flight = new Flight(flat, { ...level, vz: -start, pitch: (-stick * 20 * Math.PI) / 180 }, { model })
     advance(flight, 10, { ...neutral, pitch: stick })
     const settled = flight.speed
     advance(flight, 5, { ...neutral, pitch: stick })
@@ -391,7 +388,7 @@ test('under flight rules 2 steady still-air speed rises with the stick and full 
     assert.ok(steady[i] - steady[i - 1] < 24, `${steady[i]} after ${steady[i - 1]}`)
   }
   near(steady.at(-1), 70, 0.01)
-  const full = new Flight(flat, level, { rules: 2 })
+  const full = new Flight(flat, level, { model })
   let seconds = 0
   while (full.speed < 69) (full.update(1 / 60, forward), (seconds += 1 / 60))
   assert.ok(seconds > 8 && seconds < 13, `${seconds} s`)
@@ -401,7 +398,7 @@ test('under flight rules 2 the Assisted hold lasts to skid contact and the drawn
   const pad = new Flight(
     { ...flat, sites: [{ x: level.x, z: level.z }] },
     { ...level, y: 1012 },
-    { rules: 2, handling: 'assisted', air: breeze(8) },
+    { model, handling: 'assisted', air: breeze(8) },
   )
   let lean = 0
   while (pad.height > 0) {

@@ -83,7 +83,6 @@ import { flightAssets } from './scene-assets.js'
 import { flightLandscape } from './flight-landscape.js'
 import { Flight } from './flight-motion.js'
 import { flightRulesFor } from './flight-rules.js'
-import { createAir } from './flight-air.js'
 import { Touchdown } from './touchdown.js'
 import { Autopilot } from './autopilot.js'
 import { dropFor } from './flight-sites.js'
@@ -932,7 +931,8 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
   const ground = flightGround(grid)
   const scene = new Scene()
   air = { scene, camera: world.camera.clone(), names: true, elapsed: 0 }
-  const assets = await flightAssets()
+  // Flight rules 2 (ADR 0049) loads its model and air with the scene, so rules 1 never fetches it.
+  const [assets, two] = await Promise.all([flightAssets(), rules === 2 ? import('./flight-rules2.js') : null])
   air.park = flightLandscape(scene, ground, assets)
   air.views = helicopterViews(scene, assets.helicopter, { height: air.park.height, land: ground.land })
   air.hud = flightGuidance($('flight'), atlas, air.park)
@@ -940,11 +940,11 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
   const site = fresh ? tour.start() : tour.resume()
   const { x, z } = site
   // Rules 2 flies in the air mass, which reads the Handling setting live from the Flight.
-  const sky = createAir(ground, { handling: () => air.flight.handling })
+  const sky = two?.createAir(ground, { handling: () => air.flight.handling }) ?? null
   air.flight = new Flight(
     ground,
     { x, z, y: ground.height(x, z), heading: flightGuide(site, tour.objective).bearing },
-    { rules, handling, air: sky },
+    { model: two?.rules2 ?? null, handling, air: sky },
   )
   air.contact = new Touchdown(air.flight)
   air.autopilot = new Autopilot(air.flight)

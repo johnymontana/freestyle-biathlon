@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { HANDLING, flightRulesFor, handlingScale } from '../src/flight-rules.js'
 import { Flight } from '../src/flight-motion.js'
+import { rules2 } from '../src/flight-rules2.js'
 import { gameDefaults, readControls, writeControls } from '../src/controls.js'
 import { store } from './storage.js'
 
@@ -32,8 +33,11 @@ test('the Flight constructor takes the rules as an optional third argument', () 
   const ground = { height: () => 1000, clearance: (x, y) => y - 1000, sites: [] }
   const pose = { x: 50000, y: 1000, z: 50000 }
   assert.equal(new Flight(ground, pose).rules, 1)
-  const two = new Flight(ground, pose, { rules: 2, handling: 'expert' })
+  const two = new Flight(ground, pose, { model: rules2, handling: 'expert' })
   assert.deepEqual([two.rules, two.handling], [2, 'expert'])
+  // Rules 2 flies only with its model, which the game loads on demand.
+  assert.throws(() => new Flight(ground, pose, { rules: 2 }), /needs its model/)
+  assert.equal(new Flight(ground, pose, { rules: 2, model: rules2 }).rules, 2)
   assert.deepEqual(
     new Flight(ground, pose, { rules: 1, handling: 'expert' }).pose(),
     new Flight(ground, pose).pose(),

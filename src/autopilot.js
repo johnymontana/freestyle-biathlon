@@ -1,7 +1,5 @@
-import { density } from './flight-air.js'
 import { siteAt } from './flight-sites.js'
 import { BOOST, ORDINARY, THRUST } from './flight-motion.js'
-import { ASSISTED, AVAILABLE, required } from './flight-power.js'
 import { planRoute } from './flight-route.js'
 import { clamp } from './terrain.js'
 
@@ -18,14 +16,8 @@ const LATERAL = 6, // m/s² of the 7 m/s² thrust spent turning
   CLIMB = 30, // m/s to climb ahead of rising route
   TAKEOFF = 25, // metres of clearance before tilting away from the pad
   HOLD = 1, // seconds of stable hover before arrival
-  // Flight rules 2 (#341): airspeed kept while climbing on a thin margin, and the slow-flight
-  // hand-back where the hover has under 3% power to spare.
-  THIN = 0.05,
-  KEEP = 12,
-  BEST = 40, // m/s through the air that needs the least power, so climbs the fastest
-  SLIM = 0.03,
-  HAND_OUT = 250,
-  DECIDE = 650 // metres from the pad where it decides how to hand back
+  THIN = 0.05 // flight rules 2: power margin too thin to climb on (#341)
+export { SLOW, THIN }
 
 const neutral = () => ({ pitch: 0, bank: 0, yaw: 0, lift: 0, commands: [] })
 const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
@@ -42,7 +34,7 @@ function stopping(d) {
 // so the autopilot steers by track and holds its hover point in wind (#342).
 export function cyclic(flight, ax, az) {
   let thrust = THRUST
-  if (flight.rules === 2 && !flight.cruising) {
+  if (flight.model && !flight.cruising) {
     const drag = flight.drag()
     ax -= drag.x
     az -= drag.z
@@ -118,17 +110,7 @@ export class Autopilot {
 
   // The hover's power to spare out of ground effect at the hand-back point, in its wind now.
   hoverMargin() {
-    const { flight } = this
-    const { hover } = this.route
-    const height = this.hoverY - flight.ground.height(hover.x, hover.z)
-    const air = flight.air?.sample(hover.x, this.hoverY, hover.z, flight.clock, flight.objective)
-    const need = required({
-      airspeed: air?.speed ?? 0,
-      height,
-      density: air?.density ?? density(this.hoverY),
-      load: flight.load,
-    })
-    return AVAILABLE + (flight.handling === 'assisted' ? ASSISTED : 0) - need
+    return this.flight.model.hoverMargin(this)
   }
 
   engage(site) {
@@ -181,7 +163,7 @@ export class Autopilot {
     // Spool up and climb straight off the pad, so the gear clears the ring.
     if (this.state === 'takeoff') {
       const gap = flight.ground.clearance(flight.x, flight.y, flight.z)
-      const thin = flight.rules === 2 && flight.margin < THIN && gap > TAKEOFF / 2
+      const thin = flight.model && flight.margin < THIN && gap > TAKEOFF / 2
       if (gap < TAKEOFF && !thin) {
         controls.lift = 1
         return controls
@@ -190,14 +172,10 @@ export class Autopilot {
     }
 
     const leg = this.#track()
-    if (flight.rules === 2) {
-      const out = Math.hypot(this.site.x - flight.x, this.site.z - flight.z)
-      if (this.slow === null && out <= DECIDE) this.slow = this.hoverMargin() < SLIM
-      if (this.slow && out <= HAND_OUT) {
-        this.disengage()
-        this.notice = 'keep-moving'
-        return neutral()
-      }
+    if (flight.model?.handBack(this)) {
+      this.disengage()
+      this.notice = 'keep-moving'
+      return neutral()
     }
     const aim = this.#steer(leg, controls)
     controls.lift = this.#lift(leg, aim)
@@ -238,17 +216,8 @@ export class Autopilot {
     const bend = Math.min(Math.PI / 2, Math.abs(turn(flight.track, Math.atan2(dx, -dz))))
     const arc = Math.sqrt((LATERAL * d) / (2 * Math.max(Math.sin(bend), 1e-6)))
     let target = Math.min(stop, Math.max(arc, TURN))
-    // Rules 2: slow to the best-climb airspeed when the margin cannot give the climb wanted.
-    // Keep 12 m/s through the air while climbing on a thin margin or flying the slow-flight
-    // approach, but never inside the braking distance to the hover.
-    const room = toHover > KEEP ** 2 / (2 * SLOW) + 2 * KEEP
-    if (flight.rules === 2 && !flight.cruising) {
-      const wind = flight.wind ?? { wx: 0, wz: 0 }
-      const along = (wind.wx * dx + wind.wz * dz) / d
-      if (this.want > 60 * flight.margin) target = Math.min(target, BEST + along)
-      if (room && (this.moving || (this.want > 1 && flight.margin < THIN)))
-        target = Math.max(target, KEEP + along)
-    }
+    // Rules 2 trades speed for climb on a thin power margin.
+    if (flight.model && !flight.cruising) target = flight.model.steer(this, target, dx, dz, d, toHover)
     const vx = (dx / d) * target - flight.vx,
       vz = (dz / d) * target - flight.vz
 
@@ -294,7 +263,7 @@ export class Autopilot {
     if (flight.cruising || stop > ORDINARY + 30) climb = Math.max(climb, -4)
     // Rules 2: never ask for more climb than the power margin gives.
     this.want = climb
-    if (flight.rules === 2 && !flight.cruising) climb = Math.min(climb, Math.max(0, 60 * flight.margin))
+    if (flight.model && !flight.cruising) climb = Math.min(climb, Math.max(0, 60 * flight.margin))
     return clamp((climb - flight.vy) / 4, -1, 1)
   }
 
