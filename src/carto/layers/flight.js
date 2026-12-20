@@ -23,6 +23,7 @@ import { mark } from '../keys.js'
 import { flight as tokens, game, labels, legacy, rgb, sheet } from '../style.js'
 import { padSize, symbol } from '../symbols.js'
 import { font } from '../text.js'
+import { toWorld } from '../vectors.js'
 
 const TAU = 2 * Math.PI
 const grouped = (m) => Math.round(m).toLocaleString('en-US')
@@ -62,18 +63,8 @@ function raster(state, name, key, n, m, classes, colours) {
 
 // Draws an image over the world box x0, z0, width wm, height hm.
 export function drawWorld(c, view, image, x0, z0, wm, hm) {
-  const { k, rotation: r, x, z, w, h } = view
-  const cos = Math.cos(r),
-    sin = Math.sin(r)
   c.save()
-  c.transform(
-    k * cos,
-    -k * sin,
-    k * sin,
-    k * cos,
-    w / 2 - k * (cos * x + sin * z),
-    h / 2 - k * (cos * z - sin * x),
-  )
+  toWorld(c, view)
   c.imageSmoothingEnabled = true
   c.drawImage(image, x0, z0, wm, hm)
   c.restore()

@@ -3,6 +3,7 @@
 // display tints, the chart's stepped height tints and its maximum elevation
 // figures. No DOM and no three here, so node tests read the same numbers.
 import { west, north } from '../terrain.js'
+import { viewBox } from './vectors.js'
 
 const POOL = 4
 const pyramids = new WeakMap()
@@ -32,23 +33,10 @@ export function heightPyramid(grid) {
   return levels
 }
 
-// The world box a view covers, rotation included: [left, top, right, bottom].
-export function viewBounds(view) {
-  const corners = [
-    [0, 0],
-    [view.w, 0],
-    [0, view.h],
-    [view.w, view.h],
-  ].map(([u, v]) => view.inverse(u, v))
-  const xs = corners.map((p) => p[0]),
-    zs = corners.map((p) => p[1])
-  return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]
-}
-
 // The coarsest level that still gives a view about `cells` cells across, and
 // the block of it, snapped to `snap` cells so a moving view rebuilds seldom.
 export function heightBlock(levels, view, cells = 160, snap = 8) {
-  const [l, t, r, b] = viewBounds(view)
+  const [l, t, r, b] = viewBox(view)
   const span = Math.max(r - l, b - t)
   const level = levels.find((lv) => span / lv.cell <= cells) ?? levels.at(-1)
   const { cell, w, h } = level

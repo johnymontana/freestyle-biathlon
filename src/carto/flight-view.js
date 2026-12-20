@@ -1,5 +1,5 @@
 // Views and route geometry for the flight maps (#291, #292, #293). No DOM.
-import { makeView } from './view.js'
+import { viewAhead } from './view.js'
 
 const smoothstep = (x, a, b) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
@@ -25,10 +25,10 @@ export const headingUp = (orientation, parked) =>
 export function flightView(flight, { w, h, pixelWidth, pixelHeight, span, up = false, ahead = 0 }) {
   const k = Math.min(w, h) / span
   const rotation = up ? flight.heading : 0
-  const shift = (ahead * h) / k
-  return makeView({
-    x: flight.x + shift * Math.sin(rotation),
-    z: flight.z - shift * Math.cos(rotation),
+  return viewAhead({
+    x: flight.x,
+    z: flight.z,
+    up: (ahead * h) / k,
     k,
     w,
     h,
