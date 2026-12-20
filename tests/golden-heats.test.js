@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { differences, goldenHeats, goldenRules, regenerate, savedHeats } from '../scripts/relate/golden.mjs'
+import { differences, goldenHeats, goldenSets, regenerate, savedHeats } from '../scripts/relate/golden.mjs'
 import { entriesFromPersonas, LIMIT, runHeat } from '../scripts/relate/heat-runner.mjs'
 import { lines, makeCourse } from '../src/geo.js'
 import { grid } from './grid.js'
@@ -9,15 +9,18 @@ import { grid } from './grid.js'
 const expected = (rules) =>
   [...lines.map((l) => l.id), ...(rules === '1' ? [] : ['logan-pass-pursuit'])].sort()
 
-for (const rules of goldenRules)
-  test(`golden heats under rules ${rules} match the saved summary for every course`, () => {
-    const saved = savedHeats(rules)
+// Rules 1 and 2 on the baseline field, and policy v2 under rules 2 (#152).
+for (const { rules, policy } of goldenSets) {
+  const name = `rules ${rules}` + (policy === 'baseline' ? '' : `, policy ${policy}`)
+  test(`golden heats under ${name} match the saved summary for every course`, () => {
+    const saved = savedHeats(rules, policy)
     assert.deepEqual(Object.keys(saved).sort(), expected(rules), `courses changed; ${regenerate}`)
-    for (const [id, diff] of differences(saved, goldenHeats(rules)))
+    for (const [id, diff] of differences(saved, goldenHeats(rules, policy)))
       assert.fail(
-        `golden heat ${id} under rules ${rules} differs at ${diff}. If intended, regenerate with: ${regenerate}`,
+        `golden heat ${id} under ${name} differs at ${diff}. If intended, regenerate with: ${regenerate}`,
       )
   })
+}
 
 test('rules 1 golden heats have no falls', () => {
   for (const [id, heat] of Object.entries(savedHeats('1'))) assert.equal(heat.events.fall, undefined, id)

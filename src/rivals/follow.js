@@ -67,10 +67,12 @@ function gateAhead(race, ahead) {
 // - margin: metres inside a gate's edge to aim for, default GATE_INSIDE.
 // - side: metres, a fixed offset from the line, so riders on one line spread across the
 //   piste. Gates override it.
+// - toward: (race) => metres or null, an offset from the piste centre to ride at instead of the
+//   line, as a tactic asks (#152). bias still applies; forks and gates still override it.
 // A follower keeps its last steer for slew limiting: build one per rider per race.
 export function follower(
   target,
-  { gain = 1, damping = 0.35, gates = false, forks, bias, side = 0, margin = GATE_INSIDE } = {},
+  { gain = 1, damping = 0.35, gates = false, forks, bias, side = 0, margin = GATE_INSIDE, toward } = {},
 ) {
   let last = 0
   const noticed = gates === true ? () => true : gates || null
@@ -91,8 +93,11 @@ export function follower(
     if (race.next < 2 && race.stop - d < rangeRunIn) return pursue(race, race.rangeLane, ahead)
     const shift = bias ? bias() : 0
     const lined = shift + side
+    const over = toward?.(race) ?? null
     let want
-    if (line) {
+    if (line && over !== null)
+      want = clamp(over - line.offset(clamp(at, line.enter, line.exit)) + shift, -FORK_AIM, FORK_AIM)
+    else if (line) {
       // Work in absolute offsets, then subtract the fork's own offset at the aim point. In a
       // fork the line does not use, ride its centre.
       const rel =
@@ -101,7 +106,8 @@ export function follower(
           : 0
       want = clamp(rel + lined, -FORK_AIM, FORK_AIM)
     } else {
-      want = clamp((at >= race.stop ? 0 : targetAt(target, d, ahead)) + lined, -PISTE_AIM, PISTE_AIM)
+      const base = over !== null ? over + shift : (at >= race.stop ? 0 : targetAt(target, d, ahead)) + lined
+      want = clamp(base, -PISTE_AIM, PISTE_AIM)
       const g = race.course.glades[race.next]
       const before = g ? g.enter - d : -1
       if (before > 0 && before < FORK_APPROACH) {

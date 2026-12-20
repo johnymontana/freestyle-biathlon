@@ -1,6 +1,8 @@
 import { stompWindow, moves } from '../freestyle.js'
 import { clamp } from '../terrain.js'
+import { shoveKeys } from '../race.js'
 import { follower, lookahead, takesFork } from './follow.js'
+import { viewOf, choose, tactics } from './tactics.js'
 
 const [spin, flip, cork] = [moves.spin.key, moves.flip.key, moves.cork.key]
 
@@ -96,15 +98,17 @@ export const thinkerAt = (heat) => heat.ticks % heat.riders.length
 // traits from src/rivals/personas.js; lines is the course's baked file from loadLines.
 // The drive it returns keeps one rider's state and resets when it meets a new heat.
 // It reads only the rider's own Race, the baked data and the heat clock, and draws only
-// from rider.random.
-export function rival(persona, lines) {
+// from rider.random. With tactical set (policy v2, #152) it also reads where the other riders
+// are, and a tactic from ./tactics.js changes its line and inputs at each decision; without it
+// the policy draws and decides exactly as before.
+export function rival(persona, lines, { tactical = false } = {}) {
   const p = persona
   const interval = 1 / (2 + 3 * p.skill) // seconds between decisions
   const reaction = 0.15 + (1 - p.skill) * 0.35
   const sigma = (1 - p.skill) * 1.2
   const jumps = lines.jumps ?? []
   let heat = null
-  let index, leg, steer, takeFork, lastThink, noise, lane, tuck, brake, boost, seen, plan
+  let index, leg, steer, takeFork, lastThink, noise, lane, tuck, brake, boost, seen, plan, tactic
 
   function reset(h, rider) {
     heat = h
@@ -117,6 +121,15 @@ export function rival(persona, lines) {
     tuck = brake = boost = false
     seen = new Map() // item -> race time at which the rider has noticed it
     plan = null // the trick sequence and landing press for the current air
+    tactic = null // the inputs of the current tactic (policy v2)
+  }
+
+  // The offset across the piste a tactic aims at, or null to follow the line. On a fork the
+  // rider keeps to its line: off a shortcut's narrow line it would lose its balance.
+  function aimOf(race) {
+    const aim = tactic?.aim
+    if (!aim || race.line) return null
+    return 'at' in aim ? aim.at : heat.riders[aim.follow].race.lateral + aim.offset
   }
 
   const noticed = (race, item) => (seen.get(item) ?? Infinity) <= race.elapsed
@@ -143,6 +156,7 @@ export function rival(persona, lines) {
       side: lane,
       // A skilled rider passes well inside a gate; a novice cuts close to the pole.
       margin: 0.2 + 0.9 * p.skill,
+      toward: tactical ? aimOf : undefined,
     })
     leg = race.next
   }
@@ -174,6 +188,20 @@ export function rival(persona, lines) {
         brake = race.speed > 26 + 8 * p.risk
       }
     }
+    if (tactical) decide(rider, race)
+  }
+
+  // Policy v2 (#152): a tactic for what the rider sees, which may replace the line and the
+  // tuck, boost and brake just chosen. The mistake roll is the one extra draw it makes.
+  function decide(rider, race) {
+    const view = viewOf(rider, heat)
+    const name = choose(view, p, rider.random())
+    tactic = tactics[name](view)
+    rider.tactic = name
+    if ('tuck' in tactic) tuck = tactic.tuck
+    if ('boost' in tactic) boost = tactic.boost
+    if ('brake' in tactic) brake = tactic.brake
+    if (tactic.send) takeFork = true
   }
 
   // The tricks to throw on this flight and when to press for the landing.
@@ -193,7 +221,10 @@ export function rival(persona, lines) {
         .toSorted((x, y) => y.score - x.score || y.margin - x.margin)
       const pick = best[Math.min(best.length - 1, Math.floor(rnd() * (1 - p.flair) * best.length))]
       const count = clamp(Math.floor(p.flair * 3.2 + rnd() * 0.8), 0, 3)
-      if (pick) moves = pick.moves.slice(0, count)
+      // Sending it, the rider throws the best sequence that fits, whole.
+      const sent = tactic?.send ? best[0] : null
+      if (sent) moves = sent.moves
+      else if (pick) moves = pick.moves.slice(0, count)
     }
     const hit = rnd() < 0.2 + 0.8 * p.skill
     const press = hit ? stompWindow * (0.2 + 0.7 * rnd()) : stompWindow + 0.05 + 0.3 * rnd()
@@ -222,6 +253,8 @@ export function rival(persona, lines) {
     else if (tuck) k.add('ArrowUp')
     if (boost && !brake && !race.air && race.boost > 0) k.add('ShiftLeft')
     if (race.approach && noticed(race, race.approach)) k.add('Space')
+    if (tactic?.reset && race.down) k.add('Space')
+    if (tactic?.shove && race.canShove) k.add(tactic.shove > 0 ? shoveKeys.right : shoveKeys.left)
     const a = race.air
     if (!a) {
       plan = null
@@ -234,3 +267,17 @@ export function rival(persona, lines) {
     if (a.rot.length && !a.attempt && a.duration - a.t <= plan.press) race.jump()
   }
 }
+
+// How much a rider's form (0 to 1, 0.5 usual) moves its skill on the day, either way (#152).
+export const FORM = 0.1
+
+// The persona a v2 rider races as: its skill moved by its form, and a mistake trait, 0.5 when
+// the persona has none.
+export function formed(persona) {
+  const skill = clamp(persona.skill + (2 * (persona.form ?? 0.5) - 1) * FORM, 0, 1)
+  return { mistake: 0.5, ...persona, skill }
+}
+
+// Rider policy v2 (#152): the rival policy with tactics, racing as formed(persona). The mistake
+// trait sets how often the rider picks a weaker tactic.
+export const v2 = (persona, lines) => rival(formed(persona), lines, { tactical: true })

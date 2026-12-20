@@ -3,7 +3,8 @@ import { randomFrom } from '../botany.js'
 // The built-in cast of AI riders. Each `id` is permanent: never reuse, rename or derive it
 // from list order, as with a course id. Names, crews and looks are placeholders until the
 // cast bible (#163) lands; replace them then and keep every id.
-// Traits run from 0 to 1. `mistake` and `form` are reserved for policy v2 (#152).
+// Traits run from 0 to 1. Policy v2 (#152) reads two more: `mistake`, how often the rider picks a
+// weaker tactic, and `form`, which moves its skill on the day (0.5 is usual form).
 export const TRAITS = ['skill', 'risk', 'aggression', 'accuracy', 'flair', 'mistake', 'form']
 
 const rider = (id, name, colour, [skill, risk, aggression, accuracy, flair], role) => ({

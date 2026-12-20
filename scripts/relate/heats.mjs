@@ -1,7 +1,7 @@
 // Runs whole heats headlessly and writes them as JSON for later tools:
 //   pnpm relate:heats -- --courses all --riders 8 --seeds 20 [--player novice|average|expert] [--rules 1|2] --out .cache-assets/relate/heats.json
-// --policy rival races riders from the cast (src/rivals/personas.js) on the tuned rival policy
-// and the baked lines, in place of the seeded baseline field.
+// --policy rival or v2 races riders from the cast (src/rivals/personas.js) on the tuned rival
+// policy or policy v2 (#152) and the baked lines, in place of the seeded baseline field.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'

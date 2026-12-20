@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { unpack } from '../../src/terrain.js'
 import { Heat, parTimes, pursuitDelays } from '../../src/heat.js'
-import { baseline, rival } from '../../src/rivals/policy.js'
+import { baseline, rival, v2 } from '../../src/rivals/policy.js'
 import { castEntries, heatRules } from '../../src/rivals/field.js'
 import { TRAITS } from '../../src/rivals/personas.js'
 import { LINES_FORMAT } from '../../src/relate/lines.js'
@@ -103,8 +103,10 @@ export function linesFor(course) {
 export const parFor = (course) => linesFor(course)?.par ?? null
 
 // The fields a heats file can race: seeded baseline riders, or riders from the cast on the
-// tuned rival policy and the baked lines, as a Quick Run heat races them (#52, #53).
-export const POLICIES = ['baseline', 'rival']
+// tuned rival policy or policy v2 (#152) and the baked lines, as a Quick Run heat races them
+// (#52, #53).
+const CAST_POLICIES = { rival, v2 }
+export const POLICIES = ['baseline', ...Object.keys(CAST_POLICIES)]
 
 // A heat's start from a type name. A pursuit takes its delays from the baked par times
 // (pursuit: 'par') or from the previous mass-start heat of the same field (pursuit: 'heat').
@@ -143,15 +145,15 @@ export function simulate(
   { seed, riders, level = null, rules = '1', start = 'mass', pursuit = 'heat', policy = 'baseline' },
 ) {
   if (!POLICIES.includes(policy)) throw new Error(`unknown policy ${policy}; expected one of ${POLICIES}`)
-  const baked = policy === 'rival' && linesFor(course)
-  if (policy === 'rival' && !baked) throw new Error(`${course.id} has no baked lines for the rival policy`)
-  // The rival field races as a Quick Run heat does, with its lanes and miss holds.
-  const options = policy === 'rival' ? heatRules : {}
+  const cast = CAST_POLICIES[policy]
+  const baked = cast && linesFor(course)
+  if (cast && !baked) throw new Error(`${course.id} has no baked lines for the ${policy} policy`)
+  // A cast field races as a Quick Run heat does, with its lanes and miss holds.
+  const options = cast ? heatRules : {}
   const make = () => {
-    const entries =
-      policy === 'rival'
-        ? castEntries(course, riders, seed, { drive: (p) => rival(p, baked) })
-        : fieldFor(course.run, seed, riders)
+    const entries = cast
+      ? castEntries(course, riders, seed, { drive: (p) => cast(p, baked) })
+      : fieldFor(course.run, seed, riders)
     if (level)
       Object.assign(entries[0], {
         id: 'you',
