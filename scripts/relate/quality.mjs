@@ -2,7 +2,9 @@
 // Simulates seeded heats, loads them into relate and prints each measure against its band:
 //   pnpm relate:quality -- [--courses logan-pass,...] [--riders 4] [--seeds 30]
 //     [--player novice,average,expert] [--rules 1|2]
-//     [--start mass|pursuit|interval] [--pursuit heat|par] [--heats file] [--bands file] [--json]
+//     [--start mass|pursuit|interval] [--pursuit heat|par] [--policy baseline|rival|v2]
+//     [--difficulty easy|normal|hard] (policy v2 only)
+//     [--heats file] [--bands file] [--json]
 //   pnpm relate:quality -- --gate
 // Each band prints pass or fail. A fail stops the command (exit 1) only under --gate, which runs the
 // gate settings from the band file, and only for a band whose milestone is marked closed (#197).
@@ -26,6 +28,8 @@ const { values } = parseArgs({
     rules: { type: 'string', default: '1' },
     start: { type: 'string', default: 'mass' },
     pursuit: { type: 'string', default: 'heat' },
+    policy: { type: 'string', default: 'baseline' },
+    difficulty: { type: 'string' },
     heats: { type: 'string' },
     bands: { type: 'string', default: fileURLToPath(new URL('./quality-bands.json', import.meta.url)) },
     json: { type: 'boolean', default: false },
@@ -46,6 +50,8 @@ if (values.gate) {
     player: g.player.join(','),
     start: g.start ?? 'mass',
     pursuit: g.pursuit ?? 'heat',
+    policy: g.policy ?? 'baseline',
+    difficulty: g.difficulty,
   })
 }
 
@@ -69,6 +75,8 @@ function* simulatedCourses() {
             rules: values.rules,
             start: values.start,
             pursuit: values.pursuit,
+            policy: values.policy,
+            difficulty: values.difficulty ?? null,
           }).record,
         )
     yield { format: HEATS_FORMAT, heats }
