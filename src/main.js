@@ -15,12 +15,12 @@ import {
   latches,
   menuKey,
   keyName,
-  assist,
+  padFires,
   sightKeys,
   spareKeys,
   LEAVE_HOLD,
 } from './controls.js'
-import { TARGETS, inWindow, sight } from './marksmanship.js'
+import { assistAim, assistFor, inWindow, sight } from './marksmanship.js'
 import { createTouch } from './touch.js'
 import { preferences, setup, mobile } from './settings.js'
 import './performance.css'
@@ -336,6 +336,9 @@ const touch = createTouch(keys, options, aim, {
   jump: () => race.jump(),
   trick: (type) => race.trick(type),
   fire,
+  // The graded range (#320): a finger drags the aim from where it is, so it never covers a target.
+  graded: () => !!race?.shooting && race.phase === 'range' && !replay,
+  sightAt: () => world?.rangePoint(race.shooting.aim) ?? null,
 })
 const profile = new Profile({ onWarning: toast })
 // Circuit mode (#192). circuitHeat is the line-up being raced while the run is a circuit heat,
@@ -1258,13 +1261,15 @@ async function startSki(course, signal) {
           lines: lines.value,
           heat: heatSetup,
           // Zero the sight for me (#315), for the player's own sight.
-          range: { autoZero: options.autoZero },
+          range: { autoZero: options.autoZero, steadier: options.rangeHelp === 'steadier' },
         }),
       )
     : soloRun(
         new Race(course, notify, Math.random, {
           rules: soloRules(rules),
           autoZero: options.autoZero,
+          // Range help Steadier (#320).
+          steadier: options.rangeHelp === 'steadier',
           // A Show Off or an Individual raced alone holds no miss (#317).
           ...(formatOf(format).misses !== true && { penalties: false }),
         }),
@@ -1746,30 +1751,57 @@ function resultsPanel(prev) {
   showStory()
 }
 // Under the graded range: where the pointer points on the bank in target units, once it has moved
-// since the last call, or null. A touch aim takes the assist until #320 moves it into the grade.
+// since the last call, or null. The mouse sets the aim directly, with no pointer lock (#320).
 function pointerAim() {
   if (aim.x === sent.x && aim.y === sent.y) return null
   const to = world.rangeAim(aim)
   if (!to) return null
   sent.x = aim.x
   sent.y = aim.y
-  return aim.touch && options.assist ? assist(to, TARGETS, race.targets) : to
+  aimDevice = aim.touch ? 'touch' : 'mouse'
+  return to
 }
+// Controller rumble (#320), with the setting on: [milliseconds, strong, weak] for a heartbeat
+// while the breath is held and for a shot.
+const RUMBLE = { beat: [45, 0.12, 0.3], shot: [90, 0.65, 0.4] }
+function rumble([duration, strongMagnitude, weakMagnitude]) {
+  if (!options.rumble || replay) return
+  try {
+    readPad()
+      ?.vibrationActuator?.playEffect?.('dual-rumble', { duration, strongMagnitude, weakMagnitude })
+      ?.catch?.(() => {})
+  } catch {
+    /* No rumble on this pad. */
+  }
+}
+// The device that last moved the aim at a graded range, for the grade's assist (#320).
+let aimDevice = 'mouse'
+// The player's aim assist for this grade and device, with the Aim assist setting (#320), as
+// stepRange takes it, or null. Pure target units: no window size or DOM decides a hit.
+function aimHelp() {
+  const s = race.shooting
+  const a = assistFor(s.grade.assist, aimDevice, options.assist)
+  return a && { ...a, radius: s.grade.radius, hits: race.targets }
+}
+// Alt held slows keys and stick to a quarter of the rate, for a fine correction (#320).
+const FINE = 0.25
 // Under the graded range: Race's aim input from the pointer, or the keys and pad as rates.
 function rangeInput() {
   if (!race.shooting || race.phase !== 'range') return null
   const to = pointerAim()
-  if (to) return { to }
-  const ax =
-    Number(keys.has('ArrowRight') || keys.has('KeyD')) -
-    Number(keys.has('ArrowLeft') || keys.has('KeyA')) +
-    padAim.x
-  const ay =
-    Number(keys.has('ArrowUp') || keys.has('KeyW')) -
-    Number(keys.has('ArrowDown') || keys.has('KeyS')) -
-    padAim.y
-  if (ax || ay) aim.touch = false
-  return { ax: clamp(ax, -1, 1), ay: clamp(ay, -1, 1) }
+  if (to) return { to, assist: aimHelp() }
+  const kx =
+    Number(keys.has('ArrowRight') || keys.has('KeyD')) - Number(keys.has('ArrowLeft') || keys.has('KeyA'))
+  const ky =
+    Number(keys.has('ArrowUp') || keys.has('KeyW')) - Number(keys.has('ArrowDown') || keys.has('KeyS'))
+  const ax = kx + padAim.x
+  const ay = ky - padAim.y
+  if (ax || ay) {
+    aim.touch = false
+    aimDevice = kx || ky ? 'keys' : 'pad'
+  }
+  const rate = keys.has('AltLeft') || keys.has('AltRight') ? FINE : 1
+  return { ax: clamp(ax, -1, 1) * rate, ay: clamp(ay, -1, 1) * rate, assist: aimHelp() }
 }
 // The breath bar: under range 1 the five seconds of Steady left; under the graded range (#310)
 // the held breath's window draining, then its strain in red, and full while breathing freely.
@@ -2010,12 +2042,18 @@ function point() {
 function fire() {
   if (paused || race?.phase !== 'range') return
   if (race.shooting) {
-    // Race decides the hit in target units; touch keeps its larger radius until #320. A press
-    // while the bolt cycles, or the rifle is not ready, is a dry click and spends nothing (#312).
+    // Race decides the hit in target units at the stage's own radius on every device (#320): a
+    // pointer's point takes the grade's assist first. A press while the bolt cycles, or the rifle
+    // is not ready, is a dry click and spends nothing (#312).
     const hits = race.hits
-    const i = race.fire({ to: pointerAim(), scale: mobile() ? 1.3 : 1 })
+    const to = pointerAim()
+    const help = to && aimHelp()
+    const i = race.fire({ to: help ? assistAim(to, help, help.radius, help.hits) : to })
     if (i === null) sound.fx('dry')
-    else if (race.hits === hits) sound.fx('shot')
+    else {
+      if (race.hits === hits) sound.fx('shot')
+      rumble(RUMBLE.shot)
+    }
     return
   }
   if (race.cooldown > 0) return
@@ -2082,7 +2120,9 @@ window.addEventListener('keydown', (e) => {
     return
   }
   // Rebound keys (#189) reach the race as the codes it reads. Escape and menu keys pass through.
-  const code = mapKey(options.bindings, e.code)
+  // At a graded range its own actions take their keys (#320): Load shares R with the cork, the
+  // clicks Z and C with the front flip and rodeo.
+  const code = mapKey(options.bindings, e.code, race?.shooting && race.phase === 'range' ? 'range' : 'snow')
   if (
     code === 'KeyI' &&
     race &&
@@ -2133,6 +2173,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (code === null) return
   if (['Space', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(code)) e.preventDefault()
+  // Alt slows the aim at a range (#320), and must not open the browser's menu.
+  if (race.phase === 'range' && (e.code === 'AltLeft' || e.code === 'AltRight')) e.preventDefault()
   if (e.repeat) return
   if (code === 'KeyM') openMap()
   else if (code === 'KeyP') pause()
@@ -2412,7 +2454,12 @@ function controller(dt) {
   const range = !replay && race?.phase === 'range'
   const menuOpen = !$('overlay').hidden
   // Flight keeps its own buttons (#189 rebinds skiing only).
-  const state = padState(pad, range, menuOpen, air ? undefined : options.bindings.pad)
+  const state = padState(
+    pad,
+    range && race?.shooting ? 'graded' : range,
+    menuOpen,
+    air ? undefined : options.bindings.pad,
+  )
   const old = previous
   previous = state.held
   const pressed = (code) => state.held.has(code) && !old.has(code)
@@ -2459,12 +2506,11 @@ function controller(dt) {
     leaveHeld = state.held.has('Enter') ? leaveHeld + dt : 0
     if (leaveHeld >= LEAVE_HOLD && leaveHeld - dt < LEAVE_HOLD) race.leave()
   } else leaveHeld = 0
-  if (pressed('Space')) {
+  if (range) {
     // A trigger held for tuck across the range boundary must not spend a round.
-    if (range && old.has('ArrowUp')) return
-    if (range) fire()
-    else race.jump()
-  }
+    if (padFires(state.held, old)) fire()
+    else if (pressed('Space') && old.has('ArrowUp')) return
+  } else if (pressed('Space')) race.jump()
   for (const [code, type] of Object.entries(bindings)) if (pressed(code)) race.trick(type)
   padTurn = state.steer
   const latch = (code) => !range && latches(options, code)
@@ -2498,6 +2544,8 @@ function stepRace(dt, input, steer) {
   for (let i = 0; i < n && race.phase !== 'done'; i++) {
     run.update(dt / n, input, steer, shooting)
     tape.record(race, dt / n, world)
+    // A short pulse on each heartbeat while the breath is held (#320).
+    if (race.shooting?.beat && race.shooting.held && race.phase === 'range') rumble(RUMBLE.beat)
   }
   // A bump (#145, rules 2): the player hears it and the HUD flinches, once per jostle (#263).
   // A shove that did not knock the player down jostles too; the field already plays the shove.

@@ -48,9 +48,15 @@ export const sightKeys = Object.freeze({
   left: ['BracketLeft', moves.front.key],
   right: ['BracketRight', moves.rodeo.key],
 })
-// The codes that load a spare and leave a graded range (#316): R, the cork key, which does
-// nothing there, and Enter.
-export const spareKeys = Object.freeze({ load: [moves.cork.key], leave: ['Enter'] })
+// The codes that load a spare and leave a graded range (#316): the Load and Leave actions' codes
+// (#320), R, the cork key, which does nothing there, and L; Enter leaves too, kept for menus.
+export const spareKeys = Object.freeze({ load: [moves.cork.key], leave: ['KeyL', 'Enter'] })
+// The pad's aim at a graded range (#320): rate grows with the square of the right stick's
+// deflection, so a small push makes a fine correction and a full one still swings across.
+export const aimCurve = (v) => Math.sign(v) * v * v
+// Whether a pad press fires at a graded range: the fire button pressed this frame, and not a
+// trigger still held from a tuck on the way in, which must not spend a round (#320).
+export const padFires = (held, before) => held.has('Space') && !before.has('Space') && !before.has('ArrowUp')
 // `buttons` maps an action to its standard gamepad button, as rebound in settings (#189).
 // The pad sticks' dead zone.
 const STICK_DEAD = 0.16
@@ -86,11 +92,14 @@ export function padState(pad, range, menu = false, buttons = defaultBindings().p
     // The same dead zone as steering, so a shove goes the way the rider carves.
     if (down(buttons.shoveRight)) held.add((pad.axes[0] || 0) < -STICK_DEAD ? 'Comma' : 'Period')
   }
+  const x = axis(pad.axes[2] || 0, 0.16),
+    y = axis(pad.axes[3] || 0, 0.16)
   return {
     held,
     steer: axis(pad.axes[0] || 0, STICK_DEAD),
-    x: axis(pad.axes[2] || 0, 0.16),
-    y: axis(pad.axes[3] || 0, 0.16),
+    // At a graded range the stick's rate follows aimCurve (#320); under range 1 it stays linear.
+    x: range === 'graded' ? aimCurve(x) : x,
+    y: range === 'graded' ? aimCurve(y) : y,
   }
 }
 
@@ -160,11 +169,17 @@ export class Controls {
 export const actions = [
   ['left', 'Carve left · aim left', ['ArrowLeft', 'KeyA'], null],
   ['right', 'Carve right · aim right', ['ArrowRight', 'KeyD'], null],
-  ['tuck', 'Tuck · aim up', ['ArrowUp', 'KeyW'], 7],
-  ['brake', 'Brake · aim down', ['ArrowDown', 'KeyS'], 6],
+  ['tuck', 'Tuck · aim up · pad: fire', ['ArrowUp', 'KeyW'], 7],
+  ['brake', 'Brake · aim down · pad: breath', ['ArrowDown', 'KeyS'], 6],
   ['jump', 'Jump, land and fire', ['Space'], 0],
   ['boost', 'Boost · breath', ['ShiftLeft', 'ShiftRight'], 1],
-  ...padTricks.map((type, i) => [type, moves[type].name, [moves[type].key], [2, 3, 5, 4, 12, 15, 13, 14][i]]),
+  ...padTricks.map((type, i) => [
+    type,
+    moves[type].name,
+    [moves[type].key],
+    [2, 3, 5, 4, 12, 15, 13, 14][i],
+    'snow',
+  ]),
   // Shoves (#147): the codes are race.js's shoveKeys. On the pad one button, the right stick, shoves
   // toward the side the left stick leans until #190 refines it.
   ['shoveLeft', 'Shove left', ['Comma'], null],
@@ -173,12 +188,25 @@ export const actions = [
   ['replay', 'Instant replay', ['KeyI'], 8],
   ['look', 'Look back', ['KeyB'], 10],
   ['map', 'Course map', ['KeyM'], null],
-  // Sight clicks at a graded range (#315). The front flip and rodeo keys click too there, and the
-  // pad's D-pad left and right, which only tricks use elsewhere.
-  ['clickLeft', 'Sight click left · range', ['BracketLeft'], null],
-  ['clickRight', 'Sight click right · range', ['BracketRight'], null],
-].map(([id, label, keys, button]) => ({ id, label, keys, button, code: keys[0] }))
+  // The graded range's own actions (#315, #316, #320), which only work there, so they may share
+  // keys with tricks, which only work on the snow: the sight clicks with the front flip and rodeo
+  // keys, Load with the cork's. Enter leaves too. On the pad they sit on fixed buttons (fixed).
+  ['clickLeft', 'Sight click left · range', ['BracketLeft', moves.front.key], null, 'range', 'D-pad ←'],
+  ['clickRight', 'Sight click right · range', ['BracketRight', moves.rodeo.key], null, 'range', 'D-pad →'],
+  ['load', 'Load a spare · range', [moves.cork.key], null, 'range', 'X'],
+  ['leave', 'Leave the range · range', ['KeyL'], null, 'range', 'B, held'],
+].map(([id, label, keys, button, scope = 'all', fixed = null]) => ({
+  id,
+  label,
+  keys,
+  button,
+  code: keys[0],
+  scope,
+  fixed,
+}))
 const byId = new Map(actions.map((a) => [a.id, a]))
+// Whether two actions can be wanted at once: a range action and a snow action never are (#320).
+const overlap = (a, b) => a.scope === 'all' || b.scope === 'all' || a.scope === b.scope
 // Menus, the monitor and peak names keep their keys. Modifiers are never bound.
 export const reserved = new Set([
   'Escape',
@@ -207,7 +235,22 @@ export function defaultBindings() {
 }
 
 function keyOwner(bindings, code, except) {
-  return actions.find((a) => a.id !== except && bindings.keys[a.id]?.includes(code))?.id ?? null
+  const self = byId.get(except)
+  return (
+    actions.find((a) => a.id !== except && (!self || overlap(a, self)) && bindings.keys[a.id]?.includes(code))
+      ?.id ?? null
+  )
+}
+// Whether no key is bound twice among actions that can be wanted at once.
+function distinct(keys) {
+  const owners = new Map()
+  for (const a of actions)
+    for (const code of keys[a.id] ?? []) {
+      const list = owners.get(code) ?? []
+      if (list.some((b) => b === a || overlap(a, b))) return false
+      owners.set(code, [...list, a])
+    }
+  return true
 }
 
 // Binds `code` to one of an action's two key slots, or clears the slot when `code` is null.
@@ -258,14 +301,16 @@ export function normalizeBindings(saved) {
   }
   // A key or button the player bound before an action existed stays theirs, and the new action
   // starts without it, unbound if it had no other.
-  const usedKeys = new Set(Object.keys(keys).flatMap((id) => (open.has(id) ? [] : keys[id])))
+  // Only keys held by actions that can be wanted at once count (#320).
+  const used = (id) =>
+    new Set(actions.filter((a) => !open.has(a.id) && overlap(a, byId.get(id))).flatMap((a) => keys[a.id]))
   const usedButtons = new Set(Object.keys(pad).flatMap((id) => (openPad.has(id) ? [] : [pad[id]])))
-  for (const id of open) keys[id] = keys[id].filter((c) => !usedKeys.has(c))
+  for (const id of open) {
+    const taken = used(id)
+    keys[id] = keys[id].filter((c) => !taken.has(c))
+  }
   for (const id of openPad) if (usedButtons.has(pad[id])) pad[id] = null
-  const all = Object.values(keys).flat()
-  const ok =
-    all.length === new Set(all).size &&
-    Object.entries(keys).every(([id, list]) => list.length || open.has(id))
+  const ok = distinct(keys) && Object.entries(keys).every(([id, list]) => list.length || open.has(id))
   const buttons = Object.values(pad).filter((b) => b != null)
   return {
     keys: ok ? keys : base.keys,
@@ -274,10 +319,12 @@ export function normalizeBindings(saved) {
 }
 
 // Turns a physical key into the code the race reads. A default game key that is no longer bound
-// returns null. Any other key passes through for menus and shortcuts.
-export function keymap(bindings) {
+// returns null. Any other key passes through for menus and shortcuts. scope: 'snow', or 'range'
+// at a graded range, where the range's own actions take their keys (#320).
+export function keymap(bindings, scope = 'snow') {
   const index = new Map()
-  for (const { id, code } of actions) for (const key of bindings.keys[id]) index.set(key, code)
+  for (const { id, code, scope: s } of actions)
+    if (s === 'all' || s === scope) for (const key of bindings.keys[id] ?? []) index.set(key, code)
   return (key) => index.get(key) ?? (gameKeys.has(key) ? null : key)
 }
 
@@ -319,10 +366,11 @@ export const padNames = [
 
 const maps = new WeakMap()
 // The code the race reads for a physical key under the current bindings, cached per bindings.
-export function mapKey(bindings, key) {
-  let map = maps.get(bindings)
-  if (!map) maps.set(bindings, (map = keymap(bindings)))
-  return map(key)
+export function mapKey(bindings, key, scope = 'snow') {
+  let cache = maps.get(bindings)
+  if (!cache) maps.set(bindings, (cache = {}))
+  cache[scope] ??= keymap(bindings, scope)
+  return cache[scope](key)
 }
 // Whether the player chose a toggle for the held input behind this code.
 export const latches = (options, code) =>
@@ -350,6 +398,8 @@ export const gameDefaults = {
   trickAssist: false,
   // Zero the sight for me (#315): the game clicks the sight for the wind at every grade.
   autoZero: false,
+  // Range help (#320): 'steadier' cuts the hold's motion by STEADIER and marks the run assisted.
+  rangeHelp: 'standard',
   reduceMotion: false,
   rumble: true,
   palette: 'standard',
@@ -373,6 +423,7 @@ const choices = {
   format: FORMATS.map((f) => f.id),
   palette: ['standard', 'colour-safe'],
   captionSize: ['small', 'medium', 'large'],
+  rangeHelp: ['standard', 'steadier'],
   voice: ['full', 'reduced', 'off'],
   handling: HANDLING,
 }

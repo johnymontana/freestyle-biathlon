@@ -1389,6 +1389,47 @@ kbd + kbd {
   margin-top: 6px;
   min-height: 36px;
 }
+/* Touch at the graded range (#320): Breath with the two sight clicks above it in one column where
+   the jump button sits, moved with it in Move controls and kept on its half when the screen
+   turns. --grip-x and --grip-y are the jump group's fractions from src/settings.js. */
+@media (pointer: coarse) {
+  #range.graded #hold,
+  #range.graded .sightClicks:not([hidden]) {
+    --col: 60px;
+    position: absolute;
+    left: auto;
+    right: calc(max(4%, var(--safeX, 0px)) + var(--grip-x, 0.06) * (50vw - var(--col) - 8%));
+  }
+  #range.graded #hold.lefty,
+  #range.graded .sightClicks.lefty:not([hidden]) {
+    right: auto;
+    left: calc(max(4%, var(--safeX, 0px)) + var(--grip-x, 0.06) * (50vw - var(--col) - 8%));
+  }
+  #range.graded #hold {
+    width: var(--col);
+    height: var(--col);
+    min-width: 0;
+    min-height: 0;
+    bottom: calc(max(4%, var(--safeY, 0px)) + var(--grip-y, 0.08) * (45vh - 2 * var(--col)));
+  }
+  #range.graded .sightClicks:not([hidden]) {
+    display: flex;
+    flex-direction: row;
+    gap: 6px;
+    bottom: calc(
+      max(4%, var(--safeY, 0px)) + var(--grip-y, 0.08) * (45vh - 2 * var(--col)) + var(--col) + 10px
+    );
+  }
+  #range.graded .sightClicks button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  #gradedHud .spareActions button {
+    min-height: 44px;
+    min-width: 72px;
+  }
+}
 /* Hits and misses are called above the bank in landscape, below it in portrait. */
 #range.graded:not([hidden]) ~ #event {
   top: calc(var(--top) + 100px);

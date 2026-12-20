@@ -120,6 +120,7 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     'format',
     'trickAssist',
     'autoZero',
+    'rangeHelp',
     'toggleTuck',
     'toggleBrake',
     'toggleBoost',
@@ -160,6 +161,8 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     $('scopeEnabled').disabled = options.aim === 'tap'
     $('calibrate').hidden = !options.tilt
     $('hold').classList.toggle('lefty', options.swap)
+    // The graded range's touch column follows the jump group (#320).
+    $('sightClicks').classList.toggle('lefty', options.swap)
     const p = profiles[options.quality]
     $('budget').textContent =
       (graphics.fpsCap ? graphics.fpsCap + ' FPS target' : 'Display rate') +
@@ -212,6 +215,9 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     preview.append(clone)
   }
   function layout() {
+    // The graded range's touch column follows the jump group (#320).
+    $('range').style.setProperty('--grip-x', String(options.jumpX))
+    $('range').style.setProperty('--grip-y', String(options.jumpY))
     for (const el of grips) {
       el.classList.toggle('swapped', options.swap)
       el.style.setProperty('--scale', options.size)
@@ -409,9 +415,10 @@ function bindingsSetup(options, save) {
             const label = a.label + ', ' + (i ? 'second key' : 'key') + ': ' + (code ? keyName(code) : 'none')
             return `<td><button data-id="${a.id}" data-slot="${i}" aria-label="${label}">${text}</button></td>`
           }
+          // The range's own actions sit on fixed pad buttons (#320).
           const button =
             a.button == null
-              ? '<td>Stick</td>'
+              ? `<td>${a.fixed ?? 'Stick'}</td>`
               : `<td><button data-id="${a.id}" data-pad aria-label="${a.label}, controller: ${padNames[pad[a.id]] ?? 'none'}">${padNames[pad[a.id]] ?? '—'}</button></td>`
           return `<tr><th scope="row">${a.label}</th>${slot(0)}${slot(1)}${button}</tr>`
         })

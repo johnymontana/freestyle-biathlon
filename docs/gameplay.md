@@ -379,6 +379,7 @@ Every course hosts six formats. **Game settings → Quick Run event** picks one 
 
 - In a Show Off, the finishing table gives each gap in points.
 - With `?range=2`, the new range, each miss sends you round the penalty loop beside the range, a lap a miss, alone as well as in a heat. The range readout counts down the laps and seconds left.
+- At the `?range=2` range you look down the sight at a bank 50 m away. Its panel shows your pulse and breath, the rounds and spares left, the five targets, the wind and your sight clicks from grade 4, and the clock in its last eight seconds. The mouse aims where it points. Arrows or WASD move the aim, and Alt slows them to a quarter. Space fires, Shift holds your breath, `[` and `]` (or Z and C) click the sight, R loads a spare and L or Enter leaves. On a controller the right stick aims, LT holds your breath, RT fires, the D-pad clicks, X loads and B, held, leaves. On a phone, drag anywhere to move the sight from where it is and lift to fire, or tap to fire in tap mode. Hold **Breath** to steady it. Aim assist eases off with the grade and is gone on the last two courses. **Range help** in the Play settings can make the hold steadier, which marks the run assisted.
 - In a Time Challenge, the HUD box shows **Par** or **Best** and how far you are ahead (−) or behind (+) at the last 50 m mark. Gold needs the expert par time, bronze the field par. A faster finish becomes the course's new ghost on this device.
 
 ## Explore the terrain

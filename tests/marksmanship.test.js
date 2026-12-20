@@ -3,6 +3,11 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   AIM_RATE,
+  ASSIST,
+  ASSIST_TAU,
+  STEADIER,
+  assistAim,
+  assistFor,
   BANK,
   BREATH,
   CLICK,
@@ -517,4 +522,99 @@ test('at grade 6 a player who clicks correctly hits as often as at grade 5; one 
   const never = rate('bowman-lake', () => 0)
   assert.ok(clicked >= five - 0.05, `clicked ${clicked} at grade 6, ${five} at grade 5`)
   assert.ok(never < 0.5, `never clicked: ${never}`)
+})
+
+// Aim assist by grade (#320).
+test('the assist follows the grade: full, half, touch only, or off, and the setting turns it off', () => {
+  assert.deepEqual(assistFor('full', 'mouse'), { pull: 0.19, within: 1.55 })
+  assert.deepEqual(assistFor('full', 'touch'), ASSIST.full)
+  assert.deepEqual(assistFor('half', 'pad'), { pull: 0.1, within: 1.2 })
+  assert.deepEqual(assistFor('touch', 'touch'), ASSIST.half)
+  for (const device of ['mouse', 'keys', 'pad']) assert.equal(assistFor('touch', device), null)
+  for (const device of ['touch', 'mouse', 'keys', 'pad']) assert.equal(assistFor('off', device), null)
+  for (const level of ['full', 'half', 'touch', 'off'])
+    for (const device of ['touch', 'mouse', 'keys', 'pad'])
+      assert.equal(assistFor(level, device, false), null)
+  // Every grade's level is one of these, and grades 12 and 13 have none.
+  for (const g of GRADES) assert.ok(['full', 'half', 'touch', 'off'].includes(g.assist))
+  assert.deepEqual(
+    GRADES.filter((g) => g.assist === 'off').map((g) => g.grade),
+    [12, 13],
+  )
+})
+
+test('the assist pulls by its share inside its reach, and never onto a hit target', () => {
+  const none = [false, false, false, false, false]
+  const t = TARGETS[2]
+  for (const [level, radius] of [
+    ['full', 1],
+    ['half', 0.5],
+  ]) {
+    const a = ASSIST[level]
+    // Just inside the reach: pulled the level's share of the way to the centre.
+    const near = { x: t.x, y: a.within * radius * 0.99 }
+    const pulled = assistAim(near, a, radius, none)
+    assert.ok(Math.abs(pulled.y - near.y * (1 - a.pull)) < 1e-12 && pulled.x === t.x)
+    // Just outside: left alone.
+    const far = { x: t.x, y: a.within * radius * 1.01 }
+    assert.deepEqual(assistAim(far, a, radius, none), far)
+  }
+  // A hit target pulls nothing.
+  const hit = [false, false, true, false, false]
+  const near = { x: t.x + 0.5, y: 0.2 }
+  assert.deepEqual(assistAim(near, ASSIST.full, 1, hit), near)
+  // No pull lands on a hit target, from anywhere on the bank, at any grade's radius.
+  for (const g of GRADES)
+    for (const radius of [g.radius.standing, g.radius.prone])
+      for (let i = 0; i < 5; i++) {
+        const hits = none.map((_, k) => k !== i)
+        for (let x = -BANK.x; x <= BANK.x; x += 0.05)
+          for (let y = -1.5; y <= 1.5; y += 0.1) {
+            const from = targetAt({ x, y }, radius)
+            if (from >= 0 && hits[from]) continue
+            const to = assistAim({ x, y }, ASSIST.full, radius, hits)
+            const lands = targetAt(to, radius)
+            assert.ok(lands < 0 || !hits[lands], `pulled onto hit target ${lands} from ${x}, ${y}`)
+          }
+      }
+})
+
+test('keys and stick are pulled only while they move, a pointer at once (#320)', () => {
+  const help = { ...ASSIST.full, radius: 1, hits: [false, false, false, false, false] }
+  const t = TARGETS[2]
+  const state = still(fresh())
+  aimAt(state, { x: t.x, y: 1.2 })
+  // At rest, nothing moves the aim.
+  stepRange(state, 0.1, { assist: help })
+  assert.equal(state.aim.y, 1.2)
+  // Moving down for one ASSIST_TAU, in small steps, pulls about the level's share besides the move.
+  const steps = 25
+  for (let i = 0; i < steps; i++) stepRange(state, ASSIST_TAU / steps, { ay: -0.05, assist: help })
+  const moved = 1.2 - 0.05 * AIM_RATE * ASSIST_TAU
+  assert.ok(state.aim.y < moved - 0.15, `pulled toward the centre: ${state.aim.y} vs ${moved}`)
+  assert.ok(state.aim.y > 0, 'but not all the way')
+  // A pointer's point is pulled by the share at once.
+  const point = still(fresh())
+  stepRange(point, 0.01, { to: { x: t.x, y: 1 }, assist: help })
+  assert.ok(Math.abs(point.aim.y - 0.81) < 1e-12)
+  // With no assist the same input lands where it points.
+  const plain = still(fresh())
+  stepRange(plain, 0.01, { to: { x: t.x + 1, y: 0 } })
+  assert.equal(plain.aim.x, t.x + 1)
+})
+
+test('Range help Steadier scales the hold by STEADIER (#320)', () => {
+  assert.equal(STEADIER, 0.7)
+  const calm = { ...setup, motion: setup.motion * STEADIER }
+  const a = createRange({ grade: setup, stage: setup.stage, random: rangeRandom(5, 1) })
+  const b = createRange({ grade: calm, stage: setup.stage, random: rangeRandom(5, 1) })
+  let sa = 0,
+    sb = 0
+  for (let i = 0; i < 400; i++) {
+    stepRange(a, 1 / 60, { bpm: 150 })
+    stepRange(b, 1 / 60, { bpm: 150 })
+    sa += Math.hypot(a.hold.x, a.hold.y)
+    sb += Math.hypot(b.hold.x, b.hold.y)
+  }
+  assert.ok(Math.abs(sb / sa - STEADIER) < 0.05, `hold ratio ${sb / sa}`)
 })

@@ -3,6 +3,7 @@
 // holds or with a pilot: the rival policy driving the player. So a seeded heat plays out the
 // same on any machine and at any frame rate, and software WebGL on a CI runner can race a whole
 // heat in seconds. Without ?e2e nothing here runs and the game reads no seed from the URL.
+import { TARGETS, sight } from './marksmanship.js'
 import { SUBSTEP } from './race.js'
 import { cast } from './rivals/personas.js'
 import { PLAYER } from './rivals/field.js'
@@ -140,6 +141,9 @@ export function installE2E(game) {
         centre: world.rangePoint({ x: 0, y: 0 }),
         // The player's plate on screen (#319), for checking the HUD stays clear of it.
         plate: world.rangePlate?.(race.setup?.radius ?? 1) ?? null,
+        // Each target's centre and the sight on screen (#320), for scripted aiming.
+        targets: TARGETS.map((t) => world.rangePoint(t)),
+        sight: race.shooting ? world.rangePoint(sight(race.shooting)) : null,
       }
     },
   }

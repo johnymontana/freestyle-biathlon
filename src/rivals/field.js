@@ -72,7 +72,7 @@ export const heatRules = { penalties: true }
 // starts the field in a pursuit from the course's par times (#144), with the player at field par.
 // heat: a format's Heat options from src/formats.js (#193), in place of heatRules; its start, a
 // function of the entries for a pursuit drawn from par, replaces the pacing start. range: the
-// graded range's Heat options, { weather, autoZero } (#314, #315).
+// graded range's Heat options, { weather, autoZero, steadier } (#314, #315, #320).
 export function startHeat(
   course,
   n,
