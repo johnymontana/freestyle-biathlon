@@ -31,6 +31,14 @@ With the [optional Python environment](#optional-python-workflow), use `.cache-a
 
 Run `node --test tests/helicopter-model.test.js tests/helicopter-views.test.js tests/touchdown.test.js`. Watch the blades spin up in chase view, check the sightline and panel from the cockpit, then compare the visible skids with the footprint on the landing ring in downward view. Recheck rotor clearance and ground contact after changing the geometry.
 
+## Race venue
+
+The start house, lane gates, range mats, target shelter, finish arch, timing board, podium, fencing, crowd cards and fork signs come from the tracked [venue.glb](../src/assets/models/venue.glb). [venue.js](../src/venue.js) places them from course data: lane gates and mats follow the heat's lanes, the shelter stretches to frame each target bank and fork signs stand 28 m before each glade. The [Blender recipe](../scripts/venue.py) builds one mesh per piece with one shared vertex-colour material and reuses the helpers from [helicopter.py](../scripts/helicopter.py) and the palette from [skier.py](../scripts/skier.py).
+
+Run `.cache-assets/blender/bin/python scripts/venue.py` from the repository root. It creates `.cache-assets/venue.blend`, stops if that scene already exists, and replaces the game GLB. To keep edits, save a copy and export it with `--source .cache-assets/venue-work.blend`. Model each piece in metres around its placement point: x across the piste, y up and +z back up the course. Keep the piece names in `PIECES` in both files. The kit carries no lettering or sponsor marks; the game draws the FINISH banner.
+
+Run `node --test tests/venue.test.js`, then ski Logan Pass (`?run=1&rivals=7`) and Rising Wolf (`?run=13`) through the start, both ranges and the finish.
+
 ## Skier, wildlife and forest shading
 
 The generators bake local shading into the `Pigment` colour layer. [Contact shading](../scripts/model_export.py) uses short rays around the skier’s gear and within each animal part that moves as a unit. The forest generator estimates how much foliage shades each branch. A saved scene already contains those colours, so exporting with `--source` preserves your paint. To recalculate shading after a large change, update the generator and rebuild from the recipe.

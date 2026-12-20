@@ -31,6 +31,7 @@ export const GENERATORS = [
     script: 'scripts/helicopter.py',
     outputs: [MODELS + 'helicopter.glb'],
   },
+  { name: 'venue', tool: 'blender', script: 'scripts/venue.py', outputs: [MODELS + 'venue.glb'] },
   {
     name: 'nature',
     tool: 'blender',

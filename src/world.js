@@ -21,6 +21,8 @@ import { ledge, nearCrag, poseClimber } from './outcrops.js'
 import { demonstration, showBehavior } from './wildlife-view.js'
 import { natureLoader, wildlifeLibrary } from './nature.js'
 import wildlifeUrl from './assets/models/wildlife.glb?url'
+import venueUrl from './assets/models/venue.glb?url'
+import { venue, venuePieces } from './venue.js'
 import { Skyline } from './summits.js'
 import { tracks } from './tracks.js'
 import { targetX } from './race.js'
@@ -682,10 +684,11 @@ function props(scene, race, contact, assets, wildlife) {
     const p = race.course.at(d),
       g = group(scene, p)
     for (const s of [-1, 1]) {
-      block(g, frame, 7.8 * s, 2.85, 0, 0.57, 6.3, 0.57)
-      block(g, tangerine, 7.8 * s, 1.3, 0, 0.61, 2.6, 0.61)
+      // Outside the outermost range mat of an eight-rider field (#168).
+      block(g, frame, 10 * s, 2.85, 0, 0.57, 6.3, 0.57)
+      block(g, tangerine, 10 * s, 1.3, 0, 0.61, 2.6, 0.61)
     }
-    plane(g, flagMap('RANGE  0' + (i + 1), '#ff5317', '#fff'), 0, 5.58, 0, 16, 1.75)
+    plane(g, flagMap('RANGE  0' + (i + 1), '#ff5317', '#fff'), 0, 5.58, 0, 20.4, 1.75)
     const bank = group(scene, p)
     bank.translateZ(-10)
     const leg = Math.max(0, p.y - race.course.at(d + 10).y)
@@ -709,8 +712,8 @@ function props(scene, race, contact, assets, wildlife) {
     return { bank, targets }
   })
   const goal = group(scene, race.course.at(race.course.length))
-  plane(goal, flagMap('FINISH', '#dbff19', '#0a1833'), 0, 5.3, 0, 21, 2.5)
-  for (const s of [-1, 1]) block(goal, frame, s * 10, 2.71, 0, 0.55, 6, 0.55)
+  // The banner hangs inside the venue's finish arch (#168).
+  plane(goal, flagMap('FINISH', '#dbff19', '#0a1833'), 0, 5.2, 0, 11, 2)
   const birds = race.flybys.map((bird) => {
     const model = wildlife(bird.species)
     const g = group(scene, race.course.at(bird.start))
@@ -819,12 +822,13 @@ export class World {
     this.dispose()
     const request = (this.request = new AbortController())
     const loader = natureLoader()
-    const [sky, trees, assets, model, animals] = await Promise.all([
+    const [sky, trees, assets, model, animals, kit] = await Promise.all([
       (this.skyMap ??= artTexture(divide)),
       forestAssets(),
       materials(race.course, this.quality, request.signal),
       loader.loadAsync(skierUrl),
       loader.loadAsync(wildlifeUrl),
+      loader.loadAsync(venueUrl),
     ])
     if (request.signal.aborted) {
       assets.release()
@@ -873,6 +877,12 @@ export class World {
     this.wildlife = wildlifeLibrary(animals.scene)
     this.props = props(raceObjects, race, this.contact, assets, this.wildlife)
     this.effects = riderEffects(raceObjects)
+    this.venue = venue(
+      raceObjects,
+      race.course,
+      (d, at) => this.contact(d, at)?.point.y,
+      venuePieces(kit.scene),
+    )
     this.stands = scene.children.filter((m) => m.userData.stand)
     this.rocks = scene.children.filter((m) => m.userData.station != null)
     this.race = race
@@ -881,13 +891,14 @@ export class World {
   dispose() {
     this.request?.abort()
     if (!this.scene) return
+    this.venue?.dispose()
     releaseObjects(this.scene)
     this.scene.remove(this.sun, this.sun.target)
     this.renderer.renderLists.dispose()
     this.skyline.clear()
     this.specimen = null
     this.assets = this.detail = this.scene = this.woodland = this.contact = this.raceObjects = null
-    this.wildlife = this.player = this.props = this.effects = this.sky = this.race = null
+    this.wildlife = this.player = this.props = this.effects = this.venue = this.sky = this.race = null
     this.air = this.flurry = this.fill = this.rim = this.rivals = this.rig = null
     this.rocks = this.stands = []
   }
@@ -895,6 +906,7 @@ export class World {
   // riders: the heat's rivals. player: the player's heat rider, whose bumps puff snow (#167).
   setRivals(riders, player = null) {
     this.heatPlayer = player
+    this.venue?.setField(riders.length + 1)
     this.rivals?.dispose()
     this.rivals = riders.length
       ? rivalViews(this.raceObjects, this.rig.sky, this.rig.scene, riders, placeRival)
@@ -1286,6 +1298,7 @@ export class World {
     }
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
+    this.venue?.update(camera)
     // In playback rivals come from the tape (#56), never from the live heat.
     this.rivals?.update(
       r,
