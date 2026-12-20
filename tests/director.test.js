@@ -160,6 +160,9 @@ test('intents steer v2 tactics: risk sends, conserve conserves, hold blocks', ()
   assert.equal(tactics.draft(drafting).aim.follow, 1)
   // With nothing to draft, a chasing rider takes the faster side.
   assert.equal(pick(view({ chase: far, inside: 1 }), p), 'undercut')
+  // Under rules 1 there is no tow to draft and no contact to block with.
+  assert.equal(pick(view({ ahead: near, tows: false }), p), 'settle')
+  assert.equal(pick(view({ hold, behind, contact: false }), p), 'settle')
 })
 
 // The inputs a tactic may set: the rider's own controls and aim, nothing of its speed.
@@ -188,9 +191,9 @@ test('no pacing term multiplies speed or acceleration', () => {
 })
 
 test('a directed heat at each difficulty repeats from its seed and keeps the player', () => {
-  for (const difficulty of Object.keys(DIFFICULTIES)) {
+  for (const [difficulty, rules] of [...Object.keys(DIFFICULTIES).map((d) => [d, '2']), ['normal', '1']]) {
     const once = () => {
-      const heat = startHeat(logan, 5, { seed: 7, rules: '2', policy: v2, lines, difficulty })
+      const heat = startHeat(logan, 5, { seed: 7, rules, policy: v2, lines, difficulty })
       for (let k = 0; k < 400 / dt && !heat.done; k++) heat.update(dt, new Set(['ArrowUp']), 0)
       return heat
     }
@@ -225,4 +228,31 @@ test('directed leaves entries without a persona alone, and pursuit pacing stagge
   assert.equal(heat.start.type, 'pursuit')
   assert.ok(new Set(heat.riders.map((r) => r.start)).size > 1, 'riders start at different times')
   assert.equal(startHeat(logan, 4, { seed: 3, policy: v2, lines }).start.type, 'mass')
+})
+
+test('a given cast, such as a Circuit field, races as it is under the director', () => {
+  // Riders outside Hard's skill range, with their own mistake rates.
+  const field = cast.filter((p) => p.skill < 0.7).slice(0, 3)
+  const heat = startHeat(logan, 3, {
+    seed: 4,
+    rules: '2',
+    policy: v2,
+    lines,
+    difficulty: 'hard',
+    cast: field,
+  })
+  assert.deepEqual(
+    heat.riders
+      .slice(1)
+      .map((r) => r.id)
+      .sort(),
+    field.map((p) => p.id).sort(),
+  )
+  for (const r of heat.riders.slice(1))
+    assert.equal(r.persona.mistake, cast.find((p) => p.id === r.id).mistake, 'mistake rate kept')
+  for (let k = 0; k < 30 / dt; k++) heat.update(dt, new Set(['ArrowUp']), 0)
+  assert.ok(
+    heat.riders.slice(1).some((r) => r.intent !== undefined),
+    'the director sets intents',
+  )
 })

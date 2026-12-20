@@ -1,7 +1,7 @@
 import { randomFrom } from './botany.js'
 import { lines } from './geo.js'
 import { cast } from './rivals/personas.js'
-import { DIFFICULTIES as PACING, fromSetting } from './rivals/director.js'
+import { DIFFICULTIES as PACING, difficultyCast, fromSetting } from './rivals/director.js'
 import { formatOf, formatsFor, heatOptions, isFormat } from './formats.js'
 
 // Circuit mode (#192): a ladder of events across the 13 courses, kept in the player profile
@@ -167,20 +167,19 @@ export function pickField({
 }) {
   const band = stageBand(difficulty, stage)
   const target = band.skill
-  const byId = new Map(pool.map((p) => [p.id, p]))
-  // Only riders in the stage's band race it: startHeat's difficulty would drop any other.
-  const inBand = (p) => p.skill >= band.range[0] && p.skill <= band.range[1]
-  const field = keep
-    .map((id) => byId.get(id))
-    .filter(Boolean)
-    .filter(inBand)
+  // The stage's riders as #153 races them: the band's riders, each with its mistake rate scaled
+  // (difficultyCast). startHeat races a given cast as it is (#245), so the circuit scales it here.
+  const raced = difficultyCast(band.pace, pool)
+  const byId = new Map(raced.map((p) => [p.id, p]))
+  // Only riders in the stage's band race it: a kept rider outside it is replaced.
+  const field = keep.map((id) => byId.get(id)).filter(Boolean)
   const crews = new Map()
   const count = (p) => crews.set(crewOf(p), (crews.get(crewOf(p)) ?? 0) + 1)
   field.forEach(count)
   const random = randomFrom((Math.imul(seed >>> 0, 2246822519) ^ Math.imul(stage + 1, 3266489917)) >>> 0)
   const out = new Set(avoid)
   // A band with fewer riders than the field wants gives a smaller field, never riders outside it.
-  let left = pool.filter((p) => inBand(p) && !field.includes(p))
+  let left = raced.filter((p) => !field.includes(p))
   while (field.length < rivals && left.length) {
     const room = left.filter((p) => (crews.get(crewOf(p)) ?? 0) < spread)
     const from = room.length ? room : left
@@ -340,7 +339,9 @@ export class Circuit {
   // `through` lists the rider ids who came through from the last heat; the rest are new.
   lineup(event = this.event) {
     if (!event) return null
-    const byId = new Map(this.pool.map((p) => [p.id, p]))
+    // The rivals as this stage races them, mistake rates scaled for its band (pickField).
+    const raced = difficultyCast(stageBand(event.difficulty, event.stage).pace, this.pool)
+    const byId = new Map(raced.map((p) => [p.id, p]))
     const through = event.advanced ?? []
     return {
       course: event.course,
@@ -358,7 +359,7 @@ export class Circuit {
       attempts: event.attempts,
       // True when this heat is a retry of one the player did not get through.
       retry: !!event.last && !event.last.through,
-      rivals: event.field.map((id) => byId.get(id)),
+      rivals: event.field.map((id) => byId.get(id)).filter(Boolean),
       through: event.field.filter((id) => through.includes(id)),
     }
   }

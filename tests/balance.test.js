@@ -112,6 +112,38 @@ test('a 2-heat, 16-run fixture loads with matching counts', () => {
   assert.equal(count('MATCH (:Event)-[r:BY]->(:Run) RETURN count(r) AS n'), events)
 })
 
+// relate's wasm build needs 30 to 60 times a parameter's JSON size to decode it, read or not
+// (relatedb/relate#2209): the 1,200-heat gate run's events made $heats about 200 MB and trapped.
+test('$heats carries only the fields heats.loadHeats reads, never the events or splits', () => {
+  const sent = []
+  const spy = {
+    RelateDb: class {
+      db = new engine.RelateDb()
+      execute(text, params) {
+        if (text === heats.loadHeats.text) sent.push(params)
+        return this.db.execute(text, params)
+      }
+      free() {
+        this.db.free()
+      }
+    },
+  }
+  buildHeatGraph(spy, data).free()
+  // Every batch of heats, in order.
+  const rows = sent.flatMap((params) => JSON.parse(params).heats)
+  assert.equal(rows.length, data.heats.length)
+  const reads = (v, key) => new RegExp(`\\b${v}\\.${key}\\b`).test(heats.loadHeats.text)
+  for (const key of new Set(rows.flatMap(Object.keys)))
+    assert.ok(reads('h', key), `$heats carries ${key}, which loadHeats never reads`)
+  for (const key of new Set(rows.flatMap((h) => h.riders.flatMap(Object.keys))))
+    assert.ok(reads('r', key), `$heats riders carry ${key}, which loadHeats never reads`)
+  const bytes = sent.reduce((n, params) => n + params.length, 0)
+  assert.ok(
+    bytes * 20 < JSON.stringify(data).length,
+    `$heats is ${bytes} bytes of a ${JSON.stringify(data).length}-byte heats file`,
+  )
+})
+
 test('the event load seeks the run_key index', () => {
   const scratch = new engine.RelateDb()
   run(scratch, heats.runKeyIndex)
@@ -213,6 +245,49 @@ test('race quality averages each measure per course and field size', () => {
   } finally {
     db3.free()
   }
+})
+
+test('heats that differ only in difficulty keep their runs and events apart (#153)', () => {
+  const v2 = { ...data.heats[0], policy: 'v2' }
+  const passes = (list) => {
+    const scratch = buildHeatGraph(engine, { format: HEATS_FORMAT, heats: list })
+    try {
+      return rows(scratch, heats.overtakesPerKm).find((r) => r.course === 'alpha')
+    } finally {
+      scratch.free()
+    }
+  }
+  const one = passes([{ ...v2, difficulty: 'easy' }])
+  assert.ok(one.passesPerKm > 0, 'the heat has overtakes')
+  // Two copies at other difficulties: the same rate, not each event counted against both runs.
+  assert.deepEqual(
+    passes([
+      { ...v2, difficulty: 'easy' },
+      { ...v2, difficulty: 'hard' },
+    ]),
+    one,
+  )
+})
+
+test('heats that differ only in event format keep their runs and events apart (#193)', () => {
+  const passes = (list) => {
+    const scratch = buildHeatGraph(engine, { format: HEATS_FORMAT, heats: list })
+    try {
+      return rows(scratch, heats.overtakesPerKm).find((r) => r.course === 'alpha')
+    } finally {
+      scratch.free()
+    }
+  }
+  const one = passes([{ ...data.heats[0], format: 'race' }])
+  assert.ok(one.passesPerKm > 0, 'the heat has overtakes')
+  // A Race and a Show Off of the same course, seed, rules and start: the same rate, not doubled.
+  assert.deepEqual(
+    passes([
+      { ...data.heats[0], format: 'race' },
+      { ...data.heats[0], format: 'showoff' },
+    ]),
+    one,
+  )
 })
 
 test('race quality keeps heats under other rules or starts apart', () => {

@@ -15,7 +15,7 @@ import {
   stageBand,
   tierOpen,
 } from '../src/circuit.js'
-import { DIFFICULTIES as PACING } from '../src/rivals/director.js'
+import { DIFFICULTIES as PACING, difficultyCast } from '../src/rivals/director.js'
 import { personalBest } from '../src/course-identity.js'
 import { grid } from './grid.js'
 import { lines, makeCourse } from '../src/geo.js'
@@ -402,4 +402,15 @@ test('an event stored with riders outside its stage band loads with them replace
   assert.deepEqual(l.through, ['rider-03'])
   // The same on every load.
   assert.deepEqual(new Circuit(profile, { newSeed: seeds() }).lineup().rivals, l.rivals)
+})
+
+test("a line-up's rivals carry their stage band's mistake rates, as startHeat races a given cast", () => {
+  for (const difficulty of Object.keys(LADDER)) {
+    let seed = 3
+    const circuit = new Circuit(new Profile({ storage: store() }), { newSeed: () => seed++ })
+    circuit.begin('logan-pass', { difficulty })
+    const l = circuit.lineup()
+    const scaled = new Map(difficultyCast(l.pace, cast).map((p) => [p.id, p.mistake]))
+    for (const p of l.rivals) assert.equal(p.mistake, scaled.get(p.id), `${difficulty} ${p.id}`)
+  }
 })
