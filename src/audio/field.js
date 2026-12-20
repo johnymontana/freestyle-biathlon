@@ -11,6 +11,7 @@ import {
   pointOn,
 } from './space.js'
 import { rivalCue } from './cues.js'
+import { lateralOf } from '../race.js'
 
 // The rest of the field, heard from the camera (#178, ADR 0033): a fixed set of one-shot voices
 // and ski loops for the nearest rivals, each a filter, panner and gain into the effects bus.
@@ -99,7 +100,8 @@ export class FieldSound {
     if (!count || !this.build()) return
     const now = this.ctx.currentTime
     const near = live && self?.phase === 'ski' && !self.air
-    if (near) pointOn(course, self.d, self.lateral, this.self)
+    // A replayed player state has no lateral getter, so read it as the world does.
+    if (near) pointOn(course, self.d, lateralOf(self), this.self)
     for (let i = 0; i < count; i++) {
       const r = states[i]
       const on = live && r && r.phase === 'ski' && !r.air && !r.down

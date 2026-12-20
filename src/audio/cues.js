@@ -15,7 +15,6 @@ const table = {
   boost: ['surge', 0.55, 1],
   fall: ['fall', 0.72, 1],
   bump: ['shove', 0.66, 1],
-  shove: ['shove', 0.8, 0.9],
   hit: ['rifle', 0.6, 1],
   miss: ['rifle', 0.6, 1],
 }

@@ -241,7 +241,7 @@ test('a seeded heat produces the same rival sound events each run', () => {
   const first = record()
   assert.ok(first.length > 10, `${first.length} rival sounds`)
   assert.deepEqual(record(), first)
-  for (const kind of ['jump', 'trick', 'land', 'rush', 'boost', 'fall', 'bump', 'shove', 'hit', 'miss']) {
+  for (const kind of ['jump', 'trick', 'land', 'rush', 'boost', 'fall', 'bump', 'hit', 'miss']) {
     const { cue, then } = rivalCue({ kind, seq: 3, speed: 12 })
     assert.ok(cue in slopeSheet && (!then || then in slopeSheet), `${kind} plays a cue in the slope bank`)
   }
@@ -260,7 +260,8 @@ test('the rival set is in the slope bank, and nearby rivals scrape and whoosh pa
   field.shot = (name, ...rest) => (played.push(name), shot(name, ...rest))
   const p = logan.at(600)
   field.ear = { x: p.x, y: p.y + 2, z: p.z, rx: -p.dz, rz: p.dx }
-  const self = { ...near(600), speed: 14 }
+  // Shaped like a replayed player state: x and line, no lateral getter.
+  const self = { d: 600, x: 0, line: null, speed: 14, phase: 'ski', air: null }
   const rival = { ...near(620, 1.5), speed: 21, edgeChange: 0, braking: 0 }
   const run = () => field.update(logan, [rival], true, self)
   run()
