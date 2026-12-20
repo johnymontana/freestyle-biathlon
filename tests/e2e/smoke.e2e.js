@@ -323,6 +323,9 @@ for (const [course, query] of [
         await snap(page, `${query}-${label.replaceAll(' ', '-')}`)
         if (course === 'Logan Pass' && label === 'web build') await replayPoses(page)
         assert.deepEqual(errors, [])
+      } catch (error) {
+        await snap(page, `failed-${query}-${label.replaceAll(' ', '-')}`).catch(() => {})
+        throw error
       } finally {
         await close()
       }
@@ -345,9 +348,13 @@ test(`Logan Pass on a 375 by 812 phone: tap to start, tuck by touch, race to the
       await touch('touchMove', [{ x, y: y - pad.height }])
     })
     const s = await pilotToFinish(page)
-    await standings(page, s)
+    // Touch holds the same tuck for the same race time as the keyboard did.
+    same('Logan Pass', 'the phone', await standings(page, s))
     await snap(page, 'logan-pass-phone')
     assert.deepEqual(errors, [])
+  } catch (error) {
+    await snap(page, 'failed-logan-pass-phone').catch(() => {})
+    throw error
   } finally {
     await close()
   }

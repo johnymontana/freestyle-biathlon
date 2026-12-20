@@ -19,6 +19,8 @@ export function e2eOptions(search) {
 export const pilotPersona = { ...cast[0], id: PLAYER, name: 'You' }
 
 // A drive that fills its own input, then hands it to the heat as the player's keys and steer.
+// It runs before heat.update counts the tick, so the pilot may think on the same update as the
+// rider after it; the heat still plays out the same every time.
 function pilotInput(drive, heat) {
   const input = { keys: new Set(), steer: 0 }
   return () => {

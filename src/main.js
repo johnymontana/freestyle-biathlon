@@ -1163,7 +1163,8 @@ function results() {
   paused = true
   resetInput()
   sound.mix('results')
-  const prev = personalBest(race.course, race.score)
+  // A test's piloted run (?e2e) reads the best but never sets one.
+  const prev = personalBest(race.course, e2e ? 0 : race.score)
   sound.speak(race.score > prev ? 'best' : 'finish')
   resultsPanel(prev)
 }
