@@ -77,11 +77,16 @@ const expected = [
 // Runs `items` into a stand-in heat at 10 ticks a second until `until`, telling stories as the
 // game does. graph: read the heat graph; skip(t): the frame loop does not tick then; quiet(t): it
 // ticks quietly (a range). Returns the stories told, each with the heat time it was told at.
-async function tell(items, until, { graph = true, skip = () => false, quiet = () => false } = {}) {
+async function tell(
+  items,
+  until,
+  { graph = true, skip = () => false, quiet = () => false, covered = null } = {},
+) {
   const heat = stand()
   const queue = items.toSorted((a, b) => a.t - b.t)
   const session = graph ? await openHeatGraph(engine, heat) : null
   const teller = new Storyteller(heat)
+  teller.covered = covered
   // Each flush restores the race timeout; the reads here check what is told, not how fast.
   if (session)
     teller.attach((name, params) => {
@@ -155,6 +160,27 @@ test("without Relate lead changes and the player's own passes are still told, an
       ['leadChange', 'B takes the lead from you'],
       ['playerPassed', 'C passed you · 3rd'],
     ],
+  )
+})
+
+test('a lead change or pass a named call covered is neither told nor holds the caption gap', async () => {
+  // The calls of #181 said the lead change at 10 s; a pass 1.5 s later is told at once.
+  const items = [...script.filter((e) => e.t < 14), overtake(11.5, 'c', 'you')]
+  const covered = (s) => s.kind === 'leadChange'
+  const { told } = await tell(items, 16, { graph: false, covered })
+  assert.deepEqual(
+    told.map((s) => [s.kind, s.t]),
+    [
+      ['playerPass', 7],
+      ['playerPassed', 11.5],
+    ],
+  )
+  // With nothing covered, as without the calls bank or below full commentary, the lead change is
+  // told and the pass waits out the gap.
+  const alone = await tell(items, 16, { graph: false })
+  assert.deepEqual(
+    alone.told.map((s) => s.kind),
+    ['playerPass', 'leadChange', 'playerPassed'],
   )
 })
 

@@ -172,7 +172,8 @@ export function acts(r, rifle = false, a = {}) {
     a.sling = held === null ? windowed(r.clock ?? 0, 0.1, 0.1 + BLEND.sling) : windowed(held, 0, BLEND.sling)
     a.aim = held === null ? a.sling : windowed(held, BLEND.aim[0], BLEND.aim[0] + BLEND.aim[1])
     if (r.phase === 'range' && r.cooldown > 0) {
-      const since = BLEND.recoil - r.cooldown
+      // Under the graded range the bolt takes longer than the recoil pose (#312); bolt is its time.
+      const since = (r.bolt ?? BLEND.recoil) - r.cooldown
       a.recoil = windowed(since, 0, 0.04) * (1 - windowed(since, 0.04, BLEND.recoil))
     }
   }
