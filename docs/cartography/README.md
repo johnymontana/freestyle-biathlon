@@ -16,8 +16,15 @@ These images support the cartography review of December 2026. The review, the cr
   - [water-park.jpg](water-park.jpg): the park band, with the main rivers and the larger lakes.
   - [water-district-mcdonald.jpg](water-district-mcdonald.jpg): the district band around Lake McDonald, with streams of order 4 and up.
   - [water-many-glacier-lakes.jpg](water-many-glacier-lakes.jpg): Lake Josephine and Swiftcurrent Lake at the course band, frozen lakes with a pale centre, shore line and snow rim.
-  - [water-rising-wolf-phone.jpg](water-rising-wolf-phone.jpg): Two Medicine Lake under Rising Wolf on a 390 px phone.
+  - [water-rising-wolf-phone.jpg](water-rising-wolf-phone.jpg): Two Medicine Lake under Rising Wolf on a 390 px phone at the valley band: 50 m contours, 250 m index lines, rock tone and forest.
   - [ice-grinnell-readout.jpg](ice-grinnell-readout.jpg): Grinnell, Gem and Salamander ice of 2015 at the course band, the dashed 1966 margin, waterfall symbols and the probe readout with the USGS area change.
+- `ground-*.jpg` show the forest, rock and contours baked into the relief tiles (#278, #279), captured the same way on 20 December 2026.
+  - [ground-logan-course.jpg](ground-logan-course.jpg): Logan Pass (`?run=1`) at the course band: 20 m contours with labelled 100 m index lines, blue on perennial snow, rock hachures on Clements Mountain and soft-edged forest.
+  - [ground-rising-wolf-course.jpg](ground-rising-wolf-course.jpg): Rising Wolf (`?run=13`) closer in, with index heights in ladders up the face and krummholz dots fading out above the treeline.
+  - [ground-garden-wall.jpg](ground-garden-wall.jpg): the Garden Wall and Swiftcurrent Glacier at the course band zoomed out, the wall in warm grey rock, the forest below it with no cover cell showing as a square, and blue contours on the glaciers.
+  - [ground-gould-rock.jpg](ground-gould-rock.jpg): Mount Gould, on the 40 m base only, now without blocks, with rock tone and hachures and blue contours on Grinnell and Gem glaciers.
+  - [ground-rising-wolf-phone.jpg](ground-rising-wolf-phone.jpg): Rising Wolf on a 390 px phone at the valley band: 50 m contours, 250 m index lines, rock tone and forest.
+  - [ground-ski-minimap.jpg](ground-ski-minimap.jpg): the Quick Run minimap at Logan Pass, contours without numbers.
 
 - `roads-*.jpg` and `divide-*.jpg` show the roads, facilities, borders and divides of #282 and #283, captured with `pnpm dev` in headless Chromium on 20 December 2026.
   - [roads-park.jpg](roads-park.jpg): the park band with route shields, the borders, CANADA and UNITED STATES, the neighbours' names and CONTINENTAL DIVIDE.

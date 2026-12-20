@@ -9,6 +9,7 @@
 import { aircraft, planned } from './layers/aircraft.js'
 import { mask, outline } from './layers/boundary.js'
 import { borders } from './layers/borders.js'
+import { contours } from './layers/contours.js'
 import { all, card as cardLine, close, ends, forks, line, ranges, ski, skiRanges } from './layers/courses.js'
 import { divide } from './layers/divide.js'
 import { facilities } from './layers/facilities.js'
@@ -33,6 +34,7 @@ const atlas = [
   relief,
   glaciers,
   water,
+  contours,
   grid,
   mask,
   // Borders and the divides under roads, roads under trails and courses (#282, #283).
@@ -62,12 +64,30 @@ const atlas = [
 export const presets = {
   courseMap: preset(atlas, { pinMode: 'course' }),
   flightChart: preset(atlas, { pinMode: 'chart' }),
-  skiMini: preset([relief, glaciers, water, divide, roads, forks(3), ski, skiRanges, field, skier]),
-  flightMini: preset(
-    [relief, glaciers, water, borders, outline, divide, roads, all, planned, north, pins, pads, aircraft],
-    { pinMode: 'mini' },
+  skiMini: preset(
+    [relief, glaciers, water, contours, divide, roads, forks(3), ski, skiRanges, field, skier],
+    { contourLabels: false },
   ),
-  card: preset([relief, glaciers, water, divide, roads, cardLine]),
+  flightMini: preset(
+    [
+      relief,
+      glaciers,
+      water,
+      contours,
+      borders,
+      outline,
+      divide,
+      roads,
+      all,
+      planned,
+      north,
+      pins,
+      pads,
+      aircraft,
+    ],
+    { pinMode: 'mini', contourLabels: false },
+  ),
+  card: preset([relief, glaciers, water, contours, divide, roads, cardLine], { contourLabels: false }),
 }
 // The park-wide course picker is the course map's park and district bands.
 presets.coursePicker = presets.courseMap

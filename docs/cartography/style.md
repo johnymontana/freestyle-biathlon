@@ -45,41 +45,71 @@ Shadow strength grows with height from 0.6 to 1.0, so summits show more contrast
 
 The three lights give each pixel a light level: 0.5 on flat ground, so flat ground keeps its height tint and lettering reads on it, more on slopes facing the north-west and less on slopes facing away. `relief.gain` (1.25) scales the change from flat. `reliefRGB(height, light)` turns a height and a light level into a colour; `reliefTone` gives the same as hex.
 
-Each band generalises the relief its own way (`relief.bands`). The park and district bands sample only the 40 m base and smooth it twice, so no 10 m inset is shaded there. Exaggeration makes up for the slope that smoothing removes.
+Each band generalises the relief its own way (`relief.bands`). The park and district bands sample only the 40 m base and smooth it twice, so no 10 m inset is shaded there. Exaggeration makes up for the slope that smoothing removes. At the valley, course and detail bands, ground that only the 40 m base covers is blurred over most of a base cell (two box passes of 30 m), so its bilinear facets do not show as blocks; the 10 m insets stay sharp and blend into the blur over their 120 m margin.
 
-| Band     | Metres per tile pixel | Smoothing passes | Heights from  | Exaggeration | Interim contours |
-| -------- | --------------------- | ---------------- | ------------- | ------------ | ---------------- |
-| park     | 80                    | 2                | 40 m base     | 3            | none             |
-| district | 40                    | 2                | 40 m base     | 2            | none             |
-| valley   | 10                    | 1                | `elevation()` | 1.2          | 100 m            |
-| course   | 5                     | 0                | `elevation()` | 1            | 20 m and 100 m   |
-| detail   | 1.25                  | 0                | `elevation()` | 1            | 20 m and 100 m   |
+| Band     | Metres per tile pixel | Smoothing passes | Heights from  | Exaggeration | Contours (minor, index)  |
+| -------- | --------------------- | ---------------- | ------------- | ------------ | ------------------------ |
+| park     | 80                    | 2                | 40 m base     | 3            | none                     |
+| district | 40                    | 2                | 40 m base     | 2            | 100 m                    |
+| valley   | 10                    | 1                | `elevation()` | 1.2          | 50 m, 250 m              |
+| course   | 5                     | 0                | `elevation()` | 1            | 20 m, 100 m              |
+| detail   | 1.25                  | 0                | `elevation()` | 1            | 20 m, 100 m, 10 m dashed |
 
 `relief.overview` is one 240 m tile of the whole park, the fallback of last resort while a band's tiles paint. The district band shades at 40 m rather than 80 m so the flight minimap, which sits in that band, is not magnified sevenfold on a high-density screen.
 
 ### Ground and water
 
-| Token             | Hex       | Use                                                          |
-| ----------------- | --------- | ------------------------------------------------------------ |
-| `forest.multiply` | `#a9c0a0` | Multiplied over the relief                                   |
-| `rock.fill`       | `#c9c4bb` | Cliffs, scree and bare rock                                  |
-| `rock.line`       | `#6e675f` | Cliff lines                                                  |
-| `ice.fill`        | `#eaf3f9` | Glaciers                                                     |
-| `ice.edge`        | `#79a9c9` | Glacier outline                                              |
-| `water.fill`      | `#a8c8dc` | Lakes                                                        |
-| `water.shore`     | `#5d8db0` | Shores and streams                                           |
-| `contour.ground`  | `#8c7b6b` | Contours on ground, brown-grey                               |
-| `contour.ice`     | `#5f93bb` | Contours on ice, blue                                        |
-| `contour.opacity` | 0.3, 0.55 | Interim raster contours in the relief tiles, minor and index |
-| `iceTint`         | 0.6       | Share of `ice.fill` in the interim glacier tint              |
-| `human.boundary`  | `#4e8a3e` | Park boundary, green                                         |
-| `human.trail`     | `#8e4b2c` | Trails, red-brown                                            |
-| `human.road`      | `#6b5a4e` | Roads                                                        |
-| `human.building`  | `#4a4440` | Buildings                                                    |
+| Token              | Hex       | Use                                                          |
+| ------------------ | --------- | ------------------------------------------------------------ |
+| `forest.multiply`  | `#aec2b0` | Multiplied over the relief, a muted snow-dusted spruce green |
+| `forest.crown`     | `#8fa894` | Darker crowns, smooth noise at the course and detail bands   |
+| `forest.krummholz` | `#5f7c68` | Krummholz dots above the treeline                            |
+| `rock.fill`        | `#d6cfc6` | Multiplied over steep rock and bare cliffs, a warm grey      |
+| `rock.line`        | `#5e554c` | Rock hachures and scree dots                                 |
+| `ice.fill`         | `#eaf3f9` | Perennial snow off the named glaciers                        |
+| `ice.edge`         | `#79a9c9` | Glacier outline                                              |
+| `water.fill`       | `#a8c8dc` | Lakes                                                        |
+| `water.shore`      | `#5d8db0` | Shores and streams                                           |
+| `contour.ground`   | `#8c7b6b` | Contours on ground, brown-grey                               |
+| `contour.ice`      | `#5f93bb` | Contours on ice and perennial snow, blue                     |
+| `contour.label`    | `#7a6858` | Contour heights on ground                                    |
+| `contour.iceLabel` | `#4f83ab` | Contour heights on ice                                       |
+| `iceTint`          | 0.6       | Share of `ice.fill` in the tint for perennial snow           |
+| `human.boundary`   | `#4e8a3e` | Park boundary, green                                         |
+| `human.trail`      | `#8e4b2c` | Trails, red-brown                                            |
+| `human.road`       | `#6b5a4e` | Roads                                                        |
+| `human.building`   | `#4a4440` | Buildings                                                    |
 
-Contours run every 20 m with an index line every 100 m.
+Forest, rock and contours bake into the relief tiles with the shading (#278, #279); the sections below describe them. Raster water stays in the tiles only outside the park and away from the vector lakes, and the perennial snow tint only away from the named glaciers.
 
-Until the cover, water, glacier and contour issues land (#278, #279, #280, #281), the relief tiles carry an interim version of each so the map loses nothing: water cells in `water.fill` with a `water.shore` pixel at the edge, forest multiplied by `forest.multiply` (smoothed with the heights at the park and district bands), ice mixed toward `ice.fill`, and one-pixel contours at the intervals in the band table above.
+### Forest
+
+The terrain grid's cover classes (0 open, 1 forest, 2 rock, 3 water, 4 ice) come from ESA WorldCover on 10 m insets and the 40 m base. `src/carto/cover.js` turns each class into a fraction: an indicator on its own tile's lattice, smoothed with a 1-2-1 kernel and read bilinearly between cell centres, blended from an inset into the base over the same 120 m margin as the heights. The painter thresholds the forest fraction at one half with a soft edge `ground.forest.edge` (1.4) tile pixels wide, so an edge follows the cells' shape without their corners and stays within half a cell of the trees in the 3D scout. Bands whose pixels are coarser than a cell read the classes nearest and smooth them with the heights.
+
+The fill multiplies the shaded relief by `forest.multiply`, so lit and shadowed slopes keep their contrast through the trees and forest in shadow is darker and cooler. At the course and detail bands smooth noise of 40 m and 14 m darkens it toward `forest.crown` by up to 30%, a texture fixed to the ground that does not shimmer. Open ground stays the plain snow tone: no meadow green on a winter map.
+
+Above the modelled treeline (`habitat().limit` in `src/botany.js`: 2,090 m west of the Continental Divide and 1,830 m east, plus 63 m in forest, `ground.forest.treeline`) the fill fades out from 150 m below the limit to 40 m above it. At the course and detail bands krummholz dots in `forest.krummholz` take over up to 140 m above it, scattered on a jittered lattice fixed to the world. The side of the divide comes from the park pack's Continental Divide (`divideSide` in `src/carto/layers/relief.js`). The canopy scenery layer is not loaded by the maps, so glades come from the cover classes only.
+
+### Rock
+
+Rock-class ground from 25° up and any snow-free ground steeper than 52° (`ground.rock`) counts as rock, rising smoothly to full at 40° and 56°. The tiles multiply it by `rock.fill` at `ground.rock.tone` of the band: 0.35 at the park band, 0.45 at district, 0.55 at valley and 0.6 closer, so cliff bands such as the Garden Wall and the faces of Clements Mountain and Mount Gould read as warm grey rock. At the course and detail bands rock steeper than 40° carries Swiss-style hachures: short strokes in `rock.line` down the fall line on a jittered lattice 4 tile pixels apart, at 0.2 opacity on lit faces up to 0.45 in shadow. Rock between 25° and 40° gets a sparse scree stipple. Each mark reads its slope and cover from its world position, so marks that cross a tile edge match and nothing moves when the map pans.
+
+### Contours
+
+`src/carto/layers/contours.js` traces contours from each tile's height grid by marching squares, saddles split by the cell centre, and stamps them as antialiased strokes of constant width into a transparent overlay tile that bakes with the relief tile. The `contours` layer draws the cached overlays above the ice and the water, so a line on a glacier shows on the ice; the overlay leaves the vector lakes and raster water clear.
+
+| Token                   | Value                           | Use                                                                                      |
+| ----------------------- | ------------------------------- | ---------------------------------------------------------------------------------------- |
+| `contours.bands`        | per band                        | Intervals: none at park; 100 m at district; 50 and 250 m at valley; 20 and 100 m closer  |
+| `contours.bands.detail` | 10 m helper                     | Dashed helper lines on ground flatter than `contours.flat` (8°), at the detail band      |
+| `weights[band].contour` | 0.5 to 0.65 px, index 1.6 times | Line weights in CSS pixels at the band's middle zoom (`scale` CSS pixels per tile pixel) |
+| `contours.opacity`      | 0.55, 0.78, 0.45                | Minor, index and helper lines                                                            |
+| `contours.thin`         | 2 px                            | Where minor lines come closer, only index lines stay                                     |
+| `contours.label`        | Barlow Condensed 500, 11 px     | Index heights at the course and detail bands, `contour.label` on ground, blue on ice     |
+
+Inks follow the Swiss convention: `contour.ground` on ground, `contour.ice` on the named glaciers' 2015 ice and on perennial snow. On steep rock minor lines give way to the rock drawing and index lines lighten by up to 45%. Index heights are in metres, set in ladders up the fall line from seeds on a world lattice 190 tile pixels apart, up to three each way, upright to the slope with the top pointing uphill, and the line breaks under each number. They avoid lakes, steep rock and lines too close to hold them. The game has no units setting, so heights are metres only.
+
+Contour widths are constant in tile pixels: a line on a 50° slope is as wide as one on a 10° slope. Because the tiles scale with zoom inside a band, a line's CSS width varies by up to twice either way of the nominal weight as the map zooms within a band.
 
 ### Water
 
@@ -173,9 +203,9 @@ Bands are chosen by metres per screen pixel. Weights are in CSS pixels; 0 means 
 | -------- | ---------------- | ----------------------- | ----- | ----- | ---- | -------- | ------------------------ |
 | park     | 60 and over      | none                    | 0.6   | none  | 1    | 1.6      | 2, 1.5                   |
 | district | 20 to 60         | 0, 0.6                  | 0.8   | 0.6   | 1.2  | 1.8      | 2.5, 1.5                 |
-| valley   | 6 to 20          | 0, 0.8                  | 1     | 0.8   | 1.6  | 2        | 3, 1.5                   |
-| course   | 1.5 to 6         | 0.5, 1                  | 1.2   | 1     | 2    | 2.4      | 4, 2                     |
-| detail   | under 1.5        | 0.6, 1.2                | 1.4   | 1.2   | 2.4  | 2.8      | 5, 2                     |
+| valley   | 6 to 20          | 0.5, 0.8                | 1     | 0.8   | 1.6  | 2        | 3, 1.5                   |
+| course   | 1.5 to 6         | 0.6, 0.96               | 1.2   | 1     | 2    | 2.4      | 4, 2                     |
+| detail   | under 1.5        | 0.65, 1.04              | 1.4   | 1.2   | 2.4  | 2.8      | 5, 2                     |
 
 A map's band comes from `compose()` in `src/carto/compose.js`. A surface that passes a `bandTracker()` from `src/carto/bands.js` keeps its band until the scale passes a neighbouring limit by 15%, so a map zoomed near a limit does not flicker. Layers name the bands they show in and never test the scale. The course map passes a tracker. The relief, trail and boundary layers follow the band. The other layers moved from `src/atlas.js` in #275 still use today's switches, kept exactly as `LEGACY` in `bands.js` (all courses and pins below 0.043 px/m, tree wells above 0.4, trunks above 2, peak heights above 0.11) until the base map issues move each layer onto its bands.
 
@@ -191,6 +221,7 @@ Every 2D map draws through `src/carto/`, which takes canvas contexts from its ca
 - `names.js`: which gazetteer names a band shows and their candidate slots. `text.js`: fonts from the type classes, letters along a path and halo drawing.
 - `draw.js`: shared strokes, dots, halo labels, routes and arrows.
 - `layers/relief.js`: the relief painter. `reliefPainter(grid, { canvas, schedule })` shades world-aligned 512 px tiles per band from `elevation()`, which blends each 10 m inset into the 40 m base over 120 m, so inset edges leave no seam. Tiles live in a least recently used cache with a pixel budget; the overview and park tiles stay as fallbacks. A missing tile paints a few rows at a time from `schedule`, while the next coarser cached tile stands in, and the surface's `repaint` runs when it is ready. Only the single overview tile is ever painted inside a frame, once. `src/relief.js` supplies the canvas factory and an idle-callback scheduler, so `src/carto/` stays free of the DOM.
+- `cover.js`, `rock.js` and `layers/contours.js`: forest, krummholz, rock and contours, which the relief painter bakes into each tile and its contour overlay in the same idle steps (#278, #279). `ink.js` holds the antialiased stamps and the world-seeded hash they share. Labels are kept with each cached tile and set by the `contours` layer every frame, so their size stays fixed while the tile scales.
 
 `src/atlas.js` keeps the dialog, pointer handling, the profile and the readout, and calls `compose`. `src/main.js` imports `src/atlas.js` lazily beside the terrain, with the park pack decoder and `relief()` that it re-exports, so no map code sits in the entry chunk. Code that the entry needs, such as the flight HUD, takes `runNumber` and `arrow` from `src/carto/draw.js` and `flightGuide` from `src/flight-sites.js`, never from `src/atlas.js`. `tests/map-golden.test.js` pins what each surface draws; see [CONTRIBUTING](../../CONTRIBUTING.md#golden-map-logs). The `legacy` group in `style.js` holds the remaining dark atlas colours until the base map issues replace them. Grid, mask, boundary and trail colours left it in #277.
 
