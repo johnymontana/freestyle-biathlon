@@ -72,8 +72,8 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       'assets/relate/career-worker.js',
       // heat-session.js bundles the heat event graph and the results story (#65, #66).
       'assets/relate/heat-session.js',
-      // statements.js: the statement helper and catalogue that pack.js, minds.js and
-      // heat-session.js share.
+      // statements.js: the statement() helper (src/relate/statements/index.js) that pack.js,
+      // minds.js and heat-session.js share.
       'assets/relate/statements.js',
       // pack.js bundles the course graph and its statements, all under src/relate/.
       'assets/relate/pack.js',
@@ -198,6 +198,17 @@ test('Relate is compiled into the web build and out of the offline file', async 
         /opfs:\/\/career|glacier-rush-career|Career saved|Career unavailable|careerStatus/.test(o.code),
     ),
   )
+})
+
+test('the game never imports the Relate or flight tooling under scripts/', () => {
+  const offenders = readdirSync('src', { recursive: true })
+    .filter((file) => /\.(m?js|html)$/.test(file))
+    .filter((file) =>
+      /(?:import|from)\s*\(?\s*['"][./]*scripts\/(?:relate|flight)\//.test(
+        readFileSync(join('src', file), 'utf8'),
+      ),
+    )
+  assert.deepEqual(offenders, [])
 })
 
 test('the Relate bench page is built only with RELATE_BENCH=1 or in a Vercel preview', async (t) => {

@@ -29,11 +29,14 @@ import { clamp } from './geo.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
+import { HEAT_CLOCK, rangeSetup } from './range-grades.js'
+import { aimAt, createRange, impact, offsetFrom, rangeRandom, stepRange, targetAt } from './marksmanship.js'
 export { species }
 export const time = (t) =>
   String(Math.floor(t / 60)).padStart(2, '0') + ':' + (t % 60).toFixed(2).padStart(5, '0')
 const held = (keys, ...codes) => codes.some((key) => keys.has(key))
-export const targetX = (i) => (i - 2) * 1.72
+// Target i's centre across the bank in metres; src/marksmanship.js owns the bank's geometry.
+export { targetX } from './marksmanship.js'
 
 // Race rules versions (ADR 0036): what each one turns on. Version 1 is a run alone and stays
 // frozen; version 2 is the Race 1 rule set, which every heat with rivals races and which can still
@@ -45,6 +48,8 @@ export const targetX = (i) => (i - 2) * 1.72
 // range exit per target standing (#149). racingLine: the groomed line and the shorter inside of a
 // bend (#150). branches: fork branch types (#151). shoves: a rider may shoulder a neighbour
 // (#147). Heat: shotEvents (#149), contact and sharedCrystals (#145), slipstream (#146).
+// range: 1 is today's range; 2 is the graded biathlon range of ADR 0050 (#306), which version
+// 1b (a run alone) and version 3 (a heat) turn on. Versions 1 and 2 never change it.
 const baseRules = {
   falls: false,
   overrun: false,
@@ -58,23 +63,28 @@ const baseRules = {
   sharedCrystals: false,
   shoves: false,
   slipstream: false,
+  range: 1,
+}
+const race1 = {
+  falls: true,
+  overrun: true,
+  lanes: true,
+  ammo: 5,
+  penalties: true,
+  racingLine: true,
+  branches: true,
+  shotEvents: true,
+  contact: true,
+  sharedCrystals: true,
+  shoves: true,
+  slipstream: true,
+  range: 1,
 }
 export const RULESETS = Object.freeze({
   1: Object.freeze(baseRules),
-  2: Object.freeze({
-    falls: true,
-    overrun: true,
-    lanes: true,
-    ammo: 5,
-    penalties: true,
-    racingLine: true,
-    branches: true,
-    shotEvents: true,
-    contact: true,
-    sharedCrystals: true,
-    shoves: true,
-    slipstream: true,
-  }),
+  '1b': Object.freeze({ ...baseRules, range: 2 }),
+  2: Object.freeze(race1),
+  3: Object.freeze({ ...race1, range: 2 }),
 })
 export const RULES = Object.freeze(Object.keys(RULESETS))
 export function rulesetOf(rules) {
@@ -142,12 +152,14 @@ export const lateralOf = ({ x, line, d }) => x + (line?.offset(d) ?? 0)
 export class Race {
   // rules: the rules version. penalty: seconds held per missed target when the rules have
   // penalties, 0 for Show Off. penalties: hold misses whatever the rules say; a Quick Run heat
-  // under ?rules=1 sets it (ADR 0036's win rule), a solo race does not.
+  // under ?rules=1 sets it (ADR 0036's win rule), a solo race does not. Under the graded range
+  // (ADR 0050) only: heat caps the range clock at HEAT_CLOCK in place of the grade's, and
+  // rangeSeed seeds the rider's hold and wind, drawn from random when absent.
   constructor(
     course,
     notify = () => {},
     random = Math.random,
-    { rules = '1', penalty = missPenalty, penalties = null } = {},
+    { rules = '1', penalty = missPenalty, penalties = null, heat = false, rangeSeed = null } = {},
   ) {
     this.ruleset = rulesetOf(rules)
     Object.assign(this, {
@@ -228,6 +240,12 @@ export class Race {
     this.penalty = 0
     this.penalties = 0
     // The racing line (#150): groomed snow on runs 1 to 7, and the gates that scrape it.
+    // The graded range (ADR 0050): the seed of this rider's hold and wind, drawn after every draw
+    // rules 1 and 2 make, and whether a heat caps the clock.
+    if (this.ruleset.range === 2) {
+      this.rangeSeed = rangeSeed ?? Math.floor(random() * 4294967296)
+      this.heatClock = heat
+    }
     this.groomed = this.ruleset.racingLine && isGroomed(course)
     this.scrapes = this.groomed
       ? this.items
@@ -594,6 +612,19 @@ export class Race {
     this.clock = 16
     // Rules 2 has no spare rounds, so every miss leaves a target standing (ADR 0036, #130).
     this.ammo = this.ruleset.ammo
+    // The graded range (#309, ADR 0050): the course's grade for this stage sets the rounds, five
+    // and its spares, and the clock, which a heat caps at HEAT_CLOCK in place of the grade's.
+    if (this.ruleset.range === 2) {
+      this.setup = rangeSetup(this.course, this.next)
+      this.ammo = this.rounds = 5 + this.setup.spares
+      this.clock = this.clockStart = this.heatClock ? HEAT_CLOCK : this.setup.clock
+      // The aim, hold and impacts in target units (#308), seeded per rider and range.
+      this.shooting = createRange({
+        grade: this.setup,
+        stage: this.setup.stage,
+        random: rangeRandom(this.rangeSeed, this.next),
+      })
+    }
     this.focus = 5
     this.cooldown = 0
     this.steady = false
@@ -616,6 +647,23 @@ export class Race {
     } else this.say('miss', 'Miss')
     if (!this.ammo || this.targets.every(Boolean)) this.clearRange()
   }
+  // Fires under the graded range (#308, ADR 0050): the shot lands where src/marksmanship.js says
+  // and goes through shoot like any other. to: a point to aim at first, in target units, as a
+  // pointer gives it; scale: the hit radius's share, 1.3 on touch until #320 moves it into the
+  // grade. Returns the target index hit, -1 for a miss, or null when no shot is allowed.
+  fire({ to = null, scale = 1 } = {}) {
+    const state = this.shooting
+    if (!state || this.phase !== 'range' || this.cooldown > 0) return null
+    if (to) aimAt(state, to)
+    const point = impact(state)
+    const i = targetAt(point, scale)
+    if (i < 0) this.shoot(-1)
+    else {
+      const { dx, dy } = offsetFrom(point, i)
+      this.shoot(i, dx, dy)
+    }
+    return i
+  }
   clearRange() {
     this.phase = 'leaving'
     this.clock = exitHold
@@ -633,7 +681,9 @@ export class Race {
     )
     this.next++
   }
-  update(dt, keys, steer = 0) {
+  // aim: the graded range's aim input (#308): { ax, ay } rates or { to } a point in target
+  // units, and fire to shoot once this step. Ignored under range 1.
+  update(dt, keys, steer = 0, aim = null) {
     const { hold } = this
     this.hold = null
     this.heldBack = false
@@ -672,6 +722,10 @@ export class Race {
       this.steady = this.focus > 0 && held(keys, 'ShiftLeft', 'ShiftRight')
       if (this.steady) this.focus -= dt
       this.bpm = Math.max(85, this.bpm - dt * 4)
+      if (this.shooting) {
+        stepRange(this.shooting, dt, { ...aim, breath: this.steady, bpm: this.bpm })
+        if (aim?.fire) this.fire()
+      }
       if (this.clock <= 0) this.clearRange()
       return
     }
