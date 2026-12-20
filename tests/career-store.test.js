@@ -3,107 +3,17 @@
 // real worker in browsers.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { MessageChannel } from 'node:worker_threads'
-import { isWasmTrap, loadEngine } from '../scripts/relate/engine.mjs'
-import { DUMP_FORMAT, careerHost, dump, load, migrate, named, serve } from '../src/relate/career-host.js'
+import { DUMP_FORMAT, dump, load, migrate, named } from '../src/relate/career-host.js'
 import { careerLine, openCareer } from '../src/relate/career.js'
 import { careerSlot } from '../src/relate/career-slot.js'
 import { Profile } from '../src/profile.js'
 import { SCHEMA, catalog, engineVersion, migrations } from '../src/relate/statements/career.js'
 import { statement } from '../src/relate/statements/index.js'
+import { device, engine, memoryIdb, spawner } from './career-fixtures.js'
 
-const engine = { ...(await loadEngine()), isWasmTrap }
 // The engine's own version, which the store records in :Meta.
 const VERSION = JSON.parse(new engine.RelateDb().execute(engineVersion.text, null)).rows[0].version
 const meta = [{ schema: SCHEMA, engine: VERSION }]
-
-// A Web Locks stand-in shared by the "tabs" of one test.
-function lockManager() {
-  const held = new Set()
-  return {
-    async request(name, { ifAvailable }, cb) {
-      assert.ok(ifAvailable)
-      if (held.has(name)) return cb(null)
-      held.add(name)
-      try {
-        return await cb({ name })
-      } finally {
-        held.delete(name)
-      }
-    },
-  }
-}
-
-// An IndexedDB stand-in: one record, cloned like structured clone.
-function memoryIdb({ failLoad = false, failSave = false } = {}) {
-  const idb = {
-    record: null,
-    load: async () => {
-      if (failLoad) throw new Error('IndexedDB blocked')
-      return idb.record && structuredClone(idb.record)
-    },
-    save: async (file) => {
-      if (failSave) throw new Error('Quota')
-      idb.record = structuredClone(file)
-    },
-  }
-  return idb
-}
-
-// One "device": a durable store that outlives tabs, kept as a dump between opens. `commits` counts
-// the engine's own commits on it, migrations included.
-function device({ durable = true } = {}) {
-  let saved = null
-  const d = {
-    commits: 0,
-    locks: lockManager(),
-    idb: memoryIdb(),
-    handle: null,
-    openDurable: async (e) => {
-      if (!durable) throw new Error('No origin private file system')
-      const db = new e.RelateDb()
-      if (saved) load(db, saved)
-      const commit = db.commit.bind(db)
-      db.commit = () => {
-        commit()
-        d.commits++
-        saved = dump(db)
-      }
-      d.handle = db
-      return db
-    },
-    get saved() {
-      return saved
-    },
-  }
-  return d
-}
-
-// A worker stand-in: the host serves one end of a channel, the client gets the other.
-function spawner(options) {
-  const spawned = []
-  const spawn = () => {
-    const { port1, port2 } = new MessageChannel()
-    const host = careerHost({ start: async () => engine, ...options })
-    serve(host, port1)
-    const worker = {
-      host,
-      postMessage: (m) => port2.postMessage(m),
-      set onmessage(fn) {
-        port2.onmessage = fn
-      },
-      onerror: null,
-      terminate() {
-        host.close()
-        port1.close()
-        port2.close()
-      },
-    }
-    spawned.push(worker)
-    return worker
-  }
-  return { spawn, spawned }
-}
 
 const riders = [
   { id: 'you', name: 'You', kind: 'player' },
