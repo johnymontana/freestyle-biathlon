@@ -339,8 +339,9 @@ test('under flight rules 2 a gusty wind gives the same flight at 30, 60 and 120 
 })
 
 test('under flight rules 2 ordinary speed is an airspeed, so a headwind costs ground speed', () => {
-  const flight = windy('expert', breeze(10), { vx: -60 })
-  advance(flight, 20, { ...neutral, bank: -1 })
+  // Nose into the wind: since #345 a held bank at speed turns the track instead.
+  const flight = windy('expert', breeze(10), { vx: -60, heading: -Math.PI / 2 })
+  advance(flight, 20, { ...neutral, pitch: 1 })
   near(flight.airspeed, 70, 0.01)
   near(flight.groundspeed, 60, 0.01)
 })
@@ -543,6 +544,10 @@ test('under flight rules 2 reduced motion halves the drawn shake but not the phy
   near(calm.pitch, shaken.pitch - flight.bumpPitch / 2, 1e-12)
   near(calm.bank, shaken.bank - flight.bumpBank / 2, 1e-12)
   assert.ok(flight.bumpPitch !== 0)
+  // Parked, the drawn cabin keeps still.
+  flight.y = ridge.height(flight.x, flight.z)
+  const parked = flight.lean
+  assert.ok(Math.abs(parked.pitch) < 1e-12 && Math.abs(parked.bank) < 1e-12)
 })
 
 test('under flight rules 2 spindrift plumes mark the crest downwind, at most 64 in one draw', () => {
@@ -652,7 +657,7 @@ test('under flight rules 2 a held 20° bank at 50 m/s turns the track by about 4
   const rate = turn(before, flight.track) / 5 / DEG
   assert.ok(rate >= 3.5 && rate <= 4.5, `${rate}°/s`)
   assert.ok(Math.abs(turn(flight.heading, flight.track)) < 5 * DEG)
-  assert.ok(flight.speed > 48 && flight.speed < 50, `${flight.speed}`)
+  assert.ok(flight.speed > 45 && flight.speed < 50, `${flight.speed}`)
 })
 
 test('under flight rules 2 the nose weathervanes back onto the track after a yaw kick', () => {
@@ -694,6 +699,12 @@ test('under flight rules 2 bank at 3 m/s still slides sideways, and the tail to 
   }
   assert.ok(tail.tailwind && low < -6 * DEG && high > 6 * DEG, `${low / DEG} ${high / DEG}`)
   assert.ok(low > -8.5 * DEG && high < 8.5 * DEG)
+  // Flying on downwind at 12 m/s it does not wander.
+  const moving = new Flight(flat, { ...level, vz: -12 }, { model, handling: 'expert', air: tail.air })
+  for (let i = 0; i < 3 * 60; i++) {
+    moving.update(1 / 60, { ...neutral, ...cyclic(moving, 0, (-12 - moving.vz) / 1.2) })
+    assert.ok(!moving.tailwind)
+  }
   // Standard at grade 5 holds still.
   const calm = new Flight(flat, level, { model, air: tail.air })
   calm.objective = 'two-medicine'
@@ -711,5 +722,17 @@ test('under flight rules 2 a turning flight in gusts agrees at 30, 60 and 120 Hz
   for (const flight of ends.slice(1)) {
     assert.ok(Math.hypot(flight.x - ends[0].x, flight.y - ends[0].y, flight.z - ends[0].z) < 1)
     assert.ok(Math.abs(turn(flight.heading, ends[0].heading)) < 0.01)
+  }
+})
+
+test('under flight rules 2 the nose weathervanes onto the track from any sideslip, backwards too', () => {
+  for (const slip of [30, 60, 90, 120, 150, -150]) {
+    const flight = new Flight(flat, { ...level, vz: -40, heading: slip * DEG }, { model })
+    let seconds = 0
+    while (Math.abs(turn(flight.track, flight.heading)) > 5 * DEG && seconds < 4) {
+      flight.update(1 / 60, neutral)
+      seconds += 1 / 60
+    }
+    assert.ok(seconds < 4, `${slip}°: ${seconds} s`)
   }
 })

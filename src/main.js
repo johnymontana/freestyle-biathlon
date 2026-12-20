@@ -957,7 +957,7 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
     { model: two?.rules2 ?? null, handling, air: sky },
   )
   air.flight.reduceMotion = options.reduceMotion
-  air.plumes = two?.createPlumes(scene, ground, sky)
+  air.plumes = two?.createPlumes(scene, ground, sky, air.park.air)
   air.contact = new Touchdown(air.flight)
   air.autopilot = new Autopilot(air.flight)
   air.lesson = site.role === 'base' ? 0 : null

@@ -159,9 +159,11 @@ export class Autopilot {
     // Spool up and climb straight off the pad, so the gear clears the ring.
     if (this.state === 'takeoff') {
       const gap = flight.ground.clearance(flight.x, flight.y, flight.z)
-      const thin = flight.model && flight.margin < THIN && gap > TAKEOFF / 2
+      // Rules 2 tilts away on a thin margin, or once the torque limit stops the climb (#344).
+      const stalled = gap > TAKEOFF / 5 && flight.vy < 0.5
+      const thin = flight.model && flight.margin < THIN && (gap > TAKEOFF / 2 || stalled)
       if (gap < TAKEOFF && !thin) {
-        controls.lift = 1
+        controls.lift = flight.model ? flight.model.lift(flight, 1) : 1
         return controls
       }
       this.state = 'flying'
@@ -266,7 +268,8 @@ export class Autopilot {
       if (flight.cruising || stop > ORDINARY + 30) climb = Math.max(climb, -4)
       this.want = climb
     }
-    return clamp((climb - flight.vy) / 4, -1, 1)
+    const lift = clamp((climb - flight.vy) / 4, -1, 1)
+    return flight.model ? flight.model.lift(flight, lift) : lift
   }
 
   // Cruise wherever Flight offers it. Drop out to shed speed for the stop or

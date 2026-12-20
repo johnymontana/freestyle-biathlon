@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { airGLSL } from './atmosphere.js'
 
 // Spindrift plumes blowing off crests downwind under flight rules 2 (#343), so the lee's sink
 // shows before the aircraft meets it. One instanced draw of at most COUNT ribbons within RANGE
@@ -16,6 +17,7 @@ attribute vec4 spot;
 attribute vec2 flow;
 varying vec2 vUv;
 varying float vStrength,vShift;
+varying vec3 vWorld;
 void main(){
   float speed=max(length(flow),.001);
   vec3 along=vec3(flow.x,0.,flow.y)/speed;
@@ -24,6 +26,7 @@ void main(){
   float reach=50.+10.*speed;
   vec3 p=spot.xyz+along*uv.x*reach+across*(uv.y-.5)*(12.+36.*spot.w)*(.3+uv.x)+vec3(0.,6.*uv.x,0.);
   vUv=uv;
+  vWorld=p;
   vShift=time*speed*.06;
   vStrength=spot.w*(1.-smoothstep(${RANGE - 700}.,${RANGE}.,distance(cameraPosition.xz,spot.xz)));
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -32,6 +35,8 @@ void main(){
 const fragmentShader = `
 varying vec2 vUv;
 varying float vStrength,vShift;
+varying vec3 vWorld;
+${airGLSL}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){
   vec2 i=floor(p),f=fract(p);
@@ -43,10 +48,11 @@ void main(){
   float shape=smoothstep(0.,.1,vUv.x)*(1.-vUv.x)*(1.-vUv.x)*sin(3.14159*vUv.y);
   float a=.6*vStrength*shape*smoothstep(.3,.8,streak);
   if(a<.004)discard;
-  gl_FragColor=vec4(.94,.97,1.,a);
+  gl_FragColor=vec4(aerial(vec3(.94,.97,1.),vWorld),a);
 }`
 
-export function createPlumes(scene, ground, air) {
+// `uniforms` are the scene's air uniforms (airUniforms), so the plumes take its haze and fog.
+export function createPlumes(scene, ground, air, uniforms) {
   const plane = new T.PlaneGeometry(1, 1).translate(0.5, 0.5, 0)
   const geometry = new T.InstancedBufferGeometry().copy(plane)
   plane.dispose()
@@ -59,7 +65,7 @@ export function createPlumes(scene, ground, air) {
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
-    uniforms: { time: { value: 0 } },
+    uniforms: { ...uniforms, time: { value: 0 } },
     vertexShader,
     fragmentShader,
   })
@@ -111,7 +117,9 @@ export function createPlumes(scene, ground, air) {
     update(flight, dt) {
       material.uniforms.time.value = flight.clock
       age += dt
-      if (age < REFRESH && Math.hypot(flight.x - lastX, flight.z - lastZ) < MOVE) return
+      // Fast cruise passes over plumes in seconds, so it refreshes only by the clock.
+      const moved = !flight.cruising && Math.hypot(flight.x - lastX, flight.z - lastZ) >= MOVE
+      if (age < REFRESH && !moved) return
       age = 0
       lastX = flight.x
       lastZ = flight.z

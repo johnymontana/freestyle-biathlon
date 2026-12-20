@@ -26,6 +26,8 @@ export { createPlumes } from './flight-plumes.js'
 const airDrag = (rel) => (rel <= 12 ? 0.35 * rel : 4.2 + 0.15 * (rel - 12))
 // The climb above what the margin allows falls at the rate lift raises it.
 const LIFT = 8
+// The power full lift adds to what is required.
+const PULL = 0.27
 // Seconds with lift released, or power to spare, before the transient refills.
 const REST = 8
 const LEAN_FADE = 3
@@ -33,11 +35,13 @@ const STILL = { wx: 0, wy: 0, wz: 0, speed: 0, from: 0, gustiness: 0, turbulence
 const DEG = Math.PI / 180
 const TAU = 2 * Math.PI
 // Turbulence (#343): up to 3° of attitude and 2 m/s of vertical air per unit, the attitude
-// never past 4°. Seconds to look ahead for a downdraft.
+// never past 4°. Seconds to look ahead for a downdraft, and the ground speed below which the
+// look-ahead counts no sink.
 const BUMP_TILT = 3 * DEG,
   BUMP_MAX = 4 * DEG,
   BUMP_CLIMB = 2,
-  AHEAD = 8
+  AHEAD = 8,
+  HOVERING = 5
 // Two sines each, so the bumps are band-limited and repeatable.
 const wave = (t, a, b, phase) =>
   0.6 * Math.sin((TAU * t) / a + phase) + 0.4 * Math.sin((TAU * t) / b + 2 * phase)
@@ -48,6 +52,7 @@ const KEEP = 12,
   BEST = 40, // m/s through the air that needs the least power, so climbs the fastest
   SLIM = 0.03,
   HAND_OUT = 250,
+  BRAKE = 4, // m/s² it plans to brake at for the hover, so it does not overshoot and loop back
   DECIDE = 650 // metres from the pad where it decides how to hand back
 
 const moved = { vx: 0, vz: 0, vy: 0 }
@@ -55,7 +60,7 @@ const moved = { vx: 0, vz: 0, vy: 0 }
 // Pedals and turns (#345): the pedals' yaw rate in a hover, the weathervane's rad/s at full
 // slip and the tailwind hover's wander.
 const PEDAL = 55 * DEG,
-  VANE = 1.2,
+  VANE = 1.3,
   WANDER = 8 * DEG,
   G = 9.81
 const smooth = (v, a, b) => {
@@ -73,8 +78,9 @@ const ONSET = 0.6,
   SETTLED_TURBULENCE = 0.5,
   // The autopilot descends no faster than this through the air below 12 m/s airspeed.
   GENTLE = 3,
-  GLIDE = 0.6, // metres down per metre to the hover, where it could settle
-  GLIDE_FROM = 2500
+  GLIDE = 0.2, // metres down per metre to the hover, where it could settle
+  GLIDE_FROM = 4000,
+  STEEP = 10 // m/s down there while still fast
 
 export const rules2 = Object.freeze({
   rules: 2,
@@ -101,7 +107,7 @@ export const rules2 = Object.freeze({
   // With reduced motion the drawn turbulence shake is halved; the physics keeps it (#343).
   lean(flight) {
     const k = clamp(flight.height / LEAN_FADE, 0, 1)
-    const calm = flight.reduceMotion ? 0.5 : 0
+    const calm = flight.reduceMotion ? 0.5 * k : 0
     return {
       pitch: flight.leanPitch * k - calm * flight.bumpPitch,
       bank: flight.leanBank * k - calm * flight.bumpBank,
@@ -147,7 +153,7 @@ export const rules2 = Object.freeze({
     // The transient is a 5 s budget drawn while pulling with under 10% to spare. It refills
     // only after REST seconds without pulling on a thin margin, so pulsing cannot sustain it.
     const level = AVAILABLE + (flight.handling === 'assisted' ? ASSISTED : 0)
-    const demand = flight.required + 0.27 * lift
+    const demand = flight.required + PULL * lift
     const pulling = lift > 0 && flight.required > level - TRANSIENT && demand > level
     const drawing = pulling && !flight.spent
     // Drawing the transient is over the torque limit (#344). Spending it clamps the power to
@@ -176,25 +182,19 @@ export const rules2 = Object.freeze({
       rz = flight.vz - dz
     const rel = Math.hypot(rx, rz)
     const drag = rel && (airDrag(rel) * (1 - Math.min(1, tilt))) / rel
-    // Coordinated turns (#345): from 10 m/s airspeed, the part of the bank's push across the
-    // track through the air turns that track instead, fully from 25 m/s. The part along it
-    // still pushes. Cruise is transit.
+    // Coordinated turns (#345): from 10 m/s airspeed, bank turns the track through the air in
+    // place of pushing sideways, fully from 25 m/s. Cruise is transit.
     const va = flight.airspeed
     const turning = flight.cruising ? 0 : smooth(va, 10, 25)
-    let across = 0
     if (turning) {
-      // Right of the track through the air, and how much of the body's right points there.
-      const nx = (wz - flight.vz) / va,
-        nz = (flight.vx - wx) / va
-      across = c * nx + s * nz
-      const side = (turning * right * across) / Math.max(1, tilt)
-      ax -= nx * side
-      az -= nz * side
+      const side = (turning * right) / Math.max(1, tilt)
+      ax -= c * side
+      az -= s * side
     }
     let vx = flight.vx + (THRUST * ax + boost * fx - drag * rx) * dt
     let vz = flight.vz + (THRUST * az + boost * fz - drag * rz) * dt
     if (turning) {
-      const turn = ((turning * across * G * Math.tan(right * TILT)) / va) * dt
+      const turn = ((turning * G * Math.tan(right * TILT)) / va) * dt
       const cos = Math.cos(turn),
         sin = Math.sin(turn),
         ux = vx - wx,
@@ -228,16 +228,20 @@ export const rules2 = Object.freeze({
 
   // The sink the terrain look-ahead projects: the climb through the air plus the worse of the
   // vertical air here and AHEAD seconds along the track (#343).
+  // In a hover there is no track to look along: a slow descent is a landing, not terrain ahead.
   sink(flight) {
+    if (flight.speed < HOVERING) return 0
     const wy = flight.updraft + flight.gust
     return flight.vy - wy + Math.min(wy, flight.ahead)
   },
 
   // Plain numbers for the scenery (#343): the leg wind aloft for the cloud shadows, and the
   // wind here for the trees.
+  // Cruise samples calm air, so the trees then sway with the leg wind aloft.
   weather(flight) {
     const drift = flight.air?.drift(flight.objective) ?? { x: 0, z: 0 }
-    return { x: drift.x, z: drift.z, speed: flight.wind?.speed ?? 0 }
+    const speed = flight.cruising ? Math.hypot(drift.x, drift.z) : (flight.wind?.speed ?? 0)
+    return { x: drift.x, z: drift.z, speed }
   },
 
   // The yaw rate the pedals ask for (#345): less authority with airspeed, the nose
@@ -245,22 +249,33 @@ export const rules2 = Object.freeze({
   // Cruise keeps the plain pedals.
   yaw(flight, pedal) {
     const va = flight.cruising ? 0 : flight.airspeed
-    const { wx, wz, speed } = flight.wind
-    const slip = va ? Math.sin(flight.heading - Math.atan2(flight.vx - wx, wz - flight.vz)) : 0
+    const { wx, wz } = flight.wind
+    const beta = va ? flight.heading - Math.atan2(flight.vx - wx, wz - flight.vz) : 0
+    const slip = Math.sin(beta)
     flight.slip = slip * Math.min(1, va / 20)
-    // The fin works with the flow along the tail boom, so flying sideways it stalls.
-    const along = va * Math.sqrt(1 - slip * slip)
-    let rate = pedal * PEDAL * (1 - 0.6 * smooth(va, 20, 60)) - VANE * slip * smooth(along, 8, 30)
+    // Full strength past 90°, so flying backwards the nose still swings round.
+    const vane = Math.cos(beta) < 0 ? Math.sign(slip) : slip
+    let rate = pedal * PEDAL * (1 - 0.6 * smooth(va, 20, 60)) - VANE * vane * smooth(va, 8, 30)
+    // Hovering or taxiing slowly with the relative wind from within 60° of the tail.
     const s = Math.sin(flight.heading),
       c = Math.cos(flight.heading)
+    const ax = wx - flight.vx,
+      az = wz - flight.vz
     flight.tailwind =
-      speed > 6 &&
-      va < 8 &&
-      wx * s - wz * c > speed / 2 &&
+      flight.speed < 8 &&
+      va > 6 &&
+      ax * s - az * c > va / 2 &&
       (flight.handling === 'expert' ||
         (flight.handling === 'standard' && legGrade(flight.objective).grade >= 9))
     if (flight.tailwind) rate += WANDER * Math.sin((TAU * flight.clock) / 4)
     return rate
+  },
+
+  // The autopilot never pulls into the transient, which is over the torque limit (#344).
+  lift(flight, lift) {
+    const level = AVAILABLE + (flight.handling === 'assisted' ? ASSISTED : 0)
+    if (flight.required <= level - TRANSIENT - 0.005) return lift
+    return Math.min(lift, Math.max(0, (level - flight.required) / PULL - 0.01))
   },
 
   // The autopilot turns by bank above 25 m/s and leaves the nose to weathervane (#345).
@@ -281,7 +296,11 @@ export const rules2 = Object.freeze({
     let pitch = (ax * s - az * c) / thrust
     let bank = (ax * c + az * s) / ((1 - turning) * thrust + turning * G * TILT)
     const tilt = Math.hypot(pitch, bank)
-    if (tilt > 1) {
+    if (tilt > 1 && turning && pitch < 0) {
+      // Braking tightens a banked turn, so it keeps the stick it needs.
+      pitch = Math.max(pitch, -1)
+      bank = Math.sign(bank) * Math.min(Math.abs(bank), Math.sqrt(1 - pitch * pitch))
+    } else if (tilt > 1) {
       pitch /= tilt
       bank /= tilt
     }
@@ -326,12 +345,12 @@ export const rules2 = Object.freeze({
   // Never ask for more climb than the power margin gives, and below 12 m/s airspeed never
   // descend faster than GENTLE through the air, easing in from higher speed so a fast descent
   // is arrested while slowing. The autopilot never settles (#344).
-  // Far from the hover it descends gently so cruise stays open, except on the final GLIDE_FROM
-  // metres where it could settle.
+  // Far from the hover it descends gently so cruise stays open, a little faster on the final
+  // GLIDE_FROM metres where it could settle.
   climb(autopilot, climb, far, toHover) {
     const { flight } = autopilot
     const risky = prone(flight)
-    if (far && !(risky && toHover < GLIDE_FROM)) climb = Math.max(climb, -4)
+    if (far) climb = Math.max(climb, risky && toHover < GLIDE_FROM ? -STEEP : -4)
     autopilot.want = climb
     climb = Math.min(climb, Math.max(0, 60 * flight.margin))
     if (!risky) return climb
@@ -344,7 +363,8 @@ export const rules2 = Object.freeze({
     return prone(autopilot.flight) ? Math.min(height, autopilot.hoverY + toHover * GLIDE) : height
   },
 
-  // Slow to the best-climb airspeed when the margin cannot give the climb wanted. Keep 12 m/s
+  // Slow to the best-climb airspeed when the margin cannot give the climb wanted, and in time
+  // to stop at the hover, since a banked loop back is wide (#345). Keep 12 m/s
   // through the air while climbing on a thin margin or flying the slow-flight approach, but
   // never inside the braking distance to the hover.
   steer(autopilot, target, dx, dz, d, toHover) {
@@ -352,6 +372,7 @@ export const rules2 = Object.freeze({
     const wind = flight.wind ?? STILL
     const along = (wind.wx * dx + wind.wz * dz) / d
     if (autopilot.want > 60 * flight.margin) target = Math.min(target, BEST + along)
+    target = Math.min(target, Math.sqrt(2 * BRAKE * toHover))
     const room = toHover > KEEP ** 2 / (2 * SLOW) + 2 * KEEP
     if (room && (autopilot.moving || (autopilot.want > 1 && flight.margin < THIN)))
       target = Math.max(target, KEEP + along)
@@ -394,7 +415,8 @@ function shake(flight, dt, floor) {
     flight.phase = { id: flight.objective, value: (hash(flight.objective ?? '') / 2 ** 32) * TAU }
   const t = flight.clock,
     p = flight.phase.value
-  const tilt = Math.min(BUMP_MAX, level * BUMP_TILT)
+  // Bumps fade into the ground like the vertical air, so a parked aircraft keeps still.
+  const tilt = Math.min(BUMP_MAX, level * BUMP_TILT) * floor
   flight.bump.pitch = tilt * wave(t, 2.3, 0.9, p)
   flight.bump.bank = tilt * wave(t, 2.9, 1.1, p + 2)
   flight.gust = level * BUMP_CLIMB * wave(t, 3.7, 1.3, p + 4) * floor

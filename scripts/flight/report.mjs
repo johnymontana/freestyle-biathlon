@@ -1,10 +1,12 @@
 // Flies the base to each drop at every Handling level and prints a table (#340).
 // Fails if a landing does not arrive within 240 s of the autopilot's hand-back, scores below
-// B at Standard, or settles with power or meets the torque clamp under rules 2 (#344).
+// B at Standard, or under rules 2 settles with power, meets the torque clamp, or whose autopilot
+// goes over torque or shows more than WARNING seconds of terrain warning (#344).
 //
 //   pnpm flight:report -- --rules 1
 //
-// Rules 2 adds each leg's settling events and torque clamps.
+// Rules 2 adds each leg's settling events, torque clamps, the autopilot's seconds over torque and
+// of terrain warning, and its least clearance over the obstacles away from both pads.
 import { appendFileSync } from 'node:fs'
 import { HANDLING } from '../../src/flight-rules.js'
 import { sites } from '../../src/flight-sites.js'
@@ -17,6 +19,8 @@ if (![1, 2].includes(rules)) throw new Error('--rules takes 1 or 2')
 
 // Handling changes nothing under rules 1, so only Standard is flown there.
 const levels = rules === 1 ? ['standard'] : HANDLING
+// Seconds of terrain warning the autopilot's transit may show under rules 2.
+const WARNING = 10
 const passing = (grade) => ['S', 'A', 'B'].includes(grade)
 const drops = sites.filter((site) => site.role === 'drop').sort((a, b) => gradeOf(a.id) - gradeOf(b.id))
 let failed = false
@@ -25,12 +29,17 @@ for (const site of drops)
   for (const handling of levels) {
     const r = fly({ from: 'west-glacier', to: site.id, rules, handling })
     const ok =
-      r.event === 'arrival' && (handling !== 'standard' || passing(r.grade)) && !r.settles && !r.clamps
+      r.event === 'arrival' &&
+      (handling !== 'standard' || passing(r.grade)) &&
+      (rules === 1 || (!r.settles && !r.clamps && !r.torque && r.warning <= WARNING))
     failed ||= !ok
     rows.push(
       `| ${gradeOf(site.id)} | ${site.name} | ${handling} | ${r.event} | ${r.grade ?? '—'} | ${r.points} | ` +
         `${r.landing.toFixed(1)} | ${r.seconds.toFixed(1)} | ${r.impacts} | ${r.maxPower.toFixed(2)} | ` +
-        (rules === 2 ? `${r.settles} | ${r.clamps} | ` : '') +
+        (rules === 2
+          ? `${r.settles} | ${r.clamps} | ${r.torque.toFixed(1)} | ${r.warning.toFixed(1)} | ` +
+            `${Math.round(r.clearance)} | `
+          : '') +
         `${ok ? 'ok' : 'FAIL'} |`,
     )
   }
@@ -40,9 +49,11 @@ const table = [
   ...(rules === 1 ? ['Handling does not change flight rules 1, so only Standard is flown.'] : []),
   '',
   '| Pilot grade | Drop | Handling | Event | Landing | Points | Landing s | Total s | Impacts | Max power | ' +
-    (rules === 2 ? 'Settling | Torque clamps | ' : '') +
+    (rules === 2
+      ? 'Settling | Torque clamps | Autopilot over torque s | Terrain warning s | Least clearance m | '
+      : '') +
     '|',
-  '|---|---|---|---|---|---|---|---|---|---|---|' + (rules === 2 ? '---|---|' : ''),
+  '|---|---|---|---|---|---|---|---|---|---|---|' + (rules === 2 ? '---|---|---|---|---|' : ''),
   ...rows,
   '',
 ]
@@ -51,7 +62,8 @@ if (process.env.GITHUB_STEP_SUMMARY)
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### Test pilot\n\n' + table.join('\n'))
 if (failed) {
   console.error(
-    'A leg did not land within 240 s, scored below B at Standard, settled or met the torque clamp.',
+    'A leg did not land within 240 s, scored below B at Standard, settled, met the torque clamp, ' +
+      'or its autopilot went over torque or warned of terrain too long.',
   )
   process.exit(1)
 }
