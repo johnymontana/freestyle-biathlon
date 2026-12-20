@@ -1516,6 +1516,19 @@ export class World {
     return { x: mix(near.x, far.x, f) / unit, y: (mix(near.y, far.y, f) - height) / unit }
   }
   // Under the graded range: a length on the player's plate in target units, in pixels across.
+  // The player's plate on screen under the graded range (#319), from its corners in target units
+  // about the middle disc: { left, right, top, bottom } in pixels, or null.
+  rangePlate(radius) {
+    if (this.rangeBank?.unit !== UNIT) return null
+    const { width } = plateSize(radius)
+    const corners = [-1, 1].flatMap((sx) =>
+      [-(BELOW + radius + RIM), radius + RIM].map((y) => this.rangePoint({ x: (sx * width) / 2, y })),
+    )
+    if (corners.some((p) => !p)) return null
+    const xs = corners.map((p) => p.x),
+      ys = corners.map((p) => p.y)
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }
+  }
   rangeScale(units) {
     const a = this.rangePoint({ x: 0, y: 0 }),
       b = this.rangePoint({ x: units, y: 0 })

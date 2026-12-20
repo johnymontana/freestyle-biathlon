@@ -138,6 +138,8 @@ export function installE2E(game) {
         snow,
         perUnit: world.rangeScale(1),
         centre: world.rangePoint({ x: 0, y: 0 }),
+        // The player's plate on screen (#319), for checking the HUD stays clear of it.
+        plate: world.rangePlate?.(race.setup?.radius ?? 1) ?? null,
       }
     },
   }

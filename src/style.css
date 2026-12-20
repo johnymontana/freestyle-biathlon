@@ -1169,6 +1169,259 @@ kbd + kbd {
     0 0 0 1px #ffffffa8,
     inset 0 0 0 1px #ffffffa8;
 }
+/* The graded range's panel (#319): one compact strip at the foot of the view, or under the clock
+   in portrait, clear of the bank in the middle. The old title and readout stay for range 1. */
+#range.graded .rangeTitle,
+#range.graded .ammo {
+  display: none;
+}
+:root {
+  --mark-breath: #65d8ff;
+  --mark-strain: #ff6b5b;
+  --mark-low: #ff6b5b;
+  --caption: 12px;
+}
+:root[data-palette='colour-safe'] {
+  --mark-breath: #4ea8ff;
+  --mark-strain: #ffb000;
+  --mark-low: #ffb000;
+}
+:root[data-captions='small'] {
+  --caption: 10px;
+}
+:root[data-captions='large'] {
+  --caption: 15px;
+}
+#gradedHud,
+#gLoop {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  text-align: center;
+  background: #051932c9;
+  border-radius: 12px;
+  border: 1px solid #ffffff50;
+  box-shadow: 0 5px 20px #02122530;
+  backdrop-filter: blur(8px);
+  z-index: 1;
+}
+#gradedHud {
+  bottom: 4%;
+  padding: 7px 14px;
+  width: max-content;
+}
+#gradedHud[hidden],
+#gLoop[hidden],
+#gradedHud [hidden] {
+  display: none !important;
+}
+#gLoop {
+  bottom: 8%;
+  padding: 5px 14px;
+  font: 700 15px var(--head);
+  text-transform: uppercase;
+  color: var(--acid);
+  width: max-content;
+}
+.gHead {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+.gHead strong {
+  font: 700 20px var(--head);
+  text-transform: uppercase;
+  color: var(--acid);
+}
+.gHead small,
+#gHint {
+  font-size: var(--caption);
+  letter-spacing: 0.04em;
+  max-width: min(520px, calc(100vw - 48px));
+  margin: 0 auto;
+}
+:root[data-caption-background='false'] #gradedHud {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  text-shadow:
+    0 1px 2px #000,
+    0 0 6px #000;
+}
+.gRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 16px;
+  font-variant-numeric: tabular-nums;
+}
+.gPulse {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: 4px;
+}
+#gBpm {
+  font: 700 20px var(--head);
+  display: inline-block;
+  transition: transform 0.08s;
+}
+#gBpm.beat {
+  transform: scale(1.18);
+}
+.gPulse small {
+  font-size: 9px;
+  text-transform: uppercase;
+}
+#gTrace {
+  grid-column: 1 / -1;
+  width: 64px;
+  height: 18px;
+}
+#gTrace polyline {
+  fill: none;
+  stroke: var(--mark-breath);
+  stroke-width: 1.5;
+}
+.gBreath {
+  grid-column: 1 / -1;
+  display: block;
+  height: 4px;
+  width: 64px;
+  border-radius: 2px;
+  background: #02183495;
+  overflow: hidden;
+}
+.gBreath b {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--mark-breath);
+}
+/* Strain is red, or amber, and striped, so it does not rest on colour alone. */
+.gBreath.strain b {
+  background: repeating-linear-gradient(135deg, var(--mark-strain) 0 4px, #0000 4px 6px) var(--mark-strain);
+}
+.gMag {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.gMag i {
+  width: 6px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--acid);
+  border: 1px solid var(--acid);
+  box-sizing: border-box;
+}
+.gMag i.spare {
+  height: 11px;
+  background: #fff;
+  border-color: #fff;
+}
+.gMag i.spent {
+  background: none;
+  border-color: #ffffff66;
+}
+.gMag span {
+  width: 6px;
+}
+.gMag i.loading {
+  animation: loading 0.4s ease-in-out infinite alternate;
+}
+@keyframes loading {
+  to {
+    transform: translateY(-4px);
+    opacity: 0.4;
+  }
+}
+.gTargets {
+  display: flex;
+  gap: 4px;
+}
+.gTargets i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #0b1118;
+  border: 2px solid #ffffffd0;
+  box-sizing: border-box;
+  font: 700 10px/12px var(--head);
+  color: #0b1118;
+  font-style: normal;
+}
+.gTargets i.hit {
+  background: #fff;
+}
+.gWind {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: 700 15px var(--head);
+}
+#gArrow {
+  width: 42px;
+  height: 12px;
+}
+#gArrow path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gClock {
+  font: 700 18px var(--head);
+}
+.gClock.low {
+  color: var(--mark-low);
+}
+#gHint {
+  display: block;
+  margin-top: 5px;
+}
+#gradedHud .spareActions button {
+  margin-top: 6px;
+  min-height: 36px;
+}
+/* Hits and misses are called above the bank in landscape, below it in portrait. */
+#range.graded:not([hidden]) ~ #event {
+  top: calc(var(--top) + 100px);
+}
+/* Breath and the sight's clicks are put away on the penalty loop. */
+#range.graded.loop #hold,
+#range.graded.loop .sightClicks {
+  display: none;
+}
+@media (orientation: portrait) {
+  #gradedHud {
+    bottom: auto;
+    top: calc(var(--top) + 104px);
+  }
+  #range.graded:not([hidden]) ~ #event {
+    top: 61%;
+  }
+}
+@media (max-height: 580px) and (orientation: landscape) {
+  #gradedHud {
+    bottom: 2%;
+    padding: 4px 10px;
+  }
+  .gHead {
+    margin-bottom: 2px;
+  }
+  .gHead strong {
+    font-size: 15px;
+  }
+  #gHint {
+    margin-top: 2px;
+  }
+}
 #range:not([hidden]) ~ #event {
   top: 61%;
   font-size: clamp(28px, 4.5vh, 54px);

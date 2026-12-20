@@ -20,7 +20,7 @@ import {
   spareKeys,
   LEAVE_HOLD,
 } from './controls.js'
-import { TARGETS, sight } from './marksmanship.js'
+import { TARGETS, inWindow, sight } from './marksmanship.js'
 import { createTouch } from './touch.js'
 import { preferences, setup, mobile } from './settings.js'
 import './performance.css'
@@ -115,7 +115,7 @@ import {
 } from './rivals/field.js'
 import { fromSetting } from './rivals/director.js'
 import { heatRun, soloRun } from './rivals/run.js'
-import { standingsTable } from './rivals/standings.js'
+import { position, standingsTable } from './rivals/standings.js'
 import { fieldHud } from './hud/field-hud.js'
 import { livePlaces } from './hud/field.js'
 import { RaceCamera } from './race-camera.js'
@@ -296,6 +296,14 @@ function saveHeatLog() {
 addEventListener('pagehide', () => race && race.phase !== 'done' && sessionLog?.quit(race, 'page'))
 sound.voiceMode = options.voice
 document.documentElement.classList.toggle('reduceMotion', options.reduceMotion)
+// Marker colours and captions (#319) style the graded range's panel.
+function senses() {
+  const root = document.documentElement.dataset
+  root.palette = options.palette
+  root.captions = options.captionSize
+  root.captionBackground = String(options.captionBackground)
+}
+senses()
 const graphics = new Graphics(options.quality, options.adaptive)
 const monitorRoot = $('performance')
 const monitor = createMonitor(monitorRoot)
@@ -345,6 +353,7 @@ const settings = setup(
     if (key === 'voice') sound.voiceMode = value
     if (key === 'reduceMotion') document.documentElement.classList.toggle('reduceMotion', value)
     if (key === 'bindings') keyHints()
+    if (key === 'palette' || key === 'captionSize' || key === 'captionBackground') senses()
     // The flight pause menu opens these settings; Handling applies on resume.
     if (key === 'handling' && air?.flight) air.flight.handling = value
   },
@@ -1793,6 +1802,152 @@ function rangeReadout(r) {
       : 'Sight ' + (clicks ? Math.abs(clicks) + (clicks > 0 ? ' R' : ' L') : '0') + ' · ' + clickHint()
   return wind + ' · ' + sight
 }
+// The graded range's panel (#319): the stage and what is new for two seconds; the pulse with a
+// trace of the breath and a bar that fills to the end of a held breath's window, then turns to
+// strain; the magazine's five rounds and the spares; the five targets; the wind and the sight's
+// clicks from grade 4; and the clock's last eight seconds alone, or the gap to the rider ahead in a
+// heat. The penalty loop has a line of its own, clear of the middle of the view.
+const TRACE = 48
+const trace = []
+let tracedAt = -1,
+  rangeKey = null,
+  rangesSeen = 0,
+  gapAt = -Infinity,
+  gapText = ''
+// Hints go after the player's third range of a session.
+const HINT_RANGES = 3
+function drawGraded(r, loopLine) {
+  const s = r.shooting
+  const ranging = r.phase === 'range'
+  show('gradedHud', ranging)
+  set('gLoop', ranging ? '' : loopLine)
+  show('gLoop', !ranging && !!loopLine)
+  if (!ranging) return
+  // A new range this session: the first frame of each counts once.
+  if (rangeKey?.race !== r || rangeKey.count !== r.rangeLog.length) {
+    rangeKey = { race: r, count: r.rangeLog.length }
+    if (!replay) rangesSeen++
+    trace.length = 0
+  }
+  const index = r.next
+  const fresh = s.t < 2
+  show('gHead', fresh)
+  if (fresh) {
+    set('gName', rangeName({ next: index, stage: STAGES[index] }))
+    set('gIntro', r.setup.intro ?? '')
+  }
+  // The pulse, and a beat on each step of the heart.
+  set('gBpm', String(Math.round(r.bpm)))
+  $('gBpm').classList.toggle('beat', !!s.beat)
+  if (s.t - tracedAt >= 3 / TRACE || s.t < tracedAt) {
+    tracedAt = s.t
+    trace.push(s.breath)
+    if (trace.length > TRACE) trace.shift()
+  }
+  $('gTrace').firstElementChild.setAttribute(
+    'points',
+    trace.map((b, i) => i + (TRACE - trace.length) + ',' + (8 - b * 6).toFixed(1)).join(' '),
+  )
+  const window = s.grade.breath
+  const bar = $('gBreath')
+  const over = s.held && s.heldFor > window
+  bar.classList.toggle('strain', over || s.strain > 0)
+  bar.classList.toggle('window', inWindow(s))
+  bar.firstChild.style.width =
+    (s.held ? 100 * clamp(s.heldFor / window, 0, 1) : s.strain > 0 ? 100 * s.strain : 0) + '%'
+  // The magazine: five rounds, a gap, then the spares, the one being loaded pulsing.
+  const spares = (r.rounds ?? 5) - 5
+  const mag = $('gMag')
+  if (mag.childElementCount !== 5 + spares + (spares ? 1 : 0)) {
+    mag.replaceChildren()
+    for (let i = 0; i < 5; i++) mag.append(document.createElement('i'))
+    if (spares) {
+      mag.append(document.createElement('span'))
+      for (let i = 0; i < spares; i++)
+        mag.append(Object.assign(document.createElement('i'), { className: 'spare' }))
+    }
+  }
+  const fired = 5 - r.magazine
+  const sparesFired = spares - r.spares
+  ;[...mag.querySelectorAll('i')].forEach((el, i) => {
+    const spent = i < 5 ? i < fired : i - 5 < sparesFired
+    el.classList.toggle('spent', spent)
+    el.classList.toggle('loading', i === 5 + sparesFired && r.chamber === 'loading')
+  })
+  mag.setAttribute(
+    'aria-label',
+    r.magazine + ' rounds in the magazine' + (spares ? ', ' + r.spares + ' of ' + spares + ' spares' : ''),
+  )
+  // The targets: black while standing, white with a tick once hit.
+  const hits = r.targets.filter(Boolean).length
+  ;[...$('gTargets').children].forEach((el, i) => {
+    el.classList.toggle('hit', r.targets[i])
+    el.textContent = r.targets[i] ? '✓' : ''
+  })
+  $('gTargets').setAttribute('aria-label', hits + ' of 5 targets hit')
+  // The wind from grade 4, with its side and strength, and the sight's clicks or zeroed.
+  const windy = s.grade.grade > 3 && !!(s.grade.wind.mean || s.grade.wind.gust)
+  show('gWind', windy)
+  if (windy) {
+    const w = s.wind
+    const half = Math.abs(w) < 0.05 ? 0 : 5 + 15 * Math.min(1, Math.abs(w))
+    const d = Math.sign(w)
+    $('gArrow').firstElementChild.setAttribute(
+      'd',
+      half
+        ? `M${-d * half} 0H${d * half}M${d * (half - 5)} -4L${d * half} 0L${d * (half - 5)} 4`
+        : 'M-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0',
+    )
+    $('gWind').setAttribute(
+      'aria-label',
+      'Wind ' +
+        (Math.abs(w) * WIND_SPEED).toFixed(1) +
+        ' m/s ' +
+        (half ? (w > 0 ? 'to the right' : 'to the left') : ''),
+    )
+    const clicks = r.clicks + (r.clickQueue ?? 0)
+    set(
+      'gClicks',
+      r.zero === 'auto' ? 'zeroed' : clicks < 0 ? '◄ ' + -clicks : clicks > 0 ? '► ' + clicks : '0',
+    )
+    $('gClicks').title = r.zero === 'auto' ? 'Sight zeroed for the wind' : 'Sight clicks · ' + clickHint()
+  }
+  // The clock alone in its last eight seconds; in a heat, the gap to the rider ahead.
+  const clockEl = $('gClock')
+  if (r.heatClock) {
+    if (run?.heat && !challenge && clock - gapAt >= 0.5) {
+      gapAt = clock
+      const ahead = position(run.heat).ahead
+      gapText = ahead == null ? '' : '▲ ' + ahead.toFixed(1) + ' s'
+    }
+    set('gClock', challenge ? '' : gapText)
+    clockEl.classList.remove('low')
+  } else {
+    set('gClock', r.clock <= 8 ? r.clock.toFixed(1) + ' s' : '')
+    clockEl.classList.toggle('low', r.clock <= 8)
+  }
+  show('gClock', !!clockEl.textContent)
+  // One short hint at a time, and none after the third range of a session; loading and leaving
+  // always say how.
+  const choose = !!s && r.magazine === 0 && !r.targets.every(Boolean)
+  const touchy = mobile()
+  let hint = ''
+  if (choose && r.chamber === 'empty') hint = touchy ? 'Load a spare, or leave' : 'R load · Enter leave'
+  else if (choose && r.chamber === 'loading') hint = 'Loading'
+  else if (rangesSeen <= HINT_RANGES)
+    hint =
+      !r.shotTimes.length && !s.held && s.t < 6
+        ? touchy
+          ? 'Hold Breath to steady'
+          : 'Hold Shift to hold your breath'
+        : touchy
+          ? options.aim === 'tap'
+            ? 'Tap to shoot'
+            : 'Lift to fire'
+          : 'Click or Space to fire'
+  set('gHint', hint)
+  show('gHint', !!hint)
+}
 // How to click the sight on this device (#315).
 function clickHint() {
   if (mobile()) return '◀ ▶'
@@ -2221,6 +2376,17 @@ function drawHUD(dt) {
     if (choose && r.chamber === 'empty')
       set('fireHint', mobile() ? 'Load a spare, or leave' : 'R to load a spare · Enter to leave')
     else if (choose && r.chamber === 'loading') set('fireHint', 'Loading')
+    // The graded range has its own panel (#319); the spare buttons move into it.
+    $('range').classList.toggle('graded', !!r.shooting)
+    $('range').classList.toggle('loop', !!r.shooting && r.phase !== 'range')
+    const spareBox = document.querySelector('.spareActions')
+    const home = r.shooting ? $('gradedHud') : document.querySelector('.ammo')
+    if (spareBox.parentNode !== home) home.append(spareBox)
+    if (r.shooting) drawGraded(r, r.phase === 'range' ? '' : $('rangeTime').textContent)
+    else {
+      show('gradedHud', false)
+      show('gLoop', false)
+    }
   } else {
     set('speed', String(Math.round((r.air?.forward ?? r.speed) * 3.6)))
     styleHUD(r)

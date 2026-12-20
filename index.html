@@ -183,6 +183,25 @@
             <button id="clickRight" aria-label="Sight click right">▶</button>
           </div>
           <div id="cross"><b></b></div>
+          <div id="gradedHud" hidden>
+            <div class="gHead" id="gHead" hidden><strong id="gName"></strong><small id="gIntro"></small></div>
+            <div class="gRow">
+              <div class="gPulse" title="Pulse and breath">
+                <b id="gBpm"></b><small>bpm</small>
+                <svg id="gTrace" viewBox="0 0 48 16" aria-hidden="true"><polyline points="" /></svg>
+                <i class="gBreath" id="gBreath"><b></b></i>
+              </div>
+              <div class="gMag" id="gMag" role="img"></div>
+              <div class="gTargets" id="gTargets" role="img"><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="gWind" id="gWind" hidden>
+                <svg id="gArrow" viewBox="-21 -6 42 12" aria-hidden="true"><path d="" /></svg
+                ><span id="gClicks"></span>
+              </div>
+              <div class="gClock" id="gClock" hidden></div>
+            </div>
+            <small id="gHint" hidden></small>
+          </div>
+          <div id="gLoop" hidden></div>
         </div>
         <div id="event" role="status"></div>
         <div id="count"></div>
@@ -557,9 +576,9 @@
             >
             <p>
               Difficulty picks the rivals in a Quick Run heat with rivals and, with field size, Circuit
-              fields; field size also sets a Quick Run event's field. Trick assist, rumble, marker colours and
-              captions are saved but not used yet. Reduce motion stills menu animation; camera effects follow
-              later.
+              fields; field size also sets a Quick Run event's field. Marker colours and captions apply to the
+              graded range's panel (?range=2). Trick assist and rumble are saved but not used yet. Reduce
+              motion stills menu animation; camera effects follow later.
             </p>
           </section>
           <section id="display" hidden>
