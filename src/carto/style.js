@@ -126,6 +126,45 @@ export const typeClasses = Object.freeze({
   game: type(game.ink, { family: condensed, weight: 700, size: 12 }),
 })
 
+// Today's dark atlas colours, moved here unchanged when the drawing moved to
+// src/carto/layers/ (#275). Only the layers use them. The base map issues of
+// #273 replace each entry with the tokens above; delete the group when empty.
+export const legacy = Object.freeze({
+  acid: '#ddff31',
+  ink: '#04172b',
+  white: 'white',
+  bright: '#fff',
+  halo: '#061b32bd',
+  grid: '#d4edff25',
+  mask: '#0013288a',
+  boundary: '#9cc9d6',
+  trail: '#d2e8faac',
+  trailWide: '#bcd9ef77',
+  explored: '#63eaff',
+  course: '#dcf4ff',
+  forkCasing: '#061c32',
+  fork: '#41ecff',
+  range: '#ff8b49',
+  tree: '#062738c9',
+  treeEdge: '#d4fbff',
+  trunk: '#ffc882',
+  trunkEdge: '#13333d',
+  track: '#65efff',
+  heading: '#ff9247',
+  pad: '#04172b88',
+  pin: '#0e243c',
+  pinEdge: '#d2edff',
+  pinSelectedEdge: '#172d40',
+  place: '#ebf6ff',
+  water: '#8eeaff',
+  elevation: '#c2e1f6',
+  here: '#0cf',
+  skiCourse: '#deebf7',
+  skiRange: '#ff8747',
+  skiRival: 'rgba(8, 16, 28, 0.85)',
+  skier: '#0daaff',
+})
+
 // Symbol ids. Drawing code maps each id to a path, never to a Unicode glyph.
 export const symbols = Object.freeze([
   'peak',

@@ -324,8 +324,10 @@ test('autopilot shows its banner and route while engaged, and says why when it c
 test('the full flight map draws the planned route only while autopilot is engaged', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
   const atlas = readFileSync(new URL('../src/atlas.js', import.meta.url), 'utf8')
+  const layer = readFileSync(new URL('../src/carto/layers/aircraft.js', import.meta.url), 'utf8')
   assert.match(main, /path: air\.autopilot\.isActive \? air\.autopilot\.route\.points : null/)
-  assert.match(atlas, /if \(this\.air\?\.path\) plannedRoute\(c, xy, this\.air\.path\)/)
+  assert.match(atlas, /air: this\.air,/)
+  assert.match(layer, /when: \(view, state\) => !!state\.air\?\.path,/)
 })
 
 test('the live Clements summit is suppressed behind terrain, then visible with elevation', async (t) => {

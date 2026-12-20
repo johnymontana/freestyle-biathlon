@@ -12,7 +12,7 @@ const bandNames = ['park', 'district', 'valley', 'course', 'detail']
 // them to src/carto/style.js. The counts may only go down: lower a pin when
 // you remove literals, and drop the entry when it reaches zero.
 const notYetMigrated = {
-  'src/atlas.js': 46,
+  'src/atlas.js': 5,
   'src/survey.js': 10,
   'src/flight-guidance.js': 4,
 }

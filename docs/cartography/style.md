@@ -104,6 +104,21 @@ Bands are chosen by metres per screen pixel. Weights are in CSS pixels; 0 means 
 | course | 1.5 to 6 | 0.5, 1 | 1.2 | 1 | 2 | 2.4 | 4, 2 |
 | detail | under 1.5 | 0.6, 1.2 | 1.4 | 1.2 | 2.4 | 2.8 | 5, 2 |
 
+A map's band comes from `compose()` in `src/carto/compose.js`. A surface that passes a `bandTracker()` from `src/carto/bands.js` keeps its band until the scale passes a neighbouring limit by 15%, so a map zoomed near a limit does not flicker. Layers name the bands they show in and never test the scale. The layers moved from `src/atlas.js` in #275 still use today's switches, kept exactly as `LEGACY` in `bands.js` (all courses and pins below 0.043 px/m, tree wells above 0.4, trunks above 2, peak heights above 0.11) until the base map issues move each layer onto its bands.
+
+## Renderer
+
+Every 2D map draws through `src/carto/`, which takes canvas contexts from its callers and imports neither `three` nor the DOM.
+
+- `view.js`: `makeView({ x, z, k, w, h, rotation, pixelWidth, pixelHeight })` gives `xy(x, z)` to CSS pixels, its `inverse`, `angle(bearing)` for arrows and the band. Rotation is the grid bearing that points up, so a heading gives track-up. `fit(course, w, h)` frames a course.
+- `bands.js`: band names, `bandTracker()` and the legacy switches.
+- `layers/`: one module per layer. A layer is `{ name, draw(ctx, view, state), bands?, when?(view, state) }`.
+- `compose.js`: `presets` (`coursePicker`, `courseMap`, `flightChart`, `skiMini`, `flightMini`, `card`, `cockpit`), each a list of layers bottom to top plus options, and `compose(ctx, view, state, preset)`, which returns what layers leave in `state.out`, such as pin hit targets.
+- `labels.js`: `placeLabels(candidates, { width, height, exclude, taken })`, the one label engine. Callers pass the rectangles their buttons cover in `exclude`. `layout.js` builds the course pins and place names for it.
+- `draw.js`: shared strokes, dots, halo labels, routes and arrows.
+
+`src/atlas.js` keeps the dialog, pointer handling, the profile and the readout, and calls `compose`. `tests/map-golden.test.js` pins what each surface draws; see [CONTRIBUTING](../../CONTRIBUTING.md#golden-map-logs). The `legacy` group in `style.js` holds the dark atlas colours unchanged until the base map issues replace them.
+
 ## Symbols
 
 Symbols are drawn paths named by id, never Unicode glyphs: `peak`, `pass`, `lake`, `glacier`, `viewpoint`, `trailhead`, `building`, `campground`, `ranger-station`, `start`, `finish`, `fork`, `range`, `pad`, `aircraft`. The symbols issue (#286) draws them.
