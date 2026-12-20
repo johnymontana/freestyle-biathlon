@@ -93,6 +93,8 @@ async function open(url, { blockNetwork = false, phone = false } = {}) {
 // can draw as slowly as one frame a second.
 async function ski(page) {
   await page.locator('#start').click()
+  // The rider select (#185): ride in your own kit.
+  await page.locator('#panel > .primary').click()
   await page.locator('#hud').waitFor({ state: 'visible', timeout: WAIT })
   await page.waitForFunction(() => document.getElementById('count').textContent === '', null, {
     timeout: WAIT,
@@ -333,6 +335,58 @@ for (const [course, query] of [
   }
 }
 
+// The pre-race flow (#185) with ?prerace: the rider select, then the line-up card holding the start.
+const prerace = (course) => field(course, '&prerace')
+const lineupRows = (page) => page.locator('#panel .lineupCard li').allTextContents()
+
+test('the pre-race flow by keyboard: three inputs from the title to the start', async () => {
+  const { page, errors, close } = await open(origin + prerace('logan-pass'))
+  try {
+    await page.locator('#start').waitFor({ state: 'visible', timeout: WAIT })
+    // 1: Enter on the title opens Quick Run's rider select, focus on riding in your own kit.
+    await page.keyboard.press('Enter')
+    await page.locator('#panel > .riderCard').first().waitFor({ timeout: WAIT })
+    assert.equal(await page.locator('#panel > .riderCard').count(), 13, 'your own kit and the cast of 12')
+    // 2: Enter rides; the course loads under the line-up card.
+    await page.keyboard.press('Enter')
+    await page.locator('#panel .lineupCard').waitFor({ timeout: WAIT })
+    const rows = await lineupRows(page)
+    assert.equal(rows.length, RIVALS + 1)
+    assert.match(rows[0], /^You/)
+    assert.match(await page.locator('#panel .courseCard').textContent(), /Logan Pass/)
+    // The countdown waits for the card.
+    await drawn(page, 10)
+    assert.equal(await page.locator('#count').textContent(), '3')
+    // 3: Enter starts.
+    await page.keyboard.press('Enter')
+    await page.locator('#overlay').waitFor({ state: 'hidden', timeout: WAIT })
+    assert.equal((await advance(page, 0)).phase, 'count')
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
+
+test('the pre-race flow by touch: ride as a cast rider, who leaves the field', async () => {
+  const { page, errors, close } = await open(origin + prerace('logan-pass'), { phone: true })
+  try {
+    await page.locator('#start').tap()
+    const juno = page.locator('#panel > .riderCard[data-rider="rider-11"]')
+    await juno.tap()
+    await page.locator('#panel .lineupCard').waitFor({ timeout: WAIT })
+    const rows = await lineupRows(page)
+    assert.match(rows[0], /^You · Juno/)
+    assert.ok(!rows.slice(1).some((r) => r.includes('Juno Kask')), `Juno races only as you: ${rows}`)
+    await page.locator('#panel > .primary').tap()
+    await page.locator('#overlay').waitFor({ state: 'hidden', timeout: WAIT })
+    // The choice is kept for the next visit.
+    assert.equal(await page.evaluate(() => localStorage.getItem('glacier.rider.v1')), 'rider-11')
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
+
 test(`Logan Pass on a 375 by 812 phone: tap to start, tuck by touch, race to the finish`, async () => {
   const { page, errors, close } = await open(origin + field('logan-pass'), { phone: true })
   try {
@@ -359,3 +413,43 @@ test(`Logan Pass on a 375 by 812 phone: tap to start, tuck by touch, race to the
     await close()
   }
 })
+
+// The graded range's panel (#319): under ?range=2 Bowman Lake (grade 6) shows the wind arrow and
+// the sight's clicks; Logan Pass under range 1 keeps the old panel, with no arrow or clicks.
+for (const [query, graded] of [
+  ['?range=2&run=6', true],
+  ['?run=1', false],
+]) {
+  test(`the range panel on ${query} ${graded ? 'shows' : 'has no'} wind arrow and clicks`, async () => {
+    const { page, errors, close } = await open(origin + query + '&e2e')
+    try {
+      await page.locator('#start').click()
+      await page.waitForFunction(() => ['count', 'ski'].includes(window.__rush?.state()?.phase), null, {
+        timeout: WAIT,
+      })
+      await page.keyboard.down('ArrowUp')
+      let s
+      for (let i = 0; i < 400 && s?.phase !== 'range'; i++) s = await advance(page, 1)
+      await page.keyboard.up('ArrowUp')
+      assert.equal(s.phase, 'range', 'the player reaches the first range')
+      await advance(page, 0.5)
+      await drawn(page)
+      const arrow = page.locator('#gArrow')
+      const clicks = page.locator('#gClicks')
+      if (graded) {
+        assert.ok(await arrow.isVisible(), 'the wind arrow shows')
+        assert.ok(await clicks.isVisible(), 'the click count shows')
+        assert.match(await clicks.textContent(), /^(0|[◄►] \d)$/)
+        assert.notEqual(await arrow.locator('path').getAttribute('d'), '')
+      } else {
+        assert.equal(await arrow.isVisible(), false, 'no wind arrow under range 1')
+        assert.equal(await clicks.isVisible(), false, 'no click count under range 1')
+        assert.ok(await page.locator('.ammo').isVisible(), 'range 1 keeps its panel')
+      }
+      await snap(page, graded ? 'range-graded-panel' : 'range-1-panel')
+      assert.deepEqual(errors, [])
+    } finally {
+      await close()
+    }
+  })
+}

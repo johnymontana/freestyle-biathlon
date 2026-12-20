@@ -5,11 +5,13 @@ import { createServer } from 'vite'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { randomFrom } from '../src/botany.js'
-import { makeCourse, places } from '../src/geo.js'
+import { makeCourse } from '../src/geo.js'
+import { sceneNames } from '../src/carto/scene-names.js'
+import { park } from './park.js'
 import { profiles } from '../src/graphics.js'
 import { Race } from '../src/race.js'
 import { ReplayTape } from '../src/replay.js'
-import { Skyline } from '../src/summits.js'
+import { Skyline } from '../src/skyline.js'
 import { Survey } from '../src/survey.js'
 import { unpack } from '../src/terrain.js'
 import baseline from './fixtures/scenery.json' with { type: 'json' }
@@ -18,6 +20,7 @@ import { shootNextTarget } from './race-input.js'
 import { inflate } from './scenery-assets.js'
 
 const grid = unpack(inflate('geo/glacier'))
+const places = sceneNames(park.gazetteer)
 const fetchAsset = async (url) => new Response(readFileSync(new URL('..' + url, import.meta.url)))
 // Use the fixed side camera and viewport from scripts/scenery.mjs.
 const side = { angle: 1.41, pitch: 0.18, distance: 4.45, zoom: 1, top: 0, bottom: 0, cut: true }
@@ -69,7 +72,10 @@ async function setup(t) {
   const skyline = Object.assign(Object.create(Skyline.prototype), {
     places,
     enabled: true,
-    nodes: Array.from({ length: 4 }, () => ({ firstChild: {}, lastChild: {}, style: {} })),
+    nodes: Array.from({ length: 4 }, () => {
+      const name = {}
+      return { firstChild: name, children: [name, {}, {}], dataset: {}, style: {} }
+    }),
   })
   const world = Object.assign(Object.create(World.prototype), {
     renderer,
@@ -83,6 +89,8 @@ async function setup(t) {
     canvas: { clientWidth: 1280, clientHeight: 720 },
     context: ctx,
     camera: new T.PerspectiveCamera(46, 1, 2, 35000),
+    north: { style: { setProperty() {} } },
+    drapeButton: { setAttribute() {} },
   })
   t.after(() => {
     world.dispose()
@@ -209,7 +217,9 @@ test('changing scout regions leaves the Logan Pass chase, panorama and replay at
   const forward = { angle: 0, pitch: 0.04 }
   world.showWeather(12, forward)
   const panorama = view()
-  assert.ok(labels().some(([name]) => name === 'Heavy Runner Mountain'))
+  // Gazetteer names (#294): peaks first, and a pass where one is near.
+  assert.ok(labels().some(([name]) => name === 'Piegan Mountain'))
+  assert.ok(labels().some(([name]) => name === 'Hidden Lake Pass'))
   // Centre each summit so a missing tag cannot be attributed to the frustum.
   for (const [name, visible] of [
     ['Reynolds Mountain', true],
@@ -243,8 +253,15 @@ test('changing scout regions leaves the Logan Pass chase, panorama and replay at
   }
   assert.deepEqual(join.map(sample), join.toReversed().map(sample).reverse())
   survey.clear()
-  world.render(12, { ...side, state: tape.sample(0) })
-  assert.deepEqual(labels(), [])
+  // Replay letters the skyline (#294), the same for a frame however it is reached.
+  const ahead = { ...side, angle: 0, pitch: 0.06, state: tape.sample(0) }
+  world.render(12, ahead)
+  const replayed = labels()
+  assert.ok(replayed.length)
+  world.render(12)
+  world.showWeather(12, forward)
+  world.render(12, ahead)
+  assert.deepEqual(labels(), replayed)
   world.setQuality(profiles[0])
   world.render(12)
   assert.deepEqual(view(), chase)
