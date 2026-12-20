@@ -123,6 +123,10 @@ export function viewOf(rider, heat) {
     chase,
     hold,
     mode: intent?.mode ?? null,
+    // Whether the heat's rules give a tow and let riders touch: without them drafting gains
+    // nothing and a block only overlaps the rider behind (rules 1, as the game races for now).
+    tows: !!heat.ruleset?.slipstream,
+    contact: !!heat.ruleset?.contact,
   }
 }
 
@@ -147,17 +151,19 @@ export function pick(v, p) {
   if (v.down || v.balance < T.recover) return 'recover'
   const { ahead, behind } = v
   if (v.canShove && p.aggression >= 0.5 && v.balance > T.shoveBalance && v.beside.length) return 'shove'
-  const clear = ahead && !ahead.down && !ahead.air
+  // A view without the rule flags (a hand-made one) counts as rules 2.
+  const clear = ahead && !ahead.down && !ahead.air && v.tows !== false
   if (clear && ahead.gap < T.slingshotGap && v.tow >= T.slingshotTow && v.boost >= T.slingshotBoost)
     return 'slingshot'
   // A rider the director sends after someone in sight (#153) takes the faster side to close.
-  const closing = (clear && ahead.gap < T.undercutGap) || (v.chase && !v.chase.down)
+  const near = ahead && !ahead.down && !ahead.air
+  const closing = (near && ahead.gap < T.undercutGap) || (v.chase && !v.chase.down)
   if (closing && v.inside && v.tow < T.undercutTow) return 'undercut'
   if (clear && ahead.gap < slipstream.far + slipstream.fade) return 'draft'
   // The leader blocks the rider behind; a rider the director tells to hold someone off blocks
   // that rider.
   const covered = covers(v)
-  if (covered && covered.gap < T.blockGap && p.aggression > 0.4) return 'block'
+  if (covered && covered.gap < T.blockGap && p.aggression > 0.4 && v.contact !== false) return 'block'
   if (v.mode === 'risk' || (v.lastLeg && v.toLeader > T.sendBehind)) return 'send'
   if (v.mode === 'conserve' || (v.place === 1 && v.lead > T.conserveLead)) return 'conserve'
   return 'settle'
