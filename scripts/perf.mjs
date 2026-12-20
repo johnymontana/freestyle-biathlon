@@ -13,6 +13,12 @@ import { Heat } from '../src/heat.js'
 import { baselineField, entriesFromPersonas } from './relate/heat-runner.mjs'
 import { calibrate } from '../src/frame-trial-heat.js'
 import { unpack } from '../src/terrain.js'
+import { createAir } from '../src/flight-air.js'
+import { flightGround } from '../src/flight-ground.js'
+import { Flight } from '../src/flight-motion.js'
+import { siteById } from '../src/flight-sites.js'
+import { Touchdown } from '../src/touchdown.js'
+import { landing } from './flight/pilot.mjs'
 
 const LIMIT = 3
 const RUNS = 7
@@ -54,6 +60,22 @@ function heat(id) {
 }
 let perUpdate = 0
 
+// 60 simulated seconds of Touchdown.update at 60 Hz on the Hidden Lake Overlook approach,
+// flown by the test pilot's landing controller from the recovery fix (#340).
+const ground = flightGround(grid)
+const air = createAir(ground)
+function flight() {
+  const site = siteById('hidden-lake-overlook')
+  const f = new Flight(ground, { ...ground.approach(site), rotor: 1 })
+  const contact = new Touchdown(f)
+  const state = {}
+  for (let i = 1; i <= 60 * 60; i++) {
+    const controls =
+      contact.progress || contact.first ? {} : landing(f, site, air.surface(site, i / 60), state)
+    if (contact.update(1 / 60, controls)?.type === 'impact') throw new Error('flight workload struck')
+  }
+}
+
 const repeat = (n, fn) => () => {
   for (let i = 0; i < n; i++) fn()
 }
@@ -63,6 +85,7 @@ const workloads = {
   'ski Logan Pass ×6': repeat(6, () => race('logan-pass')),
   'ski Rising Wolf ×3': repeat(3, () => race('rising-wolf')),
   'heat of eight on Rising Wolf, rules 2': () => (perUpdate = heat('rising-wolf')),
+  'flight, 60 s Hidden Lake approach': flight,
 }
 
 function median(fn) {
