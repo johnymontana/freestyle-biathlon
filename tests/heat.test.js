@@ -201,6 +201,62 @@ test('heat.js stays free of rendering, audio and Math.random', () => {
   assert.doesNotMatch(source, /from '(three|.*(audio|world|scene|main)\.js)'|document|window|Math\.random/)
 })
 
+test('under rules 3 each rider has its own range seed, the clock is capped for the field and rivals clear the ranges', () => {
+  const heat = new Heat(risingWolf, field(4), { seed: 3, rules: '3' })
+  const seeds = heat.riders.map((r) => r.race.rangeSeed)
+  assert.equal(new Set(seeds).size, 4)
+  assert.ok(heat.riders.every((r) => r.race.heatClock))
+  assert.deepEqual(
+    new Heat(risingWolf, field(4), { seed: 3, rules: '3' }).riders.map((r) => r.race.rangeSeed),
+    seeds,
+  )
+  run(heat)
+  assert.ok(heat.done)
+  assert.ok(
+    heat.riders.every((r) => r.race.phase === 'done' && r.race.fired >= 10 && r.race.clockStart === 30),
+  )
+  // One rider alone, as in a Time Challenge, keeps the grade's clock.
+  assert.equal(new Heat(risingWolf, field(1), { seed: 3, rules: '3' }).riders[0].race.heatClock, false)
+})
+
+test('under rules 3 every rider at one range reads the same wind at the same time, which follows the forecast (#314)', () => {
+  const heat = new Heat(risingWolf, field(4), { seed: 3, rules: '3' })
+  const [a, b] = heat.riders.map((r) => r.race)
+  let windy = 0,
+    atRange = 0
+  for (let k = 0; k < 300 / dt && !heat.done; k++) {
+    heat.update(dt, new Set(), 0)
+    assert.equal(a.windClock, b.windClock)
+    for (const i of [0, 1]) assert.equal(a.windOf(i), b.windOf(i))
+    if (Math.abs(a.windOf(0)) > 0.3) windy++
+    // A rider shooting reads the range's wind, and each hit keeps the wind it was fired in.
+    for (const { race } of heat.riders)
+      if (race.phase === 'range') {
+        atRange++
+        assert.equal(race.shooting.wind, a.windOf(race.next))
+      }
+  }
+  assert.ok(windy > 0 && atRange > 0)
+  assert.ok(a.impacts.filter(Boolean).every((p) => Number.isFinite(p.wind)))
+  // Another heat seed blows another wind; the same seed the same one.
+  const other = new Heat(risingWolf, field(2), { seed: 4, rules: '3' }).riders[0].race
+  const same = new Heat(risingWolf, field(2), { seed: 3, rules: '3' }).riders[0].race
+  const at = (race, t) => race.windOf(1, t)
+  assert.ok([10, 40, 80, 120].some((t) => at(other, t) !== at(a, t)))
+  assert.ok([10, 40, 80, 120].every((t) => at(same, t) === at(a, t)))
+  // Bluebird lowers the gusts and Snow squall raises them, at a grade with gusts.
+  const lake = makeCourse(grid, 'lake-mcdonald')
+  const mean = (weather) => {
+    const race = new Heat(lake, field(2), { seed: 3, rules: '3', weather }).riders[0].race
+    let sum = 0
+    for (let t = 0; t < 200; t += 0.5) sum += Math.abs(race.windOf(0, t))
+    return sum / 400
+  }
+  assert.ok(mean(1) < mean(0) && mean(0) < mean(2), [1, 0, 2].map(mean).join(' '))
+  // Under rules 2 there is no wind.
+  assert.equal(new Heat(risingWolf, field(2), { seed: 3, rules: '2' }).riders[0].race.windOf(0), 0)
+})
+
 test('a heat passes its rules version to every Race and logs falls with the rider id', () => {
   const gardenWall = makeCourse(grid, 'garden-wall')
   const old = run(new Heat(gardenWall, field(4), { seed: 3 }))
@@ -688,9 +744,11 @@ test("shot events come from the rider's own hits and misses, at the range it sho
   for (const s of shots) assert.equal(heat.events[s.seq - 1].kind, s.hit ? 'hit' : 'miss')
 })
 
-test('Heat.update for eight riders with contact takes under 0.1 ms on average', () => {
+// About 0.045 ms on a quiet machine. The limit leaves room for a shared CI runner, where the same
+// code has measured 0.13 ms.
+test('Heat.update for eight riders with contact takes under 0.2 ms on average', () => {
   const average = updateTime({ seed: 6, rules: '2' })
-  assert.ok(average < 0.1, `${average.toFixed(4)} ms per update`)
+  assert.ok(average < 0.2, `${average.toFixed(4)} ms per update`)
 })
 
 // Heat capture (#68): a heat saved as a file reads back whole, with every event in order.

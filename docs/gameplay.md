@@ -59,7 +59,7 @@ Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both
 - Watch **Nose** for heading and **Track** for actual travel. On the north-up mini-map the orange arrow shows heading and the cyan arrow shows movement. Follow the bearing toward the double ring at the chosen drop. A ridge can still block the way. Check **Height** above terrain and **Altitude** above sea level. Climb or turn away from **Terrain ahead**. Outward speed is limited near the map edge.
 - Open the full map to freeze the flight, inspect the numbered lines or scout a course in 3D. Select **Guide me here** to change the destination. Close the map to keep the old one. Hiding names leaves the guidance visible.
 - When **Fast cruise ready** appears, toggle cruise and keep pitching forward. You still steer. Toggle again to exit. Descent, terrain or a nearby approach can also end cruise. **Slowing for approach** leaves you in charge of braking.
-- Cruise now reaches **600 m/s**, so the first leg takes about two minutes by hand. Press **T**, gamepad **X**, or touch **Auto** to hand the trip to the autopilot, from the ground or in the air. It follows the valleys to a hover **150 m** from the landing ring and **30 m** above it, on the approach line, and you fly and grade the landing. Any flight input or another press takes control with your speed kept. Choosing a new destination on the map replans the route. It is unavailable when there is no next start.
+- Cruise now reaches **600 m/s**, so the first leg takes about two minutes by hand. Press **T**, gamepad **X**, or touch **Auto** to hand the trip to the autopilot, from the ground or in the air. It follows the valleys to a hover **150 m** from the landing ring and **30 m** above it (higher where trees under the hover stand taller, as at Bowman Lake, so it stays 40 m clear of them), on the approach line, and you fly and grade the landing. Any flight input or another press takes control with your speed kept. Choosing a new destination on the map replans the route. It is unavailable when there is no next start.
 
 | Map · Pick a numbered course                                                                                            | Fast cruise · Keep steering                                                          |
 | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -141,6 +141,8 @@ For **Quick Run**, choose the map thumbnail to compare 13 courses. Try **01 Loga
 | Instant replay      | I                                                                                        | Replay arrow or Pause → Instant replay        |
 | Performance monitor | G                                                                                        | Tap the race timer                            |
 | Pause               | Escape or P                                                                              | Pause button                                  |
+
+The mini-map turns with the course: the way ahead points up and you sit low in the frame, so it shows about 150 m behind and 450 m ahead. Read the next bend, range (orange target), jump (acid wedge), forest fork (cyan, as on the course map: dashed for a shortcut, solid for an air line, dotted for a scenic fork) and the finish. In a heat, rivals are dots in their crew colours, with a triangle for the rider just ahead and just behind. The strip down the left shows the whole course, your place and the ranges, and the **N** on the rim points north. On a phone the mini-map keeps only the line, the next two features, the finish when it is in view, and you. Choose **Settings → Play → Minimap** for **Track-up**, **North-up course** (the whole course) or **Off**. Instant replay shows the same map for the moment you watch.
 
 ### Trick reference
 
@@ -357,7 +359,7 @@ Add `?rivals=3` to the address to race up to seven AI riders on a Quick Run, for
 - Under your score, the HUD shows your place, such as `3 / 4`. `▲` is the time to the rider ahead and `▼` the time to the rider behind, both taken at the last 50 m mark you both passed. The banner calls a change of place, such as "Up to 2nd", at most once every 4 seconds.
 - A tag above each rival within 150 m gives the rider's place and name beside a crew colour bar, and says "down" when the rider has fallen. Tags shrink with distance and hide while you aim at a range.
 - An arrow on the bottom edge marks each rider up to 15 m behind you, ordered left to right by where they are, with the gap in metres. It grows as the rider closes, and on a wide screen says "closing".
-- The progress bar and the mini-map show every rider. Leaving a range, a readout under your place gives your place, the time to the leader and the hold for your misses, or "Clean". A chip shows the seconds you have been held so far.
+- The progress bar and the mini-map show every rider. Leaving a range, a readout under your place gives your place, the time to the leader and the hold for your misses, or "Clean". A chip shows the seconds you have been held so far. Under the full rules more chips warn you: **Unsteady** when one more knock would put you down, **Draft** with your share of the tow behind a rider, and **Blocked** with the name of the rider in your way. The trick name flashes red when your moves will not finish before you land, the fork warning names the branch ahead (Shortcut, Air line or Scenic), and a bump knocks and shakes the HUD.
 - First across the line wins. Each missed target holds you for 1.5 seconds at the range exit, and the same goes for every rival.
 - The results open with the finishing table. Its race time runs from the Go and includes the range stops and holds, so it is longer than your run time below. It also shows each rider's holds, score and gap to the winner. Riders still on the course finish in the background. Anyone not home 120 seconds after you shows as DNF.
 - Scores and the tour work as they do on a solo run. A heat with rivals keeps its own personal bests, apart from your solo ones, shown as **Best vs rivals**. A heat raced with `?rules=1` counts toward your solo best. Each format keeps its own best too, and **Save** exports them all.
@@ -366,7 +368,7 @@ Add `?rivals=3` to the address to race up to seven AI riders on a Quick Run, for
 
 ### Event formats
 
-Every course hosts five formats. **Game settings → Quick Run event** picks one for Quick Run, and `?format=` does the same in a link, for example `?run=13&format=sprint`. A Race on Quick Run stays alone unless you add `?rivals=N`. The other formats bring a field the size of **Field size**, or `?rivals=N` riders.
+Every course hosts six formats. **Game settings → Quick Run event** picks one for Quick Run, and `?format=` does the same in a link, for example `?run=13&format=sprint`. A Race on Quick Run stays alone unless you add `?rivals=N`. The other formats bring a field the size of **Field size**, or `?rivals=N` riders.
 
 | Format         | Start                                                           | Winner                             | Missed target           |
 | -------------- | --------------------------------------------------------------- | ---------------------------------- | ----------------------- |
@@ -375,8 +377,10 @@ Every course hosts five formats. **Game settings → Quick Run event** picks one
 | Pursuit        | Staggered so the field should meet at the finish, slowest first | First across the line              | 1.5 s hold              |
 | Sprint         | One rider every 15 seconds                                      | Fastest own time, ties by score    | 1.5 s hold              |
 | Time Challenge | Alone, against a ghost of your best or the par time             | Gold, silver or bronze against par | 1.5 s hold              |
+| Individual     | One rider every 15 seconds                                      | Fastest own time, ties by score    | 6 s added to your time  |
 
 - In a Show Off, the finishing table gives each gap in points.
+- With `?range=2`, the new range, each miss sends you round the penalty loop beside the range, a lap a miss, alone as well as in a heat. The range readout counts down the laps and seconds left.
 - In a Time Challenge, the HUD box shows **Par** or **Best** and how far you are ahead (−) or behind (+) at the last 50 m mark. Gold needs the expert par time, bronze the field par. A faster finish becomes the course's new ghost on this device.
 
 ## Explore the terrain

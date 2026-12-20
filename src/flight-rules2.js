@@ -1,0 +1,211 @@
+import { SLOW, THIN } from './autopilot.js'
+import { density } from './flight-air.js'
+import { legGrade } from './flight-grades.js'
+import { ORDINARY, FAST, THRUST, BOOST, TILT } from './flight-motion.js'
+import {
+  ASSISTED,
+  AVAILABLE,
+  TRANSIENT,
+  TRANSIENT_SECONDS,
+  cushion,
+  groundEffectHeight,
+  loadFor,
+  required,
+} from './flight-power.js'
+import { clamp, mix } from './terrain.js'
+
+export { createAir } from './flight-air.js'
+
+// Flight rules 2 (ADR 0049): power, weight and the air for Flight, and the matching autopilot
+// behaviour. The game imports this module only for a tour flown with ?flight=2, so rules 1
+// carries none of it. Flight and Autopilot reach it through `flight.model`.
+
+// Drag through the air (#342): 0.35 per m/s up to 12 m/s, so a hover drifts with the wind,
+// then 0.15 per m/s more, so steady speed keeps rising with the stick.
+const airDrag = (rel) => (rel <= 12 ? 0.35 * rel : 4.2 + 0.15 * (rel - 12))
+// The climb above what the margin allows falls at the rate lift raises it.
+const LIFT = 8
+// Seconds with lift released, or power to spare, before the transient refills.
+const REST = 8
+const LEAN_FADE = 3
+const STILL = { wx: 0, wy: 0, wz: 0, speed: 0, from: 0, gustiness: 0, turbulence: 0 }
+
+// The autopilot (#341): airspeed kept while climbing on a thin margin, and the slow-flight
+// hand-back where the hover has under 3% power to spare.
+const KEEP = 12,
+  BEST = 40, // m/s through the air that needs the least power, so climbs the fastest
+  SLIM = 0.03,
+  HAND_OUT = 250,
+  DECIDE = 650 // metres from the pad where it decides how to hand back
+
+const moved = { vx: 0, vz: 0, vy: 0 }
+
+export const rules2 = Object.freeze({
+  rules: 2,
+  // Once per Flight.
+  init(flight) {
+    flight.clock = flight.leanPitch = flight.leanBank = 0
+  },
+  // On every restore, so a recovery starts with a fresh transient and no stale air.
+  reset(flight) {
+    flight.topping = flight.rest = flight.required = flight.margin = flight.airspeed = flight.updraft = 0
+    flight.spent = false
+    flight.wind = null
+  },
+
+  // The hover hold's drawn cabin lean (#342), fading out over the last LEAN_FADE metres so the
+  // model and the instruments agree at skid contact.
+  lean(flight) {
+    const k = clamp(flight.height / LEAN_FADE, 0, 1)
+    return { pitch: flight.leanPitch * k, bank: flight.leanBank * k }
+  },
+
+  // The group aboard follows the objective's drop.
+  load(flight) {
+    if (flight.loaded?.objective !== flight.objective)
+      flight.loaded = { objective: flight.objective, load: loadFor(legGrade(flight.objective).guests) }
+    return flight.loaded.load
+  },
+
+  // Sample the air once per step and set the power from it (#341). Parasite power counts no
+  // more than ordinary speed, so slowing from cruise costs no climb.
+  breathe(flight, dt, lift) {
+    const { x, y, z, ground } = flight
+    flight.clock += dt
+    const air = flight.air?.sample(x, y, z, flight.clock, flight.objective, flight.cruising)
+    flight.wind = air ?? { ...STILL, density: density(y) }
+    flight.airspeed = Math.hypot(flight.vx - flight.wind.wx, flight.vz - flight.wind.wz)
+    const height = flight.height
+    // Vertical air cannot flow into the ground.
+    flight.updraft = flight.wind.wy * clamp(height / 10, 0, 1)
+    let soft = 1
+    if (height < groundEffectHeight) {
+      const speed = flight.speed
+      const ux = speed > 1 ? flight.vx / speed : Math.sin(flight.heading),
+        uz = speed > 1 ? flight.vz / speed : -Math.cos(flight.heading)
+      soft = cushion(ground, x, z, ux, uz)
+    }
+    const airspeed = Math.min(flight.airspeed, ORDINARY)
+    flight.required = required({
+      airspeed,
+      height,
+      density: flight.wind.density,
+      load: flight.load,
+      cushion: soft,
+    })
+    // The transient is a 5 s budget drawn while pulling with under 10% to spare. It refills
+    // only after REST seconds without pulling on a thin margin, so pulsing cannot sustain it.
+    const level = AVAILABLE + (flight.handling === 'assisted' ? ASSISTED : 0)
+    const pulling = lift > 0 && flight.required > level - TRANSIENT
+    const drawing = pulling && !flight.spent
+    if (drawing) flight.spent = (flight.topping += dt) >= TRANSIENT_SECONDS
+    flight.rest = pulling ? 0 : flight.rest + dt
+    if (flight.rest >= REST) {
+      flight.topping = 0
+      flight.spent = false
+    }
+    flight.margin = level + (drawing ? TRANSIENT : 0) - flight.required
+    flight.power = flight.rotor * clamp(flight.required + 0.27 * lift, 0.2, 1.1)
+  },
+
+  // The step's next velocity. Drag acts through the air, less any wind the hover hold cancels.
+  // Ordinary speed is an airspeed, so a headwind costs ground speed.
+  move(flight, dt, { ax, az, boost, fx, fz, tilt, pitch, bank, s, c, response, lift }) {
+    const [dx, dz] = hold(flight, pitch, bank, s, c, response)
+    const { wx, wz } = flight.wind
+    const rx = flight.vx - dx,
+      rz = flight.vz - dz
+    const rel = Math.hypot(rx, rz)
+    const drag = rel && (airDrag(rel) * (1 - Math.min(1, tilt))) / rel
+    let vx = flight.vx + (THRUST * ax + boost * fx - drag * rx) * dt
+    let vz = flight.vz + (THRUST * az + boost * fz - drag * rz) * dt
+    const cap = flight.cruising ? FAST : Math.max(ORDINARY, flight.airspeed - BOOST * dt)
+    const scale = cap / Math.max(cap, Math.hypot(vx - wx, vz - wz))
+    moved.vx = wx + (vx - wx) * scale
+    moved.vz = wz + (vz - wz) * scale
+    // Vertical air carries the aircraft. The power margin caps the climb through it and sinks
+    // the aircraft when negative. Cruise is transit.
+    const wy = flight.updraft
+    const climb = flight.vy - wy
+    let next = clamp(climb * Math.exp(-0.09 * (1 - Math.abs(lift)) * dt) + lift * LIFT * dt, -30, 40)
+    if (!flight.cruising) {
+      const ceiling = clamp(60 * flight.margin, -6, 40)
+      next = Math.min(next, Math.max(ceiling, climb - LIFT * dt))
+    }
+    moved.vy = next + wy
+    return moved
+  },
+
+  // The drag at level attitude, toward the air's motion. Autopilots fly against it.
+  drag(flight, vx = flight.vx, vz = flight.vz) {
+    const { wx, wz } = flight.wind ?? STILL
+    const rx = vx - wx,
+      rz = vz - wz
+    const rel = Math.hypot(rx, rz)
+    const k = rel && airDrag(rel) / rel
+    return { x: -k * rx, z: -k * rz }
+  },
+
+  // The autopilot's hover's power to spare out of ground effect at the hand-back point, in its
+  // wind now.
+  hoverMargin(autopilot) {
+    const { flight, hoverY } = autopilot
+    const { hover } = autopilot.route
+    const height = hoverY - flight.ground.height(hover.x, hover.z)
+    const air = flight.air?.sample(hover.x, hoverY, hover.z, flight.clock, flight.objective)
+    const need = required({
+      airspeed: air?.speed ?? 0,
+      height,
+      density: air?.density ?? density(hoverY),
+      load: flight.load,
+    })
+    return AVAILABLE + (flight.handling === 'assisted' ? ASSISTED : 0) - need
+  },
+
+  // Where the hover at the hand-back point has under 3% power to spare, hand back in slow
+  // flight short of it instead (#341). True when the autopilot should hand back now.
+  handBack(autopilot) {
+    const { flight, site } = autopilot
+    const out = Math.hypot(site.x - flight.x, site.z - flight.z)
+    if (autopilot.slow === null && out <= DECIDE) autopilot.slow = autopilot.hoverMargin() < SLIM
+    return autopilot.slow && out <= HAND_OUT
+  },
+
+  // Slow to the best-climb airspeed when the margin cannot give the climb wanted. Keep 12 m/s
+  // through the air while climbing on a thin margin or flying the slow-flight approach, but
+  // never inside the braking distance to the hover.
+  steer(autopilot, target, dx, dz, d, toHover) {
+    const { flight } = autopilot
+    const wind = flight.wind ?? STILL
+    const along = (wind.wx * dx + wind.wz * dz) / d
+    if (autopilot.want > 60 * flight.margin) target = Math.min(target, BEST + along)
+    const room = toHover > KEEP ** 2 / (2 * SLOW) + 2 * KEEP
+    if (room && (autopilot.moving || (autopilot.want > 1 && flight.margin < THIN)))
+      target = Math.max(target, KEEP + along)
+    return target
+  },
+})
+
+// Rules 2 hover hold (#342): with the cyclic centred below 5 m/s, Assisted cancels up to 8 m/s
+// of the wind's drift and Standard half of it near a pad. The cabin leans into the wind by the
+// tilt that would hold what is cancelled. Returns the wind left to drift in.
+function hold(flight, pitch, bank, s, c, response) {
+  const { wx, wz } = flight.wind
+  const wind = Math.hypot(wx, wz)
+  let held = 0
+  if (wind && !pitch && !bank && flight.speed < 5) {
+    if (flight.handling === 'assisted') held = Math.min(wind, 8) / wind
+    else if (flight.handling === 'standard' && flight.height < 30) {
+      for (const site of flight.ground.sites)
+        if ((site.x - flight.x) ** 2 + (site.z - flight.z) ** 2 < 60 * 60) held = 0.5
+    }
+  }
+  const pull = airDrag(wind * held)
+  const k = wind && pull / (THRUST + pull) / wind
+  // Thrust upwind, in body axes.
+  const ax = -wx * k,
+    az = -wz * k
+  flight.leanPitch = mix(flight.leanPitch, -(ax * s - az * c) * TILT, response)
+  flight.leanBank = mix(flight.leanBank, (ax * c + az * s) * TILT, response)
+  return [wx * (1 - held), wz * (1 - held)]
+}

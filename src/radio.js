@@ -45,11 +45,35 @@ function choices(event, race) {
       return ['best']
     case 'check':
       return ['check', 'mountain', 'fire']
+    // Stories (#65), on clips that already fit until #181 renders lines that name riders.
+    // playerPassed has none: a caption only.
+    case 'playerPass':
+    case 'duel':
+      return ['fast']
+    case 'leadChange':
+    case 'comeback':
+    case 'stompPass':
+      return ['fire']
+    case 'rangeSwing':
+      return ['check']
   }
 }
 
-const priority = new Set(['start', 'go', 'rush', 'range', 'sweep', 'finish', 'best', 'check'])
-const cooldown = { trick: 5, land: 5, bigAir: 10, boost: 22, bull: 8, rush: 4 }
+export const priority = new Set(['start', 'go', 'rush', 'range', 'sweep', 'finish', 'best', 'check'])
+const cooldown = {
+  trick: 5,
+  land: 5,
+  bigAir: 10,
+  boost: 22,
+  bull: 8,
+  rush: 4,
+  playerPass: 8,
+  duel: 15,
+  leadChange: 10,
+  comeback: 15,
+  stompPass: 10,
+  rangeSwing: 15,
+}
 
 export class Announcer {
   last = {}
@@ -60,7 +84,8 @@ export class Announcer {
   constructor() {
     this.reset()
   }
-  cue(event, race, now, bank) {
+  // rnd picks among the clips: a story passes the heat's seeded generator (#65).
+  cue(event, race, now, bank, rnd = Math.random) {
     const lines = choices(event, race)
     if (!lines || this.next[event] > now) return
     const gap = priority.has(event)
@@ -74,7 +99,7 @@ export class Announcer {
     const fresh = lines.filter((key) => this.last[event] !== key && !(this.next[key] > now))
     const pool = fresh.length ? fresh : lines.filter((key) => !(this.next[key] > now))
     if (!pool.length) return
-    const key = pool[Math.floor(Math.random() * pool.length)]
+    const key = pool[Math.floor(rnd() * pool.length)]
     this.busy = now + bank[key][1]
     this.last[event] = key
     this.next[event] = now + (cooldown[event] ?? 0)

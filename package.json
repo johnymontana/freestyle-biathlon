@@ -27,6 +27,7 @@
     "test:browser": "node --test tests/browser/*.spec.js",
     "bench": "node scripts/bench.mjs",
     "perf": "node scripts/perf.mjs",
+    "flight:report": "node scripts/flight/report.mjs",
     "offline": "node scripts/offline.mjs",
     "size": "node scripts/size-budget.mjs",
     "assets:check": "node scripts/assets-check.mjs",
@@ -38,7 +39,8 @@
     "relate:quality": "node scripts/relate/quality.mjs",
     "relate:bake": "node scripts/relate/bake.mjs",
     "relate:packs": "node scripts/relate/packs.mjs",
-    "cast": "node scripts/cast.mjs"
+    "cast": "node scripts/cast.mjs",
+    "cast:cards": "node scripts/cast-cards.mjs"
   },
   "dependencies": {
     "@fontsource/anton": "^5.2.5",

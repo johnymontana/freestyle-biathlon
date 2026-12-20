@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import * as T from 'three'
 import { makeCourse } from '../src/geo.js'
 import { Venue, venuePoints } from '../src/audio/venue.js'
+import { placements } from '../src/venue.js'
 import { audible, uiCue, uiLevels } from '../src/audio/ui.js'
 import { grid } from './grid.js'
 
@@ -63,9 +64,16 @@ test('the new venue and interface cues are in the slope bank', () => {
 
 test('the crowd stands at the start, each range and the finish, and swells once each', () => {
   const points = venuePoints(logan)
+  // The start and finish stands are the venue kit's crowd cards (#168), one point a side.
+  const cards = placements(logan)
+    .flatMap((s) => s.items)
+    .filter((item) => item.piece === 'CrowdCard')
+  assert.equal(points.filter((p) => p.kind !== 'range').length, cards.length)
+  for (const card of cards) assert.ok(points.some((p) => p.d === card.d && p.lateral === card.x))
+  assert.deepEqual([...new Set(points.map((p) => p.kind))], ['start', 'range', 'finish'])
   assert.deepEqual(
-    points.map((p) => p.kind),
-    ['start', ...logan.ranges.map(() => 'range'), 'finish'],
+    points.filter((p) => p.kind === 'range').map((p) => p.d),
+    logan.ranges,
   )
   const ctx = fakeContext()
   const effects = { kind: null, name: 'effects' }

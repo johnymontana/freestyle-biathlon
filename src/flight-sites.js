@@ -74,3 +74,15 @@ export function siteAt(x, z, radius = RING_RADIUS) {
     if ((x - site.x) ** 2 + (z - site.z) ** 2 <= limit) return site
   }
 }
+
+// Distance and bearing to a course's drop site. Grid north is -Z. Never use displaced
+// map labels or ski gates as flight fixes.
+export function flightGuide(flight, target) {
+  const site = dropFor(target)
+  if (!site) return { site, distance: 0, bearing: 0 }
+  const dx = site.x - flight.x,
+    dz = site.z - flight.z
+  const distance = Math.hypot(dx, dz)
+  const bearing = distance ? Math.atan2(dx, -dz) : 0
+  return { site, distance, bearing: bearing < 0 ? bearing + 2 * Math.PI : bearing }
+}

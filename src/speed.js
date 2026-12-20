@@ -84,6 +84,8 @@ export const branch = {
   safe: { length: 1, bonus: false, narrow: Infinity, drain: 0, recovery: null },
 }
 export const branchTypes = Object.keys(branch)
+// What the fork warning calls each branch type (#263).
+export const branchNames = { shortcut: 'Shortcut', air: 'Air line', safe: 'Scenic' }
 // A fork with no known type rides as safe.
 export const branchOf = (type) => branch[type] ?? branch.safe
 export const branchLength = (type) => branchOf(type).length
@@ -120,4 +122,38 @@ export const towSpeed = slipstream.accel / speedEase
 export function fallLoss(v, { recovery, decay, stand, ease = speedEase }) {
   const slid = (v * (1 - exp(-decay * recovery))) / decay
   return recovery - slid / v + Math.max(0, v - stand) / (ease * v)
+}
+
+// Exertion (#311, ADR 0050): how hard a rider skied over the last ten seconds, from 0 to 1, which
+// sets the pulse it arrives at a range with under the graded range. Effort each step is
+// 0.55 × boosting + 0.25 × tucked + 0.2 × speed / 30 m/s, plus bonus for bonusFor seconds after a
+// wipeout's stand-up or a landed trick. The mean runs over `window` seconds in `bin`-second bins.
+// The rival policy can read it from the Race. Start values.
+export const exertion = { window: 10, bin: 0.5, bonus: 0.15, bonusFor: 3 }
+// The pulse a rider skis at, and arrives at a range with, for an exertion.
+export const pulseOf = (exerted) => 110 + 70 * exerted
+export const effortOf = ({ boosting, tuck, speed, bonus = 0 }) =>
+  0.55 * Number(boosting) +
+  0.25 * clamp(tuck, 0, 1) +
+  0.2 * clamp(speed / 30, 0, 1) +
+  (bonus > 0 ? exertion.bonus : 0)
+// A fresh running mean: whole bins of effort × seconds and their seconds, and the bin being filled.
+export const createExertion = () => ({ bins: [], sum: 0, time: 0, value: 0 })
+// Adds dt seconds of effort and returns the mean over the last window seconds, clamped to 0..1.
+export function stepExertion(e, dt, effort) {
+  e.sum += effort * dt
+  e.time += dt
+  if (e.time >= exertion.bin) {
+    e.bins.push([e.sum, e.time])
+    e.sum = e.time = 0
+    if (e.bins.length > exertion.window / exertion.bin - 1) e.bins.shift()
+  }
+  let sum = e.sum,
+    time = e.time
+  for (const [s, t] of e.bins) {
+    sum += s
+    time += t
+  }
+  e.value = time > 0 ? clamp(sum / time, 0, 1) : 0
+  return e.value
 }

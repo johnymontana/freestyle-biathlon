@@ -1,10 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { parkView } from './park.js'
 import { Box2, Group, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { createServer } from 'vite'
 import { Atlas, flightGuide } from '../src/atlas.js'
 import { Autopilot } from '../src/autopilot.js'
+import { game } from '../src/carto/style.js'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
 import { dropFor } from '../src/flight-sites.js'
@@ -36,6 +38,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
     arcs = [],
     maps = [],
     miniLabels = [],
+    miniTicks = [],
     nodes = new Set()
   let layout, mapWidth
   function resize(width, height, scale = size) {
@@ -76,8 +79,20 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
         return { left: 8, right: 8 + mapWidth, top: 8, bottom: 8 + (mapWidth * 2) / 3 }
       },
       getContext() {
-        let centre
+        let centre,
+          segments = 0
         const ctx = {
+          // The minimap's course ticks (#286) are drawn paths: a casing, then acid, over two segments.
+          beginPath() {
+            segments = 0
+          },
+          lineTo() {
+            segments++
+          },
+          stroke() {
+            if (canvas.className !== 'flightOverlay' && segments === 2 && this.strokeStyle === game.acid)
+              miniTicks.push(this.lineWidth)
+          },
           canvas,
           createRadialGradient: () => ({ addColorStop() {} }),
           measureText: (text) => ({ width: text.length * 7 }),
@@ -144,7 +159,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
     assert.equal(nodes.size, 0)
   })
   function draw(options = {}) {
-    labels.length = arrows.length = panels.length = arcs.length = miniLabels.length = 0
+    labels.length = arrows.length = panels.length = arcs.length = miniLabels.length = miniTicks.length = 0
     return hud.draw(camera, views, contact, { target, ...options })
   }
   const read = () => labels.map((l) => l.text).join('\n')
@@ -160,6 +175,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
     flight,
     maps,
     miniLabels,
+    miniTicks,
     panels,
     arrows,
     arcs,
@@ -205,14 +221,13 @@ test('bearing and warnings survive a turn away, an obstructed marker and retarge
 })
 
 test('course checkmarks survive repeated mini-map refreshes and intervening frames', async (t) => {
-  const { draw, read, atlas, miniLabels } = await mount(t, {
+  const { draw, read, atlas, miniLabels, miniTicks } = await mount(t, {
     x: drop.x,
     z: drop.z + 900,
     y: y + 490,
     heading: 0,
   })
-  const trails = JSON.parse(readFileSync(new URL('../src/assets/geo/trails.json', import.meta.url)))
-  atlas.boundary = trails.boundary
+  atlas.boundary = parkView.boundary
   atlas.courses = lines.map(({ id }) => makeCourse(grid, id))
   atlas.relief = () => {}
   atlas.followFlight = Atlas.prototype.followFlight
@@ -224,15 +239,18 @@ test('course checkmarks survive repeated mini-map refreshes and intervening fram
     assert.doesNotMatch(read(), /02✓/)
     if (refreshes) {
       assert.ok(miniLabels.includes('01') && miniLabels.includes('02'))
-      assert.equal(miniLabels.filter((label) => label === '✓').length, 1)
-    } else assert.deepEqual(miniLabels, [])
+      assert.ok(!miniLabels.includes('✓'))
+      assert.equal(miniTicks.length, 1)
+    } else {
+      assert.deepEqual(miniLabels, [])
+      assert.deepEqual(miniTicks, [])
+    }
   }
 })
 
 async function realAtlas(t, pose) {
   const m = await mount(t, pose)
-  const trails = JSON.parse(readFileSync(new URL('../src/assets/geo/trails.json', import.meta.url)))
-  m.atlas.boundary = trails.boundary
+  m.atlas.boundary = parkView.boundary
   m.atlas.courses = lines.map(({ id }) => makeCourse(grid, id))
   m.atlas.relief = () => {}
   m.atlas.followFlight = Atlas.prototype.followFlight
@@ -325,8 +343,10 @@ test('autopilot shows its banner and route while engaged, and says why when it c
 test('the full flight map draws the planned route only while autopilot is engaged', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
   const atlas = readFileSync(new URL('../src/atlas.js', import.meta.url), 'utf8')
+  const layer = readFileSync(new URL('../src/carto/layers/aircraft.js', import.meta.url), 'utf8')
   assert.match(main, /path: air\.autopilot\.isActive \? air\.autopilot\.route\.points : null/)
-  assert.match(atlas, /if \(this\.air\?\.path\) plannedRoute\(c, xy, this\.air\.path\)/)
+  assert.match(atlas, /air: this\.air,/)
+  assert.match(layer, /when: \(view, state\) => !!state\.air\?\.path,/)
 })
 
 test('the live Clements summit is suppressed behind terrain, then visible with elevation', async (t) => {

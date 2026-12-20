@@ -12,6 +12,7 @@ import {
   padNames,
   readControls,
   writeControls,
+  handlingFor,
 } from './controls.js'
 import { moves, stompWindow } from './freestyle.js'
 import { profiles } from './graphics.js'
@@ -43,7 +44,13 @@ export function preferences() {
     /* Private browsing can disable storage. */
   }
   // v2 holds these and the #189 settings; a v1 record is migrated and left in place.
-  const p = readControls(store, { ...defaults, quality: mobile() && !tablet() ? 1 : 2, adaptive: mobile() })
+  const touch = mobile()
+  const p = readControls(store, {
+    ...defaults,
+    quality: touch && !tablet() ? 1 : 2,
+    adaptive: touch,
+    handling: handlingFor(touch),
+  })
   for (const key of ['jumpX', 'jumpY', 'steerX', 'steerY']) p[key] = Math.max(0, Math.min(1, p[key]))
   if (![0, 1, 2].includes(p.quality)) p.quality = 1
   if (![0.88, 1, 1.16].includes(p.size)) p.size = 1
@@ -112,6 +119,7 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     'field',
     'format',
     'trickAssist',
+    'autoZero',
     'toggleTuck',
     'toggleBrake',
     'toggleBoost',
@@ -123,6 +131,8 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     'captionSize',
     'captionBackground',
     'voice',
+    'handling',
+    'minimap',
   ]
   for (const key of plain) {
     const el = $(key)

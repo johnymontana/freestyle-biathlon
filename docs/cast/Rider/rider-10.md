@@ -17,6 +17,8 @@ headwear_style: "cap"
 pack: "vest"
 signature: "grab"
 voice: "Slow, gravelly and plain-spoken."
+stance: "neutral"
+stance_reason: "Will tell you what he thinks once he has seen you shoot."
 skill: 0.65
 risk: 0.4
 aggression: 0.5
@@ -54,7 +56,7 @@ Silhouette: broad build, cap, vest pack.
 
 ## Riding
 
-Role: steady. Signature trick: grab.
+Role: steady. Signature trick: grab. Toward the player: neutral. Will tell you what he thinks once he has seen you shoot.
 
 ## Voice
 

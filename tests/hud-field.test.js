@@ -19,6 +19,7 @@ import {
   tagScale,
 } from '../src/hud/field.js'
 import { chips, readouts } from '../src/hud/readouts.js'
+import { RULESETS } from '../src/race.js'
 import { grid } from './grid.js'
 
 const logan = makeCourse(grid, 'logan-pass')
@@ -144,4 +145,26 @@ test('chips read the race and carry their meaning in text', () => {
   )
   assert.deepEqual(chips({ penalties: 3, down: null }, { heat: null }), [], 'no hold readout alone')
   for (const r of readouts) assert.equal(typeof r.read, 'function')
+})
+
+test('the unsteady, draft and blocked chips show only under rules 2 (#263)', () => {
+  const run = { heat: { riders: [{ id: 'r3', name: 'Rider Three' }] } }
+  const rider = (rules) => ({
+    ruleset: RULESETS[rules],
+    penalties: 0,
+    down: null,
+    balance: 0.2,
+    tow: 0.6,
+    heldBy: 'r3',
+  })
+  assert.deepEqual(
+    chips(rider('2'), run).map((c) => c.text),
+    ['Unsteady', 'Draft 60%', 'Blocked · Rider Three'],
+  )
+  assert.deepEqual(chips(rider('1'), run), [])
+  // Steady, out of the wake and clear: none.
+  assert.deepEqual(chips({ ...rider('2'), balance: 0.9, tow: 0.01, heldBy: null }, run), [])
+  // Down replaces unsteady.
+  const down = chips({ ...rider('2'), down: { t: 0, recovery: 2 } }, run).map((c) => c.id)
+  assert.ok(down.includes('down') && !down.includes('unsteady'))
 })
