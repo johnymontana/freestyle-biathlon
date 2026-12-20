@@ -2,7 +2,11 @@ import { bandTracker, isWide } from './carto/bands.js'
 import { compose, presets } from './carto/compose.js'
 import { along, runNumber, stroke } from './carto/draw.js'
 import { rect } from './carto/labels.js'
+import { glacierAt, glacierReadout } from './carto/layers/glaciers.js'
+import { lakeAt } from './carto/layers/water.js'
 import { gazetteerNames } from './carto/names.js'
+import { SEA_NAMES, drainage } from './carto/layers/divide.js'
+import { watershed } from './carto/data.js'
 import { legacy } from './carto/style.js'
 import { fit, makeView } from './carto/view.js'
 import { compass } from './compass.js'
@@ -12,6 +16,9 @@ import { tileAt, cover } from './terrain.js'
 import { W, H, places, coords, clamp, elevation, samplePath } from './geo.js'
 
 const $ = (id) => document.getElementById(id)
+// Maps narrower than this, in CSS pixels, keep the readout to three lines.
+const NARROW = 480
+const seaName = (park, x, z) => SEA_NAMES[watershed(park, x, z)]
 export { arrow, runNumber } from './carto/draw.js'
 export { flightGuide } from './flight-sites.js'
 // main.js loads this module lazily, with the park pack and the relief painter it needs.
@@ -23,6 +30,7 @@ export class Atlas {
     this.graphics = graphics
     this.courses = courses
     this.boundary = trails.boundary
+    this.park = trails.park
     // `trails` is atlasView() of the park pack (src/carto/data.js), in local metres.
     const peaks = trails.peaks
       .map(({ name, x, z, feet }) => ({ name, type: 'peak', xy: [x, z], feet }))
@@ -176,7 +184,7 @@ export class Atlas {
     compose(
       v.getContext('2d'),
       view,
-      { relief: this.relief, repaint: this.repaintCard, line: l },
+      { relief: this.relief, repaint: this.repaintCard, line: l, park: this.park },
       presets.card,
     )
   }
@@ -397,7 +405,8 @@ export class Atlas {
       place: [
         rect(undefined, h - 25),
         rect(undefined, undefined, 300, 62),
-        rect(undefined, h - 115, 210),
+        // The readout, up to five lines with a glacier and the drainage line.
+        rect(undefined, h - 132, 330),
         rect(w - 74, h - 205),
         rect(w - 72, undefined, undefined, 72),
       ],
@@ -410,6 +419,7 @@ export class Atlas {
         repaint: this.repaint,
         track: this.track,
         boundary: this.boundary,
+        park: this.park,
         tracks: this.tracks,
         showTrails: this.showTrails,
         courses: this.courses,
@@ -449,6 +459,11 @@ export class Atlas {
           ' cm loose snow\n'
       }
     }
+    // A probed glacier or named lake, from the vector pack.
+    if (valid && this.probe) {
+      const lake = lakeAt(this.park, ...pt)
+      near = (lake ? lake.name + '\n' : '') + glacierReadout(glacierAt(this.park, ...pt)) + near
+    }
     const [px, pz] = pt,
       s = tileAt(l.grid, px, pz).step
     const dx = elevation(l.grid, px + s, pz) - elevation(l.grid, px - s, pz)
@@ -458,17 +473,26 @@ export class Atlas {
       Math.round((Math.atan2(-dx, dz) * 4) / Math.PI + 8) % 8
     ]
     const kind = ['Open', 'Forest', 'Rock', 'Water', 'Snow / ice'][cover(l.grid, px, pz)]
+    const ground =
+      Math.round(elevation(l.grid, ...pt)) +
+      ' m · ' +
+      angle.toFixed(1) +
+      '° ' +
+      (angle > 1 ? aspect : '') +
+      ' · ' +
+      kind
+    // The sea it drains to (#283).
+    const sea = drainage(this.park, ...pt)
+    // On a narrow map the readout keeps to three lines: no coordinates, the sea
+    // after the ground line and at most two feature lines.
+    const narrow = w < NARROW
     $('readout').textContent = valid
-      ? near +
-        coords(...pt) +
-        '\n' +
-        Math.round(elevation(l.grid, ...pt)) +
-        ' m · ' +
-        angle.toFixed(1) +
-        '° ' +
-        (angle > 1 ? aspect : '') +
-        ' · ' +
-        kind
+      ? narrow
+        ? [
+            ...near.split('\n').filter(Boolean).slice(0, 2),
+            ground + (sea ? ' · → ' + seaName(this.park, ...pt) : ''),
+          ].join('\n')
+        : near + coords(...pt) + '\n' + ground + (sea ? '\n' + sea : '')
       : 'Outside survey'
 
     this.profile()
@@ -500,14 +524,21 @@ export class Atlas {
       )
     })
     const air = { flight, target, completed, path }
-    const state = { relief: this.relief, boundary: this.boundary, courses, active: target, air }
+    const state = {
+      relief: this.relief,
+      park: this.park,
+      boundary: this.boundary,
+      courses,
+      active: target,
+      air,
+    }
     compose(canvas.getContext('2d'), view, state, presets.flightMini)
   }
   // others: the rest of a heat's field as { d, lateral, colour }, drawn under the player (#184).
   follow(l, distance, lateral = 0, grade = 0, others = []) {
     const canvas = $('mini')
     const view = makeView({ ...fit(l, 380, 266), w: canvas.width, h: canvas.height })
-    const state = { relief: this.relief, line: l, distance, lateral, others }
+    const state = { relief: this.relief, park: this.park, line: l, distance, lateral, others }
     compose(canvas.getContext('2d'), view, state, presets.skiMini)
     const p = along(l, distance, lateral)
     $('alt').textContent =

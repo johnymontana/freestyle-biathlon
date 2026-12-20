@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { TILE, paint, reliefPainter, shade } from '../src/carto/layers/relief.js'
+import { isolines } from '../src/carto/layers/contours.js'
 import { makeView } from '../src/carto/view.js'
 import * as style from '../src/carto/style.js'
 import { grid } from './grid.js'
@@ -154,7 +155,9 @@ test('the tile cache paints missing tiles when idle and serves hits without pain
 })
 
 test('the tile cache evicts the least recently used tile over its pixel budget', () => {
-  const h = harness(2)
+  // A course tile is two canvases, the relief and its contour overlay, and
+  // counts twice against the budget.
+  const h = harness(4)
   h.idle()
   const span = TILE * style.relief.bands.course.metres
   const at = (i) => courseView((30 + i) * span + span / 2, 20 * span + span / 2)
@@ -162,7 +165,7 @@ test('the tile cache evicts the least recently used tile over its pixel budget',
     const n = h.made.length
     h.painter(h.ctx, at(i))
     h.idle()
-    return h.made.length - n
+    return (h.made.length - n) / 2
   }
   assert.equal(draw(0), 1)
   assert.equal(draw(1), 1)
@@ -191,4 +194,218 @@ test('a relief tile takes under 60 ms to paint and a cached frame under 2 ms', (
   h.idle()
   assertBudget('cached frame', () => h.painter(h.ctx, view), 2, { samples: 50, warmup: 5 })
   assert.equal(h.jobs.length, 0)
+})
+
+// Ground (#278, #279): contours, forest and rock baked into the tiles.
+
+// A 40 m base whose heights and classes come from f(x, z) and cls(i, j).
+function ground(f, cls = () => 0, size = 96) {
+  const t = synthetic(f, size)[0]
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) t.land[j * size + i] = cls(i, j)
+  return [t]
+}
+// Paints a tile with its contour overlay; returns both buffers and the labels.
+function paintGround(g, band, i = 0, j = 0, options = {}) {
+  const data = new Uint8ClampedArray(TILE * TILE * 4),
+    overlay = new Uint8ClampedArray(TILE * TILE * 4)
+  const steps = paint(g, style.relief.bands[band], i, j, data, null, { overlay, ...options })
+  let r
+  while (!(r = steps.next()).done);
+  return { data, overlay, labels: r.value }
+}
+const alpha = (overlay, u, v) => overlay[(v * TILE + u) * 4 + 3] / 255
+
+test('contour intervals and weights follow the bands, index lines 1.6 times the minor weight', () => {
+  const { bands } = style.contours
+  assert.equal(bands.park, null)
+  assert.deepEqual([bands.district.minor, bands.district.index], [0, 100])
+  assert.deepEqual([bands.valley.minor, bands.valley.index], [50, 250])
+  assert.deepEqual([bands.course.minor, bands.course.index], [20, 100])
+  assert.deepEqual([bands.detail.minor, bands.detail.index, bands.detail.helper], [20, 100, 10])
+  for (const band of ['valley', 'course', 'detail']) {
+    const w = style.weights[band].contour
+    assert.ok(Math.abs(w.index / w.minor - 1.6) < 0.01, band)
+  }
+  // No contours at the park band, so its tiles make no overlay.
+  const { overlay } = paintGround(
+    ground((x, z) => 1000 + z * 0.3),
+    'park',
+  )
+  assert.ok(overlay.every((v, k) => k % 4 !== 3 || v === 0))
+})
+
+test('marching squares close every ring of a cone and find each level once', () => {
+  const n = 120
+  const heights = new Float32Array(n * n)
+  for (let b = 0; b < n; b++)
+    for (let a = 0; a < n; a++) heights[b * n + a] = 2000 - 8 * Math.hypot(a - 60.3, b - 59.7)
+  const lines = isolines(heights, n, n, 50)
+  // From 2000 down to the lowest ring that stays inside the grid (radius 59).
+  const levels = [...lines.keys()].filter((l) => (2000 - l) / 8 < 59)
+  assert.equal(levels.length, Math.floor((8 * 59) / 50))
+  for (const level of levels) {
+    const rings = lines.get(level)
+    assert.equal(rings.length, 1, 'one ring at ' + level)
+    assert.ok(rings[0].closed, 'closed at ' + level)
+    const r = (2000 - level) / 8
+    for (const [a, b] of rings[0].points) assert.ok(Math.abs(Math.hypot(a - 60.3, b - 59.7) - r) < 0.1)
+  }
+})
+
+test('a contour keeps its width on a 10 degree and a 50 degree slope', () => {
+  // Planes rising to the south; index lines (100 m) cross every column. The
+  // width is the run of pixels at half the line's peak or more.
+  const m = style.relief.bands.course.metres
+  const width = (degrees) => {
+    const rise = Math.tan((degrees * Math.PI) / 180)
+    const { overlay } = paintGround(
+      ground(
+        (x, z) => 1000 + z * rise,
+        () => 0,
+        192,
+      ),
+      'course',
+      1,
+      1,
+    )
+    const widths = []
+    for (let u = 40; u < TILE - 40; u += 23)
+      for (let level = 1100; level < 8000; level += 100) {
+        // Pixel v's centre lies (TILE + v + 0.5) * m south of the origin.
+        const v = Math.round((level - 1000) / rise / m - TILE - 0.5)
+        if (v < 4 || v > TILE - 5) continue
+        const a = [-1, 0, 1].map((d) => alpha(overlay, u, v + d))
+        const peak = Math.max(...a)
+        if (peak > 0.3) widths.push(a.filter((x) => x >= peak / 2).length)
+      }
+    assert.ok(widths.length > 20, degrees + '°: ' + widths.length + ' crossings')
+    return widths.reduce((x, y) => x + y) / widths.length
+  }
+  const gentle = width(10),
+    steep = width(50)
+  assert.ok(Math.abs(gentle - steep) < 0.25, gentle.toFixed(2) + ' vs ' + steep.toFixed(2))
+})
+
+test('contours are blue on ice and perennial snow and brown-grey elsewhere', () => {
+  // A cone, with the ice class on its eastern half.
+  const g = ground(
+    (x, z) => 3000 - 0.4 * Math.hypot(x - 3840, z - 3840),
+    (i) => (i >= 96 ? 4 : 0),
+    192,
+  )
+  const { overlay } = paintGround(g, 'course', 1, 1)
+  const ice = style.rgb(style.contour.ice),
+    brown = style.rgb(style.contour.ground)
+  let blue = 0,
+    other = 0
+  for (let v = 0; v < TILE; v += 3)
+    for (let u = 0; u < TILE; u += 3) {
+      const o = (v * TILE + u) * 4
+      if (overlay[o + 3] === 0) continue
+      const x = (TILE + u + 0.5) * style.relief.bands.course.metres
+      if (Math.abs(x - 3840) < 60) continue
+      const ink = [overlay[o], overlay[o + 1], overlay[o + 2]]
+      const want = x > 3840 ? ice : brown
+      assert.deepEqual(ink, want, 'at ' + u + ', ' + v)
+      if (x > 3840) blue++
+      else other++
+    }
+  assert.ok(blue > 50 && other > 50)
+})
+
+test('index contours carry upright heights, top uphill, with the line broken under them', () => {
+  const rise = Math.tan((14 * Math.PI) / 180)
+  const { overlay, labels } = paintGround(
+    ground(
+      (x, z) => 3000 - z * rise,
+      () => 0,
+      192,
+    ),
+    'course',
+    1,
+    1,
+  )
+  assert.ok(labels.length >= 4, labels.length + ' labels')
+  const m = style.relief.bands.course.metres
+  for (const l of labels) {
+    assert.equal(Number(l.t) % 100, 0)
+    // The number's height is the contour's: 3000 - z * rise.
+    assert.ok(Math.abs(3000 - l.z * rise - Number(l.t)) < 2, l.t + ' at ' + l.z)
+    // Uphill is north here, so the text stands upright.
+    assert.ok(Math.abs(Math.sin(l.a)) < 1e-6 && Math.cos(l.a) > 0, 'angle ' + l.a)
+    const u = Math.floor(l.x / m - TILE),
+      v = Math.floor(l.z / m - TILE)
+    assert.equal(alpha(overlay, u, v), 0, 'gap under ' + l.t)
+  }
+  // Any 300 px square holds a labelled index line.
+  for (const [u0, v0] of [
+    [0, 0],
+    [212, 0],
+    [0, 212],
+    [212, 212],
+    [106, 106],
+  ]) {
+    const inside = labels.filter((l) => {
+      const u = l.x / m - TILE,
+        v = l.z / m - TILE
+      return u >= u0 && u < u0 + 300 && v >= v0 && v < v0 + 300
+    })
+    assert.ok(inside.length > 0, 'no label in the square at ' + u0 + ', ' + v0)
+  }
+})
+
+test('the forest edge is smooth, not a staircase of cover cells', () => {
+  // A diagonal staircase of 40 m forest cells on flat ground.
+  const g = ground(
+    () => 1200,
+    (i, j) => (i > j + 4 ? 1 : 0),
+  )
+  const { data } = paintGround(g, 'course', 0, 0)
+  const open = style.reliefRGB(1200, 0.5)[0]
+  const wooded = open * (style.rgb(style.forest.multiply)[0] / 255)
+  const edges = []
+  for (let v = 60; v < 400; v++) {
+    let u = 0
+    while (u < TILE - 1 && data[(v * TILE + u) * 4] > (open + wooded) / 2) u++
+    edges.push(u)
+  }
+  // A staircase of 8 px cells jumps 8 px every 8 rows; the soft edge moves
+  // a pixel or two a row and never stands still for a whole cell.
+  let run = 1,
+    longest = 1,
+    jump = 0
+  for (let k = 1; k < edges.length; k++) {
+    jump = Math.max(jump, Math.abs(edges[k] - edges[k - 1]))
+    run = edges[k] === edges[k - 1] ? run + 1 : 1
+    longest = Math.max(longest, run)
+  }
+  assert.ok(jump <= 2, 'edge jumps ' + jump + ' px')
+  assert.ok(longest <= 4, 'edge stands still for ' + longest + ' rows')
+})
+
+test('neighbouring tiles join without a seam in relief, rock, forest or contours', () => {
+  // Two course tiles side by side across the Garden Wall and the forest below it.
+  const s = style.relief.bands.course,
+    span = TILE * s.metres
+  const i = Math.floor(74100 / span),
+    j = Math.floor(44000 / span)
+  const a = paintGround(grid, 'course', i, j),
+    b = paintGround(grid, 'course', i + 1, j)
+  const px = (t, u, v) => luma(t.data, u, v)
+  let across = 0,
+    within = 0
+  for (let v = 0; v < TILE; v++) {
+    across += Math.abs(px(a, TILE - 1, v) - px(b, 0, v))
+    within += Math.abs(px(a, TILE - 2, v) - px(a, TILE - 1, v)) + Math.abs(px(b, 0, v) - px(b, 1, v))
+  }
+  assert.ok(across < (within / 2) * 1.5 + TILE, 'seam ' + across / TILE + ' vs ' + within / 2 / TILE)
+  // Contours that cross the edge run on over it.
+  let lines = 0,
+    joined = 0
+  for (let v = 2; v < TILE - 2; v++)
+    if (alpha(b.overlay, 0, v) > 0.3 && alpha(b.overlay, 1, v) > 0.3 && alpha(b.overlay, 2, v) > 0.3) {
+      lines++
+      if ([-1, 0, 1].some((d) => alpha(a.overlay, TILE - 1, v + d) > 0.15)) joined++
+    }
+  assert.ok(lines > 5 && joined >= lines * 0.9, joined + ' of ' + lines + ' lines join')
 })

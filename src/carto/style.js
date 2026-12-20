@@ -46,31 +46,35 @@ export const relief = Object.freeze({
   gain: 1.25,
   // How each band generalises the relief (#277): metres per tile pixel,
   // smoothing passes over the sampled heights, whether to sample only the
-  // 40 m base, vertical exaggeration, and the interim contour intervals.
+  // 40 m base, and vertical exaggeration. Contours are in `contours` below.
   bands: Object.freeze({
-    park: Object.freeze({ metres: 80, smooth: 2, base: true, exaggeration: 3, contours: [] }),
-    district: Object.freeze({ metres: 40, smooth: 2, base: true, exaggeration: 2, contours: [] }),
-    valley: Object.freeze({ metres: 10, smooth: 1, base: false, exaggeration: 1.2, contours: [100] }),
-    course: Object.freeze({ metres: 5, smooth: 0, base: false, exaggeration: 1, contours: [20, 100] }),
-    detail: Object.freeze({ metres: 1.25, smooth: 0, base: false, exaggeration: 1, contours: [20, 100] }),
+    park: Object.freeze({ name: 'park', metres: 80, smooth: 2, base: true, exaggeration: 3 }),
+    district: Object.freeze({ name: 'district', metres: 40, smooth: 2, base: true, exaggeration: 2 }),
+    valley: Object.freeze({ name: 'valley', metres: 10, smooth: 1, base: false, exaggeration: 1.2 }),
+    course: Object.freeze({ name: 'course', metres: 5, smooth: 0, base: false, exaggeration: 1 }),
+    detail: Object.freeze({ name: 'detail', metres: 1.25, smooth: 0, base: false, exaggeration: 1 }),
   }),
   // One tile of the whole park, the fallback while a band's tiles paint.
-  overview: Object.freeze({ metres: 240, smooth: 1, base: true, exaggeration: 3, contours: [] }),
+  overview: Object.freeze({ name: 'overview', metres: 240, smooth: 1, base: true, exaggeration: 3 }),
 })
 
 export const water = Object.freeze({ fill: '#a8c8dc', shore: '#5d8db0', label: '#2d6390' })
 export const ice = Object.freeze({ fill: '#eaf3f9', edge: '#79a9c9', label: '#3d74a0' })
-// Forest multiplies the shaded relief so the shading shows through.
-export const forest = Object.freeze({ multiply: '#a9c0a0' })
-export const rock = Object.freeze({ fill: '#c9c4bb', line: '#6e675f' })
+// Forest multiplies the shaded relief so the shading shows through (#279): a
+// muted, snow-dusted spruce green, with darker crowns at the closest bands.
+export const forest = Object.freeze({ multiply: '#aec2b0', crown: '#8fa894', krummholz: '#5f7c68' })
+// Rock (#279): a warm grey multiplied over steep rock, and the hachure and
+// scree ink.
+export const rock = Object.freeze({ fill: '#d6cfc6', line: '#5e554c' })
+// Contour inks (#278): brown-grey on ground, blue on ice and perennial snow.
 export const contour = Object.freeze({
   ground: '#8c7b6b',
   ice: '#5f93bb',
+  label: '#7a6858',
+  iceLabel: '#4f83ab',
   intervals: Object.freeze({ minor: 20, index: 100 }),
-  // Opacity of the interim raster contours in the relief tiles (#278 replaces them).
-  opacity: Object.freeze({ minor: 0.3, index: 0.55 }),
 })
-// Share of the ice colour in the interim glacier tint (#281 replaces it).
+// Share of the ice colour in the tint for perennial snow off the named glaciers.
 export const iceTint = 0.6
 export const human = Object.freeze({
   boundary: '#4e8a3e',
@@ -92,9 +96,9 @@ const weight = (minor, index, waterLine, trail, road, boundary, line, casing) =>
 export const weights = Object.freeze({
   park: weight(0, 0, 0.6, 0, 1, 1.6, 2, 1.5),
   district: weight(0, 0.6, 0.8, 0.6, 1.2, 1.8, 2.5, 1.5),
-  valley: weight(0, 0.8, 1, 0.8, 1.6, 2, 3, 1.5),
-  course: weight(0.5, 1, 1.2, 1, 2, 2.4, 4, 2),
-  detail: weight(0.6, 1.2, 1.4, 1.2, 2.4, 2.8, 5, 2),
+  valley: weight(0.5, 0.8, 1, 0.8, 1.6, 2, 3, 1.5),
+  course: weight(0.6, 0.96, 1.2, 1, 2, 2.4, 4, 2),
+  detail: weight(0.65, 1.04, 1.4, 1.2, 2.4, 2.8, 5, 2),
 })
 
 // Game colours mark game features only: race line, forks, ranges, pads and
@@ -293,3 +297,185 @@ export function reliefRGB(height, light) {
 }
 
 export const reliefTone = (height, light) => hex(reliefRGB(height, light))
+
+// Roads, facilities, borders and divides (#282, #283). Weights scale the band's
+// `weights[band].road` or `.boundary`; a road's casing adds `casing` px each side.
+export const roads = Object.freeze({
+  casing: '#4f4036',
+  fill: Object.freeze({ highway: '#f7e2a6', main: '#fffdf8', minor: '#fffdf8' }),
+  // Width of the fill per class, as a share of the band's road weight. 0 hides the class.
+  scale: Object.freeze({ highway: 1.5, main: 1.15, minor: 0.8 }),
+  minor: Object.freeze(['valley', 'course', 'detail']),
+  casingWidth: 0.85,
+  // The stretch of Going-to-the-Sun Road shut by snow: a broken, paler casing.
+  closed: Object.freeze({ casing: '#6d5d50', fill: '#dfe3e5', dash: Object.freeze([6, 4]) }),
+  name: type('#5c4c41', { style: 'italic', weight: 500, size: 11 }),
+  shield: Object.freeze({
+    type: type(lettering.ink, { family: condensed, weight: 700, size: 11 }),
+    fill: '#ffffff',
+    edge: '#5c4c41',
+  }),
+})
+export const facilityMark = Object.freeze({ fill: '#5e6d77', edge: '#ffffff', size: 3.2 })
+export const borders = Object.freeze({
+  // Long dash, dot: the US–Canada line; the neighbours in quieter lines.
+  international: Object.freeze({ colour: '#4d4a55', width: 1.1, dash: Object.freeze([10, 3, 2, 3]) }),
+  park: Object.freeze({ colour: human.boundary, width: 0.7, dash: Object.freeze([]), band: '#4e8a3e30' }),
+  reservation: Object.freeze({ colour: '#7d6655', width: 0.8, dash: Object.freeze([7, 2.5]) }),
+  // The forest's line shows from the district band in; its name shows at the park band too.
+  forest: Object.freeze({
+    colour: '#6c8a5a',
+    width: 0.7,
+    dash: Object.freeze([2, 2.5]),
+    bands: Object.freeze(['district', 'valley']),
+  }),
+  halo: '#ffffff80',
+  label: type(lettering.light, { transform: 'uppercase', tracking: 0.28, size: 11.5 }),
+  bands: Object.freeze(['park', 'district', 'valley']),
+})
+// The park boundary in the NPS manner: a fine green line and a soft green band inside it.
+export const boundaryBand = Object.freeze({ colour: '#4e8a3e2e', width: 7, line: 0.55 })
+export const divides = Object.freeze({
+  continental: Object.freeze({ colour: '#4e4846', scale: 0.95, dash: Object.freeze([16, 3, 2.5, 3]) }),
+  hudson: Object.freeze({ colour: '#857d78', scale: 0.65, dash: Object.freeze([8, 3, 1.6, 3]) }),
+  halo: '#fffdf4e0',
+  label: type('#4e4846', { weight: 500, transform: 'uppercase', tracking: 0.32, size: 11 }),
+  labelBands: Object.freeze(['park', 'district']),
+  // Triple Divide Peak: a ring at the district band and closer, sea names at the valley band.
+  triple: Object.freeze({
+    colour: '#4e4846',
+    radius: 7.5,
+    bands: Object.freeze(['district', 'valley', 'course']),
+  }),
+  sea: type(water.label, { style: 'italic', weight: 500, size: 11 }),
+  arrow: water.shore,
+})
+
+// Water (#280): lakes drawn as frozen winter lakes, a pale centre inside a
+// band of open-water blue, a fine shore line and a snow-white rim outside it,
+// and streams in blue whose width tapers by Strahler order (1 to 8) and band.
+// Widths are CSS pixels. A band shows streams of `minOrder` and up, and named
+// streams of `named` and up.
+export const lakes = Object.freeze({
+  centre: '#bcd6e7',
+  edge: water.fill,
+  shore: water.shore,
+  rim: '#f7fafb',
+  // Inner edge band, shore line and outer rim widths per band.
+  widths: Object.freeze({
+    park: Object.freeze({ edge: 0, shore: 0.5, rim: 0 }),
+    district: Object.freeze({ edge: 1.5, shore: 0.6, rim: 1 }),
+    valley: Object.freeze({ edge: 2.5, shore: 0.7, rim: 1.5 }),
+    course: Object.freeze({ edge: 3.5, shore: 0.8, rim: 2 }),
+    detail: Object.freeze({ edge: 4.5, shore: 0.9, rim: 2 }),
+  }),
+})
+export const streams = Object.freeze({
+  colour: '#3c78ad',
+  byOrder: Object.freeze([0.7, 0.8, 1, 1.2, 1.5, 1.9, 2.4, 3]),
+  scale: Object.freeze({ park: 0.85, district: 0.85, valley: 0.9, course: 1, detail: 1.15 }),
+  minOrder: Object.freeze({ park: 6, district: 4, valley: 2, course: 1, detail: 1 }),
+  named: Object.freeze({ park: 6, district: 3, valley: 1, course: 1, detail: 1 }),
+})
+// Waterfalls: a drawn symbol from the valley band in, by gazetteer rank.
+export const falls = Object.freeze({ colour: water.label, size: 5, width: 1.3 })
+
+// Ice (#281): 2015 glacier ice as a pale blue-white fill that lets the relief
+// show through, a fine blue casing, and the 1966 margin as a thin dashed blue
+// line from the valley band in. Widths and dashes are CSS pixels.
+export const glaciers = Object.freeze({
+  fill: '#d2e5f2',
+  alpha: 0.85,
+  edge: '#6c9ec4',
+  edgeWidth: Object.freeze({ park: 0.5, district: 0.6, valley: 0.8, course: 1, detail: 1.1 }),
+  margin: '#5d8db5',
+  marginWidth: 0.9,
+  marginDash: Object.freeze([3, 2.5]),
+  marginBands: Object.freeze(['valley', 'course', 'detail']),
+})
+
+// Ground (#278, #279): forest, rock and contours, baked into the relief tiles.
+// Slopes are in degrees; sizes in tile pixels unless they say CSS pixels.
+export const ground = Object.freeze({
+  forest: Object.freeze({
+    // Width of the soft forest edge, in tile pixels.
+    edge: 1.4,
+    // Darker crowns as smooth noise of this size in metres, at these bands.
+    crowns: Object.freeze({ course: 40, detail: 14 }),
+    crownAmount: 0.3,
+    // The modelled treeline (habitat().limit in src/botany.js) west and east
+    // of the Continental Divide, plus its bonus in forest; the fill fades out
+    // from `fade[0]` below it to `fade[1]` above it, into krummholz dots.
+    treeline: Object.freeze({ west: 2090, east: 1830, forest: 63, fade: Object.freeze([150, 40]) }),
+    // Krummholz dots at the course and detail bands, up to `reach` metres
+    // above the treeline.
+    krummholz: Object.freeze({
+      bands: Object.freeze(['course', 'detail']),
+      spacing: 4,
+      radius: 0.7,
+      alpha: 0.55,
+      reach: 140,
+    }),
+  }),
+  rock: Object.freeze({
+    // Share of rock.fill multiplied over steep rock, per band.
+    tone: Object.freeze({
+      overview: 0.3,
+      park: 0.35,
+      district: 0.45,
+      valley: 0.55,
+      course: 0.6,
+      detail: 0.6,
+    }),
+    // Rock class drawn from `scree` degrees, hachured from `steep`; any snow-free
+    // ground steeper than `cliff` counts as rock.
+    scree: 25,
+    steep: 40,
+    cliff: 52,
+    hachure: Object.freeze({
+      bands: Object.freeze(['course', 'detail']),
+      spacing: 4,
+      length: 4.5,
+      width: 0.7,
+      // Opacity on lit and shadowed faces.
+      lit: 0.2,
+      shadow: 0.45,
+    }),
+    // Scree dots on every other hachure site.
+    stipple: Object.freeze({ radius: 0.6, alpha: 0.4 }),
+  }),
+})
+
+// Contours (#278): traced from the tile heights by marching squares and
+// stroked at a constant width. `minor` and `index` are intervals in metres, 0
+// for none; `helper` lines, dashed, only on ground flatter than `flat` degrees.
+// Widths are weights[band].contour in CSS pixels, at `scale` CSS pixels per
+// tile pixel, the middle of the band's zoom.
+const lines = (minor, index, scale, helper = 0) => Object.freeze({ minor, index, scale, helper })
+export const contours = Object.freeze({
+  bands: Object.freeze({
+    park: null,
+    district: lines(0, 100, 0.75),
+    valley: lines(50, 250, 0.7),
+    course: lines(20, 100, 0.75),
+    detail: lines(20, 100, 0.75, 10),
+  }),
+  flat: 8,
+  dash: Object.freeze([5, 4]),
+  opacity: Object.freeze({ minor: 0.55, index: 0.78, helper: 0.45 }),
+  // Where minor lines come closer than this many CSS pixels only index lines stay.
+  thin: 2,
+  // Index heights at these bands, upright to the slope with the top uphill, in
+  // ladders up the fall line at most `ladders` tile pixels apart.
+  label: Object.freeze({
+    bands: Object.freeze(['course', 'detail']),
+    type: type(contour.label, { family: condensed, weight: 500, size: 11 }),
+    ice: contour.iceLabel,
+    ladders: 190,
+    // Numbers each way from a ladder's seed.
+    perLadder: 3,
+    // Clear space around the number, CSS pixels, and the halo under it.
+    gap: 2,
+    halo: Object.freeze({ colour: labels.halo.colour, alpha: 0.55, width: 2.5 }),
+  }),
+})

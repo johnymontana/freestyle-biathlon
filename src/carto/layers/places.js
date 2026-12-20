@@ -2,11 +2,14 @@
 // large and pale behind the rest, then point names with their symbols. The
 // label engine (layout.js) has already kept every name clear of the others.
 import { layout } from '../layout.js'
+import { FACILITY_BANDS } from './facilities.js'
 import { labels } from '../style.js'
 import { paint } from '../text.js'
 
 // Drawn symbols: a summit triangle, a pass (two arcs back to back) and a dot.
+// Waterfalls are drawn by the water layer.
 function symbol(c, kind, [x, y]) {
+  if (kind === 'fall') return
   c.beginPath()
   if (kind === 'peak') {
     c.moveTo(x, y - 4.5)
@@ -38,7 +41,11 @@ export const places = {
       c,
       points.flatMap((p) => p.runs),
       () => {
-        for (const p of points) if (p.symbol) symbol(c, p.symbol, p.anchor)
+        for (const p of points)
+          if (p.mark) p.mark(c, p)
+          // The facilities layer draws its own symbols at the valley band and closer.
+          else if (p.symbol && !(p.symbol === 'facility' && FACILITY_BANDS.includes(view.band)))
+            symbol(c, p.symbol, p.anchor)
       },
     )
     c.restore()
