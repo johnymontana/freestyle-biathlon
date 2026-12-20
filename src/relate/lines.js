@@ -2,16 +2,19 @@
 // Each file is its own lazy chunk; Node has no import.meta.glob, so there it finds none.
 const files = import.meta.env ? import.meta.glob('../assets/lines/*.json', { import: 'default' }) : {}
 
-// The format pnpm relate:bake writes; files of any other format are ignored with a warning.
-export const LINES_FORMAT = 3
+// The format pnpm relate:bake writes. Format 4 adds tow zones (#146); a format 3 file still loads,
+// with none. Files of any other format are ignored with a warning.
+export const LINES_FORMAT = 4
+const OLDER = { 3: (baked) => ({ ...baked, towZones: [] }) }
 
-// The baked lines for a course, or null when its file is missing or of another format.
+// The baked lines for a course, or null when its file is missing or of an unknown format.
 // Tooling only for now: the bake and the tests use it, and no game module imports it yet.
 export async function loadLines(course, found = files) {
   const load = found['../assets/lines/' + course.id + '.json']
   if (!load) return null
   const baked = await load()
   if (baked.format === LINES_FORMAT) return baked
+  if (OLDER[baked.format]) return OLDER[baked.format](baked)
   console.warn(
     `baked lines for ${course.id} are format ${baked.format}, not ${LINES_FORMAT}: run pnpm relate:bake`,
   )
