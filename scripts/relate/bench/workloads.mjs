@@ -264,7 +264,8 @@ async function openWorlds({ RelateDb, isWasmTrap, grid, packs, first = 'pack', r
       const note = Object.entries(ms)
         .map(([part, v]) => `${part} ${r1(v)}`)
         .join(', ')
-      row('Start-up', `${label('pack')}, by part`, single(total), `${note} ms${tag('parts')}`)
+      const when = first === 'parts' ? '; first open in this page' : '; on warm code, so compare the warm row'
+      row('Start-up', `${label('pack')}, by part`, single(total), `${note} ms${when}`)
     },
   }
   const tag = (path) => (path === first ? '; first open in this page' : '')
@@ -279,17 +280,20 @@ async function openWorlds({ RelateDb, isWasmTrap, grid, packs, first = 'pack', r
     }
     const m0 = mib()
     const cold = await open()
-    row('Start-up', `${label(path)}, cold`, single(cold), `heap grew ${r1(mib() - m0)} MiB${tag(path)}`)
+    // Wasm memory never shrinks, so only the first open's growth is its own.
+    const heap = path === first ? `heap grew ${r1(mib() - m0)} MiB` : 'heap reuses the first open'
+    row('Start-up', `${label(path)}, cold`, single(cold), heap + tag(path))
     const warm = []
     for (let i = 0; i < 3; i++) warm.push(await open())
     row('Start-up', `${label(path)}, warm`, stats(warm))
   }
-  if (!paths[first]) throw new Error(`unknown first open ${first}: use pack, built or parts`)
   for (const path of [first, ...Object.keys(paths).filter((p) => p !== first)]) await paths[path]()
 }
 
-// One pack open in parts, as openWorld does it: the same lattice, hash, fetch, openBundle and
-// first :Course read, timed one by one. Returns { part: ms }.
+// One pack open in parts, with openWorld's steps and checks: the lattice, the hash, the fetch
+// (gunzip only for gzip bytes), openBundle, then the :Course read in a transaction checked
+// against the lattice. pack.js keeps these steps private, so they are repeated here and timed
+// one by one. Returns { part: ms }.
 async function packParts(engine, course, packs, alive) {
   const ms = {}
   let t = now()
@@ -300,9 +304,12 @@ async function packParts(engine, course, packs, alive) {
   }
   const lattice = courseLattice(course)
   lap('lattice')
-  await latticeHash(lattice)
+  const hash = await latticeHash(lattice)
   lap('hash')
-  const response = await fetch(await packs['../assets/packs/' + course.id + '.rl.gz']())
+  const load = packs?.['../assets/packs/' + course.id + '.rl.gz']
+  if (!load) throw new Error(`no pack for ${course.id}`)
+  const response = await fetch(await load())
+  if (!response.ok) throw new Error(`pack fetch failed: HTTP ${response.status}`)
   let bytes = new Uint8Array(await response.arrayBuffer())
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
     const body = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
@@ -312,10 +319,15 @@ async function packParts(engine, course, packs, alive) {
   const handle = engine.openBundle(bytes)
   alive()
   lap('open bundle')
-  await engine.transaction(handle, (tx) => tx.call(courseCatalog.readCourse))
-  alive()
-  lap('first read')
-  await engine.free(handle)
+  try {
+    const [found] = await engine.transaction(handle, (tx) => tx.call(courseCatalog.readCourse))
+    alive()
+    lap('first read')
+    if (found?.run !== lattice.meta.run || found.format !== lattice.format || found.hash !== hash)
+      throw new Error('the pack does not match the lattice: rebuild it (pnpm relate:packs)')
+  } finally {
+    await engine.free(handle)
+  }
   return ms
 }
 
@@ -764,6 +776,8 @@ function frameSuite(ctx, { heat, rw, lattice, minds, hdb }) {
 
 export async function runAll(env) {
   const { RelateDb, isWasmTrap, memory, grid, packs, first, initMs, log = () => {}, quick = false } = env
+  if (first != null && !['pack', 'built', 'parts'].includes(first))
+    throw new Error(`unknown first open ${first}: use pack, built or parts`)
   const K = quick ? 0.25 : 1
   const rows = []
   const bench = (fn, n = 1000, warm = 100) => {
