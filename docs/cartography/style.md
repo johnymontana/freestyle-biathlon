@@ -43,6 +43,20 @@ Bottom to top. A layer never draws over a later one.
 
 Shadow strength grows with height from 0.6 to 1.0, so summits show more contrast than valleys.
 
+The three lights give each pixel a light level: 0.5 on flat ground, so flat ground keeps its height tint and lettering reads on it, more on slopes facing the north-west and less on slopes facing away. `relief.gain` (1.25) scales the change from flat. `reliefRGB(height, light)` turns a height and a light level into a colour; `reliefTone` gives the same as hex.
+
+Each band generalises the relief its own way (`relief.bands`). The park and district bands sample only the 40 m base and smooth it twice, so no 10 m inset is shaded there. Exaggeration makes up for the slope that smoothing removes.
+
+| Band | Metres per tile pixel | Smoothing passes | Heights from | Exaggeration | Interim contours |
+| --- | --- | --- | --- | --- | --- |
+| park | 80 | 2 | 40 m base | 3 | none |
+| district | 40 | 2 | 40 m base | 2 | none |
+| valley | 10 | 1 | `elevation()` | 1.2 | 100 m |
+| course | 5 | 0 | `elevation()` | 1 | 20 m and 100 m |
+| detail | 1.25 | 0 | `elevation()` | 1 | 20 m and 100 m |
+
+`relief.overview` is one 240 m tile of the whole park, the fallback of last resort while a band's tiles paint. The district band shades at 40 m rather than 80 m so the flight minimap, which sits in that band, is not magnified sevenfold on a high-density screen.
+
 ### Ground and water
 
 | Token | Hex | Use |
@@ -56,12 +70,28 @@ Shadow strength grows with height from 0.6 to 1.0, so summits show more contrast
 | `water.shore` | `#5d8db0` | Shores and streams |
 | `contour.ground` | `#8c7b6b` | Contours on ground, brown-grey |
 | `contour.ice` | `#5f93bb` | Contours on ice, blue |
+| `contour.opacity` | 0.3, 0.55 | Interim raster contours in the relief tiles, minor and index |
+| `iceTint` | 0.6 | Share of `ice.fill` in the interim glacier tint |
 | `human.boundary` | `#4e8a3e` | Park boundary, green |
 | `human.trail` | `#8e4b2c` | Trails, red-brown |
 | `human.road` | `#6b5a4e` | Roads |
 | `human.building` | `#4a4440` | Buildings |
 
 Contours run every 20 m with an index line every 100 m.
+
+Until the cover, water, glacier and contour issues land (#278, #279, #280, #281), the relief tiles carry an interim version of each so the map loses nothing: water cells in `water.fill` with a `water.shore` pixel at the edge, forest multiplied by `forest.multiply` (smoothed with the heights at the park and district bands), ice mixed toward `ice.fill`, and one-pixel contours at the intervals in the band table above.
+
+### Sheet
+
+| Token | Hex | Use |
+| --- | --- | --- |
+| `sheet.grid` | `#3c4c5626` | UTM grid lines, a quiet grey |
+| `sheet.outside` | `#f3f6f78c` | Veil that lightens the land outside the park |
+| `sheet.ink` | `#2a3741` | Scale bar and north mark |
+| `sheet.halo` | `#ffffffd0` | Halo under dark furniture |
+| `sheet.probe` | `#ffffff` | Survey probe dot, with an ink ring |
+
+Beyond the survey the sheet shows the lowest ramp colour. Trails are dashed in `human.trail` at the band's trail weight, so the park band shows none. The boundary is dashed in `human.boundary` at the band's boundary weight.
 
 ### Game colours
 
@@ -104,7 +134,7 @@ Bands are chosen by metres per screen pixel. Weights are in CSS pixels; 0 means 
 | course | 1.5 to 6 | 0.5, 1 | 1.2 | 1 | 2 | 2.4 | 4, 2 |
 | detail | under 1.5 | 0.6, 1.2 | 1.4 | 1.2 | 2.4 | 2.8 | 5, 2 |
 
-A map's band comes from `compose()` in `src/carto/compose.js`. A surface that passes a `bandTracker()` from `src/carto/bands.js` keeps its band until the scale passes a neighbouring limit by 15%, so a map zoomed near a limit does not flicker. Layers name the bands they show in and never test the scale. The layers moved from `src/atlas.js` in #275 still use today's switches, kept exactly as `LEGACY` in `bands.js` (all courses and pins below 0.043 px/m, tree wells above 0.4, trunks above 2, peak heights above 0.11) until the base map issues move each layer onto its bands.
+A map's band comes from `compose()` in `src/carto/compose.js`. A surface that passes a `bandTracker()` from `src/carto/bands.js` keeps its band until the scale passes a neighbouring limit by 15%, so a map zoomed near a limit does not flicker. Layers name the bands they show in and never test the scale. The course map passes a tracker. The relief, trail and boundary layers follow the band. The other layers moved from `src/atlas.js` in #275 still use today's switches, kept exactly as `LEGACY` in `bands.js` (all courses and pins below 0.043 px/m, tree wells above 0.4, trunks above 2, peak heights above 0.11) until the base map issues move each layer onto its bands.
 
 ## Renderer
 
@@ -116,8 +146,9 @@ Every 2D map draws through `src/carto/`, which takes canvas contexts from its ca
 - `compose.js`: `presets` (`coursePicker`, `courseMap`, `flightChart`, `skiMini`, `flightMini`, `card`, `cockpit`), each a list of layers bottom to top plus options, and `compose(ctx, view, state, preset)`, which returns what layers leave in `state.out`, such as pin hit targets.
 - `labels.js`: `placeLabels(candidates, { width, height, exclude, taken })`, the one label engine. Callers pass the rectangles their buttons cover in `exclude`. `layout.js` builds the course pins and place names for it.
 - `draw.js`: shared strokes, dots, halo labels, routes and arrows.
+- `layers/relief.js`: the relief painter. `reliefPainter(grid, { canvas, schedule })` shades world-aligned 512 px tiles per band from `elevation()`, which blends each 10 m inset into the 40 m base over 120 m, so inset edges leave no seam. Tiles live in a least recently used cache with a pixel budget; the overview and park tiles stay as fallbacks. A missing tile paints a few rows at a time from `schedule`, while the next coarser cached tile stands in, and the surface's `repaint` runs when it is ready. Only the single overview tile is ever painted inside a frame, once. `src/relief.js` supplies the canvas factory and an idle-callback scheduler, so `src/carto/` stays free of the DOM.
 
-`src/atlas.js` keeps the dialog, pointer handling, the profile and the readout, and calls `compose`. `tests/map-golden.test.js` pins what each surface draws; see [CONTRIBUTING](../../CONTRIBUTING.md#golden-map-logs). The `legacy` group in `style.js` holds the dark atlas colours unchanged until the base map issues replace them.
+`src/atlas.js` keeps the dialog, pointer handling, the profile and the readout, and calls `compose`. `tests/map-golden.test.js` pins what each surface draws; see [CONTRIBUTING](../../CONTRIBUTING.md#golden-map-logs). The `legacy` group in `style.js` holds the remaining dark atlas colours until the base map issues replace them. Grid, mask, boundary and trail colours left it in #277.
 
 ## Symbols
 

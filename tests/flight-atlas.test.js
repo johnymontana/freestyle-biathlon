@@ -85,8 +85,8 @@ function mount(t, width = 760, height = 640) {
     delete globalThis.window
     delete globalThis.Option
   })
-  const atlas = new Atlas(courses, trails, (ctx, xy) => {
-    project = xy
+  const atlas = new Atlas(courses, trails, (ctx, view) => {
+    project = view.xy
   })
   const flight = new Flight({}, { ...base, heading: 0, vx: 5, y: 1500 })
   const xy = (point) => project(point.x, point.z)

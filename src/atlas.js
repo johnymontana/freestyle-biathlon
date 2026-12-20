@@ -1,4 +1,4 @@
-import { isWide } from './carto/bands.js'
+import { bandTracker, isWide } from './carto/bands.js'
 import { compose, presets } from './carto/compose.js'
 import { along, runNumber, stroke } from './carto/draw.js'
 import { rect } from './carto/labels.js'
@@ -53,6 +53,10 @@ export class Atlas {
     $('explore').append(sections)
     $('explore').onchange = () => this.explore()
     this.relief = relief
+    this.track = bandTracker()
+    // Repaint when relief tiles the last paint lacked are ready.
+    this.repaint = () => !$('atlas').hidden && !this.is3D && this.paint()
+    this.repaintCard = () => this.preview()
     this.selected = courseFromSearch(courses, window.location.search)
     this.showTrails = true
     this.distance = null
@@ -157,7 +161,12 @@ export class Atlas {
     v.width = 264
     v.height = 172
     const view = makeView({ ...fit(l, v.width, v.height), w: v.width, h: v.height })
-    compose(v.getContext('2d'), view, { relief: this.relief, line: l }, presets.card)
+    compose(
+      v.getContext('2d'),
+      view,
+      { relief: this.relief, repaint: this.repaintCard, line: l },
+      presets.card,
+    )
   }
   openFlight({ flight, target, completed, onGuide, onClose, names = true, onNames, path = null }) {
     const line = this.courses.find((l) => l.id === target)
@@ -385,6 +394,8 @@ export class Atlas {
       view,
       {
         relief: this.relief,
+        repaint: this.repaint,
+        track: this.track,
         boundary: this.boundary,
         tracks: this.tracks,
         showTrails: this.showTrails,
