@@ -94,6 +94,7 @@ import { Race, SUBSTEP, loopAt, rangeName, time, wipeout } from './race.js'
 import { STAGES } from './range-grades.js'
 import { Sound, tracks } from './audio.js'
 import { uiCue } from './audio/ui.js'
+import { rangeCues, rangeTracker } from './audio/range-cues.js'
 import { knockNotice } from './hud/knock.js'
 import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
@@ -1911,7 +1912,6 @@ function breathBar(r) {
 // The graded range's wind as plain text, on grades with wind (#314), until #319 redesigns the
 // HUD: its strength in metres a second and the way it blows.
 const WIND_SPEED = 6
-let lastClicks = null
 function rangeReadout(r) {
   const s = r.shooting
   if (!s || r.phase !== 'range' || !(s.grade.wind.mean || s.grade.wind.gust)) return ''
@@ -2137,15 +2137,12 @@ function fire() {
     // Race decides the hit in target units at the stage's own radius on every device (#320): a
     // pointer's point takes the grade's assist first. A press while the bolt cycles, or the rifle
     // is not ready, is a dry click and spends nothing (#312).
-    const hits = race.hits
     const to = pointerAim()
     const help = to && aimHelp()
     const i = race.fire({ to: help ? assistAim(to, help, help.radius, help.hits) : to })
+    // The crack, plink and thud come from the range's cues (#322) as the step takes the shot.
     if (i === null) sound.fx('dry')
-    else {
-      if (race.hits === hits) sound.fx('shot')
-      rumble(RUMBLE.shot)
-    }
+    else rumble(RUMBLE.shot)
     return
   }
   if (race.cooldown > 0) return
@@ -2498,10 +2495,8 @@ function drawHUD(dt) {
     // or under the graded range five and the grade's spares (#309).
     set('rounds', '▮ '.repeat(r.ammo) + '· '.repeat((r.rounds ?? r.ruleset.ammo) - r.ammo))
     set('rangeWind', rangeReadout(r))
-    // The sight's clicks (#315): a tick for each, and the touch buttons only where the player
-    // clicks the sight.
-    if (r.clicks !== lastClicks && r.phase === 'range' && lastClicks !== null) sound.fx('tick')
-    lastClicks = r.phase === 'range' ? (r.clicks ?? null) : null
+    // The sight's touch buttons (#315), only where the player clicks the sight. Each click sounds
+    // from the range's cues (#322).
     show('sightClicks', r.phase === 'range' && r.zero === 'manual')
     breathBar(r)
     set(
@@ -2640,6 +2635,9 @@ function measureFrame(ts) {
   monitor.frame(ts, graphics, world, { relate: relate?.spent(), ...times }, counts)
 }
 
+// The graded range's sound cues (#322), tracked from one step of the player's race to the next.
+const rangeTrack = rangeTracker()
+const cues = []
 // Steps the race dt seconds in SUBSTEP slices with these keys and steer, records the tape, and
 // says whether the phase changed. The frame loop calls it, or the e2e hooks in fixed slices.
 function stepRace(dt, input, steer) {
@@ -2656,6 +2654,12 @@ function stepRace(dt, input, steer) {
     tape.record(race, dt / n, world)
     // A short pulse on each heartbeat while the breath is held (#320).
     if (race.shooting?.beat && race.shooting.held && race.phase === 'range') rumble(RUMBLE.beat)
+    // The graded range by ear (#322): heartbeat, shot, plink or thud, bolt, clicks, a spare and
+    // the wind, which the event banner names as it rises or eases.
+    for (const cue of rangeCues(rangeTrack, race, cues)) {
+      sound.rangeCue(cue, world.conditions.gusts)
+      if (cue.kind === 'wind') notify(cue.rising ? 'Wind rising' : 'Wind easing')
+    }
   }
   // A bump (#145, rules 2): the player hears it and the HUD flinches, once per jostle (#263).
   // A shove that did not knock the player down jostles too; the field already plays the shove.
