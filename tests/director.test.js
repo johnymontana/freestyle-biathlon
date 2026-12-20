@@ -21,7 +21,7 @@ const logan = makeCourse(grid, 'logan-pass')
 const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url)))
 const dt = 1 / 60
 
-test('each difficulty races its skill range of the cast with its mistake rate', () => {
+test('each difficulty races its skill range of the cast with its mistake rate and accuracy cap', () => {
   for (const [name, d] of Object.entries(DIFFICULTIES)) {
     const riders = difficultyCast(name, cast)
     assert.ok(riders.length >= 7, `${name} fields a full Quick Run heat: ${riders.length}`)
@@ -29,8 +29,9 @@ test('each difficulty races its skill range of the cast with its mistake rate', 
       assert.ok(p.skill >= d.skill[0] && p.skill <= d.skill[1])
       const base = cast.find((c) => c.id === p.id)
       assert.ok(Math.abs(p.mistake - Math.min(1, base.mistake * d.mistake)) < 1e-9)
-      // Nothing but the mistake rate changes; no trait scales speed.
-      assert.deepEqual({ ...p, mistake: 0 }, { ...base, mistake: 0 })
+      assert.equal(p.accuracy, Math.min(base.accuracy, d.accuracy ?? 1))
+      // Nothing but the mistake rate and accuracy changes; no trait scales speed.
+      assert.deepEqual({ ...p, mistake: 0, accuracy: 0 }, { ...base, mistake: 0, accuracy: 0 })
     }
   }
   const mean = (name) => {
@@ -38,6 +39,11 @@ test('each difficulty races its skill range of the cast with its mistake rate', 
     return rs.reduce((s, p) => s + p.skill, 0) / rs.length
   }
   assert.ok(mean('easy') < mean('normal') && mean('normal') < mean('hard'))
+  // Normal's cap reaches the sharpshooters, Rider Five (0.97) and Rider Twelve (0.85), and no one else.
+  const capped = difficultyCast('normal', cast).filter(
+    (p) => p.accuracy !== cast.find((c) => c.id === p.id).accuracy,
+  )
+  assert.deepEqual(capped.map((p) => p.id).sort(), ['rider-05', 'rider-12'])
   assert.throws(() => difficultyCast('brutal', cast), /unknown difficulty/)
   assert.deepEqual(Object.values(fromSetting).sort(), Object.keys(DIFFICULTIES).sort())
 })
