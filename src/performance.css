@@ -189,6 +189,10 @@
   #performance:not([hidden]) ~ #hud #event {
     top: max(28%, calc(var(--safeTop) + 194px));
   }
+  /* ?perf=1 adds two count rows and the phase row. */
+  #performance:not([hidden]):has(.frameCounts:not([hidden])) ~ #hud :is(.score, .timing) {
+    top: calc(var(--safeTop) + 122px);
+  }
 }
 @media (max-width: 355px) and (orientation: portrait) {
   #performance {
@@ -196,4 +200,27 @@
     column-gap: 6px;
     font-size: 11px;
   }
+}
+/* Draw counts and phase timings in ms, shown with ?perf=1 or the bench. */
+.frameCounts {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 12px;
+}
+#performance .frameCounts[hidden] {
+  display: none;
+}
+#performance :is(.frameCounts, .framePhases) {
+  grid-column: 1/-1;
+}
+.framePhases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-size: 11px;
+  color: #97d8ff;
+}
+.framePhases b {
+  color: white;
 }

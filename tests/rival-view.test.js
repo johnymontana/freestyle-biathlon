@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { Group, PerspectiveCamera, Vector3 } from 'three'
 import { natureLoader } from '../src/nature.js'
-import { skier } from '../src/rider.js'
+import { levels, skier } from '../src/rider.js'
 import { makeCourse } from '../src/geo.js'
 import { grid } from './grid.js'
 import { POSED_WITHIN, SHADOW_WITHIN, rivalViews } from '../src/rivals/view.js'
@@ -59,8 +59,9 @@ test('each rival is a clone of the rig with one skeleton, shared geometry and it
   const parent = new Group()
   const views = rivalViews(parent, null, source, rivals(h), flat)
   views.update(h.player.race, camera(h.player.race.d), { posed: 7, shadows: true }, views.live)
+  // A rival at full detail keeps the full skier's meshes and drops the lower levels (#171).
   const names = []
-  source.traverse((m) => m.isSkinnedMesh && names.push(m.name))
+  source.traverse((m) => m.isSkinnedMesh && !levels.includes(m.name) && names.push(m.name))
   const geometries = new Set()
   source.traverse((m) => m.isSkinnedMesh && geometries.add(m.geometry))
   const jackets = new Set()
