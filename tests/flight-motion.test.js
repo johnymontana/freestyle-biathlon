@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parkView } from './park.js'
 import { cyclic } from '../src/autopilot.js'
+import { density } from '../src/flight-air.js'
 import { Flight } from '../src/flight-motion.js'
 import { W, H } from '../src/terrain.js'
 
@@ -335,4 +336,69 @@ test('under flight rules 2 ordinary speed is an airspeed, so a headwind costs gr
   advance(flight, 20, { ...neutral, bank: -1 })
   near(flight.airspeed, 70, 0.01)
   near(flight.groundspeed, 60, 0.01)
+})
+
+// Review of #341/#342.
+test('under flight rules 2 pulsing lift cannot sustain the transient out of ground effect', () => {
+  const pulsed = rules2(2561, { y: 2641 })
+  for (let i = 0; i < 120 * 60; i++) pulsed.update(1 / 60, { ...neutral, lift: pulsed.topping < 4.8 ? 1 : 0 })
+  assert.ok(pulsed.y <= 2641 + 5, `${pulsed.y - 2641} m`)
+  const toggled = rules2(2561, { y: 2641 })
+  for (let i = 0; i < 120 * 60; i++) toggled.update(1 / 60, { ...neutral, lift: i % 2 })
+  assert.ok(toggled.y <= 2641 + 5, `${toggled.y - 2641} m`)
+  // Steady full lift gets its 5 s, then sinks.
+  const steady = rules2(2561, { y: 2641 })
+  advance(steady, 4.9, { ...neutral, lift: 1 })
+  assert.ok(steady.vy > 0 && !steady.spent)
+  advance(steady, 3, { ...neutral, lift: 1 })
+  assert.ok(steady.vy < -1 && steady.spent)
+  // The draw starts within 10% of the level's own available power.
+  const thin = (handling) => {
+    const flight = rules2(2000, { y: 2080 }, 'many-glacier', handling)
+    advance(flight, 1, { ...neutral, lift: 1 })
+    assert.ok(flight.required > 0.9 && flight.required < 0.98)
+    return flight.topping
+  }
+  assert.ok(thin('standard') > 0)
+  assert.equal(thin('assisted'), 0)
+})
+
+test('under flight rules 2 steady still-air speed rises with the stick and full stick reaches 70 m/s in about 10 s', (t) => {
+  const steady = []
+  for (let stick = 0.2; stick < 1.05; stick += 0.1) {
+    const flight = new Flight(flat, level, { rules: 2 })
+    advance(flight, 90, { ...neutral, pitch: stick })
+    steady.push(flight.speed)
+  }
+  t.diagnostic(steady.map((v) => v.toFixed(1)).join(' '))
+  for (let i = 1; i < steady.length; i++) {
+    assert.ok(steady[i] > steady[i - 1] || steady[i - 1] > 69.9, `${steady[i]} after ${steady[i - 1]}`)
+    assert.ok(steady[i] - steady[i - 1] < 24, `${steady[i]} after ${steady[i - 1]}`)
+  }
+  near(steady.at(-1), 70, 0.01)
+  const full = new Flight(flat, level, { rules: 2 })
+  let seconds = 0
+  while (full.speed < 69) (full.update(1 / 60, forward), (seconds += 1 / 60))
+  assert.ok(seconds > 8 && seconds < 13, `${seconds} s`)
+})
+
+test('under flight rules 2 the Assisted hold lasts to skid contact and the drawn lean fades out', () => {
+  const pad = new Flight(
+    { ...flat, sites: [{ x: level.x, z: level.z }] },
+    { ...level, y: 1012 },
+    { rules: 2, handling: 'assisted', air: breeze(8) },
+  )
+  let lean = 0
+  while (pad.height > 0) {
+    pad.update(1 / 60, { ...neutral, lift: pad.height > 3 ? -0.3 : -0.1 })
+    if (pad.height > 4) lean = Math.hypot(pad.lean.pitch, pad.lean.bank)
+  }
+  assert.ok(lean > 5 * DEG)
+  assert.ok(pad.groundspeed < 0.05, `${pad.groundspeed} m/s at contact`)
+  pad.y = 1000
+  assert.equal(Math.hypot(pad.lean.pitch, pad.lean.bank), 0)
+})
+
+test('air density stays positive above the tropopause', () => {
+  for (const y of [11000, 30000, 1e6]) assert.ok(density(y) > 0.29 && Number.isFinite(density(y)))
 })

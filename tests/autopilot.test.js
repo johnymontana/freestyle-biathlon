@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Autopilot } from '../src/autopilot.js'
-import { createAir } from '../src/flight-air.js'
+import { createAir, density } from '../src/flight-air.js'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
 import { dropFor, siteById } from '../src/flight-sites.js'
@@ -172,11 +172,25 @@ test('control engages on the command, follows a new site, yields to the pilot an
   assert.equal(autopilot.isActive, false)
 })
 
-// Flight rules 2 (#341): the loaded Rising Wolf hover is out of power on Standard, so the
-// autopilot hands back in slow flight; Assisted's extra power lets it hover.
+// Flight rules 2 (#341): in calm air the loaded Rising Wolf hover is out of power on Standard,
+// so the autopilot hands back in slow flight; Assisted's extra power lets it hover. The real
+// air's wind always leaves enough to hover, so this flies an explicit calm air.
+const calm = {
+  sample: (x, y) => ({
+    wx: 0,
+    wy: 0,
+    wz: 0,
+    speed: 0,
+    from: 0,
+    gustiness: 0,
+    turbulence: 0,
+    density: density(y),
+  }),
+}
 function rules2(from, handling) {
   const { x, z, heading } = from
-  const flight = new Flight(ground, { x, z, y: ground.height(x, z), heading }, { rules: 2, handling })
+  const pose = { x, z, y: ground.height(x, z), heading }
+  const flight = new Flight(ground, pose, { rules: 2, handling, air: calm })
   flight.objective = 'rising-wolf'
   return new Touchdown(flight)
 }
@@ -187,9 +201,10 @@ test('under flight rules 2 the autopilot hands back short of Rising Wolf in slow
   const { flight } = contact
   const autopilot = new Autopilot(flight)
   autopilot.engage(wolf)
-  assert.equal(autopilot.moving, true)
+  assert.ok(autopilot.hoverMargin() < 0.03)
   fly(contact, autopilot, 240)
   assert.equal(autopilot.state, 'off')
+  assert.equal(autopilot.moving, true)
   assert.equal(autopilot.notice, 'keep-moving')
   const out = Math.hypot(wolf.x - flight.x, wolf.z - flight.z)
   assert.ok(out <= 250 && out > 200, `${out} m out`)
@@ -198,8 +213,9 @@ test('under flight rules 2 the autopilot hands back short of Rising Wolf in slow
   const easy = rules2(siteById('pickup-rising-wolf'), 'assisted')
   const pilot = new Autopilot(easy.flight)
   pilot.engage(wolf)
-  assert.equal(pilot.moving, false)
+  assert.ok(pilot.hoverMargin() >= 0.03)
   fly(easy, pilot, 240)
+  assert.equal(pilot.moving, false)
   assert.equal(pilot.state, 'off')
   assert.equal(pilot.notice, null)
   assertHover(easy.flight, pilot.route.hover)
@@ -214,7 +230,6 @@ test('under flight rules 2 the autopilot reaches and holds the Rising Wolf hover
   const contact = new Touchdown(flight)
   const autopilot = new Autopilot(flight)
   autopilot.engage(wolf)
-  assert.equal(autopilot.moving, false)
   const { hover } = autopilot.route
   let wind = Infinity
   fly(contact, autopilot, 240, () => {
@@ -224,5 +239,6 @@ test('under flight rules 2 the autopilot reaches and holds the Rising Wolf hover
   t.diagnostic(`lightest wind near the hover ${wind.toFixed(1)} m/s`)
   assert.equal(autopilot.state, 'off')
   assert.ok(wind > 11.5, `${wind} m/s`)
+  assert.equal(autopilot.moving, false)
   assertHover(flight, hover)
 })

@@ -251,9 +251,9 @@ export function helicopterViews(scene, model, ground) {
     frame(camera, flight, bearing, usableHeight = 1) {
       const { x, y, z, heading, speed, height, altitude, vy } = flight
       // Rules 2 shows the hover hold's correction as cabin lean (#342).
-      const lean = flight.rules === 2
-      const pitch = lean ? flight.pitch + flight.leanPitch : flight.pitch
-      const bank = lean ? flight.bank + flight.leanBank : flight.bank
+      const lean = flight.rules === 2 && flight.lean
+      const pitch = lean ? flight.pitch + lean.pitch : flight.pitch
+      const bank = lean ? flight.bank + lean.bank : flight.bank
       const readings = { heading, pitch, bank, speed, height, altitude, vy, bearing }
       model.position.set(x, y, z)
       model.rotation.set(pitch, -heading, -bank, 'YXZ')

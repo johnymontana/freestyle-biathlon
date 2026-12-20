@@ -20,10 +20,14 @@ export const THRUST = 7
 export const BOOST = 45
 const BRAKE = 6
 const MARGIN = 12
-// Seconds for the climb to sink to what the power margin allows (rules 2).
-const SETTLE = 1
-// Rules 2 drag per m/s through the air, up to 60% of thrust (#342).
-const AIR_DRAG = 0.35
+// Rules 2 drag through the air (#342): 0.35 per m/s up to 12 m/s, so a hover drifts with the
+// wind, then 0.15 per m/s more, so steady speed keeps rising with the stick.
+const airDrag = (rel) => (rel <= 12 ? 0.35 * rel : 4.2 + 0.15 * (rel - 12))
+// The climb above what the margin allows falls at the rate lift raises it.
+const LIFT = 8
+// Seconds with lift released, or power to spare, before the transient refills.
+const REST = 8
+const LEAN_FADE = 3
 const STILL = { wx: 0, wy: 0, wz: 0, speed: 0, from: 0, gustiness: 0, turbulence: 0 }
 
 function fastRamp(speed) {
@@ -73,10 +77,7 @@ export class Flight {
     this.handling = handling
     this.air = air
     this.objective = null
-    this.clock = this.topping = this.required = this.margin = this.airspeed = this.updraft = 0
-    this.leanPitch = this.leanBank = 0
-    this.spent = false
-    this.wind = null
+    this.clock = this.leanPitch = this.leanBank = 0
     this.restore(pose)
   }
   restore({
@@ -96,10 +97,20 @@ export class Flight {
     Object.assign(this, { x, y, z, vx, vy, vz, heading, pitch, bank, yawRate, rotor, rotorAngle })
     this.power = rotor * 0.6
     this.cruising = this.canCruise = this.terrainWarning = this.edgeWarning = false
+    // Rules 2 state, reset with the pose so a recovery starts with a fresh transient.
+    this.topping = this.rest = this.required = this.margin = this.airspeed = this.updraft = 0
+    this.spent = false
+    this.wind = null
   }
   pose() {
     const { x, y, z, vx, vy, vz, heading, pitch, bank, yawRate, rotor, rotorAngle } = this
     return { x, y, z, vx, vy, vz, heading, pitch, bank, yawRate, rotor, rotorAngle }
+  }
+  // The hover hold's drawn cabin lean (#342), fading out over the last LEAN_FADE metres so the
+  // model and the instruments agree at skid contact.
+  get lean() {
+    const k = this.rules === 2 ? clamp(this.height / LEAN_FADE, 0, 1) : 0
+    return { pitch: this.leanPitch * k, bank: this.leanBank * k }
   }
   get groundspeed() {
     return this.speed
@@ -186,7 +197,7 @@ export class Flight {
       const rx = this.vx - dx,
         rz = this.vz - dz
       const rel = Math.hypot(rx, rz)
-      const drag = rel && (Math.min(THRUST * 0.6, rel * AIR_DRAG) * (1 - Math.min(1, tilt))) / rel
+      const drag = rel && (airDrag(rel) * (1 - Math.min(1, tilt))) / rel
       vx = this.vx + (THRUST * ax + boost * fx - drag * rx) * dt
       vz = this.vz + (THRUST * az + boost * fz - drag * rz) * dt
       const cap = this.cruising ? FAST : Math.max(ORDINARY, this.airspeed - BOOST * dt)
@@ -197,13 +208,10 @@ export class Flight {
       // sinks the aircraft when negative. Cruise is transit.
       const wy = this.updraft
       const climb = this.vy - wy
-      let next = clamp(climb * Math.exp(-0.09 * (1 - Math.abs(lift)) * dt) + lift * 8 * dt, -30, 40)
+      let next = clamp(climb * Math.exp(-0.09 * (1 - Math.abs(lift)) * dt) + lift * LIFT * dt, -30, 40)
       if (!this.cruising) {
         const ceiling = clamp(60 * this.margin, -6, 40)
-        next = Math.min(
-          next,
-          climb > ceiling ? ceiling + (climb - ceiling) * Math.exp(-dt / SETTLE) : ceiling,
-        )
+        next = Math.min(next, Math.max(ceiling, climb - LIFT * dt))
       }
       nextY = next + wy
     } else {
@@ -233,14 +241,14 @@ export class Flight {
     const { wx, wz } = this.wind
     const wind = Math.hypot(wx, wz)
     let held = 0
-    if (wind && !pitch && !bank && this.speed < 5 && this.height > 0.1) {
+    if (wind && !pitch && !bank && this.speed < 5) {
       if (this.handling === 'assisted') held = Math.min(wind, 8) / wind
       else if (this.handling === 'standard' && this.height < 30) {
         for (const site of this.ground.sites)
           if ((site.x - this.x) ** 2 + (site.z - this.z) ** 2 < 60 * 60) held = 0.5
       }
     }
-    const pull = Math.min(THRUST * 0.6, AIR_DRAG * wind * held)
+    const pull = airDrag(wind * held)
     const k = wind && pull / (THRUST + pull) / wind
     // Thrust upwind, in body axes.
     const ax = -wx * k,
@@ -256,7 +264,7 @@ export class Flight {
     const rx = vx - wx,
       rz = vz - wz
     const rel = Math.hypot(rx, rz)
-    const k = rel && Math.min(THRUST * 0.6, rel * AIR_DRAG) / rel
+    const k = rel && airDrag(rel) / rel
     return { x: -k * rx, z: -k * rz }
   }
 
@@ -280,12 +288,18 @@ export class Flight {
     }
     const airspeed = Math.min(this.airspeed, ORDINARY)
     this.required = required({ airspeed, height, density: this.wind.density, load: this.load, cushion: soft })
-    // Draw the transient while pulling with under 10% to spare, then rest it before reuse.
-    const drawing = lift > 0 && !this.spent && this.required > AVAILABLE - TRANSIENT
+    // The transient is a 5 s budget drawn while pulling with under 10% to spare. It refills
+    // only after REST seconds without pulling on a thin margin, so pulsing cannot sustain it.
+    const level = AVAILABLE + (this.handling === 'assisted' ? ASSISTED : 0)
+    const pulling = lift > 0 && this.required > level - TRANSIENT
+    const drawing = pulling && !this.spent
     if (drawing) this.spent = (this.topping += dt) >= TRANSIENT_SECONDS
-    else if ((this.topping = Math.max(0, this.topping - dt / 2)) === 0) this.spent = false
-    const available = AVAILABLE + (this.handling === 'assisted' ? ASSISTED : 0) + (drawing ? TRANSIENT : 0)
-    this.margin = available - this.required
+    this.rest = pulling ? 0 : this.rest + dt
+    if (this.rest >= REST) {
+      this.topping = 0
+      this.spent = false
+    }
+    this.margin = level + (drawing ? TRANSIENT : 0) - this.required
     this.power = this.rotor * clamp(this.required + 0.27 * lift, 0.2, 1.1)
   }
 
