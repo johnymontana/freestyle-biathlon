@@ -207,7 +207,7 @@ export function simulate(
     // Baseline records keep their old shape, so golden heats and existing files are unchanged.
     ...(policy !== 'baseline' && { policy }),
     quality: Object.fromEntries(Object.entries(quality).filter(([k]) => k !== 'riders')),
-    riders: heat.riders.map(({ id, name, persona, race: r, finishedAt }) => ({
+    riders: heat.riders.map(({ id, name, persona, race: r, finishedAt, towSeconds }) => ({
       id,
       name,
       // The traits only, so cast riders' records match baseline riders'.
@@ -218,6 +218,8 @@ export function simulate(
       within30: quality.riders[id].within30,
       // The fork branches the rider took, in order (#151, rules 2).
       branches: heat.events.filter((e) => e.rider === id && e.branch).map((e) => e.branch),
+      // The tow summed over time (#146), under rules with a slipstream: seconds at full tow.
+      towSeconds,
       ...Object.fromEntries(riderStats.map((f) => [f, r[f]])),
     })),
     events: heat.events,

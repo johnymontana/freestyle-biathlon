@@ -1345,6 +1345,65 @@ def construct():
     bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE), compress=True)
 
 
+# Lower levels of detail for distant riders, each one skinned mesh with one material.
+# The cloth shape keys and fabric UVs are left out: neither reads at that distance.
+LEVELS = {"Level1": 18000, "Level2": 4000}
+# Collapsing thin round parts breaks them apart. The pole shafts and baskets decimate
+# at this share of the rate of the rest, so they stay whole in the outline.
+POLE_RATE = 0.15
+# Collapsing the long flat skis pulls their tips and tails in. They decimate at this share.
+SKI_RATE = 0.3
+
+
+def levels(rig):
+    for obj in [o for o in bpy.data.objects if o.name in LEVELS]:
+        bpy.data.objects.remove(obj)
+    full = [o for o in rig.children if o.type == "MESH"]
+    paint_only = material("Rider", 0.6)
+    for name, target in LEVELS.items():
+        parts = []
+        for obj in full:
+            part = obj.copy()
+            part.data = obj.data.copy()
+            bpy.context.collection.objects.link(part)
+            if part.data.shape_keys:
+                part.shape_key_clear()
+            while part.data.uv_layers:
+                part.data.uv_layers.remove(part.data.uv_layers[0])
+            part.data.materials.clear()
+            part.data.materials.append(paint_only)
+            grips = {g.index for g in part.vertex_groups if g.name.startswith("Grip")}
+            pole = obj.name == "Equipment"
+            whole = SKI_RATE if obj.name.startswith("Ski") else 1
+            rates = [
+                whole * (1 - (1 - POLE_RATE) * min(1, sum(g.weight for g in v.groups if g.group in grips) if pole else 0))
+                for v in part.data.vertices
+            ]
+            reduce = part.vertex_groups.new(name="Reduce")
+            for i, rate in enumerate(rates):
+                reduce.add([i], rate, "REPLACE")
+            parts.append(part)
+        bpy.ops.object.select_all(action="DESELECT")
+        for part in parts:
+            part.select_set(True)
+        bpy.context.view_layer.objects.active = parts[0]
+        bpy.ops.object.join()
+        merged = parts[0]
+        merged.name = merged.data.name = name
+        merged.data.calc_loop_triangles()
+        decimate = merged.modifiers.new("Distance", "DECIMATE")
+        decimate.ratio = target / len(merged.data.loop_triangles)
+        decimate.use_collapse_triangulate = True
+        decimate.vertex_group = "Reduce"
+        bpy.ops.object.modifier_move_to_index(modifier=decimate.name, index=0)
+        bpy.ops.object.modifier_apply(modifier=decimate.name)
+        merged.vertex_groups.remove(merged.vertex_groups["Reduce"])
+        # Collapsing can leave degenerate faces. Drop them so the export stays valid.
+        merged.data.validate(clean_customdata=False)
+        merged.data.calc_loop_triangles()
+        print(f"{name}: {len(merged.data.loop_triangles)} triangles")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, help="Re-export an edited Blender scene")
@@ -1354,6 +1413,7 @@ def main():
         bpy.ops.wm.open_mainfile(filepath=str(args.source.resolve()))
     else:
         construct()
+    levels(bpy.data.objects["Skier"])
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     raw = SOURCE.with_name("skier-export.glb")
     raw.parent.mkdir(parents=True, exist_ok=True)
