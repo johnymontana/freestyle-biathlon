@@ -46,6 +46,7 @@ Links are typed lists of `[[Rider/rider-NN]]` targets. `MEMBER_OF` names the rid
 1. Edit the notes. Keep each id. A new rider takes the next unused `rider-NN`.
 2. Run `pnpm cast` to regenerate `src/rivals/cast.js`, then `node --test tests/cast.test.js`.
 3. A change to persona numbers moves rival heats: run `node --test tests/rival-policy.test.js tests/rival-field.test.js` as well.
+4. A change to a rider's look (palette or silhouette) changes its portrait: run `pnpm cast:cards` and commit the [portraits](../assets.md#rider-portraits) and `inputs.json`.
 
 [`tests/cast.test.js`](../../tests/cast.test.js) checks every field, the crews, the links, that the generated module is current, and that the jackets stay apart from each other, from the four colours of the player's red-orange jacket in `scripts/skier.py` and from the snow under normal vision and the three common colour-vision deficiencies.
 

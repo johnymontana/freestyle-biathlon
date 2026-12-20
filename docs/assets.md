@@ -41,6 +41,30 @@ To rebuild from the [generator](../scripts/skier.py), install the [Blender and g
 blender --background --factory-startup --python-exit-code 1 --python scripts/skier.py --
 ```
 
+## Rider portraits
+
+Each rider in the [cast](cast/README.md) has a 512 px portrait in `src/assets/cast/<rider id>.webp`. [`scripts/cast-cards.mjs`](../scripts/cast-cards.mjs) renders it from the [skier model](../src/assets/models/skier.glb) in the rider's livery and silhouette, in a pose from their own moves. Each rider's pose, and why it suits them, is set in `POSES` in [`scripts/cast-cards.js`](../scripts/cast-cards.js); every pose is one the rig already plays. All twelve share one camera and one scale. [`portrait(id)`](../src/cast-portraits.js) gives a portrait's URL.
+
+Rerun the script after changing a rider's look in the notes (`pnpm cast`), the skier model, or a pose:
+
+```sh
+pnpm cast:cards
+pnpm cast:cards --sheet /tmp/portraits.png
+pnpm cast:cards --check
+```
+
+How the script renders:
+
+- It starts the dev server and draws in headless Chromium on software WebGL.
+- It fails if a figure touches the edge of its image.
+- `--sheet` also writes all twelve on one contact sheet, named with each rider's pose and stance. Keep the sheet out of the repository.
+- It writes `src/assets/cast/inputs.json`, which holds hashes of what the portraits were drawn from: each rider's palette and silhouette, the model and the renderer.
+
+Checking the portraits:
+
+- `node --test tests/cast-portraits.test.js` fails when `inputs.json` no longer matches. It also checks that every rider has a transparent 512 px portrait and a pose of their own, and that the twelve stay under 400 KB.
+- A second run on the same machine writes the same bytes, and `--check` compares them. Another operating system, processor or Chromium version may draw or encode differently, so neither the tests nor CI compare bytes. Regenerate all twelve together.
+
 ## Edit the wildlife and forest
 
 Follow the [Blender library workflow](blender.md#wildlife-and-forest) for the optional tools, safe re-export and viewer. The [generator](../scripts/nature.py) produces [wildlife.glb](../src/assets/models/wildlife.glb) and [forest.glb](../src/assets/models/forest.glb). The game uses Three.js’s bundled meshoptimizer decoder. The [distant tree atlas](../ART.md#winter-vegetation) stays a separate WebP.
