@@ -366,7 +366,7 @@ Add `?rivals=3` to the address to race up to seven AI riders on a Quick Run, for
 
 ### Event formats
 
-Every course hosts five formats. **Game settings → Quick Run event** picks one for Quick Run, and `?format=` does the same in a link, for example `?run=13&format=sprint`. A Race on Quick Run stays alone unless you add `?rivals=N`. The other formats bring a field the size of **Field size**, or `?rivals=N` riders.
+Every course hosts six formats. **Game settings → Quick Run event** picks one for Quick Run, and `?format=` does the same in a link, for example `?run=13&format=sprint`. A Race on Quick Run stays alone unless you add `?rivals=N`. The other formats bring a field the size of **Field size**, or `?rivals=N` riders.
 
 | Format         | Start                                                           | Winner                             | Missed target           |
 | -------------- | --------------------------------------------------------------- | ---------------------------------- | ----------------------- |
@@ -375,8 +375,10 @@ Every course hosts five formats. **Game settings → Quick Run event** picks one
 | Pursuit        | Staggered so the field should meet at the finish, slowest first | First across the line              | 1.5 s hold              |
 | Sprint         | One rider every 15 seconds                                      | Fastest own time, ties by score    | 1.5 s hold              |
 | Time Challenge | Alone, against a ghost of your best or the par time             | Gold, silver or bronze against par | 1.5 s hold              |
+| Individual     | One rider every 15 seconds                                      | Fastest own time, ties by score    | 6 s added to your time  |
 
 - In a Show Off, the finishing table gives each gap in points.
+- With `?range=2`, the new range, each miss sends you round the penalty loop beside the range, a lap a miss, alone as well as in a heat. The range readout counts down the laps and seconds left.
 - In a Time Challenge, the HUD box shows **Par** or **Best** and how far you are ahead (−) or behind (+) at the last 50 m mark. Gold needs the expert par time, bronze the field par. A faster finish becomes the course's new ghost on this device.
 
 ## Explore the terrain
