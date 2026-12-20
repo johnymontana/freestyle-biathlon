@@ -247,6 +247,7 @@ const settings = setup(
     if (key === 'voice') sound.voiceMode = value
     if (key === 'reduceMotion') document.documentElement.classList.toggle('reduceMotion', value)
     if (key === 'bindings') keyHints()
+    if (key === 'trickAssist' && race) race.assist = value
   },
 )
 function resetInput() {
@@ -854,6 +855,8 @@ async function startSki(course, signal) {
       )
     : soloRun(new Race(course, notify))
   race = run.race
+  // One-press tricks (#156): only rules with held grabs read it.
+  race.assist = options.trickAssist
   loadRelate().then((engine) => (relate = engine))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
   // Best effort, beside the terrain load and not awaited: the world's open time and source go

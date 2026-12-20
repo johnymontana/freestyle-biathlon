@@ -56,13 +56,22 @@ export function joint(start, end, pole, upper, lower) {
 
 // Metres from the joint centres in scripts/skier.py. The forearm ends at the pole grip.
 export const bones = { thigh: 0.456, shin: 0.433, upper: 0.332, fore: 0.336 }
+// How far through its pose a move is at air time t, from 0 to 1. A held grab (#156) waits at the
+// peak while held: the first half of its own duration plays before the hold and the rest after.
+// A move with no hold plays straight through, as before.
+export function progress(m, t) {
+  const hold = m.hold ?? 0
+  const span = m.end - m.t - hold
+  const e = t - m.t
+  return clamp((e < span / 2 ? e : Math.max(span / 2, e - hold)) / span, 0, 1)
+}
 export function motion(r, t, slopeUp = null) {
   const flight = r.air
   const remaining = flight ? flight.duration - flight.t : 0
   const flightWeight = flight ? smooth(flight.t / 0.215) * smooth(remaining / 0.265) : 0
   const ground = 1 - flightWeight
   const trick = flight?.rot.at(-1)
-  const f = trick ? clamp((flight.t - trick.t) / (trick.end - trick.t), 0, 1) : 0
+  const f = trick ? progress(trick, flight.t) : 0
   const direction = trick?.side ?? 1
   const key = (name, attack = 0.31, release = 0.31) =>
     trick?.type === name ? envelope(f, attack, release) : 0
@@ -74,6 +83,8 @@ export function motion(r, t, slopeUp = null) {
     spin = key('spin', 0.34, 0.34)
   const back = key('flip'),
     front = key('front')
+  // A tweak (#156) twists a held grab further across the body.
+  const tweak = (trick?.tweak ?? 0) * (grab + mute + split)
   const compact = roll + cork + back + front
   const turn = 2 * pi * revolution(f)
   const around =
@@ -128,7 +139,7 @@ export function motion(r, t, slopeUp = null) {
   const pivot = rotation(
     somersault + cork * 1.06 + 0.08 * open,
     yaw + direction * around,
-    direction * (roll * 0.96 + cork * 0.94 + spin * 0.145) + 0.24 * mute - 0.16 * grab,
+    direction * (roll * 0.96 + cork * 0.94 + spin * 0.145 + 0.42 * tweak) + 0.24 * mute - 0.16 * grab,
   )
   // The feet ride the local mesh. Balance the upper body relative to the
   // longer downhill grade, expressed in the skier's turned coordinate frame.

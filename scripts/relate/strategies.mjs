@@ -53,8 +53,9 @@ export function strategy(kind, level = 'expert') {
     }
     const left = a.duration - a.t
     const last = a.rot.at(-1)
-    // Keep a held grab's key down until the release point.
-    if (last?.holding && left > release) k.add(allMoves[last.type].key)
+    // Keep a held grab's key down until the release point: the grab plays out half its own
+    // duration after the key comes up.
+    if (last?.holding && left - allMoves[last.type].duration / 2 > release) k.add(allMoves[last.type].key)
     if ((last && a.t < last.end) || a.queue.length) return
     // Rush: a signature trick when the window is open and the air is big enough.
     const next = r.nextSignature?.()

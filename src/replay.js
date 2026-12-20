@@ -1,6 +1,6 @@
 import { clamp, mix } from './terrain.js'
 import { moves } from './freestyle.js'
-import { pack, readActors, capture, restore, between } from './replay/frames.js'
+import { pack, readActors, capture, restore, between, liveMove } from './replay/frames.js'
 import { recordRival, rivalTrack, sampleRival, trackBytes } from './replay/rivals.js'
 
 // Record the presentation state at physics ticks, independent of display FPS.
@@ -62,7 +62,7 @@ export class ReplayTape {
       prev?.line !== r.line ||
       prev?.ramp !== r.ramp ||
       !!prev?.air !== !!r.air ||
-      prev?.air?.rot.at(-1) !== move ||
+      liveMove(prev?.air?.rot.at(-1)) !== move ||
       prev?.fired !== r.fired ||
       !!prev?.down !== !!r.down
     if (!force && !cut && t < this.nextSample) return
@@ -114,7 +114,7 @@ export class ReplayTape {
     if (prev.phase !== 'ski') add('start', 'Leg ' + (r.next + 1), 0, 6)
     if (r.down && !prev.down) add('fall', 'Wipeout', 1.2, 2.2)
     if (r.air) {
-      if (move && prev.air?.rot.at(-1) !== move) {
+      if (move && liveMove(prev.air?.rot.at(-1)) !== move) {
         const last = this.moments.at(-1)
         if (last.type === 'jump' && at - last.at < 0.45) this.moments.pop()
         add('trick', moves[move.type].name, 0.6, move.end - move.t + 0.65)

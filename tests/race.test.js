@@ -7,6 +7,7 @@ import { makeCourse, lines, project, degrees, elevation } from '../src/geo.js'
 import { Race, species } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
 import { RULESETS, wipeout } from '../src/race.js'
+import { comboScore, moves } from '../src/freestyle.js'
 import { corridor, isGroomed, branch, curvature, lineLength, forkTrigger } from '../src/speed.js'
 
 const data = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
@@ -619,4 +620,93 @@ test('balance returns once a rider is back on a shortcut line, even after a prot
   advance(race, 1.2)
   assert.equal(race.down, null)
   assert.ok(race.balance > 0.2)
+})
+
+// Economy v2 (#156, ADR 0040): held grabs, tweaks and pre-wound rotations under rules 3.
+const v3 = (course, options = {}) =>
+  started(new Race(course, () => {}, randomFrom(7), { rules: '3', ...options }))
+// A rider on a hop with one grab: keys(t, left) gives the keys at air time t with left seconds to
+// go. Returns the race after landing.
+function grabHop(race, type, keys) {
+  takeOff(race, new Set(['Space']))
+  race.trick(type)
+  for (let i = 0; race.air && i < 1200; i++) {
+    const a = race.air
+    race.update(1 / 120, keys(a.t, a.duration - a.t))
+  }
+  return race
+}
+// Rides the first kicker on the piste with these keys held until take-off.
+function takeOff(race, keys) {
+  const jump = race.items.find((i) => i.kind === 'jump' && !i.line)
+  Object.assign(race, { d: jump.d - jump.length - 6, x: jump.x, speed: 22 })
+  for (let i = 0; !race.air && i < 2400; i++) race.update(1 / 120, keys)
+  assert.ok(race.air, 'took off')
+}
+const key = (type) => moves[type].key
+
+test('a held grab scores more with hold time up to a cap, and a tweak adds to it', () => {
+  const grab = (hold, tweak = false) =>
+    grabHop(v3(logan), 'grab', (t, left) =>
+      t < (hold ? moves.grab.duration / 2 + hold : 0.1) && left > 1
+        ? new Set([key('grab'), ...(tweak ? ['ShiftLeft'] : [])])
+        : empty,
+    )
+  const tap = grab(0)
+  const half = grab(0.5)
+  const long = grab(1.5)
+  const tweaked = grab(0.5, true)
+  const points = (r) => r.bestCombo
+  assert.equal(points(tap), comboScore(['grab'], false), 'a tap scores as today')
+  assert.ok(points(half) > points(tap) * 1.3 && points(half) < points(tap) * 1.7, `${points(half)}`)
+  assert.ok(points(long) > points(half) && points(long) <= points(tap) * 2, `${points(long)}`)
+  assert.ok(points(tweaked) > points(half), 'tweak')
+  assert.ok(half.boost > tap.boost, 'a hold pays boost too')
+  for (const r of [tap, half, long, tweaked]) assert.equal(r.falls, 0)
+})
+
+test('a grab held through the landing is a fall, and a release inside the stomp window stomps', () => {
+  const late = grabHop(v3(logan), 'grab', () => new Set([key('grab')]))
+  assert.equal(late.down?.cause, 'landing')
+  assert.equal(late.falls, 1)
+  assert.equal(late.tricks, 0)
+  const timed = grabHop(v3(logan), 'grab', (t, left) =>
+    left - moves.grab.duration / 2 > 0.2 ? new Set([key('grab')]) : empty,
+  )
+  assert.equal(timed.falls, 0)
+  assert.equal(timed.stomps, 1)
+  assert.equal(timed.tricks, 1)
+})
+
+test('a direction held in the crouch pre-winds the first rotation: faster and worth more', () => {
+  const kicker = (dir) => {
+    const race = v3(logan)
+    takeOff(race, new Set(['Space', ...(dir ? [dir] : [])]))
+    race.trick('spin')
+    return race
+  }
+  const plain = kicker(null)
+  const wound = kicker('ArrowRight')
+  const [p, w] = [plain.air.rot[0], wound.air.rot[0]]
+  assert.ok(wound.air.wind > 0, 'wound in the crouch')
+  assert.ok(w.end - w.t < p.end - p.t, 'a wound spin is quicker')
+  assert.equal(p.wind, undefined)
+  advance(plain, 4)
+  advance(wound, 4)
+  assert.ok(wound.bestCombo > plain.bestCombo, 'and pays more')
+})
+
+test('with the trick assist on, holds, tweaks and pre-wind change nothing and late moves are refused', () => {
+  const held = () => new Set([key('grab'), 'ShiftLeft', 'ArrowRight'])
+  const assisted = grabHop(v3(logan, { assist: true }), 'grab', held)
+  const today = grabHop(v2(logan), 'grab', held)
+  assert.equal(assisted.score, today.score)
+  assert.equal(assisted.boost, today.boost)
+  assert.equal(assisted.falls, 0)
+  const race = v3(logan, { assist: true })
+  assert.equal(race.handles, false, 'no holds or pre-wind')
+  takeOff(race, new Set(['Space']))
+  while (race.air.duration - race.air.t > 0.5) race.update(1 / 120, empty)
+  race.trick('cork')
+  assert.equal(race.air.rot.length, 0, 'refused, as rules 1 does')
 })

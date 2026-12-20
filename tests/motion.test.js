@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
-import { motion, bones, absorption } from '../src/motion.js'
+import { motion, bones, absorption, progress } from '../src/motion.js'
 import { moves, flight, jumpLanding } from '../src/freestyle.js'
 
 const ski = { turn: 0, tuck: 0, landing: 0, speed: 27, v: 0 }
@@ -110,4 +110,28 @@ test('landing caps forward speed on a slope, leaves it where the cap does not bi
   // A short landing zone already holds forward below the slope's run, so the cap leaves it.
   const short = flight(30, null, false, 0, 20)
   assert.equal(jumpLanding(short, 100, 30, 0.5).forward, short.forward)
+})
+
+test('a held grab waits at its peak while held, a tweak twists it, and an unheld move plays as before', () => {
+  const plain = { type: 'spin', t: 0.5, end: 1.05 }
+  for (const t of [0.5, 0.6, 0.8, 1, 1.05]) near(progress(plain, t), (t - 0.5) / 0.55)
+  const d = moves.grab.duration
+  // Held for 0.8 s past its duration: the peak lasts from d / 2 to d / 2 + 0.8.
+  const held = { type: 'grab', t: 0.7, end: 0.7 + d + 0.8, hold: 0.8, side: 1 }
+  near(progress(held, 0.7 + d / 4), 0.25)
+  for (const e of [d / 2, d / 2 + 0.3, d / 2 + 0.8]) near(progress(held, 0.7 + e), 0.5)
+  near(progress(held, held.end), 1)
+  const air = flight(30, { large: true }, true, 4.5, 180)
+  const r = { ...ski, air }
+  air.rot.push(held)
+  air.t = 0.7 + d / 2 + 0.4
+  const peak = motion(r, air.t)
+  checkLengths(peak)
+  const hand = peak.limbs[1]
+  const local = hand.palm.clone().sub(hand.ski).applyQuaternion(hand.tip.clone().invert())
+  near(local.z, 0.632)
+  held.tweak = 1
+  const tweaked = motion(r, air.t)
+  checkLengths(tweaked)
+  assert.ok(tweaked.pivot.angleTo(peak.pivot) > 0.1, 'a tweak changes the pose')
 })

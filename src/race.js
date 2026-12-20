@@ -23,6 +23,7 @@ import {
   speedEase,
 } from './speed.js'
 import { clamp } from './geo.js'
+import { airValue, isGrab, moveFactor, WIND } from './economy.js'
 import { species, crossing, flybys, soar, formPack, packDistance } from './wildlife.js'
 
 import { suspension, ride, collide, spring, stepSpring } from './ski-contact.js'
@@ -41,6 +42,8 @@ export const targetX = (i) => (i - 2) * 1.72
 // range exit per target standing (#149). racingLine: the groomed line and the shorter inside of a
 // bend (#150). branches: fork branch types (#151). Heat: shotEvents (#149), contact and
 // sharedCrystals (#145).
+// Version 3 is rules 2 plus trick economy v2 (ADR 0040): holds, held grabs, tweaks and pre-wound
+// rotations (#156).
 const baseRules = {
   falls: false,
   overrun: false,
@@ -52,8 +55,9 @@ const baseRules = {
   shotEvents: false,
   contact: false,
   sharedCrystals: false,
+  holds: false,
 }
-export const RULESETS = Object.freeze({
+const raceOne = Object.freeze({
   1: Object.freeze(baseRules),
   2: Object.freeze({
     falls: true,
@@ -67,6 +71,10 @@ export const RULESETS = Object.freeze({
     contact: true,
     sharedCrystals: true,
   }),
+})
+export const RULESETS = Object.freeze({
+  ...raceOne,
+  3: Object.freeze({ ...raceOne[2], holds: true }),
 })
 export const RULES = Object.keys(RULESETS)
 export function rulesetOf(rules) {
@@ -116,13 +124,16 @@ export class Race {
   // rules: the rules version. penalty: seconds held per missed target when the rules have
   // penalties, 0 for Show Off. penalties: hold misses whatever the rules say; a Quick Run heat
   // under rules 1 sets it (ADR 0036's win rule), a solo race does not.
+  // assist: the one-press trick assist (#156, #189): no holds or pre-wind, and a move that cannot
+  // finish is refused, so today's inputs give today's scores.
   constructor(
     course,
     notify = () => {},
     random = Math.random,
-    { rules = '1', penalty = missPenalty, penalties = null } = {},
+    { rules = '1', penalty = missPenalty, penalties = null, assist = false } = {},
   ) {
     this.ruleset = rulesetOf(rules)
+    this.assist = assist
     Object.assign(this, {
       course,
       notify,
@@ -188,6 +199,9 @@ export class Race {
     this.missPenalty = (penalties ?? this.ruleset.penalties) ? penalty : 0
     // The offset across the piste the rider shoots from (#149), set by the start grid.
     this.rangeLane = 0
+    // Pre-wind (#156): 0 to 1 wound up in the crouch, and the side it turns to.
+    this.wind = 0
+    this.windSide = 1
     // Seconds of penalty at the current range exit and in the whole race.
     this.penalty = 0
     this.penalties = 0
@@ -208,6 +222,10 @@ export class Race {
   }
   // The branch type of the fork the rider is on (#151), only when the rules have branch types.
   // Every branch rule reads it, so with branches off every fork rides as safe.
+  // Whether this rider's grabs can be held and its rotations pre-wound (#156, ADR 0040).
+  get handles() {
+    return this.ruleset.holds && !this.assist
+  }
   get branchType() {
     return this.ruleset.branches ? this.line?.type : undefined
   }
@@ -273,7 +291,7 @@ export class Race {
     this.falls++
     this.approach = this.ramp = this.lipTrick = null
     this.launchReady = this.boosting = false
-    this.lift = this.boost = 0
+    this.lift = this.boost = this.wind = 0
     this.say('fall', 'Wipeout')
     return true
   }
@@ -374,6 +392,8 @@ export class Race {
       if (!ramp) a.launch = c.snow.sample(this.d, this.lateral).height - this.contact.sink
     }
     this.air.exitPitch = ramp ? Math.atan((2 * this.lift) / ramp.length - this.grade) : -Math.atan(this.grade)
+    if (this.handles && this.wind > 0) Object.assign(this.air, { wind: this.wind, windSide: this.windSide })
+    this.wind = 0
     this.approach = null
     this.launchReady = false
     this.ramp = null
@@ -392,15 +412,56 @@ export class Race {
     }
     // Rules 1 refuses a move that cannot finish before landing. Rules 2 lets it start, and
     // landing before it ends is a wipeout.
-    if (!acceptTricks(a, [type], { overrun: this.ruleset.overrun && overrun }).length) return
+    // The trick assist refuses it, as rules 1 does.
+    if (!acceptTricks(a, [type], { overrun: this.ruleset.overrun && overrun && !this.assist }).length) return
     const last = a.rot.at(-1)
     if (last && last.end > a.t) a.queue.push(type)
     else this.startMove(type)
   }
   startMove(type) {
     const a = this.air
-    a.rot.push({ type, t: a.t, end: a.t + moves[type].duration, side: this.v > 1 ? -1 : 1 })
+    const m = { type, t: a.t, end: a.t + moves[type].duration, side: this.v > 1 ? -1 : 1 }
+    if (this.handles) {
+      // A grab holds while its key stays down (#156). The first rotation after a pre-wind turns
+      // faster, to the wound side.
+      if (isGrab(type)) Object.assign(m, { holding: true, hold: 0, tweak: 0, tweakTime: 0 })
+      else if (a.wind && !a.wound) {
+        a.wound = true
+        m.wind = a.wind
+        m.side = a.windSide > 0 ? -1 : 1
+        m.end = a.t + moves[type].duration * (1 - WIND.speed * a.wind)
+      }
+    }
+    a.rot.push(m)
     this.say('trick')
+  }
+  // A held grab (#156): while its key is down the grab waits at its peak and the hold grows; the
+  // boost key held with it tweaks. Letting go plays out the second half of the grab. A release
+  // that ends the grab inside the stomp window locks the stomp, as a landing press does.
+  holdGrab(a, m, keys, dt) {
+    const duration = moves[m.type].duration
+    if (keys.has(moves[m.type].key)) {
+      m.end = Math.max(m.t + duration, a.t + duration / 2)
+      m.hold = m.end - m.t - duration
+      m.tweak = m.hold > 0 && held(keys, 'ShiftLeft', 'ShiftRight') ? 1 : 0
+      if (m.tweak) m.tweakTime += dt
+      return
+    }
+    m.holding = false
+    m.tweak = 0
+    const left = a.duration - m.end
+    if (m.hold > 0 && !a.attempt && !a.queue.length && left >= 0 && left <= stompWindow) {
+      a.attempt = a.stomp = true
+      this.say('lock', '', 'lock')
+    }
+  }
+  // Pre-wind (#156): a direction key held in the crouch on a kicker winds up the first rotation.
+  windUp(dt, dir) {
+    if (!this.approach) this.wind = 0
+    else if (this.launchReady && Math.abs(dir) > 0.5) {
+      this.wind = Math.min(1, this.wind + dt / WIND.time)
+      this.windSide = Math.sign(dir)
+    }
   }
   updateAir(dt, keys) {
     this.landing = Math.max(0, this.landing - dt * 3.5)
@@ -414,6 +475,7 @@ export class Race {
     const f = a.t / a.duration
     this.lift = Math.max(0, 4 * f * (1 - f) * a.height + (1 - f) * a.launch)
     const move = a.rot.at(-1)
+    if (move?.holding) this.holdGrab(a, move, keys, dt)
     if (!move || a.t >= move.end) {
       if (a.queue.length) this.startMove(a.queue.shift())
       else
@@ -448,11 +510,15 @@ export class Race {
     if (n) {
       this.tricks += n
       if (a.stomp) this.stomps++
-      this.boost = Math.min(100, this.boost + 12 * n)
-      const points = comboScore(
-        a.rot.map((m) => m.type),
-        a.stomp,
-      )
+      // Rules 3 pays held, tweaked and wound moves more (ADR 0040); without them it pays as before.
+      const gain = this.ruleset.holds ? a.rot.reduce((sum, m) => sum + 12 * moveFactor(m).boost, 0) : 12 * n
+      this.boost = Math.min(100, this.boost + gain)
+      const points = this.ruleset.holds
+        ? airValue(a.rot, a.stomp).score
+        : comboScore(
+            a.rot.map((m) => m.type),
+            a.stomp,
+          )
       this.bestCombo = Math.max(this.bestCombo, points)
       const surge = new Set(a.rot.map((m) => m.type)).size >= 3
       if (surge) this.rush = 3.6
@@ -557,9 +623,10 @@ export class Race {
       keys = new Set()
       steer = 0
     }
-    const dir =
-      Number(held(keys, 'ArrowRight', 'KeyD')) - Number(held(keys, 'ArrowLeft', 'KeyA')) ||
-      clamp(steer, -1, 1)
+    const keyDir = Number(held(keys, 'ArrowRight', 'KeyD')) - Number(held(keys, 'ArrowLeft', 'KeyA'))
+    // In the crouch on a kicker a direction key winds a rotation instead of steering (#156).
+    const winding = this.handles && this.approach && this.launchReady && keyDir !== 0
+    const dir = (!winding && keyDir) || clamp(steer, -1, 1)
     const brake = held(keys, 'ArrowDown', 'KeyS'),
       tuck = held(keys, 'ArrowUp', 'KeyW')
     const stop = this.stop
@@ -689,6 +756,7 @@ export class Race {
       this.launchReady = false
       this.lipTrick = null
     }
+    if (this.handles) this.windUp(dt, keyDir)
     const prior = this.d
     const struck = this.treeHits
     const before = this.speed

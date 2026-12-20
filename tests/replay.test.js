@@ -489,3 +489,33 @@ test('a rival row replaced at the same moment takes its trick list with it', () 
   assert.equal(track.flight.get('rot', track.flight.length - 1), track.rots.length - 1)
   rider.race.air.rot = rot
 })
+
+test('seeking a replay reproduces a held and tweaked grab (#156)', () => {
+  const c = makeCourse(grid, 'logan-pass')
+  const r = new Race(c, () => {}, randomFrom(3), { rules: '3' })
+  while (r.phase === 'count') r.update(1 / 60, new Set())
+  const jump = r.items.find((i) => i.kind === 'jump' && !i.line)
+  Object.assign(r, { d: jump.d - jump.length - 6, x: jump.x, speed: 22 })
+  const tape = new ReplayTape(r)
+  const crouch = new Set(['Space'])
+  for (let i = 0; !r.air && i < 600; i++) {
+    r.update(1 / 60, crouch)
+    tape.record(r, 1 / 60, env)
+  }
+  r.trick('grab')
+  const keys = new Set(['KeyF', 'ShiftLeft'])
+  const live = []
+  while (r.air && r.air.t < 1.4) {
+    r.update(1 / 60, keys)
+    tape.record(r, 1 / 60, env)
+    live.push({ t: tape.duration, hold: r.air.rot[0].hold, pose: motion(r, tape.duration) })
+  }
+  assert.ok(r.air.rot[0].hold > 0.5, 'held')
+  for (const { t, hold, pose } of live.filter((_, i) => i % 7 === 3)) {
+    const seen = tape.sample(t)
+    near(seen.air.rot[0].hold, hold)
+    const replayed = motion(seen, t)
+    near(replayed.pivot.angleTo(pose.pivot), 0)
+    for (const [i, l] of replayed.limbs.entries()) near(l.palm.distanceTo(pose.limbs[i].palm), 0)
+  }
+})

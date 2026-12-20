@@ -128,7 +128,7 @@ export const actions = [
   ['tuck', 'Tuck · aim up', ['ArrowUp', 'KeyW'], 7],
   ['brake', 'Brake · aim down', ['ArrowDown', 'KeyS'], 6],
   ['jump', 'Jump, land and fire', ['Space'], 0],
-  ['boost', 'Boost · steady aim', ['ShiftLeft', 'ShiftRight'], 1],
+  ['boost', 'Boost · steady aim · tweak a held grab', ['ShiftLeft', 'ShiftRight'], 1],
   ...padTricks.map((type, i) => [type, moves[type].name, [moves[type].key], [2, 3, 5, 4, 12, 15, 13, 14][i]]),
   ['pause', 'Pause', ['KeyP'], 9],
   ['replay', 'Instant replay', ['KeyI'], 8],
@@ -312,7 +312,8 @@ export function readControls(storage, base) {
   }
   const v2 = read(CONTROLS_V2)
   const saved = v2?.version === 2 ? v2 : read(CONTROLS_V1)
-  const p = { ...base, ...gameDefaults }
+  // base may set a game default for this device, such as the trick assist on touch (#156).
+  const p = { ...gameDefaults, ...base }
   for (const key of Object.keys(p))
     if (typeof saved?.[key] === typeof p[key] && (!choices[key] || choices[key].includes(saved[key])))
       p[key] = saved[key]
