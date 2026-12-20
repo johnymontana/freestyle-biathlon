@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { skier } from '../src/rider.js'
+import { skier, levels } from '../src/rider.js'
 import { natureLoader, wildlifeLibrary } from '../src/nature.js'
 import { guardHairs, limbFur } from '../src/pelt.js'
 import { library } from './nature.js'
@@ -25,18 +25,59 @@ function checkModel(root) {
     }
   })
 }
-async function loadSkier() {
+async function loadSkier(level = 0) {
   const bytes = await readFile(new URL('../src/assets/models/skier.glb', import.meta.url))
   const { scene, animations } = await natureLoader().parseAsync(
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
     '',
   )
   assert.equal(animations.length, 0, 'the live pose solver drives the exported rig')
-  return skier(null, scene)
+  return skier(null, scene, level)
 }
+const each = levels.map((name, level) => [level, name ?? 'full'])
+
+function checkSkin(root) {
+  const weights = new Vector4()
+  root.traverse((obj) => {
+    if (!obj.isMesh) return
+    assert.ok(obj.isSkinnedMesh, obj.name)
+    const { position, color, skinWeight } = obj.geometry.attributes
+    assert.ok(obj.material.vertexColors && color.count === position.count, obj.name)
+    for (let i = 0; i < position.count; i++) {
+      weights.fromBufferAttribute(skinWeight, i)
+      assert.ok(Math.abs(weights.manhattanLength() - 1) < 1e-5, obj.name)
+    }
+  })
+}
+
+test('each lower level is one painted skinned mesh on the full skeleton, within its budget', async () => {
+  const full = await loadSkier()
+  const bones = []
+  full.root.traverse((obj) => obj.isBone && bones.push(obj.name))
+  for (const [level, budget] of [
+    [1, 20000],
+    [2, 5000],
+  ]) {
+    const { root } = await loadSkier(level)
+    const meshes = []
+    root.traverse((obj) => obj.isMesh && meshes.push(obj))
+    assert.equal(meshes.length, 1, 'one draw for ' + levels[level])
+    const [mesh] = meshes
+    assert.equal(mesh.name, levels[level])
+    assert.ok(mesh.geometry.index.count / 3 <= budget)
+    assert.ok(mesh.geometry.index.count / 3 > budget * 0.7)
+    assert.deepEqual(mesh.skeleton.bones.map((b) => b.name).sort(), [...bones].sort())
+    assert.equal(mesh.geometry.morphAttributes.position, undefined)
+    checkSkin(root)
+  }
+  let named = 0
+  full.root.traverse((obj) => (named += levels.includes(obj.name) ? 1 : 0))
+  assert.equal(named, 0, 'the full skier draws none of the lower levels')
+})
 
 test('the skier export preserves the material names, vertex paint and skin weights', async () => {
   const { root } = await loadSkier()
+  checkSkin(root)
   const materials = new Set()
   const weights = new Vector4()
   root.traverse((obj) => {
@@ -125,8 +166,11 @@ function checkPose(rider, state, t) {
   }
 }
 
-test('Blender joints follow the solver through carves, tricks and landings', async () => {
-  const rider = await loadSkier()
+test('Blender joints follow the solver through carves, tricks and landings at every level', async () => {
+  for (const [level] of each) await joints(await loadSkier(level))
+})
+
+async function joints(rider) {
   const state = { speed: 30, turn: -0.9, tuck: 1, landing: 0, air: null }
   checkPose(rider, state, 0)
   for (const [type, m] of Object.entries(moves)) {
@@ -143,7 +187,7 @@ test('Blender joints follow the solver through carves, tricks and landings', asy
   state.landing = 1
   state.impact = { speed: 17, t: 0.14, stomp: true }
   checkPose(rider, state, 6)
-})
+}
 
 test('skinned skis stay on the bindings, bend under pressure and reset on seek', async () => {
   const rider = await loadSkier()
@@ -280,3 +324,48 @@ test('flight feathers follow articulated shoulders and wrists through a full win
     assert.ok(Math.abs(rig.skull.rotation.x + rig.body.rotation.x) < 0.2)
   }
 })
+
+test('every skinned mesh stays inside its bounds through carves, landings and all eight tricks', async () => {
+  for (const [level] of each) await bounded(await loadSkier(level))
+})
+
+async function bounded({ root, pose }) {
+  const meshes = []
+  root.traverse((obj) => obj.isSkinnedMesh && meshes.push(obj))
+  assert.ok(meshes.length > 0)
+  const ski = { turn: 0, tuck: 0, landing: 0, speed: 27, v: 0 }
+  const states = [
+    [{ ...ski, turn: 1, v: 13 }, 1],
+    [{ ...ski, turn: -1, tuck: 1, v: -13 }, 1],
+    [{ ...ski, braking: 1 }, 1],
+    [{ ...ski, impact: { t: 0.12, speed: 30 } }, 2],
+  ]
+  for (const [type, move] of Object.entries(moves))
+    for (const side of [-1, 1]) {
+      const air = flight(30, { large: true }, true, 4.5, 180)
+      air.rot.push({ type, t: 0.7, end: 0.7 + move.duration, side })
+      for (let j = 0; j <= 8; j++) {
+        const t = 0.7 + (move.duration * j) / 8
+        states.push([{ ...ski, air: { ...air, t } }, t])
+      }
+    }
+  const vertex = new Vector3()
+  const up = new Vector3(0.3, 1, -0.4).normalize()
+  for (const [r, t] of states)
+    for (const slope of [null, up]) {
+      pose(r, t, slope)
+      root.updateMatrixWorld(true)
+      for (const mesh of meshes) {
+        mesh.skeleton.update()
+        const bounds = mesh.boundingSphere.clone().applyMatrix4(mesh.matrixWorld)
+        const position = mesh.geometry.attributes.position
+        for (let i = 0; i < position.count; i += 3) {
+          mesh.getVertexPosition(i, vertex).applyMatrix4(mesh.matrixWorld)
+          assert.ok(
+            bounds.containsPoint(vertex),
+            `${mesh.name} leaves its bounds in ${r.air?.rot[0].type ?? 'a ground pose'}`,
+          )
+        }
+      }
+    }
+}

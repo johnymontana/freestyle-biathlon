@@ -123,13 +123,33 @@ export function forest(
     }
   }
 
+  // Which plant each slot of each mesh holds, and the slots written since the last upload.
+  const slots = new Map(meshes.map((m) => [m, []]))
+  const changed = new Map(meshes.map((m) => [m, { matrix: [Infinity, -1], color: [Infinity, -1] }]))
+  const widen = (range, index) => {
+    range[0] = Math.min(range[0], index)
+    range[1] = Math.max(range[1], index)
+  }
+  // Writes a slot only when it differs from what the GPU already holds.
   function add(p, mesh, fade = 0) {
     const far = mesh === distantTrees
     const index = mesh.count++
-    mesh.setMatrixAt(index, far ? p.card : p.model)
+    const held = slots.get(mesh)
+    const range = changed.get(mesh)
+    if (held[index] !== p) {
+      held[index] = p
+      mesh.setMatrixAt(index, far ? p.card : p.model)
+      widen(range.matrix, index)
+    }
     // Full models use blue for signed coverage. Distant trees reserve
     // the integer part for the atlas tile and only ever fade out.
-    mesh.setColorAt(index, data.setRGB(p.tint, p.wind, far ? p.tile + fade * 0.5 : fade))
+    const blue = Math.fround(far ? p.tile + fade * 0.5 : fade)
+    const color = mesh.instanceColor.array
+    const k = 3 * index
+    if (color[k] !== Math.fround(p.tint) || color[k + 1] !== Math.fround(p.wind) || color[k + 2] !== blue) {
+      mesh.setColorAt(index, data.setRGB(p.tint, p.wind, blue))
+      widen(range.color, index)
+    }
   }
 
   let lastChase = false,
@@ -178,12 +198,18 @@ export function forest(
       }
       for (const m of meshes) {
         m.visible = m.count > 0
-        if (!m.visible) continue
-        for (const attr of [m.instanceColor, m.instanceMatrix]) {
+        const range = changed.get(m)
+        for (const [attr, [lo, hi]] of [
+          [m.instanceMatrix, range.matrix],
+          [m.instanceColor, range.color],
+        ]) {
+          if (hi < lo) continue
           attr.clearUpdateRanges()
-          attr.addUpdateRange(0, m.count * attr.itemSize)
+          attr.addUpdateRange(lo * attr.itemSize, (hi - lo + 1) * attr.itemSize)
           attr.needsUpdate = true
         }
+        range.matrix = [Infinity, -1]
+        range.color = [Infinity, -1]
       }
     },
   }
