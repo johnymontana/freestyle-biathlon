@@ -93,7 +93,7 @@ Use the downward view to line up the two skid marks. The nose points up the scre
 
 Lift off before settling to go around. After earning a grade, fly both skids completely outside the ring before trying for another grade there. Sliding into the ring or flying through it earns nothing. A gentle stop on clear, level ground away from a start lets you take off again. A hard landing or collision returns you to clear air nearby with the same destination. Watch for the correction before retrying.
 
-![S landing worth 91 points at Hidden Lake Overlook with Ski 01, Ski 02 and Take off available](screenshots/ski-choice.webp)
+![A landing worth 78 points at Hidden Lake Overlook with Ski 01, Ski 02 and Take off available](screenshots/ski-choice.webp)
 
 **Hidden Lake Overlook** serves both **01 Logan Pass** and **02 Hidden Lake**. Choose either ski button, or **Take off** to keep flying. All other starts serve one course. The countdown, ski clock and replay begin with the chosen descent. A pickup only lets you board or depart. Even at the end of 01, lift off and land at the separate **03 Reynolds Creek** start to ski it.
 
