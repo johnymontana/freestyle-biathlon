@@ -12,20 +12,33 @@ const capMind = 'CALL () { MATCH (old:Revision) WITH old ORDER BY old.seq DESC S
 
 // One call only on a material change. WAS reaches the latest revision. Along
 // each BEFORE chain the oldest revision is the tail, so both caps prune tails.
-export const revise = statement(
-  'mind.revise',
-  `MATCH (b:Belief {key: $key})
+const append = `MATCH (b:Belief {key: $key})
    OPTIONAL MATCH (b)-[w:WAS]->(prev:Revision)
    DELETE w
    CREATE (b)-[:WAS]->(rev:Revision {seq: $seq, belief: $key, from: $from, conf: $conf,
      t: $t, source: $source, cause: $cause, event: $event})
    FOREACH (p IN CASE WHEN prev IS NULL THEN [] ELSE [prev] END | CREATE (rev)-[:BEFORE]->(p))
-   WITH rev
+   WITH rev`
+
+export const revise = statement(
+  'mind.revise',
+  `${append}
    CALL (rev) { MATCH (r:Rival) WHERE r.id = $rival CREATE (rev)-[:BECAUSE]->(r) }
    CALL (rev) { MATCH (s:Seen) WHERE s.seq = $event CREATE (rev)-[:BECAUSE]->(s) }
    ${capBelief}
    WITH rev
    ${capMind}
+   RETURN rev.seq AS seq`,
+  'write',
+  7,
+)
+
+// No teller or witnessed event to link. Until the 401st change, the entire
+// mind fits, but a single belief can already need its oldest revision removed.
+export const reviseLocal = statement(
+  'mind.reviseLocal',
+  `${append}
+   ${capBelief}
    RETURN rev.seq AS seq`,
   'write',
   7,

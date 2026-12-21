@@ -66,6 +66,13 @@ test('2,000 observations leave eight revisions per belief and 400 reachable in t
     [1993, 1994, 1995, 1996, 1997, 1998, 1999, 2000],
   )
   assert.equal((await changedMind(engine, mind, 1996)).length, 4)
+  // The old chain for station 8 is gone. A direct change there must now
+  // prune globally, even without a teller or witnessed event to link.
+  assert.ok(await observe(engine, mind, { ...patch(8), source: 'saw', t: 2001, conf: 1 }))
+  assert.deepEqual(
+    read(db, 'MATCH (r:Revision) RETURN count(r) AS n, min(r.seq) AS oldest, max(r.seq) AS newest'),
+    [{ n: 400, oldest: 1504, newest: 2001 }],
+  )
   const saw = [1, 2].map((station) => ({
     ...patch(station),
     key: beliefKey('ice', patch(station).spot),
@@ -74,7 +81,7 @@ test('2,000 observations leave eight revisions per belief and 400 reachable in t
     conf: 0.5,
   }))
   const turnParams = { s: 4, run: 13, near: rivals.slice(0, 4).map((r) => r.id) }
-  let seq = 2000
+  let seq = mind.revisionSeq
   let spot = 0
   for (const [statement, params] of [
     [catalog.beliefHistory, () => ({ key })],
@@ -149,6 +156,34 @@ test('a tip, a retelling and a direct sighting keep their causes and replaced co
   assert.equal(doubt(), true)
   await perceive(engine, mind, { situation: {}, near: [], seen: [] }, saw, 8)
   assert.equal(doubt(), false)
+})
+
+test('a direct change trims the same chain and preserves the next teller and witnessed fall', async (t) => {
+  const mind = await open()
+  t.after(() => freeMind(engine, mind))
+  const key = beliefKey('ice', patch(1).spot)
+  await observe(engine, mind, tip(0, 1))
+  for (let i = 1; i <= 9; i++) {
+    await observe(engine, mind, { ...patch(1), source: 'saw', t: i, conf: (i + 1) % 2 })
+  }
+  const history = () => beliefHistory(engine, mind, key)
+  assert.deepEqual(
+    (await history()).map((r) => r.seq),
+    [3, 4, 5, 6, 7, 8, 9, 10],
+  )
+  await observe(engine, mind, tip(10, 0.8))
+  assert.equal((await history()).at(-1).rival, rivals[0].id)
+  const event = { seq: 0, rider: self.id, other: null, kind: 'fall', d: 10, t: 11 }
+  run(mind.handle, witness, { seen: [event] })
+  await observe(engine, mind, { ...patch(1), source: 'crashed', t: 11, conf: 1, event: 0 })
+  assert.deepEqual(
+    read(mind.handle, 'MATCH (r:Revision)-[:BECAUSE]->(s:Seen) RETURN r.seq AS revision, s.seq AS event'),
+    [{ revision: 12, event: 0 }],
+  )
+  assert.deepEqual(
+    (await history()).map((r) => r.seq),
+    [5, 6, 7, 8, 9, 10, 11, 12],
+  )
 })
 
 test('a first crash has a zero prior and remains explainable when the seen event ages out', async (t) => {
