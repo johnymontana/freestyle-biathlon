@@ -205,7 +205,9 @@ export async function openMinds(
     errors: 0,
     crashes: 0,
     turnMs: [],
+    // Gate steps can span draws. The monitor records page time per draw separately.
     gateMs: gate.frameMs,
+    countdownMs: [],
   }
   // Relate's running total at the last frame: what was spent since, the last turn included, counts
   // against this frame's budget.

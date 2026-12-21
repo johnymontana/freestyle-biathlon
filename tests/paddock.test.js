@@ -198,7 +198,11 @@ test('offers only become public deliveries when acknowledged and reveal no pre-e
     t: 5,
     source: 'saw',
   })
-  await confirm(engine, graph, { from: 'a', to: 'b', facts: [{ ...offer, source: 'told', conf: 0.6 }] })
+  await confirm(engine, graph, {
+    from: 'a',
+    to: 'b',
+    facts: [{ ...offer, source: 'told', teller: 'a', conf: 0.6 }],
+  })
   await confirm(engine, graph, { from: 'a', to: 'c', facts: [{ ...offer, source: 'saw', conf: 0.2 }] })
   assert.deepEqual(await holders(), [
     { id: 'a', holds: true, told: false },

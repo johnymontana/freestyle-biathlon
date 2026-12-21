@@ -7,7 +7,7 @@ import { beliefKey } from './mind.js'
 import { mindSeed } from './seed.js'
 import { reviseTips } from './history.js'
 import { repriceMany } from './map.js'
-import { ask, buildPaddock, closePaddock, confirm } from './paddock.js'
+import { acknowledge, ask, buildPaddock, closePaddock, confirm } from './paddock.js'
 import { failedTips, listen } from './statements/mind.js'
 
 // The authored crew, ally and rivalry ties in feelings.js can each change
@@ -65,28 +65,33 @@ function audience(heat, mind, { claims, feelings }, listeners, pairs) {
 
 // A rider cannot be blamed for a failed tip merely because it was distrusted:
 // every offered fact starts over 0.5 so even at minimum trust it clears 0.2.
-async function hear(engine, listener, from, facts, t, deliver) {
-  // One commit for the listener's belief, its history and its map price.
+async function hear(engine, listener, paddock, pair, facts, t) {
+  const { from } = pair
+  // Both handles wait for the same commit message. A late acknowledgement
+  // cannot trigger another write after the first rider has started.
   const before = listener.revisionSeq
   try {
-    return await engine.transaction(listener.handle, async (tx) => {
-      const errors = await tx.call(failedTips)
-      if (!errors) return null
-      const failed = errors.find((r) => r.id === from)?.failed ?? 0
-      const trust = Math.max(0.4, 0.6 - 0.1 * failed)
-      const rows = await tx.call(listen, { from, facts, run: listener.run, trust, t })
-      if (!rows) return null
-      const changes = rows.filter((f) => f.source === 'told' && f.conf !== f.from)
-      if (changes.length) {
-        const local = { call: (_, statement, params) => tx.call(statement, params) }
-        if (!(await reviseTips(local, listener, changes, t, from))) return null
-        if (listener.map && !(await repriceMany(local, listener, changes))) return null
-      }
-      // The paddock uses a different handle. Hold this write until delivery
-      // is acknowledged so a cancelled worker round trip leaves no stray tip.
-      if (!(await deliver(rows))) throw interrupted
-      return true
-    })
+    return await engine.transaction(
+      listener.handle,
+      async (tx, other) => {
+        const errors = await tx.call(failedTips)
+        if (!errors) return null
+        const failed = errors.find((r) => r.id === from)?.failed ?? 0
+        const trust = Math.max(0.4, 0.6 - 0.1 * failed)
+        const rows = await tx.call(listen, { from, facts, run: listener.run, trust, t })
+        if (!rows) return null
+        const changes = rows.filter((f) => f.source === 'told' && f.conf !== f.from)
+        if (changes.length) {
+          const local = { call: (_, statement, params) => tx.call(statement, params) }
+          if (!(await reviseTips(local, listener, changes, t, from))) return null
+          if (listener.map && !(await repriceMany(local, listener, changes))) return null
+        }
+        // A rejected tip acknowledges receipt but cannot publish a private head.
+        const accepted = rows.map((row) => (changes.includes(row) ? row : { kind: row.kind, spot: row.spot }))
+        return acknowledge(other, { ...pair, facts: accepted })
+      },
+      { pair: paddock.handle },
+    )
   } catch (error) {
     listener.revisionSeq = before
     throw error
@@ -106,21 +111,26 @@ export function startGate(engine, minds, heat) {
   let pending = null
   const counting = () => !done && heat.riders.every((r) => r.race.phase === 'count')
 
-  // A worker round trip can outlast the countdown. Stop before the next
-  // write, rolling back the unfinished public transaction as a whole.
+  // Stop before another statement on either handle. The last check and
+  // sending the commit run in the same turn of the browser's event loop.
+  const checked = (tx) => ({
+    call(statement, params) {
+      if (!counting()) throw interrupted
+      return tx.call(statement, params)
+    },
+  })
   const publicGraph = {
     ...engine,
-    transaction: (handle, run) =>
-      engine.transaction(handle, async (tx) => {
-        const result = await run({
-          call(statement, params) {
-            if (!counting()) throw interrupted
-            return tx.call(statement, params)
-          },
-        })
-        if (!counting()) throw interrupted
-        return result
-      }),
+    transaction: (handle, run, options) =>
+      engine.transaction(
+        handle,
+        async (tx, other) => {
+          const result = await run(checked(tx), other && checked(other))
+          if (!counting() || result == null) throw interrupted
+          return result
+        },
+        options,
+      ),
   }
   const build = buildPaddock(publicGraph, heat.riders, minds, share)
 
@@ -141,10 +151,9 @@ export function startGate(engine, minds, heat) {
     const listener = listeners.get(to)
     // The player has no private graph. A delivery to them makes no claim on
     // their behalf, but it still counts as having heard the tip.
-    const deliver = (facts) => counting() && confirm(publicGraph, paddock, { ...pair, facts })
     const delivered = listener
-      ? await hear(engine, listener, from, offers, heat.clock, deliver)
-      : await deliver(offers.map((c) => ({ ...c, source: 'player' })))
+      ? await hear(publicGraph, listener, paddock, pair, offers, heat.clock)
+      : await confirm(publicGraph, paddock, { ...pair, facts: offers })
     if (!delivered) return stop()
     if (!pairs.length) done = true
   }

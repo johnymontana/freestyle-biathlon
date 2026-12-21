@@ -238,7 +238,8 @@ test('a worker turn records the cause of a grudge and a crash in the same privat
 })
 
 test('worker paddock delivers a tip or rolls the pair back if the countdown ends in flight', async () => {
-  for (const cancel of [false, true]) {
+  for (const timing of ['normal', 'before commit', 'after commit']) {
+    const cancel = timing === 'before commit'
     const { worker, engine } = await connect()
     const riders = ['a', 'b'].map((id) => ({
       id,
@@ -272,16 +273,31 @@ test('worker paddock delivers a tip or rolls the pair back if the countdown ends
     const gate = startGate(engine, minds, { riders, seed: 10, clock: 0 })
     const send = worker.postMessage
     let attempted = false
+    let commit
+    const afterStart = []
+    const reply = worker.onmessage
+    worker.onmessage = (event) => {
+      // The worker finished but Go intervenes before the page sees its reply.
+      if (timing === 'after commit' && event.data.id === commit) {
+        riders[0].race.phase = 'ski'
+        gate.frame()
+      }
+      reply(event)
+    }
     worker.postMessage = (message) => {
+      if (riders[0].race.phase === 'ski' && message.op !== 'abort') afterStart.push(message.op)
       if (message.statement === 'paddock.delivered') {
         attempted = true
         if (cancel) riders[0].race.phase = 'ski'
       }
+      if (attempted && message.op === 'commit') commit = message.id
       send(message)
     }
     try {
       for (let i = 0; i < 10 && !gate.done; i++) await gate.frame()
       assert.ok(gate.done && attempted)
+      assert.equal(riders[0].race.phase, timing === 'normal' ? 'count' : 'ski')
+      assert.deepEqual(afterStart, [])
       const who = await ask(engine, gate.paddock, 'whoKnows', { spot })
       assert.deepEqual(
         who.find((r) => r.id === 'b'),

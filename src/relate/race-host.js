@@ -56,25 +56,27 @@ export function raceHost(engine) {
     table.set(key, value)
     return key
   }
-  function begin(db, handle, rollback) {
+  function begin(db, handle, rollback, pair) {
+    if (pair != null && !handles.has(pair)) throw new Error('Unknown race handle')
     const ready = deferred()
     const finish = deferred()
-    const entry = { finish, handle }
+    const entry = { finish, handle, pair }
     entry.done = engine.transaction(
       db,
-      async (tx) => {
+      async (tx, other) => {
         entry.tx = tx
+        entry.other = other
         ready.resolve(store(transactions, entry))
         if (!(await finish.promise)) throw abort
         return true
       },
-      { rollback },
+      { rollback, pair: handles.get(pair) },
     )
     // begin may fail before the callback is entered.
     entry.done.then(() => ready.resolve(null), ready.reject)
     return ready.promise
   }
-  return async ({ op, handle, statement, params, tx, rollback, bytes, options, steps }, samples) => {
+  return async ({ op, handle, statement, params, tx, rollback, pair, bytes, options, steps }, samples) => {
     if (op === 'ready') return true
     if (op === 'seed') {
       const entries = steps.map(([name, params]) => [lookup(name), params])
@@ -95,8 +97,9 @@ export function raceHost(engine) {
     }
     if (op === 'call' && tx) {
       const entry = transactions.get(tx)
-      if (entry?.handle !== handle) throw new Error('Unknown race transaction')
-      return entry.tx.call(lookup(statement), params, samples)
+      const active = entry && (entry.handle === handle ? entry.tx : entry.pair === handle && entry.other)
+      if (!active) throw new Error('Unknown race transaction')
+      return active.call(lookup(statement), params, samples)
     }
     const db = handles.get(handle)
     if (!db) throw new Error('Unknown race handle')
@@ -108,7 +111,7 @@ export function raceHost(engine) {
       handles.delete(handle)
       return engine.free(db)
     }
-    if (op === 'begin') return begin(db, handle, rollback)
+    if (op === 'begin') return begin(db, handle, rollback, pair)
     if (op !== 'call') throw new Error('Unknown race operation')
     return engine.call(db, lookup(statement), params, samples)
   }

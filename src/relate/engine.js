@@ -67,7 +67,13 @@ export function createEngine({ RelateDb, isWasmTrap, timeoutMs = raceTimeoutMs }
     },
     // Begins, awaits fn(tx), commits and rolls back on failure. A speculative turn (#206)
     // keeps the race timeout and rolls back even a successful result before returning it.
-    async transaction(handle, fn, { rollback = false } = {}) {
+    async transaction(handle, fn, { rollback = false, pair } = {}) {
+      // A countdown exchange always locks the listener before the paddock.
+      // One decision to commit or abandon both, with each query on its own store.
+      if (pair != null) {
+        if (pair === handle || rollback) throw new Error('Invalid paired transaction')
+        return this.transaction(handle, (tx) => this.transaction(pair, (other) => fn(tx, other)))
+      }
       // No await between the last check and open.set, so concurrent transactions queue.
       while (open.has(handle)) await open.get(handle)
       let end
