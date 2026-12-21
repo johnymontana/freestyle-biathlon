@@ -79,6 +79,7 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       'assets/relate/seed.js',
       // The workers and page now share the loader and the statement catalogs.
       'assets/relate/career-shape.js',
+      'assets/relate/rows.js',
       'assets/relate/course.js',
       'assets/relate/heat-graph.js',
       'assets/relate/shortcut.js',
