@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { loadEngine } from '../scripts/relate/engine.mjs'
+import { watchMoves } from '../scripts/relate/mind-measures.mjs'
 import { sampleStats } from '../scripts/relate/measure.mjs'
 import { mindEngine } from '../scripts/relate/minds-runner.mjs'
 import { makeCourse } from '../src/geo.js'
@@ -10,7 +11,7 @@ import { Heat } from '../src/heat.js'
 import { canonical, courseLattice } from '../src/relate/lattice.js'
 import { learn } from '../src/relate/learn.js'
 import { createMind, freeMind, observe } from '../src/relate/mind.js'
-import { openMinds, tapedMinds } from '../src/relate/minds.js'
+import { brainsOf, openMinds, tapedMinds } from '../src/relate/minds.js'
 import { approach, shortcuts, whatIf } from '../src/relate/shortcut.js'
 import { allEdges, allNodes, conditions, tryLine } from '../src/relate/statements/shortcut.js'
 import { shortest } from '../src/relate/statements/map.js'
@@ -152,6 +153,7 @@ function start(seed) {
 
 async function ride(seed, snow) {
   const heat = start(seed)
+  const moves = watchMoves(brainsOf(heat))
   const field = await openMinds(engine, heat, { lines, lattice, budgetMs: Infinity })
   try {
     if (snow) await icy(field.minds()[0].mind)
@@ -168,7 +170,13 @@ async function ride(seed, snow) {
     tapedMinds(replay, heat.intents)
     while (replay.ticks < heat.ticks) replay.update(1 / 60, new Set(), 0)
     assert.deepEqual(replay.events, heat.events)
-    return Number(heat.events.some((e) => e.kind === 'fork'))
+    const { turns, pisteTacticChanges } = moves(heat, field.stats)
+    return {
+      took: Number(heat.events.some((e) => e.kind === 'fork')),
+      turns,
+      changed: pisteTacticChanges,
+      intent: heat.intents.find((it) => it.reason === 'piste'),
+    }
   } finally {
     await field.close()
   }
@@ -178,11 +186,19 @@ test('a belief in ice at Spruce Hollow cuts the actual shortcut take rate by hal
   let dry = 0,
     ice = 0
   const seeds = 8
+  let turns = 0,
+    changed = 0,
+    first
   for (let seed = 1; seed <= seeds; seed++) {
-    dry += await ride(seed, false)
-    ice += await ride(seed, true)
+    dry += (await ride(seed, false)).took
+    const after = await ride(seed, true)
+    ice += after.took
+    turns += after.turns
+    changed += after.changed
+    first ??= after.intent
   }
-  t.diagnostic(JSON.stringify({ seeds, dry, ice }))
+  t.diagnostic(JSON.stringify({ seeds, dry, ice, turns, changed, first }))
+  assert.ok(changed > 0)
   assert.ok(dry > 0 && ice <= dry / 2)
 })
 

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mindEngine } from '../scripts/relate/minds-runner.mjs'
 import { connectRace } from '../src/relate/race-client.js'
-import { openSeeded } from '../src/relate/seed.js'
+import { ask, closeHeatGraph, flush, openHeatGraph } from '../src/relate/heat-graph.js'
+import { openSeeded, writeSteps } from '../src/relate/seed.js'
 import { raceHost } from '../src/relate/race-host.js'
 import { circuitFeelings, crewSteps } from '../src/relate/feelings.js'
 import { beliefHistory } from '../src/relate/history.js'
@@ -51,8 +52,55 @@ test('seed a private graph in one worker request with the original catalog and p
   assert.deepEqual(sent, ['seed'])
   assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [gate(14)])
   assert.deepEqual(await engine.call(db, nextGate, { d: 20 }), [gate(28)])
+  sent.length = 0
+  await writeSteps(engine, db, [
+    [loadFeatures, load(8)],
+    [loadFeatures, load(7)],
+  ])
+  assert.deepEqual(sent, ['writeSteps'])
+  assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [gate(7)])
   await assert.rejects(openSeeded(engine, [[readMeta]]), /Unknown race statement/)
   await engine.free(db)
+})
+
+test('a live batch crosses the worker boundary once and preserves passes and splits', async (t) => {
+  const { worker, engine } = await connect()
+  const riders = [
+    { id: 'a', name: 'A' },
+    { id: 'b', name: 'B' },
+  ]
+  const heat = {
+    riders,
+    player: riders[0],
+    events: [0, 1, 2].map((seq) => ({
+      seq,
+      t: seq + 1,
+      d: 20,
+      x: 0,
+      score: 0,
+      rider: 'a',
+      passed: 'b',
+      kind: 'overtake',
+      msg: 'pass',
+    })),
+    splits: [{ rider: 'a', mark: 10, t: 2, d: 20 }],
+  }
+  const graph = await openHeatGraph(engine, heat)
+  t.after(() => closeHeatGraph(graph))
+  const post = worker.postMessage
+  const sent = []
+  worker.postMessage = (message) => {
+    sent.push(message.op)
+    post(message)
+  }
+  assert.equal(await flush(graph), true)
+  assert.deepEqual(sent, ['writeSteps'])
+  assert.deepEqual(await ask(graph, 'whoPassedWhom'), [{ rider: 'a', passed: 'b', passes: 3 }])
+  assert.deepEqual(await ask(graph, 'standingsAtMark', { mark: 10 }), [{ rider: 'a', pos: 1, t: 2 }])
+  assert.deepEqual(
+    (await ask(graph, 'timeline', { rider: 'a' })).map((e) => e.seq),
+    [0, 1, 2],
+  )
 })
 
 test('race transactions commit, isolate uncommitted rows and roll back on error', async () => {

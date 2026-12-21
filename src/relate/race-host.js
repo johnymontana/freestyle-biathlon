@@ -1,6 +1,6 @@
 // The race worker owns the world, heat and private minds in a single WASM instance.
 // Accept statement names only. A capture, rider or caller cannot supply query text.
-import { openSeeded } from './seed.js'
+import { openSeeded, writeSteps } from './seed.js'
 import * as course from './statements/course.js'
 import * as heat from './statements/heat-graph.js'
 import * as mind from './statements/mind.js'
@@ -88,6 +88,10 @@ export function raceHost(engine) {
     }
     const db = handles.get(handle)
     if (!db) throw new Error('Unknown race handle')
+    if (op === 'writeSteps') {
+      const entries = steps.map(([name, params]) => [lookup(name), params])
+      return writeSteps(engine, db, entries)
+    }
     if (op === 'free') {
       handles.delete(handle)
       return engine.free(db)
