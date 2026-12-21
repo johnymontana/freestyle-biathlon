@@ -6,8 +6,7 @@ import * as catalog from './statements/history.js'
 function revisionStatement(seq, rival, event) {
   if (seq > 400 || (rival != null && event != null)) return catalog.revise
   if (rival != null) return catalog.reviseTold
-  if (event != null) return catalog.reviseSeen
-  return catalog.reviseLocal
+  return event != null ? catalog.reviseSeen : catalog.reviseLocal
 }
 
 // Keep a change of source or a shift of more than 0.15. A first crash or tip
@@ -20,22 +19,31 @@ function important({ from, conf, source, previous }, cause) {
 
 export async function revise(engine, mind, row, cause, t, rival = null, event = null) {
   if (!isOpen(mind)) return null
-  if (mind.history === false || !important(row, cause)) return true
-  const { key, source, conf, from } = row
-  mind.revisionSeq = (mind.revisionSeq ?? 0) + 1
-  const statement = revisionStatement(mind.revisionSeq, rival, event)
-  const rows = await engine.call(mind.handle, statement, {
+  if (mind.history === false) return true
+  const changes = (Array.isArray(row) ? row : [row]).filter((r) => important(r, cause))
+  if (!changes.length) return true
+  const start = mind.revisionSeq ?? 0
+  const statement = revisionStatement(start + changes.length, rival, event)
+  // Two snow readings can share one paced write. A second update to the
+  // same head must see the first, and a global prune must run after each.
+  if (
+    changes.length > 1 &&
+    (statement !== catalog.reviseLocal || changes.length > 2 || changes[0].key === changes[1].key)
+  ) {
+    for (const r of changes) if (!(await revise(engine, mind, r, cause, t, rival, event))) return null
+    return true
+  }
+  mind.revisionSeq = start + changes.length
+  const records = changes.map(({ key, source, conf, from }, i) => ({
     key,
-    seq: mind.revisionSeq,
+    seq: start + i + 1,
     source,
     conf,
     from: from ?? 0,
-    t,
-    cause,
-    rival,
-    event,
-  })
-  return rows && rows.length > 0
+  }))
+  const params = statement === catalog.reviseLocal ? { changes: records } : { ...records[0], rival, event }
+  const rows = await engine.call(mind.handle, statement, { ...params, t, cause })
+  return rows && rows.length === changes.length
 }
 
 export async function beliefHistory(engine, mind, key) {
