@@ -523,7 +523,9 @@ export async function openMinds(
         return false
       }
       hold.take(rider, p.result, h)
-      recordReason(h, rider, p.result, p.at)
+      // A late response stays on the replay log for identical input timing.
+      // It cannot explain a move if it expired before adoption.
+      recordReason(h, rider, live(p.result, h.clock) ? p.result : null, p.at)
       return p.result !== null
     },
     inputs: hold.inputs,

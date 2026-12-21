@@ -1,5 +1,6 @@
 // Race graphs are read only during loading and settlement. A player revisiting
 // the results gets the same field, even if another heat has started to load.
+import { circuitFeelings } from './feelings.js'
 import { graphView } from './graph-view.js'
 import { ask } from './paddock.js'
 import { readDossier } from './dossier.js'
@@ -26,6 +27,32 @@ export async function readStances(engine, field, player) {
     }),
   )
   return new Map(rows)
+}
+
+// The next Circuit field has no open graphs yet. Project the same witnessed
+// causes its riders will carry into the next heat, including quiet-heat decay.
+export function circuitStances(event, rivals) {
+  const next = circuitFeelings(event)
+  return rivals.map((rider) => {
+    const {
+      rivals: [player],
+      causes,
+    } = next.seed(rider, [{ id: 'player', name: 'You' }])
+    const shove = causes.findLast((e) => e.rider === 'player' && e.kind === 'shove')
+    return stance(player, shove && { kind: shove.kind, victim: shove.other, rider: rider.id })
+  })
+}
+
+export function showCircuitStances(table, event, rivals) {
+  if (!table?.isConnected) return
+  const labels = circuitStances(event, rivals)
+  for (const [i, label] of labels.entries()) {
+    if (!label) continue
+    const cell = table.rows[i + 1].cells[0] // The first row is the player.
+    const text = table.ownerDocument.createElement('small')
+    text.textContent = label
+    cell.append(text)
+  }
 }
 
 export function webGraph({ riders, shows, tips }) {

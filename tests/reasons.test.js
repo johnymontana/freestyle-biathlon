@@ -171,7 +171,8 @@ test('live decisions explain a tip at adoption and a surprise at the time of the
   const lattice = courseLattice(course)
   const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/rising-wolf.json', import.meta.url)))
   const persona = { ...self, risk: 0.2, skill: 0 }
-  for (const warned of [true, false]) {
+  for (const scenario of ['warned', 'late', 'unwarned']) {
+    const warned = scenario !== 'unwarned'
     const heat = new Heat(
       course,
       [
@@ -219,11 +220,17 @@ test('live decisions explain a tip at adoption and a surprise at the time of the
     for (let i = 0; i < 2; i++) {
       field.frame()
       await field.settle()
-      heat.clock += 0.21
+      heat.clock += scenario === 'late' ? 10 : 0.21
       heat.ticks += LAG
       field.due(actor, heat)
     }
     assert.equal(field.stats.errors, 0)
+    if (scenario === 'late') {
+      assert.ok(heat.intents[0].expiry <= heat.intents[0].t)
+      assert.equal(heat.reasons?.length ?? 0, 0)
+      await field.close()
+      continue
+    }
     assert.equal(heat.reasons.length, 1)
     const [reason] = heat.reasons
     t.diagnostic(JSON.stringify(reason))

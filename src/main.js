@@ -891,6 +891,13 @@ function lineupPanel(outcome = null) {
     ],
     race ? undefined : circuitMenu,
   )
+  if (__RELATE__ && relateOn && circuit.event.last) {
+    const table = $('panel').querySelector('.lineup tbody')
+    const event = circuit.event
+    import('./relate/rivalry.js')
+      .then((ui) => ui.showCircuitStances(table, event, lineup.rivals))
+      .catch((error) => console.warn('Rider stances unavailable', error))
+  }
 }
 async function raceHeat() {
   await ready

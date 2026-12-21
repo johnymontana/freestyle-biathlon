@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { stance, webGraph, readStances, readRivals } from '../src/relate/rivalry.js'
+import { circuitFeelings } from '../src/relate/feelings.js'
+import { circuitStances, stance, webGraph, readStances, readRivals } from '../src/relate/rivalry.js'
 import { Storyteller, caption } from '../src/relate/stories.js'
 
 test('a stance references only the cause of this rider’s grudge against the player', async () => {
@@ -17,6 +18,18 @@ test('a stance references only the cause of this rider’s grudge against the pl
   assert.equal(stances.get('a'), 'You shoved a teammate')
   assert.equal(stance({ grudge: 0.8 }, { rider: 'a', victim: 'a', kind: 'shove' }), 'Remembers your shove')
   assert.equal(stance({ grudge: 0.1, respect: 0.5 }), null)
+})
+
+test('the next Circuit card remembers a shove only in its event and until it fades', () => {
+  const event = {}
+  const riders = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  const first = circuitFeelings(event)
+  const shove = { rider: 'player', other: 'a', kind: 'shove', heat: 1, respect: 0, anger: 0.3 }
+  first.finish(riders.slice(0, 2).map(({ id }) => ({ id, social: { causes: [], fresh: [shove] } })))
+  assert.deepEqual(circuitStances(event, riders), ['Remembers your shove', 'You shoved a teammate', null])
+  assert.deepEqual(circuitStances({}, riders), [null, null, null])
+  for (let heat = 0; heat < 4; heat++) circuitFeelings(event).finish([])
+  assert.deepEqual(circuitStances(event, riders), [null, null, null])
 })
 
 test('the rivalry web projects only published rows and keeps distinct riders in the same crew', () => {
