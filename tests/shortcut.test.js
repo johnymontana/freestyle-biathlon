@@ -43,6 +43,30 @@ async function icy(mind) {
     await observe(engine, mind, { ...c, kind: 'ice', spot: c.key, t: 0, source: 'saw', conf: 1 })
 }
 
+test('a short patch costs less than treating each icy cell as a separate fall', async (t) => {
+  const mind = await createMind(engine, persona, options)
+  t.after(() => freeMind(engine, mind))
+  const p = proposal(mind)
+  const dry = await whatIf(engine, mind, p, persona.risk)
+  const patch = lattice.cells.filter((c) => c.lane === fork.lane && c.ice > 0.3)
+  assert.equal(patch.length, 2)
+  assert.equal(patch[1].station, patch[0].station + 1)
+  for (const c of patch)
+    await observe(engine, mind, { ...c, kind: 'ice', spot: c.key, t: 0, source: 'saw', conf: c.ice })
+
+  const brief = await whatIf(engine, mind, p, persona.risk)
+  assert.ok(brief.cost > dry.cost)
+  assert.equal(brief.take, true)
+  // The private price depends on the time crossing a bad patch. Doubling
+  // the exposure, with the same dry route and evidence, doubles its penalty.
+  const longer = await whatIf(engine, mind, { ...p, step: p.step * 2 }, persona.risk)
+  assert.ok(Math.abs(longer.cost - dry.cost - 2 * (brief.cost - dry.cost)) < 1e-9)
+  assert.equal(longer.take, false)
+  const repeated = await whatIf(engine, mind, p, persona.risk)
+  assert.deepEqual(repeated, brief)
+  t.diagnostic(JSON.stringify({ dry, brief, longer }))
+})
+
 test('only a rival in the approach and a scar near the entrance raise this price', async (t) => {
   const mind = await createMind(engine, persona, options)
   t.after(() => freeMind(engine, mind))
