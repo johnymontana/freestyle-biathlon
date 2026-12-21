@@ -114,3 +114,51 @@ test('the shortcut comparison counts a piste decision once, only if it changed t
   assert.equal(out.pisteTacticChanges, 1)
   assert.equal(out.pisteTacticChangesShare, 0.25)
 })
+
+test('grudge and respect count executed changes once, including standing down for a teammate', () => {
+  const rider = { id: 'a' }
+  const heat = { riders: [rider, { id: 'b' }, { id: 'c' }], ticks: 1, clock: 0 }
+  const b = brain()
+  const brains = new Map([[rider.id, b]])
+  const moves = watchMoves(brains)
+  const behind = { i: 1, gap: 6 }
+  const ahead = { i: 1, gap: 10, across: 0.5 }
+  const beside = [{ i: 1, side: 1 }]
+  const cases = [
+    ['grudge', 'block', 'settle', { behind }],
+    ['grudge', 'shove', 'shove', { canShove: true, beside }],
+    ['grudge', 'block', 'settle', { behind: { ...behind, i: 2 } }],
+    ['respect', 'draft', 'settle', { ahead }],
+    ['respect', 'draft', 'draft', { ahead }],
+    ['respect', 'settle', 'shove', { canShove: true, beside }],
+    ['respect', 'settle', 'block', { behind, hold: { i: 2 } }],
+  ]
+  const log = cases.map(([reason, tactic], i) => ({
+    tick: i + 1,
+    t: 0,
+    rider: rider.id,
+    target: 'b',
+    lane: null,
+    expiry: 1,
+    reason,
+    tactic,
+  }))
+  tapedMinds(heat, log, brains)
+  for (const [, , rule, view] of cases) {
+    b.due(rider, heat)
+    for (let i = 0; i < 3; i++) b.inputs(rider, { balance: 1, ...view }, heat, rule)
+    heat.ticks++
+  }
+  const stats = { turns: 8, skipped: 0, late: 0, errors: 0 }
+  const sample = moves(heat, stats)
+  assert.equal(sample.grudgeTacticChanges, 1)
+  assert.equal(sample.respectTacticChanges, 2)
+  assert.equal(sample.tacticChanges, 3)
+  const silent = watchMoves(new Map())({ intents: [] }, stats)
+  const out = moveSummary([sample, silent])
+  assert.equal(out['intent.grudge'], 3)
+  assert.equal(out['intent.respect'], 4)
+  assert.equal(out.grudgeTacticChangesShare, 1 / 16)
+  assert.equal(out.respectTacticChangesShare, 2 / 16)
+  assert.equal(out.moves, 3)
+})

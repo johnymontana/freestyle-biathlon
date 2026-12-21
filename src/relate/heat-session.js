@@ -3,6 +3,7 @@
 // events once a frame, answers the storyteller's reads, and at the results reads the result rows
 // once and frees the graph.
 import { ask, closeHeatGraph, flush, FLUSH_SKIP_MS, openHeatGraph } from './heat-graph.js'
+import { results } from './statements/heat-graph.js'
 import { readResults, resultStory, storyHtml } from './result-story.js'
 
 // Without a live reader, spend at most one millisecond per frame on average
@@ -59,7 +60,12 @@ export async function openHeatSession(engine, heat) {
         // The last pass may still have been queued at the finishing line.
         // Freeze the debug view only after that final transaction.
         if (snapshot) await snapshot(graph.handle)
-        const rows = await readResults((name, params) => ask(graph, name, params))
+        // The field has finished. Read one consistent result snapshot in
+        // the same kind of transaction as the final load. The live 8 ms
+        // deadline still applies to the storyteller while the riders race.
+        const rows = await engine.transaction(graph.handle, (tx) =>
+          readResults((name, params) => tx.call(results[name], params)),
+        )
         if (!rows) return null
         const story = resultStory(rows, heat)
         return { ...story, html: storyHtml(story, heat, finish) }

@@ -30,6 +30,7 @@ export function watchMoves(brains) {
   return (heat, stats) => {
     const reasons = Object.fromEntries(REASONS.map((r) => [r, 0]))
     for (const it of heat.intents) reasons[it.reason]++
+    const changed = Object.groupBy(tactics, (entry) => entry.reason)
     const { turns, late, skipped, errors } = stats
     return {
       turns,
@@ -43,8 +44,10 @@ export function watchMoves(brains) {
       // Attribute only moves the executor made. A masked route or a learned
       // tactic that agrees with the rule belongs in the reason counts alone.
       mapLaneChanges: [...lanes].filter((entry) => entry.reason === 'map').length,
-      pisteTacticChanges: [...tactics].filter((entry) => entry.reason === 'piste').length,
-      payoffTacticChanges: [...tactics].filter((entry) => entry.reason === 'payoff').length,
+      pisteTacticChanges: changed.piste?.length ?? 0,
+      payoffTacticChanges: changed.payoff?.length ?? 0,
+      grudgeTacticChanges: changed.grudge?.length ?? 0,
+      respectTacticChanges: changed.respect?.length ?? 0,
       moves: new Set([...tactics, ...lanes]).size,
     }
   }
@@ -74,6 +77,8 @@ export function moveSummary(heats) {
     'mapLaneChanges',
     'payoffTacticChanges',
     'pisteTacticChanges',
+    'grudgeTacticChanges',
+    'respectTacticChanges',
     'moves',
     'late',
     'skipped',

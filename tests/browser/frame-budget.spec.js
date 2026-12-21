@@ -2,8 +2,8 @@
 // Wolf, the page thread slowed through the DevTools protocol, for 60 s of race time. Hold the
 // monitor's median and 95th percentile to the budget. Also report the full cost between draws,
 // including asynchronous writes. Run `pnpm build`, then `pnpm test:browser`. THROTTLE=1, 4 (the
-// default) or 6 sets the slowdown; Chrome's throttle slows the page thread only, which is where
-// the minds run. Not part of `pnpm test`: it needs a browser and takes minutes.
+// default) or 6 sets the slowdown; Chrome's throttle slows the page thread only, the worker runs
+// at its normal speed. Not part of `pnpm test`: it needs a browser and takes minutes.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
