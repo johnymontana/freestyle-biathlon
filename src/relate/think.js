@@ -2,6 +2,8 @@
 // JavaScript and no randomness: the same row always gives the same intent. Null means the mind
 // has nothing to add, and the policy v2 rule decides.
 import { LANES } from './lattice.js'
+import { decisionPath, recordCrashReason } from './reasons.js'
+import { surprise } from './statements/reasons.js'
 import { HOLD, intent } from '../rivals/intent.js'
 import { learnedIntent } from '../rivals/learn.js'
 import { TACTICS } from '../rivals/tactics.js'
@@ -39,12 +41,20 @@ function planAhead(decision, station) {
 // Divert if already on bad snow, or if both the current lane and the private plan
 // run through danger ahead. Keep a safe diversion while it is reachable,
 // and never jump more than one lane. Trees are piste cells keyed by station and lane.
-function avoid(decision, persona, { station, lane, lateral, held }, trees) {
+function avoid(decision, persona, { station, lane, lateral, held }, trees, evidence) {
   const weight = 1 - clamp(persona.risk ?? 0.5, 0, 1)
   const bad = new Set()
   for (const b of decision.beliefs)
     if (HAZARDS.has(b.kind) && b.st >= station && b.st < station + THINK.stations)
-      if (b.conf * weight >= THINK.hazard) bad.add(b.st + ':' + b.lane)
+      if (b.conf * weight >= THINK.hazard) {
+        bad.add(b.st + ':' + b.lane)
+        // A single, deterministic witness on the actual line, even when
+        // several cells threaten the plan and COLLECT order changes.
+        if (evidence && b.lane === lane) {
+          const prior = evidence.belief
+          if (!prior || b.st < prior.st || (b.st === prior.st && b.kind < prior.kind)) evidence.belief = b
+        }
+      }
   if (!bad.size) return null
   const ahead = Array.from({ length: THINK.stations }, (_, k) => station + k)
   const free = (l) => ahead.every((st) => !bad.has(st + ':' + l))
@@ -202,7 +212,15 @@ function experience(decision, at, trees) {
 // { clock, station, lane, lateral, down, fallenFor, balance, held } where lane is the lattice lane the rider rides and
 // held the lattice lane of the hazard intent it holds, or null. trees:
 // treeCells() of the course, which a hazard lane avoids.
-export function intentFrom(decision, persona, at, trees = new Set()) {
+export function intentFrom(decision, persona, at, trees = new Set(), mind) {
+  const evidence = mind ? {} : null
+  const it = choose(decision, persona, at, trees, evidence)
+  if (!it || !evidence) return it
+  const because = decisionPath(it, decision, evidence.belief)
+  return because ? intent({ ...it, because }) : it
+}
+
+function choose(decision, persona, at, trees, evidence) {
   if (!decision) return null
   const expiry = at.clock + HOLD
   // The rule already recovers an unsteady rider. Intervene between its decisions
@@ -226,7 +244,7 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
     if (learned) return learned
   }
   if (felt) return intent({ tactic: felt.tactic, target: felt.target, expiry, reason: felt.reason })
-  const diversion = avoid(decision, persona, at, trees)
+  const diversion = avoid(decision, persona, at, trees, evidence)
   if (!diversion)
     return learnedIntent(decision.learn, persona, at.roll, at.clock) ?? experience(decision, at, trees)
   const { lane, reason } = diversion
@@ -238,4 +256,12 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
   )
   if (blocked(decision, at, lane, urgent)) return null
   return intent({ tactic: 'settle', lane, expiry: at.clock + THINK.hold, reason })
+}
+
+// Only a new, witnessed crash is a surprise. The write precedes this read.
+export async function recordSurprise(engine, mind, heat, rider, hit) {
+  if (!mind || mind.closed || mind.history === false) return null
+  const params = { key: hit.kind + '@' + hit.spot, event: hit.event, t: hit.t, rider: rider.id }
+  const [row] = (await engine.call(mind.handle, surprise, params)) ?? []
+  return recordCrashReason(heat, rider, hit, row)
 }

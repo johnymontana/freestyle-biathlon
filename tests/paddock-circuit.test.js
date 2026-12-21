@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { mindEngine } from '../scripts/relate/minds-runner.mjs'
+import { paddockSession, startGate } from '../src/relate/gossip.js'
+import { createMind, disprove, freeMind, observe } from '../src/relate/mind.js'
+import { ask, claimKey } from '../src/relate/paddock.js'
+import { heard } from '../src/relate/statements/mind.js'
+import { LANES } from '../src/relate/lattice.js'
+
+const engine = await mindEngine()
+const lattice = {
+  meta: { run: 13, stations: 6 },
+  cells: Array.from({ length: 6 }, (_, station) => ({ station, lane: 4, key: 'r13:s' + station + ':l4' })),
+}
+const lines = {
+  run: 13,
+  step: 10,
+  latticeHash: 'test',
+  lines: { fast: { lane: Array(6).fill(4), glade: Array(6).fill(-1), jumps: [] } },
+}
+const ice = (station) => ({
+  kind: 'ice',
+  station,
+  lane: 4,
+  spot: 'r13:s' + station + ':l4',
+  conf: 0.9,
+  t: 0,
+  source: 'saw',
+})
+
+async function round(session, seed, ids, play) {
+  const riders = ids.map((id) => ({
+    id,
+    name: id.toUpperCase(),
+    race: { phase: 'count' },
+    persona: {
+      id,
+      name: id.toUpperCase(),
+      crew: 'red',
+      risk: 0.5,
+      skill: 0.5,
+      flair: 0.5,
+      accuracy: 0.5,
+      aggression: id === 'd' ? 0.9 : 0.5,
+    },
+  }))
+  const heat = { seed, riders, clock: 0, events: [] }
+  const minds = []
+  let gate
+  try {
+    for (const r of riders) {
+      const rivals = riders
+        .filter((s) => s !== r)
+        .map(({ id, name }) => ({
+          id,
+          name,
+          respect: 0.8,
+          grudge: r.id === 'd' && id === 'b' ? 0.95 : id === ids.at(-1) ? 0 : 0.7,
+        }))
+      const mind = await createMind(engine, r.persona, { seed, lattice, lines, rivals, scouting: 0 })
+      minds.push(mind)
+      if (r.id === 'a' || r.id === 'd') await observe(engine, mind, ice(r.id === 'a' ? 2 : 3))
+    }
+    gate = startGate(engine, minds, heat, session)
+    for (let i = 0; !gate.done; i++) {
+      assert.ok(i < 30)
+      await gate.frame()
+    }
+    assert.ok(gate.paddock)
+    const listener = minds.at(-1)
+    const tips = await engine.call(listener.handle, heard)
+    const result = await play({ gate, heat, listener, tips })
+    await gate.finish()
+    return result
+  } finally {
+    await gate?.close()
+    await Promise.all(minds.map((m) => freeMind(engine, m)))
+  }
+}
+
+async function miss({ gate, listener, heat }, tip) {
+  assert.ok(await disprove(engine, listener, { ...tip, t: 8 }))
+  gate.disproved(listener.id, tip.kind, tip.spot)
+  heat.clock = 9
+  const fall = {
+    kind: 'fall',
+    rider: listener.id,
+    seq: 3,
+    line: -1,
+    t: 8.8,
+    d: tip.station * 10,
+    ax: LANES[tip.lane],
+  }
+  heat.events.push(fall, { ...fall, seq: 4, d: fall.d + 10 })
+  assert.deepEqual(await gate.stories(7, 2), [])
+  const stories = await gate.stories(7, 0)
+  assert.equal(stories.length, 1)
+  assert.equal(stories[0].seq, 3)
+  assert.deepEqual(await gate.stories(7, 0), [])
+  return stories[0]
+}
+
+test('one event preserves provenance through a new field, penalises wrong tips and frees its graph', async () => {
+  const run = async () => {
+    const session = paddockSession()
+    try {
+      const first = await round(session, 31, ['a', 'd', 'b'], async (state) => {
+        const lie = state.tips.find((t) => t.teller === 'd')
+        assert.equal(Math.abs(lie.lane - 4), 2)
+        return miss(state, lie)
+      })
+      assert.deepEqual(first.chain, ['b', 'd'])
+      const graph = session.paddock
+      assert.equal(graph.closed, false)
+      const second = await round(session, 32, ['b', 'c'], async (state) => {
+        assert.equal(state.gate.paddock, graph)
+        assert.equal(state.tips.length, 1)
+        const [tip] = state.tips
+        assert.equal(tip.teller, 'b')
+        assert.equal(tip.conf, 0.9 * 0.6 * 0.6)
+        const key = claimKey('c', tip.kind, tip.spot)
+        const [chain] = await ask(engine, graph, 'tipChain', { key })
+        assert.equal(chain.origin, 'a')
+        assert.deepEqual(chain.chain, ['c', 'b', 'a'])
+        const [trade] = await ask(engine, graph, 'tradedTip', { id: 'c' })
+        assert.deepEqual(await ask(engine, graph, 'tipChain', { key: trade.key }), [chain])
+        const [web] = await ask(engine, graph, 'web')
+        assert.deepEqual(
+          web.riders.map((r) => r.id),
+          ['b', 'c'],
+        )
+        assert.deepEqual(web.tips, [{ from: 'b', to: 'c', n: 1 }])
+        assert.deepEqual(
+          web.shows.map((s) => [s.from, s.to]),
+          [['b', 'c']],
+        )
+        return miss(state, tip)
+      })
+      assert.deepEqual(second.chain, ['c', 'b', 'a'])
+      const ranking = await ask(engine, graph, 'unreliable')
+      assert.deepEqual(
+        ranking.map(({ id, share }) => [id, share]),
+        [
+          ['a', 1],
+          ['b', 1],
+          ['d', 1],
+        ],
+      )
+      const third = await round(session, 33, ['d', 'c'], ({ tips }) => {
+        assert.equal(tips.length, 1)
+        assert.ok(tips[0].conf < 0.9 * 0.6)
+        return tips
+      })
+      await session.close()
+      assert.ok(graph.closed)
+      assert.equal(await ask(engine, graph, 'web'), null)
+      return { first, second, ranking, third }
+    } finally {
+      await session.close()
+    }
+  }
+  assert.deepEqual(await run(), await run())
+})
+
+test('turning off retelling leaves the next listener with no second-hand tip', async () => {
+  const session = paddockSession({ retelling: false })
+  try {
+    await round(session, 31, ['a', 'b'], ({ tips }) => assert.equal(tips.length, 1))
+    await round(session, 32, ['b', 'c'], ({ tips }) => assert.deepEqual(tips, []))
+  } finally {
+    await session.close()
+  }
+})

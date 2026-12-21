@@ -16,6 +16,8 @@ import {
 } from './replay/rivals.js'
 import { heatMoments, FALL_LEAD, FALL_TAIL } from './replay/heat-moments.js'
 
+const withMinds = !import.meta.env?.PROD || __RELATE__
+
 // Record the presentation state at physics ticks, independent of display FPS.
 // The terrain, rigs and course objects stay in the world. No video buffers,
 // key re-simulation, scoring callbacks or writes to the live race on playback.
@@ -51,6 +53,7 @@ export class ReplayTape {
     // heat's own list, so intents logged after the tape starts are on it. Playback never reads a
     // mind; src/relate/minds.js tapedMinds re-races a heat from these with Relate absent.
     this.intents = heat ? (heat.intents ??= []) : []
+    if (withMinds) this.reasons = []
     this.names = heat ? heat.riders.map((r) => r.name) : []
     // Recording only, not written to a file: the heat's event log and its clock at the first
     // frame, so the replay camera can cut to riders on heat events (#187).
@@ -146,6 +149,21 @@ export class ReplayTape {
         merge && this.moments.findLast((m) => m.type === 'fall' && !m.rider && Math.abs(m.at - at) < 0.1)
       if (own) Object.assign(own, { type, title, rider })
       else this.moments.push({ type, title, at, start: Math.max(0, at - lead), end: at + tail, rider })
+    }
+    // Thoughts (#85) use tape seconds. Only copy rows through the last recorded frame,
+    // even if the field ran on to settle the results before replay was opened.
+    if (withMinds && this.heatEvents.reasons) {
+      const rows = this.heatEvents.reasons
+      for (let i = this.reasons.length; i < rows.length; i++) {
+        const row = rows[i]
+        if (row.t > offset + this.duration + 1e-8) break
+        const at = this.tapeTime(row.t)
+        this.reasons.push({ ...row, t: at, path: row.path.map((step) => ({ ...step })) })
+        if (row.kind !== 'surprise' && row.kind !== 'block') continue
+        const rider = row.rider
+        const title = (this.names[this.riders.indexOf(rider)] ?? rider) + ' · ' + row.text
+        this.moments.push({ type: 'reason', title, rider, at, start: Math.max(0, at - 1), end: at + 3 })
+      }
     }
   }
   // The tape time of heat time t (#66): the heat clock runs ahead of the tape by the player's

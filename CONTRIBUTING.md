@@ -91,6 +91,8 @@ To isolate the cost of retaining belief changes, repeat the same command with `-
 
 `movesShare` is the fraction of all mind turns that overrode the rule tactic or supplied a different lane to the follower. It counts each intent once. The reason rows count the log, including explicit returns to the rule. Silent turns count only in the denominator. Headless turns are awaited without a time budget, so use the frame test for live late and skipped counts. `pnpm relate:quality -- --policy mind` gives the race-quality bands for a minded field.
 
+In the web build with `?relate=1`, choose **Meet your rivals** on the results panel to see each dossier and the public rivalry web. In replay, use **Thoughts** or press **T** when a tape contains reasons. Select a rider or follow the nearest rival. See [ADR 0060](docs/adr/ADR/0060.md). Use `node scripts/relate/retelling.mjs --seeds 20` to compare tip chains across paired three-heat events.
+
 ### Inspect a race
 
 Run `pnpm dev` and open [Rising Wolf with both debug views](http://localhost:5173/?run=13&rivals=7&relate=1&minds=debug&graphs=debug). The flags work independently in the web build.

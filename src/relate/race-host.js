@@ -12,6 +12,8 @@ import * as saved from './statements/mind-memory.js'
 import * as feelings from './statements/feelings.js'
 import * as history from './statements/history.js'
 import * as senses from './statements/senses.js'
+import * as reasons from './statements/reasons.js'
+import * as dossier from './statements/dossier.js'
 import * as paddock from './statements/paddock.js'
 import { conditions, tryLine } from './statements/shortcut.js'
 
@@ -28,6 +30,8 @@ for (const catalog of [
   feelings,
   history,
   senses,
+  reasons,
+  dossier,
   paddock,
   { conditions, tryLine },
 ]) {

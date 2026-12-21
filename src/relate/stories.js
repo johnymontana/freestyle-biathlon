@@ -18,7 +18,16 @@ export const STORY_READS = Object.freeze(['storyDuel', 'storyComeback', 'storySt
 
 // Order of interest among stories of the same standing. A story about the player outranks any
 // story about other riders.
-const ORDER = ['playerPassed', 'playerPass', 'leadChange', 'duel', 'comeback', 'stompPass', 'rangeSwing']
+const ORDER = [
+  'playerPassed',
+  'playerPass',
+  'leadChange',
+  'falseTip',
+  'duel',
+  'comeback',
+  'stompPass',
+  'rangeSwing',
+]
 
 // The split marks either side of each range, for storyRangeSwing: the last mark a rider passes
 // before stopping there and the first after.
@@ -88,6 +97,8 @@ export function caption(s, heat) {
   const names = new Map(heat.riders.map((r) => [r.id, r.name]))
   const name = (id) => (id === me ? 'You' : (names.get(id) ?? String(id)))
   switch (s.kind) {
+    case 'falseTip':
+      return name(s.rider) + ' fell on a bad tip from ' + name(s.other)
     case 'playerPass':
       return 'Passed ' + name(s.other) + ' · ' + ordinal(position(heat).place)
     case 'playerPassed':
@@ -121,6 +132,8 @@ export const spoken = (s, heat) => s.kind === 'leadChange' || involves(s, heat.p
 // tell now, or null. Clip choice uses `rnd`, seeded from the heat, so a heat makes the same calls.
 export class Storyteller {
   ask = null
+  tips = null
+  checkingTips = false
   pending = []
   seen = new Set()
   duels = new Map()
@@ -165,6 +178,17 @@ export class Storyteller {
       for (const s of found.stories) this.add(s)
     }
     this.next = heat.events.length
+    // A paddock may be available without an active heat graph. A late
+    // answer belongs to this instance even when another heat has started.
+    if (this.tips && !this.checkingTips) {
+      this.checkingTips = true
+      this.tips(since)
+        .then((rows) => {
+          for (const row of rows ?? []) if (row.t > heat.clock - STORY.stale) this.add(row)
+        })
+        .catch(() => {})
+        .finally(() => (this.checkingTips = false))
+    }
     if (!this.ask || this.looking) return
     const params = { since, ranges: this.ranges }
     this.looking = Promise.all(STORY_READS.map((name) => this.ask(name, params)))
