@@ -353,13 +353,16 @@ export const failedTips = statement(
   1,
 )
 
-// The reader can attribute the current tips, including ones already disproved.
-export const heard = /* @__PURE__ */ statement(
-  'mind.heard',
-  `MATCH (b:Belief {source: 'told'})-[:HEARD_FROM]->(r:Rival)
+// The headless comparison reads tip origins here. The live inspector uses
+// its own bounded tips read, including tips already disproved.
+export const heard =
+  !import.meta.env?.PROD &&
+  statement(
+    'mind.heard',
+    `MATCH (b:Belief {source: 'told'})-[:HEARD_FROM]->(r:Rival)
    MATCH (b)-[:ABOUT]->(s:Spot)
    RETURN b.key AS key, b.kind AS kind, b.conf AS conf, s.station AS station, s.lane AS lane,
           s.key AS spot, r.id AS teller ORDER BY key, teller`,
-  'read',
-  2,
-)
+    'read',
+    2,
+  )
