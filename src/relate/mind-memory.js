@@ -113,9 +113,24 @@ function unpack(b) {
   return { ...decay(b), kind, spot, run, station, lane }
 }
 
+// A saved observation replaces the scouting for that key. Other kinds at
+// the same spot share a single node. Keep the first copy of a scouted fact.
+export function seedFacts(scouted, saved) {
+  const facts = new Map()
+  for (const b of scouted) if (!facts.has(b.key)) facts.set(b.key, b)
+  for (const b of saved) facts.set(b.key, { ...b, t: -1 })
+  const spots = new Map()
+  for (const b of facts.values()) {
+    const { spot, run, station, lane } = b
+    if (!spots.has(spot)) spots.set(spot, { spot, run, station, lane, facts: [] })
+    spots.get(spot).facts.push(b)
+  }
+  return batches(catalog.seedBeliefs, 'rows', [...spots.values()], BATCH)
+}
+
 // Prepare bounded writes before dispatching the seed. Attach the revision
 // sequence, episodes and prior record only once the transaction succeeds.
-export function memorySteps(mind, record) {
+export function memorySteps(mind, record, seeding = false) {
   if (!record) return null
   if (!validMind(record, mind.id)) {
     console.warn('Ignoring incompatible rider memory for', mind.id)
@@ -144,7 +159,7 @@ export function memorySteps(mind, record) {
     ...batches(catalog.loadFeelings, 'rows', feelings, BATCH),
     ...batches(catalog.loadPayoffs, 'rows', payoffs, BATCH),
     ...batches(catalog.loadScars, 'rows', scars, BATCH),
-    ...batches(catalog.loadBeliefs, 'rows', beliefs, BATCH),
+    ...(seeding ? [] : batches(catalog.loadBeliefs, 'rows', beliefs, BATCH)),
     ...batches(catalog.loadRevisions, 'rows', revisions, BATCH),
     ...batches(loadEpisodes, 'episodes', episodes, BATCH),
   ]

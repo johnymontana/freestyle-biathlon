@@ -12,7 +12,7 @@ import { TACTIC_NAMES } from '../rivals/intent.js'
 import { mapGrid, mapSteps, reprice, repriceMany } from './map.js'
 import { shortcutSpots } from './shortcut.js'
 import { episodeSteps, initEpisodes } from './episodes.js'
-import { memorySteps } from './mind-memory.js'
+import { memorySteps, seedFacts } from './mind-memory.js'
 import { crewSteps, reactToSeen } from './feelings.js'
 import { revise } from './history.js'
 import { absent } from './statements/history.js'
@@ -127,7 +127,7 @@ export function seedSteps(
     ],
     ...(episodes || memory ? episodeSteps(episodes) : []),
     ...(social ? crewSteps(social) : []),
-    [catalog.loadBeliefs, { beliefs }],
+    ...(memory ? seedFacts(beliefs, memory.beliefs) : [[catalog.loadBeliefs, { beliefs }]]),
     ...(memory?.steps ?? []),
     ...(map ? mapSteps(lattice, persona, beliefs, memory?.beliefs) : []),
     [catalog.loadSteps, { steps }],
@@ -152,7 +152,7 @@ export async function createMind(engine, persona, options) {
     closed: false,
   }
   if (options.episodes || options.memory) initEpisodes(mind, options.episodes)
-  const memory = memorySteps(mind, options.memory)
+  const memory = memorySteps(mind, options.memory, true)
   mind.handle = await openSeeded(engine, seedSteps(persona, options, memory))
   if (!mind.handle) return null
   memory?.attach()
