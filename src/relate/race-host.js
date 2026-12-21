@@ -47,6 +47,7 @@ for (const catalog of [
   episodes,
   shadow,
   saved,
+  // Line-up stances also read the cause behind a grudge.
   feelings,
   // The inspector uses inspect.revisions. Only the command-line sampler
   // needs the standalone chain and threshold-crossing queries.
