@@ -45,7 +45,11 @@ for (const catalog of [
   episodes,
   shadow,
   saved,
-  feelings,
+  // The standalone grudge report is for the tools. The race only needs
+  // to restore causes and react to events during this heat.
+  import.meta.env?.PROD
+    ? [feelings.crews, feelings.react, feelings.defendMate, feelings.cleanPass, feelings.restore]
+    : feelings,
   // The inspector uses inspect.revisions. Only the command-line sampler
   // needs the standalone chain and threshold-crossing queries.
   import.meta.env?.PROD
