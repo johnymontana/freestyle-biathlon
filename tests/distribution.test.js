@@ -53,6 +53,15 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
     .map((f) => relative(join(dir, 'assets'), join(f.parentPath, f.name)).split(sep).join('/'))
   assert.equal(checkDist(dir), files.length)
   const lazy = files.map((name) => 'assets/' + name).filter(lazyAsset)
+  // A race needs the paced decision and reaction writes. Keep standalone
+  // simulations out of both the worker and the page fallback.
+  const scripts = lazy
+    .filter((name) => name.endsWith('.js'))
+    .map((name) => readFileSync(join(dir, name), 'utf8'))
+    .join('\n')
+  assert.match(scripts, /mind\.turn\b/)
+  assert.match(scripts, /mind\.react\b/)
+  assert.doesNotMatch(scripts, /mind\.(decide|intended|observe|resent)\b/)
   // Each pack and the URL module that names it are lazy.
   assert.deepEqual(
     lazy.map((file) => file.replace(/-[\w-]{8}(?=\.\w+$)/, '')).sort(),
