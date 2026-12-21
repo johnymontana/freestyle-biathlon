@@ -13,6 +13,15 @@ for (const catalog of [course, heat, mind, map, learn, senses, { conditions, try
   for (const item of Object.values(catalog).flat()) if (item?.text) statements.set(item.name, item)
 }
 
+function deferred() {
+  let resolve, reject
+  const promise = new Promise((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  return { promise, resolve, reject }
+}
+
 // The transaction callback runs in the page. Keep the gateway's transaction open across
 // its requests, so ordinary reads, another transaction and free() wait on the same lock.
 export function raceHost(engine) {
@@ -27,8 +36,8 @@ export function raceHost(engine) {
     return key
   }
   function begin(db, handle, rollback) {
-    const ready = Promise.withResolvers()
-    const finish = Promise.withResolvers()
+    const ready = deferred()
+    const finish = deferred()
     const entry = { finish, handle }
     entry.done = engine.transaction(
       db,
@@ -44,7 +53,7 @@ export function raceHost(engine) {
     entry.done.then(() => ready.resolve(null), ready.reject)
     return ready.promise
   }
-  return async ({ op, handle, statement, params, tx, rollback, bytes, options }) => {
+  return async ({ op, handle, statement, params, tx, rollback, bytes, options }, samples) => {
     if (op === 'ready') return true
     if (op === 'create') return store(handles, engine.create(options))
     if (op === 'openBundle') return store(handles, engine.openBundle(bytes))
@@ -64,7 +73,7 @@ export function raceHost(engine) {
       if (!query) throw new Error('Unknown race statement')
       const entry = transactions.get(tx)
       if (entry?.handle !== handle) throw new Error('Unknown race transaction')
-      return entry.tx.call(query, params)
+      return entry.tx.call(query, params, samples)
     }
     const db = handles.get(handle)
     if (!db) throw new Error('Unknown race handle')
@@ -75,6 +84,6 @@ export function raceHost(engine) {
     if (op === 'begin') return begin(db, handle, rollback)
     const query = statements.get(statement)
     if (op !== 'call' || !query) throw new Error('Unknown race statement')
-    return engine.call(db, query, params)
+    return engine.call(db, query, params, samples)
   }
 }

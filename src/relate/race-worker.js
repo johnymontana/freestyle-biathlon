@@ -11,11 +11,17 @@ const started = start().then((module) => {
 self.onmessage = async ({ data }) => {
   const { id } = data
   let host
+  const samples = []
   try {
     host = await started
-    const result = await host.dispatch(data)
-    self.postMessage({ id, result, took: host.engine.spent() })
+    const result = await host.dispatch(data, samples)
+    self.postMessage({ id, result, sample: samples[0], took: host.engine.spent() })
   } catch (error) {
-    self.postMessage({ id, error: String(error.message ?? error), took: host?.engine.spent() ?? 0 })
+    self.postMessage({
+      id,
+      sample: samples[0],
+      error: String(error.message ?? error),
+      took: host?.engine.spent() ?? 0,
+    })
   }
 }

@@ -52,9 +52,6 @@ export function createEngine({ RelateDb, isWasmTrap, timeoutMs = raceTimeoutMs }
 
   const rows = (handle, statement, params, samples) =>
     guard(() => execute(handle, statement, params).rows, samples)
-  async function idle(handle) {
-    while (open.has(handle)) await open.get(handle)
-  }
 
   return {
     create: (options) => raced(() => new RelateDb(false, null, options ?? null)),
@@ -63,7 +60,9 @@ export function createEngine({ RelateDb, isWasmTrap, timeoutMs = raceTimeoutMs }
     // Waits for an open transaction on the handle to end, so its write stays outside it.
     // Time this statement inside the guard. A different graph can run while this call awaits idle.
     async call(handle, statement, params, samples) {
-      await idle(handle)
+      // Do not yield between seeing the handle idle and using it. Otherwise a
+      // second queued transaction can start and roll back this outside call.
+      while (open.has(handle)) await open.get(handle)
       return rows(handle, statement, params, samples)
     },
     // Begins, awaits fn(tx), commits and rolls back on failure. A speculative turn (#206)
@@ -100,7 +99,7 @@ export function createEngine({ RelateDb, isWasmTrap, timeoutMs = raceTimeoutMs }
     },
     // Waits for an open transaction on the handle to end before releasing it.
     async free(handle) {
-      await idle(handle)
+      while (open.has(handle)) await open.get(handle)
       return guard(() => handle.free())
     },
     // Runs each [statement, params] pair once on a scratch store so the browser compiles its code paths.

@@ -28,14 +28,14 @@ export async function connectRace(worker) {
   worker.onmessageerror = stop
   worker.onmessage = (event) => {
     const before = performance.now()
-    const { id, result, failed, error, took } = event.data
+    const { id, result, failed, error, sample, took } = event.data
     if (failed) return stop()
     const item = pending.get(id)
     if (!item) return
     clearTimeout(item.timer)
     pending.delete(id)
     total += took
-    item.samples?.push(took)
+    item.samples?.push(sample ?? took)
     if (error != null) item.reject(new Error(error))
     else item.resolve(result)
     page += performance.now() - before

@@ -188,3 +188,41 @@ test('a timed out payoff write is retried once on the next turn', async (t) => {
   assert.equal(reports[0].target, other.id)
   assert.deepEqual(reports[0], reports[1])
 })
+
+test('a paced turn stops on failure or on a worker reply after the last frame', async () => {
+  for (const closing of [true, false]) {
+    const heat = new Heat(course, entries().slice(0, 1), { seed: 4, rules: '2' })
+    heat.riders[0].race.phase = 'ski'
+    let clock = 0,
+      fail
+    const reply = Promise.withResolvers()
+    const calls = []
+    const slow = {
+      ...engine,
+      elapsed: () => clock,
+      onFailure(listener) {
+        fail = listener
+        return () => {}
+      },
+      async call(handle, statement, params) {
+        calls.push(statement.name)
+        const result = await engine.call(handle, statement, params)
+        if (closing) await reply.promise
+        clock += 1.1
+        return result
+      },
+    }
+    const field = await openMinds(slow, heat, { lines, lattice, map: false, callMs: 1 })
+    field.frame()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(field.busy, true)
+    if (closing) {
+      await field.close()
+      reply.resolve()
+    } else fail()
+    await field.settle()
+    assert.equal(field.busy, false)
+    assert.deepEqual(calls, [turn.name])
+    await field.close()
+  }
+})
