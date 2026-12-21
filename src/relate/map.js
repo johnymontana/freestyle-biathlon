@@ -1,7 +1,8 @@
 // A rider's own piste (#50). Only the grid dimensions live here after seeding.
 // Each rider's prices and routes belong to the graph on its mind handle.
 import { STEP } from '../terrain.js'
-import { cellId, LANES, CENTRE_LANE } from './lattice.js'
+import { cellId, LANES, CENTRE_LANE, GLADE_LANES } from './lattice.js'
+import { conditions } from './statements/shortcut.js'
 import { batches } from './execute.js'
 import { isOpen } from './seed.js'
 import * as catalog from './statements/map.js'
@@ -14,7 +15,18 @@ export function mapGrid(lattice, { skill }) {
   }
 }
 
-const nearest = ({ lanes }, lane) =>
+export const shortcutLane = (i) => LANES.length + i * GLADE_LANES.length + GLADE_LANES.indexOf(0)
+
+// The last mapped station before the fork and the first after the merge.
+export function forkSpan(fork, stride) {
+  return {
+    gate: (Math.ceil(fork.enter / STEP / stride) - 1) * stride,
+    end: Math.ceil(fork.exit / STEP / stride) * stride,
+    side: CENTRE_LANE + fork.side * 2,
+  }
+}
+
+export const nearest = ({ lanes }, lane) =>
   lanes.reduce((a, b) => (Math.abs(a - lane) <= Math.abs(b - lane) ? a : b))
 const effect = { ice: 1, well: 2, powder: 0.3, goodLine: -0.3 }
 
@@ -86,6 +98,22 @@ export function mapSteps(lattice, persona, beliefs = []) {
       e[1] -= start
     }
     steps.push([statement, params])
+  }
+  let warmed = false
+  for (const fork of lattice.glades) {
+    if (fork.type !== 'shortcut') continue
+    const { gate, end, side } = forkSpan(fork, stride)
+    const entry = cellId(gate, side)
+    const to = cellId(end, CENTRE_LANE)
+    steps.push([catalog.loadCut, { entry, to }])
+    // Prepare both reads before the race timeout applies. No price is
+    // staged here, so the route read cannot choose a shortcut at load time.
+    if (!warmed) {
+      warmed = true
+      const lane = shortcutLane(fork.i)
+      steps.push([conditions, { run: lattice.meta.run, lane, d: fork.enter, x: LANES[side] }])
+      steps.push([catalog.trialRoute, { from: entry, to }])
+    }
   }
   return steps
 }

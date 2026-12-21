@@ -66,8 +66,8 @@ export async function connectRace(worker) {
     writeSteps: (handle, steps) => ask({ op: 'writeSteps', handle, steps: names(steps) }),
     openBundle: (bytes) => ask({ op: 'openBundle', bytes }),
     call,
-    async transaction(handle, fn) {
-      const tx = await ask({ op: 'begin', handle })
+    async transaction(handle, fn, { rollback = false } = {}) {
+      const tx = await ask({ op: 'begin', handle, rollback })
       if (tx === null) return null
       let result
       try {

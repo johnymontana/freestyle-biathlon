@@ -139,6 +139,7 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
       return null
     return intent({ tactic: 'recover', expiry, reason: 'recover' })
   }
+  if (decision.piste) return intent({ tactic: 'conserve', reason: 'piste', expiry })
   const felt = feel(decision, persona)
   if (felt) return intent({ tactic: felt.tactic, target: felt.target, expiry, reason: felt.reason })
   const diversion = avoid(decision, persona, at, trees)

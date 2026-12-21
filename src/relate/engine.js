@@ -65,26 +65,31 @@ export function createEngine({ RelateDb, isWasmTrap, timeoutMs = raceTimeoutMs }
       while (open.has(handle)) await open.get(handle)
       return rows(handle, statement, params, samples)
     },
-    // Begins, awaits fn(tx), commits; rolls back if fn throws. Only tx.call runs inside it.
-    async transaction(handle, fn) {
+    // Begins, awaits fn(tx), commits and rolls back on failure. A speculative turn (#206)
+    // keeps the race timeout and rolls back even a successful result before returning it.
+    async transaction(handle, fn, { rollback = false } = {}) {
       // No await between the last check and open.set, so concurrent transactions queue.
       while (open.has(handle)) await open.get(handle)
       let end
       open.set(handle, new Promise((resolve) => (end = resolve)))
       try {
         const begun = guard(() => {
-          handle.setStatementTimeout(0)
+          if (!rollback) handle.setStatementTimeout(0)
           handle.begin()
           return true
         })
         if (!begun) return null
+        let result
         try {
-          const result = await fn({ call: async (statement, params) => rows(handle, statement, params) })
-          return guard(() => (handle.commit(), result))
+          result = await fn({
+            call: async (statement, params, samples) => rows(handle, statement, params, samples),
+          })
+          if (!rollback) return guard(() => (handle.commit(), result))
         } catch (error) {
           guard(() => handle.rollback())
           throw error
         }
+        return guard(() => (handle.rollback(), result))
       } finally {
         open.delete(handle)
         end()

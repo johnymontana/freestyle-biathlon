@@ -5,6 +5,7 @@ import { connectRace } from '../src/relate/race-client.js'
 import { ask, closeHeatGraph, flush, openHeatGraph } from '../src/relate/heat-graph.js'
 import { openSeeded, writeSteps } from '../src/relate/seed.js'
 import { raceHost } from '../src/relate/race-host.js'
+import { tryLine } from '../src/relate/statements/shortcut.js'
 import { readMeta } from '../src/relate/statements/career.js'
 import { loadFeatures, nextGate } from '../src/relate/statements/course.js'
 
@@ -187,4 +188,36 @@ test('a worker error releases all pending requests and notifies failure listener
   assert.equal(failures, 1)
   engine.onFailure(count)
   assert.equal(failures, 2)
+})
+
+test('a speculative transaction in the race worker returns its result and rolls back', async () => {
+  const { engine } = await connect()
+  const db = await engine.create()
+  const samples = []
+  const result = await engine.transaction(
+    db,
+    async (tx) => {
+      await tx.call(loadFeatures, load(12))
+      return tx.call(nextGate, { d: 0 }, samples)
+    },
+    { rollback: true },
+  )
+  assert.deepEqual(samples, [0.23])
+  assert.deepEqual(result, [gate(12)])
+  assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [])
+  await engine.free(db)
+})
+
+test('only a rolling-back worker transaction can stage a shortcut price', async () => {
+  const { engine } = await connect()
+  const db = await engine.create()
+  const params = { trial: { cost: 3 } }
+  const unknown = /Unknown race statement/
+  await assert.rejects(engine.call(db, tryLine, params), unknown)
+  await assert.rejects(engine.seed([[tryLine, params]]), unknown)
+  await assert.rejects(engine.writeSteps(db, [[tryLine, params]]), unknown)
+  const trial = (tx) => tx.call(tryLine, params)
+  await assert.rejects(engine.transaction(db, trial), unknown)
+  assert.deepEqual(await engine.transaction(db, trial, { rollback: true }), [])
+  await engine.free(db)
 })

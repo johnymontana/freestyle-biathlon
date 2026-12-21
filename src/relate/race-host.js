@@ -7,15 +7,16 @@ import * as mind from './statements/mind.js'
 import * as map from './statements/map.js'
 import * as learn from './statements/learn.js'
 import * as senses from './statements/senses.js'
+import { conditions, tryLine } from './statements/shortcut.js'
 
 const statements = new Map()
-for (const catalog of [course, heat, mind, map, learn, senses]) {
+for (const catalog of [course, heat, mind, map, learn, senses, { conditions, tryLine }]) {
   for (const item of Object.values(catalog).flat()) if (item?.text) statements.set(item.name, item)
 }
 
-function lookup(name) {
+function lookup(name, rollback = false) {
   const query = statements.get(name)
-  if (!query) throw new Error('Unknown race statement')
+  if (!query || (query === tryLine && !rollback)) throw new Error('Unknown race statement')
   return query
 }
 
@@ -41,21 +42,25 @@ export function raceHost(engine) {
     table.set(key, value)
     return key
   }
-  function begin(db, handle) {
+  function begin(db, handle, rollback) {
     const ready = deferred()
     const finish = deferred()
-    const entry = { finish, handle }
-    entry.done = engine.transaction(db, async (tx) => {
-      entry.tx = tx
-      ready.resolve(store(transactions, entry))
-      if (!(await finish.promise)) throw abort
-      return true
-    })
+    const entry = { finish, handle, rollback }
+    entry.done = engine.transaction(
+      db,
+      async (tx) => {
+        entry.tx = tx
+        ready.resolve(store(transactions, entry))
+        if (!(await finish.promise)) throw abort
+        return true
+      },
+      { rollback },
+    )
     // begin may fail before the callback is entered.
     entry.done.then(() => ready.resolve(null), ready.reject)
     return ready.promise
   }
-  return async ({ op, handle, statement, params, tx, bytes, options, steps }, samples) => {
+  return async ({ op, handle, statement, params, tx, rollback, bytes, options, steps }, samples) => {
     if (op === 'ready') return true
     if (op === 'seed') {
       const entries = steps.map(([name, params]) => [lookup(name), params])
@@ -77,7 +82,7 @@ export function raceHost(engine) {
     if (op === 'call' && tx) {
       const entry = transactions.get(tx)
       if (entry?.handle !== handle) throw new Error('Unknown race transaction')
-      return entry.tx.call(lookup(statement), params, samples)
+      return entry.tx.call(lookup(statement, entry.rollback), params, samples)
     }
     const db = handles.get(handle)
     if (!db) throw new Error('Unknown race handle')
@@ -89,7 +94,7 @@ export function raceHost(engine) {
       handles.delete(handle)
       return engine.free(db)
     }
-    if (op === 'begin') return begin(db, handle)
+    if (op === 'begin') return begin(db, handle, rollback)
     if (op !== 'call') throw new Error('Unknown race operation')
     return engine.call(db, lookup(statement), params, samples)
   }

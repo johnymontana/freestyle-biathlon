@@ -16,9 +16,10 @@ import { laneAt, sense } from './senses.js'
 import { intentFrom, treeCells } from './think.js'
 import { randomFrom } from '../botany.js'
 import { replan } from './map.js'
+import { approach, shortcuts, whatIf } from './shortcut.js'
 import { learn, rank } from './learn.js'
 import { contest, record } from '../rivals/learn.js'
-import { scheduler } from './scheduler.js'
+import { FRAME_BUDGET_MS, scheduler } from './scheduler.js'
 import { execute, laneOf, live } from '../rivals/intent.js'
 import { perceive as perceiveRace } from '../rivals/perceive.js'
 
@@ -42,6 +43,11 @@ function mindSeed(seed, id) {
   return h >>> 1
 }
 
+// The rider can cross the entrance during the 12-tick decision lag or while
+// holding a veto. Check the approach again on both live and recorded inputs.
+const onApproach = (fork, race) =>
+  fork?.type === 'shortcut' && !race.line && fork.enter > race.d && fork.enter - race.d <= 48
+
 // What applies intents to riders by tick, live or replayed, logging each to `log`.
 function holders(log, states) {
   const held = new Map()
@@ -62,6 +68,8 @@ function holders(log, states) {
     inputs(rider, view, h, choice = rider.tactic) {
       const it = held.get(rider.id)
       if (!live(it, h.clock)) return null
+      if (it.reason === 'piste' && !onApproach(rider.race.course.glades[rider.race.next], rider.race))
+        return null
       if (it.reason === 'payoff' && it.tactic === 'settle' && choice !== 'shove') return null
       const inputs = execute(it, view, h)
       if (inputs && states && it.reason === 'payoff') states.get(rider.id).trial.applied = true
@@ -155,6 +163,7 @@ export async function openMinds(
     throw error
   }
   const trees = treeCells(lattice)
+  const forks = heat.ruleset.branches && map ? shortcuts(lattice) : null
   const cells = new Map(lattice.cells.filter((c) => c.line === -1).map((c) => [c.station + ':' + c.lane, c]))
   const states = riders.map((rider, i) => ({
     rider,
@@ -223,6 +232,32 @@ export async function openMinds(
         return engine.call(handle, statement, params, (stats.calls[statement.name] ??= []))
       },
     },
+    // Keep the speculative writes inside their transaction, even if the
+    // calls span several frames. Closing wakes a waiter to roll back.
+    transaction: {
+      value: async (handle, fn, options) => {
+        if (closed || failed) return null
+        if (pacing && engine.elapsed() - callMark >= (budgetMs ?? FRAME_BUDGET_MS)) return null
+        const wait = pace()
+        if (wait) await wait
+        if (closed || failed) return null
+        return engine.transaction(
+          handle,
+          (tx) =>
+            fn({
+              async call(statement, params) {
+                if (closed || failed) return null
+                const wait = pace()
+                if (wait) await wait
+                return closed || failed
+                  ? null
+                  : tx.call(statement, params, (stats.calls[statement.name] ??= []))
+              },
+            }),
+          options,
+        )
+      },
+    },
   })
 
   // A decision can be due before the paced writes finish. Keep the snapshot, its intent
@@ -252,6 +287,7 @@ export async function openMinds(
     }
     const snap = { d: race.d, lateral: race.lateral, line: race.line }
     const persona = rider.persona
+    const fork = forks?.get(race.next)
     // Last turn's sightings are now in the graph. This turn sees current traffic and reads
     // the private map before any writes. Its own observations inform the next turn.
     const decision = await readTurn(paced, mind, at.station, seen.near)
@@ -259,6 +295,9 @@ export async function openMinds(
     // As with snow, a route or ranking prepared on the last turn can only
     // apply if it still describes the current piste or contest.
     if (!snap.line) decision.route = state.route
+    // Veto an unsafe fork just during the follower's approach. Leave
+    // a favourable comparison (and a skipped one) to the v2 draw.
+    decision.piste = fork && state.avoid === fork.i && onApproach(fork, snap)
     if (opportunity && priorRank?.target === opportunity.target && priorRank.context === opportunity.context)
       decision.learn = priorRank
     const it = intentFrom(decision, persona, at, trees)
@@ -280,6 +319,12 @@ export async function openMinds(
     }
     if (outcome && (await learn(paced, mind, outcome))) state.reports.shift()
     state.rank = opportunity ? await rank(paced, mind, opportunity) : null
+    const attempt = fork && approach(fork, state, snap, at, seen.near)
+    if (attempt) {
+      state.checked = fork.i
+      const result = await whatIf(paced, mind, attempt, persona.risk)
+      if (result && !result.take) state.avoid = fork.i
+    }
     // INTENDS is rewritten only when the intent changes, not each time its expiry moves on.
     const sig = it && [it.tactic, it.target, it.lane, it.reason].join('|')
     if (it && sig !== state.intended) {

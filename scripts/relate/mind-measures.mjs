@@ -43,6 +43,7 @@ export function watchMoves(brains) {
       // Attribute only moves the executor made. A masked route or a learned
       // tactic that agrees with the rule belongs in the reason counts alone.
       mapLaneChanges: [...lanes].filter((entry) => entry.reason === 'map').length,
+      pisteTacticChanges: [...tactics].filter((entry) => entry.reason === 'piste').length,
       payoffTacticChanges: [...tactics].filter((entry) => entry.reason === 'payoff').length,
       moves: new Set([...tactics, ...lanes]).size,
     }
@@ -72,6 +73,7 @@ export function moveSummary(heats) {
     'laneChanges',
     'mapLaneChanges',
     'payoffTacticChanges',
+    'pisteTacticChanges',
     'moves',
     'late',
     'skipped',
