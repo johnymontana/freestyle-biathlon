@@ -12,6 +12,8 @@ export function circuitFeelings(event) {
   const heat = (prior?.heat ?? 0) + 1
   // A rider may go out and come back. Age absent riders' memories too.
   const past = new Map()
+  const forgotten = new Set()
+  let cleared = false
   for (const [id, causes] of prior?.past ?? [])
     past.set(
       id,
@@ -51,10 +53,24 @@ export function circuitFeelings(event) {
       })
       return { crew, heat, team, rivals, causes, fresh: event ? [] : null }
     },
+    // Forget both the committed heat and the copy held by a pending one.
+    // The running riders keep their decisions until the next start.
+    forget(id) {
+      if (id === null) {
+        cleared = true
+        past.clear()
+        events.delete(event)
+      } else {
+        forgotten.add(id)
+        past.delete(id)
+        events.get(event)?.past.delete(id)
+      }
+    },
     // Called only on settlement. Quitting and replay never commit.
     finish(minds) {
-      if (!event) return
-      for (const { id, social } of minds) past.set(id, [...social.causes, ...social.fresh])
+      if (!event || cleared) return
+      for (const { id, social } of minds)
+        if (!forgotten.has(id)) past.set(id, [...social.causes, ...social.fresh])
       events.set(event, { heat, past })
     },
   }
