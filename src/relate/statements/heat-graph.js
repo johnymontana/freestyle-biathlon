@@ -57,7 +57,19 @@ export const insertEvent = statement(
   1.5,
 )
 
-// An overtake's passed rider, after insertEvent.
+// After the first event the chain has a tail. A single expansion replaces the
+// optional match and list allocation on every subsequent event.
+export const appendEvent = statement(
+  'heatGraph.appendEvent',
+  `MATCH (r:Rider {id: $rider})-[l:LAST]->(p:Event)
+   CREATE (p)-[:NEXT]->(e:Event {seq: $seq, t: $t, d: $d, x: $x, kind: $kind, msg: $msg, score: $score})-[:BY]->(r),
+          (r)-[:LAST]->(e)
+   DELETE l`,
+  'write',
+  1.5,
+)
+
+// An overtake's passed rider, after inserting the event.
 export const linkPassed = statement(
   'heatGraph.linkPassed',
   'MATCH (e:Event {seq: $seq}), (b:Rider {id: $passed}) CREATE (e)-[:PASSED]->(b)',

@@ -31,7 +31,11 @@ export async function sense(engine, world, race, persona) {
     hi: Math.min(LANES.length - 1, lane + width),
     lanes: LANES.length,
   }
-  const rows = await engine.call(world.handle, inView, params)
+  const rows = world.hazards
+    ? world.hazards
+        .filter((c) => c.st >= from && c.st < params.to && c.lane >= params.lo && c.lane <= params.hi)
+        .slice(0, 2)
+    : await engine.call(world.handle, inView, params)
   return (rows ?? []).map((c) => {
     const kind = c.ice > 0.3 && c.ice >= c.well ? 'ice' : 'well'
     return {

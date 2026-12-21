@@ -73,6 +73,8 @@ The ratio depends on the processor, so the baseline's CPU figures come from the 
 
 ### Rider minds
 
+A turn reads the current traffic against the private graph, then records what the rider saw for the next turn. See [ADR 0053](docs/adr/ADR/0053.md). The twelve-tick deadline covers the decision. Pacing also covers the writes.
+
 After `pnpm build`, run `pnpm test:browser` with Playwright’s Chromium, WebKit and Firefox installed. It runs `pnpm test:career` against the Vite dev server first, then `pnpm test:frames` against the build. CI runs the first in the `career` job and the second in `browser`. The frame test races a `?relate=1&rivals=7&run=13&perf=1` Quick Run in headless Chromium on software WebGL, with the page thread slowed 4× through the DevTools protocol, for 60 s of race time. It reads the Relate time of every frame from `window.glacierRelate` and fails if the median reaches 4 ms or the 95th percentile 8 ms. Set `THROTTLE=1` or `THROTTLE=6` for the other slowdowns. It takes several minutes and needs a browser, so `pnpm test` does not run it.
 
 `node scripts/relate/compare.mjs` races the same eight riders from the cast on policy v2 and with minds, over the same seeds on Logan Pass, Rising Wolf and Lake McDonald, and prints the measures of #63 side by side. Start with `--seeds 10`. The default is 100 seeds across up to 12 workers, with progress on stderr. Use `--workers 1` to check the same tables in sequence or `--senses off` to race minds that see no snow.

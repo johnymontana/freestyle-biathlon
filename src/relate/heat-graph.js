@@ -20,7 +20,9 @@ export async function openHeatGraph(engine, heat) {
     ...Object.values(catalog.reads).map((statement) => [statement, warmParams]),
   ])
   // events and splits count what has been written.
-  return handle && { engine, handle, heat, events: 0, splits: 0, busy: false, closed: false }
+  return (
+    handle && { engine, handle, heat, tails: new Set(), events: 0, splits: 0, busy: false, closed: false }
+  )
 }
 
 const eventParams = ({ seq, t, d, x, kind, msg, score, rider }) => ({ seq, t, d, x, kind, msg, score, rider })
@@ -43,7 +45,9 @@ export async function flush(graph, spentMs = 0) {
     const written = await engine.transaction(handle, async (tx) => {
       // Events keep the heat's seq, so a late flush stays in order.
       for (const event of events) {
-        if ((await tx.call(catalog.insertEvent, eventParams(event))) === null) return null
+        const insert = graph.tails.has(event.rider) ? catalog.appendEvent : catalog.insertEvent
+        if ((await tx.call(insert, eventParams(event))) === null) return null
+        graph.tails.add(event.rider)
         if (event.passed == null) continue
         if ((await tx.call(catalog.linkPassed, { seq: event.seq, passed: event.passed })) === null)
           return null

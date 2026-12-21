@@ -112,6 +112,7 @@ export function seedSteps(persona, { lattice, lines, rivals = [], scouting = sco
     [catalog.loadBeliefs, { beliefs: scoutBeliefs(lattice, steps, { persona, scouting, seed }) }],
     [catalog.loadSteps, { steps }],
     [catalog.linkSteps, { n: steps.length }],
+    [catalog.turn, { s: 0, run: lattice.meta.run, near: [] }],
     [catalog.decide, { s: 0, run: lattice.meta.run, near: [] }],
   ]
 }
@@ -161,6 +162,23 @@ export async function decide(engine, mind, { station, run, near = [] }) {
     feelings: row.feelings.toSorted(byKey('id')),
     near: row.near.toSorted(byKey('id')),
     situation: row.situation,
+  }
+}
+
+// Join the four visible riders to this mind's feelings before recording the snapshot.
+export async function readTurn(engine, mind, station, near) {
+  if (!isOpen(mind)) return null
+  const rows = await engine.call(mind.handle, catalog.turn, {
+    s: station,
+    run: mind.run,
+    near: near.map((n) => n.id),
+  })
+  if (!rows?.length) return null
+  const { beliefs, steps, feelings } = rows[0]
+  return {
+    beliefs,
+    steps,
+    near: near.map((n) => ({ ...n, ...feelings.find((f) => f.id === n.id) })).sort(byKey('id')),
   }
 }
 

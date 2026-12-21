@@ -426,6 +426,15 @@ test('budgets: insert 1.5 ms, liveGaps 2 ms, every other read 1 ms', async (t) =
     `insertEvent ${insert.toFixed(3)} ms; ${heat.events.length} events, ${overtakes(heat).length} overtakes`,
   )
   let k = 0
+  const append = assertBudget(
+    'appendEvent',
+    () => {
+      const e = heat.events[seq % heat.events.length]
+      run(graph.handle, catalog.appendEvent, { ...e, seq: seq, rider: riders[seq++ % 8], passed: undefined })
+    },
+    catalog.appendEvent.budgetMs,
+  )
+  t.diagnostic(`appendEvent ${append.toFixed(3)} ms`)
   const passed = assertBudget(
     'linkPassed',
     () => run(graph.handle, catalog.linkPassed, { seq: k++ % 50, passed: riders[k % 8] }),

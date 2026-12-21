@@ -232,3 +232,21 @@ export const resent = statement(
   'write',
   0.5,
 )
+
+// The decision projection needed during a race. Positions come from this frame's snapshot,
+// so read FEELS just once and leave the NEAR write out of the decision's critical path.
+export const turn = statement(
+  'mind.turn',
+  `MATCH (me:Self)
+   RETURN
+     COLLECT { MATCH (s:Spot)<-[:ABOUT]-(b:Belief)
+               WHERE s.station >= $s AND s.station < $s + 4 AND s.run = $run
+                 AND b.kind IN ['ice','well']
+               RETURN {st: s.station, lane: s.lane, kind: b.kind, conf: b.conf} } AS beliefs,
+     COLLECT { MATCH (a:Step {station: $s})-[:THEN*0..3]->(n:Step)
+               RETURN {st: n.station, lane: n.lane} } AS steps,
+     COLLECT { MATCH (me)-[f:FEELS]->(r:Rival) WHERE r.id IN $near
+               RETURN {id: r.id, grudge: f.grudge, respect: f.respect} } AS feelings`,
+  'read',
+  1,
+)

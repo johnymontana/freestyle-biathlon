@@ -2,6 +2,7 @@
 // the course graph built in the page when the pack is missing or stale.
 import { courseLattice, latticeHash } from './lattice.js'
 import { courseGraphSteps } from './course-graph.js'
+import { snow } from './statements/senses.js'
 import * as catalog from './statements/course.js'
 
 // Each pack is its own lazy URL; Node has no import.meta.glob, so there it finds none.
@@ -98,5 +99,12 @@ export async function openWorld(engine, course, found = files) {
   let handle = bytes && (await openPack(engine, bytes, lattice, hash))
   const source = handle ? 'pack' : 'built'
   handle ??= await buildGraph(engine, lattice, hash)
-  return handle && { handle, source, ms: performance.now() - start, free: () => engine.free(handle) }
+  if (!handle) return null
+  try {
+    const hazards = await engine.transaction(handle, (tx) => tx.call(snow))
+    return { handle, source, hazards, ms: performance.now() - start, free: () => engine.free(handle) }
+  } catch (error) {
+    await engine.free(handle)
+    throw error
+  }
 }

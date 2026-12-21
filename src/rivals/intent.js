@@ -56,7 +56,7 @@ const feasible = {
   settle: () => true,
   send: () => true,
   conserve: () => true,
-  recover: () => true,
+  recover: (v) => v.down || (v.balance ?? 0) < TACTICS.recover,
   undercut: (v) => v.inside !== 0,
   draft: (v) => !!v.ahead && !v.ahead.down && v.ahead.gap < slipstream.far + slipstream.fade,
   slingshot: (v) =>
