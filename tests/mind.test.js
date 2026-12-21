@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { assertBudget, isWasmTrap, loadEngine, measure, rows, run } from '../scripts/relate/engine.mjs'
 import { makeCourse } from '../src/geo.js'
-import { CENTRE_LANE, courseLattice, PISTE } from '../src/relate/lattice.js'
+import { CENTRE_LANE, courseLattice, GLADE_LANES, LANES, PISTE } from '../src/relate/lattice.js'
+import { branch } from '../src/speed.js'
 import * as catalog from '../src/relate/statements/mind.js'
 import { lineSteps } from '../src/relate/lines.js'
 import { TrappingDb, count, read } from './count.js'
@@ -81,7 +82,25 @@ test('a seeded mind for Rising Wolf has the expected node counts by label and on
   const steps = seedSteps(p, options(p))
   const { beliefs } = paramsOf(steps, catalog.loadBeliefs)
   const mind = await createMind(engine, p, options(p))
-  assert.deepEqual(mind, { handle: mind.handle, id: 'r0', run: 13, line: 'fast', closed: false })
+  const shortcutSpots = lattice.cells
+    .filter(
+      (c) =>
+        c.line >= 0 &&
+        lattice.glades[c.line].type === 'shortcut' &&
+        Math.abs(GLADE_LANES[(c.lane - LANES.length) % GLADE_LANES.length]) <= branch.shortcut.narrow,
+    )
+    .map((c) => c.key)
+  assert.ok(shortcutSpots.length)
+  assert.deepEqual(mind, {
+    handle: mind.handle,
+    id: 'r0',
+    run: 13,
+    course: 'rising-wolf',
+    stations: lattice.meta.stations,
+    shortcutSpots,
+    line: 'fast',
+    closed: false,
+  })
   assert.deepEqual(labels(mind.handle), {
     Self: 1,
     Rival: 7,
