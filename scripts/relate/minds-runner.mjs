@@ -44,6 +44,7 @@ export async function runMindHeat(
     format = 'race',
     engine,
     world = null,
+    event,
     lines,
     lattice = courseLattice(course),
     rate = 5,
@@ -61,6 +62,7 @@ export async function runMindHeat(
   const field = await openMinds(engine, heat, {
     lines,
     lattice,
+    event,
     map,
     history,
     rate,
