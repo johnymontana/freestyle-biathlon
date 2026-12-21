@@ -42,5 +42,5 @@ const table = [
   '',
 ]
 console.log(table.join('\n'))
-if (process.env.GITHUB_STEP_SUMMARY)
+if (process.env.GITHUB_STEP_SUMMARY && !process.env.COVERAGE_SHARD)
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### Test coverage (report only)\n\n' + table.join('\n'))
