@@ -62,6 +62,30 @@ test('a missing paddock leaves a rider report available without any public links
   assert.equal(report.web, undefined)
 })
 
+test('independent reports start together and keep the field order after a late reply', async () => {
+  const first = Promise.withResolvers()
+  const reads = []
+  const engine = {
+    transaction(handle) {
+      reads.push(handle)
+      const rows = [{ hazards: handle, skill: 0.7 }]
+      return handle === 1 ? first.promise : rows
+    },
+  }
+  const field = {
+    minds: () => [
+      { id: 'a', mind: { handle: 1 } },
+      { id: 'b', mind: { handle: 2 } },
+    ],
+  }
+  const pending = readRivals(engine, field, { riders: [] })
+  assert.deepEqual(reads, [1, 2])
+  first.resolve([{ hazards: 1, skill: 0.5 }])
+  const { cards } = await pending
+  assert.deepEqual([...cards.keys()], ['a', 'b'])
+  assert.equal(cards.get('b')[0].row, 2)
+})
+
 test('the false-tip caption keeps the origin, reports once and shares the story polling interval', async () => {
   const player = { id: 'player', name: 'You', race: { elapsed: 0 } }
   const heat = {

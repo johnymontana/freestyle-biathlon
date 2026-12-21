@@ -86,11 +86,16 @@ export async function readRivals(engine, field, heat) {
   const paddock = field.paddock
   const cards = new Map()
   const names = new Map(heat.riders.map((r) => [r.id, r.name]))
-  const [web] = (await ask(engine, paddock, 'web')) ?? []
-  for (const { id, mind } of field.minds()) {
-    if (mind.closed) break
-    const lines = await readDossier(engine, mind, paddock)
-    if (lines?.length) cards.set(id, lines)
+  // Each rider has a separate handle. Queue the snapshots in one pass
+  // and keep the field order even if the worker replies out of order.
+  const riders = field.minds().filter(({ mind }) => !mind.closed)
+  const [graph, ...reports] = await Promise.all([
+    ask(engine, paddock, 'web'),
+    ...riders.map(({ mind }) => readDossier(engine, mind, paddock)),
+  ])
+  const web = graph?.[0]
+  for (const [i, lines] of reports.entries()) {
+    if (lines?.length) cards.set(riders[i].id, lines)
   }
   return cards.size ? { cards, names, web } : null
 }

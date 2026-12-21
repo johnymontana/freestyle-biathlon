@@ -163,6 +163,39 @@ test('one event preserves provenance through a new field, penalises wrong tips a
   assert.deepEqual(await run(), await run())
 })
 
+test('the worker receives both finish reads before the first reply, after disproofs commit', async () => {
+  const written = Promise.withResolvers()
+  const ranking = Promise.withResolvers()
+  const reads = []
+  const remote = {
+    seed: async () => 1,
+    free: async () => {},
+    transaction: async (_, fn) => fn({ call: () => written.promise }),
+    call(_, { name }) {
+      reads.push(name)
+      return name === 'paddock.unreliable' ? ranking.promise : [{ chain: ['b', 'a'] }]
+    },
+  }
+  const session = paddockSession()
+  try {
+    const graph = await session.begin(remote, [])
+    const finished = session.settle(remote, graph, ['a|ice@spot'])
+    assert.deepEqual(reads, [])
+    written.resolve([])
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(reads, ['paddock.unreliable', 'paddock.relay'])
+    assert.deepEqual(session.tips, [])
+    ranking.resolve([{ id: 'a', share: 0.5 }])
+    await finished
+    assert.equal(session.trust.get('a'), 0.5)
+    assert.deepEqual(session.tips, [{ chain: ['b', 'a'] }])
+  } finally {
+    written.resolve([])
+    ranking.resolve([])
+    await session.close()
+  }
+})
+
 test('turning off retelling leaves the next listener with no second-hand tip', async () => {
   const session = paddockSession({ retelling: false })
   try {
