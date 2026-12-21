@@ -9,7 +9,7 @@ import { circuitFeelings, reactToSeen } from '../src/relate/feelings.js'
 import { beliefHistory } from '../src/relate/history.js'
 import { learn, rank } from '../src/relate/learn.js'
 import { createMind, freeMind, observe, profileOf, readTurn } from '../src/relate/mind.js'
-import { saveMind, restoreMind } from '../src/relate/mind-memory.js'
+import { saveMind, restoreMind, seedFacts } from '../src/relate/mind-memory.js'
 import { MIND_BYTES, MIND_VERSION, validMind } from '../src/relate/mind-record.js'
 import { episodeSchema, loadEpisodes } from '../src/relate/statements/episodes.js'
 import { revisions as inspectRevisions } from '../src/relate/statements/inspect.js'
@@ -338,7 +338,7 @@ test('single revisions and payoffs retain absent targets and relink returning ri
 
 const factor = Number(process.env.RELATE_BUDGET_FACTOR ?? 6)
 
-test('all five load statements accept 500 rows in one call within budget', async (t) => {
+test('seed and standalone load statements accept 500 rows in one call within budget', async (t) => {
   const rivals = many(500, (i) => ({ id: i ? 'r' + i : 'player', name: 'Rival' }))
   const mind = await fresh(rivals)
   t.after(() => freeMind(engine, mind))
@@ -361,7 +361,29 @@ test('all five load statements accept 500 rows in one call within budget', async
     [memory.loadBeliefs, memory.beliefs, many(500, belief)],
     [memory.loadRevisions, memory.revisions, many(500, revision)],
   ]
+  const scouted = many(500, (i) => ({ ...belief(i), source: 'scouted', conf: 0.2, t: 0 }))
+  const saved = many(500, (i) => ({ ...belief(i), change: revision(i) }))
+  const seed = seedFacts(scouted, saved)
+  assert.equal(seed.length, 1)
+  assert.equal(seed[0][0], memory.seedBeliefs)
+  assert.equal(seed[0][1].rows.length, 500)
   for (let trial = 0; trial < 3; trial++) {
+    // The production seed starts with no spots. Roll back before exercising
+    // the standalone merge path on the same handle.
+    mind.handle.begin()
+    try {
+      timed(...seed[0])
+      assert.equal(count(mind.handle, 'MATCH (:Spot) RETURN count(*)'), 500)
+      assert.equal(
+        count(
+          mind.handle,
+          'MATCH (:Belief {t: -1})-[:WAS]->(:Revision)-[:BECAUSE]->(:Rival) RETURN count(*)',
+        ),
+        500,
+      )
+    } finally {
+      mind.handle.rollback()
+    }
     mind.handle.begin()
     try {
       for (const [load, read, items] of cases) {
