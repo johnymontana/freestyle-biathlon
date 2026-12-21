@@ -10,11 +10,16 @@ export const enabled = __RELATE__ && new URLSearchParams(location.search).get('r
 // Statements on race handles end after this many ms. Loading work clears it.
 const raceTimeoutMs = 8
 
+// EXPLAIN has a plan instead of rows. Only the dev explorer uses this, on an idle handle.
+export function explain(handle, statement, params) {
+  return execute(handle, statement, params).plan
+}
+
 // Wraps the module boot.js resolves to. A trap ends the one wasm instance:
 // later calls resolve to null, and only a new worker or a reload replaces it. timeoutMs: 0
 // leaves race handles without a timeout, for headless tools whose heats must repeat from their
 // seed however loaded the machine is.
-export function createEngine({ RelateDb, isWasmTrap, timeoutMs = raceTimeoutMs }) {
+export function createEngine({ RelateDb, isWasmTrap, memory, timeoutMs = raceTimeoutMs }) {
   let failed = false
   let ms = 0
   // Every ms spent, never reset: rider minds (#59) read the time a turn takes from it, so they
@@ -117,6 +122,7 @@ export function createEngine({ RelateDb, isWasmTrap, timeoutMs = raceTimeoutMs }
       return frame
     },
     elapsed: () => total,
+    memoryBytes: () => memory?.buffer.byteLength ?? null,
     // -> a function that removes the listener.
     onFailure(listener) {
       if (failed) listener()

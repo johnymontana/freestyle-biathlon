@@ -8,6 +8,7 @@ export async function connectRace(worker) {
   let total = 0
   let page = 0
   let last = 0
+  let memory = null
 
   function stop() {
     if (failed) return
@@ -35,6 +36,7 @@ export async function connectRace(worker) {
     clearTimeout(item.timer)
     pending.delete(id)
     total += took
+    if (event.data.memory != null) memory = event.data.memory
     item.samples?.push(sample ?? took)
     if (error != null) item.reject(new Error(error))
     else item.resolve(result)
@@ -82,6 +84,7 @@ export async function connectRace(worker) {
     },
     free: (handle) => ask({ op: 'free', handle }),
     elapsed: () => total,
+    memoryBytes: () => memory,
     pageTime: () => page,
     spent() {
       const ms = page - last

@@ -28,6 +28,19 @@ for (const catalog of [
   for (const item of Object.values(catalog).flat()) if (item?.text) statements.set(item.name, item)
 }
 
+// Keep the developer catalogs out of an ordinary race, including the worker's initial load.
+// Only allow these fixed read statements. Never pass a caller's text to the engine.
+async function debugCatalog(name) {
+  if (typeof name !== 'string' || statements.has(name)) return
+  if (name.startsWith('graph.')) {
+    const { world, heat, mind, paddock } = await import('./statements/graph-view.js')
+    for (const s of [world, heat, mind, paddock]) statements.set(s.name, s)
+  } else if (name.startsWith('inspect.')) {
+    const reads = await import('./statements/inspect.js')
+    for (const s of Object.values(reads).flat()) if (s?.text) statements.set(s.name, s)
+  }
+}
+
 function lookup(name) {
   const query = statements.get(name)
   if (!query) throw new Error('Unknown race statement')
@@ -93,6 +106,7 @@ export function raceHost(engine) {
         return false
       }
     }
+    if (op === 'call' && !statements.has(statement)) await debugCatalog(statement)
     if (op === 'call' && tx) {
       const entry = transactions.get(tx)
       if (entry?.handle !== handle) throw new Error('Unknown race transaction')

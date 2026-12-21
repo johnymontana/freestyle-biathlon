@@ -1,0 +1,115 @@
+.panel:has(.mindView) {
+  padding: 18px;
+  width: min(94vw, 520px);
+}
+.panel:has(.mindView) h2 {
+  font-family: var(--head);
+  font-size: 32px;
+  margin: 4px 0 14px;
+}
+.mindView {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: #e7f3ff;
+}
+.mindRiders,
+.mindTabs {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.mindTabs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 14px;
+}
+.panel .mindView button.watch {
+  width: 100%;
+  margin: 0;
+  border-radius: 7px;
+  min-height: 40px;
+  padding: 5px 7px;
+  background: #ffffff10;
+  font: 600 16px/1.1 var(--head);
+}
+.panel .mindView button[aria-pressed='true'] {
+  background: var(--acid);
+  color: var(--navy);
+}
+.panel .mindTabs button.watch {
+  border-radius: 3px;
+  background: #06172d;
+}
+.panel .mindTabs button[aria-pressed='true'] {
+  color: var(--acid);
+  box-shadow: inset 0 -3px var(--acid);
+}
+.mindControls,
+.mindPair {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+}
+.panel .mindControls button.watch {
+  width: auto;
+  border-radius: 20px;
+  padding-inline: 14px;
+  font-size: 15px;
+}
+.panel .mindControls button[aria-pressed='true'] {
+  background: #1c4b57;
+  color: #8ef3ce;
+}
+.mindControls button[aria-pressed='true']::before {
+  content: '✓ ';
+}
+.mindList small {
+  margin: 6px 0 10px;
+  color: #b7ccdf;
+}
+.mindPair {
+  border-top: 1px solid #ffffff22;
+}
+.mindPair span {
+  white-space: nowrap;
+}
+.panel .mindList button.mindFact {
+  display: grid;
+  grid-template-columns: 9px 1fr auto;
+  gap: 3px 9px;
+  align-items: center;
+  text-align: left;
+  text-transform: none;
+  margin-top: 4px;
+  padding-block: 9px;
+}
+.mindFact i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  grid-row: span 2;
+}
+.mindFact span:nth-last-child(-n + 2) {
+  color: #bbd6ee;
+  font:
+    500 13px/1.2 Barlow,
+    sans-serif;
+}
+.mindFact span:last-child,
+.mindFact span:nth-child(3) {
+  text-align: right;
+}
+.mindChanges {
+  padding-inline: 10px;
+  font-size: 13px;
+  color: #cfe3f6;
+}
+.mindChanges p {
+  padding-block: 10px;
+}
+@media (min-width: 500px) {
+  .mindRiders {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

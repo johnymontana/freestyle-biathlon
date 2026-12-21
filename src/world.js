@@ -1361,6 +1361,7 @@ export class World {
   dispose() {
     this.request?.abort()
     if (!this.scene) return
+    if (typeof __RELATE__ !== 'undefined' && __RELATE__) this.mindMarkers?.dispose()
     this.venue?.dispose()
     releaseObjects(this.scene)
     this.scene.remove(this.sun, this.sun.target)
@@ -1692,6 +1693,7 @@ export class World {
     phases?.begin()
     // A stage (#186) stands the riders somewhere else, such as on the podium; replay still wins.
     const r = replay?.state ?? this.stage?.player ?? this.race
+    if (typeof __RELATE__ !== 'undefined' && __RELATE__) this.mindMarkers?.draw(r.d)
     const reset = !!replay !== !!this.reviewing || replay?.cut
     this.reviewing = !!replay
     if (reset) this.smoothedNormal = null

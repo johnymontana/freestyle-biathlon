@@ -1,0 +1,140 @@
+// Developer tools, imported only for ?relate=1 and one of the explicit debug flags.
+// Keep their handles scoped to a single heat. No free text reaches a race store.
+import { stationAt } from './lattice.js'
+
+export async function raceDebug({
+  minds,
+  graphs,
+  engine,
+  run,
+  career,
+  field,
+  world,
+  course,
+  inspect,
+  signal,
+}) {
+  const { heat } = run
+  const [tools, graph, markers] = await Promise.all([
+    minds ? import('./inspect.js') : null,
+    graphs ? import('./graph-overlay.js') : null,
+    !minds && graphs ? import('./snow-markers.js') : null,
+  ])
+  if (signal.aborted) return null
+  const riders = field.minds()
+  const ids = heat.riders.map((r) => (r === heat.player ? 'player' : r.id))
+  const view = tools?.inspector({ engine, field, heat, world })
+  const snow = view ?? markers?.snowMarkers(world)
+  let index = 0
+  function cycle(delta) {
+    if (!riders.length) return
+    const current = view ? riders.findIndex((r) => r.id === view.selected) : index
+    index = (Math.max(0, current) + delta + riders.length) % riders.length
+    view?.select(riders[index].id)
+    snow?.highlight(null)
+  }
+  function panels(heatHandle = run.session?.handle) {
+    const selected = riders.find((r) => r.id === view?.selected) ?? riders[index]
+    const rider = heat.riders.find((r) => r.id === selected?.id)
+    const choices = []
+    function add(id, title, handle, args) {
+      if (handle != null) choices.push({ id, title, engine, handle, ...args })
+    }
+    add('world', 'Course', course()?.handle, { d: heat.player.race.d })
+    add('heat', 'Heat', heatHandle)
+    if (rider) add('mind', rider.name, selected.mind?.handle, { station: stationAt(rider.race.d) })
+    add('paddock', 'Paddock', field.paddock?.handle)
+    if (career) choices.push({ id: 'career', title: 'Career', field: ids, career })
+    return choices
+  }
+  const overlay = graph?.graphOverlay({
+    mark: (node) => snow?.highlight(node?.props ?? null),
+    close: () => toggle(false),
+    cycleRider: cycle,
+  })
+  function action(text, at, click) {
+    const b = document.createElement('button')
+    b.className = 'secondary'
+    b.textContent = text
+    b.style.cssText =
+      'position:fixed;left:10px;top:' + at + 'px;z-index:16;min-height:32px;padding:5px 12px;font-size:13px'
+    b.onclick = click
+    document.body.append(b)
+    return b
+  }
+  const open = overlay && action('Graphs', 96, () => toggle(true))
+  const watch = view && action('Rider minds', 136, () => inspect(true))
+  if (watch) watch.hidden = true
+  if (open) open.hidden = true
+  let replay = false
+  let done = false
+  let disposed = false
+  let last = engine.elapsed()
+  let prev = new Set()
+  let chord = false
+  function toggle(on) {
+    if (!overlay) return
+    overlay.show(on)
+    open.hidden = on
+    if (!on) snow?.highlight(null)
+  }
+  function snapshot(end, heatHandle) {
+    if (disposed || done) return
+    done = end
+    return Promise.allSettled([view?.snapshot(end), end ? overlay?.end(panels(heatHandle)) : null])
+  }
+  return {
+    view,
+    snapshot,
+    replay(on) {
+      if (!on) view?.hide()
+      replay = on
+      if (watch) watch.hidden = !on
+      if (on && !done) snapshot(false)
+      if (overlay && (on || done)) overlay.frame({ clock: heat.clock, spent: 0, panels: [], replay: on })
+    },
+    frame() {
+      if (!overlay?.visible || replay || done || disposed) return
+      const now = engine.elapsed()
+      const spent = now - last
+      last = now
+      overlay.frame({ clock: heat.clock, spent, panels: panels(), replay: false })
+    },
+    key(code) {
+      if (code === 'F2' && view && replay) inspect(true)
+      else if (code === 'F3' && overlay) toggle(!overlay.visible)
+      else if (code === 'PageUp' || code === 'PageDown') cycle(code === 'PageUp' ? -1 : 1)
+      else if (!overlay?.visible) return false
+      else if (code === 'F6') overlay.step(1)
+      else if (code === 'F7') overlay.select(1)
+      else return false
+      return true
+    },
+    // Hold Back to use the D-pad without triggering the ordinary tricks.
+    pad(pad) {
+      const down = (i) => pad.buttons[i]?.pressed
+      const current = new Set([0, 1, 8, 12, 13, 14, 15].filter(down))
+      const old = prev
+      const pressed = (i) => current.has(i) && !old.has(i)
+      prev = current
+      // Delay the normal replay shortcut until release so it can also be a modifier.
+      if (!down(8)) return old.has(8) && !chord ? 'replay' : false
+      if (pressed(8)) chord = false
+      if (current.size > 1) chord = true
+      if (pressed(0)) this.key('F3')
+      if (pressed(1)) this.key('F2')
+      if (pressed(12)) this.key('PageUp')
+      if (pressed(13)) this.key('PageDown')
+      if (pressed(14)) this.key('F6')
+      if (pressed(15)) this.key('F7')
+      return true
+    },
+    dispose() {
+      disposed = true
+      overlay?.destroy()
+      open?.remove()
+      watch?.remove()
+      snow?.dispose()
+    },
+  }
+}

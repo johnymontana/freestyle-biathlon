@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { gunzipSync } from 'node:zlib'
+import { assertBudget, rows, run } from '../scripts/relate/engine.mjs'
+import { makeCourse } from '../src/geo.js'
+import { openCareer } from '../src/relate/career.js'
+import { readGraph } from '../src/relate/graph-reads.js'
+import { closeHeatGraph, openHeatGraph } from '../src/relate/heat-graph.js'
+import { courseLattice } from '../src/relate/lattice.js'
+import { createMind, freeMind } from '../src/relate/mind.js'
+import { closePaddock, openPaddock, publishTo } from '../src/relate/paddock.js'
+import * as capture from '../src/relate/statements/capture.js'
+import * as catalog from '../src/relate/statements/graph-view.js'
+import { intends } from '../src/relate/statements/mind.js'
+import { device, engine as relate, spawner } from './career-fixtures.js'
+import { grid } from './grid.js'
+
+globalThis.__RELATE__ = false
+const { createEngine } = await import('../src/relate/engine.js')
+const engine = createEngine({ ...relate, timeoutMs: 0 })
+const riders = Array.from({ length: 8 }, (_, i) => ({
+  id: i ? 'rider-' + i : 'player',
+  name: 'Rider ' + i,
+  player: i === 0,
+}))
+const field = riders.map((r) => r.id)
+
+function check({ nodes, edges, ms, bytes }) {
+  assert.ok(nodes.length > 0 && nodes.length <= 150)
+  assert.ok(edges.length > 0 && edges.length <= 300)
+  const ids = new Set(nodes.map((n) => n.id))
+  assert.equal(ids.size, nodes.length)
+  assert.equal(new Set(edges.map((e) => e.id)).size, edges.length)
+  for (const node of nodes) {
+    assert.ok(node.id && node.label)
+    assert.ok(node.props && typeof node.props === 'object')
+  }
+  for (const e of edges) {
+    assert.ok(e.type && ids.has(e.from) && ids.has(e.to))
+    assert.ok(e.props && typeof e.props === 'object')
+  }
+  assert.ok(Number.isFinite(ms) && ms >= 0)
+  assert.ok(bytes > 0)
+}
+
+function budget(t, handle, statement, params) {
+  return t.test(statement.name + ' budget', (t) => {
+    assert.equal(statement.kind, 'read')
+    assert.equal(statement.budgetMs, 3)
+    const ms = assertBudget(statement.name, () => rows(handle, statement, params), statement.budgetMs, {
+      samples: 30,
+      warmup: 3,
+    })
+    t.diagnostic(statement.name + ' median ' + ms.toFixed(3) + ' ms')
+  })
+}
+
+test('the world follows the player and retains cell ids across station boundaries', async (t) => {
+  const pack = readFileSync(new URL('../src/assets/packs/rising-wolf.rl.gz', import.meta.url))
+  const handle = engine.openBundle(gunzipSync(pack))
+  t.after(() => engine.free(handle))
+  const initial = await readGraph('world', { engine, handle, d: 500 })
+  check(initial)
+  assert.ok(initial.edges.every((e) => e.type === 'GLIDE'))
+  const shifted = await readGraph('world', { engine, handle, d: 505 })
+  check(shifted)
+  assert.ok(shifted.nodes.some((n) => initial.nodes.some((p) => n.id === p.id)))
+  for (const { label, props } of shifted.nodes) {
+    assert.equal(label, 'Cell')
+    assert.ok(Math.abs(props.d - 505) <= 60)
+    assert.ok(Number.isFinite(props.ice) && Number.isFinite(props.well))
+  }
+  await budget(t, handle, catalog.world, { lo: 44, hi: 56 })
+})
+
+test('each rider keeps its five latest events including a fall and a pass in a 500-event heat', async (t) => {
+  const graph = await openHeatGraph(engine, { riders, player: riders[0] })
+  t.after(() => closeHeatGraph(graph))
+  const { handle } = graph
+  const before = await readGraph('heat', { engine, handle })
+  assert.equal(before.nodes.length, 8)
+  assert.equal(before.edges.length, 0)
+  const events = Array.from({ length: 500 }, (_, seq) => ({
+    seq,
+    t: seq / 10,
+    d: seq * 2,
+    x: 0,
+    score: 0,
+    msg: '',
+    rider: field[seq % 8],
+    kind: seq === 499 ? 'fall' : seq === 498 ? 'overtake' : 'trick',
+  }))
+  run(handle, capture.loadEvents, { events })
+  run(handle, capture.linkNext)
+  run(handle, capture.linkLast)
+  run(handle, capture.linkPasses, { passes: [{ seq: 498, passed: field[0] }] })
+  const view = await readGraph('heat', { engine, handle })
+  check(view)
+  assert.equal(view.nodes.length, 48)
+  assert.equal(view.edges.filter((e) => e.type === 'LAST').length, 8)
+  assert.ok(view.nodes.some((n) => n.props.kind === 'fall'))
+  assert.ok(view.edges.some((e) => e.type === 'PASSED' && e.to === 'Rider:player'))
+  assert.ok(view.nodes.every((n) => n.label === 'Rider' || n.props.seq >= 460))
+  await budget(t, handle, catalog.heat)
+})
+
+test('the selected mind shows feelings, intent, plan and beliefs ahead, with and without a private map', async (t) => {
+  const lattice = courseLattice(makeCourse(grid, 'rising-wolf'))
+  const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/rising-wolf.json', import.meta.url)))
+  const persona = { ...riders[1], skill: 0.9, risk: 0.5, flair: 0.4, accuracy: 0.8, aggression: 0.5 }
+  const rivals = riders.filter((r) => r.id !== persona.id)
+  for (const map of [false, true]) {
+    const mind = await createMind(engine, persona, { lattice, lines, rivals, map, seed: 11 })
+    t.after(() => freeMind(engine, mind))
+    const { handle } = mind
+    run(handle, intends, {
+      tactic: 'draft',
+      reason: 'respect',
+      target: 'player',
+      lane: null,
+      expiry: 4,
+      t: 3,
+    })
+    const view = await readGraph('mind', { engine, handle, station: 2 })
+    check(view)
+    assert.equal(view.edges.filter((e) => e.type === 'FEELS').length, 7)
+    assert.equal(view.edges.find((e) => e.type === 'INTENDS').props.reason, 'respect')
+    assert.ok(view.edges.some((e) => e.type === 'THEN'))
+    assert.ok(view.edges.some((e) => e.type === 'ABOUT'))
+    assert.equal(
+      view.edges.some((e) => e.type === 'MGLIDE'),
+      map,
+    )
+    for (const { label, props } of view.nodes) {
+      assert.notEqual(label, 'Cell')
+      if (['Step', 'Spot', 'Belief', 'MCell'].includes(label)) {
+        assert.ok(props.station >= 2 && props.station < 10)
+        assert.ok(Number.isInteger(props.lane))
+      }
+    }
+    if (map) await budget(t, handle, catalog.mind, { s: 2, first: 18, last: 71 })
+  }
+})
+
+test('the public graph includes deliveries and shown feelings and keeps pending offers private', async (t) => {
+  const paddock = await openPaddock(engine, riders)
+  t.after(() => closePaddock(engine, paddock))
+  const { handle } = paddock
+  for (const { id } of riders.slice(1)) {
+    const claims = Array.from({ length: 40 }, (_, station) => ({
+      spot: 'r13:s' + station + ':l4',
+      station,
+      lane: 4,
+      kind: 'ice',
+      t: station,
+      source: 'saw',
+      conf: 0.8,
+      to: station === 0 ? ['player'] : [],
+      offers: ['rider-1'],
+    }))
+    const shows = [{ id: 'player', grudge: 0.2, respect: 0.8, t: 1 }]
+    await publishTo(engine, paddock, { id, run: 13 }, { claims, shows })
+  }
+  const view = await readGraph('paddock', { engine, handle })
+  check(view)
+  assert.equal(view.edges.filter((e) => e.type === 'SHOWS').length, 7)
+  assert.equal(view.edges.filter((e) => e.type === 'SHARED_WITH').length, 7)
+  assert.ok(!view.edges.some((e) => e.type === 'OFFERS'))
+  assert.ok(view.nodes.filter((n) => n.label === 'Claim').every((n) => n.props.lane === 4))
+  await budget(t, handle, catalog.paddock)
+})
+
+test('the career worker reports BEAT among the field, excluding an absent opponent', async (t) => {
+  const d = device({ reopen: false })
+  const store = await openCareer(spawner(d))
+  t.after(() => store.close())
+  const career = { open: async () => store }
+  const empty = await readGraph('career', { career, field })
+  assert.deepEqual(empty.nodes, [])
+  assert.deepEqual(empty.edges, [])
+  const order = [...field, 'away'].map((id, i) => ({ id, pos: i + 1, time: i + 60, score: 50 }))
+  await store.transaction(async (tx) => {
+    await tx.call('career.saveRiders', {
+      riders: order.map(({ id }) => ({ id, name: id, kind: id === 'player' ? 'player' : 'ai' })),
+    })
+    await tx.call('career.recordPlacings', { n: 1, run: 13, course: 'rising-wolf', at: 0, seed: 11, order })
+    await tx.call('career.recordBeats', { n: 1 })
+    // The panel cannot observe a heat before its transaction commits.
+    assert.equal(await readGraph('career', { career, field }), null)
+  })
+  const view = await readGraph('career', { career, field })
+  check(view)
+  assert.equal(view.nodes.length, 8)
+  assert.ok(view.nodes.every((n) => field.includes(n.props.id)))
+  assert.equal(view.edges.length, 28)
+  assert.ok(view.edges.every((e) => e.type === 'BEAT' && e.props.n === 1))
+  await budget(t, d.handle, catalog.career, { field })
+})
+
+test('closed stores and unknown panels never invoke an engine', async () => {
+  const fail = { call: () => assert.fail('unexpected read') }
+  assert.equal(
+    await readGraph('career', { career: { open: async () => ({ status: 'none', ...fail }) } }),
+    null,
+  )
+  assert.equal(await readGraph('mind', { engine: fail, handle: null }), null)
+  assert.equal(await readGraph('MATCH (n) RETURN n', { engine: fail, handle: 1 }), null)
+})

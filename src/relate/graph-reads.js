@@ -1,0 +1,46 @@
+// The debug overlay takes a snapshot only when the scheduler grants it a turn.
+// Use graph keys for the layout. A rebuilt paddock can assign different storage
+// ids to exactly the same riders, claims and spots.
+import { STEP } from '../terrain.js'
+import { cellId, LANES } from './lattice.js'
+import * as catalog from './statements/graph-view.js'
+
+function snapshot(row, ms, bytes) {
+  if (!row) return null
+  const index = new Map()
+  const nodes = row.nodes.map(({ id, labels: [label], properties: props }) => {
+    const key = props.key ?? props.id ?? props.seq ?? props.i ?? props.name
+    const node = { id: label + ':' + key, label, props }
+    index.set(id, node)
+    return node
+  })
+  const edges = row.edges.map(({ start_node, end_node, type, properties: props }) => {
+    const a = index.get(start_node)
+    const b = index.get(end_node)
+    if (type === 'ABOUT') {
+      a.props.station = b.props.station
+      a.props.lane = b.props.lane
+    }
+    return { id: a.id + '>' + type + '>' + b.id, from: a.id, to: b.id, type, props }
+  })
+  return { nodes, edges, ms, bytes }
+}
+
+export async function readGraph(panel, { engine, handle, d, station, field, career }) {
+  if (panel === 'career') {
+    const store = await career?.open()
+    if (!store || store.status === 'none') return null
+    const [row] = (await store.call(catalog.career.name, { field })) ?? []
+    return snapshot(row, row?.ms, row?.bytes)
+  }
+  if (!engine || handle == null || !Object.hasOwn(catalog, panel)) return null
+  let params
+  if (panel === 'world') {
+    params = { lo: Math.max(0, Math.ceil((d - 60) / STEP)), hi: Math.floor((d + 60) / STEP) }
+  } else if (panel === 'mind') {
+    params = { s: station, first: cellId(station, 0), last: cellId(station + 5, LANES.length - 1) }
+  }
+  const samples = []
+  const [row] = (await engine.call(handle, catalog[panel], params, samples)) ?? []
+  return snapshot(row, samples[0] ?? null, engine.memoryBytes?.() ?? null)
+}

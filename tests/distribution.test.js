@@ -214,6 +214,14 @@ test('Relate is compiled into the web build and out of the offline file', async 
         /paddock\.disputed|SHARED_WITH|mind\.publishClaims|mind\.listen|mind\.failedTips/.test(o.code),
     ),
   )
+  // Debug modules and their fixed reads must not reach desktop players offline.
+  for (const item of output) {
+    if (item.type !== 'chunk') continue
+    assert.doesNotMatch(item.code, /graphOverlay|graph\.paddock|mindView|inspect\.ahead|Rider minds/)
+    for (const id of Object.keys(item.modules)) {
+      assert.doesNotMatch(id, /\/relate\/(debug|graph-overlay|graph-view|inspect|snow-markers)\.js$/)
+    }
+  }
   // Nor the career store (#70): no worker, client or store name.
   assert.ok(!output.some((o) => /career-worker|career\.js|race-worker|race-client/.test(o.fileName)))
   assert.ok(
