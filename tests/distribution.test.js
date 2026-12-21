@@ -62,6 +62,9 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   assert.match(scripts, /mind\.turn\b/)
   assert.match(scripts, /mind\.react\b/)
   assert.doesNotMatch(scripts, /mind\.(decide|intended|observe|resent)\b/)
+  assert.match(scripts, /mind\.reviseTold\b/)
+  assert.match(scripts, /inspect\.revisions\b/)
+  assert.doesNotMatch(scripts, /mind\.(beliefHistory|changedMind)\b/)
   // Each pack and the URL module that names it are lazy.
   assert.deepEqual(
     lazy.map((file) => file.replace(/-[\w-]{8}(?=\.\w+$)/, '')).sort(),
