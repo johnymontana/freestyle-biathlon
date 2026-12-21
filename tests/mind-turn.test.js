@@ -126,3 +126,32 @@ test('a rider in tow holds its line, but a trailing rider losing ground leaves r
   assert.equal(attempt({ along: -4, closing: -1 }, 0.8), null)
   assert.equal(attempt({ along: -4, closing: -1 }).lane, -2.5)
 })
+
+test('a private path selects the other clear side and stays inside the safety checks', () => {
+  const at = { clock: 3, station: 10, lane: 4, lateral: 0, balance: 1 }
+  const persona = { risk: 0.2 }
+  const danger = {
+    beliefs: [{ kind: 'ice', lane: 4, st: 12, conf: 1 }],
+    steps: [{ st: 12, lane: 4 }],
+    near: [],
+  }
+  const plan = {
+    ...danger,
+    route: [
+      { st: 10, lane: 4 },
+      { st: 12, lane: 6 },
+    ],
+  }
+  assert.equal(intentFrom(danger, persona, at).lane, -2.5)
+  assert.deepEqual(intentFrom(plan, persona, at), {
+    reason: 'map',
+    tactic: 'settle',
+    target: null,
+    lane: 2.5,
+    expiry: 3.3,
+  })
+  assert.equal(intentFrom({ ...plan, near: [{ along: 2, across: 2 }] }, persona, at), null)
+  assert.equal(intentFrom(plan, persona, at, new Set(['11:5'])).lane, -2.5)
+  assert.equal(intentFrom({ ...plan, beliefs: [] }, persona, at), null)
+  assert.equal(intentFrom(plan, persona, { ...at, station: 12 }).reason, 'hazard')
+})

@@ -22,7 +22,7 @@ export const TACTIC_NAMES = Object.freeze([
 
 // Why a rider holds an intent. 'rule' is the policy v2 rule, the fallback whenever a mind has
 // no live intent; the others name what in the mind chose it.
-export const REASONS = Object.freeze(['rule', 'recover', 'hazard', 'grudge', 'respect'])
+export const REASONS = Object.freeze(['rule', 'recover', 'hazard', 'grudge', 'respect', 'map', 'payoff'])
 
 // Seconds a mind's intent holds when the mind gives no expiry: about two of its turns at the
 // slowest graphics profile's rate.
@@ -87,13 +87,21 @@ function aimed(it, view, heat) {
 }
 
 // The executor: the inputs of `it` on this view, as tactics[name](view) gives them, or null when
-// the intent cannot run here and the policy v2 rule should decide. A settle intent always defers
+// the intent cannot run here and the policy v2 rule should decide. A lane-only settle intent defers
 // the tactic to the rule: it only steers, through laneOf. Any other intent with a lane rides that
 // offset when its tactic sets no aim of its own.
 export function execute(it, view, heat) {
-  if (!it || it.tactic === 'settle') return null
+  if (!it) return null
   // Down or unsteady, any rider recovers first, as pick() rules.
   if ((view.down || view.balance < TACTICS.recover) && it.tactic !== 'recover') return null
+  if (it.tactic === 'settle') {
+    // A learned veto lasts only while the same opponent is within shove reach.
+    if (it.reason !== 'payoff' || it.target === null || !feasible.shove(view)) return null
+    const target = view.beside.find((b) => b.knockable) ?? view.beside[0]
+    return view.balance > TACTICS.shoveBalance && heat.riders[target.i].id === it.target
+      ? tactics.settle(view)
+      : null
+  }
   const v = aimed(it, view, heat)
   if (!v || !feasible[it.tactic](v)) return null
   const inputs = tactics[it.tactic](v)

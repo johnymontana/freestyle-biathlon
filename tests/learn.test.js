@@ -1,0 +1,188 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { assertBudget, isWasmTrap, loadEngine, rows } from '../scripts/relate/engine.mjs'
+import { makeCourse } from '../src/geo.js'
+import { Heat } from '../src/heat.js'
+import { shoveKeys } from '../src/race.js'
+import { randomFrom } from '../src/botany.js'
+import { execute } from '../src/rivals/intent.js'
+import { contest, learnedIntent, record } from '../src/rivals/learn.js'
+import { perceive } from '../src/rivals/perceive.js'
+import { pick, tactics, viewOf } from '../src/rivals/tactics.js'
+import { courseLattice } from '../src/relate/lattice.js'
+import { createMind, freeMind } from '../src/relate/mind.js'
+import { rank, learn } from '../src/relate/learn.js'
+import { decay, report, ranking } from '../src/relate/statements/learn.js'
+import { grid } from './grid.js'
+
+globalThis.__RELATE__ = false
+const { createEngine } = await import('../src/relate/engine.js')
+const relate = await loadEngine()
+const engine = createEngine({ ...relate, isWasmTrap, timeoutMs: 0 })
+const course = makeCourse(grid, 'logan-pass')
+const persona = { id: 'a', name: 'A', skill: 0.75, risk: 0.5, aggression: 0.8, accuracy: 0.7, flair: 0.5 }
+const options = {
+  seed: 23,
+  lattice: courseLattice(course),
+  lines: JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url))),
+  rivals: [
+    { id: 'b', name: 'B' },
+    { id: 'c', name: 'C' },
+  ],
+}
+
+// Isolate one contest per heat. B holds its line even when hit. Actual v2
+// tactics, Race inputs and Heat events decide whether a shove landed.
+function duel(seed) {
+  const entries = ['a', 'b'].map((id) => ({ id, name: id, persona, drive() {} }))
+  const heat = new Heat(course, entries, { seed, rules: '2' })
+  const [a, b] = heat.riders
+  const open = course.ranges[0] - 120
+  for (const rider of heat.riders) {
+    Object.assign(rider.race, { phase: 'ski', d: open, x: rider === a ? 0 : 1, speed: 14, elapsed: 20 })
+    for (const item of rider.race.items) if (item.d < open + 1) item.done = true
+  }
+  b.race.shoved = () => false
+  return { heat, a, b }
+}
+
+async function career(seed) {
+  const random = randomFrom(seed)
+  const mind = await createMind(engine, persona, options)
+  const shoves = []
+  try {
+    for (let i = 0; i < 50; i++) {
+      const { heat, a } = duel(seed + i)
+      const chance = contest(a, heat, perceive(a, heat))
+      const learned = await rank(engine, mind, chance)
+      const it = learnedIntent(learned, persona, random(), heat.clock)
+      const view = viewOf(a, heat)
+      const rule = pick(view, persona)
+      assert.equal(rule, 'shove')
+      const inputs = execute(it, view, heat) ?? tactics[rule](view)
+      const state = {}
+      record(state, a, heat, it)
+      state.trial.applied = !!it && !inputs.shove
+      if (inputs.shove) a.input.keys.add(shoveKeys.right)
+      heat.update(1 / 60, new Set(), 0)
+      record(state, a, heat, null)
+      await learn(engine, mind, state.outcome)
+      await engine.call(mind.handle, decay)
+      shoves.push(heat.events.filter((e) => e.kind === 'shove').length)
+    }
+    return shoves
+  } finally {
+    await freeMind(engine, mind)
+  }
+}
+
+test('over 50 heats the same mind halves shoves against an unmoved rival and repeats from its seed', async (t) => {
+  const mib = () => relate.memory.buffer.byteLength / 2 ** 20
+  const before = mib()
+  const shoves = await career(23)
+  const growth = mib() - before
+  const first = shoves.slice(0, 10).reduce((a, b) => a + b)
+  const last = shoves.slice(-10).reduce((a, b) => a + b)
+  t.diagnostic(`First ten: ${first}, last ten: ${last}, gross WASM growth: ${growth} MiB`)
+  assert.ok(first > 0 && 2 * last <= first, shoves.join(''))
+  assert.ok(growth < 5)
+  assert.deepEqual(await career(23), shoves)
+})
+
+test('payoffs are specific to the context and opponent, discounted after a heat and penalised near a scar', async (t) => {
+  const mind = await createMind(engine, persona, options)
+  t.after(() => freeMind(engine, mind))
+  const { heat, a } = duel(111)
+  const chance = contest(a, heat, perceive(a, heat))
+  const outcome = {
+    target: chance.target,
+    context: chance.context,
+    tactic: 'shove',
+    key: 'one',
+    gain: 0,
+    scars: [{ d: chance.d, x: chance.x }],
+  }
+  await learn(engine, mind, outcome)
+  await learn(engine, mind, { ...outcome, gain: 0.2, scars: [] })
+  const close = await rank(engine, mind, chance)
+  assert.deepEqual(close.rows, [{ tactic: 'shove', n: 2, expected: 0.1, scars: 1 }])
+  assert.equal(learnedIntent(close, persona, 0.5, 0).target, 'b')
+  assert.equal(await rank(engine, mind, { ...chance, context: 'far' }), null)
+  assert.equal(await rank(engine, mind, { ...chance, target: 'c' }), null)
+  await engine.call(mind.handle, decay)
+  const far = await rank(engine, mind, { ...chance, d: chance.d + 30 })
+  assert.deepEqual(far.rows, [{ tactic: 'shove', n: 1.8, expected: 0.1, scars: 0 }])
+  assert.equal(learnedIntent(far, persona, 0.5, 0), null)
+})
+
+test('record reports the outcome once and leaves a spatial scar for falling or taking a shove', async (t) => {
+  const mind = await createMind(engine, persona, options)
+  t.after(() => freeMind(engine, mind))
+  const { heat, a, b } = duel(3)
+  const state = {}
+  const chance = contest(a, heat, perceive(a, heat))
+  record(state, a, heat, { tactic: 'settle', target: b.id })
+  heat.log(b, 'shove', '', { victim: a.id })
+  heat.log(a, 'fall', '')
+  a.race.boost -= 5
+  heat.clock += 0.2
+  record(state, a, heat, null)
+  const { places, seconds, spent, fell, scars } = state.outcome
+  assert.deepEqual({ places, seconds, spent, fell }, { places: 0, seconds: -0.2, spent: 5, fell: true })
+  assert.equal(scars.length, 2)
+  await learn(engine, mind, state.outcome)
+  const learned = await rank(engine, mind, chance)
+  assert.deepEqual(learned.rows, [{ tactic: 'settle', n: 1, expected: -2.25, scars: 2 }])
+  state.outcome = null
+  record(state, a, heat, null)
+  assert.equal(state.outcome, null)
+  await freeMind(engine, mind)
+  assert.equal(await rank(engine, mind, chance), null)
+  assert.equal(await learn(engine, mind, state.outcome), null)
+})
+
+test('a payoff cannot cancel a shove at a different rider or after the contest ends', () => {
+  const { heat, a } = duel(4)
+  const view = viewOf(a, heat)
+  const learned = { target: 'b', rows: [{ tactic: 'shove', expected: -1, n: 3, scars: 0 }] }
+  const it = learnedIntent(learned, persona, 0.5, 0)
+  assert.deepEqual(execute(it, view, heat), {})
+  assert.equal(execute({ ...it, target: 'c' }, view, heat), null)
+  assert.equal(execute(it, { ...view, canShove: false }, heat), null)
+  assert.equal(execute(it, { ...view, down: true }, heat), null)
+  assert.equal(execute(it, { ...view, balance: 0.5 }, heat), null)
+  const beside = [...view.beside, { i: 0, knockable: true }]
+  assert.equal(execute(it, { ...view, beside }, heat), null)
+})
+
+test('a duel ranking and report stay within their budgets after 500 outcomes', async (t) => {
+  const mind = await createMind(engine, persona, options)
+  t.after(() => freeMind(engine, mind))
+  const { heat, a } = duel(9)
+  const chance = contest(a, heat, perceive(a, heat))
+  const query = { ...chance, run: mind.run }
+  const data = { ...query, tactic: 'shove', key: 'duel', gain: -0.3, scars: [] }
+  const db = mind.handle
+  for (let i = 0; i < 500; i++) {
+    rows(db, report, { ...data, scars: i % 20 ? [] : [{ d: chance.d + i, x: 0 }] })
+  }
+  assert.equal(rows(db, ranking, query)[0].n, 500)
+  const read = assertBudget(ranking.name, () => rows(db, ranking, query), ranking.budgetMs)
+  const write = assertBudget(report.name, () => rows(db, report, data), report.budgetMs)
+  assertBudget(decay.name, () => rows(db, decay), decay.budgetMs)
+  t.diagnostic(`Ranking ${read.toFixed(3)} ms, reporting ${write.toFixed(3)} ms median`)
+})
+
+test('one unlucky shove does not train a veto and an unused veto earns no payoff', () => {
+  const { heat, a } = duel(25)
+  const learned = { target: 'b', rows: [{ tactic: 'shove', n: 1, expected: -3, scars: 1 }] }
+  assert.equal(learnedIntent(learned, persona, 0, 1), null)
+  learned.rows[0].n++
+  const state = {}
+  const it = learnedIntent(learned, persona, 0, 1)
+  assert.equal(it.reason, 'payoff')
+  record(state, a, heat, it)
+  record(state, a, heat, null)
+  assert.equal(state.outcome, undefined)
+})

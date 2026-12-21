@@ -201,6 +201,8 @@ test('Relate is compiled into the web build and out of the offline file', async 
   // No course pack, nor the module that opens one, reaches the offline file.
   assert.ok(!output.some((o) => o.fileName.endsWith('.rl.gz') || o.fileName.includes('.rl-')))
   assert.ok(!output.some((o) => o.type === 'chunk' && /\.rl\.gz|readCourse/.test(o.code)))
+  // Rider maps and learned payoffs share the lazy minds chunk in the web build.
+  assert.ok(!output.some((o) => o.type === 'chunk' && /MGLIDE|mind\.rank|mind\.report/.test(o.code)))
   // Nor the career store (#70): no worker, client or store name.
   assert.ok(!output.some((o) => /career-worker|career\.js/.test(o.fileName)))
   assert.ok(

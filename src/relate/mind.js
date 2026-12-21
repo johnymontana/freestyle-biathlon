@@ -9,6 +9,8 @@ import { STEP, clamp } from '../terrain.js'
 import { lineSteps } from './lines.js'
 import { closeOnce, isOpen, openSeeded } from './seed.js'
 import { TACTIC_NAMES } from '../rivals/intent.js'
+import { mapGrid, mapSteps, reprice, repriceMany } from './map.js'
+import { learningSchema } from './statements/learn.js'
 import * as catalog from './statements/mind.js'
 
 // What a belief can be about. #208 appends race-knowledge kinds here.
@@ -82,7 +84,10 @@ export function scoutBeliefs(lattice, steps, { persona, scouting, seed }) {
 // first decision on a handle is cold, so warm it here, outside the race timeout.
 // `lattice` is courseLattice(course), shared by every mind in a heat; `lines` is the course's
 // baked lines from loadLines; `rivals` is [{id, name, respect?, grudge?}].
-export function seedSteps(persona, { lattice, lines, rivals = [], scouting = scoutingFor(persona), seed }) {
+export function seedSteps(
+  persona,
+  { lattice, lines, rivals = [], scouting = scoutingFor(persona), seed, map = false },
+) {
   if (!Number.isInteger(seed)) throw new Error("a mind needs the rider's integer seed")
   // The hash itself is async, so the lines are checked against what seeding reads from the lattice.
   if (lines.run !== lattice.meta.run || lines.latticeHash == null)
@@ -93,9 +98,10 @@ export function seedSteps(persona, { lattice, lines, rivals = [], scouting = sco
   if (lines.step !== STEP || line.lane.length !== lattice.meta.stations)
     throw new Error(`baked lines for run ${lines.run} are stale: rebake them (pnpm relate:bake)`)
   const steps = lineSteps(lattice, lines, profile)
+  const beliefs = scoutBeliefs(lattice, steps, { persona, scouting, seed })
   const { id, name, skill, risk, aggression, accuracy, flair } = persona
   return [
-    ...catalog.schema.map((s) => [s]),
+    ...[...catalog.schema, ...learningSchema].map((s) => [s]),
     [catalog.seedTactics, { names: TACTIC_NAMES }],
     [catalog.createSelf, { id, name, skill, risk, aggression, accuracy, flair }],
     [
@@ -109,7 +115,8 @@ export function seedSteps(persona, { lattice, lines, rivals = [], scouting = sco
         })),
       },
     ],
-    [catalog.loadBeliefs, { beliefs: scoutBeliefs(lattice, steps, { persona, scouting, seed }) }],
+    [catalog.loadBeliefs, { beliefs }],
+    ...(map ? mapSteps(lattice, persona, beliefs) : []),
     [catalog.loadSteps, { steps }],
     [catalog.linkSteps, { n: steps.length }],
     [catalog.turn, { s: 0, run: lattice.meta.run, near: [] }],
@@ -128,6 +135,7 @@ export async function createMind(engine, persona, options) {
       id: persona.id,
       run: options.lattice.meta.run,
       line: profileOf(persona),
+      ...(options.map && { map: mapGrid(options.lattice, persona) }),
       closed: false,
     }
   )
@@ -202,7 +210,10 @@ export async function perceive(engine, mind, { situation, near, seen }, saw, t) 
   if (seen.length && (await engine.call(mind.handle, catalog.witness, { seen })) === null) return null
   if (saw.length) {
     const rows = saw.map((b) => ({ ...b, key: beliefKey(b.kind, b.spot), run: mind.run, t }))
-    if ((await engine.call(mind.handle, catalog.sawSnow, { saw: rows })) === null) return null
+    const changes = await engine.call(mind.handle, catalog.sawSnow, { saw: rows })
+    if (!changes) return null
+    // Price the confidence actually stored, including any earlier scouting.
+    if (mind.map) return repriceMany(engine, mind, changes)
   }
   return true
 }
@@ -214,6 +225,8 @@ export async function crashed(engine, mind, { kind, spot, station, lane, t }) {
   if (!isOpen(mind)) return null
   const params = { key: beliefKey(kind, spot), spot, run: mind.run, st: station, lane, kind, t }
   const rows = await engine.call(mind.handle, catalog.crashed, params)
+  if (mind.map && rows?.[0]?.source === 'crashed')
+    await reprice(engine, mind, { station, lane }, kind, rows[0].conf)
   return rows && rows[0]?.source === 'crashed'
 }
 
@@ -224,6 +237,7 @@ export async function observe(engine, mind, { kind, spot, station, lane, conf, t
   if (!isOpen(mind)) return null
   const params = { key: beliefKey(kind, spot), spot, run: mind.run, st: station, lane, kind, conf, t, source }
   const rows = await engine.call(mind.handle, catalog.observe, params)
+  if (mind.map && rows?.length) return reprice(engine, mind, { station, lane }, kind, rows[0].conf)
   return rows && true
 }
 

@@ -47,6 +47,7 @@ export async function runMindHeat(
     lines,
     lattice = courseLattice(course),
     rate = 5,
+    map = true,
     budgetMs = Infinity,
     each = () => {},
     limit = LIMIT,
@@ -59,6 +60,7 @@ export async function runMindHeat(
   const field = await openMinds(engine, heat, {
     lines,
     lattice,
+    map,
     rate,
     budgetMs,
     world: () => world,

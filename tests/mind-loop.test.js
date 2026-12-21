@@ -58,6 +58,11 @@ test('an eight-rider minds heat on Rising Wolf finishes, with at most one rider 
   // Every rider took up intents of its own, hazards among them.
   for (const r of heat.riders) assert.ok(heat.intents.some((e) => e.rider === r.id))
   assert.ok(heat.intents.some((e) => e.reason === 'hazard'))
+  assert.ok(heat.intents.some((e) => e.reason === 'map'))
+  assert.ok(field.stats.calls['map.reprice'].length > 0)
+  assert.ok(field.stats.calls['map.replan'].length <= heat.riders.length * Math.ceil(heat.clock))
+  assert.ok(field.stats.calls['mind.report'].length > 0)
+  assert.ok(field.stats.calls['mind.rank'].length > 0)
 })
 
 test('a heat is the same whether each turn resolves in its own frame or just before it takes effect', async () => {

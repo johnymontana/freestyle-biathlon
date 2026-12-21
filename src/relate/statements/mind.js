@@ -122,8 +122,9 @@ export const sawSnow = statement(
    MERGE (s:Spot {key: b.spot}) ON CREATE SET s.run = b.run, s.station = b.station, s.lane = b.lane
    MERGE (bl:Belief {key: b.key})
      ON CREATE SET bl.kind = b.kind, bl.conf = b.conf, bl.t = b.t, bl.source = 'saw'
-     ON MATCH SET bl.conf = (bl.conf + b.conf) / 2, bl.t = b.t
-   MERGE (bl)-[:ABOUT]->(s)`,
+     ON MATCH SET bl.conf = (bl.conf + b.conf) / 2.0, bl.t = b.t
+   MERGE (bl)-[:ABOUT]->(s)
+   RETURN s.station AS station, s.lane AS lane, bl.kind AS kind, bl.conf AS conf`,
   'write',
   1,
 )
@@ -135,7 +136,7 @@ export const crashed = statement(
   `MERGE (s:Spot {key: $spot}) ON CREATE SET s.run = $run, s.station = $st, s.lane = $lane
    MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind, b.conf = 1, b.t = $t, b.source = 'crashed'
    MERGE (b)-[:ABOUT]->(s)
-   RETURN b.source AS source`,
+   RETURN b.source AS source, b.conf AS conf`,
   'write',
   1,
 )
@@ -218,8 +219,8 @@ export const observe = statement(
   'mind.observe',
   `MERGE (s:Spot {key: $spot}) ON CREATE SET s.run = $run, s.station = $st, s.lane = $lane
    MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind, b.conf = $conf, b.t = $t, b.source = $source
-     ON MATCH SET b.conf = (b.conf + $conf) / 2, b.t = $t
-   MERGE (b)-[:ABOUT]->(s)`,
+     ON MATCH SET b.conf = (b.conf + $conf) / 2.0, b.t = $t
+   MERGE (b)-[:ABOUT]->(s) RETURN b.conf AS conf`,
   'write',
   1,
 )
@@ -235,12 +236,13 @@ export const resent = statement(
 
 // The decision projection needed during a race. Positions come from this frame's snapshot,
 // so read FEELS just once and leave the NEAR write out of the decision's critical path.
+// Probing the station index for four integer keys is faster than two inequalities.
 export const turn = statement(
   'mind.turn',
   `MATCH (me:Self)
    RETURN
      COLLECT { MATCH (s:Spot)<-[:ABOUT]-(b:Belief)
-               WHERE s.station >= $s AND s.station < $s + 4 AND s.run = $run
+               WHERE s.station IN range($s, $s + 3) AND s.run = $run
                  AND b.kind IN ['ice','well']
                RETURN {st: s.station, lane: s.lane, kind: b.kind, conf: b.conf} } AS beliefs,
      COLLECT { MATCH (a:Step {station: $s})-[:THEN*0..3]->(n:Step)

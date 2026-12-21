@@ -3,6 +3,7 @@
 // has nothing to add, and the policy v2 rule decides.
 import { LANES } from './lattice.js'
 import { HOLD, intent } from '../rivals/intent.js'
+import { learnedIntent } from '../rivals/learn.js'
 import { TACTICS } from '../rivals/tactics.js'
 import { shove, wipeout } from '../race.js'
 import { slipstream } from '../speed.js'
@@ -59,10 +60,18 @@ function avoid(decision, persona, { station, lane, lateral, held }, trees) {
   const planned = planAhead(decision, station)
   const threatened = planned.some((l, k) => l !== null && bad.has(station + k + ':' + l))
   if (!threatened && !bad.has(station + ':' + lane)) return null
-  if (held != null && clear(held)) return LANES[held]
+  // Rejoin the rider's own shortest path if it skirts this patch. Coarse
+  // steps may span two lanes, so approach them one clear lane at a time.
+  const next = decision.route?.find((step) => step.st > station)
+  if (next && next.st < station + THINK.stations && next.lane !== lane) {
+    const l = lane + Math.sign(next.lane - lane)
+    if (clear(l)) return { lane: LANES[l], reason: 'map' }
+  }
+  if (held != null && clear(held)) return { lane: LANES[held], reason: 'hazard' }
   // Start with the smaller lateral correction. Ties go left.
   const side = lateral > LANES[lane] ? 1 : -1
-  for (const l of [lane + side, lane - side]) if (l >= 0 && l < LANES.length && clear(l)) return LANES[l]
+  for (const l of [lane + side, lane - side])
+    if (l >= 0 && l < LANES.length && clear(l)) return { lane: LANES[l], reason: 'hazard' }
   return null
 }
 
@@ -132,8 +141,9 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
   }
   const felt = feel(decision, persona)
   if (felt) return intent({ tactic: felt.tactic, target: felt.target, expiry, reason: felt.reason })
-  const lane = avoid(decision, persona, at, trees)
-  if (lane === null) return null
+  const diversion = avoid(decision, persona, at, trees)
+  if (!diversion) return learnedIntent(decision.learn, persona, at.roll, at.clock)
+  const { lane, reason } = diversion
   // Stay in a tow. Otherwise leave two metres along the crossing, including
   // the target. On certain ice or a well underfoot, a rider falling behind
   // outside shove range can no longer cut across the diversion.
@@ -151,5 +161,5 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
     )
   )
     return null
-  return intent({ tactic: 'settle', lane, expiry: at.clock + THINK.hold, reason: 'hazard' })
+  return intent({ tactic: 'settle', lane, expiry: at.clock + THINK.hold, reason })
 }

@@ -1,0 +1,51 @@
+// One rider's private piste (#50). These share the mind's handle and seed transaction.
+import { statement } from './index.js'
+
+export const cellId = statement(
+  'map.cellId',
+  'CREATE CONSTRAINT mcell_id FOR (c:MCell) REQUIRE c.id IS UNIQUE',
+  'schema',
+  null,
+)
+
+export const loadCells = statement(
+  'map.loadCells',
+  'UNWIND $cells AS c CREATE (n:MCell) SET n = c',
+  'write',
+  null,
+)
+
+// Seek the batch's distinct endpoints once. Looking up both ends of every
+// edge separately in a transaction rescans its pending inserts in Relate 1.7.
+// Edge offsets refer to this batch in ascending lattice id order.
+export const loadEdges = statement(
+  'map.loadEdges',
+  `MATCH (c:MCell) WHERE c.id IN $ids
+   WITH c ORDER BY c.id WITH collect(c) AS cells
+   UNWIND $edges AS e WITH cells[e[0]] AS a, cells[e[1]] AS b, e
+   CREATE (a)-[:MGLIDE {base: e[2], cost: e[3]}]->(b)`,
+  'write',
+  null,
+)
+
+// Each sighting replaces that kind's multiplier, never compounding the cost
+// when the same patch comes into view again.
+export const changeCost = statement(
+  'map.reprice',
+  `UNWIND $changes AS p MATCH (c:MCell) WHERE c.id = p.id
+   SET c += p.factors
+   WITH c MATCH (c)<-[e:MGLIDE]-()
+   SET e.cost = e.base * coalesce(c.ice, 1) * coalesce(c.well, 1)
+                       * coalesce(c.powder, 1) * coalesce(c.goodLine, 1)`,
+  'write',
+  0.5,
+)
+
+export const shortest = statement(
+  'map.replan',
+  `MATCH (a:MCell {id: $from}), (b:MCell {id: $to})
+   CALL apoc.algo.dijkstra(a, b, 'MGLIDE>', 'cost') YIELD path, weight
+   RETURN weight, [n IN nodes(path) | n.lane] AS lanes`,
+  'read',
+  0.5,
+)
