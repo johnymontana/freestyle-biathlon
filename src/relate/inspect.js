@@ -2,6 +2,7 @@
 // copy taken at the finish (or at pause for an unfinished run).
 import { STEP } from '../terrain.js'
 import { stationAt } from './lattice.js'
+import { readSnapshot } from './seed.js'
 import { snowMarkers, markerColor } from './snow-markers.js'
 import * as reads from './statements/inspect.js'
 
@@ -10,19 +11,20 @@ const css = import.meta.env
   ? import.meta.glob('./inspect.css', { eager: true, query: '?inline', import: 'default' })['./inspect.css']
   : ''
 
+const entries = Object.entries(reads)
+
 export async function inspectMind(engine, mind, d, clock) {
   if (!engine || !mind || mind.closed) return null
   const params = { run: mind.run, station: stationAt(d) }
-  const result = await engine.transaction(mind.handle, async (tx) => {
-    const copy = {}
-    for (const [name, statement] of Object.entries(reads)) {
-      const rows = await tx.call(statement, params)
-      if (!rows) return null
-      copy[name] = rows
-    }
-    return copy
-  })
-  return result && { ...result, d, clock, bytes: engine.memoryBytes?.() }
+  // One worker request per rider, including the transaction boundaries.
+  const rows = await readSnapshot(
+    engine,
+    mind.handle,
+    entries.map(([, statement]) => [statement, params]),
+  )
+  if (!rows || rows.some((part) => !part)) return null
+  const copy = Object.fromEntries(entries.map(([name], i) => [name, rows[i]]))
+  return { ...copy, d, clock, bytes: engine.memoryBytes?.() }
 }
 
 const pct = (n) => Math.round(n * 100) + '%'

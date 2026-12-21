@@ -1,8 +1,13 @@
 // Only the lazy ?relate=1&graphs=debug entry imports this module.
-import styles from './graph-overlay.css?inline'
 import { graphView } from './graph-view.js'
-import { readGraph } from './graph-reads.js'
+import { readGraph, unchangedGraph } from './graph-reads.js'
 import { scheduler } from './scheduler.js'
+
+const styles = import.meta.env
+  ? import.meta.glob('./graph-overlay.css', { eager: true, query: '?inline', import: 'default' })[
+      './graph-overlay.css'
+    ]
+  : ''
 
 const el = (tag, text = '') => {
   const item = document.createElement(tag)
@@ -63,12 +68,16 @@ function panelFor(source, { focus, cycleRider, pin }) {
       pin(panel, node)
     },
   })
+  let previous
   const panel = {
     id,
     title,
     mind: id === 'mind' ? source.handle : null,
     section,
     view,
+    current(query) {
+      return panel.once || unchangedGraph(previous, query)
+    },
     async read(query) {
       let result
       try {
@@ -78,11 +87,15 @@ function panelFor(source, { focus, cycleRider, pin }) {
       }
       if (!section.isConnected) return
       if (!result) {
+        previous = null
         stats.textContent = 'Read unavailable'
         return
       }
       stats.textContent = metrics(result)
       view.update(result)
+      if (id === 'world' || id === 'paddock') {
+        previous = { handle: query.handle, d: query.d, racing: query.racing }
+      }
     },
     remove() {
       view.destroy()
@@ -118,6 +131,7 @@ export function graphOverlay({ mark, cycleRider, close }) {
   const turns = scheduler(1, { rate: 4 })
   let active, selected, busy
   let next = 0
+  let counting = false
   let ended = false
   function status(replay) {
     const text = replay
@@ -175,15 +189,22 @@ export function graphOverlay({ mark, cycleRider, close }) {
       if (!visible) selected?.view.clear()
       if (visible && panels.has('career')) panels.get('career').once = false
     },
-    frame({ clock, spent, panels: sources, replay }) {
+    frame({ clock, spent, panels: sourcesForTurn, replay }) {
       status(replay)
-      if (dock.hidden || ended || replay) return
+      if (dock.hidden || ended || replay || busy) return
+      if (turns.pick({ clock, spent, count: clock < 0 ? -clock : null }) === null) return
+      const sources = sourcesForTurn()
       sync(sources)
-      if (busy || turns.pick({ clock, spent, due: () => sources.length > 0 }) === null) return
+      // Catch tips delivered in the quiet half second just before Go.
+      if (counting && clock >= 0) {
+        const gate = sources.findIndex((s) => s.id === 'paddock')
+        if (gate >= 0) next = gate
+      }
+      counting = clock < 0
       for (let i = 0; i < sources.length; i++) {
         const source = sources[next++ % sources.length]
         const panel = panels.get(source.id)
-        if (panel.once) continue
+        if (panel.current(source)) continue
         busy = read(panel, source).finally(() => (busy = null))
         break
       }
@@ -199,7 +220,7 @@ export function graphOverlay({ mark, cycleRider, close }) {
       for (const source of sources) {
         const panel = panels.get(source.id)
         if (!panel) return
-        if (!panel.once) await read(panel, source)
+        if (!panel.current(source)) await read(panel, source)
       }
     },
     step(delta) {

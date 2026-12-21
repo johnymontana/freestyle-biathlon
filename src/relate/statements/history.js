@@ -20,29 +20,17 @@ const append = `MATCH (b:Belief {key: $key})
    FOREACH (p IN CASE WHEN prev IS NULL THEN [] ELSE [prev] END | CREATE (rev)-[:BEFORE]->(p))
    WITH rev`
 
-export const revise = statement(
-  'mind.revise',
-  `${append}
-   CALL (rev) { MATCH (r:Rival) WHERE r.id = $rival CREATE (rev)-[:BECAUSE]->(r) }
-   CALL (rev) { MATCH (s:Seen) WHERE s.seq = $event CREATE (rev)-[:BECAUSE]->(s) }
-   ${capBelief}
-   WITH rev
-   ${capMind}
-   RETURN rev.seq AS seq`,
-  'write',
-  7,
-)
+const teller = 'CALL (rev) { MATCH (r:Rival) WHERE r.id = $rival CREATE (rev)-[:BECAUSE]->(r) }'
+const witness = 'CALL (rev) { MATCH (s:Seen) WHERE s.seq = $event CREATE (rev)-[:BECAUSE]->(s) }'
+const revision = (name, ...clauses) =>
+  statement(name, [append, ...clauses, 'RETURN rev.seq AS seq'].join('\n   '), 'write', 7)
 
-// No teller or witnessed event to link. Until the 401st change, the entire
+// Avoid looking up an absent cause. Until the 401st change, the entire
 // mind fits, but a single belief can already need its oldest revision removed.
-export const reviseLocal = statement(
-  'mind.reviseLocal',
-  `${append}
-   ${capBelief}
-   RETURN rev.seq AS seq`,
-  'write',
-  7,
-)
+export const reviseLocal = revision('mind.reviseLocal', capBelief)
+export const reviseTold = revision('mind.reviseTold', teller, capBelief)
+export const reviseSeen = revision('mind.reviseSeen', witness, capBelief)
+export const revise = revision('mind.revise', teller, witness, capBelief, 'WITH rev', capMind)
 
 export const beliefHistory = /* @__PURE__ */ statement(
   'mind.beliefHistory',

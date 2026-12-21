@@ -145,6 +145,11 @@ export function raceHost(engine) {
       if (!active) throw new Error('Unknown race transaction')
       return active.call(lookup(statement, entry.rollback), params, samples)
     }
+    // Resolve optional catalogs before taking the lock. Keep the same
+    // read-only check on the registered statements as for every snapshot.
+    if (op === 'readSnapshot') {
+      for (const [name] of steps) if (!statements.has(name)) await debugCatalog(name)
+    }
     const db = handles.get(handle)
     if (!db) throw new Error('Unknown race handle')
     if (op === 'writeSteps' || op === 'readSnapshot') {

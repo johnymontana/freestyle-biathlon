@@ -158,6 +158,29 @@ test('a tip, a retelling and a direct sighting keep their causes and replaced co
   assert.equal(doubt(), false)
 })
 
+test('a revision links every known cause and survives a missing teller or witness', async (t) => {
+  const mind = await open()
+  t.after(() => freeMind(engine, mind))
+  const event = { seq: 0, rider: rivals[0].id, other: null, kind: 'fall', d: 10, t: 1 }
+  run(mind.handle, witness, { seen: [event] })
+  await observe(engine, mind, { ...tip(1, 1), event: 0 })
+  await observe(engine, mind, { ...tip(2, 0), rival: 'absent' })
+  await observe(engine, mind, { ...patch(1), t: 3, conf: 1, source: 'crashed', event: 8 })
+  const history = await beliefHistory(engine, mind, beliefKey('ice', patch(1).spot))
+  assert.deepEqual(
+    history.map(({ seq, rival, event }) => [seq, rival, event]),
+    [
+      [1, rivals[0].id, 0],
+      [2, null, null],
+      [3, null, 8],
+    ],
+  )
+  assert.deepEqual(
+    read(mind.handle, 'MATCH (r:Revision)-[:BECAUSE]->(s:Seen) RETURN r.seq AS revision, s.seq AS event'),
+    [{ revision: 1, event: 0 }],
+  )
+})
+
 test('a direct change trims the same chain and preserves the next teller and witnessed fall', async (t) => {
   const mind = await open()
   t.after(() => freeMind(engine, mind))

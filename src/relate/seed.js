@@ -29,8 +29,8 @@ export async function writeSteps(engine, handle, steps) {
   })
 }
 
-// A results snapshot follows the final write. Only fixed reads may use
-// this path. The race worker can return all rows in one round trip.
+// Read a consistent snapshot in one worker request. The worker checks
+// every name against its own catalog before starting the transaction.
 export async function readSnapshot(engine, handle, steps) {
   if (steps.some(([statement]) => statement.kind !== 'read')) throw new Error('Expected a read statement')
   if (engine.readSnapshot) return engine.readSnapshot(handle, steps)
