@@ -18,7 +18,7 @@ import { makeCourse } from '../src/geo.js'
 import { minded } from '../src/rivals/minded.js'
 import { courseLattice } from '../src/relate/lattice.js'
 import { LAG, openMinds } from '../src/relate/minds.js'
-import { snow } from '../src/relate/statements/inspect.js'
+import { inspectMind } from '../src/relate/inspect.js'
 import { grid } from './grid.js'
 
 const engine = await mindEngine()
@@ -187,7 +187,8 @@ test('live decisions explain a tip at adoption and a surprise at the time of the
     const field = await openMinds(engine, heat, { lines, lattice, map: false, budgetMs: Infinity })
     t.after(() => field.close())
     const [{ mind }] = field.minds()
-    const known = await engine.call(mind.handle, snow, { run: mind.run })
+    const { snow: known } = await inspectMind(engine, mind, actor.race.d, heat.clock)
+    assert.ok(known.some((row) => row.kind === 'ice'))
     const trees = treeCells(lattice)
     const spot = lattice.cells.find(
       (c) =>
