@@ -16,9 +16,9 @@ const { openWorld } = await import('../src/relate/pack.js')
 const relate = await loadEngine()
 const course = makeCourse(grid, 'rising-wolf')
 const packs = new URL('../src/assets/packs/', import.meta.url)
-// Stands in for import.meta.glob: maps a pack path to a loader of its URL.
+// Stands in for import.meta.glob: maps a pack path to its URL.
 const found = (id, file = id) => ({
-  ['../assets/packs/' + id + '.rl.gz']: async () => new URL(file + '.rl.gz', packs).href,
+  ['../assets/packs/' + id + '.rl.gz']: new URL(file + '.rl.gz', packs).href,
 })
 const counts = (db) =>
   ['MATCH (n) RETURN count(n)', 'MATCH ()-[r]->() RETURN count(r)'].map((q) => count(db, q))
