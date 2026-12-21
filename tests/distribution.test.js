@@ -103,6 +103,11 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   // of the game, even when the shared worker code split out of the entry.
   for (const chunk of output) {
     if (chunk.type !== 'chunk' || lazyAsset(chunk.fileName)) continue
+    // Check the source modules too. Rollup can move shared rider code to
+    // another chunk without changing the names in the inventory above.
+    for (const id of Object.keys(chunk.modules)) {
+      assert.doesNotMatch(id, /\/src\/(rivals\/learn|relate\/(mind|paddock|shortcut))\.js$/)
+    }
     for (const dep of chunk.imports) assert.ok(!lazyAsset(dep), chunk.fileName + ' requires ' + dep)
   }
   // Both worker URLs resolve to module entries in the same dependency graph.
@@ -255,6 +260,7 @@ test('Relate is compiled into the web build and out of the offline file', async 
       /graphOverlay|graph\.paddock|mindView|inspect\.ahead|Rider minds|falseTip|rivalReport|replayThoughts/,
     )
     for (const id of Object.keys(item.modules)) {
+      assert.doesNotMatch(id, /\/src\/(rivals\/learn|relate\/(mind|paddock|shortcut))\.js$/)
       assert.doesNotMatch(id, /\/relate\/(debug|graph-overlay|graph-view|inspect|snow-markers)\.js$/)
     }
   }
