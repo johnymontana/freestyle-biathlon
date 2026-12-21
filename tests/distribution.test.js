@@ -67,10 +67,9 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       // Fixed reads load on demand in the race and career workers. The UI
       // stays in separate chunks that only the debug flags request.
       'assets/relate/debug.js',
-      'assets/relate/dossier.js',
+      'assets/relate/paddock.js',
       'assets/relate/rivalry.js',
       'assets/relate/graph-view.js',
-      'assets/relate/reasons.js',
       'assets/relate/reasons.js',
       'assets/relate/thoughts.js',
       'assets/relate/graph-overlay.js',

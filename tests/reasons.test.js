@@ -134,12 +134,13 @@ test('a surprise needs a new belief, a revision and its own fall event', async (
   const second = { ...hit, event: 3, t: 13 }
   assert.equal(await crashed(engine, mind, second), false)
   assert.equal(await recordSurprise(engine, mind, heat, self, second), null)
-  assertBudget(
+  const median = assertBudget(
     surprise.name,
     () => rows(mind.handle, surprise, { key: ice.key, t: 10, event: 2, rider: mind.id }),
     surprise.budgetMs,
     { samples: 12, warmup: 3 },
   )
+  t.diagnostic(`${surprise.name} median ${median.toFixed(3)} ms`)
 })
 
 test('legacy intents omit because, and paths reject unknown relationships, markup and extra data', () => {
@@ -225,6 +226,7 @@ test('live decisions explain a tip at adoption and a surprise at the time of the
     assert.equal(field.stats.errors, 0)
     assert.equal(heat.reasons.length, 1)
     const [reason] = heat.reasons
+    t.diagnostic(JSON.stringify(reason))
     assert.equal(reason.kind, warned ? 'avoid' : 'surprise')
     assert.equal(reason.station, spot.station)
     assert.equal(reason.lane, spot.lane)
