@@ -104,11 +104,14 @@ function feel(decision, persona) {
   for (const n of decision.near) {
     if (Math.abs(n.along) > THINK.reach) continue
     let it = null
-    if (!n.mate && (n.grudge ?? 0) >= THINK.grudge && Math.abs(n.across) <= shove.across) {
+    if ((n.grudge ?? 0) >= THINK.grudge && Math.abs(n.across) <= shove.across) {
       if (n.along <= -shove.along && -n.along < TACTICS.blockGap && (n.closing ?? 0) >= 0)
         it = { tactic: 'block', weight: n.grudge }
       else if (Math.abs(n.along) < shove.along && n.across && (persona.aggression ?? 0) >= 0.5)
         it = { tactic: 'shove', weight: n.grudge }
+      // Explicitly stand down for a teammate. Returning no intent would
+      // allow the ordinary rule to make the very same hostile move.
+      if (it && n.mate) it.tactic = 'settle'
     }
     // Only take an existing wake, with room ahead for the fixed decision lag.
     // Don't cross the field or follow a rider into a last-second slingshot.
@@ -126,7 +129,12 @@ function feel(decision, persona) {
       it.weight > best.weight ||
       (it.weight === best.weight && Math.abs(n.along) < Math.abs(best.along))
     if (better)
-      best = { ...it, target: n.id, along: n.along, reason: it.tactic === 'draft' ? 'respect' : 'grudge' }
+      best = {
+        ...it,
+        target: n.id,
+        along: n.along,
+        reason: n.mate || it.tactic === 'draft' ? 'respect' : 'grudge',
+      }
   }
   return best
 }

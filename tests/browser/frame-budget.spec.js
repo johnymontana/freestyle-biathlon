@@ -124,7 +124,17 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
       `${THROTTLE}x CPU, ${raced.toFixed(1)} s raced, ${frames.length} frames: Relate monitor median ${median.toFixed(3)} ms, p95 ${p95.toFixed(3)} ms, max ${sorted.at(-1).toFixed(3)} ms`,
     )
     assert.ok(stats?.turns > 0, 'no mind turns recorded')
-    const { turns, late, skipped, errors: turnErrors, missed, calls } = stats
+    const { turns, late, skipped, errors: turnErrors, missed, calls, countdownMs, gateMs } = stats
+    const peak = Math.max(...countdownMs)
+    console.log(
+      `Countdown: ${countdownMs.length} draws, ${gateMs.length} gate steps, max ${peak.toFixed(3)} ms on the page`,
+    )
+    assert.ok(countdownMs.length && gateMs.length, 'no countdown measurements')
+    if (THROTTLE === 1) {
+      assert.ok(peak > 0 && peak <= 16.7, `countdown monitor peak ${peak} ms`)
+      // Open, publish and load each of seven minds, link, then exchange.
+      assert.ok(gateMs.length > 16, 'no time for an exchange before the start')
+    }
     console.log({
       worker: stats.worker,
       turns,

@@ -138,23 +138,25 @@ export async function* buildPaddock(engine, riders, minds, share) {
 
 // A listener can have private evidence of its own. Record actual delivery,
 // but only copy a new belief learned from this teller into the public chain.
-export async function confirm(engine, paddock, { from, to, facts, feeling }) {
+export async function confirm(engine, paddock, delivery) {
   if (!engine || !isOpen(paddock)) return null
-  const heard = facts.map(({ kind, spot, source, teller, t, conf }) => {
+  return engine.transaction(paddock.handle, (tx) => acknowledge(tx, delivery))
+}
+
+export async function acknowledge(tx, { from, to, facts, feeling }) {
+  const heard = facts.map(({ kind, spot, source, teller, t, conf, from: prior }) => {
     const key = claimKey(from, kind, spot)
-    if (source !== 'told' || (teller && teller !== from)) return { key, repeats: false }
+    if (source !== 'told' || teller !== from || conf === prior) return { key, repeats: false }
     return { key, repeats: true, copy: claimKey(to, kind, spot), t, conf }
   })
-  return engine.transaction(paddock.handle, async (tx) => {
-    const rows = await tx.call(catalog.delivered, { to, facts: heard })
-    if (!rows) return null
-    if (feeling && rows.length) {
-      const { respect, grudge, t } = feeling
-      if (!(await tx.call(catalog.loadShows, { rider: from, shows: [{ id: to, respect, grudge, t }] })))
-        return null
-    }
-    return true
-  })
+  const rows = await tx.call(catalog.delivered, { to, facts: heard })
+  if (!rows || rows.length !== heard.length) return null
+  if (feeling && rows.length) {
+    const { respect, grudge, t } = feeling
+    if (!(await tx.call(catalog.loadShows, { rider: from, shows: [{ id: to, respect, grudge, t }] })))
+      return null
+  }
+  return true
 }
 
 export async function ask(engine, paddock, name, params = {}) {

@@ -7,7 +7,7 @@ import { beliefHistory } from '../src/relate/history.js'
 import { beliefKey, createMind, decide, disprove, freeMind, observe } from '../src/relate/mind.js'
 import { openMinds } from '../src/relate/minds.js'
 import { ask, claimKey } from '../src/relate/paddock.js'
-import { failedTips, heard, listen } from '../src/relate/statements/mind.js'
+import { failedTips, heard, listen, loadBeliefs } from '../src/relate/statements/mind.js'
 import { course, engine, entries, lattice, lines } from './minds.js'
 
 const ice = (station, lane = 4) => {
@@ -120,6 +120,38 @@ test('a tip cannot overrule a sighting, and a failed tip costs trust', async () 
     )
     assert.equal(tipsHeard[0].conf, 0.1)
     assert.equal(tipsHeard[1].conf, tips[1].conf * 0.5)
+  })
+})
+
+test('a repeated offer does not publish a private doubt that the listener kept back', async () => {
+  await field(2, async (gate, [scout, friend]) => {
+    const [tip] = tips
+    await engine.call(friend.handle, listen, {
+      from: scout.id,
+      facts: [tip],
+      run: friend.run,
+      t: 1,
+      trust: 0.6,
+    })
+    await disprove(engine, friend, { ...tip, t: 2 })
+    // Forty newer doubts fill the listener's publication before this one.
+    const beliefs = Array.from({ length: 40 }, (_, i) => ({
+      ...ice(i),
+      run: friend.run,
+      t: i + 3,
+      source: 'saw',
+      conf: 0.1,
+    }))
+    await engine.call(friend.handle, loadBeliefs, { beliefs })
+    await finish(gate)
+    const who = await ask(engine, gate.paddock, 'whoKnows', { spot: tip.spot })
+    assert.deepEqual(
+      who.find((r) => r.id === friend.id),
+      { id: friend.id, told: true, holds: false },
+    )
+    const key = claimKey(friend.id, tip.kind, tip.spot)
+    assert.deepEqual(await ask(engine, gate.paddock, 'tipChain', { key }), [])
+    assert.equal((await received(friend)).find((r) => r.key === tip.key).conf, 0.1)
   })
 })
 

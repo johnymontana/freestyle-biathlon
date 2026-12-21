@@ -59,7 +59,7 @@ function holders(log, states) {
       const it = held.get(rider.id)
       if (!live(it, h.clock)) return null
       if (it.reason === 'payoff' && it.tactic === 'settle' && choice !== 'shove') return null
-      const inputs = execute(it, view, h)
+      const inputs = execute(it, view, h, choice)
       if (inputs && states && it.reason === 'payoff') states.get(rider.id).trial.applied = true
       return inputs && { name: it.tactic, inputs }
     },
@@ -205,7 +205,9 @@ export async function openMinds(
     errors: 0,
     crashes: 0,
     turnMs: [],
+    // Gate steps can span draws. The monitor records page time per draw separately.
     gateMs: gate.frameMs,
+    countdownMs: [],
   }
   // Relate's running total at the last frame: what was spent since, the last turn included, counts
   // against this frame's budget.
@@ -264,6 +266,9 @@ export async function openMinds(
     const { rider, mind } = state
     const race = rider.race
     const seen = perceiveRace(rider, heat, { since: state.since })
+    // Frames can append crashes while the worker reads. Leave those for the
+    // next snapshot, when the corresponding Seen events are available too.
+    const crashCount = state.crashed.length
     const opportunity = contest(rider, heat, seen)
     // Snapshot before any await. An intent can end while this turn records.
     // Leave its report queued until its write succeeds, even after a timeout.
@@ -304,7 +309,7 @@ export async function openMinds(
     pending.result = it
     pending.done = true
     state.since = seen.next
-    const crashes = state.crashed.splice(0)
+    const crashes = state.crashed.splice(0, crashCount)
     // The snow ahead changes little within a station or two, so a rider looks again only once it
     // has moved SENSE_EVERY stations or changed lane.
     const look = Math.abs(at.station - state.looked.station) >= SENSE_EVERY || at.lane !== state.looked.lane
