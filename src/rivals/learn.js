@@ -45,13 +45,24 @@ export function contest(rider, heat, { near, situation }) {
 export function learnedIntent(learned, persona, roll, clock) {
   // Don't change tactics on one unlucky contact. Two attempts still
   // count as repeated evidence after the between-heat discount.
-  if (!learned?.rows.some((r) => r.tactic === 'shove' && r.n >= 1.5)) return null
+  const shove = learned?.rows.find((r) => r.tactic === 'shove')
+  if (!shove || shove.n < 1.5) return null
+  // Two small losses in the same contest can stem from a single tussle.
+  // Wait for a third attempt or half a place lost on average. A previous
+  // heat gives us independent evidence against this opponent.
+  if (!shove.past && shove.n < 3 && shove.expected > -0.5) return null
   const score = (name, prior) => {
     const { n = 0, expected = 0, scars = 0 } = learned.rows.find((r) => r.tactic === name) ?? {}
     return (prior + n * expected) / (n + 1) + (0.2 * persona.risk) / Math.sqrt(n + 1) - 0.5 * scars
   }
   if (score('shove', 0.4) + (roll - 0.5) * persona.risk * 0.2 >= score('settle', 0)) return null
-  return intent({ tactic: 'settle', reason: 'payoff', target: learned.target, expiry: clock + 0.5 })
+  return intent({
+    tactic: 'settle',
+    reason: 'payoff',
+    target: learned.target,
+    expiry: clock + 0.5,
+    watchCounter: !shove.past,
+  })
 }
 
 export function record(state, rider, heat, it) {
