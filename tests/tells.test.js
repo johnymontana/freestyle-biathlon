@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { makeCourse } from '../src/geo.js'
 import { Heat, human } from '../src/heat.js'
-import { shoveKeys } from '../src/race.js'
+import { shove, shoveKeys } from '../src/race.js'
 import { LAG, tapedMinds } from '../src/relate/minds.js'
 import { intentFrom } from '../src/relate/think.js'
 import { intent } from '../src/rivals/intent.js'
@@ -28,8 +28,14 @@ const move = (tactic, expiry = 1, target = 'player') => intent({ tactic, target,
 
 test('a seeded heat gives fair warning before every targeted attack, including when re-raced from tape', () => {
   for (const hz of [60, 90]) {
-    for (const tactic of ['block', 'shove', 'slingshot']) {
-      const along = { block: -5, shove: 0, slingshot: 5 }[tactic]
+    // From five metres the player closes into shove range before a block
+    // matures. From nine metres there is still room to cover the line.
+    for (const [tactic, along] of [
+      ['block', -5],
+      ['block', -9],
+      ['shove', 0],
+      ['slingshot', 5],
+    ]) {
       const across = tactic === 'shove' ? 1 : 0
       const near = [{ id: 'player', along, across, grudge: 1 }]
       const it =
@@ -46,13 +52,18 @@ test('a seeded heat gives fair warning before every targeted attack, including w
       const marked = riderTells(true).take(live.rider, it, live.heat)
       const log = [{ tick: LAG, t: live.heat.clock, rider: live.rider.id, ...marked }]
       const attacks = []
+      const gaps = []
       const { heat, rider, notices } = field((r, h) => {
         tape.due(r, h)
-        const choice = tape.inputs(r, viewOf(r, h), h)
+        const view = viewOf(r, h)
+        const choice = tape.inputs(r, view, h)
+        if (tactic === 'block' && h.clock >= live.heat.clock + 0.5 && h.clock < it.expiry)
+          gaps.push(view.behind?.gap)
         r.input.keys.clear()
         if (h.ticks === LAG) assert.equal(choice?.name, 'settle')
         if (!choice || choice.name === 'settle') return
         assert.equal(choice.name, tactic)
+        if (tactic === 'block') assert.ok(view.behind.gap >= shove.along)
         attacks.push(h.clock)
         if (tactic === 'shove') {
           assert.equal(choice.inputs.shove, 1)
@@ -60,7 +71,7 @@ test('a seeded heat gives fair warning before every targeted attack, including w
         } else assert.equal(choice.inputs.aim.follow, 0)
       })
       const tape = tapedMinds(heat, JSON.parse(JSON.stringify(log)))
-      // Two skiers already past the start, in reach for the whole warning.
+      // Two skiers already past the start. The gap can change during a tell.
       for (const r of heat.riders)
         Object.assign(r.race, { phase: 'ski', elapsed: 10, d: 15, x: 0, speed: 20, tow: 1, boost: 50 })
       heat.player.race.d += along
@@ -78,6 +89,11 @@ test('a seeded heat gives fair warning before every targeted attack, including w
         notices.filter((n) => n.kind === 'tell'),
         live.notices,
       )
+      if (tactic === 'block' && along === -5) {
+        assert.ok(gaps.length && gaps.every((gap) => gap < shove.along))
+        assert.deepEqual(attacks, [], 'the warning cannot force an unsafe block')
+        continue
+      }
       assert.ok(attacks.length, tactic + ' executed')
       for (const t of attacks) assert.ok(t - tell.t >= 0.5 && t - tell.t <= 1)
       if (tactic === 'shove') assert.equal(heat.events.find((e) => e.kind === 'shove')?.t, attacks[0])
