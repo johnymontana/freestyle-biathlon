@@ -89,7 +89,8 @@ test('map and payoff changes exclude unused routes, rule matches and infeasible 
 })
 
 test('the shortcut comparison counts a piste decision once, only if it changed the tactic', () => {
-  const rider = { id: 'a' }
+  const race = { course: { glades: [{ type: 'shortcut', enter: 100 }] }, d: 90, next: 0 }
+  const rider = { id: 'a', race }
   const heat = { riders: [rider], ticks: 1, clock: 0 }
   const b = brain()
   const brains = new Map([[rider.id, b]])
@@ -161,4 +162,41 @@ test('grudge and respect count executed changes once, including standing down fo
   assert.equal(out.grudgeTacticChangesShare, 1 / 16)
   assert.equal(out.respectTacticChangesShare, 2 / 16)
   assert.equal(out.moves, 3)
+})
+
+test('tape replay drops a shortcut veto that reaches the rider too late', () => {
+  const fork = { type: 'shortcut', enter: 100 }
+  const race = { course: { glades: [fork] }, d: 99, next: 0 }
+  const rider = { id: 'a', race }
+  const heat = { riders: [rider], ticks: 12, clock: 0.2 }
+  const b = brain()
+  const brains = new Map([[rider.id, b]])
+  const moves = watchMoves(brains)
+  const veto = {
+    rider: 'a',
+    t: 0.2,
+    target: null,
+    tactic: 'conserve',
+    lane: null,
+    expiry: 1,
+    reason: 'piste',
+  }
+  tapedMinds(
+    heat,
+    [
+      { ...veto, tick: 12 },
+      { ...veto, tick: 13 },
+    ],
+    brains,
+  )
+  const inputs = () => b.inputs(rider, { balance: 1 }, heat, 'shove')
+  b.due(rider, heat)
+  assert.equal(inputs().inputs.forks, false)
+  race.d = fork.enter
+  assert.equal(inputs(), null, 'a held veto ends at the gate')
+  heat.ticks++
+  race.d++
+  assert.equal(b.due(rider, heat), true)
+  assert.equal(inputs(), null, 'a delayed decision cannot suppress a shove')
+  assert.equal(moves(heat, { turns: 2 }).pisteTacticChanges, 1)
 })
