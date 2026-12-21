@@ -103,6 +103,21 @@ test('tape times, rider choice, paths and moments survive closing the heat and s
   assert.equal(at(1.99).reason, undefined)
 })
 
+test('captions and decisions can each round-trip without the other log', () => {
+  const { tape, race } = recording()
+  const { reasons, intents } = tape
+  delete tape.intents
+  const captions = readTape(writeTape(tape), race)
+  assert.deepEqual(captions.reasons, reasons)
+  assert.deepEqual(captions.intents, [])
+  delete tape.reasons
+  assert.deepEqual(readTape(writeTape(tape), race).intents, [])
+  tape.intents = intents
+  const decisions = readTape(writeTape(tape), race)
+  assert.deepEqual(decisions.intents, intents)
+  assert.deepEqual(decisions.reasons, [])
+})
+
 test('Thoughts renders tape text literally, fades on tape time and removes its snow marker', () => {
   const { tape, race } = recording()
   const view = new Playback(readTape(writeTape(tape), race))

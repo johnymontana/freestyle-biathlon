@@ -22,7 +22,11 @@ const wildlife = (tape) =>
 // A rider can renew the same intent several times a second. Keep each step of its
 // explanation once. The optional columns leave old tapes and intent readers intact.
 function decisions(tape) {
-  if (!tape.reasons?.length && !tape.intents.some((it) => it.because)) return { intents: tape.intents }
+  // Legacy tapes can lack either log. A surprise can also stand alone
+  // without any steering decision, so keep the two columns independent.
+  const intents = tape.intents ?? []
+  const reasons = tape.reasons ?? []
+  if (!reasons.length && !intents.some((it) => it.because)) return { intents }
   const steps = []
   const ids = new Map()
   const pack = (path) =>
@@ -32,9 +36,9 @@ function decisions(tape) {
       return ids.get(key)
     })
   return {
-    intents: tape.intents.map(({ because, ...it }) => it),
-    because: tape.intents.map((it) => pack(it.because)),
-    reasons: tape.reasons.map((row) => ({ ...row, path: pack(row.path) })),
+    intents: intents.map(({ because, ...it }) => it),
+    because: intents.map((it) => pack(it.because)),
+    reasons: reasons.map((row) => ({ ...row, path: pack(row.path) })),
     steps,
     names: tape.names,
     heatOffset: tape.heatOffset,
