@@ -63,6 +63,7 @@ export async function connectRace(worker) {
   return {
     create: (options) => ask({ op: 'create', options }),
     seed: (steps) => ask({ op: 'seed', steps: names(steps) }),
+    readSnapshot: (handle, steps) => ask({ op: 'readSnapshot', handle, steps: names(steps) }),
     writeSteps: (handle, steps) => ask({ op: 'writeSteps', handle, steps: names(steps) }),
     openBundle: (bytes) => ask({ op: 'openBundle', bytes }),
     call,
