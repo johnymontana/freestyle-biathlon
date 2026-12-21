@@ -627,3 +627,22 @@ test('a slow background batch waits for its cost and results drain the backlog i
   assert.ok(result)
   assert.deepEqual(result, await expected.results(1))
 })
+
+test('live batches charge 2 ms per frame, cap the delay and still skip a busy frame', async () => {
+  const heat = proxy(simulated)
+  const timed = Object.create(engine)
+  let ms = 0
+  let cost = 6
+  timed.elapsed = () => (ms += cost)
+  const session = await openHeatSession(timed, heat)
+  heat.events.push(...simulated.events.slice(0, 95))
+  assert.equal(await session.flush(0), true)
+  assert.equal(await session.flush(0), false)
+  assert.equal(await session.flush(0), false)
+  cost = 500
+  assert.equal(await session.flush(0), true)
+  for (let i = 1; i < 30; i++) assert.equal(await session.flush(0), false)
+  assert.equal(await session.flush(FLUSH_SKIP_MS), false)
+  assert.equal(await session.flush(0), true)
+  await session.close()
+})

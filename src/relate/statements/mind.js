@@ -194,7 +194,7 @@ export const linkSteps = statement(
 // a map so later issues can add keys, and new parts are new columns. src/relate/think.js turns
 // the row into one intent (#201). The intent held is not read back here: reading INTENDS in this
 // row doubled its cost (0.44 to 1.0 ms in Node), and the field already holds it.
-export const decide = statement(
+export const decide = /* @__PURE__ */ statement(
   'mind.decide',
   `MATCH (me:Self)
    RETURN
