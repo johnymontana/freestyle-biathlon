@@ -16,12 +16,17 @@ export const crews = statement(
 // Seen is a rolling buffer. Copy only events that changed a feeling into the
 // longer-lived explanation. A pass within two seconds of a shove on the
 // same rider doesn't earn respect. Consume each sighting only once.
+// Resolve the indexed sighting and its actor first. The FEELS link to
+// the victim already records whether they belong to the witness's crew.
 export const react = statement(
   'mind.react',
-  `MATCH (s:Seen {seq: $seq}), (me:Self)-[f:FEELS]->(r:Rival)
-   WHERE s.used IS NULL AND r.id = s.rider
-     AND ((s.kind = 'shove' AND (s.other = me.id OR EXISTS {
-       MATCH (me)-[:CREW]->(:Crew)<-[:CREW]-(mate:Rival) WHERE mate.id = s.other }))
+  `MATCH (s:Seen {seq: $seq}) WHERE s.used IS NULL
+   WITH s MATCH (me:Self)-[f:FEELS]->(r:Rival)
+   WHERE r.id = s.rider
+   WITH s, me, f, r
+   OPTIONAL MATCH (me)-[link:FEELS]->(mate:Rival) WHERE mate.id = s.other
+   WITH s, me, f, r, link
+   WHERE ((s.kind = 'shove' AND (s.other = me.id OR link.mate))
        OR (s.kind = 'overtake' AND s.other = me.id AND s.t > coalesce(f.shoved, -3) + 2))
    WITH s, r, f, s.kind = 'shove' AND s.other = me.id AS hit,
      CASE WHEN s.kind = 'overtake' THEN 0.0 WHEN s.other = me.id THEN 0.3 ELSE 0.1 END AS a,
