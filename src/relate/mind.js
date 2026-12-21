@@ -217,7 +217,15 @@ export async function intend(engine, mind, it, t) {
 export async function perceive(engine, mind, { situation, near, seen }, saw, t, crashes = []) {
   if (!isOpen(mind)) return null
   for (const b of saw) if (!BELIEF_KINDS.includes(b.kind)) throw new Error(`unknown belief kind ${b.kind}`)
-  if ((await engine.call(mind.handle, catalog.perceive, { s: situation, t, near })) === null) return null
+  // Keep the complete snapshot in the graph without writing unchanged fields.
+  // A missed turn must leave the baseline at the last successful write.
+  const s = {}
+  for (const key of Object.keys(situation))
+    if (situation[key] !== mind.situation?.[key]) s[key] = situation[key]
+  const statement = near.length || mind.inView !== false ? catalog.perceive : catalog.situation
+  if ((await engine.call(mind.handle, statement, { s, t, near })) === null) return null
+  mind.situation = { ...situation }
+  mind.inView = near.length > 0
   if (seen.length && (await engine.call(mind.handle, catalog.witness, { seen })) === null) return null
   if (seen.length && !(await reactToSeen(engine, mind, seen))) return null
   // The witnessing write comes first so a crash can name its Seen event.
