@@ -212,7 +212,22 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y lcov
-          lcov -a coverage/coverage-1/lcov.info -a coverage/coverage-2/lcov.info --branch-coverage -o coverage/lcov.info
+          # Node emits FN and FNDA in declaration order and reuses names
+          # (e.g. Atlas.$.onclick). LCOV requires an unambiguous name per file.
+          for shard in 1 2; do
+            awk '
+              /^SF:/ { declared = counted = 0; delete used }
+              /^FN:/ {
+                split($0, fn, ",")
+                suffix[++declared] = "@" substr(fn[1], 4) "." ++used[fn[1]]
+                $0 = $0 suffix[declared]
+              }
+              /^FNDA:/ { $0 = $0 suffix[++counted] }
+              /^end_of_record/ && declared != counted { exit 1 }
+              { print }
+            ' "coverage/coverage-$shard/lcov.info" > "coverage/$shard.info"
+          done
+          lcov -a coverage/1.info -a coverage/2.info --branch-coverage -o coverage/lcov.info
           node scripts/coverage-summary.mjs
 
   # Gate 1 (#197): race-quality bands under rules 2, 100 seeds on three courses. Prints pass or
