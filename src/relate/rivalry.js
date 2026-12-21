@@ -2,7 +2,7 @@
 // the results gets the same field, even if another heat has started to load.
 import { circuitFeelings } from './feelings.js'
 import { graphView } from './graph-view.js'
-import { ask } from './paddock.js'
+import { reportRow } from './paddock.js'
 import { readDossier } from './dossier.js'
 import { feelings } from './statements/mind-memory.js'
 import { grudges } from './statements/feelings.js'
@@ -89,11 +89,10 @@ export async function readRivals(engine, field, heat) {
   // Each rider has a separate handle. Queue the snapshots in one pass
   // and keep the field order even if the worker replies out of order.
   const riders = field.minds().filter(({ mind }) => !mind.closed)
-  const [graph, ...reports] = await Promise.all([
-    ask(engine, paddock, 'web'),
+  const [web, ...reports] = await Promise.all([
+    reportRow(engine, paddock, 'web'),
     ...riders.map(({ mind }) => readDossier(engine, mind, paddock)),
   ])
-  const web = graph?.[0]
   for (const [i, lines] of reports.entries()) {
     if (lines?.length) cards.set(riders[i].id, lines)
   }

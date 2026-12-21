@@ -170,11 +170,14 @@ test('the worker receives both finish reads before the first reply, after dispro
   const remote = {
     seed: async () => 1,
     free: async () => {},
-    transaction: async (_, fn) => fn({ call: () => written.promise }),
-    call(_, { name }) {
-      reads.push(name)
-      return name === 'paddock.unreliable' ? ranking.promise : [{ chain: ['b', 'a'] }]
-    },
+    transaction: async (_, fn) =>
+      fn({
+        call({ name }) {
+          if (name === 'paddock.discredit') return written.promise
+          reads.push(name)
+          return name === 'paddock.unreliable' ? ranking.promise : [{ chain: ['b', 'a'] }]
+        },
+      }),
   }
   const session = paddockSession()
   try {

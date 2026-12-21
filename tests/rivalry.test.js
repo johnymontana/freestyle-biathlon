@@ -66,10 +66,10 @@ test('independent reports start together and keep the field order after a late r
   const first = Promise.withResolvers()
   const reads = []
   const engine = {
-    transaction(handle) {
+    readSnapshot(handle) {
       reads.push(handle)
       const rows = [{ hazards: handle, skill: 0.7 }]
-      return handle === 1 ? first.promise : rows
+      return handle === 1 ? first.promise : [rows]
     },
   }
   const field = {
@@ -80,7 +80,7 @@ test('independent reports start together and keep the field order after a late r
   }
   const pending = readRivals(engine, field, { riders: [] })
   assert.deepEqual(reads, [1, 2])
-  first.resolve([{ hazards: 1, skill: 0.5 }])
+  first.resolve([[{ hazards: 1, skill: 0.5 }]])
   const { cards } = await pending
   assert.deepEqual([...cards.keys()], ['a', 'b'])
   assert.equal(cards.get('b')[0].row, 2)

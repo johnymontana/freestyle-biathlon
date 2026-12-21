@@ -4,7 +4,7 @@
 import { human } from '../heat.js'
 import { LANES } from './lattice.js'
 import { BELIEF_KINDS, BELIEF_SOURCES } from './mind.js'
-import { closeOnce, isOpen, openSeeded } from './seed.js'
+import { closeOnce, isOpen, openSeeded, readSnapshot } from './seed.js'
 import { publishClaims, publishFeelings } from './statements/mind.js'
 import * as catalog from './statements/paddock.js'
 
@@ -211,6 +211,27 @@ export async function acknowledge(tx, { from, to, facts, feeling }, round = 1) {
       return null
   }
   return heard
+}
+
+// Trust and the claims available for retelling must describe the same
+// completed round. Disproofs commit before this snapshot begins.
+export function roundResults(engine, paddock, retelling) {
+  if (!engine || !isOpen(paddock)) return null
+  const steps = [[catalog.unreliable]]
+  if (retelling) steps.push([catalog.relay, { round: paddock.round }])
+  return readSnapshot(engine, paddock.handle, steps)
+}
+
+// Only the results panel calls these reads. A false-tip story in a live
+// race still goes through ask() and the ordinary statement deadline.
+export async function reportRow(engine, paddock, name, params = {}) {
+  if (!engine || !isOpen(paddock)) return
+  if (!['web', 'tradedTip', 'tipChain'].includes(name)) throw new Error('unknown paddock report')
+  const args =
+    name === 'tipChain' ? { key: current(paddock, params.key) } : { ...params, round: paddock.round }
+  const query = name === 'tipChain' ? catalog.tipChain : catalog.circuitReads[name]
+  const result = await readSnapshot(engine, paddock.handle, [[query, args]])
+  return result?.[0]?.[0]
 }
 
 export async function ask(engine, paddock, name, params = {}) {

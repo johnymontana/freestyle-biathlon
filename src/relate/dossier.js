@@ -1,8 +1,8 @@
 // The rider's first-person debrief. Keep each source row with its line
 // for inspection. Only the corroborated tip chain comes from the paddock.
 import { STEP } from '../terrain.js'
-import { isOpen } from './seed.js'
-import { ask } from './paddock.js'
+import { isOpen, readSnapshot } from './seed.js'
+import { reportRow } from './paddock.js'
 import { riderName } from './reasons.js'
 import { dossier } from './statements/dossier.js'
 
@@ -64,12 +64,12 @@ export function dossierText(kind, row) {
 
 export async function readDossier(engine, mind, paddock) {
   if (!engine || !isOpen(mind)) return null
-  const rows = await engine.transaction(mind.handle, (tx) => tx.call(dossier, { run: mind.run }))
+  const [rows] = (await readSnapshot(engine, mind.handle, [[dossier, { run: mind.run }]])) ?? []
   const facts = rows?.[0]
   if (!facts) return null
-  const [tip] = (await ask(engine, paddock, 'tradedTip', { id: mind.id })) ?? []
+  const tip = await reportRow(engine, paddock, 'tradedTip', { id: mind.id })
   if (tip) {
-    const [source] = (await ask(engine, paddock, 'tipChain', { key: tip.key })) ?? []
+    const source = await reportRow(engine, paddock, 'tipChain', { key: tip.key })
     // Without a public origin the direct trade still has two known ends.
     facts.tip = { ...tip, chain: source?.chain ?? [tip.to, tip.from] }
   }

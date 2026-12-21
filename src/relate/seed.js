@@ -29,6 +29,16 @@ export async function writeSteps(engine, handle, steps) {
   })
 }
 
+// A results snapshot follows the final write. Only fixed reads may use
+// this path. The race worker can return all rows in one round trip.
+export async function readSnapshot(engine, handle, steps) {
+  if (steps.some(([statement]) => statement.kind !== 'read')) throw new Error('Expected a read statement')
+  if (engine.readSnapshot) return engine.readSnapshot(handle, steps)
+  return engine.transaction(handle, (tx) =>
+    Promise.all(steps.map(([statement, params]) => tx.call(statement, params))),
+  )
+}
+
 // Whether a relate opened here can still be used: not the null of an absent or failed engine,
 // and not yet closed.
 export const isOpen = (holder) => holder != null && !holder.closed

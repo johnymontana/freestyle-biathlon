@@ -20,6 +20,7 @@ import {
   openPaddock,
   recordReceipts,
   refresh,
+  roundResults,
 } from './paddock.js'
 import { failedTips, listen } from './statements/mind.js'
 
@@ -61,12 +62,7 @@ export function paddockSession({ retelling = true } = {}) {
       const run = async () => {
         if (!(await discredit(engine, graph, keys))) return
         completed = graph.round
-        // Both reads use the same completed round. Queue them together so
-        // rendering the results can't delay the worker's second request.
-        const [ranks, tips] = await Promise.all([
-          ask(engine, graph, 'unreliable'),
-          retelling ? ask(engine, graph, 'relay') : [],
-        ])
+        const [ranks, tips] = (await roundResults(engine, graph, retelling)) ?? []
         this.trust = new Map((ranks ?? []).map(({ id, share }) => [id, 0.6 - 0.2 * share]))
         this.tips = tips ?? []
       }
