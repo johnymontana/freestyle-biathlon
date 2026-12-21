@@ -107,13 +107,14 @@ test('payoffs are specific to the context and opponent, discounted after a heat 
   await learn(engine, mind, outcome)
   await learn(engine, mind, { ...outcome, gain: 0.2, scars: [] })
   const close = await rank(engine, mind, chance)
-  assert.deepEqual(close.rows, [{ tactic: 'shove', n: 2, expected: 0.1, scars: 1 }])
-  assert.equal(learnedIntent(close, persona, 0.5, 0).target, 'b')
+  assert.deepEqual(close.rows, [{ tactic: 'shove', n: 2, expected: 0.1, scars: 1, past: false }])
+  assert.equal(learnedIntent(close, persona, 0.5, 0), null)
+  assert.equal(learnedIntent({ ...close, rows: [{ ...close.rows[0], n: 3 }] }, persona, 0.5, 0).target, 'b')
   assert.equal(await rank(engine, mind, { ...chance, context: 'far' }), null)
   assert.equal(await rank(engine, mind, { ...chance, target: 'c' }), null)
   await engine.call(mind.handle, decay)
   const far = await rank(engine, mind, { ...chance, d: chance.d + 30 })
-  assert.deepEqual(far.rows, [{ tactic: 'shove', n: 1.8, expected: 0.1, scars: 0 }])
+  assert.deepEqual(far.rows, [{ tactic: 'shove', n: 1.8, expected: 0.1, scars: 0, past: true }])
   assert.equal(learnedIntent(far, persona, 0.5, 0), null)
 })
 
@@ -134,7 +135,7 @@ test('record reports the outcome once and leaves a spatial scar for falling or t
   assert.equal(scars.length, 2)
   await learn(engine, mind, outcome)
   const learned = await rank(engine, mind, chance)
-  assert.deepEqual(learned.rows, [{ tactic: 'settle', n: 1, expected: -2.25, scars: 2 }])
+  assert.deepEqual(learned.rows, [{ tactic: 'settle', n: 1, expected: -2.25, scars: 2, past: false }])
   assert.equal(record(state, a, heat, null), null)
   await freeMind(engine, mind)
   assert.equal(await rank(engine, mind, chance), null)
@@ -142,11 +143,20 @@ test('record reports the outcome once and leaves a spatial scar for falling or t
 })
 
 test('a payoff cannot cancel a shove at a different rider or after the contest ends', () => {
-  const { heat, a } = duel(4)
+  const { heat, a, b } = duel(4)
   const view = viewOf(a, heat)
   const learned = { target: 'b', rows: [{ tactic: 'shove', expected: -1, n: 3, scars: 0 }] }
   const it = learnedIntent(learned, persona, 0.5, 0)
+  assert.equal(it.watchCounter, true)
+  assert.equal(execute(it, view, heat), null)
+  b.race.shoveWait = 0.6
   assert.deepEqual(execute(it, view, heat), {})
+  b.race.shoveWait = 0.5
+  assert.equal(execute(JSON.parse(JSON.stringify(it)), view, heat), null)
+  learned.rows[0].past = true
+  const prior = learnedIntent(learned, persona, 0.5, 0)
+  assert.deepEqual(execute(prior, view, heat), {})
+  b.race.shoveWait = 1
   assert.equal(execute({ ...it, target: 'c' }, view, heat), null)
   assert.equal(execute(it, { ...view, canShove: false }, heat), null)
   assert.equal(execute(it, { ...view, down: true }, heat), null)
