@@ -113,6 +113,15 @@ export const perceive = statement(
   1,
 )
 
+// No riders on either of two successive turns. The first empty view
+// already removed every link, so only the situation can have changed.
+export const situation = statement(
+  'mind.situation',
+  'MATCH (me:Self) SET me += $s, me.t = $t RETURN me.t AS t',
+  'write',
+  1,
+)
+
 // The race events the rider witnessed since its last turn ($seen: [{seq, kind, rider, other, d,
 // t}]), keeping the newest 32 :Seen (#202).
 export const witness = statement(
