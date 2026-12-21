@@ -230,6 +230,25 @@ test('a rider near the cap or the 150 m limit does not flicker between skier and
   assert.deepEqual(shown(), [false, false])
 })
 
+test('the named pass rival keeps a posed slot and a tag at contact, only in the highlight', async () => {
+  const field = rivals(heat(3, 0))
+  const views = rivalViews(new Group(), null, await rig(), field, flat)
+  const viewer = { d: 100, x: 0, line: null }
+  const states = field.map(({ race }, i) => ({ ...race, x: 0, line: null, d: [85, 90, 101][i] }))
+  const visible = (pair) => {
+    views.update(viewer, camera(80), { posed: 2, shadows: false }, states, false, { pair })
+    return views.views.map((v) => v.view.root.visible)
+  }
+  assert.deepEqual(visible(), [true, true, false])
+  assert.deepEqual(visible(field[2].id), [true, false, true])
+  assert.equal(views.markers.views[2].g.visible, true)
+  assert.equal(views.markers.views[2].mesh.visible, false)
+  assert.deepEqual(visible(), [true, true, false])
+  states[2].far = true
+  assert.deepEqual(visible(field[2].id), [true, true, false])
+  views.dispose()
+})
+
 test('in replay rivals come from the tape: a far one is a marker, a missing one hidden, and a seek starts afresh', async () => {
   const source = await rig()
   const h = heat(3, 0)

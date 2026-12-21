@@ -69,7 +69,7 @@ export function rivalViews(parent, sky, source, riders, place) {
     // starts afresh, so a moment looks the same however it is reached. places: each rider's
     // place for its name tag, in rider order, or none; ranging: the player is in the range
     // sight, which hides the tags (#184).
-    update(viewer, camera, limits, races, reset = false, { places = [], ranging = false } = {}) {
+    update(viewer, camera, limits, races, reset = false, { places = [], ranging = false, pair = null } = {}) {
       if (reset) {
         posed.clear()
         for (const v of views) v.shadow = null
@@ -84,12 +84,15 @@ export function rivalViews(parent, sky, source, riders, place) {
         }
         place(v.view.root, r, false)
         sphere.set(v.view.root.position, REACH)
+        // A replay pair is framed from outside both riders. Keep the named rival
+        // visible even at contact, using one of the existing posed slots.
+        const paired = pair === v.rider.id
         v.distance =
-          frustum.intersectsSphere(sphere) && !onViewer(r, viewer)
+          frustum.intersectsSphere(sphere) && (paired || !onViewer(r, viewer))
             ? v.view.root.position.distanceTo(camera.position)
             : Infinity
         // A rider already drawn as a skier keeps it until another is clearly nearer.
-        v.rank = v.distance - (posed.has(v) ? HOLD : 0)
+        v.rank = paired && v.distance <= POSED_WITHIN ? -Infinity : v.distance - (posed.has(v) ? HOLD : 0)
       })
       const near = views
         .filter((v) => v.rank <= POSED_WITHIN)
@@ -108,7 +111,7 @@ export function rivalViews(parent, sky, source, riders, place) {
         if (shadow !== v.shadow) for (const m of meshes) m.castShadow = shadow
         v.shadow = shadow
       }
-      markers.update(viewer, races, (rider) => !posed.has(byRider.get(rider)))
+      markers.update(viewer, races, (rider) => !posed.has(byRider.get(rider)), pair)
       markers.label(camera, races, places, ranging)
     },
     // The rivals drawn as skiers this frame, as riders for the spray and tracks (#167). bump: the

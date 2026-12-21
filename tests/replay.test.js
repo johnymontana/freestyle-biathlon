@@ -827,6 +827,20 @@ test('seeking to a pass moment and stepping backwards shows the same poses each 
   assert.equal(play.pair, null)
 })
 
+test('Watch opens within a second of the story and preserves the full replay loop', () => {
+  const play = new Playback({ duration: 30 })
+  for (const at of [0.1, 6.72, 30]) {
+    const start = Math.max(0, at - 3)
+    const moment = { type: 'story', start, at, end: at + 2, rider: 'b' }
+    play.highlight(moment)
+    assert.ok(play.position <= at && at - play.position < 1)
+    assert.deepEqual(play.loop, { start, end: Math.min(at + 2, play.duration) })
+    assert.equal(play.pair, 'b')
+    play.highlight({ ...moment, type: 'pass' })
+    assert.equal(play.position, start)
+  }
+})
+
 test('momentNear finds the nearest moment, of a type when asked', () => {
   const { tape } = passes()
   const [first, second] = tape.moments.filter((m) => m.type === 'pass')
