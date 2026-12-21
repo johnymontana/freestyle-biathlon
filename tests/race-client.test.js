@@ -13,6 +13,7 @@ import { createSelf, loadRivals, loadBeliefs, heard } from '../src/relate/statem
 import { startGate } from '../src/relate/gossip.js'
 import { ask, claimKey } from '../src/relate/paddock.js'
 import { tryLine } from '../src/relate/statements/shortcut.js'
+import { decay } from '../src/relate/statements/learn.js'
 import { readMeta } from '../src/relate/statements/career.js'
 import { loadFeatures, nextGate } from '../src/relate/statements/course.js'
 
@@ -63,6 +64,7 @@ test('seed a private graph in one worker request with the original catalog and p
   assert.deepEqual(sent, ['writeSteps'])
   assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [gate(7)])
   await assert.rejects(openSeeded(engine, [[readMeta]]), /Unknown race statement/)
+  await assert.rejects(engine.call(db, decay), /Unknown race statement/)
   await engine.free(db)
 })
 

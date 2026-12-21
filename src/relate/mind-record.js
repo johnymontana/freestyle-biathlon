@@ -2,6 +2,7 @@
 // Keep this module independent of the race, Relate, and the DOM.
 export const MIND_VERSION = 1
 export const MIND_BYTES = 150000
+export const recordBytes = (value) => new TextEncoder().encode(JSON.stringify(value)).length
 
 const token = (x) => typeof x === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(x)
 const integer = (x) => Number.isSafeInteger(x) && x >= 0 && x < 1e10
@@ -134,5 +135,5 @@ export function validMind(record, rider = record?.rider) {
     })
   )
     return false
-  return episodes.every(episode) && new TextEncoder().encode(JSON.stringify(record)).length <= MIND_BYTES
+  return episodes.every(episode) && recordBytes(record) <= MIND_BYTES
 }

@@ -2,7 +2,7 @@
 import { clamp } from '../terrain.js'
 import { batches } from './execute.js'
 import { stationAt } from './lattice.js'
-import { isOpen } from './seed.js'
+import { isOpen, writeSteps } from './seed.js'
 import * as catalog from './statements/episodes.js'
 
 export const EPISODE_LIMIT = 2000
@@ -137,12 +137,18 @@ export function observations(id, heat, since, previous) {
 
 // Advance the session only after the engine has accepted a write. Evictions
 // also work after restoring a shortened history with gaps in its sequence.
-export async function writeEpisodes(engine, mind, rows) {
+export async function writeEpisodes(engine, mind, rows, finished = false) {
   if (!isOpen(mind)) return null
   for (const row of rows) {
     const drop = mind.episodes.length === EPISODE_LIMIT ? mind.episodes[0].seq : 0
     const episode = { ...row, seq: mind.episodeSeq + 1 }
-    if (!(await engine.call(mind.handle, catalog.episode, { ...episode, drop }))) return null
+    // A final observation may arrive after the last turn. Commit it like
+    // other results writes, outside the live statement deadline.
+    const params = { ...episode, drop }
+    const saved = finished
+      ? await writeSteps(engine, mind.handle, [[catalog.episode, params]])
+      : await engine.call(mind.handle, catalog.episode, params)
+    if (!saved) return null
     if (drop) mind.episodes.shift()
     mind.episodes.push(episode)
     mind.episodeSeq = episode.seq

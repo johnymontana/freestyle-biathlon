@@ -5,7 +5,7 @@ import { BATCH } from './rows.js'
 import { isOpen, writeSteps } from './seed.js'
 import { initEpisodes } from './episodes.js'
 import { repriceSteps } from './map.js'
-import { MIND_BYTES, MIND_VERSION, validMind } from './mind-record.js'
+import { MIND_BYTES, MIND_VERSION, recordBytes, validMind } from './mind-record.js'
 import { loadEpisodes, readEpisodes } from './statements/episodes.js'
 import * as catalog from './statements/mind-memory.js'
 
@@ -19,11 +19,10 @@ const decay = (b) => ({ ...b, conf: (b.conf * 2) / 3 })
 // Oldest payoffs and scars go first. Measure the actual JSON, including
 // separators. Only serialize an individual row if we really need to evict it.
 function bounded(record) {
-  const bytes = (x) => new TextEncoder().encode(JSON.stringify(x)).length
-  let excess = bytes(record) - MIND_BYTES
+  let excess = recordBytes(record) - MIND_BYTES
   const { payoffs, scars, revisions, episodes, beliefs } = record
   const drop = (list) => {
-    excess -= bytes(list.shift()) + (list.length ? 1 : 0)
+    excess -= recordBytes(list.shift()) + (list.length ? 1 : 0)
   }
   while (excess > 0 && (payoffs.length || scars.length))
     drop((payoffs[0]?.heat ?? Infinity) <= (scars[0]?.heat ?? Infinity) ? payoffs : scars)

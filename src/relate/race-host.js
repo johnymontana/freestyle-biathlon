@@ -5,7 +5,9 @@ import * as course from './statements/course.js'
 import * as heat from './statements/heat-graph.js'
 import * as mind from './statements/mind.js'
 import * as map from './statements/map.js'
-import * as learn from './statements/learn.js'
+// The standalone decay write belongs to headless simulations. A new race
+// discounts restored payoffs when it loads them into a fresh mind.
+import { learningSchema, ranking, report } from './statements/learn.js'
 import * as episodes from './statements/episodes.js'
 import * as shadow from './statements/shadow.js'
 import * as saved from './statements/mind-memory.js'
@@ -23,7 +25,7 @@ for (const catalog of [
   heat,
   mind,
   map,
-  learn,
+  { learningSchema, ranking, report },
   episodes,
   shadow,
   saved,

@@ -110,10 +110,10 @@ export function careerSlot(
     // (src/heat-capture.js's captureHeat), with the tour stop's `site` when the heat ran from one.
     // Every REMIND_EVERY heats without a backup, reminds the player once (#73). Resolves to the
     // heat's number, or null when nothing was written.
-    async recordHeat(capture, { site = null, story = null, memories } = {}) {
+    async recordHeat(capture, options) {
       const career = await open()
       if (!usable(career) || career.readOnly) return null
-      const n = await module.recordHeat(career, module.heatRecord(capture, { site, story, memories }))
+      const n = await module.recordHeat(career, module.heatRecord(capture, options))
       if (n == null) return null
       // Only a heat that reached storage counts: a memory career whose save failed is gone at the
       // next visit, and that is not the browser clearing it.
