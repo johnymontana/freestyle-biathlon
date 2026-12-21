@@ -86,17 +86,24 @@ export const revisions = statement(
   'read',
   10,
 )
+
+// A fresh graph has no previous heads. Relate can match the whole batch
+// before creating any WAS edges. Collect each chain in sequence order,
+// then link its newest member to the belief and each to its predecessor.
 export const loadRevisions = statement(
   'memory.loadRevisions',
   `UNWIND $rows AS x
    MATCH (b:Belief) WHERE b.key = x.belief
    OPTIONAL MATCH (r:Rival) WHERE r.id = x.rival
-   WITH b, x, r ORDER BY x.seq
-   OPTIONAL MATCH (b)-[old:WAS]->(prior:Revision)
-   DELETE old
-   CREATE (b)-[:WAS]->(v:Revision) SET v = x
-   FOREACH (p IN CASE WHEN prior IS NULL THEN [] ELSE [prior] END | CREATE (v)-[:BEFORE]->(p))
-   FOREACH (o IN CASE WHEN r IS NULL THEN [] ELSE [r] END | CREATE (v)-[:BECAUSE]->(o))`,
+   CREATE (v:Revision) SET v = x
+   FOREACH (o IN CASE WHEN r IS NULL THEN [] ELSE [r] END | CREATE (v)-[:BECAUSE]->(o))
+   WITH b, v ORDER BY v.seq
+   WITH b, collect(v) AS chain
+   WITH b, chain, last(chain) AS head
+   CREATE (b)-[:WAS]->(head)
+   WITH chain UNWIND range(1, size(chain) - 1) AS i
+   WITH chain[i] AS newer, chain[i-1] AS older
+   CREATE (newer)-[:BEFORE]->(older)`,
   'write',
   30,
 )

@@ -154,6 +154,33 @@ test('real shortcut tips change the private fork choice and count each station o
   assert.deepEqual(await choose(), told)
 })
 
+test('one clear straight line removes the extra risk of weaving across the shortcut', async (t) => {
+  const learner = entries(4)[3]
+  const fork = shortcuts(lattice).get(0)
+  const ride = async (lanes) => {
+    const mind = await createMind(engine, learner.persona, {
+      lattice,
+      lines,
+      scouting: 0,
+      map: true,
+      seed: 1,
+    })
+    t.after(() => freeMind(engine, mind))
+    for (const [i, lane] of lanes.entries()) {
+      const station = [22, 23, 33][i]
+      await observe(engine, mind, { ...ice(station, lane), conf: 0.55, source: 'saw', t: i })
+    }
+    const p = approach(fork, { mind }, { d: 110, lateral: 0 }, { lane: 4 }, [])
+    return whatIf(engine, mind, p, learner.persona.risk)
+  }
+  const [left, middle, right] = fork.lanes
+  const clear = await ride([middle, right, middle])
+  const weave = await ride([middle, right, left])
+  assert.ok(weave.cost > clear.cost)
+  assert.equal(clear.take, true)
+  assert.equal(weave.take, false)
+})
+
 test('a tip cannot overrule a sighting, and a failed tip costs trust', async () => {
   await field(2, async (gate, [scout, friend]) => {
     await observe(engine, friend, { ...tips[0], conf: 0.25, t: 1, source: 'saw' })

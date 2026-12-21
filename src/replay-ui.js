@@ -154,7 +154,7 @@ export class ReplayView extends Playback {
     const choice = this.picker?.value
     const r = this.state
     if (!choice || !r || r.phase === 'range' || r.phase === 'leaving') return null
-    const id = choice === 'auto' ? directed(this.cues, this.position) : choice
+    const id = choice === 'auto' ? directed(this.cues, this.position, this.pair) : choice
     const s = id && r.rivals?.[this.tape.rivals.findIndex((t) => t.id === id)]
     return s && !s.far ? id : null
   }
@@ -183,8 +183,8 @@ export class ReplayView extends Playback {
     angleButtons.forEach((button, j) => button.setAttribute('aria-pressed', i === j))
     $('replayCamera').value = i
   }
-  // A pass or fall moment loops on the side camera, which frame() widens to keep the other rider
-  // in view (src/replay-camera.js). #187's race cameras take this over when they land.
+  // The automatic director keeps the player and the selected rival in frame together
+  // throughout a pass or fall. The rider picker can still override that shot.
   highlight(moment) {
     super.highlight(moment)
     if (this.pair) this.choose(0)

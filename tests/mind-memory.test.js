@@ -11,9 +11,10 @@ import { learn, rank } from '../src/relate/learn.js'
 import { createMind, freeMind, observe, readTurn } from '../src/relate/mind.js'
 import { saveMind, restoreMind } from '../src/relate/mind-memory.js'
 import { MIND_BYTES, MIND_VERSION, validMind } from '../src/relate/mind-record.js'
-import { loadEpisodes } from '../src/relate/statements/episodes.js'
+import { episodeSchema, loadEpisodes } from '../src/relate/statements/episodes.js'
+import { revisions as inspectRevisions } from '../src/relate/statements/inspect.js'
 import { learningSchema } from '../src/relate/statements/learn.js'
-import { episodeSchema } from '../src/relate/statements/episodes.js'
+import { unpackMind } from '../src/relate/rows.js'
 import { openSeeded } from '../src/relate/seed.js'
 import {
   schema,
@@ -245,6 +246,57 @@ const payoff = (i) => ({
   n: 3,
   mean: -1,
 })
+
+test('restoring an interleaved history keeps one chain per belief and names absent tellers', async (t) => {
+  const mind = await fresh()
+  t.after(() => freeMind(engine, mind))
+  const other = belief(3).key
+  const record = {
+    ...empty,
+    beliefs: [key, other].map((key) => ({
+      key,
+      conf: 1,
+      source: 'told',
+      course: course.id,
+      doubt: false,
+      teller: rival.id,
+    })),
+    revisions: many(9, (i) => ({
+      ...revision(i),
+      belief: i === 3 ? other : key,
+      rival: i === 1 ? 'rider-05' : rival.id,
+    })),
+  }
+  assert.ok(await restoreMind(engine, mind, record))
+  const heads = () => count(mind.handle, 'MATCH (:Belief)-[:WAS]->(v:Revision) RETURN count(v)')
+  const links = () => count(mind.handle, 'MATCH (:Revision)-[:BEFORE]->(v:Revision) RETURN count(v)')
+  assert.equal(heads(), 2)
+  assert.equal(links(), 7)
+  assert.equal((await beliefHistory(engine, mind, key))[1].rival, 'rider-05')
+  assert.equal((await engine.call(mind.handle, inspectRevisions))[1].teller, 'rider-05')
+  await observe(engine, mind, { ...at, source: 'told', conf: 0, t: 3, rival: rival.id })
+  assert.equal(heads(), 2)
+  assert.equal(links(), 7)
+  const seqs = async (id) => (await beliefHistory(engine, mind, id)).map((v) => v.seq)
+  assert.deepEqual(await seqs(key), [2, 3, 5, 6, 7, 8, 9, 10])
+  assert.deepEqual(await seqs(other), [4])
+  const saved = await saveMind(engine, mind)
+  assert.equal(saved.revisions[0].rival, 'rider-05')
+  assert.equal(saved.revisions.length, 9)
+
+  // Only the original teller returns. A durable id can become a link again
+  // without inventing absent rivals or reviving last heat's shared claims.
+  const next = await fresh([{ id: 'rider-05', name: 'Returning teller' }])
+  t.after(() => freeMind(engine, next))
+  const copy = unpackMind({ rider: saved.rider, version: saved.version, rows: JSON.stringify(saved) })
+  assert.ok(await restoreMind(engine, next, copy))
+  assert.deepEqual(await beliefHistory(engine, next, key), await beliefHistory(engine, mind, key))
+  assert.equal(count(next.handle, 'MATCH (r:Rival) RETURN count(r)'), 1)
+  assert.equal(count(next.handle, 'MATCH (:Revision)-[:BECAUSE]->(r:Rival) RETURN count(r)'), 1)
+  assert.equal(count(next.handle, 'MATCH ()-[e:HEARD_FROM]->() RETURN count(e)'), 0)
+  assert.deepEqual((await saveMind(engine, next)).revisions, saved.revisions)
+})
+
 const factor = Number(process.env.RELATE_BUDGET_FACTOR ?? 6)
 
 test('all five load statements accept 500 rows in one call within budget', async (t) => {
