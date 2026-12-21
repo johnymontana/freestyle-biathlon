@@ -128,6 +128,19 @@ export function execute(it, view, heat, choice) {
   }
   const v = aimed(it, view, heat)
   if (!v || !feasible[it.tactic](v)) return null
+  // A personal contest can fill an idle moment. After the decision lag
+  // preserve a racing move already in progress, including a slingshot.
+  if (it.reason === 'grudge' || it.reason === 'respect') {
+    if ((choice && choice !== 'settle') || v.air || v.balance <= TACTICS.shoveBalance) return null
+    if (it.tactic === 'block' && (v.behind.air || v.behind.down || v.behind.gap < slipstream.near))
+      return null
+    if (
+      it.reason === 'respect' &&
+      it.tactic === 'draft' &&
+      (v.ahead.air || v.ahead.gap < TACTICS.slingshotGap || Math.abs(v.ahead.across) >= slipstream.across)
+    )
+      return null
+  }
   const inputs = tactics[it.tactic](v)
   return it.lane !== null && !inputs.aim ? { ...inputs, aim: { at: it.lane } } : inputs
 }

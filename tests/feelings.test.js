@@ -238,7 +238,8 @@ async function hostile(fixture, rider, mind) {
     player.race.d = open + along
     const view = viewOf(rider, heat)
     const it = await decision(mind, player.id, along, rider.persona)
-    const tactic = execute(it, view, heat) ? it.tactic : pick(view, rider.persona)
+    const choice = pick(view, rider.persona)
+    const tactic = execute(it, view, heat, choice) ? it.tactic : choice
     if (tactic === 'shove' || tactic === 'block') count++
   }
   return count
@@ -320,4 +321,39 @@ test('a feud gives way to a shortcut veto, a learned shove veto or a hazard on t
   const beliefs = [{ kind: 'ice', lane: at.lane, st: at.station, conf: 1 }]
   assert.equal(intentFrom({ ...decision, beliefs }, persona, at), null)
   assert.equal(intentFrom(decision, persona, { ...at, contact: false }), null)
+})
+
+test('a rider waits for clear snow and a single opponent before acting on a feeling', () => {
+  const rival = { ...near('b', -6), grudge: 0.8 }
+  const ally = { ...near('b', 10), respect: 0.8 }
+  for (const target of [rival, ally]) {
+    const row = { steps: [], beliefs: [], near: [target] }
+    const choose = (traffic, state = at, trees) =>
+      intentFrom({ ...row, near: [target, ...traffic] }, wren, state, trees)
+    assert.equal(choose([near('c', 50)]).target, 'b')
+    assert.equal(choose([near('c', 5)]), null)
+    assert.equal(choose([], { ...at, balance: 0.55 }), null)
+    assert.equal(choose([], at, new Set(['6:4'])), null)
+    assert.equal(choose([], at, new Set(['6:5'])), null)
+    const beliefs = [{ kind: 'well', lane: at.lane - 1, st: at.station + 1, conf: 1 }]
+    assert.equal(intentFrom({ ...row, beliefs }, wren, at), null)
+    assert.equal(intentFrom({ ...row, near: [{ ...target, closing: 3 }] }, wren, at), null)
+  }
+})
+
+test('a feud or a tow cannot replace a racing move during the decision lag', () => {
+  const heat = { riders: [{ id: 'me' }, { id: 'b' }] }
+  const behind = { i: 1, gap: 6, across: 0.5 }
+  const ahead = { i: 1, gap: 10, across: 0.5 }
+  const block = { reason: 'grudge', tactic: 'block', target: 'b' }
+  const draft = { reason: 'respect', tactic: 'draft', target: 'b' }
+  const go = (it, choice, view) => execute(it, { balance: 1, ...view }, heat, choice)
+  assert.ok(go(block, 'settle', { behind }))
+  assert.ok(go(draft, 'settle', { ahead }))
+  assert.equal(go(block, 'send', { behind }), null)
+  assert.equal(go(block, 'settle', { behind, air: true }), null)
+  assert.equal(go(block, 'settle', { behind: { ...behind, gap: 1 } }), null)
+  assert.equal(go(draft, 'slingshot', { ahead }), null)
+  assert.equal(go(draft, 'settle', { ahead: { ...ahead, across: 3 } }), null)
+  assert.equal(go(draft, 'settle', { ahead: { ...ahead, gap: 6 } }), null)
 })
