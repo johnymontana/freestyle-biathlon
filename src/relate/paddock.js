@@ -4,7 +4,7 @@
 import { human } from '../heat.js'
 import { LANES } from './lattice.js'
 import { BELIEF_KINDS, BELIEF_SOURCES } from './mind.js'
-import { closeOnce, isOpen, openSeeded } from './seed.js'
+import { closeOnce, isOpen, openSeeded, readSnapshot } from './seed.js'
 import { publishClaims, publishFeelings } from './statements/mind.js'
 import * as catalog from './statements/paddock.js'
 
@@ -34,18 +34,12 @@ export async function openPaddock(engine, riders) {
 // tow or completed trade can expose one pair's attitude.
 export async function publish(engine, mind, share) {
   if (!engine || !isOpen(mind)) return null
-  return engine.transaction(mind.handle, async (tx) => {
-    const claims = await tx.call(publishClaims, {
-      run: mind.run,
-      lanes: LANES.length,
-      shortcuts: mind.shortcutSpots ?? [],
-    })
-    if (!claims) return null
-    const feelings = await tx.call(publishFeelings)
-    if (!feelings) return null
-    const selected = share ? share({ id: mind.id, run: mind.run }, { claims, feelings }) : { claims }
-    return { claims: selected.claims, shows: feelings.filter((f) => f.t != null) }
-  })
+  const input = { run: mind.run, lanes: LANES.length, shortcuts: mind.shortcutSpots ?? [] }
+  const [claims, feelings] =
+    (await readSnapshot(engine, mind.handle, [[publishClaims, input], [publishFeelings]])) ?? []
+  if (!claims || !feelings) return null
+  const selected = share ? share({ id: mind.id, run: mind.run }, { claims, feelings }) : { claims }
+  return { claims: selected.claims, shows: feelings.filter((f) => f.t != null) }
 }
 
 // Use explicit fields even for trusted input. This also limits how much

@@ -3,7 +3,7 @@ import test from 'node:test'
 import { mindEngine } from '../scripts/relate/minds-runner.mjs'
 import { connectRace } from '../src/relate/race-client.js'
 import { ask as askHeat, closeHeatGraph, flush, openHeatGraph } from '../src/relate/heat-graph.js'
-import { openSeeded, writeSteps } from '../src/relate/seed.js'
+import { openSeeded, readSnapshot, writeSteps } from '../src/relate/seed.js'
 import { raceHost } from '../src/relate/race-host.js'
 import { circuitFeelings, crewSteps } from '../src/relate/feelings.js'
 import { beliefHistory } from '../src/relate/history.js'
@@ -64,6 +64,32 @@ test('seed a private graph in one worker request with the original catalog and p
   assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [gate(7)])
   await assert.rejects(openSeeded(engine, [[readMeta]]), /Unknown race statement/)
   await engine.free(db)
+})
+
+test('one worker snapshot reads in order and rejects disguised writes and unknown statements', async (t) => {
+  const { worker, engine } = await connect()
+  const db = await openSeeded(engine, [
+    [loadFeatures, load(14)],
+    [loadFeatures, load(28)],
+  ])
+  t.after(() => engine.free(db))
+  const sent = []
+  const post = worker.postMessage
+  worker.postMessage = (message) => {
+    sent.push(message.op)
+    post(message)
+  }
+  const rows = await readSnapshot(engine, db, [
+    [nextGate, { d: 20 }],
+    [nextGate, { d: 0 }],
+  ])
+  assert.deepEqual(sent, ['readSnapshot'])
+  assert.deepEqual(rows, [[gate(28)], [gate(14)]])
+  const disguised = { ...loadFeatures, kind: 'read' }
+  await assert.rejects(readSnapshot(engine, db, [[disguised, load(7)]]), /Expected a read statement/)
+  await assert.rejects(engine.readSnapshot(db, [[tryLine]]), /Unknown race statement/)
+  await assert.rejects(engine.readSnapshot(db, [[readMeta]]), /Unknown race statement/)
+  assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [gate(14)])
 })
 
 test('a live batch crosses the worker boundary once and preserves passes and splits', async (t) => {
@@ -273,6 +299,7 @@ test('worker paddock delivers a tip or rolls the pair back if the countdown ends
     }
     const gate = startGate(engine, minds, { riders, seed: 10, clock: 0 })
     const send = worker.postMessage
+    const snapshots = []
     let attempted = false
     let commit
     const afterStart = []
@@ -287,6 +314,7 @@ test('worker paddock delivers a tip or rolls the pair back if the countdown ends
     }
     worker.postMessage = (message) => {
       if (riders[0].race.phase === 'ski' && message.op !== 'abort') afterStart.push(message.op)
+      if (message.op === 'readSnapshot') snapshots.push(message.steps.map(([name]) => name))
       if (message.statement === 'paddock.delivered') {
         attempted = true
         if (cancel) riders[0].race.phase = 'ski'
@@ -297,6 +325,10 @@ test('worker paddock delivers a tip or rolls the pair back if the countdown ends
     try {
       for (let i = 0; i < 10 && !gate.done; i++) await gate.frame()
       assert.ok(gate.done && attempted)
+      assert.deepEqual(
+        snapshots,
+        minds.map(() => ['mind.publishClaims', 'mind.publishFeelings']),
+      )
       assert.equal(riders[0].race.phase, timing === 'normal' ? 'count' : 'ski')
       assert.deepEqual(afterStart, [])
       const who = await ask(engine, gate.paddock, 'whoKnows', { spot })
