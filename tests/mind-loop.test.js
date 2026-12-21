@@ -304,6 +304,7 @@ test('the loop statements keep within their budgets on a seeded Rising Wolf mind
       },
     ]
     for (const [statement, params] of [
+      [catalog.situation, () => ({ s: situation, t: 30 })],
       [catalog.perceive, () => ({ s: situation, t: 30, near })],
       [catalog.witness, () => ({ seen: seen() })],
       [catalog.sawSnow, () => ({ saw })],
