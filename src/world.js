@@ -1950,6 +1950,7 @@ export class World {
       const posed = replay ? 0 : (this.stage?.posed ?? 0)
       this.rivals.update(r, camera, posed > limits.posed ? { ...limits, posed } : limits, states, reset, {
         places: riderPlaces(this.rivals.views, r, states, replay ? null : this.places?.(t)),
+        pair: replay?.pair,
         ranging,
       })
     }

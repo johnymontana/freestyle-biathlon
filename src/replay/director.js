@@ -39,7 +39,10 @@ export function tapeCues(tape) {
 // The rider id to follow at t, or null for the player. A cue opens a shot from LEAD before it to
 // HOLD after it. A cue about the same rider extends the open shot, and a cue about another rider
 // waits for the open shot to end, or is dropped if it ends first, so a busy grid never flickers.
-export function directed(cues, t) {
+// A highlighted pair already has its own shot, centred on the player and the named
+// rival. An unrelated cue must not cut away from that pair until the loop ends.
+export function directed(cues, t, pair = null) {
+  if (pair != null) return null
   let shot = null
   for (const c of cues) {
     const start = c.t - LEAD
