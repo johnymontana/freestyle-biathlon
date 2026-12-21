@@ -24,6 +24,15 @@ export async function inspectMind(engine, mind, d, clock) {
   )
   if (!rows || rows.some((part) => !part)) return null
   const copy = Object.fromEntries(entries.map(([name], i) => [name, rows[i]]))
+  copy.snow = copy.snow[0].facts.map(([key, kind, conf, source, t, station, lane]) => ({
+    key,
+    kind,
+    conf,
+    source,
+    t,
+    station,
+    lane,
+  }))
   return { ...copy, d, clock, bytes: engine.memoryBytes?.() }
 }
 
