@@ -40,12 +40,15 @@ export const HOLD = 1
 // tactic: one of TACTIC_NAMES. target: a rider id or null. lane: an offset across the piste in
 // metres, or null to follow the line. expiry: the heat clock at which the intent lapses.
 // reason: one of REASONS.
-export function intent({ tactic, target = null, lane = null, expiry, reason }) {
+export function intent({ tactic, target = null, lane = null, expiry, reason, watchCounter = false }) {
   if (!TACTIC_NAMES.includes(tactic)) throw new Error(`unknown tactic ${tactic}`)
   if (!REASONS.includes(reason)) throw new Error(`unknown intent reason ${reason}`)
   if (!Number.isFinite(expiry)) throw new Error('an intent needs a finite expiry')
   if (lane !== null && !Number.isFinite(lane)) throw new Error('an intent lane is a number or null')
-  return Object.freeze({ tactic, target, lane, expiry, reason })
+  const it = { tactic, target, lane, expiry, reason }
+  // A provisional veto is conditional even when replayed without the mind.
+  if (reason === 'payoff' && watchCounter) it.watchCounter = true
+  return Object.freeze(it)
 }
 
 // Whether an intent still holds at heat clock t.
@@ -110,9 +113,12 @@ export function execute(it, view, heat) {
     // A learned veto lasts only while the same opponent is within shove reach.
     if (it.reason !== 'payoff' || it.target === null || !feasible.shove(view)) return null
     const target = view.beside.find((b) => b.knockable) ?? view.beside[0]
-    return view.balance > TACTICS.shoveBalance && heat.riders[target.i].id === it.target
-      ? tactics.settle(view)
-      : null
+    const rival = heat.riders[target.i]
+    if (view.balance <= TACTICS.shoveBalance || rival.id !== it.target) return null
+    // Holding back leaves the other rider in reach. Until we know them
+    // across heats, keep the normal move if they can strike back.
+    if (it.watchCounter && rival.race.canShove && rival.race.shoveWait <= 0.5) return null
+    return tactics.settle(view)
   }
   const v = aimed(it, view, heat)
   if (!v || !feasible[it.tactic](v)) return null

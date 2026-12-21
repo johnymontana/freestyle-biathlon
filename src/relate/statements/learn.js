@@ -41,7 +41,8 @@ export const ranking = statement(
    MATCH (p)-[:AGAINST]->(r:Rival) WHERE r.id = $target
    OPTIONAL MATCH (s:Scar)
    WHERE s.run = $run AND s.tactic = t.name AND point.distance(s.at, point({x: $d, y: $x})) < 30
-   RETURN t.name AS tactic, p.n AS n, p.mean AS expected, count(s) AS scars
+   RETURN t.name AS tactic, p.n AS n, p.mean AS expected, count(s) AS scars,
+          coalesce(p.past, false) AS past
    ORDER BY expected DESC, tactic LIMIT 3`,
   'read',
   1,
@@ -50,7 +51,7 @@ export const ranking = statement(
 // Until saved minds (#381), only the multi-heat simulation keeps a mind open.
 export const decay = /* @__PURE__ */ statement(
   'mind.decay',
-  'MATCH (p:Payoff) SET p.n = p.n * 0.9',
+  'MATCH (p:Payoff) SET p.n = p.n * 0.9, p.past = true',
   'write',
   1,
 )
