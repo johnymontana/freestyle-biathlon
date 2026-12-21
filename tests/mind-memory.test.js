@@ -8,12 +8,13 @@ import { courseLattice } from '../src/relate/lattice.js'
 import { circuitFeelings, reactToSeen } from '../src/relate/feelings.js'
 import { beliefHistory } from '../src/relate/history.js'
 import { learn, rank } from '../src/relate/learn.js'
-import { createMind, freeMind, observe, readTurn } from '../src/relate/mind.js'
+import { createMind, freeMind, observe, profileOf, readTurn } from '../src/relate/mind.js'
 import { saveMind, restoreMind } from '../src/relate/mind-memory.js'
 import { MIND_BYTES, MIND_VERSION, validMind } from '../src/relate/mind-record.js'
 import { episodeSchema, loadEpisodes } from '../src/relate/statements/episodes.js'
 import { revisions as inspectRevisions } from '../src/relate/statements/inspect.js'
 import { learningSchema } from '../src/relate/statements/learn.js'
+import { allEdges, allNodes } from '../src/relate/statements/shortcut.js'
 import { unpackMind } from '../src/relate/rows.js'
 import { openSeeded } from '../src/relate/seed.js'
 import {
@@ -297,6 +298,44 @@ test('restoring an interleaved history keeps one chain per belief and names abse
   assert.deepEqual((await saveMind(engine, next)).revisions, saved.revisions)
 })
 
+test('single revisions and payoffs retain absent targets and relink returning riders', async (t) => {
+  const ids = [rival.id, 'rider-05', null]
+  const record = {
+    ...empty,
+    beliefs: many(4, (i) => ({
+      key: belief(i).key,
+      conf: 0.5,
+      source: 'saw',
+      course: course.id,
+      doubt: false,
+      teller: null,
+    })),
+    revisions: ids.map((id, i) => ({ ...revision(i), rival: id })),
+    payoffs: ids.map((id) => ({ key: 'duel|shove|' + (id ?? ''), n: 3, mean: -1, heat: 1 })),
+  }
+  let saved = record
+  for (const id of [rival.id, 'rider-05']) {
+    const mind = await fresh([{ id, name: id }])
+    t.after(() => freeMind(engine, mind))
+    assert.ok(await restoreMind(engine, mind, saved))
+    const nodes = await engine.call(mind.handle, allNodes)
+    const edges = await engine.call(mind.handle, allEdges)
+    assert.equal(nodes.filter((n) => n.labels.includes('Context')).length, 1)
+    assert.equal(edges.filter((e) => e.kind === 'WAS').length, 3)
+    const props = (id) => nodes.find((n) => n.id === id).props
+    const causes = edges.filter((e) => e.kind === 'BECAUSE')
+    assert.deepEqual(
+      causes.map((e) => [props(e.src).rival, props(e.dst).id]),
+      [[id, id]],
+    )
+    assert.equal(edges.filter((e) => e.kind === 'AGAINST').length, 1)
+    assert.equal((await rank(engine, mind, { ...duel, context: 'duel', target: id })).rows.length, 1)
+    saved = await saveMind(engine, mind)
+    assert.deepEqual(saved.revisions, record.revisions)
+    assert.deepEqual(saved.payoffs.map((p) => p.key).sort(), record.payoffs.map((p) => p.key).sort())
+  }
+})
+
 const factor = Number(process.env.RELATE_BUDGET_FACTOR ?? 6)
 
 test('all five load statements accept 500 rows in one call within budget', async (t) => {
@@ -375,4 +414,75 @@ test('loading eight saved minds has a 100 ms desktop budget', async (t) => {
   const total = times.reduce((a, b) => a + b)
   t.diagnostic('Eight incremental restores ' + total.toFixed(1) + ' ms wall, ' + cpuMs.toFixed(1) + ' ms CPU')
   assert.ok(total < 100 * factor, 'Eight incremental restores took ' + total.toFixed(1) + ' ms')
+})
+
+test('one belief batch can attach 500 individual changes and keep all their tellers', async (t) => {
+  const mind = await fresh()
+  t.after(() => freeMind(engine, mind))
+  const rows = many(500, (i) => ({ ...belief(i), change: revision(i) }))
+  await engine.call(mind.handle, memory.loadBeliefs, { rows })
+  const edges = await engine.call(mind.handle, allEdges)
+  assert.equal(edges.filter((e) => e.kind === 'WAS').length, 500)
+  assert.equal(edges.filter((e) => e.kind === 'BECAUSE').length, 500)
+  assert.deepEqual(
+    await engine.call(mind.handle, memory.revisions),
+    rows.map((r) => r.change),
+  )
+})
+
+test('loading memory in the seed matches a separate restore including all map prices', async (t) => {
+  // Scouting has already priced the good line at both stations. Replace
+  // that price at the first while retaining it beside the well at the next.
+  const lane = lines.lines[profileOf(persona)].lane
+  const beliefs = ['goodLine', 'powder', 'ice', 'well'].map((kind) => {
+    const st = kind === 'well' ? 4 : 2
+    return {
+      key: kind + '@r' + run + ':s' + st + ':l' + lane[st],
+      course: course.id,
+      conf: 0.2,
+      source: 'saw',
+      doubt: false,
+      teller: null,
+    }
+  })
+  const record = {
+    ...empty,
+    episodes: [episode],
+    beliefs,
+    revisions: many(3, (i) => ({ ...revision(i), belief: beliefs[i % 2].key })),
+    scars: [{ ...scar(1), course: course.id }],
+    payoffs: [{ key: payoff(1).key, n: 3, mean: -1, heat: 1 }],
+    feelings: [{ id: rival.id, respect: 0.8, grudge: 0.1, wins: 2, losses: 1, quiet: 1 }],
+  }
+  const opts = { map: true, scouting: 1 }
+  const before = await open(t, opts)
+  assert.ok(await restoreMind(engine, before, record))
+  const after = await open(t, { ...opts, memory: record })
+  assert.deepEqual(await saveMind(engine, after), await saveMind(engine, before))
+  assert.equal(after.revisionSeq, 3)
+  assert.deepEqual(after.episodes, [episode])
+  // Loading the same edges earlier gives them different internal ids, but
+  // their order in the lattice and their full costs must stay identical.
+  const prices = async (mind) =>
+    (await engine.call(mind.handle, allEdges)).filter((e) => e.kind === 'MGLIDE').map((e) => e.props)
+  const expected = await prices(before)
+  assert.ok(expected.length > 500)
+  assert.deepEqual(await prices(after), expected)
+})
+
+test('a malformed history rejects the entire seed memory and starts a fresh mind', async (t) => {
+  const rejected = {
+    ...empty,
+    heat: 7,
+    episodes: [episode],
+    payoffs: [{ key: payoff(1).key, n: 3, mean: -1, heat: 1 }],
+    // A revision must refer to a belief from this record.
+    revisions: [revision(1)],
+  }
+  const warnings = t.mock.method(console, 'warn', () => {})
+  const baseline = await open(t)
+  const fallback = await open(t, { memory: rejected })
+  assert.equal(warnings.mock.callCount(), 1)
+  assert.deepEqual(fallback.episodes, [])
+  assert.deepEqual(await saveMind(engine, fallback), await saveMind(engine, baseline))
 })

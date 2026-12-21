@@ -19,7 +19,25 @@ import { conditions, tryLine } from './statements/shortcut.js'
 
 const statements = new Map()
 for (const catalog of [
-  course,
+  // A race opens the pack or builds the course graph on a missing pack.
+  // Leave the baking tools and exploration queries in Node and the dev build.
+  import.meta.env?.PROD
+    ? [
+        course.cellIdUnique,
+        course.cellStationIndex,
+        course.cellPosIndex,
+        course.featureDIndex,
+        course.loadCourse,
+        course.loadCells,
+        course.loadGlides,
+        course.loadFeatures,
+        course.loadTrees,
+        course.loadGlades,
+        course.linkFeatures,
+        course.readCourse,
+        course.snow,
+      ]
+    : course,
   heat,
   mind,
   map,

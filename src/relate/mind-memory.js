@@ -112,13 +112,13 @@ function unpack(b) {
   return { ...decay(b), kind, spot, run, station, lane }
 }
 
-// A fresh graph already has its persona, field, plan, scouting and map. Only
-// restore permanent facts for this rider. Reject a whole bad save before writing.
-export async function restoreMind(engine, mind, record) {
-  if (!engine || !isOpen(mind) || !record) return false
+// Prepare bounded writes before dispatching the seed. Attach the revision
+// sequence, episodes and prior record only once the transaction succeeds.
+export function memorySteps(mind, record) {
+  if (!record) return null
   if (!validMind(record, mind.id)) {
     console.warn('Ignoring incompatible rider memory for', mind.id)
-    return false
+    return null
   }
   const payoffs = record.payoffs.map((p) => {
     const [context, tactic, target] = p.key.split('|')
@@ -126,8 +126,16 @@ export async function restoreMind(engine, mind, record) {
   })
   const scars = record.scars.filter((s) => s.run === mind.run && s.course === mind.course)
   const beliefs = record.beliefs.filter((b) => here(b, mind)).map(unpack)
-  const heads = new Set(beliefs.map((b) => b.key))
-  const revisions = record.revisions.filter((v) => heads.has(v.belief))
+  // A single change can attach to its belief as we load it. Only longer
+  // histories need the ordered chain query. Keep each chain in one batch.
+  const chains = new Map(beliefs.map((b) => [b.key, []]))
+  for (const v of record.revisions) chains.get(v.belief)?.push(v)
+  const revisions = []
+  for (const b of beliefs) {
+    const chain = chains.get(b.key)
+    if (chain.length === 1) b.change = chain[0]
+    else revisions.push(...chain)
+  }
   // A continuing circuit has its own more detailed, fading eyewitness history.
   const feelings = mind.social?.fresh && mind.social.heat > 1 ? [] : record.feelings
   const episodes = mind.episodes?.length ? [] : record.episodes
@@ -138,11 +146,26 @@ export async function restoreMind(engine, mind, record) {
     ...batches(catalog.loadBeliefs, 'rows', beliefs, BATCH),
     ...batches(catalog.loadRevisions, 'rows', revisions, BATCH),
     ...batches(loadEpisodes, 'episodes', episodes, BATCH),
-    ...(mind.map ? repriceSteps(mind.map, beliefs) : []),
   ]
+  return {
+    beliefs,
+    steps,
+    attach() {
+      mind.revisionSeq = record.revisions.at(-1)?.seq ?? 0
+      if (episodes.length) initEpisodes(mind, episodes)
+      prior.set(mind, record)
+    },
+  }
+}
+
+// A standalone restoration into an existing seed has to update its map too.
+export async function restoreMind(engine, mind, record) {
+  if (!engine || !isOpen(mind)) return false
+  const memory = memorySteps(mind, record)
+  if (!memory) return false
+  const { steps, beliefs } = memory
+  if (mind.map) steps.push(...repriceSteps(mind.map, beliefs))
   if (steps.length && !(await writeSteps(engine, mind.handle, steps))) return false
-  mind.revisionSeq = record.revisions.at(-1)?.seq ?? 0
-  if (episodes.length) initEpisodes(mind, episodes)
-  prior.set(mind, record)
+  memory.attach()
   return true
 }

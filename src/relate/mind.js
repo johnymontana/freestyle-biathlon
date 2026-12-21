@@ -12,6 +12,7 @@ import { TACTIC_NAMES } from '../rivals/intent.js'
 import { mapGrid, mapSteps, reprice, repriceMany } from './map.js'
 import { shortcutSpots } from './shortcut.js'
 import { episodeSteps, initEpisodes } from './episodes.js'
+import { memorySteps } from './mind-memory.js'
 import { crewSteps, reactToSeen } from './feelings.js'
 import { revise } from './history.js'
 import { absent } from './statements/history.js'
@@ -92,6 +93,7 @@ export function scoutBeliefs(lattice, steps, { persona, scouting, seed }) {
 export function seedSteps(
   persona,
   { lattice, lines, rivals = [], scouting = scoutingFor(persona), seed, map = false, social, episodes },
+  memory,
 ) {
   if (!Number.isInteger(seed)) throw new Error("a mind needs the rider's integer seed")
   // The hash itself is async, so the lines are checked against what seeding reads from the lattice.
@@ -122,10 +124,11 @@ export function seedSteps(
         })),
       },
     ],
-    ...(episodes ? episodeSteps(episodes) : []),
+    ...(episodes || memory ? episodeSteps(episodes) : []),
     ...(social ? crewSteps(social) : []),
     [catalog.loadBeliefs, { beliefs }],
-    ...(map ? mapSteps(lattice, persona, beliefs) : []),
+    ...(memory?.steps ?? []),
+    ...(map ? mapSteps(lattice, persona, beliefs, memory?.beliefs) : []),
     [catalog.loadSteps, { steps }],
     [catalog.linkSteps, { n: steps.length }],
     [catalog.turn, { s: 0, run: lattice.meta.run, near: [] }],
@@ -137,9 +140,7 @@ export function seedSteps(
 // -> { handle, id, run, line }, or null when the engine has failed. `persona` carries the
 // rider's id and name beside its traits; persona.line overrides the chosen baked line.
 export async function createMind(engine, persona, options) {
-  const handle = await openSeeded(engine, seedSteps(persona, options))
-  const mind = handle && {
-    handle,
+  const mind = {
     id: persona.id,
     run: options.lattice.meta.run,
     course: options.lattice.meta.id,
@@ -151,7 +152,11 @@ export async function createMind(engine, persona, options) {
     ...(options.history === false && { history: false }),
     closed: false,
   }
-  if (mind && options.episodes) initEpisodes(mind, options.episodes)
+  if (options.episodes || options.memory) initEpisodes(mind, options.episodes)
+  const memory = memorySteps(mind, options.memory)
+  mind.handle = await openSeeded(engine, seedSteps(persona, options, memory))
+  if (!mind.handle) return null
+  memory?.attach()
   return mind
 }
 

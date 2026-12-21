@@ -36,7 +36,7 @@ function prices(grid, beliefs) {
 
 // Same weights as policy.chooseLeg. A coarse glide is two real glides in
 // the same direction, so changing lanes never crosses an unreachable gap.
-export function mapSteps(lattice, persona, beliefs = []) {
+export function mapSteps(lattice, persona, beliefs = [], restored = []) {
   const grid = mapGrid(lattice, persona)
   const { lanes, stride, last } = grid
   const { risk, flair } = persona
@@ -50,6 +50,14 @@ export function mapSteps(lattice, persona, beliefs = []) {
     if (e.from < (last + 1) * LANES.length && e.to < (last + 1) * LANES.length)
       costs[index(e.from, e.to)] = (e.fast * fast + e.safe * safe + e.show * show) / (fast + safe + show)
   const quoted = prices(grid, beliefs)
+  // A restore replaces only the known factors of its cells. Use the same
+  // multiplication order as map.reprice when quoting their incoming edges.
+  for (const [id, update] of prices(grid, restored)) {
+    const merged = { ...quoted.get(id)?.factors, ...update.factors }
+    const factors = {}
+    for (const k in effect) if (Object.hasOwn(merged, k)) factors[k] = merged[k]
+    quoted.set(id, { factors })
+  }
   const cells = []
   const edges = []
   for (let station = 0; ; station = Math.min(station + stride, last)) {

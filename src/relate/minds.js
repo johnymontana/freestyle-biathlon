@@ -166,7 +166,7 @@ export async function openMinds(
         lattice,
         map,
         history,
-        episodes: loop?.episodes(persona.id),
+        ...loop?.seed(persona.id),
         lines,
         rivals: social.rivals,
         social,
@@ -174,7 +174,7 @@ export async function openMinds(
       })
       if (!mind) return abandon()
       minds.push(mind)
-      if (loop) await loop.restore(mind, persona)
+      if (loop) await loop.shadow?.share(mind, persona)
     }
   } catch (error) {
     await abandon()
