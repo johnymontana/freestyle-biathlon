@@ -138,6 +138,29 @@ test('a failed worker read stays distinct from a successful empty load', async (
   assert.equal(await slot.loadRivals(['alex']), null)
 })
 
+test('forget and restore follow unfinished snapshots, and a failed write does not block reads', async (t) => {
+  const slot = page(device())
+  const career = await slot.open()
+  t.after(() => career.close())
+  const ids = ['alex']
+  const original = new Map([['alex', record('alex')]])
+  const commit = (memories) => slot.recordHeat(capture(ids), { memories })
+  await commit(original)
+  const backup = await slot.backup()
+  for (const restore of [false, true]) {
+    const snapshot = Promise.withResolvers()
+    const saving = slot.settle(null, snapshot.promise, commit)
+    const change = restore ? slot.restore(backup) : slot.forgetRivals('alex')
+    snapshot.resolve(new Map([['alex', record('alex', 2)]]))
+    await Promise.all([saving, change])
+    assert.deepEqual(await slot.loadRivals(ids), restore ? original : new Map())
+  }
+  const warn = t.mock.method(console, 'warn', () => {})
+  slot.settle(null, null, () => Promise.reject(new Error('write failed')))
+  assert.deepEqual(await slot.loadRivals(ids), original)
+  assert.equal(warn.mock.callCount(), 1)
+})
+
 test('seven full-size memories save and restore as one field without trapping the worker', async (t) => {
   const slot = page(device({ reopen: false }))
   const career = await slot.open()

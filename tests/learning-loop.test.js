@@ -6,6 +6,7 @@ import { Heat } from '../src/heat.js'
 import { cast } from '../src/rivals/personas.js'
 import { execute } from '../src/rivals/intent.js'
 import { minded } from '../src/rivals/minded.js'
+import { careerSlot } from '../src/relate/career-slot.js'
 import { courseLattice, CENTRE_LANE } from '../src/relate/lattice.js'
 import { sample } from '../src/relate/episodes.js'
 import { intentFrom } from '../src/relate/think.js'
@@ -176,6 +177,46 @@ test('a cold store can still save the first heat without overwriting an unread r
     next.rider.race.phase = 'done'
     assert.deepEqual((await again.rememberLearning()).get(rider.id).episodes, rows)
   }
+})
+
+test('an immediate restart waits for the last snapshot and story, including a cold retry', async (t) => {
+  const { heat, rider, rows } = approaching()
+  let history = new Map()
+  let reads = 0
+  const career = careerSlot(
+    async () => ({
+      openCareer: async () => ({ status: 'memory' }),
+      careerLine: () => '',
+      loadRivals: () => (++reads === 1 ? new Promise(() => {}) : history),
+    }),
+    { profile: { data: { onboarding: {} }, save() {} } },
+  )
+  const learning = { career, timeoutMs: 1, episodes: new Map([[rider.id, rows]]) }
+  const field = await openMinds(engine, heat, { ...options, learning })
+  t.after(() => field.close())
+  await turn(field, heat, rider)
+  heat.log(rider, 'fall', 'fall', { cause: 'balance' })
+  rider.race.phase = 'done'
+  const story = Promise.withResolvers()
+  const saved = field.rememberLearning()
+  career.settle(story.promise, saved, (memories) => {
+    history = memories
+  })
+  // Start before the snapshot finishes, then hold the commit behind the story.
+  learning.timeoutMs = 5000
+  const next = approaching()
+  const opening = openMinds(engine, next.heat, { ...options, learning })
+  assert.equal((await saved).size, 1)
+  assert.equal(reads, 2)
+  assert.equal(history.size, 0)
+  story.resolve()
+  const again = await opening
+  t.after(() => again.close())
+  assert.equal(reads, 3)
+  assert.equal(again.minds()[0].mind.episodes.length, 6)
+  assert.equal(again.minds()[0].mind.episodes.at(-1).kind, 'fall')
+  next.rider.race.phase = 'done'
+  assert.equal((await again.rememberLearning()).get(rider.id).heat, 2)
 })
 
 test('a settled field drains the last paced write and hands its record to the career transaction', async (t) => {
