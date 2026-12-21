@@ -6,7 +6,7 @@ import { towShare } from '../speed.js'
 //
 // A mind acts on a view up to one turn old: each rider thinks at most five times a second (two
 // under Battery saver, src/relate/scheduler.js), so a view is up to 0.2 s old when the rider next
-// thinks, plus the six ticks before its intent takes effect, and longer when frames are slow.
+// thinks, plus the twelve ticks before its intent takes effect, and longer when frames are slow.
 // One rider thinks a frame, so seven riders at five turns a second need 35 frames a second.
 
 // What a rider sees: VIEW.ahead metres down the course and VIEW.behind metres back, on its own

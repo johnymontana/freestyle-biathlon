@@ -7,7 +7,7 @@ import { createMind, decide, freeMind, readTurn, resent } from '../src/relate/mi
 import { LAG, openMinds } from '../src/relate/minds.js'
 import { sense } from '../src/relate/senses.js'
 import { turn } from '../src/relate/statements/mind.js'
-import { snow } from '../src/relate/statements/senses.js'
+import { snow } from '../src/relate/statements/course.js'
 import { intentFrom } from '../src/relate/think.js'
 import { execute } from '../src/rivals/intent.js'
 

@@ -35,8 +35,8 @@ function planAhead(decision, station) {
   return Array.from({ length: THINK.stations }, (_, k) => plan.get(station + k) ?? null)
 }
 
-// Divert only when both the current lane and the private plan run through a believed
-// hazard. Otherwise trust the clear line. Keep a safe diversion while it is reachable,
+// Divert if already on bad snow, or if both the current lane and the private plan
+// run through danger ahead. Keep a safe diversion while it is reachable,
 // and never jump more than one lane. Trees are piste cells keyed by station and lane.
 function avoid(decision, persona, station, lane, trees, held) {
   const weight = 1 - clamp(persona.risk ?? 0.5, 0, 1)
@@ -56,8 +56,9 @@ function avoid(decision, persona, station, lane, trees, held) {
       return true
     })
   const planned = planAhead(decision, station)
-  const threatened = !free(lane) && planned.some((l, k) => l !== null && bad.has(station + k + ':' + l))
-  if (!threatened) return null
+  if (free(lane)) return null
+  const threatened = planned.some((l, k) => l !== null && bad.has(station + k + ':' + l))
+  if (!threatened && !bad.has(station + ':' + lane)) return null
   if (held !== null && clear(held)) return LANES[held]
   for (const l of [lane - 1, lane + 1]) if (l >= 0 && l < LANES.length && clear(l)) return LANES[l]
   return null

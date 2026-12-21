@@ -19,8 +19,8 @@ import { execute, laneOf, live } from '../rivals/intent.js'
 import { perceive as perceiveRace } from '../rivals/perceive.js'
 
 // Heat ticks between the start of a turn and the tick its intent takes effect: a fifth of a
-// second at the headless 60 Hz, 0.13 s at the game's 90 Hz. In the game a turn's calls are spread
-// over frames (callMs), so a turn of four calls needs about four frames, six to eight ticks.
+// second at the headless 60 Hz, 0.13 s at the game's 90 Hz. Only the first read must finish
+// within this window. Recording can span several more frames.
 export const LAG = 12
 
 // Stations a rider moves before it looks at the snow again.
