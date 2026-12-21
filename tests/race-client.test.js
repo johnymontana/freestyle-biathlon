@@ -6,6 +6,7 @@ import { ask as askHeat, closeHeatGraph, flush, openHeatGraph } from '../src/rel
 import { openSeeded, readSnapshot, writeSteps } from '../src/relate/seed.js'
 import { raceHost } from '../src/relate/race-host.js'
 import { circuitFeelings, crewSteps } from '../src/relate/feelings.js'
+import { inspectMind } from '../src/relate/inspect.js'
 import { beliefHistory } from '../src/relate/history.js'
 import { beliefKey, perceive } from '../src/relate/mind.js'
 import { grudges } from '../src/relate/statements/feelings.js'
@@ -90,6 +91,37 @@ test('one worker snapshot reads in order and rejects disguised writes and unknow
   await assert.rejects(engine.readSnapshot(db, [[tryLine]]), /Unknown race statement/)
   await assert.rejects(engine.readSnapshot(db, [[readMeta]]), /Unknown race statement/)
   assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [gate(14)])
+})
+
+test('the first inspection loads its catalog and snapshots one rider in a single message', async (t) => {
+  const { worker, engine } = await connect()
+  const spot = 'r13:s2:l4'
+  const fact = {
+    kind: 'ice',
+    key: beliefKey('ice', spot),
+    spot,
+    run: 13,
+    station: 2,
+    lane: 4,
+    source: 'saw',
+    t: 1,
+    conf: 0.9,
+  }
+  const handle = await openSeeded(engine, [[loadBeliefs, { beliefs: [fact] }]])
+  t.after(() => engine.free(handle))
+  const sent = []
+  const post = worker.postMessage
+  worker.postMessage = (message) => {
+    sent.push(message.op)
+    post(message)
+  }
+  const copy = await inspectMind(engine, { handle, run: 13 }, 0, 8)
+  assert.deepEqual(sent, ['readSnapshot'])
+  assert.equal(copy.ahead[0].key, fact.key)
+  assert.deepEqual(copy.snow, copy.ahead)
+  assert.deepEqual(copy.tips, [])
+  assert.equal(copy.counts.find((r) => r.label === 'Belief').n, 1)
+  await assert.rejects(engine.readSnapshot(handle, [[{ name: 'inspect.unknown' }]]), /Unknown race statement/)
 })
 
 test('a live batch crosses the worker boundary once and preserves passes and splits', async (t) => {

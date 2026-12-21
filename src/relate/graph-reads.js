@@ -26,6 +26,21 @@ function snapshot(row, ms, bytes) {
   return { nodes, edges, ms, bytes }
 }
 
+function worldWindow(d) {
+  return { lo: Math.max(0, Math.ceil((d - 60) / STEP)), hi: Math.floor((d + 60) / STEP) }
+}
+
+// Only a course window and the public graph between Go and the finish
+// can be reused. The course includes both boundary stations.
+export function unchangedGraph(previous, source) {
+  if (!previous || previous.handle !== source.handle) return false
+  if (source.id === 'paddock') return previous.racing && source.racing
+  if (source.id !== 'world') return false
+  const a = worldWindow(previous.d)
+  const b = worldWindow(source.d)
+  return a.lo === b.lo && a.hi === b.hi
+}
+
 export async function readGraph(panel, { engine, handle, d, station, field, career }) {
   if (panel === 'career') {
     const store = await career?.open()
@@ -36,7 +51,7 @@ export async function readGraph(panel, { engine, handle, d, station, field, care
   if (!engine || handle == null || !Object.hasOwn(catalog, panel)) return null
   let params
   if (panel === 'world') {
-    params = { lo: Math.max(0, Math.ceil((d - 60) / STEP)), hi: Math.floor((d + 60) / STEP) }
+    params = worldWindow(d)
   } else if (panel === 'mind') {
     params = { s: station, first: cellId(station, 0), last: cellId(station + 5, LANES.length - 1) }
   }
