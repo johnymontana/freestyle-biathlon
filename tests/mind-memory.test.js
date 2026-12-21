@@ -1,0 +1,326 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { loadEngine, isWasmTrap, rows } from '../scripts/relate/engine.mjs'
+import { makeCourse } from '../src/geo.js'
+import { cast } from '../src/rivals/personas.js'
+import { courseLattice } from '../src/relate/lattice.js'
+import { circuitFeelings, reactToSeen } from '../src/relate/feelings.js'
+import { beliefHistory } from '../src/relate/history.js'
+import { learn, rank } from '../src/relate/learn.js'
+import { createMind, freeMind, observe, readTurn } from '../src/relate/mind.js'
+import { saveMind, restoreMind } from '../src/relate/mind-memory.js'
+import { MIND_BYTES, MIND_VERSION, validMind } from '../src/relate/mind-record.js'
+import { loadEpisodes } from '../src/relate/statements/episodes.js'
+import { learningSchema } from '../src/relate/statements/learn.js'
+import { episodeSchema } from '../src/relate/statements/episodes.js'
+import { openSeeded } from '../src/relate/seed.js'
+import {
+  schema,
+  createSelf,
+  loadRivals,
+  seedTactics,
+  witness,
+  publishClaims,
+} from '../src/relate/statements/mind.js'
+import * as memory from '../src/relate/statements/mind-memory.js'
+import { count } from './count.js'
+import { grid } from './grid.js'
+
+globalThis.__RELATE__ = false
+const { createEngine } = await import('../src/relate/engine.js')
+const engine = createEngine({ ...(await loadEngine()), isWasmTrap, timeoutMs: 0 })
+const course = makeCourse(grid, 'logan-pass')
+const lattice = courseLattice(course)
+const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url)))
+const persona = cast[0]
+const run = course.run
+const rival = { id: 'player', name: 'You' }
+const duel = { context: 'ski/front/close/wild', target: rival.id, d: 21, x: -1 }
+const at = { kind: 'ice', spot: 'r' + run + ':s2:l4', station: 2, lane: 4 }
+const key = 'ice@' + at.spot
+const episode = {
+  seq: 5,
+  heat: 21,
+  action: 'jump',
+  tactic: 'send',
+  kind: 'land',
+  station: 5,
+  outcome: 1,
+  v: [0, 1, 0, 0.5, 0, 1, 0, 0],
+}
+
+async function open(t, options = {}) {
+  const social = circuitFeelings().seed(persona, [rival])
+  const mind = await createMind(engine, persona, {
+    lines,
+    lattice,
+    seed: 42,
+    scouting: 0,
+    rivals: social.rivals,
+    social,
+    episodes: [],
+    ...options,
+  })
+  t.after(() => freeMind(engine, mind))
+  return mind
+}
+
+test('three witnessed shoves, scars, learned payoffs and belief chains reach a fresh rider graph', async (t) => {
+  const mind = await open(t)
+  const seen = [1, 2, 3].map((seq) => ({
+    seq,
+    kind: 'shove',
+    rider: rival.id,
+    other: persona.id,
+    d: 21,
+    t: seq,
+  }))
+  await engine.call(mind.handle, witness, { seen })
+  await reactToSeen(engine, mind, seen)
+  for (const hit of seen)
+    await learn(engine, mind, {
+      ...duel,
+      key: [duel.context, 'shove', duel.target].join('|'),
+      tactic: 'shove',
+      scars: [{ d: hit.d, x: -1 }],
+      gain: -1,
+    })
+  await observe(engine, mind, { ...at, conf: 0.6, t: 1, source: 'told', rival: rival.id })
+  await observe(engine, mind, { ...at, conf: 1, t: 2, source: 'saw' })
+  await engine.call(mind.handle, loadEpisodes, { episodes: [episode] })
+  const original = await beliefHistory(engine, mind, key)
+  const record = JSON.parse(JSON.stringify(await saveMind(engine, mind)))
+  assert.ok(validMind(record, mind.id))
+  assert.equal(record.scars.length, 3)
+  assert.equal(record.feelings[0].grudge, 0.3 + 0.3 + 0.3)
+  await freeMind(engine, mind)
+  const restored = await open(t, { map: true })
+  assert.ok(await restoreMind(engine, restored, record))
+  const turn = await readTurn(engine, restored, 2, [rival])
+  assert.equal(turn.near[0].grudge, record.feelings[0].grudge)
+  const [shove] = (await rank(engine, restored, duel)).rows
+  assert.deepEqual(shove, { n: 2.7, expected: -1, tactic: 'shove', scars: 3, past: true })
+  assert.deepEqual(await beliefHistory(engine, restored, key), original)
+  assert.equal(restored.revisionSeq, 2)
+  assert.deepEqual(restored.episodes, [episode])
+  assert.equal(restored.episodeSeq, 5)
+  assert.equal(count(restored.handle, 'MATCH (e:Episode) RETURN count(e)'), 1)
+  assert.equal(count(restored.handle, 'MATCH (s:Seen) RETURN count(s)'), 0)
+  assert.equal(count(restored.handle, 'MATCH ()-[n:NEAR]->() RETURN count(n)'), 0)
+  const again = await saveMind(engine, restored)
+  assert.equal(again.beliefs[0].conf, (record.beliefs[0].conf * 2) / 3)
+  assert.ok(again.feelings[0].grudge < record.feelings[0].grudge)
+})
+
+test('other courses age knowledge without exposing it and fading never becomes a public disproof', async (t) => {
+  const first = await open(t)
+  await observe(engine, first, { ...at, source: 'saw', t: 1, conf: 0.4 })
+  const saved = await saveMind(engine, first)
+  const away = await open(t)
+  away.course = 'rising-wolf'
+  away.run = run + 1
+  assert.ok(await restoreMind(engine, away, saved))
+  assert.deepEqual(await engine.call(away.handle, memory.beliefs), [])
+  const back = await open(t)
+  assert.ok(await restoreMind(engine, back, await saveMind(engine, away)))
+  const [remembered] = await engine.call(back.handle, memory.beliefs)
+  assert.equal(remembered.conf, (((0.4 * 2) / 3) * 2) / 3)
+  const claims = await engine.call(back.handle, publishClaims, { run, lanes: 9, shortcuts: [] })
+  assert.ok(!claims.some((c) => c.key === key))
+})
+
+const empty = {
+  rider: persona.id,
+  version: MIND_VERSION,
+  heat: 1,
+  feelings: [],
+  payoffs: [],
+  beliefs: [],
+  scars: [],
+  habits: [],
+  revisions: [],
+  episodes: [],
+}
+test('a missing, incompatible or malformed mind cannot issue a single write', async (t) => {
+  const mind = await open(t)
+  const warnings = t.mock.method(console, 'warn', () => {})
+  assert.equal(await restoreMind({}, mind, null), false)
+  assert.equal(warnings.mock.callCount(), 0)
+  for (const change of [
+    { rider: 'other' },
+    { version: 0 },
+    { steps: [] },
+    { heat: NaN },
+    { episodes: [{ ...episode, v: [0] }] },
+    { episodes: [{ ...episode, private: true }] },
+    { habits: [{ kind: 'tendency' }] },
+    { payoffs: [{ key: 'a|shove|b', n: -1, mean: 1, heat: 1 }] },
+    { scars: Array(2400).fill({ run, course: course.id, tactic: 'shove', heat: 1, d: 2, x: 1 }) },
+    {
+      revisions: [{ seq: 1, belief: key, from: 0, conf: 1, source: 'saw', cause: 'saw', rival: null, t: 1 }],
+    },
+  ])
+    assert.equal(await restoreMind({}, mind, { ...empty, ...change }), false)
+  assert.ok(warnings.mock.callCount() > 0)
+})
+
+// Isolate incremental restoration from the much larger cost of generating a piste.
+// Use the same indexes, persona, opposing riders and tactic as a full rider graph.
+async function fresh(rivals = [rival]) {
+  const handle = await openSeeded(engine, [
+    ...[...schema, ...learningSchema, ...episodeSchema].map((q) => [q]),
+    [createSelf, persona],
+    [loadRivals, { rivals: rivals.map((r) => ({ ...r, respect: 0.5, grudge: 0, trust: 0.5, mate: false })) }],
+    [seedTactics, { names: ['shove'] }],
+  ])
+  return { handle, id: persona.id, run, course: course.id }
+}
+
+test('50 settled heats stay under 150 KB, dropping the oldest payoffs and scars first', async (t) => {
+  let record
+  let max = 0
+  for (let heat = 1; heat <= 50; heat++) {
+    const mind = await fresh()
+    try {
+      mind.run = heat
+      mind.course = 'test-' + heat
+      if (record) assert.ok(await restoreMind(engine, mind, record))
+      const context = 'contest-' + heat
+      const scars = Array.from({ length: 60 }, (_, d) => ({ x: d / 10, d }))
+      await learn(engine, mind, {
+        ...duel,
+        context,
+        key: [context, 'shove', duel.target].join('|'),
+        tactic: 'shove',
+        scars,
+        gain: 1,
+      })
+      record = await saveMind(engine, mind)
+      assert.equal(record.heat, heat)
+      const bytes = Buffer.byteLength(JSON.stringify(record))
+      assert.ok(bytes <= MIND_BYTES)
+      max = Math.max(max, bytes)
+    } finally {
+      await freeMind(engine, mind)
+    }
+  }
+  assert.equal(record.scars.at(-1).heat, 50)
+  assert.equal(record.payoffs.at(-1).heat, 50)
+  assert.ok(record.scars[0].heat > 1)
+  assert.ok(record.payoffs[0].heat > 1)
+  t.diagnostic('Largest rider record ' + max + ' bytes')
+})
+
+const many = (n, fn) => Array.from({ length: n }, (_, i) => fn(i))
+const spot = (i) => 'r' + run + ':s' + i + ':l4'
+const belief = (i) => ({
+  kind: 'ice',
+  key: 'ice@' + spot(i),
+  spot: spot(i),
+  station: i,
+  lane: 4,
+  run,
+  conf: 0.5,
+  source: 'saw',
+  doubt: false,
+  teller: null,
+})
+const revision = (i) => ({
+  belief: belief(i).key,
+  seq: i + 1,
+  conf: 0.5,
+  from: 0.2,
+  source: 'told',
+  cause: 'told',
+  t: i,
+  rival: rival.id,
+})
+const scar = (i) => ({ run, d: i, x: -1, heat: 1, tactic: 'shove' })
+const payoff = (i) => ({
+  key: 'c' + i + '|shove|player',
+  context: 'c' + i,
+  target: rival.id,
+  tactic: 'shove',
+  n: 3,
+  mean: -1,
+})
+const factor = Number(process.env.RELATE_BUDGET_FACTOR ?? 6)
+
+test('all five load statements accept 500 rows in one call within budget', async (t) => {
+  const rivals = many(500, (i) => ({ id: i ? 'r' + i : 'player', name: 'Rival' }))
+  const mind = await fresh(rivals)
+  t.after(() => freeMind(engine, mind))
+  const samples = new Map()
+  function timed(q, params) {
+    const start = performance.now()
+    const result = rows(mind.handle, q, params)
+    if (!samples.has(q)) samples.set(q, [])
+    samples.get(q).push(performance.now() - start)
+    return result
+  }
+  const cases = [
+    [
+      memory.loadFeelings,
+      memory.feelings,
+      rivals.map(({ id }) => ({ id, wins: 0, losses: 0, grudge: 0.4, respect: 0.5 })),
+    ],
+    [memory.loadPayoffs, memory.payoffs, many(500, payoff)],
+    [memory.loadScars, memory.scars, many(500, scar)],
+    [memory.loadBeliefs, memory.beliefs, many(500, belief)],
+    [memory.loadRevisions, memory.revisions, many(500, revision)],
+  ]
+  for (let trial = 0; trial < 3; trial++) {
+    mind.handle.begin()
+    try {
+      for (const [load, read, items] of cases) {
+        timed(load, { rows: items })
+        assert.equal(timed(read, { run, heat: 1 }).length, 500)
+      }
+    } finally {
+      mind.handle.rollback()
+    }
+  }
+  for (const [q, ms] of samples) {
+    const median = ms.sort((a, b) => a - b)[1]
+    t.diagnostic(q.name + ' ' + median.toFixed(1) + ' ms')
+    assert.ok(median <= q.budgetMs * factor, q.name + ' median ' + median.toFixed(1) + ' ms')
+  }
+})
+
+test('loading eight saved minds has a 100 ms desktop budget', async (t) => {
+  const record = {
+    ...empty,
+    feelings: [{ id: 'player', respect: 0.5, grudge: 0.4, wins: 0, losses: 0, quiet: 0 }],
+    payoffs: many(12, (i) => ({ key: payoff(i).key, n: 3, mean: -1, heat: 1 })),
+    scars: many(6, (i) => ({ ...scar(i), course: course.id })),
+    beliefs: many(32, (i) => ({
+      key: belief(i).key,
+      conf: 0.5,
+      doubt: false,
+      source: 'saw',
+      course: course.id,
+      teller: null,
+    })),
+    revisions: many(20, revision),
+    episodes: many(12, (i) => ({ ...episode, seq: i + 1 })),
+  }
+  const times = []
+  let cpuMs = 0
+  for (let k = 0; k < 8; k++) {
+    const mind = await fresh()
+    try {
+      const cpu = process.cpuUsage()
+      const start = performance.now()
+      assert.ok(await restoreMind(engine, mind, record))
+      times.push(performance.now() - start)
+      const { user, system } = process.cpuUsage(cpu)
+      cpuMs += (user + system) / 1000
+    } finally {
+      await freeMind(engine, mind)
+    }
+  }
+  const total = times.reduce((a, b) => a + b)
+  t.diagnostic('Eight incremental restores ' + total.toFixed(1) + ' ms wall, ' + cpuMs.toFixed(1) + ' ms CPU')
+  assert.ok(total < 100 * factor, 'Eight incremental restores took ' + total.toFixed(1) + ' ms')
+})

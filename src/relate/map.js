@@ -102,11 +102,17 @@ export async function buildMap(engine, mind, lattice, persona) {
   return added
 }
 
+// Restore these costs alongside saved belief heads in one loading transaction.
+export function repriceSteps(grid, beliefs) {
+  const changes = [...prices(grid, beliefs).values()]
+  return changes.length ? [[catalog.changeCost, { changes }]] : []
+}
+
 export async function repriceMany(engine, mind, beliefs) {
   if (!isOpen(mind) || !mind.map) return null
-  const changes = [...prices(mind.map, beliefs).values()]
-  if (!changes.length) return true
-  return (await engine.call(mind.handle, catalog.changeCost, { changes })) && true
+  const [step] = repriceSteps(mind.map, beliefs)
+  if (!step) return true
+  return (await engine.call(mind.handle, ...step)) && true
 }
 
 export const reprice = (engine, mind, spot, kind, conf) =>

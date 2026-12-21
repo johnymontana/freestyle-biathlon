@@ -1,0 +1,102 @@
+// The career copy is a projection, never a dump of a live rider graph (#381).
+// In particular no turn, sighting, plan, intent, tip audience or Shadow model crosses heats.
+import { statement } from './index.js'
+
+export const feelings = statement(
+  'memory.feelings',
+  `MATCH (:Self)-[f:FEELS]->(r:Rival)
+   RETURN r.id AS id, f.respect AS respect, f.grudge AS grudge, f.wins AS wins, f.losses AS losses
+   ORDER BY id`,
+  'read',
+  5,
+)
+export const loadFeelings = statement(
+  'memory.loadFeelings',
+  `UNWIND $rows AS x MATCH (r:Rival)<-[f:FEELS]-(:Self) WHERE r.id = x.id
+   SET f.respect = x.respect, f.grudge = x.grudge, f.wins = x.wins, f.losses = x.losses`,
+  'write',
+  20,
+)
+
+// The key includes the opponent, even if that rider sits out the next race.
+export const payoffs = statement(
+  'memory.payoffs',
+  'MATCH (p:Payoff) RETURN p.key AS key, p.n AS n, p.mean AS mean ORDER BY key',
+  'read',
+  5,
+)
+export const loadPayoffs = statement(
+  'memory.loadPayoffs',
+  `UNWIND $rows AS x MATCH (t:Tactic) WHERE t.name = x.tactic
+   OPTIONAL MATCH (r:Rival) WHERE r.id = x.target
+   MERGE (c:Context {key: x.context})
+   CREATE (c)<-[:IN]-(p:Payoff {key: x.key, n: x.n, mean: x.mean, past: true})-[:OF]->(t)
+   FOREACH (o IN CASE WHEN r IS NULL THEN [] ELSE [r] END | CREATE (p)-[:AGAINST]->(o))`,
+  'write',
+  25,
+)
+
+export const scars = statement(
+  'memory.scars',
+  `MATCH (s:Scar) WHERE s.run = $run
+   RETURN s.tactic AS tactic, s.at.x AS d, s.at.y AS x, coalesce(s.heat, $heat) AS heat
+   ORDER BY id(s)`,
+  'read',
+  5,
+)
+export const loadScars = statement(
+  'memory.loadScars',
+  `UNWIND $rows AS x
+   CREATE (:Scar {run: x.run, heat: x.heat, tactic: x.tactic, at: point({x: x.d, y: x.x})})`,
+  'write',
+  15,
+)
+
+// Scouting is generated anew. Keep only evidence acquired while racing, including
+// explicit corrections to scouting. The canonical key encodes kind, run, station and lane.
+export const beliefs = statement(
+  'memory.beliefs',
+  `MATCH (b:Belief)
+   WHERE b.source <> 'scouted' OR b.doubt = true
+   RETURN b.key AS key, b.conf AS conf, b.source AS source, coalesce(b.doubt, false) AS doubt,
+          CASE WHEN b.source = 'told' THEN b.teller END AS teller
+   ORDER BY b.t DESC, key`,
+  'read',
+  10,
+)
+export const loadBeliefs = statement(
+  'memory.loadBeliefs',
+  `UNWIND $rows AS x
+   MERGE (s:Spot {key: x.spot}) ON CREATE SET s.run = x.run, s.station = x.station, s.lane = x.lane
+   MERGE (b:Belief {key: x.key}) ON CREATE SET b.kind = x.kind
+   SET b.conf = x.conf, b.source = x.source, b.doubt = x.doubt, b.teller = x.teller, b.t = -1
+   MERGE (b)-[:ABOUT]->(s)`,
+  'write',
+  35,
+)
+
+// An event sequence belongs to the old heat only. A teller has a permanent id.
+// Do not recreate HEARD_FROM: fading between heats never counts as a failed tip.
+export const revisions = statement(
+  'memory.revisions',
+  `MATCH (v:Revision) OPTIONAL MATCH (v)-[:BECAUSE]->(r:Rival)
+   RETURN v.seq AS seq, v.belief AS belief, v.from AS from, v.conf AS conf,
+          v.source AS source, v.cause AS cause, v.t AS t, coalesce(r.id, v.rival) AS rival
+   ORDER BY seq`,
+  'read',
+  10,
+)
+export const loadRevisions = statement(
+  'memory.loadRevisions',
+  `UNWIND $rows AS x
+   MATCH (b:Belief) WHERE b.key = x.belief
+   OPTIONAL MATCH (r:Rival) WHERE r.id = x.rival
+   WITH b, x, r ORDER BY x.seq
+   OPTIONAL MATCH (b)-[old:WAS]->(prior:Revision)
+   DELETE old
+   CREATE (b)-[:WAS]->(v:Revision) SET v = x
+   FOREACH (p IN CASE WHEN prior IS NULL THEN [] ELSE [prior] END | CREATE (v)-[:BEFORE]->(p))
+   FOREACH (o IN CASE WHEN r IS NULL THEN [] ELSE [r] END | CREATE (v)-[:BECAUSE]->(o))`,
+  'write',
+  30,
+)

@@ -372,15 +372,15 @@ test('a new schema migrates once, keeps the career, and older code opens it read
   const h2h = await store.call('career.headToHead', { a: POOL[0], b: POOL[1] })
   store.close()
 
-  const v2 = [
+  const newer = [
     ...migrations,
     [statement('career.stopSite', 'CREATE INDEX stop_site FOR (s:Stop) ON (s.site)', 'schema', null)],
   ]
-  d.steps = v2
+  d.steps = newer
   const commits = d.commits
   store = await openCareer(spawner(d))
   assert.equal(d.commits, commits + 1, 'one migration commit')
-  assert.equal((await store.call('career.readMeta'))[0].schema, 2)
+  assert.equal((await store.call('career.readMeta'))[0].schema, newer.length)
   assert.deepEqual(await store.call('career.headToHead', { a: POOL[0], b: POOL[1] }), h2h)
   store.close()
   store = await openCareer(spawner(d))
@@ -388,7 +388,7 @@ test('a new schema migrates once, keeps the career, and older code opens it read
   assert.equal(await recordHeat(store, syntheticHeat(4, next)), 4)
   store.close()
 
-  // Code that knows only schema 1 reads the career and writes nothing.
+  // Code that knows only the previous schema reads the career and writes nothing.
   d.steps = migrations
   store = await openCareer(spawner(d))
   assert.ok(store.readOnly)

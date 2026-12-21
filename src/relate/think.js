@@ -139,6 +139,65 @@ function feel(decision, persona) {
   return best
 }
 
+function blocked(decision, at, lane, urgent = false) {
+  const delta = lane - (at.lateral ?? LANES[at.lane])
+  return decision.near.some(
+    (n) =>
+      n.tow ||
+      (Math.abs(n.along) < (urgent && n.along < 0 && n.closing < 0 ? shove.along : STEP) &&
+        n.across >= Math.min(0, delta) - 2 &&
+        n.across <= Math.max(0, delta) + 2),
+  )
+}
+
+// Private examples and a known player's habits are last in the decision.
+// Defend one lane at a time. Leave every crossing to the rule if it would
+// cut a tow, pass close to another rider, or approach a tree or known hazard.
+function experience(decision, at, trees) {
+  const { recall, defend } = decision
+  if (!defend && !(recall?.n >= 5 && recall.expected > 0)) return null
+  const action = defend ? null : recall.action
+  const expiry = at.clock + THINK.hold
+  const reason = defend ? 'shadow' : 'recall'
+  let step = 0
+  let tactic = 'settle'
+  if (defend) {
+    if (LANES[at.lane] * defend > 0) return null
+    step = defend
+  } else if (action === 'carveL' || action === 'carveR') step = action === 'carveL' ? -1 : 1
+  else if (action === 'jump') {
+    if (recall.feature !== 'jump' || !Number.isFinite(recall.jumpX)) return null
+    // Approach the ramp on its line. Policy v2 handles the takeoff and air.
+    const gap = recall.jumpX - LANES[at.lane]
+    if (Math.abs(gap) > TREE_MARGIN) step = Math.sign(gap)
+  } else if (action === 'fork') {
+    if (recall.feature !== 'fork') return null
+    tactic = 'send'
+  } else if (action === 'brake') tactic = 'conserve'
+  else if (action !== 'tuck') return null
+
+  const target = at.lane + step
+  const lane = LANES[target]
+  if (lane == null) return null
+  if (
+    decision.beliefs.some(
+      (b) =>
+        HAZARDS.has(b.kind) &&
+        b.conf > 0.2 &&
+        b.st >= at.station &&
+        b.st < at.station + THINK.stations &&
+        (b.lane === target || b.lane === at.lane),
+    )
+  )
+    return null
+  if (step) {
+    for (let st = at.station; st < at.station + THINK.stations; st++)
+      if (trees.has(st + ':' + target) || trees.has(st + ':' + at.lane)) return null
+    if (blocked(decision, at, lane)) return null
+  }
+  return intent({ tactic, lane: step ? lane : null, expiry, reason, action })
+}
+
 // -> an intent from intent() in src/rivals/intent.js, or null. `at` is the turn's snapshot:
 // { clock, station, lane, lateral, down, fallenFor, balance, held } where lane is the lattice lane the rider rides and
 // held the lattice lane of the hazard intent it holds, or null. trees:
@@ -168,7 +227,8 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
   }
   if (felt) return intent({ tactic: felt.tactic, target: felt.target, expiry, reason: felt.reason })
   const diversion = avoid(decision, persona, at, trees)
-  if (!diversion) return learnedIntent(decision.learn, persona, at.roll, at.clock)
+  if (!diversion)
+    return learnedIntent(decision.learn, persona, at.roll, at.clock) ?? experience(decision, at, trees)
   const { lane, reason } = diversion
   // Stay in a tow. Otherwise leave two metres along the crossing, including
   // the target. On certain ice or a well underfoot, a rider falling behind
@@ -176,16 +236,6 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
   const urgent = decision.beliefs.some(
     (b) => b.st === at.station && b.lane === at.lane && b.conf === 1 && HAZARDS.has(b.kind),
   )
-  const delta = lane - (at.lateral ?? LANES[at.lane])
-  if (
-    decision.near.some(
-      (n) =>
-        n.tow ||
-        (Math.abs(n.along) < (urgent && n.along < 0 && n.closing < 0 ? shove.along : STEP) &&
-          n.across >= Math.min(0, delta) - 2 &&
-          n.across <= Math.max(0, delta) + 2),
-    )
-  )
-    return null
+  if (blocked(decision, at, lane, urgent)) return null
   return intent({ tactic: 'settle', lane, expiry: at.clock + THINK.hold, reason })
 }

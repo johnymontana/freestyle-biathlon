@@ -276,12 +276,13 @@ export const turn = statement(
 
 // The two exports of a mind (#378). A low reading must be evidence against a
 // claim, not a rider's mere lack of confidence in its own scouting. Put doubts
-// and hazards ahead of preferred lines when the rider has a lot to say.
+// and hazards ahead of preferred lines when the rider has a lot to say. A faded
+// sighting from an earlier heat (t = -1) is not evidence against a claim.
 export const publishClaims = statement(
   'mind.publishClaims',
   `MATCH (b:Belief)-[:ABOUT]->(s:Spot)
    WHERE s.run = $run AND (s.lane < $lanes OR (b.kind IN ['ice','well'] AND s.key IN $shortcuts))
-     AND (b.conf > 0.5 OR (b.conf < 0.2 AND (b.source = 'saw' OR b.doubt = true)))
+     AND (b.conf > 0.5 OR (b.conf < 0.2 AND ((b.source = 'saw' AND b.t >= 0) OR b.doubt = true)))
    RETURN b.key AS key, b.kind AS kind, b.conf AS conf, b.t AS t, b.source AS source,
           s.key AS spot, s.station AS station, s.lane AS lane,
           CASE WHEN b.source = 'told' THEN b.teller END AS from,

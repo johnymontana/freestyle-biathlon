@@ -3,6 +3,8 @@
 // Results and highlights only: no event log, splits or input. No DOM, three, audio or Relate;
 // the page hands the record to src/relate/career.js, which runs the writes in the worker.
 import { KEEP_HEATS, MOMENTS, TRAITS_PER_RIDER } from './career-shape.js'
+import { validMind } from './mind-record.js'
+import { unpackMind } from './rows.js'
 
 // The player races under one id in every heat, whatever the heat called them.
 export const PLAYER = 'player'
@@ -60,7 +62,7 @@ const persona = (p = {}) => ({
 
 // The record of a heat capture (src/heat-capture.js). at: when it finished, in ms since 1970;
 // site: the tour stop's id from src/flight-sites.js, or null for a Quick Run.
-export function heatRecord(capture, { at = Date.now(), site = null, story = null } = {}) {
+export function heatRecord(capture, { at = Date.now(), site = null, story = null, memories } = {}) {
   const ids = new Map(capture.riders.map((r) => [r.id, r.player ? PLAYER : r.id]))
   const id = (v) => (v == null ? null : (ids.get(v) ?? null))
   const player = capture.riders.find((r) => r.player)?.id ?? null
@@ -68,6 +70,15 @@ export function heatRecord(capture, { at = Date.now(), site = null, story = null
     .map((m) => ({ ...m, by: id(m.by), passed: id(m.passed), other: id(m.other) }))
     .filter((m) => m.by !== null)
   return {
+    memories: capture.riders.flatMap(({ id, player }) => {
+      const record = !player && memories?.get(id)
+      if (!record) return []
+      if (!validMind(record, id)) {
+        console.warn('Skipping an invalid rival memory', id)
+        return []
+      }
+      return [{ rider: id, version: record.version, rows: JSON.stringify(record) }]
+    }),
     run: capture.course.run ?? null,
     course: capture.course.id,
     seed: finite(capture.seed),
@@ -97,6 +108,7 @@ export function heatRecord(capture, { at = Date.now(), site = null, story = null
 export async function writeHeat(tx, record, { keep = KEEP_HEATS, traits = TRAITS_PER_RIDER } = {}) {
   const [{ n }] = await tx.call('career.nextHeat', {})
   await tx.call('career.saveRiders', { riders: record.riders })
+  if (record.memories?.length) await tx.call('career.saveRivals', { memories: record.memories })
   await tx.call('career.recordPlacings', {
     n,
     run: record.run,
@@ -121,16 +133,48 @@ export async function writeHeat(tx, record, { keep = KEEP_HEATS, traits = TRAITS
 // while the last one still commits waits for it rather than being refused.
 const queues = new WeakMap()
 
-// Records a heat in an open career. Resolves to the heat's number, or null when the career is
-// closed, read-only or the write rolled back.
-export function recordHeat(career, record) {
+// Starting a heat and forgetting rivals also wait for an earlier save, so a
+// reload cannot see uncommitted data or bring back a rider just forgotten.
+function queued(career, action) {
   if (!career || career.status === 'none' || career.readOnly) return Promise.resolve(null)
   const write = (queues.get(career) ?? Promise.resolve()).then(() =>
-    career.status === 'none' ? null : career.transaction((tx) => writeHeat(tx, record)),
+    career.status === 'none' ? null : action(),
   )
   queues.set(
     career,
     write.catch(() => null),
   )
   return write
+}
+
+// Records a heat in an open career. Resolves to the heat's number, or null when the career is
+// closed, read-only or the write rolled back.
+export function recordHeat(career, record) {
+  return queued(career, () => career.transaction((tx) => writeHeat(tx, record)))
+}
+
+export async function loadRivals(career, ids) {
+  const records = new Map()
+  if (!career || career.status === 'none' || career.readOnly) return records
+  const rows = await queued(career, () => career.call('career.loadRivals', { ids }))
+  // Only a successful empty read means a new rival. A failed read must
+  // suppress this heat's memory write so it cannot replace older learning.
+  if (rows === null) return null
+  for (const row of rows) {
+    const record = unpackMind(row)
+    if (record) records.set(row.rider, record)
+    else console.warn('Skipping an invalid or incompatible rival memory', row.rider, row.version)
+  }
+  return records
+}
+
+export async function forgetRivals(career, id) {
+  if (id !== null && (typeof id !== 'string' || !id)) return false
+  const removed = await queued(career, () =>
+    career.transaction(async (tx) => {
+      await tx.call('career.forgetRivals', { id })
+      return true
+    }),
+  )
+  return removed === true && career.saved !== false
 }

@@ -11,6 +11,8 @@ import {
   dumpRels,
   engineVersion,
   migrations,
+  saveRivals,
+  forgetRivals,
   counts as readCounts,
   readMeta,
   restore,
@@ -254,6 +256,13 @@ export function careerHost({ start, locks, openDurable, idb, steps = migrations 
       if (!db) refuse('No career is open')
       if (found.kind === 'write' && (!tx || token !== tx))
         refuse(`${name} writes only in its own transaction`)
+      if (
+        found === saveRivals &&
+        (!Array.isArray(params?.memories) || !params.memories.every((row) => row && rows.unpackMind(row)))
+      )
+        refuse('Invalid rival memory')
+      if (found === forgetRivals && params?.id !== null && typeof params?.id !== 'string')
+        refuse('Specify a rival or explicitly forget everyone')
       return guard(() => execute(db, found, params).rows)
     },
     begin() {

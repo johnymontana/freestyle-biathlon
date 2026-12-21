@@ -3,9 +3,9 @@
 // here, so src/relate/career.js and career-write.js can read it without the statement helper.
 
 // The schema version this code writes. A store with a newer one opens read-only.
-export const SCHEMA = 1
+export const SCHEMA = 2
 
-export const LABELS = Object.freeze(['Meta', 'Rider', 'Heat', 'Moment', 'Stop', 'Trait'])
+export const LABELS = Object.freeze(['Meta', 'Rider', 'Heat', 'Moment', 'Stop', 'Trait', 'MindMemory'])
 // Each relationship type with the labels at its ends, for the row dump's restore.
 export const TYPES = Object.freeze({
   RODE: ['Rider', 'Heat'],
@@ -39,6 +39,7 @@ export const SHAPE = Object.freeze({
     Heat: Object.freeze({ n: int, run: int, course: str, at: num, seed: num }),
     Moment: Object.freeze({ kind: str, t: num, d: num, cause: str, other: str }),
     Stop: Object.freeze({ site: str }),
+    MindMemory: Object.freeze({ rider: str, version: int, rows: 'mind' }),
     Trait: Object.freeze({
       skill: num,
       risk: num,
@@ -50,7 +51,13 @@ export const SHAPE = Object.freeze({
       asOf: int,
     }),
   }),
-  required: Object.freeze({ Meta: ['schema'], Rider: ['id'], Heat: ['n'], Stop: ['site'] }),
+  required: Object.freeze({
+    Meta: ['schema'],
+    Rider: ['id'],
+    Heat: ['n'],
+    Stop: ['site'],
+    MindMemory: ['rider', 'version', 'rows'],
+  }),
   types: Object.freeze({
     RODE: Object.freeze({ pos: int, time: num, score: num }),
     BEAT: Object.freeze({ n: int }),

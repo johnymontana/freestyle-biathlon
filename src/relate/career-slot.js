@@ -1,5 +1,5 @@
-// Opens the career store once, lazily (#70, ADR 0047): never on the title screen, first at a
-// heat's results or when the player asks to back up or restore it (#73). main.js creates the slot
+// Opens the career store once, lazily (#70, ADR 0047): for a rival's saved mind,
+// a heat's results or the player's career settings. main.js creates the slot
 // only behind __RELATE__ and ?relate=1, and `load` is its import of src/relate/career.js, so the
 // client and the worker stay out of the offline file.
 
@@ -98,16 +98,24 @@ export function careerSlot(
     // (src/heat-capture.js's captureHeat), with the tour stop's `site` when the heat ran from one.
     // Every REMIND_EVERY heats without a backup, reminds the player once (#73). Resolves to the
     // heat's number, or null when nothing was written.
-    async recordHeat(capture, { site = null, story = null } = {}) {
+    async recordHeat(capture, { site = null, story = null, memories } = {}) {
       const career = await open()
       if (!usable(career) || career.readOnly) return null
-      const n = await module.recordHeat(career, module.heatRecord(capture, { site, story }))
+      const n = await module.recordHeat(career, module.heatRecord(capture, { site, story, memories }))
       if (n == null) return null
       // Only a heat that reached storage counts: a memory career whose save failed is gone at the
       // next visit, and that is not the browser clearing it.
       if (career.saved !== false) held(career)
       if (n % REMIND_EVERY === 0 && !flags.backup) tell(onNotice, NOTICES.remind)
       return n
+    },
+    async loadRivals(ids) {
+      const career = await open()
+      return usable(career) ? module.loadRivals(career, ids) : new Map()
+    },
+    async forgetRivals(id) {
+      const career = await open()
+      return usable(career) ? module.forgetRivals(career, id) : false
     },
     // The career as backup text, or null when there is no career to back up: none open, or one
     // that holds no heat yet.

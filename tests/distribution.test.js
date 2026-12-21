@@ -222,6 +222,14 @@ test('Relate is compiled into the web build and out of the offline file', async 
       assert.doesNotMatch(id, /\/relate\/(debug|graph-overlay|graph-view|inspect|snow-markers)\.js$/)
     }
   }
+  // Session tendencies, vector recall and durable rival rows are web-only.
+  for (const item of output) {
+    if (item.type !== 'chunk') continue
+    assert.doesNotMatch(item.code, /mind\.recall|ep_v|MindMemory|Forget this rival|Forget everyone/)
+    for (const id of Object.keys(item.modules)) {
+      assert.doesNotMatch(id, /\/relate\/(episodes|learning-loop|mind-memory|mind-record|shadow)\.js$/)
+    }
+  }
   // Nor the career store (#70): no worker, client or store name.
   assert.ok(!output.some((o) => /career-worker|career\.js|race-worker|race-client/.test(o.fileName)))
   assert.ok(

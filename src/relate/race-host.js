@@ -6,6 +6,9 @@ import * as heat from './statements/heat-graph.js'
 import * as mind from './statements/mind.js'
 import * as map from './statements/map.js'
 import * as learn from './statements/learn.js'
+import * as episodes from './statements/episodes.js'
+import * as shadow from './statements/shadow.js'
+import * as saved from './statements/mind-memory.js'
 import * as feelings from './statements/feelings.js'
 import * as history from './statements/history.js'
 import * as senses from './statements/senses.js'
@@ -19,6 +22,9 @@ for (const catalog of [
   mind,
   map,
   learn,
+  episodes,
+  shadow,
+  saved,
   feelings,
   history,
   senses,

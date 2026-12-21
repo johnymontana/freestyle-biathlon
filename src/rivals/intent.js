@@ -31,6 +31,8 @@ export const REASONS = Object.freeze([
   'map',
   'payoff',
   'piste',
+  'recall',
+  'shadow',
 ])
 
 // Seconds a mind's intent holds when the mind gives no expiry: about two of its turns at the
@@ -40,12 +42,14 @@ export const HOLD = 1
 // tactic: one of TACTIC_NAMES. target: a rider id or null. lane: an offset across the piste in
 // metres, or null to follow the line. expiry: the heat clock at which the intent lapses.
 // reason: one of REASONS.
-export function intent({ tactic, target = null, lane = null, expiry, reason, watchCounter = false }) {
+export function intent({ tactic, target = null, lane = null, expiry, reason, watchCounter = false, action }) {
   if (!TACTIC_NAMES.includes(tactic)) throw new Error(`unknown tactic ${tactic}`)
   if (!REASONS.includes(reason)) throw new Error(`unknown intent reason ${reason}`)
   if (!Number.isFinite(expiry)) throw new Error('an intent needs a finite expiry')
   if (lane !== null && !Number.isFinite(lane)) throw new Error('an intent lane is a number or null')
   const it = { tactic, target, lane, expiry, reason }
+  // A replay needs the chosen action, never the rider's private examples.
+  if (reason === 'recall') it.action = action
   // A provisional veto is conditional even when replayed without the mind.
   if (reason === 'payoff' && watchCounter) it.watchCounter = true
   return Object.freeze(it)
@@ -110,6 +114,13 @@ export function execute(it, view, heat, choice) {
   // The private shortcut trial priced the piste lower (#206). Decline
   // the fork without altering the skier's tuck, brake or boost.
   if (it.reason === 'piste' && it.tactic === 'conserve') return { forks: false }
+  if (it.reason === 'recall') {
+    if (it.action === 'brake') return { brake: true, tuck: false, boost: false }
+    if (it.action === 'tuck' || it.action === 'jump') return { tuck: true, brake: false }
+    if (it.action === 'fork') return { send: true }
+    // A remembered carve, like a hazard diversion, only changes the line.
+    return null
+  }
   if (it.tactic === 'settle') {
     // Both vetoes are target-specific. After the decision lag the rule
     // may choose another opponent, or no longer want to attack at all.

@@ -3,6 +3,7 @@
 // validate() checks it in plain JavaScript before any engine sees it, and restore() runs only the
 // game's own fixed statements, one per label and per type, never text from the file.
 // No DOM, three or Relate build: `run(statement, params)` executes on whatever handle it is given.
+import { MIND_BYTES, MIND_VERSION, validMind } from './mind-record.js'
 
 // Rows per restore statement: small parameters (relatedb/relate#2209).
 export const BATCH = 500
@@ -20,8 +21,29 @@ function fits(value, type, maxString) {
   if (type === 'integer') return Number.isSafeInteger(value)
   if (type === 'number') return typeof value === 'number' && Number.isFinite(value)
   if (type === 'string') return typeof value === 'string' && value.length <= maxString
+  if (type === 'mind') return typeof value === 'string' && value.length <= MIND_BYTES
   if (type === 'boolean') return typeof value === 'boolean'
   return false
+}
+
+// Only MindMemory.rows may carry a long string. Check both the encoded
+// payload and its complete row schema before it can enter either database.
+export function unpackMind({ rider, version, rows }) {
+  if (
+    typeof rider !== 'string' ||
+    rider === 'player' ||
+    version !== MIND_VERSION ||
+    typeof rows !== 'string' ||
+    rows.length > MIND_BYTES
+  )
+    return null
+  try {
+    if (new TextEncoder().encode(rows).length > MIND_BYTES) return null
+    const record = JSON.parse(rows)
+    return validMind(record, rider) ? record : null
+  } catch {
+    return null
+  }
 }
 
 // Keys no property may have, even in a lenient load.
@@ -77,6 +99,8 @@ export function validate(input, shape) {
   const labelOf = new Map()
   const counts = Object.fromEntries(Object.keys(shape.labels).map((label) => [label, 0]))
   const riders = new Set()
+  const rivals = new Set()
+  const memories = new Set()
   const heats = new Set()
   const nodes = []
   for (const [i, node] of file.nodes.entries()) {
@@ -97,6 +121,18 @@ export function validate(input, shape) {
     if (node.label === 'Rider') {
       if (riders.has(props.id)) return fail(`${where} repeats a rider.`)
       riders.add(props.id)
+      if (props.kind === 'ai' && props.id !== 'player') rivals.add(props.id)
+    }
+    if (node.label === 'MindMemory') {
+      if (file.schema < 2) return fail(`${where} predates saved minds.`)
+      if (memories.has(props.rider)) return fail(`${where} repeats a saved mind.`)
+      memories.add(props.rider)
+      if (props.version < MIND_VERSION || (lenient && props.version > MIND_VERSION)) {
+        labelOf.set(node.id, node.label)
+        console.warn('Skipping a saved rival with an incompatible mind schema', props.version)
+        continue
+      }
+      if (!unpackMind(props)) return fail(`${where} has an invalid saved mind.`)
     }
     if (node.label === 'Heat') {
       if (heats.has(props.n)) return fail(`${where} repeats a heat.`)
@@ -108,6 +144,7 @@ export function validate(input, shape) {
     nodes.push(node)
   }
   if (counts.Meta !== 1) return fail('The file needs exactly one schema record.')
+  for (const id of memories) if (!rivals.has(id)) return fail('A saved mind has no matching rival.')
 
   const links = new Set()
   const rels = []
@@ -134,7 +171,11 @@ export function validate(input, shape) {
     if (bad) return fail(`${where}: ${bad}.`)
     rels.push(rel)
   }
-  return { ok: true, file: lenient ? { ...file, nodes, rels } : file, counts }
+  return {
+    ok: true,
+    file: lenient || nodes.length !== file.nodes.length ? { ...file, nodes, rels } : file,
+    counts,
+  }
 }
 
 // Loads a validated file into a handle with the game's own statements: `statements` is
