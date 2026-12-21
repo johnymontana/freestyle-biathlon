@@ -1190,7 +1190,7 @@ async function openHeatSession(r, signal) {
 // The heat graph takes the frame's new events, then at most one story is told: none while the
 // player is not skiing, so no caption covers a range's scope.
 function tellStory() {
-  run.session?.flush(relate?.spent() ?? 0)
+  run.session?.flush(relate?.spent() ?? 0, !!stories.ask)
   const story = stories.tick(race.phase !== 'ski')
   if (!story) return
   notify(caption(story, run.heat))

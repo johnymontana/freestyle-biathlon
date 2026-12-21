@@ -43,14 +43,24 @@ export async function flush(graph, spentMs = 0) {
   graph.busy = true
   try {
     const written = await engine.transaction(handle, async (tx) => {
-      // Events keep the heat's seq, so a late flush stays in order.
+      // Each batch extends a rider's chain at most once. Event order across riders
+      // is the heat's seq, independent of the order the rows reach the store.
+      const counts = new Map()
+      const batches = []
       for (const event of events) {
-        const insert = graph.tails.has(event.rider) ? catalog.appendEvent : catalog.insertEvent
-        if ((await tx.call(insert, eventParams(event))) === null) return null
-        graph.tails.add(event.rider)
-        if (event.passed == null) continue
-        if ((await tx.call(catalog.linkPassed, { seq: event.seq, passed: event.passed })) === null)
-          return null
+        const { rider, ...properties } = eventParams(event)
+        if (!graph.tails.has(rider)) {
+          if ((await tx.call(catalog.insertEvent, { rider, ...properties })) === null) return null
+          graph.tails.add(rider)
+          continue
+        }
+        const i = counts.get(rider) ?? 0
+        ;(batches[i] ??= []).push({ rider, properties })
+        counts.set(rider, i + 1)
+      }
+      for (const batch of batches) if ((await tx.call(catalog.appendEvent, { batch })) === null) return null
+      for (const { seq, passed } of events) {
+        if (passed != null && (await tx.call(catalog.linkPassed, { seq, passed })) === null) return null
       }
       return splits.length ? tx.call(catalog.loadSplits, { splits }) : true
     })

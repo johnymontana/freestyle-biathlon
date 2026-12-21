@@ -57,13 +57,14 @@ export const insertEvent = statement(
   1.5,
 )
 
-// After the first event the chain has a tail. A single expansion replaces the
-// optional match and list allocation on every subsequent event.
+// One row per rider with an existing tail. Distinct riders can extend their
+// chains together. Keep the row predicate in WHERE (relatedb/relate#2165).
 export const appendEvent = statement(
   'heatGraph.appendEvent',
-  `MATCH (r:Rider {id: $rider})-[l:LAST]->(p:Event)
-   CREATE (p)-[:NEXT]->(e:Event {seq: $seq, t: $t, d: $d, x: $x, kind: $kind, msg: $msg, score: $score})-[:BY]->(r),
-          (r)-[:LAST]->(e)
+  `UNWIND $batch AS item
+   MATCH (r:Rider)-[l:LAST]->(p:Event) WHERE r.id = item.rider
+   CREATE (p)-[:NEXT]->(e:Event)-[:BY]->(r), (r)-[:LAST]->(e)
+   SET e += item.properties
    DELETE l`,
   'write',
   1.5,

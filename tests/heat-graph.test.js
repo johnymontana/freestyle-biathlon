@@ -15,6 +15,7 @@ const { createEngine } = await import('../src/relate/engine.js')
 const { FLUSH_SKIP_MS, ask, closeHeatGraph, flush, openHeatGraph } =
   await import('../src/relate/heat-graph.js')
 
+const { openHeatSession } = await import('../src/relate/heat-session.js')
 const relate = await loadEngine()
 const engine = createEngine({ RelateDb: relate.RelateDb, isWasmTrap })
 const risingWolf = makeCourse(grid, 'rising-wolf')
@@ -430,7 +431,9 @@ test('budgets: insert 1.5 ms, liveGaps 2 ms, every other read 1 ms', async (t) =
     'appendEvent',
     () => {
       const e = heat.events[seq % heat.events.length]
-      run(graph.handle, catalog.appendEvent, { ...e, seq: seq, rider: riders[seq++ % 8], passed: undefined })
+      const { t, d, x, kind, msg, score } = e
+      const batch = riders.map((rider) => ({ rider, properties: { seq: seq++, t, d, x, kind, msg, score } }))
+      run(graph.handle, catalog.appendEvent, { batch })
     },
     catalog.appendEvent.budgetMs,
   )
@@ -569,4 +572,25 @@ test('opening resolves to null when Relate is off or has failed', async () => {
 test('the simulated heat graph closes', async () => {
   await closeHeatGraph(live)
   assert.equal(live.closed, true)
+})
+
+test('a quiet storyteller batches writes and results still flush the last partial batch', async () => {
+  const heat = proxy(simulated)
+  heat.course = simulated.course
+  heat.player = heat.riders[0]
+  const session = await openHeatSession(engine, heat)
+  heat.events.push(...simulated.events.slice(0, 31))
+  assert.equal(await session.flush(0, false), false)
+  heat.events.push(simulated.events[31])
+  assert.equal(await session.flush(FLUSH_SKIP_MS, false), false)
+  assert.equal(await session.flush(0, false), true)
+  heat.events.push(simulated.events[32])
+  assert.equal(await session.flush(0), true)
+  heat.events.push(...simulated.events.slice(33, 40))
+  assert.equal(await session.flush(0, false), false)
+  const expected = await openHeatSession(engine, heat)
+  assert.equal(await expected.flush(0), true)
+  const result = await session.results(1)
+  assert.ok(result)
+  assert.deepEqual(result, await expected.results(1))
 })

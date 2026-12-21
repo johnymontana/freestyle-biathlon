@@ -16,7 +16,13 @@ export async function openHeatSession(engine, heat) {
   return {
     ask: (name, params) => ask(graph, name, params),
     // spent: what the frame has already spent on Relate; a busy frame skips (FLUSH_SKIP_MS).
-    flush: (spent) => flush(graph, spent).catch(failed),
+    // After the storyteller gives up on live lookups there is no reader until
+    // results. Coalesce the backlog, without leaving a whole heat for results.
+    flush(spent, listening = true) {
+      if (!listening && heat.events.length - graph.events + heat.splits.length - graph.splits < 32)
+        return Promise.resolve(false)
+      return flush(graph, spent).catch(failed)
+    },
     // Writes every event so far, reads the result rows once, and frees the graph. Resolves to
     // { moments, headToHead, places, html }, or null if the graph failed. finish: the final place.
     async results(finish) {
