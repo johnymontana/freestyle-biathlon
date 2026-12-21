@@ -73,7 +73,7 @@ Press **C** to cycle cameras. Brake against drift, lower the helicopter gently a
 
 _02 Hidden Lake · A backflip off the first jump, seen from the in-game [replay camera](docs/gameplay.md#instant-replay) with its controls along the bottom._
 
-| 04 Many Glacier · Carve toward Swiftcurrent Lake                                                                                                 | 02 Hidden Lake · Scout the route in 3D                                                                                                  |
+| 04 Many Glacier · Race toward Swiftcurrent Lake                                                                                                  | 02 Hidden Lake · Scout the route in 3D                                                                                                  |
 | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
 | ![Chase view of the skier and a rival above the first gate with Swiftcurrent Lake beyond](docs/screenshots/many-glacier.jpg)                     | ![Hidden Lake route, two shooting ranges and a matching point on the elevation profile](docs/screenshots/hidden-lake.jpg)               |
 | **04 Many Glacier · Find the bullseye**                                                                                                          | **13 Rising Wolf · Replay a mogul field**                                                                                               |

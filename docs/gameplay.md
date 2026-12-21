@@ -70,7 +70,7 @@ Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both
 | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
 | ![Flight chart with the aircraft at West Glacier, the route to 01 Logan Pass and the course list](screenshots/flight-map.webp) | ![Fast cruise above Lake McDonald on the way to Logan Pass](screenshots/cruise.webp) |
 
-Cruise needs at least 220 m of clearance over obstacles, room to slow down and a clear path ahead. Normal speed tops out at 70 m/s and cruise at 200 m/s. Short transfers may never offer cruise. A descent, nearby pad or rising terrain can disengage it. Pull back to brake even after cruise switches off.
+Cruise needs at least 220 m of clearance over obstacles, room to slow down and a clear path ahead. Normal speed tops out at 70 m/s and cruise at 600 m/s. Short transfers may never offer cruise. A descent, nearby pad or rising terrain can disengage it. Pull back to brake even after cruise switches off.
 
 ![Approaching Hidden Lake Overlook across the lake with the shared 01 and 02 marker](screenshots/overlook.webp)
 
@@ -193,7 +193,7 @@ Open **Game settings** from the title screen or pause menu.
 - **Shooting** defaults to release-to-fire. The scope magnifies the reticle. Hold Breath with your other thumb to reduce sway. Aim assist gently draws the reticle toward nearby unhit targets. You can disable both aids or switch to immediate tap shooting.
 - **Graphics** offers Battery saver (30 FPS target), Balanced (60) and Ultra (60). Desktop defaults to full detail at the display rate. Phones start on Balanced and larger tablets on Ultra, with adaptive quality enabled on touch devices. Frame rates depend on hardware. Rotate to landscape to see more terrain. Choose full screen where supported.
 - **Play** holds difficulty, field size, the **Quick Run event**, trick assist, the graded range's **Zero the sight for me** and **Range help**, toggles for tuck, brake and boost, **Load every ramp** in place of holding Jump on an approach, the flight **Handling** and **Flight minimap**, reduce motion, cinematic cameras, rumble, marker colours, captions, the ski **Minimap** and the announcer (**Full**, **Key calls only** or **Off**). Difficulty picks the rivals in a [Quick Run heat](#racing-rivals) (`?rivals=N`) and a Circuit field: Relaxed, Standard and Expert race easier or harder riders, who make more or fewer mistakes, and Standard tempers its two most accurate riders at the range, all under a heat director that keeps the pack close without changing anyone's speed. Field size sets the size of a Circuit field and of a Quick Run [event](#event-formats) other than a Race. Marker colours and captions apply to the [graded range](#graded-range) panel, and rumble also beats with its heartbeat and shots. Trick assist is saved but does nothing yet. Rumble shakes a gamepad on landings and falls. Reduce motion stills menu animation and turns off the chase camera's shake, spring and boost zoom, the speed lines and the brief freeze and white flash after a big landing or a knockdown, keeping the plain chase view.
-- **Buttons** rebinds skiing on the keyboard and controller. Choose a slot, then press a key or button. A key or button that another action already uses is refused, and the message names that action. Escape cancels, Delete clears a second key and **Reset to defaults** restores the bindings below. Escape, Enter, G and N keep their jobs, and flight keeps its own buttons. Pair your controller, press a button and use the left stick to steer. In menus, use the D-pad, the left stick or the arrow keys to move up and down, then A / Cross to choose a run, take off or continue after a finish. A / Cross also starts, jumps and lands. B / Circle boosts. LT brakes and RT tucks. At the range, aim with the right stick, hold LT for Steady and fire with RT. Use X, Y, RB, LB and the four D-pad directions for tricks. In a heat with rivals, press the right stick to shove toward the side you steer, or right with the stick centred. Menu pauses and View opens replay.
+- **Buttons** rebinds skiing on the keyboard and controller. Choose a slot, then press a key or button. A key or button that another action already uses is refused, and the message names that action. Escape cancels, Delete clears a second key and **Reset to defaults** restores the bindings below. Escape, Enter, G and N keep their jobs, and flight keeps its own buttons. Pair your controller, press a button and use the left stick to steer. In menus, use the D-pad, the left stick or the arrow keys to move up and down, then A / Cross to choose a run, take off or continue after a finish. A / Cross also starts, jumps and lands. B / Circle boosts. LT brakes and RT tucks. At the range, aim with the right stick, hold LT to hold your breath and fire with RT. Use X, Y, RB, LB and the four D-pad directions for tricks. In a heat with rivals, press the right stick to shove toward the side you steer, or right with the stick centred. Menu pauses and View opens replay.
 - **Save** exports and imports your profile of bests, tour progress and unlocks. With `?relate=1` it also lists **Back up career** and **Restore career** (see [Career history](#career-history)). It also saves the production game for offline play on HTTPS or localhost. Open the installed app online once and wait for **Ready offline**. Close all game windows to let a downloaded update activate. In a regular tab choose **Save for offline play** before disconnecting. The standalone `Glacier-Rush.html` already includes the flight, scenery, radio and every course.
 
 ### Play offline
@@ -243,7 +243,7 @@ With a controller, **View** enters or exits replay, **A** toggles playback, **Y*
 
 ### Off-piste progression
 
-| Read the elevation profile                                                                        | Carry speed over the bumps                                                                         |
+| Read the elevation profile                                                                        | Throw a trick off a lip                                                                            |
 | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | ![Rising Wolf profile with a mogul and loose snow sample halfway down](screenshots/snow-map.webp) | ![A Cork 720 off a jump on Rising Wolf with Two Medicine Lake below](screenshots/rising-wolf.webp) |
 
@@ -389,6 +389,12 @@ The panel shows your pulse and breath, the rounds and spares left, the five targ
 
 Rebind the sight clicks, Load and Leave under **Buttons**. Aim assist pulls the aim toward a standing target: fully on grades 1–4, half as much on 5–7, at half strength on touch only on 8–11, and not at all on the last two courses. **Range help → Steadier** calms the hold by 30% and marks the run assisted, sharing one best with zeroed runs. You hear the heartbeat, breath, wind, bolt, shot, the plink of a hit and the thud of a miss.
 
+| `?range=2` · Ride in to your mat                                                                                                    | `?range=2` · Read the wind at 50 m                                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Bowman Lake heat arriving at range 1 with rivals already prone on their mats in their lanes](screenshots/graded-range-lanes.webp) | ![The sight picture at 50 m on Bowman Lake after a hit, with wind flags at both sides and the range panel below](screenshots/graded-range.webp) |
+
+![A rider tucking round the penalty loop beside the Bowman Lake range, past its PENALTY board, with the loop readout at the foot of the view](screenshots/penalty-loop.webp)
+
 ### Scoring
 
 Start with 35% boost. Gates add 12 percentage points, tricks add 12 each on landing, crystals add 18 and target hits add 6. Hold boost on the snow to spend 25 per second. Rush gives you 3.6 seconds of free boost.
@@ -467,12 +473,6 @@ Every course hosts six formats. **Game settings → Play → Quick Run event** p
 - In a Show Off, the finishing table gives each gap in points.
 - Add `?range=2` for the [graded range](#graded-range): a miss sends you round a penalty loop in every format but Show Off and the Individual, alone as well as in a heat.
 - In a Time Challenge, the HUD box shows **Par** or **Best** and how far you are ahead (−) or behind (+) at the last 50 m mark. Gold needs the expert par time, bronze the field par. A faster finish becomes the course's new ghost on this device.
-
-| `?range=2` · Ride in to your mat                                                                                                    | `?range=2` · Read the wind at 50 m                                                                                                              |
-| ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| ![Bowman Lake heat arriving at range 1 with rivals already prone on their mats in their lanes](screenshots/graded-range-lanes.webp) | ![The sight picture at 50 m on Bowman Lake after a hit, with wind flags at both sides and the range panel below](screenshots/graded-range.webp) |
-
-![A rider skating round the penalty loop beside the Bowman Lake range, past its PENALTY board, with the loop's line at the foot of the view](screenshots/penalty-loop.webp)
 
 ## Explore the terrain
 
