@@ -14,7 +14,7 @@ import { createMind, freeMind, observe } from '../src/relate/mind.js'
 import { brainsOf, openMinds, tapedMinds } from '../src/relate/minds.js'
 import { approach, shortcuts, whatIf } from '../src/relate/shortcut.js'
 import { allEdges, allNodes, conditions, tryLine } from '../src/relate/statements/shortcut.js'
-import { shortest } from '../src/relate/statements/map.js'
+import { shortest, trialRoute } from '../src/relate/statements/map.js'
 import { minded } from '../src/rivals/minded.js'
 import { cast } from '../src/rivals/personas.js'
 import { grid } from './grid.js'
@@ -110,7 +110,7 @@ test('traffic covers the whole signed entrance on both sides, excluding riders c
   }
 })
 
-test('an interrupted trial rolls back and lets an outside read see only the piste', async (t) => {
+test('an interrupted trial rolls back its price before an outside read', async (t) => {
   const mind = await createMind(engine, persona, options)
   t.after(() => freeMind(engine, mind))
   const p = proposal(mind)
@@ -120,17 +120,19 @@ test('an interrupted trial rolls back and lets an outside read see only the pist
     engine.transaction(
       mind.handle,
       async (tx) => {
-        await tx.call(tryLine, { entry: p.entry, to: p.to, cost: 0.1 })
-        const inside = await tx.call(shortest, p)
+        await tx.call(tryLine, { trial: { cost: 0.1 } })
+        const inside = await tx.call(trialRoute, p)
+        assert.deepEqual(await tx.call(shortest, p), safe)
         assert.ok(inside[0].weight < safe[0].weight)
-        outside = engine.call(mind.handle, shortest, p)
+        outside = engine.call(mind.handle, trialRoute, p)
         throw new Error('cancel trial')
       },
       { rollback: true },
     ),
     /cancel trial/,
   )
-  assert.deepEqual(await outside, safe)
+  assert.deepEqual(await outside, [])
+  assert.deepEqual(await engine.call(mind.handle, shortest, p), safe)
 })
 
 test('a thousand shortcut trials roll back the complete private graph', async (t) => {
@@ -171,7 +173,7 @@ test('a thousand shortcut trials roll back the complete private graph', async (t
   assert.equal(before, after)
   const { median, p95 } = sampleStats(times)
   t.diagnostic(JSON.stringify({ before, after, growth, median, p95, desktopTargetMs: 1.5, safe, clean }))
-  for (const statement of [conditions, tryLine, shortest]) {
+  for (const statement of [conditions, tryLine, trialRoute]) {
     const series = samples[statement.name]
     assert.equal(series.length, 1000)
     t.diagnostic(JSON.stringify({ statement: statement.name, ...sampleStats(series) }))
@@ -271,7 +273,7 @@ test('a busy turn skips the trial and never retries the same fork', async (t) =>
   assert.ok(!heat.intents.some((e) => e.reason === 'piste'))
 })
 
-test('closing a mind waiting to test a tentative edge rolls back before free', async () => {
+test('closing a mind waiting to test a tentative price rolls back before free', async () => {
   let clock = 0
   const heat = start(1)
   const rider = heat.riders[0]
@@ -304,4 +306,27 @@ test('closing a mind waiting to test a tentative edge rolls back before free', a
   await field.settle()
   assert.equal(field.stats.errors, 0)
   assert.equal(field.minds()[0].mind.closed, true)
+})
+
+test('each Hidden Lake fork uses its own approach and leaves ordinary routes alone', async (t) => {
+  const lattice = courseLattice(makeCourse(grid, 'hidden-lake'))
+  const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/hidden-lake.json', import.meta.url)))
+  const forks = shortcuts(lattice)
+  assert.equal(forks.size, 2)
+  for (const skill of [0.3, 0.9]) {
+    const mind = await createMind(engine, { ...persona, skill }, { ...options, lattice, lines })
+    t.after(() => freeMind(engine, mind))
+    for (const fork of forks.values()) {
+      const p = approach(fork, { mind }, { d: fork.enter - 70, lateral: 0 }, { lane: 4 }, [])
+      const [safe] = await engine.call(mind.handle, shortest, p)
+      assert.equal(safe.lanes.length, p.hops + 1)
+      const cheap = await whatIf(engine, mind, { ...p, base: 0.1 }, 0)
+      assert.ok(cheap.take && cheap.weight < safe.weight)
+      const dear = await whatIf(engine, mind, { ...p, base: safe.weight }, 0)
+      assert.equal(dear.take, false)
+      assert.equal(dear.weight, safe.weight)
+      assert.deepEqual(await engine.call(mind.handle, trialRoute, p), [])
+      assert.deepEqual(await engine.call(mind.handle, shortest, p), [safe])
+    }
+  }
 })
