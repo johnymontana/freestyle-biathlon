@@ -105,6 +105,13 @@ export default defineConfig({
         ...lazyNames,
         manualChunks(id) {
           if (id.includes('/three/')) return 'three'
+          if (/\/src\/relate\/(engine|execute)\.js$/.test(id)) return 'engine'
+          if (/\/src\/relate\/(career-shape|rows)\.js$/.test(id)) return 'rows'
+          // The race worker always imports these catalogs together. Keep the
+          // statement helper separate so the career worker can use it alone.
+          if (id.endsWith('/src/relate/statements/index.js')) return 'statements'
+          if (/\/src\/relate\/(seed|statements\/(?!career|graph-view|inspect)[^/]+)\.js$/.test(id))
+            return 'race-statements'
         },
       },
     },

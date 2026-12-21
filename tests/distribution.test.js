@@ -53,7 +53,7 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
     .map((f) => relative(join(dir, 'assets'), join(f.parentPath, f.name)).split(sep).join('/'))
   assert.equal(checkDist(dir), files.length)
   const lazy = files.map((name) => 'assets/' + name).filter(lazyAsset)
-  // Each pack and the URL module that names it are lazy.
+  // The pack URL table and each course's bytes are lazy.
   assert.deepEqual(
     lazy.map((file) => file.replace(/-[\w-]{8}(?=\.\w+$)/, '')).sort(),
     [
@@ -79,31 +79,27 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       'assets/relate/inspect.js',
       'assets/relate/snow-markers.js',
       'assets/relate/scheduler.js',
-      // The lattice, which pack.js and minds.js share, and the seed helper, which minds.js and
-      // heat-session.js share.
+      // The lattice, which pack.js and minds.js share.
       'assets/relate/lattice.js',
-      'assets/relate/seed.js',
-      // The workers and page now share the loader and the statement catalogs.
-      'assets/relate/career-shape.js',
+      // The workers and page share the row validators and race catalogs.
       'assets/relate/rows.js',
-      'assets/relate/course.js',
-      'assets/relate/heat-graph.js',
-      'assets/relate/shortcut.js',
+      'assets/relate/race-statements.js',
       'assets/relate/career.js',
       'assets/relate/career-worker.js',
       // heat-session.js bundles the heat event graph and the results story (#65, #66).
       'assets/relate/heat-session.js',
-      // statements.js: the statement() helper (src/relate/statements/index.js) that pack.js,
-      // minds.js and heat-session.js share.
+      // Both workers use the statement() helper.
       'assets/relate/statements.js',
       // pack.js opens the course graph.
       'assets/relate/pack.js',
       'assets/relate/relate_bg.wasm',
-      ...relateAssets.flatMap((file) =>
-        ['.gz', '.js'].map((ext) => 'assets/relate/' + basename(file, '.gz') + ext),
-      ),
+      ...relateAssets.map((file) => 'assets/relate/' + basename(file)),
     ].sort(),
   )
+  const packChunk = output.find((item) => item.name === 'pack')
+  const urls = lazy.filter((file) => file.endsWith('.gz'))
+  assert.equal(urls.length, relateAssets.length)
+  for (const file of urls) assert.ok(packChunk.code.includes(basename(file)), file)
   // The service worker must be able to satisfy every static dependency
   // of the game, even when the shared worker code split out of the entry.
   for (const chunk of output) {
@@ -114,6 +110,11 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   for (const name of ['career', 'race']) {
     const worker = output.find((item) => item.name === name + '-worker')
     assert.ok(worker?.isEntry, name)
+    assert.equal(
+      worker.imports.some((file) => file.includes('/race-statements-')),
+      name === 'race',
+    )
+    assert.ok(!worker.imports.some((file) => /\/(inspect|graph-view)-/.test(file)))
     assert.ok(
       output.some((item) => item.referencedFiles?.includes(worker.fileName)),
       name,
