@@ -339,10 +339,15 @@ test('a rider waits for clear snow and a single opponent before acting on a feel
     assert.equal(intentFrom({ ...row, beliefs }, wren, at), null)
     assert.equal(intentFrom({ ...row, near: [{ ...target, closing: 3 }] }, wren, at), null)
   }
+  const mate = { ...rival, mate: true }
+  const crowd = (gap) => ({ steps: [], beliefs: [], near: [near('c', gap), mate] })
+  const veto = intentFrom(crowd(8), wren, at)
+  assert.deepEqual([veto.tactic, veto.reason, veto.target], ['settle', 'respect', 'b'])
+  assert.equal(intentFrom(crowd(4), wren, at), null)
 })
 
 test('a feud or a tow cannot replace a racing move during the decision lag', () => {
-  const heat = { riders: [{ id: 'me' }, { id: 'b' }] }
+  const heat = { riders: [{ id: 'me' }, { id: 'b' }, { id: 'c' }] }
   const behind = { i: 1, gap: 6, across: 0.5 }
   const ahead = { i: 1, gap: 10, across: 0.5 }
   const block = { reason: 'grudge', tactic: 'block', target: 'b' }
@@ -353,6 +358,13 @@ test('a feud or a tow cannot replace a racing move during the decision lag', () 
   assert.equal(go(block, 'send', { behind }), null)
   assert.equal(go(block, 'settle', { behind, air: true }), null)
   assert.equal(go(block, 'settle', { behind: { ...behind, gap: 1 } }), null)
+  assert.equal(go(block, 'settle', { behind: { ...behind, across: 3 } }), null)
+  const shove = { ...block, tactic: 'shove' }
+  const beside = [
+    { i: 1, side: 1 },
+    { i: 2, side: 1 },
+  ]
+  assert.equal(go(shove, 'settle', { canShove: true, beside }), null)
   assert.equal(go(draft, 'slingshot', { ahead }), null)
   assert.equal(go(draft, 'settle', { ahead: { ...ahead, across: 3 } }), null)
   assert.equal(go(draft, 'settle', { ahead: { ...ahead, gap: 6 } }), null)

@@ -103,10 +103,11 @@ export function treeCells(lattice) {
 function feel(decision, persona, at, trees) {
   if (at.contact === false || at.balance <= TACTICS.shoveBalance) return null
   let rival
+  let nearby = 0
   for (const n of decision.near) {
     if (Math.abs(n.along) > THINK.reach) continue
-    if (rival) return null
-    rival = n
+    nearby++
+    if (!rival || Math.abs(n.along) < Math.abs(rival.along)) rival = n
   }
   if (!rival || Math.abs(rival.closing ?? 0) * HOLD > shove.along) return null
   const { id: target, along, across, grudge, respect, mate, tow, closing = 0 } = rival
@@ -126,6 +127,8 @@ function feel(decision, persona, at, trees) {
   )
     tactic = 'draft'
   if (!tactic) return null
+  // In traffic we can still stand down for the closest teammate.
+  if (nearby > 1 && tactic !== 'settle') return null
   if (decision.beliefs.some((b) => Math.abs(b.lane - at.lane) <= 1 && HAZARDS.has(b.kind))) return null
   for (let st = at.station; st < at.station + THINK.stations; st++)
     for (let lane = at.lane - 1; lane <= at.lane + 1; lane++) if (trees.has(st + ':' + lane)) return null

@@ -1,4 +1,5 @@
 import { TACTICS, tactics } from './tactics.js'
+import { shove } from '../race.js'
 import { slipstream } from '../speed.js'
 
 // The intent contract (#201, ADR 0051): what a rider means to do, named in the shared tactic
@@ -132,7 +133,14 @@ export function execute(it, view, heat, choice) {
   // preserve a racing move already in progress, including a slingshot.
   if (it.reason === 'grudge' || it.reason === 'respect') {
     if ((choice && choice !== 'settle') || v.air || v.balance <= TACTICS.shoveBalance) return null
-    if (it.tactic === 'block' && (v.behind.air || v.behind.down || v.behind.gap < slipstream.near))
+    if (it.tactic === 'shove' && view.beside.length !== 1) return null
+    if (
+      it.tactic === 'block' &&
+      (v.behind.air ||
+        v.behind.down ||
+        v.behind.gap < shove.along ||
+        Math.abs(v.behind.across) > shove.across)
+    )
       return null
     if (
       it.reason === 'respect' &&
