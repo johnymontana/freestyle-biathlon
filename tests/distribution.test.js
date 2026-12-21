@@ -64,6 +64,15 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       // Race graphs run in one worker. The page loader remains a fallback.
       'assets/relate/race-client.js',
       'assets/relate/race-worker.js',
+      // Fixed reads load on demand in the race and career workers. The UI
+      // stays in separate chunks that only the debug flags request.
+      'assets/relate/debug.js',
+      'assets/relate/graph-overlay.js',
+      'assets/relate/graph-view.js',
+      'assets/relate/graph-view.js',
+      'assets/relate/inspect.js',
+      'assets/relate/inspect.js',
+      'assets/relate/snow-markers.js',
       'assets/relate/scheduler.js',
       // The lattice, which pack.js and minds.js share, and the seed helper, which minds.js and
       // heat-session.js share.
