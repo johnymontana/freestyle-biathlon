@@ -2,8 +2,10 @@
 // contributes one temporary glide, crossing the same stations as the piste.
 // Dijkstra pays the full approach to the gate and compares both routes.
 import { STEP } from '../terrain.js'
+import { wipeout } from '../race.js'
 import { branch, forkTrigger } from '../speed.js'
 import { cellId, CENTRE_LANE, GLADE_LANES, LANES } from './lattice.js'
+import { THINK } from './think.js'
 import { nearest } from './map.js'
 import { isOpen } from './seed.js'
 import { conditions, tryLine } from './statements/shortcut.js'
@@ -63,6 +65,7 @@ export function approach(fork, state, snap, at, near) {
     to: cellId(end, CENTRE_LANE),
     length: (end - start) / stride + 1,
     base: (end - gate) * fork.step,
+    step: fork.step,
     traffic: traffic.length,
     lanes: fork.lanes,
     first: Math.ceil(fork.enter / STEP),
@@ -76,16 +79,33 @@ export function approach(fork, state, snap, at, near) {
 // cell per station of this grid, so the length identifies the winning path.
 export async function whatIf(engine, mind, proposal, risk) {
   if (!isOpen(mind) || !mind.map || !proposal) return null
-  const { from, entry, to, length, base, traffic, lanes, first, last, d, x } = proposal
+  const { from, entry, to, length, base, step, traffic, lanes, first, last, d, x } = proposal
   return engine.transaction(
     mind.handle,
     async (tx) => {
-      const facts = await tx.call(conditions, { run: mind.run, lanes, first, last, d, x })
+      const facts = await tx.call(conditions, {
+        run: mind.run,
+        lanes,
+        first,
+        last,
+        d,
+        x,
+        threshold: THINK.hazard,
+      })
       if (!facts?.length) return null
-      const { ice, scars } = facts[0]
-      // Pay a fraction of a shortcut fall for each hazardous station or scar,
-      // and half a second to leave space for a rider crossing the gate.
-      const cost = base + (ice + scars) * branch.shortcut.recovery * (1 - risk) + traffic / 2
+      const { ice, scars, blocked } = facts[0]
+      // A patch can cover several adjacent stations. Estimate the balance
+      // lost one fork lane outside the safe strip for the time spent there.
+      // A scar is evidence of an actual incident, independent of cell size.
+      const laneWidth = GLADE_LANES[1] - GLADE_LANES[0]
+      const loss = ice * step * laneWidth * branch.shortcut.drain
+      // Price a fall for each full-to-unsteady loss of balance. Beyond
+      // that threshold the next bump can bring down the skier.
+      const exposure = loss / (1 - wipeout.unsteady)
+      // With no clear straight line, allow for one extra recovery while
+      // weaving between lanes. Count that manoeuvre once for the whole fork.
+      const weave = blocked === lanes.length ? 1 : 0
+      const cost = base + (exposure + scars + weave) * branch.shortcut.recovery * (1 - risk) + traffic / 2
       if ((await tx.call(tryLine, { entry, to, cost })) === null) return null
       const route = await tx.call(shortest, { from, to })
       if (!route?.length) return null

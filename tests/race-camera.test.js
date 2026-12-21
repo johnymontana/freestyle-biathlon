@@ -224,6 +224,8 @@ test('replay cues come from passes, bumps and falls, and pick the rider at the p
     { t: 4, rider: 'a' },
   ]
   assert.equal(directed(busy, 3), 'a')
+  assert.equal(directed(busy, 3, 'b'), null, 'the player and the selected rival keep the shot')
+  assert.equal(directed(busy, 3, null), 'a', 'auto cuts resume after leaving the highlight')
   assert.equal(directed(busy, 4 + HOLD - 0.1), 'a', 'the same rider extends the shot')
   assert.equal(directed(busy, 4 + HOLD + 0.1), null)
   assert.deepEqual(tapeCues({ cues: [{ t: 1, rider: 'x' }] }), [{ t: 1, rider: 'x' }], 'the #67 seam')
