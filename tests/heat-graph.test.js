@@ -606,3 +606,24 @@ test('a quiet storyteller batches writes and results still flush the last partia
   assert.ok(result)
   assert.deepEqual(result, await expected.results(1))
 })
+
+test('a slow background batch waits for its cost and results drain the backlog in order', async () => {
+  const heat = proxy(simulated)
+  heat.course = simulated.course
+  heat.player = heat.riders[0]
+  const timed = Object.create(engine)
+  let ms = 0
+  timed.elapsed = () => (ms += 3)
+  const session = await openHeatSession(timed, heat)
+  heat.events.push(...simulated.events.slice(0, 140))
+  heat.splits.push(...simulated.splits.slice(0, 43))
+  assert.equal(await session.flush(0, false), true)
+  assert.equal(await session.flush(0, false), false)
+  assert.equal(await session.flush(0, false), false)
+  assert.equal(await session.flush(0, false), true)
+  const expected = await openHeatSession(engine, heat)
+  assert.equal(await expected.flush(0), true)
+  const result = await session.results(1)
+  assert.ok(result)
+  assert.deepEqual(result, await expected.results(1))
+})

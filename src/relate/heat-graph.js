@@ -33,12 +33,13 @@ const splitParams = ({ rider, mark, d, t }) => ({ rider, mark, d, t })
 // engine has failed or the graph is closed. A write that throws closes the graph and rejects once,
 // so a bad batch is not re-sent every frame.
 // `spentMs` is what the frame has already spent on Relate; the caller reads engine.spent().
-export async function flush(graph, spentMs = 0) {
+// A session without a live reader can bound work per transaction and catch up at results.
+export async function flush(graph, spentMs = 0, limit = Infinity) {
   if (!isOpen(graph)) return null
   if (graph.busy || spentMs >= FLUSH_SKIP_MS) return false
   const { engine, handle, heat } = graph
-  const events = heat.events.slice(graph.events)
-  const splits = heat.splits.slice(graph.splits).map(splitParams)
+  const events = heat.events.slice(graph.events, graph.events + limit)
+  const splits = heat.splits.slice(graph.splits, graph.splits + limit - events.length).map(splitParams)
   if (!events.length && !splits.length) return true
   graph.busy = true
   try {
