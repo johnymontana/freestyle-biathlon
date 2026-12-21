@@ -44,15 +44,15 @@ Choose **Heli-Ski Tour → New tour** to start on the ground at West Glacier. Th
 | Toggle place names                      | N           | D-pad up                 | Names on the map         |
 | Pause                                   | P or Escape | Menu                     | Pause button             |
 
-![Touch cockpit with the lift and yaw stick at left, pitch and bank at right and Camera above](screenshots/flight-touch.webp)
+![Touch cockpit parked at West Glacier with the lift and yaw stick at left, pitch and bank at right, and Cruise, Auto and Camera above](screenshots/flight-touch.webp)
 
 Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both sticks work together. **Game settings → Touch** lets you swap hands or resize the sticks. Release pitch and bank to level out. Momentum carries you onward. Pull back to slow forward motion and bank against sideways drift. Turning the nose alone leaves your direction of travel unchanged.
 
 ### Read the flight instruments
 
-| Chase · Find the next ridge                                                                      | Cockpit · Check heading against bearing                                    |
-| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| ![Bearhat Mountain and Mount Brown on the way to Lake McDonald](screenshots/bearhat-flight.webp) | ![Cockpit showing heading 042° and bearing 050°](screenshots/cockpit.webp) |
+| Chase · Find the next ridge                                                                                        | Cockpit · Check heading against bearing                                                                 |
+| ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| ![Fast cruise above Lake McDonald on the autopilot, with the heading-up mini-map](screenshots/bearhat-flight.webp) | ![Cockpit showing heading 026° and bearing 047° above the panel's moving map](screenshots/cockpit.webp) |
 
 **Bearing** points straight to the destination. In the cockpit above, the target is eight degrees right of the nose. Turn right a little, then check the track before banking. If the distance keeps growing, you may be moving away even while facing the ring.
 
@@ -63,9 +63,9 @@ Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both
 - When **Fast cruise ready** appears, toggle cruise and keep pitching forward. You still steer. Toggle again to exit. Descent, terrain or a nearby approach can also end cruise. **Slowing for approach** leaves you in charge of braking.
 - Cruise now reaches **600 m/s**, so the first leg takes about two minutes by hand. Press **T**, gamepad **X**, or touch **Auto** to hand the trip to the autopilot, from the ground or in the air. It follows the valleys to a hover **150 m** from the landing ring and **30 m** above it (higher where trees under the hover stand taller, as at Bowman Lake, so it stays 40 m clear of them), on the approach line, and you fly and grade the landing. Any flight input or another press takes control with your speed kept. Choosing a new destination on the map replans the route. It is unavailable when there is no next start.
 
-| Map · Pick a numbered course                                                                                            | Fast cruise · Keep steering                                                          |
-| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| ![Park overview with the aircraft at West Glacier and the active destination marked twice](screenshots/flight-map.webp) | ![Fast cruise above Lake McDonald on the way to Logan Pass](screenshots/cruise.webp) |
+| Map · Pick a numbered course                                                                                                   | Fast cruise · Keep steering                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| ![Flight chart with the aircraft at West Glacier, the route to 01 Logan Pass and the course list](screenshots/flight-map.webp) | ![Fast cruise above Lake McDonald on the way to Logan Pass](screenshots/cruise.webp) |
 
 Cruise needs at least 220 m of clearance over obstacles, room to slow down and a clear path ahead. Normal speed tops out at 70 m/s and cruise at 200 m/s. Short transfers may never offer cruise. A descent, nearby pad or rising terrain can disengage it. Pull back to brake even after cruise switches off.
 
@@ -101,9 +101,9 @@ Each settled arrival earns one grade for that site. First contact is worth up to
 
 The two lines at the overlook share one landing record. Fly clear of the ring with both skids before trying for another grade. Flight time and grades have no effect on [ski scores](#scoring).
 
-| Finish · Choose Fly to next run                                                               | Pickup · Leave from the cyan circle                                             |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| ![Logan Pass race results with ten hits and the next flight action](screenshots/results.webp) | ![Logan Pass pickup with Hidden Lake recommended next](screenshots/pickup.webp) |
+| Finish · Choose Fly to next run                                                                                         | Pickup · Leave from the cyan circle                                             |
+| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| ![Logan Pass results with a new best, the standings against one rival and ten of ten targets](screenshots/results.webp) | ![Logan Pass pickup with Hidden Lake recommended next](screenshots/pickup.webp) |
 
 - After the finish choose **Fly to next run** to board at the pickup. The next suggestion skips completed lines and wraps around. **Watch replay** and **Run again** remain available at results. Only finishing a distinct tour descent adds to the count. After all 13, review the landing grades from each first finish and choose **Keep flying**, **New tour** or **Main menu**.
 - **Continue tour** restores the destination and the last marked stop. Expect the drop with your earned choices during an unfinished descent, or the pickup after a finish. Leaving in midair or parked off-site keeps the previous stop. Resuming gives no extra grade. To keep your exact position and motion, pause and stay in the game.
@@ -159,7 +159,7 @@ The mini-map turns with the course: the way ahead points up and you sit low in t
 | Rodeo      | C   | ↖     | D-pad down       |    525 |
 | Cross mute | V   | ↘     | D-pad left       |    325 |
 
-![Tail grab over Hidden Lake seen through the in-game replay camera](screenshots/hidden-lake-grab.jpg)
+![Backflip over Hidden Lake seen through the in-game replay side camera](screenshots/hidden-lake-grab.jpg)
 
 ### Touch and controller setup
 
@@ -183,9 +183,9 @@ Open **Game settings** from the title screen or pause menu.
 
 ### Play offline
 
-| Check the download                                                                    | Choose graphics detail                                                                             |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| ![Ready offline status confirming all 13 courses are saved](screenshots/offline.webp) | ![Ultra selected with adaptive quality and the performance monitor off](screenshots/graphics.webp) |
+| Check the download                                                                                                   | Choose graphics detail                                                                             |
+| -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| ![Save tab showing Ready offline with all 13 courses saved, and profile export and import](screenshots/offline.webp) | ![Ultra selected with adaptive quality and the performance monitor off](screenshots/graphics.webp) |
 
 On the production site, open **Game settings → Offline** and select **Save for offline play**. Wait for **Ready offline** before disconnecting. Test by reopening a different course with networking off. An installed app needs its first launch online. If an update is waiting, close all game windows and reopen. If saving fails, check available space for [two releases](assets.md#download-and-storage) and retry.
 
@@ -228,9 +228,9 @@ With a controller, **View** enters or exits replay, **A** toggles playback, **Y*
 
 ### Off-piste progression
 
-| Read the elevation profile                                                                        | Carry speed over the bumps                                                                                 |
-| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| ![Rising Wolf profile with a mogul and loose snow sample halfway down](screenshots/snow-map.webp) | ![A 360 over the first wind lip on Rising Wolf with Two Medicine Lake below](screenshots/rising-wolf.webp) |
+| Read the elevation profile                                                                        | Carry speed over the bumps                                                                         |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| ![Rising Wolf profile with a mogul and loose snow sample halfway down](screenshots/snow-map.webp) | ![A Cork 720 off a jump on Rising Wolf with Two Medicine Lake below](screenshots/rising-wolf.webp) |
 
 Each of the six off-piste courses has two target ranges and three forest forks. In Quick Run, choose **Next course** at the finish to move up a level. The last three courses replace painted decks with rounded snow lips between poles. Aim for the middle and hold Jump before the lip.
 
@@ -261,21 +261,21 @@ Try headphones for the ski edges and spinning tricks. The sound of the snow cuts
 
 ### Try the first jump
 
-| 01 · Line up between the gates                                            | 02 · Chain the cork after the backflip                                                  |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| ![First gate and striped ramp at Logan Pass](screenshots/logan-pass.webp) | ![Cork 720 as the third trick above the first forest fork](screenshots/logan-cork.webp) |
+| 01 · Line up between the gates                                            | 02 · Chain the cork after the backflip                                                                |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| ![First gate and striped ramp at Logan Pass](screenshots/logan-pass.webp) | ![Cork 720 loaded in the air before the first forest fork on Logan Pass](screenshots/logan-cork.webp) |
 
 On Logan Pass, ride down the center. Hold Space when the ramp prompt appears, then release at takeoff. Tap Q, E and R in sequence. When the forest cue appears, steer left toward the cyan arch. Tap Space in the green zone and let go of the turn as you enter Spruce Hollow. A perfect landing on that combination scores 3,750 and gives you 3.6 seconds of free Rush speed.
 
-| 03 · Land in the green window                                                     | 04 · Follow the cyan route                                                                  |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| ![Stomped Rush bonus of 3750 points on Logan Pass](screenshots/rush-landing.webp) | ![An ice crystal on the Spruce Hollow route at Bowman Lake](screenshots/spruce-hollow.webp) |
+| 03 · Land in the green window                                                                               | 04 · Follow the cyan route                                                                 |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| ![Stomped Cork 720 worth 975 points beside the Forest XL arch on Logan Pass](screenshots/rush-landing.webp) | ![An ice crystal on the Spruce Hollow route at Logan Pass](screenshots/spruce-hollow.webp) |
 
 The three moves total 1,250 points. Three different tricks double that to 2,500. The timed landing multiplies it by 1.5. If you see **Early**, save the next attempt for the following jump. If the third move never starts, load the ramp longer and queue the move sooner.
 
 ### Watching the skier
 
-![Skier edging through a left turn at Many Glacier in replay](screenshots/quick-turn.webp)
+![Skier tucking past an elk at Many Glacier in the replay side camera](screenshots/quick-turn.webp)
 
 On Many Glacier, make a short right turn, then roll left and straighten up before the first gate. The skier shifts weight to the outside ski, flexes the inside knee and brings the shoulders back toward the fall line. Center up for the jump. Hold Space while approaching the ramp, then try R, F and Q for a cork 720, a tail grab and a 360. Tap Space again in the landing zone. A timed landing recovers sooner from compression. These animations leave the scoring rules and controls unchanged.
 
@@ -321,7 +321,7 @@ The animal locations, ledges, response times and distances are simulated.
 
 | Mouse or keyboard · Aim at the orange centre                                               | Touch · Check the magnifier before lifting                                         |
 | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| ![Two targets cleared at Many Glacier with a bullseye bonus](screenshots/target-range.jpg) | ![Magnified target on Logan Pass with Steady on the right](screenshots/scope.webp) |
+| ![Two targets cleared at Many Glacier with a bullseye bonus](screenshots/target-range.jpg) | ![Magnified target on Logan Pass with Breath on the right](screenshots/scope.webp) |
 
 The skier stops automatically twice. Each stop resets your ammunition, timer and steady aim. Five dark targets turn lime as you hit them. Move to the next dark target after a hit. The race clock keeps running while you aim.
 
