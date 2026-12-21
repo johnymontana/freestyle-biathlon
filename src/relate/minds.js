@@ -212,7 +212,7 @@ export async function openMinds(
   let crashSeq = 0
   let failed = false
   let closed = false
-  let saving
+  let draining, saving
   // A failure lets each rider drop its intent on its next tick, logged, so a replay drops it too.
   let waiting = null
   const unsubscribe = engine.onFailure(() => {
@@ -248,7 +248,7 @@ export async function openMinds(
   let callMark = mark
   // A call may run now, or returns a promise of the next frame. Null when it may run.
   function pace() {
-    if (!pacing || saving || engine.elapsed() - callMark < callMs) return null
+    if (!pacing || draining || engine.elapsed() - callMark < callMs) return null
     return new Promise((resolve) => (waiting = resolve))
   }
   // The engine as a turn reaches it: each call waits for its frame.
@@ -446,12 +446,24 @@ export async function openMinds(
     }
   }
 
+  // No more frames can resume a paced call after the finish. The public
+  // verdict and the career save must both see the last completed turn.
+  function drain() {
+    if (!draining) {
+      loop?.shadow?.frame()
+      draining = field.settle()
+      waiting?.()
+      waiting = null
+    }
+    return draining
+  }
+
   const field = {
     stats,
     get failed() {
       return failed
     },
-    finishPaddock: () => gate.finish(),
+    finishPaddock: () => gate.finish(drain()),
     tipStories: (since, spent) => gate.stories(since, spent),
     get paddock() {
       return gate.paddock
@@ -462,7 +474,7 @@ export async function openMinds(
       const now = engine.elapsed()
       const spent = now - mark
       mark = callMark = now
-      if (failed || closed || saving || paused || replay) return
+      if (failed || closed || draining || paused || replay) return
       loop?.shadow?.frame()
       if (!gate.done && gate.frame()) return
       crashes()
@@ -494,15 +506,12 @@ export async function openMinds(
       const turns = gate.pending ?? Promise.all(states.map((s) => s.recording))
       return loop?.shadow ? Promise.all([turns, loop.shadow.settle()]) : turns
     },
-    // At the finish there are no frames to resume a paced write. Drain
-    // the last turn before capturing memories for the career transaction.
-    rememberLearning() {
+    rememberLearning(published) {
       if (saving) return saving
       if (!loop || !heat.done || failed || closed) return Promise.resolve(new Map())
-      loop.shadow?.frame()
-      saving = field.settle().then(() => (failed ? new Map() : loop.save(states)))
-      waiting?.()
-      waiting = null
+      // Give the public verdict priority on the shared worker. The caller
+      // handles publication errors separately from saving a rider's memory.
+      saving = Promise.all([drain(), published]).then(() => (failed ? new Map() : loop.save(states)))
       return saving
     },
     // Asked by the policy each tick: whether the rider's pending turn takes effect on it.
@@ -533,13 +542,13 @@ export async function openMinds(
     },
     inputs: hold.inputs,
     lane: (rider, h) => hold.lane(rider, h),
-    // Frees every mind; the riders race on as policy v2. A turn in flight is not awaited, since one
-    // that never answers would keep its minds for ever. Stop issuing new work on these handles.
+    // Let a finished field drain before freeing its minds. An abandoned
+    // race stops issuing work immediately, even if a turn never answers.
     async close() {
       if (closed) return
       bind(brains, null)
-      if (saving) {
-        await Promise.allSettled([saving])
+      if (draining) {
+        await Promise.allSettled([saving ?? draining])
         if (closed) return
       }
       closed = true

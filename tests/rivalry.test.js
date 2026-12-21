@@ -114,3 +114,36 @@ test('the false-tip caption keeps the origin, reports once and shares the story 
   assert.equal(checks, 2)
   assert.equal(stories.pending.length, 0)
 })
+
+test('one public snapshot supplies both ends of a trade across the whole field', async () => {
+  const requests = []
+  const trade = { kind: 'ice', spot: 'r13:s10:l4', from: 'a', to: 'b', chain: null }
+  const web = { riders: [], tips: [], shows: [] }
+  const engine = {
+    readSnapshot(handle, steps) {
+      requests.push([handle, steps.map(([statement]) => statement.name)])
+      return handle === 0
+        ? [[web], ['a', 'b'].map((rider) => ({ rider, ...trade }))]
+        : [[{ hazards: 2, steps: 5, skill: 0.5 }]]
+    },
+  }
+  const field = {
+    paddock: { handle: 0, round: 1 },
+    minds: () => ['a', 'b', 'c'].map((id, i) => ({ id, mind: { id, handle: i + 1 } })),
+  }
+  assert.equal(await readRivals(null, field, { riders: [] }), null)
+  const report = await readRivals(engine, field, { riders: [] })
+  assert.deepEqual(requests, [
+    [0, ['paddock.web', 'paddock.tradeChains']],
+    [1, ['mind.dossier']],
+    [2, ['mind.dossier']],
+    [3, ['mind.dossier']],
+  ])
+  assert.deepEqual(report.web, web)
+  for (const id of ['a', 'b']) {
+    const [line] = report.cards.get(id)
+    assert.equal(line.kind, 'tip')
+    assert.deepEqual(line.row.chain, ['b', 'a'])
+  }
+  assert.equal(report.cards.get('c')[0].kind, 'hazards')
+})

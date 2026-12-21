@@ -2,7 +2,7 @@
 // runs while loading or settling, never on a turn or during replay.
 import { batches } from './execute.js'
 import { BATCH } from './rows.js'
-import { isOpen, writeSteps } from './seed.js'
+import { isOpen, readSnapshot, writeSteps } from './seed.js'
 import { initEpisodes } from './episodes.js'
 import { repriceSteps } from './map.js'
 import { MIND_BYTES, MIND_VERSION, recordBytes, validMind } from './mind-record.js'
@@ -59,15 +59,16 @@ export async function saveMind(engine, mind) {
   if (!engine || !isOpen(mind)) return null
   const saved = prior.get(mind)
   const heat = (saved?.heat ?? 0) + 1
-  const snapshot = await engine.transaction(mind.handle, async (tx) => {
-    const data = {}
-    for (const name of ['feelings', 'payoffs', 'scars', 'beliefs', 'revisions', 'episodes']) {
-      data[name] = await tx.call(name === 'episodes' ? readEpisodes : catalog[name], { run: mind.run, heat })
-      if (!data[name]) return null
-    }
-    return data
-  })
-  if (!snapshot) return null
+  // Every section describes the same completed turn. Keep the original
+  // order and transaction, but transfer all six reads in one worker request.
+  const names = ['feelings', 'payoffs', 'scars', 'beliefs', 'revisions', 'episodes']
+  const steps = names.map((name) => [
+    name === 'episodes' ? readEpisodes : catalog[name],
+    { run: mind.run, heat },
+  ])
+  const rows = await readSnapshot(engine, mind.handle, steps)
+  if (!rows || names.some((_, i) => !Array.isArray(rows[i]))) return null
+  const snapshot = Object.fromEntries(names.map((name, i) => [name, rows[i]]))
   const old = new Map(saved?.payoffs.map((p) => [p.key, p]))
   const payoffs = snapshot.payoffs
     .map((p) => {

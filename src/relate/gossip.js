@@ -60,7 +60,8 @@ export function paddockSession({ retelling = true } = {}) {
     settle(engine, paddock, keys) {
       if (closed || graph !== paddock) return null
       const run = async () => {
-        if (!(await discredit(engine, graph, keys))) return
+        const disproofs = await keys
+        if (!(await discredit(engine, graph, disproofs))) return
         completed = graph.round
         const [ranks, tips] = (await roundResults(engine, graph, retelling)) ?? []
         this.trust = new Map((ranks ?? []).map(({ id, share }) => [id, 0.6 - 0.2 * share]))
@@ -297,11 +298,18 @@ export function startGate(engine, minds, heat, session = null) {
       }
       return falls.length ? ask(engine, paddock, 'falseTips', { falls }) : []
     },
-    async finish() {
-      if (!paddock) return null
-      finishing ??= session
-        ? session.settle(engine, paddock, [...wrong])
-        : discredit(engine, paddock, [...wrong])
+    async finish(lastTurn) {
+      if (!paddock) {
+        await lastTurn
+        return null
+      }
+      if (finishing) return finishing
+      // Reserve the round now, but collect disproofs only after the
+      // final paced call. A quick restart must not rotate the field first.
+      const keys = Promise.resolve(lastTurn).then(() => [...wrong])
+      finishing = session
+        ? session.settle(engine, paddock, keys)
+        : keys.then((rows) => discredit(engine, paddock, rows))
       return finishing
     },
     get done() {

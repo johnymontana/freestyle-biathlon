@@ -268,7 +268,16 @@ test('a settled field drains the last paced write and hands its record to the ca
   field.frame()
   assert.equal(field.busy, true)
   rider.race.phase = 'done'
-  const records = await field.rememberLearning()
+  const verdict = Promise.withResolvers()
+  const saving = field.rememberLearning(verdict.promise)
+  try {
+    await field.settle()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(learning.episodes.has(rider.id), false)
+  } finally {
+    verdict.resolve()
+  }
+  const records = await saving
   const saved = records.get(rider.id)
   assert.equal(saved.rider, rider.id)
   assert.equal(saved.episodes[0].kind, 'fall')
@@ -312,4 +321,17 @@ test('recalled moves respect the current feature, recovery and adjacent lanes', 
   assert.deepEqual(execute(move('fork', 'fork'), { balance: 1 }), { send: true })
   assert.deepEqual(execute(move('tuck'), { balance: 1 }), { tuck: true, brake: false })
   assert.equal(execute(move('tuck'), { balance: 0.2 }), null)
+})
+
+test('the public finish drains a paced turn even without a career or a paddock', async (t) => {
+  const { heat, rider } = approaching()
+  const field = await openMinds(engine, heat, { ...options, callMs: 0 })
+  t.after(() => field.close())
+  field.frame()
+  assert.equal(field.busy, true)
+  rider.race.phase = 'done'
+  await Promise.all([field.finishPaddock(), field.close()])
+  assert.equal(field.busy, false)
+  assert.equal(field.stats.calls['mind.perceive'].length, 1)
+  assert.equal(field.stats.errors, 0)
 })

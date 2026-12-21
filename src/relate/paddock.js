@@ -4,7 +4,7 @@
 import { human } from '../heat.js'
 import { LANES } from './lattice.js'
 import { BELIEF_KINDS, BELIEF_SOURCES } from './mind.js'
-import { closeOnce, isOpen, openSeeded, readSnapshot } from './seed.js'
+import { closeOnce, isOpen, openSeeded, readSnapshot, writeSteps } from './seed.js'
 import { publishClaims, publishFeelings } from './statements/mind.js'
 import * as catalog from './statements/paddock.js'
 
@@ -67,9 +67,9 @@ export async function refresh(engine, paddock, riders, retry = false) {
 export async function discredit(engine, paddock, keys) {
   if (!engine || !isOpen(paddock)) return null
   if (!keys.length) return true
-  return engine.transaction(paddock.handle, (tx) =>
-    tx.call(catalog.discredit, { keys: keys.map((key) => current(paddock, key)) }),
-  )
+  return writeSteps(engine, paddock.handle, [
+    [catalog.discredit, { keys: keys.map((key) => current(paddock, key)) }],
+  ])
 }
 
 // A teller's audience choice runs here, on the private side of the boundary.
@@ -222,16 +222,20 @@ export function roundResults(engine, paddock, retelling) {
   return readSnapshot(engine, paddock.handle, steps)
 }
 
-// Only the results panel calls these reads. A false-tip story in a live
-// race still goes through ask() and the ordinary statement deadline.
-export async function reportRow(engine, paddock, name, params = {}) {
+// One public snapshot for the entire results panel. A private dossier
+// consumes only the selected trade and its original chain of speakers.
+export async function paddockReport(engine, paddock) {
   if (!engine || !isOpen(paddock)) return
-  if (!['web', 'tradedTip', 'tipChain'].includes(name)) throw new Error('unknown paddock report')
-  const args =
-    name === 'tipChain' ? { key: current(paddock, params.key) } : { ...params, round: paddock.round }
-  const query = name === 'tipChain' ? catalog.tipChain : catalog.circuitReads[name]
-  const result = await readSnapshot(engine, paddock.handle, [[query, args]])
-  return result?.[0]?.[0]
+  const params = { round: paddock.round }
+  const [web, trades] =
+    (await readSnapshot(engine, paddock.handle, [
+      [catalog.web, params],
+      [catalog.tradeChains, params],
+    ])) ?? []
+  const tips = new Map()
+  for (const { rider, chain, ...tip } of trades ?? [])
+    tips.set(rider, { ...tip, chain: chain ?? [tip.to, tip.from] })
+  return { web: web?.[0], tips }
 }
 
 export async function ask(engine, paddock, name, params = {}) {

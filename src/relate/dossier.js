@@ -2,7 +2,7 @@
 // for inspection. Only the corroborated tip chain comes from the paddock.
 import { STEP } from '../terrain.js'
 import { isOpen, readSnapshot } from './seed.js'
-import { reportRow } from './paddock.js'
+import { paddockReport } from './paddock.js'
 import { riderName } from './reasons.js'
 import { dossier } from './statements/dossier.js'
 
@@ -62,21 +62,31 @@ export function dossierText(kind, row) {
   }
 }
 
+// The public snapshot belongs to a field. Each rider contributes only
+// its own private facts. Neither graph receives rows from the other.
+export async function readDossiers(engine, minds, paddock) {
+  const [report, ...rows] = await Promise.all([
+    paddockReport(engine, paddock),
+    ...minds.map((mind) => readSnapshot(engine, mind.handle, [[dossier, { run: mind.run }]])),
+  ])
+  const reports = rows.map((snapshot, i) => {
+    const facts = snapshot?.[0]?.[0]
+    return facts ? dossierLines(facts, report?.tips.get(minds[i].id)) : null
+  })
+  return { web: report?.web, reports }
+}
+
 export async function readDossier(engine, mind, paddock) {
   if (!engine || !isOpen(mind)) return null
-  const [rows] = (await readSnapshot(engine, mind.handle, [[dossier, { run: mind.run }]])) ?? []
-  const facts = rows?.[0]
-  if (!facts) return null
-  const tip = await reportRow(engine, paddock, 'tradedTip', { id: mind.id })
-  if (tip) {
-    const source = await reportRow(engine, paddock, 'tipChain', { key: tip.key })
-    // Without a public origin the direct trade still has two known ends.
-    facts.tip = { ...tip, chain: source?.chain ?? [tip.to, tip.from] }
-  }
+  const { reports } = await readDossiers(engine, [mind], paddock)
+  return reports[0]
+}
+
+function dossierLines(facts, tip) {
   const lines = []
   for (const kind of ['grudge', 'tip', 'tactic', 'change', 'scar', 'habit', 'hazards', 'steps', 'skill']) {
     if (lines.length >= 5 || (lines.length >= 3 && ['hazards', 'steps', 'skill'].includes(kind))) break
-    const row = facts[kind]
+    const row = kind === 'tip' ? tip : facts[kind]
     if (row != null) lines.push({ kind, row, text: dossierText(kind, row) })
   }
   return lines

@@ -292,3 +292,22 @@ export const tradedTip = statement(
 )
 
 export const circuitReads = { unreliable, relay, falseTips, web, tradedTip }
+
+// Choose the latest received or shared tip per rider. Follow only that
+// claim, never a different receipt at the same spot.
+export const tradeChains = statement(
+  'paddock.tradeChains',
+  `MATCH (copy:Claim)-[:HEARD_FROM]->(speaker:Claim)
+   WHERE copy.round = $round AND speaker.round = $round
+   UNWIND [copy.rider, speaker.rider] AS rider
+   WITH rider, copy, speaker ORDER BY copy.t DESC, copy.key
+   WITH rider, head(collect(copy)) AS chosen, head(collect(speaker.rider)) AS teller
+   RETURN rider, chosen.key AS key, chosen.kind AS kind, chosen.spot AS spot,
+          teller AS from, chosen.rider AS to,
+          COLLECT { MATCH path = (chosen)-[:HEARD_FROM*1..12]->(o:Claim)
+                    WHERE NOT (o)-[:HEARD_FROM]->() AND o.source <> 'told'
+                    WITH path, o ORDER BY o.rider
+                    RETURN [c IN nodes(path) | c.rider] }[0] AS chain`,
+  'read',
+  5,
+)

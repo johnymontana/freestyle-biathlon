@@ -3,7 +3,7 @@ import test from 'node:test'
 import { mindEngine } from '../scripts/relate/minds-runner.mjs'
 import { paddockSession, startGate } from '../src/relate/gossip.js'
 import { createMind, disprove, freeMind, observe } from '../src/relate/mind.js'
-import { ask, claimKey } from '../src/relate/paddock.js'
+import { ask, claimKey, paddockReport } from '../src/relate/paddock.js'
 import { heard } from '../src/relate/statements/mind.js'
 import { LANES } from '../src/relate/lattice.js'
 
@@ -126,6 +126,10 @@ test('one event preserves provenance through a new field, penalises wrong tips a
         const [trade] = await ask(engine, graph, 'tradedTip', { id: 'c' })
         assert.deepEqual(await ask(engine, graph, 'tipChain', { key: trade.key }), [chain])
         const [web] = await ask(engine, graph, 'web')
+        const report = await paddockReport(engine, graph)
+        assert.deepEqual(report.web, web)
+        for (const id of ['b', 'c']) assert.deepEqual(report.tips.get(id), { ...trade, chain: chain.chain })
+        assert.equal(report.tips.has('a'), false, 'previous rounds must not appear in this report')
         assert.deepEqual(
           web.riders.map((r) => r.id),
           ['b', 'c'],
@@ -247,6 +251,13 @@ for (const ids of [
           const [tip] = await ask(engine, gate.paddock, 'tipChain', { key })
           assert.deepEqual(tip.chain, chain)
         }
+        const { tips: reports } = await paddockReport(engine, gate.paddock)
+        assert.deepEqual(reports.get('e').chain, ['b', 'e'])
+        assert.deepEqual(reports.get('c').chain, ['c', 'b', 'a'])
+        for (const id of ids) {
+          const [trade] = await ask(engine, gate.paddock, 'tradedTip', { id })
+          assert.equal(reports.get(id).key, trade.key)
+        }
         assert.deepEqual((await miss(state, tips[0])).chain, ['c', 'b', 'a'])
       })
       assert.deepEqual(
@@ -260,3 +271,25 @@ for (const ids of [
     }
   })
 }
+
+test('a final disproof reaches the trust read before a fast restart rotates the paddock', async (t) => {
+  const session = paddockSession()
+  t.after(() => session.close())
+  await round(session, 31, ['a', 'b'], async ({ gate, tips, heat }) => {
+    assert.equal(tips.length, 1)
+    const last = Promise.withResolvers()
+    const finish = gate.finish(last.promise)
+    const restart = session.begin(engine, heat.riders)
+    try {
+      await new Promise((resolve) => setImmediate(resolve))
+      assert.equal(gate.paddock.round, 1)
+      gate.disproved('b', tips[0].kind, tips[0].spot)
+    } finally {
+      last.resolve()
+    }
+    await finish
+    assert.equal((await restart).round, 2)
+    assert.ok(session.trust.get('a') < 0.6)
+    assert.deepEqual(session.tips, [])
+  })
+})

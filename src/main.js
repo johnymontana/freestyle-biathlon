@@ -1370,7 +1370,7 @@ function fieldDone(r) {
       // worker commits it with the matching result. A missing mind must not
       // cost the player the rest of their career record.
       const forgotten = learning.forgotten
-      const saved = riderMinds?.rememberLearning().catch((error) => {
+      const saved = riderMinds?.rememberLearning(published).catch((error) => {
         console.warn('Rider memories unavailable', error)
         return null
       })
