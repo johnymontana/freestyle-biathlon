@@ -237,8 +237,7 @@ export async function perceive(engine, mind, { situation, near, seen }, saw, t, 
     // Price the new heads even if a later history write times out.
     if (mind.map && !(await repriceMany(engine, mind, changes))) return null
     // Assign sequence numbers in cell order regardless of graph return order.
-    for (const row of changes.toSorted(byKey('key')))
-      if (!(await revise(engine, mind, row, 'saw', t))) return null
+    if (!(await revise(engine, mind, changes.toSorted(byKey('key')), 'saw', t))) return null
   }
   return true
 }

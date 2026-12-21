@@ -45,7 +45,7 @@ let writes = 0,
 const call = engine.call
 engine.call = (handle, statement, ...rest) => {
   if (statement.kind === 'write') writes++
-  if (revisionWrites.has(statement)) sample ??= { handle, key: rest[0].key }
+  if (revisionWrites.has(statement)) sample ??= { handle, key: rest[0].changes?.[0].key ?? rest[0].key }
   return call(handle, statement, ...rest)
 }
 try {
