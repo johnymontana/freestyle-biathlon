@@ -3,14 +3,16 @@
 // Keep the bounds in Cypher so larger graphs never cross the worker boundary.
 import { statement } from './index.js'
 
+// GLIDE always advances one station, even at a fork or merge. An endpoint
+// check is only needed when the node cap might truncate that station.
 export const world = statement(
   'graph.world',
   `MATCH (c:Cell) WHERE c.station IN range($lo, $hi)
    WITH c LIMIT 150
-   WITH collect(c) AS cells
-   RETURN cells AS nodes,
-     COLLECT { UNWIND cells AS a MATCH (a)-[e:GLIDE]->(b)
-               WHERE b IN cells RETURN e LIMIT 300 } AS edges`,
+   OPTIONAL MATCH (c)-[e:GLIDE]->() WHERE c.station < $hi
+   WITH collect(DISTINCT c) AS cells, collect(e) AS glides
+   RETURN cells AS nodes, CASE WHEN size(cells) < 150 THEN glides[0..300]
+     ELSE [g IN glides WHERE endNode(g) IN cells][0..300] END AS edges`,
   'read',
   3,
 )
@@ -18,14 +20,14 @@ export const world = statement(
 // Walk back from each rider's LAST, so one busy rider cannot hide the field.
 export const heat = statement(
   'graph.heat',
-  `WITH COLLECT { MATCH (r:Rider) RETURN r LIMIT 8 } AS riders
-   WITH riders + COLLECT {
-     UNWIND riders AS r MATCH (r)-[:LAST]->(:Event)<-[:NEXT*0..4]-(e:Event)
-     RETURN e LIMIT 40
-   } AS visible
+  `MATCH (r:Rider)
+   WITH r LIMIT 8
+   OPTIONAL MATCH (r)-[l:LAST]->(:Event)<-[:NEXT*0..4]-(e:Event)
+   OPTIONAL MATCH (e)-[x]->()
+   WITH collect(DISTINCT r) + collect(DISTINCT e) AS visible,
+        collect(DISTINCT l) + collect(x) AS links
    RETURN visible AS nodes,
-     COLLECT { UNWIND visible AS a MATCH (a)-[e]->(b)
-               WHERE b IN visible RETURN e LIMIT 300 } AS edges`,
+     [edge IN links WHERE endNode(edge) IN visible][0..300] AS edges`,
   'read',
   3,
 )

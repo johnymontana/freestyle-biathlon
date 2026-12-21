@@ -48,12 +48,15 @@ export const recall = statement(
 
 // The debug reader uses the last five. A saved mind (#381) can keep more,
 // but a full session's history would crowd out its other memories.
+// The positive sequence bound lets Relate use the ep_seq range index,
+// even when a restore left gaps. Project only the 128 rows the ordered WITH
+// passes to RETURN, without sorting the converted vectors a second time.
 export const readEpisodes = statement(
   'mind.readEpisodes',
-  `MATCH (e:Episode) WITH e ORDER BY e.seq DESC LIMIT 128
+  `MATCH (e:Episode) WHERE e.seq >= 1
+   WITH e ORDER BY e.seq DESC LIMIT 128
    RETURN e.seq AS seq, e.heat AS heat, e.kind AS kind, e.station AS station,
-          e.action AS action, e.tactic AS tactic, e.outcome AS outcome, toFloatList(e.v) AS v
-   ORDER BY seq DESC`,
+          e.action AS action, e.tactic AS tactic, e.outcome AS outcome, toFloatList(e.v) AS v`,
   'read',
   3,
 )

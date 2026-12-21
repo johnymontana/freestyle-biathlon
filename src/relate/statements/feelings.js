@@ -5,7 +5,7 @@ import { statement } from './index.js'
 export const crews = statement(
   'mind.crews',
   `MATCH (me:Self)
-   MERGE (c:Crew {id: $crew}) CREATE (me)-[:CREW]->(c)
+   CREATE (me)-[:CREW]->(:Crew {id: $crew})
    WITH me UNWIND $rivals AS v
    MATCH (r:Rival) WHERE r.id = v.id
    MERGE (other:Crew {id: v.crew}) CREATE (r)-[:CREW]->(other)`,
@@ -21,12 +21,11 @@ export const crews = statement(
 export const react = statement(
   'mind.react',
   `MATCH (s:Seen {seq: $seq}) WHERE s.used IS NULL
-   WITH s MATCH (me:Self)-[f:FEELS]->(r:Rival)
-   WHERE r.id = s.rider
-   WITH s, me, f, r
-   OPTIONAL MATCH (me)-[link:FEELS]->(mate:Rival) WHERE mate.id = s.other
-   WITH s, me, f, r, link
-   WHERE ((s.kind = 'shove' AND (s.other = me.id OR link.mate))
+   WITH s MATCH (r:Rival)<-[f:FEELS]-(me:Self)
+   WHERE r.id = s.rider AND
+       ((s.kind = 'shove' AND (s.other = me.id OR EXISTS {
+         MATCH (me)-[link:FEELS]->(mate:Rival) WHERE mate.id = s.other AND link.mate
+       }))
        OR (s.kind = 'overtake' AND s.other = me.id AND s.t > coalesce(f.shoved, -3) + 2))
    WITH s, r, f, s.kind = 'shove' AND s.other = me.id AS hit,
      CASE WHEN s.kind = 'overtake' THEN 0.0 WHEN s.other = me.id THEN 0.3 ELSE 0.1 END AS a,

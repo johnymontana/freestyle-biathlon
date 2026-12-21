@@ -89,15 +89,32 @@ test('crew reads, updates and batched restoration with 500 remembered causes', a
   const query = { threshold: 0.6 }
   const answers = rows(db, grudges, query)
   assert.equal(answers.length, 24)
-  const read = assertBudget(grudges.name, () => rows(db, grudges, query), grudges.budgetMs, options)
+  const lookup = assertBudget(grudges.name, () => rows(db, grudges, query), grudges.budgetMs, options)
   const growth = (memory.buffer.byteLength - start) / 2 ** 20
-  const seed = assertBudget(crews.name, () => rows(db, crews, params), crews.budgetMs, options)
-  const previous = assertBudget(restore.name, () => rows(db, restore, steps[0][1]), restore.budgetMs, {
+  // One crew seed per mind. Exercise the same full graph every time, with
+  // the crews absent as they are at creation, and never accumulate duplicate
+  // CREW links or restore the same batch twice.
+  const trial = (statement, args) => () => {
+    db.begin()
+    try {
+      rows(db, statement, args)
+    } finally {
+      db.rollback()
+    }
+  }
+  const previous = assertBudget(restore.name, trial(restore, steps[0][1]), restore.budgetMs, {
     samples: 5,
     warmup: 1,
   })
+  assert.equal(count(db, 'MATCH (:Rival)-[:BECAUSE]->(c:Cause) RETURN count(c)'), 524)
+  read(db, 'MATCH (c:Crew) DETACH DELETE c')
+  const seed = assertBudget(crews.name, trial(crews, params), crews.budgetMs, options)
+  assert.equal(count(db, 'MATCH (:Crew) RETURN count(*)'), 0)
+  rows(db, crews, params)
+  assert.equal(count(db, 'MATCH ()-[c:CREW]->() RETURN count(c)'), 5)
+  assert.equal(count(db, 'MATCH (:Self)-[:CREW]->(:Crew)<-[:CREW]-(:Rival) RETURN count(*)'), 1)
   t.diagnostic(
-    `Crew links ${seed.toFixed(3)}, restore 16 ${previous.toFixed(3)}, update ${update.toFixed(3)}, 24-row read ${read.toFixed(3)} ms median. WASM growth ${growth} MiB for 500 restored causes, 32 Seen and 24 reactions.`,
+    `Crew links ${seed.toFixed(3)}, restore 16 ${previous.toFixed(3)}, update ${update.toFixed(3)}, 24-row read ${lookup.toFixed(3)} ms median. WASM growth ${growth} MiB for 500 restored causes, 32 Seen and 24 reactions.`,
   )
 })
 
