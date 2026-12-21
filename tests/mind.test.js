@@ -95,6 +95,7 @@ test('a seeded mind for Rising Wolf has the expected node counts by label and on
     handle: mind.handle,
     id: 'r0',
     run: 13,
+    course: 'rising-wolf',
     stations: lattice.meta.stations,
     shortcutSpots,
     line: 'fast',
