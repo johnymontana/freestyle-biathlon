@@ -1,7 +1,7 @@
 // One circuit event owns its completed heats' witnessed causes. The event
 // object survives retries and line-up changes but never a replacement or reload.
 import { batches } from './execute.js'
-import { crews, react, restore } from './statements/feelings.js'
+import { cleanPass, crews, defendMate, react, restore } from './statements/feelings.js'
 
 const events = new WeakMap()
 const QUIET_HEATS = 5
@@ -89,12 +89,12 @@ export async function reactToSeen(engine, mind, seen) {
   const social = mind.social
   if (!social) return true
   for (const e of seen) {
-    if (
-      !(e.kind === 'shove' && social.team.includes(e.other)) &&
-      !(e.kind === 'overtake' && e.other === mind.id)
-    )
-      continue
-    const rows = await engine.call(mind.handle, react, { seq: e.seq, heat: social.heat })
+    let statement
+    if (e.kind === 'shove' && social.team.includes(e.other))
+      statement = e.other === mind.id ? react : defendMate
+    else if (e.kind === 'overtake' && e.other === mind.id) statement = cleanPass
+    else continue
+    const rows = await engine.call(mind.handle, statement, { seq: e.seq, heat: social.heat })
     if (!rows) return null
     if (rows.length) social.fresh?.push(rows[0].event)
   }

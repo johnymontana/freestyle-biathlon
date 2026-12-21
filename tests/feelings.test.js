@@ -125,6 +125,39 @@ test('crew reads, updates and batched restoration with 500 remembered causes', a
   )
 })
 
+test('a stale dispatch cannot consume another kind of sighting or change its victim', async (t) => {
+  const { self, me, mate, other, player } = await fixture(t, {})
+  const seen = [
+    { kind: 'shove', other: mate.id, t: 1 },
+    { kind: 'shove', other: other.id, t: 2 },
+    { kind: 'shove', other: me.id, t: 3 },
+    { kind: 'overtake', other: me.id, t: 5 },
+    { kind: 'overtake', other: me.id, t: 5.1 },
+  ].map((row, seq) => ({ ...row, rider: player.id, d: open, seq }))
+  rows(self.handle, witness, { seen })
+  // A stale dispatch must neither consume a sighting nor reward the wrong rider.
+  await reactToSeen(engine, self, [
+    { ...seen[0], other: me.id },
+    { ...seen[1], other: mate.id },
+    { ...seen[2], kind: 'overtake' },
+    { ...seen[4], kind: 'shove' },
+  ])
+  assert.deepEqual(self.social.fresh, [])
+  await reactToSeen(engine, self, seen)
+  await reactToSeen(engine, self, seen)
+  assert.deepEqual(
+    self.social.fresh.map((e) => [e.seq, e.rider, e.anger, e.respect]),
+    [
+      [0, player.id, 0.1, 0],
+      [2, player.id, 0.3, 0],
+      [4, player.id, 0, 0.04],
+    ],
+  )
+  const row = await feelings(self, player.id)
+  assert.equal(row.grudge, 0.4)
+  assert.equal(row.respect, 0.54)
+})
+
 test('only clean passes earn respect on top of crew, rival and mentor ties', async (t) => {
   const { heat, self, me, ally, mate, player } = await fixture(t)
   assert.equal(count(self.handle, 'MATCH ()-[c:CREW]->() RETURN count(c)'), 5)
