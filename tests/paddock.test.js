@@ -21,6 +21,7 @@ import {
 } from '../src/relate/paddock.js'
 import { publishClaims, publishFeelings, witness } from '../src/relate/statements/mind.js'
 import * as p from '../src/relate/statements/paddock.js'
+import { shortcuts } from '../src/relate/shortcut.js'
 import { TrappingDb, read } from './count.js'
 import { grid } from './grid.js'
 
@@ -242,6 +243,42 @@ const seed = (persona, scouting) =>
     rivals: field.filter((r) => r !== persona),
   })
 
+test('only ice and wells on the signed shortcut strip can leave the piste in a publication', async (t) => {
+  const mind = await seed(field[0], 0)
+  t.after(() => freeMind(engine, mind))
+  const fork = shortcuts(lattice).get(0)
+  const cell = lattice.cells.find((c) => c.lane === fork.lane && c.ice === 1)
+  const fact = (station, lane, kind = 'ice') => ({
+    ...claim(station, kind, 1),
+    lane,
+    spot: spot(station, lane),
+  })
+  const outside = lattice.cells.find((c) => c.line === fork.i && !fork.lanes.includes(c.lane))
+  const scenic = lattice.cells.find((c) => c.line !== -1 && c.line !== fork.i)
+  for (const invalid of [
+    fact(outside.station, outside.lane),
+    fact(scenic.station, scenic.lane),
+    fact(0, fork.lane),
+    fact(cell.station, cell.lane, 'goodLine'),
+    fact(cell.station, cell.lane, 'shortcut'),
+    fact(lattice.meta.stations, 4),
+  ]) {
+    assert.throws(() => publication(mind, { claims: [invalid] }), /invalid public claim/)
+  }
+  const real = fact(cell.station, cell.lane)
+  await observe(engine, mind, real)
+  await observe(engine, mind, fact(outside.station, outside.lane))
+  await observe(engine, mind, fact(scenic.station, scenic.lane))
+  await observe(engine, mind, fact(cell.station, cell.lane, 'goodLine'))
+  const { claims } = await publish(engine, mind)
+  assert.deepEqual(
+    claims.map((c) => c.spot),
+    [cell.key],
+  )
+  const row = publication(mind, { claims }).steps[0][1].claims[0]
+  assert.deepEqual(Object.keys(row).sort(), ['conf', 'key', 'kind', 'lane', 'source', 'spot', 'station', 't'])
+})
+
 test('a private plan, attributes and unexpressed feelings never leave a rider', async (t) => {
   const a = await seed(field[0], 0)
   t.after(() => freeMind(engine, a))
@@ -313,7 +350,7 @@ test('eight Rising Wolf riders fit the publication, build, memory and read budge
   const samples = { samples: 5, warmup: 1 }
   const take = (mind) => {
     const db = mind.handle
-    const claims = rows(db, publishClaims, { run: mind.run, lanes: 9 })
+    const claims = rows(db, publishClaims, { run: mind.run, lanes: 9, shortcuts: mind.shortcutSpots })
     const feelings = rows(db, publishFeelings)
     // One or two recipients per claim. Alternate the listeners in stable
     // order to exercise a representative number of SHARED_WITH links.

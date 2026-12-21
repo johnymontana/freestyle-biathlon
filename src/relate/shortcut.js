@@ -9,6 +9,18 @@ import { isOpen } from './seed.js'
 import { conditions, tryLine } from './statements/shortcut.js'
 import { shortest } from './statements/map.js'
 
+// A skier can move across the narrow strip before losing balance (#151).
+// Share only actual spots on that strip. Scenic and air lines stay private.
+function corridor(g) {
+  const start = LANES.length + g.i * GLADE_LANES.length
+  return GLADE_LANES.flatMap((x, i) => (Math.abs(x) <= branch.shortcut.narrow ? [start + i] : []))
+}
+
+export function shortcutSpots(lattice) {
+  const lanes = new Set((lattice.glades ?? []).filter((g) => g.type === 'shortcut').flatMap(corridor))
+  return lattice.cells.filter((c) => lanes.has(c.lane)).map((c) => c.key)
+}
+
 // At load time sum the centre glides of each signed shortcut. The fast
 // profile prices skiing time, before the mind prices the risk of a fall.
 export function shortcuts(lattice) {
@@ -23,7 +35,7 @@ export function shortcuts(lattice) {
       time += e.fast
       count++
     }
-    if (count) out.set(g.i, { ...g, lane, step: time / count })
+    if (count) out.set(g.i, { ...g, lane, lanes: corridor(g), step: time / count })
   }
   return out
 }
@@ -52,7 +64,9 @@ export function approach(fork, state, snap, at, near) {
     length: (end - start) / stride + 1,
     base: (end - gate) * fork.step,
     traffic: traffic.length,
-    lane: fork.lane,
+    lanes: fork.lanes,
+    first: Math.ceil(fork.enter / STEP),
+    last: Math.floor(fork.exit / STEP),
     d: fork.enter,
     x,
   }
@@ -62,14 +76,14 @@ export function approach(fork, state, snap, at, near) {
 // cell per station of this grid, so the length identifies the winning path.
 export async function whatIf(engine, mind, proposal, risk) {
   if (!isOpen(mind) || !mind.map || !proposal) return null
-  const { from, entry, to, length, base, traffic, lane, d, x } = proposal
+  const { from, entry, to, length, base, traffic, lanes, first, last, d, x } = proposal
   return engine.transaction(
     mind.handle,
     async (tx) => {
-      const facts = await tx.call(conditions, { run: mind.run, lane, d, x })
+      const facts = await tx.call(conditions, { run: mind.run, lanes, first, last, d, x })
       if (!facts?.length) return null
       const { ice, scars } = facts[0]
-      // Pay a fraction of a shortcut fall for each believed hazard or scar,
+      // Pay a fraction of a shortcut fall for each hazardous station or scar,
       // and half a second to leave space for a rider crossing the gate.
       const cost = base + (ice + scars) * branch.shortcut.recovery * (1 - risk) + traffic / 2
       if ((await tx.call(tryLine, { entry, to, cost })) === null) return null

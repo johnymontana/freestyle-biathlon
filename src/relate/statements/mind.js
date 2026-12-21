@@ -280,12 +280,13 @@ export const turn = statement(
 export const publishClaims = statement(
   'mind.publishClaims',
   `MATCH (b:Belief)-[:ABOUT]->(s:Spot)
-   WHERE s.run = $run AND s.lane < $lanes
+   WHERE s.run = $run AND (s.lane < $lanes OR (b.kind IN ['ice','well'] AND s.key IN $shortcuts))
      AND (b.conf > 0.5 OR (b.conf < 0.2 AND (b.source = 'saw' OR b.doubt = true)))
    RETURN b.key AS key, b.kind AS kind, b.conf AS conf, b.t AS t, b.source AS source,
           s.key AS spot, s.station AS station, s.lane AS lane,
           CASE WHEN b.source = 'told' THEN b.teller END AS from,
-          CASE WHEN b.conf < 0.2 THEN 0 WHEN b.kind IN ['ice','well'] THEN 1 ELSE 2 END AS priority
+          CASE WHEN b.conf < 0.2 THEN 0 WHEN s.lane >= $lanes THEN 1
+               WHEN b.kind IN ['ice','well'] THEN 2 ELSE 3 END AS priority
    ORDER BY priority, t DESC, conf DESC, key LIMIT 40`,
   'read',
   15,

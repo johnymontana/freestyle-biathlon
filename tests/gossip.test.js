@@ -4,9 +4,11 @@ import { assertBudget, rows } from '../scripts/relate/engine.mjs'
 import { Heat, human } from '../src/heat.js'
 import { startGate } from '../src/relate/gossip.js'
 import { beliefHistory } from '../src/relate/history.js'
+import { round } from '../src/relate/lattice.js'
 import { beliefKey, createMind, decide, disprove, freeMind, observe } from '../src/relate/mind.js'
 import { openMinds } from '../src/relate/minds.js'
 import { ask, claimKey } from '../src/relate/paddock.js'
+import { approach, shortcuts, whatIf } from '../src/relate/shortcut.js'
 import { failedTips, heard, listen, loadBeliefs } from '../src/relate/statements/mind.js'
 import { course, engine, entries, lattice, lines } from './minds.js'
 
@@ -93,6 +95,63 @@ test('a friend hears five, a neutral rider two, a rival none, and a feud gets a 
       return { first, who, lie }
     })
   assert.deepEqual(await run(), await run())
+})
+
+test('real shortcut tips change the private fork choice and count each station once', async (t) => {
+  const [mentor, , , learner] = entries(4)
+  const heat = new Heat(course, [mentor, learner], { rules: '2', seed: 1 })
+  const minds = []
+  for (const [i, rider] of heat.riders.entries()) {
+    const other = heat.riders[1 - i]
+    const mind = await createMind(engine, rider.persona, {
+      lattice,
+      lines,
+      rivals: [{ id: other.id, name: other.name, respect: 0.68 }],
+      seed: 1,
+      scouting: i ? 0 : 1,
+      map: i === 1,
+    })
+    t.after(() => freeMind(engine, mind))
+    minds.push(mind)
+  }
+  const [scout, listener] = minds
+  const fork = shortcuts(lattice).get(0)
+  const proposal = approach(fork, { mind: listener }, { d: 110, lateral: 0 }, { lane: 4 }, [])
+  const choose = () => whatIf(engine, listener, proposal, learner.persona.risk)
+  const before = await choose()
+  assert.ok(before.take)
+  const gate = startGate(engine, minds, heat)
+  t.after(() => gate.close())
+  await finish(gate)
+  const tips = await received(listener)
+  assert.equal(tips.length, 5)
+  const warnings = tips.filter((tip) => fork.lanes.includes(tip.lane))
+  const stations = new Set(warnings.map((tip) => tip.station))
+  const ice = lattice.cells.filter((c) => fork.lanes.includes(c.lane) && c.ice > 0.5)
+  assert.deepEqual(stations, new Set(ice.map((c) => c.station)))
+  assert.equal(warnings.length, stations.size)
+  for (const tip of warnings) {
+    const c = ice.find((c) => c.key === tip.spot)
+    assert.ok(c)
+    assert.equal(tip.teller, scout.id)
+    assert.equal(tip.conf, round(c.ice * (0.6 + 0.4 * mentor.persona.skill), 3) * 0.6)
+    const key = claimKey(listener.id, tip.kind, tip.spot)
+    const [chain] = await ask(engine, gate.paddock, 'tipChain', { key })
+    assert.equal(chain.origin, scout.id)
+  }
+  const told = await choose()
+  assert.equal(told.take, false)
+  const adjacent = ice.find((c) => !warnings.some((tip) => tip.spot === c.key))
+  const same = warnings.find((tip) => tip.station === adjacent.station)
+  await observe(engine, listener, {
+    ...adjacent,
+    spot: adjacent.key,
+    kind: 'ice',
+    conf: same.conf / 2,
+    t: 2,
+    source: 'saw',
+  })
+  assert.deepEqual(await choose(), told)
 })
 
 test('a tip cannot overrule a sighting, and a failed tip costs trust', async () => {

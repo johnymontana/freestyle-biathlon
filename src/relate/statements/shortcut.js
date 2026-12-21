@@ -1,12 +1,14 @@
 import { statement } from './index.js'
 
-// One line through a shortcut, in its own lane numbering (#151). On a
-// narrowing approach the marks the rider remembers at the gate matter too.
+// One patch can cover several lanes on the narrow line (#151). Count only
+// the strongest belief per station, plus scars near the gate.
 export const conditions = statement(
   'mind.shortcut',
   `MATCH (s:Spot)<-[:ABOUT]-(b:Belief)
-   WHERE s.run = $run AND s.lane = $lane AND b.kind IN ['ice','well']
-   WITH sum(b.conf) AS ice
+   WHERE s.run = $run AND s.lane IN $lanes AND s.station >= $first AND s.station <= $last
+     AND b.kind IN ['ice','well']
+   WITH s.station AS station, max(b.conf) AS hazard
+   WITH sum(hazard) AS ice
    OPTIONAL MATCH (scar:Scar)
    WHERE scar.run = $run AND point.distance(scar.at, point({x: $d, y: $x})) < 30
    RETURN ice, count(scar) AS scars`,

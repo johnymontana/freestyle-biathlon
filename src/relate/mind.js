@@ -10,6 +10,7 @@ import { lineSteps } from './lines.js'
 import { closeOnce, isOpen, openSeeded } from './seed.js'
 import { TACTIC_NAMES } from '../rivals/intent.js'
 import { mapGrid, mapSteps, reprice, repriceMany } from './map.js'
+import { shortcutSpots } from './shortcut.js'
 import { crewSteps, reactToSeen } from './feelings.js'
 import { revise } from './history.js'
 import { absent } from './statements/history.js'
@@ -140,6 +141,8 @@ export async function createMind(engine, persona, options) {
       handle,
       id: persona.id,
       run: options.lattice.meta.run,
+      stations: options.lattice.meta.stations,
+      shortcutSpots: shortcutSpots(options.lattice),
       line: profileOf(persona),
       ...(options.social && { social: options.social }),
       ...(options.map && { map: mapGrid(options.lattice, persona) }),

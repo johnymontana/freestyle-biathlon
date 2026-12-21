@@ -21,6 +21,8 @@ const interrupted = new Error('Countdown ended')
 function mislead(claims, candidates, random) {
   const known = new Set(claims.map((c) => c.key))
   for (const fact of candidates) {
+    // A two-lane shift on the piste must never cross into another line.
+    if (fact.lane >= LANES.length) continue
     const shift = random() < 0.5 ? -2 : 2
     for (const lane of [fact.lane + shift, fact.lane - shift]) {
       if (lane < 0 || lane >= LANES.length) continue
@@ -37,7 +39,23 @@ function mislead(claims, candidates, random) {
 function audience(heat, mind, { claims, feelings }, listeners, pairs) {
   const rider = heat.riders.find((r) => r.id === mind.id)
   const facts = claims.map((c) => ({ ...c, offers: [] }))
-  const candidates = facts.filter((c) => c.conf > 0.5)
+  // A shortcut decision is made before the rider can see its snow. Cover
+  // distinct stations first, saving repeat warnings for any remaining room.
+  const stations = new Set()
+  const candidates = []
+  const repeats = []
+  for (const c of facts) {
+    if (c.conf <= 0.5) continue
+    if (c.lane >= LANES.length) {
+      if (stations.has(c.station)) {
+        repeats.push(c)
+        continue
+      }
+      stations.add(c.station)
+    }
+    candidates.push(c)
+  }
+  candidates.push(...repeats)
   let bluff
   for (const { id, respect, grudge } of feelings) {
     if (!listeners.has(id) || id === mind.id) continue
