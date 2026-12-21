@@ -24,6 +24,7 @@ const course = makeCourse(grid, 'logan-pass')
 const persona = { id: 'a', name: 'A', skill: 0.75, risk: 0.5, aggression: 0.8, accuracy: 0.7, flair: 0.5 }
 const options = {
   seed: 23,
+  map: true,
   lattice: courseLattice(course),
   lines: JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url))),
   rivals: [
@@ -66,8 +67,7 @@ async function career(seed) {
       state.trial.applied = !!it && !inputs.shove
       if (inputs.shove) a.input.keys.add(shoveKeys.right)
       heat.update(1 / 60, new Set(), 0)
-      record(state, a, heat, null)
-      await learn(engine, mind, state.outcome)
+      await learn(engine, mind, record(state, a, heat, null))
       await engine.call(mind.handle, decay)
       shoves.push(heat.events.filter((e) => e.kind === 'shove').length)
     }
@@ -95,6 +95,7 @@ test('payoffs are specific to the context and opponent, discounted after a heat 
   t.after(() => freeMind(engine, mind))
   const { heat, a } = duel(111)
   const chance = contest(a, heat, perceive(a, heat))
+  assert.match(chance.context, /\/groomed$/)
   const outcome = {
     target: chance.target,
     context: chance.context,
@@ -127,19 +128,17 @@ test('record reports the outcome once and leaves a spatial scar for falling or t
   heat.log(a, 'fall', '')
   a.race.boost -= 5
   heat.clock += 0.2
-  record(state, a, heat, null)
-  const { places, seconds, spent, fell, scars } = state.outcome
+  const outcome = record(state, a, heat, null)
+  const { places, seconds, spent, fell, scars } = outcome
   assert.deepEqual({ places, seconds, spent, fell }, { places: 0, seconds: -0.2, spent: 5, fell: true })
   assert.equal(scars.length, 2)
-  await learn(engine, mind, state.outcome)
+  await learn(engine, mind, outcome)
   const learned = await rank(engine, mind, chance)
   assert.deepEqual(learned.rows, [{ tactic: 'settle', n: 1, expected: -2.25, scars: 2 }])
-  state.outcome = null
-  record(state, a, heat, null)
-  assert.equal(state.outcome, null)
+  assert.equal(record(state, a, heat, null), null)
   await freeMind(engine, mind)
   assert.equal(await rank(engine, mind, chance), null)
-  assert.equal(await learn(engine, mind, state.outcome), null)
+  assert.equal(await learn(engine, mind, outcome), null)
 })
 
 test('a payoff cannot cancel a shove at a different rider or after the contest ends', () => {
@@ -183,6 +182,5 @@ test('one unlucky shove does not train a veto and an unused veto earns no payoff
   const it = learnedIntent(learned, persona, 0, 1)
   assert.equal(it.reason, 'payoff')
   record(state, a, heat, it)
-  record(state, a, heat, null)
-  assert.equal(state.outcome, undefined)
+  assert.equal(record(state, a, heat, null), null)
 })

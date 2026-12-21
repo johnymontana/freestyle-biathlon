@@ -155,3 +155,36 @@ test('a private path selects the other clear side and stays inside the safety ch
   assert.equal(intentFrom({ ...plan, beliefs: [] }, persona, at), null)
   assert.equal(intentFrom(plan, persona, { ...at, station: 12 }).reason, 'hazard')
 })
+
+test('a timed out payoff write is retried once on the next turn', async (t) => {
+  const heat = new Heat(course, entries(2), { seed: 4, rules: '2' })
+  const [rider, other] = heat.riders
+  rider.race.phase = 'ski'
+  const reports = []
+  const interrupted = {
+    ...engine,
+    call(handle, statement, params) {
+      if (statement.name === 'mind.report' && params.tactic === 'shove') {
+        reports.push(params)
+        if (reports.length === 1) throw new Error('test write timeout')
+      }
+      return engine.call(handle, statement, params)
+    },
+  }
+  const field = await openMinds(interrupted, heat, { lines, lattice, budgetMs: Infinity, map: false })
+  t.after(() => field.close())
+  async function take() {
+    field.frame()
+    await field.settle()
+    heat.ticks += LAG
+    heat.clock += 0.25
+    field.due(rider, heat)
+  }
+  await take()
+  heat.log(rider, 'shove', '', { victim: other.id })
+  for (let i = 0; i < 4; i++) await take()
+  assert.equal(field.stats.errors, 1)
+  assert.equal(reports.length, 2)
+  assert.equal(reports[0].target, other.id)
+  assert.deepEqual(reports[0], reports[1])
+})

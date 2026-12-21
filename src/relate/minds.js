@@ -50,7 +50,11 @@ function holders(log, states) {
     // null after a null changes nothing, so the log, and the replay tape, leave it out.
     take(rider, it, h) {
       const before = held.get(rider.id) ?? null
-      if (states) record(states.get(rider.id), rider, h, it)
+      if (states) {
+        const state = states.get(rider.id)
+        const report = record(state, rider, h, it)
+        if (report) state.reports.push(report)
+      }
       held.set(rider.id, it)
       if (it || before)
         log.push({ tick: h.ticks, t: h.clock, rider: rider.id, ...(it ?? { tactic: null, reason: 'rule' }) })
@@ -157,6 +161,7 @@ export async function openMinds(
     mind: minds[i],
     random: randomFrom(mindSeed(heat.seed, rider.id)),
     replanAt: 0,
+    reports: [],
     since: 0,
     pending: null,
     recording: null,
@@ -216,8 +221,11 @@ export async function openMinds(
     const race = rider.race
     const seen = perceiveRace(rider, heat, { since: state.since })
     const opportunity = contest(rider, heat, seen)
-    const outcome = state.outcome
-    state.outcome = null
+    // Snapshot before any await. An intent can end while this turn records.
+    // Leave its report queued until its write succeeds, even after a timeout.
+    const outcome = state.reports[0]
+    const priorRank = state.rank
+    state.rank = null
     const at = {
       clock: heat.clock,
       roll: state.random(),
@@ -240,12 +248,8 @@ export async function openMinds(
     // As with snow, a route or ranking prepared on the last turn can only
     // apply if it still describes the current piste or contest.
     if (!snap.line) decision.route = state.route
-    if (
-      opportunity &&
-      state.rank?.target === opportunity.target &&
-      state.rank.context === opportunity.context
-    )
-      decision.learn = state.rank
+    if (opportunity && priorRank?.target === opportunity.target && priorRank.context === opportunity.context)
+      decision.learn = priorRank
     const it = intentFrom(decision, persona, at, trees)
     state.held = it?.lane != null ? laneAt(it.lane) : null
     pending.result = it
@@ -263,7 +267,7 @@ export async function openMinds(
       state.route = await replan(paced, mind, at.station, undefined, at.lane)
       state.replanAt = at.clock + 1
     }
-    if (outcome) await learn(paced, mind, outcome)
+    if (outcome && (await learn(paced, mind, outcome))) state.reports.shift()
     state.rank = opportunity ? await rank(paced, mind, opportunity) : null
     // INTENDS is rewritten only when the intent changes, not each time its expiry moves on.
     const sig = it && [it.tactic, it.target, it.lane, it.reason].join('|')

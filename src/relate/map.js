@@ -75,7 +75,10 @@ export function mapSteps(lattice, persona, beliefs = []) {
     if (station === last) break
   }
   const steps = [[catalog.cellId], ...batches(catalog.loadCells, 'cells', cells, 1000)]
-  for (const [statement, params] of batches(catalog.loadEdges, 'edges', edges, 1500)) {
+  // A coarse map fits the 5 MiB target when commit can reuse the
+  // smaller parameter buffers. Experts use larger batches at loading time.
+  const batch = stride === 2 ? 400 : 1500
+  for (const [statement, params] of batches(catalog.loadEdges, 'edges', edges, batch)) {
     const start = Math.min(...params.edges.map((e) => e[0]))
     params.ids = cells.slice(start, params.edges.at(-1)[1] + 1).map((c) => c.id)
     for (const e of params.edges) {

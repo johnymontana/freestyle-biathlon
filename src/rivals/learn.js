@@ -1,6 +1,7 @@
 // Learn what a tactic earns for one rider, context and opponent (#203). Taking
 // an intent just snapshots its outcome. The next turn writes it to the graph.
 import { shove } from '../race.js'
+import { isGroomed } from '../speed.js'
 import { intent } from './intent.js'
 import { TACTICS } from './tactics.js'
 
@@ -10,7 +11,7 @@ function context(race, place, gap) {
     race.phase,
     place <= 3 ? 'front' : 'pack',
     gap < 1 ? 'close' : 'open',
-    race.course.snow ? 'groomed' : 'wild',
+    isGroomed(race.course) ? 'groomed' : 'wild',
   ].join('/')
 }
 
@@ -63,6 +64,7 @@ export function record(state, rider, heat, it) {
     if (lead > 0) place++
     gap = Math.min(gap, Math.abs(lead))
   }
+  let outcome = null
   const last = state.trial
   if (last) {
     const scars = []
@@ -88,7 +90,7 @@ export function record(state, rider, heat, it) {
       // A shove that neither puts the rival down nor wins a place cost speed
       // and a cooldown. Settling and taking the tow remains an alternative.
       const cost = hit && !hit.fell && places <= 0 ? 0.3 : 0
-      state.outcome = {
+      outcome = {
         key: [last.context, tactic, target].join('|'),
         context: last.context,
         target,
@@ -113,4 +115,5 @@ export function record(state, rider, heat, it) {
     place,
     context: context(r, place, gap / speed),
   }
+  return outcome
 }
