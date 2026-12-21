@@ -18,6 +18,7 @@ export function careerSlot(
   { profile, storage = globalThis.navigator?.storage, onLine = () => {}, onNotice = () => {} },
 ) {
   let opening = null
+  let saving = Promise.resolve()
   let line = null
   let module = null
   let checked = false
@@ -82,6 +83,17 @@ export function careerSlot(
   const usable = (career) => career && career.status !== 'none'
   return {
     open,
+    // The worker's queue starts at recordHeat. Include the preceding story
+    // and mind snapshots too, so a fast restart reads the matching commit.
+    get saving() {
+      return saving
+    },
+    settle(story, snapshot, commit) {
+      saving = Promise.all([saving, story, snapshot])
+        .then(([, , memories]) => commit(memories))
+        .catch((error) => console.warn('Career write failed', error))
+      return saving
+    },
     // At a heat's results: asks once per browser profile for persistent storage, while the
     // results screen is still the player's last action, then opens the career and records that one
     // exists. Resolves to the career, as open() does.
@@ -109,17 +121,20 @@ export function careerSlot(
       if (n % REMIND_EVERY === 0 && !flags.backup) tell(onNotice, NOTICES.remind)
       return n
     },
-    async loadRivals(ids) {
+    async loadRivals(ids, previous = saving) {
+      await previous
       const career = await open()
       return usable(career) ? module.loadRivals(career, ids) : new Map()
     },
     async forgetRivals(id) {
+      await saving
       const career = await open()
       return usable(career) ? module.forgetRivals(career, id) : false
     },
     // The career as backup text, or null when there is no career to back up: none open, or one
     // that holds no heat yet.
     async backup() {
+      await saving
       const career = await open()
       const file = usable(career) ? await career.exportFile() : null
       if (!file?.nodes?.some((n) => n.label === 'Heat')) return null
@@ -129,6 +144,7 @@ export function careerSlot(
     // Checks a backup's text before anything changes. Resolves to { ok, reason } and, when ok, the
     // backup's { heats, riders } and the current career's as `current`.
     async check(text) {
+      await saving
       const career = await open()
       if (!usable(career) || !module) return { ok: false, reason: 'The career is unavailable.' }
       if (career.readOnly)
@@ -140,6 +156,7 @@ export function careerSlot(
     },
     // Replaces the career with a backup's text. Resolves to { counts } or { error }.
     async restore(text) {
+      await saving
       const career = await open()
       if (!usable(career)) return { error: 'The career is unavailable.' }
       const result = await career.importFile(text)

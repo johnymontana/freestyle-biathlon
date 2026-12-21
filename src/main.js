@@ -1374,12 +1374,10 @@ function fieldDone(r) {
         console.warn('Rider memories unavailable', error)
         return null
       })
-      Promise.all([story, saved])
-        .then(([, memories]) => {
-          for (const id of new Set([...forgotten, ...learning.forgotten])) memories?.delete(id)
-          return career.recordHeat(capture, { site, story: r.story, memories })
-        })
-        .catch((error) => console.warn('Career write failed', error))
+      career.settle(story, saved, (memories) => {
+        for (const id of new Set([...forgotten, ...learning.forgotten])) memories?.delete(id)
+        return career.recordHeat(capture, { site, story: r.story, memories })
+      })
     } catch (error) {
       console.warn('Career capture failed', error)
     }

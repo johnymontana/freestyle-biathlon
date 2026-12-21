@@ -24,12 +24,12 @@ export async function forgetLearning(session, id = null, restored = false) {
 
 // Never wait for the career store on the race path. A late answer is
 // discarded rather than changing a rider that already started.
-async function load(session, ids) {
+async function load(session, ids, previous) {
   if (!session.career) return null
   let timeout
   try {
     return await Promise.race([
-      session.career.loadRivals(ids),
+      session.career.loadRivals(ids, previous),
       new Promise((resolve) => (timeout = setTimeout(() => resolve(null), session.timeoutMs ?? 100))),
     ])
   } catch (error) {
@@ -48,9 +48,13 @@ export async function learningLoop(engine, session, riders, heat, lattice) {
   // an old save is still in flight.
   const skipped = session.forgotten
   const forgotten = (session.forgotten = new Set())
+  // A cold retry runs inside this field's own settlement. It must wait for
+  // the previous field only, just like the initial read.
+  const previous = session.career?.saving
   const records = await load(
     session,
     ids.filter((id) => !skipped?.has(id)),
+    previous,
   )
   const shadow = await playerShadow(engine, session, heat, lattice)
   return {
@@ -65,7 +69,7 @@ export async function learningLoop(engine, session, riders, heat, lattice) {
       const out = new Map()
       // A cold store may have missed the loading screen. Try once more
       // to establish which riders really have no previous record.
-      const retry = records ? null : await load(session, ids)
+      const retry = records ? null : await load(session, ids, previous)
       for (const state of states) {
         const { mind } = state
         if (forgotten.has(mind.id)) continue
@@ -76,9 +80,9 @@ export async function learningLoop(engine, session, riders, heat, lattice) {
         const canSave = !!records || retry?.has(mind.id) === false
         const record = canSave ? await saveMind(engine, mind) : null
         if (forgotten.has(mind.id)) continue
-        // Session rows take precedence over the career at the next start.
-        // An unread history must not be hidden by a fresh session copy.
-        if (session.active === ids && (!session.career || canSave))
+        // A restart may already be waiting for this save. Refresh its session
+        // rows too, but never hide an unread history with a fresh session copy.
+        if (session.career ? canSave : session.active === ids)
           session.episodes.set(mind.id, mind.episodes.slice())
         if (record) out.set(mind.id, record)
       }
