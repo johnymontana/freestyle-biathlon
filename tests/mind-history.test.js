@@ -52,8 +52,11 @@ test('2,000 observations leave eight revisions per belief and 400 reachable in t
   // write and query allocations. Relate does not expose retained bytes.
   const end = memory.buffer.byteLength
   t.diagnostic(
-    `WASM high-water growth at the cap (500 updates, target < 1 MiB) and after 2,000 updates: ${(filled - start) / 1048576} and ${(end - start) / 1048576} MiB`,
+    `WASM high-water growth at the cap (500 updates, temporary limit 3 MiB, goal < 1 MiB) and after 2,000 updates: ${(filled - start) / 1048576} and ${(end - start) / 1048576} MiB`,
   )
+  // #380 keeps the 1 MiB goal open in #31. The 2,000-update figure tracks
+  // churn while a store stays open. Reuse between heats has its own test.
+  assert.ok(filled - start <= 3 * 1048576, 'WASM grew by more than 3 MiB after 500 updates')
   assert.deepEqual(
     read(db, 'MATCH (r:Revision) RETURN count(r) AS n, min(r.seq) AS oldest, max(r.seq) AS newest'),
     [{ n: 400, oldest: 1503, newest: 2000 }],
