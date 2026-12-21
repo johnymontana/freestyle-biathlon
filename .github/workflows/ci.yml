@@ -40,6 +40,22 @@ jobs:
       - name: Test pilot (every drop lands at B or better under flight rules 1)
         run: pnpm flight:report -- --rules 1
 
+  # Run the two twelve-heat circuits separately from the timed Node suites.
+  mind-memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node --test --test-isolation=none tests/circuit/memory.test.js
+
   # Run both built browser checks on isolated runners, each under the
   # original 30-minute ceiling. Smoke tests cannot delay the frame probe.
   browser:

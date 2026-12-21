@@ -93,6 +93,7 @@ test('a cached course picture expires on a changed handle or either window bound
   assert.equal(unchangedGraph(source(501), source(509)), true)
   assert.equal(unchangedGraph(source(509), source(510)), false)
   assert.equal(unchangedGraph(source(501), source(501, 2)), false)
+  assert.equal(unchangedGraph(source(501), { ...source(501), engine: {} }), false)
 })
 
 test('only reuse the public graph after tips stop and before the finish', () => {

@@ -121,9 +121,10 @@ export function seedFacts(scouted, saved) {
   for (const b of saved) facts.set(b.key, { ...b, t: -1 })
   const spots = new Map()
   for (const b of facts.values()) {
-    const { spot, run, station, lane } = b
+    // Send coordinates once per spot. The row has already been filtered by course.
+    const { spot, run, station, lane, course, ...fact } = b
     if (!spots.has(spot)) spots.set(spot, { spot, run, station, lane, facts: [] })
-    spots.get(spot).facts.push(b)
+    spots.get(spot).facts.push(fact)
   }
   return batches(catalog.seedBeliefs, 'rows', [...spots.values()], BATCH)
 }
@@ -156,7 +157,7 @@ export function memorySteps(mind, record, seeding = false) {
   const feelings = mind.social?.fresh && mind.social.heat > 1 ? [] : record.feelings
   const episodes = mind.episodes?.length ? [] : record.episodes
   const steps = [
-    ...batches(catalog.loadFeelings, 'rows', feelings, BATCH),
+    ...(seeding ? [] : batches(catalog.loadFeelings, 'rows', feelings, BATCH)),
     ...batches(catalog.loadPayoffs, 'rows', payoffs, BATCH),
     ...batches(catalog.loadScars, 'rows', scars, BATCH),
     ...(seeding ? [] : batches(catalog.loadBeliefs, 'rows', beliefs, BATCH)),
@@ -164,6 +165,8 @@ export function memorySteps(mind, record, seeding = false) {
     ...batches(loadEpisodes, 'episodes', episodes, BATCH),
   ]
   return {
+    // Write saved feelings with their rivals, preserving the new race's crew and trust.
+    feelings: new Map(feelings.map((r) => [r.id, r])),
     beliefs,
     steps,
     attach() {

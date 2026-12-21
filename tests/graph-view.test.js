@@ -78,6 +78,40 @@ test('the world follows the player and retains cell ids across station boundarie
   check(capped)
   assert.equal(capped.nodes.length, 150)
   await budget(t, handle, catalog.world, { lo: 44, hi: 56 })
+
+  await t.test(
+    'successive windows match a full read through a fork, both caps and a change of handle',
+    async (t) => {
+      const queries = []
+      const observed = {
+        call(db, statement, params) {
+          queries.push(params)
+          return engine.call(db, statement, params)
+        },
+      }
+      let previous
+      for (const d of [0, 12, 113, 130, 250, 270, 300, 301, 310, 328, 500, 490]) {
+        const source = { engine: observed, handle, d }
+        const full = await readGraph('world', { engine, handle, d })
+        const result = await readGraph('world', source, previous)
+        assert.deepEqual(result.nodes, full.nodes)
+        assert.deepEqual(result.edges, full.edges)
+        previous = { ...source, ...result }
+      }
+      assert.deepEqual(queries.slice(0, 2), [
+        { lo: 0, hi: 6 },
+        { lo: 6, hi: 7 },
+      ])
+      assert.deepEqual(queries.at(-2), { lo: 44, hi: 56 }) // jump
+      assert.deepEqual(queries.at(-1), { lo: 43, hi: 55 }) // backwards
+      await readGraph('world', { engine: observed, handle, d: 500 }, { ...previous, handle: null })
+      assert.deepEqual(queries.at(-1), { lo: 44, hi: 56 })
+      await readGraph('world', { engine: { ...observed }, handle, d: 500 }, previous)
+      assert.deepEqual(queries.at(-1), { lo: 44, hi: 56 })
+      // In addition to the full read, time a two-station advance in a glade.
+      await budget(t, handle, catalog.world, { lo: 28, hi: 30 })
+    },
+  )
 })
 
 test('each rider keeps its five latest events including a fall and a pass in a 500-event heat', async (t) => {

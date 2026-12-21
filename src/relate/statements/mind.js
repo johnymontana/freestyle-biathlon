@@ -185,7 +185,8 @@ export const createSelf = statement(
 export const loadRivals = statement(
   'mind.loadRivals',
   `MATCH (s:Self) UNWIND $rivals AS r
-   CREATE (s)-[:FEELS {respect: r.respect, grudge: r.grudge, trust: r.trust, mate: r.mate, wins: 0, losses: 0}]->(:Rival {id: r.id, name: r.name})`,
+   CREATE (s)-[:FEELS {respect: r.respect, grudge: r.grudge, trust: r.trust, mate: r.mate,
+      wins: coalesce(r.wins, 0), losses: coalesce(r.losses, 0)}]->(:Rival {id: r.id, name: r.name})`,
   'write',
   null,
 )
@@ -201,20 +202,16 @@ export const loadBeliefs = statement(
   2,
 )
 
-// $steps: [{i, station, lane, action}], one per station of the rider's baked line.
+// Seed the complete line and link the nodes we just created. Looking up
+// both endpoints of every THEN edge rescans the transaction's inserts.
 export const loadSteps = statement(
   'mind.loadSteps',
-  'UNWIND $steps AS st CREATE (:Step {i: st.i, station: st.station, lane: st.lane, action: st.action})',
-  'write',
-  null,
-)
-
-// $n: the number of steps. The predicates stay in WHERE (relatedb/relate#2165).
-export const linkSteps = statement(
-  'mind.linkSteps',
-  `UNWIND range(0, $n - 2) AS i
-   MATCH (a:Step) WHERE a.i = i
-   MATCH (b:Step) WHERE b.i = i + 1
+  `UNWIND $steps AS st
+   CREATE (s:Step {i: st.i, station: st.station, lane: st.lane, action: st.action})
+   WITH s ORDER BY s.i
+   WITH collect(s) AS plan
+   UNWIND range(0, size(plan) - 2) AS i
+   WITH plan[i] AS a, plan[i + 1] AS b
    CREATE (a)-[:THEN]->(b)`,
   'write',
   null,

@@ -3,16 +3,16 @@
 // Keep the bounds in Cypher so larger graphs never cross the worker boundary.
 import { statement } from './index.js'
 
-// GLIDE always advances one station. Keep the last station's cells but
-// skip expanding them. At the node cap, check for a truncated station too.
+// Prefer cells ahead at the caps. GLIDE advances one station, so the destination
+// always precedes the source, including when the last group is cut short.
+// Skip expansion at the upper boundary. graph-reads.js reuses this ordering.
 export const world = statement(
   'graph.world',
   `MATCH (c:Cell) WHERE c.station IN range($lo, $hi)
-   WITH c, CASE WHEN c.station < $hi THEN c END AS source LIMIT 150
+   WITH c, CASE WHEN c.station < $hi THEN c END AS source ORDER BY c.station DESC, c.id LIMIT 150
    OPTIONAL MATCH (source)-[e:GLIDE]->()
    WITH collect(DISTINCT c) AS cells, collect(e) AS glides
-   RETURN cells AS nodes, CASE WHEN size(cells) < 150 THEN glides[0..300]
-     ELSE [g IN glides WHERE endNode(g) IN cells][0..300] END AS edges`,
+   RETURN cells AS nodes, glides[0..300] AS edges`,
   'read',
   3,
 )

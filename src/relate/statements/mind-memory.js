@@ -10,13 +10,15 @@ export const feelings = statement(
   'read',
   5,
 )
-export const loadFeelings = statement(
-  'memory.loadFeelings',
-  `UNWIND $rows AS x MATCH (r:Rival)<-[f:FEELS]-(:Self) WHERE r.id = x.id
+export const loadFeelings =
+  !import.meta.env?.PROD &&
+  statement(
+    'memory.loadFeelings',
+    `UNWIND $rows AS x MATCH (r:Rival)<-[f:FEELS]-(:Self) WHERE r.id = x.id
    SET f.respect = x.respect, f.grudge = x.grudge, f.wins = x.wins, f.losses = x.losses`,
-  'write',
-  20,
-)
+    'write',
+    20,
+  )
 
 // The key includes the opponent, even if that rider sits out the next race.
 export const payoffs = statement(

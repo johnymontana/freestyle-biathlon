@@ -122,6 +122,7 @@ export function seedSteps(
           grudge: r.grudge ?? 0,
           trust: r.trust ?? 0.5,
           mate: r.mate ?? false,
+          ...memory?.feelings.get(r.id),
         })),
       },
     ],
@@ -131,7 +132,6 @@ export function seedSteps(
     ...(memory?.steps ?? []),
     ...(map ? mapSteps(lattice, persona, beliefs, memory?.beliefs) : []),
     [catalog.loadSteps, { steps }],
-    [catalog.linkSteps, { n: steps.length }],
     [catalog.turn, { s: 0, run: lattice.meta.run, near: [] }],
   ]
 }
