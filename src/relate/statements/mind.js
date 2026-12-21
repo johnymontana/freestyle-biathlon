@@ -194,7 +194,7 @@ export const linkSteps = statement(
 // a map so later issues can add keys, and new parts are new columns. src/relate/think.js turns
 // the row into one intent (#201). The intent held is not read back here: reading INTENDS in this
 // row doubled its cost (0.44 to 1.0 ms in Node), and the field already holds it.
-export const decide = statement(
+export const decide = /* @__PURE__ */ statement(
   'mind.decide',
   `MATCH (me:Self)
    RETURN
@@ -231,4 +231,22 @@ export const resent = statement(
    SET f.grudge = f.grudge + $d, f.losses = f.losses + 1`,
   'write',
   0.5,
+)
+
+// The decision projection needed during a race. Positions come from this frame's snapshot,
+// so read FEELS just once and leave the NEAR write out of the decision's critical path.
+export const turn = statement(
+  'mind.turn',
+  `MATCH (me:Self)
+   RETURN
+     COLLECT { MATCH (s:Spot)<-[:ABOUT]-(b:Belief)
+               WHERE s.station >= $s AND s.station < $s + 4 AND s.run = $run
+                 AND b.kind IN ['ice','well']
+               RETURN {st: s.station, lane: s.lane, kind: b.kind, conf: b.conf} } AS beliefs,
+     COLLECT { MATCH (a:Step {station: $s})-[:THEN*0..3]->(n:Step)
+               RETURN {st: n.station, lane: n.lane} } AS steps,
+     COLLECT { MATCH (me)-[f:FEELS]->(r:Rival) WHERE r.id IN $near
+               RETURN {id: r.id, grudge: f.grudge, respect: f.respect} } AS feelings`,
+  'read',
+  1,
 )

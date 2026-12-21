@@ -8,7 +8,10 @@ import { results } from './rivals/standings.js'
 // The file holds no personal data: no player name (the player races as 'You'), no profile or
 // settings, no storage contents, no input recording, and of the user agent only the browser family.
 
-export const CAPTURE_FORMAT = 1
+// Node tools and the web build understand the intent log. The offline build
+// keeps writing the original capture without shipping mind support.
+const withMinds = !import.meta.env?.PROD || __RELATE__
+export const CAPTURE_FORMAT = withMinds ? 2 : 1
 
 export const captureEnabled = (search) => new URLSearchParams(search).get('capture') === '1'
 
@@ -92,7 +95,10 @@ export function captureHeat(
     event,
     circuitDifficulty,
     difficulty,
-    policy,
+    // The tape creates an empty list even for v2. Only a bound field can
+    // identify a silent mind heat.
+    policy: withMinds && (heat.minded || heat.intents?.length) ? 'mind' : policy,
+    ...(withMinds && { intents: copy(heat.intents ?? []) }),
     penalties,
     profile,
     detail,
@@ -128,10 +134,11 @@ export const captureText = (capture) => JSON.stringify(capture) + '\n'
 // another format, a rider id given twice, or an event (its rider, passed, actor or victim), split
 // or result that names no rider.
 export function readCapture(source) {
-  const capture = typeof source === 'string' ? JSON.parse(source) : source
-  if (capture?.format !== CAPTURE_FORMAT)
+  let capture = typeof source === 'string' ? JSON.parse(source) : source
+  if (capture?.format === 1) capture = { ...capture, intents: [] }
+  else if (capture?.format !== CAPTURE_FORMAT)
     throw new Error(`heat capture format ${capture?.format}, expected ${CAPTURE_FORMAT}`)
-  for (const key of ['riders', 'events', 'splits', 'result'])
+  for (const key of ['riders', 'events', 'splits', 'result', 'intents'])
     if (!Array.isArray(capture[key])) throw new Error(`heat capture has no ${key} list`)
   if (typeof capture.course?.id !== 'string') throw new Error('heat capture has no course id')
   const ids = new Set()
@@ -146,6 +153,12 @@ export function readCapture(source) {
         throw new Error(`heat capture ${what} names rider ${item[key]}, who is not in the heat`)
   }
   named(capture.events, 'event')
+  named(capture.intents, 'intent')
+  named(
+    capture.intents.filter((e) => e.target != null),
+    'intent target',
+    'target',
+  )
   named(
     capture.events.filter((e) => e.passed != null),
     'pass',

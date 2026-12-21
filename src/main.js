@@ -1160,6 +1160,7 @@ const openFieldMinds =
           })
         if (signal.aborted || run?.heat !== heat) return field?.close()
         riderMinds = field
+        if (phases) window.glacierMindStats = field?.stats
       }
     : null
 // The career store (#70), opened at the first heat's results; compiled away like the packs.
@@ -1189,7 +1190,7 @@ async function openHeatSession(r, signal) {
 // The heat graph takes the frame's new events, then at most one story is told: none while the
 // player is not skiing, so no caption covers a range's scope.
 function tellStory() {
-  run.session?.flush(relate?.spent() ?? 0)
+  run.session?.flush(relate?.spent() ?? 0, !!stories.ask)
   const story = stories.tick(race.phase !== 'ski')
   if (!story) return
   notify(caption(story, run.heat))
@@ -1234,18 +1235,22 @@ function fieldDone(r) {
   settleCircuit()
   const me = r.results().find((row) => row.player)
   if (me) sound.podium(me.place, r.heat.riders.length)
+  const story =
+    __RELATE__ && r.session && !r.story
+      ? readStory(r).catch((error) => console.warn('Results story failed', error))
+      : null
   // The career (#71) records the heat once every place is final, with the tour stop it ran from.
   // A failure is logged and never reaches play.
   if (__RELATE__ && career)
     try {
       const site = tour.active ? (dropFor(r.race.course.id)?.id ?? null) : null
-      career
-        .recordHeat(captureHeat(r.heat), { site })
+      const capture = captureHeat(r.heat)
+      Promise.resolve(story)
+        .then(() => career.recordHeat(capture, { site, story: r.story }))
         .catch((error) => console.warn('Career write failed', error))
     } catch (error) {
       console.warn('Career capture failed', error)
     }
-  if (r.session && !r.story) readStory(r)
 }
 // The course and line-up card before a Quick Run heat with rivals (#185): the countdown waits for
 // Start. A Circuit heat has shown its own line-up, and the tour and a Time Challenge have none.

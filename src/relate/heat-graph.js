@@ -20,7 +20,9 @@ export async function openHeatGraph(engine, heat) {
     ...Object.values(catalog.reads).map((statement) => [statement, warmParams]),
   ])
   // events and splits count what has been written.
-  return handle && { engine, handle, heat, events: 0, splits: 0, busy: false, closed: false }
+  return (
+    handle && { engine, handle, heat, tails: new Set(), events: 0, splits: 0, busy: false, closed: false }
+  )
 }
 
 const eventParams = ({ seq, t, d, x, kind, msg, score, rider }) => ({ seq, t, d, x, kind, msg, score, rider })
@@ -31,22 +33,39 @@ const splitParams = ({ rider, mark, d, t }) => ({ rider, mark, d, t })
 // engine has failed or the graph is closed. A write that throws closes the graph and rejects once,
 // so a bad batch is not re-sent every frame.
 // `spentMs` is what the frame has already spent on Relate; the caller reads engine.spent().
-export async function flush(graph, spentMs = 0) {
+// A session without a live reader can bound work per transaction and catch up at results.
+export async function flush(graph, spentMs = 0, limit = Infinity) {
   if (!isOpen(graph)) return null
   if (graph.busy || spentMs >= FLUSH_SKIP_MS) return false
   const { engine, handle, heat } = graph
-  const events = heat.events.slice(graph.events)
-  const splits = heat.splits.slice(graph.splits).map(splitParams)
+  const events = heat.events.slice(graph.events, graph.events + limit)
+  const splits = heat.splits.slice(graph.splits, graph.splits + limit - events.length).map(splitParams)
   if (!events.length && !splits.length) return true
   graph.busy = true
   try {
     const written = await engine.transaction(handle, async (tx) => {
-      // Events keep the heat's seq, so a late flush stays in order.
+      // Each batch extends a rider's chain at most once. Event order across riders
+      // is the heat's seq, independent of the order the rows reach the store.
+      const counts = new Map()
+      const batches = []
       for (const event of events) {
-        if ((await tx.call(catalog.insertEvent, eventParams(event))) === null) return null
-        if (event.passed == null) continue
-        if ((await tx.call(catalog.linkPassed, { seq: event.seq, passed: event.passed })) === null)
-          return null
+        const { rider, ...properties } = eventParams(event)
+        if (!graph.tails.has(rider)) {
+          if ((await tx.call(catalog.insertEvent, { rider, ...properties })) === null) return null
+          graph.tails.add(rider)
+          continue
+        }
+        const i = counts.get(rider) ?? 0
+        ;(batches[i] ??= []).push({ rider, properties })
+        counts.set(rider, i + 1)
+      }
+      for (const batch of batches) {
+        const write =
+          batch.length === 1 ? tx.call(catalog.appendOne, batch[0]) : tx.call(catalog.appendEvent, { batch })
+        if ((await write) === null) return null
+      }
+      for (const { seq, passed } of events) {
+        if (passed != null && (await tx.call(catalog.linkPassed, { seq, passed })) === null) return null
       }
       return splits.length ? tx.call(catalog.loadSplits, { splits }) : true
     })

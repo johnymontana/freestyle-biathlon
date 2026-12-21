@@ -212,7 +212,7 @@ export function rival(persona, lines, { tactical = false, mind = null } = {}) {
   function decide(rider, race) {
     const view = viewOf(rider, heat)
     const name = choose(view, p, rider.random())
-    adopt(rider, mind?.inputs(rider, view, heat) ?? { name, inputs: tactics[name](view) })
+    adopt(rider, mind?.inputs(rider, view, heat, name) ?? { name, inputs: tactics[name](view) })
   }
 
   // Takes up a tactic's inputs in place of the line and the tuck, boost and brake just chosen.

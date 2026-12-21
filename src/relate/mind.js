@@ -79,7 +79,7 @@ export function scoutBeliefs(lattice, steps, { persona, scouting, seed }) {
 }
 
 // The seeding statements as [statement, params] pairs, run in this order in one transaction. The
-// last is one decision: the first on a handle is cold, so it runs here, outside the race timeout.
+// first decision on a handle is cold, so warm it here, outside the race timeout.
 // `lattice` is courseLattice(course), shared by every mind in a heat; `lines` is the course's
 // baked lines from loadLines; `rivals` is [{id, name, respect?, grudge?}].
 export function seedSteps(persona, { lattice, lines, rivals = [], scouting = scoutingFor(persona), seed }) {
@@ -112,7 +112,9 @@ export function seedSteps(persona, { lattice, lines, rivals = [], scouting = sco
     [catalog.loadBeliefs, { beliefs: scoutBeliefs(lattice, steps, { persona, scouting, seed }) }],
     [catalog.loadSteps, { steps }],
     [catalog.linkSteps, { n: steps.length }],
-    [catalog.decide, { s: 0, run: lattice.meta.run, near: [] }],
+    [catalog.turn, { s: 0, run: lattice.meta.run, near: [] }],
+    // The wider inspection read is useful in development and tooling only.
+    ...(import.meta.env?.PROD ? [] : [[catalog.decide, { s: 0, run: lattice.meta.run, near: [] }]]),
   ]
 }
 
@@ -161,6 +163,23 @@ export async function decide(engine, mind, { station, run, near = [] }) {
     feelings: row.feelings.toSorted(byKey('id')),
     near: row.near.toSorted(byKey('id')),
     situation: row.situation,
+  }
+}
+
+// Join the four visible riders to this mind's feelings before recording the snapshot.
+export async function readTurn(engine, mind, station, near) {
+  if (!isOpen(mind)) return null
+  const rows = await engine.call(mind.handle, catalog.turn, {
+    s: station,
+    run: mind.run,
+    near: near.map((n) => n.id),
+  })
+  if (!rows?.length) return null
+  const { beliefs, steps, feelings } = rows[0]
+  return {
+    beliefs,
+    steps,
+    near: near.map((n) => ({ ...n, ...feelings.find((f) => f.id === n.id) })).sort(byKey('id')),
   }
 }
 

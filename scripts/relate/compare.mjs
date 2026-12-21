@@ -1,11 +1,15 @@
 // Minds against policy v2 (#63): the same eight riders from the cast, on the same seeds, raced
 // once on policy v2 and once with a relate each (policy mind), with the measures #63 asks for.
 //   node scripts/relate/compare.mjs [--courses logan-pass,rising-wolf,lake-mcdonald] [--seeds 100]
-//     [--riders 8] [--rules 2] [--difficulty normal|none] [--senses on|off] [--json]
+//     [--workers 1] [--riders 8] [--rules 2] [--difficulty normal|none] [--senses on|off] [--json]
 // --senses off races the minds without the course's world relate, so they see no snow.
 // Gossip and learning (#60, #61) are not built yet, so there is no switch for them, and the
 // measures that need a told belief are reported as null. Deterministic for a seed list: a mind
 // heat awaits each turn in the frame it starts, so it repeats from its seed.
+import { availableParallelism } from 'node:os'
+import { setImmediate } from 'node:timers/promises'
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
+import { watchMoves, moveSummary } from './mind-measures.mjs'
 import { parseArgs } from 'node:util'
 import { makeCourse } from '../../src/geo.js'
 import { LANES, stationAt } from '../../src/relate/lattice.js'
@@ -17,6 +21,7 @@ const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
   options: {
     courses: { type: 'string', default: 'logan-pass,rising-wolf,lake-mcdonald' },
+    workers: { type: 'string', default: String(Math.min(12, availableParallelism())) },
     seeds: { type: 'string', default: '100' },
     riders: { type: 'string', default: '8' },
     rules: { type: 'string', default: '2' },
@@ -95,6 +100,10 @@ function summary(heats) {
   const q = ['passesOnSnow', 'closePasses', 'leadChanges', 'firstToSecond', 'firstToLast', 'within30']
   out.quality = Object.fromEntries(q.map((k) => [k, round(mean(heats.map((h) => h.quality[k])))]))
   out.quality.fallsPerRider = round(mean(heats.map((h) => h.quality.falls / h.riders)))
+  const total = (key) => heats.reduce((n, h) => n + h.quality[key], 0)
+  const passes = total('passesOnSnow') + total('rangePasses')
+  for (const key of ['range', 'range1', 'range2'])
+    out.quality[key + 'Share'] = passes ? round(total(key + 'Passes') / passes) : 0
   return out
 }
 
@@ -124,6 +133,7 @@ async function raceMinds(course, seed, engine, world) {
   const watch = qualityObserver()
   const lines = lineObserver()
   const entries = setup.make()
+  const moves = watchMoves(entries.brains)
   const { heat, field } = await runMindHeat(course, entries, {
     seed,
     rules: values.rules,
@@ -138,61 +148,86 @@ async function raceMinds(course, seed, engine, world) {
   const quality = watch.result(heat)
   // heatRecord checks the heat records as relate:quality would store it.
   heatRecord(course, heat, quality, { ...settings(seed), policy: 'mind', start: setup.startType })
-  const intents = heat.intents?.length ?? 0
   return {
     ...measure(course, heat, lines, quality),
     riders: heat.riders.length,
-    intents,
-    turns: field.stats.turns,
-    errors: field.stats.errors,
+    ...moves(heat, field.stats),
   }
 }
 
-const engine = await mindEngine()
-const seeds = Array.from({ length: Number(values.seeds) }, (_, i) => i + 1)
-const report = []
-for (const id of values.courses.split(',')) {
-  const course = makeCourse(grid, id)
-  const world = values.senses === 'on' ? await courseWorld(engine, course) : null
-  try {
-    const v2 = seeds.map((seed) => raceV2(course, seed))
-    const minds = []
-    for (const seed of seeds) minds.push(await raceMinds(course, seed, engine, world))
-    report.push({
-      course: id,
-      seeds: seeds.length,
-      v2: summary(v2),
-      mind: {
-        ...summary(minds),
-        intentsPerHeat: round(mean(minds.map((h) => h.intents))),
-        turnsPerHeat: round(mean(minds.map((h) => h.turns))),
-        errors: minds.reduce((s, h) => s + h.errors, 0),
-      },
-    })
-  } finally {
-    await world?.free()
+const workers = Number(values.workers)
+delete values.workers
+const count = Number(values.seeds)
+if (![workers, count].every((n) => Number.isSafeInteger(n) && n > 0))
+  throw new Error('workers and seeds must be positive integers')
+const ids = values.courses.split(',')
+const size = Math.min(count, workers)
+
+// A stripe of seeds per worker, with its own engine and one world at a time.
+async function stripe(index) {
+  const engine = await mindEngine()
+  const results = []
+  for (const id of ids) {
+    const course = makeCourse(grid, id)
+    const world = values.senses === 'on' ? await courseWorld(engine, course) : null
+    const rows = []
+    try {
+      for (let seed = index + 1; seed <= count; seed += size) {
+        rows.push({ seed, v2: raceV2(course, seed), mind: await raceMinds(course, seed, engine, world) })
+        console.error(id, 'finished seed', seed, 'of', count)
+        await setImmediate() // let worker stderr drain between heats
+      }
+    } finally {
+      await world?.free()
+    }
+    results.push(rows)
   }
+  return results
 }
 
-const table = (head, body) =>
-  [head, head.map(() => '---'), ...body].map((cells) => `| ${cells.join(' | ')} |`).join('\n')
+function worker(index) {
+  return new Promise((resolve, reject) => {
+    const thread = new Worker(new URL(import.meta.url), { workerData: index, argv: process.argv.slice(2) })
+    thread.once('message', resolve)
+    thread.once('error', reject)
+    thread.once('exit', (code) => reject(new Error('comparison worker exited without results: ' + code)))
+  })
+}
 
-if (values.json) console.log(JSON.stringify({ settings: values, report }))
-else
-  for (const r of report) {
-    console.log(
-      `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, difficulty ${values.difficulty}, senses ${values.senses}\n`,
-    )
-    const flat = (s) => ({
-      ...s,
-      ...Object.fromEntries(Object.entries(s.quality).map(([k, v]) => [`quality.${k}`, v])),
-    })
-    const a = flat(r.v2)
-    const b = flat(r.mind)
-    const keys = Object.keys(a).filter((k) => k !== 'quality' && k !== 'fallsByCause')
-    const show = (v) => (v === null || v === undefined ? 'n/a' : v)
-    const body = keys.map((k) => [k, show(a[k]), show(b[k])])
-    body.push(['fallsByCause', JSON.stringify(r.v2.fallsByCause), JSON.stringify(r.mind.fallsByCause)])
-    for (const k of ['intentsPerHeat', 'turnsPerHeat', 'errors']) body.push([k, '—', r.mind[k]])
-    console.log(table(['measure', 'policy v2', 'mind'], body) + '\n')
-  }
+if (!isMainThread) parentPort.postMessage(await stripe(workerData))
+else {
+  const parts =
+    size === 1 ? [await stripe(0)] : await Promise.all(Array.from({ length: size }, (_, i) => worker(i)))
+  const report = ids.map((course, i) => {
+    // Add floats in seed order regardless of completion order.
+    const rows = parts.flatMap((part) => part[i]).sort((a, b) => a.seed - b.seed)
+    const minds = rows.map((r) => r.mind)
+    return {
+      course,
+      seeds: count,
+      v2: { ...summary(rows.map((r) => r.v2)), ...moveSummary(null) },
+      mind: { ...summary(minds), ...moveSummary(minds) },
+    }
+  })
+  const table = (head, body) =>
+    [head, head.map(() => '---'), ...body].map((cells) => `| ${cells.join(' | ')} |`).join('\n')
+
+  if (values.json) console.log(JSON.stringify({ settings: values, report }))
+  else
+    for (const r of report) {
+      console.log(
+        `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, difficulty ${values.difficulty}, senses ${values.senses}\n`,
+      )
+      const flat = (s) => ({
+        ...s,
+        ...Object.fromEntries(Object.entries(s.quality).map(([k, v]) => [`quality.${k}`, v])),
+      })
+      const a = flat(r.v2)
+      const b = flat(r.mind)
+      const keys = Object.keys(a).filter((k) => k !== 'quality' && k !== 'fallsByCause')
+      const show = (v) => (v === null || v === undefined ? 'n/a' : v)
+      const body = keys.map((k) => [k, show(a[k]), show(b[k])])
+      body.push(['fallsByCause', JSON.stringify(r.v2.fallsByCause), JSON.stringify(r.mind.fallsByCause)])
+      console.log(table(['measure', 'policy v2', 'mind'], body) + '\n')
+    }
+}

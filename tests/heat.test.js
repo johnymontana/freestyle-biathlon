@@ -808,7 +808,7 @@ test('a heat capture refuses another format or an event for a rider not in the h
   const heat = new Heat(logan, field(2), { seed: 2 })
   for (let k = 0; k < 20 / dt; k++) heat.update(dt, new Set(), 0)
   const capture = JSON.parse(captureText(captureHeat(heat)))
-  assert.throws(() => readCapture({ ...capture, format: 2 }), /format 2/)
+  assert.throws(() => readCapture({ ...capture, format: CAPTURE_FORMAT + 1 }), /format 3/)
   assert.throws(
     () => readCapture({ ...capture, events: [{ ...capture.events[0], rider: 'ghost' }] }),
     /rider ghost/,

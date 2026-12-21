@@ -4,8 +4,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { assertBudget, isWasmTrap, loadEngine } from '../scripts/relate/engine.mjs'
+import { assertBudget, isWasmTrap, loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { simulate } from '../scripts/relate/heat-runner.mjs'
+import { intentLog, eventCount, eventKinds, loadIntents } from '../src/relate/statements/capture.js'
 import { heatReport, loadCapture } from '../scripts/relate/load-capture.mjs'
 import { readFileSync } from 'node:fs'
 import { makeCourse } from '../src/geo.js'
@@ -216,5 +217,72 @@ test('a capture holds a policy v2 heat in every event format, shoves and knockdo
     } finally {
       db.free()
     }
+  }
+})
+
+test('format 2 preserves minded turns in order across batches and still loads format 1', () => {
+  const silent = Object.assign(Object.create(heat), { intents: [] })
+  assert.equal(captureHeat(silent, { policy: 'v2' }).policy, 'v2')
+  silent.minded = true
+  assert.equal(captureHeat(silent, { policy: 'v2' }).policy, 'mind')
+  const rider = heat.riders[1].id
+  const intents = Array.from({ length: 501 }, (_, tick) => ({
+    tick,
+    t: tick / 90,
+    rider,
+    ...(tick % 2
+      ? { tactic: null, reason: 'rule' }
+      : { tactic: 'settle', lane: 0, target: null, expiry: tick / 90 + 1, reason: 'hazard' }),
+  }))
+  const file = captureHeat(Object.assign(Object.create(heat), { intents }), { policy: 'v2' })
+  assert.equal(file.format, 2)
+  assert.equal(file.policy, 'mind')
+  assert.notEqual(file.intents[0], intents[0])
+  assert.deepEqual(readCapture(captureText(file)).intents, intents)
+  assert.throws(() => readCapture({ ...file, intents: [{ rider, target: 'ghost' }] }), /rider ghost/)
+  const db = loadCapture(relate, file)
+  try {
+    const report = heatReport(db, file)
+    assert.equal(report.events, heat.events.length)
+    assert.deepEqual(
+      report.intents,
+      intents.map((it, seq) => ({ seq, lane: null, target: null, expiry: null, ...it })),
+    )
+  } finally {
+    db.free()
+  }
+  const old = { ...capture, format: 1 }
+  delete old.intents
+  const legacy = readCapture(captureText(old))
+  const older = loadCapture(relate, legacy)
+  try {
+    assert.deepEqual(heatReport(older, legacy).intents, [])
+  } finally {
+    older.free()
+  }
+})
+
+test('format 2 reads and writes 500 intentions within the catalog budgets', () => {
+  const intents = Array.from({ length: 500 }, (_, seq) => ({
+    seq,
+    tick: seq,
+    t: seq / 90,
+    rider: capture.riders[seq % 8].id,
+    tactic: 'settle',
+    reason: 'hazard',
+    lane: 0,
+    target: null,
+    expiry: 1 + seq / 90,
+  }))
+  const db = loadCapture(relate, { ...capture, intents })
+  try {
+    for (const statement of [intentLog, eventCount, eventKinds])
+      assertBudget(statement.name, () => rows(db, statement), statement.budgetMs, { samples: 10, warmup: 2 })
+    assertBudget(loadIntents.name, () => rows(db, loadIntents, { intents }), loadIntents.budgetMs, {
+      samples: 5,
+      warmup: 1,
+    })
+  } finally {
+    db.free()
   }
 })

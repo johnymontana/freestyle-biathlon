@@ -98,5 +98,12 @@ export async function openWorld(engine, course, found = files) {
   let handle = bytes && (await openPack(engine, bytes, lattice, hash))
   const source = handle ? 'pack' : 'built'
   handle ??= await buildGraph(engine, lattice, hash)
-  return handle && { handle, source, ms: performance.now() - start, free: () => engine.free(handle) }
+  if (!handle) return null
+  try {
+    const hazards = await engine.transaction(handle, (tx) => tx.call(catalog.snow))
+    return { handle, source, hazards, ms: performance.now() - start, free: () => engine.free(handle) }
+  } catch (error) {
+    await engine.free(handle)
+    throw error
+  }
 }

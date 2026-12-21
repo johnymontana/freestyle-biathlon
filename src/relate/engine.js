@@ -24,7 +24,7 @@ export function createEngine({ RelateDb, isWasmTrap, timeoutMs = raceTimeoutMs }
   // Handle -> promise that settles when its open transaction ends.
   const open = new Map()
 
-  function guard(fn) {
+  function guard(fn, samples) {
     if (failed) return null
     const start = now()
     try {
@@ -37,6 +37,7 @@ export function createEngine({ RelateDb, isWasmTrap, timeoutMs = raceTimeoutMs }
       return null
     } finally {
       const took = now() - start
+      samples?.push(took)
       ms += took
       total += took
     }
@@ -49,7 +50,8 @@ export function createEngine({ RelateDb, isWasmTrap, timeoutMs = raceTimeoutMs }
     })
   }
 
-  const rows = (handle, statement, params) => guard(() => execute(handle, statement, params).rows)
+  const rows = (handle, statement, params, samples) =>
+    guard(() => execute(handle, statement, params).rows, samples)
   async function idle(handle) {
     while (open.has(handle)) await open.get(handle)
   }
@@ -59,9 +61,10 @@ export function createEngine({ RelateDb, isWasmTrap, timeoutMs = raceTimeoutMs }
     openBundle: (bytes) => raced(() => RelateDb.openBundle(bytes)),
     // Asynchronous so a worker can take over without changing callers.
     // Waits for an open transaction on the handle to end, so its write stays outside it.
-    async call(handle, statement, params) {
+    // Time this statement inside the guard. A different graph can run while this call awaits idle.
+    async call(handle, statement, params, samples) {
       await idle(handle)
-      return rows(handle, statement, params)
+      return rows(handle, statement, params, samples)
     },
     // Begins, awaits fn(tx), commits; rolls back if fn throws. Only tx.call runs inside it.
     async transaction(handle, fn) {

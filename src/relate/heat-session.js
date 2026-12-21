@@ -2,13 +2,24 @@
 // neither the graph nor its statements reach the offline file. It opens with the heat, takes new
 // events once a frame, answers the storyteller's reads, and at the results reads the result rows
 // once and frees the graph.
-import { ask, closeHeatGraph, flush, openHeatGraph } from './heat-graph.js'
+import { ask, closeHeatGraph, flush, FLUSH_SKIP_MS, openHeatGraph } from './heat-graph.js'
 import { readResults, resultStory, storyHtml } from './result-story.js'
+
+// Without a live reader, spend at most one millisecond per frame on average
+// on the backlog, leaving the other half of the 2 ms allowance for minds.
+const BATCH = 32
+const BACKGROUND_MS = 1
+// Bound the delay before serving the next live batch even on a slow device.
+// At 30 fps this leaves room for the next half-second poll before a story ages out.
+const MAX_WAIT = 30
 
 // -> the session, or null when the graph could not open.
 export async function openHeatSession(engine, heat) {
   const graph = await openHeatGraph(engine, heat)
   if (!graph) return null
+  const pending = () => heat.events.length - graph.events + heat.splits.length - graph.splits
+  let wait = 0
+  let live = true
   const failed = (error) => {
     console.warn('Heat graph closed', error)
     return null
@@ -16,12 +27,32 @@ export async function openHeatSession(engine, heat) {
   return {
     ask: (name, params) => ask(graph, name, params),
     // spent: what the frame has already spent on Relate; a busy frame skips (FLUSH_SKIP_MS).
-    flush: (spent) => flush(graph, spent).catch(failed),
+    // A slow transaction uses later frames' allowances too. On a change
+    // of reader, give the new queue its first opportunity immediately.
+    async flush(spent, listening = true) {
+      if (live !== listening) wait = 0
+      live = listening
+      if (wait > 0 && --wait > 0) return false
+      if (!live && pending() < BATCH) return false
+      const before = engine.elapsed()
+      const wrote = await flush(graph, spent, BATCH).catch(failed)
+      if (wrote) {
+        const cost = engine.elapsed() - before
+        wait = live ? Math.min(MAX_WAIT, cost / FLUSH_SKIP_MS) : cost / BACKGROUND_MS
+      }
+      return wrote
+    },
     // Writes every event so far, reads the result rows once, and frees the graph. Resolves to
     // { moments, headToHead, places, html }, or null if the graph failed. finish: the final place.
     async results(finish) {
       try {
-        while ((await flush(graph, 0)) === false) await new Promise((resolve) => setTimeout(resolve, 4))
+        // Yield between bounded transactions if the last part of the race was busy.
+        do {
+          const wrote = await flush(graph, 0, BATCH)
+          if (wrote === null) return null
+          if (wrote && !pending()) break
+          await new Promise((resolve) => setTimeout(resolve, 4))
+        } while (true)
         const rows = await readResults((name, params) => ask(graph, name, params))
         if (!rows) return null
         const story = resultStory(rows, heat)

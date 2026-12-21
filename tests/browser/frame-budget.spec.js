@@ -68,6 +68,11 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
     const cdp = await context.newCDPSession(page)
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE })
     await page.locator('#start').click()
+    await page.locator('#panel > .riderCard').first().waitFor({ timeout: WAIT })
+    await page.keyboard.press('Enter')
+    await page.locator('#panel .lineupCard').waitFor({ timeout: WAIT })
+    await page.keyboard.press('Enter')
+    await page.locator('#overlay').waitFor({ state: 'hidden', timeout: WAIT })
     // Tuck from the start; the race clock moving is the Go.
     await page.keyboard.down('ArrowUp')
     await page.waitForFunction(
@@ -88,7 +93,10 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
       { timeout: WAIT, polling: 1000 },
     )
     const raced = seconds(await page.locator('#timer').textContent())
-    const frames = await page.evaluate(() => window.glacierRelate ?? [])
+    const { frames, stats } = await page.evaluate(() => ({
+      frames: window.glacierRelate ?? [],
+      stats: window.glacierMindStats,
+    }))
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
     const sorted = frames.toSorted((a, b) => a - b)
     const median = percentile(sorted, 0.5)
@@ -96,6 +104,13 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
     console.log(
       `${THROTTLE}x CPU, ${raced.toFixed(1)} s raced, ${frames.length} frames: Relate median ${median.toFixed(3)} ms, p95 ${p95.toFixed(3)} ms, max ${sorted.at(-1).toFixed(3)} ms`,
     )
+    assert.ok(stats?.turns > 0, 'no mind turns recorded')
+    const { turns, late, skipped, errors: turnErrors, missed, calls } = stats
+    console.log({ turns, late, latePercent: (100 * late) / turns, skipped, missed, errors: turnErrors })
+    for (const [name, samples] of Object.entries(calls)) {
+      samples.sort((a, b) => a - b)
+      console.log(name, samples.length, 'median', percentile(samples, 0.5), 'p95', percentile(samples, 0.95))
+    }
     assert.ok(frames.length > 100, `only ${frames.length} frames measured`)
     assert.ok(sorted.at(-1) > 0, 'no Relate time recorded: the minds did not run')
     assert.ok(median < MEDIAN_MS, `median ${median} ms`)

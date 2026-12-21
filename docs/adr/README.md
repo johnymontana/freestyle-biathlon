@@ -58,6 +58,8 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0049](ADR/0049.md) | Simulation | Freeze flight rules 1 and grade the tour's flying by landing site |
 | [0050](ADR/0050.md) | Simulation | Model biathlon shooting in target units behind a range rules flag, graded by course |
 | [0051](ADR/0051.md) | Simulation | Let rider minds name a tactic through a fixed intent contract, one turn a frame |
+| [0052](ADR/0052.md) | Simulation | Capture minded turns and measure the moves they change |
+| [0053](ADR/0053.md) | Simulation | Decide from current traffic and the last recorded snow before writing a turn |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). A record stays a proposal until a maintainer reviews it. Use current source and tests to establish behavior.
 

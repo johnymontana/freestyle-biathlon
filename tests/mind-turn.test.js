@@ -1,0 +1,128 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { assertBudget, rows } from '../scripts/relate/engine.mjs'
+import { Heat } from '../src/heat.js'
+import { course, engine, entries, lattice, lines, world } from './minds.js'
+import { createMind, decide, freeMind, readTurn, resent } from '../src/relate/mind.js'
+import { LAG, openMinds } from '../src/relate/minds.js'
+import { sense } from '../src/relate/senses.js'
+import { turn } from '../src/relate/statements/mind.js'
+import { snow } from '../src/relate/statements/course.js'
+import { intentFrom } from '../src/relate/think.js'
+import { execute } from '../src/rivals/intent.js'
+
+test('a world lookup gives the same worst two visible cells as a direct query', async () => {
+  assert.ok(world.hazards.length > 128)
+  assertBudget(snow.name, () => rows(world.handle, snow), snow.budgetMs, { samples: 10, warmup: 2 })
+  for (const d of [0, 85, 300, 603, 1120, course.length])
+    for (const lateral of [-9, 0, 8])
+      for (const skill of [0, 0.8]) {
+        const race = { d, lateral }
+        assert.deepEqual(
+          await sense(engine, world, race, { skill }),
+          await sense(engine, { handle: world.handle }, race, { skill }),
+        )
+      }
+  assert.deepEqual(await sense(engine, world, { line: { i: 1 } }, {}), [])
+})
+
+test('the racing read agrees with the private plan, hazard beliefs and feelings for current traffic', async () => {
+  const [self, ...rivals] = entries()
+  const mind = await createMind(engine, self.persona, { lattice, lines, rivals, seed: 8 })
+  const near = rivals.slice(0, 4).map(({ id }, i) => ({ id, along: i, across: 1 }))
+  const ids = near.map((n) => n.id)
+  try {
+    await resent(engine, mind, ids[1], 0.9)
+    for (const station of [0, 43, 60, 121, lattice.meta.stations - 1]) {
+      const row = await readTurn(engine, mind, station, near)
+      const full = await decide(engine, mind, { station, run: mind.run, near: ids })
+      const order = (a, b) => a.st - b.st || a.lane - b.lane || a.kind.localeCompare(b.kind)
+      assert.deepEqual(
+        row.beliefs.sort(order),
+        full.beliefs
+          .filter((b) => b.st < station + 4 && ['ice', 'well'].includes(b.kind))
+          .map(({ st, lane, kind, conf }) => ({ st, lane, kind, conf }))
+          .sort(order),
+      )
+      assert.deepEqual(
+        row.steps.sort((a, b) => a.st - b.st),
+        full.steps.slice(0, 4).map(({ st, lane }) => ({ st, lane })),
+      )
+      assert.deepEqual(
+        row.near,
+        full.feelings.map((f) => ({ ...near.find((n) => n.id === f.id), ...f })),
+      )
+    }
+    assertBudget(turn.name, () => rows(mind.handle, turn, { s: 60, run: 13, near: ids }), turn.budgetMs)
+  } finally {
+    await freeMind(engine, mind)
+  }
+})
+
+test('a decision is ready by tick twelve with eleven ticks a frame and paced writes still pending', async () => {
+  let clock = 0
+  const slow = {
+    ...engine,
+    elapsed: () => clock,
+    call: (...args) => {
+      clock += 1.1
+      return engine.call(...args)
+    },
+  }
+  const heat = new Heat(course, entries(), { seed: 4, rules: '2' })
+  const field = await openMinds(slow, heat, { lines, lattice, world: () => world, callMs: 1 })
+  try {
+    for (let frame = 0; frame < 650; frame++) {
+      field.frame()
+      for (let tick = 0; tick < LAG - 1; tick++) heat.update(1 / 90, new Set(), 0)
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    assert.ok(field.stats.turns > 10)
+    assert.equal(field.stats.late, 0)
+    assert.equal(field.stats.errors, 0)
+    assert.ok(heat.intents.some((e) => e.reason === 'hazard'))
+    assert.equal(field.stats.calls[turn.name].length, field.stats.turns)
+    assert.equal(field.stats.calls['senses.inView'], undefined)
+  } finally {
+    await field.close()
+  }
+})
+
+test('do not turn through traffic, jump two lanes or keep recovering on stable snow', () => {
+  const persona = { risk: 0.1 }
+  const at = { clock: 10, station: 50, lane: 4, lateral: 0, balance: 1 }
+  const ice = (lane) => ({ kind: 'ice', lane, st: 52, conf: 1 })
+  const decision = { beliefs: [ice(4)], steps: [{ st: 52, lane: 4 }], near: [] }
+  const clear = intentFrom(decision, persona, at)
+  assert.equal(clear.lane, -2.5)
+  assert.ok(clear.expiry <= at.clock + 0.5)
+  // Starting just right of centre, the smaller correction takes the other side.
+  assert.equal(intentFrom(decision, persona, { ...at, lateral: 0.8 }).lane, 2.5)
+  const occupied = { ...decision, near: [{ along: 4, across: -1 }] }
+  assert.equal(intentFrom(occupied, persona, at), null)
+  const blocked = { ...decision, beliefs: [ice(3), ice(4), ice(5)] }
+  assert.equal(intentFrom(blocked, persona, at), null)
+  const recover = intentFrom(decision, persona, { ...at, balance: 0.2 })
+  assert.equal(recover.reason, 'recover')
+  assert.equal(execute(recover, { down: false, balance: 1 }, {}), null)
+  assert.equal(intentFrom({ ...decision, beliefs: [] }, persona, { ...at, balance: 0.2 }), null)
+})
+
+test('a rider in tow holds its line, but a trailing rider losing ground leaves room to escape known ice', () => {
+  const at = { clock: 10, station: 50, lane: 4, lateral: 0, balance: 1 }
+  const attempt = (near, conf = 1) =>
+    intentFrom(
+      {
+        beliefs: [{ kind: 'ice', lane: 4, st: 50, conf }],
+        steps: [{ st: 50, lane: 4 }],
+        near: [{ across: -1, ...near }],
+      },
+      { risk: 0.1 },
+      at,
+    )
+  assert.equal(attempt({ along: 14, tow: true }), null)
+  assert.equal(attempt({ along: -4, closing: 1 }), null)
+  assert.equal(attempt({ along: -1, closing: -1 }), null)
+  assert.equal(attempt({ along: -4, closing: -1 }, 0.8), null)
+  assert.equal(attempt({ along: -4, closing: -1 }).lane, -2.5)
+})

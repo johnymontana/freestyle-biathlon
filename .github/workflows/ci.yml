@@ -40,7 +40,27 @@ jobs:
       - name: Test pilot (every drop lands at B or better under flight rules 1)
         run: pnpm flight:report -- --rules 1
 
+  # Run both built browser checks on isolated runners, each under the
+  # original 30-minute ceiling. Smoke tests cannot delay the frame probe.
   browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm build
+      - name: Rider mind frame budget (#63)
+        run: pnpm test:frames
+
+  smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -119,7 +139,7 @@ jobs:
       - run: pnpm exec playwright install-deps chromium webkit firefox
       - run: pnpm exec playwright install --only-shell chromium webkit firefox
       - name: Career browser tests (#70)
-        run: pnpm test:browser
+        run: pnpm test:career
 
   frames:
     runs-on: ubuntu-latest
@@ -147,9 +167,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  coverage:
+  # The instrumented suite exceeded ten minutes on one runner. Node partitions
+  # the same files across runners. Keep the full report and the same timeout.
+  coverage-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -160,8 +186,30 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Test coverage (report only)
-        run: pnpm test:coverage
+      - run: pnpm test:coverage
+        env:
+          COVERAGE_SHARD: ${{ matrix.shard }}/2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ matrix.shard }}
+          path: coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 1
+
+  coverage:
+    needs: coverage-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: coverage-*
+          path: coverage
+      - name: Combined test coverage (report only)
+        run: node scripts/coverage-summary.mjs coverage/coverage-{1,2}/lcov.info
 
   # Gate 1 (#197): race-quality bands under rules 2, 100 seeds on three courses. Prints pass or
   # fail for each band; a fail stops the job only once its milestone is marked closed in

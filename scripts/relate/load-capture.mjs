@@ -26,12 +26,26 @@ export function captureSteps(capture) {
     score,
     rider,
   }))
+  const intents = (capture.intents ?? []).map(
+    ({ tick, t, rider, reason, tactic, lane, target, expiry }, seq) => ({
+      seq,
+      tick,
+      t,
+      rider,
+      reason,
+      tactic,
+      lane: lane ?? null,
+      target: target ?? null,
+      expiry: expiry ?? null,
+    }),
+  )
   const passes = capture.events.filter((e) => e.passed != null).map(({ seq, passed }) => ({ seq, passed }))
   const splits = capture.splits.map(({ rider, mark, d, t }) => ({ rider, mark, d, t }))
   return [
     ...graph.schema.map((statement) => [statement]),
     [graph.loadRiders, { riders }],
     ...batches(load.loadEvents, 'events', events, load.BATCH),
+    ...batches(load.loadIntents, 'intents', intents, load.BATCH),
     [load.linkLast],
     [load.linkNext],
     ...batches(load.linkPasses, 'passes', passes, load.BATCH),
@@ -46,15 +60,15 @@ export const loadCapture = (engine, capture) => buildDb(engine, captureSteps(cap
 // split mark every rider reached with its standings, the live gaps, who passed whom, duels,
 // stomps followed by a pass, and the player's timeline.
 export function heatReport(db, capture) {
-  const one = (text) => rows(db, { name: 'loadCapture.count', text })
   const read = (name, params = {}) => rows(db, graph.reads[name], params)
   const marks = Map.groupBy(capture.splits, (s) => s.mark)
   const common = [...marks].filter(([, at]) => at.length === capture.riders.length).map(([mark]) => mark)
   const mark = common.length ? Math.max(...common) : null
   const player = capture.riders.find((r) => r.player)
   return {
-    events: one('MATCH (e:Event) RETURN count(e) AS n')[0].n,
-    kinds: one('MATCH (e:Event) RETURN e.kind AS kind, count(*) AS n ORDER BY n DESC, kind'),
+    events: rows(db, load.eventCount)[0].n,
+    kinds: rows(db, load.eventKinds),
+    intents: rows(db, load.intentLog),
     mark,
     standings: mark === null ? [] : read('standingsAtMark', { mark }),
     gaps: read('liveGaps'),
@@ -84,6 +98,8 @@ function print(capture, report) {
   )
   console.log(`events: ${report.events} in the graph, ${capture.events.length} in the file`)
   console.log('by kind: ' + report.kinds.map(({ kind, n }) => `${kind} ${n}`).join(', '))
+  for (const i of report.intents)
+    console.log(`tick ${i.tick} ${who(i.rider)}: ${i.reason} ${i.tactic ?? 'rule'} lane ${i.lane ?? '—'}`)
   if (report.mark !== null) {
     console.log(`standings at ${report.mark} m:`)
     for (const s of report.standings) console.log(`  ${s.pos}. ${who(s.rider)} ${s.t.toFixed(2)} s`)

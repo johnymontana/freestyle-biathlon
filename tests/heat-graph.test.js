@@ -15,6 +15,7 @@ const { createEngine } = await import('../src/relate/engine.js')
 const { FLUSH_SKIP_MS, ask, closeHeatGraph, flush, openHeatGraph } =
   await import('../src/relate/heat-graph.js')
 
+const { openHeatSession } = await import('../src/relate/heat-session.js')
 const relate = await loadEngine()
 const engine = createEngine({ RelateDb: relate.RelateDb, isWasmTrap })
 const risingWolf = makeCourse(grid, 'rising-wolf')
@@ -426,6 +427,29 @@ test('budgets: insert 1.5 ms, liveGaps 2 ms, every other read 1 ms', async (t) =
     `insertEvent ${insert.toFixed(3)} ms; ${heat.events.length} events, ${overtakes(heat).length} overtakes`,
   )
   let k = 0
+  const single = assertBudget(
+    'appendOne',
+    () => {
+      const { t, d, x, kind, msg, score } = heat.events[seq % heat.events.length]
+      run(graph.handle, catalog.appendOne, {
+        rider: riders[seq % 8],
+        properties: { seq: seq++, t, d, x, kind, msg, score },
+      })
+    },
+    catalog.appendOne.budgetMs,
+  )
+  t.diagnostic(`appendOne ${single.toFixed(3)} ms`)
+  const append = assertBudget(
+    'appendEvent',
+    () => {
+      const e = heat.events[seq % heat.events.length]
+      const { t, d, x, kind, msg, score } = e
+      const batch = riders.map((rider) => ({ rider, properties: { seq: seq++, t, d, x, kind, msg, score } }))
+      run(graph.handle, catalog.appendEvent, { batch })
+    },
+    catalog.appendEvent.budgetMs,
+  )
+  t.diagnostic(`appendEvent ${append.toFixed(3)} ms`)
   const passed = assertBudget(
     'linkPassed',
     () => run(graph.handle, catalog.linkPassed, { seq: k++ % 50, passed: riders[k % 8] }),
@@ -560,4 +584,65 @@ test('opening resolves to null when Relate is off or has failed', async () => {
 test('the simulated heat graph closes', async () => {
   await closeHeatGraph(live)
   assert.equal(live.closed, true)
+})
+
+test('a quiet storyteller batches writes and results still flush the last partial batch', async () => {
+  const heat = proxy(simulated)
+  heat.course = simulated.course
+  heat.player = heat.riders[0]
+  const session = await openHeatSession(engine, heat)
+  heat.events.push(...simulated.events.slice(0, 31))
+  assert.equal(await session.flush(0, false), false)
+  heat.events.push(simulated.events[31])
+  assert.equal(await session.flush(FLUSH_SKIP_MS, false), false)
+  assert.equal(await session.flush(0, false), true)
+  heat.events.push(simulated.events[32])
+  assert.equal(await session.flush(0), true)
+  heat.events.push(...simulated.events.slice(33, 40))
+  assert.equal(await session.flush(0, false), false)
+  const expected = await openHeatSession(engine, heat)
+  assert.equal(await expected.flush(0), true)
+  const result = await session.results(1)
+  assert.ok(result)
+  assert.deepEqual(result, await expected.results(1))
+})
+
+test('a slow background batch waits for its cost and results drain the backlog in order', async () => {
+  const heat = proxy(simulated)
+  heat.course = simulated.course
+  heat.player = heat.riders[0]
+  const timed = Object.create(engine)
+  let ms = 0
+  timed.elapsed = () => (ms += 3)
+  const session = await openHeatSession(timed, heat)
+  heat.events.push(...simulated.events.slice(0, 140))
+  heat.splits.push(...simulated.splits.slice(0, 43))
+  assert.equal(await session.flush(0, false), true)
+  assert.equal(await session.flush(0, false), false)
+  assert.equal(await session.flush(0, false), false)
+  assert.equal(await session.flush(0, false), true)
+  const expected = await openHeatSession(engine, heat)
+  assert.equal(await expected.flush(0), true)
+  const result = await session.results(1)
+  assert.ok(result)
+  assert.deepEqual(result, await expected.results(1))
+})
+
+test('live batches charge 2 ms per frame, cap the delay and still skip a busy frame', async () => {
+  const heat = proxy(simulated)
+  const timed = Object.create(engine)
+  let ms = 0
+  let cost = 6
+  timed.elapsed = () => (ms += cost)
+  const session = await openHeatSession(timed, heat)
+  heat.events.push(...simulated.events.slice(0, 95))
+  assert.equal(await session.flush(0), true)
+  assert.equal(await session.flush(0), false)
+  assert.equal(await session.flush(0), false)
+  cost = 500
+  assert.equal(await session.flush(0), true)
+  for (let i = 1; i < 30; i++) assert.equal(await session.flush(0), false)
+  assert.equal(await session.flush(FLUSH_SKIP_MS), false)
+  assert.equal(await session.flush(0), true)
+  await session.close()
 })
