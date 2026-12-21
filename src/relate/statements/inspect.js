@@ -6,9 +6,9 @@ export const ahead = statement(
   'inspect.ahead',
   `MATCH (b:Belief)-[:ABOUT]->(s:Spot)
    WHERE s.run = $run AND s.station >= $station
+   WITH b, s ORDER BY b.conf DESC, s.station, b.key LIMIT 10
    RETURN b.key AS key, b.kind AS kind, b.conf AS conf, b.source AS source, b.t AS t,
-          s.station AS station, s.lane AS lane
-   ORDER BY conf DESC, station, key LIMIT 10`,
+          s.station AS station, s.lane AS lane`,
   'read',
   3,
 )
