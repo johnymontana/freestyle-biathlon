@@ -2,7 +2,7 @@
 // contributes one temporary glide, crossing the same stations as the piste.
 // Dijkstra pays the full approach to the gate and compares both routes.
 import { STEP } from '../terrain.js'
-import { branch } from '../speed.js'
+import { branch, forkTrigger } from '../speed.js'
 import { cellId, CENTRE_LANE, GLADE_LANES, LANES } from './lattice.js'
 import { nearest } from './map.js'
 import { isOpen } from './seed.js'
@@ -55,7 +55,7 @@ export function approach(fork, state, snap, at, near) {
   if (gate - start < Math.abs(side - lane)) return null
   const x = LANES[side]
   const traffic = near.filter(
-    (n) => n.along > 0 && n.along <= gap && Math.abs(snap.lateral + n.across - x) < 2,
+    (n) => n.along > 0 && n.along <= gap && (snap.lateral + n.across) * fork.side >= forkTrigger,
   )
   return {
     from: cellId(start, lane),
