@@ -35,7 +35,11 @@ export async function openPaddock(engine, riders) {
 export async function publish(engine, mind, share) {
   if (!engine || !isOpen(mind)) return null
   return engine.transaction(mind.handle, async (tx) => {
-    const claims = await tx.call(publishClaims, { run: mind.run, lanes: LANES.length })
+    const claims = await tx.call(publishClaims, {
+      run: mind.run,
+      lanes: LANES.length,
+      shortcuts: mind.shortcutSpots ?? [],
+    })
     if (!claims) return null
     const feelings = await tx.call(publishFeelings)
     if (!feelings) return null
@@ -46,7 +50,7 @@ export async function publish(engine, mind, share) {
 
 // Use explicit fields even for trusted input. This also limits how much
 // data crosses the WASM boundary when the caller uses real heat objects.
-export function publication({ id: rider, run }, { claims, shows = [] }) {
+export function publication({ id: rider, run, stations = Infinity, shortcutSpots }, { claims, shows = [] }) {
   const seen = new Set()
   const heard = []
   const rows = []
@@ -59,9 +63,10 @@ export function publication({ id: rider, run }, { claims, shows = [] }) {
       !(BELIEF_SOURCES.includes(source) || source === 'bluff') ||
       !Number.isInteger(station) ||
       station < 0 ||
+      station >= stations ||
       !Number.isInteger(lane) ||
       lane < 0 ||
-      lane >= LANES.length ||
+      (lane >= LANES.length && (!['ice', 'well'].includes(kind) || !shortcutSpots?.includes(spot))) ||
       spot !== 'r' + run + ':s' + station + ':l' + lane ||
       !Number.isFinite(t) ||
       !Number.isFinite(conf) ||
