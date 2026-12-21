@@ -71,6 +71,12 @@ test('the world follows the player and retains cell ids across station boundarie
     assert.ok(Math.abs(props.d - 505) <= 60)
     assert.ok(Number.isFinite(props.ice) && Number.isFinite(props.well))
   }
+  const [station] = await engine.call(handle, catalog.world, { lo: 44, hi: 44 })
+  assert.ok(station.nodes.length && station.nodes.every((n) => n.properties.station === 44))
+  assert.deepEqual(station.edges, [])
+  const capped = await readGraph('world', { engine, handle, d: 300 })
+  check(capped)
+  assert.equal(capped.nodes.length, 150)
   await budget(t, handle, catalog.world, { lo: 44, hi: 56 })
 })
 
