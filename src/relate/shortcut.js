@@ -1,7 +1,7 @@
 // A signed shortcut (#206). The fork has one narrow centre line, so it
 // contributes one unpriced glide, crossing the same stations as the piste.
 // Dijkstra pays the full approach to the gate and compares both routes.
-import { STEP } from '../terrain.js'
+import { STEP, clamp } from '../terrain.js'
 import { wipeout } from '../race.js'
 import { branch, forkTrigger } from '../speed.js'
 import { cellId, CENTRE_LANE, GLADE_LANES } from './lattice.js'
@@ -78,9 +78,10 @@ export async function whatIf(engine, mind, proposal, risk) {
       // Price a fall for each full-to-unsteady loss of balance. Beyond
       // that threshold the next bump can bring down the skier.
       const exposure = loss / (1 - wipeout.unsteady)
-      // With no clear straight line, allow for one extra recovery while
-      // weaving between lanes. Count that manoeuvre once for the whole fork.
-      const weave = blocked === lanes.length ? 1 : 0
+      // Charge the snow to everyone. Only cautious riders budget an extra
+      // recovery for weaving when no straight line is clear. Fade from the
+      // rule's rough-snow caution threshold to neutral risk.
+      const weave = blocked === lanes.length ? clamp((0.5 - risk) / (0.5 - 0.4), 0, 1) : 0
       const cost = base + (exposure + scars + weave) * branch.shortcut.recovery * (1 - risk) + traffic / 2
       if ((await tx.call(tryLine, { trial: { cost } })) === null) return null
       const route = await tx.call(trialRoute, { from, to })
