@@ -2,6 +2,18 @@
 // Keep their handles scoped to a single heat. No free text reaches a race store.
 import { stationAt } from './lattice.js'
 
+// Gate tips arrive while the heat clock is still zero. Count up to the
+// first start, including when the selected rider has a delayed start.
+function overlayClock(heat) {
+  if (heat.clock) return heat.clock
+  let remaining = Infinity
+  for (const { race } of heat.riders) {
+    if (race.phase !== 'count') return 0
+    remaining = Math.min(remaining, race.count)
+  }
+  return -remaining
+}
+
 export async function raceDebug({
   minds,
   graphs,
@@ -43,7 +55,8 @@ export async function raceDebug({
     add('world', 'Course', course()?.handle, { d: heat.player.race.d })
     add('heat', 'Heat', heatHandle)
     if (rider) add('mind', rider.name, selected.mind?.handle, { station: stationAt(rider.race.d) })
-    add('paddock', 'Paddock', field.paddock?.handle)
+    // Tips stop at Go. Refresh again at the finish for any settlement writes.
+    add('paddock', 'Paddock', field.paddock?.handle, { racing: !done && overlayClock(heat) >= 0 })
     if (career) choices.push({ id: 'career', title: 'Career', field: ids, career })
     return choices
   }
@@ -91,14 +104,14 @@ export async function raceDebug({
       replay = on
       if (watch) watch.hidden = !on
       if (on && !done) snapshot(false)
-      if (overlay && (on || done)) overlay.frame({ clock: heat.clock, spent: 0, panels: [], replay: on })
+      if (overlay && (on || done)) overlay.frame({ clock: heat.clock, spent: 0, panels, replay: on })
     },
     frame() {
       if (!overlay?.visible || replay || done || disposed) return
       const now = engine.elapsed()
       const spent = now - last
       last = now
-      overlay.frame({ clock: heat.clock, spent, panels: panels(), replay: false })
+      overlay.frame({ clock: overlayClock(heat), spent, panels, replay: false })
     },
     key(code) {
       if (code === 'F2' && view && replay) inspect(true)

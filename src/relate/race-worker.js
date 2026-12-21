@@ -15,8 +15,10 @@ self.onmessage = async ({ data }) => {
   try {
     host = await started
     const result = await host.dispatch(data, samples)
-    const memory = /^(graph|inspect)\./.test(data.statement) ? host.engine.memoryBytes() : undefined
-    self.postMessage({ id, result, memory, sample: samples[0], took: host.engine.spent() })
+    const response = { id, result, sample: samples[0], took: host.engine.spent() }
+    const name = data.op === 'readSnapshot' ? data.steps[0]?.[0] : data.statement
+    if (name && /^(graph|inspect)\./.test(name)) response.memory = host.engine.memoryBytes()
+    self.postMessage(response)
   } catch (error) {
     self.postMessage({
       id,

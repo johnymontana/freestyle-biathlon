@@ -18,6 +18,7 @@ import {
   publication,
   publish,
   publishTo,
+  tipGroups,
 } from '../src/relate/paddock.js'
 import { publishClaims, publishFeelings, witness } from '../src/relate/statements/mind.js'
 import * as p from '../src/relate/statements/paddock.js'
@@ -160,6 +161,33 @@ test('six public reads agree with the published rows, including doubts and the p
         name + ' ' + JSON.stringify(params),
       )
   await assert.rejects(ask(engine, graph, 'constructor'), /unknown paddock/)
+})
+
+test('two listeners can repeat one source while an unpublished source stays missing', async (t) => {
+  const graph = await openPaddock(engine, riders)
+  t.after(() => closePaddock(engine, graph))
+  const ice = (id) => claimKey(id, 'ice', spot(5))
+  for (const id of ['b', 'c']) {
+    await publishTo(
+      engine,
+      graph,
+      { id, run: runNumber },
+      {
+        claims: [claim(5, 'ice', 0.6, [], 'a'), claim(6, 'well', 0.7, [], 'a')],
+      },
+    )
+  }
+  await publishTo(engine, graph, { id: 'a', run: runNumber }, { claims: [claim(5, 'ice', 1)] })
+  assert.equal(tipGroups(graph.heard).length, 2)
+  await linkPaddock(engine, graph)
+  const idle = { transaction: () => assert.fail('no further links to write') }
+  assert.equal(await linkPaddock(idle, graph), true)
+  for (const id of ['b', 'c']) {
+    const [origin] = await ask(engine, graph, 'tipChain', { key: ice(id) })
+    assert.deepEqual(origin.chain, [id, 'a'])
+    assert.deepEqual(await ask(engine, graph, 'tipChain', { key: claimKey(id, 'well', spot(6)) }), [])
+  }
+  assert.deepEqual(await ask(engine, graph, 'tipChain', { key: claimKey('a', 'well', spot(6)) }), [])
 })
 
 test('only typed claims about the current run leave the publication step', () => {
@@ -375,7 +403,8 @@ test('eight Rising Wolf riders fit the publication, build, memory and read budge
       }
       transaction(db, steps)
     }
-    run(db, p.linkHeard, { heard })
+    const { stats } = run(db, p.linkHeard, { heard: tipGroups(heard) })
+    assert.equal(stats.relationships_created, heard.length)
     return { db, heard }
   }
   const before = relate.memory.buffer.byteLength
@@ -404,7 +433,7 @@ test('eight Rising Wolf riders fit the publication, build, memory and read budge
         'link tips',
         () => {
           db.begin()
-          run(db, p.linkHeard, { heard })
+          run(db, p.linkHeard, { heard: tipGroups(heard) })
           db.rollback()
         },
         5,

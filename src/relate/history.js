@@ -1,6 +1,15 @@
 import { isOpen } from './seed.js'
 import * as catalog from './statements/history.js'
 
+// Sequence numbers increase even when a write is interrupted. They bound
+// the total number of surviving revisions, including restored records.
+function revisionStatement(seq, rival, event) {
+  if (seq > 400 || (rival != null && event != null)) return catalog.revise
+  if (rival != null) return catalog.reviseTold
+  if (event != null) return catalog.reviseSeen
+  return catalog.reviseLocal
+}
+
 // Keep a change of source or a shift of more than 0.15. A first crash or tip
 // starts a chain at zero confidence. A first ordinary sighting just seeds it.
 function important({ from, conf, source, previous }, cause) {
@@ -14,10 +23,8 @@ export async function revise(engine, mind, row, cause, t, rival = null, event = 
   if (mind.history === false || !important(row, cause)) return true
   const { key, source, conf, from } = row
   mind.revisionSeq = (mind.revisionSeq ?? 0) + 1
-  // Sequence numbers increase even when a write is interrupted. They bound
-  // the total number of surviving revisions, including restored records.
-  const local = rival == null && event == null && mind.revisionSeq <= 400
-  const rows = await engine.call(mind.handle, local ? catalog.reviseLocal : catalog.revise, {
+  const statement = revisionStatement(mind.revisionSeq, rival, event)
+  const rows = await engine.call(mind.handle, statement, {
     key,
     seq: mind.revisionSeq,
     source,

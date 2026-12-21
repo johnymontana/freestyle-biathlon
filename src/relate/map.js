@@ -1,7 +1,10 @@
 // A rider's own piste (#50). Only the grid dimensions live here after seeding.
 // Each rider's prices and routes belong to the graph on its mind handle.
 import { STEP } from '../terrain.js'
-import { cellId, LANES, CENTRE_LANE } from './lattice.js'
+import { cellId, LANES, CENTRE_LANE, GLADE_LANES } from './lattice.js'
+import { branch } from '../speed.js'
+import { THINK } from './think.js'
+import { conditions } from './statements/shortcut.js'
 import { batches } from './execute.js'
 import { isOpen } from './seed.js'
 import * as catalog from './statements/map.js'
@@ -11,6 +14,36 @@ export function mapGrid(lattice, { skill }) {
     last: lattice.meta.stations - 1,
     stride: skill > 0.75 ? 1 : 2,
     lanes: skill > 0.75 ? LANES.map((_, i) => i) : skill < 0.4 ? [0, 2, 4, 6] : [0, 2, 4, 6, 8],
+  }
+}
+
+// A skier can move across the narrow strip before losing balance (#151).
+// Share only actual spots on that strip. Scenic and air lines stay private.
+export function corridor(g) {
+  const start = LANES.length + g.i * GLADE_LANES.length
+  return GLADE_LANES.flatMap((x, i) => (Math.abs(x) <= branch.shortcut.narrow ? [start + i] : []))
+}
+
+// Load and trial the same cells, including on the coarser maps.
+export function forkWindow(fork, side) {
+  return {
+    lanes: corridor(fork),
+    first: Math.ceil(fork.enter / STEP),
+    last: Math.floor(fork.exit / STEP),
+    d: fork.enter,
+    x: LANES[side],
+    threshold: THINK.hazard,
+  }
+}
+
+export const shortcutLane = (i) => LANES.length + i * GLADE_LANES.length + GLADE_LANES.indexOf(0)
+
+// The last mapped station before the fork and the first after the merge.
+export function forkSpan(fork, stride) {
+  return {
+    gate: (Math.ceil(fork.enter / STEP / stride) - 1) * stride,
+    end: Math.ceil(fork.exit / STEP / stride) * stride,
+    side: CENTRE_LANE + fork.side * 2,
   }
 }
 
@@ -94,6 +127,21 @@ export function mapSteps(lattice, persona, beliefs = [], restored = []) {
       e[1] -= start
     }
     steps.push([statement, params])
+  }
+  let warmed = false
+  for (const fork of lattice.glades) {
+    if (fork.type !== 'shortcut') continue
+    const { gate, end, side } = forkSpan(fork, stride)
+    const entry = cellId(gate, side)
+    const to = cellId(end, CENTRE_LANE)
+    steps.push([catalog.loadCut, { entry, to }])
+    // Prepare both reads before the race timeout applies. No price is
+    // staged here, so the route read cannot choose a shortcut at load time.
+    if (!warmed) {
+      warmed = true
+      steps.push([conditions, { run: lattice.meta.run, ...forkWindow(fork, side) }])
+      steps.push([catalog.trialRoute, { from: entry, to }])
+    }
   }
   return steps
 }

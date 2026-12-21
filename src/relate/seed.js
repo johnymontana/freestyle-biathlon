@@ -29,6 +29,16 @@ export async function writeSteps(engine, handle, steps) {
   })
 }
 
+// Read a consistent snapshot in one worker request. The worker checks
+// every name against its own catalog before starting the transaction.
+export async function readSnapshot(engine, handle, steps) {
+  if (steps.some(([statement]) => statement.kind !== 'read')) throw new Error('Expected a read statement')
+  if (engine.readSnapshot) return engine.readSnapshot(handle, steps)
+  return engine.transaction(handle, (tx) =>
+    Promise.all(steps.map(([statement, params]) => tx.call(statement, params))),
+  )
+}
+
 // Whether a relate opened here can still be used: not the null of an absent or failed engine,
 // and not yet closed.
 export const isOpen = (holder) => holder != null && !holder.closed

@@ -4,7 +4,7 @@
 import { human } from '../heat.js'
 import { LANES } from './lattice.js'
 import { BELIEF_KINDS, BELIEF_SOURCES } from './mind.js'
-import { closeOnce, isOpen, openSeeded } from './seed.js'
+import { closeOnce, isOpen, openSeeded, readSnapshot } from './seed.js'
 import { publishClaims, publishFeelings } from './statements/mind.js'
 import * as catalog from './statements/paddock.js'
 
@@ -34,18 +34,12 @@ export async function openPaddock(engine, riders) {
 // tow or completed trade can expose one pair's attitude.
 export async function publish(engine, mind, share) {
   if (!engine || !isOpen(mind)) return null
-  return engine.transaction(mind.handle, async (tx) => {
-    const claims = await tx.call(publishClaims, {
-      run: mind.run,
-      lanes: LANES.length,
-      shortcuts: mind.shortcutSpots ?? [],
-    })
-    if (!claims) return null
-    const feelings = await tx.call(publishFeelings)
-    if (!feelings) return null
-    const selected = share ? share({ id: mind.id, run: mind.run }, { claims, feelings }) : { claims }
-    return { claims: selected.claims, shows: feelings.filter((f) => f.t != null) }
-  })
+  const input = { run: mind.run, lanes: LANES.length, shortcuts: mind.shortcutSpots ?? [] }
+  const [claims, feelings] =
+    (await readSnapshot(engine, mind.handle, [[publishClaims, input], [publishFeelings]])) ?? []
+  if (!claims || !feelings) return null
+  const selected = share ? share({ id: mind.id, run: mind.run }, { claims, feelings }) : { claims }
+  return { claims: selected.claims, shows: feelings.filter((f) => f.t != null) }
 }
 
 // Use explicit fields even for trusted input. This also limits how much
@@ -107,10 +101,22 @@ export async function publishTo(engine, paddock, mind, rows) {
   return ok
 }
 
+// Several riders can repeat the same public claim. Seek the original
+// once per group, without inferring an absent source from a listener.
+export function tipGroups(heard) {
+  const groups = new Map()
+  for (const { from, key } of heard) {
+    if (!groups.has(from)) groups.set(from, [])
+    groups.get(from).push(key)
+  }
+  return [...groups]
+}
+
 export async function linkPaddock(engine, paddock) {
   if (!engine || !isOpen(paddock)) return null
+  if (!paddock.heard.length) return true
   const rows = await engine.transaction(paddock.handle, (tx) =>
-    tx.call(catalog.linkHeard, { heard: paddock.heard }),
+    tx.call(catalog.linkHeard, { heard: tipGroups(paddock.heard) }),
   )
   if (!rows) return null
   paddock.heard.length = 0

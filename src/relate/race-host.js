@@ -1,6 +1,6 @@
 // The race worker owns the world, heat and private minds in a single WASM instance.
 // Accept statement names only. A capture, rider or caller cannot supply query text.
-import { openSeeded, writeSteps } from './seed.js'
+import { openSeeded, readSnapshot, writeSteps } from './seed.js'
 import * as course from './statements/course.js'
 import * as heat from './statements/heat-graph.js'
 import * as mind from './statements/mind.js'
@@ -141,11 +141,16 @@ export function raceHost(engine) {
       if (!active) throw new Error('Unknown race transaction')
       return active.call(lookup(statement, entry.rollback), params, samples)
     }
+    // Resolve optional catalogs before taking the lock. Keep the same
+    // read-only check on the registered statements as for every snapshot.
+    if (op === 'readSnapshot') {
+      for (const [name] of steps) if (!statements.has(name)) await debugCatalog(name)
+    }
     const db = handles.get(handle)
     if (!db) throw new Error('Unknown race handle')
-    if (op === 'writeSteps') {
+    if (op === 'writeSteps' || op === 'readSnapshot') {
       const entries = steps.map(([name, params]) => [lookup(name), params])
-      return writeSteps(engine, db, entries)
+      return op === 'readSnapshot' ? readSnapshot(engine, db, entries) : writeSteps(engine, db, entries)
     }
     if (op === 'free') {
       handles.delete(handle)

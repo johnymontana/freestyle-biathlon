@@ -82,14 +82,18 @@ export const intends = statement(
   0.5,
 )
 
-// The intent the rider holds, for tests and the mind reader (#62); no turn reads it.
-export const intended = statement(
-  'mind.intended',
-  `MATCH (:Self)-[i:INTENDS]->(t:Tactic)
+// The worker registers this whole catalog by name. Keep the standalone
+// simulation and inspection queries available in Node and the dev server.
+// Production races use turn, sawSnow and witnessed reactions instead.
+export const intended =
+  !import.meta.env?.PROD &&
+  statement(
+    'mind.intended',
+    `MATCH (:Self)-[i:INTENDS]->(t:Tactic)
    RETURN t.name AS tactic, i.target AS target, i.lane AS lane, i.expiry AS expiry, i.reason AS reason, i.t AS t`,
-  'read',
-  1,
-)
+    'read',
+    1,
+  )
 
 // One turn's perception (#59, #202): the rider's situation on the Self ($s: place, gapAhead,
 // gapBehind, boost, balance, chain, toRange, toFinish, and under rules 2 tow and penalties, and
@@ -222,9 +226,11 @@ export const linkSteps = statement(
 // a map so later issues can add keys, and new parts are new columns. src/relate/think.js turns
 // the row into one intent (#201). The intent held is not read back here: reading INTENDS in this
 // row doubled its cost (0.44 to 1.0 ms in Node), and the field already holds it.
-export const decide = /* @__PURE__ */ statement(
-  'mind.decide',
-  `MATCH (me:Self)
+export const decide =
+  !import.meta.env?.PROD &&
+  statement(
+    'mind.decide',
+    `MATCH (me:Self)
    RETURN
      COLLECT { MATCH (s:Spot)<-[:ABOUT]-(b:Belief)
                WHERE s.station >= $s AND s.station < $s + 8 AND s.run = $run
@@ -237,32 +243,36 @@ export const decide = /* @__PURE__ */ statement(
                RETURN {id: r.id, along: n.along, across: n.across, closing: n.closing, tow: n.tow,
                        grudge: f.grudge, respect: f.respect, mate: f.mate} } AS near,
      me {.place, .gapAhead, .gapBehind, .boost, .balance, .chain, .toRange, .toFinish, .t} AS situation`,
-  'read',
-  2,
-)
+    'read',
+    2,
+  )
 
 // A new belief, or a seen one again: confidence moves halfway to the new reading.
-export const observe = statement(
-  'mind.observe',
-  `MERGE (s:Spot {key: $spot}) ON CREATE SET s.run = $run, s.station = $st, s.lane = $lane
+export const observe =
+  !import.meta.env?.PROD &&
+  statement(
+    'mind.observe',
+    `MERGE (s:Spot {key: $spot}) ON CREATE SET s.run = $run, s.station = $st, s.lane = $lane
    MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind
    WITH s, b, b.conf AS prior, b.source AS previous
    SET b.conf = (coalesce(prior, $conf) + $conf) / 2.0, b.t = $t, b.source = $source,
        b.doubt = CASE WHEN $source IN ['saw', 'crashed'] THEN false ELSE b.doubt END
    MERGE (b)-[:ABOUT]->(s)
    RETURN b.key AS key, prior AS from, previous, b.source AS source, b.conf AS conf`,
-  'write',
-  1,
-)
+    'write',
+    1,
+  )
 
 // $id: the rival; $d: how much the grudge grows.
-export const resent = statement(
-  'mind.resent',
-  `MATCH (:Self)-[f:FEELS]->(r:Rival {id: $id})
+export const resent =
+  !import.meta.env?.PROD &&
+  statement(
+    'mind.resent',
+    `MATCH (:Self)-[f:FEELS]->(r:Rival {id: $id})
    SET f.grudge = f.grudge + $d, f.losses = f.losses + 1`,
-  'write',
-  0.5,
-)
+    'write',
+    0.5,
+  )
 
 // The decision projection needed during a race. Positions come from this frame's snapshot,
 // so read FEELS just once and leave the NEAR write out of the decision's critical path.
