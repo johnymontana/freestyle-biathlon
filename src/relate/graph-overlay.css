@@ -115,10 +115,10 @@
 }
 @media (max-width: 650px) {
   #graphOverlay {
-    top: 82px;
+    top: calc(152px + env(safe-area-inset-top));
     right: 8px;
     width: min(300px, calc(100% - 16px));
-    max-height: 38dvh;
+    max-height: min(31dvh, calc(100dvh - 300px));
   }
   #graphOverlay button {
     height: 38px;
