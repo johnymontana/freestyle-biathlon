@@ -13,13 +13,13 @@ export const ahead = statement(
   3,
 )
 
-// The marker copy follows the camera without another graph read.
+// Keep the full marker copy in one list. inspectMind restores field names
+// after the worker sends the rows so the camera can move without more reads.
 export const snow = statement(
   'inspect.snow',
   `MATCH (b:Belief)-[:ABOUT]->(s:Spot)
    WHERE s.run = $run
-   RETURN b.key AS key, b.kind AS kind, b.conf AS conf, b.source AS source, b.t AS t,
-          s.station AS station, s.lane AS lane`,
+   RETURN collect([b.key, b.kind, b.conf, b.source, b.t, s.station, s.lane]) AS facts`,
   'read',
   3,
 )
