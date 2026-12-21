@@ -106,47 +106,43 @@ export function treeCells(lattice) {
   return out
 }
 
-// Feelings: the strongest feeling about a rider in reach that calls for a tactic, or null. A
-// grudge blocks a rider close behind or shoves one in reach; respect follows one ahead in tow
-// range. Ties go to the nearer rider, then the lower id.
-function feel(decision, persona) {
-  let best = null
+// Only take on one nearby rider at a time. Over the full hold the gap
+// should change by no more than one shove's reach. A block tracks the
+// other rider's line and a draft rides off their hip, so allow room on
+// both sides of our lane for as long as we could be following them.
+function feel(decision, persona, at, trees) {
+  if (at.contact === false || at.balance <= TACTICS.shoveBalance) return null
+  let rival
+  let nearby = 0
   for (const n of decision.near) {
     if (Math.abs(n.along) > THINK.reach) continue
-    let it = null
-    if ((n.grudge ?? 0) >= THINK.grudge && Math.abs(n.across) <= shove.across) {
-      if (n.along <= -shove.along && -n.along < TACTICS.blockGap && (n.closing ?? 0) >= 0)
-        it = { tactic: 'block', weight: n.grudge }
-      else if (Math.abs(n.along) < shove.along && n.across && (persona.aggression ?? 0) >= 0.5)
-        it = { tactic: 'shove', weight: n.grudge }
-      // Explicitly stand down for a teammate. Returning no intent would
-      // allow the ordinary rule to make the very same hostile move.
-      if (it && n.mate) it.tactic = 'settle'
-    }
-    // Only take an existing wake, with room ahead for the fixed decision lag.
-    // Don't cross the field or follow a rider into a last-second slingshot.
-    if (
-      !it &&
-      (n.respect ?? 0) >= THINK.respect &&
-      n.tow !== false &&
-      n.along >= TACTICS.slingshotGap &&
-      n.along < slipstream.far + slipstream.fade
-    )
-      it = { tactic: 'draft', weight: n.respect }
-    if (!it) continue
-    const better =
-      !best ||
-      it.weight > best.weight ||
-      (it.weight === best.weight && Math.abs(n.along) < Math.abs(best.along))
-    if (better)
-      best = {
-        ...it,
-        target: n.id,
-        along: n.along,
-        reason: n.mate || it.tactic === 'draft' ? 'respect' : 'grudge',
-      }
+    nearby++
+    if (!rival || Math.abs(n.along) < Math.abs(rival.along)) rival = n
   }
-  return best
+  if (!rival || Math.abs(rival.closing ?? 0) * HOLD > shove.along) return null
+  const { id: target, along, across, grudge, respect, mate, tow, closing = 0 } = rival
+  let tactic
+  if (grudge >= THINK.grudge && Math.abs(across) <= shove.across) {
+    if (along <= -shove.along && -along < TACTICS.blockGap && closing >= 0) tactic = 'block'
+    else if (Math.abs(along) < shove.along && across && persona.aggression >= 0.5) tactic = 'shove'
+    // An explicit veto stops the rule attacking the same teammate.
+    if (tactic && mate) tactic = 'settle'
+  }
+  if (
+    !tactic &&
+    respect >= THINK.respect &&
+    tow !== false &&
+    along >= TACTICS.slingshotGap &&
+    along < slipstream.far + slipstream.fade
+  )
+    tactic = 'draft'
+  if (!tactic) return null
+  // In traffic we can still stand down for the closest teammate.
+  if (nearby > 1 && tactic !== 'settle') return null
+  if (decision.beliefs.some((b) => Math.abs(b.lane - at.lane) <= 1 && HAZARDS.has(b.kind))) return null
+  for (let st = at.station; st < at.station + THINK.stations; st++)
+    for (let lane = at.lane - 1; lane <= at.lane + 1; lane++) if (trees.has(st + ':' + lane)) return null
+  return { tactic, target, reason: mate || tactic === 'draft' ? 'respect' : 'grudge' }
 }
 
 function blocked(decision, at, lane, urgent = false) {
@@ -234,16 +230,13 @@ function choose(decision, persona, at, trees, evidence) {
     return intent({ tactic: 'recover', expiry, reason: 'recover' })
   }
   if (decision.piste) return intent({ tactic: 'conserve', reason: 'piste', expiry })
-  // Keep avoidance and a learned veto on a failed shove ahead of a feud.
-  const felt =
-    at.contact !== false &&
-    !decision.beliefs.some((b) => b.lane === at.lane && HAZARDS.has(b.kind)) &&
-    feel(decision, persona)
-  if (felt?.tactic === 'shove' && decision.learn?.target === felt.target) {
+  const felt = feel(decision, persona, at, trees)
+  // A learned veto still takes priority over a new challenge.
+  if (felt && felt.tactic !== 'settle') {
     const learned = learnedIntent(decision.learn, persona, at.roll, at.clock)
     if (learned) return learned
   }
-  if (felt) return intent({ tactic: felt.tactic, target: felt.target, expiry, reason: felt.reason })
+  if (felt) return intent({ ...felt, expiry })
   const diversion = avoid(decision, persona, at, trees, evidence)
   if (!diversion)
     return learnedIntent(decision.learn, persona, at.roll, at.clock) ?? experience(decision, at, trees)
