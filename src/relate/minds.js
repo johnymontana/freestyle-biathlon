@@ -94,6 +94,7 @@ export function tapedMinds(heat, intents, brains = brainsOf(heat)) {
     inputs: (rider, view, h) => hold.inputs(rider, view, h),
     lane: (rider, h) => hold.lane(rider, h),
   }
+  heat.minded = true
   bind(brains, field)
   return field
 }
@@ -160,7 +161,18 @@ export async function openMinds(
   let closed = false
   // A failure lets each rider drop its intent on its next tick, logged, so a replay drops it too.
   const unsubscribe = engine.onFailure(() => (failed = true))
-  const stats = { calls: {}, turns: 0, missed: 0, late: 0, errors: 0, crashes: 0, turnMs: [] }
+  const stats = {
+    get skipped() {
+      return plan.skipped
+    },
+    calls: {},
+    turns: 0,
+    missed: 0,
+    late: 0,
+    errors: 0,
+    crashes: 0,
+    turnMs: [],
+  }
   // Relate's running total at the last frame: what was spent since, the last turn included, counts
   // against this frame's budget.
   let mark = engine.elapsed()
@@ -179,7 +191,15 @@ export async function openMinds(
       value: async (handle, statement, params) => {
         const wait = pace()
         if (wait) await wait
-        return engine.call(handle, statement, params)
+        // Start after pacing so calls from other graphs between frames
+        // do not count as time spent on this statement.
+        const start = engine.elapsed()
+        try {
+          return await engine.call(handle, statement, params)
+        } finally {
+          const samples = (stats.calls[statement.name] ??= [])
+          samples.push(engine.elapsed() - start)
+        }
       },
     },
   })
@@ -205,22 +225,17 @@ export async function openMinds(
     const persona = rider.persona
     const crashes = state.crashed.splice(0)
     for (const c of crashes) if ((await crashed(paced, mind, c)) === null) return undefined
-    const lap = (k, t0) => ((stats.calls[k] ??= []).push(engine.elapsed() - t0), engine.elapsed())
-    let t0 = engine.elapsed()
     // The snow ahead changes little within a station or two, so a rider looks again only once it
     // has moved SENSE_EVERY stations or changed lane.
     const look = Math.abs(at.station - state.looked.station) >= SENSE_EVERY || at.lane !== state.looked.lane
     if (look) state.looked = { station: at.station, lane: at.lane }
     const saw = look ? await sense(paced, world(), snap, persona) : []
-    if (look) t0 = lap('sense', t0)
     if ((await perceive(paced, mind, seen, saw, at.clock)) === null) return undefined
-    t0 = lap('perceive', t0)
     const decision = await decide(paced, mind, {
       station: at.station,
       run: mind.run,
       near: seen.near.map((n) => n.id),
     })
-    t0 = lap('decide', t0)
     if (!decision) return undefined
     const it = intentFrom(decision, persona, at, trees)
     state.held = it?.reason === 'hazard' ? laneAt(it.lane) : null
@@ -229,7 +244,6 @@ export async function openMinds(
     if (it && sig !== state.intended) {
       await intend(paced, mind, it, at.clock)
       state.intended = sig
-      lap('intend', t0)
     }
     return it
   }
@@ -344,6 +358,7 @@ export async function openMinds(
     },
     minds: () => states.map((s) => ({ id: s.rider.id, mind: s.mind })),
   }
+  heat.minded = true
   bind(brains, field)
   return field
 }

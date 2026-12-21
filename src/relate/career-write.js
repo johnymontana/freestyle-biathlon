@@ -7,7 +7,7 @@ import { KEEP_HEATS, MOMENTS, TRAITS_PER_RIDER } from './career-shape.js'
 // The player races under one id in every heat, whatever the heat called them.
 export const PLAYER = 'player'
 
-// The kinds a moment may be, most telling first. Until the highlights of #66 choose them, a fall
+// The kinds a moment may be, most telling first. After the highlights of #66, a fall
 // counts most, then a pass the player was part of, then any other pass, a lock and a trick.
 const RANK = { fall: 0, overtake: 2, lock: 3, trick: 4 }
 
@@ -15,16 +15,28 @@ const finite = (v) => (Number.isFinite(v) ? v : null)
 
 // Up to `limit` moments from a heat's events, in race order. Each is { kind, t, d, by, passed,
 // cause, other }: passed names the rider passed, other the rider a fall is put down to.
-export function pickMoments(events, { player = null, limit = MOMENTS } = {}) {
+export function pickMoments(events, { player = null, limit = MOMENTS, story = null } = {}) {
+  // A lead change is known at a split, so need not have an event at that
+  // timestamp. Keep the story category and participants without its UI text.
+  const highlights = (story?.moments ?? []).slice(0, limit).map(({ kind, t, riders: [by, other] }) => ({
+    kind,
+    t: finite(t),
+    d: null,
+    by,
+    passed: kind === 'pass' || kind === 'duel' ? (other ?? null) : null,
+    cause: null,
+    other: kind === 'leadChange' ? (other ?? null) : null,
+  }))
+  const covered = (e) =>
+    highlights.some((m) => m.by === e.rider && m.t === e.t && e.kind === 'overtake' && m.passed === e.passed)
   const rank = (e) =>
     e.kind === 'overtake' && player && (e.rider === player || e.passed === player) ? 1 : RANK[e.kind]
   const picked = events
-    .filter((e) => RANK[e.kind] !== undefined && typeof e.rider === 'string')
+    .filter((e) => RANK[e.kind] !== undefined && typeof e.rider === 'string' && !covered(e))
     // Within a rank the later moment wins: a pass near the line decides more than one at the gate.
     .sort((a, b) => rank(a) - rank(b) || b.t - a.t || a.seq - b.seq)
-    .slice(0, limit)
-    .sort((a, b) => a.t - b.t || a.seq - b.seq)
-  return picked.map((e) => ({
+    .slice(0, limit - highlights.length)
+  const rest = picked.map((e) => ({
     kind: e.kind,
     t: finite(e.t),
     d: finite(e.d),
@@ -33,6 +45,7 @@ export function pickMoments(events, { player = null, limit = MOMENTS } = {}) {
     cause: e.kind === 'fall' ? (e.cause ?? null) : null,
     other: e.kind === 'fall' ? (e.actor ?? null) : null,
   }))
+  return [...highlights, ...rest].sort((a, b) => a.t - b.t)
 }
 
 const persona = (p = {}) => ({
@@ -47,11 +60,11 @@ const persona = (p = {}) => ({
 
 // The record of a heat capture (src/heat-capture.js). at: when it finished, in ms since 1970;
 // site: the tour stop's id from src/flight-sites.js, or null for a Quick Run.
-export function heatRecord(capture, { at = Date.now(), site = null } = {}) {
+export function heatRecord(capture, { at = Date.now(), site = null, story = null } = {}) {
   const ids = new Map(capture.riders.map((r) => [r.id, r.player ? PLAYER : r.id]))
   const id = (v) => (v == null ? null : (ids.get(v) ?? null))
   const player = capture.riders.find((r) => r.player)?.id ?? null
-  const moments = pickMoments(capture.events, { player })
+  const moments = pickMoments(capture.events, { player, story })
     .map((m) => ({ ...m, by: id(m.by), passed: id(m.passed), other: id(m.other) }))
     .filter((m) => m.by !== null)
   return {

@@ -21,15 +21,23 @@ export function scheduler(n, { rate = 5, budgetMs = FRAME_BUDGET_MS } = {}) {
   const gap = 1 / rate
   const last = new Array(n).fill(-Infinity)
   let next = 0
+  let skipped = 0
   return {
+    get skipped() {
+      return skipped
+    },
     // clock: the heat clock. spent: Relate ms already spent this frame. count: seconds left in the
     // countdown, or null once the race is under way.
     pick({ clock, spent = 0, paused = false, replay = false, count = null, due = () => true }) {
-      if (paused || replay || spent > budgetMs || n === 0) return null
+      if (paused || replay || n === 0) return null
       if (count !== null && count < QUIET_COUNT) return null
       for (let k = 0; k < n; k++) {
         const i = (next + k) % n
         if (clock - last[i] < gap || !due(i)) continue
+        if (spent >= budgetMs) {
+          skipped++
+          return null
+        }
         last[i] = clock
         next = (i + 1) % n
         return i

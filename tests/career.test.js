@@ -436,3 +436,32 @@ test('recording heats leaves the bests and tour in localStorage alone', async ()
   }
   assert.deepEqual(touched, [])
 })
+
+test('story moments take priority, survive player id mapping and do not repeat the same pass', () => {
+  const story = {
+    moments: [
+      { t: 2, kind: 'pass', riders: ['p', 'a'], text: 'UI only' },
+      { t: 3, kind: 'leadChange', riders: ['a', 'p'] },
+    ],
+  }
+  const events = [
+    { t: 1, kind: 'fall', rider: 'a' },
+    { t: 2, kind: 'overtake', rider: 'p', passed: 'a' },
+  ]
+  assert.deepEqual(
+    pickMoments(events, { story, limit: 2 }).map((m) => m.kind),
+    ['pass', 'leadChange'],
+  )
+  const record = heatRecord(
+    { riders: [{ id: 'p', player: true }, { id: 'a' }], events, course: {}, result: [] },
+    { story },
+  )
+  assert.deepEqual(
+    record.moments.map((m) => [m.kind, m.by, m.passed, m.other]),
+    [
+      ['fall', 'a', null, null],
+      ['pass', PLAYER, 'a', null],
+      ['leadChange', 'a', null, PLAYER],
+    ],
+  )
+})

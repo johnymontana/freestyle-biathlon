@@ -51,3 +51,28 @@ export const linkPasses = statement(
 
 // Rows per batch: small enough that no parameter strains wasm memory.
 export const BATCH = 500
+
+// Format 2 keeps intentions separate from scored events and their NEXT chains.
+export const loadIntents = statement(
+  'capture.loadIntents',
+  `UNWIND $intents AS i MATCH (r:Rider) WHERE r.id = i.rider
+   CREATE (:Intent {seq:i.seq, tick:i.tick, t:i.t, reason:i.reason, tactic:i.tactic,
+                    lane:i.lane, target:i.target, expiry:i.expiry})-[:BY]->(r)`,
+  'write',
+  10,
+)
+export const intentLog = statement(
+  'capture.intentLog',
+  `MATCH (i:Intent)-[:BY]->(r:Rider)
+   RETURN i.tick AS tick, i.t AS t, r.id AS rider, i.reason AS reason, i.tactic AS tactic,
+          i.lane AS lane, i.target AS target, i.expiry AS expiry, i.seq AS seq ORDER BY seq`,
+  'read',
+  5,
+)
+export const eventCount = statement('capture.eventCount', 'MATCH (e:Event) RETURN count(e) AS n', 'read', 1)
+export const eventKinds = statement(
+  'capture.eventKinds',
+  'MATCH (e:Event) RETURN e.kind AS kind, count(*) AS n ORDER BY n DESC, kind',
+  'read',
+  2,
+)

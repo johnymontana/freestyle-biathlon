@@ -42,7 +42,9 @@ jobs:
 
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The existing 30-minute smoke/soak job now also runs the frame spec
+    # (up to 30 minutes) in sequence so the two never compete for CPU.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -55,12 +57,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm build
+        id: web
       - run: pnpm offline
       # The field tests run in their own job, beside this one.
       - name: Browser smoke, soak and context-loss tests
         run: node --test --test-skip-pattern="$FIELD" tests/e2e/*.e2e.js
         env:
           FIELD: seeded heat of|375 by 812
+
+      - name: Rider mind frame budget (#63)
+        if: ${{ !cancelled() && steps.web.outcome == 'success' }}
+        run: pnpm test:frames
 
   # #198: a seeded heat of five rivals to the finish in both builds, with Relate on and off, and on a
   # phone. Its own job, so a broken race fails within six minutes, beside the slower soak tests.
@@ -119,7 +126,7 @@ jobs:
       - run: pnpm exec playwright install-deps chromium webkit firefox
       - run: pnpm exec playwright install --only-shell chromium webkit firefox
       - name: Career browser tests (#70)
-        run: pnpm test:browser
+        run: pnpm test:career
 
   frames:
     runs-on: ubuntu-latest
