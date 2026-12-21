@@ -55,29 +55,31 @@ Open the URL Vite prints, usually [127.0.0.1:5173](http://127.0.0.1:5173/). The 
 
 ## Heli-Ski Tour
 
-![Banking toward Lake McDonald with Bearhat Mountain, Mount Brown and Stanton Mountain labeled in chase view](docs/screenshots/bearhat-flight.webp)
+![Chase view in fast cruise above Lake McDonald under the autopilot to Hidden Lake Overlook](docs/screenshots/bearhat-flight.webp)
 
-_Heading for 07 Lake McDonald. The orange arrow on the mini-map shows where the nose points. The cyan arrow shows where the helicopter is moving._
+_Fast cruise on the autopilot to Hidden Lake Overlook. The orange arrow on the mini-map shows where the nose points. The cyan arrow shows where the helicopter is moving._
 
 Wait for the rotors to spin up. Hold **W** or push the left stick up to climb. Use **A / D** to turn the nose and the arrow keys or right stick to pitch and bank. **M** opens the flight map. Follow the lime double ring to **Hidden Lake Overlook**, the shared start for **01 Logan Pass** and **02 Hidden Lake**.
 
-| Check the approach in the cockpit                                                                                                     | Look down to place both skids                                                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| ![Cockpit instruments show heading, bearing, speed and height as Hidden Lake Overlook comes into view](docs/screenshots/cockpit.webp) | ![Downward camera showing both skid marks inside the lime ring with the touchdown timer at 77 percent](docs/screenshots/settling.webp) |
+| Check the approach in the cockpit                                                                                                                       | Look down to place both skids                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Cockpit instruments and moving map show heading, bearing, speed and height in fast cruise toward Hidden Lake Overlook](docs/screenshots/cockpit.webp) | ![Downward camera showing both skid marks inside the lime ring with the touchdown timer at 77 percent](docs/screenshots/settling.webp) |
 
 Press **C** to cycle cameras. Brake against drift, lower the helicopter gently and hold both skids inside the ring for one second. Pick a descent or take off again. After the finish, choose **Fly to next run** to board at the pickup. [Fly your first leg](docs/gameplay.md#heli-ski-tour) · [Check the touchdown limits](docs/gameplay.md#land-and-choose-a-run) · [Improve your grade](docs/gameplay.md#landing-grade-and-progress)
 
 ## On the mountain
 
-![The skier grabs a ski tail above frozen Hidden Lake with Bearhat Mountain beyond](docs/screenshots/hidden-lake-grab.jpg)
+![The skier in a backflip above frozen Hidden Lake with Bearhat Mountain beyond, in the replay's side camera](docs/screenshots/hidden-lake-grab.jpg)
 
-_02 Hidden Lake · A tail grab on the first jump. Captured from the in-game [replay camera](docs/gameplay.md#instant-replay) on Ultra, with the controls out of frame._
+_02 Hidden Lake · A backflip off the first jump, seen from the in-game [replay camera](docs/gameplay.md#instant-replay) with its controls along the bottom._
 
-| 04 Many Glacier · Carve toward Swiftcurrent Lake                                                                    | 02 Hidden Lake · Scout the route in 3D                                                                                    |
-| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| ![Chase view of the skier leaning into a turn above the first gate and the lake](docs/screenshots/many-glacier.jpg) | ![Hidden Lake route, two shooting ranges and a matching point on the elevation profile](docs/screenshots/hidden-lake.jpg) |
-| **04 Many Glacier · Find the bullseye**                                                                             | **13 Rising Wolf · Replay a mogul field**                                                                                 |
-| ![Two targets hit and a 600-point bullseye at the first Many Glacier range](docs/screenshots/target-range.jpg)      | ![Side view of the skier absorbing a mogul beside a list of replay highlights](docs/screenshots/rising-wolf-replay.jpg)   |
+| 04 Many Glacier · Carve toward Swiftcurrent Lake                                                                                                 | 02 Hidden Lake · Scout the route in 3D                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Chase view of the skier and a rival above the first gate with Swiftcurrent Lake beyond](docs/screenshots/many-glacier.jpg)                     | ![Hidden Lake route, two shooting ranges and a matching point on the elevation profile](docs/screenshots/hidden-lake.jpg)               |
+| **04 Many Glacier · Find the bullseye**                                                                                                          | **13 Rising Wolf · Replay a mogul field**                                                                                               |
+| ![Two targets hit and a 600-point bullseye at the first Many Glacier range](docs/screenshots/target-range.jpg)                                   | ![Side view of the skier absorbing a mogul beside a list of replay highlights](docs/screenshots/rising-wolf-replay.jpg)                 |
+| **01 Logan Pass · Race up to seven rivals**                                                                                                      | **01 Logan Pass · Finish on the podium**                                                                                                |
+| ![Logan Pass heat in sixth of eight with two closing arrows on the bottom edge for rivals 4 m and 14 m behind](docs/screenshots/heat-field.webp) | ![The top three riders on the podium beside the Logan Pass finish arch with their names along the bottom](docs/screenshots/podium.webp) |
 
 - **Try the [first jump](docs/gameplay.md#try-the-first-jump).** Hold Space on approach, release at takeoff and tap Q, E and R. Tap Space again in the green window. A perfect landing earns 3,750 points for that combination and triggers Rush.
 - **[Pick a line](docs/gameplay.md#off-piste-progression).** Go through a cyan arch for crystals and an XL jump. On runs 08–13, read the snow above the speedometer. Turn early on ice and carry speed through powder.
@@ -105,13 +107,13 @@ Twelve AI riders in four crews race the same course in lanes beside you, each wi
 
 ## Play on a phone or tablet
 
-![Logan Pass in landscape with three tricks completed and the Land button lit for a timed landing](docs/screenshots/logan-touch.jpg)
+![Logan Pass in landscape with a Cork 720 loaded and the Land button lit for a timed landing](docs/screenshots/logan-touch.jpg)
 
 Choose **How to play → Practice moves** for a five-step drill. Drag the stick to carve, tuck or brake. Hold Jump on a ramp, swipe up for a backflip, then tap Land when it turns lime. At the range, drag to aim and lift to fire. See [touch and controller setup](docs/gameplay.md#touch-and-controller-setup) for hand placement, tilt and the two flight sticks.
 
 For the finest terrain detail, choose **Game settings → Graphics → Ultra** before starting a run or opening the scout. Tap the race timer or press **G** to check the [performance monitor](docs/gameplay.md#performance-monitor). The [winter scenery guide](docs/gameplay.md#winter-surfaces) explains what changes with each setting.
 
-For [offline play](docs/gameplay.md#play-offline), open the production site over HTTPS and choose **Game settings → Offline → Save for offline play**. On iPhone, you can also [add the game to your Home Screen](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). Launch from the icon online and check for **Ready offline** before leaving coverage. Allow room for [two copies](docs/assets.md#download-and-storage) during updates. Progress, personal bests and settings stay in local storage when available.
+For [offline play](docs/gameplay.md#play-offline), open the production site over HTTPS and choose **Game settings → Save → Save for offline play**. On iPhone, you can also [add the game to your Home Screen](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios). Launch from the icon online and check for **Ready offline** before leaving coverage. Allow room for [two copies](docs/assets.md#download-and-storage) during updates. Progress, personal bests and settings stay in local storage when available.
 
 **For gameplay only.** The park elevation and mapped landmarks are real. Flight guidance, landing sites, courses, jumps, ranges, wildlife encounters and snow conditions are fictional. Never use the game for navigation.
 
@@ -138,7 +140,7 @@ For [offline play](docs/gameplay.md#play-offline), open the production site over
 | `pnpm test:browser`   | Run the career store tests in Chromium, WebKit and Firefox and the rider-minds frame budget (needs a local Playwright install and, for the budget, `build`)                                                                                                                                                                   |
 | `pnpm test:coverage`  | Run the suite with coverage and list weakly covered files                                                                                                                                                                                                                                                                     |
 
-Serve the complete `dist/` directory from a static host, including under a subdirectory. For a disconnected test, run `pnpm preview` after `pnpm build`. On localhost choose **Game settings → Offline → Save for offline play**, wait for **Ready offline**, then close the tab and reopen the same URL offline. Separately, run `pnpm offline` and open `Glacier-Rush.html` directly with the network disabled. The file needs no installation. In both versions try a flight, the full map and a ski start. Return to the main menu and check that another title scene loads offline. Both include [LICENSE](LICENSE) and [credits.txt](public/credits.txt). The [scenery layers](docs/assets.md#regional-scenery) are already packed in the repository. Node and pnpm suffice for both builds.
+Serve the complete `dist/` directory from a static host, including under a subdirectory. For a disconnected test, run `pnpm preview` after `pnpm build`. On localhost choose **Game settings → Save → Save for offline play**, wait for **Ready offline**, then close the tab and reopen the same URL offline. Separately, run `pnpm offline` and open `Glacier-Rush.html` directly with the network disabled. The file needs no installation. In both versions try a flight, the full map and a ski start. Return to the main menu and check that another title scene loads offline. Both include [LICENSE](LICENSE) and [credits.txt](public/credits.txt). The [scenery layers](docs/assets.md#regional-scenery) are already packed in the repository. Node and pnpm suffice for both builds.
 
 ## 3D models
 
@@ -148,7 +150,7 @@ The [helicopter GLB](src/assets/models/helicopter.glb) includes the cockpit, rot
 
 ### Skier model
 
-![Side view of a left carve above Many Glacier showing the skier’s harness, poles and ski edges](docs/screenshots/quick-turn.webp)
+![Side replay view of the skier tucking past an elk above Many Glacier, showing the harness, poles and ski edges](docs/screenshots/quick-turn.webp)
 
 _04 Many Glacier · [Inspect a turn](docs/gameplay.md#watching-the-skier) with the replay camera._
 
