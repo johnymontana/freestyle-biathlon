@@ -56,9 +56,14 @@ test('the fixed inspector reads show a seeded mind, including a disproved tip an
   assert.equal(copy.ahead.length, 10)
   assert.ok(copy.ahead.every((b, i) => b.station >= 10 && (!i || b.conf <= copy.ahead[i - 1].conf)))
   assert.equal(copy.snow.length, stations + cells.length / 4 + 1)
-  assert.deepEqual(copy.tips, [
-    { key: fact.key, kind: 'well', conf: 0.1, source: 'told', t: 5, station: 18, lane: 3, teller: 'b' },
-  ])
+  const tip = { key: fact.key, kind: 'well', conf: 0.1, source: 'told', t: 5, station: 18, lane: 3 }
+  assert.deepEqual(copy.tips, [{ ...tip, teller: 'b' }])
+  assert.deepEqual(
+    copy.snow.find((row) => row.key === fact.key),
+    tip,
+  )
+  const empty = await inspectMind(engine, { ...mind, run: run + 1 }, 0, 8)
+  assert.deepEqual(empty.snow, [])
   assert.deepEqual(copy.feelings, [other])
   assert.deepEqual(
     copy.plan,
