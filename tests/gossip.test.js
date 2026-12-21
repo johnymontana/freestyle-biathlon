@@ -157,7 +157,7 @@ test('real shortcut tips change the private fork choice and count each station o
 test('one clear straight line removes the extra risk of weaving across the shortcut', async (t) => {
   const learner = entries(4)[3]
   const fork = shortcuts(lattice).get(0)
-  const ride = async (lanes) => {
+  const ride = async (lanes, risk = learner.persona.risk) => {
     const mind = await createMind(engine, learner.persona, {
       lattice,
       lines,
@@ -171,7 +171,7 @@ test('one clear straight line removes the extra risk of weaving across the short
       await observe(engine, mind, { ...ice(station, lane), conf: 0.55, source: 'saw', t: i })
     }
     const p = approach(fork, { mind }, { d: 110, lateral: 0 }, { lane: 4 }, [])
-    return whatIf(engine, mind, p, learner.persona.risk)
+    return whatIf(engine, mind, p, risk)
   }
   const [left, middle, right] = fork.lanes
   const clear = await ride([middle, right, middle])
@@ -179,6 +179,18 @@ test('one clear straight line removes the extra risk of weaving across the short
   assert.ok(weave.cost > clear.cost)
   assert.equal(clear.take, true)
   assert.equal(weave.take, false)
+  // The extra recovery fades to zero. Snow still costs time at neutral risk.
+  const dry = await ride([], 0.5)
+  const straight = await ride([middle, right, middle], 0.5)
+  const neutral = await ride([middle, right, left], 0.5)
+  assert.ok(neutral.cost > dry.cost)
+  assert.equal(neutral.cost, straight.cost)
+  const between = await ride([middle, right, left], 0.45)
+  const open = await ride([middle, right, middle], 0.45)
+  assert.ok(
+    Math.abs((between.cost - open.cost) / 0.55 - (weave.cost - clear.cost) / (1 - learner.persona.risk) / 2) <
+      1e-9,
+  )
 })
 
 test('a tip cannot overrule a sighting, and a failed tip costs trust', async () => {
