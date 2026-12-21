@@ -234,6 +234,7 @@ test('format 2 preserves minded turns in order across batches and still loads fo
       ? { tactic: null, reason: 'rule' }
       : { tactic: 'settle', lane: 0, target: null, expiry: tick / 90 + 1, reason: 'hazard' }),
   }))
+  Object.assign(intents[500], { reason: 'recall', action: 'brake' })
   const file = captureHeat(Object.assign(Object.create(heat), { intents }), { policy: 'v2' })
   assert.equal(file.format, 2)
   assert.equal(file.policy, 'mind')
@@ -246,7 +247,7 @@ test('format 2 preserves minded turns in order across batches and still loads fo
     assert.equal(report.events, heat.events.length)
     assert.deepEqual(
       report.intents,
-      intents.map((it, seq) => ({ seq, lane: null, target: null, expiry: null, ...it })),
+      intents.map((it, seq) => ({ seq, lane: null, target: null, expiry: null, action: null, ...it })),
     )
   } finally {
     db.free()

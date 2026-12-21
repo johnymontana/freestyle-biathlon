@@ -57,7 +57,7 @@ export const loadIntents = statement(
   'capture.loadIntents',
   `UNWIND $intents AS i MATCH (r:Rider) WHERE r.id = i.rider
    CREATE (:Intent {seq:i.seq, tick:i.tick, t:i.t, reason:i.reason, tactic:i.tactic,
-                    lane:i.lane, target:i.target, expiry:i.expiry})-[:BY]->(r)`,
+                    lane:i.lane, target:i.target, expiry:i.expiry, action:i.action})-[:BY]->(r)`,
   'write',
   10,
 )
@@ -65,7 +65,7 @@ export const intentLog = statement(
   'capture.intentLog',
   `MATCH (i:Intent)-[:BY]->(r:Rider)
    RETURN i.tick AS tick, i.t AS t, r.id AS rider, i.reason AS reason, i.tactic AS tactic,
-          i.lane AS lane, i.target AS target, i.expiry AS expiry, i.seq AS seq ORDER BY seq`,
+          i.lane AS lane, i.target AS target, i.expiry AS expiry, i.action AS action, i.seq AS seq ORDER BY seq`,
   'read',
   5,
 )
