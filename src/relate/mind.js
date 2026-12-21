@@ -87,7 +87,8 @@ export function scoutBeliefs(lattice, steps, { persona, scouting, seed }) {
 }
 
 // The seeding statements as [statement, params] pairs, run in this order in one transaction. The
-// first decision on a handle is cold, so warm it here, outside the race timeout.
+// first decision on a handle is cold. Warm the race's turn query here,
+// outside the timeout. Tooling can prepare the wider decide read on demand.
 // `lattice` is courseLattice(course), shared by every mind in a heat; `lines` is the course's
 // baked lines from loadLines; `rivals` is [{id, name, respect?, grudge?}].
 export function seedSteps(
@@ -132,8 +133,6 @@ export function seedSteps(
     [catalog.loadSteps, { steps }],
     [catalog.linkSteps, { n: steps.length }],
     [catalog.turn, { s: 0, run: lattice.meta.run, near: [] }],
-    // The wider inspection read is useful in development and tooling only.
-    ...(import.meta.env?.PROD ? [] : [[catalog.decide, { s: 0, run: lattice.meta.run, near: [] }]]),
   ]
 }
 
