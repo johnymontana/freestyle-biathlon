@@ -245,20 +245,27 @@ test('live and headless fields advance the gate and include the human as a liste
     field.frame()
     assert.equal(field.dueNext(0), true)
     await field.settle()
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 10 && !field.paddock; i++) {
       field.frame()
       if (field.dueNext(0)) await field.settle()
     }
     assert.ok(field.paddock)
+    // A neutral listener hears two facts. Scouted shortcut hazards can
+    // outrank even a recent sighting of ice on the piste.
+    const pair = { from: riders[0].id, to: riders[1].id }
+    const offers = await ask(engine, field.paddock, 'offers', pair)
+    assert.equal(offers.length, 2)
+    const knows = async (spot) =>
+      (await ask(engine, field.paddock, 'whoKnows', { spot })).find((r) => r.id === pair.to)
+    for (const { spot } of offers)
+      assert.deepEqual(await knows(spot), { id: pair.to, holds: false, told: false })
+    field.frame()
+    await field.settle()
     assert.deepEqual(await received(mind), [])
-    const who = await ask(engine, field.paddock, 'whoKnows', { spot: tips[0].spot })
-    assert.deepEqual(
-      who.find((r) => r.id === riders[1].id),
-      { id: riders[1].id, holds: false, told: true },
-    )
+    for (const { spot } of offers)
+      assert.deepEqual(await knows(spot), { id: pair.to, holds: false, told: true })
     assert.equal(field.stats.gateMs.length, 5)
-    const { id } = riders[0]
-    const outstanding = await ask(engine, field.paddock, 'offers', { from: id, to: riders[1].id })
+    const outstanding = await ask(engine, field.paddock, 'offers', pair)
     assert.deepEqual(outstanding, [])
   } finally {
     await field.close()
