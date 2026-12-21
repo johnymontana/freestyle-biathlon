@@ -61,6 +61,7 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0052](ADR/0052.md) | Simulation | Capture minded turns and measure the moves they change |
 | [0053](ADR/0053.md) | Simulation | Decide from current traffic and the last recorded snow before writing a turn |
 | [0054](ADR/0054.md) | Simulation | Reprice each rider’s private route and learn from repeated contests |
+| [0055](ADR/0055.md) | Simulation | Compare a shortcut with the piste inside a transaction that rolls back |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). A record stays a proposal until a maintainer reviews it. Use current source and tests to establish behavior.
 

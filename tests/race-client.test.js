@@ -103,3 +103,21 @@ test('a worker error releases all pending requests and notifies failure listener
   engine.onFailure(count)
   assert.equal(failures, 2)
 })
+
+test('a speculative transaction in the race worker returns its result and rolls back', async () => {
+  const { engine } = await connect()
+  const db = await engine.create()
+  const samples = []
+  const result = await engine.transaction(
+    db,
+    async (tx) => {
+      await tx.call(loadFeatures, load(12))
+      return tx.call(nextGate, { d: 0 }, samples)
+    },
+    { rollback: true },
+  )
+  assert.deepEqual(samples, [0.23])
+  assert.deepEqual(result, [gate(12)])
+  assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [])
+  await engine.free(db)
+})

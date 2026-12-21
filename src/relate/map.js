@@ -14,7 +14,7 @@ export function mapGrid(lattice, { skill }) {
   }
 }
 
-const nearest = ({ lanes }, lane) =>
+export const nearest = ({ lanes }, lane) =>
   lanes.reduce((a, b) => (Math.abs(a - lane) <= Math.abs(b - lane) ? a : b))
 const effect = { ice: 1, well: 2, powder: 0.3, goodLine: -0.3 }
 

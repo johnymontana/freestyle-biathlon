@@ -6,9 +6,10 @@ import * as mind from './statements/mind.js'
 import * as map from './statements/map.js'
 import * as learn from './statements/learn.js'
 import * as senses from './statements/senses.js'
+import { conditions, tryLine } from './statements/shortcut.js'
 
 const statements = new Map()
-for (const catalog of [course, heat, mind, map, learn, senses]) {
+for (const catalog of [course, heat, mind, map, learn, senses, { conditions, tryLine }]) {
   for (const item of Object.values(catalog).flat()) if (item?.text) statements.set(item.name, item)
 }
 
@@ -25,21 +26,25 @@ export function raceHost(engine) {
     table.set(key, value)
     return key
   }
-  function begin(db, handle) {
+  function begin(db, handle, rollback) {
     const ready = Promise.withResolvers()
     const finish = Promise.withResolvers()
     const entry = { finish, handle }
-    entry.done = engine.transaction(db, async (tx) => {
-      entry.tx = tx
-      ready.resolve(store(transactions, entry))
-      if (!(await finish.promise)) throw abort
-      return true
-    })
+    entry.done = engine.transaction(
+      db,
+      async (tx) => {
+        entry.tx = tx
+        ready.resolve(store(transactions, entry))
+        if (!(await finish.promise)) throw abort
+        return true
+      },
+      { rollback },
+    )
     // begin may fail before the callback is entered.
     entry.done.then(() => ready.resolve(null), ready.reject)
     return ready.promise
   }
-  return async ({ op, handle, statement, params, tx, bytes, options }) => {
+  return async ({ op, handle, statement, params, tx, rollback, bytes, options }) => {
     if (op === 'ready') return true
     if (op === 'create') return store(handles, engine.create(options))
     if (op === 'openBundle') return store(handles, engine.openBundle(bytes))
@@ -67,7 +72,7 @@ export function raceHost(engine) {
       handles.delete(handle)
       return engine.free(db)
     }
-    if (op === 'begin') return begin(db, handle)
+    if (op === 'begin') return begin(db, handle, rollback)
     const query = statements.get(statement)
     if (op !== 'call' || !query) throw new Error('Unknown race statement')
     return engine.call(db, query, params)

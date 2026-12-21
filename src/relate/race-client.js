@@ -63,8 +63,8 @@ export async function connectRace(worker) {
     create: (options) => ask({ op: 'create', options }),
     openBundle: (bytes) => ask({ op: 'openBundle', bytes }),
     call,
-    async transaction(handle, fn) {
-      const tx = await ask({ op: 'begin', handle })
+    async transaction(handle, fn, { rollback = false } = {}) {
+      const tx = await ask({ op: 'begin', handle, rollback })
       if (tx === null) return null
       let result
       try {

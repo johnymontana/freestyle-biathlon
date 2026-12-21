@@ -87,3 +87,30 @@ test('map and payoff changes exclude unused routes, rule matches and infeasible 
   assert.equal(out.payoffTacticChangesShare, 0.125)
   assert.equal(out.moves, 2)
 })
+
+test('the shortcut comparison counts a piste decision once, only if it changed the tactic', () => {
+  const rider = { id: 'a' }
+  const heat = { riders: [rider], ticks: 1, clock: 0 }
+  const b = brain()
+  const brains = new Map([[rider.id, b]])
+  const moves = watchMoves(brains)
+  const it = { rider: 'a', t: 0, target: null, tactic: 'conserve', lane: null, expiry: 1, reason: 'piste' }
+  tapedMinds(
+    heat,
+    [
+      { ...it, tick: 1 },
+      { ...it, tick: 2 },
+    ],
+    brains,
+  )
+  for (const choice of ['settle', 'conserve']) {
+    b.due(rider, heat)
+    for (let i = 0; i < 3; i++)
+      assert.equal(b.inputs(rider, { balance: 1 }, heat, choice).inputs.forks, false)
+    heat.ticks++
+  }
+  const out = moveSummary([moves(heat, { turns: 4, skipped: 0, late: 0, errors: 0 })])
+  assert.equal(out['intent.piste'], 2)
+  assert.equal(out.pisteTacticChanges, 1)
+  assert.equal(out.pisteTacticChangesShare, 0.25)
+})

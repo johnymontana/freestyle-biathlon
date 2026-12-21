@@ -22,7 +22,16 @@ export const TACTIC_NAMES = Object.freeze([
 
 // Why a rider holds an intent. 'rule' is the policy v2 rule, the fallback whenever a mind has
 // no live intent; the others name what in the mind chose it.
-export const REASONS = Object.freeze(['rule', 'recover', 'hazard', 'grudge', 'respect', 'map', 'payoff'])
+export const REASONS = Object.freeze([
+  'rule',
+  'recover',
+  'hazard',
+  'grudge',
+  'respect',
+  'map',
+  'payoff',
+  'piste',
+])
 
 // Seconds a mind's intent holds when the mind gives no expiry: about two of its turns at the
 // slowest graphics profile's rate.
@@ -94,6 +103,9 @@ export function execute(it, view, heat) {
   if (!it) return null
   // Down or unsteady, any rider recovers first, as pick() rules.
   if ((view.down || view.balance < TACTICS.recover) && it.tactic !== 'recover') return null
+  // The private shortcut trial priced the piste lower (#206). Decline
+  // the fork without altering the skier's tuck, brake or boost.
+  if (it.reason === 'piste' && it.tactic === 'conserve') return { forks: false }
   if (it.tactic === 'settle') {
     // A learned veto lasts only while the same opponent is within shove reach.
     if (it.reason !== 'payoff' || it.target === null || !feasible.shove(view)) return null
