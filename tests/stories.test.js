@@ -286,8 +286,39 @@ test('the range marks bracket each range, and player stories read heat.events al
   assert.deepEqual(trackStories(heat, 0, 9, 'you').stories, [])
 })
 
+test('live reads skip stale evidence and retry recent candidates while a flush catches up', async () => {
+  const heat = stand()
+  const teller = new Storyteller(heat)
+  const reads = []
+  teller.attach(async (name) => {
+    reads.push(name)
+    return []
+  })
+  const poll = async (t, expected) => {
+    heat.clock = t
+    teller.tick()
+    await teller.looking
+    assert.deepEqual(reads.splice(0), expected)
+  }
+  heat.events.push(event(1, 'a', 'lock'))
+  heat.splits.push(...through(4, 450, 'a'))
+  await poll(6, [])
+  heat.events.push(overtake(8.5, 'a', 'b'))
+  await poll(8.5, ['storyDuel', 'storyStompPass'])
+  await poll(10, ['storyDuel', 'storyStompPass'])
+  await poll(10.5, [])
+  heat.events.push(overtake(12, 'a', 'c'))
+  heat.splits.push(...through(12, 700, 'a'))
+  await poll(12, ['storyDuel', 'storyComeback'])
+  heat.splits.push(...through(15, 750, 'a'))
+  await poll(15, ['storyComeback', 'storyRangeSwing'])
+})
+
 test('a read that fails loses one look; three failures in a row stop the graph stories', async () => {
   const heat = stand()
+  // Make all four reads eligible for the first three polls.
+  heat.events.push(event(0, 'a', 'lock'), overtake(0, 'a', 'b'))
+  heat.splits.push(...through(0, 450, 'a'))
   const teller = new Storyteller(heat)
   let calls = 0
   teller.attach(async () => {

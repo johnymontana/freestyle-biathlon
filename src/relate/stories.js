@@ -16,14 +16,44 @@ export const STORY = Object.freeze({ every: 0.5, stale: 2, gap: 3, settle: 6, du
 // The graph reads that find stories, in statements/heat-graph.js.
 export const STORY_READS = Object.freeze(['storyDuel', 'storyComeback', 'storyStompPass', 'storyRangeSwing'])
 
+// A query may still be needed on the next poll if a flush was late. Look
+// back over the entire caption window, not just events since the last poll.
+// Heat appends both lists in clock order. The graph still decides the story.
+function possibleReads({ events, splits }, since, ranges) {
+  let pass = false
+  let stomp = false
+  for (let i = events.length - 1; i >= 0 && events[i].t > since - 8; i--) {
+    const e = events[i]
+    if (e.kind === 'overtake' && e.t > since) pass = true
+    // A landing may precede the caption window by up to eight seconds.
+    if (pass && e.kind === 'lock') {
+      stomp = true
+      break
+    }
+  }
+  let swing = false
+  for (let i = splits.length - 1; i >= 0 && splits[i].t > since; i--)
+    if (ranges.some((g) => g.after === splits[i].mark)) {
+      swing = true
+      break
+    }
+  const possible = {
+    storyDuel: pass,
+    storyComeback: splits.at(-1)?.t > since,
+    storyStompPass: stomp,
+    storyRangeSwing: swing,
+  }
+  return STORY_READS.filter((name) => possible[name])
+}
+
 // Order of interest among stories of the same standing. A story about the player outranks any
 // story about other riders.
-const withPaddock = !import.meta.env?.PROD || __RELATE__
+const withGraphs = !import.meta.env?.PROD || __RELATE__
 const ORDER = [
   'playerPassed',
   'playerPass',
   'leadChange',
-  ...(withPaddock ? ['falseTip'] : []),
+  ...(withGraphs ? ['falseTip'] : []),
   'duel',
   'comeback',
   'stompPass',
@@ -97,7 +127,7 @@ export function caption(s, heat) {
   const me = heat.player.id
   const names = new Map(heat.riders.map((r) => [r.id, r.name]))
   const name = (id) => (id === me ? 'You' : (names.get(id) ?? String(id)))
-  if (withPaddock && s.kind === 'falseTip') return name(s.rider) + ' fell on a bad tip from ' + name(s.other)
+  if (withGraphs && s.kind === 'falseTip') return name(s.rider) + ' fell on a bad tip from ' + name(s.other)
   switch (s.kind) {
     case 'playerPass':
       return 'Passed ' + name(s.other) + ' · ' + ordinal(position(heat).place)
@@ -178,7 +208,7 @@ export class Storyteller {
     this.next = heat.events.length
     // A paddock may be available without an active heat graph. A late
     // answer belongs to this instance even when another heat has started.
-    if (withPaddock && this.tips && !this.checkingTips) {
+    if (withGraphs && this.tips && !this.checkingTips) {
       this.checkingTips = true
       this.tips(since)
         .then((rows) => {
@@ -187,9 +217,11 @@ export class Storyteller {
         .catch(() => {})
         .finally(() => (this.checkingTips = false))
     }
-    if (!this.ask || this.looking) return
+    if (!withGraphs || !this.ask || this.looking) return
+    const reads = possibleReads(heat, since, this.ranges)
+    if (!reads.length) return
     const params = { since, ranges: this.ranges }
-    this.looking = Promise.all(STORY_READS.map((name) => this.ask(name, params)))
+    this.looking = Promise.all(reads.map((name) => this.ask(name, params)))
       .then((lists) => {
         this.failures = 0
         // Found now: anything already older than stale is dropped.
