@@ -109,7 +109,7 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   assert.match(debugReads, /inspect\.revisions\b/)
   const raceCatalog = output.find((item) => item.name === 'race-statements').code
   assert.match(raceCatalog, /memory\.seedBeliefs\b/)
-  assert.doesNotMatch(raceCatalog, /memory\.loadBeliefs\b/)
+  assert.doesNotMatch(raceCatalog, /memory\.load(?:Beliefs|Feelings)\b/)
   for (const name of ['readCourse', 'linkFeatures', 'course.snow'])
     assert.ok(raceCatalog.includes(name), name)
   for (const name of ['bakeLine', 'threeMoveJumps', 'cellNeighbours'])

@@ -476,10 +476,17 @@ test('loading memory in the seed matches a separate restore including all map pr
     payoffs: [{ key: payoff(1).key, n: 3, mean: -1, heat: 1 }],
     feelings: [{ id: rival.id, respect: 0.8, grudge: 0.1, wins: 2, losses: 1, quiet: 1 }],
   }
-  const opts = { map: true, scouting: 1 }
+  const opts = { map: true, scouting: 1, rivals: [{ ...rival, mate: true, trust: 0.8 }] }
   const before = await open(t, opts)
   assert.ok(await restoreMind(engine, before, record))
   const after = await open(t, { ...opts, memory: record })
+  // Saved contest results belong to the returning rival. Crew membership
+  // and trust come from this heat and never from the old career record.
+  const ties = (mind) => read(mind.handle, 'MATCH (:Self)-[f:FEELS]->(:Rival) RETURN properties(f) AS tie')
+  assert.deepEqual(ties(after), ties(before))
+  assert.deepEqual(ties(after), [
+    { tie: { respect: 0.8, grudge: 0.1, wins: 2, losses: 1, mate: true, trust: 0.8 } },
+  ])
   assert.deepEqual(await saveMind(engine, after), await saveMind(engine, before))
   assert.equal(after.revisionSeq, 3)
   assert.deepEqual(after.episodes, [episode])
