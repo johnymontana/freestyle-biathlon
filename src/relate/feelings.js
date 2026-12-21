@@ -61,7 +61,10 @@ export function circuitFeelings(event) {
 }
 
 export function crewSteps({ crew, rivals, causes }) {
-  return [[crews, { crew, rivals }], ...batches(restore, 'events', causes, 16)]
+  return [
+    [crews, { crew, rivals: rivals.map(({ id, crew }) => ({ id, crew })) }],
+    ...batches(restore, 'events', causes, 16),
+  ]
 }
 
 // Skip unrelated events. For every relevant one, only its sequence number
