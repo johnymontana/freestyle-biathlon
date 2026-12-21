@@ -208,10 +208,10 @@ test('a speculative transaction in the race worker returns its result and rolls 
   await engine.free(db)
 })
 
-test('only a rolling-back worker transaction can try a temporary glide', async () => {
+test('only a rolling-back worker transaction can stage a shortcut price', async () => {
   const { engine } = await connect()
   const db = await engine.create()
-  const params = { entry: 1, to: 2, cost: 3 }
+  const params = { trial: { cost: 3 } }
   const unknown = /Unknown race statement/
   await assert.rejects(engine.call(db, tryLine, params), unknown)
   await assert.rejects(engine.seed([[tryLine, params]]), unknown)

@@ -14,15 +14,9 @@ export const conditions = statement(
   0.5,
 )
 
-// The centre line has no lateral choice, so its temporary edge carries
-// the sum of the prices into its cells. The whole piste remains available.
-export const tryLine = statement(
-  'mind.tryLine',
-  `MATCH (a:MCell {id: $entry}), (b:MCell {id: $to})
-   CREATE (a)-[:MGLIDE {cost: $cost}]->(b)`,
-  'write',
-  0.5,
-)
+// Stage the aggregate price privately. Only a rolling-back transaction
+// can create a Trial. Without it the trial route query returns no rows.
+export const tryLine = statement('mind.tryLine', 'CREATE (:Trial $trial)', 'write', 0.5)
 
 // Checksum inputs for tests only. Cover every label, property and endpoint,
 // including parallel edges with otherwise identical properties.

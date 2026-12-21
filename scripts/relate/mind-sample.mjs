@@ -71,7 +71,10 @@ try {
         opened,
         end: mib(),
         growthMiB: mib() - opened,
+        // Ordinary writes go through engine.call. A speculative write
+        // goes through tx.call and never becomes part of the stored graph.
         writes,
+        trialWrites: calls['mind.tryLine']?.count ?? 0,
         ...moves(heat, stats),
         calls,
       }),
