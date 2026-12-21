@@ -73,7 +73,7 @@ function holders(log, states) {
       const inputs = execute(it, view, h, choice)
       if (inputs && it.reason === 'recall' && it.action === 'jump' && rider.race.approach)
         rider.input.keys.add('Space')
-      if (inputs && states && it.reason === 'payoff') states.get(rider.id).trial.applied = true
+      if (inputs && states) states.get(rider.id).trial.applied = true
       return inputs && { name: it.tactic, inputs }
     },
     lane: (rider, h) => laneOf(held.get(rider.id), h.clock),
