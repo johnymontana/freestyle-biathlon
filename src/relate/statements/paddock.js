@@ -62,12 +62,13 @@ export const loadShows = statement(
   20,
 )
 
-// Both ends must already be public. Never create a placeholder for a missing tip.
+// Each pair is [source key, list of copies]. Both ends must already be
+// public. Never create a placeholder for a missing tip.
 export const linkHeard = statement(
   'paddock.linkHeard',
   `UNWIND $heard AS h
-   MATCH (a:Claim) WHERE a.key = h.key
-   MATCH (o:Claim) WHERE o.key = h.from
+   MATCH (o:Claim) WHERE o.key = h[0]
+   MATCH (a:Claim) WHERE a.key IN h[1]
    CREATE (a)-[:HEARD_FROM]->(o)`,
   'write',
   5,

@@ -101,10 +101,22 @@ export async function publishTo(engine, paddock, mind, rows) {
   return ok
 }
 
+// Several riders can repeat the same public claim. Seek the original
+// once per group, without inferring an absent source from a listener.
+export function tipGroups(heard) {
+  const groups = new Map()
+  for (const { from, key } of heard) {
+    if (!groups.has(from)) groups.set(from, [])
+    groups.get(from).push(key)
+  }
+  return [...groups]
+}
+
 export async function linkPaddock(engine, paddock) {
   if (!engine || !isOpen(paddock)) return null
+  if (!paddock.heard.length) return true
   const rows = await engine.transaction(paddock.handle, (tx) =>
-    tx.call(catalog.linkHeard, { heard: paddock.heard }),
+    tx.call(catalog.linkHeard, { heard: tipGroups(paddock.heard) }),
   )
   if (!rows) return null
   paddock.heard.length = 0
