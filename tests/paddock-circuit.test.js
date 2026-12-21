@@ -28,7 +28,7 @@ const ice = (station) => ({
   source: 'saw',
 })
 
-async function round(session, seed, ids, play) {
+async function round(session, seed, ids, play, { finish = true } = {}) {
   const riders = ids.map((id) => ({
     id,
     name: id.toUpperCase(),
@@ -49,17 +49,18 @@ async function round(session, seed, ids, play) {
   let gate
   try {
     for (const r of riders) {
+      const friend = r.id === 'e' ? 'b' : ids.at(-1)
       const rivals = riders
         .filter((s) => s !== r)
         .map(({ id, name }) => ({
           id,
           name,
           respect: 0.8,
-          grudge: r.id === 'd' && id === 'b' ? 0.95 : id === ids.at(-1) ? 0 : 0.7,
+          grudge: r.id === 'd' && id === 'b' ? 0.95 : id === friend ? 0 : 0.7,
         }))
       const mind = await createMind(engine, r.persona, { seed, lattice, lines, rivals, scouting: 0 })
       minds.push(mind)
-      if (r.id === 'a' || r.id === 'd') await observe(engine, mind, ice(r.id === 'a' ? 2 : 3))
+      if (['a', 'd', 'e'].includes(r.id)) await observe(engine, mind, ice(r.id === 'd' ? 3 : 2))
     }
     gate = startGate(engine, minds, heat, session)
     for (let i = 0; !gate.done; i++) {
@@ -70,7 +71,7 @@ async function round(session, seed, ids, play) {
     const listener = minds.at(-1)
     const tips = await engine.call(listener.handle, heard)
     const result = await play({ gate, heat, listener, tips })
-    await gate.finish()
+    if (finish) await gate.finish()
     return result
   } finally {
     await gate?.close()
@@ -171,3 +172,55 @@ test('turning off retelling leaves the next listener with no second-hand tip', a
     await session.close()
   }
 })
+
+test('a retry keeps completed rounds but discards deliveries from the abandoned heat', async () => {
+  const session = paddockSession()
+  try {
+    await round(session, 31, ['a', 'b'], () => {})
+    await round(session, 32, ['d', 'b'], ({ tips }) => assert.equal(tips.length, 1), { finish: false })
+    await round(session, 32, ['b', 'c'], ({ tips }) => assert.equal(tips[0].teller, 'b'))
+    assert.deepEqual([...session.trust.keys()], ['a', 'b'])
+    assert.deepEqual(
+      session.tips.map((t) => t.chain),
+      [['b', 'a']],
+    )
+  } finally {
+    await session.close()
+  }
+})
+
+for (const ids of [
+  ['b', 'e', 'c'],
+  ['e', 'b', 'c'],
+]) {
+  test('an incoming tip cannot rewrite a relay when ' + ids[0] + ' speaks first', async () => {
+    const session = paddockSession()
+    try {
+      await round(session, 31, ['a', 'b'], () => {})
+      // B repeats A's report to C. E tells only B about the very same cell.
+      // Both offers are fixed before either listener can change their mind.
+      await round(session, 32, ids, async (state) => {
+        const { gate, tips } = state
+        assert.equal(tips.length, 1)
+        assert.equal(tips[0].conf, 0.9 * 0.6 * 0.6)
+        for (const chain of [
+          ['b', 'e'],
+          ['c', 'b', 'a'],
+        ]) {
+          const key = claimKey(chain[0], 'ice', tips[0].spot)
+          const [tip] = await ask(engine, gate.paddock, 'tipChain', { key })
+          assert.deepEqual(tip.chain, chain)
+        }
+        assert.deepEqual((await miss(state, tips[0])).chain, ['c', 'b', 'a'])
+      })
+      assert.deepEqual(
+        session.tips.map((t) => t.chain),
+        [['e']],
+      )
+      assert.equal(session.trust.get('e'), 0.6)
+      assert.ok(session.trust.get('a') < 0.6 && session.trust.get('b') < 0.6)
+    } finally {
+      await session.close()
+    }
+  })
+}

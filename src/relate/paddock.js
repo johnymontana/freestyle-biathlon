@@ -10,6 +10,22 @@ import * as catalog from './statements/paddock.js'
 
 export const claimKey = (id, kind, spot) => id + '|' + kind + '@' + spot
 const scoped = (round, key) => (round > 1 && !key.startsWith(round + '/') ? round + '/' + key : key)
+const receipt = (key) => key + '/heard'
+
+// Incoming tips never replace an outgoing offer. Keep just the committed
+// receipt keys for this countdown so reads can use the unique claim index.
+export function recordReceipts(paddock, facts) {
+  if (!facts) return null
+  for (const { copy } of facts) if (copy) paddock.receipts.add(copy)
+  return true
+}
+
+function current(paddock, key) {
+  const offer = scoped(paddock.round, key)
+  const copy = receipt(offer)
+  return paddock.receipts.has(copy) ? copy : offer
+}
+
 const warm = { key: '', spot: '', s: 0, ahead: 20, g: 0.5, crew: '', from: '', to: '' }
 
 function roster(riders) {
@@ -30,20 +46,21 @@ export function opening(riders) {
 export async function openPaddock(engine, riders) {
   if (!engine) return null
   const handle = await openSeeded(engine, opening(riders))
-  return handle && { handle, heard: [], round: 1, closed: false }
+  return handle && { handle, heard: [], receipts: new Set(), round: 1, closed: false }
 }
 
 // The same handle spans the event. Prefix later keys so a rider can change
 // their story without rewriting a tip that an earlier listener repeated.
-export async function refresh(engine, paddock, riders) {
+export async function refresh(engine, paddock, riders, retry = false) {
   if (!engine || !isOpen(paddock)) return null
   const round = paddock.round + 1
   const result = await engine.transaction(paddock.handle, (tx) =>
-    tx.call(catalog.nextRound, { round, riders: roster(riders) }),
+    tx.call(catalog.nextRound, { round, riders: roster(riders), discard: retry ? paddock.round : null }),
   )
   if (!result) return null
   paddock.round = round
   paddock.heard.length = 0
+  paddock.receipts.clear()
   return paddock
 }
 
@@ -51,7 +68,7 @@ export async function discredit(engine, paddock, keys) {
   if (!engine || !isOpen(paddock)) return null
   if (!keys.length) return true
   return engine.transaction(paddock.handle, (tx) =>
-    tx.call(catalog.discredit, { keys: keys.map((key) => scoped(paddock.round, key)) }),
+    tx.call(catalog.discredit, { keys: keys.map((key) => current(paddock, key)) }),
   )
 }
 
@@ -176,14 +193,15 @@ export async function* buildPaddock(engine, riders, minds, share, session) {
 // but only copy a new belief learned from this teller into the public chain.
 export async function confirm(engine, paddock, delivery) {
   if (!engine || !isOpen(paddock)) return null
-  return engine.transaction(paddock.handle, (tx) => acknowledge(tx, delivery, paddock.round))
+  const facts = await engine.transaction(paddock.handle, (tx) => acknowledge(tx, delivery, paddock.round))
+  return recordReceipts(paddock, facts)
 }
 
 export async function acknowledge(tx, { from, to, facts, feeling }, round = 1) {
   const heard = facts.map(({ kind, spot, source, teller, t, conf, from: prior }) => {
     const key = scoped(round, claimKey(from, kind, spot))
     if (source !== 'told' || teller !== from || conf === prior) return { key, repeats: false }
-    return { key, repeats: true, copy: scoped(round, claimKey(to, kind, spot)), t, conf }
+    return { key, repeats: true, copy: receipt(scoped(round, claimKey(to, kind, spot))), t, conf }
   })
   const rows = await tx.call(catalog.delivered, { to, facts: heard })
   if (!rows || rows.length !== heard.length) return null
@@ -192,7 +210,7 @@ export async function acknowledge(tx, { from, to, facts, feeling }, round = 1) {
     if (!(await tx.call(catalog.loadShows, { rider: from, shows: [{ id: to, respect, grudge, t }] })))
       return null
   }
-  return true
+  return heard
 }
 
 export async function ask(engine, paddock, name, params = {}) {
@@ -201,11 +219,10 @@ export async function ask(engine, paddock, name, params = {}) {
   if (!engine || !isOpen(paddock)) return null
   if (circuit) {
     const args = { ...params, round: paddock.round }
-    if (name === 'falseTips')
-      args.falls = params.falls.map((f) => ({ ...f, key: scoped(paddock.round, f.key) }))
+    if (name === 'falseTips') args.falls = params.falls.map((f) => ({ ...f, key: current(paddock, f.key) }))
     return engine.call(paddock.handle, catalog.circuitReads[name], args)
   }
-  if (name === 'tipChain') params = { key: scoped(paddock.round, params.key) }
+  if (name === 'tipChain') params = { key: current(paddock, params.key) }
   return engine.call(paddock.handle, catalog.reads[name], params)
 }
 

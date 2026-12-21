@@ -18,6 +18,7 @@ import {
   confirm,
   discredit,
   openPaddock,
+  recordReceipts,
   refresh,
 } from './paddock.js'
 import { failedTips, listen } from './statements/mind.js'
@@ -32,6 +33,7 @@ const interrupted = new Error('Countdown ended')
 // rows carried between fields come from the completed round's named reads.
 export function paddockSession({ retelling = true } = {}) {
   let graph = null
+  let completed = 0
   let owner
   let closed = false
   let finishing
@@ -44,7 +46,7 @@ export function paddockSession({ retelling = true } = {}) {
     begin(engine, riders) {
       const open = async () => {
         if (closed) return null
-        if (graph) return refresh(engine, graph, riders)
+        if (graph) return refresh(engine, graph, riders, graph.round !== completed)
         graph = await openPaddock(engine, riders)
         // Only keep the free operation. The gate wrapper closes over a heat.
         owner = { free: engine.free }
@@ -58,6 +60,7 @@ export function paddockSession({ retelling = true } = {}) {
       if (closed || graph !== paddock) return null
       const run = async () => {
         if (!(await discredit(engine, graph, keys))) return
+        completed = graph.round
         const ranks = await ask(engine, graph, 'unreliable')
         this.trust = new Map((ranks ?? []).map(({ id, share }) => [id, 0.6 - 0.2 * share]))
         this.tips = retelling ? ((await ask(engine, graph, 'relay')) ?? []) : []
@@ -173,7 +176,7 @@ async function hear(engine, listener, paddock, pair, facts, t) {
   // cannot trigger another write after the first rider has started.
   const before = listener.revisionSeq
   try {
-    return await engine.transaction(
+    const sent = await engine.transaction(
       listener.handle,
       async (tx, other) => {
         const errors = await tx.call(failedTips)
@@ -194,6 +197,7 @@ async function hear(engine, listener, paddock, pair, facts, t) {
       },
       { pair: paddock.handle },
     )
+    return recordReceipts(paddock, sent)
   } catch (error) {
     listener.revisionSeq = before
     throw error

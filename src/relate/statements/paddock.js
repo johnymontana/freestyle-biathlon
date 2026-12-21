@@ -80,7 +80,7 @@ export const disputed = statement(
    MATCH (a:Claim)-[:ABOUT]->(s)<-[:ABOUT]-(b:Claim)
    WHERE a.kind = b.kind AND a.conf > 0.5 AND b.conf < 0.2 AND a.round = b.round
      AND EXISTS { MATCH (r:Rider {active:true})-[:CLAIMS]->(a) WHERE r.round = a.round }
-   RETURN s.key AS spot, a.kind AS kind, a.rider AS holder, b.rider AS doubter
+   RETURN DISTINCT s.key AS spot, a.kind AS kind, a.rider AS holder, b.rider AS doubter
    ORDER BY spot, kind, holder, doubter`,
   'read',
   2,
@@ -182,7 +182,6 @@ export const delivered = statement(
      WITH l, c, s, f WHERE f.repeats
      MERGE (a:Claim {key: f.copy})
        ON CREATE SET a.kind = c.kind, a.source = 'told', a.rider = $to, a.spot = c.spot, a.station = c.station
-     WITH l, c, s, a, f WHERE a.source = 'told'
      SET a.conf = f.conf, a.t = f.t, a.round = c.round
      WITH l, c, s, a
      CALL (a) { MATCH (a)-[old:HEARD_FROM]->() DELETE old }
@@ -198,11 +197,14 @@ export const reads = { disputed, tipChain, whoKnows, crewKnowledge, feudTriangle
 
 // New entrants get a rider node. Keep the previous witnesses and deliveries
 // for the chain and the reliability ranking, but discard undelivered offers.
+// A retry must not add claims to the ranking from a heat nobody finished.
 export const nextRound = statement(
   'paddock.nextRound',
   `MATCH (r:Rider) SET r.active = false
    WITH count(r) AS previous
    CALL () { MATCH ()-[e:OFFERS|SHOWS]->() DELETE e }
+   CALL () { WITH $discard AS abandoned WHERE abandoned IS NOT NULL
+             MATCH (c:Claim) WHERE c.round = abandoned DETACH DELETE c }
    UNWIND $riders AS next
    MERGE (r:Rider {id:next.id})
    SET r.name = next.name, r.crew = next.crew, r.player = next.player,
