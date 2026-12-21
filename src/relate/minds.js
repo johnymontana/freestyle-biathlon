@@ -177,10 +177,18 @@ export async function openMinds(
   let failed = false
   let closed = false
   // A failure lets each rider drop its intent on its next tick, logged, so a replay drops it too.
-  const unsubscribe = engine.onFailure(() => (failed = true))
+  let waiting = null
+  const unsubscribe = engine.onFailure(() => {
+    failed = true
+    waiting?.()
+    waiting = null
+  })
   const stats = {
     elapsed: engine.elapsed,
     worker: !!engine.pageTime,
+    get failed() {
+      return failed
+    },
     get skipped() {
       return plan.skipped
     },
@@ -198,7 +206,6 @@ export async function openMinds(
   // Pacing: the engine time at the start of this frame's calls, and the turn waiting for a frame.
   const pacing = Number.isFinite(callMs)
   let callMark = mark
-  let waiting = null
   // A call may run now, or returns a promise of the next frame. Null when it may run.
   function pace() {
     if (!pacing || engine.elapsed() - callMark < callMs) return null
@@ -208,8 +215,11 @@ export async function openMinds(
   const paced = Object.create(engine, {
     call: {
       value: async (handle, statement, params) => {
+        // An in-flight worker reply may arrive after the last frame.
+        if (closed || failed) return null
         const wait = pace()
         if (wait) await wait
+        if (closed || failed) return null
         return engine.call(handle, statement, params, (stats.calls[statement.name] ??= []))
       },
     },
@@ -381,7 +391,7 @@ export async function openMinds(
       if (closed) return
       closed = true
       bind(brains, null)
-      // A turn waiting for a frame goes on, and fails on its freed mind.
+      // A turn waiting for a frame wakes and stops before its next call.
       waiting?.()
       waiting = null
       unsubscribe()

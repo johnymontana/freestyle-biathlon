@@ -55,6 +55,23 @@ test('race transactions commit, isolate uncommitted rows and roll back on error'
   await engine.free(other)
 })
 
+test('a queued write stays outside the next transaction even when that transaction rolls back', async () => {
+  const { engine } = await connect()
+  const db = await engine.create()
+  let write, second
+  await engine.transaction(db, async () => {
+    write = engine.call(db, loadFeatures, load(42))
+    second = engine.transaction(db, async (tx) => {
+      await tx.call(loadFeatures, load(18))
+      throw new Error('discard')
+    })
+  })
+  await assert.rejects(second, /discard/)
+  await write
+  assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [gate(42)])
+  await engine.free(db)
+})
+
 test('free waits for the last call and commit of an open race transaction', async () => {
   const { engine } = await connect()
   const db = await engine.create()

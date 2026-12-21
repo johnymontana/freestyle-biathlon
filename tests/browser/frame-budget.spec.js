@@ -94,15 +94,22 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
         polling: 1000,
       },
     )
-    await page.waitForFunction(
-      ([s]) => {
-        const text = document.getElementById('timer').textContent.trim()
-        const t = text.split(':').reduce((sum, part) => sum * 60 + Number(part), 0)
-        return t >= s
-      },
-      [RACE_SECONDS],
-      { timeout: WAIT, polling: 1000 },
-    )
+    const reach = (seconds) =>
+      page.waitForFunction(
+        ([s]) => {
+          const text = document.getElementById('timer').textContent.trim()
+          const t = text.split(':').reduce((sum, part) => sum * 60 + Number(part), 0)
+          return t >= s
+        },
+        [seconds],
+        { timeout: WAIT, polling: 1000 },
+      )
+    await reach(RACE_SECONDS / 2)
+    const halfway = await page.evaluate(() => {
+      const stats = window.glacierMindStats
+      return stats && stats.turns - stats.missed
+    })
+    await reach(RACE_SECONDS)
     const raced = seconds(await page.locator('#timer').textContent())
     const { frames, intervals, stats } = await page.evaluate(() => ({
       frames: window.glacierRelate ?? [],
@@ -137,6 +144,8 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
       samples.sort((a, b) => a - b)
       console.log(name, samples.length, 'median', percentile(samples, 0.5), 'p95', percentile(samples, 0.95))
     }
+    assert.equal(stats.failed, false, 'the race engine stopped')
+    assert.ok(turns - missed > halfway, 'no further decisions in the second half of the race')
     assert.ok(stats.worker, 'the race engine did not start in a worker')
     assert.ok(frames.length > 100, `only ${frames.length} frames measured`)
     assert.ok(sorted.at(-1) > 0, 'no Relate time recorded: the minds did not run')
