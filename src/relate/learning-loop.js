@@ -75,7 +75,7 @@ export async function learningLoop(engine, session, riders, heat, lattice) {
         if (forgotten.has(mind.id)) continue
         // Finishes can fall between scheduled turns.
         const rows = observations(mind.id, heat, state.since, state.sample)
-        if (rows.length) await writeEpisodes(engine, mind, rows)
+        if (rows.length && !(await writeEpisodes(engine, mind, rows, true))) continue
         // Never replace an older memory we couldn't read before the heat.
         const canSave = !!records || retry?.has(mind.id) === false
         const record = canSave ? await saveMind(engine, mind) : null

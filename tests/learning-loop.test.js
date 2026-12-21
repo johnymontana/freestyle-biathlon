@@ -9,6 +9,7 @@ import { minded } from '../src/rivals/minded.js'
 import { careerSlot } from '../src/relate/career-slot.js'
 import { courseLattice, CENTRE_LANE } from '../src/relate/lattice.js'
 import { sample } from '../src/relate/episodes.js'
+import { writeSteps } from '../src/relate/seed.js'
 import { intentFrom } from '../src/relate/think.js'
 import { LAG, forgetLearning, openMinds, tapedMinds } from '../src/relate/minds.js'
 import { mindEngine } from '../scripts/relate/minds-runner.mjs'
@@ -217,6 +218,38 @@ test('an immediate restart waits for the last snapshot and story, including a co
   assert.equal(again.minds()[0].mind.episodes.at(-1).kind, 'fall')
   next.rider.race.phase = 'done'
   assert.equal((await again.rememberLearning()).get(rider.id).heat, 2)
+})
+
+test('an event after the last turn uses a results write and cannot advance a failed save', async (t) => {
+  for (const fail of [false, true]) {
+    const { heat, rider } = approaching()
+    let commits = 0
+    const remote = {
+      ...engine,
+      call(db, statement, params) {
+        assert.notEqual(statement.name, 'mind.episode', 'late episode used the race deadline')
+        return engine.call(db, statement, params)
+      },
+      writeSteps(db, steps) {
+        if (steps.some(([s]) => s.name === 'mind.episode')) {
+          commits++
+          if (fail) return null
+        }
+        return writeSteps(engine, db, steps)
+      },
+    }
+    const learning = { career: { loadRivals: () => new Map() } }
+    const field = await openMinds(remote, heat, { ...options, learning })
+    t.after(() => field.close())
+    await turn(field, heat, rider)
+    heat.log(rider, 'fall', 'fall', { cause: 'balance' })
+    rider.race.phase = 'done'
+    const records = await field.rememberLearning()
+    assert.equal(commits, 1)
+    assert.equal(records.has(rider.id), !fail)
+    assert.equal(learning.episodes.has(rider.id), !fail)
+    assert.equal(field.minds()[0].mind.episodes.length, fail ? 0 : 1)
+  }
 })
 
 test('a settled field drains the last paced write and hands its record to the career transaction', async (t) => {
