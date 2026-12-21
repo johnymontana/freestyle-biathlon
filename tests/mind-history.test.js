@@ -113,6 +113,67 @@ test('2,000 observations leave eight revisions per belief and 400 reachable in t
   }
 })
 
+test('two sight changes share a write, in key order, and each chain drops its own tail', async (t) => {
+  const mind = await open()
+  t.after(() => freeMind(engine, mind))
+  for (const station of [1, 2]) await observe(engine, mind, { ...tip(0, 1), ...patch(station) })
+  const writes = []
+  const paced = {
+    call(db, statement, params) {
+      if (statement === catalog.reviseLocal || statement === catalog.revise) writes.push(statement)
+      return engine.call(db, statement, params)
+    },
+  }
+  const sight = (i) =>
+    perceive(
+      paced,
+      mind,
+      { situation: {}, near: [], seen: [] },
+      [2, 1].map((station) => ({ ...patch(station), conf: i % 2 })),
+      i + 1,
+    )
+  const history = (station) => beliefHistory(engine, mind, beliefKey('ice', patch(station).spot))
+  assert.ok(await sight(0))
+  assert.deepEqual(writes, [catalog.reviseLocal])
+  for (const station of [1, 2]) {
+    const [told, saw] = await history(station)
+    assert.equal(told.rival, rivals[0].id)
+    assert.deepEqual([saw.seq, saw.cause, saw.from, saw.conf], [station + 2, 'saw', 1, 0.5])
+  }
+  for (let i = 1; i < 8; i++) assert.ok(await sight(i))
+  for (const station of [1, 2])
+    assert.deepEqual(
+      (await history(station)).map((r) => r.seq),
+      Array.from({ length: 8 }, (_, i) => station + (i + 1) * 2),
+    )
+  // A batch straddling the global cap must run the ordinary prune on #401.
+  mind.revisionSeq = 399
+  assert.ok(await sight(8))
+  assert.deepEqual(writes.slice(-2), [catalog.reviseLocal, catalog.revise])
+  assert.equal((await history(1)).at(-1).seq, 400)
+  assert.equal((await history(2)).at(-1).seq, 401)
+})
+
+test('an interrupted sighting batch reserves both numbers and leaves the old links intact', async (t) => {
+  const mind = await open()
+  t.after(() => freeMind(engine, mind))
+  const saw = [1, 2].map((station) => ({ ...patch(station), conf: 0 }))
+  for (const station of [1, 2]) await observe(engine, mind, { ...tip(0, 1), ...patch(station) })
+  const stopped = {
+    call: (db, statement, params) =>
+      statement === catalog.reviseLocal ? null : engine.call(db, statement, params),
+  }
+  assert.equal(await perceive(stopped, mind, { situation: {}, near: [], seen: [] }, saw, 1), null)
+  assert.equal(mind.revisionSeq, 4)
+  for (const row of saw) {
+    const chain = await beliefHistory(engine, mind, beliefKey('ice', row.spot))
+    assert.deepEqual(
+      chain.map((r) => r.rival),
+      [rivals[0].id],
+    )
+  }
+})
+
 test('a tip, a retelling and a direct sighting keep their causes and replaced confidence', async (t) => {
   const mind = await open()
   t.after(() => freeMind(engine, mind))

@@ -12,25 +12,32 @@ const capMind = 'CALL () { MATCH (old:Revision) WITH old ORDER BY old.seq DESC S
 
 // One call only on a material change. WAS reaches the latest revision. Along
 // each BEFORE chain the oldest revision is the tail, so both caps prune tails.
-const append = `MATCH (b:Belief {key: $key})
+const append = (match, fields) => `${match}
    OPTIONAL MATCH (b)-[w:WAS]->(prev:Revision)
    DELETE w
-   CREATE (b)-[:WAS]->(rev:Revision {seq: $seq, belief: $key, from: $from, conf: $conf,
-     t: $t, source: $source, cause: $cause, event: $event})
+   CREATE (b)-[:WAS]->(rev:Revision {t: $t, cause: $cause, ${fields}})
    FOREACH (p IN CASE WHEN prev IS NULL THEN [] ELSE [prev] END | CREATE (rev)-[:BEFORE]->(p))
    WITH rev`
+const single = append(
+  'MATCH (b:Belief {key: $key})',
+  'seq: $seq, belief: $key, from: $from, conf: $conf, source: $source, event: $event',
+)
+const local = append(
+  'UNWIND $changes AS c MATCH (b:Belief) WHERE b.key = c.key',
+  'seq: c.seq, belief: c.key, from: c.from, conf: c.conf, source: c.source',
+)
 
 const teller = 'CALL (rev) { MATCH (r:Rival) WHERE r.id = $rival CREATE (rev)-[:BECAUSE]->(r) }'
 const witness = 'CALL (rev) { MATCH (s:Seen) WHERE s.seq = $event CREATE (rev)-[:BECAUSE]->(s) }'
 const revision = (name, ...clauses) =>
-  statement(name, [append, ...clauses, 'RETURN rev.seq AS seq'].join('\n   '), 'write', 7)
+  statement(name, [...clauses, 'RETURN rev.seq AS seq'].join('\n   '), 'write', 7)
 
 // Avoid looking up an absent cause. Until the 401st change, the entire
 // mind fits, but a single belief can already need its oldest revision removed.
-export const reviseLocal = revision('mind.reviseLocal', capBelief)
-export const reviseTold = revision('mind.reviseTold', teller, capBelief)
-export const reviseSeen = revision('mind.reviseSeen', witness, capBelief)
-export const revise = revision('mind.revise', teller, witness, capBelief, 'WITH rev', capMind)
+export const reviseLocal = revision('mind.reviseLocal', local, capBelief)
+export const reviseTold = revision('mind.reviseTold', single, teller, capBelief)
+export const reviseSeen = revision('mind.reviseSeen', single, witness, capBelief)
+export const revise = revision('mind.revise', single, teller, witness, capBelief, 'WITH rev', capMind)
 
 export const beliefHistory = /* @__PURE__ */ statement(
   'mind.beliefHistory',
