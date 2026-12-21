@@ -277,7 +277,9 @@ export class Playback {
   highlight(moment) {
     this.pair = moment.rider ?? null
     this.loop = this.clip(moment.start, moment.end)
-    this.seek(moment.start)
+    // Watch starts just before the named event. Keep the full lead-in for
+    // subsequent loops and for highlights chosen from the replay list.
+    this.seek(moment.type === 'story' ? Math.max(moment.start, moment.at - 0.5) : moment.start)
     this.playing = true
   }
   toggleLoop() {
