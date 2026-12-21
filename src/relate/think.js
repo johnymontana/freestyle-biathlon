@@ -104,12 +104,21 @@ function feel(decision, persona) {
   for (const n of decision.near) {
     if (Math.abs(n.along) > THINK.reach) continue
     let it = null
-    if ((n.grudge ?? 0) >= THINK.grudge) {
-      if (n.along <= 0 && -n.along < TACTICS.blockGap) it = { tactic: 'block', weight: n.grudge }
+    if (!n.mate && (n.grudge ?? 0) >= THINK.grudge && Math.abs(n.across) <= shove.across) {
+      if (n.along <= -shove.along && -n.along < TACTICS.blockGap && (n.closing ?? 0) >= 0)
+        it = { tactic: 'block', weight: n.grudge }
       else if (Math.abs(n.along) < shove.along && n.across && (persona.aggression ?? 0) >= 0.5)
         it = { tactic: 'shove', weight: n.grudge }
     }
-    if (!it && (n.respect ?? 0) >= THINK.respect && n.along > 0 && n.along < slipstream.far + slipstream.fade)
+    // Only take an existing wake, with room ahead for the fixed decision lag.
+    // Don't cross the field or follow a rider into a last-second slingshot.
+    if (
+      !it &&
+      (n.respect ?? 0) >= THINK.respect &&
+      n.tow !== false &&
+      n.along >= TACTICS.slingshotGap &&
+      n.along < slipstream.far + slipstream.fade
+    )
       it = { tactic: 'draft', weight: n.respect }
     if (!it) continue
     const better =
@@ -140,7 +149,15 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
     return intent({ tactic: 'recover', expiry, reason: 'recover' })
   }
   if (decision.piste) return intent({ tactic: 'conserve', reason: 'piste', expiry })
-  const felt = feel(decision, persona)
+  // Keep avoidance and a learned veto on a failed shove ahead of a feud.
+  const felt =
+    at.contact !== false &&
+    !decision.beliefs.some((b) => b.lane === at.lane && HAZARDS.has(b.kind)) &&
+    feel(decision, persona)
+  if (felt?.tactic === 'shove' && decision.learn?.target === felt.target) {
+    const learned = learnedIntent(decision.learn, persona, at.roll, at.clock)
+    if (learned) return learned
+  }
   if (felt) return intent({ tactic: felt.tactic, target: felt.target, expiry, reason: felt.reason })
   const diversion = avoid(decision, persona, at, trees)
   if (!diversion) return learnedIntent(decision.learn, persona, at.roll, at.clock)

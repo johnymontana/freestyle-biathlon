@@ -2,6 +2,7 @@
 // cell key from #45 and never holds :Cell nodes, so no query in it reaches course ground truth.
 // Later issues add labels (Tactic #201; Context, Payoff and Scar #203) beside these, not in place of them.
 import { statement } from './index.js'
+import { historySchema } from './history.js'
 
 export const spotKey = statement(
   'mind.spotKey',
@@ -48,7 +49,17 @@ export const seenSeq = statement(
   null,
 )
 
-export const schema = [spotKey, beliefKey, spotStation, stepStation, stepI, rivalId, tacticName, seenSeq]
+export const schema = [
+  spotKey,
+  beliefKey,
+  spotStation,
+  stepStation,
+  stepI,
+  rivalId,
+  tacticName,
+  seenSeq,
+  ...historySchema,
+]
 
 // $names: TACTIC_NAMES from src/rivals/intent.js (#201), one :Tactic each.
 export const seedTactics = statement(
@@ -109,34 +120,41 @@ export const witness = statement(
   `UNWIND $seen AS e
    CREATE (:Seen {seq: e.seq, kind: e.kind, rider: e.rider, other: e.other, d: e.d, t: e.t})
    WITH count(*) AS added
-   MATCH (old:Seen) WITH old ORDER BY old.seq DESC SKIP 32 DELETE old`,
+   MATCH (old:Seen) WITH old ORDER BY old.seq DESC SKIP 32 DETACH DELETE old`,
   'write',
   1,
 )
 
 // What the rider saw of the snow on its turn (#59, $saw: [{key, spot, run, station, lane, kind,
-// conf, t}]): a belief from sight, or a held one moved halfway to the new reading, as observe does.
+// conf, t}]): a belief from sight, or a held one moved halfway to the new reading.
+// Seeing a patch first hand confirms scouting or a tip. A crash stays the source.
+// Snapshot the old properties before SET so JavaScript can skip unchanged revisions.
 export const sawSnow = statement(
   'mind.sawSnow',
   `UNWIND $saw AS b
    MERGE (s:Spot {key: b.spot}) ON CREATE SET s.run = b.run, s.station = b.station, s.lane = b.lane
-   MERGE (bl:Belief {key: b.key})
-     ON CREATE SET bl.kind = b.kind, bl.conf = b.conf, bl.t = b.t, bl.source = 'saw'
-     ON MATCH SET bl.conf = (bl.conf + b.conf) / 2.0, bl.t = b.t
+   MERGE (bl:Belief {key: b.key}) ON CREATE SET bl.kind = b.kind
+   WITH s, b, bl, bl.conf AS prior, bl.source AS previous
+   SET bl.conf = (coalesce(prior, b.conf) + b.conf) / 2.0, bl.t = b.t, bl.doubt = false,
+       bl.source = CASE WHEN previous = 'crashed' THEN previous ELSE 'saw' END
    MERGE (bl)-[:ABOUT]->(s)
-   RETURN s.station AS station, s.lane AS lane, bl.kind AS kind, bl.conf AS conf`,
+   RETURN s.station AS station, s.lane AS lane, bl.kind AS kind, bl.conf AS conf,
+          bl.key AS key, prior AS from, previous, bl.source AS source`,
   'write',
   1,
 )
 
 // A crash where the rider believed nothing of this kind (#59): a belief from the crash at full
-// confidence. A belief it already held is left as it was.
+// confidence. This includes a hazard previously dismissed as absent.
 export const crashed = statement(
   'mind.crashed',
   `MERGE (s:Spot {key: $spot}) ON CREATE SET s.run = $run, s.station = $st, s.lane = $lane
-   MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind, b.conf = 1, b.t = $t, b.source = 'crashed'
+   MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind
+   WITH s, b, b.conf AS prior, b.source AS previous
+   FOREACH (_ IN CASE WHEN prior IS NULL OR b.doubt = true THEN [1] ELSE [] END |
+     SET b.conf = 1, b.t = $t, b.source = 'crashed', b.doubt = false)
    MERGE (b)-[:ABOUT]->(s)
-   RETURN b.source AS source, b.conf AS conf`,
+   RETURN b.key AS key, prior AS from, previous, b.source AS source, b.conf AS conf`,
   'write',
   1,
 )
@@ -150,11 +168,11 @@ export const createSelf = statement(
   null,
 )
 
-// $rivals: [{id, name, respect, grudge}].
+// $rivals: [{id, name, respect, grudge, trust, mate}].
 export const loadRivals = statement(
   'mind.loadRivals',
   `MATCH (s:Self) UNWIND $rivals AS r
-   CREATE (s)-[:FEELS {respect: r.respect, grudge: r.grudge, wins: 0, losses: 0}]->(:Rival {id: r.id, name: r.name})`,
+   CREATE (s)-[:FEELS {respect: r.respect, grudge: r.grudge, trust: r.trust, mate: r.mate, wins: 0, losses: 0}]->(:Rival {id: r.id, name: r.name})`,
   'write',
   null,
 )
@@ -205,10 +223,10 @@ export const decide = /* @__PURE__ */ statement(
      COLLECT { MATCH (a:Step {station: $s})-[:THEN*0..4]->(n:Step)
                RETURN {i: n.i, st: n.station, lane: n.lane, action: n.action} } AS steps,
      COLLECT { MATCH (me)-[f:FEELS]->(r:Rival) WHERE r.id IN $near
-               RETURN {id: r.id, grudge: f.grudge, respect: f.respect} } AS feelings,
+               RETURN {id: r.id, grudge: f.grudge, respect: f.respect, mate: f.mate} } AS feelings,
      COLLECT { MATCH (me)-[n:NEAR]->(r:Rival) OPTIONAL MATCH (me)-[f:FEELS]->(r)
                RETURN {id: r.id, along: n.along, across: n.across, closing: n.closing, tow: n.tow,
-                       grudge: f.grudge, respect: f.respect} } AS near,
+                       grudge: f.grudge, respect: f.respect, mate: f.mate} } AS near,
      me {.place, .gapAhead, .gapBehind, .boost, .balance, .chain, .toRange, .toFinish, .t} AS situation`,
   'read',
   2,
@@ -218,9 +236,12 @@ export const decide = /* @__PURE__ */ statement(
 export const observe = statement(
   'mind.observe',
   `MERGE (s:Spot {key: $spot}) ON CREATE SET s.run = $run, s.station = $st, s.lane = $lane
-   MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind, b.conf = $conf, b.t = $t, b.source = $source
-     ON MATCH SET b.conf = (b.conf + $conf) / 2.0, b.t = $t
-   MERGE (b)-[:ABOUT]->(s) RETURN b.conf AS conf`,
+   MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind
+   WITH s, b, b.conf AS prior, b.source AS previous
+   SET b.conf = (coalesce(prior, $conf) + $conf) / 2.0, b.t = $t, b.source = $source,
+       b.doubt = CASE WHEN $source IN ['saw', 'crashed'] THEN false ELSE b.doubt END
+   MERGE (b)-[:ABOUT]->(s)
+   RETURN b.key AS key, prior AS from, previous, b.source AS source, b.conf AS conf`,
   'write',
   1,
 )
@@ -248,7 +269,7 @@ export const turn = statement(
      COLLECT { MATCH (a:Step {station: $s})-[:THEN*0..3]->(n:Step)
                RETURN {st: n.station, lane: n.lane} } AS steps,
      COLLECT { MATCH (me)-[f:FEELS]->(r:Rival) WHERE r.id IN $near
-               RETURN {id: r.id, grudge: f.grudge, respect: f.respect} } AS feelings`,
+               RETURN {id: r.id, grudge: f.grudge, respect: f.respect, mate: f.mate} } AS feelings`,
   'read',
   1,
 )

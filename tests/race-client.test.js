@@ -4,6 +4,11 @@ import { mindEngine } from '../scripts/relate/minds-runner.mjs'
 import { connectRace } from '../src/relate/race-client.js'
 import { openSeeded } from '../src/relate/seed.js'
 import { raceHost } from '../src/relate/race-host.js'
+import { circuitFeelings, crewSteps } from '../src/relate/feelings.js'
+import { beliefHistory } from '../src/relate/history.js'
+import { beliefKey, perceive } from '../src/relate/mind.js'
+import { grudges } from '../src/relate/statements/feelings.js'
+import { createSelf, loadRivals } from '../src/relate/statements/mind.js'
 import { readMeta } from '../src/relate/statements/career.js'
 import { loadFeatures, nextGate } from '../src/relate/statements/course.js'
 
@@ -157,4 +162,27 @@ test('a speculative transaction in the race worker returns its result and rolls 
   assert.deepEqual(result, [gate(12)])
   assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [])
   await engine.free(db)
+})
+
+test('a worker turn records the cause of a grudge and a crash in the same private graph', async (t) => {
+  const { engine } = await connect()
+  const handle = await engine.create()
+  t.after(() => engine.free(handle))
+  const me = { id: 'a', name: 'A', skill: 0.5, risk: 0.4, aggression: 0.6, accuracy: 0.7, flair: 0.2 }
+  const social = circuitFeelings().seed({ ...me, rivals: ['b'] }, [{ id: 'b', name: 'B' }])
+  await engine.transaction(handle, async (tx) => {
+    await tx.call(createSelf, me)
+    await tx.call(loadRivals, { rivals: social.rivals })
+    for (const [statement, params] of crewSteps(social)) await tx.call(statement, params)
+  })
+  const mind = { handle, id: me.id, run: 1, social }
+  const seen = [
+    { seq: 0, t: 1, d: 9, kind: 'shove', rider: 'b', other: me.id },
+    { seq: 1, t: 2, d: 10, kind: 'fall', rider: me.id, other: null },
+  ]
+  const hit = { kind: 'ice', spot: 'r1:s1:l4', station: 1, lane: 4, t: 2, event: 1 }
+  assert.ok(await perceive(engine, mind, { situation: {}, near: [], seen }, [], 2, [hit]))
+  const [cause] = await engine.call(handle, grudges, { threshold: 0.6 })
+  const [revision] = await beliefHistory(engine, mind, beliefKey(hit.kind, hit.spot))
+  assert.deepEqual([cause.target, cause.seq, revision.cause, revision.event], ['b', 0, 'crashed', 1])
 })

@@ -887,6 +887,7 @@ async function raceHeat() {
 function settleCircuit() {
   const due = circuitHeat?.course === race?.course.id && run?.heat && race.phase === 'done'
   if (circuitOutcome || !due || !run.settled) return circuitOutcome
+  if (__RELATE__) riderMinds?.remember()
   circuitOutcome = circuit.record(run.results())
   return circuitOutcome
 }
@@ -1158,6 +1159,7 @@ const openFieldMinds =
           .then(([engine, { openMinds }, { FRAME_CALL_MS, rateFor }]) =>
             openMinds(engine, heat, {
               lines,
+              event: circuitHeat ? circuit.event : null,
               world: () => relateWorlds.current,
               rate: rateFor(graphics.level),
               callMs: FRAME_CALL_MS,

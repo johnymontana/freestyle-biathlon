@@ -81,6 +81,8 @@ After `pnpm build`, run `pnpm test:browser` with Playwright’s Chromium, WebKit
 
 To inspect a heat, run `node scripts/relate/mind-sample.mjs --heats 3 > glacier-rush-heat-sample.json`. It races seven minds alongside an average scripted player on Rising Wolf. The first heat goes to the capture file for `node scripts/relate/load-capture.mjs glacier-rush-heat-sample.json`. Each heat prints query timings, write counts and WebAssembly memory to stderr. Growth starts when all seven minds have opened and measures the high-water mark of the shared instance.
 
+To isolate the cost of retaining belief changes, repeat the same command with `--history off` in a fresh process. Compare the per-rider revision counts, writes, query times and memory. Both runs update the rider’s current beliefs and route prices. The history run also prints an example belief and its surviving revisions. [ADR 0056](docs/adr/ADR/0056.md) describes how each mind remembers events across a Circuit and keeps the reasons for a change of belief. Run `node --test tests/feelings.test.js tests/mind-history.test.js tests/race-client.test.js` to exercise both histories and the worker.
+
 `movesShare` is the fraction of all mind turns that overrode the rule tactic or supplied a different lane to the follower. It counts each intent once. The reason rows count the log, including explicit returns to the rule. Silent turns count only in the denominator. Headless turns are awaited without a time budget, so use the frame test for live late and skipped counts. `pnpm relate:quality -- --policy mind` gives the race-quality bands for a minded field.
 
 ## Golden heats

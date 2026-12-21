@@ -10,6 +10,9 @@ import { lineSteps } from './lines.js'
 import { closeOnce, isOpen, openSeeded } from './seed.js'
 import { TACTIC_NAMES } from '../rivals/intent.js'
 import { mapGrid, mapSteps, reprice, repriceMany } from './map.js'
+import { crewSteps, reactToSeen } from './feelings.js'
+import { revise } from './history.js'
+import { absent } from './statements/history.js'
 import { learningSchema } from './statements/learn.js'
 import * as catalog from './statements/mind.js'
 
@@ -86,7 +89,7 @@ export function scoutBeliefs(lattice, steps, { persona, scouting, seed }) {
 // baked lines from loadLines; `rivals` is [{id, name, respect?, grudge?}].
 export function seedSteps(
   persona,
-  { lattice, lines, rivals = [], scouting = scoutingFor(persona), seed, map = false },
+  { lattice, lines, rivals = [], scouting = scoutingFor(persona), seed, map = false, social },
 ) {
   if (!Number.isInteger(seed)) throw new Error("a mind needs the rider's integer seed")
   // The hash itself is async, so the lines are checked against what seeding reads from the lattice.
@@ -112,9 +115,12 @@ export function seedSteps(
           name: r.name,
           respect: r.respect ?? 0.5,
           grudge: r.grudge ?? 0,
+          trust: r.trust ?? 0.5,
+          mate: r.mate ?? false,
         })),
       },
     ],
+    ...(social ? crewSteps(social) : []),
     [catalog.loadBeliefs, { beliefs }],
     ...(map ? mapSteps(lattice, persona, beliefs) : []),
     [catalog.loadSteps, { steps }],
@@ -135,7 +141,9 @@ export async function createMind(engine, persona, options) {
       id: persona.id,
       run: options.lattice.meta.run,
       line: profileOf(persona),
+      ...(options.social && { social: options.social }),
       ...(options.map && { map: mapGrid(options.lattice, persona) }),
+      ...(options.history === false && { history: false }),
       closed: false,
     }
   )
@@ -203,42 +211,63 @@ export async function intend(engine, mind, it, t) {
 // One turn's perception (#202): `seen` from src/rivals/perceive.js, and `saw`, the snow the rider
 // saw from src/relate/senses.js, as [{ kind, spot, station, lane, conf }]. The witnessed events
 // and the snow are written only when there are any, each in a call of its own.
-export async function perceive(engine, mind, { situation, near, seen }, saw, t) {
+export async function perceive(engine, mind, { situation, near, seen }, saw, t, crashes = []) {
   if (!isOpen(mind)) return null
   for (const b of saw) if (!BELIEF_KINDS.includes(b.kind)) throw new Error(`unknown belief kind ${b.kind}`)
   if ((await engine.call(mind.handle, catalog.perceive, { s: situation, t, near })) === null) return null
   if (seen.length && (await engine.call(mind.handle, catalog.witness, { seen })) === null) return null
+  if (seen.length && !(await reactToSeen(engine, mind, seen))) return null
+  // The witnessing write comes first so a crash can name its Seen event.
+  for (const hit of crashes) if ((await crashed(engine, mind, hit)) === null) return null
   if (saw.length) {
     const rows = saw.map((b) => ({ ...b, key: beliefKey(b.kind, b.spot), run: mind.run, t }))
     const changes = await engine.call(mind.handle, catalog.sawSnow, { saw: rows })
     if (!changes) return null
-    // Price the confidence actually stored, including any earlier scouting.
-    if (mind.map) return repriceMany(engine, mind, changes)
+    // Price the new heads even if a later history write times out.
+    if (mind.map && !(await repriceMany(engine, mind, changes))) return null
+    // Assign sequence numbers in cell order regardless of graph return order.
+    for (const row of changes.toSorted(byKey('key')))
+      if (!(await revise(engine, mind, row, 'saw', t))) return null
   }
   return true
 }
 
-// A crash at `spot` with a hazard of `kind` there (#59). Resolves to true when the rider had no
-// such belief and now holds one from the crash, false when it already believed it.
-export async function crashed(engine, mind, { kind, spot, station, lane, t }) {
+// Keep the map current before the optional revision, as for a batch of sightings.
+async function recordChange(engine, mind, row, station, lane, kind, cause, t, rival, event) {
+  if (mind.map && !(await reprice(engine, mind, { station, lane }, kind, row.conf))) return null
+  return revise(engine, mind, row, cause, t, rival, event)
+}
+
+// Reaching a spot and seeing no such hazard invalidates a prior tip or scouting.
+export async function disprove(engine, mind, { kind, spot, station, lane, t }) {
+  if (!isOpen(mind)) return null
+  const rows = await engine.call(mind.handle, absent, { key: beliefKey(kind, spot), t })
+  if (!rows?.length) return rows && false
+  return recordChange(engine, mind, rows[0], station, lane, kind, 'nothing-there', t)
+}
+
+// A crash can establish a new belief or restore one the rider dismissed.
+export async function crashed(engine, mind, { kind, spot, station, lane, t, event }) {
   if (!BELIEF_KINDS.includes(kind)) throw new Error(`unknown belief kind ${kind}`)
   if (!isOpen(mind)) return null
   const params = { key: beliefKey(kind, spot), spot, run: mind.run, st: station, lane, kind, t }
   const rows = await engine.call(mind.handle, catalog.crashed, params)
-  if (mind.map && rows?.[0]?.source === 'crashed')
-    await reprice(engine, mind, { station, lane }, kind, rows[0].conf)
-  return rows && rows[0]?.source === 'crashed'
+  if (!rows?.length || rows[0].from === rows[0].conf) return rows && false
+  return recordChange(engine, mind, rows[0], station, lane, kind, 'crashed', t, null, event)
 }
 
-// `belief`: { kind, spot, station, lane, conf, t, source }, where spot is a lattice cell key.
-export async function observe(engine, mind, { kind, spot, station, lane, conf, t, source }) {
+// `spot` is a lattice cell key. An optional rival id or witnessed event
+// sequence links the revision to the teller or event that prompted it.
+export async function observe(engine, mind, { kind, spot, station, lane, conf, t, source, rival, event }) {
   if (!BELIEF_KINDS.includes(kind)) throw new Error(`unknown belief kind ${kind}`)
   if (!BELIEF_SOURCES.includes(source)) throw new Error(`unknown belief source ${source}`)
   if (!isOpen(mind)) return null
   const params = { key: beliefKey(kind, spot), spot, run: mind.run, st: station, lane, kind, conf, t, source }
   const rows = await engine.call(mind.handle, catalog.observe, params)
-  if (mind.map && rows?.length) return reprice(engine, mind, { station, lane }, kind, rows[0].conf)
-  return rows && true
+  if (!rows?.length) return null
+  let cause = source === 'scouted' ? 'saw' : source
+  if (source === 'told' && rows[0].previous === 'told') cause = 'retold'
+  return recordChange(engine, mind, rows[0], station, lane, kind, cause, t, rival, event)
 }
 
 // The rider holds `amount` more grudge against a rival who beat it.

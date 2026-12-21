@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { assertBudget, loadEngine, rows, run } from '../scripts/relate/engine.mjs'
+import { grid, heatSetup } from '../scripts/relate/heat-runner.mjs'
+import { mindEngine } from '../scripts/relate/minds-runner.mjs'
+import { makeCourse } from '../src/geo.js'
+import { courseLattice } from '../src/relate/lattice.js'
+import { beliefHistory, changedMind } from '../src/relate/history.js'
+import { beliefKey, crashed, createMind, disprove, freeMind, observe, perceive } from '../src/relate/mind.js'
+import { missingSnow } from '../src/relate/senses.js'
+import * as catalog from '../src/relate/statements/history.js'
+import { decide, sawSnow, turn, witness } from '../src/relate/statements/mind.js'
+import { read } from './count.js'
+
+const engine = await mindEngine()
+const course = makeCourse(grid, 'rising-wolf')
+const lattice = courseLattice(course)
+const { lines, make } = heatSetup(course, { seed: 8, riders: 8, policy: 'mind' })
+const [self, ...rivals] = make()
+const open = (history = true) =>
+  createMind(engine, self.persona, { lattice, lines, rivals, seed: 8, scouting: 0, history })
+const patch = (station) => ({ kind: 'ice', spot: `r13:s${station}:l4`, station, lane: 4 })
+const tip = (t, conf) => ({ ...patch(1), source: 'told', t, conf, rival: rivals[0].id })
+
+// Measure growth before other fixtures leave reusable capacity in WASM memory.
+test('2,000 observations leave eight revisions per belief and 400 reachable in total', async (t) => {
+  const mind = await open()
+  t.after(() => freeMind(engine, mind))
+  const { memory } = await loadEngine()
+  const start = memory.buffer.byteLength
+  let filled
+  // Ten changes per belief force pruning within a chain and across the mind.
+  for (let i = 0; i < 2000; i++) {
+    await observe(engine, mind, { ...tip(i, i % 2), ...patch(Math.floor(i / 10) % 64) })
+    if (i === 499) filled = memory.buffer.byteLength
+  }
+  const end = memory.buffer.byteLength
+  t.diagnostic(
+    `WASM high-water growth after 500 and 2,000 belief updates: ${(filled - start) / 1048576} and ${(end - start) / 1048576} MiB`,
+  )
+  const db = mind.handle
+  assert.deepEqual(
+    read(db, 'MATCH (r:Revision) RETURN count(r) AS n, min(r.seq) AS oldest, max(r.seq) AS newest'),
+    [{ n: 400, oldest: 1503, newest: 2000 }],
+  )
+  assert.deepEqual(
+    read(
+      db,
+      `MATCH (b:Belief)-[:WAS]->(:Revision)-[:BEFORE*0..8]->(r:Revision)
+   WITH b, count(r) AS n RETURN count(b) AS heads, max(n) AS longest, sum(n) AS total`,
+    ),
+    [{ heads: 50, longest: 8, total: 400 }],
+  )
+  const key = beliefKey('ice', patch(7).spot)
+  const chain = await beliefHistory(engine, mind, key)
+  assert.deepEqual(
+    chain.map((r) => r.seq),
+    [1993, 1994, 1995, 1996, 1997, 1998, 1999, 2000],
+  )
+  assert.equal((await changedMind(engine, mind, 1996)).length, 4)
+  const saw = [1, 2].map((station) => ({
+    ...patch(station),
+    key: beliefKey('ice', patch(station).spot),
+    run: 13,
+    t: 2000,
+    conf: 0.5,
+  }))
+  const turnParams = { s: 4, run: 13, near: rivals.slice(0, 4).map((r) => r.id) }
+  let seq = 2000
+  let spot = 0
+  for (const [statement, params] of [
+    [catalog.beliefHistory, () => ({ key })],
+    [catalog.changedMind, () => ({ since: 1996 })],
+    [decide, () => turnParams],
+    [turn, () => turnParams],
+    [catalog.absent, () => ({ key: beliefKey('ice', patch(spot++).spot), t: 2000 })],
+    [sawSnow, () => ({ saw })],
+    [
+      catalog.revise,
+      () => ({
+        key,
+        seq: ++seq,
+        from: 0.5,
+        conf: 1,
+        t: seq,
+        source: 'told',
+        cause: 'retold',
+        rival: rivals[0].id,
+        event: null,
+      }),
+    ],
+  ]) {
+    const ms = assertBudget(statement.name, () => rows(db, statement, params()), statement.budgetMs, {
+      samples: 30,
+      warmup: 3,
+    })
+    t.diagnostic(`${statement.name}: ${ms.toFixed(3)} ms`)
+  }
+})
+
+test('a tip, a retelling and a direct sighting keep their causes and replaced confidence', async (t) => {
+  const mind = await open()
+  t.after(() => freeMind(engine, mind))
+  const key = beliefKey('ice', patch(1).spot)
+  await observe(engine, mind, tip(1, 0.8))
+  await observe(engine, mind, tip(2, 0.5)) // 0.8 -> 0.65 changes by exactly 0.15
+  await observe(engine, mind, tip(3, 0.05))
+  const saw = [{ ...patch(1), conf: 0.35 }]
+  await perceive(engine, mind, { situation: {}, near: [], seen: [] }, saw, 4)
+  await perceive(engine, mind, { situation: {}, near: [], seen: [] }, saw, 5)
+  const chain = await beliefHistory(engine, mind, key)
+  assert.deepEqual(
+    chain.map(({ cause, t }) => [cause, t]),
+    [
+      ['told', 1],
+      ['retold', 3],
+      ['saw', 4],
+    ],
+  )
+  assert.equal(chain[1].from, 0.65)
+  assert.equal(chain[2].from, chain[1].conf)
+  assert.deepEqual(
+    read(
+      mind.handle,
+      'MATCH (r:Revision)-[:BECAUSE]->(other:Rival) RETURN r.seq AS seq, other.id AS id ORDER BY seq',
+    ),
+    [
+      { seq: 1, id: rivals[0].id },
+      { seq: 2, id: rivals[0].id },
+    ],
+  )
+  assert.deepEqual(
+    (await changedMind(engine, mind, 2)).map((r) => r.cause),
+    ['retold'],
+  )
+  assert.equal(await disprove(engine, mind, { ...patch(1), t: 6 }), true)
+  assert.equal(await disprove(engine, mind, { ...patch(1), t: 7 }), false)
+  assert.equal((await beliefHistory(engine, mind, key)).at(-1).conf, 0.1)
+  const doubt = () =>
+    read(mind.handle, 'MATCH (b:Belief {key: $key}) RETURN b.doubt AS doubt', { key })[0].doubt
+  assert.equal(doubt(), true)
+  await perceive(engine, mind, { situation: {}, near: [], seen: [] }, saw, 8)
+  assert.equal(doubt(), false)
+})
+
+test('a first crash has a zero prior and remains explainable when the seen event ages out', async (t) => {
+  const mind = await open()
+  t.after(() => freeMind(engine, mind))
+  const key = beliefKey('ice', patch(2).spot)
+  const event = (seq) => ({ seq, rider: self.id, other: null, kind: 'fall', d: 20, t: seq })
+  await perceive(engine, mind, { situation: {}, near: [], seen: [event(0)] }, [], 1, [
+    { ...patch(2), t: 0, event: 0 },
+  ])
+  assert.equal(await crashed(engine, mind, { ...patch(2), t: 2 }), false)
+  run(mind.handle, witness, { seen: Array.from({ length: 32 }, (_, i) => event(i + 1)) })
+  const [first] = await beliefHistory(engine, mind, key)
+  assert.deepEqual([first.from, first.conf, first.cause, first.event], [0, 1, 'crashed', 0])
+  assert.equal(read(mind.handle, 'MATCH (s:Seen) RETURN s.seq').length, 32)
+})
+
+test('only the exact cell can disprove a belief, even when two worse patches take the sighting slots', async () => {
+  const at = { lane: 4, station: 3 }
+  const belief = { kind: 'ice', st: 3, lane: 4, conf: 1 }
+  const hazards = [5, 6, 4].map((lane) => ({ lane, st: 3, ice: 0.9, well: 0 }))
+  assert.deepEqual(await missingSnow(engine, null, at, [belief]), [])
+  assert.deepEqual(await missingSnow(engine, { hazards }, at, [belief]), [])
+  assert.deepEqual(await missingSnow(engine, { hazards: hazards.slice(0, 2) }, at, [belief]), [belief])
+})
+
+test('history off still updates the head', async (t) => {
+  const mind = await open(false)
+  t.after(() => freeMind(engine, mind))
+  await observe(engine, mind, tip(1, 0.8))
+  assert.deepEqual(await changedMind(engine, mind), [])
+  assert.deepEqual(read(mind.handle, "MATCH (b:Belief) WHERE b.kind = 'ice' RETURN b.conf AS conf"), [
+    { conf: 0.8 },
+  ])
+})

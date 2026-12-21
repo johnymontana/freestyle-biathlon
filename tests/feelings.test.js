@@ -1,0 +1,230 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { assertBudget, loadEngine, rows } from '../scripts/relate/engine.mjs'
+import { mindEngine } from '../scripts/relate/minds-runner.mjs'
+import { makeCourse } from '../src/geo.js'
+import { Heat, human } from '../src/heat.js'
+import { cast } from '../src/rivals/personas.js'
+import { perceive } from '../src/rivals/perceive.js'
+import { minded } from '../src/rivals/minded.js'
+import { execute } from '../src/rivals/intent.js'
+import { pick, viewOf } from '../src/rivals/tactics.js'
+import { courseLattice } from '../src/relate/lattice.js'
+import { readTurn, perceive as save } from '../src/relate/mind.js'
+import { LAG, openMinds } from '../src/relate/minds.js'
+import { intentFrom } from '../src/relate/think.js'
+import { circuitFeelings, crewSteps, reactToSeen } from '../src/relate/feelings.js'
+import { witness } from '../src/relate/statements/mind.js'
+import { crews, react, restore, grudges } from '../src/relate/statements/feelings.js'
+import { grid } from './grid.js'
+import { count, read } from './count.js'
+
+const course = makeCourse(grid, 'logan-pass')
+const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/logan-pass.json', import.meta.url)))
+const lattice = courseLattice(course)
+const engine = await mindEngine()
+const [wren, ilse, , tobin, noor] = cast
+const open = course.ranges[0] - 120
+
+// A scripted player, an Iceline pair, an authored rival and an ally.
+async function fixture(t, event) {
+  const entries = [
+    { id: 'player', name: 'You', drive: human },
+    ...[wren, tobin, ilse, noor].map((p) => ({
+      id: p.id,
+      name: p.name,
+      persona: p,
+      drive: p.crew === 'iceline' ? minded(p, lines) : () => {},
+    })),
+  ]
+  const heat = new Heat(course, entries, { rules: '2' })
+  const [player, me, mate, other, ally] = heat.riders
+  for (const [i, r] of heat.riders.entries())
+    Object.assign(r.race, { phase: 'ski', d: open + i, x: 1 - i, speed: 20, elapsed: 30 })
+  const field = await openMinds(engine, heat, { event, lines, lattice, map: false, budgetMs: Infinity })
+  t.after(() => field.close())
+  const [self, friend] = field.minds().map((r) => r.mind)
+  return { heat, field, player, me, mate, other, ally, self, friend }
+}
+
+const feelings = async (mind, id) => (await readTurn(engine, mind, 5, [{ id }])).near[0]
+const at = { clock: 10, station: 5, lane: 4, lateral: 0, balance: 1, down: false }
+const near = (id, along) => ({ id, along, across: 1, closing: 0, tow: along > 2 })
+const decision = async (mind, id, along, persona = wren) =>
+  intentFrom(await readTurn(engine, mind, 5, [near(id, along)]), persona, at)
+
+// Check growth before earlier fixtures can leave spare capacity in the WASM heap.
+test('crew reads, updates and batched restoration with 500 remembered causes', async (t) => {
+  const { self } = await fixture(t, {})
+  const db = self.handle
+  const { memory } = await loadEngine()
+  const start = memory.buffer.byteLength
+  const causes = Array.from({ length: 500 }, (_, seq) => ({
+    kind: 'overtake',
+    seq,
+    d: open,
+    heat: 1,
+    t: seq,
+    rider: ilse.id,
+    other: wren.id,
+    anger: 0,
+    respect: 0.04,
+  }))
+  const [[, params], ...steps] = crewSteps({ ...self.social, causes })
+  assert.equal(steps.length, 32)
+  for (const [statement, p] of steps) rows(db, statement, p)
+  assert.equal(count(db, 'MATCH (:Rival)-[:BECAUSE]->(c:Cause) RETURN count(c)'), 500)
+  const seen = causes.slice(0, 32).map((e) => ({ ...e, rider: 'player', kind: 'shove' }))
+  rows(db, witness, { seen })
+  const options = { samples: 20, warmup: 4 }
+  // Charge one fresh indexed event on every call.
+  let from = 32
+  const update = assertBudget(
+    react.name,
+    () => rows(db, react, { seq: --from, heat: 2 }),
+    react.budgetMs,
+    options,
+  )
+  const query = { threshold: 0.6 }
+  const answers = rows(db, grudges, query)
+  assert.equal(answers.length, 24)
+  const read = assertBudget(grudges.name, () => rows(db, grudges, query), grudges.budgetMs, options)
+  const growth = (memory.buffer.byteLength - start) / 2 ** 20
+  const seed = assertBudget(crews.name, () => rows(db, crews, params), crews.budgetMs, options)
+  const previous = assertBudget(restore.name, () => rows(db, restore, steps[0][1]), restore.budgetMs, {
+    samples: 5,
+    warmup: 1,
+  })
+  t.diagnostic(
+    `Crew links ${seed.toFixed(3)}, restore 16 ${previous.toFixed(3)}, update ${update.toFixed(3)}, 24-row read ${read.toFixed(3)} ms median. WASM growth ${growth} MiB for 500 restored causes, 32 Seen and 24 reactions.`,
+  )
+})
+
+test('only clean passes earn respect on top of crew, rival and mentor ties', async (t) => {
+  const { heat, self, me, ally, mate, player } = await fixture(t)
+  assert.equal(count(self.handle, 'MATCH ()-[c:CREW]->() RETURN count(c)'), 5)
+  const authored = read(
+    self.handle,
+    'MATCH (:Self)-[f:FEELS]->(r:Rival) RETURN r.id AS id, f.trust AS trust, f.grudge AS grudge, f.mate AS mate',
+  )
+  assert.ok(authored.find((r) => r.id === ilse.id).grudge > 0)
+  assert.equal(authored.find((r) => r.id === mate.id).mate, true)
+  assert.equal(authored.find((r) => r.id === ally.id).trust, 0.8)
+  assert.equal(authored.find((r) => r.id === player.id).mate, false)
+  heat.clock = 10
+  heat.log(ally, 'shove', '', { victim: me.id })
+  heat.log(ally, 'overtake', '', { passed: me.id })
+  const seen = perceive(me, heat)
+  await save(engine, self, seen, [], 10)
+  assert.equal((await feelings(self, ally.id)).respect, 0.68)
+  await reactToSeen(engine, self, seen.seen)
+  assert.equal((await feelings(self, ally.id)).grudge, 0.3, 'a witness is consumed once')
+  heat.clock = 14
+  heat.log(ally, 'overtake', '', { passed: me.id })
+  heat.log(mate, 'overtake', '', { passed: me.id })
+  await save(engine, self, perceive(me, heat, { since: seen.next }), [], 14)
+  assert.equal((await decision(self, ally.id, 10)).reason, 'respect')
+  assert.equal((await decision(self, mate.id, 10)).tactic, 'draft')
+  for (let i = 0; i < 3; i++) heat.log(mate, 'shove', '', { victim: me.id })
+  await save(engine, self, perceive(me, heat, { since: seen.next + 2 }), [], 15)
+  assert.ok((await feelings(self, mate.id)).grudge > 0.6)
+  assert.equal(await decision(self, mate.id, -6), null)
+  assert.equal(await decision(self, mate.id, 1), null)
+})
+
+// Matched close contests, one with the player beside the rider and three
+// with the player chasing it while the rider is not the leader.
+async function hostile(fixture, rider, mind) {
+  const { heat, player } = fixture
+  for (const r of heat.riders) r.race.d = open + 50
+  rider.race.d = open
+  player.race.x = rider.race.x + 1
+  let count = 0
+  for (const along of [1, -4, -6, -9]) {
+    player.race.d = open + along
+    const view = viewOf(rider, heat)
+    const it = await decision(mind, player.id, along, rider.persona)
+    const tactic = execute(it, view, heat) ? it.tactic : pick(view, rider.persona)
+    if (tactic === 'shove' || tactic === 'block') count++
+  }
+  return count
+}
+
+test('three shoves prompt a block next heat, affect crew less and fade in five heats', async (t) => {
+  const event = {}
+  const first = await fixture(t, event)
+  const { heat, field, me, player, mate, self, friend } = first
+  const baseline = await hostile(first, me, self)
+  const teammate = await hostile(first, mate, friend)
+  assert.ok(baseline > 0)
+  for (const r of [me, player, mate]) r.race.d = open
+  player.race.x = me.race.x + 1
+  player.race.shoving = -1
+  for (let i = 0; i < 3; i++) {
+    heat.clock = 5 + 3 * i
+    me.race.balance = 1
+    heat.shoves()
+  }
+  for (const [r, m] of [
+    [me, self],
+    [mate, friend],
+  ])
+    await save(engine, m, perceive(r, heat), [], 12)
+  assert.ok((await feelings(self, player.id)).grudge > (await feelings(friend, player.id)).grudge)
+  assert.ok((await feelings(friend, player.id)).grudge > 0)
+  // Pruning Seen cannot erase explanations. An abandoned heat never commits.
+  for (let i = 0; i < 40; i++) heat.log(me, 'miss', '')
+  await save(engine, self, perceive(me, heat, { since: 3 }), [], 13)
+  assert.equal(count(self.handle, 'MATCH (s:Seen) RETURN count(s)'), 32)
+  assert.equal(circuitFeelings(event).seed(wren, [player]).rivals[0].grudge, 0)
+  field.remember()
+  await field.close()
+  const second = await fixture(t, event)
+  const later = await hostile(second, second.me, second.self)
+  assert.ok(later >= baseline * 2)
+  const assist = await hostile(second, second.mate, second.friend)
+  assert.ok(assist - teammate < later - baseline)
+  // Use the live path for the block, including the fixed lag and intent tape.
+  second.me.race.d = open
+  second.player.race.d = open - 6
+  second.mate.race.d = open + 50
+  second.player.race.x = second.me.race.x + 1
+  second.field.frame()
+  await second.field.settle()
+  second.heat.ticks = LAG
+  second.heat.clock = LAG / 60
+  assert.ok(second.field.due(second.me, second.heat))
+  const [block] = second.heat.intents
+  assert.equal(block.tactic, 'block')
+  assert.equal(block.reason, 'grudge')
+  assert.equal(block.target, 'player')
+  const reasons = await engine.call(second.self.handle, grudges, { threshold: 0.6 })
+  assert.deepEqual(
+    reasons.map((r) => [r.heat, r.kind, r.at, r.target, r.tactic]),
+    [5, 8, 11].map((at) => [1, 'shove', at, 'player', 'block']),
+  )
+  assert.deepEqual(await engine.call(second.self.handle, grudges, { threshold: 0.8 }), [])
+  assert.equal(circuitFeelings({}).seed(wren, [player]).rivals[0].grudge, 0)
+  second.field.remember()
+  for (let i = 0; i < 3; i++) circuitFeelings(event).finish([])
+  assert.equal(circuitFeelings(event).seed(wren, [player]).rivals[0].grudge, 0)
+  t.diagnostic(
+    `Capture ${JSON.stringify({ intents: second.heat.intents, shoves: heat.events.filter((e) => e.kind === 'shove') })}`,
+  )
+  t.diagnostic(
+    `Matched contests: ${baseline}/4 to ${later}/4. Team-mate ${teammate}/4 to ${assist}/4. Grudge ${reasons[0].grudge}. Causes ${JSON.stringify(reasons)}`,
+  )
+})
+
+test('a feud gives way to a shortcut veto, a learned shove veto or a hazard on the current lane', () => {
+  const persona = { aggression: 0.8, risk: 0.3 }
+  const decision = { steps: [], beliefs: [], near: [{ ...near('b', 1), grudge: 0.8 }] }
+  assert.equal(intentFrom(decision, persona, at).tactic, 'shove')
+  assert.equal(intentFrom({ ...decision, piste: true }, persona, at).reason, 'piste')
+  const learn = { target: 'b', rows: [{ tactic: 'shove', n: 2, expected: -1 }] }
+  assert.equal(intentFrom({ ...decision, learn }, persona, { ...at, roll: 0.5 }).reason, 'payoff')
+  const beliefs = [{ kind: 'ice', lane: at.lane, st: at.station, conf: 1 }]
+  assert.equal(intentFrom({ ...decision, beliefs }, persona, at), null)
+  assert.equal(intentFrom(decision, persona, { ...at, contact: false }), null)
+})

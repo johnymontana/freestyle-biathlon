@@ -1,0 +1,61 @@
+// A belief stays the head. A revision remembers the value it replaced,
+// even when several intervening sightings were too small to record (#380).
+import { statement } from './index.js'
+
+export const historySchema = [
+  statement('mind.revisionSeq', 'CREATE INDEX revision_seq FOR (r:Revision) ON (r.seq)', 'schema', null),
+  statement('mind.revisionT', 'CREATE INDEX revision_t FOR (r:Revision) ON (r.t)', 'schema', null),
+]
+
+// One call only on a material change. WAS reaches the latest revision. Along
+// each BEFORE chain the oldest revision is the tail, so both caps prune tails.
+export const revise = statement(
+  'mind.revise',
+  `MATCH (b:Belief {key: $key})
+   OPTIONAL MATCH (b)-[w:WAS]->(prev:Revision)
+   DELETE w
+   CREATE (b)-[:WAS]->(rev:Revision {seq: $seq, belief: $key, from: $from, conf: $conf,
+     t: $t, source: $source, cause: $cause, event: $event})
+   FOREACH (p IN CASE WHEN prev IS NULL THEN [] ELSE [prev] END | CREATE (rev)-[:BEFORE]->(p))
+   WITH rev
+   CALL (rev) { MATCH (r:Rival) WHERE r.id = $rival CREATE (rev)-[:BECAUSE]->(r) }
+   CALL (rev) { MATCH (s:Seen) WHERE s.seq = $event CREATE (rev)-[:BECAUSE]->(s) }
+   CALL (rev) { MATCH (rev)-[:BEFORE*8]->(tail:Revision) DETACH DELETE tail }
+   WITH rev
+   CALL () { MATCH (old:Revision) WITH old ORDER BY old.seq DESC SKIP 400 DETACH DELETE old }
+   RETURN rev.seq AS seq`,
+  'write',
+  7,
+)
+
+export const beliefHistory = /* @__PURE__ */ statement(
+  'mind.beliefHistory',
+  `MATCH (:Belief {key: $key})-[:WAS]->(:Revision)-[:BEFORE*0..7]->(r:Revision)
+   OPTIONAL MATCH (r)-[:BECAUSE]->(who:Rival)
+   RETURN r.seq AS seq, r.from AS from, r.conf AS conf, r.t AS t, r.source AS source, who.id AS rival,
+          r.cause AS cause, r.event AS event ORDER BY seq`,
+  'read',
+  1,
+)
+
+export const changedMind = /* @__PURE__ */ statement(
+  'mind.changedMind',
+  `MATCH (r:Revision)
+   WHERE r.t >= $since AND (r.from > 0.5) <> (r.conf > 0.5)
+   RETURN r.belief AS belief, r.seq AS seq, r.from AS from, r.conf AS conf,
+          r.cause AS cause, r.t AS t ORDER BY seq`,
+  'read',
+  1,
+)
+
+// An absent hazard is evidence only at a cell the rider has reached.
+// Keep the original source so failed tips can still be attributed (#60).
+export const absent = statement(
+  'mind.absent',
+  `MATCH (b:Belief {key: $key})
+   WITH b, b.conf AS prior WHERE prior > 0.1
+   SET b.conf = 0.1, b.t = $t, b.doubt = true
+   RETURN b.key AS key, prior AS from, b.conf AS conf, b.source AS source`,
+  'write',
+  1,
+)
