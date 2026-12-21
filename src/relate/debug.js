@@ -1,6 +1,7 @@
 // Developer tools, imported only for ?relate=1 and one of the explicit debug flags.
 // Keep their handles scoped to a single heat. No free text reaches a race store.
 import { stationAt } from './lattice.js'
+import { snowMarkers } from './snow-markers.js'
 
 // Gate tips arrive while the heat clock is still zero. Count up to the
 // first start, including when the selected rider has a delayed start.
@@ -27,16 +28,15 @@ export async function raceDebug({
   signal,
 }) {
   const { heat } = run
-  const [tools, graph, markers] = await Promise.all([
+  const [tools, graph] = await Promise.all([
     minds ? import('./inspect.js') : null,
     graphs ? import('./graph-overlay.js') : null,
-    !minds && graphs ? import('./snow-markers.js') : null,
   ])
   if (signal.aborted) return null
   const riders = field.minds()
   const ids = heat.riders.map((r) => (r === heat.player ? 'player' : r.id))
   const view = tools?.inspector({ engine, field, heat, world })
-  const snow = view ?? markers?.snowMarkers(world)
+  const snow = view ?? snowMarkers(world)
   let index = 0
   function cycle(delta) {
     if (!riders.length) return

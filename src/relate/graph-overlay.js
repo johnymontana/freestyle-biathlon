@@ -81,7 +81,7 @@ function panelFor(source, { focus, cycleRider, pin }) {
     async read(query) {
       let result
       try {
-        result = await readGraph(id, query)
+        result = await readGraph(id, query, previous)
       } catch {
         // The debug view must never interrupt a race on a timeout or a closed graph.
       }
@@ -94,7 +94,7 @@ function panelFor(source, { focus, cycleRider, pin }) {
       stats.textContent = metrics(result)
       view.update(result)
       if (id === 'world' || id === 'paddock') {
-        previous = { handle: query.handle, d: query.d, racing: query.racing }
+        previous = { ...query, ...result }
       }
     },
     remove() {

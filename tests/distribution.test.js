@@ -80,7 +80,6 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       'assets/relate/graph-view.js',
       'assets/relate/inspect.js',
       'assets/relate/inspect.js',
-      'assets/relate/snow-markers.js',
       'assets/relate/scheduler.js',
       // The lattice, which pack.js and minds.js share, and the seed helper, which minds.js and
       // heat-session.js share.
@@ -106,6 +105,10 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       ),
     ].sort(),
   )
+  // Both graph tools use the same snow markers. They travel with the
+  // lazy debugger, without requiring another request to open a panel.
+  const debug = output.find((item) => item.name === 'debug')
+  assert.ok(debug.moduleIds.some((id) => id.endsWith('/src/relate/snow-markers.js')))
   // The service worker must be able to satisfy every static dependency
   // of the game, even when the shared worker code split out of the entry.
   for (const chunk of output) {
