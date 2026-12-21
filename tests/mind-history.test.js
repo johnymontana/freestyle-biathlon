@@ -27,30 +27,38 @@ test('2,000 observations leave eight revisions per belief and 400 reachable in t
   const mind = await open()
   t.after(() => freeMind(engine, mind))
   const { memory } = await loadEngine()
+  const db = mind.handle
+  const checkChains = () => {
+    assert.deepEqual(
+      read(
+        db,
+        `MATCH (b:Belief)-[:WAS]->(:Revision)-[:BEFORE*0..8]->(r:Revision)
+   WITH b, count(r) AS n RETURN count(b) AS heads, max(n) AS longest, sum(n) AS total`,
+      ),
+      [{ heads: 50, longest: 8, total: 400 }],
+    )
+  }
   const start = memory.buffer.byteLength
   let filled
   // Ten changes per belief force pruning within a chain and across the mind.
   for (let i = 0; i < 2000; i++) {
     await observe(engine, mind, { ...tip(i, i % 2), ...patch(Math.floor(i / 10) % 64) })
-    if (i === 499) filled = memory.buffer.byteLength
+    if (i === 499) {
+      filled = memory.buffer.byteLength
+      checkChains()
+    }
   }
+  // A flat graph can still grow WASM's high-water mark. This includes
+  // write and query allocations. Relate does not expose retained bytes.
   const end = memory.buffer.byteLength
   t.diagnostic(
-    `WASM high-water growth after 500 and 2,000 belief updates: ${(filled - start) / 1048576} and ${(end - start) / 1048576} MiB`,
+    `WASM high-water growth at the cap (500 updates, target < 1 MiB) and after 2,000 updates: ${(filled - start) / 1048576} and ${(end - start) / 1048576} MiB`,
   )
-  const db = mind.handle
   assert.deepEqual(
     read(db, 'MATCH (r:Revision) RETURN count(r) AS n, min(r.seq) AS oldest, max(r.seq) AS newest'),
     [{ n: 400, oldest: 1503, newest: 2000 }],
   )
-  assert.deepEqual(
-    read(
-      db,
-      `MATCH (b:Belief)-[:WAS]->(:Revision)-[:BEFORE*0..8]->(r:Revision)
-   WITH b, count(r) AS n RETURN count(b) AS heads, max(n) AS longest, sum(n) AS total`,
-    ),
-    [{ heads: 50, longest: 8, total: 400 }],
-  )
+  checkChains()
   const key = beliefKey('ice', patch(7).spot)
   const chain = await beliefHistory(engine, mind, key)
   assert.deepEqual(

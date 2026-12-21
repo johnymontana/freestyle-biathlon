@@ -12,7 +12,7 @@ import { execute } from '../src/rivals/intent.js'
 import { pick, viewOf } from '../src/rivals/tactics.js'
 import { courseLattice } from '../src/relate/lattice.js'
 import { readTurn, perceive as save } from '../src/relate/mind.js'
-import { LAG, openMinds } from '../src/relate/minds.js'
+import { LAG, openMinds, tapedMinds } from '../src/relate/minds.js'
 import { intentFrom } from '../src/relate/think.js'
 import { circuitFeelings, crewSteps, reactToSeen } from '../src/relate/feelings.js'
 import { witness } from '../src/relate/statements/mind.js'
@@ -129,8 +129,51 @@ test('only clean passes earn respect on top of crew, rival and mentor ties', asy
   for (let i = 0; i < 3; i++) heat.log(mate, 'shove', '', { victim: me.id })
   await save(engine, self, perceive(me, heat, { since: seen.next + 2 }), [], 15)
   assert.ok((await feelings(self, mate.id)).grudge > 0.6)
-  assert.equal(await decision(self, mate.id, -6), null)
-  assert.equal(await decision(self, mate.id, 1), null)
+  for (const along of [-6, 1]) {
+    const it = await decision(self, mate.id, along)
+    assert.deepEqual([it.tactic, it.reason, it.target], ['settle', 'respect', mate.id])
+  }
+})
+
+test('a teammate vetoes only the matching block or shove, live and from the tape', async (t) => {
+  const event = {}
+  const prior = await fixture(t, event)
+  for (let i = 0; i < 3; i++) prior.heat.log(prior.mate, 'shove', '', { victim: prior.me.id })
+  await save(engine, prior.self, perceive(prior.me, prior.heat), [], 1)
+  prior.field.remember()
+  await prior.field.close()
+  for (const [along, hostile] of [
+    [-6, 'block'],
+    [1, 'shove'],
+  ]) {
+    const { heat, field, me, mate, player } = await fixture(t, event)
+    for (const r of heat.riders) r.race.d = open - 60
+    me.race.d = open
+    mate.race.d = open + along
+    mate.race.x = me.race.x + 1
+    field.frame()
+    await field.settle()
+    heat.ticks = LAG
+    heat.clock = LAG / 60
+    const view = viewOf(me, heat)
+    assert.equal(pick(view, wren), hostile)
+    assert.ok(field.due(me, heat))
+    const [it] = heat.intents
+    assert.deepEqual([it.tactic, it.reason, it.target], ['settle', 'respect', mate.id])
+    const replay = tapedMinds(heat, heat.intents)
+    assert.ok(replay.due(me, heat))
+    for (const controller of [field, replay]) {
+      assert.deepEqual(controller.inputs(me, view, heat, hostile), { name: 'settle', inputs: {} })
+      assert.equal(controller.inputs(me, view, heat, 'conserve'), null)
+    }
+    player.race.d = mate.race.d
+    player.race.x = mate.race.x
+    mate.race.d = open - 60
+    const changed = viewOf(me, heat)
+    assert.equal(pick(changed, wren), hostile)
+    assert.equal(field.inputs(me, changed, heat, hostile), null)
+    await field.close()
+  }
 })
 
 // Matched close contests, one with the player beside the rider and three

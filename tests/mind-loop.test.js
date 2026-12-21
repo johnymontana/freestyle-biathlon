@@ -360,7 +360,7 @@ test('paced, a turn’s calls spread over frames and only one turn is in flight'
 
 test('a rider revises a scouted patch after clear snow, then a crash there', async () => {
   const { beliefHistory, changedMind } = await import('../src/relate/history.js')
-  async function race() {
+  async function race(duringRead) {
     const heat = new Heat(course, entries(1), { seed: 4, rules: '2' })
     const sight = { hazards: [] }
     const field = await openMinds(engine, heat, {
@@ -382,11 +382,16 @@ test('a rider revises a scouted patch after clear snow, then a crash there', asy
       const r = heat.riders[0].race
       Object.assign(r, { phase: 'ski', d: cell.d, x: cell.x })
       field.frame()
-      await field.settle()
-      // Ice returns to this cell after the rider has dismissed the scouting.
-      sight.hazards = world.hazards
+      if (!duringRead) await field.settle()
+      // A frame can log and queue a crash before the first worker reply.
+      // Only the next turn has both this crash and its witnessed event.
       assert.ok(r.fall('balance'))
       const event = heat.events.find((e) => e.kind === 'fall')
+      if (duringRead) {
+        field.frame()
+        await field.settle()
+      }
+      sight.hazards = world.hazards
       for (let i = 0; i < 15; i++) {
         heat.update(1 / 60, new Set(), 0)
         field.frame()
@@ -414,5 +419,5 @@ test('a rider revises a scouted patch after clear snow, then a crash there', asy
       await field.close()
     }
   }
-  assert.deepEqual(await race(), await race())
+  assert.deepEqual(await race(false), await race(true))
 })
