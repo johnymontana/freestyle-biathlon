@@ -12,7 +12,9 @@ const input = ['index.html', ...(bench ? ['scripts/relate/bench.html'] : [])].ma
 
 // Relate and bench modules and the course packs emit under assets/relate/, the one prefix
 // lazyAsset leaves out of the precache.
-const relateModule = (id) => /\/(?:src|scripts)\/relate\/|@relate\/|\/assets\/packs\//.test(id)
+const relateModule = (id) =>
+  /\/src\/replay\/thoughts\.js$/.test(id) ||
+  /\/(?:src|scripts)\/relate\/|@relate\/|\/assets\/packs\//.test(id)
 const relateDir = (lazy, file) => 'assets/' + (lazy ? 'relate/' : '') + file
 const entryFileNames = ({ facadeModuleId }) =>
   relateDir(relateModule(facadeModuleId ?? ''), '[name]-[hash].js')

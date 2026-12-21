@@ -18,11 +18,12 @@ export const STORY_READS = Object.freeze(['storyDuel', 'storyComeback', 'storySt
 
 // Order of interest among stories of the same standing. A story about the player outranks any
 // story about other riders.
+const withPaddock = !import.meta.env?.PROD || __RELATE__
 const ORDER = [
   'playerPassed',
   'playerPass',
   'leadChange',
-  'falseTip',
+  ...(withPaddock ? ['falseTip'] : []),
   'duel',
   'comeback',
   'stompPass',
@@ -96,9 +97,8 @@ export function caption(s, heat) {
   const me = heat.player.id
   const names = new Map(heat.riders.map((r) => [r.id, r.name]))
   const name = (id) => (id === me ? 'You' : (names.get(id) ?? String(id)))
+  if (withPaddock && s.kind === 'falseTip') return name(s.rider) + ' fell on a bad tip from ' + name(s.other)
   switch (s.kind) {
-    case 'falseTip':
-      return name(s.rider) + ' fell on a bad tip from ' + name(s.other)
     case 'playerPass':
       return 'Passed ' + name(s.other) + ' · ' + ordinal(position(heat).place)
     case 'playerPassed':
@@ -132,8 +132,6 @@ export const spoken = (s, heat) => s.kind === 'leadChange' || involves(s, heat.p
 // tell now, or null. Clip choice uses `rnd`, seeded from the heat, so a heat makes the same calls.
 export class Storyteller {
   ask = null
-  tips = null
-  checkingTips = false
   pending = []
   seen = new Set()
   duels = new Map()
@@ -180,7 +178,7 @@ export class Storyteller {
     this.next = heat.events.length
     // A paddock may be available without an active heat graph. A late
     // answer belongs to this instance even when another heat has started.
-    if (this.tips && !this.checkingTips) {
+    if (withPaddock && this.tips && !this.checkingTips) {
       this.checkingTips = true
       this.tips(since)
         .then((rows) => {

@@ -50,9 +50,9 @@ export function heatMoments(heat) {
     get clock() {
       return heat.clock
     },
-    get reasons() {
-      return heat.reasons
-    },
+    ...((!import.meta.env?.PROD || __RELATE__) && {
+      getReasons: () => heat.reasons,
+    }),
     take() {
       const out = []
       if (me == null) return out

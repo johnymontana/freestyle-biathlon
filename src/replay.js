@@ -152,8 +152,8 @@ export class ReplayTape {
     }
     // Thoughts (#85) use tape seconds. Only copy rows through the last recorded frame,
     // even if the field ran on to settle the results before replay was opened.
-    if (withMinds && this.heatEvents.reasons) {
-      const rows = this.heatEvents.reasons
+    const rows = withMinds && this.heatEvents.getReasons()
+    if (rows) {
       for (let i = this.reasons.length; i < rows.length; i++) {
         const row = rows[i]
         if (row.t > offset + this.duration + 1e-8) break

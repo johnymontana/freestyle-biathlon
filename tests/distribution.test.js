@@ -67,6 +67,12 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       // Fixed reads load on demand in the race and career workers. The UI
       // stays in separate chunks that only the debug flags request.
       'assets/relate/debug.js',
+      'assets/relate/dossier.js',
+      'assets/relate/rivalry.js',
+      'assets/relate/graph-view.js',
+      'assets/relate/reasons.js',
+      'assets/relate/reasons.js',
+      'assets/relate/thoughts.js',
       'assets/relate/graph-overlay.js',
       'assets/relate/graph-view.js',
       'assets/relate/inspect.js',
@@ -244,7 +250,10 @@ test('Relate is compiled into the web build and out of the offline file', async 
   // Debug modules and their fixed reads must not reach desktop players offline.
   for (const item of output) {
     if (item.type !== 'chunk') continue
-    assert.doesNotMatch(item.code, /graphOverlay|graph\.paddock|mindView|inspect\.ahead|Rider minds/)
+    assert.doesNotMatch(
+      item.code,
+      /graphOverlay|graph\.paddock|mindView|inspect\.ahead|Rider minds|falseTip|rivalReport|replayThoughts/,
+    )
     for (const id of Object.keys(item.modules)) {
       assert.doesNotMatch(id, /\/relate\/(debug|graph-overlay|graph-view|inspect|snow-markers)\.js$/)
     }
