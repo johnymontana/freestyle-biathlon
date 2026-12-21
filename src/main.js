@@ -1259,10 +1259,7 @@ const careerPanel =
   __RELATE__ && career
     ? careerSettings(career, $('profileStatus'), async (id, restored) => {
         const { forgetLearning } = await import('./relate/minds.js')
-        await forgetLearning(learning, id)
-        // Keep the previous field's forget list attached to its pending save.
-        // The next field can immediately use the newly restored backup.
-        if (restored) learning.forgotten = new Set()
+        await forgetLearning(learning, id, restored)
       })
     : null
 

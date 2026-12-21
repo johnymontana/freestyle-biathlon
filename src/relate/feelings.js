@@ -1,7 +1,7 @@
 // One circuit event owns its completed heats' witnessed causes. The event
 // object survives retries and line-up changes but never a replacement or reload.
 import { batches } from './execute.js'
-import { crews, react, restore } from './statements/feelings.js'
+import { cleanPass, crews, defendMate, react, restore } from './statements/feelings.js'
 
 const events = new WeakMap()
 const QUIET_HEATS = 5
@@ -12,6 +12,8 @@ export function circuitFeelings(event) {
   const heat = (prior?.heat ?? 0) + 1
   // A rider may go out and come back. Age absent riders' memories too.
   const past = new Map()
+  const forgotten = new Set()
+  let cleared = false
   for (const [id, causes] of prior?.past ?? [])
     past.set(
       id,
@@ -51,10 +53,24 @@ export function circuitFeelings(event) {
       })
       return { crew, heat, team, rivals, causes, fresh: event ? [] : null }
     },
+    // Forget both the committed heat and the copy held by a pending one.
+    // The running riders keep their decisions until the next start.
+    forget(id) {
+      if (id === null) {
+        cleared = true
+        past.clear()
+        events.delete(event)
+      } else {
+        forgotten.add(id)
+        past.delete(id)
+        events.get(event)?.past.delete(id)
+      }
+    },
     // Called only on settlement. Quitting and replay never commit.
     finish(minds) {
-      if (!event) return
-      for (const { id, social } of minds) past.set(id, [...social.causes, ...social.fresh])
+      if (!event || cleared) return
+      for (const { id, social } of minds)
+        if (!forgotten.has(id)) past.set(id, [...social.causes, ...social.fresh])
       events.set(event, { heat, past })
     },
   }
@@ -73,12 +89,12 @@ export async function reactToSeen(engine, mind, seen) {
   const social = mind.social
   if (!social) return true
   for (const e of seen) {
-    if (
-      !(e.kind === 'shove' && social.team.includes(e.other)) &&
-      !(e.kind === 'overtake' && e.other === mind.id)
-    )
-      continue
-    const rows = await engine.call(mind.handle, react, { seq: e.seq, heat: social.heat })
+    let statement
+    if (e.kind === 'shove' && social.team.includes(e.other))
+      statement = e.other === mind.id ? react : defendMate
+    else if (e.kind === 'overtake' && e.other === mind.id) statement = cleanPass
+    else continue
+    const rows = await engine.call(mind.handle, statement, { seq: e.seq, heat: social.heat })
     if (!rows) return null
     if (rows.length) social.fresh?.push(rows[0].event)
   }

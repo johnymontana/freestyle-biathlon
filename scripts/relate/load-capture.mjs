@@ -60,7 +60,9 @@ function print(capture, report) {
   console.log(`events: ${report.events} in the graph, ${capture.events.length} in the file`)
   console.log('by kind: ' + report.kinds.map(({ kind, n }) => `${kind} ${n}`).join(', '))
   for (const i of report.intents)
-    console.log(`tick ${i.tick} ${who(i.rider)}: ${i.reason} ${i.tactic ?? 'rule'} lane ${i.lane ?? '—'}`)
+    console.log(
+      `tick ${i.tick} ${who(i.rider)}: ${i.reason} ${i.tactic ?? 'rule'}${i.action ? ' ' + i.action : ''} lane ${i.lane ?? '—'}`,
+    )
   if (report.mark !== null) {
     console.log(`standings at ${report.mark} m:`)
     for (const s of report.standings) console.log(`  ${s.pos}. ${who(s.rider)} ${s.t.toFixed(2)} s`)

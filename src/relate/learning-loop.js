@@ -4,8 +4,9 @@ import { observations, writeEpisodes } from './episodes.js'
 import { closeShadow, playerShadow } from './shadow.js'
 import { restoreMind, saveMind } from './mind-memory.js'
 
-export async function forgetLearning(session, id = null) {
+export async function forgetLearning(session, id = null, restored = false) {
   if (!session) return
+  session.circuit?.forget(id)
   const forgotten = (session.forgotten ??= new Set())
   if (id !== null) {
     forgotten.add(id)
@@ -13,7 +14,11 @@ export async function forgetLearning(session, id = null) {
     return
   }
   for (const rider of session.active ?? []) forgotten.add(rider)
+  session.circuit = null
   session.episodes?.clear()
+  // The previous field's pending save keeps its own forget list. The next
+  // field can immediately use the newly restored backup.
+  if (restored) session.forgotten = new Set()
   await closeShadow(session)
 }
 
@@ -71,7 +76,10 @@ export async function learningLoop(engine, session, riders, heat, lattice) {
         const canSave = !!records || retry?.has(mind.id) === false
         const record = canSave ? await saveMind(engine, mind) : null
         if (forgotten.has(mind.id)) continue
-        if (session.active === ids) session.episodes.set(mind.id, mind.episodes.slice())
+        // Session rows take precedence over the career at the next start.
+        // An unread history must not be hidden by a fresh session copy.
+        if (session.active === ids && (!session.career || canSave))
+          session.episodes.set(mind.id, mind.episodes.slice())
         if (record) out.set(mind.id, record)
       }
       for (const id of forgotten) out.delete(id)

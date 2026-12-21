@@ -18,7 +18,7 @@ export function captureSteps(capture) {
     rider,
   }))
   const intents = (capture.intents ?? []).map(
-    ({ tick, t, rider, reason, tactic, lane, target, expiry }, seq) => ({
+    ({ tick, t, rider, reason, tactic, lane, target, expiry, action }, seq) => ({
       seq,
       tick,
       t,
@@ -28,6 +28,7 @@ export function captureSteps(capture) {
       lane: lane ?? null,
       target: target ?? null,
       expiry: expiry ?? null,
+      action: typeof action === 'string' ? action : null,
     }),
   )
   const passes = capture.events.filter((e) => e.passed != null).map(({ seq, passed }) => ({ seq, passed }))

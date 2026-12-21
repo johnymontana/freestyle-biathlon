@@ -12,7 +12,7 @@ import { execute } from '../src/rivals/intent.js'
 import { pick, viewOf } from '../src/rivals/tactics.js'
 import { courseLattice } from '../src/relate/lattice.js'
 import { readTurn, perceive as save } from '../src/relate/mind.js'
-import { LAG, openMinds, tapedMinds } from '../src/relate/minds.js'
+import { LAG, forgetLearning, openMinds, tapedMinds } from '../src/relate/minds.js'
 import { intentFrom } from '../src/relate/think.js'
 import { circuitFeelings, crewSteps, reactToSeen } from '../src/relate/feelings.js'
 import { witness } from '../src/relate/statements/mind.js'
@@ -28,7 +28,7 @@ const [wren, ilse, , tobin, noor] = cast
 const open = course.ranges[0] - 120
 
 // A scripted player, an Iceline pair, an authored rival and an ally.
-async function fixture(t, event) {
+async function fixture(t, event, learning) {
   const entries = [
     { id: 'player', name: 'You', drive: human },
     ...[wren, tobin, ilse, noor].map((p) => ({
@@ -42,7 +42,14 @@ async function fixture(t, event) {
   const [player, me, mate, other, ally] = heat.riders
   for (const [i, r] of heat.riders.entries())
     Object.assign(r.race, { phase: 'ski', d: open + i, x: 1 - i, speed: 20, elapsed: 30 })
-  const field = await openMinds(engine, heat, { event, lines, lattice, map: false, budgetMs: Infinity })
+  const field = await openMinds(engine, heat, {
+    event,
+    learning,
+    lines,
+    lattice,
+    map: false,
+    budgetMs: Infinity,
+  })
   t.after(() => field.close())
   const [self, friend] = field.minds().map((r) => r.mind)
   return { heat, field, player, me, mate, other, ally, self, friend }
@@ -116,6 +123,39 @@ test('crew reads, updates and batched restoration with 500 remembered causes', a
   t.diagnostic(
     `Crew links ${seed.toFixed(3)}, restore 16 ${previous.toFixed(3)}, update ${update.toFixed(3)}, 24-row read ${lookup.toFixed(3)} ms median. WASM growth ${growth} MiB for 500 restored causes, 32 Seen and 24 reactions.`,
   )
+})
+
+test('a stale dispatch cannot consume another kind of sighting or change its victim', async (t) => {
+  const { self, me, mate, other, player } = await fixture(t, {})
+  const seen = [
+    { kind: 'shove', other: mate.id, t: 1 },
+    { kind: 'shove', other: other.id, t: 2 },
+    { kind: 'shove', other: me.id, t: 3 },
+    { kind: 'overtake', other: me.id, t: 5 },
+    { kind: 'overtake', other: me.id, t: 5.1 },
+  ].map((row, seq) => ({ ...row, rider: player.id, d: open, seq }))
+  rows(self.handle, witness, { seen })
+  // A stale dispatch must neither consume a sighting nor reward the wrong rider.
+  await reactToSeen(engine, self, [
+    { ...seen[0], other: me.id },
+    { ...seen[1], other: mate.id },
+    { ...seen[2], kind: 'overtake' },
+    { ...seen[4], kind: 'shove' },
+  ])
+  assert.deepEqual(self.social.fresh, [])
+  await reactToSeen(engine, self, seen)
+  await reactToSeen(engine, self, seen)
+  assert.deepEqual(
+    self.social.fresh.map((e) => [e.seq, e.rider, e.anger, e.respect]),
+    [
+      [0, player.id, 0.1, 0],
+      [2, player.id, 0.3, 0],
+      [4, player.id, 0, 0.04],
+    ],
+  )
+  const row = await feelings(self, player.id)
+  assert.equal(row.grudge, 0.4)
+  assert.equal(row.respect, 0.54)
 })
 
 test('only clean passes earn respect on top of crew, rival and mentor ties', async (t) => {
@@ -210,6 +250,43 @@ async function hostile(fixture, rider, mind) {
   }
   return count
 }
+
+test('forgetting a rival or replacing a backup invalidates even an unsettled circuit heat', async (t) => {
+  const event = {}
+  let records = new Map()
+  const learning = { career: { loadRivals: () => records } }
+  t.after(() => forgetLearning(learning))
+  const first = await fixture(t, event, learning)
+  const { heat, me, mate, player, self, friend } = first
+  heat.log(player, 'shove', '', { victim: me.id })
+  await save(engine, self, perceive(me, heat), [], 1)
+  await save(engine, friend, perceive(mate, heat), [], 1)
+  first.field.remember()
+  for (const r of heat.riders) r.race.phase = 'done'
+  const backup = await first.field.rememberLearning()
+  await first.field.close()
+
+  const active = await fixture(t, event, learning)
+  const grudge = (p) => circuitFeelings(event).seed(p, [player]).rivals[0].grudge
+  assert.ok(grudge(wren) > 0 && grudge(tobin) > 0)
+  await forgetLearning(learning, me.id)
+  assert.equal(grudge(wren), 0)
+  active.field.remember()
+  assert.equal(grudge(wren), 0)
+  assert.ok(grudge(tobin) > 0)
+  await active.field.close()
+
+  const pending = await fixture(t, event, learning)
+  records = backup
+  await forgetLearning(learning, null, true)
+  pending.field.remember()
+  assert.equal(grudge(tobin), 0)
+  await pending.field.close()
+  const restored = await fixture(t, event, learning)
+  assert.equal(restored.self.social.heat, 1)
+  assert.equal((await feelings(restored.self, player.id)).grudge, 0.3)
+  assert.equal((await feelings(restored.friend, player.id)).grudge, 0.1)
+})
 
 test('three shoves prompt a block next heat, affect crew less and fade in five heats', async (t) => {
   const event = {}

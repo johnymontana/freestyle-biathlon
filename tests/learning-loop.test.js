@@ -129,6 +129,18 @@ test('a slow career read cannot delay the first turn or replace a live mind', as
 })
 
 test('a cold store can still save the first heat without overwriting an unread rival', async (t) => {
+  const previous = approaching()
+  const id = previous.rider.id
+  const seeded = await openMinds(engine, previous.heat, {
+    ...options,
+    learning: { career: { loadRivals: () => new Map() }, episodes: new Map([[id, previous.rows]]) },
+  })
+  t.after(() => seeded.close())
+  previous.rider.race.phase = 'done'
+  const history = await seeded.rememberLearning()
+  const rows = history.get(id).episodes
+  assert.equal(rows.length, 5)
+  await seeded.close()
   for (const prior of [true, false]) {
     const { heat, rider } = approaching()
     let reads = 0
@@ -136,18 +148,33 @@ test('a cold store can still save the first heat without overwriting an unread r
       career: {
         loadRivals() {
           if (++reads === 1) return new Promise(() => {})
-          return new Map(prior ? [[rider.id, { heat: 2 }]] : [])
+          return prior ? history : new Map()
         },
       },
       timeoutMs: 1,
     }
     const field = await openMinds(engine, heat, { ...options, learning })
     t.after(() => field.close())
+    await turn(field, heat, rider)
+    heat.log(rider, 'fall', 'fall', { cause: 'balance' })
     rider.race.phase = 'done'
     const saved = await field.rememberLearning()
     assert.equal(reads, 2)
     assert.equal(saved.has(rider.id), !prior)
-    if (!prior) assert.equal(saved.get(rider.id).heat, 1)
+    assert.equal(field.minds()[0].mind.episodes[0].kind, 'fall')
+    if (!prior) {
+      assert.equal(saved.get(rider.id).heat, 1)
+      assert.equal(learning.episodes.get(rider.id)[0].kind, 'fall')
+      continue
+    }
+    // The fall came from a fresh mind. It must not hide the five older
+    // episodes on the next successful load or replace them on settlement.
+    const next = approaching()
+    const again = await openMinds(engine, next.heat, { ...options, learning })
+    t.after(() => again.close())
+    assert.deepEqual(again.minds()[0].mind.episodes, rows)
+    next.rider.race.phase = 'done'
+    assert.deepEqual((await again.rememberLearning()).get(rider.id).episodes, rows)
   }
 })
 

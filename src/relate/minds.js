@@ -155,8 +155,11 @@ export async function openMinds(
 ) {
   const riders = heat.riders.filter((r) => brains.has(r.id))
   if (!engine || !riders.length) return null
-  const loop = learning ? await learningLoop(engine, learning, riders, heat, lattice) : null
   const feelings = circuitFeelings(event)
+  // A Quick Run can interrupt a circuit. Keep its forget hook until the
+  // circuit resumes or is replaced, including while the career opens.
+  if (learning && event) learning.circuit = feelings
+  const loop = learning ? await learningLoop(engine, learning, riders, heat, lattice) : null
   // One mind at a time, so seeding never stalls a frame for all seven at once.
   const minds = []
   const abandon = () => Promise.allSettled(minds.map((m) => freeMind(engine, m))).then(() => null)
