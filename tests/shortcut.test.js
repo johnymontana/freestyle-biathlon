@@ -71,6 +71,21 @@ test('only a rival in the approach and a scar near the entrance raise this price
   assert.equal(hurt.cost, before.cost + 4.5 * (1 - persona.risk))
 })
 
+test('traffic covers the whole signed entrance on both sides, excluding riders clearing it', () => {
+  const mind = { map: { lanes: [0, 2, 4, 6, 8], stride: 2 } }
+  for (const side of [-1, 1]) {
+    const snap = { d: 110, lateral: 1 }
+    const count = (x) =>
+      approach({ ...fork, side }, { mind }, snap, { lane: 4 }, [
+        { along: 30, across: side * x - snap.lateral },
+      ]).traffic
+    assert.equal(count(8.5), 1)
+    assert.equal(count(4.7), 1)
+    assert.equal(count(3.2), 0)
+    assert.equal(count(-8.5), 0)
+  }
+})
+
 test('an interrupted trial rolls back and lets an outside read see only the piste', async (t) => {
   const mind = await createMind(engine, persona, options)
   t.after(() => freeMind(engine, mind))
