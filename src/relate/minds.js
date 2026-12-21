@@ -180,6 +180,7 @@ export async function openMinds(
   const unsubscribe = engine.onFailure(() => (failed = true))
   const stats = {
     elapsed: engine.elapsed,
+    worker: !!engine.pageTime,
     get skipped() {
       return plan.skipped
     },

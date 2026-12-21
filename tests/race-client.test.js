@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { mindEngine } from '../scripts/relate/minds-runner.mjs'
+import { connectRace } from '../src/relate/race-client.js'
+import { raceHost } from '../src/relate/race-host.js'
+import { readMeta } from '../src/relate/statements/career.js'
+import { loadFeatures, nextGate } from '../src/relate/statements/course.js'
+
+// Keep the real graphs on the host side. Messages can overlap while one handle is busy.
+async function connect() {
+  const dispatch = raceHost(await mindEngine())
+  const worker = {
+    postMessage(message) {
+      const { id, ...request } = structuredClone(message)
+      queueMicrotask(async () => {
+        let data
+        try {
+          data = { id, result: await dispatch(request), took: 0.23 }
+        } catch (error) {
+          data = { id, error: error.message, took: 0.2 }
+        }
+        worker.onmessage({ data: structuredClone(data) })
+      })
+    },
+    terminate() {},
+  }
+  return { worker, engine: await connectRace(worker) }
+}
+
+const gate = (d) => ({ id: d, d, x: 0 })
+const load = (d) => ({ features: [{ ...gate(d), kind: 'gate', ax: 0, line: -1, width: 2, large: false }] })
+
+test('race transactions commit, isolate uncommitted rows and roll back on error', async () => {
+  const { engine } = await connect()
+  const db = await engine.create()
+  const other = await engine.create()
+  const result = await engine.transaction(db, async (tx) => {
+    await tx.call(loadFeatures, load(20))
+    return tx.call(nextGate, { d: 0 })
+  })
+  assert.deepEqual(result, [gate(20)])
+  let outside
+  await assert.rejects(
+    engine.transaction(db, async (tx) => {
+      await tx.call(loadFeatures, load(10))
+      outside = engine.call(db, nextGate, { d: 0 })
+      assert.deepEqual(await engine.call(other, nextGate, { d: 0 }), [])
+      assert.deepEqual(await tx.call(nextGate, { d: 0 }), [gate(10)])
+      throw new Error('cancel')
+    }),
+    /cancel/,
+  )
+  assert.deepEqual(await outside, [gate(20)])
+  await engine.free(db)
+  await engine.free(other)
+})
+
+test('free waits for the last call and commit of an open race transaction', async () => {
+  const { engine } = await connect()
+  const db = await engine.create()
+  let freed
+  let closed = false
+  await engine.transaction(db, async (tx) => {
+    freed = engine.free(db).then(() => (closed = true))
+    assert.deepEqual(await tx.call(nextGate, { d: 0 }), [])
+    assert.equal(closed, false)
+  })
+  await freed
+  assert.equal(closed, true)
+  await assert.rejects(engine.call(db, nextGate, { d: 0 }), /Unknown race handle/)
+})
+
+test('the race worker rejects career statements and accounts for worker and page time separately', async () => {
+  const { engine } = await connect()
+  const db = await engine.create()
+  await assert.rejects(engine.call(db, readMeta), /Unknown race statement/)
+  const samples = []
+  const before = engine.elapsed()
+  assert.deepEqual(await engine.call(db, nextGate, { d: 0 }, samples), [])
+  assert.deepEqual(samples, [0.23])
+  assert.equal(engine.elapsed(), before + 0.23)
+  assert.ok(engine.pageTime() > 0)
+  assert.equal(engine.spent(), engine.pageTime())
+  assert.equal(engine.spent(), 0)
+  assert.equal(engine.elapsed(), before + 0.23)
+  await engine.free(db)
+})
+
+test('a worker error releases all pending requests and notifies failure listeners once', async () => {
+  const { worker, engine } = await connect()
+  let failures = 0
+  const count = () => failures++
+  engine.onFailure(count)
+  const unsubscribe = engine.onFailure(() => assert.fail('removed listener'))
+  unsubscribe()
+  worker.postMessage = () => {}
+  const pending = Promise.all([engine.create(), engine.create()])
+  worker.onerror({})
+  worker.onmessageerror()
+  assert.deepEqual(await pending, [null, null])
+  assert.equal(await engine.create(), null)
+  assert.equal(failures, 1)
+  engine.onFailure(count)
+  assert.equal(failures, 2)
+})

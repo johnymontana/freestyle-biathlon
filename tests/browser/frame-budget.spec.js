@@ -57,7 +57,7 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
   const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
   await context.addInitScript((key) => {
     localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false }))
-    // tellStory() consumes spent() before the monitor reads it. Sample the engine's cumulative
+    // The frame monitor covers the page. Also sample the engine's cumulative
     // timer at that same monitor boundary, even when several simulation frames share a draw.
     // The first sample after minds open is a baseline so loading costs stay out of the race.
     const frames = (window.glacierRelate = [])
@@ -119,6 +119,7 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
     assert.ok(stats?.turns > 0, 'no mind turns recorded')
     const { turns, late, skipped, errors: turnErrors, missed, calls } = stats
     console.log({
+      worker: stats.worker,
       turns,
       late,
       latePercent: (100 * late) / turns,
@@ -136,6 +137,7 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
       samples.sort((a, b) => a - b)
       console.log(name, samples.length, 'median', percentile(samples, 0.5), 'p95', percentile(samples, 0.95))
     }
+    assert.ok(stats.worker, 'the race engine did not start in a worker')
     assert.ok(frames.length > 100, `only ${frames.length} frames measured`)
     assert.ok(sorted.at(-1) > 0, 'no Relate time recorded: the minds did not run')
     assert.ok(median < MEDIAN_MS, `median ${median} ms`)

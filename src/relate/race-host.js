@@ -1,0 +1,75 @@
+// The race worker owns the world, heat and private minds in a single WASM instance.
+// Accept statement names only. A capture, rider or caller cannot supply query text.
+import * as course from './statements/course.js'
+import * as heat from './statements/heat-graph.js'
+import * as mind from './statements/mind.js'
+import * as map from './statements/map.js'
+import * as learn from './statements/learn.js'
+import * as senses from './statements/senses.js'
+
+const statements = new Map()
+for (const catalog of [course, heat, mind, map, learn, senses]) {
+  for (const item of Object.values(catalog).flat()) if (item?.text) statements.set(item.name, item)
+}
+
+// The transaction callback runs in the page. Keep the gateway's transaction open across
+// its requests, so ordinary reads, another transaction and free() wait on the same lock.
+export function raceHost(engine) {
+  let next = 1
+  const handles = new Map()
+  const transactions = new Map()
+  const abort = new Error('Transaction abandoned')
+  function store(table, value) {
+    if (!value) return null
+    const key = next++
+    table.set(key, value)
+    return key
+  }
+  function begin(db, handle) {
+    const ready = Promise.withResolvers()
+    const finish = Promise.withResolvers()
+    const entry = { finish, handle }
+    entry.done = engine.transaction(db, async (tx) => {
+      entry.tx = tx
+      ready.resolve(store(transactions, entry))
+      if (!(await finish.promise)) throw abort
+      return true
+    })
+    // begin may fail before the callback is entered.
+    entry.done.then(() => ready.resolve(null), ready.reject)
+    return ready.promise
+  }
+  return async ({ op, handle, statement, params, tx, bytes, options }) => {
+    if (op === 'ready') return true
+    if (op === 'create') return store(handles, engine.create(options))
+    if (op === 'openBundle') return store(handles, engine.openBundle(bytes))
+    if (op === 'commit' || op === 'abort') {
+      const entry = transactions.get(tx)
+      transactions.delete(tx)
+      entry.finish.resolve(op === 'commit')
+      try {
+        return await entry.done
+      } catch (error) {
+        if (error !== abort) throw error
+        return false
+      }
+    }
+    if (op === 'call' && tx) {
+      const query = statements.get(statement)
+      if (!query) throw new Error('Unknown race statement')
+      const entry = transactions.get(tx)
+      if (entry?.handle !== handle) throw new Error('Unknown race transaction')
+      return entry.tx.call(query, params)
+    }
+    const db = handles.get(handle)
+    if (!db) throw new Error('Unknown race handle')
+    if (op === 'free') {
+      handles.delete(handle)
+      return engine.free(db)
+    }
+    if (op === 'begin') return begin(db, handle)
+    const query = statements.get(statement)
+    if (op !== 'call' || !query) throw new Error('Unknown race statement')
+    return engine.call(db, query, params)
+  }
+}

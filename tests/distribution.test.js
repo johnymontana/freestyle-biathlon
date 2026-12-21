@@ -61,6 +61,9 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       // The rider minds (#59), with the intent and perception modules only they use, and their
       // scheduler.
       'assets/relate/minds.js',
+      // Race graphs run in one worker. The page loader remains a fallback.
+      'assets/relate/race-client.js',
+      'assets/relate/race-worker.js',
       'assets/relate/scheduler.js',
       // The lattice, which pack.js and minds.js share, and the seed helper, which minds.js and
       // heat-session.js share.
@@ -204,7 +207,7 @@ test('Relate is compiled into the web build and out of the offline file', async 
   // Rider maps and learned payoffs share the lazy minds chunk in the web build.
   assert.ok(!output.some((o) => o.type === 'chunk' && /MGLIDE|mind\.rank|mind\.report/.test(o.code)))
   // Nor the career store (#70): no worker, client or store name.
-  assert.ok(!output.some((o) => /career-worker|career\.js/.test(o.fileName)))
+  assert.ok(!output.some((o) => /career-worker|career\.js|race-worker|race-client/.test(o.fileName)))
   assert.ok(
     !output.some(
       (o) =>

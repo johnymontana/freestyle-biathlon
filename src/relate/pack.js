@@ -55,7 +55,7 @@ async function readCourse(engine, handle) {
 async function openPack(engine, bytes, lattice, hash) {
   let handle
   try {
-    handle = engine.openBundle(bytes)
+    handle = await engine.openBundle(bytes)
   } catch (error) {
     console.warn('Course pack unreadable', error)
   }
@@ -70,7 +70,7 @@ async function openPack(engine, bytes, lattice, hash) {
 // Runs the course graph steps one statement or batch per macrotask. Returns the new handle, or
 // frees it, warns and returns null when a step throws or Relate stops.
 async function buildGraph(engine, lattice, hash) {
-  const handle = engine.create()
+  const handle = await engine.create()
   if (!handle) return null
   try {
     for (const [statement, params] of courseGraphSteps(lattice, hash, { cells: CELLS, edges: EDGES })) {
