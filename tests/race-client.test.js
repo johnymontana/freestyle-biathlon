@@ -2,14 +2,16 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mindEngine } from '../scripts/relate/minds-runner.mjs'
 import { connectRace } from '../src/relate/race-client.js'
-import { ask, closeHeatGraph, flush, openHeatGraph } from '../src/relate/heat-graph.js'
+import { ask as askHeat, closeHeatGraph, flush, openHeatGraph } from '../src/relate/heat-graph.js'
 import { openSeeded, writeSteps } from '../src/relate/seed.js'
 import { raceHost } from '../src/relate/race-host.js'
 import { circuitFeelings, crewSteps } from '../src/relate/feelings.js'
 import { beliefHistory } from '../src/relate/history.js'
 import { beliefKey, perceive } from '../src/relate/mind.js'
 import { grudges } from '../src/relate/statements/feelings.js'
-import { createSelf, loadRivals } from '../src/relate/statements/mind.js'
+import { createSelf, loadRivals, loadBeliefs, heard } from '../src/relate/statements/mind.js'
+import { startGate } from '../src/relate/gossip.js'
+import { ask, claimKey } from '../src/relate/paddock.js'
 import { readMeta } from '../src/relate/statements/career.js'
 import { loadFeatures, nextGate } from '../src/relate/statements/course.js'
 
@@ -95,10 +97,10 @@ test('a live batch crosses the worker boundary once and preserves passes and spl
   }
   assert.equal(await flush(graph), true)
   assert.deepEqual(sent, ['writeSteps'])
-  assert.deepEqual(await ask(graph, 'whoPassedWhom'), [{ rider: 'a', passed: 'b', passes: 3 }])
-  assert.deepEqual(await ask(graph, 'standingsAtMark', { mark: 10 }), [{ rider: 'a', pos: 1, t: 2 }])
+  assert.deepEqual(await askHeat(graph, 'whoPassedWhom'), [{ rider: 'a', passed: 'b', passes: 3 }])
+  assert.deepEqual(await askHeat(graph, 'standingsAtMark', { mark: 10 }), [{ rider: 'a', pos: 1, t: 2 }])
   assert.deepEqual(
-    (await ask(graph, 'timeline', { rider: 'a' })).map((e) => e.seq),
+    (await askHeat(graph, 'timeline', { rider: 'a' })).map((e) => e.seq),
     [0, 1, 2],
   )
 })
@@ -233,4 +235,72 @@ test('a worker turn records the cause of a grudge and a crash in the same privat
   const [cause] = await engine.call(handle, grudges, { threshold: 0.6 })
   const [revision] = await beliefHistory(engine, mind, beliefKey(hit.kind, hit.spot))
   assert.deepEqual([cause.target, cause.seq, revision.cause, revision.event], ['b', 0, 'crashed', 1])
+})
+
+test('worker paddock delivers a tip or rolls the pair back if the countdown ends in flight', async () => {
+  for (const cancel of [false, true]) {
+    const { worker, engine } = await connect()
+    const riders = ['a', 'b'].map((id) => ({
+      id,
+      name: id,
+      race: { phase: 'count' },
+      persona: { skill: 0.5, risk: 0.4, aggression: 0.6, accuracy: 0.7, flair: 0.2 },
+    }))
+    const spot = 'r1:s1:l4'
+    const fact = {
+      kind: 'ice',
+      spot,
+      run: 1,
+      station: 1,
+      lane: 4,
+      key: beliefKey('ice', spot),
+      conf: 0.9,
+      t: 0,
+      source: 'saw',
+    }
+    const minds = []
+    for (const { id, name, persona } of riders) {
+      const other = id === 'a' ? 'b' : 'a'
+      const rivals = [{ id: other, name: other, respect: 0.8, grudge: 0, trust: 0.5, mate: false }]
+      const handle = await openSeeded(engine, [
+        [createSelf, { id, name, ...persona }],
+        [loadRivals, { rivals }],
+        [loadBeliefs, { beliefs: id === 'a' ? [fact] : [] }],
+      ])
+      minds.push({ id, handle, run: 1 })
+    }
+    const gate = startGate(engine, minds, { riders, seed: 10, clock: 0 })
+    const send = worker.postMessage
+    let attempted = false
+    worker.postMessage = (message) => {
+      if (message.statement === 'paddock.delivered') {
+        attempted = true
+        if (cancel) riders[0].race.phase = 'ski'
+      }
+      send(message)
+    }
+    try {
+      for (let i = 0; i < 10 && !gate.done; i++) await gate.frame()
+      assert.ok(gate.done && attempted)
+      const who = await ask(engine, gate.paddock, 'whoKnows', { spot })
+      assert.deepEqual(
+        who.find((r) => r.id === 'b'),
+        { id: 'b', holds: !cancel, told: !cancel },
+      )
+      const tips = await engine.call(minds[1].handle, heard)
+      const history = await beliefHistory(engine, minds[1], fact.key)
+      assert.equal(tips.length, cancel ? 0 : 1)
+      assert.equal(history.length, tips.length)
+      if (!cancel) {
+        assert.equal(tips[0].conf, 0.54)
+        assert.equal(history[0].rival, 'a')
+        const key = claimKey('b', fact.kind, spot)
+        const [chain] = await ask(engine, gate.paddock, 'tipChain', { key })
+        assert.equal(chain.origin, 'a')
+      }
+    } finally {
+      await gate.close()
+      for (const mind of minds) await engine.free(mind.handle)
+    }
+  }
 })

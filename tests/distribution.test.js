@@ -206,6 +206,14 @@ test('Relate is compiled into the web build and out of the offline file', async 
   assert.ok(!output.some((o) => o.type === 'chunk' && /\.rl\.gz|readCourse/.test(o.code)))
   // Rider maps and learned payoffs share the lazy minds chunk in the web build.
   assert.ok(!output.some((o) => o.type === 'chunk' && /MGLIDE|mind\.rank|mind\.report/.test(o.code)))
+  // The public graph, publication and listener also stay in the web build.
+  assert.ok(
+    !output.some(
+      (o) =>
+        o.type === 'chunk' &&
+        /paddock\.disputed|SHARED_WITH|mind\.publishClaims|mind\.listen|mind\.failedTips/.test(o.code),
+    ),
+  )
   // Nor the career store (#70): no worker, client or store name.
   assert.ok(!output.some((o) => /career-worker|career\.js|race-worker|race-client/.test(o.fileName)))
   assert.ok(

@@ -40,3 +40,11 @@ export async function closeOnce(engine, holder) {
   holder.closed = true
   return engine.free(holder.handle)
 }
+
+// A mind's seed from the heat seed and the rider id, apart from the rider's own stream, which the
+// policy draws from and a mind must not.
+export function mindSeed(seed, id) {
+  let h = (Math.imul(seed ^ 0x6d696e64, 2246822519) ^ 0x9e3779b9) >>> 0
+  for (const ch of String(id)) h = Math.imul(h ^ ch.codePointAt(0), 3266489917) >>> 0
+  return h >>> 1
+}

@@ -7,6 +7,9 @@ export const historySchema = [
   statement('mind.revisionT', 'CREATE INDEX revision_t FOR (r:Revision) ON (r.t)', 'schema', null),
 ]
 
+const capBelief = 'CALL (rev) { MATCH (rev)-[:BEFORE*8]->(tail:Revision) DETACH DELETE tail }'
+const capMind = 'CALL () { MATCH (old:Revision) WITH old ORDER BY old.seq DESC SKIP 400 DETACH DELETE old }'
+
 // One call only on a material change. WAS reaches the latest revision. Along
 // each BEFORE chain the oldest revision is the tail, so both caps prune tails.
 export const revise = statement(
@@ -20,9 +23,9 @@ export const revise = statement(
    WITH rev
    CALL (rev) { MATCH (r:Rival) WHERE r.id = $rival CREATE (rev)-[:BECAUSE]->(r) }
    CALL (rev) { MATCH (s:Seen) WHERE s.seq = $event CREATE (rev)-[:BECAUSE]->(s) }
-   CALL (rev) { MATCH (rev)-[:BEFORE*8]->(tail:Revision) DETACH DELETE tail }
+   ${capBelief}
    WITH rev
-   CALL () { MATCH (old:Revision) WITH old ORDER BY old.seq DESC SKIP 400 DETACH DELETE old }
+   ${capMind}
    RETURN rev.seq AS seq`,
   'write',
   7,
@@ -58,4 +61,38 @@ export const absent = statement(
    RETURN b.key AS key, prior AS from, b.conf AS conf, b.source AS source`,
   'write',
   1,
+)
+
+// All claims are new beliefs and the caller's sequence has not reached the
+// cap. There cannot be an earlier revision to unlink or a tail to trim.
+export const firstTips = statement(
+  'mind.firstTips',
+  `MATCH (who:Rival {id: $rival})
+   UNWIND $changes AS c
+   MATCH (b:Belief) WHERE b.key = c.key
+   CREATE (b)-[:WAS]->(:Revision {seq: c.seq, belief: c.key, from: 0,
+     conf: c.conf, t: $t, source: 'told', cause: 'told'})-[:BECAUSE]->(who)
+   RETURN count(*) AS added`,
+  'write',
+  4,
+)
+
+// A pair shares the same teller and timestamp. Trim the whole mind once.
+export const reviseTips = statement(
+  'mind.reviseTips',
+  `MATCH (who:Rival {id: $rival})
+   UNWIND $changes AS c
+   MATCH (b:Belief) WHERE b.key = c.key
+   OPTIONAL MATCH (b)-[w:WAS]->(prev:Revision)
+   DELETE w
+   CREATE (b)-[:WAS]->(rev:Revision {seq: c.seq, belief: c.key, from: c.from,
+     conf: c.conf, t: $t, source: 'told', cause: c.cause})-[:BECAUSE]->(who)
+   FOREACH (p IN CASE WHEN prev IS NULL THEN [] ELSE [prev] END | CREATE (rev)-[:BEFORE]->(p))
+   WITH rev
+   ${capBelief}
+   WITH count(*) AS added
+   ${capMind}
+   RETURN added`,
+  'write',
+  4,
 )

@@ -9,10 +9,22 @@ import * as learn from './statements/learn.js'
 import * as feelings from './statements/feelings.js'
 import * as history from './statements/history.js'
 import * as senses from './statements/senses.js'
+import * as paddock from './statements/paddock.js'
 import { conditions, tryLine } from './statements/shortcut.js'
 
 const statements = new Map()
-for (const catalog of [course, heat, mind, map, learn, feelings, history, senses, { conditions, tryLine }]) {
+for (const catalog of [
+  course,
+  heat,
+  mind,
+  map,
+  learn,
+  feelings,
+  history,
+  senses,
+  paddock,
+  { conditions, tryLine },
+]) {
   for (const item of Object.values(catalog).flat()) if (item?.text) statements.set(item.name, item)
 }
 

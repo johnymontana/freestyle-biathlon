@@ -23,6 +23,8 @@ import { contest, record } from '../rivals/learn.js'
 import { FRAME_BUDGET_MS, scheduler } from './scheduler.js'
 import { execute, laneOf, live } from '../rivals/intent.js'
 import { perceive as perceiveRace } from '../rivals/perceive.js'
+import { mindSeed } from './seed.js'
+import { startGate } from './gossip.js'
 
 // Heat ticks between the start of a turn and the tick its intent takes effect: a fifth of a
 // second at the headless 60 Hz, 0.13 s at the game's 90 Hz. Only the first read must finish
@@ -35,14 +37,6 @@ export const SENSE_EVERY = 2
 // The falls that write a crash belief: losing balance is what ice and wells do to a rider.
 // Trees, landings and knockdowns say nothing about the snow.
 const crash = (e) => e.kind === 'fall' && e.cause === 'balance'
-
-// A mind's seed from the heat seed and the rider id, apart from the rider's own stream, which the
-// policy draws from and a mind must not.
-function mindSeed(seed, id) {
-  let h = (Math.imul(seed ^ 0x6d696e64, 2246822519) ^ 0x9e3779b9) >>> 0
-  for (const ch of String(id)) h = Math.imul(h ^ ch.codePointAt(0), 3266489917) >>> 0
-  return h >>> 1
-}
 
 // What applies intents to riders by tick, live or replayed, logging each to `log`.
 function holders(log, states) {
@@ -164,6 +158,7 @@ export async function openMinds(
     await abandon()
     throw error
   }
+  const gate = startGate(engine, minds, heat)
   const trees = treeCells(lattice)
   const forks = heat.ruleset.branches && map ? shortcuts(lattice) : null
   const cells = new Map(lattice.cells.filter((c) => c.line === -1).map((c) => [c.station + ':' + c.lane, c]))
@@ -210,6 +205,7 @@ export async function openMinds(
     errors: 0,
     crashes: 0,
     turnMs: [],
+    gateMs: gate.frameMs,
   }
   // Relate's running total at the last frame: what was spent since, the last turn included, counts
   // against this frame's budget.
@@ -390,6 +386,9 @@ export async function openMinds(
     get failed() {
       return failed
     },
+    get paddock() {
+      return gate.paddock
+    },
     // Once a frame, before the frame's heat updates. A frame is skipped when Relate has spent the
     // budget since the last one: the last turn, the world and anything else on the engine.
     frame({ paused = false, replay = false } = {}) {
@@ -397,6 +396,7 @@ export async function openMinds(
       const spent = now - mark
       mark = callMark = now
       if (failed || closed || paused || replay) return
+      if (!gate.done && gate.frame()) return
       crashes()
       // A paced turn in flight gets this frame's call; no other turn starts beside it.
       if (pacing && waiting) {
@@ -418,10 +418,11 @@ export async function openMinds(
     get busy() {
       return states.some((s) => s.recording)
     },
-    // Whether a turn in flight takes effect on heat tick `tick`.
-    dueNext: (tick) => states.some((s) => s.pending && s.pending.due <= tick),
+    // Countdown work has one frame to finish. In a race a turn may take
+    // until its intent would apply on heat tick `tick`.
+    dueNext: (tick) => !!gate.pending || states.some((s) => s.pending && s.pending.due <= tick),
     // Resolves once every turn in flight has resolved: headless runs await it between frames.
-    settle: () => Promise.all(states.map((s) => s.recording)),
+    settle: () => gate.pending ?? Promise.all(states.map((s) => s.recording)),
     // Asked by the policy each tick: whether the rider's pending turn takes effect on it.
     due(rider, h) {
       const state = byId.get(rider.id)
@@ -457,6 +458,7 @@ export async function openMinds(
       waiting?.()
       waiting = null
       unsubscribe()
+      await gate.close()
       await Promise.allSettled(minds.map((m) => freeMind(engine, m)))
     },
     remember: () => {
