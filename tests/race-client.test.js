@@ -10,6 +10,7 @@ import { beliefHistory } from '../src/relate/history.js'
 import { beliefKey, perceive } from '../src/relate/mind.js'
 import { grudges } from '../src/relate/statements/feelings.js'
 import { createSelf, loadRivals } from '../src/relate/statements/mind.js'
+import { tryLine } from '../src/relate/statements/shortcut.js'
 import { readMeta } from '../src/relate/statements/career.js'
 import { loadFeatures, nextGate } from '../src/relate/statements/course.js'
 
@@ -233,4 +234,18 @@ test('a worker turn records the cause of a grudge and a crash in the same privat
   const [cause] = await engine.call(handle, grudges, { threshold: 0.6 })
   const [revision] = await beliefHistory(engine, mind, beliefKey(hit.kind, hit.spot))
   assert.deepEqual([cause.target, cause.seq, revision.cause, revision.event], ['b', 0, 'crashed', 1])
+})
+
+test('only a rolling-back worker transaction can try a temporary glide', async () => {
+  const { engine } = await connect()
+  const db = await engine.create()
+  const params = { entry: 1, to: 2, cost: 3 }
+  const unknown = /Unknown race statement/
+  await assert.rejects(engine.call(db, tryLine, params), unknown)
+  await assert.rejects(engine.seed([[tryLine, params]]), unknown)
+  await assert.rejects(engine.writeSteps(db, [[tryLine, params]]), unknown)
+  const trial = (tx) => tx.call(tryLine, params)
+  await assert.rejects(engine.transaction(db, trial), unknown)
+  assert.deepEqual(await engine.transaction(db, trial, { rollback: true }), [])
+  await engine.free(db)
 })

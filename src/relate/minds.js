@@ -44,6 +44,11 @@ function mindSeed(seed, id) {
   return h >>> 1
 }
 
+// The rider can cross the entrance during the 12-tick decision lag or while
+// holding a veto. Check the approach again on both live and recorded inputs.
+const onApproach = (fork, race) =>
+  fork?.type === 'shortcut' && !race.line && fork.enter > race.d && fork.enter - race.d <= 48
+
 // What applies intents to riders by tick, live or replayed, logging each to `log`.
 function holders(log, states) {
   const held = new Map()
@@ -64,6 +69,8 @@ function holders(log, states) {
     inputs(rider, view, h, choice = rider.tactic) {
       const it = held.get(rider.id)
       if (!live(it, h.clock)) return null
+      if (it.reason === 'piste' && !onApproach(rider.race.course.glades[rider.race.next], rider.race))
+        return null
       if (it.reason === 'payoff' && it.tactic === 'settle' && choice !== 'shove') return null
       const inputs = execute(it, view, h, choice)
       if (inputs && states && it.reason === 'payoff') states.get(rider.id).trial.applied = true
@@ -303,7 +310,7 @@ export async function openMinds(
     if (!snap.line) decision.route = state.route
     // Veto an unsafe fork just during the follower's approach. Leave
     // a favourable comparison (and a skipped one) to the v2 draw.
-    decision.piste = fork && state.avoid === fork.i && fork.enter > snap.d && fork.enter - snap.d <= 48
+    decision.piste = fork && state.avoid === fork.i && onApproach(fork, snap)
     if (opportunity && priorRank?.target === opportunity.target && priorRank.context === opportunity.context)
       decision.learn = priorRank
     const it = intentFrom(decision, persona, at, trees)

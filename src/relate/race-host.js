@@ -16,9 +16,9 @@ for (const catalog of [course, heat, mind, map, learn, feelings, history, senses
   for (const item of Object.values(catalog).flat()) if (item?.text) statements.set(item.name, item)
 }
 
-function lookup(name) {
+function lookup(name, rollback = false) {
   const query = statements.get(name)
-  if (!query) throw new Error('Unknown race statement')
+  if (!query || (query === tryLine && !rollback)) throw new Error('Unknown race statement')
   return query
 }
 
@@ -47,7 +47,7 @@ export function raceHost(engine) {
   function begin(db, handle, rollback) {
     const ready = deferred()
     const finish = deferred()
-    const entry = { finish, handle }
+    const entry = { finish, handle, rollback }
     entry.done = engine.transaction(
       db,
       async (tx) => {
@@ -84,7 +84,7 @@ export function raceHost(engine) {
     if (op === 'call' && tx) {
       const entry = transactions.get(tx)
       if (entry?.handle !== handle) throw new Error('Unknown race transaction')
-      return entry.tx.call(lookup(statement), params, samples)
+      return entry.tx.call(lookup(statement, entry.rollback), params, samples)
     }
     const db = handles.get(handle)
     if (!db) throw new Error('Unknown race handle')
