@@ -61,6 +61,7 @@ export async function connectRace(worker) {
   if (!(await ask({ op: 'ready' }).catch(stop))) return null
   return {
     create: (options) => ask({ op: 'create', options }),
+    seed: (steps) => ask({ op: 'seed', steps: steps.map(([statement, params]) => [statement.name, params]) }),
     openBundle: (bytes) => ask({ op: 'openBundle', bytes }),
     call,
     async transaction(handle, fn, { rollback = false } = {}) {
