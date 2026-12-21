@@ -96,6 +96,8 @@ test('do not turn through traffic, jump two lanes or keep recovering on stable s
   const clear = intentFrom(decision, persona, at)
   assert.equal(clear.lane, -2.5)
   assert.ok(clear.expiry <= at.clock + 0.5)
+  // Starting just right of centre, the smaller correction takes the other side.
+  assert.equal(intentFrom(decision, persona, { ...at, lateral: 0.8 }).lane, 2.5)
   const occupied = { ...decision, near: [{ along: 4, across: -1 }] }
   assert.equal(intentFrom(occupied, persona, at), null)
   const blocked = { ...decision, beliefs: [ice(3), ice(4), ice(5)] }

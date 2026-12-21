@@ -17,13 +17,13 @@ export const THINK = {
   respect: 0.7,
   // A hazard belief counts when conf × (1 - risk) reaches this.
   hazard: 0.3,
-  // Limit a diversion to about one station of travel at race speed.
-  hold: 0.4,
+  // Includes the decision lag. Recheck the lane within a station at race speed.
+  hold: 0.3,
   // Hazard beliefs this many stations ahead of the rider steer it.
   stations: 4,
 }
 
-// Metres beyond the lattice's tree hazard that a hazard lane keeps from a tree: half a lane.
+// Allow half a lane of drift beyond the two-metre safety margin.
 export const TREE_MARGIN = (LANES[1] - LANES[0]) / 2
 
 // The kinds of belief a rider steers around.
@@ -38,7 +38,7 @@ function planAhead(decision, station) {
 // Divert if already on bad snow, or if both the current lane and the private plan
 // run through danger ahead. Keep a safe diversion while it is reachable,
 // and never jump more than one lane. Trees are piste cells keyed by station and lane.
-function avoid(decision, persona, station, lane, trees, held) {
+function avoid(decision, persona, { station, lane, lateral, held }, trees) {
   const weight = 1 - clamp(persona.risk ?? 0.5, 0, 1)
   const bad = new Set()
   for (const b of decision.beliefs)
@@ -55,17 +55,19 @@ function avoid(decision, persona, station, lane, trees, held) {
       for (let k = Math.min(l, lane); k <= Math.max(l, lane); k++) if (trees.has(st + ':' + k)) return false
       return true
     })
-  const planned = planAhead(decision, station)
   if (free(lane)) return null
+  const planned = planAhead(decision, station)
   const threatened = planned.some((l, k) => l !== null && bad.has(station + k + ':' + l))
   if (!threatened && !bad.has(station + ':' + lane)) return null
-  if (held !== null && clear(held)) return LANES[held]
-  for (const l of [lane - 1, lane + 1]) if (l >= 0 && l < LANES.length && clear(l)) return LANES[l]
+  if (held != null && clear(held)) return LANES[held]
+  // Start with the smaller lateral correction. Ties go left.
+  const side = lateral > LANES[lane] ? 1 : -1
+  for (const l of [lane + side, lane - side]) if (l >= 0 && l < LANES.length && clear(l)) return LANES[l]
   return null
 }
 
-// The piste cells a tree stands on, as 'st:lane': those within the tree's radius, the lattice's
-// 1.5 m of a tree hazard (src/relate/lattice.js) and half a lane more, since a rider holds a lane
+// The piste cells a tree stands on, as 'st:lane': those within the tree's radius,
+// two metres of clearance (as for a rider) and half a lane more, since a rider holds a lane
 // only to within half its width. Trees are scenery every rider can see, so a mind knows them
 // without a belief.
 export function treeCells(lattice) {
@@ -73,7 +75,7 @@ export function treeCells(lattice) {
   const cells = new Map(lattice.cells.filter((c) => c.line === -1).map((c) => [c.station + ':' + c.lane, c]))
   for (const t of lattice.trees ?? []) {
     if (t.line !== -1) continue
-    const reach = t.radius + 1.5 + TREE_MARGIN
+    const reach = t.radius + 2 + TREE_MARGIN
     const lo = Math.floor((t.d - reach) / STEP)
     const hi = Math.ceil((t.d + reach) / STEP)
     for (let st = lo; st <= hi; st++)
@@ -112,7 +114,7 @@ function feel(decision, persona) {
 }
 
 // -> an intent from intent() in src/rivals/intent.js, or null. `at` is the turn's snapshot:
-// { clock, station, lane, down, balance, held } where lane is the lattice lane the rider rides and
+// { clock, station, lane, lateral, down, fallenFor, balance, held } where lane is the lattice lane the rider rides and
 // held the lattice lane of the hazard intent it holds, or null. trees:
 // treeCells() of the course, which a hazard lane avoids.
 export function intentFrom(decision, persona, at, trees = new Set()) {
@@ -130,7 +132,7 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
   }
   const felt = feel(decision, persona)
   if (felt) return intent({ tactic: felt.tactic, target: felt.target, expiry, reason: felt.reason })
-  const lane = avoid(decision, persona, at.station, at.lane, trees, at.held ?? null)
+  const lane = avoid(decision, persona, at, trees)
   if (lane === null) return null
   // Leave two metres of clearance along the whole crossing, including the target.
   const delta = lane - (at.lateral ?? LANES[at.lane])
