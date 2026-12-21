@@ -13,7 +13,10 @@ export async function revise(engine, mind, row, cause, t, rival = null, event = 
     } else if (previous === source && Math.abs(conf - from) <= 0.15 + Number.EPSILON) return true
   }
   mind.revisionSeq = (mind.revisionSeq ?? 0) + 1
-  const rows = await engine.call(mind.handle, catalog.revise, {
+  // Sequence numbers increase even when a write is interrupted. They bound
+  // the total number of surviving revisions, including restored records.
+  const local = rival == null && event == null && mind.revisionSeq <= 400
+  const rows = await engine.call(mind.handle, local ? catalog.reviseLocal : catalog.revise, {
     key,
     seq: mind.revisionSeq,
     source,
