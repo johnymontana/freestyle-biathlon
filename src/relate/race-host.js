@@ -1,5 +1,6 @@
 // The race worker owns the world, heat and private minds in a single WASM instance.
 // Accept statement names only. A capture, rider or caller cannot supply query text.
+import { openSeeded } from './seed.js'
 import * as course from './statements/course.js'
 import * as heat from './statements/heat-graph.js'
 import * as mind from './statements/mind.js'
@@ -10,6 +11,12 @@ import * as senses from './statements/senses.js'
 const statements = new Map()
 for (const catalog of [course, heat, mind, map, learn, senses]) {
   for (const item of Object.values(catalog).flat()) if (item?.text) statements.set(item.name, item)
+}
+
+function lookup(name) {
+  const query = statements.get(name)
+  if (!query) throw new Error('Unknown race statement')
+  return query
 }
 
 function deferred() {
@@ -48,8 +55,12 @@ export function raceHost(engine) {
     entry.done.then(() => ready.resolve(null), ready.reject)
     return ready.promise
   }
-  return async ({ op, handle, statement, params, tx, bytes, options }, samples) => {
+  return async ({ op, handle, statement, params, tx, bytes, options, steps }, samples) => {
     if (op === 'ready') return true
+    if (op === 'seed') {
+      const entries = steps.map(([name, params]) => [lookup(name), params])
+      return store(handles, await openSeeded(engine, entries))
+    }
     if (op === 'create') return store(handles, engine.create(options))
     if (op === 'openBundle') return store(handles, engine.openBundle(bytes))
     if (op === 'commit' || op === 'abort') {
@@ -64,11 +75,9 @@ export function raceHost(engine) {
       }
     }
     if (op === 'call' && tx) {
-      const query = statements.get(statement)
-      if (!query) throw new Error('Unknown race statement')
       const entry = transactions.get(tx)
       if (entry?.handle !== handle) throw new Error('Unknown race transaction')
-      return entry.tx.call(query, params, samples)
+      return entry.tx.call(lookup(statement), params, samples)
     }
     const db = handles.get(handle)
     if (!db) throw new Error('Unknown race handle')
@@ -77,8 +86,7 @@ export function raceHost(engine) {
       return engine.free(db)
     }
     if (op === 'begin') return begin(db, handle)
-    const query = statements.get(statement)
-    if (op !== 'call' || !query) throw new Error('Unknown race statement')
-    return engine.call(db, query, params, samples)
+    if (op !== 'call') throw new Error('Unknown race operation')
+    return engine.call(db, lookup(statement), params, samples)
   }
 }

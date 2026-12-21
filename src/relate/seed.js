@@ -5,6 +5,9 @@
 // has failed; frees the handle when seeding does not finish, including when a step throws.
 export async function openSeeded(engine, steps) {
   if (!engine) return null
+  // The whole seed is known before opening. Avoid a round trip for every
+  // schema entry and every chunk while the page is drawing the scenery.
+  if (engine.seed) return engine.seed(steps)
   const handle = await engine.create()
   if (!handle) return null
   let seeded = null

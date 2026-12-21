@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mindEngine } from '../scripts/relate/minds-runner.mjs'
 import { connectRace } from '../src/relate/race-client.js'
+import { openSeeded } from '../src/relate/seed.js'
 import { raceHost } from '../src/relate/race-host.js'
 import { readMeta } from '../src/relate/statements/career.js'
 import { loadFeatures, nextGate } from '../src/relate/statements/course.js'
@@ -29,6 +30,25 @@ async function connect() {
 
 const gate = (d) => ({ id: d, d, x: 0 })
 const load = (d) => ({ features: [{ ...gate(d), kind: 'gate', ax: 0, line: -1, width: 2, large: false }] })
+
+test('seed a private graph in one worker request with the original catalog and parameters', async () => {
+  const { worker, engine } = await connect()
+  const sent = []
+  const post = worker.postMessage
+  worker.postMessage = (message) => {
+    sent.push(message.op)
+    post(message)
+  }
+  const db = await openSeeded(engine, [
+    [loadFeatures, load(28)],
+    [loadFeatures, load(14)],
+  ])
+  assert.deepEqual(sent, ['seed'])
+  assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [gate(14)])
+  assert.deepEqual(await engine.call(db, nextGate, { d: 20 }), [gate(28)])
+  await assert.rejects(openSeeded(engine, [[readMeta]]), /Unknown race statement/)
+  await engine.free(db)
+})
 
 test('race transactions commit, isolate uncommitted rows and roll back on error', async () => {
   const { engine } = await connect()
