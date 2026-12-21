@@ -7,7 +7,14 @@
 import { parseArgs } from 'node:util'
 import { makeCourse } from '../../src/geo.js'
 import { captureHeat, captureText } from '../../src/heat-capture.js'
-import { beliefHistory, changedMind, revise } from '../../src/relate/statements/history.js'
+import {
+  beliefHistory,
+  changedMind,
+  revise,
+  reviseLocal,
+  reviseSeen,
+  reviseTold,
+} from '../../src/relate/statements/history.js'
 import { loadEngine, rows } from './engine.mjs'
 import { grid, heatSetup } from './heat-runner.mjs'
 import { sampleStats } from './measure.mjs'
@@ -32,12 +39,13 @@ const mib = () => memory.buffer.byteLength / 1048576
 const engine = await mindEngine()
 const course = makeCourse(grid, 'rising-wolf')
 const world = await courseWorld(engine, course)
+const revisionWrites = new Set([revise, reviseLocal, reviseSeen, reviseTold])
 let writes = 0,
   sample
 const call = engine.call
 engine.call = (handle, statement, ...rest) => {
   if (statement.kind === 'write') writes++
-  if (statement === revise) sample ??= { handle, key: rest[0].key }
+  if (revisionWrites.has(statement)) sample ??= { handle, key: rest[0].key }
   return call(handle, statement, ...rest)
 }
 try {
@@ -67,12 +75,18 @@ try {
         end = mib()
         const minds = field.minds()
         revisions = minds.map(({ id, mind }) => ({ id, count: mind.revisionSeq ?? 0 }))
-        if (sample) {
-          const { handle, key } = sample
-          const crossings = rows(handle, changedMind, { since: 0 })
-          const belief = crossings[0]?.belief ?? key
+        // A revision written inside a transaction can bypass engine.call.
+        // Look for a stored crossing even if no individual write was sampled.
+        const rider = sample
+          ? minds.find(({ mind }) => mind.handle === sample.handle)
+          : minds.find(({ mind }) => mind.revisionSeq)
+        if (!rider) return
+        const { handle } = rider.mind
+        const crossings = rows(handle, changedMind, { since: 0 })
+        const belief = crossings[0]?.belief ?? sample?.key
+        if (belief) {
           example = {
-            rider: minds.find(({ mind }) => mind.handle === handle)?.id,
+            rider: rider.id,
             belief,
             chain: rows(handle, beliefHistory, { key: belief }),
           }
