@@ -12,14 +12,21 @@ export async function openSeeded(engine, steps) {
   if (!handle) return null
   let seeded = null
   try {
-    seeded = await engine.transaction(handle, async (tx) => {
-      for (const [statement, params] of steps) if ((await tx.call(statement, params)) === null) return null
-      return true
-    })
+    seeded = await writeSteps(engine, handle, steps)
   } finally {
     if (!seeded) await engine.free(handle)
   }
   return seeded ? handle : null
+}
+
+// For a known list of writes, commit the whole batch in the worker. The
+// gateway still applies the same lock and rollback as an interactive transaction.
+export async function writeSteps(engine, handle, steps) {
+  if (engine.writeSteps) return engine.writeSteps(handle, steps)
+  return engine.transaction(handle, async (tx) => {
+    for (const [statement, params] of steps) if ((await tx.call(statement, params)) === null) return null
+    return true
+  })
 }
 
 // Whether a relate opened here can still be used: not the null of an absent or failed engine,

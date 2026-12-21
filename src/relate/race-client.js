@@ -55,13 +55,15 @@ export async function connectRace(worker) {
       page += performance.now() - before
     })
   }
+  const names = (steps) => steps.map(([statement, params]) => [statement.name, params])
   const call = (handle, statement, params, samples, tx) =>
     ask({ op: 'call', handle, statement: statement.name, params, tx }, samples)
 
   if (!(await ask({ op: 'ready' }).catch(stop))) return null
   return {
     create: (options) => ask({ op: 'create', options }),
-    seed: (steps) => ask({ op: 'seed', steps: steps.map(([statement, params]) => [statement.name, params]) }),
+    seed: (steps) => ask({ op: 'seed', steps: names(steps) }),
+    writeSteps: (handle, steps) => ask({ op: 'writeSteps', handle, steps: names(steps) }),
     openBundle: (bytes) => ask({ op: 'openBundle', bytes }),
     call,
     async transaction(handle, fn) {
