@@ -1,0 +1,96 @@
+// The race worker owns the world, heat and private minds in a single WASM instance.
+// Accept statement names only. A capture, rider or caller cannot supply query text.
+import { openSeeded, writeSteps } from './seed.js'
+import * as course from './statements/course.js'
+import * as heat from './statements/heat-graph.js'
+import * as mind from './statements/mind.js'
+import * as map from './statements/map.js'
+import * as learn from './statements/learn.js'
+import * as senses from './statements/senses.js'
+
+const statements = new Map()
+for (const catalog of [course, heat, mind, map, learn, senses]) {
+  for (const item of Object.values(catalog).flat()) if (item?.text) statements.set(item.name, item)
+}
+
+function lookup(name) {
+  const query = statements.get(name)
+  if (!query) throw new Error('Unknown race statement')
+  return query
+}
+
+function deferred() {
+  let resolve, reject
+  const promise = new Promise((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  return { promise, resolve, reject }
+}
+
+// The transaction callback runs in the page. Keep the gateway's transaction open across
+// its requests, so ordinary reads, another transaction and free() wait on the same lock.
+export function raceHost(engine) {
+  let next = 1
+  const handles = new Map()
+  const transactions = new Map()
+  const abort = new Error('Transaction abandoned')
+  function store(table, value) {
+    if (!value) return null
+    const key = next++
+    table.set(key, value)
+    return key
+  }
+  function begin(db, handle) {
+    const ready = deferred()
+    const finish = deferred()
+    const entry = { finish, handle }
+    entry.done = engine.transaction(db, async (tx) => {
+      entry.tx = tx
+      ready.resolve(store(transactions, entry))
+      if (!(await finish.promise)) throw abort
+      return true
+    })
+    // begin may fail before the callback is entered.
+    entry.done.then(() => ready.resolve(null), ready.reject)
+    return ready.promise
+  }
+  return async ({ op, handle, statement, params, tx, bytes, options, steps }, samples) => {
+    if (op === 'ready') return true
+    if (op === 'seed') {
+      const entries = steps.map(([name, params]) => [lookup(name), params])
+      return store(handles, await openSeeded(engine, entries))
+    }
+    if (op === 'create') return store(handles, engine.create(options))
+    if (op === 'openBundle') return store(handles, engine.openBundle(bytes))
+    if (op === 'commit' || op === 'abort') {
+      const entry = transactions.get(tx)
+      transactions.delete(tx)
+      entry.finish.resolve(op === 'commit')
+      try {
+        return await entry.done
+      } catch (error) {
+        if (error !== abort) throw error
+        return false
+      }
+    }
+    if (op === 'call' && tx) {
+      const entry = transactions.get(tx)
+      if (entry?.handle !== handle) throw new Error('Unknown race transaction')
+      return entry.tx.call(lookup(statement), params, samples)
+    }
+    const db = handles.get(handle)
+    if (!db) throw new Error('Unknown race handle')
+    if (op === 'writeSteps') {
+      const entries = steps.map(([name, params]) => [lookup(name), params])
+      return writeSteps(engine, db, entries)
+    }
+    if (op === 'free') {
+      handles.delete(handle)
+      return engine.free(db)
+    }
+    if (op === 'begin') return begin(db, handle)
+    if (op !== 'call') throw new Error('Unknown race operation')
+    return engine.call(db, lookup(statement), params, samples)
+  }
+}

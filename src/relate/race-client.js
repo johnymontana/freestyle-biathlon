@@ -1,0 +1,101 @@
+// The rendering thread pays only for the messages. The scheduler still paces the
+// actual worker time and the decision deadline still includes every round trip.
+export async function connectRace(worker) {
+  const pending = new Map()
+  const listeners = new Set()
+  let id = 0
+  let failed = false
+  let total = 0
+  let page = 0
+  let last = 0
+
+  function stop() {
+    if (failed) return
+    failed = true
+    worker.terminate()
+    for (const item of pending.values()) {
+      clearTimeout(item.timer)
+      item.resolve(null)
+    }
+    pending.clear()
+    for (const listener of listeners) listener()
+    listeners.clear()
+  }
+  worker.onerror = (event) => {
+    event.preventDefault?.()
+    stop()
+  }
+  worker.onmessageerror = stop
+  worker.onmessage = (event) => {
+    const before = performance.now()
+    const { id, result, failed, error, sample, took } = event.data
+    if (failed) return stop()
+    const item = pending.get(id)
+    if (!item) return
+    clearTimeout(item.timer)
+    pending.delete(id)
+    total += took
+    item.samples?.push(sample ?? took)
+    if (error != null) item.reject(new Error(error))
+    else item.resolve(result)
+    page += performance.now() - before
+  }
+
+  function ask(message, samples) {
+    if (failed) return Promise.resolve(null)
+    return new Promise((resolve, reject) => {
+      const before = performance.now()
+      const timer = setTimeout(stop, 30000)
+      pending.set(++id, { resolve, reject, samples, timer })
+      try {
+        worker.postMessage({ id, ...message })
+      } catch {
+        stop()
+      }
+      page += performance.now() - before
+    })
+  }
+  const names = (steps) => steps.map(([statement, params]) => [statement.name, params])
+  const call = (handle, statement, params, samples, tx) =>
+    ask({ op: 'call', handle, statement: statement.name, params, tx }, samples)
+
+  if (!(await ask({ op: 'ready' }).catch(stop))) return null
+  return {
+    create: (options) => ask({ op: 'create', options }),
+    seed: (steps) => ask({ op: 'seed', steps: names(steps) }),
+    writeSteps: (handle, steps) => ask({ op: 'writeSteps', handle, steps: names(steps) }),
+    openBundle: (bytes) => ask({ op: 'openBundle', bytes }),
+    call,
+    async transaction(handle, fn) {
+      const tx = await ask({ op: 'begin', handle })
+      if (tx === null) return null
+      let result
+      try {
+        result = await fn({
+          call: (statement, params, samples) => call(handle, statement, params, samples, tx),
+        })
+      } catch (error) {
+        await ask({ op: 'abort', tx })
+        throw error
+      }
+      return (await ask({ op: 'commit', tx })) ? result : null
+    },
+    free: (handle) => ask({ op: 'free', handle }),
+    elapsed: () => total,
+    pageTime: () => page,
+    spent() {
+      const ms = page - last
+      last = page
+      return ms
+    },
+    onFailure(listener) {
+      if (failed) listener()
+      else listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+}
+
+export function raceEngine() {
+  return connectRace(new Worker(new URL('./race-worker.js', import.meta.url), { type: 'module' }))
+}

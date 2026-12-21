@@ -22,7 +22,7 @@ export const TACTIC_NAMES = Object.freeze([
 
 // Why a rider holds an intent. 'rule' is the policy v2 rule, the fallback whenever a mind has
 // no live intent; the others name what in the mind chose it.
-export const REASONS = Object.freeze(['rule', 'recover', 'hazard', 'grudge', 'respect'])
+export const REASONS = Object.freeze(['rule', 'recover', 'hazard', 'grudge', 'respect', 'map', 'payoff'])
 
 // Seconds a mind's intent holds when the mind gives no expiry: about two of its turns at the
 // slowest graphics profile's rate.
@@ -31,12 +31,15 @@ export const HOLD = 1
 // tactic: one of TACTIC_NAMES. target: a rider id or null. lane: an offset across the piste in
 // metres, or null to follow the line. expiry: the heat clock at which the intent lapses.
 // reason: one of REASONS.
-export function intent({ tactic, target = null, lane = null, expiry, reason }) {
+export function intent({ tactic, target = null, lane = null, expiry, reason, watchCounter = false }) {
   if (!TACTIC_NAMES.includes(tactic)) throw new Error(`unknown tactic ${tactic}`)
   if (!REASONS.includes(reason)) throw new Error(`unknown intent reason ${reason}`)
   if (!Number.isFinite(expiry)) throw new Error('an intent needs a finite expiry')
   if (lane !== null && !Number.isFinite(lane)) throw new Error('an intent lane is a number or null')
-  return Object.freeze({ tactic, target, lane, expiry, reason })
+  const it = { tactic, target, lane, expiry, reason }
+  // A provisional veto is conditional even when replayed without the mind.
+  if (reason === 'payoff' && watchCounter) it.watchCounter = true
+  return Object.freeze(it)
 }
 
 // Whether an intent still holds at heat clock t.
@@ -87,13 +90,24 @@ function aimed(it, view, heat) {
 }
 
 // The executor: the inputs of `it` on this view, as tactics[name](view) gives them, or null when
-// the intent cannot run here and the policy v2 rule should decide. A settle intent always defers
+// the intent cannot run here and the policy v2 rule should decide. A lane-only settle intent defers
 // the tactic to the rule: it only steers, through laneOf. Any other intent with a lane rides that
 // offset when its tactic sets no aim of its own.
 export function execute(it, view, heat) {
-  if (!it || it.tactic === 'settle') return null
+  if (!it) return null
   // Down or unsteady, any rider recovers first, as pick() rules.
   if ((view.down || view.balance < TACTICS.recover) && it.tactic !== 'recover') return null
+  if (it.tactic === 'settle') {
+    // A learned veto lasts only while the same opponent is within shove reach.
+    if (it.reason !== 'payoff' || it.target === null || !feasible.shove(view)) return null
+    const target = view.beside.find((b) => b.knockable) ?? view.beside[0]
+    const rival = heat.riders[target.i]
+    if (view.balance <= TACTICS.shoveBalance || rival.id !== it.target) return null
+    // Holding back leaves the other rider in reach. Until we know them
+    // across heats, keep the normal move if they can strike back.
+    if (it.watchCounter && rival.race.canShove && rival.race.shoveWait <= 0.5) return null
+    return tactics.settle(view)
+  }
   const v = aimed(it, view, heat)
   if (!v || !feasible[it.tactic](v)) return null
   const inputs = tactics[it.tactic](v)

@@ -101,7 +101,7 @@ import { knockNotice } from './hud/knock.js'
 import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
-import { enabled as relateOn, loadRelate } from './relate/engine.js'
+import { enabled as relateOn, loadRelate as localEngine } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { Storyteller, caption, spoken } from './relate/stories.js'
 import { careerSlot } from './relate/career-slot.js'
@@ -1132,9 +1132,19 @@ function offerRuns(arrival) {
   drawFlight()
 }
 
-// Compiles away with Relate: the pack import sits here, behind __RELATE__, so neither the world
-// module nor the packs reach the offline file.
-const relateWorlds = __RELATE__ ? relateWorld(() => import('./relate/pack.js')) : null
+// One worker for the race graphs. If the browser cannot start workers, retain
+// the original page engine. A failed engine in mid-heat still falls back to v2.
+let loadingRace
+function loadRelate() {
+  return (loadingRace ??=
+    __RELATE__ && relateOn
+      ? import('./relate/race-client.js')
+          .then(({ raceEngine }) => raceEngine())
+          .catch(() => null)
+          .then((engine) => engine ?? localEngine())
+      : Promise.resolve(null))
+}
+const relateWorlds = __RELATE__ ? relateWorld(() => import('./relate/pack.js'), loadRelate) : null
 // Opens a mind for each rival of a ?relate=1 heat (#59). Best effort: until the minds open, or if
 // they fail, the rivals race as policy v2. Compiles away with Relate, as relateWorlds does.
 const openFieldMinds =
@@ -1189,8 +1199,14 @@ async function openHeatSession(r, signal) {
 }
 // The heat graph takes the frame's new events, then at most one story is told: none while the
 // player is not skiing, so no caption covers a range's scope.
+let storyMark = 0
 function tellStory() {
-  run.session?.flush(relate?.spent() ?? 0, !!stories.ask)
+  // Respect the engine's own work budget without consuming the page monitor's counter.
+  if (__RELATE__) {
+    const now = relate?.elapsed() ?? 0
+    run.session?.flush(now - storyMark, !!stories.ask)
+    storyMark = now
+  }
   const story = stories.tick(race.phase !== 'ski')
   if (!story) return
   notify(caption(story, run.heat))

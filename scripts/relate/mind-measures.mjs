@@ -17,7 +17,7 @@ export function watchMoves(brains) {
     }
     brain.inputs = function (rider, view, heat, choice) {
       if (choice) rule = choice
-      const own = inputs.call(this, rider, view, heat)
+      const own = inputs.call(this, rider, view, heat, choice)
       if (entry && own && rule && own.name !== rule) tactics.add(entry)
       return own
     }
@@ -40,6 +40,10 @@ export function watchMoves(brains) {
       reasons,
       tacticChanges: tactics.size,
       laneChanges: lanes.size,
+      // Attribute only moves the executor made. A masked route or a learned
+      // tactic that agrees with the rule belongs in the reason counts alone.
+      mapLaneChanges: [...lanes].filter((entry) => entry.reason === 'map').length,
+      payoffTacticChanges: [...tactics].filter((entry) => entry.reason === 'payoff').length,
       moves: new Set([...tactics, ...lanes]).size,
     }
   }
@@ -63,7 +67,16 @@ export function moveSummary(heats) {
     out[key] = sum((h) => h.reasons[reason])
     out[key + 'Share'] = rate(out[key], turns)
   }
-  for (const key of ['tacticChanges', 'laneChanges', 'moves', 'late', 'skipped', 'errors']) {
+  for (const key of [
+    'tacticChanges',
+    'laneChanges',
+    'mapLaneChanges',
+    'payoffTacticChanges',
+    'moves',
+    'late',
+    'skipped',
+    'errors',
+  ]) {
     out[key] = sum((h) => h[key])
     if (!['skipped', 'errors'].includes(key)) out[key + 'Share'] = rate(out[key], turns)
   }

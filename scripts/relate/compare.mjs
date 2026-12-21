@@ -1,9 +1,10 @@
 // Minds against policy v2 (#63): the same eight riders from the cast, on the same seeds, raced
 // once on policy v2 and once with a relate each (policy mind), with the measures #63 asks for.
 //   node scripts/relate/compare.mjs [--courses logan-pass,rising-wolf,lake-mcdonald] [--seeds 100]
-//     [--workers 1] [--riders 8] [--rules 2] [--difficulty normal|none] [--senses on|off] [--json]
+//     [--workers 1] [--riders 8] [--rules 2] [--difficulty normal|none] [--senses on|off] [--map on|off] [--json]
 // --senses off races the minds without the course's world relate, so they see no snow.
-// Gossip and learning (#60, #61) are not built yet, so there is no switch for them, and the
+// --map off keeps sightings and learned tactics but omits the private routes.
+// Gossip and episode recall (#60, #61) are not built yet, so there is no switch for them, and the
 // measures that need a told belief are reported as null. Deterministic for a seed list: a mind
 // heat awaits each turn in the frame it starts, so it repeats from its seed.
 import { availableParallelism } from 'node:os'
@@ -12,7 +13,8 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { watchMoves, moveSummary } from './mind-measures.mjs'
 import { parseArgs } from 'node:util'
 import { makeCourse } from '../../src/geo.js'
-import { LANES, stationAt } from '../../src/relate/lattice.js'
+import { courseLattice, stationAt } from '../../src/relate/lattice.js'
+import { laneAt } from '../../src/relate/senses.js'
 import { grid, heatRecord, heatSetup, runHeat } from './heat-runner.mjs'
 import { courseWorld, mindEngine, runMindHeat } from './minds-runner.mjs'
 import { qualityObserver } from './race-quality.mjs'
@@ -27,6 +29,7 @@ const { values } = parseArgs({
     rules: { type: 'string', default: '2' },
     difficulty: { type: 'string', default: 'normal' },
     senses: { type: 'string', default: 'on' },
+    map: { type: 'string', default: 'on' },
     json: { type: 'boolean', default: false },
   },
 })
@@ -34,9 +37,6 @@ const { values } = parseArgs({
 // A rider recovering from a mistake: one that fell or missed a gate this many seconds before
 // the overtake it is part of.
 const RECOVERY = 5
-
-const laneOf = (lateral) =>
-  LANES.reduce((best, x, i) => (Math.abs(x - lateral) < Math.abs(LANES[best] - lateral) ? i : best), 0)
 
 // Lanes and mistakes over a heat, observed tick by tick beside the race-quality observer.
 function lineObserver() {
@@ -47,7 +47,7 @@ function lineObserver() {
       if (r.race.phase !== 'ski' || r.race.line) continue
       const st = stationAt(r.race.d)
       if (!lanes.has(st)) lanes.set(st, new Set())
-      lanes.get(st).add(laneOf(r.race.lateral))
+      lanes.get(st).add(laneAt(r.race.lateral))
     }
   }
   return { each, lanes }
@@ -128,7 +128,7 @@ function raceV2(course, seed) {
   return { ...measure(course, heat, lines, watch.result(heat)), riders: heat.riders.length }
 }
 
-async function raceMinds(course, seed, engine, world) {
+async function raceMinds(course, seed, engine, world, lattice) {
   const setup = heatSetup(course, { ...settings(seed), policy: 'mind' })
   const watch = qualityObserver()
   const lines = lineObserver()
@@ -141,6 +141,8 @@ async function raceMinds(course, seed, engine, world) {
     each: (h) => (watch.each(h), lines.each(h)),
     engine,
     world,
+    lattice,
+    map: values.map === 'on',
     lines: setup.lines,
     brains: entries.brains,
     ...setup.options,
@@ -160,6 +162,8 @@ delete values.workers
 const count = Number(values.seeds)
 if (![workers, count].every((n) => Number.isSafeInteger(n) && n > 0))
   throw new Error('workers and seeds must be positive integers')
+for (const key of ['senses', 'map'])
+  if (!['on', 'off'].includes(values[key])) throw new Error(`--${key} must be on or off`)
 const ids = values.courses.split(',')
 const size = Math.min(count, workers)
 
@@ -169,11 +173,17 @@ async function stripe(index) {
   const results = []
   for (const id of ids) {
     const course = makeCourse(grid, id)
+    // Only the source lattice is immutable. Each heat still builds fresh private graphs.
+    const lattice = courseLattice(course)
     const world = values.senses === 'on' ? await courseWorld(engine, course) : null
     const rows = []
     try {
       for (let seed = index + 1; seed <= count; seed += size) {
-        rows.push({ seed, v2: raceV2(course, seed), mind: await raceMinds(course, seed, engine, world) })
+        rows.push({
+          seed,
+          v2: raceV2(course, seed),
+          mind: await raceMinds(course, seed, engine, world, lattice),
+        })
         console.error(id, 'finished seed', seed, 'of', count)
         await setImmediate() // let worker stderr drain between heats
       }
@@ -216,7 +226,7 @@ else {
   else
     for (const r of report) {
       console.log(
-        `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, difficulty ${values.difficulty}, senses ${values.senses}\n`,
+        `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, difficulty ${values.difficulty}, senses ${values.senses}, map ${values.map}\n`,
       )
       const flat = (s) => ({
         ...s,

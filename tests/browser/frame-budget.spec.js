@@ -1,9 +1,9 @@
 // Frame budget for rider minds (#63): a ?relate=1 Quick Run with seven minded rivals on Rising
-// Wolf, the page thread slowed through the DevTools protocol, for 60 s of race time. Reads the
-// Relate time of every drawn frame, which the engine records, and holds its median and 95th
-// percentile to the budget. Run `pnpm build`, then `pnpm test:browser`. THROTTLE=1, 4 (the
-// default) or 6 sets the slowdown; Chrome's throttle slows the page thread only, which is where
-// the minds run. Not part of `pnpm test`: it needs a browser and takes minutes.
+// Wolf, the page thread slowed through the DevTools protocol, for 60 s of race time. Hold the
+// monitor's median and 95th percentile to the budget. Also report the full cost between draws,
+// including asynchronous writes. Run `pnpm build`, then `pnpm test:browser`. THROTTLE=1, 4 (the
+// default) or 6 sets the slowdown; Chrome's throttle slows the page thread only, the worker runs
+// at its normal speed. Not part of `pnpm test`: it needs a browser and takes minutes.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -55,10 +55,21 @@ const seconds = (text) =>
 
 test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { timeout: WAIT }, async () => {
   const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
-  await context.addInitScript(
-    ([key]) => localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false })),
-    [STORAGE],
-  )
+  await context.addInitScript((key) => {
+    localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false }))
+    // The frame monitor covers the page. Also sample the engine's cumulative
+    // timer at that same monitor boundary, even when several simulation frames share a draw.
+    // The first sample after minds open is a baseline so loading costs stay out of the race.
+    const frames = (window.glacierRelate = [])
+    const intervals = (window.glacierDrawIntervals = [])
+    let previous
+    frames.push = (ms) => {
+      const total = window.glacierMindStats?.elapsed()
+      if (total != null && previous != null) intervals.push(total - previous)
+      previous = total
+      return Array.prototype.push.call(frames, ms)
+    }
+  }, STORAGE)
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -83,18 +94,26 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
         polling: 1000,
       },
     )
-    await page.waitForFunction(
-      ([s]) => {
-        const text = document.getElementById('timer').textContent.trim()
-        const t = text.split(':').reduce((sum, part) => sum * 60 + Number(part), 0)
-        return t >= s
-      },
-      [RACE_SECONDS],
-      { timeout: WAIT, polling: 1000 },
-    )
+    const reach = (seconds) =>
+      page.waitForFunction(
+        ([s]) => {
+          const text = document.getElementById('timer').textContent.trim()
+          const t = text.split(':').reduce((sum, part) => sum * 60 + Number(part), 0)
+          return t >= s
+        },
+        [seconds],
+        { timeout: WAIT, polling: 1000 },
+      )
+    await reach(RACE_SECONDS / 2)
+    const halfway = await page.evaluate(() => {
+      const stats = window.glacierMindStats
+      return stats && stats.turns - stats.missed
+    })
+    await reach(RACE_SECONDS)
     const raced = seconds(await page.locator('#timer').textContent())
-    const { frames, stats } = await page.evaluate(() => ({
+    const { frames, intervals, stats } = await page.evaluate(() => ({
       frames: window.glacierRelate ?? [],
+      intervals: window.glacierDrawIntervals,
       stats: window.glacierMindStats,
     }))
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
@@ -102,19 +121,37 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
     const median = percentile(sorted, 0.5)
     const p95 = percentile(sorted, 0.95)
     console.log(
-      `${THROTTLE}x CPU, ${raced.toFixed(1)} s raced, ${frames.length} frames: Relate median ${median.toFixed(3)} ms, p95 ${p95.toFixed(3)} ms, max ${sorted.at(-1).toFixed(3)} ms`,
+      `${THROTTLE}x CPU, ${raced.toFixed(1)} s raced, ${frames.length} frames: Relate monitor median ${median.toFixed(3)} ms, p95 ${p95.toFixed(3)} ms, max ${sorted.at(-1).toFixed(3)} ms`,
     )
     assert.ok(stats?.turns > 0, 'no mind turns recorded')
     const { turns, late, skipped, errors: turnErrors, missed, calls } = stats
-    console.log({ turns, late, latePercent: (100 * late) / turns, skipped, missed, errors: turnErrors })
+    console.log({
+      worker: stats.worker,
+      turns,
+      late,
+      latePercent: (100 * late) / turns,
+      skipped,
+      missed,
+      missedPercent: (100 * missed) / turns,
+      errors: turnErrors,
+    })
+    intervals.sort((a, b) => a - b)
+    assert.ok(intervals[0] >= 0 && intervals.at(-1) > 0, 'no valid engine time between draws')
+    console.log(
+      `Relate between draws (${intervals.length} intervals): median ${percentile(intervals, 0.5).toFixed(3)} ms, p95 ${percentile(intervals, 0.95).toFixed(3)} ms, max ${intervals.at(-1).toFixed(3)} ms`,
+    )
     for (const [name, samples] of Object.entries(calls)) {
       samples.sort((a, b) => a - b)
       console.log(name, samples.length, 'median', percentile(samples, 0.5), 'p95', percentile(samples, 0.95))
     }
+    assert.equal(stats.failed, false, 'the race engine stopped')
+    assert.ok(turns - missed > halfway, 'no further decisions in the second half of the race')
+    assert.ok(stats.worker, 'the race engine did not start in a worker')
     assert.ok(frames.length > 100, `only ${frames.length} frames measured`)
     assert.ok(sorted.at(-1) > 0, 'no Relate time recorded: the minds did not run')
     assert.ok(median < MEDIAN_MS, `median ${median} ms`)
     assert.ok(p95 < P95_MS, `95th percentile ${p95} ms`)
+    if (THROTTLE === 4) assert.ok(late / turns < 0.02, `${late} late decisions in ${turns} turns`)
     assert.deepEqual(errors, [])
   } finally {
     await context.close()

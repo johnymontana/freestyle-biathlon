@@ -14,6 +14,10 @@ import { createMind, crashed, readTurn, freeMind, intend, perceive } from './min
 import { courseLattice, stationAt } from './lattice.js'
 import { laneAt, sense } from './senses.js'
 import { intentFrom, treeCells } from './think.js'
+import { randomFrom } from '../botany.js'
+import { replan } from './map.js'
+import { learn, rank } from './learn.js'
+import { contest, record } from '../rivals/learn.js'
 import { scheduler } from './scheduler.js'
 import { execute, laneOf, live } from '../rivals/intent.js'
 import { perceive as perceiveRace } from '../rivals/perceive.js'
@@ -39,21 +43,28 @@ function mindSeed(seed, id) {
 }
 
 // What applies intents to riders by tick, live or replayed, logging each to `log`.
-function holders(log) {
+function holders(log, states) {
   const held = new Map()
   return {
     // Rider `rider` holds `it` (an intent or null for the v2 rule) from this tick of heat `h`. A
     // null after a null changes nothing, so the log, and the replay tape, leave it out.
     take(rider, it, h) {
       const before = held.get(rider.id) ?? null
+      if (states) {
+        const state = states.get(rider.id)
+        const report = record(state, rider, h, it)
+        if (report) state.reports.push(report)
+      }
       held.set(rider.id, it)
       if (it || before)
         log.push({ tick: h.ticks, t: h.clock, rider: rider.id, ...(it ?? { tactic: null, reason: 'rule' }) })
     },
-    inputs(rider, view, h) {
+    inputs(rider, view, h, choice = rider.tactic) {
       const it = held.get(rider.id)
       if (!live(it, h.clock)) return null
+      if (it.reason === 'payoff' && it.tactic === 'settle' && choice !== 'shove') return null
       const inputs = execute(it, view, h)
+      if (inputs && states && it.reason === 'payoff') states.get(rider.id).trial.applied = true
       return inputs && { name: it.tactic, inputs }
     },
     lane: (rider, h) => laneOf(held.get(rider.id), h.clock),
@@ -91,7 +102,7 @@ export function tapedMinds(heat, intents, brains = brainsOf(heat)) {
       for (const { tick, t, rider: id, ...it } of now) hold.take(rider, it.tactic === null ? null : it, h)
       return now.some((e) => e.tactic !== null)
     },
-    inputs: (rider, view, h) => hold.inputs(rider, view, h),
+    inputs: hold.inputs,
     lane: (rider, h) => hold.lane(rider, h),
   }
   heat.minded = true
@@ -114,6 +125,7 @@ export async function openMinds(
     lattice = courseLattice(heat.course),
     world = () => null,
     rate = 5,
+    map = true,
     budgetMs,
     callMs = Infinity,
     brains = brainsOf(heat),
@@ -130,6 +142,7 @@ export async function openMinds(
       const persona = { ...rider.persona, id: rider.id, name: rider.name }
       const mind = await createMind(engine, persona, {
         lattice,
+        map,
         lines,
         rivals,
         seed: mindSeed(heat.seed, rider.id),
@@ -146,6 +159,9 @@ export async function openMinds(
   const states = riders.map((rider, i) => ({
     rider,
     mind: minds[i],
+    random: randomFrom(mindSeed(heat.seed, rider.id)),
+    replanAt: 0,
+    reports: [],
     since: 0,
     pending: null,
     recording: null,
@@ -155,14 +171,24 @@ export async function openMinds(
     crashed: [],
   }))
   const byId = new Map(states.map((s) => [s.rider.id, s]))
-  const hold = holders((heat.intents ??= []))
+  const hold = holders((heat.intents ??= []), byId)
   const plan = scheduler(states.length, { rate, budgetMs })
   let crashSeq = 0
   let failed = false
   let closed = false
   // A failure lets each rider drop its intent on its next tick, logged, so a replay drops it too.
-  const unsubscribe = engine.onFailure(() => (failed = true))
+  let waiting = null
+  const unsubscribe = engine.onFailure(() => {
+    failed = true
+    waiting?.()
+    waiting = null
+  })
   const stats = {
+    elapsed: engine.elapsed,
+    worker: !!engine.pageTime,
+    get failed() {
+      return failed
+    },
     get skipped() {
       return plan.skipped
     },
@@ -180,7 +206,6 @@ export async function openMinds(
   // Pacing: the engine time at the start of this frame's calls, and the turn waiting for a frame.
   const pacing = Number.isFinite(callMs)
   let callMark = mark
-  let waiting = null
   // A call may run now, or returns a promise of the next frame. Null when it may run.
   function pace() {
     if (!pacing || engine.elapsed() - callMark < callMs) return null
@@ -190,8 +215,11 @@ export async function openMinds(
   const paced = Object.create(engine, {
     call: {
       value: async (handle, statement, params) => {
+        // An in-flight worker reply may arrive after the last frame.
+        if (closed || failed) return null
         const wait = pace()
         if (wait) await wait
+        if (closed || failed) return null
         return engine.call(handle, statement, params, (stats.calls[statement.name] ??= []))
       },
     },
@@ -203,8 +231,15 @@ export async function openMinds(
     const { rider, mind } = state
     const race = rider.race
     const seen = perceiveRace(rider, heat, { since: state.since })
+    const opportunity = contest(rider, heat, seen)
+    // Snapshot before any await. An intent can end while this turn records.
+    // Leave its report queued until its write succeeds, even after a timeout.
+    const outcome = state.reports[0]
+    const priorRank = state.rank
+    state.rank = null
     const at = {
       clock: heat.clock,
+      roll: state.random(),
       station: stationAt(race.d, lattice.meta.stations),
       lane: laneAt(race.lateral),
       down: !!race.down,
@@ -221,8 +256,13 @@ export async function openMinds(
     // the private map before any writes. Its own observations inform the next turn.
     const decision = await readTurn(paced, mind, at.station, seen.near)
     if (!decision) return
+    // As with snow, a route or ranking prepared on the last turn can only
+    // apply if it still describes the current piste or contest.
+    if (!snap.line) decision.route = state.route
+    if (opportunity && priorRank?.target === opportunity.target && priorRank.context === opportunity.context)
+      decision.learn = priorRank
     const it = intentFrom(decision, persona, at, trees)
-    state.held = it?.reason === 'hazard' ? laneAt(it.lane) : null
+    state.held = it?.lane != null ? laneAt(it.lane) : null
     pending.result = it
     pending.done = true
     state.since = seen.next
@@ -234,6 +274,12 @@ export async function openMinds(
     if (look) state.looked = { station: at.station, lane: at.lane }
     const saw = look ? await sense(paced, world(), snap, persona) : []
     if ((await perceive(paced, mind, seen, saw, at.clock)) === null) return undefined
+    if (mind.map && !snap.line && at.clock >= state.replanAt) {
+      state.route = await replan(paced, mind, at.station, undefined, at.lane)
+      state.replanAt = at.clock + 1
+    }
+    if (outcome && (await learn(paced, mind, outcome))) state.reports.shift()
+    state.rank = opportunity ? await rank(paced, mind, opportunity) : null
     // INTENDS is rewritten only when the intent changes, not each time its expiry moves on.
     const sig = it && [it.tactic, it.target, it.lane, it.reason].join('|')
     if (it && sig !== state.intended) {
@@ -336,7 +382,7 @@ export async function openMinds(
       hold.take(rider, p.result, h)
       return p.result !== null
     },
-    inputs: (rider, view, h) => hold.inputs(rider, view, h),
+    inputs: hold.inputs,
     lane: (rider, h) => hold.lane(rider, h),
     // Frees every mind; the riders race on as policy v2. A turn in flight is not awaited, since one
     // that never answers would keep its minds for ever: its next call on a freed mind fails, and
@@ -345,7 +391,7 @@ export async function openMinds(
       if (closed) return
       closed = true
       bind(brains, null)
-      // A turn waiting for a frame goes on, and fails on its freed mind.
+      // A turn waiting for a frame wakes and stops before its next call.
       waiting?.()
       waiting = null
       unsubscribe()

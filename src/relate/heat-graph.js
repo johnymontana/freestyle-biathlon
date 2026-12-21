@@ -1,7 +1,7 @@
 // The heat event graph (#64): every event and split of one heat in a small relate, so stories
 // that span riders and time become queries. It reads heat.events and heat.splits and never
 // changes how the heat records them. Replay never reads it.
-import { closeOnce, isOpen, openSeeded } from './seed.js'
+import { closeOnce, isOpen, openSeeded, writeSteps } from './seed.js'
 import * as catalog from './statements/heat-graph.js'
 
 // A frame that has already spent this much on Relate leaves its events for the next flush.
@@ -32,7 +32,7 @@ const splitParams = ({ rider, mark, d, t }) => ({ rider, mark, d, t })
 // physics. Resolves to true when written or nothing was new, false when skipped, and null once the
 // engine has failed or the graph is closed. A write that throws closes the graph and rejects once,
 // so a bad batch is not re-sent every frame.
-// `spentMs` is what the frame has already spent on Relate; the caller reads engine.spent().
+// `spentMs` is what the engine spent since the last simulation frame.
 // A session without a live reader can bound work per transaction and catch up at results.
 export async function flush(graph, spentMs = 0, limit = Infinity) {
   if (!isOpen(graph)) return null
@@ -43,33 +43,33 @@ export async function flush(graph, spentMs = 0, limit = Infinity) {
   if (!events.length && !splits.length) return true
   graph.busy = true
   try {
-    const written = await engine.transaction(handle, async (tx) => {
-      // Each batch extends a rider's chain at most once. Event order across riders
-      // is the heat's seq, independent of the order the rows reach the store.
-      const counts = new Map()
-      const batches = []
-      for (const event of events) {
-        const { rider, ...properties } = eventParams(event)
-        if (!graph.tails.has(rider)) {
-          if ((await tx.call(catalog.insertEvent, { rider, ...properties })) === null) return null
-          graph.tails.add(rider)
-          continue
-        }
-        const i = counts.get(rider) ?? 0
-        ;(batches[i] ??= []).push({ rider, properties })
-        counts.set(rider, i + 1)
+    const steps = []
+    const tails = new Set(graph.tails)
+    // Each batch extends a rider's chain at most once. Event order across riders
+    // is the heat's seq, independent of the order the rows reach the store.
+    const counts = new Map()
+    const batches = []
+    for (const event of events) {
+      const { rider, ...properties } = eventParams(event)
+      if (!tails.has(rider)) {
+        steps.push([catalog.insertEvent, { rider, ...properties }])
+        tails.add(rider)
+        continue
       }
-      for (const batch of batches) {
-        const write =
-          batch.length === 1 ? tx.call(catalog.appendOne, batch[0]) : tx.call(catalog.appendEvent, { batch })
-        if ((await write) === null) return null
-      }
-      for (const { seq, passed } of events) {
-        if (passed != null && (await tx.call(catalog.linkPassed, { seq, passed })) === null) return null
-      }
-      return splits.length ? tx.call(catalog.loadSplits, { splits }) : true
-    })
+      const i = counts.get(rider) ?? 0
+      ;(batches[i] ??= []).push({ rider, properties })
+      counts.set(rider, i + 1)
+    }
+    for (const batch of batches) {
+      steps.push(batch.length === 1 ? [catalog.appendOne, batch[0]] : [catalog.appendEvent, { batch }])
+    }
+    for (const { seq, passed } of events) {
+      if (passed != null) steps.push([catalog.linkPassed, { seq, passed }])
+    }
+    if (splits.length) steps.push([catalog.loadSplits, { splits }])
+    const written = await writeSteps(engine, handle, steps)
     if (written === null) return null
+    graph.tails = tails
     graph.events += events.length
     graph.splits += splits.length
     return true

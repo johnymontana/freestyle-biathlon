@@ -15,8 +15,8 @@ export function brain() {
     due(rider, heat) {
       return this.field?.due(rider, heat) ?? false
     },
-    inputs(rider, view, heat) {
-      return this.field?.inputs(rider, view, heat) ?? null
+    inputs(rider, view, heat, choice) {
+      return this.field?.inputs(rider, view, heat, choice) ?? null
     },
     lane(rider, heat) {
       return this.field?.lane(rider, heat) ?? null

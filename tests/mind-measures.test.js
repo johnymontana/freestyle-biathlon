@@ -47,8 +47,43 @@ test('only used overrides count, once per turn, with shares over all turns', () 
   assert.equal(out['intent.hazardShare'], 0.4)
   assert.equal(out.laneChanges, 1)
   assert.equal(out.tacticChanges, 1)
+  assert.equal(out.mapLaneChanges, 0)
+  assert.equal(out.payoffTacticChanges, 0)
   assert.equal(out.movesShare, 0.4)
   assert.equal(out.lateShare, 0.2)
   assert.equal(out.skipped, 1)
   assert.deepEqual(moveSummary(null), Object.fromEntries(Object.keys(out).map((key) => [key, null])))
+})
+
+test('map and payoff changes exclude unused routes, rule matches and infeasible tactics', () => {
+  const rider = { id: 'a', race: { lateral: 0 } }
+  const heat = { riders: [rider, { id: 'b' }], ticks: 1, clock: 0 }
+  const b = brain()
+  const brains = new Map([[rider.id, b]])
+  const moves = watchMoves(brains)
+  const route = { rider: 'a', t: 0, target: null, tactic: 'settle', lane: 2.5, expiry: 1, reason: 'map' }
+  const learned = { ...route, target: 'b', lane: null, reason: 'payoff' }
+  const log = [route, route, { ...route, lane: 0 }, learned, learned, learned].map((it, i) => ({
+    ...it,
+    tick: i + 1,
+  }))
+  tapedMinds(heat, log, brains)
+  for (const { tick } of log) {
+    heat.ticks = tick
+    b.due(rider, heat)
+    const rule = tick === 4 || tick === 6 ? 'shove' : 'settle'
+    const view = { balance: 1, canShove: tick !== 6, beside: [{ i: 1 }] }
+    for (let i = 0; i < 3; i++) {
+      b.inputs(rider, view, heat, rule)
+      if (tick !== 2) b.lane(rider, heat) // the rule's own aim masks the second route
+    }
+  }
+  const out = moveSummary([moves(heat, { turns: 8, skipped: 0, late: 0, errors: 0 })])
+  assert.equal(out['intent.map'], 3)
+  assert.equal(out['intent.payoff'], 3)
+  assert.equal(out.mapLaneChanges, 1)
+  assert.equal(out.payoffTacticChanges, 1)
+  assert.equal(out.mapLaneChangesShare, 0.125)
+  assert.equal(out.payoffTacticChangesShare, 0.125)
+  assert.equal(out.moves, 2)
 })

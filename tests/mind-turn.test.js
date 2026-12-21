@@ -126,3 +126,103 @@ test('a rider in tow holds its line, but a trailing rider losing ground leaves r
   assert.equal(attempt({ along: -4, closing: -1 }, 0.8), null)
   assert.equal(attempt({ along: -4, closing: -1 }).lane, -2.5)
 })
+
+test('a private path selects the other clear side and stays inside the safety checks', () => {
+  const at = { clock: 3, station: 10, lane: 4, lateral: 0, balance: 1 }
+  const persona = { risk: 0.2 }
+  const danger = {
+    beliefs: [{ kind: 'ice', lane: 4, st: 12, conf: 1 }],
+    steps: [{ st: 12, lane: 4 }],
+    near: [],
+  }
+  const plan = {
+    ...danger,
+    route: [
+      { st: 10, lane: 4 },
+      { st: 12, lane: 6 },
+    ],
+  }
+  assert.equal(intentFrom(danger, persona, at).lane, -2.5)
+  assert.deepEqual(intentFrom(plan, persona, at), {
+    reason: 'map',
+    tactic: 'settle',
+    target: null,
+    lane: 2.5,
+    expiry: 3.3,
+  })
+  assert.equal(intentFrom({ ...plan, near: [{ along: 2, across: 2 }] }, persona, at), null)
+  assert.equal(intentFrom(plan, persona, at, new Set(['11:5'])).lane, -2.5)
+  assert.equal(intentFrom({ ...plan, beliefs: [] }, persona, at), null)
+  assert.equal(intentFrom(plan, persona, { ...at, station: 12 }).reason, 'hazard')
+})
+
+test('a timed out payoff write is retried once on the next turn', async (t) => {
+  const heat = new Heat(course, entries(2), { seed: 4, rules: '2' })
+  const [rider, other] = heat.riders
+  rider.race.phase = 'ski'
+  const reports = []
+  const interrupted = {
+    ...engine,
+    call(handle, statement, params) {
+      if (statement.name === 'mind.report' && params.tactic === 'shove') {
+        reports.push(params)
+        if (reports.length === 1) throw new Error('test write timeout')
+      }
+      return engine.call(handle, statement, params)
+    },
+  }
+  const field = await openMinds(interrupted, heat, { lines, lattice, budgetMs: Infinity, map: false })
+  t.after(() => field.close())
+  async function take() {
+    field.frame()
+    await field.settle()
+    heat.ticks += LAG
+    heat.clock += 0.25
+    field.due(rider, heat)
+  }
+  await take()
+  heat.log(rider, 'shove', '', { victim: other.id })
+  for (let i = 0; i < 4; i++) await take()
+  assert.equal(field.stats.errors, 1)
+  assert.equal(reports.length, 2)
+  assert.equal(reports[0].target, other.id)
+  assert.deepEqual(reports[0], reports[1])
+})
+
+test('a paced turn stops on failure or on a worker reply after the last frame', async () => {
+  for (const closing of [true, false]) {
+    const heat = new Heat(course, entries().slice(0, 1), { seed: 4, rules: '2' })
+    heat.riders[0].race.phase = 'ski'
+    let clock = 0,
+      fail
+    const reply = Promise.withResolvers()
+    const calls = []
+    const slow = {
+      ...engine,
+      elapsed: () => clock,
+      onFailure(listener) {
+        fail = listener
+        return () => {}
+      },
+      async call(handle, statement, params) {
+        calls.push(statement.name)
+        const result = await engine.call(handle, statement, params)
+        if (closing) await reply.promise
+        clock += 1.1
+        return result
+      },
+    }
+    const field = await openMinds(slow, heat, { lines, lattice, map: false, callMs: 1 })
+    field.frame()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(field.busy, true)
+    if (closing) {
+      await field.close()
+      reply.resolve()
+    } else fail()
+    await field.settle()
+    assert.equal(field.busy, false)
+    assert.deepEqual(calls, [turn.name])
+    await field.close()
+  }
+})

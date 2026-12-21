@@ -646,3 +646,35 @@ test('live batches charge 2 ms per frame, cap the delay and still skip a busy fr
   assert.equal(await session.flush(0), true)
   await session.close()
 })
+
+test('a post-race snapshot reads all seven result queries together after the live deadline', async () => {
+  const heat = proxy(simulated)
+  heat.course = simulated.course
+  heat.player = heat.riders[0]
+  const busy = Object.create(engine)
+  busy.call = async () => {
+    throw new Error('live query timed out')
+  }
+  const session = await openHeatSession(busy, heat)
+  await assert.rejects(session.ask('resultLeadChanges'), /live query timed out/)
+  heat.events.push(...simulated.events)
+  heat.splits.push(...simulated.splits)
+  const batches = []
+  busy.transaction = (handle, fn) =>
+    engine.transaction(handle, (tx) => {
+      const names = []
+      batches.push(names)
+      return fn({
+        call(statement, params) {
+          names.push(statement.name)
+          return tx.call(statement, params)
+        },
+      })
+    })
+  const result = await session.results(1)
+  assert.equal(result.moments.length, 3)
+  assert.deepEqual(
+    batches.at(-1),
+    Object.values(catalog.results).map((q) => q.name),
+  )
+})

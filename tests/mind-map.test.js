@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { assertBudget, loadEngine, rows, run, withDb } from '../scripts/relate/engine.mjs'
+import { mindEngine } from '../scripts/relate/minds-runner.mjs'
+import { makeCourse } from '../src/geo.js'
+import { cellId, courseLattice } from '../src/relate/lattice.js'
+import { buildMap, mapSteps, replan, reprice, repriceMany } from '../src/relate/map.js'
+import { crashed, createMind, freeMind, perceive } from '../src/relate/mind.js'
+import { changeCost, loadEdges, shortest } from '../src/relate/statements/map.js'
+import { count, read } from './count.js'
+import { grid } from './grid.js'
+
+const engine = await mindEngine()
+const { RelateDb } = await loadEngine()
+const lattice = courseLattice(makeCourse(grid, 'rising-wolf'))
+const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/rising-wolf.json', import.meta.url)))
+const rider = { id: 'a', name: 'A', skill: 0.7, risk: 0.5, flair: 0.5, aggression: 0.5, accuracy: 0.75 }
+const options = { seed: 1, lines, lattice, map: true, scouting: 0 }
+const spot = { station: 10, lane: 4, spot: 'r13:s10:l4' }
+const seen = { situation: {}, near: [], seen: [] }
+const prices = (mind) =>
+  read(
+    mind.handle,
+    'MATCH (c:MCell {id: $id})<-[e:MGLIDE]-(a:MCell) RETURN e.base AS base, e.cost AS cost ORDER BY a.id',
+    { id: cellId(spot.station, spot.lane) },
+  )
+
+test('only the rider who sees ice takes a new lane on the same 200 m route', async (t) => {
+  const a = await createMind(engine, rider, options)
+  t.after(() => freeMind(engine, a))
+  const b = await createMind(engine, { ...rider, id: 'b' }, options)
+  t.after(() => freeMind(engine, b))
+  const before = await replan(engine, a, 0)
+  const atIce = (steps) => steps.find((s) => s.st === spot.station).lane
+  assert.equal(before.at(-1).st, 20)
+  assert.equal(atIce(before), spot.lane)
+  assert.deepEqual(await replan(engine, b, 0), before)
+  const ice = { ...spot, kind: 'ice', conf: 1 }
+  await perceive(engine, a, seen, [ice], 1)
+  assert.notEqual(atIce(await replan(engine, a, 0)), spot.lane)
+  assert.deepEqual(await replan(engine, b, 0), before)
+  assert.equal(prices(a).length, 3)
+  for (const { cost, base } of prices(a)) assert.equal(cost, base * 2)
+
+  // The same sighting twice does not double the price twice. Then a new
+  // reading averages with the old one and the price follows that belief.
+  await perceive(engine, a, seen, [ice], 2)
+  for (const { cost, base } of prices(a)) assert.equal(cost, base * 2)
+  await perceive(engine, a, seen, [{ ...ice, conf: 0 }], 3)
+  for (const { cost, base } of prices(a)) assert.equal(cost, base * 1.5)
+  assert.equal(await crashed(engine, a, { ...spot, kind: 'well', t: 4 }), true)
+  for (const { cost, base } of prices(a)) assert.equal(cost, base * 1.5 * 3)
+  await freeMind(engine, a)
+  assert.equal(await replan(engine, a, 0), null)
+  assert.equal(await reprice(engine, a, spot, 'ice', 1), null)
+})
+
+test('map resolution follows skill and includes a short last step', async () => {
+  const last = lattice.meta.stations - 1
+  for (const [skill, lanes, stride] of [
+    [0.39, 4, 2],
+    [0.4, 5, 2],
+    [0.75, 5, 2],
+    [0.76, 9, 1],
+  ]) {
+    const persona = { ...rider, skill }
+    const mind = await createMind(engine, persona, { ...options, map: false })
+    try {
+      assert.equal(await buildMap(engine, mind, lattice, persona), true)
+      assert.equal(
+        count(mind.handle, 'MATCH (c:MCell) RETURN count(c)'),
+        lanes * (Math.ceil(last / stride) + 1),
+      )
+      const plan = await replan(engine, mind, 0, last)
+      assert.equal(plan.at(-1).st, last)
+      assert.equal(plan[1].st, stride)
+      const ahead = await replan(engine, mind, 3)
+      assert.equal(ahead[0].st, stride === 1 ? 3 : 2)
+      assert.equal(ahead.at(-1).st, stride === 1 ? 23 : 24)
+      assert.equal(await replan(engine, mind, last), null)
+      assert.equal(
+        count(
+          mind.handle,
+          `MATCH (a:MCell)-[:MGLIDE]->(b:MCell)
+        WHERE b.station <= a.station OR b.station > a.station + 2
+        OR abs(a.lane - b.lane) > b.station - a.station RETURN count(*)`,
+        ),
+        0,
+      )
+    } finally {
+      await freeMind(engine, mind)
+    }
+  }
+})
+
+test('a coarse cell combines kinds and uses the strongest reading per kind in a batch', async (t) => {
+  const mind = await createMind(engine, rider, options)
+  t.after(() => freeMind(engine, mind))
+  const changes = [
+    { ...spot, kind: 'ice', conf: 0.8 },
+    { ...spot, lane: 5, station: 9, kind: 'ice', conf: 0.2 },
+    { ...spot, kind: 'powder', conf: 0.5 },
+    { ...spot, kind: 'goodLine', conf: 1 },
+  ]
+  await repriceMany(engine, mind, changes)
+  for (const { cost, base } of prices(mind)) assert.equal(cost, base * 1.8 * 1.15 * 0.7)
+  const first = prices(mind)
+  await repriceMany(engine, mind, changes.reverse())
+  assert.deepEqual(prices(mind), first)
+  await reprice(engine, mind, spot, 'ice', 0)
+  for (const { cost, base } of prices(mind)) assert.equal(cost, base * 1.15 * 0.7)
+})
+
+test('the private edge load seeks mcell_id and inserts at least 1,200 glides in one call', () => {
+  withDb(new RelateDb(), (db) => {
+    const steps = mapSteps(lattice, { ...rider, skill: 1 })
+    const index = steps.findIndex(([s]) => s === loadEdges)
+    for (const [s, params] of steps.slice(0, index)) run(db, s, params)
+    const params = steps[index][1]
+    const plan = JSON.parse(db.classify(loadEdges.text, JSON.stringify(params))).plan
+    assert.match(JSON.stringify(plan), /RANGE INDEX c:MCell\(id\)/)
+    assert.ok(params.edges.length >= 1200)
+    assert.equal(run(db, loadEdges, params).stats.relationships_created, params.edges.length)
+  })
+})
+
+test('budgets on the five-lane Rising Wolf map', (t) => {
+  // Include JS projection, graph writes and commit. Builds need a new handle.
+  const build = () => {
+    const db = new RelateDb()
+    db.begin()
+    for (const [s, params] of mapSteps(lattice, rider)) run(db, s, params)
+    db.commit()
+    return db
+  }
+  const seed = assertBudget('buildMap', () => build().free(), 40, { samples: 7, warmup: 2 })
+  withDb(build(), (db) => {
+    const update = assertBudget(
+      'reprice',
+      (i) => run(db, changeCost, { changes: [{ id: cellId(10, 4), factors: { ice: 1 + (i % 10) / 10 } }] }),
+      changeCost.budgetMs,
+    )
+    const route = (s, end) => rows(db, shortest, { from: cellId(s, 4), to: cellId(end, 4) })
+    const short = assertBudget(
+      '200 m replan',
+      (i) => route((i % 70) * 2, (i % 70) * 2 + 20),
+      shortest.budgetMs,
+    )
+    const full = assertBudget('replan to finish', () => route(0, lattice.meta.stations - 1), 1.5)
+    t.diagnostic(
+      `median ms, build ${seed.toFixed(3)}, reprice ${update.toFixed(3)}, 200 m ${short.toFixed(3)}, full ${full.toFixed(3)}`,
+    )
+  })
+})
