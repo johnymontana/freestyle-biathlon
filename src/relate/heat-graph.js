@@ -58,7 +58,11 @@ export async function flush(graph, spentMs = 0) {
         ;(batches[i] ??= []).push({ rider, properties })
         counts.set(rider, i + 1)
       }
-      for (const batch of batches) if ((await tx.call(catalog.appendEvent, { batch })) === null) return null
+      for (const batch of batches) {
+        const write =
+          batch.length === 1 ? tx.call(catalog.appendOne, batch[0]) : tx.call(catalog.appendEvent, { batch })
+        if ((await write) === null) return null
+      }
       for (const { seq, passed } of events) {
         if (passed != null && (await tx.call(catalog.linkPassed, { seq, passed })) === null) return null
       }

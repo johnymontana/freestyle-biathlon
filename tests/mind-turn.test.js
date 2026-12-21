@@ -107,3 +107,22 @@ test('do not turn through traffic, jump two lanes or keep recovering on stable s
   assert.equal(execute(recover, { down: false, balance: 1 }, {}), null)
   assert.equal(intentFrom({ ...decision, beliefs: [] }, persona, { ...at, balance: 0.2 }), null)
 })
+
+test('a rider in tow holds its line, but a trailing rider losing ground leaves room to escape known ice', () => {
+  const at = { clock: 10, station: 50, lane: 4, lateral: 0, balance: 1 }
+  const attempt = (near, conf = 1) =>
+    intentFrom(
+      {
+        beliefs: [{ kind: 'ice', lane: 4, st: 50, conf }],
+        steps: [{ st: 50, lane: 4 }],
+        near: [{ across: -1, ...near }],
+      },
+      { risk: 0.1 },
+      at,
+    )
+  assert.equal(attempt({ along: 14, tow: true }), null)
+  assert.equal(attempt({ along: -4, closing: 1 }), null)
+  assert.equal(attempt({ along: -1, closing: -1 }), null)
+  assert.equal(attempt({ along: -4, closing: -1 }, 0.8), null)
+  assert.equal(attempt({ along: -4, closing: -1 }).lane, -2.5)
+})

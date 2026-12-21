@@ -134,12 +134,20 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
   if (felt) return intent({ tactic: felt.tactic, target: felt.target, expiry, reason: felt.reason })
   const lane = avoid(decision, persona, at, trees)
   if (lane === null) return null
-  // Leave two metres of clearance along the whole crossing, including the target.
+  // Stay in a tow. Otherwise leave two metres along the crossing, including
+  // the target. On certain ice or a well underfoot, a rider falling behind
+  // outside shove range can no longer cut across the diversion.
+  const urgent = decision.beliefs.some(
+    (b) => b.st === at.station && b.lane === at.lane && b.conf === 1 && HAZARDS.has(b.kind),
+  )
   const delta = lane - (at.lateral ?? LANES[at.lane])
   if (
     decision.near.some(
       (n) =>
-        Math.abs(n.along) < STEP && n.across >= Math.min(0, delta) - 2 && n.across <= Math.max(0, delta) + 2,
+        n.tow ||
+        (Math.abs(n.along) < (urgent && n.along < 0 && n.closing < 0 ? shove.along : STEP) &&
+          n.across >= Math.min(0, delta) - 2 &&
+          n.across <= Math.max(0, delta) + 2),
     )
   )
     return null
