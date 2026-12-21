@@ -33,7 +33,7 @@ function worldWindow(d) {
 // Only a course window and the public graph between Go and the finish
 // can be reused. The course includes both boundary stations.
 export function unchangedGraph(previous, source) {
-  if (!previous || previous.handle !== source.handle) return false
+  if (!previous || previous.handle !== source.handle || previous.engine !== source.engine) return false
   if (source.id === 'paddock') return previous.racing && source.racing
   if (source.id !== 'world') return false
   const a = worldWindow(previous.d)
@@ -41,7 +41,7 @@ export function unchangedGraph(previous, source) {
   return a.lo === b.lo && a.hi === b.hi
 }
 
-export async function readGraph(panel, { engine, handle, d, station, field, career }) {
+export async function readGraph(panel, { engine, handle, d, station, field, career }, previous) {
   if (panel === 'career') {
     const store = await career?.open()
     if (!store || store.status === 'none') return null
@@ -49,13 +49,30 @@ export async function readGraph(panel, { engine, handle, d, station, field, care
     return snapshot(row, row?.ms, row?.bytes)
   }
   if (!engine || handle == null || !Object.hasOwn(catalog, panel)) return null
-  let params
+  let params, overlap
   if (panel === 'world') {
     params = worldWindow(d)
+    // Course cells are immutable. Keep the overlap only on a forward move
+    // in the same store. The old upper boundary supplies new outgoing edges.
+    if (previous?.handle === handle && previous.engine === engine && d >= previous.d) {
+      const boundary = worldWindow(previous.d).hi
+      if (boundary > params.lo) {
+        overlap = previous.nodes.filter(({ props }) => props.station >= params.lo && props.station < boundary)
+        params.lo = boundary
+      }
+    }
   } else if (panel === 'mind') {
     params = { s: station, first: cellId(station, 0), last: cellId(station + 5, LANES.length - 1) }
   }
   const samples = []
   const [row] = (await engine.call(handle, catalog[panel], params, samples)) ?? []
-  return snapshot(row, samples[0] ?? null, engine.memoryBytes?.() ?? null)
+  const result = snapshot(row, samples[0] ?? null, engine.memoryBytes?.() ?? null)
+  if (overlap && result) {
+    // Both lists start at the highest station. Previously clipped items
+    // stay behind the cut. A retained GLIDE always ends one station ahead.
+    result.nodes = result.nodes.concat(overlap).slice(0, 150)
+    const ids = new Set(result.nodes.map((n) => n.id))
+    result.edges = result.edges.concat(previous.edges.filter((e) => ids.has(e.from))).slice(0, 300)
+  }
+  return result
 }
