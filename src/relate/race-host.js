@@ -46,7 +46,20 @@ for (const catalog of [
   shadow,
   saved,
   feelings,
-  history,
+  // The inspector uses inspect.revisions. Only the command-line sampler
+  // needs the standalone chain and threshold-crossing queries.
+  import.meta.env?.PROD
+    ? [
+        history.historySchema,
+        history.reviseLocal,
+        history.reviseTold,
+        history.reviseSeen,
+        history.revise,
+        history.absent,
+        history.firstTips,
+        history.reviseTips,
+      ]
+    : history,
   senses,
   paddock,
   { conditions, tryLine },
