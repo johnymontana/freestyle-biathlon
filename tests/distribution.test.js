@@ -80,8 +80,7 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       // stays in separate chunks that only the debug flags request.
       'assets/relate/debug.js',
       'assets/relate/graph-overlay.js',
-      'assets/relate/graph-view.js',
-      'assets/relate/inspect.js',
+      'assets/relate/debug-reads.js',
       'assets/relate/inspect.js',
       'assets/relate/snow-markers.js',
       'assets/relate/scheduler.js',
@@ -104,7 +103,12 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   )
   // The race can still open and rebuild a pack, without shipping the
   // developer queries for preparing new courses or exploring the lattice.
+  const debugReads = output.find((item) => item.name === 'debug-reads').code
+  assert.match(debugReads, /graph\.world\b/)
+  assert.match(debugReads, /inspect\.revisions\b/)
   const raceCatalog = output.find((item) => item.name === 'race-statements').code
+  assert.match(raceCatalog, /memory\.seedBeliefs\b/)
+  assert.doesNotMatch(raceCatalog, /memory\.loadBeliefs\b/)
   for (const name of ['readCourse', 'linkFeatures', 'course.snow'])
     assert.ok(raceCatalog.includes(name), name)
   for (const name of ['bakeLine', 'threeMoveJumps', 'cellNeighbours'])
@@ -127,7 +131,7 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       worker.imports.some((file) => file.includes('/race-statements-')),
       name === 'race',
     )
-    assert.ok(!worker.imports.some((file) => /\/(inspect|graph-view)-/.test(file)))
+    assert.ok(!worker.imports.some((file) => /\/(inspect|graph-view|debug-reads)-/.test(file)))
     assert.ok(
       output.some((item) => item.referencedFiles?.includes(worker.fileName)),
       name,

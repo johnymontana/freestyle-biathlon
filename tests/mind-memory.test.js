@@ -26,7 +26,7 @@ import {
   publishClaims,
 } from '../src/relate/statements/mind.js'
 import * as memory from '../src/relate/statements/mind-memory.js'
-import { count } from './count.js'
+import { count, read } from './count.js'
 import { grid } from './grid.js'
 
 globalThis.__RELATE__ = false
@@ -461,6 +461,18 @@ test('loading memory in the seed matches a separate restore including all map pr
   assert.deepEqual(await saveMind(engine, after), await saveMind(engine, before))
   assert.equal(after.revisionSeq, 3)
   assert.deepEqual(after.episodes, [episode])
+  // Saving omits ordinary scouting and the link to the spot. Compare those
+  // too, including the shared spot and the saved correction to the line.
+  const facts = (mind) =>
+    read(
+      mind.handle,
+      `MATCH (b:Belief)-[:ABOUT]->(s:Spot)
+       RETURN b.key AS key, properties(b) AS belief, properties(s) AS spot ORDER BY key`,
+    )
+  assert.deepEqual(facts(after), facts(before))
+  assert.equal(count(after.handle, 'MATCH (:Revision)-[:BECAUSE]->(:Rival) RETURN count(*)'), 3)
+  for (const b of beliefs)
+    assert.deepEqual(await beliefHistory(engine, after, b.key), await beliefHistory(engine, before, b.key))
   // Loading the same edges earlier gives them different internal ids, but
   // their order in the lattice and their full costs must stay identical.
   const prices = async (mind) =>

@@ -64,20 +64,38 @@ export const beliefs = statement(
   'read',
   10,
 )
-export const loadBeliefs = statement(
-  'memory.loadBeliefs',
-  `UNWIND $rows AS x
+const linkChange = `WITH b, x WHERE x.change IS NOT NULL
+   CREATE (b)-[:WAS]->(v:Revision) SET v = x.change
+   WITH v MATCH (r:Rival) WHERE r.id = v.rival
+   CREATE (v)-[:BECAUSE]->(r)`
+
+// The graph is empty at seed time. Each spot and belief occurs exactly once.
+export const seedBeliefs = statement(
+  'memory.seedBeliefs',
+  `UNWIND $rows AS row
+   CREATE (s:Spot {key: row.spot, run: row.run, station: row.station, lane: row.lane})
+   WITH s, row UNWIND row.facts AS x
+   CREATE (s)<-[:ABOUT]-(b:Belief {key: x.key, kind: x.kind, conf: x.conf, source: x.source,
+      doubt: x.doubt, teller: x.teller, t: x.t})
+   ${linkChange}`,
+  'write',
+  35,
+)
+
+// The standalone restore used by tools must also handle existing beliefs.
+export const loadBeliefs =
+  !import.meta.env?.PROD &&
+  statement(
+    'memory.loadBeliefs',
+    `UNWIND $rows AS x
    MERGE (s:Spot {key: x.spot}) ON CREATE SET s.run = x.run, s.station = x.station, s.lane = x.lane
    MERGE (b:Belief {key: x.key}) ON CREATE SET b.kind = x.kind
    SET b.conf = x.conf, b.source = x.source, b.doubt = x.doubt, b.teller = x.teller, b.t = -1
    MERGE (b)-[:ABOUT]->(s)
-   WITH b, x WHERE x.change IS NOT NULL
-   CREATE (b)-[:WAS]->(v:Revision) SET v = x.change
-   WITH v MATCH (r:Rival) WHERE r.id = v.rival
-   CREATE (v)-[:BECAUSE]->(r)`,
-  'write',
-  35,
-)
+   ${linkChange}`,
+    'write',
+    35,
+  )
 
 // An event sequence belongs to the old heat only. A teller has a permanent id.
 // Do not recreate HEARD_FROM: fading between heats never counts as a failed tip.
