@@ -95,6 +95,13 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       ...relateAssets.map((file) => 'assets/relate/' + basename(file)),
     ].sort(),
   )
+  // The race can still open and rebuild a pack, without shipping the
+  // developer queries for preparing new courses or exploring the lattice.
+  const raceCatalog = output.find((item) => item.name === 'race-statements').code
+  for (const name of ['readCourse', 'linkFeatures', 'course.snow'])
+    assert.ok(raceCatalog.includes(name), name)
+  for (const name of ['bakeLine', 'threeMoveJumps', 'cellNeighbours'])
+    assert.ok(!raceCatalog.includes(name), name)
   const packChunk = output.find((item) => item.name === 'pack')
   const urls = lazy.filter((file) => file.endsWith('.gz'))
   assert.equal(urls.length, relateAssets.length)

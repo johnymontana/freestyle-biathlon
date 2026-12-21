@@ -2,7 +2,7 @@
 // Keep full episodes here. The durable career slot keeps a smaller selection.
 import { observations, writeEpisodes } from './episodes.js'
 import { closeShadow, playerShadow } from './shadow.js'
-import { restoreMind, saveMind } from './mind-memory.js'
+import { saveMind } from './mind-memory.js'
 
 export async function forgetLearning(session, id = null, restored = false) {
   if (!session) return
@@ -59,11 +59,9 @@ export async function learningLoop(engine, session, riders, heat, lattice) {
   const shadow = await playerShadow(engine, session, heat, lattice)
   return {
     shadow,
-    episodes: (id) => (forgotten.has(id) || skipped?.has(id) ? [] : (session.episodes.get(id) ?? [])),
-    async restore(mind, persona) {
-      const record = records?.get(mind.id)
-      if (record && !forgotten.has(mind.id) && !skipped?.has(mind.id)) await restoreMind(engine, mind, record)
-      await shadow?.share(mind, persona)
+    seed(id) {
+      if (forgotten.has(id) || skipped?.has(id)) return { episodes: [] }
+      return { episodes: session.episodes.get(id) ?? [], memory: records?.get(id) }
     },
     async save(states) {
       const out = new Map()

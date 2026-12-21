@@ -28,10 +28,10 @@ export const payoffs = statement(
 export const loadPayoffs = statement(
   'memory.loadPayoffs',
   `UNWIND $rows AS x MATCH (t:Tactic) WHERE t.name = x.tactic
-   OPTIONAL MATCH (r:Rival) WHERE r.id = x.target
    MERGE (c:Context {key: x.context})
    CREATE (c)<-[:IN]-(p:Payoff {key: x.key, n: x.n, mean: x.mean, past: true})-[:OF]->(t)
-   FOREACH (o IN CASE WHEN r IS NULL THEN [] ELSE [r] END | CREATE (p)-[:AGAINST]->(o))`,
+   WITH p, x MATCH (r:Rival) WHERE r.id = x.target
+   CREATE (p)-[:AGAINST]->(r)`,
   'write',
   25,
 )
@@ -70,7 +70,11 @@ export const loadBeliefs = statement(
    MERGE (s:Spot {key: x.spot}) ON CREATE SET s.run = x.run, s.station = x.station, s.lane = x.lane
    MERGE (b:Belief {key: x.key}) ON CREATE SET b.kind = x.kind
    SET b.conf = x.conf, b.source = x.source, b.doubt = x.doubt, b.teller = x.teller, b.t = -1
-   MERGE (b)-[:ABOUT]->(s)`,
+   MERGE (b)-[:ABOUT]->(s)
+   WITH b, x WHERE x.change IS NOT NULL
+   CREATE (b)-[:WAS]->(v:Revision) SET v = x.change
+   WITH v MATCH (r:Rival) WHERE r.id = v.rival
+   CREATE (v)-[:BECAUSE]->(r)`,
   'write',
   35,
 )
@@ -87,7 +91,7 @@ export const revisions = statement(
   10,
 )
 
-// A fresh graph has no previous heads. Relate can match the whole batch
+// Each of these beliefs has no head yet. Relate can match the whole batch
 // before creating any WAS edges. Collect each chain in sequence order,
 // then link its newest member to the belief and each to its predecessor.
 export const loadRevisions = statement(
