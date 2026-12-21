@@ -35,10 +35,11 @@ export function rivalMarkers(parent, riders, place) {
     // Places every marker from races[i], its rider's live race or replayed state; a missing
     // state hides the rider, as does distance from the viewer. body says whether a rider's
     // capsule shows; its name tag shows either way, within reach (see label).
-    update(viewer, races, body = () => true) {
+    update(viewer, races, body = () => true, pair = null) {
       views.forEach(({ rider, g, mesh }, i) => {
         const r = races[i]
-        g.visible = !!r && Math.abs(r.d - viewer.d) <= HIDE_BEYOND && !onViewer(r, viewer)
+        g.visible =
+          !!r && Math.abs(r.d - viewer.d) <= HIDE_BEYOND && (rider.id === pair || !onViewer(r, viewer))
         if (!g.visible) return
         place(g, r)
         mesh.visible = body(rider)
