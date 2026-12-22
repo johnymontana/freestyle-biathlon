@@ -9,6 +9,10 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { PLAYTEST_KEY, SessionLog, playtestCode } from '../src/telemetry.js'
 import { flatten, markdown, readLogs, report } from '../scripts/playtest-report.mjs'
+import { makeCourse } from '../src/geo.js'
+import { TARGETS } from '../src/marksmanship.js'
+import { Race } from '../src/race.js'
+import { grid } from './grid.js'
 
 const reportScript = fileURLToPath(new URL('../scripts/playtest-report.mjs', import.meta.url))
 
@@ -192,4 +196,191 @@ test('sessions keep their own player, and a run a crash left open is closed as l
     ['P1'],
   )
   assert.equal(b.session.player, 'P2')
+})
+
+// A graded run stood at its first range, as a run arrives there.
+function graded(id, options = {}) {
+  const r = new Race(
+    makeCourse(grid, id),
+    () => {},
+    () => 0.5,
+    { rules: '1b', ...options },
+  )
+  Object.assign(r, { count: 0, phase: 'ski' })
+  r.enterRange()
+  return r
+}
+const breathing = new Set(['ShiftLeft'])
+// Steps the race until done() or 60 seconds pass, with the keys and aim input given.
+function step(r, done, keys = () => new Set(), aim = () => null) {
+  for (let i = 0; i < 60 * 90 && !done(); i++) r.update(1 / 90, keys(i), 0, aim())
+  assert.ok(done(), 'the range moves on')
+}
+// Fires every round as it comes ready, far off the targets or at the next one standing.
+const shooting = (r, off) => () => ({
+  to: off ? { x: 0, y: 6 } : TARGETS[Math.max(0, r.targets.indexOf(false))],
+  fire: r.canFire,
+  load: r.chamber === 'empty',
+})
+
+test('a graded run logs each range: hits, spares, time, loops, breaths and clicks (#329)', () => {
+  const log = new SessionLog({ player: 'P1', id: 's1' })
+  const r = graded('bowman-lake')
+  log.start(r, { options: { assist: true } })
+  const zeroed = r.clicks
+  // Two breaths held a second each, with one between, and three clicks, one of them taken back.
+  step(
+    r,
+    () => r.shooting.t >= 3.5,
+    (i) => (i < 90 || (i > 180 && i < 270) ? breathing : new Set()),
+  )
+  for (const dir of [1, 1]) assert.ok(r.click(dir))
+  step(r, () => !r.clickQueue && r.clickBusy <= 0)
+  assert.ok(r.click(-1))
+  step(r, () => !r.clickQueue && r.clickBusy <= 0)
+  assert.equal(r.clicks, zeroed + 1)
+  step(r, () => r.phase === 'leaving', undefined, shooting(r, true))
+  const first = r.rangeLog[0]
+  step(r, () => r.phase === 'ski')
+  // At the second range the player quits with rounds left.
+  r.enterRange()
+  step(r, () => r.canFire)
+  r.shoot(2)
+  const run = log.quit(r, 'menu')
+  assert.deepEqual(run.range, {
+    grade: 6,
+    autoZero: false,
+    steadier: false,
+    assisted: false,
+    stages: [
+      {
+        stage: 'prone',
+        hits: first.hits,
+        shots: 8,
+        spares: 3,
+        seconds: Math.round(first.time * 10) / 10,
+        loops: 5 - first.hits,
+        holds: 2,
+        clicks: 3,
+        pulse: first.bpm,
+      },
+      {
+        stage: 'standing',
+        hits: 1,
+        shots: 1,
+        spares: 0,
+        seconds: null,
+        loops: null,
+        holds: 0,
+        clicks: 0,
+        pulse: r.rangeLog[1].bpm,
+      },
+    ],
+  })
+  assert.ok(first.hits < 5 && first.time > 10)
+})
+
+test('the game zeroing the sight is not a click, and the settings in force are logged (#329)', () => {
+  const log = new SessionLog({ id: 's1' })
+  const r = graded('rising-wolf', { autoZero: true, steadier: true, timed: true })
+  log.start(r)
+  assert.notEqual(r.clicks, 0, 'the setting clicked the sight')
+  assert.equal(r.click(1), false)
+  step(r, () => r.phase === 'leaving', undefined, shooting(r, true))
+  const { stages, ...settings } = log.finish(r).range
+  assert.deepEqual(settings, { grade: 13, autoZero: true, steadier: true, assisted: true })
+  assert.deepEqual([stages[0].clicks, stages[0].spares, stages[0].shots], [0, 0, 5])
+  assert.equal(stages[0].loops, 0, 'an Individual adds time and has no loops')
+})
+
+test('an old-range run keeps the shape it had, with no range record (#329)', () => {
+  const log = new SessionLog({ id: 's1' })
+  const r = graded('logan-pass', { rules: '1' })
+  log.start(r)
+  assert.ok(!('range' in log.finish(r)))
+})
+
+test('playtest-report tables the ranges by player, grade and device (#329)', () => {
+  const stage = (name, over) => ({
+    ...{ stage: name, hits: 5, shots: 5, spares: 0, seconds: 14, loops: 0, holds: 2, clicks: 0, pulse: 140 },
+    ...over,
+  })
+  const run = (id, grade, settings, stages, over = {}) => ({
+    ...{ course: id, rules: '1b', outcome: 'finished', retry: 0, settings: { assist: true, ...settings } },
+    range: { grade, autoZero: false, steadier: false, assisted: false, stages },
+    ...over,
+  })
+  const log = (player, runs) => ({ log: { player, sessions: [{ id: player, player, runs }] } })
+  const last = { spares: 0, clicks: 4 }
+  const r = report([
+    log('P1', [
+      run('logan-pass', 1, { touch: true }, [
+        stage('prone', { hits: 4, shots: 8, spares: 3, seconds: 20, loops: 1 }),
+        stage('standing', { seconds: 12 }),
+      ]),
+      run('logan-pass', 1, { touch: true }, [stage('prone', { seconds: 10 })], { retry: 1 }),
+      run('logan-pass', 1, { touch: true }, [stage('prone', { hits: 2, shots: 5 })], { rules: '3' }),
+      run('rising-wolf', 13, { touch: true }, [stage('prone', { ...last, hits: 3, loops: 2 })]),
+    ]),
+    log('P2', [
+      run('rising-wolf', 13, { pad: true }, [stage('prone', { ...last, hits: 4, loops: 1 })]),
+      // Left on the mat: its shots count toward the hit rate, and it has no time or loops.
+      run(
+        'rising-wolf',
+        13,
+        { pad: true },
+        [stage('prone', { ...last, hits: 0, seconds: null, loops: null })],
+        {
+          outcome: 'quit',
+        },
+      ),
+      // A run logged before the range record.
+      { course: 'logan-pass', rules: '1b', outcome: 'finished', retry: 0, hits: 9, settings: {} },
+    ]),
+  ])
+  assert.equal(r.runs, 7)
+  assert.deepEqual(r.ranges[0], {
+    player: 'P1',
+    course: 'logan-pass',
+    grade: 1,
+    field: 'alone',
+    stage: 'prone',
+    ranges: 2,
+    hitRate: 0.69,
+    cleared: 0.9,
+    medianSeconds: 15,
+    spares: 1.5,
+    holds: 2,
+    clicks: 0,
+    loops: 0.5,
+    pulse: 140,
+    assists: 'aim',
+  })
+  const wolf = r.ranges.find((x) => x.player === 'P2')
+  assert.deepEqual([wolf.ranges, wolf.hitRate, wolf.cleared, wolf.medianSeconds], [2, 0.4, 0.8, 14])
+  assert.equal(wolf.assists, 'none', 'grade 13 has no aim assist')
+  assert.deepEqual(
+    r.grades.map((g) => [g.grade, g.field, g.players, g.prone, g.standing, g.hitRate]),
+    [
+      [1, 'alone', 1, 0.69, 1, 0.78],
+      [1, 'heat', 1, 0.4, null, 0.4],
+      [13, 'alone', 2, 0.47, null, 0.47],
+    ],
+  )
+  assert.deepEqual(
+    r.devices.map((d) => [d.device, d.hitRate, d.pointsBelowBest]),
+    [
+      ['touch', 0.6, 0],
+      ['pad', 0.4, 20],
+    ],
+  )
+  for (const title of ['Ranges', 'Range grades', 'Devices at grade 13'])
+    assert.match(markdown(r), new RegExp(`## ${title}\n\n\\| `))
+})
+
+test('playtest-report reads logs with no ranges in them', () => {
+  const run = { course: 'logan-pass', rules: '1', outcome: 'finished', retry: 0, hits: 9 }
+  const r = report([{ log: { player: 'P1', sessions: [{ id: 's', player: 'P1', runs: [run] }] } }])
+  assert.deepEqual([r.ranges, r.grades, r.devices], [[], [], []])
+  assert.match(markdown(r), /## Ranges\n\n\(none\)/)
 })

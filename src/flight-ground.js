@@ -79,7 +79,7 @@ export function flightGround(grid, zones) {
   }
 
   function clearance(x, y, z) {
-    return y - obstacle(x, z)
+    return y - ground.obstacle(x, z)
   }
 
   function hazard(x, z) {

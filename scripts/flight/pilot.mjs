@@ -150,7 +150,8 @@ export function staged(flight, contact) {
 // Fly from one site to a drop: the autopilot to its hover, then the landing controller.
 // `seconds` limits the landing after the hand-back; the transit has its own 600 s limit.
 // `pose` starts the flight there instead of parked at `from`. `t0` starts the rules 2 air's
-// clock there, which shifts the phase of its gusts and bumps.
+// clock there, which shifts the phase of its gusts and bumps. `watch` sees each step's contact and
+// event, and whether the autopilot flew it.
 export function fly({
   from = 'west-glacier',
   to,
@@ -159,6 +160,7 @@ export function fly({
   seconds = 240,
   pose = null,
   t0 = 0,
+  watch,
 }) {
   const ground = loadGround(rules, handling)
   const start = siteById(from),
@@ -229,6 +231,7 @@ export function fly({
     }
     const flying = autopilot.isActive
     const event = contact.update(1 / HZ, controls)
+    watch?.(contact, event, flying)
     if (flying) {
       const away = (p, r) => Math.hypot(flight.x - p.x, flight.z - p.z) > r
       const between = away(start, NEAR) && away(hover, NEAR)

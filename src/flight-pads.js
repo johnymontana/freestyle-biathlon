@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { grow, paint } from './flight-mountain.js'
 import { flatten } from './flight-snow.js'
 import { RING_RADIUS } from './flight-sites.js'
 import { mix } from './terrain.js'
@@ -106,6 +107,9 @@ function slab(zone, ground, material) {
 // the aircraft's shadow and the blown snow lie on what is seen.
 export function dress(zones, ground, school, group, terrain, material) {
   ground.flatLight = flatten(material)
+  // The snow, lakes and trees from the air (#361).
+  Object.assign(ground, paint(material))
+  ground.grow = grow(ground)
   const raised = zones.filter((zone) => zone.shape)
   for (const zone of raised) group.add(slab(zone, ground, material))
   // Flight school's boxes (#354).

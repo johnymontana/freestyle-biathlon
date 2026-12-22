@@ -16,7 +16,7 @@ export const tracks = [
   { title: 'Night Line', key: 'night-line', style: 'Trap', bpm: 146, url: night },
 ]
 
-const defaults = { music: 68, effects: 82, voice: 88 }
+const defaults = { music: 68, effects: 82, voice: 88, tones: 70 }
 const storageKey = 'glacier-rush-mix'
 const reducedCalls = new Set(['start', 'go', 'range', 'exit', 'finish', 'best', 'check'])
 // Modes in which the rest of the field is heard live.
@@ -158,7 +158,7 @@ export class Sound {
     if (this.ctx) this.fade(this.master.gain, this.muted ? 0 : 0.94, 0.01)
     this.onChange?.()
   }
-  sample(name, volume, { pan = 0, rate = 1, delay = 0, loop = false, voice = false } = {}) {
+  sample(name, volume, { pan = 0, rate = 1, delay = 0, loop = false, voice = false, to } = {}) {
     const c = this.ctx
     const buffer = voice ? this.booth : this.slope
     if (!buffer) return
@@ -166,7 +166,7 @@ export class Sound {
     const source = c.createBufferSource()
     source.buffer = buffer
     source.playbackRate.value = rate
-    const gain = this.gain(voice ? this.bus.voice : this.bus.effects, volume)
+    const gain = this.gain(to ?? (voice ? this.bus.voice : this.bus.effects), volume)
     const stereo = c.createStereoPanner()
     stereo.pan.value = pan
     source.connect(stereo).connect(gain)
@@ -230,6 +230,7 @@ export class Sound {
       if (this.mode === 'count' && this.ctx.currentTime - started < 0.85) this.speak('start')
     })
   }
+  // Rules 1's aircraft: src/audio/flight-sound.js has rules 2's (#360).
   // Rotor and power are fractions of full speed and output. Speed is in m/s.
   flight({ rotor, power, speed, view }) {
     if (!this.ctx) return
@@ -248,10 +249,6 @@ export class Sound {
     this.fade(wind.gain, pace * (cabin ? 0.18 : 0.61))
     this.fade(wind.source.playbackRate, 0.8 + 0.78 * pace)
     this.fade(wind.pan, 0)
-  }
-  // The radar height's soft tone (#356).
-  tone(rate) {
-    if (this.slope) this.sample('beep', 0.14, { rate })
   }
   mix(mode, race, gusts = 0) {
     if (!this.ctx) return
@@ -484,12 +481,12 @@ export class Sound {
     this.field.update(course, states, !this.muted && playing, self)
     if (!this.muted) this.field.replay(course, events, position, playing)
   }
-  chime(type) {
+  chime(type, to = this.bus.effects) {
     notes[type]?.forEach((n, i) => {
       const c = this.ctx
       const t = c.currentTime + i * 0.064
       const osc = c.createOscillator()
-      const amp = this.gain(this.bus.effects, 0)
+      const amp = this.gain(to, 0)
       osc.frequency.value = 440 * 2 ** ((n - 69) / 12)
       amp.gain.setValueAtTime(0, t)
       amp.gain.linearRampToValueAtTime(type === 'go' ? 0.32 : 0.165, t + 0.006)

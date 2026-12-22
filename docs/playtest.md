@@ -12,6 +12,8 @@ Hold one round at each gate on the [roadmap](https://github.com/johnymontana/fre
 
 The pass lines are start values. The maintainer sets them with the exit criteria in #197. After each round, link the report from the gate issue.
 
+The [range playtest checklist](playtest-range.md) adapts this protocol for the graded range (#329).
+
 ## Who plays
 
 - Five players a round. Two of them should not play racing games.
@@ -28,7 +30,7 @@ The pass lines are start values. The maintainer sets them with the exit criteria
 
 ### Consent note
 
-> This is a test of the game, not of you. I will watch and take notes on what happens in the game. The game keeps a log on this device of your runs: courses, times, scores, falls, retries, where you stopped and the game settings. It also records the date and time of the session. It records no name, no audio, no video and no keystrokes, and it is not sent anywhere. At the end I will copy the log as a file. You can stop at any time, and you can ask me to delete your log and notes. Is that all right?
+> This is a test of the game, not of you. I will watch and take notes on what happens in the game. The game keeps a log on this device of your runs: courses, times, scores, falls, retries, where you stopped, how you shot at each range and the game settings. It also records the date and time of the session. It records no name, no audio, no video and no keystrokes, and it is not sent anywhere. At the end I will copy the log as a file. You can stop at any time, and you can ask me to delete your log and notes. Is that all right?
 
 ## Session script
 
@@ -69,7 +71,15 @@ Put every exported file for the round in one folder, then run:
 node scripts/playtest-report.mjs path/to/round/
 ```
 
-It prints one Markdown report with a table per player, per course, of quit points and of heats. `--json` prints the rows instead. Add the observer sheets and the survey answers below the tables, and link the report from the gate issue. Keep the logs and sheets out of Git.
+It prints one Markdown report with a table per player, per course, of quit points and of heats, and three on the graded range. `--json` prints the rows instead. Add the observer sheets and the survey answers below the tables, and link the report from the gate issue. Keep the logs and sheets out of Git.
+
+The range tables read the runs at the graded range:
+
+- **Ranges:** one row per player, course, stage and `alone` or `heat`, with the hit rate, the share of targets cleared, the median range time, the pulse, and the mean spares, breath holds, clicks and loops a range. `assists` lists the help in force in any of those runs: `aim` where the grade gives that device aim assist, `zero` for **Zero the sight for me** and `steadier` for **Range help → Steadier**.
+- **Range grades:** the same across players for each grade, with the hit rate prone and standing and the share of ranges shot in an assisted run.
+- **Devices at grade 13:** the hit rate by `touch`, `pad` or `keys` (keyboard and mouse), and how many points it is below the best device.
+
+`hitRate` is hits a shot, as the results screen gives it. A range the player quit from counts in the hit rate but not in the cleared share, the time or the loops.
 
 ## What the log holds
 
@@ -82,7 +92,15 @@ Each run records:
 - the outcome: finished, or quit with where the player left (restart, menu or page), the phase and how far down the course;
 - the run time, score, falls, tree strikes, hits, shots, gates and tricks;
 - the settings that shape play: graphics quality and adaptive quality, aim mode, scope, assist, swapped and scaled touch controls, tilt and the performance monitor, and whether touch or a gamepad was in use;
+- at the graded range, under `range`: the course's range grade; whether **Zero the sight for me** and **Range help → Steadier** were on; whether the run counted as assisted; and for each range reached:
+  - the stage, prone or standing;
+  - the targets hit of five, the shots fired and the spares used;
+  - the seconds from the stop to skiing on, and the penalty loops skied, both empty for a range the player quit from;
+  - how many times the player held their breath, and how many sight clicks they made. The clicks the game makes to zero the sight are not counted;
+  - the pulse on arrival;
 - a slot for a heat summary with the race-quality measures. The game does not fill it yet, even in a heat with rivals, so every run logs none. The report reads `place` and `measures` from it once it does; that shape is provisional.
+
+The range record holds counts and times only, never which key was pressed or when. A breath hold is counted each time the hold starts, including when the player arrives with Shift still held from a boost. A run at the old range (`?range=1`) has no range record, and neither have logs made before it was added; the report reads both. Range practice is not logged.
 
 A reload keeps the log and starts a new session in it, under the player code in the address. A run left by closing the page is recorded as a quit at `page`. A run cut off by a crash or a killed tab is recorded as a quit at `lost` when the game next opens. In the report a restart counts as a quit, and the run after it as a retry.
 
