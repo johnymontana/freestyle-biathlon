@@ -376,6 +376,19 @@ node --test tests/park.test.js tests/park-layers.test.js
 
 `fetch` downloads missing inputs to `.cache-assets/park` and pins any new source on its first fetch; pass another directory as the last argument to use it instead. The NHD zips take about 280 MB. The build takes about a minute, is byte-identical on re-run and prints the layer sizes, stream and glacier checks, winter gates, divide deviations and the side of the divide for each course. The build refuses an input whose hash differs from `park-sources.json`. When a service has changed, `node scripts/park-vectors.mjs fetch --update` downloads everything again and records the new sizes, hashes and date. Review the printed joins, renames and failed checks, then commit the sources file with `park.bin`. `scripts/terrain.sh` runs both steps after repacking the terrain.
 
+## Bedrock lines
+
+`src/assets/geo/bedrock-lines.bin` holds the Lewis Overthrust and the Purcell Sill (#298) for the course map's Bedrock layer: 6.7 KB, fetched the first time a player turns the layer on. It is apart from `park.bin` because every map reads that pack and few players open this layer, and so the pack's format and version stay as they are.
+
+The file is gzipped JSON: `version` (1), `source`, and four lists of lines, `exposed` and `covered` for the overthrust, `sill`, and `bands` for the closed outlines where the source maps the sill as an area. A line is a flat list of whole metres in the map's local frame: x and z of the first point, then the step to each next one. The overthrust's lines run with the upper plate, the older rock, on their left. `src/carto/bedrock-lines.js` decodes it.
+
+```sh
+node scripts/park-vectors.mjs fetch
+node scripts/bedrock-lines.mjs
+```
+
+The second command needs Node 22.13 or later for `node:sqlite`. It checks the archive against [`scripts/park-sources.json`](../scripts/park-sources.json), reads the faults, linear units and geologic units from the GeoPackage, and prints what it kept, turned and left out. The archive is the `rock.zip` of the scenery manifest, taken from the NPS DataStore's REST service (`irmaservices.nps.gov`), which answers when the DataStore site does not. Its coordinates are EPSG:26912, the map grid's own. Lines are joined end to start and simplified with a 15 m tolerance, against a source accuracy of 50.8 m at 1:100,000. [places.md](cartography/places.md#lewis-overthrust-and-purcell-sill) says how the sill is picked out and the teeth are sided.
+
 ## Regional scenery
 
 All five [regions](../src/surface-regions.js) span 10,240 m per side. Local x increases east and z increases south from (224000, 5444000) in EPSG:26912. A pixel at column i and row j samples the northwest corner plus `(i + 0.5, j + 0.5) × step` in local metres. The scout shows uncut slopes. The race retains the original snow, banks, obstacles and finish area. The atlas, race profiles and ski contact continue to use `GLA1`. See [ADR 0022](adr/ADR/0022.md).

@@ -474,6 +474,18 @@ The **Bedrock** layer draws the scenery `stone` layer's four rock families in th
 
 The colours are the 3D cliffs' linear colours (`rockGLSL` in `src/winter-shader.js`) in sRGB, so the map and the scout agree.
 
+### Overthrust and sill lines
+
+The same layer box draws the **Lewis Overthrust** and the **Purcell Sill** (`src/carto/layers/bedrock-lines.js`) over the contours and the outside veil, under the borders, roads and trails. The symbols are the source map's: a heavy line with sawteeth on the upper plate for the thrust, solid where it is exposed and dashed where it is covered or approximate, and a plain line for the sill. Teeth keep their place along the line as the map pans. The lines run beyond the five regions, since the fault does. Each feature is named once, and the readout names it within 8 px. The thrust and the sill differ by shape as well as colour, so both colour sets share these tokens; they part by at least 15 CIEDE2000 under simulated protanopia and deuteranopia.
+
+| Token                | Value                                     | Use                                                                       |
+| -------------------- | ----------------------------------------- | ------------------------------------------------------------------------- |
+| `bedrockLines.halo`  | `#fffdf4d0`                               | Light edge, 1 px each side                                                |
+| `bedrockLines.lewis` | `#241c22`, 1.4 to 2.3 px; dash 7, 3       | Lewis Overthrust, lettered in tracked capitals                            |
+| `bedrockLines.tooth` | 8 px wide, 6 px high, every 26 px or so   | Sawteeth, district band and closer                                        |
+| `bedrockLines.park`  | 6.5 px wide, 5 px high, every 19 px or so | Sawteeth at the park band, where the thrust is one solid line             |
+| `bedrockLines.sill`  | `#a3245e`, 1.1 to 2.4 px                  | Purcell Sill, district band and closer; named from the valley band closer |
+
 ## Wildlife (#296)
 
 The wildlife and forest guides each carry a range card: the course's district on the card's light ground, shaded where the game places the stop's animal or grows its tree form (`src/carto/ranges.js`; rules and sources in [places.md](places.md#wildlife-296)). The shading has three steps of one hue, rust for animals and green for trees, told apart by opacity alone, so they read in order without a second hue and over the relief. It is sampled every `wildlife.range.step` CSS pixels and leaves water and ice clear. The eagles have no ground range: their card frames the course and draws its two flyby stretches, darker for the more likely bird.

@@ -852,6 +852,31 @@ export const bedrockColourSafe = Object.freeze({
   ...bedrock,
   colours: Object.freeze(['#9a4a1c', '#2f63a8', '#f0e48a', '#2c1c28']),
 })
+// The Lewis Overthrust and the Purcell Sill (#298), drawn with the bedrock in the source
+// map's symbols: a near-black thrust with sawteeth on the upper plate, dashed where covered,
+// and a plain wine line for the diorite. Shape tells them apart, so both colour sets share
+// them; the light halo parts them from every tint. Widths and teeth are CSS pixels.
+export const bedrockLines = Object.freeze({
+  halo: '#fffdf4d0',
+  lewis: Object.freeze({
+    colour: '#241c22',
+    width: Object.freeze({ park: 1.4, district: 1.6, valley: 1.9, course: 2.1, detail: 2.3 }),
+    covered: Object.freeze([7, 3]),
+    label: type('#241c22', { weight: 600, transform: 'uppercase', tracking: 0.16, size: 11 }),
+  }),
+  tooth: Object.freeze({ gap: 26, base: 8, height: 6 }),
+  // At the park band the covered dashes would read as the Divide's, so the thrust is one solid line.
+  park: Object.freeze({ gap: 19, base: 6.5, height: 5 }),
+  sill: Object.freeze({
+    colour: '#a3245e',
+    fill: '#a3245e66',
+    dash: Object.freeze([]),
+    bands: Object.freeze(['district', 'valley', 'course', 'detail']),
+    width: Object.freeze({ district: 1.1, valley: 1.6, course: 2, detail: 2.4 }),
+    label: type('#a3245e', { style: 'italic', weight: 600, size: 11 }),
+    labelBands: Object.freeze(['valley', 'course', 'detail']),
+  }),
+})
 
 // Wildlife (#296). Range maps in the wildlife and forest guides: three steps of one hue over
 // the relief, rust for animals and green for trees, by opacity, so they read in order without

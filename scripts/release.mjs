@@ -10,6 +10,7 @@ import { regions } from '../src/surface-regions.js'
 export const gameAssets = [
   'geo/glacier.bin',
   'geo/park.bin',
+  'geo/bedrock-lines.bin',
   'models/helicopter.glb',
   'models/skier.glb',
   'models/forest.glb',

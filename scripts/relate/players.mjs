@@ -5,6 +5,7 @@
 import { stompWindow, bindings } from '../../src/freestyle.js'
 import { clamp } from '../../src/terrain.js'
 import { hypot } from '../../src/portable-math.js'
+import { shooter, PRESETS } from './shooter.mjs'
 
 const keyFor = (move) => Object.keys(bindings).find((key) => bindings[key] === move)
 const [spin, flip, cork] = ['spin', 'flip', 'cork'].map(keyFor)
@@ -12,7 +13,8 @@ const [spin, flip, cork] = ['spin', 'flip', 'cork'].map(keyFor)
 // reaction: seconds between fresh looks at the line. aim: metres of steering error.
 // look: metres ahead the player reads. tuck and boost: how willing to hold each.
 // forks: chance of taking a forest fork. tricks: 0 to 1 trick ambition.
-// stomp: share of the stomp window the player can hit. spread and pace: shooting error and seconds per shot.
+// stomp: share of the stomp window the player can hit. spread and pace: shooting error and seconds per
+// shot at the old range. shoots: the reference shooter (./shooter.mjs) it is at the graded range (#328).
 export const levels = {
   novice: {
     reaction: 0.45,
@@ -25,6 +27,7 @@ export const levels = {
     stomp: 0.35,
     spread: 0.5,
     pace: 0.9,
+    shoots: 'novice',
   },
   average: {
     reaction: 0.3,
@@ -37,6 +40,7 @@ export const levels = {
     stomp: 0.65,
     spread: 0.3,
     pace: 0.6,
+    shoots: 'club',
   },
   expert: {
     reaction: 0.18,
@@ -49,20 +53,33 @@ export const levels = {
     stomp: 0.9,
     spread: 0.14,
     pace: 0.4,
+    shoots: 'elite',
   },
 }
 
 export function player(level) {
   const p = levels[level]
   if (!p) throw new Error(`unknown player level ${level}; use ${Object.keys(levels).join(', ')}`)
-  const state = { look: 0, target: 0, tucking: false, fork: new Map(), nextShot: 0, stomp: null }
+  const state = { look: 0, target: 0, tucking: false, fork: new Map(), nextShot: 0, stomp: null, range: null }
   return function drive(rider, heat, dt) {
     const r = rider.race
     const k = rider.input.keys
     const rnd = rider.random
     k.clear()
     rider.input.steer = 0
+    rider.input.aim = null
     if (r.phase === 'range') {
+      if (r.shooting) {
+        // The graded range: the aim, breath, clicks and trigger of a reference shooter.
+        if (state.range !== r.shooting) {
+          state.range = r.shooting
+          state.shoot = shooter(PRESETS[p.shoots], rnd)
+        }
+        const input = state.shoot(r)
+        if (input.breath) k.add('ShiftLeft')
+        rider.input.aim = input
+        return
+      }
       if (r.cooldown <= 0 && r.elapsed >= state.nextShot) {
         state.nextShot = r.elapsed + p.pace * (0.8 + 0.4 * rnd())
         const dx = (rnd() + rnd() - 1) * p.spread

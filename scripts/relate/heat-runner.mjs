@@ -10,6 +10,8 @@ import { TRAITS, cast as castList } from '../../src/rivals/personas.js'
 import { difficultyCast, directed, director } from '../../src/rivals/director.js'
 import { LINES_FORMAT, parFor as linesParFor } from '../../src/relate/lines.js'
 import { randomFrom } from '../../src/botany.js'
+import { rulesetOf } from '../../src/race.js'
+import { causeObserver } from './range-measures.mjs'
 import { formatOf } from '../../src/formats.js'
 import { qualityObserver } from './race-quality.mjs'
 import { player } from './players.mjs'
@@ -145,8 +147,12 @@ export function fieldFor(run, seed, riders) {
 
 // The fields a minds heat races (#59): riders from the cast on the minded policy, policy v2
 // whose tactic a rider's mind may name. Only simulateMinds in ./minds-runner.mjs races it, since
-// a mind answers asynchronously; to simulate() it is policy v2.
-const MINDED = { mind: minded }
+// a mind answers asynchronously; to simulate() it is policy v2. Under the graded range a minded rider
+// shoots as policy v3 does, as src/main.js races it (#328).
+const mindedUnder = (rules) => {
+  const graded = rulesetOf(rules).range === 2
+  return (p, baked) => minded(p, baked, undefined, { graded })
+}
 
 // The entries, Heat options and start of one heat of the seeded field, as simulate() races it.
 // make() returns fresh entries each call.
@@ -167,7 +173,7 @@ export function heatSetup(
   if (!POLICIES.includes(policy)) throw new Error(`unknown policy ${policy}; expected one of ${POLICIES}`)
   if (difficulty && policy !== 'v2' && policy !== 'v3' && policy !== 'mind')
     throw new Error('a difficulty needs policy v2, v3 or mind')
-  const cast = CAST_POLICIES[policy] ?? MINDED[policy]
+  const cast = CAST_POLICIES[policy] ?? (policy === 'mind' ? mindedUnder(rules) : undefined)
   const baked = cast && linesFor(course)
   if (cast && !baked) throw new Error(`${course.id} has no baked lines for the ${policy} policy`)
   // A cast field races as a Quick Run heat does, with its lanes and miss holds.
@@ -210,12 +216,21 @@ export function heatSetup(
   return { make, options, start: begin, startType: start, lines: baked }
 }
 
-// A raced heat as a heats-file record with its race-quality measures.
+// A raced heat as a heats-file record with its race-quality measures. causes: causeObserver()'s result.
 export function heatRecord(
   course,
   heat,
   quality,
-  { seed, rules = '1', start, level = null, policy = 'baseline', difficulty = null, format = null },
+  {
+    seed,
+    rules = '1',
+    start,
+    level = null,
+    policy = 'baseline',
+    difficulty = null,
+    format = null,
+    causes = {},
+  },
 ) {
   const place = new Map(heat.standings().map((r, i) => [r.id, i + 1]))
   return {
@@ -244,9 +259,11 @@ export function heatRecord(
       // The tow summed over time (#146), under rules with a slipstream: seconds at full tow.
       towSeconds,
       ...Object.fromEntries(riderStats.map((f) => [f, r[f]])),
-      // Under the graded range (#311): per range, whether the rider boosted inside its last
-      // 100 m, its arrival pulse and its hits.
-      ...(r.rangeLog && { ranges: r.rangeLog.map((x) => ({ ...x })) }),
+      // Under the graded range (#311, #326): each range's log, with the causes of a policy v3
+      // rider's misses (#328) where the heat was watched for them.
+      ...(r.rangeLog && {
+        ranges: r.rangeLog.map((x, k) => ({ ...x, ...(causes[id] && { causes: causes[id][k] }) })),
+      }),
     })),
     events: heat.events,
     splits: heat.splits,
@@ -263,13 +280,19 @@ export function simulate(course, settings) {
   const { seed, rules = '1', format = null } = settings
   const setup = heatSetup(course, settings)
   const watch = qualityObserver()
+  const why = causeObserver()
   const { heat, updates } = runHeat(course, setup.make(), {
     seed,
     rules,
     start: setup.start,
-    each: watch.each,
+    each: (h) => (watch.each(h), why.each(h)),
     ...setup.options,
   })
-  const record = heatRecord(course, heat, watch.result(heat), { ...settings, start: setup.startType, format })
+  const record = heatRecord(course, heat, watch.result(heat), {
+    ...settings,
+    start: setup.startType,
+    format,
+    causes: why.result(),
+  })
   return { heat, updates, record }
 }

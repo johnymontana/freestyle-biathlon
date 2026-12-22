@@ -93,7 +93,7 @@ export function parTimes(par, entries, fieldSkill = 0.725) {
 }
 
 // Each rider's own choices come from a stream keyed by the heat seed and its id.
-function riderSeed(seed, id) {
+export function riderSeed(seed, id) {
   let h = (Math.imul(seed, 2654435761) ^ 2166136261) >>> 0
   for (const ch of String(id)) h = Math.imul(h ^ ch.codePointAt(0), 16777619)
   return h >>> 0
