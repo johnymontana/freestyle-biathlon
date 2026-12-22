@@ -117,6 +117,49 @@ export function panelControls(panel, pressed) {
   if (pressed('Space')) button.click()
 }
 
+// Waits for a new press on the controller and hands its index to `done`. The table is marked until
+// that button is up again, so the press that binds does not also work the dialog. Returns a cancel.
+export function awaitPad(table, done, read = readPad, next = requestAnimationFrame) {
+  let frame,
+    armed = false,
+    taken = false
+  table.dataset.waiting = ''
+  const poll = () => {
+    const index = read()?.buttons.findIndex((b) => b.pressed) ?? -1
+    if (index < 0 && taken) return void delete table.dataset.waiting
+    if (index < 0) armed = true
+    else if (armed && !taken) {
+      taken = true
+      done(index)
+    }
+    frame = next(poll)
+  }
+  poll()
+  return () => {
+    cancelAnimationFrame(frame)
+    delete table.dataset.waiting
+  }
+}
+
+// The settings dialog by controller (#357): up and down move between what the open page shows, A
+// presses it or steps a list to its next choice, and Menu closes the dialog. The table of bindings
+// is left out, because it reads the next button itself.
+export function dialogControls(dialog, pressed) {
+  if (dialog.querySelector('#bindings[data-waiting]')) return
+  if (pressed('KeyP')) return dialog.close()
+  const step = Number(pressed('MenuDown')) - Number(pressed('MenuUp'))
+  if (!step && !pressed('Space')) return
+  const items = [...dialog.querySelectorAll('button, select, input')].filter(
+    (el) => !el.disabled && el.offsetParent && !el.closest('#bindings'),
+  )
+  const current = items.indexOf(dialog.ownerDocument.activeElement)
+  if (step) return items[current < 0 ? 0 : (current + step + items.length) % items.length]?.focus()
+  const el = items[current]
+  if (el?.localName !== 'select') return el?.click()
+  el.selectedIndex = (el.selectedIndex + 1) % el.options.length
+  el.dispatchEvent(new Event('change'))
+}
+
 export function readPad() {
   try {
     return Array.from(navigator.getGamepads?.() ?? []).find((p) => p?.connected && p.mapping === 'standard')
@@ -427,6 +470,13 @@ export const gameDefaults = {
   cinematic: true,
   // Flight Handling (ADR 0049): scales the air and the help under flight rules 2.
   handling: 'standard',
+  // How the controls answer under flight rules 2 (#357), and the downward view in a corner.
+  cyclic: '1',
+  stickCurve: 'soft',
+  padLift: 'stick',
+  invertPitch: false,
+  invertLift: false,
+  flightInset: false,
   // The ski minimap (#290): track-up, the whole course north-up, or off.
   minimap: 'track',
   // The flight minimap's orientation (#291): heading-up in flight and north-up parked, or fixed.
@@ -446,6 +496,9 @@ const choices = {
   rangeHelp: ['standard', 'steadier'],
   voice: ['full', 'reduced', 'off'],
   handling: HANDLING,
+  cyclic: ['0.6', '0.8', '1', '1.2'],
+  stickCurve: ['soft', 'linear'],
+  padLift: ['stick', 'triggers'],
   minimap: ['track', 'north', 'off'],
   mapUp: ['auto', 'heading', 'north'],
   units: ['metric', 'us'],

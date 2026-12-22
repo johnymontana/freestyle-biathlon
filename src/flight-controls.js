@@ -15,6 +15,9 @@ export function createFlightControls() {
   const keys = new Set()
   const pending = new Set()
   const fingers = [0, 0, 0, 0]
+  const raw = [0, 0, 0, 0] // the same before their curve, for `shaping`
+  // Rules 2's response under the Flight settings (#357), or null for the one below.
+  let shaping = null
   const blockedAxes = new Set()
   const blockedButtons = new Set()
   let padIndex, unmount, auto
@@ -56,7 +59,7 @@ export function createFlightControls() {
 
   // Poll once per browser frame. Consume commands once, then reuse the axes
   // for all motion steps. Positive means forward, right, right and up.
-  function frame(rawPad = readPad()) {
+  function frame(rawPad = readPad(), dt = 0) {
     const pad = filterPad(rawPad)
     for (const [name, button] of bindings) {
       if (pad?.buttons[button]?.pressed) {
@@ -66,6 +69,8 @@ export function createFlightControls() {
     }
     const commands = [...pending]
     pending.clear()
+    if (shaping)
+      return { ...shaping.shape({ down: (code) => keys.has(code), pad, fingers: raw, dt }), commands }
     function channel(positive, negative, i, sign) {
       const digital = Number(keys.has(positive)) - Number(keys.has(negative))
       const analog = fingers[i] || axis(pad?.axes[i] || 0, 0.16)
@@ -87,6 +92,7 @@ export function createFlightControls() {
     keys.clear()
     pending.clear()
     clearSticks()
+    shaping?.clear()
     padIndex = pad?.index
     blockedAxes.clear()
     blockedButtons.clear()
@@ -121,6 +127,8 @@ export function createFlightControls() {
       function move(x, y) {
         fingers[i] = axis(x)
         fingers[i + 1] = axis(y)
+        raw[i] = x
+        raw[i + 1] = y
       }
       return bindStick(pad, move, () => move(0, 0), signal)
     }
@@ -153,5 +161,6 @@ export function createFlightControls() {
     unmount?.()
     unmount = null
   }
-  return { keydown, keyup, frame, filterPad, reset, mount, dispose, autopilotReady }
+  const shape = (by) => (shaping = by ?? null)
+  return { keydown, keyup, frame, filterPad, reset, mount, dispose, autopilotReady, shape }
 }

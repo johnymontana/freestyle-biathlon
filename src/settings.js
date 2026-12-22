@@ -5,6 +5,7 @@ import {
   position,
   readPad,
   actions,
+  awaitPad,
   defaultBindings,
   rebindKey,
   rebindPad,
@@ -137,6 +138,12 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     'captionBackground',
     'voice',
     'handling',
+    'cyclic',
+    'stickCurve',
+    'padLift',
+    'invertPitch',
+    'invertLift',
+    'flightInset',
     'minimap',
     'mapUp',
     'units',
@@ -490,20 +497,10 @@ function bindingsSetup(options, save) {
       }
       b.textContent = 'Press a button…'
       status.textContent = 'Press a controller button for ' + name(id) + '.'
-      let frame,
-        armed = false
-      const poll = () => {
-        const pad = readPad()
-        const index = pad?.buttons.findIndex((x) => x.pressed) ?? -1
-        if (index < 0) armed = true
-        else if (armed) {
-          waiting = null
-          return result({ ...rebindPad(options.bindings, id, index), pad: true }, id)
-        }
-        frame = requestAnimationFrame(poll)
-      }
-      poll()
-      waiting = { cancel: () => cancelAnimationFrame(frame) }
+      const cancel = awaitPad(table, (index) =>
+        result({ ...rebindPad(options.bindings, id, index), pad: true }, id),
+      )
+      waiting = { cancel }
       return
     }
     const slot = Number(b.dataset.slot)

@@ -86,6 +86,9 @@ function frames({ school = null, model = rules2, auto = false, notice = null } =
     sound: { flight() {} },
     drawFlight() {},
     offerRuns() {},
+    options: { rumble: true },
+    mobile: () => false,
+    rumble() {},
   }
   if (env.air.flight.model) env.air.flight.model.wait = (_, site) => calls.push('wait at ' + site)
   if (env.air.flight.model) env.air.flight.model.restart = () => {}

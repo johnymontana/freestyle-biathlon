@@ -605,6 +605,41 @@
               Handling does not change the older flight rules (?flight=1).
             </p>
             <label
+              >Pitch and bank sensitivity<select id="cyclic">
+                <option value="0.6">60%</option>
+                <option value="0.8">80%</option>
+                <option value="1">100%</option>
+                <option value="1.2">120%</option>
+              </select></label
+            >
+            <label
+              >Stick response<select id="stickCurve">
+                <option value="soft">Gentle near the centre</option>
+                <option value="linear">Even</option>
+              </select></label
+            >
+            <label
+              >Controller lift<select id="padLift">
+                <option value="stick">Left stick</option>
+                <option value="triggers">Triggers · RT up, LT down</option>
+              </select></label
+            >
+            <label>Invert pitch<input type="checkbox" id="invertPitch" /></label>
+            <label>Invert lift<input type="checkbox" id="invertLift" /></label>
+            <label
+              >Downward view in a corner<input
+                type="checkbox"
+                id="flightInset"
+                aria-describedby="flightInsetHelp"
+            /></label>
+            <p id="flightInsetHelp">
+              Shows the skids and the ring near a pad in the other views. Off with Battery saver graphics.
+            </p>
+            <p>
+              The options from pitch and bank sensitivity to here do nothing under the older flight rules
+              (?flight=1).
+            </p>
+            <label
               >Flight minimap<select id="mapUp">
                 <option value="auto">Heading-up in flight</option>
                 <option value="heading">Heading-up</option>

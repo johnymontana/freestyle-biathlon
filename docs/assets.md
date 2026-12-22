@@ -127,6 +127,8 @@ The check ran on an Apple M4 Max with macOS 27.2.1 and Node 26.13.0. The model t
 | `slope` | Same | `slope.mp3` and `slope.json` byte-identical | 1.4 s |
 | `booth` | Same, plus kokoro-onnx 0.6.1 with onnxruntime 1.32.0 and the Kokoro v1.0 files | `booth.mp3`, `booth.json`, `calls.mp3` and `calls.json` byte-identical | 12.8 s |
 
+The helicopter was exported again on 22 December 2026 with bpy 4.5.4 on Linux x64 (#358). Two runs there were byte-identical. The recipe before that change differed from its Mac export in the last digits of 178 coordinates, 0.1 mm at most, so expect the **Bytes** column to say no for `helicopter` on a Mac while the check passes.
+
 To repeat the runs from a linked worktree, point the check at the main checkout's environments.
 
 ```sh

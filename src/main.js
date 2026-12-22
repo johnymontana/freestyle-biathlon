@@ -10,6 +10,7 @@ import { createMonitor, Phases, rendererCounts } from './performance.js'
 import {
   Controls,
   padState,
+  dialogControls,
   panelControls,
   readPad,
   nextFeature,
@@ -1140,6 +1141,8 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
   air.views = helicopterViews(scene, assets.helicopter, { height: air.park.height, land, ring })
   air.hud = atlas.flightHud($('flight'), air.park)
   pilot.mount($('flight'), options, air.hud)
+  pilot.shape(two?.rules2.shaper(options))
+  two?.rules2.relabel($('flight'), options)
   const site = (lesson ?? tour)[fresh && !lesson ? 'start' : 'resume']()
   const { x, z } = site
   // Rules 2 flies in the air mass, which reads the Handling setting live from the Flight.
@@ -1174,7 +1177,9 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
   drawFlight()
 }
 $('setup').addEventListener('close', () => {
-  if (air?.hud) pilot.mount($('flight'), options, air.hud)
+  if (!air?.hud) return
+  pilot.mount($('flight'), options, air.hud)
+  air.flight?.model?.relabel($('flight'), options)
 })
 
 // The run the tour is set to, or none in flight school.
@@ -1192,7 +1197,8 @@ function lesson(dt) {
         : (air.lesson += dt)
   const touch = mobile()
   if (contact.stage?.skip) return touch ? 'Tap to skip' : readPad() ? 'A · Skip' : 'Enter · Skip'
-  const text = atlas.flightLesson(contact, time, { touch, sticks: touch || readPad(), swap: options.swap })
+  const taught = atlas.flightLesson(contact, time, { touch, sticks: touch || readPad(), swap: options.swap })
+  const text = flight.model ? flight.model.hint(taught, options, touch) : taught
   // The school has nowhere for the autopilot to go.
   return school ? text?.replace(/ (· .|or tap) (· )?Auto.*/, '') : text
 }
@@ -1216,16 +1222,19 @@ function drawFlight(event) {
     autopilot,
     notice: air.notice,
     mapUp: options.mapUp,
+    // The corner view's pixel ratio, or none: it costs a render, so not on Battery saver (#357).
+    inset: options.flightInset && graphics.detail.scenery && world.renderer.getPixelRatio(),
   })
   air.notice = null
   pilot.autopilotReady(!autopilot.availability(dropFor(destination())))
   park.sky.position.copy(camera.position)
   world.renderer.render(scene, camera)
+  flight.model?.drawInset(world.renderer, scene, views, flight)
   air.elapsed = 0
 }
 
 function updateFlight(ts, dt, delta) {
-  const input = pilot.frame()
+  const input = pilot.frame(undefined, dt)
   const { commands } = input
   // Leaving flight discards the autopilot with the rest of `air`.
   if (commands.includes('pause')) return pause()
@@ -1265,6 +1274,10 @@ function updateFlight(ts, dt, delta) {
   if (confirm && !air.confirm) skipStage()
   air.confirm = confirm
   air.caption = air.flight.model?.radio(air.contact, event, dt)
+  // Rules 2's soft tones at 10 m and 3 m (#356).
+  const tone = model?.heightTone(air.contact)
+  if (tone) sound.tone(tone)
+  model?.feel(air.contact, event, dt, { rumble, buzz: options.rumble && mobile() })
   air.elapsed += dt
   if (graphics.sample(delta)) world.setQuality(graphics.detail)
   if (type === 'unloaded' || (arrival && !unloading)) return offerRuns(air.landing)
@@ -3056,7 +3069,8 @@ function controller(dt) {
     return
   }
   const range = !replay && race?.phase === 'range'
-  const menuOpen = !$('overlay').hidden
+  const setupOpen = $('setup').open
+  const menuOpen = setupOpen || !$('overlay').hidden
   // Flight keeps its own buttons (#189 rebinds skiing only).
   const state = padState(
     pad,
@@ -3067,7 +3081,8 @@ function controller(dt) {
   const old = previous
   previous = state.held
   const pressed = (code) => state.held.has(code) && !old.has(code)
-  if (loading || document.hidden || $('setup').open || weatherView || guideIndex !== null) return
+  if (loading || document.hidden || weatherView || guideIndex !== null) return
+  if (setupOpen) return dialogControls($('setup'), pressed)
   if (!$('atlas').hidden) {
     if (air && pressed('KeyI')) atlas.close()
     return
