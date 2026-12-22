@@ -124,7 +124,7 @@ export const rules2 = Object.freeze({
     return flight.loaded.load
   },
 
-  // Landings on the zones of #346.
+  // Landings on the zones of #346: slopes (#347).
   touch,
   grade,
   instrument,

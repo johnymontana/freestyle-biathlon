@@ -6,8 +6,8 @@
 //   pnpm flight:report -- --rules 1
 //
 // Rules 2 adds each leg's settling events, torque clamps, the autopilot's seconds over torque and
-// of terrain warning, its least clearance over the obstacles away from both pads and its landing
-// zone (#346).
+// of terrain warning, its least clearance over the obstacles away from both pads, the landing
+// zone (#346) and how the second runner came down on a slope (#347).
 import { appendFileSync } from 'node:fs'
 import { gradeFor } from '../../src/flight-grades.js'
 import { HANDLING } from '../../src/flight-rules.js'
@@ -28,6 +28,7 @@ function zone(id) {
   const { kind, ring, slope } = gradeFor(id)
   return kind === 'toe-in' ? 'toe-in bar' : kind + (slope ? ' ' + slope + '°' : '') + ' · ' + ring + ' m'
 }
+const second = (r) => (r.roll === null ? '—' : r.roll.toFixed(1) + (r.firm ? ' firm' : ''))
 const passing = (grade) => ['S', 'A', 'B'].includes(grade)
 const drops = sites.filter((site) => site.role === 'drop').sort((a, b) => gradeOf(a.id) - gradeOf(b.id))
 let failed = false
@@ -45,7 +46,7 @@ for (const site of drops)
         `${r.landing.toFixed(1)} | ${r.seconds.toFixed(1)} | ${r.impacts} | ${r.maxPower.toFixed(2)} | ` +
         (rules === 2
           ? `${r.settles} | ${r.clamps} | ${r.torque.toFixed(1)} | ${r.warning.toFixed(1)} | ` +
-            `${Math.round(r.clearance)} | ${zone(site.id)} | `
+            `${Math.round(r.clearance)} | ${zone(site.id)} | ${second(r)} | `
           : '') +
         `${ok ? 'ok' : 'FAIL'} |`,
     )
@@ -58,10 +59,10 @@ const table = [
   '| Pilot grade | Drop | Handling | Event | Landing | Points | Landing s | Total s | Impacts | Max power | ' +
     (rules === 2
       ? 'Settling | Torque clamps | Autopilot over torque s | Terrain warning s | Least clearance m | ' +
-        'Zone | '
+        'Zone | Second runner °/s | '
       : '') +
     '|',
-  '|---|---|---|---|---|---|---|---|---|---|---|' + (rules === 2 ? '---|---|---|---|---|---|' : ''),
+  '|---|---|---|---|---|---|---|---|---|---|---|' + (rules === 2 ? '---|---|---|---|---|---|---|' : ''),
   ...rows,
   '',
 ]

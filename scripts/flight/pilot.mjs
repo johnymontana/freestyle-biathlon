@@ -7,7 +7,7 @@ import { Autopilot, cyclic } from '../../src/autopilot.js'
 import { createAir } from '../../src/flight-air.js'
 import { gradeFor } from '../../src/flight-grades.js'
 import { flightGround } from '../../src/flight-ground.js'
-import { Flight } from '../../src/flight-motion.js'
+import { Flight, TILT } from '../../src/flight-motion.js'
 import { landingZones, rules2 } from '../../src/flight-rules2.js'
 import { siteById } from '../../src/flight-sites.js'
 import { clamp, unpack } from '../../src/terrain.js'
@@ -16,7 +16,8 @@ import { Touchdown } from '../../src/touchdown.js'
 const HZ = 60,
   CLEAR_OF = 500,
   NEAR = 150,
-  MOVING = 5
+  MOVING = 5,
+  DEG = Math.PI / 180
 let grid = null
 const grounds = new Map()
 
@@ -34,21 +35,44 @@ export function loadGround(rules = 1, handling = 'standard') {
 
 const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 
+// The nose for a landing: into the wind, but on a slope never with the tail more than 1.5°
+// uphill (#347), where it turns across the slope instead.
+function noseFor(zone, site, wind) {
+  const nose = wind.speed > 0.5 ? wind.from : site.heading
+  if (!zone?.slope) return nose
+  const uphill = Math.atan(Math.tan(zone.slope * DEG) * Math.cos(nose - site.heading - Math.PI / 2))
+  if (uphill <= 1.5 * DEG) return nose
+  const other = site.heading + Math.PI
+  return Math.abs(turn(nose, site.heading)) < Math.abs(turn(nose, other)) ? site.heading : other
+}
+
 // Nose into the surface wind and PD toward the ring centre at no more than min(2, d / 8) m/s,
 // holding height clear of the trees on the way. Once over the ring, descend at 3 m/s above
 // 15 m, 1 m/s below and 0.5 m/s below 3 m.
+// Under rules 2 a slope keeps the cabin level near the snow (#347).
 export function landing(flight, site, wind, state = {}) {
   const { ground } = flight
+  const zone = ground.zone?.(site)
   const dx = site.x - flight.x,
     dz = site.z - flight.z
   const d = Math.hypot(dx, dz)
   const cap = Math.min(2, d / 8)
   const vx = d ? (dx / d) * cap : 0,
     vz = d ? (dz / d) * cap : 0
-  const { pitch, bank } = cyclic(flight, (vx - flight.vx) / 0.8, (vz - flight.vz) / 0.8)
+  let { pitch, bank } = cyclic(flight, (vx - flight.vx) / 0.8, (vz - flight.vz) / 0.8)
   const level = ground.height(site.x, site.z)
   const height = flight.y - level
-  state.over = d < (state.over ? 8 : 4) && flight.speed < 1
+  // On a slope near the snow keep the cabin within 7° of the surface's pitch and 2.5° of level
+  // in bank, for the one-runner contact, and keep descending while inside the ring.
+  const low = zone?.slope && height < 4
+  if (low) {
+    const n = zone.up
+    const surface = Math.atan2(Math.cos(flight.heading) * n.z - Math.sin(flight.heading) * n.x, n.y)
+    pitch = clamp(pitch, -(surface + 7 * DEG) / TILT, -(surface - 7 * DEG) / TILT)
+    bank = clamp(bank, -0.12, 0.12)
+  }
+  const stay = low ? zone.ring - 2.5 : 8
+  state.over = d < (state.over ? stay : 4) && flight.speed < 1
   let climb
   if (state.over) climb = -(height > 15 ? 3 : height > 3 ? 1 : 0.5)
   else {
@@ -57,7 +81,7 @@ export function landing(flight, site, wind, state = {}) {
       hold = Math.max(hold, ground.obstacle(flight.x + (dx / d) * r, flight.z + (dz / d) * r) + 10)
     climb = clamp((Math.max(hold, Math.min(flight.y, hold + 60)) - flight.y) * 0.3, -3, 3)
   }
-  const nose = wind.speed > 0.5 ? wind.from : site.heading
+  const nose = noseFor(zone, site, wind)
   return {
     pitch,
     bank,
@@ -76,6 +100,11 @@ export function onApproach(siteId, metres) {
     z = site.z + metres * Math.cos(site.heading)
   const y = Math.max(ground.height(site.x, site.z) + 30, ground.obstacle(x, z) + 40)
   return { x, y, z, heading: site.heading, rotor: 1 }
+}
+
+// Under rules 2 once one runner of a slope landing is down, lower the other at 2°/s (#347).
+export function staged() {
+  return { lift: -0.25 }
 }
 
 // Fly from one site to a drop: the autopilot to its hover, then the landing controller.
@@ -116,6 +145,14 @@ export function fly({
   // the obstacles further than CLEAR_OF metres from both pads.
   const transit = { warning: 0, torque: 0, clearance: Infinity }
   const hover = autopilot.route.hover
+  // Rules 2 adds how a slope landing went (#347).
+  const zoned = (landing) =>
+    rules === 2
+      ? {
+          firm: !!landing.firm,
+          roll: landing.first?.roll === undefined ? null : landing.first.roll / DEG,
+        }
+      : {}
   const result = (event, t, landing = {}) => ({
     event,
     grade: landing.grade ?? null,
@@ -127,6 +164,7 @@ export function fly({
     settles: flight.settles ?? 0,
     clamps: flight.clamps ?? 0,
     ...transit,
+    ...zoned(landing),
   })
   for (let frame = 1; ; frame++) {
     const t = frame / HZ
@@ -136,7 +174,8 @@ export function fly({
     if (!autopilot.isActive) {
       handback ??= t
       const settling = contact.progress > 0 || contact.first
-      controls = settling ? {} : landing(flight, site, air.surface(site, t + t0), state)
+      if (contact.stage) controls = staged(flight, contact)
+      else controls = settling ? {} : landing(flight, site, air.surface(site, t + t0), state)
     }
     const flying = autopilot.isActive
     const event = contact.update(1 / HZ, controls)

@@ -57,6 +57,19 @@ for (const handling of ['assisted', 'standard', 'expert'])
     assert.equal(result.impacts, 0)
   })
 
+// Slope landings (#347): Piegan Shoulder at B or better on every handling, the second runner
+// coming down gently where the slope landing applies.
+for (const handling of ['assisted', 'standard', 'expert'])
+  test(`the test pilot lands on the Piegan Shoulder slope at B or better under flight rules 2 on ${handling}`, (t) => {
+    const result = fly(leg('drop-piegan-shoulder', 2, handling))
+    t.diagnostic(JSON.stringify(result))
+    assert.equal(result.event, 'arrival')
+    assert.ok(['S', 'A', 'B'].includes(result.grade), result.grade)
+    assert.equal(result.impacts, 0)
+    if (handling === 'assisted') assert.equal(result.roll, null)
+    else assert.ok(result.roll > 0 && !result.firm, String(result.roll))
+  })
+
 // Flight rules 2 in the real air from 1.5 km out, so the weathervane, coordinated turns and
 // turbulence act on the autopilot (#343–#345).
 test('under flight rules 2 the autopilot and pilot land at Garden Wall on Expert without settling or over torque', (t) => {

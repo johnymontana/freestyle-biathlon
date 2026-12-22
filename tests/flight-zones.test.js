@@ -3,16 +3,18 @@ import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { flightGround } from '../src/flight-ground.js'
 import { gradeFor } from '../src/flight-grades.js'
+import { Flight } from '../src/flight-motion.js'
 import { planRoute } from '../src/flight-route.js'
-import { landingZones } from '../src/flight-rules2.js'
+import { landingZones, rules2 } from '../src/flight-rules2.js'
 import { siteById, sites } from '../src/flight-sites.js'
-import { readings } from '../src/touchdown.js'
+import { Touchdown, readings } from '../src/touchdown.js'
 import { grid } from './grid.js'
 
-// Landing zones (#346) under flight rules 2.
+// Landing zones (#346) and slope landings (#347) under flight rules 2.
 const rules1 = flightGround(grid)
 const standard = flightGround(grid, landingZones({ handling: 'standard' }))
 const assisted = flightGround(grid, landingZones({ handling: 'assisted' }))
+const DEG = Math.PI / 180
 const near = (a, b, tolerance) => assert.ok(Math.abs(a - b) <= tolerance, a + ' vs ' + b)
 
 // A point u metres along the site's approach and v to its right.
@@ -142,4 +144,90 @@ test('Assisted lands at Rising Wolf on a knoll; Standard and Expert get the toe-
   assert.equal(standard.zone(site).kind, 'toe-in')
   assert.equal(assisted.ring(site), 8)
   assert.equal(standard.zone(site).cue, 'Toes on the bar · tail over the edge')
+})
+
+// --- Slope landings (#347) at Piegan Shoulder: 4° falling to the right of the approach.
+
+const piegan = siteById('drop-piegan-shoulder')
+
+function slopeContact({ bank = 0, heading = piegan.heading, handling = 'standard' } = {}) {
+  const ground = handling === 'assisted' ? assisted : standard
+  const pose = { x: piegan.x, z: piegan.z, y: ground.height(piegan.x, piegan.z) + 5, heading, pitch: 0, bank }
+  const foot = ground.footprint(pose)
+  pose.y -= Math.min(...foot.skids.map((p) => p.gap))
+  const flight = new Flight(ground, { ...pose, y: pose.y + 0.01, rotor: 1 }, { model: rules2, handling })
+  const contact = new Touchdown(flight)
+  const before = { ...flight.pose(), vy: -0.3 }
+  Object.assign(flight, { y: pose.y - 1e-11, vy: -0.3 })
+  const event = contact.step(before, 1 / 60)
+  return { contact, flight, event }
+}
+
+function hold(contact, seconds, lift) {
+  const events = []
+  for (let i = 0; i < seconds * 60; i++) {
+    const event = contact.update(1 / 60, { lift })
+    if (event) events.push(event)
+    if (event?.type === 'arrival' || event?.type === 'impact') break
+  }
+  return events
+}
+
+test('a slope landing pivots on the uphill skid and scores the second runner', () => {
+  const { contact, event } = slopeContact()
+  assert.equal(event, undefined)
+  assert.equal(contact.stage?.cue, 'Uphill skid on · lower the lift gently')
+  const events = hold(contact, 5, -0.25)
+  const arrival = events.find((e) => e.type === 'arrival')
+  assert.ok(arrival, JSON.stringify(events.map((e) => e.type)))
+  near(arrival.first.roll, 2 * DEG, 0.05 * DEG)
+  assert.ok(arrival.softness >= 0.85 * 30, String(arrival.softness))
+  assert.equal(arrival.firm, false)
+  // The cabin rests on the surface's attitude.
+  const r = contact.reading
+  near(r.pitch, 0, 0.2 * DEG)
+  near(r.bank, 0, 0.2 * DEG)
+  const surface = attitude(standard, piegan)
+  near(contact.flight.bank, surface.bank, 0.2 * DEG)
+  near(contact.flight.bank, 4 * DEG, 0.2 * DEG)
+})
+
+test('a fast second runner is firm, and the downhill skid first, a tilted cabin or a tail uphill aborts', () => {
+  const fast = slopeContact()
+  const arrival = hold(fast.contact, 3, -1).find((e) => e.type === 'arrival')
+  assert.ok(arrival?.firm)
+  assert.ok(arrival.softness < 5, String(arrival.softness))
+  assert.match(arrival.tip, /Land closer|Slow down|Firm/)
+
+  const downhill = slopeContact({ bank: 6 * DEG })
+  assert.equal(downhill.event?.type, 'impact')
+  assert.equal(downhill.event.reason, 'Uphill skid first')
+
+  const tilted = slopeContact({ bank: -4 * DEG })
+  assert.equal(tilted.event?.type, 'impact')
+  assert.equal(tilted.event.reason, 'Hold level · uphill skid first')
+
+  // Facing across the slope with the tail uphill.
+  const tail = slopeContact({ heading: piegan.heading + Math.PI / 2 })
+  assert.equal(tail.event?.type, 'impact')
+  assert.equal(tail.event.reason, 'Uphill skid first')
+})
+
+test('lift on the pivot raises the downhill runner until it rolls over, and enough lift flies away', () => {
+  const roll = slopeContact()
+  const events = hold(roll.contact, 6, 0.4)
+  const impact = events.find((e) => e.type === 'impact')
+  assert.ok(impact, JSON.stringify(events.map((e) => e.type)))
+  assert.match(impact.reason, /Rollover|rotor strike/)
+  assert.equal(roll.contact.stage, null)
+
+  const away = slopeContact()
+  away.contact.update(1 / 60, { lift: 1 })
+  assert.equal(away.contact.stage, null)
+})
+
+test('Assisted lands on a slope as on a level shelf', () => {
+  const { contact, event } = slopeContact({ handling: 'assisted' })
+  assert.equal(event, undefined)
+  assert.equal(contact.stage, undefined)
 })
