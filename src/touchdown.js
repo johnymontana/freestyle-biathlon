@@ -15,17 +15,18 @@ const gap = (foot) => Math.min(foot.skidGap, foot.mainGap, foot.tailGap, foot.be
 
 // Endpoints suffice for containment in a circle. Departure needs the
 // closest point of each runner, since the middle can still cross the rim.
-function outsideRing(site, a, b) {
+function outsideRing(site, a, b, ring) {
   const dx = b.x - a.x,
     dz = b.z - a.z
   const x = site.x - a.x,
     z = site.z - a.z
   const length2 = dx * dx + dz * dz
   const t = length2 ? clamp((x * dx + z * dz) / length2, 0, 1) : 0
-  return Math.hypot(x - t * dx, z - t * dz) > RING_RADIUS
+  return Math.hypot(x - t * dx, z - t * dz) > ring
 }
 
-function readings(ground, pose, foot = ground.footprint(pose)) {
+// Flight rules 2 sizes the ring per site and adds the nearest site's landing zone (#346).
+export function readings(ground, pose, foot = ground.footprint(pose)) {
   const { x, z, heading, vx, vy, vz } = pose
   const c = Math.cos(heading),
     s = Math.sin(heading)
@@ -40,7 +41,8 @@ function readings(ground, pose, foot = ground.footprint(pose)) {
     dz = nearest.z - z
   const right = c * dx + s * dz,
     forward = s * dx - c * dz
-  const edge = RING_RADIUS - Math.max(...foot.skids.map((p) => distance(p, nearest)))
+  const ring = ground.ring(nearest)
+  const edge = ring - Math.max(...foot.skids.map((p) => distance(p, nearest)))
   let surface = foot.blocked ? 'Climb · ' + foot.blocked : null
   if (foot.mainGap <= 0) surface = 'Main rotor strike'
   else if (foot.tailGap <= 0) surface = 'Tail rotor strike'
@@ -68,6 +70,8 @@ function readings(ground, pose, foot = ground.footprint(pose)) {
     ...foot,
     pose,
     nearest,
+    ring,
+    zone: ground.zone?.(nearest),
     distance: distance(pose, nearest),
     edge,
     speed,
@@ -80,8 +84,8 @@ function readings(ground, pose, foot = ground.footprint(pose)) {
   }
 }
 
-export function landingGrade({ distance, speed, descent }) {
-  const precision = 40 * clamp(1 - distance / RING_RADIUS, 0, 1)
+export function landingGrade({ distance, speed, descent }, ring = RING_RADIUS) {
+  const precision = 40 * clamp(1 - distance / ring, 0, 1)
   const drift = 30 * clamp(1 - speed / landingLimits.speed, 0, 1)
   const softness = 30 * clamp(1 - descent / landingLimits.descent, 0, 1)
   const points = Math.round(precision + drift + softness)
@@ -148,6 +152,7 @@ export class Touchdown {
   // destination need no contact reset. Events are returned exactly once.
   update(elapsed, controls) {
     let event
+    this.controls = controls
     this.flight.update(elapsed, controls, (before, flight, dt) => {
       event = this.step(before, dt)
       if (event) return false
@@ -157,6 +162,8 @@ export class Touchdown {
 
   step(before, dt) {
     const { flight, ground } = this
+    // Flight rules 2's slope landings run as stages (#347).
+    if (this.stage) return this.stage.step(before, dt)
     if (this.parked || this.first) {
       if (flight.vy <= 0) {
         // Ground friction holds the skids, but let the rotors keep spinning.
@@ -164,7 +171,7 @@ export class Touchdown {
         this.reading = readings(ground, flight.pose())
         if (this.reading.supported) {
           if (this.parked) return
-          return this.#settle(dt)
+          return this.settle(dt)
         }
       }
       this.parked = false
@@ -192,12 +199,18 @@ export class Touchdown {
       if (gap(foot) >= 40) this.recent = { x: pose.x, y: pose.y, z: pose.z, heading: pose.heading }
       if (this.locked) {
         const [leftFront, leftRear, rightFront, rightRear] = foot.skids
-        if (outsideRing(this.locked, leftFront, leftRear) && outsideRing(this.locked, rightFront, rightRear))
+        const ring = ground.ring(this.locked)
+        if (
+          outsideRing(this.locked, leftFront, leftRear, ring) &&
+          outsideRing(this.locked, rightFront, rightRear, ring)
+        )
           this.locked = null
       }
       return
     }
-    if (first.unsafe) return this.#recover(first, first.unsafe)
+    if (first.unsafe) return this.recover(first, first.unsafe)
+    const staged = !departing && flight.model?.touch(this, first)
+    if (staged) return staged.event
 
     // Arrest motion at the first skid, let the weight settle onto the
     // surface and recheck all four contacts at the supported attitude.
@@ -215,12 +228,12 @@ export class Touchdown {
     })
     flight.y -= ground.footprint(flight).skidGap
     this.reading = readings(ground, flight.pose())
-    if (!this.reading.supported) return this.#recover(first, this.reading.unsafe || 'Uneven ground')
+    if (!this.reading.supported) return this.recover(first, this.reading.unsafe || 'Uneven ground')
     this.first = first
-    return this.#settle((1 - t) * dt, departing)
+    return this.settle((1 - t) * dt, departing)
   }
 
-  #settle(dt, departing = false) {
+  settle(dt, departing = false) {
     const { first, reading } = this
     const site = first.site
     if (departing || reading.site !== site || site?.role !== 'drop' || site === this.locked) {
@@ -233,10 +246,11 @@ export class Touchdown {
     this.progress = 1
     this.parked = true
     this.locked = site
-    return { type: 'arrival', site, courses: site.courses, first, ...landingGrade(first) }
+    const grade = this.flight.model?.grade(first) ?? landingGrade(first)
+    return { type: 'arrival', site, courses: site.courses, first, ...grade }
   }
 
-  #recover(first, reason) {
+  recover(first, reason) {
     const { ground, flight, recent } = this
     let fix = recent
     if (!fix || distance(fix, first.pose) > 500 || recoveryClimb(ground, fix) > 0) {

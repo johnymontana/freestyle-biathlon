@@ -1003,7 +1003,6 @@ async function loadScene(mode, course) {
 
 async function startFlight(fresh, { rules = flightRules, handling = options.handling } = {}) {
   world.dispose()
-  const ground = flightGround(grid)
   const scene = new Scene()
   air = { scene, camera: world.camera.clone(), names: true, elapsed: 0 }
   // Flight rules 2 (ADR 0049) loads its model and air with the scene, so rules 1 never fetches it.
@@ -1015,8 +1014,13 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
     console.warn(fallback)
     toast('Flight rules 2 could not load · flying rules 1')
   }
+  // Rules 2 shapes each site's landing zone for the Handling the flight starts with (#346).
+  const ground = flightGround(grid, two?.landingZones({ handling }))
+  const near = (p) => (a, b) => (Math.hypot(p.x - a.x, p.z - a.z) < Math.hypot(p.x - b.x, p.z - b.z) ? a : b)
+  // The downward camera frames the nearest site's ring.
+  const ring = (p) => ground.ring(ground.sites.reduce(near(p)))
   air.park = flightLandscape(scene, ground, assets)
-  air.views = helicopterViews(scene, assets.helicopter, { height: air.park.height, land: ground.land })
+  air.views = helicopterViews(scene, assets.helicopter, { height: air.park.height, land: ground.land, ring })
   air.hud = flightGuidance($('flight'), atlas, air.park)
   pilot.mount($('flight'), options, air.hud)
   const site = fresh ? tour.start() : tour.resume()

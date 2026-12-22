@@ -158,7 +158,10 @@ export class Autopilot {
 
     // Spool up and climb straight off the pad, so the gear clears the ring.
     if (this.state === 'takeoff') {
-      const gap = flight.ground.clearance(flight.x, flight.y, flight.z)
+      // Rules 2 clears the timber round a confined clearing first (#346).
+      const gap = flight.model
+        ? flight.model.takeoffGap(flight)
+        : flight.ground.clearance(flight.x, flight.y, flight.z)
       // Rules 2 tilts away on a thin margin, or once the torque limit stops the climb (#344).
       const stalled = gap > TAKEOFF / 5 && flight.vy < 0.5
       const thin = flight.model && flight.margin < THIN && (gap > TAKEOFF / 2 || stalled)

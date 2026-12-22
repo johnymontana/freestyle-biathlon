@@ -2,7 +2,7 @@ import * as T from 'three'
 import { airUniforms, sunVector } from './atmosphere.js'
 import { randomFrom, forestTypes } from './botany.js'
 import { flightRegions } from './flight-regions.js'
-import { RING_RADIUS, siteAt, sites } from './flight-sites.js'
+import { sites } from './flight-sites.js'
 import { flightTerrain } from './flight-terrain.js'
 import { batch, silhouette } from './forest.js'
 import { profiles } from './graphics.js'
@@ -52,7 +52,7 @@ function vegetation(group, ground, terrain, assets, air) {
         const dist = Math.hypot(a - cx, b - cz)
         if (a < 0 || a >= W || b < 0 || b >= H || dist > range) continue
         const kind = ground.land(a, b)
-        if ((kind !== 1 && kind !== 2) || siteAt(a, b, 62)) continue
+        if ((kind !== 1 && kind !== 2) || ground.clear(a, b)) continue
         const rand = randomFrom(Math.imul(a, 73856093) ^ Math.imul(b, 19349663))
         if (kind === 2 && (dist > 90 || rand() > 0.6)) continue
         const east = a + 1.6 * (rand() - 0.5),
@@ -89,7 +89,27 @@ function vegetation(group, ground, terrain, assets, air) {
   }
 }
 
-function pads(group, terrain) {
+// A rectangular frame, a by b metres from its centre to the middle of its band, turned to
+// `heading`: the toe-in bar of flight rules 2 (#348).
+function frame(a, b, width, heading) {
+  const o = width / 2,
+    p = []
+  for (const s of [1, -1])
+    for (const [x, z] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ])
+      p.push(x * (b + s * o), 0, z * (a + s * o))
+  const geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(p, 3))
+  return geometry
+    .setIndex([0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4])
+    .rotateY(-heading)
+}
+
+// Rules 2 sizes each ring by its site and draws a toe-in bar in place of one (#346, #348).
+function pads(group, terrain, ground) {
   const paint = (color) =>
     new T.MeshBasicMaterial({ color, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 })
   const navy = paint(0x122944),
@@ -101,15 +121,19 @@ function pads(group, terrain) {
     root.name = site.id
     root.position.set(site.x, 0, site.z)
     group.add(root)
+    const size = ground.ring(site)
+    const bar = ground.zone?.(site)?.kind === 'toe-in' && ground.zone(site).shape
     function ring(radius, width, material) {
-      const geometry = new T.RingGeometry(radius - width / 2, radius + width / 2, 64).rotateX(-Math.PI / 2)
+      const geometry = bar
+        ? frame(bar.a + radius - size, bar.b + radius - size, width, site.heading)
+        : new T.RingGeometry(radius - width / 2, radius + width / 2, 64).rotateX(-Math.PI / 2)
       const mesh = new T.Mesh(geometry, material)
       root.add(mesh)
       return mesh
     }
-    const border = ring(RING_RADIUS, 1.3, navy)
-    const rim = ring(RING_RADIUS, 0.76, site.role === 'pickup' ? cyan : white)
-    const inner = site.role === 'drop' ? ring(RING_RADIUS - 1.5, 0.6, lime) : null
+    const border = ring(size, 1.3, navy)
+    const rim = ring(size, 0.76, site.role === 'pickup' ? cyan : white)
+    const inner = site.role === 'drop' ? ring(size - (bar ? 0.9 : 1.5), 0.6, lime) : null
     // The base has a painted H. A cyan ring identifies pickup pads.
     if (site.role === 'base') {
       for (const dx of [-2, 0, 2]) {
@@ -162,7 +186,7 @@ export function flightLandscape(scene, ground, assets) {
   const terrain = flightTerrain(group, ground, material)
   const regions = flightRegions(material.uniforms, ground, assets.loadRegion)
   const trees = vegetation(group, ground, terrain, assets, air)
-  const markers = pads(group, terrain)
+  const markers = pads(group, terrain, ground)
   let disposed = false
   // `weather`, from flight rules 2 only, steers the cloud shadows with the leg wind and the
   // trees with the wind here (#343).

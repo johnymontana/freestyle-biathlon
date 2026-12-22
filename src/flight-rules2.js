@@ -12,10 +12,12 @@ import {
   loadFor,
   required,
 } from './flight-power.js'
+import { grade, instrument, takeoffGap, touch } from './flight-landing2.js'
 import { clamp, mix } from './terrain.js'
 
 export { createAir } from './flight-air.js'
 export { createPlumes } from './flight-plumes.js'
+export { landingZones } from './flight-zones.js'
 
 // Flight rules 2 (ADR 0049): power, weight and the air for Flight, and the matching autopilot
 // behaviour. The game imports this module lazily when a tour flight starts under rules 2, the
@@ -122,6 +124,12 @@ export const rules2 = Object.freeze({
     return flight.loaded.load
   },
 
+  // Landings on the zones of #346.
+  touch,
+  grade,
+  instrument,
+  takeoffGap,
+
   // Sample the air once per step and set the power from it (#341). Parasite power counts no
   // more than ordinary speed, so slowing from cruise costs no climb.
   breathe(flight, dt, lift) {
@@ -131,8 +139,9 @@ export const rules2 = Object.freeze({
     flight.wind = air ?? { ...STILL, density: density(y) }
     flight.airspeed = Math.hypot(flight.vx - flight.wind.wx, flight.vz - flight.wind.wz)
     const height = flight.height
-    // Vertical air cannot flow into the ground.
-    const floor = clamp(height / 10, 0, 1)
+    // Vertical air cannot flow into the ground, nor lift skids resting on a tilted pad by a
+    // rounding error (#346).
+    const floor = clamp((height - 0.01) / 10, 0, 1)
     flight.updraft = flight.wind.wy * floor
     settle(flight, dt)
     shake(flight, dt, floor)

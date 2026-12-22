@@ -88,8 +88,10 @@ function gear(c, skids, centre, drift, speed, space) {
 // North/east velocity can point anywhere relative to the nose. The direction
 // in the prompt and on both sets of runners is always relative to heading.
 function correction(contact, near, drift) {
-  const { reading: r, flight, parked, first, progress } = contact
-  if (parked) return r.site ? 'Parked · ' + r.site.name : 'Parked'
+  const { reading: r, flight, parked, first, progress, stage } = contact
+  // Rules 2: a slope or toe-in landing in progress says what it needs (#347, #348).
+  if (stage) return stage.cue
+  if (parked) return r.site ? 'Parked · ' + (r.zone?.kind === 'toe-in' ? r.zone.cue : r.site.name) : 'Parked'
   if (first) return 'Settling · ' + Math.floor(progress * 100) + '%'
   if (flight.vy > 0 || (!near && r.skidGap > 40)) return
   if (r.unsafe === r.reasons.speed && r.unsafe) {
@@ -103,7 +105,7 @@ function correction(contact, near, drift) {
           : 'back'
     return r.unsafe + ' · Drifting ' + direction
   }
-  return near ? r.correction : r.unsafe
+  return near ? r.correction || r.zone?.cue : r.unsafe
 }
 
 function rate(name, value, limit, over) {
@@ -114,10 +116,11 @@ function rate(name, value, limit, over) {
 
 // View-independent landing instrument, including when the pad is under the
 // cockpit. Keep both runners and the nearest ring on the same metre scale.
+// Rules 2 sizes the ring by site and marks its zone (#346–#348).
 function approach(c, contact, x, y, radius, color, drift) {
   const { reading: r, progress } = contact
   const { heading } = r.pose
-  const scale = radius / Math.max(landingLimits.radius, r.distance + 2)
+  const scale = radius / Math.max(r.ring, r.distance + 2)
   function point(p) {
     const dx = (p.x - r.nearest.x) * scale,
       dz = (p.z - r.nearest.z) * scale
@@ -126,12 +129,14 @@ function approach(c, contact, x, y, radius, color, drift) {
       y + dz * Math.cos(heading) - dx * Math.sin(heading),
     ]
   }
-  const ring = scale * landingLimits.radius
-  c.beginPath()
-  c.arc(x, y, ring, 0, Math.PI * 2)
-  c.lineWidth = 2
-  c.strokeStyle = color
-  c.stroke()
+  const ring = scale * r.ring
+  if (!contact.flight.model?.instrument(c, contact, point, scale, x, y, radius, color)) {
+    c.beginPath()
+    c.arc(x, y, ring, 0, Math.PI * 2)
+    c.lineWidth = 2
+    c.strokeStyle = color
+    c.stroke()
+  }
   if (progress && ring > 3) {
     c.beginPath()
     c.arc(x, y, ring - 3, -Math.PI / 2, Math.PI * (2 * progress - 0.5))

@@ -8,7 +8,7 @@ import { createAir } from '../../src/flight-air.js'
 import { gradeFor } from '../../src/flight-grades.js'
 import { flightGround } from '../../src/flight-ground.js'
 import { Flight } from '../../src/flight-motion.js'
-import { rules2 } from '../../src/flight-rules2.js'
+import { landingZones, rules2 } from '../../src/flight-rules2.js'
 import { siteById } from '../../src/flight-sites.js'
 import { clamp, unpack } from '../../src/terrain.js'
 import { Touchdown } from '../../src/touchdown.js'
@@ -17,13 +17,19 @@ const HZ = 60,
   CLEAR_OF = 500,
   NEAR = 150,
   MOVING = 5
-let ground = null
+let grid = null
+const grounds = new Map()
 
-export function loadGround() {
-  if (ground) return ground
-  const data = gunzipSync(readFileSync(new URL('../../src/assets/geo/glacier.bin', import.meta.url)))
-  ground = flightGround(unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)))
-  return ground
+// Rules 1's ground, or rules 2's with the landing zones for a Handling level (#346).
+export function loadGround(rules = 1, handling = 'standard') {
+  const key = rules === 2 ? handling : 'rules 1'
+  if (grounds.has(key)) return grounds.get(key)
+  if (!grid) {
+    const data = gunzipSync(readFileSync(new URL('../../src/assets/geo/glacier.bin', import.meta.url)))
+    grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength))
+  }
+  grounds.set(key, flightGround(grid, rules === 2 ? landingZones({ handling }) : undefined))
+  return grounds.get(key)
 }
 
 const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
@@ -40,13 +46,13 @@ export function landing(flight, site, wind, state = {}) {
   const vx = d ? (dx / d) * cap : 0,
     vz = d ? (dz / d) * cap : 0
   const { pitch, bank } = cyclic(flight, (vx - flight.vx) / 0.8, (vz - flight.vz) / 0.8)
-  const pad = ground.height(site.x, site.z)
-  const height = flight.y - pad
+  const level = ground.height(site.x, site.z)
+  const height = flight.y - level
   state.over = d < (state.over ? 8 : 4) && flight.speed < 1
   let climb
   if (state.over) climb = -(height > 15 ? 3 : height > 3 ? 1 : 0.5)
   else {
-    let hold = pad + 30
+    let hold = level + 30
     for (let r = 0; d > 0 && r <= d; r += 5)
       hold = Math.max(hold, ground.obstacle(flight.x + (dx / d) * r, flight.z + (dz / d) * r) + 10)
     climb = clamp((Math.max(hold, Math.min(flight.y, hold + 60)) - flight.y) * 0.3, -3, 3)
@@ -74,7 +80,8 @@ export function onApproach(siteId, metres) {
 
 // Fly from one site to a drop: the autopilot to its hover, then the landing controller.
 // `seconds` limits the landing after the hand-back; the transit has its own 600 s limit.
-// `pose` starts the flight there instead of parked at `from`.
+// `pose` starts the flight there instead of parked at `from`. `t0` starts the rules 2 air's
+// clock there, which shifts the phase of its gusts and bumps.
 export function fly({
   from = 'west-glacier',
   to,
@@ -82,8 +89,9 @@ export function fly({
   handling = 'standard',
   seconds = 240,
   pose = null,
+  t0 = 0,
 }) {
-  const ground = loadGround()
+  const ground = loadGround(rules, handling)
   const start = siteById(from),
     site = siteById(to)
   const air = createAir(ground, { handling })
@@ -94,6 +102,7 @@ export function fly({
   )
   // The group for this drop is aboard, as the game sets it from the tour objective.
   flight.objective = site.courses[0]
+  if (t0) flight.clock = t0
   const contact = new Touchdown(flight)
   const autopilot = new Autopilot(flight)
   const state = {}
@@ -127,7 +136,7 @@ export function fly({
     if (!autopilot.isActive) {
       handback ??= t
       const settling = contact.progress > 0 || contact.first
-      controls = settling ? {} : landing(flight, site, air.surface(site, t), state)
+      controls = settling ? {} : landing(flight, site, air.surface(site, t + t0), state)
     }
     const flying = autopilot.isActive
     const event = contact.update(1 / HZ, controls)

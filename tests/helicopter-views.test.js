@@ -227,6 +227,19 @@ for (const [name, pose] of [
   }
 }
 
+test('the downward camera frames the ring the ground reports, smaller rings closer (#346)', async (t) => {
+  const heights = []
+  for (const ring of [undefined, 8]) {
+    const surface = ring ? { ...ground, ring: () => ring } : ground
+    const { camera, views, frame } = await fixture(t, drifting, surface)
+    while (views.view !== 'downward') views.cycle()
+    frame()
+    heights.push(camera.position.y - drifting.y)
+  }
+  near(heights[0], (RING_RADIUS + 4) / 0.55)
+  near(heights[1], (8 + 4) / 0.55)
+})
+
 test('chase camera samples only the rendered grid at all four flight edges', async (t) => {
   const material = new T.MeshBasicMaterial()
   const terrain = flightTerrain(new T.Group(), ground, material)
