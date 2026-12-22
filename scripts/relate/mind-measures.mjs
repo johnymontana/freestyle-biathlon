@@ -1,24 +1,27 @@
 import { REASONS } from '../../src/rivals/intent.js'
+import { stationAt } from '../../src/relate/lattice.js'
 import { laneAt } from '../../src/relate/senses.js'
 
 // Observe only the headless brains. Count each logged turn at most once, even if a
 // held intent supplies the same input over many ticks. Between policy decisions
-// the alternative is the last rule choice, with no new mistake roll.
+// compare with the held tactic, which could itself be a graph choice.
 export function watchMoves(brains) {
   const tactics = new Set()
+  const vetoes = new Set()
   const lanes = new Set()
   for (const brain of brains.values()) {
     const { due, inputs, lane } = brain
-    let entry, rule
+    let entry
     brain.due = function (rider, heat) {
       const changed = due.call(this, rider, heat)
       if (changed) entry = heat.intents.at(-1)
       return changed
     }
     brain.inputs = function (rider, view, heat, choice) {
-      if (choice) rule = choice
+      const rule = choice ?? rider.tactic
       const own = inputs.call(this, rider, view, heat, choice)
-      if (entry && own && rule && own.name !== rule) tactics.add(entry)
+      if (entry?.reason === 'piste' && own?.inputs.forks === false) vetoes.add(entry)
+      else if (entry && own && rule && own.name !== rule) tactics.add(entry)
       return own
     }
     brain.lane = function (rider, heat) {
@@ -41,14 +44,12 @@ export function watchMoves(brains) {
       reasons,
       tacticChanges: tactics.size,
       laneChanges: lanes.size,
-      // Attribute only moves the executor made. A masked route or a learned
-      // tactic that agrees with the rule belongs in the reason counts alone.
-      mapLaneChanges: [...lanes].filter((entry) => entry.reason === 'map').length,
-      pisteTacticChanges: changed.piste?.length ?? 0,
+      // Executor diagnostics only. Compare ridden lanes and outcomes separately.
+      pisteVetoes: vetoes.size,
       payoffTacticChanges: changed.payoff?.length ?? 0,
       grudgeTacticChanges: changed.grudge?.length ?? 0,
       respectTacticChanges: changed.respect?.length ?? 0,
-      moves: new Set([...tactics, ...lanes]).size,
+      moves: new Set([...tactics, ...lanes, ...vetoes]).size,
     }
   }
 }
@@ -74,9 +75,8 @@ export function moveSummary(heats) {
   for (const key of [
     'tacticChanges',
     'laneChanges',
-    'mapLaneChanges',
     'payoffTacticChanges',
-    'pisteTacticChanges',
+    'pisteVetoes',
     'grudgeTacticChanges',
     'respectTacticChanges',
     'moves',
@@ -88,4 +88,71 @@ export function moveSummary(heats) {
     if (!['skipped', 'errors'].includes(key)) out[key + 'Share'] = rate(out[key], turns)
   }
   return out
+}
+
+// First lane actually ridden at each piste station. Compare by distance, not
+// clock time. Keep all observed lanes separately for the old diversity measure.
+export function lineObserver() {
+  const lanes = new Map()
+  const ridden = Object.create(null)
+  function each(heat) {
+    for (const { id, race } of heat.riders) {
+      if (race.phase !== 'ski' || race.line) continue
+      const station = stationAt(race.d)
+      const lane = laneAt(race.lateral)
+      if (!lanes.has(station)) lanes.set(station, new Set())
+      lanes.get(station).add(lane)
+      const path = (ridden[id] ??= [])
+      path[station] ??= lane
+    }
+  }
+  return { each, lanes, ridden }
+}
+
+// Only pair a rider at stations where both races put them on the piste. A fork
+// taken in just one race counts as a branch difference, not a row of lane changes.
+// Each changed lane is one rider-station observation, not one causal intervention.
+export function pairedMoves(pairs) {
+  let matchedStations = 0,
+    differentLanes = 0,
+    differentRiders = 0,
+    differentHeats = 0
+  let differentShortcuts = 0,
+    differentWinners = 0
+  let firstLane = null,
+    firstShortcut = null
+  for (const { seed, on, off } of pairs) {
+    if (on.winner !== off.winner) differentWinners++
+    const changes = differentLanes
+    for (const [rider, path] of Object.entries(on.ridden)) {
+      const other = off.ridden[rider]
+      const before = differentLanes
+      for (let station = 0; station < path.length; station++) {
+        const a = path[station],
+          b = other[station]
+        if (a == null || b == null) continue
+        matchedStations++
+        if (a === b) continue
+        differentLanes++
+        firstLane ??= { seed, rider, station, on: a, off: b }
+      }
+      if (differentLanes !== before) differentRiders++
+    }
+    if (differentLanes !== changes) differentHeats++
+    for (const fork of new Set([...on.shortcuts, ...off.shortcuts])) {
+      if (on.shortcuts.includes(fork) === off.shortcuts.includes(fork)) continue
+      differentShortcuts++
+      firstShortcut ??= { seed, fork, takenWithFeature: on.shortcuts.includes(fork) }
+    }
+  }
+  return {
+    matchedStations,
+    differentLanes,
+    differentRiders,
+    differentHeats,
+    differentShortcuts,
+    differentWinners,
+    firstLane,
+    firstShortcut,
+  }
 }

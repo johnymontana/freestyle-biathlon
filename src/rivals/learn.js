@@ -2,8 +2,28 @@
 // an intent just snapshots its outcome. The next turn writes it to the graph.
 import { shove } from '../race.js'
 import { isGroomed } from '../speed.js'
-import { intent } from './intent.js'
-import { TACTICS } from './tactics.js'
+import { intent, passes } from './intent.js'
+import { pick, TACTICS, viewOf } from './tactics.js'
+
+// A rule decision gives us the actual target and tactic. A held move
+// between decisions could refer to an opponent who has since dropped back.
+export function track(state, rider, heat, view, choice, applied = false) {
+  const trial = state.trial
+  if (!trial || trial.applied || (!applied && trial.ordinary)) return
+  if (!applied) {
+    const choices = passes(view)
+    if (choices.length < 2 || !choices.includes(choice)) return
+  }
+  // Start at the actual draw. A pass may begin several ticks after a
+  // lane request, or take over from another move in the same mind turn.
+  if (heat.clock > trial.t) {
+    const report = record(state, rider, heat, null)
+    if (report) state.reports.push(report)
+    state.trial.it = trial.it
+  }
+  if (applied) state.trial.applied = true
+  else state.trial.ordinary = { tactic: choice, target: heat.riders[view.ahead.i].id }
+}
 
 // Keep adjacent places and gaps in the same bucket during a close contest.
 function context(race, place, gap) {
@@ -15,53 +35,72 @@ function context(race, place, gap) {
   ].join('/')
 }
 
-// Look one turn ahead of contact. The executor checks the exact reach again
-// when this target's intent arrives. No new reading while the shove cools.
+// A close race can be a choice of how to pass even when neither rider would
+// shove. Match the rule's target and never propose a new contact.
 export function contest(rider, heat, { near, situation }) {
   const r = rider.race
-  if (
-    !heat.ruleset.shoves ||
-    !r.canShove ||
-    r.shoveWait > 0.5 ||
-    r.balance <= TACTICS.shoveBalance ||
-    rider.persona.aggression < 0.5
-  )
-    return null
-  const rival = near.find(
-    (n) => Math.abs(n.along) < 2 * shove.along && Math.abs(n.across) <= 2 * shove.across,
-  )
+  if (r.down || r.air || r.balance <= TACTICS.shoveBalance) return null
+  let rival, rule, choices
+  if (heat.ruleset.slipstream && near.some((n) => n.tow && n.along < TACTICS.slingshotGap)) {
+    const view = viewOf(rider, heat)
+    rule = pick(view, rider.persona)
+    choices = passes(view)
+    if (choices.length > 1 && choices.includes(rule))
+      rival = near.find((n) => n.id === heat.riders[view.ahead.i].id)
+  }
+  if (!rival && heat.ruleset.shoves && r.canShove && r.shoveWait <= 0.5 && rider.persona.aggression >= 0.5) {
+    // Look one turn ahead of contact, even just before the cooldown ends.
+    rival = near.find((n) => Math.abs(n.along) < 2 * shove.along && Math.abs(n.across) <= 2 * shove.across)
+    rule = 'shove'
+    choices = ['shove', 'settle']
+  }
   if (!rival) return null
   return {
     target: rival.id,
+    rule,
+    choices,
     context: context(r, situation.place, Math.abs(rival.along) / Math.max(r.speed, 8)),
     d: r.d,
     x: r.lateral,
   }
 }
 
-// Start with a small prior in favour of the rider's normal choice. Risk
-// encourages less tried tactics. The noise comes from the private mind seed.
-// Leave a winning shove to the rule, so a mind never creates a new collision.
+// Compare every feasible tactic, including moves with no samples yet. Less
+// tried moves earn an exploration bonus capped at 0.4 times the rider's risk.
+// Offset the same private roll for each option so a ranking costs one draw.
 export function learnedIntent(learned, persona, roll, clock) {
-  // Don't change tactics on one unlucky contact. Two attempts still
-  // count as repeated evidence after the between-heat discount.
-  const shove = learned?.rows.find((r) => r.tactic === 'shove')
-  if (!shove || shove.n < 1.5) return null
-  // Two small losses in the same contest can stem from a single tussle.
-  // Wait for a third attempt or half a place lost on average. A previous
-  // heat gives us independent evidence against this opponent.
-  if (!shove.past && shove.n < 3 && shove.expected > -0.5) return null
-  const score = (name, prior) => {
-    const { n = 0, expected = 0, scars = 0 } = learned.rows.find((r) => r.tactic === name) ?? {}
-    return (prior + n * expected) / (n + 1) + (0.2 * persona.risk) / Math.sqrt(n + 1) - 0.5 * scars
+  if (!learned) return null
+  const { rows, rule = 'shove', choices = ['shove', 'settle'] } = learned
+  const samples = rows.filter((r) => choices.includes(r.tactic))
+  // Two attempts count even after the discount. Once we have tried both
+  // moves, an old loss stays in the comparison while its count decays.
+  if (samples.reduce((sum, r) => sum + r.n, 0) < 1.5) return null
+  const usual = samples.find((r) => r.tactic === rule)
+  // Two small losses in one tussle need independent corroboration.
+  if (
+    rule === 'shove' &&
+    (!usual || (!usual.past && (usual.n < 2 || (usual.n < 3 && usual.expected > -0.5))))
+  )
+    return null
+  let best = -Infinity
+  let tactic
+  for (const [i, name] of choices.entries()) {
+    const { n = 0, expected = 0, scars = 0 } = samples.find((r) => r.tactic === name) ?? {}
+    const prior = name === rule ? 0.1 / (n + 1) : 0
+    const noise = ((roll + i / choices.length) % 1) - 0.5
+    const score = expected + prior + 0.2 * persona.risk * (1 / Math.sqrt(n + 0.25) + noise) - 0.5 * scars
+    if (score > best || (score === best && name === rule)) {
+      tactic = name
+      best = score
+    }
   }
-  if (score('shove', 0.4) + (roll - 0.5) * persona.risk * 0.2 >= score('settle', 0)) return null
+  if (tactic === rule) return null
   return intent({
-    tactic: 'settle',
+    tactic,
     reason: 'payoff',
     target: learned.target,
     expiry: clock + 0.5,
-    watchCounter: !shove.past,
+    watchCounter: rule === 'shove' && !usual.past,
   })
 }
 
@@ -92,8 +131,25 @@ export function record(state, rider, heat, it) {
     // Never credit an unexecuted shove to its intended target.
     // A move can lose its target or yield to a racing tactic during the lag.
     const reason = last.it?.reason
-    const conditional = reason === 'payoff' || reason === 'respect' || reason === 'grudge'
-    const applied = conditional && !last.applied ? null : last.it
+    const lane = last.it?.lane != null
+    // Reissuing the same lane while still steering there only extends the
+    // move. A crash, contact or a new passing move settles it immediately.
+    if (
+      lane &&
+      last.steered &&
+      !last.ordinary &&
+      !hit &&
+      !scars.length &&
+      it?.lane === last.it.lane &&
+      it.reason === reason &&
+      heat.clock < last.it.expiry
+    ) {
+      last.it = it
+      return null
+    }
+    // A lane request leaves the actual passing tactic to the rule. Charge
+    // that pass to its opponent even while the rider follows a private route.
+    const applied = last.applied ? last.it : (last.ordinary ?? (last.steered || last.veto ? last.it : null))
     if (hit || scars.length || (applied && applied.tactic !== 'shove')) {
       const tactic = hit ? 'shove' : (applied?.tactic ?? rider.tactic ?? 'settle')
       const target = hit?.victim ?? applied?.target ?? null

@@ -33,10 +33,36 @@ export function forkWindow(fork, side) {
     d: fork.enter,
     x: LANES[side],
     threshold: THINK.hazard,
+    // Neutral coefficients for a diagnostic read outside a trial.
+    unit: 0,
+    loss: 0,
+    traffic: 0,
+    recovery: 0,
+    weave: 0,
+    base: 0,
   }
 }
 
 export const shortcutLane = (i) => LANES.length + i * GLADE_LANES.length + GLADE_LANES.indexOf(0)
+
+// At load time sum the centre glides of each signed shortcut. The fast
+// profile prices skiing time, before the mind prices the risk of a fall.
+export function shortcuts(lattice) {
+  const out = new Map()
+  for (const g of lattice.glades) {
+    if (g.type !== 'shortcut') continue
+    const lane = shortcutLane(g.i)
+    let time = 0
+    let count = 0
+    for (const e of lattice.edges) {
+      if (lattice.cells[e.from].lane !== lane || lattice.cells[e.to].lane !== lane) continue
+      time += e.fast
+      count++
+    }
+    if (count) out.set(g.i, { ...g, lane, lanes: corridor(g), step: time / count })
+  }
+  return out
+}
 
 // The last mapped station before the fork and the first after the merge.
 export function forkSpan(fork, stride) {
@@ -45,6 +71,15 @@ export function forkSpan(fork, stride) {
     end: Math.ceil(fork.exit / STEP / stride) * stride,
     side: CENTRE_LANE + fork.side * 2,
   }
+}
+
+// Both crossings and each interior station pay a share of the dry time.
+export function crossing(fork, stride) {
+  const span = forkSpan(fork, stride)
+  const window = forkWindow(fork, span.side)
+  const base = (span.end - span.gate) * fork.step
+  const stations = window.last - window.first + 1
+  return { ...span, ...window, base, unit: base / (stations + 2) }
 }
 
 export const nearest = ({ lanes }, lane) =>
@@ -90,7 +125,9 @@ export function mapSteps(lattice, persona, beliefs = []) {
       const id = cellId(station, lane)
       const factors = quoted.get(id)?.factors
       const to = cells.length
-      cells.push({ id, station, lane, ...factors })
+      // The piste cell id already encodes both coordinates. Keep changing
+      // snow prices alongside it without duplicating them in every mind.
+      cells.push({ id, ...factors })
       if (!station) continue
       const span = station % stride || stride
       for (const delta of [-1, 0, 1]) {
@@ -102,7 +139,9 @@ export function mapSteps(lattice, persona, beliefs = []) {
         const mid = cellId(station - 1, lane - delta)
         const cost = costs[index(mid, id)] + (span === 2 ? costs[index(cells[from].id, mid)] : 0)
         const price = factors ? Object.values(factors).reduce((v, f) => v * f, cost) : cost
-        edges.push([from, to, cost, price])
+        // Until the first observation the quoted price is the base price.
+        // Avoid a second property on every unmodified edge of every mind.
+        edges.push([from, to, factors ? cost : null, price])
       }
     }
     if (station === last) break
@@ -121,17 +160,17 @@ export function mapSteps(lattice, persona, beliefs = []) {
     steps.push([statement, params])
   }
   let warmed = false
-  for (const fork of lattice.glades) {
-    if (fork.type !== 'shortcut') continue
-    const { gate, end, side } = forkSpan(fork, stride)
+  for (const fork of shortcuts(lattice).values()) {
+    const { gate, end, side, ...window } = crossing(fork, stride)
     const entry = cellId(gate, side)
     const to = cellId(end, CENTRE_LANE)
-    steps.push([catalog.loadCut, { entry, to }])
+    const { first, last, unit } = window
+    steps.push([catalog.loadCut, { entry, to, first, last, unit }])
     // Prepare both reads before the race timeout applies. No price is
     // staged here, so the route read cannot choose a shortcut at load time.
     if (!warmed) {
       warmed = true
-      steps.push([conditions, { run: lattice.meta.run, ...forkWindow(fork, side) }])
+      steps.push([conditions, { run: lattice.meta.run, ...window }])
       steps.push([catalog.trialRoute, { from: entry, to }])
     }
   }

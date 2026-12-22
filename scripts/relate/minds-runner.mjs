@@ -49,7 +49,11 @@ export async function runMindHeat(
     lattice = courseLattice(course),
     rate = 5,
     map = true,
+    routes = true,
+    payoffs = true,
+    trials = true,
     history = true,
+    learning,
     budgetMs = Infinity,
     each = () => {},
     limit = LIMIT,
@@ -64,21 +68,28 @@ export async function runMindHeat(
     lattice,
     event,
     map,
+    routes,
+    payoffs,
+    trials,
     history,
+    learning,
     rate,
     budgetMs,
     world: () => world,
     ...(brains && { brains }),
   })
-  await onOpen(field, heat)
   let updates = 0
   try {
+    if (learning && typeof field?.rememberLearning !== 'function')
+      throw new Error('--learning on needs a mind field with cross-heat learning support')
+    await onOpen(field, heat)
     for (; heat.clock < limit && !heat.done; updates++) {
       field?.frame()
       if (wait === 'frame' || field?.dueNext(heat.ticks + 1)) await field?.settle()
       heat.update(dt, new Set(), 0)
       each(heat, field)
     }
+    if (learning && heat.done) await field.rememberLearning()
   } finally {
     await field?.close()
   }
@@ -88,7 +99,11 @@ export async function runMindHeat(
 
 // simulate() from ./heat-runner.mjs with minds: the same field, start and record, raced with
 // policy 'mind'. engine and world are shared across heats; world may be null.
-export async function simulateMinds(course, settings, { engine, world = null, rate, budgetMs, wait } = {}) {
+export async function simulateMinds(
+  course,
+  settings,
+  { engine, world = null, rate, budgetMs, wait, learning } = {},
+) {
   const { seed, rules = '1', format = null } = settings
   const setup = heatSetup(course, { ...settings, policy: 'mind' })
   const watch = qualityObserver()
@@ -104,6 +119,7 @@ export async function simulateMinds(course, settings, { engine, world = null, ra
     rate,
     budgetMs,
     wait,
+    learning,
     brains: entries.brains,
     ...setup.options,
   })

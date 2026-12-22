@@ -24,7 +24,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
-      - run: pnpm test
       - run: pnpm build
       - run: pnpm offline
       - name: Check distribution notices
@@ -57,6 +56,29 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Test pilot (every drop lands at every Handling level under flight rules 2)
         run: pnpm flight:report -- --rules 2
+
+  # Each runner executes one test file at a time, including every timing
+  # assertion. Sharding by file keeps the original ten-minute limit.
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+        env:
+          TEST_SHARD: ${{ matrix.shard }}/3
 
   # Run the repeated circuits separately from the timed Node suites.
   mind-memory:

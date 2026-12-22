@@ -1,4 +1,4 @@
-// Opens a new relate and runs its seeding statements in one transaction. Shared by the rider
+// Opens a new relate and keeps it private until seeding succeeds. Shared by the rider
 // minds (#58) and the heat graph (#64).
 
 // `steps` is a list of [statement, params] pairs. Resolves to the handle, or null when the engine
@@ -12,7 +12,12 @@ export async function openSeeded(engine, steps) {
   if (!handle) return null
   let seeded = null
   try {
-    seeded = await writeSteps(engine, handle, steps)
+    // Commit a mind's map cells before its glides. Relate can then reuse
+    // the cells' temporary buffers when committing the larger edge list.
+    // Both writes run inside the same seed request on the unpublished handle.
+    const edges = steps.findIndex(([s]) => s.name === 'map.loadEdges')
+    if (edges > 0 && !(await writeSteps(engine, handle, steps.slice(0, edges)))) return null
+    seeded = await writeSteps(engine, handle, edges > 0 ? steps.slice(edges) : steps)
   } finally {
     if (!seeded) await engine.free(handle)
   }

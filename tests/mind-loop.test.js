@@ -417,3 +417,39 @@ test('a rider revises a scouted patch after clear snow, then a crash there', asy
   }
   assert.deepEqual(await race(false), await race(true))
 })
+
+test('a paced timeout retries just the interrupted statement on the next draw', async () => {
+  const heat = new Heat(course, entries(1), { seed: 4, rules: '2' })
+  let draw = 0
+  const writes = []
+  let reads = 0
+  const slow = {
+    ...engine,
+    async call(db, statement, params, samples) {
+      if (statement === catalog.turn) reads++
+      if (statement === catalog.perceive) {
+        writes.push({ draw, params })
+        if (writes.length === 1) throw new Error('mind.perceive: query timed out after 8ms')
+      }
+      return engine.call(db, statement, params, samples)
+    },
+  }
+  const field = await openMinds(slow, heat, { lines, lattice, callMs: 1000, budgetMs: Infinity })
+  try {
+    while (writes.length < 2 && draw < 600) {
+      draw++
+      field.frame()
+      await new Promise((resolve) => setImmediate(resolve))
+      heat.update(1 / 60, new Set(), 0)
+    }
+    assert.equal(writes.length, 2)
+    assert.equal(writes[1].draw, writes[0].draw + 1)
+    assert.equal(writes[1].params, writes[0].params)
+    assert.equal(reads, 1)
+    assert.deepEqual([field.stats.retries, field.stats.errors], [1, 0])
+    const { mind } = field.minds()[0]
+    assert.deepEqual(mind.situation, writes[0].params.s)
+  } finally {
+    await field.close()
+  }
+})

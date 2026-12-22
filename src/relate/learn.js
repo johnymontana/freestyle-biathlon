@@ -9,6 +9,7 @@ export async function learn(engine, mind, outcome) {
 
 export async function rank(engine, mind, opportunity) {
   if (!opportunity || !isOpen(mind)) return null
-  const rows = await engine.call(mind.handle, ranking, { ...opportunity, run: mind.run })
+  const { context, target, d, x } = opportunity
+  const rows = await engine.call(mind.handle, ranking, { context, target, d, x, run: mind.run })
   return rows?.length ? { ...opportunity, rows } : null
 }

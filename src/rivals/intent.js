@@ -82,6 +82,26 @@ const feasible = {
   shove: (v) => v.canShove && v.beside.length > 0,
 }
 
+// Learn passing moves in a stable wake. Use the same test after the decision
+// lag so a target that pulled away, fell or came alongside cancels the move.
+export function passes(view) {
+  const { ahead } = view
+  if (
+    !view.tows ||
+    view.air ||
+    view.down ||
+    view.balance <= TACTICS.shoveBalance ||
+    !ahead ||
+    ahead.air ||
+    ahead.down ||
+    ahead.gap < slipstream.near ||
+    ahead.gap >= TACTICS.slingshotGap ||
+    Math.abs(ahead.across) >= slipstream.across
+  )
+    return []
+  return ['draft', 'slingshot', 'undercut'].filter((name) => feasible[name](view))
+}
+
 // The view a tactic aimed at `target` reads: the target as the rider ahead (draft, slingshot),
 // behind (block, as the rider held off) or the only one in reach (shove). Null when the target
 // is not where the tactic needs it.
@@ -118,7 +138,11 @@ export function execute(it, view, heat, choice) {
     if (it.target === null || (!crew && it.reason !== 'payoff')) return null
     let target
     if (crew && choice === 'block') target = view.hold ?? view.behind
-    else if ((!crew || choice === 'shove') && feasible.shove(view) && view.balance > TACTICS.shoveBalance)
+    else if (
+      (choice === 'shove' || (!crew && choice === undefined)) &&
+      feasible.shove(view) &&
+      view.balance > TACTICS.shoveBalance
+    )
       target = view.beside.find((b) => b.knockable) ?? view.beside[0]
     const rival = target && heat.riders[target.i]
     if (!rival || rival.id !== it.target) return null
@@ -129,6 +153,17 @@ export function execute(it, view, heat, choice) {
   }
   const v = aimed(it, view, heat)
   if (!v || !feasible[it.tactic](v)) return null
+  if (it.reason === 'payoff') {
+    const choices = passes(v)
+    if (
+      choice === it.tactic ||
+      view.beside.length > 0 ||
+      !choices.includes(choice) ||
+      !choices.includes(it.tactic) ||
+      heat.riders[v.ahead.i].id !== it.target
+    )
+      return null
+  }
   // A personal contest can fill an idle moment. After the decision lag
   // preserve a racing move already in progress, including a slingshot.
   if (it.reason === 'grudge' || it.reason === 'respect') {

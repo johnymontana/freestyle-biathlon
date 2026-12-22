@@ -83,6 +83,8 @@ export async function raceDebug({
   let done = false
   let disposed = false
   let last = engine.elapsed()
+  let frameBase = last
+  let waiting = false
   let prev = new Set()
   let chord = false
   function toggle(on) {
@@ -96,6 +98,13 @@ export async function raceDebug({
     done = end
     return Promise.allSettled([view?.snapshot(end), end ? overlay?.end(panels(heatHandle)) : null])
   }
+  const live = () => overlay?.visible && !replay && !done && !disposed
+  function refresh() {
+    // A paced turn can span several frames. Charge the latest frame's
+    // normal delta plus the work reported while waiting for its reply.
+    const spent = engine.elapsed() - frameBase
+    overlay.frame({ clock: overlayClock(heat), spent, panels, replay: false })
+  }
   return {
     view,
     snapshot,
@@ -107,11 +116,18 @@ export async function raceDebug({
       if (overlay && (on || done)) overlay.frame({ clock: heat.clock, spent: 0, panels, replay: on })
     },
     frame() {
-      if (!overlay?.visible || replay || done || disposed) return
-      const now = engine.elapsed()
-      const spent = now - last
-      last = now
-      overlay.frame({ clock: overlayClock(heat), spent, panels, replay: false })
+      if (!live()) return
+      frameBase = last
+      last = engine.elapsed()
+      if (waiting) return
+      if (!field.busy) return refresh()
+      // The minds run first and may start a turn every frame. Wait once
+      // for the recording to finish instead of queueing a read beside it.
+      waiting = true
+      field.settle().then(() => {
+        waiting = false
+        if (live() && !field.busy) refresh()
+      })
     },
     key(code) {
       if (code === 'F2' && view && replay) inspect(true)

@@ -35,6 +35,8 @@ export const report = statement(
   1,
 )
 
+// At most one record per tactic. Filtering by raw gain here could hide the
+// best feasible move after accounting for scars and exploration.
 export const ranking = statement(
   'mind.rank',
   `MATCH (c:Context {key: $context})<-[:IN]-(p:Payoff)-[:OF]->(t:Tactic)
@@ -43,7 +45,7 @@ export const ranking = statement(
    WHERE s.run = $run AND s.tactic = t.name AND point.distance(s.at, point({x: $d, y: $x})) < 30
    RETURN t.name AS tactic, p.n AS n, p.mean AS expected, count(s) AS scars,
           coalesce(p.past, false) AS past
-   ORDER BY expected DESC, tactic LIMIT 3`,
+   ORDER BY tactic`,
   'read',
   1,
 )

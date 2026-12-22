@@ -4,16 +4,22 @@ import test from 'node:test'
 import { assertBudget, loadEngine, rows, run, withDb } from '../scripts/relate/engine.mjs'
 import { mindEngine } from '../scripts/relate/minds-runner.mjs'
 import { makeCourse } from '../src/geo.js'
+import { Heat } from '../src/heat.js'
 import { cellId, courseLattice } from '../src/relate/lattice.js'
 import { buildMap, mapSteps, replan, reprice, repriceMany } from '../src/relate/map.js'
 import { crashed, createMind, freeMind, perceive } from '../src/relate/mind.js'
+import { openMinds } from '../src/relate/minds.js'
+import { laneAt } from '../src/relate/senses.js'
 import { changeCost, loadEdges, shortest } from '../src/relate/statements/map.js'
+import { minded } from '../src/rivals/minded.js'
+import { STEP } from '../src/terrain.js'
 import { count, read } from './count.js'
 import { grid } from './grid.js'
 
 const engine = await mindEngine()
 const { RelateDb } = await loadEngine()
-const lattice = courseLattice(makeCourse(grid, 'rising-wolf'))
+const course = makeCourse(grid, 'rising-wolf')
+const lattice = courseLattice(course)
 const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/rising-wolf.json', import.meta.url)))
 const rider = { id: 'a', name: 'A', skill: 0.7, risk: 0.5, flair: 0.5, aggression: 0.5, accuracy: 0.75 }
 const options = { seed: 1, lines, lattice, map: true, scouting: 0 }
@@ -36,11 +42,18 @@ test('only the rider who sees ice takes a new lane on the same 200 m route', asy
   assert.equal(before.at(-1).st, 20)
   assert.equal(atIce(before), spot.lane)
   assert.deepEqual(await replan(engine, b, 0), before)
+  const initial = prices(a)
+  assert.ok(initial.every(({ base, cost }) => base === null && cost > 0))
   const ice = { ...spot, kind: 'ice', conf: 1 }
   await perceive(engine, a, seen, [ice], 1)
   assert.notEqual(atIce(await replan(engine, a, 0)), spot.lane)
   assert.deepEqual(await replan(engine, b, 0), before)
   assert.equal(prices(a).length, 3)
+  assert.deepEqual(prices(b), initial)
+  assert.deepEqual(
+    prices(a).map((e) => e.base),
+    initial.map((e) => e.cost),
+  )
   for (const { cost, base } of prices(a)) assert.equal(cost, base * 2)
 
   // The same sighting twice does not double the price twice. Then a new
@@ -54,6 +67,38 @@ test('only the rider who sees ice takes a new lane on the same 200 m route', asy
   await freeMind(engine, a)
   assert.equal(await replan(engine, a, 0), null)
   assert.equal(await reprice(engine, a, spot, 'ice', 1), null)
+})
+
+test('a remembered good line pulls the rider right in a heat only with route steering', async () => {
+  // This rider takes enough risk that even a certain hazard cannot trigger
+  // the emergency dodge. Keep the same rider, seed and map in all three heats.
+  const persona = { ...rider, risk: 0.8 }
+  const good = Array.from({ length: 12 }, (_, i) => {
+    const { key, station, lane } = lattice.cells[cellId(i + 6, 6)]
+    return { kind: 'goodLine', spot: key, station, lane, conf: 1 }
+  })
+  async function atSpot(routes, beliefs) {
+    const entry = { id: rider.id, name: rider.name, lane: 0, persona, drive: minded(persona, lines) }
+    const heat = new Heat(course, [entry], { seed: 7, rules: '2' })
+    const field = await openMinds(engine, heat, { lines, lattice, routes, budgetMs: Infinity })
+    try {
+      const { mind } = field.minds()[0]
+      await perceive(engine, mind, seen, beliefs, 0)
+      const { race } = heat.riders[0]
+      while (heat.clock < 20 && race.d < spot.station * STEP) {
+        field.frame()
+        await field.settle()
+        heat.update(1 / 60, new Set(), 0)
+      }
+      assert.ok(race.d >= spot.station * STEP)
+      return laneAt(race.lateral)
+    } finally {
+      await field.close()
+    }
+  }
+  const without = await atSpot(false, good)
+  assert.equal(await atSpot(true, []), without)
+  assert.ok((await atSpot(true, good)) > without)
 })
 
 test('map resolution follows skill and includes a short last step', async () => {
@@ -79,15 +124,18 @@ test('map resolution follows skill and includes a short last step', async () => 
       assert.equal(ahead[0].st, stride === 1 ? 3 : 2)
       assert.equal(ahead.at(-1).st, stride === 1 ? 23 : 24)
       assert.equal(await replan(engine, mind, last), null)
-      assert.equal(
-        count(
-          mind.handle,
-          `MATCH (a:MCell)-[:MGLIDE]->(b:MCell)
-        WHERE b.station <= a.station OR b.station > a.station + 2
-        OR abs(a.lane - b.lane) > b.station - a.station RETURN count(*)`,
-        ),
-        0,
+      const glides = read(
+        mind.handle,
+        'MATCH (a:MCell)-[:MGLIDE]->(b:MCell) RETURN a.id AS start, b.id AS finish',
       )
+      assert.ok(glides.length)
+      for (const { start, finish } of glides) {
+        const a = lattice.cells[start]
+        const b = lattice.cells[finish]
+        const span = b.station - a.station
+        assert.ok(span > 0 && span <= stride)
+        assert.ok(Math.abs(a.lane - b.lane) <= span)
+      }
     } finally {
       await freeMind(engine, mind)
     }

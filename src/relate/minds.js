@@ -12,14 +12,15 @@
 // comparison harness (#63). If the engine fails, every rider falls back to policy v2 in the heat.
 import { createMind, disprove, readTurn, freeMind, intend, perceive } from './mind.js'
 import { courseLattice, stationAt } from './lattice.js'
-import { laneAt, sense, missingSnow } from './senses.js'
+import { forkLane, forkStation, laneAt, sense, missingSnow } from './senses.js'
 import { intentFrom, treeCells } from './think.js'
 import { randomFrom } from '../botany.js'
 import { replan } from './map.js'
 import { approach, shortcuts, whatIf } from './shortcut.js'
 import { circuitFeelings } from './feelings.js'
 import { learn, rank } from './learn.js'
-import { contest, record } from '../rivals/learn.js'
+import { tactics } from '../rivals/tactics.js'
+import { contest, record, track } from '../rivals/learn.js'
 import { FRAME_BUDGET_MS, scheduler } from './scheduler.js'
 import { execute, laneOf, live } from '../rivals/intent.js'
 import { perceive as perceiveRace } from '../rivals/perceive.js'
@@ -46,6 +47,7 @@ const onApproach = (fork, race) =>
 // What applies intents to riders by tick, live or replayed, logging each to `log`.
 function holders(log, states) {
   const held = new Map()
+  const adopted = new Map()
   return {
     // Rider `rider` holds `it` (an intent or null for the v2 rule) from this tick of heat `h`. A
     // null after a null changes nothing, so the log, and the replay tape, leave it out.
@@ -60,19 +62,40 @@ function holders(log, states) {
       if (it || before)
         log.push({ tick: h.ticks, t: h.clock, rider: rider.id, ...(it ?? { tactic: null, reason: 'rule' }) })
     },
-    inputs(rider, view, h, choice = rider.tactic) {
+    inputs(rider, view, h, choice) {
       const it = held.get(rider.id)
-      if (!live(it, h.clock)) return null
-      if (it.reason === 'piste' && !onApproach(rider.race.course.glades[rider.race.next], rider.race))
-        return null
-      if (it.reason === 'payoff' && it.tactic === 'settle' && choice !== 'shove') return null
-      const inputs = execute(it, view, h, choice)
-      if (inputs && states) states.get(rider.id).trial.applied = true
-      return inputs && { name: it.tactic, inputs }
+      const active =
+        live(it, h.clock) &&
+        (it.reason !== 'piste' || onApproach(rider.race.course.glades[rider.race.next], rider.race))
+      const inputs = active ? execute(it, view, h, choice ?? rider.tactic) : null
+      // A fork veto must leave a pass or shove intact. Between draws keep
+      // the inputs from the original view, even if the target has moved.
+      const veto = inputs && it.reason === 'piste'
+      if (inputs && !veto) adopted.set(rider.id, { name: it.tactic, inputs })
+      else if (choice) adopted.set(rider.id, { name: choice, inputs: tactics[choice](view) })
+      // Only a new policy choice can start a trial. Continuing to hold the
+      // same input over later ticks must not charge a second outcome.
+      const state = states?.get(rider.id)
+      if (state && (choice || (inputs && !veto))) track(state, rider, h, view, choice, !!inputs && !veto)
+      if (!inputs) return null
+      const prior = adopted.get(rider.id)
+      if (!veto) return prior
+      if (!prior || prior.inputs.forks === false) return null
+      const stay = { name: prior.name, inputs: { ...prior.inputs, forks: false } }
+      if (state?.trial) state.trial.veto = true
+      adopted.set(rider.id, stay)
+      return stay
     },
-    lane: (rider, h) => laneOf(held.get(rider.id), h.clock),
+    lane(rider, h) {
+      const offset = laneOf(held.get(rider.id), h.clock)
+      // The policy only asks when a tactic has left steering free. It
+      // follows the branch instead of this offset while on a fork.
+      const trial = states?.get(rider.id)?.trial
+      if (trial && offset !== null && !rider.race.line) trial.steered = true
+      return offset
+    },
     // Empties the log in place, so a tape that holds it sees the new entries.
-    reset: () => (held.clear(), (log.length = 0)),
+    reset: () => (held.clear(), adopted.clear(), (log.length = 0)),
   }
 }
 
@@ -129,6 +152,11 @@ export async function openMinds(
     world = () => null,
     rate = 5,
     map = true,
+    // The comparison removes one input to the decision at a time. A
+    // route-free decision can still use the same map for a fork trial.
+    routes = true,
+    payoffs = true,
+    trials = true,
     history = true,
     event,
     budgetMs,
@@ -167,8 +195,8 @@ export async function openMinds(
   }
   const gate = startGate(engine, minds, heat)
   const trees = treeCells(lattice)
-  const forks = heat.ruleset.branches && map ? shortcuts(lattice) : null
-  const cells = new Map(lattice.cells.filter((c) => c.line === -1).map((c) => [c.station + ':' + c.lane, c]))
+  const forks = heat.ruleset.branches && map && trials ? shortcuts(lattice) : null
+  const cells = new Map(lattice.cells.map((c) => [c.station + ':' + c.lane, c]))
   const states = riders.map((rider, i) => ({
     rider,
     mind: minds[i],
@@ -208,6 +236,7 @@ export async function openMinds(
     calls: {},
     turns: 0,
     missed: 0,
+    retries: 0,
     late: 0,
     errors: 0,
     crashes: 0,
@@ -236,7 +265,21 @@ export async function openMinds(
         const wait = pace()
         if (wait) await wait
         if (closed || failed) return null
-        return engine.call(handle, statement, params, (stats.calls[statement.name] ??= []))
+        const samples = (stats.calls[statement.name] ??= [])
+        try {
+          return await engine.call(handle, statement, params, samples)
+        } catch (error) {
+          // Relate aborted this single statement. Resume this snapshot on
+          // the next draw without replaying earlier writes, including Seen
+          // events and feelings. A second failure reaches the turn handler.
+          // Speculative transactions instead roll back as a unit below.
+          if (!pacing || !error.message?.startsWith(statement.name + ': query timed out after ')) throw error
+          if (closed || failed) return null
+          await new Promise((resolve) => (waiting = resolve))
+          if (closed || failed) return null
+          stats.retries++
+          return engine.call(handle, statement, params, samples)
+        }
       },
     },
     // Keep the speculative writes inside their transaction, even if the
@@ -296,7 +339,7 @@ export async function openMinds(
       // has resolved before this one starts, however the turns resolve.
       held: state.held,
     }
-    const snap = { d: race.d, lateral: race.lateral, line: race.line }
+    const snap = { d: race.d, x: race.x, lateral: race.lateral, line: race.line }
     const persona = rider.persona
     const fork = forks?.get(race.next)
     // Last turn's sightings are now in the graph. This turn sees current traffic and reads
@@ -305,51 +348,66 @@ export async function openMinds(
     if (!decision) return
     // As with snow, a route or ranking prepared on the last turn can only
     // apply if it still describes the current piste or contest.
-    if (!snap.line) decision.route = state.route
+    if (routes && !snap.line) {
+      decision.route = state.route
+      decision.routeOrigin = state.routeOrigin
+    }
     // Veto an unsafe fork just during the follower's approach. Leave
     // a favourable comparison (and a skipped one) to the v2 draw.
     decision.piste = fork && state.avoid === fork.i && onApproach(fork, snap)
-    if (opportunity && priorRank?.target === opportunity.target && priorRank.context === opportunity.context)
-      decision.learn = priorRank
+    if (
+      payoffs &&
+      opportunity &&
+      priorRank?.target === opportunity.target &&
+      priorRank.rule === opportunity.rule &&
+      priorRank.context === opportunity.context
+    )
+      decision.learn = { ...priorRank, ...opportunity }
     const it = intentFrom(decision, persona, at, trees)
     state.held = it?.lane != null ? laneAt(it.lane) : null
     pending.result = it
     pending.done = true
-    state.since = seen.next
-    const crashes = state.crashed.splice(0, crashCount)
+    const crashes = state.crashed.slice(0, crashCount)
     // The snow ahead changes little within a station or two, so a rider looks again only once it
     // has moved SENSE_EVERY stations or changed lane.
-    const look = Math.abs(at.station - state.looked.station) >= SENSE_EVERY || at.lane !== state.looked.lane
-    if (look) state.looked = { station: at.station, lane: at.lane }
+    // On a fork the snow cells are indexed by the rider's offset from
+    // that branch. Steering still uses the absolute position on the piste.
+    const station = snap.line ? forkStation(snap.line, snap.d) : at.station
+    const lane = snap.line ? forkLane(snap.line.i, snap.x) : at.lane
+    const look = Math.abs(station - state.looked.station) >= SENSE_EVERY || lane !== state.looked.lane
     const saw = look ? await sense(paced, world(), snap, persona) : []
-    if ((await perceive(paced, mind, seen, saw, at.clock, crashes)) === null) return undefined
-    if (!snap.line) {
-      for (const { kind } of await missingSnow(paced, world(), at, decision.beliefs)) {
-        const cell = cells.get(at.station + ':' + at.lane)
-        if (!cell || crashes.some((c) => c.spot === cell.key && c.kind === kind)) continue
-        if (
-          (await disprove(paced, mind, {
-            kind,
-            spot: cell.key,
-            station: at.station,
-            lane: at.lane,
-            t: at.clock,
-          })) === null
-        )
-          return undefined
-      }
+    // Consume each input only once its own write succeeds. If a later
+    // statement fails we must not apply the same reactions a second time.
+    if (
+      !(await perceive(paced, mind, seen, saw, at.clock, crashes, {
+        witnessed: () => (state.since = seen.next),
+        crashed: () => state.crashed.shift(),
+      }))
+    )
+      return
+    if (look) state.looked = { station, lane }
+    for (const { kind } of await missingSnow(paced, world(), { station, lane }, decision.beliefs)) {
+      const cell = cells.get(station + ':' + lane)
+      if (!cell || crashes.some((c) => c.spot === cell.key && c.kind === kind)) continue
+      if ((await disprove(paced, mind, { kind, spot: cell.key, station, lane, t: at.clock })) === null)
+        return undefined
     }
     if (mind.map && !snap.line && at.clock >= state.replanAt) {
       state.route = await replan(paced, mind, at.station, undefined, at.lane)
+      state.routeOrigin = at.lane
       state.replanAt = at.clock + 1
     }
     if (outcome && (await learn(paced, mind, outcome))) state.reports.shift()
     state.rank = opportunity ? await rank(paced, mind, opportunity) : null
     const attempt = fork && approach(fork, state, snap, at, seen.near)
     if (attempt) {
-      state.checked = fork.i
       const result = await whatIf(paced, mind, attempt, persona.risk)
-      if (result && !result.take) state.avoid = fork.i
+      // A skipped or interrupted transaction made no comparison. Leave
+      // this sign eligible until a trial succeeds or we pass the entrance.
+      if (result) {
+        state.checked = fork.i
+        if (!result.take) state.avoid = fork.i
+      }
     }
     // INTENDS is rewritten only when the intent changes, not each time its expiry moves on.
     const sig = it && [it.tactic, it.target, it.lane, it.reason].join('|')
@@ -380,10 +438,12 @@ export async function openMinds(
   function crashes() {
     for (; crashSeq < heat.events.length; crashSeq++) {
       const e = heat.events[crashSeq]
-      const state = crash(e) && e.line === -1 && byId.get(e.rider)
+      const state = crash(e) && byId.get(e.rider)
       if (!state) continue
-      const station = stationAt(e.d, lattice.meta.stations)
-      const cell = cells.get(station + ':' + laneAt(e.ax))
+      const line = heat.course.glades[e.line]
+      const station = line ? forkStation(line, e.d) : stationAt(e.d, lattice.meta.stations)
+      const lane = line ? forkLane(line.i, e.x) : laneAt(e.ax)
+      const cell = cells.get(station + ':' + lane)
       const kind = cell?.ice > 0.3 ? 'ice' : cell?.well > 0.2 ? 'well' : null
       if (!kind) continue
       stats.crashes++

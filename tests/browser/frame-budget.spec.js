@@ -2,13 +2,14 @@
 // Wolf, the page thread slowed through the DevTools protocol, for 60 s of race time. Hold the
 // monitor's median and 95th percentile to the budget. Also report the full cost between draws,
 // including asynchronous writes. Run `pnpm build`, then `pnpm test:browser`. THROTTLE=1, 4 (the
-// default) or 6 sets the slowdown; Chrome's throttle slows the page thread only, the worker runs
-// at its normal speed. Not part of `pnpm test`: it needs a browser and takes minutes.
+// default) or 6 slows the page only. Repeat with SLOW_RACE_WORKER=1 to slow the race module
+// in a separate renderer too. Not part of `pnpm test`: it needs a browser and takes minutes.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright'
+import { watchRaceWorker } from './race-worker-cpu.js'
 
 const port = 4185
 const origin = `http://127.0.0.1:${port}/`
@@ -16,10 +17,12 @@ const vite = fileURLToPath(new URL('../../node_modules/vite/bin/vite.js', import
 const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 const STORAGE = 'glacier.controls.v1'
 const THROTTLE = Number(process.env.THROTTLE ?? 4)
+const SLOW_RACE_WORKER = process.env.SLOW_RACE_WORKER === '1'
+if (SLOW_RACE_WORKER) args.push('--site-per-process')
 // RACE_SECONDS shortens the run for a local smoke test; the budget is for 60 s.
 const RACE_SECONDS = Number(process.env.RACE_SECONDS ?? 60)
-const MEDIAN_MS = 4
-const P95_MS = 8
+const MEDIAN_MS = THROTTLE === 4 ? 3.5 : 4
+const P95_MS = THROTTLE === 4 ? 7 : 8
 const WAIT = 1_800_000
 
 let server, browser
@@ -56,6 +59,7 @@ const seconds = (text) =>
 test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { timeout: WAIT }, async () => {
   const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
   await context.addInitScript((key) => {
+    if (window !== window.top) return
     localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false }))
     // The frame monitor covers the page. Also sample the engine's cumulative
     // timer at that same monitor boundary, even when several simulation frames share a draw.
@@ -76,6 +80,7 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
   try {
     await page.goto(origin + '?relate=1&rivals=7&run=13&perf=1')
+    await watchRaceWorker(page, THROTTLE, SLOW_RACE_WORKER)
     const cdp = await context.newCDPSession(page)
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE })
     await page.locator('#start').click()
@@ -111,10 +116,11 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
     })
     await reach(RACE_SECONDS)
     const raced = seconds(await page.locator('#timer').textContent())
-    const { frames, intervals, stats } = await page.evaluate(() => ({
+    const { frames, intervals, stats, probe } = await page.evaluate(() => ({
       frames: window.glacierRelate ?? [],
       intervals: window.glacierDrawIntervals,
       stats: window.glacierMindStats,
+      probe: window.glacierRaceProbe,
     }))
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
     const sorted = frames.toSorted((a, b) => a - b)
@@ -124,6 +130,7 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
       `${THROTTLE}x CPU, ${raced.toFixed(1)} s raced, ${frames.length} frames: Relate monitor median ${median.toFixed(3)} ms, p95 ${p95.toFixed(3)} ms, max ${sorted.at(-1).toFixed(3)} ms`,
     )
     assert.ok(stats?.turns > 0, 'no mind turns recorded')
+    assert.equal(probe.starts, 1, 'expected a single race worker')
     const { turns, late, skipped, errors: turnErrors, missed, calls, countdownMs, gateMs } = stats
     const peak = Math.max(...countdownMs)
     console.log(
@@ -136,7 +143,10 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
       assert.ok(gateMs.length > 16, 'no time for an exchange before the start')
     }
     console.log({
-      worker: stats.worker,
+      raceEngine: SLOW_RACE_WORKER ? `isolated renderer ${THROTTLE}x` : 'dedicated worker 1x',
+      // A write can time out after an intent is issued. Only missed counts lost decisions.
+      timeoutsByStatement: probe.timeouts,
+      retries: stats.retries ?? 0,
       turns,
       late,
       latePercent: (100 * late) / turns,

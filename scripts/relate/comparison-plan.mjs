@@ -1,0 +1,64 @@
+// Plans for compare.mjs. Keep seed order even with a non-monotone list. When learning
+// is on it determines which heats each rider remembers.
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+
+export function seedList({ seeds, 'seed-start': first, 'seed-list': list }) {
+  const valid = (n) => Number.isInteger(n) && n > 0 && n <= 0xffffffff
+  if (list !== undefined) {
+    if (first !== undefined || seeds !== undefined)
+      throw new Error('--seed-list cannot be used with --seed-start or --seeds')
+    const order = list.split(',').map(Number)
+    if (!order.every(valid) || new Set(order).size !== order.length)
+      throw new Error('--seed-list must name distinct positive 32-bit integers')
+    return order
+  }
+  const start = Number(first ?? 1)
+  const count = Number(seeds ?? 100)
+  if (!valid(start) || !valid(count) || !valid(start + count - 1))
+    throw new Error('seeds must be positive 32-bit integers')
+  return Array.from({ length: count }, (_, i) => start + i)
+}
+
+// Each comparison switches off just one decision. Keep the private graph available
+// to the other decisions. Each arm gets a separate session over the same ordered heats.
+export function comparisonArms({ ablate, learning, map }) {
+  const switches = {
+    map: { routes: false },
+    payoffs: { payoffs: false },
+    'what-if': { trials: false },
+    learning: { learning: null },
+  }
+  const names = ablate === undefined ? [] : ablate.split(',')
+  if (new Set(names).size !== names.length || names.some((name) => !Object.hasOwn(switches, name)))
+    throw new Error('--ablate expects distinct names from map,payoffs,what-if,learning')
+  if (names.includes('learning') && learning !== 'on')
+    throw new Error('--ablate learning requires --learning on')
+  for (const feature of ['map', 'what-if'])
+    if (names.includes(feature) && map !== 'on') throw new Error('--ablate ' + feature + ' requires --map on')
+  return Object.fromEntries(
+    ['mind', ...names].map((name) => [
+      name,
+      {
+        map: map === 'on',
+        learning: learning === 'on' ? {} : null,
+        ...switches[name],
+      },
+    ]),
+  )
+}
+
+// Accept saved v2 and all-on observations only for the same inputs and code, even in
+// a worktree with uncommitted changes. Worker count and requested ablations may differ.
+export function baselineKey({ courses, riders, rules, difficulty, senses, map, learning }, seeds) {
+  const digest = createHash('sha256')
+  digest.update(JSON.stringify({ courses, riders, rules, difficulty, senses, map, learning, seeds }))
+  const root = new URL('../../', import.meta.url)
+  const inputs = ['pnpm-lock.yaml', 'src/assets/geo/glacier.bin']
+  for (const dir of ['src', 'scripts/relate']) {
+    for (const file of readdirSync(new URL(dir, root), { recursive: true }))
+      if (/\.(m?js|json)$/.test(file)) inputs.push(dir + '/' + file)
+  }
+  for (const path of inputs.sort()) digest.update(path).update(readFileSync(new URL(path, root)))
+  return digest.digest('hex')
+}

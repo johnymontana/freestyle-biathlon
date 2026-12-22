@@ -36,16 +36,22 @@ function planAhead(decision, station) {
   return Array.from({ length: THINK.stations }, (_, k) => plan.get(station + k) ?? null)
 }
 
-// Divert if already on bad snow, or if both the current lane and the private plan
-// run through danger ahead. Keep a safe diversion while it is reachable,
-// and never jump more than one lane. Trees are piste cells keyed by station and lane.
-function avoid(decision, persona, { station, lane, lateral, held }, trees) {
+// Follow the next step of the rider's shortest path, including a cheaper line
+// on clear snow. A coarse step can span two lanes. Take one clear lane at a time.
+function steer(decision, persona, { station, lane, lateral, held }, trees) {
+  const next = decision.route?.find((step) => step.st > station)
+  // A coarse map projects an in-between rider onto a neighbouring lane.
+  // Staying on that path means holding the actual origin, not drifting
+  // left every time two mapped lanes are equally close.
+  const aim = next && next.lane === decision.route[0].lane ? (decision.routeOrigin ?? next.lane) : next?.lane
+  // Keep a lane already held while the route still chooses it.
+  const follow = next && next.st < station + THINK.stations && (aim !== lane || held === lane)
   const weight = 1 - clamp(persona.risk ?? 0.5, 0, 1)
   const bad = new Set()
   for (const b of decision.beliefs)
     if (HAZARDS.has(b.kind) && b.st >= station && b.st < station + THINK.stations)
       if (b.conf * weight >= THINK.hazard) bad.add(b.st + ':' + b.lane)
-  if (!bad.size) return null
+  if (!follow && !bad.size) return null
   const ahead = Array.from({ length: THINK.stations }, (_, k) => station + k)
   const free = (l) => ahead.every((st) => !bad.has(st + ':' + l))
   // The lane, and every lane the rider crosses to reach it, clear of trees over those stations.
@@ -56,17 +62,16 @@ function avoid(decision, persona, { station, lane, lateral, held }, trees) {
       for (let k = Math.min(l, lane); k <= Math.max(l, lane); k++) if (trees.has(st + ':' + k)) return false
       return true
     })
+  if (follow) {
+    const l = lane + Math.sign(aim - lane)
+    if (clear(l)) return { lane: LANES[l], reason: 'map' }
+  }
+  // No usable move. Divert if already on bad snow, or if both the current
+  // lane and the baked plan run through danger ahead.
   if (free(lane)) return null
   const planned = planAhead(decision, station)
   const threatened = planned.some((l, k) => l !== null && bad.has(station + k + ':' + l))
   if (!threatened && !bad.has(station + ':' + lane)) return null
-  // Rejoin the rider's own shortest path if it skirts this patch. Coarse
-  // steps may span two lanes, so approach them one clear lane at a time.
-  const next = decision.route?.find((step) => step.st > station)
-  if (next && next.st < station + THINK.stations && next.lane !== lane) {
-    const l = lane + Math.sign(next.lane - lane)
-    if (clear(l)) return { lane: LANES[l], reason: 'map' }
-  }
   if (held != null && clear(held)) return { lane: LANES[held], reason: 'hazard' }
   // Start with the smaller lateral correction. Ties go left.
   const side = lateral > LANES[lane] ? 1 : -1
@@ -137,8 +142,8 @@ function feel(decision, persona, at, trees) {
 
 // -> an intent from intent() in src/rivals/intent.js, or null. `at` is the turn's snapshot:
 // { clock, station, lane, lateral, down, fallenFor, balance, held } where lane is the lattice lane the rider rides and
-// held the lattice lane of the hazard intent it holds, or null. trees:
-// treeCells() of the course, which a hazard lane avoids.
+// held the lattice lane of the previous intent, or null. trees:
+// treeCells() of the course, which a lane change avoids.
 export function intentFrom(decision, persona, at, trees = new Set()) {
   if (!decision) return null
   const expiry = at.clock + HOLD
@@ -160,7 +165,7 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
     if (learned) return learned
   }
   if (felt) return intent({ ...felt, expiry })
-  const diversion = avoid(decision, persona, at, trees)
+  const diversion = steer(decision, persona, at, trees)
   if (!diversion) return learnedIntent(decision.learn, persona, at.roll, at.clock)
   const { lane, reason } = diversion
   // Stay in a tow. Otherwise leave two metres along the crossing, including
@@ -178,7 +183,12 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
           n.across >= Math.min(0, delta) - 2 &&
           n.across <= Math.max(0, delta) + 2),
     )
-  )
+  ) {
+    // The crossing is blocked. On clear snow the rider may still have
+    // learned how to pass this rival in the current contest.
+    if (reason === 'map' && !decision.beliefs.some((b) => b.lane === at.lane && HAZARDS.has(b.kind)))
+      return learnedIntent(decision.learn, persona, at.roll, at.clock)
     return null
+  }
   return intent({ tactic: 'settle', lane, expiry: at.clock + THINK.hold, reason })
 }

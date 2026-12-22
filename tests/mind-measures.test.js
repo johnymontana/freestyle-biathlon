@@ -1,6 +1,7 @@
+import { tactics } from '../src/rivals/tactics.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { watchMoves, moveSummary } from '../scripts/relate/mind-measures.mjs'
+import { lineObserver, pairedMoves, watchMoves, moveSummary } from '../scripts/relate/mind-measures.mjs'
 import { brain } from '../src/rivals/minded.js'
 import { tapedMinds } from '../src/relate/minds.js'
 
@@ -47,7 +48,7 @@ test('only used overrides count, once per turn, with shares over all turns', () 
   assert.equal(out['intent.hazardShare'], 0.4)
   assert.equal(out.laneChanges, 1)
   assert.equal(out.tacticChanges, 1)
-  assert.equal(out.mapLaneChanges, 0)
+  assert.equal('mapLaneChanges' in out, false)
   assert.equal(out.payoffTacticChanges, 0)
   assert.equal(out.movesShare, 0.4)
   assert.equal(out.lateShare, 0.2)
@@ -55,7 +56,7 @@ test('only used overrides count, once per turn, with shares over all turns', () 
   assert.deepEqual(moveSummary(null), Object.fromEntries(Object.keys(out).map((key) => [key, null])))
 })
 
-test('map and payoff changes exclude unused routes, rule matches and infeasible tactics', () => {
+test('executor diagnostics exclude unused routes, rule matches and infeasible tactics', () => {
   const rider = { id: 'a', race: { lateral: 0 } }
   const heat = { riders: [rider, { id: 'b' }], ticks: 1, clock: 0 }
   const b = brain()
@@ -81,14 +82,14 @@ test('map and payoff changes exclude unused routes, rule matches and infeasible 
   const out = moveSummary([moves(heat, { turns: 8, skipped: 0, late: 0, errors: 0 })])
   assert.equal(out['intent.map'], 3)
   assert.equal(out['intent.payoff'], 3)
-  assert.equal(out.mapLaneChanges, 1)
+  assert.equal(out.laneChanges, 1)
   assert.equal(out.payoffTacticChanges, 1)
-  assert.equal(out.mapLaneChangesShare, 0.125)
+  assert.equal(out.laneChangesShare, 0.125)
   assert.equal(out.payoffTacticChangesShare, 0.125)
   assert.equal(out.moves, 2)
 })
 
-test('the shortcut comparison counts a piste decision once, only if it changed the tactic', () => {
+test('the shortcut comparison counts a veto only when it changes fork permission', () => {
   const race = { course: { glades: [{ type: 'shortcut', enter: 100 }] }, d: 90, next: 0 }
   const rider = { id: 'a', race }
   const heat = { riders: [rider], ticks: 1, clock: 0 }
@@ -106,14 +107,17 @@ test('the shortcut comparison counts a piste decision once, only if it changed t
   )
   for (const choice of ['settle', 'conserve']) {
     b.due(rider, heat)
-    for (let i = 0; i < 3; i++)
-      assert.equal(b.inputs(rider, { balance: 1 }, heat, choice).inputs.forks, false)
+    for (let i = 0; i < 3; i++) {
+      const own = b.inputs(rider, { balance: 1, mode: 'conserve' }, heat, choice)
+      if (choice === 'conserve') assert.equal(own, null)
+      else assert.deepEqual(own, { name: 'settle', inputs: { forks: false } })
+    }
     heat.ticks++
   }
   const out = moveSummary([moves(heat, { turns: 4, skipped: 0, late: 0, errors: 0 })])
   assert.equal(out['intent.piste'], 2)
-  assert.equal(out.pisteTacticChanges, 1)
-  assert.equal(out.pisteTacticChangesShare, 0.25)
+  assert.equal(out.pisteVetoes, 1)
+  assert.equal(out.pisteVetoesShare, 0.25)
 })
 
 test('grudge and respect count executed changes once, including standing down for a teammate', () => {
@@ -189,14 +193,93 @@ test('tape replay drops a shortcut veto that reaches the rider too late', () => 
     ],
     brains,
   )
-  const inputs = () => b.inputs(rider, { balance: 1 }, heat, 'shove')
+  const inputs = () => b.inputs(rider, { balance: 1, beside: [{ side: -1 }] }, heat, 'shove')
   b.due(rider, heat)
-  assert.equal(inputs().inputs.forks, false)
+  assert.deepEqual(inputs(), { name: 'shove', inputs: { shove: -1, forks: false } })
   race.d = fork.enter
   assert.equal(inputs(), null, 'a held veto ends at the gate')
   heat.ticks++
   race.d++
   assert.equal(b.due(rider, heat), true)
   assert.equal(inputs(), null, 'a delayed decision cannot suppress a shove')
-  assert.equal(moves(heat, { turns: 2 }).pisteTacticChanges, 1)
+  assert.equal(moves(heat, { turns: 2 }).pisteVetoes, 1)
+})
+
+test('paired moves track ridden lanes once per rider and shared station, independent of reason labels', () => {
+  const on = lineObserver()
+  const off = lineObserver()
+  const skier = (id, d, lateral, line = null) => ({ id, race: { phase: 'ski', d, lateral, line } })
+  const a = skier('a', 0, 0)
+  const b = skier('b', 0, -10)
+  on.each({ riders: [a, b] })
+  off.each({ riders: [b, a] })
+  on.each({ riders: [skier('b', 1, 5)] }) // same station, later tick
+  on.each({ riders: [skier('b', 10, -10), skier('a', 10, 0)] })
+  off.each({ riders: [skier('a', 10, 5, { i: 3 }), skier('b', 10, -5)] })
+  on.each({ riders: [skier('b', 20, 5)] })
+  off.each({ riders: [skier('b', 20, 0)] })
+  const all = { ridden: on.ridden, winner: 'b', shortcuts: [], reasons: { map: 0 } }
+  const other = { ridden: off.ridden, winner: 'a', shortcuts: ['a@3'] }
+  // JSON round trip mimics reading the saved all-on observations.
+  const paired = pairedMoves([
+    { seed: 7, on: JSON.parse(JSON.stringify(all)), off: other },
+    { seed: 3, on: { ...all, reasons: { map: 12 } }, off: all },
+  ])
+  assert.deepEqual(paired, {
+    matchedStations: 9,
+    differentLanes: 2,
+    differentRiders: 1,
+    differentHeats: 1,
+    differentShortcuts: 1,
+    differentWinners: 1,
+    firstLane: { seed: 7, rider: 'b', station: 1, on: 0, off: 2 },
+    firstShortcut: { seed: 7, fork: 'a@3', takenWithFeature: false },
+  })
+})
+
+test('a veto between policy choices preserves a held slingshot without aiming again', () => {
+  const race = { course: { glades: [{ type: 'shortcut', enter: 100 }] }, d: 90, next: 0 }
+  const rider = { id: 'a', race }
+  const heat = { riders: [rider], ticks: 1, clock: 0 }
+  const b = brain()
+  const it = {
+    rider: 'a',
+    tick: 2,
+    t: 0,
+    target: null,
+    tactic: 'conserve',
+    lane: null,
+    expiry: 1,
+    reason: 'piste',
+  }
+  tapedMinds(heat, [it], new Map([['a', b]]))
+  const view = { ahead: { i: 1, across: 1 }, lateral: 0, balance: 1 }
+  assert.equal(b.inputs(rider, view, heat, 'slingshot'), null)
+  heat.ticks++
+  assert.ok(b.due(rider, heat))
+  const own = b.inputs(rider, { balance: 1, ahead: null }, heat)
+  assert.deepEqual(own, { name: 'slingshot', inputs: { ...tactics.slingshot(view), forks: false } })
+})
+
+test('a second recovery between draws is compared with the held tactic', () => {
+  const rider = { id: 'a', race: { lateral: 0 }, tactic: 'settle' }
+  const heat = { riders: [rider], ticks: 1, clock: 0 }
+  const b = brain()
+  const brains = new Map([[rider.id, b]])
+  const moves = watchMoves(brains)
+  const it = { rider: 'a', t: 0, target: null, tactic: 'recover', lane: null, expiry: 1, reason: 'recover' }
+  tapedMinds(
+    heat,
+    [
+      { ...it, tick: 1 },
+      { ...it, tick: 2 },
+    ],
+    brains,
+  )
+  for (; heat.ticks <= 2; heat.ticks++) {
+    b.due(rider, heat)
+    const held = b.inputs(rider, { down: true, lateral: 0 }, heat, heat.ticks === 1 ? 'settle' : undefined)
+    rider.tactic = held.name
+  }
+  assert.equal(moves(heat, { turns: 2 }).tacticChanges, 1)
 })

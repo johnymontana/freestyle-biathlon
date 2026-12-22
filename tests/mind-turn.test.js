@@ -5,7 +5,8 @@ import { Heat } from '../src/heat.js'
 import { course, engine, entries, lattice, lines, world } from './minds.js'
 import { createMind, decide, freeMind, readTurn, resent } from '../src/relate/mind.js'
 import { LAG, openMinds } from '../src/relate/minds.js'
-import { sense } from '../src/relate/senses.js'
+import { forkLane, forkStation, missingSnow, sense } from '../src/relate/senses.js'
+import { forkView } from '../src/relate/statements/senses.js'
 import { turn } from '../src/relate/statements/mind.js'
 import { snow } from '../src/relate/statements/course.js'
 import { intentFrom } from '../src/relate/think.js'
@@ -23,7 +24,86 @@ test('a world lookup gives the same worst two visible cells as a direct query', 
           await sense(engine, { handle: world.handle }, race, { skill }),
         )
       }
-  assert.deepEqual(await sense(engine, world, { line: { i: 1 } }, {}), [])
+})
+
+test('a rider sees only its own fork lanes, in the projection and a direct world read', async () => {
+  const direct = { handle: world.handle }
+  for (const line of course.glades) {
+    for (const x of [-5, 0, 5]) {
+      const race = { line, d: line.enter, x }
+      const saw = await sense(engine, world, race, { skill: 1 })
+      assert.deepEqual(saw, await sense(engine, direct, race, { skill: 1 }))
+      assert.ok(saw.length > 0 && saw.length <= 2)
+      for (const b of saw) {
+        assert.equal(lattice.cells.find((c) => c.key === b.spot).line, line.i)
+        assert.ok(Math.abs(b.lane - forkLane(line.i, x)) <= 2)
+      }
+    }
+  }
+  const line = course.glades[0]
+  assert.equal(forkStation(line, line.enter), 19)
+  assert.equal(forkStation(line, line.exit), 46)
+  const params = { from: 19, to: 29, lo: 9, hi: 13 }
+  assertBudget(forkView.name, () => rows(world.handle, forkView, params), forkView.budgetMs)
+})
+
+test('a normal Spruce Hollow run teaches the rider about unscouted ice on the shortcut', async (t) => {
+  const heat = new Heat(course, [{ ...entries()[6], lane: 0 }], { seed: 4, rules: '2' })
+  const field = await openMinds(engine, heat, { lines, lattice, world: () => world, budgetMs: Infinity })
+  t.after(() => field.close())
+  const [{ mind }] = field.minds()
+  const cell = lattice.cells.find((c) => c.station === 23 && c.lane === 11)
+  const belief = async () => {
+    const { beliefs } = await decide(engine, mind, { station: cell.station, run: mind.run })
+    return beliefs.find((b) => b.st === cell.station && b.lane === cell.lane && b.kind === 'ice')
+  }
+  assert.equal(await belief(), undefined)
+  const { race } = heat.riders[0]
+  while (race.d < cell.d + 20 && heat.clock < 30) {
+    field.frame()
+    await field.settle()
+    heat.update(1 / 60, new Set(), 0)
+  }
+  assert.equal(field.stats.errors, 0)
+  assert.equal(race.line?.i, cell.line)
+  const learned = await belief()
+  assert.equal(learned.source, 'saw')
+  assert.equal(learned.conf, cell.ice)
+  for (const view of [world, { handle: world.handle }])
+    assert.deepEqual(await missingSnow(engine, view, cell, [learned]), [])
+})
+
+test('a balance fall remembers the local fork lane or the absolute piste lane, even without sight', async () => {
+  for (const [station, lane] of [
+    [22, 10],
+    [1, 5],
+  ]) {
+    const cell = lattice.cells.find((c) => c.station === station && c.lane === lane)
+    const heat = new Heat(course, [entries()[1]], { seed: 4, rules: '2' })
+    const field = await openMinds(engine, heat, { lines, lattice, budgetMs: Infinity })
+    try {
+      const [{ mind }] = field.minds()
+      const line = course.glades[cell.line] ?? null
+      const x = cell.x - (line?.offset(cell.d) ?? 0)
+      const { race } = heat.riders[0]
+      Object.assign(race, { line, d: cell.d, x, phase: 'ski', speed: 16 })
+      assert.ok(race.fall('balance'))
+      assert.equal(heat.events.find((e) => e.kind === 'fall').line, cell.line)
+      for (let i = 0; i < 15; i++) {
+        field.frame()
+        await field.settle()
+        heat.update(1 / 60, new Set(), 0)
+      }
+      assert.equal(field.stats.errors, 0)
+      assert.equal(field.stats.crashes, 1)
+      const { beliefs } = await decide(engine, mind, { station, run: mind.run })
+      const hit = beliefs.find((b) => b.st === station && b.lane === lane && b.kind === 'ice')
+      assert.equal(hit.source, 'crashed')
+      assert.equal(hit.conf, 1)
+    } finally {
+      await field.close()
+    }
+  }
 })
 
 test('the racing read agrees with the private plan, hazard beliefs and feelings for current traffic', async () => {
@@ -152,8 +232,50 @@ test('a private path selects the other clear side and stays inside the safety ch
   })
   assert.equal(intentFrom({ ...plan, near: [{ along: 2, across: 2 }] }, persona, at), null)
   assert.equal(intentFrom(plan, persona, at, new Set(['11:5'])).lane, -2.5)
-  assert.equal(intentFrom({ ...plan, beliefs: [] }, persona, at), null)
+  const clear = { ...plan, beliefs: [] }
+  assert.deepEqual(intentFrom(clear, persona, at), intentFrom(plan, persona, at))
+  assert.equal(intentFrom(clear, persona, at, new Set(['11:5'])), null)
+  const arrived = { ...at, lane: 6, lateral: 5 }
+  assert.equal(intentFrom(clear, persona, arrived), null)
+  assert.equal(intentFrom(clear, persona, { ...arrived, held: 6 }).lane, 5)
   assert.equal(intentFrom(plan, persona, { ...at, station: 12 }).reason, 'hazard')
+})
+
+test('projecting an odd lane onto a coarse map does not itself order a left turn', () => {
+  const at = { clock: 3, station: 10, lane: 3, lateral: -2.5, balance: 1 }
+  const straight = {
+    beliefs: [],
+    steps: [],
+    near: [],
+    routeOrigin: 3,
+    route: [
+      { st: 10, lane: 2 },
+      { st: 12, lane: 2 },
+    ],
+  }
+  assert.equal(intentFrom(straight, {}, at), null)
+  straight.route[1].lane = 4
+  assert.equal(intentFrom(straight, {}, at).lane, 0)
+})
+
+test('a tow blocks a map crossing but leaves a learned tactic available on clear snow', () => {
+  const at = { clock: 3, station: 10, lane: 4, lateral: 0, balance: 1, roll: 0.4 }
+  const persona = { risk: 0.2 }
+  const plan = {
+    beliefs: [],
+    steps: [],
+    near: [{ id: 'b', along: 5, across: 0, tow: true }],
+    route: [{ st: 11, lane: 5 }],
+    learn: {
+      target: 'b',
+      rule: 'slingshot',
+      choices: ['slingshot', 'draft'],
+      rows: [{ tactic: 'draft', n: 3, expected: 1 }],
+    },
+  }
+  assert.equal(intentFrom(plan, persona, at).tactic, 'draft')
+  const beliefs = [{ kind: 'ice', lane: 4, st: 10, conf: 1 }]
+  assert.equal(intentFrom({ ...plan, beliefs }, persona, at), null)
 })
 
 test('a timed out payoff write is retried once on the next turn', async (t) => {

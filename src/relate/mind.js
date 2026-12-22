@@ -84,7 +84,7 @@ export function scoutBeliefs(lattice, steps, { persona, scouting, seed }) {
   return beliefs
 }
 
-// The seeding statements as [statement, params] pairs, run in this order in one transaction. The
+// The seeding statements as [statement, params] pairs, run in this order by openSeeded. The
 // first decision on a handle is cold, so warm it here, outside the race timeout.
 // `lattice` is courseLattice(course), shared by every mind in a heat; `lines` is the course's
 // baked lines from loadLines; `rivals` is [{id, name, respect?, grudge?}].
@@ -214,7 +214,7 @@ export async function intend(engine, mind, it, t) {
 // One turn's perception (#202): `seen` from src/rivals/perceive.js, and `saw`, the snow the rider
 // saw from src/relate/senses.js, as [{ kind, spot, station, lane, conf }]. The witnessed events
 // and the snow are written only when there are any, each in a call of its own.
-export async function perceive(engine, mind, { situation, near, seen }, saw, t, crashes = []) {
+export async function perceive(engine, mind, { situation, near, seen }, saw, t, crashes = [], progress) {
   if (!isOpen(mind)) return null
   for (const b of saw) if (!BELIEF_KINDS.includes(b.kind)) throw new Error(`unknown belief kind ${b.kind}`)
   // Keep the complete snapshot in the graph without writing unchanged fields.
@@ -227,9 +227,13 @@ export async function perceive(engine, mind, { situation, near, seen }, saw, t, 
   mind.situation = { ...situation }
   mind.inView = near.length > 0
   if (seen.length && (await engine.call(mind.handle, catalog.witness, { seen })) === null) return null
+  progress?.witnessed()
   if (seen.length && !(await reactToSeen(engine, mind, seen))) return null
   // The witnessing write comes first so a crash can name its Seen event.
-  for (const hit of crashes) if ((await crashed(engine, mind, hit)) === null) return null
+  for (const hit of crashes) {
+    if ((await crashed(engine, mind, hit)) === null) return null
+    progress?.crashed()
+  }
   if (saw.length) {
     const rows = saw.map((b) => ({ ...b, key: beliefKey(b.kind, b.spot), run: mind.run, t }))
     const changes = await engine.call(mind.handle, catalog.sawSnow, { saw: rows })

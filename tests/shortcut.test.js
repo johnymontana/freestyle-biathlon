@@ -4,8 +4,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { loadEngine } from '../scripts/relate/engine.mjs'
 import { watchMoves } from '../scripts/relate/mind-measures.mjs'
-import { sampleStats } from '../scripts/relate/measure.mjs'
-import { mindEngine } from '../scripts/relate/minds-runner.mjs'
+import { courseWorld } from '../scripts/relate/minds-runner.mjs'
 import { makeCourse } from '../src/geo.js'
 import { Heat } from '../src/heat.js'
 import { canonical, courseLattice } from '../src/relate/lattice.js'
@@ -13,21 +12,13 @@ import { learn } from '../src/relate/learn.js'
 import { createMind, freeMind, observe } from '../src/relate/mind.js'
 import { brainsOf, openMinds, tapedMinds } from '../src/relate/minds.js'
 import { approach, shortcuts, whatIf } from '../src/relate/shortcut.js'
-import { allEdges, allNodes, conditions, tryLine } from '../src/relate/statements/shortcut.js'
+import { allEdges, allNodes, conditions, stagedPrices, tryLine } from '../src/relate/statements/shortcut.js'
 import { shortest, trialRoute } from '../src/relate/statements/map.js'
 import { minded } from '../src/rivals/minded.js'
 import { cast } from '../src/rivals/personas.js'
 import { grid } from './grid.js'
+import { engine, course, lattice, lines, fork, persona, options, proposal, trialMind } from './shortcut.js'
 
-const engine = await mindEngine()
-const course = makeCourse(grid, 'rising-wolf')
-const lattice = courseLattice(course)
-const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/rising-wolf.json', import.meta.url)))
-const fork = shortcuts(lattice).get(0)
-const persona = cast[4]
-const options = { seed: 4, lattice, lines, map: true, scouting: 0 }
-
-const proposal = (mind, near = []) => approach(fork, { mind }, { d: 110, lateral: 0 }, { lane: 4 }, near)
 const checksum = async (mind) => {
   const hash = createHash('sha256')
   for (const statement of [allNodes, allEdges]) {
@@ -65,6 +56,26 @@ test('a short patch costs less than treating each icy cell as a separate fall', 
   const repeated = await whatIf(engine, mind, p, persona.risk)
   assert.deepEqual(repeated, brief)
   t.diagnostic(JSON.stringify({ dry, brief, longer }))
+})
+
+test('a station counts once and equal hazards choose the lower lane for weaving', async (t) => {
+  const mind = await createMind(engine, persona, options)
+  t.after(() => freeMind(engine, mind))
+  const p = proposal(mind)
+  const [left, centre, right] = fork.lanes
+  async function see(station, lane) {
+    const cell = lattice.cells.find((c) => c.station === station && c.lane === lane)
+    await observe(engine, mind, { ...cell, spot: cell.key, kind: 'ice', source: 'saw', t: 0, conf: 0.55 })
+  }
+  await see(22, centre)
+  await see(23, centre)
+  await see(33, right)
+  const clear = await whatIf(engine, mind, p, persona.risk)
+  await see(22, left)
+  const [facts] = await engine.call(mind.handle, conditions, { ...p, run: mind.run })
+  assert.equal(facts.ice, 3 * 0.55)
+  const weave = await whatIf(engine, mind, p, persona.risk)
+  assert.ok(Math.abs(weave.cost - clear.cost - 4.5 * (1 - persona.risk)) < 1e-9)
 })
 
 test('only a rival in the approach and a scar near the entrance raise this price', async (t) => {
@@ -110,50 +121,69 @@ test('traffic covers the whole signed entrance on both sides, excluding riders c
   }
 })
 
-test('an interrupted trial rolls back its price before an outside read', async (t) => {
+test('the trial prices entrance traffic and each icy glide, even if interrupted', async (t) => {
   const mind = await createMind(engine, persona, options)
   t.after(() => freeMind(engine, mind))
-  const p = proposal(mind)
+  const p = proposal(mind, [{ along: 20, across: -6 }])
   const safe = await engine.call(mind.handle, shortest, p)
+  const patch = lattice.cells.filter((c) => c.lane === fork.lane && c.ice > 0.3)
+  for (const c of patch)
+    await observe(engine, mind, { ...c, kind: 'ice', spot: c.key, t: 0, source: 'saw', conf: c.ice })
+  const original = await engine.call(mind.handle, allEdges)
   let outside
-  await assert.rejects(
-    engine.transaction(
-      mind.handle,
-      async (tx) => {
-        await tx.call(tryLine, { trial: { cost: 0.1 } })
-        const inside = await tx.call(trialRoute, p)
-        assert.deepEqual(await tx.call(shortest, p), safe)
-        assert.ok(inside[0].weight < safe[0].weight)
-        outside = engine.call(mind.handle, trialRoute, p)
-        throw new Error('cancel trial')
-      },
-      { rollback: true },
-    ),
-    /cancel trial/,
-  )
-  assert.deepEqual(await outside, [])
-  assert.deepEqual(await engine.call(mind.handle, shortest, p), safe)
-})
-
-test('a thousand shortcut trials roll back the complete private graph', async (t) => {
-  const mind = await createMind(engine, persona, options)
-  t.after(() => freeMind(engine, mind))
-  const samples = {}
-  const timed = {
+  const cancelled = {
     ...engine,
     transaction(handle, fn, opts) {
+      assert.equal(opts.rollback, true)
       return engine.transaction(
         handle,
-        (tx) =>
-          fn({
-            call(statement, params) {
-              return tx.call(statement, params, (samples[statement.name] ??= []))
-            },
-          }),
+        async (tx) => {
+          const inside = await fn(tx)
+          const staged = await tx.call(allEdges)
+          const changed = []
+          assert.equal(staged.length, original.length)
+          for (const [i, edge] of staged.entries()) {
+            if (edge.props.cost !== original[i].props.cost) {
+              changed.push(edge.kind)
+              if (edge.kind === 'MCUT') {
+                assert.equal(original[i].props.cost, undefined)
+                delete edge.props.cost
+              } else {
+                assert.equal(original[i].props.cost, p.unit)
+                edge.props.cost = p.unit
+              }
+            }
+          }
+          assert.deepEqual(staged, original)
+          assert.deepEqual(changed.sort(), ['MCUT', 'MGLIDE', 'MGLIDE'])
+          const prices = await tx.call(stagedPrices, p)
+          assert.deepEqual(
+            prices.map((r) => r.kind),
+            ['MCUT', 'MGLIDE', 'MGLIDE'],
+          )
+          assert.deepEqual(
+            prices.slice(1).map((r) => r.station),
+            patch.map((c) => c.station),
+          )
+          assert.ok(prices[1].cost > prices[2].cost)
+          assert.equal(prices[0].cost, p.unit + 0.5)
+          assert.deepEqual(await tx.call(shortest, p), safe)
+          assert.ok(inside.take && inside.weight < safe[0].weight)
+          outside = engine.call(mind.handle, stagedPrices, p)
+          throw new Error('cancel trial')
+        },
         opts,
       )
     },
   }
+  await assert.rejects(whatIf(cancelled, mind, p, persona.risk), /cancel trial/)
+  assert.deepEqual(await outside, [])
+  assert.deepEqual(await engine.call(mind.handle, trialRoute, p), [{ weight: safe[0].weight, hops: p.hops }])
+  assert.deepEqual(await engine.call(mind.handle, shortest, p), safe)
+})
+
+test('a thousand shortcut trials roll back the complete private graph', async (t) => {
+  const mind = await trialMind(t)
   const p = proposal(mind)
   const before = await checksum(mind)
   const safe = (await engine.call(mind.handle, shortest, p))[0].weight
@@ -161,23 +191,11 @@ test('a thousand shortcut trials roll back the complete private graph', async (t
   assert.ok(clean.take && clean.weight < safe, JSON.stringify({ clean, safe, p }))
   const { memory } = await loadEngine()
   const start = memory.buffer.byteLength
-  const times = []
-  for (let i = 0; i < 1000; i++) {
-    const t0 = performance.now()
-    const choice = await whatIf(timed, mind, p, persona.risk)
-    times.push(performance.now() - t0)
-    assert.deepEqual(choice, clean)
-  }
+  for (let i = 0; i < 1000; i++) assert.deepEqual(await whatIf(engine, mind, p, persona.risk), clean)
   const growth = (memory.buffer.byteLength - start) / 1048576
   const after = await checksum(mind)
   assert.equal(before, after)
-  const { median, p95 } = sampleStats(times)
-  t.diagnostic(JSON.stringify({ before, after, growth, median, p95, desktopTargetMs: 1.5, safe, clean }))
-  for (const statement of [conditions, tryLine, trialRoute]) {
-    const series = samples[statement.name]
-    assert.equal(series.length, 1000)
-    t.diagnostic(JSON.stringify({ statement: statement.name, ...sampleStats(series) }))
-  }
+  t.diagnostic(JSON.stringify({ before, after, growth, safe, clean }))
   await icy(mind)
   const avoid = await whatIf(engine, mind, p, persona.risk)
   assert.equal(avoid.take, false)
@@ -187,7 +205,7 @@ test('a thousand shortcut trials roll back the complete private graph', async (t
 
 // Ride through Spruce Hollow on the same seeds with and without the sighting.
 // Replay with a fresh drive and no open mind checks the recorded choice.
-function start(seed) {
+function start(seed, persona = cast[4]) {
   const { id, name } = persona
   return new Heat(course, [{ id, name, persona, drive: minded(persona, lines) }], { seed, rules: '2' })
 }
@@ -211,11 +229,11 @@ async function ride(seed, snow) {
     tapedMinds(replay, heat.intents)
     while (replay.ticks < heat.ticks) replay.update(1 / 60, new Set(), 0)
     assert.deepEqual(replay.events, heat.events)
-    const { turns, pisteTacticChanges } = moves(heat, field.stats)
+    const { turns, pisteVetoes } = moves(heat, field.stats)
     return {
       took: Number(heat.events.some((e) => e.kind === 'fork')),
       turns,
-      changed: pisteTacticChanges,
+      vetoes: pisteVetoes,
       intent: heat.intents.find((it) => it.reason === 'piste'),
     }
   } finally {
@@ -228,22 +246,60 @@ test('a belief in ice at Spruce Hollow cuts the actual shortcut take rate by hal
     ice = 0
   const seeds = 8
   let turns = 0,
-    changed = 0,
+    vetoes = 0,
     first
   for (let seed = 1; seed <= seeds; seed++) {
     dry += (await ride(seed, false)).took
     const after = await ride(seed, true)
     ice += after.took
     turns += after.turns
-    changed += after.changed
+    vetoes += after.vetoes
     first ??= after.intent
   }
-  t.diagnostic(JSON.stringify({ seeds, dry, ice, turns, changed, first }))
-  assert.ok(changed > 0)
+  t.diagnostic(JSON.stringify({ seeds, dry, ice, turns, vetoes, first }))
+  assert.ok(vetoes > 0)
   assert.ok(dry > 0 && ice <= dry / 2)
 })
 
-test('a busy turn skips the trial and never retries the same fork', async (t) => {
+test('real scouting at Spruce Hollow changes a fork entry to a piste veto', async (t) => {
+  const world = await courseWorld(engine, course)
+  t.after(() => world.free())
+  const rider = cast[7]
+  const seed = 3
+  async function race(trials) {
+    const heat = start(seed, rider)
+    const field = await openMinds(engine, heat, {
+      lines,
+      lattice,
+      world: () => world,
+      trials,
+      budgetMs: Infinity,
+    })
+    try {
+      while (heat.riders[0].race.d < fork.enter + 10 && heat.clock < 25) {
+        field.frame()
+        await field.settle()
+        heat.update(1 / 60, new Set(), 0)
+      }
+      assert.ok(heat.riders[0].race.d >= fork.enter + 10)
+      assert.equal(field.stats.errors, 0)
+      assert.equal(field.stats.calls[tryLine.name]?.length ?? 0, Number(trials))
+      const { mind } = field.minds()[0]
+      const [facts] = await engine.call(mind.handle, conditions, { ...proposal(mind), run: mind.run })
+      assert.ok(facts.ice > 0)
+      return {
+        took: heat.events.some((e) => e.kind === 'fork'),
+        veto: heat.intents.some((it) => it.reason === 'piste'),
+      }
+    } finally {
+      await field.close()
+    }
+  }
+  assert.deepEqual(await race(false), { took: true, veto: false })
+  assert.deepEqual(await race(true), { took: false, veto: true })
+})
+
+test('a busy turn skips the trial, then the next turn tries that fork exactly once', async (t) => {
   const heat = start(1)
   const rider = heat.riders[0]
   rider.race.phase = 'ski'
@@ -259,17 +315,20 @@ test('a busy turn skips the trial and never retries the same fork', async (t) =>
   }
   const field = await openMinds(slow, heat, { lattice, lines, callMs: 1 })
   t.after(() => field.close())
-  for (const d of [110, 120, 138, 150]) {
+  for (const d of [110, 115, 120, 125, 130]) {
     rider.race.d = d
     field.frame()
     await field.settle()
     heat.clock += 0.25
     heat.ticks += 15
     field.due(rider, heat)
+    // The frame after spending 2 ms may itself be skipped by the scheduler.
+    const attempts = field.stats.turns > 1 ? 1 : 0
+    assert.equal(field.stats.calls[conditions.name]?.length ?? 0, attempts)
+    assert.equal(field.stats.calls[trialRoute.name]?.length ?? 0, attempts)
   }
-  assert.ok(field.stats.turns > 1)
+  assert.ok(field.stats.turns >= 3)
   assert.equal(field.stats.errors, 0)
-  assert.equal(field.stats.calls[conditions.name], undefined)
   assert.ok(!heat.intents.some((e) => e.reason === 'piste'))
 })
 
@@ -320,12 +379,20 @@ test('each Hidden Lake fork uses its own approach and leaves ordinary routes alo
       const p = approach(fork, { mind }, { d: fork.enter - 70, lateral: 0 }, { lane: 4 }, [])
       const [safe] = await engine.call(mind.handle, shortest, p)
       assert.equal(safe.lanes.length, p.hops + 1)
-      const cheap = await whatIf(engine, mind, { ...p, base: 0.1 }, 0)
+      const cheap = await whatIf(engine, mind, p, 0)
       assert.ok(cheap.take && cheap.weight < safe.weight)
-      const dear = await whatIf(engine, mind, { ...p, base: safe.weight }, 0)
+      await learn(engine, mind, {
+        target: null,
+        key: 'fork',
+        context: 'approach',
+        tactic: 'conserve',
+        gain: -1,
+        scars: Array.from({ length: Math.ceil(safe.weight / 4.5) }, () => ({ d: p.d, x: p.x })),
+      })
+      const dear = await whatIf(engine, mind, p, 0)
       assert.equal(dear.take, false)
       assert.equal(dear.weight, safe.weight)
-      assert.deepEqual(await engine.call(mind.handle, trialRoute, p), [])
+      assert.deepEqual(await engine.call(mind.handle, trialRoute, p), [{ weight: safe.weight, hops: p.hops }])
       assert.deepEqual(await engine.call(mind.handle, shortest, p), [safe])
     }
   }

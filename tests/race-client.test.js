@@ -13,13 +13,14 @@ import { grudges } from '../src/relate/statements/feelings.js'
 import { createSelf, loadRivals, loadBeliefs, heard } from '../src/relate/statements/mind.js'
 import { startGate } from '../src/relate/gossip.js'
 import { ask, claimKey } from '../src/relate/paddock.js'
+import { loadCells, loadCut, loadEdges, trialRoute } from '../src/relate/statements/map.js'
 import { tryLine } from '../src/relate/statements/shortcut.js'
 import { readMeta } from '../src/relate/statements/career.js'
 import { loadFeatures, nextGate } from '../src/relate/statements/course.js'
 
 // Keep the real graphs on the host side. Messages can overlap while one handle is busy.
-async function connect() {
-  const dispatch = raceHost(await mindEngine())
+async function connect(host) {
+  const dispatch = raceHost(host ?? (await mindEngine()))
   const worker = {
     postMessage(message) {
       const { id, ...request } = structuredClone(message)
@@ -65,6 +66,39 @@ test('seed a private graph in one worker request with the original catalog and p
   assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [gate(7)])
   await assert.rejects(openSeeded(engine, [[readMeta]]), /Unknown race statement/)
   await engine.free(db)
+})
+
+test('an interrupted map seed frees the unpublished cells locally and in the worker', async () => {
+  const steps = [
+    [loadCells, { cells: [{ id: 0 }, { id: 1 }] }],
+    [loadEdges, { ids: [0, 1], edges: [[0, 1, null, 1]] }],
+  ]
+  for (const remote of [false, true]) {
+    const base = await mindEngine()
+    const calls = []
+    const host = {
+      ...base,
+      transaction(db, fn) {
+        calls.push('begin')
+        return base.transaction(db, (tx) =>
+          fn({
+            call(statement, params) {
+              calls.push(statement.name)
+              if (statement === loadEdges) throw new Error('edge load failed')
+              return tx.call(statement, params)
+            },
+          }),
+        )
+      },
+      free(db) {
+        calls.push('free')
+        return base.free(db)
+      },
+    }
+    const engine = remote ? (await connect(host)).engine : host
+    await assert.rejects(openSeeded(engine, steps), /edge load failed/)
+    assert.deepEqual(calls, ['begin', 'map.loadCells', 'begin', 'map.loadEdges', 'free'])
+  }
 })
 
 test('one worker snapshot reads in order and rejects disguised writes and unknown statements', async (t) => {
@@ -388,14 +422,22 @@ test('worker paddock delivers a tip or rolls the pair back if the countdown ends
 
 test('only a rolling-back worker transaction can stage a shortcut price', async () => {
   const { engine } = await connect()
-  const db = await engine.create()
-  const params = { trial: { cost: 3 } }
+  const db = await openSeeded(engine, [
+    [loadCells, { cells: [{ id: 77 }, { id: 95 }] }],
+    [loadCut, { entry: 77, to: 95, first: 9, last: 9, unit: 1 }],
+  ])
+  const params = { keys: ['77:8', '77:9'], prices: { '77:8': 3, '77:9': 5 } }
+  const route = { from: 77, to: 95 }
   const unknown = /Unknown race statement/
   await assert.rejects(engine.call(db, tryLine, params), unknown)
   await assert.rejects(engine.seed([[tryLine, params]]), unknown)
   await assert.rejects(engine.writeSteps(db, [[tryLine, params]]), unknown)
-  const trial = (tx) => tx.call(tryLine, params)
+  const trial = async (tx) => {
+    await tx.call(tryLine, params)
+    return tx.call(trialRoute, route)
+  }
   await assert.rejects(engine.transaction(db, trial), unknown)
-  assert.deepEqual(await engine.transaction(db, trial, { rollback: true }), [])
+  assert.deepEqual(await engine.transaction(db, trial, { rollback: true }), [{ weight: 9, hops: 3 }])
+  assert.deepEqual(await engine.call(db, trialRoute, route), [])
   await engine.free(db)
 })

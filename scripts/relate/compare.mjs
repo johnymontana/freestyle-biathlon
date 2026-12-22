@@ -2,19 +2,26 @@
 // once on policy v2 and once with a relate each (policy mind), with the measures #63 asks for.
 //   node scripts/relate/compare.mjs [--courses logan-pass,rising-wolf,lake-mcdonald] [--seeds 100]
 //     [--workers 1] [--riders 8] [--rules 2] [--difficulty normal|none] [--senses on|off] [--map on|off] [--json]
+//     [--seed-start 1] [--ablate map,payoffs,what-if] [--learning off] [--save-baseline FILE | --baseline FILE]
+// --seed-list 5,2,8 replaces --seed-start and --seeds and preserves that order.
+// --ablate re-races each named decision off, keeping all other decisions on.
+// --ablate map keeps the private graph for shortcut trials. Use --save-baseline to
+// reuse the v2 and normal mind heats later with --baseline and a new --ablate.
+// --learning on requires cross-heat recall. Each arm has its own serial session
+// across courses and seeds in the order requested. Add learning to --ablate to
+// compare it with fresh minds in every heat.
 // --senses off races the minds without the course's world relate, so they see no snow.
 // --map off keeps sightings and learned tactics but omits the private routes.
 // scripts/relate/gossip.mjs compares the same listener with and without a friendly scout.
-// Episode recall (#61) is still pending. Deterministic for a seed list: a mind
-// heat awaits each turn in the frame it starts, so it repeats from its seed.
+import { readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { setImmediate } from 'node:timers/promises'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { watchMoves, moveSummary } from './mind-measures.mjs'
+import { baselineKey, comparisonArms, seedList } from './comparison-plan.mjs'
+import { lineObserver, pairedMoves, watchMoves, moveSummary } from './mind-measures.mjs'
 import { parseArgs } from 'node:util'
 import { makeCourse } from '../../src/geo.js'
-import { courseLattice, stationAt } from '../../src/relate/lattice.js'
-import { laneAt } from '../../src/relate/senses.js'
+import { courseLattice } from '../../src/relate/lattice.js'
 import { grid, heatRecord, heatSetup, runHeat } from './heat-runner.mjs'
 import { courseWorld, mindEngine, runMindHeat } from './minds-runner.mjs'
 import { qualityObserver } from './race-quality.mjs'
@@ -24,7 +31,13 @@ const { values } = parseArgs({
   options: {
     courses: { type: 'string', default: 'logan-pass,rising-wolf,lake-mcdonald' },
     workers: { type: 'string', default: String(Math.min(12, availableParallelism())) },
-    seeds: { type: 'string', default: '100' },
+    seeds: { type: 'string' },
+    'seed-start': { type: 'string' },
+    'seed-list': { type: 'string' },
+    ablate: { type: 'string' },
+    learning: { type: 'string', default: 'off' },
+    'save-baseline': { type: 'string' },
+    baseline: { type: 'string' },
     riders: { type: 'string', default: '8' },
     rules: { type: 'string', default: '2' },
     difficulty: { type: 'string', default: 'normal' },
@@ -37,21 +50,6 @@ const { values } = parseArgs({
 // A rider recovering from a mistake: one that fell or missed a gate this many seconds before
 // the overtake it is part of.
 const RECOVERY = 5
-
-// Lanes and mistakes over a heat, observed tick by tick beside the race-quality observer.
-function lineObserver() {
-  const lanes = new Map()
-  function each(heat) {
-    for (const r of heat.riders) {
-      // The piste only: a fork's branch is a line of its own.
-      if (r.race.phase !== 'ski' || r.race.line) continue
-      const st = stationAt(r.race.d)
-      if (!lanes.has(st)) lanes.set(st, new Set())
-      lanes.get(st).add(laneAt(r.race.lateral))
-    }
-  }
-  return { each, lanes }
-}
 
 const mean = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null)
 const sd = (xs) => {
@@ -77,6 +75,13 @@ function measure(course, heat, lines, quality) {
     overtakesPerKm: overtakes.length / Number(course.km),
     recoveryOvertakes: overtakes.filter((e) => recovering(e.rider, e.t) || recovering(e.passed, e.t)).length,
     lanesPerStation: mean(stations),
+    ridden: lines.ridden,
+    shortcuts: heat.events
+      .filter((e) => e.kind === 'fork' && e.branch === 'shortcut')
+      .map((e) => e.rider + '@' + e.line),
+    shoves: heat.events.filter((e) => e.kind === 'shove').length,
+    towSeconds: heat.riders.reduce((s, r) => s + r.towSeconds, 0),
+    winner: heat.standings()[0].id,
     falls: falls.length,
     fallsByCause: Object.groupBy(falls, (e) => e.cause ?? 'unknown'),
     quality,
@@ -88,6 +93,9 @@ function summary(heats) {
   const keys = ['timeSpread', 'timeRange', 'scoreSpread', 'scoreRange', 'overtakesPerKm', 'recoveryOvertakes']
   const out = Object.fromEntries(keys.map((k) => [k, round(mean(heats.map((h) => h[k])))]))
   out.lanesPerStation = round(mean(heats.map((h) => h.lanesPerStation)))
+  out.shortcutsPerHeat = round(mean(heats.map((h) => h.shortcuts.length)))
+  out.shovesPerHeat = round(mean(heats.map((h) => h.shoves)))
+  out.towSecondsPerHeat = round(mean(heats.map((h) => h.towSeconds)))
   out.fallsPerHeat = round(mean(heats.map((h) => h.falls)))
   const causes = new Set(heats.flatMap((h) => Object.keys(h.fallsByCause)))
   out.fallsByCause = Object.fromEntries(
@@ -128,7 +136,7 @@ function raceV2(course, seed) {
   return { ...measure(course, heat, lines, watch.result(heat)), riders: heat.riders.length }
 }
 
-async function raceMinds(course, seed, engine, world, lattice) {
+async function raceMinds(course, seed, engine, world, lattice, arm) {
   const setup = heatSetup(course, { ...settings(seed), policy: 'mind' })
   const watch = qualityObserver()
   const lines = lineObserver()
@@ -142,7 +150,7 @@ async function raceMinds(course, seed, engine, world, lattice) {
     engine,
     world,
     lattice,
-    map: values.map === 'on',
+    ...arm,
     lines: setup.lines,
     brains: entries.brains,
     ...setup.options,
@@ -159,13 +167,18 @@ async function raceMinds(course, seed, engine, world, lattice) {
 
 const workers = Number(values.workers)
 delete values.workers
-const count = Number(values.seeds)
-if (![workers, count].every((n) => Number.isSafeInteger(n) && n > 0))
-  throw new Error('workers and seeds must be positive integers')
-for (const key of ['senses', 'map'])
+const seeds = seedList(values)
+const count = seeds.length
+values.seeds = String(count)
+if (!Number.isSafeInteger(workers) || workers <= 0) throw new Error('workers must be a positive integer')
+for (const key of ['senses', 'map', 'learning'])
   if (!['on', 'off'].includes(values[key])) throw new Error(`--${key} must be on or off`)
 const ids = values.courses.split(',')
-const size = Math.min(count, workers)
+const arms = comparisonArms(values)
+const features = Object.keys(arms).filter((name) => name !== 'mind')
+const size = values.learning === 'on' ? 1 : Math.min(count, workers)
+if (values.baseline && (!features.length || values['save-baseline']))
+  throw new Error('use --baseline with --ablate and without --save-baseline')
 
 // A stripe of seeds per worker, with its own engine and one world at a time.
 async function stripe(index) {
@@ -178,13 +191,17 @@ async function stripe(index) {
     const world = values.senses === 'on' ? await courseWorld(engine, course) : null
     const rows = []
     try {
-      for (let seed = index + 1; seed <= count; seed += size) {
-        rows.push({
-          seed,
-          v2: raceV2(course, seed),
-          mind: await raceMinds(course, seed, engine, world, lattice),
-        })
-        console.error(id, 'finished seed', seed, 'of', count)
+      for (let i = index; i < count; i += size) {
+        const seed = seeds[i]
+        const row = { i, seed }
+        if (!values.baseline) {
+          row.v2 = raceV2(course, seed)
+          row.mind = await raceMinds(course, seed, engine, world, lattice, arms.mind)
+        }
+        for (const name of features)
+          row[name] = await raceMinds(course, seed, engine, world, lattice, arms[name])
+        rows.push(row)
+        console.error(id, 'finished seed', seed, '(' + (i + 1) + ' of ' + count + ')')
         await setImmediate() // let worker stderr drain between heats
       }
     } finally {
@@ -206,27 +223,49 @@ function worker(index) {
 
 if (!isMainThread) parentPort.postMessage(await stripe(workerData))
 else {
+  const key = values.baseline || values['save-baseline'] ? baselineKey(values, seeds) : null
+  const saved = values.baseline && JSON.parse(readFileSync(values.baseline, 'utf8'))
+  if (saved && saved.key !== key) throw new Error('baseline code, settings or ordered seeds differ')
   const parts =
     size === 1 ? [await stripe(0)] : await Promise.all(Array.from({ length: size }, (_, i) => worker(i)))
+  const baseline = []
   const report = ids.map((course, i) => {
-    // Add floats in seed order regardless of completion order.
-    const rows = parts.flatMap((part) => part[i]).sort((a, b) => a.seed - b.seed)
+    // Add floats in the requested order regardless of worker completion order.
+    const rows = parts.flatMap((part) => part[i]).sort((a, b) => a.i - b.i)
+    if (saved)
+      for (const row of rows) {
+        const entry = saved.baseline[i][row.i]
+        if (entry.seed !== row.seed) throw new Error('baseline seed mismatch')
+        row.v2 = entry.v2
+        row.mind = entry.mind
+      }
+    if (values['save-baseline']) baseline.push(rows.map(({ seed, v2, mind }) => ({ seed, v2, mind })))
     const minds = rows.map((r) => r.mind)
+    const mind = { ...summary(minds), ...moveSummary(minds) }
+    const ablations = {}
+    for (const name of features) {
+      const off = rows.map((r) => r[name])
+      const paired = pairedMoves(rows.map((r) => ({ seed: r.seed, on: r.mind, off: r[name] })))
+      ablations[name] = { paired, off: { ...summary(off), ...moveSummary(off) } }
+    }
+    mind.mapLaneChanges = ablations.map?.paired.differentLanes ?? null
     return {
       course,
       seeds: count,
-      v2: { ...summary(rows.map((r) => r.v2)), ...moveSummary(null) },
-      mind: { ...summary(minds), ...moveSummary(minds) },
+      v2: { ...summary(rows.map((r) => r.v2)), ...moveSummary(null), mapLaneChanges: null },
+      mind,
+      ablations,
     }
   })
+  if (values['save-baseline']) writeFileSync(values['save-baseline'], JSON.stringify({ key, baseline }))
   const table = (head, body) =>
     [head, head.map(() => '---'), ...body].map((cells) => `| ${cells.join(' | ')} |`).join('\n')
 
-  if (values.json) console.log(JSON.stringify({ settings: values, report }))
+  if (values.json) console.log(JSON.stringify({ settings: values, seeds, report }))
   else
     for (const r of report) {
       console.log(
-        `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, difficulty ${values.difficulty}, senses ${values.senses}, map ${values.map}\n`,
+        `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, difficulty ${values.difficulty}, senses ${values.senses}, map ${values.map}, learning ${values.learning}, seeds ${values['seed-list'] ?? seeds[0] + '–' + seeds.at(-1)}\n`,
       )
       const flat = (s) => ({
         ...s,
@@ -239,5 +278,27 @@ else {
       const body = keys.map((k) => [k, show(a[k]), show(b[k])])
       body.push(['fallsByCause', JSON.stringify(r.v2.fallsByCause), JSON.stringify(r.mind.fallsByCause)])
       console.log(table(['measure', 'policy v2', 'mind'], body) + '\n')
+      for (const [name, { paired, off }] of Object.entries(r.ablations)) {
+        console.log(`### ${name} on and off\n`)
+        console.log(
+          `Different ridden lanes at ${paired.differentLanes} of ${paired.matchedStations} matched rider-stations, across ${paired.differentRiders} rider-heats and ${paired.differentHeats} heats. Different shortcut choices at ${paired.differentShortcuts} forks. Winner changed in ${paired.differentWinners} heats.\n`,
+        )
+        const other = flat(off)
+        const measures = [
+          'lanesPerStation',
+          'shortcutsPerHeat',
+          'shovesPerHeat',
+          'towSecondsPerHeat',
+          'fallsPerHeat',
+          'overtakesPerKm',
+          ...Object.keys(r.mind.quality).map((k) => 'quality.' + k),
+        ]
+        console.log(
+          table(
+            ['measure', 'on', 'off', 'on minus off'],
+            measures.map((k) => [name + '.' + k, b[k], other[k], round(b[k] - other[k])]),
+          ) + '\n',
+        )
+      }
     }
 }

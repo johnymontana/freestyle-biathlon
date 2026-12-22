@@ -1,4 +1,4 @@
-// One rider's private piste (#50). These share the mind's handle and seed transaction.
+// One rider's private piste (#50). These share the mind's handle.
 import { statement } from './index.js'
 
 export const cellId = statement(
@@ -28,12 +28,21 @@ export const loadEdges = statement(
   null,
 )
 
-// A shortcut only has a price during a trial. The ordinary route planner
-// and snow updates traverse MGLIDE exclusively.
+// Enter the strip just before its first station and leave after its last.
+// Each station has one incoming edge that a trial can price by cell key.
+// The two MCUT edges keep the ordinary planner and piste repricer out.
 export const loadCut = statement(
   'map.loadCut',
   `MATCH (a:MCell {id: $entry}), (b:MCell {id: $to})
-   CREATE (a)-[:MCUT]->(b)`,
+   UNWIND range($first - 1, $last) AS station
+   CREATE (c:CutCell {entry: $entry, station: station, key: toString($entry) + ':' + toString(station)})
+   WITH a, b, c ORDER BY c.station
+   WITH a, b, collect(c) AS cells
+   WITH a, b, cells[0] AS gate, last(cells) AS exitCell, cells
+   CREATE (a)-[:MCUT]->(gate), (exitCell)-[:MCUT {cost: $unit}]->(b)
+   WITH cells UNWIND range(1, size(cells)-1) AS i
+   WITH cells[i-1] AS src, cells[i] AS dst
+   CREATE (src)-[:MGLIDE {cost: $unit}]->(dst)`,
   'write',
   null,
 )
@@ -45,28 +54,29 @@ export const changeCost = statement(
   `UNWIND $changes AS p MATCH (c:MCell) WHERE c.id = p.id
    SET c += p.factors
    WITH c MATCH (c)<-[e:MGLIDE]-()
-   SET e.cost = e.base * coalesce(c.ice, 1) * coalesce(c.well, 1)
+   WITH c, e, coalesce(e.base, e.cost) AS b
+   SET e.base = b, e.cost = b * coalesce(c.ice, 1) * coalesce(c.well, 1)
                        * coalesce(c.powder, 1) * coalesce(c.goodLine, 1)`,
   'write',
   0.5,
 )
 
+// Piste ids are station × 9 + lane (cellId in lattice.js).
 export const shortest = statement(
   'map.replan',
   `MATCH (a:MCell {id: $from}), (b:MCell {id: $to})
    CALL apoc.algo.dijkstra(a, b, 'MGLIDE>', 'cost') YIELD path, weight
-   RETURN weight, [n IN nodes(path) | n.lane] AS lanes`,
+   RETURN weight, [n IN nodes(path) | n.id % 9] AS lanes`,
   'read',
   0.5,
 )
 
-// The forward path from the sign to this merge spans one fork. The fifth
-// argument supplies the trial price only for the unpriced MCUT. All the
-// piste edges have their own costs, including previous snow updates.
+// Dijkstra skips unpriced edges without a default weight. Only the trial
+// opens the entrance. Before and after it, both planners see the piste.
 export const trialRoute = statement(
   'map.trialRoute',
-  `MATCH (t:Trial), (a:MCell {id: $from}), (b:MCell {id: $to})
-   CALL apoc.algo.dijkstra(a, b, 'MGLIDE>|MCUT>', 'cost', t.cost) YIELD path, weight
+  `MATCH (a:MCell {id: $from}), (b:MCell {id: $to})
+   CALL apoc.algo.dijkstra(a, b, 'MGLIDE>|MCUT>', 'cost') YIELD path, weight
    RETURN weight, length(path) AS hops`,
   'read',
   0.5,
