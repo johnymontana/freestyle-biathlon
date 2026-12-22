@@ -842,8 +842,14 @@ export class Atlas {
     // Names and pins keep off the scale bar.
     const s = this.air ? flightPlate(view) : scalePlate(view, l)
     exclude.place.push(rect(undefined, s.t - 4, s.r + 4, s.b + 4))
-    if (this.air) exclude.avoid = [{ l: 0, t: s.t, r: s.r, b: s.b }]
-    else exclude.pin.push(rect(undefined, s.t - 4, s.r + 4, s.b + 4))
+    if (this.air) {
+      // Nor under the readout, which grows with its text.
+      const r = this.readoutRect()
+      exclude.avoid = [
+        { l: 0, t: s.t, r: s.r, b: s.b },
+        { l: 0, t: r.top, r: r.right, b: h },
+      ]
+    } else exclude.pin.push(rect(undefined, s.t - 4, s.r + 4, s.b + 4))
     // The course's distance marks and range numbers keep off what the names do (#287).
     exclude.mark = exclude.place
     const out = compose(

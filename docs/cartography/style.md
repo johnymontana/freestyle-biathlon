@@ -218,7 +218,7 @@ Every 2D map draws through `src/carto/`, which takes canvas contexts from its ca
 - `bands.js`: band names, `bandTracker()` and the legacy switches.
 - `layers/`: one module per layer. A layer is `{ name, draw(ctx, view, state), bands?, when?(view, state) }`.
 - `compose.js`: `presets` (`coursePicker`, `courseMap`, `flightChart`, `skiMini`, `flightMini`, `card`, `cockpit`), each a list of layers bottom to top plus options, and `compose(ctx, view, state, preset)`, which returns what layers leave in `state.out`, such as pin hit targets.
-- `labels.js`: `placeLabels(candidates, { width, height, exclude, taken, obstacles, avoid, cap })`, the one label engine. Callers pass the rectangles their buttons cover in `exclude`; the course map measures its buttons, since a phone lays them out differently. Pins keep off `avoid`, the flight chart's scale bar, where they can. `layout.js` builds the course pins and, through `names.js`, the gazetteer names for it.
+- `labels.js`: `placeLabels(candidates, { width, height, exclude, taken, obstacles, avoid, cap })`, the one label engine. Callers pass the rectangles their buttons cover in `exclude`; the course map measures its buttons, since a phone lays them out differently. Pins keep off `avoid`, the flight chart's scale bar and readout, where they can. `layout.js` builds the course pins and, through `names.js`, the gazetteer names for it.
 - `names.js`: which gazetteer names a band shows and their candidate slots. `text.js`: fonts from the type classes, letters along a path and halo drawing.
 - `feather.js`: rounds the cell steps of a class map as it is painted, for the life zones and the bedrock.
 - `draw.js`: shared strokes, dots, halo labels, routes and arrows.
