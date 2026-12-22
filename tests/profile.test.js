@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { personalBest } from '../src/course-identity.js'
+import { flightRecords } from '../src/flight-records.js'
 import { dropFor } from '../src/flight-sites.js'
 import { lines } from '../src/geo.js'
 import { PROFILE_KEY, Profile, defaults, records } from '../src/profile.js'
@@ -299,4 +300,50 @@ test('the logbook travels with the profile, twice without adding up, and bad inp
     new Profile({ storage: target }).import(JSON.stringify(doc))
     assert.equal(target.getItem(key), null)
   }
+})
+
+test('a hostile logbook in a file is read strictly, and a file that throws changes nothing (#355)', () => {
+  const key = 'rush.logbook.flight2'
+  const site = dropFor('reynolds-creek').id
+  const doc = JSON.parse(new Profile({ storage: store() }).export())
+  const take = (logbook) => {
+    const storage = store()
+    const file = { ...doc, records: { ...doc.records, landings: { [site]: 80 }, flight: { logbook } } }
+    new Profile({ storage }).import(JSON.stringify(file))
+    assert.equal(storage.getItem('rush.landing.' + site), '80')
+    return JSON.parse(storage.getItem(key))
+  }
+  // Wrong shapes that once threw, or were coerced.
+  assert.deepEqual(take({ v: 1, marks: { includes: 5 } }).marks, [])
+  assert.deepEqual(take({ v: 1, marks: 'Powder, Toe-in' }).marks, [])
+  assert.equal(take({ v: 1, totals: { legs: { valueOf: 5, toString: 5 } } }).totals.legs, 0)
+  const { totals } = take({
+    v: 1,
+    totals: { arounds: 1.5, strikes: '4', legs: [3], manual: 1.5, auto: true },
+  })
+  assert.deepEqual(totals, { manual: 1.5, auto: 0, legs: 0, arounds: 0, strikes: 0, over: 0 })
+  const page = { landings: true, strikes: { valueOf: 5 }, firm: '2', last: { filter: 1 }, s: ['2026-12-20'] }
+  assert.deepEqual(take({ v: 1, sites: { [site]: page } }).sites[site], {
+    landings: 0,
+    strikes: 0,
+    firm: 0,
+    last: [],
+    s: null,
+  })
+  // Whatever goes wrong while the file is read, nothing has been written by then.
+  const storage = store({ 'rush.landing.west-glacier': '5' })
+  const profile = new Profile({ storage })
+  const before = [storage.snapshot(), structuredClone(profile.data)]
+  const { clean } = flightRecords.logbook
+  flightRecords.logbook.clean = () => {
+    throw new TypeError('broken')
+  }
+  try {
+    const flight = { school: ['hover'], logbook: { v: 1 } }
+    const file = { ...doc, records: { ...doc.records, landings: { [site]: 80 }, flight } }
+    assert.throws(() => profile.import(JSON.stringify(file)), /broken/)
+  } finally {
+    flightRecords.logbook.clean = clean
+  }
+  assert.deepEqual([storage.snapshot(), profile.data], before)
 })

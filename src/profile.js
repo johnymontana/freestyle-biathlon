@@ -1,7 +1,7 @@
 import { bestOf } from './course-identity.js'
 import { recordKeys } from './formats.js'
 import { FLIGHT_RULES, HANDLING } from './flight-rules.js'
-import { flightRecords, readFlight, writeFlight } from './flight-records.js'
+import { flightRecords, readFlight } from './flight-records.js'
 import { sites } from './flight-sites.js'
 import { lines } from './geo.js'
 import { landingRecord } from './tour-records.js'
@@ -218,20 +218,11 @@ export class Profile {
     const file = parse(text)
     const data = isObject(file) && file.format === FORMAT ? normalize(file.profile) : null
     if (!data) throw new Error('This file is not a Glacier Rush profile.')
-    this.data = data
-    if (this.storage) {
-      this.memoryOnly = false
-      this.warning = null
-    }
     // The file's records go back to their own keys. A best or landing grade only ever rises, as
-    // ADR 0015 keeps the higher score.
-    const write = (key, value) => {
-      try {
-        this.storage?.setItem(key, value)
-      } catch {
-        /* The owner's key keeps what it had. */
-      }
-    }
+    // ADR 0015 keeps the higher score. The whole file is read before anything changes, so one that
+    // throws leaves everything as it was.
+    const writes = []
+    const write = (key, value) => writes.push([key, value])
     const saved = isObject(file.records) ? file.records : {}
     const current = this.records()
     for (const { id } of this.courses.flatMap(recordKeys)) {
@@ -248,15 +239,26 @@ export class Profile {
       if (HANDLING.includes(level) || current.landings[flown])
         write(LANDING + flown, JSON.stringify(HANDLING.includes(level) ? level : null))
     }
-    for (const [name, { clean, merge }] of Object.entries(flightRecords)) {
+    for (const [name, { key, clean, merge }] of Object.entries(flightRecords)) {
       const value = clean(isObject(saved.flight) ? saved.flight[name] : null)
       const mine = current.flight?.[name]
-      if (value && this.storage) writeFlight(name, mine ? merge(mine, value) : value, this.storage)
+      if (value) write(key, JSON.stringify(mine ? merge(mine, value) : value))
     }
     // The tour moves only forward: a file with fewer finished runs leaves this browser's tour.
     const runs = (tour) => (isObject(tour?.completed) ? Object.keys(tour.completed).length : 0)
     if (isObject(saved.tour) && (!current.tour || runs(saved.tour) >= runs(current.tour)))
       write(TOUR, JSON.stringify(saved.tour))
+    this.data = data
+    if (this.storage) {
+      this.memoryOnly = false
+      this.warning = null
+    }
+    for (const [key, value] of writes)
+      try {
+        this.storage?.setItem(key, value)
+      } catch {
+        /* The owner's key keeps what it had. */
+      }
     this.save()
     return file.career
   }

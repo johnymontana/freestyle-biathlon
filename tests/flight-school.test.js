@@ -244,6 +244,8 @@ test('the hints after a take-off wait for the pilot to do each thing', () => {
   }
   assert.equal(frame(60), 0)
   flight.yawRate = 0.5
+  // The autopilot's turn is not the pilot's.
+  assert.equal(learn(hint, contact, [], true), 0)
   assert.equal(frame(), 1)
   flight.speed = 20
   assert.equal(frame(), 2)

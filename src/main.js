@@ -91,7 +91,7 @@ import { flightGround } from './flight-ground.js'
 import { flightAssets } from './scene-assets.js'
 import { flightLandscape } from './flight-landscape.js'
 import { Flight } from './flight-motion.js'
-import { readFlight, writeFlight } from './flight-records.js'
+import { flownRules1, readFlight, writeFlight } from './flight-records.js'
 import { flightModel, flightRulesFor } from './flight-rules.js'
 import { Touchdown } from './touchdown.js'
 import { Autopilot } from './autopilot.js'
@@ -1034,6 +1034,7 @@ function restart() {
 }
 function releaseFlight() {
   if (!air) return
+  air.log?.close()
   pilot.dispose()
   air.hud?.dispose()
   air.views?.dispose()
@@ -1162,7 +1163,8 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
   air.contact = new Touchdown(air.flight)
   air.flight.objective = destination()
   log = two?.logbook
-  if (log && !lesson) (air.log = log).begin(air.flight, tour, fresh)
+  log?.begin(air.flight, tour, fresh)
+  if (!lesson) air.log = log
   // The group waits outside at a pickup or a drop (#352).
   two?.rules2.wait(air.contact, site)
   air.autopilot = new Autopilot(air.flight)
@@ -1228,33 +1230,40 @@ function updateFlight(ts, dt, delta) {
   // Leaving flight discards the autopilot with the rest of `air`.
   if (commands.includes('pause')) return pause()
   const { model } = air.flight
-  if (model && air.lesson !== null) air.lesson = model.learn(air.lesson, air.contact, commands)
+  if (model && air.lesson !== null)
+    air.lesson = model.learn(air.lesson, air.contact, commands, air.autopilot.isActive)
   if (commands.includes('map') && !air.school) return openMap()
   if (commands.includes('camera')) air.views.cycle()
   if (commands.includes('names')) air.names = !air.names
   // The group aboard and the air between sites follow the objective's drop.
   air.flight.objective = destination()
   const { controls, notice } = air.autopilot.control(input, dropFor(destination()), dt)
-  air.notice = notice ?? air.notice
+  air.notice = (notice && air.school ? 'school' : notice) ?? air.notice
   const event = air.contact.update(dt, controls)
   const arrival = tour.contact(event)
   const type = event?.type
   const earned = air.log?.update(air.contact, event, arrival, dt, air.autopilot.isActive, tour)
   if (earned?.length) air.earned = earned
+  if (!model && event) flownRules1()
   // Rules 2 ignores input through a strike and gives it back with none held (#351).
   const struck = type === 'impact' || type === 'recovered'
   if (type === 'grounded') air.flight.model.restart(air.contact, air.school ?? tour, event)
   if (struck) resetInput()
   if (struck || arrival) air.autopilot.disengage()
-  if (type === 'recovered' && air.contact.parked) air.flight.model.wait(air.contact, tour.checkpoint)
+  // No group waits at flight school.
+  if (type === 'recovered' && air.contact.parked && !air.school) model.wait(air.contact, tour.checkpoint)
   if (air.school?.update(air.contact, event, dt)) {
     freeze()
+    announce(log.news(tour))
     return openSchool(menu, air.school.result)
   }
   // Rules 2's group steps out before the runs are offered (#352).
   if (arrival) air.landing = arrival
   const unloading = arrival && air.flight.model?.unload(air.contact, arrival)
-  if (air.contact.stage?.skip && readPad()?.buttons[0]?.pressed) skipStage()
+  // A fresh press: A held since the touchdown does not skip.
+  const confirm = !!readPad()?.buttons[0]?.pressed
+  if (confirm && !air.confirm) skipStage()
+  air.confirm = confirm
   air.caption = air.flight.model?.radio(air.contact, event, dt)
   air.elapsed += dt
   if (graphics.sample(delta)) world.setQuality(graphics.detail)
@@ -1268,7 +1277,8 @@ function updateFlight(ts, dt, delta) {
 }
 
 // Rules 2's card for the next leg (#353). The flight holds still under it, as under the map.
-function briefing(force) {
+// `otherwise` runs when no card is due, as always under rules 1.
+function briefing(force, otherwise = resume) {
   const objective = tour.objective
   const card = air.flight.model?.brief({
     flight: air.flight,
@@ -1277,7 +1287,7 @@ function briefing(force) {
     best: tour.best(dropFor(objective).id),
     force,
   })
-  if (!card) return resume()
+  if (!card) return otherwise()
   freeze()
   const { title, html, go, mute } = card
   panel(
@@ -1302,9 +1312,14 @@ function legacyBest() {
   return best === null ? '' : ' · Flight rules 1 best ' + best
 }
 
+// Ratings just earned (#355).
+function announce(ratings) {
+  if (ratings?.length) toast('New rating · ' + ratings.join(', '))
+}
+
 function offerRuns(arrival, title = 'Tour resumed') {
   freeze()
-  if (air.earned) toast('New rating · ' + air.earned.join(', '))
+  announce(air.earned)
   air.earned = null
   const { id } = tour.checkpoint
   const courses = atlas.courses
@@ -2187,7 +2202,7 @@ function openMap() {
       target: tour.objective,
       completed: tour.completed,
       onGuide: (id) => (picked = tour.target(id)),
-      onClose: () => (picked ? briefing() : onClose()),
+      onClose: () => (picked ? briefing(false, onClose) : onClose()),
       names: air.names,
       onNames: (value) => (air.names = value),
       path: air.autopilot.isActive ? air.autopilot.route.points : null,

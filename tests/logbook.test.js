@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { panelControls } from '../src/controls.js'
-import { flightRecords } from '../src/flight-records.js'
+import { flightRecords, flownRules1 } from '../src/flight-records.js'
 import { dropFor, siteById, sites } from '../src/flight-sites.js'
 import { lines } from '../src/geo.js'
 import { Logbook } from '../src/logbook.js'
@@ -256,11 +256,17 @@ test('nothing is written without a flight event, in Quick Run or in replay', () 
   assert.equal(writes, 2)
   // The game touches it only from a tour flight and from the summary of a finished tour.
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
-  const calls = [...main.matchAll(/\blog\)?\??\.(begin|update|summary)\(/g)]
-  assert.deepEqual(calls.map((m) => m[1]).sort(), ['begin', 'summary', 'update'])
+  const calls = [...main.matchAll(/\blog\)?\??\.(begin|update|summary|close|news)\(/g)]
+  assert.deepEqual(calls.map((m) => m[1]).sort(), ['begin', 'close', 'news', 'summary', 'update'])
   const owner = (at) => [...main.slice(0, at).matchAll(/^(?:async )?function (\w+)/gm)].at(-1)[1]
   const owners = Object.fromEntries(calls.map((m) => [m[1], owner(m.index)]))
-  assert.deepEqual(owners, { begin: 'startFlight', update: 'updateFlight', summary: 'resultsPanel' })
+  assert.deepEqual(owners, {
+    begin: 'startFlight',
+    update: 'updateFlight',
+    summary: 'resultsPanel',
+    close: 'releaseFlight',
+    news: 'updateFlight',
+  })
   assert.match(main, /const summary = complete\s*\?/)
 })
 
@@ -281,4 +287,82 @@ test('a controller steps through the rows and back to the button', () => {
   press('MenuDown')
   assert.equal(ownerDocument.activeElement.name, 'a')
   assert.match(asked, /\.watch/)
+})
+
+test('a leg ends at a site, not on the snow short of it', () => {
+  // On autopilot to open snow 450 m out, then a hop into the ring: the autopilot flew this leg.
+  const auto = pilot()
+  auto.fly(100, true)
+  auto.contact.reading = { nearest: dropFor('bowman-lake'), distance: 450 }
+  auto.send({ type: 'parked', site: null, first: {} })
+  auto.fly(5)
+  assert.deepEqual(auto.land('bowman-lake', 80), [])
+  assert.equal(auto.saved().totals.legs, 1)
+  // By hand, down outside the ring, then in: still one leg by hand, through the cloud it met before.
+  const hand = pilot()
+  hand.flight.cloud = 0.6
+  hand.fly(100)
+  hand.flight.cloud = 0
+  hand.contact.reading = { nearest: dropFor('bowman-lake'), distance: 20 }
+  hand.send({ type: 'parked', site: null, first: {} })
+  hand.fly(5)
+  assert.deepEqual(hand.land('bowman-lake', 92), ['Powder', 'Hands on'])
+  assert.equal(hand.saved().totals.legs, 1)
+  // Settling before such a stop still counts against High and heavy.
+  hand.flight.settles = 1
+  hand.send({ type: 'parked', site: null, first: {} })
+  assert.deepEqual(hand.land('josephine-bowl', 92), [])
+  // Whole skids on a toe-in bar park at the drop without arriving.
+  const toe = pilot()
+  toe.fly(50)
+  toe.send({ type: 'parked', site: dropFor('rising-wolf'), first: {} })
+  assert.deepEqual(toe.land('rising-wolf', 60), ['Toe-in', 'Hands on'])
+  assert.equal(toe.saved().totals.legs, 1)
+})
+
+test('three strikes on Expert start the leg afresh, so it can be flown by hand', () => {
+  const p = pilot()
+  p.fly(10, true)
+  p.send({ type: 'grounded', first: {} })
+  p.fly(10)
+  assert.deepEqual(p.land('bowman-lake', 60), ['Hands on'])
+})
+
+test('leaving in the air keeps the time flown, and leaving parked writes nothing', () => {
+  const p = pilot()
+  const { setItem } = p.storage
+  let writes = 0
+  p.storage.setItem = (key, value) => (writes++, setItem(key, value))
+  p.log.close()
+  assert.equal(writes, 0)
+  p.fly(30)
+  p.flight.arounds = 1
+  p.log.close()
+  assert.ok(Math.abs(p.saved().totals.manual - 30) < 1e-6)
+  assert.equal(p.saved().totals.arounds, 1)
+  p.log.close()
+  assert.equal(writes, 1)
+})
+
+test('Solo through flight school is news once', () => {
+  const p = pilot()
+  assert.deepEqual(p.log.news(p.tour), [])
+  p.storage.setItem(
+    'rush.school.flight2',
+    JSON.stringify(['hover', 'pedal', 'taxi', 'slide', 'circuit', 'land']),
+  )
+  assert.deepEqual(p.log.news(p.tour), ['Solo'])
+  assert.deepEqual(p.log.news(p.tour), [])
+})
+
+test('a tour with a leg under rules 1 cannot earn Chief pilot', () => {
+  const p = pilot()
+  for (const { id } of lines) p.tour.completed.set(id, { points: 95, grade: 'S' })
+  flownRules1(p.storage)
+  assert.equal(p.saved().clean, false)
+  assert.doesNotMatch(p.log.summary(p.tour), /Chief pilot/)
+  // With no logbook it writes none.
+  const empty = store()
+  flownRules1(empty)
+  assert.equal(empty.getItem(KEY), null)
 })

@@ -15,7 +15,8 @@ const union = (a, b) => [...new Set([...a, ...b])]
 // when the tour in hand began, which is `clean` until a strike.
 const MARKS = ['Powder', 'High and heavy', 'Toe-in', 'Chief pilot', 'Hands on']
 const pick = (ids, value) => Object.fromEntries(ids.map((id) => [id, value(id)]))
-const counts = (ids, v) => pick(ids, (id) => (v?.[id] > 0 && v[id] < 1e9 ? +v[id] : 0))
+const counts = (ids, v, ok = Number.isInteger) =>
+  pick(ids, (id) => (ok(v?.[id]) && v[id] > 0 && v[id] < 1e9 ? v[id] : 0))
 const array = (v, keep) => (Array.isArray(v) ? v.filter(keep) : [])
 const cleanLogbook = (v) =>
   v?.v === 1
@@ -26,11 +27,14 @@ const cleanLogbook = (v) =>
           return {
             ...counts(['landings', 'strikes', 'firm'], site),
             last: array(site?.last, (n) => Number.isInteger(n) && n >= 0 && n <= 100).slice(-5),
-            s: /^\d{4}-\d\d-\d\d$/.test(site?.s) ? site.s : null,
+            s: typeof site?.s === 'string' && /^\d{4}-\d\d-\d\d$/.test(site.s) ? site.s : null,
           }
         }),
-        totals: counts(['manual', 'auto', 'legs', 'arounds', 'strikes', 'over'], v.totals),
-        marks: MARKS.filter((m) => v.marks?.includes?.(m)),
+        totals: {
+          ...counts(['manual', 'auto'], v.totals, Number.isFinite),
+          ...counts(['legs', 'arounds', 'strikes', 'over'], v.totals),
+        },
+        marks: list(MARKS)(v.marks) ?? [],
         had: array(v.had, (r) => typeof r === 'string').slice(0, 20),
         clean: v.clean === true,
       }
@@ -70,4 +74,9 @@ export function writeFlight(name, value, storage) {
   } catch {
     return false
   }
+}
+// A tour flown in part under rules 1, where strikes are not logged, cannot earn Chief pilot (#355).
+export function flownRules1(storage) {
+  const book = readFlight('logbook', storage)
+  if (book?.clean) writeFlight('logbook', { ...book, clean: false }, storage)
 }

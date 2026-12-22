@@ -170,7 +170,7 @@ export function schoolMenu(tour, result, storage) {
 }
 
 // The one-line hints after a take-off from the base, for a pilot who skipped the school: the next
-// comes when this one is done. Returns the hint to show, in flightLesson()'s order.
+// comes when the pilot, not the autopilot, has done this one. Returns the hint to show, in flightLesson()'s order.
 const did = [
   (f) => Math.abs(f.yawRate) > 0.2,
   (f) => f.speed > 15,
@@ -179,5 +179,5 @@ const did = [
   (f, commands) => commands.includes('map'),
   (f, commands) => commands.includes('camera'),
 ]
-export const learn = (hint, { flight, parked }, commands) =>
-  !parked && did[hint]?.(flight, commands) ? hint + 1 : hint
+export const learn = (hint, { flight, parked }, commands, auto) =>
+  !parked && !auto && did[hint]?.(flight, commands) ? hint + 1 : hint

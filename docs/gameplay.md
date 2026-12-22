@@ -137,10 +137,10 @@ If you skip the school, one-line control hints follow your first take-off from t
 | Ridge          | A or better at Garden Wall.                                  |
 | Whiteout       | A or better at Mount Brown.                                  |
 | Toe-in         | Land at Rising Wolf on Standard or Expert.                   |
-| Chief pilot    | A full tour at S or A everywhere with no strikes.            |
+| Chief pilot    | A full rules 2 tour at S or A everywhere with no strikes.    |
 | Hands on       | A whole leg to a pad of grade 6 or higher without autopilot. |
 
-The autopilot stays free. Only Hands on looks at it. The logbook covers flight rules 2 and goes with your profile file.
+A leg ends when you land at a drop or stop inside a pickup or the base ring. Setting down on open snow or outside the ring is still the same leg. The autopilot stays free. Only Hands on looks at it. The logbook covers flight rules 2 and goes with your profile file. A tour flown in part with `?flight=1` cannot earn Chief pilot, because strikes there are not logged.
 
 ### Land and choose a run
 

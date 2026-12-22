@@ -297,3 +297,27 @@ test('a controller moves between the card’s buttons and confirms', () => {
   panelControls(panel, (code) => code === 'Space')
   assert.deepEqual(clicked, ['Ready', 'Don’t show again'])
 })
+
+test('one descent makes one go-around, and a strike makes none (#355)', () => {
+  const f = flightTo('reynolds-creek')
+  const step = (out, up) => (f.at(out, up), f.say())
+  const count = () => f.flight.arounds ?? 0
+  for (const up of [90, 45, 15, 30]) step(100, up)
+  assert.equal(count(), 0)
+  // Hovering about 40 m after going around is still the one.
+  for (const up of [41, 39, 42, 38, 45, 30, 41]) step(100, up)
+  assert.equal(count(), 1)
+  step(100, 15)
+  step(100, 41)
+  assert.equal(count(), 2)
+  // A strike near the pad goes back to the approach fix, high above it.
+  for (let k = 0; k < 2; k++) {
+    step(40, 10)
+    f.flight.striking = true
+    step(40, 1)
+    step(500, 144)
+    f.flight.striking = false
+    step(500, 144)
+  }
+  assert.equal(count(), 2)
+})

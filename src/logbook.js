@@ -73,15 +73,35 @@ export class Logbook {
     const book = this.read()
     this.had = this.earned(tour)
     if (fresh) {
-      Object.assign(book, { clean: true, had: this.had })
+      Object.assign(book, { clean: true, had: [...this.had] })
       this.write()
     }
+    this.flight = flight
     this.flown = { manual: 0, auto: 0 }
     this.over = this.arounds = 0
     this.leave(flight, tour.checkpoint)
   }
   leave({ settles }, from) {
     this.leg = { from, settles, auto: false, cloud: false }
+  }
+
+  // Adds the flying since the last write to the logbook.
+  count() {
+    const { flight, flown } = this
+    const { totals } = this.read()
+    totals.manual += flown.manual
+    totals.auto += flown.auto
+    flown.manual = flown.auto = 0
+    totals.over += flight.exceedances - this.over
+    this.over = flight.exceedances
+    totals.arounds += (flight.arounds ?? 0) - this.arounds
+    this.arounds = flight.arounds ?? 0
+  }
+  // The pilot leaves the flight, perhaps in the air.
+  close() {
+    if (!this.flown.manual && !this.flown.auto) return
+    this.count()
+    this.write()
   }
 
   // One frame. `event` is the contact's and `arrival` the Tour's. Returns the ratings just earned.
@@ -91,17 +111,14 @@ export class Logbook {
     leg.auto ||= auto
     leg.cloud ||= flight.cloud > 0.4
     const type = arrival ? 'arrival' : event?.type
+    // Three strikes on Expert start the leg again.
+    if (type === 'grounded') this.leave(flight, leg.from)
     if (!['arrival', 'parked', 'impact', 'firm'].includes(type)) return []
-    const { totals, sites, marks } = this.read()
-    totals.manual += flown.manual
-    totals.auto += flown.auto
-    flown.manual = flown.auto = 0
-    totals.over += flight.exceedances - this.over
-    this.over = flight.exceedances
-    totals.arounds += (flight.arounds ?? 0) - this.arounds
-    this.arounds = flight.arounds ?? 0
-    const site = arrival?.site ?? event.site ?? (reading.distance < 400 ? reading.nearest : null)
-    const page = sites[site?.id]
+    this.count()
+    const { sites, totals, marks } = this.book
+    const site = arrival?.site ?? event.site
+    // A strike or a hard landing goes down to the site it was near.
+    const page = sites[(site ?? (reading.distance < 400 ? reading.nearest : null))?.id]
     if (type === 'impact') {
       totals.strikes++
       if (page) page.strikes++
@@ -123,13 +140,19 @@ export class Logbook {
       }
       for (const mark in flew) if (flew[mark] && !marks.includes(mark)) marks.push(mark)
     }
-    if (type === 'arrival' || type === 'parked') {
+    // A leg ends at a site: at a drop by arriving, or back where it began. A stop on open snow or
+    // with the skids out of the ring is part of it.
+    if (arrival || (type === 'parked' && site && (site.role !== 'drop' || !moved))) {
       if (moved) totals.legs++
       this.leave(flight, site)
     }
     this.write()
+    return this.news(tour)
+  }
+  // The ratings earned since this was last asked.
+  news(tour) {
     const fresh = this.since(tour, this.had)
-    this.had = this.earned(tour)
+    this.had.push(...fresh)
     return fresh
   }
 

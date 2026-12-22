@@ -32,15 +32,19 @@ function conditions(flight, contact, was) {
   const { height, wind, heading } = flight
   const near = distance < 300 && !contact.parked
   const from = wind?.speed ? wind.from - heading : 0
-  // Low after coming down to the pad, not on the way up from it.
-  if (contact.parked) was.low = was.high = false
-  else if (height > 40) was.high = true
-  else if (height < 20 && distance < 300 && was.high) was.low = true
-  const around = !!was.low && height > 40
-  // The logbook counts these (#355).
-  if (around && !was.around) flight.arounds = (flight.arounds ?? 0) + 1
-  was.around = around
-  if (height > 60) was.low = false
+  // A go-around: down to the pad from above, then away again. Not a take-off, nor a strike's trip back
+  // to the approach. One descent makes one, which the logbook counts (#355).
+  if (contact.parked || flight.striking) was.high = was.low = was.around = false
+  else if (height > 40) {
+    if (was.low) flight.arounds = (flight.arounds ?? 0) + 1
+    was.around ||= was.low
+    was.high = true
+    was.low = false
+  } else if (height < 20 && distance < 300 && was.high) {
+    was.low = true
+    was.high = was.around = false
+  }
+  if (height > 60) was.around = false
   return {
     downwind: near &&
       height < 60 &&
@@ -52,7 +56,7 @@ function conditions(flight, contact, was) {
     settled: flight.settles > was.settles && !flight.settling,
     whiteout: flight.cloud > 0.4,
     gust: near && wind?.speed > 8,
-    around,
+    around: was.around,
     toes: near && zone?.kind === 'toe-in',
     slope: near && zone?.slope > 0 && zone.handling !== 'assisted',
     sight:

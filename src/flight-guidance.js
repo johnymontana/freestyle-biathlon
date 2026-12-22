@@ -37,6 +37,7 @@ const refusals = {
   'no-objective': 'Pick a run on the map',
   'at-objective': 'Already here · Pick another run on the map',
   'keep-moving': 'Your aircraft · keep it moving',
+  school: 'Fly this one by hand',
 }
 
 // Takeoff prompts on the pad, then a timed lesson after a first takeoff from
