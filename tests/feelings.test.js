@@ -252,6 +252,29 @@ async function hostile(fixture, rider, mind) {
   return count
 }
 
+test('a Circuit keeps the final in-flight shove when saving the career', async (t) => {
+  const event = {}
+  const learning = { career: { loadRivals: () => new Map() } }
+  t.after(() => forgetLearning(learning))
+  const { field, heat, me, player, self } = await fixture(t, event, learning)
+  heat.log(player, 'shove', '', { victim: me.id })
+  field.frame()
+  assert.ok(field.busy)
+  for (const r of heat.riders) r.race.phase = 'done'
+  field.remember()
+  assert.equal(self.social.fresh.length, 0)
+  const loading = circuitFeelings(event)
+  const records = await field.rememberLearning()
+  const row = records.get(me.id).feelings.find((r) => r.id === player.id)
+  assert.equal(row.grudge, 0.3)
+  for (const circuit of [loading, circuitFeelings(event)]) {
+    const next = circuit.seed(wren, [player])
+    assert.equal(next.causes.length, 1)
+    assert.equal(next.rivals[0].grudge, 0.3 * 0.8)
+    assert.ok(next.tracked.get(player.id).has('grudge'))
+  }
+})
+
 test('forgetting a rival or replacing a backup invalidates even an unsettled circuit heat', async (t) => {
   const event = {}
   let records = new Map()
