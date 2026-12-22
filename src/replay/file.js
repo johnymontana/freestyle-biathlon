@@ -1,8 +1,11 @@
 import { ReplayTape } from '../replay.js'
-import { readRanges, readTrack, writeRanges, writeTrack } from './rivals.js'
+import { gradedTape, readRanges, readTrack, writeRanges, writeTrack } from './rivals.js'
 
-// The version writeTape puts in a buffer; readTape refuses any other.
-export const TAPE_FORMAT = 1
+// The newest version readTape reads; it refuses a later one. Version 2 (#327, ADR 0050) adds the
+// graded range's sight, shots and rival aims. writeTape uses it for tapes of rules with the graded
+// range only, so tapes of rules 1 and 2 stay byte for byte as version 1 wrote them.
+export const TAPE_FORMAT = 2
+export const tapeFormat = (tape) => (gradedTape(tape) ? 2 : 1)
 
 // A tape as one ArrayBuffer: "GRTP", the format version, the length of a JSON header, the
 // header, then the typed arrays it points at. Course features, glades and wildlife are stored
@@ -70,6 +73,7 @@ export function writeTape(tape) {
       rules: tape.rules,
       wildlife: wildlife(tape),
       moments: tape.moments,
+      ...(gradedTape(tape) && { shots: encode(tape.shots) }),
       // The intents the field's minds took up, with their ticks (#201); empty without minds.
       intents: tape.intents,
       frames,
@@ -87,7 +91,7 @@ export function writeTape(tape) {
   const buffer = new ArrayBuffer(size)
   const view = new DataView(buffer)
   view.setUint32(0, MAGIC, true)
-  view.setUint32(4, TAPE_FORMAT, true)
+  view.setUint32(4, tapeFormat(tape), true)
   view.setUint32(8, header.length, true)
   new Uint8Array(buffer, 12, header.length).set(header)
   arrays.forEach((a, i) =>
@@ -103,7 +107,8 @@ export function readTape(buffer, race) {
   const view = new DataView(buffer)
   if (view.getUint32(0, true) !== MAGIC) throw new Error('Not a replay tape')
   const format = view.getUint32(4, true)
-  if (format !== TAPE_FORMAT) throw new Error(`Replay tape format ${format}; this build reads ${TAPE_FORMAT}`)
+  if (!(format >= 1 && format <= TAPE_FORMAT))
+    throw new Error(`Replay tape format ${format}; this build reads up to ${TAPE_FORMAT}`)
   const length = view.getUint32(8, true)
   const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 12, length)))
   if (header.course !== race.course.id) throw new Error(`Replay of ${header.course}, not ${race.course.id}`)
@@ -157,6 +162,8 @@ export function readTape(buffer, race) {
     nextBumps: header.nextBumps,
     seed: header.seed,
     riders: header.riders,
+    // Tapes of version 1 carry no shots.
+    shots: header.shots ? decode(header.shots) : [],
     // Tapes written before #201 carry no intents.
     intents: header.intents ?? [],
   })

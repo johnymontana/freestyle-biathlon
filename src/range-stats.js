@@ -37,7 +37,7 @@ export function stageLine(log, { timed = false } = {}) {
 }
 
 // A shot's distance from the centre of the target it was aimed at, in target units: the target it
-// hit, or for a miss the nearest. Shots with no landing point (a rival's) have none.
+// hit, or for a miss the nearest. A shot with no landing point (a rival's miss) has none.
 export function centreDistance(shot) {
   if (!shot.at) return null
   let t = TARGETS[shot.i] ?? null
@@ -52,7 +52,8 @@ export const mm = (units) => Math.round(units * UNIT * 1000)
 export function shootingSummary(rangeLog = []) {
   const shots = rangeLog.flatMap((r) => r.shots ?? [])
   const hits = shots.filter((s) => s.hit).length
-  const distances = shots.map(centreDistance).filter((d) => d != null)
+  // Only where every shot has a landing point: with the misses unknown the worst would mislead.
+  const distances = shots.every((s) => s.at) ? shots.map(centreDistance) : []
   return {
     shots: shots.length,
     hits,

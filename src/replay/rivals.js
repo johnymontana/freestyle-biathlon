@@ -1,4 +1,5 @@
-import { exitHold, lateralOf, missPenalty, proneExit, rulesetOf } from '../race.js'
+import { LOOP, exitHold, lateralOf, missPenalty, proneExit, rulesetOf } from '../race.js'
+import { HEAT_CLOCK, STAGES, rangeSetup } from '../range-grades.js'
 import { clamp } from '../terrain.js'
 import {
   METRES,
@@ -160,16 +161,16 @@ export const writeRanges = (ranges, encode) => encode(ranges)
 // Tapes written before rifles were placed have no marks.
 export const readRanges = (stored, decode) => (stored ? decode(stored) : rangeMarks())
 
-// The fall row for detail row j, or -1: falls are in detail order.
-function fallAt(falls, j) {
+// The row for detail row j in a table whose rows are in detail order (falls, aims), or -1.
+function rowAt(table, j) {
   let lo = 0,
-    hi = falls.length
+    hi = table.length
   while (lo < hi) {
     const mid = (lo + hi) >> 1
-    if (falls.get('row', mid) < j) lo = mid + 1
+    if (table.get('row', mid) < j) lo = mid + 1
     else hi = mid
   }
-  return lo < falls.length && falls.get('row', lo) === j ? lo : -1
+  return lo < table.length && table.get('row', lo) === j ? lo : -1
 }
 // Ranges under lanes (#264, rules 2): the rider's five-target mask, a row per base row where it
 // changes, so a range costs a few rows. Tracks under other rules have no table, and tapes written
@@ -187,6 +188,56 @@ function maskAt(targets, i) {
     else hi = mid
   }
   return lo ? targets.get('mask', lo - 1) : 0
+}
+
+// The graded range (#327, ADR 0050), under its rules only; older tapes have neither table and pose
+// rivals at a range as they did. aims: a row per detail row at a range, in detail order, with the
+// breath's phase and the share of a hand-loaded spare still to load; the rest of rangePose follows
+// from the course and the clocks. shots: each shot as it broke, near or far, with its range,
+// target, whether it hit and where a hit landed in target units.
+const aimColumns = { row: Int32Array, breath: [Int8Array, 1 / 127], load: [Int8Array, 1 / 127] }
+const POINT = [Int16Array, 1 / 2048]
+const shotColumns = { t: Float64Array, range: Int8Array, i: Int8Array, hit: Uint8Array, x: POINT, y: POINT }
+
+// The shots r has fired since last asked, from its rangeLog (#326), each with its range. seen, kept
+// by the caller, is how far the log has been read.
+export const shotsSeen = () => ({ log: 0, shot: 0 })
+export function newShots(r, seen) {
+  const out = []
+  for (; seen.log < r.rangeLog.length; seen.log++, seen.shot = 0) {
+    const { range, shots } = r.rangeLog[seen.log]
+    while (seen.shot < shots.length) out.push({ range, ...shots[seen.shot++] })
+    if (seen.log === r.rangeLog.length - 1) break
+  }
+  return out
+}
+
+// A rival's rangePose (Race.rangePose, #321) at a row: its breath and loading from aim row k, the
+// rest from the course's grade and the clock the range was left on.
+function rangePoseOf(tape, track, k, row) {
+  const leaving = row.phase === 'leaving'
+  const i = leaving ? row.next - 1 : row.next
+  const exit = leaving ? exitHold + (i === 0 ? proneExit : 0) : 0
+  const penalty = leaving ? heldFor(markClock(track.ranges, row.t), row.next) : 0
+  return {
+    stage: STAGES[i],
+    start: HEAT_CLOCK,
+    exit: exit + penalty,
+    stay: exit - (penalty > 0 ? 2 * LOOP.skate : 0),
+    bolt: rangeSetup(tape.course, i).bolt,
+    breath: track.aims.get('breath', k),
+    load: track.aims.get('load', k),
+  }
+}
+// A rival's shots up to tape time t, at range i when given: [{ t, range, i, hit, x, y }].
+export function rivalShots(track, t, range = null) {
+  const out = []
+  const { shots } = track
+  for (let k = 0; k < (shots?.length ?? 0) && shots.get('t', k) <= t; k++) {
+    const shot = Object.fromEntries(Object.keys(shotColumns).map((key) => [key, shots.get(key, k)]))
+    if (range === null || shot.range === range) out.push({ ...shot, hit: !!shot.hit })
+  }
+  return out
 }
 
 // A jump or a landing: a flight row per detail row that has either.
@@ -239,6 +290,16 @@ export function recordRival(tape, rival, viewer, t, force) {
     // Playback shows no targets for a far rival, so its hits neither cut rows nor add changes.
     mask: !far && r.ruleset.lanes ? maskOf(r.targets) : 0,
   }
+  // Shots are kept as they break, whether or not a row is due.
+  if (r.rangeLog) {
+    const shots = (rival.track.shots ??= new Columns(shotColumns))
+    for (const s of newShots(r, (rival.seen ??= shotsSeen()))) {
+      const k = shots.add()
+      const at = (s.hit && s.at) || { x: 0, y: 0 }
+      for (const [key, v] of Object.entries({ t, range: s.range, i: s.i, hit: +s.hit, x: at.x, y: at.y }))
+        shots.set(key, k, v)
+    }
+  }
   const last = rival.last
   const cut = !last || Object.keys(state).some((k) => state[k] !== last[k])
   if (!force && !cut && t < rival.due) return
@@ -260,8 +321,8 @@ export function recordRival(tape, rival, viewer, t, force) {
         if (k >= 0 && k === rots.length - 1 && (g < 0 || flight.get('rot', g) !== k)) rots.pop()
         flight.length--
       }
-      const { falls } = rival.track
-      if (falls.length && falls.get('row', falls.length - 1) === j) falls.length--
+      for (const table of [rival.track.falls, rival.track.aims])
+        if (table?.length && table.get('row', table.length - 1) === j) table.length--
       detail.length--
     }
   } else i = base.add()
@@ -297,6 +358,13 @@ export function recordRival(tape, rival, viewer, t, force) {
     falls.set('cause', fall, cause)
     falls.set('t', fall, r.down.t)
     falls.set('recovery', fall, r.down.recovery)
+  }
+  if (r.rangePose) {
+    const aims = (rival.track.aims ??= new Columns(aimColumns))
+    const k = aims.add()
+    aims.set('row', k, j)
+    aims.set('breath', k, r.rangePose.breath)
+    aims.set('load', k, r.rangePose.load)
   }
   if (r.contact) {
     flags |= SNOW
@@ -374,13 +442,15 @@ function rivalRow(tape, track, i) {
     transfer: detail.get('transfer', j),
   })
   if (flags & FALLS) {
-    const k = fallAt(falls, j)
+    const k = rowAt(falls, j)
     row.down =
       k < 0
         ? null
         : { cause: causes[falls.get('cause', k)], t: falls.get('t', k), recovery: falls.get('recovery', k) }
   }
   Object.assign(row, rangeClocks(ranges, row.t, row.phase))
+  const aim = track.aims ? rowAt(track.aims, j) : -1
+  if (aim >= 0) row.rangePose = rangePoseOf(tape, track, aim, row)
   if (flags & SNOW) {
     const values = new Float32Array(snowFields.length)
     for (const k in snowColumns) values[snowIndex[k]] = detail.get('snow.' + k, j)
@@ -437,7 +507,8 @@ export function sampleRival(tape, track, t) {
 }
 
 // A track as JSON-ready columns for writeTape; encode turns its typed arrays into references.
-export function writeTrack({ id, base, detail, flight, falls, ranges, targets, rots, causes }, encode) {
+export function writeTrack(track, encode) {
+  const { id, base, detail, flight, falls, ranges, targets, aims, shots, rots, causes } = track
   const store = (columns) => ({ length: columns.length, columns: encode(columns.columns()) })
   return {
     id,
@@ -445,6 +516,8 @@ export function writeTrack({ id, base, detail, flight, falls, ranges, targets, r
     falls: store(falls),
     ranges: writeRanges(ranges, encode),
     ...(targets && { targets: store(targets) }),
+    ...(aims && { aims: store(aims) }),
+    ...(shots && { shots: store(shots) }),
     base: store(base),
     detail: store(detail),
     flight: store(flight),
@@ -453,7 +526,8 @@ export function writeTrack({ id, base, detail, flight, falls, ranges, targets, r
 }
 
 // A track from writeTrack's output; decode resolves its references.
-export function readTrack({ id, base, detail, flight, falls, ranges, targets, rots, causes }, decode) {
+export function readTrack(track, decode) {
+  const { id, base, detail, flight, falls, ranges, targets, aims, shots, rots, causes } = track
   const store = (spec, { columns, length }) => Columns.from(spec, decode(columns), length)
   return {
     id,
@@ -462,6 +536,8 @@ export function readTrack({ id, base, detail, flight, falls, ranges, targets, ro
     falls: falls ? store(fallColumns, falls) : new Columns(fallColumns),
     ranges: readRanges(ranges, decode),
     ...(targets && { targets: store(targetColumns, targets) }),
+    ...(aims && { aims: store(aimColumns, aims) }),
+    ...(shots && { shots: store(shotColumns, shots) }),
     base: store(baseColumns, base),
     detail: store(detailColumns, detail),
     flight: store(flightColumns, flight),
@@ -471,4 +547,7 @@ export function readTrack({ id, base, detail, flight, falls, ranges, targets, ro
 
 // Bytes of typed arrays a track holds.
 export const trackBytes = (track) =>
-  track.base.bytes + track.detail.bytes + track.flight.bytes + track.falls.bytes + (track.targets?.bytes ?? 0)
+  ['base', 'detail', 'flight', 'falls', 'targets', 'aims', 'shots'].reduce(
+    (n, table) => n + (track[table]?.bytes ?? 0),
+    0,
+  )

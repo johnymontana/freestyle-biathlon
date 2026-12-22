@@ -229,13 +229,15 @@ Choose **Highlights** to find a turn, mogul field, trick or landing. Pick a row 
 
 The results screen draws your run on the map, coloured by speed, with dashed arcs for jumps, pills for range scores and red crosses for falls. **Rivals** adds their lines, and after a Time Challenge against your best the map shades where you gained or lost time. **Save map image** downloads a picture of it. In replay, the **Map** button shows the map of the recorded run with a dot for the moment you watch; tap the line to jump there.
 
+At a range the sight's rings move as you held them, with a fading trail of the last second and a dot where each shot broke, lime for a hit and orange for a miss. The caption says when your breath was held. Choose the **Shooter** camera to stand beside the mat instead, with the targets inset. Pick a rival with **V** to see it shoot from its own mat. **Highlights** lists each stage with its hits and range time. The old range (`?range=1`) keeps its one view.
+
 | In replay      | Control                                                                           |
 | -------------- | --------------------------------------------------------------------------------- |
 | Play or pause  | Space or the play button                                                          |
 | Seek           | Drag the timeline, or Shift + ← / → for one second                                |
 | Step one frame | ← / → or the frame buttons                                                        |
 | Speed          | ↑ / ↓ or the speed selector, from ⅛× through 2×                                   |
-| Camera         | 1 Side, 2 Chase, 3 Front, 4 Aerial, 5 Orbit, or C to cycle                        |
+| Camera         | 1 Side, 2 Chase, 3 Front, 4 Aerial, 5 Orbit, 6 Shooter, or C to cycle             |
 | Adjust camera  | Drag to orbit, scroll to zoom, reselect the angle to reset                        |
 | Highlights     | H or the list button                                                              |
 | Loop           | L or the repeat button. Seeking outside the highlighted interval clears the loop. |

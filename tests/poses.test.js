@@ -14,6 +14,7 @@ import { capture, restore, skierFields } from '../src/replay/frames.js'
 import { markRange, rangeClocks, rangeMarks } from '../src/replay/rivals.js'
 import { LOOP, exitHold, proneExit } from '../src/race.js'
 import { MAT } from '../src/marksmanship.js'
+import { rangePosture } from '../src/range-posture.js'
 
 const wildlife = wildlifeLibrary(await library('wildlife'))
 
@@ -716,6 +717,18 @@ const aimedAt = (stage) => ({
 })
 // Points of a frame in the skier's turned frame, where the snow is y = 0 at a range.
 const turned = (frame, v) => v.clone().applyQuaternion(frame.pivot)
+
+test('a rider lies level on the mat exactly as far as it is in position (#327)', () => {
+  for (const stage of ['prone', 'standing'])
+    for (const state of gradedBout(stage)) {
+      const a = acts(state, true)
+      assert.ok(
+        Math.abs(rangePosture(state) - a.prone - a.stand) < 1e-9,
+        `${stage} ${state.phase} ${state.clock}`,
+      )
+    }
+  assert.equal(rangePosture({ phase: 'ski' }), 0)
+})
 
 test('graded range positions hold the rig, the joint limits and the snow in both stages', () => {
   for (const stage of ['prone', 'standing'])

@@ -3,6 +3,8 @@ import { clamp } from './terrain.js'
 import { allMoves as moves } from './economy.js'
 import { time } from './race.js'
 import { directed, tapeCues } from './replay/director.js'
+import { gradedTape } from './replay/rivals.js'
+import { RangeOverlay } from './replay-range.js'
 import './replay.css'
 
 const $ = (id) => document.getElementById(id)
@@ -15,7 +17,11 @@ const cameras = [
   { name: 'Front', angle: 2.9, pitch: 0.21, distance: 4.95 },
   { name: 'Aerial', angle: 0.32, pitch: 0.92, distance: 10.5 },
   { name: 'Orbit', angle: 1.58, pitch: 0.24, distance: 5.2 },
+  // At the graded range: the rider on the mat from the side, the targets inset (#327). Elsewhere
+  // it is a lower side view.
+  { name: 'Shooter', angle: 2.05, pitch: 0.46, distance: 4.3 },
 ]
+const SHOOTER = cameras.length - 1
 const angleButtons = cameras.map(({ name }, i) => {
   const button = document.createElement('button')
   button.textContent = name
@@ -26,6 +32,14 @@ const angleButtons = cameras.map(({ name }, i) => {
 })
 
 function caption(r) {
+  // The graded range names the stage, its hits and the held breath or the wind from the tape (#327).
+  if (r.impacts && r.rangePose) {
+    const { stage } = r.rangePose
+    const parts = [r.impacts.filter(Boolean).length + '/5 hits']
+    if (r.scope?.held) parts.push(r.scope.strain ? 'Strained' : 'Breath held')
+    else if (r.scope?.wind) parts.push('Wind ' + Math.round(100 * Math.abs(r.scope.wind)) + '%')
+    return [stage, parts.join('  /  ')]
+  }
   if (r.impacts) return ['Target range', r.hits + ' / 10 hits']
   let label = 'Downhill'
   let detail = ''
@@ -63,6 +77,14 @@ function riderPicker(tape) {
 export class ReplayView extends Playback {
   constructor(tape, finished, exit) {
     super(tape, finished)
+    // The Shooter camera and the recorded sight need the graded range.
+    this.graded = gradedTape(tape)
+    this.cameras = this.graded ? cameras.length : SHOOTER
+    angleButtons[SHOOTER].hidden = !this.graded
+    const option = $('replayCamera').options[SHOOTER]
+    option.hidden = option.disabled = !this.graded
+    $('replay').classList.toggle('graded', this.graded)
+    this.range = this.graded ? new RangeOverlay($('replay')) : null
     this.cues = tape.rivals.length ? tapeCues(tape) : []
     this.picker = tape.rivals.length ? riderPicker(tape) : null
     if (this.picker)
@@ -114,7 +136,7 @@ export class ReplayView extends Playback {
     const orbit = $('replayOrbit')
     orbit.onpointerdown = (e) => {
       this.list(false)
-      if (this.state?.impacts) return
+      if (this.state?.impacts && !this.shooter) return
       orbit.setPointerCapture(e.pointerId)
       this.drag = { x: e.clientX, y: e.clientY }
     }
@@ -143,12 +165,22 @@ export class ReplayView extends Playback {
   get following() {
     const choice = this.picker?.value
     const r = this.state
-    if (!choice || !r || r.phase === 'range' || r.phase === 'leaving') return null
+    if (!choice || !r) return null
+    // The Shooter camera may stand by a chosen rival's mat while the player shoots too.
+    if ((r.phase === 'range' || r.phase === 'leaving') && !(this.shooter && choice !== 'auto')) return null
     const id = choice === 'auto' ? directed(this.cues, this.position, this.pair) : choice
     const s = id && r.rivals?.[this.tape.rivals.findIndex((t) => t.id === id)]
     return s && !s.far ? id : null
   }
+  // Whether the camera is the Shooter: at a graded range it shows the rider in place of the targets.
+  get shooter() {
+    return this.graded && this.camera === SHOOTER
+  }
+  cycle() {
+    this.choose((this.camera + 1) % this.cameras)
+  }
   close() {
+    this.range?.remove()
     $('riderPick').hidden = true
     $('replay').hidden = true
     $('momentRows').replaceChildren()
@@ -271,13 +303,15 @@ export class ReplayView extends Playback {
     else if (e.code === 'End') {
       this.playing = false
       this.seek(this.duration)
-    } else if (e.code === 'KeyC') this.choose((this.camera + 1) % cameras.length)
+    } else if (e.code === 'KeyC') this.cycle()
     else if (e.code === 'KeyV' && this.picker) {
       const p = this.picker
       p.selectedIndex = (p.selectedIndex + 1) % p.length
       p.onchange({ target: p })
-    } else if (/^Digit[1-5]$/.test(e.code)) this.choose(+e.code.slice(-1) - 1)
-    else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+    } else if (/^Digit[1-6]$/.test(e.code)) {
+      const camera = +e.code.slice(-1) - 1
+      if (camera < this.cameras) this.choose(camera)
+    } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
       const rate = $('replayRate')
       rate.selectedIndex = clamp(rate.selectedIndex + dir, 0, rate.length - 1)
       this.rate = +rate.value
@@ -291,15 +325,18 @@ export class ReplayView extends Playback {
     this.frozen = !this.playing
     this.shownLoop = this.loop
     const r = this.state
-    // A followed rival's caption: its name and speed, and whether it is in the air or down.
+    // A followed rival's caption: its name and speed, and whether it is in the air or down, or its
+    // hits while it shoots.
     const followedState =
       this.following && r.rivals?.[this.tape.rivals.findIndex((t) => t.id === this.following)]
     const [label, stats] = followedState
       ? [
           this.tape.names[this.tape.riders.indexOf(this.following)] ?? this.following,
-          Math.round(followedState.speed * 3.6) +
-            ' km/h' +
-            (followedState.down ? '  /  Down' : followedState.air ? '  /  In flight' : ''),
+          followedState.phase === 'range' && followedState.rangePose
+            ? followedState.targets.filter(Boolean).length + '/5 hits'
+            : Math.round(followedState.speed * 3.6) +
+              ' km/h' +
+              (followedState.down ? '  /  Down' : followedState.air ? '  /  In flight' : ''),
         ]
       : caption(r)
     set('replayMove', label)
@@ -321,13 +358,33 @@ export class ReplayView extends Playback {
       span.style.left = (100 * this.loop.start) / this.duration + '%'
       span.style.width = (100 * (this.loop.end - this.loop.start)) / this.duration + '%'
     }
-    for (const b of angleButtons) b.disabled = !!r.impacts
-    $('replayCamera').disabled = !!r.impacts
+    // The old range has one view. At the graded range the Shooter shows the rider and any other
+    // angle the targets.
+    const fixed = !!r.impacts && !this.graded
+    for (const b of angleButtons) b.disabled = fixed
+    $('replayCamera').disabled = fixed
     // A change of rider is a cut: the world drops its smoothing, as on a seek.
     const following = this.following
     if (following !== this.followed) this.cut = true
     this.followed = following
     world.render(this.position, this)
+    if (this.range) {
+      const k = following ? this.tape.rivals.findIndex((track) => track.id === following) : -1
+      const header = document.querySelector('.replayHeader').getBoundingClientRect()
+      this.range.draw(
+        {
+          tape: this.tape,
+          t: this.position,
+          state: r,
+          rider: k < 0 ? r : r.rivals[k],
+          track: k < 0 ? null : this.tape.rivals[k],
+          inset: this.shooter,
+          edge: header.left,
+          top: (innerWidth > 760 ? header : $('replayMini').getBoundingClientRect()).bottom + 14,
+        },
+        world,
+      )
+    }
     this.cut = false
     sound.mix(this.playing && !r.impacts ? 'replay' : 'pause', r, world.conditions.gusts)
   }

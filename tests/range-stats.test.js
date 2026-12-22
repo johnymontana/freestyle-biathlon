@@ -183,7 +183,7 @@ test('the replay highlights name a clean stage under the graded range (#326)', (
   race.targets.fill(true)
   race.clearRange()
   tape.record(race, 1 / 60, env)
-  assert.equal(tape.moments.find((m) => m.type === 'range').title, 'Clean prone')
+  assert.match(tape.moments.find((m) => m.type === 'range').title, /^Clean prone 5\/5 · \d+\.\d s$/)
 })
 
 test('the standings show misses prone + standing under rules 3 and no column under rules 2', () => {

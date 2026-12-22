@@ -2916,7 +2916,7 @@ function controller(dt) {
   if (replay) {
     if (pressed('KeyI') || pressed('ShiftLeft')) $('replayExit').click()
     else if (pressed('Space')) replay.toggle()
-    else if (pressed('KeyE')) replay.choose((replay.camera + 1) % 5)
+    else if (pressed('KeyE')) replay.cycle()
     else if (pressed('KeyR')) replay.step(1)
     else if (pressed('KeyF')) replay.step(-1)
     return

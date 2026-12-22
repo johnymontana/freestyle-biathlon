@@ -1,3 +1,4 @@
+import { sight } from '../marksmanship.js'
 import { mix } from '../terrain.js'
 
 // How the player's replay frames pack a skier: the fields, the snow contact, the wildlife and
@@ -88,6 +89,45 @@ export function readActors(a, b, f) {
   return active
 }
 
+// The graded range's sight at a frame (#327, ADR 0050), packed in 16 bits a field: the sight's
+// point in target units, the strain, the wind, the clicks, whether a breath is held, the rounds
+// left in the magazine, the spares left and the bolt's time left. The breath's phase and the
+// stage are in rangePose.
+const POINT = 1 / 2048
+const scopeFields = [
+  ['x', POINT],
+  ['y', POINT],
+  ['strain', 1 / 8192],
+  ['wind', 1 / 8192],
+  ['clicks', 0],
+  ['held', 0],
+  ['rounds', 0],
+  ['spares', 0],
+  ['bolt', 1 / 1024],
+]
+const blended = new Set(['x', 'y', 'strain', 'wind'])
+function captureScope(r) {
+  const s = r.shooting
+  const at = sight(s)
+  const values = [at.x, at.y, s.strain, s.wind, r.clicks, +s.held, r.magazine, r.spares, r.cooldown]
+  return Int16Array.from(values, (v, i) => Math.round(v / (scopeFields[i][1] || 1)))
+}
+// The sight at frame a, moved f of the way to frame b's where both have one. dt: the seconds since
+// a, for the bolt. Counts and the held breath hold a's value.
+function readScope(a, b, f, dt) {
+  const out = {}
+  scopeFields.forEach(([k, scale], i) => {
+    const v = blended.has(k) && b ? mix(a[i], b[i], f) : a[i]
+    out[k] = scale ? v * scale : v
+  })
+  out.held = !!out.held
+  out.bolt = Math.max(0, out.bolt - dt)
+  return out
+}
+// The recorded sight's point at a frame, in target units, or null off a graded range.
+export const scopePoint = (frame) =>
+  frame.scope ? { x: frame.scope[0] * POINT, y: frame.scope[1] * POINT } : null
+
 // One rider's presentation state at time t, as a frame stores it. prev is the rider's previous
 // capture, which carries a landing's id across frames.
 export function capture(r, prev, t) {
@@ -130,6 +170,8 @@ export function capture(r, prev, t) {
     // The graded range's pose inputs (#321), on its frames only (ADR 0050): tapes of other rules
     // stay frame for frame as they were.
     ...(r.rangePose && { rangePose: r.rangePose }),
+    // The sight (#327), on the graded range's frames while the rider shoots.
+    ...(r.shooting && r.phase === 'range' && { scope: captureScope(r) }),
   }
 }
 // A timer's state dt seconds after it was captured.
@@ -177,6 +219,7 @@ export function restore(a, b, f, t, course) {
         load: mix(a.rangePose.load, b.rangePose?.load ?? a.rangePose.load, f),
       },
     }),
+    ...(a.scope && { scope: readScope(a.scope, b.scope, f, t - a.t) }),
   }
 }
 

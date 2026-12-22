@@ -70,7 +70,9 @@ import {
   recoil,
   recoverPulse,
   seedOf,
+  TARGETS,
   shotPoint,
+  sight,
   sideAt,
   startLoad,
   stepRange,
@@ -1143,10 +1145,11 @@ export class Race {
     }
     // Under the graded range each shot is recorded (#326): its time on the range's clock, the
     // target, hit or miss, a centre hit, the wind, the sight's clicks and the pulse, and for a shot
-    // fired through fire the aim and where it landed, in target units.
+    // fired through fire the aim, the sight and where it landed, in target units.
     const hit = i >= 0 && i < this.targets.length && !this.targets[i]
     if (this.shooting) {
-      const r3 = (v) => Math.round(v * 1000) / 1000
+      const r3 = (v) =>
+        typeof v === 'object' ? { x: r3(v.x), y: r3(v.y) } : Math.round(v * 1000) / 1000 || 0
       const aimed = this.aimed
       this.rangeLog.at(-1).shots.push({
         t: r3(this.shooting.t),
@@ -1156,10 +1159,12 @@ export class Race {
         wind: r3(this.shooting.wind),
         clicks: this.clicks,
         bpm: Math.round(this.bpm),
-        ...(aimed && {
-          aim: { x: r3(aimed.aim.x), y: r3(aimed.aim.y) },
-          at: { x: r3(aimed.at.x), y: r3(aimed.at.y) },
-        }),
+        ...(aimed
+          ? { aim: r3(aimed.aim), sight: r3(aimed.sight), at: r3(aimed.at) }
+          : // A shot by its offset, as a rival's, has a landing point only on the target it hit.
+            hit && {
+              at: r3({ x: TARGETS[i].x + dx * this.setup.radius, y: TARGETS[i].y + dy * this.setup.radius }),
+            }),
       })
     }
     if (hit) {
@@ -1215,7 +1220,7 @@ export class Race {
     const i = targetAt(point, radius * scale)
     // Where the shot landed in target units, hit or miss, and its wind (#314, #315).
     this.lastShot = { x: point.x, y: point.y, i, wind: state.wind }
-    this.aimed = { aim: state.aim, at: point }
+    this.aimed = { aim: state.aim, sight: sight(state), at: point }
     if (i < 0) this.shoot(-1)
     else {
       const { dx, dy } = offsetFrom(point, i)
