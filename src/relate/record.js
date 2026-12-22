@@ -1,0 +1,231 @@
+// What a turn leaves in a rider's mind (#59): the events it witnessed, its crashes, the snow it saw
+// or found missing, how its last tactic paid and the intent it took up. One turn makes one record.
+// The race worker writes a record in one transaction, all of it or nothing (recordTurn). Without a
+// worker the page writes the same record a statement at a time (applyRecord), so that no single
+// call holds up a frame. Shared by the page and the worker: import nothing of the game here.
+import { reactToSeen } from './feelings.js'
+import { nextRevision, reserve, revise, SHIFT } from './history.js'
+import { learn } from './learn.js'
+import { priceOf, repriceMany } from './pricing.js'
+import { isOpen } from './seed.js'
+import { absent } from './statements/history.js'
+import { recordSnow } from './statements/record.js'
+import * as catalog from './statements/mind.js'
+
+// What a belief can be about. #208 appends race-knowledge kinds here.
+export const BELIEF_KINDS = Object.freeze(['ice', 'powder', 'well', 'crossing', 'goodLine', 'shortcut'])
+// How the rider came to believe it.
+export const BELIEF_SOURCES = Object.freeze(['saw', 'told', 'scouted', 'crashed'])
+
+// A belief's key: one belief of each kind per spot.
+export const beliefKey = (kind, spot) => kind + '@' + spot
+
+// Relate returns COLLECT rows in no promised order; a decision reads them in one fixed order so a
+// heat repeats from its seed.
+export const byKey =
+  (...keys) =>
+  (a, b) => {
+    for (const k of keys) {
+      const x = a[k] ?? ''
+      const y = b[k] ?? ''
+      if (x < y) return -1
+      if (x > y) return 1
+    }
+    return 0
+  }
+
+// Records the intent the rider now holds (#201): `it` from intent() in src/rivals/intent.js, at
+// heat clock t.
+export async function intend(engine, mind, it, t) {
+  if (!isOpen(mind)) return null
+  const { tactic, target, lane, expiry, reason } = it
+  const rows = await engine.call(mind.handle, catalog.intends, { tactic, target, lane, expiry, reason, t })
+  return rows && true
+}
+
+// The race situation and the riders in view, on the Self and its NEAR links. No race decision reads
+// them, so a turn writes them only while a debug view is attached (field.watch in ./minds.js).
+async function writeTraffic(engine, mind, { situation, near }, t, stale) {
+  // Keep the complete snapshot in the graph without writing unchanged fields.
+  // A missed turn must leave the baseline at the last successful write.
+  const s = {}
+  for (const key of Object.keys(situation))
+    if (situation[key] !== mind.situation?.[key]) s[key] = situation[key]
+  // Keep every visible id so that an empty update still retains the NEAR link.
+  // Compare by rider, since a change of order does not replace a link.
+  let same = near.length === mind.inView?.length
+  let changed = false
+  const updates = near.map((n) => {
+    const previous = mind.inView?.find((p) => p.id === n.id)
+    if (!previous) same = false
+    const changes = {}
+    for (const key of ['along', 'across', 'closing', 'tow'])
+      if (n[key] !== previous?.[key]) {
+        changes[key] = n[key]
+        changed = true
+      }
+    return [n.id, changes]
+  })
+  const params = { s, t }
+  if (!same || changed) params.changes = Object.fromEntries(updates)
+  if (!same) params.ids = Object.keys(params.changes)
+  const statement = same ? (changed ? catalog.refreshNear : catalog.situation) : catalog.perceive
+  try {
+    if ((await engine.call(mind.handle, statement, params)) === null) return null
+    mind.situation = { ...situation }
+    mind.inView = near.map((n) => ({ ...n }))
+  } catch (error) {
+    // A superseded traffic snapshot can be replaced next turn. The
+    // events and snow below may be out of view by then.
+    if (!stale?.(statement, error)) throw error
+  }
+  return true
+}
+
+// One turn's perception (#202): `seen` from src/rivals/perceive.js, and `saw`, the snow the rider
+// saw from src/relate/senses.js, as [{ kind, spot, station, lane, conf }]. The witnessed events
+// and the snow are written only when there are any, and the situation only when it is given.
+// `progress` is told of each part once it is in the graph.
+export async function perceive(engine, mind, { situation, near, seen }, saw, t, crashes = [], progress) {
+  if (!isOpen(mind)) return null
+  for (const b of saw) if (!BELIEF_KINDS.includes(b.kind)) throw new Error(`unknown belief kind ${b.kind}`)
+  // Finish a committed observation before another can supersede its price.
+  if (mind.unpriced && !(await finishChange(engine, mind))) return null
+  if (situation && !(await writeTraffic(engine, mind, { situation, near }, t, progress?.stale))) return null
+  if (seen.length && (await engine.call(mind.handle, catalog.witness, { seen })) === null) return null
+  progress?.witnessed()
+  if (seen.length && !(await reactToSeen(engine, mind, seen, progress?.felt))) return null
+  // The witnessing write comes first so a crash can name its Seen event.
+  for (const hit of crashes) {
+    if ((await crashed(engine, mind, hit, progress)) === null) return null
+  }
+  if (saw.length) {
+    const rows = saw.map((b) => ({ ...b, key: beliefKey(b.kind, b.spot), run: mind.run, t }))
+    if (mind.whole && rows.every((b) => b.kind === 'ice' || b.kind === 'well')) {
+      const written = await snowAtOnce(engine, mind, rows)
+      if (written !== undefined) return written
+    }
+    const changes = await engine.call(mind.handle, catalog.sawSnow, { saw: rows })
+    if (!changes) return null
+    progress?.looked?.()
+    // Assign sequence numbers in cell order regardless of graph return order.
+    mind.unpriced = { beliefs: changes, revision: [changes.toSorted(byKey('key')), 'saw', t] }
+    return finishChange(engine, mind)
+  }
+  progress?.looked?.()
+  return true
+}
+
+// One outstanding price per mind. Repeating the belief write could
+// average a sighting twice or lose the old confidence of a crash.
+export async function finishChange(engine, mind) {
+  const { beliefs, revision } = mind.unpriced
+  if (mind.map && !(await repriceMany(engine, mind, beliefs))) return null
+  mind.unpriced = null
+  return revise(engine, mind, ...revision)
+}
+
+export function recordChange(engine, mind, row, station, lane, kind, ...reason) {
+  mind.unpriced = { beliefs: [{ station, lane, kind, conf: row.conf }], revision: [row, ...reason] }
+  return finishChange(engine, mind)
+}
+
+// Reaching a spot and seeing no such hazard invalidates a prior tip or scouting.
+export async function disprove(engine, mind, { kind, spot, station, lane, t }) {
+  if (!isOpen(mind)) return null
+  if (mind.unpriced && !(await finishChange(engine, mind))) return null
+  const rows = await engine.call(mind.handle, absent, { key: beliefKey(kind, spot), t })
+  if (!rows?.length) return rows && false
+  return recordChange(engine, mind, rows[0], station, lane, kind, 'nothing-there', t)
+}
+
+// A crash can establish a new belief or restore one the rider dismissed.
+export async function crashed(engine, mind, { kind, spot, station, lane, t, event }, progress) {
+  if (!BELIEF_KINDS.includes(kind)) throw new Error(`unknown belief kind ${kind}`)
+  if (!isOpen(mind)) return null
+  if (mind.unpriced && !(await finishChange(engine, mind))) return null
+  const params = { key: beliefKey(kind, spot), spot, run: mind.run, st: station, lane, kind, t }
+  const rows = await engine.call(mind.handle, catalog.crashed, params)
+  if (rows) progress?.crashed()
+  if (!rows?.length || rows[0].from === rows[0].conf) return rows && false
+  return recordChange(engine, mind, rows[0], station, lane, kind, 'crashed', t, null, event)
+}
+
+// The sighting, its prices and its revisions in one statement, for a caller that can afford a longer
+// call. Undefined when the mind keeps no history or is near its cap: the separate statements serve.
+async function snowAtOnce(engine, mind, rows) {
+  const seq = reserve(mind, rows.length)
+  if (seq === null) return undefined
+  const saw = rows.map((b) => ({ ...b, ...priceOf(mind.map, b) }))
+  const done = await engine.call(mind.handle, recordSnow, { saw, seq, shift: SHIFT })
+  if (!done) return null
+  if (done[0].revised) nextRevision(mind, done[0].revised)
+  return true
+}
+
+// A record: what one turn has to write. `t` is the heat clock of its snapshot.
+export const hasWork = (r) =>
+  !!(r.traffic || r.seen.length || r.felt.length || r.crashes.length || r.saw.length) ||
+  !!(r.absent.length || r.report || r.intent)
+
+// The observations in a record, for the count of those a turn finally drops. The intent is no
+// observation, and the traffic is superseded by the next turn's.
+export const observations = (r) =>
+  r.seen.length + r.felt.length + r.crashes.length + r.saw.length + r.absent.length + (r.report ? 1 : 0)
+
+// Writes a record in order, taking each part out of it once that part is in the graph. After a
+// failure the record holds just what is still to write. `stale` as perceive's progress takes it.
+export async function applyRecord(engine, mind, r, stale) {
+  if (r.felt.length && !(await reactToSeen(engine, mind, [...r.felt], () => r.felt.shift()))) return null
+  const { situation, near } = r.traffic ?? {}
+  const done = await perceive(engine, mind, { situation, near, seen: r.seen }, r.saw, r.t, [...r.crashes], {
+    stale,
+    witnessed: () => ([r.felt, r.seen, r.traffic] = [r.seen, [], null]),
+    felt: () => r.felt.shift(),
+    crashed: () => r.crashes.shift(),
+    looked: () => (r.saw = []),
+  })
+  if (!done) return null
+  while (r.absent.length) {
+    if ((await disprove(engine, mind, { ...r.absent[0], t: r.t })) === null) return null
+    r.absent.shift()
+  }
+  if (r.report && (await learn(engine, mind, r.report)) === null) return null
+  r.report = null
+  if (r.intent && (await intend(engine, mind, r.intent, r.t)) === null) return null
+  r.intent = null
+  return true
+}
+
+// What a transaction needs to know of a mind beside its graph, small enough for a message.
+export const mindView = ({ id, run, map, history, revisionSeq, social }) => ({
+  id,
+  run,
+  map,
+  history,
+  revisionSeq,
+  social: social && { team: social.team, heat: social.heat },
+})
+
+// Writes `records`, oldest first, in one transaction on `handle`. The caller gives a copy of both, so
+// nothing it holds has moved if this throws. -> what the page takes over after the commit: the
+// revision count, the causes felt, and [name, ms] of each statement. Null once the engine has failed.
+export async function recordTurn(engine, handle, { mind, records }) {
+  const calls = []
+  const fresh = []
+  const view = { ...mind, handle, whole: true, social: mind.social && { ...mind.social, fresh } }
+  const written = await engine.transaction(handle, async (tx) => {
+    const one = {
+      async call(_, statement, params) {
+        const ms = []
+        const rows = await tx.call(statement, params, ms)
+        calls.push([statement.name, ms[0]])
+        return rows
+      },
+    }
+    for (const r of records)
+      if (!(await applyRecord(one, view, r))) throw new Error('mind.record: a statement wrote too little')
+    return true
+  })
+  return written && { revisionSeq: view.revisionSeq, fresh, calls }
+}

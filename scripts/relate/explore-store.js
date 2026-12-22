@@ -149,6 +149,8 @@ async function snapshot(engine, course, { source, seed, count, index }) {
   try {
     field = await openMinds(engine, heat, { lines, world: () => world, budgetMs: Infinity })
     if (!field) throw new Error('Could not open the field.')
+    // The page shows what each rider last saw, which a race does not write down.
+    field.watch()
     const keys = new Set()
     for (let tick = 0; tick < 360; tick++) {
       // Let the browser paint while it builds the field.

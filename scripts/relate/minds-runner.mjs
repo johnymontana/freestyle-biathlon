@@ -12,6 +12,7 @@ import { qualityObserver } from './race-quality.mjs'
 globalThis.__RELATE__ ??= false
 const { createEngine } = await import('../../src/relate/engine.js')
 const { openMinds } = await import('../../src/relate/minds.js')
+const { recordTurn } = await import('../../src/relate/record.js')
 const { openWorld } = await import('../../src/relate/pack.js')
 
 const dt = 1 / 60
@@ -19,9 +20,21 @@ const dt = 1 / 60
 // The browser's engine wrapper over the Node build, as the game reaches Relate. Without the race
 // timeout by default: a statement cut short by a busy machine would change the heat, and these
 // heats must repeat from their seed. Pass the game's 8 ms to see what a turn cut short does.
-export async function mindEngine({ timeoutMs = 0 } = {}) {
+// worker: record a turn as the race worker does, in one transaction. Its time then costs no frame.
+// now: the clock the engine counts its time on, for a run on simulated time.
+export async function mindEngine({ timeoutMs = 0, worker = false, now } = {}) {
   const relate = await loadEngine()
-  return createEngine({ RelateDb: relate.RelateDb, isWasmTrap, timeoutMs })
+  const engine = createEngine({ RelateDb: relate.RelateDb, isWasmTrap, timeoutMs, now })
+  if (worker) {
+    engine.pageTime = () => 0
+    engine.record = async (handle, message, samples) => {
+      const before = engine.elapsed()
+      const done = await recordTurn(engine, handle, structuredClone(message))
+      samples?.push(engine.elapsed() - before)
+      return done
+    }
+  }
+  return engine
 }
 
 // The course's world relate, built from its lattice as the page does without a pack. Free it with

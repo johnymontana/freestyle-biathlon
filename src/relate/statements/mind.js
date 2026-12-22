@@ -31,7 +31,7 @@ const hazardStation = statement(
   'schema',
   null,
 )
-const coordinates = (kind) =>
+export const coordinates = (kind) =>
   `CASE WHEN ${kind} IN ['ice','well'] THEN {st: s.station, run: s.run, lane: s.lane} ELSE {} END`
 export const stepStation = statement(
   'mind.stepStation',
