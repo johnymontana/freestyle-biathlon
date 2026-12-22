@@ -343,8 +343,6 @@ export class Race {
       bulls: 0,
       fired: 0,
       passes: 0,
-      // Of those passes, the animals jumped over (ADR 0059).
-      leaps: 0,
       bpm: 94,
       warning: '',
       warningKind: '',
@@ -368,6 +366,8 @@ export class Race {
     this.gems = 0
     this.stomps = 0
     this.bestCombo = 0
+    // Of the clear passes, the animals jumped over (ADR 0059).
+    if (this.ruleset.leaps) this.leaps = 0
     // Seconds of the longest air landed, for the finish awards (#186). Read only after the race.
     this.bestAir = 0
     this.rush = 0

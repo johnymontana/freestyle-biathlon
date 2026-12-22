@@ -293,7 +293,7 @@ test('the skier still yields on the snow, in a jump too low or short, and under 
   ]) {
     const { r, a, heard } = leapOver(name, options)
     assert.ok(a.yielded, name)
-    assert.deepEqual([r.leaps, r.passes, heard.length], [0, 0, 0], name)
+    assert.deepEqual([r.leaps ?? 0, r.passes, heard.length], [0, 0, 0], name)
   }
 })
 test('firing limited to ranges, cooldown, repeat hits, empty magazine and sweep', () => {
@@ -394,9 +394,9 @@ test("the range flag: versions 1 and 2 keep today's range, 1b and 3 add the grad
   assert.equal(rulesetOf('2').range, 1)
   assert.equal(rulesetOf('3').range, 2)
   assert.equal(rulesetOf('1b').range, 2)
-  // 1b is version 1 and 3 is version 2, each with the graded range.
-  assert.deepEqual({ ...rulesetOf('1b'), range: 1 }, { ...rulesetOf('1') })
-  assert.deepEqual({ ...rulesetOf('3'), range: 1 }, { ...rulesetOf('2') })
+  // 1b is version 1 and 3 is version 2, each with the graded range and animal jumps (ADR 0059).
+  assert.deepEqual({ ...rulesetOf('1b'), range: 1, leaps: false }, { ...rulesetOf('1') })
+  assert.deepEqual({ ...rulesetOf('3'), range: 1, leaps: false }, { ...rulesetOf('2') })
   for (const rules of ['5', '2b', '', undefined, 3])
     assert.throws(() => rulesetOf(rules), /unknown race rules/)
 })
