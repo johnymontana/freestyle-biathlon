@@ -7,6 +7,7 @@ import { lakeAxis } from './carto/names.js'
 import { SKYLINE_WEIGHT, heightLabel, onSkyline } from './carto/scene-names.js'
 import { scene as sceneStyle, typeClasses } from './carto/style.js'
 import { symbol } from './carto/symbols.js'
+import { distance } from './carto/units.js'
 import { sightline, summits } from './summits.js'
 
 // Eye positions within one cell of this many metres share their ranking and
@@ -153,7 +154,7 @@ export class Skyline {
       if (name.textContent !== p.name) name.textContent = p.name
       const text =
         (p.type === 'peak' ? heightLabel(p.altitude) : '') +
-        (panorama ? (p.type === 'peak' ? '  ·  ' : '') + (p.distance / 1000).toFixed(1) + ' km' : '')
+        (panorama ? (p.type === 'peak' ? '  ·  ' : '') + distance(p.distance) : '')
       if (info.textContent !== text) info.textContent = text
       if (tag.dataset.type !== p.type) {
         tag.dataset.type = p.type

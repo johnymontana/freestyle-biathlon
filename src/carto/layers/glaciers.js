@@ -10,6 +10,7 @@
 // giving the year.
 import { mark } from '../keys.js'
 import { glaciers as style } from '../style.js'
+import { areaName, areaNumber } from '../units.js'
 import { addRings, inBox, inRings, overlaps, prepared, toWorld, viewBox } from '../vectors.js'
 
 const glaciersFor = (park, band) =>
@@ -58,7 +59,7 @@ export const glaciers = {
   },
 }
 
-const km2 = (m2) => (m2 / 1e6).toFixed(2)
+const km2 = (m2) => areaNumber(m2 / 1e6).toFixed(2)
 
 // The glacier under a point, from the finest lines: `{ glacier, lost }` where
 // `lost` is true on ground the ice covered in 1966 but not in 2015, or null.
@@ -84,7 +85,9 @@ export function glacierReadout(hit) {
     km2(area1966) +
     ' → ' +
     km2(area2015) +
-    ' km² (' +
+    ' ' +
+    areaName() +
+    ' (' +
     sign +
     Math.abs(change).toFixed(1) +
     '%)\n'

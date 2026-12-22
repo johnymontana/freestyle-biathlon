@@ -2436,7 +2436,7 @@ kbd + kbd {
   left: 4px;
   bottom: 4px;
   padding: 4px 6px;
-  font: 10px/1.25 monospace;
+  font: 11px/1.25 monospace;
 }
 #atlas.byAir #explore {
   top: 10px;
@@ -3464,6 +3464,62 @@ kbd + kbd {
   font-size: 12px;
   line-height: 1.35;
   color: #a9c1dd;
+}
+/* The maps' accessibility (#300): text for screen readers alone, tools at 44 px on touch and no
+   text on a map under 11 px. */
+.unseen {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px !important;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#topo:focus-visible {
+  outline: 3px solid var(--acid);
+  outline-offset: -3px;
+}
+#mapKey h4,
+#profileHeading,
+.mapInfo .eyebrow,
+.mapInfo #lineList .line small {
+  font-size: 11px;
+}
+.north span {
+  font-size: 12px;
+}
+#profileLabel span {
+  white-space: nowrap;
+}
+#profileLabel span:nth-child(2) {
+  white-space: normal;
+  text-align: center;
+  padding: 0 6px;
+}
+@media (pointer: coarse) {
+  #atlas #readout,
+  #atlas.byAir #readout {
+    max-width: calc(100% - 124px);
+    font:
+      500 12px/1.45 Barlow,
+      sans-serif;
+  }
+  #keyClose {
+    width: 44px;
+    height: 44px;
+  }
+  #atlas :is(#closeMap, #explore, #select, .mapTools button) {
+    min-height: 44px;
+  }
+  #atlas #closeMap {
+    width: 44px;
+    height: 44px;
+  }
+  #layerMenu label {
+    min-height: 44px;
+  }
 }
 
 /* The practice range (#325): its picker, its readout and the range cards. */

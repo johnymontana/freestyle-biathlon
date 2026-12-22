@@ -15,9 +15,8 @@ const LATERAL = 6, // m/s² of the 7 m/s² thrust spent turning
   DESCENT = 0.15, // grade down to the hover
   CLIMB = 30, // m/s to climb ahead of rising route
   TAKEOFF = 25, // metres of clearance before tilting away from the pad
-  HOLD = 1, // seconds of stable hover before arrival
-  THIN = 0.05 // flight rules 2: power margin too thin to climb on (#341)
-export { SLOW, THIN }
+  HOLD = 1 // seconds of stable hover before arrival
+export { SLOW }
 
 const neutral = () => ({ pitch: 0, bank: 0, yaw: 0, lift: 0, commands: [] })
 const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
@@ -158,11 +157,11 @@ export class Autopilot {
 
     // Spool up and climb straight off the pad, so the gear clears the ring.
     if (this.state === 'takeoff') {
-      const gap = flight.ground.clearance(flight.x, flight.y, flight.z)
-      // Rules 2 tilts away on a thin margin, or once the torque limit stops the climb (#344).
-      const stalled = gap > TAKEOFF / 5 && flight.vy < 0.5
-      const thin = flight.model && flight.margin < THIN && (gap > TAKEOFF / 2 || stalled)
-      if (gap < TAKEOFF && !thin) {
+      // Rules 2 holds over the pad and clears what stands round it first (#346).
+      const gap = flight.model
+        ? flight.model.takeoffGap(flight, controls)
+        : flight.ground.clearance(flight.x, flight.y, flight.z)
+      if (gap < TAKEOFF) {
         controls.lift = flight.model ? flight.model.lift(flight, 1) : 1
         return controls
       }

@@ -1,11 +1,18 @@
 import { Vector3 } from 'three'
 import { arrow, runNumber } from './carto/draw.js'
 import { flightGuide, sites } from './flight-sites.js'
+import {
+  distance as ground,
+  height as heightText,
+  rate as rateText,
+  rateName,
+  rateNumber,
+  short,
+} from './carto/units.js'
 import { compass } from './compass.js'
 import { clamp, lines } from './geo.js'
 import { landingLimits } from './touchdown.js'
 import { devHook, timing } from './flight-timing.js'
-import './flight-guidance.css'
 
 const lime = '#ddff31',
   cyan = '#7ceaff',
@@ -15,16 +22,8 @@ const lime = '#ddff31',
 const marks = { peak: 'peak', pass: 'pass', point: 'place' }
 const courses = new Map(lines.map((l) => [l.id, l]))
 const drops = sites.filter((p) => p.role === 'drop')
-// Shown once per leg for a few seconds when flight rules 2 first meets each, until the radio
-// captions of #353 take them over.
-const captions = [
-  ['sink', (flight) => flight.updraft < -3, 'Sink in the lee · add power, turn toward lift'],
-  ['tail', (flight) => flight.tailwind, 'Tail to the wind · turn into it'],
-]
 
-function distance(m) {
-  return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : (m < 10 ? m.toFixed(1) : Math.round(m)) + ' m'
-}
+const distance = (m) => (m < 10 ? short(m) : ground(m))
 
 // Shown while engaged, for example "Autopilot → Hidden Lake Overlook · 1:05".
 export function autopilotStatus({ site, eta }) {
@@ -88,8 +87,10 @@ function gear(c, skids, centre, drift, speed, space) {
 // North/east velocity can point anywhere relative to the nose. The direction
 // in the prompt and on both sets of runners is always relative to heading.
 function correction(contact, near, drift) {
-  const { reading: r, flight, parked, first, progress } = contact
-  if (parked) return r.site ? 'Parked · ' + r.site.name : 'Parked'
+  const { reading: r, flight, parked, first, progress, stage } = contact
+  // Rules 2: a slope or toe-in landing in progress says what it needs (#347, #348).
+  if (stage) return stage.cue
+  if (parked) return r.site ? 'Parked · ' + (r.zone?.kind === 'toe-in' ? r.zone.cue : r.site.name) : 'Parked'
   if (first) return 'Settling · ' + Math.floor(progress * 100) + '%'
   if (flight.vy > 0 || (!near && r.skidGap > 40)) return
   if (r.unsafe === r.reasons.speed && r.unsafe) {
@@ -103,21 +104,22 @@ function correction(contact, near, drift) {
           : 'back'
     return r.unsafe + ' · Drifting ' + direction
   }
-  return near ? r.correction : r.unsafe
+  return near ? r.correction || r.zone?.cue : r.unsafe
 }
 
 function rate(name, value, limit, over) {
-  const max = limit.toFixed(1)
-  const speed = value.toFixed(1)
-  return name + '  ' + (over && speed === max ? '>' : '') + speed + ' / ' + max + ' m/s'
+  const max = rateNumber(limit)
+  const speed = rateNumber(value)
+  return name + '  ' + (over && speed === max ? '>' : '') + speed + ' / ' + max + ' ' + rateName()
 }
 
 // View-independent landing instrument, including when the pad is under the
 // cockpit. Keep both runners and the nearest ring on the same metre scale.
+// Rules 2 sizes the ring by site and marks its zone (#346–#348).
 function approach(c, contact, x, y, radius, color, drift) {
   const { reading: r, progress } = contact
   const { heading } = r.pose
-  const scale = radius / Math.max(landingLimits.radius, r.distance + 2)
+  const scale = radius / Math.max(r.ring, r.distance + 2)
   function point(p) {
     const dx = (p.x - r.nearest.x) * scale,
       dz = (p.z - r.nearest.z) * scale
@@ -126,12 +128,14 @@ function approach(c, contact, x, y, radius, color, drift) {
       y + dz * Math.cos(heading) - dx * Math.sin(heading),
     ]
   }
-  const ring = scale * landingLimits.radius
-  c.beginPath()
-  c.arc(x, y, ring, 0, Math.PI * 2)
-  c.lineWidth = 2
-  c.strokeStyle = color
-  c.stroke()
+  const ring = scale * r.ring
+  if (!contact.flight.model?.instrument(c, contact, point, scale, x, y, radius, color)) {
+    c.beginPath()
+    c.arc(x, y, ring, 0, Math.PI * 2)
+    c.lineWidth = 2
+    c.strokeStyle = color
+    c.stroke()
+  }
   if (progress && ring > 3) {
     c.beginPath()
     c.arc(x, y, ring - 3, -Math.PI / 2, Math.PI * (2 * progress - 0.5))
@@ -259,14 +263,11 @@ function overlay(c, camera, view, contact, guide, display) {
       : flight.canCruise
         ? 'Fast cruise ready'
         : ''
-  // Rules 2 warns of settling with power and the torque limit (#344).
+  // Rules 2 adds its own (#344).
   const warnings = [
     flight.terrainWarning && 'Terrain ahead',
     flight.edgeWarning && 'Map edge',
-    flight.settling
-      ? 'Settling · nose down, fly out'
-      : flight.settlingRisk > 0.5 && 'Sink rate · fly forward',
-    flight.spent ? 'Power limited' : flight.overTorque && 'Torque limit',
+    ...(flight.model?.warnings(flight) ?? []),
   ].filter(Boolean)
   const status = [...warnings, cruise].filter(Boolean).join(' · ')
   const space = narrow ? right - left : right - left - 2 * side - 12
@@ -293,7 +294,7 @@ function overlay(c, camera, view, contact, guide, display) {
   const vertical = Math.abs(flight.updraft) > 1 ? flight.updraft : 0
   const rows = vertical ? 5 : 4
   panel(x, sy, side, row * rows + 8)
-  text('Height  ' + distance(flight.height), x, sy + row * 0.5 + 4, side, 'white', font + 2)
+  text('Height  ' + short(flight.height), x, sy + row * 0.5 + 4, side, 'white', font + 2)
   if (r.speed) arrow(c, left + 12, sy + row * 1.5 + 4, drift, cyan, 7)
   text(
     rate('Drift', r.speed, landingLimits.speed, r.reasons.speed),
@@ -312,10 +313,10 @@ function overlay(c, camera, view, contact, guide, display) {
   if (vertical) {
     const color = vertical > 0 ? lime : amber
     arrow(c, left + 12, sy + row * 3.5 + 4, vertical > 0 ? 0 : Math.PI, color, 7)
-    const label = (vertical > 0 ? 'Lift  ' : 'Sink  ') + Math.abs(vertical).toFixed(1) + ' m/s'
+    const label = (vertical > 0 ? 'Lift  ' : 'Sink  ') + rateText(Math.abs(vertical))
     text(label, x + 8, sy + row * 3.5 + 4, side - 16, color)
   }
-  text('Altitude  ' + Math.round(flight.altitude) + ' m', x, sy + row * (rows - 0.5) + 4, side, cyan)
+  text('Altitude  ' + heightText(flight.altitude), x, sy + row * (rows - 0.5) + 4, side, cyan)
 
   if (near) {
     const rx = right - side / 2
@@ -330,7 +331,7 @@ function overlay(c, camera, view, contact, guide, display) {
     approach(c, contact, rx, ry + row + radius + 6, radius, approachColor, drift)
     const base = ry + row + radius * 2 + 9
     text('Centre ' + distance(r.distance), rx, base + row * 0.5, side)
-    text('Edge ' + r.edge.toFixed(1) + ' m', rx, base + row * 1.5, side, r.site ? lime : amber)
+    text('Edge ' + short(r.edge), rx, base + row * 1.5, side, r.site ? lime : amber)
     const angle = (a) => Math.round((a * 180) / Math.PI) + '°'
     text(
       'Pitch ' + angle(r.pitch) + '  ·  Bank ' + angle(r.bank),
@@ -360,7 +361,7 @@ function overlay(c, camera, view, contact, guide, display) {
     if (!screen) return
     const [a, b] = screen
     if (!free(a, b - 4, 8, 8) || !park.visible(camera.position, point)) return
-    if (place.type === 'peak') label += ' · ' + Math.round(place.feet ? place.feet * 0.3048 : point.y) + ' m'
+    if (place.type === 'peak') label += ' · ' + heightText(place.elev ?? point.y)
     c.font = '700 ' + font + 'px "Barlow Condensed", sans-serif'
     const extra = (id ? font + 4 : 0) + (tick ? font + 2 : 0)
     const width = Math.min(right - left, c.measureText(label).width + 18 + extra)
@@ -555,7 +556,7 @@ export function flightGuidance(host, atlas, park) {
       }
       refusing -= dt
       if (refusing <= 0) refusal = null
-      for (const [key, met, label] of captions)
+      for (const [key, met, label] of flight.model?.captions ?? [])
         if (met(flight) && !heard.has(target + key)) {
           heard.add(target + key)
           caption = label

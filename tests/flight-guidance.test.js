@@ -4,11 +4,13 @@ import { readFileSync } from 'node:fs'
 import { parkView } from './park.js'
 import { Box2, Group, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { createServer } from 'vite'
+import { height as heightText } from '../src/carto/units.js'
 import { Atlas, flightGuide } from '../src/atlas.js'
 import { Autopilot } from '../src/autopilot.js'
 import { game } from '../src/carto/style.js'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
+import { rules2 } from '../src/flight-rules2.js'
 import { dropFor } from '../src/flight-sites.js'
 import { flightTerrain } from '../src/flight-terrain.js'
 import { lines, makeCourse, project } from '../src/geo.js'
@@ -383,7 +385,7 @@ test('the live Clements summit is suppressed behind terrain, then visible with e
   flight.y += 600
   draw()
   assert.equal(terrain.visible(camera.position, summit), true)
-  assert.ok(read().includes('Clements Mountain · ' + Math.round(summit.y) + ' m'), read())
+  assert.ok(read().includes('Clements Mountain · ' + heightText(summit.y)), read())
   assert.ok(symbols.includes('peak'))
   draw({ names: false })
   assert.doesNotMatch(read(), /Clements/)
@@ -615,6 +617,7 @@ test('impact preserves the failure reason after recovery and clears on elapsed f
 
 test('rules 2 vertical air shows as lift or sink under the descent, with a sink caption once a leg', async (t) => {
   const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  flight.model = rules2
   draw()
   assert.doesNotMatch(read(), /Lift|Sink/)
   flight.updraft = 2
@@ -638,6 +641,7 @@ test('rules 2 vertical air shows as lift or sink under the descent, with a sink 
 
 test('rules 2 warns of sink rate, settling, the torque limit and limited power, and clears after', async (t) => {
   const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  flight.model = rules2
   const banners = /SINK RATE|SETTLING · NOSE|TORQUE LIMIT|POWER LIMITED/
   draw()
   assert.doesNotMatch(read(), banners)
@@ -668,6 +672,7 @@ test('rules 2 warns of sink rate, settling, the torque limit and limited power, 
 
 test('rules 2 captions a hover with the tail to the wind once a leg', async (t) => {
   const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  flight.model = rules2
   flight.tailwind = true
   draw()
   assert.match(read(), /TAIL TO THE WIND · TURN INTO IT/)

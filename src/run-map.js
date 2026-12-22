@@ -7,11 +7,12 @@ import { compose, presets } from './carto/compose.js'
 import { along } from './carto/draw.js'
 import { nearestPoint, trackView } from './carto/layers/track.js'
 import { runTrack as style } from './carto/style.js'
+import { perSpeed, speedName } from './carto/units.js'
 import { buildTrack, ghostStretches, rivalLines, speedSteps } from './replay/track.js'
 
 // The short credit line the course map carries (index.html), for the saved image.
 export const CREDIT =
-  'USGS 3DEP · NPS · ESA WorldCover 2021 · USGS glacier margins 2015 · Fictional races · For gameplay only'
+  'USGS 3DEP · NPS · ESA WorldCover 2021 · Glacier ice as of 2015 · Fictional races · Not for navigation'
 
 const canvasOf = (w, h) => {
   const c = document.createElement('canvas')
@@ -20,7 +21,7 @@ const canvasOf = (w, h) => {
   return c
 }
 
-// The key's five steps as text: "< 30", "30–45", … "≥ 75" km/h.
+// The key's five steps as text: "< 30", "30–45", … "≥ 75" km/h or mph.
 export function stepLabels(limits) {
   return ['< ' + limits[0], ...limits.slice(1).map((l, i) => limits[i] + '–' + l), '≥ ' + limits.at(-1)]
 }
@@ -33,12 +34,20 @@ export class RunMap {
     this.tape = tape
     this.course = tape.course
     this.track = buildTrack(tape)
-    this.limits = speedSteps(this.track.points)
     this.stretches = ghostStretches(this.track, ghost)
     this.colours = colours
     this.showRivals = false
     this.bases = new Map()
     this.shown = new Map()
+  }
+  // Speed steps in the player's units, round in them (#300).
+  get limits() {
+    if (this.units !== speedName()) {
+      this.units = speedName()
+      this.steps = speedSteps(this.track.points, perSpeed())
+      this.bases.clear()
+    }
+    return this.steps
   }
   // Width over height for a map of the course, between 4:5 and 16:9.
   get aspect() {
@@ -71,7 +80,13 @@ export class RunMap {
         repaint: () => this.repaint(),
         park: this.atlas.park,
         line: this.course,
-        run: { track: this.track, limits: this.limits, stretches: this.stretches, rivals: this.rivals },
+        run: {
+          track: this.track,
+          limits: this.limits,
+          per: perSpeed(),
+          stretches: this.stretches,
+          rivals: this.rivals,
+        },
       },
       presets.runMap,
     )
@@ -130,9 +145,12 @@ export class RunMap {
     return nearestPoint(this.track, view, e.clientX - r.left, e.clientY - r.top)
   }
   keyHtml() {
-    const steps = stepLabels(this.limits)
-      .map((label, i) => '<span><i style="background:' + style.speed[i] + '"></i>' + label + '</span>')
-      .join('')
+    const steps =
+      '<span class="steps">' +
+      stepLabels(this.limits)
+        .map((label, i) => '<span><i style="background:' + style.speed[i] + '"></i>' + label + '</span>')
+        .join('') +
+      '</span>'
     const shades = this.stretches.length
       ? '<span><i style="background:' +
         style.gain +
@@ -140,12 +158,12 @@ export class RunMap {
         style.loss +
         '"></i>Lost on best</span>'
       : ''
-    return '<b>km/h</b>' + steps + shades
+    return '<b>' + speedName() + '</b>' + steps + shades
   }
   // The results screen's map: canvas, speed key, rivals toggle and "Save map image".
   mount(el, { title, time }) {
     el.innerHTML =
-      '<canvas aria-label="Map of your run: your line coloured by speed"></canvas>' +
+      '<canvas role="img" aria-label="Map of your run: your line coloured by speed"></canvas>' +
       '<div class="runKey">' +
       this.keyHtml() +
       '<span class="spacer"></span>' +
@@ -207,7 +225,7 @@ export class RunMap {
         x -= 28
       })
     c.fillStyle = style.raceLine
-    c.fillText('km/h', x, top + H + foot / 2)
+    c.fillText(speedName(), x, top + H + foot / 2)
     const blob = await new Promise((resolve) => out.toBlob(resolve, 'image/png'))
     if (!blob) return
     const a = document.createElement('a')
@@ -229,6 +247,7 @@ export function replayTrack(runMap, replay) {
   if (!canvas) {
     canvas = document.createElement('canvas')
     canvas.id = 'replayTrack'
+    canvas.setAttribute('role', 'img')
     canvas.setAttribute('aria-label', 'Map of your run. Tap the line to jump there.')
     host.append(canvas)
   }

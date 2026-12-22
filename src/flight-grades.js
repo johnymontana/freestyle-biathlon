@@ -37,7 +37,11 @@ function record(grade, { wind: [mean, gust], off, ...spec }) {
   return Object.freeze({ grade, wind, ...spec, aloft: mean * 1.6 })
 }
 
-// A pickup lands at the foot of its course: its grade and air, on a level shelf.
+// Pickups in the timber need a towering take-off from a confined clearing (#346).
+const confined = new Set(['pickup-numa-woods', 'pickup-bowman-lake', 'pickup-lake-mcdonald'])
+
+// A pickup lands at the foot of its course: its grade and air, on a level shelf with the 12 m
+// ring of rules 1.
 function build(site) {
   if (site.role === 'base') return record(0, base)
   if (site.role === 'drop') return record(Math.min(...site.courses.map(runOf)), drops[site.id])
@@ -45,7 +49,8 @@ function build(site) {
   return record(runOf(site.pickup), {
     ...drop,
     wind: pickupWind[site.id] ?? drop.wind,
-    kind: 'shelf',
+    ring: 12,
+    kind: confined.has(site.id) ? 'confined' : 'shelf',
     slope: 0,
   })
 }

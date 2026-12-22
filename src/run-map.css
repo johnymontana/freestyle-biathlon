@@ -23,6 +23,11 @@
   color: #c0d5ec;
   margin-top: 4px;
 }
+.runKey .steps {
+  display: flex;
+  gap: 4px clamp(5px, 1.8vw, 10px);
+  white-space: nowrap;
+}
 .runKey i {
   display: inline-block;
   width: 14px;
@@ -72,5 +77,25 @@
 @media (max-width: 660px) {
   #replayTrack {
     width: min(62vw, 260px);
+  }
+}
+/* The speed steps keep to one line on a phone (#300): smaller swatches, over their words. */
+@media (max-width: 480px) {
+  .runKey .steps {
+    flex: 1 0 calc(100% - 50px);
+    justify-content: space-between;
+  }
+  .runKey .steps i {
+    display: block;
+    width: 100%;
+    margin: 0 0 2px;
+  }
+}
+@media (pointer: coarse) {
+  .panel .runKey button.secondary:not(.round) {
+    min-height: 44px;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
   }
 }

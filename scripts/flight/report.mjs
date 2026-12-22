@@ -6,21 +6,38 @@
 //   pnpm flight:report -- --rules 1
 //
 // Rules 2 adds each leg's settling events, torque clamps, the autopilot's seconds over torque and
-// of terrain warning, and its least clearance over the obstacles away from both pads.
+// of terrain warning, its least clearance over the obstacles away from both pads, the landing
+// zone (#346) and how the second runner came down on a slope (#347). It then flies the Rising
+// Wolf toe-in on Standard over TRIES gust phases and fails under TOE arrivals (#348), and climbs
+// out of every site on Expert toward Rising Wolf, whose group is the heaviest, and toward one other
+// drop, a different one for each site, failing on any strike (#346). tests/flight-pilot.test.js
+// climbs out toward other drops and on the other levels. --climbs flies every pair, which
+// takes several minutes more.
 import { appendFileSync } from 'node:fs'
+import { gradeFor } from '../../src/flight-grades.js'
 import { HANDLING } from '../../src/flight-rules.js'
 import { sites } from '../../src/flight-sites.js'
-import { fly, gradeOf } from './pilot.mjs'
+import { planRoute } from '../../src/flight-route.js'
+import { climbOut, fly, gradeOf, onApproach } from './pilot.mjs'
 
 const args = process.argv.slice(2).filter((a) => a !== '--')
 const at = args.indexOf('--rules')
 const rules = at >= 0 ? Number(args[at + 1]) : 1
+const every = args.includes('--climbs')
 if (![1, 2].includes(rules)) throw new Error('--rules takes 1 or 2')
 
 // Handling changes nothing under rules 1, so only Standard is flown there.
 const levels = rules === 1 ? ['standard'] : HANDLING
 // Seconds of terrain warning the autopilot's transit may show under rules 2.
 const WARNING = 10
+const TRIES = 10,
+  TOE = 8
+// The zone as rules 2 lands on it with Standard handling.
+function zone(id) {
+  const { kind, ring, slope } = gradeFor(id)
+  return kind === 'toe-in' ? 'toe-in bar' : kind + (slope ? ' ' + slope + '°' : '') + ' · ' + ring + ' m'
+}
+const second = (r) => (r.toeIn ? 'toes' : r.roll === null ? '—' : r.roll.toFixed(1) + (r.firm ? ' firm' : ''))
 const passing = (grade) => ['S', 'A', 'B'].includes(grade)
 const drops = sites.filter((site) => site.role === 'drop').sort((a, b) => gradeOf(a.id) - gradeOf(b.id))
 let failed = false
@@ -38,7 +55,7 @@ for (const site of drops)
         `${r.landing.toFixed(1)} | ${r.seconds.toFixed(1)} | ${r.impacts} | ${r.maxPower.toFixed(2)} | ` +
         (rules === 2
           ? `${r.settles} | ${r.clamps} | ${r.torque.toFixed(1)} | ${r.warning.toFixed(1)} | ` +
-            `${Math.round(r.clearance)} | `
+            `${Math.round(r.clearance)} | ${zone(site.id)} | ${second(r)} | `
           : '') +
         `${ok ? 'ok' : 'FAIL'} |`,
     )
@@ -50,20 +67,62 @@ const table = [
   '',
   '| Pilot grade | Drop | Handling | Event | Landing | Points | Landing s | Total s | Impacts | Max power | ' +
     (rules === 2
-      ? 'Settling | Torque clamps | Autopilot over torque s | Terrain warning s | Least clearance m | '
+      ? 'Settling | Torque clamps | Autopilot over torque s | Terrain warning s | Least clearance m | ' +
+        'Zone | Second runner °/s | '
       : '') +
     '|',
-  '|---|---|---|---|---|---|---|---|---|---|---|' + (rules === 2 ? '---|---|---|---|---|' : ''),
+  '|---|---|---|---|---|---|---|---|---|---|---|' + (rules === 2 ? '---|---|---|---|---|---|---|' : ''),
   ...rows,
   '',
 ]
+if (rules === 2) {
+  // The toe-in from 400 m out on its approach, with the air's clock started 1.3 s apart.
+  const tries = Array.from({ length: TRIES }, (_, i) =>
+    fly({ to: 'drop-rising-wolf', rules, pose: onApproach('drop-rising-wolf', 400), t0: i * 1.3 }),
+  )
+  const landed = tries.filter((r) => r.event === 'arrival' && r.toeIn && !r.impacts)
+  failed ||= landed.length < TOE
+  table.push(
+    `Rising Wolf toe-in on Standard over ${TRIES} gust phases: ${landed.length} / ${TRIES} arrivals ` +
+      `(grades ${tries.map((r) => r.grade ?? r.event).join(' ')}).`,
+    '',
+  )
+  // The autopilot's climb-out from every site, not only from the base.
+  const legs = sites.flatMap((from, i) => {
+    const others = drops.filter((to) => to !== from)
+    if (every) return others.map((to) => [from, to])
+    const wolf = others.find((to) => to.id === 'drop-rising-wolf')
+    const rest = others.filter((to) => to !== wolf)
+    return [wolf, rest[(i + 5) % rest.length]].filter(Boolean).map((to) => [from, to])
+  })
+  const climbs = legs.flatMap(([from, to]) => {
+    let route
+    const plan = (...args) => (route ??= planRoute(...args))
+    const flown = every && to.id === 'drop-rising-wolf' ? levels : ['expert']
+    return flown.map((handling) => ({
+      leg: `${from.name} to ${to.name} on ${handling}`,
+      ...climbOut({ from: from.id, to: to.id, handling, plan }),
+    }))
+  })
+  const strikes = climbs.filter((r) => r.strike)
+  const least = climbs.reduce((a, b) => (b.clearance < a.clearance ? b : a))
+  const longest = climbs.reduce((a, b) => (b.hold > a.hold ? b : a))
+  failed ||= strikes.length > 0
+  table.push(
+    `Climb-outs from every site${every ? ' to every other drop on Expert, and to Rising Wolf at every Handling level' : ' to Rising Wolf and one other drop on Expert'}: ${strikes.length} strikes in ${climbs.length}. ` +
+      `Least clearance ${least.clearance.toFixed(1)} m, ${least.leg}. ` +
+      `Longest over the pad ${longest.hold.toFixed(1)} s, ${longest.leg}.`,
+    ...strikes.map((r) => `- ${r.leg}: ${r.strike}`),
+    '',
+  )
+}
 console.log(table.join('\n'))
 if (process.env.GITHUB_STEP_SUMMARY)
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### Test pilot\n\n' + table.join('\n'))
 if (failed) {
   console.error(
     'A leg did not land within 240 s, scored below B at Standard, settled, met the torque clamp, ' +
-      'or its autopilot went over torque or warned of terrain too long.',
+      'or its autopilot went over torque or warned of terrain too long, or the toe-in arrived too seldom, or a climb-out struck.',
   )
   process.exit(1)
 }

@@ -1,4 +1,5 @@
 import { Playback } from './replay.js'
+import { short, speed } from './carto/units.js'
 import { clamp } from './terrain.js'
 import { allMoves as moves } from './economy.js'
 import { time } from './race.js'
@@ -46,7 +47,7 @@ function caption(r) {
   if (r.air) {
     const trick = r.air.rot.at(-1)
     label = trick && trick.end >= r.air.t ? moves[trick.type].name : 'In flight'
-    detail = r.lift.toFixed(1) + ' m air'
+    detail = short(r.lift) + ' air'
   } else if (r.impact) {
     label = r.impact.stomp ? 'Perfect landing' : 'Landing'
   } else if (r.ramp) label = 'Takeoff'
@@ -61,7 +62,7 @@ function caption(r) {
       else label = 'Moguls'
     } else if (r.line) detail = r.line.name
   }
-  return [label, Math.round((r.air?.forward ?? r.speed) * 3.6) + ' km/h' + (detail ? '  /  ' + detail : '')]
+  return [label, speed(r.air?.forward ?? r.speed) + (detail ? '  /  ' + detail : '')]
 }
 
 // The rider picker (#187): Auto cuts to riders on heat events, You follows the player, and each
@@ -334,8 +335,7 @@ export class ReplayView extends Playback {
           this.tape.names[this.tape.riders.indexOf(this.following)] ?? this.following,
           followedState.phase === 'range' && followedState.rangePose
             ? followedState.targets.filter(Boolean).length + '/5 hits'
-            : Math.round(followedState.speed * 3.6) +
-              ' km/h' +
+            : speed(followedState.speed) +
               (followedState.down ? '  /  Down' : followedState.air ? '  /  In flight' : ''),
         ]
       : caption(r)

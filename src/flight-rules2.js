@@ -1,4 +1,4 @@
-import { SLOW, THIN } from './autopilot.js'
+import { SLOW } from './autopilot.js'
 import { density, hash } from './flight-air.js'
 import { legGrade } from './flight-grades.js'
 import { ORDINARY, FAST, THRUST, BOOST, TILT } from './flight-motion.js'
@@ -12,10 +12,12 @@ import {
   loadFor,
   required,
 } from './flight-power.js'
+import { THIN, grade, instrument, takeoffGap, touch } from './flight-landing2.js'
 import { clamp, mix } from './terrain.js'
 
 export { createAir } from './flight-air.js'
 export { createPlumes } from './flight-plumes.js'
+export { landingZones } from './flight-zones.js'
 
 // Flight rules 2 (ADR 0049): power, weight and the air for Flight, and the matching autopilot
 // behaviour. The game imports this module lazily when a tour flight starts under rules 2, the
@@ -56,6 +58,10 @@ const KEEP = 12,
   BRAKE = 4, // m/s² it plans to brake at for the hover, so it does not overshoot and loop back
   DECIDE = 650 // metres from the pad where it decides how to hand back
 
+// Metres ahead whose ground the autopilot climbs over, and by how much.
+const RISE = 400,
+  CLEAR = 40
+
 const moved = { vx: 0, vz: 0, vy: 0 }
 
 // Pedals and turns (#345): the pedals' yaw rate in a hover, the weathervane's rad/s at full
@@ -83,6 +89,13 @@ const ONSET = 0.6,
   GLIDE_FROM = 4000,
   STEEP = 10 // m/s down there while still fast
 
+// Shown once per leg for a few seconds when flight rules 2 first meets each, until the radio
+// captions of #353 take them over.
+const captions = [
+  ['sink', (flight) => flight.updraft < -3, 'Sink in the lee · add power, turn toward lift'],
+  ['tail', (flight) => flight.tailwind, 'Tail to the wind · turn into it'],
+]
+
 export const rules2 = Object.freeze({
   rules: 2,
   // Once per Flight.
@@ -100,7 +113,7 @@ export const rules2 = Object.freeze({
     flight.spent = flight.settling = flight.overTorque = flight.tailwind = false
     flight.slip = 0
     flight.sinking = flight.settlingRisk = 0
-    flight.wind = null
+    flight.wind = flight.unloading = null
   },
 
   // The hover hold's drawn cabin lean (#342), fading out over the last LEAN_FADE metres so the
@@ -115,12 +128,30 @@ export const rules2 = Object.freeze({
     }
   },
 
-  // The group aboard follows the objective's drop.
+  // The group aboard follows the objective's drop, less the share that stepped out at a toe-in
+  // (#348).
   load(flight) {
-    if (flight.loaded?.objective !== flight.objective)
-      flight.loaded = { objective: flight.objective, load: loadFor(legGrade(flight.objective).guests) }
+    const { objective, unloading } = flight
+    const share = unloading?.objective === objective ? unloading.share : 0
+    if (flight.loaded?.objective !== objective || flight.loaded.share !== share)
+      flight.loaded = { objective, share, load: loadFor(legGrade(objective).guests * (1 - share)) }
     return flight.loaded.load
   },
+
+  // The instruments' warnings (#344): settling with power and the torque limit.
+  warnings: (flight) => [
+    flight.settling
+      ? 'Settling · nose down, fly out'
+      : flight.settlingRisk > 0.5 && 'Sink rate · fly forward',
+    flight.spent ? 'Power limited' : flight.overTorque && 'Torque limit',
+  ],
+  captions,
+
+  // Landings on the zones of #346: slopes (#347) and the toe-in (#348).
+  touch,
+  grade,
+  instrument,
+  takeoffGap,
 
   // Sample the air once per step and set the power from it (#341). Parasite power counts no
   // more than ordinary speed, so slowing from cruise costs no climb.
@@ -131,8 +162,9 @@ export const rules2 = Object.freeze({
     flight.wind = air ?? { ...STILL, density: density(y) }
     flight.airspeed = Math.hypot(flight.vx - flight.wind.wx, flight.vz - flight.wind.wz)
     const height = flight.height
-    // Vertical air cannot flow into the ground.
-    const floor = clamp(height / 10, 0, 1)
+    // Vertical air cannot flow into the ground, nor lift skids resting on a tilted pad by a
+    // rounding error (#346).
+    const floor = clamp((height - 0.01) / 10, 0, 1)
     flight.updraft = flight.wind.wy * floor
     settle(flight, dt)
     shake(flight, dt, floor)
@@ -377,9 +409,23 @@ export const rules2 = Object.freeze({
     const room = toHover > KEEP ** 2 / (2 * SLOW) + 2 * KEEP
     if (room && (autopilot.moving || (autopilot.want > 1 && flight.margin < THIN)))
       target = Math.max(target, KEEP + along)
-    return target
+    // Short of the final, never faster than it can climb over the ground ahead.
+    if (toHover < DECIDE) return target
+    return Math.min(target, Math.max(KEEP + along, KEEP, outrun(flight, dx / d, dz / d)))
   },
 })
+
+// The speed along (ux, uz) at which the climb the margin gives now still clears the ground ahead.
+function outrun(flight, ux, uz) {
+  const { ground, x, y, z } = flight
+  const rate = clamp(60 * flight.margin, 1, 28)
+  let speed = Infinity
+  for (let r = 25; r <= RISE; r += 25) {
+    const rise = ground.obstacle(x + ux * r, z + uz * r) + CLEAR - y
+    if (rise > 0) speed = Math.min(speed, (r * rate) / rise)
+  }
+  return speed
+}
 
 // Rules 2 hover hold (#342): with the cyclic centred below 5 m/s, Assisted cancels up to 8 m/s
 // of the wind's drift and Standard half of it near a pad. The cabin leans into the wind by the

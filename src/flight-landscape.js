@@ -2,7 +2,7 @@ import * as T from 'three'
 import { airUniforms, sunVector } from './atmosphere.js'
 import { randomFrom, forestTypes } from './botany.js'
 import { flightRegions } from './flight-regions.js'
-import { RING_RADIUS, siteAt, sites } from './flight-sites.js'
+import { RING_RADIUS, sites } from './flight-sites.js'
 import { flightTerrain } from './flight-terrain.js'
 import { batch, silhouette } from './forest.js'
 import { profiles } from './graphics.js'
@@ -52,7 +52,7 @@ function vegetation(group, ground, terrain, assets, air) {
         const dist = Math.hypot(a - cx, b - cz)
         if (a < 0 || a >= W || b < 0 || b >= H || dist > range) continue
         const kind = ground.land(a, b)
-        if ((kind !== 1 && kind !== 2) || siteAt(a, b, 62)) continue
+        if ((kind !== 1 && kind !== 2) || ground.clear(a, b)) continue
         const rand = randomFrom(Math.imul(a, 73856093) ^ Math.imul(b, 19349663))
         if (kind === 2 && (dist > 90 || rand() > 0.6)) continue
         const east = a + 1.6 * (rand() - 0.5),
@@ -89,7 +89,8 @@ function vegetation(group, ground, terrain, assets, air) {
   }
 }
 
-function pads(group, terrain) {
+// Rules 2 outlines each site's own ring or bar (#346, #348).
+function pads(group, terrain, ground) {
   const paint = (color) =>
     new T.MeshBasicMaterial({ color, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 })
   const navy = paint(0x122944),
@@ -102,7 +103,9 @@ function pads(group, terrain) {
     root.position.set(site.x, 0, site.z)
     group.add(root)
     function ring(radius, width, material) {
-      const geometry = new T.RingGeometry(radius - width / 2, radius + width / 2, 64).rotateX(-Math.PI / 2)
+      const geometry =
+        ground.outline?.(site, radius, width) ??
+        new T.RingGeometry(radius - width / 2, radius + width / 2, 64).rotateX(-Math.PI / 2)
       const mesh = new T.Mesh(geometry, material)
       root.add(mesh)
       return mesh
@@ -160,9 +163,10 @@ export function flightLandscape(scene, ground, assets) {
   group.add(sky, sun, new T.HemisphereLight(0xd6e6ff, 0xb4d7ff, 1.66))
   const material = terrainMaterial({ ...assets, air })
   const terrain = flightTerrain(group, ground, material)
+  ground.dress?.(group, terrain, material)
   const regions = flightRegions(material.uniforms, ground, assets.loadRegion)
   const trees = vegetation(group, ground, terrain, assets, air)
-  const markers = pads(group, terrain)
+  const markers = pads(group, terrain, ground)
   let disposed = false
   // `weather`, from flight rules 2 only, steers the cloud shadows with the leg wind and the
   // trees with the wind here (#343).

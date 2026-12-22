@@ -105,7 +105,7 @@ test('every token group exists and is well formed', () => {
   assert.ok(style.symbols.length && new Set(style.symbols).size === style.symbols.length)
   for (const id of style.symbols) assert.match(id, /^[a-z]+(?:-[a-z]+)*$/)
 
-  assert.deepEqual(Object.keys(style.gameColourSafe).sort(), ['acid', 'alias', 'cyan', 'ink', 'orange'])
+  assert.deepEqual(Object.keys(style.gameColourSafe).sort(), ['acid', 'cyan', 'ink', 'orange'])
   assert.equal(style.gameColours(false), style.game)
   assert.equal(style.gameColours(true), style.gameColourSafe)
   assert.ok(Object.isFrozen(style.game) && Object.isFrozen(style.relief.ramp))

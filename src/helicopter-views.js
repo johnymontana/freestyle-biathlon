@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { MAIN_ROTOR, TAIL_ROTOR } from './airframe.js'
+import { distance, height as elevationText, rate, short } from './carto/units.js'
 import { RING_RADIUS } from './flight-sites.js'
 import { compass } from './compass.js'
 import { timing } from './flight-timing.js'
@@ -295,10 +296,10 @@ function panel(instrument) {
     // redrawn when a figure changes.
     const values = [
       extra.distance == null ? '—' : distance(extra.distance),
-      speed.toFixed(1) + ' m/s',
-      (vy > 0 ? '+' : '') + vy.toFixed(1) + ' m/s',
-      (height < 10 ? height.toFixed(1) : Math.round(height)) + ' m',
-      Math.round(altitude) + ' m',
+      rate(speed),
+      (vy > 0 ? '+' : '') + rate(vy),
+      short(height),
+      elevationText(altitude),
     ]
     if (values.join() !== numbers) {
       numbers = values.join()
@@ -348,22 +349,20 @@ function panel(instrument) {
   }
 }
 
-function distance(m) {
-  return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m'
-}
-
 function frameCamera(camera, view, eye, flight, ground) {
   const { x, y, z, heading } = flight
   if (camera.view?.enabled) camera.clearViewOffset()
   const aspect = camera.aspect
-  camera.near = 0.16
+  // Only the cabin needs a close near plane. Outside, a farther one keeps the depth precision that
+  // holds the pad paint over the snow.
+  camera.near = view === 'cockpit' ? 0.16 : 0.5
   if (view === 'cockpit') {
     eye.getWorldPosition(camera.position)
     eye.getWorldQuaternion(camera.quaternion)
     camera.rotateX(-0.18)
     camera.fov = 2 * radToDeg(Math.atan(Math.max(0.65, 0.55 / aspect)))
   } else if (view === 'downward') {
-    const extent = RING_RADIUS + 4
+    const extent = (ground.ring?.(flight) ?? RING_RADIUS) + 4
     camera.position.set(x, y + extent / 0.55, z)
     camera.rotation.set(-Math.PI / 2, -heading, 0, 'YXZ')
     camera.fov = 2 * radToDeg(Math.atan(0.55 / Math.min(1, aspect)))
@@ -392,7 +391,8 @@ function frameCamera(camera, view, eye, flight, ground) {
 
 // One aircraft and one camera throughout a transfer. Flight owns time,
 // attitude and contact. A camera command never advances or restores it.
-// Pass { height: park.height, land: ground.land } to sample the visible terrain.
+// Pass { height: park.height, land: ground.land } to sample the visible terrain, and `ring`, the
+// ring radius the downward camera frames at a position (#346).
 export function helicopterViews(scene, model, ground) {
   const group = new T.Group()
   const main = rotor(model, 'MainRotor', MAIN_ROTOR.radius, 'y', 1)
