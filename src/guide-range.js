@@ -23,7 +23,7 @@ export function guideRange(name, course, wild) {
 }
 
 // The card's HTML.
-export function guideRangeHtml(name, course, wild, profile, courses) {
+export function guideRangeHtml(name, course, wild, profile, courses, open = false) {
   const { note } = guideRange(name, course, wild)
   const district = districtOf(course).name
   const sources = (note?.sources ?? []).map((k) => NOTE_SOURCES[k])
@@ -72,12 +72,19 @@ export function guideRangeHtml(name, course, wild, profile, courses) {
         .join('') +
       '</ul></details>'
   }
+  // On a phone the card folds to this button, so the animal or tree shows (guide-range.css).
   return (
-    '<canvas class="rangeMap" aria-hidden="true"></canvas>' +
+    '<button id="guideRangeToggle" aria-controls="guideRangeBody" aria-expanded="' +
+    open +
+    '"><span>Range · ' +
+    esc(district) +
+    '</span><svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5 11 1.5" /></svg></button>' +
+    '<div id="guideRangeBody"><canvas class="rangeMap" aria-hidden="true"></canvas>' +
     '<small class="eyebrow">Range · ' +
     esc(district) +
     '</small>' +
     rows +
-    seen
+    seen +
+    '</div>'
   )
 }

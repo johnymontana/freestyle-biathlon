@@ -1110,14 +1110,29 @@ export class Atlas {
     return this.courses.flatMap((c) => sightingsOn(this.records, c.id).map((s) => ({ ...s, course: c.id })))
   }
   guide(name, course, wild) {
+    this.guideStop = name + wild
     let card = $('guideRange')
     if (!card) {
       card = document.createElement('aside')
       card.id = 'guideRange'
       $('forestGuide').append(card)
     }
-    card.innerHTML = guideRangeHtml(name, course, wild, this.records, this.courses)
-    const v = card.querySelector('.rangeMap')
+    // A phone folds the card to its button; it stays open or folded from stop to stop.
+    card.innerHTML = guideRangeHtml(name, course, wild, this.records, this.courses, !!this.guideOpen)
+    card.classList.toggle('open', !!this.guideOpen)
+    const toggle = card.querySelector('#guideRangeToggle')
+    if (toggle)
+      toggle.onclick = () => {
+        this.guideOpen = !this.guideOpen
+        toggle.setAttribute('aria-expanded', this.guideOpen)
+        card.classList.toggle('open', this.guideOpen)
+        this.guideMap(name, course, wild)
+      }
+    this.guideMap(name, course, wild)
+  }
+  // The card's map, drawn once the card shows it and again as relief tiles arrive.
+  guideMap(name, course, wild) {
+    const v = $('guideRange')?.querySelector('.rangeMap')
     if (!v?.clientWidth) return
     const { range } = guideRange(name, course, wild)
     // The eagles' flyby stretches are a few hundred metres: their map frames the course.
@@ -1127,7 +1142,7 @@ export class Atlas {
       view,
       {
         relief: this.relief,
-        repaint: () => this.guide(name, course, wild),
+        repaint: () => this.guideStop === name + wild && this.guideMap(name, course, wild),
         line: course,
         park: this.park,
         courses: this.courses,
