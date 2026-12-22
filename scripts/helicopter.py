@@ -10,7 +10,7 @@ Both commands write src/assets/models/helicopter.glb.
 
 import argparse
 import sys
-from math import pi, tau
+from math import asin, cos, pi, sin, tau
 from pathlib import Path
 
 import bpy
@@ -24,6 +24,7 @@ from skier import Panel, material, SIDES, INK, MID, NAVY, STEEL, LIME, X, Y, Z, 
 
 ORANGE, IVORY, RED = 0xFF560F, 0xFFF2CF, 0xAF290E
 RUBBER, GRAPHITE, GLASS = 0x101822, 0x2C3847, 0x5998B2
+FROST, HIVIS = 0xB9DDE8, 0xFF7A00
 AFT = Matrix.Rotation(pi / 2, 3, "X")
 RIGHT = Matrix.Rotation(-pi / 2, 3, "Z")
 
@@ -55,12 +56,40 @@ class Part(Panel):
     def block(self, tint, center, size, rot=None):
         self.pad(None, tint, Vector(center), size, rot)
 
-    def build(self, pivot=ZERO):
+    def strokes(self, tint, lines, width, place):
+        """Flat lettering: lines of (u, v) in letter space, laid on a surface by place(u, v)."""
+        for line in lines:
+            for a, b in zip(line, line[1:]):
+                a, b = Vector(a), Vector(b)
+                along = (b - a).normalized()
+                side = Vector((-along.y, along.x)) * width / 2
+                # Overrun each end by half the width, so corners join, and follow the curve.
+                a, b = a - along * width / 2, b + along * width / 2
+                steps = max(1, round((b - a).length / .07))
+                rows = [[self.vertex(place(*(a.lerp(b, k / steps) + way))) for way in (side, -side)]
+                        for k in range(steps + 1)]
+                for p, q in zip(rows, rows[1:]):
+                    self.face((p[0], p[1], q[1], q[0]), tint)
+
+    def build(self, pivot=ZERO, placed=False, glazing=None):
+        """The object's origin is the pivot. Points are drawn around it, or in the aircraft's space
+        when placed. Glazing is a second part whose faces join this one under its own material."""
+        origin = Vector(xyz(pivot))
+        points, faces, pigment = self.points, self.faces, self.pigment
+        if glazing:
+            start = len(points)
+            points = points + glazing.points
+            faces = faces + [tuple(i + start for i in face) for face in glazing.faces]
+            pigment = pigment + glazing.pigment
         mesh = bpy.data.meshes.new(self.name)
-        mesh.from_pydata(self.points, [], self.faces)
+        mesh.from_pydata([Vector(p) - origin for p in points] if placed else points, [], faces)
         mesh.materials.append(self.material)
+        if glazing:
+            mesh.materials.append(glazing.material)
+            for face in mesh.polygons[len(self.faces):]:
+                face.material_index = 1
         colors = mesh.color_attributes.new(name="Pigment", type="BYTE_COLOR", domain="CORNER")
-        colors.data.foreach_set("color", self.pigment)
+        colors.data.foreach_set("color", pigment)
         for face in mesh.polygons:
             face.use_smooth = len(face.vertices) == 4
         mesh.update()
@@ -97,6 +126,9 @@ def cabin(shell, glass, trim):
     rims = [[Vector((x * w, y, (front + aft + z * (aft - front)) / 2))
              for x, z in outline] for y, w, front, aft, _ in profile]
     nose = Part("AntiGlare", material("Matte", .9))
+    # The rear doors slide aft. Each is the cabin's own faces inside its gasket, with its window.
+    doors = {s: (Part("Door" + suffix, shell.material), Part("DoorGlass" + suffix, glass.material))
+             for s, suffix in SIDES}
     rows = [[shell.vertex(p) for p in rim] for rim in rims]
     panes = [[glass.vertex(p) for p in rim] for rim in rims[8:12]]
     shell.face(rows[0], GRAPHITE)
@@ -106,9 +138,18 @@ def cabin(shell, glass, trim):
             k = (i + 1) % len(a)
             side = min(i, len(a) - 1 - i)
             color = profile[j][4]
+            door = doors[1 if i < 16 else -1] if 7 <= side < 11 and 3 <= j < 11 else None
+            if door:
+                rim, tint = rims[j:j + 2], color
+                if color == GLASS and j == 8:
+                    tint = FROST
+                part = door[color == GLASS]
+                part.face([part.vertex(p) for p in (rim[0][i], rim[1][i], rim[1][k], rim[0][k])], tint)
+                continue
             if color == GLASS and side < 11:
                 u, v = panes[j - 8:j - 6]
-                glass.face((u[i], v[i], v[k], u[k]), GLASS)
+                # Frost along the foot of the lower windows.
+                glass.face((u[i], v[i], v[k], u[k]), FROST if j == 8 and side >= 4 else GLASS)
                 continue
             if color == GLASS:
                 color = ORANGE
@@ -129,9 +170,25 @@ def cabin(shell, glass, trim):
         # Door gaskets, handles and steps.
         trim.tube(NAVY, .011, *(r[s * 7] for r in rims[8:3:-1]),
                   *rims[3][s * 7:s * 11:s], *(r[s * 11] for r in rims[3:9]))
-        for z in (-1.04, .47):
-            trim.block(GRAPHITE, (s * .967, 1.235, z), (.05, .066, .22))
-            shell.block(STEEL, (s * .996, 1.24, z), (.03, .026, .15))
+        door, window = doors[s]
+        for z, frame, grip in ((-1.04, trim, shell), (.47, door, door)):
+            frame.block(GRAPHITE, (s * .967, 1.235, z), (.05, .066, .22))
+            grip.block(STEEL, (s * .996, 1.24, z), (.03, .026, .15))
+
+        # The company mark on the ivory band: three summits, ahead of the handle.
+        def belt(u, v, s=s):
+            low, high = rims[6:8]
+            y = 1.28 + v
+            t = (y - low[0].y) / (high[0].y - low[0].y)
+            z = .02 + u * -s
+            ring = [low[s * i].lerp(high[s * i], t) for i in range(7, 12)]
+            a, b = next((a, b) for a, b in zip(ring, ring[1:]) if a.z <= z <= b.z)
+            p = a.lerp(b, (z - a.z) / (b.z - a.z))
+            return p + X * s * .006
+
+        door.strokes(NAVY, [[(-.2, -.07), (-.1, .04), (-.05, -.01), (.03, .08), (.17, -.07)]], .026, belt)
+        door.strokes(ORANGE, [[(-.2, -.1), (.17, -.1)]], .018, belt)
+        door.build((s * .95, 1.5, .1), placed=True, glazing=window)
         trim.tube(STEEL, .026, (s * .65, .66, -.93), (s * 1.04, .46, -.89),
                   (s * 1.04, .46, -.02), (s * .65, .66, .02))
 
@@ -161,17 +218,24 @@ def cockpit(trim, shell):
     # Center of a 1.02 × 0.36 m screen. Local +Z faces the pilot.
     panel = anchor("InstrumentPanel", center)
     panel.rotation_euler.x = -.37
-    for s, _ in SIDES:
+    for s, suffix in SIDES:
         for y, tint in ((.12, LIME), (.045, STEEL), (-.03, ORANGE), (-.105, STEEL)):
             pos = center + tilt @ Vector((s * .557, y, -.03))
             trim.tube(tint, .022, pos, pos + tilt @ Z * .048)
         # Rudder pedals.
-        trim.block(MID, (s * .17, .87, -1.37), (.2, .055, .14), tilt)
-    trim.tube(STEEL, .025, (0, .74, -.99), (0, .99, -1.04), (0, 1.14, -.94))
-    trim.tube(RUBBER, .036, (0, 1.12, -.95), (0, 1.26, -.99))
-    shell.block(ORANGE, (0, 1.257, -.977), (.064, .033, .071))
-    trim.tube(GRAPHITE, .029, (-.33, .75, -.35), (-.33, 1.04, -.85))
-    trim.tube(INK, .043, (-.33, 1.04, -.85), (-.33, 1.115, -.99))
+        pedal = Part("Pedal" + suffix, trim.material)
+        pedal.block(MID, (s * .17, .87, -1.37), (.2, .055, .14), tilt)
+        pedal.tube(STEEL, .016, (s * .17, .75, -1.44), (s * .17, .87, -1.39))
+        pedal.build((s * .17, .75, -1.44), placed=True)
+    stick = Part("Cyclic", trim.material)
+    stick.tube(STEEL, .025, (0, .74, -.99), (0, .99, -1.04), (0, 1.14, -.94))
+    stick.tube(RUBBER, .036, (0, 1.12, -.95), (0, 1.26, -.99))
+    stick.block(ORANGE, (0, 1.257, -.977), (.064, .033, .071))
+    stick.build((0, .74, -.99), placed=True)
+    lever = Part("Collective", trim.material)
+    lever.tube(GRAPHITE, .029, (-.33, .75, -.35), (-.33, 1.04, -.85))
+    lever.tube(INK, .043, (-.33, 1.04, -.85), (-.33, 1.115, -.99))
+    lever.build((-.33, .75, -.35), placed=True)
 
 
 def gear(trim):
@@ -192,7 +256,54 @@ def gear(trim):
                       (s * .67, .61, z), (s * .38, .66, z))
             skids.block(MID, (x, .087, z), (.135, .102, .21))
             skids.block(STEEL, (x, .114, z), (.14, .06, .088))
+        # Bear paws spread the load on snow. Their soles stay above the runners' contact line.
+        skids.loft(None, lambda i, j: (GRAPHITE, NAVY, GRAPHITE)[j],
+                   [(-.012, .15, .3), (-.008, .17, .33), (.008, .17, .33), (.012, .15, .3)],
+                   Vector((x, .036, 1.02)), None, 12, .55)
     skids.build()
+
+
+def fittings(trim):
+    """Mountain kit: a pitot tube, wire cutters over the windshield and the landing light."""
+    trim.tube(STEEL, .014, (.52, .86, -2.22), (.52, .84, -2.44), (.52, .84, -2.72))
+    trim.tube(GRAPHITE, .02, (.52, .84, -2.44), (.52, .84, -2.56))
+    trim.loft(None, GRAPHITE, [(0, .018, .15), (.17, .015, .1, -.07), (.31, .008, .03, -.17)],
+              Vector((0, 2.27, -1.02)), None, 8)
+    trim.tube(STEEL, .009, (0, 2.36, -1.19), (0, 2.57, -1.225))
+    trim.loft(None, GRAPHITE, [(0, .016, .12), (-.14, .012, .07, -.05), (-.24, .007, .025, -.11)],
+              Vector((0, .6, -1.86)), None, 8)
+    trim.loft(None, GRAPHITE, [(-.075, .12, .12), (.02, .135, .135), (.075, .12, .12)],
+              Vector((0, .5, -1.32)), None, 14)
+
+
+def registration(shell):
+    """N13GR along both sides of the boom, read from the ground: a fictional mark."""
+    glyphs = {
+        "N": [[(0, 0), (0, 1), (.62, 0), (.62, 1)]],
+        "1": [[(.12, .78), (.36, 1), (.36, 0)]],
+        "3": [[(0, 1), (.6, 1), (.24, .57), (.6, .4), (.56, 0), (0, 0)]],
+        "G": [[(.62, .82), (.5, 1), (.1, 1), (0, .8), (0, .2), (.1, 0), (.62, 0), (.62, .48), (.34, .48)]],
+        "R": [[(0, 0), (0, 1), (.6, 1), (.6, .5), (0, .5)], [(.26, .5), (.62, 0)]],
+    }
+    size, step = .3, .2
+    for s, _ in SIDES:
+        def place(u, v, s=s):
+            # Letters read toward the tail on the left and toward the nose on the right.
+            z = 2.6 - s * (u - 2 * step - .09)
+            wide, high, middle = .56 - .064 * z, .6 - .068 * z, 1.59 + .075 * z
+            # The boom's own section: a sixteen-sided superellipse.
+            t = min(.98, abs(v) / high)
+            a = asin(t ** (1 / .82))
+            k = int(a / (tau / 16))
+            y0, y1 = (sin(n * tau / 16) ** .82 for n in (k, k + 1))
+            x0, x1 = (cos(n * tau / 16) ** .82 if n < 4 else 0 for n in (k, k + 1))
+            x = x0 + (x1 - x0) * (t - y0) / (y1 - y0)
+            return Vector((s * (wide * x + .006), middle + v, z))
+
+        for i, letter in enumerate("N13GR"):
+            lines = [[(i * step + x * size * .88, (y - .5) * size) for x, y in line]
+                     for line in glyphs[letter]]
+            shell.strokes(IVORY, lines, .036, place)
 
 
 def basket(trim):
@@ -270,6 +381,7 @@ def tail(shell, trim):
         ("PortAndBeacon", (1, .01, .02), [(-1.14, 1.95, 5.11), (0, 3.1, 6.72)]),
         ("Starboard", (.01, 1, .2), [(1.14, 1.95, 5.11)]),
         ("TailLight", (1, 1, 1), [(0, 1.24, 6.8)]),
+        ("Strobe", (1, 1, 1), [(0, 3.0, 6.99)]),
     ]:
         lamps = Part(name, material(name, .22))
         bsdf = lamps.material.node_tree.nodes["Principled BSDF"]
@@ -277,7 +389,15 @@ def tail(shell, trim):
         bsdf.inputs["Emission Strength"].default_value = 1.6
         for center in centers:
             lamps.block(NAVY, center, (.103, .094, .13))
-        lamps.build()
+        lamps.build(centers[0] if name == "Strobe" else ZERO, placed=True)
+    # The lens of the landing light, set in its housing under the nose.
+    lens = Part("LandingLight", material("LandingLight", .12))
+    bsdf = lens.material.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Emission Color"].default_value = (1, .93, .78, 1)
+    bsdf.inputs["Emission Strength"].default_value = 1
+    lens.loft(None, IVORY, [(-.028, .06, .06), (-.012, .096, .096), (.03, .1, .1)],
+              Vector((0, .42, -1.32)), None, 14)
+    lens.build((0, .42, -1.32), placed=True)
 
 
 def rotors(finish):
@@ -285,7 +405,7 @@ def rotors(finish):
         if main:
             rotor = Part("MainRotor", finish)
             pivot, frame, count = (0, 3.14, 0), Matrix.Identity(3), 3
-            radii = [.34, .69, 1.28, 4.63, 4.78, 4.94, 5.249]
+            radii = [.34, .69, 1.28, 4.4, 4.55, 4.7, 5.249]
             width, thickness, hub = .145, .026, .18
         else:
             rotor = Part("TailRotor", finish)
@@ -299,7 +419,7 @@ def rotors(finish):
             rotor.tube(STEEL, hub * .37, ZERO, axis @ Y * radii[1])
             section = [(r, thickness, width * chord) for r, chord in
                        zip(radii, (.47, .71, 1, .96, .9, .86, .67))]
-            rotor.loft(None, lambda k, j: (MID, RUBBER, GRAPHITE, IVORY, NAVY, ORANGE)[j],
+            rotor.loft(None, lambda k, j: (MID, RUBBER, GRAPHITE, IVORY, NAVY, HIVIS)[j],
                        section, ZERO, axis, n=8)
         rotor.build(pivot)
 
@@ -319,6 +439,8 @@ def construct():
     basket(trim)
     turbine(shell, trim)
     tail(shell, trim)
+    fittings(trim)
+    registration(shell)
     rotors(trim.material)
     for part in (shell, trim, glass):
         part.build()

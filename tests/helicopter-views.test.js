@@ -6,6 +6,8 @@ import { height as heightText } from '../src/carto/units.js'
 import { Flight } from '../src/flight-motion.js'
 import { flightGround } from '../src/flight-ground.js'
 import { landingZones } from '../src/flight-zones.js'
+import { DROOP, LAMP, SHADOW, TILT, castAt, lampOn, strobeOn } from '../src/flight-model.js'
+import { sunVector } from '../src/atmosphere.js'
 import { dialAngle, instruments } from '../src/flight-instruments.js'
 import { rules2 } from '../src/flight-rules2.js'
 import { Touchdown } from '../src/touchdown.js'
@@ -422,18 +424,154 @@ test('the corner view draws only the skids from above and puts the model back', 
   assert.notDeepEqual(inset.position, camera.position)
 })
 
-test('disposal releases shared GLB materials once, all canvas textures, geometry and instances', async (t) => {
-  const { scene, views, frame } = await fixture(t)
-  frame()
-  const resources = new Set()
-  scene.traverse((m) => {
-    if (!m.geometry) return
-    resources.add(m.geometry).add(m.material)
-    if (m.isInstancedMesh) resources.add(m)
-    if (m.material.map) resources.add(m.material.map)
-  })
-  for (const r of resources) r.addEventListener('dispose', () => assert.ok(resources.delete(r)))
-  views.dispose()
-  assert.equal(scene.children.length, 0)
-  assert.equal(resources.size, 0)
+// A rules 2 aircraft hovering `height` metres up, and a way to fly `seconds` of the view with the
+// controls held.
+async function hovering(t, height = 12) {
+  const scene = await fixture(t)
+  const { flight, views, camera } = scene
+  flight.model = rules2
+  rules2.init(flight)
+  flight.restore({ ...parked, y: y + height })
+  const contact = new Touchdown(flight)
+  const fly = (controls = {}, seconds = 0) => {
+    contact.controls = { pitch: 0, bank: 0, yaw: 0, lift: 0, ...controls }
+    for (let i = 0; i <= seconds * 60; i++) {
+      flight.clock = (flight.clock ?? 0) + (seconds && 1 / 60)
+      views.frame(camera, flight, bearing, undefined, { contact })
+    }
+  }
+  return { ...scene, contact, fly }
+}
+
+test('the rotor disc leans with the stick, lies flat without it and cones with power (#358)', async (t) => {
+  const { part, flight, fly } = await hovering(t)
+  const disc = part('MainRotorDisc')
+  // The disc's own axis in the cabin's frame: which way the lift points.
+  const axis = () => new T.Vector3(0, 0, 1).applyQuaternion(disc.quaternion)
+  fly()
+  near(axis().angleTo(new T.Vector3(0, 1, 0)), 0)
+  for (const [stick, x, z] of [
+    [{ pitch: 1 }, 0, -1],
+    [{ pitch: -1 }, 0, 1],
+    [{ bank: 1 }, 1, 0],
+    [{ bank: -1 }, -1, 0],
+  ]) {
+    fly(stick, 0.35)
+    const a = axis()
+    assert.ok(a.x * x + a.z * z > 0.9 * Math.sin(TILT), JSON.stringify([stick, a]))
+    assert.ok(a.angleTo(new T.Vector3(0, 1, 0)) <= TILT + 1e-6)
+    fly({}, 2)
+    near(axis().angleTo(new T.Vector3(0, 1, 0)), 0)
+  }
+  flight.power = 0
+  fly()
+  const flat = disc.scale.z
+  flight.power = 1
+  fly()
+  near(flat, 0)
+  near(Math.atan(disc.scale.z), (3 * Math.PI) / 180)
 })
+
+test('the blades hang 12 cm at rest and straighten as they turn', async (t) => {
+  const { part, flight, fly } = await hovering(t, 0)
+  const { position } = part('MainRotor').geometry.attributes
+  const tip = Array.from({ length: position.count }, (_, i) => i).reduce((a, b) =>
+    Math.hypot(position.getX(b), position.getZ(b)) > Math.hypot(position.getX(a), position.getZ(a)) ? b : a,
+  )
+  const straight = position.getY(tip)
+  flight.rotor = 0
+  fly()
+  assert.ok(Math.abs(straight - position.getY(tip) - DROOP) < 0.002)
+  flight.rotor = 0.2
+  fly()
+  near(position.getY(tip), straight)
+})
+
+test('the stick, lever and pedals follow the input in the cockpit', async (t) => {
+  const { part, views, fly } = await hovering(t)
+  views.view = 'cockpit'
+  fly({ pitch: 1, bank: 1, yaw: 1, lift: 0 }, 1)
+  // Forward and right at the grip, and the right pedal forward.
+  const grip = new T.Vector3(0, 0.5, 0).applyQuaternion(part('Cyclic').quaternion)
+  assert.ok(grip.z < -0.05 && grip.x > 0.05)
+  assert.ok(part('PedalR').rotation.x < 0 && part('PedalL').rotation.x > 0)
+  const level = part('Collective').rotation.x
+  fly({ lift: 1 }, 1)
+  near(part('Cyclic').rotation.x, 0)
+  assert.ok(part('Collective').rotation.x > level)
+})
+
+test('the landing light comes on below 60 m, and the strobe flashes twice in 1.2 s', async (t) => {
+  const { part, flight, fly } = await hovering(t, LAMP.height + 1)
+  fly()
+  const lamp = part('LandingLamp')
+  assert.equal(lamp.intensity, 0)
+  assert.equal(part('LandingPool').visible, false)
+  flight.restore({ ...parked, y: y + 20 })
+  fly()
+  assert.ok(lamp.intensity > 0 && part('LandingPool').visible && !lamp.castShadow)
+  near(lamp.angle, (17.5 * Math.PI) / 180)
+  assert.equal(lampOn(60), 0)
+  assert.equal(lampOn(54), 1)
+  let flashes = 0
+  for (let i = 1; i <= 1200; i++) if (strobeOn(i / 1000) && !strobeOn((i - 1) / 1000)) flashes++
+  // The flash that starts the cycle is counted as it comes round again.
+  assert.equal(flashes, 2)
+  flight.clock = 1.2 * 5 + 0.01
+  fly()
+  assert.ok(part('StrobeFlash').visible)
+  flight.reduceMotion = true
+  fly()
+  assert.equal(part('StrobeFlash').visible, false)
+})
+
+test('both shadows fall along the sun and show up to 120 m', async (t) => {
+  const { part, flight, fly } = await hovering(t, 40)
+  fly()
+  const { position, visible } = part('ContactShadow')
+  assert.ok(visible)
+  const dx = position.x - flight.x,
+    dz = position.z - flight.z
+  near(Math.atan2(dx, dz), Math.atan2(-sunVector.x, -sunVector.z))
+  const slope = Math.hypot(dx, dz) / (flight.y - position.y)
+  assert.ok(Math.abs(slope - Math.hypot(sunVector.x, sunVector.z) / sunVector.y) < 0.01)
+  assert.ok(part('RotorShadow').visible)
+  const level = { height: () => 0 }
+  assert.deepEqual(castAt({ x: 900, y: 0, z: 900 }, level), { x: 900, z: 900, reach: SHADOW })
+  flight.restore({ ...parked, y: y + SHADOW + 1 })
+  fly()
+  assert.ok(!part('ContactShadow').visible && !part('RotorShadow').visible)
+})
+
+test('the door on the group’s side slides aft while they are out, clear of the cabin', async (t) => {
+  const { part, flight, contact, fly } = await hovering(t, 0)
+  const at = part('DoorL').position.clone(),
+    other = part('DoorR').position.clone()
+  fly({}, 0.1)
+  assert.ok(part('DoorL').position.equals(at))
+  contact.stage = {}
+  flight.huddle = { out: 0.4 }
+  fly({}, 1)
+  assert.ok(part('DoorL').position.z > at.z + 1 && part('DoorL').position.x < at.x)
+  assert.ok(part('DoorR').position.equals(other))
+  contact.stage = flight.huddle = null
+  fly({}, 1)
+  assert.ok(part('DoorL').position.equals(at))
+})
+
+for (const rules of [1, 2])
+  test(`disposal under rules ${rules} releases shared GLB materials once, all canvas textures, geometry and instances`, async (t) => {
+    const { scene, views, frame, fly } = await (rules === 2 ? hovering : fixture)(t)
+    ;(fly ?? frame)()
+    const resources = new Set()
+    scene.traverse((m) => {
+      if (!m.geometry) return
+      resources.add(m.geometry).add(m.material)
+      if (m.isInstancedMesh) resources.add(m)
+      if (m.material.map) resources.add(m.material.map)
+    })
+    for (const r of resources) r.addEventListener('dispose', () => assert.ok(resources.delete(r)))
+    views.dispose()
+    assert.equal(scene.children.length, 0)
+    assert.equal(resources.size, 0)
+  })

@@ -83,12 +83,15 @@ function contactShadow(group, ground) {
   group.add(shadow)
   const positions = shadow.geometry.attributes.position
   const point = new T.Vector3()
-  return ({ x, z, height, heading, shade = 1 }) => {
-    shadow.visible = height < 34
+  // Rules 2 throws it along the sun and lets it show from higher up (#358).
+  return (flight, cast) => {
+    const { height, heading, shade = 1 } = flight
+    const { x, z, reach = 34 } = cast ?? flight
+    shadow.visible = height < reach
     if (!shadow.visible) return
     shadow.position.set(x, ground.height(x, z), z)
     shadow.rotation.y = -heading
-    shadow.material.opacity = 0.52 * shade * (1 - smoothstep(height, 0, 34))
+    shadow.material.opacity = 0.52 * shade * (1 - smoothstep(height, 0, reach))
     // Drape the patch on the same surface queried by the skids, even
     // outside a prepared clearing. Depth bias leaves its height intact.
     for (let i = 0; i < positions.count; i++) {
@@ -453,7 +456,9 @@ export function helicopterViews(scene, model, ground) {
       frameCamera(camera, this.view, eye, flight, ground)
       // Rules 2's springs, shake and looks (#357), none of them with reduced motion.
       if (!flight.reduceMotion) flight.model?.moveCamera(camera, this.view, flight, ground, extra.contact)
-      shadow(flight)
+      // Rules 2's rotor, controls, door, lights and shadows (#358).
+      flight.model?.animate(group, model, camera, this.view, flight, ground, extra.contact)
+      shadow(flight, flight.model?.castAt(flight, ground))
       wash(camera, flight)
       group.updateMatrixWorld()
       if (this.view === 'cockpit' && usableHeight < 1) {

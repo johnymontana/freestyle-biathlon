@@ -18,6 +18,7 @@ import { brief } from './flight-briefing.js'
 import { column, dials, fewest, heightTone, horizon, panelBox, windMark } from './flight-instruments.js'
 import { drawInset, frameInset, insetBox, moveCamera } from './flight-camera.js'
 import { feel, hint, relabel, shaper } from './flight-feel.js'
+import { animate, castAt } from './flight-model.js'
 import { learn } from './flight-school.js'
 import { radio } from './flight-radio.js'
 import { unload, wait } from './flight-group.js'
@@ -175,6 +176,9 @@ export const rules2 = Object.freeze({
   insetBox,
   frameInset,
   drawInset,
+  // The aircraft's moving parts, lights and shadows (#358).
+  animate,
+  castAt,
   // The leg briefing and the guide on the radio (#353).
   brief,
   radio,

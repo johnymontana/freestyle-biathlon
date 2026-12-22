@@ -90,3 +90,48 @@ test('the seat has a clear horizon and room for a 1.02 × 0.36 m instrument disp
     }
   }
 })
+
+test('the moving controls, doors and lights are pivoted at their own bases, level with the cabin (#358)', () => {
+  for (const [name, x, y, z] of [
+    ['Cyclic', 0, 0.74, -0.99],
+    ['Collective', -0.33, 0.75, -0.35],
+    ['PedalL', -0.17, 0.75, -1.44],
+    ['PedalR', 0.17, 0.75, -1.44],
+    ['DoorL', -0.95, 1.5, 0.1],
+    ['DoorR', 0.95, 1.5, 0.1],
+    ['LandingLight', 0, 0.42, -1.32],
+    ['Strobe', 0, 3, 6.99],
+  ]) {
+    const node = part(name)
+    assert.equal(node?.parent, scene, name)
+    assert.ok(node.quaternion.angleTo(scene.quaternion) < 1e-5, name)
+    assert.ok(node.scale.distanceTo(new Vector3(1, 1, 1)) < 1e-5, name)
+    assert.ok(node.position.distanceTo(new Vector3(x, y, z)) < 1e-5, name)
+    const box = new Box3().setFromObject(node, true).expandByScalar(0.1)
+    assert.ok(box.containsPoint(node.position), name + ' turns about its own base')
+  }
+  const left = new Box3().setFromObject(part('DoorL'), true),
+    right = new Box3().setFromObject(part('DoorR'), true)
+  assert.ok(left.max.x < -0.5 && right.min.x > 0.5)
+})
+
+test('the landing light hangs below the belly, over the skids and outside both rotor sweeps', () => {
+  const lens = new Box3().setFromObject(part('LandingLight'), true)
+  const belly = new Box3().setFromObject(part('Cabin'), true)
+  assert.ok(lens.max.y < belly.min.y + 0.05, lens.max.y + ' under ' + belly.min.y)
+  assert.ok(lens.min.y > 0.3)
+  assert.ok(lens.max.y < MAIN_ROTOR.y - 1)
+  assert.ok(lens.max.z < TAIL_ROTOR.z - TAIL_ROTOR.radius)
+})
+
+test('the bear paws stay above the four contact ends, and the whole model within its budget', () => {
+  const low = vertices(part('Skids')).filter((p) => p.y < 0.01)
+  for (const p of low)
+    assert.ok(SKID_POINTS.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < 0.05) || p.y > 0, JSON.stringify(p))
+  let triangles = 0
+  scene.traverse((o) => {
+    if (o.geometry) triangles += o.geometry.index.count / 3
+    if (o.material) assert.equal(o.material.map, null, 'no textures')
+  })
+  assert.ok(triangles < 18000, triangles + ' triangles')
+})

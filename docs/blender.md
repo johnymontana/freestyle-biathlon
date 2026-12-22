@@ -22,14 +22,17 @@ With the [optional Python environment](#optional-python-workflow), use `.cache-a
 
 **Check the exported coordinates.** One unit equals one metre. The origin rests between the skids on the snow. In game axes +X points right, +Y up and −Z through the windshield. Blender uses +Z up and +Y forward.
 
-| Export                      | Constraint                                                                                                                                                    |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MainRotor` and `TailRotor` | Keep separate pivots rotating about Y and X respectively. Match hub positions and the 5.25 m and 0.88 m radii in [airframe.js](../src/airframe.js).           |
-| `Skids`                     | Keep `SkidFrontL`, `SkidFrontR`, `SkidRearL` and `SkidRearR` at the ends of the contact lines. They span x = ±1 m at y = 0, z = −1.5 m front and +1.5 m rear. |
-| `PilotSeat` and `PilotEye`  | Keep the view from (0, 1.82, −0.62) clear of cabin geometry.                                                                                                  |
-| `InstrumentPanel`           | Leave room for the 1.02 × 0.36 m live display at the anchor.                                                                                                  |
+| Export                                     | Constraint                                                                                                                                                    |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MainRotor` and `TailRotor`                | Keep separate pivots rotating about Y and X respectively. Match hub positions and the 5.25 m and 0.88 m radii in [airframe.js](../src/airframe.js).           |
+| `Skids`                                    | Keep `SkidFrontL`, `SkidFrontR`, `SkidRearL` and `SkidRearR` at the ends of the contact lines. They span x = ±1 m at y = 0, z = −1.5 m front and +1.5 m rear. |
+| `PilotSeat` and `PilotEye`                 | Keep the view from (0, 1.82, −0.62) clear of cabin geometry.                                                                                                  |
+| `Cyclic`, `Collective`, `PedalL`, `PedalR` | Each turns about its own base. [flight-model.js](../src/flight-model.js) moves them with the controls.                                                        |
+| `DoorL` and `DoorR`                        | The rear doors with their windows. They slide aft along +Z, a little outward first.                                                                           |
+| `LandingLight` and `Strobe`                | The lens under the nose and the white lamp on the fin. Each keeps its own emissive material.                                                                  |
+| `InstrumentPanel`                          | Leave room for the 1.02 × 0.36 m live display at the anchor.                                                                                                  |
 
-Run `node --test tests/helicopter-model.test.js tests/helicopter-views.test.js tests/touchdown.test.js`. Watch the blades spin up in chase view, check the sightline and panel from the cockpit, then compare the visible skids with the footprint on the landing ring in downward view. Recheck rotor clearance and ground contact after changing the geometry.
+Run `node --test tests/helicopter-model.test.js tests/helicopter-views.test.js tests/touchdown.test.js`. Watch the blades spin up in chase view, check the sightline and panel from the cockpit, then compare the visible skids with the footprint on the landing ring in downward view. Recheck rotor clearance and ground contact after changing the geometry. Keep the bear paws on the skids above the contact line, the model under 18,000 triangles and 650 KB, and free of textures. The registration N13GR and the summit mark on the doors are strokes of flat geometry in the recipe.
 
 ## Race venue
 

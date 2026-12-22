@@ -64,6 +64,8 @@ On touch the lift stick has a wide centre that holds your height, so letting it 
 
 The chase camera trails as you speed up, takes a little of your bank, widens from 40 m/s and shakes in turbulence and at the torque limit. Low over a pad it drops and looks down, so the skids, the ring and the snow under you stay in view. In the cockpit your pilot looks toward a pad within 150 m. **Reduced motion** turns all of that off.
 
+The helicopter answers too. The rotor disc leans the way you push the stick just before the cabin does, and arches as you pull power. The landing light comes on below 60 m and its pool shows the snow ahead of the skids. The shadow falls away from the sun and slides in under the skids as you come down, so watch it to judge the last few metres. The left door slides open when the group steps out or boards.
+
 ### Read the flight instruments
 
 | Chase · Find the next ridge                                                                                        | Cockpit · Check heading against bearing                                                                 |
