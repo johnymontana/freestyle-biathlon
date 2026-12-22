@@ -411,3 +411,19 @@ The scout, the race skyline, the weather panorama and the flight tags name place
 | `scene.drape`    | 5.5 m a CSS pixel, up to 2048 texels, 2.6 times the chord | The **Map drape** toggle: the course map's contours and slope classes laid over the terrain  |
 
 The skyline weighs a name's distance by its type (`SKYLINE_WEIGHT`), so a lake, pass or glacier shows only when it is well nearer than a peak, and keeps the caps of three labels (four in the panorama, two on narrow screens). Labels rank from a 4 m cell of the camera position, so a replay frame shows the same names however a seek reached it. The scout opens looking up the fall line from below the finish, turned 0.62 rad to one side; `BEARINGS` in `src/scout.js` holds a bearing for any course where that hides the line (none does today). The compass turns with the view and faces north on a tap.
+
+## Life zones (#295)
+
+The **Life zones** layer on the course map tints each point by the plant community the forest model grows there. `src/carto/zones.js` reads `habitat()` in `src/botany.js`, the site the 3D forest plants from, turns `canopy()`'s odds into the expected share of each tree group and names the group with the largest share. The zones leave out `habitat()`'s small patch noise, which scatters single stands, so they follow the ground and its aspect. Above the treeline plus 116 m, where `canopy()` has halved its odds, the ground is alpine. The map uses the side of the Continental Divide that its relief uses (`divideSide()`); the course note under the description uses the course's own `west` flag, the side its forest is planted for. The overlay lies over the relief, ice and water, leaving water and ice untinted, and under the contours, and samples like the slope overlay: 10 m where the map shows it, coarser as it zooms out, never under `zones.step` CSS pixels a sample.
+
+| Token                     | Value                | Use                                                           |
+| ------------------------- | -------------------- | ------------------------------------------------------------- |
+| `zones.colours.cedar`     | `#1e5b4a`            | Cedar forest: west of the Divide, where redcedar is commonest |
+| `zones.colours.montane`   | `#9bbb59`            | Montane forest: lodgepole pine, with larch and redcedar west  |
+| `zones.colours.subalpine` | `#3f7f8c`            | Subalpine forest: Engelmann spruce and subalpine fir          |
+| `zones.colours.belt`      | `#d9a441`            | Treeline belt: whitebark pine and krummholz                   |
+| `zones.colours.alpine`    | `#c3b3dd`            | Alpine: sedge, rock and snow                                  |
+| `zones.opacity`           | 0.42                 | Tint opacity, so the relief and contours read through         |
+| `zones.belt`              | `#5c4210` dots, 7 px | The treeline belt's pattern, on a lattice fixed to the world  |
+
+The tints step from dark in the valley forests to light in the alpine, so the zones read by lightness as well as hue, and the belt has a pattern as well as a colour. Ice and water keep the base map's colours.

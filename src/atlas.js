@@ -25,6 +25,8 @@ import { cover } from './terrain.js'
 import { W, H, coords, clamp, elevation, samplePath } from './geo.js'
 import { sceneNames } from './carto/scene-names.js'
 import { sites } from './flight-sites.js'
+import { lifeZone, zoneLine } from './atlas-ecology.js'
+import { zoneNote } from './carto/zones.js'
 
 const $ = (id) => document.getElementById(id)
 // Scratch canvases for the slope overlay (#288).
@@ -194,6 +196,8 @@ export class Atlas {
     $('fit').onclick = () => this.choose(this.line)
     // The layers menu (#288): trails, slope and hazards, snow and names.
     this.layers = { trails: true, slope: false, snow: false, names: true }
+    // The life zones (#295), off at first.
+    Object.assign(this.layers, { zones: false })
     $('layers').onclick = () => this.toggleLayers()
     for (const name of Object.keys(this.layers)) {
       const box = $('layer' + name[0].toUpperCase() + name.slice(1))
@@ -489,6 +493,7 @@ export class Atlas {
     ;[...$('lineList').children].forEach((b, j) => b.setAttribute('aria-pressed', this.courses[j] === l))
     $('description').textContent =
       (l.difficulty ? 'Off-piste ' + l.difficulty + '/6 · ' : '') + l.level + ' · ' + l.desc
+    $('zoneNote').textContent = zoneNote(l, this.westOf)
     $('explore').value = overview ? 'area' : this.is3D ? '3d' : 'line'
     this.explore()
   }
@@ -731,7 +736,7 @@ export class Atlas {
       '<span>' +
       Math.round(l.pts[0].alt) +
       ' m</span><span>' +
-      (p != null ? profileReadout(l, p, this.line.grid) : 'Elevation') +
+      (p != null ? profileReadout(l, p, this.line.grid) + lifeZone(this, l, p) : 'Elevation') +
       '</span><span>' +
       Math.round(l.pts.at(-1).alt) +
       ' m</span>'
@@ -826,6 +831,7 @@ export class Atlas {
         done: this.done,
         layers: this.layers,
         makeCanvas,
+        westOf: this.westOf,
       },
       this.air ? presets.flightChart : presets.courseMap,
     )
@@ -871,7 +877,7 @@ export class Atlas {
       '° ' +
       (angle > 1 ? aspect : '') +
       ' · ' +
-      kind
+      zoneLine(this, kind, px, pz, w < NARROW)
     // The sea it drains to (#283).
     const sea = drainage(this.park, ...pt)
     // On a narrow map the readout keeps to three lines: no coordinates, the sea
