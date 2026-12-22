@@ -1,6 +1,7 @@
 import { TACTICS, tactics } from './tactics.js'
 import { shove } from '../race.js'
 import { slipstream } from '../speed.js'
+import { validPath } from '../relate/reasons.js'
 
 // The intent contract (#201, ADR 0051): what a rider means to do, named in the shared tactic
 // vocabulary of policy v2 (#152). A mind picks an intent; the executor below turns it into the
@@ -43,7 +44,16 @@ export const HOLD = 1
 // tactic: one of TACTIC_NAMES. target: a rider id or null. lane: an offset across the piste in
 // metres, or null to follow the line. expiry: the heat clock at which the intent lapses.
 // reason: one of REASONS.
-export function intent({ tactic, target = null, lane = null, expiry, reason, watchCounter = false, action }) {
+export function intent({
+  tactic,
+  target = null,
+  lane = null,
+  expiry,
+  reason,
+  watchCounter = false,
+  action,
+  because,
+}) {
   if (!TACTIC_NAMES.includes(tactic)) throw new Error(`unknown tactic ${tactic}`)
   if (!REASONS.includes(reason)) throw new Error(`unknown intent reason ${reason}`)
   if (!Number.isFinite(expiry)) throw new Error('an intent needs a finite expiry')
@@ -53,6 +63,11 @@ export function intent({ tactic, target = null, lane = null, expiry, reason, wat
   if (reason === 'recall') it.action = action
   // A provisional veto is conditional even when replayed without the mind.
   if (reason === 'payoff' && watchCounter) it.watchCounter = true
+  if (because != null) {
+    if (!validPath(because) || because[0].label !== 'Tactic' || because[0].key !== tactic)
+      throw new Error('invalid intent reason path')
+    it.because = Object.freeze(because.map(({ label, key, rel }) => Object.freeze({ label, key, rel })))
+  }
   return Object.freeze(it)
 }
 

@@ -14,6 +14,8 @@ import * as saved from './statements/mind-memory.js'
 import * as feelings from './statements/feelings.js'
 import * as history from './statements/history.js'
 import * as senses from './statements/senses.js'
+import * as reasons from './statements/reasons.js'
+import * as dossier from './statements/dossier.js'
 import * as paddock from './statements/paddock.js'
 import { conditions, tryLine } from './statements/shortcut.js'
 
@@ -45,11 +47,8 @@ for (const catalog of [
   episodes,
   shadow,
   saved,
-  // The standalone grudge report is for the tools. The race only needs
-  // to restore causes and react to events during this heat.
-  import.meta.env?.PROD
-    ? [feelings.crews, feelings.react, feelings.defendMate, feelings.cleanPass, feelings.restore]
-    : feelings,
+  // Line-up stances also read the cause behind a grudge.
+  feelings,
   // The inspector uses inspect.revisions. Only the command-line sampler
   // needs the standalone chain and threshold-crossing queries.
   import.meta.env?.PROD
@@ -65,6 +64,8 @@ for (const catalog of [
       ]
     : history,
   senses,
+  reasons,
+  dossier,
   paddock,
   { conditions, tryLine },
 ]) {

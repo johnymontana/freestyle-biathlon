@@ -77,9 +77,15 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       // Race graphs run in one worker. The page loader remains a fallback.
       'assets/relate/race-client.js',
       'assets/relate/race-worker.js',
-      // Fixed reads load on demand in the race and career workers. The UI
-      // stays in separate chunks that only the debug flags request.
+      // Fixed reads load on demand in the race and career workers. The
+      // inspector, replay and results panels stay lazy.
       'assets/relate/debug.js',
+      'assets/relate/paddock.js',
+      'assets/relate/rivalry.js',
+      'assets/relate/graph-view.js',
+      'assets/relate/reasons.js',
+      'assets/relate/thoughts.js',
+      'assets/relate/snow-markers.js',
       'assets/relate/graph-overlay.js',
       'assets/relate/debug-reads.js',
       'assets/relate/inspect.js',
@@ -117,14 +123,23 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   const urls = lazy.filter((file) => file.endsWith('.gz'))
   assert.equal(urls.length, relateAssets.length)
   for (const file of urls) assert.ok(packChunk.code.includes(basename(file)), file)
-  // Both graph tools use the same snow markers. They travel with the
-  // lazy debugger, without requiring another request to open a panel.
-  const debug = output.find((item) => item.name === 'debug')
-  assert.ok(debug.moduleIds.some((id) => id.endsWith('/src/relate/snow-markers.js')))
+  // Replay can show a rider's thoughts without loading the debugger.
+  // All three lazy views share one copy of the snow markers.
+  const snow = output.find((item) => item.name === 'snow-markers')
+  assert.ok(snow.moduleIds.some((id) => id.endsWith('/src/relate/snow-markers.js')))
+  for (const name of ['debug', 'inspect', 'thoughts']) {
+    const view = output.find((item) => item.name === name)
+    assert.ok(view.imports.includes(snow.fileName), name)
+  }
   // The service worker must be able to satisfy every static dependency
   // of the game, even when the shared worker code split out of the entry.
   for (const chunk of output) {
     if (chunk.type !== 'chunk' || lazyAsset(chunk.fileName)) continue
+    // Check the source modules too. Rollup can move shared rider code to
+    // another chunk without changing the names in the inventory above.
+    for (const id of Object.keys(chunk.modules)) {
+      assert.doesNotMatch(id, /\/src\/(rivals\/learn|relate\/(mind|paddock|shortcut))\.js$/)
+    }
     for (const dep of chunk.imports) assert.ok(!lazyAsset(dep), chunk.fileName + ' requires ' + dep)
   }
   // Both worker URLs resolve to module entries in the same dependency graph.
@@ -272,8 +287,12 @@ test('Relate is compiled into the web build and out of the offline file', async 
   // Debug modules and their fixed reads must not reach desktop players offline.
   for (const item of output) {
     if (item.type !== 'chunk') continue
-    assert.doesNotMatch(item.code, /graphOverlay|graph\.paddock|mindView|inspect\.ahead|Rider minds/)
+    assert.doesNotMatch(
+      item.code,
+      /graphOverlay|graph\.paddock|mindView|inspect\.ahead|Rider minds|falseTip|rivalReport|replayThoughts/,
+    )
     for (const id of Object.keys(item.modules)) {
+      assert.doesNotMatch(id, /\/src\/(rivals\/learn|relate\/(mind|paddock|shortcut))\.js$/)
       assert.doesNotMatch(id, /\/relate\/(debug|graph-overlay|graph-view|inspect|snow-markers)\.js$/)
     }
   }

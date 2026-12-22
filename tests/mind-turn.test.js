@@ -41,7 +41,15 @@ test('the racing read agrees with the private plan, hazard beliefs and feelings 
         row.beliefs.sort(order),
         full.beliefs
           .filter((b) => b.st < station + 4 && ['ice', 'well'].includes(b.kind))
-          .map(({ st, lane, kind, conf }) => ({ st, lane, kind, conf }))
+          .map(({ st, lane, kind, conf }) => ({
+            st,
+            lane,
+            kind,
+            conf,
+            key: kind + '@r' + mind.run + ':s' + st + ':l' + lane,
+            teller: null,
+            crash: null,
+          }))
           .sort(order),
       )
       assert.deepEqual(
@@ -50,7 +58,7 @@ test('the racing read agrees with the private plan, hazard beliefs and feelings 
       )
       assert.deepEqual(
         row.near,
-        full.feelings.map((f) => ({ ...near.find((n) => n.id === f.id), ...f })),
+        full.feelings.map((f) => ({ ...near.find((n) => n.id === f.id), ...f, cause: null })),
       )
     }
     assertBudget(turn.name, () => rows(mind.handle, turn, { s: 60, run: 13, near: ids }), turn.budgetMs)

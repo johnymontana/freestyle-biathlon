@@ -18,6 +18,33 @@ const wildlife = (tape) =>
   tape.actors
     .map((a) => [a.species ?? a.kind ?? '', Math.round(a.d ?? a.start ?? 0)])
     .concat([[tape.items.length]])
+
+// A rider can renew the same intent several times a second. Keep each step of its
+// explanation once. The optional columns leave old tapes and intent readers intact.
+function decisions(tape) {
+  // Legacy tapes can lack either log. A surprise can also stand alone
+  // without any steering decision, so keep the two columns independent.
+  const intents = tape.intents ?? []
+  const reasons = tape.reasons ?? []
+  if (!reasons.length && !intents.some((it) => it.because)) return { intents }
+  const steps = []
+  const ids = new Map()
+  const pack = (path) =>
+    path?.map((step) => {
+      const key = JSON.stringify(step)
+      if (!ids.has(key)) ids.set(key, steps.push(step) - 1)
+      return ids.get(key)
+    })
+  return {
+    intents: intents.map(({ because, ...it }) => it),
+    because: intents.map((it) => pack(it.because)),
+    reasons: reasons.map((row) => ({ ...row, path: pack(row.path) })),
+    steps,
+    names: tape.names,
+    heatOffset: tape.heatOffset,
+  }
+}
+
 export function writeTape(tape) {
   const arrays = []
   const refs = new Map()
@@ -71,7 +98,7 @@ export function writeTape(tape) {
       wildlife: wildlife(tape),
       moments: tape.moments,
       // The intents the field's minds took up, with their ticks (#201); empty without minds.
-      intents: tape.intents,
+      ...decisions(tape),
       frames,
       ranges: writeRanges(tape.ranges, encode),
       rivals: tracks,
@@ -160,6 +187,15 @@ export function readTape(buffer, race) {
     // Tapes written before #201 carry no intents.
     intents: header.intents ?? [],
   })
+  if (header.steps) {
+    const unpack = (path) => path.map((id) => ({ ...header.steps[id] }))
+    header.because.forEach((path, i) => {
+      if (path) tape.intents[i].because = unpack(path)
+    })
+    tape.reasons = header.reasons.map((row) => ({ ...row, path: unpack(row.path) }))
+    tape.names = header.names
+    tape.heatOffset = header.heatOffset
+  }
   tape.ranges = readRanges(header.ranges, decode)
   tape.rivals = header.rivals.map((track) => readTrack(track, decode))
   return tape

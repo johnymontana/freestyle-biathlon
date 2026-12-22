@@ -215,6 +215,10 @@ const sound = new Sound(),
 let tape, replay, relate
 // The rider minds of a ?relate=1 heat (#59), from src/relate/minds.js, or null.
 let riderMinds = null
+let circuitPaddock, tourPaddock
+function retirePaddock(session) {
+  session?.close().catch((error) => console.warn('Paddock could not close', error))
+}
 let debug = null
 const debugFlags = __RELATE__ && relateOn ? new URLSearchParams(location.search) : null
 const debugMinds = debugFlags?.get('minds') === 'debug'
@@ -838,6 +842,10 @@ function openEvent(id) {
   const event = circuit.event
   if (event?.course === id) return lineupPanel()
   const begin = () => {
+    if (__RELATE__) {
+      retirePaddock(circuitPaddock)
+      circuitPaddock = null
+    }
     circuit.begin(id, {
       difficulty: difficultyOf(options.difficulty),
       size: fieldSize(options.field, mobile()),
@@ -883,6 +891,13 @@ function lineupPanel(outcome = null) {
     ],
     race ? undefined : circuitMenu,
   )
+  if (__RELATE__ && relateOn && circuit.event.last) {
+    const table = $('panel').querySelector('.lineup tbody')
+    const event = circuit.event
+    import('./relate/rivalry.js')
+      .then((ui) => ui.showCircuitStances(table, event, lineup.rivals))
+      .catch((error) => console.warn('Rider stances unavailable', error))
+  }
 }
 async function raceHeat() {
   await ready
@@ -1030,6 +1045,10 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
   air.views = helicopterViews(scene, assets.helicopter, { height: air.park.height, land: ground.land })
   air.hud = flightGuidance($('flight'), atlas, air.park)
   pilot.mount($('flight'), options, air.hud)
+  if (__RELATE__ && fresh) {
+    retirePaddock(tourPaddock)
+    tourPaddock = null
+  }
   const site = fresh ? tour.start() : tour.resume()
   const { x, z } = site
   // Rules 2 flies in the air mass, which reads the Handling setting live from the Flight.
@@ -1167,11 +1186,17 @@ const openFieldMinds =
           import('./relate/minds.js'),
           import('./relate/scheduler.js'),
         ])
-          .then(([engine, { openMinds }, { FRAME_CALL_MS, rateFor }]) =>
+          .then(([engine, { openMinds, paddockSession }, { FRAME_CALL_MS, rateFor }]) =>
             openMinds(engine, heat, {
               lines,
               event: circuitHeat ? circuit.event : null,
               learning,
+              tells: true,
+              paddockSession: circuitHeat
+                ? (circuitPaddock ??= paddockSession())
+                : tour.active
+                  ? (tourPaddock ??= paddockSession())
+                  : null,
               world: () => relateWorlds.current,
               rate: rateFor(graphics.level),
               callMs: FRAME_CALL_MS,
@@ -1184,6 +1209,17 @@ const openFieldMinds =
           })
         if (signal.aborted || run?.heat !== heat) return field?.close()
         riderMinds = field
+        if (field && heat.player && !circuitHeat && !tour.active && !e2e) {
+          try {
+            const { readStances } = await import('./relate/rivalry.js')
+            const stances = await readStances(await loadRelate(), field, heat.player.id)
+            if (signal.aborted || run?.heat !== heat) return
+            run.stances = stances
+          } catch (error) {
+            console.warn('Rider stances unavailable', error)
+          }
+        }
+        if (stories && field) stories.tips = (since) => field.tipStories(since, storySpent)
         if (__RELATE__ && field && (debugMinds || debugGraphs)) {
           try {
             const { raceDebug } = await import('./relate/debug.js')
@@ -1242,11 +1278,13 @@ async function openHeatSession(r, signal) {
 // The heat graph takes the frame's new events, then at most one story is told: none while the
 // player is not skiing, so no caption covers a range's scope.
 let storyMark = 0
+let storySpent = 0
 function tellStory() {
   // Respect the engine's own work budget without consuming the page monitor's counter.
   if (__RELATE__) {
     const now = relate?.elapsed() ?? 0
-    run.session?.flush(now - storyMark, !!stories.ask)
+    storySpent = now - storyMark
+    run.session?.flush(storySpent, !!stories.ask)
     storyMark = now
   }
   const story = stories.tick(race.phase !== 'ski')
@@ -1295,7 +1333,27 @@ function finishField(r) {
 // which waits for the whole field so its lead changes and places are final.
 function fieldDone(r) {
   if (__RELATE__ && debug && !r.session) debug.snapshot(true)
+  const published =
+    __RELATE__ && riderMinds?.finishPaddock().catch((error) => console.warn('Paddock unavailable', error))
   settleCircuit()
+  let report
+  if (__RELATE__ && riderMinds) {
+    const field = riderMinds
+    report = Promise.all([published, loadRelate(), import('./relate/rivalry.js')])
+      .then(async ([, engine, ui]) => {
+        if (r !== run || field !== riderMinds) return
+        const cards = await ui.readRivals(engine, field, r.heat)
+        if (!cards || r !== run) return
+        r.openRivals = (back) => ui.rivalryPanel(cards, panel, back)
+        showRivals(r)
+      })
+      .catch((error) => console.warn('Rider report unavailable', error))
+  }
+  if (__RELATE__ && circuitHeat && !circuit.event) {
+    const completed = circuitPaddock
+    circuitPaddock = null
+    Promise.resolve(report).then(() => retirePaddock(completed))
+  }
   const me = r.results().find((row) => row.player)
   if (me) sound.podium(me.place, r.heat.riders.length)
   const story =
@@ -1312,7 +1370,7 @@ function fieldDone(r) {
       // worker commits it with the matching result. A missing mind must not
       // cost the player the rest of their career record.
       const forgotten = learning.forgotten
-      const saved = riderMinds?.rememberLearning().catch((error) => {
+      const saved = riderMinds?.rememberLearning(published).catch((error) => {
         console.warn('Rider memories unavailable', error)
         return null
       })
@@ -1332,6 +1390,7 @@ function holdLineup() {
     panel,
     heat: run.heat,
     rider: run.rider,
+    stance: __RELATE__ && run.stances ? (persona) => run.stances.get(persona.id) : undefined,
     par: run.par,
     event: formatOf(eventFormat).name,
     time,
@@ -1626,7 +1685,13 @@ function menu() {
   freeMinds()
   relateWorlds?.free()
   releaseFlight()
-  if (tour.active) tour.exit()
+  if (tour.active) {
+    if (__RELATE__) {
+      retirePaddock(tourPaddock)
+      tourPaddock = null
+    }
+    tour.exit()
+  }
   paused = false
   run?.session?.close()
   race = tape = run = stories = null
@@ -1926,7 +1991,17 @@ function results() {
   if (__RELATE__ && run?.heat) career?.afterHeat()
 }
 // The results panel alone, so the playtest log can return to it without saving or speaking again.
+function showRivals(r) {
+  const el = document.getElementById('rivalReport')
+  if (!el || !r?.openRivals || r !== run || el.firstChild) return
+  const button = document.createElement('button')
+  button.textContent = 'Meet your rivals'
+  button.className = 'watch'
+  button.onclick = () => r.openRivals(() => resultsPanel(r.previousBest))
+  el.append(button)
+}
 function resultsPanel(prev) {
+  if (__RELATE__ && riderMinds) run.previousBest = prev
   const items = [
     ['Score', race.score.toLocaleString('en-US')],
     ['Run time', time(race.elapsed)],
@@ -1970,7 +2045,8 @@ function resultsPanel(prev) {
       : run.heat
         ? '<div class="standings" id="standings">' +
           standingsTable(run.results(), run.settled, time) +
-          '</div><div class="heatStory" id="heatStory"></div>'
+          '</div><div class="heatStory" id="heatStory"></div>' +
+          (__RELATE__ && riderMinds ? '<div class="heatStory" id="rivalReport"></div>' : '')
         : '') +
       '<div class="result">' +
       items.map(([label, n]) => '<div><small>' + label + '</small><b>' + n + '</b></div>').join('') +
@@ -2002,6 +2078,7 @@ function resultsPanel(prev) {
         ],
   )
   showStory()
+  if (__RELATE__) showRivals(run)
 }
 // Under the graded range: where the pointer points on the bank in target units, once it has moved
 // since the last call, or null. The mouse sets the aim directly, with no pointer lock (#320).

@@ -6,13 +6,14 @@ import { ask as askHeat, closeHeatGraph, flush, openHeatGraph } from '../src/rel
 import { openSeeded, readSnapshot, writeSteps } from '../src/relate/seed.js'
 import { raceHost } from '../src/relate/race-host.js'
 import { circuitFeelings, crewSteps } from '../src/relate/feelings.js'
+import { saveMind } from '../src/relate/mind-memory.js'
 import { inspectMind } from '../src/relate/inspect.js'
 import { beliefHistory } from '../src/relate/history.js'
 import { beliefKey, perceive } from '../src/relate/mind.js'
 import { grudges } from '../src/relate/statements/feelings.js'
 import { createSelf, loadRivals, loadBeliefs, heard } from '../src/relate/statements/mind.js'
 import { startGate } from '../src/relate/gossip.js'
-import { ask, claimKey } from '../src/relate/paddock.js'
+import { ask, claimKey, paddockReport } from '../src/relate/paddock.js'
 import { tryLine } from '../src/relate/statements/shortcut.js'
 import { decay } from '../src/relate/statements/learn.js'
 import { readMeta } from '../src/relate/statements/career.js'
@@ -376,7 +377,11 @@ test('worker paddock delivers a tip or rolls the pair back if the countdown ends
       const history = await beliefHistory(engine, minds[1], fact.key)
       assert.equal(tips.length, cancel ? 0 : 1)
       assert.equal(history.length, tips.length)
+      const report = await paddockReport(engine, gate.paddock)
+      assert.equal(report.tips.size, cancel ? 0 : 2)
       if (!cancel) {
+        assert.deepEqual(report.tips.get('a').chain, ['b', 'a'])
+        assert.deepEqual(report.tips.get('b').chain, ['b', 'a'])
         assert.equal(tips[0].conf, 0.54)
         assert.equal(history[0].rival, 'a')
         const key = claimKey('b', fact.kind, spot)
@@ -402,4 +407,35 @@ test('only a rolling-back worker transaction can stage a shortcut price', async 
   await assert.rejects(engine.transaction(db, trial), unknown)
   assert.deepEqual(await engine.transaction(db, trial, { rollback: true }), [])
   await engine.free(db)
+})
+
+test('a career save uses one worker snapshot and never saves an incomplete set of rows', async (t) => {
+  const { worker, engine } = await connect()
+  const handle = await engine.create()
+  t.after(() => engine.free(handle))
+  const mind = { handle, id: 'a', run: 13 }
+  const post = worker.postMessage
+  const requests = []
+  worker.postMessage = (message) => {
+    requests.push([message.op, message.steps?.map(([name]) => name)])
+    post(message)
+  }
+  const saved = await saveMind(engine, mind)
+  assert.equal(saved.rider, 'a')
+  assert.deepEqual(requests, [
+    [
+      'readSnapshot',
+      [
+        'memory.feelings',
+        'memory.payoffs',
+        'memory.scars',
+        'memory.beliefs',
+        'memory.revisions',
+        'mind.readEpisodes',
+      ],
+    ],
+  ])
+  for (const absent of [null, [[], [], []], [[], [], [], null, [], []]]) {
+    assert.equal(await saveMind({ readSnapshot: async () => absent }, mind), null)
+  }
 })

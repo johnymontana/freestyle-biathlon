@@ -280,11 +280,18 @@ export const turn = statement(
      COLLECT { MATCH (s:Spot)<-[:ABOUT]-(b:Belief)
                WHERE s.station IN range($s, $s + 3) AND s.run = $run
                  AND b.kind IN ['ice','well']
-               RETURN {st: s.station, lane: s.lane, kind: b.kind, conf: b.conf} } AS beliefs,
+               RETURN {st: s.station, lane: s.lane, kind: b.kind, conf: b.conf, key: b.key,
+                 teller: CASE WHEN b.source = 'told' THEN COLLECT {
+                   MATCH (b)-[:HEARD_FROM]->(r:Rival) WHERE r.id = b.teller RETURN r.id LIMIT 1 }[0] END,
+                 crash: CASE WHEN b.source = 'crashed' THEN COLLECT {
+                   MATCH (b)-[:WAS]->(v:Revision) WHERE v.cause = 'crashed' RETURN v.seq }[0] END} } AS beliefs,
      COLLECT { MATCH (a:Step {station: $s})-[:THEN*0..3]->(n:Step)
                RETURN {st: n.station, lane: n.lane} } AS steps,
      COLLECT { MATCH (me)-[f:FEELS]->(r:Rival) WHERE r.id IN $near
-               RETURN {id: r.id, grudge: f.grudge, respect: f.respect, mate: f.mate} } AS feelings`,
+               RETURN {id: r.id, grudge: f.grudge, respect: f.respect, mate: f.mate,
+                 cause: CASE WHEN f.grudge >= 0.6 THEN COLLECT {
+                   MATCH (r)-[:BECAUSE]->(c:Cause) WHERE c.anger > 0
+                   RETURN {seq: c.seq, heat: c.heat} AS e ORDER BY e.heat DESC, e.seq DESC LIMIT 1 }[0] END} } AS feelings`,
   'read',
   1,
 )
@@ -324,8 +331,9 @@ export const publishFeelings = statement(
 // A repeated tip can strengthen another tip. Keep the old value for memory (#380).
 export const listen = statement(
   'mind.listen',
-  `MATCH (r:Rival) WHERE r.id = $from
-   UNWIND $facts AS f
+  `MATCH (:Self)-[feeling:FEELS]->(r:Rival) WHERE r.id = $from
+   SET feeling.trust = $trust
+   WITH r UNWIND $facts AS f
    MERGE (s:Spot {key: f.spot}) ON CREATE SET s.run = $run, s.station = f.station, s.lane = f.lane
    MERGE (b:Belief {key: f.key}) ON CREATE SET b.kind = f.kind
    WITH r, s, b, b.conf AS prior, b.source AS previous, f.conf * $trust AS tip
@@ -344,7 +352,7 @@ export const listen = statement(
 export const failedTips = statement(
   'mind.failedTips',
   `MATCH (b:Belief {source: 'told'})-[:HEARD_FROM]->(r:Rival)
-   WHERE b.conf < 0.2 RETURN r.id AS id, count(*) AS failed`,
+   WHERE b.conf < 0.2 AND b.doubt = true RETURN r.id AS id, count(*) AS failed`,
   'read',
   1,
 )

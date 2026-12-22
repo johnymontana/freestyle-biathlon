@@ -72,6 +72,16 @@ export class ReplayView extends Playback {
         e.target.blur()
       }
     $('replay').hidden = false
+    // A recorded tape can explain a ride even when no mind is running.
+    if (__RELATE__ && (tape.reasons?.length || tape.intents.some((it) => it.because)))
+      import('./replay/thoughts.js').then(
+        ({ replayThoughts }) => {
+          if (this.tape !== tape) return
+          this.thoughts = replayThoughts($('replay'), this)
+          this.frozen = false
+        },
+        () => {}, // The optional overlay may be unavailable offline.
+      )
     $('replayExit').firstElementChild.textContent = finished ? 'Results' : 'Back to run'
     $('replayExit').onclick = exit
     set('replayCourse', tape.course.name)
@@ -149,6 +159,7 @@ export class ReplayView extends Playback {
     return s && !s.far ? id : null
   }
   close() {
+    if (__RELATE__) this.thoughts?.close()
     $('riderPick').hidden = true
     $('replay').hidden = true
     $('momentRows').replaceChildren()
@@ -177,6 +188,10 @@ export class ReplayView extends Playback {
   highlight(moment) {
     super.highlight(moment)
     if (this.pair) this.choose(0)
+    if (__RELATE__ && moment.type === 'reason' && this.picker) {
+      this.picker.value = moment.rider
+      this.showThoughts = true
+    }
   }
   get angle() {
     return this.azimuth + (this.camera === 4 ? this.position * 0.91 : 0)
@@ -216,6 +231,7 @@ export class ReplayView extends Playback {
       pass: 'Passes',
       fall: 'Falls',
       knockdown: 'Knockdowns',
+      ...(__RELATE__ && { reason: 'Thoughts' }),
     }
     for (const [kind, label] of Object.entries(labels)) {
       if (kind !== 'all' && !this.tape.moments.some((m) => m.type === kind)) continue
@@ -267,6 +283,7 @@ export class ReplayView extends Playback {
     else if (e.code === 'Space') this.toggle()
     else if (e.code === 'KeyL') this.toggleLoop()
     else if (e.code === 'KeyH') $('replayMoments').click()
+    else if (__RELATE__ && e.code === 'KeyT') this.thoughts?.toggle()
     else if (e.code === 'Home') $('replayStart').click()
     else if (e.code === 'End') {
       this.playing = false
@@ -327,6 +344,7 @@ export class ReplayView extends Playback {
     const following = this.following
     if (following !== this.followed) this.cut = true
     this.followed = following
+    if (__RELATE__) this.thoughts?.draw(world)
     world.render(this.position, this)
     this.cut = false
     sound.mix(this.playing && !r.impacts ? 'replay' : 'pause', r, world.conditions.gusts)
