@@ -222,12 +222,13 @@ export const loadBeliefs = statement(
 )
 
 // $steps: [{i, station, lane, action}], one per station of the rider's baked line.
-// Link the nodes we just created in order. This avoids a second Step
-// index and two seeks per link on every mind.
+// Create all four properties with the node so Relate does not log a
+// separate update for each one. Link the nodes in order without a
+// second Step index or two seeks per link.
 export const loadSteps = statement(
   'mind.loadSteps',
   `UNWIND $steps AS st
-   CREATE (s:Step) SET s = st
+   CREATE (s:Step {i: st.i, station: st.station, lane: st.lane, action: st.action})
    WITH s ORDER BY s.i
    WITH collect(s) AS plan
    UNWIND range(0, size(plan) - 2) AS i

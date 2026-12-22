@@ -281,8 +281,17 @@ test('the belief load takes 1,000 rows in one call and the step chain 400 steps'
   assert.equal(count(db, 'MATCH (b:Belief) RETURN count(b)'), keys.size)
   assert.equal(count(db, 'MATCH (s:Spot) RETURN count(s)'), 700)
   assert.equal(count(db, 'MATCH (:Belief)-[r:ABOUT]->(:Spot) RETURN count(r)'), keys.size)
-  const steps = Array.from({ length: 400 }, (_, i) => ({ i, station: i, lane: i % 9, action: 'ride' }))
+  const steps = Array.from({ length: 400 }, (_, i) => ({
+    i,
+    station: i,
+    lane: i % 9,
+    action: ['ride', 'jump', 'fork'][i % 3],
+  }))
   run(db, catalog.loadSteps, { steps: steps.toReversed() })
+  assert.deepEqual(
+    read(db, 'MATCH (s:Step) RETURN properties(s) AS step ORDER BY s.i').map((r) => r.step),
+    steps,
+  )
   assert.equal(count(db, 'MATCH (a:Step)-[:THEN]->(b:Step) WHERE b.i = a.i + 1 RETURN count(*)'), 399)
   assert.equal(count(db, 'MATCH ()-[r:THEN]->() RETURN count(r)'), 399)
   db.free()
