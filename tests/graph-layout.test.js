@@ -110,6 +110,15 @@ test('only reuse the public graph after tips stop and before the finish', () => 
   }
 })
 
+test('the heat view follows committed events, including the first one after an empty start', () => {
+  const start = { id: 'heat', handle: 2, events: 0 }
+  const pass = { ...start, events: 1 }
+  assert.equal(unchangedGraph(start, start), true)
+  assert.equal(unchangedGraph(start, pass), false)
+  assert.equal(unchangedGraph(pass, pass), true)
+  assert.equal(unchangedGraph(pass, { ...pass, handle: 3 }), false)
+})
+
 const rider = (id, name) => ({ id, label: 'Rider', props: { name } })
 const pass = (from, to) => ({ id: from + '>' + to, from, to, type: 'PASSED' })
 

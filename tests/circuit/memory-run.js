@@ -1,4 +1,4 @@
-// Keep the course and WASM instance for both passes. Start each pass with a
+// Keep the course and WASM instance for all three passes. Start each pass with a
 // fresh event and carry its causes across the same twelve heats.
 import assert from 'node:assert/strict'
 import { makeCourse } from '../../src/geo.js'
@@ -27,7 +27,7 @@ const world = await courseWorld(engine, course)
 let event
 const heats = []
 try {
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 36; i++) {
     const seed = (i % 12) + 1
     if (seed === 1) event = {}
     const entries = setup.make()
@@ -61,7 +61,7 @@ try {
     const restored = riders.reduce((n, { mind }) => n + mind.social.causes.length, 0)
     assert.equal(restored > 0, seed > 1)
     const work = { seed, turns, revisions, restored }
-    if (i >= 12) assert.deepEqual(work, heats[i - 12].work)
+    if (i >= 12) assert.deepEqual(work, heats[i % 12].work)
     heats.push({ work, opened, end: mib() })
   }
   console.log(JSON.stringify(heats))

@@ -144,6 +144,79 @@ const empty = {
   revisions: [],
   episodes: [],
 }
+test('a late Circuit entrant keeps a saved rivalry through five quiet heats', async (t) => {
+  const event = {}
+  circuitFeelings(event).finish([])
+  const tie = { id: rival.id, respect: 0.8, grudge: 0.9, wins: 2, losses: 1, quiet: 0 }
+  let record = { ...empty, feelings: [tie] }
+  for (let quiet = 0; quiet < 5; quiet++) {
+    const field = circuitFeelings(event)
+    const social = field.seed(persona, [rival])
+    assert.equal(social.heat, quiet + 2)
+    const mind = await open(t, { social, rivals: social.rivals, memory: record })
+    const [row] = await engine.call(mind.handle, memory.feelings)
+    assert.ok(Math.abs(row.grudge - 0.9 * (1 - quiet / 5)) < 1e-9)
+    assert.ok(Math.abs(row.respect - (0.8 - 0.3 * (quiet / 5))) < 1e-9)
+    assert.equal(row.wins, 2)
+    assert.equal(row.losses, 1)
+    field.finish([mind])
+    record = await saveMind(engine, mind)
+    await freeMind(engine, mind)
+  }
+  assert.deepEqual(record.feelings, [])
+})
+
+test('Circuit causes take precedence once per feeling and stay expired after missed heats', async (t) => {
+  const event = {}
+  const passer = { id: 'passer', name: 'Passer' }
+  const roster = [rival, passer]
+  const ties = [
+    { id: rival.id, respect: 0.8, grudge: 0, wins: 2, losses: 1, quiet: 0 },
+    { id: passer.id, respect: 0.5, grudge: 0.9, wins: 1, losses: 2, quiet: 0 },
+  ]
+  const first = circuitFeelings(event)
+  const social = first.seed(persona, roster)
+  const mind = await open(t, { social, rivals: social.rivals, memory: { ...empty, feelings: ties } })
+  const seen = [
+    { seq: 1, kind: 'shove', rider: rival.id, other: persona.id, d: 21, t: 1 },
+    { seq: 2, kind: 'overtake', rider: passer.id, other: persona.id, d: 22, t: 2 },
+  ]
+  await engine.call(mind.handle, witness, { seen })
+  await reactToSeen(engine, mind, seen)
+  first.finish([mind])
+  const record = await saveMind(engine, mind)
+  await freeMind(engine, mind)
+
+  const second = circuitFeelings(event)
+  const next = second.seed(persona, roster)
+  const seeded = await open(t, { social: next, rivals: next.rivals, memory: record })
+  const restored = await open(t, { social: next, rivals: next.rivals })
+  assert.ok(await restoreMind(engine, restored, record))
+  for (const rider of [seeded, restored]) {
+    const [pass, hit] = await engine.call(rider.handle, memory.feelings)
+    assert.equal(hit.grudge, 0.3 * 0.8)
+    assert.equal(hit.respect, 0.8)
+    assert.equal(hit.wins, 2)
+    assert.equal(pass.respect, 0.5 + 0.04 * 0.8)
+    assert.equal(pass.grudge, 0.9)
+    assert.equal(pass.losses, 2)
+    assert.equal(count(rider.handle, 'MATCH (c:Cause) RETURN count(c)'), 2)
+  }
+  second.finish([seeded])
+  const quiet = await saveMind(engine, seeded)
+  assert.deepEqual(
+    quiet.feelings.map((r) => r.quiet),
+    [1, 1],
+  )
+  for (let i = 0; i < 3; i++) circuitFeelings(event).finish([])
+  const back = circuitFeelings(event).seed(persona, roster)
+  const returned = await open(t, { social: back, rivals: back.rivals, memory: quiet })
+  const [pass, hit] = await engine.call(returned.handle, memory.feelings)
+  assert.equal(hit.grudge, 0)
+  assert.equal(pass.respect, 0.5)
+  assert.equal(count(returned.handle, 'MATCH (c:Cause) RETURN count(c)'), 0)
+})
+
 test('a missing, incompatible or malformed mind cannot issue a single write', async (t) => {
   const mind = await open(t)
   const warnings = t.mock.method(console, 'warn', () => {})

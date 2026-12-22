@@ -153,8 +153,17 @@ export function memorySteps(mind, record, seeding = false) {
     if (chain.length === 1) b.change = chain[0]
     else revisions.push(...chain)
   }
-  // A continuing circuit has its own more detailed, fading eyewitness history.
-  const feelings = mind.social?.fresh && mind.social.heat > 1 ? [] : record.feelings
+  // Prefer the Circuit's fading eyewitness history only for the feeling
+  // it tracks. A shove cannot erase a saved clean pass or another rivalry.
+  const feelings = record.feelings.map((r) => {
+    const fields = mind.social?.tracked?.get(r.id)
+    if (!fields) return r
+    const current = mind.social.rivals.find((o) => o.id === r.id)
+    if (!current) return r
+    const row = { ...r }
+    for (const key of fields) row[key] = current[key]
+    return row
+  })
   const episodes = mind.episodes?.length ? [] : record.episodes
   const steps = [
     ...(seeding ? [] : batches(catalog.loadFeelings, 'rows', feelings, BATCH)),
@@ -172,7 +181,8 @@ export function memorySteps(mind, record, seeding = false) {
     attach() {
       mind.revisionSeq = record.revisions.at(-1)?.seq ?? 0
       if (episodes.length) initEpisodes(mind, episodes)
-      prior.set(mind, record)
+      // Compare against the actual seed. Fading alone is not a new incident.
+      prior.set(mind, { ...record, feelings })
     },
   }
 }

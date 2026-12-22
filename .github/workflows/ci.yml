@@ -40,7 +40,7 @@ jobs:
       - name: Test pilot (every drop lands at B or better under flight rules 1)
         run: pnpm flight:report -- --rules 1
 
-  # Run the two twelve-heat circuits separately from the timed Node suites.
+  # Run the repeated circuits separately from the timed Node suites.
   mind-memory:
     runs-on: ubuntu-latest
     timeout-minutes: 10
