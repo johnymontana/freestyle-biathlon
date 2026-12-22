@@ -32,6 +32,10 @@ import { RunMap, replayTrack } from './run-map.js'
 import { readGhost } from './formats.js'
 import { bedrockLine, bedrockToggle, lifeZone, stoneFor, zoneLine } from './atlas-ecology.js'
 import { zoneNote } from './carto/zones.js'
+import { dateOf, sight, sightingsOn } from './sightings.js'
+import { sightingAt } from './carto/layers/sightings.js'
+import { guideRange, guideRangeHtml } from './guide-range.js'
+import { trackView } from './carto/layers/track.js'
 
 const $ = (id) => document.getElementById(id)
 // Scratch canvases for the slope overlay (#288).
@@ -205,6 +209,8 @@ export class Atlas {
     Object.assign(this.layers, { zones: false })
     // The bedrock (#298), off at first.
     Object.assign(this.layers, { bedrock: false })
+    // The wildlife sightings and goat cliffs (#296), on at first.
+    Object.assign(this.layers, { sightings: true })
     $('layers').onclick = () => this.toggleLayers()
     for (const name of Object.keys(this.layers)) {
       const box = $('layer' + name[0].toUpperCase() + name.slice(1))
@@ -304,8 +310,8 @@ export class Atlas {
     $('drop').textContent = l.drop + ' m'
     this.drawCard(v, l)
   }
-  // A course's district card on a canvas (the title screen's preview and the place card, #297).
-  drawCard(v, l) {
+  // The card's view: the course's district, the course in the middle third or more.
+  cardView(v, l) {
     // The card draws in CSS pixels at the screen's resolution (#287), framed
     // on the course's district with the course in the middle third or more.
     const ratio = window.devicePixelRatio || 1
@@ -328,7 +334,7 @@ export class Atlas {
     // A strip along the top keeps clear for the district's name.
     const strip = 16
     const k = Math.min((0.8 * w) / Math.max(x1 - x0, 2500), (0.8 * (h - strip)) / Math.max(z1 - z0, 2500))
-    const view = makeView({
+    return makeView({
       x: (x0 + x1) / 2,
       z: (z0 + z1) / 2 - strip / 2 / k,
       k,
@@ -337,6 +343,19 @@ export class Atlas {
       pixelWidth: v.width,
       pixelHeight: v.height,
     })
+  }
+  // A view of the canvas that fits the course alone (the eagles' range card, #296).
+  courseView(v, l) {
+    const ratio = window.devicePixelRatio || 1
+    const w = v.clientWidth,
+      h = v.clientHeight
+    v.width = Math.round(w * ratio)
+    v.height = Math.round(h * ratio)
+    return trackView(l, w, h, v.width, v.height, 14)
+  }
+  // A course's district card on a canvas (the title screen's preview and the place card, #297).
+  drawCard(v, l) {
+    const view = this.cardView(v, l)
     compose(
       v.getContext('2d'),
       view,
@@ -844,6 +863,7 @@ export class Atlas {
         makeCanvas,
         westOf: this.westOf,
         stone: stoneFor(this),
+        sightings: this.layers.sightings ? this.sightings() : null,
       },
       this.air ? presets.flightChart : presets.courseMap,
     )
@@ -879,6 +899,16 @@ export class Atlas {
       const lake = lakeAt(this.park, ...pt)
       near = (lake ? lake.name + '\n' : '') + glacierReadout(glacierAt(this.park, ...pt)) + near
       near = bedrockLine(this, ...pt) + near
+      // A probed sighting (#296): the species, the day first seen and how often.
+      const seen = this.layers.sightings && sightingAt(this.sightings(), view, ...view.xy(...pt))
+      if (seen)
+        near =
+          seen.species.name +
+          ' · seen ' +
+          dateOf(seen.time) +
+          (seen.count > 1 ? ' · ' + seen.count + ' times' : '') +
+          '\n' +
+          near
     }
     const [px, pz] = pt
     // The slope overlay (#288) classes the same angle.
@@ -1001,6 +1031,46 @@ export class Atlas {
   drawPlaceMap(root, l) {
     const canvas = root?.querySelector('.placeMap')
     if (canvas?.clientWidth) this.drawCard(canvas, l)
+  }
+  // Wildlife (#296): the player's race's sightings after each step, every course's sightings
+  // for the course map, and the guides' range card.
+  sight(race) {
+    this.seen ??= new WeakMap()
+    if (!this.seen.has(race)) this.seen.set(race, new Set())
+    return sight(race, this.records, this.seen.get(race))
+  }
+  sightings() {
+    return this.courses.flatMap((c) => sightingsOn(this.records, c.id).map((s) => ({ ...s, course: c.id })))
+  }
+  guide(name, course, wild) {
+    let card = $('guideRange')
+    if (!card) {
+      card = document.createElement('aside')
+      card.id = 'guideRange'
+      $('forestGuide').append(card)
+    }
+    card.innerHTML = guideRangeHtml(name, course, wild, this.records, this.courses)
+    const v = card.querySelector('.rangeMap')
+    if (!v?.clientWidth) return
+    const { range } = guideRange(name, course, wild)
+    // The eagles' flyby stretches are a few hundred metres: their map frames the course.
+    const view = range?.flybys ? this.courseView(v, course) : this.cardView(v, course)
+    compose(
+      v.getContext('2d'),
+      view,
+      {
+        relief: this.relief,
+        repaint: () => this.guide(name, course, wild),
+        line: course,
+        park: this.park,
+        courses: this.courses,
+        boundary: this.boundary,
+        range,
+        westOf: this.westOf,
+        makeCanvas,
+      },
+      presets.guide,
+    )
   }
   whereAmI(x, z, height) {
     return whereAmI(this.park, this.courses, x, z, height)

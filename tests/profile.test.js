@@ -67,7 +67,7 @@ test('best times, legacy keys and tour state read the same with the profile pres
 })
 
 test('a corrupted or newer profile starts with defaults, warns once and leaves every key untouched', () => {
-  for (const bad of ['{"version":1,', '[]', JSON.stringify({ ...defaults(), version: 2 })]) {
+  for (const bad of ['{"version":1,', '[]', JSON.stringify({ ...defaults(), version: 3 })]) {
     const { storage } = today()
     storage.setItem(PROFILE_KEY, bad)
     const before = storage.snapshot()
