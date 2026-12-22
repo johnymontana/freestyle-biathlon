@@ -12,6 +12,8 @@ Hold one round at each gate on the [roadmap](https://github.com/johnymontana/fre
 
 The pass lines are start values. The maintainer sets them with the exit criteria in #197. After each round, link the report from the gate issue.
 
+The [range playtest checklist](playtest-range.md) adapts this protocol for the graded range (#329).
+
 ## Who plays
 
 - Five players a round. Two of them should not play racing games.
