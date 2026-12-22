@@ -28,6 +28,7 @@ import { execute, intent, laneOf, live } from '../rivals/intent.js'
 import { perceive as perceiveRace } from '../rivals/perceive.js'
 import { mindSeed } from './seed.js'
 import { startGate } from './gossip.js'
+import { turn as turnRead } from './statements/mind.js'
 
 // Heat ticks between the start of a turn and the tick its intent takes effect: a fifth of a
 // second at the headless 60 Hz, 0.13 s at the game's 90 Hz. Only the first read must finish
@@ -295,6 +296,8 @@ export async function openMinds(
   // Pacing: the engine time at the start of this frame's calls, and the turn waiting for a frame.
   const pacing = Number.isFinite(callMs)
   let callMark = mark
+  let draw = 0
+  let running = false
   const timedOut = (statement, error) =>
     pacing && error.message?.startsWith(statement.name + ': query timed out after ')
   // A call may run now, or returns a promise of the next frame. Null when it may run.
@@ -312,6 +315,7 @@ export async function openMinds(
         if (wait) await wait
         if (closed || failed) return null
         const samples = (stats.calls[statement.name] ??= [])
+        const sent = draw
         // Only an explicitly aborted statement can be retried. The first
         // timeout waits for a draw. A repeatedly interrupted write yields
         // to the field until this rider's next slot. Keep the same snapshot
@@ -325,8 +329,13 @@ export async function openMinds(
           } catch (error) {
             if (!timedOut(statement, error)) throw error
             if (closed || failed) return null
-            if (!attempt) await new Promise((resolve) => (waiting = resolve))
-            else {
+            if (!attempt) {
+              // The decision read may have crossed a draw while in
+              // flight. That draw was already reserved for this turn.
+              // Waiting for one more can cost eleven more ticks.
+              if (statement !== turnRead || !running || sent === draw)
+                await new Promise((resolve) => (waiting = resolve))
+            } else {
               const state = statement.kind === 'write' && states.find((s) => s.mind.handle === handle)
               if (!state) throw error
               // At most one extra rider slot per statement. A permanent
@@ -552,8 +561,10 @@ export async function openMinds(
       const now = engine.elapsed()
       const spent = now - mark
       mark = callMark = now
-      if (failed || closed || paused || replay) return
+      running = !failed && !closed && !paused && !replay
+      if (!running) return
       if (!gate.done && gate.frame()) return
+      draw++
       crashes()
       // A paced turn in flight gets this frame's call; no other turn starts beside it.
       if (pacing && waiting) {

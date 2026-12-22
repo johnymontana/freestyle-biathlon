@@ -227,6 +227,43 @@ test('a worker read can recover on the next draw without changing the twelve-tic
   assert.equal(field.stats.errors, 0)
 })
 
+test('a turn timeout delivered after the next draw can still finish before tick twelve', async (t) => {
+  const heat = new Heat(course, entries(1), { seed: 4, rules: '2' })
+  heat.riders[0].race.phase = 'ski'
+  const reads = []
+  let interrupt
+  const slow = {
+    ...engine,
+    async call(db, statement, params, samples) {
+      if (statement === turn) {
+        reads.push({ tick: heat.ticks, params })
+        if (reads.length === 1) return new Promise((_, reject) => (interrupt = reject))
+      }
+      return engine.call(db, statement, params, samples)
+    },
+  }
+  const field = await openMinds(slow, heat, { lines, lattice, callMs: 1 })
+  t.after(() => field.close())
+  field.frame()
+  const start = heat.ticks
+  for (let i = 0; i < LAG - 1; i++) heat.update(1 / 90, new Set(), 0)
+  field.frame()
+  assert.equal(reads.length, 1)
+  interrupt(new Error('mind.turn: query timed out after 8ms'))
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(
+    reads.map((r) => r.tick),
+    [start, start + 11],
+  )
+  assert.equal(reads[0].params, reads[1].params)
+  assert.equal(field.dueNext(start + 12), true)
+  heat.update(1 / 90, new Set(), 0)
+  assert.equal(field.dueNext(start + 12), false)
+  assert.equal(field.stats.late, 0)
+  assert.equal(field.stats.missed, 0)
+  assert.equal(field.stats.retries, 1)
+})
+
 test('do not turn through traffic, jump two lanes or keep recovering on stable snow', () => {
   const persona = { risk: 0.1 }
   const at = { clock: 10, station: 50, lane: 4, lateral: 0, balance: 1 }
