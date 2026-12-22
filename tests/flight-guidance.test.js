@@ -615,6 +615,24 @@ test('impact preserves the failure reason after recovery and clears on elapsed f
   assert.doesNotMatch(read(), /IMPACT/)
 })
 
+test('rules 2 words a hard landing, a strike and the way back, for 3 s after it is back (#351)', async (t) => {
+  const { draw, read } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  draw({ event: { type: 'firm', reason: 'Hard landing', banner: 'Hard landing' } })
+  assert.match(read(), /HARD LANDING/)
+  draw({ dt: 3 })
+  assert.doesNotMatch(read(), /HARD LANDING/)
+  draw({ event: { type: 'impact', reason: 'Tail rotor strike', banner: 'Strike · Tail rotor strike' } })
+  assert.match(read(), /STRIKE · TAIL ROTOR STRIKE/)
+  assert.doesNotMatch(read(), /IMPACT/)
+  draw({ dt: 0.9 })
+  draw({ event: { type: 'back', banner: 'Strike · Tail rotor strike · back on approach' }, dt: 0 })
+  assert.match(read(), /STRIKE · TAIL ROTOR STRIKE · BACK ON APPROACH/)
+  draw({ dt: 2.9 })
+  assert.match(read(), /BACK ON APPROACH/)
+  draw({ dt: 0.2 })
+  assert.doesNotMatch(read(), /STRIKE/)
+})
+
 test('rules 2 vertical air shows as lift or sink under the descent, with a sink caption once a leg', async (t) => {
   const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
   flight.model = rules2

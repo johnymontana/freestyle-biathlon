@@ -2955,6 +2955,38 @@ kbd + kbd {
   color: var(--acid);
 }
 
+/* The five parts of a flight rules 2 landing (#350). */
+.landing:has(.parts) {
+  margin-bottom: 8px;
+}
+.landing .parts {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.landing .parts div {
+  display: grid;
+  grid-template-columns: 7.4em 1fr 4.4em;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.1;
+}
+.landing .parts i {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(var(--acid) 0 0) 0 / calc(100% * var(--share)) 100% no-repeat #ffffff2e;
+}
+.landing .parts em {
+  font-style: normal;
+  text-align: right;
+}
+.landing .expert {
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 0.85em;
+}
+
 #game:has(#overlay:not([hidden]) .landing) #flight button {
   display: none;
 }

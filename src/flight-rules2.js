@@ -12,11 +12,15 @@ import {
   loadFor,
   required,
 } from './flight-power.js'
+import { blow, clarity, clearAir } from './flight-whiteout.js'
+import { clearApproach, debrief, watch } from './flight-score2.js'
+import { clearCounts, newLeg, restart, shudder, strike } from './flight-strikes.js'
 import { THIN, grade, instrument, takeoffGap, touch } from './flight-landing2.js'
 import { clamp, mix } from './terrain.js'
 
 export { createAir } from './flight-air.js'
 export { createPlumes } from './flight-plumes.js'
+export { createScenery } from './flight-snow.js'
 export { landingZones } from './flight-zones.js'
 
 // Flight rules 2 (ADR 0049): power, weight and the air for Flight, and the matching autopilot
@@ -104,6 +108,7 @@ export const rules2 = Object.freeze({
     flight.bump = { pitch: 0, bank: 0 }
     // Counts for the test pilot and, on Expert, the exceedances a logbook will read (#355).
     flight.settles = flight.clamps = flight.exceedances = 0
+    clearCounts(flight)
   },
   // On every restore, so a recovery starts with a fresh transient and no stale air.
   reset(flight) {
@@ -114,6 +119,8 @@ export const rules2 = Object.freeze({
     flight.slip = 0
     flight.sinking = flight.settlingRisk = 0
     flight.wind = flight.unloading = null
+    clearAir(flight)
+    clearApproach(flight)
   },
 
   // The hover hold's drawn cabin lean (#342), fading out over the last LEAN_FADE metres so the
@@ -123,7 +130,7 @@ export const rules2 = Object.freeze({
     const k = clamp(flight.height / LEAN_FADE, 0, 1)
     const calm = flight.reduceMotion ? 0.5 * k : 0
     return {
-      pitch: flight.leanPitch * k - calm * flight.bumpPitch,
+      pitch: flight.leanPitch * k - calm * flight.bumpPitch + shudder(flight),
       bank: flight.leanBank * k - calm * flight.bumpBank,
     }
   },
@@ -150,7 +157,17 @@ export const rules2 = Object.freeze({
   // Landings on the zones of #346: slopes (#347) and the toe-in (#348).
   touch,
   grade,
+  // Strikes (#351), the restart they lead to on Expert, and the stops that end a leg.
+  strike,
+  restart,
+  landed(flight, site) {
+    if (site) newLeg(flight)
+  },
+  // The landing panel's score (#350).
+  debrief,
   instrument,
+  // How much of the plan view the snow cloud leaves on Expert (#349).
+  clarity,
   takeoffGap,
 
   // Sample the air once per step and set the power from it (#341). Parasite power counts no
@@ -204,6 +221,8 @@ export const rules2 = Object.freeze({
     }
     flight.margin = level + (drawing ? TRANSIENT : 0) - flight.required
     flight.power = flight.rotor * clamp(demand, 0.2, level + (drawing ? TRANSIENT : 0))
+    blow(flight, dt, lift)
+    watch(flight)
   },
 
   // The step's next velocity. Drag acts through the air, less any wind the hover hold cancels.

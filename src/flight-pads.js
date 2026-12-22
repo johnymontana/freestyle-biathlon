@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { flatten } from './flight-snow.js'
 import { RING_RADIUS } from './flight-sites.js'
 import { mix } from './terrain.js'
 
@@ -104,6 +105,7 @@ function slab(zone, ground, material) {
 // Draw the raised shelves of `zones` and raise the terrain's own `height` to them, so the paint,
 // the aircraft's shadow and the blown snow lie on what is seen.
 export function dress(zones, ground, group, terrain, material) {
+  ground.flatLight = flatten(material)
   const raised = zones.filter((zone) => zone.shape)
   for (const zone of raised) group.add(slab(zone, ground, material))
   const { height } = terrain

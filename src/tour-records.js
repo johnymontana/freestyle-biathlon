@@ -1,4 +1,5 @@
 import { nextCourse } from './course-identity.js'
+import { HANDLING } from './flight-rules.js'
 import { dropFor, pickupFor, siteById } from './flight-sites.js'
 import { lines } from './geo.js'
 
@@ -26,6 +27,8 @@ export class Tour {
   // The flight rules whose landing bests this tour reads and writes; the game sets the rules of the
   // flight in progress. Progress, stops and finished runs are shared by every rules version.
   rules = 1
+  // Flight rules 2's strikes and hard landings since the tour began or resumed on this page (#351).
+  counts = { impact: 0, firm: 0 }
   #bests = new Map()
   #seen = new WeakSet()
   #landing = null
@@ -94,6 +97,7 @@ export class Tour {
 
   start() {
     this.completed.clear()
+    this.counts = { impact: 0, firm: 0 }
     this.objective = first
     this.#mark(base)
     return this.resume()
@@ -128,17 +132,25 @@ export class Tour {
     return this.#bests.get(key) ?? null
   }
 
+  // The Handling a rules 2 best was flown on (#350), or null where the best has none.
+  bestHandling(siteId) {
+    const level = this.#read(bestKey(siteId, this.rules) + '.handling')
+    return HANDLING.includes(level) ? level : null
+  }
+
   takeOff() {
     this.choices = []
   }
 
   contact(event) {
     if (!this.#active || this.#run || !event) return
+    if (event.type === 'recovered') return
     const contact = event.first ?? event
     if (this.#seen.has(contact)) return
     this.#seen.add(contact)
     const site = siteById(event.site?.id)
     this.choices = []
+    if (event.type in this.counts) this.counts[event.type]++
     if (event.type === 'parked' && site && site.role !== 'drop') {
       this.#mark(site)
       return
@@ -148,14 +160,17 @@ export class Tour {
 
     const { points, grade } = event
     const previous = this.best(site.id)
+    // Only a flight rules 2 landing carries its Handling.
+    const flown = event.handling && { previousHandling: this.bestHandling(site.id) }
     if (previous === null || points > previous) {
       const key = bestKey(site.id, this.rules)
       this.#bests.set(key, points)
       this.#write(key, points)
+      if (event.handling) this.#write(key + '.handling', event.handling)
     }
     this.#mark(site, { points, grade })
     this.choices = site.courses
-    return { ...event, previous }
+    return { ...event, previous, ...flown }
   }
 
   // Bind the actual countdown race. Restart or Run again may replace it only

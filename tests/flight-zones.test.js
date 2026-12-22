@@ -260,7 +260,7 @@ test('a slope landing pivots on the uphill skid and scores the second runner', (
   const arrival = events.find((e) => e.type === 'arrival')
   assert.ok(arrival, JSON.stringify(events.map((e) => e.type)))
   near(arrival.first.roll, 2 * DEG, 0.05 * DEG)
-  assert.ok(arrival.softness >= 0.85 * 30, String(arrival.softness))
+  assert.ok(arrival.softness >= 0.85 * 20, String(arrival.softness))
   assert.equal(arrival.firm, false)
   // The cabin rests on the surface's attitude.
   const r = contact.reading
@@ -275,8 +275,9 @@ test('a fast second runner is firm, and the downhill skid first, a tilted cabin 
   const fast = slopeContact()
   const arrival = hold(fast.contact, 3, -1).find((e) => e.type === 'arrival')
   assert.ok(arrival?.firm)
-  assert.ok(arrival.softness < 5, String(arrival.softness))
-  assert.match(arrival.tip, /Land closer|Slow down|Firm/)
+  assert.ok(arrival.softness < 5 * (20 / 30), String(arrival.softness))
+  assert.equal(arrival.tip, 'Firm · lower the downhill skid slower')
+  assert.equal(arrival.grade, 'C')
 
   const downhill = slopeContact({ bank: 6 * DEG })
   assert.equal(downhill.event?.type, 'impact')
@@ -298,6 +299,11 @@ test('lift on the pivot raises the downhill runner until it rolls over, and enou
   const impact = events.find((e) => e.type === 'impact')
   assert.ok(impact, JSON.stringify(events.map((e) => e.type)))
   assert.match(impact.reason, /Rollover|rotor strike/)
+  // The strike's sequence takes over from the pivot and ends (#351).
+  assert.deepEqual(
+    hold(roll.contact, 2, 0).map((e) => e.type),
+    ['back', 'recovered'],
+  )
   assert.equal(roll.contact.stage, null)
 
   const away = slopeContact()
@@ -326,7 +332,7 @@ test('landing nose uphill skips the pivot but earns at most half the softness', 
   const { contact } = slopeContact({ heading: piegan.heading - Math.PI / 2, pitch: 0 })
   assert.equal(contact.stage, undefined)
   const arrival = hold(contact, 2, 0).find((e) => e.type === 'arrival')
-  assert.ok(arrival.softness <= 15, String(arrival.softness))
+  assert.ok(arrival.softness <= 10, String(arrival.softness))
   assert.equal(arrival.tip, 'Land across the slope')
 })
 
@@ -383,7 +389,7 @@ test('the toes on the bar under light power for 4 s set the group down and score
   assert.ok(arrival, JSON.stringify(events.map((e) => [e.type, e.reason])))
   assert.equal(arrival.toeIn, true)
   assert.equal(arrival.site, wolf)
-  assert.ok(arrival.steadiness > 25, String(arrival.steadiness))
+  assert.ok(arrival.softness > 25 * (20 / 30), String(arrival.softness))
   assert.equal(events.filter((e) => e.type === 'impact').length, 0)
   assert.equal(contact.locked, wolf)
 })
@@ -493,7 +499,7 @@ test('a lapse starts the hold and its steadiness again, and the group is back ab
   assert.equal(contact.stage.moves[0], 0)
   const retry = light(contact, 8).at(-1)
   assert.equal(retry?.type, 'arrival')
-  near(retry.steadiness, clean.steadiness, 3)
+  near(retry.softness, clean.softness, 2)
 
   const aborted = toeContact(0.35)
   light(aborted.contact, 3)
@@ -512,5 +518,9 @@ test('raising the nose on the bar facing the mountain puts the tail rotor into t
     if (e?.type === 'impact') impact = e
   }
   assert.equal(impact?.reason, 'Tail rotor strike')
+  assert.deepEqual(
+    hold(contact, 2, 0).map((e) => e.type),
+    ['back', 'recovered'],
+  )
   assert.equal(contact.stage, null)
 })

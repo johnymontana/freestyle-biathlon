@@ -4,6 +4,7 @@ import { flightGuide } from '../src/atlas.js'
 import { courseFromSearch, personalBest } from '../src/course-identity.js'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
+import { rules2 } from '../src/flight-rules2.js'
 import { dropFor, pickupFor } from '../src/flight-sites.js'
 import { clamp, lines, makeCourse } from '../src/geo.js'
 import { Race } from '../src/race.js'
@@ -276,4 +277,63 @@ test('the scripted first leg from West Glacier reaches Hidden Lake Overlook with
   assert.equal(dropFor(tour.objective).id, 'hidden-lake-overlook')
   const { seconds } = fly(tour, contact, 60)
   assert.ok(seconds <= 130, `${seconds.toFixed(2)} s`)
+})
+
+test('three strikes on one leg on Expert restart it from the last marked stop, with no progress lost (#351)', () => {
+  const run = (handling) => {
+    const tour = new Tour(store())
+    tour.rules = 2
+    tour.start()
+    tour.completed.set(hidden, { points: 80, grade: 'A' })
+    const completed = new Map(tour.completed)
+    const { x, z } = dropFor(logan)
+    const flight = new Flight(
+      ground,
+      { x, z, y: ground.height(x, z) + 60, rotor: 1 },
+      { model: rules2, handling },
+    )
+    flight.objective = tour.objective
+    const contact = new Touchdown(flight)
+    const types = []
+    for (let strike = 0; strike < 3; strike++) {
+      flight.restore({ x, z, y: ground.height(x, z) + 0.05, vy: -4, rotor: 1 })
+      for (let i = 0; i < 120; i++) {
+        const event = contact.update(1 / 60, {})
+        if (!event) continue
+        tour.contact(event)
+        types.push(event.type)
+        // As updateFlight does.
+        if (event.type === 'grounded') {
+          rules2.restart(contact, tour, event)
+          assert.equal(event.banner, 'Aircraft grounded · restart from ' + tour.checkpoint.name)
+        }
+        if (event.type !== 'recovered') continue
+        // The landing panel's title when the leg restarted at a start.
+        const grounded = types.at(-2) === 'grounded'
+        assert.equal(event.title, grounded ? 'Aircraft grounded · three strikes' : undefined)
+        break
+      }
+    }
+    assert.deepEqual(tour.completed, completed)
+    assert.equal(tour.objective, logan)
+    assert.equal(flight.strikes, 3)
+    assert.equal(tour.counts.impact, 3)
+    return { types, contact, flight, tour }
+  }
+  const sequence = ['impact', 'back', 'recovered']
+  const expert = run('expert')
+  assert.deepEqual(expert.types, [...sequence, ...sequence, 'impact', 'grounded', 'recovered'])
+  const base = expert.tour.checkpoint
+  assert.equal(base.role, 'base')
+  assert.deepEqual([expert.flight.x, expert.flight.z], [base.x, base.z])
+  assert.ok(expert.contact.parked && expert.contact.reading.supported)
+  assert.deepEqual(expert.flight.leg, { strikes: 0, firm: 0 })
+  // It takes off again as from any stop.
+  for (let i = 0; i < 240; i++) assert.equal(expert.contact.update(1 / 60, { lift: 1 }), undefined)
+  assert.ok(expert.flight.height > 5)
+  for (const handling of ['standard', 'assisted']) {
+    const { types, contact } = run(handling)
+    assert.deepEqual(types, [...sequence, ...sequence, ...sequence])
+    assert.ok(!contact.parked && contact.flight.height > 20)
+  }
 })

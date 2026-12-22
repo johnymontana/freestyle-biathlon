@@ -172,8 +172,10 @@ export function fly({
   const autopilot = new Autopilot(flight)
   const state = {}
   autopilot.engage(site)
+  const strikes = []
   let impacts = 0,
     maxPower = 0,
+    whiteout = 0,
     handback = null
   // The autopilot's transit (#344): seconds of terrain warning while moving at MOVING m/s or
   // more and over NEAR metres from both pads (climbing off the pad and settling into the hover
@@ -188,6 +190,8 @@ export function fly({
           firm: !!landing.firm,
           roll: landing.first?.roll === undefined ? null : landing.first.roll / DEG,
           toeIn: !!landing.toeIn,
+          // Precision, drift, softness, into wind and stable approach (#350).
+          parts: landing.parts?.map((p) => p.points) ?? [],
         }
       : {}
   const result = (event, t, landing = {}) => ({
@@ -197,10 +201,15 @@ export function fly({
     seconds: t,
     landing: handback === null ? 0 : t - handback,
     impacts,
+    // Why it struck, and its hard landings under rules 2 (#351).
+    strikes,
+    hard: flight.firm ?? 0,
     maxPower,
     settles: flight.settles ?? 0,
     clamps: flight.clamps ?? 0,
     ...transit,
+    // Seconds after the hand-back with the snow cloud at half or more (#349).
+    whiteout,
     ...zoned(landing),
   })
   for (let frame = 1; ; frame++) {
@@ -225,8 +234,10 @@ export function fly({
         transit.clearance = Math.min(transit.clearance, ground.clearance(flight.x, flight.y, flight.z))
     }
     maxPower = Math.max(maxPower, flight.power)
+    if (!flying && flight.cloud >= 0.5) whiteout += 1 / HZ
     if (event?.type === 'impact') {
       impacts++
+      strikes.push(event.reason)
       autopilot.disengage()
     }
     if (event?.type === 'arrival') return result('arrival', t, event)

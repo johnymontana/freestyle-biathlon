@@ -136,6 +136,18 @@ test('measured contact, draped shadow and powered powder agree at the snow surfa
   assert.ok(!powder.visible && !shadow.visible)
 })
 
+test('rules 2 hides the old snow puffs for its own cloud and fades the shadow in flat light (#349)', async (t) => {
+  const { views, camera, part, flight } = await fixture(t)
+  views.frame(camera, flight, bearing)
+  const shadow = part('ContactShadow').material
+  const { opacity } = shadow
+  assert.ok(part('Downwash').visible)
+  const two = { ...flight.pose(), height: 0, speed: 0, altitude: flight.y, track: 0, power: 1, rules: 2 }
+  views.frame(camera, { ...two, lean: { pitch: 0, bank: 0 }, shade: 0.3 }, bearing)
+  assert.ok(!part('Downwash').visible)
+  near(shadow.opacity, 0.3 * opacity)
+})
+
 test('cockpit attitude, compass, ground speed and vertical readings use the supplied frame', async (t) => {
   const { flight, views, frame, labels, rotations, translations } = await fixture(t, drifting)
   assert.equal(views.cycle(), 'cockpit')

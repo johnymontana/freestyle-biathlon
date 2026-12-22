@@ -990,7 +990,7 @@ function releaseFlight() {
   air.hud?.dispose()
   air.views?.dispose()
   air.park?.dispose()
-  air.plumes?.dispose()
+  air.scenery?.dispose()
   air = null
   show('flight', false)
   nav.hidden = false
@@ -1097,7 +1097,7 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
   // names them too, for the browser tests.
   tour.rules = air.flight.rules
   $('flight').dataset.rules = air.flight.rules
-  air.plumes = two?.createPlumes(scene, ground, sky, air.park.air)
+  air.scenery = two?.createScenery(scene, ground, sky, air.park, air.views)
   air.contact = new Touchdown(air.flight)
   air.autopilot = new Autopilot(air.flight)
   air.lesson = site.role === 'base' ? 0 : null
@@ -1121,7 +1121,7 @@ function drawFlight(event) {
   const { camera } = air
   camera.aspect = world.camera.aspect
   park.update(flight, graphics.detail, tour.objective, elapsed, flight.model?.weather(flight))
-  air.plumes?.update(flight, elapsed)
+  air.scenery?.update(flight, elapsed)
   hud.draw(camera, views, contact, {
     target: tour.objective,
     completed: tour.completed,
@@ -1155,11 +1155,15 @@ function updateFlight(ts, dt, delta) {
   air.notice = notice ?? air.notice
   const event = air.contact.update(dt, controls)
   const arrival = tour.contact(event)
-  if (event?.type === 'impact') resetInput()
-  if (event?.type === 'impact' || arrival) air.autopilot.disengage()
+  const type = event?.type
+  // Rules 2 ignores input through a strike and gives it back with none held (#351).
+  const struck = type === 'impact' || type === 'recovered'
+  if (type === 'grounded') air.flight.model.restart(air.contact, tour, event)
+  if (struck) resetInput()
+  if (struck || arrival) air.autopilot.disengage()
   air.elapsed += dt
   if (graphics.sample(delta)) world.setQuality(graphics.detail)
-  if (arrival) return offerRuns(arrival)
+  if (arrival || (type === 'recovered' && tour.choices.length)) return offerRuns(arrival, event.title)
   if (graphics.due(ts) || event) {
     const { rotor, power, speed } = air.flight
     sound.flight({ rotor, power, speed, view: air.views.view })
@@ -1173,8 +1177,9 @@ function legacyBest() {
   return best === null ? '' : ' · Flight rules 1 best ' + best
 }
 
-function offerRuns(arrival) {
+function offerRuns(arrival, title = 'Tour resumed') {
   freeze()
+  const { id } = tour.checkpoint
   const courses = atlas.courses
     .filter((l) => tour.choices.includes(l.id))
     .sort((a, b) => Number(b.id === tour.objective) - Number(a.id === tour.objective))
@@ -1186,14 +1191,19 @@ function offerRuns(arrival) {
     ]
   })
   panel(
-    arrival ? 'Landing · ' + arrival.grade + ' · ' + arrival.points + ' / 100' : 'Tour resumed',
+    arrival ? 'Landing · ' + arrival.grade + ' · ' + arrival.points + ' / 100' : title,
     tour.checkpoint.name,
-    '<div class="landing">' +
-      (arrival
-        ? '<b>' + arrival.tip + '</b> · Previous best ' + (arrival.previous ?? '—')
-        : 'Landing best · ' + (tour.best(tour.checkpoint.id) ?? '—')) +
-      legacyBest() +
-      '</div>',
+    // Rules 2 breaks the score down (#350).
+    air.flight.model?.debrief(arrival, {
+      best: arrival ? arrival.previous : tour.best(id),
+      handling: arrival ? arrival.previousHandling : tour.bestHandling(id),
+      legacy: legacyBest(),
+    }) ??
+      '<div class="landing">' +
+        (arrival
+          ? '<b>' + arrival.tip + '</b> · Previous best ' + (arrival.previous ?? '—')
+          : 'Landing best · ' + (tour.best(id) ?? '—')) +
+        '</div>',
     [
       ...choices,
       [
