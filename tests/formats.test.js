@@ -174,6 +174,9 @@ test('a rules 2 pursuit plans on rules 2 par, and a Time Challenge races its sol
   assert.ok(!('rules' in heatOptions('pursuit', { par })))
   assert.equal(challengePar(loganLines), par)
   assert.equal(challengePar(loganLines, '1b'), loganLines.rulesPar['1b'])
+  // A heat's line-up card shows its own rules' field par, which is not a run alone's (#328).
+  assert.equal(challengePar(loganLines, '3'), loganLines.rulesPar['3'])
+  assert.ok(challengePar(loganLines, '3').field.at(-1) > challengePar(loganLines, '1b').field.at(-1) + 5)
   assert.deepEqual(delays({ lines: loganLines, rules: '3' }), delays({ par: loganLines.rulesPar['3'] }))
 })
 

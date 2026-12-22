@@ -112,8 +112,9 @@ export const GHOST_KEY = 'rush.ghost.'
 
 export const parGhost = (par) => ({ source: 'par', times: [...par.field] })
 
-// The par a Time Challenge races: its solo rules', version 1b with the graded range (ADR 0050, #328)
-// or version 1 with the old one (#260).
+// The par of the rules a run races, for a Time Challenge and the line-up card: the solo rules' for a run
+// alone, version 1b with the graded range (ADR 0050, #328) or 1 with the old one (#260), and a heat's own,
+// 3 or 2, for a field.
 export const challengePar = (lines, rules = '1') => parFor(lines, rules)
 
 // A rider's run as a ghost, from its heat splits; null if it reached no mark.
