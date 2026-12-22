@@ -30,6 +30,7 @@ import './performance.css'
 import './place-card.css'
 // The run map (#299), on the results panel and in replay.
 import './run-map.css'
+import './guide-range.css'
 import { unpack } from './terrain.js'
 import heightUrl from './assets/geo/glacier.bin?url'
 import parkUrl from './assets/geo/park.bin?url'
@@ -424,6 +425,8 @@ const ready = Promise.all([
       graphics,
     )
     atlas.miniMode = options.minimap
+    // The profile holds the wildlife sightings the map and the guides show (#296).
+    atlas.records = profile
   })
   .catch((e) => {
     console.error(e)
@@ -1898,6 +1901,7 @@ function browseGuide(step, wild = !!animalView) {
       : race.course.name + '  ·  ' + stop.altitude.toLocaleString('en-US') + ' m',
   )
   set('guideName', stop.name)
+  atlas.guide(stop.name, race.course, wild)
   set('guideIndex', guideIndex + 1 + ' / ' + stops.length)
 }
 function exitGuide() {
@@ -2883,6 +2887,8 @@ function stepRace(dt, input, steer) {
       if (cue.kind === 'wind') notify(cue.rising ? 'Wind rising' : 'Wind easing')
     }
   }
+  // Wildlife in sight goes in the profile's log (#296); the replay never steps here.
+  atlas.sight(race)
   // A bump (#145, rules 2): the player hears it and the HUD flinches, once per jostle (#263).
   // A shove that did not knock the player down jostles too; the field already plays the shove.
   if (race.jostle && race.jostle !== jostled) {

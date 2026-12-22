@@ -442,3 +442,20 @@ The **Bedrock** layer draws the scenery `stone` layer's four rock families in th
 | `bedrock.cell`    | 40 m      | The clip's sample spacing                                         |
 
 The colours are the 3D cliffs' linear colours (`rockGLSL` in `src/winter-shader.js`) in sRGB, so the map and the scout agree.
+
+## Wildlife (#296)
+
+The wildlife and forest guides each carry a range card: the course's district on the card's light ground, shaded where the game places the stop's animal or grows its tree form (`src/carto/ranges.js`; rules and sources in [places.md](places.md#wildlife-296)). The shading has three steps of one hue, rust for animals and green for trees, told apart by opacity alone, so they read in order without a second hue and over the relief. It is sampled every `wildlife.range.step` CSS pixels and leaves water and ice clear. The eagles have no ground range: their card frames the course and draws its two flyby stretches, darker for the more likely bird.
+
+On the course map, **Sightings** in the layers menu (on at first) draws a rust diamond with an eye where the player first saw each species on each course, from the valley band down; the readout names the species, the day and the count. The diamond keeps clear of the round tree wells and range marks. At the detail band the same row outlines the cliffs beside the chosen course where a goat may climb, dashed in the rock line colour, and names one **Goat cliff** in italic rock-brown once a goat has been seen there.
+
+| Token                   | Value                     | Use                                                  |
+| ----------------------- | ------------------------- | ---------------------------------------------------- |
+| `wildlife.range.animal` | `#9c3d22`                 | Animal range                                         |
+| `wildlife.range.tree`   | `#1f6b3a`                 | Tree range                                           |
+| `wildlife.range.alpha`  | 0.16, 0.36, 0.6           | The three steps' opacity                             |
+| `wildlife.range.step`   | 3 px                      | Sample spacing                                       |
+| `wildlife.flyby`        | `#9c3d22` on white, 7 px  | Eagle flyby stretch, opacity 0.25 plus 0.75 × chance |
+| `wildlife.sighting`     | `#9c3d22`, white, ink     | Sighting diamond, its edge and eye, 6 px             |
+| `wildlife.cliff`        | `#5e554c`, seen `#7a3b12` | Goat cliff outline, dash 3 by 2.5, 1.4 px, 7 px pad  |
+| `wildlife.cliffType`    | italic 500, 11 px         | "Goat cliff"                                         |
