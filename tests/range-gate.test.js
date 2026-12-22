@@ -4,10 +4,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { makeCourse } from '../src/geo.js'
-import { grid, heatSetup, runHeat, simulate } from '../scripts/relate/heat-runner.mjs'
+import { grid, heatSetup, linesFor, runHeat, simulate } from '../scripts/relate/heat-runner.mjs'
 import { checkBands, readBands } from '../scripts/relate/quality-gate.mjs'
 import { rangeVerdicts, riseOf, shooterMeasures, shooterRows } from '../scripts/relate/range-gate.mjs'
 import { CAUSES, rangeRows, rivalCause, summarise } from '../scripts/relate/range-measures.mjs'
+import { player } from '../scripts/relate/players.mjs'
+import { challengePar, parMarkTime, parMedal } from '../src/formats.js'
 import { PRESETS, referenceLogs, shootRange, shooterOf } from '../scripts/relate/shooter.mjs'
 
 const bands = readBands(fileURLToPath(new URL('../scripts/relate/quality-bands.json', import.meta.url)))
@@ -102,4 +104,23 @@ test('in a script heat under rules 3 minded riders and scripted players shoot th
         assert.ok(log.mat > 4.5, `${r.id} took ${log.mat} s`)
       }
   }
+})
+
+// The 1b par sets a lone player's medals (#328). The figures over 100 seeds are in docs/balance.md: an
+// average player wins one in about a third of its Logan Pass runs, 28 in 100 under rules 1.
+test('against the solo par an average player wins some medals on Logan Pass, a novice none and an expert all', () => {
+  const course = courseOf('logan-pass')
+  const par = challengePar(linesFor(course), '1b')
+  const medals = (level) =>
+    Array.from({ length: 30 }, (_, i) => {
+      const rider = { id: 'player', name: level, drive: player(level) }
+      const { heat } = runHeat(course, [rider], { seed: i + 1, rules: '1b' })
+      return parMedal(par, parMarkTime(par, heat.riders[0]))
+    })
+  const share = (all) => all.filter(Boolean).length / all.length
+  const average = medals('average')
+  assert.ok(share(average) >= 0.15 && share(average) <= 0.6, `average ${share(average)}`)
+  assert.ok(!average.includes('gold'))
+  assert.equal(share(medals('novice')), 0)
+  assert.equal(share(medals('expert')), 1)
 })

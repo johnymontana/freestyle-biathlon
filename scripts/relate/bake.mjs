@@ -31,7 +31,7 @@ import { buildCourseGraph } from './course-graph.mjs'
 import { loadEngine, rows, run, withDb } from './engine.mjs'
 import { baselineField, entriesFromPersonas, grid, runHeat } from './heat-runner.mjs'
 import { quantile, sampleStats } from './measure.mjs'
-import { PRESETS, shooter } from './shooter.mjs'
+import { shooter, shooterOf } from './shooter.mjs'
 
 export const SEEDS = 50
 // The approach speeds baked for each jump, by name: the quantile of its take-off speeds in
@@ -142,18 +142,23 @@ export function simulate(course, seeds = SEEDS, rules = '1') {
   return Array.from({ length: seeds }, (_, i) => runHeat(course, field(i + 1), { seed: i + 1, rules }).heat)
 }
 
+// The shooter a rules 1b par is raced by: a strong club player, with a club's habits and quicker
+// hands than the club preset, but none of an elite's (scripts/relate/shooter.mjs). The skill is tuned to
+// the average scripted player's medals, so that a Time Challenge on the early courses gives about as
+// many as under rules 1 (docs/balance.md).
+export const PAR_SHOOTER = shooterOf(0.75)
+
 // Who shoots for a par: rules 3's plans a field of rivals, so its riders shoot as policy v3 does.
-// Rules 1b's sets a lone player's medals, so its riders shoot as the reference players do, elite for
-// the skill expert par is taken from and club for the rest. Rivals take some 4 s longer on the mat
-// than a player, enough for a novice to win gold against their par.
+// Rules 1b's sets a lone player's medals, so its riders shoot as one player does, PAR_SHOOTER, and
+// differ on snow alone. Rivals take some 4 s longer on the mat than a player, enough for a novice to
+// win gold against their par.
 function gradedShot({ id, persona }, rules, seed) {
   if (rules === '3') return marksman(persona)
   const shoot = {}
   return (rider) => {
     const { race, input } = rider
     if (!race.shooting) return
-    const level = persona.skill >= EXPERT ? 'elite' : 'club'
-    shoot[race.next] ??= shooter(PRESETS[level], randomFrom(riderSeed(seed, `${id}/par/${race.next}`)))
+    shoot[race.next] ??= shooter(PAR_SHOOTER, randomFrom(riderSeed(seed, `${id}/par/${race.next}`)))
     input.aim = shoot[race.next](race)
     if (input.aim.breath) input.keys.add('ShiftLeft')
   }

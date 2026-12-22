@@ -106,6 +106,28 @@ What it says:
 - Hidden Lake, a short course, makes 42% of its place changes at a range. The 20 to 40% band is judged on the three gate courses, and Lake McDonald sits at its lower edge.
 - Hard hits at most 4 points more than Normal. Its riders are quicker on the mat and on skis rather than much sharper.
 
+### Medals alone
+
+A Time Challenge on the graded range is judged against the `1b` par, whose riders ski as the baseline field does and all shoot as `PAR_SHOOTER` in [`scripts/relate/bake.mjs`](../scripts/relate/bake.mjs): the reference shooter at skill 0.75, a club player with quicker hands and no elite habits. It is tuned so that the average scripted player wins about as many medals on the early courses as under rules 1 with the old range. An elite shooter in the par left it 8 in 100 on Logan Pass, and the `club` preset gave it 76. Runs of 100 that win any medal, 100 seeds a level, with the expert's golds:
+
+| Course          | Average, rules 1 | Average, 1b | Novice, rules 1 | Novice, 1b | Expert golds, rules 1 | Expert golds, 1b |
+| --------------- | ---------------: | ----------: | --------------: | ---------: | --------------------: | ---------------: |
+| logan-pass      |               28 |          36 |               0 |          0 |                    41 |               44 |
+| hidden-lake     |               48 |          47 |               0 |          0 |                    91 |               92 |
+| reynolds-creek  |               59 |          65 |               0 |          0 |                    18 |               21 |
+| many-glacier    |               99 |          98 |               0 |          1 |                    46 |               59 |
+| two-medicine    |               91 |          93 |               0 |          0 |                    14 |               19 |
+| bowman-lake     |               32 |          30 |               0 |          0 |                    11 |               19 |
+| lake-mcdonald   |               87 |          77 |               0 |          0 |                    31 |               30 |
+| piegan-shoulder |               87 |          73 |               0 |          0 |                    44 |               57 |
+| numa-woods      |               93 |          60 |               3 |          0 |                    36 |               75 |
+| josephine-bowl  |               87 |          38 |               6 |          0 |                    25 |               35 |
+| garden-wall     |              100 |          87 |              26 |          7 |                    16 |               42 |
+| mount-brown     |              100 |          73 |              18 |          0 |                    31 |               65 |
+| rising-wolf     |               72 |          47 |               7 |          6 |                    29 |               41 |
+
+From grade 9 an average player misses, and each miss is a lap, so it wins fewer medals than under rules 1.
+
 ## Explore with the native CLI
 
 The native `relate` CLI can read the heats file directly, without loading it into a store. `--fetch-params` binds the whole file to a parameter:
