@@ -173,7 +173,7 @@ for (const hz of [30, 60]) {
     assert.deepEqual(loaded.completed.get(hidden), { points: 86, grade: 'A' })
   })
 
-  test(`Divert to 13, keep Quick Run separate, finish all 13 out of order and keep flying at ${hz} Hz`, (t) => {
+  test(`Divert to 13, keep Quick Run separate, finish all 14 out of order and keep flying at ${hz} Hz`, (t) => {
     const storage = store()
     t.mock.method(storage, 'setItem')
     const tour = new Tour(storage)
@@ -187,7 +187,7 @@ for (const hz of [30, 60]) {
     assert.deepEqual(tour.choices, [wolf])
     assert.deepEqual([arrival.points, arrival.grade], [86, 'A'])
     const result = ski(wolf, hz, storage, tour)
-    assert.equal(tour.objective, logan)
+    assert.equal(tour.objective, 'iceberg-lake')
     const saved = storage.getItem('rush.tour')
     for (const search of ['?run=13', '?run=rising-wolf']) {
       const course = courseFromSearch(lines, search)
@@ -200,7 +200,7 @@ for (const hz of [30, 60]) {
 
     // Use surveyed final approaches for the remaining long transfers. Fly
     // from the actual Logan pickup to prove 03 needs a separate touchdown.
-    const order = [2, 1, 3, 8, 5, 10, 4, 11, 9, 12, 6, 7]
+    const order = [2, 1, 3, 8, 5, 10, 14, 4, 11, 9, 12, 6, 7]
     for (const [index, run] of order.entries()) {
       const { id } = lines.find((line) => line.run === run)
       const pickup = tour.resume()

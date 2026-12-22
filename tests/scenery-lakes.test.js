@@ -117,6 +117,7 @@ for (const [region, name, level, x, z, dry, wet] of [
   ['two', 'Two Medicine', 1575, 99657.5, 71677.5, 99557.5, 99562.5],
   ['bowman', 'Bowman', 1229, 44582.5, 26347.5, 43697.5, 43702.5],
   ['mcdonald', 'McDonald', 961, 60242.5, 58582.5, 62212.5, 62207.5],
+  ['iceberg', 'Iceberg', 1855, 74352.5, 33602.5, 73912.5, 73917.5],
 ]) {
   test(name + ' has level water, a signed bank and protected finishes', () => {
     const lakes = decodeLayer(inflate('scenery/' + region + '-lakes'), region, 'lakes')

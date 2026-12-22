@@ -648,7 +648,7 @@ export const slopeColourSafe = Object.freeze({
   stripes: Object.freeze({ period: 8, share: Object.freeze([0, 0, 2, 4]), alpha: 0.85 }),
 })
 
-// Snow along the course corridor (runs 8 to 13): colour and pattern by surface.
+// Snow along the course corridor (runs 8 to 14): colour and pattern by surface.
 export const snowBand = Object.freeze({
   ice: '#9fdcef',
   iceHatch: '#2f7fa6',

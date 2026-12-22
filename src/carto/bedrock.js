@@ -48,7 +48,7 @@ export const FAMILIES = Object.freeze([
 // Map key ids, one per family in order.
 export const BEDROCK_KEYS = FAMILIES.map((f) => 'bedrock-' + f.id)
 
-// The five regions' stone windows, in local metres: 64 cells of 160 m around each centre.
+// The six regions' stone windows, in local metres: 64 cells of 160 m around each centre.
 const HALF = 5120
 export const REGION_BOXES = Object.freeze(
   Object.entries(regions).map(([id, [x, z]]) =>
@@ -56,7 +56,7 @@ export const REGION_BOXES = Object.freeze(
   ),
 )
 
-// Whether a view shows any of the five regions.
+// Whether a view shows any of the six regions.
 export function bedrockShown(view) {
   const [l, t] = view.inverse(0, 0),
     [r, b] = view.inverse(view.w, view.h)

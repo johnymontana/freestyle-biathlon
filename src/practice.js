@@ -13,7 +13,7 @@ import { Race } from './race.js'
 export const PULSES = Object.freeze({ rested: 110, race: 150, flat: 180 })
 export const PULSE_NAMES = Object.freeze({ rested: 'Rested', race: 'Race', flat: 'Flat out' })
 
-// The course id whose range has a grade.
+// The course id whose range has a grade: the first in the table, where a later course shares it.
 export function courseOfGrade(grade) {
   const id = Object.keys(COURSE_GRADES).find((k) => COURSE_GRADES[k] === grade)
   if (!id) throw new Error(`no course has range grade ${grade}`)

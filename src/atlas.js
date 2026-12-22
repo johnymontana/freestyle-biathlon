@@ -13,7 +13,14 @@ import { skiMiniView } from './carto/minimap.js'
 import { fit, makeView } from './carto/view.js'
 import { compass } from './compass.js'
 import { bestOf, courseFromSearch } from './course-identity.js'
-import { DISTRICTS, districtById, districtFrames, districtView, parkFrame } from './carto/districts.js'
+import {
+  DISTRICTS,
+  districtById,
+  districtFrames,
+  districtOf,
+  districtView,
+  parkFrame,
+} from './carto/districts.js'
 import { insetBox } from './carto/layers/inset.js'
 import { slopeAt } from './carto/layers/slope.js'
 import { climbs, drawProfile, profileReadout } from './carto/profile.js'
@@ -344,7 +351,7 @@ export class Atlas {
       h = v.clientHeight || 172
     v.width = Math.round(w * ratio)
     v.height = Math.round(h * ratio)
-    const frame = districtFrames(this.courses).find((f) => f.id === l.region) ?? {
+    const frame = districtFrames(this.courses).find((f) => f.id === districtOf(l).id) ?? {
       l: 1e9,
       t: 1e9,
       r: -1e9,
@@ -541,7 +548,7 @@ export class Atlas {
   }
   choose(l, overview = false) {
     this.line = l
-    // The snow layer is for the descents with a snowpack, runs 8 to 13.
+    // The snow layer is for the descents with a snowpack, runs 8 to 14.
     $('layerSnow').disabled = !l.snow
     if (!l.snow) $('layerSnow').checked = this.layers.snow = false
     ;[...$('lineList').children].forEach((b, j) => b.setAttribute('aria-pressed', this.courses[j] === l))

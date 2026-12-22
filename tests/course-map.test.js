@@ -37,6 +37,14 @@ test('every course has a district and a difficulty class, and all classes are us
     courses.length,
   )
   assert.equal(frames.find((f) => f.name === 'Logan Pass').courses.length, 5)
+  // The Iceberg cirque has its own terrain region and shares Many Glacier's district.
+  assert.deepEqual(
+    frames
+      .find((f) => f.name === 'Many Glacier')
+      .courses.map((c) => c.id)
+      .toSorted(),
+    ['iceberg-lake', 'josephine-bowl', 'many-glacier'],
+  )
   const classes = courses.map(difficultyClass)
   assert.deepEqual([...new Set(classes)].sort(), [...CLASSES].sort())
   assert.equal(difficultyClass(byRun(1)), 'easy')

@@ -1,4 +1,4 @@
-// The snow along a descent's corridor (#288), for runs 8 to 13: ice, moguls,
+// The snow along a descent's corridor (#288), for runs 8 to 14: ice, moguls,
 // powder depth and tree wells from snowpack.sample(), the same samples the
 // skier rides and the HUD names, drawn as a band with a pattern per surface
 // as well as a colour.

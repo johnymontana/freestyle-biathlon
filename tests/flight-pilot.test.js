@@ -128,18 +128,22 @@ test('the autopilot climbs out from any site toward any drop without a strike un
   )
 })
 
-// Slope landings (#347): Piegan Shoulder at B or better on every handling, the second runner
-// coming down gently where the slope landing applies.
-for (const handling of ['assisted', 'standard', 'expert'])
-  test(`the test pilot lands on the Piegan Shoulder slope at B or better under flight rules 2 on ${handling}`, (t) => {
-    const result = fly(leg('drop-piegan-shoulder', 2, handling))
-    t.diagnostic(JSON.stringify(result))
-    assert.equal(result.event, 'arrival')
-    assert.ok(['S', 'A', 'B'].includes(result.grade), result.grade)
-    assert.equal(result.impacts, 0)
-    if (handling === 'assisted') assert.equal(result.roll, null)
-    else assert.ok(result.roll > 0 && !result.firm, String(result.roll))
-  })
+// Slope landings (#347): Piegan Shoulder and Iceberg Lake, in the strongest wind, at B or better on
+// every handling, the second runner coming down gently where the slope landing applies.
+for (const [to, name] of [
+  ['drop-piegan-shoulder', 'Piegan Shoulder'],
+  ['drop-iceberg-lake', 'Iceberg Lake'],
+])
+  for (const handling of ['assisted', 'standard', 'expert'])
+    test(`the test pilot lands on the ${name} slope at B or better under flight rules 2 on ${handling}`, (t) => {
+      const result = fly(leg(to, 2, handling))
+      t.diagnostic(JSON.stringify(result))
+      assert.equal(result.event, 'arrival')
+      assert.ok(['S', 'A', 'B'].includes(result.grade), result.grade)
+      assert.equal(result.impacts, 0)
+      if (handling === 'assisted') assert.equal(result.roll, null)
+      else assert.ok(result.roll > 0 && !result.firm, String(result.roll))
+    })
 
 // The toe-in (#348) on Standard over several gust phases; pnpm flight:report flies ten.
 test('the test pilot toes in at Rising Wolf on Standard whatever the gust phase', (t) => {

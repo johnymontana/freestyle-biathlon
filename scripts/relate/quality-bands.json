@@ -34,7 +34,7 @@
     }
   },
   "range": {
-    "about": "The graded range (#328): pnpm relate:quality -- --range, with --gate to enforce it. Heats of the cast on policy v3 under rules 3 at Normal: seeds a course on the gate courses and sweepSeeds on the other ten, plus shooterSeeds of each reference shooter (scripts/relate/shooter.mjs) at every range. Hit rates are shares of shots in percent, time is seconds from the stop to leaving, as the results panel shows it, and mat the seconds on the mat.",
+    "about": "The graded range (#328): pnpm relate:quality -- --range, with --gate to enforce it. Heats of the cast on policy v3 under rules 3 at Normal: seeds a course on the gate courses and sweepSeeds on the other eleven, plus shooterSeeds of each reference shooter (scripts/relate/shooter.mjs) at every range. Hit rates are shares of shots in percent, time is seconds from the stop to leaving, as the results panel shows it, and mat the seconds on the mat.",
     "policy": "v3",
     "difficulty": "normal",
     "rules": "3",

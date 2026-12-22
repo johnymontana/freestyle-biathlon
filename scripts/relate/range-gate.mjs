@@ -10,14 +10,19 @@ const least = (xs) => Math.min(...xs)
 const most = (xs) => Math.max(...xs)
 
 // The reference shooters by grade from referenceLogs(): [{ level, grade, prone, standing, both }], each a
-// summary of its ranges.
+// summary of its ranges. Courses that share a grade are pooled.
 export function shooterRows(groups) {
   const rows = Map.groupBy(groups, (g) => `${g.level}/${g.grade}`)
   return [...rows.values()]
     .map((gs) => ({
       level: gs[0].level,
       grade: gs[0].grade,
-      ...Object.fromEntries(gs.map((g) => [g.stage, summarise(g.logs)])),
+      ...Object.fromEntries(
+        [...Map.groupBy(gs, (g) => g.stage)].map(([stage, s]) => [
+          stage,
+          summarise(s.flatMap((g) => g.logs)),
+        ]),
+      ),
       both: summarise(gs.flatMap((g) => g.logs)),
     }))
     .toSorted((a, b) => a.grade - b.grade)

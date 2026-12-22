@@ -61,6 +61,8 @@ export const sites = [
   stop('pickup', 'mount-brown', 64955, 55185, 300, 66.13),
   stop('drop', 'rising-wolf', 98800, 69900, 150, 63.15),
   stop('pickup', 'rising-wolf', 98590, 71625, 195, 65.49),
+  stop('drop', 'iceberg-lake', 75560, 31645, 225, 68.47),
+  stop('pickup', 'iceberg-lake', 74510, 33140, 15, 92.52),
 ]
 
 export const siteById = (id) => sites.find((site) => site.id === id)

@@ -48,12 +48,21 @@ function attitude(ground, site) {
 }
 
 test('rules 1 keeps its level 22 m shelves, 12 m rings and 56 m clearings', () => {
-  const heights = []
-  for (const { x, z } of sites)
-    for (let i = -22; i <= 22; i++)
-      for (let j = -22; j <= 22; j++) heights.push(rules1.height(x + 2 * i, z + 2 * j))
-  const hash = createHash('sha256').update(new Float64Array(heights)).digest('hex')
-  assert.equal(hash, 'f3672808f80e0d3b7fb6815cad3c8b51c564e51c243f9c49ad54b983a5997dd6')
+  const hash = (group) => {
+    const heights = []
+    for (const { x, z } of group)
+      for (let i = -22; i <= 22; i++)
+        for (let j = -22; j <= 22; j++) heights.push(rules1.height(x + 2 * i, z + 2 * j))
+    return createHash('sha256').update(new Float64Array(heights)).digest('hex')
+  }
+  // The sites of runs 1 to 13 keep the hash from before Iceberg Lake, whose two have their own.
+  const added = sites.filter((s) => s.id.endsWith('iceberg-lake'))
+  assert.equal(added.length, 2)
+  assert.equal(
+    hash(sites.filter((s) => !added.includes(s))),
+    'f3672808f80e0d3b7fb6815cad3c8b51c564e51c243f9c49ad54b983a5997dd6',
+  )
+  assert.equal(hash(added), 'ad900c5908c26b1290b3ff5fa610468237dd24902b58707d37ceda1472503f12')
   for (const site of sites) assert.equal(rules1.ring(site), 12)
   assert.equal(rules1.zone, undefined)
   // A level rules 2 shelf is rules 1's.

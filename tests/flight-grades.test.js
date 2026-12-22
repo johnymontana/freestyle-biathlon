@@ -47,7 +47,7 @@ test('across drops the ring never grows and the gust never falls as the grade ri
   const ordered = drops.toSorted((a, b) => a.grade - b.grade)
   assert.deepEqual(
     ordered.map((g) => g.grade),
-    [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+    [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
   )
   for (let i = 1; i < ordered.length; i++) {
     assert.ok(ordered[i].ring <= ordered[i - 1].ring, 'ring at grade ' + ordered[i].grade)
