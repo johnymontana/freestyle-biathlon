@@ -9,7 +9,7 @@ import { profiles } from './graphics.js'
 import { terrainMaterial } from './mountains.js'
 import { releaseObjects } from './scene.js'
 import { skyDome } from './sky.js'
-import { W, H, clamp } from './terrain.js'
+import { W, H, clamp, mix } from './terrain.js'
 import { branches, distant } from './woodland-material.js'
 
 // A plant's position, height and obstacle envelope never depend on which
@@ -89,23 +89,42 @@ function vegetation(group, ground, terrain, assets, air) {
   }
 }
 
+const BANDS = 4 // pieces across a painted ring or bar on the zones of rules 2
+
 // A rectangular frame, a by b metres from its centre to the middle of its band, turned to
 // `heading`: the toe-in bar of flight rules 2 (#348).
+// Short pieces both ways, so it drapes over the creases of the terrain mesh.
 function frame(a, b, width, heading) {
-  const o = width / 2,
-    p = []
-  for (const s of [1, -1])
-    for (const [x, z] of [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-    ])
-      p.push(x * (b + s * o), 0, z * (a + s * o))
-  const geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(p, 3))
-  return geometry
-    .setIndex([0, 5, 1, 0, 4, 5, 1, 6, 2, 1, 5, 6, 2, 7, 3, 2, 6, 7, 3, 4, 0, 3, 7, 4])
-    .rotateY(-heading)
+  const p = []
+  const corners = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ]
+  // A point on side k, t of the way along it and o metres out from the middle of the band.
+  function at(k, t, o) {
+    const [x0, z0] = corners[k],
+      [x1, z1] = corners[(k + 1) % 4]
+    p.push(mix(x0, x1, t) * (b + o), 0, mix(z0, z1, t) * (a + o))
+  }
+  for (let k = 0; k < 4; k++) {
+    const n = Math.ceil(4 * (k % 2 ? a : b))
+    for (let i = 0; i < n * BANDS; i++) {
+      const j = i % n,
+        o = (Math.floor(i / n) / BANDS - 0.5) * width
+      for (const [t, r] of [
+        [0, 1],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+        [0, 0],
+        [1, 0],
+      ])
+        at(k, (j + t) / n, o + (r * width) / BANDS)
+    }
+  }
+  return new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(p, 3)).rotateY(-heading)
 }
 
 // Rules 2 sizes each ring by its site and draws a toe-in bar in place of one (#346, #348).
@@ -125,8 +144,12 @@ function pads(group, terrain, ground) {
     const bar = ground.zone?.(site)?.kind === 'toe-in' && ground.zone(site).shape
     function ring(radius, width, material) {
       const geometry = bar
-        ? frame(bar.a + radius - size, bar.b + radius - size, width, site.heading)
-        : new T.RingGeometry(radius - width / 2, radius + width / 2, 64).rotateX(-Math.PI / 2)
+        ? frame(bar.a + radius - size - 0.65, bar.b + radius - size - 0.65, width, site.heading)
+        : new T.RingGeometry(
+            radius - width / 2,
+            radius + width / 2,
+            ...(ground.zone ? [128, BANDS] : [64]),
+          ).rotateX(-Math.PI / 2)
       const mesh = new T.Mesh(geometry, material)
       root.add(mesh)
       return mesh
@@ -143,11 +166,11 @@ function pads(group, terrain, ground) {
         root.add(bar)
       }
     }
-    return { site, root, border, rim, inner }
+    return { site, root, border, rim, inner, bar }
   })
   let revision
   return function update(position, target) {
-    for (const { site, root, border, rim, inner } of markers) {
+    for (const { site, root, border, rim, inner, bar } of markers) {
       const d = Math.hypot(position.x - site.x, position.z - site.z)
       const moved = !root.visible || revision !== terrain.revision
       root.visible = d < 650
@@ -162,7 +185,9 @@ function pads(group, terrain, ground) {
         for (let i = 0; i < attr.count; i++) {
           const x = site.x + mesh.position.x + attr.getX(i),
             z = site.z + attr.getZ(i)
-          attr.setY(i, terrain.height(x, z) - root.position.y + (mesh === border ? 0.025 : 0.06))
+          // The terrain mesh rounds off a bar's edges, so its paint keeps to the bar itself.
+          const top = Math.max(terrain.height(x, z), bar ? ground.height(x, z) : -Infinity)
+          attr.setY(i, top - root.position.y + (mesh === border ? 0.025 : 0.06))
         }
         attr.needsUpdate = true
         mesh.geometry.computeBoundingSphere()

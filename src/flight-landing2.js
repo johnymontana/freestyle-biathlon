@@ -309,7 +309,7 @@ export function instrument(c, contact, point, scale, x, y, radius, color) {
     arrow(c, ...tip, angle, color, 6)
     c.font = '700 11px "Barlow Condensed", sans-serif'
     c.fillStyle = color
-    c.fillText('Uphill', tip[0], tip[1] - 9)
+    if (scale * zone.ring > 0.6 * radius) c.fillText('Uphill', tip[0], tip[1] - 9)
     return false
   }
   if (zone.kind !== 'toe-in') return false
@@ -359,7 +359,7 @@ export function instrument(c, contact, point, scale, x, y, radius, color) {
     )
     c.font = '700 11px "Barlow Condensed", sans-serif'
     c.fillStyle = toe && (toe.rear < REAR[0] || toe.rear > REAR[1]) ? amber : cyan
-    c.fillText('Tail ' + Math.max(0, lift(lr, rr)).toFixed(1) + ' m', x - w / 4, top + h + 4)
+    c.fillText('Tail ' + Math.max(0, lift(lr, rr)).toFixed(1) + ' m', x, y + radius * 0.9)
   }
   return true
 }
