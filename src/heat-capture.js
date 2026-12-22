@@ -113,6 +113,15 @@ export function captureHeat(
       start: r.start,
     })),
     events: heat.events.map(copy),
+    // Under the graded range (#326): each rider's ranges left, as { rider, stage, hits, time, mat }.
+    // Rules 1 and 2 captures have no such list.
+    ...(heat.riders.some((r) => r.race.rangeLog) && {
+      ranges: heat.riders.flatMap((r) =>
+        (r.race.rangeLog ?? [])
+          .filter((x) => x.time > 0)
+          .map(({ stage, hits, time, mat }) => ({ rider: r.id, stage, hits, time, mat })),
+      ),
+    }),
     splits: heat.splits.map(({ rider, mark, d, t, pos }) => ({ rider, mark, d, t, pos })),
     result: results(heat).map(({ place, id, finished, time, held, score, behind }) => ({
       place,
@@ -173,6 +182,10 @@ export function readCapture(source) {
     )
   named(capture.splits, 'split')
   named(capture.result, 'result', 'id')
+  if (capture.ranges != null) {
+    if (!Array.isArray(capture.ranges)) throw new Error('heat capture ranges is not a list')
+    named(capture.ranges, 'range')
+  }
   capture.events.forEach((e, i) => {
     if (e.seq !== i) throw new Error(`heat capture event ${i} has seq ${e.seq}`)
   })

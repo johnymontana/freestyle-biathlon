@@ -348,6 +348,18 @@ footer {
   height: 5.35em;
   border-radius: 7px;
 }
+/* A course cleared ten for ten without assistance (#326): a small rifle sight after its name. */
+.course.rifle strong::after {
+  content: '';
+  display: inline-block;
+  width: 0.62em;
+  height: 0.62em;
+  margin-left: 0.4em;
+  vertical-align: 0.12em;
+  border: 0.11em solid var(--acid);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--acid) 0 22%, transparent 24%);
+}
 .course small,
 .music small {
   font-size: 0.67em;
@@ -543,6 +555,59 @@ h2 {
 .result b {
   display: block;
   font: 600 26px var(--head);
+}
+/* The graded range's shooting on the results (#326): a line per stage and the summary. */
+.shooting {
+  display: grid;
+  /* Prone and standing side by side where they fit, so the actions below stay in view. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  column-gap: 12px;
+  margin-top: 6px;
+  border: 1px solid #ffffff25;
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: #13304a;
+}
+.shooting > :is(small, p) {
+  grid-column: 1/-1;
+}
+.shooting small {
+  color: #c0d5ec;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.shooting .assisted {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-style: normal;
+  color: #071a30;
+  background: #c0d5ec;
+}
+.shootLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  margin-top: 4px;
+  font-size: 14px;
+}
+.shootLine b {
+  min-width: 4.6em;
+}
+.shootMarks {
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  color: var(--acid);
+}
+.shooting p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #c0d5ec;
+}
+.standings td.shots {
+  font-variant-numeric: tabular-nums;
 }
 .mapPanel {
   width: min(94vw, 1240px);
@@ -2134,7 +2199,7 @@ kbd + kbd {
   grid-template-columns: 1fr 1fr;
   column-gap: 12px;
 }
-.panel:has(.result) > :is(small, h2, .primary, .result, .standings) {
+.panel:has(.result) > :is(small, h2, .primary, .result, .shooting, .standings) {
   grid-column: 1/-1;
 }
 .result {
@@ -2846,14 +2911,18 @@ kbd + kbd {
 .actions :is(#start, #circuit) {
   min-width: 7em;
 }
-#how b {
+/* The practice range (#325) sits beside How to play, as an icon alone on a phone. */
+.actions #practiceRange {
+  min-width: 7em;
+}
+:is(#how, #practiceRange) b {
   font-weight: inherit;
 }
 @media (max-width: 760px), (max-aspect-ratio: 1/1) {
-  .actions #how {
+  .actions :is(#how, #practiceRange) {
     min-width: max(44px, 2.78em);
   }
-  #how b {
+  :is(#how, #practiceRange) b {
     display: none;
   }
   .actions {
@@ -3050,7 +3119,7 @@ kbd + kbd {
     grid-template-columns: repeat(4, 1fr);
     column-gap: 8px;
   }
-  .panel:has(.result) > :is(small, h2, .result, .checkpoint, .tourSummary, .standings) {
+  .panel:has(.result) > :is(small, h2, .result, .shooting, .checkpoint, .tourSummary, .standings) {
     grid-column: 1/-1;
   }
   .panel:has(.result) > .primary {
@@ -3451,4 +3520,154 @@ kbd + kbd {
   #layerMenu label {
     min-height: 44px;
   }
+}
+
+/* The practice range (#325): its picker, its readout and the range cards. */
+.panel .practiceNote {
+  grid-column: 1/-1;
+  margin: 0 0 8px;
+  color: #c4dcf8;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.panel .practiceRow {
+  grid-column: 1/-1;
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.panel .practiceRow > small {
+  color: #9fb8d6;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 12px;
+}
+.panel .practiceRow select {
+  font: 600 15px/1.2 var(--body, inherit);
+  padding: 8px;
+  border-radius: 6px;
+  max-width: 100%;
+}
+.practiceChoice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.practiceChoice label {
+  position: relative;
+}
+.practiceChoice input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+}
+.practiceChoice span {
+  display: block;
+  padding: 8px 12px;
+  min-height: 36px;
+  box-sizing: border-box;
+  border: 1px solid #5d7fa6;
+  border-radius: 6px;
+  color: #dbeaff;
+  font-size: 14px;
+}
+.practiceChoice input:checked + span {
+  background: var(--acid);
+  border-color: var(--acid);
+  color: #05132a;
+}
+.practiceChoice input:focus-visible + span {
+  outline: 2px solid #fff;
+}
+#gPractice {
+  display: block;
+  margin-top: 4px;
+  color: #dff4ff;
+  font-size: 12px;
+  text-align: center;
+}
+#rangeCard {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: #03162873;
+  cursor: pointer;
+}
+#rangeCard[hidden] {
+  display: none;
+}
+.rangeCardBody {
+  width: min(360px, 86vw);
+  padding: 18px 20px;
+  border-radius: 10px;
+  background: #0b2440f0;
+  color: #eaf4ff;
+  box-shadow: 0 10px 36px #0008;
+  text-align: center;
+}
+.rangeCardBody h2 {
+  margin: 4px 0 8px;
+  font: 700 26px/1.1 var(--head);
+  text-transform: uppercase;
+}
+.rangeCardBody p {
+  margin: 8px 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.rangeCardBody .cardHint {
+  color: var(--acid);
+  font-size: 13px;
+}
+.cardArt {
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  margin: 0 auto;
+  display: block;
+}
+.cardArt .t {
+  fill: #0d0f12;
+  stroke: #f4f7fb;
+  stroke-width: 2;
+}
+.cardArt .h {
+  fill: #f4f7fb;
+}
+.cardArt .s {
+  fill: none;
+  stroke: #eaf4ff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cardArt .w {
+  stroke: var(--acid);
+}
+.cardArt .f {
+  fill: #ff8a3d;
+}
+.cardArt text {
+  fill: #c4dcf8;
+  font: 600 10px/1 var(--body, sans-serif);
+}
+.cardList {
+  grid-column: 1/-1;
+  display: grid;
+  gap: 8px;
+}
+.cardRow {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+  line-height: 1.35;
+  color: #c4dcf8;
+}
+.cardRow b {
+  display: block;
+  color: #fff;
 }

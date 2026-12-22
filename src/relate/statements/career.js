@@ -39,6 +39,10 @@ export const migrations = Object.freeze([
     statement('career.heatN', 'CREATE INDEX heat_n FOR (h:Heat) ON (h.n)', 'schema', null),
     statement('career.heatRun', 'CREATE INDEX heat_run FOR (h:Heat) ON (h.run)', 'schema', null),
   ]),
+  // Schema 2 (#326): SHOT relationships from a rider to a heat, one per range under the graded
+  // range. They need no constraint or index, so the step only moves the schema on, and a store at
+  // schema 1 keeps every heat it had.
+  Object.freeze([]),
 ])
 
 // Row dump (ADR 0047): the in-memory fallback is saved to IndexedDB in the format of the career
@@ -155,6 +159,30 @@ export const recordMoments = statement(
    CREATE (x)-[:PASSED]->(p)`,
   'write',
   3,
+)
+
+// The graded range (#326): $ranges: [{ id, stage, hits, time, mat }], each a range a rider left in
+// heat $n, with its stage, hits, range time and mat time. The rider test sits in WHERE
+// (relatedb/relate#2165).
+export const recordRanges = statement(
+  'career.recordRanges',
+  `MATCH (h:Heat {n: $n})
+   UNWIND $ranges AS s
+   MATCH (r:Rider) WHERE r.id = s.id
+   CREATE (r)-[:SHOT {stage: s.stage, hits: s.hits, time: s.time, mat: s.mat}]->(h)`,
+  'write',
+  2,
+)
+
+// A rider's shooting over their last heats under the graded range: per stage, ranges, hits and
+// the mean range time.
+export const shooting = statement(
+  'career.shooting',
+  `MATCH (r:Rider {id: $id})-[s:SHOT]->(:Heat)
+   RETURN s.stage AS stage, count(s) AS ranges, sum(s.hits) AS hits, avg(s.time) AS time
+   ORDER BY stage`,
+  'read',
+  0.5,
 )
 
 // A tour heat's stop, by the site id of src/flight-sites.js.
@@ -302,6 +330,7 @@ export const catalog = Object.freeze({
     specialists,
     heatMoments,
     counts,
+    shooting,
   ],
   writes: [
     saveRiders,
@@ -309,6 +338,7 @@ export const catalog = Object.freeze({
     recordBeats,
     recordMoments,
     recordStop,
+    recordRanges,
     recordTraits,
     pruneTraits,
     pruneHeats,

@@ -380,7 +380,7 @@ test('a new schema migrates once, keeps the career, and older code opens it read
   const commits = d.commits
   store = await openCareer(spawner(d))
   assert.equal(d.commits, commits + 1, 'one migration commit')
-  assert.equal((await store.call('career.readMeta'))[0].schema, 2)
+  assert.equal((await store.call('career.readMeta'))[0].schema, migrations.length + 1)
   assert.deepEqual(await store.call('career.headToHead', { a: POOL[0], b: POOL[1] }), h2h)
   store.close()
   store = await openCareer(spawner(d))
@@ -388,7 +388,7 @@ test('a new schema migrates once, keeps the career, and older code opens it read
   assert.equal(await recordHeat(store, syntheticHeat(4, next)), 4)
   store.close()
 
-  // Code that knows only schema 1 reads the career and writes nothing.
+  // Code that knows only the schema before reads the career and writes nothing.
   d.steps = migrations
   store = await openCareer(spawner(d))
   assert.ok(store.readOnly)
@@ -464,4 +464,42 @@ test('story moments take priority, survive player id mapping and do not repeat t
       ['leadChange', 'a', null, PLAYER],
     ],
   )
+})
+
+test('a graded heat records the riders’ ranges as SHOT links, and rules 2 heats none (#326)', () => {
+  const { heat } = simulate(makeCourse(grid, 'logan-pass'), { seed: 5, riders: 4, policy: 'v3', rules: '3' })
+  heat.player = heat.riders[0]
+  const capture = captureHeat(heat)
+  assert.ok(capture.ranges.length >= 4, 'each rider left a range')
+  const record = heatRecord(capture, { at: 1 })
+  assert.equal(record.ranges.length, capture.ranges.length)
+  assert.ok(record.ranges.some((r) => r.id === PLAYER))
+  const db = new engine.RelateDb()
+  db.setStatementTimeout(0)
+  for (const step of career.migrations.flat()) run(db, step)
+  const tx = {
+    call: async (name, params) =>
+      run(
+        db,
+        career.catalog.writes.concat(career.catalog.reads).find((s) => s.name === name),
+        params,
+      ).rows,
+  }
+  return writeHeat(tx, record).then(() => {
+    assert.equal(read(db, 'MATCH (:Rider)-[s:SHOT]->(:Heat) RETURN count(s) AS n')[0].n, record.ranges.length)
+    const rows = run(db, career.shooting, { id: PLAYER }).rows
+    assert.deepEqual(
+      rows.map((r) => r.stage),
+      [...new Set(record.ranges.filter((r) => r.id === PLAYER).map((r) => r.stage))].sort(),
+    )
+    db.free()
+    const { heat: old } = simulate(makeCourse(grid, 'logan-pass'), {
+      seed: 5,
+      riders: 4,
+      policy: 'rival',
+      rules: '2',
+    })
+    assert.equal(captureHeat(old).ranges, undefined)
+    assert.deepEqual(heatRecord(captureHeat(old)).ranges, [])
+  })
 })

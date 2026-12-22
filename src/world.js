@@ -19,6 +19,7 @@ import { SpeedLines } from './speed-lines.js'
 import { dressCourse } from './course-dressing.js'
 import { poseClock, skier } from './rider.js'
 import { rampRise } from './freestyle.js'
+import { rangePosture } from './range-posture.js'
 import { ledge, nearCrag, poseClimber } from './outcrops.js'
 import { demonstration, showBehavior } from './wildlife-view.js'
 import { natureLoader } from './nature.js'
@@ -438,7 +439,8 @@ function placeRival(g, r, orient) {
   const p = track(course, r.d, r.line)
   const ground = (d, x) =>
     (r.line ? 0 : snowHeight(course, course.at(d), x, d)) + (course.snow?.sample(d, x).height ?? 0)
-  const lateral = r.lateral
+  // A sampled player has no lateral; at the mats it is on the main line, where x is it.
+  const lateral = r.lateral ?? r.x
   // In the air lift already holds the snow it left from, and on a kicker the ramp is bare,
   // as the player is drawn. On the snow the skis sink into it like the player's.
   const height = r.air
@@ -454,7 +456,7 @@ function placeRival(g, r, orient) {
   if (r.air || ranging || r.ramp) {
     const pitch = r.ramp
       ? -Math.atan(p.grade) + Math.atan(rampRise(r.ramp, r.d + 0.5, r.x) - rampRise(r.ramp, r.d - 0.5, r.x))
-      : -Math.atan(p.grade)
+      : -Math.atan(p.grade) * (1 - rangePosture(r))
     g.rotateX(flightPitch(r.air, pitch))
     return null
   }
@@ -1702,7 +1704,11 @@ export class World {
     const graded = this.race.ruleset.range === 2
     const lap = graded ? loopAt(r, r.penalty) : null
     const rider = lap ? onLoop(r, lap) : r
-    const ranging = ['range', 'leaving'].includes(r.phase) && !lap,
+    const atMat = ['range', 'leaving'].includes(r.phase) && !lap
+    // Replay's Shooter camera (#327) stands beside the mats of a graded range, so the rider shows
+    // and the sight picture does not.
+    const beside = atMat && graded && !!replay?.shooter
+    const ranging = atMat && !beside,
       p = track(r.course, rider.d, r.line)
     const ski = player.root
     locate(ski, p, rider.x, r.lift + 0.025)
@@ -1711,8 +1717,9 @@ export class World {
       progress = air ? air.t / air.duration : 0,
       hang = Math.sin(progress * Math.PI)
     let slopeUp = null
-    if (air || ranging) this.smoothedNormal = null
-    if (!air && !ranging) {
+    if (air || atMat) this.smoothedNormal = null
+    if (beside) placeRival(ski, r, true)
+    else if (!air && !ranging) {
       const hit = this.contact(rider.d, ski.position, props.ramps.get(r.ramp))
       if (hit) {
         const n = (hit.normal ?? hit.face.normal).clone().normalize()
@@ -1748,7 +1755,7 @@ export class World {
     this.updateEnvironment(ski.position, r.d, t, ranging ? 0 : r.speed, ranging, 1, replay?.state, blocked)
     // The graded range's sight picture looks 50 m down the course (#318): the gates and crystals
     // standing between the mats and the bank step aside while it is up.
-    const shooting = ranging && graded ? r.course.ranges[rangeIndex(r)] : null
+    const shooting = atMat && graded ? r.course.ranges[rangeIndex(r)] : null
     const clear = (d) => shooting == null || d < shooting || d > shooting + BANK_DISTANCE + 2
     for (const { d, g } of props.gates) {
       g.visible = d >= r.d && clear(d)
@@ -1823,7 +1830,7 @@ export class World {
       playerLane = laned ? laneOf(lanes, r.x) : 0
     props.stops.forEach((stop, i) => {
       const { bank, targets, radius, lanes: banks } = stop
-      const shown = ranging && i === at
+      const shown = atMat && i === at
       if (banks) banks.root.visible = shown
       bank.visible = shown && !banks
       if (!shown) return
@@ -1835,7 +1842,9 @@ export class World {
         const riders = [r, ...others]
           .filter((s) => s.targets && rangeIndex(s) === i)
           .map((s) => ({ x: s.rangeLane ?? s.x, targets: s.targets }))
-        stop.update(riders, r, this.race.windOf?.(i) ?? 0, this.seconds, t, reset)
+        // A tape has its own wind while the player shoots (#327).
+        const wind = r.scope?.wind ?? this.race.windOf?.(i) ?? 0
+        stop.update(riders, r, wind, this.seconds, t, reset)
         return
       }
       if (banks) {
@@ -1952,7 +1961,8 @@ export class World {
       const posed = replay ? 0 : (this.stage?.posed ?? 0)
       this.rivals.update(r, camera, posed > limits.posed ? { ...limits, posed } : limits, states, reset, {
         places: riderPlaces(this.rivals.views, r, states, replay ? null : this.places?.(t)),
-        pair: replay?.pair,
+        // The rival the Shooter camera stands by is always drawn as a skier (#327).
+        pair: replay?.pair ?? (replay?.shooter ? replay.following : null),
         ranging,
       })
     }

@@ -82,6 +82,9 @@ export function results(heat) {
     falls: r.race.ruleset.falls ? r.race.falls : null,
     // In the Individual misses add time instead of holding (#317).
     ...(r.race.timed && { timed: true }),
+    // Under the graded range (#326): the misses at each range left so far, prone + standing, as
+    // broadcasts show them: '0+2'. Rules 1 and 2 rows have no such field.
+    ...(r.race.rangeLog && { shooting: missLine(r.race.rangeLog) }),
     score: r.race.score,
     // On the clock for a mass or pursuit start, where the line decides; on net times for an
     // interval start, where riders race the clock.
@@ -99,6 +102,13 @@ export function results(heat) {
   }))
 }
 
+// The misses at each range left, prone + standing: '0+2' (#326).
+export const missLine = (rangeLog) =>
+  rangeLog
+    .filter((x) => x.time > 0)
+    .map((x) => 5 - x.hits)
+    .join('+')
+
 const escape = (text) => String(text).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';')
 
 // The finishing table as HTML, from results(). time formats a race time; settled says the rest
@@ -106,6 +116,8 @@ const escape = (text) => String(text).replace(/[&<>"]/g, (c) => '&#' + c.charCod
 // shows when the rows count falls (#264).
 export function standingsTable(rows, settled, time) {
   const falls = rows.some((r) => r.falls != null)
+  // The graded range's shooting column (#326).
+  const shooting = rows.some((r) => r.shooting != null)
   const body = rows
     .map((r) => {
       const run = r.finished
@@ -136,6 +148,7 @@ export function standingsTable(rows, settled, time) {
         '</td><td>' +
         run +
         (falls ? '</td><td>' + (r.falls ?? '') : '') +
+        (shooting ? '</td><td class="shots">' + (r.shooting ?? '') : '') +
         '</td><td>' +
         r.score.toLocaleString('en-US') +
         '</td><td>' +
@@ -147,6 +160,7 @@ export function standingsTable(rows, settled, time) {
   return (
     '<table><thead><tr><th>#</th><th>Rider</th><th>Race time</th>' +
     (falls ? '<th>Falls</th>' : '') +
+    (shooting ? '<th title="Misses prone + standing">Shooting</th>' : '') +
     '<th>Score</th><th>Gap</th></tr></thead><tbody>' +
     body +
     '</tbody></table>'
