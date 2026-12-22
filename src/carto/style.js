@@ -778,7 +778,26 @@ export const scene = Object.freeze({
   // The map drape: contours and the slope classes at the course band, this
   // many metres a CSS pixel, at most `pixels` texels a side, over a square
   // `cover` times the course's chord (at least `least` metres).
-  drape: Object.freeze({ metresPerPixel: 5.5, pixels: 2048, cover: 2.6, least: 3200, opacity: 0.95 }),
+  drape: Object.freeze({
+    metresPerPixel: 5.5,
+    pixels: 2048,
+    cover: 2.6,
+    least: 3200,
+    opacity: 0.95,
+    // The slope tints' share of their strength on the 2D map, per colour set: they lie over
+    // lit rock and snow, which must still read as ground.
+    slope: Object.freeze({ standard: 0.5, safe: 0.42 }),
+  }),
+  // On a map narrower or shorter than `furniture.narrow` or `short`: the maps' own type sizes, at
+  // most this many names, the best rank first, the camera this much further back so the ground
+  // round the course shows, and the pixels a name may stand over its symbol on a thin leader.
+  phone: Object.freeze({
+    scale: 1,
+    most: 5,
+    back: 1.2,
+    lifts: Object.freeze([0, 14, 28, 44, 62]),
+    leader: 1,
+  }),
 })
 
 // The run map (#299): the player's track in five speed steps, slowest first, from the viridis

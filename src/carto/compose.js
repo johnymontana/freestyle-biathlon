@@ -47,6 +47,7 @@ import { snowOverlay } from './layers/snow.js'
 import { zoneOverlay } from './layers/zones.js'
 import { bedrockOverlay } from './layers/bedrock.js'
 import { bedrockLines } from './layers/bedrock-lines.js'
+import { scene } from './style.js'
 import { goatCliffLayer, sightingMarks } from './layers/sightings.js'
 import { flybyStretches, rangeOverlay } from './layers/range.js'
 
@@ -179,7 +180,7 @@ export function compose(c, view, state, { layers, options }) {
 }
 // The 3D scout's map drape (#294): the course map's contours and slope classes
 // on a clear canvas, laid over the terrain.
-presets.scoutDrape = preset([contours, slopeOverlay], { contourLabels: true })
+presets.scoutDrape = preset([contours, slopeOverlay], { contourLabels: true, slopeShare: scene.drape.slope })
 
 // The run map (#299) on the results screen and in replay: the course over the light base with
 // the player's track, which draws its own speed key in the page.

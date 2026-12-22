@@ -143,6 +143,8 @@ export const slopeOverlay = {
     c.transform(ax - ox, ay - oy, bx - ox, by - oy, ox, oy)
     // Scaling up the coarse samples smooths the class edges.
     c.imageSmoothingEnabled = true
+    // The 3D scout's drape shows the tints fainter (#294).
+    if (state.slopeShare) c.globalAlpha = state.slopeShare[paletteKey()]
     for (const r of slopeChunks(view, state)) {
       c.drawImage(r.canvas, r.x0 - r.s / 2, r.z0 - r.s / 2, r.n * r.s, r.n * r.s)
       for (const n of r.seen) mark(state, SLOPE_KEYS[n])
