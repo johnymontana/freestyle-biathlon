@@ -157,6 +157,8 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
       raceEngine: SLOW_RACE_WORKER ? `isolated renderer ${THROTTLE}x` : 'dedicated worker 1x',
       // A write can time out after an intent is issued. Only missed counts lost decisions.
       timeoutsByStatement: probe.timeouts,
+      completedOutsideTrials: stats.recorded,
+      staleViews: stats.staleViews,
       retries: stats.retries ?? 0,
       deferrals: stats.deferrals,
       waitingWrites: stats.waitingWrites,

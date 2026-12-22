@@ -269,6 +269,8 @@ export async function openMinds(
       return plan.skipped
     },
     calls: {},
+    recorded: {},
+    staleViews: 0,
     turns: 0,
     missed: 0,
     retries: 0,
@@ -290,6 +292,8 @@ export async function openMinds(
   // Pacing: the engine time at the start of this frame's calls, and the turn waiting for a frame.
   const pacing = Number.isFinite(callMs)
   let callMark = mark
+  const timedOut = (statement, error) =>
+    pacing && error.message?.startsWith(statement.name + ': query timed out after ')
   // A call may run now, or returns a promise of the next frame. Null when it may run.
   function pace() {
     if (!pacing || engine.elapsed() - callMark < callMs) return null
@@ -312,10 +316,11 @@ export async function openMinds(
         for (let attempt = 0; !closed && !failed; attempt++) {
           if (attempt) stats.retries++
           try {
-            return await engine.call(handle, statement, params, samples)
+            const rows = await engine.call(handle, statement, params, samples)
+            if (rows !== null) stats.recorded[statement.name] = (stats.recorded[statement.name] ?? 0) + 1
+            return rows
           } catch (error) {
-            if (!pacing || !error.message?.startsWith(statement.name + ': query timed out after '))
-              throw error
+            if (!timedOut(statement, error)) throw error
             if (closed || failed) return null
             if (!attempt) await new Promise((resolve) => (waiting = resolve))
             else {
@@ -443,6 +448,12 @@ export async function openMinds(
     // statement fails we must not apply the same reactions a second time.
     if (
       !(await perceive(paced, mind, seen, saw, at.clock, crashes, {
+        stale: (statement, error) => {
+          if (!timedOut(statement, error)) return false
+          stats.staleViews++
+          pending.error = error
+          return true
+        },
         witnessed: () => (state.since = seen.next),
         crashed: () => state.crashed.shift(),
         looked: () => {
@@ -488,10 +499,15 @@ export async function openMinds(
     const pending = { due: heat.ticks + LAG, done: false, result: undefined }
     state.recording = turn(state, pending)
       .catch((error) => {
-        stats.errors++
-        if (stats.errors === 1 && !closed) console.warn('A rider mind missed a turn', error)
+        pending.error = error
       })
       .finally(() => {
+        // Count each incomplete turn once, including a failed view
+        // followed by another interrupted statement.
+        if (pending.error) {
+          stats.errors++
+          if (stats.errors === 1 && !closed) console.warn('A rider mind missed part of a turn', pending.error)
+        }
         pending.done = true
         state.recording = null
         stats.turnMs.push(engine.elapsed() - before - state.suspendedMs)

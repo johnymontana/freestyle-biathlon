@@ -560,7 +560,59 @@ test('a permanently slow write cannot starve the next decision or keep a reader 
     assert.equal(settled, true)
     assert.equal(field.stats.exhaustedWrites, 1)
     assert.equal(field.stats.errors, 1)
+    assert.equal(field.stats.staleViews, 1)
+    // A stale traffic snapshot must not swallow the whole turn.
+    assert.equal(field.stats.recorded['map.replan'], 1)
+    assert.equal(field.minds()[0].mind.situation, undefined)
   } finally {
     await field.close()
   }
+})
+
+test('snow and the route survive an exhausted traffic write and the next view catches up', async (t) => {
+  const heat = new Heat(course, entries(2), { seed: 4, rules: '2' })
+  for (const { race } of heat.riders) race.phase = 'ski'
+  const patch = world.hazards.find((h) => h.ice > 0.3 && h.lane === 4 && h.st > 4)
+  for (const { race } of heat.riders) race.d = (patch.st - 1) * STEP
+  let first
+  const traffic = []
+  const slow = {
+    ...engine,
+    async call(db, statement, params, samples) {
+      if (statement === catalog.perceive) {
+        first ??= db
+        if (db === first) {
+          traffic.push(params)
+          if (traffic.length <= 3) throw new Error('mind.perceive: query timed out after 8ms')
+        }
+      }
+      return engine.call(db, statement, params, samples)
+    },
+  }
+  const field = await openMinds(slow, heat, {
+    lines,
+    lattice,
+    callMs: 1000,
+    budgetMs: Infinity,
+    world: () => ({ hazards: [patch] }),
+  })
+  t.after(() => field.close())
+  for (let i = 0; i < 100 && traffic.length < 4; i++) {
+    field.frame()
+    await new Promise((resolve) => setImmediate(resolve))
+    heat.update(1 / 60, new Set(), 0)
+  }
+  assert.equal(traffic.length, 4)
+  assert.ok(traffic[3].t > traffic[0].t)
+  assert.equal(field.stats.errors, 1)
+  assert.equal(field.stats.staleViews, 1)
+  const mind = field.minds().find(({ mind }) => mind.handle === first).mind
+  assert.deepEqual(mind.situation, traffic[3].s)
+  assert.ok(mind.inView.length)
+  assert.ok(field.stats.recorded['map.replan'] >= 2)
+  assert.ok(field.stats.recorded['mind.sawSnow'] >= 2)
+  assert.deepEqual(
+    read(first, 'MATCH (b:Belief) WHERE b.key = $key RETURN b.source AS source', { key: 'ice@' + patch.key }),
+    [{ source: 'saw' }],
+  )
 })

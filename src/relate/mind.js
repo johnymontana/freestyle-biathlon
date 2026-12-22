@@ -250,9 +250,15 @@ export async function perceive(engine, mind, { situation, near, seen }, saw, t, 
   if (!same || changed) params.changes = Object.fromEntries(updates)
   if (!same) params.ids = Object.keys(params.changes)
   const statement = same ? (changed ? catalog.refreshNear : catalog.situation) : catalog.perceive
-  if ((await engine.call(mind.handle, statement, params)) === null) return null
-  mind.situation = { ...situation }
-  mind.inView = near.map((n) => ({ ...n }))
+  try {
+    if ((await engine.call(mind.handle, statement, params)) === null) return null
+    mind.situation = { ...situation }
+    mind.inView = near.map((n) => ({ ...n }))
+  } catch (error) {
+    // A superseded traffic snapshot can be replaced next turn. The
+    // events and snow below may be out of view by then.
+    if (!progress?.stale?.(statement, error)) throw error
+  }
   if (seen.length && (await engine.call(mind.handle, catalog.witness, { seen })) === null) return null
   progress?.witnessed()
   if (seen.length && !(await reactToSeen(engine, mind, seen))) return null
