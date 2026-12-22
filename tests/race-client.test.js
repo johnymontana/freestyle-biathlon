@@ -97,7 +97,7 @@ test('an interrupted map seed frees the unpublished cells locally and in the wor
     }
     const engine = remote ? (await connect(host)).engine : host
     await assert.rejects(openSeeded(engine, steps), /edge load failed/)
-    assert.deepEqual(calls, ['begin', 'map.loadCells', 'begin', 'map.loadEdges', 'free'])
+    assert.deepEqual(calls, ['begin', 'map.loadCells', 'map.loadEdges', 'free'])
   }
 })
 

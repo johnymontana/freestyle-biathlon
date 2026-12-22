@@ -128,6 +128,23 @@ test('perception reaches the mind: the situation, four NEAR riders replaced each
     assert.equal(row.situation.place, 4)
     assert.equal(row.near.length, 4)
     assert.ok(row.near.every((n) => n.grudge === 0.7))
+    // One gap changes, the other links stay intact even when the order flips.
+    // A missed write cannot become the baseline for the next perception.
+    const shifted = { ...first, near: first.near.toReversed().map((n) => ({ ...n })) }
+    shifted.near[0].along += 1
+    assert.equal(await perceiveMind({ call: () => null }, mind, shifted, [], 30.2), null)
+    const capture = {
+      call(db, statement, params) {
+        assert.equal(statement, catalog.perceive)
+        assert.deepEqual(
+          params.near,
+          shifted.near.map(({ id, along }, i) => ({ id, changes: i === 0 ? { along } : {} })),
+        )
+        return engine.call(db, statement, params)
+      },
+    }
+    assert.ok(await perceiveMind(capture, mind, shifted, [], 30.4))
+    assert.deepEqual(near(), shifted.near.toSorted(byId))
     // One rider leaves, another arrives, and all four attributes of a
     // retained link change. No duplicate or stale link can remain.
     Object.assign(heat.riders[1].race, { d: 1007, x: 0.2, speed: 17 })

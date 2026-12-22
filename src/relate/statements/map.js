@@ -8,9 +8,12 @@ export const cellId = statement(
   null,
 )
 
+// Create the properties with the cell. A separate SET appends an
+// extra operation per property to the in-memory write-ahead log.
 export const loadCells = statement(
   'map.loadCells',
-  'UNWIND $cells AS c CREATE (n:MCell) SET n = c',
+  `UNWIND $cells AS c
+   CREATE (:MCell {id: c.id, ice: c.ice, well: c.well, powder: c.powder, goodLine: c.goodLine})`,
   'write',
   null,
 )
@@ -55,8 +58,11 @@ export const changeCost = statement(
    SET c += p.factors
    WITH c MATCH (c)<-[e:MGLIDE]-()
    WITH c, e, coalesce(e.base, e.cost) AS b
-   SET e.base = b, e.cost = b * coalesce(c.ice, 1) * coalesce(c.well, 1)
-                       * coalesce(c.powder, 1) * coalesce(c.goodLine, 1)`,
+   WITH e, b, b * coalesce(c.ice, 1) * coalesce(c.well, 1)
+                * coalesce(c.powder, 1) * coalesce(c.goodLine, 1) AS price
+   WHERE e.cost <> price
+   FOREACH (_ IN CASE WHEN e.base IS NULL THEN [1] ELSE [] END | SET e.base = b)
+   SET e.cost = price`,
   'write',
   0.5,
 )
