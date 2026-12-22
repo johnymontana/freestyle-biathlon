@@ -74,7 +74,7 @@ const onApproach = (fork, race) =>
   fork?.type === 'shortcut' && !race.line && fork.enter > race.d && fork.enter - race.d <= 48
 
 // What applies intents to riders by tick, live or replayed, logging each to `log`.
-function holders(log, states) {
+export function holders(log, states) {
   const held = new Map()
   const adopted = new Map()
   return {
@@ -127,6 +127,12 @@ function holders(log, states) {
     },
     lane(rider, h) {
       const it = held.get(rider.id)
+      // SCRATCH: a trial that draws holds a lane on the fork's side from its verdict to the entrance.
+      const pull = states?.get(rider.id)?.draw
+      if (pull && !rider.race.line && rider.race.next === pull.i) {
+        const gap = pull.enter - rider.race.d
+        if (gap > 0 && gap < pull.ahead) return pull.side * pull.across
+      }
       const offset = laneOf(it, h.clock)
       if (offset !== null && it.reason === 'map' && crowded(rider, h, offset)) return null
       // The policy only asks when a tactic has left steering free. It
@@ -203,6 +209,9 @@ export async function openMinds(
     budgetMs,
     callMs = Infinity,
     brains = brainsOf(heat),
+    // SCRATCH: per rider overrides { payoffs, trials, table, draw: { at, ahead, across, all } }.
+    per = () => ({}),
+    onTrial,
   } = {},
 ) {
   const riders = heat.riders.filter((r) => brains.has(r.id))
@@ -236,7 +245,7 @@ export async function openMinds(
   }
   const gate = startGate(engine, minds, heat)
   const inSight = treeSight(lattice)
-  const forks = heat.ruleset.branches && map && trials ? shortcuts(lattice) : null
+  const forks = heat.ruleset.branches && map ? shortcuts(lattice) : null
   const cells = new Map(lattice.cells.map((c) => [c.station + ':' + c.lane, c]))
   const states = riders.map((rider, i) => ({
     rider,
@@ -253,7 +262,17 @@ export async function openMinds(
     intended: null,
     held: null,
     crashed: [],
+    opts: { payoffs, trials, ...per(rider.id) },
   }))
+  // SCRATCH: a table in JavaScript hears each outcome at once and is read in the decision.
+  for (const s of states)
+    if (s.opts.table) {
+      const { push } = Array.prototype
+      s.reports.push = function (o) {
+        s.opts.table.report(o)
+        return push.call(this, o)
+      }
+    }
   const byId = new Map(states.map((s) => [s.rider.id, s]))
   const hold = holders((heat.intents ??= []), byId)
   const plan = scheduler(states.length, { rate, budgetMs })
@@ -434,7 +453,7 @@ export async function openMinds(
     }
     const snap = { d: race.d, x: race.x, lateral: race.lateral, line: race.line }
     const persona = rider.persona
-    const fork = forks?.get(race.next)
+    const fork = state.opts.trials ? forks?.get(race.next) : undefined
     // Last turn's sightings are now in the graph. This turn sees current traffic and reads
     // the private map before any writes. Its own observations inform the next turn.
     const decision = await readTurn(paced, mind, at.station, seen.near)
@@ -448,8 +467,12 @@ export async function openMinds(
     // Veto an unsafe fork just during the follower's approach. Leave
     // a favourable comparison (and a skipped one) to the v2 draw.
     decision.piste = fork && state.avoid === fork.i && onApproach(fork, snap)
-    if (
-      payoffs &&
+    const { table } = state.opts
+    if (table) {
+      const rows = state.opts.payoffs && opportunity ? table.rank(opportunity) : []
+      if (rows.length) decision.learn = { ...opportunity, rows }
+    } else if (
+      state.opts.payoffs &&
       opportunity &&
       priorRank?.target === opportunity.target &&
       priorRank.rule === opportunity.rule &&
@@ -500,7 +523,8 @@ export async function openMinds(
     }
     if (outcome && (await learn(paced, mind, outcome))) state.reports.shift()
     state.rank = opportunity ? await rank(paced, mind, opportunity) : null
-    const attempt = fork && approach(fork, state, snap, at, seen.near)
+    const pull = state.opts.draw
+    const attempt = fork && approach(fork, state, snap, at, seen.near, pull?.at)
     if (attempt) {
       const result = await whatIf(paced, mind, attempt, persona.risk)
       // A skipped or interrupted transaction made no comparison. Leave
@@ -508,6 +532,8 @@ export async function openMinds(
       if (result) {
         state.checked = fork.i
         if (!result.take) state.avoid = fork.i
+        else if (pull && result.saving >= (pull.margin ?? -Infinity)) state.draw = { ...pull, i: fork.i, enter: fork.enter, side: fork.side }
+        onTrial?.({ rider: rider.id, persona, d: snap.d, gap: fork.enter - snap.d, clock: at.clock, now: heat.clock, ...result })
       }
     }
     // INTENDS is rewritten only when the intent changes, not each time its expiry moves on.

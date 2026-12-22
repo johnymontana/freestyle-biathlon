@@ -65,6 +65,8 @@ export async function runMindHeat(
     wait = 'frame',
     brains,
     onOpen = () => {},
+    per,
+    onTrial,
   },
 ) {
   const paced = fps !== 'unpaced'
@@ -83,6 +85,8 @@ export async function runMindHeat(
     rate,
     budgetMs,
     callMs: paced ? FRAME_CALL_MS : Infinity,
+    per,
+    onTrial,
     world: () => world,
     ...(brains && { brains }),
   })

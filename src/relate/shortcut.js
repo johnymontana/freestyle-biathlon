@@ -19,10 +19,10 @@ export function shortcutSpots(lattice) {
 
 // Try once per approach, when the fork sign appears. Both routes start at
 // the rider's current cell and finish at the centre after the merge.
-export function approach(fork, state, snap, at, near) {
+export function approach(fork, state, snap, at, near, reach = 78) {
   if (!fork || snap.line || at.down || !state.mind.map || state.checked === fork.i) return null
   const gap = fork.enter - snap.d
-  if (gap <= 0 || gap >= 78) return null
+  if (gap <= 0 || gap >= reach) return null
   const { stride } = state.mind.map
   const start = Math.floor(snap.d / STEP / stride) * stride
   const { gate, end, side, ...window } = crossing(fork, stride)
@@ -79,7 +79,19 @@ export async function whatIf(engine, mind, proposal, risk) {
       if (!route?.length) return null
       // Every piste route has one hop per map step. The shortcut includes
       // all stations, even on a coarse map, and crosses twice.
-      return { cost, weight: route[0].weight, take: route[0].hops > proposal.hops }
+      const out = { cost, weight: route[0].weight, take: route[0].hops > proposal.hops, ice, penalty, base }
+      if (!globalThis.SCRATCH_TRIAL) return out
+      // SCRATCH: price the cut out for the piste route, and at nothing for the way there and back.
+      const keys = Object.keys(edges)
+      const at = async (price) => {
+        await tx.call(tryLine, { keys, prices: Object.fromEntries(keys.map((k) => [k, price])) })
+        return (await tx.call(trialRoute, { from, to }))[0]
+      }
+      const piste = (await at(1000)).weight
+      // The cut's own edges at zero leave the approach and the return.
+      const free = await at(0)
+      const cut = free.weight + Object.values(edges).reduce((a, b) => a + b, 0)
+      return { ...out, piste, cut, saving: piste - cut, freeHops: free.hops, hops: proposal.hops, traffic }
     },
     { rollback: true },
   )
