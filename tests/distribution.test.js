@@ -77,14 +77,15 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       // Race graphs run in one worker. The page loader remains a fallback.
       'assets/relate/race-client.js',
       'assets/relate/race-worker.js',
-      // Fixed reads load on demand in the race and career workers. The UI
-      // stays in separate chunks that only the debug flags request.
+      // Fixed reads load on demand in the race and career workers. The
+      // inspector, replay and results panels stay lazy.
       'assets/relate/debug.js',
       'assets/relate/paddock.js',
       'assets/relate/rivalry.js',
       'assets/relate/graph-view.js',
       'assets/relate/reasons.js',
       'assets/relate/thoughts.js',
+      'assets/relate/snow-markers.js',
       'assets/relate/graph-overlay.js',
       'assets/relate/debug-reads.js',
       'assets/relate/inspect.js',
@@ -122,10 +123,14 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   const urls = lazy.filter((file) => file.endsWith('.gz'))
   assert.equal(urls.length, relateAssets.length)
   for (const file of urls) assert.ok(packChunk.code.includes(basename(file)), file)
-  // Both graph tools use the same snow markers. They travel with the
-  // lazy debugger, without requiring another request to open a panel.
-  const debug = output.find((item) => item.name === 'debug')
-  assert.ok(debug.moduleIds.some((id) => id.endsWith('/src/relate/snow-markers.js')))
+  // Replay can show a rider's thoughts without loading the debugger.
+  // All three lazy views share one copy of the snow markers.
+  const snow = output.find((item) => item.name === 'snow-markers')
+  assert.ok(snow.moduleIds.some((id) => id.endsWith('/src/relate/snow-markers.js')))
+  for (const name of ['debug', 'inspect', 'thoughts']) {
+    const view = output.find((item) => item.name === name)
+    assert.ok(view.imports.includes(snow.fileName), name)
+  }
   // The service worker must be able to satisfy every static dependency
   // of the game, even when the shared worker code split out of the entry.
   for (const chunk of output) {
