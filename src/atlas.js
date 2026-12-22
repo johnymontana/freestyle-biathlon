@@ -25,7 +25,7 @@ import { cover } from './terrain.js'
 import { W, H, coords, clamp, elevation, samplePath } from './geo.js'
 import { sceneNames } from './carto/scene-names.js'
 import { sites } from './flight-sites.js'
-import { lifeZone, zoneLine } from './atlas-ecology.js'
+import { bedrockLine, bedrockToggle, lifeZone, stoneFor, zoneLine } from './atlas-ecology.js'
 import { zoneNote } from './carto/zones.js'
 
 const $ = (id) => document.getElementById(id)
@@ -198,6 +198,8 @@ export class Atlas {
     this.layers = { trails: true, slope: false, snow: false, names: true }
     // The life zones (#295), off at first.
     Object.assign(this.layers, { zones: false })
+    // The bedrock (#298), off at first.
+    Object.assign(this.layers, { bedrock: false })
     $('layers').onclick = () => this.toggleLayers()
     for (const name of Object.keys(this.layers)) {
       const box = $('layer' + name[0].toUpperCase() + name.slice(1))
@@ -832,12 +834,14 @@ export class Atlas {
         layers: this.layers,
         makeCanvas,
         westOf: this.westOf,
+        stone: stoneFor(this),
       },
       this.air ? presets.flightChart : presets.courseMap,
     )
     this.pins = out.pins ?? []
     this.badges = out.badges ?? []
     this.keys = out.keys
+    bedrockToggle(this, view)
     this.band = view.band
     if (this.keyOpen) this.renderKey()
     const here = this.distance === null ? null : along(l, this.distance, this.lateral)
@@ -865,6 +869,7 @@ export class Atlas {
     if (valid && this.probe) {
       const lake = lakeAt(this.park, ...pt)
       near = (lake ? lake.name + '\n' : '') + glacierReadout(glacierAt(this.park, ...pt)) + near
+      near = bedrockLine(this, ...pt) + near
     }
     const [px, pz] = pt
     // The slope overlay (#288) classes the same angle.

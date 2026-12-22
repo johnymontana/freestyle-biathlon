@@ -1,7 +1,9 @@
-// Map key entries for the course map's park overlays: the life zones (#295). legend.js lists them after the course
+// Map key entries for the course map's park overlays: the life zones (#295)
+// and the generalised bedrock (#298). legend.js lists them after the course
 // entries; swatches draw with the same tokens as the layers.
+import { BEDROCK_KEYS, FAMILIES } from './bedrock.js'
 import { ZONE_KEYS } from './layers/zones.js'
-import { ice, tint, water, zones } from './style.js'
+import { bedrock, ice, tint, water, zones } from './style.js'
 import { ZONES, ZONE_NAMES } from './zones.js'
 
 const ground = tint(2000)
@@ -12,7 +14,10 @@ function patch(c, x, y, w, h, colour) {
   c.fill()
 }
 
-export const PARK_SECTIONS = [{ id: 'zones', title: 'Life zones' }]
+export const PARK_SECTIONS = [
+  { id: 'zones', title: 'Life zones' },
+  { id: 'bedrock', title: 'Bedrock, generalised' },
+]
 
 // What grows in each zone: the trees canopy() and understory() plant there.
 const GROWS = {
@@ -50,6 +55,18 @@ export const PARK_ENTRIES = [
           c.arc(x, y, radius, 0, 2 * Math.PI)
         }
       c.fill()
+      c.globalAlpha = 1
+    },
+  })),
+  // The rock families: name, rock and colour, one line, and the age.
+  ...FAMILIES.map((f, i) => ({
+    id: BEDROCK_KEYS[i],
+    section: 'bedrock',
+    label: f.name + ', ' + f.rock + '. ' + f.line + (f.age ? ' ' + f.age + '.' : ''),
+    draw: (c, w, h) => {
+      patch(c, 1, 1, w - 2, h - 2, ground)
+      c.globalAlpha = bedrock.opacity
+      patch(c, 1, 1, w - 2, h - 2, bedrock.colours[i])
       c.globalAlpha = 1
     },
   })),

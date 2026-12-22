@@ -773,3 +773,13 @@ export const zones = Object.freeze({
   step: 2,
   belt: Object.freeze({ spacing: 7, radius: 0.95, colour: '#5c4210', alpha: 0.7 }),
 })
+
+// Bedrock (#298): the four rock families of the scenery `stone` layer in their
+// colours in the field, the same linear colours the 3D cliffs use (rockGLSL in
+// src/winter-shader.js) in sRGB, as tints on rock and open ground above the
+// treeline. `cell` is the clip's sample spacing in metres.
+export const bedrock = Object.freeze({
+  colours: Object.freeze(['#a1766b', '#6a807b', '#aaa9a1', '#666971']),
+  opacity: 0.62,
+  cell: 40,
+})

@@ -74,6 +74,10 @@ These images support the cartography review of December 2026. The review, the cr
   - [eco-zones-rising-wolf.jpg](eco-zones-rising-wolf.jpg): Rising Wolf with the Life zones layer and the key: the dotted treeline belt across the course between the alpine above and subalpine spruce and fir below, the readout naming the zone under the probe, and the course note under the description.
   - [eco-zones-lake-mcdonald.jpg](eco-zones-lake-mcdonald.jpg): the Lake McDonald district: cedar forest on the valley floor by the lake, montane and subalpine forest above it, the belt and the alpine on the Garden Wall side.
   - [eco-zones-phone.jpg](eco-zones-phone.jpg): Logan Pass with the life zones on a 390 px phone, the readout keeping to one line.
+  - [eco-bedrock-two-medicine.jpg](eco-bedrock-two-medicine.jpg): the Two Medicine district with the Bedrock layer and its key: red Grinnell argillite on the ridges round the lakes, green, pale and dark families elsewhere, all clipped to rock and open ground above the trees, and the readout naming the family over rock.
+  - [eco-bedrock-landscape.jpg](eco-bedrock-landscape.jpg): Many Glacier on an 800 by 390 landscape phone with the life zones and the bedrock together.
+
+[places.md](places.md) lists the sources for what the course map says about the park's rock and life zones.
 
 [style.md](style.md) is the map style guide: palette, type classes, scale bands and layer order.
 

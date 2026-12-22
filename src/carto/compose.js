@@ -44,6 +44,7 @@ import { courseMarks, distanceMarks, raceLine, typedForks } from './layers/scout
 import { fallLines, hazardMarks, slopeOverlay } from './layers/slope.js'
 import { snowOverlay } from './layers/snow.js'
 import { zoneOverlay } from './layers/zones.js'
+import { bedrockOverlay } from './layers/bedrock.js'
 
 // The course map's forks, by reference so the course stack can swap them.
 const forks2 = forks(2.6, close)
@@ -101,6 +102,8 @@ const courseStack = atlas.flatMap((layer) => swap.get(layer) ?? [layer])
 // The toggled life zones (#295) lie over the relief, ice and water, under the contours;
 // they leave water and ice untinted.
 courseStack.splice(courseStack.indexOf(water) + 1, 0, zoneOverlay)
+// The bedrock (#298) over the zones, on rock and open ground above the trees.
+courseStack.splice(courseStack.indexOf(zoneOverlay) + 1, 0, bedrockOverlay)
 
 export const presets = {
   courseMap: preset(courseStack, { pinMode: 'course' }),

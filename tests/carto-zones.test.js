@@ -188,7 +188,7 @@ test('the overlay draws only when toggled, keys the zones it drew and samples by
   assert.ok(presets.courseMap.layers.includes(zoneOverlay))
   // Over the relief, ice and water, under the contours.
   const order = presets.courseMap.layers.map((l) => l.name)
-  assert.deepEqual(order.slice(0, 5), ['relief', 'ice', 'water', 'life zones', 'contours'])
+  assert.deepEqual(order.slice(0, 6), ['relief', 'ice', 'water', 'life zones', 'bedrock', 'contours'])
   const { ctx, log } = recorder()
   const out = compose(ctx, view, { ...base, layers: { zones: true } }, { layers: [zoneOverlay], options: {} })
   const keys = [...out.keys]

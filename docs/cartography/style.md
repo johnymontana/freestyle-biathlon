@@ -427,3 +427,18 @@ The **Life zones** layer on the course map tints each point by the plant communi
 | `zones.belt`              | `#5c4210` dots, 7 px | The treeline belt's pattern, on a lattice fixed to the world  |
 
 The tints step from dark in the valley forests to light in the alpine, so the zones read by lightness as well as hue, and the belt has a pattern as well as a colour. Ice and water keep the base map's colours.
+
+## Bedrock (#298)
+
+The **Bedrock** layer draws the scenery `stone` layer's four rock families in the five course regions, generalised from the NPS geologic map at 160 m (`src/carto/bedrock.js`; sources in [places.md](places.md)). Family weights blend between cell centres as the 3D cliffs blend them, and the tint shows only on rock and on open ground in the treeline belt and the alpine, sampled every `bedrock.cell` metres. Each region is drawn once into a canvas and kept. The overlay lies over the life zones and under the contours. Outside the five regions the layer box is off and says so.
+
+| Token             | Value     | Use                                                               |
+| ----------------- | --------- | ----------------------------------------------------------------- |
+| `bedrock.colours` | `#a1766b` | Grinnell Formation, red argillite                                 |
+|                   | `#6a807b` | Appekunny and Empire formations, green argillite                  |
+|                   | `#aaa9a1` | Helena, Altyn and related formations, pale limestone and dolomite |
+|                   | `#666971` | Diorite and dark mixed beds                                       |
+| `bedrock.opacity` | 0.62      | Tint opacity                                                      |
+| `bedrock.cell`    | 40 m      | The clip's sample spacing                                         |
+
+The colours are the 3D cliffs' linear colours (`rockGLSL` in `src/winter-shader.js`) in sRGB, so the map and the scout agree.
