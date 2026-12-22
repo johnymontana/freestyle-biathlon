@@ -7,12 +7,23 @@ import { readBands } from '../scripts/relate/quality-gate.mjs'
 import { fieldBands, fieldMeasures, rangeVerdicts } from '../scripts/relate/range-gate.mjs'
 
 // Policy v3 at the graded range (#323, #324) at the gate's three courses, against the bands of
-// pnpm relate:quality -- --range with no margin (#328). The heats are seeded, so these 16 a course give
-// the same figures every run; the gate races 100. A change that moves one out of its band moved the
-// field's shooting: run the gate before anything else.
+// pnpm relate:quality -- --range (#328). The gate races 100 heats a course and holds the bands as
+// they stand. These 16 are seeded too, but few: a tuning that leaves the field inside its bands can
+// still move their figures across an edge. So each band is wider here by MARGIN, about two standard
+// deviations of the measure between sets of 16 heats (20 sets a course, 2026-12-22). A failure is
+// more than that noise: run the gate.
 const bands = readBands(fileURLToPath(new URL('../scripts/relate/quality-bands.json', import.meta.url)))
 const { range } = bands
 const SEEDS = 16
+// The measures with no margin, the times, sit well inside their bands and barely vary.
+const MARGIN = { prone: 3, standing: 3, rangeShare: 0.03, leaderWins: 0.2, easeShare: 0.1, spread: 5 }
+const widen = ({ measure, band, ...m }) => {
+  const by = MARGIN[measure] ?? 0
+  const wide = { ...band }
+  if (band.min !== undefined) wide.min = band.min - by
+  if (band.max !== undefined) wide.max = band.max + by
+  return { ...m, measure, band: wide }
+}
 
 const results = new Map()
 function measured(id) {
@@ -29,8 +40,8 @@ function measured(id) {
 }
 
 for (const id of range.courses)
-  test(`policy v3's field at ${id} is inside every band of its grade`, () => {
-    const { judged } = rangeVerdicts(fieldBands([measured(id).row], range), bands)
+  test(`policy v3's field at ${id} is inside every band of its grade, give or take ${SEEDS} heats' noise`, () => {
+    const { judged } = rangeVerdicts(fieldBands([measured(id).row], range).map(widen), bands)
     assert.ok(judged.length >= 7, 'hit rates, times, range share and the leader are all judged')
     for (const m of judged)
       assert.equal(m.status, 'pass', `${m.measure} ${m.value}: ${JSON.stringify(m.band)}`)
