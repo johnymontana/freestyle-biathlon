@@ -731,7 +731,9 @@ $('how').onclick = () => {
     [
       'paw-print',
       'Give wildlife room',
-      'Watch for crossings and steer clear for 250 points. The skier yields if an animal blocks the line.',
+      'Watch for crossings and steer clear for 250 points' +
+        (rulesetOf(rulesFor(location.search, false)).leaps ? ', or jump over an animal for 500' : '') +
+        '. The skier yields if an animal blocks the line.',
     ],
     [
       'target',
@@ -2266,6 +2268,7 @@ function resultsPanel(prev) {
     ['Forest routes', race.woods + ' / 3'],
     ['Ice crystals', race.gems + ' / 9'],
     ['Clear passes', race.passes + ' / ' + race.items.filter((i) => i.kind === 'animal').length],
+    ...(race.ruleset.leaps ? [['Animals jumped', race.leaps]] : []),
     ...(race.contact ? [['Tree strikes', race.treeHits]] : []),
     ['Time bonus', '+' + race.bonus],
   ]
