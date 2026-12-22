@@ -6,6 +6,9 @@ import { height as heightText } from '../src/carto/units.js'
 import { Flight } from '../src/flight-motion.js'
 import { flightGround } from '../src/flight-ground.js'
 import { landingZones } from '../src/flight-zones.js'
+import { dialAngle, instruments } from '../src/flight-instruments.js'
+import { rules2 } from '../src/flight-rules2.js'
+import { Touchdown } from '../src/touchdown.js'
 import { flightTerrain } from '../src/flight-terrain.js'
 import { W, H } from '../src/terrain.js'
 import { dropFor, RING_RADIUS } from '../src/flight-sites.js'
@@ -181,6 +184,21 @@ test('cockpit attitude, compass, ground speed and vertical readings use the supp
   assert.equal(labels.at(-1), '270°')
   for (const l of labels.slice(10, -1)) assert.match(l, /^([NESW]|\d{1,2})$/)
   assert.equal(compass(-0.0001, 3), '000°')
+})
+
+test('the rules 2 cockpit readings draw the power, the hover mark, the wind and the slip (#356)', async (t) => {
+  const { flight, views, camera, labels, rotations } = await fixture(t, drifting)
+  flight.model = rules2
+  Object.assign(flight, { power: 0.95, slip: 0.5, wind: { speed: 7, from: flight.heading + 1, density: 1 } })
+  views.cycle()
+  const contact = new Touchdown(flight)
+  views.frame(camera, flight, bearing, undefined, { distance: 1200, contact })
+  for (const word of ['WIND', '7', 'HIGH', '95%', 'RADAR', '6.3 m', 'SLOW', '5.0 m/s', 'AIR', '1.2 km'])
+    assert.ok(labels.includes(word), word + ' in ' + labels)
+  assert.ok(!labels.includes('DESTINATION'))
+  assert.ok(rotations.includes(-flight.bank))
+  assert.ok(rotations.some((a) => Math.abs(a - 1 - Math.PI) < 1e-9))
+  assert.ok(rotations.includes(dialAngle(instruments(flight).hover)))
 })
 
 for (const [name, pose] of [

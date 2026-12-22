@@ -101,7 +101,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
           createRadialGradient: () => ({ addColorStop() {} }),
           measureText: (text) => ({ width: text.length * 7 }),
           fillText(text, x, y, width) {
-            if (canvas.className === 'flightOverlay') labels.push({ text, x, y, width })
+            if (canvas.className === 'flightOverlay') labels.push({ text, x, y, width, font: this.font })
             else miniLabels.push(text)
           },
           translate(x, y) {
@@ -174,6 +174,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
   return {
     draw,
     read,
+    labels,
     atlas,
     park,
     contact,
@@ -754,4 +755,79 @@ test('flight school draws its instruction, how far the step has come and a tick,
   assert.ok(!symbols.includes('check'))
   assert.ok(drawn(1))
   assert.ok(symbols.includes('check'))
+})
+
+// The instruments of rules 2 on the overlay (#356).
+for (const [w, h, coarse, size] of [
+  [1280, 720, false, 1],
+  [390, 844, true, 1],
+  [320, 568, true, 1.16],
+  [568, 320, false, 1.16],
+  [844, 390, true, 1.16],
+])
+  test(`rules 2 shows power, wind and height in every view at ${w}×${h}, clear of the controls`, async (t) => {
+    const pose = { x: drop.x, z: drop.z + 2.4, y: y + 6, heading: 0, vx: 3.1, vy: -0.8 }
+    const fixture = await mount(t, pose, w, h, coarse, size)
+    const { draw, read, flight, views, panels, labels, layout } = fixture
+    flight.model = rules2
+    flight.power = 0.95
+    flight.wind = { speed: 6, from: 1, density: 1 }
+    flight.updraft = -2
+    flight.terrainWarning = true
+    for (const view of ['chase', 'cockpit', 'downward']) {
+      assert.equal(views.view, view)
+      draw({ names: false, caption: 'A caption', callout: 'A place', lesson: 'A lesson' })
+      assert.match(read(), /High/)
+      assert.match(read(), /95%/)
+      assert.match(read(), /6 m\/s/)
+      assert.match(read(), /6\.0 m/)
+      assert.match(read(), /Drift {2}3\.1 \/ 2\.0 m\/s/)
+      assert.match(read(), /Descent {2}0\.8 \/ 1\.5 m\/s/)
+      // The cockpit panel has the bearing, nose and track.
+      assert.equal(/Bearing|Nose/.test(read()), view !== 'cockpit')
+      assert.doesNotMatch(read(), /A CAPTION|A PLACE|A LESSON/)
+      for (const { text, font } of labels)
+        assert.ok(+/(\d+(\.\d+)?)px/.exec(font)[1] >= 12, text + ' in ' + font)
+      const { bottom, actions } = layout ?? { bottom: h }
+      const occupied = actions
+        ? [{ x: actions.left, y: actions.top, width: actions.width, height: actions.bottom - actions.top }]
+        : []
+      // The slip tube is drawn inside its panel.
+      for (const p of panels.filter((q) => q.height > 14)) {
+        assert.ok(p.x >= 0 && p.x + p.width <= w && p.y + p.height < bottom, JSON.stringify(p))
+        for (const q of occupied)
+          assert.ok(
+            p.x + p.width <= q.x || p.x >= q.x + q.width || p.y + p.height <= q.y || p.y >= q.y + q.height,
+            JSON.stringify([view, p, q]),
+          )
+        occupied.push(p)
+      }
+      views.cycle()
+    }
+  })
+
+test('rules 2 labels ground speed and airspeed away from a pad, and the limits only near one', async (t) => {
+  const { draw, read, flight, contact } = await mount(t, { x: drop.x, z: drop.z, y: y + 600, vx: 30 })
+  draw()
+  assert.match(read(), /Drift .*\/ 2\.0/)
+  assert.doesNotMatch(read(), /Ground speed|Airspeed|Power/)
+  flight.model = rules2
+  draw()
+  assert.match(read(), /Ground speed {2}30\.0 m\/s/)
+  assert.match(read(), /Airspeed/)
+  assert.match(read(), /Vertical/)
+  assert.doesNotMatch(read(), /Drift|Descent|\/ 2\.0/)
+  assert.ok(!contact.parked)
+})
+
+test('rules 2 draws the chase horizon only near a pad or in a steep attitude', async (t) => {
+  const { draw, flight, arrows, views } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  flight.model = rules2
+  const whisker = () => (draw(), arrows.some((a) => a.angle === flight.bank && flight.bank))
+  flight.bank = 0.1
+  assert.ok(!whisker())
+  flight.bank = 0.25
+  assert.ok(whisker())
+  views.cycle()
+  assert.ok(!whisker())
 })

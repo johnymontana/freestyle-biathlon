@@ -1,4 +1,5 @@
 import { arrow } from './carto/draw.js'
+import { short } from './carto/units.js'
 import { gradeFor } from './flight-grades.js'
 import { stepOut } from './flight-group.js'
 import { approachOf, score2, shares } from './flight-score2.js'
@@ -376,7 +377,7 @@ export function instrument(c, contact, point, scale, x, y, radius, color) {
     const angle = Math.atan2(tip[0] - from[0], from[1] - tip[1])
     stroke(c, [from, tip], color, 2)
     arrow(c, ...tip, angle, color, 6)
-    c.font = '700 11px "Barlow Condensed", sans-serif'
+    c.font = '700 12px "Barlow Condensed", sans-serif'
     c.fillStyle = color
     if (scale * zone.ring > 0.6 * radius) c.fillText('Uphill', tip[0], tip[1] - 9)
     return false
@@ -426,9 +427,9 @@ export function instrument(c, contact, point, scale, x, y, radius, color) {
       cyan,
       3,
     )
-    c.font = '700 11px "Barlow Condensed", sans-serif'
+    c.font = '700 12px "Barlow Condensed", sans-serif'
     c.fillStyle = toe && (toe.rear < REAR[0] || toe.rear > REAR[1]) ? amber : cyan
-    c.fillText('Tail ' + Math.max(0, lift(lr, rr)).toFixed(1) + ' m', x, y + radius * 0.9)
+    c.fillText('Tail ' + short(Math.max(0, lift(lr, rr))), x, y + radius * 0.9)
   }
   return true
 }

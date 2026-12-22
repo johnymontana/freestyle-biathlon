@@ -1265,6 +1265,9 @@ function updateFlight(ts, dt, delta) {
   if (confirm && !air.confirm) skipStage()
   air.confirm = confirm
   air.caption = air.flight.model?.radio(air.contact, event, dt)
+  // Rules 2's soft tones at 10 m and 3 m (#356).
+  const tone = model?.heightTone(air.contact)
+  if (tone) sound.tone(tone)
   air.elapsed += dt
   if (graphics.sample(delta)) world.setQuality(graphics.detail)
   if (type === 'unloaded' || (arrival && !unloading)) return offerRuns(air.landing)

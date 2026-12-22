@@ -174,6 +174,33 @@ function region(c, { x, y, w, h }) {
   return { width: w, height: h, getContext: () => context }
 }
 
+// The attitude ball, drawn for a 150 px radius.
+function attitude(c, x, y, r, bank, pitch) {
+  // The horizon moves opposite the cabin. A fixed wing reference
+  // makes the low side and the sign of the pitch apparent at a glance.
+  c.save()
+  c.translate(x, y)
+  if (r !== PANEL.ball.r) c.scale(r / PANEL.ball.r, r / PANEL.ball.r)
+  c.beginPath()
+  c.arc(0, 0, PANEL.ball.r, 0, Math.PI * 2)
+  c.clip()
+  c.save()
+  c.rotate(-bank)
+  c.translate(0, pitch * 300)
+  c.fillStyle = '#227eba'
+  c.fillRect(-250, -300, 500, 300)
+  c.fillStyle = '#ab5939'
+  c.fillRect(-250, 0, 500, 300)
+  c.fillStyle = 'white'
+  c.fillRect(-180, -3, 360, 6)
+  for (const n of [-2, -1, 1, 2]) c.fillRect(-36, n * 52 - 2, 72, 4)
+  c.restore()
+  c.fillStyle = lime
+  for (const x of [-136, 44]) c.fillRect(x, -6, 92, 12)
+  c.fillRect(-9, -9, 18, 18)
+  c.restore()
+}
+
 function panel(instrument) {
   const map = canvasMap(1020, 360)
   const c = map.image.getContext('2d')
@@ -293,6 +320,8 @@ function panel(instrument) {
     }
     c.textAlign = 'center'
     c.textBaseline = 'alphabetic'
+    // Rules 2 draws its own dials round the map (#356).
+    if (extra.dials) extra.dials(c, extra.distance, attitude)
     // The number stack: distance to the destination, then speeds and heights,
     // redrawn when a figure changes.
     const values = [
@@ -302,7 +331,7 @@ function panel(instrument) {
       short(height),
       elevationText(altitude),
     ]
-    if (values.join() !== numbers) {
+    if (!extra.dials && values.join() !== numbers) {
       numbers = values.join()
       c.fillStyle = ink
       c.fillRect(stack.x, 0, 1020 - stack.x, 360)
@@ -322,30 +351,11 @@ function panel(instrument) {
       compassArc(heading, bearing, course, speed > 0.5)
     }
     c.textBaseline = 'alphabetic'
-    c.fillStyle = ink
-    c.fillRect(0, 0, box.x, 360)
-    // The horizon moves opposite the cabin. A fixed wing reference
-    // makes the low side and the sign of the pitch apparent at a glance.
-    c.save()
-    c.translate(ball.x, ball.y)
-    c.beginPath()
-    c.arc(0, 0, ball.r, 0, Math.PI * 2)
-    c.clip()
-    c.save()
-    c.rotate(-bank)
-    c.translate(0, pitch * 300)
-    c.fillStyle = '#227eba'
-    c.fillRect(-250, -300, 500, 300)
-    c.fillStyle = '#ab5939'
-    c.fillRect(-250, 0, 500, 300)
-    c.fillStyle = 'white'
-    c.fillRect(-180, -3, 360, 6)
-    for (const n of [-2, -1, 1, 2]) c.fillRect(-36, n * 52 - 2, 72, 4)
-    c.restore()
-    c.fillStyle = lime
-    for (const x of [-136, 44]) c.fillRect(x, -6, 92, 12)
-    c.fillRect(-9, -9, 18, 18)
-    c.restore()
+    if (!extra.dials) {
+      c.fillStyle = ink
+      c.fillRect(0, 0, box.x, 360)
+      attitude(c, ball.x, ball.y, ball.r, bank, pitch)
+    }
     map.needsUpdate = true
   }
 }
@@ -409,6 +419,7 @@ export function helicopterViews(scene, model, ground) {
   scene.add(group)
   return {
     view: 'chase',
+    instrument,
     cycle() {
       this.view = { chase: 'cockpit', cockpit: 'downward', downward: 'chase' }[this.view]
       return this.view
@@ -432,7 +443,11 @@ export function helicopterViews(scene, model, ground) {
       }
       if (this.view === 'cockpit') {
         const t0 = performance.now()
-        display({ ...readings, track: flight.track }, extra)
+        const { model: rules } = flight
+        const { contact } = extra
+        const dials =
+          rules && contact && ((c, distance, ball) => rules.dials(c, contact, readings, distance, ball))
+        display({ ...readings, track: flight.track }, { ...extra, dials })
         timing('cockpit', performance.now() - t0)
       }
       frameCamera(camera, this.view, eye, flight, ground)

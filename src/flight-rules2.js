@@ -15,6 +15,7 @@ import {
 import { blow, clarity, clearAir } from './flight-whiteout.js'
 import { clearApproach, debrief, watch } from './flight-score2.js'
 import { brief } from './flight-briefing.js'
+import { column, dials, fewest, heightTone, horizon, panelBox, windMark } from './flight-instruments.js'
 import { learn } from './flight-school.js'
 import { radio } from './flight-radio.js'
 import { unload, wait } from './flight-group.js'
@@ -154,6 +155,14 @@ export const rules2 = Object.freeze({
       : flight.settlingRisk > 0.5 && 'Sink rate · fly forward',
     flight.spent ? 'Power limited' : flight.overTorque && 'Torque limit',
   ],
+  // The panel's dials, the overlay's column, the banners shown and the marks on the views (#356).
+  dials,
+  column,
+  fewest,
+  horizon,
+  panelBox,
+  windMark,
+  heightTone,
   // The leg briefing and the guide on the radio (#353).
   brief,
   radio,
