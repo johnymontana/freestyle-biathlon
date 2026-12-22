@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mistTransmission, sunVector } from './atmosphere.js'
 import { createFigures } from './flight-figures.js'
+import { createMarkers } from './flight-markers.js'
 import { createPlumes } from './flight-plumes.js'
 import { stakeOpacity, stakeSpot, staked } from './flight-whiteout.js'
 
@@ -116,8 +117,8 @@ void main(){
   return mesh
 }
 
-// A placeholder until the model of #359: a 2 m orange pole, its pennant and a collar on the snow
-// that reads from straight above. One geometry, so one draw.
+// A 2 m orange pole, its pennant and a collar on the snow that reads from straight above. One
+// geometry, so one draw, over the veil that hides the rest of the pad's markers (#359).
 function stake() {
   const position = [],
     color = [],
@@ -252,6 +253,7 @@ function overcast(park, flatLight) {
 export function createScenery(scene, ground, air, park, views, figure) {
   const figures = figure && createFigures(scene, ground, park, views, figure(), VEIL_ORDER + 2)
   const plumes = createPlumes(scene, ground, air, park.air)
+  const markers = createMarkers(scene, ground, air, park)
   const puffs = snow(),
     white = veil(),
     // A strike's fade (#351), over the cabin and the stake too.
@@ -314,6 +316,7 @@ export function createScenery(scene, ground, air, park, views, figure) {
       light(flight.flat ?? 0)
       blowing(flight)
       plant(flight)
+      markers.update(flight)
       figures?.update(flight)
       const { view } = views
       white.material.uniforms.opacity.value = view === 'downward' ? 0 : flight.veil
@@ -325,6 +328,7 @@ export function createScenery(scene, ground, air, park, views, figure) {
     },
     dispose() {
       plumes.dispose()
+      markers.dispose()
       figures?.dispose()
       for (const mesh of [puffs, white, pole, shadow, fade]) {
         mesh.removeFromParent()
