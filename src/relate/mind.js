@@ -155,7 +155,7 @@ export async function createMind(engine, persona, options) {
     closed: false,
   }
   if (options.episodes || options.memory) initEpisodes(mind, options.episodes)
-  const memory = memorySteps(mind, options.memory, true)
+  const memory = memorySteps(mind, options.memory)
   mind.handle = await openSeeded(engine, seedSteps(persona, options, memory))
   if (!mind.handle) return null
   memory?.attach()

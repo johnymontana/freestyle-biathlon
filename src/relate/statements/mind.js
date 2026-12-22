@@ -206,7 +206,7 @@ export const loadBeliefs = statement(
 export const loadSteps = statement(
   'mind.loadSteps',
   `UNWIND $steps AS st
-   CREATE (s:Step {i: st.i, station: st.station, lane: st.lane, action: st.action})
+   CREATE (s:Step) SET s = st
    WITH s ORDER BY s.i
    WITH collect(s) AS plan
    UNWIND range(0, size(plan) - 2) AS i
