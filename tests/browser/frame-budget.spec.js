@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright'
-import { watchRaceWorker } from './race-worker-cpu.js'
+import { readRaceMinds, watchRaceWorker } from './race-worker-cpu.js'
 
 const port = 4185
 const origin = `http://127.0.0.1:${port}/`
@@ -24,6 +24,11 @@ const RACE_SECONDS = Number(process.env.RACE_SECONDS ?? 60)
 const MEDIAN_MS = THROTTLE === 4 ? 3.5 : 4
 const P95_MS = THROTTLE === 4 ? 7 : 8
 const WAIT = 1_800_000
+// At joint 4×, one minute can contain barely fifty decisions. Use two
+// independent starts on the same runner in sequence, with a fresh field
+// and worker each time. Keep every frame check on each full sample.
+const SAMPLES = THROTTLE === 4 && SLOW_RACE_WORKER ? 2 : 1
+const RUN = 13
 
 let server, browser
 
@@ -56,7 +61,29 @@ const seconds = (text) =>
     .split(':')
     .reduce((t, part) => t * 60 + Number(part), 0)
 
-test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { timeout: WAIT }, async () => {
+test(
+  `seven rider minds stay within the frame budget at ${THROTTLE}x CPU`,
+  { timeout: WAIT * SAMPLES },
+  async () => {
+    let turns = 0
+    let late = 0
+    for (let i = 1; i <= SAMPLES; i++) {
+      console.log(`Sample ${i} of ${SAMPLES}`)
+      const sample = await raceSample()
+      turns += sample.turns
+      late += sample.late
+    }
+    if (THROTTLE === 4) {
+      // Weight each decision equally. With a strict 2% limit an exact
+      // multiple of fifty turns fails on the corresponding late turn.
+      const firstFailure = Math.ceil(turns / 50)
+      console.log('4x decision deadline', { turns, late, percent: (late * 100) / turns, firstFailure })
+      assert.ok(late / turns < 0.02, `${late} late decisions in ${turns} turns`)
+    }
+  },
+)
+
+async function raceSample() {
   const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
   await context.addInitScript((key) => {
     if (window !== window.top) return
@@ -79,7 +106,7 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
   try {
-    await page.goto(origin + '?relate=1&rivals=7&run=13&perf=1')
+    await page.goto(origin + `?relate=1&rivals=7&run=${RUN}&perf=1`)
     await watchRaceWorker(page, THROTTLE, SLOW_RACE_WORKER)
     const cdp = await context.newCDPSession(page)
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE })
@@ -122,6 +149,18 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
       stats: window.glacierMindStats,
       probe: window.glacierRaceProbe,
     }))
+    if (SLOW_RACE_WORKER && THROTTLE === 6) {
+      // Freeze all measurements before asking the worker to inspect its
+      // stores. A read can queue behind a trial, so keep drawing until
+      // the transaction releases its lock. Report both ends of that span.
+      const minds = await readRaceMinds(page, RUN)
+      const through = seconds(await page.locator('#timer').textContent())
+      console.log('Committed state after the timed window, in race seconds', { raced, through })
+      console.log(
+        'trafficAt is the last situation update. direct counts current saw/crashed beliefs and directAt is their latest update.',
+      )
+      console.table(minds)
+    }
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
     const sorted = frames.toSorted((a, b) => a - b)
     const median = percentile(sorted, 0.5)
@@ -165,6 +204,10 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
       exhaustedWrites: stats.exhaustedWrites,
       cancelledDeferrals: stats.cancelledDeferrals,
       turns,
+      // errors counts incomplete turns once, even after multiple failed
+      // writes. A turn still recording at the boundary has no verdict yet.
+      recording: turns - stats.turnMs.length,
+      incompletePercent: stats.turnMs.length ? (100 * turnErrors) / stats.turnMs.length : null,
       late,
       latePercent: (100 * late) / turns,
       skipped,
@@ -189,9 +232,9 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
     assert.ok(sorted.at(-1) > 0, 'no Relate time recorded: the minds did not run')
     assert.ok(median < MEDIAN_MS, `median ${median} ms`)
     assert.ok(p95 < P95_MS, `95th percentile ${p95} ms`)
-    if (THROTTLE === 4) assert.ok(late / turns < 0.02, `${late} late decisions in ${turns} turns`)
     assert.deepEqual(errors, [])
+    return { turns, late }
   } finally {
     await context.close()
   }
-})
+}

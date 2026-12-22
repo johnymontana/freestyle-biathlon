@@ -28,7 +28,7 @@ test('each paired comparison removes only its named decision and keeps its own l
   })
   assert.equal(new Set(Object.values(arms).map((arm) => arm.learning)).size, 5)
   assert.throws(() => comparisonArms({ ...plan, learning: 'off' }), /requires --learning on/)
-  for (const ablate of ['map', 'what-if'])
+  for (const ablate of ['map', 'knowledge', 'what-if'])
     assert.throws(() => comparisonArms({ ...plan, ablate, map: 'off' }), /requires --map on/)
   assert.throws(() => comparisonArms({ ...plan, ablate: 'map,map' }), /distinct names/)
   assert.throws(() => comparisonArms({ ...plan, ablate: 'unknown' }), /distinct names/)
@@ -40,4 +40,14 @@ test('baseline reuse allows a new arm but rejects a new seed order or learning m
   assert.equal(baselineKey({ ...plan, workers: '1', ablate: 'map' }, [7, 1]), saved)
   assert.notEqual(baselineKey(plan, [1, 7]), saved)
   assert.notEqual(baselineKey({ ...plan, learning: 'off' }, [7, 1]), saved)
+})
+
+test('a public-price route retains the graph and a paced pair cannot reuse unpaced results', () => {
+  const plan = { map: 'on', learning: 'off', ablate: 'map,knowledge,repeat' }
+  const arms = comparisonArms(plan)
+  assert.deepEqual(arms.knowledge, { map: 'blind', learning: null })
+  assert.deepEqual(arms.map, { map: true, learning: null, routes: false })
+  assert.deepEqual(arms.repeat, arms.mind)
+  const keys = ['unpaced', '60', '30'].map((fps) => baselineKey({ ...plan, fps }, [1]))
+  assert.equal(new Set(keys).size, 3)
 })

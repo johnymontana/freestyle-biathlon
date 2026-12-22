@@ -1,8 +1,10 @@
-// Minds against policy v2 (#63): the same eight riders from the cast, on the same seeds, raced
-// once on policy v2 and once with a relate each (policy mind), with the measures #63 asks for.
+// Minds against the rule policy (#63): the same eight riders from the cast, on the same seeds, raced
+// once on policy v2 or v3 and once with a relate each (policy mind), with the measures #63 asks for.
 //   node scripts/relate/compare.mjs [--courses logan-pass,rising-wolf,lake-mcdonald] [--seeds 100]
 //     [--workers 1] [--riders 8] [--rules 2|3] [--difficulty normal|none] [--senses on|off] [--map on|off] [--json]
-//     [--seed-start 1] [--ablate map,payoffs,what-if] [--learning off] [--save-baseline FILE | --baseline FILE]
+//     [--seed-start 1] [--fps unpaced|60|30] [--ablate map,knowledge,payoffs,what-if] [--learning off] [--save-baseline FILE | --baseline FILE]
+// --fps gives the scheduler real Relate call durations and the game budgets.
+// --ablate knowledge keeps public prices, while repeat reruns the full mind.
 // --seed-list 5,2,8 replaces --seed-start and --seeds and preserves that order.
 // --ablate re-races each named decision off, keeping all other decisions on.
 // --ablate map keeps the private graph for shortcut trials. Use --save-baseline to
@@ -37,6 +39,7 @@ const { values } = parseArgs({
     'seed-start': { type: 'string' },
     'seed-list': { type: 'string' },
     ablate: { type: 'string' },
+    fps: { type: 'string', default: 'unpaced' },
     learning: { type: 'string', default: 'off' },
     'save-baseline': { type: 'string' },
     baseline: { type: 'string' },
@@ -156,6 +159,7 @@ async function raceMinds(course, seed, engine, world, lattice, arm) {
     world,
     lattice,
     ...arm,
+    fps: values.fps,
     lines: setup.lines,
     brains: entries.brains,
     ...setup.options,
@@ -178,6 +182,7 @@ values.seeds = String(count)
 if (!Number.isSafeInteger(workers) || workers <= 0) throw new Error('workers must be a positive integer')
 for (const key of ['senses', 'map', 'learning'])
   if (!['on', 'off'].includes(values[key])) throw new Error(`--${key} must be on or off`)
+if (!['unpaced', '30', '60'].includes(values.fps)) throw new Error('--fps expects unpaced, 60 or 30')
 const ids = values.courses.split(',')
 const arms = comparisonArms(values)
 const features = Object.keys(arms).filter((name) => name !== 'mind')
@@ -244,7 +249,7 @@ else {
         row.v2 = entry.v2
         row.mind = entry.mind
       }
-    if (values['save-baseline']) baseline.push(rows.map(({ seed, v2, mind }) => ({ seed, v2, mind })))
+    if (values['save-baseline']) baseline.push(rows.map(({ i, ...observations }) => observations))
     const minds = rows.map((r) => r.mind)
     const mind = { ...summary(minds), ...moveSummary(minds) }
     const ablations = {}
@@ -266,11 +271,11 @@ else {
   const table = (head, body) =>
     [head, head.map(() => '---'), ...body].map((cells) => `| ${cells.join(' | ')} |`).join('\n')
 
-  if (values.json) console.log(JSON.stringify({ settings: values, seeds, report }))
+  if (values.json) console.log(JSON.stringify({ control: RULE_POLICY, settings: values, seeds, report }))
   else
     for (const r of report) {
       console.log(
-        `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, difficulty ${values.difficulty}, senses ${values.senses}, map ${values.map}, learning ${values.learning}, seeds ${values['seed-list'] ?? seeds[0] + '–' + seeds.at(-1)}\n`,
+        `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, fps ${values.fps}, difficulty ${values.difficulty}, senses ${values.senses}, map ${values.map}, learning ${values.learning}, seeds ${values['seed-list'] ?? seeds[0] + '–' + seeds.at(-1)}\n`,
       )
       const flat = (s) => ({
         ...s,

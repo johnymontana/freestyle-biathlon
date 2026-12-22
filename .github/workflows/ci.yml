@@ -305,6 +305,31 @@ jobs:
         shell: bash
         run: pnpm -s relate:quality -- --gate | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # Compare the default graded heats with the existing heat bands. No
+  # --gate here: report misses even when the frozen rule suites pass.
+  mind-quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        course: [logan-pass, rising-wolf, lake-mcdonald]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Report minded heats
+        shell: bash
+        run: |
+          pnpm -s relate:quality -- --policy mind --rules 3 --difficulty normal --riders 8 \
+            --courses ${{ matrix.course }} --seeds 100 | tee -a "$GITHUB_STEP_SUMMARY"
+
   # The graded range (#328): the reference shooters and policy v3's field under rules 3, at every
   # grade. As above, a fail stops the job only once the range milestone is marked closed.
   range-quality:

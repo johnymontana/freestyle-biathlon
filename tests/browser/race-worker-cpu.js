@@ -50,22 +50,102 @@ async function raceFrame(page, rate) {
   console.log('Race renderer CPU calibration', { rate, before: before.ms, after: after.ms, factor })
   assert.equal(after.check, before.check)
   assert.ok(before.ms > 0 && (rate === 1 || factor > rate / 2), 'race renderer slowdown unconfirmed')
-  await frame.evaluate((game) => {
-    window.onmessage = async ({ source, origin, data, ports: [port] }) => {
-      if (source !== parent || origin !== game || !port) return
-      window.onmessage = null
-      self.postMessage = port.postMessage.bind(port)
-      try {
-        await import(data)
-        port.onmessage = self.onmessage
-        window.onmessage = null
-      } catch (error) {
-        port.postMessage({ failed: true })
-        throw error
-      }
-    }
-  }, new URL(page.url()).origin)
+  await frame.evaluate(attachWorker, { game: new URL(page.url()).origin, inspect: rate === 6 })
   return url.origin
+}
+
+// This function runs in the isolated renderer.
+function attachWorker({ game, inspect }) {
+  window.onmessage = async ({ source, origin, data, ports: [port] }) => {
+    if (source !== parent || origin !== game || !port) return
+    window.onmessage = null
+    self.postMessage = port.postMessage.bind(port)
+    try {
+      await import(data)
+      const dispatch = self.onmessage
+      port.onmessage = dispatch
+      window.onmessage = null
+      if (!inspect) return
+
+      // Learn the private handles from successful seeds, including
+      // riders who may never get a turn. Remove both hooks before Go.
+      const seeds = new Set()
+      const handles = new Set()
+      const send = self.postMessage
+      port.onmessage = (event) => {
+        const { op, id, steps } = event.data
+        if (op === 'seed' && steps.some(([name]) => name === 'mind.createSelf')) seeds.add(id)
+        return dispatch(event)
+      }
+      self.postMessage = (reply) => {
+        if (seeds.delete(reply.id) && reply.result != null) handles.add(reply.result)
+        if (handles.size === 7) {
+          port.onmessage = dispatch
+          self.postMessage = send
+        }
+        send(reply)
+      }
+
+      // Called once, after the page has copied all timing samples. Use
+      // the built worker's ordinary read-only snapshot and handle locks.
+      // Negative ids distinguish these reads from positive game requests.
+      window.readRaceMinds = async (steps) => {
+        if (handles.size !== 7) throw new Error(`Only ${handles.size} private graphs opened`)
+        const replies = []
+        self.postMessage = (reply) => {
+          if (reply.id < 0) replies.push(reply)
+          else send(reply)
+        }
+        try {
+          await Promise.all(
+            [...handles].map((handle) =>
+              dispatch({ data: { id: -handle, op: 'readSnapshot', handle, steps } }),
+            ),
+          )
+          return replies
+        } finally {
+          self.postMessage = send
+        }
+      }
+    } catch (error) {
+      port.postMessage({ failed: true })
+      throw error
+    }
+  }
+}
+
+// Count only committed rows. A successful decision can still lose a later
+// write, and an updated belief can replace an earlier sighting of the same spot.
+export async function readRaceMinds(page, run) {
+  const frame = page.frame({ name: 'race-worker' })
+  const minds = await frame.evaluate(async (run) => {
+    const replies = await window.readRaceMinds([
+      ['inspect.counts', {}],
+      ['inspect.snow', { run }],
+      ['graph.mind', { s: 0, first: 0, last: 53 }],
+    ])
+    // Summarize here so the full graph and snow copies stay in the renderer.
+    return replies.map(({ error, result }) => {
+      if (!result) throw new Error(error ?? 'mind snapshot failed')
+      const [counts, [snow], [graph]] = result
+      const self = graph.nodes.find(({ labels }) => labels.includes('Self')).properties
+      const n = (name) => counts.find((row) => row.label === name)?.n ?? 0
+      const direct = snow.facts.filter((row) => row[3] === 'saw' || row[3] === 'crashed')
+      return {
+        rider: self.id,
+        trafficAt: self.t ?? null,
+        beliefs: n('Belief'),
+        direct: direct.length,
+        directAt: direct.length ? Math.max(...direct.map((row) => row[4])) : null,
+        revisions: n('Revision'),
+        events: n('Seen'),
+        payoffs: n('Payoff'),
+        scars: n('Scar'),
+      }
+    })
+  }, run)
+  assert.equal(new Set(minds.map((row) => row.rider)).size, 7, 'expected seven distinct mind snapshots')
+  return minds.sort((a, b) => a.rider.localeCompare(b.rider))
 }
 
 export async function watchRaceWorker(page, rate, slow) {

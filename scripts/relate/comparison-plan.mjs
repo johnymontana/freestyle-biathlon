@@ -1,5 +1,6 @@
 // Plans for compare.mjs. Keep seed order even with a non-monotone list. When learning
 // is on it determines which heats each rider remembers.
+import { BLIND_MAP } from '../../src/relate/map.js'
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 
@@ -25,16 +26,19 @@ export function seedList({ seeds, 'seed-start': first, 'seed-list': list }) {
 export function comparisonArms({ ablate, learning, map }) {
   const switches = {
     map: { routes: false },
+    knowledge: { map: BLIND_MAP },
+    // A second all-on race shows variation due to real engine timings.
+    repeat: {},
     payoffs: { payoffs: false },
     'what-if': { trials: false },
     learning: { learning: null },
   }
   const names = ablate === undefined ? [] : ablate.split(',')
   if (new Set(names).size !== names.length || names.some((name) => !Object.hasOwn(switches, name)))
-    throw new Error('--ablate expects distinct names from map,payoffs,what-if,learning')
+    throw new Error('--ablate expects distinct names from map,knowledge,payoffs,what-if,learning,repeat')
   if (names.includes('learning') && learning !== 'on')
     throw new Error('--ablate learning requires --learning on')
-  for (const feature of ['map', 'what-if'])
+  for (const feature of ['map', 'knowledge', 'what-if'])
     if (names.includes(feature) && map !== 'on') throw new Error('--ablate ' + feature + ' requires --map on')
   return Object.fromEntries(
     ['mind', ...names].map((name) => [
@@ -50,9 +54,9 @@ export function comparisonArms({ ablate, learning, map }) {
 
 // Accept saved v2 and all-on observations only for the same inputs and code, even in
 // a worktree with uncommitted changes. Worker count and requested ablations may differ.
-export function baselineKey({ courses, riders, rules, difficulty, senses, map, learning }, seeds) {
+export function baselineKey({ courses, riders, rules, difficulty, senses, map, learning, fps }, seeds) {
   const digest = createHash('sha256')
-  digest.update(JSON.stringify({ courses, riders, rules, difficulty, senses, map, learning, seeds }))
+  digest.update(JSON.stringify({ courses, riders, rules, difficulty, senses, map, learning, fps, seeds }))
   const root = new URL('../../', import.meta.url)
   const inputs = ['pnpm-lock.yaml', 'src/assets/geo/glacier.bin']
   for (const dir of ['src', 'scripts/relate']) {

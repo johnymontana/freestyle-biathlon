@@ -1,6 +1,8 @@
 // Headless heats with rider minds (#59, #63): the minded policy's riders each get a relate of their
 // own, as ?relate=1 gives them in the game. A frame here is one heat update at 60 Hz; the field
 // gets frame() before it and the turn in flight is awaited after it, so a heat repeats from its seed.
+import { setImmediate } from 'node:timers/promises'
+import { FRAME_BUDGET_MS, FRAME_CALL_MS } from '../../src/relate/scheduler.js'
 import { Heat } from '../../src/heat.js'
 import { courseLattice } from '../../src/relate/lattice.js'
 import { isWasmTrap, loadEngine } from './engine.mjs'
@@ -56,7 +58,8 @@ export async function runMindHeat(
     trials = true,
     history = true,
     learning,
-    budgetMs = Infinity,
+    fps = 'unpaced',
+    budgetMs = fps === 'unpaced' ? Infinity : FRAME_BUDGET_MS,
     each = () => {},
     limit = LIMIT,
     wait = 'frame',
@@ -64,6 +67,8 @@ export async function runMindHeat(
     onOpen = () => {},
   },
 ) {
+  const paced = fps !== 'unpaced'
+  const ticksPerDraw = fps === '30' ? 2 : 1
   const heat = new Heat(course, entries, { seed, rules, start, penalties, format })
   const field = await openMinds(engine, heat, {
     lines,
@@ -77,6 +82,7 @@ export async function runMindHeat(
     learning,
     rate,
     budgetMs,
+    callMs: paced ? FRAME_CALL_MS : Infinity,
     world: () => world,
     ...(brains && { brains }),
   })
@@ -86,8 +92,13 @@ export async function runMindHeat(
       throw new Error('--learning on needs a mind field with cross-heat learning support')
     await onOpen(field, heat)
     for (; heat.clock < limit && !heat.done; updates++) {
-      field?.frame()
-      if (wait === 'frame' || field?.dueNext(heat.ticks + 1)) await field?.settle()
+      if (updates % ticksPerDraw === 0) {
+        field?.frame()
+        // Let the calls that fit this draw finish. Awaiting settle() here
+        // would deadlock a recording suspended until the next frame.
+        if (paced) await setImmediate()
+        else if (wait === 'frame' || field?.dueNext(heat.ticks + 1)) await field?.settle()
+      }
       heat.update(dt, new Set(), 0)
       each(heat, field)
     }

@@ -2,6 +2,11 @@ name: Race engine frame measurements
 
 on:
   workflow_dispatch:
+    inputs:
+      held-out-start:
+        description: First of 100 fresh seeds for paired comparisons alongside seeds 1–100. Leave empty for just frame tests.
+        required: false
+        type: string
   pull_request:
     paths:
       - 'src/relate/**'
@@ -17,8 +22,9 @@ jobs:
   # CI retains the 4x page check with the production worker. Keep the
   # other rates on separate runners so they can't load one another.
   measure:
+    if: inputs.held-out-start == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.rate == 4 && 45 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -35,8 +41,52 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm build
-      - name: Race with seven minds for sixty seconds
+      - name: Measure sixty-second heats with seven minds
         env:
           THROTTLE: ${{ matrix.rate }}
           SLOW_RACE_WORKER: ${{ matrix.rate == 1 && '0' || '1' }}
         run: pnpm test:frames
+
+  # The full paired matrix is expensive. Request it only after freezing
+  # the decisions and choosing a previously unused block of seeds.
+  compare:
+    if: github.event_name == 'workflow_dispatch' && inputs.held-out-start != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        rules: ['2', '3']
+        fps: [unpaced, '60', '30']
+        start: ['1', '${{ inputs.held-out-start }}']
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Race complete minds and matched controls
+        shell: bash
+        env:
+          START: ${{ matrix.start }}
+          HELD: ${{ inputs.held-out-start }}
+          FPS: ${{ matrix.fps }}
+          RULES: ${{ matrix.rules }}
+        run: |
+          [[ "$HELD" =~ ^[1-9][0-9]{2,9}$ ]] && (( HELD > 100 && HELD <= 4294967196 )) || exit 2
+          arms=map,knowledge,payoffs,what-if
+          if [[ "$FPS" != unpaced ]]; then arms+=,repeat; fi
+          node scripts/relate/compare.mjs --seeds 100 --seed-start "$START" --workers 3 \
+            --rules "$RULES" --fps "$FPS" --ablate "$arms" --save-baseline baseline.json --json >report.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: r${{ matrix.rules }}-${{ matrix.fps }}-${{ matrix.start }}-off
+          path: |
+            baseline.json
+            report.json
+          if-no-files-found: error
+          retention-days: 30

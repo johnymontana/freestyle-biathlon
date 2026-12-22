@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { assertBudget, loadEngine, rows, run, withDb } from '../scripts/relate/engine.mjs'
-import { mindEngine } from '../scripts/relate/minds-runner.mjs'
+import { mindEngine, runMindHeat } from '../scripts/relate/minds-runner.mjs'
 import { makeCourse } from '../src/geo.js'
 import { Heat } from '../src/heat.js'
 import { cellId, courseLattice } from '../src/relate/lattice.js'
-import { buildMap, mapSteps, replan, reprice, repriceMany } from '../src/relate/map.js'
+import { BLIND_MAP, buildMap, mapSteps, replan, reprice, repriceMany } from '../src/relate/map.js'
 import { crashed, createMind, freeMind, perceive, readTurn } from '../src/relate/mind.js'
 import { openMinds } from '../src/relate/minds.js'
 import { laneAt } from '../src/relate/senses.js'
@@ -31,6 +31,56 @@ const prices = (mind) =>
     'MATCH (c:MCell {id: $id})<-[e:MGLIDE]-(a:MCell) RETURN e.base AS base, e.cost AS cost ORDER BY a.id',
     { id: cellId(spot.station, spot.lane) },
   )
+
+test('piste and shortcut prices use only public geometry, line speed and gates before scouting', () => {
+  // Remove even the fast profile. It includes a powder penalty on both lines.
+  const bare = {
+    meta: lattice.meta,
+    glades: lattice.glades,
+    cells: lattice.cells.map(({ lane, station, d, x, wx, wz, grade }) => ({
+      lane,
+      station,
+      d,
+      x,
+      wx,
+      wz,
+      grade,
+    })),
+    features: lattice.features.filter((f) => f.kind === 'gate'),
+  }
+  for (const skill of [0.3, 0.7, 1]) {
+    const persona = { ...rider, skill }
+    const initial = mapSteps(bare, persona)
+    assert.deepEqual(mapSteps(lattice, persona), initial)
+    const edges = initial.filter(([s]) => s === loadEdges).flatMap(([, p]) => p.edges)
+    assert.ok(edges.every(([, , , price]) => Number.isFinite(price) && price > 0))
+  }
+  assert.notDeepEqual(mapSteps({ ...bare, features: [] }, rider), mapSteps(bare, rider))
+})
+
+test('blind route pricing keeps beliefs and the same reprice calls without applying their factors', async (t) => {
+  const blind = await createMind(engine, rider, { ...options, map: BLIND_MAP, scouting: 1 })
+  t.after(() => freeMind(engine, blind))
+  const dry = await createMind(engine, rider, options)
+  t.after(() => freeMind(engine, dry))
+  const route = await replan(engine, dry, 0, lattice.meta.stations - 1)
+  assert.ok(count(blind.handle, 'MATCH (b:Belief) RETURN count(b)') > 0)
+  assert.equal(count(blind.handle, 'MATCH (c:MCell) WHERE c.goodLine IS NOT NULL RETURN count(c)'), 0)
+  assert.deepEqual(await replan(engine, blind, 0, lattice.meta.stations - 1), route)
+  let writes = 0
+  const tracked = {
+    call(handle, statement, params) {
+      if (statement === changeCost) writes++
+      return engine.call(handle, statement, params)
+    },
+  }
+  await perceive(tracked, blind, seen, [{ ...spot, kind: 'ice', conf: 1 }], 1)
+  assert.equal(writes, 1)
+  const { beliefs } = await readTurn(engine, blind, spot.station, [])
+  assert.ok(beliefs.some((b) => b.st === spot.station && b.lane === spot.lane && b.kind === 'ice'))
+  assert.deepEqual(prices(blind), prices(dry))
+  assert.deepEqual(await replan(engine, blind, 0, lattice.meta.stations - 1), route)
+})
 
 test('only the rider who sees ice takes a new lane on the same 200 m route', async (t) => {
   const a = await createMind(engine, rider, options)
@@ -132,16 +182,16 @@ test('interrupted pricing cannot average the same sighting twice', async (t) => 
 
 test('a remembered good line pulls the rider right in a heat only with route steering', async () => {
   // This rider takes enough risk that even a certain hazard cannot trigger
-  // the emergency dodge. Keep the same rider, seed and map in all three heats.
+  // the emergency dodge. Keep the same rider, seed and course in each heat.
   const persona = { ...rider, risk: 0.8 }
   const good = Array.from({ length: 12 }, (_, i) => {
     const { key, station, lane } = lattice.cells[cellId(i + 6, 6)]
     return { kind: 'goodLine', spot: key, station, lane, conf: 1 }
   })
-  async function atSpot(routes, beliefs) {
+  async function atSpot(routes, beliefs, map = true) {
     const entry = { id: rider.id, name: rider.name, lane: 0, persona, drive: minded(persona, lines) }
     const heat = new Heat(course, [entry], { seed: 7, rules: '2' })
-    const field = await openMinds(engine, heat, { lines, lattice, routes, budgetMs: Infinity })
+    const field = await openMinds(engine, heat, { lines, lattice, map, routes, budgetMs: Infinity })
     try {
       const { mind } = field.minds()[0]
       await perceive(engine, mind, seen, beliefs, 0)
@@ -158,8 +208,11 @@ test('a remembered good line pulls the rider right in a heat only with route ste
     }
   }
   const without = await atSpot(false, good)
-  assert.equal(await atSpot(true, []), without)
-  assert.ok((await atSpot(true, good)) > without)
+  const scouted = await atSpot(true, [])
+  const withLine = await atSpot(true, good)
+  assert.equal(await atSpot(true, good, BLIND_MAP), without)
+  assert.ok(withLine > without)
+  assert.ok(withLine > scouted)
 })
 
 test('map resolution follows skill and includes a short last step', async () => {
@@ -261,4 +314,78 @@ test('budgets on the five-lane Rising Wolf map', (t) => {
       `median ms, build ${seed.toFixed(3)}, reprice ${update.toFixed(3)}, 200 m ${short.toFixed(3)}, full ${full.toFixed(3)}`,
     )
   })
+})
+
+test('sparse draws retain the route and a missed next read clears it on the tape', async (t) => {
+  const persona = { ...rider, risk: 0.8 }
+  const drive = minded(persona, lines)
+  const heat = new Heat(course, [{ ...rider, lane: 0, persona, drive }], { seed: 7, rules: '2' })
+  let miss = false
+  const db = {
+    ...engine,
+    call(handle, statement, ...args) {
+      if (miss && statement.name === 'mind.turn') return null
+      return engine.call(handle, statement, ...args)
+    },
+  }
+  const field = await openMinds(db, heat, { lines, lattice, map: true, budgetMs: Infinity })
+  t.after(() => field.close())
+  const [{ mind }] = field.minds()
+  await perceive(
+    engine,
+    mind,
+    seen,
+    Array.from({ length: 12 }, (_, i) => {
+      const { key, station, lane } = lattice.cells[cellId(i + 6, 6)]
+      return { kind: 'goodLine', spot: key, station, lane, conf: 1 }
+    }),
+    0,
+  )
+  const tick = () => heat.update(1 / 60, new Set(), 0)
+  while (heat.clock < 20 && heat.intents.at(-1)?.reason !== 'map') {
+    field.frame()
+    await field.settle()
+    tick()
+  }
+  const action = heat.intents.at(-1)
+  assert.equal(action?.reason, 'map')
+  for (let i = 0; i < 36; i++) tick()
+  assert.equal(field.lane(heat.riders[0], heat), action.lane)
+  miss = true
+  field.frame()
+  await field.settle()
+  for (let i = 0; i < 12; i++) tick()
+  assert.equal(field.stats.missed, 1)
+  assert.equal(field.lane(heat.riders[0], heat), null)
+  assert.equal(heat.intents.at(-1)?.reason, 'rule')
+})
+
+test('headless pacing changes the draws without changing the simulation step', async () => {
+  for (const fps of ['unpaced', '60', '30']) {
+    const draws = []
+    let updates = 0
+    const stop = new Error('sample complete')
+    const entry = { id: rider.id, name: rider.name, lane: 0, persona: rider, drive: minded(rider, lines) }
+    await assert.rejects(
+      runMindHeat(course, [entry], {
+        engine,
+        seed: 1,
+        lines,
+        lattice,
+        fps,
+        onOpen(field) {
+          const draw = field.frame
+          field.frame = () => {
+            draws.push(updates)
+            draw()
+          }
+        },
+        each() {
+          if (++updates === 6) throw stop
+        },
+      }),
+      (error) => error === stop,
+    )
+    assert.deepEqual(draws, fps === '30' ? [0, 2, 4] : [0, 1, 2, 3, 4, 5])
+  }
 })
