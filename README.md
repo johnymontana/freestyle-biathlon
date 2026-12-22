@@ -83,7 +83,7 @@ _02 Hidden Lake · A backflip off the first jump, seen from the in-game [replay 
 
 - **Try the [first jump](docs/gameplay.md#try-the-first-jump).** Hold Space on approach, release at takeoff and tap Q, E and R. Tap Space again in the green window. A perfect landing earns 3,750 points for that combination and triggers Rush.
 - **[Pick a line](docs/gameplay.md#off-piste-progression).** Go through a cyan arch for crystals and an XL jump. On runs 08–13, read the snow above the speedometer. Turn early on ice and carry speed through powder.
-- **[Clear both ranges](docs/gameplay.md#shooting-ranges).** Each gives you five targets, eight shots (five against rivals) and 16 seconds. Hold Shift to steady your aim. Clearing all five earns 750 extra points.
+- **[Clear both ranges](docs/gameplay.md#graded-range).** Shoot prone at the first and standing at the second, at five targets 50 m away. Steady your breath, read the wind flags and click the sight. The ranges get harder course by course, and each miss sends you round a penalty loop. Add `?range=1` to keep the [old range](docs/gameplay.md#shooting-ranges) for one more release.
 - **[Watch it back](docs/gameplay.md#instant-replay).** Press I for the last eight seconds or choose **Watch replay** at the finish. Loop a highlight, switch between five cameras and slow playback to ⅛×.
 
 ## Race rivals
@@ -91,10 +91,9 @@ _02 Hidden Lake · A backflip off the first jump, seen from the in-game [replay 
 Twelve AI riders in four crews race the same course in lanes beside you, each with their own colours, signature trick and habits. Add `?rivals=3` (up to 7) to a Quick Run, choose another event under **Game settings → Play → Quick Run event**, or play the **Circuit**.
 
 - **[Pick a rider](docs/gameplay.md#racing-rivals).** Ride in your own kit or one rider's colours, then check the line-up card before the countdown.
-- **[Race by the full rules](docs/gameplay.md#racing-rivals).** Riders bump, draft, shove and fall. Each missed target holds you at the range exit. The HUD shows your place and the gaps, the mini-map shows the field and the announcer calls the race by name.
+- **[Race by the full rules](docs/gameplay.md#racing-rivals).** Riders bump, draft, shove and fall. Each missed target sends you round the penalty loop. The HUD shows your place and the gaps, the mini-map shows the field and the announcer calls the race by name.
 - **[Six formats](docs/gameplay.md#event-formats).** Race, Show Off, Pursuit, Sprint, Time Challenge against your ghost, and the Individual.
 - **[Finish](docs/gameplay.md#racing-rivals).** A close finish plays as a slow-motion photo finish. Then come the results board with awards, the podium and the results.
-- **[Graded range](docs/gameplay.md#graded-range).** Add `?range=2` for biathlon shooting that gets harder course by course: prone and standing, breath, wind flags, sight clicks, spares and a penalty loop. It is still being tuned.
 
 | Action                      | Keyboard and mouse on skis                            |
 | --------------------------- | ----------------------------------------------------- |

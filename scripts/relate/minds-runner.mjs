@@ -37,7 +37,8 @@ export async function runMindHeat(
   entries,
   {
     seed,
-    // Minds are built for rules 2, the game's default for heats with rivals.
+    // Minds were built and tuned for rules 2, the old range's rules for heats with rivals; the
+    // game now races rules 3 by default (ADR 0050), whose range the minds do not read.
     rules = '2',
     start,
     penalties = null,

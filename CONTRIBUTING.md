@@ -31,7 +31,7 @@ Try the affected feature on the relevant courses. A short regression pass covers
 - Start a new Heli-Ski Tour at West Glacier. Check the flight map, land at Hidden Lake Overlook and choose either course. Finish, fly from the pickup and resume from the last marked stop. Check that Quick Run leaves the saved tour intact.
 - On Logan Pass, charge the first ramp, link tricks, land and take a forest fork. Reach a target range and check hits and misses.
 - On Rising Wolf, carve across the moguls. Press I, loop a highlight, switch cameras and return to the same point in the race.
-- For race changes, race a heat such as `?run=13&rivals=3`: pick a rider, start from the line-up card, check the HUD places and a range, then watch the finish flow to the results and try **Skip**. For shooting changes, also try the graded range with `?range=2` alone and in a heat.
+- For race changes, race a heat such as `?run=13&rivals=3`: pick a rider, start from the line-up card, check the HUD places and a range, then watch the finish flow to the results and try **Skip**. For shooting changes, also try the graded range alone and in a heat, and the old range with `?range=1`.
 - Open the map, scout a course and check the elevation profile. For UI changes, check touch controls and a narrow screen.
 - For asset or packaging changes, try `pnpm preview` and open `Glacier-Rush.html` directly offline. Return to the main menu from flight and skiing. Check that the title image changes, the course stays selected and the browser reports no asset failures. For artwork changes, compare the same scene in portrait and landscape.
 

@@ -414,11 +414,12 @@ test(`Logan Pass on a 375 by 812 phone: tap to start, tuck by touch, race to the
   }
 })
 
-// The graded range's panel (#319): under ?range=2 Bowman Lake (grade 6) shows the wind arrow and
-// the sight's clicks; Logan Pass under range 1 keeps the old panel, with no arrow or clicks.
+// The graded range's panel (#319): by default (ADR 0050) Bowman Lake (grade 6) shows the wind
+// arrow and the sight's clicks; Logan Pass under ?range=1, the old range, keeps the old panel, with
+// no arrow or clicks.
 for (const [query, graded] of [
-  ['?range=2&run=6', true],
-  ['?run=1', false],
+  ['?run=6', true],
+  ['?range=1&run=1', false],
 ]) {
   test(`the range panel on ${query} ${graded ? 'shows' : 'has no'} wind arrow and clicks`, async () => {
     const { page, errors, close } = await open(origin + query + '&e2e')
