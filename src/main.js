@@ -738,7 +738,9 @@ $('how').onclick = () => {
         ? (options.aim === 'tap' ? 'Tap a target.' : 'Drag to aim and lift to shoot.') +
           ' Hold Breath to steady your aim.'
         : 'Aim and click, or use arrows and Space. Hold Shift to hold your breath and steady your aim.') +
-        ' Hit five targets in 16 seconds with eight shots, or five against rivals. Bullseyes earn 200 extra points.',
+        (rulesetOf(rulesFor(location.search, false)).range === 2
+          ? ' Hit five targets, prone at the first range and standing at the second. Arrive with a calm pulse, squeeze between breaths and watch the wind. The first ten courses give you spare rounds to fix a miss, and each target left standing costs a penalty loop. Bullseyes earn 200 extra points.'
+          : ' Hit five targets in 16 seconds with eight shots, or five against rivals. Bullseyes earn 200 extra points.'),
     ],
   ]
   panel(
