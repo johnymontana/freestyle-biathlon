@@ -26,6 +26,8 @@ import { assistAim, assistFor, inWindow, sight } from './marksmanship.js'
 import { createTouch } from './touch.js'
 import { preferences, setup, mobile } from './settings.js'
 import './performance.css'
+// Place cards (#297), in the loading, results and pause panels.
+import './place-card.css'
 import { unpack } from './terrain.js'
 import heightUrl from './assets/geo/glacier.bin?url'
 import parkUrl from './assets/geo/park.bin?url'
@@ -795,7 +797,11 @@ function tourMenu() {
   )
 }
 function newTour() {
-  const begin = () => loadScene('new')
+  const begin = () => {
+    // Flight place callouts (#297) start again with a new tour.
+    atlas?.resetCallouts()
+    loadScene('new')
+  }
   if (!tour.saved || tour.complete) return begin()
   panel(
     'Heli-Ski Tour',
@@ -963,7 +969,15 @@ async function loadScene(mode, course) {
   show('watchReplay', false)
   show('hud', false)
   show('pause', false)
-  panel('Glacier National Park', mode === 'ski' ? 'Loading terrain' : 'Boarding', '', [])
+  // The place card (#297) while the course loads, once the maps are in.
+  const place = mode === 'ski' && atlas ? (course ?? atlas.selected) : null
+  panel(
+    'Glacier National Park',
+    mode === 'ski' ? 'Loading terrain' : 'Boarding',
+    place ? atlas.placeCardHtml(place) : '',
+    [],
+  )
+  if (place) atlas.drawPlaceMap($('panel'), place)
   const signal = newSceneStart()
   try {
     await ready
@@ -1646,7 +1660,7 @@ function pause() {
     return panel(
       'Heli-Ski Tour',
       'Paused',
-      checkpoint(),
+      whereAmI(air.flight.x, air.flight.z, air.flight.y) + checkpoint(),
       [
         ['Resume', resume],
         ['Flight map', openMap],
@@ -1659,7 +1673,7 @@ function pause() {
   panel(
     race.course.name,
     'Paused',
-    tour.active ? checkpoint() : '',
+    whereAmI(...whereSkier()) + (tour.active ? checkpoint() : ''),
     [
       ['Resume', resume],
       ...(tape?.duration ? [['Instant replay', openReplay]] : []),
@@ -1676,6 +1690,14 @@ function pause() {
     ],
     resume,
   )
+}
+// The pause menu's "Where am I" line (#297): district, valley, height and side of the Divide.
+function whereAmI(x, z, height) {
+  return '<p class="whereAmI">' + atlas.whereAmI(x, z, height) + '</p>'
+}
+function whereSkier() {
+  const p = race.course.at(race.d)
+  return [p.x, p.z, p.y]
 }
 // The lookout runs the weather clock while race physics and scoring
 // remain paused. A new run always starts with changing conditions.
@@ -1911,6 +1933,7 @@ function resultsPanel(prev) {
       '<div class="result">' +
       items.map(([label, n]) => '<div><small>' + label + '</small><b>' + n + '</b></div>').join('') +
       '</div>' +
+      atlas.placeCardHtml(race.course) +
       (tour.active ? checkpoint() : '') +
       summary,
     circuitHeat && run.heat
@@ -1937,6 +1960,7 @@ function resultsPanel(prev) {
           ['Main menu', menu],
         ],
   )
+  atlas.drawPlaceMap($('panel'), race.course)
   showStory()
 }
 // Under the graded range: where the pointer points on the bank in target units, once it has moved

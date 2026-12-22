@@ -70,6 +70,11 @@ These images support the cartography review of December 2026. The review, the cr
   - [scout-skyline-race.jpg](scout-skyline-race.jpg): skyline names during a Logan Pass run: peaks with heights and the peak symbol, and Hidden Lake Pass with the pass symbol, as haloed text.
   - [scout-weather-panorama.jpg](scout-weather-panorama.jpg): the weather panorama at Rising Wolf, four summits with heights and distances.
 
+- `place-*.jpg` show the place cards of #297, captured with `pnpm dev` in headless Chromium on 22 December 2026. [places.md](places.md) lists the card fields and the source of every fact.
+  - [place-loading-rising-wolf.jpg](place-loading-rising-wolf.jpg): the loading panel for Rising Wolf with the district locator map and the card: district, range, valley, drainage, side of the Divide, nearest glacier, bedrock and two facts.
+  - [place-results-logan-phone.jpg](place-results-logan-phone.jpg): the card under the scores on a 390 px phone after a Logan Pass run, on the Divide.
+  - [place-pause-rising-wolf.jpg](place-pause-rising-wolf.jpg): the pause menu's "Where am I" line: district, valley, height and side of the Divide.
+
 [style.md](style.md) is the map style guide: palette, type classes, scale bands and layer order.
 
 [indigenous-names-draft.md](indigenous-names-draft.md) is an unreviewed draft list of Indigenous place names for issue #284. No name in it is approved or used by the game.

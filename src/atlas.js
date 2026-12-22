@@ -25,6 +25,9 @@ import { cover } from './terrain.js'
 import { W, H, coords, clamp, elevation, samplePath } from './geo.js'
 import { sceneNames } from './carto/scene-names.js'
 import { sites } from './flight-sites.js'
+import { placeCard, whereAmI } from './carto/places.js'
+import { placeCallouts } from './carto/callouts.js'
+import { placeCardHtml } from './place-card.js'
 
 const $ = (id) => document.getElementById(id)
 // Scratch canvases for the slope overlay (#288).
@@ -291,6 +294,10 @@ export class Atlas {
     $('courseCount').textContent = 'Course ' + runNumber(l) + ' / ' + this.courses.length
     $('distance').textContent = l.km + ' km'
     $('drop').textContent = l.drop + ' m'
+    this.drawCard(v, l)
+  }
+  // A course's district card on a canvas (the title screen's preview and the place card, #297).
+  drawCard(v, l) {
     // The card draws in CSS pixels at the screen's resolution (#287), framed
     // on the course's district with the course in the middle third or more.
     const ratio = window.devicePixelRatio || 1
@@ -972,5 +979,24 @@ export class Atlas {
     const compact = w < skiMini.compact
     if (compact) state.relief = null
     compose(canvas.getContext('2d'), view, state, compact ? presets.skiCompact : presets.skiTrack)
+  }
+  // Place cards (#297): the card's HTML for a panel, its locator map once the panel shows,
+  // the pause menu's "Where am I" line and the flight callouts, once each a tour.
+  placeCardHtml(l, options) {
+    return placeCardHtml(placeCard(this.park, l), options)
+  }
+  drawPlaceMap(root, l) {
+    const canvas = root?.querySelector('.placeMap')
+    if (canvas?.clientWidth) this.drawCard(canvas, l)
+  }
+  whereAmI(x, z, height) {
+    return whereAmI(this.park, this.courses, x, z, height)
+  }
+  placeCallout(x, z, dt, options) {
+    this.callouts ??= placeCallouts(this.park)
+    return this.callouts.update(x, z, dt, options)
+  }
+  resetCallouts() {
+    this.callouts = null
   }
 }

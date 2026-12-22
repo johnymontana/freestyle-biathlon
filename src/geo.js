@@ -15,7 +15,7 @@ export const originalLines = [
     branches: ['shortcut', 'air', 'safe'],
     name: 'Logan Pass',
     level: 'Open',
-    desc: 'From Hidden Lake Overlook through alpine meadows to the pass on the Continental Divide.',
+    desc: 'An alpine saddle on the Continental Divide. Ski east-northeast from Hidden Lake Overlook through meadows to the pass, Clements Mountain above.',
     points: [
       [-113.74156, 48.68728],
       [-113.73727, 48.68833],
@@ -37,7 +37,7 @@ export const originalLines = [
     branches: ['shortcut', 'safe', 'shortcut'],
     name: 'Hidden Lake',
     level: 'Steep',
-    desc: 'Skirt the south face of Clements Mountain and drop through the trees to the lakeshore.',
+    desc: 'The Hidden Lake basin, west of the Divide. Skirt the south face of Clements Mountain heading west and drop through the trees to the lakeshore.',
     points: [
       [-113.74156, 48.68728],
       [-113.74416, 48.68834],
@@ -60,7 +60,7 @@ export const originalLines = [
     branches: ['air', 'shortcut', 'safe'],
     name: 'Reynolds Creek',
     level: 'Expert',
-    desc: 'Follow the fall line east from Logan Pass into the Reynolds Creek valley below Piegan Mountain.',
+    desc: 'The Reynolds Creek valley, east of the Divide. Follow the fall line east from Logan Pass below Piegan Mountain as the valley opens ahead.',
     points: [
       [-113.71849, 48.6954],
       [-113.71548, 48.6945],
@@ -84,7 +84,7 @@ export const originalLines = [
     // Fork types per leg (#151, ADR 0038).
     branches: ['shortcut', 'safe', 'air'],
     name: 'Many Glacier',
-    desc: 'Sweep south below Mount Altyn toward Swiftcurrent Lake, with Grinnell Point on your right.',
+    desc: 'Above Swiftcurrent Lake at Many Glacier. Sweep south below Mount Altyn toward the lake, with Grinnell Point on your right.',
     level: 'Expert',
     points: [
       [-113.673735, 48.810207],
@@ -110,7 +110,7 @@ export const originalLines = [
     // Fork types per leg (#151, ADR 0038).
     branches: ['safe', 'air', 'shortcut'],
     name: 'Two Medicine',
-    desc: 'Descend the southwest shoulder of Rising Wolf Mountain, turning east down the Two Medicine valley.',
+    desc: 'The Two Medicine valley on the east side. Descend the southwest shoulder of Rising Wolf Mountain, turning east down toward the lake.',
     level: 'Steep',
     points: [
       [-113.436359, 48.489459],
@@ -136,7 +136,7 @@ export const originalLines = [
     // Fork types per leg (#151, ADR 0038).
     branches: ['air', 'safe', 'shortcut'],
     name: 'Bowman Lake',
-    desc: 'A long forest run in the North Fork, facing the water and the Livingston Range.',
+    desc: 'The Bowman Lake valley in the North Fork. A long run east through the forest, facing the water and the Livingston Range.',
     level: 'Open',
     points: [
       [-114.196003, 48.864013],
@@ -162,7 +162,7 @@ export const originalLines = [
     // Fork types per leg (#151, ADR 0038).
     branches: ['shortcut', 'air', 'safe'],
     name: 'Lake McDonald',
-    desc: 'Carve west from the wooded slopes south of Mount Brown toward Lake McDonald.',
+    desc: 'The Lake McDonald valley, west of the Divide. Carve west from the wooded slopes south of Mount Brown down toward the lake.',
     level: 'Steep',
     points: [
       [-113.834964, 48.606899],
