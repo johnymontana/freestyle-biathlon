@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fly, gradeOf, landing, loadGround, onApproach } from '../scripts/flight/pilot.mjs'
+import { climbOut, fly, gradeOf, landing, loadGround, onApproach } from '../scripts/flight/pilot.mjs'
 import { Autopilot } from '../src/autopilot.js'
 import { createAir } from '../src/flight-air.js'
 import { Flight } from '../src/flight-motion.js'
 import { rules2 } from '../src/flight-rules2.js'
-import { siteById } from '../src/flight-sites.js'
+import { planRoute } from '../src/flight-route.js'
+import { siteById, sites } from '../src/flight-sites.js'
 import { Touchdown } from '../src/touchdown.js'
 
 // Each leg starts in the air 400 m short of its ring, so the autopilot flies only the
@@ -86,6 +87,46 @@ for (const id of ['pickup-numa-woods', 'pickup-bowman-lake', 'pickup-lake-mcdona
       assert.ok(drift < 12, handling + ' drifted ' + drift)
     }
   })
+
+// The player may pick any drop from any site, not only the next one. Every site toward Rising Wolf,
+// whose group is the heaviest, on Standard and Expert, and toward another drop with the Handling
+// level taking turns; pnpm flight:report climbs out toward all of them.
+const drops = sites.filter((site) => site.role === 'drop' && site.id !== 'drop-rising-wolf')
+const climbs = sites.flatMap((from, i) => {
+  const others = drops.filter((to) => to !== from)
+  const wolf = from.id === 'drop-rising-wolf' ? [] : [['drop-rising-wolf', ['standard', 'expert']]]
+  return [...wolf, [others[i % others.length].id, [['assisted', 'standard', 'expert'][i % 3]]]].map(
+    ([to, levels]) => [from.id, to, levels],
+  )
+})
+// These struck before the autopilot held over every pad.
+climbs.push(['drop-garden-wall', 'drop-two-medicine', ['expert']])
+climbs.push(['drop-garden-wall', 'drop-piegan-shoulder', ['expert']])
+
+test('the autopilot climbs out from any site toward any drop without a strike under flight rules 2', (t) => {
+  let least = Infinity,
+    longest = 0,
+    flown = 0
+  for (const [from, to, levels] of climbs) {
+    let route
+    const plan = (...args) => (route ??= planRoute(...args))
+    for (const handling of levels) {
+      const leg = `${from} to ${to} on ${handling}`
+      const r = climbOut({ from, to, handling, plan, up: 120 })
+      assert.equal(r.strike, null, leg)
+      assert.ok(r.clear, leg + ' never climbed clear')
+      assert.ok(r.drift < 12, leg + ' drifted ' + r.drift)
+      assert.ok(r.clearance > 5, leg + ' cleared the obstacles by ' + r.clearance)
+      assert.ok(r.hold < 30, leg + ' held for ' + r.hold)
+      least = Math.min(least, r.clearance)
+      longest = Math.max(longest, r.hold)
+      flown++
+    }
+  }
+  t.diagnostic(
+    `${flown} climb-outs, least clearance ${least.toFixed(1)} m, longest hold ${longest.toFixed(1)} s`,
+  )
+})
 
 // Slope landings (#347): Piegan Shoulder at B or better on every handling, the second runner
 // coming down gently where the slope landing applies.

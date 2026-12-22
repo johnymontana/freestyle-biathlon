@@ -8,12 +8,15 @@
 // Rules 2 adds each leg's settling events, torque clamps, the autopilot's seconds over torque and
 // of terrain warning, its least clearance over the obstacles away from both pads, the landing
 // zone (#346) and how the second runner came down on a slope (#347). It then flies the Rising
-// Wolf toe-in on Standard over TRIES gust phases and fails under TOE arrivals (#348).
+// Wolf toe-in on Standard over TRIES gust phases and fails under TOE arrivals (#348), and climbs
+// out of every site toward every other drop on Expert, and toward Rising Wolf, whose group is the
+// heaviest, at every Handling level, failing on any strike (#346).
 import { appendFileSync } from 'node:fs'
 import { gradeFor } from '../../src/flight-grades.js'
 import { HANDLING } from '../../src/flight-rules.js'
 import { sites } from '../../src/flight-sites.js'
-import { fly, gradeOf, onApproach } from './pilot.mjs'
+import { planRoute } from '../../src/flight-route.js'
+import { climbOut, fly, gradeOf, onApproach } from './pilot.mjs'
 
 const args = process.argv.slice(2).filter((a) => a !== '--')
 const at = args.indexOf('--rules')
@@ -81,6 +84,31 @@ if (rules === 2) {
       `(grades ${tries.map((r) => r.grade ?? r.event).join(' ')}).`,
     '',
   )
+  // The autopilot's climb-out between any two sites, not only from the base.
+  const climbs = drops.flatMap((to) =>
+    sites
+      .filter((from) => from !== to)
+      .flatMap((from) => {
+        let route
+        const plan = (...args) => (route ??= planRoute(...args))
+        const flown = to.id === 'drop-rising-wolf' ? levels : ['expert']
+        return flown.map((handling) => ({
+          leg: `${from.name} to ${to.name} on ${handling}`,
+          ...climbOut({ from: from.id, to: to.id, handling, plan }),
+        }))
+      }),
+  )
+  const strikes = climbs.filter((r) => r.strike)
+  const least = climbs.reduce((a, b) => (b.clearance < a.clearance ? b : a))
+  const longest = climbs.reduce((a, b) => (b.hold > a.hold ? b : a))
+  failed ||= strikes.length > 0
+  table.push(
+    `Climb-outs from every site to every other drop on Expert, and to Rising Wolf at every Handling level: ${strikes.length} strikes in ${climbs.length}. ` +
+      `Least clearance ${least.clearance.toFixed(1)} m, ${least.leg}. ` +
+      `Longest over the pad ${longest.hold.toFixed(1)} s, ${longest.leg}.`,
+    ...strikes.map((r) => `- ${r.leg}: ${r.strike}`),
+    '',
+  )
 }
 console.log(table.join('\n'))
 if (process.env.GITHUB_STEP_SUMMARY)
@@ -88,7 +116,7 @@ if (process.env.GITHUB_STEP_SUMMARY)
 if (failed) {
   console.error(
     'A leg did not land within 240 s, scored below B at Standard, settled, met the torque clamp, ' +
-      'or its autopilot went over torque or warned of terrain too long, or the toe-in arrived too seldom.',
+      'or its autopilot went over torque or warned of terrain too long, or the toe-in arrived too seldom, or a climb-out struck.',
   )
   process.exit(1)
 }

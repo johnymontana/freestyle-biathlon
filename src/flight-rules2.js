@@ -1,4 +1,4 @@
-import { SLOW, THIN } from './autopilot.js'
+import { SLOW } from './autopilot.js'
 import { density, hash } from './flight-air.js'
 import { legGrade } from './flight-grades.js'
 import { ORDINARY, FAST, THRUST, BOOST, TILT } from './flight-motion.js'
@@ -12,7 +12,7 @@ import {
   loadFor,
   required,
 } from './flight-power.js'
-import { grade, instrument, takeoffGap, touch } from './flight-landing2.js'
+import { THIN, grade, instrument, takeoffGap, touch } from './flight-landing2.js'
 import { clamp, mix } from './terrain.js'
 
 export { createAir } from './flight-air.js'
@@ -57,6 +57,10 @@ const KEEP = 12,
   HAND_OUT = 250,
   BRAKE = 4, // m/s² it plans to brake at for the hover, so it does not overshoot and loop back
   DECIDE = 650 // metres from the pad where it decides how to hand back
+
+// Metres ahead whose ground the autopilot climbs over, and by how much.
+const RISE = 400,
+  CLEAR = 40
 
 const moved = { vx: 0, vz: 0, vy: 0 }
 
@@ -389,9 +393,23 @@ export const rules2 = Object.freeze({
     const room = toHover > KEEP ** 2 / (2 * SLOW) + 2 * KEEP
     if (room && (autopilot.moving || (autopilot.want > 1 && flight.margin < THIN)))
       target = Math.max(target, KEEP + along)
-    return target
+    // Short of the final, never faster than it can climb over the ground ahead.
+    if (toHover < DECIDE) return target
+    return Math.min(target, Math.max(KEEP + along, KEEP, outrun(flight, dx / d, dz / d)))
   },
 })
+
+// The speed along (ux, uz) at which the climb the margin gives now still clears the ground ahead.
+function outrun(flight, ux, uz) {
+  const { ground, x, y, z } = flight
+  const rate = clamp(60 * flight.margin, 1, 28)
+  let speed = Infinity
+  for (let r = 25; r <= RISE; r += 25) {
+    const rise = ground.obstacle(x + ux * r, z + uz * r) + CLEAR - y
+    if (rise > 0) speed = Math.min(speed, (r * rate) / rise)
+  }
+  return speed
+}
 
 // Rules 2 hover hold (#342): with the cyclic centred below 5 m/s, Assisted cancels up to 8 m/s
 // of the wind's drift and Standard half of it near a pad. The cabin leans into the wind by the

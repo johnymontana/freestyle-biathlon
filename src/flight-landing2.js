@@ -9,6 +9,17 @@ import { clamp, mix } from './terrain.js'
 // Skid points as SKID_POINTS: 0 left front, 1 left rear, 2 right front, 3 right rear.
 const DEG = Math.PI / 180
 const TIMBER = 46 // metres from a confined pad, in the forest round its clearing
+// The autopilot's take-off (#346): metres from any other pad, past the edge of its clearing; the
+// height it climbs to over an open pad beyond what is asked, since the climb-out keeps clear of
+// the ground further out; m/s of wind over the pad that helps the climb; and the heights over
+// what stands round the pad where it may tilt away on a thin power margin, the lower one only
+// once the climb stops (#344).
+const OPEN = 70,
+  HIGH = 20,
+  AIRY = 2,
+  ENOUGH = 12.5,
+  STALLED = 5
+export const THIN = 0.05 // power margin too thin to climb on (#341)
 const LEVEL = 3 * DEG, // the cabin within this of level for one-runner contact
   TAIL_UP = 2 * DEG, // the tail may point no further uphill than this
   ROLL = 8 * DEG, // rad/s the free runner moves per unit of lift
@@ -375,15 +386,21 @@ function stroke(c, points, color, width) {
   c.stroke()
 }
 
-// The autopilot's take-off from a confined clearing holds over the pad against the wind and
-// clears the timber around it before it tilts away (#346); elsewhere the clearance under the
-// aircraft. Fills in the cyclic of `controls`.
+// The autopilot's take-off (#346): it holds over the pad against the wind, which also keeps the
+// lift the wind gives, and clears the timber and rising ground around it before it tilts away.
+// Returns the height over them, or Infinity to tilt away for airspeed on a thin power margin or
+// once the torque limit stops the climb (#344). Fills in the cyclic of `controls`.
 export function takeoffGap(flight, controls) {
+  const gap = padGap(flight, controls)
+  const enough = gap > ENOUGH || (gap > STALLED && flight.vy < 0.5)
+  return enough && flight.margin < THIN ? Infinity : gap
+}
+
+function padGap(flight, controls) {
   const { ground, x, y, z } = flight
-  const site = ground.sites.find(
-    (s) => ground.zone?.(s).kind === 'confined' && Math.hypot(x - s.x, z - s.z) < TIMBER,
-  )
-  if (!site) return ground.clearance(x, y, z)
+  const near = ground.clearance(x, y, z)
+  const site = ground.sites.find((s) => Math.hypot(x - s.x, z - s.z) < TIMBER)
+  if (!site) return near
   if (flight.height > 1) {
     const hold = (d, v) => clamp(0.5 * d - 1.2 * v, -3, 3)
     Object.assign(
@@ -391,10 +408,16 @@ export function takeoffGap(flight, controls) {
       flight.model.cyclic(flight, hold(site.x - x, flight.vx), hold(site.z - z, flight.vz)),
     )
   }
+  const confined = ground.zone?.(site).kind === 'confined'
+  const radius = confined ? TIMBER : OPEN
   let top = -Infinity
   for (let i = 0; i < 16; i++) {
     const a = (i * Math.PI) / 8
-    top = Math.max(top, ground.obstacle(site.x + TIMBER * Math.sin(a), site.z + TIMBER * Math.cos(a)))
+    top = Math.max(top, ground.obstacle(site.x + radius * Math.sin(a), site.z + radius * Math.cos(a)))
   }
-  return y - top
+  if (confined) return y - top
+  // In still air waiting gives no lift. In wind a climb that stops short of the ground round an
+  // open pad still leaves.
+  if (!(flight.wind?.speed > AIRY)) return near
+  return Math.min(near, Math.max(STALLED + 1, y - top, near - HIGH))
 }

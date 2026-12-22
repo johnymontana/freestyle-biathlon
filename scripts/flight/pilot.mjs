@@ -9,6 +9,7 @@ import { gradeFor } from '../../src/flight-grades.js'
 import { flightGround } from '../../src/flight-ground.js'
 import { Flight, TILT } from '../../src/flight-motion.js'
 import { landingZones, rules2 } from '../../src/flight-rules2.js'
+import { planRoute } from '../../src/flight-route.js'
 import { siteById } from '../../src/flight-sites.js'
 import { clamp, unpack } from '../../src/terrain.js'
 import { Touchdown } from '../../src/touchdown.js'
@@ -17,6 +18,7 @@ const HZ = 60,
   CLEAR_OF = 500,
   NEAR = 150,
   MOVING = 5,
+  OUT = 40,
   DEG = Math.PI / 180
 let grid = null
 const grounds = new Map()
@@ -230,6 +232,41 @@ export function fly({
     if (event?.type === 'arrival') return result('arrival', t, event)
     if (event?.type === 'parked' && event.site !== site) return result('parked', t)
   }
+}
+
+// The autopilot's take-off and climb-out from one site toward a drop, until it is `up` metres
+// clear of the obstacles and OUT metres from the pad (#346): a strike, the seconds it held over
+// the pad, how far it drifted there and the least clearance once it tilted away. `plan` lets a
+// caller share one route between Handling levels.
+export function climbOut({ from, to, handling = 'standard', t0 = 0, up = 200, plan = planRoute }) {
+  const ground = loadGround(2, handling)
+  const { x, z, heading } = siteById(from)
+  const site = siteById(to)
+  const air = createAir(ground, { handling })
+  const flight = new Flight(
+    ground,
+    { x, z, y: ground.height(x, z), heading },
+    { model: rules2, handling, air },
+  )
+  flight.objective = site.courses[0]
+  flight.clock = t0
+  const contact = new Touchdown(flight)
+  const autopilot = new Autopilot(flight, plan)
+  autopilot.engage(site)
+  const away = () => Math.hypot(flight.x - x, flight.z - z)
+  const result = { strike: null, clear: false, hold: 0, drift: 0, clearance: Infinity, seconds: 0 }
+  for (let frame = 1; frame <= 120 * HZ && autopilot.isActive; frame++) {
+    const event = contact.update(1 / HZ, autopilot.frame(1 / HZ))
+    result.seconds = frame / HZ
+    if (event?.type === 'impact') return { ...result, strike: event.reason, clearance: 0 }
+    const gap = ground.clearance(flight.x, flight.y, flight.z)
+    if (autopilot.state === 'takeoff') {
+      result.hold = frame / HZ
+      result.drift = Math.max(result.drift, away())
+    } else if (away() > OUT) result.clearance = Math.min(result.clearance, gap)
+    if (gap >= up && away() >= OUT) return { ...result, clear: true }
+  }
+  return result
 }
 
 export const gradeOf = (siteId) => gradeFor(siteId).grade
