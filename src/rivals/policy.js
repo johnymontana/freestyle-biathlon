@@ -4,8 +4,32 @@ import { SWAY, strain } from '../exertion.js'
 import { clamp } from '../terrain.js'
 import { shoveKeys } from '../race.js'
 import { follower, lookahead, takesFork } from './follow.js'
-import { viewOf, choose, tactics } from './tactics.js'
+import {
+  MISTIMED,
+  RANGE_TACTICS,
+  approachOf,
+  choose,
+  leaves,
+  mistimes,
+  rangeTactics,
+  tactics,
+  viewOf,
+  waits,
+} from './tactics.js'
 import { exp, hypot, square } from '../portable-math.js'
+import { LOAD, rangeRandom, sideAt } from '../marksmanship.js'
+import { gradeOf } from '../range-grades.js'
+import {
+  MARKSMAN,
+  firstShot,
+  nextShot,
+  pressureOf,
+  readOf,
+  rivalShot,
+  shootingTraits,
+  sigmaOf,
+  windShift,
+} from './marksman.js'
 
 const [spin, flip, cork] = [moves.spin.key, moves.flip.key, moves.cork.key]
 
@@ -94,6 +118,153 @@ export function rangeShot(rider, accuracy) {
   else race.shoot(race.targets.indexOf(false), dx, dy)
 }
 
+// The seed a v3 rider's shots draw from, mixed into its range seed: a stream of its own, so a shot
+// moves neither the rider's hold nor its other choices.
+const SHOTS = 0x2545f491
+
+// Whether the wind at the rider's range is swirling now: easing through calm as its side flips.
+function swirling(race) {
+  const w = race.winds?.[race.next]
+  return !!w && w.wind.swirl > 0 && Math.abs(sideAt(w, race.windClock)) < 1
+}
+
+// The rider leading the heat: the furthest along, and of riders level, such as riders at the same
+// range, the first to get there.
+export function leaderOf(heat) {
+  let lead = null
+  for (const o of heat.riders)
+    if (!lead || o.race.d > lead.race.d || (o.race.d === lead.race.d && o.reachedAt < lead.reachedAt))
+      lead = o
+  return lead
+}
+
+// Whether the rider shoots beside the leader: another rider is at this range with it, and one of
+// the two leads the heat.
+export function besideLeader(rider, heat) {
+  const lead = leaderOf(heat)
+  const { next, phase } = rider.race
+  if (phase !== 'range') return false
+  return heat.riders.some(
+    (o) => o !== rider && o.race.phase === 'range' && o.race.next === next && (o === lead || rider === lead),
+  )
+}
+
+// The seed a v3 rider's range tactics draw from (#324), mixed into its range seed as SHOTS is.
+const CHOICES = 0x68e31da4
+
+// Logs a range tactic in the heat's event log (#324): its name, the range it is for and whether
+// the rider mistimed it, doing MISTIMED's choice instead.
+function logTactic(heat, rider, tactic, mistimed) {
+  heat.log(rider, 'tactic', tactic, { tactic, range: rider.race.next, mistimed })
+}
+
+// Seconds until the nearest rider behind reaches the rider's place at this range, or Infinity: 0
+// for a rider who came to the same range later and is shooting there now, else its time to the
+// range at its speed while it skis there.
+export function behindAt(rider, heat) {
+  const { race } = rider
+  const at = race.course.ranges[race.next]
+  let soonest = Infinity
+  for (const o of heat.riders) {
+    const b = o.race
+    if (o === rider || b.next !== race.next) continue
+    if (b.phase === 'range' && o.reachedAt > rider.reachedAt) return 0
+    if (b.phase !== 'ski' || b.d >= at) continue
+    soonest = Math.min(soonest, (at - b.d) / Math.max(b.speed, 8))
+  }
+  return soonest
+}
+
+// Rider policy v3's range (#323, ADR 0050): under the graded range a rider moves no sight, and
+// each shot draws its error from src/rivals/marksman.js, from the stage, the grade, the rider's
+// pulse, the pressure on it and the wind it fails to read, at a cadence its accuracy sets. It loads
+// spares by hand, as the player does. Off the graded range it shoots as rangeShot does. The shots
+// draw from the rider's range seed, never from rider.random, so its skiing stays as v2's.
+// On the mat it may wait out a gust or a racing pulse, and with one target left it may leave
+// rather than load a spare (#324), each logged as a range tactic and mistimed now and then.
+export function marksman(persona) {
+  const traits = shootingTraits(persona)
+  // This range: its Race and index, its shots' and choices' sources, the next shot's time, whether
+  // a shot missed, the wait chosen ('wait', 'shoot' or null) and held so far, and the last wind.
+  let at = null
+  return function shoot(rider, heat, dt = 0) {
+    const race = rider.race
+    if (!race.shooting) return rangeShot(rider, persona.accuracy)
+    if (at?.race !== race || at.range !== race.next) {
+      // The rider loads its own spares (#316).
+      race.rival = false
+      at = {
+        race,
+        range: race.next,
+        random: rangeRandom(race.rangeSeed ^ SHOTS, race.next),
+        choices: rangeRandom(race.rangeSeed ^ CHOICES, race.next),
+        from: race.elapsed,
+        due: race.elapsed + firstShot(race.stage, traits.accuracy),
+        missed: false,
+        wait: null,
+        waited: 0,
+        wind: Math.abs(race.shooting.wind),
+      }
+    }
+    const { setup, stage } = race
+    const wind = Math.abs(race.shooting.wind)
+    const falling = wind < at.wind
+    at.wind = wind
+    if (race.chamber === 'empty') {
+      // Leave (#324): one target up, and the rider behind here before a spare could be loaded.
+      const loading = LOAD.time + nextShot(setup.bolt, traits.accuracy)
+      const standing = race.targets.filter((t) => !t).length
+      const leave = leaves({ standing, spares: race.spares, behind: behindAt(rider, heat), loading })
+      const mistimed = leave && mistimes(persona, at.choices())
+      if (leave) logTactic(heat, rider, 'leave', mistimed)
+      if (leave && !mistimed) race.leave()
+      else race.load()
+      return
+    }
+    if (!race.canFire || race.elapsed < at.due) return
+    // Wait (#324): hold fire while a gust eases or the pulse falls, for as long as patience lasts.
+    const hold = waits(
+      { wind, mean: setup.wind.mean, falling, bpm: race.bpm, waited: at.waited, t: race.elapsed - at.from },
+      persona,
+    )
+    if (hold && at.wait === null) {
+      const mistimed = mistimes(persona, at.choices())
+      at.wait = mistimed ? MISTIMED.wait : 'wait'
+      logTactic(heat, rider, 'wait', mistimed)
+    }
+    if (hold && at.wait === 'wait') {
+      at.waited += dt
+      return
+    }
+    const pressure = pressureOf({
+      beside: besideLeader(rider, heat),
+      last: race.next === race.course.ranges.length - 1,
+      missed: at.missed,
+    })
+    const sigma = sigmaOf({
+      stage,
+      grade: setup.grade,
+      skill: traits[stage],
+      bpm: race.bpm,
+      pressure,
+      composure: traits.composure,
+    })
+    const read = readOf(traits.accuracy, swirling(race))
+    const shot = rivalShot(at.random, {
+      i: race.targets.indexOf(false),
+      sigma,
+      shift: windShift(race.shooting.wind, read),
+      radius: setup.radius,
+    })
+    const hits = race.hits
+    race.shoot(shot.i, shot.dx, shot.dy)
+    const missed = race.hits === hits
+    at.missed ||= missed
+    const hurry = race.elapsed - at.from > MARKSMAN.hurry
+    at.due = race.elapsed + nextShot(setup.bolt, traits.accuracy, missed, hurry)
+  }
+}
+
 // Who may think on this heat step: riders take turns in rider order, one a step, so no two
 // riders ever decide on the same update.
 export const thinkerAt = (heat) => heat.ticks % heat.riders.length
@@ -111,14 +282,19 @@ export const thinkerAt = (heat) => heat.ticks % heat.riders.length
 // heat) gives { name, inputs } from the live intent or null, and mind.lane(rider, heat) an offset
 // to ride when the tactic sets no aim, or null. Every draw stays as v2 makes it, so a mind that
 // never answers leaves the rider racing exactly as policy v2.
-export function rival(persona, lines, { tactical = false, mind = null } = {}) {
+export function rival(persona, lines, { tactical = false, mind = null, graded = false } = {}) {
   const p = persona
   const interval = 1 / (2 + 3 * p.skill) // seconds between decisions
   const reaction = 0.15 + (1 - p.skill) * 0.35
   const sigma = (1 - p.skill) * 1.2
   const jumps = lines.jumps ?? []
+  // Policy v3 (#323) shoots the graded range with its own model.
+  const shoot = graded ? marksman(p) : null
   let heat = null
   let index, leg, steer, takeFork, lastThink, noise, lane, tuck, brake, boost, seen, plan, tactic
+  // Policy v3's approach to a range (#324): the range it is for and the tactic, and the source its
+  // choice draws from.
+  let approach, choices
 
   function reset(h, rider) {
     heat = h
@@ -132,6 +308,8 @@ export function rival(persona, lines, { tactical = false, mind = null } = {}) {
     seen = new Map() // item -> race time at which the rider has noticed it
     plan = null // the trick sequence and landing press for the current air
     tactic = null // the inputs of the current tactic (policy v2)
+    approach = null
+    choices = null
   }
 
   // The offset across the piste a tactic aims at, or null to follow the line. On a fork the
@@ -212,7 +390,48 @@ export function rival(persona, lines, { tactical = false, mind = null } = {}) {
   function decide(rider, race) {
     const view = viewOf(rider, heat)
     const name = choose(view, p, rider.random())
-    adopt(rider, mind?.inputs(rider, view, heat, name) ?? { name, inputs: tactics[name](view) })
+    const chosen = mind?.inputs(rider, view, heat, name) ?? { name, inputs: tactics[name](view) }
+    // Policy v3 (#324): near a graded range, easing in or charging takes over, unless the rider
+    // is down or unsteady.
+    const near = graded && chosen.name !== 'recover' ? approachTo(rider, race, view) : null
+    adopt(rider, near ? { name: near, inputs: rangeTactics[near](view) } : chosen)
+  }
+
+  // How the rider comes into the next graded range (#324), chosen once a range inside the
+  // approach and logged, or null.
+  function approachTo(rider, race, view) {
+    if (race.ruleset.range !== 2 || race.next >= race.course.ranges.length) return null
+    const toRange = race.course.ranges[race.next] - race.d
+    if (!(toRange > 0 && toRange <= RANGE_TACTICS.approach)) return null
+    if (approach?.range === race.next) return approach.name
+    choices ??= rangeRandom(race.rangeSeed ^ 0x7f4a7c15, 0)
+    // The rider's edge: its accuracy over the mean of the riders near it with a persona.
+    let sum = 0
+    let n = 0
+    for (const o of heat.riders)
+      if (o !== rider && o.persona && Math.abs(o.race.d - race.d) <= RANGE_TACTICS.near) {
+        sum += o.persona.accuracy
+        n++
+      }
+    const ahead = view.ahead
+    const name = approachOf(
+      {
+        toRange,
+        grade: gradeOf(race.course).grade,
+        edge: n ? p.accuracy - sum / n : 0,
+        passOn: !!ahead && !ahead.down && ahead.gap < RANGE_TACTICS.pass,
+      },
+      p,
+      choices(),
+    )
+    if (!name) {
+      approach = { range: race.next, name: null }
+      return null
+    }
+    const mistimed = mistimes(p, choices())
+    approach = { range: race.next, name: mistimed ? MISTIMED[name] : name }
+    logTactic(heat, rider, name, mistimed)
+    return approach.name
   }
 
   // Takes up a tactic's inputs in place of the line and the tuck, boost and brake just chosen.
@@ -276,7 +495,8 @@ export function rival(persona, lines, { tactical = false, mind = null } = {}) {
     const due = mind?.due(rider, heat) ?? false
     if (race.phase === 'range') {
       rider.input.steer = 0
-      rangeShot(rider, p.accuracy)
+      if (shoot) shoot(rider, heat, dt)
+      else rangeShot(rider, p.accuracy)
       return
     }
     if (race.next !== leg && race.phase !== 'leaving') chooseLeg(rider, race)
@@ -322,3 +542,7 @@ export function formed(persona) {
 // Rider policy v2 (#152): the rival policy with tactics, racing as formed(persona). The mistake
 // trait sets how often the rider picks a weaker tactic.
 export const v2 = (persona, lines) => rival(formed(persona), lines, { tactical: true })
+
+// Rider policy v3 (#323): policy v2 on the snow, and at the graded range the model of marksman:
+// rules 3 heats race it. Off the graded range it races as v2, draw for draw.
+export const v3 = (persona, lines) => rival(formed(persona), lines, { tactical: true, graded: true })

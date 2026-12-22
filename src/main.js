@@ -97,7 +97,7 @@ import { dropFor, flightGuide } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
 import { flightGuidance, flightLesson } from './flight-guidance.js'
-import { Race, SUBSTEP, loopAt, rangeName, time, wipeout } from './race.js'
+import { Race, SUBSTEP, loopAt, rangeName, rulesetOf, time, wipeout } from './race.js'
 import { STAGES } from './range-grades.js'
 import { Sound, tracks } from './audio.js'
 import { uiCue } from './audio/ui.js'
@@ -1448,6 +1448,8 @@ async function startSki(course, signal) {
   // before the heat is built. Either failing leaves the player racing alone. With ?relate=1 the
   // field races the minded policy (#59): policy v2 with a mind for each rival.
   const thinking = !!(openFieldMinds && field)
+  // Rules 3 and the graded range race policy v3 (#323).
+  const graded = rulesetOf(rules).range === 2
   const brains = thinking ? new Map() : null
   const [lines, policy] =
     field || solo
@@ -1489,9 +1491,13 @@ async function startSki(course, signal) {
           rules,
           hear: hearRival,
           // Policy v2 under the heat director (#153): at a circuit stage's band, else at the
-          // difficulty setting. With ?relate=1, v2 with a mind for each rival (#59), whose
-          // brains the director's wrapper would hide.
-          policy: thinking ? policy.value.mindedField(brains) : policy.value.v2,
+          // difficulty setting, and v3 on the graded range (#323). With ?relate=1, v2 or v3 with
+          // a mind for each rival (#59), whose brains the director's wrapper would hide.
+          policy: thinking
+            ? policy.value.mindedField(brains, { graded })
+            : graded
+              ? policy.value.v3
+              : policy.value.v2,
           difficulty: pace,
           lines: lines.value,
           heat: heatSetup,
@@ -1517,9 +1523,10 @@ async function startSki(course, signal) {
   // format, the circuit difficulty and the penalties the heat was started with.
   if (run.heat)
     run.setup = {
-      // Quick Run and Circuit heats race policy v2 under the director at this difficulty (#153);
-      // a heat with no rivals, such as a Time Challenge, names no policy.
-      policy: field ? 'v2' : null,
+      // Quick Run and Circuit heats race policy v2 under the director at this difficulty (#153),
+      // v3 on the graded range (#323); a heat with no rivals, such as a Time Challenge, names no
+      // policy.
+      policy: field ? (graded ? 'v3' : 'v2') : null,
       difficulty: pace,
       event: format,
       circuitDifficulty: lineup?.difficulty ?? null,

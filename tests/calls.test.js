@@ -290,3 +290,41 @@ test('a priority line cuts a named call only when it is said', () => {
   assert.equal(kept.fake.voice.call, true)
   assert.equal(kept.fake.announcer.busy, 12, 'and the announcer still waits for it')
 })
+
+test('under the graded range a top-three rival into the loop and the leader missing the last target are called', () => {
+  const graded = (ruleset) => {
+    const heat = road({
+      'rider-01': 1400,
+      'rider-02': 1300,
+      'rider-03': 1200,
+      'rider-04': 1100,
+      [PLAYER]: 900,
+    })
+    heat.ruleset = ruleset
+    return heat
+  }
+  const at = (heat, id) => heat.riders.find((r) => r.id === id).race
+  for (const range of [1, 2]) {
+    const caller = new Caller(sheet, stories)
+    caller.reset(5)
+    const heat = graded({ range })
+    // rider-03 leaves the first range with a target standing, for the loop.
+    Object.assign(at(heat, 'rider-03'), { next: 1, penalty: 1.5 })
+    const loop = caller.story({ kind: 'exit', rider: 'rider-03', t: SETTLE + 1 }, heat)
+    // The leader at the last range misses its last round, after a miss already called there.
+    Object.assign(at(heat, 'rider-01'), { next: 1, phase: 'range', ammo: 1 })
+    const first = caller.story({ kind: 'miss', rider: 'rider-01', t: SETTLE + 10 }, heat)
+    caller.said(first)
+    at(heat, 'rider-01').ammo = 0
+    const last = caller.story({ kind: 'miss', rider: 'rider-01', t: SETTLE + 20 }, heat)
+    // A rival outside the top three into the loop is not called.
+    Object.assign(at(heat, 'rider-04'), { next: 1, penalty: 1.5 })
+    const back = caller.story({ kind: 'exit', rider: 'rider-04', t: SETTLE + 30 }, heat)
+    assert.equal(first?.story, 'miss')
+    assert.equal(back, null)
+    if (range === 2) {
+      assert.equal(loop?.caption, 'Pip drops a target!')
+      assert.equal(last?.caption, 'Wren drops a target!')
+    } else assert.deepEqual([loop, last], [null, null], 'the old range calls neither')
+  }
+})
