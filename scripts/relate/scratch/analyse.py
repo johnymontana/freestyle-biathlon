@@ -194,3 +194,20 @@ if sec('split'):
                     return ci([sum(v) / len(v) for v in g.values()])
                 L = [x for c in HC for x in by[k][c]]
                 print(f"  {k.ljust(11)} all {show(cl(L), 3)} by rider-seed {show(ci([v for _, v in L]), 3)} | " + ' '.join(f'{c[:4]} {show(cl(by[k][c]), 3)}' for c in HC if by[k][c]))
+
+if sec('repeat'):
+    print('\n# Tree falls at a trunk another rider has already hit in the same heat')
+    for a in ['control', 'full', 'public', 'oracletrees']:
+        for ru in '32':
+            for c in HC:
+                R = D.get((a, c, ru))
+                if not R: continue
+                n = rep = wit = 0
+                for h in R.values():
+                    F = sorted([f for f in h['falls'] if f['cause'] == 'tree' and f['tree']], key=lambda f: f['t'])
+                    for i, f in enumerate(F):
+                        n += 1
+                        e = [g for g in F[:i] if g['tree']['d'] == f['tree']['d'] and g['tree']['x'] == f['tree']['x'] and g['rider'] != f['rider']]
+                        rep += bool(e)
+                        wit += any(0.7 < f['t'] - g['t'] < 3 for g in e)
+                print(f'{a} {c} {ru}: {n} tree falls, {100*rep/max(1,n):.0f}% at a trunk already hit, {100*wit/max(1,n):.0f}% within 0.7 to 3 s of it')

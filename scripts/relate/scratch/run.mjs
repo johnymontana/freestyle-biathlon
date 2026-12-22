@@ -17,16 +17,24 @@ if (!isMainThread) {
   })
 } else {
   const { values: v } = parseArgs({ options: { arms: { type: 'string' }, courses: { type: 'string' }, rules: { type: 'string', default: '3,2' },
-    seeds: { type: 'string', default: '1-40' }, out: { type: 'string' }, minutes: { type: 'string', default: '4.5' }, passages: { type: 'boolean' }, workers: { type: 'string', default: '4' } } })
-  const [lo, hi] = v.seeds.split('-').map(Number)
-  if (lo < 1 || hi > 100) throw new Error('tuning seeds 1 to 100 only')
+    seeds: { type: 'string', default: '1-40' }, out: { type: 'string' }, minutes: { type: 'string', default: '4.5' }, passages: { type: 'boolean' }, own: { type: 'boolean' }, workers: { type: 'string', default: '4' } } })
+  // Every ticket for the lock works through one list, jobs.txt (arms courses rules seeds), so the
+  // command-line choices only matter with --own.
+  const jobs = v.own ? [[v.arms, v.courses, v.rules, v.seeds]]
+    : readFileSync(new URL('./jobs.txt', import.meta.url), 'utf8').trim().split('\n').map((l) => l.split(' '))
   mkdirSync(v.out, { recursive: true })
   const file = (t) => `${v.out}/${t.arm}.${t.course}.${t.rules}.jsonl`
   const todo = []
-  for (const arm of v.arms.split(',')) for (const course of v.courses.split(',')) for (const rules of v.rules.split(',')) {
-    const f = file({ arm, course, rules })
-    const done = new Set(existsSync(f) ? readFileSync(f, 'utf8').trim().split('\n').map((l) => +/"seed":(\d+)/.exec(l)[1]) : [])
-    for (let seed = lo; seed <= hi; seed++) if (!done.has(seed)) todo.push({ arm, course, rules, seed, passages: !!v.passages && arm === 'control' })
+  const have = new Map()
+  for (const [arms, courses, ruleList, seeds] of jobs) {
+    const [lo, hi] = seeds.split('-').map(Number)
+    if (!(lo >= 1 && hi <= 100)) throw new Error('tuning seeds 1 to 100 only')
+    // Seed first, so a list cut short leaves every arm with the same seeds.
+    for (let seed = lo; seed <= hi; seed++) for (const arm of arms.split(',')) for (const course of courses.split(',')) for (const rules of ruleList.split(',')) {
+      const f = file({ arm, course, rules })
+      if (!have.has(f)) have.set(f, new Set(existsSync(f) ? readFileSync(f, 'utf8').trim().split('\n').map((l) => +/"seed":(\d+)/.exec(l)[1]) : []))
+      if (!have.get(f).has(seed)) todo.push({ arm, course, rules, seed, passages: arm === 'control' && !courses.startsWith('logan') })
+    }
   }
   const stop = Date.now() + Number(v.minutes) * 60000
   let bad = 0, n = 0, ms = 0
