@@ -16,6 +16,7 @@ import { unpack } from '../src/terrain.js'
 import { createAir } from '../src/flight-air.js'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
+import { rules2 } from '../src/flight-rules2.js'
 import { siteById } from '../src/flight-sites.js'
 import { Touchdown } from '../src/touchdown.js'
 import { landing } from './flight/pilot.mjs'
@@ -62,12 +63,20 @@ let perUpdate = 0
 // 60 simulated seconds of Touchdown.update at 60 Hz on the Hidden Lake Overlook approach
 // from the recovery fix (#340). The test pilot's controls are recorded once, so the workload
 // times the flight and contact steps rather than the pilot's obstacle scan.
+// The rules 2 workload flies the same approach on Standard with its model and air (ADR 0049), so
+// each step also samples the wind, power and settling.
 const ground = flightGround(grid)
 const approach = siteById('hidden-lake-overlook')
-const start = () => new Touchdown(new Flight(ground, { ...ground.approach(approach), rotor: 1 }))
-const recorded = (() => {
+const start = (rules) => {
+  const options = rules === 2 ? { model: rules2, air: createAir(ground, { handling: 'standard' }) } : {}
+  const flight = new Flight(ground, { ...ground.approach(approach), rotor: 1 }, options)
+  // The group for this drop is aboard, as the game sets it from the tour objective.
+  if (rules === 2) flight.objective = approach.courses[0]
+  return new Touchdown(flight)
+}
+const record = (rules) => {
   const air = createAir(ground)
-  const contact = start()
+  const contact = start(rules)
   const state = {}
   return Array.from({ length: 60 * 60 }, (_, i) => {
     const wind = air.surface(approach, (i + 1) / 60)
@@ -75,10 +84,11 @@ const recorded = (() => {
     contact.update(1 / 60, controls)
     return controls
   })
-})()
-function flight() {
-  const contact = start()
-  for (const controls of recorded)
+}
+const recorded = { 1: record(1), 2: record(2) }
+const flight = (rules) => () => {
+  const contact = start(rules)
+  for (const controls of recorded[rules])
     if (contact.update(1 / 60, controls)?.type === 'impact') throw new Error('flight workload struck')
 }
 
@@ -91,7 +101,8 @@ const workloads = {
   'ski Logan Pass ×6': repeat(6, () => race('logan-pass')),
   'ski Rising Wolf ×3': repeat(3, () => race('rising-wolf')),
   'heat of eight on Rising Wolf, rules 2': () => (perUpdate = heat('rising-wolf')),
-  'flight, 60 s Hidden Lake approach': flight,
+  'flight, 60 s Hidden Lake approach': flight(1),
+  'flight rules 2, 60 s Hidden Lake approach': flight(2),
 }
 
 const unit = calibrationUnit()

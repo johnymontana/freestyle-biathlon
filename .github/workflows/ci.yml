@@ -40,6 +40,24 @@ jobs:
       - name: Test pilot (every drop lands at B or better under flight rules 1)
         run: pnpm flight:report -- --rules 1
 
+  # Flight rules 2 is the tour's default (ADR 0049). Its test pilot flies every drop at all three
+  # Handling levels, about 2.5 minutes, so it runs beside verify rather than inside its ceiling.
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Test pilot (every drop lands at every Handling level under flight rules 2)
+        run: pnpm flight:report -- --rules 2
+
   # Run both built browser checks on isolated runners, each under the
   # original 30-minute ceiling. Smoke tests cannot delay the frame probe.
   browser:
