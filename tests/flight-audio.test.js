@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
+import { fly } from '../scripts/flight/pilot.mjs'
 
 // Let Vite resolve the real MP3 imports and cue sheets without opening a port.
 const vite = await createServer({
@@ -261,6 +262,56 @@ test('warning tones: one low at 10 m and two at 3, high while terrain or sink wa
     Object.assign(w.flight, { [key]: true, clock: 1 })
     assert.deepEqual(cues(w), [], 'not again within 4 s')
   }
+})
+
+test('landing near the snow sounds the terrain tone once, and cruise repeats it (#360)', () => {
+  // The leg to Hidden Lake Overlook flown to the ground, and the climb of the snow under it.
+  const cruise = [],
+    near = []
+  let warned = 0
+  const { event } = fly({
+    to: 'hidden-lake-overlook',
+    rules: 2,
+    watch(c, event) {
+      const { speed, clock, terrainWarning } = c.flight
+      const landing = speed < 6 && c.reading.distance < 200
+      if (landing && terrainWarning) warned++
+      for (const { kind } of cues(c, event, null)) if (kind === 'high') (landing ? near : cruise).push(clock)
+    },
+  })
+  assert.equal(event, 'arrival')
+  // The warning itself still shows for much of the landing.
+  assert.ok(warned > 600)
+  assert.ok(near.length <= 3, String(near.length))
+  assert.ok(near.length + cruise.length <= 25, String(near.length + cruise.length))
+  // Seconds of 0.9 s repeats while it slows from cruise over the last ridge.
+  const repeats = cruise.filter((t, i) => t - cruise[i - 1] < 1)
+  assert.ok(repeats.length >= 8, String(repeats.length))
+  const count = (state, distance, seconds, on = () => true) => {
+    const c = contact(state)
+    c.reading.distance = distance
+    let n = 0
+    for (let i = 0; i < seconds * 60; i++) {
+      c.flight.clock = i / 60
+      c.flight.terrainWarning = on(i / 60)
+      n += cues(c).length
+    }
+    return n
+  }
+  // Fast near a pad and slow far from one it repeats; the sink tone does so anywhere.
+  assert.equal(count({ speed: 20 }, 100, 9), 10)
+  assert.equal(count({ speed: 3 }, 400, 9), 10)
+  assert.equal(count({ speed: 3 }, 100, 60), 1)
+  assert.equal(count({ speed: 3, settlingRisk: 0.8 }, 100, 9), 10)
+  // One that comes and goes is the same one, and one after a quiet spell is new.
+  assert.equal(
+    count({ speed: 3 }, 100, 60, (t) => t % 2 < 1),
+    1,
+  )
+  assert.equal(
+    count({ speed: 3 }, 100, 40, (t) => t < 5 || t > 20),
+    2,
+  )
 })
 
 const ramps = ['setValueAtTime', 'linearRampToValueAtTime', 'exponentialRampToValueAtTime']

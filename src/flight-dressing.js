@@ -10,7 +10,8 @@ const SOCK_OUT = 25, // metres from the ring
   TIGHT = 30, // metres from the centre at most in a confined clearing, short of its timber
   SWING = [35, -35, 55, -55, 75, -75, 100, -100], // degrees off the approach's far side, in the order tried
   LANE = 10, // metres either side of the approach to a confined clearing's poles
-  SAFE = 4, // metres a safe edge may dip over the next twelve before the mountain carries on
+  SAFE = 2.8, // metres the snow may dip below a wand: a shelf's own shoulder is up to 2.6
+  BEYOND = Array.from({ length: 12 }, (_, i) => i + 1), // metres past it that this holds for
   CORRIDOR = 3 // metres either side of the approach line kept clear
 const DEG = Math.PI / 180
 const level = { kind: 'shelf', slope: 0 }
@@ -50,12 +51,14 @@ function safeEdge(site, { kind, shape }, ground) {
     const a = (2 * Math.PI * i) / n
     const reach = shape.r ?? Math.min(shape.a / Math.abs(Math.cos(a)), shape.b / Math.abs(Math.sin(a)))
     const at = (r) => [r * Math.cos(a), r * Math.sin(a)]
-    const [u, v] = at(reach + (kind === 'toe-in' ? out : -out))
-    const here = ground.height(...Object.values(spot(site, u, v)))
-    const lowest = Math.min(
-      ...[4, 8, 12].map((r) => ground.height(...Object.values(spot(site, ...at(reach + r))))),
-    )
-    if (here - lowest > SAFE || onApproach(u, v)) continue
+    const edge = reach + (kind === 'toe-in' ? out : -out)
+    const height = (r) => {
+      const { x, z } = spot(site, ...at(r))
+      return ground.height(x, z)
+    }
+    const [u, v] = at(edge)
+    const floor = height(edge) - SAFE
+    if (onApproach(u, v) || BEYOND.some((r) => height(edge + r) < floor)) continue
     // The cabin hangs over the middle of a toe-in bar's far side.
     if (kind === 'toe-in' && Math.abs(v) < 4) continue
     found.push(spot(site, u, v))

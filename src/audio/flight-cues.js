@@ -8,6 +8,8 @@ import { clamp } from '../terrain.js'
 const DEG = Math.PI / 180
 const CONTACT = 0.02, // metres under the skids that count as touching
   AGAIN = 0.9, // seconds between repeats of the terrain and sink tone
+  LANDING = { speed: 6, distance: 200 }, // slower and nearer a pad than this, the snow is meant to be close
+  LULL = 10, // seconds without a terrain warning before another is new
   REST = 4, // seconds before the master tone may sound again
   DROOP = 1.2, // seconds the rotor sags at the torque limit
   SAG = 0.03
@@ -85,7 +87,12 @@ export function cues(contact, event, caption) {
   const near = heightTone(contact)
   if (near) due.push({ kind: 'low', times: near < 1 ? 1 : 2 })
   const quiet = parked || flight.striking
-  const high = !quiet && (!!flight.terrainWarning || (flight.settlingRisk > 0.5 && !flight.settling))
+  // Terrain ahead repeats in cruise. Landing, where the warning comes and goes, it sounds once.
+  const terrain = !quiet && !!flight.terrainWarning
+  const landing = flight.speed < LANDING.speed && reading?.distance < LANDING.distance
+  const heard = clock - m.terrain < LULL
+  if (terrain) m.terrain = clock
+  const high = (terrain && !(landing && heard)) || (!quiet && flight.settlingRisk > 0.5 && !flight.settling)
   if (high && !(clock - m.high < AGAIN)) {
     due.push({ kind: 'high' })
     m.high = clock

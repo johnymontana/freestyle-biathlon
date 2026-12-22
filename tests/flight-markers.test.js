@@ -18,6 +18,7 @@ import {
 import { gradeFor } from '../src/flight-grades.js'
 import { flightGround } from '../src/flight-ground.js'
 import { RANGE, createMarkers, strokes } from '../src/flight-markers.js'
+import { HANDLING } from '../src/flight-rules.js'
 import { landingZones } from '../src/flight-rules2.js'
 import { siteById, sites } from '../src/flight-sites.js'
 import { stakeSpot } from '../src/flight-whiteout.js'
@@ -79,22 +80,7 @@ test('the wands follow the kind of landing zone, with none where the ground fall
       }
       continue
     }
-    const zone = ground.zone(site)
-    assert.ok(plan.wands.length >= 2, site.id + ' ' + plan.wands.length)
-    for (const w of plan.wands) {
-      assert.ok(Math.abs(zone.outside(w.x, w.z)) < 1, site.id)
-      const r = out(site, w)
-      const beyond = {
-        x: site.x + ((w.x - site.x) * (r + 8)) / r,
-        z: site.z + ((w.z - site.z) * (r + 8)) / r,
-      }
-      assert.ok(ground.height(w.x, w.z) - ground.height(beyond.x, beyond.z) < 4.6, site.id)
-    }
-    // The side the approach comes from always falls away here, and has none.
-    assert.ok(
-      plan.wands.every((w) => local(site, w)[0] > -8),
-      site.id,
-    )
+    assert.ok(plan.wands.length >= 1, site.id)
   }
   // Two poles mark the lane through the timber, wider than the rotors and short of the trees.
   const site = siteById('drop-numa-woods')
@@ -102,6 +88,34 @@ test('the wands follow the kind of landing zone, with none where the ground fall
   assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 2 * SWEPT)
   // Assisted lands on a knoll at Rising Wolf, so the wands follow it.
   assert.equal(dressing(siteById('drop-rising-wolf'), assisted).kind, 'knoll')
+})
+
+test('no wand of a safe edge has a drop beside it, metre by metre, on any Handling (#359)', () => {
+  let raised = 0
+  for (const handling of HANDLING) {
+    const g = loadGround(2, handling)
+    for (const site of sites) {
+      const plan = dressing(site, g)
+      if (site.role !== 'drop' || ['shelf', 'slope', 'confined'].includes(plan.kind)) continue
+      raised++
+      const name = site.id + ' ' + handling
+      const zone = g.zone(site)
+      assert.ok(plan.wands.length >= 1, name)
+      for (const w of plan.wands) {
+        assert.ok(Math.abs(zone.outside(w.x, w.z)) < 1, name)
+        // The side the approach comes from always falls away here, and has none.
+        const [u, v] = local(site, w)
+        assert.ok(u > -8, name)
+        const r = Math.hypot(u, v)
+        for (let d = 1; d <= 12; d++) {
+          const beyond = spot(site, (u * (r + d)) / r, (v * (r + d)) / r)
+          const dip = g.height(w.x, w.z) - g.height(beyond.x, beyond.z)
+          assert.ok(dip <= 2.8 + 1e-6, `${name} falls ${dip.toFixed(1)} m in ${d}`)
+        }
+      }
+    }
+  }
+  assert.equal(raised, 9)
 })
 
 test('only the hut is an obstacle, 6 m up, well outside the base ring and under rules 2 alone (#359)', () => {
@@ -299,6 +313,40 @@ test('a site is at most five draws and 3,000 triangles, the parked aircraft one 
   // Its skids are on the snow and its rotor over it.
   const y = ground.height(parked.x, parked.z)
   assert.ok(Math.abs(box.min.y - y) < 0.05 && box.max.y - y > 3)
+})
+
+test('the base is built before the flight, out of sight until it is near (#359)', async () => {
+  const { scene, markers, flight } = await drawn('drop-garden-wall')
+  const base = scene.getObjectByName('Dressing west-glacier')
+  assert.ok(base && !base.visible)
+  const { x, z } = siteById('west-glacier')
+  Object.assign(flight, { x, z })
+  markers.update(flight)
+  assert.ok(base.visible)
+  assert.equal(scene.children.filter((c) => c.name === base.name).length, 1)
+  markers.dispose()
+  assert.equal(scene.children.length, 0)
+})
+
+test('snow covers the whole hut roof, with no wall through it, inside its 6 m obstacle (#359)', async () => {
+  const { root, part, site } = await drawn('west-glacier')
+  const { hut } = dressing(site, ground)
+  const mesh = part('PadFurniture')
+  root.updateMatrixWorld(true)
+  const [u, v] = local(site, hut)
+  const { color } = mesh.geometry.attributes
+  const floor = ground.height(hut.x, hut.z)
+  const down = new T.Vector3(0, -1, 0)
+  for (let a = -2.2; a <= 2.2; a += 0.1)
+    for (let b = -3.2; b <= 3.2; b += 0.2) {
+      const p = spot(site, u + a, v + b)
+      const [hit] = new T.Raycaster(new T.Vector3(p.x, floor + 20, p.z), down).intersectObject(mesh)
+      assert.ok(hit && hit.point.y - floor < HUT.up)
+      // The chimney is the only thing that stands out of it.
+      if (Math.abs(a - 0.9) < 0.3 && Math.abs(b + 2) < 0.3) continue
+      const [r, , blue] = color.array.slice(3 * hit.face.a)
+      assert.ok(blue > 0.6 * r, `${a.toFixed(1)}, ${b.toFixed(1)}`)
+    }
 })
 
 test('the skis lie by the waiting group and shift from under an aircraft (#359)', () => {

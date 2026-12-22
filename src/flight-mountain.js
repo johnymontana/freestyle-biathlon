@@ -56,16 +56,26 @@ export const PATCHES = [
   ['+sqAir(dist)*.0000000055;', '+sqAir(dist)*.0000000055+.16*smoothstep(3500.,12000.,dist);'],
 ]
 
+const warned = new Set()
+
 export function paint(material) {
   // The site the ridges lie round, their bearing and how far they show, and how far trees stand.
   const ridges = { value: new Vector4() },
     reach = { value: 360 }
+  let shader = material.fragmentShader
   // Tests dress the pads with a plain material.
-  if (!material.fragmentShader?.includes(PATCHES[0][0])) return { ridges, reach }
+  if (!shader) return { ridges, reach }
+  // The changes lean on one another, so a shader that has lost a line keeps its own look, and says so.
+  const missed = PATCHES.filter(([text]) => !shader.includes(text))
+  for (const [text] of missed) {
+    if (warned.has(text)) continue
+    warned.add(text)
+    console.warn('Flight rules 2 left the mountain unpainted: the terrain shader has no ' + text)
+  }
+  if (missed.length) return { ridges, reach }
   Object.assign(material.uniforms, { ridges, reach })
-  let shader = 'uniform vec4 ridges;\nuniform float reach;\n' + material.fragmentShader
   for (const [text, now] of PATCHES) shader = shader.replace(text, now)
-  material.fragmentShader = shader
+  material.fragmentShader = 'uniform vec4 ridges;\nuniform float reach;\n' + shader
   return { ridges, reach }
 }
 
@@ -91,7 +101,8 @@ export function windRidges(ridges, ground, air) {
 const CELL = 10,
   STRAY = 7.4, // metres across the middle of a cell that a trunk may stand
   CROWN = 3.9,
-  KEPT = 12000 // cells remembered: over twice what one view plants
+  KEPT = 6000, // cells to a generation: over the 4,100 of the widest view
+  COARSE = 500 // metres of mountain that share a treeline
 const KINDS = ['lodgepole', 'spruce']
 // Trees thin out lower on the dry side of the Divide, as in botany.js: by the run nearest.
 function treeLine(ground, x, z) {
@@ -103,6 +114,15 @@ function treeLine(ground, x, z) {
 }
 
 export function grow(ground) {
+  const dry = new Map()
+  // By the coarse cell's middle, so it is the same from wherever it is first asked.
+  function line(x, z) {
+    const a = Math.floor(x / COARSE),
+      b = Math.floor(z / COARSE)
+    const key = a * 1e6 + b
+    if (!dry.has(key)) dry.set(key, treeLine(ground, (a + 0.5) * COARSE, (b + 0.5) * COARSE))
+    return dry.get(key)
+  }
   const wooded = (a, b) => {
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++)
@@ -117,7 +137,7 @@ export function grow(ground) {
     rand()
     const [dx, dz, size, kind, tone, turn, gap] = Array.from({ length: 7 }, rand)
     const y = ground.height(a, b)
-    const high = clamp((y - treeLine(ground, a, b) + 420) / 420, 0, 1)
+    const high = clamp((y - line(a, b) + 420) / 420, 0, 1)
     if (gap < 0.06 + 0.6 * high * high) return null
     const stray = wooded(a, b) ? STRAY : 1.6
     const x = a + stray * (dx - 0.5),
@@ -146,15 +166,22 @@ export function grow(ground) {
       turn: 2 * Math.PI * turn,
     }
   }
-  // Each step of the aircraft asks again for thousands of cells, nearly all of them unchanged.
-  const kept = new Map()
+  // Each step of the aircraft asks again for thousands of cells, nearly all of them unchanged. What
+  // it asked for lately is in `young`, and the generation before is dropped whole. A view fits in
+  // one, so no tree in sight is ever planted twice.
+  let young = new Map(),
+    old = new Map()
   return (a, b) => {
     const key = a * 1e6 + b
-    let tree = kept.get(key)
-    if (tree === undefined) {
-      if (kept.size >= KEPT) kept.clear()
-      kept.set(key, (tree = plant(a, b)))
+    let tree = young.get(key)
+    if (tree !== undefined) return tree
+    tree = old.get(key)
+    if (tree === undefined) tree = plant(a, b)
+    if (young.size >= KEPT) {
+      old = young
+      young = new Map()
     }
+    young.set(key, tree)
     return tree
   }
 }

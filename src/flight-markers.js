@@ -115,11 +115,12 @@ function furniture(site, plan, at, model) {
     const part = (u, v, up, w, h, d, paint, tip) =>
       box(x + u * s + v * c, y + up, z - u * c + v * s, w, h, d, paint, turn, tip)
     part(0, 0, -DEEP, HUT.long, 2.6 + DEEP, HUT.deep, 0x7b2f22)
-    // A steep roof, snow on both sides, and the door facing the pad.
-    for (const side of [-1, 1]) part(side * 1.15, 0, 3.05, HUT.long + 0.7, 0.18, 3.1, white, -side * 0.68)
-    const gable = new T.CylinderGeometry(1, 1, HUT.long - 0.1, 3).rotateZ(Math.PI / 2)
-    gable.scale(1, 1.05, 2.1)
-    add(gable, 0x7b2f22, new T.Matrix4().makeRotationY(-turn).setPosition(x, y + 3, z))
+    // A steep roof, snow on both sides, over gables that end under it, and the door facing the pad.
+    for (const side of [-1, 1]) part(side * 1.15, 0, 3.36, HUT.long + 0.7, 0.34, 3.1, white, -side * 0.68)
+    const gable = new T.CylinderGeometry(1, 1, HUT.long, 3).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2)
+    // On the walls, as wide as they are, and 1.6 m to the ridge.
+    gable.scale(1, 1.6 / 1.5, HUT.deep / Math.sqrt(3)).translate(0, 2.6 + 1.6 / 3, 0)
+    add(gable, 0x7b2f22, new T.Matrix4().makeRotationY(-turn).setPosition(x, y, z))
     part(-2.03, 0.9, 0, 1, 2.1, 0.08, 0x2b1a12)
     part(-2.03, -1.2, 1, 1.3, 0.9, 0.08, 0xffd27a)
     part(0.9, -2, 3.2, 0.5, 1.9, 0.5, 0x4b4f57)
@@ -439,7 +440,8 @@ function drift(zone, plan) {
   return mesh
 }
 
-// Dresses each site as the aircraft first comes near it. `park` gives the drawn surface, for the
+// Dresses each site as the aircraft first comes near it, and the base, whose parked aircraft takes
+// longest, before the flight starts. `park` gives the drawn surface, for the
 // paint to lie on; everything that stands takes the physical one.
 export function createMarkers(scene, ground, air, park) {
   const model = scene.getObjectByName('SkiBasket')?.parent
@@ -486,6 +488,13 @@ export function createMarkers(scene, ground, air, park) {
     }
     position.needsUpdate = true
     mesh.geometry.computeBoundingSphere()
+  }
+
+  for (const site of ground.sites) {
+    if (site.role !== 'base') continue
+    const d = dress(site)
+    d.root.visible = false
+    sites.set(site, d)
   }
 
   return {

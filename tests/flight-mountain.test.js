@@ -55,6 +55,20 @@ test('each shader change finds its line once, also with the comments the build d
   material.dispose()
 })
 
+test('a shader that has lost a line is left alone, and says so once (#361)', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const [, [lost]] = PATCHES
+  const material = terrainMaterial({})
+  const changed = (material.fragmentShader = material.fragmentShader.replace(lost, ''))
+  for (let i = 0; i < 2; i++) {
+    paint(material)
+    assert.equal(material.fragmentShader, changed)
+  }
+  assert.equal(warn.mock.callCount(), 1)
+  assert.ok(warn.mock.calls[0].arguments[0].includes(lost))
+  material.dispose()
+})
+
 test('trees leave the grid only inside a forest and stay under the obstacle envelope (#361)', () => {
   let strayed = 0
   for (const site of groves) {
@@ -102,6 +116,70 @@ test('the forest is the same every flight, of two kinds, and thins toward the tr
     return trees.reduce((sum, { tall }) => sum + tall, 0) / trees.length
   }
   assert.ok(tall(up) < 0.8 * tall(near))
+})
+
+// The forest cells the scenery asks for round a point at the widest view, and how many of them
+// were planted for it. A tree is planted by one look at its cell's own height.
+function forester() {
+  let planted = 0
+  const height = (x, z) => {
+    if (x % 10 === 5 && z % 10 === 5) planted++
+    return ground.height(x, z)
+  }
+  const tree = grow({ ...ground, height })
+  return (x, z) => {
+    planted = 0
+    const seen = new Map()
+    const cx = Math.floor(x / 10) * 10 + 5,
+      cz = Math.floor(z / 10) * 10 + 5
+    for (let a = cx - 360; a <= cx + 360; a += 10)
+      for (let b = cz - 360; b <= cz + 360; b += 10)
+        if (Math.hypot(a - cx, b - cz) <= 360) seen.set(a + ',' + b, tree(a, b))
+    return { seen, planted }
+  }
+}
+
+test('a flight plants only the trees that come into view, never the forest again (#361)', () => {
+  const { x, z } = siteById('drop-bowman-lake')
+  const look = forester()
+  const all = look(x, z)
+  assert.equal(all.planted, all.seen.size)
+  // 4 km in 10 m steps, then back over it.
+  const forest = new Map()
+  for (let i = 1; i <= 800; i++) {
+    const { seen, planted } = look(x + 10 * (i <= 400 ? i : 800 - i), z)
+    // The new edge of the view is 73 cells.
+    assert.ok(planted <= 73, i + ': ' + planted)
+    for (const [key, tree] of seen) {
+      if (forest.has(key)) assert.deepEqual(tree, forest.get(key))
+      forest.set(key, tree)
+    }
+  }
+  // Round and round over the same trees, where the oldest are always in view.
+  const circle = forester()
+  let last = circle(x + 300, z).seen
+  for (let i = 1; i <= 600; i++) {
+    const t = i / 30
+    const { seen, planted } = circle(x + 300 * Math.cos(t), z + 300 * Math.sin(t))
+    const fresh = [...seen.keys()].filter((key) => !last.has(key)).length
+    assert.ok(planted <= fresh, i + ': ' + planted)
+    last = seen
+  }
+})
+
+test('the same forest stands whichever way it is reached (#361)', () => {
+  const { x, z } = siteById('drop-bowman-lake')
+  const ends = [
+    [-2000, 0],
+    [2000, 0],
+    [0, -2000],
+    [1400, 1400],
+  ].map(([dx, dz]) => {
+    const look = forester()
+    for (let i = 0; i < 50; i++) look(x + dx * (1 - i / 50), z + dz * (1 - i / 50))
+    return look(x, z).seen
+  })
+  for (const seen of ends.slice(1)) assert.deepEqual(seen, ends[0])
 })
 
 test('the wind ridges lie along the site wind and turn only once they have faded (#361)', () => {
