@@ -413,6 +413,13 @@ test('the pre-race flow by keyboard: three inputs from the title to the start', 
     assert.equal(rows.length, RIVALS + 1)
     assert.match(rows[0], /^You/)
     assert.match(await page.locator('#panel .courseCard').textContent(), /Logan Pass/)
+    // The par is the field's under rules 3, which the heat races (#328).
+    const { rulesPar } = JSON.parse(
+      await readFile(new URL('../../src/assets/lines/logan-pass.json', import.meta.url), 'utf8'),
+    )
+    const shown = await page.locator('#panel .courseCard div', { hasText: 'Par' }).locator('b').textContent()
+    const [minutes, seconds] = shown.split(':').map(Number)
+    assert.ok(Math.abs(minutes * 60 + seconds - rulesPar['3'].field.at(-1)) < 0.1, shown)
     // The countdown waits for the card.
     await drawn(page, 10)
     assert.equal(await page.locator('#count').textContent(), '3')

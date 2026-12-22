@@ -168,6 +168,6 @@ test('the grade 6 card is due once on Bowman Lake and not on a second run', () =
   old.enterRange()
   assert.equal(cardDue(old, {}), null)
   assert.equal(cardDue(practiceRace({ course, stage: 0 }), {}), null)
-  assert.match(cardHtml(6), /Click the sight for the wind yourself/)
+  assert.match(cardHtml(6), /half zeroed for the wind: click the rest yourself/)
   for (let g = 1; g <= 13; g++) assert.match(allCards(), new RegExp('<b>' + g + ' · '))
 })

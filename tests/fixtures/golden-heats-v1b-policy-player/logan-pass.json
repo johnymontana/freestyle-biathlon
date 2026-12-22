@@ -1,0 +1,75 @@
+{
+  "run": 1,
+  "order": ["expert", "average", "novice"],
+  "riders": {
+    "novice": {
+      "gates": 15,
+      "hits": 10,
+      "bulls": 2,
+      "tricks": 38,
+      "stomps": 5,
+      "woods": 0,
+      "gems": 0,
+      "passes": 1,
+      "treeHits": 0,
+      "score": 29710,
+      "time": 99.84999999999562,
+      "ranges": [
+        { "hits": 5, "spares": 0, "bpm": 140, "targets": 31, "time": 9.28 },
+        { "hits": 5, "spares": 1, "bpm": 132, "targets": 31, "time": 8.93 }
+      ]
+    },
+    "average": {
+      "gates": 15,
+      "hits": 10,
+      "bulls": 4,
+      "tricks": 31,
+      "stomps": 6,
+      "woods": 0,
+      "gems": 0,
+      "passes": 1,
+      "treeHits": 0,
+      "score": 33330,
+      "time": 95.51666666666253,
+      "ranges": [
+        { "hits": 5, "spares": 0, "bpm": 145, "targets": 31, "time": 10.62 },
+        { "hits": 5, "spares": 0, "bpm": 141, "targets": 31, "time": 9.42 }
+      ]
+    },
+    "expert": {
+      "gates": 15,
+      "hits": 10,
+      "bulls": 9,
+      "tricks": 25,
+      "stomps": 6,
+      "woods": 1,
+      "gems": 3,
+      "passes": 1,
+      "treeHits": 0,
+      "score": 47063,
+      "time": 87.54999999999632,
+      "ranges": [
+        { "hits": 5, "spares": 0, "bpm": 171, "targets": 31, "time": 8.83 },
+        { "hits": 5, "spares": 0, "bpm": 150, "targets": 31, "time": 7.78 }
+      ]
+    }
+  },
+  "events": {
+    "go": 3,
+    "score": 45,
+    "boost": 1007,
+    "jump": 21,
+    "trick": 94,
+    "lock": 17,
+    "land": 21,
+    "fork": 1,
+    "gem": 3,
+    "miss": 5,
+    "pass": 3,
+    "range": 6,
+    "hit": 30,
+    "sweep": 6,
+    "finish": 3
+  },
+  "passes": []
+}

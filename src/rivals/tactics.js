@@ -225,9 +225,13 @@ export const RANGE_TACTICS = {
   // A rider at least this aggressive charges; a pass is on with the rider ahead this close.
   charge: 0.65,
   pass: 14,
-  // On the mat a rider holds fire at most this many seconds, scaled by its composure, while the
-  // wind is above the grade's mean and falling, or its pulse is above pulse.
+  // On the mat a rider holds fire at most this many seconds, scaled by its composure, while a strong
+  // gust eases, one that lifts the wind this share of the grade's gust above its mean, or while its
+  // pulse is above pulse. It waits at a range at all on a roll under patient × its composure: any
+  // wind above the mean had nearly every rider wait at every windy range (#328).
   wait: 2.5,
+  gust: 0.2,
+  patient: 0.45,
   pulse: 150,
   // No rider holds fire once this many seconds into a range: it shoots on.
   late: 14,
@@ -266,12 +270,16 @@ export const rangeTactics = {
 // The longest a rider of this composure holds fire on one range, in seconds.
 export const patience = (p) => RT.wait * (0.4 + 0.6 * (p.composure ?? p.accuracy ?? 0.5))
 
+// Whether a rider with reason to hold fire does so at this range (#328), from a roll from 0 to 1: a
+// composed rider waits more often, and most shoot through.
+export const chooses = (p, roll) => roll < RT.patient * (p.composure ?? p.accuracy ?? 0.5)
+
 // Whether a rider on the mat holds fire now (#324). s: { wind, the crosswind's strength now, 0 to
-// 1; mean, the grade's mean wind; falling, whether it is easing; bpm; waited, seconds already held
-// on this range; t, seconds since the rider reached the mat }.
+// 1; mean, the grade's mean wind; gust, the most its gusts add to it; falling, whether it is easing;
+// bpm; waited, seconds already held on this range; t, seconds since the rider reached the mat }.
 export function waits(s, p) {
   if (s.waited >= patience(p) || s.t >= RT.late) return false
-  return (s.wind > s.mean && s.falling) || s.bpm > RT.pulse
+  return (s.wind > s.mean + RT.gust * (s.gust ?? 0) && s.falling) || s.bpm > RT.pulse
 }
 
 // Whether a rider with targets standing and its magazine empty leaves the range rather than load a

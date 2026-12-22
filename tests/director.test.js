@@ -30,8 +30,15 @@ test('each difficulty races its skill range of the cast with its mistake rate an
       const base = cast.find((c) => c.id === p.id)
       assert.ok(Math.abs(p.mistake - Math.min(1, base.mistake * d.mistake)) < 1e-9)
       assert.equal(p.accuracy, Math.min(base.accuracy, d.accuracy ?? 1))
-      // Nothing but the mistake rate and accuracy changes; no trait scales speed.
-      assert.deepEqual({ ...p, mistake: 0, accuracy: 0 }, { ...base, mistake: 0, accuracy: 0 })
+      // The stage skills policy v3 shoots with (#328) are the rider's own up to the aim cap.
+      for (const stage of ['prone', 'standing'])
+        assert.equal(
+          p[stage],
+          d.aim === undefined ? base[stage] : Math.min(base[stage] ?? base.accuracy, d.aim),
+        )
+      // Nothing but the mistake rate, accuracy and stage skills changes; no trait scales speed.
+      const rest = { mistake: 0, accuracy: 0, prone: 0, standing: 0 }
+      assert.deepEqual({ ...p, ...rest }, { ...base, ...rest })
     }
   }
   const mean = (name) => {

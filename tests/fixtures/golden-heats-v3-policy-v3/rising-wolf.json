@@ -1,0 +1,205 @@
+{
+  "run": 13,
+  "order": ["rider-10", "rider-02", "rider-06", "rider-01", "rider-09", "rider-05", "rider-11", "rider-03"],
+  "riders": {
+    "rider-06": {
+      "gates": 12,
+      "hits": 9,
+      "bulls": 3,
+      "tricks": 12,
+      "stomps": 4,
+      "woods": 2,
+      "gems": 0,
+      "passes": 3,
+      "treeHits": 1,
+      "score": 30760,
+      "time": 105.09999999999532,
+      "ranges": [
+        { "hits": 4, "spares": 0, "bpm": 165, "targets": 15, "time": 19.53 },
+        { "hits": 5, "spares": 0, "bpm": 126, "targets": 31, "time": 16.23 }
+      ]
+    },
+    "rider-11": {
+      "gates": 11,
+      "hits": 7,
+      "bulls": 2,
+      "tricks": 12,
+      "stomps": 3,
+      "woods": 2,
+      "gems": 0,
+      "passes": 4,
+      "treeHits": 3,
+      "score": 24315,
+      "time": 117.43333333332795,
+      "ranges": [
+        { "hits": 2, "spares": 0, "bpm": 149, "targets": 3, "time": 22.48 },
+        { "hits": 5, "spares": 0, "bpm": 119, "targets": 31, "time": 15.78 }
+      ]
+    },
+    "rider-02": {
+      "gates": 13,
+      "hits": 8,
+      "bulls": 1,
+      "tricks": 8,
+      "stomps": 5,
+      "woods": 2,
+      "gems": 3,
+      "passes": 6,
+      "treeHits": 1,
+      "score": 22392,
+      "time": 104.78333333332867,
+      "ranges": [
+        { "hits": 3, "spares": 0, "bpm": 171, "targets": 7, "time": 20.08 },
+        { "hits": 5, "spares": 0, "bpm": 148, "targets": 31, "time": 14.88 }
+      ]
+    },
+    "rider-10": {
+      "gates": 11,
+      "hits": 10,
+      "bulls": 1,
+      "tricks": 8,
+      "stomps": 4,
+      "woods": 2,
+      "gems": 2,
+      "passes": 6,
+      "treeHits": 1,
+      "score": 23294,
+      "time": 101.18333333332887,
+      "ranges": [
+        { "hits": 5, "spares": 0, "bpm": 157, "targets": 31, "time": 15.83 },
+        { "hits": 5, "spares": 0, "bpm": 124, "targets": 31, "time": 14.43 }
+      ]
+    },
+    "rider-05": {
+      "gates": 11,
+      "hits": 10,
+      "bulls": 2,
+      "tricks": 5,
+      "stomps": 2,
+      "woods": 1,
+      "gems": 0,
+      "passes": 6,
+      "treeHits": 1,
+      "score": 19618,
+      "time": 107.8833333333285,
+      "ranges": [
+        { "hits": 5, "spares": 0, "bpm": 126, "targets": 31, "time": 14.25 },
+        { "hits": 5, "spares": 0, "bpm": 124, "targets": 31, "time": 12.85 }
+      ]
+    },
+    "rider-01": {
+      "gates": 14,
+      "hits": 10,
+      "bulls": 3,
+      "tricks": 6,
+      "stomps": 4,
+      "woods": 1,
+      "gems": 1,
+      "passes": 4,
+      "treeHits": 2,
+      "score": 21943,
+      "time": 105.09999999999532,
+      "ranges": [
+        { "hits": 5, "spares": 0, "bpm": 162, "targets": 31, "time": 15.38 },
+        { "hits": 5, "spares": 0, "bpm": 152, "targets": 31, "time": 13.98 }
+      ]
+    },
+    "rider-09": {
+      "gates": 14,
+      "hits": 9,
+      "bulls": 1,
+      "tricks": 10,
+      "stomps": 5,
+      "woods": 1,
+      "gems": 0,
+      "passes": 3,
+      "treeHits": 0,
+      "score": 25210,
+      "time": 107.33333333332853,
+      "ranges": [
+        { "hits": 5, "spares": 0, "bpm": 147, "targets": 31, "time": 16.73 },
+        { "hits": 4, "spares": 0, "bpm": 127, "targets": 15, "time": 17.23 }
+      ]
+    },
+    "rider-03": {
+      "gates": 10,
+      "hits": 7,
+      "bulls": 0,
+      "tricks": 7,
+      "stomps": 3,
+      "woods": 1,
+      "gems": 0,
+      "passes": 2,
+      "treeHits": 2,
+      "score": 15394,
+      "time": 125.13333333332751,
+      "ranges": [
+        { "hits": 5, "spares": 0, "bpm": 142, "targets": 31, "time": 17.63 },
+        { "hits": 2, "spares": 0, "bpm": 125, "targets": 3, "time": 21.53 }
+      ]
+    }
+  },
+  "events": {
+    "go": 8,
+    "bump": 91,
+    "pass": 34,
+    "score": 96,
+    "miss": 50,
+    "boost": 131,
+    "jump": 35,
+    "trick": 68,
+    "shove": 16,
+    "lock": 30,
+    "land": 27,
+    "fork": 12,
+    "rush": 8,
+    "gem": 6,
+    "knockdown": 2,
+    "fall": 12,
+    "overtake": 35,
+    "tactic": 16,
+    "range": 16,
+    "hit": 70,
+    "shot": 80,
+    "sweep": 11,
+    "exit": 5,
+    "finish": 8
+  },
+  "passes": [
+    ["rider-01", "rider-11", 0],
+    ["rider-06", "rider-09", 0],
+    ["rider-06", "rider-05", 0],
+    ["rider-09", "rider-05", 0],
+    ["rider-11", "rider-03", 0],
+    ["rider-11", "rider-05", 0],
+    ["rider-11", "rider-01", 0],
+    ["rider-01", "rider-03", 0],
+    ["rider-11", "rider-09", 0],
+    ["rider-01", "rider-05", 0],
+    ["rider-05", "rider-01", 0],
+    ["rider-10", "rider-02", 0],
+    ["rider-01", "rider-05", 0],
+    ["rider-01", "rider-09", 0],
+    ["rider-01", "rider-11", 0],
+    ["rider-03", "rider-05", 0],
+    ["rider-09", "rider-11", 0],
+    ["rider-05", "rider-03", 0],
+    ["rider-03", "rider-05", 0],
+    ["rider-06", "rider-02", 1],
+    ["rider-05", "rider-11", 1],
+    ["rider-05", "rider-03", 1],
+    ["rider-03", "rider-11", 1],
+    ["rider-01", "rider-02", 1],
+    ["rider-11", "rider-03", 1],
+    ["rider-03", "rider-11", 1],
+    ["rider-01", "rider-06", 2],
+    ["rider-02", "rider-06", 2],
+    ["rider-05", "rider-09", 2],
+    ["rider-09", "rider-05", 2],
+    ["rider-11", "rider-03", 2],
+    ["rider-06", "rider-02", 2],
+    ["rider-02", "rider-06", 2],
+    ["rider-02", "rider-01", 2],
+    ["rider-06", "rider-01", 2]
+  ]
+}

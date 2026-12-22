@@ -373,7 +373,7 @@ Every course has two ranges. The skier stops in its lane: lie **prone** at the f
 1. **Arrive able to shoot.** Your pulse on arrival follows how hard you skied the last ten seconds. Ease off before the range for a steadier hold.
 2. **Hold your breath.** The sight rises and falls with your breath and kicks with each heartbeat. Hold Shift, LT or **Breath** and the bob stops: the next few seconds are the steadiest. Hold it too long and the sight starts to shake.
 3. **Fire.** Click, press Space or use RT. On touch, drag the sight and lift to fire, or tap in tap mode. Each shot recoils and the bolt takes a moment. A shot snatched while you swing the sight fast can pull wide.
-4. **Read the wind.** From Many Glacier a flag beside each plate shows the wind. From Bowman Lake click the sight into it yourself before you shoot.
+4. **Read the wind.** From Many Glacier a flag beside each plate shows the wind. From Bowman Lake the sight comes only half zeroed for it, and from Numa Woods not at all: click the rest in before you shoot.
 5. **Clear the targets.** The magazine holds five rounds, and the early courses add spares. Each target left standing is a lap of the penalty loop behind the mats.
 
 **Range cards.** The first time you reach the first range of a course whose grade brings something new, the game pauses on a card that names it, with a drawing. Fire to shoot on, or the card goes by itself after 15 seconds. Each card shows once per profile. **How to play → Range cards** shows all 13.
@@ -401,10 +401,10 @@ Every run shoots at the graded range by default: alone, in a heat, in every [for
 |     3 | Reynolds Creek  | Recoil and the bolt: keep a rhythm and do not pull the shot       |
 |     4 | Many Glacier    | Wind flags: a light, steady wind, and the sight is zeroed for you |
 |     5 | Two Medicine    | Spare rounds are loaded by hand                                   |
-|     6 | Bowman Lake     | Click the sight for the wind yourself                             |
+|     6 | Bowman Lake     | The sight is half zeroed for the wind: click the rest yourself    |
 |     7 | Lake McDonald   | Gusts: wait for the lull                                          |
 |     8 | Piegan Shoulder | Two spare rounds                                                  |
-|     9 | Numa Woods      | Swirling wind: its side can flip                                  |
+|     9 | Numa Woods      | Swirling wind: its side can flip, and every click is yours        |
 |    10 | Josephine Bowl  | One spare round, and strong gusts                                 |
 |    11 | Garden Wall     | No spares: five rounds for five targets                           |
 |    12 | Mount Brown     | Cold hands: the tremor grows through the bout                     |
@@ -412,7 +412,7 @@ Every run shoots at the graded range by default: alone, in a heat, in every [for
 
 - **Pulse and breath.** How hard you skied in the last ten seconds before the range sets your pulse on arrival, from 110 to 180 bpm, and the run-in shows it from 150 m out. The sight moves with your breath and heartbeat. Hold your breath to steady it for a few seconds, about 4 at grade 1 and 2.2 at grade 13. Hold it longer and the strain makes it worse.
 - **Shots and the bolt.** Each shot recoils and the bolt takes half a second or more to cycle. From grade 3 a shot fired while you swing the sight fast can pull wide. Five first shots that all hit at an even pace earn a 500-point rhythm bonus.
-- **Wind.** A pennant beside each lane's target plate shows the wind, the same for every rider. Grades 1–3 are calm, so it hangs limp; it lifts in a light breeze at grades 4–5 and streams out from grade 6, and from grade 4 the panel shows the wind. Up to grade 5 the sight is zeroed for you. From grade 6 click the sight into the wind yourself, or turn on **Zero the sight for me** in the Play settings, which keeps a separate, assisted best.
+- **Wind.** A pennant beside each lane's target plate shows the wind, the same for every rider. Grades 1–3 are calm, so it hangs limp; it lifts in a light breeze at grades 4–5 and streams out from grade 6, and from grade 4 the panel shows the wind. Up to grade 5 the sight is zeroed for you. At grades 6–8 it is set for half the wind as you reach each range, and the panel counts those clicks: add the rest yourself. From grade 9 every click is yours, and the sight stays where you left it for the second range. Or turn on **Zero the sight for me** in the Play settings, which keeps a separate, assisted best.
 - **Rounds and spares.** The magazine holds five rounds. Grades 1–7 give three spares, 8–9 two, 10 one and 11–13 none. Up to grade 4 a spare loads itself. From grade 5, once the magazine is empty with targets still standing, load each spare by hand with **Load**, or choose **Leave** to skip the rest and take the penalty.
 - **The clock.** On a run alone you have 26 seconds at grade 1, falling to 20 seconds at grade 13. The panel shows the clock in its last eight seconds. A heat has no visible clock.
 - **Penalty loop.** Each target left standing sends you round the loop behind the mats, marked by a PENALTY board, one 1.5-second lap a miss, alone as well as in a heat. The range readout counts down the laps and seconds left. Show Off has no loop, and the Individual adds 6 seconds a miss to your time instead.

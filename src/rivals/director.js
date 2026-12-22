@@ -12,9 +12,12 @@ import { clamp } from '../terrain.js'
 // two most accurate riders in its range do not win most heats from the range (#153): under rules 2
 // each miss is a hold, and a field of six or eight nearly always holds one of them. The cap changes
 // shooting only, its aim and how fast a rider fires, never a rider's ski speed (ADR 0044).
+// aim caps the skill at each stage, prone and standing, that policy v3 shoots the graded range with
+// (#328): it reads those traits, which the accuracy cap does not reach. No other policy reads them,
+// so races under the old range stay as they were.
 export const DIFFICULTIES = Object.freeze({
-  easy: Object.freeze({ skill: [0.45, 0.8], mistake: 1.5 }),
-  normal: Object.freeze({ skill: [0.6, 0.9], mistake: 1, accuracy: 0.8 }),
+  easy: Object.freeze({ skill: [0.45, 0.8], mistake: 1.5, aim: 0.75 }),
+  normal: Object.freeze({ skill: [0.6, 0.9], mistake: 1, accuracy: 0.8, aim: 0.85 }),
   hard: Object.freeze({ skill: [0.7, 1], mistake: 0.5 }),
 })
 export const DIFFICULTY = Object.keys(DIFFICULTIES)
@@ -22,7 +25,7 @@ export const DIFFICULTY = Object.keys(DIFFICULTIES)
 export const fromSetting = Object.freeze({ relaxed: 'easy', standard: 'normal', expert: 'hard' })
 
 // The cast a difficulty races: the riders in its skill range, each with its mistake trait scaled
-// and its accuracy capped where the difficulty sets a cap.
+// and its accuracy and stage skills capped where the difficulty sets a cap.
 export function difficultyCast(name, cast) {
   const d = DIFFICULTIES[name]
   if (!d) throw new Error(`unknown difficulty ${name}; use ${DIFFICULTY.join(', ')}`)
@@ -34,6 +37,10 @@ export function difficultyCast(name, cast) {
         ...p,
         mistake: clamp((p.mistake ?? 0.5) * d.mistake, 0, 1),
         ...(d.accuracy !== undefined && { accuracy: Math.min(p.accuracy, d.accuracy) }),
+        ...(d.aim !== undefined && {
+          prone: Math.min(p.prone ?? p.accuracy, d.aim),
+          standing: Math.min(p.standing ?? p.accuracy, d.aim),
+        }),
       }),
     )
 }
