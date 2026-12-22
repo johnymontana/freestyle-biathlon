@@ -147,6 +147,13 @@ test('two soft tones on the way down near a pad, and none going up, parked or aw
   assert.deepEqual(drop([1, 4, 12, 20]), [])
   assert.deepEqual(drop([14, 9, 2], 500), [])
   assert.deepEqual(drop([14, 9, 2], 0, true), [])
+  // Hovering across a line sounds it once, until the aircraft has climbed clear.
+  const hover = (middle, swing) => Array.from({ length: 3600 }, (_, i) => middle + swing * Math.cos(i / 25))
+  assert.deepEqual(drop(hover(10.15, 0.65)), [0.75])
+  assert.deepEqual(drop(hover(3.2, 0.7)), [1])
+  assert.deepEqual(drop([11, 9, 12.9, 9]), [0.75])
+  assert.deepEqual(drop([11, 9, 13.1, 9]), [0.75, 0.75])
+  assert.deepEqual(drop([4, 2, 4.9, 2, 5.1, 2]), [1, 1])
 })
 
 test('at most two banners, the most urgent, in the order drawn', () => {

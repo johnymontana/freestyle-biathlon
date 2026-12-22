@@ -203,6 +203,26 @@ test('the rules 2 cockpit readings draw the power, the hover mark, the wind and 
   assert.ok(rotations.includes(dialAngle(instruments(flight).hover)))
 })
 
+test('the cockpit ball and the chase wings show the same physical attitude while the hold leans the cabin', async (t) => {
+  const { flight, model, views, camera, rotations, translations } = await fixture(t, drifting)
+  flight.model = rules2
+  flight.rules = 2
+  rules2.init(flight)
+  flight.restore(drifting)
+  flight.leanPitch = 0.05
+  flight.leanBank = 0.07
+  const contact = new Touchdown(flight)
+  views.cycle()
+  views.frame(camera, flight, bearing, undefined, { contact })
+  assert.ok(Math.abs(model.rotation.z + flight.bank) > 0.01, 'the drawn cabin leans')
+  assert.ok(rotations.includes(-flight.bank))
+  assert.ok(translations.some(([, down]) => down === flight.pitch * 300))
+  rotations.length = translations.length = 0
+  rules2.horizon(document.createElement('canvas').getContext('2d'), contact, camera, true, () => [0, 0])
+  assert.ok(rotations.includes(flight.bank))
+  assert.ok(translations.some(([, up]) => up === -flight.pitch * 160))
+})
+
 for (const [name, pose] of [
   ['drifting', drifting],
   ['landed', parked],

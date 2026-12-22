@@ -138,7 +138,7 @@ function dress(group, model) {
     return { hub, disc, flat: disc.quaternion.clone() }
   })
   const lens = part('LandingLight')
-  // Always in the scene, so the lights' count never changes and no material is compiled again.
+  // Stays in the rules 2 scene at zero intensity when off: a change in the light count recompiles every lit shader.
   const lamp = new T.SpotLight(0xffe9c4, 0, 110, LAMP.angle / 2, 0.6, 2)
   lamp.name = 'LandingLamp'
   lamp.target.name = 'LandingLampTarget'

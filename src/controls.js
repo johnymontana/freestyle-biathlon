@@ -117,10 +117,35 @@ export function panelControls(panel, pressed) {
   if (pressed('Space')) button.click()
 }
 
+// Waits for a new press on the controller and hands its index to `done`. The table is marked until
+// that button is up again, so the press that binds does not also work the dialog. Returns a cancel.
+export function awaitPad(table, done, read = readPad, next = requestAnimationFrame) {
+  let frame,
+    armed = false,
+    taken = false
+  table.dataset.waiting = ''
+  const poll = () => {
+    const index = read()?.buttons.findIndex((b) => b.pressed) ?? -1
+    if (index < 0 && taken) return void delete table.dataset.waiting
+    if (index < 0) armed = true
+    else if (armed && !taken) {
+      taken = true
+      done(index)
+    }
+    frame = next(poll)
+  }
+  poll()
+  return () => {
+    cancelAnimationFrame(frame)
+    delete table.dataset.waiting
+  }
+}
+
 // The settings dialog by controller (#357): up and down move between what the open page shows, A
 // presses it or steps a list to its next choice, and Menu closes the dialog. The table of bindings
 // is left out, because it reads the next button itself.
 export function dialogControls(dialog, pressed) {
+  if (dialog.querySelector('#bindings[data-waiting]')) return
   if (pressed('KeyP')) return dialog.close()
   const step = Number(pressed('MenuDown')) - Number(pressed('MenuUp'))
   if (!step && !pressed('Space')) return

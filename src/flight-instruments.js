@@ -15,7 +15,10 @@ export const FULL = 1.1, // the end of the power scale
   NEAR = 160, // metres from a pad and above the ground: the landing instrument is up
   TILTED = (12 * Math.PI) / 180, // the chase view's horizon shows past this
   TREND = 3 // seconds the vertical-speed arrow looks ahead
-const TONES = [10, 3], // metres where a soft tone sounds on the way down
+const TONES = [
+    { at: 10, clear: 13, rate: 0.75 },
+    { at: 3, clear: 5, rate: 1 },
+  ], // metres where a soft tone sounds on the way down, and above which it can again
   SMOOTH = 0.4,
   WINDOW = 10, // seconds the gust figure remembers
   INTO = Math.PI / 12, // either side of the wind: the sector for full landing marks
@@ -165,7 +168,7 @@ function slipBall(c, x, y, w, h, ball) {
 }
 
 // The cockpit panel's dials, each side of the moving map, on its 1020 × 360 canvas.
-export function dials(c, contact, { bank, pitch, height, altitude, speed }, away, attitude) {
+export function dials(c, contact, { height, altitude, speed }, away, attitude) {
   const { flight, reading: r } = contact
   const near = r.distance < NEAR && height < NEAR
   const now = instruments(flight)
@@ -184,7 +187,8 @@ export function dials(c, contact, { bank, pitch, height, altitude, speed }, away
     text(value, x, y + 76, 46, color, 148)
   }
 
-  attitude(c, 112, 110, 104, bank, pitch)
+  // The attitude the landing limits test, as the chase cue shows it, without the drawn lean.
+  attitude(c, 112, 110, 104, flight.bank, flight.pitch)
   slipBall(c, 112, 236, 84, 12, now.ball)
   const { wind } = now
   if (wind.speed >= DIRECT) arrow(c, 36, 310, wind.from + Math.PI, lime, 27)
@@ -397,7 +401,9 @@ export function fewest(items) {
 }
 
 // The chase view's attitude cue: a faint level line through the aircraft and its own wings and
-// nose against it, near a pad or in a steep attitude.
+// nose against it, near a pad or in a steep attitude. It reads the physical attitude, which the
+// landing limits test and the cockpit ball shows too. The drawn cabin can sit a few degrees off it
+// while the hover hold leans it (#342).
 export const horizonShows = (flight, near) => near || Math.hypot(flight.pitch, flight.bank) > TILTED
 export function horizon(c, { flight }, camera, near, project) {
   if (!horizonShows(flight, near)) return
@@ -454,12 +460,17 @@ export function windMark(c, flight, x, y, ring) {
 }
 
 // Soft tones at 10 m and 3 m on the way down to a landing, for the ear: the playback rate for the
-// tone to sound now, or null. The radar height shows the same.
+// tone to sound now, or null. The radar height shows the same. Each sounds once until the aircraft
+// has climbed clear of its line, so a hover across one stays quiet.
 export function heightTone({ flight, parked, reading }) {
   const { height } = flight
-  const last = flight.toned ?? height
-  flight.toned = height
-  if (parked || flight.striking || !(reading?.distance <= NEAR) || height >= last) return null
-  const i = TONES.findIndex((m) => last > m && height <= m)
-  return i < 0 ? null : [0.75, 1][i]
+  const armed = (flight.toned ??= TONES.map(({ at }) => height > at))
+  let sound = null
+  TONES.forEach(({ at, clear, rate }, i) => {
+    if (height > clear) armed[i] = true
+    if (height > at || !armed[i]) return
+    armed[i] = false
+    sound ??= rate
+  })
+  return parked || flight.striking || !(reading?.distance <= NEAR) ? null : sound
 }

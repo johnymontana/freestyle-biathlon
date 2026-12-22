@@ -277,7 +277,8 @@ def fittings(trim):
 
 
 def registration(shell):
-    """N13GR along both sides of the boom, read from the ground: a fictional mark."""
+    """NGR13 along both sides of the boom, read from the ground. A US mark needs a digit right
+    after its N, so no real aircraft can carry this one."""
     glyphs = {
         "N": [[(0, 0), (0, 1), (.62, 0), (.62, 1)]],
         "1": [[(.12, .78), (.36, 1), (.36, 0)]],
@@ -300,7 +301,7 @@ def registration(shell):
             x = x0 + (x1 - x0) * (t - y0) / (y1 - y0)
             return Vector((s * (wide * x + .006), middle + v, z))
 
-        for i, letter in enumerate("N13GR"):
+        for i, letter in enumerate("NGR13"):
             lines = [[(i * step + x * size * .88, (y - .5) * size) for x, y in line]
                      for line in glyphs[letter]]
             shell.strokes(IVORY, lines, .036, place)

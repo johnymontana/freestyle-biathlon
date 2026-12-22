@@ -32,7 +32,7 @@ With the [optional Python environment](#optional-python-workflow), use `.cache-a
 | `LandingLight` and `Strobe`                | The lens under the nose and the white lamp on the fin. Each keeps its own emissive material.                                                                  |
 | `InstrumentPanel`                          | Leave room for the 1.02 × 0.36 m live display at the anchor.                                                                                                  |
 
-Run `node --test tests/helicopter-model.test.js tests/helicopter-views.test.js tests/touchdown.test.js`. Watch the blades spin up in chase view, check the sightline and panel from the cockpit, then compare the visible skids with the footprint on the landing ring in downward view. Recheck rotor clearance and ground contact after changing the geometry. Keep the bear paws on the skids above the contact line, the model under 18,000 triangles and 650 KB, and free of textures. The registration N13GR and the summit mark on the doors are strokes of flat geometry in the recipe.
+Run `node --test tests/helicopter-model.test.js tests/helicopter-views.test.js tests/touchdown.test.js`. Watch the blades spin up in chase view, check the sightline and panel from the cockpit, then compare the visible skids with the footprint on the landing ring in downward view. Recheck rotor clearance and ground contact after changing the geometry. Keep the bear paws on the skids above the contact line, the model under 18,000 triangles and 650 KB, and free of textures. The mark NGR13 on the boom and the summits on the doors are strokes of flat geometry in the recipe. Keep a letter after the N: US registrations need a digit there, so the mark cannot belong to a real aircraft.
 
 ## Race venue
 
