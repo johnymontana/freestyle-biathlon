@@ -158,6 +158,10 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
       // A write can time out after an intent is issued. Only missed counts lost decisions.
       timeoutsByStatement: probe.timeouts,
       retries: stats.retries ?? 0,
+      deferrals: stats.deferrals,
+      waitingWrites: stats.waitingWrites,
+      exhaustedWrites: stats.exhaustedWrites,
+      cancelledDeferrals: stats.cancelledDeferrals,
       turns,
       late,
       latePercent: (100 * late) / turns,

@@ -453,3 +453,106 @@ test('a paced timeout retries just the interrupted statement on the next draw', 
     await field.close()
   }
 })
+
+test('a second write timeout yields to another rider before resuming exactly the interrupted snapshot', async () => {
+  const heat = new Heat(course, entries(2), { seed: 4, rules: '2' })
+  const calls = []
+  const reads = []
+  let first
+  let failures = 0
+  const slow = {
+    ...engine,
+    async call(db, statement, params, samples) {
+      if (statement === catalog.turn) reads.push(db)
+      if (statement === catalog.perceive) {
+        first ??= db
+        calls.push({ db, params })
+        if (db === first && failures++ < 2) throw new Error('mind.perceive: query timed out after 8ms')
+      }
+      return engine.call(db, statement, params, samples)
+    },
+  }
+  const field = await openMinds(slow, heat, { lines, lattice, callMs: 1000, budgetMs: Infinity })
+  try {
+    for (let draw = 0; failures < 3 && draw < 600; draw++) {
+      field.frame()
+      await new Promise((resolve) => setImmediate(resolve))
+      heat.update(1 / 60, new Set(), 0)
+    }
+    assert.equal(failures, 3)
+    assert.equal(calls[1].db, first)
+    assert.notEqual(calls[2].db, first)
+    assert.equal(calls[3].db, first)
+    assert.equal(calls[0].params, calls[3].params)
+    assert.equal(reads.filter((db) => db === first).length, 1)
+    const { retries, deferrals, waitingWrites, errors } = field.stats
+    assert.deepEqual([retries, deferrals, waitingWrites, errors], [2, 1, 0, 0])
+    assert.deepEqual(
+      field.minds().find(({ mind }) => mind.handle === first).mind.situation,
+      calls[0].params.s,
+    )
+  } finally {
+    await field.close()
+  }
+})
+
+test('closing with an interrupted write releases its suspended turn without another call', async () => {
+  const heat = new Heat(course, entries(1), { seed: 4, rules: '2' })
+  let attempts = 0
+  const slow = {
+    ...engine,
+    async call(db, statement, params, samples) {
+      if (statement === catalog.perceive) {
+        attempts++
+        throw new Error('mind.perceive: query timed out after 8ms')
+      }
+      return engine.call(db, statement, params, samples)
+    },
+  }
+  const field = await openMinds(slow, heat, { lines, lattice, callMs: 1000, budgetMs: Infinity })
+  try {
+    for (let draw = 0; !field.stats.waitingWrites && draw < 600; draw++) {
+      field.frame()
+      await new Promise((resolve) => setImmediate(resolve))
+      heat.update(1 / 60, new Set(), 0)
+    }
+    assert.equal(field.stats.waitingWrites, 1)
+  } finally {
+    await field.close()
+  }
+  await field.settle()
+  assert.equal(attempts, 2)
+  assert.equal(field.stats.waitingWrites, 0)
+  assert.equal(field.stats.cancelledDeferrals, 1)
+  assert.equal(field.busy, false)
+})
+
+test('a permanently slow write cannot starve the next decision or keep a reader waiting', async () => {
+  const heat = new Heat(course, entries(1), { seed: 4, rules: '2' })
+  let reads = 0
+  const slow = {
+    ...engine,
+    async call(db, statement, params, samples) {
+      if (statement === catalog.turn) reads++
+      if (statement === catalog.perceive) throw new Error('mind.perceive: query timed out after 8ms')
+      return engine.call(db, statement, params, samples)
+    },
+  }
+  const field = await openMinds(slow, heat, { lines, lattice, callMs: 1000, budgetMs: Infinity })
+  try {
+    let read
+    let settled = false
+    for (let draw = 0; reads < 2 && draw < 600; draw++) {
+      field.frame()
+      await new Promise((resolve) => setImmediate(resolve))
+      heat.update(1 / 60, new Set(), 0)
+      if (field.stats.waitingWrites && !read) read = field.settle().then(() => (settled = true))
+    }
+    assert.equal(reads, 2)
+    assert.equal(settled, true)
+    assert.equal(field.stats.exhaustedWrites, 1)
+    assert.equal(field.stats.errors, 1)
+  } finally {
+    await field.close()
+  }
+})

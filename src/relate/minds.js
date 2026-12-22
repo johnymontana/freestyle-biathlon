@@ -235,6 +235,8 @@ export async function openMinds(
     since: 0,
     pending: null,
     recording: null,
+    resume: null,
+    suspendedMs: 0,
     looked: { station: -Infinity, lane: -1 },
     intended: null,
     held: null,
@@ -248,10 +250,14 @@ export async function openMinds(
   let closed = false
   // A failure lets each rider drop its intent on its next tick, logged, so a replay drops it too.
   let waiting = null
-  const unsubscribe = engine.onFailure(() => {
-    failed = true
+  function releaseWaiters() {
     waiting?.()
     waiting = null
+    for (const state of states) state.resume?.()
+  }
+  const unsubscribe = engine.onFailure(() => {
+    failed = true
+    releaseWaiters()
   })
   const stats = {
     elapsed: engine.elapsed,
@@ -266,6 +272,10 @@ export async function openMinds(
     turns: 0,
     missed: 0,
     retries: 0,
+    deferrals: 0,
+    waitingWrites: 0,
+    exhaustedWrites: 0,
+    cancelledDeferrals: 0,
     late: 0,
     errors: 0,
     crashes: 0,
@@ -295,20 +305,44 @@ export async function openMinds(
         if (wait) await wait
         if (closed || failed) return null
         const samples = (stats.calls[statement.name] ??= [])
-        try {
-          return await engine.call(handle, statement, params, samples)
-        } catch (error) {
-          // Relate aborted this single statement. Resume this snapshot on
-          // the next draw without replaying earlier writes, including Seen
-          // events and feelings. A second failure reaches the turn handler.
-          // Speculative transactions instead roll back as a unit below.
-          if (!pacing || !error.message?.startsWith(statement.name + ': query timed out after ')) throw error
-          if (closed || failed) return null
-          await new Promise((resolve) => (waiting = resolve))
-          if (closed || failed) return null
-          stats.retries++
-          return engine.call(handle, statement, params, samples)
+        // Only an explicitly aborted statement can be retried. The first
+        // timeout waits for a draw. A repeatedly interrupted write yields
+        // to the field until this rider's next slot. Keep the same snapshot
+        // and never replay the preceding writes or hold a transaction open.
+        for (let attempt = 0; !closed && !failed; attempt++) {
+          if (attempt) stats.retries++
+          try {
+            return await engine.call(handle, statement, params, samples)
+          } catch (error) {
+            if (!pacing || !error.message?.startsWith(statement.name + ': query timed out after '))
+              throw error
+            if (closed || failed) return null
+            if (!attempt) await new Promise((resolve) => (waiting = resolve))
+            else {
+              const state = statement.kind === 'write' && states.find((s) => s.mind.handle === handle)
+              if (!state) throw error
+              // At most one extra rider slot per statement. A permanent
+              // timeout must not prevent the next decision or debug read.
+              if (attempt === 2) {
+                stats.exhaustedWrites++
+                throw error
+              }
+              stats.deferrals++
+              stats.waitingWrites++
+              const at = engine.elapsed()
+              await new Promise((resolve) => {
+                state.resume = () => {
+                  state.resume = null
+                  resolve()
+                }
+              })
+              state.suspendedMs += engine.elapsed() - at
+              stats.waitingWrites--
+              if (closed || failed) stats.cancelledDeferrals++
+            }
+          }
         }
+        return null
       },
     },
     // Keep the speculative writes inside their transaction, even if the
@@ -448,6 +482,7 @@ export async function openMinds(
 
   function start(state) {
     const before = engine.elapsed()
+    state.suspendedMs = 0
     const pending = { due: heat.ticks + LAG, done: false, result: undefined }
     state.recording = turn(state, pending)
       .catch((error) => {
@@ -457,7 +492,7 @@ export async function openMinds(
       .finally(() => {
         pending.done = true
         state.recording = null
-        stats.turnMs.push(engine.elapsed() - before)
+        stats.turnMs.push(engine.elapsed() - before - state.suspendedMs)
       })
     state.pending = pending
     stats.turns++
@@ -505,15 +540,20 @@ export async function openMinds(
         waiting = null
         return go()
       }
-      if (pacing && field.busy) return
+      if (pacing && states.some((s) => s.recording && !s.resume)) return
       const counting = heat.riders.find((r) => r.race.phase === 'count')
       const i = plan.pick({
         clock: heat.clock,
         spent,
         count: counting ? counting.race.count : null,
-        due: (k) => states[k].rider.race.phase === 'ski' && !states[k].pending && !states[k].recording,
+        due: (k) =>
+          !!states[k].resume ||
+          (states[k].rider.race.phase === 'ski' && !states[k].pending && !states[k].recording),
       })
-      if (i !== null) start(states[i])
+      if (i === null) return
+      const state = states[i]
+      if (state.resume) state.resume()
+      else start(state)
     },
     // Whether a turn is in flight.
     get busy() {
@@ -556,8 +596,7 @@ export async function openMinds(
       closed = true
       bind(brains, null)
       // A turn waiting for a frame wakes and stops before its next call.
-      waiting?.()
-      waiting = null
+      releaseWaiters()
       unsubscribe()
       await gate.close()
       await Promise.allSettled(minds.map((m) => freeMind(engine, m)))
