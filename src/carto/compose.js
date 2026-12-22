@@ -155,13 +155,23 @@ export function visible(layer, view, state) {
   return (!layer.bands || layer.bands.includes(view.band)) && (!layer.when || layer.when(view, state))
 }
 
+// Milliseconds spent drawing maps since the last call, for the performance monitor (#301).
+let drawn = 0
+export function drawTime() {
+  const ms = drawn
+  drawn = 0
+  return ms
+}
+
 // state.track, if given, is a bandTracker() kept by the surface, so its band
 // holds steady near a limit.
 export function compose(c, view, state, { layers, options }) {
+  const began = performance.now()
   c.setTransform(view.pixelWidth / view.w, 0, 0, view.pixelHeight / view.h, 0, 0)
   const s = { ...options, ...state, out: { keys: new Set() } }
   if (s.track) view.band = s.track(view.metresPerPixel)
   for (const layer of layers) if (visible(layer, view, s)) layer.draw(c, view, s)
+  drawn += performance.now() - began
   return s.out
 }
 // The 3D scout's map drape (#294): the course map's contours and slope classes

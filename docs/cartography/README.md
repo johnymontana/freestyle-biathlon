@@ -93,6 +93,14 @@ These images support the cartography review of December 2026. The review, the cr
   - [wild-map-goat-cliff.jpg](wild-map-goat-cliff.jpg): the course map at the detail band on Rising Wolf: sighting diamonds by the line, two dashed goat cliffs, one named Goat cliff where the goat was seen.
   - [wild-map-sightings-phone.jpg](wild-map-sightings-phone.jpg): the top of Rising Wolf on a phone with the sightings and the readout.
 
+- `quality-*.jpg` show the units, colour and access settings of #300, captured with `pnpm dev` in headless Chromium on 22 December 2026.
+  - [quality-colour-safe-us.jpg](quality-colour-safe-us.jpg): Rising Wolf in US units and UTM coordinates with the colour-safe slope classes, striped over 40 and 45 degrees, 80 ft contours and the key.
+  - [quality-keyboard-focus.jpg](quality-keyboard-focus.jpg): the same course with the colour-safe life zones, a feature in keyboard focus and the map's focus ring.
+  - [quality-chart-us.jpg](quality-chart-us.jpg): the flight chart in US units, with maximum elevation figures in hundreds of feet.
+  - [quality-phone.jpg](quality-phone.jpg) and [quality-landscape-us.jpg](quality-landscape-us.jpg): Logan Pass on a 390 px phone and an 800 by 390 landscape phone, the scale bar clear of the course and the readout clear of the tools.
+
+[credits.md](credits.md) lists the source, date and licence of every map layer.
+
 [style.md](style.md) is the map style guide: palette, type classes, scale bands and layer order.
 
 [indigenous-names-draft.md](indigenous-names-draft.md) is an unreviewed draft list of Indigenous place names for issue #284. No name in it is approved or used by the game.

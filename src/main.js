@@ -1006,6 +1006,8 @@ async function loadScene(mode, course) {
     await document.fonts.ready
     signal.throwIfAborted()
     graphics.configure(options.quality, options.adaptive)
+    // The course map's tiles make room for the scene's (#301).
+    atlas.free()
     if (!world) world = new World($('view'), atlas.places, graphics.detail)
     else world.setQuality(graphics.detail)
     world.options = options
@@ -2844,7 +2846,7 @@ let hudDelta = 0,
   replayDelta = 0
 let last = performance.now()
 function measureFrame(ts) {
-  if (!phases) return monitor.frame(ts, graphics, world, { relate: relate?.spent() })
+  if (!phases) return monitor.frame(ts, graphics, world, { relate: relate?.spent(), map: atlas?.spent() })
   const counts = rendererCounts(world.renderer)
   world.renderer.info.reset()
   const times = phases.snapshot()
@@ -2853,7 +2855,7 @@ function measureFrame(ts) {
   window.glacierPerf = { counts, phases: times }
   if (race?.phase !== 'count') (window.glacierRelate ??= []).push(spent ?? 0)
   else if (__RELATE__ && riderMinds && run?.heat?.ticks === 0) riderMinds.stats.countdownMs.push(spent ?? 0)
-  monitor.frame(ts, graphics, world, { relate: spent, ...times }, counts)
+  monitor.frame(ts, graphics, world, { relate: spent, ...times, map: atlas?.spent() }, counts)
 }
 
 // The graded range's sound cues (#322), tracked from one step of the player's race to the next.

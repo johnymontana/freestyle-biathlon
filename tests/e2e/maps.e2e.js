@@ -9,6 +9,7 @@ import { chromium } from 'playwright'
 
 const port = 4187
 const origin = `http://127.0.0.1:${port}/`
+const offline = new URL('../../Glacier-Rush.html', import.meta.url).href
 const vite = fileURLToPath(new URL('../../node_modules/vite/bin/vite.js', import.meta.url))
 const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 const WAIT = 180_000
@@ -37,7 +38,14 @@ after(async () => {
 })
 
 // The course map open on `run`, with the player's `options` stored.
-async function openMap({ url = origin, run = 13, options = {}, context: more = {} } = {}) {
+async function openMap({
+  url = origin,
+  run = 13,
+  query = '',
+  options = {},
+  context: more = {},
+  block = false,
+} = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...more })
   await context.addInitScript((o) => localStorage.setItem('glacier.controls.v2', JSON.stringify(o)), {
     version: 2,
@@ -45,11 +53,12 @@ async function openMap({ url = origin, run = 13, options = {}, context: more = {
     adaptive: false,
     ...options,
   })
+  if (block) await context.route(/^https?:/, (route) => route.abort())
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
-  await page.goto(url + '?run=' + run)
+  await page.goto(url + '?run=' + run + query)
   await page.waitForFunction(() => document.getElementById('courseCount').textContent.includes('/'), null, {
     timeout: WAIT,
   })
@@ -159,6 +168,110 @@ test('touch targets on the phone map are 44 px', async () => {
         .map(([id, r]) => id + ' ' + r.width.toFixed(0) + 'x' + r.height.toFixed(0)),
     )
     assert.deepEqual(small, [])
+  } finally {
+    await close()
+  }
+})
+
+// Shares of a map's pixels, sampled on a grid over the canvas: the acid of the race line and its
+// labels, the relief's light snow, green forest, blue water and shade, and how many colours.
+const look = (page) =>
+  page.evaluate(() => {
+    const canvas = document.getElementById('topo')
+    const { width: w, height: h } = canvas
+    const { data } = canvas.getContext('2d').getImageData(0, 0, w, h)
+    const n = { acid: 0, light: 0, green: 0, water: 0 },
+      colours = new Set()
+    let all = 0
+    for (let i = 0; i < data.length; i += 4 * 7) {
+      const [r, g, b] = data.subarray(i, i + 3)
+      all++
+      colours.add(((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4))
+      if (r > 200 && g > 235 && b < 90) n.acid++
+      else if (r > 205 && g > 210 && b > 210) n.light++
+      else if (g > r + 6 && g >= b) n.green++
+      else if (b > r + 18 && b > 190) n.water++
+    }
+    return { ...Object.fromEntries(Object.entries(n).map(([k, v]) => [k, v / all])), colours: colours.size }
+  })
+// Waits until the map's tiles have settled: two looks half a second apart agree.
+async function settled(page) {
+  let last = ''
+  for (let i = 0; i < 60; i++) {
+    await page.waitForTimeout(500)
+    const now = JSON.stringify(await look(page))
+    if (now === last) return JSON.parse(now)
+    last = now
+  }
+  throw new Error('the map never settled')
+}
+const shot = (page, name) =>
+  page.locator('#topo').screenshot({ path: new URL(name + '.png', shots).pathname })
+
+test('the course map and the park view draw the ground, water and the race line', async () => {
+  const { page, errors, close } = await openMap()
+  try {
+    await page.locator('#explore').selectOption('area')
+    const park = await settled(page)
+    await shot(page, 'map-park')
+    assert.ok(park.colours > 150, 'park colours ' + park.colours)
+    assert.ok(park.green > 0.08, 'park forest ' + park.green)
+    assert.ok(park.light > 0.08, 'park snow ' + park.light)
+    await page.locator('#explore').selectOption('line')
+    const course = await settled(page)
+    await shot(page, 'map-course')
+    assert.ok(course.acid > 0.002 && course.acid < 0.05, 'race line ' + course.acid)
+    assert.ok(course.green > 0.05, 'course forest ' + course.green)
+    assert.ok(course.water > 0.02, 'Two Medicine Lake ' + course.water)
+    assert.ok(course.colours > 150, 'course colours ' + course.colours)
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
+
+test('the offline file draws every layer of the map without a network', async () => {
+  const { page, errors, close } = await openMap({ url: offline, block: true })
+  try {
+    await page.locator('#explore').selectOption('line')
+    await page.locator('#layers').click()
+    const boxes = await page
+      .locator('#layerMenu input[type=checkbox]')
+      .evaluateAll((all) => all.map((e) => e.id))
+    assert.ok(boxes.length >= 7, boxes.join())
+    for (const id of boxes) await page.locator('#' + id).uncheck()
+    let before = await settled(page)
+    for (const id of boxes) {
+      // Sightings has nothing to draw before a run.
+      if (id === 'layerSightings') continue
+      await page.locator('#' + id).check()
+      const after = await settled(page)
+      assert.notDeepEqual(after, before, id + ' draws nothing')
+      before = after
+    }
+    await shot(page, 'map-offline-layers')
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
+
+test('the performance monitor gives the maps their own time', async () => {
+  const { page, errors, close } = await openMap({ query: '&perf=1' })
+  try {
+    await page.locator('#closeMap').click()
+    await page.locator('#start').click()
+    await page.locator('#panel > .primary').click()
+    await page.locator('#hud').waitFor({ state: 'visible', timeout: WAIT })
+    await page.waitForFunction(
+      () => {
+        const row = document.querySelector('[data-cost="map"]')
+        return !row.hidden && +row.querySelector('b').textContent > 0
+      },
+      null,
+      { timeout: WAIT },
+    )
+    assert.deepEqual(errors, [])
   } finally {
     await close()
   }

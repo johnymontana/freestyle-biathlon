@@ -1,5 +1,5 @@
 import { bandTracker, isWide } from './carto/bands.js'
-import { compose, presets } from './carto/compose.js'
+import { compose, drawTime, presets } from './carto/compose.js'
 import { along, runNumber } from './carto/draw.js'
 import { rect } from './carto/labels.js'
 import { glacierAt, glacierReadout } from './carto/layers/glaciers.js'
@@ -17,7 +17,7 @@ import { DISTRICTS, districtById, districtFrames, districtView, parkFrame } from
 import { insetBox } from './carto/layers/inset.js'
 import { slopeAt } from './carto/layers/slope.js'
 import { climbs, drawProfile, profileReadout } from './carto/profile.js'
-import { divideSide } from './carto/layers/relief.js'
+import { TILE_BUDGET, divideSide } from './carto/layers/relief.js'
 import { LEGACY } from './carto/bands.js'
 import { flightGuidance, flightLesson } from './flight-guidance.js'
 import { flightGuide } from './flight-sites.js'
@@ -471,12 +471,12 @@ export class Atlas {
   }
   // The key lists what the last paint drew (legend.js), rebuilt only when that changes.
   renderKey() {
-    const signature = legendSignature(this.keys, this.band)
+    const signature = legendSignature(this.keys, this.band, this.lineBand)
     if (signature === this.keySignature) return
     this.keySignature = signature
     const ratio = window.devicePixelRatio || 1
     const { w, h } = keyStyle.swatch
-    const sections = legendFor(this.keys, this.band).map(({ title, entries }) => {
+    const sections = legendFor(this.keys, this.band, this.lineBand).map(({ title, entries }) => {
       const section = document.createElement('section')
       const heading = document.createElement('h4')
       heading.textContent = title
@@ -842,6 +842,7 @@ export class Atlas {
     this.keys = out.keys
     bedrockToggle(this, view)
     this.band = view.band
+    this.lineBand = this.relief.band?.(view)
     if (this.keyOpen) this.renderKey()
     const here = this.distance === null ? null : along(l, this.distance, this.lateral)
     const focus = focused(this)
@@ -919,6 +920,7 @@ export class Atlas {
   configure(options) {
     this.options = options
     const before = usUnits() + paletteKey()
+    this.relief.limit?.(TILE_BUDGET[options.quality] ?? TILE_BUDGET[1])
     setUnits(options.units)
     setCoordinates(options.coordinates)
     setColourSafe(options.palette === 'colour-safe')
@@ -932,6 +934,15 @@ export class Atlas {
     this.relief.refresh?.()
     this.preview()
     if (!$('atlas').hidden) this.paint()
+  }
+  // Milliseconds the maps took since the last call: tiles painted and maps drawn (#301).
+  spent() {
+    return (this.relief.spent?.() ?? 0) + drawTime() || undefined
+  }
+  // Gives the map tiles back when a race or a flight loads; the minimaps paint what they need.
+  free() {
+    this.relief.free?.()
+    this.run?.bases.clear()
   }
   // The current course-map view of the #topo canvas.
   view(canvas = $('topo')) {

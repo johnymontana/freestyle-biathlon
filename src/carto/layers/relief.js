@@ -31,6 +31,9 @@ import { stroke } from './contours.js'
 import { bounds, toWorld } from '../vectors.js'
 
 export const TILE = 512
+// Cached tile pixels by graphics profile (#301), Battery saver first: 13 and 42 MiB, which
+// with the one tile being painted stay under 16 and 48 MB.
+export const TILE_BUDGET = [13, 42, 42].map((n) => n * TILE * TILE)
 const RAD = Math.PI / 180
 // Level 0 is one overview tile of the whole park, the fallback of last
 // resort; levels 1 to 5 are the bands. Each level's tiles nest in the last's.
@@ -228,9 +231,10 @@ export function* paint(grid, s, i, j, data, mask = null, { overlay = null, park 
     snowy: new Uint8Array(TILE * TILE),
     lake: new Uint8Array(TILE * TILE),
   }
+  yield
   yield* T.at.prepare()
-  for (let v = 0; v < n; v += 48) {
-    sampleRows(T, v, Math.min(n, v + 48))
+  for (let v = 0; v < n; v += 24) {
+    sampleRows(T, v, Math.min(n, v + 24))
     yield
   }
   for (let k = 0; k < s.smooth; k++) {
@@ -254,8 +258,8 @@ export function* paint(grid, s, i, j, data, mask = null, { overlay = null, park 
     T.dots = new Float32Array(TILE * TILE)
     yield* krummholz(T.dots, TILE, s, i, j, (x, z) => elevation(field, x, z), T.at, T.west)
   }
-  for (let v = 0; v < TILE; v += 24) {
-    colourRows(T, v, Math.min(TILE, v + 24))
+  for (let v = 0; v < TILE; v += 12) {
+    colourRows(T, v, Math.min(TILE, v + 12))
     yield
   }
   if (!overlay || !contours.bands[band]) return []
@@ -473,7 +477,10 @@ function polygonPixels(park, layer, x0, z0, m) {
 // canvas(w, h) makes a tile canvas; schedule(run) calls run(remaining) when
 // the page is idle, where remaining() gives the milliseconds left.
 // park, if given, is the vector pack, whose water and ice replace the raster's.
-export function reliefPainter(grid, { canvas, schedule, budget = 20 * TILE * TILE, park = null }) {
+// budget caps the cached pixels (4 bytes each), the overview tile among them. A view that
+// needs more tiles than fit takes the next coarser band's, so its own tiles never evict each
+// other; draw.band(view) names the band drawn, for the contours and the key.
+export function reliefPainter(grid, { canvas, schedule, budget = TILE_BUDGET[1], park = null }) {
   const mask = park && vectorMask(park),
     west = divideSide(park)
   // Cached tiles by key: { image, overlay, labels, size }. The overlay holds
@@ -482,8 +489,10 @@ export function reliefPainter(grid, { canvas, schedule, budget = 20 * TILE * TIL
     queue = new Map(),
     waiting = new Set()
   let used = 0,
+    spent = 0,
     job = null,
-    busy = false
+    busy = false,
+    ready = false
   const key = (b, i, j) => b + '/' + i + '/' + j
   // A tile job; its canvases are made when it first runs.
   const start = (b, i, j) => {
@@ -503,12 +512,15 @@ export function reliefPainter(grid, { canvas, schedule, budget = 20 * TILE * TIL
         park,
         west,
       })
+      yield
+      t.c.putImageData(t.frame, 0, 0)
+      if (!lines) return
+      yield
+      t.o.putImageData(t.oframe, 0, 0)
     })()
     return t
   }
   const finish = (t) => {
-    t.c.putImageData(t.frame, 0, 0)
-    if (t.overlay) t.o.putImageData(t.oframe, 0, 0)
     const entry = {
       image: t.image,
       overlay: t.overlay ?? null,
@@ -517,32 +529,57 @@ export function reliefPainter(grid, { canvas, schedule, budget = 20 * TILE * TIL
     }
     tiles.set(t.k, entry)
     queue.delete(t.k)
-    // The overview and park tiles stay: they are every other band's fallback.
-    if (t.b > 1) used += entry.size
-    for (const [k, e] of tiles) {
-      if (used <= budget) break
-      if (k[0] < '2') continue
-      tiles.delete(k)
-      used -= e.size
-    }
+    used += entry.size
+    trim()
     return entry
   }
+  const drop = (k, e) => {
+    tiles.delete(k)
+    used -= e.size
+    // Give the pixels back now rather than at the next collection.
+    e.image.width = 0
+    if (e.overlay) e.overlay.width = 0
+  }
+  // Drops the least recently used tiles over the budget. The one overview tile stays: it is
+  // every band's last fallback.
+  const trim = () => {
+    for (const [k, e] of tiles) {
+      if (used <= budget) break
+      if (k[0] !== '0') drop(k, e)
+    }
+  }
   function run(remaining) {
+    // The maps that waited for a tile draw again in a slice of their own.
+    if (ready) {
+      ready = false
+      const calls = [...waiting]
+      waiting.clear()
+      for (const f of calls) f()
+      busy = queue.size > 0
+      if (busy) schedule(run)
+      return
+    }
+    const began = performance.now()
     do {
       job ??= [...queue.values()].at(-1)
       if (!job) break
+      // A tile warmed ahead never pushes out one that a map drew.
+      if (job.warm && used + TILE * TILE > budget) {
+        queue.delete(job.k)
+        job = null
+        continue
+      }
       if (job.steps.next().done) {
         finish(job)
         job = null
-        const calls = [...waiting]
-        waiting.clear()
-        for (const f of calls) f()
+        ready = true
       }
     } while (remaining() > 2)
-    busy = queue.size > 0
+    busy = queue.size > 0 || ready
     if (busy) schedule(run)
+    spent += performance.now() - began
   }
-  const want = (b, i, j, repaint) => {
+  const want = (b, i, j, repaint, warm = false) => {
     const k = key(b, i, j)
     if (repaint) waiting.add(repaint)
     if (queue.has(k)) {
@@ -550,6 +587,7 @@ export function reliefPainter(grid, { canvas, schedule, budget = 20 * TILE * TIL
       queue.delete(k)
       queue.set(k, t)
     } else queue.set(k, start(b, i, j))
+    queue.get(k).warm = warm
     // Forget the oldest requests a moving map no longer shows.
     for (const [old, t] of queue) {
       if (queue.size <= 32) break
@@ -569,9 +607,10 @@ export function reliefPainter(grid, { canvas, schedule, budget = 20 * TILE * TIL
     }
     return entry
   }
-  // Warm the park tiles in idle time so later fallbacks rarely wait.
+  // Warm the park tiles in idle time so later fallbacks rarely wait. They leave the cache
+  // like any other when it is full.
   const size = (b) => TILE * SPECS[b].metres
-  for (let i = 0; i * size(1) < W; i++) for (let j = 0; j * size(1) < H; j++) want(1, i, j)
+  for (let i = 0; i * size(1) < W; i++) for (let j = 0; j * size(1) < H; j++) want(1, i, j, null, true)
 
   // Calls each(i, j, x, z, put) for the band's tiles over the view, inside
   // the view's transform; put(image, sx, sy, sw, x, z, side) draws part of a
@@ -602,7 +641,20 @@ export function reliefPainter(grid, { canvas, schedule, budget = 20 * TILE * TIL
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) each(i, j, i * span, j * span, put, span)
     c.restore()
   }
-  const bandOf = (view) => 1 + Math.max(0, BANDS.indexOf(view.band))
+  // Pixels a tile of a level takes, with its contour overlay.
+  const weight = (b) => TILE * TILE * (contours.bands[SPECS[b].name] ? 2 : 1)
+  // The view's level, or the finest coarser one whose tiles over the view fit the budget.
+  const bandOf = (view) => {
+    let b = 1 + Math.max(0, BANDS.indexOf(view.band))
+    const { l, t, r, b: bottom } = bounds(view, 0)
+    for (; b > 1; b--) {
+      const span = size(b)
+      const n = (lo, hi, limit) =>
+        Math.min(Math.ceil(limit / span) - 1, Math.floor(hi / span)) - Math.max(0, Math.floor(lo / span)) + 1
+      if (n(l, r, W) * n(t, bottom, H) * weight(b) <= budget - TILE * TILE) break
+    }
+    return b
+  }
 
   function draw(c, view, repaint) {
     const b = bandOf(view)
@@ -625,7 +677,9 @@ export function reliefPainter(grid, { canvas, schedule, budget = 20 * TILE * TIL
           for (const _ of t.steps);
           if (job === t) job = null
           entry = finish(t)
-        } else entry = hit(coarse, I, J)
+        }
+        // Not marked as used, or a fallback could push out the view's own tiles.
+        else entry = tiles.get(key(coarse, I, J))
         if (entry) {
           const m = SPECS[coarse].metres
           put(entry.image, (x - I * outer) / m, (z - J * outer) / m, span / m, x, z, span)
@@ -649,13 +703,29 @@ export function reliefPainter(grid, { canvas, schedule, budget = 20 * TILE * TIL
   // Drops the tiles whose contours or colours a setting changed (#300); they paint again on
   // demand. The overview and park tiles have neither contours nor units, so they stay.
   draw.refresh = () => {
-    for (const [k, e] of tiles)
-      if (k[0] > '1') {
-        tiles.delete(k)
-        used -= e.size
-      }
-    for (const [k, t] of queue) if (t.b > 1) queue.delete(k)
-    if (job && job.b > 1) job = null
+    drain(1)
+  }
+  const drain = (keep) => {
+    for (const [k, e] of tiles) if (+k[0] > keep) drop(k, e)
+    for (const [k, t] of queue) if (t.b > keep) queue.delete(k)
+    if (job && job.b > keep) job = null
+  }
+  // The band whose tiles draw() uses for a view.
+  draw.band = (view) => SPECS[bandOf(view)].name
+  // Gives the memory back, all but the overview tile, when a race or a flight loads (#301).
+  draw.free = () => drain(0)
+  // Sets the cap, in pixels, and trims to it.
+  draw.limit = (pixels) => {
+    budget = pixels
+    trim()
+  }
+  // Pixels held now.
+  draw.held = () => used
+  // Milliseconds spent painting tiles since the last call, for the performance monitor.
+  draw.spent = () => {
+    const ms = spent
+    spent = 0
+    return ms
   }
   return draw
 }

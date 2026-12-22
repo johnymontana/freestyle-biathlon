@@ -205,14 +205,15 @@ export function* stroke(overlay, size, band, heights, n, p, m, x0, z0, { ice, ro
       if (s % period < on) stamp(helper, size, size, ax + o, ay + o, bx + o, by + o, minorWidth, 1 - g / flat)
     }
   }
-  for (let b = p - 2; b < p + size + 1; b += 64) {
-    trace(heights, n, step * lines.unit, p - 2, p + size + 1, b, Math.min(p + size + 1, b + 64), emit)
+  for (let b = p - 2; b < p + size + 1; b += 32) {
+    trace(heights, n, step * lines.unit, p - 2, p + size + 1, b, Math.min(p + size + 1, b + 32), emit)
     yield
   }
 
   const labels = style.label.bands.includes(band)
     ? ladders(heights, n, p, m, x0, z0, size, lines, { water, rock, ice })
     : []
+  yield
   // Break the lines under each number.
   for (const l of labels) {
     const hw = (textWidth(l.t) / 2 + style.label.gap) / lines.scale,
@@ -238,7 +239,8 @@ export function* stroke(overlay, size, band, heights, n, p, m, x0, z0, { ice, ro
   const ground = rgb(contour.ground),
     blue = rgb(contour.ice)
   const { opacity } = style
-  for (let v = 0, k = 0; v < size; v++)
+  for (let v = 0, k = 0; v < size; v++) {
+    if (v % 128 === 0) yield
     for (let u = 0; u < size; u++, k++) {
       const a = Math.max(
         index[k] * opacity.index,
@@ -256,6 +258,7 @@ export function* stroke(overlay, size, band, heights, n, p, m, x0, z0, { ice, ro
       overlay[q + 2] = ink[2]
       overlay[q + 3] = Math.round(a * 255)
     }
+  }
   return labels.map(({ x, z, a, t, ice }) => ({ x, z, a, t, ice }))
 }
 
@@ -353,7 +356,8 @@ export const contours = {
   bands: Object.keys(style.bands).filter((b) => style.bands[b]),
   keys: ['contour', 'contour-index', 'contour-helper'],
   draw(c, view, state) {
-    const lines = contourLines(view.band)
+    // The painter may draw a coarser band's tiles than the view's (#301).
+    const lines = contourLines(state.relief?.band?.(view) ?? view.band)
     if (state.relief) {
       if (lines.minor) mark(state, 'contour')
       if (lines.index) mark(state, 'contour-index')

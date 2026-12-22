@@ -704,19 +704,26 @@ export const entryLabel = (entry, band) =>
 
 // The key's sections for the entries a frame drew at a band: [{ id, title,
 // entries: [{ id, label, wide, draw }] }], sections and entries in key order.
-export function legendFor(keys, band) {
+// `lines` is the band whose contours were drawn, when the painter used another's (#301).
+export function legendFor(keys, band, lines = band) {
   const shown = ENTRIES.filter((e) => keys.has(e.id))
   return SECTIONS.map((s) => ({
     ...s,
     entries: shown
       .filter((e) => e.section === s.id)
-      .map((e) => ({ id: e.id, label: entryLabel(e, band), wide: !!e.wide, draw: e.draw })),
+      .map((e) => ({
+        id: e.id,
+        label: entryLabel(e, e.id.startsWith('contour') ? lines : band),
+        wide: !!e.wide,
+        draw: e.draw,
+      })),
   })).filter((s) => s.entries.length)
 }
 
 // A string that changes when the key would: compare before rebuilding it.
-export const legendSignature = (keys, band) =>
+export const legendSignature = (keys, band, lines = band) =>
   band +
+  lines +
   heightName() +
   paletteKey() +
   ':' +
