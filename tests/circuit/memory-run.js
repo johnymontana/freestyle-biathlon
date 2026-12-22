@@ -1,5 +1,5 @@
-// One WASM instance per process. Keep the course, engine and Circuit event alive
-// across heats, but release all seven private stores at each finish.
+// Keep the course and WASM instance for both passes. Start each pass with a
+// fresh event and carry its causes across the same twelve heats.
 import assert from 'node:assert/strict'
 import { makeCourse } from '../../src/geo.js'
 import { courseLattice } from '../../src/relate/lattice.js'
@@ -24,10 +24,12 @@ const { memory } = await loadEngine()
 const mib = () => memory.buffer.byteLength / 1048576
 const engine = await mindEngine()
 const world = await courseWorld(engine, course)
-const event = {}
+let event
 const heats = []
 try {
-  for (let seed = 1; seed <= 12; seed++) {
+  for (let i = 0; i < 24; i++) {
+    const seed = (i % 12) + 1
+    if (seed === 1) event = {}
     const entries = setup.make()
     let opened
     const { field } = await runMindHeat(course, entries, {
@@ -56,8 +58,11 @@ try {
     assert.equal(late + errors, 0)
     const revisions = riders.reduce((n, { mind }) => n + (mind.revisionSeq ?? 0), 0)
     assert.equal(revisions > 0, history)
-    if (seed > 1) assert.ok(riders.some(({ mind }) => mind.social.causes.length))
-    heats.push({ seed, opened, end: mib(), turns, revisions })
+    const restored = riders.reduce((n, { mind }) => n + mind.social.causes.length, 0)
+    assert.equal(restored > 0, seed > 1)
+    const work = { seed, turns, revisions, restored }
+    if (i >= 12) assert.deepEqual(work, heats[i - 12].work)
+    heats.push({ work, opened, end: mib() })
   }
   console.log(JSON.stringify(heats))
 } finally {

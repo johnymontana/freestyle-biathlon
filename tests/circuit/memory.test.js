@@ -10,11 +10,11 @@ async function circuit(mode) {
   const script = fileURLToPath(new URL('./memory-run.js', import.meta.url))
   const { stdout } = await promisify(execFile)(process.execPath, [script, mode])
   const heats = JSON.parse(stdout)
-  assert.equal(heats.length, 12)
+  assert.equal(heats.length, 24)
   return heats
 }
 
-test('Rising Wolf reuses WASM memory across twelve seven-mind heats', async (t) => {
+test('Rising Wolf reuses WASM memory when repeating twelve seven-mind heats', async (t) => {
   const [on, off] = await Promise.all([circuit('on'), circuit('off')])
   const growth = (heats, count) => heats[count - 1].end - heats[0].opened
   const first = growth(on, 1)
@@ -29,8 +29,9 @@ test('Rising Wolf reuses WASM memory across twelve seven-mind heats', async (t) 
   }
   assert.ok(first < 20, `First heat grew by ${first} MiB`)
   assert.ok(withHistory <= 1.25 * withoutHistory, 'History added over 25% across three heats')
-  // Linear memory cannot shrink. Equal endpoints prove that no heat in
-  // the second half needed another page, including reopening the field.
-  assert.equal(on[11].end, on[5].end, 'WASM grew after the sixth heat with history')
-  assert.equal(off[11].end, off[5].end, 'WASM grew after the sixth heat without history')
+  // Linear memory cannot shrink. Compare two identical workloads, including
+  // reopening the field, so a larger race in the first pass cannot look like
+  // failure to reuse memory from that race.
+  assert.equal(on[23].end, on[11].end, 'WASM grew on the second pass with history')
+  assert.equal(off[23].end, off[11].end, 'WASM grew on the second pass without history')
 })
