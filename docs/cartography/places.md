@@ -1,8 +1,12 @@
-# Place cards: fields, facts and sources
+# Places: card fields, map overlays and their sources
 
-The place cards (#297) tell players where each course lies. The data is in [`src/carto/places.js`](../../src/carto/places.js) and [`tests/places.test.js`](../../tests/places.test.js) checks it. The maintainer reviews the text.
+This page lists the sources for what the game says about the park: the place cards, the flight callouts and the course map's bedrock and life zone layers. The game's wording is its own; the facts come from the pages and data listed here. Nothing here is for navigation.
 
-## Fields
+## Place cards (#297)
+
+The place cards tell players where each course lies. The data is in [`src/carto/places.js`](../../src/carto/places.js) and [`tests/places.test.js`](../../tests/places.test.js) checks it. The maintainer reviews the text.
+
+### Card fields
 
 | Field             | How it is filled                                                                                                                                                                                                                                                                                                                   |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -16,7 +20,7 @@ The place cards (#297) tell players where each course lies. The data is in [`src
 
 No live claims (today's snow, weather or road status) and no name origins. Name origins wait for the decision on #284.
 
-## Sources
+### Card sources
 
 | Key         | Source                                                                                                                                                                                                                                                                                        |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -28,7 +32,7 @@ No live claims (today's snow, weather or road status) and no name origins. Name 
 | `glaciers`  | Fagre, D.B., McKeon, L.A., Dick, K.A., and Fountain, A.G., 2017, [Glacier margin time series](https://doi.org/10.5066/F7P26WB1) of the named glaciers of Glacier National Park: area change 1966 to 2015, rounded to whole percent.                                                           |
 | `watershed` | USGS Watershed Boundary Dataset and National Hydrography Dataset, as the park pack's watershed mask (#283).                                                                                                                                                                                   |
 
-## Facts by course
+### Facts by course
 
 | Run | Course          | Facts (source)                                                                                                                                        |
 | --- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -49,3 +53,34 @@ No live claims (today's snow, weather or road status) and no name origins. Name 
 ## Flight callouts
 
 During a tour the flight display shows one line when the helicopter crosses the Continental Divide (from the watershed mask), comes within 1.2 km of a GNIS valley point, or passes within 1.5 km of a named glacier (2015 margin) or one of the larger named lakes. Each is said once a tour, at most one every 40 seconds, never near a landing site, while slowing, parked or under a warning, and not with Names off. A new tour starts them again; resuming a saved tour after a reload does too.
+
+## Bedrock (#298)
+
+The **Bedrock** layer draws the scenery `stone` layer, `src/assets/scenery/<region>-stone.bin`, for the five course regions (Logan Pass, Many Glacier, Two Medicine, North Fork and Lake McDonald). Each file is a 64 by 64 grid of 160 m cells around its region, about 1 KB, already shipped for the 3D cliffs. [`scripts/scenery-winter.mjs`](../../scripts/scenery-winter.mjs) built it from the 24 April 2020 [NPS Geologic Resources Inventory](https://irma.nps.gov/DataStore/Reference/Profile/1038956) digital geologic map of Glacier National Park, which adapts Whipple's 1992 USGS map I-1508-F at 1:100,000, by grouping its map units into four colour families. The map draws those families, blended between cell centres as the 3D cliffs blend them, on rock and on open ground in the treeline belt and alpine. It is generalised: the source scale and the 160 m cells cannot place a contact closer than a few hundred metres, and a family groups several units.
+
+| Key line                                                                                                                                                           | Map units (GRI symbol) | Colour in the field                 | Source                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Grinnell Formation, red argillite. Its iron rusted red where the retreating Belt Sea left the mud to the air. About 1.5 to 1.4 billion years old.                  | Ygl                    | `#a1766b`, the 3D cliffs' red       | Unit grouping: GRI map unit descriptions as used in `scripts/scenery-winter.mjs`. Colour from oxidised iron exposed to air as the Belt Sea retreated, and the age of the Belt rocks (roughly 1.5 to 1.4 billion years): NPS, [Geologic Formations, Glacier National Park](https://www.nps.gov/glac/learn/nature/geologicformations.htm).                                                         |
+| Appekunny and Empire formations, green argillite. Its iron, starved of oxygen on the Belt Sea floor, turned to green chlorite. About 1.5 to 1.4 billion years old. | Yap, Ye                | `#6a807b`, the 3D cliffs' green     | Grouping as above. Green from iron reduced without oxygen on the sea floor and converted to chlorite: NPS, [Geologic Formations](https://www.nps.gov/glac/learn/nature/geologicformations.htm).                                                                                                                                                                                                  |
+| Helena, Altyn and related formations, pale limestone and dolomite. Carbonate beds laid down in the Belt Sea. About 1.5 to 1.4 billion years old.                   | Yh, Ya, Ywt            | `#aaa9a1`, the 3D cliffs' pale grey | Grouping as above ("pale weathered carbonates" in `scripts/scenery-winter.mjs`). Limestone and dolomite among the Belt Supergroup's rocks: NPS, [Geologic Formations](https://www.nps.gov/glac/learn/nature/geologicformations.htm).                                                                                                                                                             |
+| Diorite and dark mixed beds, dark rock. Includes diorite like the Purcell Sill, magma forced between limestone beds about 780 million years ago.                   | Zd, Ypb, Yapp          | `#666971`, the 3D cliffs' dark grey | Grouping as above ("darker west-side mix or igneous rock"). The Purcell Sill, a dark band of diorite intruded between limestone beds about 780 million years ago: NPS, [Geologic Formations](https://www.nps.gov/glac/learn/nature/geologicformations.htm). Reading Zd as that diorite is this project's, from the unit symbol; the family also holds other dark units, so the line says "like". |
+
+The colours are the linear colours of `rockGLSL` in `src/winter-shader.js` converted to sRGB, so the overlay agrees with the cliffs in the 3D scout; `tests/carto-bedrock.test.js` holds that.
+
+Not drawn: the Lewis Overthrust and the sill band as lines. The shipped stone layer holds only the four families, with the sill's diorite grouped among other dark units and no fault lines, so the map cannot place either from data in the repository. Drawing them needs the GRI fault and unit polygons as a new source.
+
+## Life zones (#295)
+
+The **Life zones** layer and the course note come from the game's own forest model (`habitat()` and `canopy()` in `src/botany.js`), not from a vegetation map. That model's treeline, near 2,090 m west of the Continental Divide and 1,830 m east of it, follows the NPS figures below.
+
+| Text                                                                                        | Source                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Treeline about 2,100 m (6,900 ft) on the west slope and 1,800 m (6,000 ft) on the east side | NPS, [Life Zones, Glacier National Park](https://www.nps.gov/glac/learn/education/life_zones.htm)                                                                                                                                                                                                        |
+| "the drier, windier east side"                                                              | The same page: the montane zone on the eastern slopes is "largely restricted to the dry foothills"; frequent chinook winds on the east side. NPS, [Trees and Shrubs](https://www.nps.gov/glac/learn/nature/treesandshrubs.htm): aspen parklands on the east side, "frequently visited by chinook winds". |
+| Cedar forest: western redcedar on the wet west side                                         | NPS, [Trees and Shrubs](https://www.nps.gov/glac/learn/nature/treesandshrubs.htm): cedar-hemlock forests in the southwest of the park, at the eastern edge of their range. The game models redcedar, not hemlock, so the map names only cedar.                                                           |
+| Montane forest: lodgepole pine, western larch                                               | NPS, [Life Zones](https://www.nps.gov/glac/learn/education/life_zones.htm) and [Trees and Shrubs](https://www.nps.gov/glac/learn/nature/treesandshrubs.htm)                                                                                                                                              |
+| Subalpine forest: Engelmann spruce and subalpine fir                                        | NPS, [Life Zones](https://www.nps.gov/glac/learn/education/life_zones.htm): the lower subalpine a dense forest of spruce and fir                                                                                                                                                                         |
+| Treeline belt: whitebark pine and krummholz                                                 | NPS, [Life Zones](https://www.nps.gov/glac/learn/education/life_zones.htm) and [Trees and Shrubs](https://www.nps.gov/glac/learn/nature/treesandshrubs.htm): whitebark pine near timberline, stunted and twisted krummholz above 6,000 feet                                                              |
+| Alpine: sedge, rock and snow above the trees                                                | NPS, [Life Zones](https://www.nps.gov/glac/learn/education/life_zones.htm): alpine tundra above treeline, expanses of bare rock                                                                                                                                                                          |
+
+The NPS pages were read on 22 December 2026.

@@ -134,6 +134,31 @@ test('perception reaches the mind: the situation, four NEAR riders replaced each
     heat.riders[2].race.phase = 'range'
     assert.ok(await perceiveMind(engine, mind, perceive(me, heat), [], 31))
     assert.equal(near().length, 3)
+    // The first empty turn clears NEAR. On the next one, keep the complete
+    // snapshot while sending only changed fields to the engine.
+    for (const other of heat.riders.slice(1)) other.race.phase = 'range'
+    const writes = []
+    const traced = {
+      call(handle, statement, params) {
+        writes.push({ statement, params })
+        return engine.call(handle, statement, params)
+      },
+    }
+    assert.ok(await perceiveMind(traced, mind, perceive(me, heat), [], 31.2))
+    assert.deepEqual(near(), [])
+    assert.equal(writes[0].statement, catalog.perceive)
+    me.race.boost = 52
+    const alone = perceive(me, heat)
+    // A missed write must leave this field pending for the next turn.
+    assert.equal(await perceiveMind({ call: () => null }, mind, alone, [], 31.4), null)
+    assert.ok(await perceiveMind(traced, mind, alone, [], 31.6))
+    assert.equal(writes[1].statement, catalog.situation)
+    assert.deepEqual(writes[1].params.s, { boost: 52 })
+    const fresh = await decide(engine, mind, { station: 100, run: 13, near: [] })
+    assert.equal(fresh.situation.boost, 52)
+    assert.equal(fresh.situation.place, alone.situation.place)
+    assert.equal(fresh.situation.t, 31.6)
+    assert.deepEqual(fresh.near, [])
     // Forty witnessed events leave the newest 32.
     const seen = Array.from({ length: 40 }, (_, k) => ({
       seq: k,
@@ -144,6 +169,7 @@ test('perception reaches the mind: the situation, four NEAR riders replaced each
       t: k,
     }))
     assert.ok(await perceiveMind(engine, mind, { ...first, seen }, [], 32))
+    assert.equal(near().length, 4)
     const kept = read(mind.handle, 'MATCH (s:Seen) RETURN s.seq AS seq ORDER BY seq').map((r) => r.seq)
     assert.deepEqual(
       kept,

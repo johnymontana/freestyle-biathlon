@@ -30,6 +30,8 @@ import { placeCallouts } from './carto/callouts.js'
 import { placeCardHtml } from './place-card.js'
 import { RunMap, replayTrack } from './run-map.js'
 import { readGhost } from './formats.js'
+import { bedrockLine, bedrockToggle, lifeZone, stoneFor, zoneLine } from './atlas-ecology.js'
+import { zoneNote } from './carto/zones.js'
 
 const $ = (id) => document.getElementById(id)
 // Scratch canvases for the slope overlay (#288).
@@ -199,6 +201,10 @@ export class Atlas {
     $('fit').onclick = () => this.choose(this.line)
     // The layers menu (#288): trails, slope and hazards, snow and names.
     this.layers = { trails: true, slope: false, snow: false, names: true }
+    // The life zones (#295), off at first.
+    Object.assign(this.layers, { zones: false })
+    // The bedrock (#298), off at first.
+    Object.assign(this.layers, { bedrock: false })
     $('layers').onclick = () => this.toggleLayers()
     for (const name of Object.keys(this.layers)) {
       const box = $('layer' + name[0].toUpperCase() + name.slice(1))
@@ -498,6 +504,7 @@ export class Atlas {
     ;[...$('lineList').children].forEach((b, j) => b.setAttribute('aria-pressed', this.courses[j] === l))
     $('description').textContent =
       (l.difficulty ? 'Off-piste ' + l.difficulty + '/6 · ' : '') + l.level + ' · ' + l.desc
+    $('zoneNote').textContent = zoneNote(l, this.westOf)
     $('explore').value = overview ? 'area' : this.is3D ? '3d' : 'line'
     this.explore()
   }
@@ -740,7 +747,7 @@ export class Atlas {
       '<span>' +
       Math.round(l.pts[0].alt) +
       ' m</span><span>' +
-      (p != null ? profileReadout(l, p, this.line.grid) : 'Elevation') +
+      (p != null ? profileReadout(l, p, this.line.grid) + lifeZone(this, l, p) : 'Elevation') +
       '</span><span>' +
       Math.round(l.pts.at(-1).alt) +
       ' m</span>'
@@ -835,12 +842,15 @@ export class Atlas {
         done: this.done,
         layers: this.layers,
         makeCanvas,
+        westOf: this.westOf,
+        stone: stoneFor(this),
       },
       this.air ? presets.flightChart : presets.courseMap,
     )
     this.pins = out.pins ?? []
     this.badges = out.badges ?? []
     this.keys = out.keys
+    bedrockToggle(this, view)
     this.band = view.band
     if (this.keyOpen) this.renderKey()
     const here = this.distance === null ? null : along(l, this.distance, this.lateral)
@@ -868,6 +878,7 @@ export class Atlas {
     if (valid && this.probe) {
       const lake = lakeAt(this.park, ...pt)
       near = (lake ? lake.name + '\n' : '') + glacierReadout(glacierAt(this.park, ...pt)) + near
+      near = bedrockLine(this, ...pt) + near
     }
     const [px, pz] = pt
     // The slope overlay (#288) classes the same angle.
@@ -880,7 +891,7 @@ export class Atlas {
       '° ' +
       (angle > 1 ? aspect : '') +
       ' · ' +
-      kind
+      zoneLine(this, kind, px, pz, w < NARROW)
     // The sea it drains to (#283).
     const sea = drainage(this.park, ...pt)
     // On a narrow map the readout keeps to three lines: no coordinates, the sea

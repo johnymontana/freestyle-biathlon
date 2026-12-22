@@ -2,6 +2,8 @@
 // Each rider's prices and routes belong to the graph on its mind handle.
 import { STEP } from '../terrain.js'
 import { cellId, LANES, CENTRE_LANE, GLADE_LANES } from './lattice.js'
+import { branch } from '../speed.js'
+import { THINK } from './think.js'
 import { conditions } from './statements/shortcut.js'
 import { batches } from './execute.js'
 import { isOpen } from './seed.js'
@@ -12,6 +14,25 @@ export function mapGrid(lattice, { skill }) {
     last: lattice.meta.stations - 1,
     stride: skill > 0.75 ? 1 : 2,
     lanes: skill > 0.75 ? LANES.map((_, i) => i) : skill < 0.4 ? [0, 2, 4, 6] : [0, 2, 4, 6, 8],
+  }
+}
+
+// A skier can move across the narrow strip before losing balance (#151).
+// Share only actual spots on that strip. Scenic and air lines stay private.
+export function corridor(g) {
+  const start = LANES.length + g.i * GLADE_LANES.length
+  return GLADE_LANES.flatMap((x, i) => (Math.abs(x) <= branch.shortcut.narrow ? [start + i] : []))
+}
+
+// Load and trial the same cells, including on the coarser maps.
+export function forkWindow(fork, side) {
+  return {
+    lanes: corridor(fork),
+    first: Math.ceil(fork.enter / STEP),
+    last: Math.floor(fork.exit / STEP),
+    d: fork.enter,
+    x: LANES[side],
+    threshold: THINK.hazard,
   }
 }
 
@@ -110,8 +131,7 @@ export function mapSteps(lattice, persona, beliefs = []) {
     // staged here, so the route read cannot choose a shortcut at load time.
     if (!warmed) {
       warmed = true
-      const lane = shortcutLane(fork.i)
-      steps.push([conditions, { run: lattice.meta.run, lane, d: fork.enter, x: LANES[side] }])
+      steps.push([conditions, { run: lattice.meta.run, ...forkWindow(fork, side) }])
       steps.push([catalog.trialRoute, { from: entry, to }])
     }
   }

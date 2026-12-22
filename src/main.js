@@ -895,6 +895,7 @@ async function raceHeat() {
 function settleCircuit() {
   const due = circuitHeat?.course === race?.course.id && run?.heat && race.phase === 'done'
   if (circuitOutcome || !due || !run.settled) return circuitOutcome
+  if (__RELATE__) riderMinds?.remember()
   circuitOutcome = circuit.record(run.results())
   return circuitOutcome
 }
@@ -1174,6 +1175,7 @@ const openFieldMinds =
           .then(([engine, { openMinds }, { FRAME_CALL_MS, rateFor }]) =>
             openMinds(engine, heat, {
               lines,
+              event: circuitHeat ? circuit.event : null,
               world: () => relateWorlds.current,
               rate: rateFor(graphics.level),
               callMs: FRAME_CALL_MS,
@@ -1496,6 +1498,8 @@ async function startSki(course, signal) {
     thinking && run.heat && openFieldMinds(run.heat, lines.value, brains, signal),
   ])
   signal.throwIfAborted()
+  // Exclude the field's loading work from the first countdown draw.
+  if (__RELATE__ && phases && riderMinds) relate?.spent()
   world.setRivals(run.rivals, run.heat?.player, run.heat && livePlaces(run.heat))
   world.setLivery(riding?.palette)
   hudField?.dispose()
@@ -2776,6 +2780,7 @@ function measureFrame(ts) {
   // Tests read the latest frame here, and the Relate time of every frame of the race (#63).
   window.glacierPerf = { counts, phases: times }
   if (race?.phase !== 'count') (window.glacierRelate ??= []).push(spent ?? 0)
+  else if (__RELATE__ && riderMinds && run?.heat?.ticks === 0) riderMinds.stats.countdownMs.push(spent ?? 0)
   monitor.frame(ts, graphics, world, { relate: spent, ...times }, counts)
 }
 
