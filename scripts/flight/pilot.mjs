@@ -23,15 +23,19 @@ const HZ = 60,
 let grid = null
 const grounds = new Map()
 
-// Rules 1's ground, or rules 2's with the landing zones for a Handling level (#346).
-export function loadGround(rules = 1, handling = 'standard') {
-  const key = rules === 2 ? handling : 'rules 1'
-  if (grounds.has(key)) return grounds.get(key)
+export function loadGrid() {
   if (!grid) {
     const data = gunzipSync(readFileSync(new URL('../../src/assets/geo/glacier.bin', import.meta.url)))
     grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength))
   }
-  grounds.set(key, flightGround(grid, rules === 2 ? landingZones({ handling }) : undefined))
+  return grid
+}
+
+// Rules 1's ground, or rules 2's with the landing zones for a Handling level (#346).
+export function loadGround(rules = 1, handling = 'standard') {
+  const key = rules === 2 ? handling : 'rules 1'
+  if (grounds.has(key)) return grounds.get(key)
+  grounds.set(key, flightGround(loadGrid(), rules === 2 ? landingZones({ handling }) : undefined))
   return grounds.get(key)
 }
 

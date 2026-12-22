@@ -15,6 +15,7 @@ import {
 import { blow, clarity, clearAir } from './flight-whiteout.js'
 import { clearApproach, debrief, watch } from './flight-score2.js'
 import { brief } from './flight-briefing.js'
+import { learn } from './flight-school.js'
 import { radio } from './flight-radio.js'
 import { unload, wait } from './flight-group.js'
 import { clearCounts, newLeg, restart, shudder, strike } from './flight-strikes.js'
@@ -25,6 +26,7 @@ export { createAir } from './flight-air.js'
 export { createPlumes } from './flight-plumes.js'
 export { createScenery } from './flight-snow.js'
 export { landingZones } from './flight-zones.js'
+export { School, schoolMenu } from './flight-school.js'
 
 // Flight rules 2 (ADR 0049): power, weight and the air for Flight, and the matching autopilot
 // behaviour. The game imports this module lazily when a tour flight starts under rules 2, the
@@ -154,6 +156,8 @@ export const rules2 = Object.freeze({
   // The leg briefing and the guide on the radio (#353).
   brief,
   radio,
+  // The hints after a take-off from the base (#354).
+  learn,
 
   // Landings on the zones of #346: slopes (#347) and the toe-in (#348).
   touch,

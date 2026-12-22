@@ -13,13 +13,14 @@
 // and fails under TOE arrivals (#348), and climbs out of every site on Expert toward Rising Wolf, whose group is the heaviest, and toward one other
 // drop, a different one for each site, failing on any strike (#346). tests/flight-pilot.test.js
 // climbs out toward other drops and on the other levels. --climbs flies every pair, which
-// takes several minutes more.
+// takes several minutes more. Last it flies flight school's checkride (#354).
 import { appendFileSync } from 'node:fs'
 import { gradeFor } from '../../src/flight-grades.js'
 import { HANDLING } from '../../src/flight-rules.js'
 import { sites } from '../../src/flight-sites.js'
 import { planRoute } from '../../src/flight-route.js'
 import { climbOut, fly, gradeOf, onApproach } from './pilot.mjs'
+import { checkride } from './school.mjs'
 
 const args = process.argv.slice(2).filter((a) => a !== '--')
 const at = args.indexOf('--rules')
@@ -125,6 +126,14 @@ if (rules === 2) {
     ...strikes.map((r) => `- ${r.leg}: ${r.strike}`),
     '',
   )
+  // Flight school's six steps by a scripted pilot (#354).
+  const ride = checkride()
+  failed ||= ride.done < 6 || ride.strikes > 0
+  table.push(
+    `Flight school: ${ride.done} / 6 steps in ${ride.seconds.toFixed(0)} s, ${ride.strikes} strikes, ` +
+      `landing ${ride.grade} ${ride.points}.`,
+    '',
+  )
 }
 console.log(table.join('\n'))
 if (process.env.GITHUB_STEP_SUMMARY)
@@ -132,7 +141,7 @@ if (process.env.GITHUB_STEP_SUMMARY)
 if (failed) {
   console.error(
     'A leg did not land within 240 s, scored below B at Standard, settled, met the torque clamp, ' +
-      'or its autopilot went over torque or warned of terrain too long, or the toe-in arrived too seldom, or a climb-out struck.',
+      'or its autopilot went over torque or warned of terrain too long, or the toe-in arrived too seldom, a climb-out struck, or flight school was not passed.',
   )
   process.exit(1)
 }

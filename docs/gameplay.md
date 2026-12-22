@@ -104,6 +104,23 @@ Your guide talks you in with short captions under the warnings: the pad in sight
 
 Each site has a pilot grade from 1 to 13, taken from the lowest run number it serves, so the air gets harder along the suggested order. The autopilot flies a glide slope to the hover and stays within the power limits.
 
+#### Flight school
+
+**Heli-Ski Tour → Flight school** is about five minutes of hover practice at West Glacier in calm air. Your first new tour offers it once, and you can skip it. Pause within 300 m of the base to find it in the air. It never touches your tour.
+
+| Step       | What to do                                                                           |
+| ---------- | ------------------------------------------------------------------------------------ |
+| Hover      | Hold 5 m, give or take 2 m, for 5 seconds.                                           |
+| Pedal turn | Turn all the way round within 10 m of the pad's centre.                              |
+| Hover-taxi | Go 60 m ahead and stop in the painted box.                                           |
+| Sideways   | Slide 30 m right to the third box without turning more than 20°.                     |
+| Circuit    | Climb to 60 m, turn back and line up on the boxes and the pad.                       |
+| Landing    | Set down inside the base ring. A firm landing does not count. It is graded as usual. |
+
+Each step waits until you have flown it. The ring beside the instruction fills as you go and a tick marks it done. The school remembers finished steps and carries on from the next. After all six, drills open as you reach their pilot grade, by landing there or picking the run: **Wind hover** at 3, a **Slope pad** of 4° at 8 and the **Toe-in bar** at 13.
+
+If you skip the school, one-line control hints follow your first take-off from the base. Each stays until you have done what it says.
+
 ### Land and choose a run
 
 | Line up · Watch the drift arrow                                                                    | Hold still · Wait for 100%                                                             |

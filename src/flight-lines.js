@@ -75,3 +75,24 @@ export const calls = {
   spot: 'Right on the spot. Nice.',
   firm: 'That was firm. Everyone okay back here.',
 }
+
+// Flight school (#354): each step's name and what to do.
+export const school = {
+  intro: 'Five minutes of hover practice at the base in calm air. Nothing depends on it.',
+  start: 'Start',
+  carry: 'Carry on',
+  again: 'Fly it again',
+  done: '✓',
+  back: 'Back to the second box, then keep the nose still',
+  steps: {
+    hover: ['Hover', 'Lift to 5 m and hold it there'],
+    pedal: ['Pedal turn', 'Turn all the way round over the pad'],
+    taxi: ['Hover-taxi', 'Taxi 60 m ahead and stop in the box'],
+    slide: ['Sideways', 'Slide right to the third box, nose still'],
+    circuit: ['Circuit', 'Climb to 60 m, turn back and line up on the boxes and the pad'],
+    land: ['Landing', 'Set it down inside the base ring'],
+    wind: ['Wind hover', 'Nose into the wind. Hold over the H for 8 seconds'],
+    slope: ['Slope pad', 'Uphill skid first, then lower the other one slowly'],
+    toe: ['Toe-in bar', 'Toes on the bar, tail over the edge, for 4 seconds'],
+  },
+}

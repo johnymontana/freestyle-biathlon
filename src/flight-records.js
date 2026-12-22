@@ -8,12 +8,15 @@ const list = (ids) => (v) => {
   const kept = Array.isArray(v) ? ids.filter((id) => v.includes(id)) : []
   return kept.length ? kept : null
 }
+const SCHOOL = ['offered', 'hover', 'pedal', 'taxi', 'slide', 'circuit', 'land', 'wind', 'slope', 'toe']
 const union = (a, b) => [...new Set([...a, ...b])]
 
 // `merge` joins a file's record with this browser's.
 export const flightRecords = {
   // Drops whose leg briefing the player put away (#353).
   briefed: { key: 'rush.briefed.flight2', clean: list(drops), merge: union },
+  // Flight school's steps and drills done, and whether it has been offered (#354).
+  school: { key: 'rush.school.flight2', clean: list(SCHOOL), merge: union },
 }
 
 function local(storage) {

@@ -741,3 +741,17 @@ test('rules 2 names the shared pad beside its run, and the caption takes the les
   assert.match(read(), /^03 Reynolds Creek\n/)
   assert.match(read(), /A LESSON/)
 })
+
+test('flight school draws its instruction, how far the step has come and a tick, over the key', async (t) => {
+  const { draw, read, arcs, symbols } = await mount(t, { x: drop.x, z: drop.z - 2500, y: y + 600 })
+  const drawn = (share) => {
+    draw({ caption: 'Hold it there', share, lesson: 'A key' })
+    return arcs.some((a) => Math.abs(a.end - a.start - share * Math.PI * 2) < 1e-9)
+  }
+  assert.ok(drawn(0.4))
+  assert.match(read(), /HOLD IT THERE/)
+  assert.match(read(), /A KEY/)
+  assert.ok(!symbols.includes('check'))
+  assert.ok(drawn(1))
+  assert.ok(symbols.includes('check'))
+})

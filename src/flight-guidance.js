@@ -279,13 +279,30 @@ function overlay(c, camera, view, contact, guide, display) {
   const status = [...warnings, cruise].filter(Boolean).join(' · ')
   const space = narrow ? right - left : right - left - 2 * side - 12
   let y = top + 3 * row + 11
-  function banner(label, color) {
+  // `share`, in flight school (#354), draws how far the step has come as an arc, then a tick.
+  function banner(label, color, share) {
     if (!label) return
-    const width = Math.min(space, Math.max(8 * font, label.length * 0.58 * font + 20))
+    const mark = share === undefined ? 0 : row + 6
+    const width = Math.min(space, Math.max(8 * font, label.length * 0.58 * font + 20) + 2 * mark)
     // Rules 2's longer lines go under the mini-map where they would run behind it (#353).
     if (flight.model && w / 2 - width / 2 < map.right) y = Math.max(y, map.bottom + 6)
     panel(w / 2, y, width, row + 5)
-    text(label.toUpperCase(), w / 2, y + (row + 5) / 2, width, color, font + 2)
+    const middle = y + (row + 5) / 2
+    text(label.toUpperCase(), w / 2, middle, width - 2 * mark, color, font + 2)
+    if (mark) {
+      const x = w / 2 - width / 2 + row / 2 + 6
+      for (const [end, shade] of [
+        [1, 'gray'],
+        [share, lime],
+      ]) {
+        c.beginPath()
+        c.arc(x, middle, row / 2 - 3, -Math.PI / 2, Math.PI * (2 * end - 0.5))
+        c.strokeStyle = shade
+        c.lineWidth = 4
+        c.stroke()
+      }
+      if (share >= 1) draw(c, 'check', x + width - row - 12, middle, font + 4)
+    }
     y += row + 9
   }
   banner(cue, impact || (!contact.parked && r.correction) ? amber : lime)
@@ -293,8 +310,10 @@ function overlay(c, camera, view, contact, guide, display) {
   banner(display.autopilot.label, display.autopilot.color)
   if (!impact && !warnings.length) {
     // The guide on the radio (#353) takes the lesson's line, but not a landing stage's.
-    if (display.caption) banner(display.caption, 'white')
-    if ((!cue || contact.parked) && (!display.caption || contact.stage)) banner(display.lesson, 'white')
+    const { caption, share } = display
+    banner(caption, 'white', share)
+    if (share !== undefined || ((!cue || contact.parked) && (!caption || contact.stage)))
+      banner(display.lesson, 'white')
     // A place callout (#297) under every other banner, so it never covers a warning.
     banner(display.callout, 'white')
   }
@@ -515,6 +534,7 @@ export function flightGuidance(host, atlas, park) {
         dt = 1 / 60,
         lesson,
         caption,
+        share,
         drop,
         autopilot,
         notice,
@@ -600,6 +620,7 @@ export function flightGuidance(host, atlas, park) {
         impact,
         lesson,
         caption,
+        share,
         callout,
         autopilot: active
           ? { label: autopilotStatus(autopilot), color: lime }

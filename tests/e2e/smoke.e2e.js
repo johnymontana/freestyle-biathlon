@@ -197,6 +197,8 @@ for (const [name, url, rules, options] of [
     try {
       await page.locator('#tour').click()
       await page.getByRole('button', { name: 'New tour' }).click()
+      // The first tour offers flight school (#354).
+      if (rules === '2') await page.getByRole('button', { name: 'Skip' }).click()
       await page.waitForFunction(() => document.getElementById('flight').dataset.rules, null, {
         timeout: WAIT,
       })
