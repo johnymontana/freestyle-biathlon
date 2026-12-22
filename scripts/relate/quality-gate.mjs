@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs'
 
 const RUN_KEYS = ['courses', 'riders', 'seeds', 'rules', 'player']
+const RANGE_KEYS = ['courses', 'riders', 'seeds', 'sweepSeeds', 'shooterSeeds', 'rules', 'policy']
 
 // Reads and checks a band file. Throws on a band that names an unknown milestone, a band whose
 // min is above its max, or a gate run with a missing setting.
@@ -17,8 +18,17 @@ export function checkBands(bands) {
     if (typeof m.title !== 'string' || typeof m.closed !== 'boolean')
       throw new Error(`milestone ${key} needs a title and closed: true or false`)
   }
+  const { range } = bands
   const all = [
     ...Object.entries(bands.heat ?? {}).map(([m, b]) => [m, b]),
+    // The graded range's (#328): every ranged entry of its groups.
+    ...Object.entries({
+      ...range?.shooters,
+      ...range?.field,
+      ...range?.gateField,
+      ...range?.steep,
+      ...range?.last,
+    }).filter(([, b]) => typeof b === 'object'),
     ...Object.entries(bands.player ?? {}).flatMap(([level, ms]) =>
       Object.entries(ms).map(([m, b]) => [`${level} ${m}`, b]),
     ),
@@ -41,6 +51,10 @@ export function checkBands(bands) {
   if (bands.gate) {
     const missing = RUN_KEYS.filter((k) => bands.gate[k] === undefined)
     if (missing.length) throw new Error(`gate run is missing ${missing.join(', ')}`)
+  }
+  if (range) {
+    const missing = [...RANGE_KEYS, 'hits'].filter((k) => range[k] === undefined)
+    if (missing.length) throw new Error(`range run is missing ${missing.join(', ')}`)
   }
   return bands
 }
