@@ -5,6 +5,8 @@ import { minded } from '../../src/rivals/minded.js'
 import { v2 } from '../../src/rivals/policy.js'
 import { openSeeded } from '../../src/relate/seed.js'
 import { loadLines } from '../../src/relate/lines.js'
+import { LANES } from '../../src/relate/lattice.js'
+import { forkSpan, forkWindow } from '../../src/relate/map.js'
 import { openMinds } from '../../src/relate/minds.js'
 import { openWorld } from '../../src/relate/pack.js'
 import { opening } from '../../src/relate/paddock.js'
@@ -103,6 +105,36 @@ async function example(engine, source) {
   }
 }
 
+export function mindReads(active, heat, rider, revision) {
+  const { run, shortcutSpots, map } = active
+  const named = reads(
+    { ...mind, ...history, grudges, shortest, ranking, belief },
+    {
+      s: 0,
+      run,
+      lanes: LANES.length,
+      shortcuts: shortcutSpots,
+      near: heat.riders.filter((r) => r !== rider).map((r) => r.id),
+      context: 'ski/pack/close/wild',
+      target: 'player',
+      d: rider.race.d,
+      x: rider.race.lateral,
+      key: revision?.key ?? '',
+      since: -1,
+      threshold: 0.25,
+      from: 4,
+      to: 184,
+    },
+  )
+  // publishClaims needs a lane count. The shortcut read needs the actual fork lanes and bounds.
+  const fork = heat.course.glades.find((g) => g.type === 'shortcut')
+  if (fork) {
+    const { side } = forkSpan(fork, map.stride)
+    named.push({ statement: conditions, params: { run, ...forkWindow(fork, side) } })
+  }
+  return named
+}
+
 // Follow minds-runner.mjs until just past the gate, then hold the field still for inspection.
 async function snapshot(engine, course, { source, seed, count, index }) {
   const lines = await loadLines(course)
@@ -147,31 +179,14 @@ async function snapshot(engine, course, { source, seed, count, index }) {
       }
     }
     const rider = rivals[index]
-    const { handle } = field.minds()[index].mind
+    const active = field.minds()[index].mind
+    const { handle } = active
     const [revision] = await engine.call(handle, belief)
     return {
       handle,
       close,
       title: title + ' · ' + rider.name,
-      reads: reads(
-        { ...mind, ...history, grudges, shortest, conditions, ranking, belief },
-        {
-          s: 0,
-          run: course.run,
-          lanes: 9,
-          near: heat.riders.filter((r) => r !== rider).map((r) => r.id),
-          context: 'ski/pack/close/wild',
-          target: 'player',
-          d: rider.race.d,
-          x: rider.race.lateral,
-          lane: 4,
-          key: revision?.key ?? '',
-          since: -1,
-          threshold: 0.25,
-          from: 4,
-          to: 184,
-        },
-      ),
+      reads: mindReads(active, heat, rider, revision),
     }
   } catch (error) {
     await field?.close()
