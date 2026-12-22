@@ -142,7 +142,7 @@ Keep the existing thirteen ski routes, shooting ranges, scores, permanent links 
 
 ## What changed after the first release
 
-The tour now flies **flight rules 2**. [ADR 0049](../../adr/ADR/0049.md) records the decisions and the [player guide](../../gameplay.md#flight-rules-2) describes the result. The tables above keep the original goals. `?flight=1` still flies them as built.
+The tour now flies **flight rules 2**. [ADR 0049](../../adr/ADR/0049.md) records the decisions and the [player guide](../../gameplay.md#flight-rules-2) describes the result. The tables on this page keep the original goals. `?flight=1` still flies them as built.
 
 | Original goal | Now |
 | --- | --- |

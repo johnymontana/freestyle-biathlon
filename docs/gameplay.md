@@ -67,7 +67,7 @@ The chase camera trails as you speed up, takes a little of your bank, widens fro
 
 The helicopter answers too. The rotor disc leans the way you push the stick just before the cabin does, and arches as you pull power. The landing light comes on below 60 m and its pool shows the snow ahead of the skids. The shadow falls away from the sun and slides in under the skids as you come down, so watch it to judge the last few metres. The left door slides open when the group steps out or boards.
 
-You can hear the flight as well. The blades slap harder as you pull power, in a descending turn and in a flare. The rotor sags for a moment at the torque limit. The wind follows your airspeed, so you hear a headwind in a hover. Snow hisses in a whiteout, and the cockpit dulls everything outside. A quick double tone repeats while **Terrain ahead** or **Sink rate** shows, though terrain sounds it only once as you slow to land, and a falling pair marks settling or the torque limit. Everything a tone tells you is also on the screen, so you can turn **Warning tones** down in **Sound mix**. A short squelch comes before each radio caption.
+You can hear the flight as well. The blades slap harder as you pull power, in a descending turn and in a flare. The rotor sags for a moment at the torque limit. The wind follows your airspeed, so you hear a headwind in a hover. Snow hisses in a whiteout, and the cockpit dulls everything outside. A quick double tone marks **Terrain ahead** and **Sink rate**. It repeats while terrain is ahead at speed, and sounds only once as you slow to land. A falling pair marks settling or the torque limit. Everything a tone tells you is also on the screen, so you can turn **Warning tones** down in **Sound mix**. A short squelch comes before each radio caption.
 
 ### Read the flight instruments
 
@@ -110,25 +110,25 @@ The tour flies **flight rules 2**, the mountain air and power model below, which
 
 #### Pilot grades
 
-Each site has a **pilot grade** from 1 to 13, taken from the lowest run number it serves, so the flying gets harder along the suggested order. All 13 runs stay open from the start. The grades describe this game's made-up landing sites. They say nothing about real flying or the real places. The wind is what Standard gives you.
+Each site has a **pilot grade** from 1 to 13, taken from the lowest run number it serves, so the flying gets harder along the suggested order. All 13 runs stay open from the start. The grades describe this game's made-up landing sites. They say nothing about real flying or the real places. The wind is what Standard gives you 30 m above the pad, and what the leg briefing shows. It drops as you come down, to about half at the height of the sock.
 
-| Run                | Landing zone and ring radius | Wind at the pad, m/s | What is new                             |
-| ------------------ | ---------------------------- | -------------------- | --------------------------------------- |
-| 01 Logan Pass      | Level shelf, 12 m            | 0, gusts 2           | First landing in calm air               |
-| 02 Hidden Lake     | Same start as 01             | 0, gusts 2           | A second run from the same landing      |
-| 03 Reynolds Creek  | Level shelf, 12 m            | 4, gusts 5           | Steady wind                             |
-| 04 Many Glacier    | Level shelf, 12 m            | 5, gusts 7           | Crossing the Divide, with lift and sink |
-| 05 Two Medicine    | Level shelf, 11 m            | 5, gusts 9           | Gusts                                   |
-| 06 Bowman Lake     | Level shelf, 11 m            | 4, gusts 9           | A snow cloud from the rotor wash        |
-| 07 Lake McDonald   | Level shelf, 11 m            | 4, gusts 9           | Flat light                              |
-| 08 Piegan Shoulder | 4° slope, 10 m               | 6, gusts 10          | Landing on a slope                      |
-| 09 Numa Woods      | Clearing, 10 m               | 5, gusts 10          | A steep approach between trees          |
-| 10 Josephine Bowl  | 2° shelf, 10 m               | 6, gusts 11          | Thin power                              |
-| 11 Garden Wall     | 2° ridge, 9 m                | 10, gusts 16         | A ridge in strong wind                  |
-| 12 Mount Brown     | 3° knoll, 8 m                | 8, gusts 16          | Whiteout and flat light together        |
-| 13 Rising Wolf     | Toe-in bar, 5 × 12 m         | 12, gusts 18         | Holding the toes on a summit bar        |
+| Run                | Landing zone and ring radius | Wind 30 m above the pad, m/s | What is new                             |
+| ------------------ | ---------------------------- | ---------------------------- | --------------------------------------- |
+| 01 Logan Pass      | Level shelf, 12 m            | 0, gusts 2                   | First landing in calm air               |
+| 02 Hidden Lake     | Same start as 01             | 0, gusts 2                   | A second run from the same landing      |
+| 03 Reynolds Creek  | Level shelf, 12 m            | 4, gusts 5                   | Steady wind                             |
+| 04 Many Glacier    | Level shelf, 12 m            | 5, gusts 7                   | Crossing the Divide, with lift and sink |
+| 05 Two Medicine    | Level shelf, 11 m            | 5, gusts 9                   | Gusts                                   |
+| 06 Bowman Lake     | Level shelf, 11 m            | 4, gusts 9                   | A snow cloud from the rotor wash        |
+| 07 Lake McDonald   | Level shelf, 11 m            | 4, gusts 9                   | Flat light                              |
+| 08 Piegan Shoulder | 4° slope, 10 m               | 6, gusts 10                  | Landing on a slope                      |
+| 09 Numa Woods      | Clearing, 10 m               | 5, gusts 10                  | A steep approach between trees          |
+| 10 Josephine Bowl  | 2° shelf, 10 m               | 6, gusts 11                  | Thin power                              |
+| 11 Garden Wall     | 2° ridge, 9 m                | 10, gusts 16                 | A ridge in strong wind                  |
+| 12 Mount Brown     | 3° knoll, 8 m                | 8, gusts 16                  | Whiteout and flat light together        |
+| 13 Rising Wolf     | Toe-in bar, 5 × 12 m         | 12, gusts 18                 | Holding the toes on a summit bar        |
 
-A pickup is always a level pad with a 12 m ring, in the same air as its run's start. At Hidden Lake's the wind is 3 m/s, gusting 4.
+A pickup is always a level pad with a 12 m ring, in the same air as its run's start. The exception is the Hidden Lake pickup, where the wind is 3 m/s, gusting 4, measured the same way.
 
 #### Fly like a mountain pilot
 
@@ -136,17 +136,17 @@ These habits work at every site in the game.
 
 - **Approach into the wind.** Read the sock or the wind arrow, then come in from downwind with your nose toward it.
 - **Keep some airspeed until the last 20 m.** Moving air through the rotor saves power and keeps you out of your own downwash and snow cloud.
-- **Look at the stake, not the snow.** Blowing or flat snow hides your drift. The stake, the ring and the trees show it.
+- **Look at the stake, not the snow.** Blowing or flat snow hides your drift. The ring, the trees and, from Bowman Lake on, the stake show it.
 - **If it is not working, go around.** Add lift, fly forward and come back. It costs nothing.
 - **Cross ridges high and at about 45°.** The lee side sinks, and at an angle you can turn away with less of a turn.
-- **Never descend steeply with no airspeed.** That is how settling with power starts.
+- **Never drop fast with no airspeed.** Sinking faster than 4 m/s below 8 m/s of airspeed is how settling with power starts. Come down a steep approach slowly.
 
 #### Wind and power
 
 - **Mountain air.** Wind lifts you on the windward side of a ridge and sinks you in its lee, with turbulence near the slopes. Spindrift plumes blowing off the ridges show where the wind comes from. A vertical air reading appears under the descent when the air moves you by more than 1 m/s. Your guide calls the sink and a tailwind on the [radio](#the-leg-briefing-and-the-radio).
 - **Pedals and turns.** The nose turns into the wind as airspeed builds, and turns start to coordinate from about 10 m/s through the air, fully from 25 m/s. The yaw input loses authority as airspeed rises, down to 40% of its hover rate. Hovering in a wind over about 6 m/s from within 60° of the tail makes the nose wander, on Expert and on Standard from pilot grade 9: turn into the wind.
 - **Power and torque.** Torque is how hard the engine turns the rotor. You can pull past full power for about 5 seconds, and **Torque limit** shows while you do. After that, **Power limited** caps your lift until you have eased off for about 8 seconds. Close to the ground, within one rotor width, the air under the blades carries part of the weight and a hover takes less power.
-- **Settling with power.** This is the helicopter sinking into the air its own blades push down. A steep descent with little airspeed starts it, and adding lift makes it worse. **Sink rate · fly forward** warns you early and **Settling · nose down, fly out** means it has started. Fly forward to recover: it ends above 10 m/s through the air. It happens only on Standard from pilot grade 10 and on Expert from grade 6, never on Assisted.
+- **Settling with power.** This is the helicopter sinking into the air its own blades push down. Sinking faster than 4 m/s with less than 8 m/s of airspeed starts it, and adding lift does not stop it. **Sink rate · fly forward** warns you early and **Settling · nose down, fly out** means it has started. Fly forward to recover: it ends above 10 m/s through the air. It happens only on Standard from pilot grade 10 and on Expert from grade 6, never on Assisted.
 
 #### Landing zones
 
@@ -154,7 +154,7 @@ Each site has its own ring, from 12 m at the first starts down to 8 m at Mount B
 
 #### Slopes and the toe-in
 
-- **Slope landings.** At Piegan Shoulder (4°), Mount Brown (3°), Josephine Bowl and Garden Wall (2° each) on Standard and Expert, keep the cabin level and put the uphill skid down first, then lower the lift gently: **Uphill skid on · lower the lift gently**. The downhill skid's speed sets the softness points, full below 1°/s and none from 8°/s, and faster than 4°/s is firm, which earns no better than C. Putting the downhill skid down first, or pointing the tail uphill, is a strike: **Uphill skid first**. So is a cabin more than 3° off level: **Hold level · uphill skid first**. Landing nose uphill skips the pivot but earns at most half the softness points: **Land across the slope**. Lift on the pivot raises the downhill skid, and past 12° the aircraft rolls over, which is a strike too. The landing instrument shows an **Uphill** arrow. On Assisted a slope lands like a level shelf.
+- **Slope landings.** At Piegan Shoulder (4°), Mount Brown (3°), Josephine Bowl and Garden Wall (2° each) on Standard and Expert, keep the cabin level and put the uphill skid down first, then lower the lift gently: **Uphill skid on · lower the lift gently**. The downhill skid's speed sets the softness points, full below 1°/s and none from 8°/s, and faster than 4°/s is firm, which earns no better than C. Putting the downhill skid down first, or, on the 3° and 4° slopes, pointing the tail uphill, is a strike: **Uphill skid first**. So is a cabin banked more than 3°: **Hold level · uphill skid first**. Landing nose uphill skips the pivot but earns at most half the softness points: **Land across the slope**. Lift on the pivot raises the downhill skid, and past 12° the aircraft rolls over, which is a strike too. The landing instrument shows an **Uphill** arrow. On Assisted a slope lands like a level shelf.
 - **Toe-in at Rising Wolf.** On Standard and Expert the start is a bar 5 m deep and 12 m wide. Put only the front of the skids on it with the rear over the edge, keep the lift between half and all of what carries the aircraft, stay level, and fly against the wind to hold still for 4 seconds while the group steps out. The aircraft lightens as they leave, so ease the lift with them. With the weight on the rotors the toes barely grip, so letting go of the stick slides you off, and a lapse of more than 0.4 seconds starts the hold again. The instrument draws the bar and a side view with the tail clearance, best between 0.3 and 2.5 m. With no lift for a second you slide off the bar down the approach side, and the tail rotor on the slope is a strike. Once the group is out, leave the bar before trying it again. Precision counts from the middle of the bar's width, and **Steadiness** on the bar takes the place of softness. On Assisted, Rising Wolf is a knoll.
 
 #### Snow, light and pad markers
@@ -164,7 +164,7 @@ Each site has its own ring, from 12 m at the first starts down to 8 m at Mount B
 - **Whiteout.** From pilot grade 5 a slow, low hover over powder blows up a snow cloud that whites out the cockpit and chase views below about 18 m, faintly at first and worst at **Mount Brown**. It builds over about two seconds and takes four to clear, so a go-around does not reset it at once. Keep moving above 4 m/s through the air to stay ahead of it, and point the nose within 30° of the wind to blow it behind you and thin the veil. The height and drift readings stay clear. On Expert the plan view of the landing instrument fades with the cloud. **Reduced motion** stops the rolling snow and keeps the veil.
 - **Flat light.** Within 3 km of the **Lake McDonald** and **Mount Brown** starts and pickups the sun goes and the snow loses its shading, haze hides what is more than about 3 km away and the helicopter's shadow fades. Judge the slope by the trees, the rocks and the ring.
 - **Landing stake.** From **Bowman Lake** on, every start has a 2 m orange stake with a flag, 4 m to the left of the centre as you fly the approach. It shows through the cloud, its flag points downwind, and it is not an obstacle.
-- **Sock, flags and paint.** Every site has a windsock beyond the pad, 25 m outside the ring (nearer in a clearing). It streams the way the wind blows, hangs limp at 2 m/s and stands straight out at 8. Loose snow streams the same way over a windy pad. An orange chevron inside the ring points the way in, and the number is the run it starts or ends. A start has four flagged wands on its ring. On a ridge, a knoll or a toe-in the wands stand only where the mountain carries on, so a gap in them is a drop. Two flagged poles mark the lane into a clearing, and skis and packs lie by a waiting group. None of these can be hit. The base has a wooden pad, fuel drums, a parked helicopter and a hut 40 m beyond the pad; the hut is an obstacle, 6 m up.
+- **Sock, flags and paint.** Every site has a windsock beyond the pad, 25 m outside the ring (nearer in a clearing). It streams the way the wind blows, hangs limp at 2 m/s and stands straight out at 8. Loose snow streams the same way over a windy pad. An orange chevron inside the ring points the way in, and the number is the run it starts or ends. A start has four flagged wands on its ring. On a ridge, a knoll or a toe-in the wands stand only where the mountain carries on, so treat a gap in them as a drop. Two flagged poles mark the lane into a clearing, and skis and packs lie by a waiting group. None of these can be hit. The base has a wooden pad, fuel drums, a parked helicopter and a hut 40 m beyond the pad; the hut is an obstacle, 6 m up.
 - **Your group.** You fly a guide in a red jacket and their skiers: two at first, up to five at Rising Wolf. Each skier adds 3.5% to the weight, so later runs leave less power in hand. The bench shows three of them. After an arrival, keep the lift down for 2.5 seconds while they step out, bent low under the blades, and kneel by the stake to the left of the nose. **Enter**, **Space**, **A** or a tap clear of the controls skips it, and then you choose a run. At a pickup they wait 6 m off the nose. The first lift brings them aboard, and the controls answer once the door has closed, 1.5 seconds later. Leave a drop for the same run and you fly without them. A group waits at every pickup, so use them to judge height and distance as you come in.
 
 #### Hard landings and strikes
@@ -233,6 +233,8 @@ A leg ends when you land at a drop or stop inside a pickup or the base ring. Set
 | Descent         | At most 1.5 m/s down. Add a little lift before contact.                                                                                                                    |
 | Pitch and Bank  | Each within 8° of the ground. Release the right stick to level.                                                                                                            |
 | Settling        | Stay supported for one second.                                                                                                                                             |
+
+Rising Wolf on Standard and Expert is different: only the front of the skids goes on the bar, and you hold it for four seconds. See [the toe-in](#slopes-and-the-toe-in).
 
 Use the downward view to line up the two skid marks. The nose points up the screen and the cyan arrow shows drift. On it the lime arrow at the ring shows the wind blowing in, over the sector to point the nose into. The landing instrument follows the nearest site, so you can divert without changing the destination. For a qualifying first contact, keep **both ends of both skids** inside the site's ring, **12 m** in radius at the first starts and down to **8 m** at the hardest. Under flight rules 1 every ring is 12 m. Keep horizontal speed at or below **2.0 m/s**, descent at or below **1.5 m/s**, and pitch and bank each within **8°** of the ground. Hold the skids there for **one second** as the ring fills.
 
