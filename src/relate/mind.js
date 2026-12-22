@@ -9,7 +9,7 @@ import { STEP, clamp } from '../terrain.js'
 import { lineSteps } from './lines.js'
 import { closeOnce, isOpen, openSeeded } from './seed.js'
 import { TACTIC_NAMES } from '../rivals/intent.js'
-import { mapGrid, mapSteps, repriceMany } from './map.js'
+import { BLIND_MAP, mapGrid, mapSteps, repriceMany } from './map.js'
 import { shortcutSpots } from './shortcut.js'
 import { crewSteps, reactToSeen } from './feelings.js'
 import { revise } from './history.js'
@@ -123,7 +123,7 @@ export function seedSteps(
     ],
     ...(social ? crewSteps(social) : []),
     [catalog.loadBeliefs, { beliefs }],
-    ...(map ? mapSteps(lattice, persona, beliefs) : []),
+    ...(map ? mapSteps(lattice, persona, map === BLIND_MAP ? [] : beliefs) : []),
     [catalog.loadSteps, { steps }],
     [catalog.indexPlan],
     [catalog.turn, turnWindow(0, lattice.meta.run, [])],
@@ -145,7 +145,7 @@ export async function createMind(engine, persona, options) {
       shortcutSpots: shortcutSpots(options.lattice),
       line: profileOf(persona),
       ...(options.social && { social: options.social }),
-      ...(options.map && { map: mapGrid(options.lattice, persona) }),
+      ...(options.map && { map: mapGrid(options.lattice, persona, options.map) }),
       ...(options.history === false && { history: false }),
       closed: false,
     }

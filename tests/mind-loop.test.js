@@ -5,7 +5,7 @@ import { assertBudget, rows, run } from '../scripts/relate/engine.mjs'
 import { STEP } from '../src/terrain.js'
 import { LANES } from '../src/relate/lattice.js'
 import { FRAME_BUDGET_MS, QUIET_COUNT, rateFor, scheduler } from '../src/relate/scheduler.js'
-import { intentFrom, treeCells } from '../src/relate/think.js'
+import { intentFrom, treeSight } from '../src/relate/think.js'
 import { laneAt, sightOf } from '../src/relate/senses.js'
 import * as catalog from '../src/relate/statements/mind.js'
 import { inView } from '../src/relate/statements/senses.js'
@@ -255,12 +255,13 @@ test('a decision row turns into one intent: recover, a feeling, a hazard lane or
   // Trees on both sides: no lane is clear, so the rider keeps its plan rather than cross a tree.
   assert.equal(intentFrom(ice, persona, at, new Set(['51:3', '52:5'])), null)
   // Lattice trees mark cells only on the piste of a course that has them.
-  assert.ok(treeCells(lattice).size > 0)
-  assert.ok(
-    [...treeCells(lattice)].every((k) =>
-      lattice.cells.some((c) => c.line === -1 && c.station + ':' + c.lane === k),
-    ),
-  )
+  const visible = treeSight(lattice)({ station: 0, lane: 4 }, { skill: 1 })
+  const all = new Set()
+  const see = treeSight(lattice)
+  for (const { station, lane } of lattice.cells)
+    for (const key of see({ station, lane }, persona)) all.add(key)
+  assert.ok(all.size > visible.size)
+  assert.ok([...all].every((k) => lattice.cells.some((c) => c.line === -1 && c.station + ':' + c.lane === k)))
   // A bold rider shrugs off the same belief.
   assert.equal(intentFrom(ice, { risk: 0.9 }, at), null)
   const grudge = { ...none, near: [{ id: 'r9', along: -6, across: 0.5, grudge: 0.8, respect: 0.5 }] }
@@ -641,4 +642,15 @@ test('snow and the route survive an exhausted traffic write and the next view ca
     read(first, 'MATCH (b:Belief) WHERE b.key = $key RETURN b.source AS source', { key: 'ice@' + patch.key }),
     [{ source: 'saw' }],
   )
+})
+
+test('the clearance of a hidden tree cannot veto a step inside the current view', () => {
+  const cells = [{ station: 13, lane: 4, line: -1, d: 130, x: 0 }]
+  const trees = [{ d: 136, x: 0, radius: 3, line: -1 }]
+  const see = treeSight({ cells, trees })
+  const novice = { skill: 0 }
+  assert.equal(see({ station: 10, lane: 4 }, novice).size, 0)
+  assert.equal(see({ station: 11, lane: 2 }, novice).size, 0)
+  assert.ok(see({ station: 11, lane: 4 }, novice).has('13:4'))
+  assert.ok(see({ station: 10, lane: 2 }, { skill: 1 }).has('13:4'))
 })

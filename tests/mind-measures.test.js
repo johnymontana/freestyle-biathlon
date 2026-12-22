@@ -6,7 +6,7 @@ import { brain } from '../src/rivals/minded.js'
 import { dueIntent, LAG, tapedMinds } from '../src/relate/minds.js'
 import { intentFrom } from '../src/relate/think.js'
 
-test('a map lane lasts until the next turn can renew it, including on replay', () => {
+test('a received route holds across sparse turns until replaced or cleared on the tape', () => {
   for (const hz of [60, 90]) {
     const rider = { id: 'a', race: { d: 100, lateral: -5 } }
     const heat = { riders: [rider] }
@@ -15,19 +15,27 @@ test('a map lane lasts until the next turn can renew it, including on replay', (
       { st: 10, lane: 2 },
       { st: 11, lane: 1 },
     ]
-    // At 60 Hz these are consecutive map requests on Wolf, ticks 68 and 81.
-    const renew = 68 + hz / 5 + 1
+    // Slower than the usual turn cadence and longer than an ordinary
+    // intent. Recording can block new turns for several dozen draws.
+    const renew = 68 + 2 * hz
     const log = [68, renew].map((tick, i) => {
       const t = tick / hz
       const at = { clock: (tick - LAG) / hz, station: 10, lane: i ? 1 : 2, held: i ? 1 : null }
       const result = intentFrom({ route, beliefs: [], near: [] }, {}, at)
       const pending = { result, due: tick }
       assert.equal(result.lane, -7.5)
-      assert.equal(dueIntent(pending, { ticks: tick + 1, clock: t + 1 / hz }), result)
+      assert.equal(dueIntent(pending, { ticks: tick + hz, clock: t + 1 }), result)
+      // A late reply may still be fresh. The age limit never changes
+      // which turn counts as late.
+      const fresh = dueIntent(pending, { ticks: tick + 1, clock: t + 1 / hz })
+      assert.ok(fresh.expiry > t + 2)
       const applied = dueIntent(pending, { ticks: tick, clock: t })
       return { rider: rider.id, tick, t, ...applied }
     })
-    tapedMinds(heat, log, new Map([[rider.id, brainA]]))
+    const clear = { tick: renew + hz, t: (renew + hz) / hz, rider: rider.id, tactic: null, reason: 'rule' }
+    const tape = JSON.parse(JSON.stringify([...log, clear]))
+    assert.ok(tape.slice(0, 2).every((entry) => Number.isFinite(entry.expiry)))
+    tapedMinds(heat, tape, new Map([[rider.id, brainA]]))
     for (let ticks = 68; ticks <= renew; ticks++) {
       Object.assign(heat, { ticks, clock: ticks / hz })
       brainA.due(rider, heat)
@@ -43,8 +51,10 @@ test('a map lane lasts until the next turn can renew it, including on replay', (
     assert.equal(brainA.lane(rider, heat), null)
     other.d = 140
     assert.equal(brainA.lane(rider, heat), -7.5)
-    heat.clock = log[1].expiry
+    Object.assign(heat, { ticks: clear.tick, clock: clear.t })
+    brainA.due(rider, heat)
     assert.equal(brainA.lane(rider, heat), null)
+    assert.deepEqual(heat.intents, tape)
   }
 })
 

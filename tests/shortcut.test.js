@@ -137,6 +137,34 @@ test('only a rival in the approach and a scar near the entrance raise this price
   assert.equal(hurt.cost, before.cost + 4.5 * (1 - persona.risk))
 })
 
+test('a rider pays for crossing a scarred gate once even after repeated incidents there', async (t) => {
+  const mind = await createMind(engine, persona, options)
+  t.after(() => freeMind(engine, mind))
+  const p = proposal(mind)
+  const trial = () => whatIf(engine, mind, p, persona.risk)
+  const incident = (d) =>
+    learn(engine, mind, {
+      target: null,
+      key: 'fork',
+      context: 'approach',
+      tactic: 'conserve',
+      gain: -1,
+      scars: [{ d, x: p.x }],
+    })
+  const dry = await trial()
+  await incident(p.d)
+  const once = await trial()
+  assert.equal(once.cost, dry.cost + 4.5 * (1 - persona.risk))
+  assert.equal(dry.take, true)
+  assert.equal(once.take, false)
+  for (let offset = 1; offset < 30; offset++) await incident(p.d + offset)
+  assert.deepEqual(await trial(), once)
+  await icy(mind)
+  const frozen = await trial()
+  assert.ok(frozen.cost > once.cost)
+  assert.equal(frozen.take, false)
+})
+
 test('traffic covers the whole signed entrance on both sides, excluding riders clearing it', () => {
   const mind = { map: { lanes: [0, 2, 4, 6, 8], stride: 2 } }
   for (const side of [-1, 1]) {
@@ -160,6 +188,10 @@ test('the trial prices entrance traffic and each icy glide, even if interrupted'
   const patch = lattice.cells.filter((c) => c.lane === fork.lane && c.ice > 0.3)
   for (const c of patch)
     await observe(engine, mind, { ...c, kind: 'ice', spot: c.key, t: 0, source: 'saw', conf: c.ice })
+  // With dry piste prices the empty fork narrowly wins. Paying for
+  // one skier at the gate is enough to reverse that decision.
+  const empty = await whatIf(engine, mind, proposal(mind), persona.risk)
+  assert.ok(empty.take && empty.weight < safe[0].weight)
   const original = await engine.call(mind.handle, allEdges)
   let outside
   const cancelled = {
@@ -199,7 +231,9 @@ test('the trial prices entrance traffic and each icy glide, even if interrupted'
           assert.ok(prices[1].cost > prices[2].cost)
           assert.equal(prices[0].cost, p.unit + 0.5)
           assert.deepEqual(await tx.call(shortest, p), safe)
-          assert.ok(inside.take && inside.weight < safe[0].weight)
+          assert.equal(inside.take, false)
+          assert.equal(inside.weight, safe[0].weight)
+          assert.ok(Math.abs(inside.cost - empty.cost - 0.5) < 1e-9)
           outside = engine.call(mind.handle, stagedPrices, p)
           throw new Error('cancel trial')
         },

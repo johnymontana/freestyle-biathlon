@@ -1,7 +1,9 @@
 // A mind's decision row (src/relate/mind.js decide) turned into one intent (#59, #201). Plain
 // JavaScript and no randomness: the same row always gives the same intent. Null means the mind
 // has nothing to add, and the policy v2 rule decides.
-import { LANES } from './lattice.js'
+import { hypot } from '../portable-math.js'
+import { LANES, stationAt } from './lattice.js'
+import { laneAt, sightOf } from './senses.js'
 import { HOLD, intent } from '../rivals/intent.js'
 import { learnedIntent } from '../rivals/learn.js'
 import { TACTICS } from '../rivals/tactics.js'
@@ -18,8 +20,8 @@ export const THINK = {
   respect: 0.7,
   // A hazard belief counts when conf × (1 - risk) reaches this.
   hazard: 0.3,
-  // Maximum age on arrival. A timely route step gets this much steering
-  // from receipt. An emergency diversion includes the decision lag.
+  // Maximum age on arrival for a route. An emergency diversion also
+  // expires after this interval, including the decision lag.
   hold: 0.3,
   // Hazard beliefs this many stations ahead of the rider steer it.
   stations: 4,
@@ -81,25 +83,34 @@ function steer(decision, persona, { station, lane, lateral, held }, trees) {
   return null
 }
 
-// The piste cells a tree stands on, as 'st:lane': those within the tree's radius,
-// two metres of clearance (as for a rider) and half a lane more, since a rider holds a lane
-// only to within half its width. Trees are scenery every rider can see, so a mind knows them
-// without a belief.
-export function treeCells(lattice) {
-  const out = new Set()
+// Index each trunk by its own position. A rider must see it before its
+// radius and the clearance needed for a crossing can veto a lane. The
+// safety margin can reach inside the view while the tree is still hidden.
+export function treeSight(lattice) {
+  const byStation = []
   const cells = new Map(lattice.cells.filter((c) => c.line === -1).map((c) => [c.station + ':' + c.lane, c]))
   for (const t of lattice.trees ?? []) {
     if (t.line !== -1) continue
+    const station = stationAt(t.d)
+    const keys = []
+    ;(byStation[station] ??= []).push({ lane: laneAt(t.x), keys })
     const reach = t.radius + 2 + TREE_MARGIN
     const lo = Math.floor((t.d - reach) / STEP)
     const hi = Math.ceil((t.d + reach) / STEP)
     for (let st = lo; st <= hi; st++)
       for (let l = 0; l < LANES.length; l++) {
         const c = cells.get(st + ':' + l)
-        if (c && Math.hypot(t.d - c.d, t.x - c.x) < reach) out.add(st + ':' + l)
+        if (c && hypot(t.d - c.d, t.x - c.x) < reach) keys.push(st + ':' + l)
       }
   }
-  return out
+  return ({ station, lane }, persona) => {
+    const { span, width } = sightOf(persona)
+    const visible = new Set()
+    for (let st = station; st < station + span; st++)
+      for (const tree of byStation[st] ?? [])
+        if (Math.abs(tree.lane - lane) <= width) for (const key of tree.keys) visible.add(key)
+    return visible
+  }
 }
 
 // Only take on one nearby rider at a time. Over the full hold the gap
@@ -144,7 +155,7 @@ function feel(decision, persona, at, trees) {
 // -> an intent from intent() in src/rivals/intent.js, or null. `at` is the turn's snapshot:
 // { clock, station, lane, lateral, down, fallenFor, balance, held } where lane is the lattice lane the rider rides and
 // held the lattice lane of the previous intent, or null. trees:
-// treeCells() of the course, which a lane change avoids.
+// the current view of the piste, which a lane change avoids.
 export function intentFrom(decision, persona, at, trees = new Set()) {
   if (!decision) return null
   const expiry = at.clock + HOLD

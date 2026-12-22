@@ -13,7 +13,7 @@
 import { createMind, disprove, readTurn, freeMind, intend, perceive } from './mind.js'
 import { courseLattice, stationAt } from './lattice.js'
 import { forkLane, forkStation, laneAt, sense, missingSnow } from './senses.js'
-import { intentFrom, THINK, treeCells } from './think.js'
+import { intentFrom, treeSight } from './think.js'
 import { shove } from '../race.js'
 import { towShare } from '../speed.js'
 import { randomFrom } from '../botany.js'
@@ -38,13 +38,14 @@ export const LAG = 12
 // Stations a rider moves before it looks at the snow again.
 export const SENSE_EVERY = 2
 
-// Start a map lane's hold when the rider receives it. Otherwise the
-// 12-tick decision lag leaves just six ticks of steering at 60 Hz,
-// even when consecutive turns request the same lane. A late answer
-// keeps its original expiry. Tapes already carry the applied expiry.
-export function dueIntent({ result, due }, heat) {
-  return result?.reason === 'map' && heat.ticks === due && live(result, heat.clock)
-    ? intent({ ...result, expiry: heat.clock + THINK.hold })
+// The short expiry guards the age of the decision on arrival. A fresh
+// route then stays in the holder until take() replaces it, including a
+// rule turn or failure. The tape requires a finite heat clock. Use the
+// latest exact integer so old tapes keep their original timed expiries.
+const UNTIL_REPLACED = Number.MAX_SAFE_INTEGER
+export function dueIntent({ result }, heat) {
+  return result?.reason === 'map' && live(result, heat.clock)
+    ? intent({ ...result, expiry: UNTIL_REPLACED })
     : result
 }
 
@@ -77,12 +78,14 @@ function holders(log, states) {
   const held = new Map()
   const adopted = new Map()
   return {
+    hasRoute: (rider) => held.get(rider.id)?.reason === 'map',
     // Rider `rider` holds `it` (an intent or null for the v2 rule) from this tick of heat `h`. A
     // null after a null changes nothing, so the log, and the replay tape, leave it out.
     take(rider, it, h) {
       const before = held.get(rider.id) ?? null
       if (states) {
         const state = states.get(rider.id)
+        state.held = it?.lane != null && live(it, h.clock) ? laneAt(it.lane) : null
         const report = record(state, rider, h, it, { keepPass: true })
         if (report) state.reports.push(report)
       }
@@ -224,7 +227,7 @@ export async function openMinds(
     throw error
   }
   const gate = startGate(engine, minds, heat)
-  const trees = treeCells(lattice)
+  const inSight = treeSight(lattice)
   const forks = heat.ruleset.branches && map && trials ? shortcuts(lattice) : null
   const cells = new Map(lattice.cells.map((c) => [c.station + ':' + c.lane, c]))
   const states = riders.map((rider, i) => ({
@@ -444,8 +447,8 @@ export async function openMinds(
       priorRank.context === opportunity.context
     )
       decision.learn = { ...priorRank, ...opportunity }
+    const trees = snap.line ? undefined : inSight(at, persona)
     const it = intentFrom(decision, persona, at, trees)
-    state.held = it?.lane != null ? laneAt(it.lane) : null
     pending.result = it
     pending.done = true
     const crashes = state.crashed.slice(0, crashCount)
@@ -616,6 +619,9 @@ export async function openMinds(
       state.pending = null
       if (p.result === undefined) {
         stats.missed++
+        // A missed read cannot leave an unbounded steering request
+        // active. Keep the existing expiry of any timed tactic.
+        if (hold.hasRoute(rider)) hold.take(rider, null, h)
         return false
       }
       hold.take(rider, dueIntent(p, h), h)
