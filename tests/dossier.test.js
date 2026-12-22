@@ -24,7 +24,10 @@ test('a quiet rider gets three facts, a full dossier traces each line to a graph
     ...[...q.schema, ...learningSchema, ...episodeSchema].map((s) => [s]),
     [q.createSelf, self],
     [q.seedTactics, { names: TACTIC_NAMES }],
-    [q.loadRivals, { rivals: [{ ...rival, grudge: 0, trust: 0.5, mate: false, respect: 0.5 }] }],
+    [
+      q.loadRivals,
+      { rivals: [{ ...rival, grudge: 0, trust: 0.5, mate: false, respect: 0.5, wins: 0, losses: 0 }] },
+    ],
     [q.loadSteps, { steps: [{ i: 1, station: 1, lane: 4, action: 'ride' }] }],
   ])
   const mind = { handle, id: self.id, run: 13, social: { team: [self.id], heat: 2, fresh: null } }

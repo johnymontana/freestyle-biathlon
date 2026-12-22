@@ -170,10 +170,11 @@ test('a missing, incompatible or malformed mind cannot issue a single write', as
 // Isolate incremental restoration from the much larger cost of generating a piste.
 // Use the same indexes, persona, opposing riders and tactic as a full rider graph.
 async function fresh(rivals = [rival]) {
+  const defaults = { respect: 0.5, grudge: 0, trust: 0.5, mate: false, wins: 0, losses: 0 }
   const handle = await openSeeded(engine, [
     ...[...schema, ...learningSchema, ...episodeSchema].map((q) => [q]),
     [createSelf, persona],
-    [loadRivals, { rivals: rivals.map((r) => ({ ...r, respect: 0.5, grudge: 0, trust: 0.5, mate: false })) }],
+    [loadRivals, { rivals: rivals.map((r) => ({ ...r, ...defaults })) }],
     [seedTactics, { names: ['shove'] }],
   ])
   return { handle, id: persona.id, run, course: course.id }

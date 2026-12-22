@@ -31,7 +31,10 @@ async function rider(t) {
     ...q.schema.map((s) => [s]),
     [q.seedTactics, { names: TACTIC_NAMES }],
     [q.createSelf, self],
-    [q.loadRivals, { rivals: [{ ...rival, respect: 0.8, trust: 0.8, mate: false, grudge: 0 }] }],
+    [
+      q.loadRivals,
+      { rivals: [{ ...rival, respect: 0.8, trust: 0.8, mate: false, grudge: 0, wins: 0, losses: 0 }] },
+    ],
   ])
   const mind = { id: self.id, handle, run: 13, social: { heat: 1, team: [self.id], fresh: null } }
   t.after(() => freeMind(engine, mind))
