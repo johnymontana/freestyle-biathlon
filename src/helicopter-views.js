@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { MAIN_ROTOR, TAIL_ROTOR } from './airframe.js'
+import { distance, height as elevationText, rate, short } from './carto/units.js'
 import { RING_RADIUS } from './flight-sites.js'
 import { compass } from './compass.js'
 import { timing } from './flight-timing.js'
@@ -295,10 +296,10 @@ function panel(instrument) {
     // redrawn when a figure changes.
     const values = [
       extra.distance == null ? '—' : distance(extra.distance),
-      speed.toFixed(1) + ' m/s',
-      (vy > 0 ? '+' : '') + vy.toFixed(1) + ' m/s',
-      (height < 10 ? height.toFixed(1) : Math.round(height)) + ' m',
-      Math.round(altitude) + ' m',
+      rate(speed),
+      (vy > 0 ? '+' : '') + rate(vy),
+      short(height),
+      elevationText(altitude),
     ]
     if (values.join() !== numbers) {
       numbers = values.join()
@@ -346,10 +347,6 @@ function panel(instrument) {
     c.restore()
     map.needsUpdate = true
   }
-}
-
-function distance(m) {
-  return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m'
 }
 
 function frameCamera(camera, view, eye, flight, ground) {

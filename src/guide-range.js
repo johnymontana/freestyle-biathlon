@@ -2,6 +2,7 @@
 // the stop's species or tree form, its two lines, and for animals when the player saw it on
 // this course and the park checklist. Built by the lazy map chunk (src/atlas.js).
 import { species as treeNames } from './botany.js'
+import { inUnits } from './carto/units.js'
 import { ANIMAL_NOTES, NOTE_SOURCES, TREE_NOTES } from './field-notes.js'
 import { flybyChances, rangeFor } from './carto/ranges.js'
 import { checklist, dateOf, sightingsOn, speciesNamed } from './sightings.js'
@@ -28,11 +29,11 @@ export function guideRangeHtml(name, course, wild, profile, courses) {
   const sources = (note?.sources ?? []).map((k) => NOTE_SOURCES[k])
   const rows = note
     ? '<p><b>In the game</b> ' +
-      esc(note.game) +
+      esc(inUnits(note.game)) +
       '</p>' +
       (note.park
         ? '<p><b>In the park</b> ' +
-          esc(note.park) +
+          esc(inUnits(note.park)) +
           ' <small>' +
           sources
             .map((url) => '<a href="' + esc(url) + '" target="_blank" rel="noopener">NPS</a>')

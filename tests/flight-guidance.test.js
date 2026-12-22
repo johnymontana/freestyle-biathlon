@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { parkView } from './park.js'
 import { Box2, Group, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { createServer } from 'vite'
+import { height as heightText } from '../src/carto/units.js'
 import { Atlas, flightGuide } from '../src/atlas.js'
 import { Autopilot } from '../src/autopilot.js'
 import { game } from '../src/carto/style.js'
@@ -384,7 +385,7 @@ test('the live Clements summit is suppressed behind terrain, then visible with e
   flight.y += 600
   draw()
   assert.equal(terrain.visible(camera.position, summit), true)
-  assert.ok(read().includes('Clements Mountain · ' + Math.round(summit.y) + ' m'), read())
+  assert.ok(read().includes('Clements Mountain · ' + heightText(summit.y)), read())
   assert.ok(symbols.includes('peak'))
   draw({ names: false })
   assert.doesNotMatch(read(), /Clements/)

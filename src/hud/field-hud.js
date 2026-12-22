@@ -1,3 +1,4 @@
+import { height } from '../carto/units.js'
 import { gap } from '../heat.js'
 import { ordinal } from '../rivals/standings.js'
 import { BEHIND_MOST, behindArrows, crewColour, rangeSplit } from './field.js'
@@ -66,7 +67,7 @@ export function fieldHud(hud, run) {
         a.style.setProperty('--side', arrow.side.toFixed(3))
         a.style.setProperty('--size', arrow.size.toFixed(3))
         a.style.setProperty('--order', Math.round(arrow.side * 10))
-        a.textContent = Math.round(arrow.gap) + ' m'
+        a.textContent = height(arrow.gap)
         a.title = rider.name
         a.classList.toggle('closing', arrow.closing > 0.5)
       })

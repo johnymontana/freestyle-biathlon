@@ -3,6 +3,7 @@
 // bedrock, two facts with their agency, and a locator map of the district.
 // Built by the lazy map chunk (src/atlas.js) from src/carto/places.js.
 import { SOURCES } from './carto/places.js'
+import { distance, inUnits } from './carto/units.js'
 
 const esc = (s) =>
   String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -17,7 +18,7 @@ export function placeCardHtml(card, { map = 'placeMap', facts = 2 } = {}) {
     ['Valley', card.valley],
     ['Drains to', card.drains],
     ['Divide', card.sideText],
-    ['Ice', card.glacier && card.glacier.name + ' · ' + card.glacier.km.toFixed(1) + ' km'],
+    ['Ice', card.glacier && card.glacier.name + ' · ' + distance(card.glacier.km * 1000)],
     ['Bedrock', card.bedrock],
   ].filter(([, v]) => v)
   return (
@@ -29,7 +30,7 @@ export function placeCardHtml(card, { map = 'placeMap', facts = 2 } = {}) {
     '</dl>' +
     card.facts
       .slice(0, facts)
-      .map((f) => '<p>' + esc(f.text) + ' <small>' + esc(agency(f.source)) + '</small></p>')
+      .map((f) => '<p>' + esc(inUnits(f.text)) + ' <small>' + esc(agency(f.source)) + '</small></p>')
       .join('') +
     '</div></section>'
   )

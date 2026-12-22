@@ -38,6 +38,7 @@ The frontmatter carries everything the game reads. The prose below it is for peo
 | `voice` | Direction for the rider's voice lines (#182). |
 | `stance`, `stance_reason` | The rider's starting stance toward the player, `rival`, `wary`, `neutral` or `friendly`, and one line on why. The rider cards and line-up (#169, #185) show it; the career store (#72) holds how it changes. |
 | `skill`, `risk`, `aggression`, `accuracy`, `flair`, `mistake`, `form` | Persona numbers from 0 to 1, as [`src/rivals/policy.js`](../../src/rivals/policy.js) reads them. |
+| `prone`, `standing`, `composure` | Shooting numbers from 0 to 1 for the graded range (#323), as [`src/rivals/marksman.js`](../../src/rivals/marksman.js) reads them: skill at each stage, and how well the rider holds up under pressure. Each defaults to `accuracy` when left out. |
 
 Links are typed lists of `[[Rider/rider-NN]]` targets. `MEMBER_OF` names the rider's one crew. `ALLY` and `RIVAL` run both ways, so list them in both notes. `MENTORS` runs one way, from the mentor. Every rider has at least one rival.
 

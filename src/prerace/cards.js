@@ -1,3 +1,4 @@
+import { along } from '../carto/units.js'
 import { moves } from '../freestyle.js'
 import { crews, PALETTE } from '../rivals/personas.js'
 
@@ -109,7 +110,7 @@ export function formWord(form = 0.5) {
 export function courseCard(course, { par = null, event = 'Race', time = (s) => s.toFixed(1) } = {}) {
   const shortcuts = course.glades.filter((g) => g.type === 'shortcut').length
   const items = [
-    ['Length', course.km + ' km'],
+    ['Length', along(course.km * 1000)],
     ['Par', par ? time(par) : '–'],
     ['Forks', course.glades.length],
     ['Shortcuts', shortcuts],

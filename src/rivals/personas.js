@@ -7,6 +7,10 @@ import { crews as crewData, riders } from './cast.js'
 // gives them and run from 0 to 1. Policy v2 (#152) reads two more: `mistake`, how often the
 // rider picks a weaker tactic, and `form`, which moves its skill on the day (0.5 is usual form).
 export const TRAITS = ['skill', 'risk', 'aggression', 'accuracy', 'flair', 'mistake', 'form']
+// Policy v3 (#323) reads three more at the graded range: `prone` and `standing`, the rider's skill
+// at each stage, and `composure`, how well it shoots under pressure. A note without them takes
+// its accuracy for each.
+export const SHOOTING = ['prone', 'standing', 'composure']
 // The five livery slots the palette mask in #164 paints, and the outline choices #165 builds.
 export const PALETTE = ['jacket', 'trousers', 'trim', 'headwear', 'skis']
 export const SILHOUETTES = Object.freeze({
@@ -40,6 +44,9 @@ export function validateCast(riders) {
     if (!/^#[0-9a-f]{6}$/.test(p.colour)) throw new Error(`Invalid colour for ${p.id}: ${p.colour}`)
     for (const t of TRAITS)
       if (!(typeof p[t] === 'number' && p[t] >= 0 && p[t] <= 1))
+        throw new Error(`Invalid ${t} for ${p.id}: ${p[t]}`)
+    for (const t of SHOOTING)
+      if (t in p && !(typeof p[t] === 'number' && p[t] >= 0 && p[t] <= 1))
         throw new Error(`Invalid ${t} for ${p.id}: ${p[t]}`)
     ids.add(p.id)
     names.add(p.name)

@@ -47,13 +47,14 @@ export function recorder(name = 'canvas') {
       log.push(['createRadialGradient', ...args.map(describe)])
       return gradient('radial')
     },
+    createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
     measureText: (text) => ({ width: String(text).length * 7 }),
   }
   const ctx = new Proxy(target, {
     get(obj, key) {
+      if (key in state) return state[key]
       if (key in obj) return obj[key]
       if (typeof key === 'symbol') return undefined
-      if (key in state) return state[key]
       return (...args) => {
         log.push([key, ...args.map(describe)])
       }

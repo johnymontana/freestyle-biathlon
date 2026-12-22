@@ -137,6 +137,8 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     'handling',
     'minimap',
     'mapUp',
+    'units',
+    'coordinates',
   ]
   for (const key of plain) {
     const el = $(key)

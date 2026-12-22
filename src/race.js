@@ -281,8 +281,8 @@ export class Race {
   // forecast's index in src/conditions.js, whose gusts the range wind follows (#314), and
   // autoZero zeroes the sight at every grade, as the setting Zero the sight for me asks (#315);
   // steadier calms the hold, as Range help Steadier asks (#320).
-  // rival: a rider no player drives, who loads a spare by hand as soon as one is needed until #323
-  // gives rivals their own range (#316). Under the graded range a run alone holds misses too
+  // rival: a rider no player drives, who loads a spare by hand as soon as one is needed (#316); a
+  // policy that loads its own, as policy v3 does (#323), clears it. Under the graded range a run alone holds misses too
   // (#317). timed: a miss adds penalty seconds to penalties, which the Individual format adds to
   // the finish time, and holds nothing (#317).
   // assist: the one-press trick assist (#156, #189): no holds or pre-wind, and a move that cannot

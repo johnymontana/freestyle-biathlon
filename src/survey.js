@@ -5,6 +5,7 @@ import { heightLabel } from './carto/scene-names.js'
 import { scene as style, typeClasses } from './carto/style.js'
 import { symbol } from './carto/symbols.js'
 import { font } from './carto/text.js'
+import { height } from './carto/units.js'
 import { summit } from './summits.js'
 import { clamp } from './terrain.js'
 import { pixelRatio } from './graphics.js'
@@ -18,7 +19,7 @@ import {
   orbitEye,
   orbitRadius,
   scaleBarEnds,
-  SCALE,
+  scaleLength,
 } from './scout.js'
 
 // Map types for the place types the 3D views name (src/carto/scene-names.js).
@@ -309,11 +310,11 @@ export class Survey {
       c.fillText(text, left + width / 2, ty + 16)
       occupied.push([left, ty, left + width, ty + 23], [x - 7, y - 7, x + 7, y + 7])
     }
-    plate(track(0), 'START  ' + line.start + ' M', style.line, 'start')
-    plate(track(line.length), 'FINISH  ' + line.finish + ' M', style.line, 'finish')
+    plate(track(0), 'START  ' + height(line.start).toUpperCase(), style.line, 'start')
+    plate(track(line.length), 'FINISH  ' + height(line.finish).toUpperCase(), style.line, 'finish')
     line.ranges.forEach((s, i) => plate(track(s), 'R' + (i + 1), style.range, 'range'))
     const focus = this.cursor ?? this.distance
-    if (focus != null) plate(track(focus), Math.round(line.at(focus).alt) + ' M', style.cursor)
+    if (focus != null) plate(track(focus), height(line.at(focus).alt).toUpperCase(), style.cursor)
     // Keep names off the menu, the close button, the compass, the drape toggle
     // and the hint along the bottom.
     occupied.push(
@@ -340,7 +341,7 @@ export class Survey {
     c.fillStyle = colour
     c.fillText(text, x, y)
   }
-  // The 500 m scale bar on the ground beside the course, in five blocks.
+  // The scale bar on the ground beside the course, in five blocks.
   drawBar(c, ground, occupied, eye) {
     const ends = this.bar
     const [mx, mz] = ends[Math.floor(ends.length / 2)]
@@ -380,10 +381,10 @@ export class Survey {
     const [fx, fy] = all[0]
     const right = lx >= fx ? [lx, ly] : [fx, fy]
     c.font = font(t, Math.round(t.size * style.scale))
-    const tw = c.measureText(SCALE.length + ' m').width
+    const tw = c.measureText(height(scaleLength())).width
     const x = right[0] + tw / 2 + 8,
       y = right[1]
-    this.letter(c, SCALE.length + ' m', x, y, c.font, bar.ink)
+    this.letter(c, height(scaleLength()), x, y, c.font, bar.ink)
     occupied.push(box, [x - tw / 2 - 3, y - 9, x + tw / 2 + 3, y + 9])
   }
   // Ground names in the maps' lettering: peaks with heights, lakes in italic

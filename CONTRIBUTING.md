@@ -111,7 +111,9 @@ Golden heats must give the same bits on every platform, so the simulation and co
 
 ## Golden map logs
 
-`tests/map-golden.test.js` draws each 2D map surface through the Atlas into a stub canvas context from `tests/map-calls.js` that records every call and style change, rounded to 0.01 px. Its scenes cover the course map for Logan Pass and Rising Wolf at the park, course and close zooms, the probe, the in-race map, a trail section, the flight chart, both minimaps, the course card and a phone-sized map. The relief painter is stubbed, so pixels never enter the logs. The test compares a hash of each log with `tests/fixtures/map-golden.json`. When a change is meant to alter what a map draws, run `node tests/map-golden.test.js --write` and commit the changed fixture with it. Say in the description which scenes changed and why. To see what changed, run the test with `MAP_GOLDEN_DUMP=<dir>` before and after the change and diff the two folders.
+`tests/map-golden.test.js` draws each 2D map surface through the Atlas into a stub canvas context from `tests/map-calls.js` that records every call and style change, rounded to 0.01 px. Its scenes cover the course map for Logan Pass and Rising Wolf at the park, course and close zooms, the probe, the in-race map, a trail section, the flight chart, both minimaps, the course card, a phone-sized map, every overlay in both units and both colour sets, and the cockpit's map. The relief painter is stubbed, so pixels never enter the logs. The test compares a hash of each log with `tests/fixtures/map-golden.json`. When a change is meant to alter what a map draws, run `node tests/map-golden.test.js --write` and commit the changed fixture with it. Say in the description which scenes changed and why. To see what changed, run the test with `MAP_GOLDEN_DUMP=<dir>` before and after the change and diff the two folders.
+
+The [map style guide](docs/cartography/style.md) has the palette, the scale bands and a short guide to [adding a map layer](docs/cartography/style.md#adding-a-map-layer).
 
 ## Course lint
 
