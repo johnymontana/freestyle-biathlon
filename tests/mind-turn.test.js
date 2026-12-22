@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { assertBudget, rows } from '../scripts/relate/engine.mjs'
 import { Heat } from '../src/heat.js'
 import { course, engine, entries, lattice, lines, world } from './minds.js'
-import { createMind, decide, freeMind, readTurn, resent } from '../src/relate/mind.js'
+import { createMind, decide, freeMind, readTurn, resent, turnWindow } from '../src/relate/mind.js'
 import { LAG, openMinds } from '../src/relate/minds.js'
 import { forkLane, forkStation, missingSnow, sense } from '../src/relate/senses.js'
 import { forkView } from '../src/relate/statements/senses.js'
-import { turn } from '../src/relate/statements/mind.js'
+import { loadBeliefs, turn } from '../src/relate/statements/mind.js'
 import { snow } from '../src/relate/statements/course.js'
 import { intentFrom } from '../src/relate/think.js'
 import { execute } from '../src/rivals/intent.js'
@@ -113,6 +113,22 @@ test('the racing read agrees with the private plan, hazard beliefs and feelings 
   const ids = near.map((n) => n.id)
   try {
     await resent(engine, mind, ids[1], 0.9)
+    // A remembered hazard from a different course at the same station
+    // must not influence this decision, even at full confidence.
+    const other = {
+      spot: 'run1:60:2',
+      station: 60,
+      lane: 2,
+      run: 1,
+      kind: 'ice',
+      conf: 1,
+      t: 0,
+      source: 'saw',
+    }
+    await engine.call(mind.handle, loadBeliefs, { beliefs: [{ ...other, key: 'ice@' + other.spot }] })
+    assert.ok(
+      rows(mind.handle, turn, turnWindow(60, 1, ids))[0].beliefs.some((b) => b.conf === 1 && b.st === 60),
+    )
     for (const station of [0, 43, 60, 121, lattice.meta.stations - 1]) {
       const row = await readTurn(engine, mind, station, near)
       const full = await decide(engine, mind, { station, run: mind.run, near: ids })
@@ -133,7 +149,7 @@ test('the racing read agrees with the private plan, hazard beliefs and feelings 
         full.feelings.map((f) => ({ ...near.find((n) => n.id === f.id), ...f })),
       )
     }
-    assertBudget(turn.name, () => rows(mind.handle, turn, { s: 60, run: 13, near: ids }), turn.budgetMs)
+    assertBudget(turn.name, () => rows(mind.handle, turn, turnWindow(60, 13, ids)), turn.budgetMs)
   } finally {
     await freeMind(engine, mind)
   }

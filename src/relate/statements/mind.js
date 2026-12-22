@@ -295,10 +295,10 @@ export const turn = statement(
   `MATCH (me:Self)
    RETURN
      COLLECT { MATCH (s:Spot)<-[:ABOUT]-(b:Belief)
-               WHERE s.station IN range($s, $s + 3) AND s.run = $run
+               WHERE s.station IN $window AND s.run IN $runs
                  AND b.kind IN ['ice','well']
                RETURN {st: s.station, lane: s.lane, kind: b.kind, conf: b.conf} } AS beliefs,
-     COLLECT { MATCH (n:Step) WHERE n.station IN range($s, $s + 3)
+     COLLECT { MATCH (n:Step) WHERE n.station IN $window
                RETURN {st: n.station, lane: n.lane} } AS steps,
      COLLECT { MATCH (me)-[f:FEELS]->(r:Rival) WHERE r.id IN $near
                RETURN {id: r.id, grudge: f.grudge, respect: f.respect, mate: f.mate} } AS feelings`,

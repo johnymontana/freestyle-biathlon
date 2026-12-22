@@ -126,7 +126,7 @@ export function seedSteps(
     ...(map ? mapSteps(lattice, persona, beliefs) : []),
     [catalog.loadSteps, { steps }],
     [catalog.linkSteps, { n: steps.length }],
-    [catalog.turn, { s: 0, run: lattice.meta.run, near: [] }],
+    [catalog.turn, turnWindow(0, lattice.meta.run, [])],
     // The wider inspection read is useful in development and tooling only.
     ...(import.meta.env?.PROD ? [] : [[catalog.decide, { s: 0, run: lattice.meta.run, near: [] }]]),
   ]
@@ -185,14 +185,21 @@ export async function decide(engine, mind, { station, run, near = [] }) {
   }
 }
 
+// Both station probes use the same four keys. Keep the run restriction
+// in the graph even when two courses use the same station numbers.
+export function turnWindow(s, run, near) {
+  return { window: [s, s + 1, s + 2, s + 3], runs: [run], near }
+}
+
 // Join the four visible riders to this mind's feelings before recording the snapshot.
 export async function readTurn(engine, mind, station, near) {
   if (!isOpen(mind)) return null
-  const rows = await engine.call(mind.handle, catalog.turn, {
-    s: station,
-    run: mind.run,
-    near: near.map((n) => n.id),
-  })
+  const params = turnWindow(
+    station,
+    mind.run,
+    near.map((n) => n.id),
+  )
+  const rows = await engine.call(mind.handle, catalog.turn, params)
   if (!rows?.length) return null
   const { beliefs, steps, feelings } = rows[0]
   return {

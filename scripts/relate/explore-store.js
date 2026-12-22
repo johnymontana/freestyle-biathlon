@@ -8,6 +8,7 @@ import { loadLines } from '../../src/relate/lines.js'
 import { LANES } from '../../src/relate/lattice.js'
 import { forkSpan, forkWindow } from '../../src/relate/map.js'
 import { openMinds } from '../../src/relate/minds.js'
+import { turnWindow } from '../../src/relate/mind.js'
 import { openWorld } from '../../src/relate/pack.js'
 import { opening } from '../../src/relate/paddock.js'
 import { rangeMarks } from '../../src/relate/stories.js'
@@ -114,7 +115,11 @@ export function mindReads(active, heat, rider, revision) {
       run,
       lanes: LANES.length,
       shortcuts: shortcutSpots,
-      near: heat.riders.filter((r) => r !== rider).map((r) => r.id),
+      ...turnWindow(
+        0,
+        run,
+        heat.riders.filter((r) => r !== rider).map((r) => r.id),
+      ),
       context: 'ski/pack/close/wild',
       target: 'player',
       d: rider.race.d,
