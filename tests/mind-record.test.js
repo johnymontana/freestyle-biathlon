@@ -315,6 +315,10 @@ test('a record that can never be written is dropped after three turns, and what 
   // The rider still plans and decides from what its graph held.
   assert.ok(field.stats.recorded['map.replan'] >= 1)
   assert.equal(field.stats.missed, 0)
+  // Closing counts what was still waiting.
+  const { dropped } = records
+  await field.close()
+  assert.ok(records.dropped > dropped)
 })
 
 test('on simulated time a paced heat repeats exactly, however busy the machine is', async () => {

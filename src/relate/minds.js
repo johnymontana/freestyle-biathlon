@@ -751,6 +751,9 @@ export async function openMinds(
       stopTurns()
       unsubscribe()
       await gate.close()
+      // No later turn is left to write what a failed one kept.
+      for (const { recording, backlog } of states)
+        if (!recording) for (const { record } of backlog) stats.records.dropped += observations(record)
       await Promise.allSettled(minds.map((m) => freeMind(engine, m)))
     },
     remember: () => {
