@@ -318,6 +318,13 @@ test('rivals per run, and records kept apart by format', () => {
   assert.equal(recordKeys(logan)[0], logan)
   assert.equal(bestLabel('1'), 'Best')
   assert.equal(bestLabel('2'), 'Best vs rivals')
+  // A run alone under the graded range, the default (ADR 0050), keeps a plain best of its own,
+  // apart from the old range's: bests under version 1 never mix with graded ones.
+  assert.equal(bestLabel('1b'), 'Best')
+  assert.equal(bestLabel('3'), 'Best vs rivals')
+  assert.equal(recordKey({ course: logan, rules: '1b' }).id, 'logan-pass.rules1b')
+  assert.notEqual(recordKey({ course: logan, rules: '1b' }).id, recordKey({ course: logan, rules: '1' }).id)
+  assert.equal(recordKey({ course: logan, rules: '3' }).id, 'logan-pass.rules3')
 })
 
 test('ghosts are kept per rules version, and a version 1 ghost reads as rules 1 (#259)', () => {

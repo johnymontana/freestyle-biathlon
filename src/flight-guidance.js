@@ -289,6 +289,8 @@ function overlay(c, camera, view, contact, guide, display) {
   if (!impact && !warnings.length && (!cue || contact.parked)) banner(display.lesson, 'white')
 
   banner(display.caption, amber)
+  // A place callout (#297) under every other banner, so it never covers a warning.
+  if (!impact && !warnings.length) banner(display.callout, 'white')
 
   const x = left + side / 2
   const sy = Math.max(map.bottom + 7, narrow ? y : 0)
@@ -567,6 +569,15 @@ export function flightGuidance(host, atlas, park) {
       captioning -= dt
       if (captioning <= 0) caption = null
       const active = autopilot?.isActive
+      // Place callouts (#297): quiet near a landing site, while slowing, parked or warned.
+      const r = contact.reading
+      const quiet =
+        contact.parked ||
+        flight.slowing ||
+        !!impact ||
+        (r.distance < 400 && flight.height < 300) ||
+        !!(flight.terrainWarning || flight.edgeWarning || flight.settling || flight.overTorque)
+      const callout = atlas.placeCallout?.(flight.x, flight.z, dt, { quiet, names })
       refresh -= dt
       if (refresh <= 0 || target !== previous) {
         const width = mini.clientWidth || 180
@@ -591,6 +602,7 @@ export function flightGuidance(host, atlas, park) {
         impact,
         lesson,
         caption,
+        callout,
         autopilot: active
           ? { label: autopilotStatus(autopilot), color: lime }
           : { label: refusal, color: amber },

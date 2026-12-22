@@ -1,0 +1,108 @@
+/* The guides' range card (#296): a district map with the stop's range and two lines. */
+#guideRange {
+  position: absolute;
+  right: var(--edge);
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(300px, 34vw);
+  padding: 10px 12px 8px;
+  border-radius: 12px;
+  background: #061e38e0;
+  border: 1px solid #cae7fa40;
+  text-shadow: none;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #dce9f6;
+}
+#guideRange .rangeMap {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  border-radius: 8px;
+  background: #e9eef0;
+}
+#guideRange .eyebrow {
+  display: block;
+  margin: 6px 0 2px;
+}
+#guideRange p {
+  margin: 4px 0;
+}
+#guideRange p b {
+  display: block;
+  color: #9fbad6;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+#guideRange small a {
+  color: #8fa9c4;
+  font-size: 10px;
+}
+#guideRange .seen {
+  color: var(--acid);
+  font-weight: 600;
+}
+#guideRange details summary {
+  cursor: pointer;
+  color: #9fbad6;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+#guideRange ul {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+#guideRange li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+#guideRange li[aria-current] {
+  color: white;
+  font-weight: 600;
+}
+/* Phones in portrait: a strip under the title, the map beside the game's line, the rest below. */
+@media (max-width: 660px) {
+  #guideRange {
+    top: calc(var(--top) + 46px);
+    left: var(--edge);
+    right: var(--edge);
+    width: auto;
+    transform: none;
+    display: grid;
+    grid-template-columns: 42% 1fr;
+    column-gap: 10px;
+    padding: 8px;
+    font-size: 12px;
+  }
+  #guideRange .rangeMap {
+    grid-row: 1 / span 3;
+  }
+  #guideRange .eyebrow {
+    margin-top: 0;
+  }
+  /* The park line, the sighting and the checklist run under the map. */
+  #guideRange p:nth-of-type(n + 2),
+  #guideRange details {
+    grid-column: 1 / -1;
+  }
+}
+/* Short landscape screens: the map and the game's line only. */
+@media (max-height: 480px) and (min-width: 661px) {
+  #guideRange {
+    width: 230px;
+    padding: 6px 8px;
+    font-size: 11.5px;
+  }
+  #guideRange .rangeMap {
+    aspect-ratio: 2 / 1;
+  }
+  #guideRange p:nth-of-type(2),
+  #guideRange details {
+    display: none;
+  }
+}

@@ -3389,3 +3389,10 @@ kbd + kbd {
     display: none;
   }
 }
+/* The course's life zones under its description (#295). */
+.mapInfo #zoneNote {
+  margin: -4px 0 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #a9c1dd;
+}

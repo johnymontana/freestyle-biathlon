@@ -25,6 +25,8 @@ const UNKEYED = [
   'flight scale',
   'compass rim',
   'valley names',
+  // The run map (#299) draws its speed key in the page beside the map.
+  'run track',
 ]
 const allLayers = [...new Set(Object.values(presets).flatMap((p) => p.layers))]
 

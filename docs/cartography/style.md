@@ -411,3 +411,51 @@ The scout, the race skyline, the weather panorama and the flight tags name place
 | `scene.drape`    | 5.5 m a CSS pixel, up to 2048 texels, 2.6 times the chord | The **Map drape** toggle: the course map's contours and slope classes laid over the terrain  |
 
 The skyline weighs a name's distance by its type (`SKYLINE_WEIGHT`), so a lake, pass or glacier shows only when it is well nearer than a peak, and keeps the caps of three labels (four in the panorama, two on narrow screens). Labels rank from a 4 m cell of the camera position, so a replay frame shows the same names however a seek reached it. The scout opens looking up the fall line from below the finish, turned 0.62 rad to one side; `BEARINGS` in `src/scout.js` holds a bearing for any course where that hides the line (none does today). The compass turns with the view and faces north on a tap.
+
+## Life zones (#295)
+
+The **Life zones** layer on the course map tints each point by the plant community the forest model grows there. `src/carto/zones.js` reads `habitat()` in `src/botany.js`, the site the 3D forest plants from, turns `canopy()`'s odds into the expected share of each tree group and names the group with the largest share. The zones leave out `habitat()`'s small patch noise, which scatters single stands, so they follow the ground and its aspect. Above the treeline plus 116 m, where `canopy()` has halved its odds, the ground is alpine. The map uses the side of the Continental Divide that its relief uses (`divideSide()`); the course note under the description uses the course's own `west` flag, the side its forest is planted for. The overlay lies over the relief, ice and water, leaving water and ice untinted, and under the contours, and samples like the slope overlay: 10 m where the map shows it, coarser as it zooms out, never under `zones.step` CSS pixels a sample.
+
+| Token                     | Value                | Use                                                           |
+| ------------------------- | -------------------- | ------------------------------------------------------------- |
+| `zones.colours.cedar`     | `#1e5b4a`            | Cedar forest: west of the Divide, where redcedar is commonest |
+| `zones.colours.montane`   | `#9bbb59`            | Montane forest: lodgepole pine, with larch and redcedar west  |
+| `zones.colours.subalpine` | `#3f7f8c`            | Subalpine forest: Engelmann spruce and subalpine fir          |
+| `zones.colours.belt`      | `#d9a441`            | Treeline belt: whitebark pine and krummholz                   |
+| `zones.colours.alpine`    | `#c3b3dd`            | Alpine: sedge, rock and snow                                  |
+| `zones.opacity`           | 0.42                 | Tint opacity, so the relief and contours read through         |
+| `zones.belt`              | `#5c4210` dots, 7 px | The treeline belt's pattern, on a lattice fixed to the world  |
+
+The tints step from dark in the valley forests to light in the alpine, so the zones read by lightness as well as hue, and the belt has a pattern as well as a colour. Ice and water keep the base map's colours.
+
+## Bedrock (#298)
+
+The **Bedrock** layer draws the scenery `stone` layer's four rock families in the five course regions, generalised from the NPS geologic map at 160 m (`src/carto/bedrock.js`; sources in [places.md](places.md)). Family weights blend between cell centres as the 3D cliffs blend them, and the tint shows only on rock and on open ground in the treeline belt and the alpine, sampled every `bedrock.cell` metres. Each region is drawn once into a canvas and kept. The overlay lies over the life zones and under the contours. Outside the five regions the layer box is off and says so.
+
+| Token             | Value     | Use                                                               |
+| ----------------- | --------- | ----------------------------------------------------------------- |
+| `bedrock.colours` | `#a1766b` | Grinnell Formation, red argillite                                 |
+|                   | `#6a807b` | Appekunny and Empire formations, green argillite                  |
+|                   | `#aaa9a1` | Helena, Altyn and related formations, pale limestone and dolomite |
+|                   | `#666971` | Diorite and dark mixed beds                                       |
+| `bedrock.opacity` | 0.62      | Tint opacity                                                      |
+| `bedrock.cell`    | 40 m      | The clip's sample spacing                                         |
+
+The colours are the 3D cliffs' linear colours (`rockGLSL` in `src/winter-shader.js`) in sRGB, so the map and the scout agree.
+
+## Wildlife (#296)
+
+The wildlife and forest guides each carry a range card: the course's district on the card's light ground, shaded where the game places the stop's animal or grows its tree form (`src/carto/ranges.js`; rules and sources in [places.md](places.md#wildlife-296)). The shading has three steps of one hue, rust for animals and green for trees, told apart by opacity alone, so they read in order without a second hue and over the relief. It is sampled every `wildlife.range.step` CSS pixels and leaves water and ice clear. The eagles have no ground range: their card frames the course and draws its two flyby stretches, darker for the more likely bird.
+
+On the course map, **Sightings** in the layers menu (on at first) draws a rust diamond with an eye where the player first saw each species on each course, from the valley band down; the readout names the species, the day and the count. The diamond keeps clear of the round tree wells and range marks. At the detail band the same row outlines the cliffs beside the chosen course where a goat may climb, dashed in the rock line colour, and names one **Goat cliff** in italic rock-brown once a goat has been seen there.
+
+| Token                   | Value                     | Use                                                  |
+| ----------------------- | ------------------------- | ---------------------------------------------------- |
+| `wildlife.range.animal` | `#9c3d22`                 | Animal range                                         |
+| `wildlife.range.tree`   | `#1f6b3a`                 | Tree range                                           |
+| `wildlife.range.alpha`  | 0.16, 0.36, 0.6           | The three steps' opacity                             |
+| `wildlife.range.step`   | 3 px                      | Sample spacing                                       |
+| `wildlife.flyby`        | `#9c3d22` on white, 7 px  | Eagle flyby stretch, opacity 0.25 plus 0.75 × chance |
+| `wildlife.sighting`     | `#9c3d22`, white, ink     | Sighting diamond, its edge and eye, 6 px             |
+| `wildlife.cliff`        | `#5e554c`, seen `#7a3b12` | Goat cliff outline, dash 3 by 2.5, 1.4 px, 7 px pad  |
+| `wildlife.cliffType`    | italic 500, 11 px         | "Goat cliff"                                         |

@@ -755,3 +755,83 @@ export const scene = Object.freeze({
   // `cover` times the course's chord (at least `least` metres).
   drape: Object.freeze({ metresPerPixel: 5.5, pixels: 2048, cover: 2.6, least: 3200, opacity: 0.95 }),
 })
+
+// The run map (#299): the player's track in five speed steps, slowest first, from the viridis
+// ramp so the steps read in order without hue (the colour-safe setting needs no other set),
+// over an ink casing on the light sheet. Gains and losses on the best ghost are wide pale bands
+// under the track, blue and orange; jumps are arcs, range stops a disc with hits, falls a cross.
+export const runTrack = Object.freeze({
+  speed: Object.freeze(['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725']),
+  width: 3.4,
+  casing: game.ink,
+  casingWidth: 1.6,
+  raceLine: '#ffffff',
+  raceWidth: 1.4,
+  jump: game.ink,
+  jumpDash: Object.freeze([2.5, 2]),
+  range: Object.freeze({ fill: game.ink, edge: '#ffffff', radius: 8 }),
+  rangeType: type('#ffffff', { family: condensed, weight: 700, size: 10 }),
+  fall: '#d7191c',
+  fallSize: 4.5,
+  gain: '#2b83ba66',
+  loss: '#e6610166',
+  shadeWidth: 12,
+  rivalWidth: 1.6,
+  playhead: Object.freeze({ fill: '#ffffff', edge: game.ink, radius: 5.5 }),
+  // Pixels within which a tap on the map picks the track.
+  reach: 28,
+})
+
+// Life zones (#295): soft tints over the relief, darkest in the valley forests
+// and lightest in the alpine, so the steps read by lightness as well as hue;
+// the treeline belt adds a dot pattern. Ice and water keep the base map.
+// `step` is the fewest CSS pixels a sample spans.
+export const zones = Object.freeze({
+  colours: Object.freeze({
+    cedar: '#1e5b4a',
+    montane: '#9bbb59',
+    subalpine: '#3f7f8c',
+    belt: '#d9a441',
+    alpine: '#c3b3dd',
+    ice: '#ffffff',
+  }),
+  opacity: 0.42,
+  step: 2,
+  belt: Object.freeze({ spacing: 7, radius: 0.95, colour: '#5c4210', alpha: 0.7 }),
+})
+
+// Bedrock (#298): the four rock families of the scenery `stone` layer in their
+// colours in the field, the same linear colours the 3D cliffs use (rockGLSL in
+// src/winter-shader.js) in sRGB, as tints on rock and open ground above the
+// treeline. `cell` is the clip's sample spacing in metres.
+export const bedrock = Object.freeze({
+  colours: Object.freeze(['#a1766b', '#6a807b', '#aaa9a1', '#666971']),
+  opacity: 0.62,
+  cell: 40,
+})
+
+// Wildlife (#296). Range maps in the wildlife and forest guides: three steps of one hue over
+// the relief, rust for animals and green for trees, by opacity, so they read in order without
+// a second hue. The eagles' flyby stretches lie on the course line. On the course map a
+// sighting is a rust diamond with a white edge and an eye, apart from the round tree wells and
+// range marks; the cliffs a goat may climb are a dashed rock-brown outline at the detail
+// band, named once a goat has been seen there.
+export const wildlife = Object.freeze({
+  range: Object.freeze({
+    animal: '#9c3d22',
+    tree: '#1f6b3a',
+    alpha: Object.freeze([0.16, 0.36, 0.6]),
+    // CSS pixels between samples on a guide map.
+    step: 3,
+  }),
+  flyby: Object.freeze({ colour: '#9c3d22', casing: '#ffffff', width: 7 }),
+  sighting: Object.freeze({ fill: '#9c3d22', ring: '#ffffff', eye: game.ink, radius: 6 }),
+  cliff: Object.freeze({
+    line: rock.line,
+    seen: '#7a3b12',
+    dash: Object.freeze([3, 2.5]),
+    width: 1.4,
+    pad: 7,
+  }),
+  cliffType: type(rock.line, { style: 'italic', weight: 500, size: 11 }),
+})

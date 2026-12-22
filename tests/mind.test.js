@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { assertBudget, isWasmTrap, loadEngine, measure, rows, run } from '../scripts/relate/engine.mjs'
 import { makeCourse } from '../src/geo.js'
-import { CENTRE_LANE, courseLattice, PISTE } from '../src/relate/lattice.js'
+import { CENTRE_LANE, courseLattice, GLADE_LANES, LANES, PISTE } from '../src/relate/lattice.js'
+import { branch } from '../src/speed.js'
 import * as catalog from '../src/relate/statements/mind.js'
 import { lineSteps } from '../src/relate/lines.js'
 import { TrappingDb, count, read } from './count.js'
@@ -81,7 +82,24 @@ test('a seeded mind for Rising Wolf has the expected node counts by label and on
   const steps = seedSteps(p, options(p))
   const { beliefs } = paramsOf(steps, catalog.loadBeliefs)
   const mind = await createMind(engine, p, options(p))
-  assert.deepEqual(mind, { handle: mind.handle, id: 'r0', run: 13, line: 'fast', closed: false })
+  const shortcutSpots = lattice.cells
+    .filter(
+      (c) =>
+        c.line >= 0 &&
+        lattice.glades[c.line].type === 'shortcut' &&
+        Math.abs(GLADE_LANES[(c.lane - LANES.length) % GLADE_LANES.length]) <= branch.shortcut.narrow,
+    )
+    .map((c) => c.key)
+  assert.ok(shortcutSpots.length)
+  assert.deepEqual(mind, {
+    handle: mind.handle,
+    id: 'r0',
+    run: 13,
+    stations: lattice.meta.stations,
+    shortcutSpots,
+    line: 'fast',
+    closed: false,
+  })
   assert.deepEqual(labels(mind.handle), {
     Self: 1,
     Rival: 7,
@@ -193,7 +211,7 @@ test('observe averages confidence on a known belief and creates one belief and o
   )
   assert.equal(after.conf, (known.conf + 0.2) / 2)
   assert.equal(after.t, 31.5)
-  assert.deepEqual(labels(mind.handle), before)
+  assert.deepEqual(labels(mind.handle), { ...before, Revision: 1 })
   const fresh = lattice.cells.find(
     (c) => !read(mind.handle, 'MATCH (s:Spot) WHERE s.key = $key RETURN s', c).length,
   )
@@ -207,7 +225,12 @@ test('observe averages confidence on a known belief and creates one belief and o
     source: 'crashed',
   }
   await observe(engine, mind, crashed)
-  assert.deepEqual(labels(mind.handle), { ...before, Spot: before.Spot + 1, Belief: before.Belief + 1 })
+  assert.deepEqual(labels(mind.handle), {
+    ...before,
+    Spot: before.Spot + 1,
+    Belief: before.Belief + 1,
+    Revision: 2,
+  })
   const got = await decide(engine, mind, { station: fresh.station, run: 13, near: [] })
   assert.ok(got.beliefs.some((b) => b.kind === 'well' && b.lane === fresh.lane && b.conf === 1))
   await assert.rejects(observe(engine, mind, { ...crashed, kind: 'lava' }), /unknown belief kind/)
