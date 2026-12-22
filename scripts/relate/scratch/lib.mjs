@@ -220,4 +220,4 @@ export async function pool(url, jobs, work, workers = 4) {
 const courses = new Map()
 export const courseOf = (id) => courses.get(id) ?? courses.set(id, makeCourse(grid, id)).get(id)
 export const FIVE = ['logan-pass', 'rising-wolf', 'lake-mcdonald', 'numa-woods', 'garden-wall']
-export const OUT = '/tmp/claude-0/s/622987752893/scratchpad/p1b/an-contests-data/'
+export const OUT = process.env.SCRATCH_OUT ?? '/tmp/claude-0/s/622987752893/scratchpad/p1b/an-contests-data/'
