@@ -900,6 +900,10 @@
     width: 44px;
     height: 44px;
   }
+  /* The press scale on every button would take these to 42 px. */
+  #atlas .mapTools button:active {
+    scale: none;
+  }
   /* The map key button sits over the right column, so the tools keep two rows (#286). */
   #atlas #keyToggle {
     position: absolute;
