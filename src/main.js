@@ -1050,6 +1050,7 @@ async function loadScene(mode, course, drill = null) {
     resume()
     if (mode === 'ski') holdLineup()
     if (air && tour.choices.length) offerRuns()
+    else if (air) briefing()
   } catch (e) {
     // menu() ran while the ski start loaded: it has already gone back to the title.
     if (signal.aborted) return
@@ -1133,6 +1134,7 @@ function drawFlight(event) {
     event,
     dt: elapsed,
     lesson: lesson(elapsed),
+    caption: air.caption?.text,
     drop,
     autopilot,
     notice: air.notice,
@@ -1170,6 +1172,7 @@ function updateFlight(ts, dt, delta) {
   if (arrival) air.landing = arrival
   const unloading = arrival && air.flight.model?.unload(air.contact, arrival)
   if (air.contact.stage?.skip && readPad()?.buttons[0]?.pressed) skipStage()
+  air.caption = air.flight.model?.radio(air.contact, event, dt)
   air.elapsed += dt
   if (graphics.sample(delta)) world.setQuality(graphics.detail)
   if (type === 'unloaded' || (arrival && !unloading)) return offerRuns(air.landing)
@@ -1179,6 +1182,28 @@ function updateFlight(ts, dt, delta) {
     sound.flight({ rotor, power, speed, view: air.views.view })
     drawFlight(event)
   }
+}
+
+// Rules 2's card for the next leg (#353). The flight holds still under it, as under the map.
+function briefing(force) {
+  const objective = tour.objective
+  const card = air.flight.model?.brief({
+    flight: air.flight,
+    objective,
+    path: atlas.flight.route(air.flight, objective) ?? [],
+    best: tour.best(dropFor(objective).id),
+    force,
+  })
+  if (!card) return resume()
+  freeze()
+  const { title, html, go, mute } = card
+  panel(
+    'Leg briefing',
+    title,
+    html,
+    [[go, resume], ...(mute ? [[mute[0], () => (mute[1](), resume())]] : [])],
+    resume,
+  )
 }
 
 // Confirm hurries the group out (#352): Enter or Space, A on a controller, or a tap clear of the
@@ -1228,7 +1253,8 @@ function offerRuns(arrival, title = 'Tour resumed') {
         () => {
           tour.takeOff()
           air.drop = null
-          resume()
+          if (dropFor(tour.objective).id === id) resume()
+          else briefing()
         },
       ],
     ],
@@ -1862,6 +1888,7 @@ function pause() {
       [
         ['Resume', resume],
         ['Flight map', openMap],
+        ...(air.flight.model ? [['Leg briefing', () => briefing(true)]] : []),
         ['Game settings', settings.open],
         ['Sound mix', openMixer],
         ['Main menu', menu],
@@ -2063,13 +2090,14 @@ function openMap() {
   if ((!race && !air) || !$('atlas').hidden) return
   const onClose = paused ? pause : resume
   freeze()
+  let picked
   if (air)
     atlas.openFlight({
       flight: air.flight,
       target: tour.objective,
       completed: tour.completed,
-      onGuide: (id) => tour.target(id),
-      onClose,
+      onGuide: (id) => (picked = tour.target(id)),
+      onClose: () => (picked ? briefing() : onClose()),
       names: air.names,
       onNames: (value) => (air.names = value),
       path: air.autopilot.isActive ? air.autopilot.route.points : null,

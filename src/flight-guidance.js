@@ -234,7 +234,11 @@ function overlay(c, camera, view, contact, guide, display) {
     panel(middle, top, navWidth, row * 3 + 6)
     marked(
       'pad-target',
-      run(target) + ' ' + courses.get(target).name,
+      // Rules 2 names the pad too where several runs share it (#353).
+      run(target) +
+        ' ' +
+        courses.get(target).name +
+        (flight.model && site.courses.length > 1 ? ' · ' + site.name : ''),
       middle,
       top + row * 0.5 + 3,
       navWidth,
@@ -278,6 +282,8 @@ function overlay(c, camera, view, contact, guide, display) {
   function banner(label, color) {
     if (!label) return
     const width = Math.min(space, Math.max(8 * font, label.length * 0.58 * font + 20))
+    // Rules 2's longer lines go under the mini-map where they would run behind it (#353).
+    if (flight.model && w / 2 - width / 2 < map.right) y = Math.max(y, map.bottom + 6)
     panel(w / 2, y, width, row + 5)
     text(label.toUpperCase(), w / 2, y + (row + 5) / 2, width, color, font + 2)
     y += row + 9
@@ -285,11 +291,13 @@ function overlay(c, camera, view, contact, guide, display) {
   banner(cue, impact || (!contact.parked && r.correction) ? amber : lime)
   banner(status, warnings.length ? amber : cyan)
   banner(display.autopilot.label, display.autopilot.color)
-  if (!impact && !warnings.length && (!cue || contact.parked)) banner(display.lesson, 'white')
-
-  banner(display.caption, amber)
-  // A place callout (#297) under every other banner, so it never covers a warning.
-  if (!impact && !warnings.length) banner(display.callout, 'white')
+  if (!impact && !warnings.length) {
+    // The guide on the radio (#353) takes the lesson's line, but not a landing stage's.
+    if (display.caption) banner(display.caption, 'white')
+    if ((!cue || contact.parked) && (!display.caption || contact.stage)) banner(display.lesson, 'white')
+    // A place callout (#297) under every other banner, so it never covers a warning.
+    banner(display.callout, 'white')
+  }
 
   const x = left + side / 2
   const sy = Math.max(map.bottom + 7, narrow ? y : 0)
@@ -490,10 +498,7 @@ export function flightGuidance(host, atlas, park) {
     refusing = 0,
     remaining = 0,
     refresh = 0,
-    caption,
-    captioning = 0,
     previous
-  const heard = new Set()
   return {
     map,
     pause,
@@ -509,6 +514,7 @@ export function flightGuidance(host, atlas, park) {
         event,
         dt = 1 / 60,
         lesson,
+        caption,
         drop,
         autopilot,
         notice,
@@ -560,14 +566,6 @@ export function flightGuidance(host, atlas, park) {
       }
       refusing -= dt
       if (refusing <= 0) refusal = null
-      for (const [key, met, label] of flight.model?.captions ?? [])
-        if (met(flight) && !heard.has(target + key)) {
-          heard.add(target + key)
-          caption = label
-          captioning = 4
-        }
-      captioning -= dt
-      if (captioning <= 0) caption = null
       const active = autopilot?.isActive
       // Place callouts (#297): quiet near a landing site, while slowing, parked or warned.
       const r = contact.reading

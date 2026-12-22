@@ -14,6 +14,8 @@ import {
 } from './flight-power.js'
 import { blow, clarity, clearAir } from './flight-whiteout.js'
 import { clearApproach, debrief, watch } from './flight-score2.js'
+import { brief } from './flight-briefing.js'
+import { radio } from './flight-radio.js'
 import { unload, wait } from './flight-group.js'
 import { clearCounts, newLeg, restart, shudder, strike } from './flight-strikes.js'
 import { THIN, grade, instrument, takeoffGap, touch } from './flight-landing2.js'
@@ -94,13 +96,6 @@ const ONSET = 0.6,
   GLIDE_FROM = 4000,
   STEEP = 10 // m/s down there while still fast
 
-// Shown once per leg for a few seconds when flight rules 2 first meets each, until the radio
-// captions of #353 take them over.
-const captions = [
-  ['sink', (flight) => flight.updraft < -3, 'Sink in the lee · add power, turn toward lift'],
-  ['tail', (flight) => flight.tailwind, 'Tail to the wind · turn into it'],
-]
-
 export const rules2 = Object.freeze({
   rules: 2,
   // Once per Flight.
@@ -156,7 +151,9 @@ export const rules2 = Object.freeze({
       : flight.settlingRisk > 0.5 && 'Sink rate · fly forward',
     flight.spent ? 'Power limited' : flight.overTorque && 'Torque limit',
   ],
-  captions,
+  // The leg briefing and the guide on the radio (#353).
+  brief,
+  radio,
 
   // Landings on the zones of #346: slopes (#347) and the toe-in (#348).
   touch,

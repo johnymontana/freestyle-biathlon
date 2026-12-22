@@ -40,3 +40,67 @@
   height: 17px;
   border-inline: 4px solid white;
 }
+
+/* The leg briefing (#353): one card, on a phone without scrolling. */
+.briefing {
+  grid-column: 1/-1;
+  line-height: 1.35;
+}
+.briefing p {
+  margin: 0 0 8px;
+}
+.briefing b {
+  color: var(--acid);
+}
+.briefing dl {
+  margin: 0 0 12px;
+}
+.briefing dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 5px;
+  border-top: 1px solid #ffffff29;
+}
+.briefing dt {
+  color: #c4dcf8;
+}
+.briefing dd {
+  margin: 0;
+  text-align: right;
+}
+.briefing dd i {
+  display: inline-block;
+  margin-left: 6px;
+  font: 700 1.5em/0.7 sans-serif;
+  color: var(--acid);
+}
+.briefing .thin {
+  color: #ffb663;
+}
+@media (orientation: landscape) and (max-height: 700px) {
+  .panel:has(.briefing) {
+    width: min(94vw, 760px);
+    padding: 14px 24px;
+  }
+  .panel:has(.briefing) h2 {
+    font-size: 28px;
+    margin-bottom: 4px;
+  }
+  .panel:has(.briefing) button:not(.round) {
+    height: 44px;
+    margin-top: 8px;
+  }
+  .panel:has(.briefing) .primary:has(+ .secondary),
+  .panel:has(.briefing) .primary + .secondary {
+    display: inline-block;
+    width: 48%;
+    margin-inline: 1%;
+  }
+  .briefing dl {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 28px;
+    margin-bottom: 8px;
+  }
+}

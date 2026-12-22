@@ -251,3 +251,27 @@ test('records ignore bad values and the web and offline builds share one format'
   const source = readFileSync(new URL('../src/profile.js', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /__RELATE__|import\.meta|__[A-Z]+__/)
 })
+
+test('flight rules 2 records travel with the profile, and a bad file changes nothing (#353)', () => {
+  const key = 'rush.briefed.flight2'
+  const site = dropFor('reynolds-creek').id,
+    other = dropFor('rising-wolf').id
+  const mine = store({ [key]: JSON.stringify([site]) })
+  const file = new Profile({ storage: mine }).export()
+  const theirs = store({ [key]: JSON.stringify([other]) })
+  new Profile({ storage: theirs }).import(file)
+  assert.deepEqual(JSON.parse(theirs.getItem(key)).sort(), [site, other].sort())
+  // Untrusted input: unknown ids, wrong shapes and prototype keys are dropped.
+  for (const bad of ['x', { length: 3 }, 7, [1, null, '__proto__', 'west-glacier'], null]) {
+    const doc = JSON.parse(file)
+    doc.records.flight = { briefed: bad, extra: [site] }
+    const target = store()
+    new Profile({ storage: target }).import(JSON.stringify(doc))
+    assert.equal(target.getItem(key), null)
+  }
+  // A file from before them still loads.
+  const old = JSON.parse(file)
+  delete old.records.flight
+  new Profile({ storage: theirs }).import(JSON.stringify(old))
+  assert.equal(JSON.parse(theirs.getItem(key)).length, 2)
+})

@@ -1,6 +1,7 @@
 import { bestOf } from './course-identity.js'
 import { recordKeys } from './formats.js'
 import { FLIGHT_RULES, HANDLING } from './flight-rules.js'
+import { flightRecords, readFlight, writeFlight } from './flight-records.js'
 import { sites } from './flight-sites.js'
 import { lines } from './geo.js'
 import { landingRecord } from './tour-records.js'
@@ -124,6 +125,11 @@ export function records(storage, courses = lines, siteIds = sites.map((s) => s.i
     const level = parse(read(storage, LANDING + flown))
     if (HANDLING.includes(level)) out.landings[flown] = level
   }
+  // Flight rules 2's own records (#353), kept only as far as this build understands them.
+  for (const name of Object.keys(flightRecords)) {
+    const value = readFlight(name, storage)
+    if (value) (out.flight ??= {})[name] = value
+  }
   const tour = parse(read(storage, TOUR))
   if (isObject(tour)) out.tour = tour
   return out
@@ -241,6 +247,11 @@ export class Profile {
       const level = saved.landings[flown]
       if (HANDLING.includes(level) || current.landings[flown])
         write(LANDING + flown, JSON.stringify(HANDLING.includes(level) ? level : null))
+    }
+    for (const [name, { clean, merge }] of Object.entries(flightRecords)) {
+      const value = clean(isObject(saved.flight) ? saved.flight[name] : null)
+      const mine = current.flight?.[name]
+      if (value && this.storage) writeFlight(name, mine ? merge(mine, value) : value, this.storage)
     }
     // The tour moves only forward: a file with fewer finished runs leaves this browser's tour.
     const runs = (tour) => (isObject(tour?.completed) ? Object.keys(tour.completed).length : 0)

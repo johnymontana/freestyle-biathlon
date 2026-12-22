@@ -633,10 +633,24 @@ test('rules 2 words a hard landing, a strike and the way back, for 3 s after it 
   assert.doesNotMatch(read(), /STRIKE/)
 })
 
-test('rules 2 vertical air shows as lift or sink under the descent, with a sink caption once a leg', async (t) => {
-  const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+// As src/main.js draws a frame: the guide's caption (#353) from the flight, then the HUD.
+const radioed =
+  (hud) =>
+  ({ dt = 1 / 60, target: objective = target, ...options } = {}) => {
+    hud.flight.objective = objective
+    const caption = rules2.radio(hud.contact, null, dt)?.text
+    hud.draw({ dt, target: objective, caption, ...options })
+  }
+
+test('rules 2 vertical air shows as lift or sink under the descent, and the guide calls the sink twice a leg', async (t) => {
+  const hud = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  const { read, flight } = hud
+  const draw = radioed(hud)
   flight.model = rules2
+  // The pad comes in sight first.
   draw()
+  assert.match(read(), /PAD IN SIGHT/)
+  draw({ dt: 9 })
   assert.doesNotMatch(read(), /Lift|Sink/)
   flight.updraft = 2
   draw()
@@ -644,17 +658,19 @@ test('rules 2 vertical air shows as lift or sink under the descent, with a sink 
   flight.updraft = -3.5
   draw()
   assert.match(read(), /Sink {2}3\.5 m\/s/)
-  assert.match(read(), /SINK IN THE LEE · ADD POWER, TURN TOWARD LIFT/)
+  assert.match(read(), /WE ARE IN THE SINK\. ADD POWER, TURN TOWARD THE LIFT\./)
   draw({ dt: 5 })
   assert.match(read(), /Sink {2}3\.5 m\/s/)
-  assert.doesNotMatch(read(), /SINK IN THE LEE/)
-  flight.updraft = 0
-  draw()
-  flight.updraft = -4
-  draw()
-  assert.doesNotMatch(read(), /SINK IN THE LEE/)
+  assert.doesNotMatch(read(), /IN THE SINK/)
+  for (const again of [true, false]) {
+    flight.updraft = 0
+    draw({ dt: 9 })
+    flight.updraft = -4
+    draw()
+    assert.equal(/IN THE SINK/.test(read()), again)
+  }
   draw({ target: 'rising-wolf' })
-  assert.match(read(), /SINK IN THE LEE/)
+  assert.match(read(), /IN THE SINK/)
 })
 
 test('rules 2 warns of sink rate, settling, the torque limit and limited power, and clears after', async (t) => {
@@ -688,14 +704,40 @@ test('rules 2 warns of sink rate, settling, the torque limit and limited power, 
   assert.doesNotMatch(read(), banners)
 })
 
-test('rules 2 captions a hover with the tail to the wind once a leg', async (t) => {
-  const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+test('the guide calls a hover with the tail to the wind, and a warning takes the line', async (t) => {
+  const hud = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  const { read, flight } = hud
+  const draw = radioed(hud)
   flight.model = rules2
+  draw()
+  draw({ dt: 9 })
   flight.tailwind = true
   draw()
-  assert.match(read(), /TAIL TO THE WIND · TURN INTO IT/)
-  draw({ dt: 5 })
-  assert.doesNotMatch(read(), /TAIL TO THE WIND/)
+  assert.match(read(), /WIND ON THE TAIL\. TURN INTO IT\./)
+  flight.terrainWarning = true
   draw()
-  assert.doesNotMatch(read(), /TAIL TO THE WIND/)
+  assert.match(read(), /TERRAIN AHEAD/)
+  assert.doesNotMatch(read(), /WIND ON THE TAIL/)
+  // Whatever the caller passes, a warning wins.
+  hud.draw({ caption: 'Gust. Hold what you have.' })
+  assert.doesNotMatch(read(), /GUST/)
+  flight.terrainWarning = false
+  draw({ dt: 5 })
+  assert.doesNotMatch(read(), /WIND ON THE TAIL/)
+  draw()
+  assert.doesNotMatch(read(), /WIND ON THE TAIL/)
+})
+
+test('rules 2 names the shared pad beside its run, and the caption takes the lesson line', async (t) => {
+  const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z - 2500, y: y + 600 })
+  draw({ lesson: 'A lesson' })
+  assert.match(read(), /^01 Logan Pass\n/)
+  flight.model = rules2
+  draw({ lesson: 'A lesson', caption: 'A call' })
+  assert.match(read(), /^01 Logan Pass · Hidden Lake Overlook\n/)
+  assert.match(read(), /A CALL/)
+  assert.doesNotMatch(read(), /A LESSON/)
+  draw({ target: 'reynolds-creek', lesson: 'A lesson' })
+  assert.match(read(), /^03 Reynolds Creek\n/)
+  assert.match(read(), /A LESSON/)
 })
