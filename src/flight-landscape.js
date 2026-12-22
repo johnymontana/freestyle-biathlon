@@ -19,6 +19,9 @@ function vegetation(group, ground, terrain, assets, air) {
     clock = air.weatherTime
   const { material } = branches(assets.needles, clock, wind, air)
   const nearest = batch(group, assets.plantGeometry('lodgepole', 0, false), material, 400)
+  // Rules 2 stands its own trees in the same cells (#361): a second kind, out of rows.
+  const { grow } = ground
+  const second = grow && batch(group, assets.plantGeometry('spruce', 0, false), material, 400)
   const far = batch(group, silhouette(), distant(assets.stands, clock, wind, air), 74 ** 2)
   const rocks = batch(
     group,
@@ -26,6 +29,8 @@ function vegetation(group, ground, terrain, assets, air) {
     new T.MeshStandardMaterial({ color: 0x706b68 }),
     400,
   )
+  const meshes = [nearest, far, rocks]
+  if (second) meshes.push(second)
   const matrix = new T.Matrix4(),
     tint = new T.Color(),
     scale = new T.Vector3()
@@ -35,6 +40,19 @@ function vegetation(group, ground, terrain, assets, air) {
   function sway(speed, dt) {
     wind.value += (clamp(0.15 + 0.05 * speed, 0.15, 1) - wind.value) * Math.min(1, dt)
   }
+  function stand({ x, z, ceiling, type, tall, wide, tone, turn }, close) {
+    const y = terrain.height(x, z)
+    const h = Math.min(tall, ceiling - y - 5)
+    if (h < 4) return
+    const mesh = !close ? far : type === 'spruce' ? second : nearest
+    const w = wide * (close ? 12 : 8.5)
+    matrix
+      .makeRotationY(close ? turn : 0)
+      .scale(scale.set(w, h, w))
+      .setPosition(x, y - 0.18, z)
+    mesh.setMatrixAt(mesh.count, matrix)
+    mesh.setColorAt(mesh.count++, tint.setRGB(tone, 0.45, close ? 0 : forestTypes.indexOf(type)))
+  }
   return function update({ x, z }, detail, weather, dt) {
     if (weather) sway(weather.speed, dt)
     const cx = Math.floor(x / 10) * 10 + 5,
@@ -43,8 +61,9 @@ function vegetation(group, ground, terrain, assets, air) {
     lastX = cx
     lastZ = cz
     lastDetail = detail
-    nearest.count = far.count = rocks.count = 0
+    for (const mesh of meshes) mesh.count = 0
     const range = Math.floor(36 * detail) * 10
+    if (grow) ground.reach.value = range
     // Both native grids are aligned on 10 m boundaries. Keep crowns
     // within 5 m of each cell centre, including jitter, flex and atlas width.
     for (let a = cx - range; a <= cx + range; a += 10)
@@ -53,6 +72,11 @@ function vegetation(group, ground, terrain, assets, air) {
         if (a < 0 || a >= W || b < 0 || b >= H || dist > range) continue
         const kind = ground.land(a, b)
         if ((kind !== 1 && kind !== 2) || ground.clear(a, b)) continue
+        if (grow && kind === 1) {
+          const tree = grow(a, b)
+          if (tree) stand(tree, dist < 90 * detail)
+          continue
+        }
         const rand = randomFrom(Math.imul(a, 73856093) ^ Math.imul(b, 19349663))
         if (kind === 2 && (dist > 90 || rand() > 0.6)) continue
         const east = a + 1.6 * (rand() - 0.5),
@@ -78,7 +102,7 @@ function vegetation(group, ground, terrain, assets, air) {
           mesh.setColorAt(mesh.count++, tint.setRGB(0.86 + 0.24 * rand(), 0.45, close ? 0 : tile))
         }
       }
-    for (const mesh of [nearest, far, rocks]) {
+    for (const mesh of meshes) {
       mesh.visible = mesh.count > 0
       for (const attr of [mesh.instanceColor, mesh.instanceMatrix]) {
         attr.clearUpdateRanges()

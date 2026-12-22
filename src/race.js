@@ -1039,7 +1039,9 @@ export class Race {
       // The pulse on arrival follows the last ten seconds of skiing (#311).
       this.bpm = pulseOf(this.exertion)
       // Each range's record (#326): its stage, every shot, and once it is left the seconds on the
-      // mat, the seconds from the stop to leaving, the targets hit and the penalty.
+      // mat, the seconds from the stop to leaving, the targets hit and the penalty. holds and clicked
+      // count the breaths held and the sight clicks made, for the playtest log (#329); nothing in
+      // the race reads them.
       this.rangeLog.push({
         range: this.next,
         boosted: this.boostedIn,
@@ -1053,6 +1055,8 @@ export class Race {
         time: 0,
         targets: 0,
         penalty: 0,
+        holds: 0,
+        clicked: 0,
       })
       this.boostedIn = false
       // The aim, hold and impacts in target units (#308), seeded per rider and range.
@@ -1320,6 +1324,7 @@ export class Race {
           this.clicks += dir
           this.clickQueue -= dir
           this.clickBusy = CLICK_TIME
+          this.rangeLog.at(-1).clicked++
         }
         this.shooting.clicks = this.clicks
         // A spare (#316): Load starts it, and it is ready once loaded; Leave ends the range.
@@ -1327,6 +1332,7 @@ export class Race {
         if (aim?.leave && this.leave()) return
         stepRange(this.shooting, dt, { ...aim, breath, bpm: this.bpm })
         if (this.chamber === 'loading' && this.shooting.load <= 0) this.chamber = 'ready'
+        if (this.shooting.held && !this.steady) this.rangeLog.at(-1).holds++
         this.steady = this.shooting.held
         if (aim?.fire) this.fire()
       } else {

@@ -29,6 +29,7 @@ For wildlife and vegetation, see [editing Blender libraries](docs/blender.md#wil
 Try the affected feature on the relevant courses. A short regression pass covers these cases.
 
 - Start a new Heli-Ski Tour at West Glacier. Check the flight map, land at Hidden Lake Overlook and choose either course. Finish, fly from the pickup and resume from the last marked stop. Check that Quick Run leaves the saved tour intact.
+- For flight changes, also try a level pad, a slope (08 Piegan Shoulder), a whiteout (12 Mount Brown) and the toe-in (13 Rising Wolf) on Standard, and one leg each on Assisted and Expert. Fly a flight school step, open the leg briefing and the logbook, force a strike, and check that `?flight=1` still flies the old rules. Run `pnpm flight:report -- --rules 2`. The [pilot grades](docs/gameplay.md#pilot-grades) list what each site adds.
 - On Logan Pass, charge the first ramp, link tricks, land and take a forest fork. Reach a target range and check hits and misses.
 - On Rising Wolf, carve across the moguls. Press I, loop a highlight, switch cameras and return to the same point in the race.
 - For race changes, race a heat such as `?run=13&rivals=3`: pick a rider, start from the line-up card, check the HUD places and a range, then watch the finish flow to the results and try **Skip**. For shooting changes, also try the graded range alone and in a heat, and the old range with `?range=1`.
