@@ -46,6 +46,7 @@ import { fallLines, hazardMarks, slopeOverlay } from './layers/slope.js'
 import { snowOverlay } from './layers/snow.js'
 import { zoneOverlay } from './layers/zones.js'
 import { bedrockOverlay } from './layers/bedrock.js'
+import { bedrockLines } from './layers/bedrock-lines.js'
 import { goatCliffLayer, sightingMarks } from './layers/sightings.js'
 import { flybyStretches, rangeOverlay } from './layers/range.js'
 
@@ -107,6 +108,8 @@ const courseStack = atlas.flatMap((layer) => swap.get(layer) ?? [layer])
 courseStack.splice(courseStack.indexOf(water) + 1, 0, zoneOverlay)
 // The bedrock (#298) over the zones, on rock and open ground above the trees.
 courseStack.splice(courseStack.indexOf(zoneOverlay) + 1, 0, bedrockOverlay)
+// Its overthrust and sill (#298) as lines, over the ground and under the borders and roads.
+courseStack.splice(courseStack.indexOf(borders), 0, bedrockLines)
 // Wildlife (#296): goat cliffs and sightings over the course's marks, under the position and probe.
 courseStack.splice(courseStack.indexOf(here), 0, goatCliffLayer, sightingMarks)
 // The keyboard's focus on a feature (#300), over everything but the probe.

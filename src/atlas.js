@@ -31,7 +31,15 @@ import { placeCallouts } from './carto/callouts.js'
 import { placeCardHtml } from './place-card.js'
 import { RunMap, replayTrack } from './run-map.js'
 import { readGhost } from './formats.js'
-import { bedrockLine, bedrockToggle, lifeZone, stoneFor, zoneLine } from './atlas-ecology.js'
+import {
+  bedrockLine,
+  bedrockToggle,
+  lifeZone,
+  linesFor,
+  stoneFor,
+  structureLine,
+  zoneLine,
+} from './atlas-ecology.js'
 import { zoneNote } from './carto/zones.js'
 import { dateOf, sight, sightingsOn } from './sightings.js'
 import { sightingAt } from './carto/layers/sightings.js'
@@ -835,6 +843,7 @@ export class Atlas {
         makeCanvas,
         westOf: this.westOf,
         stone: stoneFor(this),
+        bedrockLines: linesFor(this),
         sightings: this.layers.sightings ? this.sightings() : null,
       },
       this.air ? presets.flightChart : presets.courseMap,
@@ -875,7 +884,7 @@ export class Atlas {
     if (valid && this.probe) {
       const lake = lakeAt(this.park, ...pt)
       near = (lake ? lake.name + '\n' : '') + glacierReadout(glacierAt(this.park, ...pt)) + near
-      near = bedrockLine(this, ...pt) + near
+      near = structureLine(this, ...pt, k) + bedrockLine(this, ...pt) + near
       // A probed sighting (#296): the species, the day first seen and how often.
       const seen = this.layers.sightings && sightingAt(this.sightings(), view, ...view.xy(...pt))
       if (seen)
