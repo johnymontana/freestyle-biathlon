@@ -117,6 +117,15 @@ export const perceive = statement(
   1,
 )
 
+// No riders on either of two successive turns. The first empty view
+// already removed every link, so only the situation can have changed.
+export const situation = statement(
+  'mind.situation',
+  'MATCH (me:Self) SET me += $s, me.t = $t RETURN me.t AS t',
+  'write',
+  1,
+)
+
 // The race events the rider witnessed since its last turn ($seen: [{seq, kind, rider, other, d,
 // t}]), keeping the newest 32 :Seen (#202).
 export const witness = statement(
@@ -282,4 +291,74 @@ export const turn = statement(
                RETURN {id: r.id, grudge: f.grudge, respect: f.respect, mate: f.mate} } AS feelings`,
   'read',
   1,
+)
+
+// The two exports of a mind (#378). A low reading must be evidence against a
+// claim, not a rider's mere lack of confidence in its own scouting. Put doubts
+// and hazards ahead of preferred lines when the rider has a lot to say.
+export const publishClaims = statement(
+  'mind.publishClaims',
+  `MATCH (b:Belief)-[:ABOUT]->(s:Spot)
+   WHERE s.run = $run AND (s.lane < $lanes OR (b.kind IN ['ice','well'] AND s.key IN $shortcuts))
+     AND (b.conf > 0.5 OR (b.conf < 0.2 AND (b.source = 'saw' OR b.doubt = true)))
+   RETURN b.key AS key, b.kind AS kind, b.conf AS conf, b.t AS t, b.source AS source,
+          s.key AS spot, s.station AS station, s.lane AS lane,
+          CASE WHEN b.source = 'told' THEN b.teller END AS from,
+          CASE WHEN b.conf < 0.2 THEN 0 WHEN s.lane >= $lanes THEN 1
+               WHEN b.kind IN ['ice','well'] THEN 2 ELSE 3 END AS priority
+   ORDER BY priority, t DESC, conf DESC, key LIMIT 40`,
+  'read',
+  15,
+)
+
+// FEELS guides the rider's audience choice. Only a public interaction can
+// put the pair's numbers on a SHOWS edge in the paddock.
+export const publishFeelings = statement(
+  'mind.publishFeelings',
+  `MATCH (me:Self)-[f:FEELS]->(r:Rival)
+   OPTIONAL MATCH (e:Seen)
+   WHERE e.rider = me.id AND e.other = r.id AND e.kind IN ['shove', 'block', 'tow', 'tip']
+   RETURN r.id AS id, f.respect AS respect, f.grudge AS grudge, max(e.t) AS t ORDER BY id`,
+  'read',
+  15,
+)
+
+// One teller's offers from the paddock (#60). Preserve first-hand beliefs outright.
+// A repeated tip can strengthen another tip. Keep the old value for memory (#380).
+export const listen = statement(
+  'mind.listen',
+  `MATCH (r:Rival) WHERE r.id = $from
+   UNWIND $facts AS f
+   MERGE (s:Spot {key: f.spot}) ON CREATE SET s.run = $run, s.station = f.station, s.lane = f.lane
+   MERGE (b:Belief {key: f.key}) ON CREATE SET b.kind = f.kind
+   WITH r, s, b, b.conf AS prior, b.source AS previous, f.conf * $trust AS tip
+   FOREACH (_ IN CASE WHEN prior IS NULL OR (previous = 'told' AND coalesce(b.doubt, false) = false AND tip > prior) THEN [1] ELSE [] END |
+     SET b.conf = tip, b.t = $t, b.source = 'told', b.teller = $from)
+   MERGE (b)-[:ABOUT]->(s)
+   FOREACH (_ IN CASE WHEN b.source = 'told' THEN [1] ELSE [] END |
+     MERGE (b)-[:HEARD_FROM]->(r))
+   RETURN b.key AS key, b.kind AS kind, b.conf AS conf, b.t AS t, b.source AS source, b.teller AS teller,
+          s.key AS spot, s.station AS station, s.lane AS lane, prior AS from, previous`,
+  'write',
+  4,
+)
+
+// A disproof keeps the original source and drops the confidence to 0.1.
+export const failedTips = statement(
+  'mind.failedTips',
+  `MATCH (b:Belief {source: 'told'})-[:HEARD_FROM]->(r:Rival)
+   WHERE b.conf < 0.2 RETURN r.id AS id, count(*) AS failed`,
+  'read',
+  1,
+)
+
+// The reader can attribute the current tips, including ones already disproved.
+export const heard = /* @__PURE__ */ statement(
+  'mind.heard',
+  `MATCH (b:Belief {source: 'told'})-[:HEARD_FROM]->(r:Rival)
+   MATCH (b)-[:ABOUT]->(s:Spot)
+   RETURN b.key AS key, b.kind AS kind, b.conf AS conf, s.station AS station, s.lane AS lane,
+          s.key AS spot, r.id AS teller ORDER BY key, teller`,
+  'read',
+  2,
 )

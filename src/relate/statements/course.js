@@ -104,7 +104,7 @@ export const readCourse = statement(
   null,
 )
 
-export const cellNeighbours = statement(
+export const cellNeighbours = /* @__PURE__ */ statement(
   'cellNeighbours',
   `MATCH (a:Cell)-[g:GLIDE]->(b:Cell) WHERE a.id = $id
    RETURN b.id AS id, g.fast AS fast, g.safe AS safe, g.show AS show, g.risk AS risk ORDER BY id`,
@@ -113,7 +113,7 @@ export const cellNeighbours = statement(
 )
 
 // Eight stations of 10 m: the next 80 m after $station.
-export const iceAhead = statement(
+export const iceAhead = /* @__PURE__ */ statement(
   'iceAhead',
   `MATCH (c:Cell) WHERE c.station > $station AND c.station <= $station + 8 AND c.ice > $ice
    RETURN c.id AS id ORDER BY id`,
@@ -121,7 +121,7 @@ export const iceAhead = statement(
   1,
 )
 
-export const cellsWithin = statement(
+export const cellsWithin = /* @__PURE__ */ statement(
   'cellsWithin',
   `MATCH (c:Cell) WHERE point.distance(c.pos, point({x: $x, y: $y})) < $radius
    RETURN c.id AS id ORDER BY id`,
@@ -129,7 +129,7 @@ export const cellsWithin = statement(
   0.5,
 )
 
-export const nextGate = statement(
+export const nextGate = /* @__PURE__ */ statement(
   'nextGate',
   `MATCH (f:Feature) WHERE f.kind = 'gate' AND f.d > $d
    RETURN f.id AS id, f.d AS d, f.x AS x ORDER BY f.d LIMIT 1`,
@@ -138,7 +138,7 @@ export const nextGate = statement(
 )
 
 // $weight names a GLIDE cost: 'fast', 'safe' or 'show'. Budget is for a full course.
-export const cheapestPath = statement(
+export const cheapestPath = /* @__PURE__ */ statement(
   'cheapestPath',
   `MATCH (a:Cell {id: $from}), (b:Cell {id: $to})
    CALL apoc.algo.dijkstra(a, b, 'GLIDE>', $weight) YIELD path, weight
@@ -148,7 +148,7 @@ export const cheapestPath = statement(
 )
 
 // Baked lines (#40). scripts/relate/bake.mjs runs these after the course graph, in this order.
-export const lineProfileIndex = statement(
+export const lineProfileIndex = /* @__PURE__ */ statement(
   'lineProfileIndex',
   'CREATE INDEX line_profile FOR (l:Line) ON (l.profile)',
   'schema',
@@ -157,7 +157,7 @@ export const lineProfileIndex = statement(
 
 // $profile names a GLIDE cost: 'fast', 'safe' or 'show'. $from is cell 4 and $to is
 // cell (stations - 1) * 9 + 4.
-export const bakeLine = statement(
+export const bakeLine = /* @__PURE__ */ statement(
   'bakeLine',
   `MATCH (a:Cell) WHERE a.id = $from
    MATCH (b:Cell) WHERE b.id = $to
@@ -169,7 +169,7 @@ export const bakeLine = statement(
   null,
 )
 
-export const linkLineJumps = statement(
+export const linkLineJumps = /* @__PURE__ */ statement(
   'linkLineJumps',
   `MATCH (l:Line)-[v:VIA]->(:Cell)<-[:ON]-(j:Feature) WHERE j.kind = 'jump'
    CREATE (l)-[:TAKES {i: v.i}]->(j)`,
@@ -177,7 +177,7 @@ export const linkLineJumps = statement(
   null,
 )
 
-export const readLine = statement(
+export const readLine = /* @__PURE__ */ statement(
   'readLine',
   `MATCH (l:Line)-[v:VIA]->(c:Cell) WHERE l.profile = $profile
    RETURN l.cost AS cost, c.station AS station, c.lane AS lane, c.x AS x, c.line AS line ORDER BY v.i`,
@@ -185,7 +185,7 @@ export const readLine = statement(
   null,
 )
 
-export const readLineJumps = statement(
+export const readLineJumps = /* @__PURE__ */ statement(
   'readLineJumps',
   `MATCH (l:Line)-[t:TAKES]->(j:Feature) WHERE l.profile = $profile
    RETURN j.id AS id ORDER BY t.i, id`,
@@ -195,13 +195,13 @@ export const readLineJumps = statement(
 
 // Par, pass zones and pinch points (#41). scripts/relate/bake.mjs runs these after the lines.
 // $ids: the cell ids scripts/relate/bake.mjs zones() finds from the fast cost-to-go.
-export const markPassZones = statement(
+export const markPassZones = /* @__PURE__ */ statement(
   'markPassZones',
   'UNWIND $ids AS id MATCH (c:Cell) WHERE c.id = id SET c:PassZone',
   'write',
   null,
 )
-export const markPinches = statement(
+export const markPinches = /* @__PURE__ */ statement(
   'markPinches',
   'UNWIND $ids AS id MATCH (c:Cell) WHERE c.id = id SET c:Pinch',
   'write',
@@ -209,7 +209,7 @@ export const markPinches = statement(
 )
 
 // $crashes and $passes: one count per cell, indexed by cell id.
-export const setCellCounts = statement(
+export const setCellCounts = /* @__PURE__ */ statement(
   'setCellCounts',
   'MATCH (c:Cell) SET c.crashes = $crashes[c.id], c.passes = $passes[c.id]',
   'write',
@@ -217,7 +217,7 @@ export const setCellCounts = statement(
 )
 
 // The ten cells with the most tree strikes.
-export const readHot = statement(
+export const readHot = /* @__PURE__ */ statement(
   'readHot',
   `MATCH (c:Cell) WHERE c.crashes > 0
    RETURN c.station AS station, c.lane AS lane, c.crashes AS crashes
@@ -228,7 +228,7 @@ export const readHot = statement(
 
 // Trick fits (#42). scripts/relate/bake.mjs runs these after the par, in this order.
 // $combos: each distinct list of move names, keys of moves in src/freestyle.js.
-export const loadCombos = statement(
+export const loadCombos = /* @__PURE__ */ statement(
   'loadCombos',
   'UNWIND $combos AS moves CREATE (:Combo {moves: moves})',
   'write',
@@ -237,7 +237,7 @@ export const loadCombos = statement(
 
 // $fits: [{id, speed, i, moves, score, margin}], the best three per jump feature id and
 // speed ('slow', 'typical' or 'fast'), i from 0 for the best.
-export const loadFits = statement(
+export const loadFits = /* @__PURE__ */ statement(
   'loadFits',
   `UNWIND $fits AS f
    MATCH (j:Feature) WHERE j.id = f.id
@@ -247,7 +247,7 @@ export const loadFits = statement(
   null,
 )
 
-export const readFits = statement(
+export const readFits = /* @__PURE__ */ statement(
   'readFits',
   `MATCH (j:Feature)-[r:FITS]->(c:Combo)
    RETURN j.id AS id, r.speed AS speed, r.i AS i, c.moves AS moves, r.score AS score, r.margin AS margin
@@ -258,7 +258,7 @@ export const readFits = statement(
 
 // The jumps a baked line takes that allow a three-move combination with at least 0.2 s of
 // margin at any approach speed. $profile: 'fast', 'safe' or 'show'.
-export const threeMoveJumps = statement(
+export const threeMoveJumps = /* @__PURE__ */ statement(
   'threeMoveJumps',
   `MATCH (l:Line)-[:TAKES]->(j:Feature)-[r:FITS]->(c:Combo)
    WHERE l.profile = $profile AND size(c.moves) = 3 AND r.margin >= 0.2

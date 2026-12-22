@@ -4,8 +4,8 @@
 //     [--workers 1] [--riders 8] [--rules 2] [--difficulty normal|none] [--senses on|off] [--map on|off] [--json]
 // --senses off races the minds without the course's world relate, so they see no snow.
 // --map off keeps sightings and learned tactics but omits the private routes.
-// Gossip and episode recall (#60, #61) are not built yet, so there is no switch for them, and the
-// measures that need a told belief are reported as null. Deterministic for a seed list: a mind
+// scripts/relate/gossip.mjs compares the same listener with and without a friendly scout.
+// Episode recall (#61) is still pending. Deterministic for a seed list: a mind
 // heat awaits each turn in the frame it starts, so it repeats from its seed.
 import { availableParallelism } from 'node:os'
 import { setImmediate } from 'node:timers/promises'

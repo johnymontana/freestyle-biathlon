@@ -53,3 +53,24 @@ export async function beliefHistory(engine, mind, key) {
 export async function changedMind(engine, mind, since = 0) {
   return isOpen(mind) ? engine.call(mind.handle, catalog.changedMind, { since }) : null
 }
+
+// One listener, one teller and at most five distinct claims (#60). A repeated
+// tip may have raised confidence without moving it enough to merit a revision.
+export async function reviseTips(engine, mind, rows, t, rival) {
+  if (!isOpen(mind)) return null
+  if (mind.history === false) return true
+  const changes = []
+  for (const row of rows.toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))) {
+    if (!important(row, 'told')) continue
+    if (row.key === changes.at(-1)?.key) throw new Error('duplicate tip in one exchange')
+    const cause = row.previous === 'told' ? 'retold' : 'told'
+    const seq = (mind.revisionSeq ?? 0) + changes.length + 1
+    changes.push({ key: row.key, seq, from: row.from ?? 0, conf: row.conf, cause })
+  }
+  if (!changes.length) return true
+  mind.revisionSeq = changes.at(-1).seq
+  const fresh = mind.revisionSeq <= 400 && rows.every((row) => row.from == null)
+  const statement = fresh ? catalog.firstTips : catalog.reviseTips
+  const written = await engine.call(mind.handle, statement, { changes, t, rival })
+  return written && written[0]?.added === changes.length
+}
