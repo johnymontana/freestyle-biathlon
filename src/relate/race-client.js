@@ -63,17 +63,19 @@ export async function connectRace(worker) {
   return {
     create: (options) => ask({ op: 'create', options }),
     seed: (steps) => ask({ op: 'seed', steps: names(steps) }),
+    readSnapshot: (handle, steps) => ask({ op: 'readSnapshot', handle, steps: names(steps) }),
     writeSteps: (handle, steps) => ask({ op: 'writeSteps', handle, steps: names(steps) }),
     openBundle: (bytes) => ask({ op: 'openBundle', bytes }),
     call,
-    async transaction(handle, fn, { rollback = false } = {}) {
-      const tx = await ask({ op: 'begin', handle, rollback })
+    async transaction(handle, fn, { rollback = false, pair } = {}) {
+      const tx = await ask({ op: 'begin', handle, rollback, pair })
       if (tx === null) return null
+      const on = (db) => ({
+        call: (statement, params, samples) => call(db, statement, params, samples, tx),
+      })
       let result
       try {
-        result = await fn({
-          call: (statement, params, samples) => call(handle, statement, params, samples, tx),
-        })
+        result = await fn(on(handle), pair == null ? undefined : on(pair))
       } catch (error) {
         await ask({ op: 'abort', tx })
         throw error

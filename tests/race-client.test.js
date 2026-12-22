@@ -2,9 +2,16 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mindEngine } from '../scripts/relate/minds-runner.mjs'
 import { connectRace } from '../src/relate/race-client.js'
-import { ask, closeHeatGraph, flush, openHeatGraph } from '../src/relate/heat-graph.js'
-import { openSeeded, writeSteps } from '../src/relate/seed.js'
+import { ask as askHeat, closeHeatGraph, flush, openHeatGraph } from '../src/relate/heat-graph.js'
+import { openSeeded, readSnapshot, writeSteps } from '../src/relate/seed.js'
 import { raceHost } from '../src/relate/race-host.js'
+import { circuitFeelings, crewSteps } from '../src/relate/feelings.js'
+import { beliefHistory } from '../src/relate/history.js'
+import { beliefKey, perceive } from '../src/relate/mind.js'
+import { grudges } from '../src/relate/statements/feelings.js'
+import { createSelf, loadRivals, loadBeliefs, heard } from '../src/relate/statements/mind.js'
+import { startGate } from '../src/relate/gossip.js'
+import { ask, claimKey } from '../src/relate/paddock.js'
 import { tryLine } from '../src/relate/statements/shortcut.js'
 import { readMeta } from '../src/relate/statements/career.js'
 import { loadFeatures, nextGate } from '../src/relate/statements/course.js'
@@ -59,6 +66,32 @@ test('seed a private graph in one worker request with the original catalog and p
   await engine.free(db)
 })
 
+test('one worker snapshot reads in order and rejects disguised writes and unknown statements', async (t) => {
+  const { worker, engine } = await connect()
+  const db = await openSeeded(engine, [
+    [loadFeatures, load(14)],
+    [loadFeatures, load(28)],
+  ])
+  t.after(() => engine.free(db))
+  const sent = []
+  const post = worker.postMessage
+  worker.postMessage = (message) => {
+    sent.push(message.op)
+    post(message)
+  }
+  const rows = await readSnapshot(engine, db, [
+    [nextGate, { d: 20 }],
+    [nextGate, { d: 0 }],
+  ])
+  assert.deepEqual(sent, ['readSnapshot'])
+  assert.deepEqual(rows, [[gate(28)], [gate(14)]])
+  const disguised = { ...loadFeatures, kind: 'read' }
+  await assert.rejects(readSnapshot(engine, db, [[disguised, load(7)]]), /Expected a read statement/)
+  await assert.rejects(engine.readSnapshot(db, [[tryLine]]), /Unknown race statement/)
+  await assert.rejects(engine.readSnapshot(db, [[readMeta]]), /Unknown race statement/)
+  assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [gate(14)])
+})
+
 test('a live batch crosses the worker boundary once and preserves passes and splits', async (t) => {
   const { worker, engine } = await connect()
   const riders = [
@@ -91,10 +124,10 @@ test('a live batch crosses the worker boundary once and preserves passes and spl
   }
   assert.equal(await flush(graph), true)
   assert.deepEqual(sent, ['writeSteps'])
-  assert.deepEqual(await ask(graph, 'whoPassedWhom'), [{ rider: 'a', passed: 'b', passes: 3 }])
-  assert.deepEqual(await ask(graph, 'standingsAtMark', { mark: 10 }), [{ rider: 'a', pos: 1, t: 2 }])
+  assert.deepEqual(await askHeat(graph, 'whoPassedWhom'), [{ rider: 'a', passed: 'b', passes: 3 }])
+  assert.deepEqual(await askHeat(graph, 'standingsAtMark', { mark: 10 }), [{ rider: 'a', pos: 1, t: 2 }])
   assert.deepEqual(
-    (await ask(graph, 'timeline', { rider: 'a' })).map((e) => e.seq),
+    (await askHeat(graph, 'timeline', { rider: 'a' })).map((e) => e.seq),
     [0, 1, 2],
   )
 })
@@ -206,6 +239,119 @@ test('a speculative transaction in the race worker returns its result and rolls 
   assert.deepEqual(result, [gate(12)])
   assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [])
   await engine.free(db)
+})
+
+test('a worker turn records the cause of a grudge and a crash in the same private graph', async (t) => {
+  const { engine } = await connect()
+  const handle = await engine.create()
+  t.after(() => engine.free(handle))
+  const me = { id: 'a', name: 'A', skill: 0.5, risk: 0.4, aggression: 0.6, accuracy: 0.7, flair: 0.2 }
+  const social = circuitFeelings().seed({ ...me, rivals: ['b'] }, [{ id: 'b', name: 'B' }])
+  await engine.transaction(handle, async (tx) => {
+    await tx.call(createSelf, me)
+    await tx.call(loadRivals, { rivals: social.rivals })
+    for (const [statement, params] of crewSteps(social)) await tx.call(statement, params)
+  })
+  const mind = { handle, id: me.id, run: 1, social }
+  const seen = [
+    { seq: 0, t: 1, d: 9, kind: 'shove', rider: 'b', other: me.id },
+    { seq: 1, t: 2, d: 10, kind: 'fall', rider: me.id, other: null },
+  ]
+  const hit = { kind: 'ice', spot: 'r1:s1:l4', station: 1, lane: 4, t: 2, event: 1 }
+  assert.ok(await perceive(engine, mind, { situation: {}, near: [], seen }, [], 2, [hit]))
+  const [cause] = await engine.call(handle, grudges, { threshold: 0.6 })
+  const [revision] = await beliefHistory(engine, mind, beliefKey(hit.kind, hit.spot))
+  assert.deepEqual([cause.target, cause.seq, revision.cause, revision.event], ['b', 0, 'crashed', 1])
+})
+
+test('worker paddock delivers a tip or rolls the pair back if the countdown ends in flight', async () => {
+  for (const timing of ['normal', 'before commit', 'after commit']) {
+    const cancel = timing === 'before commit'
+    const { worker, engine } = await connect()
+    const riders = ['a', 'b'].map((id) => ({
+      id,
+      name: id,
+      race: { phase: 'count' },
+      persona: { skill: 0.5, risk: 0.4, aggression: 0.6, accuracy: 0.7, flair: 0.2 },
+    }))
+    const spot = 'r1:s1:l4'
+    const fact = {
+      kind: 'ice',
+      spot,
+      run: 1,
+      station: 1,
+      lane: 4,
+      key: beliefKey('ice', spot),
+      conf: 0.9,
+      t: 0,
+      source: 'saw',
+    }
+    const minds = []
+    for (const { id, name, persona } of riders) {
+      const other = id === 'a' ? 'b' : 'a'
+      const rivals = [{ id: other, name: other, respect: 0.8, grudge: 0, trust: 0.5, mate: false }]
+      const handle = await openSeeded(engine, [
+        [createSelf, { id, name, ...persona }],
+        [loadRivals, { rivals }],
+        [loadBeliefs, { beliefs: id === 'a' ? [fact] : [] }],
+      ])
+      minds.push({ id, handle, run: 1 })
+    }
+    const gate = startGate(engine, minds, { riders, seed: 10, clock: 0 })
+    const send = worker.postMessage
+    const snapshots = []
+    let attempted = false
+    let commit
+    const afterStart = []
+    const reply = worker.onmessage
+    worker.onmessage = (event) => {
+      // The worker finished but Go intervenes before the page sees its reply.
+      if (timing === 'after commit' && event.data.id === commit) {
+        riders[0].race.phase = 'ski'
+        gate.frame()
+      }
+      reply(event)
+    }
+    worker.postMessage = (message) => {
+      if (riders[0].race.phase === 'ski' && message.op !== 'abort') afterStart.push(message.op)
+      if (message.op === 'readSnapshot') snapshots.push(message.steps.map(([name]) => name))
+      if (message.statement === 'paddock.delivered') {
+        attempted = true
+        if (cancel) riders[0].race.phase = 'ski'
+      }
+      if (attempted && message.op === 'commit') commit = message.id
+      send(message)
+    }
+    try {
+      for (let i = 0; i < 10 && !gate.done; i++) await gate.frame()
+      assert.ok(gate.done && attempted)
+      assert.deepEqual(
+        snapshots,
+        minds.map(() => ['mind.publishClaims', 'mind.publishFeelings']),
+      )
+      assert.equal(riders[0].race.phase, timing === 'normal' ? 'count' : 'ski')
+      assert.deepEqual(afterStart, [])
+      const who = await ask(engine, gate.paddock, 'whoKnows', { spot })
+      assert.deepEqual(
+        who.find((r) => r.id === 'b'),
+        { id: 'b', holds: !cancel, told: !cancel },
+      )
+      const tips = await engine.call(minds[1].handle, heard)
+      const history = await beliefHistory(engine, minds[1], fact.key)
+      assert.equal(tips.length, cancel ? 0 : 1)
+      assert.equal(history.length, tips.length)
+      if (!cancel) {
+        assert.equal(tips[0].conf, 0.54)
+        assert.equal(history[0].rival, 'a')
+        const key = claimKey('b', fact.kind, spot)
+        const [chain] = await ask(engine, gate.paddock, 'tipChain', { key })
+        assert.equal(chain.origin, 'a')
+      }
+    } finally {
+      await gate.close()
+      for (const mind of minds) await engine.free(mind.handle)
+    }
+  }
 })
 
 test('only a rolling-back worker transaction can stage a shortcut price', async () => {
