@@ -15,8 +15,9 @@ import {
 import { blow, clarity, clearAir } from './flight-whiteout.js'
 import { clearApproach, debrief, watch } from './flight-score2.js'
 import { brief } from './flight-briefing.js'
-import { column, dials, fewest, heightTone, horizon, panelBox, windMark } from './flight-instruments.js'
+import { column, dials, fewest, horizon, panelBox, windMark } from './flight-instruments.js'
 import { drawInset, frameInset, insetBox, moveCamera } from './flight-camera.js'
+import { hear } from './audio/flight-sound.js'
 import { feel, hint, relabel, shaper } from './flight-feel.js'
 import { animate, castAt } from './flight-model.js'
 import { learn } from './flight-school.js'
@@ -166,7 +167,6 @@ export const rules2 = Object.freeze({
   horizon,
   panelBox,
   windMark,
-  heightTone,
   // The controls' response, the rumble, the camera and the downward view in a corner (#357).
   shaper,
   hint,
@@ -179,6 +179,8 @@ export const rules2 = Object.freeze({
   // The aircraft's moving parts, lights and shadows (#358).
   animate,
   castAt,
+  // The aircraft, its contacts, the warning tones and the radio's squelch (#360).
+  hear,
   // The leg briefing and the guide on the radio (#353).
   brief,
   radio,

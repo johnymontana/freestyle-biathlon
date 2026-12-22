@@ -586,7 +586,7 @@ function openMixer() {
       $('mixer').focus({ preventScroll: true })
     }
   }
-  const sliders = { music: 'Music', effects: 'Ski & effects', voice: 'Announcer' }
+  const sliders = { music: 'Music', effects: 'Ski & effects', voice: 'Announcer', tones: 'Warning tones' }
   const controls = Object.entries(sliders)
     .map(
       ([key, name]) =>
@@ -639,7 +639,8 @@ function openMixer() {
       if (test === 'voice') {
         sound.stopVoice()
         sound.speak('check')
-      } else {
+      } else if (test === 'tones') sound.chime('lock', sound.bus.tones)
+      else {
         sound.sample('cut', 0.56, { pan: -0.4 })
         sound.sample('spin', 0.47, { pan: 0.38, delay: 0.12 })
         sound.sample('land', 0.71, { delay: 0.74 })
@@ -1274,9 +1275,12 @@ function updateFlight(ts, dt, delta) {
   if (confirm && !air.confirm) skipStage()
   air.confirm = confirm
   air.caption = air.flight.model?.radio(air.contact, event, dt)
-  // Rules 2's soft tones at 10 m and 3 m (#356).
-  const tone = model?.heightTone(air.contact)
-  if (tone) sound.tone(tone)
+  // Rules 2's aircraft, contacts, warning tones and radio (#360).
+  model?.hear(sound, air.contact, event, {
+    view: air.views.view,
+    camera: air.camera,
+    caption: air.school ? null : air.caption,
+  })
   model?.feel(air.contact, event, dt, { rumble, buzz: options.rumble && mobile() })
   air.elapsed += dt
   if (graphics.sample(delta)) world.setQuality(graphics.detail)
@@ -1284,7 +1288,7 @@ function updateFlight(ts, dt, delta) {
   if (type === 'recovered' && tour.choices.length) return offerRuns(null, event.title)
   if (graphics.due(ts) || event) {
     const { rotor, power, speed } = air.flight
-    sound.flight({ rotor, power, speed, view: air.views.view })
+    if (!model) sound.flight({ rotor, power, speed, view: air.views.view })
     drawFlight(event)
   }
 }
