@@ -6,6 +6,17 @@ import { shoveKeys } from '../race.js'
 import { follower, lookahead, takesFork } from './follow.js'
 import { viewOf, choose, tactics } from './tactics.js'
 import { exp, hypot, square } from '../portable-math.js'
+import { rangeRandom, sideAt } from '../marksmanship.js'
+import {
+  firstShot,
+  nextShot,
+  pressureOf,
+  readOf,
+  rivalShot,
+  shootingTraits,
+  sigmaOf,
+  windShift,
+} from './marksman.js'
 
 const [spin, flip, cork] = [moves.spin.key, moves.flip.key, moves.cork.key]
 
@@ -94,6 +105,93 @@ export function rangeShot(rider, accuracy) {
   else race.shoot(race.targets.indexOf(false), dx, dy)
 }
 
+// The seed a v3 rider's shots draw from, mixed into its range seed: a stream of its own, so a shot
+// moves neither the rider's hold nor its other choices.
+const SHOTS = 0x2545f491
+
+// Whether the wind at the rider's range is swirling now: easing through calm as its side flips.
+function swirling(race) {
+  const w = race.winds?.[race.next]
+  return !!w && w.wind.swirl > 0 && Math.abs(sideAt(w, race.windClock)) < 1
+}
+
+// The rider leading the heat: the furthest along, and of riders level, such as riders at the same
+// range, the first to get there.
+export function leaderOf(heat) {
+  let lead = null
+  for (const o of heat.riders)
+    if (!lead || o.race.d > lead.race.d || (o.race.d === lead.race.d && o.reachedAt < lead.reachedAt))
+      lead = o
+  return lead
+}
+
+// Whether the rider shoots beside the leader: another rider is at this range with it, and one of
+// the two leads the heat.
+export function besideLeader(rider, heat) {
+  const lead = leaderOf(heat)
+  const { next, phase } = rider.race
+  if (phase !== 'range') return false
+  return heat.riders.some(
+    (o) => o !== rider && o.race.phase === 'range' && o.race.next === next && (o === lead || rider === lead),
+  )
+}
+
+// Rider policy v3's range (#323, ADR 0050): under the graded range a rider moves no sight, and
+// each shot draws its error from src/rivals/marksman.js, from the stage, the grade, the rider's
+// pulse, the pressure on it and the wind it fails to read, at a cadence its accuracy sets. It loads
+// spares by hand, as the player does. Off the graded range it shoots as rangeShot does. The shots
+// draw from the rider's range seed, never from rider.random, so its skiing stays as v2's.
+export function marksman(persona) {
+  const traits = shootingTraits(persona)
+  let at = null // this range: its Race and index, its shots' source, the next shot's time, a miss
+  return function shoot(rider, heat) {
+    const race = rider.race
+    if (!race.shooting) return rangeShot(rider, persona.accuracy)
+    if (at?.race !== race || at.range !== race.next) {
+      // The rider loads its own spares (#316).
+      race.rival = false
+      at = {
+        race,
+        range: race.next,
+        random: rangeRandom(race.rangeSeed ^ SHOTS, race.next),
+        due: race.elapsed + firstShot(race.stage, traits.accuracy),
+        missed: false,
+      }
+    }
+    if (race.chamber === 'empty') {
+      race.load()
+      return
+    }
+    if (!race.canFire || race.elapsed < at.due) return
+    const { setup, stage } = race
+    const pressure = pressureOf({
+      beside: besideLeader(rider, heat),
+      last: race.next === race.course.ranges.length - 1,
+      missed: at.missed,
+    })
+    const sigma = sigmaOf({
+      stage,
+      grade: setup.grade,
+      skill: traits[stage],
+      bpm: race.bpm,
+      pressure,
+      composure: traits.composure,
+    })
+    const read = readOf(traits.accuracy, swirling(race))
+    const shot = rivalShot(at.random, {
+      i: race.targets.indexOf(false),
+      sigma,
+      shift: windShift(race.shooting.wind, read),
+      radius: setup.radius,
+    })
+    const hits = race.hits
+    race.shoot(shot.i, shot.dx, shot.dy)
+    const missed = race.hits === hits
+    at.missed ||= missed
+    at.due = race.elapsed + nextShot(setup.bolt, traits.accuracy, missed)
+  }
+}
+
 // Who may think on this heat step: riders take turns in rider order, one a step, so no two
 // riders ever decide on the same update.
 export const thinkerAt = (heat) => heat.ticks % heat.riders.length
@@ -111,12 +209,14 @@ export const thinkerAt = (heat) => heat.ticks % heat.riders.length
 // heat) gives { name, inputs } from the live intent or null, and mind.lane(rider, heat) an offset
 // to ride when the tactic sets no aim, or null. Every draw stays as v2 makes it, so a mind that
 // never answers leaves the rider racing exactly as policy v2.
-export function rival(persona, lines, { tactical = false, mind = null } = {}) {
+export function rival(persona, lines, { tactical = false, mind = null, graded = false } = {}) {
   const p = persona
   const interval = 1 / (2 + 3 * p.skill) // seconds between decisions
   const reaction = 0.15 + (1 - p.skill) * 0.35
   const sigma = (1 - p.skill) * 1.2
   const jumps = lines.jumps ?? []
+  // Policy v3 (#323) shoots the graded range with its own model.
+  const shoot = graded ? marksman(p) : null
   let heat = null
   let index, leg, steer, takeFork, lastThink, noise, lane, tuck, brake, boost, seen, plan, tactic
 
@@ -276,7 +376,8 @@ export function rival(persona, lines, { tactical = false, mind = null } = {}) {
     const due = mind?.due(rider, heat) ?? false
     if (race.phase === 'range') {
       rider.input.steer = 0
-      rangeShot(rider, p.accuracy)
+      if (shoot) shoot(rider, heat)
+      else rangeShot(rider, p.accuracy)
       return
     }
     if (race.next !== leg && race.phase !== 'leaving') chooseLeg(rider, race)
@@ -322,3 +423,7 @@ export function formed(persona) {
 // Rider policy v2 (#152): the rival policy with tactics, racing as formed(persona). The mistake
 // trait sets how often the rider picks a weaker tactic.
 export const v2 = (persona, lines) => rival(formed(persona), lines, { tactical: true })
+
+// Rider policy v3 (#323): policy v2 on the snow, and at the graded range the model of marksman:
+// rules 3 heats race it. Off the graded range it races as v2, draw for draw.
+export const v3 = (persona, lines) => rival(formed(persona), lines, { tactical: true, graded: true })

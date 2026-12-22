@@ -7,7 +7,22 @@ import { join } from 'node:path'
 import { makeCourse } from '../src/geo.js'
 import { Heat } from '../src/heat.js'
 import { entriesFromPersonas } from '../scripts/relate/heat-runner.mjs'
-import { rival, v2, formed, FORM } from '../src/rivals/policy.js'
+import { rival, v2, v3, formed, FORM, besideLeader, leaderOf } from '../src/rivals/policy.js'
+import {
+  MARKSMAN,
+  firstShot,
+  hitChance,
+  nextShot,
+  pressureOf,
+  pulseExcess,
+  readOf,
+  rivalShot,
+  shootingTraits,
+  sigmaOf,
+  windShift,
+} from '../src/rivals/marksman.js'
+import { rangeRandom } from '../src/marksmanship.js'
+import { persona as castMember } from '../src/rivals/personas.js'
 import { TACTICS, WEAKER, choose, pick, tactics, viewOf } from '../src/rivals/tactics.js'
 import { cast, lineup, validateCast } from '../src/rivals/personas.js'
 import { grid } from './grid.js'
@@ -474,4 +489,124 @@ test('form moves a v2 rider skill either way, and mistake defaults to 0.5', () =
   assert.equal(formed(p).skill, 0.7, 'no form is usual form')
   assert.equal(formed({ ...p, skill: 0.98, form: 1 }).skill, 1)
   assert.deepEqual([formed(p).mistake, formed({ ...p, mistake: 0.2 }).mistake], [0.5, 0.2])
+})
+
+// Policy v3 at the graded range (#323).
+const shotAt = ({
+  stage = 'prone',
+  grade = 13,
+  skill = 0.75,
+  bpm = 130,
+  pressure = 0,
+  composure = 0.5,
+} = {}) => sigmaOf({ stage, grade, skill, bpm, pressure, composure })
+
+test('a v3 shot hits more with accuracy, and less with pulse, wind, pressure and standing at grade 13', () => {
+  const p = (o, shift = 0) => hitChance(shotAt(o), shift)
+  assert.ok(p({ skill: 0.95 }) > p({ skill: 0.75 }) && p({ skill: 0.75 }) > p({ skill: 0.45 }))
+  assert.ok(p({ bpm: 120 }) > p({ bpm: 150 }) && p({ bpm: 150 }) > p({ bpm: 180 }))
+  assert.equal(pulseExcess(110), 0)
+  assert.equal(pulseExcess(180), 1)
+  // The wind the rider fails to read moves the shot off centre.
+  const read = readOf(0.75)
+  assert.ok(p({}, 0) > p({}, windShift(0.5, read)) && p({}, windShift(0.5, read)) > p({}, windShift(1, read)))
+  assert.ok(readOf(0.95) > readOf(0.45) && readOf(0.75, true) < readOf(0.75))
+  assert.ok(p({}, windShift(1, readOf(0.95))) > p({}, windShift(1, readOf(0.45))))
+  // Pressure costs a rider without composure more than one with it.
+  const pressed = pressureOf({ beside: true, last: true, missed: true })
+  assert.equal(pressed, 1)
+  assert.equal(pressureOf({}), 0)
+  assert.ok(p({ pressure: 0 }) > p({ pressure: pressed, composure: 0.2 }))
+  assert.ok(p({ pressure: pressed, composure: 0.9 }) > p({ pressure: pressed, composure: 0.2 }))
+  // The same rider is steadier prone than standing at grade 13.
+  assert.ok(p({ stage: 'prone' }) > p({ stage: 'standing' }))
+  // And steadier at grade 1 than at grade 13.
+  assert.ok(p({ grade: 1 }) > p({ grade: 13 }))
+})
+
+test('rivalShot draws hits at the chance hitChance gives, from its seeded source only', () => {
+  const sigma = shotAt({ skill: 0.6 })
+  const random = rangeRandom(7, 0)
+  let hits = 0
+  const n = 4000
+  for (let k = 0; k < n; k++) {
+    const shot = rivalShot(random, { i: 2, sigma, shift: 0.2, radius: 0.2 })
+    if (shot.i === 2) {
+      hits++
+      assert.ok(Math.hypot(shot.dx, shot.dy) < 1)
+    }
+  }
+  assert.ok(Math.abs(hits / n - hitChance(sigma, 0.2)) < 0.03, `${hits / n} vs ${hitChance(sigma, 0.2)}`)
+  const again = rangeRandom(7, 0)
+  const first = rangeRandom(7, 0)
+  assert.deepEqual(rivalShot(again, { i: 0, sigma, radius: 1 }), rivalShot(first, { i: 0, sigma, radius: 1 }))
+})
+
+test('a v3 rider takes longer to start and between shots the less accurate it is, and after a miss', () => {
+  assert.ok(firstShot('prone', 0.5) > firstShot('prone', 0.9))
+  assert.ok(nextShot(1, 0.5) > nextShot(1, 0.9))
+  assert.ok(Math.abs(nextShot(1, 0.9, true) - nextShot(1, 0.9) - MARKSMAN.missed) < 1e-9)
+})
+
+test('shooting traits default from accuracy, and the cast has character', () => {
+  assert.deepEqual(shootingTraits({ accuracy: 0.6 }), {
+    accuracy: 0.6,
+    prone: 0.6,
+    standing: 0.6,
+    composure: 0.6,
+  })
+  const noor = castMember('rider-05')
+  const pip = castMember('rider-03')
+  const hollis = castMember('rider-10')
+  assert.ok(
+    cast.every((p) => p === noor || p.prone < noor.prone),
+    'Noor is the best prone',
+  )
+  assert.ok(
+    cast.every((p) => p === pip || p.composure > pip.composure),
+    'Pip cracks under pressure',
+  )
+  assert.ok(hollis.composure >= 0.9 && hollis.prone > hollis.accuracy, 'Hollis is slow and clean')
+})
+
+test('the leader is the furthest along, and of riders level the first there', () => {
+  const r = (d, reachedAt, phase = 'range', next = 0) => ({ race: { d, phase, next }, reachedAt })
+  const [a, b, c] = [r(500, 40), r(500, 38), r(400, 30, 'ski')]
+  const heat = { riders: [a, b, c] }
+  assert.equal(leaderOf(heat), b)
+  assert.ok(besideLeader(a, heat))
+  assert.ok(!besideLeader(c, heat))
+  assert.ok(!besideLeader(b, { riders: [b, c] }))
+})
+
+test('policy v3 races as v2 off the graded range, and on it repeats from its seed without Math.random', () => {
+  const course = makeCourse(grid, 'lake-mcdonald')
+  const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/lake-mcdonald.json', import.meta.url)))
+  const heat = (policy, rules) =>
+    run(
+      new Heat(
+        course,
+        cast.slice(0, 6).map((p) => ({ id: p.id, name: p.name, persona: p, drive: policy(p, lines) })),
+        { seed: 4, rules },
+      ),
+    )
+  assert.deepEqual(heat(v3, '2').events, heat(v2, '2').events)
+  const real = Math.random
+  Math.random = () => {
+    throw new Error('Math.random called')
+  }
+  try {
+    const a = heat(v3, '3')
+    const b = heat(v3, '3')
+    assert.ok(a.done)
+    assert.deepEqual(a.events, b.events)
+    // v3 loads its spares by hand, so a rider who used one spent time loading.
+    for (const r of a.riders) assert.ok(r.race.fired >= 10 && r.race.rangeLog.length === 2, r.id)
+    assert.notDeepEqual(
+      a.riders.map((r) => r.race.hits),
+      heat(v2, '3').riders.map((r) => r.race.hits),
+    )
+  } finally {
+    Math.random = real
+  }
 })

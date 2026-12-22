@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { unpack } from '../../src/terrain.js'
 import { Heat, parTimes, pursuitDelays } from '../../src/heat.js'
-import { baseline, rival, v2 } from '../../src/rivals/policy.js'
+import { baseline, rival, v2, v3 } from '../../src/rivals/policy.js'
 import { minded } from '../../src/rivals/minded.js'
 import { castEntries, heatRules } from '../../src/rivals/field.js'
 import { TRAITS, cast as castList } from '../../src/rivals/personas.js'
@@ -108,9 +108,9 @@ export function linesFor(course) {
 export const parFor = (course, rules = '1') => linesParFor(linesFor(course), rules)
 
 // The fields a heats file can race: seeded baseline riders, or riders from the cast on the
-// tuned rival policy or policy v2 (#152) and the baked lines, as a Quick Run heat races them
-// (#52, #53).
-const CAST_POLICIES = { rival, v2 }
+// tuned rival policy, policy v2 (#152) or policy v3 (#323) and the baked lines, as a Quick Run
+// heat races them (#52, #53).
+const CAST_POLICIES = { rival, v2, v3 }
 export const POLICIES = ['baseline', ...Object.keys(CAST_POLICIES), 'mind']
 
 // A heat's start from a type name. A pursuit takes its delays from the baked par times
@@ -165,8 +165,8 @@ export function heatSetup(
   },
 ) {
   if (!POLICIES.includes(policy)) throw new Error(`unknown policy ${policy}; expected one of ${POLICIES}`)
-  if (difficulty && policy !== 'v2' && policy !== 'mind')
-    throw new Error('a difficulty needs policy v2 or mind')
+  if (difficulty && policy !== 'v2' && policy !== 'v3' && policy !== 'mind')
+    throw new Error('a difficulty needs policy v2, v3 or mind')
   const cast = CAST_POLICIES[policy] ?? MINDED[policy]
   const baked = cast && linesFor(course)
   if (cast && !baked) throw new Error(`${course.id} has no baked lines for the ${policy} policy`)

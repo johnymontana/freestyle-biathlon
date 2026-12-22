@@ -28,6 +28,9 @@ nodes:
       risk: { type: FLOAT }
       aggression: { type: FLOAT }
       accuracy: { type: FLOAT }
+      prone: { type: FLOAT }
+      standing: { type: FLOAT }
+      composure: { type: FLOAT }
       flair: { type: FLOAT }
       mistake: { type: FLOAT }
       form: { type: FLOAT }

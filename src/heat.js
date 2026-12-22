@@ -192,7 +192,8 @@ export class Heat {
             weather,
             autoZero: autoZero && drive === human,
             steadier: steadier && drive === human,
-            // A rival loads its spares by itself until #323 gives it its own range (#316).
+            // A rival loads its spares by itself (#316), unless its policy loads them by hand, as
+            // policy v3 does (#323).
             rival: drive !== human,
           }),
         },
