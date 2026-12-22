@@ -192,7 +192,7 @@ if (values.baseline && (!features.length || values['save-baseline']))
 
 // A stripe of seeds per worker, with its own engine and one world at a time.
 async function stripe(index) {
-  const engine = await mindEngine()
+  const engine = await mindEngine({ worker: true })
   const results = []
   for (const id of ids) {
     const course = makeCourse(grid, id)

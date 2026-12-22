@@ -24,10 +24,14 @@ const RACE_SECONDS = Number(process.env.RACE_SECONDS ?? 60)
 const MEDIAN_MS = THROTTLE === 4 ? 3.5 : 4
 const P95_MS = THROTTLE === 4 ? 7 : 8
 const WAIT = 1_800_000
-// At joint 4×, one minute can contain barely fifty decisions. Use two
-// independent starts on the same runner in sequence, with a fresh field
-// and worker each time. Keep every frame check on each full sample.
-const SAMPLES = THROTTLE === 4 && SLOW_RACE_WORKER ? 2 : 1
+// The marks of #430 are for page and race worker both 4× slower, over at least 150 finished turns:
+// 90% of the turns with something to record commit all of it, and under 2% of decisions are late.
+// One minute may hold fewer turns. Then race again on the same runner, with a fresh field and
+// worker each time, and pool the samples. Every sample still has to pass every frame check.
+const MARKS = THROTTLE === 4 && SLOW_RACE_WORKER
+const FINISHED_TURNS = MARKS ? 150 : 1
+const COMMIT_SHARE = 0.9
+const SAMPLES = MARKS ? 6 : 1
 const RUN = 13
 
 let server, browser
@@ -65,13 +69,29 @@ test(
   `seven rider minds stay within the frame budget at ${THROTTLE}x CPU`,
   { timeout: WAIT * SAMPLES },
   async () => {
-    let turns = 0
-    let late = 0
-    for (let i = 1; i <= SAMPLES; i++) {
-      console.log(`Sample ${i} of ${SAMPLES}`)
-      const sample = await raceSample()
-      turns += sample.turns
-      late += sample.late
+    const samples = []
+    const sum = (key) => samples.reduce((n, s) => n + s[key], 0)
+    while (samples.length < SAMPLES && (!samples.length || sum('finished') < FINISHED_TURNS)) {
+      console.log(`Sample ${samples.length + 1} of at most ${SAMPLES}`)
+      samples.push(await raceSample())
+    }
+    const pooled = { samples: samples.length }
+    for (const key of ['turns', 'finished', 'onTime', 'late', 'missed']) pooled[key] = sum(key)
+    for (const key of ['committed', 'failed', 'empty', 'unread', 'dropped']) pooled[key] = sum(key)
+    // Turns with nothing to record are left out of the share, not counted as commits.
+    const due = pooled.committed + pooled.failed
+    const share = due ? pooled.committed / due : null
+    const frames = samples.flatMap((s) => s.frames).sort((a, b) => a - b)
+    const median = percentile(frames, 0.5)
+    const p95 = percentile(frames, 0.95)
+    console.log(`${THROTTLE}x records`, { ...pooled, commitPercent: 100 * share, median, p95 })
+    const { turns, late } = pooled
+    assert.ok(due > 0, 'no turn had anything to record')
+    if (MARKS) {
+      assert.ok(pooled.finished >= FINISHED_TURNS, `only ${pooled.finished} finished turns`)
+      assert.ok(share >= COMMIT_SHARE, `${pooled.committed} of ${due} records committed whole`)
+      assert.ok(median < MEDIAN_MS, `pooled median ${median} ms`)
+      assert.ok(p95 < P95_MS, `pooled 95th percentile ${p95} ms`)
     }
     if (THROTTLE === 4) {
       // Weight each decision equally. With a strict 2% limit an exact
@@ -157,7 +177,7 @@ async function raceSample() {
       const through = seconds(await page.locator('#timer').textContent())
       console.log('Committed state after the timed window, in race seconds', { raced, through })
       console.log(
-        'trafficAt is the last situation update. direct counts current saw/crashed beliefs and directAt is their latest update.',
+        'A race records no traffic without a debug view. direct counts current saw/crashed beliefs and directAt is their latest update.',
       )
       console.table(minds)
     }
@@ -203,6 +223,9 @@ async function raceSample() {
       waitingWrites: stats.waitingWrites,
       exhaustedWrites: stats.exhaustedWrites,
       cancelledDeferrals: stats.cancelledDeferrals,
+      records: stats.records,
+      finished: stats.finished,
+      onTime: stats.onTime,
       turns,
       // errors counts incomplete turns once, even after multiple failed
       // writes. A turn still recording at the boundary has no verdict yet.
@@ -233,7 +256,8 @@ async function raceSample() {
     assert.ok(median < MEDIAN_MS, `median ${median} ms`)
     assert.ok(p95 < P95_MS, `95th percentile ${p95} ms`)
     assert.deepEqual(errors, [])
-    return { turns, late }
+    const { finished, onTime, records } = stats
+    return { turns, finished, onTime, late, missed, ...records, frames }
   } finally {
     await context.close()
   }

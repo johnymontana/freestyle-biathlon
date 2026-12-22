@@ -34,12 +34,20 @@ export function watchMoves(brains) {
     const reasons = Object.fromEntries(REASONS.map((r) => [r, 0]))
     for (const it of heat.intents) reasons[it.reason]++
     const changed = Object.groupBy(tactics, (entry) => entry.reason)
-    const { turns, late, skipped, errors } = stats
+    const { turns, late, skipped, errors, finished, onTime, missed, records } = stats
     return {
       turns,
       late,
       skipped,
       errors,
+      // Each finished turn's record: committed whole, failed, or empty for want of anything to say.
+      finished,
+      onTime,
+      missed,
+      recordsCommitted: records?.committed,
+      recordsFailed: records?.failed,
+      recordsEmpty: records?.empty,
+      observationsDropped: records?.dropped,
       intents: heat.intents.length,
       reasons,
       tacticChanges: tactics.size,
@@ -87,6 +95,19 @@ export function moveSummary(heats) {
     out[key] = sum((h) => h[key])
     if (!['skipped', 'errors'].includes(key)) out[key + 'Share'] = rate(out[key], turns)
   }
+  // Left out of compare's older saved baselines, so absent counts as none.
+  for (const key of [
+    'finished',
+    'onTime',
+    'missed',
+    'recordsCommitted',
+    'recordsFailed',
+    'recordsEmpty',
+    'observationsDropped',
+  ])
+    out[key] = sum((h) => h[key] ?? 0)
+  // Of the finished turns that had something to record, those that committed all of it.
+  out.commitShare = rate(out.recordsCommitted, out.recordsCommitted + out.recordsFailed)
   return out
 }
 

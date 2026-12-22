@@ -133,7 +133,6 @@ export async function readRaceMinds(page, run) {
       const direct = snow.facts.filter((row) => row[3] === 'saw' || row[3] === 'crashed')
       return {
         rider: self.id,
-        trafficAt: self.t ?? null,
         beliefs: n('Belief'),
         direct: direct.length,
         directAt: direct.length ? Math.max(...direct.map((row) => row[4])) : null,
