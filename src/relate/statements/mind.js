@@ -28,7 +28,6 @@ export const stepStation = statement(
   'schema',
   null,
 )
-export const stepI = statement('mind.stepI', 'CREATE INDEX step_i FOR (s:Step) ON (s.i)', 'schema', null)
 export const rivalId = statement(
   'mind.rivalId',
   'CREATE INDEX rival_id FOR (r:Rival) ON (r.id)',
@@ -54,7 +53,6 @@ export const schema = [
   beliefKey,
   spotStation,
   stepStation,
-  stepI,
   rivalId,
   tacticName,
   seenSeq,
@@ -182,11 +180,12 @@ export const createSelf = statement(
   null,
 )
 
-// $rivals: [{id, name, respect, grudge, trust, mate}].
+// $rivals: [{id, name, respect, grudge, trust, mate, wins, losses}].
 export const loadRivals = statement(
   'mind.loadRivals',
   `MATCH (s:Self) UNWIND $rivals AS r
-   CREATE (s)-[:FEELS {respect: r.respect, grudge: r.grudge, trust: r.trust, mate: r.mate, wins: 0, losses: 0}]->(:Rival {id: r.id, name: r.name})`,
+   CREATE (s)-[:FEELS {respect: r.respect, grudge: r.grudge, trust: r.trust, mate: r.mate,
+      wins: r.wins, losses: r.losses}]->(:Rival {id: r.id, name: r.name})`,
   'write',
   null,
 )
@@ -202,20 +201,16 @@ export const loadBeliefs = statement(
   2,
 )
 
-// $steps: [{i, station, lane, action}], one per station of the rider's baked line.
+// Seed the complete line and link the nodes we just created. Looking up
+// both endpoints of every THEN edge rescans the transaction's inserts.
 export const loadSteps = statement(
   'mind.loadSteps',
-  'UNWIND $steps AS st CREATE (:Step {i: st.i, station: st.station, lane: st.lane, action: st.action})',
-  'write',
-  null,
-)
-
-// $n: the number of steps. The predicates stay in WHERE (relatedb/relate#2165).
-export const linkSteps = statement(
-  'mind.linkSteps',
-  `UNWIND range(0, $n - 2) AS i
-   MATCH (a:Step) WHERE a.i = i
-   MATCH (b:Step) WHERE b.i = i + 1
+  `UNWIND $steps AS st
+   CREATE (s:Step) SET s = st
+   WITH s ORDER BY s.i
+   WITH collect(s) AS plan
+   UNWIND range(0, size(plan) - 2) AS i
+   WITH plan[i] AS a, plan[i + 1] AS b
    CREATE (a)-[:THEN]->(b)`,
   'write',
   null,
@@ -296,12 +291,13 @@ export const turn = statement(
 
 // The two exports of a mind (#378). A low reading must be evidence against a
 // claim, not a rider's mere lack of confidence in its own scouting. Put doubts
-// and hazards ahead of preferred lines when the rider has a lot to say.
+// and hazards ahead of preferred lines when the rider has a lot to say. A faded
+// sighting from an earlier heat (t = -1) is not evidence against a claim.
 export const publishClaims = statement(
   'mind.publishClaims',
   `MATCH (b:Belief)-[:ABOUT]->(s:Spot)
    WHERE s.run = $run AND (s.lane < $lanes OR (b.kind IN ['ice','well'] AND s.key IN $shortcuts))
-     AND (b.conf > 0.5 OR (b.conf < 0.2 AND (b.source = 'saw' OR b.doubt = true)))
+     AND (b.conf > 0.5 OR (b.conf < 0.2 AND ((b.source = 'saw' AND b.t >= 0) OR b.doubt = true)))
    RETURN b.key AS key, b.kind AS kind, b.conf AS conf, b.t AS t, b.source AS source,
           s.key AS spot, s.station AS station, s.lane AS lane,
           CASE WHEN b.source = 'told' THEN b.teller END AS from,
@@ -353,13 +349,16 @@ export const failedTips = statement(
   1,
 )
 
-// The reader can attribute the current tips, including ones already disproved.
-export const heard = /* @__PURE__ */ statement(
-  'mind.heard',
-  `MATCH (b:Belief {source: 'told'})-[:HEARD_FROM]->(r:Rival)
+// The headless comparison reads tip origins here. The live inspector uses
+// its own bounded tips read, including tips already disproved.
+export const heard =
+  !import.meta.env?.PROD &&
+  statement(
+    'mind.heard',
+    `MATCH (b:Belief {source: 'told'})-[:HEARD_FROM]->(r:Rival)
    MATCH (b)-[:ABOUT]->(s:Spot)
    RETURN b.key AS key, b.kind AS kind, b.conf AS conf, s.station AS station, s.lane AS lane,
           s.key AS spot, r.id AS teller ORDER BY key, teller`,
-  'read',
-  2,
-)
+    'read',
+    2,
+  )

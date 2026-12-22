@@ -4,9 +4,9 @@ import { courseLattice, latticeHash } from './lattice.js'
 import { courseGraphSteps } from './course-graph.js'
 import * as catalog from './statements/course.js'
 
-// Each pack is its own lazy URL; Node has no import.meta.glob, so there it finds none.
+// Keep the URLs in this lazy module. Fetch only the chosen course's bytes.
 const files = import.meta.env
-  ? import.meta.glob('../assets/packs/*.rl.gz', { query: '?url', import: 'default' })
+  ? import.meta.glob('../assets/packs/*.rl.gz', { eager: true, query: '?url', import: 'default' })
   : {}
 
 // Batch sizes that keep each load under 16 ms.
@@ -19,10 +19,10 @@ const nextStep = () => new Promise((resolve) => setTimeout(resolve))
 // The pack bytes for a course, gunzipped unless the server already did it, or null when
 // there is none or it fails to load.
 async function fetchPack(course, found) {
-  const load = found['../assets/packs/' + course.id + '.rl.gz']
-  if (!load) return null
+  const url = found['../assets/packs/' + course.id + '.rl.gz']
+  if (!url) return null
   try {
-    const response = await fetch(await load())
+    const response = await fetch(url)
     if (!response.ok) {
       console.warn('Course pack unavailable', `HTTP ${response.status}`)
       return null
@@ -88,7 +88,7 @@ async function buildGraph(engine, lattice, hash) {
 
 // -> { handle, source: 'pack' | 'built', ms, free() }, or null when Relate is off or has failed.
 // `ms` is how long the open took. `engine` is what loadRelate() resolves to; `found` maps pack
-// paths to URL loaders for tests.
+// paths to URLs for tests.
 export async function openWorld(engine, course, found = files) {
   if (!engine) return null
   const start = performance.now()

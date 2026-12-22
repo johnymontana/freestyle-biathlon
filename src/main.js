@@ -1171,6 +1171,7 @@ const openFieldMinds =
             openMinds(engine, heat, {
               lines,
               event: circuitHeat ? circuit.event : null,
+              learning,
               world: () => relateWorlds.current,
               rate: rateFor(graphics.level),
               callMs: FRAME_CALL_MS,
@@ -1207,7 +1208,7 @@ const openFieldMinds =
         if (phases) window.glacierMindStats = field?.stats
       }
     : null
-// The career store (#70), opened at the first heat's results; compiled away like the packs.
+// A field loads lasting rows from the same career worker that records its results.
 const career =
   __RELATE__ && relateOn
     ? careerSlot(() => import('./relate/career.js'), {
@@ -1217,7 +1218,14 @@ const career =
       })
     : null
 // Its settings entries (#73) are made here, not in index.html, so the offline file keeps its size.
-const careerPanel = career ? careerSettings(career, $('profileStatus')) : null
+const learning = __RELATE__ && career ? { career, episodes: new Map(), forgotten: new Set() } : null
+const careerPanel =
+  __RELATE__ && career
+    ? careerSettings(career, $('profileStatus'), async (id, restored) => {
+        const { forgetLearning } = await import('./relate/minds.js')
+        await forgetLearning(learning, id, restored)
+      })
+    : null
 
 // The heat event graph behind the stories and the results story (#65, #66), with ?relate=1 only.
 // Its chunk loads once the heat is built; the run keeps it as run.session until the results read
@@ -1300,9 +1308,18 @@ function fieldDone(r) {
     try {
       const site = tour.active ? (dropFor(r.race.course.id)?.id ?? null) : null
       const capture = captureHeat(r.heat)
-      Promise.resolve(story)
-        .then(() => career.recordHeat(capture, { site, story: r.story }))
-        .catch((error) => console.warn('Career write failed', error))
+      // Take the last snapshot on this field before starting another heat. The
+      // worker commits it with the matching result. A missing mind must not
+      // cost the player the rest of their career record.
+      const forgotten = learning.forgotten
+      const saved = riderMinds?.rememberLearning().catch((error) => {
+        console.warn('Rider memories unavailable', error)
+        return null
+      })
+      career.settle(story, saved, (memories) => {
+        for (const id of new Set([...forgotten, ...learning.forgotten])) memories?.delete(id)
+        return career.recordHeat(capture, { site, story: r.story, memories })
+      })
     } catch (error) {
       console.warn('Career capture failed', error)
     }
@@ -1416,6 +1433,9 @@ async function startSki(course, signal) {
   // before the heat is built. Either failing leaves the player racing alone. With ?relate=1 the
   // field races the minded policy (#59): policy v2 with a mind for each rival.
   const thinking = !!(openFieldMinds && field)
+  // Start the career worker alongside the lines and terrain. A slow open
+  // cannot stall the start or change a mind after the heat begins.
+  if (__RELATE__ && thinking) career?.open()
   const brains = thinking ? new Map() : null
   const [lines, policy] =
     field || solo

@@ -11,6 +11,8 @@ import { closeOnce, isOpen, openSeeded } from './seed.js'
 import { TACTIC_NAMES } from '../rivals/intent.js'
 import { mapGrid, mapSteps, reprice, repriceMany } from './map.js'
 import { shortcutSpots } from './shortcut.js'
+import { episodeSteps, initEpisodes } from './episodes.js'
+import { memorySteps, seedFacts } from './mind-memory.js'
 import { crewSteps, reactToSeen } from './feelings.js'
 import { revise } from './history.js'
 import { absent } from './statements/history.js'
@@ -90,7 +92,8 @@ export function scoutBeliefs(lattice, steps, { persona, scouting, seed }) {
 // baked lines from loadLines; `rivals` is [{id, name, respect?, grudge?}].
 export function seedSteps(
   persona,
-  { lattice, lines, rivals = [], scouting = scoutingFor(persona), seed, map = false, social },
+  { lattice, lines, rivals = [], scouting = scoutingFor(persona), seed, map = false, social, episodes },
+  memory,
 ) {
   if (!Number.isInteger(seed)) throw new Error("a mind needs the rider's integer seed")
   // The hash itself is async, so the lines are checked against what seeding reads from the lattice.
@@ -118,14 +121,18 @@ export function seedSteps(
           grudge: r.grudge ?? 0,
           trust: r.trust ?? 0.5,
           mate: r.mate ?? false,
+          wins: 0,
+          losses: 0,
+          ...memory?.feelings.get(r.id),
         })),
       },
     ],
+    ...(episodes || memory ? episodeSteps(episodes) : []),
     ...(social ? crewSteps(social) : []),
-    [catalog.loadBeliefs, { beliefs }],
-    ...(map ? mapSteps(lattice, persona, beliefs) : []),
+    ...(memory ? seedFacts(beliefs, memory.beliefs) : [[catalog.loadBeliefs, { beliefs }]]),
+    ...(memory?.steps ?? []),
+    ...(map ? mapSteps(lattice, persona, beliefs, memory?.beliefs) : []),
     [catalog.loadSteps, { steps }],
-    [catalog.linkSteps, { n: steps.length }],
     [catalog.turn, { s: 0, run: lattice.meta.run, near: [] }],
     // The wider inspection read is useful in development and tooling only.
     ...(import.meta.env?.PROD ? [] : [[catalog.decide, { s: 0, run: lattice.meta.run, near: [] }]]),
@@ -135,21 +142,24 @@ export function seedSteps(
 // -> { handle, id, run, line }, or null when the engine has failed. `persona` carries the
 // rider's id and name beside its traits; persona.line overrides the chosen baked line.
 export async function createMind(engine, persona, options) {
-  const handle = await openSeeded(engine, seedSteps(persona, options))
-  return (
-    handle && {
-      handle,
-      id: persona.id,
-      run: options.lattice.meta.run,
-      stations: options.lattice.meta.stations,
-      shortcutSpots: shortcutSpots(options.lattice),
-      line: profileOf(persona),
-      ...(options.social && { social: options.social }),
-      ...(options.map && { map: mapGrid(options.lattice, persona) }),
-      ...(options.history === false && { history: false }),
-      closed: false,
-    }
-  )
+  const mind = {
+    id: persona.id,
+    run: options.lattice.meta.run,
+    course: options.lattice.meta.id,
+    stations: options.lattice.meta.stations,
+    shortcutSpots: shortcutSpots(options.lattice),
+    line: profileOf(persona),
+    ...(options.social && { social: options.social }),
+    ...(options.map && { map: mapGrid(options.lattice, persona) }),
+    ...(options.history === false && { history: false }),
+    closed: false,
+  }
+  if (options.episodes || options.memory) initEpisodes(mind, options.episodes)
+  const memory = memorySteps(mind, options.memory)
+  mind.handle = await openSeeded(engine, seedSteps(persona, options, memory))
+  if (!mind.handle) return null
+  memory?.attach()
+  return mind
 }
 
 // Relate returns COLLECT rows in no promised order; a decision reads them in one fixed order so a

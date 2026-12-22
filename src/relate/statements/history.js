@@ -43,8 +43,8 @@ export const beliefHistory = /* @__PURE__ */ statement(
   'mind.beliefHistory',
   `MATCH (:Belief {key: $key})-[:WAS]->(:Revision)-[:BEFORE*0..7]->(r:Revision)
    OPTIONAL MATCH (r)-[:BECAUSE]->(who:Rival)
-   RETURN r.seq AS seq, r.from AS from, r.conf AS conf, r.t AS t, r.source AS source, who.id AS rival,
-          r.cause AS cause, r.event AS event ORDER BY seq`,
+   RETURN r.seq AS seq, r.from AS from, r.conf AS conf, r.t AS t, r.source AS source,
+          coalesce(who.id, r.rival) AS rival, r.cause AS cause, r.event AS event ORDER BY seq`,
   'read',
   1,
 )

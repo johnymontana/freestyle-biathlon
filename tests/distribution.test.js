@@ -61,7 +61,11 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
     .join('\n')
   assert.match(scripts, /mind\.turn\b/)
   assert.match(scripts, /mind\.react\b/)
-  assert.doesNotMatch(scripts, /mind\.(decide|intended|observe|resent)\b/)
+  assert.doesNotMatch(scripts, /mind\.(decide|intended|observe|resent|heard)\b/)
+  assert.match(scripts, /inspect\.tips\b/)
+  assert.match(scripts, /mind\.reviseTold\b/)
+  assert.match(scripts, /inspect\.revisions\b/)
+  assert.doesNotMatch(scripts, /mind\.(beliefHistory|changedMind)\b/)
   // Each pack and the URL module that names it are lazy.
   assert.deepEqual(
     lazy.map((file) => file.replace(/-[\w-]{8}(?=\.\w+$)/, '')).sort(),
@@ -77,34 +81,42 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       // stays in separate chunks that only the debug flags request.
       'assets/relate/debug.js',
       'assets/relate/graph-overlay.js',
-      'assets/relate/graph-view.js',
-      'assets/relate/inspect.js',
+      'assets/relate/debug-reads.js',
       'assets/relate/inspect.js',
       'assets/relate/scheduler.js',
-      // The lattice, which pack.js and minds.js share, and the seed helper, which minds.js and
-      // heat-session.js share.
+      // The lattice, which pack.js and minds.js share.
       'assets/relate/lattice.js',
-      'assets/relate/seed.js',
-      // The workers and page now share the loader and the statement catalogs.
-      'assets/relate/career-shape.js',
-      'assets/relate/course.js',
-      'assets/relate/heat-graph.js',
-      'assets/relate/shortcut.js',
+      // The workers and page share the row validators and race catalogs.
+      'assets/relate/rows.js',
+      'assets/relate/race-statements.js',
       'assets/relate/career.js',
       'assets/relate/career-worker.js',
       // heat-session.js bundles the heat event graph and the results story (#65, #66).
       'assets/relate/heat-session.js',
-      // statements.js: the statement() helper (src/relate/statements/index.js) that pack.js,
-      // minds.js and heat-session.js share.
+      // Both workers use the statement() helper.
       'assets/relate/statements.js',
       // pack.js opens the course graph.
       'assets/relate/pack.js',
       'assets/relate/relate_bg.wasm',
-      ...relateAssets.flatMap((file) =>
-        ['.gz', '.js'].map((ext) => 'assets/relate/' + basename(file, '.gz') + ext),
-      ),
+      ...relateAssets.map((file) => 'assets/relate/' + basename(file)),
     ].sort(),
   )
+  // The race can still open and rebuild a pack, without shipping the
+  // developer queries for preparing new courses or exploring the lattice.
+  const debugReads = output.find((item) => item.name === 'debug-reads').code
+  assert.match(debugReads, /graph\.world\b/)
+  assert.match(debugReads, /inspect\.revisions\b/)
+  const raceCatalog = output.find((item) => item.name === 'race-statements').code
+  assert.match(raceCatalog, /memory\.seedBeliefs\b/)
+  assert.doesNotMatch(raceCatalog, /memory\.load(?:Beliefs|Feelings)\b/)
+  for (const name of ['readCourse', 'linkFeatures', 'course.snow'])
+    assert.ok(raceCatalog.includes(name), name)
+  for (const name of ['bakeLine', 'threeMoveJumps', 'cellNeighbours'])
+    assert.ok(!raceCatalog.includes(name), name)
+  const packChunk = output.find((item) => item.name === 'pack')
+  const urls = lazy.filter((file) => file.endsWith('.gz'))
+  assert.equal(urls.length, relateAssets.length)
+  for (const file of urls) assert.ok(packChunk.code.includes(basename(file)), file)
   // Both graph tools use the same snow markers. They travel with the
   // lazy debugger, without requiring another request to open a panel.
   const debug = output.find((item) => item.name === 'debug')
@@ -119,6 +131,11 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   for (const name of ['career', 'race']) {
     const worker = output.find((item) => item.name === name + '-worker')
     assert.ok(worker?.isEntry, name)
+    assert.equal(
+      worker.imports.some((file) => file.includes('/race-statements-')),
+      name === 'race',
+    )
+    assert.ok(!worker.imports.some((file) => /\/(inspect|graph-view|debug-reads)-/.test(file)))
     assert.ok(
       output.some((item) => item.referencedFiles?.includes(worker.fileName)),
       name,
@@ -258,6 +275,14 @@ test('Relate is compiled into the web build and out of the offline file', async 
     assert.doesNotMatch(item.code, /graphOverlay|graph\.paddock|mindView|inspect\.ahead|Rider minds/)
     for (const id of Object.keys(item.modules)) {
       assert.doesNotMatch(id, /\/relate\/(debug|graph-overlay|graph-view|inspect|snow-markers)\.js$/)
+    }
+  }
+  // Session tendencies, vector recall and durable rival rows are web-only.
+  for (const item of output) {
+    if (item.type !== 'chunk') continue
+    assert.doesNotMatch(item.code, /mind\.recall|ep_v|MindMemory|Forget this rival|Forget everyone/)
+    for (const id of Object.keys(item.modules)) {
+      assert.doesNotMatch(id, /\/relate\/(episodes|learning-loop|mind-memory|mind-record|shadow)\.js$/)
     }
   }
   // Nor the career store (#70): no worker, client or store name.

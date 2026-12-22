@@ -39,6 +39,14 @@ export const migrations = Object.freeze([
     statement('career.heatN', 'CREATE INDEX heat_n FOR (h:Heat) ON (h.n)', 'schema', null),
     statement('career.heatRun', 'CREATE INDEX heat_run FOR (h:Heat) ON (h.run)', 'schema', null),
   ]),
+  Object.freeze([
+    statement(
+      'career.memoryRider',
+      'CREATE CONSTRAINT memory_rider FOR (m:MindMemory) REQUIRE m.rider IS UNIQUE',
+      'schema',
+      null,
+    ),
+  ]),
 ])
 
 // Row dump (ADR 0047): the in-memory fallback is saved to IndexedDB in the format of the career
@@ -111,6 +119,35 @@ export const riders = statement(
   'MATCH (r:Rider) RETURN r.id AS id, r.name AS name, r.kind AS kind ORDER BY id',
   'read',
   0.5,
+)
+
+// One bounded, independently versioned row set per rival in the same store.
+// The latest set replaces the previous heat's in the heat's own transaction.
+export const saveRivals = statement(
+  'career.saveRivals',
+  `UNWIND $memories AS row
+   MATCH (r:Rider) WHERE r.id = row.rider AND r.kind = 'ai'
+   OPTIONAL MATCH (m:MindMemory) WHERE m.rider = row.rider
+   WITH row, m
+   FOREACH (_ IN CASE WHEN m IS NULL THEN [1] ELSE [] END |
+     CREATE (:MindMemory {rider: row.rider, version: row.version, rows: row.rows}))
+   FOREACH (old IN CASE WHEN m IS NULL THEN [] ELSE [m] END |
+     SET old.version = row.version, old.rows = row.rows)`,
+  'write',
+  5,
+)
+export const loadRivals = statement(
+  'career.loadRivals',
+  `MATCH (m:MindMemory) WHERE m.rider IN $ids
+   RETURN m.rider AS rider, m.version AS version, m.rows AS rows`,
+  'read',
+  3,
+)
+export const forgetRivals = statement(
+  'career.forgetRivals',
+  'MATCH (m:MindMemory) WHERE $id IS NULL OR m.rider = $id DELETE m',
+  'write',
+  2,
 )
 
 export const nextHeat = statement(
@@ -293,6 +330,7 @@ export const catalog = Object.freeze({
   reads: [
     readMeta,
     riders,
+    loadRivals,
     nextHeat,
     headToHead,
     nemesis,
@@ -305,6 +343,8 @@ export const catalog = Object.freeze({
   ],
   writes: [
     saveRiders,
+    saveRivals,
+    forgetRivals,
     recordPlacings,
     recordBeats,
     recordMoments,

@@ -10,16 +10,18 @@ const crewOf = (p) => p.crew ?? 'solo:' + p.id
 export function circuitFeelings(event) {
   const prior = events.get(event)
   const heat = (prior?.heat ?? 0) + 1
-  // A rider may go out and come back. Age absent riders' memories too.
-  const past = new Map()
-  for (const [id, causes] of prior?.past ?? [])
-    past.set(
-      id,
-      causes.filter((e) => heat - e.heat < QUIET_HEATS),
-    )
+  const past = new Map(prior?.past)
+  const forgotten = new Set()
+  let cleared = false
   return {
     seed(persona, riders) {
-      const causes = past.get(persona.id) ?? []
+      // A paced reaction can finish while this field waits for the career.
+      // Read the settled field's causes at seed time. Age missed heats too.
+      const old = past.get(persona.id)
+      const tracked = new Map(old?.tracked)
+      for (const e of old?.fresh ?? [])
+        tracked.set(e.rider, new Set(tracked.get(e.rider)).add(e.anger ? 'grudge' : 'respect'))
+      const causes = old ? old.causes.concat(old.fresh).filter((e) => heat - e.heat < QUIET_HEATS) : []
       const crew = crewOf(persona)
       const team = [persona.id]
       const rivals = riders.map(({ id, name, persona: other }) => {
@@ -49,12 +51,29 @@ export function circuitFeelings(event) {
           trust: ally || mate ? 0.8 : rival ? 0.25 : 0.5,
         }
       })
-      return { crew, heat, team, rivals, causes, fresh: event ? [] : null }
+      return { crew, heat, team, rivals, causes, tracked, fresh: event ? [] : null }
+    },
+    // Forget both the committed heat and the copy held by a pending one.
+    // The running riders keep their decisions until the next start.
+    forget(id) {
+      if (id === null) {
+        cleared = true
+        past.clear()
+        events.delete(event)
+      } else {
+        forgotten.add(id)
+        past.delete(id)
+        events.get(event)?.past.delete(id)
+      }
     },
     // Called only on settlement. Quitting and replay never commit.
     finish(minds) {
-      if (!event) return
-      for (const { id, social } of minds) past.set(id, [...social.causes, ...social.fresh])
+      if (!event || cleared) return
+      // Retain just this heat's cause lists and the feelings the Circuit owns.
+      for (const { id, social } of minds) {
+        const { tracked, causes, fresh } = social
+        if (!forgotten.has(id)) past.set(id, { tracked, causes, fresh })
+      }
       events.set(event, { heat, past })
     },
   }

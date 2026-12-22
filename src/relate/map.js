@@ -69,7 +69,7 @@ function prices(grid, beliefs) {
 
 // Same weights as policy.chooseLeg. A coarse glide is two real glides in
 // the same direction, so changing lanes never crosses an unreachable gap.
-export function mapSteps(lattice, persona, beliefs = []) {
+export function mapSteps(lattice, persona, beliefs = [], restored = []) {
   const grid = mapGrid(lattice, persona)
   const { lanes, stride, last } = grid
   const { risk, flair } = persona
@@ -83,6 +83,14 @@ export function mapSteps(lattice, persona, beliefs = []) {
     if (e.from < (last + 1) * LANES.length && e.to < (last + 1) * LANES.length)
       costs[index(e.from, e.to)] = (e.fast * fast + e.safe * safe + e.show * show) / (fast + safe + show)
   const quoted = prices(grid, beliefs)
+  // A restore replaces only the known factors of its cells. Use the same
+  // multiplication order as map.reprice when quoting their incoming edges.
+  for (const [id, update] of prices(grid, restored)) {
+    const merged = { ...quoted.get(id)?.factors, ...update.factors }
+    const factors = {}
+    for (const k in effect) if (Object.hasOwn(merged, k)) factors[k] = merged[k]
+    quoted.set(id, { factors })
+  }
   const cells = []
   const edges = []
   for (let station = 0; ; station = Math.min(station + stride, last)) {
@@ -102,7 +110,9 @@ export function mapSteps(lattice, persona, beliefs = []) {
         const mid = cellId(station - 1, lane - delta)
         const cost = costs[index(mid, id)] + (span === 2 ? costs[index(cells[from].id, mid)] : 0)
         const price = factors ? Object.values(factors).reduce((v, f) => v * f, cost) : cost
-        edges.push([from, to, cost, price])
+        // Until the first observation the quoted price is the base price.
+        // Avoid a second property on every unmodified edge of every mind.
+        edges.push([from, to, factors ? cost : null, price])
       }
     }
     if (station === last) break
@@ -150,11 +160,17 @@ export async function buildMap(engine, mind, lattice, persona) {
   return added
 }
 
+// Restore these costs alongside saved belief heads in one loading transaction.
+export function repriceSteps(grid, beliefs) {
+  const changes = [...prices(grid, beliefs).values()]
+  return changes.length ? [[catalog.changeCost, { changes }]] : []
+}
+
 export async function repriceMany(engine, mind, beliefs) {
   if (!isOpen(mind) || !mind.map) return null
-  const changes = [...prices(mind.map, beliefs).values()]
-  if (!changes.length) return true
-  return (await engine.call(mind.handle, catalog.changeCost, { changes })) && true
+  const [step] = repriceSteps(mind.map, beliefs)
+  if (!step) return true
+  return (await engine.call(mind.handle, ...step)) && true
 }
 
 export const reprice = (engine, mind, spot, kind, conf) =>

@@ -6,7 +6,7 @@ import { validate } from './rows.js'
 import { SHAPE } from './career-shape.js'
 
 // The heat record and writer travel in this module's chunk, so the slot needs no import of its own.
-export { heatRecord, recordHeat } from './career-write.js'
+export { heatRecord, recordHeat, loadRivals, forgetRivals } from './career-write.js'
 
 // Settings lines, in the tone of the tour notice.
 export const LINES = Object.freeze({

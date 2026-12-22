@@ -31,6 +31,8 @@ export function watchMoves(brains) {
     const reasons = Object.fromEntries(REASONS.map((r) => [r, 0]))
     for (const it of heat.intents) reasons[it.reason]++
     const changed = Object.groupBy(tactics, (entry) => entry.reason)
+    const moves = new Set([...tactics, ...lanes])
+    const recalled = heat.intents.filter((it) => it.reason === 'recall' && moves.has(it))
     const { turns, late, skipped, errors } = stats
     return {
       turns,
@@ -48,7 +50,10 @@ export function watchMoves(brains) {
       payoffTacticChanges: changed.payoff?.length ?? 0,
       grudgeTacticChanges: changed.grudge?.length ?? 0,
       respectTacticChanges: changed.respect?.length ?? 0,
-      moves: new Set([...tactics, ...lanes]).size,
+      recallChanges: recalled.length,
+      recallExample: recalled[0] ?? null,
+      shadowLaneChanges: [...lanes].filter((entry) => entry.reason === 'shadow').length,
+      moves: moves.size,
     }
   }
 }
@@ -75,6 +80,8 @@ export function moveSummary(heats) {
     'tacticChanges',
     'laneChanges',
     'mapLaneChanges',
+    'recallChanges',
+    'shadowLaneChanges',
     'payoffTacticChanges',
     'pisteTacticChanges',
     'grudgeTacticChanges',

@@ -1,5 +1,5 @@
-// Opens the career store once, lazily (#70, ADR 0047): never on the title screen, first at a
-// heat's results or when the player asks to back up or restore it (#73). main.js creates the slot
+// Opens the career store once, lazily (#70, ADR 0047): for a rival's saved mind,
+// a heat's results or the player's career settings. main.js creates the slot
 // only behind __RELATE__ and ?relate=1, and `load` is its import of src/relate/career.js, so the
 // client and the worker stay out of the offline file.
 
@@ -18,6 +18,7 @@ export function careerSlot(
   { profile, storage = globalThis.navigator?.storage, onLine = () => {}, onNotice = () => {} },
 ) {
   let opening = null
+  let saving = Promise.resolve()
   let line = null
   let module = null
   let checked = false
@@ -82,6 +83,17 @@ export function careerSlot(
   const usable = (career) => career && career.status !== 'none'
   return {
     open,
+    // The worker's queue starts at recordHeat. Include the preceding story
+    // and mind snapshots too, so a fast restart reads the matching commit.
+    get saving() {
+      return saving
+    },
+    settle(story, snapshot, commit) {
+      saving = Promise.all([saving, story, snapshot])
+        .then(([, , memories]) => commit(memories))
+        .catch((error) => console.warn('Career write failed', error))
+      return saving
+    },
     // At a heat's results: asks once per browser profile for persistent storage, while the
     // results screen is still the player's last action, then opens the career and records that one
     // exists. Resolves to the career, as open() does.
@@ -98,10 +110,10 @@ export function careerSlot(
     // (src/heat-capture.js's captureHeat), with the tour stop's `site` when the heat ran from one.
     // Every REMIND_EVERY heats without a backup, reminds the player once (#73). Resolves to the
     // heat's number, or null when nothing was written.
-    async recordHeat(capture, { site = null, story = null } = {}) {
+    async recordHeat(capture, options) {
       const career = await open()
       if (!usable(career) || career.readOnly) return null
-      const n = await module.recordHeat(career, module.heatRecord(capture, { site, story }))
+      const n = await module.recordHeat(career, module.heatRecord(capture, options))
       if (n == null) return null
       // Only a heat that reached storage counts: a memory career whose save failed is gone at the
       // next visit, and that is not the browser clearing it.
@@ -109,9 +121,20 @@ export function careerSlot(
       if (n % REMIND_EVERY === 0 && !flags.backup) tell(onNotice, NOTICES.remind)
       return n
     },
+    async loadRivals(ids, previous = saving) {
+      await previous
+      const career = await open()
+      return usable(career) ? module.loadRivals(career, ids) : new Map()
+    },
+    async forgetRivals(id) {
+      await saving
+      const career = await open()
+      return usable(career) ? module.forgetRivals(career, id) : false
+    },
     // The career as backup text, or null when there is no career to back up: none open, or one
     // that holds no heat yet.
     async backup() {
+      await saving
       const career = await open()
       const file = usable(career) ? await career.exportFile() : null
       if (!file?.nodes?.some((n) => n.label === 'Heat')) return null
@@ -121,6 +144,7 @@ export function careerSlot(
     // Checks a backup's text before anything changes. Resolves to { ok, reason } and, when ok, the
     // backup's { heats, riders } and the current career's as `current`.
     async check(text) {
+      await saving
       const career = await open()
       if (!usable(career) || !module) return { ok: false, reason: 'The career is unavailable.' }
       if (career.readOnly)
@@ -132,6 +156,7 @@ export function careerSlot(
     },
     // Replaces the career with a backup's text. Resolves to { counts } or { error }.
     async restore(text) {
+      await saving
       const career = await open()
       if (!usable(career)) return { error: 'The career is unavailable.' }
       const result = await career.importFile(text)

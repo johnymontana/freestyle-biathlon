@@ -1,12 +1,12 @@
 // Minds against policy v2 (#63): the same eight riders from the cast, on the same seeds, raced
 // once on policy v2 and once with a relate each (policy mind), with the measures #63 asks for.
 //   node scripts/relate/compare.mjs [--courses logan-pass,rising-wolf,lake-mcdonald] [--seeds 100]
-//     [--workers 1] [--riders 8] [--rules 2] [--difficulty normal|none] [--senses on|off] [--map on|off] [--json]
+//     [--workers 1] [--riders 8] [--rules 2] [--difficulty normal|none] [--senses on|off] [--map on|off] [--learning on|off] [--json]
 // --senses off races the minds without the course's world relate, so they see no snow.
 // --map off keeps sightings and learned tactics but omits the private routes.
 // scripts/relate/gossip.mjs compares the same listener with and without a friendly scout.
-// Episode recall (#61) is still pending. Deterministic for a seed list: a mind
-// heat awaits each turn in the frame it starts, so it repeats from its seed.
+// --learning on keeps one session across all heats, in course and seed order.
+// It uses a single worker so changing --workers never changes a rider's past.
 import { availableParallelism } from 'node:os'
 import { setImmediate } from 'node:timers/promises'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
@@ -30,6 +30,7 @@ const { values } = parseArgs({
     difficulty: { type: 'string', default: 'normal' },
     senses: { type: 'string', default: 'on' },
     map: { type: 'string', default: 'on' },
+    learning: { type: 'string', default: 'off' },
     json: { type: 'boolean', default: false },
   },
 })
@@ -128,7 +129,7 @@ function raceV2(course, seed) {
   return { ...measure(course, heat, lines, watch.result(heat)), riders: heat.riders.length }
 }
 
-async function raceMinds(course, seed, engine, world, lattice) {
+async function raceMinds(course, seed, engine, world, lattice, learning) {
   const setup = heatSetup(course, { ...settings(seed), policy: 'mind' })
   const watch = qualityObserver()
   const lines = lineObserver()
@@ -143,6 +144,7 @@ async function raceMinds(course, seed, engine, world, lattice) {
     world,
     lattice,
     map: values.map === 'on',
+    learning,
     lines: setup.lines,
     brains: entries.brains,
     ...setup.options,
@@ -162,14 +164,15 @@ delete values.workers
 const count = Number(values.seeds)
 if (![workers, count].every((n) => Number.isSafeInteger(n) && n > 0))
   throw new Error('workers and seeds must be positive integers')
-for (const key of ['senses', 'map'])
+for (const key of ['senses', 'map', 'learning'])
   if (!['on', 'off'].includes(values[key])) throw new Error(`--${key} must be on or off`)
 const ids = values.courses.split(',')
-const size = Math.min(count, workers)
+const size = values.learning === 'on' ? 1 : Math.min(count, workers)
 
 // A stripe of seeds per worker, with its own engine and one world at a time.
 async function stripe(index) {
   const engine = await mindEngine()
+  const learning = values.learning === 'on' ? {} : null
   const results = []
   for (const id of ids) {
     const course = makeCourse(grid, id)
@@ -182,7 +185,7 @@ async function stripe(index) {
         rows.push({
           seed,
           v2: raceV2(course, seed),
-          mind: await raceMinds(course, seed, engine, world, lattice),
+          mind: await raceMinds(course, seed, engine, world, lattice, learning),
         })
         console.error(id, 'finished seed', seed, 'of', count)
         await setImmediate() // let worker stderr drain between heats
@@ -226,7 +229,7 @@ else {
   else
     for (const r of report) {
       console.log(
-        `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, difficulty ${values.difficulty}, senses ${values.senses}, map ${values.map}\n`,
+        `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, difficulty ${values.difficulty}, senses ${values.senses}, map ${values.map}, learning ${values.learning}\n`,
       )
       const flat = (s) => ({
         ...s,

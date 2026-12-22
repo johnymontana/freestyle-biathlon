@@ -75,7 +75,7 @@ export const revisions = statement(
   'inspect.revisions',
   `MATCH (r:Revision) OPTIONAL MATCH (r)-[:BECAUSE]->(who:Rival)
    RETURN r.belief AS key, r.seq AS seq, r.t AS t, r.cause AS cause, r.from AS prior,
-          r.conf AS conf, who.id AS teller, r.event AS event ORDER BY seq`,
+          r.conf AS conf, coalesce(who.id, r.rival) AS teller, r.event AS event ORDER BY seq`,
   'read',
   3,
 )

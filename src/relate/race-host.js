@@ -5,7 +5,12 @@ import * as course from './statements/course.js'
 import * as heat from './statements/heat-graph.js'
 import * as mind from './statements/mind.js'
 import * as map from './statements/map.js'
-import * as learn from './statements/learn.js'
+// The standalone decay write belongs to headless simulations. A new race
+// discounts restored payoffs when it loads them into a fresh mind.
+import { learningSchema, ranking, report } from './statements/learn.js'
+import * as episodes from './statements/episodes.js'
+import * as shadow from './statements/shadow.js'
+import * as saved from './statements/mind-memory.js'
 import * as feelings from './statements/feelings.js'
 import * as history from './statements/history.js'
 import * as senses from './statements/senses.js'
@@ -36,9 +41,29 @@ for (const catalog of [
   heat,
   mind,
   map,
-  learn,
-  feelings,
-  history,
+  { learningSchema, ranking, report },
+  episodes,
+  shadow,
+  saved,
+  // The standalone grudge report is for the tools. The race only needs
+  // to restore causes and react to events during this heat.
+  import.meta.env?.PROD
+    ? [feelings.crews, feelings.react, feelings.defendMate, feelings.cleanPass, feelings.restore]
+    : feelings,
+  // The inspector uses inspect.revisions. Only the command-line sampler
+  // needs the standalone chain and threshold-crossing queries.
+  import.meta.env?.PROD
+    ? [
+        history.historySchema,
+        history.reviseLocal,
+        history.reviseTold,
+        history.reviseSeen,
+        history.revise,
+        history.absent,
+        history.firstTips,
+        history.reviseTips,
+      ]
+    : history,
   senses,
   paddock,
   { conditions, tryLine },

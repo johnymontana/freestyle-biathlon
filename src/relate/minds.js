@@ -24,7 +24,11 @@ import { FRAME_BUDGET_MS, scheduler } from './scheduler.js'
 import { execute, laneOf, live } from '../rivals/intent.js'
 import { perceive as perceiveRace } from '../rivals/perceive.js'
 import { mindSeed } from './seed.js'
+import { learningLoop } from './learning-loop.js'
+import { observations, writeEpisodes, recall, sample } from './episodes.js'
+import { favouredSide } from './shadow.js'
 import { startGate } from './gossip.js'
+export { forgetLearning } from './learning-loop.js'
 
 // Heat ticks between the start of a turn and the tick its intent takes effect: a fifth of a
 // second at the headless 60 Hz, 0.13 s at the game's 90 Hz. Only the first read must finish
@@ -67,6 +71,8 @@ function holders(log, states) {
         return null
       if (it.reason === 'payoff' && it.tactic === 'settle' && choice !== 'shove') return null
       const inputs = execute(it, view, h, choice)
+      if (inputs && it.reason === 'recall' && it.action === 'jump' && rider.race.approach)
+        rider.input.keys.add('Space')
       if (inputs && states) states.get(rider.id).trial.applied = true
       return inputs && { name: it.tactic, inputs }
     },
@@ -118,7 +124,9 @@ export function tapedMinds(heat, intents, brains = brainsOf(heat)) {
 // second (rateFor in ./scheduler.js). callMs paces a turn's engine calls over frames: each frame
 // lets one call through, and more while the turn's calls that frame have taken under callMs; a
 // new turn starts only once the last has resolved. Infinity, the headless default, runs a turn's
-// calls at once. Resolves to the field, which every frame wants frame() and
+// calls at once. Pass the same learning object to consecutive heats to retain
+// local memories, optionally with a career slot and timeoutMs for loading.
+// Resolves to the field, which every frame wants frame() and
 // close() at the end; or to null when no rider is minded or the engine is absent or fails.
 export async function openMinds(
   engine,
@@ -130,6 +138,7 @@ export async function openMinds(
     rate = 5,
     map = true,
     history = true,
+    learning,
     event,
     budgetMs,
     callMs = Infinity,
@@ -139,6 +148,10 @@ export async function openMinds(
   const riders = heat.riders.filter((r) => brains.has(r.id))
   if (!engine || !riders.length) return null
   const feelings = circuitFeelings(event)
+  // A Quick Run can interrupt a circuit. Keep its forget hook until the
+  // circuit resumes or is replaced, including while the career opens.
+  if (learning && event) learning.circuit = feelings
+  const loop = learning ? await learningLoop(engine, learning, riders, heat, lattice) : null
   // One mind at a time, so seeding never stalls a frame for all seven at once.
   const minds = []
   const abandon = () => Promise.allSettled(minds.map((m) => freeMind(engine, m))).then(() => null)
@@ -153,6 +166,7 @@ export async function openMinds(
         lattice,
         map,
         history,
+        ...loop?.seed(persona.id),
         lines,
         rivals: social.rivals,
         social,
@@ -160,6 +174,7 @@ export async function openMinds(
       })
       if (!mind) return abandon()
       minds.push(mind)
+      if (loop) await loop.shadow?.share(mind, persona)
     }
   } catch (error) {
     await abandon()
@@ -189,6 +204,7 @@ export async function openMinds(
   let crashSeq = 0
   let failed = false
   let closed = false
+  let saving
   // A failure lets each rider drop its intent on its next tick, logged, so a replay drops it too.
   let waiting = null
   const unsubscribe = engine.onFailure(() => {
@@ -224,7 +240,7 @@ export async function openMinds(
   let callMark = mark
   // A call may run now, or returns a promise of the next frame. Null when it may run.
   function pace() {
-    if (!pacing || engine.elapsed() - callMark < callMs) return null
+    if (!pacing || saving || engine.elapsed() - callMark < callMs) return null
     return new Promise((resolve) => (waiting = resolve))
   }
   // The engine as a turn reaches it: each call waits for its frame.
@@ -273,6 +289,12 @@ export async function openMinds(
     const { rider, mind } = state
     const race = rider.race
     const seen = perceiveRace(rider, heat, { since: state.since })
+    const current = loop && sample(rider, heat, seen.situation.place, state.sample)
+    const episodes = loop && observations(rider.id, heat, state.since, state.sample ?? current)
+    const entry = loop && heat.ruleset.branches && !race.line && !race.air && race.course.glades?.[race.next]
+    // Take the preferred side early, before the ordinary follower commits.
+    const defend =
+      entry && entry.enter - race.d > 48 && entry.enter - race.d <= 78 && favouredSide(mind, entry)
     // Frames can append crashes while the worker reads. Leave those for the
     // next snapshot, when the corresponding Seen events are available too.
     const crashCount = state.crashed.length
@@ -311,11 +333,20 @@ export async function openMinds(
     decision.piste = fork && state.avoid === fork.i && onApproach(fork, snap)
     if (opportunity && priorRank?.target === opportunity.target && priorRank.context === opportunity.context)
       decision.learn = priorRank
+    if (defend) decision.defend = defend
+    if (current?.feature && state.consulted === current.key && state.recall && !snap.line)
+      decision.recall = { ...state.recall, feature: current.feature, jumpX: current.jumpX }
     const it = intentFrom(decision, persona, at, trees)
+    // A jump may require several one-lane adjustments to reach the ramp.
+    if (it?.reason === 'recall' && it.action !== 'jump') state.recall = null
     state.held = it?.lane != null ? laneAt(it.lane) : null
     pending.result = it
     pending.done = true
     state.since = seen.next
+    if (loop) {
+      state.sample = current
+      if (episodes.length) await writeEpisodes(paced, mind, episodes)
+    }
     const crashes = state.crashed.splice(0, crashCount)
     // The snow ahead changes little within a station or two, so a rider looks again only once it
     // has moved SENSE_EVERY stations or changed lane.
@@ -345,6 +376,12 @@ export async function openMinds(
     }
     if (outcome && (await learn(paced, mind, outcome))) state.reports.shift()
     state.rank = opportunity ? await rank(paced, mind, opportunity) : null
+    // Consult once per feature in the paced part of the turn. As with the
+    // payoff rank, the next decision checks that the feature still matches.
+    if (current?.feature && !snap.line && state.consulted !== current.key) {
+      state.recall = await recall(paced, mind, current.v)
+      state.consulted = current.key
+    }
     const attempt = fork && approach(fork, state, snap, at, seen.near)
     if (attempt) {
       state.checked = fork.i
@@ -352,7 +389,7 @@ export async function openMinds(
       if (result && !result.take) state.avoid = fork.i
     }
     // INTENDS is rewritten only when the intent changes, not each time its expiry moves on.
-    const sig = it && [it.tactic, it.target, it.lane, it.reason].join('|')
+    const sig = it && [it.tactic, it.target, it.lane, it.reason, it.action].join('|')
     if (it && sig !== state.intended) {
       await intend(paced, mind, it, at.clock)
       state.intended = sig
@@ -407,7 +444,8 @@ export async function openMinds(
       const now = engine.elapsed()
       const spent = now - mark
       mark = callMark = now
-      if (failed || closed || paused || replay) return
+      if (failed || closed || saving || paused || replay) return
+      loop?.shadow?.frame()
       if (!gate.done && gate.frame()) return
       crashes()
       // A paced turn in flight gets this frame's call; no other turn starts beside it.
@@ -434,7 +472,21 @@ export async function openMinds(
     // until its intent would apply on heat tick `tick`.
     dueNext: (tick) => !!gate.pending || states.some((s) => s.pending && s.pending.due <= tick),
     // Resolves once every turn in flight has resolved: headless runs await it between frames.
-    settle: () => gate.pending ?? Promise.all(states.map((s) => s.recording)),
+    settle() {
+      const turns = gate.pending ?? Promise.all(states.map((s) => s.recording))
+      return loop?.shadow ? Promise.all([turns, loop.shadow.settle()]) : turns
+    },
+    // At the finish there are no frames to resume a paced write. Drain
+    // the last turn before capturing memories for the career transaction.
+    rememberLearning() {
+      if (saving) return saving
+      if (!loop || !heat.done || failed || closed) return Promise.resolve(new Map())
+      loop.shadow?.frame()
+      saving = field.settle().then(() => (failed ? new Map() : loop.save(states)))
+      waiting?.()
+      waiting = null
+      return saving
+    },
     // Asked by the policy each tick: whether the rider's pending turn takes effect on it.
     due(rider, h) {
       const state = byId.get(rider.id)
@@ -464,13 +516,18 @@ export async function openMinds(
     // that never answers would keep its minds for ever. Stop issuing new work on these handles.
     async close() {
       if (closed) return
-      closed = true
       bind(brains, null)
+      if (saving) {
+        await Promise.allSettled([saving])
+        if (closed) return
+      }
+      closed = true
       // A turn waiting for a frame wakes and stops before its next call.
       waiting?.()
       waiting = null
       unsubscribe()
       await gate.close()
+      if (loop?.shadow) await loop.shadow.settle()
       await Promise.allSettled(minds.map((m) => freeMind(engine, m)))
     },
     remember: () => {

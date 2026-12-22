@@ -95,6 +95,7 @@ test('a seeded mind for Rising Wolf has the expected node counts by label and on
     handle: mind.handle,
     id: 'r0',
     run: 13,
+    course: 'rising-wolf',
     stations: lattice.meta.stations,
     shortcutSpots,
     line: 'fast',
@@ -278,8 +279,8 @@ test('the belief load takes 1,000 rows in one call and the step chain 400 steps'
   assert.equal(count(db, 'MATCH (s:Spot) RETURN count(s)'), 700)
   assert.equal(count(db, 'MATCH (:Belief)-[r:ABOUT]->(:Spot) RETURN count(r)'), keys.size)
   const steps = Array.from({ length: 400 }, (_, i) => ({ i, station: i, lane: i % 9, action: 'ride' }))
-  run(db, catalog.loadSteps, { steps })
-  run(db, catalog.linkSteps, { n: 400 })
+  // Reverse the input to check that the chain follows the baked index.
+  run(db, catalog.loadSteps, { steps: steps.reverse() })
   assert.equal(count(db, 'MATCH (a:Step)-[:THEN]->(b:Step) WHERE b.i = a.i + 1 RETURN count(*)'), 399)
   assert.equal(count(db, 'MATCH ()-[r:THEN]->() RETURN count(r)'), 399)
   db.free()
