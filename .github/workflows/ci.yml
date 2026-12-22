@@ -223,8 +223,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # The four-way split put map-cache and poses together, exceeding
-  # ten minutes under instrumentation. Keep each runner serial.
+  # Painting the full map-cache matrix alone takes several minutes
+  # under instrumentation. Give it one runner, shard the rest by file.
   coverage-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -242,9 +242,19 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test:coverage
+      - name: Run serial coverage
+        run: |
+          cache=tests/map-cache.test.js
+          if [[ ! -f "$cache" ]]; then
+            COVERAGE_SHARD="$SHARD/5" pnpm test:coverage
+          elif [[ "$SHARD" == 5 ]]; then
+            COVERAGE_FILES="$cache" COVERAGE_SHARD=1/1 pnpm test:coverage
+          else
+            others=$(printf '%s\n' tests/*.test.js | grep -Fxv "$cache")
+            COVERAGE_FILES="$others" COVERAGE_SHARD="$SHARD/4" pnpm test:coverage
+          fi
         env:
-          COVERAGE_SHARD: ${{ matrix.shard }}/5
+          SHARD: ${{ matrix.shard }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ matrix.shard }}
