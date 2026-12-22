@@ -4,7 +4,7 @@
 // worker the page writes the same record a statement at a time (applyRecord), so that no single
 // call holds up a frame. Shared by the page and the worker: import nothing of the game here.
 import { reactToSeen } from './feelings.js'
-import { nextRevision, reserve, revise, SHIFT } from './history.js'
+import { revise } from './history.js'
 import { learn } from './learn.js'
 import { priceOf, repriceMany } from './pricing.js'
 import { isOpen } from './seed.js'
@@ -101,26 +101,36 @@ export async function perceive(engine, mind, { situation, near, seen }, saw, t, 
   }
   if (saw.length) {
     const rows = saw.map((b) => ({ ...b, key: beliefKey(b.kind, b.spot), run: mind.run, t }))
-    if (mind.whole && rows.every((b) => b.kind === 'ice' || b.kind === 'well')) {
-      const written = await snowAtOnce(engine, mind, rows)
-      if (written !== undefined) return written
-    }
-    const changes = await engine.call(mind.handle, catalog.sawSnow, { saw: rows })
+    const placed = mind.whole && mind.map && pricedAtOnce(mind.map, rows)
+    const changes = await engine.call(mind.handle, placed ? recordSnow : catalog.sawSnow, {
+      saw: placed || rows,
+    })
     if (!changes) return null
     progress?.looked?.()
     // Assign sequence numbers in cell order regardless of graph return order.
-    mind.unpriced = { beliefs: changes, revision: [changes.toSorted(byKey('key')), 'saw', t] }
+    mind.unpriced = { beliefs: placed ? null : changes, revision: [changes.toSorted(byKey('key')), 'saw', t] }
     return finishChange(engine, mind)
   }
   progress?.looked?.()
   return true
 }
 
+// A whole record can take the sightings and their prices in one statement, which costs the engine
+// less than two (recordSnow). Not when two of them land on one cell of a coarse map: the stronger
+// must count, and only prices() compares them. -> the rows with their cells, or null.
+function pricedAtOnce(map, rows) {
+  const placed = rows.map((b) => ({ ...b, ...priceOf(map, b) }))
+  const once = new Set(placed.map((b) => b.kind + b.cell)).size === placed.length
+  return once && placed.every((b) => b.cell !== null && (b.kind === 'ice' || b.kind === 'well'))
+    ? placed
+    : null
+}
+
 // One outstanding price per mind. Repeating the belief write could
 // average a sighting twice or lose the old confidence of a crash.
 export async function finishChange(engine, mind) {
   const { beliefs, revision } = mind.unpriced
-  if (mind.map && !(await repriceMany(engine, mind, beliefs))) return null
+  if (beliefs && mind.map && !(await repriceMany(engine, mind, beliefs))) return null
   mind.unpriced = null
   return revise(engine, mind, ...revision)
 }
@@ -149,18 +159,6 @@ export async function crashed(engine, mind, { kind, spot, station, lane, t, even
   if (rows) progress?.crashed()
   if (!rows?.length || rows[0].from === rows[0].conf) return rows && false
   return recordChange(engine, mind, rows[0], station, lane, kind, 'crashed', t, null, event)
-}
-
-// The sighting, its prices and its revisions in one statement, for a caller that can afford a longer
-// call. Undefined when the mind keeps no history or is near its cap: the separate statements serve.
-async function snowAtOnce(engine, mind, rows) {
-  const seq = reserve(mind, rows.length)
-  if (seq === null) return undefined
-  const saw = rows.map((b) => ({ ...b, ...priceOf(mind.map, b) }))
-  const done = await engine.call(mind.handle, recordSnow, { saw, seq, shift: SHIFT })
-  if (!done) return null
-  if (done[0].revised) nextRevision(mind, done[0].revised)
-  return true
 }
 
 // A record: what one turn has to write. `t` is the heat clock of its snapshot.

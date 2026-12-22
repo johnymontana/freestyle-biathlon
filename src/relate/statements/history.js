@@ -7,7 +7,7 @@ export const historySchema = [
   statement('mind.revisionT', 'CREATE INDEX revision_t FOR (r:Revision) ON (r.t)', 'schema', null),
 ]
 
-export const capBelief = 'CALL (rev) { MATCH (rev)-[:BEFORE*8]->(tail:Revision) DETACH DELETE tail }'
+const capBelief = 'CALL (rev) { MATCH (rev)-[:BEFORE*8]->(tail:Revision) DETACH DELETE tail }'
 const capMind = 'CALL () { MATCH (old:Revision) WITH old ORDER BY old.seq DESC SKIP 400 DETACH DELETE old }'
 
 // One call only on a material change. WAS reaches the latest revision. Along

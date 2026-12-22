@@ -52,6 +52,7 @@ const blank = (t) => ({
 })
 
 test('the merged snow statement leaves the graph the separate statements leave', async (t) => {
+  const used = {}
   for (const skill of [0.3, 0.6, 0.9])
     for (const map of [true, 'blind', false]) {
       const persona = { ...entries()[0].persona, skill }
@@ -69,29 +70,16 @@ test('the merged snow statement leaves the graph the separate statements leave',
           structuredClone({ mind: mindView(one), records: [record] }),
         )
         one.revisionSeq = done.revisionSeq
-        assert.deepEqual(
-          done.calls.map(([name]) => name),
-          ['mind.recordSnow'],
-        )
+        for (const [name] of done.calls) used[name] = (used[name] ?? 0) + 1
         assert.ok(await applyRecord(engine, many, structuredClone(record)))
       }
       assert.ok(one.revisionSeq > 20)
       assert.equal(one.revisionSeq, many.revisionSeq)
       assert.deepEqual(contents(one.handle), contents(many.handle))
     }
-})
-
-test('near the revision cap a record falls back to the statements that prune', async (t) => {
-  const mind = await createMind(engine, entries()[0].persona, { lattice, lines, map: true, seed: 7 })
-  t.after(() => freeMind(engine, mind))
-  mind.revisionSeq = 399
-  const records = [1, 0, 1].map((conf, k) => ({
-    ...blank(k),
-    saw: patches.slice(0, 2).map((c) => sight(c, conf)),
-  }))
-  const done = await recordTurn(engine, mind.handle, { mind: mindView(mind), records })
-  assert.ok(done.calls.some(([name]) => name === 'mind.sawSnow'))
-  assert.ok(done.revisionSeq > 400)
+  // Two sightings on one cell of a coarse map, and a mind without a map, keep the separate ones.
+  assert.ok(used['mind.recordSnow'] > 60 && used['mind.sawSnow'] > 60, JSON.stringify(used))
+  assert.ok(used['map.reprice'] > 0)
 })
 
 test('a record is all or nothing: a failing statement leaves the graph and the caller as they were', async (t) => {

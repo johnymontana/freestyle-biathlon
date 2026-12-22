@@ -4,29 +4,17 @@ import * as catalog from './statements/history.js'
 // Sequence numbers increase even when a write is interrupted. They bound
 // the total number of surviving revisions, including restored records.
 function revisionStatement(seq, rival, event) {
-  if (seq > CAP || (rival != null && event != null)) return catalog.revise
+  if (seq > 400 || (rival != null && event != null)) return catalog.revise
   if (rival != null) return catalog.reviseTold
   return event != null ? catalog.reviseSeen : catalog.reviseLocal
 }
-
-// The revisions a mind keeps, and the shift in confidence that makes one.
-const CAP = 400
-export const SHIFT = 0.15 + Number.EPSILON
-
-// The number of the last revision when the next `n` still fit under the cap, or null when they do
-// not or the mind keeps no history. Then a statement may append without pruning the whole mind.
-export function reserve(mind, n) {
-  const seq = mind.revisionSeq ?? 0
-  return mind.history === false || seq + n > CAP ? null : seq
-}
-export const nextRevision = (mind, n) => (mind.revisionSeq = (mind.revisionSeq ?? 0) + n)
 
 // Keep a change of source or a shift of more than 0.15. A first crash or tip
 // starts a chain at zero confidence. A first ordinary sighting just seeds it.
 function important({ from, conf, source, previous }, cause) {
   if (cause === 'nothing-there') return true
   if (from == null) return cause !== 'saw'
-  return previous !== source || Math.abs(conf - from) > SHIFT
+  return previous !== source || Math.abs(conf - from) > 0.15 + Number.EPSILON
 }
 
 export async function revise(engine, mind, row, cause, t, rival = null, event = null) {
