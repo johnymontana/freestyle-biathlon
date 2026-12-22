@@ -22,12 +22,6 @@ const lime = '#ddff31',
 const marks = { peak: 'peak', pass: 'pass', point: 'place' }
 const courses = new Map(lines.map((l) => [l.id, l]))
 const drops = sites.filter((p) => p.role === 'drop')
-// Shown once per leg for a few seconds when flight rules 2 first meets each, until the radio
-// captions of #353 take them over.
-const captions = [
-  ['sink', (flight) => flight.updraft < -3, 'Sink in the lee · add power, turn toward lift'],
-  ['tail', (flight) => flight.tailwind, 'Tail to the wind · turn into it'],
-]
 
 const distance = (m) => (m < 10 ? short(m) : ground(m))
 
@@ -93,8 +87,10 @@ function gear(c, skids, centre, drift, speed, space) {
 // North/east velocity can point anywhere relative to the nose. The direction
 // in the prompt and on both sets of runners is always relative to heading.
 function correction(contact, near, drift) {
-  const { reading: r, flight, parked, first, progress } = contact
-  if (parked) return r.site ? 'Parked · ' + r.site.name : 'Parked'
+  const { reading: r, flight, parked, first, progress, stage } = contact
+  // Rules 2: a slope or toe-in landing in progress says what it needs (#347, #348).
+  if (stage) return stage.cue
+  if (parked) return r.site ? 'Parked · ' + (r.zone?.kind === 'toe-in' ? r.zone.cue : r.site.name) : 'Parked'
   if (first) return 'Settling · ' + Math.floor(progress * 100) + '%'
   if (flight.vy > 0 || (!near && r.skidGap > 40)) return
   if (r.unsafe === r.reasons.speed && r.unsafe) {
@@ -108,7 +104,7 @@ function correction(contact, near, drift) {
           : 'back'
     return r.unsafe + ' · Drifting ' + direction
   }
-  return near ? r.correction : r.unsafe
+  return near ? r.correction || r.zone?.cue : r.unsafe
 }
 
 function rate(name, value, limit, over) {
@@ -119,10 +115,11 @@ function rate(name, value, limit, over) {
 
 // View-independent landing instrument, including when the pad is under the
 // cockpit. Keep both runners and the nearest ring on the same metre scale.
+// Rules 2 sizes the ring by site and marks its zone (#346–#348).
 function approach(c, contact, x, y, radius, color, drift) {
   const { reading: r, progress } = contact
   const { heading } = r.pose
-  const scale = radius / Math.max(landingLimits.radius, r.distance + 2)
+  const scale = radius / Math.max(r.ring, r.distance + 2)
   function point(p) {
     const dx = (p.x - r.nearest.x) * scale,
       dz = (p.z - r.nearest.z) * scale
@@ -131,12 +128,14 @@ function approach(c, contact, x, y, radius, color, drift) {
       y + dz * Math.cos(heading) - dx * Math.sin(heading),
     ]
   }
-  const ring = scale * landingLimits.radius
-  c.beginPath()
-  c.arc(x, y, ring, 0, Math.PI * 2)
-  c.lineWidth = 2
-  c.strokeStyle = color
-  c.stroke()
+  const ring = scale * r.ring
+  if (!contact.flight.model?.instrument(c, contact, point, scale, x, y, radius, color)) {
+    c.beginPath()
+    c.arc(x, y, ring, 0, Math.PI * 2)
+    c.lineWidth = 2
+    c.strokeStyle = color
+    c.stroke()
+  }
   if (progress && ring > 3) {
     c.beginPath()
     c.arc(x, y, ring - 3, -Math.PI / 2, Math.PI * (2 * progress - 0.5))
@@ -264,14 +263,11 @@ function overlay(c, camera, view, contact, guide, display) {
       : flight.canCruise
         ? 'Fast cruise ready'
         : ''
-  // Rules 2 warns of settling with power and the torque limit (#344).
+  // Rules 2 adds its own (#344).
   const warnings = [
     flight.terrainWarning && 'Terrain ahead',
     flight.edgeWarning && 'Map edge',
-    flight.settling
-      ? 'Settling · nose down, fly out'
-      : flight.settlingRisk > 0.5 && 'Sink rate · fly forward',
-    flight.spent ? 'Power limited' : flight.overTorque && 'Torque limit',
+    ...(flight.model?.warnings(flight) ?? []),
   ].filter(Boolean)
   const status = [...warnings, cruise].filter(Boolean).join(' · ')
   const space = narrow ? right - left : right - left - 2 * side - 12
@@ -560,7 +556,7 @@ export function flightGuidance(host, atlas, park) {
       }
       refusing -= dt
       if (refusing <= 0) refusal = null
-      for (const [key, met, label] of captions)
+      for (const [key, met, label] of flight.model?.captions ?? [])
         if (met(flight) && !heard.has(target + key)) {
           heard.add(target + key)
           caption = label

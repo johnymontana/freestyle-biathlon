@@ -45,7 +45,9 @@ const hazards = [null, 'forest', 'rock', 'water', 'ice']
 
 // The same prepared surface and obstacle envelope serve flight physics and
 // flight scenery. The racing surface and the underlying terrain stay intact.
-export function flightGround(grid) {
+// Flight rules 2 passes `zones` (landingZones in flight-zones.js), which reshapes each site's
+// landing zone (#346); every internal call goes through `ground` so the zones apply throughout.
+export function flightGround(grid, zones) {
   function height(x, z) {
     const site = siteAt(x, z, JOIN)
     if (!site) return elevation(grid, x, z)
@@ -56,6 +58,7 @@ export function flightGround(grid) {
   }
 
   function normal(x, z) {
+    const { height } = ground
     return new Vector3(
       height(x - 5, z) - height(x + 5, z),
       10,
@@ -71,8 +74,8 @@ export function flightGround(grid) {
   }
 
   function obstacle(x, z) {
-    const kind = land(x, z)
-    return height(x, z) + (kind === 1 ? 34 : kind === 2 ? 3 : 0)
+    const kind = ground.land(x, z)
+    return ground.height(x, z) + (kind === 1 ? 34 : kind === 2 ? 3 : 0)
   }
 
   function clearance(x, y, z) {
@@ -104,7 +107,7 @@ export function flightGround(grid) {
         if (kind !== 0) return hazards[kind] ?? 'unknown'
       }
     }
-    if (normal(x, z).y < Math.cos(MathUtils.degToRad(3))) return 'slope'
+    if (ground.normal(x, z).y < Math.cos(MathUtils.degToRad(3))) return 'slope'
     // Screen the gear for support, the tail sweep for uphill obstacles and
     // the surrounding clearing for abrupt changes in terrain.
     for (const r of [SKID_RADIUS, SWEEP, RING_RADIUS]) {
@@ -114,12 +117,12 @@ export function flightGround(grid) {
         high = -Infinity
       for (const a of xs) {
         for (const b of zs) {
-          const y = height(a, b)
+          const y = ground.height(a, b)
           low = Math.min(low, y)
           high = Math.max(high, y)
         }
       }
-      if (r === SWEEP && high - height(x, z) > 0.35) return 'uneven'
+      if (r === SWEEP && high - ground.height(x, z) > 0.35) return 'uneven'
       if (high - low > (r === SKID_RADIUS ? SUPPORT : 1)) return 'uneven'
     }
     return null
@@ -140,12 +143,12 @@ export function flightGround(grid) {
       return { x: x + point.x, y: y + point.y, z: z + point.z, gap: clearance }
     })
     const skidGap = Math.min(...skids.map((p) => p.gap))
-    const ring = siteAt(x, z)
-    const site = ring && skids.every((p) => siteAt(p.x, p.z) === ring) ? ring : null
+    const ring = ground.ringAt(x, z)
+    const site = ring && skids.every((p) => ground.ringAt(p.x, p.z) === ring) ? ring : null
     const mainGap = Math.min(...mainDisc.map(gap))
     const tailGap = Math.min(...tailDisc.map(gap))
     const bellyGap = gap({ x: 0, y: 0.54, z: 0 })
-    const blocked = hazard(x, z)
+    const blocked = ground.hazard(x, z)
     const clear = !blocked && mainGap > 0 && tailGap > 0 && bellyGap > 0
     const supported = clear && Math.abs(skidGap) <= 1e-7 && skids.every((p) => p.gap <= SUPPORT)
     return { skids, skidGap, mainGap, tailGap, bellyGap, site, blocked, clear, supported }
@@ -153,8 +156,14 @@ export function flightGround(grid) {
 
   // Surveyed recovery fixes. Spawn level and stationary, facing the pad.
   function approach({ x, z, heading }) {
-    return { x: x - 160 * Math.sin(heading), y: height(x, z) + 144, z: z + 160 * Math.cos(heading), heading }
+    const y = ground.height(x, z) + 144
+    return { x: x - 160 * Math.sin(heading), y, z: z + 160 * Math.cos(heading), heading }
   }
 
-  return { height, normal, land, obstacle, clearance, sites, hazard, footprint, approach }
+  // `ring` is a site's ring radius, `ringAt` the site whose ring holds a point and `clear` says
+  // where the scenery plants no trees.
+  const ground = { height, normal, land, obstacle, clearance, sites, hazard, footprint, approach }
+  Object.assign(ground, { ring: () => RING_RADIUS, ringAt: siteAt, clear: (x, z) => siteAt(x, z, 62) })
+  zones?.(ground, grid)
+  return ground
 }

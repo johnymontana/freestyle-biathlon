@@ -370,3 +370,24 @@ test('blocked or read-only storage keeps progress, bests and restarts usable in 
   assert.equal(blocked.resume(), pickupFor(wolf))
   assert.equal(blocked.objective, logan)
 })
+
+test('a toe-in arrival at Rising Wolf records its best under rules 2 and resumes at that stop (#348)', () => {
+  const storage = store()
+  const tour = new Tour(storage)
+  tour.rules = 2
+  tour.start()
+  tour.target(wolf)
+  const site = dropFor(wolf)
+  const first = { distance: 0.6, speed: 0.2, descent: 0.2 }
+  const event = { type: 'arrival', site, courses: site.courses, first, points: 94, grade: 'S', toeIn: true }
+  assert.equal(tour.contact(event).previous, null)
+  assert.equal(tour.best(site.id), 94)
+  assert.deepEqual(tour.choices, [wolf])
+  const restored = new Tour(storage)
+  restored.rules = 2
+  assert.equal(restored.resume(), site)
+  assert.deepEqual(restored.choices, [wolf])
+  assert.equal(restored.best(site.id), 94)
+  restored.rules = 1
+  assert.equal(restored.best(site.id), null)
+})

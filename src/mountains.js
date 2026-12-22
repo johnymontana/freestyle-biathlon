@@ -25,6 +25,8 @@ export function terrainMaterial(assets, course) {
   const material = new T.ShaderMaterial({
     uniforms: assets.terrain,
     defines: assets.fine ? { FINE_SCENERY: 1 } : {},
+    // Into view space first: far from the origin, one combined matrix loses the depth precision that
+    // keeps the pad paint over the snow.
     vertexShader: `
     attribute vec4 biome;
     attribute vec2 ledge;
@@ -33,7 +35,7 @@ export function terrainMaterial(assets, course) {
     varying vec2 shelf;
     void main(){
       pos=position;norm=normal;land=biome;shelf=ledge;
-      gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+      gl_Position=projectionMatrix*(viewMatrix*vec4(position,1.));
     }`,
     fragmentShader: `
     varying vec3 pos, norm;

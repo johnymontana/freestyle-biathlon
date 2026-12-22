@@ -220,7 +220,9 @@ test('the zones stay out of the race and the rest of the game', () => {
   const root = new URL('../src/', import.meta.url)
   const users = readdirSync(root, { recursive: true })
     .map((f) => f.split('\\').join('/'))
-    .filter((f) => f.endsWith('.js') && /from '[^']*zones\.js'/.test(readFileSync(new URL(f, root), 'utf8')))
+    .filter(
+      (f) => f.endsWith('.js') && /from '[^']*\/zones\.js'/.test(readFileSync(new URL(f, root), 'utf8')),
+    )
   // Only the map dialog and its own modules, which the race never imports.
   assert.ok(users.includes('atlas.js'))
   for (const f of users) assert.ok(f.startsWith('carto/') || /^atlas(-ecology)?\.js$/.test(f), f)

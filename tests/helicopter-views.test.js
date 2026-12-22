@@ -5,6 +5,7 @@ import { createServer } from 'vite'
 import { height as heightText } from '../src/carto/units.js'
 import { Flight } from '../src/flight-motion.js'
 import { flightGround } from '../src/flight-ground.js'
+import { landingZones } from '../src/flight-zones.js'
 import { flightTerrain } from '../src/flight-terrain.js'
 import { W, H } from '../src/terrain.js'
 import { dropFor, RING_RADIUS } from '../src/flight-sites.js'
@@ -227,6 +228,48 @@ for (const [name, pose] of [
     })
   }
 }
+
+test('settled on the Piegan Shoulder slope both drawn runners rest on the snow (#347)', async (t) => {
+  const slope = flightGround(grid, landingZones({ handling: 'standard' }))
+  const site = dropFor('piegan-shoulder')
+  // The pad falls 4° to the right of the approach heading.
+  const pose = {
+    x: site.x,
+    z: site.z,
+    y: slope.height(site.x, site.z),
+    heading: site.heading,
+    bank: 4 * T.MathUtils.DEG2RAD,
+  }
+  pose.y -= slope.footprint({ pitch: 0, ...pose }).skidGap
+  const { part, frame } = await fixture(t, { ...pose, rotor: 1 }, slope)
+  frame()
+  // The lowest drawn point of each runner, against the tilted snow under it.
+  const low = [Infinity, Infinity]
+  part('Skids').traverse((mesh) => {
+    if (!mesh.isMesh) return
+    const points = mesh.geometry.attributes.position
+    for (let i = 0; i < points.count; i++) {
+      const local = new T.Vector3().fromBufferAttribute(points, i).applyMatrix4(mesh.matrixWorld)
+      const right =
+        (local.x - pose.x) * Math.cos(pose.heading) + (local.z - pose.z) * Math.sin(pose.heading) > 0
+      low[+right] = Math.min(low[+right], local.y - slope.height(local.x, local.z))
+    }
+  })
+  for (const gap of low) assert.ok(Math.abs(gap) < 0.02, String(low))
+})
+
+test('the downward camera frames the ring the ground reports, smaller rings closer (#346)', async (t) => {
+  const heights = []
+  for (const ring of [undefined, 8]) {
+    const surface = ring ? { ...ground, ring: () => ring } : ground
+    const { camera, views, frame } = await fixture(t, drifting, surface)
+    while (views.view !== 'downward') views.cycle()
+    frame()
+    heights.push(camera.position.y - drifting.y)
+  }
+  near(heights[0], (RING_RADIUS + 4) / 0.55)
+  near(heights[1], (8 + 4) / 0.55)
+})
 
 test('chase camera samples only the rendered grid at all four flight edges', async (t) => {
   const material = new T.MeshBasicMaterial()
