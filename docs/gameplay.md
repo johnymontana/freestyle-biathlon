@@ -1,6 +1,6 @@
 # Glacier Rush player guide
 
-[Run the game](../README.md#quick-start) · [Heli-Ski Tour](#heli-ski-tour) · [Flight rules 2](#flight-rules-2) · [Ski controls](#controls) · [Replay](#instant-replay) · [Scoring](#scoring) · [Course table](#explore-the-terrain)
+[Run the game](../README.md#quick-start) · [Heli-Ski Tour](#heli-ski-tour) · [Flight rules 2](#flight-rules-2) · [Flight school](#flight-school) · [Ski controls](#controls) · [Replay](#instant-replay) · [Scoring](#scoring) · [Course table](#explore-the-terrain)
 
 [First jump](#try-the-first-jump) · [Landing limits](#land-and-choose-a-run) · [Shooting](#shooting-ranges) · [Graded range](#graded-range) · [Rivals](#racing-rivals) · [Formats](#event-formats) · [Circuit](#circuit) · [Career](#career-history) · [Off-piste](#off-piste-progression) · [Wildlife](#wildlife-crossings) · [Graphics](#performance-monitor) · [Offline](#play-offline)
 
@@ -26,13 +26,13 @@ At launch the title screen picks one of [three Glacier views](../ART.md#title-sc
 
 Choose **Heli-Ski Tour → New tour** to start on the ground at West Glacier. The first suggestion is **01 Logan Pass**. You can fly to any of the 13 runs from the start or explore as long as you like. **Quick Run** on the title screen goes straight to skis and keeps your tour separate.
 
-**For gameplay only.** The base, landing sites, aircraft handling and flight guidance are fictional. Never use the game for navigation or flight planning.
+**For gameplay only.** The base, landing sites, aircraft handling and flight guidance are fictional. Never use the game for navigation, flight planning or flying lessons. Heli-skiing is not allowed in the real Glacier National Park.
 
 ### Fly to a start
 
-![Helicopter on the West Glacier pad with Logan Pass selected](screenshots/west-glacier.webp)
+![Helicopter with its rotors turning on the wooden West Glacier pad with Logan Pass selected](screenshots/west-glacier.webp)
 
-**First flight.** Leave 01 selected. From West Glacier the overlook is about 27 km away on a bearing of 044°. Climb above the trees before pitching forward. Watch the terrain rise beyond Lake McDonald. Aim to slow down while the ring is still ahead of you, then use small corrections over the snow. There is no flight timer.
+**First flight.** Leave 01 selected. From West Glacier the overlook is about 27 km away on a bearing of 044°. Climb above the trees before pitching forward. Watch the terrain rise beyond Lake McDonald. Aim to slow down while the ring is still ahead of you, then use small corrections over the snow. There is no flight timer. If you have never flown before, start with [flight school](#flight-school).
 
 | Action                                  | Keyboard    | Standard gamepad                 | Touch                    |
 | --------------------------------------- | ----------- | -------------------------------- | ------------------------ |
@@ -41,14 +41,15 @@ Choose **Heli-Ski Tour → New tour** to start on the ground at West Glacier. Th
 | Pitch forward / back                    | ↑ / ↓       | Right stick up / down            | Right stick up / down    |
 | Bank left / right                       | ← / →       | Right stick left / right         | Right stick left / right |
 | Toggle fast cruise                      | Shift       | B / Circle                       | Cruise                   |
+| Toggle the autopilot                    | T           | X / Square                       | Auto                     |
 | Cycle chase, cockpit and downward views | C           | Y / Triangle                     | Camera                   |
 | Open the flight map                     | M           | View                             | Tap the mini-map         |
 | Toggle place names                      | N           | D-pad up                         | Names on the map         |
 | Pause                                   | P or Escape | Menu                             | Pause button             |
 
-![Touch cockpit parked at West Glacier with the lift and yaw stick at left, pitch and bank at right, and Cruise, Auto and Camera above](screenshots/flight-touch.webp)
+![Touch controls in the chase view, parked at West Glacier, with the lift and yaw stick at left, pitch and bank at right, and Cruise, Auto and Camera above](screenshots/flight-touch.webp)
 
-Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both sticks work together. **Game settings → Touch** lets you swap hands or resize the sticks. Release pitch and bank to level out. Pull back to slow forward motion and bank against sideways drift. The air slows you once you level out, the wind carries you with it, and above a walking pace the aircraft turns the way you bank. [Flight rules 2](#flight-rules-2) explains the wind, power and turns. With `?flight=1` the older rules fly in still air with the older instruments: momentum carries you onward and turning the nose alone leaves your direction of travel unchanged.
+Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both sticks work together. **Game settings → Touch** lets you swap hands or resize the sticks. Release pitch and bank to level out. Pull back to slow forward motion and bank against sideways drift. The air slows you once you level out, the wind carries you with it, and from about 10 m/s through the air the aircraft turns the way you bank. [Flight rules 2](#flight-rules-2) explains the wind, power and turns. With `?flight=1` the older rules fly in still air with the older instruments: momentum carries you onward and turning the nose alone leaves your direction of travel unchanged.
 
 Under **Game settings → Play → Flight** you can set how the controls answer. They apply at once, and not to `?flight=1`. On a controller, the D-pad or left stick moves through the settings, **A** changes one and **Menu** closes them.
 
@@ -66,26 +67,26 @@ The chase camera trails as you speed up, takes a little of your bank, widens fro
 
 The helicopter answers too. The rotor disc leans the way you push the stick just before the cabin does, and arches as you pull power. The landing light comes on below 60 m and its pool shows the snow ahead of the skids. The shadow falls away from the sun and slides in under the skids as you come down, so watch it to judge the last few metres. The left door slides open when the group steps out or boards.
 
-You can hear the flight as well. The blades slap harder as you pull power, in a descending turn and in a flare. The rotor sags for a moment at the torque limit. The wind follows your airspeed, so you hear a headwind in a hover. Snow hisses in a whiteout, and the cockpit dulls everything outside. A quick double tone repeats while **Terrain ahead** or **Sink rate** shows, though terrain sounds it only once as you slow to land, and a falling pair marks settling or the torque limit. Everything a tone tells you is also on the screen, so you can turn **Warning tones** down in **Sound mix**. A short squelch comes before each radio caption.
+You can hear the flight as well. The blades slap harder as you pull power, in a descending turn and in a flare. The rotor sags for a moment at the torque limit. The wind follows your airspeed, so you hear a headwind in a hover. Snow hisses in a whiteout, and the cockpit dulls everything outside. A quick double tone marks **Terrain ahead** and **Sink rate**. It repeats while terrain is ahead at speed, and sounds only once as you slow to land. A falling pair marks settling or the torque limit. Everything a tone tells you is also on the screen, so you can turn **Warning tones** down in **Sound mix**. A short squelch comes before each radio caption.
 
 ### Read the flight instruments
 
-| Chase · Find the next ridge                                                                                        | Cockpit · Check heading against bearing                                                                 |
-| ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| ![Fast cruise above Lake McDonald on the autopilot, with the heading-up mini-map](screenshots/bearhat-flight.webp) | ![Cockpit showing heading 026° and bearing 047° above the panel's moving map](screenshots/cockpit.webp) |
+| Chase · Find the next ridge                                                                                        | Cockpit · Check heading against bearing                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| ![Fast cruise above Lake McDonald on the autopilot, with the heading-up mini-map](screenshots/bearhat-flight.webp) | ![Cockpit with the nose at 034° and the lime bearing caret to its right above the panel's moving map](screenshots/cockpit.webp) |
 
-**Bearing** points straight to the destination. In the cockpit above, the target is 21 degrees right of the nose. Turn right a little, then check the track before banking. If the distance keeps growing, you may be moving away even while facing the ring.
+**Bearing** points straight to the destination. In the cockpit above, the nose is at 034° and the target bears about 048°, so it is about 14 degrees to the right. To face it, turn right a little, then check the track before banking. If the distance keeps growing, you may be moving away even while facing the ring.
 
 - Watch **Nose** for heading and **Track** for actual travel. On the mini-map the orange arrow shows heading and the cyan arrow shows movement. Follow the bearing toward the double ring at the chosen drop. A ridge can still block the way. Check **Height** above terrain and **Altitude** above sea level. Climb or turn away from **Terrain ahead**. Outward speed is limited near the map edge.
-- The dials beside the mini-map read the air. The **Power** arc is green to 90%, amber to full power and red above, and its label changes to **High**, **Torque** or **Limited**. The white mark on it is the power a hover right here would take, so keep the arc short of it to come down and be sure there is room above it before you stop. The lime arrow is the wind from the nose: up the screen is a tailwind. **6 G10** is 6 now, with 10 the strongest of the last ten seconds. The ball under it slides toward the side the nose should turn to.
+- The dials beside the mini-map read the air. The **Power** arc is green to 90%, amber to full power and red above, and its label changes to **High**, **Torque** or **Limited**. The white mark on it is the power a hover right here would take, so keep the arc short of it to come down. The room between the mark and full power is your **power margin**. Check it before you stop, because a hover takes more power than flying forward. The lime arrow is the wind from the nose: up the screen is a tailwind. **6 G10** is 6 now, with 10 the strongest of the last ten seconds. The ball under it slides toward the side the nose should turn to.
 - **Height** grows large below 60 m, with a bar that fills to the ground, and a soft tone sounds once at 10 m and twice at 3 m as you come down to a pad. Neither repeats until you climb above 13 m or 5 m again. **Ground speed**, **Vertical** and **Airspeed** become **Drift** and **Descent** against their limits when the landing instrument opens. The small white arrow beside the vertical speed says which way it is going. In the cockpit the V/S tape draws that as a line to where it will be in 3 seconds, with a red bar at the landing limit.
-- In the chase view a faint level line and a pair of wings show your pitch and bank near a pad, and anywhere past 12° of tilt. The wing tips turn down past the 8° landing limit. They and the cockpit ball show the attitude the landing is judged on. The cabin itself can look up to about 5° off it while the hover hold leans into the wind.
+- In the chase view a faint level line and a pair of wings show your pitch and bank near a pad, and anywhere past 12° of tilt. The wing tips turn down past the 8° landing limit. They and the cockpit ball show the attitude the landing is judged on. The cabin itself can look up to about 6° off it while the hover hold leans into the wind.
 - At most two banners show at once, the most urgent first. Place names hide once you are low within 300 m of your start, and on a phone the mini-map dims under the landing instrument.
 - The mini-map turns with the nose in flight and points north when you are parked. Choose **Heading-up** or **North-up** under **Flight minimap** in the game settings to keep one. Ground within 150 m below you is tinted amber, and ground at or above your altitude red with stripes, so you see a ridge before **Terrain ahead** sounds. The dashed rings give distance from you. The map widens to about 20 km in fast cruise and closes in on the approach.
 - In the cockpit, the panel's moving map is heading-up. The arc above it shows the heading in its box, the bearing to the destination as a lime caret and the track as a cyan diamond. Line the caret up with the box.
 - Open the flight chart to freeze the flight, inspect the numbered lines or scout a course in 3D. The chart shows the autopilot route in legs with distance and bearing, the total length and the time at cruise and at 70 m/s. Blue figures give the highest ground in each grid square, rounded up to 100 m, in thousands with the hundreds raised: **2⁷** is 2,700 m, or 2,700 ft with US units. Drag from the helicopter or a pad to measure a distance and bearing. Select **Guide me here** to change the destination. Close the chart to keep the old one. Hiding names leaves the guidance visible. Trails are hidden on the chart until you turn them on.
 - When **Fast cruise ready** appears, toggle cruise and keep pitching forward. You still steer. Toggle again to exit. Descent, terrain or a nearby approach can also end cruise. **Slowing for approach** leaves you in charge of braking.
-- Cruise now reaches **600 m/s**, so the first leg takes about two minutes by hand. Press **T**, gamepad **X**, or touch **Auto** to hand the trip to the autopilot, from the ground or in the air. It follows the valleys to a hover **150 m** from the landing ring and **30 m** above it (higher where trees under the hover stand taller, as at Bowman Lake, so it stays 40 m clear of them), on the approach line, and you fly and grade the landing. Any flight input or another press takes control with your speed kept. Choosing a new destination on the map replans the route. It is unavailable when there is no next start.
+- Cruise reaches **600 m/s**, so a long leg takes a few minutes. Press **T**, gamepad **X**, or touch **Auto** to hand the trip to the autopilot, from the ground or in the air. It follows the valleys to a hover **150 m** from the landing ring and **30 m** above it (higher where trees under the hover stand taller, as at Bowman Lake, so it stays 40 m clear of them), on the approach line. At a clearing in the timber the hover is **90 m** out and **60 m** up. From there you fly and grade the landing. Any flight input or another press takes control with your speed kept. Choosing a new destination on the map replans the route. It is unavailable when there is no next start.
 
 ![Cockpit on the approach to Hidden Lake Overlook with the heading arc, the lime bearing caret and the panel's heading-up moving map](screenshots/cockpit-map.webp)
 
@@ -93,9 +94,9 @@ You can hear the flight as well. The blades slap harder as you pull power, in a 
 | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
 | ![Flight chart with the aircraft at West Glacier, the route to 01 Logan Pass and the course list](screenshots/flight-map.webp) | ![Fast cruise above Lake McDonald on the way to Logan Pass](screenshots/cruise.webp) |
 
-Cruise needs at least 220 m of clearance over obstacles, room to slow down and a clear path ahead. Normal speed tops out at 70 m/s and cruise at 600 m/s. Short transfers may never offer cruise. A descent, nearby pad or rising terrain can disengage it. Pull back to brake even after cruise switches off.
+Cruise needs at least 180 m of clearance over obstacles to start and 160 m to hold, with room to slow down and a clear path ahead. Normal speed tops out at 70 m/s and cruise at 600 m/s. Short transfers may never offer cruise. A descent, nearby pad or rising terrain can disengage it. Pull back to brake even after cruise switches off.
 
-![Approaching Hidden Lake Overlook across the lake with the shared 01 and 02 marker](screenshots/overlook.webp)
+![Approaching Hidden Lake Overlook from the lake with the shared 01 and 02 marker ahead](screenshots/overlook.webp)
 
 The double lime ring marks your selected start. Other starts have white rings. A cyan ring marks a pickup and the H marks West Glacier. The numbered marker leads to the landing site, which can be some distance from the first ski gate.
 
@@ -103,29 +104,83 @@ The double lime ring marks your selected start. Other starts have white rings. A
 
 The tour flies **flight rules 2**, the mountain air and power model below, which is still being tuned. Add `?flight=1` to the address to fly the original still-air model, flight rules 1, which stays as it was for comparison. The rules change how the helicopter flies and the shape of each landing zone. The landing limits and tour progress stay the same. Each site keeps a landing best per flight rules, because a landing in wind is not comparable with one in still air: bests set under flight rules 1 stay in place, show beside today's as **Flight rules 1 best** and still count when you fly with `?flight=1`. If the flight rules 2 module cannot load, as when an open page outlives an update, the flight falls back to flight rules 1 and says so.
 
+#### Handling
+
+**Game settings → Play → Handling** sets how hard the air is: **Assisted** halves the wind and turbulence, and its hover hold cancels up to 8 m/s of drift when you release pitch and bank below 5 m/s. It also gives 8% more power and no turbulence above 100 m. **Standard** flies each site as graded and cancels half the drift in a hover below 30 m within 60 m of a pad's centre. **Expert** makes the air 25% stronger with no hover hold, and a third [strike](#hard-landings-and-strikes) on a leg sends you back to the last marked stop. The levels also differ on settling, slopes and the toe-in, as each part below says. Touch devices start on Assisted. Handling does not change flight rules 1 (`?flight=1`) and never changes the landing limits. The landing zones follow the Handling a flight starts with, so a change in the air reaches them on the next flight.
+
+#### Pilot grades
+
+Each site has a **pilot grade** from 1 to 13, taken from the lowest run number it serves, so the flying gets harder along the suggested order. All 13 runs stay open from the start. The grades describe this game's made-up landing sites. They say nothing about real flying or the real places. The wind is what Standard gives you 30 m above the pad, and what the leg briefing shows. It drops as you come down, to about half at the height of the sock.
+
+| Run                | Landing zone and ring radius | Wind 30 m above the pad, m/s | What is new                             |
+| ------------------ | ---------------------------- | ---------------------------- | --------------------------------------- |
+| 01 Logan Pass      | Level shelf, 12 m            | 0, gusts 2                   | First landing in calm air               |
+| 02 Hidden Lake     | Same start as 01             | 0, gusts 2                   | A second run from the same landing      |
+| 03 Reynolds Creek  | Level shelf, 12 m            | 4, gusts 5                   | Steady wind                             |
+| 04 Many Glacier    | Level shelf, 12 m            | 5, gusts 7                   | Crossing the Divide, with lift and sink |
+| 05 Two Medicine    | Level shelf, 11 m            | 5, gusts 9                   | Gusts                                   |
+| 06 Bowman Lake     | Level shelf, 11 m            | 4, gusts 9                   | A snow cloud from the rotor wash        |
+| 07 Lake McDonald   | Level shelf, 11 m            | 4, gusts 9                   | Flat light                              |
+| 08 Piegan Shoulder | 4° slope, 10 m               | 6, gusts 10                  | Landing on a slope                      |
+| 09 Numa Woods      | Clearing, 10 m               | 5, gusts 10                  | A steep approach between trees          |
+| 10 Josephine Bowl  | 2° shelf, 10 m               | 6, gusts 11                  | Thin power                              |
+| 11 Garden Wall     | 2° ridge, 9 m                | 10, gusts 16                 | A ridge in strong wind                  |
+| 12 Mount Brown     | 3° knoll, 8 m                | 8, gusts 16                  | Whiteout and flat light together        |
+| 13 Rising Wolf     | Toe-in bar, 5 × 12 m         | 12, gusts 18                 | Holding the toes on a summit bar        |
+
+A pickup is always a level pad with a 12 m ring, in the same air as its run's start. The exception is the Hidden Lake pickup, where the wind is 3 m/s, gusting 4, measured the same way.
+
+#### Fly like a mountain pilot
+
+These habits work at every site in the game.
+
+- **Approach into the wind.** Read the sock or the wind arrow, then come in from downwind with your nose toward it.
+- **Keep some airspeed until the last 20 m.** Moving air through the rotor saves power and keeps you out of your own downwash and snow cloud.
+- **Look at the stake, not the snow.** Blowing or flat snow hides your drift. The ring, the trees and, from Bowman Lake on, the stake show it.
+- **If it is not working, go around.** Add lift, fly forward and come back. It costs nothing.
+- **Cross ridges high and at about 45°.** The lee side sinks, and at an angle you can turn away with less of a turn.
+- **Never drop fast with no airspeed.** Sinking faster than 4 m/s below 8 m/s of airspeed is how settling with power starts. Come down a steep approach slowly.
+
+#### Wind and power
+
 - **Mountain air.** Wind lifts you on the windward side of a ridge and sinks you in its lee, with turbulence near the slopes. Spindrift plumes blowing off the ridges show where the wind comes from. A vertical air reading appears under the descent when the air moves you by more than 1 m/s. Your guide calls the sink and a tailwind on the [radio](#the-leg-briefing-and-the-radio).
-- **Settling with power.** A steep, slow descent into your own downwash sinks faster, and adding lift makes it worse. **Sink rate · fly forward** warns you early and **Settling · nose down, fly out** means it has started. Fly forward to recover. It happens only on Standard from pilot grade 10 and on Expert from grade 6, never on Assisted.
-- **Power and torque.** You can pull past full power for about 5 seconds, and **Torque limit** shows while you do. After that, **Power limited** caps your lift until you have eased off for about 8 seconds.
 - **Pedals and turns.** The nose turns into the wind as airspeed builds, and turns start to coordinate from about 10 m/s through the air, fully from 25 m/s. The yaw input loses authority as airspeed rises, down to 40% of its hover rate. Hovering in a wind over about 6 m/s from within 60° of the tail makes the nose wander, on Expert and on Standard from pilot grade 9: turn into the wind.
-- **Handling.** **Game settings → Play → Handling** sets how hard the air is: **Assisted** halves the wind and turbulence, and its hover hold cancels up to 8 m/s of drift when you release pitch and bank below 5 m/s. It also gives 8% more power and no turbulence above 100 m. **Standard** flies each site as graded and cancels half the drift in a low hover near a pad. **Expert** makes the air 25% stronger with no hover hold. Touch devices start on Assisted. Handling does not change flight rules 1 (`?flight=1`) and never changes the landing limits.
-- **Landing zones.** Each site has its own ring, from 12 m at the first starts down to 8 m at Mount Brown and Rising Wolf, and the ring scales the precision points. Most pads are level shelves. Josephine Bowl tilts 2°. **Numa Woods** and the pickups at Numa Woods, Bowman Lake and Lake McDonald sit in clearings in the timber: the autopilot hovers closer and higher for a steep approach and climbs clear of the trees before it leaves. **Garden Wall** is a ridge and **Mount Brown** a knoll that fall away on every side, so low over the edge reads **Climb · shelf edge**.
-- **Slope landings.** At Piegan Shoulder (4°), Josephine Bowl, Garden Wall and Mount Brown on Standard and Expert, keep the cabin level and put the uphill skid down first, then lower the lift gently: **Uphill skid on · lower the lift gently**. The downhill skid's speed sets the softness points, full below 1°/s and none from 8°/s, and faster than 4°/s is firm, which earns no better than C. The downhill skid first, the cabin more than 3° off level or the tail pointing uphill aborts with **Uphill skid first**. Landing nose uphill skips the pivot but earns at most half the softness points: **Land across the slope**. Lift on the pivot raises the downhill skid, and past 12° the aircraft rolls over. The landing instrument shows an **Uphill** arrow. On Assisted a slope lands like a level shelf.
-- **Toe-in at Rising Wolf.** On Standard and Expert the start is a bar 5 m deep and 12 m wide. Put only the front of the skids on it with the rear over the edge, keep the lift between half and all of what carries the aircraft, stay level, and fly against the wind to hold still for 4 seconds while the group steps out. The aircraft lightens as they leave, so ease the lift with them. With the weight on the rotors the toes barely grip, so letting go of the stick slides you off, and a lapse of more than 0.4 seconds starts the hold again. The instrument draws the bar and a side view with the tail clearance, best between 0.3 and 2.5 m. With no lift for a second you slide off the bar down the approach side, and the tail rotor on the slope is a strike. Once the group is out, leave the bar before trying it again. Precision counts from the bar's centre line, and **Steadiness** on the bar takes the place of softness. On Assisted, Rising Wolf is a knoll. The landing zones follow the Handling a flight starts with, so a change in the air reaches them on the next flight.
+- **Power and torque.** Torque is how hard the engine turns the rotor. You can pull past full power for about 5 seconds, and **Torque limit** shows while you do. After that, **Power limited** caps your lift until you have eased off for about 8 seconds. Close to the ground, within one rotor width, the air under the blades carries part of the weight and a hover takes less power.
+- **Settling with power.** This is the helicopter sinking into the air its own blades push down. Sinking faster than 4 m/s with less than 8 m/s of airspeed starts it, and adding lift does not stop it. **Sink rate · fly forward** warns you early and **Settling · nose down, fly out** means it has started. Fly forward to recover: it ends above 10 m/s through the air. It happens only on Standard from pilot grade 10 and on Expert from grade 6, never on Assisted.
+
+#### Landing zones
+
+Each site has its own ring, from 12 m at the first starts down to 8 m at Mount Brown and Rising Wolf, and the ring scales the precision points. Most pads are level shelves. Four starts [slope](#slopes-and-the-toe-in). **Numa Woods** and the pickups at Numa Woods, Bowman Lake and Lake McDonald sit in clearings in the timber: the approach is steep, and the autopilot climbs clear of the trees before it leaves. **Garden Wall** is a ridge and **Mount Brown** a knoll that fall away on every side, so low over the edge reads **Climb · shelf edge**.
+
+#### Slopes and the toe-in
+
+- **Slope landings.** At Piegan Shoulder (4°), Mount Brown (3°), Josephine Bowl and Garden Wall (2° each) on Standard and Expert, keep the cabin level and put the uphill skid down first, then lower the lift gently: **Uphill skid on · lower the lift gently**. The downhill skid's speed sets the softness points, full below 1°/s and none from 8°/s, and faster than 4°/s is firm, which earns no better than C. Putting the downhill skid down first, or, on the 3° and 4° slopes, pointing the tail uphill, is a strike: **Uphill skid first**. So is a cabin banked more than 3°: **Hold level · uphill skid first**. Landing nose uphill skips the pivot but earns at most half the softness points: **Land across the slope**. Lift on the pivot raises the downhill skid, and past 12° the aircraft rolls over, which is a strike too. The landing instrument shows an **Uphill** arrow. On Assisted a slope lands like a level shelf.
+- **Toe-in at Rising Wolf.** On Standard and Expert the start is a bar 5 m deep and 12 m wide. Put only the front of the skids on it with the rear over the edge, keep the lift between half and all of what carries the aircraft, stay level, and fly against the wind to hold still for 4 seconds while the group steps out. The aircraft lightens as they leave, so ease the lift with them. With the weight on the rotors the toes barely grip, so letting go of the stick slides you off, and a lapse of more than 0.4 seconds starts the hold again. The instrument draws the bar and a side view with the tail clearance, best between 0.3 and 2.5 m. With no lift for a second you slide off the bar down the approach side, and the tail rotor on the slope is a strike. Once the group is out, leave the bar before trying it again. Precision counts from the middle of the bar's width, and **Steadiness** on the bar takes the place of softness. On Assisted, Rising Wolf is a knoll.
+
+#### Snow, light and pad markers
+
+![Low over the Mount Brown ring as the snow cloud starts to build, with the orange stake, the painted 12 and a line of flagged wands](screenshots/snow-cloud.webp)
+
 - **Whiteout.** From pilot grade 5 a slow, low hover over powder blows up a snow cloud that whites out the cockpit and chase views below about 18 m, faintly at first and worst at **Mount Brown**. It builds over about two seconds and takes four to clear, so a go-around does not reset it at once. Keep moving above 4 m/s through the air to stay ahead of it, and point the nose within 30° of the wind to blow it behind you and thin the veil. The height and drift readings stay clear. On Expert the plan view of the landing instrument fades with the cloud. **Reduced motion** stops the rolling snow and keeps the veil.
 - **Flat light.** Within 3 km of the **Lake McDonald** and **Mount Brown** starts and pickups the sun goes and the snow loses its shading, haze hides what is more than about 3 km away and the helicopter's shadow fades. Judge the slope by the trees, the rocks and the ring.
 - **Landing stake.** From **Bowman Lake** on, every start has a 2 m orange stake with a flag, 4 m to the left of the centre as you fly the approach. It shows through the cloud, its flag points downwind, and it is not an obstacle.
-- **Sock, flags and paint.** Every site has a windsock beyond the pad, 25 m outside the ring (nearer in a clearing). It streams the way the wind blows, hangs limp at 2 m/s and stands straight out at 8. Loose snow streams the same way over a windy pad. An orange chevron inside the ring points the way in, and the number is the run it starts or ends. A start has four flagged wands on its ring. On a ridge, a knoll or a toe-in the wands stand only where the mountain carries on, so a gap in them is a drop. Two flagged poles mark the lane into a clearing, and skis and packs lie by a waiting group. None of these can be hit. The base has a wooden pad, fuel drums, a parked helicopter and a hut 40 m beyond the pad; the hut is an obstacle, 6 m up.
+- **Sock, flags and paint.** Every site has a windsock beyond the pad, 25 m outside the ring (nearer in a clearing). It streams the way the wind blows, hangs limp at 2 m/s and stands straight out at 8. Loose snow streams the same way over a windy pad. An orange chevron inside the ring points the way in, and the number is the run it starts or ends. A start has four flagged wands on its ring. On a ridge, a knoll or a toe-in the wands stand only where the mountain carries on, so treat a gap in them as a drop. Two flagged poles mark the lane into a clearing, and skis and packs lie by a waiting group. None of these can be hit. The base has a wooden pad, fuel drums, a parked helicopter and a hut 40 m beyond the pad; the hut is an obstacle, 6 m up.
 - **Your group.** You fly a guide in a red jacket and their skiers: two at first, up to five at Rising Wolf. Each skier adds 3.5% to the weight, so later runs leave less power in hand. The bench shows three of them. After an arrival, keep the lift down for 2.5 seconds while they step out, bent low under the blades, and kneel by the stake to the left of the nose. **Enter**, **Space**, **A** or a tap clear of the controls skips it, and then you choose a run. At a pickup they wait 6 m off the nose. The first lift brings them aboard, and the controls answer once the door has closed, 1.5 seconds later. Leave a drop for the same run and you fly without them. A group waits at every pickup, so use them to judge height and distance as you come in.
+
+#### Hard landings and strikes
+
 - **Hard landings.** Breaking a landing limit by a little is a **Hard landing**, not a strike: up to 4 m/s across, 3 m/s down and 12° of tilt, with nothing but the skids touching. The aircraft bounces once and slides to a stop. Inside the ring it still sets the group down, but scores C at best, and lifting off for a softer touch does not change that until the skids have left the ring. Outside the ring you are just parked. The toe-in bar and a slope taken the wrong way round forgive nothing.
 - **Strikes.** Anything harder, or a rotor, the tail or the cabin touching, is a strike. The view fades to white and you are back in the air on the approach after 1.6 seconds, with the reason on screen: **Strike · Tail rotor strike · back on approach**. The controls do nothing until then. The next landing on that approach cannot score better than A. On **Expert** a third strike on one leg grounds the aircraft and the leg restarts from the last marked stop, with your finished runs kept. **Reduced motion** takes out the cabin's shudder and fades through a dim blue instead of white.
 
 #### The leg briefing and the radio
 
-A card comes up before each new leg, and when you pick a run on the flight map. It gives the landing zone and its ring, the elevation, the surface wind with an arrow drawn as you fly the marked approach, the group, the light, the route and the power you will have to spare in a hover over the pad, in amber under 5%. The last line says what is new at that grade and how to fly it. The flight holds still until you press **Ready**. After an S or an A at a pad you can choose **Don't show again** for it, and **Pause → Leg briefing** always brings it back.
+![Leg briefing for 01 Logan Pass with the landing zone, wind, group, route and an 8% hover margin](screenshots/leg-briefing.webp)
+
+A card comes up before each new leg, and when you pick a run on the flight map. It gives the landing zone and its ring, the elevation, the surface wind with an arrow drawn as you fly the marked approach, the group, the light, the route and your power margin in a hover over the pad, in amber under 5%. The last line says what is new at that grade and how to fly it. The flight holds still until you press **Ready**. After an S or an A at a pad you can choose **Don't show again** for it, and **Pause → Leg briefing** always brings it back.
 
 Your guide talks you in with short captions under the warnings: the pad in sight with its wind, a gust, a tailwind on final, a go-around well flown, the landing itself. Directions are from your nose, as in **your two o'clock**. There is at most one call every 8 seconds, each comes at most twice a leg, and a warning always takes the line instead.
 
-Each site has a pilot grade from 1 to 13, taken from the lowest run number it serves, so the air gets harder along the suggested order. The autopilot flies a glide slope to the hover and stays within the power limits.
+The autopilot flies a glide slope to the hover and stays within the power limits.
 
 #### Flight school
 
@@ -169,21 +224,23 @@ A leg ends when you land at a drop or stop inside a pickup or the base ring. Set
 
 | Line up · Watch the drift arrow                                                                    | Hold still · Wait for 100%                                                             |
 | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| ![Downward view with both skids inside the pad and the cyan drift arrow](screenshots/landing.webp) | ![Skids supported and the settling indicator at 77 percent](screenshots/settling.webp) |
+| ![Downward view with both skids inside the pad and the cyan drift arrow](screenshots/landing.webp) | ![Skids supported and the settling indicator at 59 percent](screenshots/settling.webp) |
 
-| Instrument      | What earns a landing                                                                                                                                                                   |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Centre and Edge | All four skid ends inside the 12 m radius, or the site's own ring under flight rules 2. **Edge** is the margin of the outermost end. A negative value means part of a skid is outside. |
-| Drift           | At most 2.0 m/s horizontally. Bank against sideways movement.                                                                                                                          |
-| Descent         | At most 1.5 m/s down. Add a little lift before contact.                                                                                                                                |
-| Pitch and Bank  | Each within 8° of the ground. Release the right stick to level.                                                                                                                        |
-| Settling        | Stay supported for one second.                                                                                                                                                         |
+| Instrument      | What earns a landing                                                                                                                                                       |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Centre and Edge | All four skid ends inside the site's ring, from 12 m in radius down to 8 m. **Edge** is the margin of the outermost end. A negative value means part of a skid is outside. |
+| Drift           | At most 2.0 m/s horizontally. Bank against sideways movement.                                                                                                              |
+| Descent         | At most 1.5 m/s down. Add a little lift before contact.                                                                                                                    |
+| Pitch and Bank  | Each within 8° of the ground. Release the right stick to level.                                                                                                            |
+| Settling        | Stay supported for one second.                                                                                                                                             |
 
-Use the downward view to line up the two skid marks. The nose points up the screen and the cyan arrow shows drift. On it the lime arrow at the ring shows the wind blowing in, over the sector to point the nose into. The landing instrument follows the nearest site, so you can divert without changing the destination. For a qualifying first contact, keep **both ends of both skids** inside a **12 m radius** start ring. Keep horizontal speed at or below **2.0 m/s**, descent at or below **1.5 m/s**, and pitch and bank each within **8°** of the ground. Hold the skids there for **one second** as the ring fills.
+Rising Wolf on Standard and Expert is different: only the front of the skids goes on the bar, and you hold it for four seconds. See [the toe-in](#slopes-and-the-toe-in).
+
+Use the downward view to line up the two skid marks. The nose points up the screen and the cyan arrow shows drift. On it the lime arrow at the ring shows the wind blowing in, over the sector to point the nose into. The landing instrument follows the nearest site, so you can divert without changing the destination. For a qualifying first contact, keep **both ends of both skids** inside the site's ring, **12 m** in radius at the first starts and down to **8 m** at the hardest. Under flight rules 1 every ring is 12 m. Keep horizontal speed at or below **2.0 m/s**, descent at or below **1.5 m/s**, and pitch and bank each within **8°** of the ground. Hold the skids there for **one second** as the ring fills.
 
 Lift off before settling to go around. After earning a grade, fly both skids completely outside the ring before trying for another grade there. Sliding into the ring or flying through it earns nothing. A gentle stop on clear, level ground away from a start lets you take off again. A collision, or under flight rules 1 any hard landing, returns you to clear air nearby with the same destination. Watch for the correction before retrying.
 
-![A landing worth 78 points at Hidden Lake Overlook with Ski 01, Ski 02 and Take off available](screenshots/ski-choice.webp)
+![A landing worth 89 points at Hidden Lake Overlook with its five score parts, Ski 01, Ski 02 and Take off available](screenshots/ski-choice.webp)
 
 **Hidden Lake Overlook** serves both **01 Logan Pass** and **02 Hidden Lake**. Choose either ski button, or **Take off** to keep flying. All other starts serve one course. The countdown, ski clock and replay begin with the chosen descent. A pickup only lets you board or depart. Even at the end of 01, lift off and land at the separate **03 Reynolds Creek** start to ski it.
 
