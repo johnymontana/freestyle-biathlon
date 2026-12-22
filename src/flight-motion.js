@@ -50,7 +50,7 @@ function outward(position, velocity, extent) {
 // lowers the right side, all in radians (YXZ: pitch, -heading, -bank).
 export class Flight {
   // Rules 1 ignores the options. Rules 2 (ADR 0049) flies with `model`, the `rules2` export of
-  // flight-rules2.js, which the game loads only for ?flight=2, and reads the rest. `air` is
+  // flight-rules2.js, which the game loads lazily unless ?flight=1, and reads the rest. `air` is
   // createAir's air mass (calm when left out). The caller sets `objective`, the tour
   // objective's course, every frame: the air between sites and the group aboard follow its drop.
   constructor(
