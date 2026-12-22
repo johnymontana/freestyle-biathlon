@@ -135,15 +135,24 @@ test('perception reaches the mind: the situation, four NEAR riders replaced each
     assert.equal(await perceiveMind({ call: () => null }, mind, shifted, [], 30.2), null)
     const capture = {
       call(db, statement, params) {
-        assert.equal(statement, catalog.perceive)
+        assert.equal(statement, catalog.refreshNear)
         assert.deepEqual(
-          params.near,
-          shifted.near.map(({ id, along }, i) => ({ id, changes: i === 0 ? { along } : {} })),
+          params.changes,
+          Object.fromEntries(shifted.near.map(({ id, along }, i) => [id, i === 0 ? { along } : {}])),
         )
         return engine.call(db, statement, params)
       },
     }
     assert.ok(await perceiveMind(capture, mind, shifted, [], 30.4))
+    assert.deepEqual(near(), shifted.near.toSorted(byId))
+    const unchanged = {
+      call(db, statement, params) {
+        assert.equal(statement, catalog.situation)
+        assert.deepEqual(params, { s: {}, t: 30.6 })
+        return engine.call(db, statement, params)
+      },
+    }
+    assert.ok(await perceiveMind(unchanged, mind, shifted, [], 30.6))
     assert.deepEqual(near(), shifted.near.toSorted(byId))
     // One rider leaves, another arrives, and all four attributes of a
     // retained link change. No duplicate or stale link can remain.

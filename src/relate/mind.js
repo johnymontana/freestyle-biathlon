@@ -224,15 +224,28 @@ export async function perceive(engine, mind, { situation, near, seen }, saw, t, 
     if (situation[key] !== mind.situation?.[key]) s[key] = situation[key]
   // Keep every visible id so that an empty update still retains the NEAR link.
   // Compare by rider, since a change of order does not replace a link.
+  let same = near.length === mind.inView?.length
+  let changed = false
   const updates = near.map((n) => {
     const previous = mind.inView?.find((p) => p.id === n.id)
+    if (!previous) same = false
     const changes = {}
     for (const key of ['along', 'across', 'closing', 'tow'])
-      if (n[key] !== previous?.[key]) changes[key] = n[key]
+      if (n[key] !== previous?.[key]) {
+        changes[key] = n[key]
+        changed = true
+      }
     return { id: n.id, changes }
   })
-  const statement = near.length || mind.inView?.length !== 0 ? catalog.perceive : catalog.situation
-  if ((await engine.call(mind.handle, statement, { s, t, near: updates })) === null) return null
+  const write = (statement, fields) => engine.call(mind.handle, statement, { s, t, ...fields })
+  let result
+  if (!same) result = await write(catalog.perceive, { near: updates })
+  else if (changed)
+    result = await write(catalog.refreshNear, {
+      changes: Object.fromEntries(updates.map((u) => [u.id, u.changes])),
+    })
+  else result = await write(catalog.situation)
+  if (result === null) return null
   mind.situation = { ...situation }
   mind.inView = near.map((n) => ({ ...n }))
   if (seen.length && (await engine.call(mind.handle, catalog.witness, { seen })) === null) return null

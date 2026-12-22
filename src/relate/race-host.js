@@ -140,6 +140,17 @@ export function raceHost(engine) {
     }
     const db = handles.get(handle)
     if (!db) throw new Error('Unknown race handle')
+    if (op === 'stories') {
+      // A live poll is not a snapshot transaction. Each of these four
+      // catalog reads still runs with the race statement timeout.
+      const rows = await Promise.all(
+        Object.entries(heat.stories).map(async ([name, query]) => [
+          name,
+          await engine.call(db, query, params),
+        ]),
+      )
+      return Object.fromEntries(rows)
+    }
     if (op === 'writeSteps' || op === 'readSnapshot') {
       const entries = steps.map(([name, params]) => [lookup(name), params])
       return op === 'readSnapshot' ? readSnapshot(engine, db, entries) : writeSteps(engine, db, entries)

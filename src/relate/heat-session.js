@@ -3,7 +3,7 @@
 // events once a frame, answers the storyteller's reads, and at the results reads the result rows
 // once and frees the graph.
 import { ask, closeHeatGraph, flush, FLUSH_SKIP_MS, openHeatGraph } from './heat-graph.js'
-import { results } from './statements/heat-graph.js'
+import { results, stories } from './statements/heat-graph.js'
 import { readResults, resultStory, storyHtml } from './result-story.js'
 
 // Without a live reader, spend at most one millisecond per frame on average
@@ -13,6 +13,21 @@ const BACKGROUND_MS = 1
 // Bound the delay before serving the next live batch even on a slow device.
 // At 30 fps this leaves room for the next half-second poll before a story ages out.
 const MAX_WAIT = 30
+
+// The storyteller issues its four reads together with a single params
+// object. Send one message for that poll. Never reuse an earlier result.
+function storyReader(graph) {
+  const polls = new WeakMap()
+  return async (name, params) => {
+    if (!graph.engine.stories || !params || !Object.hasOwn(stories, name)) return ask(graph, name, params)
+    if (graph.closed) return null
+    if (!polls.has(params)) {
+      polls.set(params, graph.engine.stories(graph.handle, params))
+      queueMicrotask(() => polls.delete(params))
+    }
+    return (await polls.get(params))?.[name] ?? null
+  }
+}
 
 // -> the session, or null when the graph could not open.
 export async function openHeatSession(engine, heat) {
@@ -32,7 +47,7 @@ export async function openHeatSession(engine, heat) {
     get events() {
       return graph.events
     },
-    ask: (name, params) => ask(graph, name, params),
+    ask: storyReader(graph),
     // spent: what the frame has already spent on Relate; a busy frame skips (FLUSH_SKIP_MS).
     // A slow transaction uses later frames' allowances too. On a change
     // of reader, give the new queue its first opportunity immediately.

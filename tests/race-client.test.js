@@ -3,6 +3,8 @@ import test from 'node:test'
 import { mindEngine } from '../scripts/relate/minds-runner.mjs'
 import { connectRace } from '../src/relate/race-client.js'
 import { ask as askHeat, closeHeatGraph, flush, openHeatGraph } from '../src/relate/heat-graph.js'
+import { openHeatSession } from '../src/relate/heat-session.js'
+import { STORY_READS } from '../src/relate/stories.js'
 import { openSeeded, readSnapshot, writeSteps } from '../src/relate/seed.js'
 import { raceHost } from '../src/relate/race-host.js'
 import { circuitFeelings, crewSteps } from '../src/relate/feelings.js'
@@ -195,6 +197,42 @@ test('a live batch crosses the worker boundary once and preserves passes and spl
   assert.deepEqual(
     (await askHeat(graph, 'timeline', { rider: 'a' })).map((e) => e.seq),
     [0, 1, 2],
+  )
+  const session = await openHeatSession(engine, heat)
+  t.after(() => session.close())
+  assert.equal(await session.flush(0), true)
+  const params = { since: 0, ranges: [] }
+  const expected = await Promise.all(STORY_READS.map((name) => askHeat(graph, name, params)))
+  const poll = () => Promise.all(STORY_READS.map((name) => session.ask(name, params)))
+  sent.length = 0
+  assert.deepEqual(await poll(), expected)
+  assert.deepEqual(await poll(), expected)
+  assert.deepEqual(sent, ['stories', 'stories'])
+  await assert.rejects(session.ask('constructor', params), /unknown heat graph read/)
+})
+
+test('a live story poll keeps each query deadline and can recover at the next poll', async (t) => {
+  const host = await mindEngine()
+  const { engine } = await connect(host)
+  const session = await openHeatSession(engine, { riders: [], events: [], splits: [] })
+  t.after(() => session.close())
+  const call = host.call.bind(host)
+  const reads = []
+  host.call = async (db, query, params) => {
+    reads.push(query.name)
+    if (reads.length === 2) throw new Error(query.name + ': query timed out after 8ms')
+    return call(db, query, params)
+  }
+  const params = { since: 0, ranges: [] }
+  const poll = () => Promise.all(STORY_READS.map((name) => session.ask(name, params)))
+  await assert.rejects(poll(), /query timed out after 8ms/)
+  assert.deepEqual(
+    reads,
+    STORY_READS.map((name) => 'heatGraph.' + name),
+  )
+  assert.deepEqual(
+    await poll(),
+    STORY_READS.map(() => []),
   )
 })
 

@@ -53,7 +53,8 @@ export async function connectRace(worker, observe) {
       const name = observe && (message.statement ?? message.steps?.[0]?.[0] ?? message.op)
       pending.set(++id, { resolve, reject, samples, timer, name })
       try {
-        worker.postMessage({ id, ...message })
+        message.id = id
+        worker.postMessage(message)
       } catch {
         stop()
       }
@@ -70,6 +71,7 @@ export async function connectRace(worker, observe) {
   return {
     create: (options) => ask({ op: 'create', options }),
     seed: (steps) => ask({ op: 'seed', steps: names(steps) }),
+    stories: (handle, params) => ask({ op: 'stories', handle, params }),
     readSnapshot: (handle, steps) => ask({ op: 'readSnapshot', handle, steps: names(steps) }),
     writeSteps: (handle, steps) => ask({ op: 'writeSteps', handle, steps: names(steps) }),
     openBundle: (bytes) => ask({ op: 'openBundle', bytes }),

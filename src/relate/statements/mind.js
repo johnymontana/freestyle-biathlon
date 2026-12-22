@@ -119,8 +119,18 @@ export const perceive = statement(
   1,
 )
 
-// No riders on either of two successive turns. The first empty view
-// already removed every link, so only the situation can have changed.
+// All the same riders, possibly reordered. Update their existing links
+// by id in one traversal without deleting or merging any endpoints.
+export const refreshNear = statement(
+  'mind.refreshNear',
+  `MATCH (me:Self) SET me += $s, me.t = $t
+   WITH me MATCH (me)-[a:NEAR]->(r:Rival)
+   SET a += $changes[r.id]`,
+  'write',
+  1,
+)
+
+// No change to any links since the preceding successful update.
 export const situation = statement(
   'mind.situation',
   'MATCH (me:Self) SET me += $s, me.t = $t RETURN me.t AS t',
@@ -278,7 +288,8 @@ export const resent =
 
 // The decision projection needed during a race. Positions come from this frame's snapshot,
 // so read FEELS just once and leave the NEAR write out of the decision's critical path.
-// Probing the station index for four integer keys is faster than two inequalities.
+// The seeded line has one immutable Step per station. Probe four integer
+// keys in both station indices instead of expanding a variable-length path.
 export const turn = statement(
   'mind.turn',
   `MATCH (me:Self)
@@ -287,7 +298,7 @@ export const turn = statement(
                WHERE s.station IN range($s, $s + 3) AND s.run = $run
                  AND b.kind IN ['ice','well']
                RETURN {st: s.station, lane: s.lane, kind: b.kind, conf: b.conf} } AS beliefs,
-     COLLECT { MATCH (a:Step {station: $s})-[:THEN*0..3]->(n:Step)
+     COLLECT { MATCH (n:Step) WHERE n.station IN range($s, $s + 3)
                RETURN {st: n.station, lane: n.lane} } AS steps,
      COLLECT { MATCH (me)-[f:FEELS]->(r:Rival) WHERE r.id IN $near
                RETURN {id: r.id, grudge: f.grudge, respect: f.respect, mate: f.mate} } AS feelings`,

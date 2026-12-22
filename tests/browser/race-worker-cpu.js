@@ -77,7 +77,8 @@ export async function watchRaceWorker(page, rate, slow) {
     probe.sample = (direction, name, ms, error) => {
       const frame = window.glacierRelate.length
       if (ms && frame) probe.messages.push([frame, direction, name, ms])
-      if (error?.includes(': query timed out after ')) probe.timeouts[name] = (probe.timeouts[name] ?? 0) + 1
+      const failed = error?.match(/^([^:]+): query timed out after /)?.[1]
+      if (failed) probe.timeouts[failed] = (probe.timeouts[failed] ?? 0) + 1
     }
     window.Worker = new Proxy(Worker, {
       construct(Worker, args) {
