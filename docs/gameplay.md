@@ -66,6 +66,8 @@ The chase camera trails as you speed up, takes a little of your bank, widens fro
 
 The helicopter answers too. The rotor disc leans the way you push the stick just before the cabin does, and arches as you pull power. The landing light comes on below 60 m and its pool shows the snow ahead of the skids. The shadow falls away from the sun and slides in under the skids as you come down, so watch it to judge the last few metres. The left door slides open when the group steps out or boards.
 
+You can hear the flight as well. The blades slap harder as you pull power, in a descending turn and in a flare. The rotor sags for a moment at the torque limit. The wind follows your airspeed, so you hear a headwind in a hover. Snow hisses in a whiteout, and the cockpit dulls everything outside. A quick double tone repeats while **Terrain ahead** or **Sink rate** shows, and a falling pair marks settling or the torque limit. Everything a tone tells you is also on the screen, so you can turn **Warning tones** down in **Sound mix**. A short squelch comes before each radio caption.
+
 ### Read the flight instruments
 
 | Chase · Find the next ridge                                                                                        | Cockpit · Check heading against bearing                                                                 |
@@ -76,7 +78,7 @@ The helicopter answers too. The rotor disc leans the way you push the stick just
 
 - Watch **Nose** for heading and **Track** for actual travel. On the mini-map the orange arrow shows heading and the cyan arrow shows movement. Follow the bearing toward the double ring at the chosen drop. A ridge can still block the way. Check **Height** above terrain and **Altitude** above sea level. Climb or turn away from **Terrain ahead**. Outward speed is limited near the map edge.
 - The dials beside the mini-map read the air. The **Power** arc is green to 90%, amber to full power and red above, and its label changes to **High**, **Torque** or **Limited**. The white mark on it is the power a hover right here would take, so keep the arc short of it to come down and be sure there is room above it before you stop. The lime arrow is the wind from the nose: up the screen is a tailwind. **6 G10** is 6 now, with 10 the strongest of the last ten seconds. The ball under it slides toward the side the nose should turn to.
-- **Height** grows large below 60 m, with a bar that fills to the ground, and two soft tones sound at 10 m and 3 m as you come down to a pad. **Ground speed**, **Vertical** and **Airspeed** become **Drift** and **Descent** against their limits when the landing instrument opens. The small white arrow beside the vertical speed says which way it is going. In the cockpit the V/S tape draws that as a line to where it will be in 3 seconds, with a red bar at the landing limit.
+- **Height** grows large below 60 m, with a bar that fills to the ground, and a soft tone sounds once at 10 m and twice at 3 m as you come down to a pad. **Ground speed**, **Vertical** and **Airspeed** become **Drift** and **Descent** against their limits when the landing instrument opens. The small white arrow beside the vertical speed says which way it is going. In the cockpit the V/S tape draws that as a line to where it will be in 3 seconds, with a red bar at the landing limit.
 - In the chase view a faint level line and a pair of wings show your pitch and bank near a pad, and anywhere past 12° of tilt. The wing tips turn down past the 8° landing limit.
 - At most two banners show at once, the most urgent first. Place names hide once you are low within 300 m of your start, and on a phone the mini-map dims under the landing instrument.
 - The mini-map turns with the nose in flight and points north when you are parked. Choose **Heading-up** or **North-up** under **Flight minimap** in the game settings to keep one. Ground within 150 m below you is tinted amber, and ground at or above your altitude red with stripes, so you see a ridge before **Terrain ahead** sounds. The dashed rings give distance from you. The map widens to about 20 km in fast cruise and closes in on the approach.
@@ -356,7 +358,7 @@ The readout above the speedometer reports local ski conditions. Powder depth is 
 
 ![Sound mix with individual music, ski effects and announcer volume controls](screenshots/mix.webp)
 
-Open the sliders beside the song title or choose **Sound mix** while paused. Preview the sounds and adjust music, effects and commentary independently. **Ski & effects** also controls the rotor, turbine and wind. The cockpit muffles these sounds. The browser saves the levels locally. Set the announcer to zero for an instrumental run. Songs advance automatically.
+Open the sliders beside the song title or choose **Sound mix** while paused. Preview the sounds and adjust music, effects, commentary and the helicopter's warning tones independently. **Ski & effects** also controls the rotor, turbine and wind. The cockpit muffles these sounds. The browser saves the levels locally. Set the announcer to zero for an instrumental run. Songs advance automatically.
 
 | Song       | Style          | BPM |
 | ---------- | -------------- | --: |
