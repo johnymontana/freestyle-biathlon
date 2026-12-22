@@ -223,15 +223,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # Under coverage the cast, mind loop, poses and replay suites dominate.
-  # A four-way file split puts them on independent serial runners.
+  # The four-way split put map-cache and poses together, exceeding
+  # ten minutes under instrumentation. Keep each runner serial.
   coverage-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -244,7 +244,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:coverage
         env:
-          COVERAGE_SHARD: ${{ matrix.shard }}/4
+          COVERAGE_SHARD: ${{ matrix.shard }}/5
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ matrix.shard }}
@@ -265,7 +265,7 @@ jobs:
           pattern: coverage-*
           path: coverage
       - name: Combined test coverage (report only)
-        run: node scripts/coverage-summary.mjs coverage/coverage-{1,2,3,4}/lcov.info
+        run: node scripts/coverage-summary.mjs coverage/coverage-{1,2,3,4,5}/lcov.info
 
   # Gate 1 (#197): race-quality bands under rules 2, 100 seeds on three courses. Prints pass or
   # fail for each band; a fail stops the job only once its milestone is marked closed in
