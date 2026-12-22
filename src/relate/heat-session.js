@@ -18,10 +18,23 @@ const MAX_WAIT = 30
 // object. Send one message for that poll. Never reuse an earlier result.
 function storyReader(graph) {
   const polls = new WeakMap()
+  let events = 0
+  let splits = 0
+  let latest = -Infinity
   return async (name, params) => {
     if (!graph.engine.stories || !params || !Object.hasOwn(stories, name)) return ask(graph, name, params)
-    if (graph.closed) return null
+    if (graph.closed || graph.engine.failed) return null
     if (!polls.has(params)) {
+      // Every story is dated by an overtake or a split strictly after
+      // 'since'. Check only newly committed log entries. While a batch is
+      // in flight always ask the worker, where the read waits for the write.
+      while (events < graph.events) {
+        const entry = graph.heat.events[events++]
+        if (entry.kind === 'overtake') latest = Math.max(latest, entry.t)
+      }
+      while (splits < graph.splits) latest = Math.max(latest, graph.heat.splits[splits++].t)
+      if (!graph.busy && (events || splits) && Number.isFinite(params.since) && latest <= params.since)
+        return []
       polls.set(params, graph.engine.stories(graph.handle, params))
       queueMicrotask(() => polls.delete(params))
     }

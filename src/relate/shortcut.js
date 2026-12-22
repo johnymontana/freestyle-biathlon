@@ -50,8 +50,8 @@ export async function whatIf(engine, mind, proposal, risk) {
   const laneWidth = GLADE_LANES[1] - GLADE_LANES[0]
   // Charge a recovery per full-to-unsteady loss of balance. Traversing
   // the icy station for longer costs more, even with the same belief.
-  const loss = (step * laneWidth * branch.shortcut.drain) / (1 - wipeout.unsteady)
   const recovery = branch.shortcut.recovery * (1 - risk)
+  const loss = ((step * laneWidth * branch.shortcut.drain) / (1 - wipeout.unsteady)) * recovery
   return engine.transaction(
     mind.handle,
     async (tx) => {
@@ -63,16 +63,16 @@ export async function whatIf(engine, mind, proposal, risk) {
         d,
         x,
         threshold,
-        base,
         unit,
         traffic,
         recovery,
-        loss: loss * recovery,
+        loss,
         weave: clamp((0.5 - risk) / (0.5 - 0.4), 0, 1),
       })
       if (!facts?.length) return null
-      const { prices, cost } = facts[0]
-      const edges = {}
+      const { prices, ice, penalty } = facts[0]
+      const cost = base + penalty + ice * loss
+      const edges = { [entry + ':' + (first - 1)]: unit + penalty }
       for (const [station, price] of prices) edges[entry + ':' + station] = price
       if ((await tx.call(tryLine, { keys: Object.keys(edges), prices: edges })) === null) return null
       const route = await tx.call(trialRoute, { from, to })

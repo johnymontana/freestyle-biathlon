@@ -240,6 +240,68 @@ test('a live story poll keeps each query deadline and can recover at the next po
   )
 })
 
+test('a story window beyond committed passes and splits saves a worker poll without hiding new rows', async (t) => {
+  const { worker, engine } = await connect()
+  const riders = [
+    { id: 'a', name: 'A' },
+    { id: 'b', name: 'B' },
+  ]
+  const heat = { riders, player: riders[0], splits: [], events: [] }
+  const event = (t, rider, passed) =>
+    heat.events.push({
+      seq: heat.events.length,
+      d: 20,
+      x: 0,
+      msg: 'test',
+      score: 0,
+      t,
+      rider,
+      passed,
+      kind: passed ? 'overtake' : 'gate',
+    })
+  const session = await openHeatSession(engine, heat)
+  t.after(() => session.close())
+  const post = worker.postMessage
+  let polls = 0
+  worker.postMessage = (message) => {
+    if (message.op === 'stories') polls++
+    post(message)
+  }
+  const poll = (since) => {
+    const params = { since, ranges: [] }
+    return Promise.all(STORY_READS.map((name) => session.ask(name, params)))
+  }
+  const empty = STORY_READS.map(() => [])
+  event(1, 'a', 'b')
+  event(2, 'a')
+  assert.equal(await session.flush(0), true)
+  assert.deepEqual(await poll(1), empty)
+  assert.equal(polls, 0)
+  event(3, 'b', 'a')
+  const flush = session.flush(0)
+  const inFlight = poll(2)
+  assert.equal(await flush, true)
+  const rows = await inFlight
+  assert.equal(rows[0][0].kind, 'duel')
+  assert.equal(polls, 1)
+  assert.deepEqual(await poll(3), empty)
+  assert.equal(polls, 1)
+  heat.splits.push({ rider: 'a', d: 50, mark: 50, t: 4 })
+  assert.equal(await session.flush(0), true)
+  assert.deepEqual(await poll(3), empty)
+  assert.equal(polls, 2)
+  assert.deepEqual(await poll(4), empty)
+  assert.equal(polls, 2)
+  assert.deepEqual(await poll(2), rows)
+  assert.equal(polls, 3)
+  worker.onerror({})
+  assert.deepEqual(
+    await poll(4),
+    STORY_READS.map(() => null),
+  )
+  assert.equal(polls, 3)
+})
+
 test('race transactions commit, isolate uncommitted rows and roll back on error', async () => {
   const { engine } = await connect()
   const db = await engine.create()
@@ -344,6 +406,52 @@ test('a worker error releases all pending requests and notifies failure listener
   assert.equal(failures, 1)
   engine.onFailure(count)
   assert.equal(failures, 2)
+})
+
+test('one race watchdog follows the oldest outstanding request across replies and idle periods', async (t) => {
+  let now = 0
+  const timers = []
+  t.mock.method(performance, 'now', () => now)
+  t.mock.method(globalThis, 'setTimeout', (fn, ms) => {
+    const timer = { fn, at: now + ms }
+    timers.push(timer)
+    return timer
+  })
+  t.mock.method(globalThis, 'clearTimeout', (timer) => {
+    if (timer) timer.cancelled = true
+  })
+  const requests = []
+  let terminated = 0
+  const worker = {
+    postMessage: (m) => requests.push(m),
+    terminate: () => terminated++,
+  }
+  const reply = (index) => worker.onmessage({ data: { id: requests[index].id, result: true, took: 0 } })
+  const connected = connectRace(worker)
+  reply(0)
+  const engine = await connected
+  now = 30000
+  timers[0].fn()
+  assert.equal(terminated, 0)
+  const first = engine.create()
+  now += 50
+  const second = engine.create()
+  const third = engine.create()
+  reply(3)
+  reply(1)
+  assert.equal(await third, true)
+  assert.equal(await first, true)
+  assert.equal(timers.length, 2)
+  assert.equal(timers[1].at, 60000)
+  now = 60000
+  timers[1].fn()
+  assert.equal(terminated, 0)
+  assert.equal(timers[2].at, 60050)
+  now = 60050
+  timers[2].fn()
+  assert.equal(terminated, 1)
+  assert.equal(await second, null)
+  assert.equal(engine.hasPending(), false)
 })
 
 test('a speculative transaction in the race worker returns its result and rolls back', async () => {

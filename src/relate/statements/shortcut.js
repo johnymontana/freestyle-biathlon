@@ -7,20 +7,23 @@ import { statement } from './index.js'
 // the strongest belief per station. Keep its lane to see whether
 // the rider has a clear straight line. Cypher compares lists in order, so
 // max([confidence, -lane]) breaks confidence ties in favour of the lower lane.
+// The rider crosses the gate once. Even when earlier heats left several
+// scars, charge one recovery and stop searching at the first nearby scar.
+// Aggregate first so the scar check also runs when no ice was reported.
 export const conditions = statement(
   'mind.shortcut',
   `MATCH (b:Belief)
    WHERE b.run IN $runs AND b.lane IN $lanes AND b.st >= $first AND b.st <= $last
    WITH b.st AS station, max([b.conf, -b.lane]) AS best
-   WITH collect([station, $unit + best[0] * $loss]) AS patch, sum(best[0]) AS ice,
+   WITH collect([station, $unit + best[0] * $loss]) AS prices, sum(best[0]) AS ice,
         count(DISTINCT CASE WHEN best[0] >= $threshold THEN best[1] END) AS blocked
-   WITH patch, ice, $traffic / 2.0 + $recovery *
-     (COUNT {
-        MATCH (scar:Scar)
-        WHERE scar.run IN $runs AND point.distance(scar.at, point({x: $d, y: $x})) < 30
-      } + CASE WHEN blocked = size($lanes) THEN $weave ELSE 0 END) AS penalty
-   RETURN [[$first - 1, $unit + penalty]] + patch AS prices, ice,
-          $base + penalty + ice * $loss AS cost`,
+   RETURN prices, ice, $traffic / 2.0 + $recovery * (
+     CASE WHEN EXISTS {
+       MATCH (scar:Scar)
+       WHERE scar.run IN $runs AND point.distance(scar.at, point({x: $d, y: $x})) < 30
+     } THEN 1 ELSE 0 END +
+     CASE WHEN blocked = size($lanes) THEN $weave ELSE 0 END
+   ) AS penalty`,
   'read',
   0.5,
 )

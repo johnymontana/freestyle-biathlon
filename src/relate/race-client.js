@@ -1,5 +1,7 @@
 // The rendering thread pays only for the messages. The scheduler still paces the
 // actual worker time and the decision deadline still includes every round trip.
+const RESPONSE_MS = 30000
+
 export async function connectRace(worker, observe) {
   const pending = new Map()
   const listeners = new Set()
@@ -9,15 +11,29 @@ export async function connectRace(worker, observe) {
   let page = 0
   let last = 0
   let memory = null
+  let watchdog
+
+  // Avoid installing and cancelling a browser timer for every statement.
+  // Map iteration keeps send order, even if two graphs reply out of order.
+  // A new request cannot extend another request's deadline.
+  function watch(delay) {
+    watchdog = setTimeout(() => {
+      watchdog = undefined
+      const oldest = pending.values().next().value
+      if (!oldest) return
+      const remaining = oldest.deadline - performance.now()
+      if (remaining <= 0) stop()
+      else watch(Math.ceil(remaining))
+    }, delay)
+    watchdog.unref?.()
+  }
 
   function stop() {
     if (failed) return
     failed = true
+    clearTimeout(watchdog)
     worker.terminate()
-    for (const item of pending.values()) {
-      clearTimeout(item.timer)
-      item.resolve(null)
-    }
+    for (const item of pending.values()) item.resolve(null)
     pending.clear()
     for (const listener of listeners) listener()
     listeners.clear()
@@ -33,7 +49,6 @@ export async function connectRace(worker, observe) {
     if (failed) return stop()
     const item = pending.get(id)
     if (!item) return
-    clearTimeout(item.timer)
     pending.delete(id)
     total += took
     if (event.data.memory != null) memory = event.data.memory
@@ -49,9 +64,9 @@ export async function connectRace(worker, observe) {
     if (failed) return Promise.resolve(null)
     return new Promise((resolve, reject) => {
       const before = performance.now()
-      const timer = setTimeout(stop, 30000)
+      if (watchdog === undefined) watch(RESPONSE_MS)
       const name = observe && (message.statement ?? message.steps?.[0]?.[0] ?? message.op)
-      pending.set(++id, { resolve, reject, samples, timer, name })
+      pending.set(++id, { resolve, reject, samples, deadline: before + RESPONSE_MS, name })
       try {
         message.id = id
         worker.postMessage(message)
@@ -69,6 +84,9 @@ export async function connectRace(worker, observe) {
 
   if (!(await ask({ op: 'ready' }).catch(stop))) return null
   return {
+    get failed() {
+      return failed
+    },
     create: (options) => ask({ op: 'create', options }),
     seed: (steps) => ask({ op: 'seed', steps: names(steps) }),
     stories: (handle, params) => ask({ op: 'stories', handle, params }),
