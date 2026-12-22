@@ -34,7 +34,7 @@ M = {
  'ot/km': lambda h: h['overtakes'] / h['km'], 'short': lambda h: sum(r['short'] for r in h['riders']), 'shoves': lambda h: h['shoves'],
  'ice cells': lambda h: sum(r['n']['ice'] for r in h['riders']), 'well cells': lambda h: sum(r['n']['well'] for r in h['riders']),
 }
-arms = [a for a in ['control','ctl-noice','ctl-nowell','ctl-nopowder','ctl-notrees','noroutes','none','public','full','oracle','trees','oracletrees','public-path','trees-path','oracle-path','oracletrees-path','public-blindfold','full-blindfold','oracle-blindfold'] if any(k[0] == a for k in D)]
+arms = [a for a in ['control','ctl-noice','ctl-nowell','ctl-nopowder','ctl-notrees','noroutes','none','public','full','oracle','trees','oracletrees','true','public-path','trees-path','oracle-path','oracletrees-path','true-path','public-blindfold','full-blindfold','oracle-blindfold'] if any(k[0] == a for k in D)]
 def sec(n): return not want or n in want
 if sec('outcomes'):
     print('\n# Outcomes per heat (mean)')
@@ -60,7 +60,7 @@ def seedmean(a, b, cells, f):
     return [sum(v) / n for v in by.values() if len(v) == n], n
 if sec('pairs'):
     print('\n# Paired differences per heat, 95% intervals (* excludes zero)')
-    P = [(a, 'control') for a in arms if a.startswith('ctl')] + [('full','control'),('full','noroutes'),('public','noroutes'),('none','noroutes'),('public','none'),('oracle','none'),('full','public'),('oracle','public'),('trees','public'),('oracletrees','public'),('oracletrees','trees'),('oracle','full'),
+    P = [(a, 'control') for a in arms if a.startswith('ctl')] + [('full','control'),('full','noroutes'),('public','noroutes'),('none','noroutes'),('public','none'),('oracle','none'),('full','public'),('oracle','public'),('trees','public'),('oracletrees','public'),('oracletrees','trees'),('true','public'),('true','trees'),('true-path','public-path'),('true-path','true'),('oracle','full'),
          ('public-path','public'),('trees-path','public-path'),('oracle-path','public-path'),('oracletrees-path','public-path'),('oracletrees-path','trees-path'),('public-blindfold','public'),('full-blindfold','public-blindfold'),('oracle-blindfold','public-blindfold'),('full','full-blindfold'),('oracle','oracle-blindfold')]
     keys = ['falls','tree','knock','balance','mean s','median s','win s','ot/km','short','ice cells','well cells']
     for a, b in P:
@@ -102,7 +102,7 @@ if sec('crossings'):
         full = matched([x for v in by.values() for x in v], what, val, **k)
         if full[0] is None: return 'n/a'
         ks = list(by); vals = []
-        for _ in range(200):
+        for _ in range(60):
             pick = [rng.choice(ks) for _ in ks]
             v = matched([x for p in pick for x in by[p]], what, val, **k)[0]
             if v is not None: vals.append(v)
@@ -174,7 +174,7 @@ if sec('follow'):
 if sec('split'):
     print('\n# The same rider with and without the knowledge, in swapped heats')
     K = {'place': lambda r: r['place'], 'time s': lambda r: r['time'], 'falls': lambda r: r['falls'], 'tree falls': lambda r: r['tree'], 'passes net': lambda r: r['made'] - r['lost'], 'shortcuts': lambda r: r['short']}
-    for A, B in [('splitA','splitB'),('treeA','treeB'),('treePathA','treePathB')]:
+    for A, B in [('splitA','splitB'),('treeA','treeB'),('trueA','trueB')]:
         for ru in '32':
             by = collections.defaultdict(lambda: collections.defaultdict(list)); n = 0
             for c in HC:

@@ -91,7 +91,7 @@ export function crossing(fork, stride) {
 
 export const nearest = ({ lanes }, lane) =>
   lanes.reduce((a, b) => (Math.abs(a - lane) <= Math.abs(b - lane) ? a : b))
-const effect = { ice: 1, well: 2, powder: 0.3, goodLine: -0.3, tree: 50 }
+const effect = { ice: 1, well: 2, powder: 0.3, goodLine: -0.3, tree: 50, snow: 1 }
 
 // Project snow onto the destination of the coarse step that crosses it.
 // Group kinds per cell so the query only visits each incoming edge once.
@@ -103,7 +103,7 @@ export function prices(grid, beliefs) {
     const id = cellId(st, nearest(grid, lane))
     if (!byId.has(id)) byId.set(id, { id, factors: {} })
     // Exercise the same cells and incoming edges in a paced control.
-    if (grid.blind && kind !== 'tree') continue
+    if (grid.blind && kind !== 'tree' && kind !== 'snow') continue
     const f = byId.get(id).factors
     const price = 1 + effect[kind] * conf
     f[kind] = (effect[kind] > 0 ? Math.max : Math.min)(f[kind] ?? 1, price)

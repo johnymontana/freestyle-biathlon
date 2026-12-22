@@ -7,7 +7,7 @@ import { targetAt } from '../../../src/rivals/follow.js'
 import { LANES, cellId, courseLattice, stationAt } from '../../../src/relate/lattice.js'
 import { laneAt, sightOf } from '../../../src/relate/senses.js'
 import { mapGrid, nearest, pistePrices, prices } from '../../../src/relate/map.js'
-import { treeCells } from '../../../src/relate/mind.js'
+import { snowCells, treeCells } from '../../../src/relate/mind.js'
 import { grid, heatSetup, runHeat } from '../heat-runner.mjs'
 import { courseWorld, mindEngine, runMindHeat } from '../minds-runner.mjs'
 import { randomFrom } from '../../../src/botany.js'
@@ -40,6 +40,10 @@ export const ARMS = {
   'oracle-path': all({ ...oracle, follow: 'path' }),
   'oracletrees-path': all({ ...oracleTrees, follow: 'path' }),
   'trees-path': all({ map: 'blind', know: 'trees', follow: 'path' }),
+  true: all({ map: 'blind', know: 'true' }), // public prices, trees shut, and every cell at its true time
+  'true-path': all({ map: 'blind', know: 'true', follow: 'path' }),
+  trueA: { gossip: false, half: half({ map: 'blind', know: 'true' }, PUBLIC, false) },
+  trueB: { gossip: false, half: half({ map: 'blind', know: 'true' }, PUBLIC, true) },
   splitA: { gossip: false, half: half(oracle, PUBLIC, false) },
   splitB: { gossip: false, half: half(oracle, PUBLIC, true) },
   treeA: { gossip: false, half: half(oracleTrees, PUBLIC, false) },
@@ -167,6 +171,7 @@ export async function race(id, rules, seed, arm, { passages = false, probe = fal
   }
   const plans = new Map()
   const treeKnown = treeCells(lattice)
+  const snowKnown = snowCells(lattice)
   const factorsOf = (rider, st) => {
     const ms = rider.mindState
     const know = ms.mind.kit.know
@@ -177,7 +182,8 @@ export async function race(id, rules, seed, arm, { passages = false, probe = fal
         const [s, l, kind] = k.split(':')
         if (+s >= st - 1 && +s <= st + 22) list.push({ station: +s, lane: +l, kind, conf })
       }
-    if (know === 'trees' || know === 'oracle-trees') list.push(...treeKnown)
+    if (know === 'trees' || know === 'oracle-trees' || know === 'true') list.push(...treeKnown)
+    if (know === 'true') list.push(...snowKnown)
     return prices({ ...ms.mind.map, blind: false }, list)
   }
   const watch = (h) => {

@@ -16,6 +16,7 @@ import { revise } from './history.js'
 import { absent } from './statements/history.js'
 import { learningSchema } from './statements/learn.js'
 import * as catalog from './statements/mind.js'
+import { cellSpeed } from '../../scripts/relate/scratch/truth.mjs'
 
 // What a belief can be about. #208 appends race-knowledge kinds here.
 export const BELIEF_KINDS = Object.freeze(['ice', 'powder', 'well', 'crossing', 'goodLine', 'shortcut'])
@@ -100,6 +101,18 @@ export function treeCells(lattice) {
   }
   return out
 }
+// Each cell at the time ride() really takes over it, against the same cell bare: ice fast, powder and
+// wells slow. conf carries the extra share of time.
+export const snowCells = (lattice) =>
+  lattice.cells
+    .filter((c) => c.line === -1)
+    .map((c) => ({
+      station: c.station,
+      lane: c.lane,
+      kind: 'snow',
+      conf: cellSpeed({ grade: c.grade, ice: 0, powder: 0, well: 0 }) / cellSpeed(c) - 1,
+    }))
+    .filter((c) => c.conf > 0.001)
 const laneOfTree = (x) => clamp(Math.round((x + 10) / 2.5), 0, 8)
 export function knowledge(lattice, beliefs, know) {
   if (know === 'none') return beliefs.filter((b) => b.kind === 'shortcut')
@@ -143,7 +156,8 @@ export function seedSteps(
   const beliefs = knowledge(lattice, scoutBeliefs(lattice, steps, { persona, scouting, seed }), know)
   onKnown?.(beliefs)
   const priced = map === BLIND_MAP ? [] : [...beliefs]
-  if (know === 'trees' || know === 'oracle-trees') priced.push(...treeCells(lattice))
+  if (know === 'trees' || know === 'oracle-trees' || know === 'true') priced.push(...treeCells(lattice))
+  if (know === 'true') priced.push(...snowCells(lattice))
   const { id, name, skill, risk, aggression, accuracy, flair } = persona
   return [
     ...[...catalog.schema, ...learningSchema].map((s) => [s]),
