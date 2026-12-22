@@ -98,7 +98,7 @@ import { dropFor, flightGuide } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
 import { along as alongText, height as heightText, inUnits, short, speedNumber } from './carto/units.js'
-import { Race, SUBSTEP, loopAt, rangeName, time, wipeout } from './race.js'
+import { Race, SUBSTEP, loopAt, rangeName, rulesetOf, time, wipeout } from './race.js'
 import { STAGES } from './range-grades.js'
 import { Sound, tracks } from './audio.js'
 import { uiCue } from './audio/ui.js'
@@ -1392,7 +1392,7 @@ function drawStandings(r, settled) {
 
 // The run's event format (#193) and, in a Time Challenge, its ghost.
 let eventFormat = 'race',
-  // The rules the run races (ADR 0036), which keys its best: '2' in a heat with rivals.
+  // The rules the run races (ADR 0036), which keys its best: '3' in a heat with rivals.
   eventRules = '1',
   challenge = null
 
@@ -1445,7 +1445,8 @@ async function startSki(course, signal) {
     size: fieldSize(options.field, mobile()),
   })
   eventFormat = format
-  // A heat with rivals races rules 2, a run alone rules 1; ?rules=1 keeps a heat on rules 1.
+  // The graded range by default (ADR 0050): a heat with rivals races rules 3, a run alone 1b, and
+  // ?rules=1 keeps a heat on 1b. ?range=1 keeps the old range: 2 in a heat, 1 alone.
   const rules = rulesFor(location.search, field)
   challenge = null
   // A Quick Run rider (#185) leaves the field and lends the player their palette.
@@ -1454,6 +1455,8 @@ async function startSki(course, signal) {
   // before the heat is built. Either failing leaves the player racing alone. With ?relate=1 the
   // field races the minded policy (#59): policy v2 with a mind for each rival.
   const thinking = !!(openFieldMinds && field)
+  // Rules 3 and the graded range race policy v3 (#323).
+  const graded = rulesetOf(rules).range === 2
   const brains = thinking ? new Map() : null
   const [lines, policy] =
     field || solo
@@ -1495,9 +1498,13 @@ async function startSki(course, signal) {
           rules,
           hear: hearRival,
           // Policy v2 under the heat director (#153): at a circuit stage's band, else at the
-          // difficulty setting. With ?relate=1, v2 with a mind for each rival (#59), whose
-          // brains the director's wrapper would hide.
-          policy: thinking ? policy.value.mindedField(brains) : policy.value.v2,
+          // difficulty setting, and v3 on the graded range (#323). With ?relate=1, v2 or v3 with
+          // a mind for each rival (#59), whose brains the director's wrapper would hide.
+          policy: thinking
+            ? policy.value.mindedField(brains, { graded })
+            : graded
+              ? policy.value.v3
+              : policy.value.v2,
           difficulty: pace,
           lines: lines.value,
           heat: heatSetup,
@@ -1523,9 +1530,10 @@ async function startSki(course, signal) {
   // format, the circuit difficulty and the penalties the heat was started with.
   if (run.heat)
     run.setup = {
-      // Quick Run and Circuit heats race policy v2 under the director at this difficulty (#153);
-      // a heat with no rivals, such as a Time Challenge, names no policy.
-      policy: field ? 'v2' : null,
+      // Quick Run and Circuit heats race policy v2 under the director at this difficulty (#153),
+      // v3 on the graded range (#323); a heat with no rivals, such as a Time Challenge, names no
+      // policy.
+      policy: field ? (graded ? 'v3' : 'v2') : null,
       difficulty: pace,
       event: format,
       circuitDifficulty: lineup?.difficulty ?? null,

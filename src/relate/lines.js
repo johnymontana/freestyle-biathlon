@@ -11,9 +11,12 @@ const OLDER = {
   4: (baked) => ({ ...baked, rulesPar: {} }),
 }
 
-// A course's par under a rules version (#260): baked from heats under those rules, or the rules 1
-// par where there is none. A Time Challenge always races rules 1 par.
-export const parFor = (lines, rules = '1') => (lines ? (lines.rulesPar?.[rules] ?? lines.par) : null)
+// A course's par under a rules version (#260): baked from heats under those rules, else the par of
+// the same rules under the old range (rules 2's for version 3, ADR 0050) until the graded range
+// has pars of its own (#328), else the rules 1 par. A Time Challenge always races rules 1 par.
+const OLD_RANGE = { '1b': '1', 3: '2' }
+export const parFor = (lines, rules = '1') =>
+  lines ? (lines.rulesPar?.[rules] ?? lines.rulesPar?.[OLD_RANGE[rules]] ?? lines.par) : null
 
 // The baked lines for a course, or null when its file is missing or of an unknown format.
 // main.js loads them for a heat; formats.js and rivals/field.js read their par with parFor.

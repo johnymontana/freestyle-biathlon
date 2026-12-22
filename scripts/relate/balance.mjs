@@ -52,6 +52,27 @@ function boostedRanges(heats) {
     })
 }
 const boosts = boostedRanges(data.heats)
+// Policy v3's range tactics (#324), from the heat event log: how often each was chosen, and the
+// share mistimed.
+function rangeTactics(heats) {
+  const counts = new Map()
+  for (const heat of heats)
+    for (const e of heat.events ?? []) {
+      if (e.kind !== 'tactic') continue
+      const c = counts.get(e.tactic) ?? { chosen: 0, mistimed: 0 }
+      c.chosen++
+      if (e.mistimed) c.mistimed++
+      counts.set(e.tactic, c)
+    }
+  return [...counts]
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([tactic, c]) => ({
+      tactic,
+      chosen: c.chosen,
+      mistimed: Math.round((1000 * c.mistimed) / c.chosen) / 10 + '%',
+    }))
+}
+const tactics = rangeTactics(data.heats)
 // Heats by difficulty and field size (#153), with each scripted player's win rate beside its band
 // scaled to the field (scripts/relate/quality-bands.json): the other tables pool them.
 const mix = fieldWinRates(
@@ -67,6 +88,7 @@ withDb(buildHeatGraph(await loadEngine(), data), (db) => {
   }))
   out.unshift({ name: 'difficulty', rows: mix })
   if (boosts.length) out.push({ name: 'boosting into a range', rows: boosts })
+  if (tactics.length) out.push({ name: 'range tactics', rows: tactics })
   if (values.json) console.log(JSON.stringify(out))
   else for (const { name, rows: rs } of out) console.log(`## ${name}\n\n${table(rs)}\n`)
 })
