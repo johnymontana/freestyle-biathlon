@@ -5,6 +5,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
+import { assistFor } from '../src/marksmanship.js'
+import { GRADES } from '../src/range-grades.js'
 import { PLAYTEST_FORMAT, PLAYTEST_VERSION } from '../src/telemetry.js'
 
 // Reads every log named by paths. Throws on a file that is not a playtest log of this version.
@@ -28,6 +30,13 @@ export function readLogs(paths) {
 const mean = (xs) => (xs.length ? Math.round((10 * xs.reduce((s, x) => s + x, 0)) / xs.length) / 10 : null)
 const sum = (xs) => xs.reduce((s, x) => s + x, 0)
 const share = (n, d) => (d ? Math.round((100 * n) / d) / 100 : null)
+const median = (xs) => {
+  if (!xs.length) return null
+  const s = xs.toSorted((a, b) => a - b)
+  const m = s.length >> 1
+  return Math.round(10 * (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2)) / 10
+}
+const deviceOf = (settings = {}) => (settings.pad ? 'pad' : settings.touch ? 'touch' : 'keys')
 
 // One row per run, tagged with its player: the session's code, else the log's, else the
 // file's position. A restart counts as a quit, and the run after it as a retry.
@@ -39,7 +48,96 @@ export function flatten(logs) {
   )
 }
 
-// The four tables of the report: players, courses, quit points and heats.
+// One row per range shot at a graded range (#329). Runs logged before the range record, and runs at
+// the old range, have none. field: 'heat' under a heat's rules 3, else 'alone' (also a heat with
+// ?rules=1). assists names the help in force: the aim assist this grade gives the device, the
+// sight zeroed by the setting and Range help Steadier.
+export function rangeRows(runs) {
+  return runs.flatMap((r) => {
+    if (!r.range) return []
+    const { grade, autoZero, steadier, assisted, stages } = r.range
+    const device = deviceOf(r.settings)
+    const level = GRADES[grade - 1]?.assist
+    const aim = assistFor(level, device, !!r.settings?.assist)
+    const assists = [aim && 'aim', autoZero && 'zero', steadier && 'steadier'].filter(Boolean)
+    const field = r.rules === '3' ? 'heat' : 'alone'
+    return stages.map((s) => ({
+      player: r.player,
+      course: r.course,
+      grade,
+      field,
+      device,
+      assists,
+      assisted,
+      ...s,
+    }))
+  })
+}
+// What a group of ranges came to. hitRate is hits a shot, as the results and pnpm relate:quality
+// give it; cleared is the share of the five targets hit. cleared, medianSeconds and loops leave out
+// a range the run was left at. Spares, holds, clicks and loops are means a range.
+const rangeSummary = (rows) => {
+  const done = rows.filter((s) => s.seconds !== null)
+  return {
+    ranges: rows.length,
+    hitRate: hitRate(rows),
+    cleared: share(sum(done.map((s) => s.hits)), 5 * done.length),
+    medianSeconds: median(done.map((s) => s.seconds)),
+    spares: mean(rows.map((s) => s.spares)),
+    holds: mean(rows.map((s) => s.holds)),
+    clicks: mean(rows.map((s) => s.clicks)),
+    loops: mean(done.map((s) => s.loops)),
+  }
+}
+const hitRate = (rows) => share(sum(rows.map((s) => s.hits)), sum(rows.map((s) => s.shots)))
+const groups = (rows, ...keys) => [...Map.groupBy(rows, (s) => keys.map((k) => s[k]).join('|')).values()]
+
+// The range tables (#329): a row per player, course, field and stage, one per grade across
+// players, and one per device at grade 13 with its hit rate's points below the best device.
+export function rangeTables(runs) {
+  const rows = rangeRows(runs)
+  const ranges = groups(rows, 'player', 'course', 'field', 'stage').map((g) => ({
+    player: g[0].player,
+    course: g[0].course,
+    grade: g[0].grade,
+    field: g[0].field,
+    stage: g[0].stage,
+    ...rangeSummary(g),
+    pulse: mean(g.map((s) => s.pulse)),
+    assists: [...new Set(g.flatMap((s) => s.assists))].join(', ') || 'none',
+  }))
+  const grades = groups(rows, 'grade', 'field')
+    .sort(([a], [b]) => a.grade - b.grade || a.field.localeCompare(b.field))
+    .map((g) => ({
+      grade: g[0].grade,
+      // Courses can share a grade: Iceberg Lake is graded as Piegan Shoulder.
+      course: [...new Set(g.map((s) => s.course))].join(', '),
+      field: g[0].field,
+      players: new Set(g.map((s) => s.player)).size,
+      prone: hitRate(g.filter((s) => s.stage === 'prone')),
+      standing: hitRate(g.filter((s) => s.stage === 'standing')),
+      ...rangeSummary(g),
+      assisted: share(g.filter((s) => s.assisted).length, g.length),
+    }))
+  const last = groups(
+    rows.filter((s) => s.grade === GRADES.length),
+    'device',
+  ).map((g) => ({
+    device: g[0].device,
+    players: new Set(g.map((s) => s.player)).size,
+    ranges: g.length,
+    shots: sum(g.map((s) => s.shots)),
+    hitRate: hitRate(g),
+  }))
+  const best = Math.max(...last.map((d) => d.hitRate ?? 0))
+  const devices = last.map((d) => ({
+    ...d,
+    pointsBelowBest: d.hitRate === null ? null : Math.round(100 * (best - d.hitRate)),
+  }))
+  return { ranges, grades, devices }
+}
+
+// The report's tables: players, courses, quit points, heats and the graded ranges.
 export function report(logs) {
   const runs = flatten(logs)
   const by = (key) => Map.groupBy(runs, (r) => r[key])
@@ -56,7 +154,7 @@ export function report(logs) {
       falls: sum(rs.map((r) => r.falls ?? 0)),
       treeHits: sum(rs.map((r) => r.treeHits ?? 0)),
       meanSeconds: mean(done(rs).map((r) => r.seconds)),
-      input: s.pad ? 'pad' : s.touch ? 'touch' : 'keys',
+      input: deviceOf(s),
       quality: s.quality ?? null,
     }
   })
@@ -91,7 +189,7 @@ export function report(logs) {
       place: r.heat.place ?? null,
       ...(r.heat.measures ?? {}),
     }))
-  return { files: logs.length, runs: runs.length, players, courses, quits, heats }
+  return { files: logs.length, runs: runs.length, players, courses, quits, heats, ...rangeTables(runs) }
 }
 
 const table = (rows) => {
@@ -109,6 +207,9 @@ export function markdown(r) {
     `## Courses\n\n${table(r.courses)}`,
     `## Quit points\n\n${table(r.quits)}`,
     `## Heats\n\n${table(r.heats)}`,
+    `## Ranges\n\n${table(r.ranges)}`,
+    `## Range grades\n\n${table(r.grades)}`,
+    `## Devices at grade ${GRADES.length}\n\n${table(r.devices)}`,
   ].join('\n\n')
 }
 
