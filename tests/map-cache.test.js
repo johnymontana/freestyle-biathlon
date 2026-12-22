@@ -1,5 +1,6 @@
 // Map performance (#301): the tile cache's memory, the length of its idle work, and the time a
 // course map takes to first paint and to pan.
+import { calibrationUnit } from '../scripts/calibration.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -113,7 +114,11 @@ test('a view settles: its own tiles never evict each other', () => {
   assert.equal(low.band(at(390, 310, 3)), 'course')
 })
 
-test('no step of painting a tile takes a frame', () => {
+// The limit is a share of the calibration unit (scripts/calibration.mjs), measured in this process,
+// so a slow or instrumented run scales the limit with the work.
+// 'takes under' in the name keeps it out of the coverage run, like the other timing tests.
+test('each step of painting a tile takes under an eighth of the calibration unit', () => {
+  const unit = calibrationUnit()
   const mask = vectorMask(park),
     west = divideSide(park)
   const p = course.at(600)
@@ -139,7 +144,9 @@ test('no step of painting a tile takes a frame', () => {
     // Each step's fastest of four runs, so a collection in one run does not count.
     const runs = [steps(), steps(), steps(), steps()]
     const worst = Math.max(...runs[0].map((_, i) => Math.min(...runs.map((r) => r[i]))))
-    assert.ok(worst < 8 * (process.env.CI ? 3 : 1), name + ' step ' + worst.toFixed(1) + ' ms')
+    const share = worst / unit
+    assert.ok(share < 1 / 8, name + ' step ' + worst.toFixed(1) + ' ms, unit ' + unit.toFixed(1) + ' ms')
+    console.log('# ' + name + ' step ' + worst.toFixed(1) + ' ms of unit ' + unit.toFixed(1))
   }
 })
 
