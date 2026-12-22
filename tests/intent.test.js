@@ -7,6 +7,8 @@ import { Heat } from '../src/heat.js'
 import { ReplayTape } from '../src/replay.js'
 import { readTape, writeTape } from '../src/replay/file.js'
 import * as catalog from '../src/relate/statements/mind.js'
+import { frozenWatch } from '../scripts/relate/frozen-policies.mjs'
+import { heatSetup, runHeat } from '../scripts/relate/heat-runner.mjs'
 import { read } from './count.js'
 import { course, dt, engine, entries, finishes, lines, mindHeat, v2Heat } from './minds.js'
 
@@ -118,6 +120,77 @@ test('with an engine that never answers, minded riders race exactly as policy v2
   await minds.close()
   silent.call = engine.call
 })
+
+// The silent-mind guarantee (#430) on both rule sets, by the digest of every tick, event, split and
+// finish that tests/frozen-policies.test.js pins the controls with. The field is the comparison's:
+// eight riders at normal difficulty under the heat director, which wraps each drive.
+for (const [rules, control] of [
+  ['2', 'v2'],
+  ['3', 'v3'],
+])
+  test(`under rules ${rules} a field with silent minds races exactly as policy ${control}`, async (t) => {
+    const settings = { seed: 4, riders: 8, difficulty: 'normal', rules }
+    const plain = heatSetup(course, { ...settings, policy: control })
+    const watch = frozenWatch()
+    const { heat } = runHeat(course, plain.make(), {
+      ...{ seed: 4, rules, start: plain.start, each: watch.each },
+      ...plain.options,
+    })
+    const expected = watch.result(heat)
+
+    // Races the minded field with bind(heat, brains) giving it minds, and returns its digests.
+    const silently = async (bind) => {
+      const setup = heatSetup(course, { ...settings, policy: 'mind' })
+      const field = setup.make()
+      const minded = new Heat(course, field, { seed: 4, rules, start: setup.start, ...setup.options })
+      assert.equal(field.brains.size, 8)
+      const seen = frozenWatch()
+      const minds = await bind(minded, field.brains)
+      while (!minded.done && minded.clock < 900) {
+        await minds?.step?.()
+        minded.update(dt, new Set(), 0)
+        seen.each(minded)
+      }
+      await minds?.close?.()
+      assert.ok(!minded.intents?.some((e) => e.tactic !== null), 'a silent mind took up an intent')
+      return seen.result(minded)
+    }
+    const opened = async (heat, brains, call) => {
+      const silent = { ...engine }
+      const minds = await openMinds(silent, heat, { lines, lattice, brains, budgetMs: Infinity })
+      silent.call = call
+      t.after(() => (silent.call = engine.call))
+      return minds
+    }
+
+    await t.test('unbound', async () => assert.deepEqual(await silently(() => null), expected))
+    await t.test('bound to an empty log of intents', async () =>
+      assert.deepEqual(await silently((heat, brains) => void tapedMinds(heat, [], brains)), expected),
+    )
+    await t.test('bound to minds whose calls never return', async () => {
+      let turns = 0
+      const result = await silently(async (heat, brains) => {
+        const minds = await opened(heat, brains, () => new Promise(() => {}))
+        return { step: () => minds.frame(), close: () => ((turns = minds.stats.turns), minds.close()) }
+      })
+      assert.equal(turns, 8, 'every rider started one turn')
+      assert.deepEqual(result, expected)
+    })
+    await t.test('bound to minds that answer every turn with nothing', async () => {
+      let stats = null
+      const result = await silently(async (heat, brains) => {
+        const minds = await opened(heat, brains, async () => null)
+        return {
+          step: () => (minds.frame(), minds.settle()),
+          close: () => ((stats = minds.stats), minds.close()),
+        }
+      })
+      assert.ok(stats.turns > 1000, `${stats.turns} turns`)
+      // A rider's last turn can still be waiting to take effect as it finishes.
+      assert.ok(stats.turns - stats.missed <= 8, `${stats.missed} of ${stats.turns} turns gave no intent`)
+      assert.deepEqual(result, expected)
+    })
+  })
 
 test('a minds heat re-races from its intents with Relate absent and gives the same standings', async () => {
   const { heat } = await mindHeat()
