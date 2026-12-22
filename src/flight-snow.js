@@ -2,6 +2,7 @@ import * as T from 'three'
 import { mistTransmission, sunVector } from './atmosphere.js'
 import { createFigures } from './flight-figures.js'
 import { createMarkers } from './flight-markers.js'
+import { windRidges } from './flight-mountain.js'
 import { createPlumes } from './flight-plumes.js'
 import { stakeOpacity, stakeSpot, staked } from './flight-whiteout.js'
 
@@ -254,6 +255,7 @@ export function createScenery(scene, ground, air, park, views, figure) {
   const figures = figure && createFigures(scene, ground, park, views, figure(), VEIL_ORDER + 2)
   const plumes = createPlumes(scene, ground, air, park.air)
   const markers = createMarkers(scene, ground, air, park)
+  const lie = ground.ridges && windRidges(ground.ridges, ground, air)
   const puffs = snow(),
     white = veil(),
     // A strike's fade (#351), over the cabin and the stake too.
@@ -317,6 +319,7 @@ export function createScenery(scene, ground, air, park, views, figure) {
       blowing(flight)
       plant(flight)
       markers.update(flight)
+      lie?.(flight)
       figures?.update(flight)
       const { view } = views
       white.material.uniforms.opacity.value = view === 'downward' ? 0 : flight.veil

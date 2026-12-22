@@ -28,7 +28,7 @@ The orange and ivory [helicopter](src/assets/models/helicopter.glb) is original 
 
 [Three.js](src/helicopter-views.js) turns the blades around the exported pivots and fades them into translucent discs at speed. It draws the moving instruments on a canvas at the panel anchor and places the cockpit camera at the pilot’s eye. Looking down hides the cabin to reveal the actual skid runners. A contact shadow follows the local ground and rotor wash scatters snow near the surface. Under flight rules 2, [flight-model.js](src/flight-model.js) leans and cones the disc, moves the controls and the door, lights the snow below 60 m and throws the shadows along the sun. The [rotor and turbine loops](docs/assets.md#rebuild-the-audio) and every other flight sound are original synthesis.
 
-Under the same rules, [flight-markers.js](src/flight-markers.js) draws the windsocks, flagged wands, painted run numbers, base hut and fuel drums as original geometry in code. The parked helicopter at the base is the flying model with its rotors stopped.
+Under the same rules, [flight-markers.js](src/flight-markers.js) draws the windsocks, flagged wands, painted run numbers, base hut and fuel drums as original geometry in code. The parked helicopter at the base is the flying model with its rotors stopped. [flight-mountain.js](src/flight-mountain.js) shades the snow, forest floor and lakes for the view from the air and mixes the pine and spruce of the shared forest library, with no new texture or model.
 
 [Flight scenery](src/flight-landscape.js) uses the park elevation grid, winter imagery, lodgepole mesh and tree atlas. The landing shelves, rings and approach guidance are fictional.
 
