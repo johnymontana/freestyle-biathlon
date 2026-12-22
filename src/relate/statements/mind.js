@@ -181,12 +181,12 @@ export const createSelf = statement(
   null,
 )
 
-// $rivals: [{id, name, respect, grudge, trust, mate}].
+// $rivals: [{id, name, respect, grudge, trust, mate, wins, losses}].
 export const loadRivals = statement(
   'mind.loadRivals',
   `MATCH (s:Self) UNWIND $rivals AS r
    CREATE (s)-[:FEELS {respect: r.respect, grudge: r.grudge, trust: r.trust, mate: r.mate,
-      wins: coalesce(r.wins, 0), losses: coalesce(r.losses, 0)}]->(:Rival {id: r.id, name: r.name})`,
+      wins: r.wins, losses: r.losses}]->(:Rival {id: r.id, name: r.name})`,
   'write',
   null,
 )

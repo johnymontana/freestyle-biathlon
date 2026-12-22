@@ -283,7 +283,7 @@ test('a worker turn records the cause of a grudge and a crash in the same privat
   const social = circuitFeelings().seed({ ...me, rivals: ['b'] }, [{ id: 'b', name: 'B' }])
   await engine.transaction(handle, async (tx) => {
     await tx.call(createSelf, me)
-    await tx.call(loadRivals, { rivals: social.rivals })
+    await tx.call(loadRivals, { rivals: social.rivals.map((r) => ({ ...r, wins: 0, losses: 0 })) })
     for (const [statement, params] of crewSteps(social)) await tx.call(statement, params)
   })
   const mind = { handle, id: me.id, run: 1, social }
@@ -323,7 +323,9 @@ test('worker paddock delivers a tip or rolls the pair back if the countdown ends
     const minds = []
     for (const { id, name, persona } of riders) {
       const other = id === 'a' ? 'b' : 'a'
-      const rivals = [{ id: other, name: other, respect: 0.8, grudge: 0, trust: 0.5, mate: false }]
+      const rivals = [
+        { id: other, name: other, respect: 0.8, grudge: 0, trust: 0.5, mate: false, wins: 0, losses: 0 },
+      ]
       const handle = await openSeeded(engine, [
         [createSelf, { id, name, ...persona }],
         [loadRivals, { rivals }],

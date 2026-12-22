@@ -121,6 +121,8 @@ export function seedSteps(
           grudge: r.grudge ?? 0,
           trust: r.trust ?? 0.5,
           mate: r.mate ?? false,
+          wins: 0,
+          losses: 0,
           ...memory?.feelings.get(r.id),
         })),
       },
