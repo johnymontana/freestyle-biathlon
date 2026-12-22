@@ -7,12 +7,13 @@
 //
 // Rules 2 adds each leg's settling events, torque clamps, the autopilot's seconds over torque and
 // of terrain warning, its least clearance over the obstacles away from both pads, the landing
-// zone (#346) and how the second runner came down on a slope (#347).
+// zone (#346) and how the second runner came down on a slope (#347). It then flies the Rising
+// Wolf toe-in on Standard over TRIES gust phases and fails under TOE arrivals (#348).
 import { appendFileSync } from 'node:fs'
 import { gradeFor } from '../../src/flight-grades.js'
 import { HANDLING } from '../../src/flight-rules.js'
 import { sites } from '../../src/flight-sites.js'
-import { fly, gradeOf } from './pilot.mjs'
+import { fly, gradeOf, onApproach } from './pilot.mjs'
 
 const args = process.argv.slice(2).filter((a) => a !== '--')
 const at = args.indexOf('--rules')
@@ -23,12 +24,14 @@ if (![1, 2].includes(rules)) throw new Error('--rules takes 1 or 2')
 const levels = rules === 1 ? ['standard'] : HANDLING
 // Seconds of terrain warning the autopilot's transit may show under rules 2.
 const WARNING = 10
+const TRIES = 10,
+  TOE = 8
 // The zone as rules 2 lands on it with Standard handling.
 function zone(id) {
   const { kind, ring, slope } = gradeFor(id)
   return kind === 'toe-in' ? 'toe-in bar' : kind + (slope ? ' ' + slope + '°' : '') + ' · ' + ring + ' m'
 }
-const second = (r) => (r.roll === null ? '—' : r.roll.toFixed(1) + (r.firm ? ' firm' : ''))
+const second = (r) => (r.toeIn ? 'toes' : r.roll === null ? '—' : r.roll.toFixed(1) + (r.firm ? ' firm' : ''))
 const passing = (grade) => ['S', 'A', 'B'].includes(grade)
 const drops = sites.filter((site) => site.role === 'drop').sort((a, b) => gradeOf(a.id) - gradeOf(b.id))
 let failed = false
@@ -66,13 +69,26 @@ const table = [
   ...rows,
   '',
 ]
+if (rules === 2) {
+  // The toe-in from 400 m out on its approach, with the air's clock started 1.3 s apart.
+  const tries = Array.from({ length: TRIES }, (_, i) =>
+    fly({ to: 'drop-rising-wolf', rules, pose: onApproach('drop-rising-wolf', 400), t0: i * 1.3 }),
+  )
+  const landed = tries.filter((r) => r.event === 'arrival' && r.toeIn && !r.impacts)
+  failed ||= landed.length < TOE
+  table.push(
+    `Rising Wolf toe-in on Standard over ${TRIES} gust phases: ${landed.length} / ${TRIES} arrivals ` +
+      `(grades ${tries.map((r) => r.grade ?? r.event).join(' ')}).`,
+    '',
+  )
+}
 console.log(table.join('\n'))
 if (process.env.GITHUB_STEP_SUMMARY)
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### Test pilot\n\n' + table.join('\n'))
 if (failed) {
   console.error(
     'A leg did not land within 240 s, scored below B at Standard, settled, met the torque clamp, ' +
-      'or its autopilot went over torque or warned of terrain too long.',
+      'or its autopilot went over torque or warned of terrain too long, or the toe-in arrived too seldom.',
   )
   process.exit(1)
 }

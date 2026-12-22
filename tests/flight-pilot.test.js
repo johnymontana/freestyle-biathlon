@@ -70,6 +70,18 @@ for (const handling of ['assisted', 'standard', 'expert'])
     else assert.ok(result.roll > 0 && !result.firm, String(result.roll))
   })
 
+// The toe-in (#348) on Standard over several gust phases; pnpm flight:report flies ten.
+test('the test pilot toes in at Rising Wolf on Standard whatever the gust phase', (t) => {
+  for (const t0 of [0, 3.1, 6.2, 9.3]) {
+    const result = fly({ ...leg('drop-rising-wolf', 2), t0 })
+    t.diagnostic(JSON.stringify(result))
+    assert.equal(result.event, 'arrival', String(t0))
+    assert.equal(result.toeIn, true)
+    assert.equal(result.impacts, 0)
+  }
+  assert.equal(fly(leg('drop-rising-wolf', 2, 'assisted')).toeIn, false)
+})
+
 // Flight rules 2 in the real air from 1.5 km out, so the weathervane, coordinated turns and
 // turbulence act on the autopilot (#343–#345).
 test('under flight rules 2 the autopilot and pilot land at Garden Wall on Expert without settling or over torque', (t) => {

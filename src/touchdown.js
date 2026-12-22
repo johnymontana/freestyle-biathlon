@@ -162,7 +162,7 @@ export class Touchdown {
 
   step(before, dt) {
     const { flight, ground } = this
-    // Flight rules 2's slope landings run as stages (#347).
+    // Flight rules 2's slope and toe-in landings run as stages (#347, #348).
     if (this.stage) return this.stage.step(before, dt)
     if (this.parked || this.first) {
       if (flight.vy <= 0) {
@@ -236,7 +236,9 @@ export class Touchdown {
   settle(dt, departing = false) {
     const { first, reading } = this
     const site = first.site
-    if (departing || reading.site !== site || site?.role !== 'drop' || site === this.locked) {
+    // Rules 2: the whole skids on a toe-in bar park, but only the toes earn the drop (#348).
+    const toes = first.zone?.kind === 'toe-in'
+    if (departing || reading.site !== site || site?.role !== 'drop' || site === this.locked || toes) {
       this.progress = 0
       this.parked = true
       return { type: 'parked', site: reading.site, first }

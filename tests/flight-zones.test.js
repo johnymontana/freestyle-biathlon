@@ -10,7 +10,8 @@ import { siteById, sites } from '../src/flight-sites.js'
 import { Touchdown, readings } from '../src/touchdown.js'
 import { grid } from './grid.js'
 
-// Landing zones (#346) and slope landings (#347) under flight rules 2.
+// Landing zones (#346), slope landings (#347) and the Rising Wolf toe-in (#348) under flight
+// rules 2.
 const rules1 = flightGround(grid)
 const standard = flightGround(grid, landingZones({ handling: 'standard' }))
 const assisted = flightGround(grid, landingZones({ handling: 'assisted' }))
@@ -230,4 +231,66 @@ test('Assisted lands on a slope as on a level shelf', () => {
   const { contact, event } = slopeContact({ handling: 'assisted' })
   assert.equal(event, undefined)
   assert.equal(contact.stage, undefined)
+})
+
+// --- The toe-in (#348) at Rising Wolf.
+
+const wolf = siteById('drop-rising-wolf')
+const bar = standard.zone(wolf)
+
+// Front skids 1.5 m onto the bar, the rear hanging over its edge: along the approach, or facing
+// the mountain with the tail over the slope beyond the bar.
+function toeContact(lift, mountain = false) {
+  const c = at(wolf, mountain ? bar.shape.a + 1 : -bar.shape.a)
+  const level = standard.height(wolf.x, wolf.z)
+  const pose = { ...c, y: level, heading: wolf.heading + (mountain ? Math.PI : 0), pitch: 0, bank: 0 }
+  pose.y -= Math.min(...standard.footprint(pose).skids.map((p) => p.gap))
+  const flight = new Flight(standard, { ...pose, y: pose.y + 0.01, rotor: 1 }, { model: rules2 })
+  flight.objective = 'rising-wolf'
+  const contact = new Touchdown(flight)
+  const before = { ...flight.pose(), vy: -0.2 }
+  Object.assign(flight, { y: pose.y - 1e-11, vy: -0.2 })
+  contact.controls = { lift }
+  const event = contact.step(before, 1 / 60)
+  return { contact, flight, event }
+}
+
+test('the toes on the bar under light power for 4 s set the group down and score steadiness', () => {
+  const facing = toeContact(0.25, true)
+  assert.ok(hold(facing.contact, 6, 0.25).some((e) => e.type === 'arrival'))
+  const { contact, event } = toeContact(0.25)
+  assert.equal(event, undefined)
+  assert.equal(contact.stage?.constructor.name, 'Toe')
+  contact.update(1 / 60, { lift: 0.25 })
+  const rear = contact.stage.rear
+  assert.ok(rear >= 0.3 && rear <= 2.5, String(rear))
+  const events = hold(contact, 6, 0.25)
+  const arrival = events.find((e) => e.type === 'arrival')
+  assert.ok(arrival, JSON.stringify(events.map((e) => [e.type, e.reason])))
+  assert.equal(arrival.toeIn, true)
+  assert.equal(arrival.site, wolf)
+  assert.ok(arrival.steadiness > 25, String(arrival.steadiness))
+  assert.equal(events.filter((e) => e.type === 'impact').length, 0)
+  assert.equal(contact.locked, wolf)
+})
+
+test('cutting the lift on the bar backs off with no arrival and no impact', () => {
+  const { contact } = toeContact(0.25)
+  const events = hold(contact, 4, 0)
+  assert.deepEqual(
+    events.filter((e) => e.type === 'arrival' || e.type === 'impact'),
+    [],
+  )
+  assert.notEqual(contact.locked, wolf)
+})
+
+test('raising the nose on the bar facing the mountain puts the tail rotor into the slope', () => {
+  const { contact } = toeContact(0.25, true)
+  let impact
+  for (let i = 0; i < 60 && !impact; i++) {
+    const e = contact.update(1 / 60, { lift: 0.25, pitch: -0.5 })
+    if (e?.type === 'impact') impact = e
+  }
+  assert.equal(impact?.reason, 'Tail rotor strike')
+  assert.equal(contact.stage, null)
 })

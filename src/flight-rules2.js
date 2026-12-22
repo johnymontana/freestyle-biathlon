@@ -117,14 +117,17 @@ export const rules2 = Object.freeze({
     }
   },
 
-  // The group aboard follows the objective's drop.
+  // The group aboard follows the objective's drop, less the share that stepped out at a toe-in
+  // (#348).
   load(flight) {
-    if (flight.loaded?.objective !== flight.objective)
-      flight.loaded = { objective: flight.objective, load: loadFor(legGrade(flight.objective).guests) }
+    const { objective, unloading } = flight
+    const share = unloading?.objective === objective ? unloading.share : 0
+    if (flight.loaded?.objective !== objective || flight.loaded.share !== share)
+      flight.loaded = { objective, share, load: loadFor(legGrade(objective).guests * (1 - share)) }
     return flight.loaded.load
   },
 
-  // Landings on the zones of #346: slopes (#347).
+  // Landings on the zones of #346: slopes (#347) and the toe-in (#348).
   touch,
   grade,
   instrument,

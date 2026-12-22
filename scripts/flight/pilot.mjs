@@ -46,22 +46,37 @@ function noseFor(zone, site, wind) {
   return Math.abs(turn(nose, site.heading)) < Math.abs(turn(nose, other)) ? site.heading : other
 }
 
+// Where the aircraft stops for a toe-in: front skids 1.1 m onto the bar from its back edge.
+function toeSpot(zone) {
+  const { site } = zone
+  const u = -zone.shape.a + 1.1 - 1.5
+  return {
+    x: site.x + u * Math.sin(site.heading),
+    z: site.z - u * Math.cos(site.heading),
+    heading: site.heading,
+  }
+}
+
 // Nose into the surface wind and PD toward the ring centre at no more than min(2, d / 8) m/s,
 // holding height clear of the trees on the way. Once over the ring, descend at 3 m/s above
 // 15 m, 1 m/s below and 0.5 m/s below 3 m.
-// Under rules 2 a slope keeps the cabin level near the snow (#347).
-export function landing(flight, site, wind, state = {}) {
+// Under rules 2 a toe-in aims for its spot behind the bar with the nose on the approach heading,
+// and a slope keeps the cabin level near the snow (#347, #348).
+export function landing(flight, pad, wind, state = {}) {
   const { ground } = flight
-  const zone = ground.zone?.(site)
+  const zone = ground.zone?.(pad)
+  const toe = zone?.kind === 'toe-in'
+  const site = toe ? toeSpot(zone) : pad
   const dx = site.x - flight.x,
     dz = site.z - flight.z
   const d = Math.hypot(dx, dz)
-  const cap = Math.min(2, d / 8)
+  const cap = Math.min(2, d / (toe ? 4 : 8))
   const vx = d ? (dx / d) * cap : 0,
     vz = d ? (dz / d) * cap : 0
   let { pitch, bank } = cyclic(flight, (vx - flight.vx) / 0.8, (vz - flight.vz) / 0.8)
-  const level = ground.height(site.x, site.z)
+  const level = ground.height(pad.x, pad.z)
   const height = flight.y - level
+  if (toe && height < 6) pitch = clamp(pitch, -0.15, 0.15)
   // On a slope near the snow keep the cabin within 7° of the surface's pitch and 2.5° of level
   // in bank, for the one-runner contact, and keep descending while inside the ring.
   const low = zone?.slope && height < 4
@@ -72,16 +87,20 @@ export function landing(flight, site, wind, state = {}) {
     bank = clamp(bank, -0.12, 0.12)
   }
   const stay = low ? zone.ring - 2.5 : 8
-  state.over = d < (state.over ? stay : 4) && flight.speed < 1
+  state.over = toe
+    ? d < (state.over ? 6 : 4) && flight.speed < 1.5
+    : d < (state.over ? stay : 4) && flight.speed < 1
   let climb
-  if (state.over) climb = -(height > 15 ? 3 : height > 3 ? 1 : 0.5)
+  // A toe-in waits a few metres up until it is over its spot.
+  if (state.over && toe && height < 4 && d > 0.8) climb = (4 - height) * 0.5
+  else if (state.over) climb = -(height > 15 ? 3 : height > 3 ? 1 : 0.5)
   else {
     let hold = level + 30
     for (let r = 0; d > 0 && r <= d; r += 5)
       hold = Math.max(hold, ground.obstacle(flight.x + (dx / d) * r, flight.z + (dz / d) * r) + 10)
     climb = clamp((Math.max(hold, Math.min(flight.y, hold + 60)) - flight.y) * 0.3, -3, 3)
   }
-  const nose = noseFor(zone, site, wind)
+  const nose = toe ? site.heading : noseFor(zone, site, wind)
   return {
     pitch,
     bank,
@@ -102,9 +121,24 @@ export function onApproach(siteId, metres) {
   return { x, y, z, heading: site.heading, rotor: 1 }
 }
 
-// Under rules 2 once one runner of a slope landing is down, lower the other at 2°/s (#347).
-export function staged() {
-  return { lift: -0.25 }
+// Under rules 2 once one runner of a slope landing is down, lower the other at 2°/s (#347). On
+// a toe-in hold the toes on the bar with the lift a little above neutral, easing it as the
+// group steps out, and the cabin level (#348).
+export function staged(flight, contact) {
+  const { stage } = contact
+  if (!('hold' in stage)) return { lift: -0.25 }
+  const zone = stage.zone
+  const spot = toeSpot(zone)
+  const vx = clamp((spot.x - flight.x) * 0.5, -0.5, 0.5),
+    vz = clamp((spot.z - flight.z) * 0.5, -0.5, 0.5)
+  const { pitch, bank } = cyclic(flight, (vx - flight.vx) / 0.8, (vz - flight.vz) / 0.8)
+  return {
+    pitch: clamp(pitch, -0.12, 0.12),
+    bank: clamp(bank, -0.3, 0.3),
+    yaw: clamp(turn(flight.heading, spot.heading) * 1.5, -1, 1),
+    lift: stage.released || stage.done ? 1 : 0.5 * stage.hold,
+    commands: [],
+  }
 }
 
 // Fly from one site to a drop: the autopilot to its hover, then the landing controller.
@@ -145,12 +179,13 @@ export function fly({
   // the obstacles further than CLEAR_OF metres from both pads.
   const transit = { warning: 0, torque: 0, clearance: Infinity }
   const hover = autopilot.route.hover
-  // Rules 2 adds how a slope landing went (#347).
+  // Rules 2 adds how a slope or toe-in landing went (#347, #348).
   const zoned = (landing) =>
     rules === 2
       ? {
           firm: !!landing.firm,
           roll: landing.first?.roll === undefined ? null : landing.first.roll / DEG,
+          toeIn: !!landing.toeIn,
         }
       : {}
   const result = (event, t, landing = {}) => ({
