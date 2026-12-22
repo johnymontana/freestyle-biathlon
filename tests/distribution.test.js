@@ -34,7 +34,7 @@ test('the web upload includes the release checks and all 45 playable layers', ()
   }
   const layers = gameAssets.filter((file) => file.startsWith('scenery/'))
   assert.equal(layers.length, 45)
-  assert.equal(gameAssets.filter((file) => file.startsWith('geo/crests/')).length, 13)
+  assert.equal(gameAssets.filter((file) => file.startsWith('geo/crests/')).length, 14)
   assert.deepEqual(
     layers.sort(),
     readdirSync('src/assets/scenery')
@@ -201,8 +201,8 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   assert.throws(() => checkDist(dir), /release hash/)
 })
 
-test('relateAssets lists the 13 course packs, one per course', () => {
-  assert.equal(relateAssets.length, 13)
+test('relateAssets lists the 14 course packs, one per course', () => {
+  assert.equal(relateAssets.length, 14)
   assert.deepEqual(
     relateAssets,
     lines.map(({ id }) => 'packs/' + id + '.rl.gz'),

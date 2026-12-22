@@ -55,7 +55,7 @@ test('all regional grids cover their own course neighborhoods and fade into GLA1
     assert.ok(edges > 0)
     assert.equal(terrain(layers, tile.x - 20, tile.z), elevation(base, tile.x - 20, tile.z))
   }
-  assert.equal(stations, 14931)
+  assert.equal(stations, 15931)
 })
 
 test('691 independently regenerated 1 m overlap pairs retain both projects at 2 m stations', () => {

@@ -14,6 +14,7 @@ const base = siteById('west-glacier')
 const logan = 'logan-pass'
 const hidden = 'hidden-lake'
 const wolf = 'rising-wolf'
+const iceberg = 'iceberg-lake'
 const overlook = dropFor(logan)
 
 function arrival(id, descent = 0.3) {
@@ -54,7 +55,7 @@ test('a new tour recommends 01 from West Glacier and permits every destination',
   assert.equal(restored.active, false)
   assert.equal(restored.resume(), base)
   assert.equal(restored.active, true)
-  assert.equal(restored.objective, wolf)
+  assert.equal(restored.objective, iceberg)
   assert.equal(restored.completed.size, 0)
 })
 
@@ -187,7 +188,7 @@ test('only the live race finish counts, including after restart and Run again', 
   assert.equal(tour.checkpoint, pickupFor(wolf))
   assert.equal(tour.active, true)
   assert.equal(race.score, score)
-  assert.equal(tour.objective, logan)
+  assert.equal(tour.objective, iceberg)
   assert.equal(tour.finish(race), false)
   assert.equal(tour.finish(replay), false)
   assert.equal(tour.ski(countdown(logan)), false)
@@ -207,18 +208,18 @@ test('only the live race finish counts, including after restart and Run again', 
   const restored = new Tour(storage)
   assert.equal(restored.resume(), pickupFor(wolf))
   assert.deepEqual(restored.choices, [])
-  assert.equal(restored.objective, logan)
+  assert.equal(restored.objective, iceberg)
   assert.deepEqual([...restored.completed.keys()], [wolf])
   restored.contact(arrival(logan))
   skiToFinish(restored, logan)
   assert.equal(restored.objective, hidden)
 })
 
-test('all 13 in mixed order skip completed lines and leave the full park open', () => {
+test('all 14 in mixed order skip completed lines and leave the full park open', () => {
   const storage = store()
   const tour = new Tour(storage)
   tour.start()
-  const order = [13, 1, 5, 8, 12, 10, 7, 6, 4, 3, 2, 9, 11]
+  const order = [13, 1, 14, 5, 8, 12, 10, 7, 6, 4, 3, 2, 9, 11]
   for (const [i, run] of order.entries()) {
     const { id } = lines.find((c) => c.run === run)
     tour.contact(arrival(id))
@@ -238,7 +239,7 @@ test('all 13 in mixed order skip completed lines and leave the full park open', 
   }
   complete.contact(arrival(logan, 1))
   skiToFinish(complete, logan)
-  assert.equal(complete.completed.size, 13)
+  assert.equal(complete.completed.size, 14)
   assert.equal(complete.completed.get(logan).points, 80)
   assert.equal(complete.resume(), pickupFor(logan))
 })
@@ -251,13 +252,17 @@ test('changing catalog order affects suggestions but preserves permanent IDs and
   assert.equal(tour.objective, logan)
   tour.contact(arrival(logan))
   skiToFinish(tour, logan)
-  assert.equal(tour.objective, wolf)
+  assert.equal(tour.objective, iceberg)
   const restored = new Tour(storage)
   assert.equal(restored.resume(), pickupFor(logan))
-  assert.equal(restored.objective, wolf)
+  assert.equal(restored.objective, iceberg)
   assert.ok(restored.completed.has(logan))
   restored.contact(arrival(wolf))
   skiToFinish(restored, wolf)
+  assert.equal(restored.objective, iceberg)
+  restored.resume()
+  restored.contact(arrival(iceberg))
+  skiToFinish(restored, iceberg)
   assert.equal(restored.objective, hidden)
 })
 
@@ -368,5 +373,5 @@ test('blocked or read-only storage keeps progress, bests and restarts usable in 
   skiToFinish(blocked, wolf)
   assert.equal(blocked.exit(), pickupFor(wolf))
   assert.equal(blocked.resume(), pickupFor(wolf))
-  assert.equal(blocked.objective, logan)
+  assert.equal(blocked.objective, iceberg)
 })

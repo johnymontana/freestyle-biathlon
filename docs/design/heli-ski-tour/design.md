@@ -4,7 +4,7 @@
 
 ## Destination
 
-Pilot a helicopter from West Glacier to any of the 13 courses, land at its start, ski the run and take off near the finish to explore the park or fly to the next course.
+Pilot a helicopter from West Glacier to any of the 14 courses, land at its start, ski the run and take off near the finish to explore the park or fly to the next course.
 
 ## Player experience
 
@@ -24,7 +24,7 @@ After a run, the pilot takes off from a pickup site near the finish. Suggest the
 | --- | --- |
 | Lead with the tour and keep Quick Run. | Flying becomes part of the main game while a short ski session or course bookmark stays useful. Requiring a transfer for every direct start would remove that choice. |
 | Start at West Glacier and fly continuously. | The chosen entrance and first destination both fit the park grid. A departure from West Yellowstone would require another landscape or a travel cut. |
-| Recommend courses and leave all 13 open. | A suggested destination helps a new pilot get oriented. Locked courses or mandatory checkpoints would prevent choosing a ski line spotted during a detour. |
+| Recommend courses and leave all 14 open. | A suggested destination helps a new pilot get oriented. Locked courses or mandatory checkpoints would prevent choosing a ski line spotted during a detour. |
 | Let the player pilot every transfer and require a precise touchdown. | Carry momentum through turns and allow lateral drift. The pilot must slow down and settle the skids. An auto-hover or automatic landing would remove the intended challenge. *Superseded for autopilot to a hover by [faster heli transit](../faster-heli-transit/design.md); automatic landing remains out.* |
 | Aim for 3–5 minutes on a typical direct leg. | Leave time to read terrain, change heading and set up an approach. A 1–2 minute sprint would shorten that experience. Nearby starts can take less time and sightseeing has no time limit. *Superseded: the goal is now about 2 minutes, see [faster heli transit](../faster-heli-transit/design.md).* |
 | Author the helicopter in Blender and ship a local GLB. | The player needs a three-dimensional aircraft that can bank and turn through the landscape. Follow the [Blender workflow](../../blender.md) with a reproducible recipe, editable local scene and tracked export. |
@@ -105,8 +105,8 @@ Award once per settled arrival. Bouncing, reopening a menu, watching a replay or
 
 - **New tour** starts at West Glacier with 01 highlighted. Keep existing bests across tours. Confirm before replacing an unfinished tour.
 - **Continue tour** restores the last marked stop and objective. After a course landing, restore the parked aircraft with its available course choices. During an unfinished ski run, return to that same drop. After finishing, restore the pickup site. While exploring or parked off-site, keep the last marked stop as the checkpoint. Explain this on exit. A marked stop gives the pilot a known departure point without having to restore an aircraft in motion or an unverified patch of terrain.
-- Count a course once when the skier finishes it in the tour. Landings, replays and Quick Run leave that count unchanged. After a finish, recommend the next unfinished course in catalog order, wrapping around and skipping completed runs. The pilot can always choose any of the 13.
-- After finishing all 13 distinct courses, show a tour summary with the completed lines and landing grades. Offer **Keep flying** from the last pickup, **New tour** and **Main menu**. The full park stays available.
+- Count a course once when the skier finishes it in the tour. Landings, replays and Quick Run leave that count unchanged. After a finish, recommend the next unfinished course in catalog order, wrapping around and skipping completed runs. The pilot can always choose any of the 14.
+- After finishing all 14 distinct courses, show a tour summary with the completed lines and landing grades. Offer **Keep flying** from the last pickup, **New tour** and **Main menu**. The full park stays available.
 - Save completion by permanent course ID and checkpoint by stable site ID and role. Keep flight records separate from a replaceable tour. Ignore malformed records, recover to West Glacier when the checkpoint is unknown and keep valid bests.
 
 ## Blender helicopter
@@ -150,7 +150,7 @@ Keep the existing thirteen ski routes, shooting ranges, scores, permanent links 
 | Switch cameras while drifting | All three views agree on height, heading, ground speed and descent. Turn the nose without erasing sideways motion. Verify the downward footprint against the ground. |
 | Miss, land elsewhere, then hit too hard | Going around keeps the pilot in control. A safe clearing offers takeoff. Hard impact restores a clear airborne position. None starts a race or awards points. |
 | Land at and just beyond each limit | Exact limits qualify when all other conditions hold. Exceeding one fails that test. The same inputs and contact state give the same result across frame rates. |
-| Finish the tour out of order | Complete 13 first and verify the suggestion wraps to 01. Finish the remaining runs, check the summary and keep flying. A repeated descent never increases the count. |
+| Finish the tour out of order | Complete 13 first and verify the suggestion moves to 14, then wraps to 01. Finish the remaining runs, check the summary and keep flying. A repeated descent never increases the count. |
 | Restore a tour | Reload at a drop site, after a finish and while parked off-site. Check the correct checkpoint, saved bests and absence of duplicate grades. Repeat with storage blocked. |
 | Fly, ski, replay, resume | Finish at least 01 and 13, check a carve, jump, landing and range, seek through the finish, and resume. Neither a second grade nor a second completion appears. Test both direct-link formats with Quick Run. |
 | Use a phone, controller and offline builds | Fly with both thumbs on a narrow screen. Check cockpit legibility, handedness, map pause, controller changes, the installed cache and a disconnected standalone launch. |

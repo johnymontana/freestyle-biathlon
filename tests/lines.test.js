@@ -25,8 +25,8 @@ const read = (id) => JSON.parse(readFileSync(new URL(`../src/assets/lines/${id}.
 const courses = lines.map(({ id }) => ({ baked: read(id), lattice: courseLattice(makeCourse(grid, id)) }))
 const profiles = ['fast', 'safe', 'show']
 
-test('a lines file exists for each of the 13 course ids, with the right run', () => {
-  assert.equal(courses.length, 13)
+test('a lines file exists for each of the 14 course ids, with the right run', () => {
+  assert.equal(courses.length, 14)
   for (const { baked, lattice } of courses) {
     assert.equal(baked.id, lattice.meta.id)
     assert.equal(baked.run, lattice.meta.run, baked.id)
@@ -77,7 +77,7 @@ test('lines have one entry per station, change one lane at a time and enter fork
   }
 })
 
-test('the three lines differ on at least 10 of the 13 courses', () => {
+test('the three lines differ on at least 10 of the 14 courses', () => {
   // Lane numbers are unique per cell in a station, forks included.
   const same = ({ fast, safe, show }) =>
     String(fast.lane) === String(safe.lane) && String(fast.lane) === String(show.lane)

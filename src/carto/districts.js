@@ -1,6 +1,7 @@
 // The park's five course districts (#287) and each course's difficulty class.
-// A course's `region` (src/geo.js, src/descents.js) names its district; the
-// park view groups pins by district and frames a district on demand.
+// A course's `region` (src/geo.js, src/descents.js) names its district, or
+// REGION_DISTRICT does; the park view groups pins by district and frames a
+// district on demand.
 
 // In the order the keyboard and the place menu walk them, west to east.
 export const DISTRICTS = Object.freeze([
@@ -12,8 +13,12 @@ export const DISTRICTS = Object.freeze([
 ])
 export const districtById = (id) => DISTRICTS.find((d) => d.id === id)
 
+// Terrain regions with no district of their own: the Iceberg cirque is in Many Glacier.
+const REGION_DISTRICT = Object.freeze({ iceberg: 'many' })
+
 // The district a course belongs to.
-export const districtOf = (course) => districtById(course.region) ?? DISTRICTS[0]
+export const districtOf = (course) =>
+  districtById(REGION_DISTRICT[course.region] ?? course.region) ?? DISTRICTS[0]
 
 // Each district with its courses and the box around their lines, in local metres:
 // [{ id, name, courses, l, t, r, b, x, z }], only districts with courses.
@@ -21,7 +26,7 @@ const frames = new WeakMap()
 export function districtFrames(courses) {
   if (frames.has(courses)) return frames.get(courses)
   const out = DISTRICTS.map((d) => {
-    const own = courses.filter((c) => c.region === d.id)
+    const own = courses.filter((c) => districtOf(c) === d)
     if (!own.length) return null
     let l = Infinity,
       t = Infinity,

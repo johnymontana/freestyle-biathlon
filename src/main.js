@@ -694,7 +694,7 @@ $('how').onclick = () => {
     [
       'trees',
       'Read the snow',
-      'On runs 08–13, turn early on blue ice and keep speed through powder. Steer around the hollows at tree trunks. Pause and choose Weather for the mountain panorama.',
+      'On runs 08–14, turn early on blue ice and keep speed through powder. Steer around the hollows at tree trunks. Pause and choose Weather for the mountain panorama.',
     ],
     [
       'history',
@@ -804,7 +804,7 @@ function tourMenu() {
   panel(
     'Glacier National Park',
     'Heli-Ski Tour',
-    '<p>Fly from West Glacier to any of the 13 runs. Land inside a start ring to ski the line.</p>' +
+    '<p>Fly from West Glacier to any of the 14 runs. Land inside a start ring to ski the line.</p>' +
       (tour.saved ? checkpoint() : ''),
     [...(tour.saved ? [['Continue tour', board]] : []), ['New tour', newTour]],
     hideMenu,

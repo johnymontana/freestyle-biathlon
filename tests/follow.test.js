@@ -71,7 +71,7 @@ for (const [id, limit] of [
     assert.ok(rms < limit, `${rms.toFixed(2)} m`)
   })
 
-test('the rider enters every fork its line enters and none that it avoids, on all 13 courses', () => {
+test('the rider enters every fork its line enters and none that it avoids, on all 14 courses', () => {
   for (const [id, course] of courses) {
     const via = throughForks(course)
     assert.ok(

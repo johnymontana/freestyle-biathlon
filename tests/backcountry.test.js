@@ -15,8 +15,11 @@ const courses = lines
   .toSorted((a, b) => a.difficulty - b.difficulty)
   .map(({ id }) => makeCourse(grid, id))
 
+// Runs 8 to 13 climb in difficulty; a later descent joins at the difficulty that suits it.
 test('six progressively steeper lines have more snow, wildlife and rooted obstacles', () => {
-  assert.equal(courses.length, 6)
+  const progression = courses.filter((c) => c.run <= 13)
+  assert.equal(progression.length, 6)
+  assert.equal(courses.length, 7)
   let angle = 0,
     depth = 0,
     count = 0
@@ -24,10 +27,12 @@ test('six progressively steeper lines have more snow, wildlife and rooted obstac
     const { trees, sample } = c.snow
     const profile = c.pts.map((p, i) => sample(i * 2, 0))
     const average = profile.reduce((s, p) => s + p.powder, 0) / profile.length
-    assert.ok(c.meanAngle > angle && average > depth && trees.length > count, c.name)
-    angle = c.meanAngle
-    depth = average
-    count = trees.length
+    if (progression.includes(c)) {
+      assert.ok(c.meanAngle > angle && average > depth && trees.length > count, c.name)
+      angle = c.meanAngle
+      depth = average
+      count = trees.length
+    }
     assert.ok(profile.some((p) => p.moguls > 0.9) && profile.some((p) => p.ice > 0.8))
     assert.ok(profile.every((p) => Number.isFinite(p.height) && p.powder >= 0))
     assert.equal(new Race(c).items.filter((i) => i.kind === 'animal').length, 3 + c.difficulty)
@@ -115,7 +120,7 @@ test('knees absorb alternating crests while the two legs retain their bone lengt
 })
 
 test('rounded snow lips follow the launch profile and meet the surrounding snow', () => {
-  for (const course of courses.slice(3)) {
+  for (const course of courses.filter((c) => c.difficulty >= 4)) {
     const r = new Race(course)
     for (const lip of r.items.filter((i) => i.kind === 'jump')) {
       assert.equal(rampRise(lip, lip.d - lip.length), 0)

@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Heli-ski. Freestyle. Biathlon.</strong><br>
-  Fly a helicopter onto the peaks of Montana’s Glacier National Park, drop into one of 13 backcountry courses on real elevation data and chase a perfect run, all in the browser.
+  Fly a helicopter onto the peaks of Montana’s Glacier National Park, drop into one of 14 backcountry courses on real elevation data and chase a perfect run, all in the browser.
 </p>
 
 <p align="center">
@@ -15,7 +15,7 @@
   <img alt="Node.js 22.12+" src="https://img.shields.io/badge/node-22.12%2B-3c873a">
   <img alt="Three.js" src="https://img.shields.io/badge/three.js-WebGL%202-111111">
   <img alt="Vite" src="https://img.shields.io/badge/vite-static%20%2B%20offline-646cff">
-  <img alt="13 courses" src="https://img.shields.io/badge/courses-13-e8572a">
+  <img alt="14 courses" src="https://img.shields.io/badge/courses-14-e8572a">
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
   <a href="#heli-ski-tour">Heli-Ski Tour</a> ·
   <a href="#race-rivals">Race rivals</a> ·
   <a href="docs/gameplay.md">Player guide</a> ·
-  <a href="docs/gameplay.md#explore-the-terrain">13 courses</a> ·
+  <a href="docs/gameplay.md#explore-the-terrain">14 courses</a> ·
   <a href="#3d-models">3D models</a> ·
   <a href="#deploy-to-vercel">Deploy to Vercel</a> ·
   <a href="#architecture">Architecture</a> ·
@@ -82,7 +82,7 @@ _02 Hidden Lake · A backflip off the first jump, seen from the in-game [replay 
 | ![Logan Pass heat in sixth of eight with two closing arrows on the bottom edge for rivals 4 m and 14 m behind](docs/screenshots/heat-field.webp) | ![The top three riders on the podium beside the Logan Pass finish arch with their names along the bottom](docs/screenshots/podium.webp) |
 
 - **Try the [first jump](docs/gameplay.md#try-the-first-jump).** Hold Space on approach, release at takeoff and tap Q, E and R. Tap Space again in the green window. A perfect landing earns 3,750 points for that combination and triggers Rush.
-- **[Pick a line](docs/gameplay.md#off-piste-progression).** Go through a cyan arch for crystals and an XL jump. On runs 08–13, read the snow above the speedometer. Turn early on ice and carry speed through powder.
+- **[Pick a line](docs/gameplay.md#off-piste-progression).** Go through a cyan arch for crystals and an XL jump. On runs 08–14, read the snow above the speedometer. Turn early on ice and carry speed through powder.
 - **[Clear both ranges](docs/gameplay.md#shooting-ranges).** Each gives you five targets, eight shots (five against rivals) and 16 seconds. Hold Shift to steady your aim. Clearing all five earns 750 extra points.
 - **[Watch it back](docs/gameplay.md#instant-replay).** Press I for the last eight seconds or choose **Watch replay** at the finish. Loop a highlight, switch between five cameras and slow playback to ⅛×.
 

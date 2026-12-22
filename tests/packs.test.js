@@ -24,8 +24,8 @@ const packs = lines.map(({ id }) => {
   return { id, entry, file, raw, lattice: courseLattice(makeCourse(grid, id)) }
 })
 
-test('the manifest lists the 13 courses, built by a CLI 1.6 or later', () => {
-  assert.equal(manifest.length, 13)
+test('the manifest lists the 14 courses, built by a CLI 1.6 or later', () => {
+  assert.equal(manifest.length, 14)
   for (const { entry } of packs) assert.match(entry.cli, /^1\.(?:[6-9]|\d{2,})\./)
 })
 
@@ -46,7 +46,7 @@ test('the manifest SHA-256 matches each gzipped file', () => {
     assert.equal(createHash('sha256').update(file).digest('hex'), entry.sha256, `${id}: ${regenerate}`)
 })
 
-test('the 13 gzipped packs total under 2.5 MB', () => {
+test('the 14 gzipped packs total under 2.5 MB', () => {
   assert.ok(packs.reduce((sum, { file }) => sum + file.length, 0) < 2.5e6)
 })
 

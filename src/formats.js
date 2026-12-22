@@ -46,6 +46,7 @@ export const COURSE_FORMATS = Object.freeze({
   'garden-wall': all('showoff'),
   'mount-brown': all('pursuit'),
   'rising-wolf': all('race'),
+  'iceberg-lake': all('sprint'),
 })
 export const formatsFor = (courseId) => COURSE_FORMATS[courseId] ?? ['race']
 

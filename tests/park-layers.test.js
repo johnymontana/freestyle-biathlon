@@ -401,6 +401,6 @@ test("each course's west flag agrees with the derived Divide at its start and fi
       if ((side === 'pacific') !== spec.west) disagree.push(`${spec.id} ${end}`)
     }
   }
-  assert.equal(lines.length, 13)
+  assert.equal(lines.length, 14)
   assert.deepEqual(disagree, [...WEST_FLAG_KNOWN])
 })

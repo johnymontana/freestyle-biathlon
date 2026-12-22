@@ -49,6 +49,15 @@ function* ring(mode, seed, a, b) {
   }
 }
 
+// Every spot on a 4 px grid over the map, nearest the anchor first: a crowded phone chart can
+// fill all of a pin's ring slots.
+function spots({ radius }, w, h, a, b) {
+  const all = []
+  for (let x = radius; x <= w - radius; x += 4) for (let y = radius; y <= h - radius; y += 4) all.push([x, y])
+  const far = ([x, y]) => Math.hypot(x - a, y - b)
+  return all.sort((p, q) => far(p) - far(q))
+}
+
 // Numbered pins show on the park-wide course map and on every flight map.
 export const showPins = (view, state) => isWide(view) || !!state.air
 
@@ -129,6 +138,7 @@ export function layout(view, state, c) {
         inset: mode.radius,
         keep: clearance,
         slots: [...ring(mode, line.seed, a, b)],
+        spare: state.pinMode === 'chart' ? () => spots(mode, w, h, a, b) : null,
         line,
         mode,
       })

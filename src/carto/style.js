@@ -623,7 +623,7 @@ export const slope = Object.freeze({
   arrows: Object.freeze({ colour: '#2a3741', alpha: 0.55, spacing: 64, min: 12, max: 50, size: 7 }),
 })
 
-// Snow along the course corridor (runs 8 to 13): colour and pattern by surface.
+// Snow along the course corridor (runs 8 to 14): colour and pattern by surface.
 export const snowBand = Object.freeze({
   ice: '#9fdcef',
   iceHatch: '#2f7fa6',

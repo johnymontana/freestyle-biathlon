@@ -49,6 +49,7 @@ No live claims (today's snow, weather or road status) and no name origins. Name 
 | 11  | Garden Wall     | Bishops Cap, 2,782 m (`peaks`). The layered rock formed in an inland sea about 1.5 billion years ago (`geology`).                                     |
 | 12  | Mount Brown     | Mount Brown, 2,611 m (`peaks`). The rock slid some 80 km east along a fault (`geology`).                                                              |
 | 13  | Rising Wolf     | Rising Wolf Mountain, 2,900 m (`peaks`). Snow on this face melts toward the Gulf of Mexico (`watershed`).                                             |
+| 14  | Iceberg Lake    | Iceberg Lake covers about 44 hectares and drains to Hudson Bay (`lakes`, `watershed`). Mount Wilbur, 2,841 m (`peaks`).                               |
 
 ## Flight callouts
 
