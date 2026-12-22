@@ -1069,7 +1069,7 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
   air = { scene, camera: world.camera.clone(), names: true, elapsed: 0 }
   // Flight rules 2 (ADR 0049) loads its model and air with the scene, so rules 1 never fetches it.
   const [assets, { model: two, fallback }] = await Promise.all([
-    flightAssets(),
+    flightAssets(rules === 2),
     flightModel(rules, () => import('./flight-rules2.js')),
   ])
   if (fallback) {
@@ -1097,8 +1097,11 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
   // names them too, for the browser tests.
   tour.rules = air.flight.rules
   $('flight').dataset.rules = air.flight.rules
-  air.scenery = two?.createScenery(scene, ground, sky, air.park, air.views)
+  air.scenery = two?.createScenery(scene, ground, sky, air.park, air.views, assets.figure)
   air.contact = new Touchdown(air.flight)
+  air.flight.objective = tour.objective
+  // The group waits outside at a pickup or a drop (#352).
+  two?.rules2.wait(air.contact, site)
   air.autopilot = new Autopilot(air.flight)
   air.lesson = site.role === 'base' ? 0 : null
   nav.hidden = true
@@ -1113,6 +1116,7 @@ function lesson(dt) {
   const { contact, autopilot } = air
   const time = contact.parked || autopilot.isActive || air.lesson === null ? null : (air.lesson += dt)
   const touch = mobile()
+  if (contact.stage?.skip) return touch ? 'Tap to skip' : readPad() ? 'A · Skip' : 'Enter · Skip'
   return atlas.flightLesson(contact, time, { touch, sticks: touch || readPad(), swap: options.swap })
 }
 
@@ -1161,15 +1165,28 @@ function updateFlight(ts, dt, delta) {
   if (type === 'grounded') air.flight.model.restart(air.contact, tour, event)
   if (struck) resetInput()
   if (struck || arrival) air.autopilot.disengage()
+  if (type === 'recovered' && air.contact.parked) air.flight.model.wait(air.contact, tour.checkpoint)
+  // Rules 2's group steps out before the runs are offered (#352).
+  if (arrival) air.landing = arrival
+  const unloading = arrival && air.flight.model?.unload(air.contact, arrival)
+  if (air.contact.stage?.skip && readPad()?.buttons[0]?.pressed) skipStage()
   air.elapsed += dt
   if (graphics.sample(delta)) world.setQuality(graphics.detail)
-  if (arrival || (type === 'recovered' && tour.choices.length)) return offerRuns(arrival, event.title)
+  if (type === 'unloaded' || (arrival && !unloading)) return offerRuns(air.landing)
+  if (type === 'recovered' && tour.choices.length) return offerRuns(null, event.title)
   if (graphics.due(ts) || event) {
     const { rotor, power, speed } = air.flight
     sound.flight({ rotor, power, speed, view: air.views.view })
     drawFlight(event)
   }
 }
+
+// Confirm hurries the group out (#352): Enter or Space, A on a controller, or a tap clear of the
+// controls.
+function skipStage() {
+  if (air && !paused) air.contact.stage?.skip?.()
+}
+$('flight').addEventListener('click', (e) => e.target === e.currentTarget && skipStage())
 
 // Landing bests set under flight rules 1 stay apart (ADR 0049); show one for comparison.
 function legacyBest() {
@@ -2534,8 +2551,10 @@ window.addEventListener('keydown', (e) => {
   // The finish flow (#186) takes no other keys: the map, pause or a trick would close its board.
   if ((finish?.active || hold) && !replay) return
   if (air) {
-    if (!paused) pilot.keydown(e)
-    else if (!e.repeat && !$('atlas').hidden) {
+    if (!paused) {
+      pilot.keydown(e)
+      if (e.code === 'Enter' || e.code === 'Space') skipStage()
+    } else if (!e.repeat && !$('atlas').hidden) {
       if (e.code === 'Escape' || e.code === 'KeyM') atlas.close()
       else if (e.code === 'KeyN') $('mapNames').click()
     } else if (!e.repeat && !air.drop && (e.code === 'Escape' || e.code === 'KeyP')) {

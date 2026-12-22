@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { mistTransmission, sunVector } from './atmosphere.js'
+import { createFigures } from './flight-figures.js'
 import { createPlumes } from './flight-plumes.js'
 import { stakeOpacity, stakeSpot, staked } from './flight-whiteout.js'
 
@@ -246,8 +247,10 @@ function overcast(park, flatLight) {
 }
 
 // Everything flight rules 2 adds to the scene. `views.view` picks the veil: chase and cockpit
-// have it, and the downward view looks through the blown snow alone.
-export function createScenery(scene, ground, air, park, views) {
+// have it, and the downward view looks through the blown snow alone. `figure`, where the skier model
+// loaded, makes a skier scene for the group (#352).
+export function createScenery(scene, ground, air, park, views, figure) {
+  const figures = figure && createFigures(scene, ground, park, views, figure(), VEIL_ORDER + 2)
   const plumes = createPlumes(scene, ground, air, park.air)
   const puffs = snow(),
     white = veil(),
@@ -280,6 +283,9 @@ export function createScenery(scene, ground, air, park, views) {
     // The pennant streams downwind.
     const wind = air.surface(near, flight.clock)
     if (wind.speed > 0.5) pole.rotation.y = Math.atan2(-wind.wz, wind.wx)
+    // The wash flutters it (#352).
+    const wash = flight.power * Math.max(0, 1 - Math.hypot(near.x - flight.x, near.z - flight.z) / 40)
+    if (!flight.reduceMotion) pole.rotation.y += 0.2 * wash * Math.sin(flight.clock * 19)
   }
 
   function blowing(flight) {
@@ -308,6 +314,7 @@ export function createScenery(scene, ground, air, park, views) {
       light(flight.flat ?? 0)
       blowing(flight)
       plant(flight)
+      figures?.update(flight)
       const { view } = views
       white.material.uniforms.opacity.value = view === 'downward' ? 0 : flight.veil
       white.userData.near = view === 'cockpit' ? CABIN : 0
@@ -318,6 +325,7 @@ export function createScenery(scene, ground, air, park, views) {
     },
     dispose() {
       plumes.dispose()
+      figures?.dispose()
       for (const mesh of [puffs, white, pole, shadow, fade]) {
         mesh.removeFromParent()
         mesh.geometry.dispose()

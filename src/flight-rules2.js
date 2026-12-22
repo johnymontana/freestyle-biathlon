@@ -14,6 +14,7 @@ import {
 } from './flight-power.js'
 import { blow, clarity, clearAir } from './flight-whiteout.js'
 import { clearApproach, debrief, watch } from './flight-score2.js'
+import { unload, wait } from './flight-group.js'
 import { clearCounts, newLeg, restart, shudder, strike } from './flight-strikes.js'
 import { THIN, grade, instrument, takeoffGap, touch } from './flight-landing2.js'
 import { clamp, mix } from './terrain.js'
@@ -109,6 +110,7 @@ export const rules2 = Object.freeze({
     // Counts for the test pilot and, on Expert, the exceedances a logbook will read (#355).
     flight.settles = flight.clamps = flight.exceedances = 0
     clearCounts(flight)
+    flight.huddle = null
   },
   // On every restore, so a recovery starts with a fresh transient and no stale air.
   reset(flight) {
@@ -118,7 +120,9 @@ export const rules2 = Object.freeze({
     flight.spent = flight.settling = flight.overTorque = flight.tailwind = false
     flight.slip = 0
     flight.sinking = flight.settlingRisk = 0
-    flight.wind = flight.unloading = null
+    flight.wind = null
+    // A group that has stepped out stays out (#352).
+    if (flight.unloading?.share !== 1) flight.unloading = null
     clearAir(flight)
     clearApproach(flight)
   },
@@ -136,7 +140,7 @@ export const rules2 = Object.freeze({
   },
 
   // The group aboard follows the objective's drop, less the share that stepped out at a toe-in
-  // (#348).
+  // (#348) or after any other landing (#352).
   load(flight) {
     const { objective, unloading } = flight
     const share = unloading?.objective === objective ? unloading.share : 0
@@ -163,6 +167,9 @@ export const rules2 = Object.freeze({
   landed(flight, site) {
     if (site) newLeg(flight)
   },
+  // The group steps out after an arrival, and waits where the tour sets the aircraft down (#352).
+  unload,
+  wait,
   // The landing panel's score (#350).
   debrief,
   instrument,

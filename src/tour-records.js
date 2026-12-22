@@ -144,7 +144,7 @@ export class Tour {
 
   contact(event) {
     if (!this.#active || this.#run || !event) return
-    if (event.type === 'recovered') return
+    if (event.type === 'recovered' || event.type === 'unloaded') return
     const contact = event.first ?? event
     if (this.#seen.has(contact)) return
     this.#seen.add(contact)

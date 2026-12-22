@@ -298,8 +298,9 @@ export function skier(sky, scene, level = 0, look = PLAIN) {
   const rig = { rifle: !!rifle }
   // The pose is filled in place each frame; it holds until the next call.
   const filled = motionFrame()
-  function pose(r, t, slopeUp) {
-    const frame = motion(r, t, slopeUp, filled, rig)
+  const pose = (r, t, slopeUp) => set(motion(r, t, slopeUp, filled, rig))
+  // Puts the bones in a frame from motion(), or from still() for a rider at rest (#352).
+  function set(frame) {
     pivot.quaternion.copy(frame.pivot)
     pivot.position.y = 0.89 - frame.sink
     pelvis.bone.position.copy(frame.hips)
@@ -315,5 +316,5 @@ export function skier(sky, scene, level = 0, look = PLAIN) {
     rifle?.pose(frame)
     return frame
   }
-  return { root, pose, sides, rig }
+  return { root, pose, set, sides, rig }
 }

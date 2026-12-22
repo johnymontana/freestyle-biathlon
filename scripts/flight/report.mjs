@@ -9,7 +9,7 @@
 // of terrain warning, its least clearance over the obstacles away from both pads, the landing
 // zone (#346), how the second runner came down on a slope (#347), the seconds of the landing flown
 // with the snow cloud at half or more (#349), the five parts of the score (#350) and what it struck
-// or landed hard on (#351). It then flies the Rising Wolf toe-in on Standard over TRIES gust phases
+// or landed hard on (#351), and the load before and after the group steps out (#352). It then flies the Rising Wolf toe-in on Standard over TRIES gust phases
 // and fails under TOE arrivals (#348), and climbs out of every site on Expert toward Rising Wolf, whose group is the heaviest, and toward one other
 // drop, a different one for each site, failing on any strike (#346). tests/flight-pilot.test.js
 // climbs out toward other drops and on the other levels. --climbs flies every pair, which
@@ -39,6 +39,9 @@ function zone(id) {
   return kind === 'toe-in' ? 'toe-in bar' : kind + (slope ? ' ' + slope + '°' : '') + ' · ' + ring + ' m'
 }
 const second = (r) => (r.toeIn ? 'toes' : r.roll === null ? '—' : r.roll.toFixed(1) + (r.firm ? ' firm' : ''))
+// The load on the last of the approach and once the group is out (#352). A toe-in is light already.
+const group = ({ loads }) =>
+  loads ? loads.map((n) => (n === null ? 'stepping out' : n.toFixed(3))).join(' → ') : '—'
 const passing = (grade) => ['S', 'A', 'B'].includes(grade)
 const drops = sites.filter((site) => site.role === 'drop').sort((a, b) => gradeOf(a.id) - gradeOf(b.id))
 let failed = false
@@ -60,6 +63,7 @@ for (const site of drops)
             `${r.whiteout.toFixed(1)} | ${r.parts.join('+') || '—'} | ` +
             `${[...r.strikes, ...(r.hard ? [r.hard + ' hard'] : [])].join(', ') || '—'} | `
           : '') +
+        (rules === 2 ? `${group(r)} | ` : '') +
         `${ok ? 'ok' : 'FAIL'} |`,
     )
   }
@@ -71,11 +75,11 @@ const table = [
   '| Pilot grade | Drop | Handling | Event | Landing | Points | Landing s | Total s | Impacts | Max power | ' +
     (rules === 2
       ? 'Settling | Torque clamps | Autopilot over torque s | Terrain warning s | Least clearance m | ' +
-        'Zone | Second runner °/s | Whiteout s | Score parts | Strikes and hard landings | '
+        'Zone | Second runner °/s | Whiteout s | Score parts | Strikes and hard landings | Load before and after | '
       : '') +
     '|',
   '|---|---|---|---|---|---|---|---|---|---|---|' +
-    (rules === 2 ? '---|---|---|---|---|---|---|---|---|---|' : ''),
+    (rules === 2 ? '---|---|---|---|---|---|---|---|---|---|---|' : ''),
   ...rows,
   '',
 ]
@@ -109,13 +113,15 @@ if (rules === 2) {
     }))
   })
   const strikes = climbs.filter((r) => r.strike)
+  const boarded = climbs.filter((r) => r.empty === 1 && r.load > 1).length
   const least = climbs.reduce((a, b) => (b.clearance < a.clearance ? b : a))
   const longest = climbs.reduce((a, b) => (b.hold > a.hold ? b : a))
   failed ||= strikes.length > 0
   table.push(
     `Climb-outs from every site${every ? ' to every other drop on Expert, and to Rising Wolf at every Handling level' : ' to Rising Wolf and one other drop on Expert'}: ${strikes.length} strikes in ${climbs.length}. ` +
       `Least clearance ${least.clearance.toFixed(1)} m, ${least.leg}. ` +
-      `Longest over the pad ${longest.hold.toFixed(1)} s, ${longest.leg}.`,
+      `Longest over the pad ${longest.hold.toFixed(1)} s, ${longest.leg}. ` +
+      `The group boarded first on ${boarded}, all from pickups.`,
     ...strikes.map((r) => `- ${r.leg}: ${r.strike}`),
     '',
   )
