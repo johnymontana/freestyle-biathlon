@@ -23,14 +23,30 @@ function nearest(state) {
   return rider
 }
 
+// The follower ignores piste lane targets while riding a fork. Sample at
+// adoption so seeking past the exit cannot turn a skipped aim into a caption.
+// Cache per recorded row without changing the tape or its steering inputs.
+const onFork = new WeakMap()
+function ignoredLane(tape, row, path, t) {
+  if (path?.[1]?.label !== 'Belief') return false
+  if (!onFork.has(row)) {
+    const track = tape.rivals.find((r) => r.id === row.rider)
+    onFork.set(row, !!(track && tape.sampleRival(track, t)?.line))
+  }
+  return onFork.get(row)
+}
+
 export function thoughtAt(tape, state, t, selected) {
   const rider = selected || nearest(state)
   if (!rider) return null
   // Intents retain their heat times for re-racing. Reasons use tape seconds.
-  const clock = t + (tape.heatOffset ?? 0)
+  const offset = tape.heatOffset ?? 0
+  const clock = t + offset
   const it = tape.intents.findLast((row) => row.rider === rider && row.t <= clock)
-  const intent = it?.tactic && clock < it.expiry ? it : null
-  const reason = tape.reasons.findLast((row) => row.rider === rider && row.t <= t && t - row.t < 3)
+  const intent =
+    it?.tactic && clock < it.expiry && !ignoredLane(tape, it, it.because, it.t - offset) ? it : null
+  const last = tape.reasons.findLast((row) => row.rider === rider && row.t <= t && t - row.t < 3)
+  const reason = last && !ignoredLane(tape, last, last.path, last.t) ? last : undefined
   const name = tape.names[tape.riders.indexOf(rider)] ?? rider
   return { name, intent, reason }
 }

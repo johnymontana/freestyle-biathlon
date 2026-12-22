@@ -37,7 +37,7 @@ const reason = (t, rider, path) => ({
   path,
 })
 
-function recording() {
+function recording(line = null) {
   const heat = new Heat(course, [
     { id: 'player', name: 'You', drive: human },
     { id: 'a', name: 'Ada', drive() {} },
@@ -49,7 +49,9 @@ function recording() {
     Object.assign(rider.race, { phase: 'ski', x: [0, 7, 2][i], speed: 10 })
   const env = { mode: 1, seconds: 12, drift: 15 }
   heat.clock = 4
+  heat.riders[2].race.line = line
   tape.record(race, 0, env)
+  heat.riders[2].race.line = null
   heat.reasons = [reason(6, 'b', block), reason(10, 'b', surprise)]
   heat.intents.push(
     { tick: 540, t: 6, rider: 'b', tactic: 'block', expiry: 7, because: block },
@@ -101,6 +103,42 @@ test('tape times, rider choice, paths and moments survive closing the heat and s
   assert.equal(at(2, 'a').name, 'Ada')
   assert.equal(at(2, 'a').reason, undefined)
   assert.equal(at(1.99).reason, undefined)
+})
+
+test('a piste lane ignored on a fork never explains a move, even when seeking past its exit', () => {
+  const avoid = [
+    { label: 'Tactic', key: 'settle', rel: '' },
+    { label: 'Belief', key: 'ice@r13:s24:l0', rel: '' },
+    { label: 'Spot', key: 'r13:s24:l0', rel: 'ABOUT' },
+  ]
+  const fork = course.glades.find((g) => g.type === 'shortcut')
+  assert.ok(fork)
+  for (const line of [fork, null]) {
+    const { tape, race } = recording(line)
+    tape.intents = [
+      {
+        tick: 1170,
+        t: 13,
+        rider: 'b',
+        tactic: 'settle',
+        reason: 'hazard',
+        lane: -7.5,
+        expiry: 13.3,
+        because: avoid,
+      },
+    ]
+    tape.reasons = [{ ...reason(9, 'b', avoid), kind: 'avoid', station: 24, lane: 0 }]
+    const read = readTape(writeTape(tape), race)
+    for (const t of [10, 9.1, 10]) {
+      const pose = read.sample(t)
+      assert.equal(!!pose.rivals.find((r) => r.id === 'b').line, !!line && t < 10)
+      const thought = thoughtAt(read, pose, t, 'b')
+      assert.equal(!!thought.reason, !line)
+      assert.equal(!!thought.intent, !line && t < 9.3)
+    }
+    assert.deepEqual(read.intents, tape.intents)
+    assert.deepEqual(read.reasons, tape.reasons)
+  }
 })
 
 test('captions and decisions can each round-trip without the other log', () => {
