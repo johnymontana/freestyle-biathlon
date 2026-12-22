@@ -6,7 +6,7 @@ import { lines, makeCourse } from '../src/geo.js'
 import { Race } from '../src/race.js'
 import { ReplayTape } from '../src/replay.js'
 import { landingGrade } from '../src/touchdown.js'
-import { Tour } from '../src/tour-records.js'
+import { Tour, landingRecord } from '../src/tour-records.js'
 import { grid } from './grid.js'
 import { store } from './storage.js'
 
@@ -90,6 +90,47 @@ test('one approach serves both lines, and the higher site record outlives a new 
   assert.equal(storage.getItem('rush.best.0'), '1450')
   assert.equal(storage.getItem('rush.best.logan-pass'), '2700')
   assert.equal(personalBest(lines[0], 0, storage), 2700)
+})
+
+test('landing bests are kept per flight rules and a rules 1 tour resumes under rules 2 (ADR 0049)', () => {
+  assert.equal(landingRecord(overlook.id), overlook.id)
+  assert.equal(landingRecord(overlook.id, 1), overlook.id)
+  assert.equal(landingRecord(overlook.id, 2), overlook.id + '.flight2')
+  // A tour flown and saved under flight rules 1, before rules 2 became the default.
+  const storage = store()
+  const old = new Tour(storage)
+  assert.equal(old.rules, 1)
+  old.start()
+  old.contact(arrival(logan))
+  assert.equal(old.best(overlook.id), 80)
+  assert.equal(storage.getItem('rush.landing.' + overlook.id), '80')
+  // Under rules 2 it resumes at the same stop, with its progress, and its rules 1 best stays readable.
+  const tour = new Tour(storage)
+  tour.rules = 2
+  assert.equal(tour.resume(), overlook)
+  assert.deepEqual(tour.choices, [logan, hidden])
+  assert.equal(tour.best(overlook.id), null)
+  assert.equal(tour.best(overlook.id, 1), 80)
+  skiToFinish(tour, logan)
+  assert.deepEqual(tour.completed.get(logan), { points: 80, grade: 'A' })
+  // A weaker rules 2 landing sets the rules 2 best and leaves the rules 1 best alone.
+  tour.resume()
+  tour.takeOff()
+  assert.equal(tour.contact(arrival(hidden, 1)).previous, null)
+  assert.equal(tour.best(overlook.id), 66)
+  assert.equal(tour.best(overlook.id, 1), 80)
+  assert.equal(storage.getItem('rush.landing.' + overlook.id), '80')
+  assert.equal(storage.getItem('rush.landing.' + overlook.id + '.flight2'), '66')
+  // A better one raises only the rules 2 best; a rules 1 flight still compares with its own.
+  tour.takeOff()
+  assert.equal(tour.contact(arrival(logan, 0)).previous, 66)
+  assert.deepEqual([tour.best(overlook.id), tour.best(overlook.id, 1)], [86, 80])
+  const one = new Tour(storage)
+  one.rules = 1
+  one.resume()
+  one.takeOff()
+  assert.equal(one.contact(arrival(logan, 0.3)).previous, 80)
+  assert.deepEqual([one.best(overlook.id), one.best(overlook.id, 2)], [80, 86])
 })
 
 test('a pickup, parking, impact or a nearby start never authorizes a ski run', () => {

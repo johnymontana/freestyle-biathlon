@@ -18,8 +18,9 @@ export { createAir } from './flight-air.js'
 export { createPlumes } from './flight-plumes.js'
 
 // Flight rules 2 (ADR 0049): power, weight and the air for Flight, and the matching autopilot
-// behaviour. The game imports this module only for a tour flown with ?flight=2, so rules 1
-// carries none of it. Flight and Autopilot reach it through `flight.model`.
+// behaviour. The game imports this module lazily when a tour flight starts under rules 2, the
+// default, so the entry bundle and a rules 1 flight (?flight=1) carry none of it. Flight and
+// Autopilot reach it through `flight.model`.
 
 // Drag through the air (#342): 0.35 per m/s up to 12 m/s, so a hover drifts with the wind,
 // then 0.15 per m/s more, so steady speed keeps rising with the stick.

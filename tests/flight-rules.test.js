@@ -1,17 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { HANDLING, flightModel, flightRulesFor, handlingScale } from '../src/flight-rules.js'
+import { FLIGHT_RULES, HANDLING, flightModel, flightRulesFor, handlingScale } from '../src/flight-rules.js'
 import { Flight } from '../src/flight-motion.js'
 import { rules2 } from '../src/flight-rules2.js'
 import { gameDefaults, handlingFor, readControls, writeControls } from '../src/controls.js'
 import { store } from './storage.js'
 
-test('flight rules default to 1 and only ?flight=2 selects rules 2', () => {
-  assert.equal(flightRulesFor(''), 1)
-  assert.equal(flightRulesFor('?run=13'), 1)
+test('flight rules default to 2 and only ?flight=1 selects rules 1', () => {
+  assert.deepEqual(FLIGHT_RULES, [1, 2])
+  assert.equal(flightRulesFor(''), 2)
+  assert.equal(flightRulesFor('?run=13'), 2)
   assert.equal(flightRulesFor('?flight=2'), 2)
   assert.equal(flightRulesFor(new URLSearchParams('run=1&flight=2')), 2)
-  for (const value of ['1', '3', '', 'two', '2.0']) assert.equal(flightRulesFor('?flight=' + value), 1)
+  assert.equal(flightRulesFor('?flight=1'), 1)
+  assert.equal(flightRulesFor(new URLSearchParams('run=13&flight=1')), 1)
+  for (const value of ['3', '', 'two', '1.0', '01']) assert.equal(flightRulesFor('?flight=' + value), 2)
 })
 
 test('Handling has three levels that scale the air, standard by default, and survives a reload', () => {

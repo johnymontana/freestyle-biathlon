@@ -159,6 +159,17 @@ test('an export carries every best by format and rules version, and import resto
   assert.equal(other.getItem('rush.best.logan-pass.showoff'), '9000', 'a higher best stays')
 })
 
+test('the file carries each flight rules landing best under its own record (ADR 0049)', () => {
+  const site = dropFor('logan-pass').id
+  const storage = store({ ['rush.landing.' + site]: '80', ['rush.landing.' + site + '.flight2']: '64' })
+  const file = new Profile({ storage }).export()
+  assert.deepEqual(JSON.parse(file).records.landings, { [site]: 80, [site + '.flight2']: 64 })
+  const other = store({ ['rush.landing.' + site + '.flight2']: '70' })
+  new Profile({ storage: other }).import(file)
+  assert.equal(other.getItem('rush.landing.' + site), '80')
+  assert.equal(other.getItem('rush.landing.' + site + '.flight2'), '70', 'a higher best stays')
+})
+
 test('import moves records to another browser and never lowers a best', () => {
   const { storage } = today()
   const file = new Profile({ storage }).export()
@@ -207,11 +218,14 @@ test('records ignore bad values and the web and offline builds share one format'
     'rush.best.logan-pass': '-5',
     'rush.landing.west-glacier': '101',
     'rush.landing.hidden-lake-overlook': '88',
+    'rush.landing.hidden-lake-overlook.flight2': '71',
+    'rush.landing.west-glacier.flight2': '-1',
     'rush.tour': '{broken',
   })
   const r = records(storage)
   assert.deepEqual(r.bests, {})
-  assert.deepEqual(r.landings, { 'hidden-lake-overlook': 88 })
+  // Each flight rules keeps its own landing best (ADR 0049).
+  assert.deepEqual(r.landings, { 'hidden-lake-overlook': 88, 'hidden-lake-overlook.flight2': 71 })
   assert.equal(r.tour, null)
   // No build flag or bundler branch can give the two builds different records.
   const source = readFileSync(new URL('../src/profile.js', import.meta.url), 'utf8')
