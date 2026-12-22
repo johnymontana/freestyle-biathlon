@@ -26,6 +26,12 @@ export async function openHeatSession(engine, heat) {
     return null
   }
   return {
+    get handle() {
+      return graph.handle
+    },
+    get events() {
+      return graph.events
+    },
     ask: (name, params) => ask(graph, name, params),
     // spent: what the frame has already spent on Relate; a busy frame skips (FLUSH_SKIP_MS).
     // A slow transaction uses later frames' allowances too. On a change
@@ -45,7 +51,7 @@ export async function openHeatSession(engine, heat) {
     },
     // Writes every event so far, reads the result rows once, and frees the graph. Resolves to
     // { moments, headToHead, places, html }, or null if the graph failed. finish: the final place.
-    async results(finish) {
+    async results(finish, snapshot) {
       try {
         // Yield between bounded transactions if the last part of the race was busy.
         do {
@@ -54,6 +60,9 @@ export async function openHeatSession(engine, heat) {
           if (wrote && !pending()) break
           await new Promise((resolve) => setTimeout(resolve, 4))
         } while (true)
+        // The last pass may still have been queued at the finishing line.
+        // Freeze the debug view only after that final transaction.
+        if (snapshot) await snapshot(graph.handle)
         // The field has finished. Read one consistent result snapshot in
         // the same kind of transaction as the final load. The live 8 ms
         // deadline still applies to the storyteller while the riders race.

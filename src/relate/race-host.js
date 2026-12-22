@@ -46,6 +46,19 @@ for (const catalog of [
   for (const item of Object.values(catalog).flat()) if (item?.text) statements.set(item.name, item)
 }
 
+// Keep the developer catalogs out of an ordinary race, including the worker's initial load.
+// Only allow these fixed read statements. Never pass a caller's text to the engine.
+async function debugCatalog(name) {
+  if (typeof name !== 'string' || statements.has(name)) return
+  if (name.startsWith('graph.')) {
+    const { world, heat, mind, paddock } = await import('./statements/graph-view.js')
+    for (const s of [world, heat, mind, paddock]) statements.set(s.name, s)
+  } else if (name.startsWith('inspect.')) {
+    const reads = await import('./statements/inspect.js')
+    for (const s of Object.values(reads).flat()) if (s?.text) statements.set(s.name, s)
+  }
+}
+
 function lookup(name, rollback = false) {
   const query = statements.get(name)
   if (!query || (query === tryLine && !rollback)) throw new Error('Unknown race statement')
@@ -113,11 +126,17 @@ export function raceHost(engine) {
         return false
       }
     }
+    if (op === 'call' && !statements.has(statement)) await debugCatalog(statement)
     if (op === 'call' && tx) {
       const entry = transactions.get(tx)
       const active = entry && (entry.handle === handle ? entry.tx : entry.pair === handle && entry.other)
       if (!active) throw new Error('Unknown race transaction')
       return active.call(lookup(statement, entry.rollback), params, samples)
+    }
+    // Resolve optional catalogs before taking the lock. Keep the same
+    // read-only check on the registered statements as for every snapshot.
+    if (op === 'readSnapshot') {
+      for (const [name] of steps) if (!statements.has(name)) await debugCatalog(name)
     }
     const db = handles.get(handle)
     if (!db) throw new Error('Unknown race handle')
