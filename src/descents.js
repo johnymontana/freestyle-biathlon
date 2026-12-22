@@ -10,7 +10,7 @@ export const descents = [
     west: false,
     // Fork types per leg (#151, ADR 0038).
     branches: ['shortcut', 'safe', 'air'],
-    desc: 'Ride rolling snowfields south of Piegan Mountain into sheltered pockets of powder.',
+    desc: 'A south-facing shoulder of Piegan Mountain, east of the Divide. Ride rolling snowfields south into sheltered pockets of powder.',
     trial: 83866,
     points: [
       [-113.6827049, 48.6968994],
@@ -46,7 +46,7 @@ export const descents = [
     west: true,
     // Fork types per leg (#151, ADR 0038).
     branches: ['air', 'shortcut', 'safe'],
-    desc: 'Thread the firs west of Bowman Lake. Start turns early on the icy traverses.',
+    desc: 'Wooded slopes above Akokala Lake in the North Fork, west of Bowman Lake. Thread the firs southwest and start turns early on icy traverses.',
     trial: 30146,
     points: [
       [-114.1799963, 48.8817681],
@@ -82,7 +82,7 @@ export const descents = [
     west: false,
     // Fork types per leg (#151, ADR 0038).
     branches: ['shortcut', 'air', 'safe'],
-    desc: 'Drop off a wind-scoured shoulder toward Lake Josephine and absorb the mogul fields below.',
+    desc: 'A west-facing bowl above Lake Josephine at Many Glacier. Drop off a wind-scoured shoulder and absorb the mogul fields below.',
     trial: 13279,
     points: [
       [-113.6494952, 48.7805337],
@@ -117,7 +117,7 @@ export const descents = [
     west: true,
     // Fork types per leg (#151, ADR 0038).
     branches: ['air', 'shortcut', 'safe'],
-    desc: 'Dive west below Bishops Cap. Watch for deep wells where the cliffs give way to forest.',
+    desc: 'The west face of the Garden Wall, high on the Divide. Dive west below Bishops Cap; watch for deep wells where the cliffs give way to forest.',
     trial: 28559,
     points: [
       [-113.7096787, 48.7185465],
@@ -158,7 +158,7 @@ export const descents = [
     west: true,
     // Fork types per leg (#151, ADR 0038).
     branches: ['safe', 'shortcut', 'air'],
-    desc: 'Pick a line through tight timber and rolling drifts above Lake McDonald.',
+    desc: 'The southwest flank of Mount Brown above Lake McDonald. Pick a line through tight timber and rolling drifts toward the lake.',
     trial: 26953,
     points: [
       [-113.8351142, 48.6265919],
@@ -198,7 +198,7 @@ export const descents = [
     west: false,
     // Fork types per leg (#151, ADR 0038).
     branches: ['shortcut', 'safe', 'air'],
-    desc: 'Descend an exposed face into steep pillows and spruce islands above Two Medicine Lake.',
+    desc: 'The south face of Rising Wolf Mountain above Two Medicine Lake. Descend an exposed face into steep pillows and spruce islands.',
     trial: 4093,
     points: [
       [-113.3993895, 48.4948013],

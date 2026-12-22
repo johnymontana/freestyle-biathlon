@@ -26,6 +26,10 @@ import { assistAim, assistFor, inWindow, sight } from './marksmanship.js'
 import { createTouch } from './touch.js'
 import { preferences, setup, mobile } from './settings.js'
 import './performance.css'
+// Place cards (#297), in the loading, results and pause panels.
+import './place-card.css'
+// The run map (#299), on the results panel and in replay.
+import './run-map.css'
 import { unpack } from './terrain.js'
 import heightUrl from './assets/geo/glacier.bin?url'
 import parkUrl from './assets/geo/park.bin?url'
@@ -806,7 +810,11 @@ function tourMenu() {
   )
 }
 function newTour() {
-  const begin = () => loadScene('new')
+  const begin = () => {
+    // Flight place callouts (#297) start again with a new tour.
+    atlas?.resetCallouts()
+    loadScene('new')
+  }
   if (!tour.saved || tour.complete) return begin()
   panel(
     'Heli-Ski Tour',
@@ -975,7 +983,15 @@ async function loadScene(mode, course) {
   show('watchReplay', false)
   show('hud', false)
   show('pause', false)
-  panel('Glacier National Park', mode === 'ski' ? 'Loading terrain' : 'Boarding', '', [])
+  // The place card (#297) while the course loads, once the maps are in.
+  const place = mode === 'ski' && atlas ? (course ?? atlas.selected) : null
+  panel(
+    'Glacier National Park',
+    mode === 'ski' ? 'Loading terrain' : 'Boarding',
+    place ? atlas.placeCardHtml(place) : '',
+    [],
+  )
+  if (place) atlas.drawPlaceMap($('panel'), place)
   const signal = newSceneStart()
   try {
     await ready
@@ -1662,6 +1678,7 @@ function openReplay(moment) {
   replayDelta = 0
   replay = new ReplayView(tape, finished, () => {
     monitor.hide()
+    atlas.closeReplayTrack()
     replay.close()
     replay = null
     if (__RELATE__) debug?.replay(false)
@@ -1678,6 +1695,12 @@ function openReplay(moment) {
   // With cinematic cameras off, replay starts on the player rather than automatic cuts (#187).
   if (__RELATE__) debug?.replay(true)
   replay.autoCuts(options.cinematic !== false)
+  // The run map panel (#299): follows the playhead; a tap on the track seeks there.
+  atlas.replayTrack(
+    replay,
+    tape,
+    hudField?.others().map((o) => o.colour),
+  )
   if (fromMenu && !finished) $('replayExit').firstElementChild.textContent = 'Paused menu'
   if (moment?.type === 'story') replay.highlight(moment)
 }
@@ -1690,7 +1713,7 @@ function pause() {
     return panel(
       'Heli-Ski Tour',
       'Paused',
-      checkpoint(),
+      whereAmI(air.flight.x, air.flight.z, air.flight.y) + checkpoint(),
       [
         ['Resume', resume],
         ['Flight map', openMap],
@@ -1703,7 +1726,7 @@ function pause() {
   panel(
     race.course.name,
     'Paused',
-    tour.active ? checkpoint() : '',
+    whereAmI(...whereSkier()) + (tour.active ? checkpoint() : ''),
     [
       ['Resume', resume],
       ...(tape?.duration ? [['Instant replay', openReplay]] : []),
@@ -1721,6 +1744,14 @@ function pause() {
     ],
     resume,
   )
+}
+// The pause menu's "Where am I" line (#297): district, valley, height and side of the Divide.
+function whereAmI(x, z, height) {
+  return '<p class="whereAmI">' + atlas.whereAmI(x, z, height) + '</p>'
+}
+function whereSkier() {
+  const p = race.course.at(race.d)
+  return [p.x, p.z, p.y]
 }
 // The lookout runs the weather clock while race physics and scoring
 // remain paused. A new run always starts with changing conditions.
@@ -1956,6 +1987,8 @@ function resultsPanel(prev) {
       '<div class="result">' +
       items.map(([label, n]) => '<div><small>' + label + '</small><b>' + n + '</b></div>').join('') +
       '</div>' +
+      (tape?.duration ? '<div class="runMap" id="runMap"></div>' : '') +
+      atlas.placeCardHtml(race.course, { map: tape?.duration ? null : 'placeMap' }) +
       (tour.active ? checkpoint() : '') +
       summary,
     circuitHeat && run.heat
@@ -1982,6 +2015,16 @@ function resultsPanel(prev) {
           ['Main menu', menu],
         ],
   )
+  atlas.drawPlaceMap($('panel'), race.course)
+  if ($('runMap'))
+    atlas.runMap($('runMap'), tape, {
+      // The stored best ghost (ADR 0042) as the run started, so a new best is still compared.
+      ghost: challenge?.ghost?.source === 'best' ? challenge.ghost : null,
+      rules: eventRules,
+      colours: hudField?.others().map((o) => o.colour),
+      title: race.course.name,
+      time: time(race.elapsed),
+    })
   showStory()
 }
 // Under the graded range: where the pointer points on the bank in target units, once it has moved
@@ -2884,6 +2927,7 @@ function tick(ts) {
         state,
         hudField?.others().map((o) => o.colour),
       )
+      atlas.drawReplayTrack(state)
       sound.replayField(
         world.camera,
         tape.course,
