@@ -46,6 +46,9 @@
   color: #8fa9c4;
   font-size: 10px;
 }
+.placeCard:not(:has(.placeMap)) {
+  grid-template-columns: 1fr;
+}
 @media (max-width: 540px) {
   .placeCard {
     grid-template-columns: 1fr;

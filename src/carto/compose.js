@@ -153,3 +153,10 @@ export function compose(c, view, state, { layers, options }) {
 // The 3D scout's map drape (#294): the course map's contours and slope classes
 // on a clear canvas, laid over the terrain.
 presets.scoutDrape = preset([contours, slopeOverlay], { contourLabels: true })
+
+// The run map (#299) on the results screen and in replay: the course over the light base with
+// the player's track, which draws its own speed key in the page.
+import { runTrackLayer } from './layers/track.js'
+presets.runMap = preset([relief, glaciers, water, contours, divide, roads, runTrackLayer], {
+  contourLabels: false,
+})

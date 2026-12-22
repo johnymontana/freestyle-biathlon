@@ -28,6 +28,8 @@ import { sites } from './flight-sites.js'
 import { placeCard, whereAmI } from './carto/places.js'
 import { placeCallouts } from './carto/callouts.js'
 import { placeCardHtml } from './place-card.js'
+import { RunMap, replayTrack } from './run-map.js'
+import { readGhost } from './formats.js'
 
 const $ = (id) => document.getElementById(id)
 // Scratch canvases for the slope overlay (#288).
@@ -998,5 +1000,25 @@ export class Atlas {
   }
   resetCallouts() {
     this.callouts = null
+  }
+  // The run map (#299): the results screen's map of the run, and the replay panel that follows
+  // the playhead and seeks where the track is tapped.
+  runMap(el, tape, { ghost, rules, colours, title, time }) {
+    ghost ??= readGhost(globalThis.localStorage, tape.course.id, rules)
+    this.run = new RunMap(this, tape, { ghost, colours })
+    this.run.mount(el, { title, time })
+    return this.run
+  }
+  replayTrack(replay, tape, colours) {
+    if (this.run?.tape !== tape) this.run = new RunMap(this, tape, { colours })
+    this.replayPanel?.close()
+    this.replayPanel = replayTrack(this.run, replay)
+  }
+  drawReplayTrack(state) {
+    this.replayPanel?.draw(state)
+  }
+  closeReplayTrack() {
+    this.replayPanel?.close()
+    this.replayPanel = null
   }
 }

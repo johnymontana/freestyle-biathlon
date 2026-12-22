@@ -755,3 +755,29 @@ export const scene = Object.freeze({
   // `cover` times the course's chord (at least `least` metres).
   drape: Object.freeze({ metresPerPixel: 5.5, pixels: 2048, cover: 2.6, least: 3200, opacity: 0.95 }),
 })
+
+// The run map (#299): the player's track in five speed steps, slowest first, from the viridis
+// ramp so the steps read in order without hue (the colour-safe setting needs no other set),
+// over an ink casing on the light sheet. Gains and losses on the best ghost are wide pale bands
+// under the track, blue and orange; jumps are arcs, range stops a disc with hits, falls a cross.
+export const runTrack = Object.freeze({
+  speed: Object.freeze(['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725']),
+  width: 3.4,
+  casing: game.ink,
+  casingWidth: 1.6,
+  raceLine: '#ffffff',
+  raceWidth: 1.4,
+  jump: game.ink,
+  jumpDash: Object.freeze([2.5, 2]),
+  range: Object.freeze({ fill: game.ink, edge: '#ffffff', radius: 8 }),
+  rangeType: type('#ffffff', { family: condensed, weight: 700, size: 10 }),
+  fall: '#d7191c',
+  fallSize: 4.5,
+  gain: '#2b83ba66',
+  loss: '#e6610166',
+  shadeWidth: 12,
+  rivalWidth: 1.6,
+  playhead: Object.freeze({ fill: '#ffffff', edge: game.ink, radius: 5.5 }),
+  // Pixels within which a tap on the map picks the track.
+  reach: 28,
+})

@@ -74,6 +74,11 @@ These images support the cartography review of December 2026. The review, the cr
   - [place-loading-rising-wolf.jpg](place-loading-rising-wolf.jpg): the loading panel for Rising Wolf with the district locator map and the card: district, range, valley, drainage, side of the Divide, nearest glacier, bedrock and two facts.
   - [place-results-logan-phone.jpg](place-results-logan-phone.jpg): the card under the scores on a 390 px phone after a Logan Pass run, on the Divide.
   - [place-pause-rising-wolf.jpg](place-pause-rising-wolf.jpg): the pause menu's "Where am I" line: district, valley, height and side of the Divide.
+- `track-*.jpg` show the run map of #299, drawn from the replay tape, captured the same way. The line is coloured in five speed steps; dashed arcs are jumps, pills are range results and red crosses are falls.
+  - [track-results-rising-wolf.jpg](track-results-rising-wolf.jpg): the results map after a Rising Wolf heat, with its speed key, the Rivals toggle and "Save map image".
+  - [track-replay-rising-wolf.jpg](track-replay-rising-wolf.jpg): the replay's map panel after a tap on the track seeked the replay to that point.
+  - [track-replay-logan-phone.jpg](track-replay-logan-phone.jpg): the same panel on a 390 px phone, opened with the Map button.
+  - [track-export-rising-wolf.jpg](track-export-rising-wolf.jpg): the saved map image, scaled to 900 px, with course, time, date, data credit and speed key.
 
 [style.md](style.md) is the map style guide: palette, type classes, scale bands and layer order.
 

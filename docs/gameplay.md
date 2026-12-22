@@ -225,6 +225,8 @@ Press **I** or tap the replay arrow during a run to rewind eight seconds and pla
 
 Choose **Highlights** to find a turn, mogul field, trick or landing. Pick a row to loop that section. Switch cameras while it repeats or pause and drag the view to inspect the skier’s position. The timeline includes both shooting stops in the original target view. **Skip range** jumps to the next recorded ski leg.
 
+The results screen draws your run on the map, coloured by speed, with dashed arcs for jumps, pills for range scores and red crosses for falls. **Rivals** adds their lines, and after a Time Challenge against your best the map shades where you gained or lost time. **Save map image** downloads a picture of it. In replay, the **Map** button shows the map of the recorded run with a dot for the moment you watch; tap the line to jump there.
+
 | In replay      | Control                                                                           |
 | -------------- | --------------------------------------------------------------------------------- |
 | Play or pause  | Space or the play button                                                          |

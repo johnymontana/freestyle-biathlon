@@ -28,6 +28,8 @@ import { preferences, setup, mobile } from './settings.js'
 import './performance.css'
 // Place cards (#297), in the loading, results and pause panels.
 import './place-card.css'
+// The run map (#299), on the results panel and in replay.
+import './run-map.css'
 import { unpack } from './terrain.js'
 import heightUrl from './assets/geo/glacier.bin?url'
 import parkUrl from './assets/geo/park.bin?url'
@@ -1634,6 +1636,7 @@ function openReplay(moment) {
   replayDelta = 0
   replay = new ReplayView(tape, finished, () => {
     monitor.hide()
+    atlas.closeReplayTrack()
     replay.close()
     replay = null
     nav.hidden = false
@@ -1648,6 +1651,12 @@ function openReplay(moment) {
   })
   // With cinematic cameras off, replay starts on the player rather than automatic cuts (#187).
   replay.autoCuts(options.cinematic !== false)
+  // The run map panel (#299): follows the playhead; a tap on the track seeks there.
+  atlas.replayTrack(
+    replay,
+    tape,
+    hudField?.others().map((o) => o.colour),
+  )
   if (fromMenu && !finished) $('replayExit').firstElementChild.textContent = 'Paused menu'
   if (moment?.type === 'story') replay.highlight(moment)
 }
@@ -1933,7 +1942,8 @@ function resultsPanel(prev) {
       '<div class="result">' +
       items.map(([label, n]) => '<div><small>' + label + '</small><b>' + n + '</b></div>').join('') +
       '</div>' +
-      atlas.placeCardHtml(race.course) +
+      (tape?.duration ? '<div class="runMap" id="runMap"></div>' : '') +
+      atlas.placeCardHtml(race.course, { map: tape?.duration ? null : 'placeMap' }) +
       (tour.active ? checkpoint() : '') +
       summary,
     circuitHeat && run.heat
@@ -1961,6 +1971,15 @@ function resultsPanel(prev) {
         ],
   )
   atlas.drawPlaceMap($('panel'), race.course)
+  if ($('runMap'))
+    atlas.runMap($('runMap'), tape, {
+      // The stored best ghost (ADR 0042) as the run started, so a new best is still compared.
+      ghost: challenge?.ghost?.source === 'best' ? challenge.ghost : null,
+      rules: eventRules,
+      colours: hudField?.others().map((o) => o.colour),
+      title: race.course.name,
+      time: time(race.elapsed),
+    })
   showStory()
 }
 // Under the graded range: where the pointer points on the bank in target units, once it has moved
@@ -2844,6 +2863,7 @@ function tick(ts) {
         state,
         hudField?.others().map((o) => o.colour),
       )
+      atlas.drawReplayTrack(state)
       sound.replayField(
         world.camera,
         tape.course,
