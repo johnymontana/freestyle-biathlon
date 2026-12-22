@@ -27,8 +27,17 @@ export function defaults() {
     challenges: {},
     onboarding: {},
     sightings: {},
+    // Range records under the graded range (#326, src/range-stats.js): per course id and rules
+    // variant, the best clean prone and standing range times and the clean runs. A profile saved
+    // before them reads with none.
+    range: {},
   }
 }
+
+// Whether a course has been cleared ten for ten in a run that was not assisted, for the rifle badge
+// (#326), from a profile's range records.
+export const clearedClean = (range, id) =>
+  Object.entries(range[id] ?? {}).some(([variant, r]) => !variant.endsWith('-assisted') && r.clean > 0)
 
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 const points = (v) => (Number.isSafeInteger(v) && v > 0 ? v : 0)
@@ -61,6 +70,13 @@ export function normalize(doc) {
       Array.isArray(v) && v.length === 4 && v.every(Number.isFinite) && v[3] >= 1 ? v : null,
     ),
   )
+  const seconds = (v) => (Number.isFinite(v) && v > 0 ? v : null)
+  const record = (r) =>
+    isObject(r) ? { prone: seconds(r.prone), standing: seconds(r.standing), clean: points(r.clean) } : null
+  p.range = entries(doc.range, (course) => {
+    const kept = entries(course, record)
+    return Object.keys(kept).length ? kept : null
+  })
   return p
 }
 

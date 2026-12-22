@@ -85,6 +85,16 @@ export function heatRecord(capture, { at = Date.now(), site = null, story = null
       score: finite(r.score),
     })),
     moments,
+    // The graded range's stages (#326): each rider's hits and range time at each range left.
+    ranges: (capture.ranges ?? [])
+      .map((r) => ({
+        id: id(r.rider),
+        stage: r.stage ?? null,
+        hits: Number.isInteger(r.hits) ? r.hits : null,
+        time: finite(r.time),
+        mat: finite(r.mat),
+      }))
+      .filter((r) => r.id !== null && r.hits !== null),
     // Rivals' personas only: the player has none.
     traits: capture.riders
       .filter((r) => !r.player && r.persona)
@@ -109,6 +119,7 @@ export async function writeHeat(tx, record, { keep = KEEP_HEATS, traits = TRAITS
   if (record.moments.length)
     await tx.call('career.recordMoments', { n, moments: record.moments.slice(0, MOMENTS) })
   if (record.site) await tx.call('career.recordStop', { n, site: record.site })
+  if (record.ranges?.length) await tx.call('career.recordRanges', { n, ranges: record.ranges })
   if (record.traits.length) {
     await tx.call('career.recordTraits', { n, traits: record.traits })
     await tx.call('career.pruneTraits', { keep: traits })

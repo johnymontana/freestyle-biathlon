@@ -1036,6 +1036,8 @@ export class Race {
       this.clock = this.clockStart = this.heatClock ? HEAT_CLOCK : this.setup.clock
       // The pulse on arrival follows the last ten seconds of skiing (#311).
       this.bpm = pulseOf(this.exertion)
+      // Each range's record (#326): its stage, every shot, and once it is left the seconds on the
+      // mat, the seconds from the stop to leaving, the targets hit and the penalty.
       this.rangeLog.push({
         range: this.next,
         boosted: this.boostedIn,
@@ -1043,6 +1045,12 @@ export class Race {
         hits: 0,
         spares: 0,
         left: false,
+        stage: this.setup.stage,
+        shots: [],
+        mat: 0,
+        time: 0,
+        targets: 0,
+        penalty: 0,
       })
       this.boostedIn = false
       // The aim, hold and impacts in target units (#308), seeded per rider and range.
@@ -1133,7 +1141,28 @@ export class Race {
         this.rangeLog.at(-1).spares++
       }
     }
-    if (i >= 0 && i < this.targets.length && !this.targets[i]) {
+    // Under the graded range each shot is recorded (#326): its time on the range's clock, the
+    // target, hit or miss, a centre hit, the wind, the sight's clicks and the pulse, and for a shot
+    // fired through fire the aim and where it landed, in target units.
+    const hit = i >= 0 && i < this.targets.length && !this.targets[i]
+    if (this.shooting) {
+      const r3 = (v) => Math.round(v * 1000) / 1000
+      const aimed = this.aimed
+      this.rangeLog.at(-1).shots.push({
+        t: r3(this.shooting.t),
+        i,
+        hit,
+        centre: hit && hypot(dx, dy) < RING,
+        wind: r3(this.shooting.wind),
+        clicks: this.clicks,
+        bpm: Math.round(this.bpm),
+        ...(aimed && {
+          aim: { x: r3(aimed.aim.x), y: r3(aimed.aim.y) },
+          at: { x: r3(aimed.at.x), y: r3(aimed.at.y) },
+        }),
+      })
+    }
+    if (hit) {
       // Under the graded range each shot keeps the wind it was fired in (#314).
       this.impacts[i] = this.shooting ? { dx, dy, wind: this.shooting.wind } : { dx, dy }
       const bull = hypot(dx, dy) < (this.shooting ? RING : 0.19)
@@ -1186,11 +1215,13 @@ export class Race {
     const i = targetAt(point, radius * scale)
     // Where the shot landed in target units, hit or miss, and its wind (#314, #315).
     this.lastShot = { x: point.x, y: point.y, i, wind: state.wind }
+    this.aimed = { aim: state.aim, at: point }
     if (i < 0) this.shoot(-1)
     else {
       const { dx, dy } = offsetFrom(point, i)
       this.shoot(i, dx / radius, dy / radius)
     }
+    this.aimed = null
     return i
   }
   clearRange() {
@@ -1207,6 +1238,15 @@ export class Race {
     this.penalties += this.penalty
     if (this.timed) this.penalty = 0
     this.clock += this.penalty
+    // The range's record (#326): the seconds on the mat, then the stop to leaving, the exit hold and
+    // the loop included, the five targets as a mask and the penalty in seconds.
+    if (this.rangeLog) {
+      const log = this.rangeLog.at(-1)
+      log.mat = Math.round(this.shooting.t * 100) / 100
+      log.time = Math.round((this.shooting.t + this.clock) * 100) / 100
+      log.targets = this.targets.reduce((mask, hit, k) => (hit ? mask | (1 << k) : mask), 0)
+      log.penalty = (n - h) * this.missPenalty
+    }
     // The rhythm bonus comes with the clean sweep it needs, in one notice (#312).
     const rhythm = h === n && !!this.rhythm
     this.add(

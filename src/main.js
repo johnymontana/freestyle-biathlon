@@ -84,7 +84,7 @@ import {
 import { Scene } from 'three'
 import { runNumber } from './carto/draw.js'
 import { Tour } from './tour-records.js'
-import { Profile } from './profile.js'
+import { Profile, clearedClean } from './profile.js'
 import { toast } from './toast.js'
 import { flightGround } from './flight-ground.js'
 import { flightAssets } from './scene-assets.js'
@@ -255,6 +255,9 @@ let practice = null,
   practiceSetup = null
 const practiceKit = () => import('./practice.js')
 const cardKit = () => import('./range-cards.js')
+// Shooting statistics (#326), loaded with each run, for its results and range records.
+const statsKit = () => import('./range-stats.js')
+let rangeStats = null
 let cards = null,
   rangeCard = null
 // End-to-end tests (#198): with ?e2e the frame loop draws but never steps the race; the hooks in
@@ -435,6 +438,13 @@ const ready = Promise.all([
     atlas.miniMode = options.minimap
     // The profile holds the wildlife sightings the map and the guides show (#296).
     atlas.records = profile
+    // A small rifle on the course card for a course cleared ten for ten without assistance (#326).
+    atlas.onPreview = (l) => {
+      const clean = clearedClean(profile.data.range, l.id)
+      $('course').classList.toggle('rifle', clean)
+      $('courseName').title = clean ? 'Cleared ten for ten' : ''
+    }
+    atlas.onPreview(atlas.selected)
   })
   .catch((e) => {
     console.error(e)
@@ -1443,6 +1453,10 @@ async function startSki(course, signal) {
     (m) => (cards = m),
     () => (cards = null),
   )
+  statsKit().then(
+    (m) => (rangeStats = m),
+    () => (rangeStats = null),
+  )
   // The practice range (#325): the graded range alone, with no ski leg and no field.
   const drill = practice && (await practiceKit())
   signal.throwIfAborted()
@@ -2041,6 +2055,17 @@ function results() {
     assisted: !!race.assisted,
   })
   const prev = personalBest(record, e2e ? 0 : race.score)
+  // The range records (#326): best clean stages and clean runs per course and rules version, an
+  // assisted run apart. A test's piloted run keeps none.
+  if (!e2e && race.rangeLog && rangeStats) {
+    profile.data.range = rangeStats.addRanges(profile.data.range, {
+      course: race.course,
+      rules: eventRules,
+      assisted: !!race.assisted,
+      rangeLog: race.rangeLog,
+    })
+    profile.save()
+  }
   sound.speak(race.score > prev ? 'best' : 'finish')
   resultsPanel(prev)
   if (__RELATE__ && run?.heat) career?.afterHeat()
@@ -2097,6 +2122,8 @@ function resultsPanel(prev) {
       '</div>' +
       (tape?.duration ? '<div class="runMap" id="runMap"></div>' : '') +
       atlas.placeCardHtml(race.course, { map: tape?.duration ? null : 'placeMap' }) +
+      // The graded range's shooting (#326): a line per stage, then the summary.
+      (rangeStats?.shootingHtml(race.rangeLog, { timed: !!race.timed, assisted: !!race.assisted }) ?? '') +
       (tour.active ? checkpoint() : '') +
       summary,
     circuitHeat && run.heat

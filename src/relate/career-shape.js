@@ -3,7 +3,8 @@
 // here, so src/relate/career.js and career-write.js can read it without the statement helper.
 
 // The schema version this code writes. A store with a newer one opens read-only.
-export const SCHEMA = 1
+// Schema 2 (#326) adds the graded range's SHOT relationships.
+export const SCHEMA = 2
 
 export const LABELS = Object.freeze(['Meta', 'Rider', 'Heat', 'Moment', 'Stop', 'Trait'])
 // Each relationship type with the labels at its ends, for the row dump's restore.
@@ -15,6 +16,7 @@ export const TYPES = Object.freeze({
   PASSED: ['Moment', 'Rider'],
   AT_STOP: ['Heat', 'Stop'],
   PERSONA: ['Rider', 'Trait'],
+  SHOT: ['Rider', 'Heat'],
 })
 
 // What a career file may hold (#73): every label's and type's property names with their value
@@ -28,8 +30,8 @@ export const SHAPE = Object.freeze({
   format: 'glacier-rush-career',
   schema: SCHEMA,
   maxBytes: 8 * 1024 * 1024,
-  // A full career of KEEP_HEATS heats holds about 15,700 nodes and 38,600 relationships; the
-  // limits leave room for that and keep an import well inside the page's wait on a phone.
+  // A full career of KEEP_HEATS heats holds about 15,700 nodes and 46,600 relationships, 8,000 of
+  // them SHOT; the limits leave room for that and keep an import well inside the page's wait on a phone.
   maxNodes: 20_000,
   maxRels: 60_000,
   maxString: 200,
@@ -59,6 +61,7 @@ export const SHAPE = Object.freeze({
     PASSED: Object.freeze({}),
     AT_STOP: Object.freeze({}),
     PERSONA: Object.freeze({}),
+    SHOT: Object.freeze({ stage: str, hits: int, time: num, mat: num }),
   }),
   ends: TYPES,
 })

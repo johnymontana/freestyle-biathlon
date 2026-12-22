@@ -305,6 +305,8 @@ export class Atlas {
     const l = this.selected,
       v = $('preview')
     $('courseName').textContent = l.name
+    // The page may mark the card, as the rifle badge does (#326).
+    this.onPreview?.(l)
     $('courseCount').textContent = 'Course ' + runNumber(l) + ' / ' + this.courses.length
     $('distance').textContent = l.km + ' km'
     $('drop').textContent = l.drop + ' m'

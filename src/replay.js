@@ -179,6 +179,9 @@ export class ReplayTape {
       return
     }
     if (r.phase !== prev.phase && r.phase === 'range') add('range', 'Range ' + (r.next + 1), 0, 4)
+    // Under the graded range a stage shot clean says so in the highlights (#326).
+    if (gradedTape(this) && r.phase === 'leaving' && prev.phase === 'range' && r.rangeLog.at(-1).hits === 5)
+      this.moments.findLast((m) => m.type === 'range').title = 'Clean ' + r.stage
     if (r.phase !== 'ski') return
     if (prev.phase !== 'ski') add('start', 'Leg ' + (r.next + 1), 0, 6)
     if (r.down && !prev.down) add('fall', 'Wipeout', FALL_LEAD, FALL_TAIL)
