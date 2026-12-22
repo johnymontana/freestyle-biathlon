@@ -121,6 +121,27 @@ Each step waits until you have flown it. The ring beside the instruction fills a
 
 If you skip the school, one-line control hints follow your first take-off from the base. Each stays until you have done what it says.
 
+#### Logbook and ratings
+
+**Heli-Ski Tour → Logbook**, also in the pause menu in flight, lists all 13 runs with your best landing and its grade, your landings and your strikes. Under it are your flight time by hand and on autopilot, legs, go-arounds, strikes and torque exceedances on Expert, and twelve ratings. Your landing bests from before the logbook count. A new rating shows when you land, and the end of a tour lists the ones it brought.
+
+| Rating         | What earns it                                                |
+| -------------- | ------------------------------------------------------------ |
+| Solo           | Finish flight school or land at Hidden Lake Overlook.        |
+| Mountain       | B or better at every pad of grades 3 to 5.                   |
+| Powder         | A or better at Bowman Lake through the snow cloud.           |
+| Flat light     | A or better at Lake McDonald.                                |
+| Slope          | A or better at Piegan Shoulder.                              |
+| Confined       | A or better at Numa Woods.                                   |
+| High and heavy | A or better at Josephine Bowl without settling on the leg.   |
+| Ridge          | A or better at Garden Wall.                                  |
+| Whiteout       | A or better at Mount Brown.                                  |
+| Toe-in         | Land at Rising Wolf on Standard or Expert.                   |
+| Chief pilot    | A full tour at S or A everywhere with no strikes.            |
+| Hands on       | A whole leg to a pad of grade 6 or higher without autopilot. |
+
+The autopilot stays free. Only Hands on looks at it. The logbook covers flight rules 2 and goes with your profile file.
+
 ### Land and choose a run
 
 | Line up · Watch the drift arrow                                                                    | Hold still · Wait for 100%                                                             |

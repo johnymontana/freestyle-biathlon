@@ -79,15 +79,15 @@
   color: #ffb663;
 }
 @media (orientation: landscape) and (max-height: 700px) {
-  .panel:has(.briefing) {
+  .panel:has(.briefing, .logbook) {
     width: min(94vw, 760px);
     padding: 14px 24px;
   }
-  .panel:has(.briefing) h2 {
+  .panel:has(.briefing, .logbook) h2 {
     font-size: 28px;
     margin-bottom: 4px;
   }
-  .panel:has(.briefing) button:not(.round) {
+  .panel:has(.briefing, .logbook) button:not(.round) {
     height: 44px;
     margin-top: 8px;
   }
@@ -102,5 +102,45 @@
     grid-template-columns: 1fr 1fr;
     column-gap: 28px;
     margin-bottom: 8px;
+  }
+}
+
+/* The logbook (#355). It scrolls inside the panel, and its rows take the focus. */
+.standings.logbook {
+  max-height: min(520px, 100dvh - 320px);
+  font-size: 14px;
+}
+.logbook :is(th, td) {
+  padding: 5px 6px;
+}
+.logbook :is(th, td):nth-child(n + 3) {
+  text-align: right;
+}
+.logbook td[colspan] {
+  text-align: left;
+  white-space: normal;
+}
+.logbook td small {
+  display: block;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #c4dcf8;
+}
+.logbook tr:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -2px;
+}
+/* The totals come into view with the last row. */
+.logbook tr:last-child {
+  scroll-margin-bottom: 240px;
+}
+.logbook .tourSummary {
+  max-height: none;
+  padding-inline: 8px;
+}
+@media (orientation: landscape) and (max-height: 700px) {
+  .standings.logbook {
+    max-height: calc(100dvh - 185px);
   }
 }

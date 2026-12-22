@@ -38,6 +38,15 @@ export default defineConfig({
   define: { __RELATE__: 'true' },
   plugins: [
     {
+      // The minifier drops JavaScript comments but not those in the shaders' template strings. Blank
+      // every line that is only a comment, so line numbers stay.
+      name: 'shader-comments',
+      apply: 'build',
+      transform(code, id) {
+        if (/\/src\/[^?]*\.js$/.test(id)) return { code: code.replace(/^[ \t]*\/\/.*$/gm, ''), map: null }
+      },
+    },
+    {
       // Emit the two module workers in this Rollup build. Vite's separate
       // worker builds duplicate the WASM loader and the statement catalogs.
       // The dev server still sees ordinary new Worker(new URL(...)) calls.

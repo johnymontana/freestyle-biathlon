@@ -26,6 +26,7 @@ export { createAir } from './flight-air.js'
 export { createPlumes } from './flight-plumes.js'
 export { createScenery } from './flight-snow.js'
 export { landingZones } from './flight-zones.js'
+export { logbook } from './logbook.js'
 export { School, schoolMenu } from './flight-school.js'
 
 // Flight rules 2 (ADR 0049): power, weight and the air for Flight, and the matching autopilot

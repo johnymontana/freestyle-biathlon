@@ -814,6 +814,8 @@ function hearRival(rider, event) {
   if (race.phase !== 'done') tape?.sounds.push({ t: tape.duration, event })
 }
 let air
+// The logbook (#355) of the tour's last flight, kept for the end of the tour. None under rules 1.
+let log
 const tour = new Tour()
 tour.rules = flightRules
 const pilot = createFlightControls()
@@ -840,7 +842,12 @@ function tourMenu() {
     [
       ...(tour.saved ? [['Continue tour', board]] : []),
       ['New tour', newTour],
-      ...(flightRules === 2 ? [['Flight school', () => openSchool(tourMenu)]] : []),
+      ...(flightRules === 2
+        ? [
+            ['Flight school', () => openSchool(tourMenu)],
+            ['Logbook', () => openLogbook(tourMenu)],
+          ]
+        : []),
     ],
     hideMenu,
   )
@@ -877,6 +884,12 @@ function newTour() {
     ],
     tourMenu,
   )
+}
+// The logbook (#355), from the tour menu and the pause menu.
+async function openLogbook(close) {
+  const { model } = await flightModel(2, () => import('./flight-rules2.js'))
+  if (!model) return toast('The logbook could not load. Check your connection.')
+  panel('Heli-Ski Tour', 'Logbook', model.logbook.html(tour), [['Back', close]], close)
 }
 // Flight school's page (#354), from the tour menu, the pause menu and the end of a lesson.
 async function openSchool(close, result) {
@@ -1146,6 +1159,8 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
   air.scenery = two?.createScenery(scene, ground, sky, air.park, air.views, assets.figure)
   air.contact = new Touchdown(air.flight)
   air.flight.objective = destination()
+  log = two?.logbook
+  if (log && !lesson) (air.log = log).begin(air.flight, tour, fresh)
   // The group waits outside at a pickup or a drop (#352).
   two?.rules2.wait(air.contact, site)
   air.autopilot = new Autopilot(air.flight)
@@ -1222,6 +1237,8 @@ function updateFlight(ts, dt, delta) {
   const event = air.contact.update(dt, controls)
   const arrival = tour.contact(event)
   const type = event?.type
+  const earned = air.log?.update(air.contact, event, arrival, dt, air.autopilot.isActive, tour)
+  if (earned?.length) air.earned = earned
   // Rules 2 ignores input through a strike and gives it back with none held (#351).
   const struck = type === 'impact' || type === 'recovered'
   if (type === 'grounded') air.flight.model.restart(air.contact, air.school ?? tour, event)
@@ -1285,6 +1302,8 @@ function legacyBest() {
 
 function offerRuns(arrival, title = 'Tour resumed') {
   freeze()
+  if (air.earned) toast('New rating · ' + air.earned.join(', '))
+  air.earned = null
   const { id } = tour.checkpoint
   const courses = atlas.courses
     .filter((l) => tour.choices.includes(l.id))
@@ -1955,6 +1974,7 @@ function pause() {
         ['Resume', resume],
         ...(air.school ? [] : [['Flight map', openMap]]),
         ...(air.flight.model && !air.school ? [['Leg briefing', () => briefing(true)]] : []),
+        ...(air.log ? [['Logbook', () => openLogbook(pause)]] : []),
         ...(atBase || air.school ? [['Flight school', () => openSchool(pause)]] : []),
         ['Game settings', settings.open],
         ['Sound mix', openMixer],
@@ -2232,6 +2252,7 @@ function resultsPanel(prev) {
           return '<div>' + runNumber(l) + ' ' + l.name + '<b>' + grade + ' · ' + points + '</b></div>'
         })
         .join('') +
+      (log?.summary(tour) ?? '') +
       '</div>'
     : ''
   panel(

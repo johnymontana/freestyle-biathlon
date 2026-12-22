@@ -275,3 +275,28 @@ test('flight rules 2 records travel with the profile, and a bad file changes not
   new Profile({ storage: theirs }).import(JSON.stringify(old))
   assert.equal(JSON.parse(theirs.getItem(key)).length, 2)
 })
+
+test('the logbook travels with the profile, twice without adding up, and bad input is dropped (#355)', () => {
+  const key = 'rush.logbook.flight2'
+  const site = dropFor('reynolds-creek').id
+  const book = {
+    v: 1,
+    sites: { [site]: { landings: 3, strikes: 1, firm: 0, last: [61, 88], s: '2026-12-20' } },
+    totals: { manual: 600, legs: 4 },
+    marks: ['Hands on'],
+  }
+  const file = new Profile({ storage: store({ [key]: JSON.stringify(book) }) }).export()
+  const theirs = store({ [key]: JSON.stringify({ v: 1, totals: { legs: 2 }, marks: ['Toe-in'] }) })
+  for (let i = 0; i < 2; i++) new Profile({ storage: theirs }).import(file)
+  const got = JSON.parse(theirs.getItem(key))
+  assert.deepEqual(got.sites[site], book.sites[site])
+  assert.deepEqual([got.totals.legs, got.totals.manual], [4, 600])
+  assert.deepEqual([...got.marks].sort(), ['Hands on', 'Toe-in'])
+  for (const bad of ['x', 7, [], { v: 2 }, { sites: {} }]) {
+    const doc = JSON.parse(file)
+    doc.records.flight.logbook = bad
+    const target = store()
+    new Profile({ storage: target }).import(JSON.stringify(doc))
+    assert.equal(target.getItem(key), null)
+  }
+})

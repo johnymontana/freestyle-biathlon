@@ -96,3 +96,10 @@ export const school = {
     toe: ['Toe-in bar', 'Toes on the bar, tail over the edge, for 4 seconds'],
   },
 }
+
+// The logbook (#355): its columns, totals and each rating's name and requirement.
+export const logbook = {
+  head: ['Run', 'Site', 'Grade', 'Best', 'Landed', 'Strikes'],
+  totals: ['Hand flown', 'Autopilot', 'Legs', 'Go-arounds', 'Strikes', 'Exceedances'],
+  fresh: 'New ratings',
+}

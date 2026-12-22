@@ -36,7 +36,10 @@ function conditions(flight, contact, was) {
   if (contact.parked) was.low = was.high = false
   else if (height > 40) was.high = true
   else if (height < 20 && distance < 300 && was.high) was.low = true
-  const around = was.low && height > 40
+  const around = !!was.low && height > 40
+  // The logbook counts these (#355).
+  if (around && !was.around) flight.arounds = (flight.arounds ?? 0) + 1
+  was.around = around
   if (height > 60) was.low = false
   return {
     downwind: near &&

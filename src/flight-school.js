@@ -67,7 +67,7 @@ const steps = {
   slope: (me, f, dt, event) => (landed(event)?.roll === undefined ? 0 : 1),
   toe: (me, f, dt, event) => (event?.type === 'arrival' ? 1 : 0),
 }
-const basics = Object.keys(steps).slice(0, 6)
+export const basics = Object.keys(steps).slice(0, 6)
 // The drills, each with the pilot grade that unlocks it and the zone the base becomes for it.
 export const drills = {
   wind: { grade: 3 },
