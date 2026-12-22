@@ -1,0 +1,99 @@
+<!doctype html>
+<!--
+  Developer explorer (#382). The sole exception to #23 ground rule 3 allows
+  the developer to type Cypher here on the Vite dev server. This page and
+  its editor are excluded from the web and offline game builds.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Graph explorer · Glacier Rush</title>
+    <link rel="stylesheet" href="./explore.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <small>Glacier Rush / Relate</small>
+        <h1>Graph explorer</h1>
+      </div>
+      <p>Local development only · 1,000 rows maximum</p>
+    </header>
+    <fieldset id="controls" disabled>
+      <div class="bar">
+        <label
+          >Source
+          <select id="source">
+            <option value="pack">Course pack</option>
+            <option value="capture">Heat capture</option>
+            <option value="paddock">Paddock</option>
+            <option value="mind">Rider mind</option>
+            <option value="career">Example career</option>
+            <option value="feud">Example feud</option>
+          </select>
+        </label>
+        <label id="courseChoice">Course<select id="course"></select></label>
+        <label id="fileChoice" hidden
+          >Saved heat or leave empty for a sample
+          <input id="capture" type="file" accept=".json,application/json" />
+        </label>
+        <label class="field" hidden
+          >Seed<input id="seed" type="number" min="0" max="4294967295" value="7" required
+        /></label>
+        <label class="field" hidden
+          >Rivals<input id="count" type="number" min="1" max="7" value="7" required
+        /></label>
+        <label id="riderChoice" hidden
+          >Rival number<input id="index" type="number" min="1" max="7" value="1" required
+        /></label>
+        <button id="open">Open graph</button>
+      </div>
+      <div class="bar" id="examples">
+        <small>Examples</small>
+        <button data-source="pack" value="cheapestPath">Shortest line</button>
+        <button data-source="capture" value="heatGraph.duels">Duel</button>
+        <button data-source="paddock" value="paddock.tipChain">Tip chain</button>
+        <button data-source="mind" value="mind.beliefHistory">Belief history</button>
+        <button data-source="career" value="career.nemesis">Nemesis</button>
+        <button data-source="feud" value="paddock.feudTriangles">Feud triangle</button>
+      </div>
+      <section>
+        <h2 id="title">Open a graph</h2>
+        <span id="size"></span>
+        <div class="bar">
+          <label>Named read<select id="reads"></select></label>
+          <button id="run">Run query</button>
+        </div>
+        <div id="editor">
+          <label>Cypher<textarea readonly id="query" rows="7" spellcheck="false"></textarea></label>
+          <label
+            >Parameters · JSON<textarea readonly id="params" rows="7" spellcheck="false">{}</textarea>
+          </label>
+        </div>
+      </section>
+    </fieldset>
+    <output id="status" aria-live="polite">Start the Vite dev server to explore.</output>
+    <main hidden id="results">
+      <details>
+        <summary>EXPLAIN plan</summary>
+        <pre id="plan"></pre>
+      </details>
+      <section id="drawing" hidden>
+        <canvas
+          id="graph"
+          tabindex="0"
+          aria-label="Select a node with the left and right arrow keys"
+        ></canvas>
+        <aside>
+          <h2>Graph</h2>
+          <p>Up to 150 nodes and 300 links. Pick a node or use the arrow keys to inspect it.</p>
+          <pre id="selected"></pre>
+        </aside>
+      </section>
+      <div id="rows"><table id="table"></table></div>
+    </main>
+    <script type="module">
+      if (import.meta.env.DEV) import('./explore.js')
+    </script>
+  </body>
+</html>

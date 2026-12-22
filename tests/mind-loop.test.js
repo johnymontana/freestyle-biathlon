@@ -63,6 +63,8 @@ test('an eight-rider minds heat on Rising Wolf finishes, with at most one rider 
   assert.ok(field.stats.calls['map.replan'].length <= heat.riders.length * Math.ceil(heat.clock))
   assert.ok(field.stats.calls['mind.report'].length > 0)
   assert.ok(field.stats.calls['mind.rank'].length > 0)
+  const revised = field.minds().filter(({ mind }) => mind.revisionSeq > 0)
+  assert.ok(revised.length >= 3, `${revised.length} of eight riders revised a belief`)
 })
 
 test('a heat is the same whether each turn resolves in its own frame or just before it takes effect', async () => {
@@ -117,44 +119,39 @@ test('a rider that believes in ice on its lane ahead rides another lane there', 
   )
 })
 
-test('a rider that crashes on ice it knew nothing of holds a crashed belief afterwards', async () => {
-  const field = entries()
-  const i = 2
-  let spot = null
-  let after = null
-  let fellAt = null
-  await mindHeat(
-    {
-      each: (h, f) => {
-        const r = h.riders[i]
-        const race = r.race
-        const { mind } = f.minds()[i]
-        if (spot === null && race.phase === 'ski' && !race.line && !race.down && !race.air && race.d > 300) {
-          const st = Math.round(race.d / STEP)
-          const cell = lattice.cells.find(
-            (c) => c.station === st && c.lane === laneAt(race.lateral) && c.line === -1,
-          )
-          const known = read(mind.handle, 'MATCH (b:Belief) WHERE b.key = $key RETURN b.key', {
-            key: 'ice@' + cell?.key,
-          })
-          if (cell?.ice > 0.3 && !known.length) {
-            spot = cell.key
-            fellAt = h.clock
-            race.fall('balance')
-          }
-        }
-        if (spot && after === null && h.clock > fellAt + 3)
-          after = read(
-            mind.handle,
-            'MATCH (b:Belief)-[:ABOUT]->(s:Spot) WHERE s.key = $spot RETURN b.kind AS kind, b.source AS source, b.conf AS conf',
-            { spot },
-          )
-      },
-    },
-    field,
+test('a rider that crashes on ice it knew nothing of holds a crashed belief afterwards', async (t) => {
+  const heat = new Heat(course, entries(), { seed: 4, rules: '2' })
+  const field = await openMinds(engine, heat, { lines, lattice, world: () => world, budgetMs: Infinity })
+  t.after(() => field.close())
+  const step = async () => {
+    field.frame()
+    await field.settle()
+    heat.update(1 / 60, new Set(), 0)
+  }
+  // Let the whole field exchange its warnings. Which hazards are still
+  // unknown depends on the tips, so choose the fall site after the start.
+  const rider = heat.riders[2]
+  const { race } = rider
+  while (race.phase === 'count' && heat.ticks < 600) await step()
+  assert.equal(race.phase, 'ski')
+  const { mind } = field.minds().find(({ id }) => id === rider.id)
+  const known = new Set(read(mind.handle, 'MATCH (b:Belief) RETURN b.key AS key').map((r) => r.key))
+  const cell = lattice.cells.find(
+    (c) =>
+      c.line === -1 && c.d > 300 && c.d < course.ranges[0] - 50 && c.ice > 0.3 && !known.has('ice@' + c.key),
   )
-  assert.ok(spot, 'the rider found unknown ice to fall on')
-  // Written at full confidence; a later sighting of the same ice may average it towards the reading.
+  assert.ok(cell, 'a real ice patch still unknown after tips')
+  Object.assign(race, { d: cell.d, x: cell.x, speed: 16 })
+  assert.equal(laneAt(race.lateral), cell.lane)
+  assert.ok(race.fall('balance'))
+  for (let i = 0; i < 180; i++) await step()
+  assert.equal(field.stats.errors, 0)
+  const after = read(
+    mind.handle,
+    "MATCH (b:Belief)-[:ABOUT]->(s:Spot) WHERE s.key = $spot AND b.kind = 'ice' RETURN b.kind AS kind, b.source AS source, b.conf AS conf",
+    { spot: cell.key },
+  )
+  // Written at full confidence. Another sighting may average it towards the reading.
   assert.deepEqual(
     after.map(({ kind, source }) => ({ kind, source })),
     [{ kind: 'ice', source: 'crashed' }],
@@ -302,6 +299,7 @@ test('the loop statements keep within their budgets on a seeded Rising Wolf mind
       },
     ]
     for (const [statement, params] of [
+      [catalog.situation, () => ({ s: situation, t: 30 })],
       [catalog.perceive, () => ({ s: situation, t: 30, near })],
       [catalog.witness, () => ({ seen: seen() })],
       [catalog.sawSnow, () => ({ saw })],
@@ -354,4 +352,68 @@ test('paced, a turn’s calls spread over frames and only one turn is in flight'
   assert.ok(field.stats.turns > 20, `${field.stats.turns} turns`)
   assert.ok(Math.max(...perFrame) <= 2, `calls in a frame: ${Math.max(...perFrame)}`)
   assert.ok(perFrame.filter((n) => n > 0).length > field.stats.turns, 'turns took more than a frame each')
+})
+
+test('a rider revises a scouted patch after clear snow, then a crash there', async () => {
+  const { beliefHistory, changedMind } = await import('../src/relate/history.js')
+  async function race(duringRead) {
+    const heat = new Heat(course, entries(1), { seed: 4, rules: '2' })
+    const sight = { hazards: [] }
+    const field = await openMinds(engine, heat, {
+      lines,
+      lattice,
+      map: false,
+      world: () => sight,
+      budgetMs: Infinity,
+    })
+    try {
+      const [{ mind }] = field.minds()
+      const [{ key, spot, conf }] = read(
+        mind.handle,
+        `MATCH (b:Belief)-[:ABOUT]->(s:Spot)
+         WHERE b.kind = 'ice' AND b.conf > 0.5 AND b.source = 'scouted' AND s.lane < 9 AND s.station < 50
+         RETURN b.key AS key, s.key AS spot, b.conf AS conf ORDER BY key LIMIT 1`,
+      )
+      const cell = lattice.cells.find((c) => c.key === spot)
+      const r = heat.riders[0].race
+      Object.assign(r, { phase: 'ski', d: cell.d, x: cell.x })
+      field.frame()
+      if (!duringRead) await field.settle()
+      // A frame can log and queue a crash before the first worker reply.
+      // Only the next turn has both this crash and its witnessed event.
+      assert.ok(r.fall('balance'))
+      const event = heat.events.find((e) => e.kind === 'fall')
+      if (duringRead) {
+        field.frame()
+        await field.settle()
+      }
+      sight.hazards = world.hazards
+      for (let i = 0; i < 15; i++) {
+        heat.update(1 / 60, new Set(), 0)
+        field.frame()
+        await field.settle()
+      }
+      assert.equal(field.stats.errors, 0)
+      const chain = await beliefHistory(engine, mind, key)
+      assert.deepEqual(
+        chain.map((row) => [row.cause, row.from, row.conf]),
+        [
+          ['nothing-there', conf, 0.1],
+          ['crashed', 0.1, 1],
+        ],
+      )
+      assert.deepEqual(
+        (await changedMind(engine, mind)).map((row) => row.cause),
+        ['nothing-there', 'crashed'],
+      )
+      assert.deepEqual(
+        read(mind.handle, 'MATCH (r:Revision)-[:BECAUSE]->(s:Seen) RETURN s.seq AS seq, s.kind AS kind'),
+        [{ seq: event.seq, kind: 'fall' }],
+      )
+      return chain
+    } finally {
+      await field.close()
+    }
+  }
+  assert.deepEqual(await race(false), await race(true))
 })

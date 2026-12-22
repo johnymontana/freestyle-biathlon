@@ -1,4 +1,5 @@
 import { TACTICS, tactics } from './tactics.js'
+import { shove } from '../race.js'
 import { slipstream } from '../speed.js'
 
 // The intent contract (#201, ADR 0051): what a rider means to do, named in the shared tactic
@@ -102,7 +103,8 @@ function aimed(it, view, heat) {
 // the intent cannot run here and the policy v2 rule should decide. A lane-only settle intent defers
 // the tactic to the rule: it only steers, through laneOf. Any other intent with a lane rides that
 // offset when its tactic sets no aim of its own.
-export function execute(it, view, heat) {
+// choice is the ordinary tactic the policy selected or already holds.
+export function execute(it, view, heat, choice) {
   if (!it) return null
   // Down or unsteady, any rider recovers first, as pick() rules.
   if ((view.down || view.balance < TACTICS.recover) && it.tactic !== 'recover') return null
@@ -110,11 +112,16 @@ export function execute(it, view, heat) {
   // the fork without altering the skier's tuck, brake or boost.
   if (it.reason === 'piste' && it.tactic === 'conserve') return { forks: false }
   if (it.tactic === 'settle') {
-    // A learned veto lasts only while the same opponent is within shove reach.
-    if (it.reason !== 'payoff' || it.target === null || !feasible.shove(view)) return null
-    const target = view.beside.find((b) => b.knockable) ?? view.beside[0]
-    const rival = heat.riders[target.i]
-    if (view.balance <= TACTICS.shoveBalance || rival.id !== it.target) return null
+    // Both vetoes are target-specific. After the decision lag the rule
+    // may choose another opponent, or no longer want to attack at all.
+    const crew = it.reason === 'respect'
+    if (it.target === null || (!crew && it.reason !== 'payoff')) return null
+    let target
+    if (crew && choice === 'block') target = view.hold ?? view.behind
+    else if ((!crew || choice === 'shove') && feasible.shove(view) && view.balance > TACTICS.shoveBalance)
+      target = view.beside.find((b) => b.knockable) ?? view.beside[0]
+    const rival = target && heat.riders[target.i]
+    if (!rival || rival.id !== it.target) return null
     // Holding back leaves the other rider in reach. Until we know them
     // across heats, keep the normal move if they can strike back.
     if (it.watchCounter && rival.race.canShove && rival.race.shoveWait <= 0.5) return null
@@ -122,6 +129,26 @@ export function execute(it, view, heat) {
   }
   const v = aimed(it, view, heat)
   if (!v || !feasible[it.tactic](v)) return null
+  // A personal contest can fill an idle moment. After the decision lag
+  // preserve a racing move already in progress, including a slingshot.
+  if (it.reason === 'grudge' || it.reason === 'respect') {
+    if ((choice && choice !== 'settle') || v.air || v.balance <= TACTICS.shoveBalance) return null
+    if (it.tactic === 'shove' && view.beside.length !== 1) return null
+    if (
+      it.tactic === 'block' &&
+      (v.behind.air ||
+        v.behind.down ||
+        v.behind.gap < shove.along ||
+        Math.abs(v.behind.across) > shove.across)
+    )
+      return null
+    if (
+      it.reason === 'respect' &&
+      it.tactic === 'draft' &&
+      (v.ahead.air || v.ahead.gap < TACTICS.slingshotGap || Math.abs(v.ahead.across) >= slipstream.across)
+    )
+      return null
+  }
   const inputs = tactics[it.tactic](v)
   return it.lane !== null && !inputs.aim ? { ...inputs, aim: { at: it.lane } } : inputs
 }

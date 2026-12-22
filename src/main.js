@@ -215,7 +215,18 @@ const sound = new Sound(),
 let tape, replay, relate
 // The rider minds of a ?relate=1 heat (#59), from src/relate/minds.js, or null.
 let riderMinds = null
+let debug = null
+const debugFlags = __RELATE__ && relateOn ? new URLSearchParams(location.search) : null
+const debugMinds = debugFlags?.get('minds') === 'debug'
+const debugGraphs = debugFlags?.get('graphs') === 'debug'
+function showMind(inReplay = false) {
+  debug?.view?.show({ panel, el: $('panel'), replay: inReplay, close: inReplay ? hideMenu : pause })
+}
 function freeMinds() {
+  if (__RELATE__) {
+    debug?.dispose()
+    debug = null
+  }
   riderMinds?.close()
   riderMinds = null
 }
@@ -887,6 +898,7 @@ async function raceHeat() {
 function settleCircuit() {
   const due = circuitHeat?.course === race?.course.id && run?.heat && race.phase === 'done'
   if (circuitOutcome || !due || !run.settled) return circuitOutcome
+  if (__RELATE__) riderMinds?.remember()
   circuitOutcome = circuit.record(run.results())
   return circuitOutcome
 }
@@ -1158,6 +1170,7 @@ const openFieldMinds =
           .then(([engine, { openMinds }, { FRAME_CALL_MS, rateFor }]) =>
             openMinds(engine, heat, {
               lines,
+              event: circuitHeat ? circuit.event : null,
               world: () => relateWorlds.current,
               rate: rateFor(graphics.level),
               callMs: FRAME_CALL_MS,
@@ -1170,6 +1183,27 @@ const openFieldMinds =
           })
         if (signal.aborted || run?.heat !== heat) return field?.close()
         riderMinds = field
+        if (__RELATE__ && field && (debugMinds || debugGraphs)) {
+          try {
+            const { raceDebug } = await import('./relate/debug.js')
+            const tools = await raceDebug({
+              minds: debugMinds,
+              graphs: debugGraphs,
+              run,
+              career,
+              field,
+              world,
+              signal,
+              engine: await loadRelate(),
+              course: () => relateWorlds.current,
+              inspect: showMind,
+            })
+            if (signal.aborted || run?.heat !== heat) tools?.dispose()
+            else debug = tools
+          } catch (error) {
+            console.warn('Graph tools unavailable', error)
+          }
+        }
         if (phases) window.glacierMindStats = field?.stats
       }
     : null
@@ -1216,9 +1250,13 @@ function tellStory() {
 // stay on the run, so reopening the panel after a replay reads nothing again.
 async function readStory(r) {
   const session = r.session
+  const tools = __RELATE__ && debug
   r.session = null
   const finish = r.results().find((row) => row.id === r.heat.player.id)?.place ?? null
-  r.story = await session.results(finish).catch(() => null)
+  r.story = await session
+    .results(finish, tools ? (handle) => tools.snapshot(true, handle) : null)
+    .catch(() => null)
+  if (tools) tools.snapshot(true)
   if (r === run) showStory()
 }
 function showStory() {
@@ -1248,6 +1286,7 @@ function finishField(r) {
 // podium sound (#183), writes the heat to the career (#71) and reads the results story (#66),
 // which waits for the whole field so its lead changes and places are final.
 function fieldDone(r) {
+  if (__RELATE__ && debug && !r.session) debug.snapshot(true)
   settleCircuit()
   const me = r.results().find((row) => row.player)
   if (me) sound.podium(me.place, r.heat.riders.length)
@@ -1481,6 +1520,8 @@ async function startSki(course, signal) {
     thinking && run.heat && openFieldMinds(run.heat, lines.value, brains, signal),
   ])
   signal.throwIfAborted()
+  // Exclude the field's loading work from the first countdown draw.
+  if (__RELATE__ && phases && riderMinds) relate?.spent()
   world.setRivals(run.rivals, run.heat?.player, run.heat && livePlaces(run.heat))
   world.setLivery(riding?.palette)
   hudField?.dispose()
@@ -1623,6 +1664,7 @@ function openReplay(moment) {
     monitor.hide()
     replay.close()
     replay = null
+    if (__RELATE__) debug?.replay(false)
     nav.hidden = false
     show('hud')
     world.lastTime = clock
@@ -1634,6 +1676,7 @@ function openReplay(moment) {
     } else resume()
   })
   // With cinematic cameras off, replay starts on the player rather than automatic cuts (#187).
+  if (__RELATE__) debug?.replay(true)
   replay.autoCuts(options.cinematic !== false)
   if (fromMenu && !finished) $('replayExit').firstElementChild.textContent = 'Paused menu'
   if (moment?.type === 'story') replay.highlight(moment)
@@ -1664,6 +1707,7 @@ function pause() {
     [
       ['Resume', resume],
       ...(tape?.duration ? [['Instant replay', openReplay]] : []),
+      ...(__RELATE__ && debug?.view ? [['Rider minds', () => showMind()]] : []),
       ['Game settings', settings.open],
       ['Course map', openMap],
       ['Weather', openWeather],
@@ -2308,6 +2352,11 @@ window.addEventListener('keydown', (e) => {
     $('monitor').click()
     return
   }
+  if (__RELATE__ && debug && replay && !$('overlay').hidden && e.code === 'Escape') {
+    debug.view?.hide()
+    return e.preventDefault()
+  }
+  if (__RELATE__ && debug && !e.repeat && $('overlay').hidden && debug.key(e.code)) return e.preventDefault()
   if (replay) {
     replay.key(e)
     return
@@ -2667,6 +2716,18 @@ function controller(dt) {
     if (air && pressed('KeyI')) atlas.close()
     return
   }
+  if (__RELATE__ && debug) {
+    if (menuOpen && replay) return panelControls($('panel'), pressed)
+    const action = !menuOpen && debug.pad(pad)
+    if (action) {
+      keys.buttons.clear()
+      if (action === 'replay') {
+        if (replay) $('replayExit').click()
+        else openReplay()
+      }
+      return
+    }
+  }
   if (replay) {
     if (pressed('KeyI') || pressed('ShiftLeft')) $('replayExit').click()
     else if (pressed('Space')) replay.toggle()
@@ -2734,6 +2795,7 @@ function measureFrame(ts) {
   // Tests read the latest frame here, and the Relate time of every frame of the race (#63).
   window.glacierPerf = { counts, phases: times }
   if (race?.phase !== 'count') (window.glacierRelate ??= []).push(spent ?? 0)
+  else if (__RELATE__ && riderMinds && run?.heat?.ticks === 0) riderMinds.stats.countdownMs.push(spent ?? 0)
   monitor.frame(ts, graphics, world, { relate: spent, ...times }, counts)
 }
 
@@ -2751,6 +2813,7 @@ function stepRace(dt, input, steer) {
   phases?.begin()
   // At most one rider mind thinks a frame; its intent takes effect a few ticks on (#59).
   riderMinds?.frame()
+  if (__RELATE__) debug?.frame()
   const n = Math.ceil(dt / SUBSTEP)
   const shooting = rangeInput()
   for (let i = 0; i < n && race.phase !== 'done'; i++) {

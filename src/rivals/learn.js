@@ -90,7 +90,10 @@ export function record(state, rider, heat, it) {
     }
     // A shove event identifies the actual victim, even when v2 decided it.
     // Never credit an unexecuted shove to its intended target.
-    const applied = last.it?.reason === 'payoff' && !last.applied ? null : last.it
+    // A move can lose its target or yield to a racing tactic during the lag.
+    const reason = last.it?.reason
+    const conditional = reason === 'payoff' || reason === 'respect' || reason === 'grudge'
+    const applied = conditional && !last.applied ? null : last.it
     if (hit || scars.length || (applied && applied.tactic !== 'shove')) {
       const tactic = hit ? 'shove' : (applied?.tactic ?? rider.tactic ?? 'settle')
       const target = hit?.victim ?? applied?.target ?? null

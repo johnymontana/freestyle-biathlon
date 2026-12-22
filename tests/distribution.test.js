@@ -47,12 +47,21 @@ test('the web upload includes the release checks and all 38 playable layers', ()
 test('a relative release rejects missing, corrupted, unversioned and uncached assets', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'glacier-release-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  await build({ logLevel: 'error', build: { outDir: dir } })
+  const { output } = await build({ logLevel: 'error', build: { outDir: dir } })
   const files = readdirSync(join(dir, 'assets'), { recursive: true, withFileTypes: true })
     .filter((f) => f.isFile())
     .map((f) => relative(join(dir, 'assets'), join(f.parentPath, f.name)).split(sep).join('/'))
   assert.equal(checkDist(dir), files.length)
   const lazy = files.map((name) => 'assets/' + name).filter(lazyAsset)
+  // A race needs the paced decision and reaction writes. Keep standalone
+  // simulations out of both the worker and the page fallback.
+  const scripts = lazy
+    .filter((name) => name.endsWith('.js'))
+    .map((name) => readFileSync(join(dir, name), 'utf8'))
+    .join('\n')
+  assert.match(scripts, /mind\.turn\b/)
+  assert.match(scripts, /mind\.react\b/)
+  assert.doesNotMatch(scripts, /mind\.(decide|intended|observe|resent)\b/)
   // Each pack and the URL module that names it are lazy.
   assert.deepEqual(
     lazy.map((file) => file.replace(/-[\w-]{8}(?=\.\w+$)/, '')).sort(),
@@ -64,13 +73,23 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       // Race graphs run in one worker. The page loader remains a fallback.
       'assets/relate/race-client.js',
       'assets/relate/race-worker.js',
+      // Fixed reads load on demand in the race and career workers. The UI
+      // stays in separate chunks that only the debug flags request.
+      'assets/relate/debug.js',
+      'assets/relate/graph-overlay.js',
+      'assets/relate/graph-view.js',
+      'assets/relate/inspect.js',
+      'assets/relate/inspect.js',
       'assets/relate/scheduler.js',
       // The lattice, which pack.js and minds.js share, and the seed helper, which minds.js and
       // heat-session.js share.
       'assets/relate/lattice.js',
       'assets/relate/seed.js',
-      // The career worker (#70) bundles its own copy of the loader; the wasm file is shared.
-      'assets/relate/boot.js',
+      // The workers and page now share the loader and the statement catalogs.
+      'assets/relate/career-shape.js',
+      'assets/relate/course.js',
+      'assets/relate/heat-graph.js',
+      'assets/relate/shortcut.js',
       'assets/relate/career.js',
       'assets/relate/career-worker.js',
       // heat-session.js bundles the heat event graph and the results story (#65, #66).
@@ -78,7 +97,7 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       // statements.js: the statement() helper (src/relate/statements/index.js) that pack.js,
       // minds.js and heat-session.js share.
       'assets/relate/statements.js',
-      // pack.js bundles the course graph and its statements, all under src/relate/.
+      // pack.js opens the course graph.
       'assets/relate/pack.js',
       'assets/relate/relate_bg.wasm',
       ...relateAssets.flatMap((file) =>
@@ -86,6 +105,25 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       ),
     ].sort(),
   )
+  // Both graph tools use the same snow markers. They travel with the
+  // lazy debugger, without requiring another request to open a panel.
+  const debug = output.find((item) => item.name === 'debug')
+  assert.ok(debug.moduleIds.some((id) => id.endsWith('/src/relate/snow-markers.js')))
+  // The service worker must be able to satisfy every static dependency
+  // of the game, even when the shared worker code split out of the entry.
+  for (const chunk of output) {
+    if (chunk.type !== 'chunk' || lazyAsset(chunk.fileName)) continue
+    for (const dep of chunk.imports) assert.ok(!lazyAsset(dep), chunk.fileName + ' requires ' + dep)
+  }
+  // Both worker URLs resolve to module entries in the same dependency graph.
+  for (const name of ['career', 'race']) {
+    const worker = output.find((item) => item.name === name + '-worker')
+    assert.ok(worker?.isEntry, name)
+    assert.ok(
+      output.some((item) => item.referencedFiles?.includes(worker.fileName)),
+      name,
+    )
+  }
   const precached = readFileSync(join(dir, 'sw.js'), 'utf8')
   for (const file of lazy) assert.ok(!precached.includes(file), file)
   for (const file of files) if (!lazy.includes('assets/' + file)) assert.ok(precached.includes(file), file)
@@ -206,6 +244,22 @@ test('Relate is compiled into the web build and out of the offline file', async 
   assert.ok(!output.some((o) => o.type === 'chunk' && /\.rl\.gz|readCourse/.test(o.code)))
   // Rider maps and learned payoffs share the lazy minds chunk in the web build.
   assert.ok(!output.some((o) => o.type === 'chunk' && /MGLIDE|mind\.rank|mind\.report/.test(o.code)))
+  // The public graph, publication and listener also stay in the web build.
+  assert.ok(
+    !output.some(
+      (o) =>
+        o.type === 'chunk' &&
+        /paddock\.disputed|SHARED_WITH|mind\.publishClaims|mind\.listen|mind\.failedTips/.test(o.code),
+    ),
+  )
+  // Debug modules and their fixed reads must not reach desktop players offline.
+  for (const item of output) {
+    if (item.type !== 'chunk') continue
+    assert.doesNotMatch(item.code, /graphOverlay|graph\.paddock|mindView|inspect\.ahead|Rider minds/)
+    for (const id of Object.keys(item.modules)) {
+      assert.doesNotMatch(id, /\/relate\/(debug|graph-overlay|graph-view|inspect|snow-markers)\.js$/)
+    }
+  }
   // Nor the career store (#70): no worker, client or store name.
   assert.ok(!output.some((o) => /career-worker|career\.js|race-worker|race-client/.test(o.fileName)))
   assert.ok(
