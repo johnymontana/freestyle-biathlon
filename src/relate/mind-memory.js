@@ -131,7 +131,7 @@ export function seedFacts(scouted, saved) {
 
 // Prepare bounded writes before dispatching the seed. Attach the revision
 // sequence, episodes and prior record only once the transaction succeeds.
-export function memorySteps(mind, record, seeding = false) {
+export function memorySteps(mind, record) {
   if (!record) return null
   if (!validMind(record, mind.id)) {
     console.warn('Ignoring incompatible rider memory for', mind.id)
@@ -166,10 +166,8 @@ export function memorySteps(mind, record, seeding = false) {
   })
   const episodes = mind.episodes?.length ? [] : record.episodes
   const steps = [
-    ...(seeding ? [] : batches(catalog.loadFeelings, 'rows', feelings, BATCH)),
     ...batches(catalog.loadPayoffs, 'rows', payoffs, BATCH),
     ...batches(catalog.loadScars, 'rows', scars, BATCH),
-    ...(seeding ? [] : batches(catalog.loadBeliefs, 'rows', beliefs, BATCH)),
     ...batches(catalog.loadRevisions, 'rows', revisions, BATCH),
     ...batches(loadEpisodes, 'episodes', episodes, BATCH),
   ]
@@ -193,6 +191,12 @@ export async function restoreMind(engine, mind, record) {
   const memory = memorySteps(mind, record)
   if (!memory) return false
   const { steps, beliefs } = memory
+  // A standalone restore lacks the combined rival and belief seed. Apply
+  // both before the revisions so a revision always has its belief to link to.
+  steps.unshift(
+    ...batches(catalog.loadFeelings, 'rows', [...memory.feelings.values()], BATCH),
+    ...batches(catalog.loadBeliefs, 'rows', beliefs, BATCH),
+  )
   if (mind.map) steps.push(...repriceSteps(mind.map, beliefs))
   if (steps.length && !(await writeSteps(engine, mind.handle, steps))) return false
   memory.attach()
