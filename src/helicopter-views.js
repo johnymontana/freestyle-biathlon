@@ -356,7 +356,9 @@ function frameCamera(camera, view, eye, flight, ground) {
   const { x, y, z, heading } = flight
   if (camera.view?.enabled) camera.clearViewOffset()
   const aspect = camera.aspect
-  camera.near = 0.16
+  // Only the cabin needs a close near plane. Outside, a farther one keeps the depth precision that
+  // holds the pad paint over the snow.
+  camera.near = view === 'cockpit' ? 0.16 : 0.5
   if (view === 'cockpit') {
     eye.getWorldPosition(camera.position)
     eye.getWorldQuaternion(camera.quaternion)

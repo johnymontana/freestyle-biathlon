@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three'
 import { gradeFor } from './flight-grades.js'
+import { dress, outline } from './flight-pads.js'
 import { cover, elevation, mix } from './terrain.js'
 
 // The landing zones of flight rules 2 (#346–#348): each site's ring, clearing and kind from its
@@ -22,9 +23,10 @@ const SHELF = 22,
   BLEND = 26 // metres out by which the sides have eased into the natural slope
 
 // Raised kinds and their shelves: a disc of radius r, or a rectangle a along the approach by b
-// across it. The ridge runs across the approach, so the ground falls ahead and behind.
+// across it. Each holds every centre whose skids fit inside the site's ring, so a landing the
+// ring allows never reads as the shelf's edge.
 const shapes = {
-  ridge: { a: 7, b: 11 },
+  ridge: { a: 11, b: 11 },
   knoll: { r: 13 },
   'toe-in': { a: 2.5, b: 6 },
 }
@@ -52,6 +54,9 @@ function build(grid, site, handling) {
     kind,
     ring: spec.ring,
     slope,
+    // The Handling the zone was built for, so changing it in the air changes neither the shape
+    // nor the slope rule until the next flight.
+    handling,
     // The direction the surface falls, east and south, and the plane's normal.
     fall: { x: ch, z: sh },
     up: new Vector3(t * ch, 1, t * sh).normalize(),
@@ -78,6 +83,7 @@ function build(grid, site, handling) {
       vc = MathUtils.clamp(v, -shape.b, shape.b)
     return [Math.hypot(u - uc, v - vc), plane(vc)]
   }
+  zone.outside = (x, z) => outside(...zone.local(x, z))[0]
   const natural = (u, v) => elevation(grid, site.x + u * sh + v * ch, site.z - u * ch + v * sh)
 
   if (shape) {
@@ -92,10 +98,9 @@ function build(grid, site, handling) {
     zone.reach = extent + BLEND
   }
 
-  // The surface, or undefined outside the zone's reach.
+  // The surface within the zone's reach.
   zone.height = (x, z) => {
     const [u, v] = zone.local(x, z)
-    if (u * u + v * v > zone.reach * zone.reach) return
     const nature = elevation(grid, x, z)
     if (shape) {
       const [out, edge] = outside(u, v)
@@ -119,7 +124,8 @@ function build(grid, site, handling) {
   zone.safe = (x, z) => {
     const [u, v] = zone.local(x, z)
     // A toe-in from either side: facing the mountain, the tail hangs over the rising slope.
-    if (kind === 'toe-in') return Math.abs(u) <= shape.a + 3 && Math.abs(v) <= shape.b - SKID
+    // Across it the front of both skids must fit, not the whole aircraft's reach.
+    if (kind === 'toe-in') return Math.abs(u) <= shape.a + 3 && Math.abs(v) <= shape.b - 1 + 1e-9
     if (shape?.r) return Math.hypot(u, v) <= shape.r - SKID
     if (shape) return Math.abs(u) <= shape.a - SKID && Math.abs(v) <= shape.b - SKID
     return Math.hypot(u, v) <= SHELF - SWEEP
@@ -134,6 +140,17 @@ function build(grid, site, handling) {
     const [u, v] = zone.local(p.x, p.z)
     return Math.abs(u) <= shape.a + 1e-9 && Math.abs(v) <= shape.b + 1e-9
   }
+  // Metres from the nearest skid point that must stay on to the edge of the ring, or of the bar
+  // for the front of the skids, negative outside.
+  zone.edge = (skids) =>
+    Math.min(
+      ...(kind === 'toe-in' ? [skids[0], skids[2]] : skids).map((p) => {
+        const [u, v] = zone.local(p.x, p.z)
+        return kind === 'toe-in'
+          ? Math.min(shape.a - Math.abs(u), shape.b - Math.abs(v))
+          : zone.ring - Math.hypot(u, v)
+      }),
+    )
   return zone
 }
 
@@ -143,16 +160,27 @@ export function landingZones({ handling = 'standard' } = {}) {
   return function install(ground, grid) {
     const zones = ground.sites.map((site) => build(grid, site, handling))
     const bySite = new Map(zones.map((z) => [z.site, z]))
+    // Each zone's centre and squared reach.
+    const spots = new Float64Array(zones.flatMap(({ site, reach }) => [site.x, site.z, reach * reach]))
+    const nearest = ({ x, z }) =>
+      zones.reduce((a, b) =>
+        Math.hypot(x - a.site.x, z - a.site.z) <= Math.hypot(x - b.site.x, z - b.site.z) ? a : b,
+      )
     const within = (x, z, r) => zones.find(({ site }) => (x - site.x) ** 2 + (z - site.z) ** 2 <= r * r)
     const base = { normal: ground.normal, land: ground.land, hazard: ground.hazard }
     Object.assign(ground, {
       zone: (site) => bySite.get(site),
-      ring: (site) => bySite.get(site)?.ring ?? 12,
+      // The ring of a site, or of the one nearest a position.
+      ring: (p) => (bySite.get(p) ?? nearest(p)).ring,
+      outline: (site, radius, width) => outline(bySite.get(site), radius, width),
+      dress: (...scene) => dress(zones, ground, ...scene),
       ringAt: (x, z) => zones.find((zone) => zone.inRing(x, z))?.site,
       height(x, z) {
-        for (const zone of zones) {
-          const y = zone.height(x, z)
-          if (y !== undefined) return y
+        // Sampled for every blade point, so find the zone without a call for each.
+        for (let i = 0; i < zones.length; i++) {
+          const dx = x - spots[3 * i],
+            dz = z - spots[3 * i + 1]
+          if (dx * dx + dz * dz <= spots[3 * i + 2]) return zones[i].height(x, z)
         }
         return elevation(grid, x, z)
       },

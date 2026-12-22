@@ -30,17 +30,21 @@ const LEVEL = 3 * DEG, // the cabin within this of level for one-runner contact
   SUPPORT = 0.1,
   // The toe-in: the cabin within TOE_PITCH of level, the rear of the skids clear of the ground
   // by REAR, held for SETTLE seconds while the group steps out after UNLOAD seconds. Conditions
-  // may lapse for GRACE seconds. GRIP slows the toes on the snow, per second.
+  // may lapse for GRACE seconds. The lift, averaged over LAG seconds so taps of a key count, must
+  // carry at least LIGHT of the weight. GRIP slows the toes on the snow, per second, with the
+  // whole weight on them, and less as the lift carries it.
   TOE_PITCH = 4 * DEG,
   REAR = [0.3, 2.5],
   SETTLE = 4,
   UNLOAD = 2,
   GRACE = 0.4,
+  LAG = 0.4,
+  LIGHT = 0.5,
   DRY = 1, // seconds with no lift that end the attempt
-  GRIP = 4,
+  GRIP = 3,
   LIFTED = 0.5,
-  BACK_OFF = 2, // m/s back off the bar when the attempt ends
-  STEADY = 0.5 // metres of RMS toe movement that scores no steadiness
+  BACK_OFF = 1.5, // m/s down the approach side when the attempt ends
+  STEADY = 0.15 // metres of RMS toe movement that scores no steadiness
 
 // Score as landingGrade, with the third part named by `tip` when it loses most.
 function score(precision, drift, softness, tip) {
@@ -59,6 +63,8 @@ function score(precision, drift, softness, tip) {
 // sets the softness, full below 1°/s and none from 8°/s.
 export function grade(first) {
   const g = landingGrade(first, first.ring)
+  // Nose uphill on a slope skips the pivot, so it earns half the softness at most.
+  if (first.along) return score(g.precision, g.drift, Math.min(15, g.softness), 'Land across the slope')
   if (first.roll === undefined) return g
   const softness = 30 * clamp(1 - (first.roll - DEG) / (7 * DEG), 0, 1)
   const tip = first.firm ? 'Firm · lower the downhill skid slower' : 'Lower the downhill skid slower'
@@ -70,7 +76,7 @@ export function touch(td, first) {
   const { zone } = first
   if (!zone) return null
   if (zone.kind === 'toe-in') return toeIn(td, first, zone)
-  if (!zone.slope || td.flight.handling === 'assisted' || !zone.on(first.pose.x, first.pose.z)) return null
+  if (!zone.slope || zone.handling === 'assisted' || !zone.on(first.pose.x, first.pose.z)) return null
   return slope(td, first, zone)
 }
 
@@ -82,7 +88,10 @@ function slope(td, first, zone) {
     along = zone.fall.x * s - zone.fall.z * c // + when it falls toward the nose
   const t = Math.tan(zone.slope * DEG)
   if (Math.atan(t * along) > TAIL_UP) return { event: td.recover(first, 'Uphill skid first') }
-  if (Math.atan(t * Math.abs(cross)) < DEG) return null
+  if (Math.atan(t * Math.abs(cross)) < DEG) {
+    first.along = Math.atan(t * -along) > DEG
+    return null
+  }
   const side = cross > 0 ? 1 : -1 // the downhill runner: +1 right
   const low = (i) => Math.min(skids[i].gap, skids[i + 1].gap)
   const uphill = low(side > 0 ? 0 : 2),
@@ -111,7 +120,8 @@ class Pivot {
   place() {
     const { td, first, side } = this
     const f = td.flight
-    f.pitch = this.pitch + (first.pitch * this.phi) / this.phi0
+    // The pitch at contact fades out as the runner comes down, and lift never adds to it.
+    f.pitch = this.pitch + first.pitch * Math.min(1, this.phi / this.phi0)
     f.bank = this.bank - side * this.phi
     const { skids } = td.ground.footprint(f)
     const i = side > 0 ? 0 : 2
@@ -177,9 +187,32 @@ class Toe {
     this.released = this.done = false
     this.cue = 'Toes on · hold power'
     this.guests = gradeFor(zone.site.id).guests
-    this.moves = [0, 0, 0, 0, 0]
+    this.lapse()
     this.rear = 0
+    this.light = td.controls?.lift ?? 0
+    td.flight.unloading = null
+    // Still at the start it arrived at: the group is out, so there is nothing more to score.
+    if (td.locked === zone.site) this.finish()
     td.flight.vy = Math.max(0, td.flight.vy)
+  }
+
+  // Start the hold again: nothing of a failed attempt counts toward the next.
+  lapse() {
+    this.held = 0
+    this.moves = [0, 0, 0, 0, 0]
+  }
+
+  finish() {
+    this.done = true
+    this.unload = 1
+    this.cue = 'Group out · lift off'
+  }
+
+  // The stage ends. Unless the group is out, it is all aboard again.
+  leave() {
+    this.td.stage = null
+    this.td.progress = 0
+    if (!this.done) this.td.flight.unloading = null
   }
 
   // The lift that just carries the aircraft: above it the toes rise.
@@ -191,6 +224,7 @@ class Toe {
     const { td, zone } = this
     const f = td.flight
     const lift = td.controls?.lift ?? 0
+    this.light = mix(this.light, lift, 1 - Math.exp(-dt / LAG))
     // The toes carry the weight the lift does not.
     f.vy -= LIFT * this.hold * dt
     let foot = td.ground.footprint(f)
@@ -202,7 +236,7 @@ class Toe {
     }
     const planted = gap <= SUPPORT
     if (planted && !this.released) {
-      const k = Math.exp(-GRIP * dt)
+      const k = Math.exp(-GRIP * clamp(1 - this.light / this.hold, 0, 1) * dt)
       f.vx *= k
       f.vz *= k
     }
@@ -212,16 +246,16 @@ class Toe {
     const [lf, lr, rf, rr] = foot.skids
     this.rear = Math.min(lr.gap, rr.gap)
     if (this.rear <= 0) {
-      if (zone.onBar(lr) && zone.onBar(rr)) td.stage = null
+      if (zone.onBar(lr) && zone.onBar(rr)) this.leave()
       else return this.end('Tail low · skids caught')
       return
     }
-    const onBar = zone.onBar(lf) && zone.onBar(rf)
-    if (!onBar || gap > LIFTED) {
-      td.stage = null
-      td.progress = 0
+    if (gap > LIFTED) {
+      this.leave()
       return
     }
+    // Off the edge the toes slide free of the snow until the lift takes the weight.
+    if (!this.released && !(zone.onBar(lf) && zone.onBar(rf))) this.release()
     if (this.released || this.done) return
     this.dry = lift > 0 ? 0 : this.dry + dt
     if (this.dry > DRY) return this.release()
@@ -230,7 +264,7 @@ class Toe {
     const rear = Math.max(lr.gap, rr.gap)
     // Lift above the hold is only advice: the toes rise, and off the snow they break the hold.
     const cue =
-      lift <= 0
+      this.light < LIGHT * this.hold
         ? 'Hold power'
         : !planted
           ? lift > this.hold
@@ -247,7 +281,7 @@ class Toe {
                   : null
     if (cue) {
       this.cue = cue
-      if ((this.broken += dt) > GRACE) this.held = 0
+      if ((this.broken += dt) > GRACE) this.lapse()
     } else {
       this.broken = 0
       this.held += dt
@@ -262,12 +296,12 @@ class Toe {
       m[3] += x * x * dt
       m[4] += z * z * dt
     }
-    this.unload = Math.max(this.unload, clamp((this.held - UNLOAD) / (SETTLE - UNLOAD), 0, 1))
+    // The group steps out over the hold and, if it starts again, back in over a second.
+    this.unload = Math.max(this.unload - dt, clamp((this.held - UNLOAD) / (SETTLE - UNLOAD), 0, 1))
     f.unloading = { objective: f.objective, share: this.unload }
     td.progress = Math.min(1, this.held / SETTLE)
     if (this.held < SETTLE) return
-    this.done = true
-    this.cue = 'Group out · lift off'
+    this.finish()
     td.locked = zone.site
     return this.arrive((lf.x + rf.x) / 2, (lf.z + rf.z) / 2)
   }
@@ -285,19 +319,21 @@ class Toe {
     return { type: 'arrival', site, courses: site.courses, first, ...result, steadiness, toeIn: true }
   }
 
-  // The attempt ends: the aircraft backs off the bar into flight.
+  // The attempt ends: the aircraft slides off the bar down the approach side, where the ground
+  // falls away, whichever way it faces.
   release() {
     const f = this.td.flight
     this.released = true
-    this.held = 0
+    this.lapse()
     this.td.progress = 0
     this.cue = 'Hold power'
-    f.vx -= BACK_OFF * Math.sin(f.heading)
-    f.vz += BACK_OFF * Math.cos(f.heading)
+    const { heading } = this.zone.site
+    f.vx -= BACK_OFF * Math.sin(heading)
+    f.vz += BACK_OFF * Math.cos(heading)
   }
 
   end(reason) {
-    this.td.stage = null
+    this.leave()
     return this.td.recover(this.first, reason)
   }
 }

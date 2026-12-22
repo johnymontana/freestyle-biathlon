@@ -2,14 +2,14 @@ import * as T from 'three'
 import { airUniforms, sunVector } from './atmosphere.js'
 import { randomFrom, forestTypes } from './botany.js'
 import { flightRegions } from './flight-regions.js'
-import { sites } from './flight-sites.js'
+import { RING_RADIUS, sites } from './flight-sites.js'
 import { flightTerrain } from './flight-terrain.js'
 import { batch, silhouette } from './forest.js'
 import { profiles } from './graphics.js'
 import { terrainMaterial } from './mountains.js'
 import { releaseObjects } from './scene.js'
 import { skyDome } from './sky.js'
-import { W, H, clamp, mix } from './terrain.js'
+import { W, H, clamp } from './terrain.js'
 import { branches, distant } from './woodland-material.js'
 
 // A plant's position, height and obstacle envelope never depend on which
@@ -89,45 +89,7 @@ function vegetation(group, ground, terrain, assets, air) {
   }
 }
 
-const BANDS = 4 // pieces across a painted ring or bar on the zones of rules 2
-
-// A rectangular frame, a by b metres from its centre to the middle of its band, turned to
-// `heading`: the toe-in bar of flight rules 2 (#348).
-// Short pieces both ways, so it drapes over the creases of the terrain mesh.
-function frame(a, b, width, heading) {
-  const p = []
-  const corners = [
-    [-1, -1],
-    [1, -1],
-    [1, 1],
-    [-1, 1],
-  ]
-  // A point on side k, t of the way along it and o metres out from the middle of the band.
-  function at(k, t, o) {
-    const [x0, z0] = corners[k],
-      [x1, z1] = corners[(k + 1) % 4]
-    p.push(mix(x0, x1, t) * (b + o), 0, mix(z0, z1, t) * (a + o))
-  }
-  for (let k = 0; k < 4; k++) {
-    const n = Math.ceil(4 * (k % 2 ? a : b))
-    for (let i = 0; i < n * BANDS; i++) {
-      const j = i % n,
-        o = (Math.floor(i / n) / BANDS - 0.5) * width
-      for (const [t, r] of [
-        [0, 1],
-        [1, 0],
-        [1, 1],
-        [0, 1],
-        [0, 0],
-        [1, 0],
-      ])
-        at(k, (j + t) / n, o + (r * width) / BANDS)
-    }
-  }
-  return new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(p, 3)).rotateY(-heading)
-}
-
-// Rules 2 sizes each ring by its site and draws a toe-in bar in place of one (#346, #348).
+// Rules 2 outlines each site's own ring or bar (#346, #348).
 function pads(group, terrain, ground) {
   const paint = (color) =>
     new T.MeshBasicMaterial({ color, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 })
@@ -140,23 +102,17 @@ function pads(group, terrain, ground) {
     root.name = site.id
     root.position.set(site.x, 0, site.z)
     group.add(root)
-    const size = ground.ring(site)
-    const bar = ground.zone?.(site)?.kind === 'toe-in' && ground.zone(site).shape
     function ring(radius, width, material) {
-      const geometry = bar
-        ? frame(bar.a + radius - size - 0.65, bar.b + radius - size - 0.65, width, site.heading)
-        : new T.RingGeometry(
-            radius - width / 2,
-            radius + width / 2,
-            ...(ground.zone ? [128, BANDS] : [64]),
-          ).rotateX(-Math.PI / 2)
+      const geometry =
+        ground.outline?.(site, radius, width) ??
+        new T.RingGeometry(radius - width / 2, radius + width / 2, 64).rotateX(-Math.PI / 2)
       const mesh = new T.Mesh(geometry, material)
       root.add(mesh)
       return mesh
     }
-    const border = ring(size, 1.3, navy)
-    const rim = ring(size, 0.76, site.role === 'pickup' ? cyan : white)
-    const inner = site.role === 'drop' ? ring(size - (bar ? 0.9 : 1.5), 0.6, lime) : null
+    const border = ring(RING_RADIUS, 1.3, navy)
+    const rim = ring(RING_RADIUS, 0.76, site.role === 'pickup' ? cyan : white)
+    const inner = site.role === 'drop' ? ring(RING_RADIUS - 1.5, 0.6, lime) : null
     // The base has a painted H. A cyan ring identifies pickup pads.
     if (site.role === 'base') {
       for (const dx of [-2, 0, 2]) {
@@ -166,11 +122,11 @@ function pads(group, terrain, ground) {
         root.add(bar)
       }
     }
-    return { site, root, border, rim, inner, bar }
+    return { site, root, border, rim, inner }
   })
   let revision
   return function update(position, target) {
-    for (const { site, root, border, rim, inner, bar } of markers) {
+    for (const { site, root, border, rim, inner } of markers) {
       const d = Math.hypot(position.x - site.x, position.z - site.z)
       const moved = !root.visible || revision !== terrain.revision
       root.visible = d < 650
@@ -185,9 +141,7 @@ function pads(group, terrain, ground) {
         for (let i = 0; i < attr.count; i++) {
           const x = site.x + mesh.position.x + attr.getX(i),
             z = site.z + attr.getZ(i)
-          // The terrain mesh rounds off a bar's edges, so its paint keeps to the bar itself.
-          const top = Math.max(terrain.height(x, z), bar ? ground.height(x, z) : -Infinity)
-          attr.setY(i, top - root.position.y + (mesh === border ? 0.025 : 0.06))
+          attr.setY(i, terrain.height(x, z) - root.position.y + (mesh === border ? 0.025 : 0.06))
         }
         attr.needsUpdate = true
         mesh.geometry.computeBoundingSphere()
@@ -209,6 +163,7 @@ export function flightLandscape(scene, ground, assets) {
   group.add(sky, sun, new T.HemisphereLight(0xd6e6ff, 0xb4d7ff, 1.66))
   const material = terrainMaterial({ ...assets, air })
   const terrain = flightTerrain(group, ground, material)
+  ground.dress?.(group, terrain, material)
   const regions = flightRegions(material.uniforms, ground, assets.loadRegion)
   const trees = vegetation(group, ground, terrain, assets, air)
   const markers = pads(group, terrain, ground)

@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
+import { Group, MeshBasicMaterial } from 'three'
+import { landing, onApproach, staged } from '../scripts/flight/pilot.mjs'
 import { flightGround } from '../src/flight-ground.js'
 import { gradeFor } from '../src/flight-grades.js'
 import { Flight } from '../src/flight-motion.js'
 import { planRoute } from '../src/flight-route.js'
-import { landingZones, rules2 } from '../src/flight-rules2.js'
+import { createAir, landingZones, rules2 } from '../src/flight-rules2.js'
 import { siteById, sites } from '../src/flight-sites.js'
+import { flightTerrain } from '../src/flight-terrain.js'
+import { profiles } from '../src/graphics.js'
 import { Touchdown, readings } from '../src/touchdown.js'
 import { grid } from './grid.js'
 
@@ -104,6 +108,74 @@ test('ridges and knolls fall away on every side and are a shelf edge just off th
   }
 })
 
+// Every centre whose skids fit in the ring must be a landing, along the approach and across it.
+test('a raised pad never calls ground inside its ring the shelf edge', () => {
+  const cases = [
+    [standard, 'drop-garden-wall'],
+    [standard, 'drop-mount-brown'],
+    [assisted, 'drop-rising-wolf'],
+    [standard, 'drop-rising-wolf'],
+  ]
+  for (const [ground, id] of cases) {
+    const site = siteById(id)
+    const { shape, kind } = ground.zone(site)
+    for (const turned of [0, Math.PI / 4, Math.PI / 2, Math.PI])
+      for (const [du, dv] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+        [0.7, 0.7],
+      ]) {
+        let last = 0
+        for (let d = 0; d <= 12; d += 0.1) {
+          const p = at(site, du * d, dv * d)
+          const pose = { ...p, y: ground.height(p.x, p.z) + 2, heading: site.heading + turned }
+          const foot = ground.footprint(pose)
+          if (foot.site !== site) continue
+          last = d
+          assert.equal(foot.blocked, null, `${id} at ${du * d}, ${dv * d} turned ${turned}`)
+        }
+        assert.ok(last > (kind === 'toe-in' && !du ? shape.b - 3 : 4), id + ' ring reaches ' + last)
+      }
+  }
+})
+
+test('the drawn shelves keep their physical edges, and the paint and shadow lie on them', () => {
+  for (const ground of [standard, assisted])
+    for (const id of ['drop-garden-wall', 'drop-mount-brown', 'drop-rising-wolf']) {
+      const site = siteById(id)
+      const { r, a = r, b = r } = ground.zone(site).shape
+      const group = new Group()
+      const terrain = flightTerrain(group, ground, new MeshBasicMaterial())
+      const bare = terrain.height
+      ground.dress(group, terrain, new MeshBasicMaterial())
+      do terrain.update(site, profiles[0])
+      while (terrain.pending)
+      const patch = group.getObjectByName('Shelf ' + id)
+      const position = patch.geometry.attributes.position
+      let cut = 0
+      for (let u = -a; u <= a; u += 0.5)
+        for (let v = -b; v <= b; v += 0.5) {
+          const { x, z } = at(site, u, v)
+          if (ground.zone(site).outside(x, z) > 0) continue
+          const y = ground.height(x, z)
+          assert.ok(terrain.height(x, z) - y >= 0, `${id} at ${u}, ${v}`)
+          cut = Math.max(cut, y - bare(x, z))
+        }
+      assert.ok(cut > 0.3, id + ' mesh alone cuts ' + cut)
+      // The patch stands on the surface out to its apron, and its rim is under the snow.
+      let buried = 0
+      for (let i = 0; i < position.count; i++) {
+        const d = position.getY(i) - ground.height(position.getX(i), position.getZ(i))
+        if (d < 0) buried++
+        else near(d, 0.02, 0.01) // positions are 32-bit
+      }
+      assert.ok(buried > 100 && buried < position.count / 2, String(buried))
+      terrain.dispose()
+    }
+})
+
 test('a confined clearing keeps the timber round it but leaves the steep approach and the hover clear', () => {
   const site = siteById('drop-numa-woods')
   const zone = standard.zone(site)
@@ -151,9 +223,15 @@ test('Assisted lands at Rising Wolf on a knoll; Standard and Expert get the toe-
 
 const piegan = siteById('drop-piegan-shoulder')
 
-function slopeContact({ bank = 0, heading = piegan.heading, handling = 'standard' } = {}) {
+function slopeContact({
+  site = piegan,
+  pitch = 0,
+  bank = 0,
+  heading = site.heading,
+  handling = 'standard',
+} = {}) {
   const ground = handling === 'assisted' ? assisted : standard
-  const pose = { x: piegan.x, z: piegan.z, y: ground.height(piegan.x, piegan.z) + 5, heading, pitch: 0, bank }
+  const pose = { x: site.x, z: site.z, y: ground.height(site.x, site.z) + 5, heading, pitch, bank }
   const foot = ground.footprint(pose)
   pose.y -= Math.min(...foot.skids.map((p) => p.gap))
   const flight = new Flight(ground, { ...pose, y: pose.y + 0.01, rotor: 1 }, { model: rules2, handling })
@@ -227,6 +305,31 @@ test('lift on the pivot raises the downhill runner until it rolls over, and enou
   assert.equal(away.contact.stage, null)
 })
 
+test('a pitched cabin on the pivot is never pitched further by lift, so a little lift strikes no tail', () => {
+  for (const pitch of [5 * DEG, -5 * DEG]) {
+    const { contact, flight, event } = slopeContact({
+      site: siteById('drop-josephine-bowl'),
+      pitch,
+      bank: 1.5 * DEG,
+    })
+    assert.equal(event, undefined)
+    assert.ok(contact.stage)
+    for (let i = 0; i < 90; i++) {
+      assert.equal(contact.update(1 / 60, { lift: 0.05 }), undefined, 'frame ' + i)
+      assert.ok(Math.abs(flight.pitch) <= 5 * DEG + 1e-9, String(flight.pitch / DEG))
+    }
+    assert.ok(hold(contact, 6, -0.25).some((e) => e.type === 'arrival'))
+  }
+})
+
+test('landing nose uphill skips the pivot but earns at most half the softness', () => {
+  const { contact } = slopeContact({ heading: piegan.heading - Math.PI / 2, pitch: 0 })
+  assert.equal(contact.stage, undefined)
+  const arrival = hold(contact, 2, 0).find((e) => e.type === 'arrival')
+  assert.ok(arrival.softness <= 15, String(arrival.softness))
+  assert.equal(arrival.tip, 'Land across the slope')
+})
+
 test('Assisted lands on a slope as on a level shelf', () => {
   const { contact, event } = slopeContact({ handling: 'assisted' })
   assert.equal(event, undefined)
@@ -255,16 +358,27 @@ function toeContact(lift, mountain = false) {
   return { contact, flight, event }
 }
 
+// Hold the toe-in with the lift carrying `share` of the weight, easing as the group steps out.
+function light(contact, seconds, share = 0.7) {
+  const events = []
+  for (let i = 0; i < seconds * 60 && contact.stage; i++) {
+    const event = contact.update(1 / 60, { lift: share * contact.stage.hold })
+    if (event) events.push(event)
+    if (event?.type === 'arrival' || event?.type === 'impact') break
+  }
+  return events
+}
+
 test('the toes on the bar under light power for 4 s set the group down and score steadiness', () => {
-  const facing = toeContact(0.25, true)
-  assert.ok(hold(facing.contact, 6, 0.25).some((e) => e.type === 'arrival'))
-  const { contact, event } = toeContact(0.25)
+  const facing = toeContact(0.35, true)
+  assert.ok(light(facing.contact, 6).some((e) => e.type === 'arrival'))
+  const { contact, event } = toeContact(0.35)
   assert.equal(event, undefined)
   assert.equal(contact.stage?.constructor.name, 'Toe')
-  contact.update(1 / 60, { lift: 0.25 })
+  contact.update(1 / 60, { lift: 0.35 })
   const rear = contact.stage.rear
   assert.ok(rear >= 0.3 && rear <= 2.5, String(rear))
-  const events = hold(contact, 6, 0.25)
+  const events = light(contact, 6)
   const arrival = events.find((e) => e.type === 'arrival')
   assert.ok(arrival, JSON.stringify(events.map((e) => [e.type, e.reason])))
   assert.equal(arrival.toeIn, true)
@@ -274,14 +388,120 @@ test('the toes on the bar under light power for 4 s set the group down and score
   assert.equal(contact.locked, wolf)
 })
 
-test('cutting the lift on the bar backs off with no arrival and no impact', () => {
-  const { contact } = toeContact(0.25)
-  const events = hold(contact, 4, 0)
-  assert.deepEqual(
-    events.filter((e) => e.type === 'arrival' || e.type === 'impact'),
-    [],
+test('cutting the lift on the bar slides off it with no arrival and no impact, whichever way it faces', () => {
+  for (const mountain of [false, true]) {
+    const { contact, flight } = toeContact(0.35, mountain)
+    const from = bar.local(flight.x, flight.z)[0]
+    const events = hold(contact, 4, 0)
+    assert.deepEqual(
+      events.filter((e) => e.type === 'arrival' || e.type === 'impact').map((e) => e.reason),
+      [],
+      'facing the mountain: ' + mountain,
+    )
+    assert.ok(bar.local(flight.x, flight.z)[0] < from - 0.5, 'down the approach side')
+    assert.notEqual(contact.locked, wolf)
+    assert.equal(flight.unloading?.share ?? 0, 0)
+    // Lift flies it away.
+    assert.deepEqual(hold(contact, 3, 1), [])
+    assert.ok(!contact.stage && flight.height > 5, String(flight.height))
+  }
+})
+
+test('too little lift, or lift never eased, does not hold the toe-in', () => {
+  for (const lift of [0.05, 0.15, 0.3]) {
+    const { contact } = toeContact(lift)
+    assert.equal(hold(contact, 8, lift).filter((e) => e.type === 'arrival').length, 0, String(lift))
+  }
+})
+
+test('a hands-off toe-in does not arrive in the Rising Wolf wind; the test pilot does', () => {
+  for (const handling of ['standard', 'expert'])
+    for (const [name, controls] of [
+      ['fixed', () => ({ lift: 0.3 })],
+      ['eased', (_, contact) => ({ lift: 0.7 * contact.stage.hold })],
+      ['pilot', staged],
+    ])
+      for (const t0 of [0, 3.9, 7.8]) {
+        const air = createAir(standard, { handling })
+        const start = { ...onApproach(wolf.id, 6), y: standard.height(wolf.x, wolf.z) + 9 }
+        const flight = new Flight(standard, start, { model: rules2, handling, air })
+        flight.objective = 'rising-wolf'
+        flight.clock = t0
+        const contact = new Touchdown(flight)
+        const state = {}
+        let arrived = false,
+          touched = false
+        // From the first contact the hold has 12 s.
+        for (let i = 0, left = 12 * 60; i < 60 * 60 && left > 0 && !arrived; i++) {
+          touched ||= !!contact.stage
+          if (touched) left--
+          if (touched && !contact.stage) break
+          const input = contact.stage
+            ? controls(flight, contact)
+            : landing(flight, wolf, air.surface(wolf, i / 60 + t0), state)
+          arrived = contact.update(1 / 60, input)?.type === 'arrival'
+        }
+        assert.ok(touched, name)
+        assert.equal(arrived, name === 'pilot', `${name} on ${handling} from ${t0}`)
+      }
+})
+
+test('the toe-in arrives once per visit, also after resuming parked on the bar', () => {
+  const { contact } = toeContact(0.35)
+  assert.equal(light(contact, 6).at(-1)?.type, 'arrival')
+  // Lift the toes off the bar, then set them back down without leaving the ring.
+  function again(contact, flight) {
+    const pose = resting(standard, ...Object.values(at(wolf, -bar.shape.a)), wolf.heading)
+    Object.assign(flight, pose, { y: pose.y + 0.05, vx: 0, vy: 0, vz: 0, yawRate: 0 })
+    contact.stage = null
+    contact.parked = false
+    contact.first = null
+    contact.reading = readings(standard, flight.pose())
+    for (let i = 0; i < 60 && !contact.stage; i++) contact.update(1 / 60, { lift: -0.05 })
+    assert.equal(contact.stage?.constructor.name, 'Toe')
+    assert.equal(contact.stage.cue, 'Group out · lift off')
+    assert.deepEqual(light(contact, 8), [])
+  }
+  again(contact, contact.flight)
+
+  const flight = new Flight(
+    standard,
+    { ...wolf, y: standard.height(wolf.x, wolf.z), rotor: 1 },
+    { model: rules2 },
   )
-  assert.notEqual(contact.locked, wolf)
+  flight.objective = 'rising-wolf'
+  const resumed = new Touchdown(flight)
+  assert.equal(resumed.locked, wolf)
+  again(resumed, flight)
+})
+
+test('a lapse starts the hold and its steadiness again, and the group is back aboard after an abort', () => {
+  const clean = light(toeContact(0.35).contact, 6).at(-1)
+  const { contact, flight } = toeContact(0.35)
+  light(contact, 3)
+  assert.ok(flight.unloading.share > 0.3)
+  const full = rules2.load(
+    Object.assign(new Flight(standard, wolf, { model: rules2 }), { objective: 'rising-wolf' }),
+  )
+  assert.ok(rules2.load(flight) < full)
+  // Slide a metre along the bar, then let the lift lapse for longer than the grace.
+  flight.vx = 2 * Math.cos(wolf.heading)
+  flight.vz = 2 * Math.sin(wolf.heading)
+  light(contact, 0.5)
+  light(contact, 1.2, 0.05)
+  assert.equal(contact.stage.held, 0)
+  assert.equal(contact.stage.moves[0], 0)
+  const retry = light(contact, 8).at(-1)
+  assert.equal(retry?.type, 'arrival')
+  near(retry.steadiness, clean.steadiness, 3)
+
+  const aborted = toeContact(0.35)
+  light(aborted.contact, 3)
+  assert.ok(aborted.flight.unloading.share > 0.3)
+  hold(aborted.contact, 1, 1)
+  assert.equal(aborted.contact.stage, null)
+  assert.equal(aborted.flight.unloading, null)
+  near(rules2.load(aborted.flight), full, 1e-9)
 })
 
 test('raising the nose on the bar facing the mountain puts the tail rotor into the slope', () => {

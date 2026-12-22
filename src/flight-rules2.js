@@ -89,6 +89,13 @@ const ONSET = 0.6,
   GLIDE_FROM = 4000,
   STEEP = 10 // m/s down there while still fast
 
+// Shown once per leg for a few seconds when flight rules 2 first meets each, until the radio
+// captions of #353 take them over.
+const captions = [
+  ['sink', (flight) => flight.updraft < -3, 'Sink in the lee · add power, turn toward lift'],
+  ['tail', (flight) => flight.tailwind, 'Tail to the wind · turn into it'],
+]
+
 export const rules2 = Object.freeze({
   rules: 2,
   // Once per Flight.
@@ -106,7 +113,7 @@ export const rules2 = Object.freeze({
     flight.spent = flight.settling = flight.overTorque = flight.tailwind = false
     flight.slip = 0
     flight.sinking = flight.settlingRisk = 0
-    flight.wind = null
+    flight.wind = flight.unloading = null
   },
 
   // The hover hold's drawn cabin lean (#342), fading out over the last LEAN_FADE metres so the
@@ -130,6 +137,15 @@ export const rules2 = Object.freeze({
       flight.loaded = { objective, share, load: loadFor(legGrade(objective).guests * (1 - share)) }
     return flight.loaded.load
   },
+
+  // The instruments' warnings (#344): settling with power and the torque limit.
+  warnings: (flight) => [
+    flight.settling
+      ? 'Settling · nose down, fly out'
+      : flight.settlingRisk > 0.5 && 'Sink rate · fly forward',
+    flight.spent ? 'Power limited' : flight.overTorque && 'Torque limit',
+  ],
+  captions,
 
   // Landings on the zones of #346: slopes (#347) and the toe-in (#348).
   touch,

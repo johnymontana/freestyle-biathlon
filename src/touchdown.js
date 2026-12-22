@@ -41,8 +41,9 @@ export function readings(ground, pose, foot = ground.footprint(pose)) {
     dz = nearest.z - z
   const right = c * dx + s * dz,
     forward = s * dx - c * dz
-  const ring = ground.ring(nearest)
-  const edge = ring - Math.max(...foot.skids.map((p) => distance(p, nearest)))
+  const ring = ground.ring(nearest),
+    zone = ground.zone?.(nearest)
+  const edge = zone?.edge(foot.skids) ?? ring - Math.max(...foot.skids.map((p) => distance(p, nearest)))
   let surface = foot.blocked ? 'Climb · ' + foot.blocked : null
   if (foot.mainGap <= 0) surface = 'Main rotor strike'
   else if (foot.tailGap <= 0) surface = 'Tail rotor strike'
@@ -71,7 +72,7 @@ export function readings(ground, pose, foot = ground.footprint(pose)) {
     pose,
     nearest,
     ring,
-    zone: ground.zone?.(nearest),
+    zone,
     distance: distance(pose, nearest),
     edge,
     speed,

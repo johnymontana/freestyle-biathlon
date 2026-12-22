@@ -9,8 +9,10 @@
 // of terrain warning, its least clearance over the obstacles away from both pads, the landing
 // zone (#346) and how the second runner came down on a slope (#347). It then flies the Rising
 // Wolf toe-in on Standard over TRIES gust phases and fails under TOE arrivals (#348), and climbs
-// out of every site toward every other drop on Expert, and toward Rising Wolf, whose group is the
-// heaviest, at every Handling level, failing on any strike (#346).
+// out of every site on Expert toward Rising Wolf, whose group is the heaviest, and toward one other
+// drop, a different one for each site, failing on any strike (#346). tests/flight-pilot.test.js
+// climbs out toward other drops and on the other levels. --climbs flies every pair, which
+// takes several minutes more.
 import { appendFileSync } from 'node:fs'
 import { gradeFor } from '../../src/flight-grades.js'
 import { HANDLING } from '../../src/flight-rules.js'
@@ -21,6 +23,7 @@ import { climbOut, fly, gradeOf, onApproach } from './pilot.mjs'
 const args = process.argv.slice(2).filter((a) => a !== '--')
 const at = args.indexOf('--rules')
 const rules = at >= 0 ? Number(args[at + 1]) : 1
+const every = args.includes('--climbs')
 if (![1, 2].includes(rules)) throw new Error('--rules takes 1 or 2')
 
 // Handling changes nothing under rules 1, so only Standard is flown there.
@@ -84,26 +87,29 @@ if (rules === 2) {
       `(grades ${tries.map((r) => r.grade ?? r.event).join(' ')}).`,
     '',
   )
-  // The autopilot's climb-out between any two sites, not only from the base.
-  const climbs = drops.flatMap((to) =>
-    sites
-      .filter((from) => from !== to)
-      .flatMap((from) => {
-        let route
-        const plan = (...args) => (route ??= planRoute(...args))
-        const flown = to.id === 'drop-rising-wolf' ? levels : ['expert']
-        return flown.map((handling) => ({
-          leg: `${from.name} to ${to.name} on ${handling}`,
-          ...climbOut({ from: from.id, to: to.id, handling, plan }),
-        }))
-      }),
-  )
+  // The autopilot's climb-out from every site, not only from the base.
+  const legs = sites.flatMap((from, i) => {
+    const others = drops.filter((to) => to !== from)
+    if (every) return others.map((to) => [from, to])
+    const wolf = others.find((to) => to.id === 'drop-rising-wolf')
+    const rest = others.filter((to) => to !== wolf)
+    return [wolf, rest[(i + 5) % rest.length]].filter(Boolean).map((to) => [from, to])
+  })
+  const climbs = legs.flatMap(([from, to]) => {
+    let route
+    const plan = (...args) => (route ??= planRoute(...args))
+    const flown = every && to.id === 'drop-rising-wolf' ? levels : ['expert']
+    return flown.map((handling) => ({
+      leg: `${from.name} to ${to.name} on ${handling}`,
+      ...climbOut({ from: from.id, to: to.id, handling, plan }),
+    }))
+  })
   const strikes = climbs.filter((r) => r.strike)
   const least = climbs.reduce((a, b) => (b.clearance < a.clearance ? b : a))
   const longest = climbs.reduce((a, b) => (b.hold > a.hold ? b : a))
   failed ||= strikes.length > 0
   table.push(
-    `Climb-outs from every site to every other drop on Expert, and to Rising Wolf at every Handling level: ${strikes.length} strikes in ${climbs.length}. ` +
+    `Climb-outs from every site${every ? ' to every other drop on Expert, and to Rising Wolf at every Handling level' : ' to Rising Wolf and one other drop on Expert'}: ${strikes.length} strikes in ${climbs.length}. ` +
       `Least clearance ${least.clearance.toFixed(1)} m, ${least.leg}. ` +
       `Longest over the pad ${longest.hold.toFixed(1)} s, ${longest.leg}.`,
     ...strikes.map((r) => `- ${r.leg}: ${r.strike}`),

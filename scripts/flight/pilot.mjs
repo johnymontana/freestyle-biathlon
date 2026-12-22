@@ -124,7 +124,7 @@ export function onApproach(siteId, metres) {
 }
 
 // Under rules 2 once one runner of a slope landing is down, lower the other at 2°/s (#347). On
-// a toe-in hold the toes on the bar with the lift a little above neutral, easing it as the
+// a toe-in hold the toes on the bar with the lift carrying 70% of the weight, easing it as the
 // group steps out, and the cabin level (#348).
 export function staged(flight, contact) {
   const { stage } = contact
@@ -138,7 +138,7 @@ export function staged(flight, contact) {
     pitch: clamp(pitch, -0.12, 0.12),
     bank: clamp(bank, -0.3, 0.3),
     yaw: clamp(turn(flight.heading, spot.heading) * 1.5, -1, 1),
-    lift: stage.released || stage.done ? 1 : 0.5 * stage.hold,
+    lift: stage.released || stage.done ? 1 : 0.7 * stage.hold,
     commands: [],
   }
 }

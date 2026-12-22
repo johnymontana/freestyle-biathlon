@@ -15,12 +15,6 @@ const lime = '#ddff31',
 const marks = { peak: 'peak', pass: 'pass', point: 'place' }
 const courses = new Map(lines.map((l) => [l.id, l]))
 const drops = sites.filter((p) => p.role === 'drop')
-// Shown once per leg for a few seconds when flight rules 2 first meets each, until the radio
-// captions of #353 take them over.
-const captions = [
-  ['sink', (flight) => flight.updraft < -3, 'Sink in the lee · add power, turn toward lift'],
-  ['tail', (flight) => flight.tailwind, 'Tail to the wind · turn into it'],
-]
 
 function distance(m) {
   return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : (m < 10 ? m.toFixed(1) : Math.round(m)) + ' m'
@@ -264,14 +258,11 @@ function overlay(c, camera, view, contact, guide, display) {
       : flight.canCruise
         ? 'Fast cruise ready'
         : ''
-  // Rules 2 warns of settling with power and the torque limit (#344).
+  // Rules 2 adds its own (#344).
   const warnings = [
     flight.terrainWarning && 'Terrain ahead',
     flight.edgeWarning && 'Map edge',
-    flight.settling
-      ? 'Settling · nose down, fly out'
-      : flight.settlingRisk > 0.5 && 'Sink rate · fly forward',
-    flight.spent ? 'Power limited' : flight.overTorque && 'Torque limit',
+    ...(flight.model?.warnings(flight) ?? []),
   ].filter(Boolean)
   const status = [...warnings, cruise].filter(Boolean).join(' · ')
   const space = narrow ? right - left : right - left - 2 * side - 12
@@ -560,7 +551,7 @@ export function flightGuidance(host, atlas, park) {
       }
       refusing -= dt
       if (refusing <= 0) refusal = null
-      for (const [key, met, label] of captions)
+      for (const [key, met, label] of flight.model?.captions ?? [])
         if (met(flight) && !heard.has(target + key)) {
           heard.add(target + key)
           caption = label
