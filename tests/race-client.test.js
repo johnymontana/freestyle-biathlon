@@ -19,7 +19,7 @@ import { readMeta } from '../src/relate/statements/career.js'
 import { loadFeatures, nextGate } from '../src/relate/statements/course.js'
 
 // Keep the real graphs on the host side. Messages can overlap while one handle is busy.
-async function connect(host) {
+async function connect(host, observe) {
   const dispatch = raceHost(host ?? (await mindEngine()))
   const worker = {
     postMessage(message) {
@@ -36,7 +36,7 @@ async function connect(host) {
     },
     terminate() {},
   }
-  return { worker, engine: await connectRace(worker) }
+  return { worker, engine: await connectRace(worker, observe) }
 }
 
 const gate = (d) => ({ id: d, d, x: 0 })
@@ -256,7 +256,10 @@ test('free waits for the last call and commit of an open race transaction', asyn
 })
 
 test('the race worker rejects career statements and accounts for worker and page time separately', async () => {
-  const { engine } = await connect()
+  const log = []
+  const { engine } = await connect(undefined, (direction, name, ms, error) =>
+    log.push({ direction, name, ms, error }),
+  )
   const db = await engine.create()
   await assert.rejects(engine.call(db, readMeta), /Unknown race statement/)
   const samples = []
@@ -265,6 +268,18 @@ test('the race worker rejects career statements and accounts for worker and page
   assert.deepEqual(samples, [0.23])
   assert.equal(engine.elapsed(), before + 0.23)
   assert.ok(engine.pageTime() > 0)
+  assert.equal(
+    log.reduce((sum, { ms }) => sum + ms, 0),
+    engine.pageTime(),
+  )
+  assert.match(log.at(-3).error, /Unknown race statement/)
+  assert.deepEqual(
+    log.slice(-2).map(({ direction, name }) => [direction, name]),
+    [
+      ['send', nextGate.name],
+      ['receive', nextGate.name],
+    ],
+  )
   assert.equal(engine.spent(), engine.pageTime())
   assert.equal(engine.spent(), 0)
   assert.equal(engine.elapsed(), before + 0.23)

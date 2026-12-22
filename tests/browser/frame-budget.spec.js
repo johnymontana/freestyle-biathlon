@@ -131,6 +131,17 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
     )
     assert.ok(stats?.turns > 0, 'no mind turns recorded')
     assert.equal(probe.starts, 1, 'expected a single race worker')
+    const slow = new Map()
+    for (const [frame, direction, name, ms] of probe.messages) {
+      if (frame >= frames.length || frames[frame] < p95) continue
+      const key = direction + ' ' + name
+      slow.set(key, (slow.get(key) ?? 0) + ms)
+    }
+    console.log(
+      'Page ms on frames at or above p95, batches named by first statement',
+      [...slow].sort((a, b) => b[1] - a[1]).slice(0, 10),
+    )
+    assert.ok(slow.size > 0, 'missing page samples')
     const { turns, late, skipped, errors: turnErrors, missed, calls, countdownMs, gateMs } = stats
     const peak = Math.max(...countdownMs)
     console.log(

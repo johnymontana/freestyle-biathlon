@@ -1,0 +1,42 @@
+name: Race engine frame measurements
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/relate/**'
+      - 'src/rivals/**'
+      - 'tests/browser/frame-budget.spec.js'
+      - 'tests/browser/race-worker-cpu.js'
+      - '.github/workflows/mind-frames.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  # CI retains the 4x page check with the production worker. Keep the
+  # other rates on separate runners so they can't load one another.
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        rate: [1, 4, 6]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm build
+      - name: Race with seven minds for sixty seconds
+        env:
+          THROTTLE: ${{ matrix.rate }}
+          SLOW_RACE_WORKER: ${{ matrix.rate == 1 && '0' || '1' }}
+        run: pnpm test:frames

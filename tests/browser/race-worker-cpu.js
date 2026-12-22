@@ -71,7 +71,14 @@ async function raceFrame(page, rate) {
 export async function watchRaceWorker(page, rate, slow) {
   const renderer = slow ? await raceFrame(page, rate) : null
   await page.evaluate((renderer) => {
-    const probe = (window.glacierRaceProbe = { starts: 0, timeouts: {} })
+    const probe = (window.glacierRaceProbe = { starts: 0, timeouts: {}, messages: [] })
+    // Observe the same deltas charged to spent(). A second message listener
+    // reading event.data first could deserialize the reply outside the timer.
+    probe.sample = (direction, name, ms, error) => {
+      const frame = window.glacierRelate.length
+      if (ms && frame) probe.messages.push([frame, direction, name, ms])
+      if (error?.includes(': query timed out after ')) probe.timeouts[name] = (probe.timeouts[name] ?? 0) + 1
+    }
     window.Worker = new Proxy(Worker, {
       construct(Worker, args) {
         const { pathname } = new URL(args[0], location.href)
@@ -84,11 +91,6 @@ export async function watchRaceWorker(page, rate, slow) {
           port1.terminate = () => port1.close()
           worker = port1
         } else worker = new Worker(...args)
-        worker.addEventListener('message', ({ data }) => {
-          if (!data.error) return
-          const name = /^([^:]+): query timed out after /.exec(data.error)?.[1]
-          if (name) probe.timeouts[name] = (probe.timeouts[name] ?? 0) + 1
-        })
         return worker
       },
     })

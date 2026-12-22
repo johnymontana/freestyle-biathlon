@@ -1,6 +1,6 @@
 // The rendering thread pays only for the messages. The scheduler still paces the
 // actual worker time and the decision deadline still includes every round trip.
-export async function connectRace(worker) {
+export async function connectRace(worker, observe) {
   const pending = new Map()
   const listeners = new Set()
   let id = 0
@@ -40,7 +40,9 @@ export async function connectRace(worker) {
     item.samples?.push(sample ?? took)
     if (error != null) item.reject(new Error(error))
     else item.resolve(result)
-    page += performance.now() - before
+    const ms = performance.now() - before
+    page += ms
+    observe?.('receive', item.name, ms, error)
   }
 
   function ask(message, samples) {
@@ -48,13 +50,16 @@ export async function connectRace(worker) {
     return new Promise((resolve, reject) => {
       const before = performance.now()
       const timer = setTimeout(stop, 30000)
-      pending.set(++id, { resolve, reject, samples, timer })
+      const name = observe && (message.statement ?? message.steps?.[0]?.[0] ?? message.op)
+      pending.set(++id, { resolve, reject, samples, timer, name })
       try {
         worker.postMessage({ id, ...message })
       } catch {
         stop()
       }
-      page += performance.now() - before
+      const ms = performance.now() - before
+      page += ms
+      observe?.('send', name, ms)
     })
   }
   const names = (steps) => steps.map(([statement, params]) => [statement.name, params])
@@ -102,5 +107,8 @@ export async function connectRace(worker) {
 }
 
 export function raceEngine() {
-  return connectRace(new Worker(new URL('./race-worker.js', import.meta.url), { type: 'module' }))
+  return connectRace(
+    new Worker(new URL('./race-worker.js', import.meta.url), { type: 'module' }),
+    globalThis.glacierRaceProbe?.sample,
+  )
 }
