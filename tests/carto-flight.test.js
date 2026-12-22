@@ -26,11 +26,11 @@ import {
   flightSpan,
   flightView,
   headingUp,
-  km,
   routeLegs,
   SPAN,
 } from '../src/carto/flight-view.js'
-import { measure, RING_STEPS, ringStep, rings } from '../src/carto/layers/flight.js'
+import { distance as km } from '../src/carto/units.js'
+import { measure, ringStep, rings } from '../src/carto/layers/flight.js'
 
 const near = (a, b, tolerance, message) =>
   assert.ok(Math.abs(a - b) <= tolerance, `${message ?? ''} ${a} vs ${b}`)
@@ -132,7 +132,7 @@ test('range ring labels state the true radius and the scale holds in a heading-u
       [u, v] = view.xy(flight.x + 600, flight.z + 800)
     near(Math.hypot(u - a, v - b), view.k * 1000, view.k * 1000 * 0.02)
     // The inner ring sits within the inner third of the span, or is the smallest step.
-    assert.ok(ringStep(span) <= span * 0.3 || ringStep(span) === RING_STEPS[0])
+    assert.ok(ringStep(span) <= span * 0.3 || ringStep(span) === 500)
   }
 })
 

@@ -5,6 +5,7 @@
 // The overlay samples the slope exactly as the map's readout does (slopeAt).
 import { cover, elevation, tileAt } from '../../terrain.js'
 import { mark } from '../keys.js'
+import { paletteKey, slopeLook } from '../palette.js'
 import { hazards as hazard, rgb, slope as style } from '../style.js'
 
 const ASPECTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
@@ -48,7 +49,7 @@ export function chunkSpacing(k) {
 export function slopeChunk(grid, s, cx, cz, makeCanvas) {
   let kept = chunks.get(grid)
   if (!kept) chunks.set(grid, (kept = new Map()))
-  const key = s + ':' + cx + ':' + cz
+  const key = paletteKey() + s + ':' + cx + ':' + cz
   const hit = kept.get(key)
   if (hit) return hit
   const n = CHUNK,
@@ -69,9 +70,11 @@ export function slopeChunk(grid, s, cx, cz, makeCanvas) {
   const canvas = makeCanvas(n, n)
   const g = canvas.getContext('2d')
   const image = g.createImageData(n, n)
-  const colours = style.classes.map((c) => rgb(c.colour))
-  const alpha = Math.round(style.opacity * 255)
+  const look = slopeLook()
+  const colours = look.classes.map((c) => rgb(c.colour))
+  const alpha = Math.round(look.opacity * 255)
   const first = style.classes[0].from
+  const { period, share, alpha: dense } = look.stripes ?? { period: 1, share: [] }
   const seen = new Set()
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
@@ -89,7 +92,8 @@ export function slopeChunk(grid, s, cx, cz, makeCanvas) {
       image.data[o] = r
       image.data[o + 1] = gg
       image.data[o + 2] = b
-      image.data[o + 3] = Math.round(alpha * a)
+      // Stripes in samples, whole periods to a chunk so they join.
+      image.data[o + 3] = (i + j) % period < share[c] ? Math.round(255 * dense) : Math.round(alpha * a)
     }
   g.putImageData(image, 0, 0)
   const out = { canvas, x0, z0, s, n, seen }

@@ -4,6 +4,7 @@
 // functions and tokens as the map.
 import { CLASSES } from './districts.js'
 import { coursePin } from './layers/districts.js'
+import { slopeLook } from './palette.js'
 import { difficulty, districts, hazards, scoutLine, slope, snowBand, tint } from './style.js'
 import { symbol } from './symbols.js'
 
@@ -19,7 +20,7 @@ const across = (c, w, h) => {
   c.moveTo(3, h / 2)
   c.lineTo(w - 3, h / 2)
 }
-const mode = { dot: 7.5, font: 9 }
+const mode = { dot: 7.5, font: 11 }
 const example = { easy: 1, intermediate: 2, advanced: 3, expert: 13 }
 const LEVELS = { easy: 'Open', intermediate: 'Steep', advanced: 'Expert', expert: 'Double black' }
 
@@ -125,14 +126,15 @@ export const COURSE_ENTRIES = [
     },
   },
   // Slope classes, fall lines and hazards.
-  ...slope.classes.map((cls) => ({
+  ...slope.classes.map((cls, i) => ({
     id: 'slope-' + cls.from,
     section: 'scout',
     label: 'Slope ' + cls.label,
     draw: (c, w, h) => {
       patch(c, w, h, ground)
-      c.globalAlpha = slope.opacity
-      patch(c, w, h, cls.colour)
+      const look = slopeLook()
+      c.globalAlpha = look.opacity
+      patch(c, w, h, look.classes[i].colour)
       c.globalAlpha = 1
     },
   })),

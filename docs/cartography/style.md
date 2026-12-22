@@ -107,7 +107,7 @@ Rock-class ground from 25° up and any snow-free ground steeper than 52° (`grou
 | `contours.thin`         | 2 px                            | Where minor lines come closer, only index lines stay                                     |
 | `contours.label`        | Barlow Condensed 500, 11 px     | Index heights at the course and detail bands, `contour.label` on ground, blue on ice     |
 
-Inks follow the Swiss convention: `contour.ground` on ground, `contour.ice` on the named glaciers' 2015 ice and on perennial snow. On steep rock minor lines give way to the rock drawing and index lines lighten by up to 45%. Index heights are in metres, set in ladders up the fall line from seeds on a world lattice 190 tile pixels apart, up to three each way, upright to the slope with the top pointing uphill, and the line breaks under each number. They avoid lakes, steep rock and lines too close to hold them. The game has no units setting, so heights are metres only.
+Inks follow the Swiss convention: `contour.ground` on ground, `contour.ice` on the named glaciers' 2015 ice and on perennial snow. On steep rock minor lines give way to the rock drawing and index lines lighten by up to 45%. Index heights are in metres, set in ladders up the fall line from seeds on a world lattice 190 tile pixels apart, up to three each way, upright to the slope with the top pointing uphill, and the line breaks under each number. They avoid lakes, steep rock and lines too close to hold them. With US units the lines are traced again at round feet: every 200 ft with an index line each 1,000 ft at the valley band, 80 and 400 ft closer in, and 40 ft with index lines each 400 ft at the detail band (`contours.feet`).
 
 Contour widths are constant in tile pixels: a line on a 50° slope is as wide as one on a 10° slope. Because the tiles scale with zoom inside a band, a line's CSS width varies by up to twice either way of the nominal weight as the map zooms within a band.
 
@@ -165,7 +165,7 @@ Beyond the survey the sheet shows the lowest ramp colour. Trails are dashed in `
 | `game.orange` | `#ff8b49` | Ranges, aircraft heading         |
 | `game.ink`    | `#04172b` | Casings, halos, game labels      |
 
-`gameColourSafe` is the colour-safe slot. It aliases these values until the colour-safe setting reaches the maps (#300).
+`gameColourSafe` keeps these values: they stay apart under the colour vision check [below](#units-colour-vision-and-access-300).
 
 The race line reaches at least 3:1 against both the lightest snow and the darkest forest: the ink casing carries it on snow and the acid carries it on forest. `tests/carto-style.test.js` checks this.
 
@@ -221,7 +221,7 @@ Every 2D map draws through `src/carto/`, which takes canvas contexts from its ca
 - `names.js`: which gazetteer names a band shows and their candidate slots. `text.js`: fonts from the type classes, letters along a path and halo drawing.
 - `draw.js`: shared strokes, dots, halo labels, routes and arrows.
 - `symbols.js`: every point symbol as a drawn path ([Symbols](#symbols)). `keys.js` and `legend.js`: the key entries a frame drew and the map key built from them ([Legend](#legend)).
-- `layers/relief.js`: the relief painter. `reliefPainter(grid, { canvas, schedule })` shades world-aligned 512 px tiles per band from `elevation()`, which blends each 10 m inset into the 40 m base over 120 m, so inset edges leave no seam. Tiles live in a least recently used cache with a pixel budget; the overview and park tiles stay as fallbacks. A missing tile paints a few rows at a time from `schedule`, while the next coarser cached tile stands in, and the surface's `repaint` runs when it is ready. Only the single overview tile is ever painted inside a frame, once. `src/relief.js` supplies the canvas factory and an idle-callback scheduler, so `src/carto/` stays free of the DOM.
+- `layers/relief.js`: the relief painter. `reliefPainter(grid, { canvas, schedule })` shades world-aligned 512 px tiles per band from `elevation()`, which blends each 10 m inset into the 40 m base over 120 m, so inset edges leave no seam. Tiles live in a least recently used cache capped by graphics profile (`TILE_BUDGET`: 13 MiB on Battery saver, 42 MiB on Balanced and Ultra); only the overview tile always stays. A view whose own tiles would not fit takes the next coarser band's, and `draw.band(view)` says which, so the contours and the key agree. `draw.free()` gives the tiles back when a race or a flight loads. A missing tile paints a few rows at a time from `schedule`, about 7 ms a slice, with repaints in slices of their own, while the next coarser cached tile stands in, and the surface's `repaint` runs when it is ready. Only the single overview tile is ever painted inside a frame, once. `src/relief.js` supplies the canvas factory and an idle-callback scheduler, so `src/carto/` stays free of the DOM.
 - `cover.js`, `rock.js` and `layers/contours.js`: forest, krummholz, rock and contours, which the relief painter bakes into each tile and its contour overlay in the same idle steps (#278, #279). `ink.js` holds the antialiased stamps and the world-seeded hash they share. Labels are kept with each cached tile and set by the `contours` layer every frame, so their size stays fixed while the tile scales.
 
 `src/atlas.js` keeps the dialog, pointer handling, the profile and the readout, and calls `compose`. `src/main.js` imports `src/atlas.js` lazily beside the terrain, with the park pack decoder and `relief()` that it re-exports, so no map code sits in the entry chunk. Code that the entry needs, such as the flight HUD, takes `runNumber` and `arrow` from `src/carto/draw.js` and `flightGuide` from `src/flight-sites.js`, never from `src/atlas.js`. `tests/map-golden.test.js` pins what each surface draws; see [CONTRIBUTING](../../CONTRIBUTING.md#golden-map-logs). The `legacy` group in `style.js` holds the remaining dark atlas colours until the base map issues replace them. Grid, mask, boundary and trail colours left it in #277.
@@ -269,6 +269,16 @@ The map key ([`src/carto/legend.js`](../../src/carto/legend.js)) lists what the 
 - `tests/carto-legend.test.js` fails when a layer has no `keys`, names an id the key lacks, or marks an id it did not declare, and when a key entry has no layer. It checks per band that the course map keys what it draws (no contours at the park band, index lines only at the district band, helper contours, hachures and krummholz at the detail band) and that the flight chart keys each pad kind.
 
 `src/atlas.js` builds the key's markup: a **Key** button among the map tools (`aria-expanded`, `aria-controls`, shortcut K) opens a lit sheet beside them with a close button. Each row is a canvas swatch hidden from screen readers and its name in text, in a list per section. Escape closes the key before the map and returns focus to the button. The key is closed by default and the course map and flight chart share it; it is hidden in the 3D scout. While open, names and pins keep clear of it. On touch screens the Key button sits over the right column of the tools, so they keep two rows, and the key opens beside them. The key's paper and ink come from `key` in the style module through CSS variables. The source credits stay in the panel's terrain credits.
+
+## Adding a map layer
+
+1. **Data.** Read it from the game's grid or from `park.bin` through `src/carto/data.js`. A new source goes into `scripts/park-sources.json`, `public/credits.txt` and `scripts/relate/provenance.json`.
+2. **Layer.** Write a module in `src/carto/layers/` that exports `{ name, keys, draw(c, view, state) }`. It must not import `three` or touch the page. Take canvases from `state.makeCanvas` and text from `src/carto/units.js`.
+3. **Band.** Decide which [scale bands](#scale-bands) show it, and return early in the others.
+4. **Tokens.** Put every colour, width and size in `src/carto/style.js`. If colour alone tells classes apart, add a shape or pattern and a colour-safe set, and measure both in `tests/carto-palette.test.js`.
+5. **Order.** Add it to the presets in `src/carto/compose.js` at its place in the [layer order](#layer-order).
+6. **Key and credits.** Add its row to `src/carto/legend.js` or a `legend-*.js` module and call `mark(state, id)` when it draws. Add its name to [credits.md](credits.md) with a source, date and licence; `tests/map-credits.test.js` fails without one.
+7. **Test.** Add a scene to `tests/map-golden.test.js`, run it with `--write`, and look at the map on a desktop and a 390 px phone.
 
 ## Do and don't
 
@@ -411,6 +421,27 @@ The scout, the race skyline, the weather panorama and the flight tags name place
 | `scene.drape`    | 5.5 m a CSS pixel, up to 2048 texels, 2.6 times the chord | The **Map drape** toggle: the course map's contours and slope classes laid over the terrain  |
 
 The skyline weighs a name's distance by its type (`SKYLINE_WEIGHT`), so a lake, pass or glacier shows only when it is well nearer than a peak, and keeps the caps of three labels (four in the panorama, two on narrow screens). Labels rank from a 4 m cell of the camera position, so a replay frame shows the same names however a seek reached it. The scout opens looking up the fall line from below the finish, turned 0.62 rad to one side; `BEARINGS` in `src/scout.js` holds a bearing for any course where that hides the line (none does today). The compass turns with the view and faces north on a tap.
+
+## Units, colour vision and access (#300)
+
+`Atlas.configure` passes the player's settings to every map: units, coordinates, colours and reduced motion.
+
+- **Units.** Data and state stay in metres. `src/carto/units.js` turns them into text, metric or US, and is the only place that does. A layer calls `height`, `distance`, `along`, `speed`, `rate` or `depth` when it draws, and never caches the text without the unit in its key. The scale bar picks a round length in the player's units and gives the other unit under it in small type; it is the one place both appear.
+- **North and position.** North is grid north, UTM zone 12N. `src/carto/coordinates.js` gives the readout's position as degrees or UTM and the angle between grid and true north at the view's centre, which the credits state. In the park grid north lies about 2° west of true. No map shows magnetic north.
+- **Colour vision.** With Colours set to Colour-safe, the slope, life zone and bedrock layers take `slopeColourSafe`, `zonesColourSafe` and `bedrockColourSafe` through `src/carto/palette.js`. `tests/carto-palette.test.js` simulates protanopia and deuteranopia (Machado and others, 2009) on five ground tones and holds a least CIEDE2000 difference between any two classes, the bare ground included.
+
+| Class set         | Standard: normal, protan, deutan | Colour-safe: normal, protan, deutan | Back-up that needs no colour                                 |
+| ----------------- | -------------------------------- | ----------------------------------- | ------------------------------------------------------------ |
+| Slope             | 13.3, 7.4, 5.4                   | 18.1, 14.4, 11.1                    | Stripes over 40 and 45 degrees, and the angle in the readout |
+| Life zones        | 7.4, 1.9, 2.5                    | 13.9, 8.3, 11.5                     | Dots on the treeline belt, and the zone in the readout       |
+| Bedrock           | 5.9, 0.7, 1.1                    | 18.4, 17.1, 18.7                    | The rock family in the readout                               |
+| Terrain awareness | 21.2, 15.8, 13.6                 | The same tokens                     | Stripes on red                                               |
+| Run speed         | 24.6, 13.3, 13.8                 | The same tokens                     | Lightness rises with speed                                   |
+| Pads and marks    | 20.3, 9.6, 10.6                  | The same tokens                     | A shape for each kind                                        |
+
+- **Screen readers and keys.** `src/atlas-access.js` labels the map with its course, district, scale and readout, lists the course's features in a hidden list, and gives the keyboard the same map: Tab walks badges, pins or features, arrows pan, + and − zoom, 0 frames the course, Enter opens, K and L open the key and the layers.
+- **Motion.** With reduced motion, from the game's setting or the system's, track-up and automatic maps stay north-up and zooms do not ease.
+- **Size.** No map lettering is under 11 px, and map buttons are at least 44 px on touch screens. `tests/carto-units.test.js` and `tests/e2e/maps.e2e.js` check both.
 
 ## Life zones (#295)
 

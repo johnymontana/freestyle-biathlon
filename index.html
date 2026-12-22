@@ -35,7 +35,7 @@
         </section>
         <footer>
           <button class="course" id="course" aria-label="Select course on the park map">
-            <canvas id="preview" width="340" height="176"></canvas>
+            <canvas id="preview" width="340" height="176" role="img"></canvas>
             <div>
               <small id="courseCount">Selected course</small>
               <strong id="courseName">Logan Pass</strong>
@@ -85,7 +85,7 @@
           <span data-cost="simulate" hidden>sim <b></b></span
           ><span data-cost="minds" hidden>minds <b></b></span><span data-cost="pose" hidden>pose <b></b></span
           ><span data-cost="placement" hidden>place <b></b></span
-          ><span data-cost="render" hidden>draw <b></b></span>
+          ><span data-cost="render" hidden>draw <b></b></span><span data-cost="map" hidden>map <b></b></span>
         </div>
       </aside>
       <div id="hud" hidden>
@@ -126,12 +126,12 @@
           </div>
           <div class="speed">
             <div id="surface" hidden></div>
-            <span id="speed">0</span> KM/H
+            <span id="speed">0</span> <abbr id="speedUnit">KM/H</abbr>
             <div id="charge"><b></b></div>
             <small><i data-lucide="zap"></i><span id="boostLabel">Boost</span></small>
           </div>
           <button class="navmap" id="navmap" aria-label="Open course map">
-            <strong id="nextFeature"></strong><canvas width="304" height="380" id="mini"></canvas
+            <strong id="nextFeature"></strong><canvas width="304" height="380" id="mini" role="img"></canvas
             ><small id="alt"></small>
           </button>
           <div class="keys">
@@ -371,16 +371,29 @@
       <div class="layer" id="atlas" hidden>
         <section class="mapPanel" role="dialog" aria-modal="true" aria-label="Course map">
           <div class="mapBox">
-            <canvas id="topo"></canvas>
+            <canvas
+              id="topo"
+              role="application"
+              aria-roledescription="map"
+              aria-label="Course map"
+              aria-describedby="mapHelp"
+              tabindex="0"
+            ></canvas>
+            <p id="mapHelp" class="unseen">
+              Arrow keys pan, plus and minus zoom, 0 frames the course. Tab moves through the pins and
+              features, Enter opens one. L opens the layers, K the map key, Escape closes.
+            </p>
+            <p id="mapStatus" class="unseen" role="status"></p>
             <div id="survey" hidden>
-              <canvas id="landscape"></canvas><canvas id="markers"></canvas>
+              <canvas id="landscape" role="img" aria-label="3D view of the course"></canvas
+              ><canvas id="markers" aria-hidden="true"></canvas>
               <span>Drag to orbit · Scroll or pinch to zoom</span>
               <button id="scoutNorth" aria-label="Turn the view to face north">
                 <b>N</b><i data-lucide="navigation-2"></i>
               </button>
               <button id="scoutDrape" aria-pressed="false">Map drape</button>
             </div>
-            <div class="north"><span>N</span><i data-lucide="navigation-2"></i></div>
+            <div class="north" title="Grid north"><span>Grid N</span><i data-lucide="navigation-2"></i></div>
             <select id="explore" aria-label="Explore the park and view trail profiles">
               <option value="line">Race course</option>
               <option value="area">Glacier · All courses</option>
@@ -462,14 +475,17 @@
               </div>
               <div id="lineList"></div>
               <p id="description"></p>
+              <h3 class="unseen">Course features</h3>
+              <ol id="courseFeatures" class="unseen" aria-label="Course features"></ol>
               <p id="zoneNote"></p>
               <small id="profileHeading"></small>
               <div id="profileLabel"></div>
-              <canvas id="profile"></canvas>
+              <canvas id="profile" role="img" aria-label="Elevation profile"></canvas>
               <div class="credit">
-                USGS 3DEP · NPS · ESA WorldCover 2021<br />Fictional races · For gameplay only.
+                USGS 3DEP · NPS · ESA WorldCover 2021 · Glacier ice as of 2015<br />Fictional races · Not for
+                navigation
                 <details>
-                  <summary>Terrain credits</summary>
+                  <summary>Map credits</summary>
                   Elevation from USGS 3DEP and Mapzen Terrain Tiles. Canada terrain data contains information
                   licensed under the Open Government Licence – Canada. Cartography uses Glacier National Park
                   boundary, peaks, lakes and trails from NPS and place names from USGS GNIS. © ESA WorldCover
@@ -479,10 +495,9 @@
                     >CC BY 4.0</a
                   >
                   Streams from the USGS National Hydrography Dataset. Glacier margins of 1966 and 2015 from
-                  USGS (Fagre and others, 2017); the ice has shrunk since 2015. Aerial detail from USDA NAIP
-                  2021 via Montana State Library. Snow and rock scans by Rob Tuytel and Amal Kumar from Poly
-                  Haven (CC0). Winter cover is simulated. Bedrock generalised from the NPS Geologic Resources
-                  Inventory.
+                  USGS (Fagre and others, 2017); the ice has shrunk since 2015. Bedrock generalised from the
+                  NPS Geologic Resources Inventory. Winter cover is simulated and names stand near their
+                  features. <span id="gridNorth"></span>
                 </details>
               </div>
             </div>
@@ -591,12 +606,25 @@
                 <option value="north">North-up</option>
               </select></label
             >
+            <small>Maps and units</small>
+            <label
+              >Units<select id="units">
+                <option value="metric">Metric</option>
+                <option value="us">US</option>
+              </select></label
+            >
+            <label
+              >Map coordinates<select id="coordinates">
+                <option value="latlon">Latitude, longitude</option>
+                <option value="utm">UTM zone 12</option>
+              </select></label
+            >
             <small>Senses</small>
             <label>Reduce motion<input type="checkbox" id="reduceMotion" /></label>
             <label>Cinematic cameras<input type="checkbox" id="cinematic" /></label>
             <label>Controller rumble<input type="checkbox" id="rumble" /></label>
             <label
-              >Marker colours<select id="palette">
+              >Colours<select id="palette">
                 <option value="standard">Standard</option>
                 <option value="colour-safe">Colour-safe</option>
               </select></label
@@ -625,11 +653,12 @@
             >
             <p>
               Difficulty picks the rivals in a Quick Run heat with rivals and, with field size, Circuit
-              fields; field size also sets a Quick Run event's field. Marker colours and captions apply to the
-              graded range's panel, and rumble to its heartbeat and shots. Range help Steadier calms the hold
-              by 30% and marks the run assisted. The trick assist applies once held grabs reach the game.
-              Reduce motion stills menu animation, camera shake, the boost zoom, speed lines, the impact flash
-              and hit-stop.
+              fields; field size also sets a Quick Run event's field. Colour-safe colours apply to the maps'
+              slope, life zone and bedrock layers; marker colours and captions apply to the graded range's
+              panel, and rumble to its heartbeat and shots. Range help Steadier calms the hold by 30% and
+              marks the run assisted. The trick assist applies once held grabs reach the game. Reduce motion
+              stills menu animation, camera shake, the boost zoom, speed lines, the impact flash and hit-stop,
+              and keeps every map north-up.
             </p>
           </section>
           <section id="display" hidden>

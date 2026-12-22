@@ -93,6 +93,12 @@ Structures • U.S. Geological Survey, USGS Structures, The National Map
 Visitor centres and ranger stations. Public domain.
 https://carto.nationalmap.gov/arcgis/rest/services/structures/MapServer
 The flight guidance, landing sites, race courses and ranges are fictional. For gameplay only.
+Heli-skiing is not allowed in Glacier National Park: 36 CFR 2.17 bars landing or picking up people
+by helicopter in national parks without a permit.
+Glacier ice on the maps is as of 2015. Lake levels are estimates. Names stand near their features.
+The maps are not for navigation or trip planning. Each layer's source, date and licence:
+https://github.com/johnymontana/freestyle-biathlon/blob/main/docs/cartography/credits.md
+Visit the real park: https://www.nps.gov/glac/index.htm
 
 Regional mountain scenery • Additional data and modifications
 The source inventory, download links and SHA-256 checksums are in scripts/scenery-sources.json.

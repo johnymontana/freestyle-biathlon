@@ -4,11 +4,12 @@
 // bedrock.cell metres and kept per tile.
 import { BEDROCK_KEYS, bedrockImage } from '../bedrock.js'
 import { mark } from '../keys.js'
+import { paletteKey } from '../palette.js'
 
 const kept = new WeakMap()
 function regionCanvas(tile, grid, west, makeCanvas) {
   const hit = kept.get(tile)
-  if (hit) return hit
+  if (hit?.palette === paletteKey()) return hit
   const image = bedrockImage(tile, grid, west)
   const canvas = makeCanvas(image.w, image.h)
   const g = canvas.getContext('2d')
@@ -17,7 +18,7 @@ function regionCanvas(tile, grid, west, makeCanvas) {
     target.data.set(image.data)
     g.putImageData(target, 0, 0)
   }
-  const out = { canvas, ...image, data: null }
+  const out = { canvas, ...image, data: null, palette: paletteKey() }
   kept.set(tile, out)
   return out
 }

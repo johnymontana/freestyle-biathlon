@@ -2,8 +2,9 @@
 // and the generalised bedrock (#298). legend.js lists them after the course
 // entries; swatches draw with the same tokens as the layers.
 import { BEDROCK_KEYS, FAMILIES } from './bedrock.js'
+import { bedrockLook, zoneLook } from './palette.js'
 import { ZONE_KEYS } from './layers/zones.js'
-import { bedrock, ice, tint, water, zones } from './style.js'
+import { ice, tint, water, zones } from './style.js'
 import { ZONES, ZONE_NAMES } from './zones.js'
 
 const ground = tint(2000)
@@ -41,8 +42,9 @@ export const PARK_ENTRIES = [
         return
       }
       patch(c, 1, 1, w - 2, h - 2, ground)
-      c.globalAlpha = zones.opacity
-      patch(c, 1, 1, w - 2, h - 2, zones.colours[zone])
+      const look = zoneLook()
+      c.globalAlpha = look.opacity
+      patch(c, 1, 1, w - 2, h - 2, look.colours[zone])
       c.globalAlpha = 1
       if (zone !== 'belt') return
       const { spacing, radius, colour, alpha } = zones.belt
@@ -58,15 +60,15 @@ export const PARK_ENTRIES = [
       c.globalAlpha = 1
     },
   })),
-  // The rock families: name, rock and colour, one line, and the age.
+  // The rock families: name and rock. docs/cartography/places.md has each one's line and age.
   ...FAMILIES.map((f, i) => ({
     id: BEDROCK_KEYS[i],
     section: 'bedrock',
-    label: f.name + ', ' + f.rock + '. ' + f.line + (f.age ? ' ' + f.age + '.' : ''),
+    label: f.name + ', ' + f.rock,
     draw: (c, w, h) => {
       patch(c, 1, 1, w - 2, h - 2, ground)
-      c.globalAlpha = bedrock.opacity
-      patch(c, 1, 1, w - 2, h - 2, bedrock.colours[i])
+      c.globalAlpha = bedrockLook().opacity
+      patch(c, 1, 1, w - 2, h - 2, bedrockLook().colours[i])
       c.globalAlpha = 1
     },
   })),

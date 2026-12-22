@@ -431,6 +431,9 @@ export const gameDefaults = {
   minimap: 'track',
   // The flight minimap's orientation (#291): heading-up in flight and north-up parked, or fixed.
   mapUp: 'auto',
+  // Units and the map readout's coordinates (#300).
+  units: 'metric',
+  coordinates: 'latlon',
 }
 // Handling starts on Assisted on a touch-primary device until the player saves a choice.
 export const handlingFor = (touch) => (touch ? 'assisted' : gameDefaults.handling)
@@ -445,6 +448,8 @@ const choices = {
   handling: HANDLING,
   minimap: ['track', 'north', 'off'],
   mapUp: ['auto', 'heading', 'north'],
+  units: ['metric', 'us'],
+  coordinates: ['latlon', 'utm'],
 }
 
 // Reads v2, or migrates v1. `base` holds the device's defaults, which win over gameDefaults, and

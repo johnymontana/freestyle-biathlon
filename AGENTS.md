@@ -53,6 +53,14 @@ The heat, rival policy and scripts below run in Node tooling and tests. The game
 - Run `node --test tests/marksmanship.test.js tests/range-grades.test.js tests/range-bank.test.js tests/range-cues.test.js tests/sight-view.test.js tests/poses.test.js tests/formats.test.js`. In the browser, try `?run=1` and `?run=13` with the mouse, a controller and touch, a heat with `&rivals=3`, and the old range with `&range=1`.
 - The rider select and line-up card live in `src/prerace/`, and the finish flow, results board, awards and podium in `src/finish/`. `src/finish/flow.js` is a clock with no DOM; skipping or slow motion must never change a result. Run `node --test tests/prerace.test.js tests/finish.test.js tests/hud-field.test.js`.
 
+## Edit the maps
+
+- Read the [map style guide](docs/cartography/style.md) and [ADR 0048](docs/adr/ADR/0048.md). `src/carto/` draws every 2D map from layer lists in `compose.js`. It must not import `three` or touch the page; `src/atlas.js`, `src/flight-maps.js` and `src/run-map.js` own canvases and events, and `src/relief.js` schedules the tiles. All of it loads after the title screen, off the entry chunk.
+- Keep colours, widths and type in `src/carto/style.js` and unit conversion in `src/carto/units.js`. State stays in metres. Maps only display: they never change courses, races or replays.
+- A new layer needs a key entry, a row in [the credits](docs/cartography/credits.md) and a golden scene. Follow [Adding a map layer](docs/cartography/style.md#adding-a-map-layer).
+- Run `node --test tests/carto-*.test.js tests/map-*.test.js tests/course-map.test.js tests/ski-minimap.test.js tests/flight-atlas.test.js`, then `node --test tests/e2e/maps.e2e.js` after `pnpm build` and `pnpm offline`. Regenerate the map logs with `node tests/map-golden.test.js --write` only for an intended change.
+- Look at the course map at each zoom, the profile, the ski and flight mini-maps, the flight chart, the cockpit and the run map, on desktop and a 390 px phone, in both units and both colour sets.
+
 ## Edit the title screen
 
 Keep the [artwork](ART.md#title-screen), `src/title-art.js` and the CSS selectors in `src/style.css` in sync. The [release inventory](scripts/release.mjs) uses the same names. Run `node --test tests/distribution.test.js` and check every crop on desktop and phone. Verify one scene downloads on a fresh web visit, dialogs keep it stable and returning from flight or skiing picks a different scene even offline. See [ADR 0025](docs/adr/ADR/0025.md).

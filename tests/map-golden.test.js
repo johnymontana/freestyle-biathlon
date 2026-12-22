@@ -211,6 +211,44 @@ async function scenes() {
     ])
     atlas.close()
   })
+
+  // The settings (#300) and the overlays: US units, UTM and the colour-safe sets, with every
+  // layer on, and the cockpit's moving map.
+  withDom(desktop, () => {
+    const { $ } = desktop
+    const atlas = new Atlas(courses, parkView, stubRelief, { detail: {} })
+    const metric = { units: 'metric', coordinates: 'latlon', palette: 'standard', minimap: 'track' }
+    const safe = { ...metric, units: 'us', coordinates: 'utm', palette: 'colour-safe' }
+    try {
+      for (const [name, options] of [
+        ['metric', metric],
+        ['us-safe', safe],
+      ]) {
+        atlas.configure(options)
+        capture(
+          desktop,
+          'layers-13-' + name,
+          'topo',
+          () => {
+            atlas.open({ course: byRun(13) })
+            for (const id of ['slope', 'snow', 'zones', 'bedrock']) atlas.layers[id] = true
+            $('explore').value = 'line'
+            atlas.explore()
+            atlas.inspect(380, 330)
+          },
+          ['readout'],
+        )
+        atlas.close()
+        const cockpit = Object.assign(desktop.$('cockpit'), { width: 768, height: 512 })
+        const flight = new Flight({}, { ...siteById('west-glacier'), heading: 1, vx: 30, y: 1500 })
+        capture(desktop, 'cockpit-' + name, 'cockpit', () =>
+          atlas.cockpitMap(cockpit, flight, 'logan-pass', new Map(), null),
+        )
+      }
+    } finally {
+      atlas.configure(metric)
+    }
+  })
   return out
 }
 
