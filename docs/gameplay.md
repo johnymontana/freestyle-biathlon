@@ -47,7 +47,7 @@ Choose **Heli-Ski Tour → New tour** to start on the ground at West Glacier. Th
 
 ![Touch cockpit parked at West Glacier with the lift and yaw stick at left, pitch and bank at right, and Cruise, Auto and Camera above](screenshots/flight-touch.webp)
 
-Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both sticks work together. **Game settings → Touch** lets you swap hands or resize the sticks. Release pitch and bank to level out. Momentum carries you onward. Pull back to slow forward motion and bank against sideways drift. Turning the nose alone leaves your direction of travel unchanged.
+Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both sticks work together. **Game settings → Touch** lets you swap hands or resize the sticks. Release pitch and bank to level out. Pull back to slow forward motion and bank against sideways drift. The air slows you once you level out, the wind carries you with it, and above a walking pace the aircraft turns the way you bank. [Flight rules 2](#flight-rules-2) explains the wind, power and turns. With `?flight=1` the older rules fly in still air: momentum carries you onward and turning the nose alone leaves your direction of travel unchanged.
 
 ### Read the flight instruments
 
