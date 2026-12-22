@@ -210,7 +210,7 @@ for (const [name, url, rules, options] of [
       // A run picked on the map from the pause menu goes back there, unless rules 2 has a card for it.
       if (rules === '2') await page.getByRole('button', { name: 'Ready' }).click({ timeout: WAIT })
       await page.keyboard.press('Escape')
-      await page.getByRole('button', { name: 'Flight map' }).click()
+      await page.getByRole('button', { name: 'Flight map', exact: true }).click()
       await page.locator('#lineList button', { hasText: 'Many Glacier' }).click()
       await page.locator('#select').click()
       const title = rules === '2' ? 'Leg to 04 Many Glacier' : 'Paused'
