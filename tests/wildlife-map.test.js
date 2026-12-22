@@ -159,8 +159,10 @@ test('every species has two lines with an NPS source and a guide id', () => {
   assert.equal(SPECIES.length, 11)
   for (const s of SPECIES) {
     const note = ANIMAL_NOTES[s.name]
-    assert.ok(note?.game && note?.park, s.name)
-    for (const k of note.sources) assert.match(NOTE_SOURCES[k], /^https:\/\/www\.nps\.gov\//)
+    assert.ok(note?.game, s.name)
+    // A park line needs a Glacier National Park page behind it; without one the card shows none.
+    assert.equal(Boolean(note.park), note.sources.length > 0, s.name)
+    for (const k of note.sources) assert.match(NOTE_SOURCES[k], /^https:\/\/www\.nps\.gov\/glac\//)
     assert.doesNotMatch(note.game + note.park, /undefined/)
   }
   const docs = readFileSync(new URL('../docs/cartography/places.md', import.meta.url), 'utf8')

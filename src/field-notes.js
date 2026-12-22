@@ -7,13 +7,12 @@ export const NOTE_SOURCES = Object.freeze({
   mammals: 'https://www.nps.gov/glac/learn/nature/mammals.htm',
   winter: 'https://www.nps.gov/glac/learn/education/winter-wanderings.htm',
   birds: 'https://www.nps.gov/glac/learn/nature/birds.htm',
-  wolf: 'https://www.nps.gov/articles/life-of-a-wolf.htm',
-  deer: 'https://www.nps.gov/thro/learn/nature/white-tailed-deer.htm',
-  moose: 'https://www.nps.gov/voya/learn/nature/moose.htm',
   zones: 'https://www.nps.gov/glac/learn/education/life_zones.htm',
   trees: 'https://www.nps.gov/glac/learn/nature/treesandshrubs.htm',
 })
 
+// `park` is empty where no Glacier National Park page describes the species; the card then
+// shows the game line alone.
 const note = (game, park, ...sources) => Object.freeze({ game, park, sources })
 
 export const ANIMAL_NOTES = Object.freeze({
@@ -23,11 +22,7 @@ export const ANIMAL_NOTES = Object.freeze({
     'mammals',
     'winter',
   ),
-  'Gray wolf': note(
-    'Crosses in forest most often, then on open valley ground; least in the alpine.',
-    'A pack is a family that usually keeps to one territory and may travel 30 miles (48 km) in a day.',
-    'wolf',
-  ),
+  'Gray wolf': note('Crosses in forest most often, then on open valley ground; least in the alpine.', ''),
   'Mountain lion': note(
     'Crosses in forest most often; seldom in the alpine.',
     'Found in most habitats but prefers wooded areas, in stable numbers throughout Glacier.',
@@ -60,8 +55,7 @@ export const ANIMAL_NOTES = Object.freeze({
   ),
   'White-tailed deer': note(
     'Crosses anywhere below the alpine; seldom on open ground above 1,950 m.',
-    'Forest, river bottoms and brushy ravines give shelter; in deep snow deer yard up on trails they pack down.',
-    'deer',
+    'In deep snow, deer yard up on trails they pack down.',
     'winter',
   ),
   'Bighorn sheep': note(
@@ -69,11 +63,7 @@ export const ANIMAL_NOTES = Object.freeze({
     'Alpine meadows and grassy mountain slopes; one of the few species that can winter at high elevation.',
     'mammals',
   ),
-  Moose: note(
-    'Crosses in forest most often, then on open ground; almost never in the alpine.',
-    'The boreal forest is traditionally home for moose; the rut runs from mid-September through October.',
-    'moose',
-  ),
+  Moose: note('Crosses in forest most often, then on open ground; almost never in the alpine.', ''),
 })
 
 // By tree form (src/botany.js).

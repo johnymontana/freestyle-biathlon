@@ -29,11 +29,16 @@ export function guideRangeHtml(name, course, wild, profile, courses) {
   const rows = note
     ? '<p><b>In the game</b> ' +
       esc(note.game) +
-      '</p><p><b>In the park</b> ' +
-      esc(note.park) +
-      ' <small>' +
-      sources.map((url) => '<a href="' + esc(url) + '" target="_blank" rel="noopener">NPS</a>').join(' · ') +
-      '</small></p>'
+      '</p>' +
+      (note.park
+        ? '<p><b>In the park</b> ' +
+          esc(note.park) +
+          ' <small>' +
+          sources
+            .map((url) => '<a href="' + esc(url) + '" target="_blank" rel="noopener">NPS</a>')
+            .join(' · ') +
+          '</small></p>'
+        : '')
     : ''
   let seen = ''
   if (wild) {
