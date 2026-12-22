@@ -13,6 +13,8 @@ const sides = (arm) => {
   if (kind === 'table') { const t = table(x); return [() => ({ payoffs: true, table: payoffTable(t) }), () => ({ payoffs: false })] }
   if (kind === 'late') return [() => ({ payoffs: true }), () => ({ payoffs: false })]
   if (kind === 'draw') return [() => ({ trials: true, draw: { ...draw, margin: +(x ?? 0) } }), () => ({ trials: false })]
+  if (kind === 'firm') return [() => ({ trials: true, draw: { ...draw, firm: true, margin: +(x ?? 0) } }), () => ({ trials: false })]
+  if (kind === 'firmall') return [() => ({ trials: true, draw: { ...draw, firm: true, all: true } }), () => ({ trials: false })]
   if (kind === 'drawall') return [() => ({ trials: true, draw: { ...draw, all: true } }), () => ({ trials: false })]
   if (kind === 'veto') return [() => ({ trials: true }), () => ({ trials: false })]
   throw new Error(arm)

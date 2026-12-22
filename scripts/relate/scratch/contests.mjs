@@ -5,7 +5,7 @@ import { cast } from '../../../src/rivals/personas.js'
 const [mode, rules, blocks = '1,41'] = process.argv.slice(2)
 const load = (b) => readFileSync(`${OUT}${mode}-r${rules}-${b}.jsonl`, 'utf8').trim().split('\n').map(JSON.parse)
 const PASS = ['draft', 'slingshot', 'undercut']
-const first = load(1)
+const first = load(blocks.split(",")[0])
 const per = (n, d) => (n / d).toFixed(2)
 console.log(`# ${mode} rules ${rules}, seeds 1-40`)
 for (const c of [...FIVE, 'all']) {
@@ -46,7 +46,7 @@ for (const c of [...FIVE, 'all']) {
 // Q2
 const all = blocks.split(',').flatMap(load)
 const obs = (hs) => hs.flatMap((h) => h.scored.filter((s) => s[2]).map((s) => ({ g: s[5], win: s[6] > 0 ? 1 : 0, x: s[3], o: s[2], t: s[4], r: s[1], h: h.c + h.seed, seed: h.seed })))
-const test = (data, strat, label, stat = 'g', reps = 1000) => {
+const test = (data, strat, label, stat = 'g', reps = 200) => {
   const strata = Map.groupBy(data, strat)
   const groups = [...strata.values()].filter((a) => new Set(a.map(label)).size > 1)
   const n = groups.reduce((s, a) => s + a.length, 0)
@@ -86,7 +86,7 @@ for (const [name, set] of [['passing', PASS], ['contact', ['shove', 'settle']]])
   console.log('  tactic within context+opponent (gain):   ' + test(data, (e) => e.x + '|' + e.o, (e) => e.t))
   console.log('  opponent within context (gain):          ' + test(data, (e) => e.x, (e) => e.o))
   // The interaction (Freedman-Lane): fit what the opponent and the tactic each do in the context, permute
-  // the residuals within the context, refit, and compare what the opponent-by-tactic cells add.
+  // the residuals within the context and tactic (their spreads differ), refit, and compare what the opponent-by-tactic cells add.
   {
     const N = data.length
     const code = (f) => { const m = new Map(); return data.map((e) => { const k = f(e); if (!m.has(k)) m.set(k, m.size); return m.get(k) }) }
@@ -96,9 +96,9 @@ for (const [name, set] of [['passing', PASS], ['contact', ['shove', 'settle']]])
     const ss = (y) => y.reduce((q, v) => q + v * v, 0)
     const stat = (y) => { const r = additive(y); const q = ss(r); return (q - ss(demean(r, C))) / q }
     const y = data.map((e) => e.g), res = additive(y), fit = y.map((v, i) => v - res[i]), real = stat(y)
-    const members = Object.values(Object.groupBy(X.map((x, i) => i), (i) => X[i])), random = randomFrom(11)
+    const members = Object.values(Object.groupBy(X.map((x, i) => i), (i) => B[i])), random = randomFrom(11)
     let over = 0, sum = 0
-    const reps = 300
+    const reps = 100
     for (let r = 0; r < reps; r++) {
       const p = [...res]
       for (const m of members) for (let i = m.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [p[m[i]], p[m[j]]] = [p[m[j]], p[m[i]]] }
@@ -123,6 +123,6 @@ for (const [name, set] of [['passing', PASS], ['contact', ['shove', 'settle']]])
   for (const t of set) {
     const rows = cast.map((p) => { const d = data.filter((e) => e.o === p.id); const on = d.filter((e) => e.t === t).map((e) => e.g), off = d.filter((e) => e.t !== t).map((e) => e.g); return { p, v: on.length > 20 && off.length > 20 ? mean(on) - mean(off) : null } }).filter((r) => r.v !== null)
     if (rows.length < 8) continue
-    console.log(`  ${t} minus the others, by opponent: range ${Math.min(...rows.map((r) => r.v)).toFixed(2)} to ${Math.max(...rows.map((r) => r.v)).toFixed(2)}; correlation with ` + ['skill', 'risk', 'aggression', 'mistake'].map((k) => `${k} ${corr(rows.map((r) => r.p[k]), rows.map((r) => r.v)).toFixed(2)}`).join(', ') + ` (${rows.length} riders; |r| over 0.58 is p < 0.05)`)
+    console.log(`  ${t} minus the others, by opponent: range ${Math.min(...rows.map((r) => r.v)).toFixed(2)} to ${Math.max(...rows.map((r) => r.v)).toFixed(2)}; correlation with ` + ['skill', 'risk', 'aggression', 'mistake'].map((k) => `${k} ${corr(rows.map((r) => r.p[k]), rows.map((r) => r.v)).toFixed(2)}`).join(', ') + ` (${rows.length} riders; |r| over 0.67 is p < 0.05)`)
   }
 }

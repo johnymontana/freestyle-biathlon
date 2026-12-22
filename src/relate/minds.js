@@ -102,6 +102,19 @@ export function holders(log, states) {
         if (state) track(state, rider, h, view, choice)
         return null
       }
+      // SCRATCH: a firm draw replaces the aim of whatever tactic the rule chose, such as a draft in the pack.
+      const pull = states?.get(rider.id)?.draw
+      const ahead = pull ? pull.enter - rider.race.d : 0
+      if (pull?.firm && !rider.race.line && rider.race.next === pull.i && ahead > 0 && ahead < pull.ahead) {
+        const name = choice ?? rider.tactic
+        if (name && (tactics[name] ?? rangeTactics[name])) {
+          if (choice) track(states.get(rider.id), rider, h, view, choice)
+          const base = choice || !adopted.has(rider.id) ? (tactics[name] ?? rangeTactics[name])(view) : adopted.get(rider.id).inputs
+          const own = { name, inputs: { ...base, aim: { at: pull.side * pull.across } } }
+          adopted.set(rider.id, own)
+          return own
+        }
+      }
       const it = held.get(rider.id)
       const active =
         live(it, h.clock) &&

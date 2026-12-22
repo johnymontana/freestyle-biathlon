@@ -1,18 +1,20 @@
-// SCRATCH Q5 and Q6: node worthstat.mjs [knows]
+// SCRATCH Q5 and Q6: node worthstat.mjs [files=worth] [arm=early]
 import { readFileSync, existsSync } from 'node:fs'
 import { OUT, ci, fmt, mean, sd, courseOf } from './lib.mjs'
 import { courseLattice } from '../../../src/relate/lattice.js'
 import { corridor } from '../../../src/relate/map.js'
 const read = (f) => readFileSync(OUT + f, 'utf8').trim().split('\n').map(JSON.parse)
-const heats = read('worth.jsonl')
-const pairs = heats.flatMap((h) => h.riders.map((r) => ({ c: h.c, i: h.i, seed: h.seed, ...r })))
+const [files = 'worth', arm = 'early'] = process.argv.slice(2)
+const heats = files.split(',').flatMap((f) => read(f + '.jsonl'))
+// The arm under test goes by the name early below.
+const pairs = heats.flatMap((h) => h.riders.filter((r) => r[arm]).map((r) => ({ c: h.c, i: h.i, seed: h.seed, ...r, early: r[arm] })))
 // One mean a seed, so riders of one heat do not count as independent.
 const bySeed = (ps, f) => { const v = [...Map.groupBy(ps, (p) => p.c + p.i + '|' + p.seed).values()].map((g) => g.map(f).filter((x) => x != null && !Number.isNaN(x))).filter((g) => g.length).map(mean); return v.length > 1 ? ci(v) : { m: NaN, h: NaN } }
 const d = (k) => (p) => p.early[k] - p.piste[k]
 const pct = (ps, f) => (100 * mean(ps.map(f))).toFixed(0) + '%'
 export const corr = (u, v) => { const mu = mean(u), mv = mean(v); return u.reduce((s, x, i) => s + (x - mu) * (v[i] - mv), 0) / Math.sqrt(u.reduce((s, x) => s + (x - mu) ** 2, 0) * v.reduce((s, x) => s + (x - mv) ** 2, 0)) }
 const line = (name, ps) => console.log(`${name.padEnd(19)} n=${String(ps.length).padEnd(4)} enter natural ${pct(ps, (p) => p.natural.in)} early ${pct(ps, (p) => p.early.in)} held ${pct(ps, (p) => p.piste.in)} | early-held: rejoin ${fmt(bySeed(ps, d('rejoin')))} s finish ${fmt(bySeed(ps, d('time')))} s place ${fmt(bySeed(ps, d('place')))} | falls near+through early ${mean(ps.map((p) => p.early.through)).toFixed(2)} held ${mean(ps.map((p) => p.piste.through)).toFixed(2)} (in fork ${mean(ps.map((p) => p.early.fork)).toFixed(2)}) | falls race ${fmt(bySeed(ps, d('falls')))} | gates before fork ${fmt(bySeed(ps, d('gate')))} race ${fmt(bySeed(ps, d('gates')))}`)
-console.log('## Q5 by shortcut, seeds ' + Math.min(...pairs.map((p) => p.seed)) + '-' + Math.max(...pairs.map((p) => p.seed)))
+console.log('## Q5 ' + arm + ' against held, by shortcut, seeds ' + Math.min(...pairs.map((p) => p.seed)) + '-' + Math.max(...pairs.map((p) => p.seed)))
 for (const [k, ps] of [...Map.groupBy(pairs, (p) => p.c + ' ' + p.i)].sort((a, b) => mean(a[1].map(d('rejoin'))) - mean(b[1].map(d('rejoin'))))) {
   line(k, ps)
   const [c, i] = k.split(' ')
