@@ -11,7 +11,8 @@
 // log keeps that tick, so a replay matches. Each intent taking effect is logged on heat.intents with its tick, for the replay tape (#201) and the
 // comparison harness (#63). If the engine fails, every rider falls back to policy v2 in the heat.
 import { createMind, disprove, readTurn, freeMind, intend, perceive } from './mind.js'
-import { courseLattice, stationAt } from './lattice.js'
+import { courseLattice, stationAt, LANES } from './lattice.js'
+import { STEP } from '../terrain.js'
 import { forkLane, forkStation, laneAt, sense, missingSnow } from './senses.js'
 import { intentFrom, treeSight } from './think.js'
 import { shove } from '../race.js'
@@ -203,6 +204,9 @@ export async function openMinds(
     budgetMs,
     callMs = Infinity,
     brains = brainsOf(heat),
+    // SCRATCH: per-rider overrides { map, routes, senses, know, follow } and the start gossip.
+    kit = () => ({}),
+    gossip = true,
   } = {},
 ) {
   const riders = heat.riders.filter((r) => brains.has(r.id))
@@ -218,9 +222,13 @@ export async function openMinds(
         persona,
         heat.riders.filter((o) => o !== rider),
       )
+      const own = kit(rider)
+      const known = new Map()
       const mind = await createMind(engine, persona, {
         lattice,
-        map,
+        know: own.know,
+        onKnown: (bs) => bs.forEach((b) => known.set(b.station + ':' + b.lane + ':' + b.kind, b.conf)),
+        map: own.map ?? map,
         history,
         lines,
         rivals: social.rivals,
@@ -228,13 +236,15 @@ export async function openMinds(
         seed: mindSeed(heat.seed, rider.id),
       })
       if (!mind) return abandon()
+      mind.known = known
+      mind.kit = own
       minds.push(mind)
     }
   } catch (error) {
     await abandon()
     throw error
   }
-  const gate = startGate(engine, minds, heat)
+  const gate = startGate(engine, gossip ? minds : [], heat)
   const inSight = treeSight(lattice)
   const forks = heat.ruleset.branches && map && trials ? shortcuts(lattice) : null
   const cells = new Map(lattice.cells.map((c) => [c.station + ':' + c.lane, c]))
@@ -255,7 +265,22 @@ export async function openMinds(
     crashed: [],
   }))
   const byId = new Map(states.map((s) => [s.rider.id, s]))
+  for (const s of states) s.rider.mindState = s
   const hold = holders((heat.intents ??= []), byId)
+  // SCRATCH: ride the whole planned path, not one step of it.
+  const pathLane = (rider, h) => {
+    const s = byId.get(rider.id)
+    const r = rider.race
+    if (!s?.route || r.line) return null
+    const st = r.d / STEP
+    const i = s.route.findIndex((p) => p.st > st + 0.5)
+    if (i < 1) return null
+    const want = s.route[i].lane === s.route[0].lane ? s.routeOrigin : s.route[i].lane
+    const here = laneAt(r.lateral)
+    const next = here + Math.sign(want - here)
+    if (crowded(rider, h, LANES[next])) return null
+    return LANES[want]
+  }
   const plan = scheduler(states.length, { rate, budgetMs })
   let crashSeq = 0
   let failed = false
@@ -441,7 +466,7 @@ export async function openMinds(
     if (!decision) return
     // As with snow, a route or ranking prepared on the last turn can only
     // apply if it still describes the current piste or contest.
-    if (routes && !snap.line) {
+    if ((mind.kit.routes ?? routes) && !snap.line) {
       decision.route = state.route
       decision.routeOrigin = state.routeOrigin
     }
@@ -468,7 +493,12 @@ export async function openMinds(
     const station = snap.line ? forkStation(snap.line, snap.d) : at.station
     const lane = snap.line ? forkLane(snap.line.i, snap.x) : at.lane
     const look = Math.abs(station - state.looked.station) >= SENSE_EVERY || lane !== state.looked.lane
-    const saw = look ? await sense(paced, world(), snap, persona) : []
+    const eyes = mind.kit.senses === false ? null : world()
+    const saw = look ? await sense(paced, eyes, snap, persona) : []
+    for (const b of saw) {
+      const k = b.station + ':' + b.lane + ':' + b.kind
+      mind.known.set(k, ((mind.known.get(k) ?? b.conf) + b.conf) / 2)
+    }
     // Consume each input only once its own write succeeds. If a later
     // statement fails we must not apply the same reactions a second time.
     if (
@@ -487,7 +517,7 @@ export async function openMinds(
       }))
     )
       return
-    for (const { kind } of await missingSnow(paced, world(), { station, lane }, decision.beliefs)) {
+    for (const { kind } of await missingSnow(paced, eyes, { station, lane }, decision.beliefs)) {
       const cell = cells.get(station + ':' + lane)
       if (!cell || crashes.some((c) => c.spot === cell.key && c.kind === kind)) continue
       if ((await disprove(paced, mind, { kind, spot: cell.key, station, lane, t: at.clock })) === null)
@@ -640,7 +670,10 @@ export async function openMinds(
       return p.result !== null
     },
     inputs: hold.inputs,
-    lane: (rider, h) => hold.lane(rider, h),
+    lane: (rider, h) => {
+      const l = hold.lane(rider, h)
+      return l ?? (byId.get(rider.id)?.mind.kit.follow === 'path' ? pathLane(rider, h) : null)
+    },
     // Frees every mind; the riders race on as policy v2. A turn in flight is not awaited, since one
     // that never answers would keep its minds for ever. Stop issuing new work on these handles.
     async close() {

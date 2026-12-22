@@ -377,6 +377,8 @@ export function rival(persona, lines, { tactical = false, mind = null, graded = 
       toward: tactical ? aimOf : undefined,
     })
     leg = race.next
+    rider.target = target // SCRATCH: for the fall anatomy
+    rider.side = lane
   }
 
   function think(rider, race) {

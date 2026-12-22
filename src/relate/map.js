@@ -91,11 +91,11 @@ export function crossing(fork, stride) {
 
 export const nearest = ({ lanes }, lane) =>
   lanes.reduce((a, b) => (Math.abs(a - lane) <= Math.abs(b - lane) ? a : b))
-const effect = { ice: 1, well: 2, powder: 0.3, goodLine: -0.3 }
+const effect = { ice: 1, well: 2, powder: 0.3, goodLine: -0.3, tree: 50 }
 
 // Project snow onto the destination of the coarse step that crosses it.
 // Group kinds per cell so the query only visits each incoming edge once.
-function prices(grid, beliefs) {
+export function prices(grid, beliefs) {
   const byId = new Map()
   for (const { station, lane, kind, conf } of beliefs) {
     if (lane >= LANES.length || !Object.hasOwn(effect, kind)) continue
@@ -103,7 +103,7 @@ function prices(grid, beliefs) {
     const id = cellId(st, nearest(grid, lane))
     if (!byId.has(id)) byId.set(id, { id, factors: {} })
     // Exercise the same cells and incoming edges in a paced control.
-    if (grid.blind) continue
+    if (grid.blind && kind !== 'tree') continue
     const f = byId.get(id).factors
     const price = 1 + effect[kind] * conf
     f[kind] = (effect[kind] > 0 ? Math.max : Math.min)(f[kind] ?? 1, price)
@@ -114,7 +114,7 @@ function prices(grid, beliefs) {
 // Quote the public piste from station geometry. Use the same groomed line
 // as makeCourse and the same weights as policy.chooseLeg. Before scouting,
 // the safe and fast prices coincide and only marked gates earn a discount.
-function pistePrices({ meta, cells, features }, { risk, flair }) {
+export function pistePrices({ meta, cells, features }, { risk, flair }) {
   const course = { run: meta.run, seed: meta.run - 1 }
   const show = flair * flair
   const gateDiscount = (0.45 * show) / (square(risk) + 0.2 + square(1 - risk) + show)

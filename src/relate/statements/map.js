@@ -13,7 +13,7 @@ export const cellId = statement(
 export const loadCells = statement(
   'map.loadCells',
   `UNWIND $cells AS c
-   CREATE (:MCell {id: c.id, ice: c.ice, well: c.well, powder: c.powder, goodLine: c.goodLine})`,
+   CREATE (:MCell {id: c.id, ice: c.ice, well: c.well, powder: c.powder, goodLine: c.goodLine, tree: c.tree})`,
   'write',
   null,
 )
@@ -59,7 +59,7 @@ export const changeCost = statement(
    WITH c MATCH (c)<-[e:MGLIDE]-()
    WITH c, e, coalesce(e.base, e.cost) AS b
    WITH e, b, b * coalesce(c.ice, 1) * coalesce(c.well, 1)
-                * coalesce(c.powder, 1) * coalesce(c.goodLine, 1) AS price
+                * coalesce(c.powder, 1) * coalesce(c.goodLine, 1) * coalesce(c.tree, 1) AS price
    WHERE e.cost <> price
    FOREACH (_ IN CASE WHEN e.base IS NULL THEN [1] ELSE [] END | SET e.base = b)
    SET e.cost = price`,

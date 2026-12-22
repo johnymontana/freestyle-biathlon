@@ -84,13 +84,51 @@ export function scoutBeliefs(lattice, steps, { persona, scouting, seed }) {
   return beliefs
 }
 
+// SCRATCH (an-hazards): what a rider is given to know of the course before the start.
+//   none         no snow or line beliefs at all
+//   oracle       every ice, well and powder cell at confidence 1, piste and forks
+//   oracle-trees the same, and every piste tree priced as close to impassable
+//   trees        scouted beliefs as they are, and only the trees priced on a public map
+//   undefined    the product: a seeded share of the hazards
+export function treeCells(lattice) {
+  const out = []
+  for (const t of lattice.trees) {
+    if (t.line !== -1) continue
+    const lane = laneOfTree(t.x)
+    for (const station of new Set([Math.ceil(t.d / STEP), Math.round(t.d / STEP)]))
+      out.push({ station, lane, kind: 'tree', conf: 1 })
+  }
+  return out
+}
+const laneOfTree = (x) => clamp(Math.round((x + 10) / 2.5), 0, 8)
+export function knowledge(lattice, beliefs, know) {
+  if (know === 'none') return beliefs.filter((b) => b.kind === 'shortcut')
+  if (know !== 'oracle' && know !== 'oracle-trees') return beliefs
+  const out = beliefs.filter((b) => b.kind === 'shortcut' || b.kind === 'goodLine')
+  for (const cell of lattice.cells)
+    for (const { kind, min } of HAZARDS)
+      if (cell[kind] > min)
+        out.push({
+          key: beliefKey(kind, cell.key),
+          spot: cell.key,
+          run: lattice.meta.run,
+          station: cell.station,
+          lane: cell.lane,
+          kind,
+          conf: 1,
+          t: 0,
+          source: 'scouted',
+        })
+  return out
+}
+
 // The seeding statements as [statement, params] pairs, run in this order by openSeeded. The
 // first decision on a handle is cold, so warm it here, outside the race timeout.
 // `lattice` is courseLattice(course), shared by every mind in a heat; `lines` is the course's
 // baked lines from loadLines; `rivals` is [{id, name, respect?, grudge?}].
 export function seedSteps(
   persona,
-  { lattice, lines, rivals = [], scouting = scoutingFor(persona), seed, map = false, social },
+  { lattice, lines, rivals = [], scouting = scoutingFor(persona), seed, map = false, social, know, onKnown },
 ) {
   if (!Number.isInteger(seed)) throw new Error("a mind needs the rider's integer seed")
   // The hash itself is async, so the lines are checked against what seeding reads from the lattice.
@@ -102,7 +140,10 @@ export function seedSteps(
   if (lines.step !== STEP || line.lane.length !== lattice.meta.stations)
     throw new Error(`baked lines for run ${lines.run} are stale: rebake them (pnpm relate:bake)`)
   const steps = lineSteps(lattice, lines, profile)
-  const beliefs = scoutBeliefs(lattice, steps, { persona, scouting, seed })
+  const beliefs = knowledge(lattice, scoutBeliefs(lattice, steps, { persona, scouting, seed }), know)
+  onKnown?.(beliefs)
+  const priced = map === BLIND_MAP ? [] : [...beliefs]
+  if (know === 'trees' || know === 'oracle-trees') priced.push(...treeCells(lattice))
   const { id, name, skill, risk, aggression, accuracy, flair } = persona
   return [
     ...[...catalog.schema, ...learningSchema].map((s) => [s]),
@@ -123,7 +164,7 @@ export function seedSteps(
     ],
     ...(social ? crewSteps(social) : []),
     [catalog.loadBeliefs, { beliefs }],
-    ...(map ? mapSteps(lattice, persona, map === BLIND_MAP ? [] : beliefs) : []),
+    ...(map ? mapSteps(lattice, persona, priced) : []),
     [catalog.loadSteps, { steps }],
     [catalog.indexPlan],
     [catalog.turn, turnWindow(0, lattice.meta.run, [])],

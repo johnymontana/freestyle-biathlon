@@ -65,6 +65,9 @@ export async function runMindHeat(
     wait = 'frame',
     brains,
     onOpen = () => {},
+    onEnd,
+    kit,
+    gossip,
   },
 ) {
   const paced = fps !== 'unpaced'
@@ -84,6 +87,8 @@ export async function runMindHeat(
     budgetMs,
     callMs: paced ? FRAME_CALL_MS : Infinity,
     world: () => world,
+    ...(kit && { kit }),
+    ...(gossip !== undefined && { gossip }),
     ...(brains && { brains }),
   })
   let updates = 0
@@ -103,6 +108,7 @@ export async function runMindHeat(
       each(heat, field)
     }
     if (learning && heat.done) await field.rememberLearning()
+    await onEnd?.(field, heat)
   } finally {
     await field?.close()
   }
