@@ -3,20 +3,31 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { mindEngine } from '../scripts/relate/minds-runner.mjs'
-import { graphRows, openGraph, packReads } from '../scripts/relate/explore-store.js'
+import { graphRows, mindReads, openGraph, packReads } from '../scripts/relate/explore-store.js'
+import { makeCourse } from '../src/geo.js'
 import { readCapture } from '../src/heat-capture.js'
+import { courseLattice, LANES } from '../src/relate/lattice.js'
+import { createMind, freeMind } from '../src/relate/mind.js'
 import { inspection, rowLimit } from '../src/relate/statements/explore.js'
+import { startHeat } from '../src/rivals/field.js'
+import { grid } from './grid.js'
 
 const { explain } = await import('../src/relate/engine.js')
 const engine = await mindEngine({ timeoutMs: 5000 })
 
 async function checkReads(handle, reads) {
-  for (const { statement, params } of reads) {
+  const results = new Map()
+  for (const { statement, params: defaults } of reads) {
+    // The explorer edits then parses JSON, which drops undefined suggestions.
+    const params = JSON.parse(JSON.stringify(defaults))
+    for (const [, key] of statement.text.matchAll(/\$(\w+)/g))
+      assert.ok(Object.hasOwn(params, key), statement.name + ' $' + key)
     const query = inspection(statement.text)
     const plan = explain(handle, query.explain, params)
     assert.ok(plan.root, statement.name)
     const rows = await engine.call(handle, query.read, params)
     assert.ok(rows.length <= rowLimit, statement.name)
+    results.set(statement.name, rows)
     if (statement.name === 'explore.links') {
       const { nodes, edges } = graphRows(rows)
       assert.ok(nodes.length && edges.length)
@@ -26,7 +37,30 @@ async function checkReads(handle, reads) {
       }
     }
   }
+  return results
 }
+
+test('explorer runs every mind read and plan with the rider’s shortcut suggestions', async () => {
+  const course = makeCourse(grid, 'rising-wolf')
+  const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/rising-wolf.json', import.meta.url)))
+  const heat = startHeat(course, 1, { seed: 4, lines })
+  const rider = heat.riders[1]
+  const mind = await createMind(engine, rider.persona, {
+    lattice: courseLattice(course),
+    lines,
+    rivals: [heat.player],
+    seed: 4,
+    scouting: 1,
+    map: true,
+  })
+  try {
+    const results = await checkReads(mind.handle, mindReads(mind, heat, rider))
+    assert.ok(results.get('mind.publishClaims').some((claim) => claim.lane >= LANES.length))
+    assert.ok(results.get('mind.shortcut')[0].ice > 0)
+  } finally {
+    await freeMind(engine, mind)
+  }
+})
 
 test('explorer rejects pack writes and still runs all named reads and plans', async () => {
   const bytes = gunzipSync(readFileSync(new URL('../src/assets/packs/rising-wolf.rl.gz', import.meta.url)))

@@ -53,7 +53,7 @@ export async function raceDebug({
       if (handle != null) choices.push({ id, title, engine, handle, ...args })
     }
     add('world', 'Course', course()?.handle, { d: heat.player.race.d })
-    add('heat', 'Heat', heatHandle)
+    add('heat', 'Heat', heatHandle, { events: run.session?.events })
     if (rider) add('mind', rider.name, selected.mind?.handle, { station: stationAt(rider.race.d) })
     // Tips stop at Go. Refresh again at the finish for any settlement writes.
     add('paddock', 'Paddock', field.paddock?.handle, { racing: !done && overlayClock(heat) >= 0 })

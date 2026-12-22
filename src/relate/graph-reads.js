@@ -30,10 +30,11 @@ function worldWindow(d) {
   return { lo: Math.max(0, Math.ceil((d - 60) / STEP)), hi: Math.floor((d + 60) / STEP) }
 }
 
-// Only a course window and the public graph between Go and the finish
-// can be reused. The course includes both boundary stations.
+// The heat view only follows events. Compare committed counts, since an
+// event in the simulation can still be queued for the next worker flush.
 export function unchangedGraph(previous, source) {
   if (!previous || previous.handle !== source.handle || previous.engine !== source.engine) return false
+  if (source.id === 'heat') return source.events != null && previous.events === source.events
   if (source.id === 'paddock') return previous.racing && source.racing
   if (source.id !== 'world') return false
   const a = worldWindow(previous.d)

@@ -29,6 +29,9 @@ export async function openHeatSession(engine, heat) {
     get handle() {
       return graph.handle
     },
+    get events() {
+      return graph.events
+    },
     ask: (name, params) => ask(graph, name, params),
     // spent: what the frame has already spent on Relate; a busy frame skips (FLUSH_SKIP_MS).
     // A slow transaction uses later frames' allowances too. On a change

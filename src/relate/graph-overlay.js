@@ -93,7 +93,7 @@ function panelFor(source, { focus, cycleRider, pin }) {
       }
       stats.textContent = metrics(result)
       view.update(result)
-      if (id === 'world' || id === 'paddock') {
+      if (id === 'world' || id === 'paddock' || id === 'heat') {
         previous = { ...query, ...result }
       }
     },
@@ -129,7 +129,7 @@ export function graphOverlay({ mark, cycleRider, close }) {
 
   const panels = new Map()
   const turns = scheduler(1, { rate: 4 })
-  let active, selected, busy
+  let active, selected, busy, last
   let next = 0
   let counting = false
   let ended = false
@@ -200,14 +200,19 @@ export function graphOverlay({ mark, cycleRider, close }) {
         const gate = sources.findIndex((s) => s.id === 'paddock')
         if (gate >= 0) next = gate
       }
+      // Give newly committed events the next turn after a different panel.
+      // Keep the normal rotation between them, even in a pack of overtakes.
+      const urgent = !counting && clock > 0 && last !== 'heat' && sources.find((s) => s.id === 'heat')
       counting = clock < 0
-      for (let i = 0; i < sources.length; i++) {
-        const source = sources[next++ % sources.length]
+      for (let i = urgent ? -1 : 0; i < sources.length; i++) {
+        const source = i < 0 ? urgent : sources[next++ % sources.length]
         const panel = panels.get(source.id)
-        if (panel.current(source)) continue
+        if ((source.id === 'heat' && last === 'heat') || panel.current(source)) continue
+        last = source.id
         busy = read(panel, source).finally(() => (busy = null))
-        break
+        return
       }
+      last = null
     },
     // Freeze each graph just before the game releases the heat's handles.
     async end(sources) {
