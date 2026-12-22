@@ -858,6 +858,8 @@ export const bedrockColourSafe = Object.freeze({
 // them; the light halo parts them from every tint. Widths and teeth are CSS pixels.
 export const bedrockLines = Object.freeze({
   halo: '#fffdf4d0',
+  // Width of the thin leader to a name that stands off its line.
+  leader: 0.9,
   lewis: Object.freeze({
     colour: '#241c22',
     width: Object.freeze({ park: 1.4, district: 1.6, valley: 1.9, course: 2.1, detail: 2.3 }),
