@@ -20,6 +20,8 @@ const SHELF = 22,
   FALL = 0.8, // metres the sides of a ridge, knoll or toe-in bar fall per metre out
   MARGIN = 4, // and this far out no natural ground stands within LIP of the shelf
   LIP = 0.5,
+  YARD = [12, 18], // a practice box's level shelf, and where it has eased into the ground
+  OPEN = 80, // the clearing round it, out past where the circuit lines up
   BLEND = 26 // metres out by which the sides have eased into the natural slope
 
 // Raised kinds and their shelves: a disc of radius r, or a rectangle a along the approach by b
@@ -39,8 +41,8 @@ const cues = {
   'toe-in': 'Toes on the bar · tail over the edge',
 }
 
-function build(grid, site, handling) {
-  const spec = gradeFor(site.id)
+function build(grid, site, handling, practice) {
+  const spec = { ...gradeFor(site.id), ...practice }
   // Assisted lands at Rising Wolf on a knoll instead of the toe-in, so the tour always ends
   // (#348); the ring and site id stay.
   const kind = spec.kind === 'toe-in' && handling === 'assisted' ? 'knoll' : spec.kind
@@ -155,10 +157,15 @@ function build(grid, site, handling) {
 }
 
 // Install the zones on a flight ground: `landingZones({ handling })` is the `zones` argument of
-// flightGround. Handling is read once, when the flight starts.
-export function landingZones({ handling = 'standard' } = {}) {
+// flightGround. Handling is read once, when the flight starts. Flight school (#354) can reshape the
+// base's zone into a practice pad, and adds the clearings of its boxes.
+export function landingZones({ handling = 'standard', school } = {}) {
   return function install(ground, grid) {
-    const zones = ground.sites.map((site) => build(grid, site, handling))
+    const zones = ground.sites.map((site) =>
+      build(grid, site, handling, site.role === 'base' && school?.zone),
+    )
+    const boxes = school?.boxes.map((p) => ({ ...p, level: elevation(grid, p.x, p.z) })) ?? []
+    const boxAt = (x, z, r) => boxes.find((p) => (x - p.x) ** 2 + (z - p.z) ** 2 <= r * r)
     const bySite = new Map(zones.map((z) => [z.site, z]))
     // Each zone's centre and squared reach.
     const spots = new Float64Array(zones.flatMap(({ site, reach }) => [site.x, site.z, reach * reach]))
@@ -173,7 +180,7 @@ export function landingZones({ handling = 'standard' } = {}) {
       // The ring of a site, or of the one nearest a position.
       ring: (p) => (bySite.get(p) ?? nearest(p)).ring,
       outline: (site, radius, width) => outline(bySite.get(site), radius, width),
-      dress: (...scene) => dress(zones, ground, ...scene),
+      dress: (...scene) => dress(zones, ground, school, ...scene),
       ringAt: (x, z) => zones.find((zone) => zone.inRing(x, z))?.site,
       height(x, z) {
         // Sampled for every blade point, so find the zone without a call for each.
@@ -182,13 +189,17 @@ export function landingZones({ handling = 'standard' } = {}) {
             dz = z - spots[3 * i + 1]
           if (dx * dx + dz * dz <= spots[3 * i + 2]) return zones[i].height(x, z)
         }
-        return elevation(grid, x, z)
+        const nature = elevation(grid, x, z)
+        const box = boxes.length && boxAt(x, z, YARD[1])
+        if (!box) return nature
+        return mix(box.level, nature, MathUtils.smoothstep(Math.hypot(x - box.x, z - box.z), ...YARD))
       },
       normal(x, z) {
         const zone = zones.find((zone) => zone.on(x, z))
         return zone ? zone.up.clone() : base.normal(x, z)
       },
       land(x, z) {
+        if (boxAt(x, z, OPEN)) return 0
         const zone = within(x, z, CLEARING)
         if (zone?.kind !== 'confined') return base.land(x, z)
         const kind = cover(grid, x, z)
@@ -197,9 +208,13 @@ export function landingZones({ handling = 'standard' } = {}) {
       },
       clear(x, z) {
         const zone = within(x, z, 62)
-        return !!zone && (zone.kind !== 'confined' || within(x, z, CONFINED + TIMBER) === zone)
+        return (
+          !!boxAt(x, z, OPEN + 6) ||
+          (!!zone && (zone.kind !== 'confined' || within(x, z, CONFINED + TIMBER) === zone))
+        )
       },
       hazard(x, z) {
+        if (boxAt(x, z, YARD[0])) return null
         const zone = within(x, z, NEAR)
         if (!zone) return base.hazard(x, z)
         if (!zone.safe(x, z)) return 'shelf edge'

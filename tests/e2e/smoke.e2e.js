@@ -197,6 +197,8 @@ for (const [name, url, rules, options] of [
     try {
       await page.locator('#tour').click()
       await page.getByRole('button', { name: 'New tour' }).click()
+      // The first tour offers flight school (#354).
+      if (rules === '2') await page.getByRole('button', { name: 'Skip' }).click()
       await page.waitForFunction(() => document.getElementById('flight').dataset.rules, null, {
         timeout: WAIT,
       })
@@ -205,6 +207,14 @@ for (const [name, url, rules, options] of [
         const fetched = requests.some((r) => /\/assets\/flight-rules2-[\w-]{8}\.js$/.test(r.url))
         assert.equal(fetched, rules === '2', 'the rules 2 chunk loads only for rules 2')
       }
+      // A run picked on the map from the pause menu goes back there, unless rules 2 has a card for it.
+      if (rules === '2') await page.getByRole('button', { name: 'Ready' }).click({ timeout: WAIT })
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Flight map' }).click()
+      await page.locator('#lineList button', { hasText: 'Many Glacier' }).click()
+      await page.locator('#select').click()
+      const title = rules === '2' ? 'Leg to 04 Many Glacier' : 'Paused'
+      await page.getByRole('heading', { name: title }).waitFor({ timeout: WAIT })
       await snap(page, `tour-flight-rules-${rules}-${name.replace(/\W+/g, '-')}`)
       assert.deepEqual(errors, [])
     } finally {

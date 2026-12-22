@@ -14,6 +14,10 @@ import {
 } from './flight-power.js'
 import { blow, clarity, clearAir } from './flight-whiteout.js'
 import { clearApproach, debrief, watch } from './flight-score2.js'
+import { brief } from './flight-briefing.js'
+import { learn } from './flight-school.js'
+import { radio } from './flight-radio.js'
+import { unload, wait } from './flight-group.js'
 import { clearCounts, newLeg, restart, shudder, strike } from './flight-strikes.js'
 import { THIN, grade, instrument, takeoffGap, touch } from './flight-landing2.js'
 import { clamp, mix } from './terrain.js'
@@ -22,6 +26,8 @@ export { createAir } from './flight-air.js'
 export { createPlumes } from './flight-plumes.js'
 export { createScenery } from './flight-snow.js'
 export { landingZones } from './flight-zones.js'
+export { logbook } from './logbook.js'
+export { School, schoolMenu } from './flight-school.js'
 
 // Flight rules 2 (ADR 0049): power, weight and the air for Flight, and the matching autopilot
 // behaviour. The game imports this module lazily when a tour flight starts under rules 2, the
@@ -93,13 +99,6 @@ const ONSET = 0.6,
   GLIDE_FROM = 4000,
   STEEP = 10 // m/s down there while still fast
 
-// Shown once per leg for a few seconds when flight rules 2 first meets each, until the radio
-// captions of #353 take them over.
-const captions = [
-  ['sink', (flight) => flight.updraft < -3, 'Sink in the lee · add power, turn toward lift'],
-  ['tail', (flight) => flight.tailwind, 'Tail to the wind · turn into it'],
-]
-
 export const rules2 = Object.freeze({
   rules: 2,
   // Once per Flight.
@@ -109,6 +108,7 @@ export const rules2 = Object.freeze({
     // Counts for the test pilot and, on Expert, the exceedances a logbook will read (#355).
     flight.settles = flight.clamps = flight.exceedances = 0
     clearCounts(flight)
+    flight.huddle = null
   },
   // On every restore, so a recovery starts with a fresh transient and no stale air.
   reset(flight) {
@@ -118,7 +118,9 @@ export const rules2 = Object.freeze({
     flight.spent = flight.settling = flight.overTorque = flight.tailwind = false
     flight.slip = 0
     flight.sinking = flight.settlingRisk = 0
-    flight.wind = flight.unloading = null
+    flight.wind = null
+    // A group that has stepped out stays out (#352).
+    if (flight.unloading?.share !== 1) flight.unloading = null
     clearAir(flight)
     clearApproach(flight)
   },
@@ -136,7 +138,7 @@ export const rules2 = Object.freeze({
   },
 
   // The group aboard follows the objective's drop, less the share that stepped out at a toe-in
-  // (#348).
+  // (#348) or after any other landing (#352).
   load(flight) {
     const { objective, unloading } = flight
     const share = unloading?.objective === objective ? unloading.share : 0
@@ -152,7 +154,11 @@ export const rules2 = Object.freeze({
       : flight.settlingRisk > 0.5 && 'Sink rate · fly forward',
     flight.spent ? 'Power limited' : flight.overTorque && 'Torque limit',
   ],
-  captions,
+  // The leg briefing and the guide on the radio (#353).
+  brief,
+  radio,
+  // The hints after a take-off from the base (#354).
+  learn,
 
   // Landings on the zones of #346: slopes (#347) and the toe-in (#348).
   touch,
@@ -163,6 +169,9 @@ export const rules2 = Object.freeze({
   landed(flight, site) {
     if (site) newLeg(flight)
   },
+  // The group steps out after an arrival, and waits where the tour sets the aircraft down (#352).
+  unload,
+  wait,
   // The landing panel's score (#350).
   debrief,
   instrument,

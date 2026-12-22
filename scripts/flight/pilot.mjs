@@ -23,15 +23,19 @@ const HZ = 60,
 let grid = null
 const grounds = new Map()
 
-// Rules 1's ground, or rules 2's with the landing zones for a Handling level (#346).
-export function loadGround(rules = 1, handling = 'standard') {
-  const key = rules === 2 ? handling : 'rules 1'
-  if (grounds.has(key)) return grounds.get(key)
+export function loadGrid() {
   if (!grid) {
     const data = gunzipSync(readFileSync(new URL('../../src/assets/geo/glacier.bin', import.meta.url)))
     grid = unpack(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength))
   }
-  grounds.set(key, flightGround(grid, rules === 2 ? landingZones({ handling }) : undefined))
+  return grid
+}
+
+// Rules 1's ground, or rules 2's with the landing zones for a Handling level (#346).
+export function loadGround(rules = 1, handling = 'standard') {
+  const key = rules === 2 ? handling : 'rules 1'
+  if (grounds.has(key)) return grounds.get(key)
+  grounds.set(key, flightGround(loadGrid(), rules === 2 ? landingZones({ handling }) : undefined))
   return grounds.get(key)
 }
 
@@ -240,7 +244,12 @@ export function fly({
       strikes.push(event.reason)
       autopilot.disengage()
     }
-    if (event?.type === 'arrival') return result('arrival', t, event)
+    if (event?.type === 'arrival') {
+      // The group steps out as the game has it after a landing (#352), and the load comes off.
+      const aboard = flight.load
+      if (rules === 2 && rules2.unload(contact, event)) while (!contact.update(1 / HZ, {})) continue
+      return { ...result('arrival', t, event), loads: [event.toeIn ? null : aboard, flight.load] }
+    }
     if (event?.type === 'parked' && event.site !== site) return result('parked', t)
   }
 }
@@ -262,15 +271,28 @@ export function climbOut({ from, to, handling = 'standard', t0 = 0, up = 200, pl
   flight.objective = site.courses[0]
   flight.clock = t0
   const contact = new Touchdown(flight)
+  // At a pickup the group boards first, as the game starts the leg (#352).
+  if (siteById(from).role === 'pickup') rules2.wait(contact, siteById(from))
+  const empty = flight.load
   const autopilot = new Autopilot(flight, plan)
   autopilot.engage(site)
   const away = () => Math.hypot(flight.x - x, flight.z - z)
-  const result = { strike: null, clear: false, hold: 0, drift: 0, clearance: Infinity, seconds: 0 }
+  const result = {
+    empty,
+    load: 0,
+    strike: null,
+    clear: false,
+    hold: 0,
+    drift: 0,
+    clearance: Infinity,
+    seconds: 0,
+  }
   for (let frame = 1; frame <= 120 * HZ && autopilot.isActive; frame++) {
     const event = contact.update(1 / HZ, autopilot.frame(1 / HZ))
     result.seconds = frame / HZ
     if (event?.type === 'impact') return { ...result, strike: event.reason, clearance: 0 }
     const gap = ground.clearance(flight.x, flight.y, flight.z)
+    result.load = flight.load
     if (autopilot.state === 'takeoff') {
       result.hold = frame / HZ
       result.drift = Math.max(result.drift, away())

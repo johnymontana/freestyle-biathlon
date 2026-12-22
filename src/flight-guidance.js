@@ -37,6 +37,7 @@ const refusals = {
   'no-objective': 'Pick a run on the map',
   'at-objective': 'Already here · Pick another run on the map',
   'keep-moving': 'Your aircraft · keep it moving',
+  school: 'Fly this one by hand',
 }
 
 // Takeoff prompts on the pad, then a timed lesson after a first takeoff from
@@ -234,7 +235,11 @@ function overlay(c, camera, view, contact, guide, display) {
     panel(middle, top, navWidth, row * 3 + 6)
     marked(
       'pad-target',
-      run(target) + ' ' + courses.get(target).name,
+      // Rules 2 names the pad too where several runs share it (#353).
+      run(target) +
+        ' ' +
+        courses.get(target).name +
+        (flight.model && site.courses.length > 1 ? ' · ' + site.name : ''),
       middle,
       top + row * 0.5 + 3,
       navWidth,
@@ -275,21 +280,44 @@ function overlay(c, camera, view, contact, guide, display) {
   const status = [...warnings, cruise].filter(Boolean).join(' · ')
   const space = narrow ? right - left : right - left - 2 * side - 12
   let y = top + 3 * row + 11
-  function banner(label, color) {
+  // `share`, in flight school (#354), draws how far the step has come as an arc, then a tick.
+  function banner(label, color, share) {
     if (!label) return
-    const width = Math.min(space, Math.max(8 * font, label.length * 0.58 * font + 20))
+    const mark = share === undefined ? 0 : row + 6
+    const width = Math.min(space, Math.max(8 * font, label.length * 0.58 * font + 20) + 2 * mark)
+    // Rules 2's longer lines go under the mini-map where they would run behind it (#353).
+    if (flight.model && w / 2 - width / 2 < map.right) y = Math.max(y, map.bottom + 6)
     panel(w / 2, y, width, row + 5)
-    text(label.toUpperCase(), w / 2, y + (row + 5) / 2, width, color, font + 2)
+    const middle = y + (row + 5) / 2
+    text(label.toUpperCase(), w / 2, middle, width - 2 * mark, color, font + 2)
+    if (mark) {
+      const x = w / 2 - width / 2 + row / 2 + 6
+      for (const [end, shade] of [
+        [1, 'gray'],
+        [share, lime],
+      ]) {
+        c.beginPath()
+        c.arc(x, middle, row / 2 - 3, -Math.PI / 2, Math.PI * (2 * end - 0.5))
+        c.strokeStyle = shade
+        c.lineWidth = 4
+        c.stroke()
+      }
+      if (share >= 1) draw(c, 'check', x + width - row - 12, middle, font + 4)
+    }
     y += row + 9
   }
   banner(cue, impact || (!contact.parked && r.correction) ? amber : lime)
   banner(status, warnings.length ? amber : cyan)
   banner(display.autopilot.label, display.autopilot.color)
-  if (!impact && !warnings.length && (!cue || contact.parked)) banner(display.lesson, 'white')
-
-  banner(display.caption, amber)
-  // A place callout (#297) under every other banner, so it never covers a warning.
-  if (!impact && !warnings.length) banner(display.callout, 'white')
+  if (!impact && !warnings.length) {
+    // The guide on the radio (#353) takes the lesson's line, but not a landing stage's.
+    const { caption, share } = display
+    banner(caption, 'white', share)
+    if (share !== undefined || ((!cue || contact.parked) && (!caption || contact.stage)))
+      banner(display.lesson, 'white')
+    // A place callout (#297) under every other banner, so it never covers a warning.
+    banner(display.callout, 'white')
+  }
 
   const x = left + side / 2
   const sy = Math.max(map.bottom + 7, narrow ? y : 0)
@@ -490,10 +518,7 @@ export function flightGuidance(host, atlas, park) {
     refusing = 0,
     remaining = 0,
     refresh = 0,
-    caption,
-    captioning = 0,
     previous
-  const heard = new Set()
   return {
     map,
     pause,
@@ -509,6 +534,8 @@ export function flightGuidance(host, atlas, park) {
         event,
         dt = 1 / 60,
         lesson,
+        caption,
+        share,
         drop,
         autopilot,
         notice,
@@ -560,14 +587,6 @@ export function flightGuidance(host, atlas, park) {
       }
       refusing -= dt
       if (refusing <= 0) refusal = null
-      for (const [key, met, label] of flight.model?.captions ?? [])
-        if (met(flight) && !heard.has(target + key)) {
-          heard.add(target + key)
-          caption = label
-          captioning = 4
-        }
-      captioning -= dt
-      if (captioning <= 0) caption = null
       const active = autopilot?.isActive
       // Place callouts (#297): quiet near a landing site, while slowing, parked or warned.
       const r = contact.reading
@@ -602,6 +621,7 @@ export function flightGuidance(host, atlas, park) {
         impact,
         lesson,
         caption,
+        share,
         callout,
         autopilot: active
           ? { label: autopilotStatus(autopilot), color: lime }

@@ -27,6 +27,8 @@ export function clearCounts(flight) {
   flight.strikes = flight.firm = 0
   flight.fade = flight.burst = flight.jolt = 0
   flight.burstAt = null
+  // The group outside is not drawn while this is set (#352).
+  flight.striking = false
   newLeg(flight)
 }
 
@@ -135,7 +137,7 @@ export function strike(td, first, reason, fix) {
   const { flight } = td
   flight.strikes++
   flight.leg.strikes++
-  flight.struck = true
+  flight.struck = flight.striking = true
   const grounded = flight.handling === 'expert' && flight.leg.strikes >= GROUNDED
   td.stage = new Strike(td, first, reason, fix, grounded)
   td.progress = 0
@@ -191,6 +193,7 @@ class Strike {
     if (t < SEQUENCE) return
     td.stage = null
     f.fade = f.burst = f.jolt = 0
+    f.striking = false
     return { type: 'recovered', title: this.grounded ? 'Aircraft grounded · three strikes' : undefined }
   }
 }

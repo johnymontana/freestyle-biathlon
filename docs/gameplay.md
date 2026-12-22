@@ -81,7 +81,7 @@ The double lime ring marks your selected start. Other starts have white rings. A
 
 The tour flies **flight rules 2**, the mountain air and power model below, which is still being tuned. Add `?flight=1` to the address to fly the original still-air model, flight rules 1, which stays as it was for comparison. The rules change how the helicopter flies and the shape of each landing zone. The landing limits and tour progress stay the same. Each site keeps a landing best per flight rules, because a landing in wind is not comparable with one in still air: bests set under flight rules 1 stay in place, show beside today's as **Flight rules 1 best** and still count when you fly with `?flight=1`. If the flight rules 2 module cannot load, as when an open page outlives an update, the flight falls back to flight rules 1 and says so.
 
-- **Mountain air.** Wind lifts you on the windward side of a ridge and sinks you in its lee, with turbulence near the slopes. Spindrift plumes blowing off the ridges show where the wind comes from. A vertical air reading appears under the descent when the air moves you by more than 1 m/s. Captions such as **Sink in the lee · add power, turn toward lift** and **Tail to the wind · turn into it** appear once per leg.
+- **Mountain air.** Wind lifts you on the windward side of a ridge and sinks you in its lee, with turbulence near the slopes. Spindrift plumes blowing off the ridges show where the wind comes from. A vertical air reading appears under the descent when the air moves you by more than 1 m/s. Your guide calls the sink and a tailwind on the [radio](#the-leg-briefing-and-the-radio).
 - **Settling with power.** A steep, slow descent into your own downwash sinks faster, and adding lift makes it worse. **Sink rate · fly forward** warns you early and **Settling · nose down, fly out** means it has started. Fly forward to recover. It happens only on Standard from pilot grade 10 and on Expert from grade 6, never on Assisted.
 - **Power and torque.** You can pull past full power for about 5 seconds, and **Torque limit** shows while you do. After that, **Power limited** caps your lift until you have eased off for about 8 seconds.
 - **Pedals and turns.** The nose turns into the wind as airspeed builds, and turns start to coordinate from about 10 m/s through the air, fully from 25 m/s. The yaw input loses authority as airspeed rises, down to 40% of its hover rate. Hovering in a wind over about 6 m/s from within 60° of the tail makes the nose wander, on Expert and on Standard from pilot grade 9: turn into the wind.
@@ -92,10 +92,55 @@ The tour flies **flight rules 2**, the mountain air and power model below, which
 - **Whiteout.** From pilot grade 5 a slow, low hover over powder blows up a snow cloud that whites out the cockpit and chase views below about 18 m, faintly at first and worst at **Mount Brown**. It builds over about two seconds and takes four to clear, so a go-around does not reset it at once. Keep moving above 4 m/s through the air to stay ahead of it, and point the nose within 30° of the wind to blow it behind you and thin the veil. The height and drift readings stay clear. On Expert the plan view of the landing instrument fades with the cloud. **Reduced motion** stops the rolling snow and keeps the veil.
 - **Flat light.** Within 3 km of the **Lake McDonald** and **Mount Brown** starts and pickups the sun goes and the snow loses its shading, haze hides what is more than about 3 km away and the helicopter's shadow fades. Judge the slope by the trees, the rocks and the ring.
 - **Landing stake.** From **Bowman Lake** on, every start has a 2 m orange stake with a flag, 4 m to the left of the centre as you fly the approach. It shows through the cloud, its flag points downwind, and it is not an obstacle.
+- **Your group.** You fly a guide in a red jacket and their skiers: two at first, up to five at Rising Wolf. Each skier adds 3.5% to the weight, so later runs leave less power in hand. The bench shows three of them. After an arrival, keep the lift down for 2.5 seconds while they step out, bent low under the blades, and kneel by the stake to the left of the nose. **Enter**, **A** or a tap clear of the controls skips it, and then you choose a run. At a pickup they wait 6 m off the nose. The first lift brings them aboard, and the controls answer once the door has closed, 1.5 seconds later. Leave a drop for the same run and you fly without them. A group waits at every pickup, so use them to judge height and distance as you come in.
 - **Hard landings.** Breaking a landing limit by a little is a **Hard landing**, not a strike: up to 4 m/s across, 3 m/s down and 12° of tilt, with nothing but the skids touching. The aircraft bounces once and slides to a stop. Inside the ring it still sets the group down, but scores C at best, and lifting off for a softer touch does not change that until the skids have left the ring. Outside the ring you are just parked. The toe-in bar and a slope taken the wrong way round forgive nothing.
 - **Strikes.** Anything harder, or a rotor, the tail or the cabin touching, is a strike. The view fades to white and you are back in the air on the approach after 1.6 seconds, with the reason on screen: **Strike · Tail rotor strike · back on approach**. The controls do nothing until then. The next landing on that approach cannot score better than A. On **Expert** a third strike on one leg grounds the aircraft and the leg restarts from the last marked stop, with your finished runs kept. **Reduced motion** takes out the cabin's shudder and fades through a dim blue instead of white.
 
+#### The leg briefing and the radio
+
+A card comes up before each new leg, and when you pick a run on the flight map. It gives the landing zone and its ring, the elevation, the surface wind with an arrow drawn as you fly the marked approach, the group, the light, the route and the power you will have to spare in a hover over the pad, in amber under 5%. The last line says what is new at that grade and how to fly it. The flight holds still until you press **Ready**. After an S or an A at a pad you can choose **Don't show again** for it, and **Pause → Leg briefing** always brings it back.
+
+Your guide talks you in with short captions under the warnings: the pad in sight with its wind, a gust, a tailwind on final, a go-around well flown, the landing itself. Directions are from your nose, as in **your two o'clock**. There is at most one call every 8 seconds, each comes at most twice a leg, and a warning always takes the line instead.
+
 Each site has a pilot grade from 1 to 13, taken from the lowest run number it serves, so the air gets harder along the suggested order. The autopilot flies a glide slope to the hover and stays within the power limits.
+
+#### Flight school
+
+**Heli-Ski Tour → Flight school** is about five minutes of hover practice at West Glacier in calm air. Your first new tour offers it once, and you can skip it. Pause within 300 m of the base to find it in the air. It never touches your tour.
+
+| Step       | What to do                                                                           |
+| ---------- | ------------------------------------------------------------------------------------ |
+| Hover      | Hold 5 m, give or take 2 m, for 5 seconds.                                           |
+| Pedal turn | Turn all the way round within 10 m of the pad's centre.                              |
+| Hover-taxi | Go 60 m ahead and stop in the painted box.                                           |
+| Sideways   | Slide 30 m right to the third box without turning more than 20°.                     |
+| Circuit    | Climb to 60 m, turn back and line up on the boxes and the pad.                       |
+| Landing    | Set down inside the base ring. A firm landing does not count. It is graded as usual. |
+
+Each step waits until you have flown it. The ring beside the instruction fills as you go and a tick marks it done. The school remembers finished steps and carries on from the next. After all six, drills open as you reach their pilot grade, by landing there or picking the run: **Wind hover** at 3, a **Slope pad** of 4° at 8 and the **Toe-in bar** at 13.
+
+If you skip the school, one-line control hints follow your first take-off from the base. Each stays until you have done what it says.
+
+#### Logbook and ratings
+
+**Heli-Ski Tour → Logbook**, also in the pause menu in flight, lists all 13 runs with your best landing and its grade, your landings and your strikes. Under it are your flight time by hand and on autopilot, legs, go-arounds, strikes and torque exceedances on Expert, and twelve ratings. Your landing bests from before the logbook count. A new rating shows when you land, and the end of a tour lists the ones it brought.
+
+| Rating         | What earns it                                                |
+| -------------- | ------------------------------------------------------------ |
+| Solo           | Finish flight school or land at Hidden Lake Overlook.        |
+| Mountain       | B or better at every pad of grades 3 to 5.                   |
+| Powder         | A or better at Bowman Lake through the snow cloud.           |
+| Flat light     | A or better at Lake McDonald.                                |
+| Slope          | A or better at Piegan Shoulder.                              |
+| Confined       | A or better at Numa Woods.                                   |
+| High and heavy | A or better at Josephine Bowl without settling on the leg.   |
+| Ridge          | A or better at Garden Wall.                                  |
+| Whiteout       | A or better at Mount Brown.                                  |
+| Toe-in         | Land at Rising Wolf on Standard or Expert.                   |
+| Chief pilot    | A full rules 2 tour at S or A everywhere with no strikes.    |
+| Hands on       | A whole leg to a pad of grade 6 or higher without autopilot. |
+
+A leg ends when you land at a drop or stop inside a pickup or the base ring. Setting down on open snow or outside the ring is still the same leg. The autopilot stays free. Only Hands on looks at it. The logbook covers flight rules 2 and goes with your profile file. A tour flown in part with `?flight=1` cannot earn Chief pilot, because strikes there are not logged.
 
 ### Land and choose a run
 

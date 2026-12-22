@@ -91,6 +91,7 @@ import { flightGround } from './flight-ground.js'
 import { flightAssets } from './scene-assets.js'
 import { flightLandscape } from './flight-landscape.js'
 import { Flight } from './flight-motion.js'
+import { flownRules1, readFlight, writeFlight } from './flight-records.js'
 import { flightModel, flightRulesFor } from './flight-rules.js'
 import { Touchdown } from './touchdown.js'
 import { Autopilot } from './autopilot.js'
@@ -698,8 +699,8 @@ $('how').onclick = () => {
       'navigation-2',
       'Heli-Ski Tour',
       touch
-        ? 'Lift and turn with one stick. Pitch and bank with the other. Tap the map to pick a run and Auto to fly there. Use Camera to look down and settle inside a ring.'
-        : 'W / S change lift, A / D turn, arrows pitch and bank. Use M to choose a run, Shift for cruise, T (pad X) for autopilot and C to change views. Settle inside a start ring to ski.',
+        ? 'Lift and turn with one stick. Pitch and bank with the other. Tap the map to pick a run and Auto to fly there. Use Camera to look down and settle inside a ring. Practise first in Flight school, in the tour menu.'
+        : 'W / S change lift, A / D turn, arrows pitch and bank. Use M to choose a run, Shift for cruise, T (pad X) for autopilot and C to change views. Settle inside a start ring to ski. Practise first in Flight school, in the tour menu.',
     ],
     [
       'mountain-snow',
@@ -815,6 +816,8 @@ function hearRival(rider, event) {
   if (race.phase !== 'done') tape?.sounds.push({ t: tape.duration, event })
 }
 let air
+// The logbook (#355) of the tour's last flight, kept for the end of the tour. None under rules 1.
+let log
 const tour = new Tour()
 tour.rules = flightRules
 const pilot = createFlightControls()
@@ -838,7 +841,16 @@ function tourMenu() {
     'Heli-Ski Tour',
     '<p>Fly from West Glacier to any of the 13 runs. Land inside a start ring to ski the line.</p>' +
       (tour.saved ? checkpoint() : ''),
-    [...(tour.saved ? [['Continue tour', board]] : []), ['New tour', newTour]],
+    [
+      ...(tour.saved ? [['Continue tour', board]] : []),
+      ['New tour', newTour],
+      ...(flightRules === 2
+        ? [
+            ['Flight school', () => openSchool(tourMenu)],
+            ['Logbook', () => openLogbook(tourMenu)],
+          ]
+        : []),
+    ],
     hideMenu,
   )
 }
@@ -847,6 +859,20 @@ function newTour() {
     // Flight place callouts (#297) start again with a new tour.
     atlas?.resetCallouts()
     loadScene('new')
+  }
+  // The first tour offers flight school (#354), once.
+  if (!tour.saved && flightRules === 2 && !readFlight('school')) {
+    writeFlight('school', ['offered'])
+    return panel(
+      'Heli-Ski Tour',
+      'Practise first?',
+      '<p>Flight school is five minutes of hover practice at the base. You can fly it any time.</p>',
+      [
+        ['Yes', () => openSchool(tourMenu)],
+        ['Skip', begin],
+      ],
+      tourMenu,
+    )
   }
   if (!tour.saved || tour.complete) return begin()
   panel(
@@ -859,6 +885,26 @@ function newTour() {
       ['Replace tour', begin],
     ],
     tourMenu,
+  )
+}
+// The logbook (#355), from the tour menu and the pause menu.
+async function openLogbook(close) {
+  const { model } = await flightModel(2, () => import('./flight-rules2.js'))
+  if (!model) return toast('The logbook could not load. Check your connection.')
+  panel('Heli-Ski Tour', 'Logbook', model.logbook.html(tour), [['Back', close]], close)
+}
+// Flight school's page (#354), from the tour menu, the pause menu and the end of a lesson.
+async function openSchool(close, result) {
+  const { model } = await flightModel(2, () => import('./flight-rules2.js'))
+  if (!model) return toast('Flight school could not load. Check your connection.')
+  const { html, drills } = model.schoolMenu(tour, result)
+  const fly = tour.saved ? ['Continue tour', board] : ['New tour', newTour]
+  panel(
+    'Heli-Ski Tour',
+    'Flight school',
+    html,
+    [...(result ? [fly] : []), ...drills.map(([name, id]) => [name, () => loadScene('school', id)])],
+    close,
   )
 }
 $('tour').onclick = tourMenu
@@ -988,6 +1034,7 @@ function restart() {
 }
 function releaseFlight() {
   if (!air) return
+  air.log?.close()
   pilot.dispose()
   air.hud?.dispose()
   air.views?.dispose()
@@ -1047,11 +1094,12 @@ async function loadScene(mode, course, drill = null) {
     show('view')
     if (mode === 'ski') {
       await startSki(course ?? atlas.selected, signal)
-    } else await startFlight(mode === 'new')
+    } else await startFlight(mode === 'new', { school: mode === 'school' && (course ?? 'basics') })
     show('titleScene', false)
     resume()
     if (mode === 'ski') holdLineup()
     if (air && tour.choices.length) offerRuns()
+    else if (air && !air.school) briefing()
   } catch (e) {
     // menu() ran while the ski start loaded: it has already gone back to the title.
     if (signal.aborted) return
@@ -1065,13 +1113,13 @@ async function loadScene(mode, course, drill = null) {
   }
 }
 
-async function startFlight(fresh, { rules = flightRules, handling = options.handling } = {}) {
+async function startFlight(fresh, { rules = flightRules, handling = options.handling, school } = {}) {
   world.dispose()
   const scene = new Scene()
   air = { scene, camera: world.camera.clone(), names: true, elapsed: 0 }
   // Flight rules 2 (ADR 0049) loads its model and air with the scene, so rules 1 never fetches it.
   const [assets, { model: two, fallback }] = await Promise.all([
-    flightAssets(),
+    flightAssets(rules === 2),
     flightModel(rules, () => import('./flight-rules2.js')),
   ])
   if (fallback) {
@@ -1079,19 +1127,31 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
     toast('Flight rules 2 could not load · flying rules 1')
   }
   // Rules 2 shapes each site's landing zone for the Handling the flight starts with (#346).
-  const ground = flightGround(grid, two?.landingZones({ handling }))
+  // Flight school (#354) flies over its own practice ground, and leaves the tour as it was.
+  if (two && school) {
+    if (tour.active) tour.exit()
+    air.school = new two.School(school)
+  }
+  const { school: lesson } = air
+  const zones = lesson ? { handling: 'standard', school: lesson } : { handling }
+  const ground = flightGround(grid, two?.landingZones(zones))
   air.park = flightLandscape(scene, ground, assets)
   const { land, ring } = ground
   air.views = helicopterViews(scene, assets.helicopter, { height: air.park.height, land, ring })
   air.hud = atlas.flightHud($('flight'), air.park)
   pilot.mount($('flight'), options, air.hud)
-  const site = fresh ? tour.start() : tour.resume()
+  const site = (lesson ?? tour)[fresh && !lesson ? 'start' : 'resume']()
   const { x, z } = site
   // Rules 2 flies in the air mass, which reads the Handling setting live from the Flight.
-  const sky = two?.createAir(ground, { handling: () => air.flight.handling }) ?? null
+  const sky = lesson?.air(ground) ?? two?.createAir(ground, { handling: () => air.flight.handling }) ?? null
   air.flight = new Flight(
     ground,
-    { x, z, y: ground.height(x, z), heading: flightGuide(site, tour.objective).bearing },
+    lesson?.start(ground) ?? {
+      x,
+      z,
+      y: ground.height(x, z),
+      heading: flightGuide(site, tour.objective).bearing,
+    },
     { model: two?.rules2 ?? null, handling, air: sky },
   )
   air.flight.reduceMotion = options.reduceMotion
@@ -1099,8 +1159,14 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
   // names them too, for the browser tests.
   tour.rules = air.flight.rules
   $('flight').dataset.rules = air.flight.rules
-  air.scenery = two?.createScenery(scene, ground, sky, air.park, air.views)
+  air.scenery = two?.createScenery(scene, ground, sky, air.park, air.views, assets.figure)
   air.contact = new Touchdown(air.flight)
+  air.flight.objective = destination()
+  log = two?.logbook
+  log?.begin(air.flight, tour, fresh)
+  if (!lesson) air.log = log
+  // The group waits outside at a pickup or a drop (#352).
+  two?.rules2.wait(air.contact, site)
   air.autopilot = new Autopilot(air.flight)
   air.lesson = site.role === 'base' ? 0 : null
   nav.hidden = true
@@ -1111,33 +1177,48 @@ $('setup').addEventListener('close', () => {
   if (air?.hud) pilot.mount($('flight'), options, air.hud)
 })
 
+// The run the tour is set to, or none in flight school.
+const destination = () => (air.school ? null : tour.objective)
+
 function lesson(dt) {
-  const { contact, autopilot } = air
-  const time = contact.parked || autopilot.isActive || air.lesson === null ? null : (air.lesson += dt)
+  const { contact, autopilot, school, flight } = air
+  const time = school
+    ? school.time
+    : contact.parked || autopilot.isActive || air.lesson === null
+      ? null
+      : // Rules 2 counts the hints done (#354), and rules 1 the seconds.
+        flight.model
+        ? 5 * air.lesson
+        : (air.lesson += dt)
   const touch = mobile()
-  return atlas.flightLesson(contact, time, { touch, sticks: touch || readPad(), swap: options.swap })
+  if (contact.stage?.skip) return touch ? 'Tap to skip' : readPad() ? 'A · Skip' : 'Enter · Skip'
+  const text = atlas.flightLesson(contact, time, { touch, sticks: touch || readPad(), swap: options.swap })
+  // The school has nowhere for the autopilot to go.
+  return school ? text?.replace(/ (· .|or tap) (· )?Auto.*/, '') : text
 }
 
 function drawFlight(event) {
   const { flight, contact, scene, views, park, hud, names, elapsed, drop, autopilot } = air
   const { camera } = air
   camera.aspect = world.camera.aspect
-  park.update(flight, graphics.detail, tour.objective, elapsed, flight.model?.weather(flight))
+  park.update(flight, graphics.detail, destination(), elapsed, flight.model?.weather(flight))
   air.scenery?.update(flight, elapsed)
   hud.draw(camera, views, contact, {
-    target: tour.objective,
+    target: destination(),
     completed: tour.completed,
     names,
     event,
     dt: elapsed,
     lesson: lesson(elapsed),
+    caption: air.school ? inUnits(air.school.text) : air.caption?.text,
+    share: air.school?.progress,
     drop,
     autopilot,
     notice: air.notice,
     mapUp: options.mapUp,
   })
   air.notice = null
-  pilot.autopilotReady(!autopilot.availability(dropFor(tour.objective)))
+  pilot.autopilotReady(!autopilot.availability(dropFor(destination())))
   park.sky.position.copy(camera.position)
   world.renderer.render(scene, camera)
   air.elapsed = 0
@@ -1148,24 +1229,46 @@ function updateFlight(ts, dt, delta) {
   const { commands } = input
   // Leaving flight discards the autopilot with the rest of `air`.
   if (commands.includes('pause')) return pause()
-  if (commands.includes('map')) return openMap()
+  const { model } = air.flight
+  if (model && air.lesson !== null)
+    air.lesson = model.learn(air.lesson, air.contact, commands, air.autopilot.isActive)
+  if (commands.includes('map') && !air.school) return openMap()
   if (commands.includes('camera')) air.views.cycle()
   if (commands.includes('names')) air.names = !air.names
   // The group aboard and the air between sites follow the objective's drop.
-  air.flight.objective = tour.objective
-  const { controls, notice } = air.autopilot.control(input, dropFor(tour.objective), dt)
-  air.notice = notice ?? air.notice
+  air.flight.objective = destination()
+  const { controls, notice } = air.autopilot.control(input, dropFor(destination()), dt)
+  air.notice = (notice && air.school ? 'school' : notice) ?? air.notice
   const event = air.contact.update(dt, controls)
   const arrival = tour.contact(event)
   const type = event?.type
+  const earned = air.log?.update(air.contact, event, arrival, dt, air.autopilot.isActive, tour)
+  if (earned?.length) air.earned = earned
+  if (!model && event) flownRules1()
   // Rules 2 ignores input through a strike and gives it back with none held (#351).
   const struck = type === 'impact' || type === 'recovered'
-  if (type === 'grounded') air.flight.model.restart(air.contact, tour, event)
+  if (type === 'grounded') air.flight.model.restart(air.contact, air.school ?? tour, event)
   if (struck) resetInput()
   if (struck || arrival) air.autopilot.disengage()
+  // No group waits at flight school.
+  if (type === 'recovered' && air.contact.parked && !air.school) model.wait(air.contact, tour.checkpoint)
+  if (air.school?.update(air.contact, event, dt)) {
+    freeze()
+    announce(log.news(tour))
+    return openSchool(menu, air.school.result)
+  }
+  // Rules 2's group steps out before the runs are offered (#352).
+  if (arrival) air.landing = arrival
+  const unloading = arrival && air.flight.model?.unload(air.contact, arrival)
+  // A fresh press: A held since the touchdown does not skip.
+  const confirm = !!readPad()?.buttons[0]?.pressed
+  if (confirm && !air.confirm) skipStage()
+  air.confirm = confirm
+  air.caption = air.flight.model?.radio(air.contact, event, dt)
   air.elapsed += dt
   if (graphics.sample(delta)) world.setQuality(graphics.detail)
-  if (arrival || (type === 'recovered' && tour.choices.length)) return offerRuns(arrival, event.title)
+  if (type === 'unloaded' || (arrival && !unloading)) return offerRuns(air.landing)
+  if (type === 'recovered' && tour.choices.length) return offerRuns(null, event.title)
   if (graphics.due(ts) || event) {
     const { rotor, power, speed } = air.flight
     sound.flight({ rotor, power, speed, view: air.views.view })
@@ -1173,14 +1276,51 @@ function updateFlight(ts, dt, delta) {
   }
 }
 
+// Rules 2's card for the next leg (#353). The flight holds still under it, as under the map.
+// `otherwise` runs when no card is due, as always under rules 1.
+function briefing(force, otherwise = resume) {
+  const objective = tour.objective
+  const card = air.flight.model?.brief({
+    flight: air.flight,
+    objective,
+    path: atlas.flight.route(air.flight, objective) ?? [],
+    best: tour.best(dropFor(objective).id),
+    force,
+  })
+  if (!card) return otherwise()
+  freeze()
+  const { title, html, go, mute } = card
+  panel(
+    'Leg briefing',
+    title,
+    html,
+    [[go, resume], ...(mute ? [[mute[0], () => (mute[1](), resume())]] : [])],
+    resume,
+  )
+}
+
+// Confirm hurries the group out (#352): Enter or Space, A on a controller, or a tap clear of the
+// controls.
+function skipStage() {
+  if (air && !paused) air.contact.stage?.skip?.()
+}
+$('flight').addEventListener('click', (e) => e.target === e.currentTarget && skipStage())
+
 // Landing bests set under flight rules 1 stay apart (ADR 0049); show one for comparison.
 function legacyBest() {
   const best = tour.rules === 1 ? null : tour.best(tour.checkpoint.id, 1)
   return best === null ? '' : ' · Flight rules 1 best ' + best
 }
 
+// Ratings just earned (#355).
+function announce(ratings) {
+  if (ratings?.length) toast('New rating · ' + ratings.join(', '))
+}
+
 function offerRuns(arrival, title = 'Tour resumed') {
   freeze()
+  announce(air.earned)
+  air.earned = null
   const { id } = tour.checkpoint
   const courses = atlas.courses
     .filter((l) => tour.choices.includes(l.id))
@@ -1213,7 +1353,8 @@ function offerRuns(arrival, title = 'Tour resumed') {
         () => {
           tour.takeOff()
           air.drop = null
-          resume()
+          if (dropFor(tour.objective).id === id) resume()
+          else briefing()
         },
       ],
     ],
@@ -1840,6 +1981,8 @@ $('practiceRange').onclick = () => openPractice(hideMenu)
 function pause() {
   if (loading || hold || (!race && !air) || race?.phase === 'done') return
   freeze()
+  const { nearest, distance } = air?.contact.reading ?? {}
+  const atBase = air?.flight.model && nearest.role === 'base' && distance < 300
   if (air)
     return panel(
       'Heli-Ski Tour',
@@ -1847,7 +1990,10 @@ function pause() {
       whereAmI(air.flight.x, air.flight.z, air.flight.y) + checkpoint(),
       [
         ['Resume', resume],
-        ['Flight map', openMap],
+        ...(air.school ? [] : [['Flight map', openMap]]),
+        ...(air.flight.model && !air.school ? [['Leg briefing', () => briefing(true)]] : []),
+        ...(air.log ? [['Logbook', () => openLogbook(pause)]] : []),
+        ...(atBase || air.school ? [['Flight school', () => openSchool(pause)]] : []),
         ['Game settings', settings.open],
         ['Sound mix', openMixer],
         ['Main menu', menu],
@@ -2046,16 +2192,17 @@ $('previousTree').onclick = () => browseGuide(-1)
 $('nextTree').onclick = () => browseGuide(1)
 $('guideExit').onclick = exitGuide
 function openMap() {
-  if ((!race && !air) || !$('atlas').hidden) return
+  if ((!race && !air) || air?.school || !$('atlas').hidden) return
   const onClose = paused ? pause : resume
   freeze()
+  let picked
   if (air)
     atlas.openFlight({
       flight: air.flight,
       target: tour.objective,
       completed: tour.completed,
-      onGuide: (id) => tour.target(id),
-      onClose,
+      onGuide: (id) => (picked = tour.target(id)),
+      onClose: () => (picked ? briefing(false, onClose) : onClose()),
       names: air.names,
       onNames: (value) => (air.names = value),
       path: air.autopilot.isActive ? air.autopilot.route.points : null,
@@ -2123,6 +2270,7 @@ function resultsPanel(prev) {
           return '<div>' + runNumber(l) + ' ' + l.name + '<b>' + grade + ' · ' + points + '</b></div>'
         })
         .join('') +
+      (log?.summary(tour) ?? '') +
       '</div>'
     : ''
   panel(
@@ -2537,8 +2685,10 @@ window.addEventListener('keydown', (e) => {
   // The finish flow (#186) takes no other keys: the map, pause or a trick would close its board.
   if ((finish?.active || hold) && !replay) return
   if (air) {
-    if (!paused) pilot.keydown(e)
-    else if (!e.repeat && !$('atlas').hidden) {
+    if (!paused) {
+      pilot.keydown(e)
+      if (e.code === 'Enter' || e.code === 'Space') skipStage()
+    } else if (!e.repeat && !$('atlas').hidden) {
       if (e.code === 'Escape' || e.code === 'KeyM') atlas.close()
       else if (e.code === 'KeyN') $('mapNames').click()
     } else if (!e.repeat && !air.drop && (e.code === 'Escape' || e.code === 'KeyP')) {

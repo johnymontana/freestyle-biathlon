@@ -12,6 +12,7 @@
 scripts/*
 !scripts/check-dist.mjs
 !scripts/release.mjs
+!scripts/shader-comments.mjs
 !scripts/relate
 scripts/relate/*
 !scripts/relate/bench.html

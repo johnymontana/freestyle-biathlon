@@ -1,5 +1,6 @@
 import { arrow } from './carto/draw.js'
 import { gradeFor } from './flight-grades.js'
+import { stepOut } from './flight-group.js'
 import { approachOf, score2, shares } from './flight-score2.js'
 import { hard, isFirm, newLeg } from './flight-strikes.js'
 import { readings } from './touchdown.js'
@@ -201,7 +202,7 @@ class Toe {
     this.lapse()
     this.rear = 0
     this.light = td.controls?.lift ?? 0
-    td.flight.unloading = null
+    td.flight.unloading = td.flight.huddle = null
     // Still at the start it arrived at: the group is out, so there is nothing more to score.
     if (td.locked === zone.site) this.finish()
     td.flight.vy = Math.max(0, td.flight.vy)
@@ -217,13 +218,21 @@ class Toe {
     this.done = true
     this.unload = 1
     this.cue = 'Group out · lift off'
+    this.out()
+  }
+
+  // The share of the group on the bar lightens the aircraft, and they are drawn there (#352).
+  out() {
+    const f = this.td.flight
+    f.unloading = { objective: f.objective, share: this.unload }
+    stepOut(f, this.zone.site, this.unload)
   }
 
   // The stage ends. Unless the group is out, it is all aboard again.
   leave() {
     this.td.stage = null
     this.td.progress = 0
-    if (!this.done) this.td.flight.unloading = null
+    if (!this.done) this.td.flight.unloading = this.td.flight.huddle = null
   }
 
   // The lift that just carries the aircraft: above it the toes rise.
@@ -309,7 +318,7 @@ class Toe {
     }
     // The group steps out over the hold and, if it starts again, back in over a second.
     this.unload = Math.max(this.unload - dt, clamp((this.held - UNLOAD) / (SETTLE - UNLOAD), 0, 1))
-    f.unloading = { objective: f.objective, share: this.unload }
+    this.out()
     td.progress = Math.min(1, this.held / SETTLE)
     if (this.held < SETTLE) return
     this.finish()

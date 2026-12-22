@@ -104,10 +104,19 @@ function slab(zone, ground, material) {
 
 // Draw the raised shelves of `zones` and raise the terrain's own `height` to them, so the paint,
 // the aircraft's shadow and the blown snow lie on what is seen.
-export function dress(zones, ground, group, terrain, material) {
+export function dress(zones, ground, school, group, terrain, material) {
   ground.flatLight = flatten(material)
   const raised = zones.filter((zone) => zone.shape)
   for (const zone of raised) group.add(slab(zone, ground, material))
+  // Flight school's boxes (#354).
+  for (const { x, z } of school?.boxes ?? []) {
+    const box = new T.Mesh(
+      frame(school.box, school.box, 0.7, zones[0].site.heading),
+      new T.MeshBasicMaterial({ color: 0xdbff19, polygonOffset: true, polygonOffsetFactor: -1 }),
+    )
+    box.position.set(x, ground.height(x, z) + 2 * LAID, z)
+    group.add(box)
+  }
   const { height } = terrain
   terrain.height = (x, z) => {
     const y = height(x, z)
