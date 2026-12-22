@@ -356,7 +356,7 @@ Every course has two ranges. The skier stops in its lane: lie **prone** at the f
 4. **Read the wind.** From Many Glacier a flag beside each plate shows the wind. From Bowman Lake click the sight into it yourself before you shoot.
 5. **Clear the targets.** The magazine holds five rounds, and the early courses add spares. Each target left standing is a lap of the penalty loop behind the mats.
 
-**Range cards.** The first time you reach the first range of a course whose grade brings something new, the game pauses on a card that names it, with a drawing. Fire to shoot on. Each card shows once per profile. **How to play → Range cards** shows all 13.
+**Range cards.** The first time you reach the first range of a course whose grade brings something new, the game pauses on a card that names it, with a drawing. Fire to shoot on, or the card goes by itself after 15 seconds. Each card shows once per profile. **How to play → Range cards** shows all 13.
 
 **Range practice.** Choose **Practice** on the title screen, **How to play → Range practice** or **Pause → Range practice** to shoot without skiing. Pick a grade (those you have reached and the next), prone or standing, your arrival pulse (**Rested**, **Race** or **Flat out**) and the weather. Sets of five run for as long as you like. The panel shows your hit rate and your average group, the widest spread of a set's shots about their targets, in millimetres on the plate. Practice holds no misses, saves no best and leaves your tour and circuit as they are. **Pause → Change range** picks another grade.
 

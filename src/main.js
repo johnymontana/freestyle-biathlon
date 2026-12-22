@@ -259,7 +259,8 @@ const cardKit = () => import('./range-cards.js')
 const statsKit = () => import('./range-stats.js')
 let rangeStats = null
 let cards = null,
-  rangeCard = null
+  rangeCard = null,
+  cardLeft = 0
 // End-to-end tests (#198): with ?e2e the frame loop draws but never steps the race; the hooks in
 // ./e2e.js step it, and heatPilot is the policy that can drive the player in a heat.
 const e2e = e2eOptions(location.search)
@@ -2983,8 +2984,11 @@ function measureFrame(ts) {
   const spent = relate?.spent()
   // Tests read the latest frame here, and the Relate time of every frame of the race (#63).
   window.glacierPerf = { counts, phases: times }
-  if (race?.phase !== 'count') (window.glacierRelate ??= []).push(spent ?? 0)
-  else if (__RELATE__ && riderMinds && run?.heat?.ticks === 0) riderMinds.stats.countdownMs.push(spent ?? 0)
+  const counting = race?.phase === 'count'
+  // Frames behind a range card (#325) step no race, so they would only dilute the samples.
+  if (!counting && !rangeCard) (window.glacierRelate ??= []).push(spent ?? 0)
+  if (__RELATE__ && counting && riderMinds && run?.heat?.ticks === 0)
+    riderMinds.stats.countdownMs.push(spent ?? 0)
   monitor.frame(ts, graphics, world, { relate: spent, ...times }, counts)
 }
 
@@ -3049,9 +3053,11 @@ function stepRace(dt, input, steer) {
   } else closeCard()
   return true
 }
-// Pauses for a grade's range card (#325) until fire dismisses it, and marks it seen.
+// Pauses for a grade's range card (#325) until fire dismisses it or its time is up, and marks it
+// seen.
 function openCard(grade) {
   rangeCard = grade
+  cardLeft = cards.CARD_SECONDS
   cards
     .showCard(grade, mobile() ? 'Tap to shoot on' : 'Click, Space or RT to shoot on')
     .addEventListener('pointerdown', (e) => {
@@ -3129,6 +3135,8 @@ function tick(ts) {
     world.showTree(guideIndex, clock, $('guideZoom').getAttribute('aria-pressed') === 'true')
   else if (!paused && !loading) {
     if (race.phase === 'ski' && graphics.sample(delta)) world.setQuality(graphics.detail)
+    // An unattended card dismisses itself. A long gap, as in a hidden tab, counts as one second.
+    if (rangeCard && (cardLeft -= clamp(delta, 0, 1)) <= 0) closeCard()
     const changed = e2e || hold || rangeCard ? false : stepRace(dt, keys, padTurn || touch.turn)
     // A hit-stop holds the picture for a few frames; the race above has already stepped.
     const impact = impactFeel.frame(dt)

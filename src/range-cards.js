@@ -1,8 +1,12 @@
 // Range cards (#325): before the first range of a course whose grade brings something new, the
-// game pauses for a card naming it, with one drawing, dismissed by fire. A card is shown once per
-// profile per grade (profile.data.onboarding['range' + grade]); How to play shows them all.
+// game pauses for a card naming it, with one drawing, dismissed by fire or after CARD_SECONDS, so a
+// run nobody is attending never stays paused. A card is shown once per profile per grade
+// (profile.data.onboarding['range' + grade]); How to play shows them all.
 // Loaded lazily, so the entry chunk carries none of it.
 import { GRADES } from './range-grades.js'
+
+// Seconds a card holds the run before it dismisses itself: time to read the longest twice.
+export const CARD_SECONDS = 15
 
 // The profile's onboarding key for a grade's card.
 export const cardKey = (grade) => 'range' + grade
