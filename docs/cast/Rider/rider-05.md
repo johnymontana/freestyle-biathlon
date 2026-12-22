@@ -23,6 +23,9 @@ skill: 0.75
 risk: 0.35
 aggression: 0.4
 accuracy: 0.97
+prone: 0.99
+standing: 0.95
+composure: 0.9
 flair: 0.25
 mistake: 0.35
 form: 0.5

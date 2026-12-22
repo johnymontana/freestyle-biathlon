@@ -30,6 +30,7 @@ import './performance.css'
 import './place-card.css'
 // The run map (#299), on the results panel and in replay.
 import './run-map.css'
+import './guide-range.css'
 import { unpack } from './terrain.js'
 import heightUrl from './assets/geo/glacier.bin?url'
 import parkUrl from './assets/geo/park.bin?url'
@@ -96,7 +97,7 @@ import { dropFor, flightGuide } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
 import { flightGuidance, flightLesson } from './flight-guidance.js'
-import { Race, SUBSTEP, loopAt, rangeName, time, wipeout } from './race.js'
+import { Race, SUBSTEP, loopAt, rangeName, rulesetOf, time, wipeout } from './race.js'
 import { STAGES } from './range-grades.js'
 import { Sound, tracks } from './audio.js'
 import { uiCue } from './audio/ui.js'
@@ -424,6 +425,8 @@ const ready = Promise.all([
       graphics,
     )
     atlas.miniMode = options.minimap
+    // The profile holds the wildlife sightings the map and the guides show (#296).
+    atlas.records = profile
   })
   .catch((e) => {
     console.error(e)
@@ -1382,7 +1385,7 @@ function drawStandings(r, settled) {
 
 // The run's event format (#193) and, in a Time Challenge, its ghost.
 let eventFormat = 'race',
-  // The rules the run races (ADR 0036), which keys its best: '2' in a heat with rivals.
+  // The rules the run races (ADR 0036), which keys its best: '3' in a heat with rivals.
   eventRules = '1',
   challenge = null
 
@@ -1435,7 +1438,8 @@ async function startSki(course, signal) {
     size: fieldSize(options.field, mobile()),
   })
   eventFormat = format
-  // A heat with rivals races rules 2, a run alone rules 1; ?rules=1 keeps a heat on rules 1.
+  // The graded range by default (ADR 0050): a heat with rivals races rules 3, a run alone 1b, and
+  // ?rules=1 keeps a heat on 1b. ?range=1 keeps the old range: 2 in a heat, 1 alone.
   const rules = rulesFor(location.search, field)
   challenge = null
   // A Quick Run rider (#185) leaves the field and lends the player their palette.
@@ -1444,6 +1448,8 @@ async function startSki(course, signal) {
   // before the heat is built. Either failing leaves the player racing alone. With ?relate=1 the
   // field races the minded policy (#59): policy v2 with a mind for each rival.
   const thinking = !!(openFieldMinds && field)
+  // Rules 3 and the graded range race policy v3 (#323).
+  const graded = rulesetOf(rules).range === 2
   const brains = thinking ? new Map() : null
   const [lines, policy] =
     field || solo
@@ -1485,9 +1491,13 @@ async function startSki(course, signal) {
           rules,
           hear: hearRival,
           // Policy v2 under the heat director (#153): at a circuit stage's band, else at the
-          // difficulty setting. With ?relate=1, v2 with a mind for each rival (#59), whose
-          // brains the director's wrapper would hide.
-          policy: thinking ? policy.value.mindedField(brains) : policy.value.v2,
+          // difficulty setting, and v3 on the graded range (#323). With ?relate=1, v2 or v3 with
+          // a mind for each rival (#59), whose brains the director's wrapper would hide.
+          policy: thinking
+            ? policy.value.mindedField(brains, { graded })
+            : graded
+              ? policy.value.v3
+              : policy.value.v2,
           difficulty: pace,
           lines: lines.value,
           heat: heatSetup,
@@ -1513,9 +1523,10 @@ async function startSki(course, signal) {
   // format, the circuit difficulty and the penalties the heat was started with.
   if (run.heat)
     run.setup = {
-      // Quick Run and Circuit heats race policy v2 under the director at this difficulty (#153);
-      // a heat with no rivals, such as a Time Challenge, names no policy.
-      policy: field ? 'v2' : null,
+      // Quick Run and Circuit heats race policy v2 under the director at this difficulty (#153),
+      // v3 on the graded range (#323); a heat with no rivals, such as a Time Challenge, names no
+      // policy.
+      policy: field ? (graded ? 'v3' : 'v2') : null,
       difficulty: pace,
       event: format,
       circuitDifficulty: lineup?.difficulty ?? null,
@@ -1897,6 +1908,7 @@ function browseGuide(step, wild = !!animalView) {
       : race.course.name + '  ·  ' + stop.altitude.toLocaleString('en-US') + ' m',
   )
   set('guideName', stop.name)
+  atlas.guide(stop.name, race.course, wild)
   set('guideIndex', guideIndex + 1 + ' / ' + stops.length)
 }
 function exitGuide() {
@@ -2888,6 +2900,8 @@ function stepRace(dt, input, steer) {
     if (phase !== 'count' && race.phase !== 'done') riderMinds?.frame()
     debug?.frame()
   }
+  // Wildlife in sight goes in the profile's log (#296); the replay never steps here.
+  atlas.sight(race)
   // A bump (#145, rules 2): the player hears it and the HUD flinches, once per jostle (#263).
   // A shove that did not knock the player down jostles too; the field already plays the shove.
   if (race.jostle && race.jostle !== jostled) {

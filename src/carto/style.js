@@ -809,3 +809,29 @@ export const bedrock = Object.freeze({
   opacity: 0.62,
   cell: 40,
 })
+
+// Wildlife (#296). Range maps in the wildlife and forest guides: three steps of one hue over
+// the relief, rust for animals and green for trees, by opacity, so they read in order without
+// a second hue. The eagles' flyby stretches lie on the course line. On the course map a
+// sighting is a rust diamond with a white edge and an eye, apart from the round tree wells and
+// range marks; the cliffs a goat may climb are a dashed rock-brown outline at the detail
+// band, named once a goat has been seen there.
+export const wildlife = Object.freeze({
+  range: Object.freeze({
+    animal: '#9c3d22',
+    tree: '#1f6b3a',
+    alpha: Object.freeze([0.16, 0.36, 0.6]),
+    // CSS pixels between samples on a guide map.
+    step: 3,
+  }),
+  flyby: Object.freeze({ colour: '#9c3d22', casing: '#ffffff', width: 7 }),
+  sighting: Object.freeze({ fill: '#9c3d22', ring: '#ffffff', eye: game.ink, radius: 6 }),
+  cliff: Object.freeze({
+    line: rock.line,
+    seen: '#7a3b12',
+    dash: Object.freeze([3, 2.5]),
+    width: 1.4,
+    pad: 7,
+  }),
+  cliffType: type(rock.line, { style: 'italic', weight: 500, size: 11 }),
+})

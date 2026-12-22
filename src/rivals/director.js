@@ -41,8 +41,9 @@ export function difficultyCast(name, cast) {
 // Start values. The director decides every `every` seconds of heat clock. A leader more than
 // `conserve` seconds clear of second conserves; a rider more than `risk` seconds behind the
 // leader takes risks. No intent changes in the last `final` share of the course, or for a rival
-// within `near` seconds of the player.
-export const DIRECTOR = Object.freeze({ every: 0.5, conserve: 3, risk: 5, final: 0.2, near: 3 })
+// within `near` seconds of the player. Under the graded range a rider is sent no catch-up help, no
+// risk mode, for `settle` seconds after it leaves a range, so the range result stands (#324).
+export const DIRECTOR = Object.freeze({ every: 0.5, conserve: 3, risk: 5, final: 0.2, near: 3, settle: 5 })
 
 // Seconds between two riders at the slower one's pace, plus the difference in their start
 // delays, so a pursuit's handicap counts as time already served: positive when a is ahead.
@@ -56,10 +57,21 @@ const seconds = (a, b) =>
 export function director({ player = null } = {}) {
   let last = -Infinity
   let heat = null
+  // Under the graded range, the heat clock each rider was last seen at a range.
+  let ranged = new Map()
+  let tick = -1
   function update(h) {
     if (h !== heat) {
       heat = h
       last = -Infinity
+      ranged = new Map()
+      tick = -1
+    }
+    // Once a heat update, though every rival's drive calls this.
+    if (h.ruleset?.range === 2 && h.ticks !== tick) {
+      tick = h.ticks
+      for (const r of h.riders)
+        if (r.race.phase === 'range' || r.race.phase === 'leaving') ranged.set(r, h.clock)
     }
     if (h.clock - last < DIRECTOR.every) return
     last = h.clock
@@ -83,7 +95,11 @@ export function director({ player = null } = {}) {
       const behind = you && seconds(r, you) > 0 ? you : (order[k + 1] ?? null)
       let mode = null
       if (r === first && second && seconds(first, second) > DIRECTOR.conserve) mode = 'conserve'
-      else if (seconds(first, r) > DIRECTOR.risk) mode = 'risk'
+      else if (
+        seconds(first, r) > DIRECTOR.risk &&
+        !(h.clock - (ranged.get(r) ?? -Infinity) < DIRECTOR.settle)
+      )
+        mode = 'risk'
       r.intent = { chase: ahead?.id ?? null, hold: behind?.id ?? null, mode }
     })
   }

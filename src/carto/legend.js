@@ -41,11 +41,13 @@ import {
 import { font } from './text.js'
 import { COURSE_ENTRIES, COURSE_SECTIONS } from './legend-course.js'
 import { PARK_ENTRIES, PARK_SECTIONS } from './legend-park.js'
+import { WILDLIFE_ENTRIES, WILDLIFE_SECTIONS } from './legend-wildlife.js'
 
 export const SECTIONS = [
   { id: 'race', title: 'Race' },
   ...COURSE_SECTIONS,
   ...PARK_SECTIONS,
+  ...WILDLIFE_SECTIONS,
   { id: 'flight', title: 'Flight' },
   { id: 'ground', title: 'Ground' },
   { id: 'water', title: 'Water and ice' },
@@ -682,6 +684,8 @@ export const ENTRIES = [
   ...COURSE_ENTRIES,
   // The course map's life zones and bedrock (#295, #298).
   ...PARK_ENTRIES,
+  // Wildlife: the guides' ranges and the course map's sightings (#296).
+  ...WILDLIFE_ENTRIES,
 ]
 
 export const ENTRY = new Map(ENTRIES.map((e) => [e.id, e]))

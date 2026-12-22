@@ -1,42 +1,27 @@
 import * as T from 'three'
-import { clamp, mix, elevation, cover } from './terrain.js'
+import { clamp, mix } from './terrain.js'
+import { cragSites } from './crags.js'
 import { goat } from './wildlife.js'
 import { cos, exp, sin } from './portable-math.js'
 
 const { abs } = Math
 export const climbLength = 6 * goat.stride
 
-// Rank open verges by the cross-slope of the DEM, exposed rock and height.
-// Keep the climb away from forks, tracked gates, ranges and obstacle trees.
+// Rank open verges by the cross-slope of the DEM, exposed rock and height (cragSites in
+// crags.js), plus a random share. Keep the climb away from forks, tracked gates, ranges and
+// obstacle trees.
 export function goatRoutes(course, random) {
   const candidates = []
-  for (const g of course.glades) {
-    for (const side of [-1, 1]) {
-      for (let d = g.at(0.17); d <= g.at(0.68); d += 6) {
-        if (d > g.at(0.265) && (d < g.at(0.58) || side === g.side)) continue
-        if (course.snow?.trees.some((t) => t.x * side > 3 && abs(t.d - d) < 12)) continue
-        const p = course.at(d)
-        const x = p.x - p.dz * side * 15,
-          z = p.z + p.dx * side * 15
-        const land = cover(course.grid, x, z)
-        if (land === 3 || land === 4) continue
-        const cross = (elevation(course.grid, x - p.dz * side * 9, z + p.dx * side * 9) - p.alt) / 24
-        const score =
-          (land === 2 ? 2 : land === 1 ? -1 : 0) +
-          cross +
-          Math.max(p.grade, 0) +
-          0.0012 * p.alt +
-          random() * 1.3
-        candidates.push({
-          d,
-          side,
-          score,
-          leg: g.i,
-          grade: clamp(0.59 + 0.17 * p.grade + 0.06 * cross, 0.56, 0.79),
-          seed: random() * 7,
-        })
-      }
-    }
+  for (const site of cragSites(course)) {
+    const score = site.base + random() * 1.3
+    candidates.push({
+      d: site.d,
+      side: site.side,
+      score,
+      leg: site.leg,
+      grade: site.grade,
+      seed: random() * 7,
+    })
   }
   candidates.sort((a, b) => b.score - a.score)
   const routes = []

@@ -77,7 +77,13 @@ test('crew reads, updates and batched restoration with 500 remembered causes', a
   assert.equal(count(db, 'MATCH (:Rival)-[:BECAUSE]->(c:Cause) RETURN count(c)'), 500)
   const seen = causes.slice(0, 32).map((e) => ({ ...e, rider: 'player', kind: 'shove' }))
   rows(db, witness, { seen })
-  const options = { samples: 20, warmup: 4 }
+  // Twice the usual factor: with 500 causes loaded a shared CI runner has measured 6.1 and 7.5 ms
+  // against the 6 ms the default allows, where a quiet machine stays under 1 ms.
+  const options = {
+    samples: 20,
+    warmup: 4,
+    factor: Number(process.env.RELATE_BUDGET_FACTOR ?? 12),
+  }
   // Charge one fresh indexed event on every call.
   let from = 32
   const update = assertBudget(

@@ -267,14 +267,24 @@ test('the place caller reads twice a second, settles through the start, and spac
   assert.equal(tick(11.5, 11.5).call, 'Down to 2nd')
 })
 
-test('a heat with rivals races rules 2, ?rules=1 keeps it on rules 1, and a run alone stays on 1', () => {
-  assert.equal(rulesFor('', 7), '2')
-  assert.equal(rulesFor('?run=13&rivals=3', 3), '2')
-  assert.equal(rulesFor('?rules=1', 5), '1')
-  // Only a way back to rules 1: other values race the default.
-  assert.equal(rulesFor('?rules=3', 5), '2')
-  assert.equal(rulesFor('?rules=2', 0), '1')
-  assert.equal(rulesFor('', 0), '1')
+test('by default a heat with rivals races rules 3, ?rules=1 keeps it on 1b, and a run alone races 1b', () => {
+  // The graded range is the default (ADR 0050, #329).
+  assert.equal(rulesFor('', 7), '3')
+  assert.equal(rulesFor('?run=13&rivals=3', 3), '3')
+  assert.equal(rulesFor('?rules=1', 5), '1b')
+  // Only a way back to the solo rules: other values race the default.
+  assert.equal(rulesFor('?rules=3', 5), '3')
+  assert.equal(rulesFor('?rules=2', 0), '1b')
+  assert.equal(rulesFor('', 0), '1b')
+})
+
+test('?range=1 keeps the old range for one release: rules 2 in a heat, 1 alone or with ?rules=1', () => {
+  assert.equal(rulesFor('?range=1', 7), '2')
+  assert.equal(rulesFor('?run=13&range=1&rivals=3', 3), '2')
+  assert.equal(rulesFor('?range=1&rules=1', 5), '1')
+  assert.equal(rulesFor('?range=1&rules=3', 5), '2')
+  assert.equal(rulesFor('?range=1&rules=2', 0), '1')
+  assert.equal(rulesFor('?range=1', 0), '1')
 })
 
 test('the standings count falls under rules with falls only', () => {
@@ -305,14 +315,15 @@ test('the standings count falls under rules with falls only', () => {
   }
 })
 
-test('?range=2 tries the graded range: 1b alone, 3 in a heat (ADR 0050)', () => {
+test('?range=2 still selects the graded range: 1b alone, 3 in a heat (ADR 0050)', () => {
   assert.equal(rulesFor('?range=2', 0), '1b')
   assert.equal(rulesFor('?range=2', 3), '3')
   assert.equal(rulesFor('?run=13&range=2&rivals=7', 7), '3')
   assert.equal(rulesFor('?range=2&rules=1', 3), '1b')
-  // Any other value races as before.
+  // Only ?range=1 keeps the old range; any other value races the default, the graded range.
   assert.equal(rulesFor('?range=1', 3), '2')
-  assert.equal(rulesFor('?range=3', 0), '1')
+  assert.equal(rulesFor('?range=3', 0), '1b')
+  assert.equal(rulesFor('?range=', 3), '3')
   // A heat that cannot load its rivals races alone, keeping its range.
   assert.deepEqual(['1', '2', '1b', '3'].map(soloRules), ['1', '1', '1b', '1b'])
 })

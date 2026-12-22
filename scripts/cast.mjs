@@ -12,6 +12,8 @@ const target = new URL('src/rivals/cast.js', root)
 
 export const PALETTE = ['jacket', 'trousers', 'trim', 'headwear', 'skis']
 export const PERSONA = ['skill', 'risk', 'aggression', 'accuracy', 'flair', 'mistake', 'form']
+// The shooting traits of policy v3 (#323), each taken from accuracy when a note leaves it out.
+export const SHOOTING = ['prone', 'standing', 'composure']
 const LINKS = { ALLY: 'allies', RIVAL: 'rivals', MENTORS: 'mentors' }
 
 // Every note in one folder of the vault, as { meta, body }.
@@ -62,6 +64,7 @@ export function readCast() {
       stanceReason: meta.stance_reason,
     }
     for (const t of PERSONA) rider[t] = meta[t]
+    for (const t of SHOOTING) rider[t] = meta[t] ?? meta.accuracy
     for (const [link, key] of Object.entries(LINKS))
       rider[key] = (meta[link] ?? []).map((l) => linked(l, 'Rider'))
     return rider

@@ -9,7 +9,8 @@ import { landingRecord } from './tour-records.js'
 // both builds. Bests, landings and the tour keep their own keys, written by their owners, and stay
 // the source of truth: the profile reads them and its file carries a copy, but it never keeps one.
 export const PROFILE_KEY = 'glacier.profile.v1'
-export const VERSION = 1
+// Version 2 adds the wildlife sightings (#296); a version 1 profile reads as one with none.
+export const VERSION = 2
 const FORMAT = 'glacier-rush-profile'
 const TOUR = 'rush.tour'
 const BEST = 'rush.best.'
@@ -25,6 +26,7 @@ export function defaults() {
     circuit: null,
     challenges: {},
     onboarding: {},
+    sightings: {},
   }
 }
 
@@ -45,7 +47,7 @@ function entries(value, keep) {
 
 // Returns a clean profile, or null when the document is not a profile this build can read.
 export function normalize(doc) {
-  if (!isObject(doc) || doc.version !== VERSION) return null
+  if (!isObject(doc) || !(doc.version === 1 || doc.version === VERSION)) return null
   const p = defaults()
   if (id(doc.rider)) p.rider = doc.rider
   if (Array.isArray(doc.unlocks)) p.unlocks = [...new Set(doc.unlocks.filter(id))].sort()
@@ -53,6 +55,12 @@ export function normalize(doc) {
   if (isObject(doc.circuit)) p.circuit = structuredClone(doc.circuit)
   p.challenges = entries(doc.challenges, (v) => (Number.isFinite(v) || typeof v === 'boolean' ? v : null))
   p.onboarding = entries(doc.onboarding, (v) => (v === true ? true : null))
+  // By course id, then species id: [x, z, first seen in ms since 1970, times seen].
+  p.sightings = entries(doc.sightings, (course) =>
+    entries(course, (v) =>
+      Array.isArray(v) && v.length === 4 && v.every(Number.isFinite) && v[3] >= 1 ? v : null,
+    ),
+  )
   return p
 }
 
