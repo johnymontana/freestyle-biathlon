@@ -1,0 +1,1339 @@
+{
+ "commit": "74d89d5f5a5944ad1dd6808c448eebb6c77fe4c1",
+ "inputs": {
+  "logan-pass": "281a1d58fb2b0622",
+  "hidden-lake": "d1291d276b75f579",
+  "reynolds-creek": "2ccad6325b4aec25",
+  "many-glacier": "fcbd91d9775f5fab",
+  "two-medicine": "441ce2de3b57b927",
+  "bowman-lake": "26b314b69a970925",
+  "lake-mcdonald": "f9bdcd6b808b5d11",
+  "piegan-shoulder": "bd5bdf7270818f07",
+  "numa-woods": "dac96d7af4a22a8a",
+  "josephine-bowl": "eabb884fb66f4f3a",
+  "garden-wall": "8d59368672e4936c",
+  "mount-brown": "496b7bc23d8489b3",
+  "rising-wolf": "c5542de785619fff"
+ },
+ "heats": {
+  "baseline": {
+   "logan-pass": {
+    "1": "9e38003db6c89398 39d49a70787e3bc2 3e7d29b1e14ddc9f",
+    "2": "bd6a5133e4850000 2fefa82c93551352 b90c845e0807cee4",
+    "3": "3bac839081d92aa4 111a68e33d3417e8 0b51dcfab6055e1e",
+    "4": "6fe48fe434218df3 3d6eda5b11eb885c 63e2de0a349d6241",
+    "5": "0f3f20685ce5e585 7e730873139ba6b1 93d680ebf5176918"
+   },
+   "hidden-lake": {
+    "1": "c6f1e8da8b08107d 8632707ef3d57268 15acaacf5fdcf67b",
+    "2": "446c5b0cda597938 322ce862c15f3022 99ea572fe4b31518",
+    "3": "34b71f0dcf5129b0 53344e63ddb2e3c6 75aba41b9fdb5789",
+    "4": "e573afa5ad4c5a26 2b913de49e246b37 ddebbd925f9585ba",
+    "5": "0be8139974600444 2682ace57ea274f1 851e43a901d9ac9e"
+   },
+   "reynolds-creek": {
+    "1": "1b6c1b817043baa1 ff0243b6e090df6e 99a36f52680baa02",
+    "2": "2ee834bcc1835959 5ac0f1ab21a4bf5b d079c97a63d9277b",
+    "3": "9bb7c493c7bc21ea 7e6a97a8953e38dd d1ddb757f8399c1e",
+    "4": "bd651d70ed85a864 d72b4da589723b06 114a3f8ada420f2e",
+    "5": "5b2b6bba04aa0ca3 62f61eefbbdc0fd9 fbe69dc7a394bdde"
+   },
+   "many-glacier": {
+    "1": "48bdc7330869936e 63a5e914b41f5039 65ba0d6ac5cb1027",
+    "2": "bbb5af8aad9e4626 613351cf9be2c21d 7a5d195e87548980",
+    "3": "f93b1a35dd1255dd ed1a0aeedc6e3d03 652d8df14e730a07",
+    "4": "4c5d7582aa7c94a8 8eca734b40d9d56b 60afc69aa8b6a83d",
+    "5": "a13a79308d7d5f4c ba3c808c2c62417d 8dd3f84f90ede015"
+   },
+   "two-medicine": {
+    "1": "65f4dbfa0dc17165 29d46e3fb75773b2 20bf405aad43fb9f",
+    "2": "7179c05a0ca2b00b fefb94110cf1d221 72963e73d8a22ed1",
+    "3": "70b7b965c48481a7 9035fe5cea5d2a4c 9d7edc38d0d77917",
+    "4": "0c5f119b82163d98 61025b15c55fdb3a 1c76e55c2e3ab4bb",
+    "5": "ffc3ed5ec01c5f83 1914cf01a276b06f c8cff802eb07fc30"
+   },
+   "bowman-lake": {
+    "1": "8171990d6815a88d 9ae34228bacc3bcd 8d86d20467fa5826",
+    "2": "d7e0fde10ab534d5 f295204acc8923a1 aaac4aa8ed7be9be",
+    "3": "4a22cecf635912dc 0bd888b0ae9604f3 a56d0a0aa6fbb40d",
+    "4": "762b5bc608030afc 0f6b4ebd9dac87c7 652c172da791dec9",
+    "5": "363e0bd1a05e7d50 b4adc99c49af5213 9cb301d562c1064b"
+   },
+   "lake-mcdonald": {
+    "1": "1b56c29018037e6a 6dd4398539019c25 0848ae28ff9bcead",
+    "2": "b62e0f2146377add 1a6a53b07b70ca61 65f65c6e04ab57f7",
+    "3": "4aa11edc7f47760c 1d4ec075054b1823 f60bcbfae8342a16",
+    "4": "07112581fb6dd737 c72cfe40f68b897c 76d11f4e71be33d1",
+    "5": "f22e368d79b2aca8 b0c7021b6d0363d2 3a5881ef37a7658c"
+   },
+   "piegan-shoulder": {
+    "1": "7666ef4f2e484bed 0354ef0c086b6e65 8b83fca23b7526a9",
+    "2": "8bb1e06d014d256a 5c3a9e1808fe7a95 c782e31cea28f5fa",
+    "3": "3a78d1fefc854fc1 e22b200e595841ed f5c7275b4a3517b9",
+    "4": "dbe2d143614d516a 83928d451658ba8d d1c13be025c8bdea",
+    "5": "e41e7a778f06943f 2208fb7fae58b5b8 d094acdc90a80dc7"
+   },
+   "numa-woods": {
+    "1": "57b0a767d2c736c7 0c82ca1c86292dc6 512a864baf46da6b",
+    "2": "989a2909e7b1d240 d45c2574c47860a8 df99a2eeb5635f64",
+    "3": "e9debecb1dce2070 3723e4ad471a1607 080f29e504132418",
+    "4": "e4e8bd868b08f250 504d3038d56fd2f4 9a31cb1e23805f28",
+    "5": "0acc87bd137f6220 958c34ec5aab40ac b3d99797a00795bb"
+   },
+   "josephine-bowl": {
+    "1": "1ce8c48d96909e57 c83fa5f1bd9efc7e 0f1c0d4f31f24053",
+    "2": "759d288a307ff3c0 6dafee33582a37d5 77bf7d378d715fec",
+    "3": "31e23f935d9ef3ff 283d9898a3a5448e 761808f3bb49ca91",
+    "4": "6d53d303ccecf2c4 678135c78404d18e b88cf6c13bde391d",
+    "5": "bdf517bfe716437a 6fd6672fb1b03b56 35311bd268b11dc7"
+   },
+   "garden-wall": {
+    "1": "debbf269b9121285 6cade22d33822512 791475ee93c623e8",
+    "2": "10d83fe56a5d713a ed351ba4c1f2d0a6 c7eb4f75bfa8b96e",
+    "3": "61f336bf933b4a2f bb6f129b731642b2 4973ed470bbc6349",
+    "4": "8ce557bb4fd3fe14 c7d1d414abd01da1 76559e7508c6785a",
+    "5": "6be9e5f5b148c411 936c9b4e7c028a9b 0a7f6bc54374aff9"
+   },
+   "mount-brown": {
+    "1": "bb3662740a867add ca2f9e8c63c4603b 8eaad8d3f2908291",
+    "2": "c2a29caf9ce5b04b 527e7d9e6c8f4446 e6314f0e9412e750",
+    "3": "a9bd6011855438c4 0df4bab21e3d2eb2 bb195d3b320d0d0b",
+    "4": "76b10b49ef0b14cf 85075d0abaeeb2b1 7e61da9477a61eaa",
+    "5": "d19f60465f051c14 e6d3f586a57781ea 3abe1c73af76f070"
+   },
+   "rising-wolf": {
+    "1": "9f472933d502c05a a64aedec03280fc3 733aa7dcbd53a833",
+    "2": "35a282656cb6128e 7c969adfa8b4ed59 8b8bd2cabcce8b80",
+    "3": "b85d7e8de06d267f 09a102f26b88e4f2 0720f4efd8a4a070",
+    "4": "9c2f0885b76ed037 192ad3058202e7b8 7776c136b6bca982",
+    "5": "2287f813b572c4fc e20ef45c187c5e74 4d6dcaf0ab3e942d"
+   }
+  },
+  "v2": {
+   "logan-pass": {
+    "1": "9b40d67e688a1b21 e46ac98361129091 7b3ea197e9321fc5",
+    "2": "22c9289adacd65b3 ae632a7a37776512 e93f61d5c152baea",
+    "3": "eda9a119bc0f71cd 3cb436cc424e9661 58f5fe6fdc2eae03",
+    "4": "8db21a5a7be05ec0 855cb3ce8474e3ce b1bad8c44f6d43a7",
+    "5": "feffb03342e97ce8 38253d7bee87be7c 1250aae68f3a435f"
+   },
+   "hidden-lake": {
+    "1": "b39bbab2682ca01c 0f3caad0098daac5 bcc93c2e238a0e62",
+    "2": "435054092162dd6b aeb10c93f03a98aa a4d5802ab237faf8",
+    "3": "babb80e8287d74e0 70a5844f0261a7ba f6551ebf3a9a517d",
+    "4": "d4d20ff54258f195 f66076e2620d9b05 334b374d70ddab6b",
+    "5": "17fa637902f1982f f54928859228fc1d 049fd98c495462c6"
+   },
+   "reynolds-creek": {
+    "1": "76d066edff95300a 6e36f0a0cf7cf396 cabd7d6709d65c94",
+    "2": "276ad45a3237702f d5d6c0af701246d4 11234c6a0dea03d9",
+    "3": "7cc0c4a3a4dac32e 40293adc8b35018a 888e97e2c71508ab",
+    "4": "2e81edefce8c2a62 ffa53d35af2d0cbb a231fe14f40c44df",
+    "5": "8597eba1d5ced93c c8e4c7b510f68877 2fa75ffa4fc539bd"
+   },
+   "many-glacier": {
+    "1": "c31e5a6d5d23fb3a 099d46b371ff2b60 9330d955b97d1f75",
+    "2": "063595fa039a9aa0 e7aebb3504823307 a50cc5916c55a520",
+    "3": "738b13feb028927c 993c8fa7ea7f2a19 857e3a0b8464619a",
+    "4": "129c1ea5d8d0bc49 554f7cb090962d49 58af2246c2d91bc1",
+    "5": "c5ca118cf9609b3b 3e21763577b88e39 60c16ec3540a9dc8"
+   },
+   "two-medicine": {
+    "1": "193373e205453d9c b25dbdccf9352fcd bbf83789d91e8fea",
+    "2": "91b91176dd51193c a8cf66c8d20c7545 7b6b510b09657ff9",
+    "3": "eb63ddf17a89cc20 4d33ed3cfe8970ac aa41f061f8a84fd6",
+    "4": "c92e938945f075e7 c2fab5e80e93b39d c0d814328f2b8dcf",
+    "5": "f74bfc82e8a4d2d9 92ba37cf0d7b8d00 89a38e4a05f19d07"
+   },
+   "bowman-lake": {
+    "1": "07a1768add6c6ac0 fb82aa03b3469b0c 802c24c3dc5ef830",
+    "2": "69621281992d8caa 88b8d33a527393f6 59f052ebb13b2abb",
+    "3": "86eab220ce681016 52be163b7af7fe92 4cc6648b7e5a1a01",
+    "4": "3ebbac9f4ae25578 8f82b00a346b2081 ac6a12e21f91c40e",
+    "5": "1a4068dec2359e43 210827a3c7d0a78f a0bce28c70ef8936"
+   },
+   "lake-mcdonald": {
+    "1": "2699ac4d8ea47943 099976c23507232c 100273f3db074818",
+    "2": "64dc092d37ce8bb5 4a8b06c28e3842b3 310c98b17e6e5c38",
+    "3": "97a298bec1dee5a6 6dadf4916fee1a0c efabc11983f35e7f",
+    "4": "a86e62a35a749943 bcb1f4bdaa91a30d d875f27b4d63414b",
+    "5": "f5ce1cbd4e5ec239 82590607ad7e5cd6 1c2b44f218b767df"
+   },
+   "piegan-shoulder": {
+    "1": "b0c4565d239f9677 20cfe7b932510a55 79aa2b491ea90f37",
+    "2": "1429fdf72f9550bc 5c2abb305a183d6c 50987c89af7574ca",
+    "3": "71091262553216de f7c11c79b3efbc77 e55ae63ba1da022d",
+    "4": "5654acd0e857c328 901a14fd8bf41609 751b05ebc77bdb42",
+    "5": "e25fa8329dc0ea12 3143292d4bf91a6d d60f0e1ef8e281a6"
+   },
+   "numa-woods": {
+    "1": "0cece660c87f6c0d cc42b45983110686 a80151e62379f00e",
+    "2": "ca0c843566176b8c 50b3637ae27bb086 8c94c994420ac9ab",
+    "3": "66f7d49e15266806 af358171b11f79c4 3c7096e77b66cecb",
+    "4": "6f315bd80e7243c9 28ec57623815001b bce969d46455c6fe",
+    "5": "8351bfe356dc6b02 4fb905b4fbccda42 780c942e5d167bc6"
+   },
+   "josephine-bowl": {
+    "1": "2261b4269f3adf0c 7921d1d2c0781489 6b23a25a7ec2f155",
+    "2": "eabd5cafe6901c02 014ad8f8f7614249 359bdf4dbc28d7ca",
+    "3": "27610000c1c4673d 0d9ddb923524dac4 c241e61fe35feb99",
+    "4": "feb33fe2c77606d7 ba44ae108df07f03 582c1eafd2da7cfa",
+    "5": "dbdbc1b56b769f4b c422ece59baf0089 122117d98b9ac9a6"
+   },
+   "garden-wall": {
+    "1": "042d887907fe39e7 b630cd65ea25340d ad777f7ec06c2394",
+    "2": "0128fbc4741294df 2942d52508c869ad 00520cfb14930e52",
+    "3": "449f77d65eaea3c0 7d77cbbde7794e28 aecf1bd6d263b5da",
+    "4": "9e17e03c52e2d565 b0c15905f0925827 7d31fef252b4cd92",
+    "5": "aa90be37735087ec 59ff04d4e43489d7 2f212ebb32084eea"
+   },
+   "mount-brown": {
+    "1": "fbcbda5e4261ee64 18a702314031fc2d f003f2b156b5735d",
+    "2": "c71b05eb7d569fec beb48a8ac9625a8c b7376b7b5b025478",
+    "3": "4b18419ccd3ec30e 852960994ede03f9 a7f107953b13fc91",
+    "4": "4cea20fcd9d8a11e 4947135ffc0ee2dd 555da72a774fe632",
+    "5": "5b2bc7a99f6ed7f4 065ffc21c6fbf0ff 98dc535b3614adab"
+   },
+   "rising-wolf": {
+    "1": "2aed28ec74c302da 9a35d19ff3abd11c c6a1a6ab104fb990",
+    "2": "cf92c96e2e0f5676 46dd261dc2f55774 3a8584035d0aece3",
+    "3": "4fb9ca7682a08bf3 4f0b611b9d04fdb8 3257c386fd348e3b",
+    "4": "53691413fb06bcb1 a6937ef2926c914a 07cea116fff6be3d",
+    "5": "96f777eea976d2b1 a9d9ecb68456d1a5 b2d4eb4616060551"
+   }
+  },
+  "v3": {
+   "logan-pass": {
+    "1": "8462a7208a101e74 15cf9b52d99fa15e 58fec493197c6653",
+    "2": "e88f99b2fa9afb11 07ab219a725a6a85 9797e648fa46f6c6",
+    "3": "64b3f0dab978a649 2ed7070646ee0e1a c127ed7378b4032b",
+    "4": "3f32ad21bf246db0 06189bf4f9946c62 34848c52096818b4",
+    "5": "6a678e80db18190a eec4840dde21c78d f5fdc28fdbc52f7f"
+   },
+   "hidden-lake": {
+    "1": "aeeabd96864cae0a 2f15b07d6cb851e0 f5b12f57fa0f4f70",
+    "2": "3a069e5cbe0cfb5a f7f5c00a58c99d85 00109f50effeaba2",
+    "3": "c5320964d4d3b302 13dcad5291b8fe97 cd76532f52f37eba",
+    "4": "3185396800b1223d d37a905b552a51a9 2580ec3bef863d26",
+    "5": "856b49e4e7524a7d 007416a631e02602 808367f7ed28b80d"
+   },
+   "reynolds-creek": {
+    "1": "68a01295e50d68a5 39f728ca32e431cf eefd1a0989f547df",
+    "2": "2363367730139e92 8ca8efdc8fab8c02 e5b0d028a331726b",
+    "3": "8fb9cdcf57feff3d 79e62658bbdf08ff c2ac37f84c7c5d4b",
+    "4": "abc90e6726eda86d b3f5b008b580cd5b 5cced5d80f3c1910",
+    "5": "53eaed217baf6ba4 6169fd795528bea7 754a9b5f7bfd6b0f"
+   },
+   "many-glacier": {
+    "1": "3622751c30696e72 54b118a1b8f49b31 f8ac07c6182db41e",
+    "2": "499cdf72da92fd7f d94bc09bdab0cab9 8f002e062ecc8a79",
+    "3": "267e77913a90435e d5ac684d74fedbb7 561ab311294beef4",
+    "4": "d6d62a6553460412 954774018cb5ff44 5fb5480bdbfb01f9",
+    "5": "0a68a4f916fc00fe 5a17f9d3ec5ea73c 5a665937e8143ac2"
+   },
+   "two-medicine": {
+    "1": "682088102a38741b 150f5bf135cdf8a0 543eca9fef205fa5",
+    "2": "51c93bc13eaac20e cb0ef567a3ccee92 ad007d33a586c552",
+    "3": "9a176e6ab5e5f574 c84a83135e85dd8a 82cdd64c152f6601",
+    "4": "5954b7a61ec63174 474926e0470b0c73 23f4584fbbf990b7",
+    "5": "241853f11cc7393f 89354501bc9b84d6 7fa8887e13a37cfb"
+   },
+   "bowman-lake": {
+    "1": "8e2a931c1bd7bbcb 808a8df37368af2f f1bbdbff153e2ad3",
+    "2": "c6934455d6c9c511 c343675b49f49652 d1d820c8dd419401",
+    "3": "e1f38e39eb3dd284 044bcaf3a8adc734 5698cbd8d8cd027d",
+    "4": "123765f645121ceb 271cf9a08fabf552 6aba06ebd6d066c0",
+    "5": "617ae658ad6b4f0f e9787dd7118f2f20 09cc775a7d5ffada"
+   },
+   "lake-mcdonald": {
+    "1": "3617601f3054503d 831f83af3d842b3d 7c21d80f6992c460",
+    "2": "94d52ef99eac1ca9 a9e37d2577137f3f 6a35af25081eee40",
+    "3": "76b9d831cf1f3263 a1f170d47a660ded aaf968445e7e7e47",
+    "4": "19af11ce2c352662 83ff5d2da7804cb8 e2cbdd1f96ab4bff",
+    "5": "fc7cf1dee18dd0fc 7e211142dd3cc5d9 43fea0815a2a8616"
+   },
+   "piegan-shoulder": {
+    "1": "ef5bd84a8d867b7f 5cb5b5d0e5313177 bda3a0a839fe41ff",
+    "2": "2a87e648d90b11c6 88e42dd0d72cdf4a ec4d9fc736f860ed",
+    "3": "17bf413b45a85852 a38f91aac10b2186 c66eff0b58455363",
+    "4": "2ccf98d61fb525d0 f111bc155584a995 8c98477357c7d1da",
+    "5": "943fdd533a31ea90 65383452aa0a0fac 735fc60e7fd75d18"
+   },
+   "numa-woods": {
+    "1": "398611f404e14d1a c28fd2e013674cab 18f0559b80c7ae7d",
+    "2": "5903ad10aea8d01d 6483d123cb0c179c ee76200ff336d34d",
+    "3": "11413871a8229c9a 4000fe5fc2341eff fadda13ef6fe54e9",
+    "4": "803b84b09eefe200 b9f6df6ca1c423e1 fdd3bc279ee15bab",
+    "5": "1979830061498ac6 e5ec9d8078474e15 1af23961d8a9289f"
+   },
+   "josephine-bowl": {
+    "1": "8bfbdb4aa675299a d5bde2264f236dd6 e3646435a1ba83a0",
+    "2": "7280a18e0094d427 a158c7f434e8f58c 61c1645fed0d5854",
+    "3": "5566f810378a9e3f 23869f520b162cdb 563186c874301761",
+    "4": "41c355a65eb2ff92 20eb87c8cce33c09 bb5c286231548305",
+    "5": "9b87879511210e77 081e5f870c92dca7 538809821aa161c9"
+   },
+   "garden-wall": {
+    "1": "59251fe51dd8e784 8c4a9e5888688367 f4dab8a2effc3218",
+    "2": "9321601884a08ec6 e1c1fc758443dc2f 7056635332d19445",
+    "3": "2977199382bb6567 9e665a0560d560ca f5020bc1b30a2bfc",
+    "4": "cf22695979ec3f73 b8a3c2fd1b48d27a e733987d4691e895",
+    "5": "bf521af5611bc9df 2c09d9935ff98f75 a7a36d2f07c85cba"
+   },
+   "mount-brown": {
+    "1": "12261a05451c85fc 2fb1b375b0babdce 0506e0f17c0596a1",
+    "2": "5a6577148866d3de 6dce66f7587124e9 313bd093235fa71b",
+    "3": "107028a1f35ae806 96fd828437711b8e 60feb4dfc2f980b1",
+    "4": "f5f3d5a9293cf572 07d5df94c7fd60d5 def055eef4492ab3",
+    "5": "252d0bcc7fffe957 cdb651063983533c f73226747366e7c2"
+   },
+   "rising-wolf": {
+    "1": "f0cdf1965a475ece 9aaf4948ca1d9589 197029c7323d8609",
+    "2": "1bfbcb357c8a791c f52791e7085817ae cd7e416872c8c230",
+    "3": "a6ad479f928dba1a 2000108c73858e49 6cc420de85360fcf",
+    "4": "03e49e5295f83376 762eb51097bbf4e4 0e4b30c8fccb34e9",
+    "5": "5acd37c93db3720a 33e4380c34e1719e 3357f9827585afaa"
+   }
+  },
+  "v2-rules-1": {
+   "logan-pass": {
+    "1": "f55d0b847add9327 cd20ae61f4cd9e69 a06121ae2f3055c2",
+    "2": "20e9b0d4b084b9f1 9de1f484a22f456b 86f15a54d99d71e5",
+    "3": "1e1fdf245c826456 43d4e0c3555f86d3 13ffa1b49154efe6",
+    "4": "43f84e2de505d125 f54514f0541c608c 19575b239e35146b",
+    "5": "f799064268e8e3df cb04a03ef0c10de6 2ad75286caa5139d"
+   },
+   "hidden-lake": {
+    "1": "c84a81fbfce25960 b8899cacfadd2525 fd5c21f120d7fbf7",
+    "2": "8ba7bd177dc862a4 22f1cf7db357dc83 cb3ba50b521f7e1e",
+    "3": "9b9c4d9bd55844c1 dba7218fffc472b3 0950e63c7f75c71e",
+    "4": "58d17cc4dac59df7 e74afa756c853c95 463a38b2b816a1f0",
+    "5": "41243374328eaff2 a6446b213af3c6f0 c2dc03e73ec3fc88"
+   },
+   "reynolds-creek": {
+    "1": "d435a791a2bf9ad7 0a8fc53b3b5a4cb6 b048319e5114f8a4",
+    "2": "28ab087460b3b664 20037aeab71ae030 c2ecea41c0e367d4",
+    "3": "5ccda8557376bec0 072cb2bf8c16f28b 610229b109648d4d",
+    "4": "f3c0fc8a374e43b3 2bf8afc114763b77 d9f13edd7ef9d55b",
+    "5": "f937fa6ddb4189d2 0604176e1cf7664c 02c2d237708c89a2"
+   },
+   "many-glacier": {
+    "1": "082eb142296c79f5 87a0070076787138 1263e2c6e0807748",
+    "2": "3ccb9864a5cc4083 9b54cdb2f19ccac6 f78e38df4fe13bbb",
+    "3": "f2fccdd14f16a9f3 b9b87b430f29c266 2cf990be0f8dfeb4",
+    "4": "4b4540dfb2717397 ad80cbb867c8a570 304ee076ca3d834b",
+    "5": "256a035b8f6f51f8 d3fb672291e70611 d047cfccaa0fcd1d"
+   },
+   "two-medicine": {
+    "1": "bd83fce0e8e12572 74fc51b8175e1ed9 b014be9d2d339969",
+    "2": "355277283f94400e b7729f8542ee12f3 2b0c09daecb11ad9",
+    "3": "d341879099185d65 d6fc1440497e4db0 38157e7b6eca9576",
+    "4": "87fc7a7f9d37c0eb f0b6cd277be4c856 8e613dea3e069c07",
+    "5": "96e707a8ba761ffc 77ee6b3f281fe197 5bfc8d5d1b2e2843"
+   },
+   "bowman-lake": {
+    "1": "f90910d88b08b383 9b5117490b971d5f 7d631db7ac71f83f",
+    "2": "1c5211bbc830f4ba 11813ff4d3b3e402 ced8f821b7bde991",
+    "3": "4a971a0c041f18c4 92e266cd1f0426d2 5dc5f49a57c30166",
+    "4": "e5f0b2df34ea569e aef4e04b1c9ad9c2 0a50460d470d8f00",
+    "5": "7b6d056b1d2e00d8 62b9875e5131067f 900d9f631d7f814a"
+   },
+   "lake-mcdonald": {
+    "1": "0e5906de6a3ec242 893f7aa60b480985 c6e350fe24d3aa8f",
+    "2": "905bd292ae211c79 6cc2b93ea9290fb4 fc0a02fd7c227823",
+    "3": "1a5289cef150a20f f788212afc79233b 0d91fa60ffbfd553",
+    "4": "e06f94dae7eb5c06 fcdf81560cfd8fca 75e0435cd57dcebb",
+    "5": "d6fd0f866611aca0 908e34d36612e376 4d80db3c2a0f1371"
+   },
+   "piegan-shoulder": {
+    "1": "455cff02cdfcb626 ff308137aa55387b 48e161ba5f96996f",
+    "2": "a28cf1dbfda88d24 59f71a86f20a4db1 c9ae7f52330787b6",
+    "3": "d139f81d73e6a5c8 3dda5de7e982a957 f77e0128a633eb3d",
+    "4": "1610f8d773bb6031 8b71c0b8a97bfd40 872af2c4b173a52d",
+    "5": "8ff2fa0ee55b8f94 6cf23d8e234706e5 f1d6fc81f06554a2"
+   },
+   "numa-woods": {
+    "1": "96cb718139a3d7a9 1f8414c7a86a9de9 bc9f268830a9c3dc",
+    "2": "7c6353242367f640 fbc29d4939d155ae a7a50cdad94534dc",
+    "3": "7dbc1d2d3c737803 4e2e29a60aca337b a7a063f4c429439a",
+    "4": "2ac44f8d60b7fe23 8f47aae2a6a97447 95d40f8a8fb9d4f6",
+    "5": "737deecbac6d0698 122531c52c6011b1 5ae965e38741b598"
+   },
+   "josephine-bowl": {
+    "1": "0c5072a386ca12de 747dc1f11e74e32f 4963f830aadff7d8",
+    "2": "5ebc911f0fc54a68 4273ff4d8007c19d 3fa9d2744595eddb",
+    "3": "a68f4372bc6b673b e770cdb84cbed5c6 f1707bf9aa6e1b96",
+    "4": "5ea1e2c8d94d5588 ea643c20c3146ed4 ea428fc38c8b246e",
+    "5": "fa274f74f8719dee 297f192291a42afe 7e70bc7ce3494c7e"
+   },
+   "garden-wall": {
+    "1": "be86367f1deeba8f 588cefd14c490d8d 5b63ca0e49e6592e",
+    "2": "c05540eeef87b763 e98d5c43722f74c5 99ae9ea5fde64b15",
+    "3": "428f08fbe8bb8a94 7b825be19de67f40 a834656e1660149b",
+    "4": "f03719cbb0feb0bc acb53f4ace961399 32771e1d570d0439",
+    "5": "9d1b28f0dae6d284 a3f40977106d045d ac3218cf39eacd73"
+   },
+   "mount-brown": {
+    "1": "a221851e1bb20329 c2dc1728c1a53e41 15445f61a2a88260",
+    "2": "7b7b9600d660d097 e5c6e74d0817b440 7ee5735798a76d49",
+    "3": "1a5d2ae1df2296a3 c94e3b72ce2e60ce 6ec7e1c4817cf0a2",
+    "4": "45bee0de4c95ba54 ccca781ba3806af1 8ce6afeb47a44a83",
+    "5": "7e90acceb9dc52b0 f82894d2be6d697c 54a496356f3b43e4"
+   },
+   "rising-wolf": {
+    "1": "4cb5e7880bd9be74 612395586f2fc77d f2835c6cb3ddb8fe",
+    "2": "a036213397416786 9883cb2cbbb74a38 fad846527db9b124",
+    "3": "5c93543039cad2b3 d9b2fac8922cdba0 bc7ca6355e98065f",
+    "4": "6f13b5131f984227 5ec50599eb04c37f c95be608644e41b8",
+    "5": "015c04d5e0037ec6 f673d5be15b064d5 b6bad53578d25315"
+   }
+  },
+  "v3-rules-1b": {
+   "logan-pass": {
+    "1": "f52ddf59549b85f5 df93c885299b9fdb f389df3278b5a06f",
+    "2": "2e225e9f48d7e4bc a65e2e194136ce33 21c516afad964a3a",
+    "3": "46fd523a5c70c34b f3ef1c893660200d 628c28f7d630087c",
+    "4": "3d0517c2f6b1dce4 73242145cdca5c40 c3d15fba3b2efe56",
+    "5": "120fd25604c2f8f2 282e2835e56612c0 006230a553421fa9"
+   },
+   "hidden-lake": {
+    "1": "56a55903a9170625 201515e7e138c75d 4d387cb3eb3020a8",
+    "2": "97ca5a0561f86cc6 2269700e61ad8829 fdfccf0c7447f008",
+    "3": "9c4843cf66f488b8 fb2210348de3a67f e02a1addd483018e",
+    "4": "ff58c2ade510aad7 dded44589ef4ce50 9eac888c963aff7e",
+    "5": "c3c7fc437961e333 cf55a533e678e452 c0e4641f063fbddf"
+   },
+   "reynolds-creek": {
+    "1": "2c2faebc6c7930a8 7ae1f0fd6389cc5a b6970e1083381ecd",
+    "2": "f06ea338b3ed8a27 02d35857f4a1098f 91a3af3e27ccc083",
+    "3": "5f25de9ae6a989a7 490a5d94426879b9 21a734536da1353a",
+    "4": "96b8de0b156bf095 4fbb83b668c32090 e8b83352e5d2c3c7",
+    "5": "32656eab712a40a8 4a3b736e5132c324 07ff1e033dc5f0ce"
+   },
+   "many-glacier": {
+    "1": "b6ad31eaa756adc3 1f2781febdfa7100 b52fb6d797178f70",
+    "2": "35af9d42c6b8b098 33f04f545c567b7f e48a349c5f04d6f1",
+    "3": "c1b00d846184b51d e6763173a8a48796 82ecdf62aaf29503",
+    "4": "8d4fffae42deac11 40b60a34b8fe9ca7 a4347499d6c66514",
+    "5": "ef0696756b78d43a e09510fed71c4257 0a3521121e34d16d"
+   },
+   "two-medicine": {
+    "1": "426ffe318f69cf71 2f24c1e4dac5e52c 4873612a5aa7b234",
+    "2": "c553193a7186258e 6a3ae167c7109289 e26558e21515213f",
+    "3": "bc376669f6733430 7e0f60370d007fb8 e15ec946cd5b7ad5",
+    "4": "97882230dbc03c2a 3b764f6747aa5395 5fd320e1b561b0de",
+    "5": "673ebdee19e253a0 ed131913fae3f25e 8288ad2b6b994480"
+   },
+   "bowman-lake": {
+    "1": "da82247c7581b0f6 d17955a6f0c9d094 f7d2ece34463b276",
+    "2": "a31b5b06928700ab aa576d63ca9104af f2c1bdd165f3bd9c",
+    "3": "8cde35b224ba43a3 d5d9303e82168d25 af5df6c2be337297",
+    "4": "d61240248da02858 94f11002403752c1 666df7c984064562",
+    "5": "c60e8ecb47c7fd65 47a38f5fa9568bb6 e261155db42d3506"
+   },
+   "lake-mcdonald": {
+    "1": "6220240460ed9e29 5e36acaaff8bdf6a 3c44f236e0945d09",
+    "2": "98c283ffd3949555 66173d216d798219 a5a1cd4756a91c52",
+    "3": "a455da04f7d940b7 d73a75ecb89528e0 492d5d7ae9c85b29",
+    "4": "28126c7abcfe5fe7 d92c493af38e4824 af068fa46ce7b323",
+    "5": "61282bc22bf52629 6065a8542dfd6a71 f0beb19df3d73137"
+   },
+   "piegan-shoulder": {
+    "1": "3d46b42a63c1fb5e ac861328f4cdbd92 0e7735da28d2105a",
+    "2": "7beace1d9e4bb58c ac7f71ffcb3f191e d8fc386b0aad21a1",
+    "3": "d12168e9664ef4ea f8312ce11ef50517 ffa213b42a7631a4",
+    "4": "49cf9959c31de265 6627b75d26501376 11b2d4ce636213e8",
+    "5": "a011bd27ee2d37b9 c7f61d81df8ed80e 98155a7b3e2f06c8"
+   },
+   "numa-woods": {
+    "1": "11601bc8b9a9f05e 2ea52f84dc3aec06 046da9ceb83e2581",
+    "2": "d58ec8bb7757fbf6 f450aac77d35024a a49945b83d3280f4",
+    "3": "38de34b1f3765b8d 4832eca4fe522fac ddd8cc369666e410",
+    "4": "262a8d55c512325e 8c2dc44b29c54933 8baa0c422d2d6c4f",
+    "5": "62a4065239787643 f769f64777996616 05461e71395a3131"
+   },
+   "josephine-bowl": {
+    "1": "e09d98afcc1288ac 0828c6506817f252 625b5bd897f8a6b0",
+    "2": "98daeb6cd6c015ae 4d831f3a110914f9 c5704e0709e14e4c",
+    "3": "bc42af862f00f212 0f1ce123057f761b 6d38111233529c7d",
+    "4": "05a447ab5366868f 39035f15030d361d 82e068529d9c8959",
+    "5": "265413963bfc6847 dc06e57bfbfbeced 15c869bebb7c5f75"
+   },
+   "garden-wall": {
+    "1": "5568ad25956a3b0e a5030715729774b4 06e9217b9035c906",
+    "2": "10091d5e5f0c07f5 9622f70c014e587d 335a1e41bcaba95d",
+    "3": "5bae503e8ec82432 eb0af702816f59dd ff42a217282dd583",
+    "4": "f8dcaf1c2b698585 dd86246130f25c55 ba883b3ef4b70a45",
+    "5": "d85cb736379fa0ad 142ac14497d1bf0b 4e5cfe083f8701ee"
+   },
+   "mount-brown": {
+    "1": "dbf5da7efccd47e1 9ec00b90930c3ffc 22d622cc0790abe0",
+    "2": "7c46c50d746e5ce9 19b63b14cc124ded 4f84101bb1b16ec4",
+    "3": "a8687b6d63392a3f 4681895fdbafa1be ec28b43971d5852a",
+    "4": "f70371c77c68c72b 537ee4066450293b 11ed1a16e6ef3ebf",
+    "5": "542b9c4c29c20c02 935091efe0213762 772e1bc4e6c4163a"
+   },
+   "rising-wolf": {
+    "1": "089e5a88b6b63fdf 4a52f4d1bdadaace f6af588490800025",
+    "2": "74c7a4e4db8fddab c7eaf615912408a1 6584053596bebff6",
+    "3": "25c4dd4f81cb63b5 5f8977905f19c58a 417eaaf5fef88101",
+    "4": "07c2dc674332d294 5c7143c8b2467d57 09f764fbbf18096a",
+    "5": "5063e5b412f1a914 0b358bc7432eadad 5471844533908fe7"
+   }
+  },
+  "baseline-rules-1": {
+   "logan-pass": {
+    "1": "7a0b0bf3b41fd840 bc74ea6a24ee6841 c889d023821c7de4",
+    "2": "3e41f40cf4529bd1 60e2c3404f46aef9 86e6d156daa14816",
+    "3": "c1d00a9a85bb88fd 458fb0803d959e5d e7384671f5331b4a",
+    "4": "97e2b600d9f49933 b4ed6376a41291e0 ab8f6552663f4ce6",
+    "5": "1a3dbcf0a371c17e 1014c5762d6dbfce 86671b08a0a037ca"
+   },
+   "hidden-lake": {
+    "1": "2fbaae82d420f12d aa4184b98a790df2 4496d36b41e567d6",
+    "2": "18ca1a2ba936998c 54faa70e69163cc9 b4128c6ead8c9a85",
+    "3": "17840683a12b6dbf 2d0bac7d6116c448 129034018ec66e62",
+    "4": "ff4eea74536358a3 5efe66f2f7ddd0a8 94a49f00a2c48457",
+    "5": "01e80e0373b8f586 a9e4d07678dac1b2 08871cfe257cb738"
+   },
+   "reynolds-creek": {
+    "1": "edcf1d1dd959bc0b 107ab3440b04b79c 6b644dc6f35c80c2",
+    "2": "2b3bb51b5bb91af4 c3d5fea0b5abe8b2 edc7aeb132ade37c",
+    "3": "33d3c38921d16800 75b3638f288211db ba6c80d0ceac4aac",
+    "4": "6fd6d27f79d39027 7fbf22430cac5260 9f4931cd900fe48f",
+    "5": "e3535985e4c40082 33641656b45e23d2 ecaf33d3a4d7933f"
+   },
+   "many-glacier": {
+    "1": "ec06cf11edf6a240 3538aac2eb5e3de9 1f8b905791f99a6b",
+    "2": "701400bcbd1e164d 41bfe3d75a05276b 0460936b69b97303",
+    "3": "32667887c36d818b fc089e3b6b4ed5e3 021a9a37dbf2cf47",
+    "4": "1fe5ad265923fc02 a78459a91ef40502 fc1539763e9ab4a3",
+    "5": "4e3835573e30da7a 6a48a7fc039d9562 433df1d0ddd215f8"
+   },
+   "two-medicine": {
+    "1": "06d5d0f8484b6fe4 3f2b647a959704ca 41b38a5909a2adf4",
+    "2": "b94442c18c2f8ff5 25969cc3bc1a7325 aa8670c04709296a",
+    "3": "58d47c83b31be372 f18122285c47e7a3 4d855a069fb16fb9",
+    "4": "4ad853ebae770ab7 bb750f228a7acb10 bd3dca0786d007aa",
+    "5": "0016afc6764e183f fc921dfc01defa44 025a0e913647d802"
+   },
+   "bowman-lake": {
+    "1": "3c301ec893d212e6 f4d394ef2f7cf499 cf874458d266f173",
+    "2": "290f738f4f44c92d 62c1d45116096c32 976de41a77d31e5f",
+    "3": "3dfc5e8e4fd45e65 7e8293c3f1b1eb0b 0f76aaca94e51eca",
+    "4": "4e12adbc82f93234 3719f57754473d1b c890c2e4b3522ff5",
+    "5": "aa5aea31f7ba92aa 67c685ffb4605ee1 a7a04c533f4450ce"
+   },
+   "lake-mcdonald": {
+    "1": "c910d81a85b0192f 3fc10545f52dc083 3b3fcf6ad819862b",
+    "2": "c9354e74b8fabd05 a287fd1de4407ea9 17d1a74fe1a31250",
+    "3": "837a103f244892d3 9f0624e31fd348ff 3294579eaad15337",
+    "4": "73b1126c9cd6804f 5bee0cb891ee975d 52353772c92bd0bb",
+    "5": "fcb8bfee2f7166c1 614bb79e6a4d141d e6a4f25ea76cf3ac"
+   },
+   "piegan-shoulder": {
+    "1": "ceef4f92046bc151 2e8742a80a5e1fba 3c284dae48a202a4",
+    "2": "4571c38801bbf314 bef80f45d05730af 0976265b43698190",
+    "3": "728b66b4963d1448 90b5f77a52c6e2ff 7fce9abb2dc12c6f",
+    "4": "34c013ee1725a22a b63e16d2480ab223 2cd6284c4e5b9bb4",
+    "5": "2d3c26ee756cea4a 40dffb736677373a f4023c889079501c"
+   },
+   "numa-woods": {
+    "1": "e4f246184632ff71 9b48c48762558479 ecb786e24421f314",
+    "2": "8cff8b4d93cccf1c 86ab6bff82577cbd 6c1e01f280081c77",
+    "3": "3cad01769eafff44 5c9336126357dcb6 50ecc946f7d7bee5",
+    "4": "971512f52e297a37 edd5f5a6b3ad9b5f 05acf3d09deb3c9a",
+    "5": "192c41efcc47a72e 432d5183e2ca0aa6 8c3fe90be9724772"
+   },
+   "josephine-bowl": {
+    "1": "aeeb904ec86ef391 3d5d00859c022724 ebed308cc5c090e5",
+    "2": "f746945680d8c051 105dcc709b0a400d dcbbbfdc291f23b3",
+    "3": "905dec4d1a00cc5d 3578813a39f24e65 290908362beaf794",
+    "4": "e32213fdb578a060 b906768623971c3a 16ac855ebe7ec2f8",
+    "5": "6c8ee8df7f808043 61b5b7ed60a1b046 bca39f52a4f5ac70"
+   },
+   "garden-wall": {
+    "1": "1fad66b6c8d42118 ba1b5109cd32719f 83ca979b3f2b735d",
+    "2": "f738206933b00c56 8a90d31e9d4b8a72 a541496737d76f6d",
+    "3": "7e057aed88b8fce9 7e6fbbec9c3436c7 572426d231cc30ce",
+    "4": "c8d53f7de414424d e191e3f678317ef2 45968f72084b7ffa",
+    "5": "a9bbce4af9504afb 52ec6ed4ce0b1ac4 cb8cdaa45ff1ab04"
+   },
+   "mount-brown": {
+    "1": "ff5322b6659128fb 030f70813f0c1a06 a5f05fb4893798e4",
+    "2": "032612de47375912 0c305f1c4c67fabd 84b190dbdf57faf5",
+    "3": "208c303871d15a57 6de68cf9fdc7b180 4bc20548d4266095",
+    "4": "a759eacf4ef841fd bc1ceda7deb7677e 370fab7204e0f0d4",
+    "5": "ca8b11bc7df3aa59 e401e162164b8703 bb836bedf6829a7e"
+   },
+   "rising-wolf": {
+    "1": "89cf580eb19b5eab 889d10a64e0f4e30 ad4b0da7da0bef6f",
+    "2": "ca72e2ec4ec7f9fb 59662d921b46fcf9 da0ce7ddff7a3a18",
+    "3": "206e27af373085c5 85e07d869f68f43b 208415473e59567b",
+    "4": "308cf5122730b557 0c43b519af8e9f9e 7dd2398052aa4cb4",
+    "5": "dc3544481c8b75df 858f1932f31b9795 7874585ad97ad29c"
+   }
+  },
+  "baseline-rules-3": {
+   "logan-pass": {
+    "1": "74190164d1f43aa7 c7929291442e2101 9f03c0c9c5d372db",
+    "2": "c1769a7f73d54746 23e20dcbe99f88aa 9c4223a05e662e4a",
+    "3": "66775ab74d42fdfb 2d4d71b7002ac6db f072d5a5478d7705",
+    "4": "298f0da91fb7999f 2d16016501c062a0 bfeea2ca6560cd52",
+    "5": "717b8752f7c59e6c 6bcdc15b48405c2d 5904083b37e41faf"
+   },
+   "hidden-lake": {
+    "1": "e308baf4c75ec0c1 b34893b2dc2df68b b9d5acd453f08710",
+    "2": "e4467254195ab47c eedf04cde0a98582 26b3ff1ce963673f",
+    "3": "e3eafae5e06c8ae9 eb8325f316a870d2 42ec028f5951ca49",
+    "4": "6912875727483447 b74af998626f7355 d64ba1b7313deb81",
+    "5": "dfc35fbd3a474629 2756b9fbbd16a45a 32636ebbe7889001"
+   },
+   "reynolds-creek": {
+    "1": "dbfb6c60e81d4451 634d691c017fe595 5f9e7730023e5941",
+    "2": "ed5f5d96ee0a6353 9b6f881452d166bc dde36ffdf95f2785",
+    "3": "36bd9a155d282db1 41369e0756cdb105 cdd4615e8810bd7e",
+    "4": "bade6c43f20530b0 3f7554099e7cd0c6 0b23746b974f1718",
+    "5": "df59f28baafc36f0 082a07d4caa1ce05 36e92a893aaec438"
+   },
+   "many-glacier": {
+    "1": "f594de81ec76b50a 44cf4763a1eb91de 14e60e1097c4b75f",
+    "2": "6c2067547942da59 b850ab1f9877059c b2bd329714c561e4",
+    "3": "40689e96e160e2e6 e956837c2a34e076 2f3039f170057235",
+    "4": "6ac42d573dc7120d 76e1a25b9071b7df 1078b1aeed22dc63",
+    "5": "f631d46ce0bb515e 6da67654aa2c3e03 3d21635533304d4a"
+   },
+   "two-medicine": {
+    "1": "302b73e9de1f070c 1a0572fcf9540db2 7849551f3a79e21f",
+    "2": "1426caed4ab0bbc0 d80523cc59e7734b 8f44b189f1de539d",
+    "3": "a6859dd73d52637b b9a94f19b816c63a 3e67f1ec41149d2d",
+    "4": "75a342603df85ff2 f0a0b68912ecf3b5 f540daa4aeb273f7",
+    "5": "0850c2122815ac0c 10c8f54c8d68537e 2d9bd376c4f6da65"
+   },
+   "bowman-lake": {
+    "1": "3b846eead70c63de d4f959824c2a6b23 ec9500c1ae1e13b0",
+    "2": "201fd06881782bc2 5ebd1ac6b22dde2b 4ed2f4f7cfd412e5",
+    "3": "624bb3acab2591e9 9e0898cc562f2ef8 2a170d82c649dea8",
+    "4": "9fe719c638b1d0cb cbf3478cce25e9fc 69aefcfec1b2f22f",
+    "5": "e7a09cc25d689748 ff0f8867776c3429 4b824e2faa6deb5c"
+   },
+   "lake-mcdonald": {
+    "1": "994f5a1e215471fa 935bc5e2218d731e 91dc9dce676b23fc",
+    "2": "dec4c76391534b7b 3f59e7bce4e2b8f0 10984652d163cb9a",
+    "3": "c83db4d918e4be7a 40a9bf991bdae1c9 362d920792cf98ea",
+    "4": "e26ee6b9563e352f ac9ef25e1371f822 3dbcd3faad04b9ce",
+    "5": "cf9148c824119ab2 6cce63850b9f5ef3 b247c1e3ba8def7c"
+   },
+   "piegan-shoulder": {
+    "1": "e85ef734c23be3ec 810df9b80aa3e1c8 91953fa8573c488d",
+    "2": "beaacc5997e2fd39 d3225c5e23ff29f8 9053a5d5ffe4e117",
+    "3": "f8b30bca6fbc9d47 b526204621b2c209 dd75872fb813f6dd",
+    "4": "a1189ddb2a257979 0a0ab784fee705ff 15bc8f3a51a823fe",
+    "5": "15463e63650378a7 b39a183252bfc145 20ff341e34a215bb"
+   },
+   "numa-woods": {
+    "1": "5e1129ae9ab65867 990e2c3290e61496 f8485a45711a01ee",
+    "2": "d140211592beb461 7fb2d07cbb726eb7 3c90e2697b248ecc",
+    "3": "0b3001f471ce9652 36486072c7a4cb57 a02cddcb15f6d563",
+    "4": "1037907c62f96fec 3115ccc0320a30da 0c036dd810c00f8e",
+    "5": "d0de067dd13d1300 3f31b7ef9dd963eb 70f3b3522e99d7a0"
+   },
+   "josephine-bowl": {
+    "1": "fd6224bdd20d8d5f f47690b7af404380 cd55550aa3faa142",
+    "2": "b6ca7e133cc630d5 ac462671a575b26c af3525de334808df",
+    "3": "af014f0384bbdc35 0afb1c59088af97a 7166911ec678630b",
+    "4": "e08c807603777925 b42c577c0d544cc9 5e292c1edd3b2878",
+    "5": "b997ac875a66b382 9081ea0257889e07 3d6e08e51ca316a6"
+   },
+   "garden-wall": {
+    "1": "1589fdcb346c5b38 b101c2f71e6921eb bf15f60d8a55fb19",
+    "2": "0c9c13dbd06c131e 73b7cf88361a8d31 24c850dff704e58d",
+    "3": "5fca05de7935ffc8 c4cadfc5967de0bd 823eba3a4adb06b0",
+    "4": "26bb4930d76eaa27 4544bb1a72b5a6e4 aedf3f4303ba9322",
+    "5": "a7166222191d27e3 08ac94aebb9de753 82824f75f0c7beb6"
+   },
+   "mount-brown": {
+    "1": "cc6350e0ada0f0db 7cdb23502558b94a a37bea66ffa70d67",
+    "2": "562e17aba7873c15 e954113b5cad5567 f2582cc12c2c5f3a",
+    "3": "8b3836caaf5cdf52 6177691b78f38378 7d3a364815baa9f9",
+    "4": "98b3957294905541 5c391afb934fa85e 2cd5a367de341830",
+    "5": "e8724b21ea90e765 fb4731c2d2b456c9 d6fb15ae005b9257"
+   },
+   "rising-wolf": {
+    "1": "1cd9c9d8afb7f54b f1deea324ee49315 94374586e61e7880",
+    "2": "05f627d13c1a58fc fdd6ec7020fb4a0c ecf6804528f89182",
+    "3": "348edc39a64baac6 8d36d2cd1aa5eef1 9cb230ba55b02933",
+    "4": "a69a438df1393526 9620f58d1b183c66 936c5cbef3c4f539",
+    "5": "e74d589cc0f1538f 4d6c7ec149289297 c3994092fb7655b5"
+   }
+  },
+  "rival-rules-1": {
+   "logan-pass": {
+    "1": "d8c607944e74dbea 73098eae6a332075 c42e9b7a038cf85a",
+    "2": "294510ea26717125 d05a5acd4ef4ab9c f339dae1b0bae3f1",
+    "3": "edd2e580abca6633 7896731d4d7b4e1b a1e1c92cb64b6ad8",
+    "4": "b1961bc138c9e242 849df1cf55e3bdb7 8a1c4bc0c0db7c36",
+    "5": "7cba246fe5f58191 bbf7f87e58692387 8c28379298a5b0d5"
+   },
+   "hidden-lake": {
+    "1": "ea02151b9dfc157f 5ce1552c873813d1 8e452adb59389e72",
+    "2": "44eafb2d4b9c89af 2918b1bd5c9c5617 32121a60e7441c05",
+    "3": "4d18caea93a147cf 1ffa675847111f5b 67c598985952fcab",
+    "4": "f72adc690c52ae01 2f65edeb50492437 f13b4bc2c775f59f",
+    "5": "20752db774356f1b 9fa0fec2c92e4ac9 8c7cb0b0c335cfd1"
+   },
+   "reynolds-creek": {
+    "1": "51038ddb23af979a 8729c287a741a104 966e03ad56b5ce0d",
+    "2": "0a68270dcecb7793 2058725aa676b5d0 b1c39311635f4209",
+    "3": "c071f3dac73cb189 9daa4d0abde8a96c 966e8930188ba1f9",
+    "4": "1ff67e14265b7741 dad20a20ed2aece2 fa6e81ce280bd897",
+    "5": "5f48144bbdda7721 3b3aa4cd805b8770 d471d75c8da8a723"
+   },
+   "many-glacier": {
+    "1": "a3dd55b5c8560061 2118c63aa6f1b2d1 141e51686d209eb2",
+    "2": "25e9fc2eca0fc1c4 df02d207fd658b59 c9e8558b081259e1",
+    "3": "14baceab9d8060ef 5bb9927ffb7053f9 195f003d647dbd0a",
+    "4": "e1e24c0c38eb58f2 b8a7c4055aee9e6a 8775a14403878d03",
+    "5": "34c9cb007a2fa6ea 35dfd423592ce24f c0ec36ad89ee0e63"
+   },
+   "two-medicine": {
+    "1": "917b6b27e351df04 7a529986d0bb7cad 7f8c1ecfa41ce693",
+    "2": "5614d1d2d4e6d213 49a9a278dd4c1436 68fd88a18c3bec10",
+    "3": "5abb98f1f77f7a14 beefd7b5c3192343 fae745e3ef0b613d",
+    "4": "cfa2caba1201e86d 8bb0ff8753dd8361 d042ac09bfa07e7e",
+    "5": "bae7fd43d9601785 da0bd7efb9fd8e61 cd29e9c932686821"
+   },
+   "bowman-lake": {
+    "1": "d2c391f08b875715 df73320f6959125c 7627c1492602daf4",
+    "2": "6db7fed76fd210fd a4a76a4b2c2e201b 3b3b2ad60cc95413",
+    "3": "91582a90eea5fb5c 80175b994e0bdfee 6b827d2982145b2e",
+    "4": "efd93c477b39c11f 21a8a3d0df4f520f c4d983845f09dc0d",
+    "5": "d636af7b64143a76 aecef2d47dbcd13a d633893be3cbf8ff"
+   },
+   "lake-mcdonald": {
+    "1": "001b6ea033e9c3a9 8d3d3fb1069022b7 b6ab1dbe44a38e69",
+    "2": "9fecaa7961ac4481 03e93779968a104a 2baf2cf0ddc2605f",
+    "3": "c990ceadf319a674 30ffdf9c165ca556 fe178b8eb91e456e",
+    "4": "a70231d4f7e1f0a1 8d82a69c170cc178 7c83192d99f1d7cb",
+    "5": "0bffc6ea8aaafd0e 8dff7c10fec618d4 489771ab1056b252"
+   },
+   "piegan-shoulder": {
+    "1": "028fcec73e4cdf10 cbbb377b2f5e9d09 dcc5d606783c1f70",
+    "2": "d4895c6aaa2a7b30 bfec14b7066d6260 5f33252b6d7c5500",
+    "3": "d85a35bff3b567a0 1d33eaa5abd769b5 47e8f6fdce49b2b5",
+    "4": "1b575a8e0aaa7fec 91b49cb845f6b84a b5f24852e1de6f0d",
+    "5": "619b04d2cb3da5fc 072af3aacaf6db8e e853c69ab4ffdca4"
+   },
+   "numa-woods": {
+    "1": "50b13b64e74a2bb0 e0a332d894d3bec0 3b7b2d8945a09bdb",
+    "2": "dc4d4f48f74c31e4 0e8519557978a240 79467ba0f387829d",
+    "3": "9012080ff4bcf5d1 0dc26658f7ac0f8d 2ac3f0f0215036e6",
+    "4": "acd0184b200ed029 fa3ab0d10bab0a4b 841d68dd0f41fe81",
+    "5": "801aec45864cb830 93183b7259dcac68 80988bc4fa60b8c1"
+   },
+   "josephine-bowl": {
+    "1": "4d9fc0627fda8453 16c0023f0acf6462 398737f55d0ab233",
+    "2": "59a9500bf8de4272 477f36120e234e58 18fdc0fe9bdbef6e",
+    "3": "f18b6cbd45f7c5eb 90b062ae9f214888 e993bdf4fc1c707a",
+    "4": "f5d56f16cb33f400 7767edaf86d7de94 b1fb2862a7cd2bf3",
+    "5": "0201dded60e4ce81 1dd083b9cdcfb103 5c026dc2c04657e8"
+   },
+   "garden-wall": {
+    "1": "38e99bfaee306210 92bf88a6a608818f be53fba5bea86d99",
+    "2": "ac42219657cb8792 3af9eed1a1aca023 06e22fadfee04412",
+    "3": "4dbf19e29f68007d 91b31bc33f039d37 734ca4b96b182f08",
+    "4": "a157258b76e63e72 8554166073d06a40 072627155dcb9a1f",
+    "5": "58dd6c508d864479 209dfdfa22803dfb c2b2c604ac201d08"
+   },
+   "mount-brown": {
+    "1": "14b68520244d2669 ae66d5b727ed7c0c 23d4dc20017ec6da",
+    "2": "593932231b3e625e b5ab86083576e55b bf4e06a0c72497d2",
+    "3": "a7594a60ca0e974c 65a2aa64fe1b11f4 d1e3e2fbc29141d9",
+    "4": "e5962bf1d6a66263 dd9ec70b33345608 8268ed205639941a",
+    "5": "5526ceb21db7eca5 815876b7ed5e5d1a d845c4c27ee4d5d2"
+   },
+   "rising-wolf": {
+    "1": "b373af28042f1eec 2e9538d10aa32ae4 90527638e53e9a2c",
+    "2": "c14de15bb24aaf60 c4d3f77738f23cef c5e0de466f7ca032",
+    "3": "f02c78d9dd2374f1 d3f35cf5e55e2109 3ed5f72d44d013d7",
+    "4": "b90cb1f1e7cf5b1d 097f733c3bb13319 21f1ec318f14ca75",
+    "5": "e5a4c53cf80be295 de69422406fdd7e9 f6d94d8fde02b41c"
+   }
+  },
+  "v3-pursuit": {
+   "logan-pass": {
+    "1": "929e41a09e6d6653 073bcdc3312bca28 ca73e94cd819aee6",
+    "2": "ee7f1e0064b82fcf 17115e3f62aad97e d03f5575962bba07",
+    "3": "171e4a6aea12fcba 344b66bc71ae6944 e2d76c6c6eab24b5",
+    "4": "f66032bdb1607504 0296a44cac30a9c3 7579e405a8e0b2f9",
+    "5": "85fa3b30aef06c8f e499ef775aab96b6 dda1d1b40974ed63"
+   },
+   "hidden-lake": {
+    "1": "01737d0aed35d1c6 74c726fcb3fac497 14d0412d5f2980ca",
+    "2": "834dc5767329185a 60aaa9612c13018f 33761cad994c771d",
+    "3": "0d16fb5ed74aa3f3 ef0f22eacce41098 d9ba4771191eda0e",
+    "4": "28eded6f37d6e007 f16af377d1dbb78a 0809f73a17c16abd",
+    "5": "d2c72d704e6e8255 07476f615ceeac8a 8456852bdc6e472c"
+   },
+   "reynolds-creek": {
+    "1": "139a40248713e559 f1dbfad2b4471b30 02e4e364b23de089",
+    "2": "7c1c1d653a2a966d 637e73ea176e0e6e fb19dbf9a0505965",
+    "3": "3bdb908ec87274e8 6d196ed513689197 181803e9e5923f41",
+    "4": "e200063d34fa3926 d8861c858596fa4d 0c88d052b186aab7",
+    "5": "ebfaefae119ef039 9b2e408b39f49353 7f146f9b9bf540a2"
+   },
+   "many-glacier": {
+    "1": "d65adb849fe79d95 d280d33d61eb4ae0 0d011a806127d900",
+    "2": "35bebbe7d09e7993 848a4634fecf6b74 32165cab8a8df471",
+    "3": "108bfe3d759d59cb 954b6374f7ec6b12 39eb1b71e380c409",
+    "4": "a9aa8e8e548331fb b5ffe2fea306f807 74ef48d81c0d52ca",
+    "5": "c1592e8820a89e17 e9cf1dc5eb0865a2 8b7a8f7206c4c5a0"
+   },
+   "two-medicine": {
+    "1": "66e48b21c0e0c148 1d3c6f7880a2961c e6350c895b2b16b5",
+    "2": "daf7d39879813a60 f2502e7ce19af070 ec7a025db779de00",
+    "3": "e535780e49f9cb16 d6da47af563660a1 379d5d692501a922",
+    "4": "2eaa99989e2e448b f127e741b93587b3 2226dc450d9a1772",
+    "5": "5490697c1d7ce1c0 ec8cf49e16b1265d 04d0362914449310"
+   },
+   "bowman-lake": {
+    "1": "76c333116ed5b868 1fa567a1c305b7e9 022863893d53f14b",
+    "2": "60a4d2c515e95680 f112f14528953764 434b90b278cef672",
+    "3": "07e0bc14320408d2 b8f0fdb606223d3f 8705c67ea2490530",
+    "4": "7b0be884bf921099 dfc96995c7d3d87a 515bb3fef7b60b97",
+    "5": "e92027149176e2b9 ae94bf3674306e48 31f4eca3817b1fc2"
+   },
+   "lake-mcdonald": {
+    "1": "bec9eaeed2eaae31 213cb4012306b187 cf3c38734603459e",
+    "2": "ba2f2d7a19c30f29 20bf012546d42ad6 b8d63db0f18e14fe",
+    "3": "98b96bc897a60ed0 6378df7844b0956a 2a748a27b6069c41",
+    "4": "5cd13bd872d09096 704372ac71abf204 5bb1f1b99918e3e1",
+    "5": "8b85217b05728bc4 b121dbcf5c12e7e7 6b125eee9fe0db67"
+   },
+   "piegan-shoulder": {
+    "1": "79117759527c10f7 ec6c6d17080927c9 8a96313a7e447faf",
+    "2": "9cc2668e185e0a9e 3e6dc4f05c863f89 4f07766b22c1c91a",
+    "3": "7eab275eaca46aa8 822ec33103fa21e0 846c859799fff6cb",
+    "4": "c0b34a603bc7a023 398a2bdfa7a2cff3 1002899b957169ac",
+    "5": "2258d02d0e9160c0 88186d1fdc7a819c 96e03b8de858f0f8"
+   },
+   "numa-woods": {
+    "1": "33127809f6f45690 60411df1eeb90a86 0769d1e9a0f26948",
+    "2": "8388071aeca57723 aad90d47108b63d1 467a7d701c4dfe22",
+    "3": "4be8972ff0096dd2 6a8333b7395927b6 c2d2cf03840f4bf5",
+    "4": "a654597278c5f187 dd1640db1f452e1c ad0f2a4b517d34a2",
+    "5": "e489e3fcc314dab2 a469903c933fa5ee 6e21657cf593e5b7"
+   },
+   "josephine-bowl": {
+    "1": "50c3d66ca4ae3678 00e12bf24e24a4f2 c7326e73ec334c08",
+    "2": "85ec5875a03a2465 5d2b58d5d11f2e1a 9e417c7ea16dac14",
+    "3": "da7003bc0fcaf4b7 3608cf6e9e2aabcd c40277e692f28b44",
+    "4": "2824f0976983103e 020c3e6c7873eba3 2e20f6b90bb7af4e",
+    "5": "b9a2b18735bc21b5 4a95c1e600209817 d9ae53d831cf40d0"
+   },
+   "garden-wall": {
+    "1": "e3bcb1d1c822da53 b3dd1d836a7423c4 506d2b3eb1f0cf03",
+    "2": "d1732359cad57c15 cde041a29f6bc544 5f1e48c3637ce1d2",
+    "3": "383942b967a758a5 6583d3f7d0525598 cf0aed4857a21fe2",
+    "4": "b4068ac3fcf6673e 33c3733bfad19ec3 2583f00f6a1c6065",
+    "5": "c8c9d0a65eefb59b cea5fd1f74ecbaf2 67ed11ebe68076cd"
+   },
+   "mount-brown": {
+    "1": "0f9a78ae7bb800e9 9c8896e6237fa3d3 a7e867706e47223b",
+    "2": "f9249c4e565fddba 72a05939afb901af 032d1913a9c01c7b",
+    "3": "1d5a8b740dfb5c8d 83610d36062e1bc3 2d6acdab860531ba",
+    "4": "2e8fd002ab8b492d e265b8ccced289ef 3919e2e0ea5b4594",
+    "5": "0f247268ef678242 cc3e68bcf1900e99 ceb75be37e023426"
+   },
+   "rising-wolf": {
+    "1": "b743065847fff823 7f4b8f4828f49670 84fd364a0b1d1671",
+    "2": "130c3afbc502e124 ffca8be43565db55 adb52e11db985593",
+    "3": "4ad6e94795e0b579 888ab0f46894579e a9c968e7ce487378",
+    "4": "e38733c7f2e1a390 8f48e0b301553f56 4095d1444e2be677",
+    "5": "aba7853e3050fa0a 3f839507a9cf32d9 5f610978e267aa5d"
+   }
+  },
+  "v3-showoff": {
+   "logan-pass": {
+    "1": "bbb760fd7902c9a0 9d82bc88071c2424 769234f7cc36e1b3",
+    "2": "e88f99b2fa9afb11 07ab219a725a6a85 dc5106f77a57c208",
+    "3": "64b3f0dab978a649 2ed7070646ee0e1a e411f99f4c9b4c2d",
+    "4": "3f32ad21bf246db0 06189bf4f9946c62 fd83cf9623b5c04a",
+    "5": "6a678e80db18190a eec4840dde21c78d 99b7258bb0c87e5f"
+   },
+   "hidden-lake": {
+    "1": "d972103bf51683db 473ab233ee245b1f ec6d0b703de923da",
+    "2": "e4d16b204770ac5c a533c71ba32a0f0f 15e4f83022a55b61",
+    "3": "c5320964d4d3b302 13dcad5291b8fe97 99a86cc519bc1ee2",
+    "4": "f821dd7049dd6164 f113e6cbad37d9fa 79d5ea77a7a8a2d3",
+    "5": "856b49e4e7524a7d 007416a631e02602 1e660591722138ee"
+   },
+   "reynolds-creek": {
+    "1": "576548ddd3e3e3cc 3c3dd13562e9e6c0 cfefae0b897dbfd2",
+    "2": "2363367730139e92 8ca8efdc8fab8c02 62be48b882a1b09f",
+    "3": "8fb9cdcf57feff3d 79e62658bbdf08ff 8e56dd95eb81104a",
+    "4": "83bdedb3ba55b31e 23bfb81af5a3881b 42b0006192b58973",
+    "5": "53eaed217baf6ba4 6169fd795528bea7 e4205a4d2f2623a6"
+   },
+   "many-glacier": {
+    "1": "d52fefacde382cbe d5298d5ea0c956f5 1f2a91f0b9fafdde",
+    "2": "499cdf72da92fd7f d94bc09bdab0cab9 68e141f45875d623",
+    "3": "1624cc096bf08bca ec58c81d195290e3 cda61dbd79648e9c",
+    "4": "3a3812350624f8ee d2b5596c020d24e3 764cdf45d17600b4",
+    "5": "0a68a4f916fc00fe 5a17f9d3ec5ea73c 9c461ce6d9a2c7c0"
+   },
+   "two-medicine": {
+    "1": "f282c960ec362b1e 1143df5ef5c6d7db babbe8edf5f85117",
+    "2": "51c93bc13eaac20e cb0ef567a3ccee92 122ac6151ec1be67",
+    "3": "ea265f753a26e842 a8f6cb97a388d25f 8b651d1706f0a35d",
+    "4": "2b0e9a13e7f55b77 30b6413233e06994 97e4b929b4b78a5e",
+    "5": "8356272141cc25ec eef72d3c22f64c92 9386486aab9801f6"
+   },
+   "bowman-lake": {
+    "1": "ebc05fe87e8c5864 0309e8c673823006 960674063d71e916",
+    "2": "43043dcb38f73a8f 53642b8bb70c830e 285711b44ec46bc8",
+    "3": "8ecd385d4106ce1f 9d36335476a21ae0 1e1155984c814791",
+    "4": "44391147b16a8677 d8b4e9eec4bd419f 433d7f87b8afb15f",
+    "5": "aa1f3d4dd9ab9225 bc4b8b4e2c6b6a05 d3de35191ca1f196"
+   },
+   "lake-mcdonald": {
+    "1": "f2e41812d621ea08 185705cabc0cebf5 7995c8851b6c9976",
+    "2": "94e2b4ce22134879 08097a0f46a183b7 6e03b612675bd9ae",
+    "3": "6f499e6dbf3c3633 bf231578e2ff08d6 b805b3a738af4179",
+    "4": "50e88299105825cb 94412116b71f8e02 6f1e5ecdc35eff1c",
+    "5": "e2a5c1e6202f333d fdb3d14460c474a9 73d424663c6d8500"
+   },
+   "piegan-shoulder": {
+    "1": "c370415d1e749175 a41f5a39269d01cb 5be69456a8068812",
+    "2": "92dceda07bb8ab2e aafd6d000f10a107 0f39eb2fe5a9aa3a",
+    "3": "32b9b6d5e03b5890 52cd8b06f55187a6 bb580b471d72ccb2",
+    "4": "1161d43c6a639435 e4418ea35576bc4a 8dac3a00c882de1d",
+    "5": "315742a6c0ace5c3 eac63f0d605578f7 3c18ba617d65799c"
+   },
+   "numa-woods": {
+    "1": "2b587a7d2477aea9 030c6175ec8ce300 949cf9da3ed07854",
+    "2": "1ba8e6cb5476df6f a4f9f608a6897c62 c4a00500e1272526",
+    "3": "516a4ab45b7e4311 274da5e9b033b06d 0b14bbf8ed2eb963",
+    "4": "e020809d3fed316e 0dba7f915376a906 5c25c2be7bf7444d",
+    "5": "1e24c31c0b933776 51ef849736f0a1d5 df99a28026228206"
+   },
+   "josephine-bowl": {
+    "1": "64a8be5fe2629360 6a0ef1baa58f7aa5 4b5b3eb75850da95",
+    "2": "eb8e8fd5d6e67513 5bed90db70b880a5 7ab4af05daac87ce",
+    "3": "cec4cc5db1bfffff d6493ee598ab8b09 1905b6a5c5c76561",
+    "4": "4e62c727b498ab56 223a6228b571be71 d31c0357f44a243d",
+    "5": "9b0969a14bb3e158 4dd9c77a7672040e 50493ac4cd87072f"
+   },
+   "garden-wall": {
+    "1": "4a0653a15851e10e 9344cc55640c76b6 739b693a6a17a494",
+    "2": "ed7aed4284d005ad be505ac1cb13e16c 30433362f339888b",
+    "3": "1b18672f1718a428 4ffe02556693aa08 784a176fef63cb76",
+    "4": "9ca708e2427e247d 9a40599e24e264b5 8d27f04e6efcfc32",
+    "5": "0d293a573b79431e 3e62632461ef97e8 09afaf3f60cf33ce"
+   },
+   "mount-brown": {
+    "1": "50db39b17afd9e64 d63454b11d1c1dfd f782ea041d1ca7db",
+    "2": "bf5d5105f2a05b88 394cb5fa76e6375e cc7a866d79d07c94",
+    "3": "38df66abf5eadb6d 19ca8f9edb595aea 3e7710e10ca30725",
+    "4": "3de8ccbb60d6cc51 50c5b17d4284bae0 6ece67a5a678b6d5",
+    "5": "a5837c74a3207da7 199f4c4f6936bfb5 19e4c73d3bdb9bcc"
+   },
+   "rising-wolf": {
+    "1": "b8c2da77781e1e8a 530173110505edfe 22e83ae01cd416d7",
+    "2": "e10a3b025cd81238 65ba18a031a54370 aef9c08c42a8b6d8",
+    "3": "611cdbba6cba67ee 29388b1e041afe81 c1d2876ff37e187e",
+    "4": "0b8ddb731d2867f6 2fd71c42bc5949ee 3bd859349cfadc6c",
+    "5": "f30ce842d6b97229 90195348f2e701bf e3ffdd351b5d664e"
+   }
+  },
+  "v2-game": {
+   "logan-pass": {
+    "1": "72582ca9a3a1cc41 afdfd6bed0e3f7ab d2d95ccb7235a193",
+    "2": "887abe59b880816f 906c00bab8bb3302 3b3b175d509274a9",
+    "3": "b428d51ef8fa3e48 ed3649d69de2de5f a4f51e91c7d0a930",
+    "4": "9c7177a37bb73565 bbc334618bd24941 120a1a17305e641f",
+    "5": "45a90a6cea73ff16 efce878c3d12ace8 453e9fdea820131d"
+   },
+   "hidden-lake": {
+    "1": "d5517c9737a664b3 9e7a155786b61da2 d8afb84d73ba51da",
+    "2": "59dbb1a710c1ac6d 94e6e5542345656f f25f305dff18cee7",
+    "3": "916011de7a72f96b 96b836239d48c70c 3778d5578e4e543f",
+    "4": "c5944b7288a98824 87fdb68b20a4c028 8dc73270df74dd09",
+    "5": "8f0e9b90b8d09ae7 a0e70ce426639c8d 5a2326ddb97d6522"
+   },
+   "reynolds-creek": {
+    "1": "8a42d2d49067b4dd 292fa886ea878337 0e2a0062518e89ca",
+    "2": "218dfdb210afd9e5 0fcb7c918ccb9797 c8ab42013ff90270",
+    "3": "92fab0bb39023a89 58d45ce8720677f5 7b8a83f3200de245",
+    "4": "0a6590467dedb89d 2de2ace6cd12e944 22f4ec0f89df1726",
+    "5": "50ad706cc60573fd cf23439bd033448a d1a5078758bf6f2c"
+   },
+   "many-glacier": {
+    "1": "2f85971dd0c35ce8 1ca9bfdf5ccb3af9 111c90c6d695fb91",
+    "2": "7bf6e3c4aa29ce5e ee8f3ff15a625dec 561b17e3c786e82d",
+    "3": "b740faacc624f379 7ef6e7d38c1ac0dd 3f1edb250c5cf8cf",
+    "4": "1150d0254bd33f13 e0f4e28850643147 385dd0e583deb5be",
+    "5": "40dedfad96625d40 191015914fe9bbeb 005d1694f3716e7b"
+   },
+   "two-medicine": {
+    "1": "25d9f641f41a90cc 007cc7ae93796eb2 2e98d6c5d51ad0d1",
+    "2": "b2ec97a27f710fad bd1621924eab5934 e5ec15b965b45989",
+    "3": "d5644a131f7cb74e 1f8f37b5d98b4b72 3c7033017781cc87",
+    "4": "5821eea309388eed a62af0125e8e34e7 e6662b15db9af4f0",
+    "5": "27bd1eb9faa6ddba 97ccd7fe095c6ce9 eb74c456322f425c"
+   },
+   "bowman-lake": {
+    "1": "6db8c4cd382962f0 ab411c3b5426d347 70ce17dc8e1ead36",
+    "2": "5d470a6fe52a30b9 43a27de8de0f1690 6078541619e2d167",
+    "3": "ea3ed79c1dcfd21a beeeefb73fc089d5 813724a0b103a4e0",
+    "4": "4704db955eda2575 b1f4431cd915d977 0a4c29603cec0d74",
+    "5": "deffcabd5a42c923 cb07beef05ee72a4 8667bb33f09bf71b"
+   },
+   "lake-mcdonald": {
+    "1": "513dc1d584473cbd b8c5040541e54de3 10bd6a05b6f4a06c",
+    "2": "db9c9220d278b0ce b0b467cae70cee93 24ac2a3179c8bf86",
+    "3": "637ed25d120e2d0c 96b8b6eece3c8d87 addfcff4b95557a0",
+    "4": "71c796f1cd310110 5c084e836147e67c 30e9247a4a446a7e",
+    "5": "9c902d305fe9528b dab4e5163f16e489 d70418e4a9356d07"
+   },
+   "piegan-shoulder": {
+    "1": "1703f6aacfefe574 4094567f00e09cfd 8357f4323da9758b",
+    "2": "184c06ddf0b31662 de4b85884dedc96d 2b7afdcf10e5013b",
+    "3": "f7f6e5e0de3d6e66 13630254c521a6e4 fb82d5ac1da926be",
+    "4": "7afcb6444e0ee711 4ade804894639f33 350b140e68c7f72e",
+    "5": "a0410986f2661c0d ae07847c611156cc 9e6857658cab1a08"
+   },
+   "numa-woods": {
+    "1": "643f8b7c3b9d4979 f3a94bc733625cec cb524217d713d50d",
+    "2": "d101f7057dbb901f f89cfd2b3eeffd2d 7ccd6c70d2f46538",
+    "3": "45d0a325559a212b 5d8969900382571b 0e1794c4b8975a9c",
+    "4": "283d1ece2ce6b2bf e8e41a45c1e5442f f5ea554b31e5299b",
+    "5": "b703814c585dede7 e13ff8722a769558 b18596ee4d7515ab"
+   },
+   "josephine-bowl": {
+    "1": "416833c774264f32 3a60af75825f919c 10ec10b7820bba9f",
+    "2": "b6b0f4b7ef00039b 8edc3b8b82575afe 5e29b76361af95f4",
+    "3": "4717b84102ad99c2 13c0a7b5ae006520 77f1c14195f7e53f",
+    "4": "cfc0db2f6134960d 15af4bf2ef5d9752 5fb31ee5f8ee5158",
+    "5": "918d7b3035fae54d cb42e540caf4966c 501a5d710f499e3b"
+   },
+   "garden-wall": {
+    "1": "007313791f6b321e 0046c7e04e803fde 9e5d56896d333b37",
+    "2": "b9336eaf25c2c546 657f6ccb21031f5d 998fbcbd9d26549c",
+    "3": "c79e333c123309bc d273f8e29172ca8f 9872401916638cf5",
+    "4": "083008a721b0a4ed 9d207333e21572f1 ee86c2864f271da2",
+    "5": "e828103d99bc806f 297814de59c7b00f a25a94790100c145"
+   },
+   "mount-brown": {
+    "1": "aa3995405f138e6f a4c9747d7b6fddb6 a6f65402e33128c0",
+    "2": "3d8ce0e797bd1ec0 99678c3624aee932 ce2b023c370f36d8",
+    "3": "057384ad1a851a1f 6db445eb3280328e 87dccbb607648e14",
+    "4": "c794dd929c9313b8 4cc4fec18c563553 555250b4dfae2a8d",
+    "5": "735bb45ffdee9ce2 72ffc91a6f6d1003 373bef1fecc9bb38"
+   },
+   "rising-wolf": {
+    "1": "e477067d34341029 36d383aadc4640f3 0d8ef92fd9d15104",
+    "2": "61019c155ffb69bb 55a22e64bb205fc5 10bf1c95a28d8245",
+    "3": "8968201e0e8b917f 54ed38c203e7c12d 3a9b07b758bbf89a",
+    "4": "353d70651de4ef25 36ea134b0079d601 9421ff53a4a48756",
+    "5": "56d828b3b43e6548 fcb017bc0317efc7 8669207b7a727b82"
+   }
+  },
+  "v3-game": {
+   "logan-pass": {
+    "1": "d6506c8f589a9ef6 33c43611b4355543 de5931a419bafd86",
+    "2": "aa9adff458a63784 35765b99f5f60fe9 0a08750b6c8c8ca4",
+    "3": "27458ba7799582b8 6b21d0c34dbcaa89 e6a82fd8353d767b",
+    "4": "f91c30d7febee86c 0a5aa9f517f17838 d25ea1f6453e2fa3",
+    "5": "7e7de0313e7df000 437c4c7c2d1ffd45 a09217922aa9df81"
+   },
+   "hidden-lake": {
+    "1": "5f078d8062fe9fcc f21c7cd730d7ea92 eeab4de0793b68a5",
+    "2": "e2f99628b39dcab3 3192d95a2887f0cb 6ae5ec30c38488d4",
+    "3": "4b5d4fbee3f9ddea 934838c33b01ee55 d6abd82ac724e38b",
+    "4": "5cfe7c0926cb333e 0a6f891fa7d41911 1e2fb3d6de217c98",
+    "5": "e10948cebfea8806 3ec91b4b5f316c34 21ad4ea4d0e3f7ac"
+   },
+   "reynolds-creek": {
+    "1": "9b73eeb310b14a40 cbe838dfdf778ced f2b70644bd6e7bdb",
+    "2": "47db0d2a9cd2b0df 4def6936913fe99f 479323e4274b325e",
+    "3": "44627fb25b320660 01580b410f06e51e 01822f43e2ec3b33",
+    "4": "afcc6fdfea058228 0008cad88d9f121d 02fa7b26d7e79b97",
+    "5": "9cf1fa3d67443495 b2307dd62733087e c40ddd74994f75b8"
+   },
+   "many-glacier": {
+    "1": "5c784fa72b8a1d09 c313101d9b7ddbbb c74f41376b719344",
+    "2": "272b72b7ae3f15bc 1aeb6f96b4e7cb02 5a7874eeff65ef5c",
+    "3": "2d5da8abd01f2670 4d2da97b846dc778 18983221e0a6a515",
+    "4": "a7f7f426252dafd7 2b3ddb3f9b20eba0 e1737f2ce8558cf7",
+    "5": "84a75935c3094194 91b9fb3322e5a4a9 58dbf09a6ed3b9a0"
+   },
+   "two-medicine": {
+    "1": "176fe6c10f0e900a e0ecbc35e7e5a3c0 f5073b3ce701e0b7",
+    "2": "e4da7b10b98166fd ccf349835f0e2edb cd08b5773df8176e",
+    "3": "15ce93a33abf5490 5edf4666e9680c2c 5ff7353c275539f0",
+    "4": "8185ac5ade279faa abeac54a441f0fab 8d6dcd446b4121c3",
+    "5": "0128b347fee2cf8a 6d1bfbe2c8217bab 785ebbdc868b01ff"
+   },
+   "bowman-lake": {
+    "1": "ed9fe31a2a3dc5c5 ae304efe0ea387d5 191ebef881cbc8f9",
+    "2": "7c5cf71777d11d15 be6b8b00eccafde0 ca7dcf235d857142",
+    "3": "3d4b3d32bbfa3d42 a500b3b512bfc73d 390dd15ea257cd3d",
+    "4": "53b04b469d2712bf 0da0bf85f8dd219f 994c3865681f192b",
+    "5": "759af7a329f5b024 c808d9e40f0b026a 8dda481746921822"
+   },
+   "lake-mcdonald": {
+    "1": "6cc9c8e238bdea02 eafbf5d88fe0537b 0f079215d5a957b8",
+    "2": "b3fd03904d902360 b25f261c5439b633 2bb51393c6f980af",
+    "3": "6027ae05c042caa4 584afaad97e36bb2 d53e4b97b456eecc",
+    "4": "dc6c7c3c762d7064 241a991bbc84232f a68844e9a8644487",
+    "5": "d458f0e2e2de1563 246461f5ca30041e 824a5a47ddb48c9b"
+   },
+   "piegan-shoulder": {
+    "1": "0d985190fad40a35 fda22e0a2a215363 bf7f7d1cddaaab28",
+    "2": "784f771881424e4e e9a5b5869a15e88c a89afce6a571bcb6",
+    "3": "e942f0a3ef6c8055 9ae47fc5eaccba8a 54803f1fcad389b0",
+    "4": "0003264cafe79d8d 67f756e63868cec8 f11c35cacf73a6b3",
+    "5": "bb7665b83491fac4 6219103a286e3864 530aea3e95713d2f"
+   },
+   "numa-woods": {
+    "1": "b48d911737180124 351d33bdd847e28f 7cf365238a8d347f",
+    "2": "e85f4b51a7b1effe 67158b47f045b3b1 05cb37fc5a0806a7",
+    "3": "1b953d8690291030 5b1d1c9829451fc0 959ed6ab22f6c5d6",
+    "4": "47aa6002f293a615 267bac60a5d960f7 40aa14cfc4f1c53e",
+    "5": "96953f23dfbdd68a 4d1bd384c51ccc7f 24a6bee8fe66687b"
+   },
+   "josephine-bowl": {
+    "1": "456c3d69bc723550 c51c69dc622bf693 0f0c25f178b1dbd0",
+    "2": "3b6c7be6a2b5fd46 c44db64bea2a62d8 0b91181af96fe4ed",
+    "3": "3585b21b2ffa615d 29356d767c7cf1e7 36aa831d02e1d530",
+    "4": "cb1d74ecc8d80a6c f1a575dc83ab1f84 40ce70d64da71e35",
+    "5": "24fcca51b2c52b1d dfaa86067c935fe1 b878c9e148a88eef"
+   },
+   "garden-wall": {
+    "1": "f7ec79221f9c5ae5 e9dbfb6f68ca0ea6 0e6cf70654dfd7ee",
+    "2": "19df5c1b32be4e49 7f7371e409081b0a e489ed42620d3b92",
+    "3": "3376c67abd3256fa ac00d7c2d5eeae92 5e2c5b814abad958",
+    "4": "1ef04ce12633e868 40b6f8d0ddf7e4cb c2a9713bdccde1e8",
+    "5": "62c0b0714f999b8b e441cfbe9f8e6d29 5103394a7d400318"
+   },
+   "mount-brown": {
+    "1": "f4fa9135eb9a5840 367fb6442071d404 be18856405dc8c49",
+    "2": "cf1671acf1b888ee 2741e6d652131e06 cef81e8027cde652",
+    "3": "8226866ac33e45dd f2450ce095b67243 710386d631ec691e",
+    "4": "c9bfe17c875c2ce3 7faa0628c9a10fa1 8727b478995d3e18",
+    "5": "883831233e914999 3ddcfc7c6fc0442a 67a4a79760fdd615"
+   },
+   "rising-wolf": {
+    "1": "c59db2f21b03f5a8 0ca14a54b5b84892 4fc7c52645ae618d",
+    "2": "1507cb0d88003d8f a36e4e4c2af2599b 558101651fdda45a",
+    "3": "581552ea9ef3284c bcc7c2e4da28c8e2 7448a670920537fc",
+    "4": "793847ae65e17e83 079c4b3ce8b29f38 c51188ff2a834186",
+    "5": "f9681b24d067c387 5b9384ac1d76a32f b98ac872fe53886b"
+   }
+  },
+  "golden": {
+   "logan-pass baseline 1": {
+    "2026": "e36b8dee7cca0562 b973eee2323c84f6 cb5ca7faf356e03c"
+   },
+   "hidden-lake baseline 1": {
+    "2026": "41add23dea41ac1b 8919b73c215ef3ae 8a35f37c6c04a9e5"
+   },
+   "reynolds-creek baseline 1": {
+    "2026": "941a7b52f79c52e2 d0f3054997b2c26c f3fd0e5592e08046"
+   },
+   "many-glacier baseline 1": {
+    "2026": "eb507fa858580607 ec7965429c1eaba2 428c58276de2ff50"
+   },
+   "two-medicine baseline 1": {
+    "2026": "8365598a764e558c ac182c40c977cf99 1c1daddd6eee56f0"
+   },
+   "bowman-lake baseline 1": {
+    "2026": "919662de1027c006 80f65547602ebb4e 30196b248c551f7d"
+   },
+   "lake-mcdonald baseline 1": {
+    "2026": "1aadcbbf25af64bc 3bacbe197b4c2ecc bd46bb8dfd2891db"
+   },
+   "piegan-shoulder baseline 1": {
+    "2026": "24257c079203f610 07d9eaca63a40287 1848aee9e9053602"
+   },
+   "numa-woods baseline 1": {
+    "2026": "7615677c0f80c7e5 6132386e1bf595bd 85ddec4c921a6e9f"
+   },
+   "josephine-bowl baseline 1": {
+    "2026": "48a9290fcb168595 c1c189c9a70fd093 9b5cb47942ec1d35"
+   },
+   "garden-wall baseline 1": {
+    "2026": "7d4a5aa7d4f19cdc 9e9aac1087428064 ede86c17c4672244"
+   },
+   "mount-brown baseline 1": {
+    "2026": "8e017fe7a7aa9017 a2d14f8f52042de5 23aa612426c4ba75"
+   },
+   "rising-wolf baseline 1": {
+    "2026": "6c9348279a1a5bb9 e9aad9297b74ec39 51e86cf58361ab74"
+   },
+   "logan-pass baseline 2": {
+    "2026": "cd9cb278824f6280 6082cc1df6c02913 46b52493fd710fcf"
+   },
+   "hidden-lake baseline 2": {
+    "2026": "faf5f43a8003b053 40a18448205f4155 c3479b46169146a4"
+   },
+   "reynolds-creek baseline 2": {
+    "2026": "306aaefe5ca8aef1 11cca6dd56a8efd6 f0e3e57238eff25c"
+   },
+   "many-glacier baseline 2": {
+    "2026": "d55130377a303b81 61bfdc18a8868ecd e563d5c6a49d429b"
+   },
+   "two-medicine baseline 2": {
+    "2026": "5ef3194c056169c9 c219b6588fdbc514 f67f8e2541428023"
+   },
+   "bowman-lake baseline 2": {
+    "2026": "b2555b7e6741f983 22cb10a84c010dbb e8554d3c04771ac7"
+   },
+   "lake-mcdonald baseline 2": {
+    "2026": "7c65934cc1b7b929 f057737ac22c1ff3 e495a4fa1b66fe11"
+   },
+   "piegan-shoulder baseline 2": {
+    "2026": "60135d16ea4b8dd8 5625ce172d23a193 158b43c46a67e2d1"
+   },
+   "numa-woods baseline 2": {
+    "2026": "7819a5f0a29e4edf ad9a9d57adc4e1ff 7421fc807d474ba7"
+   },
+   "josephine-bowl baseline 2": {
+    "2026": "81fe3827a37cba3f e0a0138619ddc031 9ff0a433da9efc7f"
+   },
+   "garden-wall baseline 2": {
+    "2026": "4eb4d2f67e42170b fa965be7162accac a9a1c9d7b8cbd7d3"
+   },
+   "mount-brown baseline 2": {
+    "2026": "f67b04ebe1589ba7 4473056e370c0906 9503d7a2a75dd9fd"
+   },
+   "rising-wolf baseline 2": {
+    "2026": "96cb046d5e241e83 b613b1e8cb396935 aaf6d5e4d84d68a4"
+   },
+   "logan-pass baseline 2 pursuit": {
+    "2026": "e4ce93ec82fd4d6c a411a6eadf980a43 1b97e78abe5a42c7"
+   },
+   "logan-pass baseline 2 showoff": {
+    "2026": "cd9cb278824f6280 6082cc1df6c02913 46b52493fd710fcf"
+   },
+   "logan-pass baseline 2 sprint": {
+    "2026": "4bd9c0d0ee99f870 72e2bc0afa097e37 7236e97fbee43c9b"
+   },
+   "logan-pass baseline 2 time": {
+    "2026": "d7e7a01cf24eadda b49148df54ee10cb 4d8ec57bbe335883"
+   },
+   "logan-pass baseline 4": {
+    "2026": "2b759017595a853c 72e87d8fd13999ac c48f51117f7ce229"
+   },
+   "hidden-lake baseline 4": {
+    "2026": "80cd5933d12a3c37 04d1968284da5aef 3868ef62913cde07"
+   },
+   "reynolds-creek baseline 4": {
+    "2026": "51d0526e65af7834 b72770591769545c 45579c0bec8f55ce"
+   },
+   "many-glacier baseline 4": {
+    "2026": "3b221e05390bb00a 422f3b505bc01e12 099168c57ad5e0a0"
+   },
+   "two-medicine baseline 4": {
+    "2026": "ad2d4b4b8807513d 63b169217d954427 6c92bae0747738fc"
+   },
+   "bowman-lake baseline 4": {
+    "2026": "54e1e08ac4ad3014 7a49af7abb786dfa ae97c1a2eb7d8888"
+   },
+   "lake-mcdonald baseline 4": {
+    "2026": "f6d17c64ee48529f 4e4aabe5fa2e24f3 303e6d8fc25e1e47"
+   },
+   "piegan-shoulder baseline 4": {
+    "2026": "c1e81022654e3623 16afae1d947196cb b3febd2b136498e5"
+   },
+   "numa-woods baseline 4": {
+    "2026": "40bba9074ebd036a 4a1d561a531196c6 98f2e9cb83515ab8"
+   },
+   "josephine-bowl baseline 4": {
+    "2026": "6e9bc691cf372e5c 4c645fc59c236497 00182ea75b674fac"
+   },
+   "garden-wall baseline 4": {
+    "2026": "511430308310a13f 2bb356d62d187822 fa9784731f3f0a6c"
+   },
+   "mount-brown baseline 4": {
+    "2026": "1582aa06cc6d89c6 78accc79fc9f94f3 1b1062bd9e8adff0"
+   },
+   "rising-wolf baseline 4": {
+    "2026": "58cb0daa5a42a7a2 2e3cb1ba9cb47b89 b95b04efc12b80ea"
+   },
+   "logan-pass baseline 4 pursuit": {
+    "2026": "132041bac5f14373 4ee91bade80121bb fcce73d3880c8c73"
+   },
+   "logan-pass baseline 4 showoff": {
+    "2026": "2b759017595a853c 72e87d8fd13999ac c48f51117f7ce229"
+   },
+   "logan-pass baseline 4 sprint": {
+    "2026": "37aa7f030e9347c3 2622102f35ef3051 45b34b50ecd64ced"
+   },
+   "logan-pass baseline 4 time": {
+    "2026": "b6b9f8c899e3e5ec cd60015232b356e7 f654342ce97f6def"
+   },
+   "logan-pass v2 2": {
+    "2026": "b57c7bc041319f00 b5760d540969f3c7 bc5d1aa17f1278b5"
+   },
+   "hidden-lake v2 2": {
+    "2026": "2c1d9ebfe1f2bb1b 17fde1bd42d796d7 e251295c6009f04a"
+   },
+   "reynolds-creek v2 2": {
+    "2026": "069e3fcd9207960d 409e0cc319ce2c0a b7018257ca41ef9c"
+   },
+   "many-glacier v2 2": {
+    "2026": "99b1986af1bd0f05 f1022b8f9a5f3213 9333bfa8a45264ce"
+   },
+   "two-medicine v2 2": {
+    "2026": "d7f15ed6ef5ec6ed 759010e5231a3760 bdafd8d3615a8de8"
+   },
+   "bowman-lake v2 2": {
+    "2026": "2ff64aa3d3f51f2e e75246cf1b177a81 aa21a5769d598979"
+   },
+   "lake-mcdonald v2 2": {
+    "2026": "70929367d5bfe0df 4fcd4cf09f9d93d8 72dcb289413059e2"
+   },
+   "piegan-shoulder v2 2": {
+    "2026": "48a62cac984b278d e5df130243f40032 75feef2a3cb55d7e"
+   },
+   "numa-woods v2 2": {
+    "2026": "0f51697d1b26d126 776256ee08bb1739 85ec6f3686e11295"
+   },
+   "josephine-bowl v2 2": {
+    "2026": "72c4e1b907c5f15d cb2f1e3a3b68a4ee 92a3bdf0754a8441"
+   },
+   "garden-wall v2 2": {
+    "2026": "5327d75bbb4dfe46 96073fb6aa36e4e1 c9c385cdc81fa8b2"
+   },
+   "mount-brown v2 2": {
+    "2026": "f5f44e8c05b6f237 cef61106db2defd0 58ad8721f326fa0f"
+   },
+   "rising-wolf v2 2": {
+    "2026": "f344365505cf48d3 89965b7df95ace98 fe73192b3b298cb5"
+   },
+   "logan-pass v2 2 pursuit": {
+    "2026": "9a0a01242c439246 5f5fda4df408ada6 76a106b4c95d0276"
+   },
+   "logan-pass v3 3": {
+    "2026": "30c4d856767e56ca c39e1a04f702a0de 317b3351b4799a7f"
+   },
+   "lake-mcdonald v3 3": {
+    "2026": "74d732d926a8740f 41afec8f3bb9a918 685eb9a70a401c13"
+   },
+   "rising-wolf v3 3": {
+    "2026": "e8b82c983c0c9fc0 8b6fca2dd81d88de 25acb31d69d83744"
+   },
+   "logan-pass player 1b": {
+    "2026": "470cbf7957712494 d156777dc2a318a1 5a858764a7e064b4"
+   },
+   "lake-mcdonald player 1b": {
+    "2026": "fd9f4a8725e274f3 7b7025a7f0558d2a e3a2f02be68b0b05"
+   },
+   "rising-wolf player 1b": {
+    "2026": "82e1e2742920d31c a8694201d75b73ba 69d0dba4514bd2fa"
+   }
+  }
+ }
+}
