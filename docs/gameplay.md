@@ -225,6 +225,8 @@ Press **I** or tap the replay arrow during a run to rewind eight seconds and pla
 
 Choose **Highlights** to find a turn, mogul field, trick or landing. Pick a row to loop that section. Switch cameras while it repeats or pause and drag the view to inspect the skier’s position. The timeline includes both shooting stops in the original target view. **Skip range** jumps to the next recorded ski leg.
 
+The results screen draws your run on the map, coloured by speed, with dashed arcs for jumps, pills for range scores and red crosses for falls. **Rivals** adds their lines, and after a Time Challenge against your best the map shades where you gained or lost time. **Save map image** downloads a picture of it. In replay, the **Map** button shows the map of the recorded run with a dot for the moment you watch; tap the line to jump there.
+
 | In replay      | Control                                                                           |
 | -------------- | --------------------------------------------------------------------------------- |
 | Play or pause  | Space or the play button                                                          |
@@ -477,6 +479,8 @@ Every course hosts six formats. **Game settings → Play → Quick Run event** p
 ## Explore the terrain
 
 Open the course map on the title screen. The park overview shows a badge for each of the five districts (North Fork, Lake McDonald, Logan Pass, Many Glacier and Two Medicine) with its number of courses. Tap a badge to frame the district, then a numbered pin to open its course. Pins take difficulty shapes, the selected pin has a ring and finished courses a tick. With a keyboard, the arrow keys move between badges or pins and Enter opens one. Choose **Scout course** to orbit the terrain. Drag to rotate, scroll or pinch to zoom, and move along the elevation profile to find a point in 3D. The scout opens looking up the fall line from below the finish. Its compass turns with the view, and tapping it turns you back to north. **Map drape** lays the map's contours and slope classes over the terrain. The line is drawn over the terrain so it stays visible behind ridges. Choose **Select course**, then **Quick Run**.
+
+While a course loads, and again on the results screen, a place card says where you are: the district, range and valley, the sea the snow melts toward and the side of the Continental Divide, the nearest named glacier and the bedrock, with two short facts and their source agency. The pause menu's first line gives the district, valley, height and side of the Divide. On a heli-ski tour a short line under the flight banners names the Divide, a valley, a glacier or a lake as you pass, once a tour and at most every 40 seconds; it stays quiet on approach and with **Names** off. [Sources for the cards](cartography/places.md).
 
 ![Three-dimensional Hidden Lake course preview with the elevation cursor linked to the route](screenshots/hidden-lake.jpg)
 
