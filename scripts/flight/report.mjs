@@ -7,7 +7,8 @@
 //
 // Rules 2 adds each leg's settling events, torque clamps, the autopilot's seconds over torque and
 // of terrain warning, its least clearance over the obstacles away from both pads, the landing
-// zone (#346) and how the second runner came down on a slope (#347). It then flies the Rising
+// zone (#346), how the second runner came down on a slope (#347) and the seconds of the landing
+// flown with the snow cloud at half or more (#349). It then flies the Rising
 // Wolf toe-in on Standard over TRIES gust phases and fails under TOE arrivals (#348), and climbs
 // out of every site on Expert toward Rising Wolf, whose group is the heaviest, and toward one other
 // drop, a different one for each site, failing on any strike (#346). tests/flight-pilot.test.js
@@ -55,7 +56,8 @@ for (const site of drops)
         `${r.landing.toFixed(1)} | ${r.seconds.toFixed(1)} | ${r.impacts} | ${r.maxPower.toFixed(2)} | ` +
         (rules === 2
           ? `${r.settles} | ${r.clamps} | ${r.torque.toFixed(1)} | ${r.warning.toFixed(1)} | ` +
-            `${Math.round(r.clearance)} | ${zone(site.id)} | ${second(r)} | `
+            `${Math.round(r.clearance)} | ${zone(site.id)} | ${second(r)} | ` +
+            `${r.whiteout.toFixed(1)} | `
           : '') +
         `${ok ? 'ok' : 'FAIL'} |`,
     )
@@ -68,10 +70,10 @@ const table = [
   '| Pilot grade | Drop | Handling | Event | Landing | Points | Landing s | Total s | Impacts | Max power | ' +
     (rules === 2
       ? 'Settling | Torque clamps | Autopilot over torque s | Terrain warning s | Least clearance m | ' +
-        'Zone | Second runner °/s | '
+        'Zone | Second runner °/s | Whiteout s | '
       : '') +
     '|',
-  '|---|---|---|---|---|---|---|---|---|---|---|' + (rules === 2 ? '---|---|---|---|---|---|---|' : ''),
+  '|---|---|---|---|---|---|---|---|---|---|---|' + (rules === 2 ? '---|---|---|---|---|---|---|---|' : ''),
   ...rows,
   '',
 ]

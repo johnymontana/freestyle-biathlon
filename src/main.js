@@ -965,7 +965,7 @@ function releaseFlight() {
   air.hud?.dispose()
   air.views?.dispose()
   air.park?.dispose()
-  air.plumes?.dispose()
+  air.scenery?.dispose()
   air = null
   show('flight', false)
   nav.hidden = false
@@ -1070,7 +1070,7 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
   // names them too, for the browser tests.
   tour.rules = air.flight.rules
   $('flight').dataset.rules = air.flight.rules
-  air.plumes = two?.createPlumes(scene, ground, sky, air.park.air)
+  air.scenery = two?.createScenery(scene, ground, sky, air.park, air.views)
   air.contact = new Touchdown(air.flight)
   air.autopilot = new Autopilot(air.flight)
   air.lesson = site.role === 'base' ? 0 : null
@@ -1094,7 +1094,7 @@ function drawFlight(event) {
   const { camera } = air
   camera.aspect = world.camera.aspect
   park.update(flight, graphics.detail, tour.objective, elapsed, flight.model?.weather(flight))
-  air.plumes?.update(flight, elapsed)
+  air.scenery?.update(flight, elapsed)
   hud.draw(camera, views, contact, {
     target: tour.objective,
     completed: tour.completed,

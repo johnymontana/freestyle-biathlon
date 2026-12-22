@@ -83,12 +83,12 @@ function contactShadow(group, ground) {
   group.add(shadow)
   const positions = shadow.geometry.attributes.position
   const point = new T.Vector3()
-  return ({ x, z, height, heading }) => {
+  return ({ x, z, height, heading, shade = 1 }) => {
     shadow.visible = height < 34
     if (!shadow.visible) return
     shadow.position.set(x, ground.height(x, z), z)
     shadow.rotation.y = -heading
-    shadow.material.opacity = 0.52 * (1 - smoothstep(height, 0, 34))
+    shadow.material.opacity = 0.52 * shade * (1 - smoothstep(height, 0, 34))
     // Drape the patch on the same surface queried by the skids, even
     // outside a prepared clearing. Depth bias leaves its height intact.
     for (let i = 0; i < positions.count; i++) {
@@ -109,8 +109,9 @@ function downwash(group, ground) {
   snow.frustumCulled = false
   group.add(snow)
   const puff = new T.Object3D()
-  return (camera, { x, z, height, power, rotorAngle }) => {
-    const strength = power * (1 - smoothstep(height, 0, 14))
+  // Rules 2 draws its own snow cloud (#349).
+  return (camera, { x, z, height, power, rotorAngle, rules }) => {
+    const strength = rules === 2 ? 0 : power * (1 - smoothstep(height, 0, 14))
     snow.visible = strength > 0.01 && ground.land(x, z) === 0
     if (!snow.visible) return
     snow.position.set(x, ground.height(x, z), z)

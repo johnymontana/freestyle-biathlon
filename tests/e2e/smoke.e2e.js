@@ -64,7 +64,7 @@ after(async () => {
 })
 
 // Opens the page, collects page errors and console errors, and returns a handle.
-async function open(url, { blockNetwork = false, phone = false } = {}) {
+async function open(url, { blockNetwork = false, phone = false, tour } = {}) {
   const context = await browser.newContext(
     phone
       ? { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }
@@ -75,6 +75,8 @@ async function open(url, { blockNetwork = false, phone = false } = {}) {
     ([key]) => localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false })),
     [STORAGE],
   )
+  // A saved tour to continue.
+  if (tour) await context.addInitScript((t) => localStorage.setItem('rush.tour', t), JSON.stringify(tour))
   if (blockNetwork) await context.route(/^https?:/, (route) => route.abort())
   // Every request from the first, with its body, for the playtest log check.
   const requests = []
@@ -209,6 +211,35 @@ for (const [name, url, rules, options] of [
       await close()
     }
   })
+
+// A lift-off from Mount Brown, where the rotor wash, the flat light and the landing stake (#349) all
+// draw, in each of the three views. The screenshots are for a person to look at.
+test('a take-off from Mount Brown draws the whiteout, flat light and stake in every view', async () => {
+  const tour = {
+    site: 'drop-mount-brown',
+    role: 'drop',
+    objective: 'mount-brown',
+    choices: ['mount-brown'],
+    landing: { points: 80, grade: 'A' },
+    completed: {},
+  }
+  const { page, errors, close } = await open(origin, { tour })
+  try {
+    await page.locator('#tour').click()
+    await page.getByRole('button', { name: 'Continue tour' }).click()
+    await page.getByRole('button', { name: 'Take off' }).click({ timeout: WAIT })
+    await page.keyboard.down('w')
+    for (const view of ['chase', 'cockpit', 'downward']) {
+      await page.waitForTimeout(1500)
+      await snap(page, 'tour-mount-brown-' + view)
+      await page.keyboard.press('KeyC')
+    }
+    assert.equal(await page.evaluate(() => document.getElementById('flight').dataset.rules), '2')
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
 
 // The field (#198). With ?e2e the page steps the race only through window.__rush (src/e2e.js), in
 // fixed slices, so a seeded heat finishes the same way on any machine and at any frame rate.

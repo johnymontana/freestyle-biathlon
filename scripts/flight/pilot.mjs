@@ -174,6 +174,7 @@ export function fly({
   autopilot.engage(site)
   let impacts = 0,
     maxPower = 0,
+    whiteout = 0,
     handback = null
   // The autopilot's transit (#344): seconds of terrain warning while moving at MOVING m/s or
   // more and over NEAR metres from both pads (climbing off the pad and settling into the hover
@@ -201,6 +202,8 @@ export function fly({
     settles: flight.settles ?? 0,
     clamps: flight.clamps ?? 0,
     ...transit,
+    // Seconds after the hand-back with the snow cloud at half or more (#349).
+    whiteout,
     ...zoned(landing),
   })
   for (let frame = 1; ; frame++) {
@@ -225,6 +228,7 @@ export function fly({
         transit.clearance = Math.min(transit.clearance, ground.clearance(flight.x, flight.y, flight.z))
     }
     maxPower = Math.max(maxPower, flight.power)
+    if (!flying && flight.cloud >= 0.5) whiteout += 1 / HZ
     if (event?.type === 'impact') {
       impacts++
       autopilot.disengage()

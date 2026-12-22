@@ -129,6 +129,8 @@ function approach(c, contact, x, y, radius, color, drift) {
     ]
   }
   const ring = scale * r.ring
+  // Rules 2 fades the plan in the snow cloud on Expert (#349).
+  c.globalAlpha = contact.flight.model?.clarity(contact.flight) ?? 1
   if (!contact.flight.model?.instrument(c, contact, point, scale, x, y, radius, color)) {
     c.beginPath()
     c.arc(x, y, ring, 0, Math.PI * 2)
@@ -146,6 +148,7 @@ function approach(c, contact, x, y, radius, color, drift) {
   line(c, [x - 4, y], [x + 4, y], color, 1)
   line(c, [x, y - 4], [x, y + 4], color, 1)
   gear(c, r.skids.map(point), point(r.pose), drift, r.speed, radius - r.distance * scale)
+  c.globalAlpha = 1
 }
 
 function overlay(c, camera, view, contact, guide, display) {

@@ -12,11 +12,13 @@ import {
   loadFor,
   required,
 } from './flight-power.js'
+import { blow, clarity, clearAir } from './flight-whiteout.js'
 import { THIN, grade, instrument, takeoffGap, touch } from './flight-landing2.js'
 import { clamp, mix } from './terrain.js'
 
 export { createAir } from './flight-air.js'
 export { createPlumes } from './flight-plumes.js'
+export { createScenery } from './flight-snow.js'
 export { landingZones } from './flight-zones.js'
 
 // Flight rules 2 (ADR 0049): power, weight and the air for Flight, and the matching autopilot
@@ -114,6 +116,7 @@ export const rules2 = Object.freeze({
     flight.slip = 0
     flight.sinking = flight.settlingRisk = 0
     flight.wind = flight.unloading = null
+    clearAir(flight)
   },
 
   // The hover hold's drawn cabin lean (#342), fading out over the last LEAN_FADE metres so the
@@ -151,6 +154,8 @@ export const rules2 = Object.freeze({
   touch,
   grade,
   instrument,
+  // How much of the plan view the snow cloud leaves on Expert (#349).
+  clarity,
   takeoffGap,
 
   // Sample the air once per step and set the power from it (#341). Parasite power counts no
@@ -204,6 +209,7 @@ export const rules2 = Object.freeze({
     }
     flight.margin = level + (drawing ? TRANSIENT : 0) - flight.required
     flight.power = flight.rotor * clamp(demand, 0.2, level + (drawing ? TRANSIENT : 0))
+    blow(flight, dt, lift)
   },
 
   // The step's next velocity. Drag acts through the air, less any wind the hover hold cancels.
