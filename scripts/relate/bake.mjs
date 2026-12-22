@@ -1,8 +1,9 @@
 // Bakes a fast, a safe and a show line for every course (#40), with par times, pass zones,
 // pinch points and crash cells (#41) and the trick sequences that fit each jump (#42), and
 // writes them to src/assets/lines/<id>.json, which the game loads without Relate:
-//   pnpm relate:bake
-import { mkdirSync, writeFileSync } from 'node:fs'
+//   pnpm relate:bake [-- --par 3,1b]
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { acceptTricks, comboScore, flight, layoutFeatures, moves, rampRise } from '../../src/freestyle.js'
 import { lines, makeCourse } from '../../src/geo.js'
@@ -18,6 +19,10 @@ import {
   stationAt,
 } from '../../src/relate/lattice.js'
 import { STEP } from '../../src/terrain.js'
+import { randomFrom } from '../../src/botany.js'
+import { riderSeed } from '../../src/heat.js'
+import { rulesetOf } from '../../src/race.js'
+import { marksman } from '../../src/rivals/policy.js'
 import { LINES_FORMAT } from '../../src/relate/lines.js'
 import { costToGo, prepare } from '../../src/relate/planner.js'
 import { lineSteps } from '../../src/relate/course-graph.js'
@@ -26,6 +31,7 @@ import { buildCourseGraph } from './course-graph.mjs'
 import { loadEngine, rows, run, withDb } from './engine.mjs'
 import { baselineField, entriesFromPersonas, grid, runHeat } from './heat-runner.mjs'
 import { quantile, sampleStats } from './measure.mjs'
+import { PRESETS, shooter } from './shooter.mjs'
 
 export const SEEDS = 50
 // The approach speeds baked for each jump, by name: the quantile of its take-off speeds in
@@ -125,13 +131,50 @@ export function zones(lattice) {
 }
 
 // Runs `seeds` heats (seeds 1 to `seeds`) of the golden heats' eight baseline riders, under
-// `rules` (#260: rules 2 for its par only).
+// `rules` (#260: the later rules for their par only). Under the graded range (#328) the same riders
+// ski the same way but shoot as gradedShot says, loops included: the baseline policy would fire five
+// shots in two seconds at any grade.
 export function simulate(course, seeds = SEEDS, rules = '1') {
-  return Array.from(
-    { length: seeds },
-    (_, i) => runHeat(course, entriesFromPersonas(baselineField), { seed: i + 1, rules }).heat,
-  )
+  const field = (seed) =>
+    rulesetOf(rules).range === 2
+      ? entriesFromPersonas(baselineField).map((e) => ({ ...e, drive: gradedDrive(e, rules, seed) }))
+      : entriesFromPersonas(baselineField)
+  return Array.from({ length: seeds }, (_, i) => runHeat(course, field(i + 1), { seed: i + 1, rules }).heat)
 }
+
+// Who shoots for a par: rules 3's plans a field of rivals, so its riders shoot as policy v3 does.
+// Rules 1b's sets a lone player's medals, so its riders shoot as the reference players do, elite for
+// the skill expert par is taken from and club for the rest. Rivals take some 4 s longer on the mat
+// than a player, enough for a novice to win gold against their par.
+function gradedShot({ id, persona }, rules, seed) {
+  if (rules === '3') return marksman(persona)
+  const shoot = {}
+  return (rider) => {
+    const { race, input } = rider
+    if (!race.shooting) return
+    const level = persona.skill >= EXPERT ? 'elite' : 'club'
+    shoot[race.next] ??= shooter(PRESETS[level], randomFrom(riderSeed(seed, `${id}/par/${race.next}`)))
+    input.aim = shoot[race.next](race)
+    if (input.aim.breath) input.keys.add('ShiftLeft')
+  }
+}
+
+function gradedDrive(entry, rules, seed) {
+  const shoot = gradedShot(entry, rules, seed)
+  return (rider, heat, dt) => {
+    rider.input.aim = null
+    if (rider.race.phase !== 'range') return entry.drive(rider, heat, dt)
+    rider.input.keys.clear()
+    rider.input.steer = 0
+    shoot(rider, heat, dt)
+  }
+}
+
+// The rules versions with a par of their own in rulesPar (#260, #328).
+export const PAR_RULES = ['2', '3', '1b']
+
+// Expert par is taken from riders of at least this skill.
+const EXPERT = 0.8
 
 // Median time at each 50 m mark, from 0 m, for finishers with skill 0.8 or more and for all finishers.
 function par(lattice, heats) {
@@ -143,7 +186,7 @@ function par(lattice, heats) {
       round(sampleStats(riders.map((r) => r.splits[i].t)).median, 2),
     ),
   ]
-  return { expert: at(finished.filter((r) => r.persona.skill >= 0.8)), field: at(finished) }
+  return { expert: at(finished.filter((r) => r.persona.skill >= EXPERT)), field: at(finished) }
 }
 
 // A function from an event to the lattice cell nearest it: its station, its line (the piste
@@ -282,13 +325,46 @@ export async function bakeCourse(engine, c, heats, byRules = {}) {
   })
 }
 
+// --par 3,1b: bakes only those rules' pars into the files that exist and leaves everything else in
+// them as it is, for a change to the graded range or its shooters (#328).
+function bakePars(rules, dir) {
+  const unknown = rules.filter((r) => !PAR_RULES.includes(r))
+  if (unknown.length) throw new Error(`--par ${unknown.join(',')}: use ${PAR_RULES.join(', ')}`)
+  for (const { id, run } of lines.toSorted((a, b) => a.run - b.run)) {
+    const c = makeCourse(grid, id)
+    const lattice = courseLattice(c)
+    const file = new URL(id + '.json', dir)
+    const baked = JSON.parse(readFileSync(file))
+    for (const r of rules) baked.rulesPar[r] = par(lattice, simulate(c, SEEDS, r))
+    writeFileSync(file, JSON.stringify(baked) + '\n')
+    const ends = rules.map(
+      (r) => `${r} ${baked.rulesPar[r].expert.at(-1)} / ${baked.rulesPar[r].field.at(-1)}`,
+    )
+    console.log(`${run} ${id}: expert / field par ${ends.join(', ')}`)
+  }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const engine = await loadEngine()
+  const { values } = parseArgs({
+    args: process.argv.slice(2).filter((a) => a !== '--'),
+    options: { par: { type: 'string' } },
+  })
   const dir = new URL('../../src/assets/lines/', import.meta.url)
+  if (values.par) bakePars(values.par.split(','), dir)
+  else await bakeAll(dir)
+}
+
+async function bakeAll(dir) {
+  const engine = await loadEngine()
   mkdirSync(dir, { recursive: true })
   for (const { id } of lines.toSorted((a, b) => a.run - b.run)) {
     const c = makeCourse(grid, id)
-    const baked = await bakeCourse(engine, c, simulate(c), { 2: simulate(c, SEEDS, '2') })
+    const baked = await bakeCourse(
+      engine,
+      c,
+      simulate(c),
+      Object.fromEntries(PAR_RULES.map((rules) => [rules, simulate(c, SEEDS, rules)])),
+    )
     writeFileSync(new URL(id + '.json', dir), JSON.stringify(baked) + '\n')
     console.log(`${baked.run} ${id}: ${PROFILES.map((p) => p + ' ' + baked.lines[p].cost).join(', ')}`)
   }

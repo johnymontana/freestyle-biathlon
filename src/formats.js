@@ -92,7 +92,9 @@ export const MARK = 50
 const MEDALS = ['gold', 'silver', 'bronze']
 
 // The medal for a time at the last par mark: gold at expert par or better, silver within half
-// the way to field par, bronze at field par. Start values: the par is baked without miss holds.
+// the way to field par, bronze at field par. The rules 1 par is baked without miss holds, as a run
+// under it has none; the graded range's par (#328) has the mat, the bolt and the loops in it, as its
+// runs do.
 export function parMedal(par, time) {
   const expert = par.expert.at(-1)
   const field = par.field.at(-1)
@@ -110,9 +112,9 @@ export const GHOST_KEY = 'rush.ghost.'
 
 export const parGhost = (par) => ({ source: 'par', times: [...par.field] })
 
-// The par a Time Challenge races: rules 1's, the solo rules (#260). A run alone races version 1b,
-// rules 1 with the graded range, by default (ADR 0050), which has no par of its own.
-export const challengePar = (lines) => parFor(lines, '1')
+// The par a Time Challenge races: its solo rules', version 1b with the graded range (ADR 0050, #328)
+// or version 1 with the old one (#260).
+export const challengePar = (lines, rules = '1') => parFor(lines, rules)
 
 // A rider's run as a ghost, from its heat splits; null if it reached no mark.
 export function splitsGhost(rider) {

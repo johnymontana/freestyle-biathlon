@@ -1510,7 +1510,7 @@ async function startSki(course, signal) {
   signal.throwIfAborted()
   const ready = lines?.status === 'fulfilled' && lines.value && policy.status === 'fulfilled'
   const baked = ready ? lines.value : null
-  const par = challengePar(baked)
+  const par = challengePar(baked, soloRules(rules))
   // A Time Challenge races the player's best on this course, or the par time until there is one.
   if (solo && par) challenge = new TimeChallenge(par, localStorage, course.id, rules)
   if ((field || solo) && !ready)

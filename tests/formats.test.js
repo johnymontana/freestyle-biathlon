@@ -151,7 +151,7 @@ test('a circuit pursuit starts on half the gaps of the heat the player came thro
   assert.equal(eventHeat({ ...lineup, format: 'race' }, loganLines).start.type, 'mass')
 })
 
-test('a rules 2 pursuit plans on rules 2 par, and a Time Challenge races rules 1 par (#260)', () => {
+test('a rules 2 pursuit plans on rules 2 par, and a Time Challenge races its solo rules’ par (#260, #328)', () => {
   const two = loganLines.rulesPar['2']
   assert.notDeepEqual(two, par)
   const entries = [{ id: 'player' }, ...entriesFromPersonas([persona(0.9), persona(0.3)])]
@@ -173,6 +173,8 @@ test('a rules 2 pursuit plans on rules 2 par, and a Time Challenge races rules 1
   assert.equal(eventHeat(lineup, loganLines, '2').rules, '2')
   assert.ok(!('rules' in heatOptions('pursuit', { par })))
   assert.equal(challengePar(loganLines), par)
+  assert.equal(challengePar(loganLines, '1b'), loganLines.rulesPar['1b'])
+  assert.deepEqual(delays({ lines: loganLines, rules: '3' }), delays({ par: loganLines.rulesPar['3'] }))
 })
 
 test("a circuit pursuit's first heat starts the player ahead of every rival in the stage's band", () => {
