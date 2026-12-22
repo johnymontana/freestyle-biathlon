@@ -109,7 +109,8 @@ https://www.arcgis.com/home/item.html?id=1cb9d1d3cbba4861b054896b00d4700d
 Layer 2, 2020-03-02 edit. Shore distance and estimated water level derived for game rendering.
 
 NPS Geologic Resources Inventory • Glacier National Park, 2020-04-24
-Adapted from Whipple (1992), USGS I-1508-F. Broad rock color groups and illustrative bedding.
+Adapted from Whipple (1992), USGS I-1508-F. Broad rock color groups and illustrative bedding,
+also drawn as the course map's generalised bedrock layer.
 https://irma.nps.gov/DataStore/Reference/Profile/1038956
 USGS Upper Midwest Environmental Sciences Center and NPS Vegetation Mapping Program
 Glacier National Park, 2007 record from August 1999 photographs. Historical vegetation groups.

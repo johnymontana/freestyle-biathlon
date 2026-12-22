@@ -755,3 +755,31 @@ export const scene = Object.freeze({
   // `cover` times the course's chord (at least `least` metres).
   drape: Object.freeze({ metresPerPixel: 5.5, pixels: 2048, cover: 2.6, least: 3200, opacity: 0.95 }),
 })
+
+// Life zones (#295): soft tints over the relief, darkest in the valley forests
+// and lightest in the alpine, so the steps read by lightness as well as hue;
+// the treeline belt adds a dot pattern. Ice and water keep the base map.
+// `step` is the fewest CSS pixels a sample spans.
+export const zones = Object.freeze({
+  colours: Object.freeze({
+    cedar: '#1e5b4a',
+    montane: '#9bbb59',
+    subalpine: '#3f7f8c',
+    belt: '#d9a441',
+    alpine: '#c3b3dd',
+    ice: '#ffffff',
+  }),
+  opacity: 0.42,
+  step: 2,
+  belt: Object.freeze({ spacing: 7, radius: 0.95, colour: '#5c4210', alpha: 0.7 }),
+})
+
+// Bedrock (#298): the four rock families of the scenery `stone` layer in their
+// colours in the field, the same linear colours the 3D cliffs use (rockGLSL in
+// src/winter-shader.js) in sRGB, as tints on rock and open ground above the
+// treeline. `cell` is the clip's sample spacing in metres.
+export const bedrock = Object.freeze({
+  colours: Object.freeze(['#a1766b', '#6a807b', '#aaa9a1', '#666971']),
+  opacity: 0.62,
+  cell: 40,
+})

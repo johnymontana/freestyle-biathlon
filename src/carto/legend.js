@@ -40,10 +40,12 @@ import {
 } from './style.js'
 import { font } from './text.js'
 import { COURSE_ENTRIES, COURSE_SECTIONS } from './legend-course.js'
+import { PARK_ENTRIES, PARK_SECTIONS } from './legend-park.js'
 
 export const SECTIONS = [
   { id: 'race', title: 'Race' },
   ...COURSE_SECTIONS,
+  ...PARK_SECTIONS,
   { id: 'flight', title: 'Flight' },
   { id: 'ground', title: 'Ground' },
   { id: 'water', title: 'Water and ice' },
@@ -678,6 +680,8 @@ export const ENTRIES = [
   { id: 'place', section: 'places', label: 'Place or facility', draw: symbolSwatch('place') },
   // The course map dialog's entries (#287, #288).
   ...COURSE_ENTRIES,
+  // The course map's life zones and bedrock (#295, #298).
+  ...PARK_ENTRIES,
 ]
 
 export const ENTRY = new Map(ENTRIES.map((e) => [e.id, e]))
