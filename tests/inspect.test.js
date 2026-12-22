@@ -180,7 +180,15 @@ test('the race worker loads a named inspection read inside a transaction', async
 
 test('one snow mesh deduplicates spots, fades confidence and follows a seek without any reads', () => {
   const course = { glades: [], at: (d) => ({ x: 0, y: 10, z: d, dx: 0, dz: 1 }) }
-  const world = { race: { course, d: 0 }, raceObjects: new Group() }
+  const properties = new Map()
+  let reflections = 0
+  const renderer = {
+    properties,
+    compile(mesh) {
+      properties.set(mesh.material, { currentProgram: { getUniforms: () => reflections++ } })
+    },
+  }
+  const world = { race: { course, d: 0 }, raceObjects: new Group(), renderer }
   const markers = snowMarkers(world)
   assert.equal(world.raceObjects.children.length, 0)
   const ice = { station: 5, lane: 4, kind: 'ice', source: 'saw', conf: 0.8 }
@@ -188,6 +196,7 @@ test('one snow mesh deduplicates spots, fades confidence and follows a seek with
   assert.notEqual(markerColor(ice), markerColor(tip))
   assert.notEqual(markerColor(ice), markerColor({ ...ice, kind: 'well' }))
   markers.set([ice, { ...ice, conf: 0.2 }, tip, { ...tip, station: 16 }])
+  assert.equal(reflections, 1)
   assert.equal(world.raceObjects.children.length, 1)
   const [mesh] = world.raceObjects.children
   assert.ok(mesh.isInstancedMesh)
@@ -196,6 +205,7 @@ test('one snow mesh deduplicates spots, fades confidence and follows a seek with
   markers.draw(10)
   assert.equal(mesh.count, 3)
   markers.draw(400)
+  assert.equal(reflections, 1)
   assert.equal(mesh.count, 0)
   markers.highlight({ key: 'r13:s1:l3' })
   assert.equal(mesh.count, 1)
