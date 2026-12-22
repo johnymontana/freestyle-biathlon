@@ -17,6 +17,7 @@ import { grid } from './grid.js'
 
 // Layers that draw furniture or lettering with no key entry of their own.
 const UNKEYED = [
+  'feature focus',
   'scale bar',
   'north',
   'probe',

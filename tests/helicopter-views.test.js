@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { createServer } from 'vite'
+import { height as heightText } from '../src/carto/units.js'
 import { Flight } from '../src/flight-motion.js'
 import { flightGround } from '../src/flight-ground.js'
 import { flightTerrain } from '../src/flight-terrain.js'
@@ -161,7 +162,7 @@ test('cockpit attitude, compass, ground speed and vertical readings use the supp
     'HEIGHT',
     '6.3 m',
     'ALTITUDE',
-    Math.round(flight.altitude) + ' m',
+    heightText(flight.altitude),
   ])
   // The heading box tops the compass arc; scale labels are tens of degrees or N, E, S and W.
   assert.equal(labels.at(-1), '270°')

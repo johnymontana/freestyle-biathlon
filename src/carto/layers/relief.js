@@ -646,6 +646,17 @@ export function reliefPainter(grid, { canvas, schedule, budget = 20 * TILE * TIL
     })
     return labels
   }
+  // Drops the tiles whose contours or colours a setting changed (#300); they paint again on
+  // demand. The overview and park tiles have neither contours nor units, so they stay.
+  draw.refresh = () => {
+    for (const [k, e] of tiles)
+      if (k[0] > '1') {
+        tiles.delete(k)
+        used -= e.size
+      }
+    for (const [k, t] of queue) if (t.b > 1) queue.delete(k)
+    if (job && job.b > 1) job = null
+  }
   return draw
 }
 

@@ -30,6 +30,7 @@ import './performance.css'
 import './place-card.css'
 // The run map (#299), on the results panel and in replay.
 import './run-map.css'
+import './flight-guidance.css'
 import './guide-range.css'
 import { unpack } from './terrain.js'
 import heightUrl from './assets/geo/glacier.bin?url'
@@ -96,7 +97,7 @@ import { Autopilot } from './autopilot.js'
 import { dropFor, flightGuide } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
-import { flightGuidance, flightLesson } from './flight-guidance.js'
+import { along as alongText, height as heightText, inUnits, short, speedNumber } from './carto/units.js'
 import { Race, SUBSTEP, loopAt, rangeName, time, wipeout } from './race.js'
 import { STAGES } from './range-grades.js'
 import { Sound, tracks } from './audio.js'
@@ -394,7 +395,8 @@ const settings = setup(
     if (key === 'bindings') keyHints()
     if (key === 'trickAssist' && race) race.assist = value
     if (key === 'palette' || key === 'captionSize' || key === 'captionBackground') senses()
-    if (key === 'minimap' && atlas) atlas.miniMode = value
+    // The maps' settings and every reading's units (#300).
+    atlas?.configure(options)
     // The flight pause menu opens these settings; Handling applies on resume.
     if (key === 'handling' && air?.flight) air.flight.handling = value
     if (key === 'reduceMotion' && air?.flight) air.flight.reduceMotion = value
@@ -424,7 +426,7 @@ const ready = Promise.all([
       relief(grid, park),
       graphics,
     )
-    atlas.miniMode = options.minimap
+    atlas.configure(options)
     // The profile holds the wildlife sightings the map and the guides show (#296).
     atlas.records = profile
   })
@@ -1048,7 +1050,7 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
   }
   air.park = flightLandscape(scene, ground, assets)
   air.views = helicopterViews(scene, assets.helicopter, { height: air.park.height, land: ground.land })
-  air.hud = flightGuidance($('flight'), atlas, air.park)
+  air.hud = atlas.flightHud($('flight'), air.park)
   pilot.mount($('flight'), options, air.hud)
   const site = fresh ? tour.start() : tour.resume()
   const { x, z } = site
@@ -1080,7 +1082,7 @@ function lesson(dt) {
   const { contact, autopilot } = air
   const time = contact.parked || autopilot.isActive || air.lesson === null ? null : (air.lesson += dt)
   const touch = mobile()
-  return flightLesson(contact, time, { touch, sticks: touch || readPad(), swap: options.swap })
+  return atlas.flightLesson(contact, time, { touch, sticks: touch || readPad(), swap: options.swap })
 }
 
 function drawFlight(event) {
@@ -1147,7 +1149,10 @@ function offerRuns(arrival) {
     .sort((a, b) => Number(b.id === tour.objective) - Number(a.id === tour.objective))
   const choices = courses.map((l) => {
     const level = l.level + (l.difficulty ? ' · ' + l.difficulty + '/6' : '')
-    return [`Ski ${runNumber(l)} ${l.name}<small>${level} · ${l.drop} m ↓</small>`, () => loadScene('ski', l)]
+    return [
+      `Ski ${runNumber(l)} ${l.name}<small>${level} · ${heightText(l.drop)} ↓</small>`,
+      () => loadScene('ski', l),
+    ]
   })
   panel(
     arrival ? 'Landing · ' + arrival.grade + ' · ' + arrival.points + ' / 100' : 'Tour resumed',
@@ -1790,10 +1795,7 @@ function openWeather() {
   show('hud', false)
   document.querySelector('#game > nav').hidden = true
   show('weatherView')
-  set(
-    'weatherPlace',
-    race.course.name + '  ·  ' + Math.round(race.course.at(race.d).y).toLocaleString('en-US') + ' m',
-  )
+  set('weatherPlace', race.course.name + '  ·  ' + heightText(race.course.at(race.d).y))
   $('timeLapse').setAttribute('aria-pressed', 'false')
   chooseWeather(world.mode)
   $('forecasts').children[world.mode].focus({ preventScroll: true })
@@ -1895,9 +1897,7 @@ function browseGuide(step, wild = !!animalView) {
   behaviorButton()
   set(
     'guidePlace',
-    wild
-      ? 'Drag to orbit  ·  Race paused'
-      : race.course.name + '  ·  ' + stop.altitude.toLocaleString('en-US') + ' m',
+    wild ? 'Drag to orbit  ·  Race paused' : race.course.name + '  ·  ' + heightText(stop.altitude),
   )
   set('guideName', stop.name)
   atlas.guide(stop.name, race.course, wild)
@@ -1986,7 +1986,7 @@ function resultsPanel(prev) {
       '</div>'
     : ''
   panel(
-    race.course.name + ' · ' + race.course.km + ' km',
+    race.course.name + ' · ' + alongText(race.course.km * 1000),
     complete
       ? 'Tour complete'
       : race.score > prev
@@ -2116,7 +2116,8 @@ function rangeReadout(r) {
   if (!s || r.phase !== 'range' || !(s.grade.wind.mean || s.grade.wind.gust)) return ''
   const w = s.wind
   const wind =
-    'Wind ' + (Math.abs(w) * WIND_SPEED).toFixed(1) + ' m/s ' + (Math.abs(w) < 0.05 ? '·' : w > 0 ? '→' : '←')
+    inUnits('Wind ' + (Math.abs(w) * WIND_SPEED).toFixed(1) + ' m/s ') +
+    (Math.abs(w) < 0.05 ? '·' : w > 0 ? '→' : '←')
   // The sight (#315): zeroed by the game, or the player's clicks, right positive.
   const clicks = r.clicks + (r.clickQueue ?? 0)
   const sight =
@@ -2223,9 +2224,7 @@ function drawGraded(r, loopLine) {
     )
     $('gWind').setAttribute(
       'aria-label',
-      'Wind ' +
-        (Math.abs(w) * WIND_SPEED).toFixed(1) +
-        ' m/s ' +
+      inUnits('Wind ' + (Math.abs(w) * WIND_SPEED).toFixed(1) + ' m/s ') +
         (half ? (w > 0 ? 'to the right' : 'to the left') : ''),
     )
     const clicks = r.clicks + (r.clickQueue ?? 0)
@@ -2542,7 +2541,7 @@ function styleHUD(r) {
               : s.powder < 0.1
                 ? 'Packed snow'
                 : 'Powder · ' + Math.round(s.powder * 20) * 5 + ' cm'
-    set('surface', text)
+    set('surface', inUnits(text))
     $('surface').classList.toggle('caution', s.shock > 0.1 || s.well > 0.2 || s.ice > 0.42)
   }
   show('combo', flight)
@@ -2564,14 +2563,14 @@ function styleHUD(r) {
   set(
     'notice',
     fork
-      ? r.warning
+      ? inUnits(r.warning)
       : flight
         ? ''
         : r.approach
           ? r.launchReady
             ? 'Loaded!'
             : 'Hold ' + jumpKey + ' for big air'
-          : r.warning,
+          : inUnits(r.warning),
   )
   if (!flight) return
   const last = a.rot.at(-1)
@@ -2596,7 +2595,7 @@ function styleHUD(r) {
   )
   const queued = a.queue.map((k) => allMoves[k].name).join(' + ')
   const title = last ? allMoves[last.type].name : a.large ? 'XL air' : a.ramp ? 'Big air' : 'Freestyle'
-  set('airStats', (a.preload ? 'Loaded  /  ' : '') + r.lift.toFixed(1) + ' m  ·  ' + remain.toFixed(1) + 's')
+  set('airStats', (a.preload ? 'Loaded  /  ' : '') + short(r.lift) + '  ·  ' + remain.toFixed(1) + 's')
   set('trickName', title)
   set(
     'tally',
@@ -2733,15 +2732,15 @@ function drawHUD(dt) {
       show('gLoop', false)
     }
   } else {
-    set('speed', String(Math.round((r.air?.forward ?? r.speed) * 3.6)))
+    set('speed', String(speedNumber(r.air?.forward ?? r.speed)))
     styleHUD(r)
     // The track-up minimap turns, so it draws every other frame (under 1 degree a step at
     // 60 fps); the whole-course map and the height strip every sixth (#290).
     const readout = frame % 6 === 0
-    if (readout || (options.minimap === 'track' && frame % 2 === 0)) {
+    if (readout || (atlas.miniMode === 'track' && frame % 2 === 0)) {
       atlas.follow(r.course, r.d, r.lateral, r.grade, hudField?.others(), readout)
     }
-    if (readout && mobile()) set('nextFeature', nextFeature(r))
+    if (readout && mobile()) set('nextFeature', inUnits(nextFeature(r)))
   }
   if (frame % 2 === 0) sound.mix(r.phase, r, world.conditions.gusts)
 }

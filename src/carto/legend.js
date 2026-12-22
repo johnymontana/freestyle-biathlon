@@ -7,6 +7,7 @@
 // No DOM here: src/atlas.js builds the key's markup and gives each swatch a
 // canvas context, sized in CSS pixels.
 import { arrow, dot, stroke } from './draw.js'
+import { TAWS } from './heights.js'
 import { KINDS } from './layers/facilities.js'
 import { seaArrow } from './layers/divide.js'
 import { pinBody, pinCheck } from './layers/pins.js'
@@ -39,6 +40,9 @@ import {
   weights,
 } from './style.js'
 import { font } from './text.js'
+import { paletteKey } from './palette.js'
+import { contourLines } from './layers/contours.js'
+import { height, heightName, heightNumber, usUnits } from './units.js'
 import { COURSE_ENTRIES, COURSE_SECTIONS } from './legend-course.js'
 import { PARK_ENTRIES, PARK_SECTIONS } from './legend-park.js'
 import { WILDLIFE_ENTRIES, WILDLIFE_SECTIONS } from './legend-wildlife.js'
@@ -75,7 +79,7 @@ function patch(c, w, h, colour, inset = 1) {
 }
 const ground1 = tint(1600)
 // The swatch's lettering face.
-const small = { family: 'Barlow, sans-serif', style: 'normal', weight: 700, size: 10 }
+const small = { family: 'Barlow, sans-serif', style: 'normal', weight: 700, size: 11 }
 
 const centre = (draw) => (c, w, h) => draw(c, w / 2, h / 2)
 const symbolSwatch = (id, size) => centre((c, x, y) => symbol(c, id, x, y, size))
@@ -138,7 +142,7 @@ const divideSwatch = (cls) =>
     c.stroke()
     c.setLineDash([])
   })
-const lines = (band) => contours.bands[band] ?? contours.bands.course
+const lines = (band) => contourLines(band) ?? contourLines('course')
 const contourSwatch = (kind) =>
   onGround((c, w, h, band) => {
     const weight = weights[band].contour
@@ -171,7 +175,7 @@ function turnPoint(c, x, y) {
   c.fill()
   stroke(c, legacy.acid, 1.6)
 }
-const pinMode = { dot: 8, font: 10, radius: 9, check: 9 }
+const pinMode = { dot: 8, font: 11, radius: 9, check: 9 }
 const pin = (done) => (c, w, h) => {
   c.textAlign = 'center'
   pinBody(c, w / 2, h / 2, '01', pinMode, false, true)
@@ -254,13 +258,13 @@ export const ENTRIES = [
   {
     id: 'taws-amber',
     section: 'flight',
-    label: 'Ground within 150 m below',
+    label: () => 'Ground within ' + height(TAWS.caution) + ' below',
     draw: (c, w, h) => tawsSwatch(c, w, h, 'amber'),
   },
   {
     id: 'height-steps',
     section: 'flight',
-    label: 'Height steps, ' + flight.steps.limits.join(', ') + ' m',
+    label: () => 'Height steps, ' + flight.steps.limits.map(heightNumber).join(', ') + ' ' + heightName(),
     wide: true,
     draw(c, w, h) {
       const n = flight.steps.colours.length
@@ -276,7 +280,7 @@ export const ENTRIES = [
   {
     id: 'mef',
     section: 'flight',
-    label: 'Highest ground in its grid square, in hundreds of metres',
+    label: () => 'Highest ground in its grid square, in hundreds of ' + (usUnits() ? 'feet' : 'metres'),
     draw: centre((c, x, y) => {
       patch(c, x * 2, y * 2, ground1)
       c.fillStyle = flight.mef.colour
@@ -323,15 +327,15 @@ export const ENTRIES = [
   {
     id: 'spot-height',
     section: 'flight',
-    label: 'Highest ground in view, m',
+    label: () => 'Highest ground in view, ' + heightName(),
     draw: centre((c, x, y) => {
       c.beginPath()
       c.arc(x, y + 4, 2.2, 0, 2 * Math.PI)
       c.fillStyle = flight.spot.colour
       c.fill()
-      c.font = font(flight.spot, 10)
+      c.font = font(flight.spot, 11)
       c.textAlign = 'center'
-      c.fillText('2,641', x, y - 4)
+      c.fillText(heightNumber(2641), x, y - 4)
     }),
   },
   {
@@ -348,7 +352,7 @@ export const ENTRIES = [
   {
     id: 'height',
     section: 'ground',
-    label: 'Height, ' + key.ramp[0] + ' to ' + key.ramp[1] + ' m',
+    label: () => 'Height, ' + heightNumber(key.ramp[0]) + ' to ' + height(key.ramp[1]),
     wide: true,
     draw(c, w, h) {
       const [lo, hi] = key.ramp
@@ -371,7 +375,7 @@ export const ENTRIES = [
         [hi, 'right', w - 1],
       ]) {
         c.textAlign = align
-        c.fillText(m + (m === hi ? ' m' : ''), x, h)
+        c.fillText(m === hi ? height(m) : heightNumber(m), x, h)
       }
     },
   },
@@ -450,19 +454,24 @@ export const ENTRIES = [
   {
     id: 'contour',
     section: 'ground',
-    label: (band) => 'Contour, every ' + lines(band).minor + ' m',
+    label: (band) => 'Contour, every ' + lines(band).minor + ' ' + heightName(),
     draw: contourSwatch('minor'),
   },
   {
     id: 'contour-index',
     section: 'ground',
-    label: (band) => 'Index contour, every ' + lines(band).index + ' m',
+    label: (band) => 'Index contour, every ' + lines(band).index + ' ' + heightName(),
     draw: contourSwatch('index'),
   },
   {
     id: 'contour-helper',
     section: 'ground',
-    label: (band) => 'Helper contour, ' + (lines(band).helper || 10) + ' m, on gentle ground',
+    label: (band) =>
+      'Helper contour, ' +
+      (lines(band).helper || contourLines('detail').helper) +
+      ' ' +
+      heightName() +
+      ', on gentle ground',
     draw: contourSwatch('helper'),
   },
   // Water and ice.
@@ -708,6 +717,8 @@ export function legendFor(keys, band) {
 // A string that changes when the key would: compare before rebuilding it.
 export const legendSignature = (keys, band) =>
   band +
+  heightName() +
+  paletteKey() +
   ':' +
   ENTRIES.filter((e) => keys.has(e.id))
     .map((e) => e.id)

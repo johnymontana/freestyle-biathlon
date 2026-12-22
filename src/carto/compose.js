@@ -22,6 +22,7 @@ import { pads } from './layers/pads.js'
 import { pins } from './layers/pins.js'
 import { places } from './layers/places.js'
 import { here } from './layers/position.js'
+import { featureFocus } from './layers/focus.js'
 import { probe } from './layers/probe.js'
 import { relief } from './layers/relief.js'
 import { roads } from './layers/roads.js'
@@ -108,6 +109,8 @@ courseStack.splice(courseStack.indexOf(water) + 1, 0, zoneOverlay)
 courseStack.splice(courseStack.indexOf(zoneOverlay) + 1, 0, bedrockOverlay)
 // Wildlife (#296): goat cliffs and sightings over the course's marks, under the position and probe.
 courseStack.splice(courseStack.indexOf(here), 0, goatCliffLayer, sightingMarks)
+// The keyboard's focus on a feature (#300), over everything but the probe.
+courseStack.splice(courseStack.indexOf(probe), 0, featureFocus)
 
 export const presets = {
   courseMap: preset(courseStack, { pinMode: 'course' }),

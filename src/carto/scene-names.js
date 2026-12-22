@@ -52,5 +52,5 @@ export function sceneNames(gazetteer = [], points = []) {
     .map(([p]) => p)
 }
 
-/** A height as the 3D views letter it under a peak's name: "2,493 m". */
-export const heightLabel = (metres) => Math.round(metres).toLocaleString('en-US') + ' m'
+/** A height as the 3D views letter it under a peak's name: "2,493 m", or feet (#300). */
+export { height as heightLabel } from './units.js'

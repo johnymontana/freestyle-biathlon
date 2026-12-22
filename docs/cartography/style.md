@@ -107,7 +107,7 @@ Rock-class ground from 25° up and any snow-free ground steeper than 52° (`grou
 | `contours.thin`         | 2 px                            | Where minor lines come closer, only index lines stay                                     |
 | `contours.label`        | Barlow Condensed 500, 11 px     | Index heights at the course and detail bands, `contour.label` on ground, blue on ice     |
 
-Inks follow the Swiss convention: `contour.ground` on ground, `contour.ice` on the named glaciers' 2015 ice and on perennial snow. On steep rock minor lines give way to the rock drawing and index lines lighten by up to 45%. Index heights are in metres, set in ladders up the fall line from seeds on a world lattice 190 tile pixels apart, up to three each way, upright to the slope with the top pointing uphill, and the line breaks under each number. They avoid lakes, steep rock and lines too close to hold them. The game has no units setting, so heights are metres only.
+Inks follow the Swiss convention: `contour.ground` on ground, `contour.ice` on the named glaciers' 2015 ice and on perennial snow. On steep rock minor lines give way to the rock drawing and index lines lighten by up to 45%. Index heights are in metres, set in ladders up the fall line from seeds on a world lattice 190 tile pixels apart, up to three each way, upright to the slope with the top pointing uphill, and the line breaks under each number. They avoid lakes, steep rock and lines too close to hold them. With US units the lines are traced again at round feet: every 200 ft with an index line each 1,000 ft at the valley band, 80 and 400 ft closer in, and 40 ft with index lines each 400 ft at the detail band (`contours.feet`).
 
 Contour widths are constant in tile pixels: a line on a 50° slope is as wide as one on a 10° slope. Because the tiles scale with zoom inside a band, a line's CSS width varies by up to twice either way of the nominal weight as the map zooms within a band.
 
@@ -165,7 +165,7 @@ Beyond the survey the sheet shows the lowest ramp colour. Trails are dashed in `
 | `game.orange` | `#ff8b49` | Ranges, aircraft heading         |
 | `game.ink`    | `#04172b` | Casings, halos, game labels      |
 
-`gameColourSafe` is the colour-safe slot. It aliases these values until the colour-safe setting reaches the maps (#300).
+`gameColourSafe` keeps these values: they stay apart under the colour vision check [below](#units-colour-vision-and-access).
 
 The race line reaches at least 3:1 against both the lightest snow and the darkest forest: the ink casing carries it on snow and the acid carries it on forest. `tests/carto-style.test.js` checks this.
 
@@ -411,6 +411,27 @@ The scout, the race skyline, the weather panorama and the flight tags name place
 | `scene.drape`    | 5.5 m a CSS pixel, up to 2048 texels, 2.6 times the chord | The **Map drape** toggle: the course map's contours and slope classes laid over the terrain  |
 
 The skyline weighs a name's distance by its type (`SKYLINE_WEIGHT`), so a lake, pass or glacier shows only when it is well nearer than a peak, and keeps the caps of three labels (four in the panorama, two on narrow screens). Labels rank from a 4 m cell of the camera position, so a replay frame shows the same names however a seek reached it. The scout opens looking up the fall line from below the finish, turned 0.62 rad to one side; `BEARINGS` in `src/scout.js` holds a bearing for any course where that hides the line (none does today). The compass turns with the view and faces north on a tap.
+
+## Units, colour vision and access (#300)
+
+`Atlas.configure` passes the player's settings to every map: units, coordinates, colours and reduced motion.
+
+- **Units.** Data and state stay in metres. `src/carto/units.js` turns them into text, metric or US, and is the only place that does. A layer calls `height`, `distance`, `along`, `speed`, `rate` or `depth` when it draws, and never caches the text without the unit in its key. The scale bar picks a round length in the player's units and gives the other unit under it in small type; it is the one place both appear.
+- **North and position.** North is grid north, UTM zone 12N. `src/carto/coordinates.js` gives the readout's position as degrees or UTM and the angle between grid and true north at the view's centre, which the credits state. In the park grid north lies about 2° west of true. No map shows magnetic north.
+- **Colour vision.** With Colours set to Colour-safe, the slope, life zone and bedrock layers take `slopeColourSafe`, `zonesColourSafe` and `bedrockColourSafe` through `src/carto/palette.js`. `tests/carto-palette.test.js` simulates protanopia and deuteranopia (Machado and others, 2009) on five ground tones and holds a least CIEDE2000 difference between any two classes, the bare ground included.
+
+| Class set         | Standard: normal, protan, deutan | Colour-safe: normal, protan, deutan | Back-up that needs no colour                                 |
+| ----------------- | -------------------------------- | ----------------------------------- | ------------------------------------------------------------ |
+| Slope             | 13.3, 7.4, 5.4                   | 18.1, 14.4, 11.1                    | Stripes over 40 and 45 degrees, and the angle in the readout |
+| Life zones        | 7.4, 1.9, 2.5                    | 13.9, 8.3, 11.5                     | Dots on the treeline belt, and the zone in the readout       |
+| Bedrock           | 5.9, 0.7, 1.1                    | 18.4, 17.1, 18.7                    | The rock family in the readout                               |
+| Terrain awareness | 21.2, 15.8, 13.6                 | The same tokens                     | Stripes on red                                               |
+| Run speed         | 24.6, 13.3, 13.8                 | The same tokens                     | Lightness rises with speed                                   |
+| Pads and marks    | 20.3, 9.6, 10.6                  | The same tokens                     | A shape for each kind                                        |
+
+- **Screen readers and keys.** `src/atlas-access.js` labels the map with its course, district, scale and readout, lists the course's features in a hidden list, and gives the keyboard the same map: Tab walks badges, pins or features, arrows pan, + and − zoom, 0 frames the course, Enter opens, K and L open the key and the layers.
+- **Motion.** With reduced motion, from the game's setting or the system's, track-up and automatic maps stay north-up and zooms do not ease.
+- **Size.** No map lettering is under 11 px, and map buttons are at least 44 px on touch screens. `tests/carto-units.test.js` and `tests/e2e/maps.e2e.js` check both.
 
 ## Life zones (#295)
 

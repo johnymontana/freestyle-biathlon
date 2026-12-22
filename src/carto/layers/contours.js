@@ -8,16 +8,24 @@
 // lines are 1.6 times the weight. Where minor lines come closer than
 // `contours.thin` CSS pixels, on cliffs, only the index lines stay, and on
 // steep rock the rock drawing carries the form. Index lines carry their
-// height in metres at the course and detail bands, upright to the slope with
+// height in the player's units (#300) at the course and detail bands, upright to the slope with
 // the top uphill, set in ladders up the fall line, with the line broken
 // under the number. The overlay and the label list bake with the relief tile;
 // the layer below only draws them.
 import { mark } from '../keys.js'
 import { contour, contours as style, rgb, weights } from '../style.js'
+import { heightUnit, usUnits } from '../units.js'
 import { font } from '../text.js'
 import { hash, smoothstep, stamp } from '../ink.js'
 
 const RAD = Math.PI / 180
+
+// A band's intervals in the player's units (#300), with `unit` metres to one of them: round
+// metres from style.bands, or round feet from style.feet.
+export function contourLines(band) {
+  const lines = style.bands[band]
+  return lines && { ...lines, ...(usUnits() ? style.feet[band] : null), unit: heightUnit() }
+}
 
 // Marching-squares segments for a cell, by corner case: bit 1 the north-west
 // corner, 2 north-east, 4 south-east, 8 south-west, set where the corner is at
@@ -101,7 +109,7 @@ export function trace(heights, n, step, a0, a1, b0, b1, emit) {
         for (let s = 0; s < pairs.length; s += 2) {
           const ka = edge(h, a, b, pairs[s], level, P),
             kb = edge(h, a, b, pairs[s + 1], level, Q)
-          emit(level, P[0], P[1], Q[0], Q[1], ka, kb, gx, gy, q)
+          emit(level, P[0], P[1], Q[0], Q[1], ka, kb, gx, gy, q, k)
         }
       }
     }
@@ -158,7 +166,7 @@ const textWidth = (text) => text.length * style.label.type.size * 0.5
 // height grid node of that slope is; water(u, v) whether a tile pixel is a
 // lake, where labels never go.
 export function* stroke(overlay, size, band, heights, n, p, m, x0, z0, { ice, rock, cliff, water }) {
-  const lines = style.bands[band]
+  const lines = contourLines(band)
   if (!lines) return []
   const w = weights[band].contour
   const minorWidth = w.minor / lines.scale,
@@ -167,23 +175,27 @@ export function* stroke(overlay, size, band, heights, n, p, m, x0, z0, { ice, ro
     minor = new Float32Array(size * size),
     helper = lines.helper ? new Float32Array(size * size) : null
   const step = lines.helper || lines.minor || lines.index
+  // Whole numbers of steps, since a level in feet is no whole number of metres.
+  const perIndex = lines.index / step,
+    perMinor = lines.minor / step,
+    minorMetres = lines.minor * lines.unit
   const thin = style.thin / lines.scale,
     flat = Math.tan(style.flat * RAD) * m,
     period = (style.dash[0] + style.dash[1]) / lines.scale,
     on = style.dash[0] / lines.scale
   const o = 0.5 - p
-  const emit = (level, ax, ay, bx, by, ka, kb, gx, gy, q) => {
+  const emit = (level, ax, ay, bx, by, ka, kb, gx, gy, q, n) => {
     const g = Math.hypot(gx, gy)
     const u = (ax + bx) / 2 + o,
       v = (ay + by) / 2 + o
     // From the cell's own corner, so both tiles at an edge agree.
     const steepRock = cliff(q, g / m)
-    if (level % lines.index === 0) {
+    if (n % perIndex === 0) {
       // Index lines stay on cliffs, lighter on steep rock.
       const a = 1 - 0.45 * steepRock
       stamp(index, size, size, ax + o, ay + o, bx + o, by + o, indexWidth, a)
-    } else if (lines.minor && level % lines.minor === 0) {
-      const a = smoothstep(thin * 0.8, thin * 1.4, lines.minor / Math.max(g, 1e-6)) * (1 - steepRock)
+    } else if (perMinor && n % perMinor === 0) {
+      const a = smoothstep(thin * 0.8, thin * 1.4, minorMetres / Math.max(g, 1e-6)) * (1 - steepRock)
       if (a > 0.02) stamp(minor, size, size, ax + o, ay + o, bx + o, by + o, minorWidth, a)
     } else if (helper && g < flat) {
       // Dashes fixed to the world along the line's direction.
@@ -194,7 +206,7 @@ export function* stroke(overlay, size, band, heights, n, p, m, x0, z0, { ice, ro
     }
   }
   for (let b = p - 2; b < p + size + 1; b += 64) {
-    trace(heights, n, step, p - 2, p + size + 1, b, Math.min(p + size + 1, b + 64), emit)
+    trace(heights, n, step * lines.unit, p - 2, p + size + 1, b, Math.min(p + size + 1, b + 64), emit)
     yield
   }
 
@@ -252,6 +264,7 @@ export function* stroke(overlay, size, band, heights, n, p, m, x0, z0, { ice, ro
 // crossed where the lines are far enough apart to hold a number.
 function ladders(heights, n, p, m, x0, z0, size, lines, { water, rock, ice }) {
   const { label } = style
+  const interval = lines.index * lines.unit
   const at = (a, b) => {
     const i = Math.min(n - 2, Math.max(0, Math.floor(a))),
       j = Math.min(n - 2, Math.max(0, Math.floor(b)))
@@ -289,14 +302,15 @@ function ladders(heights, n, p, m, x0, z0, size, lines, { water, rock, ice }) {
           const nh = at(nu + p - 0.5, nv + p - 0.5)
           const lo = Math.min(h, nh),
             hi = Math.max(h, nh)
-          const level = Math.floor(hi / lines.index) * lines.index
+          const nth = Math.floor(hi / interval),
+            level = nth * interval
           if (level > lo && level <= hi && hi > lo) {
             const t = (level - h) / (nh - h)
             const lu = u + (nu - u) * t,
               lv = v + (nv - v) * t
-            const text = String(level)
+            const text = String(nth * lines.index)
             const r = (textWidth(text) / 2 + label.gap) / lines.scale + 2
-            const spacing = lines.index / g
+            const spacing = interval / g
             const ok =
               lu > r &&
               lv > r &&
@@ -339,7 +353,7 @@ export const contours = {
   bands: Object.keys(style.bands).filter((b) => style.bands[b]),
   keys: ['contour', 'contour-index', 'contour-helper'],
   draw(c, view, state) {
-    const lines = style.bands[view.band]
+    const lines = contourLines(view.band)
     if (state.relief) {
       if (lines.minor) mark(state, 'contour')
       if (lines.index) mark(state, 'contour-index')

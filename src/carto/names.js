@@ -3,6 +3,7 @@
 import { cover } from '../terrain.js'
 import { lakeGrowth, typeClasses } from './style.js'
 import { along, box, font, pathLength, smooth } from './text.js'
+import { height } from './units.js'
 
 // Rank 1 shows from the park band down, rank 2 from district, rank 3 from
 // valley and rank 4 at the course and detail bands.
@@ -195,7 +196,7 @@ export function nameCandidates(c, view, state) {
       const e = t.elevation
       if (close && g.class === 'peak' && g.elev != null)
         lines.push({
-          t: Math.round(g.elev) + ' m',
+          t: height(g.elev),
           f: font(t, size * e.scale, e.weight),
           k: e.colour,
           size: size * e.scale,

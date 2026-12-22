@@ -88,7 +88,7 @@ export const runTrackLayer = {
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1],
           b = pts[i]
-        if (b.d - a.d > 3 * 5 || speedStep(limits, (a.speed + b.speed) / 2) !== step) continue
+        if (b.d - a.d > 3 * 5 || speedStep(limits, (a.speed + b.speed) / 2, state.run.per) !== step) continue
         c.moveTo(...view.xy(a.x, a.z))
         c.lineTo(...view.xy(b.x, b.z))
         segments++

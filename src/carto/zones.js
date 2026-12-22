@@ -8,6 +8,7 @@
 // which scatters single stands, is left out so the zones follow the ground.
 import { habitat } from '../botany.js'
 import { clamp } from '../terrain.js'
+import { height } from './units.js'
 
 // In order up the mountain. 'ice' is water and permanent snow or ice.
 export const ZONES = Object.freeze(['cedar', 'montane', 'subalpine', 'belt', 'alpine', 'ice'])
@@ -89,7 +90,6 @@ const IN = {
   alpine: 'in the alpine',
   ice: 'by ice or water',
 }
-const metres = (m) => Math.round(m).toLocaleString('en-US') + ' m'
 
 // The course panel's note (#295), from the zones at the run's ends and the
 // modelled treeline. `westOf(x, z)` gives the side of the Continental Divide;
@@ -110,25 +110,25 @@ export function zoneNote(course, westOf = () => course.west, side = null) {
     east = treelineOf(course.grid, false)
   const run =
     from === to
-      ? 'This run stays ' + IN[from] + ', from ' + metres(a.alt) + ' to ' + metres(b.alt) + '.'
-      : 'This run starts ' + IN[from] + ' at ' + metres(a.alt) + ' and ends ' + IN[to] + '.'
+      ? 'This run stays ' + IN[from] + ', from ' + height(a.alt) + ' to ' + height(b.alt) + '.'
+      : 'This run starts ' + IN[from] + ' at ' + height(a.alt) + ' and ends ' + IN[to] + '.'
   const line =
     side === 'divide'
       ? 'This line lies on the Continental Divide: treeline is near ' +
-        metres(west) +
+        height(west) +
         ' on the west side and ' +
-        metres(east) +
+        height(east) +
         ' on the drier, windier east side.'
       : westSide
         ? 'Treeline here is near ' +
-          metres(west) +
+          height(west) +
           ', ' +
-          metres(west - east) +
+          height(west - east) +
           ' higher than on the drier, windier east side of the Divide.'
         : 'Treeline here is near ' +
-          metres(east) +
+          height(east) +
           ', ' +
-          metres(west - east) +
+          height(west - east) +
           ' lower than west of the Divide, on the drier, windier east side.'
   return run + ' ' + line
 }
