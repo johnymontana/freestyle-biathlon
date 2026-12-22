@@ -566,7 +566,7 @@ export async function openMinds(
       const i = plan.pick({
         clock: heat.clock,
         spent,
-        busy: pacing && engine.hasPending?.() && !states.some((s) => s.resume),
+        busy: (k) => pacing && !states[k].resume && engine.hasPending?.(),
         count: counting ? counting.race.count : null,
         due: (k) =>
           !!states[k].resume ||

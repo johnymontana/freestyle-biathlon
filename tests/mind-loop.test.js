@@ -43,13 +43,25 @@ test('the scheduler gives one rider a frame, each at most `rate` a second, and n
 
 test('a queued worker request costs at most one eligible draw and never changes rider order', () => {
   const plan = scheduler(2)
-  assert.equal(plan.pick({ clock: 1, busy: true }), null)
-  assert.equal(plan.pick({ clock: 1.1, busy: true, spent: FRAME_BUDGET_MS }), null)
-  assert.equal(plan.pick({ clock: 1.2, busy: true }), 0)
-  assert.equal(plan.pick({ clock: 1.3, busy: true }), null)
+  const busy = () => true
+  assert.equal(plan.pick({ clock: 1, busy }), null)
+  assert.equal(plan.pick({ clock: 1.1, busy, spent: FRAME_BUDGET_MS }), null)
+  assert.equal(plan.pick({ clock: 1.2, busy }), 0)
+  assert.equal(plan.pick({ clock: 1.3, busy }), null)
   assert.equal(plan.pick({ clock: 1.4 }), 1)
   assert.equal(plan.skipped, 3)
   assert.equal(plan.queueSkips, 2)
+})
+
+test('a deferred write skips the queue check only for the rider resuming it', () => {
+  const plan = scheduler(2)
+  assert.equal(plan.pick({ clock: 1 }), 0)
+  const resuming = 0
+  const busy = (i) => i !== resuming
+  assert.equal(plan.pick({ clock: 1.3, busy }), null)
+  assert.equal(plan.pick({ clock: 1.4, busy }), 1)
+  assert.equal(plan.pick({ clock: 1.5, busy }), resuming)
+  assert.equal(plan.queueSkips, 1)
 })
 
 test('an eight-rider minds heat on Rising Wolf finishes, with at most one rider thinking a frame', async () => {
@@ -481,6 +493,8 @@ test('a second write timeout yields to another rider before resuming exactly the
   let failures = 0
   const slow = {
     ...engine,
+    // A story is outstanding while the first rider waits to retry.
+    hasPending: () => failures === 2,
     async call(db, statement, params, samples) {
       if (statement === catalog.turn) reads.push(db)
       if (statement === catalog.perceive) {
@@ -504,6 +518,7 @@ test('a second write timeout yields to another rider before resuming exactly the
     assert.equal(calls[3].db, first)
     assert.equal(calls[0].params, calls[3].params)
     assert.equal(reads.filter((db) => db === first).length, 1)
+    assert.equal(field.stats.queueSkips, 1)
     const { retries, deferrals, waitingWrites, errors } = field.stats
     assert.deepEqual([retries, deferrals, waitingWrites, errors], [2, 1, 0, 0])
     assert.deepEqual(
