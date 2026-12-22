@@ -1720,6 +1720,8 @@ function menu() {
   show('hud', false)
   show('pause', false)
   show('fullscreen', document.fullscreenEnabled)
+  // The run may have earned the course card's rifle badge (#326).
+  atlas?.onPreview(atlas.selected)
   showTitle()
   hideMenu()
 }
@@ -1729,6 +1731,8 @@ function clearImpact() {
 }
 function freeze() {
   clearImpact()
+  // A range card (#325) lies over every panel, so a pause, the map or replay dismisses it.
+  closeCard()
   paused = true
   resetInput()
   world?.speedLines?.set(0)

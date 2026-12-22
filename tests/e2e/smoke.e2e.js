@@ -528,3 +528,29 @@ test('range practice from the title fires five shots and leaves the profile unch
     await close()
   }
 })
+
+// A range card (#325) lies over the whole game, so a pause and replay must dismiss it.
+test('a pause and replay dismiss the range card', async () => {
+  const { page, errors, close } = await open(origin + '?e2e&cards&rivals=1')
+  const card = page.locator('#rangeCard')
+  try {
+    for (const leave of ['Escape', 'KeyI']) {
+      // Each round is a first visit: the card shows once per profile.
+      await page.evaluate(() =>
+        Object.keys(localStorage).forEach((k) => /profile/.test(k) && localStorage.removeItem(k)),
+      )
+      await page.reload()
+      await page.locator('#start').click()
+      await page.waitForFunction(() => window.__rush?.state(), null, { timeout: WAIT })
+      for (let tries = 0; tries < 60 && !(await card.isVisible()); tries++)
+        await advance(page, 5, { pilot: true })
+      assert.ok(await card.isVisible(), 'the card shows at the first range')
+      await page.keyboard.press(leave)
+      await page.locator(leave === 'Escape' ? '#overlay' : '#replayExit').waitFor({ timeout: WAIT })
+      assert.equal(await card.isVisible(), false, leave + ' dismisses the card')
+    }
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})

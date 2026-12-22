@@ -5,7 +5,7 @@
 // and when it ends the next starts at once. It holds no misses and writes no bests, tour progress
 // or circuit results. No three, DOM or audio.
 import { COURSE_GRADES, STAGES } from './range-grades.js'
-import { TARGETS } from './marksmanship.js'
+import { TARGETS, rangeRandom } from './marksmanship.js'
 import { UNIT } from './range-bank.js'
 import { Race } from './race.js'
 
@@ -83,6 +83,10 @@ export function practiceRace(setup, notify = () => {}, random = Math.random) {
   return race
 }
 
+// A new range seed from the last (#325), so each set draws its own hold, breath and pulled shots
+// while one first seed still gives the same sets. The ranges themselves draw from streams 0 and 1.
+const nextSeed = (seed) => Math.floor(rangeRandom(seed, 2)() * 4294967296)
+
 // Starts a set at the race's range, at the chosen pulse.
 function startSet(race, { stage = 0, pulse = 'race' }) {
   race.next = stage
@@ -112,6 +116,7 @@ export function practiceRun(race, setup) {
         run.sets.push(run.current)
         run.last = run.current
         run.current = { hits: 0, shots: [] }
+        race.rangeSeed = nextSeed(race.rangeSeed)
         startSet(race, setup)
       }
     },

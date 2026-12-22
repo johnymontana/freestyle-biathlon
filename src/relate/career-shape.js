@@ -64,6 +64,12 @@ export const SHAPE = Object.freeze({
     SHOT: Object.freeze({ stage: str, hits: int, time: num, mat: num }),
   }),
   ends: TYPES,
+  // Types that may link the same two nodes more than once, told apart by one property, which each
+  // such link must carry with one of these values: a rider shoots prone and standing in one heat
+  // (#326, STAGES in src/range-grades.js).
+  keyed: Object.freeze({
+    SHOT: Object.freeze({ by: 'stage', values: Object.freeze(['prone', 'standing']) }),
+  }),
 })
 
 // Most recent heats kept; older ones are pruned, keeping head-to-head counts.

@@ -32,7 +32,7 @@
 
 | 🚁 Fly                                                                                                   | 🎿 Ride                                                                                                                           | 🎯 Shoot                                                                                                                                                                                     | 🎬 Relive                                                                                       |
 | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Take off from West Glacier, read the instruments and set both skids inside the lime ring at a ski start. | Carve terrain built from USGS elevation data, link flips and grabs off XL jumps and pick a line through powder, ice or the trees. | Lie prone, then stand, and shoot five targets 50 m away. Hold your breath, read the wind and click the sight; the ranges get harder course by course, and a practice range teaches each one. | Scrub the last eight seconds, loop highlights and switch between five cameras down to ⅛× speed. |
+| Take off from West Glacier, read the instruments and set both skids inside the lime ring at a ski start. | Carve terrain built from USGS elevation data, link flips and grabs off XL jumps and pick a line through powder, ice or the trees. | Lie prone, then stand, and shoot five targets 50 m away. Hold your breath, read the wind and click the sight; the ranges get harder course by course, and a practice range teaches each one. | Scrub the last eight seconds, loop highlights and switch between six cameras down to ⅛× speed. |
 
 Play with **touch**, **keyboard and mouse** or a **gamepad**, online or [fully offline](#play-on-a-phone-or-tablet). No account, API key or map service needed.
 
@@ -84,7 +84,7 @@ _02 Hidden Lake · A backflip off the first jump, seen from the in-game [replay 
 - **Try the [first jump](docs/gameplay.md#try-the-first-jump).** Hold Space on approach, release at takeoff and tap Q, E and R. Tap Space again in the green window. A perfect landing earns 3,750 points for that combination and triggers Rush.
 - **[Pick a line](docs/gameplay.md#off-piste-progression).** Go through a cyan arch for crystals and an XL jump. On runs 08–13, read the snow above the speedometer. Turn early on ice and carry speed through powder.
 - **[Clear both ranges](docs/gameplay.md#graded-range).** Shoot prone at the first and standing at the second, at five targets 50 m away. Steady your breath, read the wind flags and click the sight. The ranges get harder course by course, and each miss sends you round a penalty loop. Add `?range=1` to keep the [old range](docs/gameplay.md#shooting-ranges) for one more release.
-- **[Watch it back](docs/gameplay.md#instant-replay).** Press I for the last eight seconds or choose **Watch replay** at the finish. Loop a highlight, switch between five cameras and slow playback to ⅛×.
+- **[Watch it back](docs/gameplay.md#instant-replay).** Press I for the last eight seconds or choose **Watch replay** at the finish. Loop a highlight, switch between six cameras and slow playback to ⅛×.
 
 ## Race rivals
 
@@ -102,7 +102,7 @@ Twelve AI riders in four crews race the same course in lanes beside you, each wi
 | Air tricks                  | Q, E, R, F, Z, X, C, V                                |
 | Aim and shoot               | Point the mouse and click, or arrows and Space        |
 | Map, summit names, pause    | M for map, N for names, P or Escape to pause          |
-| Replay                      | I to enter or exit, H for highlights, 1–5 for cameras |
+| Replay                      | I to enter or exit, H for highlights, 1–6 for cameras |
 
 ## Play on a phone or tablet
 

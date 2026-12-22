@@ -94,6 +94,33 @@ test('the practice Race is the graded range itself: the same seed shoots the sam
   assert.deepEqual(runOnce(), runOnce())
 })
 
+test('each set draws its own hold and shots, and the same first seed gives the same sets', () => {
+  const course = makeCourse(grid, courseOfGrade(9))
+  const setup = { course, stage: 0, pulse: 'race' }
+  // The aim held still through three sets, so only the draws move the sight.
+  const holds = () => {
+    const race = practiceRace(setup, () => {}, seeded(11))
+    const run = practiceRun(race, setup)
+    const sets = []
+    for (let k = 0; k < 3; k++) {
+      const seed = race.rangeSeed
+      const path = []
+      for (let i = 0; i < 240; i++) {
+        run.update(1 / 120, new Set(), 0, { to: TARGETS[0], fire: false })
+        path.push([race.shooting.hold.x, race.shooting.hold.y])
+      }
+      sets.push({ seed, path })
+      while (run.sets.length === k) run.update(1 / 120, new Set(), 0, { to: TARGETS[0], fire: race.canFire })
+    }
+    return sets
+  }
+  const sets = holds()
+  assert.equal(new Set(sets.map((s) => s.seed)).size, 3)
+  assert.notDeepEqual(sets[0].path, sets[1].path)
+  assert.notDeepEqual(sets[1].path, sets[2].path)
+  assert.deepEqual(holds(), sets)
+})
+
 test('a group is the widest spread of the shots about their targets', () => {
   assert.equal(groupSize([]), 0)
   assert.equal(groupSize([{ x: TARGETS[1].x + 0.1, y: 0 }]), 0)
