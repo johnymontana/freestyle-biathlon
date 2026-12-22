@@ -1,5 +1,5 @@
 // node scripts/scenery-data.mjs fetch lakes.geojson
-// node scripts/scenery-lakes.mjs
+// node scripts/scenery-lakes.mjs [region ...]
 // Work from complete NPS features before the atlas label selection in pack.mjs.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -110,7 +110,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     'No interior DEM samples (GLA1 fallback)',
     lakes.filter((l) => l.level === null).map((l) => l.id),
   )
-  for (const region of Object.keys(manifest.regions)) {
+  const requested = process.argv.slice(2)
+  for (const region of requested.length ? requested : Object.keys(manifest.regions)) {
     const tile = lakeField(gridWindow(region, 5), lakes)
     writeLayer(tile, 'lakes', tile.bands, tile.valid)
   }

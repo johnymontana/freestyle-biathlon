@@ -514,10 +514,10 @@ Summit labels follow the projected terrain in the chase camera and the rotatable
 
 Scout **02 Hidden Lake** to find the island in the lake, then follow the shore toward the finish. The scout shows the natural slopes. On a run, the game shapes the banks and finish area for skiing. The 2D map and course statistics use the original elevation and land cover grids, so fine shorelines and tree gaps can look different in 3D.
 
-The race and scout views share five 10.24 km squares. Inside them the game uses mapped shores at 5 m, forest estimates at 8 m and aerial contrast at 4 m. Near the courses, 4 m relief and shadows pick out steep ribs and sheltered gullies. The mountains beyond use the park grid with extra detail on visible ridges. Try **03 Reynolds Creek** under Bluebird skies, then switch to Valley mist to see how fog settles below the peaks.
+The race and scout views share six 10.24 km squares. Inside them the game uses mapped shores at 5 m, forest estimates at 8 m and aerial contrast at 4 m. Near the courses, 4 m relief and shadows pick out steep ribs and sheltered gullies. The mountains beyond use the park grid with extra detail on visible ridges. Try **03 Reynolds Creek** under Bluebird skies, then switch to Valley mist to see how fog settles below the peaks.
 
 Spring satellite observations from 2024 and 2025 influence where snow clings to rock. The game simulates winter depth, glacier shading, frozen lakes, wind lips, ski tracks and individual trees. These views cannot tell you about current snow or ice conditions.
 
-In flight, aerial imagery and lighting follow the helicopter between regions. Outside the five squares, the park grid and land cover continue to the horizon.
+In flight, aerial imagery and lighting follow the helicopter between regions. Outside the six squares, the park grid and land cover continue to the horizon.
 
-For a course, the web game loads the shared materials, one ridge plan and the selected region. Battery saver keeps a compact mountain mesh. Balanced adds texture from 2025 aerial imagery. Ultra adds finer ridges and small windows of extra texture and light. Reopen the scout or start a new run after increasing quality to load all the extra detail. The installed download and standalone HTML include all five regions.
+For a course, the web game loads the shared materials, one ridge plan and the selected region. Battery saver keeps a compact mountain mesh. Balanced adds texture from 2025 aerial imagery. Ultra adds finer ridges and small windows of extra texture and light. Reopen the scout or start a new run after increasing quality to load all the extra detail. The installed download and standalone HTML include all six regions.

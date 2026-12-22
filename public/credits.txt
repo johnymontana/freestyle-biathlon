@@ -119,7 +119,7 @@ NPS data are provided without warranty of accuracy, completeness or fitness for 
 These modified layers are unofficial and unsuitable for navigation, engineering or site planning.
 
 LANDFIRE, 2026, Existing Vegetation Height and Cover, LANDFIRE 2025,
-US DOI Geological Survey and USDA. Accessed 18 Dec 2026 UTC.
+US DOI Geological Survey and USDA. Accessed 18 and 22 Dec 2026 UTC.
 https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025
 https://landfire.gov/
 Regional estimates of stand height and cover. Conditions at individual trees may differ.

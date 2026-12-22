@@ -1,5 +1,5 @@
 // The bedrock overlay (#298): the stone layer's four rock families as soft
-// tints on rock and open ground above the treeline, in the five regions that
+// tints on rock and open ground above the treeline, in the six regions that
 // have the layer (bedrock.js). Each region is drawn once into a canvas at
 // bedrock.cell metres and kept per tile.
 import { BEDROCK_KEYS, bedrockImage } from '../bedrock.js'

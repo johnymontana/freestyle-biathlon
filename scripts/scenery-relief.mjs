@@ -1,6 +1,8 @@
 // Run with the pinned 3DEP inputs in SCENERY_CACHE. Only the derived
 // regional layers and the small overlap diagnostic belong in the repository.
-// node scripts/scenery-relief.mjs
+// node scripts/scenery-relief.mjs [region ...]
+// Named regions write only their broad layer. The pilots and the overlap
+// diagnostic need the full run.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
@@ -343,11 +345,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const raw = gunzipSync(readFileSync(new URL('../src/assets/geo/glacier.bin', import.meta.url)))
   const base = unpack(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length))
   const diagnostic = { columns: ['distance', 'phase2', 'phase3', 'selected'] }
-  pilot(base, diagnostic, 'divide', 300420, 5397010, ['P2-289502.tif', 'P2-290502.tif'])
-  pilot(base, diagnostic, 'two', 322550, 5373890, ['P2-311478.tif'])
-  for (const region of Object.keys(manifest.regions)) regionLayer(base, region, diagnostic)
-  writeFileSync(
-    new URL('../tests/fixtures/scenery-relief.json', import.meta.url),
-    JSON.stringify(diagnostic).replaceAll('],[', '],\n[') + '\n',
-  )
+  const requested = process.argv.slice(2)
+  if (!requested.length) {
+    pilot(base, diagnostic, 'divide', 300420, 5397010, ['P2-289502.tif', 'P2-290502.tif'])
+    pilot(base, diagnostic, 'two', 322550, 5373890, ['P2-311478.tif'])
+  }
+  for (const region of requested.length ? requested : Object.keys(manifest.regions))
+    regionLayer(base, region, diagnostic)
+  if (!requested.length)
+    writeFileSync(
+      new URL('../tests/fixtures/scenery-relief.json', import.meta.url),
+      JSON.stringify(diagnostic).replaceAll('],[', '],\n[') + '\n',
+    )
 }
