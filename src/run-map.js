@@ -12,7 +12,7 @@ import { buildTrack, ghostStretches, rivalLines, speedSteps } from './replay/tra
 
 // The short credit line the course map carries (index.html), for the saved image.
 export const CREDIT =
-  'USGS 3DEP · NPS · ESA WorldCover 2021 · USGS glacier margins 2015 · Fictional races · For gameplay only'
+  'USGS 3DEP · NPS · ESA WorldCover 2021 · Glacier ice as of 2015 · Fictional races · Not for navigation'
 
 const canvasOf = (w, h) => {
   const c = document.createElement('canvas')

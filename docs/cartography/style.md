@@ -165,7 +165,7 @@ Beyond the survey the sheet shows the lowest ramp colour. Trails are dashed in `
 | `game.orange` | `#ff8b49` | Ranges, aircraft heading         |
 | `game.ink`    | `#04172b` | Casings, halos, game labels      |
 
-`gameColourSafe` keeps these values: they stay apart under the colour vision check [below](#units-colour-vision-and-access).
+`gameColourSafe` keeps these values: they stay apart under the colour vision check [below](#units-colour-vision-and-access-300).
 
 The race line reaches at least 3:1 against both the lightest snow and the darkest forest: the ink casing carries it on snow and the acid carries it on forest. `tests/carto-style.test.js` checks this.
 
@@ -269,6 +269,16 @@ The map key ([`src/carto/legend.js`](../../src/carto/legend.js)) lists what the 
 - `tests/carto-legend.test.js` fails when a layer has no `keys`, names an id the key lacks, or marks an id it did not declare, and when a key entry has no layer. It checks per band that the course map keys what it draws (no contours at the park band, index lines only at the district band, helper contours, hachures and krummholz at the detail band) and that the flight chart keys each pad kind.
 
 `src/atlas.js` builds the key's markup: a **Key** button among the map tools (`aria-expanded`, `aria-controls`, shortcut K) opens a lit sheet beside them with a close button. Each row is a canvas swatch hidden from screen readers and its name in text, in a list per section. Escape closes the key before the map and returns focus to the button. The key is closed by default and the course map and flight chart share it; it is hidden in the 3D scout. While open, names and pins keep clear of it. On touch screens the Key button sits over the right column of the tools, so they keep two rows, and the key opens beside them. The key's paper and ink come from `key` in the style module through CSS variables. The source credits stay in the panel's terrain credits.
+
+## Adding a map layer
+
+1. **Data.** Read it from the game's grid or from `park.bin` through `src/carto/data.js`. A new source goes into `scripts/park-sources.json`, `public/credits.txt` and `scripts/relate/provenance.json`.
+2. **Layer.** Write a module in `src/carto/layers/` that exports `{ name, keys, draw(c, view, state) }`. It must not import `three` or touch the page. Take canvases from `state.makeCanvas` and text from `src/carto/units.js`.
+3. **Band.** Decide which [scale bands](#scale-bands) show it, and return early in the others.
+4. **Tokens.** Put every colour, width and size in `src/carto/style.js`. If colour alone tells classes apart, add a shape or pattern and a colour-safe set, and measure both in `tests/carto-palette.test.js`.
+5. **Order.** Add it to the presets in `src/carto/compose.js` at its place in the [layer order](#layer-order).
+6. **Key and credits.** Add its row to `src/carto/legend.js` or a `legend-*.js` module and call `mark(state, id)` when it draws. Add its name to [credits.md](credits.md) with a source, date and licence; `tests/map-credits.test.js` fails without one.
+7. **Test.** Add a scene to `tests/map-golden.test.js`, run it with `--write`, and look at the map on a desktop and a 390 px phone.
 
 ## Do and don't
 
