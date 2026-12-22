@@ -10,6 +10,7 @@ import { decodeLayer, cellIndex } from '../src/scenery-data.js'
 import { lakesAt, glaciersAt, watershed } from '../src/carto/data.js'
 import { PLACES, ROCK, SOURCES, drainageOf, placeCard, whereAmI } from '../src/carto/places.js'
 import { CALLOUT, placeCallouts } from '../src/carto/callouts.js'
+import { FAMILIES } from '../src/carto/bedrock.js'
 import { park } from './park.js'
 import { grid } from './grid.js'
 
@@ -56,6 +57,11 @@ test('bedrock families match the stone layer under each line', () => {
     assert.equal(PLACES[c.id].bedrock, family, c.id)
     assert.ok(ROCK[family], c.id)
   }
+})
+
+test('the card names each rock family as the map key does', () => {
+  FAMILIES.forEach((f, i) => assert.equal(ROCK[i + 1], f.name + ', ' + f.rock, f.id))
+  assert.equal(Object.keys(ROCK).length, FAMILIES.length)
 })
 
 test('the side of the Divide follows the watershed mask', () => {

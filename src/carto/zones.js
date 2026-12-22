@@ -95,30 +95,40 @@ const metres = (m) => Math.round(m).toLocaleString('en-US') + ' m'
 // modelled treeline. `westOf(x, z)` gives the side of the Continental Divide;
 // the map passes divideSide(), so the note agrees with the overlay and the
 // profile, which take the side at the course's middle. Without it the note
-// uses course.west, the side the course's 3D forest is planted for.
-export function zoneNote(course, westOf = () => course.west) {
+// uses course.west, the side the course's 3D forest is planted for. `side`,
+// the place card's side from the watershed mask (drainageOf in places.js),
+// says 'divide' for a line on it, and then the note gives both
+// treelines rather than one side, so it agrees with the card.
+export function zoneNote(course, westOf = () => course.west, side = null) {
   const a = course.pts[0],
     b = course.pts.at(-1),
     mid = course.pts[course.pts.length >> 1]
   const from = zoneAt(course.grid, a.x, a.z, westOf(a.x, a.z)),
     to = zoneAt(course.grid, b.x, b.z, westOf(b.x, b.z))
-  const side = westOf(mid.x, mid.z)
+  const westSide = westOf(mid.x, mid.z)
   const west = treelineOf(course.grid, true),
     east = treelineOf(course.grid, false)
   const run =
     from === to
       ? 'This run stays ' + IN[from] + ', from ' + metres(a.alt) + ' to ' + metres(b.alt) + '.'
       : 'This run starts ' + IN[from] + ' at ' + metres(a.alt) + ' and ends ' + IN[to] + '.'
-  const line = side
-    ? 'Treeline here is near ' +
-      metres(west) +
-      ', ' +
-      metres(west - east) +
-      ' higher than on the drier, windier east side of the Divide.'
-    : 'Treeline here is near ' +
-      metres(east) +
-      ', ' +
-      metres(west - east) +
-      ' lower than west of the Divide, on the drier, windier east side.'
+  const line =
+    side === 'divide'
+      ? 'This line lies on the Continental Divide: treeline is near ' +
+        metres(west) +
+        ' on the west side and ' +
+        metres(east) +
+        ' on the drier, windier east side.'
+      : westSide
+        ? 'Treeline here is near ' +
+          metres(west) +
+          ', ' +
+          metres(west - east) +
+          ' higher than on the drier, windier east side of the Divide.'
+        : 'Treeline here is near ' +
+          metres(east) +
+          ', ' +
+          metres(west - east) +
+          ' lower than west of the Divide, on the drier, windier east side.'
   return run + ' ' + line
 }

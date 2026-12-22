@@ -24,12 +24,14 @@ export const SOURCES = Object.freeze({
 })
 
 // Bedrock families of the `stone` layer (scripts/scenery-winter.mjs, from the
-// NPS Geologic Resources Inventory map of the park). Broad palette families.
+// NPS Geologic Resources Inventory map of the park). Spelled as the map's
+// Bedrock key (FAMILIES in bedrock.js: name, rock), which tests/places.test.js
+// checks; written out here so the card does not load the bedrock layer.
 export const ROCK = Object.freeze({
-  1: 'Grinnell red argillite',
-  2: 'Appekunny and Empire green argillite',
-  3: 'Helena, Altyn and Waterton carbonates',
-  4: 'Darker mixed and igneous rock',
+  1: 'Grinnell Formation, red argillite',
+  2: 'Appekunny and Empire formations, green argillite',
+  3: 'Helena, Altyn and related formations, pale limestone and dolomite',
+  4: 'Diorite and dark mixed beds, dark rock',
 })
 
 const SEA_TEXT = { pacific: 'Pacific', hudson: 'Hudson Bay', gulf: 'Gulf of Mexico' }

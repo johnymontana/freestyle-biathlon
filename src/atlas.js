@@ -504,7 +504,7 @@ export class Atlas {
     ;[...$('lineList').children].forEach((b, j) => b.setAttribute('aria-pressed', this.courses[j] === l))
     $('description').textContent =
       (l.difficulty ? 'Off-piste ' + l.difficulty + '/6 · ' : '') + l.level + ' · ' + l.desc
-    $('zoneNote').textContent = zoneNote(l, this.westOf)
+    $('zoneNote').textContent = zoneNote(l, this.westOf, placeCard(this.park, l).side)
     $('explore').value = overview ? 'area' : this.is3D ? '3d' : 'line'
     this.explore()
   }

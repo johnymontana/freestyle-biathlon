@@ -10,6 +10,7 @@ import { ZONE_KEYS, zoneOverlay, zoneSpacing } from '../src/carto/layers/zones.j
 import { ENTRY } from '../src/carto/legend.js'
 import { ground, zones as style } from '../src/carto/style.js'
 import { makeView } from '../src/carto/view.js'
+import { drainageOf } from '../src/carto/places.js'
 import { ZONES, steadySite, treelineOf, zoneAt, zoneNote, zoneOf, zoneShares } from '../src/carto/zones.js'
 import { lines, makeCourse } from '../src/geo.js'
 import { divideSide } from '../src/carto/layers/relief.js'
@@ -162,6 +163,17 @@ test('the course note comes from the data', () => {
     assert.equal(westOf(mid.x, mid.z) === course.west, course.run !== 1, course.id)
   }
   assert.match(zoneNote(byRun(1), westOf), /ends in the alpine/)
+  // With the place card's side from the watershed mask, Logan Pass is on the
+  // Divide and the note names both treelines, as the card names both seas.
+  const logan = byRun(1)
+  assert.equal(drainageOf(park, logan).side, 'divide')
+  assert.match(
+    zoneNote(logan, westOf, drainageOf(park, logan).side),
+    /This line lies on the Continental Divide: treeline is near 2,090 m on the west side and 1,830 m on the drier, windier east side\.$/,
+  )
+  for (const course of courses)
+    if (drainageOf(park, course).side !== 'divide')
+      assert.equal(zoneNote(course, westOf, drainageOf(park, course).side), zoneNote(course, westOf))
 })
 
 function canvases() {
