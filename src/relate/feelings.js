@@ -14,14 +14,11 @@ export function circuitFeelings(event) {
   const past = new Map()
   const forgotten = new Set()
   let cleared = false
-  for (const [id, causes] of prior?.past ?? [])
-    past.set(
-      id,
-      causes.filter((e) => heat - e.heat < QUIET_HEATS),
-    )
+  for (const [id, { causes, tracked }] of prior?.past ?? [])
+    past.set(id, { tracked, causes: causes.filter((e) => heat - e.heat < QUIET_HEATS) })
   return {
     seed(persona, riders) {
-      const causes = past.get(persona.id) ?? []
+      const { causes = [], tracked } = past.get(persona.id) ?? {}
       const crew = crewOf(persona)
       const team = [persona.id]
       const rivals = riders.map(({ id, name, persona: other }) => {
@@ -51,7 +48,7 @@ export function circuitFeelings(event) {
           trust: ally || mate ? 0.8 : rival ? 0.25 : 0.5,
         }
       })
-      return { crew, heat, team, rivals, causes, fresh: event ? [] : null }
+      return { crew, heat, team, rivals, causes, tracked, fresh: event ? [] : null }
     },
     // Forget both the committed heat and the copy held by a pending one.
     // The running riders keep their decisions until the next start.
@@ -69,8 +66,15 @@ export function circuitFeelings(event) {
     // Called only on settlement. Quitting and replay never commit.
     finish(minds) {
       if (!event || cleared) return
-      for (const { id, social } of minds)
-        if (!forgotten.has(id)) past.set(id, [...social.causes, ...social.fresh])
+      for (const { id, social } of minds) {
+        if (forgotten.has(id)) continue
+        // Remember which feelings this event owns even after their causes
+        // expire. A rider sitting out must not revive an older saved value.
+        const tracked = new Map(social.tracked)
+        for (const e of social.fresh)
+          tracked.set(e.rider, new Set(tracked.get(e.rider)).add(e.anger ? 'grudge' : 'respect'))
+        past.set(id, { tracked, causes: [...social.causes, ...social.fresh] })
+      }
       events.set(event, { heat, past })
     },
   }
