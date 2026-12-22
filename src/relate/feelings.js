@@ -10,15 +10,18 @@ const crewOf = (p) => p.crew ?? 'solo:' + p.id
 export function circuitFeelings(event) {
   const prior = events.get(event)
   const heat = (prior?.heat ?? 0) + 1
-  // A rider may go out and come back. Age absent riders' memories too.
-  const past = new Map()
+  const past = new Map(prior?.past)
   const forgotten = new Set()
   let cleared = false
-  for (const [id, { causes, tracked }] of prior?.past ?? [])
-    past.set(id, { tracked, causes: causes.filter((e) => heat - e.heat < QUIET_HEATS) })
   return {
     seed(persona, riders) {
-      const { causes = [], tracked } = past.get(persona.id) ?? {}
+      // A paced reaction can finish while this field waits for the career.
+      // Read the settled field's causes at seed time. Age missed heats too.
+      const old = past.get(persona.id)
+      const tracked = new Map(old?.tracked)
+      for (const e of old?.fresh ?? [])
+        tracked.set(e.rider, new Set(tracked.get(e.rider)).add(e.anger ? 'grudge' : 'respect'))
+      const causes = old ? old.causes.concat(old.fresh).filter((e) => heat - e.heat < QUIET_HEATS) : []
       const crew = crewOf(persona)
       const team = [persona.id]
       const rivals = riders.map(({ id, name, persona: other }) => {
@@ -66,14 +69,10 @@ export function circuitFeelings(event) {
     // Called only on settlement. Quitting and replay never commit.
     finish(minds) {
       if (!event || cleared) return
+      // Retain just this heat's cause lists and the feelings the Circuit owns.
       for (const { id, social } of minds) {
-        if (forgotten.has(id)) continue
-        // Remember which feelings this event owns even after their causes
-        // expire. A rider sitting out must not revive an older saved value.
-        const tracked = new Map(social.tracked)
-        for (const e of social.fresh)
-          tracked.set(e.rider, new Set(tracked.get(e.rider)).add(e.anger ? 'grudge' : 'respect'))
-        past.set(id, { tracked, causes: [...social.causes, ...social.fresh] })
+        const { tracked, causes, fresh } = social
+        if (!forgotten.has(id)) past.set(id, { tracked, causes, fresh })
       }
       events.set(event, { heat, past })
     },
