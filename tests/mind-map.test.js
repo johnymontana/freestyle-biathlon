@@ -316,7 +316,7 @@ test('budgets on the five-lane Rising Wolf map', (t) => {
   })
 })
 
-test('sparse draws retain the route and a missed next read clears it on the tape', async (t) => {
+async function heldRoute(t, finish) {
   const persona = { ...rider, risk: 0.8 }
   const drive = minded(persona, lines)
   const heat = new Heat(course, [{ ...rider, lane: 0, persona, drive }], { seed: 7, rules: '2' })
@@ -351,14 +351,24 @@ test('sparse draws retain the route and a missed next read clears it on the tape
   assert.equal(action?.reason, 'map')
   for (let i = 0; i < 36; i++) tick()
   assert.equal(field.lane(heat.riders[0], heat), action.lane)
-  miss = true
+  miss = !finish
   field.frame()
   await field.settle()
-  for (let i = 0; i < 12; i++) tick()
-  assert.equal(field.stats.missed, 1)
+  if (finish) field.stopTurns()
+  const last = heat.ticks
+  for (let i = 0; i < 24; i++) tick()
+  assert.equal(field.stats.missed, finish ? 0 : 1)
   assert.equal(field.lane(heat.riders[0], heat), null)
   assert.equal(heat.intents.at(-1)?.reason, 'rule')
-})
+  if (finish) {
+    assert.equal(heat.intents.at(-1).tick, last + 1)
+    assert.equal(field.failed, false)
+  }
+}
+
+test('sparse draws retain the route and a missed next read clears it on the tape', (t) => heldRoute(t, false))
+test('after the last draw, runout drops a route on the next tick and ignores pending decisions', (t) =>
+  heldRoute(t, true))
 
 test('headless pacing changes the draws without changing the simulation step', async () => {
   for (const fps of ['unpaced', '60', '30']) {
@@ -388,4 +398,24 @@ test('headless pacing changes the draws without changing the simulation step', a
     )
     assert.deepEqual(draws, fps === '30' ? [0, 2, 4] : [0, 1, 2, 3, 4, 5])
   }
+})
+
+test('a graded range replaces the pass before the mind can credit it', () => {
+  let choice
+  const persona = { ...rider, aggression: 1 }
+  const brain = {
+    due: () => false,
+    inputs(rider, view, heat, rule) {
+      choice = rule
+      return null
+    },
+    lane: () => null,
+  }
+  const drive = minded(persona, lines, brain, { graded: true })
+  const heat = new Heat(course, [{ ...rider, lane: 0, persona, drive }], { seed: 7, rules: '3' })
+  const [skier] = heat.riders
+  for (let i = 0; i < 60 * 180 && !heat.events.some((event) => event.kind === 'tactic'); i++)
+    heat.update(1 / 60, new Set(), 0)
+  assert.ok(['ease', 'charge'].includes(skier.tactic))
+  assert.equal(choice, skier.tactic)
 })

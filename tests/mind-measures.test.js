@@ -1,4 +1,4 @@
-import { tactics } from '../src/rivals/tactics.js'
+import { rangeTactics, tactics } from '../src/rivals/tactics.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { lineObserver, pairedMoves, watchMoves, moveSummary } from '../scripts/relate/mind-measures.mjs'
@@ -313,6 +313,15 @@ test('a veto between policy choices preserves a held slingshot without aiming ag
   assert.ok(b.due(rider, heat))
   const own = b.inputs(rider, { balance: 1, ahead: null }, heat)
   assert.deepEqual(own, { name: 'slingshot', inputs: { ...tactics.slingshot(view), forks: false } })
+  for (const choice of ['ease', 'charge']) {
+    // An approach preempts the proposed move. A between-draw veto
+    // can still change the fork without reviving the previous pass.
+    assert.equal(b.inputs(rider, view, heat, choice), null)
+    assert.deepEqual(b.inputs(rider, view, heat), {
+      name: choice,
+      inputs: { ...rangeTactics[choice](view), forks: false },
+    })
+  }
 })
 
 test('a second recovery between draws is compared with the held tactic', () => {

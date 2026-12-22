@@ -3206,7 +3206,8 @@ function stepRace(dt, input, steer) {
   // before the loop spends up to eleven of its twelve ticks before a
   // reply can run, even if the worker answers immediately.
   if (__RELATE__) {
-    if (phase !== 'count' && race.phase !== 'done') riderMinds?.frame()
+    if (race.phase === 'done') riderMinds?.stopTurns()
+    else if (phase !== 'count') riderMinds?.frame()
     debug?.frame()
   }
   // Wildlife in sight goes in the profile's log (#296); the replay never steps here.

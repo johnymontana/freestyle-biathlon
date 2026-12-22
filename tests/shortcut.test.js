@@ -397,7 +397,7 @@ test('a busy turn skips the trial, then the next turn tries that fork exactly on
   assert.ok(!heat.intents.some((e) => e.reason === 'piste'))
 })
 
-test('closing a mind waiting to test a tentative price rolls back before free', async () => {
+async function suspendedTrial(t, finish) {
   let clock = 0
   const heat = start(1)
   const rider = heat.riders[0]
@@ -426,11 +426,24 @@ test('closing a mind waiting to test a tentative price rolls back before free', 
   await new Promise((resolve) => setImmediate(resolve))
   assert.ok(field.busy)
   assert.equal(field.stats.calls[tryLine.name].length, 1)
-  await field.close()
+  t.after(() => field.close())
+  if (finish) field.stopTurns()
+  else await field.close()
   await field.settle()
   assert.equal(field.stats.errors, 0)
-  assert.equal(field.minds()[0].mind.closed, true)
-})
+  const [{ mind }] = field.minds()
+  assert.equal(mind.closed, !finish)
+  if (finish) {
+    assert.deepEqual(await engine.call(mind.handle, stagedPrices, proposal(mind)), [])
+    field.frame()
+    assert.equal(field.busy, false)
+  }
+}
+
+test('closing a mind waiting to test a tentative price rolls back before free', (t) =>
+  suspendedTrial(t, false))
+test('the last draw releases a trial for the results snapshot without freeing the graph', (t) =>
+  suspendedTrial(t, true))
 
 test('each Hidden Lake fork uses its own approach and leaves ordinary routes alone', async (t) => {
   const lattice = courseLattice(makeCourse(grid, 'hidden-lake'))

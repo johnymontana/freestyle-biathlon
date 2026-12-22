@@ -21,7 +21,7 @@ import { replan } from './map.js'
 import { approach, shortcuts, whatIf } from './shortcut.js'
 import { circuitFeelings } from './feelings.js'
 import { learn, rank } from './learn.js'
-import { tactics } from '../rivals/tactics.js'
+import { rangeTactics, tactics } from '../rivals/tactics.js'
 import { contest, record, track } from '../rivals/learn.js'
 import { FRAME_BUDGET_MS, scheduler } from './scheduler.js'
 import { execute, intent, laneOf, live } from '../rivals/intent.js'
@@ -94,6 +94,14 @@ function holders(log, states) {
         log.push({ tick: h.ticks, t: h.clock, rider: rider.id, ...(it ?? { tactic: null, reason: 'rule' }) })
     },
     inputs(rider, view, h, choice) {
+      // A graded approach owns this draw. End any pass it replaced,
+      // and keep its real inputs for a possible veto between draws.
+      if (choice === 'ease' || choice === 'charge') {
+        adopted.set(rider.id, { name: choice, inputs: rangeTactics[choice](view) })
+        const state = states?.get(rider.id)
+        if (state) track(state, rider, h, view, choice)
+        return null
+      }
       const it = held.get(rider.id)
       const active =
         live(it, h.clock) &&
@@ -252,16 +260,19 @@ export async function openMinds(
   let crashSeq = 0
   let failed = false
   let closed = false
-  // A failure lets each rider drop its intent on its next tick, logged, so a replay drops it too.
+  // Failure or the last draw stops new work and wakes pending transactions.
+  // Drop each rider's intent on its next tick so the replay sees the same cut.
+  let stopped = false
   let waiting = null
-  function releaseWaiters() {
+  function stopTurns() {
+    stopped = true
     waiting?.()
     waiting = null
     for (const state of states) state.resume?.()
   }
   const unsubscribe = engine.onFailure(() => {
     failed = true
-    releaseWaiters()
+    stopTurns()
   })
   const stats = {
     elapsed: engine.elapsed,
@@ -313,17 +324,17 @@ export async function openMinds(
     call: {
       value: async (handle, statement, params) => {
         // An in-flight worker reply may arrive after the last frame.
-        if (closed || failed) return null
+        if (stopped) return null
         const wait = pace()
         if (wait) await wait
-        if (closed || failed) return null
+        if (stopped) return null
         const samples = (stats.calls[statement.name] ??= [])
         const sent = draw
         // Only an explicitly aborted statement can be retried.
         // A repeatedly interrupted write yields
         // to the field until this rider's next slot. Keep the same snapshot
         // and never replay the preceding writes or hold a transaction open.
-        for (let attempt = 0; !closed && !failed; attempt++) {
+        for (let attempt = 0; !stopped; attempt++) {
           if (attempt) stats.retries++
           try {
             const rows = await engine.call(handle, statement, params, samples)
@@ -331,7 +342,7 @@ export async function openMinds(
             return rows
           } catch (error) {
             if (!timedOut(statement, error)) throw error
-            if (closed || failed) return null
+            if (stopped) return null
             if (!attempt) {
               // Posting the one read retry to the worker need not wait
               // for another draw (up to eleven ticks). Both attempts
@@ -359,7 +370,7 @@ export async function openMinds(
               })
               state.suspendedMs += engine.elapsed() - at
               stats.waitingWrites--
-              if (closed || failed) stats.cancelledDeferrals++
+              if (stopped) stats.cancelledDeferrals++
             }
           }
         }
@@ -370,22 +381,20 @@ export async function openMinds(
     // calls span several frames. Closing wakes a waiter to roll back.
     transaction: {
       value: async (handle, fn, options) => {
-        if (closed || failed) return null
+        if (stopped) return null
         if (pacing && engine.elapsed() - callMark >= (budgetMs ?? FRAME_BUDGET_MS)) return null
         const wait = pace()
         if (wait) await wait
-        if (closed || failed) return null
+        if (stopped) return null
         return engine.transaction(
           handle,
           (tx) =>
             fn({
               async call(statement, params) {
-                if (closed || failed) return null
+                if (stopped) return null
                 const wait = pace()
                 if (wait) await wait
-                return closed || failed
-                  ? null
-                  : tx.call(statement, params, (stats.calls[statement.name] ??= []))
+                return stopped ? null : tx.call(statement, params, (stats.calls[statement.name] ??= []))
               },
             }),
           options,
@@ -553,6 +562,9 @@ export async function openMinds(
 
   const field = {
     stats,
+    // Rivals can still race after the player finishes. Keep the graphs
+    // open for the results snapshot, with no more frames to pace calls.
+    stopTurns,
     get failed() {
       return failed
     },
@@ -565,7 +577,7 @@ export async function openMinds(
       const now = engine.elapsed()
       const spent = now - mark
       mark = callMark = now
-      running = !failed && !closed && !paused && !replay
+      running = !stopped && !paused && !replay
       if (!running) return
       if (!gate.done && gate.frame()) return
       draw++
@@ -604,7 +616,7 @@ export async function openMinds(
     // Asked by the policy each tick: whether the rider's pending turn takes effect on it.
     due(rider, h) {
       const state = byId.get(rider.id)
-      if (failed && state && !state.dropped) {
+      if (stopped && state && !state.dropped) {
         state.dropped = true
         state.pending = null
         hold.take(rider, null, h)
@@ -636,7 +648,7 @@ export async function openMinds(
       closed = true
       bind(brains, null)
       // A turn waiting for a frame wakes and stops before its next call.
-      releaseWaiters()
+      stopTurns()
       unsubscribe()
       await gate.close()
       await Promise.allSettled(minds.map((m) => freeMind(engine, m)))
