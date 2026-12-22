@@ -1,0 +1,134 @@
+#graphOverlay[hidden] {
+  display: none;
+}
+#graphOverlay {
+  position: fixed;
+  z-index: 2;
+  right: max(12px, env(safe-area-inset-right));
+  top: max(92px, 12dvh);
+  display: flex;
+  flex-direction: column;
+  width: min(300px, 42vw);
+  max-height: 72dvh;
+  background: #041625e8;
+  border: 1px solid #a4c5de55;
+  border-radius: 10px;
+  color: #f3fbff;
+  box-shadow: 0 6px 20px #00112655;
+  overflow: hidden;
+  font: 600 14px/1.15 var(--head);
+  font-variant-numeric: tabular-nums;
+}
+#graphOverlay > div:first-child,
+#graphOverlay section > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 29px;
+}
+#graphOverlay > div:first-child {
+  padding: 2px 5px 2px 12px;
+  background: #0a263e;
+}
+#graphOverlay strong {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  margin-right: auto;
+}
+#graphOverlay > div:first-child span {
+  color: var(--acid);
+  margin-right: 6px;
+}
+#graphOverlay button {
+  font: 22px/1 var(--head);
+  background: #93c6f420;
+  border-radius: 5px;
+  width: 34px;
+  height: 32px;
+}
+#graphOverlay button:is(:hover, :focus-visible) {
+  background: var(--acid);
+  color: var(--navy);
+}
+#graphOverlay > div:last-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  overflow: auto;
+  scrollbar-width: thin;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+#graphOverlay section {
+  padding: 4px 10px 8px;
+  border-top: 1px solid #a4c5de33;
+}
+#graphOverlay section[data-current] {
+  box-shadow: inset 2px 0 var(--acid);
+  background: #65caee0d;
+}
+#graphOverlay b {
+  color: #51caff;
+  margin-left: 9px;
+}
+#graphOverlay b + b {
+  color: #ff9561;
+}
+#graphOverlay canvas {
+  display: block;
+  width: 100%;
+  height: clamp(94px, 16dvh, 154px);
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+#graphOverlay canvas:focus-visible {
+  outline: 1px solid var(--acid);
+}
+#graphOverlay p {
+  text-align: center;
+  color: #c8dced;
+  font-size: 13px;
+  margin-top: 3px;
+}
+#graphOverlay pre {
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 120px;
+  margin: 7px 0 0;
+  padding: 8px;
+  background: #000d19;
+  color: #deedfa;
+  font: 12px/1.4 monospace;
+  user-select: text;
+  touch-action: pan-y;
+}
+@media (min-width: 1200px) {
+  #graphOverlay {
+    width: min(580px, 42vw);
+  }
+  #graphOverlay > div:last-child {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  #graphOverlay {
+    top: calc(152px + env(safe-area-inset-top));
+    right: 8px;
+    width: min(300px, calc(100% - 16px));
+    max-height: min(31dvh, calc(100dvh - 300px));
+  }
+  #graphOverlay button {
+    height: 38px;
+    width: 40px;
+  }
+}
+@media (max-height: 500px) {
+  #graphOverlay {
+    top: 55px;
+    width: min(276px, 44vw);
+    max-height: 55dvh;
+  }
+}

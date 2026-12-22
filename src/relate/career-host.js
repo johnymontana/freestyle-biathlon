@@ -1,7 +1,7 @@
 // The career store's owner (#70, ADR 0047). It runs inside src/relate/career-worker.js, which
 // passes in the engine loader, the Web Locks API, the durable open and the IndexedDB dump, so Node
 // tests can run it on a MessageChannel. It imports no DOM, three or Relate build.
-import { execute } from './execute.js'
+import { execute, now } from './execute.js'
 import * as rows from './rows.js'
 import {
   SHAPE,
@@ -240,7 +240,16 @@ export function careerHost({ start, locks, openDurable, idb, steps = migrations 
     // Opens once; a second open answers as the first did.
     open: () => (opened ??= open()),
     // A write runs only inside the transaction whose token it carries.
-    call(name, params, token = 0) {
+    async call(name, params, token = 0) {
+      // Only the debug panel loads its read. The timing and memory belong to
+      // this worker's engine, independent of the one that runs the heat.
+      if (name === 'graph.career') {
+        const { career } = await import('./statements/graph-view.js')
+        if (!db || tx) return null
+        const start = now()
+        const rows = guard(() => execute(db, career, params).rows)
+        return [{ ...rows[0], ms: now() - start, bytes: engine.memory?.buffer.byteLength ?? null }]
+      }
       const found = named.get(name) ?? refuse(`Unknown career statement ${name}`)
       if (!db) refuse('No career is open')
       if (found.kind === 'write' && (!tx || token !== tx))
@@ -361,7 +370,7 @@ export function serve(host, port) {
       if (op) {
         if (!Object.hasOwn(ops, op)) refuse(`Unknown career op ${op}`)
         port.postMessage({ id, result: (await ops[op](tx, text)) ?? null })
-      } else port.postMessage({ id, rows: host.call(name, params, tx) })
+      } else port.postMessage({ id, rows: await host.call(name, params, tx) })
     } catch (error) {
       port.postMessage({ id, error: String(error?.message ?? error), dead: !!error?.dead })
     }

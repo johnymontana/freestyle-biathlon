@@ -1,0 +1,76 @@
+/* The run map (#299) on the results screen and in replay. */
+.runMap {
+  grid-column: 1/-1;
+  margin: 10px 0 0;
+  text-align: left;
+}
+.runMap canvas {
+  display: block;
+  width: 100%;
+  max-height: 46vh;
+  aspect-ratio: 16 / 10;
+  border-radius: 8px;
+  border: 1px solid #ffffff25;
+  background: #e9eef0;
+  touch-action: manipulation;
+}
+.runKey {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 11px;
+  color: #c0d5ec;
+  margin-top: 4px;
+}
+.runKey i {
+  display: inline-block;
+  width: 14px;
+  height: 6px;
+  border-radius: 2px;
+  vertical-align: middle;
+  margin-right: 3px;
+}
+.panel .runKey button.secondary:not(.round) {
+  all: unset;
+  flex: none;
+  cursor: pointer;
+  font:
+    600 12px Barlow,
+    sans-serif;
+  color: #e8f2fb;
+  padding: 5px 10px;
+  border: 1px solid #ffffff40;
+  border-radius: 6px;
+  background: #13304a;
+}
+.panel .runKey button.secondary:focus-visible {
+  outline: 2px solid #e1ff3b;
+}
+.panel .runKey button.secondary[aria-pressed='true'] {
+  background: #2b5478;
+}
+.runKey .spacer {
+  flex: 1;
+}
+#replayTrack {
+  position: absolute;
+  left: var(--inset);
+  top: calc(var(--inset) + 62px);
+  width: clamp(200px, 26vw, 340px);
+  aspect-ratio: 4 / 3;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid #c8e6ff47;
+  box-shadow: 0 4px 24px #04183042;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+#replayTrackToggle[aria-pressed='true'] {
+  background: #c8e6ff33;
+}
+@media (max-width: 660px) {
+  #replayTrack {
+    width: min(62vw, 260px);
+  }
+}

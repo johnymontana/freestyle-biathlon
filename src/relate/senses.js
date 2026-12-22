@@ -47,3 +47,25 @@ export async function sense(engine, world, race, persona) {
     }
   })
 }
+
+// The two worst cells can omit a real hazard underfoot.
+// Check only the exact piste cell underfoot against the same hazard criteria.
+export async function missingSnow(engine, world, { station, lane }, beliefs) {
+  if (!world) return []
+  const here = beliefs.filter((b) => b.st === station && b.lane === lane && b.conf > 0.1)
+  if (!here.length) return []
+  const rows =
+    world.hazards ??
+    (await engine.call(world.handle, inView, {
+      from: station,
+      to: station + 1,
+      lo: lane,
+      hi: lane,
+      lanes: LANES.length,
+    }))
+  if (!rows) return []
+  const cell = rows.find((c) => c.st === station && c.lane === lane)
+  return here.filter((b) =>
+    b.kind === 'ice' ? !(cell?.ice > 0.3) : b.kind === 'well' && !(cell?.well > 0.2),
+  )
+}

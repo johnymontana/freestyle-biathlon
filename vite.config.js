@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { lazyAsset, workerSource } from './scripts/release.mjs'
 import { fileURLToPath } from 'node:url'
-import { join, relative, sep } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { defineConfig } from 'vite'
 
 // The Relate bench page ships only in preview deployments or when RELATE_BENCH=1.
@@ -20,7 +20,10 @@ const entryFileNames = ({ facadeModuleId }) =>
 // bundles a module from elsewhere that only it uses. A lazy chunk shared by Relate modules (the
 // statement helper) is named for what it holds, so the only index chunk is the entry.
 const chunkFileNames = ({ facadeModuleId, name, moduleIds }) => {
-  const lazy = relateModule(facadeModuleId ?? '') || moduleIds.every(relateModule)
+  // The entry statically imports the gateway even with Relate disabled.
+  // Keep its shared chunks in the service worker's startup cache.
+  const startup = moduleIds.some((id) => /\/src\/relate\/(engine|execute)\.js$/.test(id))
+  const lazy = !startup && (relateModule(facadeModuleId ?? '') || moduleIds.every(relateModule))
   return relateDir(lazy, (lazy && name === 'index' ? 'statements' : '[name]') + '-[hash].js')
 }
 const assetFileNames = ({ names }) =>
@@ -34,6 +37,22 @@ export default defineConfig({
   base: './',
   define: { __RELATE__: 'true' },
   plugins: [
+    {
+      // Emit the two module workers in this Rollup build. Vite's separate
+      // worker builds duplicate the WASM loader and the statement catalogs.
+      // The dev server still sees ordinary new Worker(new URL(...)) calls.
+      name: 'relate-module-workers',
+      apply: 'build',
+      enforce: 'pre',
+      transform(code, id) {
+        if (!/\/src\/relate\/(race-client|career)\.js$/.test(id)) return
+        const worker = /new Worker\(new URL\('\.\/((?:race|career)-worker\.js)', import\.meta\.url\)/
+        return code.replace(worker, (_, file) => {
+          const ref = this.emitFile({ type: 'chunk', id: join(dirname(id), file) })
+          return 'new Worker(import.meta.ROLLUP_FILE_URL_' + ref
+        })
+      },
+    },
     {
       name: 'glacier-offline',
       apply: 'build',
@@ -71,6 +90,13 @@ export default defineConfig({
     rollupOptions: { output: lazyNames },
   },
   build: {
+    modulePreload: {
+      // Debug catalogs are dynamic imports in both workers. Vite's browser
+      // preload links require document, which a worker does not have.
+      resolveDependencies(url, deps, { hostId }) {
+        return /\/(race|career)-worker-/.test(hostId) ? [] : deps
+      },
+    },
     rollupOptions: {
       input,
       output: {
