@@ -11,6 +11,7 @@ import { facilityObstacles } from './layers/facilities.js'
 import { roadNames } from './layers/roads.js'
 import { placeLabels } from './labels.js'
 import { nameCandidates } from './names.js'
+import { courseLabels, courseObstacles } from './course-names.js'
 import { labels } from './style.js'
 import { box } from './text.js'
 import { DISTRICTS } from './districts.js'
@@ -145,6 +146,17 @@ export function layout(view, state, c) {
       })
   }
   if (c?.measureText('')) candidates.push(...nameCandidates(c, view, state))
+  // The scouted course's distance marks and range numbers go before every name but the
+  // focused one, off the symbols of the places in view.
+  if (state.pinMode === 'course' && l && !pinned) {
+    obstacles.push(...courseObstacles(view, state))
+    if (c?.measureText('')) {
+      const symbols = candidates.filter((n) => n.symbol).map((n) => box(...n.anchor, 7))
+      candidates.push(
+        ...courseLabels(c, view, state, symbols).filter((m) => !state.trail || !m.id.startsWith('mark')),
+      )
+    }
+  }
   // District badges and names (#287); a district name stands in for the
   // gazetteer's region, locality or pass of the same name.
   const district = districtCandidates(c, view, state)
@@ -169,12 +181,14 @@ export function layout(view, state, c) {
     exclude: state.exclude,
     taken,
     obstacles,
+    avoid: state.exclude?.avoid,
     cap,
   })
   return (state.layout = {
     pins: placed.filter((p) => p.class === 'pin'),
     badges: placed.filter((p) => p.class === 'badge'),
     places: placed.filter((p) => p.class === 'place'),
+    marks: placed.filter((p) => p.class === 'mark'),
     sites,
     stops,
   })

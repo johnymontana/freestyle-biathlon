@@ -17,12 +17,14 @@
 //   forced. A box marked `s` (a symbol on its anchor) may touch obstacles.
 //   A placed pin leaves a box for its body, and pins keep clear of names
 //   placed before them.
+// - free: a name that does not count towards the cap.
 // Candidates go in descending priority, then in the order given.
 //
 // Options: width and height of the map; exclude, a rectangle list per class
 // (open rectangles { left, top, right, bottom }, missing sides unbounded) for
 // buttons and panels the caller keeps clear; taken, points already marked;
-// obstacles, boxes names keep clear of; cap, the most names to place.
+// obstacles, boxes names keep clear of; avoid, boxes { l, t, r, b } a pin keeps its body off
+// unless it has nowhere else to go, such as a scale bar; cap, the most names to place.
 // Returns the placed candidates, each with x and y, in placement order.
 
 const inside = (r, x, y) =>
@@ -55,7 +57,7 @@ function crosses(c, x, y, boxes, leader) {
 
 export function placeLabels(
   candidates,
-  { width, height, exclude = {}, taken = [], obstacles = [], cap = Infinity } = {},
+  { width, height, exclude = {}, taken = [], obstacles = [], avoid = [], cap = Infinity } = {},
 ) {
   const order = candidates
     .map((c, i) => ({ c, i }))
@@ -68,7 +70,7 @@ export function placeLabels(
     const rects = exclude[c.class] ?? [],
       inset = c.inset ?? 0
     if (c.named) {
-      if (names >= cap && !c.force) continue
+      if (names >= cap && !c.force && !c.free) continue
       const slot = c.slots.find(
         (s) =>
           s.boxes.every(
@@ -82,7 +84,7 @@ export function placeLabels(
       if (slot) {
         placed.push({ ...c, ...slot })
         boxes.push(...slot.boxes)
-        names++
+        if (!c.free) names++
       }
       continue
     }
@@ -107,6 +109,11 @@ export function placeLabels(
           !c.force &&
           c.keep != null &&
           points.some((p) => !(body && p.class === c.class) && near(c.keep, x - p.x, y - p.y))
+        )
+          return false
+        if (
+          strict &&
+          avoid.some((q) => hit({ l: x - c.size, t: y - c.size, r: x + c.size, b: y + c.size }, q))
         )
           return false
         return !strict || !names || !crosses(c, x, y, boxes, strict > 1)

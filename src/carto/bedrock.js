@@ -5,6 +5,8 @@
 import { cellIndex } from '../scenery-data.js'
 import { regions } from '../surface-regions.js'
 import { cover } from '../terrain.js'
+import { refine, soften } from './feather.js'
+import { smoothstep } from './ink.js'
 import { bedrockLook } from './palette.js'
 import { bedrock as style, rgb } from './style.js'
 import { zoneAt } from './zones.js'
@@ -106,30 +108,63 @@ export function familyWeights(tile, x, z, out = new Float32Array(4)) {
   return out
 }
 
-// A region's tint as RGBA at style.cell metres: the blended family colour,
-// clipped to bare ground. Returns { data, w, h, x, z, step, seen }.
+// A region's tint as RGBA: the blended family colour, sampled every style.cell metres and
+// clipped to bare ground with the cells' corners rounded (feather.js), fading out at the edge
+// of the mapped area. Returns { data, w, h, x, z, step, seen }.
 export function bedrockImage(tile, grid, west) {
-  const step = style.cell,
-    w = Math.round((tile.w * tile.step) / step),
-    h = Math.round((tile.h * tile.step) / step)
-  const data = new Uint8ClampedArray(w * h * 4)
+  const { finer, edge, fade } = style.feather
+  const cell = style.cell,
+    pad = 2,
+    w = Math.round((tile.w * tile.step) / cell),
+    h = Math.round((tile.h * tile.step) / cell),
+    m = w + 2 * pad,
+    n = h + 2 * pad
   const colours = bedrockLook().colours.map(rgb)
   const f = new Float32Array(4)
   const seen = new Set()
-  for (let j = 0; j < h; j++)
-    for (let i = 0; i < w; i++) {
-      const x = tile.x + (i + 0.5) * step,
-        z = tile.z + (j + 0.5) * step
+  // Red, green and blue times the mapped share, that share, and bare ground.
+  const maps = Array.from({ length: 5 }, () => new Float32Array(m * n))
+  for (let j = 0, o = 0; j < n; j++)
+    for (let i = 0; i < m; i++, o++) {
+      const x = tile.x + (i - pad + 0.5) * cell,
+        z = tile.z + (j - pad + 0.5) * cell
       familyWeights(tile, x, z, f)
       const sum = f[0] + f[1] + f[2] + f[3]
-      if (sum < 0.01 || !bare(grid, x, z, west(x, z))) continue
-      const o = (j * w + i) * 4
-      for (let ch = 0; ch < 3; ch++)
-        data[o + ch] =
-          (f[0] * colours[0][ch] + f[1] * colours[1][ch] + f[2] * colours[2][ch] + f[3] * colours[3][ch]) /
-          sum
-      data[o + 3] = Math.round(255 * style.opacity * Math.min(1, sum))
-      for (let k = 0; k < 4; k++) if (f[k] > 0.5) seen.add(k)
+      if (sum >= 0.01) {
+        for (let ch = 0; ch < 3; ch++)
+          maps[ch][o] =
+            f[0] * colours[0][ch] + f[1] * colours[1][ch] + f[2] * colours[2][ch] + f[3] * colours[3][ch]
+        maps[3][o] = sum
+      }
+      if (!bare(grid, x, z, west(x, z))) continue
+      maps[4][o] = 1
+      if (sum >= 0.01) for (let k = 0; k < 4; k++) if (f[k] > 0.5) seen.add(k)
     }
-  return { data, w, h, x: tile.x, z: tile.z, step, seen }
+  const ground = soften(maps[4], m, n, 1)
+  const W = w * finer,
+    H = h * finer,
+    step = cell / finer
+  const data = new Uint8ClampedArray(W * H * 4)
+  const [reds, greens, blues, mapped, open] = [...maps.slice(0, 4), ground].map((a) =>
+    refine(a, w, h, pad, finer),
+  )
+  for (let j = 0, q = 0; j < H; j++)
+    for (let i = 0; i < W; i++, q++) {
+      const share = open[q],
+        sum = mapped[q]
+      if (share <= 0.5 - edge || sum < 0.01) continue
+      const o = q * 4
+      data[o] = reds[q] / sum
+      data[o + 1] = greens[q] / sum
+      data[o + 2] = blues[q] / sum
+      const rim = (Math.min(i, j, W - 1 - i, H - 1 - j) + 0.5) * step
+      data[o + 3] = Math.round(
+        255 *
+          style.opacity *
+          Math.min(1, sum) *
+          smoothstep(0.5 - edge, 0.5 + edge, share) *
+          smoothstep(0, fade, rim),
+      )
+    }
+  return { data, w: W, h: H, x: tile.x, z: tile.z, step, seen }
 }

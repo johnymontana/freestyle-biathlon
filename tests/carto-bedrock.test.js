@@ -91,11 +91,16 @@ test('families are read where the stone layer has them, on bare ground only', ()
       const x = image.x + (i + 0.5) * image.step,
         z = image.z + (j + 0.5) * image.step
       const a = image.data[(j * image.w + i) * 4 + 3]
-      const land = cover(grid, x, z)
-      if (land === 1 || land === 3) assert.equal(a, 0)
-      if (a) assert.ok(bare(grid, x, z, westOf(x, z)))
-      if (land === 2) rock++
-      if (land === 2 && a) tinted++
+      // The rounded edges keep the tint within one sample of bare ground.
+      const at = (v, from) => from + (Math.floor((v - from) / 40) + 0.5) * 40
+      const near = [-40, 0, 40].flatMap((dx) =>
+        [-40, 0, 40].map((dz) => [at(x, image.x) + dx, at(z, image.z) + dz]),
+      )
+      if (a) assert.ok(near.some(([u, v]) => bare(grid, u, v, westOf(u, v))))
+      if (near.every(([u, v]) => cover(grid, u, v) === 2)) {
+        rock++
+        if (a) tinted++
+      }
     }
   assert.ok(rock > 0 && tinted / rock > 0.9, tinted + ' of ' + rock)
   assert.ok(image.seen.size >= 2)
