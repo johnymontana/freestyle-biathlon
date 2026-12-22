@@ -1,0 +1,30 @@
+[
+  {
+    "start": 500001,
+    "seeds": 10,
+    "date": "2026-12-22",
+    "plan": null,
+    "measured": "Independent on-against-off check of #414 at b825678, rules 2"
+  },
+  {
+    "start": 700001,
+    "seeds": 100,
+    "date": "2026-12-22",
+    "plan": null,
+    "measured": "Race-quality follow-up on #397 and #414: bands with learning off and on, and the map, payoffs and what-if arms"
+  },
+  {
+    "start": 910001,
+    "seeds": 100,
+    "date": "2026-12-22",
+    "plan": null,
+    "measured": "Paired 12-cell matrix of #414 at 5372663, run 51090809514, cancelled with no results kept"
+  },
+  {
+    "start": 931001,
+    "seeds": 100,
+    "date": "2026-12-22",
+    "plan": null,
+    "measured": "Paired 12-cell matrix of #414 at 7329e1d, run 51096847833, learning off"
+  }
+]

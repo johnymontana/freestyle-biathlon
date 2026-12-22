@@ -14,6 +14,10 @@ on:
       - 'tests/browser/frame-budget.spec.js'
       - 'tests/browser/race-worker-cpu.js'
       - '.github/workflows/mind-frames.yml'
+      # These filters match the whole pull request. The plan job decides per push.
+      - 'scripts/relate/measure-plan.json'
+      - 'scripts/relate/measure-plan.mjs'
+      - 'scripts/relate/held-out-blocks.json'
 
 permissions:
   contents: read
@@ -47,21 +51,56 @@ jobs:
           SLOW_RACE_WORKER: ${{ matrix.rate == 1 && '0' || '1' }}
         run: pnpm test:frames
 
+  # Decide whether this event starts the paired comparison, and which cells it has. On a pull
+  # request, only a push that changes scripts/relate/measure-plan.json starts one.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      plan: ${{ steps.decide.outputs.plan }}
+      matrix: ${{ steps.decide.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Read the plan and what this event changed
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          REPO: ${{ github.repository }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BEFORE: ${{ github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HELD_OUT_START: ${{ inputs.held-out-start }}
+          RUN_ID: ${{ github.run_id }}
+        run: node scripts/relate/measure-plan.mjs --ci
+
   # The full paired matrix is expensive. Request it only after freezing
   # the decisions and choosing a previously unused block of seeds.
+  # It races the pull request's own head, not its merge with the base branch.
   compare:
-    if: github.event_name == 'workflow_dispatch' && inputs.held-out-start != ''
+    name: compare (${{ matrix.name }})
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
       fail-fast: false
-      matrix:
-        rules: ['2', '3']
-        fps: [unpaced, '60', '30']
-        start: ['1', '${{ inputs.held-out-start }}']
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -72,21 +111,21 @@ jobs:
       - name: Race complete minds and matched controls
         shell: bash
         env:
-          START: ${{ matrix.start }}
-          HELD: ${{ inputs.held-out-start }}
-          FPS: ${{ matrix.fps }}
-          RULES: ${{ matrix.rules }}
+          PLAN: ${{ needs.plan.outputs.plan }}
+          CELL: ${{ toJSON(matrix) }}
         run: |
-          [[ "$HELD" =~ ^[1-9][0-9]{2,9}$ ]] && (( HELD > 100 && HELD <= 4294967196 )) || exit 2
-          arms=map,knowledge,payoffs,what-if
-          if [[ "$FPS" != unpaced ]]; then arms+=,repeat; fi
-          node scripts/relate/compare.mjs --seeds 100 --seed-start "$START" --workers 3 \
-            --rules "$RULES" --fps "$FPS" --ablate "$arms" --save-baseline baseline.json --json >report.json
+          commit=$(git rev-parse HEAD)
+          jq -n --arg commit "$commit" --argjson plan "$PLAN" --argjson cell "$CELL" \
+            '{$commit, $plan, $cell}' | tee measure.json
+          args=$(jq -er '.args[]' <<<"$CELL")
+          mapfile -t args <<<"$args"
+          node scripts/relate/compare.mjs "${args[@]}" --workers 3 --save-baseline baseline.json --json >report.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: r${{ matrix.rules }}-${{ matrix.fps }}-${{ matrix.start }}-off
+          name: ${{ matrix.name }}
           path: |
             baseline.json
             report.json
+            measure.json
           if-no-files-found: error
           retention-days: 30

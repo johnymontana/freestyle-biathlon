@@ -1,0 +1,11 @@
+{
+  "id": "example",
+  "purpose": "Shows the format. Give it a new id and set the fields to start a measurement.",
+  "blocks": [{ "label": "tuning", "start": 1 }],
+  "seeds": 100,
+  "rules": [2, 3],
+  "fps": ["unpaced", 60, 30],
+  "courses": ["logan-pass", "rising-wolf", "lake-mcdonald"],
+  "ablate": ["map", "knowledge", "payoffs", "what-if", "repeat"],
+  "flags": { "learning": "off" }
+}

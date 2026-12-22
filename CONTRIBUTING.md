@@ -98,7 +98,17 @@ Add `knowledge` to the ablations to keep public route prices for the whole heat.
 
 Compare `--fps unpaced` with `--fps 60` and `--fps 30`. The heat always steps at 60 Hz. The paced runs call the field every one or two ticks with the game's 1 ms call and 2 ms frame budgets, using measured engine time. Sleeping time, worker transit and the browser's statement timeout are outside this model. Varying call times can change the race even with identical choices enabled. Include `repeat` as a second all-on arm to measure that variation. Use the separate browser tests for actual page and worker timings.
 
-The **Race engine frame measurements** workflow can run the full paired matrix on a frozen revision. Provide the first of 100 fresh seeds in `held-out-start`. It also runs seeds 1–100 and saves each report and its per-heat observations as an artifact for 30 days. Leave the field empty to measure browser frames. Ordinary CI runs a separate minded quality report for the default graded field. A missed band is visible there and does not fail the job.
+The **Race engine frame measurements** workflow runs the full paired matrix on a frozen revision, one runner per ruleset, frame rate and block of seeds. To start it from a push to an open pull request:
+
+1. Edit `scripts/relate/measure-plan.json`. Give it a new `id` and set `blocks`, `seeds` (up to 100 a block), `rules`, `fps`, `courses` and `ablate`. `flags` accepts `difficulty`, `learning`, `map`, `riders` and `senses`. The `repeat` arm runs only in the paced cells.
+2. The block labelled `tuning` stays within seeds 1–100. For any other block choose fresh seeds above 100000 and add them to `scripts/relate/held-out-blocks.json` in the same push, with the plan's id in `plan`. A block listed for another plan, or before the push, is refused.
+3. Commit, then check with `node scripts/relate/measure-plan.mjs --before origin/<branch>`, which lists the cells the push would start.
+4. Push. A push that leaves the plan unchanged, one that first adds the file and a pull request from a fork start nothing. The `plan` job says why. GitHub runs no pull request workflow while the branch conflicts with its base.
+5. Run `node scripts/relate/fetch-measure.mjs <id> --out DIR` once cells finish. It needs `gh` and `unzip`, keeps cells it already has and names those still missing. Artifacts last 30 days.
+
+Each cell saves the comparison as `report.json`, the per-heat rule and full-mind observations as `baseline.json`, and the commit and plan as `measure.json`. Someone who can dispatch workflows can instead give the first of 100 fresh seeds in `held-out-start`, which races them beside seeds 1–100; add that block to the list afterwards. Leave the field empty to measure browser frames.
+
+Ordinary CI runs a separate minded quality report for the default graded field. A missed band is visible there and does not fail the job.
 
 Cross-heat learning defaults to off. `--learning on` needs a build with cross-heat recall and fails if the field cannot remember. It uses one worker and an independent session per arm, in course and seed order. Include `learning` in `--ablate` to compare against fresh minds. In-heat payoffs remain available in either learning mode.
 
