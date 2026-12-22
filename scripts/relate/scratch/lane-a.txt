@@ -1,0 +1,5 @@
+--arms full,public,oracle,oracletrees,noroutes --courses rising-wolf,numa-woods,garden-wall --rules 3 --seeds 1-20
+--arms full,public,oracle,oracletrees,noroutes --courses rising-wolf,numa-woods,garden-wall --rules 2 --seeds 1-20
+--arms full,public,oracle,oracletrees,noroutes --courses rising-wolf,numa-woods,garden-wall --rules 3 --seeds 21-40
+--arms full,public,oracle,oracletrees,noroutes --courses rising-wolf,numa-woods,garden-wall --rules 2 --seeds 21-40
+--arms none,trees --courses rising-wolf,numa-woods,garden-wall --rules 3,2 --seeds 1-40

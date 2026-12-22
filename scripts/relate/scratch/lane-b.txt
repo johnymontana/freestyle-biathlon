@@ -1,0 +1,9 @@
+--arms control,ctl-noice,ctl-nowell,ctl-nopowder,ctl-notrees --courses rising-wolf,numa-woods,garden-wall --seeds 1-40 --passages
+--arms control --courses logan-pass,lake-mcdonald --seeds 1-40
+--arms splitA,splitB --courses rising-wolf,numa-woods,garden-wall --rules 3 --seeds 1-40
+--arms full,noroutes --courses logan-pass,lake-mcdonald --rules 2 --seeds 1-30
+--arms treeA,treeB --courses rising-wolf,numa-woods,garden-wall --rules 3 --seeds 1-40
+--arms public-path,oracletrees-path,oracle-path,trees-path --courses rising-wolf,numa-woods,garden-wall --rules 3 --seeds 1-40
+--arms full,noroutes --courses logan-pass,lake-mcdonald --rules 3 --seeds 1-30
+--arms public-blindfold,oracle-blindfold,full-blindfold --courses rising-wolf,numa-woods,garden-wall --rules 3 --seeds 1-40
+--arms treePathA,treePathB --courses rising-wolf,numa-woods,garden-wall --rules 3 --seeds 1-40

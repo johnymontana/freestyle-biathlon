@@ -66,12 +66,20 @@ export const PHYSICS = {
 }
 
 let engine
+const SLOW = !!process.env.SLOW
 const cache = new Map()
 async function setting(id) {
   if (!cache.has(id)) {
     const course = makeCourse(grid, id)
     const lattice = courseLattice(course)
-    engine ??= await mindEngine()
+    if (!engine) {
+      // Writes no race decision reads: the traffic links, the situation, the held intent. Leaving them
+      // out changes no unpaced heat (checked in same.mjs) and saves about two fifths of the time.
+      engine = await mindEngine()
+      const { call } = engine
+      const idle = new Set(['mind.perceive', 'mind.refreshNear', 'mind.situation', 'mind.intends'])
+      engine.call = (h, st, p, m) => (!SLOW && idle.has(st.name) ? Promise.resolve([]) : call(h, st, p, m))
+    }
     cache.set(id, { course, lattice, world: await courseWorld(engine, course) })
   }
   return cache.get(id)
@@ -124,7 +132,7 @@ export function planner(lattice, persona) {
   }
 }
 
-export async function race(id, rules, seed, arm, { passages = false } = {}) {
+export async function race(id, rules, seed, arm, { passages = false, probe = false } = {}) {
   const { course: real, lattice, world } = await setting(id)
   const mind = Object.hasOwn(ARMS, arm)
   let course = real
@@ -205,7 +213,7 @@ export async function race(id, rules, seed, arm, { passages = false } = {}) {
         const last30 = s.ring.filter((q) => q.d >= c.d - 30 && !q.air)
         let tree = null
         if (e.cause === 'tree') {
-          const hit = trees.filter((q) => !at.line && q.d <= c.d + 1 && q.d > c.d - 60)
+          const hit = trees.filter((q) => at.line < 0 && q.d <= c.d + 1 && q.d > c.d - 60)
             .map((q) => ({ q, near: Math.min(...s.ring.filter((p) => Math.abs(p.d - q.d) < 2).map((p) => Math.abs(p.lat - q.x))) }))
             .sort((a, b) => a.near - b.near)[0]
           if (hit && hit.near < 2.5) {
@@ -337,7 +345,7 @@ export async function race(id, rules, seed, arm, { passages = false } = {}) {
       }
     }
   }
-  let heat, stats
+  let heat, stats, probed
   if (!mind) heat = runHeat(course, entries, { seed, rules, start: setup.start, each: watch, ...setup.options }).heat
   else {
     const { half: split, ...opts } = ARMS[arm]
@@ -345,9 +353,10 @@ export async function race(id, rules, seed, arm, { passages = false } = {}) {
     const kit = split ? (rider) => (picked ??= split(seed, { riders: entries.map((e) => ({ id: e.id })) }))(rider) : opts.kit
     const run = await runMindHeat(real, entries, {
       seed, rules, start: setup.start, engine, world, lattice, lines: setup.lines, brains: entries.brains,
-      each: watch, ...opts, kit: kit ?? (() => ({})), ...setup.options,
+      each: watch, history: SLOW, ...opts, kit: kit ?? (() => ({})), ...setup.options,
     })
     heat = run.heat
+    if (probe) probed = run.field.stats.calls
     stats = { turns: run.field.stats.turns, errors: run.field.stats.errors, failed: run.field.failed }
   }
   const place = new Map(heat.standings().map((r, i) => [r.id, i + 1]))
@@ -385,6 +394,7 @@ export async function race(id, rules, seed, arm, { passages = false } = {}) {
   }
   return {
     course: id, rules, seed, arm, km: Number(real.km), riders, falls, stats, reasons,
+    ...(probe && { calls: probed }),
     shoves: heat.events.filter((e) => e.kind === 'shove').length, bumps: heat.events.filter((e) => e.kind === 'bump').length,
     downs: heat.events.filter((e) => e.kind === 'knockdown').length,
     overtakes: passes.length, ...(rows && { rows }),
