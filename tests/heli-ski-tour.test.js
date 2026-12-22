@@ -307,7 +307,11 @@ test('three strikes on one leg on Expert restart it from the last marked stop, w
           rules2.restart(contact, tour, event)
           assert.equal(event.banner, 'Aircraft grounded · restart from ' + tour.checkpoint.name)
         }
-        if (event.type === 'recovered') break
+        if (event.type !== 'recovered') continue
+        // The landing panel's title when the leg restarted at a start.
+        const grounded = types.at(-2) === 'grounded'
+        assert.equal(event.title, grounded ? 'Aircraft grounded · three strikes' : undefined)
+        break
       }
     }
     assert.deepEqual(tour.completed, completed)

@@ -201,3 +201,34 @@ test('rules 1 keeps its one-step recovery for the same contact', () => {
   assert.equal(rest.length, 0)
   assert.ok(flight.height > 20 && !('strikes' in flight) && contact.stage === undefined)
 })
+
+test('hopping off a hard landing keeps the cap until the skids leave the ring', () => {
+  const again = (away) => {
+    const { contact, flight } = over({ vy: -2.5 })
+    assert.deepEqual(types(run(contact, 0.6)), ['firm'])
+    run(contact, 0.3, { lift: 1 })
+    assert.equal(contact.stage, null)
+    assert.ok(flight.height > 0.05 && flight.hard)
+    const { x, z } = flight
+    if (away) {
+      // Clear of the ring and back.
+      Object.assign(flight, { x: x + ground.ring(site) + 3, y: flight.y + 20, vx: 0, vz: 0, vy: 0 })
+      run(contact, 0.1)
+      assert.equal(flight.hard, false)
+    }
+    Object.assign(flight, { x, z, y: ground.height(x, z) + 0.02, vx: 0, vz: 0, vy: -0.3 })
+    return { arrival: run(contact, 3).find((e) => e.type === 'arrival'), flight }
+  }
+  const hop = again(false)
+  assert.deepEqual([hop.arrival.grade, hop.arrival.tip], ['C', 'Hard landing'])
+  assert.equal(hop.flight.hard, false)
+  assert.notEqual(again(true).arrival.grade, 'C')
+})
+
+test('a slope pivot after a hard landing is still capped', () => {
+  const { contact, flight } = over({ vy: -0.3 }, { at: siteById('drop-piegan-shoulder') })
+  flight.hard = true
+  const arrival = run(contact, 6, { lift: -0.25 }).find((e) => e.type === 'arrival')
+  assert.ok(arrival.first.roll !== undefined)
+  assert.equal(arrival.grade, 'C')
+})

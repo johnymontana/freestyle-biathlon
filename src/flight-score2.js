@@ -1,5 +1,5 @@
 import { gradeFor } from './flight-grades.js'
-import { handlingScale } from './flight-rules.js'
+import { HANDLING, handlingScale } from './flight-rules.js'
 import { clamp } from './terrain.js'
 import { landingLimits } from './touchdown.js'
 
@@ -16,6 +16,7 @@ const WINDY = 3, // m/s of mean surface wind from which the nose into it counts
   PLUNGE = 3, // m/s down below LOW metres
   CLOSE = 40,
   AWAY = 1000, // metres from any site
+  SKID = Math.hypot(1, 1.5), // the farthest skid point from the origin
   RUSH = 8, // m/s over the ground within CLOSE metres of the centre
   ACROSS = 1 * DEG, // the slope along the nose that still pivots on one runner, as flight-landing2
   TAIL_UP = 2 * DEG,
@@ -37,6 +38,9 @@ const tips = {
   stable: 'Steady the approach',
 }
 
+// The easier of two Handling levels.
+const easier = (a, b) => HANDLING[Math.min(HANDLING.indexOf(a), HANDLING.indexOf(b))]
+
 // When each fault of the approach last happened, on the flight's clock. Times instead of a ring
 // buffer of samples: the same answer at any frame rate, and nothing to allocate.
 export function clearApproach(flight) {
@@ -53,6 +57,9 @@ export function watch(flight) {
   if (flight.settling) faults.settling = clock
   // Past this the approach a strike spoiled is over (#351).
   if (flight.nearest > AWAY) flight.struck = false
+  // A hard landing counts against the next one until every skid has left the ring (#351).
+  if (flight.hard && flight.nearest > flight.ground.ring(flight) + SKID) flight.hard = false
+  if (flight.height > 0.1) flight.easiest = easier(flight.easiest, flight.handling)
 }
 
 // The least the nose can be off the wind at a landing zone: a slope wants the uphill skid first
@@ -81,7 +88,9 @@ export function approachOf(flight, first) {
   let count = clock - faults.limits <= WARNED ? 1 : 0
   for (const at of [faults.descent, faults.speed, faults.settling]) if (clock - at <= WINDOW) count++
   return {
-    handling,
+    // The Handling a best is badged with: the easiest flown on this leg, or the one the zone was
+    // built for, since the setting can change in the air.
+    handling: easier(easier(handling, flight.easiest), first.zone?.handling ?? handling),
     faults: count,
     struck,
     off: wind && Math.max(0, turn(first.pose.heading, wind.from) - leastOff(first.zone, wind.from)),
@@ -99,10 +108,12 @@ function whole(raw) {
   return { points, out }
 }
 
-// Each argument is a share from 0 to 1. `cap` limits the softness share and `tip` names it.
+// Each argument is a share from 0 to 1. `tip` and `label` name the softness part where a landing
+// measures it another way.
 // A firm contact keeps only where it touched and the nose into the wind, 45 points at most, so
 // it never earns better than C.
-export function score2({ precision, drift, softness }, first, { tip, label, firm = first.firm } = {}) {
+export function score2({ precision, drift, softness }, first, { tip, label } = {}) {
+  const { firm } = first
   const { faults = 0, off = null, struck = false, handling } = first.approach ?? {}
   const calm = off === null
   const max = { precision: calm ? 45 : 30, drift: 20, softness: 20, wind: calm ? 0 : 15, stable: 15 }
@@ -119,7 +130,7 @@ export function score2({ precision, drift, softness }, first, { tip, label, firm
   const worst = Object.keys(raw).reduce((a, b) => (max[b] - raw[b] > max[a] - raw[a] + 1e-9 ? b : a))
   const loss = max[worst] - raw[worst]
   let advice = 'Perfect landing'
-  if (firm) advice = first.firm === 'slope' ? 'Firm · lower the downhill skid slower' : 'Hard landing'
+  if (firm) advice = firm === 'slope' ? 'Firm · lower the downhill skid slower' : 'Hard landing'
   else if (points < 100) advice = worst === 'softness' && tip ? tip : tips[worst]
   const parts = Object.keys(raw).map((id) => ({
     id,

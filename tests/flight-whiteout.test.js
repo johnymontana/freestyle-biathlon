@@ -145,6 +145,7 @@ test('flat light covers 3 km round Lake McDonald and Mount Brown and thins the c
   const far = hover('drop-mount-brown', { up: 200 })
   // Away from every site, whatever the leg.
   Object.assign(far, { x: brown.x, z: brown.z - 60000 })
+  clearAir(far)
   assert.ok(sites.every((s) => Math.hypot(s.x - far.x, s.z - far.z) > FLAT_REACH))
   blow(far, 1 / 90, 0)
   assert.deepEqual([far.flat, far.shade], [0, 1])
@@ -194,7 +195,7 @@ test('a real rules 2 flight carries the cloud, and a restore clears it', () => {
   assert.ok(flight.cloud > 0.4 && flight.veil > 0, String(flight.cloud))
   assert.equal(flight.flat, 1)
   flight.restore(pose)
-  assert.deepEqual([flight.cloud, flight.veil, flight.flat, flight.shade], [0, 0, null, 1])
+  assert.deepEqual([flight.cloud, flight.veil, flight.flat, flight.shade], [0, 0, 1, 1 - 0.7])
   // Rules 1 has none of it.
   const one = new Flight(ground, pose)
   one.update(1 / 60, { lift: 0.1 })
@@ -287,4 +288,18 @@ test('the flat-light patch finds the terrain shader it edits', async () => {
   assert.equal(material.uniforms.flatLight, uniform)
   assert.match(material.fragmentShader, /uniform float flatLight;/)
   assert.match(material.fragmentShader, /flatLight\*smoothstep[\s\S]*aerial\(color,pos\)/)
+})
+
+test('a flight that starts at a flat-light site is drawn in it from the first frame', () => {
+  const at = { x: brown.x, z: brown.z, y: ground.height(brown.x, brown.z), heading: 0 }
+  const flight = new Flight(ground, at, { model: rules2 })
+  const from = [flight.flat, flight.shade]
+  assert.deepEqual(from, [1, 1 - 0.7])
+  const { sun, drawn } = scenery()
+  drawn.update(flight, 0)
+  const { intensity } = sun
+  flight.update(1 / 60, {})
+  drawn.update(flight, 0)
+  assert.deepEqual([flight.flat, flight.shade], from)
+  assert.equal(sun.intensity, intensity)
 })

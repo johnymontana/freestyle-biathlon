@@ -66,6 +66,8 @@ export function grade(first) {
 export function touch(td, first) {
   const { zone } = first
   first.approach = approachOf(td.flight, first)
+  // Lifting off a hard landing for a softer touch does not undo it (#351).
+  if (td.flight.hard) first.firm = true
   const toes = zone?.kind === 'toe-in' && first.distance <= zone.reach
   const slanted = zone?.slope && zone.handling !== 'assisted' && zone.on(first.pose.x, first.pose.z)
   if (first.unsafe) {
@@ -163,7 +165,7 @@ class Pivot {
     td.reading = readings(td.ground, f.pose())
     if (!td.reading.supported) return td.recover(this.first, td.reading.unsafe || 'Uneven ground')
     const rate = Math.max(0, this.rate)
-    td.first = { ...this.first, roll: rate, firm: rate > FIRM && 'slope' }
+    td.first = { ...this.first, roll: rate, firm: rate > FIRM ? 'slope' : this.first.firm }
     return td.settle(0)
   }
 

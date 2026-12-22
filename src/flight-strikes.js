@@ -34,6 +34,10 @@ export function newLeg(flight) {
   flight.leg = { strikes: 0, firm: 0 }
   // A strike on this approach, which costs the next landing its stable-approach points.
   flight.struck = false
+  // A hard landing not yet flown clear of, which keeps the next arrival at C.
+  flight.hard = false
+  // The easiest Handling flown on this leg, for the badge of a best (#350).
+  flight.easiest = 'expert'
 }
 
 // The drawn cabin's shudder in radians.
@@ -56,6 +60,7 @@ export function hard(td, first) {
   const { flight } = td
   flight.firm++
   flight.leg.firm++
+  flight.hard = true
   throwSnow(flight, first.pose)
   td.stage = new Firm(td, first)
   return { event: { type: 'firm', reason: 'Hard landing', banner: 'Hard landing', site: first.site } }
@@ -186,7 +191,7 @@ class Strike {
     if (t < SEQUENCE) return
     td.stage = null
     f.fade = f.burst = f.jolt = 0
-    return { type: 'recovered' }
+    return { type: 'recovered', title: this.grounded ? 'Aircraft grounded · three strikes' : undefined }
   }
 }
 

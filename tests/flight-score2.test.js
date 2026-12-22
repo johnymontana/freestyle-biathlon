@@ -21,16 +21,18 @@ const steady = {
 
 // A flight about to touch down at the centre of a pad, still, soft and into the wind.
 function arriving({ at = site, heading = FROM, handling = 'standard', air = steady } = {}) {
-  const pose = { x: at.x, z: at.z, y: ground.height(at.x, at.z) + 5, heading, rotor: 1 }
-  const flight = new Flight(ground, pose, { model: rules2, handling, air: null })
+  // The zones the game builds for a flight started on this Handling.
+  const on = loadGround(2, handling)
+  const pose = { x: at.x, z: at.z, y: on.height(at.x, at.z) + 5, heading, rotor: 1 }
+  const flight = new Flight(on, pose, { model: rules2, handling, air: null })
   flight.air = air
   flight.clock = 100
   const first = {
     pose,
     nearest: at,
-    zone: ground.zone(at),
+    zone: on.zone(at),
     distance: 0,
-    ring: ground.ring(at),
+    ring: on.ring(at),
     speed: 0,
     descent: 0,
   }
@@ -193,4 +195,32 @@ test('the panel shows five labelled bars, one tip and the previous best', () => 
   const calm = arriving({ air: null }).judge()
   assert.match(debrief(calm, { best: null }), /Into wind, not scored in light wind[\s\S]*Previous best —/)
   assert.equal(debrief(undefined, { best: 88 }), '<div class="landing">Landing best · 88</div>')
+})
+
+test('switching Assisted to Expert on the way down earns no Expert badge', () => {
+  for (const id of ['drop-rising-wolf', 'drop-piegan-shoulder', 'drop-many-glacier'])
+    for (const [zones, before, expected] of [
+      // The zone was built for the Handling the flight started with.
+      ['assisted', 'assisted', 'assisted'],
+      ['assisted', 'expert', 'assisted'],
+      // Assisted only for a while in the air.
+      ['expert', 'assisted', 'assisted'],
+      ['expert', 'expert', 'expert'],
+    ]) {
+      if (id === 'drop-rising-wolf' && zones === 'expert') continue // the toe-in has its own tests
+      const on = loadGround(2, zones)
+      const at = siteById(id)
+      const pose = { x: at.x, z: at.z, y: on.height(at.x, at.z) + 0.6, heading: at.heading, rotor: 1 }
+      const flight = new Flight(on, pose, { model: rules2, handling: before })
+      const contact = new Touchdown(flight)
+      contact.update(1 / 60, {})
+      flight.handling = 'expert'
+      flight.vy = -0.5
+      let arrival
+      for (let i = 0; i < 600 && arrival?.type !== 'arrival'; i++)
+        arrival =
+          contact.update(1 / 60, { lift: contact.stage ? -0.25 : flight.vy < -0.5 ? 0.1 : 0 }) ?? arrival
+      assert.equal(arrival?.type, 'arrival', id)
+      assert.equal(arrival.handling, expected, [id, zones, before].join(' '))
+    }
 })

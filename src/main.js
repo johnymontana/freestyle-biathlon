@@ -1163,7 +1163,7 @@ function updateFlight(ts, dt, delta) {
   if (struck || arrival) air.autopilot.disengage()
   air.elapsed += dt
   if (graphics.sample(delta)) world.setQuality(graphics.detail)
-  if (arrival || (type === 'recovered' && tour.choices.length)) return offerRuns(arrival)
+  if (arrival || (type === 'recovered' && tour.choices.length)) return offerRuns(arrival, event.title)
   if (graphics.due(ts) || event) {
     const { rotor, power, speed } = air.flight
     sound.flight({ rotor, power, speed, view: air.views.view })
@@ -1177,7 +1177,7 @@ function legacyBest() {
   return best === null ? '' : ' · Flight rules 1 best ' + best
 }
 
-function offerRuns(arrival) {
+function offerRuns(arrival, title = 'Tour resumed') {
   freeze()
   const { id } = tour.checkpoint
   const courses = atlas.courses
@@ -1191,7 +1191,7 @@ function offerRuns(arrival) {
     ]
   })
   panel(
-    arrival ? 'Landing · ' + arrival.grade + ' · ' + arrival.points + ' / 100' : 'Tour resumed',
+    arrival ? 'Landing · ' + arrival.grade + ' · ' + arrival.points + ' / 100' : title,
     tour.checkpoint.name,
     // Rules 2 breaks the score down (#350).
     air.flight.model?.debrief(arrival, {
