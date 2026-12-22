@@ -1382,7 +1382,7 @@ function drawStandings(r, settled) {
 
 // The run's event format (#193) and, in a Time Challenge, its ghost.
 let eventFormat = 'race',
-  // The rules the run races (ADR 0036), which keys its best: '2' in a heat with rivals.
+  // The rules the run races (ADR 0036), which keys its best: '3' in a heat with rivals.
   eventRules = '1',
   challenge = null
 
@@ -1435,7 +1435,8 @@ async function startSki(course, signal) {
     size: fieldSize(options.field, mobile()),
   })
   eventFormat = format
-  // A heat with rivals races rules 2, a run alone rules 1; ?rules=1 keeps a heat on rules 1.
+  // The graded range by default (ADR 0050): a heat with rivals races rules 3, a run alone 1b, and
+  // ?rules=1 keeps a heat on 1b. ?range=1 keeps the old range: 2 in a heat, 1 alone.
   const rules = rulesFor(location.search, field)
   challenge = null
   // A Quick Run rider (#185) leaves the field and lends the player their palette.

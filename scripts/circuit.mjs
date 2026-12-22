@@ -3,7 +3,7 @@
 // picks, on policy v2 under #153's heat director and the course's baked lines, in the event's format (#193), with a
 // scripted player from scripts/relate/players.mjs driving the player's rider.
 //   pnpm circuit:sim -- --circuits 200 [--difficulty normal] [--player average] [--size 6]
-//     [--courses all|tier1|id,id] [--format race|showoff|pursuit|sprint] [--rules 1|2]
+//     [--courses all|tier1|id,id] [--format race|showoff|pursuit|sprint] [--rules 3|2|1b|1]
 //     [--band 1-3] [--json]
 // Without --format each event races its course's circuit format.
 // One circuit is one event, on a course taken in turn from --courses. Exits non-zero when the
@@ -32,13 +32,15 @@ const { values } = parseArgs({
     band: { type: 'string', default: '1-3' },
     seed: { type: 'string', default: '1' },
     format: { type: 'string' },
-    // The rules version (ADR 0036) heats race; the game races a heat with rivals under rules 2.
-    rules: { type: 'string', default: '2' },
+    // The rules version (ADR 0036) heats race; the game races a heat with rivals under rules 3,
+    // with the graded range (ADR 0050), and under rules 2 with ?range=1.
+    rules: { type: 'string', default: '3' },
     json: { type: 'boolean', default: false },
   },
 })
 
-if (!['1', '2'].includes(values.rules)) throw new Error(`--rules ${values.rules}: use 1 or 2`)
+if (!['1', '2', '1b', '3'].includes(values.rules))
+  throw new Error(`--rules ${values.rules}: use 3, 2, 1b or 1`)
 
 const ids =
   values.courses === 'all'
@@ -58,8 +60,8 @@ function race(lineup) {
     seed: lineup.seed,
     cast: lineup.rivals,
     policy: v2,
-    // A circuit heat has rivals, so the game races it under rules 2 (ADR 0036); --rules 1 races
-    // the rules it raced before.
+    // A circuit heat has rivals, so the game races it under rules 3 (ADR 0036, ADR 0050); --rules 2
+    // races the old range, and --rules 1 the rules it raced before.
     rules: values.rules,
     difficulty: lineup.pace,
     lines,

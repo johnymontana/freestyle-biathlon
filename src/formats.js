@@ -110,7 +110,8 @@ export const GHOST_KEY = 'rush.ghost.'
 
 export const parGhost = (par) => ({ source: 'par', times: [...par.field] })
 
-// The par a Time Challenge races: rules 1's, as the run alone races rules 1 (#260).
+// The par a Time Challenge races: rules 1's, the solo rules (#260). A run alone races version 1b,
+// rules 1 with the graded range, by default (ADR 0050), which has no par of its own.
 export const challengePar = (lines) => parFor(lines, '1')
 
 // A rider's run as a ghost, from its heat splits; null if it reached no mark.
@@ -237,7 +238,9 @@ export function rivalsFor({ format, lineup = null, tour = false, rivals = 0, siz
 // The record a run's best score is kept under (course-identity.js personalBest, #259): a rules 1
 // Race keeps the course's own, with ADR 0015's legacy run-number key, and each other format and
 // rules version a record of its own, `<id>[.<format>][.rules<n>]`. So a Show Off without holds
-// sets no Race best, and a heat against rivals, which races rules 2, none for a run alone. Under
+// sets no Race best, and a heat against rivals, which races rules 3 (2 under ?range=1), none for a
+// run alone. A run alone under the graded range races version 1b and keeps `<id>.rules1b`, so
+// bests set under the old range stay under version 1 and never mix with graded ones. Under
 // the graded range an assisted run, whose sight the game zeroed where the player would click it
 // (#315) or raced with Range help Steadier (#320), keeps a best of its own,
 // `<id>[.<format>].rules<n>.zeroed`: one assisted mark, whatever the help.
@@ -260,5 +263,6 @@ export const recordKeys = (course) => [
   ),
 ]
 
-// What the HUD and results call a best: plain under rules 1, "vs rivals" for a heat's rules.
-export const bestLabel = (rules = '1') => (rules === '1' ? 'Best' : 'Best vs rivals')
+// What the HUD and results call a best: plain under the solo rules, 1 or 1b (rules 1 with the
+// graded range), and "vs rivals" for a heat's rules.
+export const bestLabel = (rules = '1') => (rules === '1' || rules === '1b' ? 'Best' : 'Best vs rivals')

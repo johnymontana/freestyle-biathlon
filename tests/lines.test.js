@@ -125,6 +125,10 @@ test('every course carries a rules 2 par with marks that never decrease, and par
     assert.equal(parFor(baked, '2'), two)
     assert.equal(parFor(baked, '1'), baked.par)
     assert.equal(parFor(baked), baked.par)
+    // The graded range has no par of its own yet (#328): version 3, the default in a heat
+    // (ADR 0050), plans on rules 2's and version 1b on rules 1's.
+    assert.equal(parFor(baked, '3'), two)
+    assert.equal(parFor(baked, '1b'), baked.par)
   }
 })
 
