@@ -513,3 +513,93 @@ for (const [query, graded] of [
     }
   })
 }
+
+// The practice range (#325): opened from the title screen, it shoots five times at the graded
+// range with no ski leg, then the main menu returns to the title with the profile, bests and tour
+// as they were.
+test('range practice from the title fires five shots and leaves the profile unchanged', async () => {
+  const { page, errors, close } = await open(origin + '?e2e')
+  const saved = () =>
+    page.evaluate(() =>
+      JSON.stringify(
+        Object.entries(localStorage)
+          .filter(([key]) => key.startsWith('glacier.profile') || key.startsWith('rush.'))
+          .sort(),
+      ),
+    )
+  try {
+    await page.locator('#practiceRange').waitFor({ state: 'visible', timeout: WAIT })
+    const before = await saved()
+    await page.locator('#practiceRange').click()
+    await page.locator('#practiceGrade').waitFor({ timeout: WAIT })
+    await page.locator('#panel > .primary').click()
+    await page.waitForFunction(() => window.__rush?.state()?.phase === 'range', null, { timeout: WAIT })
+    let fired = 0
+    for (let tries = 0; fired < 5 && tries < 200; tries++) {
+      const s = await advance(page, 0.1)
+      if (!s.range.canFire) continue
+      await drawn(page)
+      const sight = await page.evaluate(() => window.__rush.sight())
+      const next = [0, 1, 2, 3, 4].find((n) => !s.range.impacts[n]) ?? -1
+      const target = sight.targets[next < 0 ? 2 : next]
+      await page.mouse.click(target.x, target.y)
+      await advance(page, 0.05)
+      fired = (await page.evaluate(() => window.__rush.state().range.fired)) ?? fired
+    }
+    assert.equal(fired, 5, 'five shots fired')
+    await drawn(page)
+    assert.match(await page.locator('#gPractice').textContent(), /^Practice · Prone · set \d+ · \d\/5 hits/)
+    await snap(page, 'range-practice')
+    await page.keyboard.press('Escape')
+    await page.locator('#panel button', { hasText: 'Main menu' }).click()
+    await page.locator('#practiceRange').waitFor({ state: 'visible', timeout: WAIT })
+    assert.equal(await saved(), before, 'the profile, bests and tour are unchanged')
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
+
+// A range card (#325) nobody dismisses must not leave the run paused for good.
+test('a range card dismisses itself', async () => {
+  const { page, errors, close } = await open(origin + '?e2e&cards&rivals=1')
+  const card = page.locator('#rangeCard')
+  try {
+    await page.locator('#start').click()
+    await page.waitForFunction(() => window.__rush?.state(), null, { timeout: WAIT })
+    for (let tries = 0; tries < 60 && !(await card.isVisible()); tries++)
+      await advance(page, 5, { pilot: true })
+    assert.ok(await card.isVisible(), 'the card shows at the first range')
+    await card.waitFor({ state: 'hidden', timeout: WAIT })
+    assert.equal(await page.locator('#overlay').isVisible(), false, 'the run goes on with no panel')
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
+
+// A range card (#325) lies over the whole game, so a pause and replay must dismiss it.
+test('a pause and replay dismiss the range card', async () => {
+  const { page, errors, close } = await open(origin + '?e2e&cards&rivals=1')
+  const card = page.locator('#rangeCard')
+  try {
+    for (const leave of ['Escape', 'KeyI']) {
+      // Each round is a first visit: the card shows once per profile.
+      await page.evaluate(() =>
+        Object.keys(localStorage).forEach((k) => /profile/.test(k) && localStorage.removeItem(k)),
+      )
+      await page.reload()
+      await page.locator('#start').click()
+      await page.waitForFunction(() => window.__rush?.state(), null, { timeout: WAIT })
+      for (let tries = 0; tries < 60 && !(await card.isVisible()); tries++)
+        await advance(page, 5, { pilot: true })
+      assert.ok(await card.isVisible(), 'the card shows at the first range')
+      await page.keyboard.press(leave)
+      await page.locator(leave === 'Escape' ? '#overlay' : '#replayExit').waitFor({ timeout: WAIT })
+      assert.equal(await card.isVisible(), false, leave + ' dismisses the card')
+    }
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})

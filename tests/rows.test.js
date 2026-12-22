@@ -2,16 +2,21 @@
 // that leaves the live career untouched unless the whole file loads.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { simulate } from '../scripts/relate/heat-runner.mjs'
+import { makeCourse } from '../src/geo.js'
+import { captureHeat } from '../src/heat-capture.js'
+import { STAGES } from '../src/range-grades.js'
 import { dump, load, migrate } from '../src/relate/career-host.js'
 import { openCareer } from '../src/relate/career.js'
 import { careerSettings } from '../src/relate/career-settings.js'
 import { NOTICES, REMIND_EVERY, careerSlot } from '../src/relate/career-slot.js'
-import { PLAYER, writeHeat } from '../src/relate/career-write.js'
+import { PLAYER, heatRecord, recordHeat, writeHeat } from '../src/relate/career-write.js'
 import { execute } from '../src/relate/execute.js'
 import { BATCH, validate } from '../src/relate/rows.js'
 import * as career from '../src/relate/statements/career.js'
 import { Profile } from '../src/profile.js'
 import { POOL, device, engine, memoryIdb, random, spawner, syntheticHeat } from './career-fixtures.js'
+import { grid } from './grid.js'
 
 const { SHAPE, migrations } = career
 
@@ -207,6 +212,96 @@ test('a restore that fails at any step leaves the live career untouched', async 
   assert.match((await live.importFile('{"format":"glacier-rush-career"}')).error, /schema/)
   assert.deepEqual(dump(d.handle), before)
   live.close()
+})
+
+// A heat under the graded range, raced to the finish: every rider shoots prone, then standing.
+let graded
+function gradedHeat() {
+  if (graded) return graded
+  const { heat } = simulate(makeCourse(grid, 'logan-pass'), { seed: 5, riders: 4, policy: 'v3', rules: '3' })
+  heat.player = heat.riders[0]
+  graded = heatRecord(captureHeat(heat), { at: 1 })
+  assert.equal(graded.ranges.length, 8, 'four riders left both ranges')
+  return graded
+}
+async function gradedStore() {
+  const db = new engine.RelateDb()
+  migrate(db, migrations)
+  await writeHeat({ call: async (name, params) => execute(db, find(name), params).rows }, gradedHeat())
+  return db
+}
+const shots = (file) => file.rels.filter((r) => r.type === 'SHOT')
+
+test('a career with a graded heat dumps, validates and loads with both stages of every rider', async () => {
+  const db = await gradedStore()
+  const file = JSON.parse(JSON.stringify(dump(db)))
+  assert.equal(shots(file).length, 8)
+  const checked = validate(JSON.stringify(file), SHAPE)
+  assert.ok(checked.ok, checked.reason)
+  const copy = new engine.RelateDb()
+  load(copy, file)
+  const shooting = ask(db, career.shooting, { id: PLAYER })
+  assert.deepEqual(
+    shooting.map((r) => [r.stage, r.ranges]),
+    STAGES.map((stage) => [stage, 1]),
+  )
+  assert.deepEqual(ask(copy, career.shooting, { id: PLAYER }), shooting)
+  assert.deepEqual(ask(copy, career.sizes), ask(db, career.sizes))
+})
+
+test('a graded career exports and imports, and the in-memory fallback keeps its heats on a reopen', async () => {
+  const d = device({ durable: false })
+  const first = await openCareer(spawner(d))
+  assert.equal(first.status, 'memory')
+  await recordHeat(first, gradedHeat())
+  const shooting = await first.call('career.shooting', { id: PLAYER })
+  assert.equal(shooting.length, 2)
+  const backup = await first.exportFile()
+  first.close()
+  // The next visit loads the IndexedDB copy.
+  const again = await openCareer(spawner(d))
+  assert.deepEqual([again.status, again.saved, again.readOnly], ['memory', true, false])
+  assert.equal((await again.call('career.counts'))[0].heats, 1)
+  assert.deepEqual(await again.call('career.shooting', { id: PLAYER }), shooting)
+  again.close()
+  // Another device restores the backup.
+  const other = await openCareer(spawner(device()))
+  const result = await other.importFile(JSON.stringify(backup))
+  assert.equal(result.counts?.heats, 1, result.error)
+  assert.deepEqual(await other.call('career.shooting', { id: PLAYER }), shooting)
+  other.close()
+})
+
+test('a SHOT link needs a known stage, once per rider and heat', async () => {
+  assert.deepEqual(SHAPE.keyed.SHOT.values, STAGES)
+  const file = dump(await gradedStore())
+  const broken = (change) => {
+    const copy = structuredClone(file)
+    change(copy)
+    return validate(JSON.stringify(copy), SHAPE)
+  }
+  const cases = [
+    // The same stage again, whatever its hits.
+    [(f) => f.rels.push({ ...shots(f)[0], props: { ...shots(f)[0].props, hits: 0 } }), /repeats a link/],
+    [(f) => (shots(f)[0].props.stage = 'kneeling'), /no valid stage/],
+    [(f) => delete shots(f)[0].props.stage, /no valid stage/],
+    [(f) => delete shots(f)[0].props, /no valid stage/],
+    [(f) => (shots(f)[0].props.stage = 1), /stage is not a valid string/],
+    // Only SHOT is told apart by stage.
+    [(f) => f.rels.push({ ...f.rels.find((r) => r.type === 'RODE') }), /repeats a link/],
+  ]
+  for (const [change, reason] of cases) {
+    const result = broken(change)
+    assert.equal(result.ok, false)
+    assert.match(result.reason, reason)
+  }
+  // This origin's dump from a newer schema leaves out a stage this code does not know.
+  const newer = structuredClone(file)
+  newer.schema = newer.nodes.find((n) => n.label === 'Meta').props.schema = SHAPE.schema + 1
+  shots(newer)[0].props.stage = 'kneeling'
+  const db = new engine.RelateDb()
+  load(db, newer)
+  assert.equal(shots(dump(db)).length, 7)
 })
 
 test("this origin's dump from a newer schema opens read-only with what this code knows", () => {
