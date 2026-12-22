@@ -14,7 +14,7 @@ const engine = await loadEngine()
 const known = JSON.parse(readFileSync(new URL('./fixtures/course-lint-known.json', import.meta.url), 'utf8'))
 const lattices = lines.map((line) => courseLattice(makeCourse(grid, line.id)))
 
-test('every rule on all 13 courses finds exactly the known violations', async () => {
+test('every rule on all 14 courses finds exactly the known violations', async () => {
   const found = []
   for (const lattice of lattices) {
     const db = await buildCourseGraph(engine, lattice)
@@ -24,7 +24,7 @@ test('every rule on all 13 courses finds exactly the known violations', async ()
       db.free()
     }
   }
-  assert.equal(lattices.length, 13)
+  assert.equal(lattices.length, 14)
   assert.deepEqual(found.map(describe).sort(), known.map(describe).sort())
 })
 

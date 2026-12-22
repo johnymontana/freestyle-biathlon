@@ -17,14 +17,15 @@ import {
 const byRun = lines.toSorted((a, b) => a.run - b.run)
 const pairs = GRADES.slice(1).map((row, i) => [GRADES[i], row])
 
-test('every course in the game has a grade, 1 to 13 with no repeats, following the run number', () => {
+test('every course has a grade: runs 1 to 13 take one each in order, and a later run shares one', () => {
   checkGrades(lines)
-  const grades = byRun.map((c) => gradeOf(c).grade)
+  const grades = byRun.filter((c) => c.run <= 13).map((c) => gradeOf(c).grade)
   assert.deepEqual(
     grades,
     [...Array(13)].map((_, i) => i + 1),
   )
-  assert.equal(new Set(Object.values(COURSE_GRADES)).size, Object.keys(COURSE_GRADES).length)
+  assert.equal(gradeOf('iceberg-lake'), gradeOf('piegan-shoulder'))
+  assert.equal(new Set(Object.values(COURSE_GRADES)).size, GRADES.length)
   assert.deepEqual(Object.keys(COURSE_GRADES).toSorted(), lines.map((l) => l.id).toSorted())
   GRADES.forEach((row, i) => assert.equal(row.grade, i + 1))
   assert.equal(gradeOf('logan-pass'), gradeOf(byRun[0]))

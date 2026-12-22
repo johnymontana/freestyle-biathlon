@@ -1,7 +1,9 @@
-// Range grades (#309, ADR 0050): how hard each course's ranges are, one new idea per course, in
-// the order of the permanent run numbers. Keyed by course id (ADR 0015), never by list order or
-// difficulty. No value gets easier from one grade to the next; tests/range-grades.test.js checks
-// it. Every number is a start value, tuned in #328 and #329. No three, DOM or audio.
+// Range grades (#309, ADR 0050): how hard each course's ranges are. Runs 1 to 13 take one grade
+// each, one new idea per course, in the order of the permanent run numbers. A later course shares
+// the grade that suits it: Iceberg Lake shares grade 8. Keyed by course id (ADR 0015), never by
+// list order or difficulty. No value gets easier from one grade to the next;
+// tests/range-grades.test.js checks it. Every number is a start value, tuned in #328 and #329. No
+// three, DOM or audio.
 //
 // radius: hit radius in target units (1 is the standing radius at grade 1) for each stage.
 // motion: scales breath, pulse and tremor together (#310). wind: mean strength, gust strength and
@@ -74,6 +76,7 @@ export const COURSE_GRADES = Object.freeze({
   'garden-wall': 11,
   'mount-brown': 12,
   'rising-wolf': 13,
+  'iceberg-lake': 8,
 })
 
 // A course's grade row, from a course or its id. A course with no grade throws, so a new course

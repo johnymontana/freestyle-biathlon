@@ -149,6 +149,15 @@ export const PLACES = Object.freeze({
     { text: 'Rising Wolf Mountain rises to 2,900 m.', source: 'peaks', peak: 'Rising Wolf Mountain' },
     { text: 'Snow on this face melts toward the Gulf of Mexico.', source: 'watershed', seas: ['gulf'] },
   ]),
+  'iceberg-lake': place('Lewis Range', 'Iceberg Lake', 'Iceberg Lake', 3, [
+    {
+      text: 'Iceberg Lake covers about 44 hectares and drains to Hudson Bay.',
+      source: 'lakes',
+      lake: 'Iceberg Lake',
+      seas: ['hudson'],
+    },
+    { text: 'Mount Wilbur, 2,841 m, rises over Iceberg Lake.', source: 'peaks', peak: 'Mount Wilbur' },
+  ]),
 })
 
 // Shortest distance in metres from (x, z) to a ring's edges.

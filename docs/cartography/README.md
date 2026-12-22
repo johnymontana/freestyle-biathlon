@@ -95,7 +95,7 @@ These images support the cartography review of December 2026. The review, the cr
   - [wild-guide-goat-rising-wolf.jpg](wild-guide-goat-rising-wolf.jpg): the wildlife guide's range card for the mountain goat: the Two Medicine district shaded where the game favours goat ground, the game's line and the park's line with their NPS links, and the day the goat was first seen on this course.
   - [wild-guide-golden-eagle.jpg](wild-guide-golden-eagle.jpg): the golden eagle's card, framed on the course, with its two flyby stretches, the start darker because Rising Wolf starts above 1,900 m.
   - [wild-forest-krummholz.jpg](wild-forest-krummholz.jpg): the forest guide's card for krummholz, green where the forest model plants it above the treeline belt.
-  - [wild-guide-phone.jpg](wild-guide-phone.jpg): the goat's card on a 390 px phone, the map beside the game's line and the rest below.
+  - [wild-guide-phone.jpg](wild-guide-phone.jpg): the goat's card opened on a 390 px phone, the map beside the game's line and the rest below. It starts folded to its button.
   - [wild-map-goat-cliff.jpg](wild-map-goat-cliff.jpg): the course map at the detail band on Rising Wolf: sighting diamonds by the line, two dashed goat cliffs, one named Goat cliff where the goat was seen.
   - [wild-map-sightings-phone.jpg](wild-map-sightings-phone.jpg): the top of Rising Wolf on a phone with the sightings and the readout.
 

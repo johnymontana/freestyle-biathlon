@@ -22,7 +22,7 @@ export function offlineSetup() {
   function ready(reg) {
     status.textContent = reg.waiting
       ? 'Update saved. Close all game windows and reopen to play the new version.'
-      : 'Ready offline · 13 courses saved on this device.'
+      : 'Ready offline · 14 courses saved on this device.'
     button.hidden = true
   }
   async function download() {

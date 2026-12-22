@@ -76,7 +76,7 @@ It prints one Markdown report with a table per player, per course, of quit point
 The range tables read the runs at the graded range:
 
 - **Ranges:** one row per player, course, stage and `alone` or `heat`, with the hit rate, the share of targets cleared, the median range time, the pulse, and the mean spares, breath holds, clicks and loops a range. `assists` lists the help in force in any of those runs: `aim` where the grade gives that device aim assist, `zero` for **Zero the sight for me** and `steadier` for **Range help → Steadier**.
-- **Range grades:** the same across players for each grade, with the hit rate prone and standing and the share of ranges shot in an assisted run.
+- **Range grades:** the same across players for each grade, naming each course shot at it, with the hit rate prone and standing and the share of ranges shot in an assisted run.
 - **Devices at grade 13:** the hit rate by `touch`, `pad` or `keys` (keyboard and mouse), and how many points it is below the best device.
 
 `hitRate` is hits a shot, as the results screen gives it. A range the player quit from counts in the hit rate but not in the cleared share, the time or the loops.

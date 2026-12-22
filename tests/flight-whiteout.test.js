@@ -162,7 +162,7 @@ test('the stake stands 4 m left of the centre at every drop from grade 6, off th
   const marked = sites.filter(staked)
   assert.deepEqual(
     marked.map((s) => gradeFor(s.id).grade).sort((a, b) => a - b),
-    [6, 7, 8, 9, 10, 11, 12, 13],
+    [6, 7, 8, 9, 10, 11, 12, 13, 14],
   )
   for (const site of marked) {
     const spot = stakeSpot(site)

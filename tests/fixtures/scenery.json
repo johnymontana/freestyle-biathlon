@@ -245,5 +245,24 @@
     "race": "2aa585998bae9ee8d2319416",
     "wildlife": "08f88974e156b7aa889f1303",
     "replay": "77a9e1c5f49e1b6252de37e7"
+  },
+  "iceberg-lake": {
+    "run": 14,
+    "region": "iceberg",
+    "west": false,
+    "length": 1998,
+    "drop": 469,
+    "ranges": [
+      701,
+      1419
+    ],
+    "centerline": "595108bb60abd9de9bcd78a1",
+    "forks": "3ca43a96fdba0d109d697e81",
+    "snow": "bdb789756a4be8e2eb835ab4",
+    "obstacles": "9f96a646341207e5cdb756c7",
+    "score": 27828,
+    "race": "5e69b90c1e45b83247a4372d",
+    "wildlife": "6783c8dc51cb8a5a8543800a",
+    "replay": "52e5ea0190e21d1cca1ac244"
   }
 }

@@ -648,7 +648,7 @@ export const slopeColourSafe = Object.freeze({
   stripes: Object.freeze({ period: 8, share: Object.freeze([0, 0, 2, 4]), alpha: 0.85 }),
 })
 
-// Snow along the course corridor (runs 8 to 13): colour and pattern by surface.
+// Snow along the course corridor (runs 8 to 14): colour and pattern by surface.
 export const snowBand = Object.freeze({
   ice: '#9fdcef',
   iceHatch: '#2f7fa6',
@@ -778,7 +778,26 @@ export const scene = Object.freeze({
   // The map drape: contours and the slope classes at the course band, this
   // many metres a CSS pixel, at most `pixels` texels a side, over a square
   // `cover` times the course's chord (at least `least` metres).
-  drape: Object.freeze({ metresPerPixel: 5.5, pixels: 2048, cover: 2.6, least: 3200, opacity: 0.95 }),
+  drape: Object.freeze({
+    metresPerPixel: 5.5,
+    pixels: 2048,
+    cover: 2.6,
+    least: 3200,
+    opacity: 0.95,
+    // The slope tints' share of their strength on the 2D map, per colour set: they lie over
+    // lit rock and snow, which must still read as ground.
+    slope: Object.freeze({ standard: 0.5, safe: 0.42 }),
+  }),
+  // On a map narrower or shorter than `furniture.narrow` or `short`: the maps' own type sizes, at
+  // most this many names, the best rank first, the camera this much further back so the ground
+  // round the course shows, and the pixels a name may stand over its symbol on a thin leader.
+  phone: Object.freeze({
+    scale: 1,
+    most: 5,
+    back: 1.2,
+    lifts: Object.freeze([0, 14, 28, 44, 62]),
+    leader: 1,
+  }),
 })
 
 // The run map (#299): the player's track in five speed steps, slowest first, from the viridis
@@ -822,6 +841,8 @@ export const zones = Object.freeze({
   }),
   opacity: 0.42,
   step: 2,
+  // Tint cells a sample is cut into, and how sharply the zones part at their rounded edges.
+  feather: Object.freeze({ finer: 2, crisp: 4 }),
   belt: Object.freeze({ spacing: 7, radius: 0.95, colour: '#5c4210', alpha: 0.7 }),
 })
 // The colour-safe set (#300): near-black green, olive, blue, orange with its dots, and violet.
@@ -846,6 +867,9 @@ export const bedrock = Object.freeze({
   colours: Object.freeze(['#a1766b', '#6a807b', '#aaa9a1', '#666971']),
   opacity: 0.62,
   cell: 40,
+  // Tint cells a sample is cut into, the width of the rounded edge as a share of bare ground
+  // either side of half, and the metres over which the tint fades at the mapped area's edge.
+  feather: Object.freeze({ finer: 2, edge: 0.3, fade: 240 }),
 })
 // The colour-safe set (#300) gives up the rocks' field colours for four that part.
 export const bedrockColourSafe = Object.freeze({
@@ -858,6 +882,8 @@ export const bedrockColourSafe = Object.freeze({
 // them; the light halo parts them from every tint. Widths and teeth are CSS pixels.
 export const bedrockLines = Object.freeze({
   halo: '#fffdf4d0',
+  // Width of the thin leader to a name that stands off its line.
+  leader: 0.9,
   lewis: Object.freeze({
     colour: '#241c22',
     width: Object.freeze({ park: 1.4, district: 1.6, valley: 1.9, course: 2.1, detail: 2.3 }),

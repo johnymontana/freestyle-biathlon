@@ -19,6 +19,14 @@ export function scalePlate(view, line = null) {
     line?.pts.some((q, i) => i % 6 === 0 && hitsPlate(p, ...view.xy(q.x, q.z), 14)) ?? false
   return crossed(low) && !crossed(high) ? high : low
 }
+// The flight chart's scale bar, over its readout, with two lines of type: `l` to `r` by `t` to `b`.
+export function flightPlate({ k, h }) {
+  const lengths = roundLengths().filter((n) => n > 400)
+  const metres = lengths.find((n) => n * k >= 60) ?? lengths.at(-1)
+  const x = 20,
+    y = h - 112
+  return { metres, length: metres * k, x, y, l: 12, t: y - 24, r: Math.max(x + metres * k, 172), b: y + 20 }
+}
 // Whether a mark `pad` px about (u, v) reaches the plate.
 export function hitsPlate(p, u, v, pad = 0) {
   return u + pad > p.l && u - pad < p.r && v + pad > p.t && v - pad < p.b

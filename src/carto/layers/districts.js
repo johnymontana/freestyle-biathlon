@@ -2,7 +2,7 @@
 // district's courses, the district names in the regional class and, at the
 // park band, one badge per district with its course count in place of the
 // numbered pins. The label engine (layout.js) places badges and names.
-import { districtFrames, difficultyClass } from '../districts.js'
+import { districtFrames, districtOf, difficultyClass } from '../districts.js'
 import { mark } from '../keys.js'
 import { layout } from '../layout.js'
 import { difficulty, districts as style, inset } from '../style.js'
@@ -267,7 +267,9 @@ export function coursePin(c, x, y, line, mode, selected) {
 // The course card's corners for the inset and the district name: the two
 // with the fewest course points under a box of w by h px, made once a draw.
 export function cardCorners(view, state, w, h) {
-  const frame = districtFrames(state.courses ?? []).find((f) => f.id === state.line?.region)
+  const frame = districtFrames(state.courses ?? []).find(
+    (f) => state.line && f.id === districtOf(state.line).id,
+  )
   const pts = (frame?.courses ?? [state.line].filter(Boolean)).flatMap((l) =>
     l.pts.filter((_, i) => i % 4 === 0).map((p) => view.xy(p.x, p.z)),
   )
@@ -289,7 +291,7 @@ export const cardDistrict = {
   keys: ['course', 'district'],
   draw(c, view, state) {
     const l = state.line
-    const frame = districtFrames(state.courses ?? []).find((f) => f.id === l.region)
+    const frame = districtFrames(state.courses ?? []).find((f) => f.id === districtOf(l).id)
     if (!frame) return
     for (const other of frame.courses) {
       if (other === l) continue

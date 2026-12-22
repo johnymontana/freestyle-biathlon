@@ -102,6 +102,7 @@ const controls = {
   two: [322500, 5373400, [2, 0, 128], 202187, 0, 0, 3150],
   bowman: [266300, 5417900, [3, 0, 86], 214817, 190, 80, 1319],
   mcdonald: [289800, 5388900, [4, 0, 145], 195561, 0, 0, 1366],
+  iceberg: [298600, 5411100, [3, 170, 191], 228503, 1825, 1287, 2896],
 }
 for (const region of Object.keys(manifest.regions)) {
   test(region + ' matches the pinned snow, stone and aerial footprints', () => {

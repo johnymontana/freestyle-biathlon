@@ -1,5 +1,5 @@
 // Regenerate offline with SCENERY_CACHE set to the pinned source directory.
-//   node scripts/scenery-winter.mjs [divide many two bowman mcdonald]
+//   node scripts/scenery-winter.mjs [divide many two bowman mcdonald iceberg]
 // Uses only the classes and radiometry in the source files. No race inputs.
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -41,6 +41,7 @@ const bedding = {
   two: [-169, 14],
   bowman: [88, -99],
   mcdonald: [0, -83],
+  iceberg: [-239, 117],
 }
 function geology(region) {
   // Regional 160 m summaries respect the source scale of 1:100,000.

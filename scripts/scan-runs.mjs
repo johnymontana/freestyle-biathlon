@@ -13,7 +13,7 @@ const { degrees, cover, unpack } = await src('terrain')
 const { regions } = await src('surface-regions')
 const buf = gunzipSync(read('src/assets/geo/glacier.bin'))
 const grid = unpack(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length))
-const { decodePark } = await src('carto/data')
+const { decodePark, lakesAt } = await src('carto/data')
 const park = decodePark(gunzipSync(read('src/assets/geo/park.bin')))
 const rim = park.boundary.full[0]
 const dir = mkdtempSync(join(tmpdir(), 'glacier-scan-'))
@@ -30,20 +30,67 @@ function raster() {
 const dem = raster()
 const height = (x, z) => dem[Math.floor(x / 10) + 12000 * Math.floor(z / 10)]
 const original = originalLines.flatMap(({ id }) => makeCourse(grid, id).pts.filter((_, k) => !(k % 20)))
-function inside(x, z) {
-  let yes = false
-  for (let i = 0, j = rim.length - 1; i < rim.length; j = i++) {
-    const [a, b] = rim[j],
-      [u, v] = rim[i]
-    if (b > z !== v > z && x < ((u - a) * (z - b)) / (v - b) + a) yes = !yes
-  }
-  return yes
-}
 let seed = 75319
 const r = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
 const angle = (g) => (Math.atan(g) * 180) / Math.PI
 const results = []
+
+// Regions whose line must finish beside a lake. The finish is drawn 25 to 60 m outside the
+// mapped shore and the bends are the same family, walked back to the start. These trials
+// follow the open regions, so the earlier regions keep their random sequence.
+const lakes = lakesAt(park)
+const shores = {
+  // South-west from the foot of the Ptarmigan Wall to the north shore. Little of that slope is
+  // wooded, so the forest screen does not apply.
+  iceberg: {
+    lake: 'Iceberg Lake',
+    north: 33260, // finishes above this z
+    trials: 2000000,
+    yaw: [1.9, 2.5],
+    bend: [-1.2, 0.2],
+    length: 1700,
+    forest: 0,
+  },
+}
+function within(ring, x, z) {
+  let yes = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [a, b] = ring[j],
+      [u, v] = ring[i]
+    if (b > z !== v > z && x < ((u - a) * (z - b)) / (v - b) + a) yes = !yes
+  }
+  return yes
+}
+// Metres to the nearest shore in `rings`, or 0 on the water.
+function offshore(rings, x, z) {
+  let best = Infinity
+  for (const ring of rings) {
+    if (within(ring, x, z)) return 0
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [a, b] = ring[j],
+        [u, v] = ring[i]
+      const span = (u - a) ** 2 + (v - b) ** 2
+      const t = span ? Math.min(1, Math.max(0, ((x - a) * (u - a) + (z - b) * (v - b)) / span)) : 0
+      best = Math.min(best, Math.hypot(x - a - t * (u - a), z - b - t * (v - b)))
+    }
+  }
+  return best
+}
+function lakeside(ring, north) {
+  const spans = ring.map(([u, v], i) => Math.hypot(u - ring.at(i - 1)[0], v - ring.at(i - 1)[1]))
+  let along = r() * spans.reduce((a, b) => a + b)
+  let i = 0
+  while (i < spans.length - 1 && along > spans[i]) along -= spans[i++]
+  const [a, b] = ring.at(i - 1),
+    [u, v] = ring[i]
+  const f = along / (spans[i] || 1),
+    out = (25 + 35 * r()) / (spans[i] || 1)
+  const at = (side) => [a + f * (u - a) + side * out * (v - b), b + f * (v - b) - side * out * (u - a)]
+  const finish = within(ring, ...at(1)) ? at(-1) : at(1)
+  return finish[1] < north && offshore([ring], ...finish) >= 25 ? finish : null
+}
 for (const [name, [cx, cz]] of Object.entries(regions)) {
+  const shore = shores[name]
   const t = grid[Object.keys(regions).indexOf(name)]
   const ok = (x, z) =>
     x >= t.x + 250 &&
@@ -52,19 +99,41 @@ for (const [name, [cx, cz]] of Object.entries(regions)) {
     z < t.z + t.h * 10 - 250 &&
     Math.abs(x - cx) < 3830 &&
     Math.abs(z - cz) < 3830
+  const rings = shore && lakes.filter((l) => l.name === shore.lake).flatMap((l) => l.rings)
+  // Every mapped lake and pond near the inset, for a dry margin beside the line.
+  const water = shore && lakes.flatMap((l) => l.rings).filter((ring) => ring.some(([x, z]) => ok(x, z)))
   const list = []
-  for (let n = 0; n < 86000; n++) {
-    const x = cx + (r() - 0.5) * 7660,
+  for (let n = 0; n < (shore?.trials ?? 86000); n++) {
+    let x, z, yaw, length
+    const finish = shore && lakeside(rings[0], shore.north)
+    if (shore) {
+      if (!finish) continue
+      yaw = shore.yaw[0] + r() * (shore.yaw[1] - shore.yaw[0])
+      length = shore.length + Math.floor(r() * 10) * 100
+    } else {
+      x = cx + (r() - 0.5) * 7660
       z = cz + (r() - 0.5) * 7660
-    if (!ok(x, z) || height(x, z) < 1380) continue
-    const ax = height(x - 125, z) - height(x + 125, z),
-      az = height(x, z - 125) - height(x, z + 125)
-    if (Math.hypot(ax, az) < 31) continue
-    const yaw = Math.atan2(az, ax) + (r() - 0.5) * 1.6
-    const length = 1700 + Math.floor(r() * 22) * 100
-    const bend = (r() - 0.5) * 1.35,
+      if (!ok(x, z) || height(x, z) < 1380) continue
+      const ax = height(x - 125, z) - height(x + 125, z),
+        az = height(x, z - 125) - height(x, z + 125)
+      if (Math.hypot(ax, az) < 31) continue
+      yaw = Math.atan2(az, ax) + (r() - 0.5) * 1.6
+      length = 1700 + Math.floor(r() * 22) * 100
+    }
+    const bend = shore ? shore.bend[0] + r() * (shore.bend[1] - shore.bend[0]) : (r() - 0.5) * 1.35,
       amp = 0.15 + r() * 0.31,
       phase = r() * 6.28
+    const course = (f) =>
+      yaw + bend * (f - 0.5) + amp * Math.sin(f * 8.8 + phase) + 0.12 * Math.cos(f * 16 + phase)
+    if (shore) {
+      ;[x, z] = finish
+      for (let k = 1; k <= length / 20; k++) {
+        const heading = course((k * 20) / length)
+        x -= 20 * Math.cos(heading)
+        z -= 20 * Math.sin(heading)
+      }
+      if (!ok(x, z)) continue
+    }
     const points = [[x, z]]
     let a = x,
       b = z,
@@ -79,8 +148,7 @@ for (const [name, [cx, cz]] of Object.entries(regions)) {
       edges = 0
     for (let k = 1; k <= length / 20; k++) {
       const f = (k * 20) / length
-      const heading =
-        yaw + bend * (f - 0.5) + amp * Math.sin(f * 8.8 + phase) + 0.12 * Math.cos(f * 16 + phase)
+      const heading = course(f)
       const dx = Math.cos(heading),
         dz = Math.sin(heading)
       a += 20 * dx
@@ -117,9 +185,10 @@ for (const [name, [cx, cz]] of Object.entries(regions)) {
     }
     if (!clear || up > 18 || (rock * 20) / length > 0.24 || max > 1.02) continue
     const mean = angle((height(x, z) - h) / length)
-    if (mean < 12 || mean > 33 || (tree * 20) / length < 0.25) continue
+    if (mean < 12 || mean > 33 || (tree * 20) / length < (shore?.forest ?? 0.25)) continue
+    if (shore && points.some(([x, z]) => offshore(water, x, z) < 25)) continue
     if (points.some(([x, z]) => original.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 230 ** 2))) continue
-    if (!inside(x, z) || !inside(a, b)) continue
+    if (!within(rim, x, z) || !within(rim, a, b)) continue
     const forest = (tree * 20) / length
     list.push({
       name,

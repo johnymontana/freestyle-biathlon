@@ -229,7 +229,9 @@ test('what stands at a pad is on the physical surface, and its paint lies on wha
     'drop-garden-wall',
     'drop-mount-brown',
     'drop-rising-wolf',
+    'drop-iceberg-lake',
     'pickup-lake-mcdonald',
+    'pickup-iceberg-lake',
   ]) {
     const { root, part, site, markers } = await drawn(id, { target: 'mount-brown' })
     const plan = dressing(site, ground)

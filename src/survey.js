@@ -2,7 +2,7 @@ import * as T from 'three'
 import { landscape } from './mountains.js'
 import { lakeAxis } from './carto/names.js'
 import { heightLabel } from './carto/scene-names.js'
-import { scene as style, typeClasses } from './carto/style.js'
+import { furniture, scene as style, typeClasses } from './carto/style.js'
 import { symbol } from './carto/symbols.js'
 import { font } from './carto/text.js'
 import { height } from './carto/units.js'
@@ -243,11 +243,12 @@ export class Survey {
     c.clearRect(0, 0, w, h)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
+    const phone = w < furniture.narrow || h < furniture.short ? style.phone : null
     const eye = orbitEye(
       center,
       this.bearing,
       this.tilt,
-      orbitRadius(line, camera.aspect, this.scale),
+      orbitRadius(line, camera.aspect, this.scale * (phone?.back ?? 1)),
       this.height,
     )
     camera.position.set(eye.x, eye.y, eye.z)
@@ -324,7 +325,7 @@ export class Survey {
       [w / 2 - 130, h - 48, w / 2 + 130, h],
     )
     this.drawBar(c, ground, occupied, eye)
-    this.drawNames(c, project, occupied, eye, w, h)
+    this.drawNames(c, project, occupied, eye, w, h, phone)
   }
   // Text with the maps' halo under it, centred on x, y.
   letter(c, text, x, y, f, colour) {
@@ -390,17 +391,25 @@ export class Survey {
   // Ground names in the maps' lettering: peaks with heights, lakes in italic
   // blue lying on the water, passes, glaciers, viewpoints and creeks, each
   // hidden behind a nearer ridge.
-  drawNames(c, project, occupied, eye, w, h) {
-    const most = Math.max(5, Math.round((w * h) / 16000))
+  // On a phone fewer names, best rank first, and a name with no room by its symbol
+  // stands over it on a leader.
+  drawNames(c, project, occupied, eye, w, h, phone) {
+    const most = phone?.most ?? Math.max(5, Math.round((w * h) / 16000))
+    const scale = phone?.scale ?? style.scale
+    const names = phone ? this.names.toSorted((a, b) => a.rank - b.rank) : this.names
     let count = 0
-    for (const p of this.names) {
+    for (const p of names) {
       if (count >= most) break
       const { point } = p
+      if (phone && p.type === 'water' && p.axis) {
+        if (this.phoneLake(c, p, project, occupied, eye, w, h, scale)) count++
+        continue
+      }
       const v = project(point.x, point.y + (p.type === 'peak' ? 4 : 2), point.z)
       if (v[2] > 1 || v[2] < 0 || v[0] < -40 || v[0] > w + 40 || v[1] < -40 || v[1] > h + 40) continue
       if (hidden(this.height, eye, point.x, point.y, point.z, p.type === 'peak' ? 18 : 6)) continue
       const t = typeClasses[TYPE[p.type]]
-      const size = Math.round(t.size * style.scale * (p.type === 'creek' ? 0.9 : 1))
+      const size = Math.round(t.size * scale * (p.type === 'creek' ? 0.9 : 1))
       const f = font(t, size)
       const lake =
         p.type === 'water' && p.axis ? this.lakeName(c, p, project, f, t.colour, occupied, w, h) : null
@@ -433,11 +442,29 @@ export class Survey {
             [x, y + 10 + bh / 2],
           ]
         : [[x, y]]
-      for (const [cx, cy] of slots) {
+      // Over the symbol on a leader, moved in from the map's edge.
+      if (id && phone) {
+        const over = clamp(x, bw / 2 + 7, w - bw / 2 - 7)
+        for (const lift of phone.lifts)
+          for (const cx of [over, x + bw / 2 - 6, x - bw / 2 + 6])
+            slots.push([cx, y - 9 - lift - bh / 2, lift])
+      }
+      for (const [cx, cy, lift] of slots) {
         const box = [cx - bw / 2 - 2, cy - bh / 2 - 1, cx + bw / 2 + 2, cy + bh / 2 + 1]
         if (box[0] < 4 || box[2] > w - 4 || box[1] < 4 || box[3] > h - 4) continue
         if (mark && (mark[0] < 2 || mark[2] > w - 2 || mark[1] < 2 || mark[3] > h - 2)) continue
         if (occupied.some((o) => hit(o, box) || (mark && hit(o, mark)))) continue
+        if (lift) {
+          c.beginPath()
+          c.moveTo(x, y - 6)
+          c.lineTo(x, cy + bh / 2)
+          c.lineWidth = phone.leader + 2
+          c.strokeStyle = style.halo.colour
+          c.stroke()
+          c.lineWidth = phone.leader
+          c.strokeStyle = t.colour
+          c.stroke()
+        }
         if (id) symbol(c, id, x, y)
         let ly = cy - bh / 2
         for (const [text, lf, colour, , s] of lines) {
@@ -450,6 +477,40 @@ export class Survey {
         break
       }
     }
+  }
+  // A lake on a phone: on the water where that fits, else upright by any part of the
+  // lake in view, over the water first and then just off it.
+  phoneLake(c, p, project, occupied, eye, w, h, scale) {
+    const { axis, point } = p
+    const t = typeClasses[TYPE.water]
+    const size = Math.round(t.size * scale),
+      f = font(t, size)
+    const parts = [0, 0.15, -0.15, 0.3, -0.3, 0.45, -0.45]
+      .map((s) => [
+        point.x + Math.cos(axis.angle) * axis.length * s,
+        point.z + Math.sin(axis.angle) * axis.length * s,
+      ])
+      .filter(([x, z]) => !hidden(this.height, eye, x, point.y, z, 6))
+      .map(([x, z]) => project(x, point.y + 2, z))
+      .filter(([x, y, d]) => d <= 1 && d >= 0 && x >= 0 && y >= 0 && x <= w && y <= h)
+    if (!parts.length) return false
+    if (this.lakeName(c, p, project, f, t.colour, occupied, w, h)) return true
+    c.font = f
+    const bw = c.measureText(p.name).width,
+      bh = size * 1.15
+    for (const off of [0, bh, -bh, 2 * bh, -2 * bh])
+      for (const [x, y] of parts) {
+        const cx = clamp(x, bw / 2 + 7, w - bw / 2 - 7),
+          cy = clamp(y + off, bh / 2 + 6, h - bh / 2 - 6)
+        // Still by the water once moved in from the map's edge.
+        if (Math.abs(cx - x) > bw / 2) continue
+        const box = [cx - bw / 2 - 2, cy - bh / 2 - 1, cx + bw / 2 + 2, cy + bh / 2 + 1]
+        if (occupied.some((o) => hit(o, box))) continue
+        this.letter(c, p.name, cx, cy, f, t.colour)
+        occupied.push(box)
+        return true
+      }
+    return false
   }
   // A lake's name laid on the water along its long axis, read left to right
   // and foreshortened like the lake, no flatter than style.flattest. True when

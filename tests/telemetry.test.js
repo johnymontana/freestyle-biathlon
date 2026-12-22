@@ -12,6 +12,7 @@ import { flatten, markdown, readLogs, report } from '../scripts/playtest-report.
 import { makeCourse } from '../src/geo.js'
 import { TARGETS } from '../src/marksmanship.js'
 import { Race } from '../src/race.js'
+import { gradeOf } from '../src/range-grades.js'
 import { grid } from './grid.js'
 
 const reportScript = fileURLToPath(new URL('../scripts/playtest-report.mjs', import.meta.url))
@@ -376,6 +377,25 @@ test('playtest-report tables the ranges by player, grade and device (#329)', () 
   )
   for (const title of ['Ranges', 'Range grades', 'Devices at grade 13'])
     assert.match(markdown(r), new RegExp(`## ${title}\n\n\\| `))
+})
+
+test('playtest-report names every course at a grade that two share (#329)', () => {
+  const stage = { stage: 'prone', hits: 5, shots: 5, spares: 0, seconds: 14, loops: 0, holds: 2, clicks: 0 }
+  const run = (id) => {
+    const { grade } = gradeOf(id)
+    const range = { grade, autoZero: false, steadier: false, assisted: false, stages: [stage] }
+    return { course: id, rules: '1b', outcome: 'finished', retry: 0, settings: {}, range }
+  }
+  const runs = ['numa-woods', 'piegan-shoulder', 'iceberg-lake', 'piegan-shoulder'].map(run)
+  const r = report([{ log: { player: 'P1', sessions: [{ id: 's', player: 'P1', runs }] } }])
+  assert.deepEqual(
+    r.grades.map((g) => [g.grade, g.course, g.ranges]),
+    [
+      [8, 'piegan-shoulder, iceberg-lake', 3],
+      [9, 'numa-woods', 1],
+    ],
+  )
+  assert.equal(r.ranges.length, 3, 'a row per course in the table by player')
 })
 
 test('playtest-report reads logs with no ranges in them', () => {

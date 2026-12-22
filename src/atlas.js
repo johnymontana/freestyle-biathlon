@@ -10,10 +10,17 @@ import { watershed } from './carto/data.js'
 import { legendFor, legendSignature } from './carto/legend.js'
 import { furniture, key as keyStyle, legacy, scene as sceneStyle, skiMini } from './carto/style.js'
 import { skiMiniView } from './carto/minimap.js'
-import { fit, makeView } from './carto/view.js'
+import { clearFit, fit, makeView } from './carto/view.js'
 import { compass } from './compass.js'
 import { bestOf, courseFromSearch } from './course-identity.js'
-import { DISTRICTS, districtById, districtFrames, districtView, parkFrame } from './carto/districts.js'
+import {
+  DISTRICTS,
+  districtById,
+  districtFrames,
+  districtOf,
+  districtView,
+  parkFrame,
+} from './carto/districts.js'
 import { insetBox } from './carto/layers/inset.js'
 import { slopeAt } from './carto/layers/slope.js'
 import { climbs, drawProfile, profileReadout } from './carto/profile.js'
@@ -48,7 +55,7 @@ import { trackView } from './carto/layers/track.js'
 import { announce, describe, focused, label, listFeatures, mapKey } from './atlas-access.js'
 import { coordinates, setCoordinates } from './carto/coordinates.js'
 import { paletteKey, setColourSafe } from './carto/palette.js'
-import { scalePlate } from './carto/layers/furniture.js'
+import { flightPlate, scalePlate } from './carto/layers/furniture.js'
 import {
   along as alongText,
   depth,
@@ -344,7 +351,7 @@ export class Atlas {
       h = v.clientHeight || 172
     v.width = Math.round(w * ratio)
     v.height = Math.round(h * ratio)
-    const frame = districtFrames(this.courses).find((f) => f.id === l.region) ?? {
+    const frame = districtFrames(this.courses).find((f) => f.id === districtOf(l).id) ?? {
       l: 1e9,
       t: 1e9,
       r: -1e9,
@@ -525,6 +532,39 @@ export class Atlas {
     const top = r && t ? t.bottom - r.top : 0
     return top > 0 && top < this.h / 3 ? top + 4 : 66
   }
+  // The zoom tools' boxes in map pixels, grown by `pad`: one a button, as a phone wraps them
+  // in two columns. Null where the page has no layout.
+  toolRects(pad = 5) {
+    const t = $('topo').getBoundingClientRect?.()
+    const boxes = ['keyToggle', 'zoomIn', 'zoomOut', 'fit', 'layers'].map((id) =>
+      $(id).getBoundingClientRect(),
+    )
+    if (!t || boxes.some((b) => !(b.right > b.left))) return null
+    return boxes.map((b) =>
+      rect(b.left - t.left - pad, b.top - t.top - pad, b.right - t.left + pad, b.bottom - t.top + pad),
+    )
+  }
+  // The readout at its tallest: up to five lines with a glacier and the drainage line, or on a
+  // narrow map its last height, up to three lines (#287).
+  readoutRect(least = 0) {
+    return this.w < NARROW
+      ? rect(undefined, this.h - Math.max(least, this.readoutHeight()), this.w - 60)
+      : rect(undefined, this.h - 132, 390)
+  }
+  // What lies over the course map, for framing a course clear of it: the place menu with the
+  // north mark, the close button, the tools, the readout and the locator inset.
+  courseFurniture() {
+    const tools = this.toolRects()
+    if (!tools || this.air) return []
+    const box = insetBox(this.view())
+    return [
+      rect(undefined, undefined, 256, 62),
+      rect(this.w - 72, undefined, undefined, 62),
+      { ...this.readoutRect(66), ...(this.w < NARROW && { right: this.w - 124 }) },
+      ...tools,
+      ...(box ? [rect(box.x - 6, box.y - 6, box.x + box.w + 6, box.y + box.h + 6)] : []),
+    ]
+  }
   // The open key's box in map pixels, for the label engine.
   keyRect() {
     const k = $('mapKey').getBoundingClientRect(),
@@ -541,7 +581,7 @@ export class Atlas {
   }
   choose(l, overview = false) {
     this.line = l
-    // The snow layer is for the descents with a snowpack, runs 8 to 13.
+    // The snow layer is for the descents with a snowpack, runs 8 to 14.
     $('layerSnow').disabled = !l.snow
     if (!l.snow) $('layerSnow').checked = this.layers.snow = false
     ;[...$('lineList').children].forEach((b, j) => b.setAttribute('aria-pressed', this.courses[j] === l))
@@ -625,7 +665,7 @@ export class Atlas {
       this.x = W / 2
       this.z = H / 2
       this.k = Math.min(this.w / W, this.h / H)
-    } else Object.assign(this, fit(this.line, this.w, this.h))
+    } else Object.assign(this, clearFit(this.line, this.w, this.h, this.courseFurniture()))
     this.probe = this.cursor = null
     this.paint()
   }
@@ -773,18 +813,21 @@ export class Atlas {
     const wide = isWide(view)
     // Keep pins off the place menu, zoom tools and survey readout, and names
     // off those and the legend.
+    const tools = this.toolRects()
     const exclude = {
       pin: this.air
-        ? [rect(undefined, undefined, undefined, 78), rect(w - 70, h - 252), rect(undefined, h - 82, 190)]
+        ? [
+            rect(undefined, undefined, undefined, 78),
+            ...(this.toolRects(20) ?? [rect(w - 70, h - 252)]),
+            rect(undefined, h - 82, 190),
+          ]
         : // The course map's pins and badges (#287) keep off the place menu and the tools.
-          [rect(undefined, undefined, 300, 62), rect(w - 70, h - 252)],
+          [rect(undefined, undefined, 300, 62), ...(this.toolRects(20) ?? [rect(w - 70, h - 252)])],
       place: [
         rect(undefined, h - 25),
         rect(undefined, undefined, 300, 62),
-        // The readout, up to five lines with a glacier and the drainage line;
-        // on a narrow map its last height, up to three lines (#287).
-        w < NARROW ? rect(undefined, h - this.readoutHeight(), w - 60) : rect(undefined, h - 132, 390),
-        rect(w - 74, h - 252),
+        this.readoutRect(),
+        ...(tools ?? [rect(w - 74, h - 252)]),
         rect(w - 72, undefined, undefined, 72),
       ],
     }
@@ -803,12 +846,19 @@ export class Atlas {
       exclude.under = [box]
     }
     exclude.badge = exclude.pin
-    // Names keep off the course map's scale bar.
-    if (!this.air) {
-      const s = scalePlate(view, l)
-      exclude.place.push(rect(undefined, s.t - 4, s.r + 4, s.b + 4))
-      exclude.pin.push(rect(undefined, s.t - 4, s.r + 4, s.b + 4))
-    }
+    // Names and pins keep off the scale bar.
+    const s = this.air ? flightPlate(view) : scalePlate(view, l)
+    exclude.place.push(rect(undefined, s.t - 4, s.r + 4, s.b + 4))
+    if (this.air) {
+      // Nor under the readout, which grows with its text.
+      const r = this.readoutRect()
+      exclude.avoid = [
+        { l: 0, t: s.t, r: s.r, b: s.b },
+        { l: 0, t: r.top, r: r.right, b: h },
+      ]
+    } else exclude.pin.push(rect(undefined, s.t - 4, s.r + 4, s.b + 4))
+    // The course's distance marks and range numbers keep off what the names do (#287).
+    exclude.mark = exclude.place
     const out = compose(
       canvas.getContext('2d'),
       view,
@@ -1073,14 +1123,29 @@ export class Atlas {
     return this.courses.flatMap((c) => sightingsOn(this.records, c.id).map((s) => ({ ...s, course: c.id })))
   }
   guide(name, course, wild) {
+    this.guideStop = name + wild
     let card = $('guideRange')
     if (!card) {
       card = document.createElement('aside')
       card.id = 'guideRange'
       $('forestGuide').append(card)
     }
-    card.innerHTML = guideRangeHtml(name, course, wild, this.records, this.courses)
-    const v = card.querySelector('.rangeMap')
+    // A phone folds the card to its button; it stays open or folded from stop to stop.
+    card.innerHTML = guideRangeHtml(name, course, wild, this.records, this.courses, !!this.guideOpen)
+    card.classList.toggle('open', !!this.guideOpen)
+    const toggle = card.querySelector('#guideRangeToggle')
+    if (toggle)
+      toggle.onclick = () => {
+        this.guideOpen = !this.guideOpen
+        toggle.setAttribute('aria-expanded', this.guideOpen)
+        card.classList.toggle('open', this.guideOpen)
+        this.guideMap(name, course, wild)
+      }
+    this.guideMap(name, course, wild)
+  }
+  // The card's map, drawn once the card shows it and again as relief tiles arrive.
+  guideMap(name, course, wild) {
+    const v = $('guideRange')?.querySelector('.rangeMap')
     if (!v?.clientWidth) return
     const { range } = guideRange(name, course, wild)
     // The eagles' flyby stretches are a few hundred metres: their map frames the course.
@@ -1090,7 +1155,7 @@ export class Atlas {
       view,
       {
         relief: this.relief,
-        repaint: () => this.guide(name, course, wild),
+        repaint: () => this.guideStop === name + wild && this.guideMap(name, course, wild),
         line: course,
         park: this.park,
         courses: this.courses,

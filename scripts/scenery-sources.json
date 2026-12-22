@@ -1,5 +1,5 @@
 {
-  "checked": "2026-12-18 UTC",
+  "checked": "2026-12-18 UTC, iceberg inputs 2026-12-22 UTC",
   "grid": "Bounds [west,south,east,north] in metres in each source EPSG CRS. Region bounds are EPSG:26912.",
   "projects": {
     "P2": "MT_Statewide_Phase2_2020_B20",
@@ -102,6 +102,24 @@
         "S2B_T11UQP_20250609T184724_L2A"
       ],
       "naipDate": "2025-08-10"
+    },
+    "iceberg": {
+      "bounds": [
+        293480,
+        5405880,
+        303720,
+        5416120
+      ],
+      "dem": [
+        "x29y542P2.tif"
+      ],
+      "scenes": [
+        "S2A_T11UQQ_20240510T184420_L2A",
+        "S2B_T11UQQ_20240624T184116_L2A",
+        "S2C_T11UQQ_20250502T183741_L2A",
+        "S2B_T11UQQ_20250609T184724_L2A"
+      ],
+      "naipDate": "2025-08-10"
     }
   },
   "families": {
@@ -162,7 +180,7 @@
       ],
       "date": "2025",
       "valid": "-9999 missing. Decode exact VALUE from matching CSV. Pair only matching tree classes.",
-      "credit": "LANDFIRE, 2026, Existing Vegetation Height and Cover, LANDFIRE 2025, US DOI Geological Survey and USDA. Accessed 18 Dec 2026 UTC via services above. Retain data notices."
+      "credit": "LANDFIRE, 2026, Existing Vegetation Height and Cover, LANDFIRE 2025, US DOI Geological Survey and USDA. Accessed 18 and 22 Dec 2026 UTC via services above. Retain data notices."
     },
     "reflectance": {
       "units": "C1 L2A DN, scale 0.0001 offset -0.1",
@@ -345,6 +363,13 @@
     "x30y540P2.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase2_2020_B20/TIFF/USGS_1M_12_x30y540_MT_Statewide_Phase2_2020_B20.tif", "bytes": 302374958, "sha256": "6c6dedb246c30b7874710b0610469a096aa6ec6ad995f1f754d5d8a52ba88932", "collar": 6, "sampling": "bilinear", "project": "P2", "epsg": 26912, "step": 1.0, "bounds": [300000, 5390000, 310000, 5400000]},
     "x30y541P2.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase2_2020_B20/TIFF/USGS_1M_12_x30y541_MT_Statewide_Phase2_2020_B20.tif", "bytes": 291153155, "sha256": "f5f3ddf45b6c7193c7ab7cb2e9a7d6a9966f341d1797e928c5efb97dbddd9f5c", "collar": 6, "sampling": "bilinear", "project": "P2", "epsg": 26912, "step": 1.0, "bounds": [300000, 5400000, 310000, 5410000]},
     "x31y538P2.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase2_2020_B20/TIFF/USGS_1M_12_x31y538_MT_Statewide_Phase2_2020_B20.tif", "bytes": 123742798, "sha256": "44a309b11cb8a977ebfe28845c5dae8e71de754b57868622825c8157b5ad8907", "collar": 6, "sampling": "bilinear", "project": "P2", "epsg": 26912, "step": 1.0, "bounds": [310000, 5370000, 320000, 5380000]},
-    "x32y538P2.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase2_2020_B20/TIFF/USGS_1M_12_x32y538_MT_Statewide_Phase2_2020_B20.tif", "bytes": 290280627, "sha256": "3378ea888f10b0227f0a7e2a830da7a5bc3dc50f84e9eef865ec0a739de1371f", "collar": 6, "sampling": "bilinear", "project": "P2", "epsg": 26912, "step": 1.0, "bounds": [320000, 5370000, 330000, 5380000]}
+    "x32y538P2.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase2_2020_B20/TIFF/USGS_1M_12_x32y538_MT_Statewide_Phase2_2020_B20.tif", "bytes": 290280627, "sha256": "3378ea888f10b0227f0a7e2a830da7a5bc3dc50f84e9eef865ec0a739de1371f", "collar": 6, "sampling": "bilinear", "project": "P2", "epsg": 26912, "step": 1.0, "bounds": [320000, 5370000, 330000, 5380000]},
+    "EVC-iceberg.tif": {"family": "landfire", "url": "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_EVC_CONUS/ImageServer/exportImage?bbox=293470,5405870,303730,5416130&bboxSR=26912&imageSR=26912&size=342,342&format=tiff&pixelType=S16&interpolation=RSP_NearestNeighbor&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image", "bytes": 296141, "sha256": "2f94f95017d42e14b221836599783b3f0aa4194bc0f872e62dc63472bfe5bba0", "sampling": "near", "epsg": 26912, "step": 30.0, "bounds": [293470, 5405870, 303730, 5416130]},
+    "EVH-iceberg.tif": {"family": "landfire", "url": "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_EVH_CONUS/ImageServer/exportImage?bbox=293470,5405870,303730,5416130&bboxSR=26912&imageSR=26912&size=342,342&format=tiff&pixelType=S16&interpolation=RSP_NearestNeighbor&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image", "bytes": 296141, "sha256": "eeed8af14199fbcb43aac7fadc4b18d0378e4ba14be42a15a355a69553b05fe2", "sampling": "near", "epsg": 26912, "step": 30.0, "bounds": [293470, 5405870, 303730, 5416130]},
+    "naip-2025-iceberg-fine.tif": {"family": "naip", "url": "https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/msdi_naip2025_provisional_image_v1/ImageServer/exportImage?bbox=298300,5410800,298900,5411400&bboxSR=26912&imageSR=26912&size=2000,2000&bandIds=0,1,2,3&format=tiff&pixelType=U8&interpolation=RSP_NearestNeighbor&f=image", "bytes": 16780902, "sha256": "449b4e080bad2af59c87cb5a7e024fac8f0c1a1ca902a88f56318d59b1386cdc", "sampling": "average", "date": "2025 08-10", "epsg": 26912, "step": 0.3, "bounds": [298300, 5410800, 298900, 5411400]},
+    "naip-2021-iceberg.tif": {"family": "naip", "url": "https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/NAIP_2021/ImageServer/exportImage?bbox=298522,5411022,298678,5411178&bboxSR=26912&imageSR=26912&size=260,260&bandIds=0,1,2,3&format=tiff&pixelType=U8&interpolation=RSP_NearestNeighbor&f=image", "bytes": 591534, "sha256": "43d786395519ad037c22a29c1704f9901b7d6767e45f3ff0f8b433a86feeb0f9", "sampling": "average", "date": "2021", "epsg": 26912, "step": 0.6, "bounds": [298522, 5411022, 298678, 5411178]},
+    "naip-2025-iceberg.tif": {"family": "naip", "url": "https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/msdi_naip2025_provisional_image_v1/ImageServer/exportImage?bbox=298522,5411022,298678,5411178&bboxSR=26912&imageSR=26912&size=520,520&bandIds=0,1,2,3&format=tiff&pixelType=U8&interpolation=RSP_NearestNeighbor&f=image", "bytes": 1640238, "sha256": "fa3565f366253f70793bccf09f8dfe08d4532891f924e266d707b629a8ded447", "sampling": "average", "date": "2025-08-10", "epsg": 26912, "step": 0.3, "bounds": [298522, 5411022, 298678, 5411178]},
+    "naip-2025-iceberg-regional.tif": {"family": "naip", "url": "https://gisservice.mt.gov/arcgis/rest/services/MSDI_Framework/msdi_naip2025_provisional_image_v1/ImageServer/exportImage?bbox=293480,5405880,303720,5416120&bboxSR=26912&imageSR=26912&size=2560,2560&bandIds=0,1,2,3&format=tiff&pixelType=U8&interpolation=RSP_BilinearInterpolation&f=image", "bytes": 26219238, "sha256": "f7d404d7215a89cb6d14a024fc147d63a007b4a98127041784aa9aae4b082155", "sampling": "average", "date": "2025 07-08 and 08-10", "epsg": 26912, "step": 4, "bounds": [293480, 5405880, 303720, 5416120]},
+    "x29y542P2.tif": {"family": "dem", "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/MT_Statewide_Phase2_2020_B20/TIFF/USGS_1M_12_x29y542_MT_Statewide_Phase2_2020_B20.tif", "bytes": 267553055, "sha256": "522a6621142eeaf3b2cbc5ce79b08715d138d9babff0a5eb8a14f86812eab9c3", "collar": 6, "sampling": "bilinear", "project": "P2", "epsg": 26912, "step": 1.0, "bounds": [290000, 5410000, 300000, 5420000]}
   }
 }

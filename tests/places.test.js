@@ -39,8 +39,8 @@ function bedrockOf(course) {
   return +(count(0) ?? count(1000))
 }
 
-test('all 13 courses have a card with every derived field filled by the data', () => {
-  assert.equal(courses.length, 13)
+test('all 14 courses have a card with every derived field filled by the data', () => {
+  assert.equal(courses.length, 14)
   for (const c of courses) {
     const card = placeCard(park, c)
     for (const key of ['district', 'range', 'valley', 'sea', 'drains', 'side', 'sideText', 'bedrock'])

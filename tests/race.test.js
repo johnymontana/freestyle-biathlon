@@ -51,6 +51,7 @@ test('3DEP footprint, geographic conversion and sampled course endpoints', () =>
         [2498, 1079],
         [2398, 1084],
         [1798, 901],
+        [1998, 469],
       ][i],
     )
     const [lon, lat] = c.points[0]

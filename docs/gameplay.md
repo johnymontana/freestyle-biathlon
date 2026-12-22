@@ -10,7 +10,7 @@
 
 | If you want to…                              | Choose                                                             |
 | -------------------------------------------- | ------------------------------------------------------------------ |
-| Fly from the entrance and ski all 13 courses | **Heli-Ski Tour → New tour**                                       |
+| Fly from the entrance and ski all 14 courses | **Heli-Ski Tour → New tour**                                       |
 | Return to your last marked stop              | **Heli-Ski Tour → Continue tour**                                  |
 | Start on skis                                | Course card → pick a numbered line → **Select course → Quick Run** |
 | Race a field in another format               | **Game settings → Play → Quick Run event**, then **Quick Run**     |
@@ -24,7 +24,7 @@ At launch the title screen picks one of [three Glacier views](../ART.md#title-sc
 
 ## Heli-Ski Tour
 
-Choose **Heli-Ski Tour → New tour** to start on the ground at West Glacier. The first suggestion is **01 Logan Pass**. You can fly to any of the 13 runs from the start or explore as long as you like. **Quick Run** on the title screen goes straight to skis and keeps your tour separate.
+Choose **Heli-Ski Tour → New tour** to start on the ground at West Glacier. The first suggestion is **01 Logan Pass**. You can fly to any of the 14 runs from the start or explore as long as you like. **Quick Run** on the title screen goes straight to skis and keeps your tour separate.
 
 **For gameplay only.** The base, landing sites, aircraft handling and flight guidance are fictional. Never use the game for navigation, flight planning or flying lessons. Heli-skiing is not allowed in the real Glacier National Park.
 
@@ -110,7 +110,7 @@ The tour flies **flight rules 2**, the mountain air and power model below, which
 
 #### Pilot grades
 
-Each site has a **pilot grade** from 1 to 13, taken from the lowest run number it serves, so the flying gets harder along the suggested order. All 13 runs stay open from the start. The grades describe this game's made-up landing sites. They say nothing about real flying or the real places. The wind is what Standard gives you 30 m above the pad, and what the leg briefing shows. It drops as you come down, to about half at the height of the sock.
+Each site has a **pilot grade** from 1 to 14, taken from the lowest run number it serves, so the flying gets harder along the suggested order. All 14 runs stay open from the start. The grades describe this game's made-up landing sites. They say nothing about real flying or the real places. The wind is what Standard gives you 30 m above the pad, and what the leg briefing shows. It drops as you come down, to about half at the height of the sock.
 
 | Run                | Landing zone and ring radius | Wind 30 m above the pad, m/s | What is new                             |
 | ------------------ | ---------------------------- | ---------------------------- | --------------------------------------- |
@@ -127,6 +127,7 @@ Each site has a **pilot grade** from 1 to 13, taken from the lowest run number i
 | 11 Garden Wall     | 2° ridge, 9 m                | 10, gusts 16                 | A ridge in strong wind                  |
 | 12 Mount Brown     | 3° knoll, 8 m                | 8, gusts 16                  | Whiteout and flat light together        |
 | 13 Rising Wolf     | Toe-in bar, 5 × 12 m         | 12, gusts 18                 | Holding the toes on a summit bar        |
+| 14 Iceberg Lake    | 4° slope, 8 m                | 12, gusts 18                 | A slope in a strong wind                |
 
 A pickup is always a level pad with a 12 m ring, in the same air as its run's start. The exception is the Hidden Lake pickup, where the wind is 3 m/s, gusting 4, measured the same way.
 
@@ -150,11 +151,11 @@ These habits work at every site in the game.
 
 #### Landing zones
 
-Each site has its own ring, from 12 m at the first starts down to 8 m at Mount Brown and Rising Wolf, and the ring scales the precision points. Most pads are level shelves. Four starts [slope](#slopes-and-the-toe-in). **Numa Woods** and the pickups at Numa Woods, Bowman Lake and Lake McDonald sit in clearings in the timber: the approach is steep, and the autopilot climbs clear of the trees before it leaves. **Garden Wall** is a ridge and **Mount Brown** a knoll that fall away on every side, so low over the edge reads **Climb · shelf edge**.
+Each site has its own ring, from 12 m at the first starts down to 8 m at Mount Brown, Rising Wolf and Iceberg Lake, and the ring scales the precision points. Most pads are level shelves. Five starts [slope](#slopes-and-the-toe-in). **Numa Woods** and the pickups at Numa Woods, Bowman Lake and Lake McDonald sit in clearings in the timber: the approach is steep, and the autopilot climbs clear of the trees before it leaves. **Garden Wall** is a ridge and **Mount Brown** a knoll that fall away on every side, so low over the edge reads **Climb · shelf edge**.
 
 #### Slopes and the toe-in
 
-- **Slope landings.** At Piegan Shoulder (4°), Mount Brown (3°), Josephine Bowl and Garden Wall (2° each) on Standard and Expert, keep the cabin level and put the uphill skid down first, then lower the lift gently: **Uphill skid on · lower the lift gently**. The downhill skid's speed sets the softness points, full below 1°/s and none from 8°/s, and faster than 4°/s is firm, which earns no better than C. Putting the downhill skid down first, or, on the 3° and 4° slopes, pointing the tail uphill, is a strike: **Uphill skid first**. So is a cabin banked more than 3°: **Hold level · uphill skid first**. Landing nose uphill skips the pivot but earns at most half the softness points: **Land across the slope**. Lift on the pivot raises the downhill skid, and past 12° the aircraft rolls over, which is a strike too. The landing instrument shows an **Uphill** arrow. On Assisted a slope lands like a level shelf.
+- **Slope landings.** At Piegan Shoulder and Iceberg Lake (4° each), Mount Brown (3°), Josephine Bowl and Garden Wall (2° each) on Standard and Expert, keep the cabin level and put the uphill skid down first, then lower the lift gently: **Uphill skid on · lower the lift gently**. The downhill skid's speed sets the softness points, full below 1°/s and none from 8°/s, and faster than 4°/s is firm, which earns no better than C. Putting the downhill skid down first, or, on the 3° and 4° slopes, pointing the tail uphill, is a strike: **Uphill skid first**. So is a cabin banked more than 3°: **Hold level · uphill skid first**. Landing nose uphill skips the pivot but earns at most half the softness points: **Land across the slope**. Lift on the pivot raises the downhill skid, and past 12° the aircraft rolls over, which is a strike too. The landing instrument shows an **Uphill** arrow. On Assisted a slope lands like a level shelf.
 - **Toe-in at Rising Wolf.** On Standard and Expert the start is a bar 5 m deep and 12 m wide. Put only the front of the skids on it with the rear over the edge, keep the lift between half and all of what carries the aircraft, stay level, and fly against the wind to hold still for 4 seconds while the group steps out. The aircraft lightens as they leave, so ease the lift with them. With the weight on the rotors the toes barely grip, so letting go of the stick slides you off, and a lapse of more than 0.4 seconds starts the hold again. The instrument draws the bar and a side view with the tail clearance, best between 0.3 and 2.5 m. With no lift for a second you slide off the bar down the approach side, and the tail rotor on the slope is a strike. Once the group is out, leave the bar before trying it again. Precision counts from the middle of the bar's width, and **Steadiness** on the bar takes the place of softness. On Assisted, Rising Wolf is a knoll.
 
 #### Snow, light and pad markers
@@ -165,7 +166,7 @@ Each site has its own ring, from 12 m at the first starts down to 8 m at Mount B
 - **Flat light.** Within 3 km of the **Lake McDonald** and **Mount Brown** starts and pickups the sun goes and the snow loses its shading, haze hides what is more than about 3 km away and the helicopter's shadow fades. Judge the slope by the trees, the rocks and the ring.
 - **Landing stake.** From **Bowman Lake** on, every start has a 2 m orange stake with a flag, 4 m to the left of the centre as you fly the approach. It shows through the cloud, its flag points downwind, and it is not an obstacle.
 - **Sock, flags and paint.** Every site has a windsock beyond the pad, 25 m outside the ring (nearer in a clearing). It streams the way the wind blows, hangs limp at 2 m/s and stands straight out at 8. Loose snow streams the same way over a windy pad. An orange chevron inside the ring points the way in, and the number is the run it starts or ends. A start has four flagged wands on its ring. On a ridge, a knoll or a toe-in the wands stand only where the mountain carries on, so treat a gap in them as a drop. Two flagged poles mark the lane into a clearing, and skis and packs lie by a waiting group. None of these can be hit. The base has a wooden pad, fuel drums, a parked helicopter and a hut 40 m beyond the pad; the hut is an obstacle, 6 m up.
-- **Your group.** You fly a guide in a red jacket and their skiers: two at first, up to five at Rising Wolf. Each skier adds 3.5% to the weight, so later runs leave less power in hand. The bench shows three of them. After an arrival, keep the lift down for 2.5 seconds while they step out, bent low under the blades, and kneel by the stake to the left of the nose. **Enter**, **Space**, **A** or a tap clear of the controls skips it, and then you choose a run. At a pickup they wait 6 m off the nose. The first lift brings them aboard, and the controls answer once the door has closed, 1.5 seconds later. Leave a drop for the same run and you fly without them. A group waits at every pickup, so use them to judge height and distance as you come in.
+- **Your group.** You fly a guide in a red jacket and their skiers: two at first, up to five at Rising Wolf and Iceberg Lake. Each skier adds 3.5% to the weight, so later runs leave less power in hand. The bench shows three of them. After an arrival, keep the lift down for 2.5 seconds while they step out, bent low under the blades, and kneel by the stake to the left of the nose. **Enter**, **Space**, **A** or a tap clear of the controls skips it, and then you choose a run. At a pickup they wait 6 m off the nose. The first lift brings them aboard, and the controls answer once the door has closed, 1.5 seconds later. Leave a drop for the same run and you fly without them. A group waits at every pickup, so use them to judge height and distance as you come in.
 
 #### Hard landings and strikes
 
@@ -201,7 +202,7 @@ If you skip the school, one-line control hints follow your first take-off from t
 
 #### Logbook and ratings
 
-**Heli-Ski Tour → Logbook**, also in the pause menu in flight, lists all 13 runs with your best landing and its grade, your landings and your strikes. Under it are your flight time by hand and on autopilot, legs, go-arounds, strikes and torque exceedances on Expert, and twelve ratings. Your landing bests from before the logbook count. A new rating shows when you land, and the end of a tour lists the ones it brought.
+**Heli-Ski Tour → Logbook**, also in the pause menu in flight, lists all 14 runs with your best landing and its grade, your landings and your strikes. Under it are your flight time by hand and on autopilot, legs, go-arounds, strikes and torque exceedances on Expert, and twelve ratings. Your landing bests from before the logbook count. A new rating shows when you land, and the end of a tour lists the ones it brought.
 
 | Rating         | What earns it                                                |
 | -------------- | ------------------------------------------------------------ |
@@ -266,7 +267,7 @@ The two lines at the overlook share one landing record. Fly clear of the ring wi
 | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | ![Logan Pass results with a new best, the standings against one rival and ten of ten targets](screenshots/results.webp) | ![Logan Pass pickup with Hidden Lake recommended next](screenshots/pickup.webp) |
 
-- After the finish choose **Fly to next run** to board at the pickup. The next suggestion skips completed lines and wraps around. **Watch replay** and **Run again** remain available at results. Only finishing a distinct tour descent adds to the count. After all 13, review the landing grades from each first finish and choose **Keep flying**, **New tour** or **Main menu**.
+- After the finish choose **Fly to next run** to board at the pickup. The next suggestion skips completed lines and wraps around. **Watch replay** and **Run again** remain available at results. Only finishing a distinct tour descent adds to the count. After all 14, review the landing grades from each first finish and choose **Keep flying**, **New tour** or **Main menu**.
 - **Continue tour** restores the destination and the last marked stop. Expect the drop with your earned choices during an unfinished descent, or the pickup after a finish. Leaving in midair or parked off-site keeps the previous stop. Resuming gives no extra grade. To keep your exact position and motion, pause and stay in the game.
 - **New tour** asks before replacing unfinished progress and keeps landing and ski bests. Saves are local to the browser and site. With storage blocked, progress lasts only for the current session.
 
@@ -285,7 +286,7 @@ The flight map marks completed runs with a check. The two courses at the overloo
 
 ![Carving toward the first gate above Many Glacier with speed, boost, progress and mini-map visible](screenshots/many-glacier.jpg)
 
-For **Quick Run**, choose the map thumbnail to compare 13 courses. Try **01 Logan Pass** for a first run. Start with **08 Piegan Shoulder** for the off-piste progression or skip to **13 Rising Wolf** for the steepest of the six off-piste lines. Use a course number or ID in your bookmark. For example, `?run=8` and `?run=piegan-shoulder` open the same line. Start a run to hear the music. The equalizer previews the soundtrack and the next button skips to the next song.
+For **Quick Run**, choose the map thumbnail to compare 14 courses. Try **01 Logan Pass** for a first run. Start with **08 Piegan Shoulder** for the off-piste progression or skip to **13 Rising Wolf** for the steepest of the seven off-piste lines. **14 Iceberg Lake** is an off-piste line at an easier level, close to Piegan Shoulder. Use a course number or ID in your bookmark. For example, `?run=8` and `?run=piegan-shoulder` open the same line. Start a run to hear the music. The equalizer previews the soundtrack and the next button skips to the next song.
 
 | Action              | Keyboard and mouse                                                                       | Touch                                         |
 | ------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------- |
@@ -347,7 +348,7 @@ Open **Game settings** from the title screen or pause menu.
 
 | Check the download                                                                                                   | Choose graphics detail                                                                             |
 | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| ![Save tab showing Ready offline with all 13 courses saved, and profile export and import](screenshots/offline.webp) | ![Ultra selected with adaptive quality and the performance monitor off](screenshots/graphics.webp) |
+| ![Save tab showing Ready offline with all courses saved, and profile export and import](screenshots/offline.webp) | ![Ultra selected with adaptive quality and the performance monitor off](screenshots/graphics.webp) |
 
 On the production site, open **Game settings → Save** and select **Save for offline play**. Wait for **Ready offline** before disconnecting. Test by reopening a different course with networking off. An installed app needs its first launch online. If an update is waiting, close all game windows and reopen. If saving fails, check available space for [two releases](assets.md#download-and-storage) and retry.
 
@@ -398,7 +399,7 @@ With a controller, **View** enters or exits replay, **A** toggles playback, **Y*
 | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | ![Rising Wolf profile with a mogul and loose snow sample halfway down](screenshots/snow-map.webp) | ![A Cork 720 off a jump on Rising Wolf with Two Medicine Lake below](screenshots/rising-wolf.webp) |
 
-Each of the six off-piste courses has two target ranges and three forest forks. In Quick Run, choose **Next course** at the finish to move up a level. The last three courses replace painted decks with rounded snow lips between poles. Aim for the middle and hold Jump before the lip.
+Each of the seven off-piste courses has two target ranges and three forest forks. In Quick Run, choose **Next course** at the finish to move up a level from 08 to 13. Runs 11 to 13 replace painted decks with rounded snow lips between poles. Aim for the middle and hold Jump before the lip.
 
 - **08 Piegan Shoulder** introduces short mogul fields. Let the knees absorb the crests. A diagonal line through the troughs gives you more control.
 - **09 Numa Woods** brings the trees closer. Start turning before you reach blue ice. Your edges take longer to grip and braking needs more space.
@@ -406,10 +407,11 @@ Each of the six off-piste courses has two target ranges and three forest forks. 
 - **11 Garden Wall** has a 1,079 m vertical drop. Look for the raised snow rims around tree trunks. Entering a well slows you down, and hitting the trunk breaks your gate streak.
 - **12 Mount Brown** has 27 obstacle trees, deeper drifts and eight wildlife crossings.
 - **13 Rising Wolf** combines a 44° pitch, 32 obstacle trees and nine crossings. Pause at the start, choose **Weather** and look for Sinopah Mountain and Mount Rockwell across the valley.
+- **14 Iceberg Lake** steps back to the level of Piegan Shoulder. An open cirque with almost no trees leads down to the lakeshore, below Mount Wilbur. Start with the air line at the first fork.
 
 On **Rising Wolf**, try a straight line over the first few bumps, then link short turns. The legs draw up over crests, reach down the backs and take more weight in the troughs. Listen for the change in edge sound as the skis load up. A turn or brake input has less bite when the skis are light. The skier absorbs bumps automatically, even in a tuck. Space still triggers a hop or prepares a ramp jump.
 
-The readout above the speedometer reports local ski conditions. Powder depth is simulated. Explore a course in the map, run a pointer along its elevation profile for a snow sample, or zoom in on the hollow circles to see tree wells. The number of obstacle trees rises by five per course. The surrounding forest follows mapped cover, so it thins out on exposed upper slopes.
+The readout above the speedometer reports local ski conditions. Powder depth is simulated. Explore a course in the map, run a pointer along its elevation profile for a snow sample, or zoom in on the hollow circles to see tree wells. The number of obstacle trees rises by five per course from 08 to 13. The surrounding forest follows mapped cover, so it thins out on exposed upper slopes.
 
 ### Glacier Radio
 
@@ -483,7 +485,7 @@ The animal locations, ledges, response times and distances are simulated.
 | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | ![Mountain goat and the Watch climb control](screenshots/mountain-goat.webp) | ![Bald eagle in flight against a wooded slope](screenshots/eagle.webp) |
 
-Each guide entry has a range card: a map of the course's district shaded where the game places that animal, darker where it is more likely, with a line on how the game places it and a line on where it lives in the real park, from the National Park Service. The eagles' card marks the two stretches of the course they fly over instead. The forest guide's card shades where each tree form grows in the game's forest. On a short landscape screen the card keeps the map and the game's line.
+Each guide entry has a range card: a map of the course's district shaded where the game places that animal, darker where it is more likely, with a line on how the game places it and a line on where it lives in the real park, from the National Park Service. The eagles' card marks the two stretches of the course they fly over instead. The forest guide's card shades where each tree form grows in the game's forest. On a phone the card is folded to a button, so you see the whole animal. Tap it to open or fold the card; it stays as you left it from animal to animal.
 
 The game keeps a sightings log in your profile. An animal crossing, a goat climb or an eagle flyby that comes within 120 m ahead of you counts as seen. For each species on each course it keeps where and when you first saw it and how many times you have seen it since. Watching or seeking a replay adds nothing. The wildlife card says when you first saw the animal on this course, and **Park checklist** lists each district with the species you have seen there out of eleven. A profile from an older version reads as one with no sightings. [Sources for the guide text](cartography/places.md#wildlife-296).
 
@@ -517,23 +519,23 @@ Add `?range=1` to the address, for example `?run=4&range=1`, to shoot at the old
 
 Every run shoots at the graded range by default: alone, in a heat, in every [format](#event-formats) and on the tour. Its numbers are still being tuned. A run with it keeps its own personal bests. Bests you set alone under the old range stay under rules version 1 and are never mixed with graded ones. Add `?range=1` to the address to shoot at the [old range](#the-old-range) for one more release. `?range=2` still selects the graded range.
 
-**Prone, then standing.** At the first range you lie prone and at the second you stand side-on. You look down the sight at a bank of five targets 50 m away, with your own bank in your own lane in a heat. Standing targets are larger than prone ones. Each course has a range grade from 1 (Logan Pass) to 13 (Rising Wolf). Targets shrink, the hold moves more and the bolt slows as the grade rises, and each course adds one new idea, which the panel names as you arrive.
+**Prone, then standing.** At the first range you lie prone and at the second you stand side-on. You look down the sight at a bank of five targets 50 m away, with your own bank in your own lane in a heat. Standing targets are larger than prone ones. Each course has a range grade from 1 (Logan Pass) to 13 (Rising Wolf), and Iceberg Lake shares grade 8 with Piegan Shoulder. Targets shrink, the hold moves more and the bolt slows as the grade rises, and each grade adds one new idea, which the panel names as you arrive.
 
-| Grade | Course          | What is new                                                       |
-| ----: | --------------- | ----------------------------------------------------------------- |
-|     1 | Logan Pass      | Prone, then standing. Hold your breath to steady the sight        |
-|     2 | Hidden Lake     | Your pulse on arrival matters: ease off before the range          |
-|     3 | Reynolds Creek  | Recoil and the bolt: keep a rhythm and do not pull the shot       |
-|     4 | Many Glacier    | Wind flags: a light, steady wind, and the sight is zeroed for you |
-|     5 | Two Medicine    | Spare rounds are loaded by hand                                   |
-|     6 | Bowman Lake     | The sight is half zeroed for the wind: click the rest yourself    |
-|     7 | Lake McDonald   | Gusts: wait for the lull                                          |
-|     8 | Piegan Shoulder | Two spare rounds                                                  |
-|     9 | Numa Woods      | Swirling wind: its side can flip, and every click is yours        |
-|    10 | Josephine Bowl  | One spare round, and strong gusts                                 |
-|    11 | Garden Wall     | No spares: five rounds for five targets                           |
-|    12 | Mount Brown     | Cold hands: the tremor grows through the bout                     |
-|    13 | Rising Wolf     | Everything at once                                                |
+| Grade | Course                        | What is new                                                       |
+| ----: | ----------------------------- | ----------------------------------------------------------------- |
+|     1 | Logan Pass                    | Prone, then standing. Hold your breath to steady the sight        |
+|     2 | Hidden Lake                   | Your pulse on arrival matters: ease off before the range          |
+|     3 | Reynolds Creek                | Recoil and the bolt: keep a rhythm and do not pull the shot       |
+|     4 | Many Glacier                  | Wind flags: a light, steady wind, and the sight is zeroed for you |
+|     5 | Two Medicine                  | Spare rounds are loaded by hand                                   |
+|     6 | Bowman Lake                   | The sight is half zeroed for the wind: click the rest yourself    |
+|     7 | Lake McDonald                 | Gusts: wait for the lull                                          |
+|     8 | Piegan Shoulder, Iceberg Lake | Two spare rounds                                                  |
+|     9 | Numa Woods                    | Swirling wind: its side can flip, and every click is yours        |
+|    10 | Josephine Bowl                | One spare round, and strong gusts                                 |
+|    11 | Garden Wall                   | No spares: five rounds for five targets                           |
+|    12 | Mount Brown                   | Cold hands: the tremor grows through the bout                     |
+|    13 | Rising Wolf                   | Everything at once                                                |
 
 - **Pulse and breath.** How hard you skied in the last ten seconds before the range sets your pulse on arrival, from 110 to 180 bpm, and the run-in shows it from 150 m out. The sight moves with your breath and heartbeat. Hold your breath to steady it for a few seconds, about 4 at grade 1 and 2.2 at grade 13. Hold it longer and the strain makes it worse.
 - **Shots and the bolt.** Each shot recoils and the bolt takes half a second or more to cycle. From grade 3 a shot fired while you swing the sight fast can pull wide. Five first shots that all hit at an even pace earn a 500-point rhythm bonus.
@@ -554,7 +556,7 @@ The panel shows your pulse and breath, the rounds and spares left, the five targ
 | Load a spare        | R                                      | X                | **Load**                         |
 | Leave the range     | L or Enter                             | Hold B           | **Leave**                        |
 
-Rebind the sight clicks, Load and Leave under **Buttons**. Aim assist pulls the aim toward a standing target: fully on grades 1–4, half as much on 5–7, at half strength on touch only on 8–11, and not at all on the last two courses. **Range help → Steadier** calms the hold by 30% and marks the run assisted, sharing one best with zeroed runs. You hear the heartbeat, breath, wind, bolt, shot, the plink of a hit and the thud of a miss.
+Rebind the sight clicks, Load and Leave under **Buttons**. Aim assist pulls the aim toward a standing target: fully on grades 1–4, half as much on 5–7, at half strength on touch only on 8–11, and not at all on 12 and 13. **Range help → Steadier** calms the hold by 30% and marks the run assisted, sharing one best with zeroed runs. You hear the heartbeat, breath, wind, bolt, shot, the plink of a hit and the thud of a miss.
 
 | Ride in to your mat                                                                                                                 | Read the wind at 50 m                                                                                                                           |
 | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -649,7 +651,7 @@ While a course loads, and again on the results screen, a place card says where y
 
 ![Three-dimensional Hidden Lake course preview with the elevation cursor linked to the route](screenshots/hidden-lake.jpg)
 
-For the 2D map, choose **Back to map**. The race line is lime with chevrons every 200 m and distance marks every 500 m. Cyan forks differ by dash, jumps are drawn on the line, and the ranges are labelled R1 and R2. NPS trails are dashed red-brown. **Key** (K) lists what the current zoom draws. **Layers** (L) turns layers on or off: **Trails** and **Names** (both on at first), **Slope and hazards** (30°, 35°, 40° and 45° classes, fall-line arrows and cliff ticks), and **Snow** (ice, moguls, powder and tree wells on runs 8–13). **Life zones** tints the plant communities the game's forest grows: cedar forest on the wet west side, montane lodgepole pine and larch, subalpine spruce and fir, the treeline belt of whitebark pine and krummholz, and the alpine. The treeline is modelled near 2,090 m west of the Continental Divide and 1,830 m east of it, close to the 2,100 m and 1,800 m the [National Park Service gives](https://www.nps.gov/glac/learn/education/life_zones.htm). A note under each course's description names the zones at its start and finish, and the readout and the profile's cursor name the zone under them. **Bedrock** tints rock and open ground above the trees by its rock family in the five course districts: red Grinnell argillite, green Appekunny and Empire argillite, pale Helena and Altyn carbonates, and dark diorite and mixed beds. It is generalised from the NPS geologic map at 160 m, and the readout names the family over rock. It also draws the **Lewis Overthrust**, the fault that pushed the park's old rock east over younger rock, with teeth on the older side, and the dark **Purcell Sill** from the district zoom inward. Outside the districts the box is off. [Sources](cartography/places.md). **Sightings** (on at first) marks where you first saw each species, and the readout gives the species, the day and the count. Zoomed in close on the chosen course, dashed outlines mark the cliffs a mountain goat may climb; one is named **Goat cliff** once you have seen a goat there. Pan and zoom to inspect coordinates, ground elevation, slope, downhill compass direction, land cover and the snow under the pointer. The profile under the course list is a cross-section with life zones, the treeline, the line coloured by slope and its forks, jumps and ranges. It states its vertical exaggeration and shares its cursor with the map. The menu at upper left jumps to the race course, the whole park, one of the five course districts, the 3D preview, a lake, pass or viewpoint, a summit, or a trail profile. NPS paths are mapped sections. For multi-part features the profile uses the part with the most sampled vertices.
+For the 2D map, choose **Back to map**. The race line is lime with chevrons every 200 m and distance marks every 500 m. Cyan forks differ by dash, jumps are drawn on the line, and the ranges are labelled R1 and R2. NPS trails are dashed red-brown. **Key** (K) lists what the current zoom draws. **Layers** (L) turns layers on or off: **Trails** and **Names** (both on at first), **Slope and hazards** (30°, 35°, 40° and 45° classes, fall-line arrows and cliff ticks), and **Snow** (ice, moguls, powder and tree wells on runs 8–14). **Life zones** tints the plant communities the game's forest grows: cedar forest on the wet west side, montane lodgepole pine and larch, subalpine spruce and fir, the treeline belt of whitebark pine and krummholz, and the alpine. The treeline is modelled near 2,090 m west of the Continental Divide and 1,830 m east of it, close to the 2,100 m and 1,800 m the [National Park Service gives](https://www.nps.gov/glac/learn/education/life_zones.htm). A note under each course's description names the zones at its start and finish, and the readout and the profile's cursor name the zone under them. **Bedrock** tints rock and open ground above the trees by its rock family in the five course districts: red Grinnell argillite, green Appekunny and Empire argillite, pale Helena and Altyn carbonates, and dark diorite and mixed beds. It is generalised from the NPS geologic map at 160 m, and the readout names the family over rock. It also draws the **Lewis Overthrust**, the fault that pushed the park's old rock east over younger rock, with teeth on the older side, and the dark **Purcell Sill** from the district zoom inward. Outside the districts the box is off. [Sources](cartography/places.md). **Sightings** (on at first) marks where you first saw each species, and the readout gives the species, the day and the count. Zoomed in close on the chosen course, dashed outlines mark the cliffs a mountain goat may climb; one is named **Goat cliff** once you have seen a goat there. Pan and zoom to inspect coordinates, ground elevation, slope, downhill compass direction, land cover and the snow under the pointer. The profile under the course list is a cross-section with life zones, the treeline, the line coloured by slope and its forks, jumps and ranges. It states its vertical exaggeration and shares its cursor with the map. The menu at upper left jumps to the race course, the whole park, one of the five course districts, the 3D preview, a lake, pass or viewpoint, a summit, or a trail profile. NPS paths are mapped sections. For multi-part features the profile uses the part with the most sampled vertices.
 
 Append the **Run** or **ID** to `?run=` in the game URL. These values stay with the course if the menu changes.
 
@@ -668,6 +670,7 @@ Append the **Run** or **ID** to `?run=` in the game URL. These values stay with 
 |  11 | Garden Wall     | `garden-wall`     |  2.50 km | 1,079 m |        23.4° |            42° |        61% |                     7 |
 |  12 | Mount Brown     | `mount-brown`     |  2.40 km | 1,084 m |        24.3° |            41° |        79% |                     8 |
 |  13 | Rising Wolf     | `rising-wolf`     |  1.80 km |   901 m |        26.6° |            44° |        56% |                     9 |
+|  14 | Iceberg Lake    | `iceberg-lake`    |  2.00 km |   469 m |        13.2° |            30° |         5% |            701 / 1419 |
 
 ### Map keys, units and colours
 
@@ -708,10 +711,10 @@ Summit labels follow the projected terrain in the chase camera and the rotatable
 
 Scout **02 Hidden Lake** to find the island in the lake, then follow the shore toward the finish. The scout shows the natural slopes. On a run, the game shapes the banks and finish area for skiing. The 2D map and course statistics use the original elevation and land cover grids, so fine shorelines and tree gaps can look different in 3D.
 
-The race and scout views share five 10.24 km squares. Inside them the game uses mapped shores at 5 m, forest estimates at 8 m and aerial contrast at 4 m. Near the courses, 4 m relief and shadows pick out steep ribs and sheltered gullies. The mountains beyond use the park grid with extra detail on visible ridges. Try **03 Reynolds Creek** under Bluebird skies, then switch to Valley mist to see how fog settles below the peaks.
+The race and scout views share six 10.24 km squares. Inside them the game uses mapped shores at 5 m, forest estimates at 8 m and aerial contrast at 4 m. Near the courses, 4 m relief and shadows pick out steep ribs and sheltered gullies. The mountains beyond use the park grid with extra detail on visible ridges. Try **03 Reynolds Creek** under Bluebird skies, then switch to Valley mist to see how fog settles below the peaks.
 
 Spring satellite observations from 2024 and 2025 influence where snow clings to rock. The game simulates winter depth, glacier shading, frozen lakes, wind lips, ski tracks and individual trees. These views cannot tell you about current snow or ice conditions.
 
-In flight, aerial imagery and lighting follow the helicopter between regions. Outside the five squares, the park grid and land cover continue to the horizon.
+In flight, aerial imagery and lighting follow the helicopter between regions. Outside the six squares, the park grid and land cover continue to the horizon.
 
-For a course, the web game loads the shared materials, one ridge plan and the selected region. Battery saver keeps a compact mountain mesh. Balanced adds texture from 2025 aerial imagery. Ultra adds finer ridges and small windows of extra texture and light. Reopen the scout or start a new run after increasing quality to load all the extra detail. The installed download and standalone HTML include all five regions.
+For a course, the web game loads the shared materials, one ridge plan and the selected region. Battery saver keeps a compact mountain mesh. Balanced adds texture from 2025 aerial imagery. Ultra adds finer ridges and small windows of extra texture and light. Reopen the scout or start a new run after increasing quality to load all the extra detail. The installed download and standalone HTML include all six regions.

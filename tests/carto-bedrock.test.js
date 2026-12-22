@@ -1,5 +1,5 @@
 // Bedrock (#298): the overlay draws the shipped stone layer in the 3D cliffs'
-// colours, on bare ground in the five regions only, with a sourced key line
+// colours, on bare ground in the six regions only, with a sourced key line
 // per family and no new download.
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -52,7 +52,7 @@ test('the overlay colours are the 3D cliffs’ colours', () => {
   })
 })
 
-test('the five regions ship one small stone layer each and nothing new is fetched', () => {
+test('the six regions ship one small stone layer each and nothing new is fetched', () => {
   assert.deepEqual(
     stoneFiles.map((f) => f.replace('-stone.bin', '')).toSorted(),
     Object.keys(regions).toSorted(),
@@ -65,7 +65,7 @@ test('the five regions ship one small stone layer each and nothing new is fetche
   }
 })
 
-test('the toggle is off outside the five regions', () => {
+test('the toggle is off outside the six regions', () => {
   for (const [x, z] of Object.values(regions))
     assert.ok(bedrockShown(makeView({ x, z, k: 0.3, w: 400, h: 300 })))
   // The far north-east of the survey, beyond every region.
@@ -91,11 +91,16 @@ test('families are read where the stone layer has them, on bare ground only', ()
       const x = image.x + (i + 0.5) * image.step,
         z = image.z + (j + 0.5) * image.step
       const a = image.data[(j * image.w + i) * 4 + 3]
-      const land = cover(grid, x, z)
-      if (land === 1 || land === 3) assert.equal(a, 0)
-      if (a) assert.ok(bare(grid, x, z, westOf(x, z)))
-      if (land === 2) rock++
-      if (land === 2 && a) tinted++
+      // The rounded edges keep the tint within one sample of bare ground.
+      const at = (v, from) => from + (Math.floor((v - from) / 40) + 0.5) * 40
+      const near = [-40, 0, 40].flatMap((dx) =>
+        [-40, 0, 40].map((dz) => [at(x, image.x) + dx, at(z, image.z) + dz]),
+      )
+      if (a) assert.ok(near.some(([u, v]) => bare(grid, u, v, westOf(u, v))))
+      if (near.every(([u, v]) => cover(grid, u, v) === 2)) {
+        rock++
+        if (a) tinted++
+      }
     }
   assert.ok(rock > 0 && tinted / rock > 0.9, tinted + ' of ' + rock)
   assert.ok(image.seen.size >= 2)

@@ -192,6 +192,7 @@ Faces are Barlow (300, 400, 500, 700 and 500 italic) and Barlow Condensed, all f
 - Point names try eight slots round their symbol, upper right first, then the same eight a step further out. A lake name goes on the water, along its long axis when the lake is elongated (from the cover grid); a stream name only where the pack gives its ends, along the line between them, at the valley band and closer. Ranges with an `extent` are set along a smoothed curve through their summits; range, region and valley names are drawn first, behind the rest.
 - Peak heights are the pack's NPS `elev`, shown from the valley band in.
 - At most one name per 9,000 square pixels (`labels.density`). No name crosses another, the race line (every course where all courses show), a pin, a pad, the aircraft, a summit symbol or the buttons and readout a surface excludes.
+- The chosen course's distance marks and range numbers are label candidates too (`src/carto/course-names.js`). They go before the names, try both sides of the line and a little along it, take a slot clear of the place symbols first, and do not count towards the density limit. A mark with no room, or one under START or FINISH, is left out with its tick.
 - Slots are fixed to world positions, so names stay put while the map pans.
 - The ski minimap has no base-map names; the flight minimap shows pins only; the flight chart follows its Names toggle.
 
@@ -213,12 +214,13 @@ A map's band comes from `compose()` in `src/carto/compose.js`. A surface that pa
 
 Every 2D map draws through `src/carto/`, which takes canvas contexts from its callers and imports neither `three` nor the DOM.
 
-- `view.js`: `makeView({ x, z, k, w, h, rotation, pixelWidth, pixelHeight })` gives `xy(x, z)` to CSS pixels, its `inverse`, `angle(bearing)` for arrows and the band. Rotation is the grid bearing that points up, so a heading gives track-up. `fit(course, w, h)` frames a course.
+- `view.js`: `makeView({ x, z, k, w, h, rotation, pixelWidth, pixelHeight })` gives `xy(x, z)` to CSS pixels, its `inverse`, `angle(bearing)` for arrows and the band. Rotation is the grid bearing that points up, so a heading gives track-up. `fit(course, w, h)` frames a course, and `clearFit(course, w, h, rects)` moves or shrinks that frame until the start, the finish and the line are clear of the buttons and the readout.
 - `bands.js`: band names, `bandTracker()` and the legacy switches.
 - `layers/`: one module per layer. A layer is `{ name, draw(ctx, view, state), bands?, when?(view, state) }`.
 - `compose.js`: `presets` (`coursePicker`, `courseMap`, `flightChart`, `skiMini`, `flightMini`, `card`, `cockpit`), each a list of layers bottom to top plus options, and `compose(ctx, view, state, preset)`, which returns what layers leave in `state.out`, such as pin hit targets.
-- `labels.js`: `placeLabels(candidates, { width, height, exclude, taken, obstacles, cap })`, the one label engine. Callers pass the rectangles their buttons cover in `exclude`. `layout.js` builds the course pins and, through `names.js`, the gazetteer names for it.
+- `labels.js`: `placeLabels(candidates, { width, height, exclude, taken, obstacles, avoid, cap })`, the one label engine. Callers pass the rectangles their buttons cover in `exclude`; the course map measures its buttons, since a phone lays them out differently. Pins keep off `avoid`, the flight chart's scale bar and readout, where they can. `layout.js` builds the course pins and, through `names.js`, the gazetteer names for it.
 - `names.js`: which gazetteer names a band shows and their candidate slots. `text.js`: fonts from the type classes, letters along a path and halo drawing.
+- `feather.js`: rounds the cell steps of a class map as it is painted, for the life zones and the bedrock.
 - `draw.js`: shared strokes, dots, halo labels, routes and arrows.
 - `symbols.js`: every point symbol as a drawn path ([Symbols](#symbols)). `keys.js` and `legend.js`: the key entries a frame drew and the map key built from them ([Legend](#legend)).
 - `layers/relief.js`: the relief painter. `reliefPainter(grid, { canvas, schedule })` shades world-aligned 512 px tiles per band from `elevation()`, which blends each 10 m inset into the 40 m base over 120 m, so inset edges leave no seam. Tiles live in a least recently used cache capped by graphics profile (`TILE_BUDGET`: 13 MiB on Battery saver, 42 MiB on Balanced and Ultra); only the overview tile always stays. A view whose own tiles would not fit takes the next coarser band's, and `draw.band(view)` says which, so the contours and the key agree. `draw.free()` gives the tiles back when a race or a flight loads. A missing tile paints a few rows at a time from `schedule`, about 7 ms a slice, with repaints in slices of their own, while the next coarser cached tile stands in, and the surface's `repaint` runs when it is ready. Only the single overview tile is ever painted inside a frame, once. `src/relief.js` supplies the canvas factory and an idle-callback scheduler, so `src/carto/` stays free of the DOM.
@@ -391,18 +393,18 @@ Pins at the park band give way to one badge per district (`src/carto/districts.j
 
 `src/carto/layers/flight.js` and `flight-stacks.js` draw the flight minimap (#291), the flight chart (#292) and the cockpit moving map (#293). Their tokens are the `flight` group in `style.js`. `src/carto/heights.js` keeps a max-pooled pyramid of the 40 m base (40, 160 and 640 m cells) for the terrain classes and the highest-ground figures.
 
-| Token               | Value                                                              | Use                                                                                                                |
-| ------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `flight.taws`       | amber `#f2a516` at 0.45, red `#e3242b` at 0.5, red stripes at 0.82 | Ground within 150 m below the aircraft (amber) and at or above it (red), minimap and cockpit only, not when parked |
-| `flight.steps`      | floors 1300, 1700, 2100 and 2500 m; `#8aa38c` to `#ffffff` at 0.6  | Chart height steps over the relief                                                                                 |
-| `flight.mef`        | `#24508f`, condensed bold 19 px, hundreds as a superscript         | Highest ground per UTM square rounded up to 100 m: 20 km squares at the park band, 10 km closer in                 |
-| `flight.mefSpacing` | 110 px                                                             | A square narrower than this on screen doubles, up to 40 km                                                         |
-| `flight.data`       | `#24508f`, condensed 600 11.5 px                                   | Leg labels ("5 km · 044°"), pad heights, the cruise times under the scale bar                                      |
-| `flight.ring`       | `#04172b` dashed 3, 3 on a halo, at 0.55                           | Range rings round the aircraft, labelled on the ring at the lower right                                            |
-| `flight.rim`        | ink `#04172b`, halo `#ffffffd9`, N in `#e3242b`                    | Compass rim of the minimap, ticks every 30°, index at the top when heading-up                                      |
-| `flight.spot`       | lettering ink, condensed 600 11 px                                 | Highest spot in view and passes near the route, with heights from the DEM                                          |
-| `flight.valley`     | lettering soft, capitals 9.5 px, tracking 0.18                     | Main valley names on the minimap                                                                                   |
-| `flight.ruler`      | `#41ecff` on game ink                                              | The chart's measuring line, distance and bearing from grid north                                                   |
+| Token               | Value                                                              | Use                                                                                                                                                                            |
+| ------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `flight.taws`       | amber `#f2a516` at 0.45, red `#e3242b` at 0.5, red stripes at 0.82 | Ground within 150 m below the aircraft (amber) and at or above it (red), minimap and cockpit only, not when parked                                                             |
+| `flight.steps`      | floors 1300, 1700, 2100 and 2500 m; `#8aa38c` to `#ffffff` at 0.6  | Chart height steps over the relief                                                                                                                                             |
+| `flight.mef`        | `#24508f`, condensed bold 19 px, hundreds as a superscript         | Highest ground per UTM square rounded up to 100 m: 20 km squares at the park band, 10 km closer in; a figure moves within its square off the scale bar, the pins and the names |
+| `flight.mefSpacing` | 110 px                                                             | A square narrower than this on screen doubles, up to 40 km                                                                                                                     |
+| `flight.data`       | `#24508f`, condensed 600 11.5 px                                   | Leg labels ("5 km · 044°"), pad heights, the cruise times under the scale bar                                                                                                  |
+| `flight.ring`       | `#04172b` dashed 3, 3 on a halo, at 0.55                           | Range rings round the aircraft, labelled on the ring at the lower right                                                                                                        |
+| `flight.rim`        | ink `#04172b`, halo `#ffffffd9`, N in `#e3242b`                    | Compass rim of the minimap, ticks every 30°, index at the top when heading-up                                                                                                  |
+| `flight.spot`       | lettering ink, condensed 600 11 px                                 | Highest spot in view and passes near the route, with heights from the DEM                                                                                                      |
+| `flight.valley`     | lettering soft, capitals 9.5 px, tracking 0.18                     | Main valley names on the minimap                                                                                                                                               |
+| `flight.ruler`      | `#41ecff` on game ink                                              | The chart's measuring line, distance and bearing from grid north                                                                                                               |
 
 The minimap is heading-up in flight and north-up when parked (the **Flight minimap** setting can fix either). Its span follows speed, about 6 km in the hover to 20 km in fast cruise, and tightens to 1.5 km on the approach. A minimap under 120 CSS px keeps only relief, terrain classes, route, pads and the aircraft. The cockpit map redraws at 5 Hz straight into the panel texture; the compass arc and the number stack redraw only when their values change.
 
@@ -410,15 +412,16 @@ The minimap is heading-up in flight and north-up when parked (the **Flight minim
 
 The scout, the race skyline, the weather panorama and the flight tags name places from the gazetteer by class (`src/carto/scene-names.js`): peaks with heights, lakes, passes, glaciers, the helicopter viewpoints the gazetteer lacks and, in the scout only, creeks. Ground features take the maps' type classes and halo; only game features (start, finish, ranges, the cursor) sit on dark plates.
 
-| Token            | Value                                                     | Use                                                                                          |
-| ---------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `scene.scale`    | 1.15                                                      | Type sizes over the scout are the maps' times this                                           |
-| `scene.halo`     | the label halo at 0.9, 4 px                               | Under every ground name in the scout; the skyline's CSS halo uses its colour                 |
-| `scene.flattest` | 0.42                                                      | A lake name lies on the water along the lake's long axis, foreshortened no flatter than this |
-| `scene.reach`    | 10 km                                                     | Scout names within this distance of the course centre                                        |
-| `scene.plate`    | `#031830dc` under game colours                            | Start, finish, range and cursor plates                                                       |
-| `scene.bar`      | ink and white blocks on a halo                            | The 500 m scale bar on the ground beside the course, five 100 m blocks                       |
-| `scene.drape`    | 5.5 m a CSS pixel, up to 2048 texels, 2.6 times the chord | The **Map drape** toggle: the course map's contours and slope classes laid over the terrain  |
+| Token            | Value                                                                 | Use                                                                                                                                                                            |
+| ---------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `scene.scale`    | 1.15                                                                  | Type sizes over the scout are the maps' times this                                                                                                                             |
+| `scene.halo`     | the label halo at 0.9, 4 px                                           | Under every ground name in the scout; the skyline's CSS halo uses its colour                                                                                                   |
+| `scene.flattest` | 0.42                                                                  | A lake name lies on the water along the lake's long axis, foreshortened no flatter than this                                                                                   |
+| `scene.reach`    | 10 km                                                                 | Scout names within this distance of the course centre                                                                                                                          |
+| `scene.plate`    | `#031830dc` under game colours                                        | Start, finish, range and cursor plates                                                                                                                                         |
+| `scene.bar`      | ink and white blocks on a halo                                        | The 500 m scale bar on the ground beside the course, five 100 m blocks                                                                                                         |
+| `scene.drape`    | 5.5 m a CSS pixel, up to 2048 texels, 2.6 times the chord             | The **Map drape** toggle: the course map's contours and slope classes laid over the terrain, the slope tints at 0.5 of their strength on the map (0.42 in the colour-safe set) |
+| `scene.phone`    | maps' type sizes, 5 names, camera 1.2 times further back, leader 1 px | A map under 480 px wide or 420 px high: the best-ranked names, on a leader over their symbol where there is no room beside it, and lakes by any part of them in view           |
 
 The skyline weighs a name's distance by its type (`SKYLINE_WEIGHT`), so a lake, pass or glacier shows only when it is well nearer than a peak, and keeps the caps of three labels (four in the panorama, two on narrow screens). Labels rank from a 4 m cell of the camera position, so a replay frame shows the same names however a seek reached it. The scout opens looking up the fall line from below the finish, turned 0.62 rad to one side; `BEARINGS` in `src/scout.js` holds a bearing for any course where that hides the line (none does today). The compass turns with the view and faces north on a tap.
 
@@ -445,50 +448,53 @@ The skyline weighs a name's distance by its type (`SKYLINE_WEIGHT`), so a lake, 
 
 ## Life zones (#295)
 
-The **Life zones** layer on the course map tints each point by the plant community the forest model grows there. `src/carto/zones.js` reads `habitat()` in `src/botany.js`, the site the 3D forest plants from, turns `canopy()`'s odds into the expected share of each tree group and names the group with the largest share. The zones leave out `habitat()`'s small patch noise, which scatters single stands, so they follow the ground and its aspect. Above the treeline plus 116 m, where `canopy()` has halved its odds, the ground is alpine. The map uses the side of the Continental Divide that its relief uses (`divideSide()`); the course note under the description uses the course's own `west` flag, the side its forest is planted for. The overlay lies over the relief, ice and water, leaving water and ice untinted, and under the contours, and samples like the slope overlay: 10 m where the map shows it, coarser as it zooms out, never under `zones.step` CSS pixels a sample.
+The **Life zones** layer on the course map tints each point by the plant community the forest model grows there. `src/carto/zones.js` reads `habitat()` in `src/botany.js`, the site the 3D forest plants from, turns `canopy()`'s odds into the expected share of each tree group and names the group with the largest share. The zones leave out `habitat()`'s small patch noise, which scatters single stands, so they follow the ground and its aspect. Above the treeline plus 116 m, where `canopy()` has halved its odds, the ground is alpine. The map uses the side of the Continental Divide that its relief uses (`divideSide()`); the course note under the description uses the course's own `west` flag, the side its forest is planted for. The overlay lies over the relief, ice and water, leaving water and ice untinted, and under the contours, and samples like the slope overlay: 10 m where the map shows it, coarser as it zooms out, never under `zones.step` CSS pixels a sample. The samples' corners are rounded as the tint is painted (`src/carto/feather.js`): each zone's share is averaged over the near samples and drawn on cells half their size, so an edge moves by less than a sample and no new zone appears. The readout reads the zone at the point itself.
 
-| Token                     | Value                | Use                                                           |
-| ------------------------- | -------------------- | ------------------------------------------------------------- |
-| `zones.colours.cedar`     | `#1e5b4a`            | Cedar forest: west of the Divide, where redcedar is commonest |
-| `zones.colours.montane`   | `#9bbb59`            | Montane forest: lodgepole pine, with larch and redcedar west  |
-| `zones.colours.subalpine` | `#3f7f8c`            | Subalpine forest: Engelmann spruce and subalpine fir          |
-| `zones.colours.belt`      | `#d9a441`            | Treeline belt: whitebark pine and krummholz                   |
-| `zones.colours.alpine`    | `#c3b3dd`            | Alpine: sedge, rock and snow                                  |
-| `zones.opacity`           | 0.42                 | Tint opacity, so the relief and contours read through         |
-| `zones.belt`              | `#5c4210` dots, 7 px | The treeline belt's pattern, on a lattice fixed to the world  |
+| Token                     | Value                     | Use                                                           |
+| ------------------------- | ------------------------- | ------------------------------------------------------------- |
+| `zones.colours.cedar`     | `#1e5b4a`                 | Cedar forest: west of the Divide, where redcedar is commonest |
+| `zones.colours.montane`   | `#9bbb59`                 | Montane forest: lodgepole pine, with larch and redcedar west  |
+| `zones.colours.subalpine` | `#3f7f8c`                 | Subalpine forest: Engelmann spruce and subalpine fir          |
+| `zones.colours.belt`      | `#d9a441`                 | Treeline belt: whitebark pine and krummholz                   |
+| `zones.colours.alpine`    | `#c3b3dd`                 | Alpine: sedge, rock and snow                                  |
+| `zones.opacity`           | 0.42                      | Tint opacity, so the relief and contours read through         |
+| `zones.belt`              | `#5c4210` dots, 7 px      | The treeline belt's pattern, on a lattice fixed to the world  |
+| `zones.feather`           | 2 cells a sample, power 4 | Tint cells and how sharply zones part at an edge              |
 
 The tints step from dark in the valley forests to light in the alpine, so the zones read by lightness as well as hue, and the belt has a pattern as well as a colour. Ice and water keep the base map's colours.
 
 ## Bedrock (#298)
 
-The **Bedrock** layer draws the scenery `stone` layer's four rock families in the five course regions, generalised from the NPS geologic map at 160 m (`src/carto/bedrock.js`; sources in [places.md](places.md)). Family weights blend between cell centres as the 3D cliffs blend them, and the tint shows only on rock and on open ground in the treeline belt and the alpine, sampled every `bedrock.cell` metres. Each region is drawn once into a canvas and kept. The overlay lies over the life zones and under the contours. Outside the five regions the layer box is off and says so.
+The **Bedrock** layer draws the scenery `stone` layer's four rock families in the six imagery regions, generalised from the NPS geologic map at 160 m (`src/carto/bedrock.js`; sources in [places.md](places.md)). Family weights blend between cell centres as the 3D cliffs blend them, and the tint shows only on rock and on open ground in the treeline belt and the alpine, sampled every `bedrock.cell` metres. The clip's corners are rounded like the life zones', and the tint fades out over the last 240 m of a region, where the data stops. Each region is drawn once into a canvas and kept. The overlay lies over the life zones and under the contours. Outside the six regions the layer box is off and says so.
 
-| Token             | Value     | Use                                                               |
-| ----------------- | --------- | ----------------------------------------------------------------- |
-| `bedrock.colours` | `#a1766b` | Grinnell Formation, red argillite                                 |
-|                   | `#6a807b` | Appekunny and Empire formations, green argillite                  |
-|                   | `#aaa9a1` | Helena, Altyn and related formations, pale limestone and dolomite |
-|                   | `#666971` | Diorite and dark mixed beds                                       |
-| `bedrock.opacity` | 0.62      | Tint opacity                                                      |
-| `bedrock.cell`    | 40 m      | The clip's sample spacing                                         |
+| Token             | Value                                  | Use                                                                       |
+| ----------------- | -------------------------------------- | ------------------------------------------------------------------------- |
+| `bedrock.colours` | `#a1766b`                              | Grinnell Formation, red argillite                                         |
+|                   | `#6a807b`                              | Appekunny and Empire formations, green argillite                          |
+|                   | `#aaa9a1`                              | Helena, Altyn and related formations, pale limestone and dolomite         |
+|                   | `#666971`                              | Diorite and dark mixed beds                                               |
+| `bedrock.opacity` | 0.62                                   | Tint opacity                                                              |
+| `bedrock.cell`    | 40 m                                   | The clip's sample spacing                                                 |
+| `bedrock.feather` | 2 cells a sample, edge 0.3, fade 240 m | Tint cells, the width of the rounded edge and the fade at a region's edge |
 
 The colours are the 3D cliffs' linear colours (`rockGLSL` in `src/winter-shader.js`) in sRGB, so the map and the scout agree.
 
 ### Overthrust and sill lines
 
-The same layer box draws the **Lewis Overthrust** and the **Purcell Sill** (`src/carto/layers/bedrock-lines.js`) over the contours and the outside veil, under the borders, roads and trails. The symbols are the source map's: a heavy line with sawteeth on the upper plate for the thrust, solid where it is exposed and dashed where it is covered or approximate, and a plain line for the sill. Teeth keep their place along the line as the map pans. The lines run beyond the five regions, since the fault does. Each feature is named once, and the readout names it within 8 px. The thrust and the sill differ by shape as well as colour, so both colour sets share these tokens; they part by at least 15 CIEDE2000 under simulated protanopia and deuteranopia.
+The same layer box draws the **Lewis Overthrust** and the **Purcell Sill** (`src/carto/layers/bedrock-lines.js`) over the contours and the outside veil, under the borders, roads and trails. The symbols are the source map's: a heavy line with sawteeth on the upper plate for the thrust, solid where it is exposed and dashed where it is covered or approximate, and a plain line for the sill. Teeth keep their place along the line as the map pans. The lines run beyond the five regions, since the fault does. Each feature is named once: along its line, beside it, or, where neither is free as on a phone, in two lines at the end of a thin leader. The readout names it within 8 px. The thrust and the sill differ by shape as well as colour, so both colour sets share these tokens; they part by at least 15 CIEDE2000 under simulated protanopia and deuteranopia.
 
-| Token                | Value                                     | Use                                                                       |
-| -------------------- | ----------------------------------------- | ------------------------------------------------------------------------- |
-| `bedrockLines.halo`  | `#fffdf4d0`                               | Light edge, 1 px each side                                                |
-| `bedrockLines.lewis` | `#241c22`, 1.4 to 2.3 px; dash 7, 3       | Lewis Overthrust, lettered in tracked capitals                            |
-| `bedrockLines.tooth` | 8 px wide, 6 px high, every 26 px or so   | Sawteeth, district band and closer                                        |
-| `bedrockLines.park`  | 6.5 px wide, 5 px high, every 19 px or so | Sawteeth at the park band, where the thrust is one solid line             |
-| `bedrockLines.sill`  | `#a3245e`, 1.1 to 2.4 px                  | Purcell Sill, district band and closer; named from the valley band closer |
+| Token                 | Value                                     | Use                                                                       |
+| --------------------- | ----------------------------------------- | ------------------------------------------------------------------------- |
+| `bedrockLines.halo`   | `#fffdf4d0`                               | Light edge, 1 px each side                                                |
+| `bedrockLines.leader` | 0.9 px                                    | Leader from a name to its line                                            |
+| `bedrockLines.lewis`  | `#241c22`, 1.4 to 2.3 px; dash 7, 3       | Lewis Overthrust, lettered in tracked capitals                            |
+| `bedrockLines.tooth`  | 8 px wide, 6 px high, every 26 px or so   | Sawteeth, district band and closer                                        |
+| `bedrockLines.park`   | 6.5 px wide, 5 px high, every 19 px or so | Sawteeth at the park band, where the thrust is one solid line             |
+| `bedrockLines.sill`   | `#a3245e`, 1.1 to 2.4 px                  | Purcell Sill, district band and closer; named from the valley band closer |
 
 ## Wildlife (#296)
 
-The wildlife and forest guides each carry a range card: the course's district on the card's light ground, shaded where the game places the stop's animal or grows its tree form (`src/carto/ranges.js`; rules and sources in [places.md](places.md#wildlife-296)). The shading has three steps of one hue, rust for animals and green for trees, told apart by opacity alone, so they read in order without a second hue and over the relief. It is sampled every `wildlife.range.step` CSS pixels and leaves water and ice clear. The eagles have no ground range: their card frames the course and draws its two flyby stretches, darker for the more likely bird.
+The wildlife and forest guides each carry a range card: the course's district on the card's light ground, shaded where the game places the stop's animal or grows its tree form (`src/carto/ranges.js`; rules and sources in [places.md](places.md#wildlife-296)). The shading has three steps of one hue, rust for animals and green for trees, told apart by opacity alone, so they read in order without a second hue and over the relief. It is sampled every `wildlife.range.step` CSS pixels and leaves water and ice clear. On a phone the card folds to a button under the title, so the animal shows; opened, it keeps above the animal in portrait and beside it in landscape, and scrolls. The eagles have no ground range: their card frames the course and draws its two flyby stretches, darker for the more likely bird.
 
 On the course map, **Sightings** in the layers menu (on at first) draws a rust diamond with an eye where the player first saw each species on each course, from the valley band down; the readout names the species, the day and the count. The diamond keeps clear of the round tree wells and range marks. At the detail band the same row outlines the cliffs beside the chosen course where a goat may climb, dashed in the rock line colour, and names one **Goat cliff** in italic rock-brown once a goat has been seen there.
 

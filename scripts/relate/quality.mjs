@@ -289,6 +289,7 @@ async function rangeReport() {
   if (!r) throw new Error(`${values.bands} has no range run`)
   const { PRESETS, referenceLogs } = await import('./shooter.mjs')
   const { causeText } = await import('./range-measures.mjs')
+  const { GRADES } = await import('../../src/range-grades.js')
   const { fieldBands, fieldMeasures, rangeVerdicts, shooterMeasures, shooterRows } =
     await import('./range-gate.mjs')
   const courses = lines.toSorted((a, b) => a.run - b.run).map((l) => makeCourse(grid, l.id))
@@ -329,10 +330,10 @@ async function rangeReport() {
           ...levels.flatMap((l) => [`${l} prone`, `${l} standing`, `${l} time`]),
           'club misses by cause',
         ],
-        courses.map((_, k) => {
-          const of = (l) => shooters.find((s) => s.level === l && s.grade === k + 1)
+        GRADES.map(({ grade }) => {
+          const of = (l) => shooters.find((s) => s.level === l && s.grade === grade)
           return [
-            k + 1,
+            grade,
             ...levels.flatMap((l) => [of(l).prone.hitRate, of(l).standing.hitRate, of(l).both.time]),
             causeText(of('club').both.causes),
           ]

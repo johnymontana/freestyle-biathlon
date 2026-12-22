@@ -6,16 +6,19 @@
 import { isWide } from '../bands.js'
 import { freestyleLayout } from '../course-features.js'
 import { along } from '../draw.js'
+import { distanceStops, tickReach } from '../course-names.js'
 import { mark } from '../keys.js'
+import { layout } from '../layout.js'
 import { scoutLine as style, weights } from '../style.js'
 import { symbol } from '../symbols.js'
-import { font, paint } from '../text.js'
-import { distance as distanceLabel, markSpacing } from '../units.js'
-import { hitsPlate, scalePlate } from './furniture.js'
+import { paint } from '../text.js'
 
 const close = (view, state) => !isWide(view) && !state.air
 
 const near = (view, x, y, pad = 8) => x > -pad && y > -pad && x < view.w + pad && y < view.h + pad
+
+// The course's labels the label engine placed (course-names.js), by the start of their id.
+const labelled = (c, view, state, id) => layout(view, state, c).marks.filter((p) => p.id.startsWith(id))
 
 // The race line with its chevrons.
 export const raceLine = {
@@ -124,27 +127,16 @@ export const courseMarks = {
         symbol(c, 'jump', x, y, j.large ? 12 : 10)
         mark(state, 'jump')
       }
-    const runs = []
-    const f = font(style.rangeType)
-    l.ranges.forEach((m, i) => {
-      const p = l.at(m)
-      const [x, y] = view.xy(p.x, p.z)
+    for (const m of l.ranges) {
+      const [x, y] = view.xy(l.at(m).x, l.at(m).z)
       symbol(c, 'range', x, y)
-      if (!near(view, x, y)) return
-      mark(state, 'range')
-      // The label on the side away from the line's next stretch.
-      let side = -Math.sign(p.dx || 1)
-      // Clear of a distance mark's tick beside the range.
-      const every = markSpacing(),
-        d = Math.round(m / every) * every
-      if (d > 0 && d < l.length) {
-        const [a, b] = view.xy(l.at(d).x, l.at(d).z)
-        if (Math.hypot(a - x - side * 17, b - y) < 16) side = -side
-      }
-      runs.push({ t: 'R' + (i + 1), x: x + side * 17, y, f, k: style.rangeType.colour })
-    })
+      if (near(view, x, y)) mark(state, 'range')
+    }
     c.save()
-    paint(c, runs)
+    paint(
+      c,
+      labelled(c, view, state, 'range-').flatMap((p) => p.runs),
+    )
     c.restore()
   },
 }
@@ -155,33 +147,15 @@ export const distanceMarks = {
   when: (view, state) => close(view, state) && !state.trail,
   keys: ['distance-mark'],
   draw(c, view, state) {
-    const l = state.line
-    const width = weights[view.band].race.line
-    const runs = []
-    const f = font(style.markType)
+    const marks = new Set(labelled(c, view, state, 'mark-').map((p) => p.id))
+    if (!marks.size) return
+    const t = tickReach(view)
     c.save()
     c.beginPath()
-    // The scale bar's plate keeps clear of the ticks and their numbers.
-    const plate = scalePlate(view, l)
-    const ranges = l.ranges.map((m) => view.xy(l.at(m).x, l.at(m).z))
-    const every = markSpacing()
-    for (let d = every; d < l.length - 60; d += every) {
-      const p = l.at(d)
-      const [u, v] = view.xy(p.x, p.z)
-      if (!near(view, u, v)) continue
-      const [a, b] = view.xy(p.x - p.dz, p.z + p.dx)
-      const n = Math.hypot(a - u, b - v) || 1
-      const nx = (a - u) / n,
-        ny = (b - v) / n
-      const t = width + 4
-      if (hitsPlate(plate, u, v, 26)) continue
+    for (const { d, u, v, nx, ny } of distanceStops(view, state.line)) {
+      if (!marks.has('mark-' + d)) continue
       c.moveTo(u - nx * t, v - ny * t)
       c.lineTo(u + nx * t, v + ny * t)
-      const text = distanceLabel(d)
-      const off = t + 4 + text.length * 3
-      // On the other side of the line where a range and its number stand.
-      const side = ranges.some(([a, b]) => Math.hypot(a - u - nx * off, b - v - ny * off) < 34) ? -1 : 1
-      runs.push({ t: text, x: u + side * nx * off, y: v + side * ny * off, f, k: style.markType.colour })
     }
     c.lineCap = 'round'
     c.strokeStyle = style.halo
@@ -190,8 +164,11 @@ export const distanceMarks = {
     c.strokeStyle = style.casing
     c.lineWidth = 2
     c.stroke()
-    paint(c, runs)
+    paint(
+      c,
+      labelled(c, view, state, 'mark-').flatMap((p) => p.runs),
+    )
     c.restore()
-    if (runs.length) mark(state, 'distance-mark')
+    mark(state, 'distance-mark')
   },
 }

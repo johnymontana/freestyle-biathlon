@@ -4,7 +4,7 @@ import { cast } from './rivals/personas.js'
 import { DIFFICULTIES as PACING, difficultyCast, fromSetting } from './rivals/director.js'
 import { formatOf, formatsFor, heatOptions, isFormat } from './formats.js'
 
-// Circuit mode (#192): a ladder of events across the 13 courses, kept in the player profile
+// Circuit mode (#192): a ladder of events across the 14 courses, kept in the player profile
 // (ADR 0034). No DOM, three or audio. Every record is keyed by the permanent course `id` and
 // rider `id` (ADR 0015), never by list order or run number.
 //
@@ -31,7 +31,11 @@ export const MEDALS = Object.freeze(['gold', 'silver', 'bronze'])
 export const TIERS = Object.freeze(
   [
     { id: 'foothills', name: 'Foothills', courses: ['logan-pass', 'bowman-lake', 'hidden-lake'] },
-    { id: 'valleys', name: 'Valleys', courses: ['two-medicine', 'lake-mcdonald', 'piegan-shoulder'] },
+    {
+      id: 'valleys',
+      name: 'Valleys',
+      courses: ['two-medicine', 'lake-mcdonald', 'piegan-shoulder', 'iceberg-lake'],
+    },
     { id: 'ridges', name: 'Ridges', courses: ['reynolds-creek', 'many-glacier', 'numa-woods'] },
     {
       id: 'summits',

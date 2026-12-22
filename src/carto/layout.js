@@ -11,6 +11,7 @@ import { facilityObstacles } from './layers/facilities.js'
 import { roadNames } from './layers/roads.js'
 import { placeLabels } from './labels.js'
 import { nameCandidates } from './names.js'
+import { courseLabels, courseObstacles } from './course-names.js'
 import { labels } from './style.js'
 import { box } from './text.js'
 import { DISTRICTS } from './districts.js'
@@ -48,6 +49,15 @@ function* ring(mode, seed, a, b) {
       r = mode.first + Math.floor(j / steps) * mode.gap
     yield [a + Math.cos(angle) * r, b + Math.sin(angle) * r]
   }
+}
+
+// Every spot on a 4 px grid over the map, nearest the anchor first: a crowded phone chart can
+// fill all of a pin's ring slots.
+function spots({ radius }, w, h, a, b) {
+  const all = []
+  for (let x = radius; x <= w - radius; x += 4) for (let y = radius; y <= h - radius; y += 4) all.push([x, y])
+  const far = ([x, y]) => Math.hypot(x - a, y - b)
+  return all.sort((p, q) => far(p) - far(q))
 }
 
 // Numbered pins show on the park-wide course map and on every flight map.
@@ -130,11 +140,23 @@ export function layout(view, state, c) {
         inset: mode.radius,
         keep: clearance,
         slots: [...ring(mode, line.seed, a, b)],
+        spare: state.pinMode === 'chart' ? () => spots(mode, w, h, a, b) : null,
         line,
         mode,
       })
   }
   if (c?.measureText('')) candidates.push(...nameCandidates(c, view, state))
+  // The scouted course's distance marks and range numbers go before every name but the
+  // focused one, off the symbols of the places in view.
+  if (state.pinMode === 'course' && l && !pinned) {
+    obstacles.push(...courseObstacles(view, state))
+    if (c?.measureText('')) {
+      const symbols = candidates.filter((n) => n.symbol).map((n) => box(...n.anchor, 7))
+      candidates.push(
+        ...courseLabels(c, view, state, symbols).filter((m) => !state.trail || !m.id.startsWith('mark')),
+      )
+    }
+  }
   // District badges and names (#287); a district name stands in for the
   // gazetteer's region, locality or pass of the same name.
   const district = districtCandidates(c, view, state)
@@ -159,12 +181,14 @@ export function layout(view, state, c) {
     exclude: state.exclude,
     taken,
     obstacles,
+    avoid: state.exclude?.avoid,
     cap,
   })
   return (state.layout = {
     pins: placed.filter((p) => p.class === 'pin'),
     badges: placed.filter((p) => p.class === 'badge'),
     places: placed.filter((p) => p.class === 'place'),
+    marks: placed.filter((p) => p.class === 'mark'),
     sites,
     stops,
   })

@@ -181,7 +181,7 @@ test('an old save starts an empty logbook with its bests in the table', () => {
   const storage = store(Object.fromEntries([best('garden-wall', 91), best('two-medicine', 55)]))
   const tour = new Tour(storage)
   const html = new Logbook(storage).html(tour)
-  assert.equal(html.match(/<tr class="watch/g).length, 13 + NAMES.length)
+  assert.equal(html.match(/<tr class="watch/g).length, 14 + NAMES.length)
   assert.match(html, /<td>Garden Wall<td>S<td>91<td>0<td>0/)
   assert.match(html, /<td>Two Medicine<td>B<td>55<td>0<td>0/)
   assert.match(html, /<td>1<td>Hidden Lake Overlook<td>—<td>—<td>0<td>0/)
