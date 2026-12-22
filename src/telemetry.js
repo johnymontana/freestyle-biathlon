@@ -3,6 +3,7 @@
 // results panel or How to play. Nothing is sent over the network. This module has no fetch, beacon, socket or
 // image request, and tests/e2e/smoke.e2e.js checks that no request carries the log.
 // scripts/playtest-report.mjs merges exported logs into one table (docs/playtest.md).
+import { gradeOf } from './range-grades.js'
 
 export const PLAYTEST_FORMAT = 'glacier-rush-playtest'
 export const PLAYTEST_VERSION = 1
@@ -25,6 +26,31 @@ const cleanCode = (code) =>
     .slice(0, 16)
 
 const round = (v, n = 10) => (Number.isFinite(v) ? Math.round(v * n) / n : null)
+
+// A run's graded ranges (#329), from Race's rangeLog: the grade, the range settings the run was
+// raced with, and a record per range reached. Counts and times only. seconds runs from the stop to
+// skiing on, loops included, as the results show it. A range the run was left at has its hits so
+// far, and no seconds or loops. An Individual's misses add time, so it has no loops.
+function rangeRecord(race) {
+  const last = race.phase === 'range' ? race.rangeLog.at(-1) : null
+  return {
+    grade: gradeOf(race.course).grade,
+    autoZero: !!race.autoZero,
+    steadier: !!race.steadier,
+    assisted: !!race.assisted,
+    stages: race.rangeLog.map((log) => ({
+      stage: log.stage,
+      hits: log === last ? race.targets.filter(Boolean).length : log.hits,
+      shots: log.shots.length,
+      spares: log.spares,
+      seconds: log === last ? null : round(log.time),
+      loops: log === last ? null : log.penalty && !race.timed ? 5 - log.hits : 0,
+      holds: log.holds,
+      clicks: log.clicked,
+      pulse: log.bpm,
+    })),
+  }
+}
 
 function readLog(storage) {
   try {
@@ -126,6 +152,8 @@ export class SessionLog {
       fired: race.fired,
       gates: race.gates,
       tricks: race.tricks,
+      // The old range keeps no such record, so its runs log none.
+      ...(race.rangeLog && { range: rangeRecord(race) }),
     })
     return run
   }
