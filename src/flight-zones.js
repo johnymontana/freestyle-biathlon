@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three'
 import { gradeFor } from './flight-grades.js'
+import { HUT, hutOn } from './flight-dressing.js'
 import { dress, outline } from './flight-pads.js'
 import { cover, elevation, mix } from './terrain.js'
 
@@ -174,7 +175,10 @@ export function landingZones({ handling = 'standard', school } = {}) {
         Math.hypot(x - a.site.x, z - a.site.z) <= Math.hypot(x - b.site.x, z - b.site.z) ? a : b,
       )
     const within = (x, z, r) => zones.find(({ site }) => (x - site.x) ** 2 + (z - site.z) ** 2 <= r * r)
-    const base = { normal: ground.normal, land: ground.land, hazard: ground.hazard }
+    const { normal, land, hazard, obstacle } = ground
+    const base = { normal, land, hazard, obstacle }
+    // The hut at the base (#359), the one thing dressed at a pad that can be hit.
+    const hut = hutOn(ground.sites.find((site) => site.role === 'base'))
     Object.assign(ground, {
       zone: (site) => bySite.get(site),
       // The ring of a site, or of the one nearest a position.
@@ -213,7 +217,9 @@ export function landingZones({ handling = 'standard', school } = {}) {
           (!!zone && (zone.kind !== 'confined' || within(x, z, CONFINED + TIMBER) === zone))
         )
       },
+      obstacle: (x, z) => (hut(x, z) ? ground.height(x, z) + HUT.up : base.obstacle(x, z)),
       hazard(x, z) {
+        if (hut(x, z)) return 'base hut'
         if (boxAt(x, z, YARD[0])) return null
         const zone = within(x, z, NEAR)
         if (!zone) return base.hazard(x, z)
