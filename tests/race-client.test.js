@@ -57,7 +57,11 @@ test('seed a private graph in one worker request with the original catalog and p
     [loadFeatures, load(14)],
   ])
   assert.deepEqual(sent, ['seed'])
-  assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [gate(14)])
+  assert.equal(engine.hasPending(), false)
+  const reading = engine.call(db, nextGate, { d: 0 })
+  assert.equal(engine.hasPending(), true)
+  assert.deepEqual(await reading, [gate(14)])
+  assert.equal(engine.hasPending(), false)
   assert.deepEqual(await engine.call(db, nextGate, { d: 20 }), [gate(28)])
   sent.length = 0
   await writeSteps(engine, db, [

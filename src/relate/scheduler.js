@@ -22,13 +22,18 @@ export function scheduler(n, { rate = 5, budgetMs = FRAME_BUDGET_MS } = {}) {
   const last = new Array(n).fill(-Infinity)
   let next = 0
   let skipped = 0
+  let queued = 0
+  let yielded = false
   return {
     get skipped() {
       return skipped
     },
+    get queueSkips() {
+      return queued
+    },
     // clock: the heat clock. spent: Relate ms already spent this frame. count: seconds left in the
     // countdown, or null once the race is under way.
-    pick({ clock, spent = 0, paused = false, replay = false, count = null, due = () => true }) {
+    pick({ clock, spent = 0, busy = false, paused = false, replay = false, count = null, due = () => true }) {
       if (paused || replay || n === 0) return null
       if (count !== null && count < QUIET_COUNT) return null
       for (let k = 0; k < n; k++) {
@@ -38,6 +43,16 @@ export function scheduler(n, { rate = 5, budgetMs = FRAME_BUDGET_MS } = {}) {
           skipped++
           return null
         }
+        // The worker reports spent time on reply. Give an outstanding
+        // request one draw to finish before starting the decision clock.
+        // A steady stream of other reads must not starve this rider.
+        if (busy && !yielded) {
+          skipped++
+          queued++
+          yielded = true
+          return null
+        }
+        yielded = false
         last[i] = clock
         next = (i + 1) % n
         return i

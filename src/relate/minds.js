@@ -268,6 +268,9 @@ export async function openMinds(
     get skipped() {
       return plan.skipped
     },
+    get queueSkips() {
+      return plan.queueSkips
+    },
     calls: {},
     recorded: {},
     staleViews: 0,
@@ -543,7 +546,7 @@ export async function openMinds(
     get paddock() {
       return gate.paddock
     },
-    // Once a frame, before the frame's heat updates. A frame is skipped when Relate has spent the
+    // Once a frame. A frame is skipped when Relate has spent the
     // budget since the last one: the last turn, the world and anything else on the engine.
     frame({ paused = false, replay = false } = {}) {
       const now = engine.elapsed()
@@ -563,6 +566,7 @@ export async function openMinds(
       const i = plan.pick({
         clock: heat.clock,
         spent,
+        busy: pacing && engine.hasPending?.() && !states.some((s) => s.resume),
         count: counting ? counting.race.count : null,
         due: (k) =>
           !!states[k].resume ||

@@ -312,7 +312,7 @@ export const turn = statement(
      COLLECT { MATCH (b:Belief) WHERE b.st IN $window AND b.run IN $runs
                RETURN b {.st, .lane, .kind, .conf} } AS beliefs,
      me.lineLanes[$s..$end] AS lanes,
-     COLLECT { MATCH (me)-[f:FEELS]->(r:Rival) WHERE r.id IN $near
+     COLLECT { MATCH (me)-[f:FEELS]->(r) WHERE r.id IN $near
                RETURN f {id: r.id, .grudge, .respect, .mate} } AS feelings`,
   'read',
   1,

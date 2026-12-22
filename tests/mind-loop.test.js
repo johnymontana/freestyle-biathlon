@@ -41,6 +41,17 @@ test('the scheduler gives one rider a frame, each at most `rate` a second, and n
   assert.equal(quiet.pick({ clock: 0, due: () => false }), null)
 })
 
+test('a queued worker request costs at most one eligible draw and never changes rider order', () => {
+  const plan = scheduler(2)
+  assert.equal(plan.pick({ clock: 1, busy: true }), null)
+  assert.equal(plan.pick({ clock: 1.1, busy: true, spent: FRAME_BUDGET_MS }), null)
+  assert.equal(plan.pick({ clock: 1.2, busy: true }), 0)
+  assert.equal(plan.pick({ clock: 1.3, busy: true }), null)
+  assert.equal(plan.pick({ clock: 1.4 }), 1)
+  assert.equal(plan.skipped, 3)
+  assert.equal(plan.queueSkips, 2)
+})
+
 test('an eight-rider minds heat on Rising Wolf finishes, with at most one rider thinking a frame', async () => {
   let turns = 0
   let most = 0

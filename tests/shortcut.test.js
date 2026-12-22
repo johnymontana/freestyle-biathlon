@@ -14,6 +14,7 @@ import { brainsOf, openMinds, tapedMinds } from '../src/relate/minds.js'
 import { approach, shortcuts, whatIf } from '../src/relate/shortcut.js'
 import { allEdges, allNodes, conditions, stagedPrices, tryLine } from '../src/relate/statements/shortcut.js'
 import { shortest, trialRoute } from '../src/relate/statements/map.js'
+import { loadBeliefs } from '../src/relate/statements/mind.js'
 import { minded } from '../src/rivals/minded.js'
 import { cast } from '../src/rivals/personas.js'
 import { grid } from './grid.js'
@@ -56,6 +57,36 @@ test('a short patch costs less than treating each icy cell as a separate fall', 
   const repeated = await whatIf(engine, mind, p, persona.risk)
   assert.deepEqual(repeated, brief)
   t.diagnostic(JSON.stringify({ dry, brief, longer }))
+})
+
+test('only a hazard on this run and inside the shortcut window changes the trial', async (t) => {
+  const mind = await createMind(engine, persona, options)
+  t.after(() => freeMind(engine, mind))
+  const p = proposal(mind)
+  const trial = () => whatIf(engine, mind, p, persona.risk)
+  const clear = await trial()
+  function belief(kind, run, station, lane) {
+    const spot = `r${run}:s${station}:l${lane}`
+    return { kind, run, station, lane, spot, key: kind + '@' + spot, conf: 1, t: 0, source: 'scouted' }
+  }
+  const { run } = mind
+  const lane = fork.lane
+  await engine.call(mind.handle, loadBeliefs, {
+    beliefs: [
+      belief('ice', run + 1, p.first, lane),
+      belief('ice', run, p.first - 1, lane),
+      belief('well', run, p.last + 1, lane),
+      belief('ice', run, p.first, 4),
+      belief('powder', run, p.first, lane),
+    ],
+  })
+  assert.deepEqual(await trial(), clear)
+  await engine.call(mind.handle, loadBeliefs, {
+    beliefs: [belief('well', run, p.first, lane), belief('ice', run, p.last, lane)],
+  })
+  const [facts] = await engine.call(mind.handle, conditions, { ...p, run })
+  assert.equal(facts.ice, 2)
+  assert.ok((await trial()).cost > clear.cost)
 })
 
 test('a station counts once and equal hazards choose the lower lane for weaving', async (t) => {

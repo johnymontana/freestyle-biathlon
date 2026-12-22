@@ -168,6 +168,7 @@ test(`seven rider minds stay within the frame budget at ${THROTTLE}x CPU`, { tim
       late,
       latePercent: (100 * late) / turns,
       skipped,
+      queueSkips: stats.queueSkips,
       missed,
       missedPercent: (100 * missed) / turns,
       errors: turnErrors,

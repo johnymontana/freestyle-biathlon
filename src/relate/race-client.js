@@ -93,6 +93,9 @@ export async function connectRace(worker, observe) {
     },
     free: (handle) => ask({ op: 'free', handle }),
     elapsed: () => total,
+    // elapsed() includes only replies. A flush or a story can still
+    // be running on the same worker when a new decision comes due.
+    hasPending: () => pending.size > 0,
     memoryBytes: () => memory,
     pageTime: () => page,
     spent() {

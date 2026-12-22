@@ -1,15 +1,16 @@
 import { statement } from './index.js'
 
+// Only ice and well beliefs carry the indexed spot coordinates used by
+// mind.turn. Read their live confidence without expanding ABOUT again.
 // One patch can cover several lanes on the narrow line (#151). Count only
 // the strongest belief per station. Keep its lane to see whether
 // the rider has a clear straight line. Cypher compares lists in order, so
 // max([confidence, -lane]) breaks confidence ties in favour of the lower lane.
 export const conditions = statement(
   'mind.shortcut',
-  `MATCH (s:Spot)<-[:ABOUT]-(b:Belief)
-   WHERE s.run = $run AND s.lane IN $lanes AND s.station >= $first AND s.station <= $last
-     AND b.kind IN ['ice','well']
-   WITH s.station AS station, max([b.conf, -s.lane]) AS best
+  `MATCH (b:Belief)
+   WHERE b.run = $run AND b.lane IN $lanes AND b.st >= $first AND b.st <= $last
+   WITH b.st AS station, max([b.conf, -b.lane]) AS best
    WITH collect([station, $unit + best[0] * $loss]) AS patch, sum(best[0]) AS ice,
         count(DISTINCT CASE WHEN best[0] >= $threshold THEN best[1] END) AS blocked
    WITH patch, ice, $traffic / 2.0 + $recovery *
@@ -27,7 +28,7 @@ export const conditions = statement(
 // entrance, each interior one MGLIDE. Unseen stations use the dry price.
 export const tryLine = statement(
   'mind.tryLine',
-  `MATCH ()-[e]->(c:CutCell)
+  `MATCH (c:CutCell)<-[e]-()
    WHERE c.key IN $keys
    SET e.cost = $prices[c.key]`,
   'write',
