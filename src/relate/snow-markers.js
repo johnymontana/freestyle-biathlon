@@ -45,6 +45,9 @@ export function snowMarkers(world) {
     world.raceObjects.add(mesh)
     // Warm the shader while the panel is open, before the race resumes.
     world.renderer?.compile(mesh, world.camera, world.scene)
+    // Three defers shader reflection until first use. Query the linked
+    // program here so the first marker draw need not wait on the GPU.
+    world.renderer?.properties?.get(mat).currentProgram?.getUniforms()
   }
 
   function draw(d) {
