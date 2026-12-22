@@ -57,3 +57,46 @@ export function fit(course, w, h) {
     b = Math.max(...zs)
   return { x: (l + r) / 2, z: (t + b) / 2, k: 0.7 * Math.min(w / (r - l), h / (b - t)) }
 }
+
+// fit() for a course on a map with furniture: the largest view, no closer than fit()'s and
+// moved least from it, that keeps the start and finish with their labels and the whole line
+// clear of `rects`, open rectangles { left, top, right, bottom }. fit()'s own view stays when
+// it is already clear, and when nothing is.
+export function clearFit(course, w, h, rects) {
+  const base = fit(course, w, h)
+  const pts = course.pts.filter((_, i) => i % 12 === 0).concat(course.pts.at(-1))
+  const ends = [course.pts[0], course.pts.at(-1)]
+  const covered = (l, t, r, b) =>
+    rects.some(
+      (q) =>
+        l < (q.right ?? Infinity) &&
+        r > (q.left ?? -Infinity) &&
+        t < (q.bottom ?? Infinity) &&
+        b > (q.top ?? -Infinity),
+    )
+  // An end's symbol with its label over it, and the line, at (u, v).
+  const end = (u, v) => [u - 25, v - 25, u + 25, v + 12]
+  const on = (l, t, r, b) => l >= 0 && t >= 0 && r <= w && b <= h
+  const clear = (k, dx, dy) => {
+    const at = (p) => [(p.x - base.x) * k + w / 2 + dx, (p.z - base.z) * k + h / 2 + dy]
+    for (const p of ends) {
+      const q = end(...at(p))
+      if (!on(...q) || covered(...q)) return false
+    }
+    return pts.every((p) => {
+      const [u, v] = at(p)
+      return on(u - 8, v - 8, u + 8, v + 8) && !covered(u - 8, v - 8, u + 8, v + 8)
+    })
+  }
+  if (clear(base.k, 0, 0)) return base
+  const shifts = []
+  for (let dx = -w / 2; dx <= w / 2; dx += 6)
+    for (let dy = -h / 2; dy <= h / 2; dy += 6) shifts.push([dx, dy, Math.hypot(dx, dy)])
+  shifts.sort((a, b) => a[2] - b[2])
+  for (let f = 1; f > 0.45; f *= 0.94) {
+    const k = base.k * f
+    const s = shifts.find(([dx, dy]) => clear(k, dx, dy))
+    if (s) return { x: base.x - s[0] / k, z: base.z - s[1] / k, k }
+  }
+  return base
+}

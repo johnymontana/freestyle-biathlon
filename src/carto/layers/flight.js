@@ -8,6 +8,8 @@ import { elevation } from '../../terrain.js'
 import { FAST, ORDINARY } from '../../flight-motion.js'
 import { dropFor, pickupFor, sites as allSites, RING_RADIUS } from '../../flight-sites.js'
 import { stroke } from '../draw.js'
+import { layout } from '../layout.js'
+import { flightPlate } from './furniture.js'
 import { bearing, clock, degrees, offRoute, routeLegs } from '../flight-view.js'
 import {
   heightBlock,
@@ -22,7 +24,7 @@ import {
 import { mark } from '../keys.js'
 import { flight as tokens, game, labels, legacy, rgb, sheet } from '../style.js'
 import { padSize, symbol } from '../symbols.js'
-import { font } from '../text.js'
+import { box, font } from '../text.js'
 import {
   distance as km,
   height as heightText,
@@ -148,6 +150,30 @@ export const heightSteps = {
   },
 }
 
+// Where a figure of half size `rx` by `ry` goes in its square's visible part [l, t, r, b]: the
+// centre, or the nearest of a lattice of spots clear of `solid` and `soft`, then of `solid`
+// alone. Null when the scale bar takes the whole square.
+export function figureSpot([l, t, r, b], rx, ry, solid, soft) {
+  const cx = (l + r) / 2,
+    cy = (t + b) / 2,
+    w = Math.max(0, (r - l) / 2 - rx - 6),
+    h = Math.max(0, (b - t) / 2 - ry - 6)
+  const spots = []
+  for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) spots.push([(i * w) / 4, (j * h) / 4])
+  spots.sort((p, q) => Math.hypot(...p) - Math.hypot(...q))
+  const clear = (x, y, boxes) =>
+    !boxes.some(
+      (q) =>
+        x - rx - 2 < (q.r ?? q.right ?? Infinity) &&
+        x + rx + 2 > (q.l ?? q.left ?? -Infinity) &&
+        y - ry - 2 < (q.b ?? q.bottom ?? Infinity) &&
+        y + ry + 2 > (q.t ?? q.top ?? -Infinity),
+    )
+  const free = spots.filter(([dx, dy]) => clear(cx + dx, cy + dy, solid))
+  const spot = free.find(([dx, dy]) => clear(cx + dx, cy + dy, soft)) ?? free[0]
+  return spot && [cx + spot[0], cy + spot[1]]
+}
+
 // Maximum elevation figures: the highest ground in each 10 km UTM square,
 // rounded up to 100 m, or 100 ft, in thousands and hundreds as aeronautical charts print them.
 export const mef = {
@@ -167,6 +193,15 @@ export const mef = {
       small = Math.round(big.size * 0.62)
     c.textBaseline = 'alphabetic'
     const figures = (state.out.mef = [])
+    // Figures keep off the scale bar, and where their square leaves room off the panels, the
+    // pins and the names too.
+    const solid = [flightPlate(view)],
+      soft = [...(state.exclude?.place ?? [])]
+    if (state.pinMode === 'chart') {
+      const placed = layout(view, state, c)
+      for (const p of placed.pins) soft.push(box(p.x, p.y, p.size + 2))
+      for (const p of placed.places) soft.push(...p.boxes)
+    }
     for (let j = Math.floor((t - oz) / side); j <= Math.floor((b - oz) / side); j++)
       for (let i = Math.floor((l - ox) / side); i <= Math.floor((r - ox) / side); i++) {
         const sq = mefSquare(state.grid, i, j, side)
@@ -174,12 +209,8 @@ export const mef = {
         // Centre of the square's visible part, kept off its edges.
         const [x0, y0] = view.xy(sq.x, sq.z),
           [x1, y1] = view.xy(sq.x + side, sq.z + side)
-        const cx = (Math.max(0, x0) + Math.min(view.w, x1)) / 2,
-          cy = (Math.max(0, y0) + Math.min(view.h, y1)) / 2
         if (Math.min(view.w, x1) - Math.max(0, x0) < 40 || Math.min(view.h, y1) - Math.max(0, y0) < 34)
           continue
-        figures.push(sq)
-        mark(state, 'mef')
         const figure = usUnits() ? Math.ceil(sq.top / heightUnit() / 100) : sq.mef / 100
         const thousands = String(Math.floor(figure / 10)),
           hundreds = String(figure % 10)
@@ -187,8 +218,18 @@ export const mef = {
         const a = c.measureText(thousands)?.width ?? 0
         c.font = font(big, small)
         const bw = c.measureText(hundreds)?.width ?? 0
-        const x = cx - (a + bw + 1) / 2,
-          y = cy + big.size * 0.35
+        const at = figureSpot(
+          [Math.max(0, x0), Math.max(0, y0), Math.min(view.w, x1), Math.min(view.h, y1)],
+          (a + bw + 1) / 2,
+          big.size / 2,
+          solid,
+          soft,
+        )
+        if (!at) continue
+        figures.push(sq)
+        mark(state, 'mef')
+        const x = at[0] - (a + bw + 1) / 2,
+          y = at[1] + big.size * 0.35
         c.lineJoin = 'round'
         c.strokeStyle = sheet.halo
         c.lineWidth = 3
@@ -544,11 +585,9 @@ export const ruler = {
 export const flightScale = {
   name: 'flight scale',
   keys: [],
-  draw(c, { k, h }) {
-    const lengths = roundLengths().filter((n) => n > 400)
-    const m = lengths.find((n) => n * k >= 60) ?? lengths.at(-1)
-    const y = h - 112,
-      x = 20
+  draw(c, view) {
+    const { k } = view
+    const { metres: m, x, y } = flightPlate(view)
     c.beginPath()
     c.moveTo(x, y - 6)
     c.lineTo(x, y)
