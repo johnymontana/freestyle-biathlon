@@ -11,22 +11,20 @@ D=/tmp/claude-0/s/622987752893/scratchpad/p1b/an-contests-data
 "node worth.mjs hidden-lake,many-glacier,josephine-bowl 1 20"
 "node knows.mjs rising-wolf,numa-woods,logan-pass,josephine-bowl 1 20"
 "node sweep.mjs logan-pass,rising-wolf 1 20"
-) || chunks=()
-chunks+=(
 "node mindsplit.mjs firm,firmall 3 unpaced 1 40 rising-wolf"
 "node worth.mjs logan-pass,rising-wolf,numa-woods 1 20 175 6.5 worth3; node sweep.mjs numa-woods,many-glacier,rising-wolf,logan-pass 1 20 125,150,175,200 5.5,6.5,7.5 firm"
 "node mindsplit.mjs firm,firmall 3 30 1 40 numa-woods,rising-wolf"
 "node sweep.mjs numa-woods,many-glacier 1 40"
+) || chunks=()
+chunks+=(
 "node mindsplit.mjs draw,firm,firmall 3 unpaced 1 40 logan-pass"
 "node mindsplit.mjs firm,firmall 3 unpaced 1 40 numa-woods"
 "node record.mjs silent 2 1 40; node record.mjs explore 2 41 60; node table.mjs explore 2 41 tried-r2; node split.mjs learn,table:tried-r2 2 1 40"
-"node mindsplit.mjs fresh,table:tried-r3 3 unpaced 1 40 rising-wolf"
-"node knows.mjs piegan-shoulder,mount-brown,garden-wall,iceberg-lake 1 20"
 "node mindsplit.mjs firm,firmall 3 30 1 40 logan-pass"
+"node knows.mjs piegan-shoulder,mount-brown,garden-wall,iceberg-lake 1 20"
 "node mindsplit.mjs fresh 3 30 1 40 logan-pass,rising-wolf,lake-mcdonald"
-"node mindsplit.mjs fresh,table:tried-r3 3 unpaced 1 40 lake-mcdonald"
+"node mindsplit.mjs fresh,table:tried-r3 3 unpaced 1 40 rising-wolf"
 "node mindsplit.mjs fresh 3 60 1 40 rising-wolf,lake-mcdonald"
-"node mindsplit.mjs fresh,table:tried-r3 3 unpaced 1 40 logan-pass"
 )
 # At most four of these wait for the lock at once, so other people's jobs get their turns.
 export D
