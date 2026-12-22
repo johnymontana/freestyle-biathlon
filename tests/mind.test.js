@@ -193,7 +193,7 @@ test('observe averages confidence on a known belief and creates one belief and o
   )
   assert.equal(after.conf, (known.conf + 0.2) / 2)
   assert.equal(after.t, 31.5)
-  assert.deepEqual(labels(mind.handle), before)
+  assert.deepEqual(labels(mind.handle), { ...before, Revision: 1 })
   const fresh = lattice.cells.find(
     (c) => !read(mind.handle, 'MATCH (s:Spot) WHERE s.key = $key RETURN s', c).length,
   )
@@ -207,7 +207,12 @@ test('observe averages confidence on a known belief and creates one belief and o
     source: 'crashed',
   }
   await observe(engine, mind, crashed)
-  assert.deepEqual(labels(mind.handle), { ...before, Spot: before.Spot + 1, Belief: before.Belief + 1 })
+  assert.deepEqual(labels(mind.handle), {
+    ...before,
+    Spot: before.Spot + 1,
+    Belief: before.Belief + 1,
+    Revision: 2,
+  })
   const got = await decide(engine, mind, { station: fresh.station, run: 13, near: [] })
   assert.ok(got.beliefs.some((b) => b.kind === 'well' && b.lane === fresh.lane && b.conf === 1))
   await assert.rejects(observe(engine, mind, { ...crashed, kind: 'lava' }), /unknown belief kind/)

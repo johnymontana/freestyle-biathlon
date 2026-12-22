@@ -194,3 +194,20 @@ test('one unlucky shove does not train a veto and an unused veto earns no payoff
   record(state, a, heat, it)
   assert.equal(record(state, a, heat, null), null)
 })
+
+test('only an executed social move earns a payoff against its target', () => {
+  const { heat, a, b } = duel(25)
+  for (const [reason, tactic] of [
+    ['grudge', 'block'],
+    ['respect', 'draft'],
+    ['respect', 'settle'],
+  ]) {
+    const state = {}
+    const move = { reason, tactic, target: b.id }
+    record(state, a, heat, move)
+    assert.equal(record(state, a, heat, move), null)
+    state.trial.applied = true
+    const outcome = record(state, a, heat, null)
+    assert.deepEqual([outcome.tactic, outcome.target], [tactic, b.id])
+  }
+})

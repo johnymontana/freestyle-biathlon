@@ -1,0 +1,55 @@
+import { isOpen } from './seed.js'
+import * as catalog from './statements/history.js'
+
+// Sequence numbers increase even when a write is interrupted. They bound
+// the total number of surviving revisions, including restored records.
+function revisionStatement(seq, rival, event) {
+  if (seq > 400 || (rival != null && event != null)) return catalog.revise
+  if (rival != null) return catalog.reviseTold
+  return event != null ? catalog.reviseSeen : catalog.reviseLocal
+}
+
+// Keep a change of source or a shift of more than 0.15. A first crash or tip
+// starts a chain at zero confidence. A first ordinary sighting just seeds it.
+function important({ from, conf, source, previous }, cause) {
+  if (cause === 'nothing-there') return true
+  if (from == null) return cause !== 'saw'
+  return previous !== source || Math.abs(conf - from) > 0.15 + Number.EPSILON
+}
+
+export async function revise(engine, mind, row, cause, t, rival = null, event = null) {
+  if (!isOpen(mind)) return null
+  if (mind.history === false) return true
+  const changes = (Array.isArray(row) ? row : [row]).filter((r) => important(r, cause))
+  if (!changes.length) return true
+  const start = mind.revisionSeq ?? 0
+  const statement = revisionStatement(start + changes.length, rival, event)
+  // Two snow readings can share one paced write. A second update to the
+  // same head must see the first, and a global prune must run after each.
+  if (
+    changes.length > 1 &&
+    (statement !== catalog.reviseLocal || changes.length > 2 || changes[0].key === changes[1].key)
+  ) {
+    for (const r of changes) if (!(await revise(engine, mind, r, cause, t, rival, event))) return null
+    return true
+  }
+  mind.revisionSeq = start + changes.length
+  const records = changes.map(({ key, source, conf, from }, i) => ({
+    key,
+    seq: start + i + 1,
+    source,
+    conf,
+    from: from ?? 0,
+  }))
+  const params = statement === catalog.reviseLocal ? { changes: records } : { ...records[0], rival, event }
+  const rows = await engine.call(mind.handle, statement, { ...params, t, cause })
+  return rows && rows.length === changes.length
+}
+
+export async function beliefHistory(engine, mind, key) {
+  return isOpen(mind) ? engine.call(mind.handle, catalog.beliefHistory, { key }) : null
+}
+
+export async function changedMind(engine, mind, since = 0) {
+  return isOpen(mind) ? engine.call(mind.handle, catalog.changedMind, { since }) : null
+}
