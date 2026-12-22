@@ -841,6 +841,8 @@ export const zones = Object.freeze({
   }),
   opacity: 0.42,
   step: 2,
+  // Tint cells a sample is cut into, and how sharply the zones part at their rounded edges.
+  feather: Object.freeze({ finer: 2, crisp: 4 }),
   belt: Object.freeze({ spacing: 7, radius: 0.95, colour: '#5c4210', alpha: 0.7 }),
 })
 // The colour-safe set (#300): near-black green, olive, blue, orange with its dots, and violet.
@@ -865,6 +867,9 @@ export const bedrock = Object.freeze({
   colours: Object.freeze(['#a1766b', '#6a807b', '#aaa9a1', '#666971']),
   opacity: 0.62,
   cell: 40,
+  // Tint cells a sample is cut into, the width of the rounded edge as a share of bare ground
+  // either side of half, and the metres over which the tint fades at the mapped area's edge.
+  feather: Object.freeze({ finer: 2, edge: 0.3, fade: 240 }),
 })
 // The colour-safe set (#300) gives up the rocks' field colours for four that part.
 export const bedrockColourSafe = Object.freeze({
