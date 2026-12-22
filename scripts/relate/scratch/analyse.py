@@ -124,7 +124,7 @@ if sec('crossings'):
                 print(f'  {what}: s over next 60 m, all        {boot(cells, what, lambda r: r[9], ok=lambda r: r[9] is not None)}')
                 print(f'  {what}: s over next 60 m, no fall    {boot(cells, what, lambda r: r[9], ok=lambda r: r[9] is not None and not r[10])}')
 def share(fs, g):
-    n = len(fs); return f'{100*sum(map(g, fs))/n:.0f}%' if n else '-'
+    n = len(fs); return f'{100*sum(1 for f in fs if g(f))/n:.0f}%' if n else '-'
 AIM = {'draft','slingshot','undercut','block','recover'}
 if sec('anatomy'):
     print('\n# Anatomy of falls, seeds 1-30')
