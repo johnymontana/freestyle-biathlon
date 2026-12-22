@@ -172,6 +172,7 @@ export function fly({
   const autopilot = new Autopilot(flight)
   const state = {}
   autopilot.engage(site)
+  const strikes = []
   let impacts = 0,
     maxPower = 0,
     whiteout = 0,
@@ -200,6 +201,9 @@ export function fly({
     seconds: t,
     landing: handback === null ? 0 : t - handback,
     impacts,
+    // Why it struck, and its hard landings under rules 2 (#351).
+    strikes,
+    hard: flight.firm ?? 0,
     maxPower,
     settles: flight.settles ?? 0,
     clamps: flight.clamps ?? 0,
@@ -233,6 +237,7 @@ export function fly({
     if (!flying && flight.cloud >= 0.5) whiteout += 1 / HZ
     if (event?.type === 'impact') {
       impacts++
+      strikes.push(event.reason)
       autopilot.disengage()
     }
     if (event?.type === 'arrival') return result('arrival', t, event)

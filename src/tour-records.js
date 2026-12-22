@@ -27,6 +27,8 @@ export class Tour {
   // The flight rules whose landing bests this tour reads and writes; the game sets the rules of the
   // flight in progress. Progress, stops and finished runs are shared by every rules version.
   rules = 1
+  // Flight rules 2's strikes and hard landings since the tour began or resumed on this page (#351).
+  counts = { impact: 0, firm: 0 }
   #bests = new Map()
   #seen = new WeakSet()
   #landing = null
@@ -95,6 +97,7 @@ export class Tour {
 
   start() {
     this.completed.clear()
+    this.counts = { impact: 0, firm: 0 }
     this.objective = first
     this.#mark(base)
     return this.resume()
@@ -141,11 +144,13 @@ export class Tour {
 
   contact(event) {
     if (!this.#active || this.#run || !event) return
+    if (event.type === 'recovered') return
     const contact = event.first ?? event
     if (this.#seen.has(contact)) return
     this.#seen.add(contact)
     const site = siteById(event.site?.id)
     this.choices = []
+    if (event.type in this.counts) this.counts[event.type]++
     if (event.type === 'parked' && site && site.role !== 'drop') {
       this.#mark(site)
       return

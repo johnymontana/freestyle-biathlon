@@ -546,8 +546,9 @@ export function flightGuidance(host, atlas, park) {
         previewDrop(c, camera, park, flight, drop)
         return panel
       }
-      if (event?.type === 'impact') {
-        impact = 'Impact · ' + event.reason
+      // Rules 2 words its own banners for hard landings and strikes (#351).
+      if (event?.banner || event?.type === 'impact') {
+        impact = event.banner ?? 'Impact · ' + event.reason
         remaining = 3
       }
       remaining -= dt

@@ -4,8 +4,8 @@ import { createPlumes } from './flight-plumes.js'
 import { stakeOpacity, stakeSpot, staked } from './flight-whiteout.js'
 
 // Draws flight rules 2's whiteout, flat light and landing stake (#349) from the numbers that
-// flight-whiteout.js steps, with the spindrift plumes of #343. Four draw calls at most: the blown
-// snow, the veil, the stake and its shadow. Nothing here feeds back into the flight.
+// flight-whiteout.js steps, with the spindrift plumes of #343. Four draw calls at most, the blown
+// snow, the veil, the stake and its shadow, and one more for the fade of a strike (#351). Nothing here feeds back into the flight.
 export const SPRITES = 220
 const STAKE_RANGE = 1500, // metres
   VEIL_ORDER = 900, // after everything transparent, and the stake after that
@@ -82,7 +82,7 @@ function snow() {
 }
 
 // A full-screen white at one depth: just past the cabin in the cockpit, or over everything.
-function veil() {
+function veil(order = VEIL_ORDER, name = 'WhiteoutVeil') {
   const uniforms = {
     opacity: { value: 0 },
     depth: { value: -1 },
@@ -102,9 +102,9 @@ void main(){
     depthWrite: false,
   })
   const mesh = new T.Mesh(new T.PlaneGeometry(2, 2), material)
-  mesh.name = 'WhiteoutVeil'
+  mesh.name = name
   mesh.frustumCulled = false
-  mesh.renderOrder = VEIL_ORDER
+  mesh.renderOrder = order
   mesh.userData.near = 0
   const point = new T.Vector4()
   mesh.onBeforeRender = (renderer, scene, camera) => {
@@ -251,9 +251,14 @@ export function createScenery(scene, ground, air, park, views) {
   const plumes = createPlumes(scene, ground, air, park.air)
   const puffs = snow(),
     white = veil(),
+    // A strike's fade (#351), over the cabin and the stake too.
+    fade = veil(VEIL_ORDER + 10, 'StrikeFade'),
     pole = stake(),
     shadow = stakeShadow()
-  scene.add(puffs, white, pole, shadow)
+  fade.visible = false
+  const bright = fade.material.uniforms.tint.value.clone(),
+    dim = new T.Color(0.2, 0.27, 0.36)
+  scene.add(puffs, white, pole, shadow, fade)
   const light = overcast(park, ground.flatLight ?? { value: 0 })
   const stakes = ground.sites.filter(staked)
   let at = null,
@@ -281,7 +286,10 @@ export function createScenery(scene, ground, air, park, views) {
     // Reduced motion holds the puffs where they are; the cloud and its veil stay.
     if (clock !== null && !flight.reduceMotion) phase += Math.max(0, flight.clock - clock)
     clock = flight.clock
-    const { cloud, x, z } = flight
+    // A hard landing or a strike throws up snow where it touched (#351).
+    const { burst = 0 } = flight
+    const cloud = Math.max(flight.cloud, burst)
+    const { x, z } = burst > flight.cloud ? flight.burstAt : flight
     puffs.visible = cloud > 0.01
     if (!puffs.visible) return
     const u = puffs.material.uniforms
@@ -303,11 +311,14 @@ export function createScenery(scene, ground, air, park, views) {
       const { view } = views
       white.material.uniforms.opacity.value = view === 'downward' ? 0 : flight.veil
       white.userData.near = view === 'cockpit' ? CABIN : 0
+      fade.visible = flight.fade > 0.004
+      fade.material.uniforms.opacity.value = flight.fade
+      fade.material.uniforms.tint.value.copy(flight.reduceMotion ? dim : bright)
       white.visible = white.material.uniforms.opacity.value > 0.004
     },
     dispose() {
       plumes.dispose()
-      for (const mesh of [puffs, white, pole, shadow]) {
+      for (const mesh of [puffs, white, pole, shadow, fade]) {
         mesh.removeFromParent()
         mesh.geometry.dispose()
         mesh.material.dispose()

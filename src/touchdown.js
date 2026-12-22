@@ -153,6 +153,8 @@ export class Touchdown {
   // destination need no contact reset. Events are returned exactly once.
   update(elapsed, controls) {
     let event
+    // Rules 2 ignores the pilot through a strike (#351).
+    if (this.stage?.still) controls = {}
     this.controls = controls
     this.flight.update(elapsed, controls, (before, flight, dt) => {
       event = this.step(before, dt)
@@ -209,9 +211,9 @@ export class Touchdown {
       }
       return
     }
-    if (first.unsafe) return this.recover(first, first.unsafe)
     const staged = !departing && flight.model?.touch(this, first)
     if (staged) return staged.event
+    if (first.unsafe) return this.recover(first, first.unsafe)
 
     // Arrest motion at the first skid, let the weight settle onto the
     // surface and recheck all four contacts at the supported attitude.
@@ -242,6 +244,7 @@ export class Touchdown {
     if (departing || reading.site !== site || site?.role !== 'drop' || site === this.locked || toes) {
       this.progress = 0
       this.parked = true
+      this.flight.model?.landed(this.flight, reading.site?.role !== 'drop' && reading.site)
       return { type: 'parked', site: reading.site, first }
     }
     this.progress += dt / landingLimits.settle
@@ -249,6 +252,7 @@ export class Touchdown {
     this.progress = 1
     this.parked = true
     this.locked = site
+    this.flight.model?.landed(this.flight, site)
     const grade = this.flight.model?.grade(first) ?? landingGrade(first)
     return { type: 'arrival', site, courses: site.courses, first, ...grade }
   }
@@ -264,6 +268,8 @@ export class Touchdown {
         fix.y += Math.max(100, recoveryClimb(ground, fix))
       }
     }
+    const staged = flight.model?.strike(this, first, reason, fix)
+    if (staged) return staged
     flight.restore({ ...fix, rotor: 1, rotorAngle: flight.rotorAngle })
     this.reading = readings(ground, flight.pose())
     this.recent = null

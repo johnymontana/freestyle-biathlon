@@ -299,6 +299,11 @@ test('lift on the pivot raises the downhill runner until it rolls over, and enou
   const impact = events.find((e) => e.type === 'impact')
   assert.ok(impact, JSON.stringify(events.map((e) => e.type)))
   assert.match(impact.reason, /Rollover|rotor strike/)
+  // The strike's sequence takes over from the pivot and ends (#351).
+  assert.deepEqual(
+    hold(roll.contact, 2, 0).map((e) => e.type),
+    ['back', 'recovered'],
+  )
   assert.equal(roll.contact.stage, null)
 
   const away = slopeContact()
@@ -513,5 +518,9 @@ test('raising the nose on the bar facing the mountain puts the tail rotor into t
     if (e?.type === 'impact') impact = e
   }
   assert.equal(impact?.reason, 'Tail rotor strike')
+  assert.deepEqual(
+    hold(contact, 2, 0).map((e) => e.type),
+    ['back', 'recovered'],
+  )
   assert.equal(contact.stage, null)
 })

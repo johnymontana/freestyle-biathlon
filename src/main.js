@@ -1128,11 +1128,15 @@ function updateFlight(ts, dt, delta) {
   air.notice = notice ?? air.notice
   const event = air.contact.update(dt, controls)
   const arrival = tour.contact(event)
-  if (event?.type === 'impact') resetInput()
-  if (event?.type === 'impact' || arrival) air.autopilot.disengage()
+  const type = event?.type
+  // Rules 2 ignores input through a strike and gives it back with none held (#351).
+  const struck = type === 'impact' || type === 'recovered'
+  if (type === 'grounded') air.flight.model.restart(air.contact, tour, event)
+  if (struck) resetInput()
+  if (struck || arrival) air.autopilot.disengage()
   air.elapsed += dt
   if (graphics.sample(delta)) world.setQuality(graphics.detail)
-  if (arrival) return offerRuns(arrival)
+  if (arrival || (type === 'recovered' && tour.choices.length)) return offerRuns(arrival)
   if (graphics.due(ts) || event) {
     const { rotor, power, speed } = air.flight
     sound.flight({ rotor, power, speed, view: air.views.view })

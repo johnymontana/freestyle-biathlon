@@ -15,6 +15,7 @@ const WINDY = 3, // m/s of mean surface wind from which the nose into it counts
   LOW = 15,
   PLUNGE = 3, // m/s down below LOW metres
   CLOSE = 40,
+  AWAY = 1000, // metres from any site
   RUSH = 8, // m/s over the ground within CLOSE metres of the centre
   ACROSS = 1 * DEG, // the slope along the nose that still pivots on one runner, as flight-landing2
   TAIL_UP = 2 * DEG,
@@ -50,6 +51,8 @@ export function watch(flight) {
   if (speed > drift || -vy > descent || Math.abs(flight.pitch) > tilt || Math.abs(flight.bank) > tilt)
     faults.limits = clock
   if (flight.settling) faults.settling = clock
+  // Past this the approach a strike spoiled is over (#351).
+  if (flight.nearest > AWAY) flight.struck = false
 }
 
 // The least the nose can be off the wind at a landing zone: a slope wants the uphill skid first
@@ -71,7 +74,7 @@ export function leastOff(zone, from) {
 
 // What the score needs from before first contact, kept with it because the landing settles later.
 export function approachOf(flight, first) {
-  const { faults, clock, handling } = flight
+  const { faults, clock, handling, struck } = flight
   const site = first.nearest
   const mean = gradeFor(site.id).wind.mean * handlingScale[handling]
   const wind = mean >= WINDY && flight.air ? flight.air.surface(site, clock) : null
@@ -80,6 +83,7 @@ export function approachOf(flight, first) {
   return {
     handling,
     faults: count,
+    struck,
     off: wind && Math.max(0, turn(first.pose.heading, wind.from) - leastOff(first.zone, wind.from)),
   }
 }
@@ -99,7 +103,7 @@ function whole(raw) {
 // A firm contact keeps only where it touched and the nose into the wind, 45 points at most, so
 // it never earns better than C.
 export function score2({ precision, drift, softness }, first, { tip, label, firm = first.firm } = {}) {
-  const { faults = 0, off = null, handling } = first.approach ?? {}
+  const { faults = 0, off = null, struck = false, handling } = first.approach ?? {}
   const calm = off === null
   const max = { precision: calm ? 45 : 30, drift: 20, softness: 20, wind: calm ? 0 : 15, stable: 15 }
   const raw = {
@@ -107,7 +111,8 @@ export function score2({ precision, drift, softness }, first, { tip, label, firm
     drift: firm ? 0 : 20 * clamp(drift, 0, 1),
     softness: firm ? 0 : 20 * clamp(softness, 0, 1),
     wind: calm ? 0 : 15 * clamp((INTO[1] - off) / (INTO[1] - INTO[0]), 0, 1),
-    stable: firm ? 0 : Math.max(0, 15 - FAULT * faults),
+    // After a strike on the same approach at most 85 is left, so never better than A (#351).
+    stable: firm || struck ? 0 : Math.max(0, 15 - FAULT * faults),
   }
   const { points, out } = whole(raw)
   const grade = points >= 90 ? 'S' : points >= 75 ? 'A' : points >= 50 ? 'B' : 'C'

@@ -1,6 +1,7 @@
 import { arrow } from './carto/draw.js'
 import { gradeFor } from './flight-grades.js'
 import { approachOf, score2, shares } from './flight-score2.js'
+import { hard, isFirm, newLeg } from './flight-strikes.js'
 import { readings } from './touchdown.js'
 import { clamp, mix } from './terrain.js'
 
@@ -65,29 +66,45 @@ export function grade(first) {
 export function touch(td, first) {
   const { zone } = first
   first.approach = approachOf(td.flight, first)
-  if (!zone) return null
-  if (zone.kind === 'toe-in') return toeIn(td, first, zone)
-  if (!zone.slope || zone.handling === 'assisted' || !zone.on(first.pose.x, first.pose.z)) return null
-  return slope(td, first, zone)
+  const toes = zone?.kind === 'toe-in' && first.distance <= zone.reach
+  const slanted = zone?.slope && zone.handling !== 'assisted' && zone.on(first.pose.x, first.pose.z)
+  if (first.unsafe) {
+    // A limit broken by a little is a hard landing (#351), but never on the toe-in's edge or the
+    // wrong way round on a slope.
+    if (toes || !isFirm(first)) return null
+    const wrong = slanted && facing(first, zone).wrong
+    return wrong ? { event: td.recover(first, wrong) } : hard(td, first)
+  }
+  if (toes) return toeIn(td, first, zone)
+  return slanted ? slope(td, first, zone) : null
 }
 
-function slope(td, first, zone) {
-  const { pose, skids } = first
+// How a contact stands on a slope: which side is downhill, each runner's gap, whether it is nose
+// uphill instead of across, and what is the wrong way round.
+function facing({ pose, skids }, zone) {
   const s = Math.sin(pose.heading),
     c = Math.cos(pose.heading)
   const cross = zone.fall.x * c + zone.fall.z * s, // + when it falls to the right
-    along = zone.fall.x * s - zone.fall.z * c // + when it falls toward the nose
+    ahead = zone.fall.x * s - zone.fall.z * c // + when it falls toward the nose
   const t = Math.tan(zone.slope * DEG)
-  if (Math.atan(t * along) > TAIL_UP) return { event: td.recover(first, 'Uphill skid first') }
-  if (Math.atan(t * Math.abs(cross)) < DEG) {
-    first.along = Math.atan(t * -along) > DEG
-    return null
-  }
+  const across = Math.atan(t * Math.abs(cross)) >= DEG
   const side = cross > 0 ? 1 : -1 // the downhill runner: +1 right
   const low = (i) => Math.min(skids[i].gap, skids[i + 1].gap)
   const uphill = low(side > 0 ? 0 : 2),
     downhill = low(side > 0 ? 2 : 0)
-  if (downhill < uphill - 0.01) return { event: td.recover(first, 'Uphill skid first') }
+  const tail = Math.atan(t * ahead) > TAIL_UP
+  const wrong = tail || (across && downhill < uphill - 0.01) ? 'Uphill skid first' : null
+  return { across, along: Math.atan(t * -ahead) > DEG, side, uphill, downhill, wrong }
+}
+
+function slope(td, first, zone) {
+  const { pose } = first
+  const { across, along, side, uphill, downhill, wrong } = facing(first, zone)
+  if (wrong) return { event: td.recover(first, wrong) }
+  if (!across) {
+    first.along = along
+    return null
+  }
   if (downhill - uphill < 0.01) return null
   if (Math.abs(pose.bank) > LEVEL) return { event: td.recover(first, 'Hold level · uphill skid first') }
   td.stage = new Pivot(td, first, side)
@@ -151,6 +168,7 @@ class Pivot {
   }
 
   end(reason) {
+    this.first.ended = this.td.flight.pose()
     this.td.stage = null
     return this.td.recover(this.first, reason)
   }
@@ -294,6 +312,7 @@ class Toe {
     if (this.held < SETTLE) return
     this.finish()
     td.locked = zone.site
+    newLeg(f)
     return this.arrive((lf.x + rf.x) / 2, (lf.z + rf.z) / 2)
   }
 
@@ -323,6 +342,7 @@ class Toe {
   }
 
   end(reason) {
+    this.first.ended = this.td.flight.pose()
     this.leave()
     return this.td.recover(this.first, reason)
   }

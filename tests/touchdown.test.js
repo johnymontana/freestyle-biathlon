@@ -391,5 +391,9 @@ test('under flight rules 2 an impact recovery starts with a fresh transient and 
     if (!event) Object.assign(flight, { topping: 5, spent: true })
   }
   assert.equal(event?.type, 'impact')
+  // The recovery fix follows 0.9 s into the strike's sequence (#351).
+  event = undefined
+  for (let i = 0; i < 60 && !event; i++) event = contact.update(1 / 60, { lift: -1 })
+  assert.equal(event?.type, 'back')
   assert.deepEqual([flight.topping, flight.spent, flight.airspeed, flight.wind], [0, false, 0, null])
 })

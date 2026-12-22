@@ -14,6 +14,7 @@ import {
 } from './flight-power.js'
 import { blow, clarity, clearAir } from './flight-whiteout.js'
 import { clearApproach, debrief, watch } from './flight-score2.js'
+import { clearCounts, newLeg, restart, shudder, strike } from './flight-strikes.js'
 import { THIN, grade, instrument, takeoffGap, touch } from './flight-landing2.js'
 import { clamp, mix } from './terrain.js'
 
@@ -107,6 +108,7 @@ export const rules2 = Object.freeze({
     flight.bump = { pitch: 0, bank: 0 }
     // Counts for the test pilot and, on Expert, the exceedances a logbook will read (#355).
     flight.settles = flight.clamps = flight.exceedances = 0
+    clearCounts(flight)
   },
   // On every restore, so a recovery starts with a fresh transient and no stale air.
   reset(flight) {
@@ -128,7 +130,7 @@ export const rules2 = Object.freeze({
     const k = clamp(flight.height / LEAN_FADE, 0, 1)
     const calm = flight.reduceMotion ? 0.5 * k : 0
     return {
-      pitch: flight.leanPitch * k - calm * flight.bumpPitch,
+      pitch: flight.leanPitch * k - calm * flight.bumpPitch + shudder(flight),
       bank: flight.leanBank * k - calm * flight.bumpBank,
     }
   },
@@ -155,6 +157,12 @@ export const rules2 = Object.freeze({
   // Landings on the zones of #346: slopes (#347) and the toe-in (#348).
   touch,
   grade,
+  // Strikes (#351), the restart they lead to on Expert, and the stops that end a leg.
+  strike,
+  restart,
+  landed(flight, site) {
+    if (site) newLeg(flight)
+  },
   // The landing panel's score (#350).
   debrief,
   instrument,
