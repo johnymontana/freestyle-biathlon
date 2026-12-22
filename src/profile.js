@@ -1,7 +1,9 @@
 import { bestOf } from './course-identity.js'
 import { recordKeys } from './formats.js'
+import { FLIGHT_RULES } from './flight-rules.js'
 import { sites } from './flight-sites.js'
 import { lines } from './geo.js'
+import { landingRecord } from './tour-records.js'
 
 // One versioned record of what the player earns (#191, ADR 0034). It works with Relate off and in
 // both builds. Bests, landings and the tour keep their own keys, written by their owners, and stay
@@ -78,9 +80,13 @@ function read(storage, key) {
   }
 }
 
+// Every landing record a site can hold, one per flight rules version, rules 1 first.
+const landingRecords = (siteIds) =>
+  siteIds.flatMap((site) => FLIGHT_RULES.map((rules) => landingRecord(site, rules)))
+
 // Today's records, read through their owners' rules: every best by its record key (#259: each
 // format and rules version, the rules 1 Race with ADR 0015's legacy run-number key), landing
-// grades and the tour checkpoint.
+// grades per flight rules (`<site>`, or `<site>.flight<n>` past rules 1) and the tour checkpoint.
 export function records(storage, courses = lines, siteIds = sites.map((s) => s.id)) {
   const out = { bests: {}, landings: {}, tour: null }
   if (!storage) return out
@@ -93,9 +99,9 @@ export function records(storage, courses = lines, siteIds = sites.map((s) => s.i
     }
     if (best) out.bests[record.id] = best
   }
-  for (const site of siteIds) {
-    const landing = grade(parse(read(storage, LANDING + site)))
-    if (landing !== null) out.landings[site] = landing
+  for (const record of landingRecords(siteIds)) {
+    const landing = grade(parse(read(storage, LANDING + record)))
+    if (landing !== null) out.landings[record] = landing
   }
   const tour = parse(read(storage, TOUR))
   if (isObject(tour)) out.tour = tour
@@ -205,9 +211,10 @@ export class Profile {
       const best = points(saved.bests?.[id])
       if (best > (current.bests[id] ?? 0)) write(BEST + id, String(best))
     }
-    for (const site of this.siteIds) {
-      const landing = grade(saved.landings?.[site])
-      if (landing !== null && landing > (current.landings[site] ?? -1)) write(LANDING + site, String(landing))
+    for (const record of landingRecords(this.siteIds)) {
+      const landing = grade(saved.landings?.[record])
+      if (landing !== null && landing > (current.landings[record] ?? -1))
+        write(LANDING + record, String(landing))
     }
     // The tour moves only forward: a file with fewer finished runs leaves this browser's tour.
     const runs = (tour) => (isObject(tour?.completed) ? Object.keys(tour.completed).length : 0)

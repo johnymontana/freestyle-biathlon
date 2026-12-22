@@ -787,6 +787,7 @@ function hearRival(rider, event) {
 }
 let air
 const tour = new Tour()
+tour.rules = flightRules
 const pilot = createFlightControls()
 const nav = document.querySelector('#game > nav')
 function checkpoint() {
@@ -1059,6 +1060,10 @@ async function startFlight(fresh, { rules = flightRules, handling = options.hand
     { model: two?.rules2 ?? null, handling, air: sky },
   )
   air.flight.reduceMotion = options.reduceMotion
+  // Landing bests follow the rules actually flown, rules 1 after a fallback (ADR 0049). The page
+  // names them too, for the browser tests.
+  tour.rules = air.flight.rules
+  $('flight').dataset.rules = air.flight.rules
   air.plumes = two?.createPlumes(scene, ground, sky, air.park.air)
   air.contact = new Touchdown(air.flight)
   air.autopilot = new Autopilot(air.flight)
@@ -1129,6 +1134,12 @@ function updateFlight(ts, dt, delta) {
   }
 }
 
+// Landing bests set under flight rules 1 stay apart (ADR 0049); show one for comparison.
+function legacyBest() {
+  const best = tour.rules === 1 ? null : tour.best(tour.checkpoint.id, 1)
+  return best === null ? '' : ' · Flight rules 1 best ' + best
+}
+
 function offerRuns(arrival) {
   freeze()
   const courses = atlas.courses
@@ -1145,6 +1156,7 @@ function offerRuns(arrival) {
       (arrival
         ? '<b>' + arrival.tip + '</b> · Previous best ' + (arrival.previous ?? '—')
         : 'Landing best · ' + (tour.best(tour.checkpoint.id) ?? '—')) +
+      legacyBest() +
       '</div>',
     [
       ...choices,

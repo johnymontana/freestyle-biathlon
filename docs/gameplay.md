@@ -1,6 +1,6 @@
 # Glacier Rush player guide
 
-[Run the game](../README.md#quick-start) · [Heli-Ski Tour](#heli-ski-tour) · [Flight rules 2](#try-flight-rules-2) · [Ski controls](#controls) · [Replay](#instant-replay) · [Scoring](#scoring) · [Course table](#explore-the-terrain)
+[Run the game](../README.md#quick-start) · [Heli-Ski Tour](#heli-ski-tour) · [Flight rules 2](#flight-rules-2) · [Ski controls](#controls) · [Replay](#instant-replay) · [Scoring](#scoring) · [Course table](#explore-the-terrain)
 
 [First jump](#try-the-first-jump) · [Landing limits](#land-and-choose-a-run) · [Shooting](#shooting-ranges) · [Graded range](#graded-range) · [Rivals](#racing-rivals) · [Formats](#event-formats) · [Circuit](#circuit) · [Career](#career-history) · [Off-piste](#off-piste-progression) · [Wildlife](#wildlife-crossings) · [Graphics](#performance-monitor) · [Offline](#play-offline)
 
@@ -47,7 +47,7 @@ Choose **Heli-Ski Tour → New tour** to start on the ground at West Glacier. Th
 
 ![Touch cockpit parked at West Glacier with the lift and yaw stick at left, pitch and bank at right, and Cruise, Auto and Camera above](screenshots/flight-touch.webp)
 
-Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both sticks work together. **Game settings → Touch** lets you swap hands or resize the sticks. Release pitch and bank to level out. Momentum carries you onward. Pull back to slow forward motion and bank against sideways drift. Turning the nose alone leaves your direction of travel unchanged.
+Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both sticks work together. **Game settings → Touch** lets you swap hands or resize the sticks. Release pitch and bank to level out. Pull back to slow forward motion and bank against sideways drift. The air slows you once you level out, the wind carries you with it, and above a walking pace the aircraft turns the way you bank. [Flight rules 2](#flight-rules-2) explains the wind, power and turns. With `?flight=1` the older rules fly in still air: momentum carries you onward and turning the nose alone leaves your direction of travel unchanged.
 
 ### Read the flight instruments
 
@@ -76,15 +76,15 @@ Cruise needs at least 220 m of clearance over obstacles, room to slow down and a
 
 The double lime ring marks your selected start. Other starts have white rings. A cyan ring marks a pickup and the H marks West Glacier. The numbered marker leads to the landing site, which can be some distance from the first ski gate.
 
-### Try flight rules 2
+### Flight rules 2
 
-The tour flies **flight rules 1** by default, and its handling stays as described above. Add `?flight=2` to the address to try the new flight model, which is still being tuned. It changes only how the helicopter flies. The landing limits, landing grades and tour progress stay the same.
+The tour flies **flight rules 2**, the mountain air and power model below, which is still being tuned. Add `?flight=1` to the address to fly the original still-air model, flight rules 1, which stays as it was for comparison. The rules change only how the helicopter flies. The landing limits, landing grades and tour progress stay the same. Each site keeps a landing best per flight rules, because a landing in wind is not comparable with one in still air: bests set under flight rules 1 stay in place, show beside today's as **Flight rules 1 best** and still count when you fly with `?flight=1`. If the flight rules 2 module cannot load, as when an open page outlives an update, the flight falls back to flight rules 1 and says so.
 
 - **Mountain air.** Wind lifts you on the windward side of a ridge and sinks you in its lee, with turbulence near the slopes. Spindrift plumes blowing off the ridges show where the wind comes from. A vertical air reading appears under the descent when the air moves you by more than 1 m/s. Captions such as **Sink in the lee · add power, turn toward lift** and **Tail to the wind · turn into it** appear once per leg.
 - **Settling with power.** A steep, slow descent into your own downwash sinks faster, and adding lift makes it worse. **Sink rate · fly forward** warns you early and **Settling · nose down, fly out** means it has started. Fly forward to recover. It happens only on Standard from pilot grade 10 and on Expert from grade 6, never on Assisted.
 - **Power and torque.** You can pull past full power for about 5 seconds, and **Torque limit** shows while you do. After that, **Power limited** caps your lift until you have eased off for about 8 seconds.
 - **Pedals and turns.** The nose turns into the wind as airspeed builds, and turns start to coordinate from about 10 m/s through the air, fully from 25 m/s. The yaw input loses authority as airspeed rises, down to 40% of its hover rate. Hovering in a wind over about 6 m/s from within 60° of the tail makes the nose wander, on Expert and on Standard from pilot grade 9: turn into the wind.
-- **Handling.** **Game settings → Play → Handling** sets how hard the air is: **Assisted** halves the wind and turbulence, and its hover hold cancels up to 8 m/s of drift when you release pitch and bank below 5 m/s. It also gives 8% more power and no turbulence above 100 m. **Standard** flies each site as graded and cancels half the drift in a low hover near a pad. **Expert** makes the air 25% stronger with no hover hold. Touch devices start on Assisted. Handling applies only to flight rules 2 and never changes the landing limits.
+- **Handling.** **Game settings → Play → Handling** sets how hard the air is: **Assisted** halves the wind and turbulence, and its hover hold cancels up to 8 m/s of drift when you release pitch and bank below 5 m/s. It also gives 8% more power and no turbulence above 100 m. **Standard** flies each site as graded and cancels half the drift in a low hover near a pad. **Expert** makes the air 25% stronger with no hover hold. Touch devices start on Assisted. Handling does not change flight rules 1 (`?flight=1`) and never changes the landing limits.
 
 Each site has a pilot grade from 1 to 13, taken from the lowest run number it serves, so the air gets harder along the suggested order. The autopilot flies a glide slope to the hover and stays within the power limits.
 
