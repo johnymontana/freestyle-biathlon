@@ -5,6 +5,7 @@ import { connectRace } from '../src/relate/race-client.js'
 import { ask as askHeat, closeHeatGraph, flush, openHeatGraph } from '../src/relate/heat-graph.js'
 import { openHeatSession } from '../src/relate/heat-session.js'
 import { STORY_READS } from '../src/relate/stories.js'
+import { stories } from '../src/relate/statements/heat-graph.js'
 import { openSeeded, readSnapshot, writeSteps } from '../src/relate/seed.js'
 import { raceHost } from '../src/relate/race-host.js'
 import { circuitFeelings, crewSteps } from '../src/relate/feelings.js'
@@ -299,6 +300,48 @@ test('a story window beyond committed passes and splits saves a worker poll with
     await poll(4),
     STORY_READS.map(() => null),
   )
+  assert.equal(polls, 3)
+})
+
+test('early splits save a poll while passes, range swings and comebacks match the live graph', async (t) => {
+  let polls = 0
+  const { engine } = await connect(undefined, (direction, name) => {
+    if (direction === 'send' && name === 'stories') polls++
+  })
+  const riders = ['a', 'b', 'c', 'd'].map((id) => ({ id, name: id }))
+  const heat = { riders, player: riders[0], splits: [], events: [] }
+  const session = await openHeatSession(engine, heat)
+  t.after(() => session.close())
+  const split = (mark, start, order) =>
+    [...order].forEach((rider, i) => heat.splits.push({ rider, d: mark, mark, t: start + i }))
+  const event = (t, rider, kind, passed) =>
+    heat.events.push({ seq: heat.events.length, d: 110, x: 0, score: 0, msg: kind, t, rider, kind, passed })
+  const poll = async (since, after = 150) => {
+    assert.equal(await session.flush(0), true)
+    const params = { since, ranges: [{ range: 0, before: after - 50, after }] }
+    const rows = await Promise.all(STORY_READS.map((name) => session.ask(name, params)))
+    const direct = await Promise.all(
+      STORY_READS.map((name) => engine.call(session.handle, stories[name], params)),
+    )
+    assert.deepEqual(rows, direct)
+    return rows.flat().map((s) => s.kind)
+  }
+  split(100, 10, 'abcd')
+  assert.deepEqual(await poll(12), [])
+  assert.equal(polls, 0)
+  event(14, 'a', 'overtake', 'b')
+  event(15, 'b', 'overtake', 'a')
+  assert.deepEqual(await poll(13), ['duel'])
+  assert.equal(polls, 1)
+  // A swing is possible at the after mark even without an exit event.
+  split(150, 20, 'bcda')
+  assert.deepEqual(await poll(20), ['rangeSwing'])
+  assert.equal(polls, 2)
+  // A comeback after a sweep does not depend on the supplied range marks.
+  event(24, 'a', 'sweep')
+  split(200, 30, 'bcda')
+  split(250, 40, 'abcd')
+  assert.deepEqual(await poll(39, 350), ['comeback'])
   assert.equal(polls, 3)
 })
 

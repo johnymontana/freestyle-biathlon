@@ -20,7 +20,10 @@ function storyReader(graph) {
   const polls = new WeakMap()
   let events = 0
   let splits = 0
-  let latest = -Infinity
+  let lastPass = -Infinity
+  let lastSplit = -Infinity
+  let furthestMark = -Infinity
+  let leftRange = false
   return async (name, params) => {
     if (!graph.engine.stories || !params || !Object.hasOwn(stories, name)) return ask(graph, name, params)
     if (graph.closed || graph.engine.failed) return null
@@ -30,9 +33,20 @@ function storyReader(graph) {
       // in flight always ask the worker, where the read waits for the write.
       while (events < graph.events) {
         const entry = graph.heat.events[events++]
-        if (entry.kind === 'overtake') latest = Math.max(latest, entry.t)
+        if (entry.kind === 'overtake') lastPass = Math.max(lastPass, entry.t)
+        if (entry.kind === 'exit' || entry.kind === 'sweep') leftRange = true
       }
-      while (splits < graph.splits) latest = Math.max(latest, graph.heat.splits[splits++].t)
+      while (splits < graph.splits) {
+        const split = graph.heat.splits[splits++]
+        lastSplit = Math.max(lastSplit, split.t)
+        furthestMark = Math.max(furthestMark, split.mark)
+      }
+      // A comeback needs a range exit, a swing the mark after a range.
+      // Before either, only a pass can date a story. Without range marks
+      // stay conservative and send every poll with a fresh split.
+      const beforeRange =
+        !leftRange && params.ranges?.length && params.ranges.every((range) => range.after > furthestMark)
+      const latest = beforeRange ? lastPass : Math.max(lastPass, lastSplit)
       if (!graph.busy && (events || splits) && Number.isFinite(params.since) && latest <= params.since)
         return []
       polls.set(params, graph.engine.stories(graph.handle, params))
