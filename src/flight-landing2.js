@@ -1,6 +1,7 @@
 import { arrow } from './carto/draw.js'
 import { gradeFor } from './flight-grades.js'
-import { landingGrade, landingLimits, readings } from './touchdown.js'
+import { approachOf, score2, shares } from './flight-score2.js'
+import { readings } from './touchdown.js'
 import { clamp, mix } from './terrain.js'
 
 // Flight rules 2's landings on the zones of #346: the slope landing (#347) and the toe-in at
@@ -46,34 +47,24 @@ const LEVEL = 3 * DEG, // the cabin within this of level for one-runner contact
   BACK_OFF = 1.5, // m/s down the approach side when the attempt ends
   STEADY = 0.15 // metres of RMS toe movement that scores no steadiness
 
-// Score as landingGrade, with the third part named by `tip` when it loses most.
-function score(precision, drift, softness, tip) {
-  const points = Math.round(precision + drift + softness)
-  const grade = points >= 90 ? 'S' : points >= 75 ? 'A' : points >= 50 ? 'B' : 'C'
-  const loss = Math.max(40 - precision, 30 - drift, 30 - softness)
-  let advice = 'Perfect landing'
-  if (loss > 0) {
-    if (loss === 40 - precision) advice = 'Land closer to the centre'
-    else advice = loss === 30 - drift ? 'Slow down' : tip
-  }
-  return { points, grade, precision, drift, softness, loss, tip: advice }
-}
-
-// The arrival's grade: the ring sizes precision, and on a slope the second runner's roll rate
-// sets the softness, full below 1°/s and none from 8°/s.
+// The arrival's grade (#350). On a slope the second runner's roll rate sets the softness, full
+// below 1°/s and none from 8°/s, and a firm one (#351) caps the grade.
 export function grade(first) {
-  const g = landingGrade(first, first.ring)
-  // Nose uphill on a slope skips the pivot, so it earns half the softness at most.
-  if (first.along) return score(g.precision, g.drift, Math.min(15, g.softness), 'Land across the slope')
-  if (first.roll === undefined) return g
-  const softness = 30 * clamp(1 - (first.roll - DEG) / (7 * DEG), 0, 1)
-  const tip = first.firm ? 'Firm · lower the downhill skid slower' : 'Lower the downhill skid slower'
-  return { ...score(g.precision, g.drift, softness, tip), firm: first.firm }
+  const share = shares(first)
+  if (first.along) {
+    // Nose uphill on a slope skips the pivot, so it earns half the softness at most.
+    share.softness = Math.min(0.5, share.softness)
+    return score2(share, first, { tip: 'Land across the slope' })
+  }
+  if (first.roll === undefined) return score2(share, first)
+  share.softness = 1 - (first.roll - DEG) / (7 * DEG)
+  return score2(share, first, { tip: 'Lower the downhill skid slower' })
 }
 
 // A first contact on a zone. Returns null to land as rules 1 does, or { event } once handled.
 export function touch(td, first) {
   const { zone } = first
+  first.approach = approachOf(td.flight, first)
   if (!zone) return null
   if (zone.kind === 'toe-in') return toeIn(td, first, zone)
   if (!zone.slope || zone.handling === 'assisted' || !zone.on(first.pose.x, first.pose.z)) return null
@@ -155,7 +146,7 @@ class Pivot {
     td.reading = readings(td.ground, f.pose())
     if (!td.reading.supported) return td.recover(this.first, td.reading.unsafe || 'Uneven ground')
     const rate = Math.max(0, this.rate)
-    td.first = { ...this.first, roll: rate, firm: rate > FIRM }
+    td.first = { ...this.first, roll: rate, firm: rate > FIRM && 'slope' }
     return td.settle(0)
   }
 
@@ -309,14 +300,13 @@ class Toe {
   arrive(x, z) {
     const { zone, first, moves: m } = this
     const [, v] = zone.local(x, z)
-    const precision = 40 * clamp(1 - Math.abs(v) / zone.shape.b, 0, 1)
-    const drift = 30 * clamp(1 - first.speed / landingLimits.speed, 0, 1)
     const n = m[0] || 1
     const rms = Math.sqrt(Math.max(0, m[3] / n - (m[1] / n) ** 2 + m[4] / n - (m[2] / n) ** 2))
-    const steadiness = 30 * clamp(1 - rms / STEADY, 0, 1)
+    // Steadiness on the bar takes the place of softness.
+    const share = { ...shares(first), precision: 1 - Math.abs(v) / zone.shape.b, softness: 1 - rms / STEADY }
     const { site } = zone
-    const result = score(precision, drift, steadiness, 'Hold the toes steady')
-    return { type: 'arrival', site, courses: site.courses, first, ...result, steadiness, toeIn: true }
+    const result = score2(share, first, { tip: 'Hold the toes steady', label: 'Steadiness' })
+    return { type: 'arrival', site, courses: site.courses, first, ...result, toeIn: true }
   }
 
   // The attempt ends: the aircraft slides off the bar down the approach side, where the ground

@@ -48,6 +48,8 @@ export function clearAir(flight) {
   // Null until the first step, which starts at the light there instead of fading to it.
   flight.flat = null
   flight.shade = 1
+  // Metres from the nearest site, past FLAT_REACH as good as none.
+  flight.nearest = Infinity
 }
 
 // Step the cloud, the veil and the light. The snow and the light are the nearest site's, or the
@@ -60,6 +62,7 @@ export function blow(flight, dt, lift) {
     const d2 = (site.x - x) ** 2 + (site.z - z) ** 2
     if (d2 < best) [near, best] = [site, d2]
   }
+  flight.nearest = near ? Math.sqrt(best) : Infinity
   const grade = (near && gradeFor(near.id)) ?? legGrade(flight.objective)
   let target = 0
   if (height < TOP && !(height < DOWN && lift <= 0) && !ground.land?.(x, z)) {
@@ -70,7 +73,7 @@ export function blow(flight, dt, lift) {
   flight.cloud = toward(flight.cloud, target, BUILD * dt, CLEAR * dt)
   flight.veil = toward(flight.veil, veilFor(flight.cloud, flight.heading, flight.wind), STEP * dt)
   const light =
-    near && grade.light === 'flat' ? 1 - smoothstep(Math.sqrt(best), 0.8 * FLAT_REACH, FLAT_REACH) : 0
+    near && grade.light === 'flat' ? 1 - smoothstep(flight.nearest, 0.8 * FLAT_REACH, FLAT_REACH) : 0
   flight.flat = flight.flat === null ? light : toward(flight.flat, light, DIM * dt)
   flight.shade = 1 - (1 - SHADOW) * flight.flat
 }

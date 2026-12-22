@@ -1,4 +1,5 @@
 import { nextCourse } from './course-identity.js'
+import { HANDLING } from './flight-rules.js'
 import { dropFor, pickupFor, siteById } from './flight-sites.js'
 import { lines } from './geo.js'
 
@@ -128,6 +129,12 @@ export class Tour {
     return this.#bests.get(key) ?? null
   }
 
+  // The Handling a rules 2 best was flown on (#350), or null where the best has none.
+  bestHandling(siteId) {
+    const level = this.#read(bestKey(siteId, this.rules) + '.handling')
+    return HANDLING.includes(level) ? level : null
+  }
+
   takeOff() {
     this.choices = []
   }
@@ -148,14 +155,17 @@ export class Tour {
 
     const { points, grade } = event
     const previous = this.best(site.id)
+    // Only a flight rules 2 landing carries its Handling.
+    const flown = event.handling && { previousHandling: this.bestHandling(site.id) }
     if (previous === null || points > previous) {
       const key = bestKey(site.id, this.rules)
       this.#bests.set(key, points)
       this.#write(key, points)
+      if (event.handling) this.#write(key + '.handling', event.handling)
     }
     this.#mark(site, { points, grade })
     this.choices = site.courses
-    return { ...event, previous }
+    return { ...event, previous, ...flown }
   }
 
   // Bind the actual countdown race. Restart or Run again may replace it only

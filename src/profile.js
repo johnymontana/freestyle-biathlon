@@ -1,6 +1,6 @@
 import { bestOf } from './course-identity.js'
 import { recordKeys } from './formats.js'
-import { FLIGHT_RULES } from './flight-rules.js'
+import { FLIGHT_RULES, HANDLING } from './flight-rules.js'
 import { sites } from './flight-sites.js'
 import { lines } from './geo.js'
 import { landingRecord } from './tour-records.js'
@@ -101,7 +101,12 @@ export function records(storage, courses = lines, siteIds = sites.map((s) => s.i
   }
   for (const record of landingRecords(siteIds)) {
     const landing = grade(parse(read(storage, LANDING + record)))
-    if (landing !== null) out.landings[record] = landing
+    if (landing === null) continue
+    out.landings[record] = landing
+    // The Handling a rules 2 best was flown on (#350).
+    const flown = record + '.handling'
+    const level = parse(read(storage, LANDING + flown))
+    if (HANDLING.includes(level)) out.landings[flown] = level
   }
   const tour = parse(read(storage, TOUR))
   if (isObject(tour)) out.tour = tour
@@ -213,8 +218,13 @@ export class Profile {
     }
     for (const record of landingRecords(this.siteIds)) {
       const landing = grade(saved.landings?.[record])
-      if (landing !== null && landing > (current.landings[record] ?? -1))
-        write(LANDING + record, String(landing))
+      if (landing === null || landing <= (current.landings[record] ?? -1)) continue
+      write(LANDING + record, String(landing))
+      // A best that names no Handling must not keep the old one's.
+      const flown = record + '.handling'
+      const level = saved.landings[flown]
+      if (HANDLING.includes(level) || current.landings[flown])
+        write(LANDING + flown, JSON.stringify(HANDLING.includes(level) ? level : null))
     }
     // The tour moves only forward: a file with fewer finished runs leaves this browser's tour.
     const runs = (tour) => (isObject(tour?.completed) ? Object.keys(tour.completed).length : 0)

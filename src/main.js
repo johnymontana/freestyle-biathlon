@@ -1148,6 +1148,7 @@ function legacyBest() {
 
 function offerRuns(arrival) {
   freeze()
+  const { id } = tour.checkpoint
   const courses = atlas.courses
     .filter((l) => tour.choices.includes(l.id))
     .sort((a, b) => Number(b.id === tour.objective) - Number(a.id === tour.objective))
@@ -1161,12 +1162,17 @@ function offerRuns(arrival) {
   panel(
     arrival ? 'Landing · ' + arrival.grade + ' · ' + arrival.points + ' / 100' : 'Tour resumed',
     tour.checkpoint.name,
-    '<div class="landing">' +
-      (arrival
-        ? '<b>' + arrival.tip + '</b> · Previous best ' + (arrival.previous ?? '—')
-        : 'Landing best · ' + (tour.best(tour.checkpoint.id) ?? '—')) +
-      legacyBest() +
-      '</div>',
+    // Rules 2 breaks the score down (#350).
+    air.flight.model?.debrief(arrival, {
+      best: arrival ? arrival.previous : tour.best(id),
+      handling: arrival ? arrival.previousHandling : tour.bestHandling(id),
+      legacy: legacyBest(),
+    }) ??
+      '<div class="landing">' +
+        (arrival
+          ? '<b>' + arrival.tip + '</b> · Previous best ' + (arrival.previous ?? '—')
+          : 'Landing best · ' + (tour.best(id) ?? '—')) +
+        '</div>',
     [
       ...choices,
       [

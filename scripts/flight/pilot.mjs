@@ -189,6 +189,8 @@ export function fly({
           firm: !!landing.firm,
           roll: landing.first?.roll === undefined ? null : landing.first.roll / DEG,
           toeIn: !!landing.toeIn,
+          // Precision, drift, softness, into wind and stable approach (#350).
+          parts: landing.parts?.map((p) => p.points) ?? [],
         }
       : {}
   const result = (event, t, landing = {}) => ({

@@ -170,6 +170,26 @@ test('the file carries each flight rules landing best under its own record (ADR 
   assert.equal(other.getItem('rush.landing.' + site + '.flight2'), '70', 'a higher best stays')
 })
 
+test('the file carries the Handling of a flight rules 2 best, and never leaves a stale one (#350)', () => {
+  const key = 'rush.landing.' + dropFor('logan-pass').id + '.flight2'
+  const file = (best, handling) =>
+    new Profile({
+      storage: store({ [key]: best, ...(handling && { [key + '.handling']: JSON.stringify(handling) }) }),
+    }).export()
+  const other = store()
+  const profile = new Profile({ storage: other })
+  profile.import(file('70', 'expert'))
+  assert.equal(other.getItem(key + '.handling'), '"expert"')
+  profile.import(file('60', 'assisted'))
+  assert.equal(other.getItem(key + '.handling'), '"expert"', 'a lower best brings nothing')
+  profile.import(file('80'))
+  assert.equal(other.getItem(key), '80')
+  assert.equal(other.getItem(key + '.handling'), 'null')
+  assert.ok(!(dropFor('logan-pass').id + '.flight2.handling' in profile.records().landings))
+  profile.import(file('90', 'nonsense'))
+  assert.equal(other.getItem(key + '.handling'), 'null')
+})
+
 test('import moves records to another browser and never lowers a best', () => {
   const { storage } = today()
   const file = new Profile({ storage }).export()
