@@ -160,7 +160,7 @@ export class Autopilot {
     if (this.state === 'takeoff') {
       // Rules 2 clears the timber round a confined clearing first (#346).
       const gap = flight.model
-        ? flight.model.takeoffGap(flight)
+        ? flight.model.takeoffGap(flight, controls)
         : flight.ground.clearance(flight.x, flight.y, flight.z)
       // Rules 2 tilts away on a thin margin, or once the torque limit stops the climb (#344).
       const stalled = gap > TAKEOFF / 5 && flight.vy < 0.5

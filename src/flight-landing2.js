@@ -8,6 +8,7 @@ import { clamp, mix } from './terrain.js'
 // one contact runs as a stage, which Touchdown steps in place of its own contact until it ends.
 // Skid points as SKID_POINTS: 0 left front, 1 left rear, 2 right front, 3 right rear.
 const DEG = Math.PI / 180
+const TIMBER = 46 // metres from a confined pad, in the forest round its clearing
 const LEVEL = 3 * DEG, // the cabin within this of level for one-runner contact
   TAIL_UP = 2 * DEG, // the tail may point no further uphill than this
   ROLL = 8 * DEG, // rad/s the free runner moves per unit of lift
@@ -374,16 +375,26 @@ function stroke(c, points, color, width) {
   c.stroke()
 }
 
-// The autopilot's take-off from a confined clearing clears the timber around it before it tilts
-// away (#346); elsewhere the clearance under the aircraft.
-export function takeoffGap(flight) {
+// The autopilot's take-off from a confined clearing holds over the pad against the wind and
+// clears the timber around it before it tilts away (#346); elsewhere the clearance under the
+// aircraft. Fills in the cyclic of `controls`.
+export function takeoffGap(flight, controls) {
   const { ground, x, y, z } = flight
-  const site = ground.ringAt?.(x, z)
-  if (ground.zone?.(site)?.kind !== 'confined') return ground.clearance(x, y, z)
+  const site = ground.sites.find(
+    (s) => ground.zone?.(s).kind === 'confined' && Math.hypot(x - s.x, z - s.z) < TIMBER,
+  )
+  if (!site) return ground.clearance(x, y, z)
+  if (flight.height > 1) {
+    const hold = (d, v) => clamp(0.5 * d - 1.2 * v, -3, 3)
+    Object.assign(
+      controls,
+      flight.model.cyclic(flight, hold(site.x - x, flight.vx), hold(site.z - z, flight.vz)),
+    )
+  }
   let top = -Infinity
   for (let i = 0; i < 16; i++) {
     const a = (i * Math.PI) / 8
-    top = Math.max(top, ground.obstacle(site.x + 46 * Math.sin(a), site.z + 46 * Math.cos(a)))
+    top = Math.max(top, ground.obstacle(site.x + TIMBER * Math.sin(a), site.z + TIMBER * Math.cos(a)))
   }
   return y - top
 }

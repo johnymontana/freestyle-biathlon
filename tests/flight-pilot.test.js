@@ -1,8 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fly, gradeOf, landing, loadGround, onApproach } from '../scripts/flight/pilot.mjs'
+import { Autopilot } from '../src/autopilot.js'
+import { createAir } from '../src/flight-air.js'
 import { Flight } from '../src/flight-motion.js'
+import { rules2 } from '../src/flight-rules2.js'
 import { siteById } from '../src/flight-sites.js'
+import { Touchdown } from '../src/touchdown.js'
 
 // Each leg starts in the air 400 m short of its ring, so the autopilot flies only the
 // approach to its hover before the landing; pnpm flight:report flies every leg from the base.
@@ -55,6 +59,32 @@ for (const handling of ['assisted', 'standard', 'expert'])
     assert.equal(result.event, 'arrival')
     assert.ok(['S', 'A', 'B'].includes(result.grade), result.grade)
     assert.equal(result.impacts, 0)
+  })
+
+// The towering take-off (#346): out of each timber clearing with the heaviest group aboard, in the
+// real wind, without touching the trees.
+for (const id of ['pickup-numa-woods', 'pickup-bowman-lake', 'pickup-lake-mcdonald', 'drop-numa-woods'])
+  test(`the autopilot climbs out of the clearing at ${id} before it tilts away under flight rules 2`, () => {
+    for (const handling of ['assisted', 'standard', 'expert']) {
+      const ground = loadGround(2, handling)
+      const from = siteById(id),
+        to = siteById('drop-rising-wolf')
+      const { x, z, heading } = from
+      const options = { model: rules2, handling, air: createAir(ground, { handling }) }
+      const flight = new Flight(ground, { x, z, y: ground.height(x, z), heading }, options)
+      flight.objective = to.courses[0]
+      const contact = new Touchdown(flight)
+      const autopilot = new Autopilot(flight)
+      autopilot.engage(to)
+      let drift = 0
+      for (let i = 0; i < 60 * 60 && Math.hypot(flight.x - x, flight.z - z) < 300; i++) {
+        const event = contact.update(1 / 60, autopilot.frame(1 / 60))
+        assert.notEqual(event?.type, 'impact', handling + ' ' + event?.reason)
+        if (autopilot.state === 'takeoff') drift = Math.max(drift, Math.hypot(flight.x - x, flight.z - z))
+      }
+      assert.ok(Math.hypot(flight.x - x, flight.z - z) >= 300, handling)
+      assert.ok(drift < 12, handling + ' drifted ' + drift)
+    }
   })
 
 // Slope landings (#347): Piegan Shoulder at B or better on every handling, the second runner
