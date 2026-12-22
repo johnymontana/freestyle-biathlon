@@ -135,7 +135,7 @@ export function mindReads(active, heat, rider, revision) {
   const fork = heat.course.glades.find((g) => g.type === 'shortcut')
   if (fork) {
     const { side } = forkSpan(fork, map.stride)
-    named.push({ statement: conditions, params: { run, ...forkWindow(fork, side) } })
+    named.push({ statement: conditions, params: { runs: [run], ...forkWindow(fork, side) } })
   }
   return named
 }

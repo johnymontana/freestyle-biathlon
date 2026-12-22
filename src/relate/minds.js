@@ -316,8 +316,8 @@ export async function openMinds(
         if (closed || failed) return null
         const samples = (stats.calls[statement.name] ??= [])
         const sent = draw
-        // Only an explicitly aborted statement can be retried. The first
-        // timeout waits for a draw. A repeatedly interrupted write yields
+        // Only an explicitly aborted statement can be retried.
+        // A repeatedly interrupted write yields
         // to the field until this rider's next slot. Keep the same snapshot
         // and never replay the preceding writes or hold a transaction open.
         for (let attempt = 0; !closed && !failed; attempt++) {
@@ -330,10 +330,11 @@ export async function openMinds(
             if (!timedOut(statement, error)) throw error
             if (closed || failed) return null
             if (!attempt) {
-              // The decision read may have crossed a draw while in
-              // flight. That draw was already reserved for this turn.
-              // Waiting for one more can cost eleven more ticks.
-              if (statement !== turnRead || !running || sent === draw)
+              // Posting the one read retry to the worker need not wait
+              // for another draw (up to eleven ticks). Both attempts
+              // count towards elapsed time. Never run two synchronous
+              // reads on the page or advance the writes to do this.
+              if (statement !== turnRead || !running || (!stats.worker && sent === draw))
                 await new Promise((resolve) => (waiting = resolve))
             } else {
               const state = statement.kind === 'write' && states.find((s) => s.mind.handle === handle)

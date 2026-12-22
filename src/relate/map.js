@@ -170,7 +170,7 @@ export function mapSteps(lattice, persona, beliefs = []) {
     // staged here, so the route read cannot choose a shortcut at load time.
     if (!warmed) {
       warmed = true
-      steps.push([conditions, { run: lattice.meta.run, ...window }])
+      steps.push([conditions, { runs: [lattice.meta.run], ...window }])
       steps.push([catalog.trialRoute, { from: entry, to }])
     }
   }

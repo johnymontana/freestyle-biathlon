@@ -56,7 +56,7 @@ export async function whatIf(engine, mind, proposal, risk) {
     mind.handle,
     async (tx) => {
       const facts = await tx.call(conditions, {
-        run: mind.run,
+        runs: [mind.run],
         lanes,
         first,
         last,

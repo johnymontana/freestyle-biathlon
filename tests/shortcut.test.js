@@ -84,7 +84,7 @@ test('only a hazard on this run and inside the shortcut window changes the trial
   await engine.call(mind.handle, loadBeliefs, {
     beliefs: [belief('well', run, p.first, lane), belief('ice', run, p.last, lane)],
   })
-  const [facts] = await engine.call(mind.handle, conditions, { ...p, run })
+  const [facts] = await engine.call(mind.handle, conditions, { ...p, runs: [run] })
   assert.equal(facts.ice, 2)
   assert.ok((await trial()).cost > clear.cost)
 })
@@ -103,7 +103,7 @@ test('a station counts once and equal hazards choose the lower lane for weaving'
   await see(33, right)
   const clear = await whatIf(engine, mind, p, persona.risk)
   await see(22, left)
-  const [facts] = await engine.call(mind.handle, conditions, { ...p, run: mind.run })
+  const [facts] = await engine.call(mind.handle, conditions, { ...p, runs: [mind.run] })
   assert.equal(facts.ice, 3 * 0.55)
   const weave = await whatIf(engine, mind, p, persona.risk)
   assert.ok(Math.abs(weave.cost - clear.cost - 4.5 * (1 - persona.risk)) < 1e-9)
@@ -316,7 +316,7 @@ test('real scouting at Spruce Hollow changes a fork entry to a piste veto', asyn
       assert.equal(field.stats.errors, 0)
       assert.equal(field.stats.calls[tryLine.name]?.length ?? 0, Number(trials))
       const { mind } = field.minds()[0]
-      const [facts] = await engine.call(mind.handle, conditions, { ...proposal(mind), run: mind.run })
+      const [facts] = await engine.call(mind.handle, conditions, { ...proposal(mind), runs: [mind.run] })
       assert.ok(facts.ice > 0)
       return {
         took: heat.events.some((e) => e.kind === 'fork'),

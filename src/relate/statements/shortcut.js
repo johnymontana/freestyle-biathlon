@@ -1,7 +1,8 @@
 import { statement } from './index.js'
 
 // Only ice and well beliefs carry the indexed spot coordinates used by
-// mind.turn. Read their live confidence without expanding ABOUT again.
+// mind.turn. As in that read, pass the one run as a list so the
+// engine can filter the indexed coordinates together.
 // One patch can cover several lanes on the narrow line (#151). Count only
 // the strongest belief per station. Keep its lane to see whether
 // the rider has a clear straight line. Cypher compares lists in order, so
@@ -9,14 +10,14 @@ import { statement } from './index.js'
 export const conditions = statement(
   'mind.shortcut',
   `MATCH (b:Belief)
-   WHERE b.run = $run AND b.lane IN $lanes AND b.st >= $first AND b.st <= $last
+   WHERE b.run IN $runs AND b.lane IN $lanes AND b.st >= $first AND b.st <= $last
    WITH b.st AS station, max([b.conf, -b.lane]) AS best
    WITH collect([station, $unit + best[0] * $loss]) AS patch, sum(best[0]) AS ice,
         count(DISTINCT CASE WHEN best[0] >= $threshold THEN best[1] END) AS blocked
    WITH patch, ice, $traffic / 2.0 + $recovery *
      (COUNT {
         MATCH (scar:Scar)
-        WHERE scar.run = $run AND point.distance(scar.at, point({x: $d, y: $x})) < 30
+        WHERE scar.run IN $runs AND point.distance(scar.at, point({x: $d, y: $x})) < 30
       } + CASE WHEN blocked = size($lanes) THEN $weave ELSE 0 END) AS penalty
    RETURN [[$first - 1, $unit + penalty]] + patch AS prices, ice,
           $base + penalty + ice * $loss AS cost`,

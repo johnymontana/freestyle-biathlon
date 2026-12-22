@@ -184,7 +184,7 @@ test('a decision is ready by tick twelve with eleven ticks a frame and paced wri
   }
 })
 
-test('a worker read can recover on the next draw without changing the twelve-tick deadline', async (t) => {
+test('a paced local read can recover on the next draw without changing the twelve-tick deadline', async (t) => {
   const heat = new Heat(course, entries(1), { seed: 4, rules: '2' })
   heat.riders[0].race.phase = 'ski'
   const reads = []
@@ -225,6 +225,40 @@ test('a worker read can recover on the next draw without changing the twelve-tic
   assert.equal(field.stats.late, 0)
   assert.equal(field.stats.missed, 0)
   assert.equal(field.stats.errors, 0)
+})
+
+test('a worker retries only the decision read before the next draw and charges both attempts', async (t) => {
+  const heat = new Heat(course, entries(1), { seed: 4, rules: '2' })
+  heat.riders[0].race.phase = 'ski'
+  const reads = []
+  const writes = []
+  let time = 0
+  const worker = {
+    ...engine,
+    pageTime: () => 0,
+    elapsed: () => time,
+    async call(db, statement, params, samples) {
+      if (statement === turn) {
+        reads.push(params)
+        time += 8
+        if (reads.length === 1) throw new Error('mind.turn: query timed out after 8ms')
+      } else if (reads.length) writes.push(statement.name)
+      return engine.call(db, statement, params, samples)
+    },
+  }
+  const field = await openMinds(worker, heat, { lines, lattice, callMs: 1 })
+  t.after(() => field.close())
+  field.frame()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(reads.length, 2)
+  assert.equal(reads[0], reads[1])
+  assert.equal(field.stats.elapsed(), 16)
+  assert.equal(field.stats.retries, 1)
+  assert.equal(field.stats.turns, 1)
+  assert.deepEqual(writes, [])
+  for (let i = 0; i < LAG; i++) heat.update(1 / 90, new Set(), 0)
+  assert.equal(field.stats.late, 0)
+  assert.equal(field.stats.missed, 0)
 })
 
 test('a turn timeout delivered after the next draw can still finish before tick twelve', async (t) => {

@@ -223,15 +223,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # Painting the full map-cache matrix alone takes several minutes
-  # under instrumentation. Give it one runner, shard the rest by file.
+  # Under coverage the tile cache and the simulated cast can each take
+  # several minutes. Keep long suites apart as new files enter the glob.
   coverage-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -244,15 +244,22 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Run serial coverage
         run: |
-          cache=tests/map-cache.test.js
-          if [[ ! -f "$cache" ]]; then
-            COVERAGE_SHARD="$SHARD/5" pnpm test:coverage
-          elif [[ "$SHARD" == 5 ]]; then
-            COVERAGE_FILES="$cache" COVERAGE_SHARD=1/1 pnpm test:coverage
-          else
-            others=$(printf '%s\n' tests/*.test.js | grep -Fxv "$cache")
-            COVERAGE_FILES="$others" COVERAGE_SHARD="$SHARD/4" pnpm test:coverage
-          fi
+          files=()
+          next=1
+          for file in tests/*.test.js; do
+            case "$file" in
+              tests/poses.test.js) group=1 ;;
+              tests/replay.test.js) group=2 ;;
+              tests/mind-loop.test.js) group=3 ;;
+              tests/heat.test.js) group=4 ;;
+              tests/map-cache.test.js|tests/map-golden.test.js) group=5 ;;
+              tests/rival-policy.test.js) group=6 ;;
+              *) group=$next; next=$((next % 4 + 1)) ;;
+            esac
+            if [[ "$group" == "$SHARD" ]]; then files+=("$file"); fi
+          done
+          test "${#files[@]}" -gt 0
+          COVERAGE_FILES="${files[*]}" COVERAGE_SHARD=1/1 pnpm test:coverage
         env:
           SHARD: ${{ matrix.shard }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -275,7 +282,7 @@ jobs:
           pattern: coverage-*
           path: coverage
       - name: Combined test coverage (report only)
-        run: node scripts/coverage-summary.mjs coverage/coverage-{1,2,3,4,5}/lcov.info
+        run: node scripts/coverage-summary.mjs coverage/coverage-{1,2,3,4,5,6}/lcov.info
 
   # Gate 1 (#197): race-quality bands under rules 2, 100 seeds on three courses. Prints pass or
   # fail for each band; a fail stops the job only once its milestone is marked closed in
