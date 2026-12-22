@@ -3,7 +3,50 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { lineObserver, pairedMoves, watchMoves, moveSummary } from '../scripts/relate/mind-measures.mjs'
 import { brain } from '../src/rivals/minded.js'
-import { tapedMinds } from '../src/relate/minds.js'
+import { dueIntent, LAG, tapedMinds } from '../src/relate/minds.js'
+import { intentFrom } from '../src/relate/think.js'
+
+test('a map lane lasts until the next turn can renew it, including on replay', () => {
+  for (const hz of [60, 90]) {
+    const rider = { id: 'a', race: { d: 100, lateral: -5 } }
+    const heat = { riders: [rider] }
+    const brainA = brain()
+    const route = [
+      { st: 10, lane: 2 },
+      { st: 11, lane: 1 },
+    ]
+    // At 60 Hz these are consecutive map requests on Wolf, ticks 68 and 81.
+    const renew = 68 + hz / 5 + 1
+    const log = [68, renew].map((tick, i) => {
+      const t = tick / hz
+      const at = { clock: (tick - LAG) / hz, station: 10, lane: i ? 1 : 2, held: i ? 1 : null }
+      const result = intentFrom({ route, beliefs: [], near: [] }, {}, at)
+      const pending = { result, due: tick }
+      assert.equal(result.lane, -7.5)
+      assert.equal(dueIntent(pending, { ticks: tick + 1, clock: t + 1 / hz }), result)
+      const applied = dueIntent(pending, { ticks: tick, clock: t })
+      return { rider: rider.id, tick, t, ...applied }
+    })
+    tapedMinds(heat, log, new Map([[rider.id, brainA]]))
+    for (let ticks = 68; ticks <= renew; ticks++) {
+      Object.assign(heat, { ticks, clock: ticks / hz })
+      brainA.due(rider, heat)
+      assert.equal(brainA.lane(rider, heat), -7.5, `tick ${ticks} at ${hz} Hz`)
+      rider.race.lateral = -7.5
+    }
+    assert.deepEqual(heat.intents, log)
+    // An arriving rival can interrupt a renewed lane while the intent is live.
+    const other = { phase: 'ski', d: 101, lateral: -6.5 }
+    heat.riders.push({ id: 'b', race: other })
+    assert.equal(brainA.lane(rider, heat), null)
+    other.d = 106
+    assert.equal(brainA.lane(rider, heat), null)
+    other.d = 140
+    assert.equal(brainA.lane(rider, heat), -7.5)
+    heat.clock = log[1].expiry
+    assert.equal(brainA.lane(rider, heat), null)
+  }
+})
 
 test('only used overrides count, once per turn, with shares over all turns', () => {
   const rider = { id: 'a', race: { lateral: 0 } }
@@ -57,8 +100,9 @@ test('only used overrides count, once per turn, with shares over all turns', () 
 })
 
 test('executor diagnostics exclude unused routes, rule matches and infeasible tactics', () => {
-  const rider = { id: 'a', race: { lateral: 0 } }
-  const heat = { riders: [rider, { id: 'b' }], ticks: 1, clock: 0 }
+  const rider = { id: 'a', race: { lateral: 0, d: 0 } }
+  const rival = { id: 'b', race: { phase: 'ski', lateral: 5, d: 0 } }
+  const heat = { riders: [rider, rival], ticks: 1, clock: 0 }
   const b = brain()
   const brains = new Map([[rider.id, b]])
   const moves = watchMoves(brains)

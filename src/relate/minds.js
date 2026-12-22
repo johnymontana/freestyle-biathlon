@@ -13,7 +13,9 @@
 import { createMind, disprove, readTurn, freeMind, intend, perceive } from './mind.js'
 import { courseLattice, stationAt } from './lattice.js'
 import { forkLane, forkStation, laneAt, sense, missingSnow } from './senses.js'
-import { intentFrom, treeCells } from './think.js'
+import { intentFrom, THINK, treeCells } from './think.js'
+import { shove } from '../race.js'
+import { towShare } from '../speed.js'
 import { randomFrom } from '../botany.js'
 import { replan } from './map.js'
 import { approach, shortcuts, whatIf } from './shortcut.js'
@@ -22,7 +24,7 @@ import { learn, rank } from './learn.js'
 import { tactics } from '../rivals/tactics.js'
 import { contest, record, track } from '../rivals/learn.js'
 import { FRAME_BUDGET_MS, scheduler } from './scheduler.js'
-import { execute, laneOf, live } from '../rivals/intent.js'
+import { execute, intent, laneOf, live } from '../rivals/intent.js'
 import { perceive as perceiveRace } from '../rivals/perceive.js'
 import { mindSeed } from './seed.js'
 import { startGate } from './gossip.js'
@@ -34,6 +36,31 @@ export const LAG = 12
 
 // Stations a rider moves before it looks at the snow again.
 export const SENSE_EVERY = 2
+
+// Start a map lane's hold when the rider receives it. Otherwise the
+// 12-tick decision lag leaves just six ticks of steering at 60 Hz,
+// even when consecutive turns request the same lane. A late answer
+// keeps its original expiry. Tapes already carry the applied expiry.
+export function dueIntent({ result, due }, heat) {
+  return result?.reason === 'map' && heat.ticks === due && live(result, heat.clock)
+    ? intent({ ...result, expiry: heat.clock + THINK.hold })
+    : result
+}
+
+// A pass or shove can bring another rider into the crossing during
+// the lag or the hold. Yield the lane while they are within reach.
+function crowded(rider, heat, lane) {
+  const r = rider.race
+  if (r.line || Math.abs(laneAt(lane) - laneAt(r.lateral)) > 1) return true
+  for (const other of heat.riders) {
+    const b = other.race
+    if (other === rider || b.line || b.phase !== 'ski') continue
+    if (towShare(b.d - r.d, b.lateral - r.lateral)) return true
+    if (Math.abs(b.d - r.d) >= shove.along) continue
+    if (b.lateral >= Math.min(r.lateral, lane) - 2 && b.lateral <= Math.max(r.lateral, lane) + 2) return true
+  }
+  return false
+}
 
 // The falls that write a crash belief: losing balance is what ice and wells do to a rider.
 // Trees, landings and knockdowns say nothing about the snow.
@@ -55,7 +82,7 @@ function holders(log, states) {
       const before = held.get(rider.id) ?? null
       if (states) {
         const state = states.get(rider.id)
-        const report = record(state, rider, h, it)
+        const report = record(state, rider, h, it, { keepPass: true })
         if (report) state.reports.push(report)
       }
       held.set(rider.id, it)
@@ -87,7 +114,9 @@ function holders(log, states) {
       return stay
     },
     lane(rider, h) {
-      const offset = laneOf(held.get(rider.id), h.clock)
+      const it = held.get(rider.id)
+      const offset = laneOf(it, h.clock)
+      if (offset !== null && it.reason === 'map' && crowded(rider, h, offset)) return null
       // The policy only asks when a tactic has left steering free. It
       // follows the branch instead of this offset while on a fork.
       const trial = states?.get(rider.id)?.trial
@@ -515,7 +544,7 @@ export async function openMinds(
         stats.missed++
         return false
       }
-      hold.take(rider, p.result, h)
+      hold.take(rider, dueIntent(p, h), h)
       return p.result !== null
     },
     inputs: hold.inputs,

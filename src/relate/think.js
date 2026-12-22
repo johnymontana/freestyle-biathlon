@@ -18,7 +18,8 @@ export const THINK = {
   respect: 0.7,
   // A hazard belief counts when conf × (1 - risk) reaches this.
   hazard: 0.3,
-  // Includes the decision lag. Recheck the lane within a station at race speed.
+  // Maximum age on arrival. A timely route step gets this much steering
+  // from receipt. An emergency diversion includes the decision lag.
   hold: 0.3,
   // Hazard beliefs this many stations ahead of the rider steer it.
   stations: 4,

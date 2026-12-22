@@ -122,6 +122,9 @@ test('a passing contest learns from the rule, ranks three racing moves and reche
   }
   const first = await rank(engine, mind, chance)
   assert.equal(first.rows[0].n, 2)
+  const weighted = (n) => ({ ...first, rows: [{ ...first.rows[0], n }] })
+  assert.equal(learnedIntent(weighted(0.9), persona, 0.5, 0), null)
+  assert.ok(learnedIntent(weighted(1), persona, 0.5, 0))
   const explore = () => {
     const random = randomFrom(7)
     return Array.from({ length: 12 }, () => learnedIntent(first, persona, random(), 0).tactic)
@@ -323,4 +326,58 @@ test('a lane earns one outcome for continuous steering, none for a blocked reque
   assert.equal(result.tactic, 'settle')
   assert.ok(Math.abs(result.seconds - (8 / 14 - 0.4)) < 1e-9)
   assert.equal(record(state, a, heat, null), null)
+})
+
+test('a held pass earns the place won after a mind refresh, only once', () => {
+  for (const learned of [false, true]) {
+    const { heat, a, b } = duel(7)
+    b.race.d += 4
+    // With a shove on cooldown the rule still draws the slingshot at 1.5 m.
+    Object.assign(a.race, { tow: 0.8, boost: 40, shoveWait: 1 })
+    const view = viewOf(a, heat)
+    const state = { reports: [] }
+    const move = learned ? { reason: 'payoff', tactic: 'slingshot', target: b.id } : null
+    record(state, a, heat, move)
+    heat.clock += 0.1
+    track(state, a, heat, view, learned ? 'draft' : 'slingshot', learned)
+    a.race.boost -= 1
+    heat.clock += 0.04
+    assert.equal(record(state, a, heat, null, { keepPass: true }), null)
+    a.race.d = b.race.d - 1.5
+    const close = viewOf(a, heat)
+    assert.equal(pick(close, persona), 'slingshot')
+    track(state, a, heat, close, 'slingshot')
+    a.race.d = b.race.d + 0.5
+    a.race.boost -= 4
+    heat.clock += 0.2
+    const result = record(state, a, heat, null, { keepPass: true })
+    assert.deepEqual([result.tactic, result.target, result.places, result.spent], ['slingshot', b.id, 1, 5])
+    assert.deepEqual(state.reports, [])
+    assert.equal(record(state, a, heat, null, { keepPass: true }), null)
+  }
+})
+
+test('a draw replacing a held pass or contact settles it before a later crossing', () => {
+  for (const hit of [false, true]) {
+    const { heat, a, b } = duel(7)
+    b.race.d += 4
+    Object.assign(a.race, { tow: 0.8, boost: 40 })
+    const view = viewOf(a, heat)
+    const state = { reports: [] }
+    record(state, a, heat, null)
+    track(state, a, heat, view, 'slingshot')
+    heat.clock += 0.1
+    a.race.boost -= 2
+    if (hit) heat.events.push({ kind: 'shove', rider: b.id, victim: a.id, d: a.race.d, ax: 0 })
+    const result = record(state, a, heat, null, { keepPass: true })
+    track(state, a, heat, view, 'settle')
+    const outcome = hit ? result : state.reports.shift()
+    assert.deepEqual(
+      [outcome.tactic, outcome.places, outcome.spent, outcome.scars.length],
+      ['slingshot', 0, 2, +hit],
+    )
+    a.race.d = b.race.d + 1
+    assert.equal(record(state, a, heat, null, { keepPass: true }), null)
+    assert.deepEqual(state.reports, [])
+  }
 })
