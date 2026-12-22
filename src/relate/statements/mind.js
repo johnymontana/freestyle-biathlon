@@ -98,23 +98,20 @@ export const intended =
 // One turn's perception (#59, #202): the rider's situation on the Self ($s: place, gapAhead,
 // gapBehind, boost, balance, chain, toRange, toFinish, and under rules 2 tow and penalties, and
 // view) and a NEAR to each rider in view
-// ($near: up to four ids with changes to along, across, closing and tow).
-// Direct catalog callers can still send the complete rows. Retain each link as
-// long as that rider stays in view. Deleting and recreating all four every turn
-// grows the store even when the field never changes. Clear stale links before
-// UNWIND so an empty view still records the situation and removes the last links.
+// ($ids: up to four riders, $changes: updates to along, across, closing
+// and tow by id). Seek them together. Delete stale links first, even if
+// nobody remains. Retain the links to riders who stay in view.
 export const perceive = statement(
   'mind.perceive',
   `MATCH (me:Self)
    SET me += $s, me.t = $t
    WITH me
    CALL (me) {
-     MATCH (me)-[old:NEAR]->(r) WHERE NOT r.id IN [n IN $near | n.id] DELETE old
+     MATCH (me)-[old:NEAR]->(r) WHERE NOT r.id IN $ids DELETE old
    }
-   UNWIND $near AS n
-   MATCH (r:Rival) WHERE r.id = n.id
+   MATCH (r:Rival) WHERE r.id IN $ids
    MERGE (me)-[a:NEAR]->(r)
-   SET a += coalesce(n.changes, n {.along, .across, .closing, .tow})`,
+   SET a += $changes[r.id]`,
   'write',
   1,
 )
@@ -221,6 +218,17 @@ export const loadSteps = statement(
   null,
 )
 
+// Materialize only the immutable baked plan once, inside the seeding
+// transaction. There is one Step per station, starting at zero. Changes
+// to MGLIDE prices and the private route still need live graph reads.
+export const indexPlan = statement(
+  'mind.indexPlan',
+  `MATCH (s:Step) WITH s ORDER BY s.station
+   WITH collect(s.lane) AS lanes MATCH (me:Self) SET me.lineLanes = lanes`,
+  'write',
+  null,
+)
+
 // $n: the number of steps. The predicates stay in WHERE (relatedb/relate#2165).
 export const linkSteps = statement(
   'mind.linkSteps',
@@ -288,8 +296,7 @@ export const resent =
 
 // The decision projection needed during a race. Positions come from this frame's snapshot,
 // so read FEELS just once and leave the NEAR write out of the decision's critical path.
-// The seeded line has one immutable Step per station. Probe four integer
-// keys in both station indices instead of expanding a variable-length path.
+// Use the same four stations for the plan slice and the hazard lookup.
 export const turn = statement(
   'mind.turn',
   `MATCH (me:Self)
@@ -298,8 +305,7 @@ export const turn = statement(
                WHERE s.station IN $window AND s.run IN $runs
                  AND b.kind IN ['ice','well']
                RETURN {st: s.station, lane: s.lane, kind: b.kind, conf: b.conf} } AS beliefs,
-     COLLECT { MATCH (n:Step) WHERE n.station IN $window
-               RETURN {st: n.station, lane: n.lane} } AS steps,
+     me.lineLanes[$s..$end] AS lanes,
      COLLECT { MATCH (me)-[f:FEELS]->(r:Rival) WHERE r.id IN $near
                RETURN {id: r.id, grudge: f.grudge, respect: f.respect, mate: f.mate} } AS feelings`,
   'read',

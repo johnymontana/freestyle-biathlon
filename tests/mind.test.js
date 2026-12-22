@@ -113,6 +113,10 @@ test('a seeded mind for Rising Wolf has the expected node counts by label and on
     count(mind.handle, 'MATCH (:Step)-[r:THEN]->(:Step) RETURN count(r)'),
     lattice.meta.stations - 1,
   )
+  assert.deepEqual(
+    read(mind.handle, 'MATCH (me:Self) RETURN me.lineLanes AS lanes')[0].lanes,
+    read(mind.handle, 'MATCH (s:Step) RETURN s.lane AS lane ORDER BY s.station').map((s) => s.lane),
+  )
   assert.equal(count(mind.handle, 'MATCH (:Belief)-[r:ABOUT]->(:Spot) RETURN count(r)'), beliefs.length)
   // The study's mind held 800 beliefs about 786 places.
   assert.ok(beliefs.length > 300 && beliefs.length < 1000, `${beliefs.length} beliefs`)

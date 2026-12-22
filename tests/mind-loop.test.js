@@ -300,7 +300,15 @@ test('the loop statements keep within their budgets on a seeded Rising Wolf mind
     ]
     for (const [statement, params] of [
       [catalog.situation, () => ({ s: situation, t: 30 })],
-      [catalog.perceive, () => ({ s: situation, t: 30, near })],
+      [
+        catalog.perceive,
+        () => ({
+          s: situation,
+          t: 30,
+          ids: near.map((n) => n.id),
+          changes: Object.fromEntries(near.map(({ id, ...changes }) => [id, changes])),
+        }),
+      ],
       [catalog.witness, () => ({ seen: seen() })],
       [catalog.sawSnow, () => ({ saw })],
       [catalog.decide, () => ({ s: 60, run: 13, near: ['r1', 'r2'] })],

@@ -126,6 +126,7 @@ export function seedSteps(
     ...(map ? mapSteps(lattice, persona, beliefs) : []),
     [catalog.loadSteps, { steps }],
     [catalog.linkSteps, { n: steps.length }],
+    [catalog.indexPlan],
     [catalog.turn, turnWindow(0, lattice.meta.run, [])],
     // The wider inspection read is useful in development and tooling only.
     ...(import.meta.env?.PROD ? [] : [[catalog.decide, { s: 0, run: lattice.meta.run, near: [] }]]),
@@ -185,10 +186,10 @@ export async function decide(engine, mind, { station, run, near = [] }) {
   }
 }
 
-// Both station probes use the same four keys. Keep the run restriction
+// The plan and snow probes use the same four keys. Keep the run restriction
 // in the graph even when two courses use the same station numbers.
 export function turnWindow(s, run, near) {
-  return { window: [s, s + 1, s + 2, s + 3], runs: [run], near }
+  return { s, end: s + 4, window: [s, s + 1, s + 2, s + 3], runs: [run], near }
 }
 
 // Join the four visible riders to this mind's feelings before recording the snapshot.
@@ -201,10 +202,10 @@ export async function readTurn(engine, mind, station, near) {
   )
   const rows = await engine.call(mind.handle, catalog.turn, params)
   if (!rows?.length) return null
-  const { beliefs, steps, feelings } = rows[0]
+  const { beliefs, lanes, feelings } = rows[0]
   return {
     beliefs,
-    steps,
+    steps: lanes.map((lane, i) => ({ st: station + i, lane })),
     near: near.map((n) => ({ ...n, ...feelings.find((f) => f.id === n.id) })).sort(byKey('id')),
   }
 }
@@ -242,17 +243,13 @@ export async function perceive(engine, mind, { situation, near, seen }, saw, t, 
         changes[key] = n[key]
         changed = true
       }
-    return { id: n.id, changes }
+    return [n.id, changes]
   })
-  const write = (statement, fields) => engine.call(mind.handle, statement, { s, t, ...fields })
-  let result
-  if (!same) result = await write(catalog.perceive, { near: updates })
-  else if (changed)
-    result = await write(catalog.refreshNear, {
-      changes: Object.fromEntries(updates.map((u) => [u.id, u.changes])),
-    })
-  else result = await write(catalog.situation)
-  if (result === null) return null
+  const params = { s, t }
+  if (!same || changed) params.changes = Object.fromEntries(updates)
+  if (!same) params.ids = Object.keys(params.changes)
+  const statement = same ? (changed ? catalog.refreshNear : catalog.situation) : catalog.perceive
+  if ((await engine.call(mind.handle, statement, params)) === null) return null
   mind.situation = { ...situation }
   mind.inView = near.map((n) => ({ ...n }))
   if (seen.length && (await engine.call(mind.handle, catalog.witness, { seen })) === null) return null
