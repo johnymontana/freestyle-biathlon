@@ -2865,9 +2865,8 @@ function stepRace(dt, input, steer) {
   // Simulate adds up over ticks the frame cap skips, until the next drawn frame is measured.
   const minds = phases?.ms.minds
   phases?.begin()
-  // At most one rider mind thinks a frame; its intent takes effect a few ticks on (#59).
-  riderMinds?.frame()
-  if (__RELATE__) debug?.frame()
+  // The paddock gets its usual turn before the countdown advances.
+  if (__RELATE__ && phase === 'count') riderMinds?.frame()
   const n = Math.ceil(dt / SUBSTEP)
   const shooting = rangeInput()
   for (let i = 0; i < n && race.phase !== 'done'; i++) {
@@ -2881,6 +2880,13 @@ function stepRace(dt, input, steer) {
       sound.rangeCue(cue, world.conditions.gusts)
       if (cue.kind === 'wind') notify(cue.rising ? 'Wind rising' : 'Wind easing')
     }
+  }
+  // Sample the position we are about to draw. Starting a worker read
+  // before the loop spends up to eleven of its twelve ticks before a
+  // reply can run, even if the worker answers immediately.
+  if (__RELATE__) {
+    if (phase !== 'count' && race.phase !== 'done') riderMinds?.frame()
+    debug?.frame()
   }
   // A bump (#145, rules 2): the player hears it and the HUD flinches, once per jostle (#263).
   // A shove that did not knock the player down jostles too; the field already plays the shove.

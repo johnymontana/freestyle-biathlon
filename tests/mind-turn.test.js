@@ -184,6 +184,49 @@ test('a decision is ready by tick twelve with eleven ticks a frame and paced wri
   }
 })
 
+test('a worker read can recover on the next draw without changing the twelve-tick deadline', async (t) => {
+  const heat = new Heat(course, entries(1), { seed: 4, rules: '2' })
+  heat.riders[0].race.phase = 'ski'
+  const reads = []
+  const slow = {
+    ...engine,
+    async call(db, statement, params, samples) {
+      if (statement === turn) {
+        reads.push({ tick: heat.ticks, params })
+        if (reads.length === 1) throw new Error('mind.turn: query timed out after 8ms')
+      }
+      return engine.call(db, statement, params, samples)
+    },
+  }
+  const field = await openMinds(slow, heat, { lines, lattice, callMs: 1, budgetMs: Infinity })
+  t.after(() => field.close())
+  // stepRace runs a draw's substeps synchronously, then posts the
+  // snapshot to the worker. Replies can only run between draws.
+  const draw = async (ticks) => {
+    for (let i = 0; i < ticks; i++) heat.update(1 / 90, new Set(), 0)
+    field.frame()
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  await draw(11)
+  assert.equal(reads.length, 1)
+  const start = heat.ticks
+  assert.equal(field.dueNext(start + 11), false)
+  assert.equal(field.dueNext(start + 12), true)
+  await draw(11)
+  assert.deepEqual(
+    reads.map((r) => r.tick),
+    [start, start + 11],
+  )
+  assert.equal(reads[0].params, reads[1].params)
+  assert.equal(field.dueNext(start + 12), true)
+  await draw(1)
+  assert.equal(field.dueNext(start + 12), false)
+  assert.equal(field.stats.retries, 1)
+  assert.equal(field.stats.late, 0)
+  assert.equal(field.stats.missed, 0)
+  assert.equal(field.stats.errors, 0)
+})
+
 test('do not turn through traffic, jump two lanes or keep recovering on stable snow', () => {
   const persona = { risk: 0.1 }
   const at = { clock: 10, station: 50, lane: 4, lateral: 0, balance: 1 }

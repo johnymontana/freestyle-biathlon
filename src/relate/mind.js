@@ -125,7 +125,6 @@ export function seedSteps(
     [catalog.loadBeliefs, { beliefs }],
     ...(map ? mapSteps(lattice, persona, beliefs) : []),
     [catalog.loadSteps, { steps }],
-    [catalog.linkSteps, { n: steps.length }],
     [catalog.indexPlan],
     [catalog.turn, turnWindow(0, lattice.meta.run, [])],
     // The wider inspection read is useful in development and tooling only.

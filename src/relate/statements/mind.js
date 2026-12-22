@@ -39,7 +39,6 @@ export const stepStation = statement(
   'schema',
   null,
 )
-export const stepI = statement('mind.stepI', 'CREATE INDEX step_i FOR (s:Step) ON (s.i)', 'schema', null)
 export const rivalId = statement(
   'mind.rivalId',
   'CREATE INDEX rival_id FOR (r:Rival) ON (r.id)',
@@ -66,7 +65,6 @@ export const schema = [
   spotStation,
   hazardStation,
   stepStation,
-  stepI,
   rivalId,
   tacticName,
   seenSeq,
@@ -224,9 +222,17 @@ export const loadBeliefs = statement(
 )
 
 // $steps: [{i, station, lane, action}], one per station of the rider's baked line.
+// Link the nodes we just created in order. This avoids a second Step
+// index and two seeks per link on every mind.
 export const loadSteps = statement(
   'mind.loadSteps',
-  'UNWIND $steps AS st CREATE (:Step {i: st.i, station: st.station, lane: st.lane, action: st.action})',
+  `UNWIND $steps AS st
+   CREATE (s:Step) SET s = st
+   WITH s ORDER BY s.i
+   WITH collect(s) AS plan
+   UNWIND range(0, size(plan) - 2) AS i
+   WITH plan[i] AS a, plan[i + 1] AS b
+   CREATE (a)-[:THEN]->(b)`,
   'write',
   null,
 )
@@ -238,17 +244,6 @@ export const indexPlan = statement(
   'mind.indexPlan',
   `MATCH (s:Step) WITH s ORDER BY s.station
    WITH collect(s.lane) AS lanes MATCH (me:Self) SET me.lineLanes = lanes`,
-  'write',
-  null,
-)
-
-// $n: the number of steps. The predicates stay in WHERE (relatedb/relate#2165).
-export const linkSteps = statement(
-  'mind.linkSteps',
-  `UNWIND range(0, $n - 2) AS i
-   MATCH (a:Step) WHERE a.i = i
-   MATCH (b:Step) WHERE b.i = i + 1
-   CREATE (a)-[:THEN]->(b)`,
   'write',
   null,
 )
