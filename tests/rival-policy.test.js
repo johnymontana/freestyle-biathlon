@@ -23,7 +23,23 @@ import {
 } from '../src/rivals/marksman.js'
 import { rangeRandom } from '../src/marksmanship.js'
 import { persona as castMember } from '../src/rivals/personas.js'
-import { TACTICS, WEAKER, choose, pick, tactics, viewOf } from '../src/rivals/tactics.js'
+import {
+  MISTIMED,
+  RANGE_TACTICS,
+  TACTICS,
+  WEAKER,
+  approachOf,
+  choose,
+  leaves,
+  mistimes,
+  patience,
+  pick,
+  rangeTactics,
+  tactics,
+  viewOf,
+  waits,
+} from '../src/rivals/tactics.js'
+import { director } from '../src/rivals/director.js'
 import { cast, lineup, validateCast } from '../src/rivals/personas.js'
 import { grid } from './grid.js'
 
@@ -608,5 +624,105 @@ test('policy v3 races as v2 off the graded range, and on it repeats from its see
     )
   } finally {
     Math.random = real
+  }
+})
+
+// Policy v3's range tactics (#324).
+test('each range tactic is chosen in its set-up and not in its opposite', () => {
+  const p = (o = {}) => ({ skill: 0.7, aggression: 0.3, accuracy: 0.8, composure: 0.6, mistake: 0.5, ...o })
+  const near = { toRange: 80, grade: 2, edge: 0, passOn: false }
+  // Ease: an edge in accuracy, or a steep grade, near the range; not far from it or with neither.
+  assert.equal(approachOf({ ...near, edge: 0.1 }, p(), 0.5), 'ease')
+  assert.equal(approachOf({ ...near, grade: 9 }, p(), 0.5), 'ease')
+  assert.equal(approachOf(near, p(), 0.5), null)
+  assert.equal(approachOf({ ...near, toRange: 300, grade: 9 }, p(), 0.5), null)
+  // Charge: an aggressive rider, or a pass on; never a calm rider with no pass.
+  assert.equal(approachOf(near, p({ aggression: 0.9 }), 0.99), 'charge')
+  assert.equal(approachOf({ ...near, passOn: true }, p(), 0.99), 'charge')
+  assert.notEqual(approachOf({ ...near, grade: 9 }, p({ aggression: 0.1 }), 0.5), 'charge')
+  // With reasons for both, aggression decides: an aggressive rider eases less.
+  const share = (aggression) => {
+    let eases = 0
+    for (let k = 0; k < 100; k++)
+      eases += approachOf({ ...near, grade: 9, passOn: true }, p({ aggression }), k / 100) === 'ease'
+    return eases
+  }
+  assert.ok(share(0.2) > share(0.8))
+  // Wait: a falling gust above the mean or a racing pulse; not a rising wind, nor once patience
+  // or the time for it has run out.
+  const mat = { wind: 0.9, mean: 0.6, falling: true, bpm: 130, waited: 0, t: 5 }
+  assert.ok(waits(mat, p()))
+  assert.ok(!waits({ ...mat, falling: false }, p()))
+  assert.ok(waits({ ...mat, falling: false, bpm: 155 }, p()))
+  assert.ok(!waits({ ...mat, wind: 0.4 }, p()))
+  assert.ok(!waits({ ...mat, waited: patience(p()) }, p()))
+  assert.ok(!waits({ ...mat, t: RANGE_TACTICS.late }, p()))
+  assert.ok(patience(p({ composure: 0.9 })) > patience(p({ composure: 0.1 })))
+  assert.ok(patience(p({ composure: 1 })) <= RANGE_TACTICS.wait)
+  // Leave: one target up, a spare to load and the rider behind within the loading time.
+  const empty = { standing: 1, spares: 2, behind: 1, loading: 2.5 }
+  assert.ok(leaves(empty))
+  assert.ok(!leaves({ ...empty, behind: 6 }))
+  assert.ok(!leaves({ ...empty, standing: 2 }))
+  assert.ok(!leaves({ ...empty, spares: 0 }))
+  // A mistimed range tactic counts as a mistake does: more often for a careless, less skilled rider.
+  const mistakes = (o) =>
+    Array.from({ length: 1000 }, (_, k) => mistimes(p(o), k / 1000)).filter(Boolean).length
+  assert.ok(mistakes({ mistake: 0.75, skill: 0.5 }) > mistakes({ mistake: 0.25, skill: 0.9 }))
+  for (const [name, instead] of Object.entries(MISTIMED)) assert.notEqual(name, instead)
+  assert.deepEqual(rangeTactics.ease({ boost: 50 }), { tuck: false, boost: false })
+  assert.equal(rangeTactics.charge({ boost: 50 }).boost, true)
+})
+
+test('only policy v3 takes range tactics, and logs each in the heat event log', () => {
+  const course = makeCourse(grid, 'rising-wolf')
+  const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/rising-wolf.json', import.meta.url)))
+  const heat = (policy, rules) => {
+    const h = new Heat(
+      course,
+      cast.slice(0, 8).map((p) => ({ id: p.id, name: p.name, persona: p, drive: policy(p, lines) })),
+      { seed: 2, rules },
+    )
+    const names = new Set()
+    for (let k = 0; k < 400 / dt && !h.done; k++) {
+      h.update(dt, new Set(), 0)
+      for (const r of h.riders) if (r.tactic) names.add(r.tactic)
+    }
+    return { h, names, logged: h.events.filter((e) => e.kind === 'tactic') }
+  }
+  for (const [policy, rules] of [
+    [v2, '3'],
+    [v2, '2'],
+    [v3, '2'],
+  ]) {
+    const { logged, names } = heat(policy, rules)
+    assert.deepEqual(logged, [])
+    for (const name of Object.keys(rangeTactics)) assert.ok(!names.has(name), name)
+  }
+  const { logged, names } = heat(v3, '3')
+  const chosen = new Set(logged.map((e) => e.tactic))
+  for (const name of ['ease', 'charge']) assert.ok(chosen.has(name) && names.has(name), name)
+  for (const e of logged) assert.ok(typeof e.mistimed === 'boolean' && e.range >= 0, JSON.stringify(e))
+  // baseline never chooses one either: it has no tactics at all.
+  const base = new Heat(course, entries(4), { seed: 2, rules: '3' })
+  run(base)
+  assert.ok(!base.events.some((e) => e.kind === 'tactic'))
+})
+
+test('under the graded range the director sends no catch-up help for 5 s after a range', () => {
+  const rider = (id, d, phase = 'ski') => ({ id, persona: {}, race: { d, phase, speed: 20 }, start: 0 })
+  for (const range of [1, 2]) {
+    const front = rider('front', 1000)
+    const back = rider('back', 700, 'leaving')
+    const heat = { riders: [front, back], course: { length: 3000 }, ruleset: { range }, clock: 10, ticks: 1 }
+    const dir = director({ player: null })
+    dir.update(heat)
+    Object.assign(heat, { clock: 12, ticks: 2 })
+    back.race.phase = 'ski'
+    dir.update(heat)
+    assert.equal(back.intent.mode, range === 2 ? null : 'risk', `range ${range} at 2 s`)
+    Object.assign(heat, { clock: 15.6, ticks: 3 })
+    dir.update(heat)
+    assert.equal(back.intent.mode, 'risk', `range ${range} after 5 s`)
   }
 })

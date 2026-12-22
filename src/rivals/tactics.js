@@ -209,3 +209,73 @@ export const tactics = {
   // reset is held while the tactic lasts; the policy presses it only while the rider is down.
   recover: (v) => ({ reset: true, tuck: false, boost: false, aim: { at: clamp(v.lateral, -4, 4) } }),
 }
+
+// Range tactics of rider policy v3 (#324), under the graded range only: how a rider comes into a
+// range and what it does on the mat. Like the tactics above they are fixed rules from the persona
+// and what the rider sees; the policy passes every roll. Start values, tuned in #328 and #329.
+export const RANGE_TACTICS = {
+  // Metres before a range inside which a rider eases in or charges.
+  approach: 120,
+  // Easing in pays when the rider's accuracy beats the mean of the riders near it by this much,
+  // or from this grade up.
+  edge: 0.05,
+  steep: 8,
+  // Metres either way along the course within which riders count as near.
+  near: 60,
+  // A rider at least this aggressive charges; a pass is on with the rider ahead this close.
+  charge: 0.65,
+  pass: 14,
+  // On the mat a rider holds fire at most this many seconds, scaled by its composure, while the
+  // wind is above the grade's mean and falling, or its pulse is above pulse.
+  wait: 2.5,
+  pulse: 150,
+  // No rider holds fire once this many seconds into a range: it shoots on.
+  late: 14,
+}
+const RT = RANGE_TACTICS
+
+// What a mistimed range tactic does instead: ease where it should charge and charge where it
+// should ease, shoot through where it should wait, load where it should leave.
+export const MISTIMED = { ease: 'charge', charge: 'ease', wait: 'shoot', leave: 'load' }
+
+// Whether a roll from 0 to 1 mistimes a range tactic, counted as choose counts a mistake: under
+// mistake × (1 - skill) × TACTICS.mistake, so a Relaxed field mistimes more.
+export const mistimes = (p, roll) => roll < (p.mistake ?? 0.5) * (1 - p.skill) * T.mistake
+
+// How a rider comes into a range (#324), or null outside the approach. s: { toRange, metres to
+// the next range; grade; edge, the rider's accuracy less the mean of the riders near it, or 0 with
+// none near; passOn, whether a pass on the rider ahead is on }. roll, from 0 to 1, settles a rider
+// with reasons for both, and makes an aggressive rider charge where easing would pay.
+export function approachOf(s, p, roll) {
+  if (!(s.toRange > 0 && s.toRange <= RT.approach)) return null
+  const ease = s.edge >= RT.edge || s.grade >= RT.steep
+  const charge = p.aggression >= RT.charge || s.passOn
+  if (ease && charge) return roll < p.aggression ? 'charge' : 'ease'
+  if (ease) return roll < p.aggression * p.aggression ? 'charge' : 'ease'
+  return charge ? 'charge' : null
+}
+
+// The inputs of each approach.
+export const rangeTactics = {
+  // Stop boosting and stand out of the tuck, so the pulse falls before the mat.
+  ease: () => ({ tuck: false, boost: false }),
+  // Boost to the mat for the lead lane's clear air, pulse or no.
+  charge: (v) => ({ tuck: true, boost: v.boost > 0, brake: false }),
+}
+
+// The longest a rider of this composure holds fire on one range, in seconds.
+export const patience = (p) => RT.wait * (0.4 + 0.6 * (p.composure ?? p.accuracy ?? 0.5))
+
+// Whether a rider on the mat holds fire now (#324). s: { wind, the crosswind's strength now, 0 to
+// 1; mean, the grade's mean wind; falling, whether it is easing; bpm; waited, seconds already held
+// on this range; t, seconds since the rider reached the mat }.
+export function waits(s, p) {
+  if (s.waited >= patience(p) || s.t >= RT.late) return false
+  return (s.wind > s.mean && s.falling) || s.bpm > RT.pulse
+}
+
+// Whether a rider with targets standing and its magazine empty leaves the range rather than load a
+// spare by hand (#324). s: { standing, targets still up; spares, left; behind, seconds until the
+// nearest rider behind reaches the rider's place, Infinity with none; loading, seconds a spare
+// takes to load }. Only with one target standing and the rider behind within the loading time.
+export const leaves = (s) => s.standing === 1 && s.spares > 0 && s.behind <= s.loading

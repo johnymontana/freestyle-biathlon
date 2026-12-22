@@ -18,7 +18,8 @@ import { cos, exp, hypot, log, square } from '../portable-math.js'
 // - read: how well a rider clicks for the wind, from its accuracy, and what a swirl takes off.
 // - settle, first, gap, skill, missed: the cadence. The first shot comes MAT[stage] + settle +
 //   first + (1 - accuracy) s after the rider reaches the mat; each later one the bolt + settle's
-//   breath + gap + skill × (1 - accuracy) s after the last, and missed s more after a miss.
+//   breath + gap + skill × (1 - accuracy) s after the last, and missed s more after a miss; past
+//   hurry s into the range, with neither the breath nor the miss's extra.
 export const MARKSMAN = Object.freeze({
   base: Object.freeze({ prone: 0.42, standing: 0.435 }),
   grade: 0.03,
@@ -30,12 +31,13 @@ export const MARKSMAN = Object.freeze({
   read: Object.freeze({ floor: 0.5, skill: 0.5, swirl: 0.3 }),
   // Pressure, from 0 to 1: shooting beside the leader, the last stage, a miss on this stage.
   weights: Object.freeze({ beside: 0.45, last: 0.15, missed: 0.4 }),
-  settle: Object.freeze({ prone: 3.2, standing: 2.8 }),
-  breathe: 0.45,
+  settle: Object.freeze({ prone: 2.9, standing: 2.5 }),
+  breathe: 0.4,
   first: 0.6,
   gap: 0.5,
   skill: 1.2,
   missed: 0.4,
+  hurry: 17,
 })
 const M = MARKSMAN
 
@@ -123,6 +125,7 @@ export function hitChance(sigma, shift = 0) {
 // Seconds from reaching the mat to the first shot, mat time included.
 export const firstShot = (stage, accuracy) => MAT[stage] + M.settle[stage] + M.first + (1 - accuracy)
 
-// Seconds from one shot to the next: the bolt, a breath, and longer after a miss.
-export const nextShot = (bolt, accuracy, missed = false) =>
-  bolt + M.breathe + M.gap + M.skill * (1 - accuracy) + (missed ? M.missed : 0)
+// Seconds from one shot to the next: the bolt, a breath, and longer after a miss. A rider in a
+// hurry, more than M.hurry seconds into its range, skips the breath and shakes off the miss.
+export const nextShot = (bolt, accuracy, missed = false, hurry = false) =>
+  bolt + M.gap + M.skill * (1 - accuracy) + (hurry ? 0 : M.breathe + (missed ? M.missed : 0))
