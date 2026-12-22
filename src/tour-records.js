@@ -5,7 +5,11 @@ import { lines } from './geo.js'
 const base = siteById('west-glacier')
 const first = 'logan-pass'
 const progressKey = 'rush.tour'
-const bestKey = (id) => 'rush.landing.' + id
+// Landing bests are kept per flight rules (ADR 0049): rules 2 flies in wind, so its points are
+// not comparable with the still air of rules 1. Rules 1 keeps the original key, which older builds
+// read; each later rules version a key of its own, `rush.landing.<site>.flight<n>`.
+export const landingRecord = (siteId, rules = 1) => siteId + (rules === 1 ? '' : '.flight' + rules)
+const bestKey = (id, rules) => 'rush.landing.' + landingRecord(id, rules)
 const score = (n) => Number.isInteger(n) && n >= 0 && n <= 100
 const result = (r) => score(r?.points) && ['S', 'A', 'B', 'C'].includes(r.grade)
 const matches = (ids, site) =>
@@ -19,6 +23,9 @@ export class Tour {
   completed = new Map()
   choices = []
   sessionOnly = false
+  // The flight rules whose landing bests this tour reads and writes; the game sets the rules of the
+  // flight in progress. Progress, stops and finished runs are shared by every rules version.
+  rules = 1
   #bests = new Map()
   #seen = new WeakSet()
   #landing = null
@@ -113,10 +120,12 @@ export class Tour {
     return true
   }
 
-  best(siteId) {
-    const stored = this.#read(bestKey(siteId))
-    if (score(stored) && stored > (this.#bests.get(siteId) ?? -1)) this.#bests.set(siteId, stored)
-    return this.#bests.get(siteId) ?? null
+  // The landing best at a site under these flight rules, the tour's own by default.
+  best(siteId, rules = this.rules) {
+    const key = bestKey(siteId, rules)
+    const stored = this.#read(key)
+    if (score(stored) && stored > (this.#bests.get(key) ?? -1)) this.#bests.set(key, stored)
+    return this.#bests.get(key) ?? null
   }
 
   takeOff() {
@@ -140,8 +149,9 @@ export class Tour {
     const { points, grade } = event
     const previous = this.best(site.id)
     if (previous === null || points > previous) {
-      this.#bests.set(site.id, points)
-      this.#write(bestKey(site.id), points)
+      const key = bestKey(site.id, this.rules)
+      this.#bests.set(key, points)
+      this.#write(key, points)
     }
     this.#mark(site, { points, grade })
     this.choices = site.courses

@@ -182,6 +182,34 @@ test('the playtest log is exported as a file and never leaves the page', async (
   }
 })
 
+// Flight rules 2 is the tour's default and ?flight=1 keeps rules 1 (ADR 0049). The web build fetches
+// the rules 2 chunk only for a rules 2 flight; the offline file carries it inline.
+for (const [name, url, rules, options] of [
+  ['web build', origin, '2'],
+  ['web build with ?flight=1', origin + '?flight=1', '1'],
+  ['web build with ?flight=2', origin + '?flight=2', '2'],
+  ['offline file', offline, '2', { blockNetwork: true }],
+])
+  test(`a new tour on the ${name} flies flight rules ${rules} without page errors`, async () => {
+    const { page, errors, requests, close } = await open(url, options)
+    try {
+      await page.locator('#tour').click()
+      await page.getByRole('button', { name: 'New tour' }).click()
+      await page.waitForFunction(() => document.getElementById('flight').dataset.rules, null, {
+        timeout: WAIT,
+      })
+      assert.equal(await page.evaluate(() => document.getElementById('flight').dataset.rules), rules)
+      if (!options) {
+        const fetched = requests.some((r) => /\/assets\/flight-rules2-[\w-]{8}\.js$/.test(r.url))
+        assert.equal(fetched, rules === '2', 'the rules 2 chunk loads only for rules 2')
+      }
+      await snap(page, `tour-flight-rules-${rules}-${name.replace(/\W+/g, '-')}`)
+      assert.deepEqual(errors, [])
+    } finally {
+      await close()
+    }
+  })
+
 // The field (#198). With ?e2e the page steps the race only through window.__rush (src/e2e.js), in
 // fixed slices, so a seeded heat finishes the same way on any machine and at any frame rate.
 const RIVALS = 5
