@@ -88,6 +88,8 @@ export function installE2E(game) {
             clicks: race.clicks ?? 0,
             ammo: race.ammo,
             chamber: race.chamber ?? null,
+            canFire: race.canFire,
+            fired: race.fired,
             impacts: race.impacts.map((p) => p ?? null),
             lastShot: race.lastShot ?? null,
             aim: { ...race.shooting.aim },

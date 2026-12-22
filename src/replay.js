@@ -1,17 +1,20 @@
 import { clamp, mix } from './terrain.js'
 import { allMoves as moves } from './economy.js'
-import { pack, readActors, capture, restore, between, liveMove } from './replay/frames.js'
+import { pack, readActors, capture, restore, between, liveMove, scopePoint } from './replay/frames.js'
 import {
   dropRange,
   gradedTape,
   heldFor,
   markClock,
   markRange,
+  newShots,
   rangeClocks,
   rangeMarks,
   recordRival,
+  rivalShots,
   rivalTrack,
   sampleRival,
+  shotsSeen,
   trackBytes,
 } from './replay/rivals.js'
 import { heatMoments, FALL_LEAD, FALL_TAIL } from './replay/heat-moments.js'
@@ -40,6 +43,11 @@ export class ReplayTape {
     this.frames = []
     // Rules 1 range clocks (#166), as marks: rules 2 frames carry their own.
     this.ranges = rangeMarks()
+    // The player's shots under the graded range (#327), each { t, range, i, hit, centre, sight, at }:
+    // the sight as the shot broke and where it landed, in target units, null where a shot fired by
+    // its offset has none. Playback draws from these, so it never runs the model again.
+    this.shots = []
+    this.shotsSeen = shotsSeen()
     this.moments = []
     this.duration = 0
     this.nextSample = 0
@@ -82,6 +90,9 @@ export class ReplayTape {
     if (this.frames.length) this.duration += dt
     const t = this.duration
     for (const rival of this.live) recordRival(this, rival, r, t, force)
+    if (r.rangeLog)
+      for (const { range, i, hit, centre, sight = null, at = null } of newShots(r, this.shotsSeen))
+        this.shots.push({ t, range, i, hit, centre, sight, at })
     const prev = this.frames.at(-1)
     const move = r.air?.rot.at(-1)
     const cut =
@@ -166,6 +177,29 @@ export class ReplayTape {
   sampleRival(track, t) {
     return sampleRival(this, track, t)
   }
+  // The sight's path over the span seconds before tape time t (#327), in target units, oldest
+  // first: { points: [{ t, x, y }], shots }, where shots are the player's in that time. The sight
+  // as a shot broke is a point on the path, ahead of the frame that already shows the recoil.
+  sightTrail(t, span = 1) {
+    const points = []
+    const shots = this.shots.filter((s) => s.t > t - span && s.t <= t)
+    const broke = shots.filter((s) => s.sight)
+    let k = 0
+    for (let i = this.frameAt(t - span); i < this.frames.length && this.frames[i].t <= t; i++) {
+      const frame = this.frames[i]
+      while (k < broke.length && broke[k].t <= frame.t) points.push({ t: broke[k].t, ...broke[k++].sight })
+      const point = scopePoint(frame)
+      if (point && frame.t >= t - span) points.push({ t: frame.t, ...point })
+    }
+    while (k < broke.length) points.push({ t: broke[k].t, ...broke[k++].sight })
+    return { points, shots }
+  }
+  // The player's shots at range i up to tape time t, or a rival's from its track.
+  shotsAt(t, range, track = null) {
+    return track
+      ? rivalShots(track, t, range)
+      : this.shots.filter((s) => s.range === range && s.t <= t).map((s) => ({ ...s, x: s.at?.x, y: s.at?.y }))
+  }
   // Bytes of typed arrays the rival tracks hold.
   get rivalBytes() {
     return this.rivals.reduce((n, track) => n + trackBytes(track), 0)
@@ -179,6 +213,15 @@ export class ReplayTape {
       return
     }
     if (r.phase !== prev.phase && r.phase === 'range') add('range', 'Range ' + (r.next + 1), 0, 4)
+    // Under the graded range each stage's highlight says how it was shot (#326, #327), and loops
+    // the whole stage: 'Clean prone 5/5 · 14.2 s'.
+    if (r.rangeLog && r.phase === 'leaving' && prev.phase === 'range') {
+      const { hits, time, stage } = r.rangeLog.at(-1)
+      const moment = this.moments.findLast((m) => m.type === 'range')
+      const name = hits === 5 ? 'Clean ' + stage : stage[0].toUpperCase() + stage.slice(1)
+      if (moment)
+        Object.assign(moment, { title: name + ' ' + hits + '/5 · ' + time.toFixed(1) + ' s', end: at + 1 })
+    }
     if (r.phase !== 'ski') return
     if (prev.phase !== 'ski') add('start', 'Leg ' + (r.next + 1), 0, 6)
     if (r.down && !prev.down) add('fall', 'Wipeout', FALL_LEAD, FALL_TAIL)
@@ -201,10 +244,9 @@ export class ReplayTape {
       }
     }
   }
-  sample(time) {
-    const frames = this.frames
-    if (!frames.length) return null
-    const t = clamp(time, 0, frames.at(-1).t)
+  // The last frame at or before t, or the first.
+  frameAt(t) {
+    const { frames } = this
     let lo = 0,
       hi = frames.length
     while (lo + 1 < hi) {
@@ -212,6 +254,13 @@ export class ReplayTape {
       if (frames[mid].t <= t) lo = mid
       else hi = mid
     }
+    return lo
+  }
+  sample(time) {
+    const frames = this.frames
+    if (!frames.length) return null
+    const t = clamp(time, 0, frames.at(-1).t)
+    const lo = this.frameAt(t)
     const a = frames[lo],
       b = frames[lo + 1] ?? a
     const f = between(a, b, t)
@@ -242,6 +291,9 @@ export class ReplayTape {
       while ('clock' in a && k > 0 && frames[k - 1].phase === 'leaving') k--
       state.penalty = heldFor('clock' in a ? frames[k].clock : markClock(this.ranges, t), pose.next)
     }
+    // The player's fallen targets, for its lane's paddles (#327).
+    if (state.impacts && gradedTape(this))
+      state.targets = Array.from({ length: 5 }, (_, n) => !!state.impacts[n])
     // One state per rival, in rider order, from its own rows; never from the live race.
     if (this.rivals.length) state.rivals = this.rivals.map((track) => this.sampleRival(track, t))
     return state

@@ -18,12 +18,15 @@ const CELL = 250, // cost grid spacing
 
 const STEPS = [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => [i, j])).filter(([i, j]) => i || j)
 
-// Hand back control on the site's approach line, facing the pad.
-function hoverFor(ground, { x, z, heading }) {
+// Hand back control on the site's approach line, facing the pad. Rules 2 moves it in over a
+// confined clearing, with the approach fix (#346).
+function hoverFor(ground, site) {
+  const { x, z, heading } = site
+  const { out = HOVER_OUT, up = HOVER_UP } = ground.hover?.(site) ?? {}
   return {
-    x: x - HOVER_OUT * Math.sin(heading),
-    y: ground.height(x, z) + HOVER_UP,
-    z: z + HOVER_OUT * Math.cos(heading),
+    x: x - out * Math.sin(heading),
+    y: ground.height(x, z) + up,
+    z: z + out * Math.cos(heading),
     heading,
   }
 }

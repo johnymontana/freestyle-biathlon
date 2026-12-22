@@ -85,6 +85,12 @@ These images support the cartography review of December 2026. The review, the cr
   - [eco-zones-phone.jpg](eco-zones-phone.jpg): Logan Pass with the life zones on a 390 px phone, the readout keeping to one line.
   - [eco-bedrock-two-medicine.jpg](eco-bedrock-two-medicine.jpg): the Two Medicine district with the Bedrock layer and its key: red Grinnell argillite on the ridges round the lakes, green, pale and dark families elsewhere, all clipped to rock and open ground above the trees, and the readout naming the family over rock.
   - [eco-bedrock-landscape.jpg](eco-bedrock-landscape.jpg): Many Glacier on an 800 by 390 landscape phone with the life zones and the bedrock together.
+- `overthrust-*.jpg` show the Lewis Overthrust and the Purcell Sill (#298), drawn with the Bedrock layer, captured with `pnpm dev` in headless Chromium on 22 December 2026.
+  - [overthrust-park.jpg](overthrust-park.jpg): the park view: the overthrust as one toothed line down the eastern front, from the border past Chief Mountain to Marias Pass, teeth to the west.
+  - [overthrust-two-medicine.jpg](overthrust-two-medicine.jpg): the Two Medicine district: the overthrust dashed where covered, crossing the valley below the lake, the readout naming it, and the sill in wine along the Divide.
+  - [overthrust-many-glacier.jpg](overthrust-many-glacier.jpg): Many Glacier with the key's three new rows and the Purcell Sill named by Mount Wilbur.
+  - [overthrust-colour-safe-us.jpg](overthrust-colour-safe-us.jpg): the same view in US units and the colour-safe set, both features named and the readout on the sill.
+  - [overthrust-phone.jpg](overthrust-phone.jpg): Many Glacier on a 390 px phone.
 - `wild-*.jpg` show wildlife on the map (#296), captured with `pnpm dev` in headless Chromium on 22 December 2026 after a run on Rising Wolf.
   - [wild-guide-goat-rising-wolf.jpg](wild-guide-goat-rising-wolf.jpg): the wildlife guide's range card for the mountain goat: the Two Medicine district shaded where the game favours goat ground, the game's line and the park's line with their NPS links, and the day the goat was first seen on this course.
   - [wild-guide-golden-eagle.jpg](wild-guide-golden-eagle.jpg): the golden eagle's card, framed on the course, with its two flyby stretches, the start darker because Rising Wolf starts above 1,900 m.
@@ -92,6 +98,14 @@ These images support the cartography review of December 2026. The review, the cr
   - [wild-guide-phone.jpg](wild-guide-phone.jpg): the goat's card on a 390 px phone, the map beside the game's line and the rest below.
   - [wild-map-goat-cliff.jpg](wild-map-goat-cliff.jpg): the course map at the detail band on Rising Wolf: sighting diamonds by the line, two dashed goat cliffs, one named Goat cliff where the goat was seen.
   - [wild-map-sightings-phone.jpg](wild-map-sightings-phone.jpg): the top of Rising Wolf on a phone with the sightings and the readout.
+
+- `quality-*.jpg` show the units, colour and access settings of #300, captured with `pnpm dev` in headless Chromium on 22 December 2026.
+  - [quality-colour-safe-us.jpg](quality-colour-safe-us.jpg): Rising Wolf in US units and UTM coordinates with the colour-safe slope classes, striped over 40 and 45 degrees, 80 ft contours and the key.
+  - [quality-keyboard-focus.jpg](quality-keyboard-focus.jpg): the same course with the colour-safe life zones, a feature in keyboard focus and the map's focus ring.
+  - [quality-chart-us.jpg](quality-chart-us.jpg): the flight chart in US units, with maximum elevation figures in hundreds of feet.
+  - [quality-phone.jpg](quality-phone.jpg) and [quality-landscape-us.jpg](quality-landscape-us.jpg): Logan Pass on a 390 px phone and an 800 by 390 landscape phone, the scale bar clear of the course and the readout clear of the tools.
+
+[credits.md](credits.md) lists the source, date and licence of every map layer.
 
 [style.md](style.md) is the map style guide: palette, type classes, scale bands and layer order.
 

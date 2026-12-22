@@ -1,20 +1,24 @@
 // Race quality (#154): one command that says whether a rule change made racing better.
 // Simulates seeded heats, loads them into relate and prints each measure against its band:
 //   pnpm relate:quality -- [--courses logan-pass,...] [--riders 4] [--seeds 30]
-//     [--player novice,average,expert] [--rules 1|2]
-//     [--start mass|pursuit|interval] [--pursuit heat|par] [--policy baseline|rival|v2|mind]
-//     [--difficulty easy|normal|hard] (policy v2 or mind)
+//     [--player novice,average,expert] [--rules 1|2|3]
+//     [--start mass|pursuit|interval] [--pursuit heat|par] [--policy baseline|rival|v2|v3|mind]
+//     [--difficulty easy|normal|hard] (policy v2, v3 or mind)
 //     [--heats file] [--bands file] [--json]
 //     [--format race|showoff|pursuit|sprint|time|all]
 // --format races each heat as an event format of #193 (src/formats.js) in place of --start, and
 // reports each format's measures under its own heading; all runs the five in turn.
 //   pnpm relate:quality -- --gate
 //   pnpm relate:quality -- --fields [--seeds n]
+//   pnpm relate:quality -- --range [--gate] [--seeds n]
 // Each band prints pass or fail. A fail stops the command (exit 1) only under --gate, which runs the
 // gate settings from the band file, and only for a band whose milestone is marked closed (#197).
 // --fields races the band file's field-size matrix (#153): each difficulty at each field size the
 // game uses, with the scripted player, beside the win-rate band scaled to the field. It reports only
 // and never fails.
+// --range judges the graded range (#328) under rules 3 against the band file's "range" section: the
+// reference shooters at every grade, and the field on policy v3. With --gate a band of a closed
+// milestone stops the command. --seeds sets the heats of every course and the shooters' ranges.
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
@@ -44,13 +48,16 @@ const { values } = parseArgs({
     json: { type: 'boolean', default: false },
     gate: { type: 'boolean', default: false },
     fields: { type: 'boolean', default: false },
+    range: { type: 'boolean', default: false },
   },
 })
 
 const bands = readBands(values.bands)
 if (values.fields && (values.gate || values.heats || values.format))
   throw new Error('--fields races its own matrix, so it takes no --gate, --heats or --format')
-if (values.gate) {
+if (values.range && (values.fields || values.heats || values.format))
+  throw new Error('--range races its own heats, so it takes no --fields, --heats or --format')
+if (values.gate && !values.range) {
   if (!bands.gate) throw new Error(`${values.bands} has no gate run`)
   if (values.heats) throw new Error('--gate simulates its own heats, so it takes no --heats file')
   if (values.format) throw new Error("--gate runs the band file's settings, so it takes no --format")
@@ -276,5 +283,92 @@ async function qualityReport() {
   }
 }
 
-if (values.fields) await fieldsReport()
+// --range: the graded range (#328), the reference shooters first and then the field.
+async function rangeReport() {
+  const r = bands.range
+  if (!r) throw new Error(`${values.bands} has no range run`)
+  const { PRESETS, referenceLogs } = await import('./shooter.mjs')
+  const { causeText } = await import('./range-measures.mjs')
+  const { fieldBands, fieldMeasures, rangeVerdicts, shooterMeasures, shooterRows } =
+    await import('./range-gate.mjs')
+  const courses = lines.toSorted((a, b) => a.run - b.run).map((l) => makeCourse(grid, l.id))
+  const shooters = shooterRows(
+    referenceLogs((id) => courses.find((c) => c.id === id), {
+      seeds: Number(values.seeds ?? r.shooterSeeds),
+    }),
+  )
+  const field = courses.map((course) => {
+    const seeds = Number(values.seeds ?? (r.courses.includes(course.id) ? r.seeds : r.sweepSeeds))
+    return fieldMeasures(
+      Array.from(
+        { length: seeds },
+        (_, i) =>
+          simulate(course, {
+            seed: i + 1,
+            riders: r.riders,
+            rules: r.rules,
+            policy: r.policy,
+            difficulty: r.difficulty,
+          }).record,
+      ),
+    )
+  })
+  const { judged, failures } = rangeVerdicts(
+    [...shooterMeasures(shooters, r.shooters), ...fieldBands(field, r)],
+    bands,
+    { gate: values.gate },
+  )
+  if (values.json) console.log(JSON.stringify({ shooters, field, judged, failures }))
+  else {
+    console.log('## Reference shooters by range grade\n')
+    const levels = Object.keys(PRESETS)
+    console.log(
+      table(
+        [
+          'grade',
+          ...levels.flatMap((l) => [`${l} prone`, `${l} standing`, `${l} time`]),
+          'club misses by cause',
+        ],
+        courses.map((_, k) => {
+          const of = (l) => shooters.find((s) => s.level === l && s.grade === k + 1)
+          return [
+            k + 1,
+            ...levels.flatMap((l) => [of(l).prone.hitRate, of(l).standing.hitRate, of(l).both.time]),
+            causeText(of('club').both.causes),
+          ]
+        }),
+      ) + '\n',
+    )
+    console.log('## The field by range grade\n')
+    const head = Object.keys(field[0])
+    console.log(
+      table(
+        head,
+        field.map((f) => head.map((k) => f[k] ?? '-')),
+      ) + '\n',
+    )
+    console.log('## Range bands\n')
+    console.log(
+      table(
+        ['course', 'measure', 'value', 'band', 'status', 'source'],
+        judged.map((m) => [
+          m.course ?? 'shooters',
+          m.measure,
+          m.value,
+          describe(m.band),
+          label(m, values.gate),
+          m.band.source,
+        ]),
+      ) + '\n',
+    )
+    if (!values.gate) console.log('Report only: pass --gate to enforce closed milestones.')
+  }
+  if (failures.length) {
+    console.error(`Gate failed:\n${failures.map((f) => `- ${f}`).join('\n')}`)
+    process.exitCode = 1
+  }
+}
+
+if (values.range) await rangeReport()
+else if (values.fields) await fieldsReport()
 else await qualityReport()

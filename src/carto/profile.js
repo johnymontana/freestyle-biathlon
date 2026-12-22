@@ -1,5 +1,5 @@
 // The elevation profile as a cross-section (#289): height ticks at round
-// values, distance ticks every 500 m (the map's distance marks), a stated
+// values, distance ticks every 500 m or quarter mile (the map's distance marks), a stated
 // vertical exaggeration, the line coloured by slope class (#288), the life
 // zones under it with the modelled treeline, forest as a tree texture along
 // the top of the fill, the course's ranges, jumps, forks and finish in the
@@ -9,13 +9,15 @@ import { cover } from '../terrain.js'
 import { surfaceLabel } from './layers/snow.js'
 import { freestyleLayout } from './course-features.js'
 import { slopeAt, slopeClass } from './layers/slope.js'
-import { ground, profile as style, scoutLine, slope } from './style.js'
+import { slopeLook } from './palette.js'
+import { ground, profile as style, scoutLine } from './style.js'
 import { symbol } from './symbols.js'
 import { font } from './text.js'
+import { along, distance, height, heightNumber, heightUnit, markSpacing, usUnits } from './units.js'
 
 // Room around the plot for the axes and the landmark names, CSS pixels.
 export const MARGIN = Object.freeze({ left: 30, right: 6, top: 13, bottom: 13 })
-const HEIGHT_STEPS = [10, 20, 25, 50, 100, 200, 250, 500]
+const HEIGHT_STEPS = [10, 20, 25, 50, 100, 200, 250, 500, 1000]
 
 // The modelled treeline, where the map's forest fill ends: the limit for the
 // line's side of the Continental Divide plus the forest's bonus (cover.js).
@@ -53,10 +55,12 @@ export function profileModel(line, w, h) {
     high = mid + ph / 2 / vy
   const x = (d) => MARGIN.left + d * hx
   const y = (alt) => MARGIN.top + (high - alt) * vy
-  const step = HEIGHT_STEPS.find((s) => s * vy >= 14) ?? 1000
+  // Ticks at round values in the player's units (#300).
+  const unit = heightUnit()
+  const step = (HEIGHT_STEPS.find((s) => s * unit * vy >= 14) ?? 1000) * unit
   const heights = []
-  for (let a = Math.ceil(low / step) * step; a <= high; a += step) heights.push(a)
-  const every = line.length < 700 ? 100 : 500
+  for (let n = Math.ceil(low / step); n * step <= high; n++) heights.push(n * step)
+  const every = line.length < 700 ? (usUnits() ? 500 * unit : 100) : markSpacing()
   const distances = []
   for (let d = every; d < line.length - every * 0.2; d += every) distances.push(d)
   return { pw, ph, min, max, low, high, exaggeration, hx, vy, x, y, heights, distances, step }
@@ -184,7 +188,7 @@ export function drawProfile(
     c.setLineDash([])
     c.textAlign = 'right'
     c.fillStyle = style.treeline
-    c.fillText('Treeline ' + tl + ' m', w - MARGIN.right - 2, y(tl) - 6)
+    c.fillText('Treeline ' + height(tl), w - MARGIN.right - 2, y(tl) - 6)
   }
   // The line by slope class, on a casing.
   c.lineJoin = c.lineCap = 'round'
@@ -197,11 +201,12 @@ export function drawProfile(
   c.lineWidth = 2.6
   c.stroke()
   let run = null
+  const { classes } = slopeLook()
   const flush = () => {
     if (!run) return
     c.beginPath()
     run.pts.forEach(([u, v]) => c.lineTo(u, v))
-    c.strokeStyle = slope.classes[run.n].colour
+    c.strokeStyle = classes[run.n].colour
     c.stroke()
     run = null
   }
@@ -263,7 +268,7 @@ export function drawProfile(
   c.fillStyle = style.axis
   c.textAlign = 'right'
   for (const a of m.heights)
-    if (y(a) > MARGIN.top + 3 && y(a) < bottom - 3) c.fillText(String(a), MARGIN.left - 4, y(a))
+    if (y(a) > MARGIN.top + 3 && y(a) < bottom - 3) c.fillText(heightNumber(a), MARGIN.left - 4, y(a))
   c.textAlign = 'center'
   c.strokeStyle = style.axis
   c.beginPath()
@@ -274,7 +279,7 @@ export function drawProfile(
     c.lineTo(Math.round(x(d)) + 0.5, bottom + 3)
   }
   c.stroke()
-  for (const d of m.distances) c.fillText(d >= 1000 ? d / 1000 + ' km' : d + ' m', x(d), bottom + 8)
+  for (const d of m.distances) c.fillText(distance(d), x(d), bottom + 8)
   c.textAlign = 'left'
   c.fillStyle = style.text
   c.fillText(exaggerationLabel(m.exaggeration), MARGIN.left + 3, bottom + 8)
@@ -304,11 +309,7 @@ export function drawProfile(
 export function profileReadout(line, d, grid = line.grid) {
   const p = line.at(Math.min(d, line.length))
   const s = slopeAt(grid, p.x, p.z)
-  const parts = [
-    Math.round(p.alt) + ' m',
-    (d / 1000).toFixed(2) + ' km',
-    Math.round(s.angle) + '°' + (s.angle > 1 ? ' ' + s.aspect : ''),
-  ]
+  const parts = [height(p.alt), along(d), Math.round(s.angle) + '°' + (s.angle > 1 ? ' ' + s.aspect : '')]
   if (line.snow) parts.push(surfaceLabel(line.snow.sample(d, 0)))
   return parts.join(' · ')
 }

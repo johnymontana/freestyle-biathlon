@@ -117,9 +117,6 @@ export function offRoute(path, x, z) {
   return Math.sqrt(best)
 }
 
-// "4.2 km", "850 m".
-export const km = (m) =>
-  m >= 9950 ? Math.round(m / 1000) + ' km' : m >= 1000 ? +(m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m'
 // "044°".
 export const degrees = (radians) =>
   String(Math.round(((((radians * 180) / Math.PI) % 360) + 360) % 360) % 360).padStart(3, '0') + '°'

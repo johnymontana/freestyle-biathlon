@@ -274,6 +274,17 @@
       "bytes": 4629,
       "sha256": "4d7d5140441fc99ab787f8b47b64efffcfbfd4bb7a1d5e52b5699507d6009abe",
       "downloaded": "2026-12-20"
+    },
+    "glac_geology_gpkg.zip": {
+      "url": "https://irmaservices.nps.gov/datastore/v7/rest/DownloadFile/677639",
+      "credit": "National Park Service, Geologic Resources Inventory: Digital Geologic-GIS Map of Glacier National Park, Montana, adapted from Whipple (1992), U.S. Geological Survey Miscellaneous Investigations Series Map I-1508-F, 1:100,000",
+      "record": "https://irma.nps.gov/DataStore/Reference/Profile/1038956",
+      "published": "2020-04-24",
+      "licence": "None stated. The metadata gives access constraints as none, and use constraints as no use at scales larger than 1:100,000",
+      "layers": "GLAC_Faults, GLAC_Linear_Geologic_Units_and_Dikes, GLAC_Geologic_Units. The archive is the rock.zip of scripts/scenery-sources.json; scripts/bedrock-lines.mjs reads it",
+      "bytes": 3909454,
+      "sha256": "85084812b349c930c1d96d57a6accd0a3c4a5957b435c97abb6ff7a4ee4102df",
+      "downloaded": "2026-12-22"
     }
   }
 }

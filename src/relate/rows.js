@@ -127,11 +127,22 @@ export function validate(input, shape) {
       return fail(`${where} is missing an end.`)
     }
     if (rel.a === rel.b) return fail(`${where} links a node to itself.`)
-    const link = `${rel.type} ${rel.a} ${rel.b}`
+    const props = rel.props ?? {}
+    const bad = badProps(props, shape.types[rel.type], shape.maxString, lenient)
+    if (bad) return fail(`${where}: ${bad}.`)
+    // Two nodes share one link of a type, or one per value of the type's key.
+    let link = `${rel.type} ${rel.a} ${rel.b}`
+    if (Object.hasOwn(shape.keyed, rel.type)) {
+      const { by, values } = shape.keyed[rel.type]
+      if (!values.includes(props[by])) {
+        // A newer dump may use a value this code does not know.
+        if (lenient && typeof props[by] === 'string') continue
+        return fail(`${where} has no valid ${by}.`)
+      }
+      link += ` ${props[by]}`
+    }
     if (links.has(link)) return fail(`${where} repeats a link.`)
     links.add(link)
-    const bad = badProps(rel.props ?? {}, shape.types[rel.type], shape.maxString, lenient)
-    if (bad) return fail(`${where}: ${bad}.`)
     rels.push(rel)
   }
   return { ok: true, file: lenient ? { ...file, nodes, rels } : file, counts }

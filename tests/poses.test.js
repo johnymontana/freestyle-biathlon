@@ -8,12 +8,13 @@ import { species, raptors } from '../src/wildlife.js'
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, Vector3, Vector4 } from 'three'
 import { readFile } from 'node:fs/promises'
 import { moves, flight } from '../src/freestyle.js'
-import { BLEND, FALLS, STANCE, acts, bones, motion } from '../src/motion.js'
+import { BLEND, FALLS, STANCE, STILLS, acts, bones, motion, still } from '../src/motion.js'
 import { spawnSync } from 'node:child_process'
 import { capture, restore, skierFields } from '../src/replay/frames.js'
 import { markRange, rangeClocks, rangeMarks } from '../src/replay/rivals.js'
 import { LOOP, exitHold, proneExit } from '../src/race.js'
 import { MAT } from '../src/marksmanship.js'
+import { rangePosture } from '../src/range-posture.js'
 
 const wildlife = wildlifeLibrary(await library('wildlife'))
 
@@ -717,6 +718,18 @@ const aimedAt = (stage) => ({
 // Points of a frame in the skier's turned frame, where the snow is y = 0 at a range.
 const turned = (frame, v) => v.clone().applyQuaternion(frame.pivot)
 
+test('a rider lies level on the mat exactly as far as it is in position (#327)', () => {
+  for (const stage of ['prone', 'standing'])
+    for (const state of gradedBout(stage)) {
+      const a = acts(state, true)
+      assert.ok(
+        Math.abs(rangePosture(state) - a.prone - a.stand) < 1e-9,
+        `${stage} ${state.phase} ${state.clock}`,
+      )
+    }
+  assert.equal(rangePosture({ phase: 'ski' }), 0)
+})
+
 test('graded range positions hold the rig, the joint limits and the snow in both stages', () => {
   for (const stage of ['prone', 'standing'])
     for (const state of gradedBout(stage)) {
@@ -930,4 +943,44 @@ test('a graded tape restores the range pose inputs between frames (#321)', () =>
     }
   // Frames of other rules carry none.
   assert.ok(!('rangePose' in capture({ ...state, phase: 'range', clock: 12, cooldown: 0 }, null, 4)))
+})
+
+// The group's poses (#352): the joints reach what the pose asks for, and nothing passes through
+// the bench, whose top is 0.49 m over the cabin floor, or the ground.
+test('the seated and huddle poses keep joint reach and clear the bench and the ground', async () => {
+  const rider = await loadSkier(2)
+  for (const [kind, spec] of Object.entries(STILLS)) {
+    const frame = rider.set(still(kind))
+    checkModel(rider.root)
+    for (const [i, suffix] of ['L', 'R'].entries()) {
+      const p = frame.limbs[i]
+      const bone = (name) => rider.root.getObjectByName(name + suffix).getWorldPosition(new Vector3())
+      for (const [name, target] of Object.entries({
+        Thigh: p.hip,
+        Shin: p.knee,
+        Boot: p.ankle,
+        Arm: p.shoulder,
+        Forearm: p.elbow,
+        Grip: p.palm,
+      }))
+        assert.ok(bone(name).distanceTo(target) < 1e-5, kind + ' ' + name + suffix)
+      // joint() pulls a target beyond reach in, so an ankle or palm that stayed put was reached.
+      const mine = (v) => (Array.isArray(v[0]) ? v[i] : [(i ? 1 : -1) * v[0], v[1], v[2]])
+      assert.ok(p.ankle.distanceTo(new Vector3(...mine(spec.ankle))) < 1e-9, kind + ' ankle')
+      const palm = new Vector3(...mine(spec.palm)).add(frame.hips)
+      assert.ok(p.palm.distanceTo(palm) < 1e-9, kind + ' palm')
+      assert.ok(Math.abs(p.hip.distanceTo(p.knee) - bones.thigh) < 1e-6)
+      assert.ok(Math.abs(p.knee.distanceTo(p.ankle) - bones.shin) < 1e-6)
+      // Off the ground, but for the knees and toes a kneeler presses into the snow.
+      assert.ok(p.knee.y > 0.04 && p.ankle.y > 0.15, kind)
+      // Seated, the thighs lie on the bench and the shins hang in front of it.
+      if (kind === 'seated' || kind === 'pilot') {
+        assert.ok(frame.hips.y > 0.49 + 0.06 && p.knee.y > 0.49 + 0.06, kind)
+        assert.ok(p.knee.z < -0.28 && p.ankle.z < -0.28, kind)
+      }
+    }
+    const top = rider.root.getObjectByName('Head').getWorldPosition(new Vector3()).y + 0.17
+    // Under the cabin roof seated; well under the blades outside.
+    assert.ok(top < (kind === 'crouched' ? 1.5 : 1.42), kind + ' ' + top)
+  }
 })

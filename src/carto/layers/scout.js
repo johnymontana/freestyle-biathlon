@@ -1,6 +1,6 @@
 // The chosen course on the course map, drawn to scout a line (#288): the race
 // line with an ink casing, an acid core and downhill chevrons every 200 m,
-// distance marks every 500 m (the profile marks the same), the forks by type
+// distance marks every 500 m or quarter mile (the profile marks the same), the forks by type
 // (ADR 0038) in three line styles with a symbol each, the jumps and the
 // numbered ranges. The flight chart keeps the plain course layers.
 import { isWide } from '../bands.js'
@@ -10,11 +10,10 @@ import { mark } from '../keys.js'
 import { scoutLine as style, weights } from '../style.js'
 import { symbol } from '../symbols.js'
 import { font, paint } from '../text.js'
+import { distance as distanceLabel, markSpacing } from '../units.js'
+import { hitsPlate, scalePlate } from './furniture.js'
 
 const close = (view, state) => !isWide(view) && !state.air
-
-// Distance labels: 500 m, 1 km, 1.5 km.
-export const distanceLabel = (d) => (d < 1000 ? d + ' m' : d / 1000 + ' km')
 
 const near = (view, x, y, pad = 8) => x > -pad && y > -pad && x < view.w + pad && y < view.h + pad
 
@@ -134,7 +133,14 @@ export const courseMarks = {
       if (!near(view, x, y)) return
       mark(state, 'range')
       // The label on the side away from the line's next stretch.
-      const side = -Math.sign(p.dx || 1)
+      let side = -Math.sign(p.dx || 1)
+      // Clear of a distance mark's tick beside the range.
+      const every = markSpacing(),
+        d = Math.round(m / every) * every
+      if (d > 0 && d < l.length) {
+        const [a, b] = view.xy(l.at(d).x, l.at(d).z)
+        if (Math.hypot(a - x - side * 17, b - y) < 16) side = -side
+      }
       runs.push({ t: 'R' + (i + 1), x: x + side * 17, y, f, k: style.rangeType.colour })
     })
     c.save()
@@ -143,7 +149,7 @@ export const courseMarks = {
   },
 }
 
-// Distance marks every 500 m: a tick across the line and its distance.
+// Distance marks every 500 m, or quarter mile: a tick across the line and its distance.
 export const distanceMarks = {
   name: 'distance marks',
   when: (view, state) => close(view, state) && !state.trail,
@@ -155,7 +161,11 @@ export const distanceMarks = {
     const f = font(style.markType)
     c.save()
     c.beginPath()
-    for (let d = style.mark; d < l.length - 60; d += style.mark) {
+    // The scale bar's plate keeps clear of the ticks and their numbers.
+    const plate = scalePlate(view, l)
+    const ranges = l.ranges.map((m) => view.xy(l.at(m).x, l.at(m).z))
+    const every = markSpacing()
+    for (let d = every; d < l.length - 60; d += every) {
       const p = l.at(d)
       const [u, v] = view.xy(p.x, p.z)
       if (!near(view, u, v)) continue
@@ -164,11 +174,14 @@ export const distanceMarks = {
       const nx = (a - u) / n,
         ny = (b - v) / n
       const t = width + 4
+      if (hitsPlate(plate, u, v, 26)) continue
       c.moveTo(u - nx * t, v - ny * t)
       c.lineTo(u + nx * t, v + ny * t)
       const text = distanceLabel(d)
       const off = t + 4 + text.length * 3
-      runs.push({ t: text, x: u + nx * off, y: v + ny * off, f, k: style.markType.colour })
+      // On the other side of the line where a range and its number stand.
+      const side = ranges.some(([a, b]) => Math.hypot(a - u - nx * off, b - v - ny * off) < 34) ? -1 : 1
+      runs.push({ t: text, x: u + side * nx * off, y: v + side * ny * off, f, k: style.markType.colour })
     }
     c.lineCap = 'round'
     c.strokeStyle = style.halo

@@ -70,7 +70,9 @@ import {
   recoil,
   recoverPulse,
   seedOf,
+  TARGETS,
   shotPoint,
+  sight,
   sideAt,
   startLoad,
   stepRange,
@@ -441,7 +443,7 @@ export class Race {
       this.autoZero = autoZero
       // Range help Steadier (#320) calms the hold and marks the run assisted too.
       this.steadier = steadier
-      this.assisted = (autoZero && rangeSetup(course, 0).zero === 'manual') || steadier
+      this.assisted = (autoZero && rangeSetup(course, 0).zero < 1) || steadier
       this.zeroedSaid = false
       // The magazine (#316): spares fired at each range, and whether this rider loads by itself.
       this.sparesUsed = [0, 0]
@@ -1036,6 +1038,8 @@ export class Race {
       this.clock = this.clockStart = this.heatClock ? HEAT_CLOCK : this.setup.clock
       // The pulse on arrival follows the last ten seconds of skiing (#311).
       this.bpm = pulseOf(this.exertion)
+      // Each range's record (#326): its stage, every shot, and once it is left the seconds on the
+      // mat, the seconds from the stop to leaving, the targets hit and the penalty.
       this.rangeLog.push({
         range: this.next,
         boosted: this.boostedIn,
@@ -1043,6 +1047,12 @@ export class Race {
         hits: 0,
         spares: 0,
         left: false,
+        stage: this.setup.stage,
+        shots: [],
+        mat: 0,
+        time: 0,
+        targets: 0,
+        penalty: 0,
       })
       this.boostedIn = false
       // The aim, hold and impacts in target units (#308), seeded per rider and range.
@@ -1053,17 +1063,20 @@ export class Race {
         shots: rangeRandom(this.rangeSeed ^ 0x5bd1e995, this.next),
       })
       this.shooting.wind = this.windOf(this.next)
-      // The sight (#315): zeroed for the range's mean wind at grades 1 to 5 or by the setting,
-      // else as the player left it.
-      this.zero = this.autoZero ? 'auto' : this.setup.zero
+      // The sight (#315): zeroed for the range's mean wind at grades 1 to 5 or by the setting; for
+      // a share of it at grades 6 to 8, at each range, with the rest left to the player's clicks
+      // (#328); else as the player left it.
+      const share = this.autoZero ? 1 : this.setup.zero
+      this.zero = share === 1 ? 'auto' : 'manual'
       this.clickQueue = this.clickBusy = 0
-      if (this.zero === 'auto') {
+      this.zeroed = false
+      if (share > 0) {
         const w = this.winds[this.next]
         const mean = w ? this.setup.wind.mean * sideAt(w, this.windClock) : 0
-        this.clicks = zeroFor(mean)
-        this.zeroed = !!mean && !this.zeroedSaid
+        this.clicks = zeroFor(mean * share)
+        this.zeroed = this.zero === 'auto' && !!mean && !this.zeroedSaid
         this.zeroedSaid ||= this.zeroed
-      } else this.zeroed = false
+      }
       this.shooting.clicks = this.clicks
       // When each shot of this range fired, on the range's clock, for the rhythm bonus (#312).
       this.shotTimes = []
@@ -1133,7 +1146,31 @@ export class Race {
         this.rangeLog.at(-1).spares++
       }
     }
-    if (i >= 0 && i < this.targets.length && !this.targets[i]) {
+    // Under the graded range each shot is recorded (#326): its time on the range's clock, the
+    // target, hit or miss, a centre hit, the wind, the sight's clicks and the pulse, and for a shot
+    // fired through fire the aim, the sight and where it landed, in target units.
+    const hit = i >= 0 && i < this.targets.length && !this.targets[i]
+    if (this.shooting) {
+      const r3 = (v) =>
+        typeof v === 'object' ? { x: r3(v.x), y: r3(v.y) } : Math.round(v * 1000) / 1000 || 0
+      const aimed = this.aimed
+      this.rangeLog.at(-1).shots.push({
+        t: r3(this.shooting.t),
+        i,
+        hit,
+        centre: hit && hypot(dx, dy) < RING,
+        wind: r3(this.shooting.wind),
+        clicks: this.clicks,
+        bpm: Math.round(this.bpm),
+        ...(aimed
+          ? { aim: r3(aimed.aim), sight: r3(aimed.sight), at: r3(aimed.at) }
+          : // A shot by its offset, as a rival's, has a landing point only on the target it hit.
+            hit && {
+              at: r3({ x: TARGETS[i].x + dx * this.setup.radius, y: TARGETS[i].y + dy * this.setup.radius }),
+            }),
+      })
+    }
+    if (hit) {
       // Under the graded range each shot keeps the wind it was fired in (#314).
       this.impacts[i] = this.shooting ? { dx, dy, wind: this.shooting.wind } : { dx, dy }
       const bull = hypot(dx, dy) < (this.shooting ? RING : 0.19)
@@ -1186,11 +1223,13 @@ export class Race {
     const i = targetAt(point, radius * scale)
     // Where the shot landed in target units, hit or miss, and its wind (#314, #315).
     this.lastShot = { x: point.x, y: point.y, i, wind: state.wind }
+    this.aimed = { aim: state.aim, sight: sight(state), at: point }
     if (i < 0) this.shoot(-1)
     else {
       const { dx, dy } = offsetFrom(point, i)
       this.shoot(i, dx / radius, dy / radius)
     }
+    this.aimed = null
     return i
   }
   clearRange() {
@@ -1207,6 +1246,15 @@ export class Race {
     this.penalties += this.penalty
     if (this.timed) this.penalty = 0
     this.clock += this.penalty
+    // The range's record (#326): the seconds on the mat, then the stop to leaving, the exit hold and
+    // the loop included, the five targets as a mask and the penalty in seconds.
+    if (this.rangeLog) {
+      const log = this.rangeLog.at(-1)
+      log.mat = Math.round(this.shooting.t * 100) / 100
+      log.time = Math.round((this.shooting.t + this.clock) * 100) / 100
+      log.targets = this.targets.reduce((mask, hit, k) => (hit ? mask | (1 << k) : mask), 0)
+      log.penalty = (n - h) * this.missPenalty
+    }
     // The rhythm bonus comes with the clean sweep it needs, in one notice (#312).
     const rhythm = h === n && !!this.rhythm
     this.add(

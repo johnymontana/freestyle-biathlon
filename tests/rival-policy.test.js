@@ -29,6 +29,7 @@ import {
   TACTICS,
   WEAKER,
   approachOf,
+  chooses,
   choose,
   leaves,
   mistimes,
@@ -655,6 +656,13 @@ test('each range tactic is chosen in its set-up and not in its opposite', () => 
   assert.ok(!waits({ ...mat, falling: false }, p()))
   assert.ok(waits({ ...mat, falling: false, bpm: 155 }, p()))
   assert.ok(!waits({ ...mat, wind: 0.4 }, p()))
+  // A wind just above the mean of a gusty grade is no reason, and most riders shoot through one that
+  // is, the composed less often (#328).
+  assert.ok(waits({ ...mat, gust: 0.35 }, p()))
+  assert.ok(!waits({ ...mat, wind: 0.65, gust: 0.35 }, p()))
+  const chosen = (composure) =>
+    Array.from({ length: 100 }, (_, k) => chooses(p({ composure }), k / 100)).filter(Boolean).length
+  assert.ok(chosen(0.2) < chosen(0.9) && chosen(1) <= 50 && chosen(0.2) > 0)
   assert.ok(!waits({ ...mat, waited: patience(p()) }, p()))
   assert.ok(!waits({ ...mat, t: RANGE_TACTICS.late }, p()))
   assert.ok(patience(p({ composure: 0.9 })) > patience(p({ composure: 0.1 })))

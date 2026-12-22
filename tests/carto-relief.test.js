@@ -126,7 +126,7 @@ function harness(budgetTiles = 2) {
 const courseView = (x, z) => makeView({ x, z, k: 1 / 4, w: 120, h: 100 })
 
 test('the tile cache paints missing tiles when idle and serves hits without painting', () => {
-  const h = harness(2)
+  const h = harness(40)
   // The park tiles are queued for idle time, none painted yet.
   assert.equal(h.made.length, 0)
   assert.equal(h.jobs.length, 1)
@@ -156,9 +156,13 @@ test('the tile cache paints missing tiles when idle and serves hits without pain
 
 test('the tile cache evicts the least recently used tile over its pixel budget', () => {
   // A course tile is two canvases, the relief and its contour overlay, and
-  // counts twice against the budget.
-  const h = harness(4)
+  // counts twice against the budget. The overview tile takes one more.
+  const h = harness(6)
   h.idle()
+  h.painter(h.ctx, courseView(20000, 80000))
+  h.idle()
+  h.painter.free()
+  assert.equal(h.painter.held(), TILE * TILE)
   const span = TILE * style.relief.bands.course.metres
   const at = (i) => courseView((30 + i) * span + span / 2, 20 * span + span / 2)
   const draw = (i) => {
@@ -173,11 +177,9 @@ test('the tile cache evicts the least recently used tile over its pixel budget',
   assert.equal(draw(2), 1) // evicts tile 1
   assert.equal(draw(0), 0)
   assert.equal(draw(1), 1) // painted again
-  // Park tiles stay as every band's fallback.
-  const park = makeView({ x: 60000, z: 56000, k: 1 / 150, w: 600, h: 600 })
-  const n = h.made.length
-  h.painter(h.ctx, park)
-  assert.equal(h.made.length, n)
+  // Never over it, and an evicted canvas gives its pixels back.
+  assert.ok(h.painter.held() <= 6 * TILE * TILE)
+  assert.ok(h.made.some((c) => c.width === 0))
 })
 
 test('a relief tile takes under 60 ms to paint and a cached frame under 2 ms', () => {

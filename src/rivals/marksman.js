@@ -34,10 +34,10 @@ export const MARKSMAN = Object.freeze({
   settle: Object.freeze({ prone: 2.9, standing: 2.5 }),
   breathe: 0.4,
   first: 0.6,
-  gap: 0.5,
-  skill: 1.2,
+  gap: 0.3,
+  skill: 2,
   missed: 0.4,
-  hurry: 17,
+  hurry: 15,
 })
 const M = MARKSMAN
 
@@ -74,9 +74,12 @@ export function sigmaOf({ stage, grade, skill, bpm, pressure = 0, composure = 0.
     motionAt(grade) *
     (1.6 - skill) *
     (1 + M.pulse * pulseExcess(bpm)) *
-    (1 + M.pressure * pressure * (1 - composure))
+    nervesOf(pressure, composure)
   )
 }
+
+// What pressure multiplies a shot's error by for a rider of this composure: 1 with none.
+export const nervesOf = (pressure, composure) => 1 + M.pressure * pressure * (1 - composure)
 
 // How well a rider reads the wind, from 0 to 1: 0.5 + 0.5 × accuracy, less 0.3 while it swirls.
 export const readOf = (accuracy, swirling = false) =>

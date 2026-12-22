@@ -4,11 +4,13 @@ import { readFileSync } from 'node:fs'
 import { parkView } from './park.js'
 import { Box2, Group, MeshBasicMaterial, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { createServer } from 'vite'
+import { height as heightText } from '../src/carto/units.js'
 import { Atlas, flightGuide } from '../src/atlas.js'
 import { Autopilot } from '../src/autopilot.js'
 import { game } from '../src/carto/style.js'
 import { flightGround } from '../src/flight-ground.js'
 import { Flight } from '../src/flight-motion.js'
+import { rules2 } from '../src/flight-rules2.js'
 import { dropFor } from '../src/flight-sites.js'
 import { flightTerrain } from '../src/flight-terrain.js'
 import { lines, makeCourse, project } from '../src/geo.js'
@@ -99,7 +101,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
           createRadialGradient: () => ({ addColorStop() {} }),
           measureText: (text) => ({ width: text.length * 7 }),
           fillText(text, x, y, width) {
-            if (canvas.className === 'flightOverlay') labels.push({ text, x, y, width })
+            if (canvas.className === 'flightOverlay') labels.push({ text, x, y, width, font: this.font })
             else miniLabels.push(text)
           },
           translate(x, y) {
@@ -172,6 +174,7 @@ async function mount(t, pose, w = 1280, h = 720, coarse = false, size = 1) {
   return {
     draw,
     read,
+    labels,
     atlas,
     park,
     contact,
@@ -383,7 +386,7 @@ test('the live Clements summit is suppressed behind terrain, then visible with e
   flight.y += 600
   draw()
   assert.equal(terrain.visible(camera.position, summit), true)
-  assert.ok(read().includes('Clements Mountain · ' + Math.round(summit.y) + ' m'), read())
+  assert.ok(read().includes('Clements Mountain · ' + heightText(summit.y)), read())
   assert.ok(symbols.includes('peak'))
   draw({ names: false })
   assert.doesNotMatch(read(), /Clements/)
@@ -613,9 +616,42 @@ test('impact preserves the failure reason after recovery and clears on elapsed f
   assert.doesNotMatch(read(), /IMPACT/)
 })
 
-test('rules 2 vertical air shows as lift or sink under the descent, with a sink caption once a leg', async (t) => {
-  const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+test('rules 2 words a hard landing, a strike and the way back, for 3 s after it is back (#351)', async (t) => {
+  const { draw, read } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  draw({ event: { type: 'firm', reason: 'Hard landing', banner: 'Hard landing' } })
+  assert.match(read(), /HARD LANDING/)
+  draw({ dt: 3 })
+  assert.doesNotMatch(read(), /HARD LANDING/)
+  draw({ event: { type: 'impact', reason: 'Tail rotor strike', banner: 'Strike · Tail rotor strike' } })
+  assert.match(read(), /STRIKE · TAIL ROTOR STRIKE/)
+  assert.doesNotMatch(read(), /IMPACT/)
+  draw({ dt: 0.9 })
+  draw({ event: { type: 'back', banner: 'Strike · Tail rotor strike · back on approach' }, dt: 0 })
+  assert.match(read(), /STRIKE · TAIL ROTOR STRIKE · BACK ON APPROACH/)
+  draw({ dt: 2.9 })
+  assert.match(read(), /BACK ON APPROACH/)
+  draw({ dt: 0.2 })
+  assert.doesNotMatch(read(), /STRIKE/)
+})
+
+// As src/main.js draws a frame: the guide's caption (#353) from the flight, then the HUD.
+const radioed =
+  (hud) =>
+  ({ dt = 1 / 60, target: objective = target, ...options } = {}) => {
+    hud.flight.objective = objective
+    const caption = rules2.radio(hud.contact, null, dt)?.text
+    hud.draw({ dt, target: objective, caption, ...options })
+  }
+
+test('rules 2 vertical air shows as lift or sink under the descent, and the guide calls the sink twice a leg', async (t) => {
+  const hud = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  const { read, flight } = hud
+  const draw = radioed(hud)
+  flight.model = rules2
+  // The pad comes in sight first.
   draw()
+  assert.match(read(), /PAD IN SIGHT/)
+  draw({ dt: 9 })
   assert.doesNotMatch(read(), /Lift|Sink/)
   flight.updraft = 2
   draw()
@@ -623,21 +659,24 @@ test('rules 2 vertical air shows as lift or sink under the descent, with a sink 
   flight.updraft = -3.5
   draw()
   assert.match(read(), /Sink {2}3\.5 m\/s/)
-  assert.match(read(), /SINK IN THE LEE · ADD POWER, TURN TOWARD LIFT/)
+  assert.match(read(), /WE ARE IN THE SINK\. ADD POWER, TURN TOWARD THE LIFT\./)
   draw({ dt: 5 })
   assert.match(read(), /Sink {2}3\.5 m\/s/)
-  assert.doesNotMatch(read(), /SINK IN THE LEE/)
-  flight.updraft = 0
-  draw()
-  flight.updraft = -4
-  draw()
-  assert.doesNotMatch(read(), /SINK IN THE LEE/)
+  assert.doesNotMatch(read(), /IN THE SINK/)
+  for (const again of [true, false]) {
+    flight.updraft = 0
+    draw({ dt: 9 })
+    flight.updraft = -4
+    draw()
+    assert.equal(/IN THE SINK/.test(read()), again)
+  }
   draw({ target: 'rising-wolf' })
-  assert.match(read(), /SINK IN THE LEE/)
+  assert.match(read(), /IN THE SINK/)
 })
 
 test('rules 2 warns of sink rate, settling, the torque limit and limited power, and clears after', async (t) => {
   const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  flight.model = rules2
   const banners = /SINK RATE|SETTLING · NOSE|TORQUE LIMIT|POWER LIMITED/
   draw()
   assert.doesNotMatch(read(), banners)
@@ -666,13 +705,129 @@ test('rules 2 warns of sink rate, settling, the torque limit and limited power, 
   assert.doesNotMatch(read(), banners)
 })
 
-test('rules 2 captions a hover with the tail to the wind once a leg', async (t) => {
-  const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+test('the guide calls a hover with the tail to the wind, and a warning takes the line', async (t) => {
+  const hud = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  const { read, flight } = hud
+  const draw = radioed(hud)
+  flight.model = rules2
+  draw()
+  draw({ dt: 9 })
   flight.tailwind = true
   draw()
-  assert.match(read(), /TAIL TO THE WIND · TURN INTO IT/)
-  draw({ dt: 5 })
-  assert.doesNotMatch(read(), /TAIL TO THE WIND/)
+  assert.match(read(), /WIND ON THE TAIL\. TURN INTO IT\./)
+  flight.terrainWarning = true
   draw()
-  assert.doesNotMatch(read(), /TAIL TO THE WIND/)
+  assert.match(read(), /TERRAIN AHEAD/)
+  assert.doesNotMatch(read(), /WIND ON THE TAIL/)
+  // Whatever the caller passes, a warning wins.
+  hud.draw({ caption: 'Gust. Hold what you have.' })
+  assert.doesNotMatch(read(), /GUST/)
+  flight.terrainWarning = false
+  draw({ dt: 5 })
+  assert.doesNotMatch(read(), /WIND ON THE TAIL/)
+  draw()
+  assert.doesNotMatch(read(), /WIND ON THE TAIL/)
+})
+
+test('rules 2 names the shared pad beside its run, and the caption takes the lesson line', async (t) => {
+  const { draw, read, flight } = await mount(t, { x: drop.x, z: drop.z - 2500, y: y + 600 })
+  draw({ lesson: 'A lesson' })
+  assert.match(read(), /^01 Logan Pass\n/)
+  flight.model = rules2
+  draw({ lesson: 'A lesson', caption: 'A call' })
+  assert.match(read(), /^01 Logan Pass · Hidden Lake Overlook\n/)
+  assert.match(read(), /A CALL/)
+  assert.doesNotMatch(read(), /A LESSON/)
+  draw({ target: 'reynolds-creek', lesson: 'A lesson' })
+  assert.match(read(), /^03 Reynolds Creek\n/)
+  assert.match(read(), /A LESSON/)
+})
+
+test('flight school draws its instruction, how far the step has come and a tick, over the key', async (t) => {
+  const { draw, read, arcs, symbols } = await mount(t, { x: drop.x, z: drop.z - 2500, y: y + 600 })
+  const drawn = (share) => {
+    draw({ caption: 'Hold it there', share, lesson: 'A key' })
+    return arcs.some((a) => Math.abs(a.end - a.start - share * Math.PI * 2) < 1e-9)
+  }
+  assert.ok(drawn(0.4))
+  assert.match(read(), /HOLD IT THERE/)
+  assert.match(read(), /A KEY/)
+  assert.ok(!symbols.includes('check'))
+  assert.ok(drawn(1))
+  assert.ok(symbols.includes('check'))
+})
+
+// The instruments of rules 2 on the overlay (#356).
+for (const [w, h, coarse, size] of [
+  [1280, 720, false, 1],
+  [390, 844, true, 1],
+  [320, 568, true, 1.16],
+  [568, 320, false, 1.16],
+  [844, 390, true, 1.16],
+])
+  test(`rules 2 shows power, wind and height in every view at ${w}×${h}, clear of the controls`, async (t) => {
+    const pose = { x: drop.x, z: drop.z + 2.4, y: y + 6, heading: 0, vx: 3.1, vy: -0.8 }
+    const fixture = await mount(t, pose, w, h, coarse, size)
+    const { draw, read, flight, views, panels, labels, layout } = fixture
+    flight.model = rules2
+    flight.power = 0.95
+    flight.wind = { speed: 6, from: 1, density: 1 }
+    flight.updraft = -2
+    flight.terrainWarning = true
+    for (const view of ['chase', 'cockpit', 'downward']) {
+      assert.equal(views.view, view)
+      draw({ names: false, caption: 'A caption', callout: 'A place', lesson: 'A lesson' })
+      assert.match(read(), /High/)
+      assert.match(read(), /95%/)
+      assert.match(read(), /6 m\/s/)
+      assert.match(read(), /6\.0 m/)
+      assert.match(read(), /Drift {2}3\.1 \/ 2\.0 m\/s/)
+      assert.match(read(), /Descent {2}0\.8 \/ 1\.5 m\/s/)
+      // The cockpit panel has the bearing, nose and track.
+      assert.equal(/Bearing|Nose/.test(read()), view !== 'cockpit')
+      assert.doesNotMatch(read(), /A CAPTION|A PLACE|A LESSON/)
+      for (const { text, font } of labels)
+        assert.ok(+/(\d+(\.\d+)?)px/.exec(font)[1] >= 12, text + ' in ' + font)
+      const { bottom, actions } = layout ?? { bottom: h }
+      const occupied = actions
+        ? [{ x: actions.left, y: actions.top, width: actions.width, height: actions.bottom - actions.top }]
+        : []
+      // The slip tube is drawn inside its panel.
+      for (const p of panels.filter((q) => q.height > 14)) {
+        assert.ok(p.x >= 0 && p.x + p.width <= w && p.y + p.height < bottom, JSON.stringify(p))
+        for (const q of occupied)
+          assert.ok(
+            p.x + p.width <= q.x || p.x >= q.x + q.width || p.y + p.height <= q.y || p.y >= q.y + q.height,
+            JSON.stringify([view, p, q]),
+          )
+        occupied.push(p)
+      }
+      views.cycle()
+    }
+  })
+
+test('rules 2 labels ground speed and airspeed away from a pad, and the limits only near one', async (t) => {
+  const { draw, read, flight, contact } = await mount(t, { x: drop.x, z: drop.z, y: y + 600, vx: 30 })
+  draw()
+  assert.match(read(), /Drift .*\/ 2\.0/)
+  assert.doesNotMatch(read(), /Ground speed|Airspeed|Power/)
+  flight.model = rules2
+  draw()
+  assert.match(read(), /Ground speed {2}30\.0 m\/s/)
+  assert.match(read(), /Airspeed/)
+  assert.match(read(), /Vertical/)
+  assert.doesNotMatch(read(), /Drift|Descent|\/ 2\.0/)
+  assert.ok(!contact.parked)
+})
+
+test('rules 2 draws the chase horizon only near a pad or in a steep attitude', async (t) => {
+  const { draw, flight, arrows, views } = await mount(t, { x: drop.x, z: drop.z, y: y + 600 })
+  flight.model = rules2
+  const whisker = () => (draw(), arrows.some((a) => a.angle === flight.bank && flight.bank))
+  flight.bank = 0.1
+  assert.ok(!whisker())
+  flight.bank = 0.25
+  assert.ok(whisker())
+  views.cycle()
+  assert.ok(!whisker())
 })

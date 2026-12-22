@@ -8,7 +8,7 @@ import { elevation } from '../../terrain.js'
 import { FAST, ORDINARY } from '../../flight-motion.js'
 import { dropFor, pickupFor, sites as allSites, RING_RADIUS } from '../../flight-sites.js'
 import { stroke } from '../draw.js'
-import { bearing, clock, degrees, km, offRoute, routeLegs } from '../flight-view.js'
+import { bearing, clock, degrees, offRoute, routeLegs } from '../flight-view.js'
 import {
   heightBlock,
   heightPyramid,
@@ -23,10 +23,18 @@ import { mark } from '../keys.js'
 import { flight as tokens, game, labels, legacy, rgb, sheet } from '../style.js'
 import { padSize, symbol } from '../symbols.js'
 import { font } from '../text.js'
+import {
+  distance as km,
+  height as heightText,
+  heightNumber,
+  heightUnit,
+  rate,
+  roundLengths,
+  usUnits,
+} from '../units.js'
 import { toWorld } from '../vectors.js'
 
 const TAU = 2 * Math.PI
-const grouped = (m) => Math.round(m).toLocaleString('en-US')
 
 // RGBA packed for a little-endian Uint32Array view of ImageData.
 function packed(hex, alpha) {
@@ -141,7 +149,7 @@ export const heightSteps = {
 }
 
 // Maximum elevation figures: the highest ground in each 10 km UTM square,
-// rounded up to 100 m, in thousands and hundreds as aeronautical charts print them.
+// rounded up to 100 m, or 100 ft, in thousands and hundreds as aeronautical charts print them.
 export const mef = {
   name: 'maximum elevation figures',
   bands: ['park', 'district', 'valley'],
@@ -172,8 +180,9 @@ export const mef = {
           continue
         figures.push(sq)
         mark(state, 'mef')
-        const thousands = String(Math.floor(sq.mef / 1000)),
-          hundreds = String((sq.mef / 100) % 10)
+        const figure = usUnits() ? Math.ceil(sq.top / heightUnit() / 100) : sq.mef / 100
+        const thousands = String(Math.floor(figure / 10)),
+          hundreds = String(figure % 10)
         c.font = font(big)
         const a = c.measureText(thousands)?.width ?? 0
         c.font = font(big, small)
@@ -209,9 +218,9 @@ function text(c, t, words, x, y, align = 'center', size = t.size) {
 
 // Range rings about the aircraft at a round distance that fits the view,
 // each with its distance printed on it.
-export const RING_STEPS = [500, 1000, 2000, 5000, 10000]
 export function ringStep(span) {
-  return [...RING_STEPS].reverse().find((r) => r <= span * 0.3) ?? RING_STEPS[0]
+  const steps = roundLengths().filter((r) => r >= 400 && r <= 17000)
+  return steps.reverse().find((r) => r <= span * 0.3) ?? steps.at(-1)
 }
 export const rings = {
   name: 'range rings',
@@ -386,13 +395,13 @@ export const approach = {
         mark(state, 'pad-pickup')
       }
     }
-    // Heights in metres beside the destination, the base and, closer in, every pad.
+    // Heights beside the destination, the base and, closer in, every pad.
     for (const site of allSites) {
       const lead = site === destination || site === pickup
       if (!lead && site.role !== 'base' && !close) continue
       const [a, b] = view.xy(site.x, site.z)
       if (!view.inside(a, b)) continue
-      const height = grouped(elevation(state.grid, site.x, site.z)) + ' m'
+      const height = heightText(elevation(state.grid, site.x, site.z))
       const words = site.role === 'base' ? site.name + ' · ' + height : height
       const r = Math.max(RING_RADIUS * view.k, 6)
       text(c, site.role === 'base' ? tokens.spot : tokens.data, words, a, b + r + 11)
@@ -432,7 +441,7 @@ export const heights = {
       c.fillStyle = labels.symbol
       c.fill()
       stroke(c, sheet.halo, 1)
-      text(c, tokens.spot, grouped(top.height), a, y - 9)
+      text(c, tokens.spot, heightNumber(top.height), a, y - 9)
       placed.push([a, y])
       state.out.spot = top
       mark(state, 'spot-height')
@@ -442,7 +451,7 @@ export const heights = {
       const [a, y] = view.xy(p.x, p.z)
       if (!view.inside(a, y) || placed.some(([u, v]) => Math.hypot(u - a, v - y) < 30)) continue
       symbol(c, 'pass', a, y, 11)
-      text(c, tokens.spot, grouped(p.height), a, y + 11)
+      text(c, tokens.spot, heightNumber(p.height), a, y + 11)
       placed.push([a, y])
       mark(state, 'pass')
     }
@@ -531,13 +540,13 @@ export const ruler = {
   },
 }
 
-// The chart's scale bar in kilometres, with the flying time at fast cruise under it.
-export const LENGTHS = [500, 1000, 2000, 5000, 10000, 20000, 50000]
+// The chart's scale bar, with the other unit (#300) and the flying time under it.
 export const flightScale = {
   name: 'flight scale',
   keys: [],
   draw(c, { k, h }) {
-    const m = LENGTHS.find((n) => n * k >= 60) ?? 50000
+    const lengths = roundLengths().filter((n) => n > 400)
+    const m = lengths.find((n) => n * k >= 60) ?? lengths.at(-1)
     const y = h - 112,
       x = 20
     c.beginPath()
@@ -547,11 +556,11 @@ export const flightScale = {
     c.lineTo(x + m * k, y - 6)
     stroke(c, sheet.halo, 4)
     stroke(c, sheet.ink, 2)
-    text(c, { ...tokens.spot, colour: sheet.ink }, km(m), x + (m * k) / 2, y - 11)
+    text(c, { ...tokens.spot, colour: sheet.ink }, km(m) + ' · ' + km(m, !usUnits()), x, y - 14, 'left')
     text(
       c,
       tokens.data,
-      clock(m / FAST) + ' cruise · ' + clock(m / ORDINARY) + ' at ' + ORDINARY + ' m/s',
+      clock(m / FAST) + ' cruise · ' + clock(m / ORDINARY) + ' at ' + rate(ORDINARY, 0),
       x + 2,
       y + 11,
       'left',

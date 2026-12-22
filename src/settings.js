@@ -5,6 +5,7 @@ import {
   position,
   readPad,
   actions,
+  awaitPad,
   defaultBindings,
   rebindKey,
   rebindPad,
@@ -15,6 +16,8 @@ import {
   handlingFor,
 } from './controls.js'
 import { moves, stompWindow } from './freestyle.js'
+import { BREATH } from './marksmanship.js'
+import { GRADES } from './range-grades.js'
 import { profiles } from './graphics.js'
 import { offlineSetup } from './install.js'
 import './touch.css'
@@ -135,8 +138,16 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
     'captionBackground',
     'voice',
     'handling',
+    'cyclic',
+    'stickCurve',
+    'padLift',
+    'invertPitch',
+    'invertLift',
+    'flightInset',
     'minimap',
     'mapUp',
+    'units',
+    'coordinates',
   ]
   for (const key of plain) {
     const el = $(key)
@@ -288,6 +299,11 @@ export function setup(options, touch, graphics, onQuality, profile, onSetting = 
   }
 }
 
+// The tutorial's breath (#325): the grade 1 window a held breath stays steady, and whether a shot
+// lifted after `held` seconds is too early (the hold still easing in), inside the window or late.
+const BREATH_WINDOW = GRADES[0].breath
+export const breathShot = (held) => (held < BREATH.ease ? 'early' : held <= BREATH_WINDOW ? 'hit' : 'late')
+
 // A short interactive drill with no live race, sound or score side effects.
 function lesson(show, options) {
   const drill = $('drill'),
@@ -300,19 +316,24 @@ function lesson(show, options) {
     ['02 · Take off', 'Tap Jump. On a ramp, hold it to load a bigger jump.'],
     ['03 · Backflip', 'Swipe up across the snow. Try a diagonal for a different trick.'],
     ['04 · Land', 'Tap Land as the ring turns lime. Missed it? Try the next pass.'],
-    ['05 · Range', 'Aim at the orange center. '],
+    [
+      '05 · Range',
+      'The sight bobs with your breath. Hold the target to hold your breath, then lift inside the ring.',
+    ],
     ['Ready to ride', 'Link three different tricks for Rush. Follow the blue arches for bigger air.'],
   ]
   function set(n) {
     step = n
     title.textContent = cues[n][0]
     tip.textContent = cues[n][1]
-    if (n === 4) tip.textContent += options.aim === 'tap' ? 'Tap to fire.' : 'Drag to aim, then lift to fire.'
     marker.textContent = ['‹   ›', 'Jump', '↑', 'Land', '', '✓'][n]
     marker.style.transform = ''
     drill.dataset.step = n
     $('lessonDone').hidden = n !== 5
     document.querySelector('.lessonTrack i').style.width = 20 * Math.min(n + 1, 5) + '%'
+    // 05 · Range (#325): the target bobs like a breathing sight until held; a hold steadies it
+    // for the grade 1 window, and a lift inside it fires.
+    marker.classList.toggle('bob', n === 4)
     if (n === 3) {
       time = performance.now()
       const ring = (now) => {
@@ -334,6 +355,18 @@ function lesson(show, options) {
       y: e.clientY,
       on: e.target === marker,
       ready: marker.classList.contains('go'),
+      t: performance.now(),
+    }
+    if (step === 4 && start.on) {
+      marker.classList.remove('bob')
+      const ring = (now) => {
+        if (step !== 4 || !start?.on) return marker.style.setProperty('--progress', '0deg')
+        const held = (now - start.t) / 1000
+        marker.style.setProperty('--progress', Math.min(1, held / BREATH_WINDOW) * 360 + 'deg')
+        marker.classList.toggle('strain', held > BREATH_WINDOW)
+        requestAnimationFrame(ring)
+      }
+      requestAnimationFrame(ring)
     }
   }
   drill.onpointermove = (e) => {
@@ -353,14 +386,21 @@ function lesson(show, options) {
       (step === 1 && start.on) ||
       (step === 2 && m === 'flip') ||
       (step === 3 && start.on && start.ready) ||
-      (step === 4 && (options.aim === 'tap' ? hit(start.x, start.y) : hit(e.clientX, e.clientY)))
+      (step === 4 && start.on && breathShot((performance.now() - start.t) / 1000) === 'hit')
     )
       set(step + 1)
     else if (step === 2 && m) tip.textContent = moves[m].name + '! Now swipe straight up for a backflip.'
     else if (step === 3) tip.textContent = 'Wait for lime, then tap Land. The window lasts 0.4 seconds.'
-    else if (step === 4) tip.textContent = 'Try again. Aim for the middle of the disc.'
+    else if (step === 4)
+      tip.textContent = {
+        early: 'Too soon: the sight was still settling. Hold a moment, then lift.',
+        late: 'Too long: past the ring the hold shakes. Lift before the ring closes.',
+        off: 'Hold the target itself to hold your breath.',
+      }[start.on ? breathShot((performance.now() - start.t) / 1000) : 'off']
     start = null
     marker.style.transform = ''
+    marker.classList.remove('strain')
+    marker.classList.toggle('bob', step === 4)
   }
   $('endPractice').onclick = $('lessonDone').onclick = () => show('preferences')
   return () => {
@@ -457,20 +497,10 @@ function bindingsSetup(options, save) {
       }
       b.textContent = 'Press a button…'
       status.textContent = 'Press a controller button for ' + name(id) + '.'
-      let frame,
-        armed = false
-      const poll = () => {
-        const pad = readPad()
-        const index = pad?.buttons.findIndex((x) => x.pressed) ?? -1
-        if (index < 0) armed = true
-        else if (armed) {
-          waiting = null
-          return result({ ...rebindPad(options.bindings, id, index), pad: true }, id)
-        }
-        frame = requestAnimationFrame(poll)
-      }
-      poll()
-      waiting = { cancel: () => cancelAnimationFrame(frame) }
+      const cancel = awaitPad(table, (index) =>
+        result({ ...rebindPad(options.bindings, id, index), pad: true }, id),
+      )
+      waiting = { cancel }
       return
     }
     const slot = Number(b.dataset.slot)

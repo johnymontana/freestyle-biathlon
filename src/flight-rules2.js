@@ -1,4 +1,4 @@
-import { SLOW, THIN } from './autopilot.js'
+import { SLOW } from './autopilot.js'
 import { density, hash } from './flight-air.js'
 import { legGrade } from './flight-grades.js'
 import { ORDINARY, FAST, THRUST, BOOST, TILT } from './flight-motion.js'
@@ -12,10 +12,26 @@ import {
   loadFor,
   required,
 } from './flight-power.js'
+import { blow, clarity, clearAir } from './flight-whiteout.js'
+import { clearApproach, debrief, watch } from './flight-score2.js'
+import { brief } from './flight-briefing.js'
+import { column, dials, fewest, heightTone, horizon, panelBox, windMark } from './flight-instruments.js'
+import { drawInset, frameInset, insetBox, moveCamera } from './flight-camera.js'
+import { feel, hint, relabel, shaper } from './flight-feel.js'
+import { animate, castAt } from './flight-model.js'
+import { learn } from './flight-school.js'
+import { radio } from './flight-radio.js'
+import { unload, wait } from './flight-group.js'
+import { clearCounts, newLeg, restart, shudder, strike } from './flight-strikes.js'
+import { THIN, grade, instrument, takeoffGap, touch } from './flight-landing2.js'
 import { clamp, mix } from './terrain.js'
 
 export { createAir } from './flight-air.js'
 export { createPlumes } from './flight-plumes.js'
+export { createScenery } from './flight-snow.js'
+export { landingZones } from './flight-zones.js'
+export { logbook } from './logbook.js'
+export { School, schoolMenu } from './flight-school.js'
 
 // Flight rules 2 (ADR 0049): power, weight and the air for Flight, and the matching autopilot
 // behaviour. The game imports this module lazily when a tour flight starts under rules 2, the
@@ -56,6 +72,10 @@ const KEEP = 12,
   BRAKE = 4, // m/s² it plans to brake at for the hover, so it does not overshoot and loop back
   DECIDE = 650 // metres from the pad where it decides how to hand back
 
+// Metres ahead whose ground the autopilot climbs over, and by how much.
+const RISE = 400,
+  CLEAR = 40
+
 const moved = { vx: 0, vz: 0, vy: 0 }
 
 // Pedals and turns (#345): the pedals' yaw rate in a hover, the weathervane's rad/s at full
@@ -91,6 +111,8 @@ export const rules2 = Object.freeze({
     flight.bump = { pitch: 0, bank: 0 }
     // Counts for the test pilot and, on Expert, the exceedances a logbook will read (#355).
     flight.settles = flight.clamps = flight.exceedances = 0
+    clearCounts(flight)
+    flight.huddle = null
   },
   // On every restore, so a recovery starts with a fresh transient and no stale air.
   reset(flight) {
@@ -101,6 +123,11 @@ export const rules2 = Object.freeze({
     flight.slip = 0
     flight.sinking = flight.settlingRisk = 0
     flight.wind = null
+    flight.rough = 0
+    // A group that has stepped out stays out (#352).
+    if (flight.unloading?.share !== 1) flight.unloading = null
+    clearAir(flight)
+    clearApproach(flight)
   },
 
   // The hover hold's drawn cabin lean (#342), fading out over the last LEAN_FADE metres so the
@@ -110,17 +137,72 @@ export const rules2 = Object.freeze({
     const k = clamp(flight.height / LEAN_FADE, 0, 1)
     const calm = flight.reduceMotion ? 0.5 * k : 0
     return {
-      pitch: flight.leanPitch * k - calm * flight.bumpPitch,
+      pitch: flight.leanPitch * k - calm * flight.bumpPitch + shudder(flight),
       bank: flight.leanBank * k - calm * flight.bumpBank,
     }
   },
 
-  // The group aboard follows the objective's drop.
+  // The group aboard follows the objective's drop, less the share that stepped out at a toe-in
+  // (#348) or after any other landing (#352).
   load(flight) {
-    if (flight.loaded?.objective !== flight.objective)
-      flight.loaded = { objective: flight.objective, load: loadFor(legGrade(flight.objective).guests) }
+    const { objective, unloading } = flight
+    const share = unloading?.objective === objective ? unloading.share : 0
+    if (flight.loaded?.objective !== objective || flight.loaded.share !== share)
+      flight.loaded = { objective, share, load: loadFor(legGrade(objective).guests * (1 - share)) }
     return flight.loaded.load
   },
+
+  // The instruments' warnings (#344): settling with power and the torque limit.
+  warnings: (flight) => [
+    flight.settling
+      ? 'Settling · nose down, fly out'
+      : flight.settlingRisk > 0.5 && 'Sink rate · fly forward',
+    flight.spent ? 'Power limited' : flight.overTorque && 'Torque limit',
+  ],
+  // The panel's dials, the overlay's column, the banners shown and the marks on the views (#356).
+  dials,
+  column,
+  fewest,
+  horizon,
+  panelBox,
+  windMark,
+  heightTone,
+  // The controls' response, the rumble, the camera and the downward view in a corner (#357).
+  shaper,
+  hint,
+  relabel,
+  feel,
+  moveCamera,
+  insetBox,
+  frameInset,
+  drawInset,
+  // The aircraft's moving parts, lights and shadows (#358).
+  animate,
+  castAt,
+  // The leg briefing and the guide on the radio (#353).
+  brief,
+  radio,
+  // The hints after a take-off from the base (#354).
+  learn,
+
+  // Landings on the zones of #346: slopes (#347) and the toe-in (#348).
+  touch,
+  grade,
+  // Strikes (#351), the restart they lead to on Expert, and the stops that end a leg.
+  strike,
+  restart,
+  landed(flight, site) {
+    if (site) newLeg(flight)
+  },
+  // The group steps out after an arrival, and waits where the tour sets the aircraft down (#352).
+  unload,
+  wait,
+  // The landing panel's score (#350).
+  debrief,
+  instrument,
+  // How much of the plan view the snow cloud leaves on Expert (#349).
+  clarity,
+  takeoffGap,
 
   // Sample the air once per step and set the power from it (#341). Parasite power counts no
   // more than ordinary speed, so slowing from cruise costs no climb.
@@ -131,8 +213,9 @@ export const rules2 = Object.freeze({
     flight.wind = air ?? { ...STILL, density: density(y) }
     flight.airspeed = Math.hypot(flight.vx - flight.wind.wx, flight.vz - flight.wind.wz)
     const height = flight.height
-    // Vertical air cannot flow into the ground.
-    const floor = clamp(height / 10, 0, 1)
+    // Vertical air cannot flow into the ground, nor lift skids resting on a tilted pad by a
+    // rounding error (#346).
+    const floor = clamp((height - 0.01) / 10, 0, 1)
     flight.updraft = flight.wind.wy * floor
     settle(flight, dt)
     shake(flight, dt, floor)
@@ -172,6 +255,8 @@ export const rules2 = Object.freeze({
     }
     flight.margin = level + (drawing ? TRANSIENT : 0) - flight.required
     flight.power = flight.rotor * clamp(demand, 0.2, level + (drawing ? TRANSIENT : 0))
+    blow(flight, dt, lift)
+    watch(flight)
   },
 
   // The step's next velocity. Drag acts through the air, less any wind the hover hold cancels.
@@ -377,9 +462,23 @@ export const rules2 = Object.freeze({
     const room = toHover > KEEP ** 2 / (2 * SLOW) + 2 * KEEP
     if (room && (autopilot.moving || (autopilot.want > 1 && flight.margin < THIN)))
       target = Math.max(target, KEEP + along)
-    return target
+    // Short of the final, never faster than it can climb over the ground ahead.
+    if (toHover < DECIDE) return target
+    return Math.min(target, Math.max(KEEP + along, KEEP, outrun(flight, dx / d, dz / d)))
   },
 })
+
+// The speed along (ux, uz) at which the climb the margin gives now still clears the ground ahead.
+function outrun(flight, ux, uz) {
+  const { ground, x, y, z } = flight
+  const rate = clamp(60 * flight.margin, 1, 28)
+  let speed = Infinity
+  for (let r = 25; r <= RISE; r += 25) {
+    const rise = ground.obstacle(x + ux * r, z + uz * r) + CLEAR - y
+    if (rise > 0) speed = Math.min(speed, (r * rate) / rise)
+  }
+  return speed
+}
 
 // Rules 2 hover hold (#342): with the cyclic centred below 5 m/s, Assisted cancels up to 8 m/s
 // of the wind's drift and Standard half of it near a pad. The cabin leans into the wind by the
@@ -416,6 +515,8 @@ function shake(flight, dt, floor) {
     flight.phase = { id: flight.objective, value: (hash(flight.objective ?? '') / 2 ** 32) * TAU }
   const t = flight.clock,
     p = flight.phase.value
+  // For the camera and the rumble (#357), which never feed back.
+  flight.rough = level * floor
   // Bumps fade into the ground like the vertical air, so a parked aircraft keeps still.
   const tilt = Math.min(BUMP_MAX, level * BUMP_TILT) * floor
   flight.bump.pitch = tilt * wave(t, 2.3, 0.9, p)

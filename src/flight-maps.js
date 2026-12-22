@@ -3,8 +3,9 @@
 // surface keeps its own band tracker, raster cache and eased scale.
 import { bandTracker } from './carto/bands.js'
 import { compose, presets } from './carto/compose.js'
-import { flightSpan, flightView, headingUp, km, clock, routeLegs } from './carto/flight-view.js'
+import { flightSpan, flightView, headingUp, clock, routeLegs } from './carto/flight-view.js'
 import { heightPyramid } from './carto/heights.js'
+import { distance as km, rate } from './carto/units.js'
 import { measure } from './carto/layers/flight.js'
 import { symbol } from './carto/symbols.js'
 import { FAST, ORDINARY } from './flight-motion.js'
@@ -40,7 +41,13 @@ export const canvasFor = (w, h) =>
       : null
 
 // Eases the scale so the minimap does not jump as speed and distance change.
-function ease(s, target, dt = 0.1) {
+function ease(s, target, dt = 0.1, still = false) {
+  // With reduced motion (#300) the scale holds, then steps by whole octaves.
+  if (still) {
+    if (s.span == null || Math.abs(Math.log2(target / s.span)) > 0.75)
+      s.span = 1500 * 2 ** Math.round(Math.log2(target / 1500))
+    return s.span
+  }
   s.span =
     s.span == null ? target : s.span * Math.exp((Math.log(target) - Math.log(s.span)) * Math.min(1, dt * 2))
   return s.span
@@ -85,14 +92,14 @@ export function flightMaps(atlas) {
       const w = small ? width : 180,
         h = (w * canvas.height) / canvas.width
       const guide = flightGuide(flight, target)
-      const span = ease(mini, flightSpan(flight.speed, guide.distance), dt)
+      const span = ease(mini, flightSpan(flight.speed, guide.distance), dt, atlas.still)
       const view = flightView(flight, {
         w,
         h,
         pixelWidth: canvas.width,
         pixelHeight: canvas.height,
         span,
-        up: headingUp(up, parked),
+        up: headingUp(up === 'auto' && atlas.still ? 'north' : up, parked),
       })
       const air = { flight, target, completed, path, parked }
       const state = { ...base(mini), courses: courses(atlas, flight, view), active: target, air }
@@ -110,15 +117,15 @@ export function flightMaps(atlas) {
       const w = canvas.width / 2,
         h = canvas.height / 2
       const guide = flightGuide(flight, target)
-      const span = ease(cockpit, flightSpan(flight.speed, guide.distance) * 0.8, dt)
+      const span = ease(cockpit, flightSpan(flight.speed, guide.distance) * 0.8, dt, atlas.still)
       const view = flightView(flight, {
         w,
         h,
         pixelWidth: canvas.width,
         pixelHeight: canvas.height,
         span,
-        up: true,
-        ahead: 0.22,
+        up: !atlas.still,
+        ahead: atlas.still ? 0 : 0.22,
       })
       const air = { flight, target, completed, path, parked }
       const state = { ...base(cockpit), courses: [], active: target, air }
@@ -158,8 +165,7 @@ export function flightMaps(atlas) {
         ' cruise · ' +
         clock(length / ORDINARY) +
         ' at ' +
-        ORDINARY +
-        ' m/s'
+        rate(ORDINARY, 0)
       )
     },
     // A ruler's start under a pointer: the aircraft or a pad within `reach` px.

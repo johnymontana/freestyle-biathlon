@@ -9,6 +9,7 @@ import {
   RANGE_TACTICS,
   approachOf,
   choose,
+  chooses,
   leaves,
   mistimes,
   rangeTactics,
@@ -22,6 +23,7 @@ import { gradeOf } from '../range-grades.js'
 import {
   MARKSMAN,
   firstShot,
+  nervesOf,
   nextShot,
   pressureOf,
   readOf,
@@ -224,13 +226,24 @@ export function marksman(persona) {
     if (!race.canFire || race.elapsed < at.due) return
     // Wait (#324): hold fire while a gust eases or the pulse falls, for as long as patience lasts.
     const hold = waits(
-      { wind, mean: setup.wind.mean, falling, bpm: race.bpm, waited: at.waited, t: race.elapsed - at.from },
+      {
+        wind,
+        mean: setup.wind.mean,
+        gust: setup.wind.gust,
+        falling,
+        bpm: race.bpm,
+        waited: at.waited,
+        t: race.elapsed - at.from,
+      },
       persona,
     )
     if (hold && at.wait === null) {
-      const mistimed = mistimes(persona, at.choices())
-      at.wait = mistimed ? MISTIMED.wait : 'wait'
-      logTactic(heat, rider, 'wait', mistimed)
+      at.wait = 'shoot'
+      if (chooses(persona, at.choices())) {
+        const mistimed = mistimes(persona, at.choices())
+        at.wait = mistimed ? MISTIMED.wait : 'wait'
+        logTactic(heat, rider, 'wait', mistimed)
+      }
     }
     if (hold && at.wait === 'wait') {
       at.waited += dt
@@ -250,12 +263,23 @@ export function marksman(persona) {
       composure: traits.composure,
     })
     const read = readOf(traits.accuracy, swirling(race))
+    const shift = windShift(race.shooting.wind, read)
     const shot = rivalShot(at.random, {
       i: race.targets.indexOf(false),
       sigma,
-      shift: windShift(race.shooting.wind, read),
+      shift,
       radius: setup.radius,
     })
+    // What made the shot, for the balance report's causes of a miss (#328). Nothing in the race reads it.
+    rider.shot = {
+      hit: shot.i >= 0,
+      range: race.next,
+      dx: shot.dx,
+      dy: shot.dy,
+      shift,
+      bpm: race.bpm,
+      nerves: nervesOf(pressure, traits.composure),
+    }
     const hits = race.hits
     race.shoot(shot.i, shot.dx, shot.dy)
     const missed = race.hits === hits

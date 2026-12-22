@@ -1,88 +1,65 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
 import { makeCourse } from '../src/geo.js'
-import { gradeOf } from '../src/range-grades.js'
-import { heatSetup, runHeat } from '../scripts/relate/heat-runner.mjs'
-import { grid } from './grid.js'
+import { grid, simulate } from '../scripts/relate/heat-runner.mjs'
+import { readBands } from '../scripts/relate/quality-gate.mjs'
+import { fieldBands, fieldMeasures, rangeVerdicts } from '../scripts/relate/range-gate.mjs'
 
-// Policy v3 at the graded range (#323): a table-driven check of the field's hit rate by grade and
-// stage, and of the time a rival spends at a range. The bands are #323's over 100 seeded heats a
-// course (scripts measure those); these few heats allow a margin either side for the small sample.
-const BANDS = {
-  // grade band: [prone, standing], each [low, high] in percent of shots
-  low: [
-    [88, 94],
-    [84, 90],
-  ],
-  mid: [
-    [84, 90],
-    [78, 86],
-  ],
-  high: [
-    [78, 86],
-    [68, 80],
-  ],
-}
-const bandOf = (grade) => (grade <= 4 ? 'low' : grade <= 9 ? 'mid' : 'high')
-const MARGIN = 4
-const SEEDS = [1, 2, 3, 4]
-
-// Shots, hits and seconds at each range of every rider over SEEDS on a course.
-function shooting(id) {
-  const course = makeCourse(grid, id)
-  const tally = { prone: [0, 0], standing: [0, 0] }
-  const times = []
-  for (const seed of SEEDS) {
-    const setup = heatSetup(course, { seed, riders: 8, rules: '3', policy: 'v3', difficulty: 'normal' })
-    const at = new Map()
-    runHeat(course, setup.make(), {
-      seed,
-      rules: '3',
-      start: setup.start,
-      ...setup.options,
-      each: (h) => {
-        for (const r of h.riders) {
-          const race = r.race
-          const s = at.get(r) ?? {}
-          if (race.phase === 'range' && s.phase !== 'range')
-            Object.assign(s, { enter: h.clock, fired: race.fired, hits: race.hits, stage: race.stage })
-          if (race.phase !== 'range' && s.phase === 'range') {
-            tally[s.stage][0] += race.fired - s.fired
-            tally[s.stage][1] += race.hits - s.hits
-            times.push(h.clock - s.enter)
-          }
-          s.phase = race.phase
-          at.set(r, s)
-        }
-      },
-    })
-  }
-  const rate = ([shots, hits]) => (100 * hits) / shots
-  return { prone: rate(tally.prone), standing: rate(tally.standing), times }
+// Policy v3 at the graded range (#323, #324) at the gate's three courses, against the bands of
+// pnpm relate:quality -- --range (#328). The gate races 100 heats a course and holds the bands as
+// they stand. These 16 are seeded too, but few: a tuning that leaves the field inside its bands can
+// still move their figures across an edge. So each band is wider here by MARGIN, about two standard
+// deviations of the measure between sets of 16 heats (20 sets a course, 2026-12-22). A failure is
+// more than that noise: run the gate.
+const bands = readBands(fileURLToPath(new URL('../scripts/relate/quality-bands.json', import.meta.url)))
+const { range } = bands
+const SEEDS = 16
+// The measures with no margin, the times, sit well inside their bands and barely vary.
+const MARGIN = { prone: 3, standing: 3, rangeShare: 0.03, leaderWins: 0.2, easeShare: 0.1, spread: 5 }
+const widen = ({ measure, band, ...m }) => {
+  const by = MARGIN[measure] ?? 0
+  const wide = { ...band }
+  if (band.min !== undefined) wide.min = band.min - by
+  if (band.max !== undefined) wide.max = band.max + by
+  return { ...m, measure, band: wide }
 }
 
 const results = new Map()
-const measured = (id) => results.get(id) ?? results.set(id, shooting(id)).get(id)
+function measured(id) {
+  if (!results.has(id)) {
+    const course = makeCourse(grid, id)
+    const { riders, rules, policy, difficulty } = range
+    const heats = Array.from(
+      { length: SEEDS },
+      (_, i) => simulate(course, { seed: i + 1, riders, rules, policy, difficulty }).record,
+    )
+    results.set(id, { heats, row: fieldMeasures(heats) })
+  }
+  return results.get(id)
+}
 
-for (const id of ['logan-pass', 'lake-mcdonald', 'rising-wolf'])
-  test(`policy v3's field hits within #323's band for ${id}'s grade, prone and standing`, () => {
-    const { grade } = gradeOf(id)
-    const [prone, standing] = BANDS[bandOf(grade)]
-    const got = measured(id)
-    for (const [stage, [lo, hi]] of [
-      ['prone', prone],
-      ['standing', standing],
-    ])
-      assert.ok(
-        got[stage] >= lo - MARGIN && got[stage] <= hi + MARGIN,
-        `grade ${grade} ${stage} ${got[stage].toFixed(1)}% outside ${lo} to ${hi}`,
-      )
-    // A rival spends 9 to 26 s at a range (#323).
-    for (const t of got.times) assert.ok(t >= 9 && t <= 26, `range time ${t.toFixed(1)} s`)
+for (const id of range.courses)
+  test(`policy v3's field at ${id} is inside every band of its grade, give or take ${SEEDS} heats' noise`, () => {
+    const { judged } = rangeVerdicts(fieldBands([measured(id).row], range).map(widen), bands)
+    assert.ok(judged.length >= 7, 'hit rates, times, range share and the leader are all judged')
+    for (const m of judged)
+      assert.equal(m.status, 'pass', `${m.measure} ${m.value}: ${JSON.stringify(m.band)}`)
   })
 
 test('the field hits less as the grade rises, and less standing than prone', () => {
-  const [a, b, c] = ['logan-pass', 'lake-mcdonald', 'rising-wolf'].map(measured)
+  const [a, b, c] = range.courses.map((id) => measured(id).row)
   for (const stage of ['prone', 'standing']) assert.ok(a[stage] > b[stage] && b[stage] > c[stage], stage)
   for (const r of [a, b, c]) assert.ok(r.standing < r.prone)
+})
+
+// #324: a rider who finishes in the top three has eased and charged at a steep grade, and holding
+// fire for the wind is an occasional choice at a windy one, not what every rider does (#328).
+test('at a steep grade both approaches reach the podium, and few riders wait for the wind', () => {
+  const steep = measured('rising-wolf').row
+  assert.ok(steep.easeShare >= 0.2 && steep.easeShare <= 0.8, `ease ${steep.easeShare}`)
+  const { heats } = measured('lake-mcdonald')
+  const waits = heats.flatMap((h) => h.events.filter((e) => e.kind === 'tactic' && e.tactic === 'wait'))
+  const visits = heats.reduce((n, h) => n + h.riders.length * 2, 0)
+  assert.ok(waits.length / visits > 0.1 && waits.length / visits < 0.5, `${waits.length} of ${visits}`)
 })

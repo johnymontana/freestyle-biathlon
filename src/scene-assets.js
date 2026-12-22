@@ -31,11 +31,20 @@ export function forestAssets() {
 
 // Parse the skier and the wildlife once per page. Each course draws its own copy of the
 // skier, and the wildlife library copies every animal it places.
-let figures
+let figures, skier
+function skierModel() {
+  skier ??= natureLoader()
+    .loadAsync(skierUrl)
+    .then((model) => model.scene)
+    .catch((error) => {
+      skier = null
+      throw error
+    })
+  return skier
+}
 export function figureAssets() {
-  const loader = natureLoader()
-  figures ??= Promise.all([loader.loadAsync(skierUrl), loader.loadAsync(wildlifeUrl)])
-    .then(([skier, wildlife]) => ({ skier: skier.scene, wildlife: wildlifeLibrary(wildlife.scene) }))
+  figures ??= Promise.all([skierModel(), natureLoader().loadAsync(wildlifeUrl)])
+    .then(([skier, wildlife]) => ({ skier, wildlife: wildlifeLibrary(wildlife.scene) }))
     .catch((error) => {
       figures = null
       throw error
@@ -65,11 +74,15 @@ export function skierCopy(template) {
   return scene
 }
 
-export async function flightAssets() {
-  const [scans, forest, helicopter] = await Promise.all([
+// `group` also loads the skier for the group aboard (#352). A flight goes on without one that
+// cannot load.
+export async function flightAssets(group = false) {
+  const [scans, forest, helicopter, model] = await Promise.all([
     surfaceScans(),
     forestAssets(),
     natureLoader().loadAsync(helicopterUrl),
+    group && skierModel().catch(() => null),
   ])
-  return { ...scans, ...forest, loadRegion: regionImages, helicopter: helicopter.scene }
+  const figure = model && (() => skierCopy(model))
+  return { ...scans, ...forest, loadRegion: regionImages, helicopter: helicopter.scene, figure }
 }

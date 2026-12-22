@@ -39,6 +39,7 @@ test('no value gets easier from one grade to the next', () => {
     assert.ok(b.breath <= a.breath, at)
     assert.ok(b.spares <= a.spares, at)
     assert.ok(b.clock <= a.clock, at)
+    assert.ok(b.zero <= a.zero, at + ' zero')
     // Motion, wind and bolt never fall.
     assert.ok(b.motion >= a.motion, at)
     for (const k of ['mean', 'gust', 'swirl']) assert.ok(b.wind[k] >= a.wind[k], at + ' wind ' + k)
@@ -52,7 +53,7 @@ test('each row is complete, in range and names what is new', () => {
     assert.ok(Object.isFrozen(row) && Object.isFrozen(row.radius) && Object.isFrozen(row.wind), at)
     assert.ok(row.radius.prone < row.radius.standing && row.radius.prone > 0, at)
     for (const k of ['mean', 'gust', 'swirl']) assert.ok(row.wind[k] >= 0 && row.wind[k] <= 1, at)
-    assert.ok(['auto', 'manual'].includes(row.zero), at)
+    assert.ok(row.zero >= 0 && row.zero <= 1, at)
     assert.ok(['auto', 'hand'].includes(row.load), at)
     assert.ok(['full', 'half', 'touch', 'off'].includes(row.assist), at)
     assert.ok(Number.isInteger(row.spares) && row.spares >= 0, at)
@@ -64,6 +65,11 @@ test('each row is complete, in range and names what is new', () => {
   // The table's ends, as #306 sets them.
   assert.deepEqual([GRADES[0].radius.standing, GRADES[0].radius.prone], [1, 0.7])
   assert.deepEqual([GRADES[12].radius.standing, GRADES[12].radius.prone], [0.5, 0.2])
+  // The sight is zeroed to grade 5, half zeroed to grade 8 and the player's from grade 9 (#315, #328).
+  assert.deepEqual(
+    GRADES.map((row) => row.zero),
+    [1, 1, 1, 1, 1, 0.5, 0.5, 0.5, 0, 0, 0, 0, 0],
+  )
 })
 
 test('rangeSetup picks the stage radius; unknown courses and stages throw', () => {

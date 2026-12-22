@@ -11,6 +11,7 @@
 // origins until #284 is decided.
 import { glaciersAt, watershed, SEAS } from './data.js'
 import { districtOf } from './districts.js'
+import { height as heightLabel } from './units.js'
 
 // Where each fact comes from. Keys are the `source` of a fact.
 export const SOURCES = Object.freeze({
@@ -243,7 +244,7 @@ export function whereAmI(park, courses, x, z, height) {
   return [
     near && districtOf(near).name,
     near && PLACES[near.id]?.valley !== districtOf(near).name && PLACES[near.id]?.valley,
-    Math.round(height).toLocaleString('en-US') + ' m',
+    heightLabel(height),
     sea && (sea === 'pacific' ? 'West' : 'East') + ' of the Divide',
   ]
     .filter(Boolean)

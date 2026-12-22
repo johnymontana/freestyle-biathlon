@@ -127,6 +127,8 @@ The check ran on an Apple M4 Max with macOS 27.2.1 and Node 26.13.0. The model t
 | `slope` | Same | `slope.mp3` and `slope.json` byte-identical | 1.4 s |
 | `booth` | Same, plus kokoro-onnx 0.6.1 with onnxruntime 1.32.0 and the Kokoro v1.0 files | `booth.mp3`, `booth.json`, `calls.mp3` and `calls.json` byte-identical | 12.8 s |
 
+The helicopter was exported again on 22 December 2026 with bpy 4.5.4 on Linux x64 (#358). Two runs there were byte-identical. The recipe before that change differed from its Mac export in the last digits of 178 coordinates, 0.1 mm at most, so expect the **Bytes** column to say no for `helicopter` on a Mac while the check passes.
+
 To repeat the runs from a linked worktree, point the check at the main checkout's environments.
 
 ```sh
@@ -375,6 +377,19 @@ node --test tests/park.test.js tests/park-layers.test.js
 ```
 
 `fetch` downloads missing inputs to `.cache-assets/park` and pins any new source on its first fetch; pass another directory as the last argument to use it instead. The NHD zips take about 280 MB. The build takes about a minute, is byte-identical on re-run and prints the layer sizes, stream and glacier checks, winter gates, divide deviations and the side of the divide for each course. The build refuses an input whose hash differs from `park-sources.json`. When a service has changed, `node scripts/park-vectors.mjs fetch --update` downloads everything again and records the new sizes, hashes and date. Review the printed joins, renames and failed checks, then commit the sources file with `park.bin`. `scripts/terrain.sh` runs both steps after repacking the terrain.
+
+## Bedrock lines
+
+`src/assets/geo/bedrock-lines.bin` holds the Lewis Overthrust and the Purcell Sill (#298) for the course map's Bedrock layer: 6.7 KB, fetched the first time a player turns the layer on. It is apart from `park.bin` because every map reads that pack and few players open this layer, and so the pack's format and version stay as they are.
+
+The file is gzipped JSON: `version` (1), `source`, and four lists of lines, `exposed` and `covered` for the overthrust, `sill`, and `bands` for the closed outlines where the source maps the sill as an area. A line is a flat list of whole metres in the map's local frame: x and z of the first point, then the step to each next one. The overthrust's lines run with the upper plate, the older rock, on their left. `src/carto/bedrock-lines.js` decodes it.
+
+```sh
+node scripts/park-vectors.mjs fetch
+node scripts/bedrock-lines.mjs
+```
+
+The second command needs Node 22.13 or later for `node:sqlite`. It checks the archive against [`scripts/park-sources.json`](../scripts/park-sources.json), reads the faults, linear units and geologic units from the GeoPackage, and prints what it kept, turned and left out. The archive is the `rock.zip` of the scenery manifest, taken from the NPS DataStore's REST service (`irmaservices.nps.gov`), which answers when the DataStore site does not. Its coordinates are EPSG:26912, the map grid's own. Lines are joined end to start and simplified with a 15 m tolerance, against a source accuracy of 50.8 m at 1:100,000. [places.md](cartography/places.md#lewis-overthrust-and-purcell-sill) says how the sill is picked out and the teeth are sided.
 
 ## Regional scenery
 
