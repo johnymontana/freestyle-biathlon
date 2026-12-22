@@ -72,11 +72,12 @@ export const restore = statement(
 
 // Include the last recorded intent when it targeted this rival. A feeling is private
 // until acted on. The explanation stays in the owner's graph.
+// Resolve the current tactic once per rival before expanding its causes.
 export const grudges = /* @__PURE__ */ statement(
   'mind.grudges',
   `MATCH (me:Self)-[f:FEELS]->(r:Rival) WHERE f.grudge >= $threshold
-   WITH me, f, r MATCH (r)-[:BECAUSE]->(e:Cause) WHERE e.anger > 0
    OPTIONAL MATCH (me)-[i:INTENDS]->(t:Tactic) WHERE i.target = r.id AND i.reason = 'grudge'
+   WITH me, f, r, t MATCH (r)-[:BECAUSE]->(e:Cause) WHERE e.anger > 0
    RETURN me.id AS rider, r.id AS target, t.name AS tactic, f.grudge AS grudge,
           e.heat AS heat, e.seq AS seq, e.kind AS kind, e.other AS victim, e.t AS at
    ORDER BY target, heat, seq`,
