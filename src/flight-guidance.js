@@ -1,14 +1,7 @@
 import { Vector3 } from 'three'
 import { arrow, runNumber } from './carto/draw.js'
 import { flightGuide, sites } from './flight-sites.js'
-import {
-  distance as ground,
-  height as heightText,
-  rate as rateText,
-  rateName,
-  rateNumber,
-  short,
-} from './carto/units.js'
+import { distance as ground, height as heightText, rateName, rateNumber, short } from './carto/units.js'
 import { compass } from './compass.js'
 import { clamp, lines } from './geo.js'
 import { landingLimits } from './touchdown.js'
@@ -132,6 +125,8 @@ function approach(c, contact, x, y, radius, color, drift) {
   const ring = scale * r.ring
   // Rules 2 fades the plan in the snow cloud on Expert (#349).
   c.globalAlpha = contact.flight.model?.clarity(contact.flight) ?? 1
+  // Rules 2 marks the wind at the ring (#356).
+  contact.flight.model?.windMark(c, contact.flight, x, y, Math.min(ring, radius))
   if (!contact.flight.model?.instrument(c, contact, point, scale, x, y, radius, color)) {
     c.beginPath()
     c.arc(x, y, ring, 0, Math.PI * 2)
@@ -154,7 +149,8 @@ function approach(c, contact, x, y, radius, color, drift) {
 
 function overlay(c, camera, view, contact, guide, display) {
   const { flight, reading: r } = contact
-  const { target, completed, names, impact, park, places, map, pause, bottom } = display
+  const { target, completed, impact, park, places, map, pause, bottom, model } = display
+  let { names } = display
   const { site, bearing } = guide
   const { clientWidth: w, clientHeight: h } = c.canvas
   const left = map.left,
@@ -189,6 +185,8 @@ function overlay(c, camera, view, contact, guide, display) {
     if (tick) draw(c, 'check', at + tw + 2 + s / 2, y, s)
   }
   const occupied = [map, pause]
+  // Rules 2 keeps the scene's labels off the cockpit panel (#356).
+  if (model && view === 'cockpit') occupied.push(model.panelBox(camera, display.instrument, w, h))
   function panel(x, y, width, height) {
     const box = { left: x - width / 2, right: x + width / 2, top: y, bottom: y + height }
     occupied.push(box)
@@ -231,15 +229,18 @@ function overlay(c, camera, view, contact, guide, display) {
   }
   const navWidth = Math.min(16 * font, navEnd - map.right - 12)
   const middle = clamp(w / 2, map.right + navWidth / 2 + 6, navEnd - navWidth / 2 - 6)
+  // The cockpit panel of rules 2 has the distance, bearing, nose and track, so the bar only names
+  // the target there (#356).
+  const nav = model && view === 'cockpit' ? 1 : 3
   if (site) {
-    panel(middle, top, navWidth, row * 3 + 6)
+    panel(middle, top, navWidth, row * nav + 6)
     marked(
       'pad-target',
       // Rules 2 names the pad too where several runs share it (#353).
       run(target) +
         ' ' +
         courses.get(target).name +
-        (flight.model && site.courses.length > 1 ? ' · ' + site.name : ''),
+        (model && site.courses.length > 1 ? ' · ' + site.name : ''),
       middle,
       top + row * 0.5 + 3,
       navWidth,
@@ -247,6 +248,8 @@ function overlay(c, camera, view, contact, guide, display) {
       font + 3,
       done([target]),
     )
+  }
+  if (site && nav > 1) {
     arrow(c, middle - navWidth / 2 + 15, top + row * 1.5 + 3, turn, lime, 9)
     text(
       distance(guide.distance) + '  ·  Bearing ' + compass(bearing, 3),
@@ -255,13 +258,14 @@ function overlay(c, camera, view, contact, guide, display) {
       navWidth - 25,
     )
   }
-  text(
-    'Nose ' + compass(flight.heading, 3) + '  ·  Track ' + (r.speed ? compass(flight.track, 3) : '—'),
-    middle,
-    top + row * 2.5 + 3,
-    navWidth,
-    cyan,
-  )
+  if (nav > 1)
+    text(
+      'Nose ' + compass(flight.heading, 3) + '  ·  Track ' + (r.speed ? compass(flight.track, 3) : '—'),
+      middle,
+      top + row * 2.5 + 3,
+      navWidth,
+      cyan,
+    )
 
   const cue = impact || correction(contact, near, drift)
   const cruise = flight.slowing
@@ -275,18 +279,19 @@ function overlay(c, camera, view, contact, guide, display) {
   const warnings = [
     flight.terrainWarning && 'Terrain ahead',
     flight.edgeWarning && 'Map edge',
-    ...(flight.model?.warnings(flight) ?? []),
+    ...(model?.warnings(flight) ?? []),
   ].filter(Boolean)
   const status = [...warnings, cruise].filter(Boolean).join(' · ')
   const space = narrow ? right - left : right - left - 2 * side - 12
-  let y = top + 3 * row + 11
+  let y = top + nav * row + 11
   // `share`, in flight school (#354), draws how far the step has come as an arc, then a tick.
-  function banner(label, color, share) {
-    if (!label) return
+  function banner({ label, color, share }) {
     const mark = share === undefined ? 0 : row + 6
     const width = Math.min(space, Math.max(8 * font, label.length * 0.58 * font + 20) + 2 * mark)
     // Rules 2's longer lines go under the mini-map where they would run behind it (#353).
-    if (flight.model && w / 2 - width / 2 < map.right) y = Math.max(y, map.bottom + 6)
+    if (model && w / 2 - width / 2 < map.right) y = Math.max(y, map.bottom + 6)
+    // Under the touch buttons too, now the bar above can be one line.
+    if (model && w / 2 + width / 2 > navEnd - 4) y = Math.max(y, pause.bottom + 6)
     panel(w / 2, y, width, row + 5)
     const middle = y + (row + 5) / 2
     text(label.toUpperCase(), w / 2, middle, width - 2 * mark, color, font + 2)
@@ -306,53 +311,62 @@ function overlay(c, camera, view, contact, guide, display) {
     }
     y += row + 9
   }
-  banner(cue, impact || (!contact.parked && r.correction) ? amber : lime)
-  banner(status, warnings.length ? amber : cyan)
-  banner(display.autopilot.label, display.autopilot.color)
+  // In the order drawn. `kind` lets rules 2 pick the two that matter most (#356).
+  const banners = [
+    {
+      kind: impact ? 'impact' : contact.parked ? 'parked' : 'cue',
+      label: cue,
+      color: impact || (!contact.parked && r.correction) ? amber : lime,
+    },
+    { kind: warnings.length ? 'warning' : 'cruise', label: status, color: warnings.length ? amber : cyan },
+    { kind: 'autopilot', ...display.autopilot },
+  ]
   if (!impact && !warnings.length) {
     // The guide on the radio (#353) takes the lesson's line, but not a landing stage's.
     const { caption, share } = display
-    banner(caption, 'white', share)
+    banners.push({ kind: share === undefined ? 'caption' : 'step', label: caption, color: 'white', share })
     if (share !== undefined || ((!cue || contact.parked) && (!caption || contact.stage)))
-      banner(display.lesson, 'white')
+      banners.push({ kind: 'lesson', label: display.lesson, color: 'white' })
     // A place callout (#297) under every other banner, so it never covers a warning.
-    banner(display.callout, 'white')
+    banners.push({ kind: 'callout', label: display.callout, color: 'white' })
   }
+  const shown = banners.filter(({ label }) => label)
+  for (const item of model?.fewest(shown) ?? shown) banner(item)
 
   const x = left + side / 2
   const sy = Math.max(map.bottom + 7, narrow ? y : 0)
-  // Rules 2 shows vertical air over 1 m/s under the descent (#343).
-  const vertical = Math.abs(flight.updraft) > 1 ? flight.updraft : 0
-  const rows = vertical ? 5 : 4
-  panel(x, sy, side, row * rows + 8)
-  text('Height  ' + short(flight.height), x, sy + row * 0.5 + 4, side, 'white', font + 2)
-  if (r.speed) arrow(c, left + 12, sy + row * 1.5 + 4, drift, cyan, 7)
-  text(
-    rate('Drift', r.speed, landingLimits.speed, r.reasons.speed),
-    x + 8,
-    sy + row * 1.5 + 4,
-    side - 16,
-    near && r.reasons.speed ? amber : cyan,
-  )
-  text(
-    rate('Descent', r.descent, landingLimits.descent, r.reasons.descent),
-    x,
-    sy + row * 2.5 + 4,
-    side,
-    near && r.reasons.descent ? amber : 'white',
-  )
-  if (vertical) {
-    const color = vertical > 0 ? lime : amber
-    arrow(c, left + 12, sy + row * 3.5 + 4, vertical > 0 ? 0 : Math.PI, color, 7)
-    const label = (vertical > 0 ? 'Lift  ' : 'Sink  ') + rateText(Math.abs(vertical))
-    text(label, x + 8, sy + row * 3.5 + 4, side - 16, color)
+  if (model) {
+    // Rules 2's own column, with the power, the wind and the radar height (#356).
+    const box = { x, y: sy, left, side, font, row, bottom, near, narrow }
+    model.column({ c, text, panel }, contact, box)
+    if (view === 'chase') model.horizon(c, contact, camera, near, project)
+    // Close in and low there is no room to spare for place names.
+    if (guide.distance < 300 && flight.height < 60) names = false
+  } else {
+    panel(x, sy, side, row * 4 + 8)
+    text('Height  ' + short(flight.height), x, sy + row * 0.5 + 4, side, 'white', font + 2)
+    if (r.speed) arrow(c, left + 12, sy + row * 1.5 + 4, drift, cyan, 7)
+    text(
+      rate('Drift', r.speed, landingLimits.speed, r.reasons.speed),
+      x + 8,
+      sy + row * 1.5 + 4,
+      side - 16,
+      near && r.reasons.speed ? amber : cyan,
+    )
+    text(
+      rate('Descent', r.descent, landingLimits.descent, r.reasons.descent),
+      x,
+      sy + row * 2.5 + 4,
+      side,
+      near && r.reasons.descent ? amber : 'white',
+    )
+    text('Altitude  ' + heightText(flight.altitude), x, sy + row * 3.5 + 4, side, cyan)
   }
-  text('Altitude  ' + heightText(flight.altitude), x, sy + row * (rows - 0.5) + 4, side, cyan)
 
   if (near) {
     const rx = right - side / 2
     const beyondNav = middle + navWidth / 2 + 6 > right - side
-    const ry = narrow ? y : Math.max(pause.bottom + 6, beyondNav ? top + 3 * row + 11 : 0)
+    const ry = narrow ? y : Math.max(pause.bottom + 6, beyondNav ? top + nav * row + 11 : 0)
     const floor = narrow ? Math.min(bottom, h / 2 - 30) : bottom
     const radius = clamp((floor - ry - 4 * row - 12) / 2, 12, font * 2.6)
     panel(rx, ry, side, radius * 2 + row * 4 + 12)
@@ -371,6 +385,17 @@ function overlay(c, camera, view, contact, guide, display) {
       side,
       r.reasons.pitch || r.reasons.bank ? amber : cyan,
     )
+  }
+  if (model) {
+    // The downward view in a corner (#357), under the landing instrument on a phone held upright.
+    const under = near ? occupied.at(-1).bottom : 0
+    const room = { w, h, bottom, grip: display.grip, under, occupied, ratio: display.inset }
+    flight.inset = near && view !== 'downward' && display.inset ? model.insetBox(room) : null
+    if (flight.inset) {
+      const { left: x, top: y, size } = flight.inset
+      model.frameInset(c, flight.inset)
+      occupied.push({ left: x, right: x + size, top: y, bottom: y + size })
+    }
   }
   if (view === 'downward') {
     const skids = r.skids.map(project)
@@ -540,6 +565,7 @@ export function flightGuidance(host, atlas, park) {
         autopilot,
         notice,
         mapUp = 'auto',
+        inset = 0,
       },
     ) {
       devHook('frame', { camera, views, contact, target, atlas })
@@ -562,6 +588,7 @@ export function flightGuidance(host, atlas, park) {
       const panel = views.frame(camera, flight, guide.bearing, grips?.height && w <= h ? bottom / h : 1, {
         map: atlas.cockpitMap ? cockpitMap : null,
         distance: guide.site ? guide.distance : null,
+        contact,
       })
       if (!w || !h) return panel
       const scale = Math.min(2, window.devicePixelRatio || 1)
@@ -614,7 +641,15 @@ export function flightGuidance(host, atlas, park) {
         refresh = 0.1
         previous = target
       }
+      // On a phone the map gives way to the landing instrument (#356).
+      if (flight.model && map.style)
+        map.style.opacity =
+          Math.min(w, h) < 500 && r.distance < 160 && flight.height < 160 && !contact.parked ? 0.45 : ''
       overlay(c, camera, views.view, contact, guide, {
+        model: flight.model,
+        instrument: views.instrument,
+        inset,
+        grip: grips?.height ?? 0,
         target,
         completed,
         names,

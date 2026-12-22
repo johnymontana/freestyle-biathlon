@@ -15,6 +15,10 @@ import {
 import { blow, clarity, clearAir } from './flight-whiteout.js'
 import { clearApproach, debrief, watch } from './flight-score2.js'
 import { brief } from './flight-briefing.js'
+import { column, dials, fewest, heightTone, horizon, panelBox, windMark } from './flight-instruments.js'
+import { drawInset, frameInset, insetBox, moveCamera } from './flight-camera.js'
+import { feel, hint, relabel, shaper } from './flight-feel.js'
+import { animate, castAt } from './flight-model.js'
 import { learn } from './flight-school.js'
 import { radio } from './flight-radio.js'
 import { unload, wait } from './flight-group.js'
@@ -119,6 +123,7 @@ export const rules2 = Object.freeze({
     flight.slip = 0
     flight.sinking = flight.settlingRisk = 0
     flight.wind = null
+    flight.rough = 0
     // A group that has stepped out stays out (#352).
     if (flight.unloading?.share !== 1) flight.unloading = null
     clearAir(flight)
@@ -154,6 +159,26 @@ export const rules2 = Object.freeze({
       : flight.settlingRisk > 0.5 && 'Sink rate · fly forward',
     flight.spent ? 'Power limited' : flight.overTorque && 'Torque limit',
   ],
+  // The panel's dials, the overlay's column, the banners shown and the marks on the views (#356).
+  dials,
+  column,
+  fewest,
+  horizon,
+  panelBox,
+  windMark,
+  heightTone,
+  // The controls' response, the rumble, the camera and the downward view in a corner (#357).
+  shaper,
+  hint,
+  relabel,
+  feel,
+  moveCamera,
+  insetBox,
+  frameInset,
+  drawInset,
+  // The aircraft's moving parts, lights and shadows (#358).
+  animate,
+  castAt,
   // The leg briefing and the guide on the radio (#353).
   brief,
   radio,
@@ -490,6 +515,8 @@ function shake(flight, dt, floor) {
     flight.phase = { id: flight.objective, value: (hash(flight.objective ?? '') / 2 ** 32) * TAU }
   const t = flight.clock,
     p = flight.phase.value
+  // For the camera and the rumble (#357), which never feed back.
+  flight.rough = level * floor
   // Bumps fade into the ground like the vertical air, so a parked aircraft keeps still.
   const tilt = Math.min(BUMP_MAX, level * BUMP_TILT) * floor
   flight.bump.pitch = tilt * wave(t, 2.3, 0.9, p)

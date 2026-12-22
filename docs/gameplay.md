@@ -34,21 +34,37 @@ Choose **Heli-Ski Tour → New tour** to start on the ground at West Glacier. Th
 
 **First flight.** Leave 01 selected. From West Glacier the overlook is about 27 km away on a bearing of 044°. Climb above the trees before pitching forward. Watch the terrain rise beyond Lake McDonald. Aim to slow down while the ring is still ahead of you, then use small corrections over the snow. There is no flight timer.
 
-| Action                                  | Keyboard    | Standard gamepad         | Touch                    |
-| --------------------------------------- | ----------- | ------------------------ | ------------------------ |
-| Lift / lower                            | W / S       | Left stick up / down     | Left stick up / down     |
-| Turn the nose (yaw)                     | A / D       | Left stick left / right  | Left stick left / right  |
-| Pitch forward / back                    | ↑ / ↓       | Right stick up / down    | Right stick up / down    |
-| Bank left / right                       | ← / →       | Right stick left / right | Right stick left / right |
-| Toggle fast cruise                      | Shift       | B / Circle               | Cruise                   |
-| Cycle chase, cockpit and downward views | C           | Y / Triangle             | Camera                   |
-| Open the flight map                     | M           | View                     | Tap the mini-map         |
-| Toggle place names                      | N           | D-pad up                 | Names on the map         |
-| Pause                                   | P or Escape | Menu                     | Pause button             |
+| Action                                  | Keyboard    | Standard gamepad                 | Touch                    |
+| --------------------------------------- | ----------- | -------------------------------- | ------------------------ |
+| Lift / lower                            | W / S       | Left stick up / down, or RT / LT | Left stick up / down     |
+| Turn the nose (yaw)                     | A / D       | Left stick left / right          | Left stick left / right  |
+| Pitch forward / back                    | ↑ / ↓       | Right stick up / down            | Right stick up / down    |
+| Bank left / right                       | ← / →       | Right stick left / right         | Right stick left / right |
+| Toggle fast cruise                      | Shift       | B / Circle                       | Cruise                   |
+| Cycle chase, cockpit and downward views | C           | Y / Triangle                     | Camera                   |
+| Open the flight map                     | M           | View                             | Tap the mini-map         |
+| Toggle place names                      | N           | D-pad up                         | Names on the map         |
+| Pause                                   | P or Escape | Menu                             | Pause button             |
 
 ![Touch cockpit parked at West Glacier with the lift and yaw stick at left, pitch and bank at right, and Cruise, Auto and Camera above](screenshots/flight-touch.webp)
 
-Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both sticks work together. **Game settings → Touch** lets you swap hands or resize the sticks. Release pitch and bank to level out. Pull back to slow forward motion and bank against sideways drift. The air slows you once you level out, the wind carries you with it, and above a walking pace the aircraft turns the way you bank. [Flight rules 2](#flight-rules-2) explains the wind, power and turns. With `?flight=1` the older rules fly in still air: momentum carries you onward and turning the nose alone leaves your direction of travel unchanged.
+Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both sticks work together. **Game settings → Touch** lets you swap hands or resize the sticks. Release pitch and bank to level out. Pull back to slow forward motion and bank against sideways drift. The air slows you once you level out, the wind carries you with it, and above a walking pace the aircraft turns the way you bank. [Flight rules 2](#flight-rules-2) explains the wind, power and turns. With `?flight=1` the older rules fly in still air with the older instruments: momentum carries you onward and turning the nose alone leaves your direction of travel unchanged.
+
+Under **Game settings → Play → Flight** you can set how the controls answer. They apply at once, and not to `?flight=1`. On a controller, the D-pad or left stick moves through the settings, **A** changes one and **Menu** closes them.
+
+| Setting                    | What it does                                                                                                                                                            |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pitch and bank sensitivity | 60%, 80%, 100% or 120% of the usual answer. Below 100% it also limits how far you can tilt.                                                                             |
+| Stick response             | **Gentle near the centre** makes small corrections easier on a controller and on touch. **Even** answers in proportion. Keys always build evenly over a quarter second. |
+| Controller lift            | **Triggers** puts lift on RT and lower on LT, and leaves the left stick to yaw.                                                                                         |
+| Invert pitch, Invert lift  | Swap that axis on the keys, the sticks and the touch labels. The triggers keep their own directions.                                                                    |
+| Downward view in a corner  | Shows the skids and the ring in a corner of the chase and cockpit views near a pad. Off with **Battery saver** graphics.                                                |
+
+On touch the lift stick has a wide centre that holds your height, so letting it drift back near the middle is enough. **Controller rumble** also covers flight: a hum in turbulence, a pulse as the skids touch that grows with the descent, a tick when the landing settles and a long pulse on a strike. On a phone it is a short buzz at contact.
+
+The chase camera trails as you speed up, takes a little of your bank, widens from 40 m/s and shakes in turbulence and at the torque limit. Low over a pad it drops and looks down, so the skids, the ring and the snow under you stay in view. In the cockpit your pilot looks toward a pad within 150 m. **Reduced motion** turns all of that off.
+
+The helicopter answers too. The rotor disc leans the way you push the stick just before the cabin does, and arches as you pull power. The landing light comes on below 60 m and its pool shows the snow ahead of the skids. The shadow falls away from the sun and slides in under the skids as you come down, so watch it to judge the last few metres. The left door slides open when the group steps out or boards.
 
 ### Read the flight instruments
 
@@ -59,6 +75,10 @@ Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both
 **Bearing** points straight to the destination. In the cockpit above, the target is 21 degrees right of the nose. Turn right a little, then check the track before banking. If the distance keeps growing, you may be moving away even while facing the ring.
 
 - Watch **Nose** for heading and **Track** for actual travel. On the mini-map the orange arrow shows heading and the cyan arrow shows movement. Follow the bearing toward the double ring at the chosen drop. A ridge can still block the way. Check **Height** above terrain and **Altitude** above sea level. Climb or turn away from **Terrain ahead**. Outward speed is limited near the map edge.
+- The dials beside the mini-map read the air. The **Power** arc is green to 90%, amber to full power and red above, and its label changes to **High**, **Torque** or **Limited**. The white mark on it is the power a hover right here would take, so keep the arc short of it to come down and be sure there is room above it before you stop. The lime arrow is the wind from the nose: up the screen is a tailwind. **6 G10** is 6 now, with 10 the strongest of the last ten seconds. The ball under it slides toward the side the nose should turn to.
+- **Height** grows large below 60 m, with a bar that fills to the ground, and two soft tones sound at 10 m and 3 m as you come down to a pad. Each sounds once until you climb above 13 m or 5 m again. **Ground speed**, **Vertical** and **Airspeed** become **Drift** and **Descent** against their limits when the landing instrument opens. The small white arrow beside the vertical speed says which way it is going. In the cockpit the V/S tape draws that as a line to where it will be in 3 seconds, with a red bar at the landing limit.
+- In the chase view a faint level line and a pair of wings show your pitch and bank near a pad, and anywhere past 12° of tilt. The wing tips turn down past the 8° landing limit. They and the cockpit ball show the attitude the landing is judged on. The cabin itself can look up to about 5° off it while the hover hold leans into the wind.
+- At most two banners show at once, the most urgent first. Place names hide once you are low within 300 m of your start, and on a phone the mini-map dims under the landing instrument.
 - The mini-map turns with the nose in flight and points north when you are parked. Choose **Heading-up** or **North-up** under **Flight minimap** in the game settings to keep one. Ground within 150 m below you is tinted amber, and ground at or above your altitude red with stripes, so you see a ridge before **Terrain ahead** sounds. The dashed rings give distance from you. The map widens to about 20 km in fast cruise and closes in on the approach.
 - In the cockpit, the panel's moving map is heading-up. The arc above it shows the heading in its box, the bearing to the destination as a lime caret and the track as a cyan diamond. Line the caret up with the box.
 - Open the flight chart to freeze the flight, inspect the numbered lines or scout a course in 3D. The chart shows the autopilot route in legs with distance and bearing, the total length and the time at cruise and at 70 m/s. Blue figures give the highest ground in each grid square, rounded up to 100 m, in thousands with the hundreds raised: **2⁷** is 2,700 m, or 2,700 ft with US units. Drag from the helicopter or a pad to measure a distance and bearing. Select **Guide me here** to change the destination. Close the chart to keep the old one. Hiding names leaves the guidance visible. Trails are hidden on the chart until you turn them on.
@@ -156,7 +176,7 @@ A leg ends when you land at a drop or stop inside a pickup or the base ring. Set
 | Pitch and Bank  | Each within 8° of the ground. Release the right stick to level.                                                                                                                        |
 | Settling        | Stay supported for one second.                                                                                                                                                         |
 
-Use the downward view to line up the two skid marks. The nose points up the screen and the cyan arrow shows drift. The landing instrument follows the nearest site, so you can divert without changing the destination. For a qualifying first contact, keep **both ends of both skids** inside a **12 m radius** start ring. Keep horizontal speed at or below **2.0 m/s**, descent at or below **1.5 m/s**, and pitch and bank each within **8°** of the ground. Hold the skids there for **one second** as the ring fills.
+Use the downward view to line up the two skid marks. The nose points up the screen and the cyan arrow shows drift. On it the lime arrow at the ring shows the wind blowing in, over the sector to point the nose into. The landing instrument follows the nearest site, so you can divert without changing the destination. For a qualifying first contact, keep **both ends of both skids** inside a **12 m radius** start ring. Keep horizontal speed at or below **2.0 m/s**, descent at or below **1.5 m/s**, and pitch and bank each within **8°** of the ground. Hold the skids there for **one second** as the ring fills.
 
 Lift off before settling to go around. After earning a grade, fly both skids completely outside the ring before trying for another grade there. Sliding into the ring or flying through it earns nothing. A gentle stop on clear, level ground away from a start lets you take off again. A collision, or under flight rules 1 any hard landing, returns you to clear air nearby with the same destination. Watch for the correction before retrying.
 
