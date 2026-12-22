@@ -7,7 +7,7 @@ import { makeCourse } from '../src/geo.js'
 import { Heat } from '../src/heat.js'
 import { cellId, courseLattice } from '../src/relate/lattice.js'
 import { buildMap, mapSteps, replan, reprice, repriceMany } from '../src/relate/map.js'
-import { crashed, createMind, freeMind, perceive } from '../src/relate/mind.js'
+import { crashed, createMind, freeMind, perceive, readTurn } from '../src/relate/mind.js'
 import { openMinds } from '../src/relate/minds.js'
 import { laneAt } from '../src/relate/senses.js'
 import { changeCost, loadEdges, shortest } from '../src/relate/statements/map.js'
@@ -67,6 +67,67 @@ test('only the rider who sees ice takes a new lane on the same 200 m route', asy
   await freeMind(engine, a)
   assert.equal(await replan(engine, a, 0), null)
   assert.equal(await reprice(engine, a, spot, 'ice', 1), null)
+})
+
+test('a committed crash still changes the route after interrupted repricing', async (t) => {
+  const mind = await createMind(engine, rider, options)
+  t.after(() => freeMind(engine, mind))
+  const hits = [{ ...spot, kind: 'ice', t: 1 }]
+  const progress = { crashed: () => hits.shift(), witnessed() {} }
+  let attempts = 0
+  let heads = 0
+  const slow = {
+    async call(handle, statement, params) {
+      if (statement.name === 'mind.crashed') heads++
+      if (statement === changeCost && ++attempts <= 3)
+        throw new Error('map.reprice: query timed out after 8ms')
+      return engine.call(handle, statement, params)
+    },
+  }
+  const initial = prices(mind)
+  for (let t = 1; t <= 3; t++) {
+    await assert.rejects(
+      perceive(slow, mind, seen, [], t, [...hits], progress),
+      /map.reprice: query timed out/,
+    )
+    assert.equal(hits.length, 0)
+    assert.deepEqual(prices(mind), initial)
+  }
+  assert.ok(await perceive(slow, mind, seen, [], 4))
+  assert.ok(await perceive(slow, mind, seen, [], 5))
+  assert.equal(heads, 1)
+  assert.equal(attempts, 4)
+  const { beliefs } = await readTurn(engine, mind, spot.station, [])
+  assert.deepEqual(beliefs, [{ st: spot.station, lane: spot.lane, conf: 1, kind: 'ice' }])
+  for (const { cost, base } of prices(mind)) assert.equal(cost, base * 2)
+  const route = await replan(engine, mind, 0)
+  assert.notEqual(route.find((s) => s.st === spot.station).lane, spot.lane)
+  assert.equal(count(mind.handle, "MATCH (r:Revision) WHERE r.cause = 'crashed' RETURN count(r)"), 1)
+})
+
+test('interrupted pricing cannot average the same sighting twice', async (t) => {
+  const mind = await createMind(engine, rider, options)
+  t.after(() => freeMind(engine, mind))
+  const ice = { ...spot, kind: 'ice', conf: 1 }
+  await perceive(engine, mind, seen, [ice], 1)
+  const slow = {
+    async call(handle, statement, params) {
+      if (statement === changeCost) throw new Error('map.reprice: query timed out after 8ms')
+      return engine.call(handle, statement, params)
+    },
+  }
+  let observed = false
+  const progress = { witnessed() {}, looked: () => (observed = true) }
+  const sighting = [{ ...ice, conf: 0 }]
+  await assert.rejects(perceive(slow, mind, seen, sighting, 2, [], progress), /map.reprice: query timed out/)
+  assert.equal(observed, true)
+  assert.ok(await perceive(engine, mind, seen, [], 3))
+  const { beliefs } = await readTurn(engine, mind, spot.station, [])
+  assert.deepEqual(beliefs, [{ st: spot.station, lane: spot.lane, conf: 0.5, kind: 'ice' }])
+  for (const { cost, base } of prices(mind)) assert.equal(cost, base * 1.5)
+  assert.deepEqual(read(mind.handle, "MATCH (r:Revision) WHERE r.cause = 'saw' RETURN r.conf AS conf"), [
+    { conf: 0.5 },
+  ])
 })
 
 test('a remembered good line pulls the rider right in a heat only with route steering', async () => {

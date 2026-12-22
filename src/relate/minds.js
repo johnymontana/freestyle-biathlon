@@ -445,10 +445,12 @@ export async function openMinds(
       !(await perceive(paced, mind, seen, saw, at.clock, crashes, {
         witnessed: () => (state.since = seen.next),
         crashed: () => state.crashed.shift(),
+        looked: () => {
+          if (look) state.looked = { station, lane }
+        },
       }))
     )
       return
-    if (look) state.looked = { station, lane }
     for (const { kind } of await missingSnow(paced, world(), { station, lane }, decision.beliefs)) {
       const cell = cells.get(station + ':' + lane)
       if (!cell || crashes.some((c) => c.spot === cell.key && c.kind === kind)) continue

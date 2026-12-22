@@ -9,7 +9,7 @@ import { STEP, clamp } from '../terrain.js'
 import { lineSteps } from './lines.js'
 import { closeOnce, isOpen, openSeeded } from './seed.js'
 import { TACTIC_NAMES } from '../rivals/intent.js'
-import { mapGrid, mapSteps, reprice, repriceMany } from './map.js'
+import { mapGrid, mapSteps, repriceMany } from './map.js'
 import { shortcutSpots } from './shortcut.js'
 import { crewSteps, reactToSeen } from './feelings.js'
 import { revise } from './history.js'
@@ -225,6 +225,8 @@ export async function intend(engine, mind, it, t) {
 export async function perceive(engine, mind, { situation, near, seen }, saw, t, crashes = [], progress) {
   if (!isOpen(mind)) return null
   for (const b of saw) if (!BELIEF_KINDS.includes(b.kind)) throw new Error(`unknown belief kind ${b.kind}`)
+  // Finish a committed observation before another can supersede its price.
+  if (mind.unpriced && !(await finishChange(engine, mind))) return null
   // Keep the complete snapshot in the graph without writing unchanged fields.
   // A missed turn must leave the baseline at the last successful write.
   const s = {}
@@ -257,41 +259,52 @@ export async function perceive(engine, mind, { situation, near, seen }, saw, t, 
   if (seen.length && !(await reactToSeen(engine, mind, seen))) return null
   // The witnessing write comes first so a crash can name its Seen event.
   for (const hit of crashes) {
-    if ((await crashed(engine, mind, hit)) === null) return null
-    progress?.crashed()
+    if ((await crashed(engine, mind, hit, progress)) === null) return null
   }
   if (saw.length) {
     const rows = saw.map((b) => ({ ...b, key: beliefKey(b.kind, b.spot), run: mind.run, t }))
     const changes = await engine.call(mind.handle, catalog.sawSnow, { saw: rows })
     if (!changes) return null
-    // Price the new heads even if a later history write times out.
-    if (mind.map && !(await repriceMany(engine, mind, changes))) return null
+    progress?.looked?.()
     // Assign sequence numbers in cell order regardless of graph return order.
-    if (!(await revise(engine, mind, changes.toSorted(byKey('key')), 'saw', t))) return null
+    mind.unpriced = { beliefs: changes, revision: [changes.toSorted(byKey('key')), 'saw', t] }
+    return finishChange(engine, mind)
   }
+  progress?.looked?.()
   return true
 }
 
-// Keep the map current before the optional revision, as for a batch of sightings.
-async function recordChange(engine, mind, row, station, lane, kind, cause, t, rival, event) {
-  if (mind.map && !(await reprice(engine, mind, { station, lane }, kind, row.conf))) return null
-  return revise(engine, mind, row, cause, t, rival, event)
+// One outstanding price per mind. Repeating the belief write could
+// average a sighting twice or lose the old confidence of a crash.
+async function finishChange(engine, mind) {
+  const { beliefs, revision } = mind.unpriced
+  if (mind.map && !(await repriceMany(engine, mind, beliefs))) return null
+  mind.unpriced = null
+  return revise(engine, mind, ...revision)
+}
+
+function recordChange(engine, mind, row, station, lane, kind, ...reason) {
+  mind.unpriced = { beliefs: [{ station, lane, kind, conf: row.conf }], revision: [row, ...reason] }
+  return finishChange(engine, mind)
 }
 
 // Reaching a spot and seeing no such hazard invalidates a prior tip or scouting.
 export async function disprove(engine, mind, { kind, spot, station, lane, t }) {
   if (!isOpen(mind)) return null
+  if (mind.unpriced && !(await finishChange(engine, mind))) return null
   const rows = await engine.call(mind.handle, absent, { key: beliefKey(kind, spot), t })
   if (!rows?.length) return rows && false
   return recordChange(engine, mind, rows[0], station, lane, kind, 'nothing-there', t)
 }
 
 // A crash can establish a new belief or restore one the rider dismissed.
-export async function crashed(engine, mind, { kind, spot, station, lane, t, event }) {
+export async function crashed(engine, mind, { kind, spot, station, lane, t, event }, progress) {
   if (!BELIEF_KINDS.includes(kind)) throw new Error(`unknown belief kind ${kind}`)
   if (!isOpen(mind)) return null
+  if (mind.unpriced && !(await finishChange(engine, mind))) return null
   const params = { key: beliefKey(kind, spot), spot, run: mind.run, st: station, lane, kind, t }
   const rows = await engine.call(mind.handle, catalog.crashed, params)
+  if (rows) progress?.crashed()
   if (!rows?.length || rows[0].from === rows[0].conf) return rows && false
   return recordChange(engine, mind, rows[0], station, lane, kind, 'crashed', t, null, event)
 }
@@ -302,6 +315,7 @@ export async function observe(engine, mind, { kind, spot, station, lane, conf, t
   if (!BELIEF_KINDS.includes(kind)) throw new Error(`unknown belief kind ${kind}`)
   if (!BELIEF_SOURCES.includes(source)) throw new Error(`unknown belief source ${source}`)
   if (!isOpen(mind)) return null
+  if (mind.unpriced && !(await finishChange(engine, mind))) return null
   const params = { key: beliefKey(kind, spot), spot, run: mind.run, st: station, lane, kind, conf, t, source }
   const rows = await engine.call(mind.handle, catalog.observe, params)
   if (!rows?.length) return null

@@ -22,6 +22,17 @@ export const spotStation = statement(
   'schema',
   null,
 )
+// Only ice and well beliefs enter the four-station decision window.
+// Index their immutable coordinates at creation. Confidence stays on
+// the same node as the history head, including after a tip or a crash.
+const hazardStation = statement(
+  'mind.hazardStation',
+  'CREATE INDEX hazard_station FOR (b:Belief) ON (b.st)',
+  'schema',
+  null,
+)
+const coordinates = (kind) =>
+  `CASE WHEN ${kind} IN ['ice','well'] THEN {st: s.station, run: s.run, lane: s.lane} ELSE {} END`
 export const stepStation = statement(
   'mind.stepStation',
   'CREATE INDEX step_station FOR (s:Step) ON (s.station)',
@@ -53,6 +64,7 @@ export const schema = [
   spotKey,
   beliefKey,
   spotStation,
+  hazardStation,
   stepStation,
   stepI,
   rivalId,
@@ -155,7 +167,7 @@ export const sawSnow = statement(
   'mind.sawSnow',
   `UNWIND $saw AS b
    MERGE (s:Spot {key: b.spot}) ON CREATE SET s.run = b.run, s.station = b.station, s.lane = b.lane
-   MERGE (bl:Belief {key: b.key}) ON CREATE SET bl.kind = b.kind
+   MERGE (bl:Belief {key: b.key}) ON CREATE SET bl.kind = b.kind, bl += ${coordinates('b.kind')}
    WITH s, b, bl, bl.conf AS prior, bl.source AS previous
    SET bl.conf = (coalesce(prior, b.conf) + b.conf) / 2.0, bl.t = b.t, bl.doubt = false,
        bl.source = CASE WHEN previous = 'crashed' THEN previous ELSE 'saw' END
@@ -171,7 +183,7 @@ export const sawSnow = statement(
 export const crashed = statement(
   'mind.crashed',
   `MERGE (s:Spot {key: $spot}) ON CREATE SET s.run = $run, s.station = $st, s.lane = $lane
-   MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind
+   MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind, b += ${coordinates('$kind')}
    WITH s, b, b.conf AS prior, b.source AS previous
    FOREACH (_ IN CASE WHEN prior IS NULL OR b.doubt = true THEN [1] ELSE [] END |
      SET b.conf = 1, b.t = $t, b.source = 'crashed', b.doubt = false)
@@ -204,7 +216,8 @@ export const loadBeliefs = statement(
   'mind.loadBeliefs',
   `UNWIND $beliefs AS b
    MERGE (s:Spot {key: b.spot}) ON CREATE SET s.run = b.run, s.station = b.station, s.lane = b.lane
-   MERGE (bl:Belief {key: b.key}) ON CREATE SET bl.kind = b.kind, bl.conf = b.conf, bl.t = b.t, bl.source = b.source
+   MERGE (bl:Belief {key: b.key}) ON CREATE SET bl.kind = b.kind, bl.conf = b.conf, bl.t = b.t, bl.source = b.source,
+     bl += ${coordinates('b.kind')}
    MERGE (bl)-[:ABOUT]->(s)`,
   'write',
   2,
@@ -273,7 +286,7 @@ export const observe =
   statement(
     'mind.observe',
     `MERGE (s:Spot {key: $spot}) ON CREATE SET s.run = $run, s.station = $st, s.lane = $lane
-   MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind
+   MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind, b += ${coordinates('$kind')}
    WITH s, b, b.conf AS prior, b.source AS previous
    SET b.conf = (coalesce(prior, $conf) + $conf) / 2.0, b.t = $t, b.source = $source,
        b.doubt = CASE WHEN $source IN ['saw', 'crashed'] THEN false ELSE b.doubt END
@@ -301,13 +314,11 @@ export const turn = statement(
   'mind.turn',
   `MATCH (me:Self)
    RETURN
-     COLLECT { MATCH (s:Spot)<-[:ABOUT]-(b:Belief)
-               WHERE s.station IN $window AND s.run IN $runs
-                 AND b.kind IN ['ice','well']
-               RETURN {st: s.station, lane: s.lane, kind: b.kind, conf: b.conf} } AS beliefs,
+     COLLECT { MATCH (b:Belief) WHERE b.st IN $window AND b.run IN $runs
+               RETURN b {.st, .lane, .kind, .conf} } AS beliefs,
      me.lineLanes[$s..$end] AS lanes,
      COLLECT { MATCH (me)-[f:FEELS]->(r:Rival) WHERE r.id IN $near
-               RETURN {id: r.id, grudge: f.grudge, respect: f.respect, mate: f.mate} } AS feelings`,
+               RETURN f {id: r.id, .grudge, .respect, .mate} } AS feelings`,
   'read',
   1,
 )
@@ -349,7 +360,7 @@ export const listen = statement(
   `MATCH (r:Rival) WHERE r.id = $from
    UNWIND $facts AS f
    MERGE (s:Spot {key: f.spot}) ON CREATE SET s.run = $run, s.station = f.station, s.lane = f.lane
-   MERGE (b:Belief {key: f.key}) ON CREATE SET b.kind = f.kind
+   MERGE (b:Belief {key: f.key}) ON CREATE SET b.kind = f.kind, b += ${coordinates('f.kind')}
    WITH r, s, b, b.conf AS prior, b.source AS previous, f.conf * $trust AS tip
    FOREACH (_ IN CASE WHEN prior IS NULL OR (previous = 'told' AND coalesce(b.doubt, false) = false AND tip > prior) THEN [1] ELSE [] END |
      SET b.conf = tip, b.t = $t, b.source = 'told', b.teller = $from)
