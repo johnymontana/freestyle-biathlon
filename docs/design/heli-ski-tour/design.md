@@ -140,6 +140,27 @@ This release leaves out fuel management, aircraft upgrades, multiplayer, recorde
 
 Keep the existing thirteen ski routes, shooting ranges, scores, permanent links and personal bests intact. Flying above a mountainside does not create a new ski route. Treat flight locations and guidance as fictional gameplay, consistent with the [player guide](../../gameplay.md).
 
+## What changed after the first release
+
+The tour now flies **flight rules 2**. [ADR 0049](../../adr/ADR/0049.md) records the decisions and the [player guide](../../gameplay.md#flight-rules-2) describes the result. The tables above keep the original goals. `?flight=1` still flies them as built.
+
+| Original goal | Now |
+| --- | --- |
+| Still air, with momentum the only force to manage | Wind, gusts, lift and sink set by the site, plus a power limit and settling with power |
+| One landing problem: a level shelf with a 12 m ring at every start | A pilot grade from 1 to 13 for each site, with rings from 12 m to 8 m, slopes, a clearing, a ridge, a knoll and a toe-in bar |
+| Any broken limit restores the aircraft nearby | A slightly broken limit is a hard landing that stays put. Anything harder is a strike that restores the aircraft on the approach |
+| Three score parts | Five score parts, with bests kept apart from the original ones |
+| One way to fly | A Handling setting of Assisted, Standard or Expert |
+| Learn on the first leg | An optional flight school, a leg briefing, a guide on the radio and a logbook |
+
+These still stand.
+
+- The touchdown limits for speed, descent and tilt, and the one-second settle, do not change with Handling. A slope adds a rule about which skid lands first, and the toe-in bar has its own hold instead of the settle.
+- No fuel, no aircraft upgrades, no multiplayer and no flight replay.
+- No automatic landing. The autopilot stops at a hover and the player lands.
+- All 13 runs are open from the start.
+- Landing grades never change ski scores.
+
 ## How to verify the experience
 
 | Scenario | Expected result |
