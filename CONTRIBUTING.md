@@ -134,9 +134,15 @@ Golden heats must give the same bits on every platform, so the simulation and co
 
 ## Frozen rival policies
 
-The rider policies `baseline`, `v2` and `v3` are frozen: rider minds are compared against them, and a rider whose mind is silent races as its control, `v2` under rules 2 and `v3` under rules 3. `tests/fixtures/frozen-policies.json` holds digests, taken from `main` at the commit it names, of heats raced with no mind bound: the exact position, speed, counters, tactic and inputs of every rider on every tick, the event log and splits, and the finish. It covers every course at five seeds in each configuration `scripts/relate/frozen-policies.mjs` lists, and every golden heat. `tests/frozen-policies.test.js` races 21 of them and allows no tolerance. `node scripts/relate/frozen-policies.mjs` races them all, about a second a heat, and `--root <checkout> --out <file>` with `--compare` races two trees against each other. The digests depend on portable maths, as the golden heats do.
+The rider policies `baseline`, `v2` and `v3` are frozen: rider minds are compared against them, and a rider whose mind is silent races as its control, `v2` under rules 2 and `v3` under rules 3. The golden heats guard the policies in every checkout, and the silent-mind tests in `tests/intent.test.js` race silent fields against their controls.
 
-A change to a course, its baked lines or the cast moves the digests too, and the failure says when one of those changed. Put any other change that moves them behind a mind, a new policy or a new rules version. Rewrite the fixture only on a maintainer decision, from a checkout that holds it: `node scripts/relate/frozen-policies.mjs --root <checkout> --write`.
+Before merging a Relate change, update your checkout from `main` and race it against a checkout of `main` with no mind bound:
+
+```sh
+node scripts/relate/frozen-policies.mjs --compare ../main --jobs 4
+```
+
+It races every course at five seeds in each configuration the script lists, and every golden heat. It compares the exact position, speed, counters, tactic and inputs of every rider on every tick, the event log and splits, and the finish. It lists each heat that differs, says when a course, its baked lines or the cast changed, and ends with the number of heats that differ. Put that line in the pull request. A Relate change should print 0: put any behaviour that moves a heat behind a mind, a new policy or a new rules version instead.
 
 ## Golden map logs
 

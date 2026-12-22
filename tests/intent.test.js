@@ -3,13 +3,16 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { HOLD, REASONS, TACTIC_NAMES, execute, intent, laneOf, live } from '../src/rivals/intent.js'
 import { TACTICS, tactics, viewOf } from '../src/rivals/tactics.js'
+import { makeCourse } from '../src/geo.js'
 import { Heat } from '../src/heat.js'
 import { ReplayTape } from '../src/replay.js'
 import { readTape, writeTape } from '../src/replay/file.js'
+import { courseLattice } from '../src/relate/lattice.js'
 import * as catalog from '../src/relate/statements/mind.js'
 import { frozenWatch } from '../scripts/relate/frozen-policies.mjs'
-import { heatSetup, runHeat } from '../scripts/relate/heat-runner.mjs'
+import { heatSetup, linesFor, runHeat } from '../scripts/relate/heat-runner.mjs'
 import { read } from './count.js'
+import { grid } from './grid.js'
 import { course, dt, engine, entries, finishes, lines, mindHeat, v2Heat } from './minds.js'
 
 const { createMind, freeMind, intend } = await import('../src/relate/mind.js')
@@ -122,18 +125,27 @@ test('with an engine that never answers, minded riders race exactly as policy v2
 })
 
 // The silent-mind guarantee (#430) on both rule sets, by the digest of every tick, event, split and
-// finish that tests/frozen-policies.test.js pins the controls with. The field is the comparison's:
-// eight riders at normal difficulty under the heat director, which wraps each drive.
-for (const [rules, control] of [
+// finish that scripts/relate/frozen-policies.mjs compares checkouts with. The field is the
+// comparison's: eight riders at normal difficulty under the heat director, which wraps each drive.
+// One groomed course and one with a snowpack, on two seeds each.
+const logan = makeCourse(grid, 'logan-pass')
+const silentCases = [
   ['2', 'v2'],
   ['3', 'v3'],
-])
-  test(`under rules ${rules} a field with silent minds races exactly as policy ${control}`, async (t) => {
-    const settings = { seed: 4, riders: 8, difficulty: 'normal', rules }
+].flatMap(([rules, control]) =>
+  [
+    [course, lattice],
+    [logan, courseLattice(logan)],
+  ].flatMap(([course, lattice]) => [4, 5].map((seed) => ({ rules, control, course, lattice, seed }))),
+)
+for (const { rules, control, course, lattice, seed } of silentCases)
+  test(`silent minds race exactly as policy ${control}: rules ${rules}, ${course.id}, seed ${seed}`, async (t) => {
+    const lines = linesFor(course)
+    const settings = { seed, riders: 8, difficulty: 'normal', rules }
     const plain = heatSetup(course, { ...settings, policy: control })
     const watch = frozenWatch()
     const { heat } = runHeat(course, plain.make(), {
-      ...{ seed: 4, rules, start: plain.start, each: watch.each },
+      ...{ seed, rules, start: plain.start, each: watch.each },
       ...plain.options,
     })
     const expected = watch.result(heat)
@@ -142,7 +154,7 @@ for (const [rules, control] of [
     const silently = async (bind) => {
       const setup = heatSetup(course, { ...settings, policy: 'mind' })
       const field = setup.make()
-      const minded = new Heat(course, field, { seed: 4, rules, start: setup.start, ...setup.options })
+      const minded = new Heat(course, field, { seed, rules, start: setup.start, ...setup.options })
       assert.equal(field.brains.size, 8)
       const seen = frozenWatch()
       const minds = await bind(minded, field.brains)

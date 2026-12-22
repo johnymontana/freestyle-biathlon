@@ -2,23 +2,20 @@
 // and v3 must not move: rider minds are compared against them, and a silent mind races as them. The
 // golden heats catch a changed count or time; this catches one changed bit in one rider on one tick.
 //
-// The script races the heat code of any checkout, so the same measurement runs on two trees:
-//   node scripts/relate/frozen-policies.mjs --root ../main --out main.json
-//   node scripts/relate/frozen-policies.mjs --out here.json
-//   node scripts/relate/frozen-policies.mjs --compare main.json here.json
-// Without --out it races this tree against the saved fixture. Narrow any run with --configs v2,v3,
-// --courses rising-wolf, --seeds 1,2 or --shard 1/2. --root is a checkout with its own scripts/.
-//
-// --write saves the fixture from --root, which must be named: a checkout of main, never the branch
-// under review. Only a maintainer decides that a frozen policy may move.
-import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+// It races the heat code of two checkouts, each with its own scripts/, and prints every heat that
+// differs and how many did. The second checkout defaults to this one:
+//   node scripts/relate/frozen-policies.mjs --compare ../main --jobs 4
+//   node scripts/relate/frozen-policies.mjs --compare ../main ../branch
+// It covers every course either checkout has. --jobs shares the heats among processes and --deep
+// compares every value a rider's race holds. Narrow a run with --configs v2,v3, --courses rising-wolf
+// or --seeds 1,2.
+import { execFileSync, fork } from 'node:child_process'
+import { realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-export const here = fileURLToPath(new URL('../..', import.meta.url))
-export const fixture = join(here, 'tests', 'fixtures', 'frozen-policies.json')
-export const SEEDS = [1, 2, 3, 4, 5]
+const here = fileURLToPath(new URL('../..', import.meta.url))
+const SEEDS = [1, 2, 3, 4, 5]
 
 // Two 32-bit FNV-1a hashes over words, from different starts, read as one 64-bit digest. A number
 // goes in as its exact bits: portable maths (ADR 0045) makes them the same on every machine.
@@ -100,7 +97,7 @@ function sample(d, heat) {
   }
 }
 
-// Everything a tick holds, for comparing two trees in one run and never for the fixture: every own
+// Everything a tick holds, for --deep: every own
 // value of every rider's Race, whatever its name, but the course and its fixed features. The gates,
 // crystals and animals are many and change seldom, so they are read once a second.
 const FIXED = new Set(['course', 'ruleset', 'signatures', 'scrapes', 'flybys', 'climbs', 'setup'])
@@ -148,7 +145,7 @@ export function frozenWatch({ deep = false } = {}) {
 // against; ?rules=1 races v3 on 1b and, with ?range=1, v2 on 1. golden races golden.mjs's
 // own heat, and game startHeat's at the game's 90 Hz, with a player who presses nothing.
 const cast = { riders: 8, difficulty: 'normal' }
-export const CONFIGS = {
+const CONFIGS = {
   baseline: { settings: { riders: 8, rules: '2' } },
   v2: { settings: { ...cast, policy: 'v2', rules: '2' } },
   v3: { settings: { ...cast, policy: 'v3', rules: '3' } },
@@ -167,7 +164,7 @@ export const CONFIGS = {
 // Opens a checkout's heat code: run(config, course id, seed) gives a heat's digests, golden() the
 // golden heats' names, and inputs(course id) a digest of what the policies race on: the course, its
 // baked lines and the cast.
-export async function openTree(root = here, { deep = false } = {}) {
+async function openTree(root, { deep = false } = {}) {
   const load = (path) => import(pathToFileURL(join(resolve(root), path)))
   const [runner, golden, geo, field, policies, race, personas] = await Promise.all(
     [
@@ -237,99 +234,104 @@ export async function openTree(root = here, { deep = false } = {}) {
   }
 }
 
-// One heat as the fixture keeps it, and what the parts are.
-export const PARTS = ['state', 'log', 'end']
-export const line = (result) => [...PARTS, ...(result.deep ? ['deep'] : [])].map((p) => result[p]).join(' ')
-// The parts of a heat that differ between two lines, as words, or null when none does.
-export function moved(was, now) {
+// One heat's digests as a line, and the parts that differ between two lines, as words.
+const PARTS = ['state', 'log', 'end', 'deep']
+const line = (result) => PARTS.flatMap((p) => result[p] ?? []).join(' ')
+function moved(was, now) {
   if (was === now) return null
-  if (!was || !now) return was ? 'not raced' : 'not saved'
+  if (!was || !now) return `only in the ${was ? 'first' : 'second'} checkout`
   const [a, b] = [was.split(' '), now.split(' ')]
-  return [...PARTS, 'deep'].filter((p, i) => a[i] !== b[i]).join(', ')
+  return PARTS.filter((p, i) => a[i] !== b[i]).join(', ')
 }
 
-// Races every heat asked for: { inputs: { course: digest }, heats: { config: { course or golden
-// name: { seed: line } } } }. shard [k, n] takes every nth heat, so processes can share the work.
-export async function race({ root, configs, courses, seeds = SEEDS, shard = [1, 1], deep = false }) {
+// Races one checkout's heats: { inputs: { course: digest }, heats: { name: line } }. shard [k, n]
+// takes every nth heat, so processes can share the work.
+async function race(root, { configs, courses, seeds = SEEDS, shard = [1, 1], deep = false }) {
   const tree = await openTree(root, { deep })
   const on = courses ?? tree.courses
   const heats = {}
   let k = 0
   const mine = () => k++ % shard[1] === shard[0] - 1
-  const keep = (config, name, seed, result) => (((heats[config] ??= {})[name] ??= {})[seed] = line(result))
   for (const config of configs ?? Object.keys(CONFIGS)) {
     if (CONFIGS[config].golden) {
       for (const heat of tree.golden())
-        if (on.includes(heat[1]) && mine()) keep(config, heat[0], 2026, tree.runGolden(heat))
+        if (on.includes(heat[1]) && mine()) heats[`${config} ${heat[0]}`] = line(tree.runGolden(heat))
     } else
       for (const id of on)
-        for (const seed of seeds) if (mine()) keep(config, id, seed, tree.run(config, id, seed))
+        for (const seed of seeds)
+          if (mine()) heats[`${config} ${id} seed ${seed}`] = line(tree.run(config, id, seed))
   }
   return { inputs: Object.fromEntries(on.map((id) => [id, tree.inputs(id)])), heats }
 }
 
-// Every raced heat that differs from the saved one, as [heat, parts]. Heats only saved are left to
-// the caller, since most runs race a part of the matrix.
-export function differences(saved, now) {
-  const out = []
-  for (const [config, names] of Object.entries(now.heats))
-    for (const [name, seeds] of Object.entries(names))
-      for (const [seed, heat] of Object.entries(seeds)) {
-        const parts = moved(saved.heats[config]?.[name]?.[seed], heat)
-        if (parts) out.push([`${config} ${name} seed ${seed}`, parts])
-      }
-  return out
-}
-export const count = ({ heats }) =>
-  Object.values(heats)
-    .flatMap((names) => Object.values(names))
-    .reduce((n, seeds) => n + Object.keys(seeds).length, 0)
-
-const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
-// Shards' files as one.
-const merge = (files) =>
-  files.map(readJson).reduce((all, { inputs, heats }) => {
-    Object.assign(all.inputs, inputs)
-    for (const [config, names] of Object.entries(heats))
-      for (const [name, seeds] of Object.entries(names))
-        Object.assign(((all.heats[config] ??= {})[name] ??= {}), seeds)
-    return all
+// Every heat or course digest that differs between two records, as [name, parts].
+const differences = (a, b) =>
+  Object.keys({ ...a, ...b }).flatMap((name) => {
+    const parts = moved(a[name], b[name])
+    return parts ? [[name, parts]] : []
   })
 
+// Races the same shard of both checkouts in a process of its own.
+const share = (roots, options) =>
+  new Promise((done, failed) => {
+    const child = fork(fileURLToPath(import.meta.url), ['--worker'])
+    child.once('message', done)
+    child.once('error', failed)
+    child.once('exit', (code) => failed(new Error(`a worker stopped early with code ${code}`)))
+    child.send({ roots, options })
+  })
+
+const git = (root, ...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim()
+
 async function main(argv) {
-  const at = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined)
-  const list = (flag) => at(flag)?.split(',')
-  const report = (saved, now) => {
-    const out = differences(saved, now)
-    for (const [heat, parts] of out) console.log(`${heat}: ${parts}`)
-    for (const id of Object.keys(now.inputs))
-      if (saved.inputs[id] !== now.inputs[id]) console.log(`${id}: the course, its lines or the cast differ`)
-    console.log(`${count(now)} heats raced, ${out.length} differ`)
-    process.exitCode = out.length ? 1 : 0
+  const after = (flag) => {
+    const at = argv.indexOf(flag)
+    if (at < 0) return []
+    const end = argv.findIndex((a, i) => i > at && a.startsWith('--'))
+    return argv.slice(at + 1, end < 0 ? undefined : end)
   }
-  if (argv.includes('--compare')) {
-    // Each side is one file, or its shards joined by commas.
-    const [a, b] = argv.slice(argv.indexOf('--compare') + 1).map((s) => merge(s.split(',')))
-    if (count(a) !== count(b)) throw new Error(`${count(a)} heats against ${count(b)}: race the same matrix`)
-    return report(a, b)
-  }
-  const root = at('--root')
-  if (argv.includes('--write') && !root)
-    throw new Error('--write needs --root, a checkout of main: the fixture is never taken from a branch')
-  const now = await race({
-    root: root ?? here,
+  const list = (flag) => after(flag)[0]?.split(',')
+  const [first, second = here] = after('--compare')
+  if (!first) throw new Error('name a checkout to race against: --compare <checkout> [<checkout>]')
+  const roots = [first, second].map((root) => realpathSync(resolve(root)))
+  if (roots[0] === roots[1]) throw new Error('both checkouts are ' + roots[0])
+  const names = roots.map((root) => {
+    const edited = git(root, 'status', '--porcelain') ? ' with uncommitted changes' : ''
+    return `${git(root, 'rev-parse', '--short', 'HEAD')}${edited} (${root})`
+  })
+  console.log(names.join(' against '))
+  const jobs = Math.max(1, Number(after('--jobs')[0]) || 1)
+  const options = {
     configs: list('--configs'),
     courses: list('--courses'),
     seeds: list('--seeds')?.map(Number),
-    shard: at('--shard')?.split('/').map(Number),
     deep: argv.includes('--deep'),
-  })
-  if (at('--out')) writeFileSync(at('--out'), JSON.stringify(now, null, 1) + '\n')
-  else if (argv.includes('--write')) {
-    const commit = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
-    writeFileSync(fixture, JSON.stringify({ commit, ...now }, null, 1) + '\n')
-    console.log(`wrote ${count(now)} heats from ${commit}`)
-  } else if (!existsSync(fixture)) throw new Error(`no fixture at ${fixture}`)
-  else report(readJson(fixture), now)
+  }
+  const shares = await Promise.all(
+    Array.from({ length: jobs }, (_, k) => share(roots, { ...options, shard: [k + 1, jobs] })),
+  )
+  const [a, b] = roots.map((_, side) => ({
+    inputs: shares[0][side].inputs,
+    heats: Object.assign({}, ...shares.map((s) => s[side].heats)),
+  }))
+  const out = differences(a.heats, b.heats)
+  for (const [heat, parts] of out) console.log(`${heat}: ${parts}`)
+  // A course, its baked lines or the cast that changed moves a heat by itself.
+  for (const [id] of differences(a.inputs, b.inputs))
+    console.log(`${id}: the course, its lines or the cast differ`)
+  const raced = Object.keys({ ...a.heats, ...b.heats }).length
+  if (!raced) throw new Error('no heat matches those options')
+  const courses = Object.keys({ ...a.inputs, ...b.inputs }).length
+  console.log(`${raced} heats compared on ${courses} courses, ${out.length} differ`)
+  process.exitCode = out.length ? 1 : 0
 }
-if (process.argv[1] === fileURLToPath(import.meta.url)) await main(process.argv.slice(2))
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes('--worker'))
+    process.once('message', async ({ roots, options }) => {
+      const both = []
+      for (const root of roots) both.push(await race(root, options))
+      process.send(both, () => process.disconnect())
+    })
+  else await main(process.argv.slice(2))
+}
