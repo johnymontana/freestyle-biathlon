@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { lines, makeCourse } from '../src/geo.js'
-import { centre, decodeLayer, sceneryBase } from '../src/scenery-data.js'
+import { alignedBase, centre, decodeLayer } from '../src/scenery-data.js'
 import { reliefHeight, reliefLight } from '../src/scenery-relief.js'
 import { regions } from '../src/surface-regions.js'
 import { elevation, unpack } from '../src/terrain.js'
@@ -22,7 +22,7 @@ test('all regional grids cover their own course neighborhoods and fade into GLA1
   let stations = 0
   for (const [region, layers] of Object.entries(broad)) {
     const tile = layers.relief
-    assert.equal(tile.base, sceneryBase)
+    assert.ok(alignedBase(tile.base, region))
     assert.equal(tile.step, 4)
     assert.deepEqual(tile.channels, {
       deltaDm: 'i16',

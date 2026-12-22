@@ -12,12 +12,14 @@ if (
   heights.some((h) => h < 0 || h > 4000)
 )
   throw Error('Check the DEM footprint, resolution and NoData')
+// In the order of src/surface-regions.js, with the whole park last. Append new insets before it.
 const tiles = [
   [68000, 42000, 12000, 11000, 10], // Logan Pass and the Garden Wall
   [77000, 32000, 6000, 6200, 10], // Many Glacier
   [94000, 68000, 7000, 6000, 10], // Two Medicine
   [39800, 23200, 7000, 6200, 10], // North Fork
   [61600, 53200, 7400, 6200, 10], // Lake McDonald
+  [71600, 30000, 5400, 6000, 10], // Iceberg Lake, meeting the Many Glacier inset at x = 77000
   [0, 0, W, H, 40],
 ]
 const bytes = Buffer.allocUnsafe(64000000)

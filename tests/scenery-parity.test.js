@@ -92,8 +92,16 @@ function profile(c) {
 test('the race archive and permanent courses match 485e0fb', () => {
   assert.equal(
     createHash('sha256').update(archive).digest('hex'),
-    '8982f3bcf8b724d4db2609ab1879c426fdaf69c14819d223df5b8993a71b9ac8',
+    'f7e987923e3dab139b3a0b7220b4f8e94bbe28dcae8e827d830e6ec12b6e8a7b',
   )
+  // The first five insets and the park grid, as they stood before the Iceberg inset.
+  const earlier = createHash('sha256')
+  for (const { x, z, w, h, step, heights, land } of [...grid.slice(0, 5), grid.at(-1)])
+    earlier
+      .update(JSON.stringify([x, z, w, h, step]))
+      .update(new Uint8Array(heights.buffer))
+      .update(land)
+  assert.equal(earlier.digest('hex'), 'da21f19bcec079d5648decc385c05f017d8debf47cac507b77194c15510c2c19')
   assert.deepEqual(lines.map((l) => l.id).sort(), Object.keys(baseline).sort())
 })
 
