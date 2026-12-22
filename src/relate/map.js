@@ -110,7 +110,9 @@ export function mapSteps(lattice, persona, beliefs = [], restored = []) {
         const mid = cellId(station - 1, lane - delta)
         const cost = costs[index(mid, id)] + (span === 2 ? costs[index(cells[from].id, mid)] : 0)
         const price = factors ? Object.values(factors).reduce((v, f) => v * f, cost) : cost
-        edges.push([from, to, cost, price])
+        // Until the first observation the quoted price is the base price.
+        // Avoid a second property on every unmodified edge of every mind.
+        edges.push([from, to, factors ? cost : null, price])
       }
     }
     if (station === last) break

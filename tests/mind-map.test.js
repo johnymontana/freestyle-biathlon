@@ -36,11 +36,18 @@ test('only the rider who sees ice takes a new lane on the same 200 m route', asy
   assert.equal(before.at(-1).st, 20)
   assert.equal(atIce(before), spot.lane)
   assert.deepEqual(await replan(engine, b, 0), before)
+  const initial = prices(a)
+  assert.ok(initial.every(({ base, cost }) => base === null && cost > 0))
   const ice = { ...spot, kind: 'ice', conf: 1 }
   await perceive(engine, a, seen, [ice], 1)
   assert.notEqual(atIce(await replan(engine, a, 0)), spot.lane)
   assert.deepEqual(await replan(engine, b, 0), before)
   assert.equal(prices(a).length, 3)
+  assert.deepEqual(prices(b), initial)
+  assert.deepEqual(
+    prices(a).map((e) => e.base),
+    initial.map((e) => e.cost),
+  )
   for (const { cost, base } of prices(a)) assert.equal(cost, base * 2)
 
   // The same sighting twice does not double the price twice. Then a new

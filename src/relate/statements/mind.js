@@ -28,7 +28,6 @@ export const stepStation = statement(
   'schema',
   null,
 )
-export const stepI = statement('mind.stepI', 'CREATE INDEX step_i FOR (s:Step) ON (s.i)', 'schema', null)
 export const rivalId = statement(
   'mind.rivalId',
   'CREATE INDEX rival_id FOR (r:Rival) ON (r.id)',
@@ -54,7 +53,6 @@ export const schema = [
   beliefKey,
   spotStation,
   stepStation,
-  stepI,
   rivalId,
   tacticName,
   seenSeq,

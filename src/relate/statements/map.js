@@ -45,7 +45,8 @@ export const changeCost = statement(
   `UNWIND $changes AS p MATCH (c:MCell) WHERE c.id = p.id
    SET c += p.factors
    WITH c MATCH (c)<-[e:MGLIDE]-()
-   SET e.cost = e.base * coalesce(c.ice, 1) * coalesce(c.well, 1)
+   WITH c, e, coalesce(e.base, e.cost) AS b
+   SET e.base = b, e.cost = b * coalesce(c.ice, 1) * coalesce(c.well, 1)
                        * coalesce(c.powder, 1) * coalesce(c.goodLine, 1)`,
   'write',
   0.5,
