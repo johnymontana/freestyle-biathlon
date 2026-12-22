@@ -119,21 +119,23 @@ test('perception reaches the mind: the situation, four NEAR riders replaced each
     const near = () =>
       read(
         mind.handle,
-        'MATCH (:Self)-[n:NEAR]->(r:Rival) RETURN r.id AS id, n.along AS along, n.tow AS tow ORDER BY id',
+        'MATCH (:Self)-[n:NEAR]->(r:Rival) RETURN r.id AS id, n.along AS along, n.across AS across, n.closing AS closing, n.tow AS tow ORDER BY id',
       )
-    assert.deepEqual(
-      near(),
-      first.near.map(({ id, along, tow }) => ({ id, along, tow })).toSorted((a, b) => (a.id < b.id ? -1 : 1)),
-    )
+    const byId = (a, b) => (a.id < b.id ? -1 : 1)
+    assert.deepEqual(near(), first.near.toSorted(byId))
     // The decision row carries the situation and the riders in view with feelings about each.
     const row = await decide(engine, mind, { station: 100, run: 13, near: [] })
     assert.equal(row.situation.place, 4)
     assert.equal(row.near.length, 4)
     assert.ok(row.near.every((n) => n.grudge === 0.7))
-    // The next turn's riders replace the last's.
+    // One rider leaves, another arrives, and all four attributes of a
+    // retained link change. No duplicate or stale link can remain.
+    Object.assign(heat.riders[1].race, { d: 1007, x: 0.2, speed: 17 })
+    heat.riders[5].race.d = 1017
     heat.riders[2].race.phase = 'range'
-    assert.ok(await perceiveMind(engine, mind, perceive(me, heat), [], 31))
-    assert.equal(near().length, 3)
+    const next = perceive(me, heat)
+    assert.ok(await perceiveMind(engine, mind, next, [], 31))
+    assert.deepEqual(near(), next.near.toSorted(byId))
     // The first empty turn clears NEAR. On the next one, keep the complete
     // snapshot while sending only changed fields to the engine.
     for (const other of heat.riders.slice(1)) other.race.phase = 'range'

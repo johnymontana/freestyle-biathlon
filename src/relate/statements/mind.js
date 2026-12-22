@@ -98,21 +98,22 @@ export const intended =
 // One turn's perception (#59, #202): the rider's situation on the Self ($s: place, gapAhead,
 // gapBehind, boost, balance, chain, toRange, toFinish, and under rules 2 tow and penalties, and
 // view) and a NEAR to each rider in view
-// ($near: [{id, along, across, closing, tow}], at most four), replacing the last turn's. The
-// predicate stays in WHERE (relatedb/relate#2165). The parts below run only when they have rows:
-// an empty CALL subquery still costs about 0.1 ms.
+// ($near: [{id, along, across, closing, tow}], at most four). Retain each link as
+// long as that rider stays in view. Deleting and recreating all four every turn
+// grows the store even when the field never changes. Clear stale links before
+// UNWIND so an empty view still records the situation and removes the last links.
 export const perceive = statement(
   'mind.perceive',
   `MATCH (me:Self)
    SET me += $s, me.t = $t
    WITH me
-   CALL (me) { MATCH (me)-[old:NEAR]->() DELETE old }
    CALL (me) {
-     UNWIND $near AS n
-     MATCH (r:Rival) WHERE r.id = n.id
-     CREATE (me)-[:NEAR {along: n.along, across: n.across, closing: n.closing, tow: n.tow}]->(r)
+     MATCH (me)-[old:NEAR]->(r) WHERE NOT r.id IN [n IN $near | n.id] DELETE old
    }
-   RETURN me.t AS t`,
+   UNWIND $near AS n
+   MATCH (r:Rival) WHERE r.id = n.id
+   MERGE (me)-[a:NEAR]->(r)
+   SET a.along = n.along, a.across = n.across, a.closing = n.closing, a.tow = n.tow`,
   'write',
   1,
 )

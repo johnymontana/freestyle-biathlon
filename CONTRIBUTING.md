@@ -39,6 +39,10 @@ Try the affected feature on the relevant courses. A short regression pass covers
 
 Add `capture=1` to a heat’s address, for example `?run=13&rivals=7&capture=1`. The pause menu and the results panel then offer **Save heat log**, which downloads `glacier-rush-heat-<course id>-<seed>.json`. The file holds the build, the course `id` and `run`, the rules version, the seed, the start, the graphics profile, the browser family, every rider with its persona, and the heat’s events, splits and standings in order. It holds no player name, settings, storage contents or input recording, and nothing is sent anywhere. Attach it to the issue. A capture taken from the pause menu has the standings so far and `settled: false`. The course, rules, seed, start, policy and penalties are enough to race the rivals again, but not the player, whose input is not recorded. Format 2 adds the intent log and identifies the minded policy. Format 1 still loads with an empty log. See [ADR 0052](docs/adr/ADR/0052.md).
 
+For an interactive view, run `pnpm dev` and open [the graph explorer](http://localhost:5173/scripts/relate/explore.html). It opens the Rising Wolf pack read-only. Choose **Heat capture**, pick the saved JSON and press **Open graph**, or choose **Paddock** or **Rider mind** to inspect a seeded field six seconds into a simulation. The duel example uses a short sample heat if you have no file. The example career and feud use illustrative data. All of these graphs stay in memory, separate from your saved career.
+
+Choosing a named read runs it and shows its parameters, rows and `EXPLAIN` plan. Use `explore.links` to see the graph. You can edit Cypher on this dev page only, the exception to ground rule 3 in #23. Each query has a five-second timeout and returns at most 1,000 rows. Neither game build includes the page.
+
 Load a capture into an in-memory relate as the heat event graph (ADR 0029) and print the standard heat queries: the event count, events by kind, standings at the last common split, gaps, passes, duels, intents and the result. `--json` prints the same as JSON.
 
 ```sh
@@ -85,9 +89,19 @@ To isolate the cost of retaining belief changes, repeat the same command with `-
 
 The first test in `tests/mind-history.test.js` starts with a fresh WebAssembly instance. At 500 observations, 50 chains of eight revisions must fit within 3 MiB of growth. This temporary limit for Relate 1.7.0 includes space allocated for committed writes. Keep reporting the 2,000-observation result and revisit the original goal of under 1 MiB when the engine can reuse more of that space (#31, #380).
 
-Run `node --test tests/circuit/memory.test.js` for the separate `mind-memory` CI check. It uses a fixed field on Rising Wolf for twelve heats in each of two fresh processes. One records revisions and one updates only the current beliefs. Each keeps the course and Circuit event and closes the seven minds between heats. The first heat with history must grow by less than 20 MiB after opening the field. Over three heats history can add at most 25% to growth. The second six heats must reuse the pages allocated in the first six in both processes. This measures WASM capacity. Keep Relate opt-in pending phone measurements.
+Run `node --test tests/circuit/memory.test.js` for the separate `mind-memory` CI check. It uses a fixed field on Rising Wolf for three passes over the same twelve heats in each of two fresh processes. One records revisions and one updates only the current beliefs. Both keep the course and WASM instance, carry Circuit causes within each pass and close the seven minds between heats. The first heat with history must grow by less than 20 MiB after opening the field. Over three heats history can add at most 25% to growth. On both repeats each heat must match its earlier turn, revision and restored cause counts. History must reuse the first pass’s pages on both repeats. The control has allocated pages as late as heat 16, so it must stay flat throughout the final twelve heats. This measures WASM capacity. Keep Relate opt-in pending phone measurements.
 
 `movesShare` is the fraction of all mind turns that overrode the rule tactic or supplied a different lane to the follower. It counts each intent once. The reason rows count the log, including explicit returns to the rule. Silent turns count only in the denominator. Headless turns are awaited without a time budget, so use the frame test for live late and skipped counts. `pnpm relate:quality -- --policy mind` gives the race-quality bands for a minded field.
+
+### Inspect a race
+
+Run `pnpm dev` and open [Rising Wolf with both debug views](http://localhost:5173/?run=13&rivals=7&relate=1&minds=debug&graphs=debug). The flags work independently in the web build.
+
+- With `minds=debug`, pause and choose **Rider minds**. Pick a rider and a section. In replay, press F2 or tap **Rider minds** to view the snapshot from the pause or finish.
+- With `graphs=debug`, press F3 to hide or reopen the graphs. Page Up and Page Down change riders. F6 cycles graphs and F7 selects a node. Tap a node to pin it and see its properties. Selecting a spot also marks it on the snow.
+- On a controller, hold Back and press A to toggle the graphs or B to inspect a replay. While holding Back, use D-pad up and down to change riders, left to change panels and right to select a node. A tap of Back opens or exits replay.
+
+See [ADR 0058](docs/adr/ADR/0058.md) for the read limits, graph lifetimes and separation from the developer query page.
 
 ## Golden heats
 
