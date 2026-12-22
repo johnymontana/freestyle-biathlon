@@ -386,6 +386,17 @@ function overlay(c, camera, view, contact, guide, display) {
       r.reasons.pitch || r.reasons.bank ? amber : cyan,
     )
   }
+  if (model) {
+    // The downward view in a corner (#357), under the landing instrument on a phone held upright.
+    const under = near ? occupied.at(-1).bottom : 0
+    const room = { w, h, bottom, grip: display.grip, under, occupied, ratio: display.inset }
+    flight.inset = near && view !== 'downward' && display.inset ? model.insetBox(room) : null
+    if (flight.inset) {
+      const { left: x, top: y, size } = flight.inset
+      model.frameInset(c, flight.inset)
+      occupied.push({ left: x, right: x + size, top: y, bottom: y + size })
+    }
+  }
   if (view === 'downward') {
     const skids = r.skids.map(project)
     if (skids.every(Boolean)) {
@@ -554,6 +565,7 @@ export function flightGuidance(host, atlas, park) {
         autopilot,
         notice,
         mapUp = 'auto',
+        inset = 0,
       },
     ) {
       devHook('frame', { camera, views, contact, target, atlas })
@@ -636,6 +648,8 @@ export function flightGuidance(host, atlas, park) {
       overlay(c, camera, views.view, contact, guide, {
         model: flight.model,
         instrument: views.instrument,
+        inset,
+        grip: grips?.height ?? 0,
         target,
         completed,
         names,

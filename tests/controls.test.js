@@ -9,6 +9,7 @@ import {
   position,
   bank,
   padState,
+  dialogControls,
   panelControls,
   nextFeature,
   keyName,
@@ -456,4 +457,45 @@ test('releasing one of two keys bound to an action keeps the other held', () => 
   keys.keyboard.add('ArrowUp')
   keys.keyboard.delete('KeyO')
   assert.ok(!keys.has('ArrowUp'), 'an unbound key does nothing')
+})
+
+test('the settings dialog answers a controller: move, press, step a list, close', () => {
+  const doc = { activeElement: null }
+  const changed = []
+  const item = (localName, extra = {}) => {
+    const el = {
+      localName,
+      offsetParent: {},
+      closest: () => null,
+      focus: () => (doc.activeElement = el),
+      click: () => changed.push(el.id),
+      dispatchEvent: (e) => changed.push(el.id + ' ' + e.type + ' ' + el.selectedIndex),
+      ...extra,
+    }
+    return el
+  }
+  const items = [
+    item('button', { id: 'tab' }),
+    item('select', { id: 'hidden', offsetParent: null }),
+    item('select', { id: 'cyclic', selectedIndex: 2, options: { length: 4 } }),
+    item('button', { id: 'bound', closest: () => ({}) }),
+    item('input', { id: 'invertPitch' }),
+  ]
+  let closed = 0
+  const dialog = { ownerDocument: doc, querySelectorAll: () => items, close: () => closed++ }
+  const press = (code) => dialogControls(dialog, (k) => k === code)
+  press('Space')
+  assert.deepEqual(changed, [])
+  press('MenuDown')
+  press('Space')
+  press('MenuDown')
+  press('Space')
+  press('Space')
+  press('MenuDown')
+  press('Space')
+  press('MenuDown')
+  assert.equal(doc.activeElement, items[0])
+  assert.deepEqual(changed, ['tab', 'cyclic change 3', 'cyclic change 0', 'invertPitch'])
+  press('KeyP')
+  assert.equal(closed, 1)
 })

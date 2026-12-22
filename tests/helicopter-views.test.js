@@ -342,6 +342,86 @@ test('chase camera samples only the rendered grid at all four flight edges', asy
   }
 })
 
+// The camera of rules 2 (#357), over the real snow and at the grid's edges.
+test('the sprung chase camera stays over the snow and inside the grid while the aircraft is thrown about', async (t) => {
+  const { camera, flight, frame } = await fixture(t)
+  flight.model = rules2
+  rules2.init(flight)
+  for (const [x, z] of [
+    [parked.x, parked.z],
+    [12, 56000],
+    [W - 12, 56000],
+    [60000, 12],
+    [60000, H - 12],
+  ]) {
+    flight.restore({ ...parked, x, z, y: ground.height(x, z) + 6 })
+    for (let k = 0; k < 90; k++) {
+      flight.clock += 1 / 30
+      Object.assign(flight, { vx: 60 * Math.sin(k), vy: -20 * Math.cos(3 * k), vz: 60 * Math.cos(2 * k) })
+      Object.assign(flight, { rough: 1, burst: 1, bank: 0.3 * Math.sin(k), overTorque: true })
+      frame()
+      const { x: cx, y: cy, z: cz } = camera.position
+      assert.ok(cx >= 0 && cx <= W && cz >= 0 && cz <= H)
+      assert.ok(cy >= ground.height(cx, cz) + 1, `${cy} over ${ground.height(cx, cz)}`)
+    }
+  }
+})
+
+test('with reduced motion every view of rules 2 is framed exactly as today', async (t) => {
+  const { camera, flight, frame, views } = await fixture(t, drifting)
+  for (const view of ['chase', 'cockpit', 'downward']) {
+    assert.equal(views.view, view)
+    flight.model = null
+    frame()
+    const today = [camera.fov, ...camera.matrixWorld.elements]
+    flight.model = rules2
+    Object.assign(flight, { reduceMotion: true, rough: 1, burst: 1, overTorque: true, clock: 3 })
+    frame()
+    assert.deepEqual([camera.fov, ...camera.matrixWorld.elements], today)
+    flight.reduceMotion = false
+    frame()
+    if (view !== 'downward') assert.notDeepEqual([...camera.matrixWorld.elements], today.slice(1))
+    views.cycle()
+  }
+})
+
+for (const [w, h] of [
+  [1280, 720],
+  [390, 844],
+])
+  test(`under 25 m at ${w}×${h} the chase view keeps the skids, the ring's centre and the ground below in frame`, async (t) => {
+    const { camera, flight, views } = await fixture(t)
+    flight.model = rules2
+    rules2.init(flight)
+    camera.aspect = w / h
+    for (const height of [2, 10, 20, 24]) {
+      flight.restore({ ...parked, z: parked.z + 4, y: y + height })
+      const contact = new Touchdown(flight)
+      views.frame(camera, flight, bearing, undefined, { contact })
+      const at = (p) => new T.Vector3(p.x, p.y, p.z).project(camera)
+      const low = { x: flight.x, y: ground.height(flight.x, flight.z), z: flight.z }
+      for (const p of [...contact.reading.skids, { x, y, z }, low]) {
+        const v = at(p)
+        assert.ok(Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1, height + ' m ' + JSON.stringify(v))
+      }
+    }
+  })
+
+test('the corner view draws only the skids from above and puts the model back', async (t) => {
+  const { camera, flight, frame, views, part } = await fixture(t, drifting)
+  frame()
+  const inset = new T.PerspectiveCamera(58, 1)
+  let drawn = 0
+  views.below(inset, flight, () => {
+    drawn++
+    assert.ok(part('Skids').visible && !part('Cabin').visible)
+  })
+  assert.equal(drawn, 1)
+  assert.ok(part('Cabin').visible)
+  assert.ok(inset.position.y > flight.y && inset.getWorldDirection(new T.Vector3()).y < -0.999)
+  assert.notDeepEqual(inset.position, camera.position)
+})
+
 test('disposal releases shared GLB materials once, all canvas textures, geometry and instances', async (t) => {
   const { scene, views, frame } = await fixture(t)
   frame()

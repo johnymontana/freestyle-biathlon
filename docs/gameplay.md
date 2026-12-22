@@ -34,21 +34,35 @@ Choose **Heli-Ski Tour → New tour** to start on the ground at West Glacier. Th
 
 **First flight.** Leave 01 selected. From West Glacier the overlook is about 27 km away on a bearing of 044°. Climb above the trees before pitching forward. Watch the terrain rise beyond Lake McDonald. Aim to slow down while the ring is still ahead of you, then use small corrections over the snow. There is no flight timer.
 
-| Action                                  | Keyboard    | Standard gamepad         | Touch                    |
-| --------------------------------------- | ----------- | ------------------------ | ------------------------ |
-| Lift / lower                            | W / S       | Left stick up / down     | Left stick up / down     |
-| Turn the nose (yaw)                     | A / D       | Left stick left / right  | Left stick left / right  |
-| Pitch forward / back                    | ↑ / ↓       | Right stick up / down    | Right stick up / down    |
-| Bank left / right                       | ← / →       | Right stick left / right | Right stick left / right |
-| Toggle fast cruise                      | Shift       | B / Circle               | Cruise                   |
-| Cycle chase, cockpit and downward views | C           | Y / Triangle             | Camera                   |
-| Open the flight map                     | M           | View                     | Tap the mini-map         |
-| Toggle place names                      | N           | D-pad up                 | Names on the map         |
-| Pause                                   | P or Escape | Menu                     | Pause button             |
+| Action                                  | Keyboard    | Standard gamepad                 | Touch                    |
+| --------------------------------------- | ----------- | -------------------------------- | ------------------------ |
+| Lift / lower                            | W / S       | Left stick up / down, or RT / LT | Left stick up / down     |
+| Turn the nose (yaw)                     | A / D       | Left stick left / right          | Left stick left / right  |
+| Pitch forward / back                    | ↑ / ↓       | Right stick up / down            | Right stick up / down    |
+| Bank left / right                       | ← / →       | Right stick left / right         | Right stick left / right |
+| Toggle fast cruise                      | Shift       | B / Circle                       | Cruise                   |
+| Cycle chase, cockpit and downward views | C           | Y / Triangle                     | Camera                   |
+| Open the flight map                     | M           | View                             | Tap the mini-map         |
+| Toggle place names                      | N           | D-pad up                         | Names on the map         |
+| Pause                                   | P or Escape | Menu                             | Pause button             |
 
 ![Touch cockpit parked at West Glacier with the lift and yaw stick at left, pitch and bank at right, and Cruise, Auto and Camera above](screenshots/flight-touch.webp)
 
 Wait for the blades to spin up. Add lift, then pitch forward to gain speed. Both sticks work together. **Game settings → Touch** lets you swap hands or resize the sticks. Release pitch and bank to level out. Pull back to slow forward motion and bank against sideways drift. The air slows you once you level out, the wind carries you with it, and above a walking pace the aircraft turns the way you bank. [Flight rules 2](#flight-rules-2) explains the wind, power and turns. With `?flight=1` the older rules fly in still air with the older instruments: momentum carries you onward and turning the nose alone leaves your direction of travel unchanged.
+
+Under **Game settings → Play → Flight** you can set how the controls answer. They apply at once, and not to `?flight=1`. On a controller, the D-pad or left stick moves through the settings, **A** changes one and **Menu** closes them.
+
+| Setting                    | What it does                                                                                                                                                            |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pitch and bank sensitivity | 60%, 80%, 100% or 120% of the usual answer. Below 100% it also limits how far you can tilt.                                                                             |
+| Stick response             | **Gentle near the centre** makes small corrections easier on a controller and on touch. **Even** answers in proportion. Keys always build evenly over a quarter second. |
+| Controller lift            | **Triggers** puts lift on RT and lower on LT, and leaves the left stick to yaw.                                                                                         |
+| Invert pitch, Invert lift  | Swap that axis on the keys, the sticks and the touch labels. The triggers keep their own directions.                                                                    |
+| Downward view in a corner  | Shows the skids and the ring in a corner of the chase and cockpit views near a pad. Off with **Battery saver** graphics.                                                |
+
+On touch the lift stick has a wide centre that holds your height, so letting it drift back near the middle is enough. **Controller rumble** also covers flight: a hum in turbulence, a pulse as the skids touch that grows with the descent, a tick when the landing settles and a long pulse on a strike. On a phone it is a short buzz at contact.
+
+The chase camera trails as you speed up, takes a little of your bank, widens from 40 m/s and shakes in turbulence and at the torque limit. Low over a pad it drops and looks down, so the skids, the ring and the snow under you stay in view. In the cockpit your pilot looks toward a pad within 150 m. **Reduced motion** turns all of that off.
 
 ### Read the flight instruments
 

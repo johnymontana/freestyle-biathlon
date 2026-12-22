@@ -451,6 +451,8 @@ export function helicopterViews(scene, model, ground) {
         timing('cockpit', performance.now() - t0)
       }
       frameCamera(camera, this.view, eye, flight, ground)
+      // Rules 2's springs, shake and looks (#357), none of them with reduced motion.
+      if (!flight.reduceMotion) flight.model?.moveCamera(camera, this.view, flight, ground, extra.contact)
       shadow(flight)
       wash(camera, flight)
       group.updateMatrixWorld()
@@ -464,6 +466,15 @@ export function helicopterViews(scene, model, ground) {
         if (overlap > 0) camera.setViewOffset(camera.aspect, 1, 0, overlap, camera.aspect, 1)
       }
       return readings
+    },
+    // Draws with the downward camera and only the skids showing, then puts the model back: the
+    // corner inset of rules 2 (#357).
+    below(camera, flight, draw) {
+      const shown = model.children.map((part) => part.visible)
+      for (const part of model.children) part.visible = part.name === 'Skids'
+      frameCamera(camera, 'downward', eye, flight, ground)
+      draw()
+      model.children.forEach((part, i) => (part.visible = shown[i]))
     },
     dispose() {
       group.removeFromParent()
