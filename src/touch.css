@@ -178,7 +178,8 @@
   color: var(--navy);
 }
 .grips .jump.inFlight::before,
-#drill[data-step='3'] #marker::before {
+#drill[data-step='3'] #marker::before,
+#drill[data-step='4'] #marker::before {
   content: '';
   position: absolute;
   inset: -8px;
@@ -746,6 +747,29 @@
 }
 #drill[data-step='4'] #marker {
   background: radial-gradient(circle, #ff6c29 15%, #081b2f 17% 44%, white 45% 50%, #081b2f 51%);
+}
+/* 05 · Range (#325): the target bobs with the breath until it is held, and shakes past the window. */
+#marker.bob {
+  animation: breathBob 3.2s ease-in-out infinite;
+}
+#marker.strain {
+  animation: breathShake 0.12s linear infinite;
+}
+@keyframes breathBob {
+  50% {
+    translate: 0 -14px;
+  }
+}
+@keyframes breathShake {
+  50% {
+    translate: 2px -2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #marker.bob,
+  #marker.strain {
+    animation: none;
+  }
 }
 .lessonTrack {
   height: 5px;

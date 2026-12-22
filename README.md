@@ -30,9 +30,9 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-| 🚁 Fly                                                                                                   | 🎿 Ride                                                                                                                           | 🎯 Shoot                                                                                                                                         | 🎬 Relive                                                                                       |
-| -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| Take off from West Glacier, read the instruments and set both skids inside the lime ring at a ski start. | Carve terrain built from USGS elevation data, link flips and grabs off XL jumps and pick a line through powder, ice or the trees. | Hold Shift to steady your aim at two five-target ranges per course. Eight shots (five against rivals), 16 seconds, 750 points for a clean sweep. | Scrub the last eight seconds, loop highlights and switch between five cameras down to ⅛× speed. |
+| 🚁 Fly                                                                                                   | 🎿 Ride                                                                                                                           | 🎯 Shoot                                                                                                                                                                                     | 🎬 Relive                                                                                       |
+| -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Take off from West Glacier, read the instruments and set both skids inside the lime ring at a ski start. | Carve terrain built from USGS elevation data, link flips and grabs off XL jumps and pick a line through powder, ice or the trees. | Lie prone, then stand, and shoot five targets 50 m away. Hold your breath, read the wind and click the sight; the ranges get harder course by course, and a practice range teaches each one. | Scrub the last eight seconds, loop highlights and switch between five cameras down to ⅛× speed. |
 
 Play with **touch**, **keyboard and mouse** or a **gamepad**, online or [fully offline](#play-on-a-phone-or-tablet). No account, API key or map service needed.
 
@@ -100,7 +100,7 @@ Twelve AI riders in four crews race the same course in lanes beside you, each wi
 | Carve, tuck, brake          | A/D, W, S or arrow keys                               |
 | Jump, time a landing, boost | Space, Space again, hold Shift                        |
 | Air tricks                  | Q, E, R, F, Z, X, C, V                                |
-| Aim and shoot               | Mouse and click, or arrows and Space                  |
+| Aim and shoot               | Point the mouse and click, or arrows and Space        |
 | Map, summit names, pause    | M for map, N for names, P or Escape to pause          |
 | Replay                      | I to enter or exit, H for highlights, 1–5 for cameras |
 
@@ -108,7 +108,7 @@ Twelve AI riders in four crews race the same course in lanes beside you, each wi
 
 ![Logan Pass in landscape with a Cork 720 loaded and the Land button lit for a timed landing](docs/screenshots/logan-touch.jpg)
 
-Choose **How to play → Practice moves** for a five-step drill. Drag the stick to carve, tuck or brake. Hold Jump on a ramp, swipe up for a backflip, then tap Land when it turns lime. At the range, drag to aim and lift to fire. See [touch and controller setup](docs/gameplay.md#touch-and-controller-setup) for hand placement, tilt and the two flight sticks.
+Choose **How to play → Practice moves** for a five-step drill. Drag the stick to carve, tuck or brake. Hold Jump on a ramp, swipe up for a backflip, then tap Land when it turns lime. At the range, hold the target, then lift inside the ring to fire. Choose **Practice** on the title screen to shoot the graded range without skiing. See [touch and controller setup](docs/gameplay.md#touch-and-controller-setup) for hand placement, tilt and the two flight sticks.
 
 For the finest terrain detail, choose **Game settings → Graphics → Ultra** before starting a run or opening the scout. Tap the race timer or press **G** to check the [performance monitor](docs/gameplay.md#performance-monitor). The [winter scenery guide](docs/gameplay.md#winter-surfaces) explains what changes with each setting.
 

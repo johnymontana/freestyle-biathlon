@@ -98,7 +98,7 @@ import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
 import { flightGuidance, flightLesson } from './flight-guidance.js'
 import { Race, SUBSTEP, loopAt, rangeName, rulesetOf, time, wipeout } from './race.js'
-import { STAGES } from './range-grades.js'
+import { STAGES, gradeOf } from './range-grades.js'
 import { Sound, tracks } from './audio.js'
 import { uiCue } from './audio/ui.js'
 import { rangeCues, rangeTracker } from './audio/range-cues.js'
@@ -249,6 +249,14 @@ let rider = personaOf(savedRider()),
 // The run being skied: solo, or a Quick Run heat when ?rivals=N asks for AI riders. race is
 // run.race.
 let run = null
+// The practice range (#325): its setup { grade, stage, pulse, weather } while practising, else
+// null. Its module and the range cards load lazily.
+let practice = null,
+  practiceSetup = null
+const practiceKit = () => import('./practice.js')
+const cardKit = () => import('./range-cards.js')
+let cards = null,
+  rangeCard = null
 // End-to-end tests (#198): with ?e2e the frame loop draws but never steps the race; the hooks in
 // ./e2e.js step it, and heatPilot is the policy that can drive the player in a heat.
 const e2e = e2eOptions(location.search)
@@ -733,13 +741,19 @@ $('how').onclick = () => {
     [
       ['Heli-Ski Tour', tourMenu],
       ['Quick Run', chooseRider],
-
+      // The practice range and every range card (#325).
+      ['Range practice', () => openPractice(() => $('how').click())],
+      ['Range cards', rangeCards],
       ['Game settings', settings.open],
       ...playtestAction(() => $('how').click()),
     ],
     hideMenu,
   )
   if (touch) $('quickPractice').onclick = settings.practice
+}
+async function rangeCards() {
+  const kit = await cardKit()
+  panel('How to play', 'Range cards', kit.allCards(), [['Back', () => $('how').click()]], hideMenu)
 }
 $('course').onclick = async () => {
   await ready
@@ -954,8 +968,8 @@ function chooseRider() {
   })
 }
 function restart() {
-  if (race.phase !== 'done') sessionLog?.quit(race, 'restart')
-  return loadScene('ski', race.course)
+  if (race.phase !== 'done' && !practice) sessionLog?.quit(race, 'restart')
+  return loadScene('ski', race.course, practice)
 }
 function releaseFlight() {
   if (!air) return
@@ -969,9 +983,11 @@ function releaseFlight() {
   nav.hidden = false
 }
 
-async function loadScene(mode, course) {
+async function loadScene(mode, course, drill = null) {
   if (loading) return
   loading = true
+  practice = mode === 'ski' ? drill : null
+  closeCard()
   resetInput()
   sound.mix('menu')
   sound.play()
@@ -1422,21 +1438,30 @@ function newSceneStart() {
 
 // Throws signal.reason when menu() or another start aborts `signal` while the terrain loads.
 async function startSki(course, signal) {
+  // The range cards (#325), ready before the first range so its card can pause the run at once.
+  cardKit().then(
+    (m) => (cards = m),
+    () => (cards = null),
+  )
+  // The practice range (#325): the graded range alone, with no ski leg and no field.
+  const drill = practice && (await practiceKit())
+  signal.throwIfAborted()
   // The heli-ski tour runs alone until the career milestone. A circuit heat races its line-up.
   const lineup = !tour.active && circuitHeat?.course === course.id ? circuitHeat : null
   // The event format (#193): a circuit heat's own, else Quick Run's from ?format= or the settings.
   // A Race keeps Quick Run as it was, alone unless ?rivals=N; the other formats bring a field.
-  const format = tour.active
-    ? 'race'
-    : (lineup?.format ?? formatFromSearch(location.search) ?? options.format)
-  const solo = format === 'time'
-  const field = rivalsFor({
-    format,
-    lineup,
-    tour: tour.active,
-    rivals: rivalCount(location.search),
-    size: fieldSize(options.field, mobile()),
-  })
+  const format =
+    tour.active || drill ? 'race' : (lineup?.format ?? formatFromSearch(location.search) ?? options.format)
+  const solo = format === 'time' && !drill
+  const field = drill
+    ? null
+    : rivalsFor({
+        format,
+        lineup,
+        tour: tour.active,
+        rivals: rivalCount(location.search),
+        size: fieldSize(options.field, mobile()),
+      })
   eventFormat = format
   // The graded range by default (ADR 0050): a heat with rivals races rules 3, a run alone 1b, and
   // ?rules=1 keeps a heat on 1b. ?range=1 keeps the old range: 2 in a heat, 1 alone.
@@ -1482,40 +1507,53 @@ async function startSki(course, signal) {
       : heatOptions(format, { lines: baked, rules })
   const pace = lineup ? lineup.pace : (fromSetting[options.difficulty] ?? 'normal')
   run?.session?.close()
-  run = ready
-    ? heatRun(
-        startHeat(course, field, {
-          seed: lineup ? lineup.seed : (e2e?.seed ?? heatSeed()),
-          cast: lineup?.rivals,
+  run = drill
+    ? drill.practiceRun(
+        drill.practiceRace(
+          {
+            ...practice,
+            course,
+            autoZero: options.autoZero,
+            steadier: options.rangeHelp === 'steadier',
+          },
           notify,
-          rules,
-          hear: hearRival,
-          // Policy v2 under the heat director (#153): at a circuit stage's band, else at the
-          // difficulty setting, and v3 on the graded range (#323). With ?relate=1, v2 or v3 with
-          // a mind for each rival (#59), whose brains the director's wrapper would hide.
-          policy: thinking
-            ? policy.value.mindedField(brains, { graded })
-            : graded
-              ? policy.value.v3
-              : policy.value.v2,
-          difficulty: pace,
-          lines: lines.value,
-          heat: heatSetup,
-          without: riding?.id,
-          // Zero the sight for me (#315), for the player's own sight.
-          range: { autoZero: options.autoZero, steadier: options.rangeHelp === 'steadier' },
-        }),
+        ),
+        practice,
       )
-    : soloRun(
-        new Race(course, notify, Math.random, {
-          rules: soloRules(rules),
-          autoZero: options.autoZero,
-          // Range help Steadier (#320).
-          steadier: options.rangeHelp === 'steadier',
-          // A Show Off or an Individual raced alone holds no miss (#317).
-          ...(formatOf(format).misses !== true && { penalties: false }),
-        }),
-      )
+    : ready
+      ? heatRun(
+          startHeat(course, field, {
+            seed: lineup ? lineup.seed : (e2e?.seed ?? heatSeed()),
+            cast: lineup?.rivals,
+            notify,
+            rules,
+            hear: hearRival,
+            // Policy v2 under the heat director (#153): at a circuit stage's band, else at the
+            // difficulty setting, and v3 on the graded range (#323). With ?relate=1, v2 or v3 with
+            // a mind for each rival (#59), whose brains the director's wrapper would hide.
+            policy: thinking
+              ? policy.value.mindedField(brains, { graded })
+              : graded
+                ? policy.value.v3
+                : policy.value.v2,
+            difficulty: pace,
+            lines: lines.value,
+            heat: heatSetup,
+            without: riding?.id,
+            // Zero the sight for me (#315), for the player's own sight.
+            range: { autoZero: options.autoZero, steadier: options.rangeHelp === 'steadier' },
+          }),
+        )
+      : soloRun(
+          new Race(course, notify, Math.random, {
+            rules: soloRules(rules),
+            autoZero: options.autoZero,
+            // Range help Steadier (#320).
+            steadier: options.rangeHelp === 'steadier',
+            // A Show Off or an Individual raced alone holds no miss (#317).
+            ...(formatOf(format).misses !== true && { penalties: false }),
+          }),
+        )
   eventRules = run.heat?.rules ?? run.race.rules
   // Touch shove buttons (#147) only where shoves are in the rules.
   document.querySelector('.grips .shoves').hidden = !run.heat?.ruleset.shoves
@@ -1558,6 +1596,8 @@ async function startSki(course, signal) {
     thinking && run.heat && openFieldMinds(run.heat, lines.value, brains, signal),
   ])
   signal.throwIfAborted()
+  // Practice shoots in the forecast it was given (#325).
+  if (drill) chooseWeather(practice.weather ?? 0)
   // Exclude the field's loading work from the first countdown draw.
   if (__RELATE__ && phases && riderMinds) relate?.spent()
   world.setRivals(run.rivals, run.heat?.player, run.heat && livePlaces(run.heat))
@@ -1576,12 +1616,13 @@ async function startSki(course, signal) {
   tape = new ReplayTape(race, run.heat)
   // Rival sound events in tape time, for replay. They are not written to tape files.
   tape.sounds = []
-  sessionLog?.start(race, {
-    options,
-    touch: mobile(),
-    pad: Array.from(navigator.getGamepads?.() ?? []).some(Boolean),
-    tour: tour.active,
-  })
+  if (!drill)
+    sessionLog?.start(race, {
+      options,
+      touch: mobile(),
+      pad: Array.from(navigator.getGamepads?.() ?? []).some(Boolean),
+      tour: tour.active,
+    })
   sound.begin(race.course)
   set('routeName', race.course.name)
   document
@@ -1593,7 +1634,8 @@ async function startSki(course, signal) {
     rules: eventRules,
     assisted: !!race.assisted,
   })
-  set('best', bestLabel(eventRules) + ' ' + personalBest(record).toLocaleString('en-US'))
+  // Practice keeps no best (#325).
+  set('best', drill ? 'Practice' : bestLabel(eventRules) + ' ' + personalBest(record).toLocaleString('en-US'))
   set('event', '')
   set('notice', '')
   set('count', '3')
@@ -1647,6 +1689,8 @@ function menu() {
   releaseFlight()
   if (tour.active) tour.exit()
   paused = false
+  practice = null
+  closeCard()
   run?.session?.close()
   race = tape = run = stories = null
   clearImpact()
@@ -1728,6 +1772,30 @@ function openReplay(moment) {
 }
 $('watchReplay').onclick = openReplay
 
+// The practice range's picker (#325). back: where Back returns to.
+async function openPractice(back) {
+  await ready
+  const [kit, ui] = await Promise.all([practiceKit(), import('./practice-ui.js')])
+  const grades = kit.openGrades(profile.records().bests)
+  const here = race && atlas?.courses.find((c) => c.id === race.course.id)
+  const start = practiceSetup ?? (here && { grade: gradeOf(here).grade })
+  ui.practicePicker({
+    panel,
+    el: $('panel'),
+    grades,
+    setup: start ?? {},
+    names: courseNames,
+    forecasts,
+    onStart(setup) {
+      practiceSetup = setup
+      const course = atlas.courses.find((c) => c.id === kit.courseOfGrade(setup.grade))
+      if (race && race.phase !== 'done' && !practice) sessionLog?.quit(race, 'menu')
+      loadScene('ski', course, setup)
+    },
+    onBack: back,
+  })
+}
+$('practiceRange').onclick = () => openPractice(hideMenu)
 function pause() {
   if (loading || hold || (!race && !air) || race?.phase === 'done') return
   freeze()
@@ -1739,6 +1807,21 @@ function pause() {
       [
         ['Resume', resume],
         ['Flight map', openMap],
+        ['Game settings', settings.open],
+        ['Sound mix', openMixer],
+        ['Main menu', menu],
+      ],
+      resume,
+    )
+  // Practice (#325) has no run to restart, replay or map.
+  if (practice)
+    return panel(
+      'Range practice · ' + race.course.name,
+      'Paused',
+      '',
+      [
+        ['Resume', resume],
+        ['Change range', () => openPractice(pause)],
         ['Game settings', settings.open],
         ['Sound mix', openMixer],
         ['Main menu', menu],
@@ -1758,6 +1841,8 @@ function pause() {
       ['Weather', openWeather],
       ['Wildlife guide', () => browseGuide(0, true)],
       ['Forest guide', () => browseGuide(0)],
+      // The practice range (#325), on this course's grade, away from the tour and the circuit.
+      ...(tour.active || circuitHeat ? [] : [['Range practice', () => openPractice(pause)]]),
       ['Sound mix', openMixer],
       ['Restart run', restart],
       ...captureAction(),
@@ -2278,6 +2363,10 @@ function drawGraded(r, loopLine) {
           : 'Click or Space to fire'
   set('gHint', hint)
   show('gHint', !!hint)
+  // Practice (#325): the set, the hit rate and the average group.
+  const drill = run?.practice ? run.line() : ''
+  set('gPractice', drill)
+  show('gPractice', !!drill)
 }
 // How to click the sight on this device (#315).
 function clickHint() {
@@ -2340,6 +2429,7 @@ function point() {
   return p
 }
 function fire() {
+  if (rangeCard) return closeCard()
   if (paused || race?.phase !== 'range') return
   if (race.shooting) {
     // Race decides the hit in target units at the stage's own radius on every device (#320): a
@@ -2378,6 +2468,8 @@ function clickSight(code) {
 }
 function press(code, key = code) {
   if (paused || !race || loading) return
+  // A range card (#325) waits for fire.
+  if (rangeCard) return code === 'Space' && closeCard()
   if (latches(options, code) && race.phase !== 'range') keys.toggle(code)
   else keys.keyboard.add(key)
   if (rangeAction(code)) return
@@ -2884,7 +2976,8 @@ function stepRace(dt, input, steer) {
   const shooting = rangeInput()
   for (let i = 0; i < n && race.phase !== 'done'; i++) {
     run.update(dt / n, input, steer, shooting)
-    tape.record(race, dt / n, world)
+    // Practice (#325) keeps no replay.
+    if (!practice) tape.record(race, dt / n, world)
     // A short pulse on each heartbeat while the breath is held (#320).
     if (race.shooting?.beat && race.shooting.held && race.phase === 'range') rumble(RUMBLE.beat)
     // The graded range by ear (#322): heartbeat, shot, plink or thud, bolt, clicks, a spare and
@@ -2919,8 +3012,31 @@ function stepRace(dt, input, steer) {
     set('event', race.shooting ? rangeName(race) : '')
     aim.touch = false
     centreAim()
-  }
+    // The range card (#325) on the first range of a course whose grade is new to the profile.
+    const grade = !(e2e && !query.has('cards')) && cards?.cardDue(race, profile.data.onboarding)
+    if (grade) openCard(grade)
+  } else closeCard()
   return true
+}
+// Pauses for a grade's range card (#325) until fire dismisses it, and marks it seen.
+function openCard(grade) {
+  rangeCard = grade
+  cards
+    .showCard(grade, mobile() ? 'Tap to shoot on' : 'Click, Space or RT to shoot on')
+    .addEventListener('pointerdown', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      closeCard()
+    })
+  profile.data.onboarding[cards.cardKey(grade)] = true
+  profile.save()
+}
+function closeCard() {
+  if (!rangeCard) return
+  rangeCard = null
+  cards?.hideCard()
+  resetInput()
+  last = performance.now()
 }
 if (e2e)
   installE2E({
@@ -2982,7 +3098,7 @@ function tick(ts) {
     world.showTree(guideIndex, clock, $('guideZoom').getAttribute('aria-pressed') === 'true')
   else if (!paused && !loading) {
     if (race.phase === 'ski' && graphics.sample(delta)) world.setQuality(graphics.detail)
-    const changed = e2e || hold ? false : stepRace(dt, keys, padTurn || touch.turn)
+    const changed = e2e || hold || rangeCard ? false : stepRace(dt, keys, padTurn || touch.turn)
     // A hit-stop holds the picture for a few frames; the race above has already stepped.
     const impact = impactFeel.frame(dt)
     const flash = (impact.flash * 0.35).toFixed(3)

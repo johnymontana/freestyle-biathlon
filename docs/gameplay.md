@@ -16,6 +16,7 @@
 | Race a field in another format               | **Game settings → Play → Quick Run event**, then **Quick Run**     |
 | Race rivals for medals                       | **Circuit** → pick an open course                                  |
 | Learn the gestures on a phone                | **How to play → Practice moves**                                   |
+| Shoot a range without skiing                 | **Practice** → pick a grade, position, pulse and weather           |
 
 On a fresh title screen, Enter or gamepad A opens the tour menu. A link with a `?run=` selection defaults to Quick Run. Both buttons remain available.
 
@@ -147,11 +148,12 @@ For **Quick Run**, choose the map thumbnail to compare 13 courses. Try **01 Loga
 | Tuck / brake        | W/S or up/down                                                                           | Slide the stick up / down                     |
 | Hop / load a ramp   | Space on the ground, hold Space on approach                                              | Tap Jump or hold it on approach               |
 | Air tricks          | Q 360, E backflip, R cork 720, F tail grab, Z front flip, X daffy, C rodeo, V cross mute | Swipe on open snow or the Jump / Land button  |
+| Signature trick     | T in a Rush window                                                                       | Not yet on touch                              |
 | Perfect landing     | Release and tap Space again in green                                                     | Tap Land in green                             |
 | Boost               | Hold Shift                                                                               | Hold lightning                                |
 | Shove left / right  | Comma / period, in a heat with rivals                                                    | ‹ / › beside Boost, in a heat with rivals     |
-| Aim and shoot       | Move and click, or arrows and Space                                                      | Drag and lift to fire, or enable tap shooting |
-| Steady aim          | Hold Shift                                                                               | Hold Breath                                   |
+| Aim and shoot       | Point the mouse and click, or arrows and Space                                           | Drag and lift to fire, or enable tap shooting |
+| Hold your breath    | Hold Shift at a range                                                                    | Hold Breath                                   |
 | Map                 | M or click the mini-map                                                                  | Tap the mini-map                              |
 | Mountain names      | N                                                                                        | Pause → Weather → mountain icon               |
 | Look back           | Hold B                                                                                   | Not yet on touch                              |
@@ -190,7 +192,7 @@ Open **Game settings** from the title screen or pause menu.
 
 - **Touch** lets you swap hands, choose a thumb size and drag each group into place under **Move controls**. Each group stays on its own half when you rotate. Hold the bolt to boost. On tablets, watch the map for the next jump, forest fork, range or finish.
 - **Tilt to steer** asks for motion access on supported devices. Hold the device in your playing position. Use **Center tilt** to recalibrate. Moving the stick takes priority. Tilt is opt-in each session. Other control settings persist when browser storage is available.
-- **Shooting** defaults to release-to-fire. The scope magnifies the reticle. Hold Breath with your other thumb to reduce sway. Aim assist gently draws the reticle toward nearby unhit targets. You can disable both aids or switch to immediate tap shooting.
+- **Shooting** defaults to release-to-fire: drag anywhere and the sight moves by part of your finger's travel, so your finger never covers a target, then lift. Hold Breath with your other thumb to steady it. Aim assist gently draws the sight toward a standing target, strongly on the first courses and not at all on the last two. You can turn aim assist off or switch to tap shooting.
 - **Graphics** offers Battery saver (30 FPS target), Balanced (60) and Ultra (60). Desktop defaults to full detail at the display rate. Phones start on Balanced and larger tablets on Ultra, with adaptive quality enabled on touch devices. Frame rates depend on hardware. Rotate to landscape to see more terrain. Choose full screen where supported.
 - **Play** holds difficulty, field size, the **Quick Run event**, trick assist, the graded range's **Zero the sight for me** and **Range help**, toggles for tuck, brake and boost, **Load every ramp** in place of holding Jump on an approach, the flight **Handling** and **Flight minimap**, reduce motion, cinematic cameras, rumble, marker colours, captions, the ski **Minimap** and the announcer (**Full**, **Key calls only** or **Off**). Difficulty picks the rivals in a [Quick Run heat](#racing-rivals) (`?rivals=N`) and a Circuit field: Relaxed, Standard and Expert race easier or harder riders, who make more or fewer mistakes, and Standard tempers its two most accurate riders at the range, all under a heat director that keeps the pack close without changing anyone's speed. Field size sets the size of a Circuit field and of a Quick Run [event](#event-formats) other than a Race. Marker colours and captions apply to the [graded range](#graded-range) panel, and rumble also beats with its heartbeat and shots. Trick assist is saved but does nothing yet. Rumble shakes a gamepad on landings and falls. Reduce motion stills menu animation and turns off the chase camera's shake, spring and boost zoom, the speed lines and the brief freeze and white flash after a big landing or a knockdown, keeping the plain chase view.
 - **Buttons** rebinds skiing on the keyboard and controller. Choose a slot, then press a key or button. A key or button that another action already uses is refused, and the message names that action. Escape cancels, Delete clears a second key and **Reset to defaults** restores the bindings below. Escape, Enter, G and N keep their jobs, and flight keeps its own buttons. Pair your controller, press a button and use the left stick to steer. In menus, use the D-pad, the left stick or the arrow keys to move up and down, then A / Cross to choose a run, take off or continue after a finish. A / Cross also starts, jumps and lands. B / Circle boosts. LT brakes and RT tucks. At the range, aim with the right stick, hold LT to hold your breath and fire with RT. Use X, Y, RB, LB and the four D-pad directions for tricks. In a heat with rivals, press the right stick to shove toward the side you steer, or right with the stick centred. Menu pauses and View opens replay.
@@ -340,21 +342,31 @@ The game keeps a sightings log in your profile. An animal crossing, a goat climb
 
 ### Shooting ranges
 
-| Mouse or keyboard · Aim at the orange centre                                               | Touch · Check the magnifier before lifting                                         |
-| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| ![Two targets cleared at Many Glacier with a bullseye bonus](screenshots/target-range.jpg) | ![Magnified target on Logan Pass with Breath on the right](screenshots/scope.webp) |
+| Mouse or keyboard · The sight at 50 m on Many Glacier                                                                           | Touch · Drag the sight onto the next target and lift                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Two targets hit at the first Many Glacier range, prone, with the wind flag and the range panel](screenshots/target-range.jpg) | ![Standing in range practice on Logan Pass on a phone held upright, with the practice readout in the panel and Breath at the foot](screenshots/scope.webp) |
 
-The game now shoots at the [graded range](#graded-range) by default. This section describes the old range, which you can keep for one more release by adding `?range=1` to the address, for example `?run=4&range=1`.
+Every course has two ranges. The skier stops in its lane: lie **prone** at the first and stand at the second, then shoot at five black targets 50 m away. A hit flips a white paddle over the disc. The race clock keeps running while you shoot. How a range plays depends on the course's [range grade](#graded-range).
 
-The skier stops automatically twice. Each stop resets your ammunition, timer and steady aim. Five dark targets turn lime as you hit them. Move to the next dark target after a hit. The race clock keeps running while you aim.
+1. **Arrive able to shoot.** Your pulse on arrival follows how hard you skied the last ten seconds. Ease off before the range for a steadier hold.
+2. **Hold your breath.** The sight rises and falls with your breath and kicks with each heartbeat. Hold Shift, LT or **Breath** and the bob stops: the next few seconds are the steadiest. Hold it too long and the sight starts to shake.
+3. **Fire.** Click, press Space or use RT. On touch, drag the sight and lift to fire, or tap in tap mode. Each shot recoils and the bolt takes a moment. A shot snatched while you swing the sight fast can pull wide.
+4. **Read the wind.** From Many Glacier a flag beside each plate shows the wind. From Bowman Lake click the sight into it yourself before you shoot.
+5. **Clear the targets.** The magazine holds five rounds, and the early courses add spares. Each target left standing is a lap of the penalty loop behind the mats.
 
-1. **Settle the reticle.** Hold Shift, LT or Breath in short bursts. You have five seconds of steady aim per range. Sway decreases as your heart rate falls.
-2. **Fire once per target.** Click, press Space or use RT or A. Release a held tuck trigger before firing. On touch, drag and lift unless you chose Tap to fire.
-3. **Watch the clock and ammunition.** You have eight shots and 16 seconds, or five shots in a heat with rivals. A miss or repeat hit uses a shot. Clearing all five, spending the last shot or running out of time ends the stop. Five bullseyes plus the sweep earn 3,750 points.
+**Range cards.** The first time you reach the first range of a course whose grade brings something new, the game pauses on a card that names it, with a drawing. Fire to shoot on. Each card shows once per profile. **How to play → Range cards** shows all 13.
+
+**Range practice.** Choose **Practice** on the title screen, **How to play → Range practice** or **Pause → Range practice** to shoot without skiing. Pick a grade (those you have reached and the next), prone or standing, your arrival pulse (**Rested**, **Race** or **Flat out**) and the weather. Sets of five run for as long as you like. The panel shows your hit rate and your average group, the widest spread of a set's shots about their targets, in millimetres on the plate. Practice holds no misses, saves no best and leaves your tour and circuit as they are. **Pause → Change range** picks another grade.
+
+**Bests across rules versions.** A run alone keeps its best under its rules version: `1b` for the graded range and `1` for the [old range](#the-old-range). A run with **Zero the sight for me** or **Range help → Steadier** on is assisted and keeps a separate best on grades 6 to 13. One never replaces another.
+
+#### The old range
+
+Add `?range=1` to the address, for example `?run=4&range=1`, to shoot at the old range for one more release. It has five discs on a bank 10 m away, eight shots and 16 seconds alone, or five shots in a heat. Shift, LT or Breath steadies the sway for five seconds a range. A hit earns 400 points, a bullseye 600 and a clean sweep 750.
 
 ### Graded range
 
-Every run shoots at the graded range by default: alone, in a heat, in every [format](#event-formats) and on the tour. Its numbers are still being tuned. A run with it keeps its own personal bests. Bests you set alone under the old range stay under rules version 1 and are never mixed with graded ones. Add `?range=1` to the address to shoot at the [old range](#shooting-ranges) for one more release. `?range=2` still selects the graded range.
+Every run shoots at the graded range by default: alone, in a heat, in every [format](#event-formats) and on the tour. Its numbers are still being tuned. A run with it keeps its own personal bests. Bests you set alone under the old range stay under rules version 1 and are never mixed with graded ones. Add `?range=1` to the address to shoot at the [old range](#the-old-range) for one more release. `?range=2` still selects the graded range.
 
 **Prone, then standing.** At the first range you lie prone and at the second you stand side-on. You look down the sight at a bank of five targets 50 m away, with your own bank in your own lane in a heat. Standing targets are larger than prone ones. Each course has a range grade from 1 (Logan Pass) to 13 (Rising Wolf). Targets shrink, the hold moves more and the bolt slows as the grade rises, and each course adds one new idea, which the panel names as you arrive.
 
@@ -409,7 +421,7 @@ Start with 35% boost. Gates add 12 percentage points, tricks add 12 each on land
 - Tricks earn 250–650 points each. Start at 1× and add 0.5× for every additional distinct move in a jump. Land three different moves together for Rush. Tap once in the final 0.4 seconds for 1.5× landing points. An early tap costs the bonus.
 - Gates start at 100 points and build to a 5× streak. Each of the three forest arches earns 400 points and leads to a narrower, guided line with three ice crystals worth 300 points and 18% boost each. Steer between the trees to line up the gates, crystals and XL jump. The paths rejoin before the animal crossings.
 - Give crossing mammals room for a 250-point bonus. The skier automatically yields if a crossing is blocked. Animals only appear on the ski legs.
-- At the [old range](#shooting-ranges) (`?range=1`), each of two ranges has five targets, eight shots (five in a heat with rivals), 16 seconds and five seconds of steady aim. A hit earns 400 points, a bullseye earns 600 and a sweep earns an extra 750. The skier's pulse influences sway.
+- At each [range](#shooting-ranges) a hit earns 400 points and a centre hit, inside the small ring, 600. Clearing all five adds 750, and five first shots that all hit at an even pace add a 500-point rhythm bonus. Each hit also adds 6% boost. A target left standing costs a 1.5-second lap of the penalty loop, alone or in a heat; the Individual adds 6 seconds instead.
 - Finish quickly for a time bonus. Personal bests are saved in this browser when local storage is available. Start the course on the same site to carry over your old record. If both record formats exist, the higher score wins.
 
 The time bonus is 45 points per second saved against the course length in metres divided by 14, plus 35 seconds. The game rounds the points and floors the bonus at zero. Flight time, paused time and replay viewing do not count.
