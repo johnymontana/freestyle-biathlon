@@ -190,7 +190,7 @@ test('an old tape replays with identical race state while the camera feel reads 
 
 test('groomed runs carry poles, flags and fencing outside the riders’ reach; others none', () => {
   let groomed = 0
-  for (let run = 1; run <= 13; run++) {
+  for (let run = 1; run <= 14; run++) {
     const course = makeCourse(grid, run - 1)
     const spots = dressingSpots(course)
     if (!isGroomed(course)) {

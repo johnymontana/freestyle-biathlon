@@ -238,6 +238,12 @@ test('the briefing names the pad, its wind, the group and the grade’s new idea
   assert.match(text(thirteen.html), /12 gusting 18 m\/s/)
   assert.match(text(thirteen.html), /Guide \+ 5/)
   assert.match(text(thirteen.html), /Hover margin at the pad\|-?\d+%/)
+  const fourteen = card('iceberg-lake')
+  assert.equal(fourteen.title, 'Leg to 14 Iceberg Lake')
+  assert.match(text(fourteen.html), /Sloped pad · 8 m ring/)
+  assert.match(text(fourteen.html), /12 gusting 18 m\/s/)
+  assert.match(text(fourteen.html), /Guide \+ 5/)
+  assert.match(text(fourteen.html), /Slope in a strong wind/)
   assert.match(text(card('mount-brown').html), /Light\|Flat light/)
   // Handling scales the wind, and Rising Wolf is a knoll on Assisted.
   const easy = text(card('rising-wolf', { handling: 'assisted' }).html)
@@ -245,7 +251,7 @@ test('the briefing names the pad, its wind, the group and the grade’s new idea
   assert.match(easy, /6 gusting 9 m\/s/)
   assert.doesNotMatch(easy, /Toes/)
   for (const site of sites.filter((s) => s.role === 'drop')) assert.ok(card(site.courses[0]), site.id)
-  assert.equal(Object.keys(ideas).length, 12)
+  assert.equal(Object.keys(ideas).length, 13)
 })
 
 test('the hover margin falls with height and the group, and under 5% shows amber', () => {

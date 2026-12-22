@@ -1,5 +1,5 @@
 // Bedrock (#298): the overlay draws the shipped stone layer in the 3D cliffs'
-// colours, on bare ground in the five regions only, with a sourced key line
+// colours, on bare ground in the six regions only, with a sourced key line
 // per family and no new download.
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -52,7 +52,7 @@ test('the overlay colours are the 3D cliffs’ colours', () => {
   })
 })
 
-test('the five regions ship one small stone layer each and nothing new is fetched', () => {
+test('the six regions ship one small stone layer each and nothing new is fetched', () => {
   assert.deepEqual(
     stoneFiles.map((f) => f.replace('-stone.bin', '')).toSorted(),
     Object.keys(regions).toSorted(),
@@ -65,7 +65,7 @@ test('the five regions ship one small stone layer each and nothing new is fetche
   }
 })
 
-test('the toggle is off outside the five regions', () => {
+test('the toggle is off outside the six regions', () => {
   for (const [x, z] of Object.values(regions))
     assert.ok(bedrockShown(makeView({ x, z, k: 0.3, w: 400, h: 300 })))
   // The far north-east of the survey, beyond every region.

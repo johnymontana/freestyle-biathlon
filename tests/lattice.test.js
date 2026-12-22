@@ -10,8 +10,8 @@ const lattices = lines.map((line) => courseLattice(makeCourse(grid, line.id)))
 const elapsed = performance.now() - started
 const byRun = (run) => lattices.find((l) => l.meta.run === run)
 
-test('all 13 lattices build in under 3 seconds', () => {
-  assert.equal(lattices.length, 13)
+test('all 14 lattices build in under 3 seconds', () => {
+  assert.equal(lattices.length, 14)
   assert.ok(elapsed < 3000, `${elapsed.toFixed(0)} ms`)
 })
 
@@ -22,7 +22,10 @@ test('cell and edge counts match the study, less its piste-to-fork edges', () =>
   const size = (l) => [l.cells.length, l.edges.length]
   assert.deepEqual(size(byRun(13)), [2015, 5553])
   assert.deepEqual(size(byRun(7)), [3939, 10829])
-  const total = lattices.reduce(([c, e], l) => [c + l.cells.length, e + l.edges.length], [0, 0])
+  assert.deepEqual(size(byRun(14)), [2245, 6183])
+  // The study's 13 courses.
+  const study = lattices.filter((l) => l.meta.run <= 13)
+  const total = study.reduce(([c, e], l) => [c + l.cells.length, e + l.edges.length], [0, 0])
   assert.deepEqual(total, [33517, 92263])
 })
 

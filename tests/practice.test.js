@@ -32,7 +32,10 @@ function shoot(run, seconds, breath = false) {
 }
 
 test('each grade has a course for practice, by the permanent grade table', () => {
-  for (const [id, grade] of Object.entries(COURSE_GRADES)) assert.equal(courseOfGrade(grade), id)
+  // A later course that shares a grade leaves practice on the grade's first course.
+  const shared = { 'iceberg-lake': 'piegan-shoulder' }
+  for (const [id, grade] of Object.entries(COURSE_GRADES))
+    assert.equal(courseOfGrade(grade), shared[id] ?? id)
   assert.throws(() => courseOfGrade(14))
 })
 

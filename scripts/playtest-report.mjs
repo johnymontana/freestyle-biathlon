@@ -110,7 +110,8 @@ export function rangeTables(runs) {
     .sort(([a], [b]) => a.grade - b.grade || a.field.localeCompare(b.field))
     .map((g) => ({
       grade: g[0].grade,
-      course: g[0].course,
+      // Courses can share a grade: Iceberg Lake is graded as Piegan Shoulder.
+      course: [...new Set(g.map((s) => s.course))].join(', '),
       field: g[0].field,
       players: new Set(g.map((s) => s.player)).size,
       prone: hitRate(g.filter((s) => s.stage === 'prone')),

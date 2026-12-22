@@ -128,5 +128,15 @@
     "gzipped": 134261,
     "sha256": "c526de3252c70dad91054c1c6fb6a9b845f7be043bc309794c9bb0dcd0ed5284",
     "cli": "1.6.0"
+  },
+  {
+    "id": "iceberg-lake",
+    "run": 14,
+    "format": 1,
+    "latticeHash": "36844b0da74a95a93c7808c021bcd0377b9ff8482a68a7b905bc29c796d5741c",
+    "raw": 1413120,
+    "gzipped": 149623,
+    "sha256": "9f23b8813f7521c6c328b26bbc20d82e4ec6b9a60d0e79b044cb57448b9fc338",
+    "cli": "1.6.0"
   }
 ]

@@ -114,10 +114,10 @@ test('compass uses the physical site in horizontal metres after any detour', () 
   assert.equal(flightGuide({ x, z }, 'hidden-lake').distance, 0)
 })
 
-test('thirteen course numbers lead to twelve true rings and one shared active double ring', (t) => {
+test('fourteen course numbers lead to thirteen true rings and one shared active double ring', (t) => {
   const { atlas, flight, xy, circles, segments, labels, strokes, $ } = mount(t)
   atlas.openFlight({ flight, target, completed: new Map([['hidden-lake', { points: 90, grade: 'A' }]]) })
-  assert.equal(atlas.pins.length, 13)
+  assert.equal(atlas.pins.length, 14)
   for (const { line, x, y } of atlas.pins) {
     const site = dropFor(line.id)
     const [a, b] = xy(site)
@@ -133,9 +133,9 @@ test('thirteen course numbers lead to twelve true rings and one shared active do
   const drops = new Set(courses.map((l) => dropFor(l.id)))
   const at = (site, ring) =>
     circles.filter(([u, v, r]) => near(r, ring) && near(u, xy(site)[0]) && near(v, xy(site)[1]))
-  // Twelve drop pads: eleven plain rings and the shared destination.
-  assert.equal(drops.size, 12)
-  assert.equal([...drops].filter((site) => at(site, 6).length === 1).length, 11)
+  // Thirteen drop pads: twelve plain rings and the shared destination.
+  assert.equal(drops.size, 13)
+  assert.equal([...drops].filter((site) => at(site, 6).length === 1).length, 12)
   assert.deepEqual(
     circles.filter(([, , r]) => near(r, 10)).map(([u, v]) => [u, v]),
     [xy(dropFor(target))],
@@ -182,7 +182,7 @@ test('phone pins remain separate and a tap at the edge of a 44px target previews
       onClose: () => events.push('close'),
     })
   open()
-  assert.equal(atlas.pins.length, 13)
+  assert.equal(atlas.pins.length, 14)
   for (const a of atlas.pins) {
     assert.ok(a.radius >= 22)
     assert.ok(atlas.pins.every((b) => a === b || Math.hypot(a.x - b.x, a.y - b.y) >= a.radius + b.radius))

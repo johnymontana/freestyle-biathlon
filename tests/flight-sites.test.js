@@ -11,10 +11,10 @@ const ground = flightGround(grid)
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const near = (a, b, epsilon = 1e-8) => assert.ok(Math.abs(a - b) < epsilon, a + ' vs ' + b)
 
-test('13 permanent IDs link the surveyed drops and pickups to the sampled gates after reordering the menu and sites', (t) => {
+test('14 permanent IDs link the surveyed drops and pickups to the sampled gates after reordering the menu and sites', (t) => {
   sites.reverse()
   t.after(() => sites.reverse())
-  assert.equal(sites.length, 26)
+  assert.equal(sites.length, 28)
   assert.equal(new Set(sites.map((s) => s.id)).size, sites.length)
   const base = siteById('west-glacier')
   assert.equal(base.role, 'base')
@@ -23,7 +23,7 @@ test('13 permanent IDs link the surveyed drops and pickups to the sampled gates 
   assert.equal(tileAt(grid, base.x, base.z).step, 40)
 
   const menu = lines.toReversed()
-  assert.equal(menu.length, 13)
+  assert.equal(menu.length, 14)
   for (const { id } of menu) {
     const course = makeCourse(grid, id)
     const drop = dropFor(id),

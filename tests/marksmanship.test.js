@@ -287,7 +287,9 @@ test('one scripted player hits within 10 points on the two stages at every grade
       `grade ${COURSE_GRADES[course]}: ${prone} prone, ${standing} standing`,
     )
   }
-  assert.equal(rates.length, GRADES.length)
+  assert.equal(rates.length, Object.keys(COURSE_GRADES).length)
+  // Courses may share a grade; every grade is shot.
+  assert.equal(new Set(rates.map(([grade]) => grade)).size, GRADES.length)
 })
 
 // A range at a course's grade and stage, stepped seconds at 90 Hz with this input each step.

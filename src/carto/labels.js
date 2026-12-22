@@ -1,8 +1,9 @@
 // One label engine for every map: numbered course pins, place names and,
 // later, every other name. It only decides where marks go; layers draw them.
 //
-// A candidate is { class, priority, anchor: [x, y], size, slots, inset, keep, force }:
+// A candidate is { class, priority, anchor: [x, y], size, slots, spare, inset, keep, force }:
 // - slots: positions to try in order, in CSS pixels. Defaults to [anchor].
+// - spare: a function giving more positions, called only when no slot is free.
 // - inset: how far a slot must stay inside the map edge. Default 0.
 // - size: radius of the mark's body. Marks of one class with a body keep
 //   their bodies apart and ignore each other's keep distance.
@@ -91,8 +92,10 @@ export function placeLabels(
     // A pin keeps its body and its leader off earlier names if it can, then
     // its body, and otherwise takes a slot and drops the names under it.
     const slots = [...(c.slots ?? [c.anchor])]
-    for (const strict of body ? [2, 1, 0] : [0]) {
-      const spot = slots.find(([x, y]) => {
+    const tries = (body ? [2, 1, 0] : [0]).map((strict) => ({ strict, from: () => slots }))
+    if (c.spare) tries.push({ strict: 0, from: c.spare })
+    for (const { strict, from } of tries) {
+      const spot = from().find(([x, y]) => {
         if (x < inset || x > width - inset || y < inset || y > height - inset) return false
         if (rects.some((r) => inside(r, x, y))) return false
         if (

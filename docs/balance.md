@@ -92,6 +92,7 @@ Hit rates are percent of shots, prone / standing. Measured on 2026-12-22 with 10
 | 6     | bowman-lake     | 42.7 / 58.4 | 98.4 / 95.4 | 100 / 99.6  | 10.9 s    | 85.5 / 80.5 | 87.9 / 85.1  | 88.9 / 86.4 | 15.3 s      | 21%                      |
 | 7     | lake-mcdonald   | 28.5 / 44.2 | 90.9 / 91.2 | 100 / 99.6  | 11 s      | 84.9 / 81.3 | 87.4 / 84.7  | 89.9 / 85.5 | 16.6 s      | 20%                      |
 | 8     | piegan-shoulder | 16.3 / 37   | 79.9 / 86.6 | 100 / 99.4  | 11.7 s    | 83 / 76.8   | 87 / 79.9    | 88.8 / 82.6 | 17.2 s      | 28%                      |
+| 8     | iceberg-lake    | 16.3 / 33.1 | 80.3 / 86.4 | 100 / 99.8  | 11.8 s    | 83.5 / 76.2 | 87 / 81      | 89.9 / 82.3 | 17.1 s      | 24%                      |
 | 9     | numa-woods      | 3.4 / 22.4  | 57.2 / 70.4 | 100 / 97.3  | 15.7 s    | 80.4 / 76.9 | 84.7 / 78.4  | 87.3 / 81.9 | 17.3 s      | 26%                      |
 | 10    | josephine-bowl  | 2.3 / 17.5  | 47.3 / 64.3 | 100 / 96.9  | 15.8 s    | 78.8 / 73.5 | 84 / 76.2    | 85.9 / 79.4 | 17.4 s      | 23%                      |
 | 11    | garden-wall     | 1.4 / 15.4  | 37.8 / 58.8 | 100 / 91.6  | 14.9 s    | 77.5 / 73.4 | 82.4 / 78.1  | 86.3 / 79.9 | 17.3 s      | 21%                      |
@@ -126,7 +127,7 @@ A Time Challenge on the graded range is judged against the `1b` par, whose rider
 | mount-brown     |              100 |          73 |              18 |          0 |                    31 |               65 |
 | rising-wolf     |               72 |          47 |               7 |          6 |                    29 |               41 |
 
-From grade 9 an average player misses, and each miss is a lap, so it wins fewer medals than under rules 1.
+From grade 9 an average player misses, and each miss is a lap, so it wins fewer medals than under rules 1. The table covers runs 1 to 13. Iceberg Lake has a `1b` par but has not been measured this way.
 
 ## Explore with the native CLI
 

@@ -23,6 +23,7 @@ export const ideas = {
   11: ['Ridge in the wind', 'Come in from downwind and a little high. The lee side sinks'],
   12: ['Whiteout on a knoll', 'One steady approach to the stake. If you lose it, go around'],
   13: ['Toe-in on the summit', 'Toes on the bar, tail over the edge, and hold it still for four seconds'],
+  14: ['Slope in a strong wind', 'Nose across the slope, hold against the wind, then uphill skid first'],
 }
 // Rising Wolf is a knoll on Assisted.
 export const knoll = ['Summit knoll', 'Slow early and land into the wind. It falls away on every side']

@@ -23,6 +23,7 @@ const published = [
   ['garden-wall', 'divide', true],
   ['mount-brown', 'mcdonald', true],
   ['rising-wolf', 'two', false],
+  ['iceberg-lake', 'iceberg', false],
 ]
 // Fork types per leg (#151). Changing one changes the race on that course, so it is pinned.
 const branches = {
@@ -39,6 +40,7 @@ const branches = {
   'garden-wall': ['air', 'shortcut', 'safe'],
   'mount-brown': ['safe', 'shortcut', 'air'],
   'rising-wolf': ['shortcut', 'safe', 'air'],
+  'iceberg-lake': ['air', 'shortcut', 'safe'],
 }
 
 test('every course keeps its fork branches, with at least two risky ones', () => {

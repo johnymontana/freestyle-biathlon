@@ -11,7 +11,7 @@ import { grid } from './grid.js'
 
 const engine = await loadEngine()
 const q = (text) => ({ name: 'test', text })
-// All 13 courses build in about 3 seconds.
+// All 14 courses build in about 3 seconds.
 const graphs = await Promise.all(
   lines.map(async (line) => {
     const lattice = courseLattice(makeCourse(grid, line.id))

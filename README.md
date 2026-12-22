@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Heli-ski. Freestyle. Biathlon.</strong><br>
-  Fly a helicopter onto the peaks of Montana’s Glacier National Park, drop into one of 13 backcountry courses on real elevation data and chase a perfect run, all in the browser.
+  Fly a helicopter onto the peaks of Montana’s Glacier National Park, drop into one of 14 backcountry courses on real elevation data and chase a perfect run, all in the browser.
 </p>
 
 <p align="center">
@@ -15,7 +15,7 @@
   <img alt="Node.js 22.12+" src="https://img.shields.io/badge/node-22.12%2B-3c873a">
   <img alt="Three.js" src="https://img.shields.io/badge/three.js-WebGL%202-111111">
   <img alt="Vite" src="https://img.shields.io/badge/vite-static%20%2B%20offline-646cff">
-  <img alt="13 courses" src="https://img.shields.io/badge/courses-13-e8572a">
+  <img alt="14 courses" src="https://img.shields.io/badge/courses-14-e8572a">
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
   <a href="#heli-ski-tour">Heli-Ski Tour</a> ·
   <a href="#race-rivals">Race rivals</a> ·
   <a href="docs/gameplay.md">Player guide</a> ·
-  <a href="docs/gameplay.md#explore-the-terrain">13 courses</a> ·
+  <a href="docs/gameplay.md#explore-the-terrain">14 courses</a> ·
   <a href="#3d-models">3D models</a> ·
   <a href="#deploy-to-vercel">Deploy to Vercel</a> ·
   <a href="#architecture">Architecture</a> ·
@@ -65,7 +65,7 @@ Wait for the rotors to spin up. Hold **W** or push the left stick up to climb. U
 | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | ![Cockpit in fast cruise with the nose at 034° and the lime bearing caret to its right above the panel's moving map](docs/screenshots/cockpit.webp) | ![Downward camera showing both skid marks inside the lime ring with the touchdown timer at 59 percent](docs/screenshots/settling.webp) |
 
-New to flying? **Heli-Ski Tour → Flight school** teaches it in about five minutes. Each landing site has a [pilot grade](docs/gameplay.md#pilot-grades) from 1 to 13 that sets its wind, its ring and its new problem, from a calm level shelf to a toe-in on a summit. **Game settings → Play → Handling** eases or stiffens the air. The landing sites are fictional, and heli-skiing is not allowed in the real park.
+New to flying? **Heli-Ski Tour → Flight school** teaches it in about five minutes. Each landing site has a [pilot grade](docs/gameplay.md#pilot-grades) from 1 to 14 that sets its wind, its ring and its new problem, from a calm level shelf to a toe-in on a summit. **Game settings → Play → Handling** eases or stiffens the air. The landing sites are fictional, and heli-skiing is not allowed in the real park.
 
 Press **C** to cycle cameras. Brake against drift, lower the helicopter gently and hold both skids inside the ring for one second. Pick a descent or take off again. After the finish, choose **Fly to next run** to board at the pickup. [Fly your first leg](docs/gameplay.md#heli-ski-tour) · [Check the touchdown limits](docs/gameplay.md#land-and-choose-a-run) · [Improve your grade](docs/gameplay.md#landing-grade-and-progress)
 
@@ -90,7 +90,7 @@ _02 Hidden Lake · A backflip off the first jump, seen from the in-game [replay 
 The [maps](docs/gameplay.md#map-keys-units-and-colours) use real park data in metric or US units. They are not for navigation. [Map credits and data dates](docs/cartography/credits.md).
 
 - **Try the [first jump](docs/gameplay.md#try-the-first-jump).** Hold Space on approach, release at takeoff and tap Q, E and R. Tap Space again in the green window. A perfect landing earns 3,750 points for that combination and triggers Rush.
-- **[Pick a line](docs/gameplay.md#off-piste-progression).** Go through a cyan arch for crystals and an XL jump. On runs 08–13, read the snow above the speedometer. Turn early on ice and carry speed through powder.
+- **[Pick a line](docs/gameplay.md#off-piste-progression).** Go through a cyan arch for crystals and an XL jump. On runs 08–14, read the snow above the speedometer. Turn early on ice and carry speed through powder.
 - **[Clear both ranges](docs/gameplay.md#graded-range).** Shoot prone at the first and standing at the second, at five targets 50 m away. Steady your breath, read the wind flags and click the sight. The ranges get harder course by course, and each miss sends you round a penalty loop. Add `?range=1` to keep the [old range](docs/gameplay.md#shooting-ranges) for one more release.
 - **[Watch it back](docs/gameplay.md#instant-replay).** Press I for the last eight seconds or choose **Watch replay** at the finish. Loop a highlight, switch between six cameras and slow playback to ⅛×.
 

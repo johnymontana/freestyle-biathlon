@@ -189,8 +189,11 @@ function lighting(name, cx, cz) {
     }
   encode(name + '-light', light, n, 91)
 }
+// Region names after `regions` limit the run to those squares.
 if (!process.argv[3] || process.argv[3] === 'regions') {
-  for (const [name, [x, z]] of Object.entries(regions)) {
+  const requested = process.argv.slice(4)
+  for (const name of requested.length ? requested : Object.keys(regions)) {
+    const [x, z] = regions[name]
     aerial(name, x, z)
     lighting(name, x, z)
   }

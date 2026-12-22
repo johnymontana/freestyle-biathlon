@@ -3,7 +3,13 @@ import { regions } from './surface-regions.js'
 import { west, north } from './terrain.js'
 
 // SHA-256 of the compressed base archive. Checked against the file at preparation and in tests.
-export const sceneryBase = '8982f3bcf8b724d4db2609ab1879c426fdaf69c14819d223df5b8993a71b9ac8'
+export const sceneryBase = 'f7e987923e3dab139b3a0b7220b4f8e94bbe28dcae8e827d830e6ec12b6e8a7b'
+// The archive before the Iceberg inset was appended. It holds the same insets and park grid for
+// these regions, so layers prepared on it still align (see tests/scenery-parity.test.js).
+const earlierBase = '8982f3bcf8b724d4db2609ab1879c426fdaf69c14819d223df5b8993a71b9ac8'
+const earlierRegions = ['divide', 'many', 'two', 'bowman', 'mcdonald']
+export const alignedBase = (base, region) =>
+  base === sceneryBase || (base === earlierBase && earlierRegions.includes(region))
 export const local = (e, n) => [e - west, north - n]
 export const utm = (x, z) => [west + x, north - z]
 export const centre = ({ x, z, step }, column, row) => [x + (column + 0.5) * step, z + (row + 0.5) * step]
@@ -50,7 +56,7 @@ const key = /^[a-z][a-z0-9-]*$/
 export function validateLayer(header, region, layer) {
   const { x, z, w, h, step, channels } = header
   if (
-    header.base !== sceneryBase ||
+    !alignedBase(header.base, region) ||
     header.region !== region ||
     header.layer !== layer ||
     !Object.hasOwn(regions, region) ||

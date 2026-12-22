@@ -25,7 +25,7 @@ import { grid } from './grid.js'
 const courses = lines.map(({ id }) => makeCourse(grid, id))
 
 test('every course has a graded bank 50 m from each stop, down the course', () => {
-  assert.equal(courses.length, 13)
+  assert.equal(courses.length, 14)
   for (const course of courses)
     for (const i of [0, 1]) {
       const f = rangeFrame(course, i)

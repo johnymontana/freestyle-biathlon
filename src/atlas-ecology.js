@@ -24,7 +24,7 @@ export function lifeZone(atlas, line, d) {
   return ' · ' + zoneName(atlas, p.x, p.z)
 }
 
-// The five regions' stone layers (about 1 KB each), fetched once when the map
+// The six regions' stone layers (about 1 KB each), fetched once when the map
 // first paints; the map paints again when they arrive. Node has no Vite glob.
 const files = import.meta.env
   ? import.meta.glob('./assets/scenery/*-stone.bin', { query: '?url', import: 'default' })
@@ -93,7 +93,7 @@ export function bedrockLine(atlas, x, z) {
   return family.name + ' · ' + family.rock + '\n'
 }
 
-// The layer menu's bedrock box: off with a short reason outside the five regions.
+// The layer menu's bedrock box: off with a short reason outside the six regions.
 export function bedrockToggle(atlas, view) {
   const box = document.getElementById('layerBedrock'),
     note = document.getElementById('bedrockNote')

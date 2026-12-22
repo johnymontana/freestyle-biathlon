@@ -61,8 +61,10 @@ test('a tier opens with medals in most of the tier below', () => {
   assert.ok(tierOpen(1, { 'logan-pass': 'bronze', 'hidden-lake': 'silver' }))
   // Medals in a higher tier do not open a lower one's successor.
   assert.ok(!tierOpen(2, { 'logan-pass': 'gold', 'hidden-lake': 'gold', 'bowman-lake': 'gold' }))
-  const ridges = { 'two-medicine': 'gold', 'lake-mcdonald': 'bronze' }
-  assert.ok(tierOpen(2, ridges))
+  // Valleys has four events, so most of them is three.
+  const valleys = { 'two-medicine': 'gold', 'lake-mcdonald': 'bronze' }
+  assert.ok(!tierOpen(2, valleys))
+  assert.ok(tierOpen(2, { ...valleys, 'iceberg-lake': 'silver' }))
   assert.ok(!tierOpen(3, { 'reynolds-creek': 'gold' }))
   assert.ok(tierOpen(3, { 'reynolds-creek': 'gold', 'numa-woods': 'silver' }))
   assert.ok(!tierOpen(1, { 'logan-pass': 'tin', 'hidden-lake': 'tin' }))
