@@ -8,6 +8,9 @@ import { freeMind } from '../../src/relate/mind.js'
 import { choice, ranking } from '../../src/relate/statements/learn.js'
 import { engine, randomContest, seasonedMind } from '../payoffs.js'
 
+// Measured 2026-12-22 on a 4-core x64 machine, twelve runs of this file: a median of 0.66 to 1.06 ms
+// against a unit of 92 to 120 ms (0.0056 to 0.0103 units, half of them under 0.0073). A 40th, 0.025,
+// is 2.4 times the slowest. mind.rank took 0.98 to 1.48 ms on the same contests.
 const CHOICE_SHARE = 1 / 40
 test('choosing by payoff takes under a 40th of the calibration unit with over 500 payoffs', async (t) => {
   const unit = calibrationUnit()

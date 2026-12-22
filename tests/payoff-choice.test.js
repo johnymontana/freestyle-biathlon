@@ -96,24 +96,27 @@ test('the edges of the ranking match, with a row for the rule when it stands', a
   const tie = await chosen(pass('slingshot'), { risk: 0 })
   assert.deepEqual([tie.tactic, tie.score], ['slingshot', 0])
 
-  // One bad shove is not enough, nor are two small losses. Two bad ones, three samples or an
-  // earlier heat are, and only the last is not provisional. A settle record alone never is.
-  for (const [gains, old, ready, watched] of [
-    [[-3], false, false],
-    [[-0.3, -0.3], false, false],
-    [[-0.5, -0.5], false, true, true],
-    [[-0.3, -0.3, -0.3], false, true, true],
-    [[-0.3, -0.3], true, true, false],
-    [[-3], true, false],
+  // One bad shove is not enough, nor are two small losses. Two bad ones or three samples are, but
+  // the veto is provisional. An earlier heat settles it, until its samples decay below 1.5.
+  for (const [gains, heats, ready, watched] of [
+    [[-3], 0, false],
+    [[-0.3, -0.3], 0, false],
+    [[-0.5, -0.5], 0, true, true],
+    [[-0.3, -0.3, -0.3], 0, true, true],
+    [[-0.3, -0.3], 1, true, false],
+    [[-3, -3], 2, true, false],
+    [[-3, -3], 3, false],
+    [[-3], 1, false],
   ]) {
     clear()
     for (const gain of gains) add('shove', gain)
-    if (old) rows(mind.handle, decay)
+    for (let i = 0; i < heats; i++) rows(mind.handle, decay)
     const { it, chosen } = await both(mind, duel, { risk: 0 })
     assert.equal(chosen.ready, ready, JSON.stringify(gains))
     assert.equal(it?.tactic, ready ? 'settle' : undefined)
     assert.equal(!!it?.watchCounter, !!watched)
   }
+  // A record of settling alone never cancels a shove.
   clear()
   for (let i = 0; i < 4; i++) add('settle', 2)
   assert.deepEqual([(await chosen(duel)).tactic, (await chosen(duel)).ready], ['shove', false])
