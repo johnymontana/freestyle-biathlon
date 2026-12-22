@@ -9,6 +9,8 @@ import {
   position,
   bank,
   padState,
+  awaitPad,
+  dialogControls,
   panelControls,
   nextFeature,
   keyName,
@@ -456,4 +458,86 @@ test('releasing one of two keys bound to an action keeps the other held', () => 
   keys.keyboard.add('ArrowUp')
   keys.keyboard.delete('KeyO')
   assert.ok(!keys.has('ArrowUp'), 'an unbound key does nothing')
+})
+
+test('the settings dialog answers a controller: move, press, step a list, close', () => {
+  const doc = { activeElement: null }
+  const changed = []
+  const item = (localName, extra = {}) => {
+    const el = {
+      localName,
+      offsetParent: {},
+      closest: () => null,
+      focus: () => (doc.activeElement = el),
+      click: () => changed.push(el.id),
+      dispatchEvent: (e) => changed.push(el.id + ' ' + e.type + ' ' + el.selectedIndex),
+      ...extra,
+    }
+    return el
+  }
+  const items = [
+    item('button', { id: 'tab' }),
+    item('select', { id: 'hidden', offsetParent: null }),
+    item('select', { id: 'cyclic', selectedIndex: 2, options: { length: 4 } }),
+    item('button', { id: 'bound', closest: () => ({}) }),
+    item('input', { id: 'invertPitch' }),
+  ]
+  let closed = 0
+  let waiting = false
+  const dialog = {
+    ownerDocument: doc,
+    querySelector: (at) => (at === '#bindings[data-waiting]' && waiting ? {} : null),
+    querySelectorAll: () => items,
+    close: () => closed++,
+  }
+  const press = (code) => dialogControls(dialog, (k) => k === code)
+  press('Space')
+  assert.deepEqual(changed, [])
+  press('MenuDown')
+  press('Space')
+  press('MenuDown')
+  press('Space')
+  press('Space')
+  press('MenuDown')
+  press('Space')
+  press('MenuDown')
+  assert.equal(doc.activeElement, items[0])
+  assert.deepEqual(changed, ['tab', 'cyclic change 3', 'cyclic change 0', 'invertPitch'])
+  // A rebind waiting for a button has the controller to itself.
+  waiting = true
+  for (const code of ['KeyP', 'MenuDown', 'Space']) press(code)
+  assert.equal(closed, 0)
+  assert.equal(doc.activeElement, items[0])
+  assert.equal(changed.length, 4)
+  waiting = false
+  press('KeyP')
+  assert.equal(closed, 1)
+})
+
+test('a controller rebind takes one new press and holds the dialog until it is up', () => {
+  const table = { dataset: {} }
+  const taken = []
+  const buttons = Array.from({ length: 17 }, () => ({ pressed: false }))
+  let step
+  const waiting = () => 'waiting' in table.dataset
+  // The press that opened the rebind is still down.
+  buttons[0].pressed = true
+  awaitPad(
+    table,
+    (index) => taken.push(index),
+    () => ({ buttons }),
+    (next) => (step = next),
+  )
+  step()
+  buttons[0].pressed = false
+  step()
+  assert.deepEqual(taken, [])
+  buttons[9].pressed = true
+  step()
+  step()
+  assert.deepEqual(taken, [9])
+  assert.ok(waiting())
+  buttons[9].pressed = false
+  step()
+  assert.ok(!waiting())
 })

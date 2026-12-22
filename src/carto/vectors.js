@@ -63,7 +63,7 @@ export function prepared(park, layer, band, make = (f) => f) {
 export const CHUNK = 48
 const QUERIES = { roads: roadsAt, borders: bordersAt, divides: dividesAt }
 
-function chunks(part) {
+export function chunks(part) {
   const out = []
   for (let i = 0; i < part.length - 1; i += CHUNK) {
     const pts = part.slice(i, Math.min(part.length, i + CHUNK + 1))

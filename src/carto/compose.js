@@ -22,6 +22,7 @@ import { pads } from './layers/pads.js'
 import { pins } from './layers/pins.js'
 import { places } from './layers/places.js'
 import { here } from './layers/position.js'
+import { featureFocus } from './layers/focus.js'
 import { probe } from './layers/probe.js'
 import { relief } from './layers/relief.js'
 import { roads } from './layers/roads.js'
@@ -45,6 +46,9 @@ import { fallLines, hazardMarks, slopeOverlay } from './layers/slope.js'
 import { snowOverlay } from './layers/snow.js'
 import { zoneOverlay } from './layers/zones.js'
 import { bedrockOverlay } from './layers/bedrock.js'
+import { bedrockLines } from './layers/bedrock-lines.js'
+import { goatCliffLayer, sightingMarks } from './layers/sightings.js'
+import { flybyStretches, rangeOverlay } from './layers/range.js'
 
 // The course map's forks, by reference so the course stack can swap them.
 const forks2 = forks(2.6, close)
@@ -104,6 +108,12 @@ const courseStack = atlas.flatMap((layer) => swap.get(layer) ?? [layer])
 courseStack.splice(courseStack.indexOf(water) + 1, 0, zoneOverlay)
 // The bedrock (#298) over the zones, on rock and open ground above the trees.
 courseStack.splice(courseStack.indexOf(zoneOverlay) + 1, 0, bedrockOverlay)
+// Its overthrust and sill (#298) as lines, over the ground and under the borders and roads.
+courseStack.splice(courseStack.indexOf(borders), 0, bedrockLines)
+// Wildlife (#296): goat cliffs and sightings over the course's marks, under the position and probe.
+courseStack.splice(courseStack.indexOf(here), 0, goatCliffLayer, sightingMarks)
+// The keyboard's focus on a feature (#300), over everything but the probe.
+courseStack.splice(courseStack.indexOf(probe), 0, featureFocus)
 
 export const presets = {
   courseMap: preset(courseStack, { pinMode: 'course' }),
@@ -148,13 +158,23 @@ export function visible(layer, view, state) {
   return (!layer.bands || layer.bands.includes(view.band)) && (!layer.when || layer.when(view, state))
 }
 
+// Milliseconds spent drawing maps since the last call, for the performance monitor (#301).
+let drawn = 0
+export function drawTime() {
+  const ms = drawn
+  drawn = 0
+  return ms
+}
+
 // state.track, if given, is a bandTracker() kept by the surface, so its band
 // holds steady near a limit.
 export function compose(c, view, state, { layers, options }) {
+  const began = performance.now()
   c.setTransform(view.pixelWidth / view.w, 0, 0, view.pixelHeight / view.h, 0, 0)
   const s = { ...options, ...state, out: { keys: new Set() } }
   if (s.track) view.band = s.track(view.metresPerPixel)
   for (const layer of layers) if (visible(layer, view, s)) layer.draw(c, view, s)
+  drawn += performance.now() - began
   return s.out
 }
 // The 3D scout's map drape (#294): the course map's contours and slope classes
@@ -166,4 +186,11 @@ presets.scoutDrape = preset([contours, slopeOverlay], { contourLabels: true })
 import { runTrackLayer } from './layers/track.js'
 presets.runMap = preset([relief, glaciers, water, contours, divide, roads, runTrackLayer], {
   contourLabels: false,
+})
+
+// The wildlife and forest guides' range maps (#296): the card's ground with the range shaded
+// over the relief, or the eagles' flyby stretches over the course line.
+presets.guide = preset([relief, rangeOverlay, glaciers, water, contours, divide, cardLine, flybyStretches], {
+  contourLabels: false,
+  card: true,
 })

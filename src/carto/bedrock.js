@@ -5,6 +5,7 @@
 import { cellIndex } from '../scenery-data.js'
 import { regions } from '../surface-regions.js'
 import { cover } from '../terrain.js'
+import { bedrockLook } from './palette.js'
 import { bedrock as style, rgb } from './style.js'
 import { zoneAt } from './zones.js'
 
@@ -112,7 +113,7 @@ export function bedrockImage(tile, grid, west) {
     w = Math.round((tile.w * tile.step) / step),
     h = Math.round((tile.h * tile.step) / step)
   const data = new Uint8ClampedArray(w * h * 4)
-  const colours = style.colours.map(rgb)
+  const colours = bedrockLook().colours.map(rgb)
   const f = new Float32Array(4)
   const seen = new Set()
   for (let j = 0; j < h; j++)

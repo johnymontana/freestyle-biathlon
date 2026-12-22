@@ -10,7 +10,9 @@ export const ALOFT_FROM = (250 * Math.PI) / 180
 
 // Wind is mean/gust m/s; off is degrees between the wind and the authored approach heading.
 // Gusts never fall as the grade rises: runs 06 and 07 keep run 05's 9 m/s, run 12 keeps
-// run 11's 16 m/s and run 14 keeps run 13's 18 m/s.
+// run 11's 16 m/s and run 14 keeps run 13's 18 m/s. Run 14's wind comes up its slope, where the nose
+// may not turn far into it (#347), so it stays 30° off the approach: from 40° the test pilot drifts
+// off the ring on Expert.
 // prettier-ignore
 const drops = {
   'hidden-lake-overlook': { wind: [0, 2], off: 0, ring: 12, kind: 'shelf', slope: 0, guests: 2, powder: 0, light: 'clear' },
@@ -25,7 +27,7 @@ const drops = {
   'drop-garden-wall': { wind: [10, 16], off: 60, ring: 9, kind: 'ridge', slope: 2, guests: 4, powder: 0.6, light: 'clear' },
   'drop-mount-brown': { wind: [8, 16], off: 60, ring: 8, kind: 'knoll', slope: 3, guests: 4, powder: 1, light: 'flat' },
   'drop-rising-wolf': { wind: [12, 18], off: 70, ring: 8, kind: 'toe-in', slope: null, guests: 5, powder: 0.7, light: 'clear' },
-  'drop-iceberg-lake': { wind: [12, 18], off: 70, ring: 8, kind: 'slope', slope: 4, guests: 5, powder: 0.7, light: 'clear' },
+  'drop-iceberg-lake': { wind: [12, 18], off: 30, ring: 8, kind: 'slope', slope: 4, guests: 5, powder: 0.7, light: 'clear' },
 }
 // Grade 2 has no drop of its own, so the first departure in wind is from this pickup.
 const pickupWind = { 'pickup-hidden-lake': [3, 4] }
@@ -38,7 +40,11 @@ function record(grade, { wind: [mean, gust], off, ...spec }) {
   return Object.freeze({ grade, wind, ...spec, aloft: mean * 1.6 })
 }
 
-// A pickup lands at the foot of its course: its grade and air, on a level shelf.
+// Pickups in the timber need a towering take-off from a confined clearing (#346).
+const confined = new Set(['pickup-numa-woods', 'pickup-bowman-lake', 'pickup-lake-mcdonald'])
+
+// A pickup lands at the foot of its course: its grade and air, on a level shelf with the 12 m
+// ring of rules 1.
 function build(site) {
   if (site.role === 'base') return record(0, base)
   if (site.role === 'drop') return record(Math.min(...site.courses.map(runOf)), drops[site.id])
@@ -46,7 +52,8 @@ function build(site) {
   return record(runOf(site.pickup), {
     ...drop,
     wind: pickupWind[site.id] ?? drop.wind,
-    kind: 'shelf',
+    ring: 12,
+    kind: confined.has(site.id) ? 'confined' : 'shelf',
     slope: 0,
   })
 }

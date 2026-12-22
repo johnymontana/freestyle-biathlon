@@ -873,3 +873,85 @@ export function motion(r, t, slopeUp = null, out = motionFrame(), rig = bareRig)
   out.sink = sink
   return out
 }
+
+// Poses held still for the helicopter's group (#352), in the skier's frame with the soles at y 0:
+// seated on the bench, flying from the pilot's seat, kneeling in the huddle and hurrying bent low
+// under the rotor. Each hand and foot is [left, right] or one side mirrored, from the sole or, for
+// the hands, the hips. foot is the boot's pitch and knee the way the knees bend.
+const seat = {
+  hips: [0, 0.56, 0],
+  torso: -0.2,
+  pelvis: 0,
+  gaze: -0.15,
+  ankle: [0.13, 0.19, -0.42],
+  foot: 0,
+  knee: [0.1, 0.6, -1],
+}
+export const STILLS = {
+  seated: { ...seat, palm: [0.15, 0.13, -0.27] },
+  pilot: {
+    ...seat,
+    palm: [
+      [-0.36, 0.08, -0.1],
+      [0.05, 0.24, -0.36],
+    ],
+    ankle: [0.13, 0.19, -0.44],
+  },
+  huddle: {
+    hips: [0, 0.53, 0.02],
+    torso: -0.6,
+    pelvis: -0.2,
+    gaze: -0.45,
+    ankle: [0.13, 0.17, 0.4],
+    foot: -1.35,
+    knee: [0.15, -1, -0.6],
+    palm: [0.13, 0.1, -0.42],
+  },
+  crouched: {
+    hips: [0, 0.72, 0.12],
+    torso: -1,
+    pelvis: -0.4,
+    gaze: -0.35,
+    ankle: [
+      [-0.12, 0.19, -0.2],
+      [0.12, 0.24, 0.36],
+    ],
+    foot: -0.1,
+    knee: [0.1, 0, -1],
+    palm: [0.2, 0.12, -0.45],
+  },
+}
+export function still(kind, out = motionFrame()) {
+  const p = STILLS[kind]
+  const side = (v, i) => (Array.isArray(v[0]) ? v[i] : [(i ? 1 : -1) * v[0], v[1], v[2]])
+  out.pivot.identity()
+  out.sink = out.carve = out.kneeFlex = out.flightWeight = out.act.sling = 0
+  const hips = out.hips.set(...p.hips)
+  rotation(out.torso, p.torso, 0, 0)
+  rotation(out.pelvis, p.pelvis, 0, 0)
+  rotation(out.head, p.gaze - p.torso, 0, 0)
+  out.limbs.forEach((leg, i) => {
+    const s = (leg.s = i ? 1 : -1)
+    leg.hip
+      .set(s * 0.104, 0, 0)
+      .applyQuaternion(out.pelvis)
+      .add(hips)
+    rotation(leg.tip, p.foot, 0, 0)
+    leg.ankle.set(...side(p.ankle, i))
+    joint(leg.hip, leg.ankle, vec(...side(p.knee, i)), bones.thigh, bones.shin, leg.knee)
+    leg.ski
+      .copy(leg.ankleOffset.set(0, 0.191, -0.014).applyQuaternion(leg.tip))
+      .negate()
+      .add(leg.ankle)
+    leg.shoulder
+      .set(s * 0.198, 0.5, -0.02)
+      .applyQuaternion(out.torso)
+      .add(hips)
+    leg.palm.set(...side(p.palm, i)).add(hips)
+    joint(leg.shoulder, leg.palm, vec(s * 0.8, -0.6, 0.6), bones.upper, bones.fore, leg.elbow)
+    leg.grip.identity()
+    leg.load = 0
+    leg.hold = null
+  })
+  return out
+}

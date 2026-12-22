@@ -14,6 +14,9 @@ import { rivals, startHeat } from '../src/rivals/field.js'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { ReplayTape as TapeBefore56 } from './fixtures/replay-before-56.js'
+import { TARGETS, sight } from '../src/marksmanship.js'
+import { rangeSetup } from '../src/range-grades.js'
+import { v3 } from '../src/rivals/policy.js'
 import { aimNextTarget, shootNextTarget } from './race-input.js'
 import { PAIR_RANGE, pairOffset } from '../src/replay-camera.js'
 import { PASS_LEAD, PASS_TAIL } from '../src/replay/heat-moments.js'
@@ -420,7 +423,8 @@ test('a tape written to a buffer and read back samples the same at 100 seeded ti
   const { heat, tape } = field()
   const buffer = writeTape(tape)
   assert.ok(buffer instanceof ArrayBuffer)
-  assert.equal(new DataView(buffer).getUint32(4, true), TAPE_FORMAT)
+  // A rules 1 tape keeps version 1, byte for byte (#327).
+  assert.equal(new DataView(buffer).getUint32(4, true), 1)
   const copy = readTape(buffer, heat.player.race)
   assert.equal(copy.seed, tape.seed)
   assert.deepEqual(copy.riders, tape.riders)
@@ -1077,4 +1081,178 @@ test('a rival on the penalty loop replays where it skated live (#317)', () => {
     checked++
   }
   assert.ok(checked > 0)
+})
+
+// A graded run alone up to the end of its first range, recorded, with the live range beside it.
+function gradedRun(seed = 7) {
+  const r = new Race(course, () => {}, randomFrom(seed), { rules: '1b' })
+  const tape = new ReplayTape(r)
+  const steady = new Set(['ShiftLeft'])
+  const live = []
+  for (let k = 0; k < 150 * 90 && r.next < 1; k++) {
+    const aim = aimNextTarget(r)
+    r.update(1 / 90, aim?.breath ? steady : new Set(), 0, aim)
+    tape.record(r, 1 / 90, env)
+    if (r.phase === 'range') {
+      const s = r.shooting
+      const at = sight(s)
+      live.push({
+        t: tape.duration,
+        scope: { ...at, strain: s.strain, wind: s.wind, clicks: r.clicks, held: s.held },
+        left: [r.magazine, r.spares, r.cooldown],
+        pose: r.rangePose,
+      })
+    }
+  }
+  return { r, tape, live }
+}
+// The live moments the tape has a frame at.
+const framed = (tape, live) => live.filter(({ t }) => tape.frames.some((f) => f.t === t))
+
+test('a graded range replays its sight, breath and rounds, seeking backwards too (#327)', () => {
+  const { r, tape, live } = gradedRun()
+  const before = JSON.stringify([r.score, r.hits, r.fired, r.rangeLog])
+  const moments = framed(tape, live)
+  assert.ok(moments.length > 100)
+  assert.ok(
+    moments.some((m) => m.scope.held),
+    'a breath is held',
+  )
+  for (const { t, scope, left, pose } of moments.toReversed().filter((_, i) => i % 11 === 0)) {
+    const state = tape.sample(t)
+    for (const k of ['x', 'y', 'strain', 'wind'])
+      assert.ok(Math.abs(state.scope[k] - scope[k]) <= 1 / 2048, `${k} at ${t}`)
+    assert.equal(state.scope.clicks, scope.clicks)
+    assert.equal(state.scope.held, scope.held)
+    assert.deepEqual([state.scope.rounds, state.scope.spares], left.slice(0, 2))
+    assert.ok(Math.abs(state.scope.bolt - left[2]) <= 1 / 1024)
+    assert.deepEqual(state.rangePose, pose)
+  }
+  // Seeking away and back gives the same state, and playback neither shoots nor scores.
+  const mid = moments[moments.length >> 1].t + 0.004
+  const first = tape.sample(mid)
+  tape.sample(0)
+  tape.sample(tape.duration)
+  assert.deepEqual(tape.sample(mid), first)
+  assert.equal(JSON.stringify([r.score, r.hits, r.fired, r.rangeLog]), before)
+})
+
+test('the sight trail passes through every shot at its time (#327)', () => {
+  const { r, tape } = gradedRun()
+  const { shots } = r.rangeLog[0]
+  assert.ok(tape.shots.length >= 5)
+  assert.equal(tape.shots.length, shots.length)
+  tape.shots.forEach((shot, k) => {
+    assert.deepEqual([shot.sight, shot.at, shot.hit], [shots[k].sight, shots[k].at, shots[k].hit])
+    for (const later of [0, 0.4, 0.99]) {
+      const trail = tape.sightTrail(shot.t + later)
+      assert.ok(
+        trail.points.some((p) => p.t === shot.t && p.x === shot.sight.x && p.y === shot.sight.y),
+        `shot ${k} on the trail ${later} s on`,
+      )
+      assert.ok(trail.shots.includes(shot))
+      assert.ok(trail.points.every((p, i) => !i || p.t >= trail.points[i - 1].t))
+      assert.ok(trail.points.every((p) => p.t >= shot.t + later - 1 && p.t <= shot.t + later))
+    }
+    // The impacts drawn come from where the shots landed.
+    if (!shot.hit) return
+    const { dx, dy } = tape.sample(shot.t).impacts[shot.i]
+    const { radius } = rangeSetup(course, 0)
+    assert.ok(Math.abs(TARGETS[shot.i].x + dx * radius - shot.at.x) < 1e-3)
+    assert.ok(Math.abs(TARGETS[shot.i].y + dy * radius - shot.at.y) < 1e-3)
+  })
+  // One highlight for the stage, with its hits and range time, over the whole stage.
+  const stages = tape.moments.filter((m) => m.type === 'range')
+  assert.equal(stages.length, 1)
+  assert.match(stages[0].title, /^(Clean prone 5|Prone [0-4])\/5 · \d+\.\d s$/)
+  assert.ok(stages[0].end > tape.shots.at(-1).t)
+})
+
+// A rules 3 heat to the player's first range exit, with every rival's live pose at the range.
+function gradedHeat() {
+  const c = makeCourse(grid, 'logan-pass')
+  const heat = startHeat(c, 7, { seed: 3, rules: '3', policy: v3, lines: lines('logan-pass') })
+  const tape = new ReplayTape(heat.player.race, heat)
+  const keys = new Set(['KeyW'])
+  const live = []
+  while (heat.clock < 150 && rivals(heat).some((x) => x.race.next < 1 || x.race.phase === 'leaving')) {
+    heat.update(1 / 90, keys, 0)
+    tape.record(heat.player.race, 1 / 90, env)
+    rivals(heat).forEach(({ race }, k) => {
+      if (race.rangePose) live.push({ t: tape.duration, k, pose: race.rangePose, targets: [...race.targets] })
+    })
+  }
+  return { heat, tape, live }
+}
+
+test('rivals replay their stage, pose and shots at a graded range, through a file (#327)', () => {
+  const { heat, tape, live } = gradedHeat()
+  const buffer = writeTape(tape)
+  assert.equal(new DataView(buffer).getUint32(4, true), TAPE_FORMAT)
+  const copy = readTape(buffer, heat.player.race)
+  assert.deepEqual(copy.shots, tape.shots)
+  const phases = new Set()
+  let checked = 0
+  for (const { t, k, pose, targets } of live.toReversed()) {
+    const { base } = tape.rivals[k]
+    let row = -1
+    for (let i = 0; i < base.length; i++) if (base.get('t', i) === t) row = i
+    if (row < 0 || base.get('detail', row) < 0) continue
+    const state = tape.sample(t).rivals[k]
+    for (const key of ['stage', 'start', 'exit', 'stay', 'bolt'])
+      assert.equal(state.rangePose[key], pose[key], `${key} at ${t}`)
+    for (const key of ['breath', 'load'])
+      assert.ok(Math.abs(state.rangePose[key] - pose[key]) <= 1 / 127, `${key} at ${t}`)
+    assert.deepEqual(state.targets, targets)
+    if (checked % 20 === 0) assert.deepEqual(copy.sample(t).rivals[k], state)
+    phases.add(state.phase)
+    if (++checked > 400) break
+  }
+  for (const { t, k, pose } of live.filter((_, i) => i % 397 === 0)) {
+    const state = tape.sample(t).rivals[k]
+    if (!state.far) assert.equal(state.rangePose.stage, pose.stage)
+  }
+  assert.ok(checked > 100 && phases.has('range') && phases.has('leaving'))
+  // Every shot is on the track, with its target and landing point.
+  rivals(heat).forEach(({ race }, k) => {
+    const log = race.rangeLog.flatMap((x) => x.shots.map((s) => ({ range: x.range, ...s })))
+    const shots = tape.shotsAt(tape.duration, null, tape.rivals[k])
+    assert.deepEqual(
+      shots.map((s) => [s.range, s.i, s.hit]),
+      log.map((s) => [s.range, s.i, s.hit]),
+    )
+    shots.forEach((s, n) => s.hit && assert.ok(Math.abs(s.x - log[n].at.x) < 2e-3))
+  })
+})
+
+test('tapes of rules 1 and 2 keep version 1 and gain nothing; an old graded tape still plays (#327)', () => {
+  for (const rules of ['1', '2']) {
+    const { tape } = heatTape('logan-pass', 2, 60, 3, rules)
+    const buffer = writeTape(tape)
+    const view = new DataView(buffer)
+    assert.equal(view.getUint32(4, true), 1)
+    const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 12, view.getUint32(8, true))))
+    assert.equal('shots' in header, false)
+    assert.ok(header.frames.every((f) => !('scope' in f) && !('rangePose' in f)))
+    assert.ok(header.rivals.every((t) => !('aims' in t) && !('shots' in t)))
+    assert.ok(header.moments.every((m) => m.type !== 'range' || /^Range \d$/.test(m.title)))
+  }
+  // A graded tape as version 1 wrote it: no sight, no shots and no rival aims.
+  const { heat, tape } = gradedHeat()
+  const t = tape.shots[0]?.t ?? tape.frames.find((f) => f.phase === 'range').t + 2
+  const size = writeTape(tape).byteLength
+  for (const frame of tape.frames) delete frame.scope
+  for (const track of tape.rivals) (delete track.aims, delete track.shots)
+  tape.shots = []
+  const old = writeTape(tape)
+  // Eight riders shooting add well under 10% to the file, even in a tape that ends at the range.
+  assert.ok(size < 1.1 * old.byteLength, `${size} bytes against ${old.byteLength}`)
+  new DataView(old).setUint32(4, 1, true)
+  const copy = readTape(old, heat.player.race)
+  const state = copy.sample(t)
+  assert.equal(state.phase, 'range')
+  assert.equal('scope' in state, false)
+  assert.ok(state.rivals.every((s) => !s.rangePose))
+  assert.deepEqual(copy.sightTrail(t), { points: [], shots: [] })
+  assert.deepEqual(copy.shotsAt(t, 0, copy.rivals[0]), [])
 })

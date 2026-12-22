@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 import {
+  PAR_RULES,
   SEEDS,
   APPROACH_QUANTILES,
   bakeFits,
@@ -112,19 +113,36 @@ test('loadLines still reads a format 4 file, with no rules 2 par, and parFor fal
   assert.equal(warn.mock.callCount(), 0)
 })
 
-test('every course carries a rules 2 par with marks that never decrease, and parFor picks it', () => {
+test('every course carries a par for rules 2, 3 and 1b with marks that never decrease, and parFor picks it', () => {
   for (const { baked } of courses) {
-    const two = baked.rulesPar['2']
-    assert.deepEqual(Object.keys(baked.rulesPar), ['2'], baked.id)
-    for (const marks of [two.expert, two.field]) {
-      assert.equal(marks.length, baked.par.expert.length, baked.id)
-      assert.equal(marks[0], 0, baked.id)
-      for (let i = 1; i < marks.length; i++) assert.ok(marks[i] >= marks[i - 1], `${baked.id} mark ${i}`)
+    assert.deepEqual(Object.keys(baked.rulesPar), PAR_RULES, baked.id)
+    for (const rules of PAR_RULES) {
+      const par = baked.rulesPar[rules]
+      for (const marks of [par.expert, par.field]) {
+        assert.equal(marks.length, baked.par.expert.length, baked.id)
+        assert.equal(marks[0], 0, baked.id)
+        for (let i = 1; i < marks.length; i++) assert.ok(marks[i] >= marks[i - 1], `${baked.id} mark ${i}`)
+      }
+      assert.ok(par.expert.at(-1) <= par.field.at(-1), `${baked.id} rules ${rules}`)
+      assert.equal(parFor(baked, rules), par)
     }
-    assert.ok(two.expert.at(-1) <= two.field.at(-1), baked.id)
-    assert.equal(parFor(baked, '2'), two)
     assert.equal(parFor(baked, '1'), baked.par)
     assert.equal(parFor(baked), baked.par)
+    // The graded range's clean stage is seconds longer than the old range's, on the mat and between
+    // shots (#328): its par is later at the finish, and level with the old one before the first range.
+    for (const [graded, old] of [
+      ['3', baked.rulesPar['2']],
+      ['1b', baked.par],
+    ]) {
+      const par = baked.rulesPar[graded]
+      for (const level of ['expert', 'field'])
+        assert.ok(par[level].at(-1) - old[level].at(-1) > 8, `${baked.id} ${graded} ${level}`)
+      assert.deepEqual(par.field.slice(0, 3), old.field.slice(0, 3), baked.id)
+    }
+    // A file baked before they had one falls back to the old range's.
+    const before = { ...baked, rulesPar: { 2: baked.rulesPar['2'] } }
+    assert.equal(parFor(before, '3'), baked.rulesPar['2'])
+    assert.equal(parFor(before, '1b'), baked.par)
   }
 })
 

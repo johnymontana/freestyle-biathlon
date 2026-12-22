@@ -1,8 +1,11 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { lazyAsset, workerSource } from './scripts/release.mjs'
+import { stripShaderComments } from './scripts/shader-comments.mjs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, relative, sep } from 'node:path'
-import { defineConfig } from 'vite'
+import { defineConfig, normalizePath } from 'vite'
+
+const projectRoot = normalizePath(fileURLToPath(new URL('.', import.meta.url))).replace(/\/$/, '')
 
 // The Relate bench page ships only in preview deployments or when RELATE_BENCH=1.
 const bench = process.env.RELATE_BENCH === '1' || process.env.VERCEL_ENV === 'preview'
@@ -37,6 +40,16 @@ export default defineConfig({
   base: './',
   define: { __RELATE__: 'true' },
   plugins: [
+    {
+      // Drops comment lines from the shaders' template strings, which the minifier keeps.
+      name: 'shader-comments',
+      apply: 'build',
+      transform(code, id) {
+        const stripped = stripShaderComments(code, id, projectRoot)
+        // Lines are blanked, not removed, so positions stay near enough without a map.
+        return stripped && { code: stripped, map: null }
+      },
+    },
     {
       // Emit the two module workers in this Rollup build. Vite's separate
       // worker builds duplicate the WASM loader and the statement catalogs.

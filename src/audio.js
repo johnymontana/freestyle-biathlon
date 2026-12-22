@@ -249,6 +249,10 @@ export class Sound {
     this.fade(wind.source.playbackRate, 0.8 + 0.78 * pace)
     this.fade(wind.pan, 0)
   }
+  // The radar height's soft tone (#356).
+  tone(rate) {
+    if (this.slope) this.sample('beep', 0.14, { rate })
+  }
   mix(mode, race, gusts = 0) {
     if (!this.ctx) return
     if (this.mode !== mode && ['pause', 'menu', 'mixer', 'flight'].includes(mode)) this.stopVoice()

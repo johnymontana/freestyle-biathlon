@@ -115,24 +115,49 @@ test(
 )
 
 test(
-  'arrow keys move between districts and pins, and Enter opens',
+  'Tab walks the districts, pins and features and leaves the map, arrows pan, and Enter opens',
   withAtlas((atlas, $) => {
     atlas.open()
-    const key = (k) => $('topo').onkeydown({ key: k, preventDefault() {} })
-    key('ArrowRight')
-    assert.equal(atlas.keyFocus, 'district:bowman', 'the first arrow takes the westernmost district')
-    key('ArrowRight')
-    assert.ok(atlas.keyFocus.startsWith('district:') && atlas.keyFocus !== 'district:bowman')
-    for (let i = 0; i < 6; i++) key('ArrowRight')
-    assert.equal(atlas.keyFocus, 'district:two', 'the arrows stop at the easternmost district')
+    // Whether the map took the key.
+    const key = (k, more) => {
+      let taken = false
+      $('topo').onkeydown({ key: k, preventDefault: () => (taken = true), ...more })
+      return taken
+    }
+    const back = { shiftKey: true }
+    assert.ok(key('Tab'))
+    assert.equal(atlas.keyFocus, 'district:bowman', 'Tab starts at the westernmost district')
+    for (let i = 0; i < 4; i++) assert.ok(key('Tab'))
+    assert.equal(atlas.keyFocus, 'district:two')
+    assert.equal(key('Tab'), false, 'Tab past the last target leaves the map')
+    assert.equal(atlas.keyFocus, null)
+    assert.ok(key('Tab', back))
+    assert.equal(atlas.keyFocus, 'district:two', 'Shift and Tab enter at the last')
     key('Enter')
     assert.equal($('explore').value, 'district:two')
-    assert.match($('topo')['aria-label'], /Two Medicine district/)
-    key('ArrowLeft')
-    const focused = atlas.keyFocus
-    assert.ok(['two-medicine', 'rising-wolf'].includes(focused))
+    assert.match($('mapStatus').textContent, /Two Medicine district/)
+    key('Tab')
+    const pin = atlas.keyFocus
+    assert.ok(['two-medicine', 'rising-wolf'].includes(pin))
     key('Enter')
-    assert.equal(atlas.line.id, focused)
+    assert.equal(atlas.line.id, pin)
+    // At the course's own scale Tab walks its features down the run.
+    const seen = []
+    while (key('Tab')) seen.push($('mapStatus').textContent)
+    assert.match(seen[0], /^Start, 1,|^Start, 2,/)
+    assert.match(seen.at(-1), /^Finish/)
+    assert.equal(seen.filter((t) => t.startsWith('Range')).length, 2)
+    key('Tab')
+    const { x, z, k } = atlas
+    key('Enter')
+    assert.ok(atlas.k > k, 'Enter on a feature zooms to it')
+    key('0')
+    assert.ok(Math.abs(atlas.x - x) < 1 && Math.abs(atlas.k - k) < 1e-9, '0 frames the course again')
+    assert.ok(key('ArrowRight') && key('ArrowDown'))
+    assert.ok(Math.abs((atlas.x - x) * k - 80) < 1e-6 && atlas.z > z, 'arrows pan 80 px')
+    key('+')
+    assert.ok(atlas.k > k)
+    assert.equal(key('m'), false)
   }),
 )
 
@@ -300,7 +325,7 @@ test('the profile reads: ticks, exaggeration, treeline and landmarks', () => {
     for (const d of [100, line.length / 2, line.length - 100]) {
       const alt = line.at(d).alt
       const read = a0 + ((m.y(a0) - m.y(alt)) / (m.y(a0) - m.y(a1))) * (a1 - a0)
-      const shown = Number(profileReadout(line, d).split(' m')[0])
+      const shown = Number(profileReadout(line, d).split(' m')[0].replace(',', ''))
       assert.ok(Math.abs(read - shown) <= 5, read + ' vs ' + shown)
     }
   }

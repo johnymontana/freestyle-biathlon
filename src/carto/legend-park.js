@@ -2,14 +2,37 @@
 // and the generalised bedrock (#298). legend.js lists them after the course
 // entries; swatches draw with the same tokens as the layers.
 import { BEDROCK_KEYS, FAMILIES } from './bedrock.js'
+import { LINE_KEYS } from './bedrock-lines.js'
+import { bedrockLook, zoneLook } from './palette.js'
+import { tooth } from './layers/bedrock-lines.js'
 import { ZONE_KEYS } from './layers/zones.js'
-import { bedrock, ice, tint, water, zones } from './style.js'
+import { bedrockLines, ice, tint, water, zones } from './style.js'
 import { ZONES, ZONE_NAMES } from './zones.js'
 
 const ground = tint(2000)
 function patch(c, x, y, w, h, colour) {
   c.beginPath()
   c.roundRect(x, y, w, h, 3)
+  c.fillStyle = colour
+  c.fill()
+}
+
+// The overthrust's line and teeth, or the sill's plain line, on the ground tint.
+function lineSwatch(c, w, h, { colour, width }, dash, teeth) {
+  patch(c, 1, 1, w - 2, h - 2, ground)
+  const y = teeth ? h / 2 + 2 : h / 2
+  c.beginPath()
+  c.moveTo(2, y)
+  c.lineTo(w - 2, y)
+  c.strokeStyle = colour
+  c.lineWidth = width.valley
+  c.setLineDash(dash)
+  c.stroke()
+  c.setLineDash([])
+  if (!teeth) return
+  const { base, height } = bedrockLines.tooth
+  c.beginPath()
+  tooth(c, w / 2 - base / 2, y, w / 2 + base / 2, y, height)
   c.fillStyle = colour
   c.fill()
 }
@@ -41,8 +64,9 @@ export const PARK_ENTRIES = [
         return
       }
       patch(c, 1, 1, w - 2, h - 2, ground)
-      c.globalAlpha = zones.opacity
-      patch(c, 1, 1, w - 2, h - 2, zones.colours[zone])
+      const look = zoneLook()
+      c.globalAlpha = look.opacity
+      patch(c, 1, 1, w - 2, h - 2, look.colours[zone])
       c.globalAlpha = 1
       if (zone !== 'belt') return
       const { spacing, radius, colour, alpha } = zones.belt
@@ -58,16 +82,35 @@ export const PARK_ENTRIES = [
       c.globalAlpha = 1
     },
   })),
-  // The rock families: name, rock and colour, one line, and the age.
+  // The rock families: name and rock. docs/cartography/places.md has each one's line and age.
   ...FAMILIES.map((f, i) => ({
     id: BEDROCK_KEYS[i],
     section: 'bedrock',
-    label: f.name + ', ' + f.rock + '. ' + f.line + (f.age ? ' ' + f.age + '.' : ''),
+    label: f.name + ', ' + f.rock,
     draw: (c, w, h) => {
       patch(c, 1, 1, w - 2, h - 2, ground)
-      c.globalAlpha = bedrock.opacity
-      patch(c, 1, 1, w - 2, h - 2, bedrock.colours[i])
+      c.globalAlpha = bedrockLook().opacity
+      patch(c, 1, 1, w - 2, h - 2, bedrockLook().colours[i])
       c.globalAlpha = 1
     },
   })),
+  // The overthrust and the sill, drawn with the bedrock.
+  {
+    id: LINE_KEYS[0],
+    section: 'bedrock',
+    label: 'Lewis Overthrust, teeth on the older rock on top',
+    draw: (c, w, h) => lineSwatch(c, w, h, bedrockLines.lewis, [], true),
+  },
+  {
+    id: LINE_KEYS[1],
+    section: 'bedrock',
+    label: 'Lewis Overthrust where covered or approximate, teeth on the older rock on top',
+    draw: (c, w, h) => lineSwatch(c, w, h, bedrockLines.lewis, bedrockLines.lewis.covered, true),
+  },
+  {
+    id: LINE_KEYS[2],
+    section: 'bedrock',
+    label: 'Purcell Sill, dark diorite',
+    draw: (c, w, h) => lineSwatch(c, w, h, bedrockLines.sill, [], false),
+  },
 ]

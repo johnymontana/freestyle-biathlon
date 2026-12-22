@@ -93,6 +93,28 @@ test('one approach serves both lines, and the higher site record outlives a new 
   assert.equal(personalBest(lines[0], 0, storage), 2700)
 })
 
+test('an old integer best loads, only a higher score replaces it, and a new one keeps its Handling (#350)', () => {
+  const key = 'rush.landing.' + overlook.id + '.flight2'
+  // A best from before the flight rules 2 score changed: kept as it is, not rescaled.
+  const storage = store({ [key]: '88' })
+  const tour = new Tour(storage)
+  tour.rules = 2
+  tour.start()
+  const land = (points, handling) => {
+    tour.takeOff()
+    const event = tour.contact({ ...arrival(logan), points, grade: points >= 90 ? 'S' : 'A', handling })
+    return [event.previous, event.previousHandling]
+  }
+  assert.equal(tour.bestHandling(overlook.id), null)
+  assert.deepEqual(land(80, 'expert'), [88, null])
+  assert.equal(storage.getItem(key), '88')
+  assert.equal(storage.getItem(key + '.handling'), null)
+  assert.deepEqual(land(92, 'expert'), [88, null])
+  assert.deepEqual(land(91, 'assisted'), [92, 'expert'])
+  assert.equal(storage.getItem(key), '92')
+  assert.equal(tour.bestHandling(overlook.id), 'expert')
+})
+
 test('landing bests are kept per flight rules and a rules 1 tour resumes under rules 2 (ADR 0049)', () => {
   assert.equal(landingRecord(overlook.id), overlook.id)
   assert.equal(landingRecord(overlook.id, 1), overlook.id)
@@ -374,4 +396,25 @@ test('blocked or read-only storage keeps progress, bests and restarts usable in 
   assert.equal(blocked.exit(), pickupFor(wolf))
   assert.equal(blocked.resume(), pickupFor(wolf))
   assert.equal(blocked.objective, iceberg)
+})
+
+test('a toe-in arrival at Rising Wolf records its best under rules 2 and resumes at that stop (#348)', () => {
+  const storage = store()
+  const tour = new Tour(storage)
+  tour.rules = 2
+  tour.start()
+  tour.target(wolf)
+  const site = dropFor(wolf)
+  const first = { distance: 0.6, speed: 0.2, descent: 0.2 }
+  const event = { type: 'arrival', site, courses: site.courses, first, points: 94, grade: 'S', toeIn: true }
+  assert.equal(tour.contact(event).previous, null)
+  assert.equal(tour.best(site.id), 94)
+  assert.deepEqual(tour.choices, [wolf])
+  const restored = new Tour(storage)
+  restored.rules = 2
+  assert.equal(restored.resume(), site)
+  assert.deepEqual(restored.choices, [wolf])
+  assert.equal(restored.best(site.id), 94)
+  restored.rules = 1
+  assert.equal(restored.best(site.id), null)
 })

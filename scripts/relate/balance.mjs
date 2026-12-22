@@ -7,6 +7,11 @@ import { reports, strikeStations, treeStrikesByCourse } from '../../src/relate/s
 import { loadEngine, rows, withDb } from './engine.mjs'
 import { buildHeatGraph } from './heats-graph.mjs'
 import { fieldWinRates, readBands } from './quality-gate.mjs'
+import { makeCourse } from '../../src/geo.js'
+import { grid } from './heat-runner.mjs'
+import { causeText, rangeRows } from './range-measures.mjs'
+import { shooterRows } from './range-gate.mjs'
+import { referenceLogs } from './shooter.mjs'
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
@@ -52,6 +57,44 @@ function boostedRanges(heats) {
     })
 }
 const boosts = boostedRanges(data.heats)
+// The graded range by grade and stage (#328): the field's shooting, and the reference shooters'
+// hit rates (scripts/relate/shooter.mjs) at the same courses.
+const ranges = rangeRows(data.heats).map((r) => ({ ...r, causes: causeText(r.causes) }))
+function referenceRows() {
+  const ids = [...new Set(ranges.map((r) => r.course))]
+  const rows = shooterRows(referenceLogs((id) => makeCourse(grid, id), { ids }))
+  return Object.values(Object.groupBy(rows, (r) => r.grade)).map((rs) => ({
+    grade: rs[0].grade,
+    ...Object.fromEntries(
+      rs.flatMap((r) => [
+        [`${r.level} prone`, r.prone.hitRate],
+        [`${r.level} standing`, r.standing.hitRate],
+        [`${r.level} time`, r.both.time],
+      ]),
+    ),
+  }))
+}
+// Policy v3's range tactics (#324), from the heat event log: how often each was chosen, and the
+// share mistimed.
+function rangeTactics(heats) {
+  const counts = new Map()
+  for (const heat of heats)
+    for (const e of heat.events ?? []) {
+      if (e.kind !== 'tactic') continue
+      const c = counts.get(e.tactic) ?? { chosen: 0, mistimed: 0 }
+      c.chosen++
+      if (e.mistimed) c.mistimed++
+      counts.set(e.tactic, c)
+    }
+  return [...counts]
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([tactic, c]) => ({
+      tactic,
+      chosen: c.chosen,
+      mistimed: Math.round((1000 * c.mistimed) / c.chosen) / 10 + '%',
+    }))
+}
+const tactics = rangeTactics(data.heats)
 // Heats by difficulty and field size (#153), with each scripted player's win rate beside its band
 // scaled to the field (scripts/relate/quality-bands.json): the other tables pool them.
 const mix = fieldWinRates(
@@ -67,6 +110,11 @@ withDb(buildHeatGraph(await loadEngine(), data), (db) => {
   }))
   out.unshift({ name: 'difficulty', rows: mix })
   if (boosts.length) out.push({ name: 'boosting into a range', rows: boosts })
+  if (ranges.length) {
+    out.push({ name: 'range by grade', rows: ranges })
+    out.push({ name: 'reference shooters', rows: referenceRows() })
+  }
+  if (tactics.length) out.push({ name: 'range tactics', rows: tactics })
   if (values.json) console.log(JSON.stringify(out))
   else for (const { name, rows: rs } of out) console.log(`## ${name}\n\n${table(rs)}\n`)
 })

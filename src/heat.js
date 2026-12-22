@@ -93,7 +93,7 @@ export function parTimes(par, entries, fieldSkill = 0.725) {
 }
 
 // Each rider's own choices come from a stream keyed by the heat seed and its id.
-function riderSeed(seed, id) {
+export function riderSeed(seed, id) {
   let h = (Math.imul(seed, 2654435761) ^ 2166136261) >>> 0
   for (const ch of String(id)) h = Math.imul(h ^ ch.codePointAt(0), 16777619)
   return h >>> 0
@@ -192,7 +192,8 @@ export class Heat {
             weather,
             autoZero: autoZero && drive === human,
             steadier: steadier && drive === human,
-            // A rival loads its spares by itself until #323 gives it its own range (#316).
+            // A rival loads its spares by itself (#316), unless its policy loads them by hand, as
+            // policy v3 does (#323).
             rival: drive !== human,
           }),
         },

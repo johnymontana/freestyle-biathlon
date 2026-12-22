@@ -95,10 +95,11 @@ export function buildTrack(tape, step = STEP) {
   return { points, jumps, ranges, falls, length: course.length }
 }
 
-// Five speed steps in km/h for a track: bounds rounded to 5 km/h between its 5th and 95th
+// Five speed steps for a track, in `per` units to a metre a second (km/h, or mph for US
+// units, #300): bounds rounded to 5 between its 5th and 95th
 // percentiles, so each step holds part of the run. Returns the four inner limits, ascending.
-export function speedSteps(points) {
-  const kmh = points.map((p) => p.speed * 3.6).sort((a, b) => a - b)
+export function speedSteps(points, per = 3.6) {
+  const kmh = points.map((p) => p.speed * per).sort((a, b) => a - b)
   if (!kmh.length) return [20, 40, 60, 80]
   const lo = kmh[Math.floor(kmh.length * 0.05)],
     hi = kmh[Math.min(kmh.length - 1, Math.floor(kmh.length * 0.95))]
@@ -106,8 +107,8 @@ export function speedSteps(points) {
   const first = Math.max(5, Math.round((lo + width) / 5) * 5)
   return [0, 1, 2, 3].map((i) => first + i * width)
 }
-export const speedStep = (limits, speed) => {
-  const kmh = speed * 3.6
+export const speedStep = (limits, speed, per = 3.6) => {
+  const kmh = speed * per
   let i = 0
   while (i < limits.length && kmh >= limits[i]) i++
   return i

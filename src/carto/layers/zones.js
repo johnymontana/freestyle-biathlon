@@ -4,6 +4,7 @@
 // Sampled in square world chunks like the slope overlay: 10 m where the map
 // shows that much, coarser as it zooms out, cached per grid and spacing.
 import { mark } from '../keys.js'
+import { paletteKey, zoneLook } from '../palette.js'
 import { rgb, zones as style } from '../style.js'
 import { ZONES, zoneAt } from '../zones.js'
 
@@ -19,7 +20,7 @@ const kept = new WeakMap()
 export function zoneChunk(grid, west, s, cx, cz, makeCanvas) {
   let chunks = kept.get(grid)
   if (!chunks) kept.set(grid, (chunks = new Map()))
-  const key = s + ':' + cx + ':' + cz
+  const key = paletteKey() + s + ':' + cx + ':' + cz
   const hit = chunks.get(key)
   if (hit) return hit
   const n = CHUNK,
@@ -39,8 +40,9 @@ export function zoneChunk(grid, west, s, cx, cz, makeCanvas) {
   const g = canvas.getContext('2d')
   const image = g.createImageData?.(n, n)
   if (image) {
-    const colours = ZONES.map((z) => rgb(style.colours[z]))
-    const alpha = Math.round(style.opacity * 255)
+    const look = zoneLook()
+    const colours = ZONES.map((z) => rgb(look.colours[z]))
+    const alpha = Math.round(look.opacity * 255)
     for (let o = 0; o < n * n; o++) {
       if (index[o] === ICE) continue
       const [r, gg, b] = colours[index[o]]

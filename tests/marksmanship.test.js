@@ -510,7 +510,7 @@ function windyBout(course, stage, seed, wind, clicks) {
   return hits
 }
 
-test('at grade 6 a player who clicks correctly hits as often as at grade 5; one who never clicks, under half (#315)', () => {
+test('at grade 6 a player who clicks correctly hits as often as at grade 5; one with no clicks at all, under half (#315)', () => {
   const rate = (course, clicks) => {
     let hits = 0,
       shots = 0
@@ -523,12 +523,14 @@ test('at grade 6 a player who clicks correctly hits as often as at grade 5; one 
         }
     return hits / shots
   }
-  // Grade 5 zeroes the sight for the player, as Race does; grade 6 leaves it to them.
+  // Grade 5 zeroes the sight for the player, as Race does; grade 6 leaves half of it to them (#328).
   const five = rate('two-medicine', zeroFor)
   const clicked = rate('bowman-lake', zeroFor)
   const never = rate('bowman-lake', () => 0)
+  const half = rate('bowman-lake', (w) => zeroFor(w * rangeSetup('bowman-lake', 0).zero))
   assert.ok(clicked >= five - 0.05, `clicked ${clicked} at grade 6, ${five} at grade 5`)
-  assert.ok(never < 0.5, `never clicked: ${never}`)
+  assert.ok(never < 0.5, `no clicks: ${never}`)
+  assert.ok(half > never + 0.1 && half < clicked, `left as it came: ${half}`)
 })
 
 // Aim assist by grade (#320).

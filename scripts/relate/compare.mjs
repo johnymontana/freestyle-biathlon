@@ -1,9 +1,10 @@
 // Minds against policy v2 (#63): the same eight riders from the cast, on the same seeds, raced
 // once on policy v2 and once with a relate each (policy mind), with the measures #63 asks for.
 //   node scripts/relate/compare.mjs [--courses logan-pass,rising-wolf,lake-mcdonald] [--seeds 100]
-//     [--workers 1] [--riders 8] [--rules 2] [--difficulty normal|none] [--senses on|off] [--map on|off] [--json]
+//     [--workers 1] [--riders 8] [--rules 2|3] [--difficulty normal|none] [--senses on|off] [--map on|off] [--json]
 // --senses off races the minds without the course's world relate, so they see no snow.
 // --map off keeps sightings and learned tactics but omits the private routes.
+// --rules 3 races the graded range, where both sides shoot as policy v3 and the first races v3 (#328).
 // scripts/relate/gossip.mjs compares the same listener with and without a friendly scout.
 // Episode recall (#61) is still pending. Deterministic for a seed list: a mind
 // heat awaits each turn in the frame it starts, so it repeats from its seed.
@@ -13,6 +14,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { watchMoves, moveSummary } from './mind-measures.mjs'
 import { parseArgs } from 'node:util'
 import { makeCourse } from '../../src/geo.js'
+import { rulesetOf } from '../../src/race.js'
 import { courseLattice, stationAt } from '../../src/relate/lattice.js'
 import { laneAt } from '../../src/relate/senses.js'
 import { grid, heatRecord, heatSetup, runHeat } from './heat-runner.mjs'
@@ -107,6 +109,8 @@ function summary(heats) {
   return out
 }
 
+// The policy without minds: v2, or v3 under the graded range, as the game races it (#328).
+const RULE_POLICY = rulesetOf(values.rules).range === 2 ? 'v3' : 'v2'
 const settings = (seed) => ({
   seed,
   riders: Number(values.riders),
@@ -115,7 +119,8 @@ const settings = (seed) => ({
 })
 
 function raceV2(course, seed) {
-  const setup = heatSetup(course, { ...settings(seed), policy: 'v2' })
+  // Under the graded range the game's rivals race policy v3 (#323), so the minds are held to that.
+  const setup = heatSetup(course, { ...settings(seed), policy: RULE_POLICY })
   const watch = qualityObserver()
   const lines = lineObserver()
   const { heat } = runHeat(course, setup.make(), {
@@ -238,6 +243,6 @@ else {
       const show = (v) => (v === null || v === undefined ? 'n/a' : v)
       const body = keys.map((k) => [k, show(a[k]), show(b[k])])
       body.push(['fallsByCause', JSON.stringify(r.v2.fallsByCause), JSON.stringify(r.mind.fallsByCause)])
-      console.log(table(['measure', 'policy v2', 'mind'], body) + '\n')
+      console.log(table(['measure', `policy ${RULE_POLICY}`, 'mind'], body) + '\n')
     }
 }

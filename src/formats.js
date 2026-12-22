@@ -93,7 +93,9 @@ export const MARK = 50
 const MEDALS = ['gold', 'silver', 'bronze']
 
 // The medal for a time at the last par mark: gold at expert par or better, silver within half
-// the way to field par, bronze at field par. Start values: the par is baked without miss holds.
+// the way to field par, bronze at field par. The rules 1 par is baked without miss holds, as a run
+// under it has none; the graded range's par (#328) has the mat, the bolt and the loops in it, as its
+// runs do.
 export function parMedal(par, time) {
   const expert = par.expert.at(-1)
   const field = par.field.at(-1)
@@ -111,8 +113,10 @@ export const GHOST_KEY = 'rush.ghost.'
 
 export const parGhost = (par) => ({ source: 'par', times: [...par.field] })
 
-// The par a Time Challenge races: rules 1's, as the run alone races rules 1 (#260).
-export const challengePar = (lines) => parFor(lines, '1')
+// The par of the rules a run races, for a Time Challenge and the line-up card: the solo rules' for a run
+// alone, version 1b with the graded range (ADR 0050, #328) or 1 with the old one (#260), and a heat's own,
+// 3 or 2, for a field.
+export const challengePar = (lines, rules = '1') => parFor(lines, rules)
 
 // A rider's run as a ghost, from its heat splits; null if it reached no mark.
 export function splitsGhost(rider) {
@@ -238,7 +242,9 @@ export function rivalsFor({ format, lineup = null, tour = false, rivals = 0, siz
 // The record a run's best score is kept under (course-identity.js personalBest, #259): a rules 1
 // Race keeps the course's own, with ADR 0015's legacy run-number key, and each other format and
 // rules version a record of its own, `<id>[.<format>][.rules<n>]`. So a Show Off without holds
-// sets no Race best, and a heat against rivals, which races rules 2, none for a run alone. Under
+// sets no Race best, and a heat against rivals, which races rules 3 (2 under ?range=1), none for a
+// run alone. A run alone under the graded range races version 1b and keeps `<id>.rules1b`, so
+// bests set under the old range stay under version 1 and never mix with graded ones. Under
 // the graded range an assisted run, whose sight the game zeroed where the player would click it
 // (#315) or raced with Range help Steadier (#320), keeps a best of its own,
 // `<id>[.<format>].rules<n>.zeroed`: one assisted mark, whatever the help.
@@ -261,5 +267,6 @@ export const recordKeys = (course) => [
   ),
 ]
 
-// What the HUD and results call a best: plain under rules 1, "vs rivals" for a heat's rules.
-export const bestLabel = (rules = '1') => (rules === '1' ? 'Best' : 'Best vs rivals')
+// What the HUD and results call a best: plain under the solo rules, 1 or 1b (rules 1 with the
+// graded range), and "vs rivals" for a heat's rules.
+export const bestLabel = (rules = '1') => (rules === '1' || rules === '1b' ? 'Best' : 'Best vs rivals')

@@ -129,6 +129,7 @@ export class Caller {
     if (!rider) return null
     const rival = id !== PLAYER
     const road = heat.format !== 'showoff' && heat.start?.type !== 'interval'
+    const graded = heat.ruleset?.range === 2
     if (road && this.leader === null) this.leader = heat.standings()[0].id
     switch (kind) {
       case 'overtake': {
@@ -157,9 +158,17 @@ export class Caller {
       case 'fall':
         return rival ? this.make(heat, t, 'fall', id) : null
       case 'miss': {
-        // The leader's first miss at each range.
+        // The leader's first miss at each range. Under the graded range (#324) also the leader's
+        // last round missed at the last range, which leaves a target standing for the loop.
         const key = id + ':' + rider.race.next
-        if (!road || !rival || id !== this.leader || this.missed.has(key)) return null
+        if (!road || !rival || id !== this.leader) return null
+        const { race } = rider
+        const final = graded && race.next === heat.course.ranges.length - 1 && !race.ammo
+        if (final && !this.missed.has(key + ':last')) {
+          this.missed.add(key + ':last').add(key)
+          return this.make(heat, t, 'miss', id, null, 1)
+        }
+        if (this.missed.has(key)) return null
         this.missed.add(key)
         return this.make(heat, t, 'miss', id)
       }
@@ -168,7 +177,12 @@ export class Caller {
         if (!rival) return null
         const last = rider.race.next === heat.course.ranges.length - 1
         if (road && last && heat.standings()[0] === rider) return this.make(heat, t, 'final', id)
-        return kind === 'sweep' ? this.make(heat, t, 'sweep', id) : null
+        if (kind === 'sweep') return this.make(heat, t, 'sweep', id)
+        // Under the graded range (#324), a rival in the top three heading for the penalty loop,
+        // in the stage's phrase for a dropped target until the bank has a line for the loop.
+        if (road && graded && rider.race.penalty > 0 && heat.standings().indexOf(rider) < 3)
+          return this.make(heat, t, 'miss', id, null, 1)
+        return null
       }
       case 'finish': {
         if (!road || this.won) return null

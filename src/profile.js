@@ -1,6 +1,7 @@
 import { bestOf } from './course-identity.js'
 import { recordKeys } from './formats.js'
-import { FLIGHT_RULES } from './flight-rules.js'
+import { FLIGHT_RULES, HANDLING } from './flight-rules.js'
+import { flightRecords, readFlight } from './flight-records.js'
 import { sites } from './flight-sites.js'
 import { lines } from './geo.js'
 import { landingRecord } from './tour-records.js'
@@ -9,7 +10,8 @@ import { landingRecord } from './tour-records.js'
 // both builds. Bests, landings and the tour keep their own keys, written by their owners, and stay
 // the source of truth: the profile reads them and its file carries a copy, but it never keeps one.
 export const PROFILE_KEY = 'glacier.profile.v1'
-export const VERSION = 1
+// Version 2 adds the wildlife sightings (#296); a version 1 profile reads as one with none.
+export const VERSION = 2
 const FORMAT = 'glacier-rush-profile'
 const TOUR = 'rush.tour'
 const BEST = 'rush.best.'
@@ -25,8 +27,18 @@ export function defaults() {
     circuit: null,
     challenges: {},
     onboarding: {},
+    sightings: {},
+    // Range records under the graded range (#326, src/range-stats.js): per course id and rules
+    // variant, the best clean prone and standing range times and the clean runs. A profile saved
+    // before them reads with none.
+    range: {},
   }
 }
+
+// Whether a course has been cleared ten for ten in a run that was not assisted, for the rifle badge
+// (#326), from a profile's range records.
+export const clearedClean = (range, id) =>
+  Object.entries(range[id] ?? {}).some(([variant, r]) => !variant.endsWith('-assisted') && r.clean > 0)
 
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 const points = (v) => (Number.isSafeInteger(v) && v > 0 ? v : 0)
@@ -45,7 +57,7 @@ function entries(value, keep) {
 
 // Returns a clean profile, or null when the document is not a profile this build can read.
 export function normalize(doc) {
-  if (!isObject(doc) || doc.version !== VERSION) return null
+  if (!isObject(doc) || !(doc.version === 1 || doc.version === VERSION)) return null
   const p = defaults()
   if (id(doc.rider)) p.rider = doc.rider
   if (Array.isArray(doc.unlocks)) p.unlocks = [...new Set(doc.unlocks.filter(id))].sort()
@@ -53,6 +65,19 @@ export function normalize(doc) {
   if (isObject(doc.circuit)) p.circuit = structuredClone(doc.circuit)
   p.challenges = entries(doc.challenges, (v) => (Number.isFinite(v) || typeof v === 'boolean' ? v : null))
   p.onboarding = entries(doc.onboarding, (v) => (v === true ? true : null))
+  // By course id, then species id: [x, z, first seen in ms since 1970, times seen].
+  p.sightings = entries(doc.sightings, (course) =>
+    entries(course, (v) =>
+      Array.isArray(v) && v.length === 4 && v.every(Number.isFinite) && v[3] >= 1 ? v : null,
+    ),
+  )
+  const seconds = (v) => (Number.isFinite(v) && v > 0 ? v : null)
+  const record = (r) =>
+    isObject(r) ? { prone: seconds(r.prone), standing: seconds(r.standing), clean: points(r.clean) } : null
+  p.range = entries(doc.range, (course) => {
+    const kept = entries(course, record)
+    return Object.keys(kept).length ? kept : null
+  })
   return p
 }
 
@@ -93,7 +118,17 @@ export function records(storage, courses = lines, siteIds = sites.map((s) => s.i
   }
   for (const record of landingRecords(siteIds)) {
     const landing = grade(parse(read(storage, LANDING + record)))
-    if (landing !== null) out.landings[record] = landing
+    if (landing === null) continue
+    out.landings[record] = landing
+    // The Handling a rules 2 best was flown on (#350).
+    const flown = record + '.handling'
+    const level = parse(read(storage, LANDING + flown))
+    if (HANDLING.includes(level)) out.landings[flown] = level
+  }
+  // Flight rules 2's own records (#353), kept only as far as this build understands them.
+  for (const name of Object.keys(flightRecords)) {
+    const value = readFlight(name, storage)
+    if (value) (out.flight ??= {})[name] = value
   }
   const tour = parse(read(storage, TOUR))
   if (isObject(tour)) out.tour = tour
@@ -183,20 +218,11 @@ export class Profile {
     const file = parse(text)
     const data = isObject(file) && file.format === FORMAT ? normalize(file.profile) : null
     if (!data) throw new Error('This file is not a Glacier Rush profile.')
-    this.data = data
-    if (this.storage) {
-      this.memoryOnly = false
-      this.warning = null
-    }
     // The file's records go back to their own keys. A best or landing grade only ever rises, as
-    // ADR 0015 keeps the higher score.
-    const write = (key, value) => {
-      try {
-        this.storage?.setItem(key, value)
-      } catch {
-        /* The owner's key keeps what it had. */
-      }
-    }
+    // ADR 0015 keeps the higher score. The whole file is read before anything changes, so one that
+    // throws leaves everything as it was.
+    const writes = []
+    const write = (key, value) => writes.push([key, value])
     const saved = isObject(file.records) ? file.records : {}
     const current = this.records()
     for (const { id } of this.courses.flatMap(recordKeys)) {
@@ -205,13 +231,34 @@ export class Profile {
     }
     for (const record of landingRecords(this.siteIds)) {
       const landing = grade(saved.landings?.[record])
-      if (landing !== null && landing > (current.landings[record] ?? -1))
-        write(LANDING + record, String(landing))
+      if (landing === null || landing <= (current.landings[record] ?? -1)) continue
+      write(LANDING + record, String(landing))
+      // A best that names no Handling must not keep the old one's.
+      const flown = record + '.handling'
+      const level = saved.landings[flown]
+      if (HANDLING.includes(level) || current.landings[flown])
+        write(LANDING + flown, JSON.stringify(HANDLING.includes(level) ? level : null))
+    }
+    for (const [name, { key, clean, merge }] of Object.entries(flightRecords)) {
+      const value = clean(isObject(saved.flight) ? saved.flight[name] : null)
+      const mine = current.flight?.[name]
+      if (value) write(key, JSON.stringify(mine ? merge(mine, value) : value))
     }
     // The tour moves only forward: a file with fewer finished runs leaves this browser's tour.
     const runs = (tour) => (isObject(tour?.completed) ? Object.keys(tour.completed).length : 0)
     if (isObject(saved.tour) && (!current.tour || runs(saved.tour) >= runs(current.tour)))
       write(TOUR, JSON.stringify(saved.tour))
+    this.data = data
+    if (this.storage) {
+      this.memoryOnly = false
+      this.warning = null
+    }
+    for (const [key, value] of writes)
+      try {
+        this.storage?.setItem(key, value)
+      } catch {
+        /* The owner's key keeps what it had. */
+      }
     this.save()
     return file.career
   }

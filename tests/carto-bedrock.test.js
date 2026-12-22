@@ -107,8 +107,10 @@ test('each key line names its rock and is sourced in docs/cartography/places.md'
     const entry = ENTRY.get(BEDROCK_KEYS[i])
     assert.equal(entry.section, 'bedrock')
     const label = entryLabel(entry, 'course')
-    assert.ok(label.startsWith(f.name + ', ' + f.rock + '.'))
-    assert.ok(places.includes('| ' + label + ' '), f.id)
+    // The key names the rock; its line and age are in the docs (#300).
+    assert.equal(label, f.name + ', ' + f.rock)
+    const full = label + '. ' + f.line + (f.age ? ' ' + f.age + '.' : '')
+    assert.ok(places.includes('| ' + full + ' '), f.id)
     assert.ok(places.includes('| ' + f.units + ' '), f.id)
   })
   assert.match(places, /nps\.gov\/glac\/learn\/nature\/geologicformations\.htm/)

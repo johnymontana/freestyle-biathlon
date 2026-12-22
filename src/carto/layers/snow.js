@@ -5,6 +5,7 @@
 import { along } from '../draw.js'
 import { mark } from '../keys.js'
 import { snowBand as style } from '../style.js'
+import { depth } from '../units.js'
 
 // The surface names the HUD uses (styleHUD in src/main.js).
 export function surfaceOf(s) {
@@ -20,7 +21,7 @@ export function surfaceLabel(s) {
   if (s.ice > 0.42) return 'Ice'
   if (s.moguls > 0.49) return 'Moguls'
   if (s.powder < 0.1) return 'Packed snow'
-  return 'Powder ' + Math.round(s.powder * 20) * 5 + ' cm'
+  return 'Powder ' + depth(Math.round(s.powder * 20) * 5)
 }
 export const SNOW_KEYS = ['snow-ice', 'snow-moguls', 'snow-powder', 'snow-well']
 

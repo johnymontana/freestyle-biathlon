@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { MAIN_ROTOR, TAIL_ROTOR } from './airframe.js'
+import { distance, height as elevationText, rate, short } from './carto/units.js'
 import { RING_RADIUS } from './flight-sites.js'
 import { compass } from './compass.js'
 import { timing } from './flight-timing.js'
@@ -82,12 +83,15 @@ function contactShadow(group, ground) {
   group.add(shadow)
   const positions = shadow.geometry.attributes.position
   const point = new T.Vector3()
-  return ({ x, z, height, heading }) => {
-    shadow.visible = height < 34
+  // Rules 2 throws it along the sun and lets it show from higher up (#358).
+  return (flight, cast) => {
+    const { height, heading, shade = 1 } = flight
+    const { x, z, reach = 34 } = cast ?? flight
+    shadow.visible = height < reach
     if (!shadow.visible) return
     shadow.position.set(x, ground.height(x, z), z)
     shadow.rotation.y = -heading
-    shadow.material.opacity = 0.52 * (1 - smoothstep(height, 0, 34))
+    shadow.material.opacity = 0.52 * shade * (1 - smoothstep(height, 0, reach))
     // Drape the patch on the same surface queried by the skids, even
     // outside a prepared clearing. Depth bias leaves its height intact.
     for (let i = 0; i < positions.count; i++) {
@@ -108,8 +112,9 @@ function downwash(group, ground) {
   snow.frustumCulled = false
   group.add(snow)
   const puff = new T.Object3D()
-  return (camera, { x, z, height, power, rotorAngle }) => {
-    const strength = power * (1 - smoothstep(height, 0, 14))
+  // Rules 2 draws its own snow cloud (#349).
+  return (camera, { x, z, height, power, rotorAngle, rules }) => {
+    const strength = rules === 2 ? 0 : power * (1 - smoothstep(height, 0, 14))
     snow.visible = strength > 0.01 && ground.land(x, z) === 0
     if (!snow.visible) return
     snow.position.set(x, ground.height(x, z), z)
@@ -170,6 +175,33 @@ function region(c, { x, y, w, h }) {
     },
   })
   return { width: w, height: h, getContext: () => context }
+}
+
+// The attitude ball, drawn for a 150 px radius.
+function attitude(c, x, y, r, bank, pitch) {
+  // The horizon moves opposite the cabin. A fixed wing reference
+  // makes the low side and the sign of the pitch apparent at a glance.
+  c.save()
+  c.translate(x, y)
+  if (r !== PANEL.ball.r) c.scale(r / PANEL.ball.r, r / PANEL.ball.r)
+  c.beginPath()
+  c.arc(0, 0, PANEL.ball.r, 0, Math.PI * 2)
+  c.clip()
+  c.save()
+  c.rotate(-bank)
+  c.translate(0, pitch * 300)
+  c.fillStyle = '#227eba'
+  c.fillRect(-250, -300, 500, 300)
+  c.fillStyle = '#ab5939'
+  c.fillRect(-250, 0, 500, 300)
+  c.fillStyle = 'white'
+  c.fillRect(-180, -3, 360, 6)
+  for (const n of [-2, -1, 1, 2]) c.fillRect(-36, n * 52 - 2, 72, 4)
+  c.restore()
+  c.fillStyle = lime
+  for (const x of [-136, 44]) c.fillRect(x, -6, 92, 12)
+  c.fillRect(-9, -9, 18, 18)
+  c.restore()
 }
 
 function panel(instrument) {
@@ -291,16 +323,18 @@ function panel(instrument) {
     }
     c.textAlign = 'center'
     c.textBaseline = 'alphabetic'
+    // Rules 2 draws its own dials round the map (#356).
+    if (extra.dials) extra.dials(c, extra.distance, attitude)
     // The number stack: distance to the destination, then speeds and heights,
     // redrawn when a figure changes.
     const values = [
       extra.distance == null ? '—' : distance(extra.distance),
-      speed.toFixed(1) + ' m/s',
-      (vy > 0 ? '+' : '') + vy.toFixed(1) + ' m/s',
-      (height < 10 ? height.toFixed(1) : Math.round(height)) + ' m',
-      Math.round(altitude) + ' m',
+      rate(speed),
+      (vy > 0 ? '+' : '') + rate(vy),
+      short(height),
+      elevationText(altitude),
     ]
-    if (values.join() !== numbers) {
+    if (!extra.dials && values.join() !== numbers) {
       numbers = values.join()
       c.fillStyle = ink
       c.fillRect(stack.x, 0, 1020 - stack.x, 360)
@@ -320,50 +354,29 @@ function panel(instrument) {
       compassArc(heading, bearing, course, speed > 0.5)
     }
     c.textBaseline = 'alphabetic'
-    c.fillStyle = ink
-    c.fillRect(0, 0, box.x, 360)
-    // The horizon moves opposite the cabin. A fixed wing reference
-    // makes the low side and the sign of the pitch apparent at a glance.
-    c.save()
-    c.translate(ball.x, ball.y)
-    c.beginPath()
-    c.arc(0, 0, ball.r, 0, Math.PI * 2)
-    c.clip()
-    c.save()
-    c.rotate(-bank)
-    c.translate(0, pitch * 300)
-    c.fillStyle = '#227eba'
-    c.fillRect(-250, -300, 500, 300)
-    c.fillStyle = '#ab5939'
-    c.fillRect(-250, 0, 500, 300)
-    c.fillStyle = 'white'
-    c.fillRect(-180, -3, 360, 6)
-    for (const n of [-2, -1, 1, 2]) c.fillRect(-36, n * 52 - 2, 72, 4)
-    c.restore()
-    c.fillStyle = lime
-    for (const x of [-136, 44]) c.fillRect(x, -6, 92, 12)
-    c.fillRect(-9, -9, 18, 18)
-    c.restore()
+    if (!extra.dials) {
+      c.fillStyle = ink
+      c.fillRect(0, 0, box.x, 360)
+      attitude(c, ball.x, ball.y, ball.r, bank, pitch)
+    }
     map.needsUpdate = true
   }
-}
-
-function distance(m) {
-  return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m'
 }
 
 function frameCamera(camera, view, eye, flight, ground) {
   const { x, y, z, heading } = flight
   if (camera.view?.enabled) camera.clearViewOffset()
   const aspect = camera.aspect
-  camera.near = 0.16
+  // Only the cabin needs a close near plane. Outside, a farther one keeps the depth precision that
+  // holds the pad paint over the snow.
+  camera.near = view === 'cockpit' ? 0.16 : 0.5
   if (view === 'cockpit') {
     eye.getWorldPosition(camera.position)
     eye.getWorldQuaternion(camera.quaternion)
     camera.rotateX(-0.18)
     camera.fov = 2 * radToDeg(Math.atan(Math.max(0.65, 0.55 / aspect)))
   } else if (view === 'downward') {
-    const extent = RING_RADIUS + 4
+    const extent = (ground.ring?.(flight) ?? RING_RADIUS) + 4
     camera.position.set(x, y + extent / 0.55, z)
     camera.rotation.set(-Math.PI / 2, -heading, 0, 'YXZ')
     camera.fov = 2 * radToDeg(Math.atan(0.55 / Math.min(1, aspect)))
@@ -392,7 +405,8 @@ function frameCamera(camera, view, eye, flight, ground) {
 
 // One aircraft and one camera throughout a transfer. Flight owns time,
 // attitude and contact. A camera command never advances or restores it.
-// Pass { height: park.height, land: ground.land } to sample the visible terrain.
+// Pass { height: park.height, land: ground.land } to sample the visible terrain, and `ring`, the
+// ring radius the downward camera frames at a position (#346).
 export function helicopterViews(scene, model, ground) {
   const group = new T.Group()
   const main = rotor(model, 'MainRotor', MAIN_ROTOR.radius, 'y', 1)
@@ -408,6 +422,7 @@ export function helicopterViews(scene, model, ground) {
   scene.add(group)
   return {
     view: 'chase',
+    instrument,
     cycle() {
       this.view = { chase: 'cockpit', cockpit: 'downward', downward: 'chase' }[this.view]
       return this.view
@@ -431,11 +446,19 @@ export function helicopterViews(scene, model, ground) {
       }
       if (this.view === 'cockpit') {
         const t0 = performance.now()
-        display({ ...readings, track: flight.track }, extra)
+        const { model: rules } = flight
+        const { contact } = extra
+        const dials =
+          rules && contact && ((c, distance, ball) => rules.dials(c, contact, readings, distance, ball))
+        display({ ...readings, track: flight.track }, { ...extra, dials })
         timing('cockpit', performance.now() - t0)
       }
       frameCamera(camera, this.view, eye, flight, ground)
-      shadow(flight)
+      // Rules 2's springs, shake and looks (#357), none of them with reduced motion.
+      if (!flight.reduceMotion) flight.model?.moveCamera(camera, this.view, flight, ground, extra.contact)
+      // Rules 2's rotor, controls, door, lights and shadows (#358).
+      flight.model?.animate(group, model, camera, this.view, flight, ground, extra.contact)
+      shadow(flight, flight.model?.castAt(flight, ground))
       wash(camera, flight)
       group.updateMatrixWorld()
       if (this.view === 'cockpit' && usableHeight < 1) {
@@ -448,6 +471,15 @@ export function helicopterViews(scene, model, ground) {
         if (overlap > 0) camera.setViewOffset(camera.aspect, 1, 0, overlap, camera.aspect, 1)
       }
       return readings
+    },
+    // Draws with the downward camera and only the skids showing, then puts the model back: the
+    // corner inset of rules 2 (#357).
+    below(camera, flight, draw) {
+      const shown = model.children.map((part) => part.visible)
+      for (const part of model.children) part.visible = part.name === 'Skids'
+      frameCamera(camera, 'downward', eye, flight, ground)
+      draw()
+      model.children.forEach((part, i) => (part.visible = shown[i]))
     },
     dispose() {
       group.removeFromParent()

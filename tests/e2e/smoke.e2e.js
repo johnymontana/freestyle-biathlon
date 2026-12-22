@@ -64,7 +64,7 @@ after(async () => {
 })
 
 // Opens the page, collects page errors and console errors, and returns a handle.
-async function open(url, { blockNetwork = false, phone = false } = {}) {
+async function open(url, { blockNetwork = false, phone = false, tour } = {}) {
   const context = await browser.newContext(
     phone
       ? { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }
@@ -75,6 +75,8 @@ async function open(url, { blockNetwork = false, phone = false } = {}) {
     ([key]) => localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false })),
     [STORAGE],
   )
+  // A saved tour to continue.
+  if (tour) await context.addInitScript((t) => localStorage.setItem('rush.tour', t), JSON.stringify(tour))
   if (blockNetwork) await context.route(/^https?:/, (route) => route.abort())
   // Every request from the first, with its body, for the playtest log check.
   const requests = []
@@ -195,6 +197,8 @@ for (const [name, url, rules, options] of [
     try {
       await page.locator('#tour').click()
       await page.getByRole('button', { name: 'New tour' }).click()
+      // The first tour offers flight school (#354).
+      if (rules === '2') await page.getByRole('button', { name: 'Skip' }).click()
       await page.waitForFunction(() => document.getElementById('flight').dataset.rules, null, {
         timeout: WAIT,
       })
@@ -203,12 +207,49 @@ for (const [name, url, rules, options] of [
         const fetched = requests.some((r) => /\/assets\/flight-rules2-[\w-]{8}\.js$/.test(r.url))
         assert.equal(fetched, rules === '2', 'the rules 2 chunk loads only for rules 2')
       }
+      // A run picked on the map from the pause menu goes back there, unless rules 2 has a card for it.
+      if (rules === '2') await page.getByRole('button', { name: 'Ready' }).click({ timeout: WAIT })
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Flight map', exact: true }).click()
+      await page.locator('#lineList button', { hasText: 'Many Glacier' }).click()
+      await page.locator('#select').click()
+      const title = rules === '2' ? 'Leg to 04 Many Glacier' : 'Paused'
+      await page.getByRole('heading', { name: title }).waitFor({ timeout: WAIT })
       await snap(page, `tour-flight-rules-${rules}-${name.replace(/\W+/g, '-')}`)
       assert.deepEqual(errors, [])
     } finally {
       await close()
     }
   })
+
+// A lift-off from Mount Brown, where the rotor wash, the flat light and the landing stake (#349) all
+// draw, in each of the three views. The screenshots are for a person to look at.
+test('a take-off from Mount Brown draws the whiteout, flat light and stake in every view', async () => {
+  const tour = {
+    site: 'drop-mount-brown',
+    role: 'drop',
+    objective: 'mount-brown',
+    choices: ['mount-brown'],
+    landing: { points: 80, grade: 'A' },
+    completed: {},
+  }
+  const { page, errors, close } = await open(origin, { tour })
+  try {
+    await page.locator('#tour').click()
+    await page.getByRole('button', { name: 'Continue tour' }).click()
+    await page.getByRole('button', { name: 'Take off' }).click({ timeout: WAIT })
+    await page.keyboard.down('w')
+    for (const view of ['chase', 'cockpit', 'downward']) {
+      await page.waitForTimeout(1500)
+      await snap(page, 'tour-mount-brown-' + view)
+      await page.keyboard.press('KeyC')
+    }
+    assert.equal(await page.evaluate(() => document.getElementById('flight').dataset.rules), '2')
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
 
 // The field (#198). With ?e2e the page steps the race only through window.__rush (src/e2e.js), in
 // fixed slices, so a seeded heat finishes the same way on any machine and at any frame rate.
@@ -382,6 +423,13 @@ test('the pre-race flow by keyboard: three inputs from the title to the start', 
     assert.equal(rows.length, RIVALS + 1)
     assert.match(rows[0], /^You/)
     assert.match(await page.locator('#panel .courseCard').textContent(), /Logan Pass/)
+    // The par is the field's under rules 3, which the heat races (#328).
+    const { rulesPar } = JSON.parse(
+      await readFile(new URL('../../src/assets/lines/logan-pass.json', import.meta.url), 'utf8'),
+    )
+    const shown = await page.locator('#panel .courseCard div', { hasText: 'Par' }).locator('b').textContent()
+    const [minutes, seconds] = shown.split(':').map(Number)
+    assert.ok(Math.abs(minutes * 60 + seconds - rulesPar['3'].field.at(-1)) < 0.1, shown)
     // The countdown waits for the card.
     await drawn(page, 10)
     assert.equal(await page.locator('#count').textContent(), '3')
@@ -442,11 +490,12 @@ test(`Logan Pass on a 375 by 812 phone: tap to start, tuck by touch, race to the
   }
 })
 
-// The graded range's panel (#319): under ?range=2 Bowman Lake (grade 6) shows the wind arrow and
-// the sight's clicks; Logan Pass under range 1 keeps the old panel, with no arrow or clicks.
+// The graded range's panel (#319): by default (ADR 0050) Bowman Lake (grade 6) shows the wind
+// arrow and the sight's clicks; Logan Pass under ?range=1, the old range, keeps the old panel, with
+// no arrow or clicks.
 for (const [query, graded] of [
-  ['?range=2&run=6', true],
-  ['?run=1', false],
+  ['?run=6', true],
+  ['?range=1&run=1', false],
 ]) {
   test(`the range panel on ${query} ${graded ? 'shows' : 'has no'} wind arrow and clicks`, async () => {
     const { page, errors, close } = await open(origin + query + '&e2e')
@@ -481,3 +530,93 @@ for (const [query, graded] of [
     }
   })
 }
+
+// The practice range (#325): opened from the title screen, it shoots five times at the graded
+// range with no ski leg, then the main menu returns to the title with the profile, bests and tour
+// as they were.
+test('range practice from the title fires five shots and leaves the profile unchanged', async () => {
+  const { page, errors, close } = await open(origin + '?e2e')
+  const saved = () =>
+    page.evaluate(() =>
+      JSON.stringify(
+        Object.entries(localStorage)
+          .filter(([key]) => key.startsWith('glacier.profile') || key.startsWith('rush.'))
+          .sort(),
+      ),
+    )
+  try {
+    await page.locator('#practiceRange').waitFor({ state: 'visible', timeout: WAIT })
+    const before = await saved()
+    await page.locator('#practiceRange').click()
+    await page.locator('#practiceGrade').waitFor({ timeout: WAIT })
+    await page.locator('#panel > .primary').click()
+    await page.waitForFunction(() => window.__rush?.state()?.phase === 'range', null, { timeout: WAIT })
+    let fired = 0
+    for (let tries = 0; fired < 5 && tries < 200; tries++) {
+      const s = await advance(page, 0.1)
+      if (!s.range.canFire) continue
+      await drawn(page)
+      const sight = await page.evaluate(() => window.__rush.sight())
+      const next = [0, 1, 2, 3, 4].find((n) => !s.range.impacts[n]) ?? -1
+      const target = sight.targets[next < 0 ? 2 : next]
+      await page.mouse.click(target.x, target.y)
+      await advance(page, 0.05)
+      fired = (await page.evaluate(() => window.__rush.state().range.fired)) ?? fired
+    }
+    assert.equal(fired, 5, 'five shots fired')
+    await drawn(page)
+    assert.match(await page.locator('#gPractice').textContent(), /^Practice · Prone · set \d+ · \d\/5 hits/)
+    await snap(page, 'range-practice')
+    await page.keyboard.press('Escape')
+    await page.locator('#panel button', { hasText: 'Main menu' }).click()
+    await page.locator('#practiceRange').waitFor({ state: 'visible', timeout: WAIT })
+    assert.equal(await saved(), before, 'the profile, bests and tour are unchanged')
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
+
+// A range card (#325) nobody dismisses must not leave the run paused for good.
+test('a range card dismisses itself', async () => {
+  const { page, errors, close } = await open(origin + '?e2e&cards&rivals=1')
+  const card = page.locator('#rangeCard')
+  try {
+    await page.locator('#start').click()
+    await page.waitForFunction(() => window.__rush?.state(), null, { timeout: WAIT })
+    for (let tries = 0; tries < 60 && !(await card.isVisible()); tries++)
+      await advance(page, 5, { pilot: true })
+    assert.ok(await card.isVisible(), 'the card shows at the first range')
+    await card.waitFor({ state: 'hidden', timeout: WAIT })
+    assert.equal(await page.locator('#overlay').isVisible(), false, 'the run goes on with no panel')
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
+
+// A range card (#325) lies over the whole game, so a pause and replay must dismiss it.
+test('a pause and replay dismiss the range card', async () => {
+  const { page, errors, close } = await open(origin + '?e2e&cards&rivals=1')
+  const card = page.locator('#rangeCard')
+  try {
+    for (const leave of ['Escape', 'KeyI']) {
+      // Each round is a first visit: the card shows once per profile.
+      await page.evaluate(() =>
+        Object.keys(localStorage).forEach((k) => /profile/.test(k) && localStorage.removeItem(k)),
+      )
+      await page.reload()
+      await page.locator('#start').click()
+      await page.waitForFunction(() => window.__rush?.state(), null, { timeout: WAIT })
+      for (let tries = 0; tries < 60 && !(await card.isVisible()); tries++)
+        await advance(page, 5, { pilot: true })
+      assert.ok(await card.isVisible(), 'the card shows at the first range')
+      await page.keyboard.press(leave)
+      await page.locator(leave === 'Escape' ? '#overlay' : '#replayExit').waitFor({ timeout: WAIT })
+      assert.equal(await card.isVisible(), false, leave + ' dismisses the card')
+    }
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})

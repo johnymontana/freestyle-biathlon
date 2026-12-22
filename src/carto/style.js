@@ -110,9 +110,9 @@ export const game = Object.freeze({
   ink: '#04172b',
 })
 
-// Colour-safe slot. It aliases the normal set until the colour-safe setting
-// reaches the maps (#300). Replace the values there, keep the keys.
-export const gameColourSafe = Object.freeze({ ...game, alias: true })
+// The colour-safe setting keeps the game colours: they part under simulated protanopia and
+// deuteranopia too (tests/carto-palette.test.js), and every mark in them has its own shape.
+export const gameColourSafe = game
 
 export const gameColours = (safe = false) => (safe ? gameColourSafe : game)
 
@@ -495,6 +495,13 @@ export const contours = Object.freeze({
     course: lines(20, 100, 0.75),
     detail: lines(20, 100, 0.75, 10),
   }),
+  // The intervals in feet for US units (#300), near the metric spacing.
+  feet: Object.freeze({
+    district: Object.freeze({ minor: 0, index: 400 }),
+    valley: Object.freeze({ minor: 200, index: 1000 }),
+    course: Object.freeze({ minor: 80, index: 400 }),
+    detail: Object.freeze({ minor: 80, index: 400, helper: 40 }),
+  }),
   flat: 8,
   dash: Object.freeze([5, 4]),
   opacity: Object.freeze({ minor: 0.55, index: 0.78, helper: 0.45 }),
@@ -542,7 +549,7 @@ export const skiMini = Object.freeze({
   // behind get a triangle, pointing up and down the course.
   rival: Object.freeze({ rim: legacy.skiRival, radius: 4, width: 1.6, mark: 6.5 }),
   symbols: Object.freeze({ range: 16, jump: 12, large: 15, finish: 14 }),
-  north: Object.freeze({ fill: game.ink, letter: '#ffffff', radius: 6.5, inset: 9, size: 10 }),
+  north: Object.freeze({ fill: game.ink, letter: '#ffffff', radius: 7, inset: 9, size: 11 }),
   strip: Object.freeze({
     x: 5,
     width: 4,
@@ -606,6 +613,15 @@ export const inset = Object.freeze({
   card: 30,
 })
 
+// The scale bar's plate and its second unit (#300), and the width and height under which
+// the readout is short.
+export const furniture = Object.freeze({
+  plate: '#f3f6f7b8',
+  second: type(lettering.soft, { family: condensed, weight: 500, size: 11 }),
+  narrow: 480,
+  short: 420,
+})
+
 // Slope classes for the scouting overlay and the profile line, in the colours
 // of ski-touring maps: yellow, orange, red and violet from 30 degrees.
 export const slope = Object.freeze({
@@ -621,6 +637,15 @@ export const slope = Object.freeze({
   bands: Object.freeze(['valley', 'course', 'detail']),
   // Fall-line arrows on open slopes from `min` to `max` degrees, every `spacing` px.
   arrows: Object.freeze({ colour: '#2a3741', alpha: 0.55, spacing: 64, min: 12, max: 50, size: 7 }),
+})
+// The colour-safe set (#300) keeps the order yellow, orange, red, violet with wider steps of
+// lightness, and stripes the two steepest classes: the share of each period drawn denser.
+const safeSlope = ['#fff04a', '#e8791a', '#c22f5a', '#6a50f5']
+export const slopeColourSafe = Object.freeze({
+  ...slope,
+  classes: Object.freeze(slope.classes.map((c, i) => Object.freeze({ ...c, colour: safeSlope[i] }))),
+  opacity: 0.55,
+  stripes: Object.freeze({ period: 8, share: Object.freeze([0, 0, 2, 4]), alpha: 0.85 }),
 })
 
 // Snow along the course corridor (runs 8 to 14): colour and pattern by surface.
@@ -691,7 +716,7 @@ export const profile = Object.freeze({
   belt: 150,
   exaggerations: Object.freeze([0.25, 0.5, 1, 1.5, 2, 3, 5]),
   type: type('#c7def5', { family: condensed, weight: 500, size: 11 }),
-  small: type('#93adca', { family: condensed, weight: 500, size: 10 }),
+  small: type('#93adca', { family: condensed, weight: 500, size: 11 }),
 })
 
 // Big lakes letter larger (#287): a lake's name grows with the length of its
@@ -726,7 +751,7 @@ export const flight = Object.freeze({
   ringAlpha: 0.55,
   rim: Object.freeze({ ink: '#04172b', halo: '#ffffffd9', north: '#e3242b' }),
   spot: type(lettering.ink, { family: condensed, weight: 600, size: 11 }),
-  valley: type(lettering.soft, { weight: 500, transform: 'uppercase', tracking: 0.18, size: 9.5 }),
+  valley: type(lettering.soft, { weight: 500, transform: 'uppercase', tracking: 0.12, size: 11 }),
   ruler: '#41ecff',
 })
 
@@ -770,7 +795,7 @@ export const runTrack = Object.freeze({
   jump: game.ink,
   jumpDash: Object.freeze([2.5, 2]),
   range: Object.freeze({ fill: game.ink, edge: '#ffffff', radius: 8 }),
-  rangeType: type('#ffffff', { family: condensed, weight: 700, size: 10 }),
+  rangeType: type('#ffffff', { family: condensed, weight: 700, size: 11 }),
   fall: '#d7191c',
   fallSize: 4.5,
   gain: '#2b83ba66',
@@ -799,6 +824,19 @@ export const zones = Object.freeze({
   step: 2,
   belt: Object.freeze({ spacing: 7, radius: 0.95, colour: '#5c4210', alpha: 0.7 }),
 })
+// The colour-safe set (#300): near-black green, olive, blue, orange with its dots, and violet.
+export const zonesColourSafe = Object.freeze({
+  ...zones,
+  colours: Object.freeze({
+    cedar: '#14302b',
+    montane: '#6f8a2a',
+    subalpine: '#2450b4',
+    belt: '#f7a51c',
+    alpine: '#ab86f7',
+    ice: '#ffffff',
+  }),
+  opacity: 0.55,
+})
 
 // Bedrock (#298): the four rock families of the scenery `stone` layer in their
 // colours in the field, the same linear colours the 3D cliffs use (rockGLSL in
@@ -808,4 +846,60 @@ export const bedrock = Object.freeze({
   colours: Object.freeze(['#a1766b', '#6a807b', '#aaa9a1', '#666971']),
   opacity: 0.62,
   cell: 40,
+})
+// The colour-safe set (#300) gives up the rocks' field colours for four that part.
+export const bedrockColourSafe = Object.freeze({
+  ...bedrock,
+  colours: Object.freeze(['#9a4a1c', '#2f63a8', '#f0e48a', '#2c1c28']),
+})
+// The Lewis Overthrust and the Purcell Sill (#298), drawn with the bedrock in the source
+// map's symbols: a near-black thrust with sawteeth on the upper plate, dashed where covered,
+// and a plain wine line for the diorite. Shape tells them apart, so both colour sets share
+// them; the light halo parts them from every tint. Widths and teeth are CSS pixels.
+export const bedrockLines = Object.freeze({
+  halo: '#fffdf4d0',
+  lewis: Object.freeze({
+    colour: '#241c22',
+    width: Object.freeze({ park: 1.4, district: 1.6, valley: 1.9, course: 2.1, detail: 2.3 }),
+    covered: Object.freeze([7, 3]),
+    label: type('#241c22', { weight: 600, transform: 'uppercase', tracking: 0.16, size: 11 }),
+  }),
+  tooth: Object.freeze({ gap: 26, base: 8, height: 6 }),
+  // At the park band the covered dashes would read as the Divide's, so the thrust is one solid line.
+  park: Object.freeze({ gap: 19, base: 6.5, height: 5 }),
+  sill: Object.freeze({
+    colour: '#a3245e',
+    fill: '#a3245e66',
+    dash: Object.freeze([]),
+    bands: Object.freeze(['district', 'valley', 'course', 'detail']),
+    width: Object.freeze({ district: 1.1, valley: 1.6, course: 2, detail: 2.4 }),
+    label: type('#a3245e', { style: 'italic', weight: 600, size: 11 }),
+    labelBands: Object.freeze(['valley', 'course', 'detail']),
+  }),
+})
+
+// Wildlife (#296). Range maps in the wildlife and forest guides: three steps of one hue over
+// the relief, rust for animals and green for trees, by opacity, so they read in order without
+// a second hue. The eagles' flyby stretches lie on the course line. On the course map a
+// sighting is a rust diamond with a white edge and an eye, apart from the round tree wells and
+// range marks; the cliffs a goat may climb are a dashed rock-brown outline at the detail
+// band, named once a goat has been seen there.
+export const wildlife = Object.freeze({
+  range: Object.freeze({
+    animal: '#9c3d22',
+    tree: '#1f6b3a',
+    alpha: Object.freeze([0.16, 0.36, 0.6]),
+    // CSS pixels between samples on a guide map.
+    step: 3,
+  }),
+  flyby: Object.freeze({ colour: '#9c3d22', casing: '#ffffff', width: 7 }),
+  sighting: Object.freeze({ fill: '#9c3d22', ring: '#ffffff', eye: game.ink, radius: 6 }),
+  cliff: Object.freeze({
+    line: rock.line,
+    seen: '#7a3b12',
+    dash: Object.freeze([3, 2.5]),
+    width: 1.4,
+    pad: 7,
+  }),
+  cliffType: type(rock.line, { style: 'italic', weight: 500, size: 11 }),
 })

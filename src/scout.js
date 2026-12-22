@@ -3,6 +3,7 @@
 // the 500 m scale bar on the ground. Grid north is -z. A bearing places the
 // camera at (sin, cos) from the course centre: 0 puts it south of the centre
 // facing north, a quarter turn east of it facing west.
+import { heightUnit, usUnits } from './carto/units.js'
 
 // The opening view looks up the fall line from below the finish, turned this
 // far to one side, as a classic ski area panorama does.
@@ -71,9 +72,10 @@ export function lineSeen(line, height, eye, step = 20) {
   return seen / all
 }
 
-// The scale bar: 500 m in five 100 m blocks, set this far beside the course's
+// The scale bar: 500 m in five 100 m blocks, or 1,500 ft in five of 300 ft (#300), set this far beside the course's
 // chord on the side the opening camera looks from.
 export const SCALE = Object.freeze({ length: 500, blocks: 5, offset: 220 })
+export const scaleLength = () => (usUnits() ? 1500 * heightUnit() : SCALE.length)
 
 /**
  * The scale bar's points on the ground: `blocks` + 1 ends as [x, z], running
@@ -104,7 +106,7 @@ export function scaleBarEnds(line, bearing) {
     cz = (a.z + b.z) / 2 + nz * SCALE.offset
   const ends = []
   for (let i = 0; i <= SCALE.blocks; i++) {
-    const t = (i / SCALE.blocks - 0.5) * SCALE.length
+    const t = (i / SCALE.blocks - 0.5) * scaleLength()
     ends.push([cx + ux * t, cz + uz * t])
   }
   return ends

@@ -2,6 +2,7 @@
 // under the pointer and under the profile's cursor, the generalised bedrock
 // over rock, and the bedrock layer's data and toggle. Loaded with the map dialog.
 import { FAMILIES, bare, bedrockShown, familyAt } from './carto/bedrock.js'
+import { LINE_NAMES, decodeLines, lineAt } from './carto/bedrock-lines.js'
 import { ZONE_NAMES, zoneAt } from './carto/zones.js'
 import { readLayer } from './scenery-data.js'
 
@@ -51,6 +52,38 @@ export function stoneFor(atlas) {
     })
   }
   return atlas.stone
+}
+
+// The overthrust and sill lines (7 KB), fetched the first time the bedrock is shown.
+const lineFiles = import.meta.env
+  ? import.meta.glob('./assets/geo/bedrock-lines.bin', { query: '?url', import: 'default' })
+  : {}
+export async function loadLines(sources = lineFiles, request = fetch) {
+  const [url] = Object.values(sources)
+  if (!url) return null
+  try {
+    const r = await request(await url())
+    if (!r.ok) return null
+    return decodeLines(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json())
+  } catch {
+    // Without them the bedrock keeps its tints.
+    return null
+  }
+}
+export function linesFor(atlas) {
+  if (atlas.layers?.bedrock && !atlas.linesLoad)
+    atlas.linesLoad = loadLines().then((lines) => {
+      atlas.bedrockLines = lines
+      if (lines) atlas.repaint()
+    })
+  return atlas.bedrockLines
+}
+
+// The overthrust or sill under the pointer, within 8 px, while the bedrock is shown.
+const ABOUT = { lewis: 'older rock pushed over younger', sill: 'dark diorite' }
+export function structureLine(atlas, x, z, k) {
+  const id = atlas.layers.bedrock && lineAt(atlas.bedrockLines, x, z, 8 / k)
+  return id ? LINE_NAMES[id] + ' · ' + ABOUT[id] + '\n' : ''
 }
 
 // The family over bare ground, as a feature line for the readout.

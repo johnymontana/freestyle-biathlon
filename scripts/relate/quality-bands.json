@@ -26,6 +26,65 @@
       "number": 12,
       "gate": 1,
       "closed": false
+    },
+    "range": {
+      "title": "Range · Biathlon shooting that gets harder",
+      "number": 22,
+      "closed": false
+    }
+  },
+  "range": {
+    "about": "The graded range (#328): pnpm relate:quality -- --range, with --gate to enforce it. Heats of the cast on policy v3 under rules 3 at Normal: seeds a course on the gate courses and sweepSeeds on the other eleven, plus shooterSeeds of each reference shooter (scripts/relate/shooter.mjs) at every range. Hit rates are shares of shots in percent, time is seconds from the stop to leaving, as the results panel shows it, and mat the seconds on the mat.",
+    "policy": "v3",
+    "difficulty": "normal",
+    "rules": "3",
+    "riders": 8,
+    "courses": ["logan-pass", "lake-mcdonald", "rising-wolf"],
+    "seeds": 100,
+    "sweepSeeds": 50,
+    "shooterSeeds": 100,
+    "shooters": {
+      "rise": {
+        "max": 2,
+        "milestone": "range",
+        "source": "#328, points a shooter's hit rate rises from one grade to the next"
+      },
+      "clubFall": { "min": 15, "milestone": "range", "source": "#328, points club falls from grade 1 to 13" },
+      "eliteLast": { "min": 85, "milestone": "range", "source": "#328, elite at grade 13" },
+      "noviceFirst": { "min": 70, "milestone": "range", "source": "#328, novice at grade 1" },
+      "clubTime": {
+        "min": 10,
+        "max": 25,
+        "milestone": "range",
+        "source": "#306, #328, club's median time at every grade"
+      }
+    },
+    "field": {
+      "time": { "min": 10, "max": 25, "milestone": "range", "source": "#328, median at every grade" },
+      "fastest": { "min": 9, "milestone": "range", "source": "#323, seconds on the mat" },
+      "slowest": { "max": 26, "milestone": "range", "source": "#323, seconds on the mat" }
+    },
+    "gateField": {
+      "rangeShare": { "min": 0.2, "max": 0.4, "milestone": "range", "source": "#324, #328" },
+      "leaderWins": { "max": 0.7, "milestone": "range", "source": "#324, the first into the last range wins" }
+    },
+    "hits": [
+      { "from": 1, "to": 4, "prone": [88, 94], "standing": [84, 90] },
+      { "from": 5, "to": 9, "prone": [84, 90], "standing": [78, 86] },
+      { "from": 10, "to": 13, "prone": [78, 86], "standing": [68, 80] }
+    ],
+    "steep": {
+      "from": 8,
+      "easeShare": {
+        "min": 0.2,
+        "max": 0.8,
+        "milestone": "range",
+        "source": "#324, of the top three's approaches"
+      }
+    },
+    "last": {
+      "from": 13,
+      "spread": { "min": 15, "milestone": "range", "source": "#323, best shooter less worst, in points" }
     }
   },
   "heat": {

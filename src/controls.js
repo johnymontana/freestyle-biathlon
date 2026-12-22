@@ -107,14 +107,57 @@ export function panelControls(panel, pressed) {
   const step = Number(pressed('MenuDown')) - Number(pressed('MenuUp'))
   if (!step && !pressed('Space')) return
   // The panel's own buttons and, in document order, any marked to join them, such as the results
-  // story's Watch buttons (#66).
-  const buttons = [...panel.querySelectorAll(':scope > button:not(:disabled), button.watch:not(:disabled)')]
+  // story's Watch buttons (#66) and the logbook's rows (#355).
+  const buttons = [...panel.querySelectorAll(':scope > button:not(:disabled), .watch:not(:disabled)')]
   if (!buttons.length) return
   let current = buttons.indexOf(panel.ownerDocument.activeElement)
   if (current < 0) current = Math.max(0, buttons.indexOf(panel.querySelector('.primary')))
   const button = buttons[(current + step + buttons.length) % buttons.length]
   if (step) button.focus()
   if (pressed('Space')) button.click()
+}
+
+// Waits for a new press on the controller and hands its index to `done`. The table is marked until
+// that button is up again, so the press that binds does not also work the dialog. Returns a cancel.
+export function awaitPad(table, done, read = readPad, next = requestAnimationFrame) {
+  let frame,
+    armed = false,
+    taken = false
+  table.dataset.waiting = ''
+  const poll = () => {
+    const index = read()?.buttons.findIndex((b) => b.pressed) ?? -1
+    if (index < 0 && taken) return void delete table.dataset.waiting
+    if (index < 0) armed = true
+    else if (armed && !taken) {
+      taken = true
+      done(index)
+    }
+    frame = next(poll)
+  }
+  poll()
+  return () => {
+    cancelAnimationFrame(frame)
+    delete table.dataset.waiting
+  }
+}
+
+// The settings dialog by controller (#357): up and down move between what the open page shows, A
+// presses it or steps a list to its next choice, and Menu closes the dialog. The table of bindings
+// is left out, because it reads the next button itself.
+export function dialogControls(dialog, pressed) {
+  if (dialog.querySelector('#bindings[data-waiting]')) return
+  if (pressed('KeyP')) return dialog.close()
+  const step = Number(pressed('MenuDown')) - Number(pressed('MenuUp'))
+  if (!step && !pressed('Space')) return
+  const items = [...dialog.querySelectorAll('button, select, input')].filter(
+    (el) => !el.disabled && el.offsetParent && !el.closest('#bindings'),
+  )
+  const current = items.indexOf(dialog.ownerDocument.activeElement)
+  if (step) return items[current < 0 ? 0 : (current + step + items.length) % items.length]?.focus()
+  const el = items[current]
+  if (el?.localName !== 'select') return el?.click()
+  el.selectedIndex = (el.selectedIndex + 1) % el.options.length
+  el.dispatchEvent(new Event('change'))
 }
 
 export function readPad() {
@@ -427,10 +470,20 @@ export const gameDefaults = {
   cinematic: true,
   // Flight Handling (ADR 0049): scales the air and the help under flight rules 2.
   handling: 'standard',
+  // How the controls answer under flight rules 2 (#357), and the downward view in a corner.
+  cyclic: '1',
+  stickCurve: 'soft',
+  padLift: 'stick',
+  invertPitch: false,
+  invertLift: false,
+  flightInset: false,
   // The ski minimap (#290): track-up, the whole course north-up, or off.
   minimap: 'track',
   // The flight minimap's orientation (#291): heading-up in flight and north-up parked, or fixed.
   mapUp: 'auto',
+  // Units and the map readout's coordinates (#300).
+  units: 'metric',
+  coordinates: 'latlon',
 }
 // Handling starts on Assisted on a touch-primary device until the player saves a choice.
 export const handlingFor = (touch) => (touch ? 'assisted' : gameDefaults.handling)
@@ -443,8 +496,13 @@ const choices = {
   rangeHelp: ['standard', 'steadier'],
   voice: ['full', 'reduced', 'off'],
   handling: HANDLING,
+  cyclic: ['0.6', '0.8', '1', '1.2'],
+  stickCurve: ['soft', 'linear'],
+  padLift: ['stick', 'triggers'],
   minimap: ['track', 'north', 'off'],
   mapUp: ['auto', 'heading', 'north'],
+  units: ['metric', 'us'],
+  coordinates: ['latlon', 'utm'],
 }
 
 // Reads v2, or migrates v1. `base` holds the device's defaults, which win over gameDefaults, and

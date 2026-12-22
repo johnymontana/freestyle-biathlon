@@ -288,3 +288,18 @@ export function soar(b, skier, dt) {
   b.phase += dt * (b.flushing ? 16.1 : 13.7)
   b.flap = approach(b.flap ?? 0, b.flushing || t < 0.86 || t > 2.65 ? 1 : 0.045, 5, dt)
 }
+
+// Each crossing species' weight at a point: forest cover, alpine (open ground above 1950 m) and
+// height in metres. The same table as courseFeatures() in src/freestyle.js, which draws each
+// crossing from it; the range maps (#296) read this copy, and tests/wildlife-map.test.js holds
+// the two equal.
+export const speciesWeights = (forest, alpine, alt) => ({
+  'Canada lynx': forest ? 4.4 : alpine ? 0.47 : 1.1,
+  Wolverine: alpine ? 3.8 : 2,
+  'Gray wolf': forest ? 3.6 : alpine ? 1.2 : 2.7,
+  'Mountain lion': forest ? 3.2 : alpine ? 0.6 : 1.9,
+  Elk: alt < 1700 ? 3.5 : alpine ? 0.19 : 1.4,
+  'Bighorn sheep': alpine ? 4.1 : forest ? 0.5 : 1.7,
+  'White-tailed deer': alpine ? 0.16 : 1.5,
+  Moose: alpine ? 0.1 : forest ? 1.9 : 1,
+})

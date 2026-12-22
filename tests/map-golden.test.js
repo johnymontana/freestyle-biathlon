@@ -12,6 +12,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { decodeLines } from '../src/carto/bedrock-lines.js'
 import { parkView } from './park.js'
 import { fakeDom, hashLog, stubRelief } from './map-calls.js'
 import { lines, makeCourse } from '../src/geo.js'
@@ -210,6 +212,70 @@ async function scenes() {
       'readout',
     ])
     atlas.close()
+  })
+
+  // The settings (#300) and the overlays: US units, UTM and the colour-safe sets, with every
+  // layer on, and the cockpit's moving map.
+  withDom(desktop, () => {
+    const { $ } = desktop
+    const atlas = new Atlas(courses, parkView, stubRelief, { detail: {} })
+    const metric = { units: 'metric', coordinates: 'latlon', palette: 'standard', minimap: 'track' }
+    const safe = { ...metric, units: 'us', coordinates: 'utm', palette: 'colour-safe' }
+    try {
+      for (const [name, options] of [
+        ['metric', metric],
+        ['us-safe', safe],
+      ]) {
+        atlas.configure(options)
+        capture(
+          desktop,
+          'layers-13-' + name,
+          'topo',
+          () => {
+            atlas.open({ course: byRun(13) })
+            for (const id of ['slope', 'snow', 'zones', 'bedrock']) atlas.layers[id] = true
+            $('explore').value = 'line'
+            atlas.explore()
+            atlas.inspect(380, 330)
+          },
+          ['readout'],
+        )
+        atlas.close()
+        const cockpit = Object.assign(desktop.$('cockpit'), { width: 768, height: 512 })
+        const flight = new Flight({}, { ...siteById('west-glacier'), heading: 1, vx: 30, y: 1500 })
+        capture(desktop, 'cockpit-' + name, 'cockpit', () =>
+          atlas.cockpitMap(cockpit, flight, 'logan-pass', new Map(), null),
+        )
+      }
+      // The overthrust and the sill (#298), which the browser fetches with the bedrock.
+      const file = new URL('../src/assets/geo/bedrock-lines.bin', import.meta.url)
+      atlas.bedrockLines = decodeLines(JSON.parse(gunzipSync(readFileSync(file))))
+      atlas.linesLoad = Promise.resolve()
+      for (const [name, options, value] of [
+        ['overthrust-park', metric, 'area'],
+        ['overthrust-4', metric, 'line'],
+        ['overthrust-4-us-safe', safe, 'line'],
+      ]) {
+        atlas.configure(options)
+        capture(
+          desktop,
+          name,
+          'topo',
+          () => {
+            atlas.open({ course: byRun(4) })
+            for (const id of ['slope', 'snow', 'zones']) atlas.layers[id] = false
+            atlas.layers.bedrock = true
+            $('explore').value = value
+            atlas.explore()
+            if (value === 'line') atlas.zoom(0.4)
+          },
+          ['readout'],
+        )
+        atlas.close()
+      }
+    } finally {
+      atlas.configure(metric)
+    }
   })
   return out
 }
