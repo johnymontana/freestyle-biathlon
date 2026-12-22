@@ -443,7 +443,7 @@ export class Race {
       this.autoZero = autoZero
       // Range help Steadier (#320) calms the hold and marks the run assisted too.
       this.steadier = steadier
-      this.assisted = (autoZero && rangeSetup(course, 0).zero === 'manual') || steadier
+      this.assisted = (autoZero && rangeSetup(course, 0).zero < 1) || steadier
       this.zeroedSaid = false
       // The magazine (#316): spares fired at each range, and whether this rider loads by itself.
       this.sparesUsed = [0, 0]
@@ -1063,17 +1063,20 @@ export class Race {
         shots: rangeRandom(this.rangeSeed ^ 0x5bd1e995, this.next),
       })
       this.shooting.wind = this.windOf(this.next)
-      // The sight (#315): zeroed for the range's mean wind at grades 1 to 5 or by the setting,
-      // else as the player left it.
-      this.zero = this.autoZero ? 'auto' : this.setup.zero
+      // The sight (#315): zeroed for the range's mean wind at grades 1 to 5 or by the setting; for
+      // a share of it at grades 6 to 8, at each range, with the rest left to the player's clicks
+      // (#328); else as the player left it.
+      const share = this.autoZero ? 1 : this.setup.zero
+      this.zero = share === 1 ? 'auto' : 'manual'
       this.clickQueue = this.clickBusy = 0
-      if (this.zero === 'auto') {
+      this.zeroed = false
+      if (share > 0) {
         const w = this.winds[this.next]
         const mean = w ? this.setup.wind.mean * sideAt(w, this.windClock) : 0
-        this.clicks = zeroFor(mean)
-        this.zeroed = !!mean && !this.zeroedSaid
+        this.clicks = zeroFor(mean * share)
+        this.zeroed = this.zero === 'auto' && !!mean && !this.zeroedSaid
         this.zeroedSaid ||= this.zeroed
-      } else this.zeroed = false
+      }
       this.shooting.clicks = this.clicks
       // When each shot of this range fired, on the range's clock, for the rhythm bonus (#312).
       this.shotTimes = []

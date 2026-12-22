@@ -635,7 +635,7 @@ test('the fastest clean range takes at least 5 s of shooting at grade 13 and 2.5
     }
 })
 
-test('the sight: zeroed for the mean wind at grades 1 to 5, clicked by hand from grade 6 (#315)', () => {
+test('the sight: zeroed for the mean wind at grades 1 to 5, half zeroed at 6 to 8, clicked by hand from grade 9 (#315, #328)', () => {
   // Auto: the clicks Race sets are the clicks for the range's mean wind on its side now.
   for (const id of ['many-glacier', 'two-medicine']) {
     const heard = []
@@ -651,8 +651,26 @@ test('the sight: zeroed for the mean wind at grades 1 to 5, clicked by hand from
     race.enterRange()
     assert.doesNotMatch(heard.at(-1), /Sight zeroed/)
   }
+  // Half zeroed: each range starts at the clicks for half its mean wind, says nothing of it, and
+  // takes the player's clicks on top.
+  for (const id of ['bowman-lake', 'lake-mcdonald', 'piegan-shoulder']) {
+    const heard = []
+    const race = graded(id, { windy: true, heard })
+    for (const next of [0, 1]) {
+      if (next) race.clearRange()
+      race.next = next
+      race.enterRange()
+      const start = zeroFor((race.setup.wind.mean * Math.sign(race.windOf(next))) / 2)
+      assert.equal(Math.abs(start), 2, id)
+      assert.deepEqual([race.zero, race.clicks, race.shooting.clicks], ['manual', start, start], id)
+      assert.doesNotMatch(heard.at(-1), /Sight zeroed/)
+      assert.equal(race.click(Math.sign(start)), true)
+      for (let k = 0; k < 20; k++) race.update(1 / 90, empty)
+      assert.equal(race.clicks, start + Math.sign(start), id)
+    }
+  }
   // Manual: clicks start at 0 and carry from range 0 to range 1; a new run starts at 0 again.
-  const race = graded('bowman-lake', { rules: '1b' })
+  const race = graded('numa-woods', { rules: '1b' })
   assert.deepEqual([race.zero, race.clicks], ['manual', 0])
   // On the mat, three clicks right and one left, each taking 0.15 s, and the aim stays put.
   const aim = { ...race.shooting.aim }
@@ -676,7 +694,7 @@ test('the sight: zeroed for the mean wind at grades 1 to 5, clicked by hand from
   // At most eight either way.
   for (let k = 0; k < 20; k++) race.click(-1)
   assert.equal(race.clickQueue, -11)
-  assert.equal(graded('bowman-lake', { rules: '1b' }).clicks, 0)
+  assert.equal(graded('numa-woods', { rules: '1b' }).clicks, 0)
   // Zero the sight for me forces auto at every grade, and marks the run assisted above grade 5.
   const helped = graded('rising-wolf', { windy: true, options: { autoZero: true } })
   assert.deepEqual([helped.zero, helped.assisted], ['auto', true])

@@ -28,6 +28,10 @@ test('the reference shooters meet the progression, fairness and pace bands', () 
     )
     assert.ok(novice <= club && club <= elite, `grade ${grade}: ${novice}, ${club}, ${elite}`)
   }
+  // The sight is zeroed for the wind less by steps, so a novice, who never clicks it, meets no cliff.
+  const novice = rows.filter((r) => r.level === 'novice').map((r) => r.both.hitRate)
+  for (let k = 1; k < novice.length; k++)
+    assert.ok(novice[k - 1] - novice[k] <= 20, `grade ${k + 1}: ${novice[k - 1]} to ${novice[k]}`)
 })
 
 test('a shooter is a pure function of its seed and skill, and takes any skill from 0 to 1', () => {

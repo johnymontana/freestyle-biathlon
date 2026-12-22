@@ -89,9 +89,9 @@ Hit rates are percent of shots, prone / standing. Measured on 2026-12-22 with 10
 | 3     | reynolds-creek  | 87 / 89     | 99.8 / 100  | 100 / 100   | 10.7 s    | 88.8 / 85.1 | 90.5 / 87.1  | 92.5 / 89.1 | 14.7 s      | 27%                      |
 | 4     | many-glacier    | 82.1 / 81.9 | 99.8 / 99.6 | 100 / 100   | 10.7 s    | 88.3 / 82.7 | 90.3 / 85.3  | 92 / 86.7   | 14.9 s      | 34%                      |
 | 5     | two-medicine    | 62.1 / 75.6 | 98.4 / 98.6 | 100 / 100   | 10.8 s    | 87.3 / 81.4 | 89 / 83.6    | 90.7 / 85.8 | 15.2 s      | 28%                      |
-| 6     | bowman-lake     | 19.4 / 45.7 | 98.4 / 95.4 | 100 / 99.6  | 10.9 s    | 85.5 / 80.5 | 87.9 / 85.1  | 88.9 / 86.4 | 15.3 s      | 21%                      |
-| 7     | lake-mcdonald   | 10.3 / 29.3 | 90.9 / 90.9 | 100 / 99.6  | 11 s      | 84.9 / 81.3 | 87.4 / 84.7  | 89.9 / 85.5 | 16.6 s      | 20%                      |
-| 8     | piegan-shoulder | 5.7 / 21.4  | 79.9 / 86.1 | 100 / 99    | 11.7 s    | 83 / 76.8   | 87 / 79.9    | 88.8 / 82.6 | 17.2 s      | 28%                      |
+| 6     | bowman-lake     | 42.7 / 58.4 | 98.4 / 95.4 | 100 / 99.6  | 10.9 s    | 85.5 / 80.5 | 87.9 / 85.1  | 88.9 / 86.4 | 15.3 s      | 21%                      |
+| 7     | lake-mcdonald   | 28.5 / 44.2 | 90.9 / 91.2 | 100 / 99.6  | 11 s      | 84.9 / 81.3 | 87.4 / 84.7  | 89.9 / 85.5 | 16.6 s      | 20%                      |
+| 8     | piegan-shoulder | 16.3 / 37   | 79.9 / 86.6 | 100 / 99.4  | 11.7 s    | 83 / 76.8   | 87 / 79.9    | 88.8 / 82.6 | 17.2 s      | 28%                      |
 | 9     | numa-woods      | 3.4 / 22.4  | 57.2 / 70.4 | 100 / 97.3  | 15.7 s    | 80.4 / 76.9 | 84.7 / 78.4  | 87.3 / 81.9 | 17.3 s      | 26%                      |
 | 10    | josephine-bowl  | 2.3 / 17.5  | 47.3 / 64.3 | 100 / 96.9  | 15.8 s    | 78.8 / 73.5 | 84 / 76.2    | 85.9 / 79.4 | 17.4 s      | 23%                      |
 | 11    | garden-wall     | 1.4 / 15.4  | 37.8 / 58.8 | 100 / 91.6  | 14.9 s    | 77.5 / 73.4 | 82.4 / 78.1  | 86.3 / 79.9 | 17.3 s      | 21%                      |
@@ -101,7 +101,7 @@ Hit rates are percent of shots, prone / standing. Measured on 2026-12-22 with 10
 What it says:
 
 - Every band passes. The three shooters never do better at a harder grade, club falls 72 points from grade 1 to 13, elite still hits 90% overall at grade 13, and novice hits 96% at grade 1.
-- A novice falls from about two hits in three shots at grade 5 to one in three at grade 6, where the sight stops zeroing itself for the wind. That step is the grade table's design (#315), but it is steep.
+- A novice, who never clicks the sight, falls by 10 to 18 points a grade from grade 4 to 9: 82, 68, 50, 36, 27 and 13% of shots over both stages. The sight is zeroed for the wind up to grade 5, for half the mean wind at grades 6 to 8 and not at all from grade 9. It was the player's to click from grade 6 before, and the novice fell 36 points there. Club and elite click the rest in while getting onto the mat, so their figures and the pars barely move.
 - Club's median time clears the 10 s floor by 0.6 s at grade 1. A faster player is under it: elite takes about 9 s up to grade 6, and novice 9.2 to 9.7 s up to grade 3, since neither needs a second look at a large disc.
 - Hidden Lake, a short course, makes 42% of its place changes at a range. The 20 to 40% band is judged on the three gate courses, and Lake McDonald sits at its lower edge.
 - Hard hits at most 4 points more than Normal. Its riders are quicker on the mat and on skis rather than much sharper.
