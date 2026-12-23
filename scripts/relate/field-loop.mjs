@@ -51,13 +51,15 @@ export function fieldLoop(
 // The story's part of a drawn frame, as tellStory in src/main.js has it: the heat graph takes the new
 // events, then the storyteller looks. engine: the race engine, whose elapsed() the flush is told of.
 // view: a heat with a player (playerView). The game tells stories in a Race and a Pursuit only.
+// Make it as the loop starts: the first flush is told what the engine has spent since then, not what it
+// spent before, on loading or on another heat. The game's own mark stands at 0 until its first story.
 // attach(session) hands over an openHeatSession() once it is open, opened on the same view.
 // tell() gives the story to tell, or null.
 export function storyTurn(engine, view) {
   if (!view.player) throw new Error('a story needs a heat with a player: pass playerView(heat)')
   const stories = new Storyteller(view)
   let session = null
-  let mark = 0
+  let mark = engine?.elapsed() ?? 0
   return {
     stories,
     attach(opened) {
