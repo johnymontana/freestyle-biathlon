@@ -109,6 +109,9 @@ jobs:
     timeout-minutes: 240
     strategy:
       fail-fast: false
+      # A full measurement has 24 cells and the account runs a limited number of jobs at once.
+      # Eight at a time leaves room for other pull requests' checks.
+      max-parallel: 8
       matrix:
         name: ${{ fromJSON(needs.plan.outputs.names) }}
     steps:
@@ -144,4 +147,5 @@ jobs:
             report.json
             measure.json
           if-no-files-found: error
-          retention-days: 30
+          # A pull request cites these results, so they must outlast its review.
+          retention-days: 90
