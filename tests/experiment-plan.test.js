@@ -77,7 +77,8 @@ test('a plan can set how the candidate learns of trunks and race the other ways 
     entry: 'off',
     learning: 'off',
   }
-  const levels = ['knows-own', 'knows-saw', 'knows-marks', 'knows-heard']
+  // knows-own races the heats of trunks, so it has a plan of its own below.
+  const levels = ['knows-saw', 'knows-marks', 'knows-heard']
   const ablate = [
     'trunks',
     ...levels,
@@ -95,6 +96,9 @@ test('a plan can set how the candidate learns of trunks and race the other ways 
       return comparisonArms({ map: 'on', ...Object.fromEntries(pairs) })
     })
   for (const arms of armsOf({ flags, ablate })) assert.deepEqual(Object.keys(arms), ['mind', ...ablate])
+  const own = ['knows-own', ...ablate.slice(1)]
+  for (const arms of armsOf({ flags, ablate: own })) assert.deepEqual(Object.keys(arms), ['mind', ...own])
+  assert.throws(() => armsOf({ flags, ablate: ['trunks', 'knows-own'] }), /Keep trunks/)
   for (const wrong of [
     { flags: { ...flags, knows: 'marks,heard;' } },
     { flags: { ...flags, entry: 'clear;off' } },

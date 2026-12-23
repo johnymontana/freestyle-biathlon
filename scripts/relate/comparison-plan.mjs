@@ -160,9 +160,19 @@ function refuseOffCandidate(option, names, payoffs) {
   )
 }
 
+// Refuses two arms that would race the same heats as each other. A rider is past every trunk it struck
+// itself, so knowing only those is, in a heat, knowing none.
+function refuseTwins(option, names) {
+  if (names.includes('trunks') && names.includes('knows-own'))
+    throw new Error(
+      `--${option} trunks and knows-own race the same heats twice: a rider is past every tree it struck itself. Keep trunks and leave out knows-own`,
+    )
+}
+
 // Refuses the arms that would race the mind column's heats again when that is the built mind.
 function refuseSame(option, names, { knows, teach }) {
   refuseOff(option, names, 'by default now')
+  refuseTwins(option, names)
   const same = { ['knows-' + knows]: 'knows', ['teach-' + teach]: 'teach' }
   // A rider is past every trunk it struck itself, so the two lowest levels never give it one ahead, and
   // then it makes no difference what teaches.
@@ -259,6 +269,7 @@ function aroundCandidate(given) {
     for (const name of ['trunks', 'teach-falls', 'teach-strikes', 'late-on', 'late-off']) same[name] = 'knows'
   function refuse(names) {
     refuseOffCandidate('ablate', names, flags.payoffs)
+    refuseTwins('ablate', names)
     for (const name of names)
       if (Object.hasOwn(same, name))
         throw new Error(

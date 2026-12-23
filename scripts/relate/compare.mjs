@@ -14,7 +14,8 @@
 // --ablate races each named arm beside it, the mind column with one thing changed: trunks learns of no
 // tree, knows-own, knows-saw, knows-down, knows-marks, teach-falls and teach-strikes set how it learns,
 // and present is the mind before this one, which steered by its map, its snow, its trials of shortcuts and
-// what its tactics earned. An arm equal to the mind column as flagged is refused.
+// what its tactics earned. An arm equal to the mind column as flagged is refused, and so are trunks and
+// knows-own together: a rider is past every tree it struck itself, so they race the same heats.
 // placebo switches nothing off and gives the minds other random draws: what it changes is chance. repeat
 // reruns the mind and must change nothing.
 // --mind present puts that earlier mind in the mind column. Only then does --ablate or --split take
@@ -39,9 +40,8 @@
 //                                      way clear, one that also has a rival to catch, or nobody (all)
 // and the arms knows-<level>, teach-falls, teach-strikes, late-on, late-off, entry-all, entry-clear,
 // entry-chase and entry-off, each the candidate with that one thing set. The arm entry is entry-off. An
-// arm equal to the candidate as flagged is refused. A rider is past what it struck itself, so knows-own
-// races the same heats as trunks: leave it out of plans. present always acts on payoffs and tries
-// shortcuts, so under --payoffs off it changes that too.
+// arm equal to the candidate as flagged is refused, and so are trunks and knows-own together. present
+// always acts on payoffs and tries shortcuts, so under --payoffs off it changes that too.
 // trunksKnown counts trunks learned, from the riders' graphs or the stand-in's store, n/a for a mind that
 // learns of none, linedUp the riders given an entrance and startFalls the falls in the
 // first 100 m. They are diagnostics, and no evidence of an effect. So are two fields of each heat in a

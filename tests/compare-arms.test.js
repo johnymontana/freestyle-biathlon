@@ -28,8 +28,8 @@ test('each arm of a comparison races its own mind, and the header says which one
   const { mind, trunks } = row
   const marks = row['knows-marks']
   // The mind learned of trees from its graph, was held for some, and saw no mark.
-  assert.ok(mind.decided.length > 0)
-  assert.ok(mind.trunksKnown.saw > 0)
+  assert.ok(mind.decided?.length > 0)
+  assert.ok(mind.trunksKnown?.saw > 0)
   assert.equal(mind.trunksKnown.mark, 0)
   // The arm without learned trees has nothing to say of either, and the marks level read marks.
   assert.deepEqual([trunks.decided, trunks.trunksKnown], [null, null])

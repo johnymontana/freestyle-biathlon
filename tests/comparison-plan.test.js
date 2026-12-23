@@ -59,8 +59,10 @@ const BUILT = {
 const built = (over) => comparisonArms({ learning: 'off', map: 'on', mind: 'built', ...over })
 
 test('the mind column is the built mind, and each arm around it changes one thing', () => {
-  const ablate = 'trunks,knows-own,knows-down,knows-marks,teach-falls,present,repeat,placebo'
+  const ablate = 'trunks,knows-down,knows-marks,teach-falls,present,repeat,placebo'
   const { mind, placebo, ...arms } = built({ ablate })
+  // It races the heats of trunks, so no list has both.
+  arms['knows-own'] = built({ ablate: 'knows-own' })['knows-own']
   assert.deepEqual(mind, BUILT)
   assert.deepEqual(placebo, { ...BUILT, luck: placebo.luck })
   assert.ok(placebo.luck)
@@ -136,6 +138,21 @@ test('an arm that would race the candidate twice is refused, for the whole field
   )
   const { mind, trunks } = comparisonArms({ ...base, ablate: 'trunks' })
   assert.notEqual(trunks.trunks, mind.trunks)
+})
+
+test('two arms that would race the same heats as each other are refused, and the message says which to keep', () => {
+  const base = { learning: 'off', map: 'on' }
+  const twins = /trunks and knows-own race the same heats twice.*Keep trunks and leave out knows-own/
+  for (const names of ['trunks,knows-own', 'knows-own,placebo,trunks']) {
+    for (const over of [{}, { knows: 'marks' }, { teach: 'falls' }]) {
+      assert.throws(() => comparisonArms({ ...base, mind: 'built', ...over, ablate: names }), twins)
+      assert.throws(() => splitArms({ ...base, mind: 'built', ...over, split: names }), twins)
+    }
+    assert.throws(() => comparisonArms({ ...base, candidate: 'on', ablate: names }), twins)
+  }
+  // Either is raced on its own, and each beside a level that does add something.
+  for (const names of ['trunks,knows-marks', 'knows-own,knows-marks'])
+    assert.equal(Object.keys(comparisonArms({ ...base, mind: 'built', ablate: names })).length, 3)
 })
 
 test('a report names every switch of the minds that raced, read from what is raced', () => {
@@ -305,9 +322,10 @@ test('the candidate’s flags hold for every arm but the one that sets them, and
     '0,0,0,1',
   ])
   const flags = { knows: 'marks', teach: 'strikes', payoffs: 'off', late: 'off', entry: 'clear' }
-  const ablate =
-    'trunks,entry,hazards,present,knows-own,knows-saw,knows-down,knows-heard,teach-falls,late-on,entry-all'
+  const ablate = 'trunks,entry,hazards,present,knows-saw,knows-down,knows-heard,teach-falls,late-on,entry-all'
   const { mind, present, trunks, ...arms } = comparisonArms({ ...base, ...flags, ablate })
+  // It races the heats of trunks, so no list has both.
+  arms['knows-own'] = comparisonArms({ ...base, ...flags, ablate: 'knows-own' })['knows-own']
   assert.equal(learnsOf(mind), '0,2,2,2')
   assert.equal(learnsOf(trunks), '0,0,0,0')
   assert.deepEqual(
