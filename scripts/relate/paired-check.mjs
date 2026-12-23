@@ -14,6 +14,9 @@
 // Every cell of the folder must agree with itself: its name, plan and arguments (measure.json), its
 // settings, control and seeds (report.json) and its heats. On and off are not told apart by name alone:
 // a rider that learns has counted the trunks it knows (trunksKnown) and one that does not has null.
+// The key in baseline.json is a hash of the code, the settings and the ordered seeds, whatever the arms. It
+// cannot be worked out from the folder, so cells are held against each other: those that raced different
+// heats have different keys, and those of one commit that raced the same heats have one.
 //
 // A pair is one heat raced with learning on (the row's `mind`) and off (the row's arm, `trunks`), and its
 // difference is the falls on minus the falls off. The pairs of rules 2 and rules 3 are one sample at each
@@ -33,9 +36,11 @@
 // resample that was drawn, and whether it is below zero is decided on its whole-number sum.
 //
 // The mark passes when the upper end is below zero unpaced and at 30 frames. Exits 0 on a pass, 1 on a
-// miss and 2 without a verdict: when the folder is not exactly the registered shape, or when it is read
-// for information only (--from below 100001, --seeds other than 100, another --arm or --course).
-// The courses of --also never change the verdict. A fault in one is printed in place of its figures.
+// miss and 2 without a verdict: when the folder is not exactly the registered shape, when it is read
+// for information only (--from below 100001, --seeds other than 100, another --arm or --course), or when
+// anything unforeseen happens, such as output that cannot be written.
+// The figures of the courses of --also never change the verdict, and a fault in their pairs is printed in
+// their place. A cell that contradicts itself or another cell stops everything, whatever its course.
 import { readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -79,6 +84,9 @@ const PER_CELL = [
   'json',
   'save-baseline',
 ]
+// Settings that every key of a baseline.json is made from, beside the seeds, and those that no key is.
+const IN_KEY = ['courses', 'riders', 'rules', 'difficulty', 'senses', 'map', 'learning', 'fps']
+const NOT_IN_KEY = ['ablate', 'split', 'json', 'save-baseline']
 
 class Fault extends Error {}
 const need = (ok, message) => {
@@ -205,7 +213,8 @@ function readCell(folder, name) {
   need(Array.isArray(args) && args.length % 2 === 0, `cell ${name} does not record its arguments in pairs`)
   const given = new Set()
   for (let i = 0; i < args.length; i += 2) {
-    const key = String(args[i]).replace(/^--/, '')
+    need(/^--./.test(args[i]), `cell ${name} has the argument ${args[i]} where an option belongs`)
+    const key = args[i].slice(2)
     given.add(key)
     need(
       String(settings[key]) === String(args[i + 1]),
@@ -243,6 +252,8 @@ function readCell(folder, name) {
   const named = `${plan.id}-r${rules}-${fps}-${start}-${settings.learning}`
   need(name === named, `cell ${name} holds what a cell named ${named} would`)
 
+  for (const key of ['seeds', 'seed-start'])
+    need(/^[1-9]\d*$/.test(settings[key]), `cell ${name} has --${key} ${settings[key]}, not a plain number`)
   const count = Number(settings.seeds)
   need(
     Array.isArray(seeds) &&
@@ -267,8 +278,37 @@ function readCell(folder, name) {
       rows.every((list) => Array.isArray(list) && list.every(isObject)),
     `cell ${name} did not save the heats of exactly its courses`,
   )
+  const { key } = heats
+  need(/^[0-9a-f]{64}$/.test(key), `the baseline.json of cell ${name} has no key as compare.mjs makes it`)
   const arms = typeof settings.ablate === 'string' ? settings.ablate.split(',') : []
-  return { name, commit: measure.commit, settings, courses, rules, fps, seeds, report, rows, arms }
+  need(new Set(arms).size === arms.length, `cell ${name} names an arm twice: ${settings.ablate}`)
+  return { name, commit: measure.commit, settings, courses, rules, fps, seeds, report, rows, arms, key }
+}
+
+// Whether each baseline.json can be the one its cell raced, as far as the keys of other cells tell.
+function checkKeys(cells) {
+  const heats = ({ settings, seeds }) => JSON.stringify([IN_KEY.map((key) => settings[key]), seeds])
+  const inputs = ({ commit, settings }) =>
+    JSON.stringify([
+      commit,
+      Object.entries(settings)
+        .filter(([key]) => !NOT_IN_KEY.includes(key))
+        .sort(),
+    ])
+  for (const [i, cell] of cells.entries())
+    for (const other of cells.slice(0, i)) {
+      const names = `cell ${other.name} and cell ${cell.name}`
+      if (cell.key === other.key)
+        need(
+          heats(cell) === heats(other),
+          `${names} raced different heats, but their baseline.json have one key`,
+        )
+      else
+        need(
+          inputs(cell) !== inputs(other),
+          `${names} raced the same heats, but their baseline.json have two keys`,
+        )
+    }
 }
 
 function checkSettings({ name, settings }) {
@@ -291,6 +331,7 @@ function cellPairs(cell, arm) {
   const pairs = rows.map((row) => {
     const { seed } = row
     need(isWhole(seed) && seed > 0, `cell ${name} has a heat without a seed`)
+    need(isObject(row.v2), `cell ${name} has no heat of the control for seed ${seed}`)
     const falls = (key, learning) => {
       const heat = row[key]
       need(isObject(heat), `cell ${name} has no heat with learning ${learning} for seed ${seed}`)
@@ -331,8 +372,8 @@ function cellPairs(cell, arm) {
   for (const [side, reported] of sides) {
     const mean = pairs.reduce((s, p) => s + p[side], 0) / pairs.length
     need(
-      Math.abs(reported - mean) < 0.00051,
-      `cell ${name} reports ${reported} falls a heat with learning ${side}, but its saved heats give ${mean}`,
+      Number.isFinite(reported) && Math.abs(reported - mean) < 0.00051,
+      `cell ${name} reports ${JSON.stringify(reported)} falls a heat with learning ${side}, but its saved heats give ${mean}`,
     )
   }
   return pairs
@@ -392,6 +433,7 @@ export function pairedCheck(folder, { from, count, arm, course, also }) {
   }
   entries.sort((a, b) => (a.name < b.name ? -1 : 1))
   const passedOver = []
+  const all = []
   const cells = []
   for (const entry of entries) {
     const over = (why) => passedOver.push({ name: entry.name, why })
@@ -400,6 +442,8 @@ export function pairedCheck(folder, { from, count, arm, course, also }) {
     else if (entry.isFile()) over('not a folder')
     else {
       const cell = readCell(folder, entry.name)
+      // Without its heats, which may be many.
+      all.push({ ...cell, rows: null, report: null })
       const wanted = [course, ...also].filter((id) => cell.courses.includes(id))
       if (!wanted.length) over('course ' + cell.courses.join(', '))
       else if (cell.fps === '60') over('60 fps')
@@ -417,6 +461,7 @@ export function pairedCheck(folder, { from, count, arm, course, also }) {
       }
     }
   }
+  checkKeys(all)
   const judgedCells = cells.filter((cell) => cell.course === course)
   need(judgedCells.length, `no cell of ${folder} races ${course} with the arm ${arm}`)
   checkCommit(judgedCells)
@@ -556,8 +601,17 @@ export function answer(argv) {
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // Node ends with 1 on an error that nothing catches, and 1 is a miss. An error in writing comes here too.
+  process.on('uncaughtException', (error) => {
+    try {
+      process.stderr.write(`No verdict: ${error.stack}\n`)
+    } finally {
+      process.exit(2)
+    }
+  })
   const { status, stdout, stderr } = answer(process.argv.slice(2))
-  process.exitCode = status
-  process.stdout.write(stdout)
-  process.stderr.write(stderr)
+  // The verdict stands only once all of it is written.
+  process.exitCode = 2
+  const write = (stream, text, then) => (text ? stream.write(text, (error) => error || then()) : then())
+  write(process.stdout, stdout, () => write(process.stderr, stderr, () => (process.exitCode = status)))
 }

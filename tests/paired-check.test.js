@@ -1,8 +1,9 @@
 // The second computation of the on-against-off interval, from small made-up result folders.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,6 +14,9 @@ import {
   splitMix32,
   xoshiro128,
 } from '../scripts/relate/paired-check.mjs'
+// The tool imports nothing of the repository. These tests take the plan code, to build the cells that the
+// workflow would race.
+import { checkPlan, planCells } from '../scripts/relate/measure-plan.mjs'
 
 const script = fileURLToPath(new URL('../scripts/relate/paired-check.mjs', import.meta.url))
 const FROM = 900001
@@ -25,6 +29,11 @@ const heat = (falls, trunksKnown) => {
   const edge = Array.from({ length: falls - tree.length }, () => 0)
   return { falls, fallsByCause: { tree, edge }, treeFalls: tree.length, riders: 8, trunksKnown }
 }
+// As compare.mjs makes the key of a baseline.json: from the settings and the seeds, whatever the arms.
+const keyOf = ({ ablate, split, json, 'save-baseline': file, ...settings }) =>
+  createHash('sha256')
+    .update(JSON.stringify(Object.entries(settings).sort()))
+    .digest('hex')
 // Learning saves a fall in most heats and costs one in some.
 const helps = ({ seed, rules }) => ({ on: 9 + ((seed * 7 + rules) % 3), off: 11 })
 
@@ -114,7 +123,7 @@ function results(t, options = {}) {
                 fps: fps.map((f) => (f === 'unpaced' ? f : Number(f))),
                 courses: settings.courses.split(','),
                 ablate: arms,
-                flags: { learning: 'off' },
+                flags: { learning: settings.learning },
               },
               cell: {
                 name: cell.name,
@@ -133,7 +142,7 @@ function results(t, options = {}) {
                 ablations: Object.fromEntries(arms.map((arm) => [arm, { off: average(heats[i], arm) }])),
               })),
             },
-            'baseline.json': { key: 'k', baseline: heats },
+            'baseline.json': { key: keyOf(settings), baseline: heats },
           }
           after(files, cell)
           mkdirSync(join(folder, cell.name))
@@ -308,6 +317,12 @@ test('the mean is not rounded', () => {
   assert.equal(pairedInterval([[-1], [0], [0]]).mean, -1 / 3)
 })
 
+test('an upper end one fall below zero is below zero', () => {
+  // Four seeds of a hundred with one fall less: the smallest step that 200 pairs can make.
+  const p = pairedInterval(Array.from({ length: 100 }, (_, i) => [i < 4 ? -1 : 0, 0]))
+  assert.deepEqual([p.interval[1], p.belowZero], [-1 / 200, true])
+})
+
 test('the verdict is that of the bootstrap, not of the normal approximation', (t) => {
   // A few heats with many falls less, or more, pull the two upper ends to different sides of zero.
   for (const [few, others, much, little, upper, verdict] of [
@@ -334,6 +349,7 @@ test('the mark passes below zero at both pacings, and exits 0', (t) => {
   const { status, stdout, stderr } = check(results(t))
   assert.equal(status, 0, stderr)
   assert.doesNotMatch(stdout, /INFORMATION/)
+  assert.match(stdout, /\ncommit a{40}\n/)
   assert.match(stdout, /unpaced: 100 seeds, 200 pairs/)
   assert.match(stdout, /30 fps: 100 seeds, 200 pairs/)
   assert.match(stdout, /\nPASS: /)
@@ -438,6 +454,72 @@ test('the arm is raced on the first block of the registered seeds alone', (t) =>
   assert.equal(direct(results(t, { starts: [FROM, FROM + 50], count: 50 })).verdict, 'PASS')
 })
 
+// A folder of every cell that planCells makes of a plan, once the repository's own check takes the plan.
+function planFolder(t, plan) {
+  const seeds = plan.blocks.reduce((n, block) => n + (block.seeds ?? plan.seeds), 0)
+  const entry = { start: FROM, seeds, date: '2026-12-23', plan: plan.id, measured: 'a test' }
+  checkPlan(plan, [entry])
+  let folder
+  for (const cell of planCells(plan)) {
+    const given = {}
+    for (let i = 0; i < cell.args.length; i += 2) given[cell.args[i].slice(2)] = cell.args[i + 1]
+    folder = results(t, {
+      folder,
+      courses: [given.courses],
+      starts: [Number(given['seed-start'])],
+      count: Number(given.seeds),
+      fps: [given.fps],
+      ablate: given.ablate ?? 'none',
+      change: (own) => {
+        if (String(own.rules) !== given.rules) return false
+        own.name = cell.name
+        Object.assign(own.settings, given)
+        if (!given.ablate) delete own.settings.ablate
+      },
+      after: (files) => Object.assign(files['measure.json'], { plan, cell }),
+    })
+  }
+  return folder
+}
+const plan = {
+  id: 'judged',
+  seeds: 100,
+  rules: [2, 3],
+  fps: ['unpaced', 60, 30],
+  courses: ['rising-wolf', 'garden-wall'],
+  ablate: [],
+  flags: { learning: 'off' },
+}
+
+test('four blocks with the arm, the repeat and a split on the first alone', (t) => {
+  const starts = [0, 100, 200, 300].map((n) => FROM + n)
+  const blocks = starts.map((start, i) => ({ label: 'held-' + (i + 1), start }))
+  blocks[0].ablate = ['trunks', 'repeat']
+  const result = direct(planFolder(t, { ...plan, blocks, split: ['trunks'] }))
+  assert.equal(result.verdict, 'PASS')
+  for (const { course, pacings } of [result, result.also[0]])
+    for (const { fps, sum } of pacings) assert.equal(sum, total(helps, fps, course))
+  const why = (cell) =>
+    result.passedOver.filter(({ name }) => name === `judged-${cell}-off`).map((p) => p.why)
+  // Unpaced heats repeat exactly, so no cell of them races the repeat.
+  assert.deepEqual(why(`r2-unpaced-${FROM}`), ['only its other arms: split trunks'])
+  assert.deepEqual(why(`r3-30-${FROM}`), ['only its other arms: repeat, split trunks'])
+  assert.deepEqual(why(`r3-60-${FROM}`), ['60 fps'])
+  for (const start of starts.slice(1))
+    assert.deepEqual(why(`r2-30-${start}`), ['does not race the arm trunks'])
+})
+
+test('blocks with seeds of their own, and one that leaves out the arm of the plan', (t) => {
+  const blocks = [
+    { label: 'held-1', start: FROM, seeds: 60 },
+    { label: 'held-2', start: FROM + 60, seeds: 40 },
+    { label: 'held-3', start: FROM + 100, ablate: [] },
+  ]
+  const result = direct(planFolder(t, { ...plan, blocks, fps: ['unpaced', 30], ablate: ['trunks'] }))
+  assert.equal(result.verdict, 'PASS')
+  for (const { fps, sum } of result.pacings) assert.equal(sum, total(helps, fps))
+})
+
 test('60 frames, other arms and other courses are passed over and listed', (t) => {
   const folder = results(t, {
     courses: ['rising-wolf', 'logan-pass'],
@@ -476,6 +558,16 @@ test('a block that is not held out, or of another size, is information only', (t
   assert.equal(short.status, 2)
   assert.match(short.stdout, /^INFORMATION ONLY, NOT A REGISTERED BLOCK\n {2}12 seeds/)
   assert.match(short.stdout, /12 seeds, 24 pairs/)
+
+  // More seeds than the rule names are no better, however good they are.
+  const long = check(results(t, { starts: [FROM, FROM + 100] }), '--seeds', '200')
+  assert.equal(long.status, 2)
+  assert.match(
+    long.stdout,
+    /^INFORMATION ONLY, NOT A REGISTERED BLOCK\n {2}200 seeds, and the rule is for 100\n/,
+  )
+  assert.match(long.stdout, /200 seeds, 400 pairs/)
+  assert.doesNotMatch(long.stdout, /PASS|MISS/)
 })
 
 test('another arm or judged course is information only', (t) => {
@@ -496,6 +588,26 @@ const only = (edit) => ({
   },
 })
 const setting = (key, value) => only((cell) => (cell.settings[key] = value))
+// Every setting that the rule fixes, and a value that compare.mjs would take in its place.
+const elsewhere = {
+  riders: '4',
+  difficulty: 'none',
+  senses: 'off',
+  map: 'off',
+  learning: 'on',
+  candidate: 'on',
+  mind: 'present',
+  knows: 'own',
+  teach: 'falls',
+}
+const other = (key, value) =>
+  only((cell) => {
+    cell.settings[key] = value
+    // A cell is named for its learning. Its heats have the field it says.
+    if (key === 'learning') cell.name = cell.name.replace(/off$/, value)
+    if (key === 'riders')
+      for (const { mind, trunks } of cell.rows) mind.riders = trunks.riders = Number(value)
+  })
 const refusals = [
   [
     'a seed under one rule set and not the other',
@@ -543,10 +655,13 @@ const refusals = [
     /by commit a+ and cell .*-r2-unpaced-.* by commit b+/,
   ],
   ['no commit', only((cell) => (cell.commit = 'main')), /does not name its commit/],
+  ['a commit cut short', { change: (cell) => (cell.commit = 'aaaaaaa') }, /not name its commit/],
   ['a course named twice', { courses: ['rising-wolf,rising-wolf'] }, /names a course twice/],
-  ['another difficulty', setting('difficulty', 'none'), /raced --difficulty none/],
-  ['another field size', setting('riders', '4'), /raced --riders 4/],
-  ['another mind', setting('knows', 'own'), /raced --knows own/],
+  ...Object.entries(elsewhere).map(([key, value]) => [
+    `another setting: ${key} ${value}`,
+    other(key, value),
+    new RegExp(`raced --${key} ${value}, and the rule is for ${key} `),
+  ]),
   ['a setting the rule does not know', setting('payoffs', 'on'), /does not know: payoffs on/],
   [
     'a pair with two field sizes',
@@ -622,7 +737,8 @@ test('no verdict on anything but the registered shape', async (t) => {
     await t.test(name, (t) => refused(check(results(t, options)), message))
 })
 
-// Each fault that one heat or one cell can hold, planted in each of the four cells in turn.
+// Each fault that one heat or one cell can hold, planted in each of the four cells in turn. The last ones
+// change the files that are made from the cell.
 const sidesOf = (what, edit, message) => [
   [what + ', learning on', (cell) => edit(cell.rows[3], 'mind'), new RegExp(`learning on: ${message}`)],
   [what + ', learning off', (cell) => edit(cell.rows[3], 'trunks'), new RegExp(`learning off: ${message}`)],
@@ -654,17 +770,40 @@ const planted = [
     (row, side) => (row[side].trunksKnown = side === 'mind' ? null : {}),
     'trunksKnown is (null|{}),',
   ),
+  [
+    'a report of other falls with learning on',
+    (cell, { 'report.json': r }) => (r.report[0].mind.fallsPerHeat = 2),
+    /reports 2 falls a heat with learning on, but/,
+    true,
+  ],
+  [
+    'a report of other falls with learning off',
+    (cell, { 'report.json': r }) => (r.report[0].ablations.trunks.off.fallsPerHeat = 99),
+    /reports 99 falls a heat with learning off, but/,
+    true,
+  ],
+  [
+    'the key of the cell at the other pacing',
+    ({ settings }, { 'baseline.json': b }) =>
+      (b.key = keyOf({ ...settings, fps: settings.fps === '30' ? 'unpaced' : '30' })),
+    /cell .* and cell .* raced different heats, but their baseline\.json have one key/,
+    true,
+  ],
+  ['no key', (cell, { 'baseline.json': b }) => delete b.key, /baseline\.json of cell .* has no key/, true],
 ]
 test('a fault in any one cell, on either side, leaves no verdict', async (t) => {
-  for (const [name, edit, message] of planted)
+  for (const [name, edit, message, made] of planted)
     for (const fps of ['unpaced', '30'])
       for (const rules of [2, 3])
         await t.test(`${name}, rules ${rules}, ${fps}`, (t) => {
-          const change = (cell) => {
-            if (cell.rules === rules && cell.fps === fps) edit(cell)
+          const plant = (cell, files) => {
+            if (cell.rules === rules && cell.fps === fps) edit(cell, files)
           }
+          const options = made
+            ? { after: (files, cell) => plant(cell, files) }
+            : { change: (cell) => plant(cell) }
           // Ten seeds are read as a hundred are, and sooner.
-          const result = check(results(t, { count: 10, change }), '--seeds', '10')
+          const result = check(results(t, { count: 10, ...options }), '--seeds', '10')
           refused(result, message)
           assert.match(result.stderr, new RegExp(`cell demo-rising-wolf-r${rules}-${fps}-`))
         })
@@ -674,6 +813,54 @@ test('a seed raced by two cells has no verdict', (t) => {
   const folder = results(t)
   results(t, { folder, id: 'again' })
   assert.throws(() => direct(folder), /rules 2: seed 900001 is there twice/)
+})
+
+test('a baseline.json of another cell is known by its key, though its falls fit', (t) => {
+  // The same falls in every cell, so nothing but the key tells one file from another.
+  const falls = ({ i }) => ({ on: 9 + (i % 3), off: 11 })
+  const swap = (from, to, options) => {
+    const files = {}
+    const after = (own, cell) => (files[`r${cell.rules}-${cell.fps}`] = { own, cell })
+    const folder = results(t, { count: 10, falls, after, ...options })
+    const { cell } = files[to]
+    writeFileSync(join(folder, cell.name, 'baseline.json'), JSON.stringify(files[from].own['baseline.json']))
+    return () => direct(folder, { count: 10 })
+  }
+  const fault = /raced different heats, but their baseline\.json have one key/
+  assert.throws(swap('r2-30', 'r3-30'), fault)
+  assert.throws(swap('r3-unpaced', 'r3-30'), fault)
+  // Heats of 60 frames equal the unpaced ones, and are passed over. Their file is not another's all the same.
+  assert.throws(swap('r2-60', 'r2-unpaced', { fps: ['unpaced', '60', '30'] }), fault)
+  assert.equal(swap('r2-30', 'r2-30')().pacings.length, 2)
+})
+
+test('cells that raced the same heats beside other arms have one key', (t) => {
+  const beside = (options) => {
+    const folder = results(t, { count: 10 })
+    results(t, { count: 10, folder, id: 'arms', ablate: 'placebo', ...options })
+    return () => direct(folder, { count: 10 })
+  }
+  const odd = ({ 'baseline.json': b }) => (b.key = [...b.key].reverse().join(''))
+  assert.equal(beside()().pacings.length, 2)
+  assert.throws(beside({ after: odd }), /raced the same heats, but their baseline\.json have two keys/)
+  // The key covers the seeds too.
+  const stale = ({ 'baseline.json': b }, { settings }) =>
+    (b.key = keyOf({ ...settings, 'seed-start': String(FROM) }))
+  assert.throws(
+    beside({ from: FROM + 10, after: stale }),
+    /different heats, but their baseline\.json have one/,
+  )
+  // Other code makes another key.
+  const change = (cell) => {
+    cell.commit = 'b'.repeat(40)
+  }
+  assert.equal(beside({ after: odd, change })().pacings.length, 2)
+})
+
+test('a report is rounded to a thousandth', (t) => {
+  // 161 falls in 16 heats are 10.0625 a heat, which is reported as 10.063: as far off as rounding goes.
+  const folder = results(t, { count: 16, falls: ({ i }) => ({ on: i ? 10 : 11, off: 12 }) })
+  assert.equal(direct(folder, { count: 16 }).pacings[0].sum, -62)
 })
 
 // Every cell of a good folder says the same thing of itself in several places. One place is changed.
@@ -695,6 +882,17 @@ const both = (key, value) => (files, own) => {
     files['measure.json'].plan.blocks[0].start = Number(value)
     files['measure.json'].cell.name = own.name = own.name.replace(String(FROM), value)
   } else files['measure.json'].plan[key] = Number(value)
+}
+const everywhere = (key, value) => (files, own) => {
+  const { plan, cell } = files['measure.json']
+  cell.args[cell.args.indexOf('--' + key) + 1] = value
+  files['report.json'].settings[key] = value
+  if (key === 'seeds') plan.seeds = value
+  if (key === 'ablate') plan.ablate = value.split(',')
+  if (key === 'seed-start') {
+    plan.blocks[0].start = value
+    cell.name = own.name = own.name.replace(String(FROM), value)
+  }
 }
 const sides = (edit) => (files) => files['baseline.json'].baseline[0].forEach(edit)
 const contradictions = [
@@ -724,6 +922,21 @@ const contradictions = [
     saved((r) => (r.control = r.control === 'v2' ? 'v3' : 'v2')),
     /the control v/,
   ],
+  ['no settings', saved((r) => delete r.settings), /does not record its settings/],
+  [
+    'arguments without dashes',
+    measure(({ cell }) => (cell.args[4] = 'rules')),
+    /the argument rules where an/,
+  ],
+  ['seeds as 1e2', everywhere('seeds', '1e2'), /has --seeds 1e2, not a plain number/],
+  ['a first seed as 9.00001e5', everywhere('seed-start', '9.00001e5'), /has --seed-start 9\.00001e5, not a/],
+  ['an arm named twice', everywhere('ablate', 'trunks,trunks'), /names an arm twice: trunks,trunks/],
+  ['no heat of the control', sides((row) => delete row.v2), /no heat of the control for seed 900001/],
+  ...[String, (mean) => [mean], () => null].map((as) => [
+    `a reported mean as ${JSON.stringify(as(9))}`,
+    saved(({ report }) => (report[0].mind.fallsPerHeat = as(report[0].mind.fallsPerHeat))),
+    /reports ("[\d.]+"|\[[\d.]+\]|null) falls a heat with learning on, but/,
+  ]),
   ['no control', saved((r) => delete r.control), /against the control undefined/],
   ['no plan', measure((m) => delete m.plan), /the plan of cell .* has no cell of/],
   ['a plan of other rules', planOf((p) => (p.rules = [4])), /has no cell of rules 2/],
@@ -781,13 +994,64 @@ test('no verdict on cells that contradict themselves', async (t) => {
   })
 })
 
+test('a block labelled tuning ends at seed 100', (t) => {
+  const at = (from) => {
+    const after = ({ 'measure.json': m }) => (m.cell.label = m.plan.blocks[0].label = 'tuning')
+    return () => direct(results(t, { from, after }), { from })
+  }
+  assert.equal(at(1)().verdict, null)
+  assert.throws(at(2), /is labelled tuning, and its seeds from 2 are not/)
+})
+
+test('a course named twice in --also is printed once', (t) => {
+  const { also } = json(check(results(t), '--also', 'garden-wall,garden-wall,rising-wolf', '--json'))
+  assert.deepEqual(also, [{ course: 'garden-wall', absent: true }])
+})
+
+test('output that cannot be written is never a miss', { concurrency: true }, async (t) => {
+  const from = ['--from', String(FROM)]
+  const miss = results(t, { falls: () => ({ on: 11, off: 11 }) })
+  // The exit code of the command with one of its outputs, 1 or 2, given another end.
+  const ended = (argv, broken, end) => {
+    const stdio = ['ignore', 'pipe', 'pipe']
+    stdio[broken] = end
+    const child = spawn(process.execPath, [script, ...argv], { stdio })
+    // A pipe is closed here long before the child has started, so before it writes.
+    if (end === 'pipe') child.stdio[broken].destroy()
+    child.stdio[3 - broken].resume()
+    return new Promise((resolve) => child.on('close', resolve))
+  }
+  const ends = [
+    ['a pass', 1, results(t), ...from],
+    ['a miss', 1, miss, ...from],
+    ['a refusal', 2, miss],
+  ]
+  await Promise.all(
+    ends.flatMap(([name, broken, ...argv]) => [
+      t.test(name + ' into a closed pipe', async () => {
+        assert.equal(await ended(argv, broken, 'pipe'), 2)
+      }),
+      t.test(name + ' onto a full disk', { skip: !existsSync('/dev/full') }, async () => {
+        const full = openSync('/dev/full', 'w')
+        const status = ended(argv, broken, full)
+        closeSync(full)
+        assert.equal(await status, 2)
+      }),
+    ]),
+  )
+})
+
 test('no verdict: a command that is not complete', (t) => {
   const folder = results(t, { count: 2 })
   for (const [args, message] of [
     [[folder], /--from is not given/],
     [[folder, '--from', '9e5'], /--from must be a whole number/],
     [[folder, '--from', '900001', '--seeds', '1'], /--seeds must be a whole number of 2 or more/],
-    [[folder, '--from', '900001', '--arm', 'v2'], /--arm v2 is not an arm/],
+    [[folder, '--from', '4294967296'], /--from must be a whole number/],
+    ...['v2', 'mind', 'split', 'seed'].map((arm) => [
+      [folder, '--from', '900001', '--arm', arm],
+      new RegExp(`--arm ${arm} is not an arm`),
+    ]),
     [[folder, '--from', '900001', '--form'], /--form/],
     [[join(folder, 'none'), '--from', '900001'], /cannot read the folder/],
   ]) {
