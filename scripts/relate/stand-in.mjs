@@ -183,8 +183,7 @@ export function entrances(heat, { clear = false, chase = false } = {}) {
   const chosen = (row, at, riders) => wayClear(row, at, riders) && (!chase || hasRival(at, riders))
   function open(row, rider, at, witnessed) {
     const of = answers.get(row)
-    if (!of.has(rider.id) && at.d >= row.from)
-      of.set(rider.id, !picks || chosen(row, at, witnessed.riders))
+    if (!of.has(rider.id) && at.d >= row.from) of.set(rider.id, !picks || chosen(row, at, witnessed.riders))
     return of.get(rider.id) ?? !picks
   }
   // Notes the first time a rider is given a row. place is for whoever reads the measures and not something
