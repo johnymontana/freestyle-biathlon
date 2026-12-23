@@ -97,9 +97,9 @@ These options of `openMinds` ([minds.js](src/relate/minds.js)) and `runMindHeat`
 | `routes` | `false` | Lanes along the cheapest route on the rider’s private map. Its gain came from the prices every rider starts with, not from what one learned |
 | `hazards` | `false` | Lanes round ice and wells the rider believes in. On Rising Wolf they changed neither falls nor overtakes measurably |
 | `trials`, `veto` | `false` | The trial of a shortcut in a rolled-back transaction, and refusing the fork it comes out against. Refusals cost the riders time |
-| `payoffs` | `false` | Choosing a tactic by what it earned against this rival. The outcomes are still recorded. Acting on them changed no result within a heat |
+| `payoffs` | `false` | Choosing a tactic by what it earned against this rival. The outcomes are still recorded. Acting on them won no place, and in one experiment on tuning seeds riders overtook less often with it |
 
-[ADR 0054](docs/adr/ADR/0054.md) describes the routes and the payoffs. Run `node --test tests/mind-trees.test.js tests/mind-holds.test.js tests/holds.test.js tests/mind-turn.test.js tests/mind-record.test.js tests/minds-equal.test.js` to check the default mind, and `node --test tests/mind-map.test.js tests/learn.test.js tests/shortcut.test.js` for the parts behind options. `minds-equal` takes a minute or two on four cores. It checks that the graph and a plain JavaScript list of struck trees in its place race the same heats, event for event.
+[ADR 0060](docs/adr/ADR/0060.md) describes the learned trees, the holds and these options, with the figures behind them. [ADR 0054](docs/adr/ADR/0054.md) describes the routes and the payoffs, and [ADR 0055](docs/adr/ADR/0055.md) the trial. Run `node --test tests/mind-trees.test.js tests/mind-holds.test.js tests/holds.test.js tests/mind-turn.test.js tests/mind-record.test.js tests/minds-equal.test.js` to check the default mind, and `node --test tests/mind-map.test.js tests/learn.test.js tests/shortcut.test.js` for the parts behind options. `minds-equal` takes a minute or two on four cores. It checks that the graph and a plain JavaScript list of struck trees in its place race the same heats, event for event.
 
 For a headless comparison of what the rider learns, pass `routes: true` and `map: 'blind'` to `runMindHeat`. Without `routes` no default turn reads the map’s prices. The piste planner still follows the public course geometry, line speed and gates. It omits scouting factors at startup and makes the usual reprice calls with empty factors. With `hazards` and `trials` on, beliefs still reach the emergency dodge and shortcut trial. Compare with `routes: true` and `map: true` on the same heats to measure the effect of belief prices on the piste.
 
@@ -153,7 +153,7 @@ To start a run:
 5. Run `node scripts/relate/fetch-measure.mjs <id> --out DIR` once cells finish. It needs `gh` and `unzip`, keeps cells it already has and names those still missing. At most eight cells run at a time. Artifacts last 90 days.
 6. For the two outcome marks, run `node scripts/relate/marks.mjs DIR`.
 
-The outcome marks (#430) are judged on 400 held-out seeds: falls per heat at most 1.05 times the rule policy’s and overtakes per kilometre at least 0.95 times, for every ruleset, frame rate and course. A runner takes at most 100 seeds, so register the 400 as one range and split it into four blocks. `HELD_OUT_START` stands for the first seed. The first block also races the feature arms:
+The outcome marks (#430) are judged on 400 held-out seeds: falls per heat at most 1.05 times the rule policy’s and overtakes per kilometre at least 0.95 times, for every ruleset, frame rate and course. A runner takes at most 100 seeds, so register the 400 as one range and split it into four blocks. `HELD_OUT_START` stands for the first seed. The first block also races the mind with tree learning off:
 
 ```json
 { "start": HELD_OUT_START, "seeds": 400, "date": "2026-12-23", "plan": "p1-final", "measured": "The outcome marks of package 1" }
@@ -161,7 +161,7 @@ The outcome marks (#430) are judged on 400 held-out seeds: falls per heat at mos
 
 ```json
 "blocks": [
-  { "label": "held-out-1", "start": HELD_OUT_START, "ablate": ["map", "knowledge", "payoffs", "what-if", "repeat"] },
+  { "label": "held-out-1", "start": HELD_OUT_START, "ablate": ["trunks"] },
   { "label": "held-out-2", "start": HELD_OUT_START + 100 },
   { "label": "held-out-3", "start": HELD_OUT_START + 200 },
   { "label": "held-out-4", "start": HELD_OUT_START + 300 }
