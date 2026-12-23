@@ -134,6 +134,23 @@ test('a mind exactly at both marks passes every cell, over the held-out blocks a
   assert.match(markdown, /\*\*PASS: all 36 checks meet their mark\.\*\*$/m)
 })
 
+test('split arms and what they saved change nothing in the verdict', (t) => {
+  // The first block races them, so here it is a held-out one.
+  const blocks = full.blocks.slice(1)
+  const verdict = (split, change) => {
+    const { status, stdout } = run(
+      results(t, { plan: { ...full, blocks, ...(split && { split }) }, ledger: fullLedger, change }),
+      '--json',
+    )
+    return { status, ...JSON.parse(stdout) }
+  }
+  const raced = verdict(['map'], ({ baseline }) => {
+    for (const row of baseline.flat()) row.split = { map: [] }
+  })
+  assert.equal(raced.status, 0)
+  assert.deepEqual(raced, verdict())
+})
+
 test('one cell a hair past either mark fails the verdict and shows why', (t) => {
   for (const [mark, field, value, shown] of [
     ['falls', 'falls', 21.01, '1.050001'],
