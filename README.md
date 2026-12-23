@@ -49,3 +49,4 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `p1-b6-report.md`: the report of the fixer of finding B6 (Relate files fetched without `?relate=1`), word for word. `start-p1-b6-verify.md`: the starting message of its verifier.
 - `pace-t-verify-report.md`: the report of the verifier of work 2 piece T (the draw loop and the turn trace), with its correction.
 - `marks-look-report.md`: the report of the prototype of what a struck tree could look like (pictures on the branch `claude/relate-marks-look`, folder `captures/marks-look/`).
+- `start-pace-t-fix.md`: the starting message of the fixer of work 2 piece T (branch `claude/relate-pace-t2`).
