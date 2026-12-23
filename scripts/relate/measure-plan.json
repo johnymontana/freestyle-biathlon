@@ -1,11 +1,11 @@
 {
-  "id": "p1-smoke",
-  "purpose": "Proves the commit-started comparison end to end. Judges nothing.",
+  "id": "p1-smoke-2",
+  "purpose": "Proves the changed gate and comparison cells without feature arms, end to end. Judges nothing.",
   "blocks": [{ "label": "tuning", "start": 1 }],
   "seeds": 3,
-  "rules": [2],
-  "fps": [60],
+  "rules": [2, 3],
+  "fps": ["unpaced", 30],
   "courses": ["logan-pass"],
-  "ablate": ["map"],
+  "ablate": [],
   "flags": { "learning": "off" }
 }
