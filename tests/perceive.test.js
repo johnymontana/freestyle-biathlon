@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Heat } from '../src/heat.js'
-import { VIEW, WITNESSED, perceive } from '../src/rivals/perceive.js'
+import { VIEW, WITNESSED, perceive, strikeOf } from '../src/rivals/perceive.js'
 import * as catalog from '../src/relate/statements/mind.js'
 import { read } from './count.js'
-import { course, engine, entries, lattice, lines } from './minds.js'
+import { course, dt, engine, entries, lattice, lines, mindHeat } from './minds.js'
 
 const { createMind, freeMind, perceive: perceiveMind, decide } = await import('../src/relate/mind.js')
+const standIn = await import('../scripts/relate/stand-in.mjs')
 
 // A fixture heat of six riders placed by hand on Rising Wolf, all skiing on the piste.
 function fixture() {
@@ -104,6 +105,337 @@ test('a rider witnesses events in its view since its last turn, not a shove 200 
     perceive(me, heat, { since: got.next }).seen.map((e) => [e.kind, e.rider, e.other]),
     [['knockdown', 'w', 'x']],
   )
+})
+
+// The fixture heat with a log to write struck trees in, and what its first rider, at 1,000 m, is told of
+// them. A strike lies 1.2346 m across, and events come a second apart.
+function struck() {
+  const heat = fixture()
+  const [me, other, third] = heat.riders
+  const log = (kind, rider, d, extra = {}) => {
+    const seq = heat.events.length
+    heat.events.push({
+      seq,
+      t: seq + 0.12345,
+      rider: rider.id,
+      kind,
+      d,
+      x: 0,
+      line: -1,
+      ax: 1.23456,
+      ...extra,
+    })
+    return seq
+  }
+  const tree = (rider, d, extra) => log('tree', rider, d, extra)
+  const fall = (rider, d, extra) => log('fall', rider, d, { cause: 'tree', ...extra })
+  const look = (options) => perceive(me, heat, options).strikes
+  return { heat, me, other, third, tree, fall, look }
+}
+const strikes = { teach: 'strikes' }
+
+test('a rider is told of the trunk it struck, wherever it slid to', () => {
+  const { me, tree, fall, look } = struck()
+  tree(me, 900.00049)
+  assert.deepEqual(look(), [])
+  const crashed = {
+    seq: 0,
+    how: 'crashed',
+    mine: true,
+    rider: me.id,
+    line: -1,
+    d: 900,
+    x: 1.235,
+    t: 0.123,
+    fall: null,
+  }
+  assert.deepEqual(look(strikes), [crashed])
+  fall(me, 930)
+  assert.deepEqual(look(), [{ ...crashed, fall: 1 }])
+  assert.deepEqual(look(strikes), [{ ...crashed, fall: 1 }])
+  // Only what is new since the last look.
+  assert.deepEqual(look({ since: 2, ...strikes }), [])
+})
+
+test('a rider is told of a strike in its view and of none outside it', () => {
+  const { me, other, tree, look } = struck()
+  const last = (d, extra) => {
+    const since = tree(other, d, extra)
+    return look({ since, ...strikes }).map((s) => [s.seq - since, s.how, s.mine, s.rider, s.d, s.fall])
+  }
+  const saw = (d) => [[0, 'saw', false, other.id, d, null]]
+  assert.deepEqual(last(1080), saw(1080))
+  assert.deepEqual(last(980), saw(980))
+  assert.deepEqual(last(1081), [])
+  assert.deepEqual(last(979), [])
+  assert.deepEqual(last(1010, { line: 0 }), [])
+  // On a fork it sees neither the piste nor, for now, a trunk struck on the fork.
+  me.race.line = course.glades[0]
+  assert.deepEqual(last(1010), [])
+  assert.deepEqual(last(1010, { line: 0 }), [])
+})
+
+test('a strike in the air is told with the fall that follows on landing', () => {
+  const { me, other, third, tree, fall, look } = struck()
+  tree(other, 1050)
+  // Another rider's strike in between is not the one.
+  tree(third, 1052)
+  assert.deepEqual(look(), [])
+  assert.deepEqual(
+    look(strikes).map((s) => [s.seq, s.fall]),
+    [
+      [0, null],
+      [1, null],
+    ],
+  )
+  fall(other, 1072)
+  const saw = {
+    seq: 0,
+    how: 'saw',
+    mine: false,
+    rider: other.id,
+    line: -1,
+    d: 1050,
+    x: 1.235,
+    t: 0.123,
+    fall: 2,
+  }
+  assert.deepEqual(look({ since: 2 }), [saw])
+  // The strike was told before. It is told again with its fall.
+  assert.deepEqual(look({ since: 2, ...strikes }), [saw])
+  // In one look, both events make one strike, in the order the strikes came.
+  assert.deepEqual(
+    look(strikes).map((s) => [s.seq, s.fall]),
+    [
+      [0, 2],
+      [1, null],
+    ],
+  )
+  // A strike in view whose fall was out of view has no fall as far as the rider knows.
+  me.race.d = 980
+  assert.deepEqual(look(), [])
+  assert.deepEqual(
+    look(strikes).map((s) => [s.seq, s.fall]),
+    [
+      [0, null],
+      [1, null],
+    ],
+  )
+})
+
+test('a fall in view tells of a strike that was not', () => {
+  const { me, other, tree, fall, look } = struck()
+  tree(other, 978)
+  fall(other, 990)
+  for (const options of [{}, strikes])
+    assert.deepEqual(
+      look(options).map((s) => [s.how, s.d, s.fall]),
+      [['saw', 978, 1]],
+    )
+  // Not a fall out of view, a fall of another cause, or a strike on a fork.
+  tree(other, 1081)
+  fall(other, 1090)
+  tree(other, 1100)
+  fall(other, 1040, { cause: 'balance' })
+  tree(other, 1010, { line: 0 })
+  fall(other, 1030)
+  assert.deepEqual(look({ since: 2 }), [])
+  // Nor the rider's own on a fork.
+  tree(me, 1000, { line: 0 })
+  fall(me, 1000, { line: 0 })
+  assert.deepEqual(look({ since: 8 }), [])
+})
+
+test('a mark is seen ahead on the rider’s own snow, and says neither who nor when', () => {
+  const { heat, me, other, tree, fall, look } = struck()
+  tree(other, 1079)
+  const marks = { marks: true, since: 1 }
+  assert.deepEqual(look({ ...marks, ...strikes, since: 1 }), [
+    { seq: 0, how: 'mark', mine: false, rider: null, line: -1, d: 1079, x: 1.235, t: null, fall: null },
+  ])
+  // Without a fall it teaches only when strikes do.
+  assert.deepEqual(look(marks), [])
+  fall(other, 1095)
+  const since = heat.events.length
+  const seen = (options) => look({ marks: true, since, ...options }).map((s) => [s.seq, s.how, s.fall])
+  assert.deepEqual(seen(), [[0, 'mark', null]])
+  assert.deepEqual(look({ since }), [])
+  // 81 m off, and behind, there is none. At 0 and 80 m there is.
+  for (const [d, n] of [
+    [998, 0],
+    [999, 1],
+    [1079, 1],
+    [1079.1, 0],
+  ]) {
+    me.race.d = d
+    assert.equal(seen().length, n, `from ${d} m`)
+  }
+  me.race.d = 1000
+  // None from a fork, and none of a strike on one.
+  me.race.line = course.glades[0]
+  assert.deepEqual(seen(), [])
+  me.race.line = null
+  tree(other, 1010, { line: 0 })
+  fall(other, 1010, { line: 0 })
+  assert.deepEqual(seen(), [[0, 'mark', null]])
+  // Its own old strike is a mark like any other. In the look that also saw or made a strike, it is that.
+  const mine = tree(me, 1020)
+  fall(me, 1020)
+  assert.deepEqual(look({ marks: true, since: heat.events.length })[1], {
+    ...{ seq: mine, how: 'mark', mine: false, rider: null, line: -1 },
+    ...{ d: 1020, x: 1.235, t: null, fall: null },
+  })
+  assert.deepEqual(seen({ since: mine }), [
+    [0, 'mark', null],
+    [mine, 'crashed', mine + 1],
+  ])
+  const theirs = tree(other, 1030)
+  fall(other, 1030)
+  assert.deepEqual(seen({ since: theirs }).at(-1), [theirs, 'saw', theirs + 1])
+})
+
+test('a rider down at a tree in view ahead tells of its strike, until it is up', () => {
+  const { heat, me, other, tree, fall, look } = struck()
+  tree(other, 1070)
+  fall(other, 1075)
+  // An older strike of its own, and one it slid into since, are not what it lies there from.
+  tree(other, 1078)
+  const since = heat.events.length
+  const lie = (over = {}) => {
+    Object.assign(other.race, { d: 1079, line: null, down: { cause: 'tree', t: 1 } }, over)
+    return look({ since, down: true })
+  }
+  const saw = {
+    seq: 0,
+    how: 'saw',
+    mine: false,
+    rider: other.id,
+    line: -1,
+    d: 1070,
+    x: 1.235,
+    t: 0.123,
+    fall: 1,
+  }
+  assert.deepEqual(lie(), [saw])
+  assert.deepEqual(look({ since }), [])
+  assert.deepEqual(look({ since, down: true, ...strikes }), [saw])
+  // Surer than the mark at the same place, which is all that is left of the later strike.
+  assert.deepEqual(
+    look({ since, down: true, marks: true, ...strikes }).map((s) => [s.seq, s.how]),
+    [
+      [0, 'saw'],
+      [2, 'mark'],
+    ],
+  )
+  assert.equal(lie({ d: 1000 }).length, 1)
+  assert.equal(lie({ d: 1080 }).length, 1)
+  assert.deepEqual(lie({ d: 1081 }), [])
+  assert.deepEqual(lie({ d: 999 }), [])
+  assert.deepEqual(lie({ line: course.glades[0] }), [])
+  assert.deepEqual(lie({ down: { cause: 'balance', t: 1 } }), [])
+  assert.deepEqual(lie({ down: null }), [])
+  // From a fork a rider does not see one lying on the piste, nor does a rider see itself.
+  lie()
+  me.race.line = course.glades[0]
+  assert.deepEqual(look({ since, down: true }), [])
+  me.race.line = null
+  other.race.down = null
+  me.race.down = { cause: 'tree', t: 1 }
+  tree(me, 1000)
+  fall(me, 1000)
+  assert.deepEqual(look({ since: heat.events.length, down: true }), [])
+})
+
+test('down reads nothing of a rider that is out of view', () => {
+  const { heat, me, look } = struck()
+  heat.riders.slice(1).forEach((r, i) => {
+    r.race.d = [1081, 999, 1010, 1300, 500][i]
+    if (i === 2) r.race.line = course.glades[0]
+    Object.defineProperty(r.race, 'down', { get: () => assert.fail(r.id + ' is out of view') })
+  })
+  assert.deepEqual(look({ down: true }), [])
+  me.race.d = 1005
+  assert.throws(() => look({ down: true }), /out of view/)
+})
+
+const LEVELS = [
+  {},
+  { teach: 'strikes' },
+  { down: true },
+  { marks: true },
+  { teach: 'strikes', down: true, marks: true },
+]
+
+test('no option changes anything else a rider perceives, and the same look twice is the same', () => {
+  const heat = new Heat(course, entries(), { seed: 4, rules: '2' })
+  const since = new Map()
+  const told = LEVELS.map(() => 0)
+  while (!heat.done && heat.clock < 900) {
+    heat.update(dt, new Set(), 0)
+    if (heat.ticks % 12) continue
+    for (const rider of heat.riders) {
+      if (rider.race.phase !== 'ski') continue
+      const from = since.get(rider) ?? 0
+      const { strikes: usual, ...plain } = perceive(rider, heat, { since: from })
+      assert.deepEqual(Object.keys(plain), ['situation', 'near', 'seen', 'next'])
+      LEVELS.forEach((options, i) => {
+        const { strikes: some, ...rest } = perceive(rider, heat, { since: from, ...options })
+        assert.deepEqual(rest, plain)
+        assert.deepEqual(perceive(rider, heat, { since: from, ...options }).strikes, some)
+        // Each option adds: what the usual look tells is told under every one.
+        for (const s of usual)
+          assert.deepEqual(
+            some.find((o) => o.seq === s.seq),
+            s,
+          )
+        told[i] += some.length
+      })
+      since.set(rider, plain.next)
+    }
+  }
+  assert.ok(heat.done)
+  assert.ok(
+    told.every((n, i) => (i ? n > told[0] : n > 0)),
+    told.join(),
+  )
+})
+
+test('over a heat a rider is told of the strikes the stand-in teaches it, from the same source', async () => {
+  assert.equal(standIn.strikeOf, strikeOf)
+  const kinds = []
+  for (const teach of standIn.TEACH)
+    for (const knows of ['saw', 'marks'])
+      kinds.push({ teach, knows, marks: knows === 'marks', told: new Map() })
+  // The heat is raced on the usual level. The others learn beside it and steer nobody.
+  const trunks = (heat) => {
+    for (const kind of kinds) kind.memory = standIn.trunkMemory(heat, kind)
+    return {
+      // Called in the tick of the look, so the heat is as the rider saw it.
+      observe(rider, witnessed) {
+        for (const { teach, marks, memory, told } of kinds) {
+          const got = perceive(rider, heat, { since: witnessed.from, teach, marks })
+          assert.equal(got.next, witnessed.to)
+          assert.deepEqual(got.seen, witnessed.seen)
+          for (const { seq, how } of got.strikes) {
+            const key = rider.id + '@' + seq
+            told.set(key, [...(told.get(key) ?? []), how])
+          }
+          memory.observe(rider, witnessed)
+        }
+      },
+      rows: (rider, at) => kinds.map(({ memory }) => memory.rows(rider, at))[0],
+    }
+  }
+  await mindHeat({ trunks, routes: false, hazards: false, veto: false })
+  const surest = (hows) => standIn.SOURCES.find((s) => hows.includes(s))
+  for (const { teach, knows, memory, told } of kinds) {
+    const name = `${knows} ${teach}`
+    const rows = memory.learned()
+    const keys = (r) => [...r.strikes].map((seq) => r.knower + '@' + seq)
+    assert.deepEqual([...told.keys()].sort(), rows.flatMap(keys).sort(), name)
+    for (const r of rows) assert.equal(surest(keys(r).flatMap((k) => told.get(k))), r.source, name)
+    assert.ok(rows.some((r) => r.source === 'saw') && rows.some((r) => r.source === 'crashed'), name)
+  }
 })
 
 test('perception reaches the mind: the situation, four NEAR riders replaced each turn and the newest 32 Seen', async () => {
