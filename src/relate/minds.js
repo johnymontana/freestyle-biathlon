@@ -535,10 +535,7 @@ export async function openMinds(
     // Last turn's sightings are now in the graph. This turn sees current traffic and reads
     // the private map before any writes. Its own observations inform the next turn.
     const decision = await readTurn(paced, mind, at.station, seen.near)
-    if (!decision) {
-      stats.records.unread++
-      return
-    }
+    if (!decision) return
     // As with snow, a route or ranking prepared on the last turn can only
     // apply if it still describes the current piste or contest.
     if (routes && !snap.line) {
@@ -630,6 +627,8 @@ export async function openMinds(
         pending.done = true
         state.recording = null
         stats.finished++
+        // Without a decision the turn ended at its read, which came back empty or threw.
+        if (pending.result === undefined) stats.records.unread++
         stats.turnMs.push(clock.work() - before - state.suspendedMs)
       })
     state.pending = pending

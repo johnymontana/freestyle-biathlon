@@ -291,11 +291,16 @@ test('one record a turn races the same heat as a call per statement, and its tap
 })
 
 // A field of one rider at an ice patch whose records fail while `failing()` says so.
-async function faulty(t, failing) {
+async function faulty(t, failing, { failRead } = {}) {
   const db = await mindEngine({ worker: true })
   const messages = []
+  let reads = 0
   const slow = {
     ...db,
+    async call(handle, statement, ...rest) {
+      if (statement === catalog.turn && ++reads === failRead) throw new Error('mind.turn: test failure')
+      return db.call(handle, statement, ...rest)
+    },
     async record(handle, message, samples) {
       messages.push(structuredClone(message))
       if (failing(messages.length)) throw new Error('mind.sawSnow: test failure')
@@ -356,6 +361,16 @@ test('a record that can never be written is dropped after three turns, and what 
   const { dropped } = records
   await field.close()
   assert.ok(records.dropped > dropped)
+})
+
+test('every finished turn is counted once, also one whose decision read throws', async (t) => {
+  const { field, step } = await faulty(t, (n) => n === 2, { failRead: 3 })
+  while (field.stats.turns < 12) await step()
+  await field.settle()
+  const { committed, failed, empty, unread } = field.stats.records
+  assert.equal(unread, 1)
+  assert.equal(failed, 1)
+  assert.equal(committed + failed + empty + unread, field.stats.finished)
 })
 
 test('on simulated time a paced heat repeats exactly, however busy the machine is', async () => {
