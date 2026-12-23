@@ -56,7 +56,7 @@ export const recordStrike = statement(
    FOREACH (o IN CASE WHEN r IS NULL THEN [] ELSE [r] END | MERGE (s)-[:BY]->(o))
    RETURN s.seq AS seq, p.d AS d`,
   'write',
-  null,
+  4,
 )
 
 // mind.turn and one column more, so a turn still sends one read: the trunks beyond $d and no
