@@ -7,13 +7,17 @@ import { Heat } from '../../src/heat.js'
 import { courseLattice } from '../../src/relate/lattice.js'
 import { isWasmTrap, loadEngine } from './engine.mjs'
 import { LIMIT, heatRecord, heatSetup } from './heat-runner.mjs'
+import { fieldLoop, playerView, storyTurn } from './field-loop.mjs'
 import { qualityObserver } from './race-quality.mjs'
+import { slowWorker } from './slow-worker.mjs'
+import { checkTrace } from './turn-trace.mjs'
 
 globalThis.__RELATE__ ??= false
 const { createEngine } = await import('../../src/relate/engine.js')
 const { openMinds } = await import('../../src/relate/minds.js')
 const { recordTurn } = await import('../../src/relate/record.js')
 const { openWorld } = await import('../../src/relate/pack.js')
+const { openHeatSession } = await import('../../src/relate/heat-session.js')
 
 const dt = 1 / 60
 
@@ -41,12 +45,39 @@ export async function mindEngine({ timeoutMs = 0, worker = false, now } = {}) {
 // world.free().
 export const courseWorld = (engine, course) => openWorld(engine, course, {})
 
+// The first of the seeds held out of all tuning (#430).
+const HELD_OUT = 100001
+function guardSeed(seed, allowed) {
+  if (seed >= HELD_OUT && !allowed)
+    throw new Error(`seed ${seed} is held out: only a registered run may race it, with heldOut: true`)
+}
+
+// A draw of a heat raced on a device, by `fps`: its length and the ticks the game splits it in. unpaced
+// keeps the one tick of a heat without a device, to be compared with it.
+const DRAWS = {
+  60: { dt: 1 / 60, ticks: 2 },
+  30: { dt: 1 / 30, ticks: 3 },
+  unpaced: { dt, ticks: 1 },
+}
+
+// The seconds a tick lasts in a heat raced on a device at `fps`: what runHeat needs as its dt for the
+// control of the same cell.
+export const deviceTick = (fps) => DRAWS[fps].dt / DRAWS[fps].ticks
+
 // Steps a heat with minds until everyone finishes. `wait` is 'frame' to await each turn in the
 // frame it starts, or 'due' to await it only on the tick before it takes effect: both give the
 // same heat. Resolves to { heat, updates, field }, the field closed. world: null gives the minds
 // no snow to see. brains: the minded riders' brains by id, when the drives are wrapped.
 // onOpen(field, heat) runs once the minds are open, before the first update; each(heat, field)
 // after every update.
+// device: race through the simulated race worker of ./slow-worker.mjs, whose answers take time, with the
+// game's budgets and ticks: { times, busyMs, trace, replay, answer } as it takes them, and
+//   stories   false leaves out the heat graph and the storyteller, which share the worker in the game
+//   draws     (i, seed) => { dt, ticks } in place of the equal draws of `fps`: mixedDraws() there
+//   heldOut   true lets a registered run race a seed of 100001 or above, which is refused otherwise
+// Such a heat draws and steps as DRAWS has it, or as the trace to replay does; `wait`, budgetMs do
+// nothing. It also resolves to device: { messages, trace, told }: the worker's messages, the trace if one
+// was asked for, and the stories told. Without a device nothing takes time.
 export async function runMindHeat(
   course,
   entries,
@@ -88,12 +119,15 @@ export async function runMindHeat(
     wait = 'frame',
     brains,
     onOpen = () => {},
+    device = null,
   },
 ) {
+  if (device) checkDevice(device, { fps, world, course, seed, rules })
   const paced = fps !== 'unpaced'
   const ticksPerDraw = fps === '30' ? 2 : 1
   const heat = new Heat(course, entries, { seed, rules, start, penalties, format })
-  const field = await openMinds(engine, heat, {
+  const sim = device && (await slowWorker(engine, heat, device))
+  const options = {
     lines,
     lattice,
     event,
@@ -112,11 +146,13 @@ export async function runMindHeat(
     perRider,
     learning,
     rate,
-    budgetMs,
-    callMs: paced ? FRAME_CALL_MS : Infinity,
+    budgetMs: sim ? FRAME_BUDGET_MS : budgetMs,
+    callMs: sim || paced ? FRAME_CALL_MS : Infinity,
     world: () => world,
     ...(brains && { brains }),
-  })
+  }
+  if (sim) return raceOnDevice()
+  const field = await openMinds(engine, heat, options)
   let updates = 0
   try {
     if (learning && typeof field?.rememberLearning !== 'function')
@@ -137,8 +173,108 @@ export async function runMindHeat(
   } finally {
     await field?.close()
   }
-  if (!heat.done) throw new Error(`${course.id} seed ${seed}: heat unfinished after ${limit} s`)
+  if (!heat.done) throw unfinished()
   return { heat, updates, field }
+
+  function unfinished() {
+    return new Error(`${course.id} seed ${seed}: heat unfinished after ${limit} s`)
+  }
+
+  // The same heat through the simulated worker. Everything that sends it a message is awaited with
+  // sim.during(), which goes on delivering answers.
+  async function raceOnDevice() {
+    const told = []
+    let field = null
+    let session = null
+    let trace = null
+    let updates = 0
+    try {
+      field = await sim.during(openMinds(sim.client, heat, options))
+      if (learning && typeof field?.rememberLearning !== 'function')
+        throw new Error('--learning on needs a mind field with cross-heat learning support')
+      let story = () => {}
+      if (device.stories !== false) {
+        const view = playerView(heat)
+        session = await sim.during(openHeatSession(sim.client, view))
+        const turn = storyTurn(sim.client, view)
+        turn.attach(session)
+        story = () => {
+          const it = turn.tell()
+          if (it) told.push(it)
+        }
+      }
+      await onOpen(field, heat)
+      sim.start(field?.minds() ?? [])
+      const tick = (dt) => {
+        heat.update(dt, new Set(), 0)
+        updates++
+        each(heat, field)
+      }
+      // No player: as without a device, the minds think until the last rider finishes.
+      const step = fieldLoop(heat, {
+        ...{ player: null, tick, story },
+        frame: () => field?.frame(),
+        stop: () => field?.stopTurns(),
+      })
+      // A page may have stopped its heat early, and then so does the replay.
+      const more = (i) => (device.replay ? i < device.replay.draws.length : heat.clock < limit && !heat.done)
+      for (let i = 0; more(i); i++) {
+        const draw = device.replay ? device.replay.draws[i] : (device.draws?.(i, seed) ?? DRAWS[fps])
+        await sim.draw(draw.dt, draw.ticks)
+        if (fps !== 'unpaced') step(draw.dt, draw.ticks)
+        else {
+          // The order of a heat without a device: the answers come between frame() and its one tick.
+          field?.frame()
+          story()
+          await sim.settle()
+          tick(draw.dt)
+        }
+      }
+      trace = await sim.finish(field?.stats)
+      if (learning && heat.done) await sim.during(field.rememberLearning())
+    } finally {
+      sim.stop()
+      await sim.during(Promise.all([field?.close(), session?.close()]))
+      sim.close()
+    }
+    if (!heat.done && !device.replay) throw unfinished()
+    return { heat, updates, field, device: { messages: sim.messages, trace, told } }
+  }
+}
+
+// The control of a heat raced on a device with `draws`: runHeat of ./heat-runner.mjs, stepped draw by draw.
+export function runDrawnHeat(
+  course,
+  entries,
+  draws,
+  { seed, each = () => {}, limit = LIMIT, heldOut, ...options },
+) {
+  guardSeed(seed, heldOut)
+  const heat = new Heat(course, entries, { seed, ...options })
+  const tick = (dt) => {
+    heat.update(dt, new Set(), 0)
+    each(heat)
+  }
+  const step = fieldLoop(heat, { player: null, tick })
+  for (let i = 0; heat.clock < limit && !heat.done; i++) {
+    const { dt, ticks } = draws(i, seed)
+    step(dt, ticks)
+  }
+  if (!heat.done) throw new Error(`${course.id} seed ${seed}: heat unfinished after ${limit} s`)
+  return { heat }
+}
+
+function checkDevice({ trace, replay, draws, heldOut }, { fps, world, course, seed, rules }) {
+  guardSeed(seed, heldOut)
+  if (!Object.hasOwn(DRAWS, fps)) throw new Error('a device draws at 60, 30 or unpaced, not ' + fps)
+  // A look at the snow would be a message to a worker that does not hold the world.
+  if (world && !world.hazards) throw new Error('a device needs a world with its list of hazards')
+  if ((trace || replay) && fps === 'unpaced') throw new Error('a trace holds the draws of the game’s loop')
+  if (draws && (replay || fps === 'unpaced')) throw new Error('a replay and an unpaced heat have their draws')
+  if (!replay) return
+  const { heat } = checkTrace(replay)
+  for (const [key, value] of Object.entries({ course: course.id, seed, rules }))
+    if (heat[key] !== value) throw new Error(`the trace is of ${key} ${heat[key]}, not ${value}`)
 }
 
 // simulate() from ./heat-runner.mjs with minds: the same field, start and record, raced with

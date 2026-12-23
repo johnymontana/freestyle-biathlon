@@ -649,3 +649,70 @@ test('only a rolling-back worker transaction can stage a shortcut price', async 
   assert.deepEqual(await engine.call(db, trialRoute, route), [])
   await engine.free(db)
 })
+
+test('the client reads its clock and its page costs from the caller when given them', async () => {
+  let clock = 5
+  const costs = []
+  const answers = []
+  const worker = {
+    postMessage: ({ id, op }) => answers.push({ id, op }),
+    terminate: () => (worker.ended = true),
+  }
+  const answer = async (data) => {
+    worker.onmessage({ data: { id: answers.shift().id, took: 4, ...data } })
+    await Promise.resolve()
+  }
+  const cost = (direction, name, ms) => (costs.push([direction, name, ms]), direction === 'send' ? 0.5 : 0.25)
+  const seen = []
+  const connecting = connectRace(worker, (...args) => seen.push(args), { now: () => clock, cost })
+  await answer({ result: true })
+  const engine = await connecting
+  assert.equal(engine.pageTime(), 0.75)
+  const reading = engine.call(1, nextGate, { d: 0 })
+  assert.equal(engine.pageTime(), 1.25)
+  clock = 25000
+  await answer({ result: [] })
+  assert.deepEqual(await reading, [])
+  assert.equal(engine.spent(), 1.5)
+  assert.equal(engine.elapsed(), 8)
+  // The measured cost comes in, on the caller's clock, and what the caller made of it goes on.
+  assert.deepEqual(costs, [
+    ...[
+      ['send', 'ready', 0],
+      ['receive', 'ready', 0],
+    ],
+    ...[
+      ['send', nextGate.name, 0],
+      ['receive', nextGate.name, 0],
+    ],
+  ])
+  assert.deepEqual(
+    seen.map(([direction, , ms]) => [direction, ms]),
+    [
+      ['send', 0.5],
+      ['receive', 0.25],
+      ['send', 0.5],
+      ['receive', 0.25],
+    ],
+  )
+})
+
+test('the client counts its deadline on the clock it is given', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let clock = 0
+  let ended = false
+  const worker = { postMessage: (message) => (worker.last = message), terminate: () => (ended = true) }
+  const connecting = connectRace(worker, undefined, { now: () => clock })
+  worker.onmessage({ data: { id: worker.last.id, result: true, took: 0 } })
+  const engine = await connecting
+  t.mock.timers.tick(30000)
+  const waiting = engine.call(1, nextGate, { d: 0 })
+  // Thirty real seconds pass while the caller's clock hardly moves.
+  clock = 10
+  t.mock.timers.tick(30000)
+  assert.equal(ended, false)
+  clock = 30001
+  t.mock.timers.tick(30000)
+  assert.equal(ended, true)
+  assert.equal(await waiting, null)
+})

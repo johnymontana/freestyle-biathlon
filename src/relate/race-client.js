@@ -3,7 +3,9 @@
 // replies, so the decision deadline still includes every round trip.
 const RESPONSE_MS = 30000
 
-export async function connectRace(worker, observe) {
+// now: the clock of every wait and cost here. cost(direction, name, ms) => ms may replace a message's
+// measured page cost, direction being 'send' or 'receive'. A harness on simulated time passes both.
+export async function connectRace(worker, observe, { now = () => performance.now(), cost } = {}) {
   const pending = new Map()
   const listeners = new Set()
   let id = 0
@@ -22,11 +24,18 @@ export async function connectRace(worker, observe) {
       watchdog = undefined
       const oldest = pending.values().next().value
       if (!oldest) return
-      const remaining = oldest.deadline - performance.now()
+      const remaining = oldest.deadline - now()
       if (remaining <= 0) stop()
       else watch(Math.ceil(remaining))
     }, delay)
     watchdog.unref?.()
+  }
+
+  function spend(direction, name, before) {
+    const ms = now() - before
+    const paid = cost ? cost(direction, name, ms) : ms
+    page += paid
+    return paid
   }
 
   function stop() {
@@ -45,7 +54,7 @@ export async function connectRace(worker, observe) {
   }
   worker.onmessageerror = stop
   worker.onmessage = (event) => {
-    const before = performance.now()
+    const before = now()
     const { id, result, failed, error, sample, took } = event.data
     if (failed) return stop()
     const item = pending.get(id)
@@ -56,17 +65,16 @@ export async function connectRace(worker, observe) {
     item.samples?.push(sample ?? took)
     if (error != null) item.reject(new Error(error))
     else item.resolve(result)
-    const ms = performance.now() - before
-    page += ms
+    const ms = spend('receive', item.name, before)
     observe?.('receive', item.name, ms, error)
   }
 
   function ask(message, samples) {
     if (failed) return Promise.resolve(null)
     return new Promise((resolve, reject) => {
-      const before = performance.now()
+      const before = now()
       if (watchdog === undefined) watch(RESPONSE_MS)
-      const name = observe && (message.statement ?? message.steps?.[0]?.[0] ?? message.op)
+      const name = (observe || cost) && (message.statement ?? message.steps?.[0]?.[0] ?? message.op)
       pending.set(++id, { resolve, reject, samples, deadline: before + RESPONSE_MS, name })
       try {
         message.id = id
@@ -74,8 +82,7 @@ export async function connectRace(worker, observe) {
       } catch {
         stop()
       }
-      const ms = performance.now() - before
-      page += ms
+      const ms = spend('send', name, before)
       observe?.('send', name, ms)
     })
   }
