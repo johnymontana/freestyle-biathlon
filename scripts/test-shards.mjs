@@ -16,8 +16,8 @@ import { pathToFileURL } from 'node:url'
 // measure-plan). Replace them when they can be measured. The runner of marks, measure-plan and
 // timing/shortcut was slow, so their times are those of the log divided by 0.72. minds-equal was timed
 // alone on a machine with four cores, all of which it uses, and its coverage time is an estimate too.
-// mind-trees, compare-arms, compare-control, learning-mark, record-abort and timing/record were timed alone
-// on such machines, with coverage estimated in the same way. mind-trees took 113 to 178 s on three of them.
+// mind-trees, compare-arms, compare-control, learn, learning-mark, record-abort and timing/record were timed
+// alone on such machines, with coverage estimated in the same way. mind-trees took 113 to 178 s on three of them.
 export const SECONDS = {
   'autopilot.test.js': [6, 28],
   'calls.test.js': [3, 15],
@@ -45,6 +45,7 @@ export const SECONDS = {
   'heli-ski-tour.test.js': [12, 69],
   'holds.test.js': [33, 38],
   'intent.test.js': [39, 45],
+  'learn.test.js': [5, 6],
   'learning-mark.test.js': [20, 23],
   'map-cache.test.js': [46, 267],
   'map-golden.test.js': [3, 15],
@@ -78,7 +79,7 @@ export const SECONDS = {
   'shortcut.test.js': [7, 8],
   'split-field.test.js': [70, 85],
   'timing/payoff.test.js': [5, 0],
-  'timing/record.test.js': [9, 0],
+  'timing/record.test.js': [11, 0],
   'timing/shortcut.test.js': [7, 0],
   'wildlife.test.js': [8, 38],
 }
