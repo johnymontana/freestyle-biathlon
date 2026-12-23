@@ -159,6 +159,8 @@ function record(about) {
         const entry = trace.sent(message)
         entry.send = ms
         if (entry.graph !== null) graphs[entry.graph] ??= message.handle
+        // A begin may be the first to name the other graph it takes.
+        if (entry.pair !== undefined) graphs[entry.pair] ??= message.pair
         const steps = message.steps?.map(([name]) => name)
         const more = { sent: at, handled: null, sample: null, ...(steps && { steps }) }
         messages.push(more)
