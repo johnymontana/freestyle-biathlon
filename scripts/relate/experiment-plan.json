@@ -1,15 +1,14 @@
 {
-  "id": "exp-arms-1",
-  "purpose": "Which features change outcomes once every turn is recorded: map, learned prices, payoffs and the trial, on against off, on tuning seeds 1 to 100, plus the frame checks, for the writes branch merged with the package branch.",
+  "id": "exp-entry-1",
+  "purpose": "The mind without fork entrance and payoffs against the control on five courses, and the entrance for a rider that finds the way clear, or for every rider, against none. The trunks arm is the quiet mind (feelings and recover only). Tuning seeds 1 to 100. Rows come from a JavaScript stand-in.",
   "blocks": [
     { "label": "tuning-a", "start": 1 },
     { "label": "tuning-b", "start": 51 }
   ],
   "seeds": 50,
   "rules": [2, 3],
-  "fps": ["unpaced", 60, 30],
-  "courses": ["logan-pass", "rising-wolf", "lake-mcdonald"],
-  "ablate": ["map", "knowledge", "payoffs", "what-if", "repeat"],
-  "flags": { "learning": "off" },
-  "frames": [1, 4, 6]
+  "fps": ["unpaced", 30],
+  "courses": ["logan-pass", "rising-wolf", "lake-mcdonald", "garden-wall", "numa-woods"],
+  "ablate": ["trunks", "entry-clear", "entry-all"],
+  "flags": { "learning": "off", "candidate": "on", "payoffs": "off", "entry": "off" }
 }
