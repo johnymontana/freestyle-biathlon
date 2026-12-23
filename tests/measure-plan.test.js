@@ -319,6 +319,24 @@ test('a plan holds only known fields and values', () => {
     assert.throws(() => checkLedger(bad))
 })
 
+test('each check of a plan and a ledger refuses by its own words', () => {
+  const plans = [
+    [{ seeds: 101, blocks: [{ ...tuning, seeds: 5 }] }, /^seeds must be 1 to 100$/],
+    [{ blocks: [{ label: '`id`', start: 940001 }] }, /a block needs a label of letters, digits and hyphens/],
+  ]
+  for (const [changes, message] of plans)
+    assert.throws(() => checkPlan(plan(changes), [...spent, entry(940001)]), { message }, String(message))
+  const ledgers = [
+    [{}, /must be a list/],
+    [[{ ...entry(4294967290), seeds: 10 }], /must stay within 32-bit seeds/],
+    [[{ ...entry(940001), plan: 'a b' }], /needs a plan id or null/],
+    [[{ ...entry(940001), plan: undefined }], /needs a plan id or null/],
+  ]
+  for (const [ledger, message] of ledgers)
+    assert.throws(() => checkLedger(ledger), { message }, String(message))
+  assert.throws(() => dispatchPlan('940001', '5x', spent), /the run id must be a number/)
+})
+
 test('a plan may race only the arms that compare.mjs would race for the judged mind', () => {
   // Each switches off what this mind leaves off, or sets what it has: the runner would refuse it after the
   // block was registered.
@@ -931,6 +949,12 @@ test('a 60 fps follow-up spends no seed, and starts once on the code of its firs
     /record block 940001-940100 for plan p1-first/,
   )
 
+  // An earlier ledger gave the block to another plan, which this one does not say.
+  repo.branch('pr', first)
+  repo.commit({ [LEDGER]: [...spent, { ...entry(940001, 'p1-other', 400, keys) }] })
+  const taken = repo.commit({ [LEDGER]: wide(keys) })
+  assert.throws(() => next({ [PLAN]: sixtyPlan() }, taken), /overlap the spent block 940001-940400/)
+
   // GitHub's list: the first plan's run may have raced these seeds, and no other run.
   repo.branch('pr', sixty)
   const at = (runs) => run(repo, { BEFORE: first, HEAD: sixty }, runs)
@@ -994,6 +1018,13 @@ test('a second plan that could never be judged does not start', (t) => {
       () => next(() => files({}, undefined, repo.keys()), first, code),
       /this commit holds other code than plan p1-first raced/,
     )
+  // The block was registered in a push without its plan, so nothing says what it was to race.
+  const bare = history(t)
+  bare.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  bare.branch('pr')
+  const only = bare.commit({ [LEDGER]: wide(bare.keys()) })
+  const head = bare.commit(files({}, undefined, bare.keys()))
+  assert.throws(() => push(bare, only, head), /does not hold plan p1-first, so its settings are not known/)
   // A first plan that lacks part of the shape has no verdict to settle.
   const short = afterFirst(t, { rules: [2] })
   assert.throws(
