@@ -56,6 +56,8 @@
 // compare it with fresh minds in every heat.
 // --split races two more heats a seed for each named arm. Half the minds have the mind column's setting
 // and half the arm's, then the halves swap (split-field.mjs). Read both kinds of arm with effects.mjs.
+// --json also gives switches: what the mind column and each arm had on or off, as they were raced. Under
+// splitChanges is only what a split arm changes for half the field.
 // --senses off races the minds without the course's world relate, so they see no snow.
 // --map off keeps sightings and learned tactics but omits the private routes.
 // --rules 3 races the graded range, where both sides shoot as policy v3 and the first races v3 (#328).
@@ -68,9 +70,10 @@ import {
   BUILT_FLAGS,
   CANDIDATE_FLAGS,
   baselineKey,
-  comparisonArms,
-  seedList,
   columnMind,
+  comparisonArms,
+  racedSwitches,
+  seedList,
   splitArms,
 } from './comparison-plan.mjs'
 import { SOURCES } from './stand-in.mjs'
@@ -355,6 +358,7 @@ const ids = values.courses.split(',')
 if (values.candidate === 'off') values.mind = columnMind(values)
 const arms = comparisonArms(values)
 const halved = splitArms(values)
+const switches = racedSwitches(arms, halved)
 const usual = { candidate: CANDIDATE_FLAGS, built: BUILT_FLAGS, present: {} }[values.mind ?? 'candidate']
 for (const [flag, value] of Object.entries(usual)) values[flag] ??= value
 const features = Object.keys(arms).filter((name) => name !== 'mind')
@@ -448,7 +452,8 @@ else {
   const table = (head, body) =>
     [head, head.map(() => '---'), ...body].map((cells) => `| ${cells.join(' | ')} |`).join('\n')
 
-  if (values.json) console.log(JSON.stringify({ control: RULE_POLICY, settings: values, seeds, report }))
+  if (values.json)
+    console.log(JSON.stringify({ control: RULE_POLICY, settings: values, switches, seeds, report }))
   else
     for (const r of report) {
       console.log(

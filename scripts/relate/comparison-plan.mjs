@@ -54,17 +54,21 @@ const CHOICES = {
   late: ['on', 'off'],
   entry: ['all', 'clear', 'chase', 'off'],
 }
+// A source is a function that opens its rows for one heat. Its name says in a report what it gives.
+const named = (name, source) => Object.defineProperty(source, 'name', { value: name })
 const ENTRIES = {
-  all: entrances,
-  clear: (heat) => entrances(heat, { clear: true }),
-  chase: (heat) => entrances(heat, { chase: true }),
+  all: named('entrances for all', (heat) => entrances(heat)),
+  clear: named('entrances for clear', (heat) => entrances(heat, { clear: true })),
+  chase: named('entrances for chase', (heat) => entrances(heat, { chase: true })),
   off: null,
 }
-const memory =
-  ({ knows, teach, late, read }) =>
-  (heat) =>
-    // Its rows are the ones the experiments raced, not rounded and merged as the graph's are.
-    trunkMemory(heat, { knows, teach, read, late: late === 'on', asRaced: true })
+const memory = ({ knows, teach, late, read = true }) =>
+  named(
+    read ? `stand-in trunks, knows ${knows}, teach ${teach}, late ${late}` : 'stand-in trunks, none read',
+    (heat) =>
+      // Its rows are the ones the experiments raced, not rounded and merged as the graph's are.
+      trunkMemory(heat, { knows, teach, read, late: late === 'on', asRaced: true }),
+  )
 
 // Arms that each change one thing in the candidate. present is the mind of PRESENT.
 function around({ knows, teach, late }) {
@@ -139,10 +143,6 @@ function refuseOff(option, names, where) {
       throw new Error(
         `--${option} ${name} would race the same heats twice: ${OFF_ALREADY[name]} is off ${where}. It switches off a part of --mind present`,
       )
-  const same = { ['knows-' + knows]: 'knows', ['teach-' + teach]: 'teach' }
-  // A rider is past every trunk it struck itself, so the two lowest levels never give it one ahead, and
-  // then it makes no difference what teaches.
-  if (knows === 'none' || knows === 'own')
 }
 // The candidate acts on payoffs unless its flag says not to.
 function refuseOffCandidate(option, names, payoffs) {
@@ -160,6 +160,10 @@ function refuseOffCandidate(option, names, payoffs) {
 // Refuses the arms that would race the mind column's heats again when that is the built mind.
 function refuseSame(option, names, { knows, teach }) {
   refuseOff(option, names, 'by default now')
+  const same = { ['knows-' + knows]: 'knows', ['teach-' + teach]: 'teach' }
+  // A rider is past every trunk it struck itself, so the two lowest levels never give it one ahead, and
+  // then it makes no difference what teaches.
+  if (knows === 'none' || knows === 'own')
     for (const name of ['trunks', 'knows-own', 'teach-falls', 'teach-strikes']) same[name] = 'knows'
   for (const name of names)
     if (Object.hasOwn(same, name)) {
@@ -185,6 +189,9 @@ function builtFlags(mind, given) {
   return flags
 }
 
+// The mind compare.mjs puts in its mind column when a command names none: undefined with the candidate there.
+export const columnMind = ({ candidate = 'off', mind }) => mind ?? (candidate === 'off' ? 'built' : undefined)
+
 // Each comparison changes just one decision. Keep the private graph available
 // to the other decisions. Each arm gets a separate session over the same ordered heats.
 // mind: 'built' or 'present', for the mind column without a candidate. Left out, an arm holds only what
@@ -207,9 +214,6 @@ export function comparisonArms({ ablate, learning, map, candidate = 'off', mind,
         map: map === 'on',
         learning: learning === 'on' ? {} : null,
         ...column.steers,
-// The mind compare.mjs puts in its mind column when a command names none: undefined with the candidate there.
-export const columnMind = ({ candidate = 'off', mind }) => mind ?? (candidate === 'off' ? 'built' : undefined)
-
         ...switches[name],
       },
     ]),
@@ -252,11 +256,11 @@ function aroundCandidate(given) {
   if (flags.knows === 'own')
     for (const name of ['trunks', 'teach-falls', 'teach-strikes', 'late-on', 'late-off']) same[name] = 'knows'
   function refuse(names) {
+    refuseOffCandidate('ablate', names, flags.payoffs)
     for (const name of names)
       if (Object.hasOwn(same, name))
         throw new Error(
           `--ablate ${name} is the candidate itself under --${same[name]} ${flags[same[name]]}: it would race the same heats twice`,
-    refuseOffCandidate('ablate', names, flags.payoffs)
         )
     if (names.includes('entry') && names.includes('entry-off'))
       throw new Error('--ablate entry and entry-off are one arm: it would race the same heats twice')
@@ -286,6 +290,24 @@ export function splitArms({ split, learning, map, candidate = 'off', mind, ...re
   else if (mind === 'built') refuseSame('split', names, builtFlags(mind, rest))
   return Object.fromEntries(names.map((name) => [name, { ...switches[name] }]))
 }
+
+// The switches as they are raced, for a report: a source by its name, and learning, whose session fills up
+// as the heats go by, by whether there is one.
+const said = (switches) =>
+  Object.fromEntries(
+    Object.entries(switches).map(([name, value]) => [
+      name,
+      name === 'learning' ? value !== null : typeof value === 'function' ? value.name : value,
+    ]),
+  )
+const eachSaid = (arms) => Object.fromEntries(Object.entries(arms).map(([name, arm]) => [name, said(arm)]))
+// What a report says of the minds raced, from comparisonArms and splitArms. mind and each of arms hold every
+// switch. An entry of splitChanges holds only what it changes in the mind column for half the field.
+export const racedSwitches = ({ mind, ...arms }, split = {}) => ({
+  mind: said(mind),
+  arms: eachSaid(arms),
+  splitChanges: eachSaid(split),
+})
 
 // Accept saved v2 and all-on observations only for the same inputs and code, even in
 // a worktree with uncommitted changes. Worker count and requested ablations may differ, and so may

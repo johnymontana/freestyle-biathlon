@@ -10,6 +10,7 @@ import {
   baselineKey,
   columnMind,
   comparisonArms,
+  racedSwitches,
   seedList,
   splitArms,
 } from '../scripts/relate/comparison-plan.mjs'
@@ -135,6 +136,36 @@ test('an arm that would race the candidate twice is refused, for the whole field
   )
   const { mind, trunks } = comparisonArms({ ...base, ablate: 'trunks' })
   assert.notEqual(trunks.trunks, mind.trunks)
+})
+
+test('a report names every switch of the minds that raced, read from what is raced', () => {
+  const plan = { learning: 'off', map: 'on', mind: 'built' }
+  const of = (over) => racedSwitches(comparisonArms({ ...plan, ...over }), splitArms({ ...plan, ...over }))
+  assert.deepEqual(of({ ablate: 'trunks', split: 'knows-marks' }), {
+    mind: { ...BUILT, learning: false },
+    arms: { trunks: { ...BUILT, learning: false, knows: 'none' } },
+    splitChanges: { 'knows-marks': { knows: 'marks' } },
+  })
+  const present = of({ mind: 'present', ablate: 'map' })
+  assert.deepEqual(present.mind, {
+    ...{ map: true, learning: false, trunks: null, entry: null },
+    ...PRESENT,
+  })
+  assert.deepEqual(present.arms, { map: { ...present.mind, routes: false } })
+
+  const candidate = of({ candidate: 'on', mind: undefined, entry: 'chase', ablate: 'trunks,entry' })
+  const [rows, entry] = ['stand-in trunks, knows saw, teach falls, late on', 'entrances for chase']
+  assert.deepEqual([candidate.mind.trunks, candidate.mind.entry], [rows, entry])
+  assert.equal(candidate.mind.routes, false)
+  assert.equal(candidate.arms.trunks.trunks, 'stand-in trunks, none read')
+  assert.equal(candidate.arms.entry.entry, null)
+  // It survives being written, and follows the arms and no copy of them.
+  assert.deepEqual(JSON.parse(JSON.stringify(candidate)), candidate)
+  const arms = comparisonArms(plan)
+  arms.mind.veto = true
+  assert.equal(racedSwitches(arms).mind.veto, true)
+  const learning = comparisonArms({ ...plan, learning: 'on' })
+  assert.equal(racedSwitches(learning).mind.learning, true)
 })
 
 test('the built mind races when a command names none, and no other beside the candidate', () => {

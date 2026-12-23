@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
-import { splitArms } from '../scripts/relate/comparison-plan.mjs'
+import { comparisonArms, racedSwitches, splitArms } from '../scripts/relate/comparison-plan.mjs'
 import { excludesZero, readEffects, render } from '../scripts/relate/effects.mjs'
 import {
   estimate,
@@ -196,8 +196,11 @@ test('compare.mjs reports the split heats it races, and effects.mjs reads them',
     ],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
   )
-  const { settings, report } = JSON.parse(text)
+  const { settings, switches, report } = JSON.parse(text)
   assert.equal(settings.split, 'payoffs')
+  const halved = splitArms(settings)
+  assert.deepEqual(switches, racedSwitches(comparisonArms(settings), halved))
+  assert.deepEqual([switches.mind.routes, switches.splitChanges], [true, { payoffs: { payoffs: false } }])
   const { seeds, effects, interval } = report[0].split.payoffs
   assert.match(interval, /t interval/)
   assert.deepEqual(
