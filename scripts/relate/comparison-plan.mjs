@@ -27,16 +27,21 @@ export function seedList({ seeds, 'seed-start': first, 'seed-list': list }) {
 // believed ice and wells, and never refuses a fork. Its rows come from ./stand-in.mjs. knows and teach
 // say how it comes to know a trunk, and late: 'off' lets it use what a turn perceives on that same turn.
 // payoffs: 'off' keeps it from acting on learned payoffs. entry says who lines up for a fork: all, only
-// a rider that finds the way clear, or nobody.
+// a rider that finds the way clear, only one that also has a rival to catch, or nobody.
 export const CANDIDATE_FLAGS = { knows: 'saw', teach: 'falls', payoffs: 'on', late: 'on', entry: 'all' }
 const CHOICES = {
   knows: KNOWS,
   teach: TEACH,
   payoffs: ['on', 'off'],
   late: ['on', 'off'],
-  entry: ['all', 'clear', 'off'],
+  entry: ['all', 'clear', 'chase', 'off'],
 }
-const ENTRIES = { all: entrances, clear: (heat) => entrances(heat, { clear: true }), off: null }
+const ENTRIES = {
+  all: entrances,
+  clear: (heat) => entrances(heat, { clear: true }),
+  chase: (heat) => entrances(heat, { chase: true }),
+  off: null,
+}
 const memory =
   ({ knows, teach, late, read }) =>
   (heat) =>

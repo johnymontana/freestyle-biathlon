@@ -2,7 +2,7 @@
 // stand-in that supplies its rows in a comparison.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Heat } from '../src/heat.js'
+import { Heat, passMargin } from '../src/heat.js'
 import { HOLDS, heldSteer, hold, isPast, keep } from '../src/rivals/holds.js'
 import { intent, onlyHolds } from '../src/rivals/intent.js'
 import { VIEW } from '../src/rivals/perceive.js'
@@ -603,6 +603,143 @@ test('with a clear way asked for, only a rider with nobody nearer the fork’s s
   assert.deepEqual(all.linedUp(), [])
   for (const r of field) assert.deepEqual(ask(all, r), [row])
   assert.equal(all.linedUp().length, 4)
+})
+
+// Riders on Logan Pass above its first fork, whose side is the left (-1). ask() gives what each setting
+// gives a rider on the turn that finds it there with `others` in view, and checks that clear gives all
+// that chase does.
+function chasing() {
+  const c = makeCourse(grid, 'logan-pass')
+  const setup = heatSetup(c, { seed: 1, riders: 8, rules: '3', difficulty: 'normal', policy: 'v2' })
+  const heat = new Heat(c, setup.make(), { seed: 1, rules: '3', start: setup.start })
+  const [row] = entranceRows(heat)
+  const sources = { clear: entrances(heat, { clear: true }), chase: entrances(heat, { chase: true }) }
+  const ask = (me, others) => {
+    const at = { d: me.d, lateral: me.lateral, line: null }
+    const [clear, chase] = Object.values(sources).map((s) => s.rows(me, at, { riders: others }))
+    if (chase.length) assert.deepEqual(chase, clear)
+    return { clear: clear.length, chase: chase.length }
+  }
+  const rider = (id, along, lateral) => ({ id, d: row.from + along, lateral, down: null })
+  return { heat, row, sources, ask, rider }
+}
+
+test('a rider lines up to chase only with a clear way and a rival ahead of it in view', () => {
+  const both = { clear: 1, chase: 1 }
+  const clearOnly = { clear: 1, chase: 0 }
+  const neither = { clear: 0, chase: 0 }
+
+  // Abreast at the start, none ahead by more than the margin: the outermost has a clear way and no rival.
+  const start = chasing()
+  const field = [-6, -2, 2, 6].map((lateral, i) => start.rider('r' + i, 5 + (i * passMargin) / 3, lateral))
+  assert.deepEqual(
+    field.map((r) =>
+      start.ask(
+        r,
+        field.filter((o) => o !== r),
+      ),
+    ),
+    [clearOnly, neither, neither, neither],
+  )
+  assert.deepEqual(start.sources.chase.linedUp(), [])
+  assert.deepEqual(start.sources.clear.linedUp(), ['r0'])
+
+  const once = (me, others) => {
+    const { ask, rider } = chasing()
+    return ask(
+      rider('me', ...me),
+      others.map(([along, x], i) => rider('o' + i, along, x)),
+    )
+  }
+  assert.deepEqual(once([40, 0], [[70, 3]]), both)
+  assert.deepEqual(once([40, 0], [[10, 3]]), clearOnly)
+  assert.deepEqual(once([40, 0], []), clearOnly)
+  assert.deepEqual(once([40, 0], [[40 + passMargin - 0.1, 3]]), clearOnly)
+  assert.deepEqual(once([40, 0], [[40 + passMargin, 3]]), clearOnly)
+  assert.deepEqual(once([40, 0], [[40 + passMargin + 0.1, 3]]), both)
+  // A rider between it and the fork's side shuts the way, whether or not there is a rival to catch.
+  assert.deepEqual(once([40, 0], [[42, -3]]), neither)
+  assert.deepEqual(
+    once(
+      [40, 0],
+      [
+        [42, -3],
+        [70, 3],
+      ],
+    ),
+    neither,
+  )
+  // Nor is the way clear when the only rival is on that side.
+  assert.deepEqual(once([40, 0], [[70, -3]]), neither)
+})
+
+test('a rival past the entrance is still one to catch', () => {
+  const { row, ask, rider } = chasing()
+  const long = row.to - row.from
+  // Even on the fork's side, where it is out of the way.
+  assert.deepEqual(ask(rider('a', long - 20, 0), [rider('b', long + 10, -3)]), { clear: 1, chase: 1 })
+  assert.deepEqual(ask(rider('c', long - 20, 0), [rider('b', long - 1, -3)]), { clear: 0, chase: 0 })
+})
+
+test('whether a rider has a rival to catch is asked once, on its first turn inside the row', () => {
+  const { heat, row, sources, ask, rider } = chasing()
+  const { chase } = sources
+  // Before the row begins nothing is given or asked.
+  assert.deepEqual(ask(rider('a', -1, 0), [rider('b', 30, 3)]), { clear: 0, chase: 0 })
+  assert.equal(chase.asked(), 0)
+  assert.deepEqual(ask(rider('a', 1, 0), [rider('b', 30, 3)]), { clear: 1, chase: 1 })
+  // The rival falls back, or goes out of view.
+  assert.deepEqual(ask(rider('a', 30, 0), [rider('b', 20, 3)]), { clear: 1, chase: 1 })
+  assert.deepEqual(ask(rider('a', 31, 0), []), { clear: 1, chase: 1 })
+  // One that had none does not get the row when a rival turns up.
+  assert.deepEqual(ask(rider('b', 20, 3), [rider('c', 10, 5)]), { clear: 1, chase: 0 })
+  assert.deepEqual(ask(rider('b', 25, 3), [rider('c', 60, 5)]), { clear: 1, chase: 0 })
+  assert.deepEqual(chase.linedUp(), ['a'])
+  assert.equal(chase.asked(), 2)
+  // The heat's riders are all at the start, so a is noted as the leader, where it was first given the row.
+  assert.ok(heat.riders.every((r) => r.race.d < row.from + 1))
+  const first = { rider: 'a', row: 0, d: Math.round((row.from + 1) * 10) / 10, place: 1 }
+  assert.deepEqual(chase.linedUpAt(), [first])
+})
+
+test('an entrance is noted once a rider, with its place among every rider of the heat', () => {
+  const c = makeCourse(grid, 'hidden-lake')
+  const setup = heatSetup(c, { seed: 1, riders: 8, rules: '3', difficulty: 'normal', policy: 'v2' })
+  const heat = new Heat(c, setup.make(), { seed: 1, rules: '3', start: setup.start })
+  const [one, two] = entranceRows(heat)
+  const all = entrances(heat)
+  const clear = entrances(heat, { clear: true })
+  const turn = (rider) => {
+    const at = { d: rider.race.d, lateral: rider.race.lateral, line: null }
+    for (const source of [all, clear]) source.rows(rider, at, { riders: [] })
+  }
+  const [a, b, last] = heat.riders
+  heat.riders.forEach((r, i) => (r.race.d = one.from + 60 - i))
+  a.race.d = b.race.d = one.from + 60.04
+  last.race.d = one.from + 0.26
+  for (const r of [last, a, b, a]) turn(r)
+  const at = (d) => Math.round(d * 10) / 10
+  const noted = [
+    { rider: last.id, row: 0, d: at(last.race.d), place: 8 },
+    { rider: a.id, row: 0, d: at(a.race.d), place: 1 },
+    { rider: b.id, row: 0, d: at(b.race.d), place: 1 },
+  ]
+  assert.deepEqual(all.linedUpAt(), noted)
+  assert.deepEqual(clear.linedUpAt(), noted)
+  // Its second entrance is another entry, and the rider is still counted once. Without a choice to make
+  // the row is given from as far off as a rider plans, before it asks inside it.
+  a.race.d = two.from - 5
+  turn(a)
+  const next = { rider: a.id, row: 1, d: at(a.race.d), place: 1 }
+  assert.deepEqual(all.linedUpAt(), [...noted, next])
+  assert.deepEqual(clear.linedUpAt(), noted)
+  assert.deepEqual([all.asked(), clear.asked()], [3, 3])
+  a.race.d = two.from + 5
+  turn(a)
+  assert.deepEqual(all.linedUpAt(), [...noted, next])
+  assert.deepEqual(clear.linedUpAt(), [...noted, { ...next, d: at(a.race.d) }])
+  assert.deepEqual([all.asked(), clear.asked()], [4, 4])
+  for (const source of [all, clear]) assert.deepEqual(source.linedUp(), [last.id, a.id, b.id])
 })
 
 test('falls at the start are those in the first hundred metres', () => {

@@ -1,6 +1,7 @@
 // Where a rider's rows of known trunks and fork entrances come from while no statement returns them
 // (`trunks` and `entry` of openMinds): plain JavaScript in place of the rider's graph, for headless
 // comparisons only. A source is made per heat.
+import { passMargin } from '../../src/heat.js'
 import { HORIZON } from '../../src/relate/think.js'
 import { VIEW } from '../../src/rivals/perceive.js'
 
@@ -165,30 +166,51 @@ export function entranceRows(heat) {
     }))
 }
 
-// clear: false gives every rider each entrance. clear: true gives a rider one only if the way to it is
-// clear on the rider's first turn inside the row: no rider in its view that has yet to pass the entrance
-// is further towards the fork's side than it is. That answer is kept for the rest of the heat.
-export function entrances(heat, { clear = false } = {}) {
+// Neither clear nor chase gives every rider each entrance. clear: true gives a rider one only if the way
+// to it is clear on the rider's first turn inside the row: no rider in its view that has yet to pass the
+// entrance is further towards the fork's side than it is. chase: true asks for that and for a rival to
+// catch: a rider in its view that is ahead by more than the margin of a pass, past the entrance or not.
+// The answer is kept for the rest of the heat.
+export function entrances(heat, { clear = false, chase = false } = {}) {
+  const picks = clear || chase
   const all = entranceRows(heat)
-  // By row: the riders that asked inside it, and whether each found the way clear.
+  // By row: the riders that had a turn inside it, and the answer each got on the first.
   const answers = new Map(all.map((r) => [r, new Map()]))
-  const given = new Set()
-  function open(row, rider, at, riders) {
+  const given = new Map()
+  const wayClear = (row, at, riders) =>
+    !riders.some((o) => o.d < row.to && o.lateral * row.side > at.lateral * row.side)
+  const hasRival = (at, riders) => riders.some((o) => o.d - at.d > passMargin)
+  const chosen = (row, at, riders) => wayClear(row, at, riders) && (!chase || hasRival(at, riders))
+  function open(row, rider, at, witnessed) {
     const of = answers.get(row)
     if (!of.has(rider.id) && at.d >= row.from)
-      of.set(rider.id, !riders.some((o) => o.d < row.to && o.lateral * row.side > at.lateral * row.side))
-    return of.get(rider.id) ?? false
+      of.set(rider.id, !picks || chosen(row, at, witnessed.riders))
+    return of.get(rider.id) ?? !picks
+  }
+  // Notes the first time a rider is given a row. place is for whoever reads the measures and not something
+  // the rider perceives: it counts every rider in the heat, where each is as the turn reads its rows, a
+  // few frames after the turn looked when the engine is paced. Level riders share a place.
+  function note(row, rider, at) {
+    const index = all.indexOf(row)
+    const key = rider.id + '@' + index
+    if (given.has(key)) return
+    const { d } = rider.race ?? at
+    const place = 1 + heat.riders.filter((o) => o.id !== rider.id && o.race.d > d).length
+    given.set(key, { rider: rider.id, row: index, d: Math.round(at.d * 10) / 10, place })
   }
   return {
     // at: the turn's place, { d, lateral }. witnessed.riders: those in the rider's view.
     rows(rider, at, witnessed) {
       const rows = all
         .filter((r) => r.to > at.d && r.to - at.d <= HORIZON)
-        .filter((r) => !clear || open(r, rider, at, witnessed.riders))
-      if (rows.length) given.add(rider.id)
+        .filter((r) => open(r, rider, at, witnessed))
+      for (const r of rows) note(r, rider, at)
       return rows
     },
-    // For measures and tests: the ids of the riders given an entrance so far.
-    linedUp: () => [...given],
+    // For measures and tests: the ids of the riders given an entrance so far, each entrance given with
+    // where the rider was, in heat order, and how many pairs of rider and row had a turn inside the row.
+    linedUp: () => [...new Set([...given.values()].map((g) => g.rider))],
+    linedUpAt: () => [...given.values()],
+    asked: () => [...answers.values()].reduce((n, of) => n + of.size, 0),
   }
 }
