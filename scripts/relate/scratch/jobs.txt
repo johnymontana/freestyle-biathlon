@@ -3,7 +3,9 @@ control,ctl-shortA,ctl-shortB numa-woods,lake-mcdonald 3 20401-20440
 full,public,oracle,notrials rising-wolf,garden-wall 3 20401-20430
 full-heard,full-sight rising-wolf 3 20401-20430
 splitA,splitB rising-wolf 3 20401-20440
-full,public,oracle,notrials numa-woods 3 20401-20430
+oracle-notrials,public-notrials rising-wolf,garden-wall 3 20401-20430
 true,full-centre garden-wall 3 20401-20430
+full,public,oracle,notrials numa-woods 3 20401-20430
 full-saw rising-wolf 3 20401-20430
 splitA,splitB numa-woods,garden-wall 3 20401-20440
+oracle-notrials,public-notrials numa-woods 3 20401-20430

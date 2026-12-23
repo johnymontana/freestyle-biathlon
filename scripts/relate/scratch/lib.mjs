@@ -43,6 +43,7 @@ export const ARMS = {
   notrials: { trials: false },
   'noroutes-notrials': { routes: false, trials: false },
   'public-notrials': { trials: false, ...all(PUBLIC) },
+  'oracle-notrials': { trials: false, ...all(oracle) }, // skeptic: knowledge without the fork trial in the way
   'true-notrials': { trials: false, ...all({ map: 'blind', know: 'true' }) },
   'full-centre': { hook: { centre: true } },
   'noroutes-centre': { routes: false, hook: { centre: true } },
