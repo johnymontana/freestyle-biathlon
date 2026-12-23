@@ -180,8 +180,9 @@ test('a shortcut trial takes under 1.5 reference transactions and a 40th of the 
 //
 // Measured 2026-12-23 on one host of four cores with Node 22, one process a run, 35 runs, 14 of them with
 // four CPU burners: 1.56 to 1.60 reference transactions, 0.0141 to 0.0194 of the calibration unit, and
-// a slow share 0.057 below to 0.010 above the reference's, while the median read 1.71 to 1.78 ms. Each
-// limit leaves a fifth or more. Since the reference often has the more slow ones here, a slowdown of
+// a slow share 0.057 below to 0.010 above the reference's, while the median read 1.71 to 1.78 ms. Eight
+// more runs agreed, but one inside the whole suite read 1.76 and 2.26 ms, so the first limit leaves less
+// room than those runs suggest. Since the reference often has the more slow ones here, a slowdown of
 // fewer than about one trial in ten may pass the third.
 const OPENING_RATIO = 1.9
 const OPENING_SHARE = 1 / 40
