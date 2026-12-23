@@ -102,6 +102,9 @@ export function comparisonArms({ ablate, learning, map, candidate = 'off', ...re
   if (flags.entry === 'off') same.entry = 'entry'
   // What is told is there at once either way, and covers all a rider perceives.
   if (flags.knows === 'heard') same['late-on'] = same['late-off'] = 'knows'
+  // A rider is past every trunk it struck itself, so rows of its own strikes are never ahead of it.
+  if (flags.knows === 'own')
+    for (const name of ['trunks', 'teach-falls', 'teach-strikes', 'late-on', 'late-off']) same[name] = 'knows'
   for (const name of names)
     if (candidate === 'on' && Object.hasOwn(same, name))
       throw new Error(

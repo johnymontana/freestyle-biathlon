@@ -21,9 +21,12 @@
 //                                      way clear, or nobody (all)
 // and the arms knows-<level>, teach-falls, teach-strikes, late-on, late-off, entry-all, entry-clear and
 // entry-off, each the candidate with that one thing set. The arm entry is entry-off. An arm equal to the
-// candidate as flagged is refused. present always acts on payoffs.
+// candidate as flagged is refused. A rider is past what it struck itself, so knows-own races the same
+// heats as trunks: leave it out of plans. present always acts on payoffs, so under --payoffs off it changes
+// that too.
 // trunksKnown counts rows learned, linedUp the riders given an entrance and startFalls the falls in the
-// first 100 m. They are diagnostics, and no evidence of an effect.
+// first 100 m. They are diagnostics, and no evidence of an effect. knownTreeFalls counts knowledge that came
+// too late to use: read it with knownInTimeTreeFalls and knownNoticeMean.
 // --learning on requires cross-heat recall. Each arm has its own serial session
 // across courses and seeds in the order requested. Add learning to --ablate to
 // compare it with fresh minds in every heat.
@@ -118,7 +121,7 @@ function measure(course, heat, lines, quality, lattice, { memory, entry } = {}) 
     winner: heat.standings()[0].id,
     falls: falls.length,
     fallsByCause: Object.groupBy(falls, (e) => e.cause ?? 'unknown'),
-    ...treeFalls(heat.events, lattice.trees, memory?.learned()),
+    ...treeFalls(heat.events, lattice.trees, memory?.learned(), lines.places),
     startFalls: startFalls(heat.events),
     linedUp: entry?.linedUp().length ?? 0,
     meanFinish: mean(times),
@@ -140,6 +143,9 @@ function summary(heats) {
   // Null for riders without a store of trunks.
   const stored = heats.every((h) => h.trunksKnown)
   out.knownTreeFallsPerHeat = stored ? round(mean(heats.map((h) => h.knownTreeFalls))) : null
+  out.knownInTimeTreeFallsPerHeat = stored ? round(mean(heats.map((h) => h.knownInTimeTreeFalls))) : null
+  // Metres, over all known falls of all heats: null when there was none.
+  out.knownNoticeMean = stored ? round(mean(heats.flatMap((h) => h.knownNotice))) : null
   for (const source of SOURCES)
     out['trunksKnown.' + source] = stored ? round(mean(heats.map((h) => h.trunksKnown[source]))) : null
   out.startFallsPerHeat = round(mean(heats.map((h) => h.startFalls)))
@@ -354,6 +360,8 @@ else {
           'treeFallsPerHeat',
           'repeatTreeFallsPerHeat',
           'knownTreeFallsPerHeat',
+          'knownInTimeTreeFallsPerHeat',
+          'knownNoticeMean',
           'startFallsPerHeat',
           'linedUpPerHeat',
           'meanFinish',

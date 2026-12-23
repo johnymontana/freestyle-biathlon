@@ -1,6 +1,8 @@
 import { REASONS } from '../../src/rivals/intent.js'
 import { stationAt } from '../../src/relate/lattice.js'
 import { laneAt } from '../../src/relate/senses.js'
+import { LAG } from '../../src/relate/minds.js'
+import { HOLDS } from '../../src/rivals/holds.js'
 import { SOURCES, strikeOf } from './stand-in.mjs'
 
 // Observe only the headless brains. Count each logged turn at most once, even if a
@@ -114,11 +116,14 @@ export function moveSummary(heats) {
 
 // First lane actually ridden at each piste station. Compare by distance, not
 // clock time. Keep all observed lanes separately for the old diversity measure.
+// places: each rider's distance after every tick, by tick, for inForce().
 export function lineObserver() {
   const lanes = new Map()
   const ridden = Object.create(null)
+  const places = Object.create(null)
   function each(heat) {
     for (const { id, race } of heat.riders) {
+      ;(places[id] ??= [])[heat.ticks] = race.d
       if (race.phase !== 'ski' || race.line) continue
       const station = stationAt(race.d)
       const lane = laneAt(race.lateral)
@@ -128,18 +133,34 @@ export function lineObserver() {
       path[station] ??= lane
     }
   }
-  return { each, lanes, ridden }
+  return { each, lanes, ridden, places }
+}
+
+// The tick at which what a turn read takes effect, and where the rider is as it does: LAG ticks after the
+// turn began, or the tick after its read came back when that is later. read: { d, tick } of a row
+// (learned() in ./stand-in.mjs), whose turn began when the rider was last at d. path: that rider's places.
+export function inForce({ d, tick }, path) {
+  let began = tick
+  while (began > 0 && path[began] !== d) began--
+  const from = Math.max((path[began] === d ? began : tick) + LAG, tick + 1)
+  return { tick: from, d: path[from - 1] ?? path.at(-1) }
 }
 
 // Falls at a tree, and those among them at a trunk that some rider, the same one included, had struck
 // earlier in the heat. trees: the lattice's, whose nearest trunk on the same snow is the one struck.
 // learned: the rows a mind's stand-in stored (learned() in ./stand-in.mjs), null for riders without one.
-//   knownTreeFalls  tree falls at a trunk the falling rider had a row for before it struck. What is left
-//                   of repeatTreeFalls are riders that did not know. In the trunks arm the rows are kept
-//                   but no rider gets them, so there it counts falls at trunks it would have known.
+// places: lineObserver()'s, without which the two measures of notice are null too.
+//   knownTreeFalls  tree falls at a trunk the falling rider had a row for before it struck, however late
+//                   it learned it. What is left of repeatTreeFalls are riders that did not know. In the
+//                   trunks arm the rows are kept but no rider gets them, so there these three count what
+//                   the rider would have known.
+//   knownInTimeTreeFalls  those where the row was in force before the trunk came within HOLDS.before, so
+//                   the rider had the whole of its dodge. Only these say it knew and hit the trunk anyway.
+//   knownNotice     for each known fall, the metres left to the trunk when the row came into force: 0
+//                   when it never did.
 //   trunksKnown     rows learned by all riders, by source. It says how far the knowledge reached. It is a
 //                   diagnostic: no evidence of an effect, and never to be reported as one.
-export function treeFalls(events, trees, learned = null) {
+export function treeFalls(events, trees, learned = null, places = null) {
   const struck = new Map()
   const trunkAt = (e) => {
     let best = null
@@ -161,11 +182,18 @@ export function treeFalls(events, trees, learned = null) {
     .filter(Boolean)
   const repeats = strikes.filter((e) => struck.get(trunkAt(e)) < e.seq)
   const known = learned?.map((r) => ({ ...r, trunk: trunkAt({ d: r.d, ax: r.x, line: -1 }) }))
-  const knew = (e) => known.some((r) => r.knower === e.rider && r.since <= e.seq && r.trunk === trunkAt(e))
+  const rowsFor = (e) =>
+    known.filter((r) => r.knower === e.rider && r.since <= e.seq && r.trunk === trunkAt(e))
+  const notice = (e, rows) =>
+    Math.max(0, ...rows.filter((r) => r.read).map((r) => e.d - inForce(r.read, places[e.rider]).d))
+  const falls = known && strikes.map((e) => [e, rowsFor(e)]).filter(([, rows]) => rows.length)
+  const notices = falls && places ? falls.map(([e, rows]) => notice(e, rows)) : null
   return {
     treeFalls: events.filter((e) => e.kind === 'fall' && e.cause === 'tree').length,
     repeatTreeFalls: repeats.length,
-    knownTreeFalls: known ? strikes.filter(knew).length : null,
+    knownTreeFalls: falls?.length ?? null,
+    knownInTimeTreeFalls: notices?.filter((m) => m >= HOLDS.before).length ?? null,
+    knownNotice: notices,
     trunksKnown: known
       ? Object.fromEntries(SOURCES.map((s) => [s, known.filter((r) => r.source === s).length]))
       : null,

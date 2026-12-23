@@ -145,6 +145,11 @@ test('the candidate’s flags hold for every arm but the one that sets them, and
     // What is told never waits, and two names for one arm race it twice.
     ['late-off', { knows: 'heard' }],
     ['entry,entry-off', {}],
+    // What a rider struck itself is behind it, so without other knowledge no row is ever read.
+    ['trunks', { knows: 'own' }],
+    ['teach-falls', { knows: 'own', teach: 'strikes' }],
+    ['teach-strikes', { knows: 'own' }],
+    ['late-off', { knows: 'own' }],
   ])
     assert.throws(() => comparisonArms({ ...base, ...over, ablate }), /race the same heats twice/, ablate)
   for (const [name, value] of Object.entries(flags)) {

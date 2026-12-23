@@ -47,7 +47,8 @@ export function trunkMemory(heat, { read = true, knows = 'saw', teach = 'falls',
   const reaches = (level) => KNOWS.indexOf(knows) >= KNOWS.indexOf(level)
   const stores = new Map()
   const of = (rider) => stores.get(rider.id) ?? stores.set(rider.id, []).get(rider.id)
-  // By row: the strikes it stands for, and how many events the heat had when the rider learned it.
+  // By row: the strikes it stands for, how many events the heat had when the rider learned it, and the
+  // first turn it was there to read, as { d, tick }: where the rider was and when the turn read it.
   const about = new Map()
 
   // The strike an event teaches: { strike, rider, t } with who struck and when, or null.
@@ -65,7 +66,7 @@ export function trunkMemory(heat, { read = true, knows = 'saw', teach = 'falls',
     if (!known) {
       const row = { d: strike.d, x: strike.ax, hits: 1, source, rider: who, t }
       of(rider).push(row)
-      about.set(row, { strikes: new Set([strike.seq]), since: heat.events.length })
+      about.set(row, { strikes: new Set([strike.seq]), since: heat.events.length, read: null })
       return
     }
     const { strikes } = about.get(known)
@@ -131,10 +132,13 @@ export function trunkMemory(heat, { read = true, knows = 'saw', teach = 'falls',
     rows(rider, at, witnessed) {
       if (knows === 'heard') lookAround(rider, at, at.next ?? heat.events.length)
       if (!late) perceived(rider, witnessed)
-      return read ? of(rider).filter((r) => r.d > at.d && r.d - at.d <= HORIZON) : []
+      const ahead = of(rider).filter((r) => r.d > at.d && r.d - at.d <= HORIZON)
+      for (const r of ahead) about.get(r).read ??= { d: at.d, tick: heat.ticks }
+      return read ? ahead : []
     },
     // For measures and tests, never for a rider: every row learned, whose it is, the strikes it stands
-    // for and the number of events before it was learned. With read: false the rows no rider got.
+    // for, the number of events before it was learned and the first turn that read it, or null. With
+    // read: false the rows no rider got, and the turn that would have read each.
     learned: () =>
       [...stores].flatMap(([id, rows]) => rows.map((row) => ({ knower: id, ...row, ...about.get(row) }))),
   }
