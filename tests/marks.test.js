@@ -45,6 +45,9 @@ const full = {
 }
 const fullLedger = [{ ...ledger[0], seeds: 400 }]
 const CODE = 'c'.repeat(64)
+// What a mind leaves in its row, and one that learns of no tree.
+const learning = { turns: 90, intents: 7, decided: [] }
+const blind = { ...learning, decided: null }
 const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length
 const round = (v) => Math.round(v * 1000) / 1000
 
@@ -67,6 +70,9 @@ function results(t, { change = () => {}, plan: p = plan, ledger: l = ledger } = 
       ),
     }
     const seeds = Array.from({ length: +settings.seeds }, (_, i) => +settings['seed-start'] + i)
+    const arms = Object.fromEntries(
+      (settings.ablate?.split(',') ?? []).map((arm) => [arm, { falls: 22, overtakesPerKm: 9, ...blind }]),
+    )
     const saved = {
       name: cell.name,
       settings,
@@ -75,8 +81,9 @@ function results(t, { change = () => {}, plan: p = plan, ledger: l = ledger } = 
       baseline: [
         seeds.map((seed) => ({
           seed,
-          v2: { falls: 20, overtakesPerKm: 10, winner: 'rider-0' + (seed % 8) },
-          mind: { falls: 21, overtakesPerKm: 9.5, quality: { closePasses: seed % 5 }, late: 0 },
+          v2: { falls: 20, overtakesPerKm: 10, winner: 'rider-0' + (seed % 8), decided: null },
+          mind: { falls: 21, overtakesPerKm: 9.5, quality: { closePasses: seed % 5 }, late: 0, ...learning },
+          ...structuredClone(arms),
         })),
       ],
     }
@@ -139,7 +146,7 @@ test('a mind exactly at both marks passes every cell, over the held-out blocks a
     ledger: fullLedger,
     change: (cell) => {
       if (cell.measure.cell.label === 'tuning')
-        for (const row of cell.baseline.flat()) row.mind = { falls: 99, overtakesPerKm: 1 }
+        for (const row of cell.baseline.flat()) row.mind = { falls: 99, overtakesPerKm: 1, ...learning }
     },
   })
   const text = run(dir)
@@ -296,6 +303,35 @@ test('the control must be the frozen policy of its ruleset', (t) => {
       )
 })
 
+test('rows whose sides changed places, or whose arm is missing, are refused', (t) => {
+  const no = (edit, message) =>
+    refused(
+      results(
+        t,
+        at('demo-r3-30-rising-wolf-940001-off', (cell) => edit(cell.baseline[0][1])),
+      ),
+      message,
+    )
+  // The report is made from the swapped rows, as when the two columns were confused before it was written.
+  no(
+    (row) => ([row.v2, row.mind] = [row.mind, row.v2]),
+    /turns of a mind in the control's heat of seed 940002/,
+  )
+  no((row) => (row.v2.decided = []), /turns of a mind in the control's heat/)
+  no((row) => (row.v2.intents = 3), /turns of a mind in the control's heat/)
+  const lacks = /lacks a learning mind's turns or decisions in its heat of seed 940002/
+  for (const key of Object.keys(learning)) no((row) => delete row.mind[key], lacks)
+  no((row) => (row.mind.turns = 0), lacks)
+  // The mind that learns of no tree in the place of the one that does.
+  no((row) => ([row.trunks, row.mind] = [row.mind, row.trunks]), lacks)
+
+  const other = /has another heat than one of the arm trunks in its place on seed 940002/
+  no((row) => (row.trunks = row.mind), other)
+  no((row) => delete row.trunks.turns, other)
+  no((row) => delete row.trunks, /has no falls for seed 940002, in the arm trunks/)
+  no((row) => delete row.trunks.overtakesPerKm, /has no overtakesPerKm for seed 940002, in the arm trunks/)
+})
+
 test('the ratio is of the means over seeds, not the mean of the ratios', () => {
   const [falls] = MARKS
   const { ratio, interval } = judge(falls, [1, 3], [2, 3])
@@ -378,7 +414,8 @@ test('results that do not belong together carry no verdict', (t) => {
         [940001, 940002].map((seed) => ({
           seed,
           v2: { falls: 20, overtakesPerKm: 10, winner: 'rider-0' + (seed % 8) },
-          mind: { falls: 1, overtakesPerKm: 30 },
+          mind: { falls: 1, overtakesPerKm: 30, ...learning },
+          trunks: { falls: 22, overtakesPerKm: 9, ...blind },
         })),
       ],
     }),

@@ -40,7 +40,8 @@ const MARK_SEEDS = 400
 // for it. The same seeds race every course and the arm without tree learning, which are reported.
 const JUDGED_FPS = ['unpaced', 30]
 const CHECK_SEEDS = 100
-const REPORTED_ARM = 'trunks'
+// The mind without tree learning. marks.mjs never judges it.
+export const REPORTED_ARM = 'trunks'
 // A cell that misses may be raced on one more registered block and judged on both together, for at most
 // this many cells of a run (#430, decision 14).
 export const SECOND_CELLS = 2

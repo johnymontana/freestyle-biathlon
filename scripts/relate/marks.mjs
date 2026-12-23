@@ -25,6 +25,7 @@ import {
   DEFAULTS,
   LEDGER,
   RACED,
+  REPORTED_ARM,
   SECOND_CELLS,
   checkPlan,
   heldOutBlocks,
@@ -50,6 +51,12 @@ const CONTROLS = { 2: 'v2', 3: 'v3' }
 const OUTPUT = ['json', 'save-baseline']
 // Settings that say which heats a cell races. Any other must be the same in a second block.
 const WHICH = ['seeds', 'seed-start', 'courses', 'rules', 'fps', 'ablate', 'split']
+
+// What only a heat with minds leaves in a row: the turns they took, the intents they acted on, and the
+// decisions they took from their own graphs. The last is null for a mind that learns of no tree.
+const isMind = (side) => side.turns > 0 && side.intents !== undefined
+const isLearning = (side) => isMind(side) && Array.isArray(side.decided)
+const isControl = (side) => side.turns === undefined && side.intents === undefined && !side.decided
 
 const need = (ok, message) => {
   if (!ok) throw new Error(message)
@@ -113,10 +120,21 @@ function readCell(folder, { name, args }) {
   const course = planned.courses
   need(report?.length === 1 && report[0].course === course, `${name} did not report ${course} and it alone`)
   need(baseline?.length === 1, `${name} did not save the heats of ${course} and no others`)
-  const rows = baseline[0].map(({ seed, v2, mind }) => {
-    for (const side of [v2, mind])
+  const arms = planned.ablate?.split(',') ?? []
+  const rows = baseline[0].map(({ seed, v2, mind, ...others }) => {
+    // The arms are not judged, but what is worked out from them elsewhere needs every heat.
+    const sides = [['control', v2], ['mind', mind], ...arms.map((arm) => ['arm ' + arm, others[arm]])]
+    for (const [side, heat] of sides)
       for (const { row } of MARKS)
-        need(Number.isFinite(side?.[row]), `${name} has no ${row} for seed ${seed}`)
+        need(Number.isFinite(heat?.[row]), `${name} has no ${row} for seed ${seed}, in the ${side}`)
+    // Two sides that changed places would turn every ratio round.
+    need(isControl(v2), `${name} has the turns of a mind in the control's heat of seed ${seed}`)
+    need(isLearning(mind), `${name} lacks a learning mind's turns or decisions in its heat of seed ${seed}`)
+    for (const arm of arms)
+      need(
+        isMind(others[arm]) && (arm !== REPORTED_ARM || !others[arm].decided),
+        `${name} has another heat than one of the arm ${arm} in its place on seed ${seed}`,
+      )
     const pick = (side) => Object.fromEntries(MARKS.map(({ row }) => [row, side[row]]))
     // The digests cover all that compare.mjs saved of the two heats.
     return { seed, control: pick(v2), mind: pick(mind), digests: { control: digest(v2), mind: digest(mind) } }
