@@ -112,6 +112,18 @@ export function learnedIntent(learned, persona, roll, clock) {
   })
 }
 
+// The intent for a choice the graph made (choose in src/relate/learn.js). The rule needs none.
+export function chosenIntent(chosen, clock) {
+  if (!chosen || chosen.tactic === chosen.rule) return null
+  return intent({
+    tactic: chosen.tactic,
+    reason: 'payoff',
+    target: chosen.target,
+    expiry: clock + 0.5,
+    watchCounter: chosen.rule === 'shove' && !chosen.past,
+  })
+}
+
 export function record(state, rider, heat, it, { keepPass = false } = {}) {
   const r = rider.race
   let place = 1

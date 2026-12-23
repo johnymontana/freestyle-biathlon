@@ -160,6 +160,11 @@ test('touch targets on the phone map are 44 px', async () => {
   })
   try {
     await page.locator('#keyToggle').tap()
+    // A pressed button shrinks to 96%: measure once the tap has let go and any easing has ended.
+    await page.waitForFunction(() => {
+      const key = document.getElementById('keyToggle')
+      return !key.matches(':active') && !key.getAnimations().length
+    })
     const small = await page.evaluate(() =>
       [...document.querySelectorAll('#atlas button, #atlas select')]
         .filter((e) => e.getClientRects().length)

@@ -88,7 +88,7 @@ The joint 4× check races 60 s heats, at most six, until it has 150 finished tur
 
 For each of 4× and 6×, report the dedicated worker result alongside a second run with `SLOW_RACE_WORKER=1 THROTTLE=4 pnpm test:frames` or `SLOW_RACE_WORKER=1 THROTTLE=6 pnpm test:frames`. Chromium rejects a CPU throttle command on a dedicated worker. The supplemental test loads the same built race module and WASM into an isolated renderer, times a calibration loop there and uses a message port for the worker protocol. This measures both threads under load with a different transport. Include late and missed decisions, retries, timeouts by statement and any 6× miss.
 
-Run `pnpm test` without competing workloads when checking timing. The Node suites run one file at a time. CI partitions the uninstrumented files across three runners and coverage across four. Each runner processes one file at a time. The uninstrumented suite includes the 1.5 ms shortcut p95 assertion. Run it alone with `pnpm test:timing`. Coverage still checks the transaction effects and full checksum after 1,000 trials.
+Run `pnpm test` without competing workloads when checking timing. The Node suites run one file at a time. CI shares the uninstrumented files among three runners and coverage among eight with `scripts/test-shards.mjs`. Each runner processes one file at a time. A new test file is placed without an entry there. If CI warns that a shard passed half its limit, add the slow file’s measured seconds to that script. The uninstrumented suite includes the 1.5 ms shortcut p95 assertion. Run it alone with `pnpm test:timing`. Coverage still checks the transaction effects and full checksum after 1,000 trials.
 
 `node scripts/relate/compare.mjs` races the same eight cast riders with and without minds on Logan Pass, Rising Wolf and Lake McDonald. Start with `--seeds 10`. The default is 100 seeds across up to 12 workers, with progress on stderr. Use 1–100 as the reference and reserve a separate 100 seeds until decisions are frozen. The default `--rules 2` uses policy v2. Run `--rules 3` as well for the graded range and policy v3. The JSON report names the control in `control` and retains the original `v2` results key for either rule policy. Set `--seed-start` and `--seeds` for a range or `--seed-list 5,2,8` for an ordered list. Use `--workers 1` for a serial run or `--senses off` to race minds that see no snow.
 
@@ -98,7 +98,82 @@ Add `knowledge` to the ablations to keep public route prices for the whole heat.
 
 Compare `--fps unpaced` with `--fps 60` and `--fps 30`. The heat always steps at 60 Hz. The paced runs call the field every one or two ticks with the game's 1 ms call and 2 ms frame budgets, using measured engine time. Sleeping time, worker transit and the browser's statement timeout are outside this model. Varying call times can change the race even with identical choices enabled. Include `repeat` as a second all-on arm to measure that variation. Use the separate browser tests for actual page and worker timings.
 
-The **Race engine frame measurements** workflow can run the full paired matrix on a frozen revision. Provide the first of 100 fresh seeds in `held-out-start`. It also runs seeds 1–100 and saves each report and its per-heat observations as an artifact for 30 days. Leave the field empty to measure browser frames. Ordinary CI runs a separate minded quality report for the default graded field. A missed band is visible there and does not fail the job.
+The **Race engine frame measurements** workflow runs the full paired matrix on a frozen revision, one runner per ruleset, frame rate and block of seeds. It starts from a push to an open pull request, under five rules:
+
+- **Commit the plan last.** A run starts only when the last commit of the push is an ordinary commit that changes `scripts/relate/measure-plan.json`. Writing the same plan another way is no change.
+- **A merge never starts a run,** and neither does a force-push or a re-run of the `plan` job.
+- **A plan id is used once,** for tuning seeds too. An id that any earlier version of the plan had, on this branch or any other branch on GitHub, is refused. So is one that an earlier run raced.
+- **The ledger only grows.** `scripts/relate/held-out-blocks.json` lists every held-out block. A block that any earlier version listed, on any branch, stays spent, even if its entry was deleted or its run never started. Never remove an entry.
+- **Held-out seeds run only from a pull request into `main`.** Tuning plans may use another base. When one push reaches two pull requests, only the first of the two runs can start.
+
+Branches can be rewound, squashed or deleted, so the `plan` job also asks GitHub which ids and seeds earlier runs of the workflow raced. It starts nothing if it can't read them. GitHub doesn’t keep runs for ever, and anyone with write access can delete one. So still don't rewind a branch that ran a plan, and merge its ledger entry before deleting it. Never delete a run that raced held-out seeds.
+
+To start a run:
+
+1. Merge and push everything else first. Then edit `scripts/relate/measure-plan.json`. Give it an `id` no plan has had and set `blocks`, `seeds`, `rules`, `fps`, `courses` and `ablate`. A block can set its own `seeds` and `ablate` in place of the plan’s, with at most 100 seeds. `"ablate": []` races only the rule policy and the full mind. `flags` accepts `difficulty`, `learning`, `map`, `riders` and `senses`. The `repeat` arm runs only in the paced cells.
+2. The block labelled `tuning` stays within seeds 1–100. For any other block choose fresh seeds above 100000 and add them to `scripts/relate/held-out-blocks.json` in the same commit, with the plan's id in `plan`. List a range once, however many blocks share it. The plan’s blocks must cover the whole range without a gap or an overlap. A block that shares even one seed with a range listed for another plan, or listed before the push, is refused. Keep `purpose` and `measured` to letters, digits and plain punctuation. Square brackets and double colons are refused because the runner could read a command in them.
+3. Commit the two files, run `git fetch origin`, then check with `node scripts/relate/measure-plan.mjs --before origin/<branch>`. It lists the cells the push would start and what `marks.mjs` would miss. It can't see earlier runs on GitHub; the `plan` job checks those. It needs the full history: in a shallow clone run `git fetch --unshallow origin '+refs/heads/*:refs/remotes/origin/*'` first.
+4. Push. A push that leaves the plan unchanged, one that first adds the file and a pull request from a fork start nothing. The `plan` job says why. If it refused or started nothing, use a new id, and a new block if the push recorded one. To repeat cells that failed on the runner, use **Re-run failed jobs**, not **Re-run all jobs**. GitHub runs no pull request workflow while the branch conflicts with its base.
+5. Run `node scripts/relate/fetch-measure.mjs <id> --out DIR` once cells finish. It needs `gh` and `unzip`, keeps cells it already has and names those still missing. At most eight cells run at a time. Artifacts last 90 days.
+6. For the two outcome marks, run `node scripts/relate/marks.mjs DIR`.
+
+The outcome marks (#430) are judged on 400 held-out seeds: falls per heat at most 1.05 times the rule policy’s and overtakes per kilometre at least 0.95 times, for every ruleset, frame rate and course. A runner takes at most 100 seeds, so register the 400 as one range and split it into four blocks. `HELD_OUT_START` stands for the first seed. The first block also races the feature arms:
+
+```json
+{ "start": HELD_OUT_START, "seeds": 400, "date": "2026-12-23", "plan": "p1-final", "measured": "The outcome marks of package 1" }
+```
+
+```json
+"blocks": [
+  { "label": "held-out-1", "start": HELD_OUT_START, "ablate": ["map", "knowledge", "payoffs", "what-if", "repeat"] },
+  { "label": "held-out-2", "start": HELD_OUT_START + 100 },
+  { "label": "held-out-3", "start": HELD_OUT_START + 200 },
+  { "label": "held-out-4", "start": HELD_OUT_START + 300 }
+],
+"seeds": 100,
+"ablate": []
+```
+
+Write the sums out as numbers. With both rulesets and all three frame rates this is 24 cells, out of at most 36.
+
+`marks.mjs` pools the four blocks and prints each ratio with a 95% interval. Each cell is judged on the ratio alone, the mean over seeds for the mind divided by the mean for the rule policy. It exits 0 when every cell passes and 1 when any misses. It gives a verdict only on the full shape: at least 400 held-out seeds from one registered range, rules 2 and 3, unpaced and at 60 and 30 fps, the courses in `COMPARISON_COURSES` (`scripts/relate/measure-plan.mjs`), eight riders, normal difficulty, and the map and senses on. Learning is as the plan says. On anything less it prints the ratios as information, names what is missing and exits 2. It also exits 2 when a cell raced a setting its plan does not name, a cell or seed is missing or repeated, cells come from different commits or plans, or the rule policy’s heats differ between frame rates. It reads the registered range from `held-out-blocks.json`, so run it on a checkout that has the entry. Add `--markdown` for a pull request or `--json` for a script. Tuning blocks and feature arms are not judged.
+
+Each cell saves the comparison as `report.json`, the per-heat rule and full-mind observations as `baseline.json`, and the commit and plan as `measure.json`. Someone who can dispatch workflows can instead give the first of 100 fresh seeds above 100000 in `held-out-start`, which races them beside seeds 1–100. A block the ledger ever listed, or an earlier run raced, is refused. Add the new block to the ledger at once with `"plan": null`, because GitHub’s record of the run expires. Leave the field empty to measure browser frames.
+
+#### Experiment branches
+
+An experiment compares unfinished work on tuning seeds, one GitHub runner per cell, from a work branch without a pull request. It proves nothing about the outcome marks: `marks.mjs` gives no verdict on its results. Use a measurement plan for those.
+
+1. Edit `scripts/relate/experiment-plan.json`. It has the fields of a measurement plan. Give it a new `id` that starts with `exp-`. Each block stays within seeds 1–100. `ablate` and `flags` may name arms and options that only your branch has, except `--baseline`, `--workers` and others the plan or the workflow sets.
+2. Commit the plan on its own, after the code it measures. Only the last commit of a push counts. It must have one parent, change the plan and give it a new `id`. The id of the committed example, `exp-example`, never starts anything, so the example can be put back afterwards.
+3. Check with `node scripts/relate/experiment-plan.mjs --branch claude/relate-exp-<name>`, which lists the cells the push would start or says why it starts none.
+4. Push with `git push origin HEAD:claude/relate-exp-<name>`. The `plan` job of the **Relate experiment** workflow logs the same answer. An invalid plan fails that job.
+5. Wait for the run to finish, from the commit you pushed. This also ends when a cell fails. It gives up when no run has appeared after ten minutes, or after eight hours:
+
+   ```sh
+   sha=$(git rev-parse HEAD) state=
+   for try in $(seq 480); do
+     now=$(gh api "repos/{owner}/{repo}/actions/workflows/relate-experiment.yml/runs?head_sha=$sha" \
+       --jq '.workflow_runs[0].status') && state=$now
+     if [ "$state" = completed ] || { [ -z "$state" ] && [ "$try" -ge 10 ]; }; then break; fi
+     sleep 60
+   done
+   echo "${state:-no run found}"
+   ```
+
+6. Run `node scripts/relate/fetch-measure.mjs <id> --out DIR`. It works while cells are still running and names those missing. Artifacts last 14 days. Use a new folder for each run, because cells already in `DIR` are kept, and add `--run RUN_ID` if the id has run more than once.
+
+A plan has at most 24 cells, ten of which run at once, and a cell at most 100 seeds and 120 minutes. `--learning on` races on one worker, so give it fewer seeds. Pushing the same plan commit to another experiment branch runs it again. So does a `git revert` that brings back an earlier id. A squash merge has one parent, so one that brings a new plan starts it.
+
+The seed limit binds the plan, not the code on your branch. A plan cannot pass a seed outside the limit to a program, nor a flag or arm holding a whole number above 20000, an exponent (`2e4`) or a hexadecimal number (`0x10`). A race cell fails and uploads nothing unless its results name exactly the seeds it was given. A script with other seeds written in it could still race them and report the right ones, and only reading the script would show that. Never commit one.
+
+- `"script": "split"` runs `scripts/relate/split.mjs` in place of `compare.mjs`. It gets the same arguments, so it must take `--seed-start` and the rest, print a JSON report whose `seeds` lists every seed in order and write `{ "baseline": [...] }` to the `--save-baseline` file, with one list of heats per course and a `seed` in each heat. It must be an ordinary file, not a link.
+- `"frames": [1, 4, 6]` adds a cell for each slowdown that builds the game and runs `pnpm test:frames`. Its result is `frames.log`, kept even when a frame budget is missed and the cell fails. The 1× cell took 12 minutes in the first run. A plan with only `id`, `purpose` and `frames` races nothing else.
+- On a branch named `claude/relate-exp-verify-<name>`, a block may use seeds 20001–20999 instead. Keep those for checking a finished choice, and never tune on them.
+
+#### Other measurements of the minds
+
+Ordinary CI runs a separate minded quality report for the default graded field. A missed band is visible there and does not fail the job.
 
 Cross-heat learning defaults to off. `--learning on` needs a build with cross-heat recall and fails if the field cannot remember. It uses one worker and an independent session per arm, in course and seed order. Include `learning` in `--ablate` to compare against fresh minds. In-heat payoffs remain available in either learning mode.
 
