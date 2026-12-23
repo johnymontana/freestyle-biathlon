@@ -3,7 +3,10 @@ import test from 'node:test'
 import { makeCourse } from '../src/geo.js'
 import { grid } from './grid.js'
 
-globalThis.__RELATE__ = false
+// A web build's page opened with ?relate=1, which src/relate/engine.js reads as it loads. The page
+// without it is in tests/relate-off.test.js: one process has one address.
+globalThis.__RELATE__ = true
+globalThis.location = { search: '?relate=1&rivals=3&run=13' }
 const { relateWorld, worldSlot } = await import('../src/relate/world.js')
 
 const course = makeCourse(grid, 'rising-wolf')
@@ -30,6 +33,19 @@ test('relateWorld keeps nothing when free() runs during a pending open', async (
   assert.equal(await opening, null)
   assert.equal(handles.length, 1)
   assert.deepEqual(freed, handles)
+})
+
+test('relateWorld asks for the pack module and the engine with ?relate=1', async () => {
+  const asked = []
+  const engine = { create: () => ({}), transaction: async () => [{}], free: async () => {} }
+  const worlds = relateWorld(
+    () => (asked.push('pack'), loadPack()),
+    async () => (asked.push('engine'), engine),
+  )
+  assert.equal((await worlds.open(course)).source, 'built')
+  assert.deepEqual(asked, ['pack', 'engine'])
+  assert.ok(worlds.current)
+  await worlds.free()
 })
 
 test('relateWorld reports the source and open time of a new world as data', async () => {
