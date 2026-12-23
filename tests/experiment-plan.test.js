@@ -547,7 +547,8 @@ test('a plan whose arms compare.mjs refuses starts nothing, and says what compar
   )
   assert.throws(() => starts({ split: ['map'] }), /^Error: --split map would race the same heats twice/)
   // A block's own arms are raced in place of the plan's.
-  assert.throws(() => starts({ blocks: [{ ...tuning, ablate: ['map'] }] }), /--ablate map/)
+  const later = { label: 'b', start: 51, seeds: 50, ablate: ['map'] }
+  assert.throws(() => starts({ blocks: [{ ...tuning, seeds: 50 }, later] }), /--ablate map/)
   assert.throws(() => starts({ ablate: ['trunks', 'knows-own'] }), /trunks and knows-own .*Keep trunks/)
   assert.throws(() => starts({ ablate: ['no-such-arm'] }), /--ablate expects distinct names from/)
   // The mind that has those parts races them, and another program's arms are its own.
