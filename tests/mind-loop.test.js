@@ -14,6 +14,7 @@ import { readTape, writeTape } from '../src/replay/file.js'
 import { sampleRival } from '../src/replay/rivals.js'
 import { read } from './count.js'
 import { course, engine, entries, finishes, lattice, lines, mindHeat, world } from './minds.js'
+import { PRESENT } from './present-mind.js'
 import { Heat } from '../src/heat.js'
 import { openMinds, tapedMinds } from '../src/relate/minds.js'
 
@@ -68,6 +69,7 @@ test('an eight-rider minds heat on Rising Wolf finishes, with at most one rider 
   let turns = 0
   let most = 0
   const { heat, field } = await mindHeat({
+    ...PRESENT,
     each: (h, f) => {
       most = Math.max(most, f.stats.turns - turns)
       turns = f.stats.turns
@@ -90,13 +92,40 @@ test('an eight-rider minds heat on Rising Wolf finishes, with at most one rider 
   assert.ok(revised.length >= 3, `${revised.length} of eight riders revised a belief`)
 })
 
+test('so does one of default minds, with one read a turn and nothing else that a map or payoffs ask', async () => {
+  let turns = 0
+  let most = 0
+  const { heat, field } = await mindHeat({
+    each: (h, f) => {
+      most = Math.max(most, f.stats.turns - turns)
+      turns = f.stats.turns
+    },
+  })
+  assert.ok(heat.done)
+  assert.equal(heat.riders.filter((r) => r.finishedAt === null).length, 0)
+  assert.equal(most, 1)
+  assert.ok(field.stats.turns > 1000, `${field.stats.turns} turns`)
+  assert.deepEqual([field.stats.errors, field.stats.missed], [0, 0])
+  const { calls } = field.stats
+  for (const name of ['map.reprice', 'map.replan', 'mind.rank', 'mind.shortcut'])
+    assert.equal(calls[name], undefined, name)
+  assert.equal(calls['mind.turn'].length + calls['mind.turnAhead'].length, field.stats.turns)
+  assert.ok(calls['mind.report'].length > 0)
+  assert.ok(heat.intents.some((e) => e.reason === 'held'))
+  // The snow it sees still changes what it believes.
+  const revised = field.minds().filter(({ mind }) => mind.revisionSeq > 0)
+  assert.ok(revised.length >= 3, `${revised.length} of eight riders revised a belief`)
+})
+
 test('a heat is the same whether each turn resolves in its own frame or just before it takes effect', async () => {
-  const now = await mindHeat({ seed: 6 })
-  const late = await mindHeat({ seed: 6, wait: 'due' })
-  assert.deepEqual(finishes(late.heat), finishes(now.heat))
-  assert.deepEqual(late.heat.intents, now.heat.intents)
-  // Each intent took effect a fixed number of ticks after its turn started.
-  assert.ok(now.heat.intents.every((e) => Number.isInteger(e.tick)))
+  for (const mind of [PRESENT, {}]) {
+    const now = await mindHeat({ ...mind, seed: 6 })
+    const late = await mindHeat({ ...mind, seed: 6, wait: 'due' })
+    assert.deepEqual(finishes(late.heat), finishes(now.heat))
+    assert.deepEqual(late.heat.intents, now.heat.intents)
+    // Each intent took effect a fixed number of ticks after its turn started.
+    assert.ok(now.heat.intents.every((e) => Number.isInteger(e.tick)))
+  }
 })
 
 test('a rider that believes in ice on its lane ahead rides another lane there', async () => {
@@ -107,6 +136,7 @@ test('a rider that believes in ice on its lane ahead rides another lane there', 
   const passing = async (ice = []) => {
     const lanes = []
     await mindHeat({
+      ...PRESENT,
       onOpen: async (f) => {
         const { mind } = f.minds()[i]
         for (const [k, lane] of ice.entries()) {
@@ -565,89 +595,104 @@ test('closing with an interrupted write releases its suspended turn without anot
   assert.equal(field.busy, false)
 })
 
-test('a permanently slow write cannot starve the next decision or keep a reader waiting', async () => {
-  const heat = new Heat(course, entries(1), { seed: 4, rules: '2' })
-  let reads = 0
-  const slow = {
-    ...engine,
-    async call(db, statement, params, samples) {
-      if (statement === catalog.turn) reads++
-      if (statement === catalog.perceive) throw new Error('mind.perceive: query timed out after 8ms')
-      return engine.call(db, statement, params, samples)
+for (const [who, mind] of [
+  ['', PRESENT],
+  [', by default', {}],
+])
+  test(
+    'a permanently slow write cannot starve the next decision or keep a reader waiting' + who,
+    async () => {
+      const heat = new Heat(course, entries(1), { seed: 4, rules: '2' })
+      let reads = 0
+      const slow = {
+        ...engine,
+        async call(db, statement, params, samples) {
+          if (statement === catalog.turn) reads++
+          if (statement === catalog.perceive) throw new Error('mind.perceive: query timed out after 8ms')
+          return engine.call(db, statement, params, samples)
+        },
+      }
+      const field = await openMinds(slow, heat, { ...mind, lines, lattice, callMs: 1000, budgetMs: Infinity })
+      field.watch()
+      try {
+        let read
+        let settled = false
+        for (let draw = 0; reads < 2 && draw < 600; draw++) {
+          field.frame()
+          await new Promise((resolve) => setImmediate(resolve))
+          heat.update(1 / 60, new Set(), 0)
+          if (field.stats.waitingWrites && !read) read = field.settle().then(() => (settled = true))
+        }
+        assert.equal(reads, 2)
+        assert.equal(settled, true)
+        assert.equal(field.stats.exhaustedWrites, 1)
+        assert.equal(field.stats.errors, 1)
+        assert.equal(field.stats.staleViews, 1)
+        // A stale traffic snapshot must not swallow the whole turn.
+        assert.equal(field.stats.recorded['map.replan'], mind.routes ? 1 : undefined)
+        assert.equal(field.minds()[0].mind.situation, undefined)
+      } finally {
+        await field.close()
+      }
     },
-  }
-  const field = await openMinds(slow, heat, { lines, lattice, callMs: 1000, budgetMs: Infinity })
-  field.watch()
-  try {
-    let read
-    let settled = false
-    for (let draw = 0; reads < 2 && draw < 600; draw++) {
+  )
+
+for (const [what, mind] of [
+  ['snow and the route survive', PRESENT],
+  ['by default the snow survives', {}],
+])
+  test(what + ' an exhausted traffic write and the next view catches up', async (t) => {
+    const heat = new Heat(course, entries(2), { seed: 4, rules: '2' })
+    for (const { race } of heat.riders) race.phase = 'ski'
+    const patch = world.hazards.find((h) => h.ice > 0.3 && h.lane === 4 && h.st > 4)
+    for (const { race } of heat.riders) race.d = (patch.st - 1) * STEP
+    let first
+    const traffic = []
+    const slow = {
+      ...engine,
+      async call(db, statement, params, samples) {
+        if (statement === catalog.perceive) {
+          first ??= db
+          if (db === first) {
+            traffic.push(params)
+            if (traffic.length <= 3) throw new Error('mind.perceive: query timed out after 8ms')
+          }
+        }
+        return engine.call(db, statement, params, samples)
+      },
+    }
+    const field = await openMinds(slow, heat, {
+      ...mind,
+      lines,
+      lattice,
+      callMs: 1000,
+      budgetMs: Infinity,
+      world: () => ({ hazards: [patch] }),
+    })
+    field.watch()
+    t.after(() => field.close())
+    for (let i = 0; i < 100 && traffic.length < 4; i++) {
       field.frame()
       await new Promise((resolve) => setImmediate(resolve))
       heat.update(1 / 60, new Set(), 0)
-      if (field.stats.waitingWrites && !read) read = field.settle().then(() => (settled = true))
     }
-    assert.equal(reads, 2)
-    assert.equal(settled, true)
-    assert.equal(field.stats.exhaustedWrites, 1)
+    assert.equal(traffic.length, 4)
+    assert.ok(traffic[3].t > traffic[0].t)
     assert.equal(field.stats.errors, 1)
     assert.equal(field.stats.staleViews, 1)
-    // A stale traffic snapshot must not swallow the whole turn.
-    assert.equal(field.stats.recorded['map.replan'], 1)
-    assert.equal(field.minds()[0].mind.situation, undefined)
-  } finally {
-    await field.close()
-  }
-})
-
-test('snow and the route survive an exhausted traffic write and the next view catches up', async (t) => {
-  const heat = new Heat(course, entries(2), { seed: 4, rules: '2' })
-  for (const { race } of heat.riders) race.phase = 'ski'
-  const patch = world.hazards.find((h) => h.ice > 0.3 && h.lane === 4 && h.st > 4)
-  for (const { race } of heat.riders) race.d = (patch.st - 1) * STEP
-  let first
-  const traffic = []
-  const slow = {
-    ...engine,
-    async call(db, statement, params, samples) {
-      if (statement === catalog.perceive) {
-        first ??= db
-        if (db === first) {
-          traffic.push(params)
-          if (traffic.length <= 3) throw new Error('mind.perceive: query timed out after 8ms')
-        }
-      }
-      return engine.call(db, statement, params, samples)
-    },
-  }
-  const field = await openMinds(slow, heat, {
-    lines,
-    lattice,
-    callMs: 1000,
-    budgetMs: Infinity,
-    world: () => ({ hazards: [patch] }),
+    const rider = field.minds().find(({ mind }) => mind.handle === first).mind
+    assert.deepEqual(rider.situation, traffic[3].s)
+    assert.ok(rider.inView.length)
+    if (mind.routes) assert.ok(field.stats.recorded['map.replan'] >= 2)
+    else assert.equal(field.stats.recorded['map.replan'], undefined)
+    assert.ok(field.stats.recorded['mind.sawSnow'] >= 2)
+    assert.deepEqual(
+      read(first, 'MATCH (b:Belief) WHERE b.key = $key RETURN b.source AS source', {
+        key: 'ice@' + patch.key,
+      }),
+      [{ source: 'saw' }],
+    )
   })
-  field.watch()
-  t.after(() => field.close())
-  for (let i = 0; i < 100 && traffic.length < 4; i++) {
-    field.frame()
-    await new Promise((resolve) => setImmediate(resolve))
-    heat.update(1 / 60, new Set(), 0)
-  }
-  assert.equal(traffic.length, 4)
-  assert.ok(traffic[3].t > traffic[0].t)
-  assert.equal(field.stats.errors, 1)
-  assert.equal(field.stats.staleViews, 1)
-  const mind = field.minds().find(({ mind }) => mind.handle === first).mind
-  assert.deepEqual(mind.situation, traffic[3].s)
-  assert.ok(mind.inView.length)
-  assert.ok(field.stats.recorded['map.replan'] >= 2)
-  assert.ok(field.stats.recorded['mind.sawSnow'] >= 2)
-  assert.deepEqual(
-    read(first, 'MATCH (b:Belief) WHERE b.key = $key RETURN b.source AS source', { key: 'ice@' + patch.key }),
-    [{ source: 'saw' }],
-  )
-})
 
 test('the clearance of a hidden tree cannot veto a step inside the current view', () => {
   const cells = [{ station: 13, lane: 4, line: -1, d: 130, x: 0 }]

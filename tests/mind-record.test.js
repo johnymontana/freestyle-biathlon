@@ -14,6 +14,7 @@ import * as catalog from '../src/relate/statements/mind.js'
 import { allEdges, allNodes } from '../src/relate/statements/shortcut.js'
 import { read } from './count.js'
 import { course, dt, engine, entries, finishes, lattice, lines, world } from './minds.js'
+import { PRESENT } from './present-mind.js'
 
 const traffic = new Set(['mind.perceive', 'mind.refreshNear', 'mind.situation'])
 const settle = () => new Promise((resolve) => setImmediate(resolve))
@@ -175,70 +176,80 @@ async function remote() {
   return { sent, engine: await connectRace(worker) }
 }
 
-test('a turn sends its decision read and at most one message of writes, and reads no traffic back', async (t) => {
-  const { sent, engine: page } = await remote()
-  const heat = new Heat(course, entries(), { seed: 4, rules: '2' })
-  const field = await openMinds(page, heat, { lines, lattice, world: () => world, callMs: 1 })
-  t.after(() => field.close())
-  const named = (from) =>
-    sent
-      .slice(from)
-      .map((m) => (m.op === 'call' ? m.statement : m.op))
-      .filter((n) => n !== 'free')
-  for (let i = 0; i < 1500; i++) {
-    field.frame()
-    await settle()
-    await field.settle()
-    heat.update(dt, new Set(), 0)
-  }
-  const { stats } = field
-  assert.ok(stats.turns > 200)
-  assert.equal(stats.finished, stats.turns)
-  // What came before the first decision loaded the graphs.
-  const start = sent.findIndex((m) => m.statement === 'mind.turn')
-  const calls = named(start)
-  // Nothing is written outside a record, and no turn makes two.
-  const reads = new Set([
-    'mind.turn',
-    'map.replan',
-    'mind.rank',
-    'begin',
-    'commit',
-    'abort',
-    'mind.shortcut',
-    'mind.tryLine',
-    'map.trialRoute',
-    'record',
-  ])
-  assert.deepEqual(
-    [...new Set(calls)].filter((n) => !reads.has(n)),
-    [],
-  )
-  // The only other transaction is a shortcut trial, which always rolls back.
-  for (const m of sent.slice(start)) if (m.op === 'begin') assert.equal(m.rollback, true)
-  const { committed, failed, empty, unread, dropped } = stats.records
-  assert.equal(calls.filter((n) => n === 'record').length, committed)
-  assert.ok(committed > 50 && empty > 50, `${committed} committed, ${empty} empty`)
-  assert.equal(committed + empty, stats.finished)
-  assert.deepEqual([failed, unread, dropped], [0, 0, 0])
-  // With no debug view attached the traffic is never sent or written.
-  for (const m of sent.slice(start)) for (const r of m.records ?? []) assert.equal(r.traffic, null)
-  for (const name of traffic) assert.equal(stats.recorded[name], undefined)
-  assert.ok(stats.recorded['mind.recordSnow'] > 0)
-  assert.equal(
-    stats.onTime + stats.late + stats.missed + heat.riders.filter((r) => r).length >= stats.turns,
-    true,
-  )
+for (const [who, mind] of [
+  ['', PRESENT],
+  [', and by default nothing else', {}],
+])
+  test(
+    'a turn sends its decision read and at most one message of writes, and reads no traffic back' + who,
+    async (t) => {
+      const { sent, engine: page } = await remote()
+      const heat = new Heat(course, entries(), { seed: 4, rules: '2' })
+      const field = await openMinds(page, heat, { ...mind, lines, lattice, world: () => world, callMs: 1 })
+      t.after(() => field.close())
+      const named = (from) =>
+        sent
+          .slice(from)
+          .map((m) => (m.op === 'call' ? m.statement : m.op))
+          .filter((n) => n !== 'free')
+      for (let i = 0; i < 1500; i++) {
+        field.frame()
+        await settle()
+        await field.settle()
+        heat.update(dt, new Set(), 0)
+      }
+      const { stats } = field
+      assert.ok(stats.turns > 200)
+      assert.equal(stats.finished, stats.turns)
+      // What came before the first decision loaded the graphs.
+      const start = sent.findIndex((m) => m.statement === 'mind.turn')
+      const calls = named(start)
+      // Nothing is written outside a record, and no turn makes two.
+      const old = [
+        'map.replan',
+        'mind.rank',
+        'begin',
+        'commit',
+        'abort',
+        'mind.shortcut',
+        'mind.tryLine',
+        'map.trialRoute',
+      ]
+      const reads = new Set(['mind.turn', 'record', ...(mind.routes ? old : ['mind.turnAhead'])])
+      assert.deepEqual(
+        [...new Set(calls)].filter((n) => !reads.has(n)),
+        [],
+      )
+      // The only other transaction is a shortcut trial, which always rolls back.
+      for (const m of sent.slice(start)) if (m.op === 'begin') assert.equal(m.rollback, true)
+      const { committed, failed, empty, unread, dropped } = stats.records
+      assert.equal(calls.filter((n) => n === 'record').length, committed)
+      assert.ok(committed > 50 && empty > 50, `${committed} committed, ${empty} empty`)
+      assert.equal(committed + empty, stats.finished)
+      assert.deepEqual([failed, unread, dropped], [0, 0, 0])
+      // With no debug view attached the traffic is never sent or written.
+      for (const m of sent.slice(start)) for (const r of m.records ?? []) assert.equal(r.traffic, null)
+      for (const name of traffic) assert.equal(stats.recorded[name], undefined)
+      assert.ok(stats.recorded[mind.routes ? 'mind.recordSnow' : 'mind.sawSnow'] > 0)
+      if (!mind.routes) {
+        assert.equal(calls.filter((n) => n.startsWith('mind.turn')).length, stats.turns)
+        for (const name of ['mind.recordSnow', 'map.reprice']) assert.equal(stats.recorded[name], undefined)
+      }
+      assert.equal(
+        stats.onTime + stats.late + stats.missed + heat.riders.filter((r) => r).length >= stats.turns,
+        true,
+      )
 
-  // A debug view brings it back from the next turn on.
-  field.watch()
-  for (let i = 0; i < 60; i++) {
-    field.frame()
-    await settle()
-    heat.update(dt, new Set(), 0)
-  }
-  assert.ok(stats.recorded['mind.perceive'] > 0)
-})
+      // A debug view brings it back from the next turn on.
+      field.watch()
+      for (let i = 0; i < 60; i++) {
+        field.frame()
+        await settle()
+        heat.update(dt, new Set(), 0)
+      }
+      assert.ok(stats.recorded['mind.perceive'] > 0)
+    },
+  )
 
 test('a heat with no view attached never writes the traffic, by either path', async () => {
   for (const worker of [true, false]) {
@@ -258,40 +269,49 @@ test('a heat with no view attached never writes the traffic, by either path', as
   }
 })
 
-test('one record a turn races the same heat as a call per statement, and its tape replays without Relate', async () => {
-  const run = async (worker) => {
-    const db = await mindEngine({ worker })
-    const own = await courseWorld(db, course)
-    const graphs = []
-    const { heat, field } = await runMindHeat(course, entries(), {
-      seed: 6,
-      engine: db,
-      world: own,
-      lines,
-      lattice,
-      each: (h, f) => h.done && graphs.push(...f.minds().map(({ mind }) => contents(mind.handle))),
-    })
-    await own.free()
-    return { heat, stats: field.stats, graphs }
-  }
-  const one = await run(true)
-  const many = await run(false)
-  assert.ok(one.heat.intents.length > 100)
-  assert.deepEqual(one.heat.intents, many.heat.intents)
-  assert.deepEqual(one.heat.events, many.heat.events)
-  assert.deepEqual(finishes(one.heat), finishes(many.heat))
-  assert.deepEqual(one.graphs, many.graphs)
-  assert.deepEqual(one.stats.records, many.stats.records)
+for (const [who, mind] of [
+  ['', PRESENT],
+  [', by default', {}],
+])
+  test(
+    'one record a turn races the same heat as a call per statement, and its tape replays without Relate' +
+      who,
+    async () => {
+      const run = async (worker) => {
+        const db = await mindEngine({ worker })
+        const own = await courseWorld(db, course)
+        const graphs = []
+        const { heat, field } = await runMindHeat(course, entries(), {
+          ...mind,
+          seed: 6,
+          engine: db,
+          world: own,
+          lines,
+          lattice,
+          each: (h, f) => h.done && graphs.push(...f.minds().map(({ mind }) => contents(mind.handle))),
+        })
+        await own.free()
+        return { heat, stats: field.stats, graphs }
+      }
+      const one = await run(true)
+      const many = await run(false)
+      assert.ok(one.heat.intents.length > (mind.routes ? 100 : 20))
+      assert.deepEqual(one.heat.intents, many.heat.intents)
+      assert.deepEqual(one.heat.events, many.heat.events)
+      assert.deepEqual(finishes(one.heat), finishes(many.heat))
+      assert.deepEqual(one.graphs, many.graphs)
+      assert.deepEqual(one.stats.records, many.stats.records)
 
-  const again = new Heat(course, entries(), { seed: 6, rules: '2' })
-  tapedMinds(again, one.heat.intents)
-  while (!again.done) again.update(dt, new Set(), 0)
-  assert.deepEqual(finishes(again), finishes(one.heat))
-  assert.deepEqual(again.events, one.heat.events)
-})
+      const again = new Heat(course, entries(), { seed: 6, rules: '2' })
+      tapedMinds(again, one.heat.intents)
+      while (!again.done) again.update(dt, new Set(), 0)
+      assert.deepEqual(finishes(again), finishes(one.heat))
+      assert.deepEqual(again.events, one.heat.events)
+    },
+  )
 
 // A field of one rider at an ice patch whose records fail while `failing()` says so.
-async function faulty(t, failing, { failRead } = {}) {
+async function faulty(t, failing, { failRead, ...options } = {}) {
   const db = await mindEngine({ worker: true })
   const messages = []
   let reads = 0
@@ -311,6 +331,7 @@ async function faulty(t, failing, { failRead } = {}) {
   const heat = new Heat(course, entries(1), { seed: 4, rules: '2' })
   Object.assign(heat.riders[0].race, { phase: 'ski', d: (patch.st - 1) * 10 })
   const field = await openMinds(slow, heat, {
+    ...options,
     lines,
     lattice,
     callMs: 1,
@@ -347,21 +368,29 @@ test('a failed record joins the next turn’s, and the rider’s bookkeeping wai
   )
 })
 
-test('a record that can never be written is dropped after three turns, and what it held is counted', async (t) => {
-  const { field, messages, step } = await faulty(t, () => true)
-  for (let i = 0; i < 600 && messages.length < 8; i++) await step()
-  const { records } = field.stats
-  assert.ok(Math.max(...messages.map((m) => m.records.length)) <= 4)
-  assert.equal(records.committed, 0)
-  assert.ok(records.dropped > 0)
-  // The rider still plans and decides from what its graph held.
-  assert.ok(field.stats.recorded['map.replan'] >= 1)
-  assert.equal(field.stats.missed, 0)
-  // Closing counts what was still waiting.
-  const { dropped } = records
-  await field.close()
-  assert.ok(records.dropped > dropped)
-})
+for (const [who, mind] of [
+  ['', PRESENT],
+  [', by default', {}],
+])
+  test(
+    'a record that can never be written is dropped after three turns, and what it held is counted' + who,
+    async (t) => {
+      const { field, messages, step } = await faulty(t, () => true, mind)
+      for (let i = 0; i < 600 && messages.length < 8; i++) await step()
+      const { records } = field.stats
+      assert.ok(Math.max(...messages.map((m) => m.records.length)) <= 4)
+      assert.equal(records.committed, 0)
+      assert.ok(records.dropped > 0)
+      // The rider still decides from what its graph held, and plans on it where it steers by a route.
+      if (mind.routes) assert.ok(field.stats.recorded['map.replan'] >= 1)
+      else assert.equal(field.stats.recorded['map.replan'], undefined)
+      assert.equal(field.stats.missed, 0)
+      // Closing counts what was still waiting.
+      const { dropped } = records
+      await field.close()
+      assert.ok(records.dropped > dropped)
+    },
+  )
 
 test('a turn that outlives the close counts what it could not write', async (t) => {
   let fail
@@ -432,7 +461,8 @@ test('a turn whose look at the snow throws is counted as failed, by either path'
 
 test('the intent of a dropped record is written by the next one', async (t) => {
   let failing = 0
-  const { field, heat, messages, step, mind } = await faulty(t, () => failing-- > 0)
+  // The rider rides alone. What it means to do changes often only with a route to follow.
+  const { field, heat, messages, step, mind } = await faulty(t, () => failing-- > 0, PRESENT)
   const newest = () => messages.flatMap((m) => m.records).findLast((r) => r.intent)
   let carried = 0
   for (let round = 0; round < 15 && !heat.done; round++) {

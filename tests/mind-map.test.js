@@ -15,6 +15,7 @@ import { minded } from '../src/rivals/minded.js'
 import { STEP } from '../src/terrain.js'
 import { count, read } from './count.js'
 import { grid } from './grid.js'
+import { PRESENT } from './present-mind.js'
 
 const engine = await mindEngine()
 const { RelateDb } = await loadEngine()
@@ -191,7 +192,10 @@ test('a remembered good line pulls the rider right in a heat only with route ste
   async function atSpot(routes, beliefs, map = true) {
     const entry = { id: rider.id, name: rider.name, lane: 0, persona, drive: minded(persona, lines) }
     const heat = new Heat(course, [entry], { seed: 7, rules: '2' })
-    const field = await openMinds(engine, heat, { lines, lattice, map, routes, budgetMs: Infinity })
+    const field = await openMinds(engine, heat, {
+      ...PRESENT,
+      ...{ lines, lattice, map, routes, budgetMs: Infinity },
+    })
     try {
       const { mind } = field.minds()[0]
       await perceive(engine, mind, seen, beliefs, 0)
@@ -328,7 +332,7 @@ async function heldRoute(t, finish) {
       return engine.call(handle, statement, ...args)
     },
   }
-  const field = await openMinds(db, heat, { lines, lattice, map: true, budgetMs: Infinity })
+  const field = await openMinds(db, heat, { ...PRESENT, lines, lattice, map: true, budgetMs: Infinity })
   t.after(() => field.close())
   const [{ mind }] = field.minds()
   await perceive(

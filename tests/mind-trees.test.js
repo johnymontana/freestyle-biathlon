@@ -1,0 +1,550 @@
+// A rider decides to go round a tree it learned was struck, from its own graph: what a turn perceived
+// is written with its record, and the rider's next turn reads it back and acts on it.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { heatSetup } from '../scripts/relate/heat-runner.mjs'
+import { courseWorld, mindEngine, runMindHeat } from '../scripts/relate/minds-runner.mjs'
+import { trunkMemory } from '../scripts/relate/stand-in.mjs'
+import { makeCourse } from '../src/geo.js'
+import { Heat } from '../src/heat.js'
+import { stationAt } from '../src/relate/lattice.js'
+import { turnWindow } from '../src/relate/mind.js'
+import { HORIZON } from '../src/relate/think.js'
+import { read } from './count.js'
+import { grid } from './grid.js'
+import { course, dt, engine, entries, finishes, lattice, lines } from './minds.js'
+import { PRESENT } from './present-mind.js'
+
+const { KNOWS, LAG, TEACH, openMinds, tapedMinds } = await import('../src/relate/minds.js')
+
+const worker = await mindEngine({ worker: true })
+const mm = (v) => Math.round(v * 1000) / 1000
+const RUN = lattice.meta.run
+
+// Three riders of a real field, stood where a test wants them: the watcher, 60 m behind one that will
+// strike a tree, and a third far below both. Nobody moves unless the test moves it.
+// spoil(call) may give a call { rider, name, params or records } another answer: null, rows, or an
+// Error to throw. `sent` lists every call of a turn.
+async function stage(t, { db = worker, spoil = () => {}, trunks, ...options } = {}) {
+  const heat = new Heat(course, entries(3), { seed: 4, rules: '2' })
+  const [watcher, striker, other] = heat.riders
+  const sent = []
+  let field = null
+  const answer = (handle, call) => {
+    if (!field) return undefined
+    call.rider = field.minds().find(({ mind }) => mind.handle === handle)?.id
+    sent.push(call)
+    const given = spoil(call)
+    if (given instanceof Error) throw given
+    return given
+  }
+  const traced = {
+    ...db,
+    async call(handle, statement, params, samples) {
+      const given = answer(handle, { name: statement.name, params })
+      return given === undefined ? db.call(handle, statement, params, samples) : given
+    },
+    ...(db.record && {
+      async record(handle, message, samples) {
+        const given = answer(handle, { name: 'mind.record', records: structuredClone(message.records) })
+        return given === undefined ? db.record(handle, message, samples) : given
+      },
+    }),
+  }
+  const source = trunks?.(heat)
+  field = await openMinds(traced, heat, { lines, lattice, budgetMs: Infinity, trunks: source, ...options })
+  t.after(() => field.close())
+  const place = (rider, d) => Object.assign(rider.race, { phase: 'ski', d })
+  place(watcher, 400)
+  place(striker, 460)
+  place(other, 620)
+  // One turn of every rider, and the tick on which it takes effect. -> what those turns sent.
+  async function round() {
+    const from = sent.length
+    const { turns } = field.stats
+    for (let i = 0; field.stats.turns < turns + heat.riders.length; i++) {
+      assert.ok(i < 50, 'no rider thinks')
+      field.frame()
+      await field.settle()
+    }
+    heat.clock += 0.25
+    heat.ticks += LAG
+    for (const r of heat.riders) field.due(r, heat)
+    return sent.slice(from)
+  }
+  const by = (calls, rider) => calls.filter((c) => c.rider === rider.id)
+  const strikesIn = (calls) =>
+    calls.flatMap((c) => c.records ?? []).flatMap((r) => r.strikes.map((s) => ({ ...s, now: r.t })))
+  const reads = (calls) => calls.filter((c) => c.name === 'mind.turn' || c.name === 'mind.turnAhead')
+  await round()
+  return {
+    ...{ heat, field, watcher, striker, other, sent, place, round },
+    // What the watcher's turn of the next round read, the strikes it recorded and the holds it has after.
+    async look() {
+      const calls = by(await round(), watcher)
+      const [turn, ...more] = reads(calls)
+      assert.deepEqual(more, [])
+      const holds = field.holds(watcher) ?? []
+      return { read: turn.name, params: turn.params, strikes: strikesIn(calls), holds, calls }
+    },
+    strike: (rider = striker) => (heat.log(rider, 'tree', ''), heat.events.at(-1)),
+    fall(rider = striker) {
+      heat.log(rider, 'fall', '', { cause: 'tree' })
+      rider.race.down = { cause: 'tree', t: 0, recovery: 9, side: 1 }
+      return heat.events.at(-1)
+    },
+    graph: (rider = watcher) => field.minds().find(({ id }) => id === rider.id).mind.handle,
+  }
+}
+const trunksIn = (handle) => read(handle, 'MATCH (p:Trunk) RETURN count(p) AS n')[0].n
+
+test('a strike seen on one turn is written with it, and read back and acted on from the next', async (t) => {
+  const s = await stage(t)
+  const { heat, watcher, striker } = s
+  const narrow = turnWindow(stationAt(400, lattice.meta.stations), RUN, [striker.id])
+  // Nothing known: the read of a mind without trees.
+  const before = await s.look()
+  assert.deepEqual([before.read, before.params], ['mind.turn', narrow])
+  assert.deepEqual([before.strikes, before.holds], [[], []])
+
+  const tree = s.strike()
+  const perceived = await s.look()
+  assert.deepEqual([perceived.read, perceived.params], ['mind.turn', narrow])
+  assert.deepEqual(perceived.holds, [])
+  const told = { how: 'saw', mine: false, rider: striker.id, line: -1, d: 460, x: mm(tree.ax), fall: null }
+  assert.deepEqual(perceived.strikes, [{ seq: 0, ...told, t: mm(tree.t), now: tree.t }])
+  assert.equal(trunksIn(s.graph()), 1)
+
+  const next = await s.look()
+  assert.equal(next.read, 'mind.turnAhead')
+  assert.deepEqual(next.params, { ...narrow, line: -1, d: 400, to: 400 + HORIZON })
+  assert.deepEqual(next.strikes, [])
+  const cause = {
+    ...{ kind: 'trunk', how: 'saw', rider: striker.id, t: mm(tree.t), seq: tree.seq, heat: 1 },
+    trunk: [RUN, -1, 460000, Math.round(tree.ax * 1000)].join(':'),
+  }
+  const hold = { kind: 'avoid', line: -1, d: 460, x: mm(tree.ax), cause }
+  assert.deepEqual(next.holds, [hold])
+  // It is on the log once, as an intent that says nothing else.
+  const logged = () => heat.intents.filter((e) => e.rider === watcher.id && e.holds)
+  const [entry] = logged()
+  const turnAt = heat.clock - 0.25
+  assert.deepEqual(entry, {
+    ...{ tick: heat.ticks, t: heat.clock, rider: watcher.id, tactic: 'settle', target: null, lane: null },
+    ...{ expiry: turnAt + 1, reason: 'held', holds: [hold] },
+  })
+  assert.equal((await s.look()).read, 'mind.turnAhead')
+  assert.equal(logged().length, 1)
+
+  // On a fork the trunk is not on its own snow. Back on the piste it is, until the rider is past it.
+  watcher.race.line = course.glades[0]
+  assert.equal((await s.look()).read, 'mind.turn')
+  watcher.race.line = null
+  assert.equal((await s.look()).read, 'mind.turnAhead')
+  s.place(watcher, 460)
+  assert.equal((await s.look()).read, 'mind.turn')
+  // Neither the one far below, which saw nothing, nor the one that struck it ever asks for more.
+  for (const r of [s.other, striker])
+    assert.ok(!s.sent.some((c) => c.rider === r.id && c.name === 'mind.turnAhead'))
+  assert.equal(trunksIn(s.graph(s.other)), 0)
+  assert.equal(trunksIn(s.graph(striker)), 1)
+  assert.equal(s.field.stats.errors, 0)
+})
+
+test('each level learns from what it names and from all the one before it does', async (t) => {
+  // Three ways for the watcher to come to a tree, and one tree of its own. -> its next look.
+  const scenes = {
+    own(s) {
+      s.strike(s.watcher)
+      s.place(s.watcher, 390)
+    },
+    seen: (s) => void s.strike(),
+    async lying(s) {
+      s.place(s.watcher, 300)
+      s.strike()
+      s.fall()
+      assert.deepEqual((await s.look()).strikes, [])
+      s.place(s.watcher, 400)
+    },
+    async scar(s) {
+      await scenes.lying(s)
+      s.striker.race.down = null
+    },
+  }
+  const learns = {
+    none: {},
+    own: { own: 'crashed' },
+    saw: { own: 'crashed', seen: 'saw' },
+    down: { own: 'crashed', seen: 'saw', lying: 'saw' },
+    marks: { own: 'crashed', seen: 'saw', lying: 'saw', scar: 'mark' },
+  }
+  assert.deepEqual(Object.keys(learns), KNOWS)
+  for (const [knows, table] of Object.entries(learns))
+    for (const [scene, set] of Object.entries(scenes)) {
+      const s = await stage(t, { knows })
+      await set(s)
+      const how = table[scene]
+      const what = knows + ', ' + scene
+      const { strikes } = await s.look()
+      assert.deepEqual(
+        strikes.map((x) => x.how),
+        how ? [how] : [],
+        what,
+      )
+      const { read: asked, holds } = await s.look()
+      assert.equal(asked, how ? 'mind.turnAhead' : 'mind.turn', what)
+      assert.deepEqual(
+        holds.map(({ cause }) => cause.how),
+        how ? [how] : [],
+        what,
+      )
+      if (how) {
+        const [{ cause }] = holds
+        const who = { crashed: s.watcher.id, saw: s.striker.id, mark: null }[how]
+        assert.deepEqual([cause.rider, cause.t === null], [who, how === 'mark'], what)
+        assert.equal(cause.seq, 0)
+      }
+      // What stays in view is not written again.
+      assert.deepEqual((await s.look()).strikes, [], what)
+      if (knows === 'none') assert.equal(trunksIn(s.graph()), 0)
+      await s.field.close()
+    }
+})
+
+test('with falls a strike teaches once it brought the rider down, and with strikes at once', async (t) => {
+  assert.deepEqual(TEACH, ['falls', 'strikes'])
+  for (const teach of TEACH) {
+    const s = await stage(t, { teach })
+    s.strike()
+    const strike = (await s.look()).strikes
+    assert.deepEqual(
+      strike.map((x) => x.fall),
+      teach === 'strikes' ? [null] : [],
+    )
+    assert.equal((await s.look()).holds.length, strike.length)
+    // The fall is added to what the graph has, and gives no second hold.
+    s.fall()
+    assert.deepEqual(
+      (await s.look()).strikes.map((x) => [x.seq, x.fall]),
+      [[0, 1]],
+    )
+    assert.equal((await s.look()).holds.length, 1)
+    assert.deepEqual(read(s.graph(), 'MATCH (x:Strike) RETURN x.seq AS seq, x.fall AS fall'), [
+      { seq: 0, fall: 1 },
+    ])
+  }
+})
+
+test('an unknown level or teaching is refused, for the field and for one rider', async () => {
+  const open = (options) =>
+    openMinds(engine, new Heat(course, entries(1), { seed: 1 }), { lines, ...options })
+  for (const bad of [{ knows: 'heard' }, { knows: null }, { teach: 'marks' }]) {
+    await assert.rejects(open(bad), /struck trees/)
+    await assert.rejects(open({ perRider: () => bad }), /struck trees/)
+  }
+})
+
+test('one rider can have a level of its own', async (t) => {
+  const s = await stage(t, { perRider: (r) => (r.id === entries(1)[0].id ? { knows: 'none' } : {}) })
+  s.place(s.other, 420)
+  s.strike()
+  await s.round()
+  await s.round()
+  assert.equal(s.field.holds(s.watcher), null)
+  assert.equal(s.field.holds(s.other).length, 1)
+})
+
+test('a missed decision read leaves the holds alone, and a route still ends with it', async (t) => {
+  for (const routes of [false, true]) {
+    let miss = false
+    const s = await stage(t, {
+      routes,
+      spoil({ name, rider }) {
+        if (rider !== entries(1)[0].id) return undefined
+        // A route that leaves the rider's lane for the next one, whatever its map would say.
+        if (name === 'map.shortest' || name === 'map.replan') return [{ lanes: [4, 6, 6, 6, 6, 6] }]
+        return miss && name === 'mind.turnAhead' ? null : undefined
+      },
+    })
+    const log = () => s.heat.intents.filter((e) => e.rider === s.watcher.id)
+    s.watcher.race.x = 0
+    s.strike()
+    await s.look()
+    const { holds } = await s.look()
+    assert.equal(holds.length, 1)
+    assert.equal(log().at(-1).reason, routes ? 'map' : 'held')
+    const { length } = log()
+    miss = true
+    assert.deepEqual((await s.look()).holds, holds)
+    assert.equal(s.field.stats.missed, 1)
+    assert.deepEqual(
+      log()
+        .slice(length)
+        .map((e) => e.reason),
+      routes ? ['rule'] : [],
+    )
+  }
+})
+
+test('the wider read is retried at once too, before the next draw', async (t) => {
+  let fail = false
+  const s = await stage(t, {
+    callMs: 1,
+    spoil({ name }) {
+      if (!fail || name !== 'mind.turnAhead') return undefined
+      fail = false
+      return new Error('mind.turnAhead: query timed out after 8ms')
+    },
+  })
+  s.strike()
+  await s.look()
+  fail = true
+  const from = s.sent.length
+  s.field.frame()
+  for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve))
+  const reads = s.sent.slice(from).filter((c) => c.name === 'mind.turnAhead')
+  assert.equal(reads.length, 2)
+  assert.equal(reads[0].params, reads[1].params)
+  assert.deepEqual([s.field.busy, s.field.stats.retries, s.field.stats.errors], [false, 1, 0])
+})
+
+// The watcher's looks from the round of a strike on, while the first `bad` rounds cannot write its
+// record: on the worker the whole record fails, and on the page a statement after the strikes or, with
+// `at`, that one. trunks: a source in place of the graph.
+const TRAFFIC = ['mind.perceive', 'mind.refreshNear', 'mind.situation']
+async function faulty(t, { bad, db = worker, at = db.record ? ['mind.record'] : TRAFFIC, ...options }) {
+  let left = 0
+  const s = await stage(t, {
+    db,
+    ...options,
+    spoil: ({ name, rider }) =>
+      left > 0 && at.includes(name) && rider === entries(1)[0].id
+        ? new Error(name + ': test failure')
+        : undefined,
+  })
+  // With the traffic in it no turn's record is empty, whatever else the turn perceived.
+  s.field.watch()
+  await s.round()
+  s.strike()
+  const looks = []
+  for (left = bad; looks.length < bad + 3; left--) {
+    // The traffic must change for the page to write it.
+    s.watcher.race.d += 1
+    looks.push({ ...(await s.look()), trunks: trunksIn(s.graph()) })
+  }
+  assert.equal(s.field.stats.records.failed, bad)
+  return { ...s, looks }
+}
+const heldFrom = (looks) => looks.findIndex((l) => l.holds.length)
+
+test('a strike in a record that failed is written whole on the next turn, and acted on the turn after', async (t) => {
+  const { looks, field } = await faulty(t, { bad: 1 })
+  assert.deepEqual(
+    looks.map((l) => [l.read, l.trunks, l.holds.length]),
+    [
+      ['mind.turn', 0, 0],
+      ['mind.turn', 1, 0],
+      ['mind.turnAhead', 1, 1],
+      ['mind.turnAhead', 1, 1],
+    ],
+  )
+  // The same record again, first and with its own time.
+  const [first, second] = looks.map((l) => l.calls.find((c) => c.name === 'mind.record').records)
+  assert.deepEqual(second[0].strikes, first[0].strikes)
+  assert.equal(second[0].t, first[0].t)
+  assert.deepEqual(second[1].strikes, [])
+  assert.equal(field.stats.records.dropped, 0)
+})
+
+test('a dropped record passes its strikes on to the next, and none is lost, doubled or counted', async (t) => {
+  for (const knows of ['saw', 'marks']) {
+    const { looks, field } = await faulty(t, { bad: 9, knows })
+    assert.equal(heldFrom(looks), 10)
+    for (const { read, trunks } of looks.slice(0, 9)) assert.deepEqual([read, trunks], ['mind.turn', 0])
+    // Each message carries it once, though its first record is long gone and the mark is still in view.
+    for (const { strikes } of looks.slice(0, 10)) assert.deepEqual([strikes.length, strikes[0].seq], [1, 0])
+    assert.equal(looks[9].holds.length, 0)
+    assert.equal(looks[9].trunks, 1)
+    assert.equal(field.stats.records.dropped, 0)
+  }
+})
+
+test('on the page a strike counts as known once it is in the graph, whatever fails after it', async (t) => {
+  const later = await faulty(t, { bad: 1, db: engine })
+  assert.deepEqual(
+    later.looks.map((l) => [l.read, l.trunks, l.holds.length]),
+    [
+      ['mind.turn', 1, 0],
+      ['mind.turnAhead', 1, 1],
+      ['mind.turnAhead', 1, 1],
+      ['mind.turnAhead', 1, 1],
+    ],
+  )
+  const itself = await faulty(t, { bad: 1, db: engine, at: ['mind.recordStrike'] })
+  assert.deepEqual(
+    itself.looks.map((l) => [l.read, l.trunks, l.holds.length]),
+    [
+      ['mind.turn', 0, 0],
+      ['mind.turn', 1, 0],
+      ['mind.turnAhead', 1, 1],
+      ['mind.turnAhead', 1, 1],
+    ],
+  )
+})
+
+test('a source of trunks takes the graph’s place, and hears all that the graph is told, as soon', async (t) => {
+  for (const db of [worker, engine])
+    for (const bad of [0, 1, 3, 4, 6]) {
+      const graph = await faulty(t, { bad, db })
+      const heard = []
+      const outside = await faulty(t, {
+        bad,
+        db,
+        knows: 'saw',
+        trunks(heat) {
+          const { rows, observe } = trunkMemory(heat, { knows: 'saw', teach: 'strikes' })
+          return {
+            rows,
+            observe(rider, w) {
+              if (rider === heat.riders[0]) heard.push([w.from, w.to])
+              observe(rider, w)
+            },
+          }
+        },
+      })
+      const what = `${bad} bad rounds, ${db === worker ? 'worker' : 'page'}`
+      assert.equal(heldFrom(outside.looks), heldFrom(graph.looks), what)
+      assert.ok(heldFrom(graph.looks) > 0, what)
+      // Every turn's events, once each and in order.
+      assert.equal(heard.length, graph.field.stats.turns / 3)
+      heard.forEach(([from], i) => assert.equal(from, heard[i - 1]?.[1] ?? 0))
+      // Nothing of it goes to the graph or is read there.
+      assert.equal(trunksIn(outside.graph()), 0)
+      assert.ok(!outside.sent.some((c) => c.name === 'mind.turnAhead' || c.name === 'mind.recordStrike'))
+      assert.ok(outside.sent.every((c) => (c.records ?? []).every((r) => !r.strikes.length)))
+    }
+})
+
+// A whole heat of eight minds as the game races it, on the race worker's engine. The minds are the
+// default ones but for `options`. calls: how often a turn sent each statement, by name.
+const courses = new Map()
+async function race(id, { rules = '2', seed = 1, fps = 'unpaced', ...options } = {}) {
+  if (!courses.has(id)) {
+    const at = makeCourse(grid, id)
+    courses.set(id, { at, world: await courseWorld(worker, at) })
+  }
+  const { at, world } = courses.get(id)
+  const setup = heatSetup(at, { seed, riders: 8, rules, difficulty: 'normal', policy: 'mind' })
+  const field = setup.make()
+  const { heat, field: minds } = await runMindHeat(at, field, {
+    ...{ seed, rules, start: setup.start, engine: worker, world, lines: setup.lines, brains: field.brains },
+    ...{ fps, ...setup.options, ...options },
+  })
+  const { calls, ...stats } = minds.stats
+  // Raced again from its log of intents with no Relate.
+  function again(intents) {
+    const riders = setup.make()
+    const copy = new Heat(at, riders, { seed, rules, start: setup.start, ...setup.options })
+    tapedMinds(copy, intents, riders.brains)
+    while (!copy.done) copy.update(dt, new Set(), 0)
+    return copy
+  }
+  return {
+    heat,
+    stats,
+    calls: Object.fromEntries(Object.entries(calls).map(([k, v]) => [k, v.length])),
+    again,
+  }
+}
+const treesHit = (heat) => heat.events.filter((e) => e.kind === 'tree' && e.line === -1).length
+const holdsOn = (heat) => heat.intents.flatMap((e) => (e.holds ?? []).map((h) => ({ ...h, by: e })))
+
+// What steered a rider before it learned of trees, by the statement each part sends and the reason
+// its intents give.
+const OLD = ['map.replan', 'map.reprice', 'mind.rank', 'mind.shortcut', 'mind.tryLine']
+const OLD_REASONS = ['hazard', 'map', 'payoff', 'piste']
+
+test('a default heat is one read and at most one record a turn, and nothing old steers it', async (t) => {
+  for (const [id, rules] of [
+    ['rising-wolf', '2'],
+    ['rising-wolf', '3'],
+    ['numa-woods', '2'],
+    ['numa-woods', '3'],
+  ]) {
+    const raced = await race(id, { rules })
+    const { heat, calls, stats } = raced
+    const what = `${id}, rules ${rules}`
+    t.diagnostic(JSON.stringify({ what, calls, holds: holdsOn(heat).length, trees: treesHit(heat) }))
+    assert.ok(heat.done && stats.turns > 1000, what)
+    assert.deepEqual([stats.errors, stats.missed, stats.late, stats.records.failed], [0, 0, 0, 0], what)
+    for (const name of [...OLD, 'mind.choice', 'mind.recordSnow']) assert.equal(calls[name], undefined, name)
+    assert.deepEqual(
+      heat.intents.filter((e) => OLD_REASONS.includes(e.reason)),
+      [],
+      what,
+    )
+    assert.equal(calls['mind.turn'] + (calls['mind.turnAhead'] ?? 0), stats.turns, what)
+    assert.equal(calls['mind.record'], stats.records.committed, what)
+    assert.ok(calls['mind.record'] < stats.turns, what)
+    // What a tactic earned is still written down.
+    assert.ok(calls['mind.report'] > 0, what)
+    if (id !== 'rising-wolf') continue
+
+    // Every hold is for a tree that another rider had struck, at least one of the rider's own turns
+    // before the one that took it.
+    const holds = holdsOn(heat)
+    assert.ok(holds.length > 0, what)
+    for (const { d, x, cause, by } of holds) {
+      const strike = heat.events[cause.seq]
+      assert.deepEqual([strike.kind, strike.line, strike.rider], ['tree', -1, cause.rider], what)
+      assert.equal(mm(strike.t), cause.t)
+      assert.ok(Math.abs(strike.d - d) < 3 && Math.abs(strike.ax - x) < 2)
+      assert.ok(by.t - strike.t > 0.39, `${by.t - strike.t} s`)
+    }
+    if (rules !== '2') continue
+    await t.test('and it replays from its tape with Relate absent, the reasons and causes too', () => {
+      assert.ok(heat.intents.some((e) => e.reason === 'held'))
+      const tape = JSON.parse(JSON.stringify(heat.intents))
+      const copy = raced.again(tape)
+      assert.deepEqual(copy.events, heat.events)
+      assert.deepEqual(finishes(copy), finishes(heat))
+      assert.deepEqual(copy.intents, heat.intents)
+      // A tape from before the reason was there says map in its place.
+      const old = tape.map((e) => (e.reason === 'held' ? { ...e, reason: 'map' } : e))
+      assert.deepEqual(raced.again(old).events, heat.events)
+    })
+  }
+})
+
+test('each old part still steers a rider when it is named', async () => {
+  const { heat, calls } = await race('rising-wolf', { seed: 4, ...PRESENT })
+  for (const name of OLD) assert.ok(calls[name] > 0, name)
+  const reasons = new Set(heat.intents.map((e) => e.reason))
+  for (const reason of OLD_REASONS) assert.ok(reasons.has(reason), reason)
+  assert.ok(!reasons.has('held'))
+  assert.deepEqual(holdsOn(heat), [])
+  assert.equal(calls['mind.recordStrike'], undefined)
+})
+
+test('learning of trees changes a heat where riders strike them and none where they do not', async () => {
+  for (const id of ['logan-pass', 'lake-mcdonald', 'rising-wolf']) {
+    const [on, off] = [await race(id), await race(id, { knows: 'none' })]
+    assert.deepEqual(holdsOn(off.heat), [])
+    assert.equal(off.calls['mind.turnAhead'] ?? off.calls['mind.recordStrike'], undefined)
+    if (id === 'rising-wolf') {
+      assert.notDeepEqual(on.heat.events, off.heat.events)
+      // Up to the first hold they are one heat.
+      const { t } = on.heat.intents.find((e) => e.holds)
+      const before = (list) => list.filter((e) => e.t < t)
+      assert.ok(before(on.heat.events).length > 0)
+      assert.deepEqual(before(on.heat.events), before(off.heat.events))
+      assert.deepEqual(before(on.heat.intents), before(off.heat.intents))
+      continue
+    }
+    assert.equal(treesHit(on.heat), 0, id)
+    assert.deepEqual(on.heat.events, off.heat.events, id)
+    assert.deepEqual(on.heat.intents, off.heat.intents, id)
+    assert.deepEqual(on.calls, off.calls, id)
+    assert.deepEqual(finishes(on.heat), finishes(off.heat), id)
+  }
+})

@@ -502,9 +502,14 @@ test('the wider read agrees with mind.turn on every decision of a heat', async (
   }
   const { heat, field } = await mindHeat({
     engine: both,
+    knows: 'none',
     async onOpen(field) {
       const trees = [saw(1, { d: 300 }), saw(2, { d: 900 }), saw(3, { d: 1500 })]
-      for (const { mind } of field.minds()) await learnAll(mind, trees, 0)
+      for (const { mind } of field.minds()) {
+        await learnAll(mind, trees, 0)
+        // The riders' turns are not told, or they would send the wider read themselves.
+        mind.struck = []
+      }
     },
   })
   assert.ok(heat.done)

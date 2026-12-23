@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { assertBudget, rows } from '../scripts/relate/engine.mjs'
 import { Heat } from '../src/heat.js'
 import { course, engine, entries, lattice, lines, world } from './minds.js'
+import { PRESENT } from './present-mind.js'
 import { createMind, decide, freeMind, readTurn, resent, turnWindow } from '../src/relate/mind.js'
 import { LAG, openMinds } from '../src/relate/minds.js'
 import { forkLane, forkStation, missingSnow, sense } from '../src/relate/senses.js'
@@ -47,31 +48,46 @@ test('a rider sees only its own fork lanes, in the projection and a direct world
   assertBudget(forkView.name, () => rows(world.handle, forkView, params), forkView.budgetMs)
 })
 
-test('a normal Spruce Hollow run teaches the rider about unscouted ice on the shortcut', async (t) => {
-  const heat = new Heat(course, [{ ...entries()[6], lane: 0 }], { seed: 4, rules: '2' })
-  const field = await openMinds(engine, heat, { lines, lattice, world: () => world, budgetMs: Infinity })
-  t.after(() => field.close())
-  const [{ mind }] = field.minds()
-  const cell = lattice.cells.find((c) => c.station === 23 && c.lane === 11)
-  const belief = async () => {
-    const { beliefs } = await decide(engine, mind, { station: cell.station, run: mind.run })
-    return beliefs.find((b) => b.st === cell.station && b.lane === cell.lane && b.kind === 'ice')
-  }
-  assert.equal(await belief(), undefined)
-  const { race } = heat.riders[0]
-  while (race.d < cell.d + 20 && heat.clock < 30) {
-    field.frame()
-    await field.settle()
-    heat.update(1 / 60, new Set(), 0)
-  }
-  assert.equal(field.stats.errors, 0)
-  assert.equal(race.line?.i, cell.line)
-  const learned = await belief()
-  assert.equal(learned.source, 'saw')
-  assert.equal(learned.conf, cell.ice)
-  for (const view of [world, { handle: world.handle }])
-    assert.deepEqual(await missingSnow(engine, view, cell, [learned]), [])
-})
+// How far across a rider comes onto the shortcut decides which ice it sees there first. On seed 4 a
+// default mind has no route to put it on this lane.
+for (const [who, mind, seed] of [
+  ['', PRESENT, 4],
+  [', by default too', {}, 1],
+])
+  test(
+    'a normal Spruce Hollow run teaches the rider about unscouted ice on the shortcut' + who,
+    async (t) => {
+      const heat = new Heat(course, [{ ...entries()[6], lane: 0 }], { seed, rules: '2' })
+      const field = await openMinds(engine, heat, {
+        ...mind,
+        lines,
+        lattice,
+        world: () => world,
+        budgetMs: Infinity,
+      })
+      t.after(() => field.close())
+      const [{ mind: rider }] = field.minds()
+      const cell = lattice.cells.find((c) => c.station === 23 && c.lane === 11)
+      const belief = async () => {
+        const { beliefs } = await decide(engine, rider, { station: cell.station, run: rider.run })
+        return beliefs.find((b) => b.st === cell.station && b.lane === cell.lane && b.kind === 'ice')
+      }
+      assert.equal(await belief(), undefined)
+      const { race } = heat.riders[0]
+      while (race.d < cell.d + 20 && heat.clock < 30) {
+        field.frame()
+        await field.settle()
+        heat.update(1 / 60, new Set(), 0)
+      }
+      assert.equal(field.stats.errors, 0)
+      assert.equal(race.line?.i, cell.line)
+      const learned = await belief()
+      assert.equal(learned.source, 'saw')
+      assert.equal(learned.conf, cell.ice)
+      for (const view of [world, { handle: world.handle }])
+        assert.deepEqual(await missingSnow(engine, view, cell, [learned]), [])
+    },
+  )
 
 test('a balance fall remembers the local fork lane or the absolute piste lane, even without sight', async () => {
   for (const [station, lane] of [
@@ -155,34 +171,47 @@ test('the racing read agrees with the private plan, hazard beliefs and feelings 
   }
 })
 
-test('a decision is ready by tick twelve with eleven ticks a frame and paced writes still pending', async () => {
-  let clock = 0
-  const slow = {
-    ...engine,
-    elapsed: () => clock,
-    call: (...args) => {
-      clock += 1.1
-      return engine.call(...args)
+for (const [who, mind] of [
+  ['', PRESENT],
+  [', by default', {}],
+])
+  test(
+    'a decision is ready by tick twelve with eleven ticks a frame and paced writes still pending' + who,
+    async () => {
+      let clock = 0
+      const slow = {
+        ...engine,
+        elapsed: () => clock,
+        call: (...args) => {
+          clock += 1.1
+          return engine.call(...args)
+        },
+      }
+      const heat = new Heat(course, entries(), { seed: 4, rules: '2' })
+      const field = await openMinds(slow, heat, { ...mind, lines, lattice, world: () => world, callMs: 1 })
+      try {
+        for (let frame = 0; frame < 650; frame++) {
+          field.frame()
+          for (let tick = 0; tick < LAG - 1; tick++) heat.update(1 / 90, new Set(), 0)
+          await new Promise((resolve) => setImmediate(resolve))
+        }
+        assert.ok(field.stats.turns > 10)
+        assert.equal(field.stats.late, 0)
+        assert.equal(field.stats.errors, 0)
+        assert.equal(
+          heat.intents.some((e) => e.reason === 'hazard'),
+          !!mind.hazards,
+        )
+        // Without trees learned the read is always the narrow one.
+        const wider = field.stats.calls['mind.turnAhead']?.length ?? 0
+        if (mind.knows === 'none') assert.equal(wider, 0)
+        assert.equal(field.stats.calls[turn.name].length + wider, field.stats.turns)
+        assert.equal(field.stats.calls['senses.inView'], undefined)
+      } finally {
+        await field.close()
+      }
     },
-  }
-  const heat = new Heat(course, entries(), { seed: 4, rules: '2' })
-  const field = await openMinds(slow, heat, { lines, lattice, world: () => world, callMs: 1 })
-  try {
-    for (let frame = 0; frame < 650; frame++) {
-      field.frame()
-      for (let tick = 0; tick < LAG - 1; tick++) heat.update(1 / 90, new Set(), 0)
-      await new Promise((resolve) => setImmediate(resolve))
-    }
-    assert.ok(field.stats.turns > 10)
-    assert.equal(field.stats.late, 0)
-    assert.equal(field.stats.errors, 0)
-    assert.ok(heat.intents.some((e) => e.reason === 'hazard'))
-    assert.equal(field.stats.calls[turn.name].length, field.stats.turns)
-    assert.equal(field.stats.calls['senses.inView'], undefined)
-  } finally {
-    await field.close()
-  }
-})
+  )
 
 test('a paced local read can recover on the next draw without changing the twelve-tick deadline', async (t) => {
   const heat = new Heat(course, entries(1), { seed: 4, rules: '2' })
@@ -442,7 +471,12 @@ test('a timed out payoff write is retried once on the next turn', async (t) => {
 })
 
 test('a paced turn stops on failure or on a worker reply after the last frame', async () => {
-  for (const closing of [true, false]) {
+  for (const [closing, mind] of [
+    [true, PRESENT],
+    [false, PRESENT],
+    [true, {}],
+    [false, {}],
+  ]) {
     const heat = new Heat(course, entries().slice(0, 1), { seed: 4, rules: '2' })
     heat.riders[0].race.phase = 'ski'
     let clock = 0,
@@ -464,7 +498,9 @@ test('a paced turn stops on failure or on a worker reply after the last frame', 
         return result
       },
     }
-    const field = await openMinds(slow, heat, { lines, lattice, map: false, callMs: 1 })
+    const field = await openMinds(slow, heat, { ...mind, lines, lattice, map: false, callMs: 1 })
+    // By default the first turn has only its traffic to write, for a debug view.
+    if (!mind.routes) field.watch()
     field.frame()
     await new Promise((resolve) => setImmediate(resolve))
     assert.equal(field.busy, true)
