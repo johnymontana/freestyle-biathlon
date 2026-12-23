@@ -513,7 +513,7 @@ test('a second plan is refused unless it is the one decision 14 allows', () => {
     { course: 'iceberg-lake' },
     { rules: 1 },
     { rules: '2' },
-    { fps: 60 },
+    { fps: 45 },
     { fps: '30' },
   ])
     cells([{ ...cellA, ...changes }], /a cell that is not judged/)
@@ -557,6 +557,58 @@ test('a second plan is refused unless it is the one decision 14 allows', () => {
     () => checkPlan(final({ id: 'p1-second', blocks }), ledger),
     /has plan p1-second as the second block of p1-first, so it needs "second"/,
   )
+})
+
+const sixtyPlan = (changes) => ({
+  id: 'p1-sixty',
+  blocks: [0, 1, 2, 3].map((i) => ({ label: 'sixty-' + i, start: 940001 + 100 * i })),
+  seeds: 100,
+  sixty: { of: 'p1-first' },
+  ...changes,
+})
+
+test('a 60 fps follow-up races the judged courses at 60 fps on the block of its first plan', () => {
+  const cells = planCells(checkPlan(sixtyPlan({ flags: { learning: 'off' } }), wide()))
+  assert.deepEqual(
+    cells.map((c) => c.name),
+    [940001, 940101, 940201, 940301].flatMap((start) =>
+      [2, 3].flatMap((rules) =>
+        COMPARISON_COURSES.map((course) => `p1-sixty-r${rules}-60-${course}-${start}-off`),
+      ),
+    ),
+  )
+  assert.deepEqual(cells[0].args, [
+    ...['--seeds', '100', '--seed-start', '940001', '--rules', '2', '--fps', '60'],
+    ...['--courses', 'logan-pass', '--learning', 'off'],
+  ])
+
+  const no = (changes, message, l = wide()) =>
+    assert.throws(() => checkPlan(sixtyPlan(changes), l), message, JSON.stringify(changes))
+  for (const key of ['rules', 'fps', 'courses', 'ablate', 'split'])
+    no({ [key]: final()[key] ?? ['trunks'] }, new RegExp('a 60 fps follow-up has an unknown key: ' + key))
+  no({ second: { of: 'p1-first', cells: [cellA] } }, /a second plan has an unknown key: sixty/)
+  no({ sixty: { of: 'p1-first', cells: [cellA] } }, /sixty has an unknown key: cells/)
+  no({ sixty: null }, /sixty must be an object/)
+  no({ sixty: { of: '$(id)' } }, /sixty\.of must be the id/)
+  no({ sixty: { of: 'p1-sixty' } }, /60 fps follow-up of itself/)
+  no({ sixty: { of: 'nowhere' } }, /sixty\.of must name a plan with one range of 400 seeds/)
+  no({}, /sixty\.of must name a plan with one range/, [...spent, entry(940001)])
+  no({}, /p1-first is a second block/, [{ ...entry(940001, 'p1-first', 400), secondOf: 'p1-zero' }])
+  no({}, /may not have an entry for it/, [...wide(), entry(950001, 'p1-sixty', 400)])
+  const { blocks } = sixtyPlan()
+  const four = /a 60 fps follow-up has 4 held-out blocks of 100 seeds and no other/
+  no({ blocks: blocks.slice(1) }, four)
+  no({ blocks: [tuning, ...blocks.slice(1)] }, four)
+  no({ blocks: blocks.with(0, { ...blocks[0], seeds: 50 }) }, four)
+  no(
+    { blocks: blocks.with(0, { label: 'x', start: 960001 }) },
+    /record block 960001-960100 for plan p1-first/,
+  )
+  no({ blocks: blocks.with(0, { label: 'x', start: 960001 }) }, /overlap the spent block 960001-960400/, [
+    ...wide(),
+    entry(960001, 'p1-other', 400),
+  ])
+  no({ blocks: blocks.with(0, { ...blocks[0], fps: [60] }) }, /a block has an unknown key: fps/)
 })
 
 test('results are chosen by the exact plan id from one run', () => {
@@ -821,6 +873,119 @@ test('a second block starts once, after a push that registered the first', (t) =
     },
     /p1-second is itself a second block, and there is no third/,
   )
+})
+
+// A repository in which the first plan was pushed on branch `pr`, with the plan and ledger of a later push.
+function afterFirst(t, changes) {
+  const repo = history(t)
+  repo.commit({ 'src/a.js': '1', 'docs/b.md': 'b' })
+  const before = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('pr')
+  const keys = repo.keys()
+  const first = repo.commit({ [PLAN]: final(changes), [LEDGER]: wide(keys) })
+  assert.equal(push(repo, before, first).run, true)
+  return {
+    repo,
+    keys,
+    first,
+    // The decision on a push of one plan commit on top of `from`, after a commit of `files`.
+    next(files, from = first, code) {
+      repo.branch('pr', from)
+      if (code) repo.commit(code)
+      const head = repo.commit(typeof files === 'function' ? files() : files)
+      return push(repo, from, head)
+    },
+  }
+}
+
+test('a 60 fps follow-up spends no seed, and starts once on the code of its first plan', async (t) => {
+  const { repo, keys, first, next } = afterFirst(t)
+  const started = next({ [PLAN]: sixtyPlan() })
+  assert.equal(started.run, true)
+  assert.equal(planCells(started.plan).length, 40)
+  const sixty = repo.git('rev-parse', 'HEAD')
+  // It is raced once, whatever its id and wherever the first one was pushed.
+  assert.throws(
+    () => next({ [PLAN]: sixtyPlan({ id: 'p1-sixty-2' }) }, sixty),
+    /plan p1-first already had its 60 fps follow-up, plan p1-sixty: it is raced once/,
+  )
+  // Any change of the code, even of a document, and other settings.
+  for (const files of [{ 'src/a.js': '2' }, { 'docs/b.md': 'c' }])
+    assert.throws(
+      () => next({ [PLAN]: sixtyPlan() }, first, files),
+      /entry of plan p1-sixty is for other code/,
+    )
+  assert.throws(
+    () => next({ [PLAN]: sixtyPlan({ flags: { learning: 'on' } }) }),
+    /plan p1-first set learning off and plan p1-sixty sets on/,
+  )
+  // No other plan races those seeds again, and the follow-up no others.
+  assert.throws(() => next({ [PLAN]: final({ id: 'p1-again' }) }), /overlap the spent block 940001-940400/)
+  const elsewhere = { ...entry(950001, 'p1-first', 400, keys) }
+  assert.throws(
+    () =>
+      next({
+        [PLAN]: sixtyPlan({ blocks: sixtyPlan().blocks.map((b, i) => ({ ...b, start: 950001 + 100 * i })) }),
+        [LEDGER]: [...spent, elsewhere],
+      }),
+    /record block 940001-940100 for plan p1-first/,
+  )
+
+  // GitHub's list: the first plan's run may have raced these seeds, and no other run.
+  repo.branch('pr', sixty)
+  const at = (runs) => run(repo, { BEFORE: first, HEAD: sixty }, runs)
+  const lost = 'e'.repeat(40)
+  assert.equal((await at([{ id: 40, head: lost, jobs: [cell('p1-first', 940101)] }])).run, true)
+  await assert.rejects(at([{ id: 40, head: lost, jobs: [cell('p1-x', 940101)] }]), /overlap the spent block/)
+  await assert.rejects(at([{ id: 40, head: lost, jobs: [cell('p1-sixty', 940101)] }]), /was already used by/)
+
+  // A plan that raced 60 fps on every seed needs none.
+  const all = final().blocks.map((b) => ({ ...b, fps: ['unpaced', 60, 30] }))
+  const whole = afterFirst(t, { blocks: all })
+  assert.throws(() => whole.next({ [PLAN]: sixtyPlan() }), /raced 60 fps on all 400 seeds already/)
+})
+
+test('a second plan that could never be judged does not start', (t) => {
+  const { repo, keys, first, next } = afterFirst(t)
+  const files = (changes, cells, k = keys) => ({
+    [PLAN]: second(changes, cells),
+    [LEDGER]: [...wide(keys), secondEntry(k)],
+  })
+  assert.equal(next(files()).run, true)
+  // Other riders or another setting than the first plan.
+  assert.throws(() => next(files({ flags: { riders: 4 } })), /set riders 8 and plan p1-second sets 4/)
+  assert.throws(
+    () => next(files({ flags: { learning: 'on' } })),
+    /set learning off and plan p1-second sets on/,
+  )
+  assert.equal(next(files({ flags: DEFAULTS })).run, true)
+  // Other code. Its own entry names that code, so only the first plan's tells.
+  for (const code of [{ 'src/a.js': '2' }, { 'docs/b.md': 'c' }])
+    assert.throws(
+      () => next(() => files({}, undefined, repo.keys()), first, code),
+      /this commit holds other code than plan p1-first raced/,
+    )
+  // A first plan that lacks part of the shape has no verdict to settle.
+  const short = afterFirst(t, { rules: [2] })
+  assert.throws(
+    () => short.next(files({}, undefined, short.keys)),
+    /p1-first gives no verdict, as it lacks rules 3/,
+  )
+
+  // A 60 fps cell is judged only once 60 fps was raced on all 400 seeds.
+  const paced = [{ course: 'numa-woods', rules: 3, fps: 60 }]
+  assert.throws(() => next(files({}, paced)), /plan p1-first has no 60 fps cells that are judged/)
+  next({ [PLAN]: sixtyPlan() })
+  const sixty = repo.git('rev-parse', 'HEAD')
+  const go = next(files({}, paced), sixty)
+  assert.equal(go.run, true)
+  assert.deepEqual(
+    planCells(go.plan).map((c) => c.name.slice(0, 26)),
+    Array(4).fill('p1-second-r3-60-numa-woods'),
+  )
+  const all = final().blocks.map((b) => ({ ...b, fps: ['unpaced', 60, 30] }))
+  const whole = afterFirst(t, { blocks: all })
+  assert.equal(whole.next(files({}, paced, whole.keys)).run, true)
 })
 
 test('the same racing code gets no new first block, unless the ledger says why', (t) => {

@@ -34,7 +34,7 @@ const CELLS = 256
 // reported and never judged. A manual start races these.
 export const COMPARISON_COURSES = ['logan-pass', 'rising-wolf', 'lake-mcdonald', 'garden-wall', 'numa-woods']
 // The held-out seeds the outcome marks are judged on, for a second block too.
-const MARK_SEEDS = 400
+export const MARK_SEEDS = 400
 // The pacings that are judged. The race at 60 drawn frames a second is the unpaced race, event for event.
 // marks.mjs checks that on the first of the held-out seeds, this many, and the unpaced verdicts then stand
 // for it. The same seeds race every course and the arm without tree learning, which are reported.
@@ -43,7 +43,7 @@ const CHECK_SEEDS = 100
 // The mind without tree learning. marks.mjs never judges it.
 export const REPORTED_ARM = 'trunks'
 // A cell that misses may be raced on one more registered block and judged on both together, for at most
-// this many cells of a run (#430, decision 14).
+// this many cells of a run (#430, decision 14). That counts the 60 fps cells once they are judged.
 export const SECOND_CELLS = 2
 // What compare.mjs races when a plan leaves a flag out.
 export const DEFAULTS = { difficulty: 'normal', learning: 'off', map: 'on', riders: 8, senses: 'on' }
@@ -68,6 +68,8 @@ const FLAGS = {
 const KEYS = ['id', 'purpose', 'blocks', 'seeds', 'rules', 'fps', 'courses', 'ablate', 'split', 'flags']
 // A plan for a second block races the cells it lists, so it has no rulesets, pacings, courses or arms.
 const SECOND_KEYS = ['id', 'purpose', 'blocks', 'seeds', 'flags', 'second']
+// Nor has the plan that races 60 fps on every seed of a block, once a heat of it was not the unpaced one.
+const SIXTY_KEYS = ['id', 'purpose', 'blocks', 'seeds', 'flags', 'sixty']
 
 const need = (ok, message) => {
   if (!ok) throw new Error(message)
@@ -211,8 +213,8 @@ export function tellFirsts({ plan, race, after, reason }, blocks) {
 }
 
 // The entry of the one range that a verdict on a plan would rest on.
-export const entryOf = ({ id }, ledger) =>
-  ledger.find((entry) => entry.plan === id && entry.seeds >= MARK_SEEDS)
+export const entryOf = (plan, ledger) =>
+  ledger.find((entry) => entry.plan === ownerOf(plan) && entry.seeds >= MARK_SEEDS)
 
 function refuseSpent(block, ledger, id = null) {
   for (const entry of ledger)
@@ -247,12 +249,49 @@ function checkRanges(id, blocks, ledger) {
   }
 }
 
+// The plan whose ledger entry covers a plan's seeds. A 60 fps follow-up races the block of its first plan.
+export const ownerOf = ({ id, sixty }) => sixty?.of ?? id
+
+// Checks the plan that a second plan or a 60 fps follow-up names, and returns its ledger entry.
+function checkFirst(id, of, where, ledger) {
+  need(isName(of), where + '.of must be the id of the first plan')
+  need(
+    of !== id,
+    `a plan cannot be the ${where === 'second' ? 'second block' : '60 fps follow-up'} of itself`,
+  )
+  const first = ledger.filter((entry) => entry.plan === of)
+  need(
+    first.length === 1 && first[0].seeds === MARK_SEEDS,
+    `${where}.of must name a plan with one range of ${MARK_SEEDS} seeds in ${LEDGER}, and ${of} has none`,
+  )
+  return first[0]
+}
+const checkFour = (blocks, what) =>
+  need(
+    blocks.length === MARK_SEEDS / SEEDS &&
+      blocks.every((block) => block.label !== 'tuning' && block.seeds === SEEDS),
+    `${what} has ${MARK_SEEDS / SEEDS} held-out blocks of ${SEEDS} seeds and no other`,
+  )
+
+// The 60 fps follow-up (#430): the five judged courses under both rulesets at 60 fps, on the seeds of the
+// first plan. They are registered already and no new seed is spent, so it has no entry of its own.
+function checkSixty({ id, sixty, blocks }, ledger) {
+  only(sixty, ['of'], 'sixty')
+  const { of } = sixty
+  const first = checkFirst(id, of, 'sixty', ledger)
+  need(first.secondOf === undefined, `plan ${of} is a second block, and a 60 fps follow-up is of a first one`)
+  need(
+    !ledger.some((entry) => entry.plan === id),
+    `plan ${id} races the block of plan ${of}, so ${LEDGER} may not have an entry for it`,
+  )
+  checkFour(blocks, 'a 60 fps follow-up')
+}
+
 // The rule for a second block (#430, decision 14). The ledger entry of a second block names the first plan
 // in `secondOf`. That is how a third block, or another second one, is known without the earlier plans.
 function checkSecond({ id, second, blocks }, ledger) {
   only(second, ['of', 'cells'], 'second')
   const { of, cells } = second
-  need(isName(of), 'second.of must be the id of the first plan')
   need(
     Array.isArray(cells) && cells.length >= 1 && cells.length <= SECOND_CELLS,
     `second.cells must list 1 to ${SECOND_CELLS} cells: with more misses no second block applies`,
@@ -260,20 +299,15 @@ function checkSecond({ id, second, blocks }, ledger) {
   for (const cell of cells) {
     only(cell, ['course', 'rules', 'fps'], 'a cell of the second block')
     need(
-      COMPARISON_COURSES.includes(cell.course) && RULES.includes(cell.rules) && JUDGED_FPS.includes(cell.fps),
+      COMPARISON_COURSES.includes(cell.course) && RULES.includes(cell.rules) && FPS.includes(cell.fps),
       'second.cells has a cell that is not judged: ' + JSON.stringify(cell),
     )
   }
   const keys = cells.map(({ course, rules, fps }) => [course, rules, fps].join())
   need(new Set(keys).size === keys.length, 'second.cells lists a cell twice')
 
-  need(of !== id, 'a plan cannot be the second block of itself')
-  const first = ledger.filter((entry) => entry.plan === of)
-  need(
-    first.length === 1 && first[0].seeds === MARK_SEEDS,
-    `second.of must name a plan with one range of ${MARK_SEEDS} seeds in ${LEDGER}, and ${of} has none`,
-  )
-  need(first[0].secondOf === undefined, `plan ${of} is itself a second block, and there is no third`)
+  const first = checkFirst(id, of, 'second', ledger)
+  need(first.secondOf === undefined, `plan ${of} is itself a second block, and there is no third`)
   const other = ledger.find((entry) => entry.secondOf === of && entry.plan !== id)
   need(!other, `plan ${of} already has a second block, raced by plan ${other?.plan}`)
   const own = ledger.filter((entry) => entry.plan === id)
@@ -281,11 +315,7 @@ function checkSecond({ id, second, blocks }, ledger) {
     own.length === 1 && own[0].seeds === MARK_SEEDS && own[0].secondOf === of,
     `record one range of ${MARK_SEEDS} seeds for plan ${id} in ${LEDGER}, with "secondOf": "${of}"`,
   )
-  need(
-    blocks.length === MARK_SEEDS / SEEDS &&
-      blocks.every((block) => block.label !== 'tuning' && block.seeds === SEEDS),
-    `a second plan has ${MARK_SEEDS / SEEDS} held-out blocks of ${SEEDS} seeds and no other`,
-  )
+  checkFour(blocks, 'a second plan')
 }
 
 // A held-out block belongs to the one plan its ledger entry names. Requiring the entry means the
@@ -293,7 +323,14 @@ function checkSecond({ id, second, blocks }, ledger) {
 export function checkPlan(plan, ledger) {
   checkLedger(ledger)
   const second = isObject(plan) && plan.second !== undefined
-  only(plan, second ? SECOND_KEYS : KEYS, second ? 'a second plan' : 'the plan')
+  const sixty = isObject(plan) && !second && plan.sixty !== undefined
+  // Either one races cells that the plan it names fixes.
+  const follows = second || sixty
+  only(
+    plan,
+    second ? SECOND_KEYS : sixty ? SIXTY_KEYS : KEYS,
+    second ? 'a second plan' : sixty ? 'a 60 fps follow-up' : 'the plan',
+  )
   need(isName(plan.id), 'id must be 1 to 40 letters, digits and hyphens')
   need(
     !plan.id.startsWith('exp-'),
@@ -319,7 +356,7 @@ export function checkPlan(plan, ledger) {
     // after the block is spent.
     if (ablate.length) comparisonArms({ ablate: ablate.join(','), learning, map, mind: RACED.mind })
   }
-  if (!second) {
+  if (!follows) {
     choices(plan.rules, RULES, 'rules')
     checkRace(plan)
     const { split = [] } = plan
@@ -329,12 +366,12 @@ export function checkPlan(plan, ledger) {
 
   need(Array.isArray(plan.blocks) && plan.blocks.length > 0, 'blocks must be a list with at least one block')
   for (const block of plan.blocks) {
-    only(block, ['label', 'start', 'seeds', ...(second ? [] : ['ablate', 'fps', 'courses'])], 'a block')
+    only(block, ['label', 'start', 'seeds', ...(follows ? [] : ['ablate', 'fps', 'courses'])], 'a block')
     need(isName(block.label), 'a block needs a label of letters, digits and hyphens')
     need(isSeed(block.start), `block ${block.label}: start must be a positive 32-bit integer`)
     const { seeds = plan.seeds } = block
     need(isCount(seeds), `block ${block.label}: seeds must be 1 to ${SEEDS}`)
-    if (!second) checkRace({ ...plan, ...block }, `block ${block.label}: `)
+    if (!follows) checkRace({ ...plan, ...block }, `block ${block.label}: `)
     seedList({ 'seed-start': block.start, seeds })
   }
   const blocks = planBlocks(plan)
@@ -349,11 +386,12 @@ export function checkPlan(plan, ledger) {
     need(block.start >= HELD_OUT, `block ${block.label} is held out, so it must start above ${HELD_OUT - 1}`)
   }
   if (second) checkSecond({ ...plan, blocks }, ledger)
+  else if (sixty) checkSixty({ ...plan, blocks }, ledger)
   else {
     const of = ledger.find((entry) => entry.plan === plan.id && entry.secondOf !== undefined)?.secondOf
     need(of === undefined, `${LEDGER} has plan ${plan.id} as the second block of ${of}, so it needs "second"`)
   }
-  checkRanges(plan.id, heldOutBlocks(plan), ledger)
+  checkRanges(ownerOf(plan), heldOutBlocks(plan), ledger)
   const cells = planCells(plan).length
   need(cells <= CELLS, `the plan has ${cells} cells, and GitHub starts at most ${CELLS} jobs from one matrix`)
   return plan
@@ -365,8 +403,11 @@ export function checkPlan(plan, ledger) {
 // rider starts every cell with nothing learned, so nothing carries from one course to the next.
 export function planCells(plan) {
   const { learning = DEFAULTS.learning } = plan.flags ?? {}
-  const raced = plan.second
-    ? planBlocks(plan).flatMap((block) => plan.second.cells.map((cell) => ({ ...block, ...cell })))
+  const cells =
+    plan.second?.cells ??
+    (plan.sixty && RULES.flatMap((rules) => COMPARISON_COURSES.map((course) => ({ rules, course, fps: 60 }))))
+  const raced = cells
+    ? planBlocks(plan).flatMap((block) => cells.map((cell) => ({ ...block, ...cell })))
     : plan.rules.flatMap((rules) =>
         planBlocks(plan).flatMap((block, i) =>
           block.fps.flatMap((fps) =>
@@ -510,6 +551,30 @@ const listed = (text) => {
   return Array.isArray(ledger) ? ledger.filter((entry) => isSeed(entry?.start) && isSeed(entry?.seeds)) : []
 }
 
+// Refuses a second plan or a 60 fps follow-up that marks.mjs could not judge with the results of its first
+// plan, before it races. `first` is that plan as the history holds it, the newest version of its id, and
+// `followed` whether it had a 60 fps follow-up.
+function checkFollows(plan, first, followed, ledger) {
+  const { of } = plan.second ?? plan.sixty
+  need(first, `the history of ${PLAN} does not hold plan ${of}, so its settings are not known`)
+  checkPlan(first, ledger)
+  const gaps = marksGaps(first, ledger)
+  need(!gaps.length, `plan ${of} gives no verdict, as it lacks ${gaps.join(', ')}`)
+  const [one, two] = [first, plan].map(({ flags }) => ({ ...DEFAULTS, ...flags }))
+  for (const key of Object.keys(DEFAULTS))
+    need(
+      one[key] === two[key],
+      `plan ${of} set ${key} ${one[key]} and plan ${plan.id} sets ${two[key]}: marks.mjs judges them together only with the same settings`,
+    )
+  const everywhere = heldOutBlocks(first).every((block) => block.fps.includes(60))
+  if (plan.sixty) need(!everywhere, `plan ${of} raced 60 fps on all ${MARK_SEEDS} seeds already`)
+  else
+    need(
+      everywhere || followed || plan.second.cells.every(({ fps }) => fps !== 60),
+      `plan ${of} has no 60 fps cells that are judged: race them on all ${MARK_SEEDS} seeds first, with a plan that has "sixty"`,
+    )
+}
+
 // Whether the plan at `head` should run after a push from `before`. `repo` is an openRepo, `base` the
 // tip of the base branch and `others` the tips of every branch but the one pushed.
 export function pushedPlan({ before, head, base, others, repo }) {
@@ -539,7 +604,8 @@ export function pushedPlan({ before, head, base, others, repo }) {
   // it and all other history count as earlier.
   const own = repo.lastCommits(head, [before, ...others])
   const earlier = (path) => repo.versions([head, ...others], path, own)
-  for (const version of earlier(PLAN))
+  const versions = earlier(PLAN)
+  for (const version of versions)
     need(
       !carries(version.text, plan.id),
       `plan id ${plan.id} was already used at ${version.commit.slice(0, 7)}: give the plan a new one`,
@@ -548,16 +614,27 @@ export function pushedPlan({ before, head, base, others, repo }) {
   // A commit of this push may register the block for this plan, but not for another one first.
   const now = own.flatMap((commit) => listed(repo.read(commit, LEDGER) ?? '[]'))
   for (const block of heldOutBlocks(plan)) {
-    refuseSpent(block, used)
-    refuseSpent(block, now, plan.id)
+    // Only a 60 fps follow-up races seeds again: those of the plan it names, and of no other.
+    refuseSpent(block, used, plan.sixty?.of)
+    refuseSpent(block, now, ownerOf(plan))
   }
-  if (plan.second) {
+  if (plan.second || plan.sixty) {
     // Entries that were edited or removed since still count.
-    const { of } = plan.second
+    const { of } = plan.second ?? plan.sixty
     const first = used.filter((entry) => entry.plan === of)
-    need(first.length > 0, `plan ${of} was not registered before this push, so it has no misses to settle`)
+    need(first.length > 0, `plan ${of} was not registered before this push, so it has nothing to settle`)
     need(!first.some((entry) => entry.secondOf), `plan ${of} is itself a second block, and there is no third`)
-    need(!used.some((entry) => entry.secondOf === of), `plan ${of} already had a second block`)
+    const plans = versions.map(({ text }) => parsed(text)).filter(isObject)
+    const follow = plans.find((other) => other.sixty?.of === of)
+    if (plan.sixty)
+      need(!follow, `plan ${of} already had its 60 fps follow-up, plan ${follow?.id}: it is raced once`)
+    else need(!used.some((entry) => entry.secondOf === of), `plan ${of} already had a second block`)
+    checkFollows(
+      plan,
+      plans.find(({ id }) => id === of),
+      Boolean(follow),
+      ledger,
+    )
   }
   const keys = repo.keys(head)
   const range = entryOf(plan, ledger)
@@ -566,8 +643,13 @@ export function pushedPlan({ before, head, base, others, repo }) {
     `the ledger entry of plan ${plan.id} is for other code than this commit holds. Its keys are ` +
       `"code": "${keys.code}", "race": "${keys.race}"`,
   )
+  const { of } = plan.second ?? {}
+  need(
+    !of || entryOf({ id: of }, ledger).code === keys.code,
+    `this commit holds other code than plan ${of} raced, so marks.mjs could not judge the two together`,
+  )
   // Those of this push too, as marks.mjs will find them in the ledger.
-  const firsts = range && !plan.second ? otherFirsts(range, [...used, ...now, ...ledger], true) : []
+  const firsts = range && !of && !plan.sixty ? otherFirsts(range, [...used, ...now, ...ledger], true) : []
   return { run: true, why: 'the plan changed in the last commit of this push', plan, ledger, keys, firsts }
 }
 
@@ -736,6 +818,8 @@ export async function checkRuns({ env, plan, known, get }) {
       const cell = CELL.exec(job.name)
       if (!cell) throw new Unreadable(`cannot tell which seeds run ${run.id} raced`)
       const [, id, start, old] = cell
+      // A 60 fps follow-up races the seeds of its first plan again, and of no other.
+      if (plan.sixty && id === plan.sixty.of) continue
       need(id !== plan.id, `plan id ${id} was already used by run ${run.id}: give the plan a new one`)
       refuse(Number(start ?? old), 'run ' + run.id)
     }
@@ -786,10 +870,11 @@ function show({ run, why, plan, ledger, keys, firsts = [] }, commit) {
   const cells = planCells(plan)
   for (const cell of cells) console.log(`${cell.name}: compare.mjs ${cell.args.join(' ')}`)
   console.log(cells.length + ' cells')
-  if (plan.second) {
-    console.log(`marks.mjs judges this with the results of plan ${plan.second.of}, by --second`)
-    return
-  }
+  for (const kind of ['second', 'sixty'])
+    if (plan[kind]) {
+      console.log(`marks.mjs judges this with the results of plan ${plan[kind].of}, by --${kind}`)
+      return
+    }
   const gaps = heldOutBlocks(plan).length ? marksGaps(plan, ledger) : []
   if (gaps.length) console.log('marks.mjs will give no verdict on this plan. It lacks: ' + gaps.join(', '))
 }

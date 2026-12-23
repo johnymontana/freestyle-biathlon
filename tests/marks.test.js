@@ -461,18 +461,19 @@ test('the 60 fps cells must equal the unpaced ones on every seed, in every saved
 
   // A field no mark reads, a nested one, and one of the control, each on one seed.
   const name = 'demo-r3-60-garden-wall-940001-off'
-  for (const [side, edit] of [
-    ['mind', (row) => (row.mind.late = 1)],
-    ['mind', (row) => (row.mind.quality.closePasses = 9)],
-    ['control', (row) => (row.v2.winner = 'rider-09')],
-  ])
+  for (const edit of [(row) => (row.mind.late = 1), (row) => (row.mind.quality.closePasses = 9)])
     refused(
       one(at(name, (cell) => edit(cell.baseline[0][41]))),
       new RegExp(
-        `the 60 fps race is not the unpaced race: the ${side} differs on rules 3, garden-wall, seed 940042\\. ` +
-          'The 60 fps cells must then be raced on all 400 seeds and judged like the others',
+        `the 60 fps race is not the unpaced race: the mind differs on rules 3, garden-wall, seed 940042\\. ` +
+          'The 60 fps cells must then be raced on all 400 seeds and judged like the others: push a plan with "sixty": {"of":"demo"} ',
       ),
     )
+  // The control does not depend on the pacing, so no 60 fps race on more seeds could settle this.
+  refused(
+    one(at(name, (cell) => (cell.baseline[0][41].v2.winner = 'rider-09'))),
+    /control differs between rules 3, unpaced, garden-wall and rules 3, 60 fps, garden-wall on seed 940042/,
+  )
   // Its place in the plan is checked too.
   const late = { ...full, blocks: full.blocks.map(({ fps, ...block }) => block) }
   const { status, stdout } = run(one({ plan: late }))
@@ -751,4 +752,129 @@ test('a second block counts only as the one decision 14 allows', (t) => {
   })
   const [, , again] = pair(t, { cells: [wolf] })
   refusedPair(/plan demo gives no verdict, as it lacks rules 3/, short, '--second', again)
+})
+
+const sixtyPlan = (changes) => ({
+  id: 'demo-sixty',
+  sixty: { of: 'demo' },
+  blocks: [1, 2, 3, 4].map((i) => ({ label: 'sixty-' + i, start: 939901 + 100 * i })),
+  seeds: 100,
+  ...changes,
+})
+// What a paced heat may differ in without moving a mark.
+const parted = { '2 60 rising-wolf': { late: 1 } }
+// The first run, with 60 fps on its first 100 seeds, and its follow-up on all 400.
+function followed(t, { values = {}, first = {}, again = {}, change, ...changes } = {}) {
+  const all = { ...parted, ...values }
+  const one = results(t, { plan: full, ledger: bothRanges, change: minds({ ...all, ...first }) })
+  const sixty = results(t, {
+    plan: sixtyPlan(changes),
+    ledger: bothRanges,
+    change: (cell, settings) => {
+      cell.measure.commit = 'd'.repeat(40)
+      minds({ ...all, ...again })(cell, settings)
+      change?.(cell, settings)
+    },
+  })
+  return [one, '--sixty', sixty]
+}
+
+test('60 fps heats that differ are judged as ten more cells once all 400 seeds were raced', (t) => {
+  const good = followed(t)
+  refused(good[0], /the mind differs on rules 2, rising-wolf, seed 940001/)
+  const { status, stdout, stderr } = run(...good)
+  assert.equal(status, 0, stdout + stderr)
+  assert.match(stdout, /^PASS: all 60 checks/m)
+  assert.match(
+    stdout,
+    /not the unpaced race in 1 of the 10 judged pairs .* first on rules 2, rising-wolf, seed 940001\. So all 10 are judged like the others, on 400 seeds that plan demo-sixty raced at commit d{40}/,
+  )
+  assert.equal(stdout.match(/^[23] +60 fps +\S+ +400 .* pass$/gm).length, 20)
+  // The reported courses still race the same at both.
+  assert.match(stdout, /equal the unpaced cells on 100 seeds.* all 18 pairs .* They are not listed again/)
+  const json = JSON.parse(run(...good, '--json').stdout)
+  assert.deepEqual([json.cells.length, json.sixtyJudged, json.followUp.plan], [30, true, 'demo-sixty'])
+  assert.match(run(...good, '--markdown').stdout, /\| 2 \| 60 fps \| rising-wolf \| 400 \|/)
+
+  // A 60 fps cell passes or misses by its own ratio, and counts among the misses of all 30.
+  const slow = { '3 60 numa-woods': { falls: 21.01 } }
+  const missed = run(...followed(t, { values: slow }))
+  assert.equal(missed.status, 1, missed.stderr)
+  assert.match(missed.stdout, /1 of 60 checks miss their mark, in 1 of 30 cells: rules 3, 60 fps, numa-woods/)
+  assert.match(missed.stdout, /"cells":\[\{"course":"numa-woods","rules":3,"fps":60\}\]\}$/m)
+  const both = { '2 30 garden-wall': fell, '3 30 garden-wall': fell }
+  const three = run(...followed(t, { values: { ...slow, ...both } }))
+  assert.equal(three.status, 1)
+  assert.match(three.stdout, /^MISS outright: 3 of 60 checks .* in 3 of 30 cells/m)
+
+  // One plan may race 60 fps on all seeds itself. Heats that are equal there need no verdict of their own.
+  const whole = { ...full, blocks: full.blocks.map((b) => ({ ...b, fps: ['unpaced', 60, 30] })) }
+  const own = (values) => run(results(t, { plan: whole, ledger: fullLedger, change: minds(values) }))
+  assert.match(own(parted).stdout, /^PASS: all 60 checks/m)
+  assert.equal(own({ ...parted, ...slow }).status, 1)
+  assert.match(own({}).stdout, /^PASS: all 40 checks/m)
+})
+
+test('a 60 fps cell that missed may use the second block', (t) => {
+  const cell = { course: 'numa-woods', rules: 3, fps: 60 }
+  const slow = { '3 60 numa-woods': fell }
+  const [first, ...sixty] = followed(t, { values: slow })
+  const second = (falls) => pair(t, { cells: [cell], again: { '3 60 numa-woods': { falls } } })[2]
+  const good = run(first, ...sixty, '--second', second(20.8))
+  assert.equal(good.status, 0, good.stdout + good.stderr)
+  assert.match(good.stdout, /^PASS under decision 14: the 29 cells that passed on the first block stand/m)
+  assert.equal(run(first, ...sixty, '--second', second(20.9)).status, 1)
+})
+
+test('a 60 fps follow-up counts only for the run it follows', (t) => {
+  const no = (options, message) => {
+    const [first, ...rest] = followed(t, options)
+    refused(first, message, ...rest)
+  }
+  const equal = { '2 60 rising-wolf': {} }
+  no({ values: equal }, /every judged 60 fps heat of plan demo equals the unpaced one/)
+  no(
+    { again: { '2 60 rising-wolf': { late: 2 } } },
+    /the 60 fps race does not repeat: rules 2, 60 fps, rising-wolf differs on seed 940001 between plans demo/,
+  )
+  no({ flags: { learning: 'on' } }, /plan demo raced --learning off and plan demo-sixty on/)
+  no(
+    { change: (cell) => (cell.measure.code = 'd'.repeat(64)) },
+    /plan demo-sixty raced code d+ .* and its ledger entry is for code c/,
+  )
+  const name = 'demo-sixty-r3-60-logan-pass-940301-off'
+  no(
+    at(name, (cell) => cell.baseline[0].pop()),
+    /rules 3, 60 fps, logan-pass is missing seed 940400/,
+  )
+  no(
+    at(name, (cell) => (cell.baseline[0][3].v2.winner = 'x')),
+    /control differs between rules 3, .* logan-pass on seed 940304/,
+  )
+
+  const [first, , sixty] = followed(t)
+  const say = (message, ...args) => refused(args[0], message, ...args.slice(1))
+  say(/plan demo-sixty is the 60 fps follow-up of plan demo: give that plan's folder first/, sixty)
+  say(/--sixty is given once/, first, '--sixty', sixty, '--sixty', sixty)
+  say(/plan demo is not a 60 fps follow-up/, first, '--sixty', first)
+  say(/plan demo-sixty is not a second block/, first, '--sixty', sixty, '--second', sixty)
+  rmSync(join(sixty, name), { recursive: true })
+  say(new RegExp('cells are missing: ' + name), first, '--sixty', sixty)
+  // Of another plan, of a plan without the full shape, and of one that raced them itself.
+  const other = [{ ...fullLedger[0], start: 960001, plan: 'other', race: 'f'.repeat(64), code: CODE }]
+  const strange = results(t, {
+    plan: sixtyPlan({
+      sixty: { of: 'other' },
+      blocks: [0, 1, 2, 3].map((i) => ({ label: 'x' + i, start: 960001 + 100 * i })),
+    }),
+    ledger: [...fullLedger, ...other],
+    change: (cell) => (cell.measure.race = 'f'.repeat(64)),
+  })
+  say(/60 fps follow-up of another plan than demo/, first, '--sixty', strange, ...ledgerOf(strange))
+  const [, , again] = followed(t)
+  const short = results(t, { plan: { ...full, rules: [2] }, ledger: bothRanges, change: minds(parted) })
+  say(/plan demo gives no verdict, as it lacks rules 3/, short, '--sixty', again)
+  const whole = { ...full, blocks: full.blocks.map((b) => ({ ...b, fps: ['unpaced', 60, 30] })) }
+  const own = results(t, { plan: whole, ledger: bothRanges, change: minds(parted) })
+  say(/plan demo raced 60 fps on all 400 seeds already/, own, '--sixty', again)
 })

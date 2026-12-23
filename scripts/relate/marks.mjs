@@ -1,5 +1,6 @@
 // Judges the two outcome marks from the results of a comparison plan (scripts/relate/measure-plan.mjs).
-//   node scripts/relate/marks.mjs <folder> [--second <folder>] [--markdown | --json] [--ledger FILE]
+//   node scripts/relate/marks.mjs <folder> [--sixty <folder>] [--second <folder>]
+//     [--markdown | --json] [--ledger FILE]
 // <folder> is one that fetch-measure.mjs filled for one plan. A cell is one ruleset, pacing and course,
 // over the plan's held-out blocks that race it. It passes when the full mind's falls per heat are at most
 // 1.05 times the rule policy's (the control) and its overtakes per kilometre at least 0.95 times. The
@@ -8,7 +9,9 @@
 // Tuning blocks and the arms with one feature off are not judged.
 // Judged are the comparison courses, unpaced and at 30 fps. Other courses are printed apart and never
 // change the verdict. The 60 fps race has no verdict of its own: on every seed it was raced, its heats must
-// equal the unpaced ones, whose verdicts then stand for it. If one differs there is no verdict.
+// equal the unpaced ones, whose verdicts then stand for it. If one differs there is no verdict, until the
+// ten 60 fps cells have been raced on all 400 seeds. They are then judged like the others, so there are 30
+// cells. --sixty names the folder of the plan that raced them.
 // There is a verdict only on the full shape of #430 (marksGaps in measure-plan.mjs). On anything less the
 // ratios are printed as information, with what is missing.
 // When one or two cells miss, they may be raced on one more registered block of 400 seeds, and are then
@@ -28,6 +31,7 @@ import {
   COMPARISON_COURSES,
   DEFAULTS,
   LEDGER,
+  MARK_SEEDS,
   RACED,
   REPORTED_ARM,
   SECOND_CELLS,
@@ -38,6 +42,7 @@ import {
   marksGaps,
   openRepo,
   otherFirsts,
+  ownerOf,
   planCells,
   span,
   tellFirsts,
@@ -262,7 +267,7 @@ function readRun(folder, ledger) {
     return { rules, fps, course, rows }
   })
   const [[{ settings }]] = parts.values()
-  const ranges = ledger.filter((entry) => entry.plan === plan.id)
+  const ranges = ledger.filter((entry) => entry.plan === ownerOf(plan))
   const seeds = ranges.reduce((n, r) => n + r.seeds, 0)
   return { plan, commit, code, race, entry, settings, ranges: ranges.map(span), seeds, pooled }
 }
@@ -283,23 +288,21 @@ function checkControls(pooled) {
 }
 
 // Compares each 60 fps cell with the unpaced one, on every seed it was raced and in every field that was
-// saved for the control and the mind.
+// saved for the mind. checkControls has already held the control to one heat at every pacing.
 function checkSixty(pooled) {
   const cells = []
   for (const cell of pooled.filter((c) => c.fps === 60)) {
     const same = pooled.find((c) => keyOf(c) === keyOf({ ...cell, fps: 'unpaced' }))
-    const unpaced = new Map(same?.rows.map((row) => [row.seed, row.digests]))
+    const unpaced = new Map(same?.rows.map((row) => [row.seed, row.digests.mind]))
     // Without the unpaced heats of all its seeds a cell cannot be compared.
     if (!cell.rows.every(({ seed }) => unpaced.has(seed))) continue
-    const other = ({ seed, digests }) =>
-      ['control', 'mind'].find((side) => digests[side] !== unpaced.get(seed)[side])
-    const row = cell.rows.find(other)
+    const row = cell.rows.find(({ seed, digests }) => digests.mind !== unpaced.get(seed))
     const { rules, course, rows } = cell
     cells.push({
       rules,
       course,
       seeds: rows.length,
-      differs: row ? { seed: row.seed, side: other(row) } : null,
+      differs: row ? { seed: row.seed } : null,
     })
   }
   return cells
@@ -329,6 +332,55 @@ const passes = (cell) => MARKS.every(({ name }) => cell[name].pass)
 // A cell as a second plan lists it.
 const listed = ({ course, rules, fps }) => ({ course, rules, fps })
 
+// Two runs are judged together only when they raced the same code with the same settings.
+function checkSame(first, other) {
+  const { id } = first.plan
+  need(
+    first.code === other.code,
+    `the two plans raced different code: ${id} at ${first.commit} has key ${first.code}, ` +
+      `${other.plan.id} at ${other.commit} has key ${other.code}`,
+  )
+  for (const key of new Set([...Object.keys(first.settings), ...Object.keys(other.settings)]))
+    need(
+      first.settings[key] === other.settings[key],
+      `plan ${id} raced --${key} ${first.settings[key]} and plan ${other.plan.id} ${other.settings[key]}`,
+    )
+}
+
+const isJudged = ({ course }) => COMPARISON_COURSES.includes(course)
+const isSixty = (cell) => isJudged(cell) && cell.fps === 60
+// Whether every judged course was raced at 60 fps on all seeds of the block, under both rulesets.
+const allSixty = (pooled) =>
+  pooled.filter((cell) => isSixty(cell) && cell.rows.length === MARK_SEEDS).length ===
+  2 * COMPARISON_COURSES.length
+
+// The first run's cells with the 60 fps cells of its follow-up in place of its own. Throws unless the
+// other run is that follow-up and was called for.
+function takeSixty(first, gaps, differs, other) {
+  const { id } = first.plan
+  need(other.plan.sixty, `plan ${other.plan.id} is not a 60 fps follow-up`)
+  need(other.plan.sixty.of === id, `plan ${other.plan.id} is the 60 fps follow-up of another plan than ${id}`)
+  need(!gaps.length, `plan ${id} gives no verdict, as it lacks ${gaps.join(', ')}`)
+  need(
+    differs,
+    `every judged 60 fps heat of plan ${id} equals the unpaced one, so a follow-up settles nothing`,
+  )
+  need(!allSixty(first.pooled), `plan ${id} raced 60 fps on all ${MARK_SEEDS} seeds already`)
+  checkSame(first, other)
+  // The first seeds were raced twice, and a paced heat repeats from its seed.
+  for (const cell of first.pooled.filter(isSixty)) {
+    const again = new Map(
+      other.pooled.find((c) => keyOf(c) === keyOf(cell)).rows.map(({ seed, digests }) => [seed, digests]),
+    )
+    const odd = cell.rows.find(({ seed, digests }) => !isDeepStrictEqual(digests, again.get(seed)))
+    need(
+      !odd,
+      `the 60 fps race does not repeat: ${at(cell)} differs on seed ${odd?.seed} between plans ${id} and ${other.plan.id}`,
+    )
+  }
+  return [...first.pooled.filter((cell) => !isSixty(cell)), ...other.pooled]
+}
+
 // Judges the cells that missed on both blocks together. Throws unless the second run is the one that
 // decision 14 allows after the first.
 function judgeSecond(first, result, second) {
@@ -347,16 +399,7 @@ function judgeSecond(first, result, second) {
   need(!extra, `plan ${second.plan.id} raced ${extra && at(extra)}, which did not miss in plan ${id}`)
   const left = missed.find((m) => !cells.some((cell) => keyOf(m) === keyOf(cell)))
   need(!left, `plan ${second.plan.id} left out ${left && at(left)}, which missed in plan ${id}`)
-  need(
-    first.code === second.code,
-    `the two plans raced different code: ${id} at ${first.commit} has key ${first.code}, ` +
-      `${second.plan.id} at ${second.commit} has key ${second.code}`,
-  )
-  for (const key of new Set([...Object.keys(first.settings), ...Object.keys(second.settings)]))
-    need(
-      first.settings[key] === second.settings[key],
-      `plan ${id} raced --${key} ${first.settings[key]} and plan ${second.plan.id} ${second.settings[key]}`,
-    )
+  checkSame(first, second)
   // The control may not differ between a course's two pacings here either.
   checkControls(second.pooled)
   const judged = missed.map((cell) => {
@@ -380,34 +423,51 @@ function judgeSecond(first, result, second) {
 // Reads and checks a folder, and that of its second block if there is one, then judges them. Throws when
 // the evidence cannot carry a verdict. `history` holds the entries of every earlier version of the ledger,
 // or is null when only the one ledger is known.
-export function readMarks(folder, ledger, { second: secondFolder, history = null } = {}) {
+export function readMarks(folder, ledger, { second: secondFolder, sixty: sixtyFolder, history = null } = {}) {
   const run = readRun(folder, ledger)
-  const { plan, commit, code, race, entry, ranges, seeds, pooled } = run
-  need(
-    !plan.second,
-    `plan ${plan.id} is the second block of plan ${plan.second?.of}: give that plan's folder first and this one with --second`,
-  )
+  const { plan, commit, code, race, entry, ranges, seeds } = run
+  for (const [kind, what] of [
+    ['second', 'second block'],
+    ['sixty', '60 fps follow-up'],
+  ])
+    need(
+      !plan[kind],
+      `plan ${plan.id} is the ${what} of plan ${plan[kind]?.of}: give that plan's folder first and this one with --${kind}`,
+    )
   // Whether these seeds are a second try of code that already had its block.
   const firsts = entry ? otherFirsts(entry, [...ledger, ...(history ?? [])]) : []
-  const judged = ({ course }) => COMPARISON_COURSES.includes(course)
-  const sixty = checkSixty(pooled)
-  const wrong = sixty.find((cell) => judged(cell) && cell.differs)
+  const gaps = marksGaps(plan, ledger)
+  checkControls(run.pooled)
+  const differing = (cells) => cells.find((cell) => isJudged(cell) && cell.differs)
+  let sixty = checkSixty(run.pooled)
+  let followUp = null
+  if (sixtyFolder !== undefined) {
+    const other = readRun(sixtyFolder, ledger)
+    run.pooled = takeSixty(run, gaps, differing(sixty), other)
+    checkControls(run.pooled)
+    sixty = checkSixty(run.pooled)
+    followUp = { plan: other.plan.id, commit: other.commit, ranges: other.ranges, seeds: other.seeds }
+  }
+  const { pooled } = run
+  // One heat that is not the unpaced one makes 60 fps a pacing of its own, judged on all seeds.
+  const wrong = differing(sixty)
+  const sixtyJudged = Boolean(wrong) && allSixty(pooled)
   need(
-    !wrong,
+    !wrong || sixtyJudged,
     wrong &&
-      `the 60 fps race is not the unpaced race: the ${wrong.differs.side} differs on rules ${wrong.rules}, ${wrong.course}, seed ${wrong.differs.seed}. ` +
-        'The 60 fps cells must then be raced on all 400 seeds and judged like the others',
+      `the 60 fps race is not the unpaced race: the mind differs on rules ${wrong.rules}, ${wrong.course}, seed ${wrong.differs.seed}. ` +
+        `The 60 fps cells must then be raced on all ${MARK_SEEDS} seeds and judged like the others: push a plan with "sixty": ${JSON.stringify({ of: plan.id })} and give its results with --sixty`,
   )
-  checkControls(pooled)
   // A 60 fps cell that equals the unpaced one is not listed again.
   const equal = (cell) =>
-    cell.fps === 60 && sixty.some((c) => !c.differs && c.rules === cell.rules && c.course === cell.course)
+    cell.fps === 60 &&
+    !(sixtyJudged && isJudged(cell)) &&
+    sixty.some((c) => !c.differs && c.rules === cell.rules && c.course === cell.course)
   const listing = pooled.filter((cell) => !equal(cell))
   const table = (cells, by) =>
     cells.map((cell) => ({ ...listed(cell), seeds: cell.rows.length, ...by(cell.rows) }))
-  const cells = table(listing.filter(judged), judgeAll)
+  const cells = table(listing.filter(isJudged), judgeAll)
   const checks = cells.flatMap((cell) => MARKS.map(({ name }) => cell[name].pass))
-  const gaps = marksGaps(plan, ledger)
   const result = {
     // First, so that nobody reads a verdict without them.
     notes: tellFirsts(entry ?? {}, firsts),
@@ -424,10 +484,12 @@ export function readMarks(folder, ledger, { second: secondFolder, history = null
     seeds,
     cells,
     reported: table(
-      listing.filter((cell) => !judged(cell)),
+      listing.filter((cell) => !isJudged(cell)),
       reportAll,
     ),
     sixty,
+    sixtyJudged,
+    followUp,
     checks: checks.length,
     misses: checks.filter((pass) => !pass).length,
     missed: cells.filter((cell) => !passes(cell)).map(listed),
@@ -480,8 +542,9 @@ function verdictOf({ checks, misses, missed, cells, pass, gaps, second, next }) 
 }
 
 // What the check of the 60 fps cells found, in one paragraph for each kind.
-function sixtyNotes(sixty, judged) {
-  const same = sixty.filter((cell) => !cell.differs)
+function sixtyNotes(sixty, judged, sixtyJudged, followUp) {
+  const own = sixtyJudged ? sixty.filter(isJudged) : []
+  const same = sixty.filter((cell) => !cell.differs && !own.includes(cell))
   const fewest = Math.min(...same.map((cell) => cell.seeds))
   const least = same.some((cell) => cell.seeds !== fewest) ? 'at least ' : ''
   const notes = same.length
@@ -490,10 +553,21 @@ function sixtyNotes(sixty, judged) {
           `in all ${same.length} pairs of a ruleset and a course compared. ${judged ? 'They carry the verdicts of the unpaced cells.' : 'They are not listed again.'}`,
       ]
     : []
-  for (const { rules, course, differs } of sixty.filter((cell) => cell.differs))
+  if (own.length) {
+    const parted = own.filter((cell) => cell.differs)
+    const [{ rules, course, differs }] = parted
+    notes.push(
+      `The 60 fps race is not the unpaced race in ${parted.length} of the ${own.length} judged pairs of a ruleset and a course, ` +
+        `first on rules ${rules}, ${course}, seed ${differs.seed}. So all ${own.length} are judged like the others, on ${own[0].seeds} seeds` +
+        (followUp
+          ? ` that plan ${followUp.plan} raced at commit ${followUp.commit}, with the same code.`
+          : '.'),
+    )
+  }
+  for (const { rules, course, differs } of sixty.filter((cell) => cell.differs && !own.includes(cell)))
     notes.push(
       `On ${course}, which is not judged, the 60 fps race under rules ${rules} is not the unpaced race: ` +
-        `the ${differs.side} differs on seed ${differs.seed}.`,
+        `the mind differs on seed ${differs.seed}.`,
     )
   return notes
 }
@@ -546,7 +620,7 @@ export function render(result, markdown = false) {
         ]),
     ...(cells.length ? marks(cells, pass !== null) : []),
     ...(reported.length ? marks(reported, false, 'Reported, not judged. ') : []),
-    ...sixtyNotes(sixty, pass !== null),
+    ...sixtyNotes(sixty, pass !== null && !result.sixtyJudged, result.sixtyJudged, result.followUp),
   ]
   if (second) {
     const side = (mark, r) => `${shown(mark, r)} (${r.mind.toFixed(3)} / ${r.control.toFixed(3)})`
@@ -594,19 +668,25 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         markdown: { type: 'boolean' },
         json: { type: 'boolean' },
         second: { type: 'string', multiple: true, default: [] },
+        sixty: { type: 'string', multiple: true, default: [] },
         ledger: { type: 'string' },
       },
     })
     need(
       positionals.length === 1 && !(values.markdown && values.json),
-      'usage: node scripts/relate/marks.mjs <folder> [--second <folder>] [--markdown | --json] [--ledger FILE]',
+      'usage: node scripts/relate/marks.mjs <folder> [--sixty <folder>] [--second <folder>] [--markdown | --json] [--ledger FILE]',
     )
     need(values.second.length < 2, 'there is one second block at most, so --second is given once')
+    need(values.sixty.length < 2, 'there is one 60 fps follow-up at most, so --sixty is given once')
     const root = fileURLToPath(new URL('../../', import.meta.url))
     const ledger = JSON.parse(readFileSync(values.ledger ?? join(root, LEDGER), 'utf8'))
     // An entry that was taken out of the ledger still tells of a block.
     const history = values.ledger ? null : everListed(openRepo(root))
-    const result = readMarks(positionals[0], ledger, { second: values.second[0], history })
+    const result = readMarks(positionals[0], ledger, {
+      second: values.second[0],
+      sixty: values.sixty[0],
+      history,
+    })
     console.log(values.json ? JSON.stringify(result, null, 2) : render(result, values.markdown))
     process.exitCode = result.pass === null ? 2 : result.pass ? 0 : 1
   } catch (error) {
