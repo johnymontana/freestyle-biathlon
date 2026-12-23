@@ -141,6 +141,10 @@ export function checkPlan(plan, ledger) {
   only(plan, KEYS, 'the plan')
   need(isName(plan.id), 'id must be 1 to 40 letters, digits and hyphens')
   need(
+    !plan.id.startsWith('exp-'),
+    'id cannot start with exp-, which marks an experiment: fetch-measure.mjs finds both kinds by id alone',
+  )
+  need(
     plan.purpose === undefined || isNote(plan.purpose),
     'purpose must be one line of plain text without brackets',
   )
