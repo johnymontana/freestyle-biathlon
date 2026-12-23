@@ -14,6 +14,9 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `paddock-p0.md`, `work4-survey.md`: first measurements for work 4.
 - `survey.md`: read-only surveys for works 5 to 8. `work5-survey.md`, `work7-survey.md`, `work8-survey.md`:
   what those surveys reported (claims, not yet checked by a second reader).
+- `marks-p0.md`, `marks-look.md`: first measurements and pictures for work 7 (the mark a struck tree carries).
+- `p1-<piece>.md`: job briefs for verifying, on a separate machine, the pieces of package 1 that were built
+  on the orchestrator's machine. Read with `verify.md` (or `fix.md`) and the piece's `-report.md`.
 - `verify.md`, `skeptic.md`, `fix.md`: role briefs for the independent verifier of a build, the skeptic of
   an experiment report and the fixer of findings. Each is read with `common.md` and the job's own brief.
 - `<job>-report.md`: a builder's or experimenter's report, published for its verifier or skeptic.
