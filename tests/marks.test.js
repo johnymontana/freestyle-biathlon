@@ -1,8 +1,17 @@
 // The verdict on the outcome marks, from small made-up result folders.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,11 +19,13 @@ import { lines } from '../src/geo.js'
 import {
   COMPARISON_COURSES,
   DEFAULTS,
+  LEDGER,
   RACED,
   otherFirsts,
   planCells,
 } from '../scripts/relate/measure-plan.mjs'
 import { judge, MARKS } from '../scripts/relate/marks.mjs'
+import { loaded, root } from './loaded.js'
 
 const script = fileURLToPath(new URL('../scripts/relate/marks.mjs', import.meta.url))
 const courses = ['logan-pass', 'rising-wolf']
@@ -630,6 +641,39 @@ test('an entry taken out of the ledger still counts, by the history of the repos
   const { race, ...bare } = old
   assert.throws(run([bare]), /plan p1-old on seeds .* race key not recorded/)
   assert.deepEqual(run([])(), [])
+})
+
+test('without --ledger the history of the checkout is read too', (t) => {
+  // A checkout of its own that holds marks.mjs and what it loads.
+  const cwd = mkdtempSync(join(tmpdir(), 'marks-checkout-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  for (const file of loaded(['scripts/relate/marks.mjs'])) cpSync(join(root, file), join(cwd, file))
+  symlinkSync(join(root, 'node_modules'), join(cwd, 'node_modules'))
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd })
+  const commit = (ledger) => {
+    writeFileSync(join(cwd, LEDGER), JSON.stringify(ledger))
+    git('add', '--', LEDGER)
+    git('commit', '--quiet', '--no-gpg-sign', '-m', 'c')
+  }
+  git('init', '--quiet')
+  const small = { ...full, rules: [2], fps: ['unpaced'], courses: ['rising-wolf'] }
+  const dir = results(t, {
+    plan: { ...small, blocks: full.blocks.slice(1).map(({ label, start }) => ({ label, start })) },
+  })
+  rmSync(join(dir, 'ledger.json'))
+  const judged = () =>
+    spawnSync(process.execPath, [join(cwd, 'scripts/relate/marks.mjs'), dir], { cwd: dir, encoding: 'utf8' })
+  commit(fullLedger)
+  const alone = judged()
+  assert.match(alone.stdout, /^No verdict: the marks also need rules 3/m, alone.stderr)
+  assert.doesNotMatch(alone.stdout, /ledger file alone/)
+  // An earlier block that was registered and taken out again.
+  commit([{ ...fullLedger[0], start: 930001, plan: 'p1-old' }])
+  commit(fullLedger)
+  const after = judged()
+  assert.equal(after.status, 2)
+  assert.match(after.stderr, /plan demo is a new first block .* plan p1-old on seeds 930001-930400/)
 })
 
 const secondPlan = (cells, changes) => ({

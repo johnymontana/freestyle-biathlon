@@ -1,32 +1,15 @@
 // What the race key covers: every file that a comparison or its verdict loads, and no document.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, statSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { statSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { LEDGER, PLAN, RACE, isRaced } from '../scripts/relate/code-key.mjs'
-
-const root = fileURLToPath(new URL('../', import.meta.url))
-// Everything that these load, by import or by a URL beside them, however far down.
-const entries = ['compare', 'marks', 'measure-plan', 'code-key']
-function loaded() {
-  const found = new Set()
-  const next = entries.map((name) => resolve(root, `scripts/relate/${name}.mjs`))
-  while (next.length) {
-    const file = next.pop()
-    if (found.has(file) || statSync(file).isDirectory()) continue
-    found.add(file)
-    if (!/\.m?js$/.test(file)) continue
-    const text = readFileSync(file, 'utf8')
-    const beside = /(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]|new URL\(\s*['"](\.[^'"]*)['"]/g
-    for (const [, module, url] of text.matchAll(beside))
-      next.push(resolve(dirname(file), (module ?? url).split('?')[0]))
-  }
-  return [...found].map((file) => relative(root, file))
-}
+import { loaded, root } from './loaded.js'
 
 test('every file that the runners and the verdict load is in the race key', () => {
-  const files = loaded()
+  const files = loaded(
+    ['compare', 'marks', 'measure-plan', 'code-key'].map((name) => `scripts/relate/${name}.mjs`),
+  )
   assert.deepEqual(
     files.filter((file) => !isRaced(file)),
     [],
