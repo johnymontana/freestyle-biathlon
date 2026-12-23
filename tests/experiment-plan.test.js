@@ -78,7 +78,16 @@ test('a plan can set how the candidate learns of trunks and race the other ways 
     learning: 'off',
   }
   const levels = ['knows-own', 'knows-saw', 'knows-marks', 'knows-heard']
-  const ablate = ['trunks', ...levels, 'teach-falls', 'late-off', 'entry-clear', 'entry-all', 'present']
+  const ablate = [
+    'trunks',
+    ...levels,
+    'teach-falls',
+    'late-off',
+    'entry-clear',
+    'entry-chase',
+    'entry-all',
+    'present',
+  ]
   // The arms of each cell, as compare.mjs reads them.
   const armsOf = (settings) =>
     planCells(checkPlan(plan(settings), BRANCH)).map(({ args }) => {
@@ -99,6 +108,10 @@ test('a plan can set how the candidate learns of trunks and race the other ways 
   // before it races a heat.
   for (const name of ['knows-down', 'teach-strikes', 'payoffs', 'late-on', 'entry-off', 'entry'])
     assert.throws(() => armsOf({ flags, ablate: [name] }), /race the same heats twice/, name)
+  const chase = { ...flags, entry: 'chase' }
+  for (const arms of armsOf({ flags: chase, ablate: ['entry-clear', 'entry-off'] }))
+    assert.deepEqual(Object.keys(arms), ['mind', 'entry-clear', 'entry-off'])
+  assert.throws(() => armsOf({ flags: chase, ablate: ['entry-chase'] }), /race the same heats twice/)
 })
 
 test('split arms run on the first block only, and may be new', () => {

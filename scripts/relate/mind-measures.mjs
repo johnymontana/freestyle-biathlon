@@ -208,6 +208,12 @@ export function treeFalls(events, trees, learned = null, places = null) {
 export const START = 100
 export const startFalls = (events) => events.filter((e) => e.kind === 'fall' && e.d <= START).length
 
+// Each rider's finish time by id, in seconds to the millisecond, or null if it did not finish.
+export const finishTimes = (riders) =>
+  Object.fromEntries(
+    riders.map((r) => [r.id, r.finishedAt === null ? null : Math.round(r.finishedAt * 1000) / 1000]),
+  )
+
 // Only pair a rider at stations where both races put them on the piste. A fork
 // taken in just one race counts as a branch difference, not a row of lane changes.
 // Each changed lane is one rider-station observation, not one causal intervention.

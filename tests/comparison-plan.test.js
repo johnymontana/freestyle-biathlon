@@ -128,7 +128,10 @@ test('the candidate’s flags hold for every arm but the one that sets them, and
   assert.equal(entry({}, 'entry'), null)
   assert.equal(entry({}), entry({ entry: 'off' }, 'entry-all'))
   assert.equal(entry({ entry: 'clear' }), entry({}, 'entry-clear'))
-  assert.notEqual(entry({}), entry({ entry: 'clear' }))
+  assert.equal(entry({ entry: 'chase' }), entry({}, 'entry-chase'))
+  assert.equal(entry({ entry: 'chase' }, 'entry-clear'), entry({ entry: 'clear' }))
+  const settings = ['all', 'clear', 'chase', 'off'].map((value) => entry({ entry: value }))
+  assert.equal(new Set(settings).size, 4)
 
   for (const [ablate, over] of [
     ['knows-saw', {}],
@@ -140,6 +143,7 @@ test('the candidate’s flags hold for every arm but the one that sets them, and
     ['payoffs', flags],
     ['late-off', flags],
     ['entry-clear', flags],
+    ['entry-chase', { entry: 'chase' }],
     ['entry-off', { entry: 'off' }],
     ['entry', { entry: 'off' }],
     // What is told never waits, and two names for one arm race it twice.
@@ -166,12 +170,13 @@ test('the candidate’s flags hold for every arm but the one that sets them, and
     'teach-falls',
     'late-off',
     'entry-clear',
+    'entry-chase',
   ])
     assert.throws(() => comparisonArms({ ...base, candidate: 'off', ablate }), /requires --candidate on/)
 
   const key = (over) => baselineKey({ ...base, ...over }, [1])
   const keys = [{}, ...Object.entries(flags).map(([name, value]) => ({ [name]: value }))].map(key)
-  assert.equal(new Set(keys).size, 6)
+  assert.equal(new Set([...keys, key({ entry: 'chase' })]).size, 7)
   assert.equal(key({ knows: 'saw', teach: 'falls', payoffs: 'on', late: 'on', entry: 'all' }), key({}))
 })
 

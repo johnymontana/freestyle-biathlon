@@ -20,16 +20,19 @@
 //   --teach falls|strikes              whether a strike must end in a fall to teach (falls)
 //   --payoffs on|off                   whether it acts on learned payoffs (on)
 //   --late on|off                      whether what a turn perceives waits for the rider's next turn (on)
-//   --entry all|clear|off              who lines up early for a fork: everyone, a rider that finds the
-//                                      way clear, or nobody (all)
-// and the arms knows-<level>, teach-falls, teach-strikes, late-on, late-off, entry-all, entry-clear and
-// entry-off, each the candidate with that one thing set. The arm entry is entry-off. An arm equal to the
-// candidate as flagged is refused. A rider is past what it struck itself, so knows-own races the same
-// heats as trunks: leave it out of plans. present always acts on payoffs, so under --payoffs off it changes
-// that too.
+//   --entry all|clear|chase|off        who lines up early for a fork: everyone, a rider that finds the
+//                                      way clear, one that also has a rival to catch, or nobody (all)
+// and the arms knows-<level>, teach-falls, teach-strikes, late-on, late-off, entry-all, entry-clear,
+// entry-chase and entry-off, each the candidate with that one thing set. The arm entry is entry-off. An
+// arm equal to the candidate as flagged is refused. A rider is past what it struck itself, so knows-own
+// races the same heats as trunks: leave it out of plans. present always acts on payoffs, so under
+// --payoffs off it changes that too.
 // trunksKnown counts rows learned, linedUp the riders given an entrance and startFalls the falls in the
-// first 100 m. They are diagnostics, and no evidence of an effect. knownTreeFalls counts knowledge that came
-// too late to use: read it with knownInTimeTreeFalls and knownNoticeMean.
+// first 100 m. They are diagnostics, and no evidence of an effect. So are two fields of each heat in a
+// saved baseline, null without entrances: linedUpAt, who was first given which entrance and where, and
+// asked, how many pairs of rider and entrance had a turn inside its row. finishes there is every rider's
+// finish time. knownTreeFalls counts knowledge that came too late to use: read it with
+// knownInTimeTreeFalls and knownNoticeMean.
 // --learning on requires cross-heat recall. Each arm has its own serial session
 // across courses and seeds in the order requested. Add learning to --ablate to
 // compare it with fresh minds in every heat.
@@ -46,6 +49,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { CANDIDATE_FLAGS, baselineKey, comparisonArms, seedList, splitArms } from './comparison-plan.mjs'
 import { SOURCES } from './stand-in.mjs'
 import {
+  finishTimes,
   lineObserver,
   pairedMoves,
   startFalls,
@@ -146,6 +150,9 @@ function measure(course, heat, lines, quality, lattice, { memory, entry } = {}) 
     linedUp: entry?.linedUp().length ?? 0,
     meanFinish: mean(times),
     quality,
+    linedUpAt: entry?.linedUpAt() ?? null,
+    asked: entry?.asked() ?? null,
+    finishes: finishTimes(heat.riders),
   }
 }
 

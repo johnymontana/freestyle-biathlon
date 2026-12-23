@@ -1,7 +1,13 @@
 import { rangeTactics, tactics } from '../src/rivals/tactics.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { lineObserver, pairedMoves, watchMoves, moveSummary } from '../scripts/relate/mind-measures.mjs'
+import {
+  finishTimes,
+  lineObserver,
+  pairedMoves,
+  watchMoves,
+  moveSummary,
+} from '../scripts/relate/mind-measures.mjs'
 import { brain } from '../src/rivals/minded.js'
 import { dueIntent, LAG, tapedMinds } from '../src/relate/minds.js'
 import { intentFrom } from '../src/relate/think.js'
@@ -351,4 +357,13 @@ test('a second recovery between draws is compared with the held tactic', () => {
     rider.tactic = held.name
   }
   assert.equal(moves(heat, { turns: 2 }).tacticChanges, 1)
+})
+
+test('finish times are kept by rider to the millisecond, with null for one that did not finish', () => {
+  const riders = [
+    { id: 'b', finishedAt: 61.23456 },
+    { id: 'a', finishedAt: 60 },
+    { id: 'c', finishedAt: null },
+  ]
+  assert.deepEqual(finishTimes(riders), { b: 61.235, a: 60, c: null })
 })
