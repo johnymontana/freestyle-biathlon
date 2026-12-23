@@ -12,6 +12,13 @@
 // --candidate on makes the mind column the candidate of ./comparison-plan.mjs, with its trunks and fork
 // entrances from ./stand-in.mjs, and allows --ablate trunks,entry,hazards,present: the candidate with
 // one change each, present being the mind as it is without the flag.
+// The candidate takes three more flags, for the mind column and every arm that does not set them itself:
+//   --knows own|saw|marks|heard   how a rider comes to know a struck trunk (saw)
+//   --teach falls|strikes         whether a strike must end in a fall to teach (falls)
+//   --payoffs on|off              whether it acts on learned payoffs (on)
+// and the arms knows-own, knows-saw, knows-marks, knows-heard, teach-falls and teach-strikes, each the
+// candidate with that one thing set. An arm equal to the candidate as flagged is refused. present always
+// acts on payoffs. trunksKnown counts rows learned and is no evidence of an effect.
 // --learning on requires cross-heat recall. Each arm has its own serial session
 // across courses and seeds in the order requested. Add learning to --ablate to
 // compare it with fresh minds in every heat.
@@ -23,7 +30,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { setImmediate } from 'node:timers/promises'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { baselineKey, comparisonArms, seedList } from './comparison-plan.mjs'
+import { CANDIDATE_FLAGS, baselineKey, comparisonArms, seedList } from './comparison-plan.mjs'
+import { SOURCES } from './stand-in.mjs'
 import { lineObserver, pairedMoves, treeFalls, watchMoves, moveSummary } from './mind-measures.mjs'
 import { parseArgs } from 'node:util'
 import { makeCourse } from '../../src/geo.js'
@@ -45,6 +53,9 @@ const { values } = parseArgs({
     fps: { type: 'string', default: 'unpaced' },
     learning: { type: 'string', default: 'off' },
     candidate: { type: 'string', default: 'off' },
+    knows: { type: 'string' },
+    teach: { type: 'string' },
+    payoffs: { type: 'string' },
     'save-baseline': { type: 'string' },
     baseline: { type: 'string' },
     riders: { type: 'string', default: '8' },
@@ -68,7 +79,7 @@ const sd = (xs) => {
 const round = (v, n = 1000) => (v === null ? null : Math.round(v * n) / n)
 
 // The measures of one raced heat.
-function measure(course, heat, lines, quality, lattice) {
+function measure(course, heat, lines, quality, lattice, memory = null) {
   const times = heat.riders.map((r) => r.finishedAt).filter((t) => t !== null)
   const scores = heat.riders.map((r) => r.race.score)
   const mistakes = heat.events.filter((e) => e.kind === 'fall' || e.kind === 'miss')
@@ -93,7 +104,7 @@ function measure(course, heat, lines, quality, lattice) {
     winner: heat.standings()[0].id,
     falls: falls.length,
     fallsByCause: Object.groupBy(falls, (e) => e.cause ?? 'unknown'),
-    ...treeFalls(heat.events, lattice.trees),
+    ...treeFalls(heat.events, lattice.trees, memory?.learned()),
     meanFinish: mean(times),
     quality,
   }
@@ -110,6 +121,11 @@ function summary(heats) {
   out.fallsPerHeat = round(mean(heats.map((h) => h.falls)))
   out.treeFallsPerHeat = round(mean(heats.map((h) => h.treeFalls)))
   out.repeatTreeFallsPerHeat = round(mean(heats.map((h) => h.repeatTreeFalls)))
+  // Null for riders without a store of trunks.
+  const stored = heats.every((h) => h.trunksKnown)
+  out.knownTreeFallsPerHeat = stored ? round(mean(heats.map((h) => h.knownTreeFalls))) : null
+  for (const source of SOURCES)
+    out['trunksKnown.' + source] = stored ? round(mean(heats.map((h) => h.trunksKnown[source]))) : null
   out.meanFinish = round(mean(heats.map((h) => h.meanFinish)))
   const causes = new Set(heats.flatMap((h) => Object.keys(h.fallsByCause)))
   out.fallsByCause = Object.fromEntries(
@@ -159,6 +175,7 @@ async function raceMinds(course, seed, engine, world, lattice, arm) {
   const lines = lineObserver()
   const entries = setup.make()
   const moves = watchMoves(entries.brains)
+  let memory = null
   const { heat, field } = await runMindHeat(course, entries, {
     seed,
     rules: values.rules,
@@ -168,6 +185,7 @@ async function raceMinds(course, seed, engine, world, lattice, arm) {
     world,
     lattice,
     ...arm,
+    trunks: arm.trunks && ((heat) => (memory = arm.trunks(heat))),
     fps: values.fps,
     lines: setup.lines,
     brains: entries.brains,
@@ -177,7 +195,7 @@ async function raceMinds(course, seed, engine, world, lattice, arm) {
   // heatRecord checks the heat records as relate:quality would store it.
   heatRecord(course, heat, quality, { ...settings(seed), policy: 'mind', start: setup.startType })
   return {
-    ...measure(course, heat, lines, quality, lattice),
+    ...measure(course, heat, lines, quality, lattice, memory),
     riders: heat.riders.length,
     ...moves(heat, field.stats),
   }
@@ -194,6 +212,8 @@ for (const key of ['senses', 'map', 'learning', 'candidate'])
 if (!['unpaced', '30', '60'].includes(values.fps)) throw new Error('--fps expects unpaced, 60 or 30')
 const ids = values.courses.split(',')
 const arms = comparisonArms(values)
+if (values.candidate === 'on')
+  for (const [flag, usual] of Object.entries(CANDIDATE_FLAGS)) values[flag] ??= usual
 const features = Object.keys(arms).filter((name) => name !== 'mind')
 const size = values.learning === 'on' ? 1 : Math.min(count, workers)
 if (values.baseline && (!features.length || values['save-baseline']))
@@ -284,7 +304,7 @@ else {
   else
     for (const r of report) {
       console.log(
-        `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, fps ${values.fps}, difficulty ${values.difficulty}, senses ${values.senses}, map ${values.map}, learning ${values.learning}, candidate ${values.candidate}, seeds ${values['seed-list'] ?? seeds[0] + '–' + seeds.at(-1)}\n`,
+        `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, fps ${values.fps}, difficulty ${values.difficulty}, senses ${values.senses}, map ${values.map}, learning ${values.learning}, candidate ${values.candidate}${values.candidate === 'on' ? ` (knows ${values.knows}, teach ${values.teach}, payoffs ${values.payoffs})` : ''}, seeds ${values['seed-list'] ?? seeds[0] + '–' + seeds.at(-1)}\n`,
       )
       const flat = (s) => ({
         ...s,
@@ -311,6 +331,7 @@ else {
           'fallsPerHeat',
           'treeFallsPerHeat',
           'repeatTreeFallsPerHeat',
+          'knownTreeFallsPerHeat',
           'meanFinish',
           'overtakesPerKm',
           ...Object.keys(r.mind.quality).map((k) => 'quality.' + k),
@@ -318,7 +339,10 @@ else {
         console.log(
           table(
             ['measure', 'on', 'off', 'on minus off'],
-            measures.map((k) => [name + '.' + k, b[k], other[k], round(b[k] - other[k])]),
+            measures.map((k) => {
+              const both = b[k] !== null && other[k] !== null
+              return [name + '.' + k, show(b[k]), show(other[k]), both ? round(b[k] - other[k]) : 'n/a']
+            }),
           ) + '\n',
         )
       }

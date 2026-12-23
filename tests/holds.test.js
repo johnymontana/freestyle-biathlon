@@ -9,12 +9,13 @@ import { HORIZON, carrying, holdsFor, intentFrom } from '../src/relate/think.js'
 import { heatSetup } from '../scripts/relate/heat-runner.mjs'
 import { grid } from './grid.js'
 import { makeCourse } from '../src/geo.js'
-import { course, dt, entries, finishes, lines, mindHeat } from './minds.js'
+import { course, dt, engine, entries, finishes, lattice, lines, mindHeat, world } from './minds.js'
+import { runMindHeat } from '../scripts/relate/minds-runner.mjs'
 
 const { tapedMinds } = await import('../src/relate/minds.js')
 const { brain, minded } = await import('../src/rivals/minded.js')
 const { comparisonArms } = await import('../scripts/relate/comparison-plan.mjs')
-const { entranceRows, strikeOf, trunkMemory } = await import('../scripts/relate/stand-in.mjs')
+const { KNOWS, TEACH, entranceRows, strikeOf, trunkMemory } = await import('../scripts/relate/stand-in.mjs')
 const { treeFalls } = await import('../scripts/relate/mind-measures.mjs')
 
 const follower = { gain: 1, damping: 0.35, margin: 0.9 }
@@ -231,6 +232,168 @@ test('a rider knows a trunk from its own fall or one it saw, at the strike and n
   }
 })
 
+// Events of a made-up heat, and what one rider's store holds of them.
+const event = (seq, kind, rider, d, over) => ({ seq, kind, rider, d, ax: 1, line: -1, t: seq, ...over })
+const a = { id: 'a' }
+
+test('a mark is learned on the turn it comes into view, and not from afar or from a fork', () => {
+  const heat = { events: [event(0, 'tree', 'b', 500), event(1, 'fall', 'b', 500, { cause: 'tree' })] }
+  const fork = { i: 0 }
+  const memory = trunkMemory(heat, { knows: 'marks' })
+  for (const at of [{ d: 419.9 }, { d: 450, line: fork }, { d: 450, next: 1 }]) {
+    assert.deepEqual(memory.rows(a, { line: null, next: 2, ...at }), [])
+    memory.observe(a, { from: 0, to: 2, seen: [], at })
+  }
+  assert.deepEqual(memory.learned(), [])
+  const row = { d: 500, x: 1, hits: 1, source: 'mark', rider: 'b', t: 1 }
+  assert.deepEqual(memory.rows(a, { d: 420, line: null, next: 2 }), [row])
+  assert.deepEqual(memory.rows(a, { d: 499, line: null, next: 2 }), [row])
+  // It stays known out of sight. A mark behind a rider teaches nobody.
+  assert.equal(memory.rows(a, { d: 430, line: fork, next: 2 }).length, 1)
+  assert.deepEqual(memory.rows({ id: 'c' }, { d: 501, line: null, next: 2 }), [])
+  assert.deepEqual(
+    memory.learned().map(({ knower, since }) => [knower, since]),
+    [['a', 2]],
+  )
+  // A turn that also saw the fall makes it one it saw, and the same strike counts once.
+  memory.observe(a, { from: 0, to: 2, seen: [{ seq: 1, rider: 'b' }], at: { d: 430 } })
+  assert.deepEqual(memory.rows(a, { d: 430 }), [{ ...row, source: 'saw' }])
+})
+
+test('what is told is known on the first turn after the strike, wherever the rider is', () => {
+  const heat = { events: [event(0, 'fall', 'b', 90, { cause: 'balance' })] }
+  const memory = trunkMemory(heat, { knows: 'heard', teach: 'strikes' })
+  assert.deepEqual(memory.rows(a, { d: 320, line: null, next: 1 }), [])
+  heat.events.push(event(1, 'tree', 'b', 500))
+  assert.deepEqual(memory.rows(a, { d: 320, line: { i: 0 }, next: 1 }), [])
+  assert.deepEqual(memory.rows(a, { d: 320, line: { i: 0 }, next: 2 }), [
+    { d: 500, x: 1, hits: 1, source: 'told', rider: 'b', t: 1 },
+  ])
+  memory.rows({ id: 'c' }, { d: 10, line: null, next: 2 })
+  assert.equal(memory.learned().length, 2)
+})
+
+test('a strike without a fall teaches only when strikes do, by the same view as a fall', () => {
+  const events = [
+    event(0, 'tree', 'b', 500),
+    event(1, 'tree', 'a', 520),
+    event(2, 'tree', 'b', 540, { line: 0 }),
+    event(3, 'tree', 'b', 600),
+    event(4, 'fall', 'b', 605, { cause: 'tree' }),
+  ]
+  const known = (teach, at, seen = []) => {
+    const memory = trunkMemory({ events }, { teach })
+    memory.observe(a, { from: 0, to: 5, seen, at })
+    return memory.learned().map((r) => [r.d, r.source])
+  }
+  const fell = [{ seq: 4, rider: 'b' }]
+  assert.deepEqual(known('falls', { d: 520 }), [])
+  assert.deepEqual(known('strikes', { d: 520, line: null }), [
+    [500, 'saw'],
+    [520, 'crashed'],
+    [600, 'saw'],
+  ])
+  assert.deepEqual(known('strikes', { d: 521, line: null }), [
+    [520, 'crashed'],
+    [600, 'saw'],
+  ])
+  assert.deepEqual(known('strikes', { d: 520, line: { i: 0 } }), [[520, 'crashed']])
+  // The fall came into view and the strike did not.
+  assert.deepEqual(known('strikes', { d: 622, line: null }, fell), [
+    [520, 'crashed'],
+    [600, 'saw'],
+  ])
+  assert.throws(() => trunkMemory({ events }, { knows: 'all' }), /knows trunks by/)
+  assert.throws(() => trunkMemory({ events }, { teach: 'all' }), /taught by/)
+})
+
+const learner = comparisonArms({
+  learning: 'off',
+  map: 'on',
+  candidate: 'on',
+  knows: 'marks',
+  teach: 'strikes',
+})
+
+test('each way of knowing knows what the last did, never reads the trees, and replays from a tape', async () => {
+  const own = makeCourse(grid, 'rising-wolf')
+  // Any read of the course's trees from inside a store throws.
+  let inside = false
+  for (const key of ['trees', 'bins']) {
+    const value = own.snow[key]
+    Object.defineProperty(own.snow, key, {
+      get() {
+        if (inside) throw new Error('a store read the trees')
+        return value
+      },
+    })
+  }
+  const within = (fn) => {
+    inside = true
+    try {
+      return fn()
+    } finally {
+      inside = false
+    }
+  }
+  assert.throws(() => within(() => own.snow.trees), /read the trees/)
+  assert.throws(() => within(() => own.snow.bins), /read the trees/)
+  // The heat races on marks and strikes. The other stores learn beside it and steer nobody.
+  const stores = {}
+  const trunks = (heat) => {
+    for (const teach of TEACH)
+      for (const knows of KNOWS) stores[knows + ' ' + teach] = trunkMemory(heat, { knows, teach })
+    const each = (fn) => within(() => Object.fromEntries(Object.entries(stores).map(([k, s]) => [k, fn(s)])))
+    return {
+      observe: (rider, witnessed) => each((s) => s.observe(rider, witnessed)),
+      rows: (rider, at) => {
+        const rows = each((s) => s.rows(rider, at))
+        // A rider is past the trunk it struck, so its own strikes alone never come up again.
+        for (const teach of TEACH) assert.deepEqual(rows['own ' + teach], [])
+        return rows['marks strikes']
+      },
+    }
+  }
+  const options = { ...learner.mind, trunks }
+  const { heat } = await runMindHeat(own, entries(), {
+    seed: 4,
+    rules: '2',
+    engine,
+    world,
+    lines,
+    lattice,
+    ...options,
+  })
+  const { heat: plainly } = await mindHeat(learner.mind)
+  assert.deepEqual(plainly.events, heat.events)
+  assert.deepEqual(plainly.intents, heat.intents)
+
+  const strikes = (name) =>
+    new Set(stores[name].learned().flatMap((r) => [...r.strikes].map((s) => r.knower + '@' + s)))
+  const subset = (few, many) =>
+    assert.deepEqual(
+      [...strikes(few)].filter((s) => !strikes(many).has(s)),
+      [],
+    )
+  for (const teach of TEACH)
+    for (const [i, knows] of KNOWS.slice(1).entries()) subset(`${KNOWS[i]} ${teach}`, `${knows} ${teach}`)
+  for (const knows of KNOWS) subset(knows + ' falls', knows + ' strikes')
+  // And each adds something in this heat.
+  const sizes = KNOWS.map((knows) => strikes(knows + ' strikes').size)
+  assert.ok(
+    sizes.every((n, i) => n > (sizes[i - 1] ?? 0)),
+    sizes.join(),
+  )
+  assert.ok(strikes('heard falls').size < strikes('heard strikes').size)
+
+  const again = new Heat(course, entries(), { seed: 4, rules: '2' })
+  tapedMinds(again, JSON.parse(JSON.stringify(heat.intents)))
+  while (!again.done) again.update(dt, new Set(), 0)
+  assert.ok(kindsOf(heat).has('avoid'))
+  assert.deepEqual(again.events, heat.events)
+  assert.deepEqual(finishes(again), finishes(heat))
+})
+
 test('only forks whose jump lands a rider on their approach get an entry row', () => {
   const rows = (id, rules = '3') => {
     const c = makeCourse(grid, id)
@@ -256,5 +419,18 @@ test('a repeat tree fall is one at a trunk struck earlier in the heat, by anyone
     { seq: seq + 1, kind: 'fall', cause: 'tree', rider, d: d + 9, ax: 1.6, line },
   ]
   const events = [...hit(0, 'a', 500), ...hit(2, 'b', 514), ...hit(4, 'a', 500, 0), ...hit(6, 'a', 500)]
-  assert.deepEqual(treeFalls(events, trees), { treeFalls: 4, repeatTreeFalls: 1 })
+  const none = { knownTreeFalls: null, trunksKnown: null }
+  assert.deepEqual(treeFalls(events, trees), { treeFalls: 4, repeatTreeFalls: 1, ...none })
+  // a knew the trunk before its second strike there. b learned its trunk only by striking it.
+  const learned = [
+    { knower: 'a', d: 500, x: 1.6, source: 'crashed', since: 2 },
+    { knower: 'b', d: 514, x: 1.6, source: 'crashed', since: 4 },
+    { knower: 'b', d: 500, x: 1.6, source: 'saw', since: 2 },
+  ]
+  assert.deepEqual(treeFalls(events, trees, learned), {
+    treeFalls: 4,
+    repeatTreeFalls: 1,
+    knownTreeFalls: 1,
+    trunksKnown: { crashed: 2, saw: 1, mark: 0, told: 0 },
+  })
 })

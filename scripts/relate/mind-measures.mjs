@@ -1,7 +1,7 @@
 import { REASONS } from '../../src/rivals/intent.js'
 import { stationAt } from '../../src/relate/lattice.js'
 import { laneAt } from '../../src/relate/senses.js'
-import { strikeOf } from './stand-in.mjs'
+import { SOURCES, strikeOf } from './stand-in.mjs'
 
 // Observe only the headless brains. Count each logged turn at most once, even if a
 // held intent supplies the same input over many ticks. Between policy decisions
@@ -133,7 +133,13 @@ export function lineObserver() {
 
 // Falls at a tree, and those among them at a trunk that some rider, the same one included, had struck
 // earlier in the heat. trees: the lattice's, whose nearest trunk on the same snow is the one struck.
-export function treeFalls(events, trees) {
+// learned: the rows a mind's stand-in stored (learned() in ./stand-in.mjs), null for riders without one.
+//   knownTreeFalls  tree falls at a trunk the falling rider had a row for before it struck. What is left
+//                   of repeatTreeFalls are riders that did not know. In the trunks arm the rows are kept
+//                   but no rider gets them, so there it counts falls at trunks it would have known.
+//   trunksKnown     rows learned by all riders, by source. It says how far the knowledge reached. It is a
+//                   diagnostic: no evidence of an effect, and never to be reported as one.
+export function treeFalls(events, trees, learned = null) {
   const struck = new Map()
   const trunkAt = (e) => {
     let best = null
@@ -149,12 +155,21 @@ export function treeFalls(events, trees) {
     const trunk = trunkAt(e)
     if (!struck.has(trunk)) struck.set(trunk, e.seq)
   }
-  const falls = events.filter((e) => e.kind === 'fall' && e.cause === 'tree')
-  const repeats = falls.filter((e) => {
-    const strike = strikeOf(events, e)
-    return strike && struck.get(trunkAt(strike)) < strike.seq
-  })
-  return { treeFalls: falls.length, repeatTreeFalls: repeats.length }
+  const strikes = events
+    .filter((e) => e.kind === 'fall' && e.cause === 'tree')
+    .map((e) => strikeOf(events, e))
+    .filter(Boolean)
+  const repeats = strikes.filter((e) => struck.get(trunkAt(e)) < e.seq)
+  const known = learned?.map((r) => ({ ...r, trunk: trunkAt({ d: r.d, ax: r.x, line: -1 }) }))
+  const knew = (e) => known.some((r) => r.knower === e.rider && r.since <= e.seq && r.trunk === trunkAt(e))
+  return {
+    treeFalls: events.filter((e) => e.kind === 'fall' && e.cause === 'tree').length,
+    repeatTreeFalls: repeats.length,
+    knownTreeFalls: known ? strikes.filter(knew).length : null,
+    trunksKnown: known
+      ? Object.fromEntries(SOURCES.map((s) => [s, known.filter((r) => r.source === s).length]))
+      : null,
+  }
 }
 
 // Only pair a rider at stations where both races put them on the piste. A fork
