@@ -50,3 +50,4 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `pace-t-verify-report.md`: the report of the verifier of work 2 piece T (the draw loop and the turn trace), with its correction.
 - `marks-look-report.md`: the report of the prototype of what a struck tree could look like (pictures on the branch `claude/relate-marks-look`, folder `captures/marks-look/`).
 - `start-pace-t-fix.md`: the starting message of the fixer of work 2 piece T (branch `claude/relate-pace-t2`).
+- `p1-limits-report.md`: the report of the fixer of the graph reviewer's findings G3, G4 and G5 (branch `claude/relate-p1-limits`), word for word. `start-p1-limits-verify.md`: the starting message of its verifier.
