@@ -3,9 +3,10 @@ import json,sys,glob,numpy as np
 O='/tmp/claude-0/s/622987752893/scratchpad/p1b/an-overtakes-data/'
 c,r=sys.argv[1:3]; rng=np.random.default_rng(2)
 H={}
-for p in sorted(glob.glob(f'{O}{c}-r{r}-*.jsonl')):
+for p in sorted(glob.glob(f'{O}*-r{r}-*.jsonl')):
     for l in open(p):
-        h=json.loads(l); H[h['arm'],h['seed']]=h
+        h=json.loads(l)
+        if h['course']==c: H[h['arm'],h['seed']]=h
 want=sys.argv[3].split(',') if len(sys.argv)>3 else ['control','mind','map','supp20']
 arms=[a for a in want if (a,1) in H or any(k[0]==a for k in H)]
 seeds=sorted(set.intersection(*[{s for a,s in H if a==x} for x in arms])); n=len(seeds)

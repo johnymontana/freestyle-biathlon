@@ -2,10 +2,12 @@
 import json,glob,sys,numpy as np
 O='/tmp/claude-0/s/622987752893/scratchpad/p1b/an-overtakes-data/'; rng=np.random.default_rng(3)
 c,r=sys.argv[1:3];H={}
-for p in glob.glob(f'{O}{c}-r{r}-*.jsonl'):
+for p in glob.glob(f'{O}*-r{r}-*.jsonl'):
   for l in open(p):
-    h=json.loads(l);H[h['arm'],h['seed']]=h
-S=sorted({s for a,s in H if a=='control'}); arms=[a for a in('control','mind','map','trials','none','supp20','supp20b','supp20c','supp40') if all((a,s) in H for s in S)]
+    h=json.loads(l)
+    if h['course']==c: H[h['arm'],h['seed']]=h
+W=sys.argv[3].split(',') if len(sys.argv)>3 else ['control']
+S=sorted(set.intersection(*[{s for a,s in H if a==w} for w in W])); arms=[a for a in('control','mind','map','trials','none','supp20','supp20b','supp20c','supp40') if all((a,s) in H for s in S)]
 IX=np.vstack([np.arange(len(S)),rng.integers(0,len(S),(4000,len(S)))]); ci=lambda v:'%.2f [%.2f, %.2f]'%(v[0],*np.percentile(v[1:],[2.5,97.5]))
 f={a:np.array([sum(e[0]=='f' for e in H[a,s]['ev']) for s in S],float) for a in arms}
 K={'all':lambda e:1,'fork':lambda e:'k' in e[5] and 'r' not in e[5] and 'd' not in e[5],'snow':lambda e:e[5]=='ss','range':lambda e:'r' in e[5],'first 250 m':lambda e:e[3]<250,'first 15 s':lambda e:e[1]<15}

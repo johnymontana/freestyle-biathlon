@@ -47,10 +47,10 @@ else:
     for r in '23':
       for c in C:
         H={}
-        for p in glob.glob(f'/tmp/claude-0/s/622987752893/scratchpad/p1b/an-overtakes-data/{c}-r{r}-*.jsonl'):
+        for p in glob.glob(f'/tmp/claude-0/s/622987752893/scratchpad/p1b/an-overtakes-data/*-r{r}-*.jsonl'):
           for l in open(p):
             h=json.loads(l)
-            if h['arm'] in('control','mind'): H[h['arm'],h['seed']]=h
+            if h['course']==c and h['arm'] in('control','mind'): H[h['arm'],h['seed']]=h
         S=sorted({s for a,s in H if a=='control'}&{s for a,s in H if a=='mind'})
         if not S: continue
         def col(a,f): return np.array([f(H[a,s]) for s in S],float)
