@@ -79,7 +79,7 @@ export const turnAhead = statement(
                WITH p, head(collect({how: k.how, rider: who.id, t: s.t, seq: s.seq, heat: s.heat, trunk: p.key})) AS why
                RETURN {d: p.d, x: p.x, why: why} } AS trunks`,
   'read',
-  1,
+  2,
 )
 
 export const holdsSchema = [trunkKey, strikeSeq]

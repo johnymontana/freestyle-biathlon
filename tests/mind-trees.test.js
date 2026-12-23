@@ -857,6 +857,22 @@ test('a strike whose turn could not read is judged from the same place on the tu
   }
 })
 
+test('a turn keeps the places of the events it has yet to take in, and none from before them', async (t) => {
+  const looks = []
+  const s = await stage(t, {
+    trunks: (heat) => ({ rows: () => [], observe: (r, w) => r === heat.riders[0] && looks.push(w) }),
+  })
+  for (let i = 0; i < 4; i++) {
+    for (let k = 0; k < 3; k++) {
+      s.heat.log(s.other, 'gate', '')
+      s.field.holds(s.watcher)
+    }
+    await s.look()
+  }
+  const kept = looks.slice(-4).map(({ from, places }) => places.map((p) => p.to - from))
+  assert.deepEqual(kept, Array(4).fill([1, 2, 3]))
+})
+
 test('what happened before a field was opened is not learned by sight', async (t) => {
   const heat = new Heat(course, entries(2), { seed: 4, rules: '2' })
   const [watcher, striker] = heat.riders

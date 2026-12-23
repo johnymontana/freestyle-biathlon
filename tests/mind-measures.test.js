@@ -13,9 +13,13 @@ import {
   moveSummary,
 } from '../scripts/relate/mind-measures.mjs'
 import { brain } from '../src/rivals/minded.js'
-import { mind as graphViewMind } from '../src/relate/statements/graph-view.js'
+import { createMind, freeMind } from '../src/relate/mind.js'
+import { strike } from '../src/relate/record.js'
+import { engine, entries, lattice, lines } from './minds.js'
 import { dueIntent, LAG, tapedMinds } from '../src/relate/minds.js'
 import { intentFrom } from '../src/relate/think.js'
+
+const riders = entries(1)
 
 test('a received route holds across sparse turns until replaced or cleared on the tape', () => {
   for (const hz of [60, 90]) {
@@ -373,81 +377,52 @@ test('finish times are kept by rider to the millisecond, with null for one that 
   assert.deepEqual(finishTimes(riders), { b: 61.235, a: 60, c: null })
 })
 
-// A rider's graph as graph.mind returns one view of it: a trunk and its strikes, [seq, how, t learned].
-const view = (trunks, over = {}) => {
-  const nodes = [{ id: 1, labels: ['Self'], properties: { id: 'a' } }]
-  const edges = []
-  for (const { d, x, strikes } of trunks) {
-    const place = nodes.push({
-      id: nodes.length + 1,
-      labels: ['Trunk'],
-      properties: { key: d + ':' + x, d, x },
-    })
-    for (const [seq, how, t] of strikes) {
-      const id = nodes.push({ id: nodes.length + 1, labels: ['Strike'], properties: { seq } })
-      edges.push({ type: 'AT', start_node: id, end_node: place, properties: {} })
-      edges.push({ type: 'LEARNED', start_node: 1, end_node: id, properties: { how, t } })
-    }
+// What a rider's graph holds of the strikes [seq, how, d, x, t learned], written as its turns write them.
+async function knowing(t, strikes) {
+  const mind = await createMind(engine, riders[0].persona, { lattice, lines, seed: 7, rivals: [] })
+  t.after(() => freeMind(engine, mind))
+  for (const [seq, how, d, x, now] of strikes) {
+    const it = { seq, how, mine: how === 'crashed', rider: null, line: -1, d, x, t: null, fall: null }
+    assert.equal(await strike(engine, mind, it, now), true)
   }
-  return { nodes, edges, ...over }
+  return trunksIn(engine, { id: riders[0].id, mind })
 }
-const reading = (views) => {
-  const asked = []
-  return {
-    asked,
-    async call(handle, { name }, params) {
-      asked.push([handle, name, params.s, params.last < 0])
-      return [views[params.s] ?? view([])]
-    },
-  }
-}
-const rider = { id: 'a', mind: { handle: 7, stations: 20 } }
 
-test('the trees a rider knew come from its graph, one view after another, the surest way first', async () => {
-  const engine = reading({
-    0: view([{ d: 40, x: 1, strikes: [[2, 'mark', 5]] }]),
-    8: view([
-      { d: 100, x: 4, strikes: [[9, 'saw', 8]] },
-      {
-        d: 90,
-        x: 2,
-        strikes: [
-          [7, 'saw', 7.5],
-          [3, 'mark', 6],
-          [8, 'crashed', 9],
-        ],
-      },
-    ]),
-  })
-  assert.deepEqual(await trunksIn(engine, rider), [
+test('the trees a rider knew come from its graph, by distance, the surest way first', async (t) => {
+  assert.deepEqual(await knowing(t, []), [])
+  const learned = await knowing(t, [
+    [2, 'mark', 40, 1, 5],
+    [9, 'saw', 100, 4, 8],
+    [7, 'saw', 90, 2, 7.5],
+    [3, 'mark', 90.5, 2.5, 6],
+    [8, 'crashed', 89, 1.5, 9],
+  ])
+  assert.deepEqual(learned, [
     { d: 40, x: 1, source: 'mark', at: 5, strikes: new Set([2]) },
     { d: 90, x: 2, source: 'crashed', at: 6, strikes: new Set([3, 7, 8]) },
     { d: 100, x: 4, source: 'saw', at: 8, strikes: new Set([9]) },
   ])
+})
+
+test('a graph with more strikes and trees than any view shows is read whole', async (t) => {
+  // Forty strikes at twelve trunks within 80 m, the first with eighteen of them.
+  const strikes = Array.from({ length: 40 }, (_, i) => {
+    const at = i < 18 ? 0 : 1 + (i % 11)
+    return [100 + i, i % 3 ? 'saw' : 'mark', 600 + 6.5 * at, (at % 5) - 2, i]
+  })
+  const learned = await knowing(t, strikes)
+  assert.equal(learned.length, 12)
+  const by = Map.groupBy(strikes, (s) => s[2])
   assert.deepEqual(
-    engine.asked,
-    [0, 8, 16].map((s) => [7, 'graph.mind', s, true]),
+    learned.map(({ d, at, strikes }) => [d, at, [...strikes]]),
+    [...by].sort((a, b) => a[0] - b[0]).map(([d, list]) => [d, list[0][4], list.map((s) => s[0])]),
   )
+  assert.equal(learned[0].strikes.size, 18)
 })
 
-test('a view that may hide a tree or a strike throws and does not undercount', async () => {
-  const trees = (n, strikes) => Array.from({ length: n }, (_, i) => ({ d: i, x: 0, strikes: strikes(i) }))
-  const reads = (it) => trunksIn(reading({ 8: it }), rider)
-  assert.equal((await reads(view(trees(5, (i) => [[i, 'saw', 1]])))).length, 5)
-  await assert.rejects(reads(view(trees(6, (i) => [[i, 'saw', 1]]))), /more in the graph of a at station 8/)
-  const many = Array.from({ length: 11 }, (_, i) => [i, 'saw', 1])
-  await assert.rejects(reads(view(trees(1, () => many))), /more in the graph/)
-  await assert.rejects(reads(view([], { edges: Array(300).fill({ type: 'ON' }) })), /more in the graph/)
+test('a graph that cannot be read throws and does not count as empty', async () => {
   const absent = { call: async () => null }
-  await assert.rejects(trunksIn(absent, rider), /could not be read/)
-})
-
-// The statement's own bounds, so that a change of one is not missed here.
-test('the bounds a view is checked against are those of its statement', () => {
-  const { text } = graphViewMind
-  assert.match(text, /range\(\$s, \$s \+ 7\)\s+RETURN p ORDER BY p\.d, p\.key LIMIT 6 /)
-  assert.match(text, /RETURN k ORDER BY k\.seq DESC LIMIT 11 /)
-  assert.match(text, /RETURN e LIMIT 300 /)
+  await assert.rejects(trunksIn(absent, { id: 'a', mind: { handle: 7 } }), /the graph of a could not be read/)
 })
 
 test('each hold for a tree is one decision, from the first intent that carried it', () => {
