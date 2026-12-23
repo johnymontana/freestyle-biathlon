@@ -107,7 +107,8 @@ test('a seeded heat makes the same calls each run, one every three seconds, none
 })
 
 test('the player is called by place into the top three, from the heat events', () => {
-  const places = callHeat(3, undefined, wolf).filter((c) => c.story === 'place')
+  // The first seed whose player moves up into the top three.
+  const places = callHeat(2, undefined, wolf).filter((c) => c.story === 'place')
   assert.ok(places.length > 0)
   for (const c of places) assert.match(c.caption, /^(Into the lead|Up to (second|third))!$/)
 })
