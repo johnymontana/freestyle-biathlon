@@ -125,7 +125,7 @@ Compare `--fps unpaced` with `--fps 60` and `--fps 30`. The heat always steps at
 
 The **Race engine frame measurements** workflow runs the full paired matrix on a frozen revision, one runner per ruleset, frame rate, course and block of seeds. It starts from a push to an open pull request, under five rules:
 
-- **Commit the plan last.** A run starts only when the last commit of the push is an ordinary commit that changes `scripts/relate/measure-plan.json`. Writing the same plan another way is no change.
+- **Commit the plan last.** A run starts only when the last commit of the push is an ordinary commit that changes `scripts/relate/measure-plan.json` and nothing else but the ledger. Writing the same plan another way is no change.
 - **A merge never starts a run,** and neither does a force-push or a re-run of the `plan` job.
 - **A plan id is used once,** for tuning seeds too. An id that any earlier version of the plan had, on this branch or any other branch on GitHub, is refused. So is one that an earlier run raced.
 - **The ledger only grows.** `scripts/relate/held-out-blocks.json` lists every held-out block. A block that any earlier version listed, on any branch, stays spent, even if its entry was deleted or its run never started. Never remove an entry.
@@ -135,7 +135,7 @@ Branches can be rewound, squashed or deleted, so the `plan` job also asks GitHub
 
 To start a run:
 
-1. Merge and push everything else first. Then edit `scripts/relate/measure-plan.json`. Give it an `id` no plan has had and set `blocks`, `seeds`, `rules`, `fps`, `courses` and `ablate`. A block can set its own `seeds`, `ablate`, `fps` and `courses` in place of the plan’s, with at most 100 seeds. A plan has at most 256 cells, GitHub’s limit for one matrix. With learning on, a rider starts each course with nothing learned. `"ablate": []` races only the rule policy and the full mind. The optional `split` lists features for `--split`, raced on the first block only. `flags` accepts `difficulty`, `learning`, `map`, `riders` and `senses`. The `repeat` arm runs only in the paced cells.
+1. Merge and push everything else first. Then edit `scripts/relate/measure-plan.json`. Give it an `id` no plan has had and set `blocks`, `seeds`, `rules`, `fps`, `courses` and `ablate`. A block can set its own `seeds`, `ablate`, `fps` and `courses` in place of the plan’s, with at most 100 seeds. A plan has at most 256 cells, GitHub’s limit for one matrix. With learning on, a rider starts each course with nothing learned. `"ablate": []` races only the rule policy and the full mind. The optional `split` lists features for `--split`, raced on the first block only. `flags` accepts `difficulty`, `learning`, `map`, `riders` and `senses`. The arms are those of `compare.mjs` for the mind the game opens, such as `trunks`. An arm that this mind equals already, such as `map` or `payoffs`, is refused. The `repeat` arm runs only in the paced cells.
 2. The block labelled `tuning` stays within seeds 1–100. For any other block choose fresh seeds above 100000 and add them to `scripts/relate/held-out-blocks.json` in the same commit, with the plan's id in `plan`. List a range once, however many blocks share it. The plan’s blocks must cover the whole range without a gap or an overlap. A block that shares even one seed with a range listed for another plan, or listed before the push, is refused. Keep `purpose` and `measured` to letters, digits and plain punctuation. Square brackets and double colons are refused because the runner could read a command in them.
 3. Commit the two files, run `git fetch origin`, then check with `node scripts/relate/measure-plan.mjs --before origin/<branch>`. It lists the cells the push would start and what `marks.mjs` would miss. It can't see earlier runs on GitHub; the `plan` job checks those. It needs the full history: in a shallow clone run `git fetch --unshallow origin '+refs/heads/*:refs/remotes/origin/*'` first.
 4. Push. A push that leaves the plan unchanged, one that first adds the file and a pull request from a fork start nothing. The `plan` job says why. If it refused or started nothing, use a new id, and a new block if the push recorded one. To repeat cells that failed on the runner, use **Re-run failed jobs**, not **Re-run all jobs**. GitHub runs no pull request workflow while the branch conflicts with its base.
@@ -145,13 +145,17 @@ To start a run:
 The outcome marks (#430) are judged on 400 held-out seeds: falls per heat at most 1.05 times the rule policy’s and overtakes per kilometre at least 0.95 times. A cell is one ruleset, pacing and course, and it misses when either mark misses. What is raced falls into three groups:
 
 - **Judged:** rules 2 and 3, unpaced and at 30 fps, on the courses in `COMPARISON_COURSES` (`scripts/relate/measure-plan.mjs`). They are Logan Pass, Rising Wolf, Lake McDonald, Garden Wall and Numa Woods, so there are 20 cells.
-- **Checked:** the race at 60 fps, on the first 100 of the held-out seeds. No other hundred counts in their place. It has no verdict of its own, because its heats are the unpaced heats. `marks.mjs` compares everything saved for both sides of each heat. If one heat differs there is no verdict, and the 60 fps cells must be raced on all 400 seeds and judged like the others.
+- **Checked:** the race at 60 fps, on the first 100 of the held-out seeds. No other hundred counts in their place. It has no verdict of its own, because its heats are the unpaced heats. `marks.mjs` compares everything saved for both sides of each heat. If one heat of the mind differs there is no verdict until the 60 fps cells have been raced on all 400 seeds and judged like the others. See the 60 fps follow-up below.
 - **Reported:** the other nine courses, at all three pacings, and the arm `trunks` (the mind without tree learning), on the first 100 seeds. `marks.mjs` prints the courses in a second table. They never change the verdict, but without them the plan is not the registered one and gets none.
 
 A runner takes at most 100 seeds, so register the 400 as one range and split it into four blocks. `HELD_OUT_START` stands for the first seed. The first block also races the arm `trunks`, the 60 fps check and all 14 courses:
 
 ```json
-{ "start": HELD_OUT_START, "seeds": 400, "date": "2026-12-23", "plan": "p1-final", "measured": "The outcome marks of package 1" }
+{
+  "start": HELD_OUT_START, "seeds": 400, "date": "2026-12-23", "plan": "p1-final",
+  "measured": "The outcome marks of package 1",
+  "code": "CODE_KEY", "race": "RACE_KEY"
+}
 ```
 
 ```json
@@ -178,14 +182,16 @@ A runner takes at most 100 seeds, so register the 400 as one range and split it 
 "ablate": []
 ```
 
-Write the sums out as numbers.
+Write the sums out as numbers. `node scripts/relate/code-key.mjs` prints the two keys on a clean checkout of the code that will be raced. The plan and the ledger are in neither key, so run it before you edit them. `node scripts/relate/fill-plan.mjs first p1-final --start SEED --date YYYY-MM-DD` writes this plan and this entry, keys included. It starts nothing.
 
-`marks.mjs` pools the blocks of each cell and prints each ratio with a 95% interval. Each cell is judged on the ratio alone, the mean over seeds for the mind divided by the mean for the rule policy. It exits 0 when every cell passes and 1 when any misses. It gives a verdict only on the full shape: exactly 400 held-out seeds from one registered range, every judged cell on every held-out block, the 60 fps check on every judged course, the reported courses and the arm `trunks` on the first 100 seeds, eight riders, normal difficulty, and the map and senses on. Learning is as the plan says. On anything less it prints the ratios as information, names what is missing and exits 2. It also exits 2 when a cell raced a setting its plan does not name, a cell or seed is missing or repeated, cells come from different commits, code or plans, or the rule policy’s heats differ between frame rates. It reads the registered range from `held-out-blocks.json`, so run it on a checkout that has the entry. Add `--markdown` for a pull request or `--json` for a script. Tuning blocks and feature arms are not judged.
+**One first block for the same code.** A miss may not be raced again on fresh seeds until it passes. The code key covers every tracked file, and ties a verdict to one commit. The race key covers only what can change a heat or its judgement: `src/`, `scripts/relate/`, `package.json`, the lockfile and the workflow, without the plans, the ledger, documents and styles (`RACE` in [code-key.mjs](scripts/relate/code-key.mjs)). When the ledger ever listed another first block of 400 seeds with the same race key, the gate starts nothing and `marks.mjs` gives no verdict. Only a run that a broken runner left without a verdict may be raced again. The new entry then names the earlier plan in `after` and says why in `reason`, in at least 20 characters. The gate and `marks.mjs` print the earlier block, its keys and the reason before anything else. Copy those lines into the pull request.
+
+`marks.mjs` pools the blocks of each cell and prints each ratio with a 95% interval. Each cell is judged on the ratio alone, the mean over seeds for the mind divided by the mean for the rule policy. It exits 0 when every cell passes and 1 when any misses. It gives a verdict only on the full shape: exactly 400 held-out seeds from one registered range, every judged cell on every held-out block, the 60 fps check on every judged course, the reported courses and the arm `trunks` on the first 100 seeds, eight riders, normal difficulty, and the map and senses on. Learning is as the plan says. On anything less it prints the ratios as information, names what is missing and exits 2. It also exits 2 when a cell raced a setting its plan does not name, a cell or seed is missing or repeated, cells come from different commits, code or plans, the keys are not those of the ledger entry, the control is not v2 under rules 2 or v3 under rules 3, the control’s and the mind’s rows have changed places, an arm lacks a heat, or the rule policy’s heats differ between frame rates. The mind must be the registered one, which `RACED` in `measure-plan.mjs` writes out. It reads the registered range from `held-out-blocks.json` and every earlier version of it, so run it on a checkout that has the entry and its full history. Add `--markdown` for a pull request or `--json` for a script. Tuning blocks and feature arms are not judged.
 
 **A second block for a cell that missed.** With 20 cells and two marks each, a mind exactly level with the rule policy misses somewhere by luck in a good share of runs. So one or two cells that miss are raced on one more registered block of 400 fresh seeds and judged on all 800 together. Three or more are a miss outright. A cell that still misses is a miss and gets fixed. There is no third block. Report both blocks, whatever they say.
 
-1. Change nothing on the branch after the first run except the plan and the ledger. Both runs must race the same code, and any other tracked file counts, even a document or a test. `node scripts/relate/code-key.mjs` prints the key of a clean checkout. It must equal `code` in a `measure.json` of the first run.
-2. Write a plan with a new `id` and the `second` that `marks.mjs` printed. It lists exactly the cells that missed. The plan has four blocks of 100 seeds and the `flags` of the first plan. It has no `rules`, `fps`, `courses`, `ablate` or `split`:
+1. Change nothing on the branch after the first run except the plan and the ledger. Both runs must race the same code, and any other tracked file counts, even a document or a test. `node scripts/relate/code-key.mjs` prints the `code` of a clean checkout. It must equal `code` in a `measure.json` of the first run. The gate starts no second plan on other code, or with other settings than the first plan.
+2. Write a plan with a new `id` and the `second` that `marks.mjs` printed. It lists exactly the cells that missed. The plan has four blocks of 100 seeds and the `flags` of the first plan. It has no `rules`, `fps`, `courses`, `ablate` or `split`. `node scripts/relate/fill-plan.mjs second p1-final-second --of p1-final --start SEED --date YYYY-MM-DD --cell garden-wall:2:unpaced` writes it with its entry:
 
    ```json
    {
@@ -202,10 +208,29 @@ Write the sums out as numbers.
    }
    ```
 
-3. Register the 400 seeds in the same commit, with `"plan": "p1-final-second"` and `"secondOf": "p1-final"`. The first plan’s entry must already be in an earlier push, and it can have only one second block.
+3. Register the 400 seeds in the same commit, with `"plan": "p1-final-second"`, `"secondOf": "p1-final"` and the same `code` and `race` as the first entry. The first plan’s entry must already be in an earlier push, and it can have only one second block.
 4. Check, push and fetch as before, into another folder. Then run `node scripts/relate/marks.mjs DIR --second SECOND_DIR`. It shows each cell on the first 400 seeds, the second 400 and all 800, and exits 0 or 1. It exits 2 if the second run is not the one this rule allows, for example if it raced other code, other settings or other cells than those that missed.
 
-Each cell saves the comparison as `report.json`, the per-heat rule and full-mind observations as `baseline.json`, and the commit, the key of its code and the plan as `measure.json`. Someone who can dispatch workflows can instead give the first of 100 fresh seeds above 100000 in `held-out-start`, which races the comparison courses on them and on seeds 1–100 in 60 cells. A block the ledger ever listed, or an earlier run raced, is refused. Add the new block to the ledger at once with `"plan": null`, because GitHub’s record of the run expires. Leave the field empty to measure browser frames.
+**A 60 fps follow-up.** When a judged 60 fps heat is not the unpaced heat, `marks.mjs` names it and gives no verdict. Race the ten 60 fps cells (five courses, two rulesets) on all 400 seeds of the same block:
+
+```json
+{
+  "id": "p1-final-sixty",
+  "sixty": { "of": "p1-final" },
+  "blocks": [
+    { "label": "sixty-1", "start": HELD_OUT_START },
+    { "label": "sixty-2", "start": HELD_OUT_START + 100 },
+    { "label": "sixty-3", "start": HELD_OUT_START + 200 },
+    { "label": "sixty-4", "start": HELD_OUT_START + 300 }
+  ],
+  "seeds": 100,
+  "flags": { "learning": "off" }
+}
+```
+
+`node scripts/relate/fill-plan.mjs sixty p1-final-sixty --of p1-final` writes it. It spends no new seed, so it gets no ledger entry: commit the plan alone. It races 40 cells, the control and the mind only, once, on the code and settings of the first plan. Fetch it into another folder and run `node scripts/relate/marks.mjs DIR --sixty SIXTY_DIR`. There are now 30 judged cells, and one, two or three misses are counted over all 30. A second block may list 60 fps cells. Judge that with both options: `node scripts/relate/marks.mjs DIR --sixty SIXTY_DIR --second SECOND_DIR`.
+
+Each cell saves the comparison as `report.json`, the per-heat rule and full-mind observations as `baseline.json`, and the commit, both keys of its code and the plan as `measure.json`. Someone who can dispatch workflows can instead give the first of 100 fresh seeds above 100000 in `held-out-start`, which races the comparison courses on them and on seeds 1–100 in 60 cells. A block the ledger ever listed, or an earlier run raced, is refused. Add the new block to the ledger at once with `"plan": null`, because GitHub’s record of the run expires. Leave the field empty to measure browser frames.
 
 #### Experiment branches
 
