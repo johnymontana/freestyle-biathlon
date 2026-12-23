@@ -58,7 +58,8 @@ jobs:
         run: pnpm flight:report -- --rules 2
 
   # Each runner executes one test file at a time, including every timing
-  # assertion. Sharding by file keeps the original ten-minute limit.
+  # assertion. scripts/test-shards.mjs shares the files out so that a typical
+  # runner needs at most half the limit: some runners are half as fast.
   unit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -76,9 +77,13 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test
+      - name: Run serial tests
+        run: |
+          files=$(node scripts/test-shards.mjs unit "$SHARD")
+          trap '((SECONDS <= 300)) || echo "::warning::Tests took ${SECONDS} s, over half the job limit: a slow runner or a slow new file. See scripts/test-shards.mjs."' EXIT
+          TEST_FILES="$files" pnpm test
         env:
-          TEST_SHARD: ${{ matrix.shard }}/3
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
 
   # Run the repeated circuits separately from the timed Node suites.
   mind-memory:
@@ -223,15 +228,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # Under coverage the tile cache and the simulated cast can each take
-  # several minutes. Keep long suites apart as new files enter the glob.
+  # The same files under coverage, without tests/timing, take about 2.6 times
+  # as long. The tile cache alone takes some four and a half minutes, so it has
+  # a runner to itself. Adding a shard also adds its report to coverage below.
   coverage-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -244,24 +250,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Run serial coverage
         run: |
-          files=()
-          next=1
-          for file in tests/*.test.js; do
-            case "$file" in
-              tests/poses.test.js) group=1 ;;
-              tests/replay.test.js) group=2 ;;
-              tests/mind-loop.test.js) group=3 ;;
-              tests/heat.test.js) group=4 ;;
-              tests/map-cache.test.js|tests/map-golden.test.js) group=5 ;;
-              tests/rival-policy.test.js) group=6 ;;
-              *) group=$next; next=$((next % 4 + 1)) ;;
-            esac
-            if [[ "$group" == "$SHARD" ]]; then files+=("$file"); fi
-          done
-          test "${#files[@]}" -gt 0
-          COVERAGE_FILES="${files[*]}" COVERAGE_SHARD=1/1 pnpm test:coverage
+          files=$(node scripts/test-shards.mjs coverage "$SHARD")
+          trap '((SECONDS <= 300)) || echo "::warning::Tests took ${SECONDS} s, over half the job limit: a slow runner or a slow new file. See scripts/test-shards.mjs."' EXIT
+          COVERAGE_FILES="$files" COVERAGE_SHARD=1/1 pnpm test:coverage
         env:
-          SHARD: ${{ matrix.shard }}
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ matrix.shard }}
@@ -282,7 +275,7 @@ jobs:
           pattern: coverage-*
           path: coverage
       - name: Combined test coverage (report only)
-        run: node scripts/coverage-summary.mjs coverage/coverage-{1,2,3,4,5,6}/lcov.info
+        run: node scripts/coverage-summary.mjs coverage/coverage-{1,2,3,4,5,6,7,8}/lcov.info
 
   # Gate 1 (#197): race-quality bands under rules 2, 100 seeds on three courses. Prints pass or
   # fail for each band; a fail stops the job only once its milestone is marked closed in
