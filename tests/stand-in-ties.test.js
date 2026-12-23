@@ -91,6 +91,10 @@ test('a truce blocks no mate', () => {
   assert.equal(ask(['truce-block'], 'block', heat, { view: { hold } }).name, 'settle')
   assert.equal(ask(['truce-block'], 'block', heat, { view: { place: 1 } }).name, 'settle')
   assert.equal(ask(['truce-block'], 'block', { r07: { d: 20 }, r11: { d: 14 } }, { view: { hold } }), null)
+  // Both truces together: the shove spared is not chosen again in place of the block spared after it.
+  const pair = { r07: {}, r06: { d: -0.5, lateral: 1 } }
+  const both = ask(['truce-shove', 'truce-block'], 'shove', pair, { view: { hold: { ...hold, gap: 0.5 } } })
+  assert.equal(both.name, 'settle')
 })
 
 test('a feud goes for a listed rival, or for the last to shove once it had time to tell', () => {

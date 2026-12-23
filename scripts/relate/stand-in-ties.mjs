@@ -303,8 +303,9 @@ export function createTies(
     }
     const spared = truce(now)
     if (spared) {
-      // Sparing a mate the shove can leave a block on one.
-      const again = has.has('truce-block') && spared.arm !== 'truce-block' && truceBlock(rider, view, spared)
+      // Sparing a mate the shove can leave a block on one. The next choice after that must not be the shove.
+      const alone = { ...view, beside: [] }
+      const again = has.has('truce-block') && spared.arm !== 'truce-block' && truceBlock(rider, alone, spared)
       return again ? { ...again, arm: spared.arm } : spared
     }
     if (own) return null
