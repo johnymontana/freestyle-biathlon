@@ -1,26 +1,11 @@
 {
-  "id": "exp-selftest-merge",
-  "purpose": "Arrives through a merge, so it must start nothing.",
-  "blocks": [
-    {
-      "label": "tuning",
-      "start": 1
-    }
-  ],
-  "seeds": 2,
-  "rules": [
-    3
-  ],
-  "fps": [
-    60
-  ],
-  "courses": [
-    "logan-pass"
-  ],
-  "ablate": [
-    "map"
-  ],
-  "flags": {
-    "learning": "off"
-  }
+  "id": "exp-example",
+  "purpose": "An example. This id never starts anything, so give your experiment its own.",
+  "blocks": [{ "label": "tuning", "start": 1 }],
+  "seeds": 10,
+  "rules": [2, 3],
+  "fps": ["unpaced", 60],
+  "courses": ["logan-pass", "rising-wolf"],
+  "ablate": ["map", "payoffs"],
+  "flags": { "learning": "off" }
 }
