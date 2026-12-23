@@ -1,15 +1,14 @@
 {
-  "id": "exp-arms-1",
-  "purpose": "Which features change outcomes once every turn is recorded: map, learned prices, payoffs and the trial, on against off, on tuning seeds 1 to 100, plus the frame checks, for the writes branch merged with the package branch.",
+  "id": "exp-entry-2",
+  "purpose": "A fork entrance only for a rider that finds the way clear and has a rival ahead in view (chase), against the way-clear rule alone and against no entrance, on three courses whose entrance is mid-course and two where it is at the start. Tuning seeds 1 to 100. Rows come from a JavaScript stand-in.",
   "blocks": [
     { "label": "tuning-a", "start": 1 },
     { "label": "tuning-b", "start": 51 }
   ],
   "seeds": 50,
   "rules": [2, 3],
-  "fps": ["unpaced", 60, 30],
-  "courses": ["logan-pass", "rising-wolf", "lake-mcdonald"],
-  "ablate": ["map", "knowledge", "payoffs", "what-if", "repeat"],
-  "flags": { "learning": "off" },
-  "frames": [1, 4, 6]
+  "fps": ["unpaced", 30],
+  "courses": ["numa-woods", "iceberg-lake", "hidden-lake", "logan-pass", "rising-wolf"],
+  "ablate": ["entry-clear", "entry-chase"],
+  "flags": { "learning": "off", "candidate": "on", "payoffs": "off", "entry": "off" }
 }
