@@ -456,6 +456,48 @@ test('an intent that can never be written is let go and counted as a strike is, 
   }
 })
 
+test('with a worker a strike of the same turn is let go with an intent that can never be written, a later one is not', async (t) => {
+  for (const db of [worker, engine]) {
+    const what = db === worker ? 'worker' : 'page'
+    let bad = null
+    const s = await stage(t, {
+      db,
+      spoil({ name, rider, params, records }) {
+        if (rider !== entries(1)[0].id) return undefined
+        // The first intent the rider has, known by its time.
+        const writes =
+          name === 'mind.intends'
+            ? [params.t]
+            : (records ?? []).filter((r) => r.intent).map((r) => r.intent.t ?? r.t)
+        bad ??= writes[0]
+        return writes.includes(bad) ? new Error(name + ': test failure') : undefined
+      },
+    })
+    const { records } = s.field.stats
+    // Down for longer than a reset takes, it means to recover and to nothing else.
+    s.watcher.race.down = { cause: 'balance', t: 99, recovery: 999, side: 1 }
+    const first = s.strike()
+    await s.look()
+    s.place(s.striker, 430)
+    const later = s.strike()
+    for (let i = 2; i < LET_GO; i++) await s.look()
+    assert.ok(Number.isFinite(bad), what)
+    assert.deepEqual([records.failed, records.dropped], [LET_GO - 1, 0], what)
+    await s.look()
+    // A worker writes them together or not at all, and nothing says which of the two could not be written:
+    // both have been passed on as often. On the page the strike is in the graph since its own turn.
+    const lost = db === worker
+    assert.deepEqual([records.failed, records.dropped], [LET_GO, lost ? 2 : 1], what)
+    await s.look()
+    assert.deepEqual([records.failed, records.dropped], [LET_GO, lost ? 2 : 1], what)
+    assert.deepEqual(
+      read(s.graph(), 'MATCH (x:Strike) RETURN x.seq AS seq ORDER BY seq'),
+      (lost ? [later] : [first, later]).map(({ seq }) => ({ seq })),
+      what,
+    )
+  }
+})
+
 test('the graph and a source in its place let go of a strike on the same turn', async (t) => {
   const trunks = (heat) => trunkMemory(heat, { knows: 'saw', teach: 'strikes' })
   for (const [bad, from] of [

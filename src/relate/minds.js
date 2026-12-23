@@ -46,7 +46,8 @@ const BACKLOG = 3
 // How often a strike or an intent passes to another record. One that can never be written keeps every
 // record of its rider out until it is let go: for 15 turns after its own, three seconds or more. An
 // intent goes sooner if the next record has a newer one. What else those turns saw is dropped as from any
-// record.
+// record. A worker does not say which part of a record failed, so a good strike or intent of the same turn
+// is let go with it. One from a later turn is not.
 export const HAND_ONS = 12
 
 // How a rider comes to know a tree on the piste that was struck, each level knowing at least what the
