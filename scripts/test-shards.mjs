@@ -16,6 +16,8 @@ import { pathToFileURL } from 'node:url'
 // measure-plan). Replace them when they can be measured. The runner of marks, measure-plan and
 // timing/shortcut was slow, so their times are those of the log divided by 0.72. minds-equal was timed
 // alone on a machine with four cores, all of which it uses, and its coverage time is an estimate too.
+// marks, marks-real and measure-plan have grown since: their times are from the same kind of machine, each
+// file alone on Node 22, and not from CI.
 export const SECONDS = {
   'autopilot.test.js': [6, 28],
   'calls.test.js': [3, 15],
@@ -43,8 +45,9 @@ export const SECONDS = {
   'intent.test.js': [39, 45],
   'map-cache.test.js': [46, 267],
   'map-golden.test.js': [3, 15],
-  'marks.test.js': [8, 18],
-  'measure-plan.test.js': [12, 26],
+  'marks.test.js': [55, 121],
+  'marks-real.test.js': [20, 25],
+  'measure-plan.test.js': [36, 79],
   'mind-history.test.js': [7, 8],
   'mind-holds.test.js': [12, 14],
   'mind-loop.test.js': [57, 74],
