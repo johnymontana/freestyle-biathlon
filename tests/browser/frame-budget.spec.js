@@ -6,10 +6,12 @@
 // in a separate renderer too. Not part of `pnpm test`: it needs a browser and takes minutes.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright'
 import { readRaceMinds, watchRaceWorker } from './race-worker-cpu.js'
+import { treeLog } from './tree-log.js'
 
 const port = 4185
 const origin = `http://127.0.0.1:${port}/`
@@ -60,6 +62,65 @@ after(async () => {
 })
 
 const percentile = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]
+// The decision reads by name, in ms of engine time. first: the race's first read of that name. firstOfGraph:
+// the first on each rider's graph, the one that would have to be planned had seeding not warmed it up.
+function readsByName(reads) {
+  const rows = {}
+  for (const [name, { ms, first, firstOfGraph, timedOut, retried }] of Object.entries(reads)) {
+    const sorted = ms.toSorted((a, b) => a - b)
+    const firsts = firstOfGraph.toSorted((a, b) => a - b)
+    rows[name] = {
+      reads: ms.length,
+      median: percentile(sorted, 0.5),
+      p95: percentile(sorted, 0.95),
+      max: sorted.at(-1),
+      timedOut,
+      retried,
+      first,
+      graphs: firsts.length,
+      firstOfGraphMedian: percentile(firsts, 0.5),
+      firstOfGraphMax: firsts.at(-1),
+    }
+  }
+  return rows
+}
+
+// The game's own log of the heat, saved from the pause menu once the figures have been taken. For the
+// log alone, so a page that does not give one in time fails no check.
+async function heatLog(page) {
+  try {
+    await page.keyboard.up('ArrowUp')
+    await page.keyboard.press('Escape')
+    const saved = page.waitForEvent('download', { timeout: 60_000 })
+    saved.catch(() => {})
+    await page.getByRole('button', { name: 'Save heat log' }).click({ timeout: 60_000 })
+    return treeLog(JSON.parse(await readFile(await (await saved).path(), 'utf8')))
+  } catch (error) {
+    console.log('No heat log:', error.message)
+    return null
+  }
+}
+
+function printTrees({ seed, through, strikes, trunks, met, holds }) {
+  const inTime = holds.filter((h) => h.before > 0)
+  const riders = (list) => new Set(list.map((h) => h.rider)).size
+  console.log('Struck trees and who decided to go round them (diagnostics, not effects)', {
+    seed,
+    through,
+    strikes,
+    trunks,
+    decisions: holds.length,
+    riders: riders(holds),
+    // A decision that took effect before the rider reached the tree.
+    ridersInTime: riders(inTime),
+    // A rider coming to a tree that another had struck before it got there.
+    met: met.length,
+    metHeld: met.filter((m) => m.held !== null).length,
+    metStruck: met.filter((m) => m.struck).length,
+  })
+  if (holds.length) console.table(holds)
+}
+
 const seconds = (text) =>
   text
     .trim()
@@ -86,6 +147,19 @@ test(
     const median = percentile(frames, 0.5)
     const p95 = percentile(frames, 0.95)
     console.log(`${THROTTLE}x records`, { ...pooled, commitPercent: 100 * share, median, p95 })
+    // What learning of struck trees did in all the samples. Whether a rider learns of a tree in the
+    // first minute depends on who strikes one, so none of this is checked.
+    const reads = {}
+    for (const { reads: own } of samples)
+      for (const [name, read] of Object.entries(own)) {
+        const all = (reads[name] ??= { ms: [], firstOfGraph: [], timedOut: 0, retried: 0 })
+        all.ms.push(...read.ms)
+        all.firstOfGraph.push(...read.firstOfGraph)
+        all.timedOut += read.timedOut
+        all.retried += read.retried
+      }
+    console.log(`${THROTTLE}x decision reads, all samples`)
+    console.table(readsByName(reads))
     const { turns, late } = pooled
     assert.ok(due > 0, 'no turn had anything to record')
     if (MARKS) {
@@ -127,7 +201,7 @@ async function raceSample() {
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
   try {
-    await page.goto(origin + `?relate=1&rivals=7&run=${RUN}&perf=1`)
+    await page.goto(origin + `?relate=1&rivals=7&run=${RUN}&perf=1&capture=1`)
     await watchRaceWorker(page, THROTTLE, SLOW_RACE_WORKER)
     const cdp = await context.newCDPSession(page)
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE })
@@ -183,6 +257,7 @@ async function raceSample() {
       console.table(minds)
     }
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+    const trees = await heatLog(page)
     const sorted = frames.toSorted((a, b) => a - b)
     const median = percentile(sorted, 0.5)
     const p95 = percentile(sorted, 0.95)
@@ -207,12 +282,6 @@ async function raceSample() {
     console.log(
       `Countdown: ${countdownMs.length} draws, ${gateMs.length} gate steps, max ${peak.toFixed(3)} ms on the page`,
     )
-    assert.ok(countdownMs.length && gateMs.length, 'no countdown measurements')
-    if (THROTTLE === 1) {
-      assert.ok(peak > 0 && peak <= 16.7, `countdown monitor peak ${peak} ms`)
-      // Open, publish and load each of seven minds, link, then exchange.
-      assert.ok(gateMs.length > 16, 'no time for an exchange before the start')
-    }
     console.log({
       raceEngine: SLOW_RACE_WORKER ? `isolated renderer ${THROTTLE}x` : 'dedicated worker 1x',
       // A write can time out after an intent is issued. Only missed counts lost decisions.
@@ -245,9 +314,28 @@ async function raceSample() {
     console.log(
       `Relate between draws (${intervals.length} intervals): median ${percentile(intervals, 0.5).toFixed(3)} ms, p95 ${percentile(intervals, 0.95).toFixed(3)} ms, max ${intervals.at(-1).toFixed(3)} ms`,
     )
+    // Each reply appends to its statement's times in the order the reads were sent. One sent just
+    // before the figures were taken has no time yet.
+    const reads = {}
+    for (const [name, { graphs, retried }] of Object.entries(probe.reads)) {
+      const ms = [...(calls[name] ?? [])]
+      if (!ms.length) continue
+      const firstOfGraph = [...new Set(graphs.slice(0, ms.length))].map((g) => ms[graphs.indexOf(g)])
+      reads[name] = { ms, first: ms[0], firstOfGraph, timedOut: probe.timeouts[name] ?? 0, retried }
+    }
+    console.log('Decision reads')
+    console.table(readsByName(reads))
+    console.log('Records sent', probe.records, 'strikes written', calls['mind.recordStrike']?.length ?? 0)
+    if (trees) printTrees(trees)
     for (const [name, samples] of Object.entries(calls)) {
       samples.sort((a, b) => a - b)
       console.log(name, samples.length, 'median', percentile(samples, 0.5), 'p95', percentile(samples, 0.95))
+    }
+    assert.ok(countdownMs.length && gateMs.length, 'no countdown measurements')
+    if (THROTTLE === 1) {
+      assert.ok(peak > 0 && peak <= 16.7, `countdown monitor peak ${peak} ms`)
+      // Open, publish and load each of seven minds, link, then exchange.
+      assert.ok(gateMs.length > 16, 'no time for an exchange before the start')
     }
     assert.equal(stats.failed, false, 'the race engine stopped')
     assert.ok(turns - missed > halfway, 'no further decisions in the second half of the race')
@@ -261,7 +349,7 @@ async function raceSample() {
     // Every finished turn has one verdict on its record. One left out would flatter the share.
     const counted = records.committed + records.failed + records.empty + records.unread
     assert.equal(counted, finished, 'a finished turn is in no record count, or in two')
-    return { turns, finished, onTime, late, missed, ...records, frames }
+    return { turns, finished, onTime, late, missed, ...records, frames, reads }
   } finally {
     await context.close()
   }
