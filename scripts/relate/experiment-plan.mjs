@@ -4,12 +4,17 @@
 //     says what pushing HEAD to that branch would start. Run it before pushing.
 //   node scripts/relate/experiment-plan.mjs --ci
 //     decides from the workflow's environment and writes the matrix to GITHUB_OUTPUT.
-// An experiment explores. It can't reach a held-out seed, and marks.mjs gives no verdict on one: use
-// measure-plan.mjs for that. New arms and flags are allowed, as measuring them is the point, so they
-// are checked as plain tokens. The plan is untrusted input and never supplies an argument itself.
+//   node scripts/relate/experiment-plan.mjs --check
+//     fails unless report.json and baseline.json hold exactly the seeds of the cell in CELL.
+// An experiment explores, and marks.mjs gives no verdict on one: use measure-plan.mjs for that. New
+// arms and flags are allowed, as measuring them is the point, so they are checked as plain tokens.
+// The plan is untrusted input and never supplies an argument itself.
+// The seed limit binds the plan, not the branch's code. A plan can't hand a held-out seed to a program,
+// and --check rejects results that name other seeds. But a branch runs the code it commits, and code
+// with a seed written in it could race that seed and report others. Only reading the code finds that.
 // This file needs no installed packages, so the job that decides installs nothing.
 import { execFileSync } from 'node:child_process'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { lines } from '../../src/geo.js'
@@ -38,6 +43,11 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isToken = (v) => typeof v === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(v)
 const isValue = (v) =>
   ['string', 'number'].includes(typeof v) && /^[A-Za-z0-9][A-Za-z0-9.,_-]{0,79}$/.test(String(v))
+// A flag or arm of a new program could be read as a seed. No held-out seed is this small, and settings
+// rarely need more. Decimals are not whole numbers, so 0.123456 is fine.
+const LARGEST = 20000
+const holdsSeed = (v) =>
+  /\de[+-]?\d/i.test(v) || (String(v).match(/(?<!\d|\d\.)\d+/g) ?? []).some((n) => Number(n) > LARGEST)
 const isCount = (n) => Number.isInteger(n) && n >= 1 && n <= SEEDS
 const only = (value, keys, where) => {
   need(isObject(value), where + ' must be an object')
@@ -51,6 +61,7 @@ const choices = (list, allowed, where) => {
 const checkArms = (arms, where) => {
   need(Array.isArray(arms) && arms.every(isToken), where + ' must be a list of lower-case arm names')
   need(new Set(arms).size === arms.length, where + ' repeats an arm')
+  need(!arms.some(holdsSeed), `${where} cannot hold a whole number above ${LARGEST}`)
 }
 
 export const isExperimentBranch = (branch) => /^claude\/relate-exp-[A-Za-z0-9._/-]+$/.test(branch)
@@ -71,6 +82,7 @@ function checkRace(plan, branch) {
     need(isToken(name), 'a flag name must be lower-case letters, digits and hyphens: ' + name)
     need(!RESERVED.includes(name) && !name.includes('seed'), `flags cannot set ${name}`)
     need(isValue(value), `flags.${name} must be a short plain value`)
+    need(![name, value].some(holdsSeed), `flags.${name} cannot hold a whole number above ${LARGEST}`)
   }
   need(isToken(script), 'script must be the bare name of a script in scripts/relate')
 
@@ -102,7 +114,7 @@ export function checkPlan(plan, branch) {
   need(
     purpose === undefined ||
       (typeof purpose === 'string' && /^[ -~]{1,300}$/.test(purpose) && !/::|##\[/.test(purpose)),
-    'purpose must be one line of plain text, without :: or ##[',
+    'purpose must be one line of plain text, without a double colon or a double hash before a bracket',
   )
   if (frames !== undefined) choices(frames, FRAMES, 'frames')
   // A plan without races has none of their settings, so nothing in it is silently ignored.
@@ -174,14 +186,31 @@ export function decide({ EVENT, BRANCH, HEAD }, repo) {
   if (plan.script !== undefined) {
     const path = `scripts/relate/${plan.script}.mjs`
     const source = repo.read(HEAD, path)
-    need(source !== null, path + ' is not in this commit')
-    // A script that ignores its arguments would race seeds of its own.
+    need(source !== null, path + ' is not in this commit as an ordinary file')
+    // Finds a script written without these arguments in mind. Whether it obeys them, --check tells.
     need(source.includes('seed-start'), path + ' does not take --seed-start')
   }
   if (old === null) return no('the last commit adds the plan file. Change its id in a later commit to start')
   if (plan.id === before?.id) return no(`the plan changed but kept its id, ${plan.id}`)
   if (plan.id === EXAMPLE) return no('this is the example plan')
   return { run: true, why: 'the last commit gives the plan a new id', plan }
+}
+
+// Whether a race cell's results hold its seeds, in order, both in the report and in each course's
+// heats. This also stops a program that ran without racing from leaving a green, empty cell.
+export function checkResults({ args }, report, baseline) {
+  const option = (name) => args[args.indexOf('--' + name) + 1]
+  const start = Number(option('seed-start'))
+  const wanted = Array.from({ length: Number(option('seeds')) }, (_, i) => start + i).join()
+  const same = (seeds) => Array.isArray(seeds) && seeds.join() === wanted
+  need(same(report?.seeds), "report.json does not list exactly this cell's seeds")
+  const heats = baseline?.baseline
+  need(
+    Array.isArray(heats) &&
+      heats.length === option('courses').split(',').length &&
+      heats.every((rows) => Array.isArray(rows) && same(rows.map((row) => row?.seed))),
+    "baseline.json does not hold exactly this cell's seeds for each course",
+  )
 }
 
 export function gitRepo(cwd) {
@@ -200,8 +229,11 @@ export function gitRepo(cwd) {
         .split('\n')
         .filter((line) => line.startsWith('parent '))
         .map((line) => line.slice(7)),
+    // Null for a symbolic link or a folder too: git would show the link's target or a list of names.
     read: (commit, path) =>
-      git('ls-tree', '--name-only', commit, '--', path) ? git('show', `${commit}:${path}`) : null,
+      /^100(644|755) blob /.test(git('ls-tree', commit, '--', path))
+        ? git('show', `${commit}:${path}`)
+        : null,
   }
 }
 
@@ -212,24 +244,39 @@ export const plain = (text) =>
     .replace(/:{2,}/g, ':')
     .replace(/#{2,}\[/g, '#[')
 
+function main() {
+  const { values } = parseArgs({
+    options: { ci: { type: 'boolean' }, check: { type: 'boolean' }, branch: { type: 'string' } },
+  })
+  if (values.check) {
+    const read = (file) => {
+      const value = parse(readFileSync(file, 'utf8'))
+      need(value !== undefined, file + ' is empty or not valid JSON')
+      return value
+    }
+    checkResults(JSON.parse(process.env.CELL), read('report.json'), read('baseline.json'))
+    return
+  }
+  need(values.ci || values.branch, 'usage: experiment-plan.mjs --branch claude/relate-exp-<name>')
+  const repo = gitRepo(process.cwd())
+  const head = () => execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+  const env = values.ci ? process.env : { EVENT: 'push', BRANCH: values.branch, HEAD: head() }
+  const { run, why, plan } = decide(env, repo)
+  console.log(plain(`${run ? 'Experiment' : 'No experiment'}: ${why}.`))
+  const cells = run ? planCells(plan) : []
+  if (run) console.log(`commit ${env.HEAD}\nplan ${JSON.stringify(plan)}`)
+  for (const { name, script, args } of cells)
+    console.log(`${name}: ${script ? `${script}.mjs ${args.join(' ')}` : 'pnpm test:frames'}`)
+  if (values.ci) {
+    const out = [`run=${run}`]
+    if (run) out.push('plan=' + JSON.stringify(plan), 'matrix=' + JSON.stringify({ include: cells }))
+    appendFileSync(env.GITHUB_OUTPUT, out.join('\n') + '\n')
+  }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const { values } = parseArgs({ options: { ci: { type: 'boolean' }, branch: { type: 'string' } } })
-    need(values.ci || values.branch, 'usage: experiment-plan.mjs --branch claude/relate-exp-<name>')
-    const repo = gitRepo(process.cwd())
-    const head = () => execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
-    const env = values.ci ? process.env : { EVENT: 'push', BRANCH: values.branch, HEAD: head() }
-    const { run, why, plan } = decide(env, repo)
-    console.log(plain(`${run ? 'Experiment' : 'No experiment'}: ${why}.`))
-    const cells = run ? planCells(plan) : []
-    if (run) console.log(`commit ${env.HEAD}\nplan ${JSON.stringify(plan)}`)
-    for (const { name, script, args } of cells)
-      console.log(`${name}: ${script ? `${script}.mjs ${args.join(' ')}` : 'pnpm test:frames'}`)
-    if (values.ci) {
-      const out = [`run=${run}`]
-      if (run) out.push('plan=' + JSON.stringify(plan), 'matrix=' + JSON.stringify({ include: cells }))
-      appendFileSync(env.GITHUB_OUTPUT, out.join('\n') + '\n')
-    }
+    main()
   } catch (error) {
     console.error(plain('Refused: ' + error.message))
     process.exitCode = 1

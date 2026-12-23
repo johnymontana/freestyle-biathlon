@@ -82,6 +82,8 @@ jobs:
           args=$(jq -er '.args[]' <<<"$CELL")
           mapfile -t args <<<"$args"
           node "scripts/relate/$script.mjs" "${args[@]}" --workers 3 --save-baseline baseline.json --json >report.json
+          # A program that raced other seeds, or none, fails its cell and uploads nothing.
+          node scripts/relate/experiment-plan.mjs --check
 
       # As the measure job of mind-frames.yml.
       - if: matrix.frames
