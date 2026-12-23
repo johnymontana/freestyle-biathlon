@@ -9,11 +9,12 @@ import { randomFrom } from '../src/botany.js'
 import { execute } from '../src/rivals/intent.js'
 import { contest, learnedIntent, record, track } from '../src/rivals/learn.js'
 import { perceive } from '../src/rivals/perceive.js'
-import { pick, tactics, viewOf } from '../src/rivals/tactics.js'
+import { pick, rangeTactics, tactics, viewOf } from '../src/rivals/tactics.js'
 import { courseLattice } from '../src/relate/lattice.js'
 import { createMind, freeMind } from '../src/relate/mind.js'
 import { rank, learn } from '../src/relate/learn.js'
 import { decay, report, ranking } from '../src/relate/statements/learn.js'
+import { read } from './count.js'
 import { grid } from './grid.js'
 
 globalThis.__RELATE__ = false
@@ -177,6 +178,22 @@ test('a lane-only request leaves a rule pass and its boost cost with the raced o
     const result = record(state, a, heat, null)
     assert.deepEqual([result.tactic, result.target, result.spent], ['slingshot', b.id, 5])
   }
+})
+
+test('what every tactic a rider can take earned is written, the range’s included', async (t) => {
+  const mind = await createMind(engine, persona, options)
+  t.after(() => freeMind(engine, mind))
+  const taken = [...Object.keys(tactics), ...Object.keys(rangeTactics)]
+  for (const tactic of taken)
+    await learn(engine, mind, {
+      ...{ key: 'c|' + tactic, context: 'c', target: 'b', tactic, gain: 0.5 },
+      scars: [{ d: 100, x: 1 }],
+    })
+  const text =
+    'MATCH (p:Payoff)-[:OF]->(t:Tactic), (s:Scar) WHERE s.tactic = t.name RETURN t.name AS name, p.mean AS mean'
+  const wrote = read(mind.handle, text)
+  assert.deepEqual(wrote.map((r) => r.name).sort(), taken.sort())
+  assert.ok(wrote.every((r) => r.mean === 0.5))
 })
 
 test('payoffs are specific to the context and opponent, discounted after a heat and penalised near a scar', async (t) => {
