@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { baselineKey, comparisonArms, seedList } from '../scripts/relate/comparison-plan.mjs'
+import { PLAN as EXPERIMENT } from '../scripts/relate/experiment-plan.mjs'
 import { LEDGER, PLAN } from '../scripts/relate/measure-plan.mjs'
 
 test('comparison ranges and explicit lists preserve their declared order without duplicate seeds', () => {
@@ -54,11 +55,12 @@ test('a saved baseline survives a new measurement plan but not new code or bands
     mkdirSync(dirname(join(dir, path)), { recursive: true })
     writeFileSync(join(dir, path), text)
   }
+  const records = [PLAN, EXPERIMENT, LEDGER]
   const code = ['src/heat.js', 'scripts/relate/compare.mjs', 'scripts/relate/quality-bands.json']
-  for (const path of ['pnpm-lock.yaml', 'src/assets/geo/glacier.bin', PLAN, LEDGER, ...code]) write(path, 'a')
+  for (const path of ['pnpm-lock.yaml', 'src/assets/geo/glacier.bin', ...records, ...code]) write(path, 'a')
   const key = () => baselineKey({ map: 'on' }, [1], pathToFileURL(dir + '/'))
   let saved = key()
-  for (const path of [PLAN, LEDGER]) {
+  for (const path of records) {
     write(path, 'b')
     assert.equal(key(), saved, path)
   }
