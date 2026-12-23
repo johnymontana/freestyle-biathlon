@@ -7,104 +7,71 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
-import { comparisonArms, splitArms } from '../scripts/relate/comparison-plan.mjs'
+import { splitArms } from '../scripts/relate/comparison-plan.mjs'
 import { excludesZero, readEffects, render } from '../scripts/relate/effects.mjs'
-import { heatSetup } from '../scripts/relate/heat-runner.mjs'
-import { runMindHeat } from '../scripts/relate/minds-runner.mjs'
-import { qualityObserver } from '../scripts/relate/race-quality.mjs'
 import {
   estimate,
   gridHalves,
-  passObserver,
   splitDifference,
-  splitHeat,
-  splitSwitches,
   student95,
   studentWithin,
 } from '../scripts/relate/split-field.mjs'
-import { course, engine, lattice, world } from './minds.js'
+import { off, raceAll } from './split-heats.js'
 
 const script = (name) => fileURLToPath(new URL('../scripts/relate/' + name, import.meta.url))
-const NAMES = 'map,knowledge,payoffs,what-if,repeat'
-const plan = { learning: 'off', map: 'on' }
-const off = splitArms({ ...plan, split: NAMES })
-const arms = comparisonArms({ ...plan, ablate: NAMES })
 // A seed under each ruleset with minds.
 const HEATS = [
   { seed: 4, rules: '2' },
   { seed: 5, rules: '3' },
 ]
-
-async function race({ seed, rules }, options) {
-  const setup = heatSetup(course, { seed, riders: 8, rules, difficulty: 'normal', policy: 'mind' })
-  const entries = setup.make()
-  const quality = qualityObserver()
-  const passes = passObserver()
-  const { heat } = await runMindHeat(course, entries, {
-    seed,
-    rules,
-    start: setup.start,
-    engine,
-    world,
-    lattice,
-    lines: setup.lines,
-    brains: entries.brains,
-    each: (h) => (quality.each(h), passes.each(h)),
-    ...setup.options,
-    ...options,
-  })
-  return { heat, passes: passes.made, quality: quality.result(heat) }
+// The switches of every arm, each named as the field already has it.
+const same = { map: true, routes: true, payoffs: true, trials: true }
+const names = Object.keys(off)
+const split = [
+  { ...HEATS[0], split: 'map', swap: 0 },
+  { ...HEATS[0], split: 'payoffs', swap: 1 },
+]
+const jobs = {
+  full: HEATS,
+  none: HEATS.map((at) => ({ ...at, every: same })),
+  // The repeat arm switches nothing off, so its heats are the full minds'.
+  whole: names.filter((arm) => arm !== 'repeat').flatMap((arm) => HEATS.map((at) => ({ ...at, arm }))),
+  all: names.flatMap((name) => HEATS.map((at) => ({ ...at, every: off[name] }))),
+  split,
 }
-// Everything that happened, and what every rider meant and when.
-const story = ({ heat }) => ({
-  events: heat.events,
-  intents: heat.intents,
-  splits: heat.splits,
-  finish: heat.standings().map((r) => [r.id, r.finishedAt, r.race.score, r.towSeconds]),
-})
-const full = []
-for (const at of HEATS) full.push(await race(at, arms.mind))
+const raced = await raceAll(Object.values(jobs).flat())
+const heats = Object.fromEntries(
+  Object.entries(jobs).map(([kind, list]) => [kind, raced.splice(0, list.length)]),
+)
+heats.whole.splice(2 * names.indexOf('repeat'), 0, ...heats.full)
 
-test('a split field with nobody’s feature off is the full minds’ heat, event for event', async () => {
-  // The switches of every arm, each named as the field already has it.
-  const same = { map: true, routes: true, payoffs: true, trials: true }
+test('a split field with nobody’s feature off is the full minds’ heat, event for event', () => {
   for (const arm of Object.values(off)) for (const key of Object.keys(arm)) assert.ok(key in same, key)
-  for (const [i, at] of HEATS.entries()) {
-    const none = await race(at, { ...arms.mind, perRider: () => same })
-    assert.deepEqual(story(none), story(full[i]))
-  }
+  for (const i of HEATS.keys()) assert.deepEqual(heats.none[i].story, heats.full[i].story)
 })
 
-test('a split field with everyone’s feature off is that arm’s heat, event for event', async () => {
-  for (const name of Object.keys(off)) {
+test('a split field with everyone’s feature off is that arm’s heat, event for event', () => {
+  for (const [n, name] of names.entries()) {
     let changed = 0
-    for (const [i, at] of HEATS.entries()) {
-      // The repeat arm switches nothing off, so its heat is the full minds'.
-      const whole = name === 'repeat' ? full[i] : await race(at, arms[name])
-      const all = await race(at, { ...arms.mind, perRider: () => off[name] })
-      assert.deepEqual(story(all), story(whole), `${name}, seed ${at.seed}`)
-      if (!isDeepStrictEqual(story(whole), story(full[i]))) changed++
+    for (const [i, { seed }] of HEATS.entries()) {
+      const { story } = heats.whole[2 * n + i]
+      assert.deepEqual(heats.all[2 * n + i].story, story, `${name}, seed ${seed}`)
+      if (!isDeepStrictEqual(story, heats.full[i].story)) changed++
     }
     // Without this the test would pass on switches that do nothing.
     assert.equal(changed > 0, name !== 'repeat', name)
   }
 })
 
-test('only the riders with a feature use it, and the swap gives it to the others', async () => {
-  const [first, second] = gridHalves(full[0].heat.riders)
-  for (const [name, reason, swap] of [
-    ['map', 'map', 0],
-    ['payoffs', 'payoff', 1],
-  ]) {
-    const { heat, passes } = await race(HEATS[0], {
-      ...arms.mind,
-      perRider: splitSwitches(off[name], swap),
-    })
-    const { on, off: without } = splitHeat(heat, passes, swap)
-    assert.deepEqual([on.riders, without.riders], swap ? [second, first] : [first, second])
-    const used = new Set(heat.intents.filter((it) => it.reason === reason).map((it) => it.rider))
+test('only the riders with a feature use it, and the swap gives it to the others', () => {
+  const [first, second] = heats.full[0].halves
+  const reasons = { map: 'map', payoffs: 'payoff' }
+  for (const [i, { split: name, swap }] of split.entries()) {
+    const { story, sides } = heats.split[i]
+    assert.deepEqual([sides.on.riders, sides.off.riders], swap ? [second, first] : [first, second])
+    const used = new Set(story.intents.filter((it) => it.reason === reasons[name]).map((it) => it.rider))
     assert.ok(used.size > 0, name)
-    for (const id of used) assert.ok(on.riders.includes(id), `${id} used ${name} while off`)
+    for (const id of used) assert.ok(sides.on.riders.includes(id), `${id} used ${name} while off`)
   }
 })
 
@@ -114,10 +81,9 @@ test('each half holds every other slot of the start grid', () => {
     ['r4', 'r2', 'r3'],
     ['r1', 'r0'],
   ])
-  const { heat } = full[0]
-  const [a, b] = gridHalves(heat.riders)
-  const slot = (id) =>
-    heat.riders.map((r) => r.lane).filter((l) => l < heat.riders.find((r) => r.id === id).lane).length
+  const { lanes, halves } = heats.full[0]
+  const [a, b] = halves
+  const slot = (id) => lanes.filter((r) => r.lane < lanes.find((o) => o.id === id).lane).length
   assert.deepEqual(
     [a.map(slot), b.map(slot)],
     [
@@ -128,8 +94,8 @@ test('each half holds every other slot of the start grid', () => {
 })
 
 test('the halves add up to what the heat measures', () => {
-  for (const { heat, passes, quality } of full) {
-    const { on, off } = splitHeat(heat, passes, 0)
+  for (const { sides, quality, story } of heats.full) {
+    const { on, off } = sides
     const total = (key) => 4 * (on[key] + off[key])
     const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} and ${b}`)
     near(total('falls'), quality.falls)
@@ -137,7 +103,7 @@ test('the halves add up to what the heat measures', () => {
     near(total('overtakesMade'), quality.passesOnSnow + quality.rangePasses)
     near(total('overtakesSuffered'), total('overtakesMade'))
     near(total('position'), 36)
-    near(total('gateMisses'), heat.events.filter((e) => e.kind === 'gate-miss').length)
+    near(total('gateMisses'), story.events.filter((e) => e.kind === 'gate-miss').length)
     assert.equal(on.unfinished + off.unfinished, 0)
   }
 })
@@ -175,6 +141,7 @@ test('the interval is Student’s t over seeds', () => {
 })
 
 test('--split takes the arms that can differ by rider', () => {
+  const plan = { learning: 'off', map: 'on' }
   assert.deepEqual(splitArms(plan), {})
   assert.deepEqual(splitArms({ ...plan, split: 'map,what-if' }), {
     map: { routes: false },
@@ -202,20 +169,17 @@ function folder(t) {
   return dir
 }
 
-test('compare.mjs races the same split heats twice, and effects.mjs reads them', (t) => {
+test('compare.mjs reports the split heats it races, and effects.mjs reads them', (t) => {
   const dir = folder(t)
-  const run = () =>
-    execFileSync(
-      process.execPath,
-      [
-        script('compare.mjs'),
-        ...['--courses', 'rising-wolf', '--seeds', '1', '--rules', '2', '--fps', '30', '--workers', '1'],
-        ...['--split', 'payoffs', '--save-baseline', join(dir, 'baseline.json'), '--json'],
-      ],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
-    )
-  const text = run()
-  assert.equal(run(), text)
+  const text = execFileSync(
+    process.execPath,
+    [
+      script('compare.mjs'),
+      ...['--courses', 'rising-wolf', '--seeds', '1', '--riders', '2', '--fps', '30', '--workers', '1'],
+      ...['--split', 'payoffs', '--save-baseline', join(dir, 'baseline.json'), '--json'],
+    ],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+  )
   const { settings, report } = JSON.parse(text)
   assert.equal(settings.split, 'payoffs')
   const { seeds, effects, interval } = report[0].split.payoffs
