@@ -10,17 +10,20 @@ import { pathToFileURL } from 'node:url'
 // again, or more. When CI warns that a shard passed half its limit, time the new or grown file and
 // set it here.
 // The times of experiment-plan, holds, intent, marks, measure-plan, mind-holds, mind-record,
-// mind-trees, perceive and timing/shortcut are from CI run 51356130572. Coverage logs give no time per
-// file, so the coverage times of the first nine are estimates: 1.15 times plain for those that race
+// perceive and timing/shortcut are from CI run 51356130572. Coverage logs give no time per file, so the
+// coverage times of the first eight are estimates: 1.15 times plain for those that race
 // minds, and 2.2 times, as quality-gate, for the three that test a tool (experiment-plan, marks and
 // measure-plan). Replace them when they can be measured. The runner of marks, measure-plan and
 // timing/shortcut was slow, so their times are those of the log divided by 0.72. minds-equal was timed
 // alone on a machine with four cores, all of which it uses, and its coverage time is an estimate too.
+// mind-trees, compare-arms, compare-control, learning-mark, record-abort and timing/record were timed alone
+// on such machines, with coverage estimated in the same way. mind-trees took 113 to 178 s on three of them.
 export const SECONDS = {
   'autopilot.test.js': [6, 28],
   'calls.test.js': [3, 15],
   'career.test.js': [8, 13],
   'carto-relief.test.js': [4, 12],
+  'compare-arms.test.js': [20, 23],
   'compare-control.test.js': [10, 12],
   'course-graph.test.js': [11, 12],
   'course-lint.test.js': [9, 16],
@@ -51,7 +54,7 @@ export const SECONDS = {
   'mind-holds.test.js': [12, 14],
   'mind-loop.test.js': [57, 74],
   'mind-record.test.js': [55, 63],
-  'mind-trees.test.js': [64, 74],
+  'mind-trees.test.js': [165, 190],
   'mind-turn.test.js': [6, 9],
   'mind.test.js': [16, 16],
   'minds-equal.test.js': [105, 135],
@@ -62,6 +65,7 @@ export const SECONDS = {
   'quality-gate.test.js': [5, 11],
   'race.test.js': [6, 20],
   'range-gate.test.js': [7, 20],
+  'record-abort.test.js': [5, 6],
   'replay.test.js': [55, 62],
   'rival-policy.test.js': [47, 192],
   'rival-range.test.js': [17, 56],
@@ -74,6 +78,7 @@ export const SECONDS = {
   'shortcut.test.js': [7, 8],
   'split-field.test.js': [70, 85],
   'timing/payoff.test.js': [5, 0],
+  'timing/record.test.js': [9, 0],
   'timing/shortcut.test.js': [7, 0],
   'wildlife.test.js': [8, 38],
 }
