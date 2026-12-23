@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       held-out-start:
-        description: First of 100 fresh seeds above 100000 for paired comparisons alongside seeds 1–100. Leave empty for just frame tests.
+        description: First of 100 fresh seeds above 500000 for paired comparisons alongside seeds 1–100. Leave empty for just frame tests.
         required: false
         type: string
   pull_request:
@@ -109,7 +109,7 @@ jobs:
     timeout-minutes: 240
     strategy:
       fail-fast: false
-      # A full measurement has 24 cells and the account runs a limited number of jobs at once.
+      # A full measurement has 144 cells and the account runs a limited number of jobs at once.
       # Eight at a time leaves room for other pull requests' checks.
       max-parallel: 8
       matrix:
@@ -133,11 +133,18 @@ jobs:
           NAME: ${{ matrix.name }}
         run: |
           commit=$(git rev-parse HEAD)
+          # Before anything is written here: the keys are of a clean checkout.
+          keys=$(node scripts/relate/code-key.mjs --json)
           cell=$(jq -ce --arg name "$NAME" '.[] | select(.name == $name)' <<<"$CELLS")
-          jq -n --arg commit "$commit" --argjson plan "$PLAN" --argjson cell "$cell" \
-            '{$commit, $plan, $cell}' | tee measure.json
+          jq -n --arg commit "$commit" --argjson keys "$keys" --argjson plan "$PLAN" --argjson cell "$cell" \
+            '{$commit} + $keys + {$plan, $cell}' | tee measure.json
           args=$(jq -er '.args[]' <<<"$cell")
           mapfile -t args <<<"$args"
+          # Only a block that the gate let through as held out may race held-out seeds
+          # (scripts/relate/held-out.mjs). The gate keeps the label "tuning" to seeds 1-100.
+          if jq -e '.label != "tuning"' <<<"$cell" >/dev/null; then
+            export RELATE_HELD_OUT_RUN="$GITHUB_RUN_ID"
+          fi
           node scripts/relate/compare.mjs "${args[@]}" --workers 3 --save-baseline baseline.json --json >report.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
