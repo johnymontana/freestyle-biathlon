@@ -345,6 +345,8 @@ export function createTies(
       return it
     },
     shover,
+    // Whether `other` is the rider this one has a feud with, for measures.
+    feud: (rider, other) => !!rider.persona && target(rider, other, rivals),
     // Every choice changed, and every tow that ended, for counting how often a rule could act.
     log,
     tows,

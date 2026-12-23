@@ -51,6 +51,19 @@ export function measures(row) {
     for (const [kind, is] of Object.entries(KINDS))
       out[`${what}.${kind}`] = sum(pairs.map(([a, b, did]) => (is(a, b) ? (did[what] ?? 0) : 0)))
   }
+  for (const [who, did] of Object.entries(row.target ?? {}))
+    for (const what of ['shoves', 'knockdowns', 'tow', 'passed'])
+      out[`target.${what}.${who}`] = did[what] ?? 0
+  // Riders with a crew-mate in the heat who would shove, or else block, them: those a truce spares.
+  for (const [name, least] of [
+    ['unshoved', 0.5],
+    ['unblocked', 0.41],
+  ]) {
+    const spared = row.riders.filter((r) =>
+      row.riders.some((o) => mates(rider(o.id), rider(r.id)) && rider(o.id).persona.aggression >= least),
+    )
+    for (const key of ['time', 'position', 'falls']) out[`${name}.${key}`] = mean(spared.map((r) => r[key]))
+  }
   const you = row.riders.find((r) => r.id === PLAYER)
   if (you) {
     out['you.falls'] = you.falls
@@ -107,6 +120,33 @@ export function pooled(cells, measure) {
   }
 }
 
+// Those who gave a tow and those who got one, each against itself in the heat without ties.
+function showTows(rows, arm) {
+  const before = new Map(rows.filter((r) => r.arm === 'none').map((r) => [cellOf(r) + r.seed, r]))
+  const with_ = rows.filter((r) => r.arm === arm && r.swap === null && before.has(cellOf(r) + r.seed))
+  const tows = with_.flatMap((r) => r.tows)
+  console.log(
+    `\ntows a heat ${f(tows.length / with_.length, 2)}, ` +
+      ['came', 'time', 'lost']
+        .map((why) => `${why} ${f(tows.filter((t) => t.why === why).length / with_.length, 2)}`)
+        .join(', '),
+  )
+  for (const side of ['rider', 'mate'])
+    for (const key of ['time', 'position', 'falls']) {
+      const seeds = {}
+      for (const r of with_)
+        for (const id of new Set(r.tows.map((t) => t[side]))) {
+          const at = (row) => row.riders.find((o) => o.id === id)[key]
+          ;(seeds[r.seed] ??= []).push(at(r) - at(before.get(cellOf(r) + r.seed)))
+        }
+      const e = estimate(values(seeds).map(mean))
+      if (e)
+        console.log(
+          `${side === 'rider' ? 'the one ahead' : 'the mate'}, ${key}: ${f(e.mean)} ${span(e.interval)}`,
+        )
+    }
+}
+
 // The ratio to the other side of each mark over all cells: the heats of a seed are added up first.
 function pooledMark(mark, cells) {
   const seeds = new Map()
@@ -160,6 +200,7 @@ function showArm(rows, { arm, off, cells: each, measures: wanted, base, offBase 
     )
     if (each) console.log(judged.map(show).join('\n'))
   }
+  if (rows.some((r) => r.arm === arm && r.tows.length)) showTows(rows, arm)
   const did = {}
   for (const r of rows)
     if (r.arm === arm && (!base || r.base === base))

@@ -23,12 +23,29 @@ export function tieObserver() {
   const pairs = {}
   const add = (a, b, key, by) => bump((pairs[a + '>' + b] ??= {}), key, by)
   const passes = passObserver()
+  // What riders did to the one they have a feud with, whether an arm acts on it or not: bold riders
+  // shove, meek ones never do by the rule.
+  const target = { bold: {}, meek: {} }
+  let feuds = null
+  let next = 0
+  function against(a, b, key, by) {
+    if (feuds.feud(a, b)) bump(target[a.persona.aggression >= 0.5 ? 'bold' : 'meek'], key, by)
+  }
   return {
     decided(rider, view, taken) {
       held.set(rider.id, taken)
     },
     each(heat) {
       passes.each(heat)
+      feuds ??= createTies(heat, {})
+      feuds.watch()
+      for (; next < heat.events.length; next++) {
+        const e = heat.events[next]
+        const find = (id) => heat.riders.find((r) => r.id === id)
+        if (e.kind === 'shove') against(find(e.actor), find(e.victim), 'shoves')
+        if (e.kind === 'fall' && e.cause === 'knockdown') against(find(e.actor), find(e.rider), 'knockdowns')
+        if (e.kind === 'overtake') against(find(e.rider), find(e.passed), 'passed')
+      }
       for (const r of heat.riders) {
         const a = r.race
         if (!skis(a)) continue
@@ -48,6 +65,7 @@ export function tieObserver() {
           if (gap > 0 && gap < TIES.block.to && Math.abs(across) < contact.core) add(o.id, r.id, 'front', dt)
         }
         if (wake) add(wake.o.id, r.id, 'tow', wake.share * dt)
+        if (wake) against(wake.o, r, 'tow', wake.share * dt)
         // The rider this one covers with a block, a tow included. On a fork a rider keeps to its line.
         const it = held.get(r.id)
         const covered = it?.name === 'block' && !a.line ? heat.riders[it.inputs.aim?.follow] : null
@@ -77,6 +95,7 @@ export function tieObserver() {
         falls,
         overtakes,
         pairs,
+        target,
         riders: riderOutcomes(heat, passes.made).map(({ id, position, finishTime, ...r }) => ({
           id,
           position,
