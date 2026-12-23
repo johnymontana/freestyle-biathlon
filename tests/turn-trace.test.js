@@ -308,6 +308,24 @@ test('storyTurn does as the game’s tellStory', () => {
   assert.deepEqual(ours, theirs)
 })
 
+test('the first flush of a story is told only what the engine spent since the loop began', () => {
+  let ms = 5000
+  const story = storyTurn({ elapsed: () => ms }, playerView(new Heat(course, plainField(), { seed: 5 })))
+  const told = []
+  const session = { ask: async () => [], flush: async (spent) => told.push(spent) }
+  story.attach(session)
+  for (const spent of [1.5, 0, 4]) {
+    ms += spent
+    story.tell()
+  }
+  assert.deepEqual(told, [1.5, 0, 4])
+  // Without an engine there is no time to tell of.
+  const without = storyTurn(null, playerView(new Heat(course, plainField(), { seed: 5 })))
+  without.attach(session)
+  without.tell()
+  assert.deepEqual(told, [1.5, 0, 4, 0])
+})
+
 test('runHeat steps by dt, 1/60 s unless told otherwise', () => {
   const race = (options) => {
     const { heat, updates } = runHeat(course, plainField(), { seed: 5, rules: '2', ...options })
