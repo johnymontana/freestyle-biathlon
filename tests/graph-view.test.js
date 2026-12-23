@@ -183,6 +183,77 @@ test('the selected mind shows feelings, intent, plan and beliefs ahead, with and
   }
 })
 
+test('the selected mind shows the trunks it knows of ahead, each strike there and whose it was', async (t) => {
+  const lattice = courseLattice(makeCourse(grid, 'rising-wolf'))
+  const lines = JSON.parse(readFileSync(new URL('../src/assets/lines/rising-wolf.json', import.meta.url)))
+  const persona = { ...riders[1], skill: 0.9, risk: 0.5, flair: 0.4, accuracy: 0.8, aggression: 0.5 }
+  const rivals = riders.filter((r) => r.id !== persona.id)
+  const mind = await createMind(engine, persona, { lattice, lines, rivals, map: true, seed: 11 })
+  t.after(() => freeMind(engine, mind))
+  const { handle } = mind
+  const make = (text) => run(handle, { name: 'test', text })
+  const view = () => readGraph('mind', { engine, handle, station: 2 })
+  const learned = (n) => ['Trunk', 'Strike'].includes(n.label)
+  const none = await view()
+  assert.ok(!none.nodes.some(learned))
+  assert.ok(!none.edges.some((e) => ['ON', 'AT', 'BY', 'LEARNED'].includes(e.type)))
+
+  // One trunk ahead with a strike it saw, its own and a mark, and one beyond the view. More spots
+  // are in view than the panel shows, so the trunk's own is not sure of a place among them.
+  make(`UNWIND range(2, 9) AS st UNWIND range(0, 8) AS lane
+        MERGE (s:Spot {key: 'r13:s' + st + ':l' + lane}) SET s.run = 13, s.station = st, s.lane = lane`)
+  make(`MATCH (me:Self), (r:Rival), (s:Spot) WHERE r.id = 'rider-2' AND s.key = 'r13:s9:l8'
+        CREATE (p:Trunk {key: '13:-1:90000:9000', run: 13, line: -1, d: 90.0, x: 9.0})-[:ON]->(s),
+          (a:Strike {heat: 1, seq: 40, t: 4.0, fall: 41})-[:AT]->(p), (a)-[:BY]->(r),
+          (b:Strike {heat: 1, seq: 50, t: 5.0, fall: 51})-[:AT]->(p), (b)-[:BY]->(me),
+          (c:Strike {heat: 1, seq: 60})-[:AT]->(p),
+          (me)-[:LEARNED {how: 'saw', sure: 1, t: 4.5}]->(a),
+          (me)-[:LEARNED {how: 'crashed', sure: 0, t: 5.5}]->(b),
+          (me)-[:LEARNED {how: 'mark', sure: 2, t: 6.5}]->(c)`)
+  make(`MATCH (me:Self) MERGE (s:Spot {key: 'r13:s10:l4'}) SET s.run = 13, s.station = 10, s.lane = 4
+        CREATE (p:Trunk {key: 'far', run: 13, line: -1, d: 100.0, x: 0.0})-[:ON]->(s),
+          (me)-[:LEARNED {how: 'saw', sure: 1, t: 4.5}]->(:Strike {heat: 1, seq: 70, t: 7.0})-[:AT]->(p)`)
+  const seen = await view()
+  check(seen)
+  assert.deepEqual(
+    seen.nodes
+      .filter(learned)
+      .map((n) => n.id)
+      .sort(),
+    ['Strike:40', 'Strike:50', 'Strike:60', 'Trunk:13:-1:90000:9000'],
+  )
+  assert.equal(seen.nodes.find((n) => n.label === 'Trunk').props.d, 90)
+  const links = seen.edges
+    .filter((e) => ['ON', 'AT', 'BY', 'LEARNED'].includes(e.type))
+    .map((e) => e.id + (e.props.how ? ' ' + e.props.how : ''))
+  const [self] = seen.nodes.filter((n) => n.label === 'Self')
+  assert.deepEqual(
+    links.sort(),
+    [
+      'Trunk:13:-1:90000:9000>ON>Spot:r13:s9:l8',
+      ...[40, 50, 60].map((n) => `Strike:${n}>AT>Trunk:13:-1:90000:9000`),
+      'Strike:40>BY>Rival:rider-2',
+      `Strike:50>BY>${self.id}`,
+      `${self.id}>LEARNED>Strike:40 saw`,
+      `${self.id}>LEARNED>Strike:50 crashed`,
+      `${self.id}>LEARNED>Strike:60 mark`,
+    ].sort(),
+  )
+  // At the most trunks and strikes the panel still keeps to its bounds, and the latest strikes stay.
+  make(`UNWIND range(1, 9) AS i MATCH (s:Spot) WHERE s.key = 'r13:s9:l' + (i - 1)
+        CREATE (p:Trunk {key: 'more' + i, run: 13, line: -1, d: 80.0 + i, x: 0.0})-[:ON]->(s)
+        WITH p, i UNWIND range(1, 3) AS k
+        MATCH (me:Self) CREATE (me)-[:LEARNED {how: 'saw'}]->(:Strike {heat: 1, seq: 100 * i + k})-[:AT]->(p)`)
+  const full = await view()
+  check(full)
+  assert.equal(full.nodes.filter((n) => n.label === 'Trunk').length, 6)
+  const strikes = full.nodes.filter((n) => n.label === 'Strike').map((n) => n.props.seq)
+  assert.deepEqual(strikes, [603, 602, 601, 503, 502, 501, 403, 402, 401, 303, 302])
+  assert.equal(full.edges.filter((e) => e.type === 'ON').length, 6)
+  assert.equal(full.edges.filter((e) => e.type === 'AT').length, 11)
+  await budget(t, handle, catalog.mind, { s: 2, first: 18, last: 71 })
+})
+
 test('the public graph includes deliveries and shown feelings and keeps pending offers private', async (t) => {
   const paddock = await openPaddock(engine, riders)
   t.after(() => closePaddock(engine, paddock))

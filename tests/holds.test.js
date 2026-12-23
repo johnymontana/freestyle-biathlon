@@ -11,6 +11,13 @@ import { grid } from './grid.js'
 import { makeCourse } from '../src/geo.js'
 import { course, dt, engine, entries, finishes, lattice, lines, mindHeat, world } from './minds.js'
 import { runMindHeat } from '../scripts/relate/minds-runner.mjs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { loadEngine, rows } from '../scripts/relate/engine.mjs'
+import { loadCapture, readIntents } from '../scripts/relate/load-capture.mjs'
+import { captureFileName, captureHeat, captureText, readCapture } from '../src/heat-capture.js'
+import { intentLog } from '../src/relate/statements/capture.js'
 
 const { tapedMinds } = await import('../src/relate/minds.js')
 const { brain, minded } = await import('../src/rivals/minded.js')
@@ -175,6 +182,34 @@ test('a heat raced on holds repeats from its tape with Relate absent', async (t)
   assert.deepEqual(finishes(again), finishes(heat))
   assert.deepEqual(again.events, heat.events)
 
+  await t.test('and from a capture file, straight or by way of the graph', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'holds-'))
+    let file
+    try {
+      const path = join(dir, captureFileName(heat))
+      writeFileSync(path, captureText(captureHeat(heat, { build: 'test' })))
+      file = readCapture(readFileSync(path, 'utf8'))
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+    const db = loadCapture(await loadEngine(), file)
+    let read
+    try {
+      read = readIntents(rows(db, intentLog))
+    } finally {
+      db.free()
+    }
+    for (const intents of [file.intents, read]) {
+      // No Relate from here on.
+      const third = new Heat(course, entries(), { seed: 4, rules: '2' })
+      tapedMinds(third, intents)
+      while (!third.done) third.update(dt, new Set(), 0)
+      assert.deepEqual(third.events, heat.events)
+      assert.deepEqual(finishes(third), finishes(heat))
+      const holds = (list) => list.map(({ tick, t, rider, holds }) => ({ tick, t, rider, holds }))
+      assert.deepEqual(holds(third.intents), holds(heat.intents))
+    }
+  })
   await t.test('and is the same as without trunk rows until a rider holds a trunk', async () => {
     const { heat: blind } = await mindHeat(candidate.trunks)
     assert.deepEqual([...kindsOf(blind)], ['band'])
