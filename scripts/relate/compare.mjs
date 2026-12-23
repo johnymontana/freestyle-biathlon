@@ -20,8 +20,8 @@
 //   --entry all|clear|chase|off        who lines up early for a fork: everyone, a rider that finds the
 //                                      way clear, one that also has a rival to catch, or nobody (all)
 // and the arms knows-<level>, teach-falls, teach-strikes, late-on, late-off, entry-all, entry-clear,
-// entry-chase and entry-off, each the candidate with that one thing set. The arm entry is entry-off. An arm equal to the
-// candidate as flagged is refused. present always acts on payoffs.
+// entry-chase and entry-off, each the candidate with that one thing set. The arm entry is entry-off. An
+// arm equal to the candidate as flagged is refused. present always acts on payoffs.
 // trunksKnown counts rows learned, linedUp the riders given an entrance and startFalls the falls in the
 // first 100 m. They are diagnostics, and no evidence of an effect. So are two fields of each heat in a
 // saved baseline, null without entrances: linedUpAt, who was first given which entrance and where, and
