@@ -513,6 +513,10 @@ test('a plan cannot ask for a pursuit start, which races a held-out seed', () =>
   for (const flags of [{ learning: 'off' }, { starts: 'mass' }, { 'start-gap': 2 }])
     assert.ok(checkPlan(plan({ flags }), BRANCH))
 })
+    // quality.mjs --format all races every format, a pursuit among them.
+    { format: 'all' },
+    { format: 'race' },
+    { 'heat-format': 'all' },
 
 test('every cell of the committed plan names arms that compare.mjs races', () => {
   const committed = checkPlan(JSON.parse(readFileSync(new URL(PLAN, root), 'utf8')), BRANCH)

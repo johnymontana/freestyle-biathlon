@@ -48,7 +48,7 @@ const RESERVED = [
 ]
 
 // heat-runner.mjs builds a pursuit start from an earlier heat on the seed plus 100000, a held-out seed.
-// The plan's flags cannot ask for one. A script that asks by itself is not found here, only by reading it.
+// quality.mjs races one for --format all. The plan's flags cannot ask for one. A script that asks by itself is not found here, only by reading it.
 const PURSUIT = 'a pursuit start, which first races a heat on the seed plus 100000, a held-out seed'
 
 const need = (ok, message) => {
@@ -103,7 +103,7 @@ function checkRace(plan, branch) {
     need(isValue(value), `flags.${name} must be a short plain value`)
     need(![name, value].some(holdsSeed), `flags.${name} cannot hold ${SEEDLIKE}`)
     need(
-      name !== 'start' && ![name, value].some((v) => /pursuit/i.test(v)),
+      name !== 'start' && !/format/i.test(name) && ![name, value].some((v) => /pursuit/i.test(v)),
       `flags.${name} could ask for ${PURSUIT}`,
     )
   }
