@@ -319,6 +319,29 @@ test('a later heat of a circuit keeps its strikes apart from an earlier one with
   assert.equal((await ahead(mind))[0].why.heat, 1)
 })
 
+test('a strike with the number of one from an earlier heat goes to the trunk at its own place', async (t) => {
+  const mind = await openMind(t)
+  await learnAll(mind, [saw(12)])
+  await learnAll({ ...mind, social: { ...mind.social, heat: 2 } }, [saw(12, { d: 700, rider: ben })])
+  assert.deepEqual(
+    read(
+      mind.handle,
+      'MATCH (s:Strike)-[:AT]->(p:Trunk) RETURN s.heat AS heat, s.seq AS seq, p.d AS d ORDER BY heat, d',
+    ),
+    [
+      { heat: 1, seq: 12, d: 603.25 },
+      { heat: 2, seq: 12, d: 700 },
+    ],
+  )
+  assert.deepEqual(
+    (await ahead(mind)).map((r) => [r.d, r.why.heat, r.why.rider]),
+    [
+      [603.25, 1, ana],
+      [700, 2, ben],
+    ],
+  )
+})
+
 test('only trunks ahead, in reach, on this run and on this line are returned', async (t) => {
   const mind = await openMind(t)
   await learnAll(mind, [saw(1, { d: 549 }), saw(2, { d: 570 }), saw(3, { d: 750 }), saw(4, { d: 770 })])
@@ -336,6 +359,22 @@ test('only trunks ahead, in reach, on this run and on this line are returned', a
   assert.deepEqual(await at({ d: 611 }), [750])
   assert.deepEqual(await at({ line: 0 }), [610])
   assert.deepEqual(await at({ d: 800, to: 1000 }), [])
+})
+
+test('a seeded mind has an index on strike numbers and holds one trunk per key', async (t) => {
+  const mind = await openMind(t)
+  const indexes = read(mind.handle, 'SHOW INDEXES')
+    .filter((r) => ['Trunk', 'Strike'].includes(r.labelsOrTypes?.[0]))
+    .map((r) => [r.name, r.state, r.labelsOrTypes, r.properties, r.owningConstraint])
+    .sort()
+  assert.deepEqual(indexes, [
+    ['strike_seq', 'ONLINE', ['Strike'], ['seq'], null],
+    ['trunk_key', 'ONLINE', ['Trunk'], ['key'], 'trunk_key'],
+  ])
+  await learnAll(mind, [saw(12)])
+  const [{ key }] = read(mind.handle, 'MATCH (p:Trunk) RETURN p.key AS key')
+  assert.throws(() => read(mind.handle, 'CREATE (:Trunk {key: $key})', { key }), /trunk_key/)
+  assert.equal(n(mind, '(p:Trunk)'), 1)
 })
 
 test('a strike no statement can describe is refused before it reaches the graph', async (t) => {
