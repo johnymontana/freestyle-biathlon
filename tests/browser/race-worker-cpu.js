@@ -1,18 +1,38 @@
 import assert from 'node:assert/strict'
 
-// Check that CDP actually slows the execution context running the database.
-// Use the lower quartile to limit noise from other jobs and browser startup.
-function calibrate() {
-  const samples = []
-  let check = 0
-  for (let i = 0; i < 9; i++) {
-    let x = i
-    const start = performance.now()
-    for (let k = 0; k < 5_000_000; k++) x = Math.imul(x ^ k, 131)
-    samples.push(performance.now() - start)
-    check += x
+// The least share of the requested slowdown that a figure for that slowdown may rest on.
+const SLOWED = 0.85
+// Slices of plain arithmetic at full speed and at the requested rate in turn, and how many of each.
+// A slice takes about 65 ms at full speed. Slices of 5 ms are too short for the throttle: at a rate of
+// 4 single ones read from 2 to 6 times, and the quartile of nine from 3.1 to 4.6, lowest on a page
+// just opened. Slices of this length read 4.2 to 4.6 there, and 3.1 to 3.4 at a rate of 3.
+const SLICE = 60_000_000
+const PAIRS = 5
+
+function slice(steps) {
+  let x = 1
+  const start = performance.now()
+  for (let k = 0; k < steps; k++) x = Math.imul(x ^ k, 131)
+  return { ms: performance.now() - start, check: x }
+}
+
+// How many times slower the page or frame runs with the CDP throttle at `rate`: the median of the
+// pairs. A pair has both its slices within half a second, so that what else the machine does falls on
+// both. Leaves the throttle at `rate`.
+export async function slowdown(target, session, rate) {
+  const throttle = (rate) => session.send('Emulation.setCPUThrottlingRate', { rate })
+  const pairs = []
+  for (let i = 0; i < PAIRS; i++) {
+    await throttle(1)
+    const quick = await target.evaluate(slice, SLICE)
+    await throttle(rate)
+    const slow = await target.evaluate(slice, SLICE)
+    assert.equal(slow.check, quick.check)
+    assert.ok(quick.ms > 0)
+    pairs.push(slow.ms / quick.ms)
   }
-  return { ms: samples.sort((a, b) => a - b)[2], check }
+  const factor = pairs.toSorted((a, b) => a - b)[PAIRS >> 1]
+  return { rate, factor, enough: rate === 1 || factor >= SLOWED * rate, pairs }
 }
 
 // Chromium rejects Emulation.setCPUThrottlingRate on dedicated workers. For a
@@ -43,15 +63,9 @@ async function raceFrame(page, rate) {
   )
   const frame = page.frame({ name: 'race-worker' })
   const session = await page.context().newCDPSession(frame)
-  const before = await frame.evaluate(calibrate)
   await session.send('Emulation.setCPUThrottlingRate', { rate })
-  const after = await frame.evaluate(calibrate)
-  const factor = after.ms / before.ms
-  console.log('Race renderer CPU calibration', { rate, before: before.ms, after: after.ms, factor })
-  assert.equal(after.check, before.check)
-  assert.ok(before.ms > 0 && (rate === 1 || factor > rate / 2), 'race renderer slowdown unconfirmed')
   await frame.evaluate(attachWorker, { game: new URL(page.url()).origin, inspect: rate === 6 })
-  return url.origin
+  return { origin: url.origin, slowdown: () => slowdown(frame, session, rate) }
 }
 
 // This function runs in the isolated renderer.
@@ -147,6 +161,7 @@ export async function readRaceMinds(page, run) {
   return minds.sort((a, b) => a.rider.localeCompare(b.rider))
 }
 
+// Returns what measures the slowdown of the race module's renderer, or null when it is not slowed.
 export async function watchRaceWorker(page, rate, slow) {
   const renderer = slow ? await raceFrame(page, rate) : null
   await page.evaluate((renderer) => {
@@ -200,5 +215,6 @@ export async function watchRaceWorker(page, rate, slow) {
         return worker
       },
     })
-  }, renderer)
+  }, renderer?.origin)
+  return renderer && renderer.slowdown
 }

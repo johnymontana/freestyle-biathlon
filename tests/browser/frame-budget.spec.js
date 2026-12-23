@@ -10,7 +10,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright'
-import { readRaceMinds, watchRaceWorker } from './race-worker-cpu.js'
+import { readRaceMinds, slowdown, watchRaceWorker } from './race-worker-cpu.js'
 import { treeLog } from './tree-log.js'
 
 const port = 4185
@@ -49,6 +49,9 @@ const FINISHED_TURNS = MARKS ? 150 : 1
 const COMMIT_SHARE = 0.9
 const MIN_SAMPLES = MARKS ? 2 : 1
 const SAMPLES = MARKS ? 6 : 1
+// A sample counts only if page and race worker really were slowed close to what was asked. One that was
+// not is raced again, up to this many times in all.
+const SPARES = 3
 const RUN = 13
 
 let server, browser
@@ -143,13 +146,19 @@ const seconds = (text) =>
 
 test(
   `seven rider minds stay within the frame budget at ${THROTTLE}x CPU`,
-  { timeout: WAIT * SAMPLES },
+  { timeout: WAIT * (SAMPLES + SPARES) },
   async () => {
     const samples = []
     const sum = (key) => samples.reduce((n, s) => n + s[key], 0)
+    let spares = SPARES
     while (samples.length < MIN_SAMPLES || (samples.length < SAMPLES && sum('finished') < FINISHED_TURNS)) {
       console.log(`Sample ${samples.length + 1} of at most ${SAMPLES}`)
-      samples.push(await raceSample())
+      const sample = await raceSample()
+      if (sample) samples.push(sample)
+      else {
+        console.log(`Not pooled: slowed too little for a figure at ${THROTTLE}x`)
+        assert.ok(spares-- > 0, `${SPARES + 1} samples were slowed too little for ${THROTTLE}x`)
+      }
     }
     const pooled = { samples: samples.length }
     for (const key of ['turns', 'finished', 'onTime', 'late', 'missed']) pooled[key] = sum(key)
@@ -200,6 +209,7 @@ test(
   },
 )
 
+// One heat's figures, or null if the page or the race worker was not slowed enough for them to count.
 async function raceSample() {
   const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
   await context.addInitScript((key) => {
@@ -224,9 +234,21 @@ async function raceSample() {
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
   try {
     await page.goto(origin + `?relate=1&rivals=7&run=${RUN}&perf=1&capture=1`)
-    await watchRaceWorker(page, THROTTLE, SLOW_RACE_WORKER)
+    const worker = await watchRaceWorker(page, THROTTLE, SLOW_RACE_WORKER)
     const cdp = await context.newCDPSession(page)
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE })
+    // Measured before the race and again once its figures are taken. Nothing is raced after a low reading.
+    const slowed = async (when) => {
+      const readings = { page: await slowdown(page, cdp, THROTTLE), worker: await worker?.() }
+      for (const [who, reading] of Object.entries(readings))
+        if (reading) {
+          const pairs = reading.pairs.map((x) => x.toFixed(2)).join(' ')
+          console.log(
+            `Measured slowdown ${when}, ${who}: ${reading.factor.toFixed(2)} of ${THROTTLE} (${pairs})`,
+          )
+        }
+      return Object.values(readings).every((reading) => !reading || reading.enough)
+    }
+    if (!(await slowed('before the race'))) return null
     await page.locator('#start').click()
     await page.locator('#panel > .riderCard').first().waitFor({ timeout: WAIT })
     await page.keyboard.press('Enter')
@@ -278,6 +300,7 @@ async function raceSample() {
       )
       console.table(minds)
     }
+    const stillSlowed = await slowed('after the race')
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
     const trees = await heatLog(page)
     const sorted = frames.toSorted((a, b) => a - b)
@@ -376,6 +399,7 @@ async function raceSample() {
     const waiting = turns - onTime - late - missed
     assert.ok(waiting <= 7 && waiting >= -missed, `${waiting} decisions without an outcome`)
     assert.ok(finished <= turns && turns - finished <= 7, `${finished} of ${turns} turns finished`)
+    if (!stillSlowed) return null
     return { turns, finished, onTime, late, missed, ...records, frames, reads }
   } finally {
     await context.close()
