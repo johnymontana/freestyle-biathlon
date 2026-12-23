@@ -1,8 +1,9 @@
-# SCRATCH: python3 -I skeptic.py OUT   paired differences by seed, swapped halves by heat pair
+# SCRATCH: python3 -I skeptic.py OUT [OUT2 pools both]   paired differences by seed, swapped halves by heat pair
 import json,sys,os,math,collections
-O=sys.argv[1]; D={}
-for f in os.listdir(O):
-    a,c,r,_=f.split('.'); D[a,c,r]={(h:=json.loads(l))['seed']:h for l in open(f'{O}/{f}')}
+D={}
+for O in sys.argv[1:]:
+  for f in os.listdir(O):
+    a,c,r,_=f.split('.'); D.setdefault((a,c,r),{}).update({(h:=json.loads(l))['seed']:h for l in open(f'{O}/{f}')})
 T={2:4.3,5:2.57,9:2.26,10:2.23,14:2.14,19:2.09,24:2.06,29:2.045,39:2.023}
 def ci(x):
     n=len(x)
