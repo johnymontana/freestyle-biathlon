@@ -4,6 +4,7 @@
 import { hypot } from '../portable-math.js'
 import { LANES, stationAt } from './lattice.js'
 import { laneAt, sightOf } from './senses.js'
+import { hold, samePlace } from '../rivals/holds.js'
 import { HOLD, intent } from '../rivals/intent.js'
 import { learnedIntent } from '../rivals/learn.js'
 import { TACTICS } from '../rivals/tactics.js'
@@ -27,6 +28,42 @@ export const THINK = {
   stations: 4,
 }
 
+// Known trunks and fork entrances this many metres ahead of the rider become holds.
+export const HORIZON = 200
+
+// The holds (src/rivals/holds.js) for what a rider knows ahead of `d`, less those it already keeps.
+// trunks: rows { d, x, hits, source, rider?, t? }, source 'crashed' or 'saw', with who fell there and
+// when. entries: rows { from, to, side, across }, to ride at least `across` metres to the fork's side
+// from one distance to the other. Where the rows come from is the caller's affair.
+export function holdsFor({ trunks = [], entries = [] }, d, kept = []) {
+  const near = (at) => at > d && at - d <= HORIZON
+  const known = ({ rider, t }) => ({ ...(rider != null && { rider }), ...(t != null && { t }) })
+  const holds = [
+    ...trunks
+      .filter((r) => near(r.d))
+      .map((r) => hold({ kind: 'avoid', d: r.d, x: r.x, cause: { kind: 'trunk', ...known(r) } })),
+    ...entries
+      .filter((r) => near(r.to))
+      .map(({ from, to, side, across }) =>
+        hold({
+          kind: 'band',
+          from,
+          to,
+          ...(side > 0 ? { lo: across } : { hi: -across }),
+          cause: { kind: 'entry' },
+        }),
+      ),
+  ]
+  return holds.filter((h) => !kept.some((k) => samePlace(k, h)))
+}
+
+// The turn's intent with `holds` on it. A rider with nothing else to say gets one that only
+// carries them.
+export function carrying(it, holds, clock) {
+  if (!holds.length) return it
+  return intent({ ...(it ?? { tactic: 'settle', reason: 'map', expiry: clock + HOLD }), holds })
+}
+
 // Allow half a lane of drift beyond the two-metre safety margin.
 export const TREE_MARGIN = (LANES[1] - LANES[0]) / 2
 
@@ -41,7 +78,7 @@ function planAhead(decision, station) {
 
 // Follow the next step of the rider's shortest path, including a cheaper line
 // on clear snow. A coarse step can span two lanes. Take one clear lane at a time.
-function steer(decision, persona, { station, lane, lateral, held }, trees) {
+function steer(decision, persona, { station, lane, lateral, held }, trees, hazards) {
   const next = decision.route?.find((step) => step.st > station)
   // A coarse map projects an in-between rider onto a neighbouring lane.
   // Staying on that path means holding the actual origin, not drifting
@@ -69,6 +106,7 @@ function steer(decision, persona, { station, lane, lateral, held }, trees) {
     const l = lane + Math.sign(aim - lane)
     if (clear(l)) return { lane: LANES[l], reason: 'map' }
   }
+  if (!hazards) return null
   // No usable move. Divert if already on bad snow, or if both the current
   // lane and the baked plan run through danger ahead.
   if (free(lane)) return null
@@ -155,8 +193,9 @@ function feel(decision, persona, at, trees) {
 // -> an intent from intent() in src/rivals/intent.js, or null. `at` is the turn's snapshot:
 // { clock, station, lane, lateral, down, fallenFor, balance, held } where lane is the lattice lane the rider rides and
 // held the lattice lane of the previous intent, or null. trees:
-// the current view of the piste, which a lane change avoids.
-export function intentFrom(decision, persona, at, trees = new Set()) {
+// the current view of the piste, which a lane change avoids. hazards: false takes no lane round ice
+// and wells.
+export function intentFrom(decision, persona, at, trees = new Set(), { hazards = true } = {}) {
   if (!decision) return null
   const expiry = at.clock + HOLD
   // The rule already recovers an unsteady rider. Intervene between its decisions
@@ -177,7 +216,7 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
     if (learned) return learned
   }
   if (felt) return intent({ ...felt, expiry })
-  const diversion = steer(decision, persona, at, trees)
+  const diversion = steer(decision, persona, at, trees, hazards)
   if (!diversion) return learnedIntent(decision.learn, persona, at.roll, at.clock)
   const { lane, reason } = diversion
   // Stay in a tow. Otherwise leave two metres along the crossing, including

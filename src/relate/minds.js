@@ -14,7 +14,7 @@
 import { createMind, readTurn, freeMind } from './mind.js'
 import { courseLattice, stationAt } from './lattice.js'
 import { forkLane, forkStation, laneAt, sense, missingSnow } from './senses.js'
-import { intentFrom, treeSight } from './think.js'
+import { carrying, holdsFor, intentFrom, treeSight } from './think.js'
 import { shove } from '../race.js'
 import { towShare } from '../speed.js'
 import { randomFrom } from '../botany.js'
@@ -26,7 +26,8 @@ import { applyRecord, hasWork, mindView, observations } from './record.js'
 import { rangeTactics, tactics } from '../rivals/tactics.js'
 import { contest, record, track } from '../rivals/learn.js'
 import { FRAME_BUDGET_MS, meter, scheduler } from './scheduler.js'
-import { execute, intent, laneOf, live } from '../rivals/intent.js'
+import { isPast, keep } from '../rivals/holds.js'
+import { execute, intent, laneOf, live, onlyHolds } from '../rivals/intent.js'
 import { perceive as perceiveRace } from '../rivals/perceive.js'
 import { mindSeed } from './seed.js'
 import { startGate } from './gossip.js'
@@ -50,7 +51,7 @@ export const SENSE_EVERY = 2
 // latest exact integer so old tapes keep their original timed expiries.
 const UNTIL_REPLACED = Number.MAX_SAFE_INTEGER
 export function dueIntent({ result }, heat) {
-  return result?.reason === 'map' && live(result, heat.clock)
+  return result?.reason === 'map' && !onlyHolds(result) && live(result, heat.clock)
     ? intent({ ...result, expiry: UNTIL_REPLACED })
     : result
 }
@@ -83,6 +84,8 @@ const onApproach = (fork, race) =>
 function holders(log, states) {
   const held = new Map()
   const adopted = new Map()
+  // What each rider keeps to until it is past a place, whatever intents come and go meanwhile.
+  const places = new Map()
   return {
     hasRoute: (rider) => held.get(rider.id)?.reason === 'map',
     // Rider `rider` holds `it` (an intent or null for the v2 rule) from this tick of heat `h`. A
@@ -96,6 +99,7 @@ function holders(log, states) {
         if (report) state.reports.push(report)
       }
       held.set(rider.id, it)
+      if (it?.holds) places.set(rider.id, keep(places.get(rider.id) ?? [], it.holds))
       if (it || before)
         log.push({ tick: h.ticks, t: h.clock, rider: rider.id, ...(it ?? { tactic: null, reason: 'rule' }) })
     },
@@ -141,8 +145,17 @@ function holders(log, states) {
       if (trial && offset !== null && !rider.race.line) trial.steered = true
       return offset
     },
+    // The holds a rider is not yet past, or null.
+    holds(rider) {
+      const kept = places.get(rider.id)
+      if (!kept) return null
+      const left = kept.filter((k) => !isPast(k, rider.race.d))
+      if (left.length) places.set(rider.id, left)
+      else places.delete(rider.id)
+      return left.length ? left : null
+    },
     // Empties the log in place, so a tape that holds it sees the new entries.
-    reset: () => (held.clear(), adopted.clear(), (log.length = 0)),
+    reset: () => (held.clear(), adopted.clear(), places.clear(), (log.length = 0)),
   }
 }
 
@@ -177,6 +190,7 @@ export function tapedMinds(heat, intents, brains = brainsOf(heat)) {
     },
     inputs: hold.inputs,
     lane: (rider, h) => hold.lane(rider, h),
+    holds: (rider) => hold.holds(rider),
   }
   heat.minded = true
   bind(brains, field)
@@ -207,6 +221,15 @@ export async function openMinds(
     routes = true,
     payoffs = true,
     trials = true,
+    // The lanes a rider takes round ice and wells it believes in, and the trial's refusal of a fork.
+    hazards = true,
+    veto = true,
+    // Where a rider's rows of known trunks and of fork entrances come from (holdsFor in ./think.js):
+    // { rows(rider, { d }), observe?(rider, witnessed) } or null for none. A turn reads its rows with
+    // its decision. observe gets what a turn witnessed once that turn's record is written, so the
+    // rider's next turn is the first to read it.
+    trunks = null,
+    entry = null,
     history = true,
     event,
     budgetMs,
@@ -434,7 +457,8 @@ export async function openMinds(
   }
 
   // The rider's bookkeeping catches up with its graph once a record is in it, and not before.
-  function settled(state, { next, looked, sig }) {
+  function settled(state, { next, looked, sig, witnessed }) {
+    trunks?.observe?.(state.rider, witnessed)
     state.since = next
     state.looked = looked
     state.intended = sig
@@ -449,7 +473,7 @@ export async function openMinds(
     const batch = state.backlog.filter((e) => hasWork(e.record))
     if (!batch.length) {
       records.empty++
-      settled(state, entry)
+      state.backlog.forEach((e) => settled(state, e))
       state.backlog = []
       return
     }
@@ -466,7 +490,7 @@ export async function openMinds(
           ;(stats.calls[name] ??= []).push(ms)
           stats.recorded[name] = (stats.recorded[name] ?? 0) + 1
         }
-        settled(state, entry)
+        state.backlog.forEach((e) => settled(state, e))
         state.backlog = []
       } else {
         while (state.backlog.length) {
@@ -544,7 +568,7 @@ export async function openMinds(
     }
     // Veto an unsafe fork just during the follower's approach. Leave
     // a favourable comparison (and a skipped one) to the v2 draw.
-    decision.piste = fork && state.avoid === fork.i && onApproach(fork, snap)
+    decision.piste = veto && fork && state.avoid === fork.i && onApproach(fork, snap)
     if (
       payoffs &&
       opportunity &&
@@ -554,7 +578,12 @@ export async function openMinds(
     )
       decision.learn = { ...priorRank, ...opportunity }
     const trees = snap.line ? undefined : inSight(at, persona)
-    const it = intentFrom(decision, persona, at, trees)
+    const holds = holdsFor(
+      { trunks: trunks?.rows(rider, snap), entries: entry?.rows(rider, snap) },
+      snap.d,
+      hold.holds(rider) ?? [],
+    )
+    const it = carrying(intentFrom(decision, persona, at, trees, { hazards }), holds, at.clock)
     pending.result = it
     pending.done = true
     // The snow ahead changes little within a station or two, so a rider looks again only once it
@@ -575,7 +604,8 @@ export async function openMinds(
       .map(({ kind }) => ({ kind, spot: cell.key, station, lane }))
     // INTENDS is rewritten only when the intent changes, not each time its expiry moves on.
     const held = last?.sig ?? state.intended
-    const sig = it ? [it.tactic, it.target, it.lane, it.reason].join('|') : held
+    // An intent that only carries holds names no tactic to record.
+    const sig = it && !onlyHolds(it) ? [it.tactic, it.target, it.lane, it.reason].join('|') : held
     const record = {
       t: at.clock,
       traffic: watched ? { situation: seen.situation, near: seen.near } : null,
@@ -588,7 +618,8 @@ export async function openMinds(
       intent: sig === held ? null : it,
     }
     const looked = look ? { station, lane } : from
-    await save(state, { record, next: seen.next, looked, sig }, pending)
+    const witnessed = { from: last?.next ?? state.since, to: seen.next, seen: seen.seen }
+    await save(state, { record, next: seen.next, looked, sig, witnessed }, pending)
     // With its record unwritten the rider can still plan, on what its graph held before.
     if (stopped) return
     if (mind.map && !snap.line && at.clock >= state.replanAt) {
@@ -740,6 +771,7 @@ export async function openMinds(
     },
     inputs: hold.inputs,
     lane: (rider, h) => hold.lane(rider, h),
+    holds: (rider) => hold.holds(rider),
     // Frees every mind; the riders race on as policy v2. A turn in flight is not awaited, since one
     // that never answers would keep its minds for ever. Stop issuing new work on these handles.
     async close() {
