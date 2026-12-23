@@ -11,6 +11,9 @@
 //     op, name, digest, graph    what it is: name is the statement, or the first of its steps, or the op;
 //                                digest covers its parameters but no handle; graph numbers the graphs
 //                                in the order the messages first name them, null for a message to none
+//     tx, pair                   the transaction it is in, or ends, numbered by first use as graphs are,
+//                                and the graph a begin takes beside its own, numbered with the others.
+//                                Only a message that has one holds it
 //     draw                       sent in this draw or before the next one; -1 is before the first
 //     send, receive              ms the page spent to post it and to handle the answer
 //     reached, began, ended      ms on the page's clock at the worker, or null where nobody measured
@@ -78,7 +81,8 @@ const sorted = (_, v) =>
     : v
 
 // A race worker message's parameters as 16 hex digits, whatever order their fields are in. The ids of
-// the message, its graphs and its transaction differ from run to run, and are left out.
+// the message, its graphs and its transaction differ from run to run, and are left out: a trace numbers
+// them instead.
 export function messageDigest({ id, op, statement, handle, tx, pair, ...params }) {
   const text = JSON.stringify(plain(params), sorted)
   return hash(text.length, (i) => text.charCodeAt(i))
@@ -98,6 +102,13 @@ export function traceWriter(heat, about = {}) {
   const messages = []
   const waiting = new Map()
   const graphs = new Map()
+  const transactions = new Map()
+  // A run's own id as a number that two runs of one heat share; undefined for no id.
+  const number = (seen, id) => {
+    if (id == null) return undefined
+    if (!seen.has(id)) seen.set(id, seen.size)
+    return seen.get(id)
+  }
   let place = 0
   // Nothing moves a heat between draws, so what the last draw left is read when the next one comes.
   function close() {
@@ -118,13 +129,14 @@ export function traceWriter(heat, about = {}) {
       draws.push({ dt, ticks })
     },
     sent(message) {
-      const { id, op, handle } = message
-      if (handle != null && !graphs.has(handle)) graphs.set(handle, graphs.size)
+      const { id, op, handle, tx, pair } = message
       const entry = {
         op,
         name: messageName(message),
         digest: messageDigest(message),
-        graph: graphs.get(handle) ?? null,
+        graph: number(graphs, handle) ?? null,
+        tx: number(transactions, tx),
+        pair: number(graphs, pair),
         draw: draws.length - 1,
         send: 0,
         receive: 0,
@@ -209,6 +221,7 @@ export function checkTrace(trace) {
     need(typeof m.op === 'string' && typeof m.name === 'string', `message ${i} has no op or name`)
     need(/^[0-9a-f]{16}$/.test(m.digest), at + ' has no digest')
     need(m.graph === null || amount(m.graph), at + ' names no graph')
+    for (const key of ['tx', 'pair']) need(m[key] === undefined || amount(m[key]), `${at} has a bad ${key}`)
     need(Number.isInteger(m.draw) && m.draw >= sent && m.draw < draws.length, at + ' is out of order')
     sent = m.draw
     need(amount(m.send) && amount(m.receive) && amount(m.took), at + ' has no costs')
@@ -245,6 +258,15 @@ function differ(expected, actual, field = '') {
   return null
 }
 
+// Messages with their graphs numbered as format 1 did, by the messages sent to them alone.
+function renumbered(messages) {
+  const seen = new Map([[null, null]])
+  return messages.map((m) => {
+    if (!seen.has(m.graph)) seen.set(m.graph, seen.size - 1)
+    return { ...m, graph: seen.get(m.graph) }
+  })
+}
+
 const pick = (keys) => (o) => Object.fromEntries(keys.map((k) => [k, o[k]]))
 const show = (v) => (v === undefined ? 'nothing' : JSON.stringify(v))
 
@@ -257,7 +279,7 @@ const show = (v) => (v === undefined ? 'nothing' : JSON.stringify(v))
 // -> { part, index, draw, field, expected, actual, text }. part is heat, draw, event, split, finish,
 // intent, message, clock or count, and draw is null for a heat or a count.
 export function firstDifference(expected, actual, { answers = false } = {}) {
-  const traces = [expected, actual].map(checkTrace)
+  const traces = [expected, actual].map((t) => ({ ...checkTrace(t) }))
   const inferred = traces.some((t) => t.format === 1)
   const found = (part, index, draw, by, name = '') => {
     const where = [part, index, name && `(${name})`, draw !== null && draw !== index && `in draw ${draw}`]
@@ -280,8 +302,11 @@ export function firstDifference(expected, actual, { answers = false } = {}) {
     const draw = t === null ? -1 : trace.draws.findIndex(made)
     return draw < 0 ? trace.draws.length - 1 : draw
   }
+  // A pair that no message had named before takes a number, which format 1 did not count.
+  if (inferred) for (const t of traces) if (t.format !== 1) t.messages = renumbered(t.messages)
   const message = pick([
     ...['name', 'op', 'graph', 'draw', 'digest'],
+    ...(inferred ? [] : ['tx', 'pair']),
     ...(answers ? ['gap', 'place', 'error'] : []),
   ])
   const index = (_, entry, i) => i

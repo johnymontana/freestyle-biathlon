@@ -132,3 +132,71 @@ test('a trace whose draws do not count its entries is refused', () => {
   const found = firstDifference(trace, later)
   assert.deepEqual([found.part, found.draw, found.field], ['clock', 89, 'lengths.events'])
 })
+
+// A trace of `messages` sent in one draw. first: the first id the engine gives, which differs from run to run.
+function sending(messages, first = 1) {
+  const heat = new Heat(course, heatSetup(course, { seed: 3, riders: 2 }).make(), { seed: 3 })
+  const trace = traceWriter(heat)
+  trace.draw(1 / 60, 2)
+  const ids = Object.fromEntries(['a', 'b', 'c', 't', 'u'].map((name, i) => [name, first + 3 * i]))
+  const real = ({ handle, tx, pair, ...m }) => ({ ...m, handle: ids[handle], tx: ids[tx], pair: ids[pair] })
+  messages.forEach((m, i) => trace.sent({ id: first + i, ...real(m) }))
+  return JSON.parse(JSON.stringify(trace.finish()))
+}
+
+test('a message’s transaction and paired graph are numbered and compared', () => {
+  const call = { op: 'call', handle: 'a', statement: 's', params: {} }
+  const begin = { op: 'begin', handle: 'a', rollback: false }
+  const paired = { ...begin, pair: 'b' }
+  const commit = { op: 'commit', tx: 't' }
+  const cases = [
+    // The call inside a transaction, and the same call outside it.
+    [[begin, { ...call, tx: 't' }, commit], [begin, call, commit], 1, 'tx', 0, undefined],
+    [[paired], [begin], 0, 'pair', 1, undefined],
+    // Another transaction than the one before, and another graph.
+    [
+      [{ ...call, tx: 't' }, commit],
+      [
+        { ...call, tx: 't' },
+        { ...commit, tx: 'u' },
+      ],
+      1,
+      'tx',
+      0,
+      1,
+    ],
+    [[paired, { ...paired, pair: 'c' }], [paired, paired], 1, 'pair', 2, 1],
+    // One numbering serves a graph as handle and as pair.
+    [[paired, { ...call, handle: 'b' }], [paired, { ...call, handle: 'c' }], 1, 'graph', 1, 2],
+  ]
+  for (const [one, two, index, field, expected, actual] of cases) {
+    const found = firstDifference(sending(one), sending(two))
+    assert.ok(found, field)
+    const { part, draw, ...by } = found
+    assert.deepEqual([part, by.index, draw, by.field], ['message', index, 0, field], found.text)
+    assert.deepEqual([by.expected, by.actual], [expected, actual], found.text)
+    for (const list of [one, two]) assert.equal(firstDifference(sending(list), sending(list, 700)), null)
+  }
+  const [first, second] = sending([call, { ...call, tx: 't' }]).messages
+  assert.ok(!('tx' in first) && !('pair' in first))
+  assert.equal(second.digest, first.digest)
+  const bad = sending([call])
+  bad.messages[0].tx = 'x'
+  assert.throws(() => firstDifference(bad, bad), /message 0 \(s\) has a bad tx/)
+})
+
+test('a trace of format 1 knows no transaction or pair, and its graphs still compare', () => {
+  const begin = { op: 'begin', handle: 'a', pair: 'b' }
+  const now = sending([begin, { op: 'free', handle: 'c' }, { op: 'free', handle: 'b' }])
+  assert.deepEqual(
+    now.messages.map((m) => m.graph),
+    [0, 2, 1],
+  )
+  // The numbers format 1 gave these messages.
+  const then = old(now)
+  then.messages = now.messages.map(({ pair, ...m }, i) => ({ ...m, graph: i }))
+  assert.equal(firstDifference(then, now), null)
+  const other = edited(then, 'messages', 2, (m) => ({ ...m, graph: 0 }))
+  const found = firstDifference(other, now)
+  assert.deepEqual([found.index, found.field, found.expected, found.actual], [2, 'graph', 0, 2])
+})
