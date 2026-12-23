@@ -232,6 +232,9 @@ if (isMainThread) {
   for (const job of [...pairs, ...marks])
     test(`the graph's rows and the stand-in's race one heat: ${named(job)}`, async (t) => {
       const [graph, standIn] = await Promise.all([result('graph', job), result('standIn', job)])
+      // Two heats in which nobody went round a tree would be equal whatever the rows were. On Garden Wall
+      // some heats have no hold, and the test below asks for one in all of its heats together.
+      if (job.course === 'rising-wolf') assert.ok(holdsIn(graph).length > 0, 'no rider held for a tree')
       // The first event that differs says more than two whole lists.
       const at = graph.events.findIndex((e, i) => JSON.stringify(e) !== JSON.stringify(standIn.events[i]))
       assert.deepEqual([at, graph.events[at]], [at, standIn.events[at]], `event ${at} differs`)
