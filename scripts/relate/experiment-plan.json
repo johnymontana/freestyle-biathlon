@@ -1,10 +1,10 @@
 {
-  "id": "exp-selftest-seed-101",
-  "purpose": "Must be refused: it asks for seed 101.",
+  "id": "exp-selftest-seed-931001",
+  "purpose": "Must be refused: it asks for seed 931001.",
   "blocks": [
     {
       "label": "tuning",
-      "start": 101
+      "start": 931001
     }
   ],
   "seeds": 1,
