@@ -9,18 +9,36 @@
 // times over, from the 2.5th to the 97.5th percentile. The two heats of a seed share its field of riders, so
 // they are not drawn apart.
 // The random numbers start from a fixed seed, so a folder always gives the same result.
-// It passes when the whole interval is below zero at both pacings. Any other course that raced the arm is
-// printed beside it and not judged. 60 fps, other arms and later blocks are passed over.
+// It passes when the whole interval is below zero at both pacings. Garden Wall and Numa Woods must be there,
+// and are printed beside it like any other course that raced the arm. None of them is judged. 60 fps, other
+// arms and later blocks are passed over.
+// It is judged once, on the first block of the racing code, which is found as marks.mjs finds it: in the
+// ledger and every version of it in the repository's history. A second block (decision 14), a retry, a
+// 60 fps follow-up or any other plan gets no verdict. --ledger reads another file, without a history.
 // Exits 0 on a pass, 1 on a miss, and 2 when the results cannot carry a verdict.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
-import { BUILT_FLAGS } from './comparison-plan.mjs'
-import { DEFAULTS, LEDGER, checkPlan, planCells, span } from './measure-plan.mjs'
+import {
+  DEFAULTS,
+  LEDGER,
+  MARK_SEEDS,
+  RACED,
+  REPORTED_ARM as ARM,
+  checkPlan,
+  entryOf,
+  everListed,
+  openRepo,
+  otherFirsts,
+  planCells,
+  span,
+  tellFirsts,
+} from './measure-plan.mjs'
 
 export const JUDGED = 'rising-wolf'
-const ARM = 'trunks'
+// Printed with their intervals beside it, as the rule says, and never judged.
+const BESIDE = ['garden-wall', 'numa-woods']
 const RULES = ['2', '3']
 const FPS = ['unpaced', '30']
 export const SEEDS = 100
@@ -75,20 +93,33 @@ export function interval(seeds) {
 
 // What a cell must have raced: its plan's arguments, and compare.mjs's defaults where the plan is silent.
 function expected(args) {
-  const options = { ...DEFAULTS, candidate: 'off', mind: 'built', ...BUILT_FLAGS }
+  const options = { ...DEFAULTS, ...RACED }
   for (let i = 0; i < args.length; i += 2) options[args[i].slice(2)] = args[i + 1]
   return Object.fromEntries(Object.entries(options).map(([key, value]) => [key, String(value)]))
 }
 
+// What each column must be. A row says it too: only the heat of a mind has turns and intents, and only that of
+// a mind that learns of trees counts the trunks it knew.
+const COLUMNS = [
+  { name: 'mind', knows: 'saw', learns: true },
+  { name: ARM, knows: 'none', learns: false },
+]
+const isMind = (heat) => heat?.turns > 0 && heat.intents !== undefined
+const isLearning = (heat) => heat.trunksKnown !== null && typeof heat.trunksKnown === 'object'
+
 // The heats of one cell, each { seed, rules, fps, course, on, off }, with falls for on and off.
 function readCell(folder, name, options) {
-  const { settings, seeds, report } = load(join(folder, name), 'report.json')
+  const { settings, switches, seeds, report } = load(join(folder, name), 'report.json')
   const { baseline } = load(join(folder, name), 'baseline.json')
   for (const key of new Set([...Object.keys(options), ...Object.keys(settings ?? {})]))
     need(
       ['json', 'save-baseline'].includes(key) || settings?.[key] === options[key],
       `${name} raced --${key} ${settings?.[key]}, not ${options[key] ?? 'left out'}`,
     )
+  for (const { name: column, knows } of COLUMNS) {
+    const own = column === ARM ? switches?.arms?.[ARM] : switches?.mind
+    need(own?.knows === knows, `${name} raced the column ${column} with knows ${own?.knows}, not ${knows}`)
+  }
   const courses = options.courses.split(',')
   need(
     isDeepStrictEqual(
@@ -109,6 +140,13 @@ function readCell(folder, name, options) {
       const [on, off] = [row.mind?.falls, row[ARM]?.falls]
       for (const falls of [on, off])
         need(Number.isInteger(falls) && falls >= 0, `${name} lacks the falls of seed ${row.seed}`)
+      for (const { name: column, learns } of COLUMNS) {
+        const heat = row[column]
+        const wrong = !isMind(heat)
+          ? 'a heat without minds'
+          : isLearning(heat) !== learns && `a mind that learns of ${learns ? 'no tree' : 'trees'}`
+        need(!wrong, `${name} has in the column ${column} ${wrong}, on seed ${row.seed}`)
+      }
       return { seed: row.seed, rules: options.rules, fps: options.fps, course: courses[i], on, off }
     })
     // The saved heats must be the ones behind the cell's own report.
@@ -124,7 +162,32 @@ function readCell(folder, name, options) {
   })
 }
 
-export function readLearning(folder, ledger) {
+// Throws unless the plan is the first block of its racing code: this mark has no second try. Returns what a
+// reader must know of other blocks, in words. `history` holds the entries of every version of the ledger.
+function checkFirst(plan, ledger, history, { code, race }) {
+  const known = [...ledger, ...history]
+  const { id } = plan
+  const entry = entryOf(plan, ledger)
+  const isFirst = (e) => e.seeds >= MARK_SEEDS && e.secondOf === undefined && e.after === undefined
+  const first = known.find((e) => isFirst(e) && e.plan !== id && (e.race ?? race) === race)
+  const told =
+    'Learned trees are judged once, on the first block. ' +
+    (first
+      ? `The first block of this racing code is plan ${first.plan}, seeds ${span(first)}`
+      : 'No other first block is registered for this racing code')
+  need(!plan.second, `plan ${id} is the second block of plan ${plan.second?.of}. ${told}`)
+  need(!plan.sixty, `plan ${id} is the 60 fps follow-up of plan ${plan.sixty?.of}. ${told}`)
+  need(entry, `plan ${id} has no registered range of ${MARK_SEEDS} seeds. ${told}`)
+  need(entry.after === undefined, `plan ${id} is a retry after plan ${entry.after}. ${told}`)
+  need(
+    entry.code === code && entry.race === race,
+    `plan ${id} raced code ${code} (race key ${race}), and its ledger entry is for other code`,
+  )
+  return tellFirsts(entry, otherFirsts(entry, known))
+}
+
+// `history` holds the entries of every earlier version of the ledger, or is null when they are not known.
+export function readLearning(folder, ledger, history = null) {
   need(existsSync(folder), folder + ' does not exist')
   const names = readdirSync(folder, { withFileTypes: true })
     .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
@@ -132,14 +195,17 @@ export function readLearning(folder, ledger) {
     .sort()
   need(names.length > 0, folder + ' holds no cells')
   const records = names.map((name) => ({ name, ...load(join(folder, name), 'measure.json') }))
-  const [{ commit, code, plan }] = records
+  const [{ commit, code, race, plan }] = records
   need(/^[0-9a-f]{40}$/.test(commit), `${names[0]} does not name its commit`)
+  for (const key of [code, race])
+    need(/^[0-9a-f]{64}$/.test(key), `${names[0]} does not have the keys of its code`)
   for (const other of records) {
     need(other.commit === commit, `${names[0]} and ${other.name} raced different commits`)
-    need(other.code === code, `${names[0]} and ${other.name} raced different code`)
+    need(other.code === code && other.race === race, `${names[0]} and ${other.name} raced different code`)
     need(isDeepStrictEqual(other.plan, plan), `${names[0]} and ${other.name} hold different plans`)
   }
   checkPlan(plan, ledger)
+  const notes = checkFirst(plan, ledger, history ?? [], { code, race })
   for (const [name, value] of Object.entries(plan.flags ?? {}))
     need(
       value === DEFAULTS[name],
@@ -148,7 +214,6 @@ export function readLearning(folder, ledger) {
   const ranges = ledger.filter((entry) => entry.plan === plan.id)
   need(ranges.length === 1, `plan ${plan.id} needs one registered range, and has ${ranges.length}`)
   const first = { start: ranges[0].start, seeds: SEEDS }
-  need(ranges[0].seeds >= SEEDS, `the range of plan ${plan.id} has fewer than ${SEEDS} seeds`)
   const end = first.start + SEEDS
 
   const cells = new Map(planCells(plan).map((cell) => [cell.name, cell]))
@@ -164,7 +229,13 @@ export function readLearning(folder, ledger) {
     return readCell(folder, name, options)
   })
 
-  const courses = [...new Set([JUDGED, ...heats.map((h) => h.course)])]
+  const raced = new Set(heats.map((h) => h.course))
+  const missing = [JUDGED, ...BESIDE].filter((course) => !raced.has(course))
+  need(
+    !missing.length,
+    `the arm ${ARM} on seeds ${span(first)} lacks ${missing.join(' and ')}. The rule judges ${JUDGED} and prints ${BESIDE.join(' and ')} beside it`,
+  )
+  const courses = [...new Set([JUDGED, ...BESIDE, ...raced])]
   const results = courses.flatMap((course) =>
     FPS.map((fps) => {
       // By ruleset, the heats of every seed in order.
@@ -198,6 +269,9 @@ export function readLearning(folder, ledger) {
     }),
   )
   return {
+    // First, so that nobody reads a verdict without them.
+    notes,
+    ledgerHistory: history !== null,
     plan: plan.id,
     commit,
     seeds: span(first),
@@ -209,7 +283,7 @@ export function readLearning(folder, ledger) {
 const pace = (fps) => (fps === 'unpaced' ? fps : fps + ' fps')
 const signed = (v) => (v > 0 ? '+' : '') + v.toFixed(3)
 
-export function render({ plan, commit, seeds, results, pass }) {
+export function render({ notes, ledgerHistory, plan, commit, seeds, results, pass }) {
   const head = [
     'course',
     'pacing',
@@ -231,7 +305,13 @@ export function render({ plan, commit, seeds, results, pass }) {
     r.pass === null ? 'not judged' : r.pass ? 'pass' : 'MISS',
   ])
   return [
+    ...notes,
     `Learned trees, plan ${plan}, commit ${commit}, seeds ${seeds}, rules 2 and 3 together. Falls a heat.`,
+    ...(ledgerHistory
+      ? []
+      : [
+          'Other blocks were looked up in the given ledger file alone, not in the history of the repository.',
+        ]),
     [head, head.map(() => '---'), ...body].map((r) => `| ${r.join(' | ')} |`).join('\n'),
     `The interval is the ${DRAWS} bootstrap means' 2.5th to 97.5th percentile, over seeds.`,
     pass
@@ -246,14 +326,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       allowPositionals: true,
       options: {
         json: { type: 'boolean' },
-        ledger: { type: 'string', default: fileURLToPath(new URL('../../' + LEDGER, import.meta.url)) },
+        ledger: { type: 'string' },
       },
     })
     need(
       positionals.length === 1,
       'usage: node scripts/relate/learning-mark.mjs <folder> [--json] [--ledger FILE]',
     )
-    const result = readLearning(positionals[0], JSON.parse(readFileSync(values.ledger, 'utf8')))
+    const root = fileURLToPath(new URL('../../', import.meta.url))
+    const ledger = JSON.parse(readFileSync(values.ledger ?? join(root, LEDGER), 'utf8'))
+    // An entry that was taken out of the ledger still tells of a block.
+    const result = readLearning(positionals[0], ledger, values.ledger ? null : everListed(openRepo(root)))
     console.log(values.json ? JSON.stringify(result, null, 2) : render(result))
     process.exitCode = result.pass ? 0 : 1
   } catch (error) {
