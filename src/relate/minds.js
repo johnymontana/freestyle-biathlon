@@ -40,8 +40,13 @@ import { turn as turnRead } from './statements/mind.js'
 export const LAG = 12
 
 // The unwritten records a rider keeps for its next turns. Past this the oldest is dropped, so a
-// record that can never be written holds up the ones behind it for three turns at most.
+// record that can never be written holds up the ones behind it for three turns at most, unless it is
+// one of its strikes that cannot be written.
 const BACKLOG = 3
+// How often a dropped record's strikes pass to the next one. They are written first there, so one that
+// can never be written keeps every record of its rider out until it is let go: for 15 turns after its
+// own, three seconds or more. What else those turns saw is dropped as from any record.
+export const HAND_ONS = 12
 
 // How a rider comes to know a tree on the piste that was struck, each level knowing at least what the
 // one before it does:
@@ -541,14 +546,26 @@ export async function openMinds(
     records.reasons[reason] = (records.reasons[reason] ?? 0) + 1
   }
 
+  // Takes from `list` what may still pass to another record, and leaves in it what may not.
+  const handedOn = new WeakMap()
+  function handOn(list) {
+    const times = (x) => handedOn.get(x) ?? 0
+    const all = list.splice(0)
+    list.push(...all.filter((x) => times(x) >= HAND_ONS))
+    const on = all.filter((x) => times(x) < HAND_ONS)
+    for (const x of on) handedOn.set(x, times(x) + 1)
+    return on
+  }
+
   // Drops the oldest record that could not be written. Later turns took its intent as the one held,
   // so the next record writes it, unless that has a newer one. The next also takes over the strikes
-  // it held, and what a source of trunks was to be told: no later turn would see those again.
+  // it held, and what a source of trunks was to be told: no later turn would see those again. Both are
+  // let go after HAND_ONS, and a strike then counts as dropped.
   function dropOldest(state) {
     const { record, witnessed } = state.backlog.shift()
     const next = state.backlog[0]
-    next.record.strikes.unshift(...record.strikes.splice(0))
-    next.witnessed.unshift(...witnessed)
+    next.record.strikes.unshift(...handOn(record.strikes))
+    next.witnessed.unshift(...handOn(witnessed))
     stats.records.dropped += observations(record)
     if (record.intent) next.record.intent ??= { t: record.t, ...record.intent }
   }
