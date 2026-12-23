@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 
 // Check that CDP actually slows the execution context running the database.
 // Use the lower quartile to limit noise from other jobs and browser startup.
-function calibrate() {
+export function calibrate() {
   const samples = []
   let check = 0
   for (let i = 0; i < 9; i++) {
@@ -19,7 +19,10 @@ function calibrate() {
 // second measurement, run the same release module in a separate renderer with
 // its own CPU throttle. A MessagePort keeps structured cloning and asynchronous
 // round trips. The module, its WASM clock and all the deadlines are unchanged.
-async function raceFrame(page, rate) {
+// The page starts the worker by posting the frame a module's path and a port for it.
+// inspect: hook the port until seven minds have opened, for readRaceMinds below.
+// -> { origin, before, after, factor }: where to post, and calibrate()'s ms before and after slowing.
+export async function raceFrame(page, rate, { inspect = rate === 6 } = {}) {
   const url = new URL('/race-worker-frame.html', page.url())
   url.hostname = 'localhost' // A different site from 127.0.0.1 on the same preview server.
   await page.route(
@@ -50,8 +53,8 @@ async function raceFrame(page, rate) {
   console.log('Race renderer CPU calibration', { rate, before: before.ms, after: after.ms, factor })
   assert.equal(after.check, before.check)
   assert.ok(before.ms > 0 && (rate === 1 || factor > rate / 2), 'race renderer slowdown unconfirmed')
-  await frame.evaluate(attachWorker, { game: new URL(page.url()).origin, inspect: rate === 6 })
-  return url.origin
+  await frame.evaluate(attachWorker, { game: new URL(page.url()).origin, inspect })
+  return { origin: url.origin, before: before.ms, after: after.ms, factor }
 }
 
 // This function runs in the isolated renderer.
@@ -148,7 +151,7 @@ export async function readRaceMinds(page, run) {
 }
 
 export async function watchRaceWorker(page, rate, slow) {
-  const renderer = slow ? await raceFrame(page, rate) : null
+  const renderer = slow ? (await raceFrame(page, rate)).origin : null
   await page.evaluate((renderer) => {
     const probe = (window.glacierRaceProbe = { starts: 0, timeouts: {}, messages: [] })
     // Observe the same deltas charged to spent(). A second message listener
