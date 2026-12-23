@@ -28,7 +28,7 @@ import { contest, record, track } from '../rivals/learn.js'
 import { FRAME_BUDGET_MS, meter, scheduler } from './scheduler.js'
 import { isPast, keep } from '../rivals/holds.js'
 import { execute, intent, laneOf, live, onlyHolds } from '../rivals/intent.js'
-import { perceive as perceiveRace } from '../rivals/perceive.js'
+import { VIEW, perceive as perceiveRace } from '../rivals/perceive.js'
 import { mindSeed } from './seed.js'
 import { startGate } from './gossip.js'
 import { turn as turnRead } from './statements/mind.js'
@@ -74,6 +74,16 @@ function crowded(rider, heat, lane) {
 // The falls that write a crash belief: losing balance is what ice and wells do to a rider.
 // Trees, landings and knockdowns say nothing about the snow.
 const crash = (e) => e.kind === 'fall' && e.cause === 'balance'
+
+// Every rider in a rider's view, by the rule of perceive(), with where it is and what it is down for: for
+// a source of rows (openMinds), which hears of no other rider.
+function ridersInView(rider, heat) {
+  const { d, line } = rider.race
+  return heat.riders
+    .filter(({ race: b }) => b !== rider.race && b.phase === 'ski' && b.line?.i === line?.i)
+    .filter(({ race: b }) => b.d - d <= VIEW.ahead && d - b.d <= VIEW.behind)
+    .map(({ id, race: b }) => ({ id, d: b.d, lateral: b.lateral, down: b.down?.cause ?? null }))
+}
 
 // The rider can cross the entrance during the 12-tick decision lag or while
 // holding a veto. Check the approach again on both live and recorded inputs.
@@ -225,10 +235,12 @@ export async function openMinds(
     hazards = true,
     veto = true,
     // Where a rider's rows of known trunks and of fork entrances come from (holdsFor in ./think.js):
-    // { rows(rider, { d, line, next }), observe?(rider, witnessed) } or null for none. A turn reads its
-    // rows with its decision, next being the first event that came after it began. observe gets what a
-    // turn witnessed, and where the rider was, once that turn's record is written, so the rider's next
-    // turn is the first to read it.
+    // { rows(rider, { d, lateral, line, next }, witnessed), observe?(rider, witnessed) } or null for none.
+    // A turn reads its rows with its decision, next being the first event that came after it began.
+    // witnessed is what the turn perceived as it began: the events from `from` up to `to`, those
+    // perceive() reported (seen), where the rider was (at) and the riders in its view. The trunks'
+    // observe gets it once that turn's record is written, so the rider's next turn is the first to
+    // read what observe learns.
     trunks = null,
     entry = null,
     history = true,
@@ -579,6 +591,13 @@ export async function openMinds(
       held: state.held,
     }
     const snap = { d: race.d, x: race.x, lateral: race.lateral, line: race.line }
+    const witnessed = {
+      from: last?.next ?? state.since,
+      to: seen.next,
+      seen: seen.seen,
+      at: snap,
+      riders: trunks || entry ? ridersInView(rider, heat) : [],
+    }
     const persona = rider.persona
     const fork = forks?.get(race.next)
     // Last turn's sightings are now in the graph. This turn sees current traffic and reads
@@ -604,7 +623,10 @@ export async function openMinds(
       decision.learn = { ...priorRank, ...opportunity }
     const trees = snap.line ? undefined : inSight(at, persona)
     const holds = holdsFor(
-      { trunks: trunks?.rows(rider, { ...snap, next: seen.next }), entries: entry?.rows(rider, snap) },
+      {
+        trunks: trunks?.rows(rider, { ...snap, next: seen.next }, witnessed),
+        entries: entry?.rows(rider, snap, witnessed),
+      },
       snap.d,
       hold.holds(rider) ?? [],
     )
@@ -643,7 +665,6 @@ export async function openMinds(
       intent: sig === held ? null : it,
     }
     const looked = look ? { station, lane } : from
-    const witnessed = { from: last?.next ?? state.since, to: seen.next, seen: seen.seen, at: snap }
     await save(state, { record, next: seen.next, looked, sig, witnessed }, pending)
     // With its record unwritten the rider can still plan, on what its graph held before.
     if (stopped) return

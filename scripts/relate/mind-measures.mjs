@@ -175,6 +175,11 @@ export function treeFalls(events, trees, learned = null) {
   }
 }
 
+// Falls in the first metres of the course, where the field is still together. A diagnostic for who lines
+// up for a fork at the start, and no evidence of an effect on its own.
+export const START = 100
+export const startFalls = (events) => events.filter((e) => e.kind === 'fall' && e.d <= START).length
+
 // Only pair a rider at stations where both races put them on the piste. A fork
 // taken in just one race counts as a branch difference, not a row of lane changes.
 // Each changed lane is one rider-station observation, not one causal intervention.
