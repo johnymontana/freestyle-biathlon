@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { lines, makeCourse } from '../src/geo.js'
-import { PROFILES, canonical, cellId, courseLattice, latticeHash } from '../src/relate/lattice.js'
+import {
+  PROFILES,
+  canonical,
+  cellId,
+  courseLattice,
+  edgePrice,
+  laneSpread,
+  latticeHash,
+} from '../src/relate/lattice.js'
+import { branch, branchTypes } from '../src/speed.js'
 import { STEP } from '../src/terrain.js'
 import { grid } from './grid.js'
 
@@ -61,6 +71,29 @@ test('every edge names its ends, a cost for each profile and its risk', () => {
       assert.deepEqual(Object.keys(e).sort(), keys)
       for (const name of PROFILES) assert.ok(Number.isFinite(e[name]) && e[name] >= 0)
     }
+})
+
+test('the edge price is the mean drain over the lanes a rider may take, in seconds of recovery', () => {
+  const { narrow, drain, recovery } = branch.shortcut
+  const lanes = 20000
+  for (const off of [0, 0.5, 1, 2, 3, 4]) {
+    let sum = 0
+    for (let i = 0; i < lanes; i++)
+      sum += Math.max(0, Math.abs(off + laneSpread * ((2 * i + 1) / lanes - 1)) - narrow)
+    const mean = (sum / lanes) * drain * recovery
+    assert.ok(Math.abs(edgePrice('shortcut', off) - mean) < 1e-6, `${off} m`)
+  }
+  // Nothing while every lane stays on the narrow line, so the middle of a shortcut costs its skiing time.
+  assert.equal(edgePrice('shortcut', narrow - laneSpread), 0)
+  assert.ok(edgePrice('shortcut', 2) > 0.5)
+  for (const type of branchTypes)
+    if (branch[type].narrow === Infinity) assert.equal(edgePrice(type, 4), 0, type)
+})
+
+test('laneSpread is the lane the rival policy draws', () => {
+  // The policy is frozen and keeps the constant to itself.
+  const policy = readFileSync(new URL('../src/rivals/policy.js', import.meta.url), 'utf8')
+  assert.equal(Number(/^const LANE_SPREAD = ([\d.]+)$/m.exec(policy)[1]), laneSpread)
 })
 
 test('canonical orders object keys by key', () => {
