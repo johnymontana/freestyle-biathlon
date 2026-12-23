@@ -115,11 +115,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node --test --test-isolation=none tests/circuit/memory.test.js
 
-  # Run both built browser checks on isolated runners, each under the
-  # original 30-minute ceiling. Smoke tests cannot delay the frame probe.
+  # Run both built browser checks on isolated runners. Smoke tests cannot delay
+  # the frame probe. The probe needs one heat and may race three more for heats
+  # that were slowed too little. The slowest took 14.4 minutes in the logs of 31
+  # jobs up to 23 December 2026: 4 of them, 1 minute of setup and 0.2 a heat for
+  # reading the slowdown make 60.
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
