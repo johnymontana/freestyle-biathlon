@@ -104,8 +104,13 @@ for (const [what, name, nth, map] of [
   ['the first of three strikes', 'mind.recordStrike', 1, false],
   ['a strike between two others', 'mind.recordStrike', 2, false],
   ['the last of three strikes', 'mind.recordStrike', 3, false],
+  ['a sighting', 'mind.sawSnow', 1, false],
+  ['a sighting, priced on a map,', 'mind.recordSnow', 1, true],
   ['the revision of a belief seen again', 'mind.reviseLocal', 1, false],
-  ['the revision of a belief seen again, on a map', 'mind.reviseLocal', 1, true],
+  ['the revision of a belief seen again, on a map,', 'mind.reviseLocal', 1, true],
+  ['a crash', 'mind.crashed', 1, false],
+  ['the revision after a crash', 'mind.reviseSeen', 1, false],
+  ['the revision of a belief found untrue', 'mind.reviseLocal', 2, false],
 ])
   test(`a record is refused whole when ${what} writes nothing`, async (t) => {
     const mind = await openMind(t, map)
