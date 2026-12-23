@@ -38,14 +38,17 @@ const rows = await pool(import.meta.url, jobs, async ({ c, seed, arm, half }) =>
   const on = half === 2 ? new Set(ids) : half === 3 ? new Set() : halfOf(ids, seed, half)
   const [yes, no] = sides(arm)
   const trial = []
+  // SKEPTIC: when each rider passes the merge of the last fork with a sign, and falls between 200 m out and there.
+  const g = course.glades.filter((x) => x.type === 'shortcut').at(-1), rejoin = {}
   const { heat, field } = await runMindHeat(course, entries, {
     seed, rules, fps, start: setup.start, engine, ...worlds.get(c), lines: setup.lines, brains: entries.brains, ...setup.options,
+    each: (h) => { for (const r of h.riders) if (rejoin[r.id] == null && r.race.d >= g.exit + 5) rejoin[r.id] = h.clock },
     per: (id) => (on.has(id) ? yes() : no()),
     onTrial: (t) => trial.push([t.rider, +t.gap.toFixed(1), t.take, +(t.now - t.clock).toFixed(3), t.saving == null ? null : +t.saving.toFixed(3)]),
   })
   const reasons = {}
   for (const i of heat.intents) reasons[i.reason] = (reasons[i.reason] ?? 0) + 1
-  return { c, seed, rules, fps, arm, half, on: [...on], out: outcomes(heat), intents: reasons.payoff ?? 0, turns: field.stats.turns, late: field.stats.late, trial }
+  return { c, seed, rules, fps, arm, half, on: [...on], out: outcomes(heat), intents: reasons.payoff ?? 0, turns: field.stats.turns, late: field.stats.late, trial, rejoin, through: Object.fromEntries(ids.map((id) => [id, heat.events.filter((e) => e.kind === 'fall' && e.rider === id && e.d >= g.enter - 200 && e.d < g.exit + 5).length])) }
 })
 appendFileSync(`${OUT}mind-r${rules}-${fps}.jsonl`, rows.map((r) => JSON.stringify(r)).join('\n') + '\n')
 console.log('done', arms, rules, fps, list, first, count, rows.length)

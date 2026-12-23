@@ -23,6 +23,22 @@ const feature = (arm) => {
       },
     })
   }
+  // SKEPTIC: own takes the best mean in the rider's own record, over all opponents; pair prefers its record against this opponent.
+  if (kind === 'own' || kind === 'pair') {
+    const t = tableOf(x)
+    return (id) => ({
+      mode: 'force',
+      force: (o) =>
+        o.choices
+          .map((c) => {
+            const m = t[id] ?? {}
+            const p = kind === 'pair' ? m[[o.context, c, o.target].join('|')] : null
+            return [c, p?.n >= 5 ? p : m[[o.context, c, '*'].join('|')]]
+          })
+          .filter(([, v]) => v && v.n >= 10)
+          .sort((a, b) => b[1].mean - a[1].mean)[0]?.[0],
+    })
+  }
   if (kind === 'always') return () => ({ mode: 'force', force: (o) => (o.rule === 'shove' ? null : x) })
   if (kind === 'never') return () => ({ mode: 'force', force: (o) => (o.rule === 'shove' ? 'settle' : null) })
   throw new Error(arm)
