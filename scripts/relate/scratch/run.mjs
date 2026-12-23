@@ -33,7 +33,7 @@ if (!isMainThread) {
     for (let seed = lo; seed <= hi; seed++) for (const arm of arms.split(',')) for (const course of courses.split(',')) for (const rules of ruleList.split(',')) {
       const f = file({ arm, course, rules })
       if (!have.has(f)) have.set(f, new Set(existsSync(f) ? readFileSync(f, 'utf8').trim().split('\n').map((l) => +/"seed":(\d+)/.exec(l)[1]) : []))
-      if (!have.get(f).has(seed)) todo.push({ arm, course, rules, seed, passages: arm === 'control' && !courses.startsWith('logan') })
+      if (!have.get(f).has(seed)) todo.push({ arm, course, rules, seed, passages: false })
     }
   }
   const stop = Date.now() + Number(v.minutes) * 60000
