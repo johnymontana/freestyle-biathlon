@@ -6,14 +6,17 @@
 // 0.95 times. The ratio is the mean over seeds for the mind over the mean for the control, the same
 // means compare.mjs reports, before rounding. The 95% interval, from the variance of the paired
 // seeds, is information only. Tuning blocks and the arms with one feature off are not judged.
-// Exits 0 when every cell passes, 1 when any misses, and 2 when the evidence is incomplete or
-// inconsistent, with no verdict.
+// There is a verdict only on the full shape of #430 (marksGaps in measure-plan.mjs): 400 held-out
+// seeds, both rulesets, all three pacings, the comparison courses and the default field. On anything
+// less the ratios are printed as information, with what is missing.
+// Exits 0 when every cell passes, 1 when any misses, and 2 when there is no verdict, because the plan
+// falls short of that shape or the evidence is incomplete or inconsistent.
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
-import { LEDGER, checkPlan, heldOutBlocks, planCells, span } from './measure-plan.mjs'
+import { DEFAULTS, LEDGER, checkPlan, heldOutBlocks, marksGaps, planCells, span } from './measure-plan.mjs'
 
 export const MARKS = [
   { name: 'falls', title: 'Falls per heat', row: 'falls', report: 'fallsPerHeat', most: 1.05 },
@@ -25,8 +28,8 @@ export const MARKS = [
     least: 0.95,
   },
 ]
-// The seeds the marks are judged on (#430).
-const SEEDS = 400
+// Settings compare.mjs records that change where it writes, not what it races.
+const OUTPUT = ['json', 'save-baseline']
 
 const need = (ok, message) => {
   if (!ok) throw new Error(message)
@@ -70,13 +73,14 @@ function readCell(folder, { name, args }, courses) {
   const dir = join(folder, name)
   const { settings, seeds, report } = load(dir, 'report.json')
   const { baseline } = load(dir, 'baseline.json')
-  for (let i = 0; i < args.length; i += 2) {
-    const key = args[i].slice(2)
+  // compare.mjs records its defaults too, so a setting the plan leaves out must be at its default.
+  const planned = Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, String(value)]))
+  for (let i = 0; i < args.length; i += 2) planned[args[i].slice(2)] = args[i + 1]
+  for (const key of new Set([...Object.keys(planned), ...Object.keys(settings ?? {})]))
     need(
-      settings?.[key] === args[i + 1],
-      `${name} raced --${key} ${settings?.[key]}, not ${args[i + 1]} as its plan says`,
+      OUTPUT.includes(key) || settings?.[key] === planned[key],
+      `${name} raced --${key} ${settings?.[key]}, not ${planned[key] ?? 'left out'} as its plan says`,
     )
-  }
   need(
     Array.isArray(report) &&
       isDeepStrictEqual(
@@ -206,10 +210,7 @@ export function readMarks(folder, ledger) {
   }
   const checks = results.flatMap((r) => MARKS.map(({ name }) => r[name].pass))
   const seeds = ranges.reduce((n, r) => n + r.seeds, 0)
-  const notes = []
-  if (seeds < SEEDS) notes.push(`The marks ask for ${SEEDS} held-out seeds. This plan has ${seeds}.`)
-  if (plan.rules.length < 2 || plan.fps.length < 3)
-    notes.push('The marks ask for rules 2 and 3, each unpaced and at 60 and 30 fps. This plan has fewer.')
+  const gaps = marksGaps(plan, ledger)
   return {
     plan: plan.id,
     commit,
@@ -219,8 +220,9 @@ export function readMarks(folder, ledger) {
     cells: results,
     checks: checks.length,
     misses: checks.filter((pass) => !pass).length,
-    pass: checks.every(Boolean),
-    notes,
+    // Null when there is no verdict, whatever the ratios are.
+    pass: gaps.length ? null : checks.every(Boolean),
+    gaps,
   }
 }
 
@@ -247,11 +249,14 @@ export function render(result, markdown = false) {
       )
       .join('\n')
   }
-  const { plan, commit, flags, ranges, checks, misses, pass, notes } = result
+  const { plan, commit, flags, ranges, checks, misses, pass, gaps } = result
   const set = Object.entries(flags).map(([k, v]) => `, ${k} ${v}`)
-  const verdict = pass
-    ? `PASS: all ${checks} checks meet their mark.`
-    : `MISS: ${misses} of ${checks} checks miss their mark.`
+  const judged = pass !== null
+  const verdict = !judged
+    ? `No verdict: the marks also need ${gaps.join(', ')}.`
+    : pass
+      ? `PASS: all ${checks} checks meet their mark.`
+      : `MISS: ${misses} of ${checks} checks miss their mark.`
   const parts = [
     `Plan ${plan}, commit ${commit}, held-out seeds ${ranges.join(', ')}${set.join('')}.`,
     ...MARKS.map((mark) => {
@@ -268,13 +273,14 @@ export function render(result, markdown = false) {
           r.mind.toFixed(3),
           shown(mark, r),
           r.interval ? r.interval.map((v) => v.toFixed(3)).join(' to ') : 'n/a',
-          r.pass ? 'pass' : 'MISS',
+          judged ? (r.pass ? 'pass' : 'MISS') : r.pass ? 'within' : 'outside',
         ]
       })
       return (markdown ? `**${title}**` : title) + '\n\n' + table(body)
     }),
-    'Judged on the ratio alone. The interval is information only.',
-    ...notes,
+    judged
+      ? 'Judged on the ratio alone. The interval is information only.'
+      : 'These ratios are information only.',
     markdown ? `**${verdict}**` : verdict,
   ]
   return parts.join('\n\n')
@@ -296,7 +302,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     )
     const result = readMarks(positionals[0], JSON.parse(readFileSync(values.ledger, 'utf8')))
     console.log(values.json ? JSON.stringify(result, null, 2) : render(result, values.markdown))
-    process.exitCode = result.pass ? 0 : 1
+    process.exitCode = result.pass === null ? 2 : result.pass ? 0 : 1
   } catch (error) {
     console.error('No verdict: ' + error.message)
     process.exitCode = 2
