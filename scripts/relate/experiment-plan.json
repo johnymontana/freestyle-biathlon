@@ -1,11 +1,10 @@
 {
-  "id": "exp-example",
-  "purpose": "An example. This id never starts anything, so give your experiment its own.",
+  "id": "exp-selftest-4",
+  "purpose": "Shows that a plan still starts now that compare.mjs must be an ordinary file.",
   "blocks": [{ "label": "tuning", "start": 1 }],
-  "seeds": 10,
-  "rules": [2, 3],
-  "fps": ["unpaced", 60],
-  "courses": ["logan-pass", "rising-wolf"],
-  "ablate": ["map", "payoffs"],
-  "flags": { "learning": "off" }
+  "seeds": 2,
+  "rules": [3],
+  "fps": [60],
+  "courses": ["logan-pass"],
+  "ablate": ["map"]
 }
