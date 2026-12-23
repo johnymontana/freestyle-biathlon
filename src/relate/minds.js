@@ -624,9 +624,9 @@ export async function openMinds(
             whole = await applyRecord(paced, mind, entry.record, stale)
           } finally {
             // Each call here commits on its own, the strikes first. They are in the graph even if a
-            // later part of the record is not.
+            // later part of the record is not, and a source in its place hears of them as soon.
             learned(state)
-            if (!entry.record.strikes.length) tellSource(state, entry)
+            tellSource(state, entry)
           }
           if (!whole) {
             if (stopped) return failRecord(pending, 'stopped')
