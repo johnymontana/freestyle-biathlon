@@ -1,15 +1,22 @@
 {
-  "id": "exp-arms-1",
-  "purpose": "Which features change outcomes once every turn is recorded: map, learned prices, payoffs and the trial, on against off, on tuning seeds 1 to 100, plus the frame checks, for the writes branch merged with the package branch.",
+  "id": "exp-attrib-1",
+  "purpose": "Which source of a mind's intents costs overtakes or adds falls: route lanes, the trial's refusal, payoffs, hazard lanes, feelings and the recover intent off in turn, and all off at once (must race as the control). Tuning seeds 1 to 100.",
   "blocks": [
-    { "label": "tuning-a", "start": 1 },
-    { "label": "tuning-b", "start": 51 }
+    {
+      "label": "tuning-a",
+      "start": 1
+    },
+    {
+      "label": "tuning-b",
+      "start": 51
+    }
   ],
   "seeds": 50,
   "rules": [2, 3],
-  "fps": ["unpaced", 60, 30],
+  "fps": ["unpaced", 30],
   "courses": ["logan-pass", "rising-wolf", "lake-mcdonald"],
-  "ablate": ["map", "knowledge", "payoffs", "what-if", "repeat"],
-  "flags": { "learning": "off" },
-  "frames": [1, 4, 6]
+  "ablate": ["map", "what-if", "payoffs", "hazards", "feelings", "recover", "bare"],
+  "flags": {
+    "learning": "off"
+  }
 }
