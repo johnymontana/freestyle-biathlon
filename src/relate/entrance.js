@@ -1,6 +1,7 @@
 // The forks a rider can only get into by moving across before a jump, and who moves across for one.
 // Plain JavaScript over what every rider can see: the public map and the riders in view. Whether a fork
-// is worth it, and by how much, is for the rider's own graph (./trial.js).
+// is worth it, and by how much, is for the rider's own graph (./trial.js). Since that says yes almost
+// everywhere, a fixed rule for each fork gives nearly the same heats: the graph gives the reason.
 import { passMargin } from '../heat.js'
 
 // Metres a rider flies from the jump before a fork, as traced on four of them, and the approach within

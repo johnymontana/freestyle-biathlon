@@ -404,6 +404,16 @@ test('a trial that throws costs that rider its ways, warns once, and nobody else
   assert.deepEqual(held, [unlucky + '@1'])
 })
 
+test('when every trial throws there is one warning, and nobody has a way', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const trial = () => Promise.reject(new Error('mind.wayIn: no'))
+  const s = await stage(t, { db: { ...engine, trial } })
+  assert.equal(warn.mock.callCount(), 1)
+  const { tried, failed, found } = s.field.stats.ways
+  assert.deepEqual([tried, failed, found], [3, 3, []])
+  assert.equal((await s.look()).read, 'mind.turn')
+})
+
 test('an engine that fails while opening leaves the riders to the rule, and the heat finishes', async () => {
   const { RelateDb } = await loadEngine()
   for (const last of [false, true]) {

@@ -6,13 +6,14 @@ import { tryLine, wayIn } from './statements/shortcut.js'
 
 // One fork, as doorTrial() in ./map.js gives its facts: the cells the rider starts from and merges at,
 // the key of the door and its price. The transaction is always rolled back. No frame waits for it, so
-// it has no time limit. -> { fork, saves }, the seconds saved, or null when the piste is as quick.
-export function tryFork(engine, handle, { fork, from, to, key, price }) {
+// it has no time limit. calls, if given, gets the ms of each statement.
+// -> { fork, saves }, the seconds saved, or null when the piste is as quick.
+export function tryFork(engine, handle, { fork, from, to, key, price }, calls) {
   return engine.transaction(
     handle,
     async (tx) => {
-      if ((await tx.call(tryLine, { keys: [key], prices: { [key]: price } })) === null) return null
-      const rows = await tx.call(wayIn, { from, to })
+      if ((await tx.call(tryLine, { keys: [key], prices: { [key]: price } }, calls)) === null) return null
+      const rows = await tx.call(wayIn, { from, to }, calls)
       if (!rows?.length) return null
       const [way] = rows
       if (rows.length > 1 || way.fork !== fork)
@@ -24,20 +25,27 @@ export function tryFork(engine, handle, { fork, from, to, key, price }) {
 }
 
 // All of a rider's forks at time t of the heat clock. The ways found are written last and together, so
-// a throw anywhere leaves none. -> the ways now in the graph, or null when they could not be written.
-export async function tryForks(engine, handle, { forks, t }) {
-  const ways = []
-  for (const it of forks) {
-    const way = await tryFork(engine, handle, it)
-    if (way) ways.push(way)
-  }
-  if (!ways.length) return ways
-  return engine.transaction(handle, async (tx) => {
-    for (const { fork, saves } of ways) {
-      const rows = await tx.call(meansTo, { fork, saves, t })
-      if (rows === null) return null
-      if (rows.length !== 1) throw new Error(`no fork ${fork} in the graph to mean to take`)
+// a throw anywhere leaves none. samples, if given, gets one entry: the ms these statements took, and
+// nothing that the engine did for others meanwhile.
+// -> the ways now in the graph, or null when they could not be written.
+export async function tryForks(engine, handle, { forks, t }, samples) {
+  const calls = []
+  try {
+    const ways = []
+    for (const it of forks) {
+      const way = await tryFork(engine, handle, it, calls)
+      if (way) ways.push(way)
     }
-    return ways
-  })
+    if (!ways.length) return ways
+    return await engine.transaction(handle, async (tx) => {
+      for (const { fork, saves } of ways) {
+        const rows = await tx.call(meansTo, { fork, saves, t }, calls)
+        if (rows === null) return null
+        if (rows.length !== 1) throw new Error(`no fork ${fork} in the graph to mean to take`)
+      }
+      return ways
+    })
+  } finally {
+    samples?.push(calls.reduce((sum, ms) => sum + ms, 0))
+  }
 }

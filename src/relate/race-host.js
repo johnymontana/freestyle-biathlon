@@ -149,7 +149,7 @@ export function raceHost(engine) {
     if (!db) throw new Error('Unknown race handle')
     // Facts only: the statements a record runs are fixed in record.js.
     if (op === 'record') return recordTurn(engine, db, request)
-    if (op === 'trial') return tryForks(engine, db, request)
+    if (op === 'trial') return tryForks(engine, db, request, samples)
     if (op === 'stories') {
       // A live poll is not a snapshot transaction. Each of these four
       // catalog reads still runs with the race statement timeout.

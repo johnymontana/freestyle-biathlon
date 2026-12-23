@@ -91,7 +91,9 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       'assets/relate/career-shape.js',
       'assets/relate/course.js',
       'assets/relate/heat-graph.js',
-      'assets/relate/shortcut.js',
+      // The statement catalogs that the minds and the race worker share. Rollup names a shared chunk
+      // after the last module in it, which is the paddock's since both load trial.js.
+      'assets/relate/paddock.js',
       'assets/relate/career.js',
       'assets/relate/career-worker.js',
       // heat-session.js bundles the heat event graph and the results story (#65, #66).
@@ -246,6 +248,8 @@ test('Relate is compiled into the web build and out of the offline file', async 
   assert.ok(!output.some((o) => o.type === 'chunk' && /\.rl\.gz|readCourse/.test(o.code)))
   // Rider maps and learned payoffs share the lazy minds chunk in the web build.
   assert.ok(!output.some((o) => o.type === 'chunk' && /MGLIDE|mind\.rank|mind\.report/.test(o.code)))
+  // So do the trials of a shortcut and what they leave in the graph.
+  assert.ok(!output.some((o) => o.type === 'chunk' && /mind\.(loadFork|meansTo|wayIn)/.test(o.code)))
   // The public graph, publication and listener also stay in the web build.
   assert.ok(
     !output.some(

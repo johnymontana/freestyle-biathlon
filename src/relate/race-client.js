@@ -96,7 +96,7 @@ export async function connectRace(worker, observe) {
     // One rider's turn, as recordTurn in ./record.js takes it, in one message and one transaction.
     record: (handle, { mind, records }, samples) => ask({ op: 'record', handle, mind, records }, samples),
     // A rider's trials of the forks it must enter from a jump, as tryForks in ./trial.js takes them.
-    trial: (handle, { forks, t }) => ask({ op: 'trial', handle, forks, t }),
+    trial: (handle, { forks, t }, samples) => ask({ op: 'trial', handle, forks, t }, samples),
     openBundle: (bytes) => ask({ op: 'openBundle', bytes }),
     call,
     async transaction(handle, fn, { rollback = false, pair } = {}) {

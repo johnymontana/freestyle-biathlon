@@ -317,24 +317,25 @@ export async function openMinds(
   // By rider: the ways its trials found and its graph holds.
   const ways = []
   // What the trials did, for tools and never as evidence of an effect. tried and failed count pairs of
-  // rider and fork, ms has the time of each rider's trials, asked counts the ways answered in the race
-  // and given those a rider moved across for, at the turn's distance d.
+  // rider and fork. ms has one entry a rider: what its own trial statements took in the engine, without
+  // anything else done meanwhile. asked counts the ways answered in the race and given those a rider
+  // moved across for, at the turn's distance d.
   const wayStats = { tried: 0, failed: 0, ms: [], found: [], asked: 0, given: [] }
   // One try, all of a rider's forks together. A throw costs that rider its ways and nobody the heat.
   async function tryDoors(rider, persona, mind) {
     const { d, lateral } = rider.race
-    const before = clock.work()
     wayStats.tried += doors.length
     let found = null
     try {
       const facts = doors.map((door) => doorTrial(lattice, persona, signed.get(door.i), door, { d, lateral }))
       const asks = { forks: facts, t: heat.clock }
-      found = await (engine.trial ? engine.trial(mind.handle, asks) : tryForks(engine, mind.handle, asks))
+      found = await (engine.trial
+        ? engine.trial(mind.handle, asks, wayStats.ms)
+        : tryForks(engine, mind.handle, asks, wayStats.ms))
     } catch (error) {
       if (!wayStats.failed) console.warn('A rider mind could not try its shortcuts', error)
       wayStats.failed += doors.length
     }
-    wayStats.ms.push(clock.work() - before)
     return (found ?? []).map(({ fork, saves }) => {
       wayStats.found.push({ rider: rider.id, fork, saves })
       const { from, enter } = doors.find((door) => door.i === fork)

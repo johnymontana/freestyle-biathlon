@@ -368,6 +368,37 @@ test('an untimed transaction lifts the statement limit and puts it back, also af
   assert.deepEqual(asked, { rollback: true, untimed: true })
 })
 
+test('a trial starts where the rider does: the start line for the first fork, else the range before it', async (t) => {
+  const { course, facts, mind } = await open(t, 'hidden-lake', cast[0])
+  assert.equal(mind.map.stride, 1)
+  const [first, later] = facts({ d: 12, lateral: 4.9 })
+  assert.equal(first.from, cellId(1, 6))
+  assert.equal(later.from, cellId(Math.floor(course.ranges[1] / STEP), CENTRE_LANE))
+})
+
+test('the time of a trial is that of its own statements, whatever else the engine does meanwhile', async (t) => {
+  // Each reading of this clock is one ms after the last, so every guarded call takes one.
+  let ticks = 0
+  const { RelateDb } = await loadEngine()
+  const own = createEngine({ RelateDb, isWasmTrap, timeoutMs: 0, now: () => ticks++ })
+  const { doors, facts } = await open(t, 'numa-woods', cast[4])
+  const handle = await openSeeded(own, seedSteps(cast[4], seeding('numa-woods', cast[4], 1, doors)))
+  const other = own.create()
+  const samples = []
+  const before = own.elapsed()
+  const busy = async () => {
+    for (let i = 0; i < 20; i++) await own.call(other, { name: 'other', text: 'RETURN 1' })
+  }
+  await Promise.all([tryForks(own, handle, { forks: facts(), t: 0 }, samples), busy()])
+  // The price, the question and the write.
+  assert.deepEqual(samples, [3])
+  assert.ok(own.elapsed() - before > 23)
+  await assert.rejects(tryForks(own, handle, { forks: [{ ...facts()[0], fork: 7 }], t: 0 }, samples))
+  assert.deepEqual(samples, [3, 2])
+  await own.free(other)
+  await own.free(handle)
+})
+
 test('the ways are written last and together: a throw on the second fork leaves neither', async (t) => {
   const { mind, facts } = await open(t, 'hidden-lake', cast[8], { at: { d: 0, lateral: 3 } })
   const forks = facts()
@@ -405,8 +436,9 @@ test('the race worker tries the forks from facts alone, and takes neither statem
       const { id, ...request } = structuredClone(message)
       sent.push(request)
       queueMicrotask(async () => {
-        const data = await dispatch(request).then(
-          (result) => ({ id, result, took: 0 }),
+        const samples = []
+        const data = await dispatch(request, samples).then(
+          (result) => ({ id, result, sample: samples[0], took: 1e6 }),
           (error) => ({ id, error: error.message, took: 0 }),
         )
         worker.onmessage({ data: structuredClone(data) })
@@ -420,7 +452,9 @@ test('the race worker tries the forks from facts alone, and takes neither statem
   const asks = { forks: facts(), t: 0 }
   const handle = await openSeeded(race, seedSteps(persona, seeding('hidden-lake', persona, 1, doors)))
   sent.length = 0
-  const ways = await race.trial(handle, asks)
+  const samples = []
+  const ways = await race.trial(handle, asks, samples)
+  assert.ok(samples.length === 1 && samples[0] > 0 && samples[0] < 1e5, `${samples} ms`)
   assert.deepEqual(sent, [{ op: 'trial', handle, ...asks }])
   assert.deepEqual(ways, await tryForks(engine, mind.handle, asks))
   assert.equal(ways.length, 2)

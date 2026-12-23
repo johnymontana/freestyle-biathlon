@@ -22,7 +22,7 @@ const setup = heatSetup(course, {
   difficulty: 'normal',
   policy: 'mind',
 })
-const { memory } = await loadEngine()
+const { RelateDb, memory } = await loadEngine()
 const mib = () => memory.buffer.byteLength / 1048576
 // The allocator's heap starts where the module's initial memory ends. The census
 // throws if the pages past it do not add up, so a new allocator fails the test.
@@ -30,6 +30,25 @@ const origin = memory.buffer.byteLength
 const inUse = () => {
   const { used, live, bigFree } = census(memory.buffer, origin)
   return { used, live, bigFree }
+}
+// Relate 1.7.0 has a cache that belongs to the process and not to a store. Each write statement adds
+// about 144 bytes, freeing the store does not give them back, and the 129th entry empties it. So a
+// reading can be up to 19 KB higher or lower by how many writes came before it. Write in throwaway
+// stores until it empties: then every reading has one entry in it, and what else is left is a leak.
+const CACHE_ENTRIES = 300
+function emptyCache() {
+  const start = inUse().used
+  let last = start
+  for (let i = 0; i < CACHE_ENTRIES; i++) {
+    const db = new RelateDb(false, null, null)
+    db.execute('CREATE (:Entry {x: 1})', null)
+    db.free()
+    const { used } = inUse()
+    if (used < last - 4096) return
+    last = used
+  }
+  // An engine without the cache has nothing to empty. Any other growth needs a new look.
+  assert.ok(last - start < 1024, `${CACHE_ENTRIES} writes left ${last - start} bytes and no cache emptied`)
 }
 // As the race worker records a turn: whole, in one transaction.
 const engine = await mindEngine({ worker: true })
@@ -72,9 +91,12 @@ try {
     assert.equal(restored > 0, seed > 1)
     const work = { seed, turns, revisions, restored }
     if (i >= 12) assert.deepEqual(work, heats[i % 12].work)
-    heats.push({ work, opened, end: mib(), ...inUse() })
+    const end = mib()
+    emptyCache()
+    heats.push({ work, opened, end, ...inUse() })
   }
 } finally {
   await world.free()
 }
+emptyCache()
 console.log(JSON.stringify({ heats, closed: inUse() }))
