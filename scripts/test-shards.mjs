@@ -56,6 +56,7 @@ export const SECONDS = {
   'shortcut.test.js': [7, 8],
   'split-field.test.js': [70, 85],
   'timing/payoff.test.js': [5, 0],
+  'turn-trace.test.js': [13, 29],
   'wildlife.test.js': [8, 38],
 }
 // The other files average 0.8 s and 1.5 s.
