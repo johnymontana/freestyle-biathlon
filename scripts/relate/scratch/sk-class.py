@@ -2,13 +2,13 @@
 import json,glob,sys,numpy as np
 src,c,r=sys.argv[1:4];S0='/tmp/claude-0/s/622987752893/scratchpad/p1b/'
 rng=np.random.default_rng(99);H={}
-if src=='mine':
+if src in('mine','both'):
     for p in glob.glob(S0+'an-overtakes-skeptic-data/*.jsonl'):
         if 'smoke' in p or p.endswith('p30.jsonl')!=(len(sys.argv)>4): continue
         for l in open(p):
             h=json.loads(l)
             if h['course']==c and h['rules']==r: H[h['arm'],h['seed']]=dict(km=h['km'],fin=h['finish'],ids=h['ids'],ev=[(e[0],e[1],h['ids'].index(e[2]),h['ids'].index(e[3]) if e[0]=='overtake' else e[3],e[5]) for e in h['ev']])
-else:
+if src in('analyst','both'):
     N={'f':'fall','m':'miss','g':'gate-miss','o':'overtake'};R={'control':'v2','map':'mapoff','supp20':'prevA','supp20b':'prevB','supp20c':'prevC','supp40':'prev40'}
     for p in glob.glob(S0+f'an-overtakes-data/*-r{r}-*.jsonl'):
         for l in open(p):
