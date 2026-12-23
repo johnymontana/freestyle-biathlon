@@ -63,7 +63,7 @@ export function captureSteps(capture) {
     rider,
   }))
   const intents = (capture.intents ?? []).map(
-    ({ tick, t, rider, reason, tactic, lane, target, expiry, watchCounter }, seq) => ({
+    ({ tick, t, rider, reason, tactic, lane, target, expiry, watchCounter, holds }, seq) => ({
       seq,
       tick,
       t,
@@ -74,6 +74,7 @@ export function captureSteps(capture) {
       target: target ?? null,
       expiry: expiry ?? null,
       watchCounter: watchCounter ?? null,
+      holds: holds?.length || null,
     }),
   )
   const holds = (capture.intents ?? []).flatMap((it, seq) => holdRows(it.holds ?? [], seq))

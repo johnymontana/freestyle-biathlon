@@ -53,7 +53,7 @@ export const linkPasses = statement(
 export const BATCH = 500
 
 // Format 2 keeps intentions separate from scored events and their NEXT chains. seq is an intent's
-// place in the log, which its holds are tied to it by.
+// place in the log, which its holds are tied to it by, and holds the number of them, null for none.
 export const intentSeq = statement(
   'capture.intentSeq',
   'CREATE INDEX intent_seq FOR (i:Intent) ON (i.seq)',
@@ -64,7 +64,8 @@ export const loadIntents = statement(
   'capture.loadIntents',
   `UNWIND $intents AS i MATCH (r:Rider) WHERE r.id = i.rider
    CREATE (:Intent {seq:i.seq, tick:i.tick, t:i.t, reason:i.reason, tactic:i.tactic,
-                    lane:i.lane, target:i.target, expiry:i.expiry, watchCounter:i.watchCounter})-[:BY]->(r)`,
+                    lane:i.lane, target:i.target, expiry:i.expiry, watchCounter:i.watchCounter,
+                    holds:i.holds})-[:BY]->(r)`,
   'write',
   10,
 )
@@ -91,18 +92,19 @@ export const loadHolds = statement(
 
 // The log in order, each intent with its holds in theirs: {hold, event}, the properties loadHolds
 // gave it and the seq of its event or null. readIntents in scripts/relate/explore-capture.js turns
-// the rows back into the intents of the file. The holds are matched and then grouped, since a
-// COLLECT for each intent took about twice as long on a log with none.
+// the rows back into the intents of the file. Most intents carry none, so the count on the intent
+// spares them the subquery: asking it of each took four times as long as a log without holds.
 export const intentLog = statement(
   'capture.intentLog',
   `MATCH (i:Intent)-[:BY]->(r:Rider)
-   OPTIONAL MATCH (i)-[:HOLDS]->(h:Hold)
-   OPTIONAL MATCH (h)-[:BECAUSE]->(e:Event)
-   WITH i, r, h, e ORDER BY i.seq, h.n
-   WITH i, r, collect(CASE WHEN h IS NULL THEN null ELSE {hold: properties(h), event: e.seq} END) AS holds
    RETURN i.tick AS tick, i.t AS t, r.id AS rider, i.reason AS reason, i.tactic AS tactic,
           i.lane AS lane, i.target AS target, i.expiry AS expiry, i.watchCounter AS watchCounter,
-          i.seq AS seq, holds
+          i.seq AS seq,
+          CASE WHEN i.holds IS NULL THEN []
+          ELSE COLLECT { MATCH (i)-[:HOLDS]->(h:Hold)
+                         OPTIONAL MATCH (h)-[:BECAUSE]->(e:Event)
+                         WITH h, e ORDER BY h.n
+                         RETURN {hold: properties(h), event: e.seq} } END AS holds
    ORDER BY seq`,
   'read',
   5,

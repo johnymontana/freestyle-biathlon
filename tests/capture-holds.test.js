@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { assertBudget, loadEngine, rows } from '../scripts/relate/engine.mjs'
+import { loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { captureSteps, readIntents } from '../scripts/relate/explore-capture.js'
 import { heatReport, loadCapture } from '../scripts/relate/load-capture.mjs'
 import { captureText, readCapture } from '../src/heat-capture.js'
@@ -205,29 +205,45 @@ test('the script prints each hold with its cause, and who decided to go round', 
   }
 })
 
-// A heat of eight minds logs about a hundred intents, a dozen of them with a hold.
-test('100 holds among 500 intents load and read back within the catalog budgets', (t) => {
-  const intents = Array.from({ length: 500 }, (_, i) =>
-    taken(
-      'cde'[i % 3],
-      21 + i / 90,
-      settle(21 + i / 90, i % 5 ? null : [hold({ ...place, cause: why(i % 2 ? 0 : 2) })]),
-    ),
-  )
-  const of = file(intents)
-  const db = graph(t, of)
-  const { holds } = captureSteps(of).find(([statement]) => statement === loadHolds)[1]
-  assert.equal(holds.length, 100)
-  const within = (statement, params, samples) =>
-    t.diagnostic(
-      statement.name +
-        ' median ' +
-        assertBudget(statement.name, () => rows(db, statement, params), statement.budgetMs, {
-          samples,
-          warmup: 1,
-        }).toFixed(3) +
-        ' ms',
+// A heat of eight minds logs about a hundred intents, a dozen of them with a hold. Each time is a
+// share of what the plain log of as many intents takes in alternate calls, so that a busy machine
+// slows both. Four runs gave 2.0 to 2.6 for the log, 0.3 for who decided and 1.7 to load the holds.
+test('a log with a hold on every fifth intent costs a few times one without', (t) => {
+  const logOf = (every) =>
+    file(
+      Array.from({ length: 500 }, (_, i) => {
+        const holds = i % every ? null : [hold({ ...place, cause: why(i % 2 ? 0 : 2) })]
+        return taken('cde'[i % 3], 21 + i / 90, settle(21 + i / 90, holds))
+      }),
     )
-  for (const statement of [intentLog, becauseOf]) within(statement, {}, 10)
-  within(loadHolds, { holds }, 5)
+  const held = logOf(5)
+  const without = logOf(Infinity)
+  without.intents = without.intents.map(({ holds, ...it }) => it)
+  const db = graph(t, held)
+  const plain = graph(t, without)
+  const filled = graph(t, without)
+  const { holds } = captureSteps(held).find(([statement]) => statement === loadHolds)[1]
+  assert.equal(holds.length, 100)
+  const calls = {
+    plain: () => rows(plain, intentLog),
+    intentLog: () => rows(db, intentLog),
+    becauseOf: () => rows(db, becauseOf),
+    // On a graph of its own, which each call leaves with more holds.
+    loadHolds: () => rows(filled, loadHolds, { holds }),
+  }
+  const times = Object.fromEntries(Object.keys(calls).map((name) => [name, []]))
+  for (let k = 0; k < 14; k++)
+    for (const [name, call] of Object.entries(calls)) {
+      const from = performance.now()
+      call()
+      if (k > 3) times[name].push(performance.now() - from)
+    }
+  const median = (list) => list.sort((a, b) => a - b)[list.length >> 1]
+  const unit = median(times.plain)
+  t.diagnostic(`plain ${unit.toFixed(1)} ms`)
+  for (const [name, most] of Object.entries({ intentLog: 5, becauseOf: 1, loadHolds: 5 })) {
+    const share = median(times[name]) / unit
+    t.diagnostic(`${name} ${share.toFixed(2)}`)
+    assert.ok(share < most, `${name} took ${share.toFixed(2)} times the plain log, over ${most}`)
+  }
 })
