@@ -367,10 +367,33 @@ export function compareTraces(expected, actual, { answers = false, minds = true 
 // says so: a Go is then named in draw 0, too early.
 // -> { part, index, draw, field, expected, actual, text, compared, notCompared, inferred }. part is
 // heat, draw, event, split, finish, intent, message, clock or count, and draw is null for a heat or a
-// count. The last three are those of compareTraces.
+// count. The last three are those of compareTraces. A finish is the earliest that differs, and `riders`
+// says how many do.
 export function firstDifference(expected, actual, options) {
   const { first, compared, notCompared, inferred } = compareTraces(expected, actual, options)
   return first && { ...first, compared, notCompared, inferred }
+}
+
+// The first entry in which two lists differ, as { i, by }, or null.
+function entryDeparture(a, b, of) {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const by = differ(a[i] && of(a[i]), b[i] && of(b[i]))
+    if (by) return { i, by }
+  }
+  return null
+}
+
+// finishes is in the riders' order, not in that of time, so the first entry that differs need not be the
+// earliest. -> { i, by, riders } for the entry whose time in either trace is the earliest, and how many
+// entries differ, or null.
+function finishDeparture(a, b) {
+  const when = (f) => f?.time ?? Infinity
+  const differing = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => {
+    return { i, by: differ(a[i], b[i]), time: Math.min(when(a[i]), when(b[i])) }
+  }).filter(({ by }) => by)
+  if (!differing.length) return null
+  const { i, by } = differing.reduce((least, next) => (next.time < least.time ? next : least))
+  return { i, by, riders: differing.length }
 }
 
 function departure(traces, { clock, message, inferred }) {
@@ -410,14 +433,14 @@ function departure(traces, { clock, message, inferred }) {
   let first = null
   for (const [part, list, of, at, name = () => ''] of parts) {
     const [a, b] = traces.map((t) => t[list])
-    for (let i = 0; i < Math.max(a.length, b.length); i++) {
-      const by = differ(a[i] && of(a[i]), b[i] && of(b[i]))
-      if (!by) continue
-      const draws = traces.flatMap((t) => (t[list][i] ? [at(t, t[list][i], i)] : []))
-      const draw = Math.min(...draws)
-      if (!first || draw < first.draw) first = found(part, i, draw, by, name(a[i] ?? b[i]))
-      break
-    }
+    const { i, by, riders } = (part === 'finish' ? finishDeparture(a, b) : entryDeparture(a, b, of)) ?? {}
+    if (!by) continue
+    const draw = Math.min(...traces.flatMap((t) => (t[list][i] ? [at(t, t[list][i], i)] : [])))
+    if (first && draw >= first.draw) continue
+    first = found(part, i, draw, by, name(a[i] ?? b[i]))
+    if (!riders) continue
+    first.riders = riders
+    first.text += `; ${riders} ${riders === 1 ? 'rider differs' : 'riders differ'} in the finish`
   }
   if (first) return first
   const count = differ(...traces.map((t) => t.counts))

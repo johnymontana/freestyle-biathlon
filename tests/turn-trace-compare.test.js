@@ -483,6 +483,25 @@ test('a heat raced again with no minds is compared without messages and counts, 
   assert.equal(firstDifference(small(), bare, { minds: false }).part, 'intent')
 })
 
+test('the earliest of the finishes that differ is named, with how many riders differ', () => {
+  const { heat, trace, made } = drawn({ start: 'mass', riders: 4 }, 0.12, (heat) => heat.done)
+  const order = heat.riders.map((r, i) => i).sort((a, b) => trace.finishes[a].time - trace.finishes[b].time)
+  // The winner is not first in the list, or stopping at the first rider would pass.
+  assert.notEqual(order[0], 0)
+  const later = (riders) =>
+    riders.reduce((t, i) => edited(t, 'finishes', i, (f) => ({ ...f, time: f.time + 1e-9 })), trace)
+  for (const [riders, says] of [
+    [order, /; 4 riders differ in the finish$/],
+    [order.slice(1), /; 3 riders differ in the finish$/],
+    [order.slice(3), /; 1 rider differs in the finish$/],
+  ]) {
+    const found = firstDifference(trace, later(riders))
+    assert.deepEqual([found.part, found.index, found.draw], ['finish', riders[0], made.finishes[riders[0]]])
+    assert.equal(found.riders, riders.length)
+    assert.match(found.text, says)
+  }
+})
+
 test('a digest covers whatever a message carries', () => {
   const steps = (params) => ({ op: 'writeSteps', handle: 1, steps: [['heat.event', params]] })
   const record = (at) => ({ op: 'record', handle: 1, mind: { rider: 'r1' }, records: [{ at }] })
