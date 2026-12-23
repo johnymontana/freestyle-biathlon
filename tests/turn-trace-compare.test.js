@@ -15,7 +15,7 @@ import {
   plain,
 } from '../scripts/relate/turn-trace.mjs'
 import { grid } from './grid.js'
-import { forbidHeldOut } from './held-out.js'
+import { onlySeeds } from './only-seeds.js'
 
 const course = makeCourse(grid, 'rising-wolf')
 const FRAMES = [1 / 60, 1 / 30, 0.0334, 0.12]
@@ -48,7 +48,7 @@ const edited = (trace, list, i, change) => ({ ...trace, [list]: trace[list].with
 const away = (heat) => heat.riders.every((r) => r.race.phase !== 'count' && r.race.elapsed > 1)
 
 test('a changed event is named in the draw that made it, whatever the start and the frame', (t) => {
-  forbidHeldOut(t)
+  onlySeeds(t, 3)
   for (const [start, riders] of Object.entries({ mass: 8, interval: 3, pursuit: 4 }))
     for (const dt of FRAMES) {
       const { heat, trace, made } = drawn({ start, riders }, dt, away)
