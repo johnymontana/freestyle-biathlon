@@ -2,10 +2,12 @@
 // once on policy v2 or v3 and once with a relate each (policy mind), with the measures #63 asks for.
 //   node scripts/relate/compare.mjs [--courses logan-pass,rising-wolf,lake-mcdonald] [--seeds 100]
 //     [--workers 1] [--riders 8] [--rules 2|3] [--difficulty normal|none] [--senses on|off] [--map on|off] [--json]
-//     [--seed-start 1] [--fps unpaced|60|30] [--ablate map,knowledge,payoffs,what-if]
-//     [--split map,knowledge,payoffs,what-if] [--learning off] [--save-baseline FILE | --baseline FILE]
-// --fps gives the scheduler real Relate call durations and the game budgets.
-// --ablate knowledge keeps public prices, while repeat reruns the full mind.
+//     [--seed-start 1] [--fps unpaced|60|30] [--ablate map,knowledge,payoffs,what-if,placebo]
+//     [--split map,knowledge,payoffs,what-if,placebo] [--learning off] [--save-baseline FILE | --baseline FILE]
+// --fps draws at that rate with the game's budgets. As in the game, the race worker's time costs no
+// frame, so a paced heat repeats exactly too.
+// --ablate knowledge keeps public prices. placebo switches nothing off and gives the minds other random
+// draws: what it changes is chance. repeat reruns the full mind and must change nothing.
 // --seed-list 5,2,8 replaces --seed-start and --seeds and preserves that order.
 // --ablate re-races each named decision off, keeping all other decisions on.
 // --ablate map keeps the private graph for shortcut trials. Use --save-baseline to
@@ -86,7 +88,8 @@ function measure(course, heat, lines, quality) {
   const falls = heat.events.filter((e) => e.kind === 'fall')
   const stations = [...lines.lanes.values()].map((s) => s.size)
   return {
-    // The mean over the riders who finished, and how many did not.
+    // The mean over the riders who finished, and how many did not. A heat still running after the
+    // runner's limit throws, so today every heat that gets here has 0 of them.
     finishTime: mean(times),
     unfinished: heat.riders.length - times.length,
     winnerTime: heat.standings()[0].finishedAt,

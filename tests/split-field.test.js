@@ -25,7 +25,7 @@ const HEATS = [
   { seed: 5, rules: '3' },
 ]
 // The switches of every arm, each named as the field already has it.
-const same = { map: true, routes: true, payoffs: true, trials: true }
+const same = { map: true, routes: true, payoffs: true, trials: true, luck: 0 }
 const names = Object.keys(off)
 const split = [
   { ...HEATS[0], split: 'map', swap: 0 },
@@ -38,6 +38,11 @@ const jobs = {
   whole: names.filter((arm) => arm !== 'repeat').flatMap((arm) => HEATS.map((at) => ({ ...at, arm }))),
   all: names.flatMap((name) => HEATS.map((at) => ({ ...at, every: off[name] }))),
   split,
+  logan: [{}, { every: same }, { arm: 'map' }, { every: off.map }].map((at) => ({
+    ...HEATS[1],
+    ...at,
+    logan: true,
+  })),
 }
 const raced = await raceAll(Object.values(jobs).flat())
 const heats = Object.fromEntries(
@@ -61,6 +66,13 @@ test('a split field with everyone’s feature off is that arm’s heat, event fo
     // Without this the test would pass on switches that do nothing.
     assert.equal(changed > 0, name !== 'repeat', name)
   }
+})
+
+test('both hold on Logan Pass with the engine compare.mjs uses', () => {
+  const [full, none, whole, all] = heats.logan.map((h) => h.story)
+  assert.deepEqual(none, full)
+  assert.deepEqual(all, whole)
+  assert.notDeepEqual(whole, full)
 })
 
 test('only the riders with a feature use it, and the swap gives it to the others', () => {
@@ -147,6 +159,10 @@ test('--split takes the arms that can differ by rider', () => {
     map: { routes: false },
     'what-if': { trials: false },
   })
+  // The placebo switches nothing off: the minds only draw from another stream.
+  const { placebo } = splitArms({ ...plan, split: 'placebo' })
+  assert.deepEqual(Object.keys(placebo), ['luck'])
+  assert.ok(placebo.luck)
   for (const split of ['', 'learning', 'nothing', 'map,map'])
     assert.throws(() => splitArms({ ...plan, split }), /--split expects distinct names from map,/)
   assert.throws(() => splitArms({ ...plan, split: 'map', map: 'off' }), /--split map requires --map on/)
@@ -264,6 +280,25 @@ test('effects.mjs pools the blocks of a plan, marks what excludes zero and judge
   assert.match(stdout, /\| position \| n\/a \|  \| 0\.000 \[0\.000, 0\.000\] \| 3 \|/)
   // Counts of intents are no evidence, so none is shown.
   assert.doesNotMatch(stdout, /NaN|12345|payoff|intent|PASS|MISS/)
+})
+
+test('effects.mjs leaves an interval without width unmarked and sets the placebo apart', (t) => {
+  assert.ok(!excludesZero(estimate([-0.125, -0.125, -0.125])))
+  assert.ok(!excludesZero(estimate([0.1, 0.1, 0.1, 0.1, 0.1, 0.1])))
+  assert.ok(excludesZero(estimate([-0.125, -0.126, -0.125])))
+  const dir = folder(t)
+  cell(dir, 'one', 1, ({ report, baseline }) => {
+    report.settings.ablate = report.settings.split = 'map,placebo'
+    for (const row of baseline.baseline[0]) {
+      // The placebo moves falls and finish time on every seed. The feature moves nothing.
+      row.map = row.mind
+      row.placebo = heat(8)
+      row.split.placebo = row.split.map
+    }
+  })
+  const text = render(readEffects(dir))
+  assert.match(text, /## placebo\n\nNothing is off\./)
+  assert.match(text, /\n0 of 10 intervals of the features exclude zero\. 2 of 10 of the placebo do\./)
 })
 
 test('effects.mjs refuses results that do not belong together', (t) => {

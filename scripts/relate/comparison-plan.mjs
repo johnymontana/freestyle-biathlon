@@ -25,14 +25,17 @@ export function seedList({ seeds, 'seed-start': first, 'seed-list': list }) {
 const SWITCHES = {
   map: { routes: false },
   knowledge: { map: BLIND_MAP },
-  // A second all-on race shows variation due to real engine timings.
+  // The same heat again. It must come out the same, paced or not: headless minds keep no real time.
   repeat: {},
+  // Nothing is off, but the minds draw other random numbers, so any difference is chance. This is the
+  // noise floor of the other arms.
+  placebo: { luck: 0x5bd1e995 },
   payoffs: { payoffs: false },
   'what-if': { trials: false },
   learning: { learning: null },
 }
 // The switches openMinds takes for one rider (perRider). An arm with any other cannot be split.
-const PER_RIDER = ['map', 'routes', 'payoffs', 'trials']
+const PER_RIDER = ['map', 'routes', 'payoffs', 'trials', 'luck']
 const SPLITS = Object.keys(SWITCHES).filter((name) =>
   Object.keys(SWITCHES[name]).every((key) => PER_RIDER.includes(key)),
 )

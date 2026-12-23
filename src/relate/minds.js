@@ -208,7 +208,9 @@ export async function openMinds(
     payoffs = true,
     trials = true,
     history = true,
-    // Tooling only: (rider, heat) => what this rider has in place of map, routes, payoffs or trials.
+    // Tooling only: another stream of the minds' own random draws. The rest of the heat keeps its seed.
+    luck = 0,
+    // Tooling only: (rider, heat) => what this rider has in place of map, routes, payoffs, trials or luck.
     perRider,
     event,
     budgetMs,
@@ -219,7 +221,8 @@ export async function openMinds(
 ) {
   const riders = heat.riders.filter((r) => brains.has(r.id))
   if (!engine || !riders.length) return null
-  const switches = riders.map((r) => ({ map, routes, payoffs, trials, ...perRider?.(r, heat) }))
+  const switches = riders.map((r) => ({ map, routes, payoffs, trials, luck, ...perRider?.(r, heat) }))
+  const seeds = riders.map((r, i) => mindSeed(heat.seed ^ switches[i].luck, r.id))
   const feelings = circuitFeelings(event)
   // One mind at a time, so seeding never stalls a frame for all seven at once.
   const minds = []
@@ -238,7 +241,7 @@ export async function openMinds(
         lines,
         rivals: social.rivals,
         social,
-        seed: mindSeed(heat.seed, rider.id),
+        seed: seeds[i],
       })
       if (!mind) return abandon()
       minds.push(mind)
@@ -256,7 +259,7 @@ export async function openMinds(
     rider,
     mind: minds[i],
     own: switches[i],
-    random: randomFrom(mindSeed(heat.seed, rider.id)),
+    random: randomFrom(seeds[i]),
     replanAt: 0,
     reports: [],
     since: 0,

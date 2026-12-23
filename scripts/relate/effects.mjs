@@ -5,6 +5,8 @@
 //   whole field: every rider with the feature against every rider without it, on the same seeds (--ablate)
 //   split field: half the riders with it against half without it in the same heats (--split)
 // Every figure is a mean per rider, with its 95% t interval over seeds and * where that excludes zero.
+// An interval without width is not marked: a few seeds can agree by chance.
+// The placebo arm switches nothing off, so its rows show how large a difference chance makes.
 // Blocks of seeds are pooled. Position cannot move when the whole field changes at once.
 // This is information, not a verdict. The exit code is 0 whatever the figures are, and 2 when the
 // results cannot be read together.
@@ -139,7 +141,10 @@ export function readEffects(folder) {
   return { plan: plan?.id ?? null, commit, settings, interval: INTERVAL, effects }
 }
 
-export const excludesZero = (e) => !!e?.interval && (e.interval[0] > 0 || e.interval[1] < 0)
+// Equal differences can still leave a rounding error for a width.
+export const excludesZero = (e) => !!e?.interval && e.error > 1e-9 && (e.interval[0] > 0 || e.interval[1] < 0)
+// The arms with nothing switched off.
+const NO_FEATURE = ['placebo', 'repeat']
 
 const signed = (v) => {
   const text = v.toFixed(3)
@@ -178,12 +183,22 @@ export function render({ plan, commit, settings, interval, effects }) {
         ]),
       )
     const table = [head, head.map(() => '---'), ...body].map((r) => `| ${r.join(' | ')} |`)
-    parts.push(`## ${feature}`, table.join('\n'))
+    parts.push(`## ${feature}`)
+    if (feature === 'placebo')
+      parts.push('Nothing is off. The minds only draw other random numbers, so every difference is chance.')
+    parts.push(table.join('\n'))
   }
-  const all = effects.flatMap((e) => [e.whole, e.split]).flatMap((side) => Object.values(side))
-  const judged = all.filter((e) => e?.interval)
+  const tally = (list) => {
+    const judged = list
+      .flatMap((e) => [e.whole, e.split])
+      .flatMap((side) => Object.values(side))
+      .filter((e) => e?.interval)
+    return `${judged.filter(excludesZero).length} of ${judged.length}`
+  }
+  const placebo = effects.filter((e) => e.feature === 'placebo')
   parts.push(
-    `${judged.filter(excludesZero).length} of ${judged.length} intervals exclude zero. ` +
+    `${tally(effects.filter((e) => !NO_FEATURE.includes(e.feature)))} intervals of the features exclude zero. ` +
+      (placebo.length ? `${tally(placebo)} of the placebo do. ` : '') +
       'About one in twenty would by chance if no feature changed anything. This is no verdict.',
   )
   return parts.join('\n\n')
