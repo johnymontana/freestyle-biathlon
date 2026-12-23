@@ -328,6 +328,32 @@ test('storyTurn does as the game’s tellStory', () => {
   assert.deepEqual(ours, theirs)
 })
 
+test('a story is told as quiet whenever the player does not ski, as in the game', () => {
+  const run = (make) => {
+    const race = { phase: 'count' }
+    const log = []
+    const tell = make({ ...new Heat(course, plainField(), { seed: 5 }), player: { race } }, race, log)
+    for (const phase of ['count', 'ski', 'range', 'leaving', 'ski', 'done']) {
+      race.phase = phase
+      tell()
+    }
+    return log
+  }
+  const ours = run((view, race, log) => {
+    const story = storyTurn(null, view)
+    story.stories.tick = (quiet) => (log.push(quiet), null)
+    return () => story.tell()
+  })
+  const theirs = run((view, race, log) =>
+    fromMain('tellStory', {
+      ...{ __RELATE__: true, relate: null, storyMark: 0, race, run: {} },
+      stories: { tick: (quiet) => (log.push(quiet), null) },
+    }),
+  )
+  assert.deepEqual(ours, [true, false, true, true, false, true])
+  assert.deepEqual(theirs, ours)
+})
+
 test('the first flush of a story is told only what the engine spent since the loop began', () => {
   let ms = 5000
   const story = storyTurn({ elapsed: () => ms }, playerView(new Heat(course, plainField(), { seed: 5 })))
