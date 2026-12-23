@@ -2,19 +2,13 @@
 // (`trunks` and `entry` of openMinds): plain JavaScript in place of the rider's graph, for headless
 // comparisons only. A source is made per heat.
 import { HORIZON } from '../../src/relate/think.js'
-import { VIEW } from '../../src/rivals/perceive.js'
+import { VIEW, strikeOf } from '../../src/rivals/perceive.js'
+
+export { strikeOf }
 
 // Two strikes this near each other, along and across, are the same trunk. Its nearest neighbour on
 // any course stands further off, and a strike is logged at the edge of the trunk the rider slid off.
 const SAME = { along: 3, across: 1.5 }
-
-// Where a tree fall struck its trunk: the rider's last 'tree' event up to the fall. One hit in the air
-// goes down only on landing, so the fall itself can be logged many metres further on.
-export function strikeOf(events, fall) {
-  for (let i = fall.seq; i >= 0; i--)
-    if (events[i].kind === 'tree' && events[i].rider === fall.rider) return events[i]
-  return null
-}
 
 // The ways a rider can come to know a struck trunk, each level knowing at least what the one before does:
 //   own    it struck the trunk itself
