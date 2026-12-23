@@ -394,7 +394,8 @@ test('a plan is told what the outcome marks would lack', () => {
   for (const course of COMPARISON_COURSES) {
     const courses = COMPARISON_COURSES.filter((c) => c !== course)
     assert.equal(gaps(at(1, { courses })), course + ' in held-out-2')
-    assert.equal(gaps({ courses, blocks: final().blocks.map((b) => ({ ...b, courses })) }), course)
+    const all = planBlocks(final()).map((b) => ({ ...b, courses: b.courses.filter((c) => c !== course) }))
+    assert.equal(gaps({ courses, blocks: all }), course)
     // The 60 fps check covers every comparison course.
     const [one, ...rest] = planBlocks(final())
     const half = { ...one, label: 'x', courses: one.courses.filter((c) => c !== course) }
@@ -410,7 +411,9 @@ test('a plan is told what the outcome marks would lack', () => {
   assert.equal(on(0), '')
   assert.equal(on(0, 1, 2, 3), '')
   for (const list of [[], [1], [2], [3], [1, 2, 3]]) {
+    // The first block races the reported courses too, so they lack a pacing as well.
     const lacks = on(...list).split('; ')
+    assert.match(lacks.pop(), /^the reported courses at all three pacings/)
     assert.deepEqual(
       lacks,
       COMPARISON_COURSES.map(
@@ -426,10 +429,31 @@ test('a plan is told what the outcome marks would lack', () => {
       { ...final().blocks[0], label: 'b', start: 940051, seeds: 50, fps: paced },
     )
   assert.equal(gaps({ blocks: halves(...sixty) }), '')
+  // So are the courses that are only reported, at every pacing, and the arm without tree learning.
+  const reported = /^the reported courses at all three pacings on the first 100 held-out seeds: iceberg-lake$/
+  const most = ALL.filter((c) => c !== 'iceberg-lake')
+  assert.match(gaps(at(0, { courses: most })), reported)
+  // Racing it on the next hundred does not make up for that.
+  assert.match(
+    gaps({
+      blocks: at(0, { courses: most }).blocks.with(1, {
+        ...plain[1],
+        ...final().blocks[0],
+        label: 'x',
+        start: 940101,
+      }),
+    }),
+    reported,
+  )
+  assert.equal(gaps(at(0, { ablate: ['placebo'] })), 'the arm trunks on the first 100 held-out seeds')
+  assert.equal(
+    gaps({ ...at(0, { ablate: [] }), ablate: ['trunks'] }),
+    'the arm trunks on the first 100 held-out seeds',
+  )
   // Half of the first seeds and all of the next hundred are not the first hundred.
   const late = halves('unpaced', 30).map((b) => (b.start === 940101 ? { ...b, fps: sixty } : b))
   for (const blocks of [halves('unpaced', 30), late]) {
-    assert.equal(gaps({ blocks }).split('; ').length, 5)
+    assert.equal(gaps({ blocks }).split('; ').length, 6)
     assert.match(gaps({ blocks }), /^60 fps on the first 100 .* of logan-pass \(this plan has 50 of them\)/)
   }
   assert.equal(

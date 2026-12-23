@@ -37,9 +37,10 @@ export const COMPARISON_COURSES = ['logan-pass', 'rising-wolf', 'lake-mcdonald',
 const MARK_SEEDS = 400
 // The pacings that are judged. The race at 60 drawn frames a second is the unpaced race, event for event.
 // marks.mjs checks that on the first of the held-out seeds, this many, and the unpaced verdicts then stand
-// for it.
+// for it. The same seeds race every course and the arm without tree learning, which are reported.
 const JUDGED_FPS = ['unpaced', 30]
 const CHECK_SEEDS = 100
+const REPORTED_ARM = 'trunks'
 // A cell that misses may be raced on one more registered block and judged on both together, for at most
 // this many cells of a run (#430, decision 14).
 export const SECOND_CELLS = 2
@@ -328,8 +329,8 @@ export function marksGaps(plan, ledger) {
   for (const fps of JUDGED_FPS)
     everywhere(fps === 'unpaced' ? fps : fps + ' fps', (block) => block.fps.includes(fps))
   for (const course of COMPARISON_COURSES) everywhere(course, (block) => block.courses.includes(course))
-  // The 60 fps check is on the first seeds of the range, and on no others in their place: which seeds
-  // these are was said before any was raced.
+  // The rest of the registered shape is raced on the first seeds of the range, and on no others in their
+  // place: which seeds these are was said before any was raced.
   const start = Math.min(...(ranges.length ? ranges : blocks).map((r) => r.start))
   const first = { start, seeds: CHECK_SEEDS }
   const early = blocks.filter((block) => overlap(block, first))
@@ -345,6 +346,15 @@ export function marksGaps(plan, ledger) {
     const checked = covered((block) => block.courses.includes(course) && block.fps.includes(60))
     if (checked < CHECK_SEEDS) gaps.push(`60 fps ${on} of ${course} (this plan has ${checked} of them)`)
   }
+  const others = COURSES.filter((course) => !COMPARISON_COURSES.includes(course))
+  const missing = others.filter(
+    (course) =>
+      covered((block) => block.courses.includes(course) && FPS.every((fps) => block.fps.includes(fps))) <
+      CHECK_SEEDS,
+  )
+  if (missing.length) gaps.push(`the reported courses at all three pacings ${on}: ${missing.join(' and ')}`)
+  if (covered((block) => block.ablate.includes(REPORTED_ARM)) < CHECK_SEEDS)
+    gaps.push(`the arm ${REPORTED_ARM} ${on}`)
   // The marks hold for a plan with learning on or off, as it says.
   for (const [name, value] of Object.entries(plan.flags ?? {}))
     if (name !== 'learning' && value !== DEFAULTS[name])

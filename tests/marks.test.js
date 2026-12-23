@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { lines } from '../src/geo.js'
 import { COMPARISON_COURSES, DEFAULTS, RACED, planCells } from '../scripts/relate/measure-plan.mjs'
 import { judge, MARKS } from '../scripts/relate/marks.mjs'
 
@@ -25,9 +26,10 @@ const plan = {
   ablate: [],
 }
 const ledger = [{ start: 940001, seeds: 4, date: '2026-12-22', plan: 'demo', measured: 'A test' }]
-// The smallest plan that carries a verdict, beside a tuning block. Its first held-out block has the check
-// of the 60 fps race.
-const paced = { fps: ['unpaced', 60, 30] }
+// The registered shape, beside a tuning block. The first held-out block has the check of the 60 fps race,
+// every course and the arm without tree learning.
+const ALL = lines.map((line) => line.id)
+const paced = { fps: ['unpaced', 60, 30], courses: ALL, ablate: ['trunks'] }
 const full = {
   ...plan,
   blocks: [
@@ -214,8 +216,11 @@ test('a plan short of the full shape gives its ratios and no verdict', (t) => {
     { fps: ['unpaced'], blocks: full.blocks.map(({ fps, ...block }) => block) },
     '30 fps, 60 fps on the first 100 held-out seeds of',
   )
-  for (const course of COMPARISON_COURSES)
-    short({ courses: COMPARISON_COURSES.filter((c) => c !== course) }, `need ${course}.`)
+  for (const course of COMPARISON_COURSES) {
+    const others = (courses) => courses.filter((c) => c !== course)
+    const blocks = full.blocks.map((b) => ({ ...b, ...(b.courses && { courses: others(b.courses) }) }))
+    short({ courses: others(COMPARISON_COURSES), blocks }, `need ${course}.`)
+  }
   short({ flags: { riders: 4 } }, 'riders 8 (this plan sets 4)')
   short({ flags: { map: 'off' } }, 'map on (this plan sets off)')
   short({ flags: { senses: 'off' } }, 'senses on (this plan sets off)')
@@ -232,7 +237,7 @@ test('a plan short of the full shape gives its ratios and no verdict', (t) => {
     {
       rules: [2],
       fps: [60],
-      blocks: full.blocks.map(({ fps, ...block }) => block),
+      blocks: full.blocks.map(({ fps, courses, ...block }) => block),
       courses: ['logan-pass'],
       flags: { map: 'off', riders: 2 },
     },
@@ -381,7 +386,7 @@ test('results that do not belong together carry no verdict', (t) => {
 test('the 60 fps cells must equal the unpaced ones on every seed, in every saved field', (t) => {
   const one = (options) => results(t, { plan: full, ledger: fullLedger, ...options })
   const text = run(one({})).stdout
-  assert.match(text, /60 fps cells equal the unpaced cells on 100 seeds.* all 10 pairs/)
+  assert.match(text, /60 fps cells equal the unpaced cells on 100 seeds.* all 28 pairs/)
   assert.equal(text.match(/60 fps/g).length, 1)
 
   // A field no mark reads, a nested one, and one of the control, each on one seed.
@@ -406,14 +411,9 @@ test('the 60 fps cells must equal the unpaced ones on every seed, in every saved
 })
 
 test('a course outside the comparison set is reported and never judged', (t) => {
-  const [first, ...rest] = full.blocks.slice(1)
-  const wide = {
-    ...full,
-    blocks: [{ ...first, courses: [...COMPARISON_COURSES, 'iceberg-lake', 'bowman-lake'] }, ...rest],
-  }
   const one = (values, more = () => {}) =>
     results(t, {
-      plan: wide,
+      plan: full,
       ledger: fullLedger,
       change: (cell, settings) => (minds(values)(cell, settings), more(cell, settings)),
     })
@@ -425,9 +425,9 @@ test('a course outside the comparison set is reported and never judged', (t) => 
   const [judged, reported] = stdout.split('Reported, not judged. Falls per heat')
   assert.doesNotMatch(judged, /iceberg-lake/)
   assert.match(reported, /2 +unpaced +iceberg-lake +100 +20\.000 +40\.000 +2\.0000 .* outside/)
-  assert.match(reported, /all 14 pairs/)
+  assert.match(reported, /all 28 pairs/)
   const json = JSON.parse(run(missing, '--json').stdout)
-  assert.deepEqual([json.cells.length, json.reported.length, json.missed], [20, 8, []])
+  assert.deepEqual([json.cells.length, json.reported.length, json.missed], [20, 36, []])
   assert.match(run(missing, '--markdown').stdout, /\*\*Reported, not judged\. Overtakes per kilometre/)
 
   // Nor does its 60 fps race, or a control that never fell. Both are said.

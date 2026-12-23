@@ -146,9 +146,9 @@ The outcome marks (#430) are judged on 400 held-out seeds: falls per heat at mos
 
 - **Judged:** rules 2 and 3, unpaced and at 30 fps, on the courses in `COMPARISON_COURSES` (`scripts/relate/measure-plan.mjs`). They are Logan Pass, Rising Wolf, Lake McDonald, Garden Wall and Numa Woods, so there are 20 cells.
 - **Checked:** the race at 60 fps, on the first 100 of the held-out seeds. No other hundred counts in their place. It has no verdict of its own, because its heats are the unpaced heats. `marks.mjs` compares everything saved for both sides of each heat. If one heat differs there is no verdict, and the 60 fps cells must be raced on all 400 seeds and judged like the others.
-- **Reported:** any other course, on any of the blocks. `marks.mjs` prints these in a second table. They never change the verdict.
+- **Reported:** the other nine courses, at all three pacings, and the arm `trunks` (the mind without tree learning), on the first 100 seeds. `marks.mjs` prints the courses in a second table. They never change the verdict, but without them the plan is not the registered one and gets none.
 
-A runner takes at most 100 seeds, so register the 400 as one range and split it into four blocks. `HELD_OUT_START` stands for the first seed. Here the first block also races one feature arm, the 60 fps check and a reported course:
+A runner takes at most 100 seeds, so register the 400 as one range and split it into four blocks. `HELD_OUT_START` stands for the first seed. The first block also races the arm `trunks`, the 60 fps check and all 14 courses:
 
 ```json
 { "start": HELD_OUT_START, "seeds": 400, "date": "2026-12-23", "plan": "p1-final", "measured": "The outcome marks of package 1" }
@@ -160,7 +160,11 @@ A runner takes at most 100 seeds, so register the 400 as one range and split it 
     "label": "held-out-1",
     "start": HELD_OUT_START,
     "fps": ["unpaced", 60, 30],
-    "courses": ["logan-pass", "rising-wolf", "lake-mcdonald", "garden-wall", "numa-woods", "iceberg-lake"],
+    "courses": [
+      "logan-pass", "rising-wolf", "lake-mcdonald", "garden-wall", "numa-woods",
+      "hidden-lake", "reynolds-creek", "many-glacier", "two-medicine", "bowman-lake",
+      "piegan-shoulder", "josephine-bowl", "mount-brown", "iceberg-lake"
+    ],
     "ablate": ["trunks"]
   },
   { "label": "held-out-2", "start": HELD_OUT_START + 100 },
@@ -176,7 +180,7 @@ A runner takes at most 100 seeds, so register the 400 as one range and split it 
 
 Write the sums out as numbers.
 
-`marks.mjs` pools the blocks of each cell and prints each ratio with a 95% interval. Each cell is judged on the ratio alone, the mean over seeds for the mind divided by the mean for the rule policy. It exits 0 when every cell passes and 1 when any misses. It gives a verdict only on the full shape: exactly 400 held-out seeds from one registered range, every judged cell on every held-out block, the 60 fps check on every judged course, eight riders, normal difficulty, and the map and senses on. Learning is as the plan says. On anything less it prints the ratios as information, names what is missing and exits 2. It also exits 2 when a cell raced a setting its plan does not name, a cell or seed is missing or repeated, cells come from different commits, code or plans, or the rule policy’s heats differ between frame rates. It reads the registered range from `held-out-blocks.json`, so run it on a checkout that has the entry. Add `--markdown` for a pull request or `--json` for a script. Tuning blocks and feature arms are not judged.
+`marks.mjs` pools the blocks of each cell and prints each ratio with a 95% interval. Each cell is judged on the ratio alone, the mean over seeds for the mind divided by the mean for the rule policy. It exits 0 when every cell passes and 1 when any misses. It gives a verdict only on the full shape: exactly 400 held-out seeds from one registered range, every judged cell on every held-out block, the 60 fps check on every judged course, the reported courses and the arm `trunks` on the first 100 seeds, eight riders, normal difficulty, and the map and senses on. Learning is as the plan says. On anything less it prints the ratios as information, names what is missing and exits 2. It also exits 2 when a cell raced a setting its plan does not name, a cell or seed is missing or repeated, cells come from different commits, code or plans, or the rule policy’s heats differ between frame rates. It reads the registered range from `held-out-blocks.json`, so run it on a checkout that has the entry. Add `--markdown` for a pull request or `--json` for a script. Tuning blocks and feature arms are not judged.
 
 **A second block for a cell that missed.** With 20 cells and two marks each, a mind exactly level with the rule policy misses somewhere by luck in a good share of runs. So one or two cells that miss are raced on one more registered block of 400 fresh seeds and judged on all 800 together. Three or more are a miss outright. A cell that still misses is a miss and gets fixed. There is no third block. Report both blocks, whatever they say.
 
