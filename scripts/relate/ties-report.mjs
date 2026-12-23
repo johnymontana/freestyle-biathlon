@@ -49,7 +49,9 @@ export function measures(row) {
   for (const what of DONE) {
     out[what] = sum(pairs.map(([, , did]) => did[what] ?? 0))
     for (const [kind, is] of Object.entries(KINDS))
-      out[`${what}.${kind}`] = sum(pairs.map(([a, b, did]) => (is(a, b) ? (did[what] ?? 0) : 0)))
+      out[`${what}.${kind}`] = sum(
+        pairs.map(([a, b, did]) => (is(a, b) || (what === 'bumps' && is(b, a)) ? (did[what] ?? 0) : 0)),
+      )
   }
   for (const [who, did] of Object.entries(row.target ?? {}))
     for (const what of ['shoves', 'knockdowns', 'tow', 'passed'])

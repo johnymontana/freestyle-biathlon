@@ -141,11 +141,13 @@ export function createTies(
   const lastOf = (rider, list) =>
     list.findLast((w) => heat.clock - w.t >= delay && !mates(rider, riders.get(w.by)))?.by
   const shover = (rider) => lastOf(rider, wrongs.get(rider.id).own)
+  // Who wronged this rider last, or with `wide` failing that a crew-mate it saw shoved.
+  const wronged = (rider) => shover(rider) ?? (wide ? lastOf(rider, wrongs.get(rider.id).crew) : undefined)
   const hates = (rider) => riders.has(PLAYER) && grudges(rider, difficulty)
   // Whether `other` is the one this rider goes for: its last shover, else its crew's, else a listed rival.
   function target(rider, other, listed) {
     if (!other || mates(rider, other)) return false
-    const by = shover(rider) ?? (wide ? lastOf(rider, wrongs.get(rider.id).crew) : undefined)
+    const by = wronged(rider)
     return by === undefined ? listed(rider, other) : by === other.id
   }
 
@@ -220,7 +222,7 @@ export function createTies(
     return null
   }
   function shoveBack(rider, view, now) {
-    const by = shover(rider)
+    const by = wronged(rider)
     if (!(rider.persona.aggression < 0.5) || by === undefined || now.name === 'shove') return null
     if (!view.canShove || view.balance <= TACTICS.shoveBalance) return null
     const side = [1, -1].find((s) => inReach(rider, heat, s)?.id === by)
