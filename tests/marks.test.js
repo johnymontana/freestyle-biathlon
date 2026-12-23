@@ -70,6 +70,7 @@ function results(t, { change = () => {}, plan: p = plan, ledger: l = ledger } = 
     const saved = {
       name: cell.name,
       settings,
+      control: settings.rules === '3' ? 'v3' : 'v2',
       measure: { commit: 'a'.repeat(40), code: CODE, plan: structuredClone(p), cell },
       baseline: [
         seeds.map((seed) => ({
@@ -93,7 +94,12 @@ function results(t, { change = () => {}, plan: p = plan, ledger: l = ledger } = 
     const write = (file, data) => writeFileSync(join(dir, cell.name, file), JSON.stringify(data))
     write('measure.json', saved.measure)
     write('baseline.json', { key: 'k', baseline: saved.baseline })
-    write('report.json', { settings, seeds: saved.baseline[0].map((r) => r.seed), report })
+    write('report.json', {
+      control: saved.control,
+      settings,
+      seeds: saved.baseline[0].map((r) => r.seed),
+      report,
+    })
   }
   writeFileSync(join(dir, 'ledger.json'), JSON.stringify(l))
   return dir
@@ -273,6 +279,21 @@ test('a setting the plan leaves out must have raced at its default', (t) => {
       ),
       new RegExp(`raced --${key} `),
     )
+})
+
+test('the control must be the frozen policy of its ruleset', (t) => {
+  for (const [rules, policy, other] of [
+    [2, 'v2', 'v3'],
+    [3, 'v3', 'v2'],
+  ])
+    for (const wrong of [other, 'baseline', undefined])
+      refused(
+        results(
+          t,
+          at(`demo-r${rules}-30-logan-pass-940001-off`, (cell) => (cell.control = wrong)),
+        ),
+        new RegExp(`raced the control ${wrong}, and under rules ${rules} the mind is held to ${policy}`),
+      )
 })
 
 test('the ratio is of the means over seeds, not the mean of the ratios', () => {

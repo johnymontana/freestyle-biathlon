@@ -43,6 +43,9 @@ export const MARKS = [
     least: 0.95,
   },
 ]
+// The frozen policy the mind is held to under each ruleset, as compare.mjs names it. Its rows call the
+// control v2 under both.
+const CONTROLS = { 2: 'v2', 3: 'v3' }
 // Settings compare.mjs records that change where it writes, not what it races.
 const OUTPUT = ['json', 'save-baseline']
 // Settings that say which heats a cell races. Any other must be the same in a second block.
@@ -90,7 +93,7 @@ const digest = (side) => createHash('sha256').update(JSON.stringify(side)).diges
 // The heats of one cell, once its settings and its report agree with the plan.
 function readCell(folder, { name, args }) {
   const dir = join(folder, name)
-  const { settings, seeds, report } = load(dir, 'report.json')
+  const { control, settings, seeds, report } = load(dir, 'report.json')
   const { baseline } = load(dir, 'baseline.json')
   // compare.mjs records its defaults too, so a setting the plan leaves out must be at its default, and
   // the mind must be the one that is judged.
@@ -103,6 +106,10 @@ function readCell(folder, { name, args }) {
       OUTPUT.includes(key) || settings?.[key] === planned[key],
       `${name} raced --${key} ${settings?.[key]}, not ${planned[key] ?? 'left out'} as its plan says`,
     )
+  need(
+    control === CONTROLS[planned.rules],
+    `${name} raced the control ${control}, and under rules ${planned.rules} the mind is held to ${CONTROLS[planned.rules]}`,
+  )
   const course = planned.courses
   need(report?.length === 1 && report[0].course === course, `${name} did not report ${course} and it alone`)
   need(baseline?.length === 1, `${name} did not save the heats of ${course} and no others`)
