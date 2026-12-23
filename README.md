@@ -33,3 +33,5 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
   decisions 11 and 13 to 15), its builder's report, and the plan templates with their fill scripts.
 - `p1-join.md`: package 1, the join fixer (joins the built pieces into one branch, then fixes the findings on
   the comparison and judging tools). `p1-docs.md`: package 1, the docs fixer (guides and design records).
+- `review-r1-mind-report.md`, `review-r1-graph-report.md`: the reports of two reviewers of pull request #432
+  (round 1, commit 53fa118), word for word, for the fixers of their findings.
