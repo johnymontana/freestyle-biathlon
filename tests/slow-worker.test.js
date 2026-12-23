@@ -10,9 +10,22 @@ import { LAG, openMinds, tapedMinds } from '../src/relate/minds.js'
 import { fieldLoop } from '../scripts/relate/field-loop.mjs'
 import { frozenWatch } from '../scripts/relate/frozen-policies.mjs'
 import { heatSetup, runHeat } from '../scripts/relate/heat-runner.mjs'
-import { courseWorld, deviceTick, mindEngine, runMindHeat } from '../scripts/relate/minds-runner.mjs'
-import { DEVICES, NO_DELAY, handSetTimes, normalAt, rankOf } from '../scripts/relate/slow-worker.mjs'
-import { firstDifference } from '../scripts/relate/turn-trace.mjs'
+import {
+  courseWorld,
+  deviceTick,
+  mindEngine,
+  runDrawnHeat,
+  runMindHeat,
+} from '../scripts/relate/minds-runner.mjs'
+import {
+  DEVICES,
+  NO_DELAY,
+  handSetTimes,
+  mixedDraws,
+  normalAt,
+  rankOf,
+} from '../scripts/relate/slow-worker.mjs'
+import { compareTraces, firstDifference } from '../scripts/relate/turn-trace.mjs'
 import { grid } from './grid.js'
 
 const none = new Set()
@@ -117,7 +130,10 @@ test('a slow heat with late turns repeats, replays from its trace, and from its 
     }
 
     const replayed = await race({ seed, rules, fps, device: { replay: JSON.parse(JSON.stringify(trace)) } })
-    assert.equal(firstDifference(trace, replayed.device.trace, { answers: true }), null)
+    const same = compareTraces(trace, replayed.device.trace, { answers: true })
+    assert.equal(same.first, null, same.text)
+    for (const field of ['gap', 'place', 'error', 'tx', 'pair'])
+      assert.ok(same.compared.includes('messages.' + field), same.text)
     assert.deepEqual(outcome(replayed), outcome(first))
 
     const setup = setupOf(seed, rules)
@@ -155,6 +171,27 @@ test('a slow heat with late turns repeats, replays from its trace, and from its 
         `does not expect message ${at} \\(mind.turn\\) in draw ${strange.messages[at].draw}: digest`,
       ),
     )
+    // A call that leaves its transaction is one too, though nothing else about it changes.
+    const loose = structuredClone(trace)
+    const inside = loose.messages.findIndex((m) => m.op === 'call' && m.tx !== undefined)
+    delete loose.messages[inside].tx
+    await assert.rejects(
+      race({ seed, rules, fps, device: { replay: loose } }),
+      new RegExp(`does not expect message ${inside} .*: tx is \\d+, not undefined`),
+    )
+    // Traces of format 1 had no tx, no pair, and numbered a graph only once it was sent something.
+    const old = structuredClone(trace)
+    const seen = new Map([[null, null]])
+    old.format = 1
+    for (const d of old.draws) delete d.lengths
+    for (const m of old.messages) {
+      if (!seen.has(m.graph)) seen.set(m.graph, seen.size - 1)
+      m.graph = seen.get(m.graph)
+      delete m.tx
+      delete m.pair
+    }
+    const fromOld = await race({ seed, rules, fps, device: { replay: old } })
+    assert.equal(firstDifference(old, fromOld.device.trace, { answers: true }), null)
     await assert.rejects(race({ seed: 3, fps, device: { replay: trace } }), /the trace is of seed 1, not 3/)
   }
 })
@@ -309,7 +346,34 @@ test('messages cost the page what the table says, and a dear draw starts no turn
   for (const m of readsOf(dear)) assert.ok(!sent.has(m.draw - 1), `a turn in draw ${m.draw}`)
 })
 
-test('the page handles no answer while a draw keeps it busy, and no message overtakes another', async () => {
+test('draws of two lengths come in the share asked for, and the control gets the same', async () => {
+  const draws = mixedDraws(0.37)
+  const mix = Array.from({ length: 4000 }, (_, i) => draws(i, 4))
+  assert.ok(mix.every(({ dt, ticks }) => (dt === 0.0333 ? ticks === 3 : dt === 0.0334 && ticks === 4)))
+  assert.ok(Math.abs(mix.filter((d) => d.ticks === 4).length / mix.length - 0.37) < 0.025)
+  assert.deepEqual(draws(9, 4), draws(9, 4))
+  const plain = setupOf(4, '2', 'v2')
+  const watch = frozenWatch()
+  const { heat } = runDrawnHeat(course, plain.make(), draws, {
+    ...{ seed: 4, rules: '2', start: plain.start, each: watch.each },
+    ...plain.options,
+  })
+  const seen = frozenWatch()
+  const trace = { options: {} }
+  const raced = await race({
+    ...{ seed: 4, fps: '30', each: seen.each },
+    device: { times: DEVICES['4x'], draws, trace, answer: () => null },
+  })
+  assert.deepEqual(seen.result(raced.heat), watch.result(heat))
+  const slow = await race({ seed: 4, fps: '30', device: { times: DEVICES['4x'], draws, trace } })
+  assert.deepEqual(new Set(slow.device.trace.draws.map((d) => d.ticks)), new Set([3, 4]))
+  const again = await race({ seed: 4, fps: '30', device: { replay: slow.device.trace } })
+  assert.equal(firstDifference(slow.device.trace, again.device.trace, { answers: true }), null)
+  await assert.rejects(race({ device: { draws } }), /have their draws/)
+  assert.throws(() => mixedDraws(37), /from 0 to 1/)
+})
+
+test('no answer comes while a draw keeps the page busy, and one worker takes all messages in turn', async () => {
   const raced = await race({ fps: '30', device: { times: DEVICES['4x'], busyMs: 20 } })
   let last = null
   for (const m of raced.device.messages.filter((m) => m.handled !== null && m.draw >= 0)) {
@@ -319,6 +383,21 @@ test('the page handles no answer while a draw keeps it busy, and no message over
     if (last) assert.ok(m.reached >= last.reached)
     last = m
   }
+  // One worker takes them in turn, so a read waits for a heat graph write or a story before it.
+  const messages = raced.device.messages.filter((m) => m.draw >= 0 && m.began !== null)
+  let free = 0
+  const behind = { writeSteps: 0, stories: 0 }
+  let before = null
+  for (const m of messages.toSorted((a, b) => a.began - b.began || a.ended - b.ended)) {
+    assert.ok(m.began >= free, `${m.name} began while ${before?.name} ran`)
+    if (isRead(m) && before && m.reached < before.ended && before.name in behind) {
+      assert.equal(m.began, before.ended)
+      behind[before.name]++
+    }
+    free = m.ended
+    before = m
+  }
+  assert.ok(behind.writeSteps > 0 && behind.stories > 0, JSON.stringify(behind))
   const heat = race({ fps: '30', device: { busyMs: 40 } })
   await assert.rejects(heat, /cannot keep the page busy/)
 })

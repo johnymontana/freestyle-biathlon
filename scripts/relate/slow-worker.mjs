@@ -13,6 +13,7 @@ import { hash } from 'node:crypto'
 import { setImmediate } from 'node:timers/promises'
 import { connectRace } from '../../src/relate/race-client.js'
 import { raceHost } from '../../src/relate/race-host.js'
+import { ticksIn } from './field-loop.mjs'
 import { traceWriter } from './turn-trace.mjs'
 
 // The reads of a turn: the only messages here that the game's 8 ms limit stops.
@@ -158,6 +159,16 @@ export function handSetTimes(name, { scale = 1 } = {}) {
   })
 }
 
+// The draws of a page that aims at 30 a second. A browser's time stamps step by 0.1 ms, so its draws last
+// 33.3 ms, which the game splits in 3 ticks, or 33.4 ms, which makes 4. `long` is the share of the latter.
+// -> (i, seed) => { dt, ticks }, draw i of a heat. The seed and i alone decide, so mind and control get
+// the same draws in every arm.
+export const mixedDraws = (long) => {
+  if (!(long >= 0 && long <= 1)) throw new Error('the share of long draws is from 0 to 1, not ' + long)
+  const [three, four] = [0.0333, 0.0334].map((dt) => Object.freeze({ dt, ticks: ticksIn(dt) }))
+  return (i, seed) => (rankOf(`${seed}|draw ${i}|length`) < long ? four : three)
+}
+
 // The devices a paced comparison names.
 export const DEVICES = Object.freeze({
   none: NO_DELAY,
@@ -210,6 +221,9 @@ export async function slowWorker(engine, heat, options = {}) {
   let clock = 0
   let busyUntil = 0
   let period = 0
+  // Where the draws of this length began, and how many there were since.
+  let base = 0
+  let alike = 0
   let draws = 0
   let free = 0
   let lastReached = 0
@@ -241,18 +255,28 @@ export async function slowWorker(engine, heat, options = {}) {
     return (part) => rankOf(key + '|' + part)
   }
 
+  // A graph's number as a trace of format 1 has it, by the messages sent to it alone.
+  const graphs = new Map()
+  function numbered(handle) {
+    if (handle == null) return null
+    if (!graphs.has(handle)) graphs.set(handle, graphs.size)
+    return graphs.get(handle)
+  }
+
   // Takes the next message of the trace for this one, or notes that they differ.
   function expect(entry, written) {
     const i = expected++
     const want = replay.messages[i]
-    const keys = ['name', 'op', 'graph', 'draw', 'digest']
-    const key = want ? keys.find((k) => want[k] !== written[k]) : 'name'
+    const old = replay.format === 1
+    const keys = ['name', 'op', 'graph', 'draw', 'digest', ...(old ? [] : ['tx', 'pair'])]
+    const is = old ? { ...written, graph: numbered(entry.request.handle) } : written
+    const key = want ? keys.find((k) => want[k] !== is[k]) : 'name'
     if (!key) {
       byIndex[i] = entry
       entry.want = want
       return
     }
-    const says = want ? `${key} is ${written[key]}, not ${want[key]}` : 'no message is left'
+    const says = want ? `${key} is ${is[key]}, not ${want[key]}` : 'no message is left'
     fault ??= new Error(
       `the trace does not expect message ${i} (${written.name}) in draw ${written.draw}: ${says}`,
     )
@@ -445,11 +469,12 @@ export async function slowWorker(engine, heat, options = {}) {
       phase = 'race'
     },
     async draw(dt, ticks) {
-      period = dt * 1000
+      // It starts as the one before it ends. Equal draws are counted, so that no rounding adds up.
+      const at = base + alike * period
+      if (dt * 1000 !== period) [base, alike, period] = [at, 0, dt * 1000]
+      alike++
       if (!(busyMs < period))
         throw new Error(`a draw of ${period} ms cannot keep the page busy for ${busyMs}`)
-      // Counted from the first, so that no rounding adds up.
-      const at = replay ? clock + (draws ? replay.draws[draws - 1].dt * 1000 : 0) : draws * period
       await until(at)
       if (replay) {
         const missing = gaps.get(draws - 1)?.[place]
