@@ -20,10 +20,12 @@ import {
   COMPARISON_COURSES,
   DEFAULTS,
   LEDGER,
+  PLAN,
   RACED,
   otherFirsts,
   planCells,
 } from '../scripts/relate/measure-plan.mjs'
+import { codeKeys } from '../scripts/relate/code-key.mjs'
 import { judge, MARKS } from '../scripts/relate/marks.mjs'
 import { loaded, root } from './loaded.js'
 
@@ -655,31 +657,123 @@ test('without --ledger the history of the checkout is read too', (t) => {
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   for (const file of loaded(['scripts/relate/marks.mjs'])) cpSync(join(root, file), join(cwd, file))
   symlinkSync(join(root, 'node_modules'), join(cwd, 'node_modules'))
+  writeFileSync(join(cwd, '.gitignore'), 'node_modules')
   const git = (...args) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd })
   const commit = (ledger) => {
     writeFileSync(join(cwd, LEDGER), JSON.stringify(ledger))
-    git('add', '--', LEDGER)
+    git('add', '-A')
     git('commit', '--quiet', '--no-gpg-sign', '-m', 'c')
   }
   git('init', '--quiet')
+  commit([])
+  const keys = codeKeys(cwd)
+  const listed = [{ ...fullLedger[0], ...keys }]
   const small = { ...full, rules: [2], fps: ['unpaced'], courses: ['rising-wolf'] }
   const dir = results(t, {
     plan: { ...small, blocks: full.blocks.slice(1).map(({ label, start }) => ({ label, start })) },
+    ledger: listed,
+    change: (cell) => Object.assign(cell.measure, keys),
   })
   rmSync(join(dir, 'ledger.json'))
   const judged = () =>
     spawnSync(process.execPath, [join(cwd, 'scripts/relate/marks.mjs'), dir], { cwd: dir, encoding: 'utf8' })
-  commit(fullLedger)
+  // Registered before, and taken out again.
+  const old = [{ ...listed[0], start: 930001, plan: 'p1-old' }]
+  commit(listed)
   const alone = judged()
   assert.match(alone.stdout, /^No verdict: the marks also need rules 3/m, alone.stderr)
-  assert.doesNotMatch(alone.stdout, /ledger file alone/)
-  // An earlier block that was registered and taken out again.
-  commit([{ ...fullLedger[0], start: 930001, plan: 'p1-old' }])
-  commit(fullLedger)
+  assert.doesNotMatch(alone.stdout, /ledger file alone|TRIAL/)
+  // One that history lists after this plan takes nothing from it. It is named.
+  commit(old)
+  commit(listed)
+  const later = judged()
+  assert.match(later.stdout, /^Registered later: plan p1-old, seeds 930001-930400/, later.stderr)
+  assert.match(later.stdout, /^No verdict: the marks also need rules 3/m)
+  // One that was there before it does.
+  git('checkout', '--quiet', '--orphan', 'again')
+  git(
+    'branch',
+    '--quiet',
+    '-D',
+    git('branch', '--format=%(refname:short)').toString().trim().split('\n').at(-1),
+  )
+  commit(old)
+  commit(listed)
   const after = judged()
   assert.equal(after.status, 2)
   assert.match(after.stderr, /plan demo is a new first block .* plan p1-old on seeds 930001-930400/)
+})
+
+test('only the code that raced may judge, with nothing changed but the plan and the ledger', (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'marks-judge-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  for (const file of loaded(['scripts/relate/marks.mjs'])) cpSync(join(root, file), join(cwd, file))
+  symlinkSync(join(root, 'node_modules'), join(cwd, 'node_modules'))
+  writeFileSync(join(cwd, '.gitignore'), 'node_modules')
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd })
+  const commit = () => {
+    git('add', '-A')
+    git('commit', '--quiet', '--no-gpg-sign', '-m', 'c')
+  }
+  git('init', '--quiet')
+  commit()
+  const keys = codeKeys(cwd)
+  const ledger = [{ ...fullLedger[0], ...keys }]
+  const dir = results(t, {
+    plan: full,
+    ledger,
+    change: (cell, settings) => {
+      Object.assign(cell.measure, keys)
+      minds(unpaced(2, 'rising-wolf', fell))(cell, settings)
+    },
+  })
+  rmSync(join(dir, 'ledger.json'))
+  const judged = () => {
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [join(cwd, 'scripts/relate/marks.mjs'), dir],
+      { encoding: 'utf8' },
+    )
+    return [status, stdout + stderr]
+  }
+  // The ledger and the plan may be changed and not yet committed.
+  writeFileSync(join(cwd, LEDGER), JSON.stringify(ledger))
+  writeFileSync(join(cwd, PLAN), '{}')
+  const [status, text] = judged()
+  assert.equal(status, 1, text)
+  assert.match(text, /^MISS: 1 of 40 checks/m)
+  assert.doesNotMatch(text, /TRIAL/)
+  commit()
+
+  // A softer mark would turn the miss into a pass.
+  const marks = join(cwd, 'scripts/relate/marks.mjs')
+  const source = readFileSync(marks, 'utf8')
+  const softer = source.replace('most: 1.05', 'most: 1.2')
+  assert.notEqual(softer, source)
+  writeFileSync(marks, softer)
+  assert.match(
+    judged().join(' '),
+    /^2 No verdict: this checkout cannot judge: the checkout has changes that HEAD does not hold/,
+  )
+  commit()
+  const [refusal, why] = judged()
+  assert.equal(refusal, 2)
+  assert.match(
+    why,
+    /^No verdict: this checkout is not the judge of plan demo\. Its keys are code [0-9a-f]{64} and race/,
+  )
+  assert.ok(
+    why.includes(
+      `the run recorded code ${keys.code} and race ${keys.race}. Check out commit ${'a'.repeat(40)}`,
+    ),
+  )
+  // A document changes only the code key, and that is another checkout too.
+  writeFileSync(marks, source)
+  writeFileSync(join(cwd, 'notes.md'), 'x')
+  commit()
+  assert.match(judged().join(' '), /^2 No verdict: this checkout is not the judge/)
 })
 
 const secondPlan = (cells, changes) => ({

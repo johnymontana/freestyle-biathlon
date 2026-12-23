@@ -32,10 +32,15 @@ export const isRaced = (path) =>
     !RACE.except.includes(path) &&
     !RACE.unread.test(path))
 
-export function codeKeys(cwd, commit) {
+// `aside` are files that may differ from HEAD here, for a caller that needs none of them to be committed.
+export function codeKeys(cwd, commit, aside = []) {
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 2 ** 28 })
   // What runs is what is on disk, so without a commit nothing may differ from HEAD or be added to it.
-  if (commit === undefined && git('status', '--porcelain', '--untracked-files=all'))
+  const changed = () =>
+    git('status', '--porcelain', '-z', '--no-renames', '--untracked-files=all')
+      .split('\0')
+      .filter((entry) => entry && !aside.includes(entry.slice(3)))
+  if (commit === undefined && changed().length)
     throw new Error('the checkout has changes that HEAD does not hold')
   const id = git('rev-parse', '--verify', '--end-of-options', (commit ?? 'HEAD') + '^{commit}').trim()
   // One entry a file: its mode, its type and the hash of its content, then a tab and its path.

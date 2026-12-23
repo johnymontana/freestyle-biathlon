@@ -21,13 +21,15 @@ import {
   checkPlan,
   decide,
   decideRun,
-  everListed,
+  ledgerHistory,
   dispatchPlan,
   github,
   marksGaps,
   openRepo,
+  otherFirsts,
   planBlocks,
   planCells,
+  tellFirsts,
 } from '../scripts/relate/measure-plan.mjs'
 
 const root = new URL('../', import.meta.url)
@@ -1229,9 +1231,60 @@ test('marks.mjs finds the blocks that a ledger no longer lists', (t) => {
   repo.branch('side')
   repo.commit({ [LEDGER]: [...spent, entry(950001, 'p1-side', 400)] })
   repo.checkout('main')
-  const plans = everListed(openRepo(repo.clone())).map((e) => e.plan)
+  const plans = ledgerHistory(openRepo(repo.clone())).entries.map((e) => e.plan)
   assert.ok(plans.includes('p1-first') && plans.includes('p1-side'))
-  assert.throws(() => everListed(openRepo(repo.clone('--depth=1'))), /lacks earlier history/)
+  assert.throws(() => ledgerHistory(openRepo(repo.clone('--depth=1'))), /lacks earlier history/)
+})
+
+test('of two first blocks the one that history listed first keeps its verdict', (t) => {
+  const repo = history(t)
+  const [own, late] = [entry(940001, 'p1-first', 400), entry(950001, 'p1-late', 400)]
+  const root = repo.commit({ [LEDGER]: spent })
+  const listing = (...entries) => repo.commit({ [LEDGER]: [...spent, ...entries] })
+  // What each block hears of the other, or why it has no verdict.
+  const judged = () => {
+    const { entries, precedes } = ledgerHistory(openRepo(repo.clone()))
+    return [own, late].map((one) => {
+      try {
+        return tellFirsts(one, otherFirsts(one, entries, { precedes })).join()
+      } catch (error) {
+        return error.message
+      }
+    })
+  }
+  const barred = /is a new first block for racing code that already had one/
+  const kept =
+    /^Registered later: plan p1-late, seeds 950001-950400, for the same racing code and without a reason\. .* history lists plan p1-first first/
+
+  // The gate refused p1-late, whose entry stays or is taken out again.
+  const first = listing(own)
+  listing(own, late)
+  for (const more of [null, [own], [late]]) {
+    if (more) listing(...more)
+    const [a, b] = judged()
+    assert.match(a, kept)
+    assert.match(b, barred)
+  }
+  // Listed in one commit, neither came first.
+  repo.branch('main', root)
+  listing(own, late)
+  for (const text of judged()) assert.match(text, barred)
+  // Nor on two branches that know nothing of each other.
+  repo.branch('main', root)
+  listing(own)
+  repo.branch('side', root)
+  repo.commit({ [LEDGER]: [...spent, late], 'z.txt': '' })
+  for (const text of judged()) assert.match(text, barred)
+  // The first one's entry was lost and put back after the other: only its reason mends that.
+  repo.branch('side', root)
+  repo.git('branch', '--quiet', '-D', 'main')
+  listing(late)
+  listing(late, own)
+  assert.match(judged()[0], barred)
+  const reason = 'Refused by the gate, so it never raced.'
+  listing({ ...late, after: 'p1-first', reason }, own)
+  assert.match(judged()[0], /^RACED AGAIN LATER: plan p1-late, .*Refused by the gate, so it never raced/)
+  assert.ok(first)
 })
 
 test('no merge starts a comparison, wherever its plan ran before', (t) => {

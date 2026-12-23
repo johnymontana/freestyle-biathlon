@@ -18,8 +18,10 @@
 // judged on all 800 seeds together (#430, decision 14). --second names the folder of that second plan.
 // A verdict is on the first block that this racing code had. When the ledger, or any version of it in the
 // repository's history, has another one for the same racing code, there is none, unless the plan's entry
-// names that block in "after" with a "reason". Both are then printed first. --ledger reads another file
-// than the checkout's, without a history.
+// names that block in "after" with a "reason". Both are then printed first.
+// The code that judges must be the code that raced: this checkout has the keys that the run recorded, and
+// no changes but to the plan and the ledger. --ledger reads another file than the checkout's, without a
+// history and without that check: it is for trials, and what it prints is no verdict to report.
 // Exits 0 when every cell passes, 1 when any misses, and 2 when there is no verdict, because the plan
 // falls short of that shape or the evidence is incomplete or inconsistent.
 import { createHash } from 'node:crypto'
@@ -27,18 +29,20 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
+import { codeKeys } from './code-key.mjs'
 import {
   COMPARISON_COURSES,
   DEFAULTS,
   LEDGER,
   MARK_SEEDS,
+  PLAN,
   RACED,
   REPORTED_ARM,
   SECOND_CELLS,
   checkPlan,
   entryOf,
-  everListed,
   heldOutBlocks,
+  ledgerHistory,
   marksGaps,
   openRepo,
   otherFirsts,
@@ -421,9 +425,13 @@ function judgeSecond(first, result, second) {
 }
 
 // Reads and checks a folder, and that of its second block if there is one, then judges them. Throws when
-// the evidence cannot carry a verdict. `history` holds the entries of every earlier version of the ledger,
-// or is null when only the one ledger is known.
-export function readMarks(folder, ledger, { second: secondFolder, sixty: sixtyFolder, history = null } = {}) {
+// the evidence cannot carry a verdict. `history` is what ledgerHistory found, or null when only the
+// one ledger is known, and `judge` the keys of the code that judges.
+export function readMarks(
+  folder,
+  ledger,
+  { second: secondFolder, sixty: sixtyFolder, history = null, judge: own = null } = {},
+) {
   const run = readRun(folder, ledger)
   const { plan, commit, code, race, entry, ranges, seeds } = run
   for (const [kind, what] of [
@@ -434,8 +442,16 @@ export function readMarks(folder, ledger, { second: secondFolder, sixty: sixtyFo
       !plan[kind],
       `plan ${plan.id} is the ${what} of plan ${plan[kind]?.of}: give that plan's folder first and this one with --${kind}`,
     )
+  // How a run is judged was registered with its code, so no other code may judge it.
+  need(
+    !own || (own.code === code && own.race === race),
+    `this checkout is not the judge of plan ${plan.id}. Its keys are code ${own?.code} and race ${own?.race}, and the run ` +
+      `recorded code ${code} and race ${race}. Check out commit ${commit}, or a later one that changed only the plan and the ledger`,
+  )
   // Whether these seeds are a second try of code that already had its block.
-  const firsts = entry ? otherFirsts(entry, [...ledger, ...(history ?? [])]) : []
+  const firsts = entry
+    ? otherFirsts(entry, [...ledger, ...(history?.entries ?? [])], { precedes: history?.precedes })
+    : []
   const gaps = marksGaps(plan, ledger)
   checkControls(run.pooled)
   const differing = (cells) => cells.find((cell) => isJudged(cell) && cell.differs)
@@ -616,7 +632,8 @@ export function render(result, markdown = false) {
     ...(result.ledgerHistory
       ? []
       : [
-          'Earlier blocks were looked up in the given ledger file alone, not in the history of the repository.',
+          'TRIAL, no verdict to report: with --ledger, earlier blocks were looked up in the given ledger file alone, ' +
+            'not in the history of the repository, and nothing checked that this checkout is the registered judge.',
         ]),
     ...(cells.length ? marks(cells, pass !== null) : []),
     ...(reported.length ? marks(reported, false, 'Reported, not judged. ') : []),
@@ -681,8 +698,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const root = fileURLToPath(new URL('../../', import.meta.url))
     const ledger = JSON.parse(readFileSync(values.ledger ?? join(root, LEDGER), 'utf8'))
     // An entry that was taken out of the ledger still tells of a block.
-    const history = values.ledger ? null : everListed(openRepo(root))
+    const history = values.ledger ? null : ledgerHistory(openRepo(root))
+    let judge = null
+    try {
+      if (!values.ledger) judge = codeKeys(root, undefined, [PLAN, LEDGER])
+    } catch (error) {
+      throw new Error(`this checkout cannot judge: ${error.message}`)
+    }
     const result = readMarks(positionals[0], ledger, {
+      judge,
       second: values.second[0],
       sixty: values.sixty[0],
       history,

@@ -156,8 +156,9 @@ const isFirst = ({ seeds, secondOf }) => seeds >= MARK_SEEDS && secondOf === und
 // every version of the ledger that is known, so one that was edited or taken out still counts. Throws when
 // one of them raced the same racing code, unless the ledger says which, in `after`, and why: a miss is not
 // raced again until it passes. An entry without a key counts as the same code. `starting` is a plan that is
-// about to race, so no other block can have come after it.
-export function otherFirsts(own, entries, starting = false) {
+// about to race, so no other block can have come after it. `precedes(own, block)` is whether history listed
+// `own` first: a block that was refused after it, and never raced, takes no verdict from it.
+export function otherFirsts(own, entries, { starting = false, precedes = () => false } = {}) {
   // A plan id is used once, so another range under the same id never raced.
   const others = entries.filter((entry) => isFirst(entry) && entry.plan !== own.plan)
   const blocks = [...Map.groupBy(others, span).entries()].map(([seeds, versions]) => {
@@ -181,7 +182,10 @@ export function otherFirsts(own, entries, starting = false) {
     `plan ${own.plan} is registered after plan ${own.after}, which has no first block in ${LEDGER}`,
   )
   for (const block of blocks) {
-    block.later = !starting && !named.has(block.plan) && before(block).has(own.plan)
+    block.later =
+      !starting &&
+      !named.has(block.plan) &&
+      (before(block).has(own.plan) || (block.same && precedes(own, block)))
     need(
       !block.same || block.later || named.has(block.plan),
       `plan ${own.plan} is a new first block for racing code that already had one: plan ${block.plan} on seeds ` +
@@ -200,6 +204,8 @@ export function tellFirsts({ plan, race, after, reason }, blocks) {
     .map((block) => {
       const keys = `Its code key is ${block.code ?? 'not recorded'} and its race key ${block.race ?? 'not recorded'}.`
       const where = `plan ${block.plan}, seeds ${block.seeds}`
+      if (block.later && !block.reason)
+        return `Registered later: ${where}, for the same racing code and without a reason. The gate starts no such block, and history lists plan ${plan} first. ${keys}`
       if (block.later)
         return `RACED AGAIN LATER: ${where}, is another first block on this racing code. ${keys}${why(block.plan, block.reason)}`
       const text = block.same
@@ -666,16 +672,34 @@ export function pushedPlan({ before, head, base, others, repo }) {
   )
   // Those of this push too, as marks.mjs will find them in the ledger.
   const entries = [...used, ...now, ...ledger]
-  const firsts = range && !of && !plan.sixty ? otherFirsts(range, entries, true) : []
+  const firsts = range && !of && !plan.sixty ? otherFirsts(range, entries, { starting: true }) : []
   const why = 'the plan changed in the last commit of this push'
   return { run: true, why, plan, ledger, entries, keys, firsts }
 }
 
-// Every entry that any version of the ledger has had, for marks.mjs, which judges from a checkout.
-export function everListed(repo) {
+// What history says of the ledger, for marks.mjs, which judges from a checkout: every entry that any version
+// has had, and whether one block was listed before another.
+export function ledgerHistory(repo) {
   const tips = [repo.head(), ...repo.branches().values()]
   repo.needHistory(tips)
-  return repo.versions(tips, LEDGER, []).flatMap(({ text }) => listed(text))
+  const versions = repo
+    .versions(tips, LEDGER, [])
+    .map(({ commit, text }) => ({ commit, entries: listed(text) }))
+  return {
+    entries: versions.flatMap(({ entries }) => entries),
+    // Every commit that lists the block comes after one that lists `own`. Two blocks can't both come first,
+    // and of two that no such order parts, neither does.
+    precedes(own, block) {
+      const listing = (seeds, plan) =>
+        versions.filter(({ entries }) => entries.some((e) => span(e) === seeds && (!plan || e.plan === plan)))
+      const before = listing(span(own), own.plan)
+      const after = listing(block.seeds)
+      return (
+        after.length > 0 &&
+        after.every((a) => before.some((b) => b.commit !== a.commit && repo.isAncestor(b.commit, a.commit)))
+      )
+    },
+  }
 }
 
 class Unreadable extends Error {}
