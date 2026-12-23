@@ -21,7 +21,7 @@ import { Heat } from '../../src/heat.js'
 import { tapedMinds } from '../../src/relate/minds.js'
 import { fieldLoop } from '../../scripts/relate/field-loop.mjs'
 import { grid, heatSetup } from '../../scripts/relate/heat-runner.mjs'
-import { checkTrace, firstDifference, traceWriter } from '../../scripts/relate/turn-trace.mjs'
+import { checkTrace, compareTraces, traceWriter } from '../../scripts/relate/turn-trace.mjs'
 import { calibrate, raceFrame } from './race-worker-cpu.js'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -47,6 +47,8 @@ const WAIT = 1_800_000
 // A page keeps real time if few of its draws took much longer than they should.
 const LONG_DRAW = 1.5
 const LONG_SHARE = 0.05
+// Seconds of countdown a race starts with, in src/race.js.
+const START_COUNT = 3
 // The marks of #430.
 const LATE_SHARE = 0.02
 const COMMIT_SHARE = 0.9
@@ -122,6 +124,9 @@ function incomplete(trace, measure) {
   const { records } = counts
   need(measure.stats.worker === true, 'the race engine did not run in a worker')
   need(measure.stats.failed === false, 'the race engine stopped')
+  const { late, ticks, count: left } = measure.loading
+  need(!late, 'a message sent before the race was still open when it began')
+  need(ticks === 0 && left === START_COUNT, `the trace began ${ticks} ticks and ${left} s from the Go`)
   need(measure.messages.length === messages.length, 'the measure and the trace count other messages')
   for (const [i, m] of messages.entries())
     need(
@@ -145,8 +150,8 @@ function incomplete(trace, measure) {
 }
 
 // Races the recorded heat again in Node, with no Relate: the same field, the same draws, and each intent
-// on the tick it took effect. -> the first difference, or null.
-function nodeDifference(trace) {
+// on the tick it took effect. -> { first, text } as compareTraces gives it.
+function nodeComparison(trace) {
   const { heat: about, draws, intents } = trace
   const { riders, difficulty, policy } = about.options
   const course = makeCourse(grid, about.course)
@@ -165,7 +170,7 @@ function nodeDifference(trace) {
     again.draw(dt, ticks)
     step(dt, ticks)
   }
-  return firstDifference({ ...trace, messages: [], counts: {} }, JSON.parse(JSON.stringify(again.finish())))
+  return compareTraces({ ...trace, messages: [], counts: {} }, JSON.parse(JSON.stringify(again.finish())))
 }
 
 test('a draw takes the time since the last one, and none is made of no time', async () => {
@@ -318,6 +323,7 @@ function report(name, { trace, measure }) {
     ...{ racedSeconds: raced, wallSeconds: wall, drawsByTicks: ticks },
     ...{ ...trace.counts, latePercent: percent(share(late, turns)) },
     commitPercent: percent(share(records.committed, records.committed + records.failed)),
+    loading: measure.loading,
     ...{ messages: messages.length, waited: messages.filter((m) => !m.idle).length, stories: measure.told },
   })
   console.log('page busy ms a draw:', spread(draws.map((d) => d.busy)))
@@ -354,12 +360,10 @@ for (const { course, seed } of heats)
         assert.ok(factor > THROTTLE / 2, `the ${side} slowed ${factor.toFixed(2)} times, not ${THROTTLE}`)
     assert.deepEqual(errors, [])
     assert.deepEqual(incomplete(trace, measure), [])
-    assert.equal(nodeDifference(trace)?.text ?? null, null)
+    const { first, text } = nodeComparison(trace)
+    assert.equal(first, null, text)
     kept.push(trace.counts)
-    t.diagnostic(
-      'Node raced the same heat: draws, intents, events, splits, finishes and clock. ' +
-        'It ran without Relate, so messages and answers were not compared',
-    )
+    t.diagnostic(`Node raced the same heat, without Relate and so with no message to compare: ${text}`)
   })
 
 test(`late turns and committed records: ${settings}`, () => {

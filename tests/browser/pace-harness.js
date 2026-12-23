@@ -48,6 +48,7 @@ function connect(frame) {
 
   // The message being posted or handled, and what the client says it cost the page.
   const now = { message: null, sent: 0, cost: 0, asked: null }
+  let loading = 0
   const worker = {
     postMessage(message) {
       now.message = message
@@ -73,7 +74,8 @@ function connect(frame) {
   // Called where the client's timer has stopped: a digest made here costs the riders' budget nothing.
   const observe = (direction, name, ms) => {
     if (direction === 'receive') now.cost = ms
-    else recorder?.sent(now.message, now.sent, ms)
+    else if (recorder) recorder.sent(now.message, now.sent, ms)
+    else loading++
   }
   // One question to the wrapper at a time, and none while the engine has work.
   const ask = (pace) =>
@@ -81,7 +83,7 @@ function connect(frame) {
       now.asked = { resolve }
       port.postMessage({ pace })
     })
-  return { worker, observe, ask }
+  return { worker, observe, ask, loaded: () => loading }
 }
 
 function clockStep() {
@@ -265,14 +267,19 @@ window.pace = {
   // think until the last rider is home.
   async race({ fps, seconds = LIMIT, commit, version }) {
     const steps = { page: clockStep(), worker: (await wire.ask('step')).step }
+    // A trace begins with the first draw of the countdown. What was sent to load the heat is no part of
+    // it, and has been answered before: open and waited say what was still to come, and for how long.
+    const loading = { open: engine.hasPending(), waited: performance.now() }
     while (engine.hasPending()) await pause(1)
-    // What was sent to load the heat is no part of it.
+    loading.waited = performance.now() - loading.waited
     await wire.ask('notes')
     const before = await ping()
     let told = 0
     const { riders, difficulty, policy, rate } = settings
     const options = { riders, difficulty, policy, start: 'mass', rate, fps }
     recorder = record({ options, commit, engine: version })
+    Object.assign(loading, { sent: wire.loaded(), late: engine.hasPending(), ticks: heat.ticks })
+    loading.count = heat.riders[0].race.count
     const step = fieldLoop(heat, {
       player: null,
       frame: () => field.frame(),
@@ -309,6 +316,7 @@ window.pace = {
     recorder = null
     const measure = {
       ...measured,
+      loading,
       // ms on the page's clock. bound: half the fastest round trip, the most the two can be out by.
       clock: { step: steps, before, after, drift, bound: Math.max(before.rtt, after.rtt) / 2 },
       wall,
