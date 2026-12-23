@@ -1,6 +1,6 @@
+import { square } from '../portable-math.js'
 import { layoutFeatures } from '../freestyle.js'
 import { clamp, STEP } from '../terrain.js'
-import { square } from '../portable-math.js'
 import { steadySpeed, lineSpeed, lineLength, branchSpeed, branchLength, branchOf } from '../speed.js'
 
 // A course as a graph: cells every STEP metres along the line at fixed lateral
