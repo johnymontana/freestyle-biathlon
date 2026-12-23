@@ -31,7 +31,8 @@ const inUse = () => {
   const { used, live, bigFree } = census(memory.buffer, origin)
   return { used, live, bigFree }
 }
-const engine = await mindEngine()
+// As the race worker records a turn: whole, in one transaction.
+const engine = await mindEngine({ worker: true })
 const world = await courseWorld(engine, course)
 let event
 const heats = []

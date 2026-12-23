@@ -8,9 +8,18 @@ export const rateFor = (level) => (level <= 0 ? 2 : 5)
 // The Relate milliseconds a frame may already have spent before a turn is skipped.
 export const FRAME_BUDGET_MS = 2
 
-// The game paces a turn's engine calls (openMinds callMs in ./minds.js): a frame lets one call
-// through, and more while that frame's calls have taken under this many ms.
+// On a page engine the game paces a turn's calls (openMinds callMs in ./minds.js): a frame lets one
+// call through, and more while that frame's calls have taken under this many ms.
 export const FRAME_CALL_MS = 1
+
+// The time that waits and budgets read, in ms from any start. `work` is what Relate has taken,
+// wherever it runs. `frame` is the part a drawn frame paid: with a worker just the messages. An
+// engine counts both on the clock it was created with (`now` in ./engine.js), performance.now unless
+// told otherwise, so a harness can drive a field on simulated time.
+export const meter = (engine) => ({
+  work: () => engine.elapsed(),
+  frame: () => (engine.pageTime ?? engine.elapsed)(),
+})
 
 // No turn starts in the countdown's last half second, when every rider is about to go.
 export const QUIET_COUNT = 0.5

@@ -3,6 +3,7 @@
 // events once a frame, answers the storyteller's reads, and at the results reads the result rows
 // once and frees the graph.
 import { ask, closeHeatGraph, flush, FLUSH_SKIP_MS, openHeatGraph } from './heat-graph.js'
+import { meter } from './scheduler.js'
 import { results, stories } from './statements/heat-graph.js'
 import { readResults, resultStory, storyHtml } from './result-story.js'
 
@@ -63,6 +64,8 @@ export async function openHeatSession(engine, heat) {
   const pending = () => heat.events.length - graph.events + heat.splits.length - graph.splits
   let wait = 0
   let live = true
+  const { frame } = meter(engine)
+  let mark = frame()
   const failed = (error) => {
     console.warn('Heat graph closed', error)
     return null
@@ -79,6 +82,11 @@ export async function openHeatSession(engine, heat) {
     // A slow transaction uses later frames' allowances too. On a change
     // of reader, give the new queue its first opportunity immediately.
     async flush(spent, listening = true) {
+      // With a worker the frame paid only for messages, whatever the minds had the worker do. Its
+      // time is still repaid below, so a slow device gets a flush in turn and not a stream of them.
+      const now = frame()
+      if (engine.pageTime) spent = now - mark
+      mark = now
       if (live !== listening) wait = 0
       live = listening
       if (wait > 0 && --wait > 0) return false

@@ -1,0 +1,366 @@
+// One record a turn: what a rider saw reaches its graph whole or not at all, and is not lost.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { rows } from '../scripts/relate/engine.mjs'
+import { courseWorld, mindEngine, runMindHeat } from '../scripts/relate/minds-runner.mjs'
+import { Heat } from '../src/heat.js'
+import { openMinds, tapedMinds } from '../src/relate/minds.js'
+import { createMind, freeMind } from '../src/relate/mind.js'
+import { applyRecord, mindView, recordTurn } from '../src/relate/record.js'
+import { connectRace } from '../src/relate/race-client.js'
+import { raceHost } from '../src/relate/race-host.js'
+import * as catalog from '../src/relate/statements/mind.js'
+import { allEdges, allNodes } from '../src/relate/statements/shortcut.js'
+import { read } from './count.js'
+import { course, dt, engine, entries, finishes, lattice, lines, world } from './minds.js'
+
+const traffic = new Set(['mind.perceive', 'mind.refreshNear', 'mind.situation'])
+const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+// Every node and link of a graph, whatever ids the store gave them.
+function contents(handle) {
+  const nodes = new Map(
+    rows(handle, allNodes).map((n) => [n.id, JSON.stringify([n.labels, Object.entries(n.props).sort()])]),
+  )
+  const links = rows(handle, allEdges).map((e) =>
+    JSON.stringify([nodes.get(e.src), e.kind, nodes.get(e.dst), Object.entries(e.props).sort()]),
+  )
+  return [[...nodes.values()].sort(), links.sort()]
+}
+
+const patches = lattice.cells.filter((c) => c.ice > 0.3 || c.well > 0.2)
+const sight = (c, conf) => {
+  const kind = c.ice > 0.3 && c.ice >= c.well ? 'ice' : 'well'
+  return {
+    kind,
+    spot: c.key,
+    station: c.station,
+    lane: c.lane,
+    conf: conf ?? (kind === 'ice' ? c.ice : c.well),
+  }
+}
+const blank = (t) => ({
+  t,
+  traffic: null,
+  seen: [],
+  felt: [],
+  crashes: [],
+  saw: [],
+  absent: [],
+  report: null,
+  intent: null,
+})
+
+test('the merged snow statement leaves the graph the separate statements leave', async (t) => {
+  const used = {}
+  for (const skill of [0.3, 0.6, 0.9])
+    for (const map of [true, 'blind', false]) {
+      const persona = { ...entries()[0].persona, skill }
+      const open = () => createMind(engine, persona, { lattice, lines, map, seed: 7 })
+      const [one, many] = [await open(), await open()]
+      t.after(() => Promise.all([freeMind(engine, one), freeMind(engine, many)]))
+      for (let k = 0; k < 60; k++) {
+        // Neighbouring patches often share a cell of a coarse map. Repeats reach the chain cap.
+        const at = Math.floor(k / 10) * 3
+        const pair = [patches[at], patches[at + 1 + (k % 2)]].map((c) => sight(c, k % 3 ? undefined : 0.05))
+        const record = { ...blank(k), saw: pair }
+        const done = await recordTurn(
+          engine,
+          one.handle,
+          structuredClone({ mind: mindView(one), records: [record] }),
+        )
+        one.revisionSeq = done.revisionSeq
+        for (const [name] of done.calls) used[name] = (used[name] ?? 0) + 1
+        assert.ok(await applyRecord(engine, many, structuredClone(record)))
+      }
+      assert.ok(one.revisionSeq > 20)
+      assert.equal(one.revisionSeq, many.revisionSeq)
+      assert.deepEqual(contents(one.handle), contents(many.handle))
+    }
+  // Two sightings on one cell of a coarse map, and a mind without a map, keep the separate ones.
+  assert.ok(used['mind.recordSnow'] > 60 && used['mind.sawSnow'] > 60, JSON.stringify(used))
+  assert.ok(used['map.reprice'] > 0)
+})
+
+test('a record is all or nothing: a failing statement leaves the graph and the caller as they were', async (t) => {
+  const mind = await createMind(engine, entries()[0].persona, { lattice, lines, map: true, seed: 7 })
+  t.after(() => freeMind(engine, mind))
+  const before = contents(mind.handle)
+  const record = {
+    ...blank(1),
+    saw: [sight(patches[0])],
+    crashes: [{ ...sight(patches[4]), t: 1, event: 0 }],
+    seen: [{ seq: 0, kind: 'fall', rider: mind.id, other: null, d: 1, t: 1 }],
+    // No such parameter can be stored: the last statement of the record throws.
+    intent: { tactic: 'settle', target: { not: 'a value' }, lane: null, expiry: 1, reason: 'map' },
+  }
+  const message = structuredClone({ mind: mindView(mind), records: [record] })
+  await assert.rejects(recordTurn(engine, mind.handle, message), /mind\.intends/)
+  assert.deepEqual(contents(mind.handle), before)
+  assert.equal(mind.revisionSeq, undefined)
+  const good = { mind: mindView(mind), records: [{ ...record, intent: null }] }
+  assert.equal((await recordTurn(engine, mind.handle, good)).revisionSeq, 1)
+  assert.notDeepEqual(contents(mind.handle), before)
+})
+
+// The engine as the page reaches it through the race worker, with the messages it sends.
+async function remote() {
+  const dispatch = raceHost(await mindEngine({ timeoutMs: 0 }))
+  const sent = []
+  const worker = {
+    postMessage(message) {
+      sent.push(message)
+      const { id, ...request } = structuredClone(message)
+      queueMicrotask(async () => {
+        let data
+        try {
+          data = { id, result: await dispatch(request), took: 0.2 }
+        } catch (error) {
+          data = { id, error: error.message, took: 0.2 }
+        }
+        worker.onmessage({ data: structuredClone(data) })
+      })
+    },
+    terminate() {},
+  }
+  return { sent, engine: await connectRace(worker) }
+}
+
+test('a turn sends its decision read and at most one message of writes, and reads no traffic back', async (t) => {
+  const { sent, engine: page } = await remote()
+  const heat = new Heat(course, entries(), { seed: 4, rules: '2' })
+  const field = await openMinds(page, heat, { lines, lattice, world: () => world, callMs: 1 })
+  t.after(() => field.close())
+  const named = (from) =>
+    sent
+      .slice(from)
+      .map((m) => (m.op === 'call' ? m.statement : m.op))
+      .filter((n) => n !== 'free')
+  for (let i = 0; i < 1500; i++) {
+    field.frame()
+    await settle()
+    await field.settle()
+    heat.update(dt, new Set(), 0)
+  }
+  const { stats } = field
+  assert.ok(stats.turns > 200)
+  assert.equal(stats.finished, stats.turns)
+  // What came before the first decision loaded the graphs.
+  const start = sent.findIndex((m) => m.statement === 'mind.turn')
+  const calls = named(start)
+  // Nothing is written outside a record, and no turn makes two.
+  const reads = new Set([
+    'mind.turn',
+    'map.replan',
+    'mind.rank',
+    'begin',
+    'commit',
+    'abort',
+    'mind.shortcut',
+    'mind.tryLine',
+    'map.trialRoute',
+    'record',
+  ])
+  assert.deepEqual(
+    [...new Set(calls)].filter((n) => !reads.has(n)),
+    [],
+  )
+  // The only other transaction is a shortcut trial, which always rolls back.
+  for (const m of sent.slice(start)) if (m.op === 'begin') assert.equal(m.rollback, true)
+  const { committed, failed, empty, unread, dropped } = stats.records
+  assert.equal(calls.filter((n) => n === 'record').length, committed)
+  assert.ok(committed > 50 && empty > 50, `${committed} committed, ${empty} empty`)
+  assert.equal(committed + empty, stats.finished)
+  assert.deepEqual([failed, unread, dropped], [0, 0, 0])
+  // With no debug view attached the traffic is never sent or written.
+  for (const m of sent.slice(start)) for (const r of m.records ?? []) assert.equal(r.traffic, null)
+  for (const name of traffic) assert.equal(stats.recorded[name], undefined)
+  assert.ok(stats.recorded['mind.recordSnow'] > 0)
+  assert.equal(
+    stats.onTime + stats.late + stats.missed + heat.riders.filter((r) => r).length >= stats.turns,
+    true,
+  )
+
+  // A debug view brings it back from the next turn on.
+  field.watch()
+  for (let i = 0; i < 60; i++) {
+    field.frame()
+    await settle()
+    heat.update(dt, new Set(), 0)
+  }
+  assert.ok(stats.recorded['mind.perceive'] > 0)
+})
+
+test('a heat with no view attached never writes the traffic, by either path', async () => {
+  for (const worker of [true, false]) {
+    const db = await mindEngine({ worker })
+    const own = await courseWorld(db, course)
+    const { heat, field } = await runMindHeat(course, entries(), {
+      seed: 4,
+      engine: db,
+      world: own,
+      lines,
+      lattice,
+    })
+    assert.ok(heat.done)
+    assert.ok(field.stats.turns > 1000)
+    for (const name of traffic) assert.equal(field.stats.calls[name], undefined)
+    await own.free()
+  }
+})
+
+test('one record a turn races the same heat as a call per statement, and its tape replays without Relate', async () => {
+  const run = async (worker) => {
+    const db = await mindEngine({ worker })
+    const own = await courseWorld(db, course)
+    const graphs = []
+    const { heat, field } = await runMindHeat(course, entries(), {
+      seed: 6,
+      engine: db,
+      world: own,
+      lines,
+      lattice,
+      each: (h, f) => h.done && graphs.push(...f.minds().map(({ mind }) => contents(mind.handle))),
+    })
+    await own.free()
+    return { heat, stats: field.stats, graphs }
+  }
+  const one = await run(true)
+  const many = await run(false)
+  assert.ok(one.heat.intents.length > 100)
+  assert.deepEqual(one.heat.intents, many.heat.intents)
+  assert.deepEqual(one.heat.events, many.heat.events)
+  assert.deepEqual(finishes(one.heat), finishes(many.heat))
+  assert.deepEqual(one.graphs, many.graphs)
+  assert.deepEqual(one.stats.records, many.stats.records)
+
+  const again = new Heat(course, entries(), { seed: 6, rules: '2' })
+  tapedMinds(again, one.heat.intents)
+  while (!again.done) again.update(dt, new Set(), 0)
+  assert.deepEqual(finishes(again), finishes(one.heat))
+  assert.deepEqual(again.events, one.heat.events)
+})
+
+// A field of one rider at an ice patch whose records fail while `failing()` says so.
+async function faulty(t, failing) {
+  const db = await mindEngine({ worker: true })
+  const messages = []
+  const slow = {
+    ...db,
+    async record(handle, message, samples) {
+      messages.push(structuredClone(message))
+      if (failing(messages.length)) throw new Error('mind.sawSnow: test failure')
+      return db.record(handle, message, samples)
+    },
+  }
+  const patch = world.hazards.find((h) => h.ice > 0.3 && h.lane === 4 && h.st > 4)
+  const heat = new Heat(course, entries(1), { seed: 4, rules: '2' })
+  Object.assign(heat.riders[0].race, { phase: 'ski', d: (patch.st - 1) * 10 })
+  const field = await openMinds(slow, heat, {
+    lines,
+    lattice,
+    callMs: 1,
+    budgetMs: Infinity,
+    world: () => ({ hazards: [patch] }),
+  })
+  t.after(() => field.close())
+  const step = async () => {
+    field.frame()
+    await settle()
+    heat.update(dt, new Set(), 0)
+  }
+  return { field, heat, patch, messages, step, mind: field.minds()[0].mind }
+}
+
+test('a failed record joins the next turn’s, and the rider’s bookkeeping waits for the commit', async (t) => {
+  const { field, messages, step, mind, patch } = await faulty(t, (n) => n <= 2)
+  for (let i = 0; i < 300 && messages.length < 4; i++) await step()
+  const { records, errors, finished } = field.stats
+  assert.deepEqual([records.failed, records.dropped, errors], [2, 0, 2])
+  assert.deepEqual(records.reasons, { 'mind.sawSnow': 2 })
+  assert.equal(records.committed + records.failed + records.empty, finished)
+  // The first turn's sighting is sent again, first and with its own time, and only once written.
+  const [first, second, third, fourth] = messages.map((m) => m.records)
+  assert.ok(first[0].saw.length)
+  assert.deepEqual(second[0], first[0])
+  assert.deepEqual(third[0], first[0])
+  assert.ok(!fourth.some((r) => r.t === first[0].t))
+  assert.deepEqual(
+    read(mind.handle, 'MATCH (b:Belief) WHERE b.key = $key RETURN b.source AS source', {
+      key: 'ice@' + patch.key,
+    }),
+    [{ source: 'saw' }],
+  )
+})
+
+test('a record that can never be written is dropped after three turns, and what it held is counted', async (t) => {
+  const { field, messages, step } = await faulty(t, () => true)
+  for (let i = 0; i < 600 && messages.length < 8; i++) await step()
+  const { records } = field.stats
+  assert.ok(Math.max(...messages.map((m) => m.records.length)) <= 4)
+  assert.equal(records.committed, 0)
+  assert.ok(records.dropped > 0)
+  // The rider still plans and decides from what its graph held.
+  assert.ok(field.stats.recorded['map.replan'] >= 1)
+  assert.equal(field.stats.missed, 0)
+  // Closing counts what was still waiting.
+  const { dropped } = records
+  await field.close()
+  assert.ok(records.dropped > dropped)
+})
+
+test('on simulated time a paced heat repeats exactly, however busy the machine is', async () => {
+  const run = async () => {
+    let ms = 0
+    const db = await mindEngine({ now: () => (ms += 0.35) })
+    const own = await courseWorld(db, course)
+    const { heat, field } = await runMindHeat(course, entries(), {
+      seed: 5,
+      engine: db,
+      world: own,
+      lines,
+      lattice,
+      fps: '30',
+    })
+    await own.free()
+    return {
+      intents: heat.intents,
+      ends: finishes(heat),
+      turns: field.stats.turns,
+      ms: field.stats.elapsed(),
+    }
+  }
+  const first = await run()
+  assert.ok(first.turns > 200)
+  assert.deepEqual(await run(), first)
+})
+
+test('the graphs still explain a crash and a grudge when only events with a reader are witnessed', async () => {
+  const { field, heat } = await runMindHeat(course, entries(), {
+    seed: 4,
+    engine: await mindEngine({ worker: true }),
+    lines,
+    lattice,
+    each(h, f) {
+      if (!h.done) return
+      for (const { id, mind } of f.minds()) {
+        for (const e of read(
+          mind.handle,
+          'MATCH (s:Seen) RETURN s.kind AS kind, s.rider AS rider, s.other AS other',
+        )) {
+          const team = mind.social.team
+          assert.ok(
+            (e.kind === 'fall' && e.rider === id) ||
+              (e.kind === 'overtake' && e.other === id) ||
+              (e.kind === 'shove' && team.includes(e.other)),
+            JSON.stringify(e),
+          )
+        }
+      }
+      const n = (q) => f.minds().reduce((s, { mind }) => s + read(mind.handle, q)[0].n, 0)
+      assert.ok(n('MATCH (:Rival)-[:BECAUSE]->(c:Cause) RETURN count(c) AS n') > 0)
+    },
+  })
+  assert.ok(heat.done)
+  assert.equal(field.stats.records.failed, 0)
+})

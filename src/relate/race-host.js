@@ -1,5 +1,6 @@
 // The race worker owns the world, heat and private minds in a single WASM instance.
 // Accept statement names only. A capture, rider or caller cannot supply query text.
+import { recordTurn } from './record.js'
 import { openSeeded, readSnapshot, writeSteps } from './seed.js'
 import * as course from './statements/course.js'
 import * as heat from './statements/heat-graph.js'
@@ -107,7 +108,8 @@ export function raceHost(engine) {
     entry.done.then(() => ready.resolve(null), ready.reject)
     return ready.promise
   }
-  return async ({ op, handle, statement, params, tx, rollback, pair, bytes, options, steps }, samples) => {
+  return async (request, samples) => {
+    const { op, handle, statement, params, tx, rollback, pair, bytes, options, steps } = request
     if (op === 'ready') return true
     if (op === 'seed') {
       const entries = steps.map(([name, params]) => [lookup(name), params])
@@ -140,6 +142,8 @@ export function raceHost(engine) {
     }
     const db = handles.get(handle)
     if (!db) throw new Error('Unknown race handle')
+    // Facts only: the statements a record runs are fixed in record.js.
+    if (op === 'record') return recordTurn(engine, db, request)
     if (op === 'stories') {
       // A live poll is not a snapshot transaction. Each of these four
       // catalog reads still runs with the race statement timeout.

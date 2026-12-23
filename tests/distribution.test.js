@@ -84,6 +84,8 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       // The lattice, which pack.js and minds.js share, and the seed helper, which minds.js and
       // heat-session.js share.
       'assets/relate/lattice.js',
+      // The grid constants alone, which the race worker prices a rider's map with.
+      'assets/relate/lanes.js',
       'assets/relate/seed.js',
       // The workers and page now share the loader and the statement catalogs.
       'assets/relate/career-shape.js',

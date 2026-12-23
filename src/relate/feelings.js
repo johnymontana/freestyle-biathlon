@@ -67,20 +67,24 @@ export function crewSteps({ crew, rivals, causes }) {
   ]
 }
 
+// The statement with which a rider answers a witnessed event, or undefined when it feels nothing.
+export function reaction({ id, social }, e) {
+  if (e.kind === 'shove' && social?.team.includes(e.other)) return e.other === id ? react : defendMate
+  if (e.kind === 'overtake' && social && e.other === id) return cleanPass
+}
+
 // Skip unrelated events. For every relevant one, only its sequence number
 // crosses the gateway. The update reads the witness's own Seen node.
-export async function reactToSeen(engine, mind, seen) {
-  const social = mind.social
-  if (!social) return true
+export async function reactToSeen(engine, mind, seen, felt) {
+  const { social } = mind
   for (const e of seen) {
-    let statement
-    if (e.kind === 'shove' && social.team.includes(e.other))
-      statement = e.other === mind.id ? react : defendMate
-    else if (e.kind === 'overtake' && e.other === mind.id) statement = cleanPass
-    else continue
-    const rows = await engine.call(mind.handle, statement, { seq: e.seq, heat: social.heat })
-    if (!rows) return null
-    if (rows.length) social.fresh?.push(rows[0].event)
+    const statement = reaction(mind, e)
+    if (statement) {
+      const rows = await engine.call(mind.handle, statement, { seq: e.seq, heat: social.heat })
+      if (!rows) return null
+      if (rows.length) social.fresh?.push(rows[0].event)
+    }
+    felt?.()
   }
   return true
 }

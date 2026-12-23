@@ -92,6 +92,8 @@ export async function connectRace(worker, observe) {
     stories: (handle, params) => ask({ op: 'stories', handle, params }),
     readSnapshot: (handle, steps) => ask({ op: 'readSnapshot', handle, steps: names(steps) }),
     writeSteps: (handle, steps) => ask({ op: 'writeSteps', handle, steps: names(steps) }),
+    // One rider's turn, as recordTurn in ./record.js takes it, in one message and one transaction.
+    record: (handle, { mind, records }, samples) => ask({ op: 'record', handle, mind, records }, samples),
     openBundle: (bytes) => ask({ op: 'openBundle', bytes }),
     call,
     async transaction(handle, fn, { rollback = false, pair } = {}) {

@@ -467,6 +467,7 @@ test('a paced timeout retries just the interrupted statement on the next draw', 
     },
   }
   const field = await openMinds(slow, heat, { lines, lattice, callMs: 1000, budgetMs: Infinity })
+  field.watch()
   try {
     while (writes.length < 2 && draw < 600) {
       draw++
@@ -507,6 +508,7 @@ test('a second write timeout yields to another rider before resuming exactly the
     },
   }
   const field = await openMinds(slow, heat, { lines, lattice, callMs: 1000, budgetMs: Infinity })
+  field.watch()
   try {
     for (let draw = 0; failures < 3 && draw < 600; draw++) {
       field.frame()
@@ -545,6 +547,7 @@ test('closing with an interrupted write releases its suspended turn without anot
     },
   }
   const field = await openMinds(slow, heat, { lines, lattice, callMs: 1000, budgetMs: Infinity })
+  field.watch()
   try {
     for (let draw = 0; !field.stats.waitingWrites && draw < 600; draw++) {
       field.frame()
@@ -574,6 +577,7 @@ test('a permanently slow write cannot starve the next decision or keep a reader 
     },
   }
   const field = await openMinds(slow, heat, { lines, lattice, callMs: 1000, budgetMs: Infinity })
+  field.watch()
   try {
     let read
     let settled = false
@@ -623,6 +627,7 @@ test('snow and the route survive an exhausted traffic write and the next view ca
     budgetMs: Infinity,
     world: () => ({ hazards: [patch] }),
   })
+  field.watch()
   t.after(() => field.close())
   for (let i = 0; i < 100 && traffic.length < 4; i++) {
     field.frame()

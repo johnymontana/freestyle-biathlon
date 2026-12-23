@@ -8,7 +8,10 @@ import { THINK } from './think.js'
 import { conditions } from './statements/shortcut.js'
 import { batches } from './execute.js'
 import { isOpen } from './seed.js'
+import { nearest, prices } from './pricing.js'
 import * as catalog from './statements/map.js'
+
+export { nearest, reprice, repriceMany } from './pricing.js'
 
 // The headless comparison keeps the graph and its calls, but withholds all
 // scouting and subsequent belief prices from the piste route.
@@ -87,28 +90,6 @@ export function crossing(fork, stride) {
   const base = (span.end - span.gate) * fork.step
   const stations = window.last - window.first + 1
   return { ...span, ...window, base, unit: base / (stations + 2) }
-}
-
-export const nearest = ({ lanes }, lane) =>
-  lanes.reduce((a, b) => (Math.abs(a - lane) <= Math.abs(b - lane) ? a : b))
-const effect = { ice: 1, well: 2, powder: 0.3, goodLine: -0.3 }
-
-// Project snow onto the destination of the coarse step that crosses it.
-// Group kinds per cell so the query only visits each incoming edge once.
-function prices(grid, beliefs) {
-  const byId = new Map()
-  for (const { station, lane, kind, conf } of beliefs) {
-    if (lane >= LANES.length || !Object.hasOwn(effect, kind)) continue
-    const st = Math.min(grid.last, Math.ceil(station / grid.stride) * grid.stride)
-    const id = cellId(st, nearest(grid, lane))
-    if (!byId.has(id)) byId.set(id, { id, factors: {} })
-    // Exercise the same cells and incoming edges in a paced control.
-    if (grid.blind) continue
-    const f = byId.get(id).factors
-    const price = 1 + effect[kind] * conf
-    f[kind] = (effect[kind] > 0 ? Math.max : Math.min)(f[kind] ?? 1, price)
-  }
-  return byId
 }
 
 // Quote the public piste from station geometry. Use the same groomed line
@@ -215,16 +196,6 @@ export async function buildMap(engine, mind, lattice, persona) {
   if (added) mind.map = mapGrid(lattice, persona)
   return added
 }
-
-export async function repriceMany(engine, mind, beliefs) {
-  if (!isOpen(mind) || !mind.map) return null
-  const changes = [...prices(mind.map, beliefs).values()]
-  if (!changes.length) return true
-  return (await engine.call(mind.handle, catalog.changeCost, { changes })) && true
-}
-
-export const reprice = (engine, mind, spot, kind, conf) =>
-  repriceMany(engine, mind, [{ ...spot, kind, conf }])
 
 // Both endpoints use the rider's lane, allowing a diversion and a return.
 // Round outwards to cover the full 200 m. At an odd station a rider on

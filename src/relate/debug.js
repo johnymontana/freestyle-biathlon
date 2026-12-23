@@ -1,6 +1,7 @@
 // Developer tools, imported only for ?relate=1 and one of the explicit debug flags.
 // Keep their handles scoped to a single heat. No free text reaches a race store.
 import { stationAt } from './lattice.js'
+import { meter } from './scheduler.js'
 import { snowMarkers } from './snow-markers.js'
 
 // Gate tips arrive while the heat clock is still zero. Count up to the
@@ -28,6 +29,9 @@ export async function raceDebug({
   signal,
 }) {
   const { heat } = run
+  const clock = meter(engine)
+  // Until now the riders kept no record of the traffic, which only these views read.
+  field.watch?.()
   const [tools, graph] = await Promise.all([
     minds ? import('./inspect.js') : null,
     graphs ? import('./graph-overlay.js') : null,
@@ -82,7 +86,7 @@ export async function raceDebug({
   let replay = false
   let done = false
   let disposed = false
-  let last = engine.elapsed()
+  let last = clock.frame()
   let frameBase = last
   let waiting = false
   let prev = new Set()
@@ -102,7 +106,7 @@ export async function raceDebug({
   function refresh() {
     // A paced turn can span several frames. Charge the latest frame's
     // normal delta plus the work reported while waiting for its reply.
-    const spent = engine.elapsed() - frameBase
+    const spent = clock.frame() - frameBase
     overlay.frame({ clock: overlayClock(heat), spent, panels, replay: false })
   }
   return {
@@ -118,7 +122,7 @@ export async function raceDebug({
     frame() {
       if (!live()) return
       frameBase = last
-      last = engine.elapsed()
+      last = clock.frame()
       if (waiting) return
       if (!field.busy) return refresh()
       // The minds run first and may start a turn every frame. Wait once

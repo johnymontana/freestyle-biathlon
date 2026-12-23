@@ -1,8 +1,9 @@
 // A heat's rider minds (#59): one relate per AI rider on the minded policy (src/rivals/minded.js),
 // opened with the heat and freed with it. Once a frame the scheduler may give one rider a turn:
-// it reads its private graph once, chooses from that row and current traffic, then records this
-// snapshot and any new snow for its next turn (ADR 0053). No Relate call runs on
-// the per-tick path: the policy only reads the intent a turn left.
+// it reads its private graph once, chooses from that row and current traffic, then records what it
+// saw for its next turn (ADR 0053): one record a turn, sent to the race worker as one message and
+// committed whole (./record.js). No Relate call runs on the per-tick path: the policy only reads
+// the intent a turn left.
 //
 // A turn started on heat tick N takes effect on tick N + LAG, whenever within that its calls
 // resolved, so a heat repeats whether a decision resolved in its own frame or two frames later.
@@ -10,7 +11,7 @@
 // happens in the game when frames are slow or the field is run on after the player finishes; the
 // log keeps that tick, so a replay matches. Each intent taking effect is logged on heat.intents with its tick, for the replay tape (#201) and the
 // comparison harness (#63). If the engine fails, every rider falls back to policy v2 in the heat.
-import { createMind, disprove, readTurn, freeMind, intend, perceive } from './mind.js'
+import { createMind, readTurn, freeMind } from './mind.js'
 import { courseLattice, stationAt } from './lattice.js'
 import { forkLane, forkStation, laneAt, sense, missingSnow } from './senses.js'
 import { intentFrom, treeSight } from './think.js'
@@ -19,11 +20,12 @@ import { towShare } from '../speed.js'
 import { randomFrom } from '../botany.js'
 import { replan } from './map.js'
 import { approach, shortcuts, whatIf } from './shortcut.js'
-import { circuitFeelings } from './feelings.js'
-import { learn, rank } from './learn.js'
+import { circuitFeelings, reaction } from './feelings.js'
+import { rank } from './learn.js'
+import { applyRecord, hasWork, mindView, observations } from './record.js'
 import { rangeTactics, tactics } from '../rivals/tactics.js'
 import { contest, record, track } from '../rivals/learn.js'
-import { FRAME_BUDGET_MS, scheduler } from './scheduler.js'
+import { FRAME_BUDGET_MS, meter, scheduler } from './scheduler.js'
 import { execute, intent, laneOf, live } from '../rivals/intent.js'
 import { perceive as perceiveRace } from '../rivals/perceive.js'
 import { mindSeed } from './seed.js'
@@ -34,6 +36,10 @@ import { turn as turnRead } from './statements/mind.js'
 // second at the headless 60 Hz, 0.13 s at the game's 90 Hz. Only the first read must finish
 // within this window. Recording can span several more frames.
 export const LAG = 12
+
+// The unwritten records a rider keeps for its next turns. Past this the oldest is dropped, so a
+// record that can never be written holds up the ones behind it for three turns at most.
+const BACKLOG = 3
 
 // Stations a rider moves before it looks at the snow again.
 export const SENSE_EVERY = 2
@@ -179,10 +185,13 @@ export function tapedMinds(heat, intents, brains = brainsOf(heat)) {
 
 // Opens a mind per minded rider, those in `brains`. `lattice` defaults to the course's; `lines` are its baked lines;
 // `world` is a function returning the open world relate ({ handle }) or null; `rate` the turns a
-// second (rateFor in ./scheduler.js). callMs paces a turn's engine calls over frames: each frame
-// lets one call through, and more while the turn's calls that frame have taken under callMs; a
-// new turn starts only once the last has resolved. Infinity, the headless default, runs a turn's
-// calls at once. Resolves to the field, which every frame wants frame() and
+// second (rateFor in ./scheduler.js). callMs paces a turn's engine calls over frames when the engine
+// runs on the page: each frame lets one call through, and more while the turn's calls that frame
+// have taken under callMs. A race worker (engine.record) costs the frame only its messages, so there
+// a turn's few calls follow one another. Either way a new turn starts only once the last has
+// resolved, so no decision waits behind the field's own records. Infinity, the headless default,
+// runs a turn's calls at once. clock: { work, frame }, the Relate ms done so far and those charged to
+// the frames (meter in ./scheduler.js); every wait and budget here reads it and no other time. Resolves to the field, which every frame wants frame() and
 // close() at the end; or to null when no rider is minded or the engine is absent or fails.
 export async function openMinds(
   engine,
@@ -203,6 +212,7 @@ export async function openMinds(
     budgetMs,
     callMs = Infinity,
     brains = brainsOf(heat),
+    clock = meter(engine),
   } = {},
 ) {
   const riders = heat.riders.filter((r) => brains.has(r.id))
@@ -245,6 +255,7 @@ export async function openMinds(
     replanAt: 0,
     reports: [],
     since: 0,
+    backlog: [],
     pending: null,
     recording: null,
     resume: null,
@@ -275,7 +286,7 @@ export async function openMinds(
     stopTurns()
   })
   const stats = {
-    elapsed: engine.elapsed,
+    elapsed: clock.work,
     worker: !!engine.pageTime,
     get failed() {
       return failed
@@ -289,7 +300,13 @@ export async function openMinds(
     calls: {},
     recorded: {},
     staleViews: 0,
+    // turns counts those started. Of the finished ones each has a record committed whole, failed,
+    // or empty for want of anything new to write, unless its decision read failed (unread).
     turns: 0,
+    finished: 0,
+    records: { committed: 0, failed: 0, empty: 0, unread: 0, reasons: {}, dropped: 0 },
+    // Decisions ready on their tick, and those that were not or never came.
+    onTime: 0,
     missed: 0,
     retries: 0,
     deferrals: 0,
@@ -304,19 +321,21 @@ export async function openMinds(
     gateMs: gate.frameMs,
     countdownMs: [],
   }
-  // Relate's running total at the last frame: what was spent since, the last turn included, counts
-  // against this frame's budget.
-  let mark = engine.elapsed()
+  // The frame time at the last frame: what was spent since, the last turn included, counts against
+  // this frame's budget.
+  let mark = clock.frame()
   // Pacing: the engine time at the start of this frame's calls, and the turn waiting for a frame.
   const pacing = Number.isFinite(callMs)
-  let callMark = mark
+  let callMark = clock.work()
+  // The debug views read the traffic a rider last saw. Nothing in a race does.
+  let watched = false
   let draw = 0
   let running = false
   const timedOut = (statement, error) =>
     pacing && error.message?.startsWith(statement.name + ': query timed out after ')
   // A call may run now, or returns a promise of the next frame. Null when it may run.
   function pace() {
-    if (!pacing || engine.elapsed() - callMark < callMs) return null
+    if (!pacing || engine.record || clock.work() - callMark < callMs) return null
     return new Promise((resolve) => (waiting = resolve))
   }
   // The engine as a turn reaches it: each call waits for its frame.
@@ -361,14 +380,14 @@ export async function openMinds(
               }
               stats.deferrals++
               stats.waitingWrites++
-              const at = engine.elapsed()
+              const at = clock.work()
               await new Promise((resolve) => {
                 state.resume = () => {
                   state.resume = null
                   resolve()
                 }
               })
-              state.suspendedMs += engine.elapsed() - at
+              state.suspendedMs += clock.work() - at
               stats.waitingWrites--
               if (stopped) stats.cancelledDeferrals++
             }
@@ -382,7 +401,7 @@ export async function openMinds(
     transaction: {
       value: async (handle, fn, options) => {
         if (stopped) return null
-        if (pacing && engine.elapsed() - callMark >= (budgetMs ?? FRAME_BUDGET_MS)) return null
+        if (pacing && !engine.record && clock.work() - callMark >= (budgetMs ?? FRAME_BUDGET_MS)) return null
         const wait = pace()
         if (wait) await wait
         if (stopped) return null
@@ -403,19 +422,97 @@ export async function openMinds(
     },
   })
 
-  // A decision can be due before the paced writes finish. Keep the snapshot, its intent
+  // The events of a turn that some statement of the race reads: those the rider answers with a
+  // feeling, and the fall behind a crash it is about to write down.
+  const wanted = (mind, seen, crashes) =>
+    watched ? seen : seen.filter((e) => reaction(mind, e) || crashes.some((c) => c.event === e.seq))
+
+  function failRecord(pending, reason, error) {
+    stats.records.failed++
+    stats.records.reasons[reason] = (stats.records.reasons[reason] ?? 0) + 1
+    pending.error ??= error
+  }
+
+  // The rider's bookkeeping catches up with its graph once a record is in it, and not before.
+  function settled(state, { next, looked, sig }) {
+    state.since = next
+    state.looked = looked
+    state.intended = sig
+  }
+
+  // Writes a turn's record behind any that earlier turns could not write. What fails stays in the
+  // backlog for the next turn, up to its bound.
+  async function save(state, entry, pending) {
+    const { mind } = state
+    const { records } = stats
+    state.backlog.push(entry)
+    const batch = state.backlog.filter((e) => hasWork(e.record))
+    if (!batch.length) {
+      records.empty++
+      settled(state, entry)
+      state.backlog = []
+      return
+    }
+    try {
+      if (stopped) return failRecord(pending, 'stopped')
+      if (engine.record) {
+        const samples = (stats.calls['mind.record'] ??= [])
+        const message = { mind: mindView(mind), records: batch.map((e) => e.record) }
+        const done = await engine.record(mind.handle, message, samples)
+        if (!done) return failRecord(pending, 'stopped')
+        if (done.revisionSeq) mind.revisionSeq = done.revisionSeq
+        mind.social?.fresh?.push(...done.fresh)
+        for (const [name, ms] of done.calls) {
+          ;(stats.calls[name] ??= []).push(ms)
+          stats.recorded[name] = (stats.recorded[name] ?? 0) + 1
+        }
+        settled(state, entry)
+        state.backlog = []
+      } else {
+        while (state.backlog.length) {
+          const [{ record: r }] = state.backlog
+          if (!(await applyRecord(paced, mind, r, stale))) {
+            if (stopped) return failRecord(pending, 'stopped')
+            throw new Error('mind.record: a statement wrote too little')
+          }
+          settled(state, state.backlog.shift())
+        }
+        // A view the page gave up on is replaced next turn, but this record was not whole.
+        if (pending.error) return failRecord(pending, 'timeout')
+      }
+      records.committed++
+    } catch (error) {
+      failRecord(
+        pending,
+        / timed out after /.test(error.message) ? 'timeout' : error.message.split(':')[0],
+        error,
+      )
+      // The next turn has newer traffic.
+      for (const { record } of state.backlog) record.traffic = null
+      while (state.backlog.length > BACKLOG) records.dropped += observations(state.backlog.shift().record)
+    }
+    function stale(statement, error) {
+      if (!timedOut(statement, error)) return false
+      stats.staleViews++
+      pending.error = error
+      return true
+    }
+  }
+
+  // A decision can be due before its record is written. Keep the snapshot, its intent
   // (null for v2, undefined on failure) and the promise for all the work separate.
   async function turn(state, pending) {
     const { rider, mind } = state
     const race = rider.race
-    const seen = perceiveRace(rider, heat, { since: state.since })
+    // Start from the last record made, written or still waiting, so that no event is taken twice.
+    const last = state.backlog.at(-1)
+    const seen = perceiveRace(rider, heat, { since: last?.next ?? state.since })
     // Frames can append crashes while the worker reads. Leave those for the
     // next snapshot, when the corresponding Seen events are available too.
     const crashCount = state.crashed.length
     const opportunity = contest(rider, heat, seen)
-    // Snapshot before any await. An intent can end while this turn records.
-    // Leave its report queued until its write succeeds, even after a timeout.
-    const outcome = state.reports[0]
+    // Snapshot before any await. An intent can end while this turn decides.
+    const outcome = state.reports.length > 0
     const priorRank = state.rank
     state.rank = null
     const at = {
@@ -438,7 +535,10 @@ export async function openMinds(
     // Last turn's sightings are now in the graph. This turn sees current traffic and reads
     // the private map before any writes. Its own observations inform the next turn.
     const decision = await readTurn(paced, mind, at.station, seen.near)
-    if (!decision) return
+    if (!decision) {
+      stats.records.unread++
+      return
+    }
     // As with snow, a route or ranking prepared on the last turn can only
     // apply if it still describes the current piste or contest.
     if (routes && !snap.line) {
@@ -460,45 +560,45 @@ export async function openMinds(
     const it = intentFrom(decision, persona, at, trees)
     pending.result = it
     pending.done = true
-    const crashes = state.crashed.slice(0, crashCount)
     // The snow ahead changes little within a station or two, so a rider looks again only once it
     // has moved SENSE_EVERY stations or changed lane.
     // On a fork the snow cells are indexed by the rider's offset from
     // that branch. Steering still uses the absolute position on the piste.
     const station = snap.line ? forkStation(snap.line, snap.d) : at.station
     const lane = snap.line ? forkLane(snap.line.i, snap.x) : at.lane
-    const look = Math.abs(station - state.looked.station) >= SENSE_EVERY || lane !== state.looked.lane
+    const from = last?.looked ?? state.looked
+    const look = Math.abs(station - from.station) >= SENSE_EVERY || lane !== from.lane
     const saw = look ? await sense(paced, world(), snap, persona) : []
-    // Consume each input only once its own write succeeds. If a later
-    // statement fails we must not apply the same reactions a second time.
-    if (
-      !(await perceive(paced, mind, seen, saw, at.clock, crashes, {
-        stale: (statement, error) => {
-          if (!timedOut(statement, error)) return false
-          stats.staleViews++
-          pending.error = error
-          return true
-        },
-        witnessed: () => (state.since = seen.next),
-        crashed: () => state.crashed.shift(),
-        looked: () => {
-          if (look) state.looked = { station, lane }
-        },
-      }))
-    )
-      return
-    for (const { kind } of await missingSnow(paced, world(), { station, lane }, decision.beliefs)) {
-      const cell = cells.get(station + ':' + lane)
-      if (!cell || crashes.some((c) => c.spot === cell.key && c.kind === kind)) continue
-      if ((await disprove(paced, mind, { kind, spot: cell.key, station, lane, t: at.clock })) === null)
-        return undefined
+    const missing = await missingSnow(paced, world(), { station, lane }, decision.beliefs)
+    // Nothing below waits, so the crashes and the outcome leave their queues for the record at once.
+    const crashes = state.crashed.splice(0, crashCount)
+    const cell = cells.get(station + ':' + lane)
+    const absent = missing
+      .filter(({ kind }) => cell && !crashes.some((c) => c.spot === cell.key && c.kind === kind))
+      .map(({ kind }) => ({ kind, spot: cell.key, station, lane }))
+    // INTENDS is rewritten only when the intent changes, not each time its expiry moves on.
+    const held = last?.sig ?? state.intended
+    const sig = it ? [it.tactic, it.target, it.lane, it.reason].join('|') : held
+    const record = {
+      t: at.clock,
+      traffic: watched ? { situation: seen.situation, near: seen.near } : null,
+      seen: wanted(mind, seen.seen, crashes),
+      felt: [],
+      crashes,
+      saw,
+      absent,
+      report: outcome ? state.reports.shift() : null,
+      intent: sig === held ? null : it,
     }
+    const looked = look ? { station, lane } : from
+    await save(state, { record, next: seen.next, looked, sig }, pending)
+    // With its record unwritten the rider can still plan, on what its graph held before.
+    if (stopped) return
     if (mind.map && !snap.line && at.clock >= state.replanAt) {
       state.route = await replan(paced, mind, at.station, undefined, at.lane)
       state.routeOrigin = at.lane
       state.replanAt = at.clock + 1
     }
-    if (outcome && (await learn(paced, mind, outcome))) state.reports.shift()
     state.rank = opportunity ? await rank(paced, mind, opportunity) : null
     const attempt = fork && approach(fork, state, snap, at, seen.near)
     if (attempt) {
@@ -510,16 +610,10 @@ export async function openMinds(
         if (!result.take) state.avoid = fork.i
       }
     }
-    // INTENDS is rewritten only when the intent changes, not each time its expiry moves on.
-    const sig = it && [it.tactic, it.target, it.lane, it.reason].join('|')
-    if (it && sig !== state.intended) {
-      await intend(paced, mind, it, at.clock)
-      state.intended = sig
-    }
   }
 
   function start(state) {
-    const before = engine.elapsed()
+    const before = clock.work()
     state.suspendedMs = 0
     const pending = { due: heat.ticks + LAG, done: false, result: undefined }
     state.recording = turn(state, pending)
@@ -535,7 +629,8 @@ export async function openMinds(
         }
         pending.done = true
         state.recording = null
-        stats.turnMs.push(engine.elapsed() - before - state.suspendedMs)
+        stats.finished++
+        stats.turnMs.push(clock.work() - before - state.suspendedMs)
       })
     state.pending = pending
     stats.turns++
@@ -562,6 +657,9 @@ export async function openMinds(
 
   const field = {
     stats,
+    // A debug view that shows what the riders last saw attaches with true. From its next turn on
+    // each rider also records the traffic in view and every event it witnessed.
+    watch: (on = true) => (watched = on),
     // Rivals can still race after the player finishes. Keep the graphs
     // open for the results snapshot, with no more frames to pace calls.
     stopTurns,
@@ -574,9 +672,10 @@ export async function openMinds(
     // Once a frame. A frame is skipped when Relate has spent the
     // budget since the last one: the last turn, the world and anything else on the engine.
     frame({ paused = false, replay = false } = {}) {
-      const now = engine.elapsed()
+      const now = clock.frame()
       const spent = now - mark
-      mark = callMark = now
+      mark = now
+      callMark = clock.work()
       running = !stopped && !paused && !replay
       if (!running) return
       if (!gate.done && gate.frame()) return
@@ -629,6 +728,7 @@ export async function openMinds(
         return false
       }
       state.pending = null
+      if (h.ticks === p.due && p.result !== undefined) stats.onTime++
       if (p.result === undefined) {
         stats.missed++
         // A missed read cannot leave an unbounded steering request
@@ -651,6 +751,9 @@ export async function openMinds(
       stopTurns()
       unsubscribe()
       await gate.close()
+      // No later turn is left to write what a failed one kept.
+      for (const { recording, backlog } of states)
+        if (!recording) for (const { record } of backlog) stats.records.dropped += observations(record)
       await Promise.allSettled(minds.map((m) => freeMind(engine, m)))
     },
     remember: () => {
