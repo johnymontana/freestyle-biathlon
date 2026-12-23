@@ -24,6 +24,7 @@ import {
   COMPARISON_COURSES,
   DEFAULTS,
   LEDGER,
+  RACED,
   SECOND_CELLS,
   checkPlan,
   heldOutBlocks,
@@ -91,8 +92,11 @@ function readCell(folder, { name, args }) {
   const dir = join(folder, name)
   const { settings, seeds, report } = load(dir, 'report.json')
   const { baseline } = load(dir, 'baseline.json')
-  // compare.mjs records its defaults too, so a setting the plan leaves out must be at its default.
-  const planned = Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, String(value)]))
+  // compare.mjs records its defaults too, so a setting the plan leaves out must be at its default, and
+  // the mind must be the one that is judged.
+  const planned = Object.fromEntries(
+    Object.entries({ ...DEFAULTS, ...RACED }).map(([key, value]) => [key, String(value)]),
+  )
   for (let i = 0; i < args.length; i += 2) planned[args[i].slice(2)] = args[i + 1]
   for (const key of new Set([...Object.keys(planned), ...Object.keys(settings ?? {})]))
     need(

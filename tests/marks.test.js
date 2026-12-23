@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { COMPARISON_COURSES, DEFAULTS, planCells } from '../scripts/relate/measure-plan.mjs'
+import { COMPARISON_COURSES, DEFAULTS, RACED, planCells } from '../scripts/relate/measure-plan.mjs'
 import { judge, MARKS } from '../scripts/relate/marks.mjs'
 
 const script = fileURLToPath(new URL('../scripts/relate/marks.mjs', import.meta.url))
@@ -54,7 +54,7 @@ function results(t, { change = () => {}, plan: p = plan, ledger: l = ledger } = 
   for (const cell of planCells(p)) {
     // compare.mjs records its defaults beside what it was given.
     const settings = {
-      ...Object.fromEntries(Object.entries(DEFAULTS).map(([k, v]) => [k, String(v)])),
+      ...Object.fromEntries(Object.entries({ ...DEFAULTS, ...RACED }).map(([k, v]) => [k, String(v)])),
       json: true,
       'save-baseline': 'baseline.json',
       ...Object.fromEntries(
@@ -248,6 +248,15 @@ test('a setting the plan leaves out must have raced at its default', (t) => {
     ['seed-list', '940001,940002'],
     ['baseline', 'other.json'],
     ['ablate', 'map,payoffs'],
+    // Another mind than the one that is judged.
+    ['mind', 'present'],
+    ['mind', undefined],
+    ['candidate', 'on'],
+    ['knows', 'none'],
+    ['knows', 'marks'],
+    ['teach', 'falls'],
+    ['payoffs', 'on'],
+    ['late', 'on'],
   ])
     refused(
       results(

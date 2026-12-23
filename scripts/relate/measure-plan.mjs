@@ -44,6 +44,9 @@ const CHECK_SEEDS = 100
 export const SECOND_CELLS = 2
 // What compare.mjs races when a plan leaves a flag out.
 export const DEFAULTS = { difficulty: 'normal', learning: 'off', map: 'on', riders: 8, senses: 'on' }
+// The mind that is judged, as compare.mjs records the one the game opens. No plan can set these, and they
+// are written out, not imported: a later change of the game's mind must not change what the marks judge.
+export const RACED = Object.freeze({ candidate: 'off', mind: 'built', knows: 'saw', teach: 'strikes' })
 
 // Held-out seeds run only from a pull request into this branch. GitHub allows one of those per branch,
 // so one push can't start them twice.
