@@ -53,6 +53,13 @@ const SAMPLES = MARKS ? 6 : 1
 // not is raced again, up to this many times in all.
 const SPARES = 3
 const RUN = 13
+// The start gate takes at most one step a draw, and the countdown runs on the display's clock. So a
+// machine that draws ten times a second fits a sixth of the steps into it that a screen at 60 Hz does.
+// The check at normal speed is of the gate, not of the machine's drawing: until Go it lets no draw
+// count for more than a sixtieth of a second, so that every machine has the countdown of a 60 Hz
+// screen. It then holds the steps to the time they would have had on one.
+const DRAW_MS = 1000 / 60
+const COUNTDOWN_DRAWS = 3 * 60
 
 let server, browser
 
@@ -228,6 +235,23 @@ async function raceSample() {
       return Array.prototype.push.call(frames, ms)
     }
   }, STORAGE)
+  if (THROTTLE === 1)
+    await context.addInitScript((most) => {
+      if (window !== window.top) return
+      const request = window.requestAnimationFrame.bind(window)
+      let real, shown
+      window.glacierPaced = false
+      window.requestAnimationFrame = (draw) =>
+        request((ts) => {
+          // Callbacks of the same draw share its time.
+          if (ts !== real) {
+            const step = ts - (real ?? ts)
+            shown = (shown ?? ts) + (window.glacierPaced ? Math.min(step, most) : step)
+            real = ts
+          }
+          draw(shown)
+        })
+    }, DRAW_MS)
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -253,6 +277,7 @@ async function raceSample() {
     await page.locator('#panel > .riderCard').first().waitFor({ timeout: WAIT })
     await page.keyboard.press('Enter')
     await page.locator('#panel .lineupCard').waitFor({ timeout: WAIT })
+    await page.evaluate(() => (window.glacierPaced = true))
     await page.keyboard.press('Enter')
     await page.locator('#overlay').waitFor({ state: 'hidden', timeout: WAIT })
     // Tuck from the start; the race clock moving is the Go.
@@ -265,6 +290,7 @@ async function raceSample() {
         polling: 1000,
       },
     )
+    await page.evaluate(() => (window.glacierPaced = false))
     const reach = (seconds) =>
       page.waitForFunction(
         ([s]) => {
@@ -327,6 +353,12 @@ async function raceSample() {
     console.log(
       `Countdown: ${countdownMs.length} draws, ${gateMs.length} gate steps, max ${peak.toFixed(3)} ms on the page`,
     )
+    // The draws that a 60 Hz screen makes while the gate's steps up to the first tip run, each step
+    // taking a draw or, by its time in the race worker, more.
+    const { tips } = probe
+    const steps = tips.delivered ? gateMs.slice(0, tips.stepsBefore + 1) : []
+    const tipDraws = steps.reduce((n, ms) => n + Math.max(1, Math.ceil(ms / DRAW_MS)), 0)
+    console.log('Start gate', { ...tips, tipDraws, slowestStepMs: Math.max(...gateMs) })
     console.log({
       raceEngine: SLOW_RACE_WORKER ? `isolated renderer ${THROTTLE}x` : 'dedicated worker 1x',
       // A write can time out after an intent is issued. Only missed counts lost decisions.
@@ -381,6 +413,8 @@ async function raceSample() {
       assert.ok(peak > 0 && peak <= 16.7, `countdown monitor peak ${peak} ms`)
       // Open, publish and load each of seven minds, link, then exchange.
       assert.ok(gateMs.length > 16, 'no time for an exchange before the start')
+      assert.ok(tips.delivered > 0, 'no tip was delivered before the start')
+      assert.ok(tipDraws <= COUNTDOWN_DRAWS, `the first tip takes ${tipDraws} draws at 60 Hz`)
     }
     assert.equal(stats.failed, false, 'the race engine stopped')
     assert.ok(turns - missed > halfway, 'no further decisions in the second half of the race')

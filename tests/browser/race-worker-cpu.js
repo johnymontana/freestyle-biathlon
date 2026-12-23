@@ -173,7 +173,34 @@ export async function watchRaceWorker(page, rate, slow) {
       reads: { 'mind.turn': { graphs: [], retried: 0 }, 'mind.turnAhead': { graphs: [], retried: 0 } },
       // Turn records sent, and those of them with a struck tree in them.
       records: { sent: 0, withStrike: 0 },
+      // The tips delivered at the start gate before the race clock moved, and how many gate steps had
+      // ended when the first was.
+      tips: { delivered: 0, stepsBefore: null },
     })
+    // A tip is delivered once the transaction that marks it so in the paddock is committed. Reads no
+    // message once the race is under way. The client's own handler has read each reply by then.
+    const deliveries = new Set()
+    const commits = new Set()
+    const watchTips = (worker) => {
+      const waiting = () => document.getElementById('timer').textContent.trim() === '00:00.00'
+      const hear = ({ data }) => {
+        if (!commits.delete(data.id) || !data.result || !waiting()) return
+        probe.tips.stepsBefore ??= window.glacierMindStats?.gateMs.length ?? null
+        probe.tips.delivered++
+      }
+      let listening = false
+      return ({ op, statement, tx, id }) => {
+        if (op === 'call' && statement === 'paddock.delivered') deliveries.add(tx)
+        else if (op === 'commit' && deliveries.delete(tx)) {
+          commits.add(id)
+          if (!listening) worker.addEventListener('message', hear)
+          listening = true
+        } else if (op === 'record' && listening) {
+          worker.removeEventListener('message', hear)
+          listening = false
+        }
+      }
+    }
     // Count the messages themselves, as they leave for the engine. A retry sends the same parameters.
     let tried
     const count = ({ op, statement, handle, params, records }) => {
@@ -208,8 +235,10 @@ export async function watchRaceWorker(page, rate, slow) {
           worker = port1
         } else worker = new Worker(...args)
         const send = worker.postMessage.bind(worker)
+        const tips = watchTips(worker)
         worker.postMessage = (message) => {
           count(message)
+          tips(message)
           send(message)
         }
         return worker
