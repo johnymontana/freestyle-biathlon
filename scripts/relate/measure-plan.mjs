@@ -2,11 +2,15 @@
 // decides whether an event starts it (.github/workflows/mind-frames.yml).
 //   node scripts/relate/measure-plan.mjs [--before <commit>] [--base <commit>]
 //     checks the committed plan at HEAD and lists its cells. With --before it also makes the checks
-//     a push from that commit would meet. Run it before pushing a plan.
+//     a push from that commit would meet. Run it before pushing a plan, after `git fetch`. Needs a
+//     clone with its full history. --base defaults to origin/main.
 //   node scripts/relate/measure-plan.mjs --ci
 //     decides from the workflow's environment and writes the matrix to GITHUB_OUTPUT.
-// A push starts a comparison only when it changes a plan that was already there. The plan is
-// untrusted input: every value is checked here and reaches compare.mjs as a separate argument.
+// A push starts a comparison only when its last commit is an ordinary one that changes a plan that
+// was already there. A merge never does. Plan ids and held-out seeds are used once, so they are looked
+// up in every earlier version of the plan and the ledger, on this branch and on every other one.
+// The plan is untrusted input: every value is checked here and reaches compare.mjs as a separate
+// argument.
 import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -24,6 +28,13 @@ const HELD_OUT = 100001
 const SEEDS = 100
 const CELLS = 36
 
+// The courses the outcome marks are judged on (#430). A manual start races them too.
+export const COMPARISON_COURSES = ['logan-pass', 'rising-wolf', 'lake-mcdonald']
+// The held-out seeds the outcome marks are judged on.
+const MARK_SEEDS = 400
+// What compare.mjs races when a plan leaves a flag out.
+export const DEFAULTS = { difficulty: 'normal', learning: 'off', map: 'on', riders: 8, senses: 'on' }
+
 const RULES = [2, 3]
 const FPS = ['unpaced', 60, 30]
 const FLAGS = {
@@ -40,8 +51,15 @@ const need = (ok, message) => {
 }
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isName = (v) => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{0,39}$/.test(v)
-// Printable ASCII on one line, so a note can't forge a workflow command in the log.
-const isNote = (v) => typeof v === 'string' && /^[ -~]{1,300}$/.test(v)
+// Notes are printed in the workflow's log, where the runner obeys `::command::` at the start of a line
+// and `##[command]` anywhere in one. Without square brackets or a double colon a note holds neither.
+const isNote = (v) => typeof v === 'string' && /^(?!.*::)[A-Za-z0-9 .,:;()'/#&+%=_-]{1,300}$/.test(v)
+// The same for text that failed its checks and is quoted in a message.
+const plain = (text) =>
+  String(text)
+    .replace(/[^ -~]+/g, ' ')
+    .replace(/:(?=:)/g, ': ')
+    .replace(/#(?=#|\[)/g, '# ')
 const isSeed = (n) => Number.isInteger(n) && n > 0 && n <= 0xffffffff
 const only = (value, keys, where) => {
   need(isObject(value), where + ' must be an object')
@@ -68,9 +86,12 @@ export function checkLedger(ledger) {
     only(entry, ['start', 'seeds', 'date', 'plan', 'measured'], 'a held-out block')
     need(isSeed(entry.start) && isSeed(entry.seeds), 'a held-out block needs a first seed and a count')
     need(isSeed(entry.start + entry.seeds - 1), 'a held-out block must stay within 32-bit seeds')
-    need(/^\d{4}-\d\d-\d\d$/.test(entry.date), `held-out block ${span(entry)} needs a date`)
+    need(
+      typeof entry.date === 'string' && /^\d{4}-\d\d-\d\d$/.test(entry.date),
+      `held-out block ${span(entry)} needs a date`,
+    )
     need(entry.plan === null || isName(entry.plan), `held-out block ${span(entry)} needs a plan id or null`)
-    need(isNote(entry.measured), `held-out block ${span(entry)} must say what it measured`)
+    need(isNote(entry.measured), `held-out block ${span(entry)} must say what it measured in plain text`)
   }
   return ledger
 }
@@ -114,7 +135,10 @@ export function checkPlan(plan, ledger) {
   checkLedger(ledger)
   only(plan, KEYS, 'the plan')
   need(isName(plan.id), 'id must be 1 to 40 letters, digits and hyphens')
-  need(plan.purpose === undefined || isNote(plan.purpose), 'purpose must be one line of plain text')
+  need(
+    plan.purpose === undefined || isNote(plan.purpose),
+    'purpose must be one line of plain text without brackets',
+  )
   need(isCount(plan.seeds), `seeds must be 1 to ${SEEDS}`)
   choices(plan.rules, RULES, 'rules')
   choices(plan.fps, FPS, 'fps')
@@ -188,113 +212,236 @@ export function planCells(plan) {
   )
 }
 
-// The matrix behind the workflow_dispatch input: seeds 1-100 beside 100 held-out seeds.
-export function dispatchPlan(start, run, ledger) {
-  need(/^[1-9][0-9]{2,9}$/.test(start), 'held-out-start must be a whole number above 100')
+// What a plan lacks of the shape the outcome marks are judged on. marks.mjs gives a verdict only when
+// this is empty.
+export function marksGaps(plan, ledger) {
+  const gaps = []
+  const seeds = heldOutBlocks(plan).reduce((n, block) => n + block.seeds, 0)
+  if (seeds < MARK_SEEDS) gaps.push(`${MARK_SEEDS} held-out seeds (this plan has ${seeds})`)
+  const ranges = ledger.filter((entry) => entry.plan === plan.id).length
+  if (ranges !== 1) gaps.push(`one registered range (this plan has ${ranges})`)
+  for (const rules of RULES) if (!plan.rules.includes(rules)) gaps.push('rules ' + rules)
+  for (const fps of FPS) if (!plan.fps.includes(fps)) gaps.push(fps === 'unpaced' ? fps : fps + ' fps')
+  for (const course of COMPARISON_COURSES) if (!plan.courses.includes(course)) gaps.push(course)
+  // The marks hold for a plan with learning on or off, as it says.
+  for (const [name, value] of Object.entries(plan.flags ?? {}))
+    if (name !== 'learning' && value !== DEFAULTS[name])
+      gaps.push(`${name} ${DEFAULTS[name]} (this plan sets ${value})`)
+  return gaps
+}
+
+// The matrix behind the workflow_dispatch input: seeds 1-100 beside 100 held-out seeds. `used` is
+// every ledger entry there has been.
+export function dispatchPlan(start, run, ledger, used = []) {
+  need(/^[1-9][0-9]{5,9}$/.test(start), `held-out-start must be a whole number above ${HELD_OUT - 1}`)
   const held = { label: 'held-out', start: Number(start) }
-  need(held.start > 100 && isSeed(held.start + 99), 'held-out-start must leave 100 seeds within 32 bits')
+  need(held.start >= HELD_OUT, `held-out-start must be above ${HELD_OUT - 1}`)
+  need(isSeed(held.start + 99), 'held-out-start must leave 100 seeds within 32 bits')
   need(/^\d{1,20}$/.test(run), 'the run id must be a number')
-  refuseSpent({ ...held, seeds: 100 }, checkLedger(ledger))
+  refuseSpent({ ...held, seeds: 100 }, [...checkLedger(ledger), ...used])
   return {
     id: 'dispatch-' + run,
     blocks: [{ label: 'tuning', start: 1 }, held],
     seeds: 100,
     rules: RULES,
     fps: FPS,
-    courses: ['logan-pass', 'rising-wolf', 'lake-mcdonald'],
+    courses: COMPARISON_COURSES,
     ablate: ['map', 'knowledge', 'payoffs', 'what-if', 'repeat'],
   }
 }
 
-const same = (a, b) => {
+// One form for every way to write the same plan. Only the order of the courses can change a result:
+// with learning on, riders carry what they learned from one to the next.
+function canonical(value, key) {
+  if (Array.isArray(value)) {
+    const list = value.map((v) => canonical(v))
+    return key === 'courses' ? list : list.sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
+  }
+  if (!isObject(value)) return value
+  return Object.keys(value)
+    .sort()
+    .map((k) => [k, canonical(value[k], k)])
+}
+const parsed = (text) => {
   try {
-    return JSON.stringify(JSON.parse(a)) === JSON.stringify(JSON.parse(b))
+    return JSON.parse(text)
   } catch {
-    return a === b
+    return undefined
   }
 }
+const same = (a, b) => {
+  if (a === null || b === null) return a === b
+  const [x, y] = [parsed(a), parsed(b)]
+  if (x === undefined || y === undefined) return a === b
+  return JSON.stringify(canonical(x)) === JSON.stringify(canonical(y))
+}
 
-// Whether the plan at head should run after a push from `before`. `read(commit, path)` gives a
-// file's text, or null where the commit has no such file.
-export function pushedPlan({ before, head, base, read }) {
-  const no = (why) => ({ run: false, why })
-  const text = read(head, PLAN)
+// Whether an earlier version of the plan file had this id. One that doesn't parse may still name it.
+const carries = (text, id) => {
+  const plan = parsed(text)
+  return plan === undefined ? text.includes(JSON.stringify(id)) : plan?.id === id
+}
+// The blocks an earlier ledger lists. One that doesn't parse can't have started a run, and the
+// versions around it hold what it held.
+const listed = (text) => {
+  const ledger = parsed(text)
+  return Array.isArray(ledger) ? ledger.filter((entry) => isSeed(entry?.start) && isSeed(entry?.seeds)) : []
+}
+
+// Whether the plan at `head` should run after a push from `before`. `repo` is an openRepo, `base` the
+// tip of the base branch and `others` the tips of every branch but the one pushed.
+export function pushedPlan({ before, head, base, others, repo }) {
+  const no = (why, warn = false) => ({ run: false, why, warn })
+  repo.needHistory([before, head, base, ...others])
+  if (!repo.isAncestor(before, head))
+    return no('the push rewrote history, so what ran before it is not known', true)
+  const text = repo.read(head, PLAN)
   if (text === null) return no('there is no plan')
-  const old = read(before, PLAN)
+  const old = repo.read(before, PLAN)
   // Merging the branch that introduces the file must not start hours of work.
   if (old === null) return no('this push added the plan file; change it in a later push to start a run')
   if (same(text, old)) return no('the plan did not change in this push')
-  const theirs = base && read(base, PLAN)
-  if (theirs && same(text, theirs)) return no('the plan came from the base branch')
+  // A merge brings plans that may have run elsewhere, so only a commit that writes one counts.
+  const parents = repo.parents(head)
+  if (parents.length !== 1) return no('the push ends in a merge, and a merge never starts a run')
+  if (same(text, repo.read(parents[0], PLAN)))
+    return no('the last commit of the push does not change the plan; commit the plan last', true)
+  if (same(text, repo.read(base, PLAN))) return no('the plan came from the base branch')
+  if (others.some((tip) => repo.isAncestor(head, tip)))
+    return no('another branch already has this commit, so its plan may have run there', true)
 
-  const plan = checkPlan(JSON.parse(text), JSON.parse(read(head, LEDGER) ?? 'null'))
-  let previous = null
-  try {
-    previous = JSON.parse(old)
-  } catch {} // the push before this one had a broken plan
-  need(previous?.id !== plan.id, `the plan changed but kept its id, ${plan.id}: give it a new one`)
-  // The ledger before this push knows nothing of the blocks unless they were used, even if this
-  // push edits their entries.
-  const known = JSON.parse(read(before, LEDGER) ?? '[]')
-  for (const block of heldOutBlocks(plan)) refuseSpent(block, known)
-  return { run: true, why: 'the plan changed in this push', plan }
+  const ledger = JSON.parse(repo.read(head, LEDGER) ?? 'null')
+  const plan = checkPlan(JSON.parse(text), ledger)
+  need(!carries(old, plan.id), `the plan changed but kept its id, ${plan.id}: give it a new one`)
+  // The ordinary commits that end the push. A merge below them may have brought plans that ran, so
+  // it and all other history count as earlier.
+  const own = repo.lastCommits(head, [before, ...others])
+  const earlier = (path) => repo.versions([head, ...others], path, own)
+  for (const version of earlier(PLAN))
+    need(
+      !carries(version.text, plan.id),
+      `plan id ${plan.id} was already used at ${version.commit.slice(0, 7)}: give the plan a new one`,
+    )
+  const used = earlier(LEDGER).flatMap(({ text }) => listed(text))
+  // A commit of this push may register the block for this plan, but not for another one first.
+  const now = own.flatMap((commit) => listed(repo.read(commit, LEDGER) ?? '[]'))
+  for (const block of heldOutBlocks(plan)) {
+    refuseSpent(block, used)
+    refuseSpent(block, now, plan.id)
+  }
+  return { run: true, why: 'the plan changed in the last commit of this push', plan, ledger }
 }
 
 class Unreadable extends Error {}
 
-export function gitReader(cwd, { fetch = false } = {}) {
+// The repository's history as the decision needs it. It fetches nothing: the workflow checks out
+// every branch in full.
+export function openRepo(cwd) {
   const git = (...args) =>
     execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
+      maxBuffer: 2 ** 28,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
     })
-  const has = (commit) => {
-    try {
-      git('cat-file', '-e', commit + '^{commit}')
-      return true
-    } catch {
-      return false
-    }
-  }
-  return (commit, path) => {
-    if (!/^[0-9a-f]{40}$/.test(commit)) throw new Unreadable('not a commit id: ' + JSON.stringify(commit))
-    if (!has(commit) && fetch)
+  const list = (...args) =>
+    git(...args)
+      .split('\n')
+      .filter(Boolean)
+  const read = (commit, path) =>
+    git('ls-tree', '--name-only', commit, '--', path) ? git('show', `${commit}:${path}`) : null
+  return {
+    read,
+    needHistory(commits) {
+      for (const commit of commits) {
+        if (!/^[0-9a-f]{40}$/.test(commit)) throw new Unreadable('not a commit id: ' + JSON.stringify(commit))
+        try {
+          git('cat-file', '-e', commit + '^{commit}')
+        } catch {
+          throw new Unreadable('cannot read commit ' + commit)
+        }
+      }
+      if (git('rev-parse', '--is-shallow-repository').trim() !== 'false')
+        throw new Unreadable('this clone lacks earlier history; run git fetch --unshallow')
+    },
+    // The tips of the branches on GitHub, by name.
+    branches() {
+      const prefix = 'refs/remotes/origin/'
+      return new Map(
+        list('for-each-ref', '--format=%(objectname) %(refname) %(symref)', prefix)
+          .map((line) => line.split(' '))
+          .filter(([, , symref]) => !symref)
+          .map(([commit, ref]) => [ref.slice(prefix.length), commit]),
+      )
+    },
+    parents: (commit) => git('rev-list', '--parents', '-n', '1', commit).trim().split(' ').slice(1),
+    isAncestor(a, b) {
       try {
-        git('fetch', '--quiet', '--no-tags', '--depth=1', 'origin', commit)
-      } catch {} // reported below
-    if (!has(commit)) throw new Unreadable('cannot read commit ' + commit)
-    return git('ls-tree', '--name-only', commit, '--', path) ? git('show', `${commit}:${path}`) : null
+        git('merge-base', '--is-ancestor', a, b)
+        return true
+      } catch (error) {
+        if (error.status === 1) return false
+        throw error
+      }
+    },
+    // The commits from `commit` back to the first merge, without the history of `not`.
+    lastCommits(commit, not) {
+      const line = list('rev-list', '--first-parent', '--parents', commit, '--not', ...not)
+      const ids = line.map((entry) => entry.split(' '))
+      const merge = ids.findIndex((entry) => entry.length !== 2)
+      return ids.slice(0, merge < 0 ? ids.length : merge).map(([id]) => id)
+    },
+    // Every text a file has had in the history of `tips`, except in the commits of `not`.
+    versions: (tips, path, not) =>
+      list('rev-list', '--full-history', ...tips, '--', path)
+        .filter((commit) => !not.includes(commit))
+        .map((commit) => ({ commit, text: read(commit, path) }))
+        .filter(({ text }) => text !== null),
   }
 }
 
-// The workflow's decision. An invalid plan throws and fails the job. A commit that can't be read,
-// as after some force pushes, leaves the change unknown, so nothing runs.
-export function decide(env, read) {
+// The workflow's decision. An invalid plan throws and fails the job. Where the history can't be read
+// the change or what ran before it is unknown, so nothing runs.
+export function decide(env, repo) {
   const no = (why, warn = false) => ({ run: false, why, warn })
-  if (env.EVENT === 'workflow_dispatch') {
+  const manual = env.EVENT === 'workflow_dispatch'
+  if (manual) {
     if (!env.HELD_OUT_START) return no('held-out-start is empty')
-    const plan = dispatchPlan(env.HELD_OUT_START, env.RUN_ID, JSON.parse(read(env.HEAD, LEDGER) ?? 'null'))
-    return { run: true, why: 'requested by hand', plan }
+  } else {
+    if (env.EVENT !== 'pull_request') return no('not a pull request')
+    if (!env.REPO || env.HEAD_REPO !== env.REPO) return no('the pull request comes from a fork')
+    if (env.ACTION !== 'synchronize') return no('only a push to an open pull request starts a comparison')
   }
-  if (env.EVENT !== 'pull_request') return no('not a pull request')
-  if (!env.REPO || env.HEAD_REPO !== env.REPO) return no('the pull request comes from a fork')
-  if (env.ACTION !== 'synchronize') return no('only a push to an open pull request starts a comparison')
+  // "Re-run all jobs" repeats the event. "Re-run failed jobs" leaves this job alone if it passed.
+  if ((env.RUN_ATTEMPT ?? '1') !== '1') return no('this job is a re-run, and a plan runs once', true)
   try {
-    return pushedPlan({ before: env.BEFORE, head: env.HEAD, base: env.BASE, read })
+    const branches = repo.branches()
+    if (manual) {
+      const tips = [env.HEAD, ...branches.values()]
+      repo.needHistory(tips)
+      const used = repo.versions(tips, LEDGER, []).flatMap(({ text }) => listed(text))
+      const ledger = JSON.parse(repo.read(env.HEAD, LEDGER) ?? 'null')
+      const plan = dispatchPlan(env.HELD_OUT_START, env.RUN_ID, ledger, used)
+      return { run: true, why: 'requested by hand', plan, ledger }
+    }
+    const base = branches.get(env.BASE_REF)
+    if (!base) return no('cannot read the base branch', true)
+    const others = [...branches].filter(([name]) => name !== env.HEAD_REF).map(([, commit]) => commit)
+    return pushedPlan({ before: env.BEFORE, head: env.HEAD, base, others, repo })
   } catch (error) {
     if (error instanceof Unreadable) return no(error.message, true)
     throw error
   }
 }
 
-function show({ run, why, plan }, commit) {
-  console.log(`${run ? 'Comparison' : 'No comparison'}: ${why}.`)
+function show({ run, why, plan, ledger }, commit) {
+  console.log(plain(`${run ? 'Comparison' : 'No comparison'}: ${why}.`))
   if (!run) return
   console.log('commit ' + commit)
   console.log('plan ' + JSON.stringify(plan))
   for (const cell of planCells(plan)) console.log(`${cell.name}: compare.mjs ${cell.args.join(' ')}`)
+  const gaps = heldOutBlocks(plan).length ? marksGaps(plan, ledger) : []
+  if (gaps.length) console.log('marks.mjs will give no verdict on this plan. It lacks: ' + gaps.join(', '))
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -302,17 +449,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     options: { ci: { type: 'boolean' }, before: { type: 'string' }, base: { type: 'string' } },
   })
   const cwd = process.cwd()
+  const repo = openRepo(cwd)
   try {
     if (values.ci) {
       const { env } = process
-      const result = decide(env, gitReader(cwd, { fetch: true }))
-      if (result.warn) console.log('::warning::The comparison plan was not considered: ' + result.why)
+      const result = decide(env, repo)
+      if (result.warn) console.log('::warning::The comparison plan was not considered: ' + plain(result.why))
       show(result, env.HEAD)
       const out = [`run=${result.run}`]
       if (result.run)
         out.push(
           'plan=' + JSON.stringify(result.plan),
-          'matrix=' + JSON.stringify({ include: planCells(result.plan) }),
+          'cells=' + JSON.stringify(planCells(result.plan)),
+          'names=' + JSON.stringify(planCells(result.plan).map((cell) => cell.name)),
         )
       appendFileSync(env.GITHUB_OUTPUT, out.join('\n') + '\n')
     } else {
@@ -321,19 +470,26 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           cwd,
           encoding: 'utf8',
         }).trim()
-      const read = gitReader(cwd)
       const head = commit('HEAD')
+      const check = () => {
+        const ledger = JSON.parse(repo.read(head, LEDGER))
+        const plan = checkPlan(JSON.parse(repo.read(head, PLAN)), ledger)
+        return { run: true, why: 'the plan is valid (add --before to check a push)', plan, ledger }
+      }
+      // Here nothing is pushed yet, so every branch on GitHub counts as earlier history.
       const result = values.before
-        ? pushedPlan({ before: commit(values.before), head, base: values.base && commit(values.base), read })
-        : {
-            run: true,
-            why: 'the plan is valid (add --before to check a push)',
-            plan: checkPlan(JSON.parse(read(head, PLAN)), JSON.parse(read(head, LEDGER))),
-          }
+        ? pushedPlan({
+            before: commit(values.before),
+            head,
+            base: commit(values.base ?? 'origin/main'),
+            others: [...repo.branches().values()],
+            repo,
+          })
+        : check()
       show(result, head)
     }
   } catch (error) {
-    console.error('Refused: ' + error.message)
+    console.error('Refused: ' + plain(error.message))
     process.exitCode = 1
   }
 }
