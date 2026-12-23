@@ -319,6 +319,29 @@ test('a later heat of a circuit keeps its strikes apart from an earlier one with
   assert.equal((await ahead(mind))[0].why.heat, 1)
 })
 
+test('a strike with the number of one from an earlier heat goes to the trunk at its own place', async (t) => {
+  const mind = await openMind(t)
+  await learnAll(mind, [saw(12)])
+  await learnAll({ ...mind, social: { ...mind.social, heat: 2 } }, [saw(12, { d: 700, rider: ben })])
+  assert.deepEqual(
+    read(
+      mind.handle,
+      'MATCH (s:Strike)-[:AT]->(p:Trunk) RETURN s.heat AS heat, s.seq AS seq, p.d AS d ORDER BY heat, d',
+    ),
+    [
+      { heat: 1, seq: 12, d: 603.25 },
+      { heat: 2, seq: 12, d: 700 },
+    ],
+  )
+  assert.deepEqual(
+    (await ahead(mind)).map((r) => [r.d, r.why.heat, r.why.rider]),
+    [
+      [603.25, 1, ana],
+      [700, 2, ben],
+    ],
+  )
+})
+
 test('only trunks ahead, in reach, on this run and on this line are returned', async (t) => {
   const mind = await openMind(t)
   await learnAll(mind, [saw(1, { d: 549 }), saw(2, { d: 570 }), saw(3, { d: 750 }), saw(4, { d: 770 })])
