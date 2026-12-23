@@ -13,6 +13,7 @@ import { BLIND_MAP, mapGrid, mapSteps } from './map.js'
 import { shortcutSpots } from './shortcut.js'
 import { crewSteps } from './feelings.js'
 import { BELIEF_KINDS, BELIEF_SOURCES, beliefKey, byKey, finishChange, recordChange } from './record.js'
+import { holdsSchema, turnAhead } from './statements/holds.js'
 import { learningSchema } from './statements/learn.js'
 import * as catalog from './statements/mind.js'
 
@@ -99,7 +100,7 @@ export function seedSteps(
   const beliefs = scoutBeliefs(lattice, steps, { persona, scouting, seed })
   const { id, name, skill, risk, aggression, accuracy, flair } = persona
   return [
-    ...[...catalog.schema, ...learningSchema].map((s) => [s]),
+    ...[...catalog.schema, ...learningSchema, ...holdsSchema].map((s) => [s]),
     [catalog.seedTactics, { names: TACTIC_NAMES }],
     [catalog.createSelf, { id, name, skill, risk, aggression, accuracy, flair }],
     [
@@ -121,13 +122,16 @@ export function seedSteps(
     [catalog.loadSteps, { steps }],
     [catalog.indexPlan],
     [catalog.turn, turnWindow(0, lattice.meta.run, [])],
+    [turnAhead, { ...turnWindow(0, lattice.meta.run, []), line: -1, d: 0, to: 0 }],
     // The wider inspection read is useful in development and tooling only.
     ...(import.meta.env?.PROD ? [] : [[catalog.decide, { s: 0, run: lattice.meta.run, near: [] }]]),
   ]
 }
 
 // -> { handle, id, run, line }, or null when the engine has failed. `persona` carries the
-// rider's id and name beside its traits; persona.line overrides the chosen baked line.
+// rider's id and name beside its traits; persona.line overrides the chosen baked line. reprices:
+// false keeps what the rider learns of the snow out of its map's prices, for a mind that plans no
+// route. struck collects the strikes written to the graph until the caller takes them.
 export async function createMind(engine, persona, options) {
   const handle = await openSeeded(engine, seedSteps(persona, options))
   return (
@@ -136,10 +140,13 @@ export async function createMind(engine, persona, options) {
       id: persona.id,
       run: options.lattice.meta.run,
       stations: options.lattice.meta.stations,
+      step: STEP,
+      struck: [],
       shortcutSpots: shortcutSpots(options.lattice),
       line: profileOf(persona),
       ...(options.social && { social: options.social }),
       ...(options.map && { map: mapGrid(options.lattice, persona, options.map) }),
+      ...(options.reprices === false && { reprices: false }),
       ...(options.history === false && { history: false }),
       closed: false,
     }
@@ -172,20 +179,25 @@ export function turnWindow(s, run, near) {
 }
 
 // Join the four visible riders to this mind's feelings before recording the snapshot.
-export async function readTurn(engine, mind, station, near) {
+// `ahead`: { d, to, line } to read the known trunks between two distances as well, as `trunks`,
+// nearest first: { d, x, why: { how, rider, t, seq, heat, trunk } }.
+export async function readTurn(engine, mind, station, near, ahead) {
   if (!isOpen(mind)) return null
   const params = turnWindow(
     station,
     mind.run,
     near.map((n) => n.id),
   )
-  const rows = await engine.call(mind.handle, catalog.turn, params)
+  const rows = ahead
+    ? await engine.call(mind.handle, turnAhead, { ...params, ...ahead })
+    : await engine.call(mind.handle, catalog.turn, params)
   if (!rows?.length) return null
-  const { beliefs, lanes, feelings } = rows[0]
+  const { beliefs, lanes, feelings, trunks } = rows[0]
   return {
     beliefs,
     steps: lanes.map((lane, i) => ({ st: station + i, lane })),
     near: near.map((n) => ({ ...n, ...feelings.find((f) => f.id === n.id) })).sort(byKey('id')),
+    ...(ahead && { trunks: trunks.toSorted(byKey('d', 'x')) }),
   }
 }
 
