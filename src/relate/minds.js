@@ -39,13 +39,14 @@ import { turn as turnRead } from './statements/mind.js'
 // within this window. Recording can span several more frames.
 export const LAG = 12
 
-// The unwritten records a rider keeps for its next turns. Past this the oldest is dropped, so a
-// record that can never be written holds up the ones behind it for three turns at most, unless it is
-// one of its strikes that cannot be written.
+// The unwritten records a rider keeps for its next turns. They are written together, so one that can
+// never be written holds up the ones behind it. Past this the oldest is dropped, and what it saw goes with
+// it: three turns after its own. Its strikes and its intent pass to the next record.
 const BACKLOG = 3
-// How often a dropped record's strikes pass to the next one. They are written first there, so one that
-// can never be written keeps every record of its rider out until it is let go: for 15 turns after its
-// own, three seconds or more. What else those turns saw is dropped as from any record.
+// How often a strike or an intent passes to another record. One that can never be written keeps every
+// record of its rider out until it is let go: for 15 turns after its own, three seconds or more. An
+// intent goes sooner if the next record has a newer one. What else those turns saw is dropped as from any
+// record.
 export const HAND_ONS = 12
 
 // How a rider comes to know a tree on the piste that was struck, each level knowing at least what the
@@ -586,8 +587,9 @@ export async function openMinds(
 
   // Drops the oldest record that could not be written. Later turns took its intent as the one held,
   // so the next record writes it, unless that has a newer one. The next also takes over the strikes
-  // it held, and what a source of trunks was to be told: no later turn would see those again. Both are
-  // let go after HAND_ONS, and a strike then counts as dropped if a record held it.
+  // it held, and what a source of trunks was to be told: no later turn would see those again. All are
+  // let go after HAND_ONS. A strike or an intent that a record held then counts as dropped, and an
+  // intent that a newer one replaced does not.
   function dropOldest(state) {
     const { record, unheard, witnessed } = state.backlog.shift()
     const next = state.backlog[0]
@@ -595,7 +597,11 @@ export async function openMinds(
     next.unheard.unshift(...handOn(unheard))
     next.witnessed.unshift(...handOn(witnessed))
     stats.records.dropped += observations(record)
-    if (record.intent) next.record.intent ??= { t: record.t, ...record.intent }
+    if (!record.intent || next.record.intent) return
+    // The same object from here on, so that handOn() counts how often it passes.
+    const intents = [record.intent.t === undefined ? { ...record.intent, t: record.t } : record.intent]
+    next.record.intent = handOn(intents)[0] ?? null
+    stats.records.dropped += intents.length
   }
 
   // Once the field is closed no later turn is left to write what a failed one kept.

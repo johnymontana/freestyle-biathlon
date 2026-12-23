@@ -424,6 +424,38 @@ test('a strike that can never be written is let go and counted, and later record
   }
 })
 
+test('an intent that can never be written is let go and counted as a strike is, and later records get in', async (t) => {
+  for (const db of [worker, engine]) {
+    const what = db === worker ? 'worker' : 'page'
+    let bad = null
+    const s = await stage(t, {
+      db,
+      spoil({ name, rider, params, records }) {
+        if (rider !== entries(1)[0].id) return undefined
+        // The first intent the rider has, known by its time.
+        const writes =
+          name === 'mind.intends'
+            ? [params.t]
+            : (records ?? []).filter((r) => r.intent).map((r) => r.intent.t ?? r.t)
+        bad ??= writes[0]
+        return writes.includes(bad) ? new Error(name + ': test failure') : undefined
+      },
+    })
+    const { records } = s.field.stats
+    // Down for longer than a reset takes, it means to recover and to nothing else.
+    s.watcher.race.down = { cause: 'balance', t: 99, recovery: 999, side: 1 }
+    for (let i = 1; i < LET_GO; i++) await s.look()
+    assert.ok(Number.isFinite(bad), what)
+    assert.deepEqual([records.failed, records.dropped], [LET_GO - 1, 0], what)
+    await s.look()
+    assert.deepEqual([records.failed, records.dropped], [LET_GO, 1], what)
+    s.strike()
+    await s.look()
+    assert.deepEqual([records.failed, records.dropped], [LET_GO, 1], what)
+    assert.equal(trunksIn(s.graph()), 1, what)
+  }
+})
+
 test('the graph and a source in its place let go of a strike on the same turn', async (t) => {
   const trunks = (heat) => trunkMemory(heat, { knows: 'saw', teach: 'strikes' })
   for (const [bad, from] of [
