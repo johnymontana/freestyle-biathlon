@@ -151,21 +151,21 @@ An experiment compares unfinished work on tuning seeds, one GitHub runner per ce
 5. Wait for the run to finish, from the commit you pushed. This also ends when a cell fails. It gives up when no run has appeared after ten minutes, or after eight hours:
 
    ```sh
-   sha=$(git rev-parse HEAD) status=
+   sha=$(git rev-parse HEAD) state=
    for try in $(seq 480); do
      now=$(gh api "repos/{owner}/{repo}/actions/workflows/relate-experiment.yml/runs?head_sha=$sha" \
-       --jq '.workflow_runs[0].status') && status=$now
-     if [ "$status" = completed ] || { [ -z "$status" ] && [ "$try" -ge 10 ]; }; then break; fi
+       --jq '.workflow_runs[0].status') && state=$now
+     if [ "$state" = completed ] || { [ -z "$state" ] && [ "$try" -ge 10 ]; }; then break; fi
      sleep 60
    done
-   echo "${status:-no run found}"
+   echo "${state:-no run found}"
    ```
 
 6. Run `node scripts/relate/fetch-measure.mjs <id> --out DIR`. It works while cells are still running and names those missing. Artifacts last 14 days. Use a new folder for each run, because cells already in `DIR` are kept, and add `--run RUN_ID` if the id has run more than once.
 
 A plan has at most 24 cells, ten of which run at once, and a cell at most 100 seeds and 120 minutes. `--learning on` races on one worker, so give it fewer seeds. Pushing the same plan commit to another experiment branch runs it again. So does a `git revert` that brings back an earlier id. A squash merge has one parent, so one that brings a new plan starts it.
 
-The seed limit binds the plan, not the code on your branch. A plan cannot pass a seed outside the limit to a program, nor a flag or arm holding a whole number above 20000. A race cell fails and uploads nothing unless its results name exactly the seeds it was given. A script with other seeds written in it could still race them and report the right ones, and only reading the script would show that. Never commit one.
+The seed limit binds the plan, not the code on your branch. A plan cannot pass a seed outside the limit to a program, nor a flag or arm holding a whole number above 20000, an exponent (`2e4`) or a hexadecimal number (`0x10`). A race cell fails and uploads nothing unless its results name exactly the seeds it was given. A script with other seeds written in it could still race them and report the right ones, and only reading the script would show that. Never commit one.
 
 - `"script": "split"` runs `scripts/relate/split.mjs` in place of `compare.mjs`. It gets the same arguments, so it must take `--seed-start` and the rest, print a JSON report whose `seeds` lists every seed in order and write `{ "baseline": [...] }` to the `--save-baseline` file, with one list of heats per course and a `seed` in each heat. It must be an ordinary file, not a link.
 - `"frames": [1, 4, 6]` adds a cell for each slowdown that builds the game and runs `pnpm test:frames`. Its result is `frames.log`, kept even when a frame budget is missed and the cell fails. The 1× cell took 12 minutes in the first run. A plan with only `id`, `purpose` and `frames` races nothing else.

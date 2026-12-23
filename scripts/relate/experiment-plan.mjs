@@ -9,9 +9,10 @@
 // An experiment explores, and marks.mjs gives no verdict on one: use measure-plan.mjs for that. New
 // arms and flags are allowed, as measuring them is the point, so they are checked as plain tokens.
 // The plan is untrusted input and never supplies an argument itself.
-// The seed limit binds the plan, not the branch's code. A plan can't hand a held-out seed to a program,
-// and --check rejects results that name other seeds. But a branch runs the code it commits, and code
-// with a seed written in it could race that seed and report others. Only reading the code finds that.
+// The seed limit binds the plan, not the branch's code. A plan can't hand a program a held-out seed in
+// any form that Number() reads, and --check rejects results that name other seeds. But a branch runs the
+// code it commits, and code with a seed written in it could race that seed and report others. Only
+// reading the code finds that.
 // This file needs no installed packages, so the job that decides installs nothing.
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
@@ -44,10 +45,13 @@ const isToken = (v) => typeof v === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test
 const isValue = (v) =>
   ['string', 'number'].includes(typeof v) && /^[A-Za-z0-9][A-Za-z0-9.,_-]{0,79}$/.test(String(v))
 // A flag or arm of a new program could be read as a seed. No held-out seed is this small, and settings
-// rarely need more. Decimals are not whole numbers, so 0.123456 is fine.
+// rarely need more. Decimals are not whole numbers, so 0.123456 is fine. Exponents and hexadecimal are
+// refused whatever their size. Octal and binary digits read as a decimal number larger than their value.
 const LARGEST = 20000
 const holdsSeed = (v) =>
-  /\de[+-]?\d/i.test(v) || (String(v).match(/(?<!\d|\d\.)\d+/g) ?? []).some((n) => Number(n) > LARGEST)
+  /\de[+-]?\d|0x[\da-f]/i.test(v) ||
+  (String(v).match(/(?<!\d|\d\.)\d+/g) ?? []).some((n) => Number(n) > LARGEST)
+const SEEDLIKE = `a whole number above ${LARGEST}, an exponent or a hexadecimal number`
 const isCount = (n) => Number.isInteger(n) && n >= 1 && n <= SEEDS
 const only = (value, keys, where) => {
   need(isObject(value), where + ' must be an object')
@@ -61,7 +65,7 @@ const choices = (list, allowed, where) => {
 const checkArms = (arms, where) => {
   need(Array.isArray(arms) && arms.every(isToken), where + ' must be a list of lower-case arm names')
   need(new Set(arms).size === arms.length, where + ' repeats an arm')
-  need(!arms.some(holdsSeed), `${where} cannot hold a whole number above ${LARGEST}`)
+  need(!arms.some(holdsSeed), `${where} cannot hold ${SEEDLIKE}`)
 }
 
 export const isExperimentBranch = (branch) => /^claude\/relate-exp-[A-Za-z0-9._/-]+$/.test(branch)
@@ -82,7 +86,7 @@ function checkRace(plan, branch) {
     need(isToken(name), 'a flag name must be lower-case letters, digits and hyphens: ' + name)
     need(!RESERVED.includes(name) && !name.includes('seed'), `flags cannot set ${name}`)
     need(isValue(value), `flags.${name} must be a short plain value`)
-    need(![name, value].some(holdsSeed), `flags.${name} cannot hold a whole number above ${LARGEST}`)
+    need(![name, value].some(holdsSeed), `flags.${name} cannot hold ${SEEDLIKE}`)
   }
   need(isToken(script), 'script must be the bare name of a script in scripts/relate')
 
@@ -183,8 +187,8 @@ export function decide({ EVENT, BRANCH, HEAD }, repo) {
 
   need(now !== undefined, PLAN + ' is not valid JSON')
   const plan = checkPlan(now, BRANCH)
-  if (plan.script !== undefined) {
-    const path = `scripts/relate/${plan.script}.mjs`
+  if (plan.blocks) {
+    const path = `scripts/relate/${plan.script ?? 'compare'}.mjs`
     const source = repo.read(HEAD, path)
     need(source !== null, path + ' is not in this commit as an ordinary file')
     // Finds a script written without these arguments in mind. Whether it obeys them, --check tells.
