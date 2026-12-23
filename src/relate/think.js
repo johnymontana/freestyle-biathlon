@@ -32,8 +32,10 @@ export const THINK = {
 export const HORIZON = 200
 
 // The holds (src/rivals/holds.js) for what a rider knows ahead of `d`, less those it already keeps.
-// trunks: rows { d, x, hits, source, rider?, t? }, source 'crashed' or 'saw', with who fell there and
-// when. entries: rows { from, to, side, across }, to ride at least `across` metres to the fork's side
+// trunks: rows { d, x, why } as the rider's own graph gives them (readTurn in ./mind.js), why being
+// { how, rider, t, seq, heat, trunk }: how it knows, whose strike it was and when. All of that goes on
+// the hold as its cause. A source outside the graph gives { d, x, rider?, t? } instead.
+// entries: rows { from, to, side, across }, to ride at least `across` metres to the fork's side
 // from one distance to the other. Where the rows come from is the caller's affair.
 export function holdsFor({ trunks = [], entries = [] }, d, kept = []) {
   const near = (at) => at > d && at - d <= HORIZON
@@ -41,7 +43,7 @@ export function holdsFor({ trunks = [], entries = [] }, d, kept = []) {
   const holds = [
     ...trunks
       .filter((r) => near(r.d))
-      .map((r) => hold({ kind: 'avoid', d: r.d, x: r.x, cause: { kind: 'trunk', ...known(r) } })),
+      .map((r) => hold({ kind: 'avoid', d: r.d, x: r.x, cause: { kind: 'trunk', ...(r.why ?? known(r)) } })),
     ...entries
       .filter((r) => near(r.to))
       .map(({ from, to, side, across }) =>
@@ -61,7 +63,7 @@ export function holdsFor({ trunks = [], entries = [] }, d, kept = []) {
 // carries them.
 export function carrying(it, holds, clock) {
   if (!holds.length) return it
-  return intent({ ...(it ?? { tactic: 'settle', reason: 'map', expiry: clock + HOLD }), holds })
+  return intent({ ...(it ?? { tactic: 'settle', reason: 'held', expiry: clock + HOLD }), holds })
 }
 
 // Allow half a lane of drift beyond the two-metre safety margin.

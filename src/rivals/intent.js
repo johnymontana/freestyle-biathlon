@@ -23,7 +23,8 @@ export const TACTIC_NAMES = Object.freeze([
 ])
 
 // Why a rider holds an intent. 'rule' is the policy v2 rule, the fallback whenever a mind has
-// no live intent; the others name what in the mind chose it.
+// no live intent; the others name what in the mind chose it. 'held' is an intent that names no tactic
+// and only carries holds (./holds.js). Tapes from before it have 'map' there and replay the same.
 export const REASONS = Object.freeze([
   'rule',
   'recover',
@@ -33,6 +34,7 @@ export const REASONS = Object.freeze([
   'map',
   'payoff',
   'piste',
+  'held',
 ])
 
 // Seconds a mind's intent holds when the mind gives no expiry: about two of its turns at the
