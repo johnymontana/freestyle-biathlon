@@ -2,7 +2,7 @@
 // rider's own saving at the rejoin beforehand, and one that knows only each rider's average. node oracle.mjs
 import { readFileSync } from 'node:fs'
 import { OUT, mean } from './lib.mjs'
-const hs = ['worth', 'worth3'].flatMap((f) => readFileSync(OUT + f + '.jsonl', 'utf8').trim().split('\n').map(JSON.parse))
+const hs = ['worth', 'worth3'].flatMap((f) => readFileSync(OUT + f + '.jsonl', 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse))
 const rows = hs.flatMap((h) => h.riders.filter((r) => r.firm).map((r) => ({ k: h.c + ' ' + h.i, id: r.id, got: r.piste.rejoin - r.firm.rejoin })))
 const half = (g) => mean([...Map.groupBy(g, (r) => r.id).values()].map((v) => Math.max(0, mean(v.map((r) => r.got))) * v.length)) / (g.length / new Set(g.map((r) => r.id)).size)
 for (const [k, g] of [...Map.groupBy(rows, (r) => r.k), ['all', rows]]) {
