@@ -287,6 +287,8 @@ test('Relate is compiled into the web build and out of the offline file', async 
     assert.doesNotMatch(item.code, /graphOverlay|graph\.paddock|mindView|inspect\.ahead|Rider minds/)
     for (const id of Object.keys(item.modules)) {
       assert.doesNotMatch(id, /\/relate\/(debug|graph-overlay|graph-view|inspect|snow-markers)\.js$/)
+      // No statement at all, whatever its module is called.
+      assert.doesNotMatch(id, /\/src\/relate\/statements\//)
     }
   }
   // Nor the career store (#70): no worker, client or store name.
