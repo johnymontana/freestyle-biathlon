@@ -12,10 +12,10 @@ import { engine, persona, proposal, trialMind } from '../shortcut.js'
 //
 // The limit was 1.5 ms at p95. One stall longer than a trial moves that figure, and hosts differ:
 // CI's median trial has read 0.63 to 1.21 ms, and its slowest runner missed the limit at 1.516 ms.
-// Measured 2026-12-22, one process a run: 0.0116 to 0.0129 units on Node 22 (20 runs) and 0.0131 to
-// 0.0138 on Node 24 (10). With four CPU burners on the four cores p95 reached 14 ms and the share
-// fell to 0.0063 to 0.0117, as a calibration loses more time to them than a trial does. Five CI
-// runs that timed the unit in the same job gave 0.0124 to 0.0150.
+// Measured 2026-12-22 on four cores, one process a run: 0.0116 to 0.0132 units on Node 22 (30 runs)
+// and 0.0131 to 0.0139 on Node 24 (15). With four CPU burners p95 reached 14 ms and the share was
+// 0.0063 to 0.0132 (37 runs): a calibration loses more time to them than a trial does. Five CI runs
+// that timed the unit in the same job gave 0.0124 to 0.0150. A trial done twice took 0.0249 to 0.0260.
 //
 // In the race worker a 50th of a unit is 1.8 ms on that 92 ms host, inside the 2 ms of engine time
 // after which the next frame starts no turn (FRAME_BUDGET_MS in src/relate/scheduler.js).
