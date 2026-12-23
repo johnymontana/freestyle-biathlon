@@ -2,9 +2,12 @@
 // once on policy v2 or v3 and once with a relate each (policy mind), with the measures #63 asks for.
 //   node scripts/relate/compare.mjs [--courses logan-pass,rising-wolf,lake-mcdonald] [--seeds 100]
 //     [--workers 1] [--riders 8] [--rules 2|3] [--difficulty normal|none] [--senses on|off] [--map on|off] [--json]
-//     [--candidate on|off] [--seed-start 1] [--fps unpaced|60|30] [--ablate map,knowledge,payoffs,what-if] [--learning off] [--save-baseline FILE | --baseline FILE]
-// --fps gives the scheduler real Relate call durations and the game budgets.
-// --ablate knowledge keeps public prices, while repeat reruns the full mind.
+//     [--candidate on|off] [--seed-start 1] [--fps unpaced|60|30] [--ablate map,knowledge,payoffs,what-if,placebo]
+//     [--split map,knowledge,payoffs,what-if,placebo] [--learning off] [--save-baseline FILE | --baseline FILE]
+// --fps draws at that rate with the game's budgets. As in the game, the race worker's time costs no
+// frame, so a paced heat repeats exactly too.
+// --ablate knowledge keeps public prices. placebo switches nothing off and gives the minds other random
+// draws: what it changes is chance. repeat reruns the full mind and must change nothing.
 // --seed-list 5,2,8 replaces --seed-start and --seeds and preserves that order.
 // --ablate re-races each named decision off, keeping all other decisions on.
 // --ablate map keeps the private graph for shortcut trials. Use --save-baseline to
@@ -27,6 +30,8 @@
 // --learning on requires cross-heat recall. Each arm has its own serial session
 // across courses and seeds in the order requested. Add learning to --ablate to
 // compare it with fresh minds in every heat.
+// --split races two more heats a seed for each named decision. Half the minds have it and half have
+// it off, then the halves swap (split-field.mjs). Read both kinds of arm with effects.mjs.
 // --senses off races the minds without the course's world relate, so they see no snow.
 // --map off keeps sightings and learned tactics but omits the private routes.
 // --rules 3 races the graded range, where both sides shoot as policy v3 and the first races v3 (#328).
@@ -35,7 +40,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { setImmediate } from 'node:timers/promises'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { CANDIDATE_FLAGS, baselineKey, comparisonArms, seedList } from './comparison-plan.mjs'
+import { CANDIDATE_FLAGS, baselineKey, comparisonArms, seedList, splitArms } from './comparison-plan.mjs'
 import { SOURCES } from './stand-in.mjs'
 import {
   lineObserver,
@@ -52,6 +57,15 @@ import { courseLattice } from '../../src/relate/lattice.js'
 import { grid, heatRecord, heatSetup, runHeat } from './heat-runner.mjs'
 import { courseWorld, mindEngine, runMindHeat } from './minds-runner.mjs'
 import { qualityObserver } from './race-quality.mjs'
+import {
+  INTERVAL,
+  SPLIT_MEASURES,
+  estimate,
+  passObserver,
+  splitDifference,
+  splitHeat,
+  splitSwitches,
+} from './split-field.mjs'
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
@@ -62,6 +76,7 @@ const { values } = parseArgs({
     'seed-start': { type: 'string' },
     'seed-list': { type: 'string' },
     ablate: { type: 'string' },
+    split: { type: 'string' },
     fps: { type: 'string', default: 'unpaced' },
     learning: { type: 'string', default: 'off' },
     candidate: { type: 'string', default: 'off' },
@@ -102,6 +117,11 @@ function measure(course, heat, lines, quality, lattice, { memory, entry } = {}) 
   const falls = heat.events.filter((e) => e.kind === 'fall')
   const stations = [...lines.lanes.values()].map((s) => s.size)
   return {
+    // The mean over the riders who finished, and how many did not. A heat still running after the
+    // runner's limit throws, so today every heat that gets here has 0 of them.
+    finishTime: mean(times),
+    unfinished: heat.riders.length - times.length,
+    winnerTime: heat.standings()[0].finishedAt,
     timeSpread: sd(times),
     timeRange: Math.max(...times) - Math.min(...times),
     scoreSpread: sd(scores),
@@ -129,7 +149,13 @@ function measure(course, heat, lines, quality, lattice, { memory, entry } = {}) 
 // The same seeds' measures, averaged.
 function summary(heats) {
   const keys = ['timeSpread', 'timeRange', 'scoreSpread', 'scoreRange', 'overtakesPerKm', 'recoveryOvertakes']
-  const out = Object.fromEntries(keys.map((k) => [k, round(mean(heats.map((h) => h[k])))]))
+  const known = (key) => round(mean(heats.map((h) => h[key]).filter((v) => v !== null)))
+  const out = {
+    finishTime: known('finishTime'),
+    unfinishedPerHeat: known('unfinished'),
+    winnerTime: known('winnerTime'),
+    ...Object.fromEntries(keys.map((k) => [k, round(mean(heats.map((h) => h[k])))])),
+  }
   out.lanesPerStation = round(mean(heats.map((h) => h.lanesPerStation)))
   out.shortcutsPerHeat = round(mean(heats.map((h) => h.shortcuts.length)))
   out.shovesPerHeat = round(mean(heats.map((h) => h.shoves)))
@@ -187,7 +213,7 @@ function raceControl(course, seed, lattice) {
   return { ...measure(course, heat, lines, watch.result(heat), lattice), riders: heat.riders.length }
 }
 
-async function raceMinds(course, seed, engine, world, lattice, arm) {
+async function raceField(course, seed, engine, world, lattice, arm, also = () => {}) {
   const setup = heatSetup(course, { ...settings(seed), policy: 'mind' })
   const watch = qualityObserver()
   const lines = lineObserver()
@@ -198,7 +224,7 @@ async function raceMinds(course, seed, engine, world, lattice, arm) {
     seed,
     rules: values.rules,
     start: setup.start,
-    each: (h) => (watch.each(h), lines.each(h)),
+    each: (h) => (watch.each(h), lines.each(h), also(h)),
     engine,
     world,
     lattice,
@@ -213,11 +239,40 @@ async function raceMinds(course, seed, engine, world, lattice, arm) {
   const quality = watch.result(heat)
   // heatRecord checks the heat records as relate:quality would store it.
   heatRecord(course, heat, quality, { ...settings(seed), policy: 'mind', start: setup.startType })
+  return { heat, lines, quality, sources, moves: () => moves(heat, field.stats) }
+}
+
+async function raceMinds(course, seed, engine, world, lattice, arm) {
+  const raced = await raceField(course, seed, engine, world, lattice, arm)
+  const { heat, lines, quality, sources, moves } = raced
   return {
     ...measure(course, heat, lines, quality, lattice, sources),
     riders: heat.riders.length,
-    ...moves(heat, field.stats),
+    ...moves(),
   }
+}
+
+// The two heats of a split field. `off` holds the switches of a rider without the feature.
+async function raceSplit(course, seed, engine, world, lattice, off) {
+  const heats = []
+  for (const swap of [0, 1]) {
+    const passes = passObserver()
+    const arm = { ...arms.mind, perRider: splitSwitches(off, swap) }
+    const { heat } = await raceField(course, seed, engine, world, lattice, arm, passes.each)
+    heats.push(splitHeat(heat, passes.made, swap))
+  }
+  return heats
+}
+
+// The report of one split arm: each seed's heats and difference, and the estimate over seeds.
+function splitReport(rows, name) {
+  const seeds = rows.map(({ seed, split }) => ({
+    seed,
+    heats: split[name],
+    difference: splitDifference(split[name]),
+  }))
+  const effects = SPLIT_MEASURES.map((key) => [key, estimate(seeds.map((s) => s.difference[key]))])
+  return { interval: INTERVAL, effects: Object.fromEntries(effects), seeds }
 }
 
 const workers = Number(values.workers)
@@ -234,9 +289,11 @@ const arms = comparisonArms(values)
 if (values.candidate === 'on')
   for (const [flag, usual] of Object.entries(CANDIDATE_FLAGS)) values[flag] ??= usual
 const features = Object.keys(arms).filter((name) => name !== 'mind')
+const halved = splitArms(values)
+const splits = Object.keys(halved)
 const size = values.learning === 'on' ? 1 : Math.min(count, workers)
-if (values.baseline && (!features.length || values['save-baseline']))
-  throw new Error('use --baseline with --ablate and without --save-baseline')
+if (values.baseline && (!(features.length + splits.length) || values['save-baseline']))
+  throw new Error('use --baseline with --ablate or --split and without --save-baseline')
 
 // A stripe of seeds per worker, with its own engine and one world at a time.
 async function stripe(index) {
@@ -258,6 +315,9 @@ async function stripe(index) {
         }
         for (const name of features)
           row[name] = await raceMinds(course, seed, engine, world, lattice, arms[name])
+        if (splits.length) row.split = {}
+        for (const name of splits)
+          row.split[name] = await raceSplit(course, seed, engine, world, lattice, halved[name])
         rows.push(row)
         console.error(id, 'finished seed', seed, '(' + (i + 1) + ' of ' + count + ')')
         await setImmediate() // let worker stderr drain between heats
@@ -313,6 +373,7 @@ else {
       v2: { ...summary(rows.map((r) => r.v2)), ...moveSummary(null), mapLaneChanges: null },
       mind,
       ablations,
+      ...(splits.length && { split: Object.fromEntries(splits.map((n) => [n, splitReport(rows, n)])) }),
     }
   })
   if (values['save-baseline']) writeFileSync(values['save-baseline'], JSON.stringify({ key, baseline }))
@@ -346,6 +407,8 @@ else {
         )
         const other = flat(off)
         const measures = [
+          'finishTime',
+          'winnerTime',
           'lanesPerStation',
           'shortcutsPerHeat',
           'shovesPerHeat',
@@ -369,6 +432,20 @@ else {
             }),
           ) + '\n',
         )
+      }
+      for (const [name, { interval, effects, seeds }] of Object.entries(r.split ?? {})) {
+        console.log(`### ${name} on for half the riders and off for the other half\n`)
+        console.log(`Mean per rider over ${seeds.length} seeds, two heats each. ${interval}.\n`)
+        const body = SPLIT_MEASURES.map((key) => {
+          const e = effects[key]
+          const spread = e?.interval ? e.interval.map((v) => round(v)).join(' to ') : null
+          return [key, show(round(e?.mean ?? null)), show(round(e?.error ?? null)), show(spread)]
+        })
+        console.log(table(['measure', 'on minus off', 'standard error', '95% interval'], body) + '\n')
+        const halves = seeds.map(
+          ({ seed, heats: [{ on, off }] }) => `${seed}: ${on.riders.join(' ')} / ${off.riders.join(' ')}`,
+        )
+        console.log(`On first / off first, by seed:\n\n${halves.join('\n')}\n`)
       }
     }
 }

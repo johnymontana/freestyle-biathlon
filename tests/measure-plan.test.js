@@ -74,6 +74,29 @@ test('a plan expands to one cell for each ruleset, frame rate and block', () => 
   assert.ok(!planCells(plan({ ablate: ['repeat'] }))[0].args.includes('--ablate'))
 })
 
+test('split arms run on the first block only, and a plan without them is as before', () => {
+  const blocks = [tuning, { label: 'b', start: 940001 }]
+  const ledger = [...spent, entry(940001)]
+  const cells = (changes) => planCells(checkPlan(plan({ blocks, ...changes }), ledger))
+  const before = cells({})
+  assert.deepEqual(cells({ split: [] }), before)
+  const split = cells({ split: ['map', 'repeat'] })
+  assert.deepEqual(
+    split.map((c) => c.name),
+    before.map((c) => c.name),
+  )
+  for (const [i, { args }] of split.entries()) {
+    const at = args.indexOf('--split')
+    if (i % 2) assert.deepEqual(args, before[i].args)
+    else {
+      // The repeat of an unpaced heat is left out, as in the feature arms.
+      assert.equal(args[at + 1], i % 4 ? 'map,repeat' : 'map')
+      assert.deepEqual(args.toSpliced(at, 2), before[i].args)
+    }
+  }
+  assert.ok(!cells({ split: ['repeat'] })[0].args.includes('--split'))
+})
+
 test('seeds outside the tuning range must be a fresh block that names the plan', () => {
   assert.ok(checkPlan(plan(held(940001)), [...spent, entry(940001)]))
   const refused = (blocks, ledger, message) =>
@@ -163,6 +186,11 @@ test('a plan holds only known fields and values', () => {
     { ablate: ['map,payoffs'] },
     { ablate: ['nothing'] },
     { ablate: ['learning'] },
+    ...['map', null, ['nothing'], ['map', 'map'], ['learning'], ['map,payoffs']].map((split) => ({ split })),
+    { split: ['map'], flags: { map: 'off' } },
+    { split: ['map'], flags: { learning: 'on' } },
+    { blocks: [{ ...tuning, split: ['map'] }] },
+    { flags: { split: 'map' } },
     { flags: { baseline: '/etc/passwd' } },
     { flags: { workers: '64' } },
     { flags: { learning: 'on; id' } },

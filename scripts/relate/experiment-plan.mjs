@@ -32,10 +32,20 @@ const CELLS = 24
 const RULES = [2, 3]
 const FPS = ['unpaced', 60, 30]
 const FRAMES = [1, 4, 6]
-const RACE = ['blocks', 'seeds', 'rules', 'fps', 'courses', 'ablate', 'flags', 'script']
+const RACE = ['blocks', 'seeds', 'rules', 'fps', 'courses', 'ablate', 'split', 'flags', 'script']
 const KEYS = ['id', 'purpose', ...RACE, 'frames']
 // Options that planCells or the workflow sets. Any other name with "seed" in it is refused too.
-const RESERVED = ['save-baseline', 'baseline', 'json', 'workers', 'courses', 'rules', 'fps', 'ablate']
+const RESERVED = [
+  'save-baseline',
+  'baseline',
+  'json',
+  'workers',
+  'courses',
+  'rules',
+  'fps',
+  'ablate',
+  'split',
+]
 
 const need = (ok, message) => {
   if (!ok) throw new Error(message)
@@ -80,6 +90,7 @@ function checkRace(plan, branch) {
   const ids = lines.map((l) => l.id)
   choices(plan.courses, ids, 'courses')
   checkArms(plan.ablate, 'ablate')
+  if (plan.split !== undefined) checkArms(plan.split, 'split')
   const { flags = {}, script = 'compare' } = plan
   need(isObject(flags), 'flags must be an object')
   for (const [name, value] of Object.entries(flags)) {
@@ -129,13 +140,16 @@ export function checkPlan(plan, branch) {
 }
 
 // One runner per cell. A race cell has the program and its `args`, one to a string, to which the
-// workflow adds the workers and the output files. A frames cell has the page's slowdown.
+// workflow adds the workers and the output files. Split arms run on the first block. A frames cell has
+// the page's slowdown.
 export function planCells(plan) {
-  const races = (plan.blocks ?? []).flatMap(({ label, start, seeds = plan.seeds, ablate = plan.ablate }) =>
+  const races = (plan.blocks ?? []).flatMap(({ label, start, seeds = plan.seeds, ablate = plan.ablate }, i) =>
     plan.rules.flatMap((rules) =>
       plan.fps.map((fps) => {
         // Unpaced heats are deterministic, so repeating them would only cost time.
-        const arms = ablate.filter((arm) => arm !== 'repeat' || fps !== 'unpaced')
+        const raced = (list) => list.filter((arm) => arm !== 'repeat' || fps !== 'unpaced')
+        const arms = raced(ablate)
+        const split = raced((i === 0 && plan.split) || [])
         const options = {
           seeds,
           'seed-start': start,
@@ -143,6 +157,7 @@ export function planCells(plan) {
           fps,
           courses: plan.courses.join(','),
           ...(arms.length && { ablate: arms.join(',') }),
+          ...(split.length && { split: split.join(',') }),
           ...plan.flags,
         }
         return {

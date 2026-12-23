@@ -244,6 +244,10 @@ export async function openMinds(
     trunks = null,
     entry = null,
     history = true,
+    // Tooling only: another stream of the minds' own random draws. The rest of the heat keeps its seed.
+    luck = 0,
+    // Tooling only: (rider, heat) => what this rider has in place of map, routes, payoffs, trials or luck.
+    perRider,
     event,
     budgetMs,
     callMs = Infinity,
@@ -253,12 +257,14 @@ export async function openMinds(
 ) {
   const riders = heat.riders.filter((r) => brains.has(r.id))
   if (!engine || !riders.length) return null
+  const switches = riders.map((r) => ({ map, routes, payoffs, trials, luck, ...perRider?.(r, heat) }))
+  const seeds = riders.map((r, i) => mindSeed(heat.seed ^ switches[i].luck, r.id))
   const feelings = circuitFeelings(event)
   // One mind at a time, so seeding never stalls a frame for all seven at once.
   const minds = []
   const abandon = () => Promise.allSettled(minds.map((m) => freeMind(engine, m))).then(() => null)
   try {
-    for (const rider of riders) {
+    for (const [i, rider] of riders.entries()) {
       const persona = { ...rider.persona, id: rider.id, name: rider.name }
       const social = feelings.seed(
         persona,
@@ -266,12 +272,12 @@ export async function openMinds(
       )
       const mind = await createMind(engine, persona, {
         lattice,
-        map,
+        map: switches[i].map,
         history,
         lines,
         rivals: social.rivals,
         social,
-        seed: mindSeed(heat.seed, rider.id),
+        seed: seeds[i],
       })
       if (!mind) return abandon()
       minds.push(mind)
@@ -282,12 +288,14 @@ export async function openMinds(
   }
   const gate = startGate(engine, minds, heat)
   const inSight = treeSight(lattice)
-  const forks = heat.ruleset.branches && map && trials ? shortcuts(lattice) : null
+  const tries = (own) => own.map && own.trials
+  const forks = heat.ruleset.branches && switches.some(tries) ? shortcuts(lattice) : null
   const cells = new Map(lattice.cells.map((c) => [c.station + ':' + c.lane, c]))
   const states = riders.map((rider, i) => ({
     rider,
     mind: minds[i],
-    random: randomFrom(mindSeed(heat.seed, rider.id)),
+    own: switches[i],
+    random: randomFrom(seeds[i]),
     replanAt: 0,
     reports: [],
     since: 0,
@@ -563,7 +571,7 @@ export async function openMinds(
   // A decision can be due before its record is written. Keep the snapshot, its intent
   // (null for v2, undefined on failure) and the promise for all the work separate.
   async function turn(state, pending) {
-    const { rider, mind } = state
+    const { rider, mind, own } = state
     const race = rider.race
     // Start from the last record made, written or still waiting, so that no event is taken twice.
     const last = state.backlog.at(-1)
@@ -599,14 +607,14 @@ export async function openMinds(
       riders: trunks || entry ? ridersInView(rider, heat) : [],
     }
     const persona = rider.persona
-    const fork = forks?.get(race.next)
+    const fork = tries(own) ? forks?.get(race.next) : undefined
     // Last turn's sightings are now in the graph. This turn sees current traffic and reads
     // the private map before any writes. Its own observations inform the next turn.
     const decision = await readTurn(paced, mind, at.station, seen.near)
     if (!decision) return
     // As with snow, a route or ranking prepared on the last turn can only
     // apply if it still describes the current piste or contest.
-    if (routes && !snap.line) {
+    if (own.routes && !snap.line) {
       decision.route = state.route
       decision.routeOrigin = state.routeOrigin
     }
@@ -614,7 +622,7 @@ export async function openMinds(
     // a favourable comparison (and a skipped one) to the v2 draw.
     decision.piste = veto && fork && state.avoid === fork.i && onApproach(fork, snap)
     if (
-      payoffs &&
+      own.payoffs &&
       opportunity &&
       priorRank?.target === opportunity.target &&
       priorRank.rule === opportunity.rule &&

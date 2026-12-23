@@ -101,6 +101,26 @@ test('a plan can set how the candidate learns of trunks and race the other ways 
     assert.throws(() => armsOf({ flags, ablate: [name] }), /race the same heats twice/, name)
 })
 
+test('split arms run on the first block only, and may be new', () => {
+  const blocks = [
+    { ...tuning, seeds: 50 },
+    { label: 'b', start: 51, seeds: 50 },
+  ]
+  const cells = (changes) => planCells(checkPlan(plan({ blocks, ...changes }), BRANCH))
+  const before = cells({})
+  assert.deepEqual(cells({ split: [] }), before)
+  for (const [i, { name, args }] of cells({ split: ['new-arm', 'repeat'] }).entries()) {
+    assert.equal(name, before[i].name)
+    const at = args.indexOf('--split')
+    assert.equal(at >= 0, i < 4)
+    if (at < 0) assert.deepEqual(args, before[i].args)
+    else {
+      assert.equal(args[at + 1], i % 2 ? 'new-arm,repeat' : 'new-arm')
+      assert.deepEqual(args.toSpliced(at, 2), before[i].args)
+    }
+  }
+})
+
 test('only tuning seeds can be reached, or the verification pool on a branch for it', () => {
   for (const [start, seeds] of [
     [1, 100],
@@ -167,10 +187,15 @@ test('a plan holds only known fields and plain values', () => {
     { ablate: ['--seed-list'] },
     { ablate: ['map', 'map'] },
     { ablate: undefined },
+    ...['map', null, ['map,payoffs'], ['--seed-list'], ['map', 'map'], ['from-931001']].map((split) => ({
+      split,
+    })),
+    { blocks: [{ ...tuning, split: ['map'] }] },
+    { blocks: undefined, frames: [1], split: ['map'] },
     { flags: [] },
     ...[
       ...['seeds', 'seed-start', 'seed-list', 'save-baseline', 'baseline', 'json', 'workers'],
-      ...['courses', 'rules', 'fps', 'ablate', 'other-seeds', 'Map', '-map', 'map=on', 'a b', ''],
+      ...['courses', 'rules', 'fps', 'ablate', 'split', 'other-seeds', 'Map', '-map', 'map=on', 'a b', ''],
     ].map((name) => ({ flags: { [name]: '5' } })),
     ...['on; id', '--seed-list', '-1', 'a=b', '$(id)', '', 'a\nb', true, null, ['on'], {}, 1e21, '../x'].map(
       (value) => ({ flags: { map: value } }),
