@@ -24,3 +24,6 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `pace-t-report.md`: the report of work 2's piece T (branch `claude/relate-pace-t`), for its verifier and for
   the builders of pieces A and B.
 - `p1-h.md`, `p1-h-report.md`, `p1-h-capture.txt`: package 1 piece H (the built mind in a browser, the guides).
+- `p1-g.md`, `p1-g-report.md`, `p1-g-plan.json`: package 1 piece G (the comparison races the built mind; the
+  stand-in is proved equal to the graph), its builder's report and the plan of the experiment it prepared.
+- `prefix-report.md`: the report of the four small fixes (branch `claude/relate-prefix`), for its verifier.

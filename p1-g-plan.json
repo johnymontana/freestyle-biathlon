@@ -1,0 +1,14 @@
+{
+  "id": "exp-built-1",
+  "purpose": "The mind that learns of struck trees from its own graph against the control, on five courses, with tree learning off, marks known, only falls teaching, and the mind from before it. Tuning seeds.",
+  "blocks": [
+    { "label": "tuning-a", "start": 1 },
+    { "label": "tuning-b", "start": 51 }
+  ],
+  "seeds": 50,
+  "rules": [2, 3],
+  "fps": ["unpaced", 30],
+  "courses": ["rising-wolf", "garden-wall", "numa-woods", "logan-pass", "lake-mcdonald"],
+  "ablate": ["trunks", "knows-marks", "teach-falls", "present"],
+  "flags": { "learning": "off" }
+}
