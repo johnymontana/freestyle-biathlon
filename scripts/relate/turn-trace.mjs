@@ -3,10 +3,12 @@
 // simulated worker, and firstDifference() names where two of them part. A trace is plain JSON:
 //   format    TRACE_FORMAT
 //   heat      { course, seed, rules, options, commit, engine }: which heat, and what raced it
-//   draws     [{ dt, ticks, tick, clock, lengths }]: seconds drawn, the ticks they were split in, and
-//             after them the heat's tick, its clock, and how many events, intents and splits it had
-//             logged and riders it had seen finish. So the draw that made an entry is known, not
-//             guessed from a clock, which stands at 0 up to and through the tick of the Go
+//   draws     [{ index, dt, ticks, tick, clock, lengths }]: the draw's place from 0, seconds drawn, the
+//             ticks they were split in, and after them the heat's tick, its clock, and how many events,
+//             intents and splits it had logged, riders it had seen finish and messages were sent before
+//             the next draw. So the draw that made an entry is known, not guessed from a clock, which
+//             stands at 0 up to and through the tick of the Go, and an entry or a draw cannot be lost
+//             unseen
 //   messages  in the order sent, [{
 //     op, name, digest, graph    what it is: name is the statement, or the first of its steps, or the op;
 //                                digest covers its parameters but no handle; graph numbers the graphs
@@ -24,7 +26,8 @@
 //   finishes  [{ rider, time }]  time null for a rider still out
 //   counts    the minds' counts of turns, late turns and records (COUNTS below); {} without minds
 // Handlers of a page run only between its draws, so gap and place say all about when an answer can act.
-// Format 1 had no lengths: such a trace is still read, and the draws of its entries are inferred.
+// Format 1 had no index and no lengths: such a trace is still read, the draws of its entries are
+// inferred, and what is cut from it is not noticed.
 // No Node imports, so a page can load it.
 export const TRACE_FORMAT = 2
 const FORMATS = [1, TRACE_FORMAT]
@@ -119,6 +122,7 @@ export function traceWriter(heat, about = {}) {
       intents: heat.intents?.length ?? 0,
       splits: heat.splits.length,
       finishes: heat.riders.filter((r) => r.finishedAt !== null).length,
+      messages: messages.length,
     }
     Object.assign(last, { tick: heat.ticks, clock: heat.clock, lengths })
   }
@@ -126,7 +130,7 @@ export function traceWriter(heat, about = {}) {
     draw(dt, ticks) {
       close()
       place = 0
-      draws.push({ dt, ticks })
+      draws.push({ index: draws.length, dt, ticks })
     },
     sent(message) {
       const { id, op, handle, tx, pair } = message
@@ -179,14 +183,15 @@ export function traceWriter(heat, about = {}) {
 }
 
 const LISTS = ['draws', 'messages', 'intents', 'events', 'splits', 'finishes']
-const COUNTED = ['events', 'intents', 'splits', 'finishes']
+const COUNTED = ['events', 'intents', 'splits', 'finishes', 'messages']
 
 // Returns the trace if a heat can be replayed from it and compared with it; else throws what is wrong.
 export function checkTrace(trace) {
   const need = (ok, what) => {
     if (!ok) throw new Error('bad trace: ' + what)
   }
-  const amount = (v) => typeof v === 'number' && v >= 0
+  const amount = (v) => Number.isFinite(v) && v >= 0
+  const whole = (v) => Number.isInteger(v) && v >= 0
   need(FORMATS.includes(trace?.format), `format ${trace?.format}, not ${FORMATS.join(' or ')}`)
   const { heat } = trace
   need(heat && typeof heat.course === 'string', 'no course')
@@ -197,31 +202,59 @@ export function checkTrace(trace) {
   const { draws, messages } = trace
   need(draws.length > 0, 'no draws')
   const counted = trace.format !== 1
-  let before = { tick: 0, clock: 0, lengths: { events: 0, intents: 0, splits: 0, finishes: 0 } }
+  let before = { tick: 0, clock: 0, lengths: Object.fromEntries(COUNTED.map((list) => [list, 0])) }
   for (const [i, d] of draws.entries()) {
-    need(d.dt > 0 && Number.isInteger(d.ticks) && d.ticks > 0, `draw ${i} has no length or ticks`)
-    need(Number.isInteger(d.tick) && amount(d.clock), `draw ${i} has no tick or clock`)
+    // Nothing else shows a draw lost from the countdown, which moves neither tick nor clock.
+    if (counted) {
+      need(whole(d.index), `draw ${i} has no index`)
+      need(d.index <= i, `draw ${i} is missing: draw ${d.index} stands in its place`)
+      need(d.index === i, `draw ${d.index} stands again as draw ${i}`)
+    }
+    need(amount(d.dt) && d.dt > 0 && whole(d.ticks) && d.ticks > 0, `draw ${i} has no length or ticks`)
+    need(whole(d.tick) && amount(d.clock), `draw ${i} has no tick or clock`)
     const ran = d.tick - before.tick
     need(ran >= 0 && ran <= d.ticks && d.clock >= before.clock, `draw ${i} moves the heat wrongly`)
     if (counted)
       for (const list of COUNTED) {
         const n = d.lengths?.[list]
-        need(Number.isInteger(n) && n >= before.lengths[list], `draw ${i} counts its ${list} wrongly`)
+        need(whole(n) && n >= before.lengths[list], `draw ${i} counts its ${list} wrongly`)
       }
     before = d
   }
-  // A time in finishes needs no such check: a rider still out has an entry too.
+  for (const [i, e] of trace.events.entries()) {
+    // An event knows its own place, so one lost from the middle is named.
+    need(e.seq === undefined || e.seq === i, `event ${i} is missing or out of place: ${e.seq} stands there`)
+    need(amount(e.t), `event ${i} (${e.kind}) has no time`)
+  }
+  for (const [i, s] of trace.splits.entries()) need(amount(s.t), `split ${i} (${s.rider}) has no time`)
+  for (const [i, it] of trace.intents.entries())
+    need(amount(it.t) && whole(it.tick), `intent ${i} (${it.rider}) has no time or tick`)
+  for (const [i, f] of trace.finishes.entries())
+    need(f.time === null || amount(f.time), `finish ${i} (${f.rider}) has no time`)
+  // A rider still out is in finishes too, so a rider cut from it is missed by what it did.
+  const riders = new Set(trace.finishes.map((f) => f.rider))
+  for (const list of ['events', 'splits'])
+    for (const [i, e] of trace[list].entries())
+      need(riders.has(e.rider), `finishes lack rider ${e.rider}, who made entry ${i} of its ${list}`)
+  const numbers = (value, at) => {
+    if (value === null || typeof value !== 'object') return need(Number.isFinite(value), at + ' is no number')
+    for (const [key, v] of Object.entries(value)) numbers(v, `${at}.${key}`)
+  }
+  numbers(trace.counts, 'counts')
   if (counted)
-    for (const list of ['events', 'intents', 'splits'])
-      need(trace[list].length <= before.lengths[list], `the last of its ${list} were made in no draw`)
+    for (const list of COUNTED) {
+      const held = list === 'finishes' ? trace.finishes.filter((f) => f.time !== null) : trace[list]
+      const [n, last] = [held.length, before.lengths[list]]
+      need(n === last, `it holds ${n} ${list}, but draw ${draws.length - 1} counts ${last}`)
+    }
   const gaps = new Map()
   let sent = -1
   for (const [i, m] of messages.entries()) {
     const at = `message ${i} (${m.name})`
     need(typeof m.op === 'string' && typeof m.name === 'string', `message ${i} has no op or name`)
     need(/^[0-9a-f]{16}$/.test(m.digest), at + ' has no digest')
-    need(m.graph === null || amount(m.graph), at + ' names no graph')
-    for (const key of ['tx', 'pair']) need(m[key] === undefined || amount(m[key]), `${at} has a bad ${key}`)
+    need(m.graph === null || whole(m.graph), at + ' names no graph')
+    for (const key of ['tx', 'pair']) need(m[key] === undefined || whole(m[key]), `${at} has a bad ${key}`)
     need(Number.isInteger(m.draw) && m.draw >= sent && m.draw < draws.length, at + ' is out of order')
     sent = m.draw
     need(amount(m.send) && amount(m.receive) && amount(m.took), at + ' has no costs')
@@ -270,7 +303,8 @@ function renumbered(messages) {
 const pick = (keys) => (o) => Object.fromEntries(keys.map((k) => [k, o[k]]))
 const show = (v) => (v === undefined ? 'nothing' : JSON.stringify(v))
 
-// What a comparison reads of a trace, by list. ANSWERS it reads only when asked, UNREAD never.
+// What a comparison reads of a trace, by list. ANSWERS it reads only when asked, UNREAD never. The
+// index of a draw is its place, which checkTrace() has made sure of.
 const HEAT = ['course', 'seed', 'rules', 'options']
 const DRAWN = ['dt', 'ticks']
 const CLOCK = ['tick', 'clock']
@@ -291,10 +325,16 @@ const within = (list, keys) => Array.from(keys, (k) => `${list}.${k}`)
 //   inferred     whether a trace of format 1 left the draws of events to be inferred from the clock
 //   text         all of it as a line to print
 // What an answer held is in no trace. answers: also compare when each answer was handled and its error,
-// which a replay is told and an independent run is not.
-export function compareTraces(expected, actual, { answers = false } = {}) {
+// which a replay is told and an independent run is not. minds: false leaves out the messages and the
+// counts, for a heat raced again from its intents with no Relate; a list emptied by hand is refused.
+export function compareTraces(expected, actual, { answers = false, minds = true } = {}) {
   const traces = [expected, actual].map((t) => ({ ...checkTrace(t) }))
   const inferred = traces.some((t) => t.format === 1)
+  if (!minds)
+    for (const t of traces) {
+      const silent = (d) => (d.lengths ? { ...d, lengths: { ...d.lengths, messages: 0 } } : d)
+      Object.assign(t, { draws: t.draws.map(silent), messages: [], counts: {} })
+    }
   // Format 1 had none of these.
   const added = (keys) => (inferred ? [] : keys)
   const clock = [...CLOCK, ...added(['lengths'])]
@@ -303,14 +343,13 @@ export function compareTraces(expected, actual, { answers = false } = {}) {
     ...within('heat', HEAT),
     ...within('draws', [...DRAWN, ...clock]),
     ...['events', 'splits', 'finishes', 'intents'],
-    ...within('messages', message),
+    ...(minds ? within('messages', message) : []),
     ...within('counts', new Set(traces.flatMap((t) => Object.keys(t.counts)))),
   ]
-  const notCompared = [
-    ...(answers ? [] : within('messages', ANSWERS)),
-    ...(inferred ? ['draws.lengths', 'messages.tx', 'messages.pair'] : []),
-    ...UNREAD,
-  ]
+  const old = inferred ? ['draws.lengths', ...(minds ? ['messages.tx', 'messages.pair'] : [])] : []
+  const notCompared = minds
+    ? [...(answers ? [] : within('messages', ANSWERS)), ...old, ...UNREAD]
+    : ['messages', 'counts', ...old, ...UNREAD.filter((f) => !f.startsWith('messages.'))]
   const first = departure(traces, { clock, message, inferred })
   const guess = inferred ? ' (draws of events inferred from the clock: format 1)' : ''
   if (first) first.text += guess

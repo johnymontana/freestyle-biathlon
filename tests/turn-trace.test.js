@@ -368,6 +368,15 @@ test('runHeat steps by dt, 1/60 s unless told otherwise', () => {
   for (const dt of [0, -1, NaN]) assert.throws(() => race({ dt }), /positive dt/)
 })
 
+// A trace cut by hand with its counts put right, so that it is the trace of a heat that did less.
+function recount(trace) {
+  const ends = trace.finishes.filter((f) => f.time !== null).length
+  const held = { ...trace, finishes: { length: ends } }
+  for (const { lengths } of trace.draws)
+    for (const list of Object.keys(lengths)) lengths[list] = Math.min(lengths[list], held[list].length)
+  trace.draws.at(-1).lengths.finishes = ends
+}
+
 // A short heat with made-up minds: from draw 100, past the countdown, a read each fourth draw, answered in the gap after the next draw,
 // and an intent when the answer comes.
 function traced({ change = () => {}, handle = 40 } = {}) {
@@ -434,12 +443,12 @@ test('the first difference of two traces is named, and the earliest wins', () =>
       (t) => (t.messages[6].digest = '0'.repeat(16)),
       { part: 'message', index: 6, field: 'digest', draw: 124 },
     ],
-    [(t) => t.messages.pop(), { part: 'message', index: 49, draw: 296 }],
+    [(t) => (t.messages.pop(), recount(t)), { part: 'message', index: 49, draw: 296 }],
     [(t) => (t.counts.late = 1), { part: 'count', field: 'late', expected: 0, actual: 1, draw: null }],
     [(t) => (t.counts.records.committed = 44), { part: 'count', field: 'records.committed' }],
     [(t) => (t.events[0].x += 1e-9), { part: 'event', index: 0, field: 'x' }],
-    [(t) => t.splits.pop(), { part: 'split', index: from.splits.length - 1 }],
-    [(t) => (t.finishes[3].time = 9), { part: 'finish', index: 3, field: 'time' }],
+    [(t) => (t.splits.pop(), recount(t)), { part: 'split', index: from.splits.length - 1 }],
+    [(t) => ((t.finishes[3].time = 9), recount(t)), { part: 'finish', index: 3, field: 'time' }],
     [(t) => (t.draws[7].dt = 0.05), { part: 'draw', index: 7, draw: 7, field: 'dt' }],
     [(t) => (t.draws.at(-1).clock += 1), { part: 'clock', index: 299, field: 'clock' }],
     [(t) => (t.heat.options.fps = 60), { part: 'heat', field: 'options.fps', draw: null }],
