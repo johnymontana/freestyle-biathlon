@@ -145,7 +145,7 @@ Each cell saves the comparison as `report.json`, the per-heat rule and full-mind
 An experiment compares unfinished work on tuning seeds, one GitHub runner per cell, from a work branch without a pull request. It proves nothing about the outcome marks: `marks.mjs` gives no verdict on its results. Use a measurement plan for those.
 
 1. Edit `scripts/relate/experiment-plan.json`. It has the fields of a measurement plan. Give it a new `id` that starts with `exp-`. Each block stays within seeds 1–100. `ablate` and `flags` may name arms and options that only your branch has, except `--baseline`, `--workers` and others the plan or the workflow sets.
-2. Commit the plan on its own, after the code it measures. Only the last commit of a push counts. It must have one parent, change the plan and give it a new `id`.
+2. Commit the plan on its own, after the code it measures. Only the last commit of a push counts. It must have one parent, change the plan and give it a new `id`. The id of the committed example, `exp-example`, never starts anything, so the example can be put back afterwards.
 3. Check with `node scripts/relate/experiment-plan.mjs --branch claude/relate-exp-<name>`, which lists the cells the push would start or says why it starts none.
 4. Push with `git push origin HEAD:claude/relate-exp-<name>`. The `plan` job of the **Relate experiment** workflow logs the same answer. An invalid plan fails that job.
 5. Wait for the run to finish. This also ends when a cell fails:
@@ -161,7 +161,7 @@ An experiment compares unfinished work on tuning seeds, one GitHub runner per ce
 A plan has at most 24 cells, ten of which run at once, and a cell at most 100 seeds and 120 minutes. `--learning on` races on one worker, so give it fewer seeds. Pushing the same plan commit to another experiment branch runs it again.
 
 - `"script": "split"` runs `scripts/relate/split.mjs` in place of `compare.mjs`. It gets the same arguments, so it must take `--seed-start` and the rest, write the heats to the `--save-baseline` file and print its report.
-- `"frames": [1, 4, 6]` adds a cell for each slowdown that builds the game and runs `pnpm test:frames`. Its result is `frames.log`, kept even when a frame budget is missed and the cell fails. A plan with only `id`, `purpose` and `frames` races nothing else.
+- `"frames": [1, 4, 6]` adds a cell for each slowdown that builds the game and runs `pnpm test:frames`. Its result is `frames.log`, kept even when a frame budget is missed and the cell fails. The 1× cell took 12 minutes in the first run. A plan with only `id`, `purpose` and `frames` races nothing else.
 - On a branch named `claude/relate-exp-verify-<name>`, a block may use seeds 20001–20999 instead. Keep those for checking a finished choice, and never tune on them.
 
 Ordinary CI runs a separate minded quality report for the default graded field. A missed band is visible there and does not fail the job.
