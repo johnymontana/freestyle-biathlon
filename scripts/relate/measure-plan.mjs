@@ -656,8 +656,10 @@ export function pushedPlan({ before, head, base, others, repo }) {
     `this commit holds other code than plan ${of} raced, so marks.mjs could not judge the two together`,
   )
   // Those of this push too, as marks.mjs will find them in the ledger.
-  const firsts = range && !of && !plan.sixty ? otherFirsts(range, [...used, ...now, ...ledger], true) : []
-  return { run: true, why: 'the plan changed in the last commit of this push', plan, ledger, keys, firsts }
+  const entries = [...used, ...now, ...ledger]
+  const firsts = range && !of && !plan.sixty ? otherFirsts(range, entries, true) : []
+  const why = 'the plan changed in the last commit of this push'
+  return { run: true, why, plan, ledger, entries, keys, firsts }
 }
 
 // Every entry that any version of the ledger has had, for marks.mjs, which judges from a checkout.
@@ -767,7 +769,7 @@ export function decide(env, repo) {
       const used = repo.versions(tips, LEDGER, []).flatMap(({ text }) => listed(text))
       const ledger = JSON.parse(repo.read(env.HEAD, LEDGER) ?? 'null')
       const plan = dispatchPlan(env.HELD_OUT_START, env.RUN_ID, ledger, used)
-      return { run: true, why: 'requested by hand', plan, ledger }
+      return { run: true, why: 'requested by hand', plan, ledger, entries: [...used, ...ledger] }
     }
     const base = branches.get(env.BASE_REF)
     if (!base) return no('cannot read the base branch', true)
@@ -791,8 +793,8 @@ const TITLE = /^Held-out seeds from (\d{6,10})$/
 
 // Refuses a plan whose id or held-out seeds an earlier run of the workflow raced. `known` holds the
 // commits whose plan and ledger decide() read: a run of any other commit was on a branch since rewound or
-// deleted. `get` reads one path of GitHub's API. Throws Unreadable where the answer isn't certain.
-export async function checkRuns({ env, plan, known, get }) {
+// deleted, and its ledger entry may be gone with it. `entries` are those of every ledger that decide() read. `get` reads one path of GitHub's API. Throws Unreadable where the answer isn't certain.
+export async function checkRuns({ env, plan, entries = [], known, get }) {
   const all = async (path, key) => {
     const items = []
     for (let page = 1; ; page++) {
@@ -835,6 +837,30 @@ export async function checkRuns({ env, plan, known, get }) {
       need(id !== plan.id, `plan id ${id} was already used by run ${run.id}: give the plan a new one`)
       refuse(Number(start ?? old), 'run ' + run.id)
     }
+    if (heldOutBlocks(plan).length) checkLost(run, compared, entries)
+  }
+}
+
+// Refuses to go on while a run raced more than one block of held-out seeds for a plan that no ledger lists.
+// Its results may be known, and otherFirsts can name only what is listed. One block is a hundred seeds at
+// most, which is no look at a verdict.
+function checkLost(run, compared, entries) {
+  const cells = compared
+    .filter((job) => job.conclusion !== 'skipped')
+    .map((job) => CELL.exec(job.name))
+    .filter((cell) => cell?.[1] && Number(cell[2]) >= HELD_OUT)
+  for (const [id, list] of Map.groupBy(cells, ([, id]) => id)) {
+    const starts = [...new Set(list.map(([, , start]) => Number(start)))].sort((a, b) => a - b)
+    if (starts.length < 2) continue
+    // A 60 fps follow-up has no entry of its own: it races the block of its first plan.
+    const sixty = list.every(([name]) => /^-r\d+-60-/.test(name.slice(('compare (' + id).length)))
+    const listing = entries.filter((entry) => entry.plan === id || (sixty && isFirst(entry)))
+    need(
+      starts.every((start) => listing.some((entry) => within({ start, seeds: 1 }, entry))),
+      `run ${run.id} raced plan ${id} on held-out seeds from ${starts[0]}, and no ledger here lists it. Put its ` +
+        `entry back in ${LEDGER} before anything else, as it was at commit ${run.head_sha}: its seeds, and the ` +
+        '"code" and "race" that its measure.json files hold',
+    )
   }
 }
 
@@ -845,7 +871,8 @@ export async function decideRun(env, repo, get) {
   const branches = [...repo.branches()].filter(([name]) => name !== env.HEAD_REF).map(([, tip]) => tip)
   const tips = env.EVENT === 'workflow_dispatch' ? [env.HEAD, ...branches] : [env.BEFORE, ...branches]
   try {
-    await checkRuns({ env, plan: result.plan, known: repo.commits(tips), get })
+    const { plan, entries } = result
+    await checkRuns({ env, plan, entries, known: repo.commits(tips), get })
     return result
   } catch (error) {
     if (error instanceof Unreadable) return { run: false, why: error.message, warn: true }

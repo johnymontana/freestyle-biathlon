@@ -1395,6 +1395,69 @@ test('a run whose commit left every branch still spends its id and seeds', async
   await assert.rejects(run(repo, free, deep), /overlap the spent block/)
 })
 
+test('a first block whose commit is gone still bars a second one', async (t) => {
+  const { repo, keys, first } = afterFirst(t)
+  const ran = [
+    { id: 40, head: first, jobs: ['plan', ...planCells(final()).map((c) => `compare (${c.name})`)] },
+  ]
+  const start = repo.git('rev-parse', first + '^')
+  const retry = () => ({
+    [PLAN]: final({
+      id: 'p1-retry',
+      blocks: final().blocks.map((b, i) => ({ ...b, start: 950001 + 100 * i })),
+    }),
+    [LEDGER]: [...spent, entry(950001, 'p1-retry', 400, keys)],
+  })
+  const lost = new RegExp(
+    `run 40 raced plan p1-first on held-out seeds from 940001, and no ledger here lists it\\. Put its entry back in \\S+ before anything else, as it was at commit ${first}`,
+  )
+  // The branch was rewound, and an ordinary push followed.
+  repo.branch('pr', start)
+  const rewound = repo.commit({ [LEDGER]: [...spent] })
+  const HEAD = repo.commit(retry())
+  await assert.rejects(run(repo, { BEFORE: rewound, HEAD }, ran), lost)
+  // Without the run that GitHub remembers, nothing tells of it.
+  assert.deepEqual((await run(repo, { BEFORE: rewound, HEAD }, [])).firsts, [])
+  // Another branch, after the first one was deleted.
+  repo.branch('pr-2', start)
+  repo.git('branch', '--quiet', '-D', 'pr')
+  const BEFORE = repo.commit({ [LEDGER]: spent.toReversed() })
+  const other = repo.commit(retry())
+  const at = (changes, runs = ran) => run(repo, { HEAD_REF: 'pr-2', ...changes }, runs)
+  await assert.rejects(at({ BEFORE, HEAD: other }), lost)
+  // Under its id, but for other seeds.
+  repo.branch('pr-2', BEFORE)
+  const wrong = repo.commit({ [LEDGER]: [...spent, entry(960001, 'p1-first')] })
+  const more = repo.commit({
+    ...retry(),
+    [LEDGER]: [...spent, entry(960001, 'p1-first'), retry()[LEDGER].at(-1)],
+  })
+  await assert.rejects(at({ BEFORE: wrong, HEAD: more }), lost)
+
+  // With the entry back, the block is named, and refused as any second first block is.
+  repo.branch('pr-2', BEFORE)
+  const back = repo.commit({ [LEDGER]: wide(keys) })
+  const again = (changes) =>
+    repo.commit({ ...retry(), [LEDGER]: [...wide(keys), { ...retry()[LEDGER].at(-1), ...changes }] })
+  await assert.rejects(
+    at({ BEFORE: back, HEAD: again() }),
+    /already had one: plan p1-first on seeds 940001-940400/,
+  )
+  repo.branch('pr-2', back)
+  const reason = 'The branch was rewound while its cells still ran.'
+  const told = await at({ BEFORE: back, HEAD: again({ after: 'p1-first', reason }) })
+  assert.deepEqual([told.run, told.firsts[0].plan], [true, 'p1-first'])
+
+  // A lost follow-up at 60 fps has no entry to put back: its first plan's is enough.
+  const sixty = planCells(sixtyPlan()).map((c) => `compare (${c.name})`)
+  const follow = [...ran, { id: 41, head: 'e'.repeat(40), jobs: sixty }]
+  repo.branch('pr-2', back)
+  assert.equal((await at({ BEFORE: back, HEAD: again({ after: 'p1-first', reason }) }, follow)).run, true)
+  // No held-out seed is raced by a tuning plan, so it does not wait for the entry.
+  repo.branch('pr-2', BEFORE)
+  assert.equal((await at({ BEFORE, HEAD: repo.commit({ [PLAN]: plan({ id: 'tune' }) }) })).run, true)
+})
+
 test('one push to two pull requests starts one comparison at most', async (t) => {
   const repo = history(t)
   const BEFORE = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
