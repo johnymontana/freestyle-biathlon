@@ -99,16 +99,23 @@ test('the required check verify always runs, and passes only when the checks and
     assert.deepEqual([jobs[name].needs, jobs[name].if], [undefined, undefined], name)
   }
   assert.equal(steps.length, 1)
-  const [{ run, env, if: own }] = steps
-  assert.equal(own, undefined)
-  assert.deepEqual(env, { CHECKS: '${{ needs.checks.result }}', UNIT: '${{ needs.unit.result }}' })
+  const [{ run, if: stops }] = steps
+  // The condition reads the same in JavaScript. Without a status function in it a first step still runs.
+  assert.match(stops, /^needs\.checks\.result != 'success' \|\| needs\.unit\.result != 'success'$/)
+  const stopped = new Function('needs', 'return ' + stops)
   const results = ['success', 'failure', 'cancelled', 'skipped', '']
-  for (const CHECKS of results)
-    for (const UNIT of results) {
-      // As the runner starts it.
-      const { status } = spawnSync('bash', ['-e', '-c', run], { env: { ...process.env, CHECKS, UNIT } })
-      assert.equal(status === 0, CHECKS === 'success' && UNIT === 'success', `${CHECKS}, ${UNIT}`)
-    }
+  for (const checks of results)
+    for (const unit of results)
+      assert.equal(
+        stopped({ checks: { result: checks }, unit: { result: unit } }),
+        checks !== 'success' || unit !== 'success',
+        `${checks}, ${unit}`,
+      )
+  const { status, stdout } = spawnSync('bash', ['-e', '-c', run.replace(/\$\{\{.*?\}\}/g, 'failure')], {
+    encoding: 'utf8',
+  })
+  assert.equal(status, 1)
+  assert.match(stdout, /^::error::checks: failure, unit shards: failure\./)
 })
 
 test('each shard is expected to finish in half its limit on a typical runner', () => {

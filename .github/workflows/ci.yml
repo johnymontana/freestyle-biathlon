@@ -10,21 +10,19 @@ permissions:
   contents: read
 
 jobs:
-  # The required check. It fails unless checks and every shard of unit succeeded. It always runs: a job
-  # skipped because one it needs failed counts as passed, and would let a red test through.
+  # A required check, for the job checks and every shard of unit. It always runs, because GitHub skips a
+  # job whose needs did not succeed and counts a skipped required check as passed. Its step fails it instead.
   verify:
     needs: [checks, unit]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Every check and every unit shard succeeded
+      - name: Stop unless checks and every unit shard succeeded
+        if: needs.checks.result != 'success' || needs.unit.result != 'success'
         run: |
-          echo "checks: $CHECKS, unit shards: $UNIT"
-          [ "$CHECKS" = success ] && [ "$UNIT" = success ]
-        env:
-          CHECKS: ${{ needs.checks.result }}
-          UNIT: ${{ needs.unit.result }}
+          echo "::error::checks: ${{ needs.checks.result }}, unit shards: ${{ needs.unit.result }}. Both must succeed."
+          exit 1
 
   checks:
     runs-on: ubuntu-latest
@@ -252,7 +250,7 @@ jobs:
   # in two CI runs, and an estimated 179, 193, 246, 314, 330 and 341 s in six
   # earlier ones: GitHub's runners differ by about two times. On 23 December 2026
   # another coverage shard ran at about half the speed it had in the next run and
-  # was cancelled at ten minutes, which skips the required coverage check. The
+  # was cancelled at ten minutes, so there was no combined coverage. The
   # tile cache cannot be split, so only a longer limit leaves it room. LIMIT
   # below is the same limit, for the warning at half of it.
   coverage-tests:
