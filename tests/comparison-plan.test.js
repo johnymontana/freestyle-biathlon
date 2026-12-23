@@ -8,6 +8,7 @@ import {
   BUILT_FLAGS,
   PRESENT,
   baselineKey,
+  columnMind,
   comparisonArms,
   seedList,
   splitArms,
@@ -117,6 +118,12 @@ test('an arm that would race the built mind twice is refused, and says why', () 
   assert.throws(() => built({ mind: 'old' }), /--mind must be one of built,present/)
   assert.throws(() => built({ candidate: 'on' }), /--mind cannot be used with --candidate on/)
   assert.throws(() => built({ map: 'off', ablate: 'present' }), /present requires --map on/)
+})
+
+test('the built mind races when a command names none, and no other beside the candidate', () => {
+  assert.equal(columnMind({}), 'built')
+  assert.equal(columnMind({ candidate: 'off', mind: 'present' }), 'present')
+  assert.equal(columnMind({ candidate: 'on' }), undefined)
 })
 
 test('the present mind takes the arms that switch off its parts, and none of the built mind’s', () => {

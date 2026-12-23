@@ -189,6 +189,9 @@ export function comparisonArms({ ablate, learning, map, candidate = 'off', mind,
         map: map === 'on',
         learning: learning === 'on' ? {} : null,
         ...column.steers,
+// The mind compare.mjs puts in its mind column when a command names none: undefined with the candidate there.
+export const columnMind = ({ candidate = 'off', mind }) => mind ?? (candidate === 'off' ? 'built' : undefined)
+
         ...switches[name],
       },
     ]),

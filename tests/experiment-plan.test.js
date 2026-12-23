@@ -18,7 +18,7 @@ import {
   plain,
   planCells,
 } from '../scripts/relate/experiment-plan.mjs'
-import { comparisonArms } from '../scripts/relate/comparison-plan.mjs'
+import { columnMind, comparisonArms, splitArms } from '../scripts/relate/comparison-plan.mjs'
 import { findCells, selectCells } from '../scripts/relate/fetch-measure.mjs'
 
 const root = new URL('../', import.meta.url)
@@ -508,6 +508,19 @@ test('a plan cannot ask for a pursuit start, which races a held-out seed', () =>
     )
   for (const flags of [{ learning: 'off' }, { starts: 'mass' }, { 'start-gap': 2 }])
     assert.ok(checkPlan(plan({ flags }), BRANCH))
+})
+
+test('every cell of the committed plan names arms that compare.mjs races', () => {
+  const committed = checkPlan(JSON.parse(readFileSync(new URL(PLAN, root), 'utf8')), BRANCH)
+  const races = planCells(committed).filter((cell) => cell.script === 'compare')
+  assert.ok(races.length)
+  for (const { name, args } of races) {
+    const pairs = args.flatMap((a, i) => (i % 2 ? [] : [[a.slice(2), args[i + 1]]]))
+    const given = { map: 'on', ...Object.fromEntries(pairs) }
+    const values = { ...given, mind: columnMind(given) }
+    assert.deepEqual(Object.keys(comparisonArms(values)), ['mind', ...values.ablate.split(',')], name)
+    splitArms(values)
+  }
 })
 
 test('the results of a race cell must hold exactly its seeds', () => {

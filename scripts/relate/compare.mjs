@@ -70,6 +70,7 @@ import {
   baselineKey,
   comparisonArms,
   seedList,
+  columnMind,
   splitArms,
 } from './comparison-plan.mjs'
 import { SOURCES } from './stand-in.mjs'
@@ -351,7 +352,7 @@ for (const key of ['senses', 'map', 'learning', 'candidate'])
   if (!['on', 'off'].includes(values[key])) throw new Error(`--${key} must be on or off`)
 if (!['unpaced', '30', '60'].includes(values.fps)) throw new Error('--fps expects unpaced, 60 or 30')
 const ids = values.courses.split(',')
-if (values.candidate === 'off') values.mind ??= 'built'
+if (values.candidate === 'off') values.mind = columnMind(values)
 const arms = comparisonArms(values)
 const halved = splitArms(values)
 const usual = { candidate: CANDIDATE_FLAGS, built: BUILT_FLAGS, present: {} }[values.mind ?? 'candidate']
