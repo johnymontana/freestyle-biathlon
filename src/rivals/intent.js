@@ -1,6 +1,7 @@
 import { TACTICS, tactics } from './tactics.js'
 import { shove } from '../race.js'
 import { slipstream } from '../speed.js'
+import { hold } from './holds.js'
 
 // The intent contract (#201, ADR 0051): what a rider means to do, named in the shared tactic
 // vocabulary of policy v2 (#152). A mind picks an intent; the executor below turns it into the
@@ -40,8 +41,17 @@ export const HOLD = 1
 
 // tactic: one of TACTIC_NAMES. target: a rider id or null. lane: an offset across the piste in
 // metres, or null to follow the line. expiry: the heat clock at which the intent lapses.
-// reason: one of REASONS.
-export function intent({ tactic, target = null, lane = null, expiry, reason, watchCounter = false }) {
+// reason: one of REASONS. holds: decisions that outlast the intent, each until the rider is past its
+// place (./holds.js).
+export function intent({
+  tactic,
+  target = null,
+  lane = null,
+  expiry,
+  reason,
+  watchCounter = false,
+  holds = null,
+}) {
   if (!TACTIC_NAMES.includes(tactic)) throw new Error(`unknown tactic ${tactic}`)
   if (!REASONS.includes(reason)) throw new Error(`unknown intent reason ${reason}`)
   if (!Number.isFinite(expiry)) throw new Error('an intent needs a finite expiry')
@@ -49,8 +59,14 @@ export function intent({ tactic, target = null, lane = null, expiry, reason, wat
   const it = { tactic, target, lane, expiry, reason }
   // A provisional veto is conditional even when replayed without the mind.
   if (reason === 'payoff' && watchCounter) it.watchCounter = true
+  if (holds?.length) it.holds = Object.freeze(holds.map(hold))
   return Object.freeze(it)
 }
+
+// Whether an intent only carries holds: it names no tactic, so the policy v2 rule decides as it
+// does after a null.
+export const onlyHolds = (it) =>
+  !!it?.holds && it.tactic === 'settle' && it.target === null && it.lane === null
 
 // Whether an intent still holds at heat clock t.
 export const live = (it, t) => it != null && t < it.expiry
