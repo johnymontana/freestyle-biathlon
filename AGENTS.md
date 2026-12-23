@@ -81,6 +81,7 @@ Keep the [artwork](ART.md#title-screen), `src/title-art.js` and the CSS selector
 ## Edit wildlife and trees
 
 - See the [Blender library guide](docs/blender.md#wildlife-and-forest) and [ADR 0021](docs/adr/ADR/0021.md). The authoring recipes in `scripts/nature/` feed `scripts/nature.py`. Save custom scenes separately before rebuilding. Use `--source` to export one edited scene. Track the recipes and compressed GLBs together.
+- A rider's jump may clear a crossing animal only where the ruleset has `leaps` (`1b` and `3`, [ADR 0059](docs/adr/ADR/0059.md)). Each species' `clear` height in `src/wildlife.js` follows its model, so check it when an animal's size changes.
 - Preserve animal pivots, the `Rings` UVs and bind metadata used by `src/nature.js` and `src/gait.js`. Check foot contact, gaze, the climbing goat, pack variants, wing motion and replay. Keep the forest’s two variants, both detail levels, `Wind` UVs and atlas order. Rebuild [distant silhouettes](ART.md#winter-vegetation) when the outline changes.
 - Run `node --test tests/forest.test.js tests/wildlife.test.js tests/poses.test.js tests/replay.test.js`. Inspect `/scripts/nature.html` on the dev server and both guides in the pause menu.
 

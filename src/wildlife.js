@@ -3,9 +3,12 @@
 import { clamp, mix } from './terrain.js'
 import { atan2, cos, exp, hypot, sin } from './portable-math.js'
 
+// clear: the height in metres a skier's jump must have to pass over one (ADR 0059): the top of the
+// animal with its head up, but the crown and not the antlers for the elk and the moose.
 export const animals = {
   'White-tailed deer': {
     scale: 1,
+    clear: 1.6,
     walk: 1.38,
     flight: 6.45,
     notice: 2.4,
@@ -16,6 +19,7 @@ export const animals = {
   },
   'Bighorn sheep': {
     scale: 1.04,
+    clear: 1.6,
     walk: 1.22,
     flight: 4.88,
     notice: 2.1,
@@ -26,6 +30,7 @@ export const animals = {
   },
   'Canada lynx': {
     scale: 1,
+    clear: 0.8,
     walk: 1.02,
     flight: 6.9,
     notice: 2.95,
@@ -37,6 +42,7 @@ export const animals = {
   },
   Wolverine: {
     scale: 1,
+    clear: 0.6,
     walk: 1.16,
     flight: 5.36,
     notice: 2.28,
@@ -48,6 +54,7 @@ export const animals = {
   },
   Elk: {
     scale: 1.41,
+    clear: 2.2,
     walk: 1.5,
     flight: 6.83,
     notice: 2.68,
@@ -58,6 +65,7 @@ export const animals = {
   },
   'Gray wolf': {
     scale: 1,
+    clear: 1.1,
     walk: 1.94,
     flight: 7.62,
     notice: 2.83,
@@ -69,6 +77,7 @@ export const animals = {
   },
   'Mountain lion': {
     scale: 1,
+    clear: 0.9,
     walk: 1.29,
     flight: 8.18,
     notice: 3.13,
@@ -80,6 +89,7 @@ export const animals = {
   },
   Moose: {
     scale: 1.64,
+    clear: 2.2,
     walk: 1.48,
     flight: 4.05,
     notice: 1.95,
@@ -159,6 +169,7 @@ function follow(a, skier, dt) {
       !skier.line &&
       ahead > 0 &&
       ahead < 12 &&
+      !skier.clears?.(wolf.d, kind.clear) &&
       (Math.abs(wolf.x - skier.x) < 3.4 || Math.abs(miss) < 3.4)
     ) {
       yieldFor(a, skier, ahead)
@@ -204,20 +215,30 @@ export function crossing(a, skier, ahead, dt) {
   // would make the animal ignore a fast skier after a small course correction.
   const line = clamp(skier.lateral + skier.v * clamp(eta, 0, 0.46), -10, 10)
   const gap = Math.abs(a.x + a.side * a.velocity * clamp(eta, 0, 1) - line)
+  // Whether the skier is in the air and will pass over it, or over every wolf of a pack.
+  const over = ahead > 0 && !!skier.clears && (a.pack ?? [a]).every((m) => skier.clears(m.d, kind.clear))
   const close = gap < 4.6 + kind.scale * 0.5 + (a.pack ? a.pack.length * 1.2 : 0)
   const notice = Math.max(34, speed * kind.notice) + (skier.boosting ? 9 : 0)
   const urgent = ahead < Math.max(15, speed * kind.startle)
   if (a.state === 'walk' && ahead < notice) change('listen')
   if (a.state === 'listen' && a.since > kind.pause) change('watch')
-  if (ahead > 0 && urgent && close && a.state !== 'flee') change('flee')
+  // An animal under a jumping skier freezes where it is rather than running, even at a sprint.
+  if (over && (close || Math.abs(a.x - line) < 3.4) && a.state !== 'freeze') change('freeze')
+  if (ahead > 0 && urgent && close && !over && a.state !== 'flee') change('flee')
   if (ahead < 0 && a.state !== 'clear' && (a.state !== 'flee' || a.since > 1.4)) change('clear')
 
-  const looking = a.state === 'listen' || a.state === 'watch'
+  const looking = a.state === 'listen' || a.state === 'watch' || a.state === 'freeze'
   const running = a.state === 'flee'
   const bearing = atan2(Math.max(0, ahead), a.side * (skier.lateral - a.x))
   a.alert = approach(a.alert, looking || running ? 1 : 0, looking ? 7 : 3, dt)
   a.gaze = approach(a.gaze, looking ? a.side * Math.min(1.24, bearing * 0.69) : 0, running ? 7 : 5, dt)
-  const target = running ? kind.flight : a.state === 'listen' ? cruise * 0.11 : cruise
+  const target = running
+    ? kind.flight
+    : a.state === 'freeze'
+      ? 0
+      : a.state === 'listen'
+        ? cruise * 0.11
+        : cruise
   a.velocity = approach(a.velocity, target, running ? 4.4 : looking ? 6.7 : 2.2, dt)
   a.flight = clamp((a.velocity - cruise) / (kind.flight - cruise), 0, 1)
   const distance = a.velocity * dt
@@ -227,7 +248,7 @@ export function crossing(a, skier, ahead, dt) {
   if (a.pack) return follow(a, skier, dt)
   // Predict a crossing before the skis reach the animal, including slow
   // approaches. A yielding skier never forces a stationary animal to move.
-  if (!skier.line && ahead < 12 && ahead > 0 && (Math.abs(skier.x - a.x) < 3.4 || gap < 3.4)) {
+  if (!over && !skier.line && ahead < 12 && ahead > 0 && (Math.abs(skier.x - a.x) < 3.4 || gap < 3.4)) {
     yieldFor(a, skier, ahead)
     return true
   }

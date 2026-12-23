@@ -105,6 +105,8 @@ export { targetX } from './marksmanship.js'
 // rotations (#156); chain, the chain between jumps, repeat decay and boost by difficulty (#157);
 // rushTier, the Rush window and signature tricks (#158); grades, landing grades that scale boost
 // (#160); exertion, how hard a rider skied in sets its sway, and Steady is a held breath (#161).
+// leaps: a rider in the air may pass over a crossing animal its arc clears, for more than a clear
+// pass (ADR 0059). Versions 1b and 3, the ones the game races by default, turn it on.
 // It keeps every rules 2 flag, the shove, the slipstream and today's range included.
 const economy = { holds: false, chain: false, rushTier: false, grades: false, exertion: false }
 const baseRules = {
@@ -121,6 +123,7 @@ const baseRules = {
   shoves: false,
   slipstream: false,
   range: 1,
+  leaps: false,
   ...economy,
 }
 const race1 = {
@@ -137,13 +140,14 @@ const race1 = {
   shoves: true,
   slipstream: true,
   range: 1,
+  leaps: false,
   ...economy,
 }
 export const RULESETS = Object.freeze({
   1: Object.freeze(baseRules),
-  '1b': Object.freeze({ ...baseRules, range: 2 }),
+  '1b': Object.freeze({ ...baseRules, range: 2, leaps: true }),
   2: Object.freeze(race1),
-  3: Object.freeze({ ...race1, range: 2 }),
+  3: Object.freeze({ ...race1, range: 2, leaps: true }),
   4: Object.freeze({ ...race1, holds: true, chain: true, rushTier: true, grades: true, exertion: true }),
 })
 export const RULES = Object.freeze(Object.keys(RULESETS))
@@ -264,6 +268,8 @@ export const rangeName = ({ next, stage }) =>
   'Range 0' + (next + 1) + ' · ' + stage[0].toUpperCase() + stage.slice(1)
 // The range a rider is at or has just left, from its phase and next range: 0 or 1.
 export const rangeIndex = ({ phase, next }) => (phase === 'range' ? next : next - 1)
+// Points for jumping over a crossing animal (ADR 0059), twice a clear pass. A start value.
+export const LEAP = 500
 // How far across a rider can go: the piste, or a fork line.
 const halfWidth = (line) => (line ? 5.6 : 10)
 // Seconds a fall keeps the rider down: longer in a shortcut's or air branch's deep snow (#151).
@@ -360,6 +366,8 @@ export class Race {
     this.gems = 0
     this.stomps = 0
     this.bestCombo = 0
+    // Of the clear passes, the animals jumped over (ADR 0059).
+    if (this.ruleset.leaps) this.leaps = 0
     // Seconds of the longest air landed, for the finish awards (#186). Read only after the race.
     this.bestAir = 0
     this.rush = 0
@@ -680,6 +688,28 @@ export class Race {
   }
   get lateral() {
     return lateralOf(this)
+  }
+  // The skis' height over the course where the rider in the air is at d, a share f of the way
+  // through it, from lift, the arc's height there. The arc is held in world elevation between
+  // take-off and landing, so it stays smooth over a break in the slope.
+  arcLift(d, f, lift) {
+    const a = this.air
+    const ground = this.course.at(d).y + (this.line?.height(d) ?? 0)
+    const surface = this.course.snow.sample(d, this.lateral).height
+    const progress = a.distance ? (d - a.origin) / a.distance : f
+    const rise = (a.floorStart + (a.floorEnd - a.floorStart) * progress - ground) * clamp((1 - f) * 6, 0, 1)
+    return Math.max(surface, lift + rise + surface * square(f * f * f))
+  }
+  // Whether the jump the rider is in will carry it over something height metres tall, standing on
+  // the snow at d (ADR 0059). False on the ground and under rules without leaps.
+  clears(d, height) {
+    const a = this.air
+    if (!a || !this.ruleset.leaps || a.forward <= 0) return false
+    const f = (a.t + Math.max(0, d - this.d) / a.forward) / a.duration
+    if (f >= 1) return false
+    const lift = 4 * f * (1 - f) * a.height + (1 - f) * a.launch
+    if (!this.contact) return lift >= height
+    return this.arcLift(d, f, lift) - this.course.snow.sample(d, this.lateral).height >= height
   }
   get stop() {
     return this.course.ranges[this.next] ?? this.course.length
@@ -1556,13 +1586,7 @@ export class Race {
     }
     if (this.line && this.d >= this.line.exit) this.line = null
     if (this.air && this.contact) {
-      const a = this.air,
-        f = a.t / a.duration
-      const ground = this.course.at(this.d).y + (this.line?.height(this.d) ?? 0)
-      const surface = this.course.snow.sample(this.d, this.lateral).height
-      const progress = a.distance ? (this.d - a.origin) / a.distance : f
-      const rise = (a.floorStart + (a.floorEnd - a.floorStart) * progress - ground) * clamp((1 - f) * 6, 0, 1)
-      this.lift = Math.max(surface, this.lift + rise + surface * square(f * f * f))
+      this.lift = this.arcLift(this.d, this.air.t / this.air.duration, this.lift)
     }
     for (let k = 0; k < this.items.length; k++) {
       const item = this.items[k]
@@ -1600,6 +1624,11 @@ export class Race {
       } else if (!item.yielded && packDistance(item, this.x) >= 3.4) {
         this.passes++
         this.add(250, 'pass', 'Clear pass')
+      } else if (!item.yielded && this.ruleset.leaps && this.air) {
+        // The rider would have yielded to an animal its arc did not clear.
+        this.passes++
+        this.leaps++
+        this.add(LEAP, 'leap', 'Jumped the ' + (item.pack ? 'wolf pack' : item.species.toLowerCase()), 'pass')
       }
     }
     if (this.d >= stop) {

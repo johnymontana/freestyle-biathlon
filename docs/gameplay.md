@@ -477,6 +477,8 @@ Choose **12 Mount Brown** or **13 Rising Wolf** for a run with all eight crossin
 
 Watch for the animal's ears and head turning toward the skier. The response depends on closing speed and where your current turn would take you. Leave space ahead of an animal to let it cross at a walk. A close approach can send the white-tailed deer bounding away with its tail raised, the bighorn into a short gallop, or the moose into a long-striding trot. The game still brakes automatically if the crossing is blocked.
 
+You can also jump over an animal in your line. Press **Space** or tap **Jump** about 0.7 seconds before you reach it, some 20 m away at 28 m/s. If your jump will carry you over, the animal freezes and you keep your speed, for 500 points in place of the 250 for a clear pass. Small animals such as the wolverine and the lynx forgive a rough take-off, though a quick one may run clear of you first. An elk or a moose needs good speed and the middle of the jump. A wolf pack counts once, and you must clear every wolf in your way. A jump that is too low or too short still brakes for the animal. The results count your jumps under **Animals jumped**. The old range's rules (`?range=1`) have no animal jumps.
+
 Gray wolves cross in groups of three or four. Look for the trailing wolf before turning back in. A whole pack counts as one crossing. Mountain lions travel alone, using their long tails for balance as they accelerate. Watch the rocky banks for mountain goats. They pause to look toward the skier and climb uphill as you approach. The game places one climb on courses 1–9 and two on courses 10–13. Goats stay outside the ski line and do not affect your score.
 
 The animal locations, ledges, response times and distances are simulated.
@@ -571,7 +573,7 @@ Start with 35% boost. Gates add 12 percentage points, tricks add 12 each on land
 - Each run has seven ramps. Faster approaches and charging the takeoff give you more airtime. Queue up to two more tricks during a move or hold a trick to repeat it. Each move needs enough time to finish.
 - Tricks earn 250–650 points each. Start at 1× and add 0.5× for every additional distinct move in a jump. Land three different moves together for Rush. Tap once in the final 0.4 seconds for 1.5× landing points. An early tap costs the bonus.
 - Gates start at 100 points and build to a 5× streak. Each of the three forest arches earns 400 points and leads to a narrower, guided line with three ice crystals worth 300 points and 18% boost each. Steer between the trees to line up the gates, crystals and XL jump. The paths rejoin before the animal crossings.
-- Give crossing mammals room for a 250-point bonus. The skier automatically yields if a crossing is blocked. Animals only appear on the ski legs.
+- Give crossing mammals room for a 250-point bonus, or [jump over one](#wildlife-crossings) for 500. The skier automatically yields if a crossing is blocked. Animals only appear on the ski legs.
 - At each [range](#shooting-ranges) a hit earns 400 points and a centre hit, inside the small ring, 600. Clearing all five adds 750, and five first shots that all hit at an even pace add a 500-point rhythm bonus. Each hit also adds 6% boost. A target left standing costs a 1.5-second lap of the penalty loop, alone or in a heat; the Individual adds 6 seconds instead.
 - Finish quickly for a time bonus. Personal bests are saved in this browser when local storage is available. Start the course on the same site to carry over your old record. If both record formats exist, the higher score wins.
 
