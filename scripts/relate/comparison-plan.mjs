@@ -63,7 +63,7 @@ const ENTRIES = {
 const memory =
   ({ knows, teach, late, read }) =>
   (heat) =>
-    // As the experiments raced it, so that a heat run today compares with one of theirs.
+    // Its rows are the ones the experiments raced, not rounded and merged as the graph's are.
     trunkMemory(heat, { knows, teach, read, late: late === 'on', asRaced: true })
 
 // Arms that each change one thing in the candidate. present is the mind of PRESENT.
