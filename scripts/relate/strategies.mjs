@@ -14,6 +14,7 @@ import { Heat } from '../../src/heat.js'
 import { makeCourse } from '../../src/geo.js'
 import { allMoves, isGrab, signatureKey } from '../../src/economy.js'
 import { RULES, RULESETS } from '../../src/race.js'
+import { guardSeed } from './held-out.mjs'
 import { grid } from './heat-runner.mjs'
 import { player } from './players.mjs'
 
@@ -82,6 +83,7 @@ export function strategy(kind, level = 'expert') {
 
 // One rider on its own: the strategy's finish time and Race counters on one seed.
 export function raceStrategy(course, kind, { seed, rules }) {
+  guardSeed(seed, 'raceStrategy')
   const heat = new Heat(course, [{ id: 'p1', name: kind, drive: strategy(kind) }], { seed, rules })
   while (!heat.done && heat.clock < LIMIT) heat.update(dt, new Set(), 0)
   const [rider] = heat.riders

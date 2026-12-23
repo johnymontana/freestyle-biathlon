@@ -13,6 +13,7 @@ import { execFileSync, fork } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { guardSeed } from './held-out.mjs'
 
 const here = fileURLToPath(new URL('../..', import.meta.url))
 const SEEDS = [1, 2, 3, 4, 5]
@@ -247,6 +248,8 @@ function moved(was, now) {
 // Races one checkout's heats: { inputs: { course: digest }, heats: { name: line } }. shard [k, n]
 // takes every nth heat, so processes can share the work.
 async function race(root, { configs, courses, seeds = SEEDS, shard = [1, 1], deep = false }) {
+  // The other checkout may be older than the guard, and the game's own heats pass no runner.
+  for (const seed of seeds) guardSeed(seed, 'frozen-policies.mjs')
   const tree = await openTree(root, { deep })
   const on = courses ?? tree.courses
   const heats = {}

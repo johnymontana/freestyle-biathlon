@@ -18,13 +18,14 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { lines } from '../../src/geo.js'
 import { LEDGER, PLAN, codeKeys } from './code-key.mjs'
+import { HELD_OUT } from './held-out.mjs'
 import { comparisonArms, seedList, splitArms } from './comparison-plan.mjs'
 
 export { LEDGER, PLAN }
 
-// Seeds for tuning and exploring, and the first seed a held-out block may use.
+// Seeds for tuning and exploring. A held-out block starts at HELD_OUT or above, and guardSeed keeps every
+// other race out of there.
 const TUNING = 100
-const HELD_OUT = 100001
 // A runner takes at most this many seeds. Add a block for more seeds, not a longer cell.
 const SEEDS = 100
 // The most jobs GitHub starts from one matrix.

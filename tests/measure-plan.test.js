@@ -201,9 +201,10 @@ test('seeds outside the tuning range must be a fresh block that names the plan',
   refused(held(940001), spent, /record block 940001-940100/)
   refused(held(940001), [...spent, entry(940001, 'another')], /overlap the spent block/)
   refused(held(940001), [...spent, entry(940001, 'p1-first', 10)], /record block/)
-  for (const start of [500001, 499902, 500010, 700001, 700100, 931001, 931050])
+  for (const start of [500001, 699902, 500010, 700001, 700100, 931001, 931050])
     refused(held(start), [...spent, entry(start)], /overlap the spent block/)
-  for (const start of [101, 20001, 100000]) refused(held(start), spent, /must start above 100000/)
+  for (const start of [101, 20001, 100000, 100001, 500000])
+    refused(held(start), [...spent, entry(start)], /must start above 500000/)
   for (const start of [2, 20001, 940001])
     refused({ blocks: [{ label: 'tuning', start }] }, spent, /tuning block must stay within/)
   for (const start of [0, -1, 1.5, '1', null, 2 ** 32]) refused(held(start), spent, /32-bit integer/)
@@ -375,12 +376,12 @@ test('a dispatched run races the comparison courses and refuses spent seeds', ()
     cells.slice(0, 5).map(({ args }) => args[args.indexOf('--courses') + 1]),
     COMPARISON_COURSES,
   )
-  assert.ok(dispatchPlan('100001', '51', spent))
+  assert.ok(dispatchPlan('500011', '51', spent))
   for (const start of ['', '1', '100', '0940001', '94e4', '1; id', '4294967197', '931001'])
     assert.throws(() => dispatchPlan(start, '51', spent), Error, start)
-  // The plan's own rule: above 100000, so never the verification pool.
-  for (const start of ['101', '20001', '20900', '99999', '100000'])
-    assert.throws(() => dispatchPlan(start, '51', spent), /above 100000/, start)
+  // The plan's own rule: above 500000, so never the verification pool or a seed of the repository's own tests.
+  for (const start of ['101', '20001', '20900', '99999', '100000', '100001', '500000'])
+    assert.throws(() => dispatchPlan(start, '51', spent), /above 500000/, start)
   assert.throws(() => dispatchPlan('940001', '51', spent, [entry(940100)]), /overlap the spent block/)
 })
 
@@ -1248,7 +1249,7 @@ test('a manual start reads every ledger too', (t) => {
   for (const spentStart of ['931001', '960050', '969950']) {
     assert.throws(() => start(spentStart), /overlap the spent block/)
   }
-  assert.throws(() => start('20001'), /above 100000/)
+  assert.throws(() => start('20001'), /above 500000/)
 })
 
 // GitHub's list of workflow runs and their jobs, as `get` reads it. A run's `jobs` are names, raced

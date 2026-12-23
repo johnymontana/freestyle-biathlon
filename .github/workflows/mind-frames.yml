@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       held-out-start:
-        description: First of 100 fresh seeds above 100000 for paired comparisons alongside seeds 1–100. Leave empty for just frame tests.
+        description: First of 100 fresh seeds above 500000 for paired comparisons alongside seeds 1–100. Leave empty for just frame tests.
         required: false
         type: string
   pull_request:
@@ -140,6 +140,11 @@ jobs:
             '{$commit} + $keys + {$plan, $cell}' | tee measure.json
           args=$(jq -er '.args[]' <<<"$cell")
           mapfile -t args <<<"$args"
+          # Only a block that the gate let through as held out may race held-out seeds
+          # (scripts/relate/held-out.mjs). The gate keeps the label "tuning" to seeds 1-100.
+          if jq -e '.label != "tuning"' <<<"$cell" >/dev/null; then
+            export RELATE_HELD_OUT_RUN="$GITHUB_RUN_ID"
+          fi
           node scripts/relate/compare.mjs "${args[@]}" --workers 3 --save-baseline baseline.json --json >report.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
