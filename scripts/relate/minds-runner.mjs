@@ -77,6 +77,8 @@ export async function runMindHeat(
     // Each makes the heat's source of rows for openMinds, as ./stand-in.mjs does: (heat) => source.
     trunks = null,
     entry = null,
+    // Which marks a rider can read, as openMinds has it.
+    legible = null,
     history = true,
     luck,
     perRider,
@@ -107,6 +109,7 @@ export async function runMindHeat(
     veto,
     trunks: trunks?.(heat) ?? null,
     entry: entry?.(heat) ?? null,
+    legible,
     history,
     luck,
     perRider,

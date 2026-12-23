@@ -36,7 +36,8 @@ const treeFall = (e) => e.kind === 'fall' && e.cause === 'tree'
 //   crashed  the rider struck it itself
 //   saw      another rider struck it in view, or came down in view after striking it. With `down`,
 //            also one that lies in view ahead from a tree fall, whenever it fell
-//   mark     with `marks`: the scar of a strike in view ahead. It says neither who nor when
+//   mark     with `marks`: the scar of a strike in view ahead. It says neither who nor when. As a
+//            function, marks(rider, strike, heat) also says whether the rider can read that one
 // teach: 'falls' waits for the fall that a strike led to. 'strikes' reports every strike, and again
 // with its fall once the rider knows of that. A strike can be reported on many looks: this keeps no
 // memory. The places come from the heat's events, never from the course's trees.
@@ -85,7 +86,8 @@ function strikesIn(rider, heat, inView, { since, teach, down, marks }) {
   if (marks && key === -1)
     for (const e of events) {
       const strike = teach === 'strikes' ? e.kind === 'tree' && e : treeFall(e) && strikeOf(events, e)
-      if (strike && isAhead(strike.d)) report(strike, 'mark')
+      if (strike && isAhead(strike.d) && (marks === true || marks(rider, strike, heat)))
+        report(strike, 'mark')
     }
   return [...found.values()].sort((a, b) => a.seq - b.seq)
 }

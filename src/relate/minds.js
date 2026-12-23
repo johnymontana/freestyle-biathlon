@@ -277,6 +277,9 @@ export async function openMinds(
     // read what observe learns.
     trunks = null,
     entry = null,
+    // Tooling only: (rider, strike, heat) => whether the rider can read the mark of that strike, for riders
+    // who know by marks. null reads every mark in view (scripts/relate/mark-sight.mjs).
+    legible = null,
     history = true,
     // Tooling only: another stream of the minds' own random draws. The rest of the heat keeps its seed.
     luck = 0,
@@ -664,7 +667,7 @@ export async function openMinds(
       since: last?.next ?? state.since,
       teach: own.teach,
       down,
-      marks,
+      marks: marks && (legible ?? true),
     })
     // Frames can append crashes while the worker reads. Leave those for the
     // next snapshot, when the corresponding Seen events are available too.
