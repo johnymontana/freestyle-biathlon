@@ -45,3 +45,4 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `forklines-report.md`: the report of the builder of work 1c (the fork trap in the baked lines), word for word. `start-forklines-verify.md`: the starting message of its verifier.
 - `p1-marks2-verify-report.md`: the report of the verifier of the judging tool (track J), word for word. `start-p1-marks3.md`: the starting message of the fixer of its findings.
 - `review-r1-outcomes-report.md`: the report of the sixth reviewer of #432 (outcomes, on against off), word for word. `start-p1-mind-verify.md`: the starting message of the verifier of the mind fixer's first two commits.
+- `work6-survey.md`: the survey and design proposal for work 6 (recall and lasting memory), word for word. `start-survey-check-6.md`: the starting message of its second reader.
