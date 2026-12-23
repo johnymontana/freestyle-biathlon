@@ -188,11 +188,17 @@ def panel(path, facts, w, h, scale):
 
 
 def sheet(out, stem, distances, target, w, h, scale, title):
-    top, bar = 40, 26
+    top, bar = 62, 26
     pw, ph = round(w * scale), round(h * scale)
     canvas = Image.new('RGB', (pw * len(distances) + 4 * (len(distances) - 1), top + (ph + bar) * len(LOOKS)), 'white')
     pen = ImageDraw.Draw(canvas)
     pen.text((8, 8), title, fill='black', font=font(20))
+    note = 'Every column is one frozen moment. '
+    if '-1382' in stem:
+        note += 'At 60 and 80 m the large spruce is a nearer one, never marked: it hides most of the marked tree. See the 1669 m sheet for those distances.'
+    elif '-1669' in stem:
+        note += 'At 80 m the player stands in the hollow of a nearer tree: the marked pine is far off, beside it.'
+    pen.text((8, 36), note, fill='black', font=font(14))
     for j, distance in enumerate(distances):
         name = f'{stem}-{distance}'
         if not os.path.exists(f'{out}/{name}.json'):
