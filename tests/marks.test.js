@@ -696,6 +696,24 @@ test('a second block settles the missed cells on all 800 seeds', (t) => {
   }
 })
 
+test('the ratio on 800 seeds is of the means over both blocks, not the mean of two ratios', (t) => {
+  // The control falls 20 times a heat in the first block. In a second with other falls the blocks weigh
+  // differently.
+  const change = (control, falls) => (cell) => {
+    for (const row of cell.baseline[0]) {
+      row.v2.falls = control
+      row.mind.falls = falls
+    }
+  }
+  const one = { values: unpaced(2, 'rising-wolf', fell), cells: [wolf] }
+  const status = (...falls) => run(...pair(t, { ...one, change: change(...falls) })).status
+  // 63 falls to 60, exactly at the mark. The two ratios, 1.06 and 1.045, have the mean 1.0525.
+  assert.equal(status(40, 41.8), 0)
+  assert.equal(status(40, 41.81), 1)
+  // 31.6 falls to 30, which is 1.0533. The two ratios, 1.06 and 1.04, have the mean 1.05.
+  assert.equal(status(10, 10.4), 1)
+})
+
 test('a second block counts only as the one decision 14 allows', (t) => {
   const no = (options, message) => {
     const [first, ...rest] = pair(t, options)
