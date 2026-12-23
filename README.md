@@ -43,3 +43,5 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
   of pull request #432 (round 1, commit 53fa118), word for word, for the fixers of their findings.
 - `trial-report.md`: the report of the builder of the shortcut trial (work 1b), word for word. `start-trial-verify.md`: the starting message of its verifier.
 - `forklines-report.md`: the report of the builder of work 1c (the fork trap in the baked lines), word for word. `start-forklines-verify.md`: the starting message of its verifier.
+- `p1-marks2-verify-report.md`: the report of the verifier of the judging tool (track J), word for word. `start-p1-marks3.md`: the starting message of the fixer of its findings.
+- `review-r1-outcomes-report.md`: the report of the sixth reviewer of #432 (outcomes, on against off), word for word. `start-p1-mind-verify.md`: the starting message of the verifier of the mind fixer's first two commits.
