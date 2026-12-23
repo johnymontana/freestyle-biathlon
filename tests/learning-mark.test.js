@@ -1,8 +1,8 @@
 // The registered result for learned trees (#430), from made-up result folders.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -280,4 +280,44 @@ test('results that do not carry the registered comparison give no verdict', (t) 
   const { status, stdout, stderr } = run(mixed)
   assert.deepEqual([status, stdout], [2, ''])
   assert.match(stderr, /^No verdict: .*baseline\.json is missing/)
+})
+
+test('it reads what compare.mjs writes, and refuses it when one setting is altered', (t) => {
+  // One tuning seed, raced once. Its row then stands for every seed of every cell. Only the settings that
+  // say which cell it is are changed, so a setting compare.mjs gains fails here.
+  const dir = results(t)
+  const compare = fileURLToPath(new URL('../scripts/relate/compare.mjs', import.meta.url))
+  const file = join(dir, 'raced.json')
+  const args = ['--courses', 'rising-wolf', '--seeds', '1', '--ablate', 'trunks', '--workers', '1', '--json']
+  const { settings, report, ...rest } = JSON.parse(
+    execFileSync(process.execPath, [compare, ...args, '--save-baseline', file], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }),
+  )
+  const [[row]] = JSON.parse(readFileSync(file, 'utf8')).baseline
+  for (const cell of planCells(plan)) {
+    const own = Object.fromEntries(
+      cell.args.flatMap((a, i) => (i % 2 ? [] : [[a.slice(2), cell.args[i + 1]]])),
+    )
+    const others = { ...settings }
+    delete others.ablate
+    const courses = own.courses.split(',')
+    const seeds = Array.from({ length: +own.seeds }, (_, k) => +own['seed-start'] + k)
+    const write = (name, data) => writeFileSync(join(dir, cell.name, name), JSON.stringify(data))
+    write('baseline.json', { baseline: courses.map(() => seeds.map((seed) => ({ ...row, seed }))) })
+    write('report.json', {
+      ...rest,
+      settings: { ...others, ...own },
+      seeds,
+      report: courses.map((course) => ({ ...report[0], course })),
+    })
+  }
+  const result = readLearning(dir, ledger)
+  for (const { on, off } of result.results) assert.deepEqual([on, off], [row.mind.falls, row.trunks.falls])
+  const { name } = planCells(plan).find(({ args }) => args.includes('trunks'))
+  const path = join(dir, name, 'report.json')
+  const saved = JSON.parse(readFileSync(path, 'utf8'))
+  writeFileSync(path, JSON.stringify({ ...saved, settings: { ...saved.settings, candidate: 'on' } }))
+  assert.throws(() => readLearning(dir, ledger), /raced --candidate on, not off/)
 })

@@ -42,6 +42,7 @@ export const SECONDS = {
   'heli-ski-tour.test.js': [12, 69],
   'holds.test.js': [33, 38],
   'intent.test.js': [39, 45],
+  'learning-mark.test.js': [20, 23],
   'map-cache.test.js': [46, 267],
   'map-golden.test.js': [3, 15],
   'marks.test.js': [8, 18],
