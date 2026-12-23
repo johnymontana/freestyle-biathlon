@@ -230,11 +230,19 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # A required check. It always runs, because GitHub skips a job whose needs did not succeed and
+  # counts a skipped required check as passed. Its first step fails it instead.
   coverage:
     needs: coverage-tests
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Stop unless every coverage-tests shard succeeded
+        if: needs.coverage-tests.result != 'success'
+        run: |
+          echo "::error::coverage-tests did not succeed (result: ${{ needs.coverage-tests.result }}), so there is no complete coverage to report."
+          exit 1
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
