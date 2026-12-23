@@ -1,12 +1,26 @@
 {
-  "id": "exp-selftest-1",
-  "purpose": "Proves the experiment path on GitHub: one tiny race cell and one frames cell. Judges nothing.",
-  "blocks": [{ "label": "tuning", "start": 1 }],
-  "seeds": 2,
-  "rules": [3],
-  "fps": [60],
-  "courses": ["logan-pass"],
-  "ablate": ["map"],
-  "flags": { "learning": "off" },
-  "frames": [1]
+  "id": "exp-selftest-seed-101",
+  "purpose": "Must be refused: it asks for seed 101.",
+  "blocks": [
+    {
+      "label": "tuning",
+      "start": 101
+    }
+  ],
+  "seeds": 1,
+  "rules": [
+    3
+  ],
+  "fps": [
+    60
+  ],
+  "courses": [
+    "logan-pass"
+  ],
+  "ablate": [
+    "map"
+  ],
+  "flags": {
+    "learning": "off"
+  }
 }
