@@ -167,7 +167,8 @@ test('the stand-in of a comparison gives its rows as the first experiments raced
   const events = [{ seq: 0, kind: 'tree', rider: 'b', d: 150.00049, ax: 1.00049, line: -1, t: 3.00049 }]
   const rowsOf = (memory) => {
     const at = { d: 90, line: null, next: 1 }
-    memory.observe({ id: 'a' }, { from: 0, to: 1, seen: [], at, riders: [] })
+    const places = [{ to: 1, d: 90, line: -1 }]
+    memory.observe({ id: 'a' }, { from: 0, to: 1, seen: [], at, places, riders: [] })
     return memory.rows({ id: 'a' }, at).map(({ d, x, t }) => [d, x, t])
   }
   const { mind } = comparisonArms({ learning: 'off', map: 'on', candidate: 'on', teach: 'strikes' })

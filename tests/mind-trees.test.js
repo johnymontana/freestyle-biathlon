@@ -24,8 +24,9 @@ const RUN = lattice.meta.run
 // Three riders of a real field, stood where a test wants them: the watcher, 60 m behind one that will
 // strike a tree, and a third far below both. Nobody moves unless the test moves it.
 // spoil(call) may give a call { rider, name, params or records } another answer: null, rows, or an
-// Error to throw. `sent` lists every call of a turn.
-async function stage(t, { db = worker, spoil = () => {}, trunks, ...options } = {}) {
+// Error to throw. `sent` lists every call of a turn. wait: the seconds between two rounds, for a rate at
+// which a rider thinks less often.
+async function stage(t, { db = worker, spoil = () => {}, trunks, wait = 0.25, ...options } = {}) {
   const heat = new Heat(course, entries(3), { seed: 4, rules: '2' })
   const [watcher, striker, other] = heat.riders
   const sent = []
@@ -67,7 +68,7 @@ async function stage(t, { db = worker, spoil = () => {}, trunks, ...options } = 
       field.frame()
       await field.settle()
     }
-    heat.clock += 0.25
+    heat.clock += wait
     heat.ticks += LAG
     for (const r of heat.riders) field.due(r, heat)
     return sent.slice(from)
@@ -519,8 +520,11 @@ async function race(id, { rules = '2', seed = 1, fps = 'unpaced', ...options } =
   // What each turn's graph knew to be ahead on the rider's own snow as the turn asked for its decision,
   // read from the graph itself, whatever the turn asked it.
   const ahead = []
-  // The strikes sent to be written.
+  // The strikes sent to be written, and to whose graph.
   const wrote = []
+  const told = []
+  // How many events there were when each rider last looked.
+  const looked = new Map()
   let open = null
   const watched = {
     ...worker,
@@ -528,13 +532,16 @@ async function race(id, { rules = '2', seed = 1, fps = 'unpaced', ...options } =
       if (open && (statement.name === 'mind.turn' || statement.name === 'mind.turnAhead')) {
         const { id } = open.field.minds().find(({ mind }) => mind.handle === handle)
         const { race } = open.heat.riders.find((r) => r.id === id)
+        looked.set(id, open.heat.events.length)
         const known = race.line ? [] : read(handle, KNOWN, { d: race.d, to: race.d + HORIZON })
         for (const { trunk } of known) ahead.push({ rider: id, tick: open.heat.ticks, trunk })
       }
       return worker.call(handle, statement, ...rest)
     },
     record(handle, message, samples) {
-      wrote.push(...message.records.flatMap((r) => r.strikes))
+      const strikes = message.records.flatMap((r) => r.strikes)
+      wrote.push(...strikes)
+      told.push(...strikes.map((s) => ({ rider: message.mind.id, seq: s.seq, how: s.how })))
       return worker.record(handle, message, samples)
     },
   }
@@ -557,6 +564,8 @@ async function race(id, { rules = '2', seed = 1, fps = 'unpaced', ...options } =
     stats,
     ahead,
     wrote,
+    told,
+    looked,
     calls: Object.fromEntries(Object.entries(calls).map(([k, v]) => [k, v.length])),
     again,
   }
@@ -664,5 +673,176 @@ test('learning of trees changes a heat where riders strike them and none where t
     assert.deepEqual(on.heat.intents, off.heat.intents, id)
     assert.deepEqual(on.calls, off.calls, id)
     assert.deepEqual(finishes(on.heat), finishes(off.heat), id)
+  }
+})
+
+// Where the watcher is as things happen 460 m down the course, and where its next turn finds it, by the
+// strike it learns of from that: none, or one and the event number of the fall it knows of.
+const WAYS = {
+  'too far off as it was struck, near by the turn': {
+    then: (s) => s.place(s.watcher, 379),
+    next: (s) => s.place(s.watcher, 385),
+    learns: [],
+  },
+  'on a fork as it was struck, back on the piste by the turn': {
+    then: (s) => (s.watcher.race.line = course.glades[0]),
+    next: (s) => (s.watcher.race.line = null),
+    learns: [],
+  },
+  'in view as it was struck, on a fork by the turn': {
+    then: (s) => s.place(s.watcher, 380),
+    next: (s) => (s.watcher.race.line = course.glades[0]),
+    learns: [null],
+  },
+  'in view as it was struck, out of view behind by the turn': {
+    then: (s) => s.place(s.watcher, 480),
+    next: (s) => s.place(s.watcher, 481),
+    learns: [null],
+  },
+  'too far off as it was struck, near as the rider came down': {
+    then: (s) => s.place(s.watcher, 379),
+    fall: (s) => s.place(s.watcher, 380),
+    next: () => {},
+    learns: [1],
+  },
+  'too far off as the rider came down too': {
+    then: (s) => s.place(s.watcher, 370),
+    fall: (s) => s.place(s.watcher, 379),
+    next: (s) => s.place(s.watcher, 390),
+    learns: [],
+  },
+  'near as it was struck, too far off as the rider came down': {
+    then: (s) => s.place(s.watcher, 480),
+    fall: (s) => s.place(s.watcher, 481),
+    next: (s) => s.place(s.watcher, 470),
+    learns: [null],
+  },
+}
+// Plays one of them, with the drive of each tick asking for the watcher's holds as it does in a heat.
+function play(s, { then, fall, next }) {
+  then(s)
+  s.strike()
+  s.field.holds(s.watcher)
+  if (fall) {
+    fall(s)
+    s.fall()
+    s.field.holds(s.watcher)
+  }
+  next(s)
+}
+
+test('a rider learns of what was in view from where it was then, not from where its turn finds it', async (t) => {
+  for (const timing of [
+    { rate: 5, wait: 0.25 },
+    { rate: 2, wait: 0.6 },
+  ])
+    for (const [way, scene] of Object.entries(WAYS)) {
+      const what = `${way}, ${timing.rate} turns a second`
+      const s = await stage(t, timing)
+      play(s, scene)
+      const { strikes } = await s.look()
+      assert.deepEqual(
+        strikes.map((x) => x.fall),
+        scene.learns,
+        what,
+      )
+      assert.equal(trunksIn(s.graph()), scene.learns.length, what)
+      // From above the tree on the piste, the next turn acts on what the graph holds and on nothing else.
+      s.watcher.race.line = null
+      s.place(s.watcher, 390)
+      const { read: asked, holds } = await s.look()
+      assert.equal(asked, scene.learns.length ? 'mind.turnAhead' : 'mind.turn', what)
+      assert.equal(holds.length, scene.learns.length, what)
+      assert.equal(s.field.stats.errors, 0, what)
+      await s.field.close()
+    }
+})
+
+test('a strike whose turn could not read is judged from the same place on the turn after', async (t) => {
+  for (const [way, scene] of Object.entries(WAYS)) {
+    let bad = false
+    const s = await stage(t, {
+      spoil: ({ name, rider }) =>
+        bad && name === 'mind.turn' && rider === entries(1)[0].id ? null : undefined,
+    })
+    play(s, scene)
+    bad = true
+    const { unread } = s.field.stats.records
+    assert.deepEqual((await s.look()).strikes, [], way)
+    assert.equal(s.field.stats.records.unread, unread + 1, way)
+    bad = false
+    // Meanwhile it moved on, and something else happened.
+    s.place(s.watcher, s.watcher.race.d + 1)
+    s.heat.log(s.other, 'gate', '')
+    assert.deepEqual(
+      (await s.look()).strikes.map((x) => x.fall),
+      scene.learns,
+      way,
+    )
+    await s.field.close()
+  }
+})
+
+test('what happened before a field was opened is not learned by sight', async (t) => {
+  const heat = new Heat(course, entries(2), { seed: 4, rules: '2' })
+  const [watcher, striker] = heat.riders
+  for (const [r, d] of [
+    [watcher, 400],
+    [striker, 460],
+  ])
+    Object.assign(r.race, { phase: 'ski', d })
+  heat.log(striker, 'tree', '')
+  const field = await openMinds(worker, heat, { lines, lattice, budgetMs: Infinity })
+  t.after(() => field.close())
+  for (let i = 0; i < 20; i++) {
+    field.frame()
+    await field.settle()
+    heat.clock += 0.05
+    heat.ticks++
+    for (const r of heat.riders) field.due(r, heat)
+  }
+  const graph = (r) => field.minds().find(({ id }) => id === r.id).mind.handle
+  assert.deepEqual([trunksIn(graph(watcher)), trunksIn(graph(striker))], [0, 1])
+  assert.equal(field.stats.errors, 0)
+})
+
+test('over a heat the strikes a rider saw are those in its view as they happened, all of them and no other', async (t) => {
+  // Seeds with a strike that was out of a rider's view and in the view of its next turn.
+  for (const options of [
+    { rules: '2', seed: 3 },
+    { rules: '3', seed: 8, fps: '30' },
+    { rules: '3', seed: 8, rate: 2 },
+  ]) {
+    const what = JSON.stringify(options)
+    // Where every rider stood at the end of the tick of each event.
+    const places = []
+    const { heat, told, looked, stats } = await race('rising-wolf', {
+      ...options,
+      each(h) {
+        while (places.length < h.events.length)
+          places.push(new Map(h.riders.map((r) => [r.id, [r.race.d, r.race.line ? r.race.line.i : -1]])))
+      },
+    })
+    assert.deepEqual([stats.records.failed, stats.records.unread], [0, 0], what)
+    const inView = new Set()
+    let closedIn = 0
+    for (const e of heat.events) {
+      const fell = e.kind === 'fall' && e.cause === 'tree'
+      if (e.kind !== 'tree' && !fell) continue
+      const strike = fell
+        ? heat.events.findLast((x) => x.seq < e.seq && x.kind === 'tree' && x.rider === e.rider)
+        : e
+      if (strike.line !== -1) continue
+      for (const [rider, [d, line]] of places[e.seq]) {
+        // What came after its last look a rider never learns.
+        if (rider === e.rider || e.seq >= (looked.get(rider) ?? 0)) continue
+        if (line === e.line && e.d - d <= 80 && d - e.d <= 20) inView.add(rider + ' ' + strike.seq)
+        else if (line === e.line && e.d - d > 80 && e.d - d < 90) closedIn++
+      }
+    }
+    const saw = new Set(told.filter((s) => s.how === 'saw').map((s) => s.rider + ' ' + s.seq))
+    assert.deepEqual([...saw].sort(), [...inView].sort(), what)
+    assert.ok(saw.size > 5 && closedIn > 0, what)
+    t.diagnostic(`${what}: ${saw.size} lessons, ${closedIn} strikes or falls just out of view`)
   }
 })

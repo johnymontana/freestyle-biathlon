@@ -300,9 +300,9 @@ export async function openMinds(
     // { rows(rider, { d, lateral, line, next }, witnessed), observe?(rider, witnessed) }.
     // A turn reads its rows with its decision, next being the first event that came after it began.
     // witnessed is what the turn perceived as it began: the events from `from` up to `to`, those
-    // perceive() reported (seen), where the rider was (at) and the riders in its view. The trunks'
-    // observe gets it once that turn's record is written, so the rider's next turn is the first to
-    // read what observe learns.
+    // perceive() reported (seen), where the rider was (at), the places it was at as they happened (for a
+    // source of trunks) and the riders in its view. The trunks' observe gets it once that turn's record is
+    // written, so the rider's next turn is the first to read what observe learns.
     trunks = MIND.trunks,
     entry = MIND.entry,
     history = MIND.history,
@@ -369,6 +369,10 @@ export async function openMinds(
     replanAt: 0,
     reports: [],
     since: 0,
+    // Where the rider was at each event (perceive() in ../rivals/perceive.js), and how many events have a
+    // place. Nobody noted where it was at those before its mind was bound.
+    places: [{ to: heat.events.length, d: 0, line: null }],
+    placed: heat.events.length,
     backlog: [],
     pending: null,
     recording: null,
@@ -600,6 +604,16 @@ export async function openMinds(
     state.backlog = []
   }
 
+  // Notes where a rider was at the events since the last call, if there were any. Called on every tick
+  // before the riders move and as a turn starts, so that is where the tick of those events left it.
+  function notePlace(state) {
+    const to = heat.events.length
+    if (to === state.placed) return
+    const { d, line } = state.rider.race
+    state.places.push({ to, d, line: line ? line.i : -1 })
+    state.placed = to
+  }
+
   // What a turn perceived that its rider has yet to learn: its graph may have it, or a record may be
   // waiting to be written with it, or before a source is told of it. A mark or a rider lying at a tree
   // is seen on many turns.
@@ -702,9 +716,14 @@ export async function openMinds(
     const race = rider.race
     // Start from the last record made, written or still waiting, so that no event is taken twice.
     const last = state.backlog.at(-1)
+    const from = last?.next ?? state.since
+    notePlace(state)
+    // No later turn asks for what came before.
+    state.places = state.places.filter((p) => p.to > from)
     const { down, marks } = LOOKS[own.knows]
     const seen = perceiveRace(rider, heat, {
-      since: last?.next ?? state.since,
+      since: from,
+      places: state.places,
       teach: own.teach,
       down,
       marks,
@@ -733,10 +752,12 @@ export async function openMinds(
     }
     const snap = { d: race.d, x: race.x, lateral: race.lateral, line: race.line }
     const witnessed = {
-      from: last?.next ?? state.since,
+      from,
       to: seen.next,
       seen: seen.seen,
       at: snap,
+      // A copy, since this can wait with its record while more are noted.
+      places: trunks ? [...state.places] : [],
       riders: trunks || entry ? ridersInView(rider, heat) : [],
     }
     const persona = rider.persona
@@ -782,8 +803,8 @@ export async function openMinds(
     // that branch. Steering still uses the absolute position on the piste.
     const station = snap.line ? forkStation(snap.line, snap.d) : at.station
     const lane = snap.line ? forkLane(snap.line.i, snap.x) : at.lane
-    const from = last?.looked ?? state.looked
-    const look = Math.abs(station - from.station) >= SENSE_EVERY || lane !== from.lane
+    const lookedAt = last?.looked ?? state.looked
+    const look = Math.abs(station - lookedAt.station) >= SENSE_EVERY || lane !== lookedAt.lane
     const saw = look ? await sense(paced, world(), snap, persona) : []
     const missing = await missingSnow(paced, world(), { station, lane }, decision.beliefs)
     // Nothing below waits, so the crashes and the outcome leave their queues for the record at once.
@@ -809,7 +830,7 @@ export async function openMinds(
       report: outcome ? state.reports.shift() : null,
       intent: sig === held ? null : it,
     }
-    const looked = look ? { station, lane } : from
+    const looked = look ? { station, lane } : lookedAt
     // unheard: the strikes a source is yet to be told of, for which this record is sent even if empty.
     const unheard = trunks ? strikes : []
     await save(state, { record, unheard, next: seen.next, looked, sig, witnessed: [witnessed] }, pending)
@@ -966,7 +987,12 @@ export async function openMinds(
     },
     inputs: hold.inputs,
     lane: (rider, h) => hold.lane(rider, h),
-    holds: (rider) => hold.holds(rider),
+    // Asked on every tick in every phase, after all the events of the last one.
+    holds(rider) {
+      const state = byId.get(rider.id)
+      if (state) notePlace(state)
+      return hold.holds(rider)
+    },
     // Frees every mind; the riders race on as policy v2. A turn in flight is not awaited, since one
     // that never answers would keep its minds for ever. Stop issuing new work on these handles.
     async close() {

@@ -246,7 +246,13 @@ test('the stand-in gives the rows a rider’s graph gives, and those the experim
   const rowsOf = (make, over) => {
     const memory = make({ events }, { knows: 'marks', teach: 'strikes', ...over })
     const place = { d: 440, line: null, next: 4 }
-    memory.observe({ id: 'a' }, { from: 2, to: 4, seen: [], riders: [], at: place })
+    memory.observe(
+      { id: 'a' },
+      {
+        ...{ from: 2, to: 4, seen: [], riders: [], at: place },
+        places: [{ to: 4, d: 440, line: -1 }],
+      },
+    )
     return { ahead: memory.rows({ id: 'a' }, place), fork: memory.rows({ id: 'a' }, { ...place, line: {} }) }
   }
   const now = rowsOf(trunkMemory)
