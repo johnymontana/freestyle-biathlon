@@ -230,10 +230,18 @@ jobs:
 
   # The same files under coverage, without tests/timing, take about 2.6 times
   # as long. The tile cache alone takes some four and a half minutes, so it has
-  # a runner to itself. Adding a shard also adds its report to coverage below.
+  # a runner to itself, shard 1. Adding a shard also adds its report to coverage
+  # below.
+  # Shard 1 gets 15 minutes and the others 10. Its whole job took 189 s and 336 s
+  # in two CI runs, and an estimated 179, 193, 246, 314, 330 and 341 s in six
+  # earlier ones: GitHub's runners differ by about two times. On 23 December 2026
+  # another coverage shard ran at about half the speed it had in the next run and
+  # was cancelled at ten minutes, which skips the required coverage check. The
+  # tile cache cannot be split, so only a longer limit leaves it room. LIMIT
+  # below is the same limit, for the warning at half of it.
   coverage-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: ${{ matrix.shard == 1 && 15 || 10 }}
     strategy:
       fail-fast: false
       matrix:
@@ -251,10 +259,11 @@ jobs:
       - name: Run serial coverage
         run: |
           files=$(node scripts/test-shards.mjs coverage "$SHARD")
-          trap '((SECONDS <= 300)) || echo "::warning::Tests took ${SECONDS} s, over half the job limit: a slow runner or a slow new file. See scripts/test-shards.mjs."' EXIT
+          trap '((SECONDS <= LIMIT * 30)) || echo "::warning::Tests took ${SECONDS} s, over half the job limit: a slow runner or a slow new file. See scripts/test-shards.mjs."' EXIT
           COVERAGE_FILES="$files" COVERAGE_SHARD=1/1 pnpm test:coverage
         env:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          LIMIT: ${{ matrix.shard == 1 && 15 || 10 }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ matrix.shard }}
