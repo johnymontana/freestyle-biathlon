@@ -10,13 +10,13 @@ import { heatSetup } from '../scripts/relate/heat-runner.mjs'
 import { grid } from './grid.js'
 import { makeCourse } from '../src/geo.js'
 import { course, dt, engine, entries, finishes, lattice, lines, mindHeat, world } from './minds.js'
-import { runMindHeat } from '../scripts/relate/minds-runner.mjs'
+import { courseWorld, mindEngine, runMindHeat } from '../scripts/relate/minds-runner.mjs'
 
 const { tapedMinds } = await import('../src/relate/minds.js')
 const { brain, minded } = await import('../src/rivals/minded.js')
 const { comparisonArms } = await import('../scripts/relate/comparison-plan.mjs')
 const { KNOWS, TEACH, entranceRows, strikeOf, trunkMemory } = await import('../scripts/relate/stand-in.mjs')
-const { treeFalls } = await import('../scripts/relate/mind-measures.mjs')
+const { inForce, lineObserver, treeFalls } = await import('../scripts/relate/mind-measures.mjs')
 
 const follower = { gain: 1, damping: 0.35, margin: 0.9 }
 const race = (over = {}) => ({
@@ -419,7 +419,12 @@ test('a repeat tree fall is one at a trunk struck earlier in the heat, by anyone
     { seq: seq + 1, kind: 'fall', cause: 'tree', rider, d: d + 9, ax: 1.6, line },
   ]
   const events = [...hit(0, 'a', 500), ...hit(2, 'b', 514), ...hit(4, 'a', 500, 0), ...hit(6, 'a', 500)]
-  const none = { knownTreeFalls: null, trunksKnown: null }
+  const none = {
+    knownTreeFalls: null,
+    knownInTimeTreeFalls: null,
+    knownNotice: null,
+    trunksKnown: null,
+  }
   assert.deepEqual(treeFalls(events, trees), { treeFalls: 4, repeatTreeFalls: 1, ...none })
   // a knew the trunk before its second strike there. b learned its trunk only by striking it.
   const learned = [
@@ -431,6 +436,63 @@ test('a repeat tree fall is one at a trunk struck earlier in the heat, by anyone
     treeFalls: 4,
     repeatTreeFalls: 1,
     knownTreeFalls: 1,
+    knownInTimeTreeFalls: null,
+    knownNotice: null,
     trunksKnown: { crashed: 2, saw: 1, mark: 0, told: 0 },
   })
 })
+
+test('a known tree fall counts as in time only when the rider had its whole dodge left', () => {
+  const trees = [{ d: 500, x: 1, line: -1 }]
+  const events = [
+    { seq: 0, kind: 'tree', rider: 'a', d: 500, ax: 1, line: -1 },
+    { seq: 1, kind: 'fall', cause: 'tree', rider: 'a', d: 500, ax: 1, line: -1 },
+  ]
+  // Half a metre a tick, from 0 at tick 0: the twelve ticks to an intent take 5.5 m by the tick it is due.
+  const places = { a: Array.from({ length: 1001 }, (_, i) => i / 2) }
+  const about = (read, since = 0) => {
+    const row = { knower: 'a', d: 500, x: 1, source: 'mark', since, read }
+    const m = treeFalls(events, trees, [row], places)
+    return [m.knownTreeFalls, m.knownInTimeTreeFalls, m.knownNotice]
+  }
+  const at = (d, late = 0) => ({ d, tick: d * 2 + late })
+  assert.deepEqual(about(at(434.5)), [1, 1, [60]])
+  assert.deepEqual(about(at(435)), [1, 0, [59.5]])
+  // The turn counts from when it began, and one that came back after its due tick from there.
+  assert.deepEqual(about(at(434.5, 11)), [1, 1, [60]])
+  assert.deepEqual(about(at(434.5, 13)), [1, 0, [59]])
+  // Known, and never in force before the trunk.
+  assert.deepEqual(about(at(496)), [1, 0, [0]])
+  assert.deepEqual(about(null), [1, 0, [0]])
+  assert.deepEqual(about(at(400), 1), [0, 0, []])
+})
+
+for (const fps of ['unpaced', '30'])
+  test(`the place a known trunk comes into force is where the rider takes up its hold (${fps})`, async () => {
+    const watch = lineObserver()
+    let memory
+    const trunks = (heat) => (memory = trunkMemory(heat, { knows: 'marks', teach: 'strikes' }))
+    // On a simulated clock the paced heat repeats too, however busy the machine.
+    let now = 0
+    const own = await mindEngine({ worker: true, now: () => (now += 0.02) })
+    const snow = await courseWorld(own, course)
+    const { heat } = await mindHeat({
+      ...learner.mind,
+      trunks,
+      fps,
+      engine: own,
+      world: snow,
+      each: watch.each,
+    })
+    await snow.free()
+    let held = 0
+    for (const r of memory.learned()) {
+      const taken = heat.intents.find(
+        (e) => e.rider === r.knower && e.holds?.some((h) => h.kind === 'avoid' && h.d === r.d && h.x === r.x),
+      )
+      if (!taken) continue
+      held++
+      assert.equal(inForce(r.read, watch.places[r.knower]).tick, taken.tick)
+    }
+    assert.ok(held > 3, `${held} held`)
+  })
