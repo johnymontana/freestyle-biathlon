@@ -361,6 +361,22 @@ test('only trunks ahead, in reach, on this run and on this line are returned', a
   assert.deepEqual(await at({ d: 800, to: 1000 }), [])
 })
 
+test('a seeded mind has an index on strike numbers and holds one trunk per key', async (t) => {
+  const mind = await openMind(t)
+  const indexes = read(mind.handle, 'SHOW INDEXES')
+    .filter((r) => ['Trunk', 'Strike'].includes(r.labelsOrTypes?.[0]))
+    .map((r) => [r.name, r.state, r.labelsOrTypes, r.properties, r.owningConstraint])
+    .sort()
+  assert.deepEqual(indexes, [
+    ['strike_seq', 'ONLINE', ['Strike'], ['seq'], null],
+    ['trunk_key', 'ONLINE', ['Trunk'], ['key'], 'trunk_key'],
+  ])
+  await learnAll(mind, [saw(12)])
+  const [{ key }] = read(mind.handle, 'MATCH (p:Trunk) RETURN p.key AS key')
+  assert.throws(() => read(mind.handle, 'CREATE (:Trunk {key: $key})', { key }), /trunk_key/)
+  assert.equal(n(mind, '(p:Trunk)'), 1)
+})
+
 test('a strike no statement can describe is refused before it reaches the graph', async (t) => {
   const mind = await openMind(t)
   await assert.rejects(strike(engine, mind, { ...saw(1), how: 'guessed' }, 1), /unknown strike source/)
