@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright'
 import { readRaceMinds, slowdown, watchRaceWorker } from './race-worker-cpu.js'
-import { treeLog } from './tree-log.js'
+import { IN_TIME, treeLog } from './tree-log.js'
 
 const port = 4185
 const origin = `http://127.0.0.1:${port}/`
@@ -126,7 +126,7 @@ async function heatLog(page) {
 }
 
 function printTrees({ seed, through, strikes, trunks, met, holds }) {
-  const inTime = holds.filter((h) => h.before > 0)
+  const inTime = holds.filter((h) => h.inTime)
   const riders = (list) => new Set(list.map((h) => h.rider)).size
   console.log('Struck trees and who decided to go round them (diagnostics, not effects)', {
     seed,
@@ -135,14 +135,18 @@ function printTrees({ seed, through, strikes, trunks, met, holds }) {
     trunks,
     decisions: holds.length,
     riders: riders(holds),
-    // A decision that took effect before the rider reached the tree.
+    // A decision that took effect more than IN_TIME seconds, by estimate, before the rider reached the
+    // tree. A later one may have been in time too, but the log cannot tell.
+    inTimeOver: IN_TIME,
     ridersInTime: riders(inTime),
     // A rider coming to a tree that another had struck before it got there.
     met: met.length,
     metHeld: met.filter((m) => m.held !== null).length,
     metStruck: met.filter((m) => m.struck).length,
   })
-  if (holds.length) console.table(holds)
+  const about = (x, unit) => (x === null ? null : `~${x.toFixed(1)} ${unit}`)
+  if (holds.length)
+    console.table(holds.map((h) => ({ ...h, before: about(h.before, 's'), metres: about(h.metres, 'm') })))
 }
 
 const seconds = (text) =>
