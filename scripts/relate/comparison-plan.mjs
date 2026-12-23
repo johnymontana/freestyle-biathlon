@@ -53,16 +53,22 @@ export function comparisonArms({ ablate, learning, map }) {
 }
 
 // Accept saved v2 and all-on observations only for the same inputs and code, even in
-// a worktree with uncommitted changes. Worker count and requested ablations may differ.
-export function baselineKey({ courses, riders, rules, difficulty, senses, map, learning, fps }, seeds) {
+// a worktree with uncommitted changes. Worker count and requested ablations may differ, and so may
+// the records of what CI measured, which no heat reads.
+const RECORDS = ['scripts/relate/measure-plan.json', 'scripts/relate/held-out-blocks.json']
+export function baselineKey(
+  { courses, riders, rules, difficulty, senses, map, learning, fps },
+  seeds,
+  root = new URL('../../', import.meta.url),
+) {
   const digest = createHash('sha256')
   digest.update(JSON.stringify({ courses, riders, rules, difficulty, senses, map, learning, fps, seeds }))
-  const root = new URL('../../', import.meta.url)
   const inputs = ['pnpm-lock.yaml', 'src/assets/geo/glacier.bin']
   for (const dir of ['src', 'scripts/relate']) {
     for (const file of readdirSync(new URL(dir, root), { recursive: true }))
       if (/\.(m?js|json)$/.test(file)) inputs.push(dir + '/' + file)
   }
-  for (const path of inputs.sort()) digest.update(path).update(readFileSync(new URL(path, root)))
+  for (const path of inputs.filter((p) => !RECORDS.includes(p)).sort())
+    digest.update(path).update(readFileSync(new URL(path, root)))
   return digest.digest('hex')
 }

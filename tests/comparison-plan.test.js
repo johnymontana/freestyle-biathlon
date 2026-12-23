@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { baselineKey, comparisonArms, seedList } from '../scripts/relate/comparison-plan.mjs'
+import { LEDGER, PLAN } from '../scripts/relate/measure-plan.mjs'
 
 test('comparison ranges and explicit lists preserve their declared order without duplicate seeds', () => {
   assert.deepEqual(
@@ -40,6 +45,28 @@ test('baseline reuse allows a new arm but rejects a new seed order or learning m
   assert.equal(baselineKey({ ...plan, workers: '1', ablate: 'map' }, [7, 1]), saved)
   assert.notEqual(baselineKey(plan, [1, 7]), saved)
   assert.notEqual(baselineKey({ ...plan, learning: 'off' }, [7, 1]), saved)
+})
+
+test('a saved baseline survives a new measurement plan but not new code or bands', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'baseline-key-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const write = (path, text) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true })
+    writeFileSync(join(dir, path), text)
+  }
+  const code = ['src/heat.js', 'scripts/relate/compare.mjs', 'scripts/relate/quality-bands.json']
+  for (const path of ['pnpm-lock.yaml', 'src/assets/geo/glacier.bin', PLAN, LEDGER, ...code]) write(path, 'a')
+  const key = () => baselineKey({ map: 'on' }, [1], pathToFileURL(dir + '/'))
+  let saved = key()
+  for (const path of [PLAN, LEDGER]) {
+    write(path, 'b')
+    assert.equal(key(), saved, path)
+  }
+  for (const path of code) {
+    write(path, 'b')
+    assert.notEqual(key(), saved, path)
+    saved = key()
+  }
 })
 
 test('a public-price route retains the graph and a paced pair cannot reuse unpaced results', () => {

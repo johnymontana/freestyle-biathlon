@@ -90,6 +90,48 @@ test('seeds outside the tuning range must be a fresh block that names the plan',
   refused({ blocks: [tuning, tuning] }, spent, /same label/)
 })
 
+test('one registered range can span several blocks, which must cover all of it', () => {
+  const block = (label, start, more) => ({ label, start, ...more })
+  const four = [
+    block('held-out-1', 940001, { ablate: ['map', 'repeat'] }),
+    block('held-out-2', 940101),
+    block('held-out-3', 940201),
+    block('held-out-4', 940301),
+  ]
+  const range = [...spent, entry(940001, 'p1-first', 400)]
+  const wide = (blocks, ledger = range) => checkPlan(plan({ blocks, ablate: [] }), ledger)
+  const cells = planCells(wide([tuning, ...four]))
+  assert.equal(cells.length, 20)
+  const ablate = ({ args }) => args[args.indexOf('--ablate') + 1]
+  assert.equal(ablate(cells.find((c) => c.name === 'p1-first-r2-60-940001-off')), 'map,repeat')
+  assert.equal(ablate(cells.find((c) => c.name === 'p1-first-r2-unpaced-940001-off')), 'map')
+  // No arms means no option: compare.mjs refuses an empty list.
+  assert.equal(cells.filter((c) => c.args.includes('--ablate')).length, 4)
+
+  // Blocks of other lengths, in any order, and two ranges of one plan.
+  const uneven = [block('b', 940051, { seeds: 50 }), block('a', 940001, { seeds: 50 })]
+  assert.deepEqual(
+    planCells(wide([...uneven, ...four.slice(1)]))
+      .slice(0, 3)
+      .map((c) => c.args.slice(0, 4).join(' ')),
+    ['--seeds 50 --seed-start 940051', '--seeds 50 --seed-start 940001', '--seeds 100 --seed-start 940101'],
+  )
+  assert.ok(wide([...four, block('b', 950001)], [...range, entry(950001)]))
+
+  const refused = (blocks, message, ledger) => assert.throws(() => wide(blocks, ledger), message)
+  refused(four.slice(0, 3), /no block covers seeds 940301-940400/)
+  refused(four.slice(1), /no block covers seeds 940001-940100/)
+  refused([four[0], four[1], four[3]], /no block covers seeds 940201-940300/)
+  refused([tuning], /no block covers seeds 940001-940400/)
+  refused([...four.slice(0, 3), block('c', 940300)], /overlap/)
+  refused([...four, block('c', 940401)], /record block 940401-940500/)
+  refused([...four.slice(0, 3), block('c', 940302)], /record block 940302-940401/)
+  refused(four, /overlapping ranges/, [...range, entry(940301)])
+  // One seed in common with a spent range is enough, at either end or inside it.
+  for (const seed of [940001, 940150, 940400])
+    refused(four, /overlap the spent block/, [...range, entry(seed, 'another', 1)])
+})
+
 test('a plan holds only known fields and values', () => {
   const wrong = [
     { id: 'a b' },
@@ -116,7 +158,9 @@ test('a plan holds only known fields and values', () => {
     { flags: { learning: 'on; id' } },
     { flags: [] },
     { blocks: [] },
-    { blocks: [{ ...tuning, seeds: 5 }] },
+    ...[0, 101, '5', null].map((seeds) => ({ blocks: [{ ...tuning, seeds }] })),
+    ...['map', null, ['nothing'], ['map', 'map']].map((ablate) => ({ blocks: [{ ...tuning, ablate }] })),
+    { blocks: [{ ...tuning, rules: [2] }] },
     { blocks: [{ label: '`id`', start: 1 }] },
   ]
   for (const changes of wrong)
@@ -250,6 +294,13 @@ test('a held-out block runs once, in the push that records it', (t) => {
   assert.equal(at(before, used).run, true)
   const again = push('three', [...spent, entry(940001, 'two')])
   assert.throws(() => at(used, again), /overlap the spent block/)
+  // A range is spent whole, so a later block may not start inside it either.
+  const wide = repo.commit({ [PLAN]: plan({ id: 'four' }), [LEDGER]: [...spent, entry(950001, 'x', 400)] })
+  const inside = repo.commit({
+    [PLAN]: plan({ id: 'five', ...held(950301) }),
+    [LEDGER]: [...spent, entry(950301, 'five')],
+  })
+  assert.throws(() => at(wide, inside), /overlap the spent block 950001-950400/)
   // Reassigning or deleting the old entry in the same push does not free the block.
   const renamed = push('three', [...spent, entry(940001, 'three')])
   assert.throws(() => at(used, renamed), /overlap the spent block/)

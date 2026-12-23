@@ -47,13 +47,20 @@ const only = (value, keys, where) => {
   need(isObject(value), where + ' must be an object')
   for (const key of Object.keys(value)) need(keys.includes(key), where + ' has an unknown key: ' + key)
 }
+const isCount = (n) => Number.isInteger(n) && n >= 1 && n <= SEEDS
 const choices = (list, allowed, where) => {
   need(Array.isArray(list) && list.length > 0, where + ' must be a list with at least one entry')
   need(new Set(list).size === list.length, where + ' repeats an entry')
   for (const v of list) need(allowed.includes(v), `${where} has an unknown entry: ${JSON.stringify(v)}`)
 }
-const span = ({ start, seeds }) => `${start}-${start + seeds - 1}`
+export const span = ({ start, seeds }) => `${start}-${start + seeds - 1}`
 const overlap = (a, b) => a.start < b.start + b.seeds && b.start < a.start + a.seeds
+const within = (a, b) => a.start >= b.start && a.start + a.seeds <= b.start + b.seeds
+
+// The plan's blocks with its default seeds and arms filled in.
+export const planBlocks = (plan) =>
+  plan.blocks.map((block) => ({ seeds: plan.seeds, ablate: plan.ablate, ...block }))
+export const heldOutBlocks = (plan) => planBlocks(plan).filter((block) => block.label !== 'tuning')
 
 export function checkLedger(ledger) {
   need(Array.isArray(ledger), LEDGER + ' must be a list')
@@ -77,6 +84,30 @@ function refuseSpent(block, ledger, id = null) {
       )
 }
 
+// The plan's held-out blocks must cover each range the ledger gives it: a range is registered once,
+// however many runners share it, and none of it is left for a second look. Blocks don't overlap.
+function checkRanges(id, blocks, ledger) {
+  const ranges = ledger.filter((entry) => entry.plan === id)
+  for (const block of blocks) {
+    refuseSpent(block, ledger, id)
+    need(
+      ranges.some((range) => within(block, range)),
+      `record block ${span(block)} for plan ${id} in ${LEDGER} in the same push`,
+    )
+  }
+  for (const [i, range] of ranges.entries()) {
+    for (const other of ranges.slice(0, i))
+      need(!overlap(range, other), `plan ${id} has overlapping ranges: ${span(other)} and ${span(range)}`)
+    let next = range.start
+    for (const block of blocks.filter((b) => overlap(b, range)).sort((a, b) => a.start - b.start)) {
+      need(block.start === next, `no block covers seeds ${next}-${block.start - 1} of range ${span(range)}`)
+      next += block.seeds
+    }
+    const end = range.start + range.seeds
+    need(next === end, `no block covers seeds ${next}-${end - 1} of range ${span(range)}`)
+  }
+}
+
 // A held-out block belongs to the one plan its ledger entry names. Requiring the entry means the
 // commit that uses a block also records it, and any later plan is refused.
 export function checkPlan(plan, ledger) {
@@ -84,7 +115,7 @@ export function checkPlan(plan, ledger) {
   only(plan, KEYS, 'the plan')
   need(isName(plan.id), 'id must be 1 to 40 letters, digits and hyphens')
   need(plan.purpose === undefined || isNote(plan.purpose), 'purpose must be one line of plain text')
-  need(Number.isInteger(plan.seeds) && plan.seeds >= 1 && plan.seeds <= SEEDS, `seeds must be 1 to ${SEEDS}`)
+  need(isCount(plan.seeds), `seeds must be 1 to ${SEEDS}`)
   choices(plan.rules, RULES, 'rules')
   choices(plan.fps, FPS, 'fps')
   choices(
@@ -95,22 +126,24 @@ export function checkPlan(plan, ledger) {
   const { flags = {}, ablate } = plan
   only(flags, Object.keys(FLAGS), 'flags')
   for (const [name, value] of Object.entries(flags)) choices([value], FLAGS[name], 'flags.' + name)
-  need(Array.isArray(ablate) && ablate.every(isName), 'ablate must be a list of arm names')
-  if (ablate.length)
-    comparisonArms({
-      ablate: ablate.join(','),
-      learning: flags.learning ?? 'off',
-      map: flags.map ?? 'on',
-    })
+  const checkArms = (arms, where) => {
+    need(Array.isArray(arms) && arms.every(isName), where + ' must be a list of arm names')
+    if (arms.length)
+      comparisonArms({ ablate: arms.join(','), learning: flags.learning ?? 'off', map: flags.map ?? 'on' })
+  }
+  checkArms(ablate, 'ablate')
 
   need(Array.isArray(plan.blocks) && plan.blocks.length > 0, 'blocks must be a list with at least one block')
-  const blocks = plan.blocks.map((block) => {
-    only(block, ['label', 'start'], 'a block')
+  for (const block of plan.blocks) {
+    only(block, ['label', 'start', 'seeds', 'ablate'], 'a block')
     need(isName(block.label), 'a block needs a label of letters, digits and hyphens')
     need(isSeed(block.start), `block ${block.label}: start must be a positive 32-bit integer`)
-    seedList({ 'seed-start': block.start, seeds: plan.seeds })
-    return { ...block, seeds: plan.seeds }
-  })
+    const { seeds = plan.seeds, ablate: arms = ablate } = block
+    need(isCount(seeds), `block ${block.label}: seeds must be 1 to ${SEEDS}`)
+    checkArms(arms, `block ${block.label}: ablate`)
+    seedList({ 'seed-start': block.start, seeds })
+  }
+  const blocks = planBlocks(plan)
   need(new Set(blocks.map((b) => b.label)).size === blocks.length, 'two blocks have the same label')
   for (const [i, block] of blocks.entries()) {
     for (const other of blocks.slice(0, i))
@@ -120,12 +153,8 @@ export function checkPlan(plan, ledger) {
       continue
     }
     need(block.start >= HELD_OUT, `block ${block.label} is held out, so it must start above ${HELD_OUT - 1}`)
-    refuseSpent(block, ledger, plan.id)
-    need(
-      ledger.some((e) => e.plan === plan.id && e.start === block.start && e.seeds === block.seeds),
-      `record block ${span(block)} for plan ${plan.id} in ${LEDGER} in the same push`,
-    )
   }
+  checkRanges(plan.id, heldOutBlocks(plan), ledger)
   const cells = plan.rules.length * plan.fps.length * blocks.length
   need(cells <= CELLS, `the plan has ${cells} cells, above the limit of ${CELLS}`)
   return plan
@@ -137,10 +166,11 @@ export function planCells(plan) {
   const { learning = 'off' } = plan.flags ?? {}
   return plan.rules.flatMap((rules) =>
     plan.fps.flatMap((fps) =>
-      plan.blocks.map(({ label, start }) => {
-        const arms = plan.ablate.filter((arm) => arm !== 'repeat' || fps !== 'unpaced')
+      planBlocks(plan).map(({ label, start, seeds, ablate }) => {
+        // compare.mjs races the control and the full mind alone when --ablate is left out.
+        const arms = ablate.filter((arm) => arm !== 'repeat' || fps !== 'unpaced')
         const options = {
-          seeds: plan.seeds,
+          seeds,
           'seed-start': start,
           rules,
           fps,
@@ -206,8 +236,7 @@ export function pushedPlan({ before, head, base, read }) {
   // The ledger before this push knows nothing of the blocks unless they were used, even if this
   // push edits their entries.
   const known = JSON.parse(read(before, LEDGER) ?? '[]')
-  for (const block of plan.blocks)
-    if (block.label !== 'tuning') refuseSpent({ ...block, seeds: plan.seeds }, known)
+  for (const block of heldOutBlocks(plan)) refuseSpent(block, known)
   return { run: true, why: 'the plan changed in this push', plan }
 }
 

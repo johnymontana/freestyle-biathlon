@@ -100,11 +100,33 @@ Compare `--fps unpaced` with `--fps 60` and `--fps 30`. The heat always steps at
 
 The **Race engine frame measurements** workflow runs the full paired matrix on a frozen revision, one runner per ruleset, frame rate and block of seeds. To start it from a push to an open pull request:
 
-1. Edit `scripts/relate/measure-plan.json`. Give it a new `id` and set `blocks`, `seeds` (up to 100 a block), `rules`, `fps`, `courses` and `ablate`. `flags` accepts `difficulty`, `learning`, `map`, `riders` and `senses`. The `repeat` arm runs only in the paced cells.
-2. The block labelled `tuning` stays within seeds 1–100. For any other block choose fresh seeds above 100000 and add them to `scripts/relate/held-out-blocks.json` in the same push, with the plan's id in `plan`. A block listed for another plan, or before the push, is refused.
+1. Edit `scripts/relate/measure-plan.json`. Give it a new `id` and set `blocks`, `seeds`, `rules`, `fps`, `courses` and `ablate`. A block can set its own `seeds` and `ablate` in place of the plan’s, with at most 100 seeds. `"ablate": []` races only the rule policy and the full mind. `flags` accepts `difficulty`, `learning`, `map`, `riders` and `senses`. The `repeat` arm runs only in the paced cells.
+2. The block labelled `tuning` stays within seeds 1–100. For any other block choose fresh seeds above 100000 and add them to `scripts/relate/held-out-blocks.json` in the same push, with the plan's id in `plan`. List a range once, however many blocks share it. The plan’s blocks must cover the whole range without a gap or an overlap. A block that shares even one seed with a range listed for another plan, or listed before the push, is refused.
 3. Commit, then check with `node scripts/relate/measure-plan.mjs --before origin/<branch>`, which lists the cells the push would start.
 4. Push. A push that leaves the plan unchanged, one that first adds the file and a pull request from a fork start nothing. The `plan` job says why. GitHub runs no pull request workflow while the branch conflicts with its base.
 5. Run `node scripts/relate/fetch-measure.mjs <id> --out DIR` once cells finish. It needs `gh` and `unzip`, keeps cells it already has and names those still missing. Artifacts last 30 days.
+6. For the two outcome marks, run `node scripts/relate/marks.mjs DIR`.
+
+The outcome marks (#430) are judged on 400 held-out seeds: falls per heat at most 1.05 times the rule policy’s and overtakes per kilometre at least 0.95 times, for every ruleset, frame rate and course. A runner takes at most 100 seeds, so register the 400 as one range and split it into four blocks. `HELD_OUT_START` stands for the first seed. The first block also races the feature arms:
+
+```json
+{ "start": HELD_OUT_START, "seeds": 400, "date": "2026-12-23", "plan": "p1-final", "measured": "The outcome marks of package 1" }
+```
+
+```json
+"blocks": [
+  { "label": "held-out-1", "start": HELD_OUT_START, "ablate": ["map", "knowledge", "payoffs", "what-if", "repeat"] },
+  { "label": "held-out-2", "start": HELD_OUT_START + 100 },
+  { "label": "held-out-3", "start": HELD_OUT_START + 200 },
+  { "label": "held-out-4", "start": HELD_OUT_START + 300 }
+],
+"seeds": 100,
+"ablate": []
+```
+
+Write the sums out as numbers. With both rulesets and all three frame rates this is 24 cells, out of at most 36.
+
+`marks.mjs` pools the four blocks and prints each ratio with a 95% interval. Each cell is judged on the ratio alone, the mean over seeds for the mind divided by the mean for the rule policy. It exits 0 when every cell passes and 1 when any misses. It gives no verdict and exits 2 when a cell or seed is missing or repeated, cells come from different commits or plans, or the rule policy’s heats differ between frame rates. It reads the registered range from `held-out-blocks.json`, so run it on a checkout that has the entry. Add `--markdown` for a pull request or `--json` for a script. Tuning blocks and feature arms are not judged.
 
 Each cell saves the comparison as `report.json`, the per-heat rule and full-mind observations as `baseline.json`, and the commit and plan as `measure.json`. Someone who can dispatch workflows can instead give the first of 100 fresh seeds in `held-out-start`, which races them beside seeds 1–100; add that block to the list afterwards. Leave the field empty to measure browser frames.
 
