@@ -6,7 +6,7 @@
 //   split field: half the riders with it against half without it in the same heats (--split)
 // Every figure is a mean per rider, with its 95% t interval over seeds and * where that excludes zero.
 // An interval without width is not marked: a few seeds can agree by chance.
-// The placebo arm switches nothing off, so its rows show how large a difference chance makes.
+// The placebo arm switches nothing off, so its rows show chance alone, at the least it makes.
 // Blocks of seeds are pooled. Position cannot move when the whole field changes at once.
 // This is information, not a verdict. The exit code is 0 whatever the figures are, and 2 when the
 // results cannot be read together.

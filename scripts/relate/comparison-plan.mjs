@@ -27,8 +27,8 @@ const SWITCHES = {
   knowledge: { map: BLIND_MAP },
   // The same heat again. It must come out the same, paced or not: headless minds keep no real time.
   repeat: {},
-  // Nothing is off, but the minds draw other random numbers, so any difference is chance. This is the
-  // noise floor of the other arms.
+  // Nothing is off, but the minds draw other random numbers, so any difference is chance. This is
+  // a floor under the noise of the other arms, which can disturb a heat more than new draws do.
   placebo: { luck: 0x5bd1e995 },
   payoffs: { payoffs: false },
   'what-if': { trials: false },
