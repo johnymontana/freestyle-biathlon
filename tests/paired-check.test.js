@@ -1,19 +1,30 @@
 // The second computation of the on-against-off interval, from small made-up result folders.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
-import { pairedCheck, pairedInterval, splitMix32, xoshiro128 } from '../scripts/relate/paired-check.mjs'
+import {
+  answer,
+  pairedCheck,
+  pairedInterval,
+  splitMix32,
+  xoshiro128,
+} from '../scripts/relate/paired-check.mjs'
 
 const script = fileURLToPath(new URL('../scripts/relate/paired-check.mjs', import.meta.url))
 const FROM = 900001
 const near = (a, b, within = 1e-12) =>
   assert.ok(Math.abs(a - b) <= within, `${a} is not within ${within} of ${b}`)
 const thousandth = (v) => Math.round(v * 1000) / 1000
+// A heat with this many falls. Falls at trees are counted beside all falls, and are fewer.
+const heat = (falls, trunksKnown) => {
+  const tree = Array.from({ length: Math.min(falls, 3) }, () => 0)
+  const edge = Array.from({ length: falls - tree.length }, () => 0)
+  return { falls, fallsByCause: { tree, edge }, treeFalls: tree.length, riders: 8, trunksKnown }
+}
 // Learning saves a fall in most heats and costs one in some.
 const helps = ({ seed, rules }) => ({ on: 9 + ((seed * 7 + rules) % 3), off: 11 })
 
@@ -45,12 +56,12 @@ function results(t, options = {}) {
           const heats = course.split(',').map((course) =>
             Array.from({ length: count }, (_, i) => {
               const { on, off } = falls({ seed: start + i, i, rules, fps: pacing, course })
-              const mind = { falls: on, riders: 8, trunksKnown: { crashed: 1, saw: 2 } }
-              const trunks = { falls: off, riders: 8, trunksKnown: null }
+              const mind = heat(on, { crashed: 1, saw: 2 })
+              const trunks = heat(off, null)
               const arms = ablate.split(',').map((arm) => [arm, arm === 'trunks' ? trunks : { ...mind }])
               return {
                 seed: start + i,
-                v2: { falls: 12, riders: 8, trunksKnown: null },
+                v2: heat(12, null),
                 mind,
                 ...Object.fromEntries(arms),
               }
@@ -136,15 +147,20 @@ function results(t, options = {}) {
   return folder
 }
 
-const run = (folder, ...args) => {
-  const { status, stdout, stderr } = spawnSync(process.execPath, [script, folder, ...args], {
-    encoding: 'utf8',
-  })
+// The command's exit code and output, without a process of its own.
+const run = (...argv) => answer(argv)
+const spawned = (...argv) => {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [script, ...argv], { encoding: 'utf8' })
   return { status, stdout, stderr }
+}
+const refused = ({ status, stdout, stderr }, message) => {
+  assert.match(stderr, message)
+  assert.match(stderr, /^No verdict: /)
+  assert.deepEqual([status, stdout], [2, ''])
 }
 const check = (folder, ...args) => run(folder, '--from', String(FROM), ...args)
 const json = (result) => JSON.parse(result.stdout)
-// The same check without a process of its own.
+// The figures themselves.
 const direct = (folder, given) =>
   pairedCheck(folder, {
     from: FROM,
@@ -248,21 +264,70 @@ test('pairs of a seed that cancel leave an interval without width', () => {
   assert.equal(p.belowZero, false)
 })
 
-test('swapping on and off mirrors the mean and the interval, and a folder gives the same bytes twice', (t) => {
-  const folder = results(t, { courses: ['rising-wolf', 'garden-wall'] })
-  const once = [check(folder), check(folder, '--json')]
-  assert.deepEqual([check(folder), check(folder, '--json')], once)
+test('swapping on and off mirrors the mean and the interval, and every interval starts anew', (t) => {
+  const [a, paced] = json(check(results(t), '--json')).pacings
+  // The falls do not depend on the pacing here, so the intervals may not either.
+  assert.deepEqual({ ...paced, fps: 'unpaced' }, a)
   const swapped = results(t, {
     falls: (heat) => {
       const { on, off } = helps(heat)
       return { on: off, off: on }
     },
   })
-  const [a] = json(once[1]).pacings
   const [b] = json(check(swapped, '--json')).pacings
   assert.equal(b.sum, -a.sum)
   assert.equal(b.mean, -a.mean)
   assert.deepEqual(b.interval, [-a.interval[1], -a.interval[0]])
+})
+
+test('a folder gives the same bytes twice, and the command prints and exits as the checks here read it', (t) => {
+  const from = ['--from', String(FROM)]
+  const good = results(t, { courses: ['rising-wolf', 'garden-wall'] })
+  const level = results(t, { falls: () => ({ on: 11, off: 11 }) })
+  const crash = results(t, { after: (files) => (files['measure.json'].plan.ablate = 'trunks') })
+  for (const [status, ...argv] of [
+    [0, good, ...from],
+    [0, good, ...from, '--json'],
+    [1, level, ...from],
+    [2, good, ...from, '--arm', 'placebo'],
+    [2, good],
+    [2, crash, ...from],
+  ]) {
+    const result = spawned(...argv)
+    assert.equal(result.status, status, result.stderr)
+    const answered = run(...argv)
+    // The lines of a stack below the first say who called.
+    if (argv[0] === crash) for (const r of [result, answered]) r.stderr = r.stderr.split('\n')[0]
+    assert.deepEqual(result, answered)
+  }
+  // Exit 1 would read as a miss.
+  refused(check(crash), /TypeError/)
+})
+
+test('the mean is not rounded', () => {
+  assert.equal(pairedInterval([[-1], [0], [0]]).mean, -1 / 3)
+})
+
+test('the verdict is that of the bootstrap, not of the normal approximation', (t) => {
+  // A few heats with many falls less, or more, pull the two upper ends to different sides of zero.
+  for (const [few, others, much, little, upper, verdict] of [
+    [8, 31, -11, 1, -0.01, 'PASS'],
+    [8, 88, 6, -1, 0.01, 'MISS'],
+  ]) {
+    const difference = (i) => (i < few ? much : i < few + others ? little : 0)
+    const folder = results(t, { falls: ({ i }) => ({ on: 20 + difference(i), off: 20 }) })
+    const result = check(folder, '--json')
+    for (const p of json(result).pacings) {
+      assert.equal(p.interval[1], upper)
+      assert.ok(p.normal[1] * upper < 0, `the normal upper end is ${p.normal[1]}`)
+    }
+    assert.equal(json(result).verdict, verdict)
+    assert.equal(result.status, verdict === 'PASS' ? 0 : 1)
+    assert.match(
+      check(folder).stdout,
+      new RegExp(`\\n${verdict}: the upper end is ${upper} unpaced and ${upper} 30 fps,`),
+    )
+  }
 })
 
 test('the mark passes below zero at both pacings, and exits 0', (t) => {
@@ -478,6 +543,7 @@ const refusals = [
     /by commit a+ and cell .*-r2-unpaced-.* by commit b+/,
   ],
   ['no commit', only((cell) => (cell.commit = 'main')), /does not name its commit/],
+  ['a course named twice', { courses: ['rising-wolf,rising-wolf'] }, /names a course twice/],
   ['another difficulty', setting('difficulty', 'none'), /raced --difficulty none/],
   ['another field size', setting('riders', '4'), /raced --riders 4/],
   ['another mind', setting('knows', 'own'), /raced --knows own/],
@@ -551,21 +617,57 @@ const refusals = [
     /reports 12 falls a heat with learning off/,
   ],
 ]
-test('no verdict on anything but the registered shape', { concurrency: 4 }, async (t) => {
-  const refused = refusals.map(([name, options, message]) =>
-    t.test(name, async (t) => {
-      const args = [script, results(t, options), '--from', String(FROM)]
-      const error = await promisify(execFile)(process.execPath, args).then(
-        () => assert.fail('it exited 0'),
-        (error) => error,
-      )
-      assert.equal(error.code, 2)
-      assert.equal(error.stdout, '')
-      assert.match(error.stderr, /^No verdict: /)
-      assert.match(error.stderr, message)
-    }),
-  )
-  await Promise.all(refused)
+test('no verdict on anything but the registered shape', async (t) => {
+  for (const [name, options, message] of refusals)
+    await t.test(name, (t) => refused(check(results(t, options)), message))
+})
+
+// Each fault that one heat or one cell can hold, planted in each of the four cells in turn.
+const sidesOf = (what, edit, message) => [
+  [what + ', learning on', (cell) => edit(cell.rows[3], 'mind'), new RegExp(`learning on: ${message}`)],
+  [what + ', learning off', (cell) => edit(cell.rows[3], 'trunks'), new RegExp(`learning off: ${message}`)],
+]
+const planted = [
+  [
+    'another commit',
+    (cell) => (cell.commit = 'b'.repeat(40)),
+    /raced by commit (a|b)+ and cell .* by commit/,
+  ],
+  ['another mind', (cell) => (cell.settings.knows = 'own'), /raced --knows own/],
+  ['a setting the rule does not know', (cell) => (cell.settings.payoffs = 'on'), /not know: payoffs on/],
+  [
+    'no heat with learning on',
+    (cell) => delete cell.rows[3].mind,
+    /no heat with learning on for seed 900004/,
+  ],
+  ['no heat with learning off', (cell) => delete cell.rows[3].trunks, /learning off for seed 900004/],
+  ...sidesOf('a field of 7', (row, side) => (row[side].riders = 7), 'a field of 7, not 8'),
+  ...sidesOf('falls as text', (row, side) => (row[side].falls = '9'), '"9" is not a count of falls'),
+  ...sidesOf(
+    'falls that their causes do not add up to',
+    (row, side) => row[side].fallsByCause.tree.push(0),
+    '(\\d+) falls, but (?!\\1 )\\d+ falls by cause',
+  ),
+  ...sidesOf('no falls by cause', (row, side) => delete row[side].fallsByCause, '\\d+ falls, but no falls'),
+  ...sidesOf(
+    'learning on and off by name alone',
+    (row, side) => (row[side].trunksKnown = side === 'mind' ? null : {}),
+    'trunksKnown is (null|{}),',
+  ),
+]
+test('a fault in any one cell, on either side, leaves no verdict', async (t) => {
+  for (const [name, edit, message] of planted)
+    for (const fps of ['unpaced', '30'])
+      for (const rules of [2, 3])
+        await t.test(`${name}, rules ${rules}, ${fps}`, (t) => {
+          const change = (cell) => {
+            if (cell.rules === rules && cell.fps === fps) edit(cell)
+          }
+          // Ten seeds are read as a hundred are, and sooner.
+          const result = check(results(t, { count: 10, change }), '--seeds', '10')
+          refused(result, message)
+          assert.match(result.stderr, new RegExp(`cell demo-rising-wolf-r${rules}-${fps}-`))
+        })
 })
 
 test('a seed raced by two cells has no verdict', (t) => {
@@ -597,7 +699,8 @@ const both = (key, value) => (files, own) => {
 const sides = (edit) => (files) => files['baseline.json'].baseline[0].forEach(edit)
 const contradictions = [
   ['no arguments', measure(({ cell }) => (cell.args = [])), /does not say --courses/],
-  ...['courses', 'rules', 'fps', 'seeds', 'seed-start', 'ablate'].map((key) => [
+  ['an argument without a value', measure(({ cell }) => cell.args.push('--json')), /its arguments in pairs/],
+  ...['courses', 'rules', 'fps', 'seeds', 'seed-start', 'ablate', 'learning'].map((key) => [
     `no --${key}`,
     without(key),
     new RegExp(`measure\\.json of cell .* does not say --${key}$`),
@@ -655,7 +758,7 @@ const contradictions = [
   ['no word of what is known', sides((row) => delete row.trunks.trunksKnown), /trunksKnown is undefined/],
   [
     'a report of other falls with learning on',
-    saved(({ report }) => (report[0].mind.fallsPerHeat += 0.01)),
+    saved(({ report }) => (report[0].mind.fallsPerHeat += 0.001)),
     /falls a heat with learning on, but/,
   ],
 ]

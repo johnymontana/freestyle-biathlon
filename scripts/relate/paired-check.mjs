@@ -25,7 +25,8 @@
 // are, with replacement, and takes both pairs of each. The generator is xoshiro128**, its state filled by
 // SplitMix32 from 20261223, and starts anew for every interval, so none depends on what else is printed.
 // Two sound bootstraps differ by chance: an end has a standard deviation of about 0.01 falls on ordinary
-// data, and up to 0.04 when a few heats have very many falls, near the 0.05 the two may differ by.
+// data, and up to about 0.05 when a few heats have very many falls. The rule lets the two differ by 0.05,
+// so on such data they may lie further apart with neither at fault.
 // The ends are order statistics of the resampled means: the 250th smallest and the 250th largest. That is
 // 2.5% of 10,000 counted from each end, so at least 2.5% of the resamples lie at or beyond each end and
 // swapping on and off mirrors the interval exactly. Nothing is interpolated: each end is the mean of a
@@ -237,6 +238,8 @@ function readCell(folder, name) {
       String(settings[key]) === String(value),
       `cell ${name} raced --${key} ${settings[key]}, not ${value} as its plan says`,
     )
+  for (const key of Object.keys(plan.flags ?? {}))
+    need(given.has(key), `the measure.json of cell ${name} does not say --${key}`)
   const named = `${plan.id}-r${rules}-${fps}-${start}-${settings.learning}`
   need(name === named, `cell ${name} holds what a cell named ${named} would`)
 
@@ -298,6 +301,12 @@ function cellPairs(cell, arm) {
       need(
         heat.riders === Number(settings.riders),
         `cell ${name}, seed ${seed}, learning ${learning}: a field of ${heat.riders}, not ${settings.riders}`,
+      )
+      // compare.mjs groups the same falls by their cause.
+      const causes = isObject(heat.fallsByCause) ? Object.values(heat.fallsByCause).flat().length : 'no'
+      need(
+        causes === heat.falls,
+        `cell ${name}, seed ${seed}, learning ${learning}: ${heat.falls} falls, but ${causes} falls by cause`,
       )
       const { trunksKnown: known } = heat
       // Of the arms, only the registered one is known to learn of no trunk.
@@ -524,18 +533,31 @@ function options(argv) {
   }
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const argv = process.argv.slice(2)
+// What the command prints and exits with, so that a test can ask without starting a process.
+export function answer(argv) {
+  const json = argv.includes('--json')
   try {
     const { folder, given } = options(argv)
     const result = pairedCheck(folder, given)
-    console.log(argv.includes('--json') ? JSON.stringify(result) : show(result))
-    process.exitCode = { PASS: 0, MISS: 1 }[result.verdict] ?? 2
+    return {
+      status: { PASS: 0, MISS: 1 }[result.verdict] ?? 2,
+      stdout: (json ? JSON.stringify(result) : show(result)) + '\n',
+      stderr: '',
+    }
   } catch (error) {
     // Exit 1 means a miss, so nothing unforeseen may end with it either.
-    const fault = error instanceof Fault || error.code?.startsWith('ERR_PARSE_ARGS')
-    if (argv.includes('--json')) console.log(JSON.stringify({ verdict: null, fault: error.message }))
-    console.error('No verdict: ' + (fault ? error.message : error.stack))
-    process.exitCode = 2
+    const fault = error instanceof Fault || String(error.code).startsWith('ERR_PARSE_ARGS')
+    return {
+      status: 2,
+      stdout: json ? JSON.stringify({ verdict: null, fault: error.message }) + '\n' : '',
+      stderr: `No verdict: ${fault ? error.message : error.stack}\n`,
+    }
   }
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { status, stdout, stderr } = answer(process.argv.slice(2))
+  process.exitCode = status
+  process.stdout.write(stdout)
+  process.stderr.write(stderr)
 }
