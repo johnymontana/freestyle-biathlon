@@ -192,7 +192,7 @@ const parse = (text) => {
 }
 
 // Whether a push of `head` to `branch` starts its plan. Only the last commit counts, so merging or
-// rebasing other work never does. `repo` reads commits. An invalid plan throws and fails the job.
+// rebasing other work never does. It may change nothing but the plan. `repo` reads commits. An invalid plan throws and fails the job.
 export function decide({ EVENT, BRANCH, HEAD }, repo) {
   const no = (why) => ({ run: false, why })
   if (EVENT !== 'push') return no('not a push')
@@ -220,6 +220,9 @@ export function decide({ EVENT, BRANCH, HEAD }, repo) {
   if (old === null) return no('the last commit adds the plan file. Change its id in a later commit to start')
   if (plan.id === before?.id) return no(`the plan changed but kept its id, ${plan.id}`)
   if (plan.id === EXAMPLE) return no('this is the example plan')
+  // Code that changes together with the plan was never pushed, so never checked, before it is raced.
+  const [other] = repo.changed(parents[0], HEAD).filter((path) => path !== PLAN)
+  need(!other, `the last commit changes ${other} beside the plan. Commit the plan on its own, last`)
   return { run: true, why: 'the last commit gives the plan a new id', plan }
 }
 
@@ -256,6 +259,9 @@ export function gitRepo(cwd) {
         .split('\n')
         .filter((line) => line.startsWith('parent '))
         .map((line) => line.slice(7)),
+    // Every file that differs between two commits, a renamed one under both names.
+    changed: (from, to) =>
+      git('diff-tree', '-r', '-z', '--no-renames', '--name-only', from, to).split('\0').filter(Boolean),
     // Null for a symbolic link or a folder too: git would show the link's target or a list of names.
     read: (commit, path) =>
       /^100(644|755) blob /.test(git('ls-tree', commit, '--', path))

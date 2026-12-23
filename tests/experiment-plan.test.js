@@ -431,9 +431,11 @@ test('another script must be in the commit and take the seeds it is given', (t) 
   const path = 'scripts/relate/split.mjs'
   repo.commit({ [PLAN]: plan({ id: 'exp-a', script: 'split' }) })
   assert.throws(() => at(repo), /split\.mjs is not in this commit/)
-  repo.commit({ [path]: 'race()', [PLAN]: plan({ id: 'exp-b', script: 'split' }) })
+  repo.commit({ [path]: 'race()' })
+  repo.commit({ [PLAN]: plan({ id: 'exp-b', script: 'split' }) })
   assert.throws(() => at(repo), /does not take --seed-start/)
-  repo.commit({ [path]: "'seed-start'", [PLAN]: plan({ id: 'exp-c', script: 'split' }) })
+  repo.commit({ [path]: "'seed-start'" })
+  repo.commit({ [PLAN]: plan({ id: 'exp-c', script: 'split' }) })
   assert.equal(at(repo).run, true)
 
   // git shows a link's target and a folder's file names, which can hold the text too.
@@ -456,7 +458,37 @@ test('another script must be in the commit and take the seeds it is given', (t) 
   repo.commit({ [PLAN]: plan({ id: 'exp-h' }) })
   assert.throws(() => at(repo), /compare\.mjs is not in this commit as an ordinary file/)
   repo.git('rm', '--quiet', compare)
-  repo.commit({ ...COMPARE, [PLAN]: plan({ id: 'exp-i' }) })
+  repo.commit(COMPARE)
+  repo.commit({ [PLAN]: plan({ id: 'exp-i' }) })
+  assert.equal(at(repo).run, true)
+})
+
+test('a plan starts only from a commit of its own, and the refusal names the other file', (t) => {
+  const repo = history(t)
+  const think = 'src/relate/think.js'
+  repo.commit({ [PLAN]: plan(), [think]: '1', ...COMPARE })
+  const refused = (id, files, name) => {
+    repo.commit({ [PLAN]: plan({ id }), ...files })
+    assert.throws(
+      () => at(repo),
+      ({ message }) => message.includes(`changes ${name} beside the plan`),
+    )
+    // The same commit starts nothing elsewhere, so an ordinary push of it must not fail.
+    assert.equal(at(repo, { BRANCH: 'claude/relate-other' }).run, false)
+  }
+  refused('exp-code', { [think]: '2' }, think)
+  refused('exp-new', { 'notes.txt': 'n' }, 'notes.txt')
+  // A file that only moved or went changes the code too.
+  repo.git('mv', think, 'src/relate/thought.js')
+  refused('exp-moved', {}, think)
+  repo.git('rm', '--quiet', 'notes.txt')
+  refused('exp-gone', {}, 'notes.txt')
+  // Code beside a plan that keeps its id, or beside the example, starts nothing and is no error.
+  repo.commit({ [PLAN]: plan({ id: 'exp-gone', seeds: 5 }), 'a.txt': '1' })
+  assert.match(at(repo).why, /kept its id/)
+  repo.commit({ [PLAN]: plan({ id: EXAMPLE }), 'a.txt': '2' })
+  assert.match(at(repo).why, /example/)
+  repo.commit({ [PLAN]: plan({ id: 'exp-alone' }) })
   assert.equal(at(repo).run, true)
 })
 
