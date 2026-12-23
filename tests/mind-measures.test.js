@@ -2,13 +2,18 @@ import { rangeTactics, tactics } from '../src/rivals/tactics.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  decisions,
   finishTimes,
+  learnedFrom,
   lineObserver,
   pairedMoves,
+  treeFalls,
+  trunksIn,
   watchMoves,
   moveSummary,
 } from '../scripts/relate/mind-measures.mjs'
 import { brain } from '../src/rivals/minded.js'
+import { mind as graphViewMind } from '../src/relate/statements/graph-view.js'
 import { dueIntent, LAG, tapedMinds } from '../src/relate/minds.js'
 import { intentFrom } from '../src/relate/think.js'
 
@@ -366,4 +371,124 @@ test('finish times are kept by rider to the millisecond, with null for one that 
     { id: 'c', finishedAt: null },
   ]
   assert.deepEqual(finishTimes(riders), { b: 61.235, a: 60, c: null })
+})
+
+// A rider's graph as graph.mind returns one view of it: a trunk and its strikes, [seq, how, t learned].
+const view = (trunks, over = {}) => {
+  const nodes = [{ id: 1, labels: ['Self'], properties: { id: 'a' } }]
+  const edges = []
+  for (const { d, x, strikes } of trunks) {
+    const place = nodes.push({
+      id: nodes.length + 1,
+      labels: ['Trunk'],
+      properties: { key: d + ':' + x, d, x },
+    })
+    for (const [seq, how, t] of strikes) {
+      const id = nodes.push({ id: nodes.length + 1, labels: ['Strike'], properties: { seq } })
+      edges.push({ type: 'AT', start_node: id, end_node: place, properties: {} })
+      edges.push({ type: 'LEARNED', start_node: 1, end_node: id, properties: { how, t } })
+    }
+  }
+  return { nodes, edges, ...over }
+}
+const reading = (views) => {
+  const asked = []
+  return {
+    asked,
+    async call(handle, { name }, params) {
+      asked.push([handle, name, params.s, params.last < 0])
+      return [views[params.s] ?? view([])]
+    },
+  }
+}
+const rider = { id: 'a', mind: { handle: 7, stations: 20 } }
+
+test('the trees a rider knew come from its graph, one view after another, the surest way first', async () => {
+  const engine = reading({
+    0: view([{ d: 40, x: 1, strikes: [[2, 'mark', 5]] }]),
+    8: view([
+      { d: 100, x: 4, strikes: [[9, 'saw', 8]] },
+      {
+        d: 90,
+        x: 2,
+        strikes: [
+          [7, 'saw', 7.5],
+          [3, 'mark', 6],
+          [8, 'crashed', 9],
+        ],
+      },
+    ]),
+  })
+  assert.deepEqual(await trunksIn(engine, rider), [
+    { d: 40, x: 1, source: 'mark', at: 5, strikes: new Set([2]) },
+    { d: 90, x: 2, source: 'crashed', at: 6, strikes: new Set([3, 7, 8]) },
+    { d: 100, x: 4, source: 'saw', at: 8, strikes: new Set([9]) },
+  ])
+  assert.deepEqual(
+    engine.asked,
+    [0, 8, 16].map((s) => [7, 'graph.mind', s, true]),
+  )
+})
+
+test('a view that may hide a tree or a strike throws and does not undercount', async () => {
+  const trees = (n, strikes) => Array.from({ length: n }, (_, i) => ({ d: i, x: 0, strikes: strikes(i) }))
+  const reads = (it) => trunksIn(reading({ 8: it }), rider)
+  assert.equal((await reads(view(trees(5, (i) => [[i, 'saw', 1]])))).length, 5)
+  await assert.rejects(reads(view(trees(6, (i) => [[i, 'saw', 1]]))), /more in the graph of a at station 8/)
+  const many = Array.from({ length: 11 }, (_, i) => [i, 'saw', 1])
+  await assert.rejects(reads(view(trees(1, () => many))), /more in the graph/)
+  await assert.rejects(reads(view([], { edges: Array(300).fill({ type: 'ON' }) })), /more in the graph/)
+  const absent = { call: async () => null }
+  await assert.rejects(trunksIn(absent, rider), /could not be read/)
+})
+
+// The statement's own bounds, so that a change of one is not missed here.
+test('the bounds a view is checked against are those of its statement', () => {
+  const { text } = graphViewMind
+  assert.match(text, /range\(\$s, \$s \+ 7\)\s+RETURN p ORDER BY p\.d, p\.key LIMIT 6 /)
+  assert.match(text, /RETURN k ORDER BY k\.seq DESC LIMIT 11 /)
+  assert.match(text, /RETURN e LIMIT 300 /)
+})
+
+test('each hold for a tree is one decision, from the first intent that carried it', () => {
+  const avoid = (d, how) => ({ kind: 'avoid', line: -1, d, x: 1, cause: { kind: 'trunk', how } })
+  const band = { kind: 'band', from: 1, to: 2, cause: { kind: 'entry' } }
+  const intents = [
+    { tick: 10, t: 1, rider: 'a' },
+    { tick: 20, t: 2, rider: 'a', holds: [avoid(50, 'saw'), band] },
+    { tick: 30, t: 3, rider: 'b', holds: [avoid(50, 'mark')] },
+    { tick: 40, t: 4, rider: 'a', holds: [avoid(50, 'saw'), avoid(70, 'saw')] },
+  ]
+  const taken = decisions(intents)
+  assert.deepEqual(taken, [
+    { rider: 'a', d: 50, x: 1, how: 'saw', t: 2, tick: 20 },
+    { rider: 'b', d: 50, x: 1, how: 'mark', t: 3, tick: 30 },
+    { rider: 'a', d: 70, x: 1, how: 'saw', t: 4, tick: 40 },
+  ])
+
+  // What a rider knew becomes a known fall's notice through the same decision: the place it was at as the
+  // hold came into force.
+  const strike = (seq, t) => ({ seq, t, kind: 'tree', rider: 'a', d: 50, ax: 1, line: -1 })
+  const events = [
+    { ...strike(0, 0.5), rider: 'b' },
+    { ...strike(1, 5), d: 50 },
+    { ...strike(2, 5), kind: 'fall', cause: 'tree' },
+  ]
+  const places = { a: Array.from({ length: 60 }, (_, i) => i / 2) }
+  const trunk = (at) => ({ d: 50, x: 1, source: 'saw', at, strikes: new Set([0]) })
+  const rows = (at, log = intents) => learnedFrom({ a: [trunk(at)] }, { events, intents: log }, places)
+  assert.deepEqual(rows(0.5), [
+    {
+      ...{ knower: 'a', d: 50, x: 1, source: 'saw', strikes: new Set([0]) },
+      ...{ since: 1, force: { tick: 20, d: 9.5 } },
+    },
+  ])
+  const measured = (learned) => treeFalls(events, [{ d: 50, x: 1, line: -1 }], learned, places)
+  const { knownTreeFalls, knownNotice, trunksKnown } = measured(rows(0.5))
+  assert.deepEqual([knownTreeFalls, knownNotice], [1, [40.5]])
+  assert.deepEqual(trunksKnown, { crashed: 0, saw: 1, mark: 0, told: 0 })
+  // Learned after the strike, and learned but never acted on.
+  assert.equal(measured(rows(5)).knownTreeFalls, 0)
+  assert.equal(rows(9)[0].since, events.length)
+  assert.deepEqual(measured(rows(0.5, [])).knownNotice, [0])
 })

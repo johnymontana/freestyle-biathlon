@@ -192,7 +192,7 @@ test('compare.mjs reports the split heats it races, and effects.mjs reads them',
     [
       script('compare.mjs'),
       ...['--courses', 'rising-wolf', '--seeds', '1', '--riders', '2', '--fps', '30', '--workers', '1'],
-      ...['--split', 'payoffs', '--save-baseline', join(dir, 'baseline.json'), '--json'],
+      ...['--mind', 'present', '--split', 'payoffs', '--save-baseline', join(dir, 'baseline.json'), '--json'],
     ],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
   )
