@@ -1,6 +1,6 @@
 {
   "run": 5,
-  "order": ["rider-01", "rider-05", "rider-06", "rider-10", "rider-04", "rider-08", "rider-02", "rider-03"],
+  "order": ["rider-01", "rider-05", "rider-06", "rider-10", "rider-03", "rider-04", "rider-08", "rider-02"],
   "riders": {
     "rider-10": {
       "gates": 15,
@@ -12,21 +12,21 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 27926,
-      "time": 87.81666666666297
+      "score": 27925,
+      "time": 87.8499999999963
     },
     "rider-03": {
-      "gates": 11,
+      "gates": 12,
       "hits": 6,
       "bulls": 2,
-      "tricks": 9,
-      "stomps": 4,
+      "tricks": 11,
+      "stomps": 3,
       "woods": 2,
       "gems": 1,
       "passes": 2,
       "treeHits": 0,
-      "score": 19338,
-      "time": 93.099999999996
+      "score": 23638,
+      "time": 88.11666666666295
     },
     "rider-05": {
       "gates": 15,
@@ -38,8 +38,8 @@
       "gems": 1,
       "passes": 1,
       "treeHits": 0,
-      "score": 25432,
-      "time": 84.46666666666316
+      "score": 25430,
+      "time": 84.51666666666316
     },
     "rider-08": {
       "gates": 15,
@@ -49,13 +49,13 @@
       "stomps": 1,
       "woods": 2,
       "gems": 0,
-      "passes": 2,
+      "passes": 1,
       "treeHits": 0,
-      "score": 21493,
-      "time": 89.88333333332952
+      "score": 21221,
+      "time": 90.36666666666282
     },
     "rider-04": {
-      "gates": 10,
+      "gates": 11,
       "hits": 6,
       "bulls": 0,
       "tricks": 11,
@@ -64,8 +64,8 @@
       "gems": 0,
       "passes": 2,
       "treeHits": 0,
-      "score": 23930,
-      "time": 88.83333333332958
+      "score": 25027,
+      "time": 88.89999999999624
     },
     "rider-06": {
       "gates": 15,
@@ -77,8 +77,8 @@
       "gems": 2,
       "passes": 2,
       "treeHits": 0,
-      "score": 48070,
-      "time": 84.61666666666315
+      "score": 48068,
+      "time": 84.66666666666315
     },
     "rider-01": {
       "gates": 15,
@@ -90,39 +90,39 @@
       "gems": 2,
       "passes": 1,
       "treeHits": 0,
-      "score": 34033,
-      "time": 82.5999999999966
+      "score": 34036,
+      "time": 82.5499999999966
     },
     "rider-02": {
       "gates": 15,
       "hits": 4,
       "bulls": 2,
-      "tricks": 14,
+      "tricks": 15,
       "stomps": 7,
       "woods": 2,
       "gems": 0,
-      "passes": 1,
+      "passes": 0,
       "treeHits": 0,
-      "score": 33852,
-      "time": 90.2333333333295
+      "score": 34850,
+      "time": 90.83333333332946
     }
   },
   "events": {
     "go": 8,
-    "boost": 171,
-    "bump": 125,
-    "score": 111,
-    "overtake": 53,
+    "boost": 170,
+    "bump": 122,
+    "score": 113,
+    "overtake": 50,
     "jump": 56,
-    "trick": 90,
-    "miss": 48,
-    "lock": 40,
-    "rush": 15,
-    "land": 41,
+    "trick": 93,
+    "miss": 47,
+    "lock": 39,
+    "rush": 16,
+    "land": 40,
     "shove": 17,
     "knockdown": 2,
-    "fall": 5,
-    "pass": 12,
+    "fall": 2,
+    "pass": 10,
     "range": 16,
     "hit": 51,
     "shot": 80,
@@ -182,9 +182,6 @@
     ["rider-10", "rider-04", 2],
     ["rider-10", "rider-02", 2],
     ["rider-10", "rider-03", 2],
-    ["rider-04", "rider-08", 2],
-    ["rider-04", "rider-03", 2],
-    ["rider-08", "rider-03", 2],
-    ["rider-02", "rider-03", 2]
+    ["rider-04", "rider-08", 2]
   ]
 }
