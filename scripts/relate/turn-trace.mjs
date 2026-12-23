@@ -3,8 +3,10 @@
 // simulated worker, and firstDifference() names where two of them part. A trace is plain JSON:
 //   format    TRACE_FORMAT
 //   heat      { course, seed, rules, options, commit, engine }: which heat, and what raced it
-//   draws     [{ dt, ticks, tick, clock }]: seconds drawn, the ticks they were split in, and the
-//             heat's tick and clock after them
+//   draws     [{ dt, ticks, tick, clock, lengths }]: seconds drawn, the ticks they were split in, and
+//             after them the heat's tick, its clock, and how many events, intents and splits it had
+//             logged and riders it had seen finish. So the draw that made an entry is known, not
+//             guessed from a clock, which stands at 0 up to and through the tick of the Go
 //   messages  in the order sent, [{
 //     op, name, digest, graph    what it is: name is the statement, or the first of its steps, or the op;
 //                                digest covers its parameters but no handle; graph numbers the graphs
@@ -19,8 +21,10 @@
 //   finishes  [{ rider, time }]  time null for a rider still out
 //   counts    the minds' counts of turns, late turns and records (COUNTS below); {} without minds
 // Handlers of a page run only between its draws, so gap and place say all about when an answer can act.
+// Format 1 had no lengths: such a trace is still read, and the draws of its entries are inferred.
 // No Node imports, so a page can load it.
-export const TRACE_FORMAT = 1
+export const TRACE_FORMAT = 2
+const FORMATS = [1, TRACE_FORMAT]
 
 const COUNTS = [
   'turns',
@@ -95,10 +99,17 @@ export function traceWriter(heat, about = {}) {
   const waiting = new Map()
   const graphs = new Map()
   let place = 0
-  // Nothing moves a heat between draws, so the last draw's clock is read when the next one comes.
+  // Nothing moves a heat between draws, so what the last draw left is read when the next one comes.
   function close() {
     const last = draws.at(-1)
-    if (last) Object.assign(last, { tick: heat.ticks, clock: heat.clock })
+    if (!last) return
+    const lengths = {
+      events: heat.events.length,
+      intents: heat.intents?.length ?? 0,
+      splits: heat.splits.length,
+      finishes: heat.riders.filter((r) => r.finishedAt !== null).length,
+    }
+    Object.assign(last, { tick: heat.ticks, clock: heat.clock, lengths })
   }
   return {
     draw(dt, ticks) {
@@ -156,6 +167,7 @@ export function traceWriter(heat, about = {}) {
 }
 
 const LISTS = ['draws', 'messages', 'intents', 'events', 'splits', 'finishes']
+const COUNTED = ['events', 'intents', 'splits', 'finishes']
 
 // Returns the trace if a heat can be replayed from it and compared with it; else throws what is wrong.
 export function checkTrace(trace) {
@@ -163,7 +175,7 @@ export function checkTrace(trace) {
     if (!ok) throw new Error('bad trace: ' + what)
   }
   const amount = (v) => typeof v === 'number' && v >= 0
-  need(trace?.format === TRACE_FORMAT, `format ${trace?.format}, not ${TRACE_FORMAT}`)
+  need(FORMATS.includes(trace?.format), `format ${trace?.format}, not ${FORMATS.join(' or ')}`)
   const { heat } = trace
   need(heat && typeof heat.course === 'string', 'no course')
   need(Number.isInteger(heat.seed) && typeof heat.rules === 'string', 'no seed or rules')
@@ -172,14 +184,24 @@ export function checkTrace(trace) {
   need(trace.counts && typeof trace.counts === 'object', 'no counts')
   const { draws, messages } = trace
   need(draws.length > 0, 'no draws')
-  let before = { tick: 0, clock: 0 }
+  const counted = trace.format !== 1
+  let before = { tick: 0, clock: 0, lengths: { events: 0, intents: 0, splits: 0, finishes: 0 } }
   for (const [i, d] of draws.entries()) {
     need(d.dt > 0 && Number.isInteger(d.ticks) && d.ticks > 0, `draw ${i} has no length or ticks`)
     need(Number.isInteger(d.tick) && amount(d.clock), `draw ${i} has no tick or clock`)
     const ran = d.tick - before.tick
     need(ran >= 0 && ran <= d.ticks && d.clock >= before.clock, `draw ${i} moves the heat wrongly`)
+    if (counted)
+      for (const list of COUNTED) {
+        const n = d.lengths?.[list]
+        need(Number.isInteger(n) && n >= before.lengths[list], `draw ${i} counts its ${list} wrongly`)
+      }
     before = d
   }
+  // A time in finishes needs no such check: a rider still out has an entry too.
+  if (counted)
+    for (const list of ['events', 'intents', 'splits'])
+      need(trace[list].length <= before.lengths[list], `the last of its ${list} were made in no draw`)
   const gaps = new Map()
   let sent = -1
   for (const [i, m] of messages.entries()) {
@@ -228,13 +250,15 @@ const show = (v) => (v === undefined ? 'nothing' : JSON.stringify(v))
 
 // Where `actual` first departs from `expected`, or null where they are the same heat. The earliest
 // draw decides, so a cause is named before what followed from it: within one draw its length, then
-// events, splits, finishes and intents, then messages, then the heat's clock. Counts come last.
-// Costs, worker times and the commit are not compared. answers: also when each answer was handled and
+// events, splits, finishes and intents, then messages, then the heat's clock and lengths. Counts come last.
+// In a trace of format 1 the draw of an entry is inferred from the clock, and text says so: a Go is then
+// named in draw 0, too early. Costs, worker times and the commit are not compared. answers: also when each answer was handled and
 // its error, which a replay is told and an independent run is not.
 // -> { part, index, draw, field, expected, actual, text }. part is heat, draw, event, split, finish,
 // intent, message, clock or count, and draw is null for a heat or a count.
 export function firstDifference(expected, actual, { answers = false } = {}) {
   const traces = [expected, actual].map(checkTrace)
+  const inferred = traces.some((t) => t.format === 1)
   const found = (part, index, draw, by, name = '') => {
     const where = [part, index, name && `(${name})`, draw !== null && draw !== index && `in draw ${draw}`]
     const what = where.filter((w) => w || w === 0).join(' ')
@@ -245,10 +269,16 @@ export function firstDifference(expected, actual, { answers = false } = {}) {
   const other = differ(...heats)
   if (other) return found('heat', null, null, other)
 
-  // The draw in which an entry timed `t` on the heat's clock happened.
-  const drawOf = (trace, t) => {
-    const i = t === null ? -1 : trace.draws.findIndex((d) => d.clock >= t)
-    return i < 0 ? trace.draws.length - 1 : i
+  // The draw that made entry i of a list, timed `t` on the heat's clock: the first that left the list
+  // longer than i. finishes is in the riders' order, so there it is the first that had seen as many
+  // riders finish as finished by t. A rider still out counts at the last draw.
+  const madeIn = (list, clock) => (trace, entry, i) => {
+    const t = clock(entry)
+    const by = (f) => f.time !== null && f.time <= t
+    const n = list === 'finishes' ? trace.finishes.filter(by).length : i + 1
+    const made = trace.format === 1 ? (d) => d.clock >= t : (d) => d.lengths[list] >= n
+    const draw = t === null ? -1 : trace.draws.findIndex(made)
+    return draw < 0 ? trace.draws.length - 1 : draw
   }
   const message = pick([
     ...['name', 'op', 'graph', 'draw', 'digest'],
@@ -257,12 +287,12 @@ export function firstDifference(expected, actual, { answers = false } = {}) {
   const index = (_, entry, i) => i
   const parts = [
     ['draw', 'draws', pick(['dt', 'ticks']), index],
-    ['event', 'events', (e) => e, (trace, e) => drawOf(trace, e.t), (e) => e.kind],
-    ['split', 'splits', (e) => e, (trace, e) => drawOf(trace, e.t), (e) => e.rider],
-    ['finish', 'finishes', (e) => e, (trace, e) => drawOf(trace, e.time), (e) => e.rider],
-    ['intent', 'intents', (e) => e, (trace, e) => drawOf(trace, e.t), (e) => e.rider],
+    ['event', 'events', (e) => e, madeIn('events', (e) => e.t), (e) => e.kind],
+    ['split', 'splits', (e) => e, madeIn('splits', (e) => e.t), (e) => e.rider],
+    ['finish', 'finishes', (e) => e, madeIn('finishes', (e) => e.time), (e) => e.rider],
+    ['intent', 'intents', (e) => e, madeIn('intents', (e) => e.t), (e) => e.rider],
     ['message', 'messages', message, (_, e) => e.draw, (e) => e.name],
-    ['clock', 'draws', pick(['tick', 'clock']), index],
+    ['clock', 'draws', pick(['tick', 'clock', ...(inferred ? [] : ['lengths'])]), index],
   ]
   let first = null
   for (const [part, list, of, at, name = () => ''] of parts) {
@@ -276,6 +306,7 @@ export function firstDifference(expected, actual, { answers = false } = {}) {
       break
     }
   }
+  if (first && inferred) first.text += ' (draws of events inferred from the clock: format 1)'
   if (first) return first
   const count = differ(...traces.map((t) => t.counts))
   return count && found('count', null, null, count)
