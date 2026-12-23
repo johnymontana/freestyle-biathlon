@@ -68,8 +68,8 @@ gh api repos/johnymontana/freestyle-biathlon/issues/430 --jq .body |
   awk '/^## Maintainer/{p=1} /^## Work, in order/{p=0} /^## Rules that are easy/{p=1} p'
 ```
 
-Decisions 5 to 15 and 22 to 24 bear on this pull request. Sentences there in italics that begin "Measured",
-"Checked" or "Found" are the authors' measurements: claims, never evidence.
+Decisions 5 to 15 and 22 to 24 bear on this pull request. Whole sentences in italics there were added by
+the authors. What they say was measured, found, done, corrected or filed is a claim, never evidence.
 
 The rules by which held-out seeds will be judged are registered on that issue. Read the copy:
 `git show origin/claude/relate-briefs:p1-judging-rules.md`. Its last two sections amend the text above
@@ -122,8 +122,8 @@ do something different, and would anyone notice?
 2. **Off by default, each behind its own option:** steering by the prices every rider starts with;
    lanes round believed ice and wells; acting on learned payoffs (decision 10); the shortcut trial
    (decision 13, a later pull request); reading a mark left at a struck tree (decision 15). Feelings
-   toward rivals and recovery after a fall stay as they were. The ranked payoffs query exists and is
-   tested, and nothing in a race calls it.
+   toward rivals and recovery after a fall stay as they were. The ranked payoffs query must exist and
+   be tested, and nothing in a race may call it.
 3. **One committed record per turn.** Everything a turn writes is one transaction. On a slow device a
    turn's record is either all there or absent, and the counts say which.
 4. **Honest tests.** The shortcut timing test has a calibrated limit with measurements behind it. No
@@ -199,7 +199,8 @@ Where a rule could be read in more than one way, these rulings say how. If one i
 does not follow it, say so with evidence.
 
 - **Sight.** A rider learns by sight only of a strike that was within its view at the tick it happened,
-  judged from the rider's own place at that tick.
+  judged from the rider's own place and line at that tick. The pull request also counts a striker that
+  came down in view, at the tick of the fall **(claim)**: the `mind` reviewer judges that.
 - **Statement times.** `mind.turnAhead` (the read that returns the struck trees ahead) declares a limit
   of 2 ms. Its 95th percentile and that of `mind.recordStrike` (the write of a strike) must stay under a
   fifth of a calibration unit, a fixed workload timed on the same machine (`tests/timing/record.test.js`).
@@ -249,8 +250,21 @@ failed timing test alone before you call it a failure, and report both results.
 **If time runs short,** do first the first round's blockers, then the checks a hard mark rests on, then
 the rest in the order of your brief. List what you left out under "Not verified".
 
-**Browser runs:** set `CHROMIUM_KEEP_GL_SWITCHES=1`. Some machines wrap Chromium in a script that
-otherwise drops the tests' graphics switches, and such figures cannot be compared.
+**Browser runs.** If a run says that the browser's executable does not exist, install the pinned build as
+`common.md` says. If that download is refused, link the installed build under the number the error names:
+
+```sh
+# in a fresh shell, so that the variable still has the machine's own value
+OLD=${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}; mkdir -p <scratch>/linked
+for kind in chromium chromium_headless_shell; do
+  ln -s "$(ls -d "$OLD/$kind"-* | tail -1)" <scratch>/linked/$kind-<number in the error>
+done
+export PLAYWRIGHT_BROWSERS_PATH=<scratch>/linked      # for every browser run
+```
+
+Always report the browser build you used, and that it was not the pinned one if so. Set
+`CHROMIUM_KEEP_GL_SWITCHES=1`: some machines wrap Chromium in a script that otherwise drops the tests'
+graphics switches, and such figures cannot be compared.
 
 **Seeds.** Your own block for your evidence, tuning seeds 1 to 100 to reproduce something, nothing else.
 **Race no seed of 100001 or above**, whatever a tool allows. A pursuit start in `heats.mjs` or

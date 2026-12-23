@@ -36,6 +36,9 @@ does. `placebo` is one such arm; find out how many heats it changes before you l
   (decision 5). Say what a ratio near or past a mark makes likely for the registered run;
 - *without learning:* `trunks` minus control, for the same measures. If they differ, what in the mind
   causes it?
+- *the learned share:* the maintainer asks that the benefit come from what a rider learned, not from
+  prices that already know the course. From the lines above, how much of the mind's gain over the control
+  is learned? If there is no gain, say so;
 - *the registered figure:* Rising Wolf, falls a heat, mind minus `trunks`, rules 2 and 3 together, unpaced
   and at 30, on your first 100 seeds and on all 200.
 

@@ -28,11 +28,15 @@ The first round's report of this area is `review-r1-browser-report.md`; its find
    cat src/relate/statements/*.js | tr '\n' ' ' | grep -oE "statement\( *'[^']+'" | cut -d"'" -f2 | sort -u
    ```
 
+   It misses names built from templates: search for `career.restore` too.
+
    Then force modules into the offline file, in your copy: a statement module that
    `tests/distribution.test.js` names, one it does not, and a module of `src/relate/` without statements, each
    with and without `if (!__RELATE__)` around the import. Which does the test notice, by which assertion?
-3. **`src/main.js`.** `git diff origin/main...HEAD -- src/main.js` must show only the move of the mind's
-   frame call in `stepRace`. Say what each changed line does in the countdown, the race and after the finish.
+3. **`src/main.js`.** `git diff origin/main...HEAD -- src/main.js` may show only the change #432
+   inherited in `stepRace`, around the mind's frame call, and `git diff 53fa118..HEAD -- src/main.js`
+   nothing but what came from `main` (decision 7). Say what each changed line does in the
+   countdown, the race and after the finish.
 4. **The marks at four times slowdown.** Read `tests/browser/frame-budget.spec.js`, `race-worker-cpu.js`
    and the reader of the saved heat log (`git ls-files | grep tree-log`).
    - Say what each count means (turns, on time, late, missed, finished, committed, failed, empty, unread)
@@ -124,9 +128,9 @@ await browser.close()
 
 Keep the slices small: a long `advance` gives the worker no time to answer.
 `node scripts/relate/load-capture.mjs <log file>` prints each hold with its cause. The script takes four pictures
-of each rider that decided. Find one that saw a strike, decided and passed the tree; change the times, the
-camera (`#replayAngles`) and the window size as you need. The scene stops drawing a tree on the piste once the **player** is past
-it (`src/forest.js`) **(claim)**, so pick a rival that got there first. A hold is a decision, not a turn of the
+of each rider that decided. Find one that saw a strike, decided and passed the tree; change the times and the
+camera (`#replayAngles`) as you need, and use a window of 1280 x 720 for pictures you mean to show.
+The scene stops drawing a tree on the piste once the **player** is past it (`src/forest.js`) **(claim)**, so pick a rival that got there first. A hold is a decision, not a turn of the
 skis: show what the rider did. For the same seed with
 tree learning off, set `knows: 'none'` in `MIND` (`src/relate/minds.js`) in your copy and build that; first race
 one build twice on one seed, to learn whether a page heat repeats at all. If you cannot show it, say so.

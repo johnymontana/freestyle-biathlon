@@ -72,3 +72,7 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `review2-common.md` and `review2-<area>.md` (mind, graph, compare, judging, tests, browser, outcomes): DRAFTS of the briefs for the second review round, still being checked. Not in use until this line says so.
 - `start-ci-timing.md`: start file of the builder that finds why a timing test of `tests/course-graph.test.js` failed in a coverage leg of #434 and mends the test by measurement.
 - `forklines-2.md`: second round of the builder of work 1c: the fixed lines merged with the rider minds of #432, small mind checks, a proposed tuning-seed experiment and a draft of the pull request text.
+- `pace-t-fix-verify-report-2.md`: the report of the verifier of the second round of fixes to work 2 piece T (branch `claude/relate-pace-t2` at f42f416), word for word: pass with findings, no blocker.
+- `pace-t-fix-3.md`: the brief for the third round of fixes to work 2 piece T, from that report.
+- `pace-a-report-5.md`: report of the builder of work 2, piece A (the test page that keeps real time), on its head d2f22e0, word for word. Claims, not facts.
+- `start-ci-timing.md` and `forklines-2.md`: the brief for the builder that measures why a timing test failed in a coverage shard, and the second round for the builder of the fork-lines fix.

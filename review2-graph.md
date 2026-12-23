@@ -133,8 +133,8 @@ for t in mind-holds mind-record record-abort crash-source mind-map mind mind-tur
 do echo "== $t"; node --test --test-reporter=tap tests/$t.test.js | grep -E '^(not ok|# (pass|fail|skipped|todo))'; done
 ```
 
-Then the checks above. Race Rising Wolf, where riders strike many trees, under rules 2 and 3, and one
-course with few strikes.
+Then the checks above. On seeds of your block, race Rising Wolf, where riders strike many trees,
+under rules 2 and 3, and one course with few strikes.
 
 ## Add to the report
 

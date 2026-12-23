@@ -23,8 +23,11 @@ at past events. `holding()` in `minded.js` applies the holds.
 
 ## Readings for this area, beside those in the common brief
 
-- **By sight** also means that the striker came down in the rider's view: then the tick of the fall
-  counts. A rider that saw a strike and left the piste before its next turn still learns of it.
+- **By sight, after a fall (claim).** The pull request also lets a rider learn of a strike when the
+  striker *came down* in its view, judged at the tick of the fall. Count such lessons apart from those
+  where the strike itself was in view, and say whether this keeps to the reading of sight in the common
+  brief.
+- A rider that saw a strike and left the piste before its next turn still learns of it.
 - What a rider witnesses for its **feelings** (`seen` in `perceive()`), and the levels `down` and
   `marks`, which are off, are judged from where the rider is at its turn.
 - **Where a hold stands.** The pull request's choice is the place where the strike left the rider who
