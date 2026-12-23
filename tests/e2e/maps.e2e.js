@@ -47,6 +47,9 @@ async function openMap({
   block = false,
 } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...more })
+  // Software drawing can leave the page without a frame for over 30 s, Playwright's own limit for a
+  // step, so steps wait as long as the explicit waits do.
+  context.setDefaultTimeout(WAIT)
   await context.addInitScript((o) => localStorage.setItem('glacier.controls.v2', JSON.stringify(o)), {
     version: 2,
     quality: 0,
