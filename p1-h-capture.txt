@@ -1,0 +1,54 @@
+rising-wolf (run 13), rules 3, seed 1435456590, build 14d28be8e6d194f7: 8 riders, 85.4 s, not settled
+events: 644 in the graph, 644 in the file
+by kind: bump 105, boost 83, shot 64, gate 61, overtake 58, hit 51, trick 31, jump 22, gate-miss 17, land 17, pass 17, shove 17, range 15, tactic 14, miss 13, lock 12, go 8, tree 6, fall 5, gem 5, stomp-miss 5, sweep 5, exit 4, rush 4, fork 3, knockdown 2
+tick 6003 Ilse Brandvold: recover recover lane —
+tick 6058 Sunny Albrecht: recover recover lane —
+tick 6146 Ilse Brandvold: rule rule lane —
+tick 6168 Lio Fairweather: held settle lane —
+  avoid the trunk at 1146.0 m, -5.7 m across, because: trunk, saw, Kestrel Abara, at 64.8 s, event 522
+tick 6212 Sunny Albrecht: held settle lane —
+  avoid the trunk at 1146.0 m, -5.7 m across, because: trunk, saw, Kestrel Abara, at 64.8 s, event 522
+tick 6256 Noor Halvorsen: held settle lane —
+  avoid the trunk at 1146.0 m, -5.7 m across, because: trunk, saw, Kestrel Abara, at 64.8 s, event 522
+tick 6322 Lio Fairweather: rule rule lane —
+tick 6333 Elias Moon: held settle lane —
+  avoid the trunk at 1146.1 m, -6.8 m across, because: trunk, saw, Ilse Brandvold, at 66.4 s, event 538
+tick 6355 Sunny Albrecht: rule rule lane —
+tick 6399 Noor Halvorsen: rule rule lane —
+tick 6476 Elias Moon: rule rule lane —
+who decided to go round a struck tree, and why:
+  Lio Fairweather at 66.7 s (saw): Kestrel Abara struck it at 64.8 s, event 522
+  Sunny Albrecht at 67.2 s (saw): Kestrel Abara struck it at 64.8 s, event 522
+  Noor Halvorsen at 67.7 s (saw): Kestrel Abara struck it at 64.8 s, event 522
+  Elias Moon at 68.5 s (saw): Ilse Brandvold struck it at 66.4 s, event 538
+standings at 950 m:
+  1. Kestrel Abara 57.71 s
+  2. Ilse Brandvold 59.16 s
+  3. Sunny Albrecht 59.99 s
+  4. Noor Halvorsen 61.27 s
+  5. Bram Kettle 61.28 s
+  6. Lio Fairweather 61.60 s
+  7. Elias Moon 62.60 s
+  8. You 84.15 s
+gaps at each rider's latest mark:
+  Lio Fairweather 1200 m +0.00 s
+  Bram Kettle 1200 m +0.59 s
+  Kestrel Abara 1200 m +0.89 s
+  Ilse Brandvold 1200 m +1.58 s
+  Noor Halvorsen 1200 m +2.41 s
+  Elias Moon 1200 m +2.54 s
+  Sunny Albrecht 1200 m +3.00 s
+  You 950 m +26.44 s
+who passed whom: Ilse Brandvold > Sunny Albrecht x3, Lio Fairweather > Kestrel Abara x3, You > Sunny Albrecht x2, Ilse Brandvold > You x2, Noor Halvorsen > Elias Moon x2
+duels: Ilse Brandvold / Sunny Albrecht x5, Lio Fairweather / Kestrel Abara x5, You / Sunny Albrecht x4
+stomp then pass: Ilse Brandvold 7.6 → 9.1 s, Lio Fairweather 55.9 → 57.6 s
+player timeline: 62 events
+result:
+  1. Lio Fairweather DNF (3 s held)
+  2. Bram Kettle DNF
+  3. Kestrel Abara DNF (3 s held)
+  4. Ilse Brandvold DNF (3 s held)
+  5. Noor Halvorsen DNF
+  6. Elias Moon DNF
+  7. Sunny Albrecht DNF
+  8. You DNF (7.5 s held)
