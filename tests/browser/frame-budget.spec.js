@@ -27,9 +27,23 @@ const MEDIAN_MS = THROTTLE === 4 ? 3.5 : 4
 const P95_MS = THROTTLE === 4 ? 7 : 8
 const WAIT = 1_800_000
 // The marks of #430 are for page and race worker both 4× slower, over at least 150 finished turns:
-// 90% of the turns with something to record commit all of it, and under 2% of decisions are late.
-// Race at least two heats on the same runner, with a fresh field and worker each time, and more
-// while they hold fewer turns. Pool them. Every sample still has to pass every frame check.
+// at least 90% of the finished turns with something to record commit all of it, and under 2% of
+// decisions are lost. Race at least two heats on the same runner, with a fresh field and worker each
+// time, and more while they hold fewer turns. Pool them. Every sample still has to pass every frame
+// check. The marks rest on these counts of openMinds (src/relate/minds.js):
+//   turns      decisions started. One the scheduler put off, in a frame where Relate had spent its
+//              2 ms, was never started: it is in `skipped` and in none of these
+//   onTime     the decision was ready on the tick it was due, 12 ticks after the turn started
+//   late       it was not ready on that tick, whether it came afterwards or not
+//   missed     there was none to apply: its read failed or came back empty. A read that timed out
+//              once and was answered on its retry is a decision like any other, not a missed one. One
+//              still unanswered on its tick that then fails is both late and missed: it counts twice
+//   finished   turns whose work has ended, the record included. Each is in exactly one of:
+//   committed  all it had to record was written
+//   failed     it decided, but its record, or the look at the snow for it, was not completed. The
+//              rider's next turn takes the record along, which does not make this turn whole
+//   empty      it decided and had nothing new to record, so it is left out of the commit share
+//   unread     its decision read failed, so it recorded nothing: in the share it is no commit
 const MARKS = THROTTLE === 4 && SLOW_RACE_WORKER
 const FINISHED_TURNS = MARKS ? 150 : 1
 const COMMIT_SHARE = 0.9
@@ -140,8 +154,9 @@ test(
     const pooled = { samples: samples.length }
     for (const key of ['turns', 'finished', 'onTime', 'late', 'missed']) pooled[key] = sum(key)
     for (const key of ['committed', 'failed', 'empty', 'unread', 'dropped']) pooled[key] = sum(key)
-    // Turns with nothing to record are left out of the share, not counted as commits.
-    const due = pooled.committed + pooled.failed
+    // Turns with nothing to record are left out of the share, not counted as commits. One that could
+    // not read its graph never got as far as having nothing to record, so it counts against it.
+    const due = pooled.committed + pooled.failed + pooled.unread
     const share = due ? pooled.committed / due : null
     const frames = samples.flatMap((s) => s.frames).sort((a, b) => a - b)
     const median = percentile(frames, 0.5)
@@ -160,20 +175,27 @@ test(
       }
     console.log(`${THROTTLE}x decision reads, all samples`)
     console.table(readsByName(reads))
-    const { turns, late } = pooled
+    const { turns, late, missed } = pooled
     assert.ok(due > 0, 'no turn had anything to record')
     if (MARKS) {
       assert.ok(pooled.finished >= FINISHED_TURNS, `only ${pooled.finished} finished turns`)
-      assert.ok(share >= COMMIT_SHARE, `${pooled.committed} of ${due} records committed whole`)
+      assert.ok(share >= COMMIT_SHARE, `${pooled.committed} of ${due} finished turns committed whole`)
       assert.ok(median < MEDIAN_MS, `pooled median ${median} ms`)
       assert.ok(p95 < P95_MS, `pooled 95th percentile ${p95} ms`)
     }
     if (THROTTLE === 4) {
       // Weight each decision equally. With a strict 2% limit an exact
-      // multiple of fifty turns fails on the corresponding late turn.
+      // multiple of fifty turns fails on the corresponding lost decision.
       const firstFailure = Math.ceil(turns / 50)
-      console.log('4x decision deadline', { turns, late, percent: (late * 100) / turns, firstFailure })
-      assert.ok(late / turns < 0.02, `${late} late decisions in ${turns} turns`)
+      const lost = late + missed
+      console.log('4x decision deadline', {
+        turns,
+        late,
+        missed,
+        percent: (lost * 100) / turns,
+        firstFailure,
+      })
+      assert.ok(lost / turns < 0.02, `${late} late and ${missed} missed decisions in ${turns} turns`)
     }
   },
 )
@@ -349,6 +371,11 @@ async function raceSample() {
     // Every finished turn has one verdict on its record. One left out would flatter the share.
     const counted = records.committed + records.failed + records.empty + records.unread
     assert.equal(counted, finished, 'a finished turn is in no record count, or in two')
+    // And every decision has an outcome, but for the one each of the seven riders may be waiting for.
+    // Both a late count and a missed one can be of the same turn, so the sum may also be too large.
+    const waiting = turns - onTime - late - missed
+    assert.ok(waiting <= 7 && waiting >= -missed, `${waiting} decisions without an outcome`)
+    assert.ok(finished <= turns && turns - finished <= 7, `${finished} of ${turns} turns finished`)
     return { turns, finished, onTime, late, missed, ...records, frames, reads }
   } finally {
     await context.close()
