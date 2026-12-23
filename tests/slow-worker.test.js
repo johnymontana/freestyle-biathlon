@@ -194,7 +194,7 @@ test('a slow heat with late turns repeats, replays from its trace, and from its 
     assert.deepEqual(said(early.device.trace), said(short))
     for (const key of ['intents', 'events']) assert.deepEqual(early.device.trace[key], short[key])
     // Traces of format 1 had no tx, no pair, and numbered a graph only once it was sent something.
-    const old = structuredClone(trace)
+    const old = structuredClone(short)
     const seen = new Map([[null, null]])
     old.format = 1
     for (const d of old.draws) delete d.lengths
@@ -205,7 +205,10 @@ test('a slow heat with late turns repeats, replays from its trace, and from its 
       delete m.pair
     }
     const fromOld = await race({ seed, rules, fps, device: { replay: old } })
-    assert.equal(firstDifference(old, fromOld.device.trace, { answers: true }), null)
+    const told = early.device.trace
+    for (const key of ['intents', 'events', 'splits', 'finishes', 'counts'])
+      assert.deepEqual(fromOld.device.trace[key], told[key])
+    assert.deepEqual(said(fromOld.device.trace), said(told))
     await assert.rejects(race({ seed: 3, fps, device: { replay: trace } }), /the trace is of seed 1, not 3/)
   }
 })
@@ -388,7 +391,10 @@ test('draws of two lengths come in the share asked for, and the control gets the
 })
 
 test('no answer comes while a draw keeps the page busy, and one worker takes all messages in turn', async () => {
-  const raced = await race({ fps: '30', device: { times: DEVICES['4x'], busyMs: 20 } })
+  const slow = DEVICES['4x']
+  // As long as such a write or a poll takes on a page slowed four times.
+  const service = (name, rank) => (['writeSteps', 'stories'].includes(name) ? 60 : slow.service(name, rank))
+  const raced = await race({ fps: '30', device: { times: { ...slow, service }, busyMs: 20 } })
   let last = null
   for (const m of raced.device.messages.filter((m) => m.handled !== null && m.draw >= 0)) {
     assert.ok(m.sent <= m.reached && m.reached <= m.began && m.began <= m.ended && m.ended <= m.handled)
