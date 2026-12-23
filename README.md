@@ -57,3 +57,4 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `start-ties-p0-skeptic.md`, `start-marks-p0-skeptic.md`: the starting messages of two skeptics (work 3's ties experiment; work 7's reading-distance experiment).
 - `paddock-p0-b-report.md`: the report of the second experimenter of work 4's news experiment (Rising Wolf unpaced, Garden Wall), word for word. `start-paddock-p0-skeptic.md`: the starting message of its skeptic.
 - `pace-t-fix-verify-report.md`: the report of the verifier of the fixes to work 2 piece T (branch `claude/relate-pace-t2` at b9e3bfb), word for word.
+- `p1-join-stage3-report.md`: the join fixer's report on its third stage (three merges, the fixes of the piece G, piece H and B6 verifiers' findings, the shard entries; head c6e3830), word for word.
